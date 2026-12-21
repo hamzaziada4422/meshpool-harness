@@ -81,3 +81,18 @@ def test_the_license_text_wraps(page):  # noqa: F811
     page.evaluate("() => window.SET_PAGE.querySelector('details').open = true")
     got = page.evaluate("() => { const e = document.querySelector('.lic'); return [e.textContent.length, e.scrollWidth - e.clientWidth]; }")
     assert got[0] > 500 and got[1] <= 0, got
+
+
+@pytest.mark.parametrize("w,h", SIZES)
+def test_no_placeholder_on_the_connectors_page_is_cut_off(page, w, h):  # noqa: F811
+    page.set_viewport_size({"width": w, "height": h})
+    _open(page, "connectors")
+    page.wait_for_selector("#cxTok")
+    page.evaluate("() => window.SET_PAGE.querySelectorAll('details').forEach(d => d.open = true)")
+    cut = page.evaluate("""() => [...window.SET_PAGE.querySelectorAll('input[placeholder]')].filter(e => e.offsetWidth).map(e => {
+        const s = getComputedStyle(e), p = getComputedStyle(e, '::placeholder'), c = document.createElement('canvas').getContext('2d');
+        c.font = `${p.fontWeight} ${p.fontSize} ${p.fontFamily}`;
+        return [e.placeholder, c.measureText(e.placeholder).width, e.getBoundingClientRect().width - 2 - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)];
+    }).filter(x => x[1] > x[2])""")
+    assert cut == [], cut
+    assert page.get_attribute("#cxTok", "aria-label") == "Token or API key, if the app needs one"

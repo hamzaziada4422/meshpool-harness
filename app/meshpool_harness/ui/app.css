@@ -478,7 +478,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .keyrow,.field>.keyrow{display:flex;gap:8px;align-items:center;margin:0}
 .keyrow input{flex:1;width:auto;font-family:var(--mono);font-size:var(--fs-s)}
 #oKey::placeholder,#sKey::placeholder{font-family:var(--body,inherit)}
-#cnl .keyrow{max-width:440px}
+#cnl .keyrow{max-width:440px}.keyrow input::placeholder{font-family:var(--body)}
 #cnl .keyrow input{border:1px solid var(--line-3);border-radius:var(--r-s);padding:8px 12px;background:var(--surface);color:var(--ink)}
 .res{font-size:var(--fs-s);margin:8px 0 0;min-height:20px}
 .res.ok{color:var(--add)} .res.bad{color:var(--del)}
@@ -511,6 +511,7 @@ table.t th{color:var(--ink-3);font-weight:500}
 table.t td.n{font-family:var(--mono);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
 table.t td.n,table.t th:not(:first-child){text-align:right}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:var(--fs-s);margin-top:8px}
+@media (max-width:900px){.cform{grid-template-columns:1fr 1fr}.cform .btn{justify-self:start}}
 .keys kbd{background:var(--fill);border:1px solid var(--line);border-radius:4px;padding:2px 8px;font-size:var(--fs-xs);justify-self:start}
 .cform{display:grid;grid-template-columns:1fr 1.6fr 1fr auto;gap:8px;margin-top:8px}
 .cform input{min-width:0;padding:8px 12px;border:1px solid var(--line-3);border-radius:var(--r-s);background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-s)}
@@ -675,7 +676,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .cnchips .btn:not(.primary){background:var(--surface);color:var(--ink-2)}
 .cnchips .btn:not(.primary):hover{background:var(--hover);color:var(--ink)}
 .ownclient{display:flex;flex-direction:column;gap:4px;margin-top:8px}
-.ownclient .keyrow input{min-width:0}
+.ownclient .keyrow{flex-wrap:wrap}.ownclient .keyrow input{min-width:136px}
 
 /* Import chats and context: one card per way in */
 .ctx-steps{list-style:none;padding:0;margin:16px 0 0;display:flex;flex-direction:column;gap:12px}
