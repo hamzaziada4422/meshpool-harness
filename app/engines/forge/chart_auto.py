@@ -163,7 +163,6 @@ def _auto_annotate(chart: dict, slide: dict | None = None) -> dict:
             pair = tuple(named)                            # two of the bars are named in the same breath
         if pair and row[pair[0]] and row[pair[1]] is not None and row[pair[0]] != row[pair[1]]:
             out["delta"] = {"from": cats[pair[0]], "to": cats[pair[1]]}
-            out["delta_auto"] = True                   # added here: a short plot may leave it out (render)
             added += 1
     # 5. one subject against the others: the average (or median) of the others as a line
     if (kind in ("column", "bar") and ns == 1 and k >= 4 and not periods and hl and len(hl) <= 2

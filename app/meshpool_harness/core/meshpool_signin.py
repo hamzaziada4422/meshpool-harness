@@ -75,14 +75,12 @@ def _setting(name: str) -> str:
     return v.strip()
 
 
-# meshpool's sign-in service for each of its gateways: the app signs in where its gateway lives (staging:
-# id.stg.meshpool.ai). Sign-in is for meshpool accounts, so a gateway of another service signs in to production; a
-# gateway on this computer (a test) has none. The settings above still win when set.
-ID_FOR_GATEWAY = {"llm.meshpool.ai": "https://id.meshpool.ai", "llm.stg.meshpool.ai": "https://id.stg.meshpool.ai"}
+# meshpool's sign-in service. 0.0.49: production only, whatever gateway is set (owner: "it doesn't fall back onto
+# staging. It's only for meshpool.ai"); a gateway on this computer (a test) has none. The settings above still win.
+ID_FOR_GATEWAY = {"llm.meshpool.ai": "https://id.meshpool.ai"}
 DEFAULT_CLIENT = "meshpool-desktop"
-# The meshpool servers a person can pick in setup and Settings (0.0.46): production, or staging to test sign-in before
-# production's sign-in service accepts the app.
-SERVERS = {"production": "https://llm.meshpool.ai/v1", "staging": "https://llm.stg.meshpool.ai/v1"}
+# The meshpool server the app signs in to and sends chats to. 0.0.49: production only; staging is gone.
+SERVERS = {"production": "https://llm.meshpool.ai/v1"}
 
 
 def _gateway_host() -> str:
@@ -123,7 +121,7 @@ def mode() -> str:
 
 
 def server() -> str:
-    """"production", "staging" or "custom": the meshpool server the app signs in to and sends chats to."""
+    """"production" or "custom": the meshpool server the app signs in to and sends chats to."""
     h = _gateway_host()
     for name, url in SERVERS.items():
         if h == urllib.parse.urlparse(url).hostname:
@@ -132,11 +130,10 @@ def server() -> str:
 
 
 def set_server(name: str) -> str:
-    """Point the app at meshpool's production or staging server (MESHPOOL_BASE_URL). The saved key stays: one made for
-    the other server is refused there, and the app then asks to sign in again."""
+    """Point the app at meshpool's production server (MESHPOOL_BASE_URL). 0.0.49: the only server there is."""
     url = SERVERS.get(str(name or ""))
     if not url:
-        raise SigninError("Choose Production or Staging.")
+        raise SigninError("meshpool signs in to production only.")
     C.write({"MESHPOOL_BASE_URL": url})
     with _PROBE_LOCK:
         _PROBE.clear()
@@ -144,8 +141,7 @@ def set_server(name: str) -> str:
 
 
 def server_choice() -> bool:
-    """0.0.47: never. The app signs in to production only; staging is a hidden fallback for testing, chosen by setting
-    MESHPOOL_BASE_URL to https://llm.stg.meshpool.ai/v1 (environment or the settings file), not in the app."""
+    """Never. The app signs in to production (id.meshpool.ai) only; 0.0.49 removed the hidden staging fallback."""
     return False
 
 

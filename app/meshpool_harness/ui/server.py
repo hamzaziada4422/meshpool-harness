@@ -429,17 +429,11 @@ def _key_refused(which: str, base: str, key: str) -> str:
     return f"{host} did not accept this key. Check that it is the key for this provider and that you pasted all of it."
 
 
-MESHPOOL_GATEWAYS = ("llm.meshpool.ai", "llm.stg.meshpool.ai")
+MESHPOOL_GATEWAYS = ("llm.meshpool.ai",)
 
 
 def meshpool_gateway() -> str:
-    """meshpool's staging gateway when the app is set up for it (MESHPOOL_BASE_URL in the environment or the settings
-    names llm.stg.meshpool.ai), so a key from staging is checked and saved there; "" means the default gateway."""
-    from urllib.parse import urlparse
-    for v in (os.environ.get("MESHPOOL_BASE_URL", ""), str(C.read().get("MESHPOOL_BASE_URL") or "")):
-        h = (urlparse(v.strip()).hostname or "").lower()
-        if h in MESHPOOL_GATEWAYS and h != "llm.meshpool.ai":
-            return v.strip().rstrip("/")
+    """"" always: the default gateway, production. 0.0.49 removed staging, so no other meshpool gateway is used."""
     return ""
 
 
@@ -472,7 +466,7 @@ def onboard(body: dict) -> dict:
     local = os.environ.get("MESHPOOL_BASE_URL", "")      # a test gateway on this computer stands in for meshpool's
     local = local if which == "meshpool" and (urlparse(local).hostname or "") in ("127.0.0.1", "localhost") else ""
     if which == "meshpool" and not local:
-        local = meshpool_gateway()                       # meshpool's staging gateway, when this app is set up for it
+        local = meshpool_gateway()                       # always "": production (0.0.49)
     try:
         base = (PS.normalise_base(str(body.get("base_url") or "")) if which == "custom"
                 else local or "https://llm.meshpool.ai/v1")

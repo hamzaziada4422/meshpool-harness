@@ -359,6 +359,7 @@ def ensure_home() -> Path:
     runs_dir().mkdir(parents=True, exist_ok=True)
     _upgrade_mcp(h / "mcp.json")
     _upgrade_budget(h / "meshpool.config")
+    _drop_staging(h / "meshpool.config")
     try:
         from meshpool_harness.harnesses import ensure_defaults
         ensure_defaults()
@@ -370,6 +371,27 @@ def ensure_home() -> Path:
 _OLD_BUDGET = ("# Spending limit per task in US dollars. Each message you send is one task. 5 is the default; 0 turns the "
                "limit off.\nMH_BUDGET_USD=5\n")
 _NEW_BUDGET = "# Spending limit per task in US dollars. Each message you send is one task. Empty or 0 (the default): no limit.\nMH_BUDGET_USD=\n"
+
+
+STAGING_HOSTS = ("llm.stg.meshpool.ai",)
+
+
+def _drop_staging(path: Path) -> None:
+    """0.0.49: meshpool sign-in is production only (owner, Dec 2026: "when they press login, it doesn't fall back onto
+    staging. It's only for meshpool.ai"). A settings file left on the staging gateway by 0.0.46's server switch goes
+    back to the default (production); its staging key is dropped with it, so the next chat asks to sign in."""
+    from urllib.parse import urlparse
+    try:
+        vals = read(path)
+    except Exception as _e:  # noqa: BLE001 - an unreadable settings file has nothing to move
+        swallowed(_e, "config._drop_staging")
+        return
+    host = (urlparse(str(vals.get("MESHPOOL_BASE_URL") or "").strip()).hostname or "").lower()
+    if host in STAGING_HOSTS:
+        try:
+            write({"MESHPOOL_BASE_URL": "", "MESHPOOL_API_KEY": ""}, path)
+        except Exception as _e:  # noqa: BLE001 - the app still starts; sign-in ignores staging regardless
+            swallowed(_e, "config._drop_staging")
 
 
 def _upgrade_budget(path: Path) -> None:

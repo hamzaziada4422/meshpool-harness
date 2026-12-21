@@ -56,19 +56,47 @@ def build(lib_root: str | Path) -> dict:
     return out
 
 
+_BUCKETS: dict = {}                    # library path -> (index mtime, {(job, data): [(key fields, ids)]})
+
+
+def _buckets(lib_root: str | Path) -> dict:
+    """The index read once per library and kept in memory, bucketed by (job, data slot): a lookup is one dict hit on
+    its bucket instead of a re-read of the file and a scan of every key (0.0.49). Re-read when the file changes."""
+    p = Path(lib_root) / "library" / "slide_index.json"
+    try:
+        mt = p.stat().st_mtime_ns if p.exists() else None
+    except OSError:
+        mt = None
+    hit = _BUCKETS.get(str(p))
+    if hit is not None and mt is not None and hit[0] == mt:
+        return hit[1]
+    try:
+        idx = json.loads(p.read_text()) if p.exists() else build(lib_root)
+    except (OSError, ValueError):      # a read-only library (the shipped one) is never written: its index ships with it
+        idx = {}
+    out: dict = {}
+    for k, ids in idx.items():
+        f = k.split("|")
+        if len(f) != 6:
+            continue
+        out.setdefault((f[0], f[4]), []).append((f, ids))
+    if mt is None:
+        try:
+            mt = p.stat().st_mtime_ns
+        except OSError:
+            mt = None
+    if mt is not None:
+        _BUCKETS[str(p)] = (mt, out)
+    return out
+
+
 def lookup(lib_root: str | Path, job: str, count: int = 0, density: str = "", visual: str = "", data: str = "nodata",
            part: bool = False) -> list[str]:
     """Item ids for a page's job, best first. Exact count first, then the nearest count; density and visual narrow it when given.
     part=True puts the reusable shape groups (a component of a slide) before whole slides: the visual goes in part of a page."""
-    p = Path(lib_root) / "library" / "slide_index.json"
-    try:
-        idx = json.loads(p.read_text()) if p.exists() else build(lib_root)
-    except OSError:                    # a read-only library (the shipped one) is never written: its index ships with it
-        idx = {}
     scored = []
-    for k, ids in idx.items():
-        j, n, d, v, dt, sc = k.split("|")
-        if j != job or dt != data:
+    for (j, n, d, v, dt, sc), ids in _buckets(lib_root).get((job, data), []):
+        if not n.isdigit():
             continue
         s = (0 if (sc == "part") == part else 1, abs(int(n) - count) if count and int(n) else 3,
              0 if not density or d == density else 1, 0 if not visual or v == visual else 1)

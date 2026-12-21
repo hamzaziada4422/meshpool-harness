@@ -137,7 +137,7 @@ def test_production_and_staging_defaults(home, monkeypatch):  # noqa: F811
     seen = []
     monkeypatch.setattr(MS, "_ask_service", lambda a, c, t, tok="": seen.append((a, c)) or (True, ""))
     for gw, idp in (("https://llm.meshpool.ai/v1", "https://id.meshpool.ai"),
-                    ("https://llm.stg.meshpool.ai/v1", "https://id.stg.meshpool.ai")):
+                    ("https://llm.stg.meshpool.ai/v1", "https://id.meshpool.ai")):   # 0.0.49: no staging sign-in
         MS._PROBE.clear()
         monkeypatch.setenv("MESHPOOL_BASE_URL", gw)
         assert MS.enabled()

@@ -167,9 +167,6 @@ def _note(slide, cut: list[str]) -> None:
     para.text = NOTE_HEAD + " " + " ".join(c if c.endswith((".", "!", "?")) else c + "." for c in cut)
 
 
-_MARKER = re.compile(r"^\s*(?:\d{1,2}[.)]?|[A-Z][.)]|[•·▪◦–-])\s*$")
-
-
 def _cut_text(sh, keep: int, cut: list) -> bool:
     """Cut a box's text to `keep` words. In order: each paragraph to its first sentence; each trimmed at a clause break
     to no less than 60% of itself; then the last paragraphs go whole (a list of full points reads better than nine
@@ -202,23 +199,14 @@ def _cut_text(sh, keep: int, cut: list) -> bool:
             total -= w - len(s_.split())
             _set(p, s_)
     ps = _paras(sh)
-    # 0.0.46: a numbered item's "01" is a marker, not a point: it is never cut and never the one paragraph that stays
-    # (a live run cut four insight columns down to 01, 02, 04 alone)
-    real = [k for k in range(len(ps)) if not _MARKER.match(ps[k].text)]
-    while total > keep and len(real) > 1:                          # the last points go whole
+    while total > keep and len(ps) > 1:                            # the last points go whole
         # a line without a figure goes before one with a figure (a live run cut "€40bn" off a sizing row and kept
         # its label: the slide sized nothing)
-        # the first paragraph is the box's head and stays; under a "01" marker the item's plain lead may go before
-        # the line that carries its figure
-        cand = (real if real and real[0] > 0 else real[1:])[::-1]
-        plain = [k for k in cand if not re.search(r"\d", ps[k].text)]
-        k = plain[0] if plain else cand[0]
-        real.remove(k)
-        p = ps[k]
+        plain = [k for k in range(len(ps) - 1, 0, -1) if not re.search(r"\d", ps[k].text)]
+        p = ps.pop(plain[0] if plain else len(ps) - 1)
         cut.append(p.text)
         total -= len(p.text.split())
         _drop(p)
-    ps = [q for q in _paras(sh) if not _MARKER.match(q.text)]
     if total > keep and ps and _cuts():                            # what is left is one paragraph
         t = ps[0].text
         s_ = shorten(t, keep)

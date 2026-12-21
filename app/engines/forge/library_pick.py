@@ -342,37 +342,11 @@ def _num(v: float, dec: int) -> str:
     return t.rstrip("0").rstrip(".") if "." in t else t
 
 
-def _names_in(s) -> set:
-    """Words the slide writes as names: chart categories, and capitalised words that do not open a sentence
-    ("Tessaro list price below ours" is a name, not a sentence start to lowercase; 0.0.45 audit)."""
-    out: set = set()
-
-    def walk(x, key=""):
-        if isinstance(x, dict):
-            for k, v in x.items():
-                if k not in ("prov", "title_prov", "id", "node", "archetype", "kind", "icon", "notes") \
-                        and not str(k).startswith("_"):
-                    walk(v, k)
-        elif isinstance(x, list):
-            for v in x:
-                walk(v, key)
-        elif isinstance(x, str):
-            if key == "categories":
-                out.update(re.findall(r"[A-Z][\w-]+", x))
-            for m in re.finditer(r"(?<![.!?:*|]\s)(?<![*(\[\"'])(?<!^)\b([A-Z][a-z][\w-]*)", x.strip()):
-                out.add(m.group(1))
-    walk(s)
-    return out
-
-
-def _fig_note(value: str, label: str, names=()) -> str:
-    """A figure as a note line: "34% of disaster deaths ...", "EUR 40bn+: cost of Europe's 2022 drought". A label that
-    opens with a name keeps its capital ("15%: Tessaro list price below ours")."""
+def _fig_note(value: str, label: str) -> str:
+    """A figure as a note line: "34% of disaster deaths ...", "EUR 40bn+: cost of Europe's 2022 drought"."""
     if re.match(r"(?i)of\b", label):
         return f"{value} {label[0].lower() + label[1:]}"
-    first = (re.match(r"[\w-]+", label) or [""])[0]
-    low = label[:2].istitle() and not label[:2].isupper() and first not in set(names or ())
-    return f"{value}: {label[0].lower() + label[1:] if low else label}"
+    return f"{value}: {label[0].lower() + label[1:] if label[:2].istitle() and not label[:2].isupper() else label}"
 
 
 def _stat_share_units(s: dict):
@@ -393,7 +367,7 @@ def _stat_share_units(s: dict):
         return None                                        # one share leads; a second share would be a second grid
     unit = {"head": lab, "value": _t(its[0]["value"]).replace(" ", ""), "body": "",
             "prov": its[0].get("prov") or st[0].get("prov"), "icon": None, "share": float(m.group(1)) / 100}
-    bullets = [{"text": "; ".join(_fig_note(_t(i["value"]), _t(i.get("label")), _names_in(s)) for i in its[1:]),
+    bullets = [{"text": "; ".join(_fig_note(_t(i["value"]), _t(i.get("label"))) for i in its[1:]),
                 "prov": its[1].get("prov") or st[0].get("prov")}] if its[1:] else []   # the other figures, one row
     tk = None
     if words:
@@ -440,13 +414,8 @@ def _share_units(s: dict, parts: list):
     o = others[0] if others else {}
     tiles = [t for t in o.get("items") or [] if isinstance(t, dict)] if o.get("type") in ("kpi_tiles", "stats") else []
     figs_side = []
-    had_figs = False
-    if tiles and (len(tiles) != len(cats) or not whole):
-        had_figs = True                                    # figures of their own (what drought has cost): the
+    if tiles and (len(tiles) != len(cats) or not whole):   # figures of their own (what drought has cost): the
         figs_side, tiles = tiles, []                       # notes beside the grids, each led by its number
-        drawn = {_num(float(v), dec) + "%" for v in vals}  # 0.0.45: a note that repeats a grid's own share ("47%:
-        figs_side = [t for t in figs_side                  # held by all other vendors" under the 47% grid) goes
-                     if _t(t.get("value")).replace(" ", "") not in drawn]
     basis = re.sub(r"^%\s*", "", str(c.get("unit") or ""))
     units = []
     for j, (k, v) in enumerate(zip(cats, vals)):
@@ -468,9 +437,9 @@ def _share_units(s: dict, parts: list):
                 "bullets": list(o.get("bullets") or [])[:4]}
     elif tiles:
         side = {"takeaway": None, "bullets": []}
-    elif had_figs:
+    elif figs_side:
         side = {"takeaway": {"text": _t(o.get("heading")), "prov": o.get("prov")} if _t(o.get("heading")) else None,
-                "bullets": [{"text": _fig_note(_t(t.get('value')), _t(t.get('label')), _names_in(s)),
+                "bullets": [{"text": _fig_note(_t(t.get('value')), _t(t.get('label'))),
                              "prov": t.get("prov") or o.get("prov")} for t in figs_side if _t(t.get("value"))][:4]}
     elif o:
         return None

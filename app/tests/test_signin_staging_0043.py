@@ -1,4 +1,5 @@
-"""Sign in with meshpool on staging (0.0.43): with only MH_MESHPOOL_SIGNIN=1 and the staging gateway set, the app signs
+"""0.0.49: staging is removed; these tests now check that a staging gateway still signs in and saves on production.
+Sign in with meshpool on staging (0.0.43): with only MH_MESHPOOL_SIGNIN=1 and the staging gateway set, the app signs
 in at meshpool's staging sign-in service, and the key it gets is checked and saved against the staging gateway with a
 model staging serves (checked live on staging, Dec 2026: before this, the key was checked against production)."""
 from __future__ import annotations
@@ -23,12 +24,13 @@ def staging(home, monkeypatch):  # noqa: F811
     return home
 
 
-def test_the_staging_gateway_signs_in_at_the_staging_sign_in_service(staging):
+def test_even_the_staging_gateway_signs_in_at_production(staging):
+    """0.0.49: sign-in is meshpool.ai only. Nothing falls back to id.stg.meshpool.ai, whatever gateway is set."""
     ep = MS.endpoints("authorize", "token")
-    assert ep == {"client_id": "meshpool-desktop", "authorize": "https://id.stg.meshpool.ai/oauth/authorize",
-                  "token": "https://id.stg.meshpool.ai/oauth/token"}
+    assert ep == {"client_id": "meshpool-desktop", "authorize": "https://id.meshpool.ai/oauth/authorize",
+                  "token": "https://id.meshpool.ai/oauth/token"}
     url = MS.begin("http://127.0.0.1:8765/oauth/callback")
-    assert url.startswith("https://id.stg.meshpool.ai/oauth/authorize?") and "scope=meshpool.api_key" in url
+    assert url.startswith("https://id.meshpool.ai/oauth/authorize?") and "scope=meshpool.api_key" in url
     with pytest.raises(MS.SigninError):
         MS.endpoints("device")                   # the service has no device flow yet: not set up, never a guess
 
@@ -47,7 +49,7 @@ def test_settings_still_win_and_a_test_gateway_has_no_default(staging, monkeypat
     assert MS.endpoints("authorize", "token")["authorize"] == "https://id.meshpool.ai/oauth/authorize"
 
 
-def test_a_staging_key_is_checked_and_saved_on_staging_with_a_model_it_serves(staging, monkeypatch):
+def test_a_signed_in_key_is_checked_and_saved_on_production_with_a_model_it_serves(staging, monkeypatch):
     seen = []
 
     def check(vals, fresh=False):
@@ -58,10 +60,10 @@ def test_a_staging_key_is_checked_and_saved_on_staging_with_a_model_it_serves(st
     monkeypatch.setattr(S, "test_connection", check)
     monkeypatch.setattr(S, "_served_default", lambda base, key: "meshpool-balanced")
     r = S.onboard({"provider": "meshpool", "key": "sk-mp-" + "a" * 40})
-    assert r["ok"] and r["base_url"] == STG
-    assert {v["MESHPOOL_BASE_URL"] for v in seen} == {STG}           # never the production gateway
+    assert r["ok"] and "llm.meshpool.ai" in r["base_url"]
+    assert all("llm.meshpool.ai" in v["MESHPOOL_BASE_URL"] for v in seen)   # 0.0.49: never the staging gateway
     saved = C.read()
-    assert saved["MESHPOOL_BASE_URL"] == STG and saved["MH_MODEL"] == "meshpool-balanced"
+    assert STG not in str(saved.get("MESHPOOL_BASE_URL") or "") and saved["MH_MODEL"] == "meshpool-balanced"
 
 
 def test_without_staging_the_key_still_goes_to_the_default_gateway(home, monkeypatch):  # noqa: F811

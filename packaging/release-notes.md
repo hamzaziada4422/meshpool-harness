@@ -9,16 +9,10 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Sub-agents, after Hermes Agent.** A big job is split between sub-agents that work in parallel inside your chat, with Stop and Undo.
 - **Every agent in one place.** Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
-**New in 0.0.47**
-- **Sign in with meshpool is the only way in.** There is no API key anywhere in the app: no key box in setup or Settings, no key fields under More options, and no other model service to set up. Settings, meshpool account shows whether this computer is signed in, with one **Sign in with meshpool** button. `meshpool setup` and `meshpool login` in a terminal sign in the same way.
-- **Production only.** The Production / Staging (testing) choice from 0.0.46 is gone: the app signs in on meshpool.ai. If production sign-in is not switched on yet, the app says so plainly and opens no error page.
-- **No more "Report an issue".** The Report buttons, the topbar flag and the /report command are removed. Copy diagnostics in About and updates stays.
-- **A polish pass over every screen.**
-  - Settings: a clear signed-in card on the meshpool account page; Plan and billing offers Sign in when you are signed out; Usage shows all five figures in one row; compact category pills on Connectors and Tools; On / Off choices instead of 0 / 1 boxes under More options.
-  - Home and pages: the two first-run cards are the same size and line up with the message box; Projects, Artifacts and Scheduled tasks no longer show a second button, a single filter tab or search and sort icons when the list is empty; artifact tiles have their own icon per type.
-  - Memory: Add memory sits next to the title, and import and export are in one menu.
-  - Chat: the time and cost under a reply use the body font, and the reply buttons line up with the text.
-  - Sidebar: More stays highlighted on its pages, and the footer shows a small **Sign in** badge instead of cut-off text.
+**New in 0.0.49**
+- **Decks are back to their 0.0.43 quality.** The slide polish added in 0.0.44 to 0.0.47 is rolled back in the deck engine: those fixes made spacing worse on real decks. Slides are again drawn by the 0.0.43 engine, which took proven layouts from the slide library and filled them cleanly.
+- **The slide library is looked up by key.** Each slide's structure and part count (for example a 4 step process) is a direct key into the library's index, so the matching layouts are found in one lookup instead of a scan. When no layout has exactly that count, the closest count comes first, so the layout changes as little as possible to fit.
+- **Sign in is meshpool.ai only.** Pressing Sign in always goes to meshpool.ai, never to staging. A computer left on staging by 0.0.46 is moved back to production and asked to sign in once.
 
 **Known issues**
 - Windows: a file whose full path is longer than 260 characters may not open or save. Move the project to a shorter folder path.
