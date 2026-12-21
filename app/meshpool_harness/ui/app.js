@@ -252,16 +252,16 @@ async function api(path, opts = {}) {
   // x-meshpool-chat: the chat on screen. Files dropped into a chat (runs/_uploads/chat-<id>) open only from that chat.
   const chat = (typeof S !== "undefined" && S.cur && S.cur.id) ? {"x-meshpool-chat": String(S.cur.id)} : {};
   try { r = await fetch(path, {...opts, headers: {"X-Meshpool-Token": MP.token, ...chat, ...(opts.body ? {"Content-Type": "application/json"} : {}), ...(opts.headers || {})}}); }
-  catch (e) { const er = new Error("meshpool isn't responding. If this keeps happening, quit and reopen meshpool."); er.down = true; throw er; }
+  catch (e) { const er = new Error(T('net.no_answer')); er.down = true; throw er; }
   let j = null, unread = false; try { const t = await r.text(); if (t) j = JSON.parse(t); else unread = r.status !== 204; } catch (e) { unread = true; }   /* not JSON */
   if (j && j.inapp && r.ok && typeof showSignIn === "function") { try { showSignIn(); } catch (e) { /* the page still opened */ } }   // a sign-in page opened inside Meshpool
   if (!r.ok) {
     if (j && typeof j.error === "string" && j.error.trim()) { const er = new Error(j.error); if (typeof j.detail === "string" && j.detail.trim()) er.detail = j.detail; throw er; }   // the server's own plain words; its technical text for a Details toggle
-    if (r.status === 403) throw new Error("This page lost its connection to meshpool. Reload the window.");
-    if (r.status === 404) throw new Error("meshpool does not know this request: the window may be from an older version. Reload the window.");
-    throw new Error(`meshpool's background service failed on this request and sent no explanation (status ${r.status}). Try again; if it keeps happening, quit and reopen meshpool.`);
+    if (r.status === 403) throw new Error(T('net.lost'));
+    if (r.status === 404) throw new Error(T('net.unknown_request'));
+    throw new Error(T('net.failed', {status: r.status}));
   }
-  if (unread) throw new Error("meshpool sent an answer this window could not read. Reload the window; if it keeps happening, quit and reopen meshpool.");
+  if (unread) throw new Error(T('net.unreadable'));
   return j;
 }
 const post = (path, body) => api(path, {method: "POST", body: JSON.stringify(body || {})});
@@ -1260,7 +1260,7 @@ function modelPop(anchor) {
       const can = !h.providers || h.providers.includes(g.id);
       const note = can ? "" : `Runs in ${harness(agentFor(g.id) || "").name || "another agent"}`;
       html += `<div class="grp">${esc(g.name)}</div>`;
-      if (!g.ready) { if (g.id === "chatgpt" && chatgptSignInGone()) continue; if (!q) html += `<button class="opt" data-connect="${esc(g.id)}"><span class="ol">Sign in with meshpool<span class="od">Sign in with your meshpool account to see its models.</span></span></button>`; continue; }
+      if (!g.ready) { if (g.id === "chatgpt" && chatgptSignInGone()) continue; if (!q) html += `<button class="opt" data-connect="${esc(g.id)}"><span class="ol">${T('signin.button')}<span class="od">${T('signin.models_text')}</span></span></button>`; continue; }
       const rows = g.models.filter(hit);
       if (g.error && !q) html += `<div class="pe">${esc(g.error)}</div>`;
       // one heading per maker when the list has more than one (meshpool, DeepSeek, OpenAI...)
@@ -2491,7 +2491,7 @@ function applyEvRaw(ev) {
       // more with the files as they are now (Session.retry), so it is the first thing on the line.
       // ev.detail: the technical text (errors.friendly_error, errtext.outside), folded under Details, never the sentence.
       const [errSay, errMore] = splitErrText(ev.text), errDet = [plainDetail(ev.detail), errMore].filter(Boolean).join("\n");
-      const n = add(esc(errSay) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (ev.signin ? ` <button class="linkbtn" data-signin="1" type="button">Sign in again</button>` : ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-signin]", n)?.addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => toast(t, bad ? 8000 : 4000)); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = "Signed in"; b.disabled = true; } }); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
+      const n = add(esc(ev.signin ? errSay.replace(MP_STRINGS.en['signin.ended'], T('signin.ended')) : errSay) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (ev.signin ? ` <button class="linkbtn" data-signin="1" type="button">${T('signin.again')}</button>` : ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-signin]", n)?.addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => toast(t, bad ? 8000 : 4000)); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = T('signin.state_in'); b.disabled = true; } }); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
     case "interrupted": {
       endLook(cur, "it was stopped");
       cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
@@ -4291,7 +4291,7 @@ async function renderSection(sec) {
 /* ================================== first run ================================== */
 // Two steps when the model step is shown; one (and no step line) when meshpool already had a key. Importing from other
 // apps is an optional link on the last step, not a step of its own (CXO U-OB9), so onboarding ends sooner.
-const onbSteps = n => { const t = store("onbFull") ? 2 : 1, k = n - 2 + t; if (t < 2) return ""; return `<div class="onb-steps" aria-label="Step ${k} of ${t}">${Array.from({length: t}, (_, i) => `<span class="${i < k ? "on" : ""}"></span>`).join("")}<small>Step ${k} of ${t}</small></div>`; };
+const onbSteps = n => { const t = store("onbFull") ? 2 : 1, k = n - 2 + t; if (t < 2) return ""; return `<div class="onb-steps" aria-label="${T('signin.step', {k, t})}">${Array.from({length: t}, (_, i) => `<span class="${i < k ? "on" : ""}"></span>`).join("")}<small>${T('signin.step', {k, t})}</small></div>`; };
 // meshpool's own pages: a new user signs up, an account is topped up after signing in, and the prices.
 const MP_SIGNUP = "https://meshpool.ai/auth/signup", MP_SIGNIN = "https://meshpool.ai/auth/signin", MP_PRICING = "https://meshpool.ai/pricing";
 /* Step 1 of first run (0.0.47): Sign in with meshpool is the only way in. meshpool opens its sign-in page in the
@@ -4301,11 +4301,11 @@ function showOnboarding() {
   store("onbFull", 1);
   const o = document.createElement("div"); o.className = "onb"; o.id = "onb";
   o.innerHTML = `<div class="onb-card" id="onbKey"><img class="logo mlogo" src="${logoSrc()}" alt="meshpool"><div class="onb-body">
-    ${onbSteps(1)}<h1>Sign in to meshpool</h1><p>Use your meshpool account. The sign-in page opens in your browser, and meshpool connects this computer when you are done. There is nothing to copy or paste.</p>
+    ${onbSteps(1)}<h1>${T('signin.title')}</h1><p>${T('signin.lede')}</p>
     <div id="oMpSignin">
-      <button class="bigbtn" id="oMpSign" type="button">Sign in with meshpool</button>
+      <button class="bigbtn" id="oMpSign" type="button">${T('signin.button')}</button>
       <p class="credit onb-status" id="oMpMsg" role="status" aria-live="polite"></p>
-      <p class="credit" id="oCredit">No account yet? <a href="${MP_SIGNUP}" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a> · <a href="${MP_PRICING}" target="_blank" rel="noopener">Pricing</a></p>
+      <p class="credit" id="oCredit">${T('signin.no_account')} <a href="${MP_SIGNUP}" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a> · <a href="${MP_PRICING}" target="_blank" rel="noopener">${T('onb.pricing')}</a></p>
     </div></div></div>
     <div class="onb-card" id="onbPerm" hidden></div>`;
   document.body.appendChild(o);
@@ -4326,21 +4326,21 @@ function showOnboarding() {
    never reaches the page: /api/signin answers only with a status. say(text, bad) shows progress. */
 let mpSigning = null;
 function mpSignIn(say = () => {}) {
-  if (mpSigning) { say("Finish signing in on the page that opened."); return mpSigning; }
+  if (mpSigning) { say(T('signin.finish_on_page')); return mpSigning; }
   mpSignIn.serviceError = false;
   mpSigning = (async () => {
-    say("Finish signing in on the page that opened.");
+    say(T('signin.finish_on_page'));
     let r; try { r = await post("/api/signin", {action: "start"}); } catch (e) { say(e.message, true); return false; }
-    if (!r.ok) { mpSignIn.serviceError = !!r.service_error; say(r.detail || r.error || "Sign-in could not start.", true); return false; }
+    if (!r.ok) { mpSignIn.serviceError = !!r.service_error; say(r.detail || r.error || T('signin.could_not_start'), true); return false; }
     for (let i = 0; i < 300; i++) {
       await new Promise(f => setTimeout(f, 2000));
       let st; try { st = await post("/api/signin", {action: "status"}); } catch (e) { st = {status: "pending"}; }
-      if (st.status === "done") { mpSignIn.noCredit = !!st.no_credit; say(st.no_credit ? "You are signed in. Your account has no credit left: add credit at meshpool.ai." : "You are signed in.", false); return true; }
+      if (st.status === "done") { mpSignIn.noCredit = !!st.no_credit; say(T(st.no_credit ? 'signin.done_no_credit' : 'signin.done'), false); return true; }
       if (st.status === "error") { mpSignIn.serviceError = !!st.service_error; say(st.message, true); return false; }
-      if (st.status === "idle") { say("The sign-in was cancelled.", true); return false; }
+      if (st.status === "idle") { say(T('signin.cancelled'), true); return false; }
     }
     post("/api/signin", {action: "cancel"}).catch(() => {});
-    say("The sign-in took too long. Try again.", true); return false;
+    say(T('signin.too_long'), true); return false;
   })().finally(() => { mpSigning = null; });
   return mpSigning;
 }
@@ -4550,8 +4550,8 @@ function permStep(host, opts = {}) {
   let chosen = mine().length ? "pick" : "later";
   const opt = (id, name, text, extra = "") => `<button class="scopeopt${id === "home" ? " quiet" : ""}" data-scope="${id}" role="radio" aria-checked="${id === chosen}"><b>${name}</b><small>${text}</small>${extra}</button>`;
   card.innerHTML = `<img class="logo mlogo" src="${logoSrc()}" alt="meshpool"><div class="onb-body">
-    ${onbSteps(2)}<h1>${T('onb.choose_where_meshpool_can_work')}</h1><p>meshpool only works in the places you allow. You can change this any time in Settings, Permissions.</p><p class="pnote" id="oCap">${esc(capLine())}</p>
-    ${opts.keyOk && opts.noCredit ? `<p class="credit" id="oKeyOk">${T('onb.your_key_works_but_your')}<a href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit at meshpool.ai</a> before your first message.</p>` : opts.keyOk ? `<p class="credit" id="oKeyOk">${T('onb.key_accepted')} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? T('onb.add_credit_at_meshpoolai') : T('onb.add_credit_or_manage_your')}</a></p>` : ""}
+    ${onbSteps(2)}<h1>${T('onb.choose_where_meshpool_can_work')}</h1><p>${T('onb.only_where_you_allow')}</p><p class="pnote" id="oCap">${esc(capLine())}</p>
+    ${opts.keyOk && opts.noCredit ? `<p class="credit" id="oKeyOk">${T('onb.your_key_works_but_your')}<a href="${MP_SIGNIN}" target="_blank" rel="noopener">${T('onb.add_credit_at_meshpoolai')}</a>${T('signin.before_first_message')}</p>` : opts.keyOk ? `<p class="credit" id="oKeyOk">${T('onb.key_accepted')} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? T('onb.add_credit_at_meshpoolai') : T('onb.add_credit_or_manage_your')}</a></p>` : ""}
     <div class="scope rows" role="radiogroup" aria-label="${esc(T('onb.where_meshpool_can_work'))}">
       ${opt("later", T('onb.start_without_a_folder'), T('onb.each_chat_keeps_its_files'))}
       ${opt("pick", T('onb.folders_i_choose'), T('onb.add_one_or_more_folders'))}
@@ -4560,7 +4560,7 @@ function permStep(host, opts = {}) {
     <div id="oPermH" hidden><h3 class="onb-h">${T('onb.what_meshpool_can_do')}</h3>
     <ul class="rows2" id="oPerms"></ul></div>
     ${mac ? `<p class="credit" id="oPermLater">${T('onb.your_mac_asks_for_each')}</p>` : ""}</div>
-    <div class="onb-go"><button class="bigbtn" id="oDone">${T('onb.start_using_meshpool')}</button><span class="sp"></span>${$("#onbKey", o) ? `<button class="linkbtn" id="oBack">Back</button>` : ""}<button class="linkbtn" id="oImp">${T('onb.import_optional')}</button></div>`;
+    <div class="onb-go"><button class="bigbtn" id="oDone">${T('onb.start_using_meshpool')}</button><span class="sp"></span>${$("#onbKey", o) ? `<button class="linkbtn" id="oBack">${T('onb.back')}</button>` : ""}<button class="linkbtn" id="oImp">${T('onb.import_optional')}</button></div>`;
   const draw = async () => {           // Windows and Linux: what is set up, to read; nothing is asked for here
     if (mac) return;
     try {
@@ -4579,10 +4579,10 @@ function permStep(host, opts = {}) {
         if (p) { newThread(); }
         const m = mine();
         mark(m.length ? "pick" : was);      // a closed picker leaves the earlier choice selected
-        res.className = m.length ? "res ok" : "res"; res.textContent = m.length ? `Added ${m.map(q => q.name).join(", ")}. New chats work in ${p ? p.name : m[0].name}. Add more any time with Add a folder in the sidebar.` : T('onb.no_folder_added_yet');
+        res.className = m.length ? "res ok" : "res"; res.textContent = m.length ? T('onb.folders_added', {names: m.map(q => q.name).join(", "), folder: p ? p.name : m[0].name}) : T('onb.no_folder_added_yet');
       }
       else if (x.dataset.scope === "home") {
-        const r = await post("/api/projects", {action: "home"}); S.projects = r.projects; renderSide(); newThread(r.picked); mark("home"); res.className = "res ok"; res.textContent = "meshpool can work anywhere in your home folder. It asks before deleting files, using the internet or installing anything.";
+        const r = await post("/api/projects", {action: "home"}); S.projects = r.projects; renderSide(); newThread(r.picked); mark("home"); res.className = "res ok"; res.textContent = T('onb.home_allowed');
         if (mac) post("/api/permissions", {id: "folders"}).catch(() => {});      // the feature is used now: the Mac asks for those folders once
       }
       else { mark("later"); res.className = "res"; res.textContent = SCOPE_LATER; }
@@ -4599,9 +4599,9 @@ function permStep(host, opts = {}) {
 
 /* After the key step: what the key check said, once, as a toast with the way to add credit. */
 function keyNote(mine, spend, noCredit) {
-  if (!mine) return toast("Connected. Ask for anything below.", 3500);
-  if (noCredit || keyEmpty(spend)) return toast("You are signed in, but your account has no credit left.", 8000, {label: "Add credit", fn: () => window.open(MP_SIGNIN, "_blank", "noopener")});
-  toast("You are signed in. Ask for anything below.", 4500);
+  if (!mine) return toast(T('signin.toast_connected'), 3500);
+  if (noCredit || keyEmpty(spend)) return toast(T('signin.toast_no_credit'), 8000, {label: T('settings.add_credit'), fn: () => window.open(MP_SIGNIN, "_blank", "noopener")});
+  toast(T('signin.toast_ready'), 4500);
 }
 
 /* The end of onboarding, from the last step or from the import page. */
@@ -4617,21 +4617,21 @@ function setupStep(o, prev) {
   prev?.remove();
   const card = document.createElement("div"); card.className = "onb-card"; card.id = "onbSetup"; o.appendChild(card);
   card.innerHTML = `<img class="logo mlogo" src="${logoSrc()}" alt="meshpool"><div class="onb-body">
-    <h1>Import (optional)</h1><p>${T('onb.nothing_from_other_apps_is')}</p>
+    <h1>${T('onb.import_optional')}</h1><p>${T('onb.nothing_from_other_apps_is')}</p>
     <div id="oImport"></div>
     <div id="oContext"></div>
     <label class="switchrow" id="oLocalRow" hidden><input type="checkbox" id="oLocal"> <span id="oLocalTxt"></span></label></div>
-    <div class="onb-go"><button class="bigbtn" id="oFinish">Start using meshpool</button></div>`;
+    <div class="onb-go"><button class="bigbtn" id="oFinish">${T('onb.start_using_meshpool')}</button></div>`;
   importPanel($("#oImport", card)).then(() => { const b = $("#impGo", card); if (b) b.hidden = true; });
   contextPanel($("#oContext", card), {noLocal: true});
   let found = {};
-  api("/api/import-chats").then(l => { found = l; const n = Object.values(l).filter(v => v.default).reduce((a, v) => a + v.found - v.imported, 0); if (n) { $("#oLocalTxt", card).textContent = `Copy my past chats from ${Object.values(l).filter(v => v.default).map(v => v.name).join(" and ")} into meshpool (${n.toLocaleString()} chat${n === 1 ? "" : "s"})`; $("#oLocalRow", card).hidden = false; } }).catch(() => {});
+  api("/api/import-chats").then(l => { found = l; const n = Object.values(l).filter(v => v.default).reduce((a, v) => a + v.found - v.imported, 0); if (n) { $("#oLocalTxt", card).textContent = T('onb.copy_past_chats', {apps: Object.values(l).filter(v => v.default).map(v => v.name).join(", "), n: n.toLocaleString()}); $("#oLocalRow", card).hidden = false; } }).catch(() => {});
   store("onbStep", 3);
   $("#oFinish", card).onclick = async () => {
     store("onbDone", 1); store("onbFull", 0);         // ticked items are imported on the way out; no extra click
     const box = $("#oImport", card);
     const srcs = Object.entries(found).filter(([, v]) => v.default).map(([k]) => k);
-    if (srcs.length && $("#oLocal", card)?.checked && !$("#oLocalRow", card).hidden) { try { const r = await post("/api/import-chats", {sources: srcs}); if (r.imported) toast(`${r.imported.toLocaleString()} chat${r.imported === 1 ? "" : "s"} imported.`, 9000, {label: "Open", fn: () => openThread(r.ids[0])}); await loadThreads(); } catch (e) { /* the page can import later */ } }
+    if (srcs.length && $("#oLocal", card)?.checked && !$("#oLocalRow", card).hidden) { try { const r = await post("/api/import-chats", {sources: srcs}); if (r.imported) toast(T('onb.chats_imported', {n: r.imported.toLocaleString()}), 9000, {label: T('onb.open'), fn: () => openThread(r.ids[0])}); await loadThreads(); } catch (e) { /* the page can import later */ } }
     if (box?._import && !box.dataset.done && $$("[data-key]", box).some(x => x.checked)) { $("#oFinish", card).disabled = true; $("#oFinish", card).textContent = T('onb.importing'); await box._import(); }
     endOnboarding(o);
   };

@@ -197,12 +197,16 @@ def ui_lang() -> str:
     return v if v in ("en", "ar") else "en"
 
 
+def _strings(lang: str) -> dict:
+    return json.loads((HERE / "strings" / f"{lang}.json").read_text(encoding="utf-8"))
+
+
 def i18n_script() -> str:
     """ui/i18n.js with window.MP_STRINGS = {lang, en, cur} in front of it, so t() works before any other script runs."""
     import json as _json
     lang = ui_lang()
-    en = _json.loads((HERE / "strings" / "en.json").read_text(encoding="utf-8"))
-    cur = en if lang == "en" else _json.loads((HERE / "strings" / f"{lang}.json").read_text(encoding="utf-8"))
+    en = _strings("en")
+    cur = en if lang == "en" else _strings(lang)
     data = _json.dumps({"lang": lang, "en": en, "cur": cur}, ensure_ascii=False).replace("</", "<\\/")
     return "window.MP_STRINGS = " + data + ";\n" + (HERE / "i18n.js").read_text(encoding="utf-8")
 DESKTOP = False
@@ -289,12 +293,35 @@ def _signin_server() -> dict:
         return {"meshpool_server": "production", "meshpool_server_choice": False}
 
 
+def signin_words(text: str) -> str:
+    """A sign-in message (core/meshpool_signin.py, onboard above) in the chosen language. The messages are English in the
+    code, and the terminal shows them so; the strings files carry each one under signin.srv_*, and {name} there stands
+    for a part that changes. A message with no string is shown as it is."""
+    lang = ui_lang()
+    if lang == "en" or not text:
+        return text
+    cur = _strings(lang)
+    for k, v in _strings("en").items():
+        if not k.startswith("signin.srv_"):
+            continue
+        m = re.fullmatch(re.sub(r"\\\{(\w+)\\\}", r"(?P<\1>.+)", re.escape(v)), text, re.S)
+        if m:
+            return re.sub(r"\{(\w+)\}", lambda x: signin_words(m[x[1]]), cur.get(k, v))
+    return text
+
+
+def signin_page(ok: bool, message: str) -> str:
+    """The page the browser shows after the redirect, in the chosen language."""
+    from meshpool_harness.core import meshpool_signin as MS
+    return MS.result_page(ok, signin_words(message), signin_words("Signed in" if ok else "Sign-in did not finish"), ui_lang())
+
+
 def signin_action(b: dict) -> tuple[int, dict]:
     """POST /api/signin: start a browser sign-in (its redirect is this server's /oauth/callback), read its status, or
     cancel it. The reply never carries the key."""
     from meshpool_harness.core import meshpool_signin as MS
     if not MS.enabled():
-        return 403, {"ok": False, "error": MS.OFF}
+        return 403, {"ok": False, "error": signin_words(MS.OFF)}
     act = str(b.get("action") or "")
     try:
         if act == "start":
@@ -302,14 +329,15 @@ def signin_action(b: dict) -> tuple[int, dict]:
             url = MS.begin(f"http://127.0.0.1:{HTTPD[0].server_address[1]}/oauth/callback")
             return 200, {"ok": True, "url": url, "inapp": _open_web(url)}
         if act == "status":
-            return 200, {"ok": True, **MS.status()}
+            st = MS.status()
+            return 200, {"ok": True, **st, "message": signin_words(st.get("message", ""))}
         if act == "cancel":
             MS.cancel()
             return 200, {"ok": True}
     except MS.SigninError as e:
         if MS.service_failed(str(e)):
             MS.forget_probe()                      # the service may have changed: ask it again next time
-        return 200, {"ok": False, "detail": str(e), "service_error": MS.service_failed(str(e))}
+        return 200, {"ok": False, "detail": signin_words(str(e)), "service_error": MS.service_failed(str(e))}
     return 400, {"ok": False, "error": "Unknown sign-in action."}
 
 
@@ -965,7 +993,7 @@ class Handler(BaseHTTPRequestHandler):
                     ok, msg = True, "You are signed in. You can close this tab and go back to meshpool."
                 except MS.SigninError as e:
                     ok, msg = False, str(e)
-                return self._send(200 if ok else 400, MS.result_page(ok, msg).encode("utf-8"),
+                return self._send(200 if ok else 400, signin_page(ok, msg).encode("utf-8"),
                                   "text/html; charset=utf-8", {"Content-Security-Policy": PLAIN_PAGE_CSP})
             try:
                 name = CN.finish(q.get("state", [""])[0], q.get("code", [None])[0], q.get("error", [None])[0])

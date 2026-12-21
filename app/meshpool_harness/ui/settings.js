@@ -54,7 +54,7 @@ const SET_WORDS = {permissions: "permission permissions folder folders allow ask
   profile: "profile name account",
   privacy: "data delete export history incognito"};
 const SET_NAMES = {profile: "Profile", appearance: "Appearance", notify: "Notifications", suggest: "Suggestions", caps: "Features", personal: "Instructions and memory", styles: "Styles", web: "Web search",
-  connectors: "Directory", skills: "Skills", plugins: "Plugin bundles", mcp: "Custom tools", general: "meshpool account", models: "Models", harnesses: "Agents",
+  connectors: "Directory", skills: "Skills", plugins: "Plugin bundles", mcp: "Custom tools", general: T('signin.account'), models: "Models", harnesses: "Agents",
   usage: "Usage", billing: "Plan and billing", permissions: "Permissions", data: "Your data", import: "Import chats",
   about: "About and updates", library: "Slide library", scheduled: "Scheduled tasks", terminal: "Terminal command", advanced: "More options", office: "Office apps"};
 // company.js adds "Company and brand" to this list, as it did before.
@@ -163,8 +163,7 @@ function spendCap() {
 }
 function capLine() {
   const c = spendCap();
-  return c > 0 ? `meshpool stops each task at ${fmtCost(c)}, so a mistake cannot run up a bill. You can change this in Settings, Plan and billing.`
-    : "No spending limit is set. You can set one in Settings, Plan and billing.";
+  return c > 0 ? T('onb.cap_set', {cap: fmtCost(c)}) : T('onb.cap_none');
 }
 // The host the saved base URL points at ("" when it is the default, which is meshpool.ai).
 function baseHost() {
@@ -173,8 +172,8 @@ function baseHost() {
 const isMeshHost = h => !h || /(^|\.)meshpool\.ai(:\d+)?$/i.test(h);
 function billingText(key) {
   const host = baseHost();
-  if (!isMeshHost(host)) return `meshpool is set to use ${host}, so its usage is billed there, not on your meshpool account.`;
-  return key.set ? "You are signed in to meshpool on this computer. Open your account to add credit or see invoices." : "You are not signed in to meshpool yet. Sign in to see your plan and credit.";
+  if (!isMeshHost(host)) return T('signin.billing_other', {host});
+  return T(key.set ? 'signin.billing_in' : 'signin.billing_out');
 }
 // What the key can still spend, in plain words, from /api/spend's "key". {line, empty, unknown}: the account page is
 // the answer when the gateway does not say.
@@ -200,27 +199,27 @@ function claudeRow(l) {
 // Your meshpool account (0.0.47): signing in is the only way to connect. meshpool makes a key for this computer when
 // you sign in, and the key never shows here. Sign in again switches account or renews a sign-in that has ended.
 async function providerPage(b, close) {
-  b.innerHTML = `${close}<h3>meshpool account</h3><div class="pnote">${T('onb.loading')}</div>`;
+  b.innerHTML = `${close}<h3>${T('signin.account')}</h3><div class="pnote">${T('onb.loading')}</div>`;
   let cur;
   try { [cur] = await Promise.all([api("/api/provider"), loadSettings()]); }
-  catch (e) { b.innerHTML = `${close}<h3>meshpool account</h3><div class="res bad">${esc(e.message)}</div>`; return; }
+  catch (e) { b.innerHTML = `${close}<h3>${T('signin.account')}</h3><div class="res bad">${esc(e.message)}</div>`; return; }
   const signedIn = !!cur.key_set;
   const dm = cur.default_model || S.models?.default || "";
-  b.innerHTML = `${close}<h3>meshpool account</h3>
-    <p class="lead">${signedIn ? "This computer is signed in to your meshpool account." : "Sign in with your meshpool account to start. There is nothing to copy or paste."}</p>
+  b.innerHTML = `${close}<h3>${T('signin.account')}</h3>
+    <p class="lead">${T(signedIn ? 'signin.page_signed_in' : 'signin.page_start')}</p>
     <div class="acct-card">
       <span class="acct-dot${signedIn ? " on" : ""}" aria-hidden="true"></span>
-      <span class="acct-t"><b>${signedIn ? "Signed in" : "Not signed in"}</b><small>${signedIn ? (dm ? `New chats use ${esc(modelName(dm))}.` : "Choose a model under Models.") : "meshpool opens its sign-in page in your browser."}</small></span>
-      <button class="btn${signedIn ? "" : " primary"}" id="mpSignIn" type="button">${signedIn ? "Sign in again" : "Sign in with meshpool"}</button>
+      <span class="acct-t"><b>${T(signedIn ? 'signin.state_in' : 'signin.state_out')}</b><small>${signedIn ? (dm ? T('signin.new_chats_use', {model: esc(modelName(dm))}) : T('signin.choose_a_model')) : T('signin.opens_in_browser')}</small></span>
+      <button class="btn${signedIn ? "" : " primary"}" id="mpSignIn" type="button">${T(signedIn ? 'signin.again' : 'signin.button')}</button>
     </div>
     <p class="pvres" id="mpRes" role="status"></p>
-    <p class="pnote">${signedIn ? `<a href="${MP_SIGNIN}" target="_blank" rel="noopener">Manage your account and credit at meshpool.ai</a>` : `No account yet? <a href="${MP_SIGNUP}" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a>`}</p>`;
+    <p class="pnote">${signedIn ? `<a href="${MP_SIGNIN}" target="_blank" rel="noopener">${T('signin.manage_account')}</a>` : `${T('signin.no_account')} <a href="${MP_SIGNUP}" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a>`}</p>`;
   const say = (cls, t) => { const el = $("#mpRes", b); el.className = "pvres " + cls; el.textContent = t; };
   $("#mpSignIn", b).onclick = async () => {
     const btn = $("#mpSignIn", b); btn.disabled = true;
     const ok = await mpSignIn((t, bad) => say(bad ? "bad" : "", t));
     btn.disabled = false;
-    if (ok) { await mpSignedIn(); toast("You are signed in.", 5000); providerPage(b, close); }
+    if (ok) { await mpSignedIn(); toast(T('signin.done'), 5000); providerPage(b, close); }
   };
 }
 /* ---------- Styles: the default style, the built-in ones, and the user's own ---------- */
@@ -467,10 +466,10 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       const sp = await api("/api/spend").catch(() => ({billing_url: ACCOUNT_URL}));
       const key = (S.settings?.fields || []).find(f => f.key === "MESHPOOL_API_KEY") || {};
       b.innerHTML = `${close}<h3>${T('settings.plan_and_billing')}</h3><p class="lead">Plans, payment methods and invoices are managed on your meshpool account. meshpool does not take payments in the app.</p>
-        <div class="card" style="max-width:480px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>${isMeshHost(baseHost()) ? "meshpool account" : T('settings.billed_by_provider')}</h3></div>
+        <div class="card" style="max-width:480px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>${isMeshHost(baseHost()) ? T('signin.account') : T('settings.billed_by_provider')}</h3></div>
           <p class="muted" id="bWhat">${esc(billingText(key))}</p>
           ${key.set && isMeshHost(baseHost()) ? `<p id="bCredit" class="${creditLeft(sp.key).empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:4px 0 12px">${esc(creditLeft(sp.key).line)}</p>` : ""}
-          <div class="row">${!isMeshHost(baseHost()) ? "" : key.set ? `<button class="btn primary" id="bOpen">${T('settings.open_my_account')}</button>` : `<button class="btn primary" id="bSign">Sign in with meshpool</button>`}<button class="btn" id="bUsage">${T('settings.see_usage')}</button></div></div>
+          <div class="row">${!isMeshHost(baseHost()) ? "" : key.set ? `<button class="btn primary" id="bOpen">${T('settings.open_my_account')}</button>` : `<button class="btn primary" id="bSign">${T('signin.button')}</button>`}<button class="btn" id="bUsage">${T('settings.see_usage')}</button></div></div>
         <div class="card" style="max-width:480px;margin-top:12px" id="bCapCard"><div class="chd"><span class="ci">${ICON.bolt}</span><h3>Spending limit per task</h3></div>
           <p class="muted">Each message you send is one task. meshpool stops it at this amount in US dollars, so a mistake cannot run up a bill. Type 0 for no limit.</p>
           <label class="field field-narrow"><span>Stop each task at (USD)</span><input id="bCap" type="number" min="0" max="${MAX_CAP}" step="0.5" inputmode="decimal" value="${esc(String(spendCap()))}"></label>

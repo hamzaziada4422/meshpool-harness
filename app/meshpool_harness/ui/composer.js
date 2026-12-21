@@ -355,7 +355,7 @@ function repoSelector(anchor) {
 // first home screen it competed with the suggestions for a person with nothing to group yet.
 const chatCount = () => (S.threads || []).filter(t => !t.terminal).length;
 const CARDS = () => [
-  {id: "key", show: S.settings && !S.settings.has_key && !S.settings.ready, title: "Sign in to meshpool", text: "Sign in with your meshpool account to start. It takes a minute.", cta: "Sign in", fn: () => openSettings("general")},
+  {id: "key", show: S.settings && !S.settings.has_key && !S.settings.ready, title: T('signin.title'), text: T('signin.card_text'), cta: T('onb.sign_in'), fn: () => openSettings("general")},
   {id: "github", show: draftIsRepo() && (S.connCache || []).some(c => /github/i.test(c.id || c.name) && !c.connected), title: T('composer.connect_github'), text: T('composer.let_meshpool_work_on_your'), cta: T('onb.connect'), fn: () => openSettings("connectors")},
   {id: "project", show: !!S.settings?.ready && !(S.pj || []).length && chatCount() >= 3, title: T('composer.keep_related_work_together'), text: T('composer.a_project_gives_its_chats'), cta: "New project", fn: () => newProjectFlow()},
   // phase 2: no slide library yet. Shown in Chat (not the Code tab) after the first chat, until dismissed or opened

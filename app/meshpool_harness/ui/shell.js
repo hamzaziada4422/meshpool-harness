@@ -334,8 +334,8 @@ function renderSide() {
 }
 function paintAccount() {
   const a = S.acct; if (!a) return;
-  setTxt($("#acctPlan"), a.key_set ? "" : "Sign in"); $("#acctPlan")?.classList.toggle("warn", !a.key_set);
-  const ab = $("#acctBtn"); if (ab) { const t = a.key_set ? "Settings" : "Settings: not signed in to meshpool"; ab.setAttribute("aria-label", t); ab.dataset.tip = t; }
+  setTxt($("#acctPlan"), a.key_set ? "" : T('onb.sign_in')); $("#acctPlan")?.classList.toggle("warn", !a.key_set);
+  const ab = $("#acctBtn"); if (ab) { const t = a.key_set ? T('shell.settings') : T('signin.settings_not_signed_in'); ab.setAttribute("aria-label", t); ab.dataset.tip = t; }
   paintDots();
 }
 // One set of listeners for the whole list (it is rebuilt often): click, right-click, keyboard.

@@ -504,11 +504,11 @@ def cancel() -> None:
         LAST.update(status="idle", message="")
 
 
-def result_page(ok: bool, message: str) -> str:
-    """The page the browser shows after the redirect. Plain words only."""
-    return ("<!doctype html><meta charset=utf-8><title>meshpool</title><body style=\"font:15px -apple-system,"
+def result_page(ok: bool, message: str, head: str = "", lang: str = "en") -> str:
+    """The page the browser shows after the redirect. Plain words only. head and lang: the app's own language."""
+    return (f"<!doctype html><html lang=\"{lang}\" dir=\"{'rtl' if lang == 'ar' else 'ltr'}\"><meta charset=utf-8><title>meshpool</title><body style=\"font:15px -apple-system,"
             "Segoe UI,sans-serif;display:grid;place-items:center;height:90vh;color:#0B131F\"><div style=\"max-width:"
-            "460px\"><h2 style=\"margin:0 0 8px\">" + ("Signed in" if ok else "Sign-in did not finish") +
+            "460px\"><h2 style=\"margin:0 0 8px\">" + (head or ("Signed in" if ok else "Sign-in did not finish")) +
             "</h2><p>" + message.replace("&", "&amp;").replace("<", "&lt;") + "</p></div>")
 
 
