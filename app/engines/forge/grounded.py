@@ -380,11 +380,6 @@ def _derived(seen: list, known: Known, extra: list, rounds: int = 3) -> set[int]
         sums = {x for i, a in enumerate(vals) for b in vals[i + 1:] for x in (a + b, b - a) if x > 0}
         ratios = {x for i, a in enumerate(vals) for b in vals[i + 1:]
                   for x in (a / b * 100, (b / a - 1) * 100, (1 - a / b) * 100) if x > 0}
-        shares = sorted({abs(seen[i][1]) for i in good if seen[i][1] and pct(seen[i][0], seen[i][2])})[:40]
-        # the rest of a whole and shares added up: "42%" beside a sourced 58% held by the top three, and 58% from
-        # their 24%, 21% and 13% (0.0.44 audit: "42 and 42% are not from a file you gave")
-        ratios |= {100 - a for a in shares if 0 < a < 100}
-        ratios |= {a + b for i, a in enumerate(shares) for b in shares[i + 1:] if a + b <= 100}
         grown = {i for i, (raw, v, u) in enumerate(seen) if i not in good and v
                  and hit(i, ratios if pct(raw, u) else sums)}
         if not grown:

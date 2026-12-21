@@ -2,6 +2,17 @@
 
 What changed in each meshpool release, newest first. The release page on GitHub shows only the latest release; [docs/SETUP.md](SETUP.md) has the install guide.
 
+**New in 0.0.47**
+- **Sign in with meshpool is the only way in.** There is no API key anywhere in the app: no key box in setup or Settings, no key fields under More options, and no other model service to set up. Settings, meshpool account shows whether this computer is signed in, with one **Sign in with meshpool** button. `meshpool setup` and `meshpool login` in a terminal sign in the same way.
+- **Production only.** The Production / Staging (testing) choice from 0.0.46 is gone: the app signs in on meshpool.ai. If production sign-in is not switched on yet, the app says so plainly and opens no error page.
+- **No more "Report an issue".** The Report buttons, the topbar flag and the /report command are removed. Copy diagnostics in About and updates stays.
+- **A polish pass over every screen.**
+  - Settings: a clear signed-in card on the meshpool account page; Plan and billing offers Sign in when you are signed out; Usage shows all five figures in one row; compact category pills on Connectors and Tools; On / Off choices instead of 0 / 1 boxes under More options.
+  - Home and pages: the two first-run cards are the same size and line up with the message box; Projects, Artifacts and Scheduled tasks no longer show a second button, a single filter tab or search and sort icons when the list is empty; artifact tiles have their own icon per type.
+  - Memory: Add memory sits next to the title, and import and export are in one menu.
+  - Chat: the time and cost under a reply use the body font, and the reply buttons line up with the text.
+  - Sidebar: More stays highlighted on its pages, and the footer shows a small **Sign in** badge instead of cut-off text.
+
 **New in 0.0.46**
 - **Sign in with your meshpool account, and nothing else.** Setup and Settings show only **Sign in with meshpool** for a meshpool account: no box to paste a key, and no key link after a failed sign-in. While meshpool's production sign-in is not switched on yet, the app says so plainly instead of opening an error page, and a **meshpool server: Production / Staging (testing)** choice under the button lets you sign in on staging to try it. Once production sign-in is on, the choice disappears. `meshpool login` in a terminal signs in the same way.
 - **Slide polish from a live cost-programme deck.** We built a 10-slide board paper end to end, rendered every page and fixed what a partner would have sent back.

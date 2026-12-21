@@ -225,58 +225,6 @@ def _bullet(p, level=0, color="accent1"):
     pPr.append(pPr.makeelement(qn("a:buChar"), {"char": "•"}))   # a small round accent dot
 
 
-_REF_STOP = frozenset("that this with from than into over under their they them what when which while about after "
-                      "before every only also more most less have takes gives each would could should".split())
-
-
-def _ref_words(t) -> set:
-    return {w[:-1] if w.endswith("s") and len(w) > 4 else w
-            for w in re.findall(r"[a-z]{4,}", _plain(_txt(t)).lower()) if w not in _REF_STOP}
-
-
-def summary_pages(summary: dict, slides: list, pages: list) -> list:
-    """The page each point of the executive summary cites: the slide whose title makes the same point when one
-    clearly does (two or more words in common), with its neighbours in the same section that do too; otherwise the
-    pages of the section in the point's position. Point k is not always section k: a summary of five points over
-    five sections put the cost point under the entry-routes pages (0.0.44 audit, Halden deck: "pp. 7-8" for a point
-    proved on slide 6)."""
-    pts = [p for p in summary.get("points") or [] if isinstance(p, dict)]
-    if len(pts) != len(pages):
-        return pages
-    body = [(k, s) for k, s in enumerate(slides, 1) if isinstance(s, dict) and s.get("_section")]
-    sec = {k: str(s["_section"]).split(" |")[0] for k, s in body}
-    words = {k: _ref_words(f"{s.get('title') or ''} {s.get('topic') or ''}") for k, s in body}
-    out = []
-    for i, p in enumerate(pts):
-        lead = _ref_words(p.get("lead") or p.get("text") or "")
-        score = {k: len(lead & w) for k, w in words.items()}
-        best = max(score, key=lambda k: (score[k], -k), default=None)
-        if best is None or score[best] < 2 or int(sec[best]) == i + 1:
-            out.append(pages[i])
-            continue
-        lo = hi = best
-        while lo - 1 in sec and sec[lo - 1] == sec[best] and score[lo - 1] >= 2:
-            lo -= 1
-        while hi + 1 in sec and sec[hi + 1] == sec[best] and score[hi + 1] >= 2:
-            hi += 1
-        out.append(f"{lo}" if lo == hi else f"{lo}-{hi}")
-    claimed = {k for i, r in enumerate(out) if r != pages[i] for k in _page_range(r)}
-    for i, r in enumerate(out):                           # a section's pages less the slides another point cites
-        ks = _page_range(r)
-        while len(ks) > 1 and ks[0] in claimed:
-            ks = ks[1:]
-        while len(ks) > 1 and ks[-1] in claimed:
-            ks = ks[:-1]
-        if ks and r == pages[i]:
-            out[i] = f"{ks[0]}" if len(ks) == 1 else f"{ks[0]}-{ks[-1]}"
-    return out
-
-
-def _page_range(r: str) -> list:
-    a, _, b = str(r).partition("-")
-    return list(range(int(a), int(b or a) + 1)) if a.isdigit() and (not b or b.isdigit()) else []
-
-
 def _box(sl, x, y, w, h, name, anchor=MSO_ANCHOR.TOP, pad=0.0):
     tb = sl.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
     tb.name = name
@@ -3053,12 +3001,6 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
         ml.find(qn("c:h")).set("val", str(round(ph / h, 4)))
     lift = T["label"] * 1.2 / 72 + 0.03 + 0.15            # an arrow ends this far above a bar: over its value label
     # with air between (Daniel, round 2: the "12 months faster" bracket's head sat 0.08 in over the "31" and touched it)
-    if delta and ph > 0.5 and (lift + 0.45) / ph > 0.4 and c.get("delta_auto"):
-        # 0.0.45: an arrow the chart added on its own does not squash the bars to 40% of a short plot (a 2.2x arrow
-        # over a 1in plot left 24%, 18% and 11% as slivers on the Lumora share chart); the bars keep the height
-        delta = None
-        M = top * (1.42 if periods else 1.18)
-        va.maximum_scale = M
     if delta and ph > 0.5:                                # a short plot needs room in inches above the tallest
         M = max(M, top / (1 - min(0.6, (lift + 0.6 if ph >= 1.8 else lift + 0.45) / ph)))   # label for the arrow
         va.maximum_scale = M                              # and its pill (a scale was not enough on a 2 in chart)
@@ -3545,21 +3487,6 @@ def _content_widths(cols, rows, w, size_, f_reg, f_bold) -> list[float]:
     return [mn + room * ex / sum(extra) for mn, ex in zip(mins, extra)]
 
 
-def table_word_widths(cols, rows, size, f_reg=None, f_bold=None) -> list:
-    """Each column's narrowest width with every word whole: its longest heading word (bold, size + 2) or cell word
-    (size; the first column bold), with the cell margins _table's words_fit allows for."""
-    from .common import text_width_in
-    f_reg = f_reg or _font("body")
-    f_bold = f_bold or _font("body", True)
-    out = []
-    for ci in range(len(cols)):
-        heads = [text_width_in(wd, size + 2, f_bold) for wd in re.findall(r"\S+", _plain(cols[ci]))]
-        cells = [text_width_in(wd, size, f_bold if ci == 0 else f_reg)
-                 for r in rows if ci < len(r) for wd in re.findall(r"\S+", _plain(r[ci]))]
-        out.append(max(heads + cells + [0.0]) / 0.94 + 0.3 + 0.01)
-    return out
-
-
 def _table(ctx, sl, n, t, x, y, w, h, dry=False):
     t = _drop_na_columns(t)
     groups = t.get("groups")
@@ -3608,15 +3535,6 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
         return True
     while size_ > 10 and (sum(row_heights(size_, row_min(size_))) + head_h(size_) > h or not words_fit(size_)):
         size_ -= 1
-    if not words_fit(size_) and not widths:
-        # at the smallest size a word still breaks ("Capita / l"): each column gets at least its longest word, the
-        # room left shared as the content asked (0.0.44 audit: a five-column table beside a harvey grid)
-        mins = table_word_widths(cols, rows, size_, f_reg, f_bold)
-        if sum(mins) <= w:
-            extra = [max(0.0, c - m) for c, m in zip(colw, mins)]
-            share = (w - sum(mins)) / (sum(extra) or 1.0)
-            colw = [m + e * share for m, e in zip(mins, extra)] if sum(extra) else \
-                [m + (w - sum(mins)) / len(mins) for m in mins]
     base_size = T["cell"]
     if not t.get("_fixed_size") and size_ >= base_size:            # a short table in a tall box: a step or two up
         while (size_ < base_size + 3 and sum(row_heights(size_ + 1, row_min(size_ + 1))) + head_h(size_ + 1)
@@ -3968,7 +3886,6 @@ def _emptied(d: dict) -> bool:
 
 _GAPCELL = re.compile(r"\[GAP[^\]]*\]")
 _NA = re.compile(r"(?i)^\s*(n/a|n\.a\.|not available)\s*$")     # a dash is a nil in a finance table, not a gap
-_NOTE_HEAD = re.compile(r"(?i)^\s*(?:notes?|comments?|sources?|basis|remarks?|reference)\s*$")
 _VALUE_HEAD = re.compile(r"(?i)^\s*(value|amount|figure|terms?|number|total|price|size|\$|€|£)\b")
 
 
@@ -4026,11 +3943,7 @@ def _table_gaps(t: dict, s: dict) -> dict:
     rows = [[_GAPCELL.sub("N/A", c) if _GAPCELL.search(c) and _is_na(c) else _GAPCELL.sub("not available", c)
              for c in r] for r in rows]
     na = lambda c: _is_na(c)                               # noqa: E731
-    # a key-value table (deal terms: Term, Value, and at most a note or source column): a row with no value goes.
-    # A risk table's "Risk, Size, Mitigation" is not one: the risk and its mitigation stand without a size, and the
-    # labour-shortage row was dropped whole (0.0.44 audit, Halden deck)
-    keyval = len(cols) <= 4 and any(_VALUE_HEAD.match(c) for c in cols[1:2]) and all(
-        _NOTE_HEAD.match(_plain(c)) for c in cols[2:])
+    keyval = len(cols) <= 4 and any(_VALUE_HEAD.match(c) for c in cols[1:2])
     note = lambda m: NT.qa(s, m)  # noqa: E731
     keep, gone = [], []
     for i, r in enumerate(rows):
@@ -4176,12 +4089,6 @@ def normalize(s: dict) -> dict:
     for r in s.get("rows") or []:
         if isinstance(r, dict):
             r["cells"] = [c if isinstance(c, dict) else {"lead": "", "bullets": [str(c)]} for c in r.get("cells") or []]
-    cols_ = s.get("columns") if isinstance(s.get("columns"), list) else []
-    if s.get("archetype") in ("challenge_matrix", "text_matrix") and len(cols_) == 3 and s.get("rows") and all(
-            isinstance(r, dict) and len(r.get("cells") or []) == 3 for r in s["rows"]):
-        for r in s["rows"]:                                # a cell under the row-header column too ("Challenge":
-            r["cells"] = r["cells"][1:]                    # the label said again): the two lenses are the rest, never
-                                                           # a schema failure that drew the page in a lossy fallback
     if isinstance(s.get("callout"), list):
         s["callout"] = {"bullets": s["callout"]}
     if isinstance(s.get("source"), str):
@@ -4465,12 +4372,8 @@ def chart_problems(c: dict) -> list[str]:
     out = []
     vals = [float(v) for se in series for v in se.get("values") or [] if isinstance(v, (int, float))]
     # a parenthetical with digits is a qualifier ("Premium (35%)", "Unaffected (5 Nov 2026)"), not a unit
-    # 0.0.46: a parenthetical is a unit only when it reads as one ("(EUR m)", "(%)", "(hours)"), never a qualifier
-    # ("Energy (solar)"); "share" is the word, not "shared" ("SG&A shared services" made a chart of savings "mixed")
     units = {m.group(0).lower() for cat in cats
-             for m in re.finditer(r"\((?=[^)]*(?:[$€£¥%]|\b[A-Z]{3}\b|(?i:\b(?:m|bn|k|mn|mm|million|billion|thousand|units?|tonnes?|t|kg|km|"
-                                  r"hours?|hrs?|days?|weeks?|months?|years?|pp|bps?|x|per|share)\b)))[^)\d]*\)|%|\$|"
-                                  r"(?i:\bthousand\b|\bmillion\b|\bshare\b)", re.sub(r"\([^)]*\d[^)]*\)", "", cat))}
+             for m in re.finditer(r"\(([^)\d]*)\)|%|\$|thousand|million|share", re.sub(r"\([^)]*\d[^)]*\)", "", cat), re.I)}
     bad = [v for se in series for v in se.get("values") or []
            if not isinstance(v, (int, float)) and not (v is None and (c.get("kind") == "line" or c.get("gaps")))]
     if bad:
@@ -4510,8 +4413,7 @@ def _as_written(v: float, text: str) -> str | None:
         return None
     forms = {f"{v:,.2f}", f"{v:,.1f}", f"{v:,.0f}" if v == int(v) else None, f"{v:g}"} - {None}
     for f in sorted(forms, key=len, reverse=True):
-        m = re.search(r"((?:[$€£]|\b(?:EUR|USD|GBP|CHF|SEK|NOK|DKK|JPY|AUD|CAD|INR|AED|SAR|EGP)\s?)?)" + re.escape(f)
-                      + r"(?![\d.])\s?((?i:bn|tn|mn|m|b|k)\b|%|x\b|/sh|per share)?", text)   # 0.0.45: EUR 84m
+        m = re.search(r"(\$?)" + re.escape(f) + r"(?![\d.])\s?((?i:bn|tn|mn|m|b|k)\b|%|x\b|/sh|per share)?", text)
         if m and (m.group(1) or m.group(2)):
             unit = {"per share": "/sh"}.get(m.group(2) or "", m.group(2) or "")
             return f"{m.group(1)}{f}{unit}"
@@ -4579,25 +4481,12 @@ def stat_stack(c: dict, text: str = "") -> dict:
     unit and precision, taken from how the slide's own text writes it when it does: $48.42/sh, $83.0bn, 35%."""
     items = []
     cunit = str(c.get("unit", "") or "").strip()
-    # 0.0.46: a rate after the unit ("EUR m a year", "$m p.a.") is said in the label, not glued to the figure: a live
-    # deck drew "17 EUR m a year" beside "EUR 38m"
-    rate = re.search(r"\s*(?:\b(?:a|per)\s+(year|month|week|day)|/\s*(yr|year|mo|month)|\bp\.?a\.?|\bannual(?:ly)?)\s*$",
-                     cunit, re.I) if re.search(r"\S\s*(?:a|per|/|p\.?a|annual)", cunit, re.I) else None
-    per = ""
-    if rate:
-        word = (rate.group(1) or rate.group(2) or "year").lower()
-        per = {"yr": "year", "mo": "month"}.get(word, word)
-        cunit = cunit[:rate.start()].strip()
     if re.match(r"%\s+\S", cunit):                       # "% of all water": the figure reads 97%, not
         cunit = "%"                                        # "97 % of all water" (the heading names the whole)
     dec = c.get("decimals")
     # the chart's own unit: a ratio/percentage suffix, or a currency with an optional magnitude ($m, €bn, £)
     usfx = {"%": "", "x": "x", "pp": " pp"}.get(cunit.lower())
-    # 0.0.45: an ISO code too ("EUR m" read as a plain unit and drew "640 EUR m"; it reads EUR 640m)
-    cm = re.fullmatch(r"([$€£¥]|(?:EUR|USD|GBP|CHF|JPY|CNY|AUD|CAD|SEK|NOK|DKK|INR|AED|SAR|EGP|ZAR|SGD|HKD)(?=\s|$|bn|m\b|k\b))?"
-                      r"\s*(bn|mm|m|k|tn|b)?(\s*/\s*sh)?", cunit, re.I) if usfx is None else None
-    if cm and not (cm.group(1) or cm.group(2) or cm.group(3)) and cunit:
-        cm = None
+    cm = re.fullmatch(r"([$€£¥])?\s*(bn|mm|m|k|tn|b)?(\s*/\s*sh)?", cunit, re.I) if usfx is None else None
     other = " " + cunit if cunit and usfx is None and not cm else ""     # a plain unit: 450 stores
     for se in c.get("series") or []:
         for cat, v in zip(c.get("categories") or [], se.get("values") or []):
@@ -4609,8 +4498,7 @@ def stat_stack(c: dict, text: str = "") -> dict:
             pct = cunit == "%" or (usfx is None and not other and not money and abs(v) <= 100   # whatever the label
                                    and bool(re.search(r"%|share of|percent|premium|margin|growth", ctx_, re.I)))
             per_share = bool(re.search(r"/\s*sh|per share|price", ctx_, re.I) or (cm and cm.group(3)))
-            cur = (cm.group(1).upper() + " " if cm and cm.group(1) and len(cm.group(1)) == 3 else
-                   cm.group(1) if cm and cm.group(1) else
+            cur = (cm.group(1) if cm and cm.group(1) else
                    "$" if not (pct or usfx or other) and re.search(r"\$|dollar|price|value|cost|revenue|debt|capex",
                                                                    ctx_ + " " + cunit, re.I) else "")
             mag = ("" if per_share or pct or usfx or other else
@@ -4631,8 +4519,6 @@ def stat_stack(c: dict, text: str = "") -> dict:
             lab = re.sub(r"^\s*\d+[.)]\s*", "", re.sub(r"\s*\([^)]*\)", "", cat)).strip()
             if len(c.get("series") or []) > 1:
                 lab = f"{lab}: {se.get('name', '')}"
-            if per and not re.search(r"(?i)\b(?:a|per)\s+" + per + r"|annual|\bp\.?a\b|one-off|capex|one off", lab):
-                lab += f" a {per}"
             written = _as_written(v, text)
             items.append({"value": written or f"{num}{mag}{'%' if pct else ''}{tail}", "label": lab})
     if 1 < len(items) <= 2 and len(c.get("series") or []) == 1:   # "99% land plants | 0% oceans": the zero
@@ -4803,7 +4689,7 @@ def fallback(s: dict) -> dict:
         s["archetype"] = "argument_only"
         return s
     if s.get("archetype") == "challenge_matrix" and s.get("rows"):
-        s["blocks"] = [{"text": f"**{_txt(r.get('label')).replace('**', '')}**", "icon": r.get("icon"), "bullets": [
+        s["blocks"] = [{"text": f"**{_txt(r.get('label'))}**", "bullets": [
             b for cell in r.get("cells") or []
             for b in ([{"text": cell.get("lead", ""), "prov": cell.get("prov") or r.get("prov")}] if cell.get("lead") else [])
             + list(cell.get("bullets") or [])]} for r in s["rows"]]
@@ -5142,14 +5028,9 @@ def a_challenge_matrix(ctx, s, sl, n):
                     if not repeats(b["text"], c.get("lead", ""), 0.7):     # a line that repeats its lead goes
                         bl.append({"text": b["text"], "prov": b.get("prov")})
             items.append({"lead": str(r.get("label", "")).replace("**", ""), "bullets": bl,
-                          "prov": r.get("prov"), "icon": r.get("icon")})
-        from .compose import columns_h
-        notes_ = s.get("footnotes") or []
-        avail_ = (FOOT_RULE_Y - 0.06 - _notes_h(notes_) if notes_ else BODY_B) - BODY_Y - 0.1
-        if columns_h(items, "icons", avail_) >= (1 - SP.FILL_GAP) * avail_:
-            _as_columns(ctx, s, sl, n, items, "icons")
-            return
-        NT.qa(s, "matrix drawn as rows: as columns the points ended high on the page")   # spacing S1
+                          "prov": r.get("prov")})
+        _as_columns(ctx, s, sl, n, items, "icons")
+        return
     lx, lw = span24(0, 5)
     ax, aw = span24(6, 14)
     bx, bw = span24(15, 23)
@@ -6147,9 +6028,7 @@ def a_executive_summary(ctx, s, sl, n):
     dx, dw = span24(10, 23)
     refs = list(s.get("_pages") or [])
     refs = refs if len(refs) == len(pts) and len(pts) >= 2 else []
-    # "p. 4-5" at the right end of each row (0.0.39), in the grid's last two columns so the evidence and the
-    # reference both end on a column edge (P7, 0.0.44 audit: 11.98in and 12.08in were off the grid)
-    REF_W = (RIGHT - colx24(22) + GUT) if refs else 0.0
+    REF_W = 0.75 if refs else 0.0                         # "p. 4-5" at the right end of each row (0.0.39)
     mets = [m for m in (s.get("metrics") or []) if isinstance(m, dict) and str(m.get("value") or "").strip()][:3]
     said_ = " ".join(_plain(_txt(x)) for p_ in s.get("points") or [] if isinstance(p_, dict)
                      for x in [p_.get("lead") or ""] + list(p_.get("bullets") or []))
@@ -6207,13 +6086,10 @@ def a_executive_summary(ctx, s, sl, n):
         size -= 1
         laid = rows(size)
     while sum(h for *_, h in laid) > bottom - top:                   # then evidence lines go to the notes, the
-        # longest row's last first; 0.0.46: every row keeps one line of evidence (a live summary cut row 01 to its
-        # claim alone: no evidence and no cell, the one bare row on the page)
-        more = [k for k in range(len(pts)) if len(pts[k].get("bullets") or []) >= 2]
-        if not more:
-            break
-        longest = max(more, key=lambda k: (len(pts[k].get("bullets") or []), laid[k][2]))
+        longest = max(range(len(pts)), key=lambda k: len(pts[k].get("bullets") or []))   # longest row's last first
         bl_ = list(pts[longest].get("bullets") or [])
+        if not bl_:
+            break
         _cut_note(s, [bl_[-1]["text"] if isinstance(bl_[-1], dict) else str(bl_[-1])])
         pts[longest] = dict(pts[longest], bullets=bl_[:-1])
         laid = rows(size)
@@ -6237,22 +6113,20 @@ def a_executive_summary(ctx, s, sl, n):
         if icons[i] and not tracker:
             _icon(sl, icons[i], LEFT + cellx, y + 0.08, 0.42, re.sub(r"\*\*", "", pts[i].get("lead", ""))[:60])
         else:                                             # "01": the same mark as the section number on the slide
-            nb_ = (_box(sl, LEFT, y + 0.06, lx - LEFT, 0.5, f"role_numeral_{i + 1}", pad=cellx) if cellx else
-                   _box(sl, LEFT, y + 0.06, 0.5, 0.5, f"role_numeral_{i + 1}"))   # that proves this point; the box
-            # on the grid's edges, the number inset in the cell (P7)
+            nb_ = _box(sl, LEFT + cellx, y + 0.06, 0.5, 0.5, f"role_numeral_{i + 1}")    # that proves this point
             nb_.text_frame.word_wrap = False             # 0.0.33: "01" broke to "0" over "1" in a heavy face
             _write(nb_,
                    [{"text": f"{i + 1:02d}" if tracker else str(i + 1),
                      "size": _one_line_size("00", T["num"], 0.42, 12), "bold": True,  # a wide face never breaks
                      "heading": True, "numbers": False, "color": TC.ACCENT_1}])       # "01" into "0" over "1"
         # 0.0.33: a point with no evidence (a closing line) runs across both columns, not beside an empty one
-        _write(_box(sl, lx, y + 0.08, lw if d else dx + dw - lx, rh - 0.12, f"Claim{i + 1}", pad=cellx),
-               a, ctx, n)                                 # the box on the grid, the words inset in the cell (P7)
+        _write(_box(sl, lx + cellx, y + 0.08, (lw - 2 * cellx) if d else dx + dw - lx, rh - 0.12, f"Claim{i + 1}"),
+               a, ctx, n)
         claims.append(y + 0.08)
         if d:
             _write(_box(sl, dx, y + 0.08, dw, rh - 0.12, f"Evidence{i + 1}"), d, ctx, n)
         if refs:
-            pb = _box(sl, dx + dw + GUT, y + 0.1, REF_W - GUT, 0.3, f"PageRef{i + 1}")
+            pb = _box(sl, dx + dw + 0.1, y + 0.1, REF_W - 0.1, 0.3, f"PageRef{i + 1}")
             pb.text_frame.word_wrap = False
             _write(pb, [{"text": ("p. " if "-" not in refs[i] else "pp. ") + refs[i], "size": T["label"],
                          "numbers": False, "color": TC.ACCENT_6, "align": PP_ALIGN.RIGHT}])
@@ -6514,9 +6388,8 @@ def a_agenda(ctx, s, sl, n):
         from .cutoff import dangling as _dg
         if _dg(got, as_cut=True):                              # a name that stops before its sentence ends stays whole
             return t
-        # only a cut AT the clause break: "... completion in 14" passed because ", with" came two words later
-        return got if t.startswith(got) and len(got.split()) < len(t.split()) and \
-            re.match(r"[,;:]\s|\s+(?:while|because|but|so|whereas)\s", t[len(got):]) else t
+        return got if t.startswith(got) and re.match(r"[,;:.!?]|\s", t[len(got):len(got) + 1] or ".") and len(got.split()) < len(t.split()) and \
+            re.search(r"[,;:]\s|\s(?:while|because|but|so|whereas)\s", t[len(got) - 1:len(got) + 12]) else t
     secs = [dict(x, title=_nm(x["title"]), full=x["title"]) for x in secs]
     if any(len(x["title"].split()) > 6 for x in secs):          # long names carry the page: the claim line beside them goes
         secs = [dict(x, detail=None) for x in secs]
@@ -7129,7 +7002,7 @@ def plan_forms(slides: list) -> list:
         pages_ = [(f"{a}" if a == b else f"{a}-{b}") for a, b in (span.get(k) for k in range(1, len(secs) + 1)) if a]
         for k_, s in enumerate(slides):
             if isinstance(s, dict) and s.get("archetype") == "executive_summary" and len(pages_) == len(secs):
-                slides[k_] = dict(s, _pages=summary_pages(s, slides, pages_))
+                slides[k_] = dict(s, _pages=pages_)
     out, prev_tab, rows_used = [], False, 0
     for i, s in enumerate(slides):
         if not isinstance(s, dict):

@@ -166,8 +166,7 @@ __PANEL_DOC__  Panel headings read as ONE argument left to right (the BCG panel 
   (3-8). pyramid: "levels" [{"title", "text"}] (3-5, top first). funnel: "stages" [{"label", "value", "text"}]
   (3-6, widest first). market_sizing (also tam_sam_som): "tiers" [{"label": "TAM", "name": "Total addressable
   market", "value": number, "basis": one line on what the number counts (whose demand, where, which year), "prov"}]
-  (2-4, largest first, each at most the one above; a tier the sources do not size, or one that is zero today, is
-  left out, never drawn at a stand-in value), "unit" (e.g. "$bn", "EGP bn"), "highlight" (the tier the slide
+  (2-4, largest first, each at most the one above), "unit" (e.g. "$bn", "EGP bn"), "highlight" (the tier the slide
   is about, default the last), "form": "circles" (default) or "bars"; the share of each tier in the one above is
   computed and drawn. venn: "sets" [{"title", "text"}] (2-3) and "overlap" {"title", "text"}.
   cases: "rows" [{"company": real company name, "value": the figure, "text": what it did,
@@ -251,10 +250,6 @@ CONSULTING = """House style (always, whatever the brief says about look):
   on the page, never asserted. One recommendation, the same amount on every slide.
 - Fact, calc and option ids (F7, S2O1) go in prov only, never in the words the reader sees.
 - Never invent a number. Missing evidence is marked [GAP: what] for the checks and is not worded as N/A on the slide.
-- Never supply a yardstick the sources do not give: a hurdle rate, cost of capital, WACC, discount rate, industry
-  average or peer figure to compare against. Compare the options with each other on the figures given ("10% return
-  on capital, against a 6% co-pack margin" is two metrics: say so, or compare like with like), and never fill in a
-  figure for one option because another option has one. A title never rests on a figure the sources do not give.
 - Write no caveats about anything the request did not ask about (how many plants a board member oversees, what the
   report does not cover). Never write "N/A", "not available" or "not stated" on a slide. Missing data is left
   out of the slide, or said once in plain words ("The report gives no 2019 figure.") where the decision rests on it.
@@ -507,95 +502,18 @@ def carry_answer(slides: list, thought) -> None:
 KEEP_IN_COUNT = ("cover", "executive_summary", "closing", "next_steps", "end")
 
 
-# The words that show a slide is on a section the brief listed ("Include: the market, the competition, what buyers
-# need, the options compared, the financial case, risks and mitigations"). A live 9-slide trim (0.0.45, Lumora) cut
-# the only options slide and kept two slides on the cost of waiting, which the brief never asked for.
-SECTION_WORDS = {
-    # sizing words, not "market" alone: "four markets carry all of our ARR" is not the market-size slide (0.0.45)
-    "market": r"\bsegments?\b|market (?:size|sizing|is worth|value)|size of the market|\btam\b|\bsam\b|\bsom\b|"
-              r"\bdemand\b|(?:bn|m|billion|million) (?:\w+[- ])?market\b",
-    "competition": r"competit|rival|incumbent|market share|share of|leader",
-    "buyers": r"buyer|customer|client|survey|require|need",
-    "options": r"\boptions?\b|alternative|versus|\bvs\.?\b|compared|cheaper than|instead of|\b\w+-only\b|acquir",
-    "financial": r"financ|\barr\b|revenue|return|pay ?back|pays back|\birr\b|\bnpv\b|margin|cash|profit|ebitda",
-    "risks": r"risk|mitigat|downside|threat|challenge_matrix",
-}
-_SECTION_ALIASES = {"competitor": "competition", "competitive": "competition", "customer": "buyers",
-                    "buyer": "buyers", "client": "buyers", "option": "options", "alternative": "options",
-                    "finance": "financial", "economics": "financial", "business case": "financial",
-                    "returns": "financial", "risk": "risks", "market": "market", "competition": "competition",
-                    "buyers": "buyers", "options": "options", "financial": "financial", "risks": "risks"}
-_INCLUDE_RE = re.compile(r"(?im)^[ \t]*(?:please[ \t]+)?(?:include|cover|sections?|it should (?:cover|include))"
-                         r"[ \t]*:[ \t]*(.+)$")
-_SKIP_ITEM = re.compile(r"(?i)executive summary|\bagenda\b|\bcover\b|next steps?|title (?:slide|page)|closing")
-_STOP = set("the a an and or of on in to for our what how why who which with its their this that we plan case view "
-             "overview analysis summary page slide".split())
-
-
-def asked_section_names(brief: str) -> list[str]:
-    """The sections the brief lists after "Include:" (or "Cover:"), as written, the bookends left out: the cover, the
-    executive summary and the next steps stay in the count anyway."""
-    out = []
-    req = (brief or "").split("\n--- ", 1)[0]
-    for m in _INCLUDE_RE.finditer(req):
-        for item in re.split(r",|;|\band\b(?=\s+(?:an?|the|what|how|why|our|next)\b)", m.group(1)):
-            item = re.sub(r"^\s*(?:and|an?)\s+", "", re.sub(r"[.\s]+$", "", item.strip()))
-            if item and not _SKIP_ITEM.search(item) and item not in out:
-                out.append(item)
-    return out
-
-
-def asked_sections(brief: str) -> list[str]:
-    """A pattern per section the brief lists (asked_section_names). A section with no known words matches on its own
-    content words."""
-    out = []
-    for item in asked_section_names(brief):
-        item = item.lower()
-        key = next((v for k, v in sorted(_SECTION_ALIASES.items(), key=lambda kv: -len(kv[0]))
-                    if re.search(rf"\b{re.escape(k)}", item)), None)
-        if key:
-            pat = SECTION_WORDS[key]
-        else:
-            words = [w for w in re.findall(r"[a-z][a-z-]{3,}", item) if w not in _STOP]
-            if not words:
-                continue
-            pat = "|".join(re.escape(w[:6]) for w in words)
-        if pat not in out:
-            out.append(pat)
-    return out
-
-
-def fit_count(plan: list, n: int, asked: list | None = None) -> tuple[list, list]:
-    """Trim a storyline to n slides: section dividers go first (they carry no evidence), then content slides; the
-    cover, the executive summary and the closing slide stay. Among the content slides, the last slide left on a
-    section the brief asked for (asked: patterns from asked_sections) stays; then the slide with the least evidence
-    goes, a second slide on a storyline section before the only slide on one on a tie, then the later one.
+def fit_count(plan: list, n: int) -> tuple[list, list]:
+    """Trim a storyline to n slides: section dividers go first (they carry no evidence), then the content slides with
+    the least evidence (the later one on a tie); the cover, the executive summary and the closing slide stay.
     Returns (plan, titles cut)."""
     plan = list(plan)
     cut = []
-    pats = [re.compile(p, re.I) for p in (asked or [])]
-
-    def text(x):
-        return f"{x.get('title') or ''} {x.get('section') or ''} {x.get('archetype') or ''}"
-
     while len(plan) > max(1, n):
         cands = [i for i, x in enumerate(plan) if x.get("archetype") not in KEEP_IN_COUNT]
         if not cands:
             break
         div = [i for i in cands if x_arch(plan[i]) == "section_divider"]
-        if div:
-            i = div[-1]
-        else:
-            secs = [re.sub(r"\s+", " ", str(x.get("section") or "")).strip().lower() for x in plan]
-
-            def sole(k):                       # the only slide left on a section the brief listed
-                t = text(plan[k])
-                return any(p.search(t) and not any(p.search(text(plan[j])) for j in cands if j != k) for p in pats)
-
-            def first(k):                      # the lead slide of its storyline section
-                return not secs[k] or secs.index(secs[k]) == k
-
-            i = min(cands, key=lambda k: (sole(k), len(plan[k].get("evidence") or []), first(k), -k))
+        i = div[-1] if div else min(cands, key=lambda k: (len(plan[k].get("evidence") or []), -k))
         cut.append(plan.pop(i).get("title") or "")
     return plan, cut
 
@@ -1844,8 +1762,7 @@ def fill_summary(slides) -> list[str]:
             if sec in covered:
                 continue
             t = first[sec]
-            from engines.forge.house import split_topic as _st   # 0.0.45: "Group ARR | Lumora is ..." lead
-            new.append({"lead": _st(str(t.get("title") or sec).strip())[2], "bullets": _evidence(t),
+            new.append({"lead": str(t.get("title") or sec).strip(), "bullets": _evidence(t),
                         "prov": list(t.get("title_prov") or []), "_from": t.get("id")})
         if new:
             s["points"] = (pts + new)[:5]           # after the writer's own points, in the deck's section order
@@ -3658,13 +3575,6 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                    "no closing slide of its own; ")
         closing = ""
     _room0 = narrative_n - (0 if bare else 1)
-    _asked = asked_section_names(brief) if not (outline or insert or required_topics) else []
-    if _asked and len(_asked) <= _room0:
-        # 0.0.45: the brief's "Include:" list is a checklist (a live 9-slide plan left out the "risks and
-        # mitigations" it named and spent two slides on the market instead)
-        fixed_txt += ("\nThe brief lists these sections; the deck holds at least one slide on each, in this order, "
-                      "and two slides on one section only when every listed section already has its slide: "
-                      + "; ".join(_asked) + ".")
     if required_topics and fixed and not insert and len(required_topics) < max(2, _room0 - 1):
         # 0.0.37: one or two named exhibits in a longer deck are slides the deck must hold, not the whole deck (an
         # Edita "about 15 slides ... from my DCF workbook" came back as 4 slides)
@@ -4232,7 +4142,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
                 x["archetype"] = "argument_only"          # 0.0.37: a net debt or cash bridge stays a waterfall
     from engines.forge import chrome as CH            # section dividers (chrome.py): inside the asked slide count
     div_k = CH.divider_count(plan) if not insert and CH.want_dividers(brief, slides_wanted, brand) else 0
-    plan, cut = fit_count(plan, narrative_n - div_k, asked_sections(brief))
+    plan, cut = fit_count(plan, narrative_n - div_k)
     if cut:
         story["cut_to_fit_count"] = cut
         (out / "storyline.json").write_text(json.dumps(story, indent=1))
@@ -4819,12 +4729,6 @@ built by the engine: do not write them.""",
             for n_, s_ in enumerate(slides, 1):   # before every draw (P14): a rewrite or the panel's revision that
                 for m_ in WR.move_unplotted(s_, rules):   # brought one back never reaches the page (live run, Dec 2026)
                     grounded_log.append(f"slide {n_}: moved {m_}")
-                for m_ in WR.fix_score_totals(s_):        # a score total the grid's own discs do not add to
-                    grounded_log.append(f"slide {n_}: {m_}")
-            grounded_log.extend(WR.fix_growth_period(slides))   # "£200m a year" that is two years of growth
-            grounded_log.extend(WR.drop_placeholder_tiers(slides))   # a band drawn at a made-up value
-            grounded_log.extend(WR.harvey_values_as_table(slides))   # values in a Harvey grid: a table
-            grounded_log.extend(WR.short_lines_as_columns(slides))   # a 3-point line: columns
         except Exception as e:  # noqa: BLE001 - the check after rendering still reports what is left
             grounded_log.append(f"chart agreement skipped: {type(e).__name__}")
         from engines.forge import trace as _TRI   # labelled illustrative only when the user asked for it

@@ -16,7 +16,7 @@ from tests.test_provider_setup import home  # noqa: F401  (fixture)
 
 pytestmark = pytest.mark.fast
 UI = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui"
-PROD, STG = MS.SERVERS["production"], MS.SERVERS["staging"]
+PROD, STG = MS.SERVERS["production"], "https://llm.stg.meshpool.ai/v1"
 
 
 @pytest.fixture
@@ -46,14 +46,12 @@ def test_the_flag_still_overrides(mp, monkeypatch, v, want):
     assert MS.mode() == want
 
 
-def test_the_server_choice_writes_the_gateway(mp):
-    assert MS.server() == "production"                                   # meshpool's default gateway
-    assert MS.set_server("staging") == "staging"
-    assert C.read()["MESHPOOL_BASE_URL"] == STG and MS.server() == "staging"
-    assert MS.endpoints("authorize")["authorize"] == "https://id.stg.meshpool.ai/oauth/authorize"
+def test_production_is_the_only_server(mp):
+    assert MS.server() == "production" and list(MS.SERVERS) == ["production"]
     assert MS.set_server("production") == "production" and C.read()["MESHPOOL_BASE_URL"] == PROD
-    with pytest.raises(MS.SigninError):
-        MS.set_server("https://evil.example/v1")                         # only the two named servers
+    for bad in ("staging", "https://evil.example/v1"):
+        with pytest.raises(MS.SigninError):
+            MS.set_server(bad)                                           # 0.0.49: no staging to pick
     assert C.read()["MESHPOOL_BASE_URL"] == PROD
 
 
@@ -64,8 +62,17 @@ def test_the_app_never_offers_a_server_choice(mp, monkeypatch):
     assert not MS.server_choice()
     monkeypatch.setenv("MESHPOOL_BASE_URL", STG)
     assert not MS.server_choice()                                        # staging by hand: no switch in the app either
-    assert MS.server() == "staging"                                      # but the hidden fallback works
-    assert MS.endpoints("authorize")["authorize"] == "https://id.stg.meshpool.ai/oauth/authorize"
+    assert MS.endpoints("authorize")["authorize"] == "https://id.meshpool.ai/oauth/authorize"   # 0.0.49: and no fallback
+
+
+def test_a_saved_staging_gateway_goes_back_to_production(mp):
+    C.write({"MESHPOOL_BASE_URL": STG, "MESHPOOL_API_KEY": "sk-staging-key"})
+    C.ensure_home()
+    v = C.read()
+    assert not v.get("MESHPOOL_BASE_URL") and not v.get("MESHPOOL_API_KEY")   # the next chat asks to sign in
+    assert MS.server() == "production"
+    assert MS.endpoints("authorize")["authorize"] == "https://id.meshpool.ai/oauth/authorize"
+    assert S.meshpool_gateway() == ""
 
 
 def test_the_choice_never_waits_on_the_network(mp, monkeypatch):

@@ -2048,6 +2048,11 @@ def _mem() -> dict:
             by_job.setdefault((a["job"], a["level"]), []).append(aid)
         for k in by_job:
             by_job[k].sort(key=lambda x: (-_score(assets[x]), x))
+        # 0.0.49: the "same structure, other slots or aspect" step is a keyed lookup on the six-field prefix, not a
+        # scan of every signature in the table
+        by_prefix: dict = {}
+        for k in table:
+            by_prefix.setdefault(SG.prefix(k), []).append(k)
         mat_ids, mat = [], None
         try:
             import numpy as np
@@ -2057,7 +2062,7 @@ def _mem() -> dict:
             mat = None
         _MEM.clear()
         _MEM.update({"mtime": mt, "sig": table, "assets": assets, "anchors": anchors, "ops": ops, "by_job": by_job,
-                     "vec_ids": mat_ids, "vec": mat})
+                     "by_prefix": by_prefix, "vec_ids": mat_ids, "vec": mat})
     return _MEM
 
 
@@ -2131,20 +2136,27 @@ def lookup(sig: str, used: set | None = None, text: str = "", limit: int = 12, p
         for aid in m["sig"].get(sig, []):
             if m["assets"].get(aid, {}).get("level") == "slide":
                 add(aid, 1, "whole", "exact signature")
-        base = SG.prefix(sig)                           # the same structure, other slots or aspect
-        for k, ids_ in m["sig"].items():
-            if k.startswith(base + "|") and k != sig:
-                for aid in ids_:
-                    if m["assets"].get(aid, {}).get("level") == "slide":
-                        add(aid, 1, "whole", f"same structure and count ({k.split('|')[6]} slots)")
+        base = SG.prefix(sig)                           # the same structure, other slots or aspect: one keyed hit
+        prefix = m.get("by_prefix")
+        keys = prefix.get(base, []) if prefix is not None else [k for k in m["sig"] if k.startswith(base + "|")]
+        for k in keys:
+            if k == sig or k == base:
+                continue
+            for aid in m["sig"].get(k, []):
+                if m["assets"].get(aid, {}).get("level") == "slide":
+                    add(aid, 1, "whole", f"same structure and count ({k.split('|')[6]} slots)")
     if 2 in steps and q["count"]:
-        for aid in m["by_job"].get((q["job"], "slide"), []):
+        # least change first (the skill's adaptation order): the nearest count re-counts the fewest units, so a 4 step
+        # slide takes a 5 step layout before an 8 step one; the registry's own rank breaks ties (the list is sorted)
+        near = sorted(m["by_job"].get((q["job"], "slide"), []),
+                      key=lambda x: abs((m["assets"][x].get("count") or 0) - q["count"]))
+        for aid in near:
             a = m["assets"][aid]
             lo, hi = _range(a)
             if a["count"] != q["count"] and lo <= q["count"] <= hi and (a["visual"] == q["visual"] or q["visual"] in
                                                                         ("", "plain") or a["visual"] == "plain"):
                 add(aid, 2, "recount", f"{a['count']} units re-counted to {q['count']} ({lo} to {hi} safe)")
-        for aid in m["by_job"].get((q["job"], "slide"), []):
+        for aid in near:
             a = m["assets"][aid]
             lo, hi = _range(a)
             if a["count"] != q["count"] and lo <= q["count"] <= hi:

@@ -38,8 +38,8 @@ service once and keeps the answer
    loopback `redirect_uri` on a random port, PKCE S256), following no redirect. Any answer below 400 (the sign-in page,
    or a redirect to it) means the service accepts the app; a 4xx means it does not.
 
-The service for each gateway is built in: `llm.meshpool.ai` uses `https://id.meshpool.ai`, `llm.stg.meshpool.ai` uses
-`https://id.stg.meshpool.ai`, both with client `meshpool-desktop`. The settings above override them.
+The service is built in: `https://id.meshpool.ai` with client `meshpool-desktop`, whatever gateway is set (0.0.49: there
+is no staging sign-in). The settings above override it.
 
 ### Sign-in only, production only (0.0.47)
 
@@ -50,9 +50,10 @@ server choice: the app signs in on production (`id.meshpool.ai`, for the gateway
   If production fails it, the app opens nothing and says: "Sign-in is not switched on yet on meshpool's side. Nothing
   was changed. Try again later, or ask your meshpool contact." When nothing answered, it says to check the internet
   connection.
-- Hidden staging fallback, for testing only: set `MESHPOOL_BASE_URL=https://llm.stg.meshpool.ai/v1` in the
-  environment or in the settings file. That points sign-in at `id.stg.meshpool.ai`. Nothing in the app shows or
-  changes it. `meshpool_server` in the settings says which server is in use; `meshpool_server_choice` is always false.
+- No staging (0.0.49): the hidden staging fallback is removed. Sign-in goes to `id.meshpool.ai` even when
+  `MESHPOOL_BASE_URL` names `llm.stg.meshpool.ai`, and a settings file saved on the staging gateway (0.0.46's server
+  switch) is moved back to production at start, with its staging key dropped so the next chat asks to sign in.
+  `meshpool_server` is always `production` (or `custom` for a gateway set by hand); `meshpool_server_choice` is false.
 - The 0.0.46 `POST /api/signin {"action": "server"}` is gone (400, Unknown sign-in action).
 
 ### Production checklist (id.meshpool.ai)
