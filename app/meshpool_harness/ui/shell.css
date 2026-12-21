@@ -284,7 +284,7 @@
 .gbanner>div{flex:1;display:flex;flex-direction:column;gap:4px}.gbanner b{font-weight:500}.gbanner span{color:var(--ink-2);font-size:var(--fs-m)}
 .gsub{font-size:var(--fs-s);font-weight:400;color:var(--ink-3);margin:0 0 8px}
 .gline{display:flex;align-items:center;justify-content:space-between;margin:16px 0 4px}.gline .gsub{margin:0}
-.mkrow{display:flex;gap:8px;overflow:auto;padding-bottom:12px;margin-bottom:24px}
+.mkrow{display:flex;flex-wrap:wrap;gap:12px 8px;padding-bottom:12px;margin-bottom:24px}
 .mk{flex:none;width:120px;border:0;background:none;padding:0;text-align:left;color:var(--ink);display:flex;flex-direction:column;gap:8px}
 .mkt{height:84px;border-radius:var(--r-l);display:grid;place-items:center;transition:background-color var(--t-hover) var(--ease),color var(--t-hover) var(--ease)}
 .mkt svg{width:32px;height:32px}
