@@ -190,9 +190,9 @@ const PLUGIN_SUB = {connector: "Connector", skill: "Skill", plugin: "Plugin"};
 // Names with capitals or spaces are the author's own and stay as written.
 const skillTitle = n => /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(n || "") ? (n.charAt(0).toUpperCase() + n.slice(1)).replace(/[-_]+/g, " ") : (n || "");
 async function pagePlugins() {
-  if (!G.plg) shell0(`<header class="gh"><h1>Plugins</h1></header><div class="gskel">${Array(4).fill(`<div class="gcard sk"><div class="gm"></div></div>`).join("")}</div>`);
+  if (!G.plg) shell0(`<header class="gh"><h1>${T('shell.plugins')}</h1></header><div class="gskel">${Array(4).fill(`<div class="gcard sk"><div class="gm"></div></div>`).join("")}</div>`);
   try { const [c, sk, pl] = await Promise.all([api("/api/connectors"), api("/api/skills"), api("/api/plugins").catch(() => ({plugins: [], catalog: []}))]); S.connCache = c.connectors; S.skills = sk.skills; S.skillProblems = sk.problems || []; G.plg = {conns: c.connectors, skills: sk.skills, problems: sk.problems || [], plugins: pl.plugins || [], catalog: pl.catalog || []}; }
-  catch (e) { return shell0(`<header class="gh"><h1>Plugins</h1></header><div class="gempty"><b>Could not load plugins.</b><span>${esc(e.message)}</span></div>`); }
+  catch (e) { return shell0(`<header class="gh"><h1>${T('shell.plugins')}</h1></header><div class="gempty"><b>Could not load plugins.</b><span>${esc(e.message)}</span></div>`); }
   if (S.view !== "page" || S.page !== "plugins") return;
   /* 0.0.43: the page leads with bundles (what a non-technical user turns on: "Finance kit"), each switched on or off
      right here; connected services next, with their switch; then services to connect, which start the sign-in at
@@ -236,7 +236,7 @@ async function pagePlugins() {
       if ((G.plg.problems || []).length) parts.push(`<div class="res bad" id="plSkBad" role="status">${skillProblemsHtml(G.plg.problems)}</div>`);
       parts.push(head(`Skills <span class="gcount">${skOn} on</span>`, `<button class="linkbtn" id="plNewSkill">Create or import ${ICON.chevR}</button>`) + (sks.length ? `<ul class="plist">${skShown.map(srow).join("")}</ul>${sks.length > skShown.length ? `<button class="linkbtn" id="plAll">Show all ${sks.length}</button>` : ""}` : `<div class="gempty"><b>No skills match.</b></div>`));
     }
-    shell0(`<header class="gh"><h1>Plugins</h1><button class="iconbtn" id="plMore" aria-label="More" aria-haspopup="menu">${ICON.more}</button></header>
+    shell0(`<header class="gh"><h1>${T('shell.plugins')}</h1><button class="iconbtn" id="plMore" aria-label="More" aria-haspopup="menu">${ICON.more}</button></header>
       <div class="gbar"><label class="gsearch">${ICON.search}<input id="gq" placeholder="Search plugins" value="${esc(G.q.plugins || "")}" aria-label="Search plugins" autocomplete="off"></label><div class="gtabs pills" role="tablist">${[["all", "All"], ["bundles", "Bundles"], ["connectors", "Connectors"], ["skills", "Skills"]].map(([k, l]) => `<button role="tab" data-gtab="${k}" aria-selected="${tab === k}">${l}</button>`).join("")}</div><button class="btn split" id="plAdd">Add<span class="sd">${ICON.chev}</span></button></div>
       ${parts.join("")}`);
     const refresh = () => { G.plg = null; return pagePlugins(); };

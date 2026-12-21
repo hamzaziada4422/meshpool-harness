@@ -234,12 +234,20 @@ const NAV = {
 const stateOf = t => t.state === "working" ? "run" : t.state === "waiting" ? "wait" : t.unread && !(S.cur?.id === t.id && S.view === "chat") ? "done" : "";
 const pinnedPj = () => S.pj.filter(p => p.pinned).sort((a, z) => (z.updated || 0) - (a.updated || 0));
 const chatList = () => S.threads.filter(t => !t.archived && !S.pendingDelete?.has(t.id)).sort((a, z) => (Number(z.updated) || 0) - (Number(a.updated) || 0));
+// The fixed rows, and the open page's own row above More when it has none there: whatever opened the page (More, Settings,
+// a chat), the sidebar shows its name lit, the same name in Chat and in Code.
+function navRows() {
+  const rows = NAV[S.mode === "code" ? "code" : "chat"], at = S.view === "page" ? S.page : "";
+  if (!at || rows.some(r => r[0] === at)) return rows;
+  const own = [...NAV.chat, ...MORE_PAGES.chat, ...NAV.code, ...MORE_PAGES.code].find(r => r[0] === at);
+  return own ? [...rows.slice(0, -1), own, rows[rows.length - 1]] : rows;
+}
 function navHTML() {
-  const a = S.acct || {};
-  return `<div class="nav">${NAV[S.mode === "code" ? "code" : "chat"].map(([id, label, ic]) => {
-    const on = id !== "new" && S.view === "page" && (S.page === id || (id === "more" && MORE_PAGES[S.mode === "code" ? "code" : "chat"].some(m => m[0] === S.page)));   // "New" is an action, never drawn as the current page
-    const dot = (id === "scheduled" || id === "more") && a.scheduled_unread ? `<i class="bdot" aria-label="Unread"></i>` : "";
-    return `<button class="nv ${on ? "on" : ""}" data-nv="${id}" ${id === "new" ? `id="newThread"` : ""} ${id === "search" ? `id="navSearch" data-kbd="${MOD}K"` : ""} ${id === "new" ? `data-kbd="${MOD}N"` : ""}>${ICON[ic]}<span>${label}</span>${dot}${id === "artifacts" ? `<span class="nvplus" data-nv-add="artifacts" aria-hidden="true">${ICON.plus}</span>` : ""}</button>`;
+  const a = S.acct || {}, rows = navRows();
+  return `<div class="nav">${rows.map(([id, label, ic]) => {
+    const on = id !== "new" && S.view === "page" && S.page === id;   // "New" is an action, never drawn as the current page
+    const dot = (id === "scheduled" || id === "more" && !rows.some(r => r[0] === "scheduled")) && a.scheduled_unread ? `<i class="bdot" aria-label="Unread"></i>` : "";
+    return `<button class="nv ${on ? "on" : ""}"${on ? ` aria-current="page"` : ""} data-nv="${id}" ${id === "new" ? `id="newThread"` : ""} ${id === "search" ? `id="navSearch" data-kbd="${MOD}K"` : ""} ${id === "new" ? `data-kbd="${MOD}N"` : ""}>${ICON[ic]}<span>${label}</span>${dot}${id === "artifacts" ? `<span class="nvplus" data-nv-add="artifacts" aria-hidden="true">${ICON.plus}</span>` : ""}</button>`;
   }).join("")}</div>`;
 }
 const secHead = (k, label, extra = "") => `<div class="sec"><button class="sechd" data-sec="${k}" aria-expanded="${!S.collapsed.has(k)}"><span>${label}</span><span class="chev">${ICON.chev}</span></button><span class="sp"></span>${extra}</div>`;
@@ -319,7 +327,7 @@ function renderSide() {
   // Rewriting identical HTML drops hover, eats a click that lands mid-rewrite, and flickers: skip it. When only the status
   // dots changed, patch them in place.
   if (el._html === html) return;
-  const shape = html.replace(/class="dot[^"]*"/g, "").replace(/class="th[^"]*"/g, "").replace(/class="nv[^"]*"/g, "");
+  const shape = html.replace(/class="dot[^"]*"/g, "").replace(/class="th[^"]*"/g, "").replace(/class="nv[^"]*"( aria-current="page")?/g, "");
   if (el._shape === shape) {
     el._html = html;
     for (const li of $$(".th[data-id]", el)) {
@@ -328,7 +336,7 @@ function renderSide() {
       const d = $(".dot", li); if (d) d.className = "dot " + stateOf(t);
     }
     for (const li of $$(".th[data-pid]", el)) li.classList.toggle("on", S.view === "project" && S.pjId === li.dataset.pid);
-    for (const b of $$(".nv[data-nv]", el)) b.classList.toggle("on", b.dataset.nv === "new" ? S.view === "chat" && !S.cur : S.view === "page" && (S.page === b.dataset.nv || (b.dataset.nv === "more" && MORE_PAGES[S.mode === "code" ? "code" : "chat"].some(m => m[0] === S.page))));
+    for (const b of $$(".nv[data-nv]", el)) { const at = S.view === "page" && S.page === b.dataset.nv; b.classList.toggle("on", at || b.dataset.nv === "new" && S.view === "chat" && !S.cur); at ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); }
     return;
   }
   const had = document.activeElement?.closest?.("#sideList") ? (document.activeElement.dataset.id || document.activeElement.dataset.pid) : "";
