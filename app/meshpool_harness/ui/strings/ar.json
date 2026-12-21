@@ -327,6 +327,7 @@
  "settings.token_or_api_key": "الرمز أو مفتاح API، إذا كان التطبيق يحتاج إليه",
  "settings.secret_optional": "السر (اختياري)",
  "settings.client_secret": "سر العميل، إذا حصلت على واحد",
+ "settings.loading": "جارٍ تحميل هذه الصفحة",
  "approval.why": "«سماح» يتيح لـ meshpool تنفيذ هذا في {folder}. «رفض» يتخطاه وتستمر المحادثة.",
  "approval.note_ph": "أضف ملاحظة لـ meshpool (اختياري)",
  "approval.note_label": "ملاحظة لـ meshpool",

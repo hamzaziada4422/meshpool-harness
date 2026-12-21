@@ -463,9 +463,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .mpage.stale{pointer-events:none}   /* the page on screen while the next one loads (the whole body is dimmed) */
 .mbody.waiting{opacity:1}
 .mbody.waiting .mpage.stale{display:none}
-.mbody.waiting::before{content:"Loading\2026";display:block;padding:4px 0;color:var(--ink-3);font-size:var(--fs-s);animation:mwait 1.2s var(--ease) infinite alternate}
-@keyframes mwait{from{opacity:.45}to{opacity:1}}
-@media (prefers-reduced-motion:reduce){.mbody.waiting::before{animation:none}}
+.setwait{display:flex;flex-direction:column;gap:16px;max-width:760px;padding:4px 0}
 .mbody h3{font:600 var(--fs-xl)/1.25 var(--body);margin:0 0 4px;padding-right:40px}
 .mbody .lead{color:var(--ink-2);margin:0 0 24px;max-width:62ch}
 .iconbtn.mclose,.mclose{position:absolute;top:16px;right:16px}

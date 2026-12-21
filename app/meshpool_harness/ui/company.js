@@ -274,21 +274,27 @@
   // Plan and billing under the Usage tab, with the usage card inserted into it: the slower page drew while the newer
   // one was still loading, which the redraw below could not see. Now a page that is no longer the latest removes
   // itself when it draws, and the page on screen stays, dimmed, until the newer one has drawn. When another page
-  // was opened and its data is slow (Plan and billing asks meshpool.ai), the old page goes after 150 ms and a quiet
-  // "Loading" line takes its place: the Models list under the Plan and billing tab read as the wrong page.
+  // was opened and its data is slow (Plan and billing asks meshpool.ai), the old page goes after 150 ms and the grey
+  // bars Search shows while it looks take its place: the Models list under the Plan and billing tab read as the wrong
+  // page, and a bare "Loading" line for 2 to 5 s read as a page that had stopped.
+  const waiting = (body, on) => {
+    body.classList.toggle("waiting", on); $(".setwait", body)?.remove();
+    if (on) body.insertAdjacentHTML("afterbegin", `<div class="setwait" role="status" aria-label="${esc(T("settings.loading"))}">${[28, 72, 56, 90, 90, 64].map(w => `<span class="sk-bar" style="width:${w}%"></span>`).join("")}</div>`);
+  };
   const newPage = (body, place, same) => {
+    waiting(body, false);
     const loose = [...body.childNodes].filter(n => !(n.classList && n.classList.contains("mpage")));
     if (loose.length) { const old = document.createElement("div"); old.className = "mpage"; old.append(...loose); body.prepend(old); }
     $$(".mpage", body).forEach(x => x.classList.add("stale"));
     const pg = document.createElement("div"); pg.className = "mpage";
-    body.append(pg); body.classList.add("loading"); body.classList.remove("waiting");
+    body.append(pg); body.classList.add("loading");
     window.SET_PAGE = pg;
-    if (!same) setTimeout(() => { if (pg === window.SET_PAGE && pg.isConnected && !pg.childNodes.length && body.classList.contains("loading")) body.classList.add("waiting"); }, 150);
+    if (!same) setTimeout(() => { if (pg === window.SET_PAGE && pg.isConnected && !pg.childNodes.length && body.classList.contains("loading")) waiting(body, true); }, 150);
     new MutationObserver((_, o) => {
       o.disconnect();
       if (pg !== window.SET_PAGE) { pg.remove(); return; }              // a page left before it finished
       $$(".mpage", body).forEach(x => { if (x !== pg) x.remove(); });
-      body.classList.remove("loading", "waiting");
+      body.classList.remove("loading"); waiting(body, false);
       if (place) keepPlace(body, place); else body.scrollTop = 0;
     }).observe(pg, {childList: true});
   };
@@ -305,7 +311,7 @@
         latestDone = true;
         if (open() && !window.SET_PAGE?.childNodes.length) {          // drew nothing (an error, or another page
           $$(".mpage.stale", body).forEach(x => x.classList.remove("stale"));   // opened): the last page comes back
-          body.classList.remove("loading", "waiting");
+          body.classList.remove("loading"); waiting(body, false);
         }
         if (place && open()) keepPlace(body, place);
       }

@@ -96,3 +96,21 @@ def test_no_placeholder_on_the_connectors_page_is_cut_off(page, w, h):  # noqa: 
     }).filter(x => x[1] > x[2])""")
     assert cut == [], cut
     assert page.get_attribute("#cxTok", "aria-label") == "Token or API key, if the app needs one"
+
+
+def test_a_slow_page_shows_grey_bars_not_a_bare_loading_line(page):  # noqa: F811
+    """Plan and billing asks meshpool.ai first (2 to 5 s): the page read "Loading..." in plain text."""
+    _open(page, "profile")
+
+    held = []                                              # the answers wait until the page has been looked at
+    page.route(re.compile(r"/api/(spend|permissions)$"), lambda route: held.append(route))
+    for sec in ("billing", "permissions"):
+        page.evaluate("s => { renderSection(s); }", sec)
+        page.wait_for_selector("#mbody.waiting .setwait[role=status] .sk-bar", timeout=15000)
+        assert "Loading" not in page.evaluate("() => getComputedStyle(document.querySelector('#mbody'), '::before').content")
+        assert page.get_attribute(".setwait", "aria-label") == "Loading this page"
+        while held:
+            held.pop().continue_()
+        page.wait_for_function("() => !document.querySelector('.setwait') && window.SET_PAGE?.childNodes.length", timeout=15000)
+    page.unroute(re.compile(r"/api/(spend|permissions)$"))
+    assert page.errors == [], page.errors

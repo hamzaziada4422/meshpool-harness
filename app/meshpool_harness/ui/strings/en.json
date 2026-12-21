@@ -326,6 +326,7 @@
  "settings.token_or_api_key": "Token or API key, if the app needs one",
  "settings.secret_optional": "Secret (optional)",
  "settings.client_secret": "Client secret, if you were given one",
+ "settings.loading": "Loading this page",
  "approval.why": "Allow lets meshpool do this in {folder}. Deny skips it and the chat keeps going.",
  "approval.note_ph": "Add a note for meshpool (optional)",
  "approval.note_label": "Note for meshpool",
