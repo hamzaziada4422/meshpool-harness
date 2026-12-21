@@ -427,5 +427,10 @@
  "signin.srv_done": "تم تسجيل دخولك إلى meshpool.",
  "signin.srv_close_tab": "تم تسجيل دخولك. يمكنك إغلاق علامة التبويب هذه والعودة إلى meshpool.",
  "signin.srv_not_done": "لم يكتمل تسجيل الدخول",
- "signin.srv_signed_in": "تم تسجيل الدخول"
+ "signin.srv_signed_in": "تم تسجيل الدخول",
+ "pages.from_chat": "من {chat}",
+ "pages.untitled_chat": "محادثة بلا عنوان",
+ "pages.from_deleted_chat": "من محادثة محذوفة",
+ "pages.open_the_chat": "افتح المحادثة",
+ "shell.own_folder": "مجلد خاص بمحادثة"
 }

@@ -619,8 +619,10 @@ async function threadAct(id, action) {
     catch (e) { S.pendingDelete.delete(id); renderSide(); return toast(e.message); }
     if (S.cur?.id === id) newThread();
     renderSide();
+    const arts = () => { if (S.view === "page" && S.page === "artifacts") pageArtifacts(); };      // its files leave the page with it
+    arts();
     toast("Chat deleted", 6000, {label: "Undo", fn: async () => {
-      try { await post(`/api/threads/${id}`, {action: "undelete"}); S.pendingDelete.delete(id); await loadThreads(); toast("Chat restored"); }
+      try { await post(`/api/threads/${id}`, {action: "undelete"}); S.pendingDelete.delete(id); await loadThreads(); arts(); toast("Chat restored"); }
       catch (e) { toast(e.message); }
     }});
     return;

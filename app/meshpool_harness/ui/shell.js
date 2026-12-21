@@ -217,7 +217,12 @@ async function loadSkills() { try { const r = await api("/api/skills"); S.skills
 const harness = id => (S.allHarnesses || S.harnesses).find(h => h.id === id) || S.harnesses[0] || {id: "meshpool-code", name: "meshpool code", models: "meshpool"};
 // ChatGPT sign-in runs Codex's login, which the installed app does not carry (server: codex row has `unsupported`)
 const chatgptSignInGone = () => { const c = (S.allHarnesses || S.harnesses || []).find(h => h.id === "codex"); return !!(c && c.unsupported) && !S.settings?.signed_in?.chatgpt; };
-const projName = p => (S.projects.find(x => x.path === p) || {}).name || (p || "").split(/[\\/]/).filter(Boolean).pop() || p;
+// A chat with no folder works in a private one named by an id ("4b96a5bcf150", project_store.new_scratch): people see the
+// chat's title instead, never the id.
+const OWN_DIR = /[\\/]chats[\\/][0-9a-f]{12}[\\/]*$/;
+const ownDirName = p => { const v = S.cur?.view, t = v?.workdir === p ? v : (S.threads || []).find(x => x.workdir === p); return t?.title ? clip(t.title, 60) : T('shell.own_folder'); };
+const projName = p => (S.projects.find(x => x.path === p) || {}).name || (OWN_DIR.test(p || "") ? ownDirName(p) : (p || "").split(/[\\/]/).filter(Boolean).pop()) || p;
+const fileAt = (root, path) => OWN_DIR.test(root || "") ? path : root + "/" + path;      // where a file is, for a tooltip
 
 /* ================================== sidebar ================================== */
 const NAV = {

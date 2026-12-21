@@ -594,7 +594,8 @@
 /* the preview's name keeps room at 1024; its type badge gives way first */
 .pv-name{flex:0 1 auto;min-width:72px}
 @media (max-width:1100px){.pv-type{display:none}}
-.gcard.art .gm small.gwhere{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gcard.art .gm small:is(.gwhere,.gfrom){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gfrom .linkbtn{padding:0;font-size:inherit;display:inline;color:var(--ink-2)}.gfrom .linkbtn:hover{color:var(--ink);text-decoration:underline}
 
 /* Dropdowns (native select): one look everywhere, the same thin chevron as the menus (in the muted ink of each theme),
    a hover border and the keyboard focus ring. The list itself stays the system's own. */

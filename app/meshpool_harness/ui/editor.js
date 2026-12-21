@@ -120,7 +120,7 @@ function openFolderInApp(root, rel = "") {
 async function edFolderPane(root, rel, file) {
   if (!await edGuard()) return;
   PVX.root = root; PVX.path = rel || ""; PVX.snippet = null;
-  const name = rel ? rel.split("/").pop() : (root.split(/[\\/]/).filter(Boolean).pop() || "Folder");
+  const name = rel ? rel.split("/").pop() : (projName(root) || "Folder");
   pvShell(name, "Folder", null);
   PVX.m = {kind: "folder"};
   $("#pvStage").innerHTML = `<div class="fs-host"></div>`;

@@ -426,5 +426,10 @@
  "signin.srv_done": "You are signed in to meshpool.",
  "signin.srv_close_tab": "You are signed in. You can close this tab and go back to meshpool.",
  "signin.srv_not_done": "Sign-in did not finish",
- "signin.srv_signed_in": "Signed in"
+ "signin.srv_signed_in": "Signed in",
+ "pages.from_chat": "from {chat}",
+ "pages.untitled_chat": "an untitled chat",
+ "pages.from_deleted_chat": "from a deleted chat",
+ "pages.open_the_chat": "Open the chat",
+ "shell.own_folder": "a chat's own folder"
 }
