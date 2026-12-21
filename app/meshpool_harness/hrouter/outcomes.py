@@ -64,6 +64,9 @@ def log_turn(session, route, usage_before: dict, ev0: int | None = None, turn: i
     cost = None                                   # None: no call of this turn has a known price
     if "cost" in u and d["calls"] > unpriced:
         cost = round(float(u.get("cost") or 0) - float(usage_before.get("cost") or 0), 6)
+    bill = getattr(a, "turn_bill", None)           # an outside agent: what the ledger has for this turn (absorb_bill)
+    if isinstance(bill, dict):
+        cost, unpriced = bill.get("cost"), int(bill.get("unpriced_calls") or 0)
     evs = getattr(session, "events", None) or []
     ev = list(evs[ev0:]) if ev0 is not None else list(evs[-30:])    # this turn's events only (old window: no ev0)
     model = a.current_model() if hasattr(a, "current_model") else getattr(a, "model", None)

@@ -339,30 +339,25 @@ def usage_by_day(days: int = 30) -> list[dict]:
     return sorted(buckets.values(), key=lambda r: r["day"], reverse=True)[:days]
 
 
-def today_spend(now: float | None = None) -> dict:
+def today_spend(now: float | None = None, records: list[dict] | None = None) -> dict:
     """What today's model calls on this computer cost, from the call ledger (local day): {day, cost, calls,
     unpriced_calls}. The running total under the message box (U-C3). Only known prices are added: a call without a
-    price counts in unpriced_calls, never as $0. No network call."""
+    price counts in unpriced_calls, never as $0. No network call. Settings, Usage shows the same numbers (`records`:
+    the ledger rows it has read already), so the two never disagree."""
     from meshpool_harness.core import usage as U
     now = time.time() if now is None else now
     lt = time.localtime(now)
     start = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
     U.flush()
-    out = {"day": time.strftime("%Y-%m-%d", lt), "cost": 0.0, "calls": 0, "unpriced_calls": 0}
-    for r in U.read_records(since=start):
+
+    def ours(r):
         try:
-            ts = float(r.get("ts") or 0)
+            return start <= float(r.get("ts") or 0) <= now + 60
         except (TypeError, ValueError):
-            continue
-        if not start <= ts <= now + 60:
-            continue
-        out["calls"] += 1
-        if r.get("cost") is None:
-            out["unpriced_calls"] += 1
-        else:
-            out["cost"] += float(r["cost"])
-    out["cost"] = round(out["cost"], 6)
-    return out
+            return False
+    t = U.summarize(r for r in (U.read_records(since=start) if records is None else records) if ours(r))
+    return {"day": time.strftime("%Y-%m-%d", lt), "cost": round(t["cost"], 6), "calls": t["calls"],
+            "unpriced_calls": t["unpriced_calls"], "failed_calls": t.get("failed_calls", 0)}
 
 
 # ---------- data ----------------------------------------------------------------------------------------------------------

@@ -366,6 +366,7 @@ def _before_turn(agent) -> list:
 
 class PiAgent:
     """One Pi process serving one Meshpool thread. Same surface as ACPAgent."""
+    turn_bill = None           # what the last turn cost, from the ledger (core/usage.py absorb_bill)
     usage_task = None          # the session's usage task (core/usage.py): Pi's calls are recorded in it
     budget_stopped = False     # the last turn ended on the spending limit (agent_api pauses a goal on it)
 
@@ -586,7 +587,9 @@ class PiAgent:
             if isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost > 0:
                 extra = {"reported_cost": cost}
             text = "".join(str(c.get("text") or "") for c in msg.get("content") or [] if isinstance(c, dict))
+            from meshpool_harness import providers as PV
             USAGE.record(str(msg.get("model") or self.model or "pi"), u or None, source="external:pi",
+                         base=PV.price_base(self.manifest, self.model),
                          task=self.usage_task or None, reply_chars=len(text), extra=extra)
             if self.usage_task and USAGE.over_budget(self.usage_task) is not None and not self._stop:
                 self.budget_stopped = True               # the call that crossed the limit is kept; nothing more runs
@@ -994,8 +997,9 @@ class PiAgent:
                 self._emit({"type": "error", "text": str(e)})
         finally:
             self._turn_over()
-            for k in self.usage:
-                self.usage[k] += self._turn[k]
+            for k in self._turn:
+                self.usage[k] = self.usage.get(k, 0) + self._turn[k]
+            self.turn_bill = USAGE.absorb_bill(self.usage_task, self.usage, self._turn["calls"])
             self._emit({"type": "turn_end", "turn": dict(self._turn), "session": dict(self.usage),
                         "context": self.context})
             self.save()

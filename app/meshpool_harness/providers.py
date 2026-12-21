@@ -536,6 +536,18 @@ def for_harness(hid: str, model: str | None = None) -> str | None:
     return next((p for p in order if ready(p)), None)
 
 
+def price_base(manifest: dict, model: str | None) -> str:
+    """The address whose prices an outside agent's model calls have: the key endpoint when the agent runs on it (also
+    through the local relay), "" when it runs on a sign-in or an account of its own. Never raises: a call is counted
+    also when the settings cannot be read."""
+    hid = str(manifest.get("id") or "")
+    try:
+        prov = for_harness(hid, model) if hid in SUPPORTS else split(model)[0] if manifest.get("models") == "meshpool" else ""
+        return key_base() if prov == "key" else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def default_provider() -> str:
     """The provider of the default model (the sign-up choice): key or chatgpt."""
     p = _cfg("MH_PROVIDER") or "meshpool"

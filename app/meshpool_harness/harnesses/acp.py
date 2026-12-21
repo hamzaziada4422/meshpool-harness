@@ -544,6 +544,7 @@ def earlier_context(events: list, limit: int = EARLIER_CHARS, turns: int = EARLI
 
 class ACPAgent:
     """One ACP agent process serving one Meshpool session."""
+    turn_bill = None           # what the last turn cost, from the ledger (core/usage.py absorb_bill)
     usage_task = None          # the session's usage task (core/usage.py): the harness's calls are recorded in it
     budget_stopped = False     # the last turn ended on the spending limit (agent_api pauses a goal on it)
     _usage_recorded = False        # set once the current prompt response is in the ledger (any code path)
@@ -1511,10 +1512,14 @@ class ACPAgent:
             if self._cost_now > self._cost_seen:
                 extra = {"reported_cost": round(self._cost_now - self._cost_seen, 6)}
                 self._cost_seen = self._cost_now
-            USAGE.record(str(getattr(self, "model_now", None) or self.model or hid),
-                         (r.get("usage") if isinstance(r, dict) else None) or None, source=f"external:{hid}",
-                         task=self.usage_task or None, extra=extra, request_chars=len(prompt_text),
-                         reply_chars=len(final_text))
+            from meshpool_harness import providers as PV
+            base = PV.price_base(self.manifest, self.model)
+            # Codex's own ids carry the effort: "deepseek-v4.1-flash[medium]" is priced as deepseek-v4.1-flash
+            model = re.sub(r"\[(?:none|minimal|low|medium|high|xhigh|max)\]$", "", str(
+                getattr(self, "model_now", None) or self.model or (PV.configured_model() if base else hid)))
+            USAGE.record(model, (r.get("usage") if isinstance(r, dict) else None) or None, base=base,
+                         source=f"external:{hid}", task=self.usage_task or None, extra=extra,
+                         request_chars=len(prompt_text), reply_chars=len(final_text))
             if self.usage_task and USAGE.over_budget(self.usage_task) is not None and not self._stop:
                 self.budget_stopped = True               # the call that crossed the limit is kept; nothing more runs
                 self._emit({"type": "error", "text": str(USAGE.over_budget(self.usage_task)) + " The agent was "
@@ -1568,6 +1573,7 @@ class ACPAgent:
         final = ""
         self.usage["calls"] += 1
         self._turn = {"in": 0, "cached": 0, "out": 0, "calls": 0}
+        self.turn_bill = None
         self._in_turn = True
         self._log_at = _engine_log_size(self.manifest)
         try:
@@ -1679,6 +1685,7 @@ class ACPAgent:
         finally:
             self._in_turn = False
             self._close_open_tools()
+            self.turn_bill = USAGE.absorb_bill(self.usage_task, self.usage, 1)
             self._emit({"type": "turn_end", "turn": dict(self._turn), "session": dict(self.usage),
                         "context": self.context})
             self.save()

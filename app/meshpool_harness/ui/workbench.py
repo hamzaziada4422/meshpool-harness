@@ -1031,7 +1031,7 @@ def term_stop_all() -> None:
 # ======================================== usage ===================================================================
 _LEGACY_MODEL = "unknown (before usage tracking)"
 _BUCKET_KEYS = ("in", "cached", "out", "calls", "cost", "unpriced_calls", "unreported_calls", "cache_write", "reasoning",
-                "saved", "list_calls")
+                "saved", "list_calls", "failed_calls")
 
 
 def usage(since: float = 0) -> dict:
@@ -1040,6 +1040,7 @@ def usage(since: float = 0) -> dict:
     from meshpool_harness import session_store as SS
     from meshpool_harness.agent.core import SESSIONS
     from meshpool_harness.core import gateway, usage as U
+    from meshpool_harness.ui import account_api
     U.flush()
     recs = [r for r in U.read_records(since=since) if isinstance(r, dict)]
     s = U.summarize(recs)
@@ -1097,6 +1098,7 @@ def usage(since: float = 0) -> dict:
         bm["threads"] += 1
     rows.sort(key=lambda r: -(r["updated"] or 0))
     return {"total": total, "by_model": by_model, "by_source": s["by_source"], "threads": rows[:200],
+            "today": account_api.today_spend(records=None if since else recs),
             "gateway": gateway.snapshot()}
 
 

@@ -827,6 +827,8 @@ def _add(b: dict, r: dict) -> None:
     b["calls"] += 1
     if r.get("cost") is None:
         b["unpriced_calls"] += 1
+        if r.get("failed"):                                # no answer came: not a price meshpool is missing
+            b["failed_calls"] = b.get("failed_calls", 0) + 1
     else:
         b["cost"] += float(r["cost"])
     sv = r.get("saved")
@@ -974,6 +976,21 @@ class Task:
             self._refresh()
             out, self._new = self._new, []
             return out
+
+
+def absorb_bill(task: Task | None, session: dict, counted: int) -> dict:
+    """What the calls an outside agent's turn put in the ledger cost: {cost: USD or None, unpriced_calls}. Such an
+    agent (Codex, OpenCode, Pi) counts its own tokens and said nothing about money, so its replies read "cost not
+    measured" next to a ledger that had the price. The money goes into ``session`` (the chat's running totals) too, and
+    so do the calls the agent did not count itself (``counted``): the ones meshpool's own tools made for it."""
+    t = _empty_bucket()
+    for r in task.poll() if task is not None else []:
+        _add(t, r)
+    if t["calls"]:
+        session["cost"] = float(session.get("cost") or 0.0) + t["cost"]
+        session["unpriced_calls"] = _n(session.get("unpriced_calls")) + t["unpriced_calls"]
+        session["calls"] = _n(session.get("calls")) + max(0, t["calls"] - counted)
+    return {"cost": round(t["cost"], 6) if t["calls"] > t["unpriced_calls"] else None, "unpriced_calls": t["unpriced_calls"]}
 
 
 def _load_task(tid: str, home: Path) -> Task | None:

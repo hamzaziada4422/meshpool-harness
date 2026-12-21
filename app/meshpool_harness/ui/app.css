@@ -499,19 +499,19 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .dropzone{border:1px dashed var(--line-3);border-radius:var(--r-m);padding:16px;text-align:center;color:var(--ink-2);font-size:var(--fs-s);cursor:pointer;margin:0 0 16px}
 .dropzone.over{border-color:var(--pool);background:var(--pool-soft)}
 textarea.code{width:100%;min-height:240px;font:var(--fs-s)/1.5 var(--mono);border:1px solid var(--line-3);border-radius:var(--r-s);padding:12px;background:var(--surface)}
-.statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin:0 0 24px}
+.statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));gap:8px;margin:0 0 24px}
 .statgrid div{border:1px solid var(--line);border-radius:var(--r-m);padding:12px}
 .statgrid b{display:block;font:500 var(--fs-xl)/1.2 var(--body);font-variant-numeric:tabular-nums}
-.statgrid span{font-size:var(--fs-xs);color:var(--ink-3)}
+.statgrid span,.statgrid small,td.n small{font-size:var(--fs-xs);color:var(--ink-3)}.statgrid small,td.n small{display:block}
 table.t{border-collapse:collapse;width:100%;font-size:var(--fs-s)}
 table.t th,table.t td{border-bottom:1px solid var(--line-2);padding:8px;text-align:left}
 table.t th{color:var(--ink-3);font-weight:500}
 table.t td.n{font-family:var(--mono);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
 table.t td.n,table.t th:not(:first-child){text-align:right}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:var(--fs-s);margin-top:8px}
-@media (max-width:900px){.cform{grid-template-columns:1fr 1fr}.cform .btn{justify-self:start}}
 .keys kbd{background:var(--fill);border:1px solid var(--line);border-radius:4px;padding:2px 8px;font-size:var(--fs-xs);justify-self:start}
 .cform{display:grid;grid-template-columns:1fr 1.6fr 1fr auto;gap:8px;margin-top:8px}
+@media (max-width:900px){.cform{grid-template-columns:1fr 1fr}.cform .btn{justify-self:start}}
 .cform input{min-width:0;padding:8px 12px;border:1px solid var(--line-3);border-radius:var(--r-s);background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-s)}
 @media (max-width:720px){.cform{grid-template-columns:1fr}}
 .sform{display:flex;flex-direction:column;gap:8px}

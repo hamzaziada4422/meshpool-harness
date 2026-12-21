@@ -230,7 +230,8 @@ function spendPart(label, u) {
 function spendLine() {
   const parts = [S.cur ? spendPart("This chat", S.cur.view?.usage) : "", spendPart(S.cur ? "today" : "Today", S.today)].filter(Boolean);
   if (!parts.length) return "";
-  const tip = "What meshpool's own model calls cost, where the model's price is known. Settings, Usage has the details.";
+  const n = [S.cur?.view?.usage, S.today].reduce((a, u) => Math.max(a, Number(u?.unpriced_calls) || 0), 0);
+  const tip = "What meshpool's model calls cost, where the model's price is known. Settings, Usage has the details." + (n ? " " + T("composer.spend_at_least") : "");
   return `<span class="spendt" id="spendTxt" title="${esc(tip)}">${esc(parts.join(" · "))}</span>`;
 }
 async function loadToday() {

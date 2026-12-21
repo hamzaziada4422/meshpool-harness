@@ -153,8 +153,8 @@ function ev010(ev) {
   if (ev.type === "task_receipt") {
     // "cost not known (unpriced model)" on every reply said nothing new: it moves to the line's tooltip.
     const chat = chatMode();      // Chat mode: no engine or router names in the footer; the model is in the fold
-    const bits = receiptBits010(ev, !chat), unk = bits.some(b => /^cost not known/.test(b));
-    const tip = [unk ? "The cost is not known: this model has no price list." : "", chat || /scores?\s*[{:]/i.test(ev.reason || "") ? "" : ev.reason || ""].filter(Boolean).join(" ");
+    const bits = receiptBits010(ev, !chat), unk = bits.some(b => /^cost not known/.test(b)), unm = bits.some(b => /cost not measured$/.test(b));
+    const tip = [unk ? "The cost is not known: this model has no price list." : unm ? T("turn.cost_not_recorded") : Number(ev.unpriced_calls) > 0 ? T("turn.cost_some_unpriced") : "", chat || /scores?\s*[{:]/i.test(ev.reason || "") ? "" : ev.reason || ""].filter(Boolean).join(" ");
     const line = esc(bits.filter(b => !/^cost not known/.test(b)).join(" · ")), mdl = chat && ev.model ? modelName(ev.model) : "";
     under010(mdl ? `<details class="rcfold"><summary title="${esc(tip)}">${line}</summary><div>Model: ${esc(mdl)}</div></details>` : `<span title="${esc(tip)}">${line}</span>`, "rcpt010"); return;
   }
