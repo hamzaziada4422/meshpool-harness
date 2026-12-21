@@ -1576,6 +1576,8 @@ function ingest(cur, v) {
   cur.epoch = v.epoch; cur.total = Math.max(cur.total || 0, v.total || 0);
   const prevState = cur.view?.state, prevGoal = cur.view?.goal;
   const evs = v.events || []; v = Object.assign({}, v); delete v.events;
+  const lt = S.threads.find(x => x.id === cur.id)?.title || "";     // the list calls a second "Plan" "Plan (2)": keep that one name
+  if (v.title && lt.startsWith(v.title) && /^ \(\d+\)$/.test(lt.slice(v.title.length))) v.title = lt;
   cur.view = Object.assign(cur.view || {}, v); delete cur.view.prefill;
   const inpEl = $("#input"); if (inpEl) { inpEl.disabled = !!v.readonly; if (v.readonly) inpEl.placeholder = "This chat's folder is gone, so it can't continue. Start a new chat."; }
   let got = 0;

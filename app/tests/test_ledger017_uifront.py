@@ -442,3 +442,17 @@ def test_custom_connector_with_a_bad_url_keeps_the_plugins_page(page):
     assert "Connector · Ledger Tool" in page.inner_text(".prow[data-k='connector:c1']")
     assert "Connector · tools.example.com" in page.inner_text(".prow[data-k='connector:c2']")
     assert page.errors == [], page.errors
+
+
+# ---------------------------------------------------------------------------------------------------- 0.0.52 test kit
+def test_a_chat_whose_title_is_numbered_in_the_list_keeps_one_name(page):
+    """Two chats called "Plan": the list calls the second "Plan (2)" and its own view answers "Plan". The top bar went
+    back and forth between the two on every refresh. Found by testkit/jitter.js."""
+    _fake_chat(page)
+    show = """([listed, own]) => { S.threads = [{id: S.cur.id, title: listed, state: 'idle'}]; S.cur.view.title = listed;
+        ingest(S.cur, {id: S.cur.id, title: own, state: 'idle', epoch: S.cur.epoch, total: 0, events: []});
+        return S.cur.view.title; }"""
+    assert page.evaluate(show, ["Plan (2)", "Plan"]) == "Plan (2)"
+    assert page.evaluate(show, ["New chat", "Plan"]) == "Plan"             # a new name still shows at once
+    assert page.evaluate(show, ["Plan (draft)", "Plan"]) == "Plan"         # only the list's own number is kept
+    assert page.errors == [], page.errors
