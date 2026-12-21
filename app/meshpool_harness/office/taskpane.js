@@ -135,11 +135,11 @@ function mdToHtml(md) {
 // Only for an agent without the document tools (another harness, MH_OFFICE_LIVE=0): then the answer is inserted on
 // a click. meshpool's own agent gets the document tools and its own guide (agent/office_live.py GUIDE).
 const GUIDE = {
-  Excel: "If you cannot change the workbook yourself, give data or formulas as one markdown table (a formula cell " +
+  Excel: "Only if this chat has no tools that change the workbook, give data or formulas as one markdown table (a formula cell " +
     "starts with =), or a single formula in a code block, so the panel can insert it at the active cell.",
-  Word: "If you cannot change the document yourself, write the text to put in it in markdown (headings, lists, bold " +
+  Word: "Only if this chat has no tools that change the document, write the text to put in it in markdown (headings, lists, bold " +
     "and tables are kept), with no preamble.",
-  PowerPoint: "If you cannot change the deck yourself, give slide text as a short title on the first line, then a few " +
+  PowerPoint: "Only if this chat has no tools that change the deck, give slide text as a short title on the first line, then a few " +
     "bullet points, with no preamble.",
 };
 
@@ -731,6 +731,10 @@ if (typeof document !== "undefined") (function () {
         if (args && args.image && !args.image.b64) {    // insert_image: the picture waits in meshpool, not in the chat
           const pic = await api("GET", `/api/agent/${S.id}/office/${op.id}`);
           args = Object.assign({}, args, {image: Object.assign({}, args.image, {b64: pic.b64, mime: pic.mime || args.image.mime})});
+        }
+        if (args && args.blob && !args.blob.b64) {      // replace_deck: the new deck waits in meshpool, not in the chat
+          const f = await api("GET", `/api/agent/${S.id}/office/${op.id}`);
+          args = Object.assign({}, args, {blob: Object.assign({}, args.blob, {b64: f.b64, mime: f.mime})});
         }
         const out = await MPTools.run(S.host, op.tool, args);
         body = {op: op.id, ok: true, result: out.result};

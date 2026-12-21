@@ -220,3 +220,27 @@ def test_auto_annotations_also_land_on_top(tmp_path):
     fi = next(i for i, s in enumerate(shapes) if getattr(s, "has_chart", False) and s.has_chart)
     notes = [i for i, s in enumerate(shapes) if ANNOTATION_NAME.match(s.name)]
     assert notes and min(notes) > fi
+
+
+def test_two_horizontal_bars_are_not_slivers_under_a_column_preset(tmp_path, monkeypatch):
+    """0.0.50: a two-bar comparison (7% then 20%, +13 pp) borrowed a column preset's 300% gap and drew 0.15in slivers
+    with an inch of air between them (the user's Vietnam coffee slide)."""
+    monkeypatch.setattr(L, "chart_presets", lambda k, n: [{"gap": 300, "colors": ["scheme:accent1"] * 4}])
+    a, b = "Share of world exports thirty years ago, all origins", "Share of world exports in the last full decade"
+    c = {"kind": "bar", "categories": [a, b], "unit": "%",
+         "series": [{"name": "Share", "values": [7, 20]}], "deltas": [{"from": a, "to": b}]}
+    _, prs, _ = _render([_slide(c)], tmp_path)
+    gf = next(s for s in prs.slides[0].shapes if getattr(s, "has_chart", False) and s.has_chart)
+    gap = gf.chart.plots[0].gap_width
+    slot = gf.height / 914400 * 0.85 / 2
+    assert gap <= 130 and slot / (1 + gap / 100) >= 0.25          # bars about 0.3in thick or more
+
+
+def test_a_few_short_annotated_bars_stand_up_and_fill_their_panel(tmp_path):
+    """0.0.50: the +13 pp chart was drawn as two flat bars 1.7in tall at the top of a 4.5in panel, the rest empty
+    (the user's Vietnam coffee slide). A few short bars stand up as columns, full height, as the layout assumes."""
+    c = {"kind": "bar", "categories": ["Thirty years ago", "Last decade"], "unit": "%",
+         "series": [{"name": "Share", "values": [7, 20]}], "deltas": [{"from": "Thirty years ago", "to": "Last decade"}]}
+    _, prs, _ = _render([_slide(c)], tmp_path)
+    gf = next(s for s in prs.slides[0].shapes if getattr(s, "has_chart", False) and s.has_chart)
+    assert "COLUMN" in str(gf.chart.chart_type) and gf.height / 914400 > 2.5

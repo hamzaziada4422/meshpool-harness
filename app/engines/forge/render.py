@@ -155,6 +155,12 @@ def _segments(text: str, numbers: bool, base: str = "plain"):
         if part.startswith("**") and part.endswith("**"):
             inner = part[2:-2]
             whole = numbers and re.search(r"\d|[¼½¾]", inner)    # a bold phrase carrying a number is an emphasis
+            if whole and len(inner.split()) > 4:
+                # 0.0.50: a whole sentence in bold with a figure in it ("**64-70F is the optimal range**") went all
+                # accent colour, and a slide of such leads read as one block of blue (the user's coffee slide 5):
+                # the sentence is bold, only its figures take the accent
+                out += _segments(inner, numbers, "bold")
+                continue
             out += _segments(inner, False, "num" if whole else "bold")
             continue
         for chunk in re.split(r"(\^\d{1,2}(?:,\d{1,2})*\b|\^[a-z]\b)", part):   # footnote marks only (^1, ^1,2,

@@ -193,6 +193,19 @@ from .panels import PROMPT_DOC as _PANEL_DOC  # noqa: E402 - the panel parts, do
 _ARCH = _ARCH.replace("__PANEL_DOC__", _PANEL_DOC + "\n")
 
 
+
+_NOT_WORDS = {"notes", "prov", "title_prov", "_qa", "_viz", "alternatives", "source", "footnotes", "id", "node",
+              "archetype", "layout", "icon", "section", "section_icon", "topic", "type", "kind"}
+
+
+def slide_words(s) -> int:
+    """Words a slide shows on the page (its title and body, not its notes, sources or plan)."""
+    if isinstance(s, dict):
+        return sum(slide_words(v) for k, v in s.items() if k not in _NOT_WORDS and not str(k).startswith("_"))
+    if isinstance(s, list):
+        return sum(slide_words(v) for v in s)
+    return len(re.findall(r"\w+", s)) if isinstance(s, str) else 0
+
 def arch_help(density: str = "read") -> str:
     """The archetype guide with the density mode's FILL targets (density.py)."""
     arch = _ARCH.replace("{fill}", FILL[density])
@@ -4895,6 +4908,13 @@ choice or the number of items; never layout. Keep node and keep the point of the
             for n, fixed_ in ex.map(fix_one, todo):
                 calls += 1
                 if isinstance(fixed_, dict) and fixed_.get("archetype") in ARCHETYPES:
+                    was_, now_ = slide_words(slides[n - 1]), slide_words(fixed_)
+                    if was_ >= 40 and now_ < 0.6 * was_:
+                        # 0.0.50: a rework that throws away most of the slide's evidence is no fix: a four-row bear
+                        # case matrix came back as four headings with one line each and shipped half empty (the
+                        # user's Autodesk slide 10). The richer slide stays.
+                        TLN.lost(f"The rework of slide {n}", f"it cut the slide from {was_} to {now_} words")
+                        continue
                     for k in ("section", "section_icon"):          # the agenda's page numbers follow the section
                         if slides[n - 1].get(k):
                             fixed_.setdefault(k, slides[n - 1][k])

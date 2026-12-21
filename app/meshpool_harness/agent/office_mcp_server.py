@@ -703,7 +703,10 @@ def revise_slides(deck: str, request: str, slides: list | None = None, files: li
     numbers don't add up", "make it look like think-cell"): the engine rebuilds the slides the request is about from
     the deck's own plan, in the same layout family and with the chat's style rules, draws the deck again and reruns
     every check, then saves it in place (Undo keeps the earlier version). Phase 2: the old chat patched shapes by hand
-    with python-pptx and broke the slide."""
+    with python-pptx and broke the slide. Any .pptx, also one meshpool did not build: a request about the look of the
+    whole deck ("make it McKinsey style with icons", "redesign the deck", "uplift the visuals") redraws every slide
+    from the deck's own words and figures in the engine's consulting look (0.0.50). Use it for that; never hand-edit
+    slide XML or shapes to restyle a deck."""
     nums = ",".join(str(int(n)) for n in slides or [] if str(n).strip().isdigit())
     wrong = _not_a_deck(deck, "revise_slides")
     if wrong:
@@ -4308,9 +4311,10 @@ TOOLS = {
                    "hand-write slides with python-pptx. 5-10 min.",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
-    "revise_slides": (revise_slides, "Change slides of a deck the slides engine built in this chat: it rebuilds them in the same layout family, reruns its checks and saves in "
-                      "place. Slides add_slides put into a deck are revised the same way, in their place, the rest "
-                      "of the deck untouched. For any change beyond a typo; never patch shapes with python-pptx. "
+    "revise_slides": (revise_slides, "Change slides of a deck the slides engine built, in the same layout family, "
+                      "checked and saved in place. Any change beyond a typo; never patch shapes with python-pptx. Also "
+                      "for ANY .pptx when the user asks to restyle the whole deck (redesign, McKinsey style, icons): "
+                      "every slide is redrawn from its own words and figures, no question first. "
                       "slides: numbers (optional). 5-10 min.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),

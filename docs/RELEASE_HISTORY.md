@@ -2,6 +2,11 @@
 
 What changed in each meshpool release, newest first. The release page on GitHub shows only the latest release; [docs/SETUP.md](SETUP.md) has the install guide.
 
+**New in 0.0.49**
+- **Decks are back to their 0.0.43 quality.** The slide polish added in 0.0.44 to 0.0.47 is rolled back in the deck engine: those fixes made spacing worse on real decks. Slides are again drawn by the 0.0.43 engine, which took proven layouts from the slide library and filled them cleanly.
+- **The slide library is looked up by key.** Each slide's structure and part count (for example a 4 step process) is a direct key into the library's index, so the matching layouts are found in one lookup instead of a scan. When no layout has exactly that count, the closest count comes first, so the layout changes as little as possible to fit.
+- **Sign in is meshpool.ai only.** Pressing Sign in always goes to meshpool.ai, never to staging. A computer left on staging by 0.0.46 is moved back to production and asked to sign in once.
+
 **New in 0.0.47**
 - **Sign in with meshpool is the only way in.** There is no API key anywhere in the app: no key box in setup or Settings, no key fields under More options, and no other model service to set up. Settings, meshpool account shows whether this computer is signed in, with one **Sign in with meshpool** button. `meshpool setup` and `meshpool login` in a terminal sign in the same way.
 - **Production only.** The Production / Staging (testing) choice from 0.0.46 is gone: the app signs in on meshpool.ai. If production sign-in is not switched on yet, the app says so plainly and opens no error page.

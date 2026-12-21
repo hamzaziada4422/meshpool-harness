@@ -1314,6 +1314,11 @@ def category(ctx, sl, n, c, x, y, w, h, name="Chart"):
 def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     kind = c.get("kind") or "column"
     cats = [str(v) for v in c["categories"]]
+    if kind == "bar" and not c.get("_keep_bars") and R._stands_up(kind, cats):
+        # 0.0.50: a few short bars stand up as columns, full height, as render._chart and the layout's
+        # chart_natural_h already assume; drawn flat here they shrank to 1.7in at the top of a 4.5in panel and left
+        # the rest of it empty (the user's Vietnam coffee slide, +13 pp)
+        kind = c["kind"] = "column"
     series = [se for se in c["series"] if isinstance(se, dict)]
     allv = [float(v) for se in series for v in se["values"] if _num(v) is not None]
     dec, usfx, u = _dec_usfx(c, allv)
@@ -1384,7 +1389,12 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     except Exception:                                     # noqa: BLE001 - annotations use the preset's gap
         preset = False
     if preset and gap is not None:
-        gap = plot.gap_width
+        own, gap = gap, plot.gap_width
+        if horizontal and not c.get("gap_width") and gap > own * 1.3:
+            # 0.0.50: horizontal bars borrow a column preset's gap (219 and up), which drew 0.15in slivers with an
+            # inch of air between two bars (the user's Vietnam coffee slide). The frame is already sized for ~0.4in
+            # bars (_chart_box), so the bars keep about that thickness.
+            gap = plot.gap_width = int(own * 1.3)
         c["_gap"] = gap / 100
     gapf = (gap if gap is not None else 0) / 100
     va = ch.value_axis
