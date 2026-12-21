@@ -177,6 +177,14 @@ def office_procs():
     return out
 
 
+def rss(p) -> int:
+    """A helper's memory; 0 when it ended between being listed and being read (this used to end the whole run early)."""
+    try:
+        return p.memory_info().rss
+    except psutil.Error:
+        return 0
+
+
 marked = False
 while time.time() - t0 < SECS:
     time.sleep(SAMPLE_S)
@@ -189,12 +197,12 @@ while time.time() - t0 < SECS:
     try:
         kids = ap.children(recursive=True)
         own = ap.memory_info().rss
-        kid_rss = sum(k.memory_info().rss for k in kids if k.is_running())
+        kid_rss = sum(rss(k) for k in kids)
         lo = office_procs()
         samples.append({"t": round(time.time() - t0, 1), "app_mb": round(own / 2**20, 1),
                         "children_mb": round(kid_rss / 2**20, 1),
-                        "office_mb": round(sum(p.memory_info().rss for p in lo) / 2**20, 1),
-                        "soffice_bin": sum(1 for p in lo if p.name() == "soffice.bin"),
+                        "office_mb": round(sum(rss(p) for p in lo) / 2**20, 1),
+                        "soffice_bin": sum(1 for p in lo if p.info["name"] == "soffice.bin"),
                         "threads": ap.num_threads(), "fds": ap.num_fds(), **stats})
         print(json.dumps(samples[-1]), flush=True)
     except psutil.NoSuchProcess:
@@ -211,7 +219,7 @@ try:
 except subprocess.TimeoutExpired:
     app.kill()
 time.sleep(3)
-left = [p for p in office_procs() if p.name().startswith("soffice")]
+left = [p for p in office_procs() if p.info["name"].startswith("soffice")]
 
 
 def verdict() -> list:
@@ -219,6 +227,8 @@ def verdict() -> list:
     bad = []
     if stats["app_died"] is not None:
         bad.append(f"the app stopped by itself (exit {stats['app_died']})")
+    if not samples or samples[-1]["t"] < SECS - 60:
+        bad.append(f"the run ended after {samples[-1]['t'] if samples else 0:.0f} of {SECS:.0f} seconds")
     if stats["turn_errors"] or not stats["turns"]:
         bad.append(f"{stats['turn_errors']} of {stats['turns'] + stats['turn_errors']} turns failed")
     if not stats["previews"] or stats["preview_errors"] / stats["previews"] >= 0.001:
