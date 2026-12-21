@@ -96,7 +96,10 @@ def endpoint_pair() -> tuple[str, str, str]:
     base, k, src = endpoint_pair_saved()
     from meshpool_harness import policy as POL
     pb = POL.get("base_url")
-    return (pb.rstrip("/") if pb else base), k, src
+    base = pb.rstrip("/") if pb else base
+    if host(base) in C.STAGING_HOSTS:              # 0.0.51: production only, from any source (a shell variable or a
+        base = DEFAULT                             # policy file too, which 0.0.49's settings clean-up never saw)
+    return base, k, src
 
 
 def endpoint_pair_saved() -> tuple[str, str, str]:
