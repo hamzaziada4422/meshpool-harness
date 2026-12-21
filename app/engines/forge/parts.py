@@ -1206,10 +1206,18 @@ def _steps_plain(ctx, sl, n, steps, hl, x, y, w, h, i, s, bump):
     """Process steps with no chevrons or badges: side by side when the region is wide enough, each a column with a
     rule over it (accent and heavier on the highlighted step), else stacked rows with hairlines between."""
     k = max(1, len(steps))
-    blocks = lambda st, z, on: ([{"text": _txt(st.get("title")), "size": R.bump(12) + z, "bold": True,  # noqa: E731
-                                  "numbers": False, "color": TC.ACCENT_1 if on else TC.TEXT_1}]
-                                + ([{"text": _txt(st["text"]), "size": R.bump(11) + z, "space_before": 4,
-                                     "prov": st.get("prov")}] if st.get("text") else []))
+    def blocks(st, z, on, more=True):
+        bl = [{"text": _txt(st.get("title")), "size": R.bump(12) + z, "bold": True, "numbers": False,
+               "color": TC.ACCENT_1 if on else TC.TEXT_1}]
+        if st.get("text"):
+            bl.append({"text": _txt(st["text"]), "size": R.bump(11) + z, "space_before": 4, "prov": st.get("prov")})
+        if more:                                          # 0.0.50: the step's own points, written by the planner,
+            for b in (st.get("bullets") or [])[:3]:       # were dropped and left two thirds of the panel empty
+                b = b if isinstance(b, dict) else {"text": str(b)}  # (the user's coffee slide 2)
+                if _txt(b):
+                    bl.append({"text": _txt(b), "size": R.bump(11) + z, "bullet": True, "space_before": 5,
+                               "prov": b.get("prov") or st.get("prov")})
+        return bl
     g = 0.25
     cw = (w - g * (k - 1)) / k
     words = [wd for st in steps for wd in re.findall(r"\S+", _txt(st.get("title")) + " " + _txt(st.get("text")))]
@@ -1222,17 +1230,22 @@ def _steps_plain(ctx, sl, n, steps, hl, x, y, w, h, i, s, bump):
             if max(R._need(blocks(st, 0, False), cw) for st in steps) > h - top - 0.14:
                 icons, top = None, 0.0
         hh = h - top
-        z = next((z for z in (4, 3, 2, 1) if max(R._need(blocks(st, z, False), cw) for st in steps)
-                  <= 0.55 * (hh - 0.14)), 0)              # one type size for every step, as large as the region takes
+        iw = cw - 0.24                                    # 0.0.50: each step a full-height panel, its words inset
+        more = max(R._need(blocks(st, 0, False), iw) for st in steps) <= hh - 0.3
+        z = next((z for z in (6, 5, 4, 3, 2, 1) if max(R._need(blocks(st, z, False, more), iw) for st in steps)
+                  <= 0.97 * (hh - 0.3)), 0)               # one type size for every step, as large as the region takes
         for j, st in enumerate(steps):
             sx = x + j * (cw + g)
             on = hl == j
             if icons:
                 R.draw_icon(sl, icons[j], sx, y, STEP_ICON, TC.ACCENT_1, _txt(st.get("title"))[:60])   # ov_Icon_<key>
+            # a panel the full height of the region: columns of a few lines over an empty half page read as space
+            # nobody used (the user's coffee slide 2)
+            R._fill(sl, sx, y + top, cw, hh, TC.BACKGROUND_2, f"ov_StepPanel{i}_{j + 1}")
             R._rule(sl, sx, y + top, cw, TC.ACCENT_1 if on else TC.TEXT_2, 2.0 if on else 1.0,
                     f"ov_StepRule{i}_{j + 1}")
-            bl = _fit_trim(blocks(st, z, on), cw, hh - 0.14, s, f"step {j + 1} of part {i}", ctx, n)
-            R._write(R._box(sl, sx, y + top + 0.1, cw, hh - 0.1, f"ov_Step{i}_{j + 1}"), bl, ctx, n)
+            bl = _fit_trim(blocks(st, z, on, more), iw, hh - 0.3, s, f"step {j + 1} of part {i}", ctx, n)
+            R._write(R._box(sl, sx + 0.12, y + top + 0.16, iw, hh - 0.22, f"ov_Step{i}_{j + 1}"), bl, ctx, n)
         return
     gap = 0.08
     rh = (h - gap * (k - 1)) / k
@@ -1241,12 +1254,13 @@ def _steps_plain(ctx, sl, n, steps, hl, x, y, w, h, i, s, bump):
     if icons and (d < 0.3 or any(R._need(blocks(st, 0, False), w - lead) > rh - 0.04 for st in steps)):
         icons = None
     tx, tw = (x + lead, w - lead) if icons else (x, w)
-    z = next((z for z in (4, 3, 2, 1) if max(R._need(blocks(st, z, False), tw) for st in steps) <= 0.8 * rh), 0)
+    more = max(R._need(blocks(st, 0, False), tw) for st in steps) <= 0.9 * rh
+    z = next((z for z in (4, 3, 2, 1) if max(R._need(blocks(st, z, False, more), tw) for st in steps) <= 0.8 * rh), 0)
     for j, st in enumerate(steps):
         ry = y + j * (rh + gap)
         if icons:
             R.draw_icon(sl, icons[j], x, ry + (rh - d) / 2, d, TC.ACCENT_1, _txt(st.get("title"))[:60])
-        bl = _fit_trim(blocks(st, z, hl == j), tw, rh - 0.04, s, f"step {j + 1} of part {i}", ctx, n)
+        bl = _fit_trim(blocks(st, z, hl == j, more), tw, rh - 0.04, s, f"step {j + 1} of part {i}", ctx, n)
         R._write(R._box(sl, tx, ry, tw, rh, f"ov_Step{i}_{j + 1}", MSO_ANCHOR.MIDDLE), bl, ctx, n)
         if j < k - 1:
             R._rule(sl, x, ry + rh + gap / 2, w, TC.ACCENT_5, 0.5, f"ov_StepRule{i}_{j + 1}")
@@ -1429,7 +1443,8 @@ def p_matrix2x2(ctx, sl, n, part, box, look, i, s, card):
     xl, xlo, xhi = _axis(part.get("x_axis") or part.get("x") or "")
     yl, ylo, yhi = _axis(part.get("y_axis") or part.get("y") or "")
     hl = part.get("highlight")
-    gw = max(R._need_w(t, 10, True) for t in (ylo, yhi)) + 0.22 if yl else 0.0
+    az = R.bump(10, 0.5)                                 # 0.0.50: measured at the size drawn, plus the box's
+    gw = max(R._need_w(t, az, True) for t in (ylo, yhi)) + 0.42 if yl else 0.0   # insets: "High" broke to "Hig h"
     top_h = 0.28 if yl else 0.0
     bot_h = 0.3 if xl else 0.0
     if yl:
@@ -1465,7 +1480,7 @@ def p_matrix2x2(ctx, sl, n, part, box, look, i, s, card):
         by = qy + 2 * qh + g + 0.05
         ax = R._rule(sl, qx, by, w - gw, TC.TEXT_1, 0.75, f"ov_MxXAxis{i}")
         _arrow(ax)
-        lw = max(R._need_w(t, 10, True) for t in (xlo, xhi)) + 0.1
+        lw = max(R._need_w(t, az, True) for t in (xlo, xhi)) + 0.3
         R._write(R._box(sl, qx, by + 0.03, lw, 0.22, f"ov_MxXLow{i}"),
                  [{"text": xlo, "size": R.bump(10, 0.5), "bold": True, "numbers": False}])
         R._write(R._box(sl, qx + lw, by + 0.03, w - gw - 2 * lw, 0.22, f"ov_MxXLabel{i}"),

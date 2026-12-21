@@ -71,6 +71,10 @@ def numbers() -> bool:
     return os.environ.get("MH_ICON_NUMBERS", "0") == "1"
 
 
+# writer keys from other icon sets, as words this deck's set knows
+KEY_WORDS = {"cup": "coffee cup", "mug": "coffee cup", "tea": "coffee cup", "ship": "shipping", "boat": "shipping"}
+
+
 def pick(units) -> list[str] | None:
     """One distinct icon per unit ((key, title, text) each), or None: off, fewer than 3 or more than 6 units, or any
     unit with no confident match."""
@@ -83,10 +87,13 @@ def pick(units) -> list[str] | None:
     for key, title, text in units:
         title, text = plain(R._txt(title)), plain(R._txt(text))
         ic = R.icon_concept(str(key)) if isinstance(key, str) and key.strip() else None   # the writer's concept
-        if not ic or ic in out:
-            ic = meaning_icon(title, out) if title else None
+        if not ic or ic in out or not _drawable(ic):   # 0.0.50: an undrawable key (tabler:cup) dropped every
+            ic = meaning_icon(title, out) if title else None   # step's icon; the meaning finds one that draws
         if not ic and text:
             ic = meaning_icon(f"{title} {text}".strip(), out)
+        if not ic and isinstance(key, str) and key.strip():   # the writer's word in this deck's set: cup ->
+            word = key.split(":")[-1].replace("-", " ")         # coffee
+            ic = meaning_icon(KEY_WORDS.get(word, word), out)
         if not ic or not _drawable(ic):
             return None
         out.append(ic)

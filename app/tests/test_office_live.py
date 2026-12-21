@@ -482,3 +482,105 @@ def test_a_panel_chat_runs_on_meshpools_agent_and_is_not_listed_in_the_app(tmp_p
     A.list_dirty()
     ids = {r["id"] for r in A.listing()}
     assert w["id"] in ids and v["id"] not in ids
+
+
+def _deck_bytes(tag: str) -> bytes:
+    buf = io.BytesIO()
+    import zipfile
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("ppt/presentation.xml", f"<p:presentation>{tag}</p:presentation>")
+    return buf.getvalue()
+
+
+def test_redesign_deck_rebuilds_the_open_deck_and_puts_it_in_place(tmp_path):
+    """0.0.50: a whole-deck restyle in the PowerPoint panel goes to the deck engine, not to edit_slide_xml by hand
+    (which PowerPoint refused with InvalidArgument). The panel sends the deck, the engine rebuilds it, the panel puts
+    the new slides in place."""
+    import base64
+    rec = _Rec()
+    rec.root = tmp_path
+    seen = {}
+
+    def office(args):
+        seen.update(args)
+        src = tmp_path / args["files"][0]
+        assert src.read_bytes() == _deck_bytes("old")
+        src.write_bytes(_deck_bytes("new"))                  # the engine saves in place
+        return "Redesigned all 6 slides.", True
+    rec._office = office
+    box = {}
+    t = threading.Thread(target=lambda: box.setdefault("r", OL.run(
+        rec, "redesign_deck", {"request": "McKinsey style with icons"}, "PowerPoint")), daemon=True)
+    t.start()
+    ev = _op(rec)
+    assert ev["tool"] == "export_deck" and ev["write"] is False
+    OL.bridge(rec).answer(ev["id"], {"ok": True, "result": {"pptx": base64.b64encode(_deck_bytes("old")).decode(),
+                                                             "name": "Water cycle.pptx"}})
+    for _ in range(100):
+        put = [e for e in rec.events if e.get("type") == "office_op" and e["tool"] == "replace_deck"]
+        if put:
+            break
+        time.sleep(0.05)
+    assert put and put[0]["write"] is True and "b64" not in put[0]["args"]["blob"]
+    blob = OL.bridge(rec).blob(put[0]["id"])
+    assert base64.b64decode(blob["b64"]) == _deck_bytes("new")
+    OL.bridge(rec).answer(put[0]["id"], {"ok": True, "result": {"slides": 6, "replaced": 6}})
+    t.join(5)
+    out = json.loads(box["r"])
+    assert out["redesigned"] is True and out["slides"] == 6
+    assert seen["engine"] == "slides" and seen["brief_ok"] is True
+    assert seen["request"].startswith("[revise deck: Water cycle.pptx] Redesign the whole deck.")
+    assert "McKinsey" in seen["request"]
+
+
+def test_redesign_deck_leaves_the_deck_alone_when_the_engine_fails(tmp_path):
+    import base64
+    rec = _Rec()
+    rec.root = tmp_path
+    rec._office = lambda args: ("ERROR: no model", False)
+    box = {}
+
+    def go():
+        try:
+            OL.run(rec, "redesign_deck", {"request": "uplift"}, "PowerPoint")
+        except ToolError as e:
+            box["e"] = str(e)
+    t = threading.Thread(target=go, daemon=True)
+    t.start()
+    ev = _op(rec)
+    OL.bridge(rec).answer(ev["id"], {"ok": True, "result": {"pptx": base64.b64encode(_deck_bytes("x")).decode()}})
+    t.join(5)
+    assert "not changed" in box["e"]
+    assert not [e for e in rec.events if e.get("type") == "office_op" and e["tool"] == "replace_deck"]
+
+
+def test_the_guides_point_at_redesign_and_research():
+    assert "redesign_deck" in OL.GUIDE["PowerPoint"] and "edit_slide_xml" in OL.GUIDE["PowerPoint"]
+    assert "web_research" in OL.GUIDE["Excel"] and "never tell the user you cannot" in OL.GUIDE["Excel"]
+    assert "redesign_deck" in OL.names("PowerPoint") and "redesign_deck" not in OL.names("Excel")
+    assert "export_deck" not in OL.names("PowerPoint") and "replace_deck" not in OL.names("PowerPoint")
+
+
+@pytest.mark.skipif(not NODE, reason="node is not installed")
+def test_slide_xml_is_repaired_before_powerpoint_sees_it():
+    """0.0.50: PowerPoint refuses a slide whose XML is out of schema order with InvalidArgument; the panel puts it
+    in order first, and names a missing picture or chart id instead of sending it."""
+    js = r"""
+const t = require(process.argv[1]);
+const x = '<p:sp><p:nvSpPr><p:cNvPr id="2" name="a"/></p:nvSpPr><p:spPr><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:xfrm><a:off x="1" y="1"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/></p:txBody></p:sp>' +
+ '<p:sp><p:nvSpPr><p:cNvPr id="2" name="b"/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:p><a:r><a:rPr lang="en-US"/><a:t>x</a:t></a:r><a:pPr algn="l"/></a:p>' +
+ '<a:p><a:r><a:rPr b="1"><a:latin typeface="Arial"/><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:rPr><a:t>y</a:t></a:r></a:p></p:txBody></p:sp>';
+const r = t.repairSlideXml(x);
+const ok = '<a:p><a:pPr algn="l"/><a:r><a:rPr lang="en-US"/><a:t>x</a:t></a:r></a:p>';
+console.log(JSON.stringify({fixed: r.fixed, again: t.repairSlideXml(r.xml).fixed, xml: r.xml,
+  miss: t.missingRels('<a:blip r:embed="rId9"/><a:blip r:embed="rId2"/>', '<Relationship Id="rId2" Target="x"/>')}));
+"""
+    r = subprocess.run([NODE, "-e", js, str(OFFICE / "tools.js")], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    o = json.loads(r.stdout.strip().splitlines()[-1])
+    assert o["again"] == []                                      # repaired XML needs no more repair
+    assert '<a:xfrm><a:off x="1" y="1"/></a:xfrm><a:solidFill>' in o["xml"]
+    assert '<a:pPr algn="l"/><a:r>' in o["xml"]
+    assert '<a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:latin typeface="Arial"/>' in o["xml"]
+    assert 'id="3" name="b"' in o["xml"] and "<a:endParaRPr" in o["xml"]
+    assert o["miss"] == ["rId9"]

@@ -287,7 +287,16 @@ POWERPOINT = {
         "and text likely too long for its box. Run it after a batch of edits and fix what it finds.",
         {"slide_indices": {"type": "array", "items": I, "description": "Default: every slide"}, "explanation": WHY},
         []),
+    "redesign_deck": T._fn(
+        "redesign_deck", "PowerPoint. Redesign the WHOLE open deck in a consulting (McKinsey-style) look: meshpool's "
+        "deck engine rebuilds every slide with the same content in the same order (action titles, an icon on every "
+        "item, real charts and diagrams, no plain bullet lists) and the new slides replace the old ones in this deck, "
+        "with Undo. Use it for any request to restyle, uplift, redesign or make the whole deck look better or more "
+        "professional. Never do that by hand with edit_slide_xml. Takes a few minutes. Do not ask first.",
+        {"request": {"type": "string", "description": "What the user asked for, in their words, plus any style, "
+                     "colour or audience they named"}, "explanation": WHY}, ["request"]),
 }
+DECK_OPS = {"export_deck", "replace_deck"}   # the panel's own steps for redesign_deck; the model never calls them
 
 # Word -------------------------------------------------------------------------------------------------------------
 WORD = {
@@ -440,6 +449,12 @@ def _action(name: str, a: dict) -> str:
         return f"edit {what}: {len(ed)} change{'s' if len(ed) != 1 else ''}" + (f", deleting {dels} shape{'s' if dels != 1 else ''}" if dels else "")
     if name == "execute_office_js":
         return "run Office.js code it wrote"
+    if name == "redesign_deck":
+        return "redesign the whole deck"
+    if name == "replace_deck":
+        return "put the redesigned slides in the deck"
+    if name == "export_deck":
+        return "read the whole deck"
     if name == "edit_paragraphs":
         ed = [e for e in (a.get("edits") if isinstance(a.get("edits"), list) else []) if isinstance(e, dict)]
         dels = sum(1 for e in ed if e.get("action") == "delete")
@@ -673,18 +688,29 @@ def run(agent, name: str, args: dict, host: str, stopped=lambda: False) -> str:
     args = _check(name, args)
     if name not in names(host):
         raise ToolError(f"{name} works in {', '.join(h for h in HOSTS if name in names(h))}, and this chat is in {host}.")
+    if name == "redesign_deck":
+        return redesign(agent, args, host, stopped)
     pic = image(agent, args["path"]) if name == "insert_image" else None
     if pic:                              # the picture itself waits here for the panel; the event only names it
         args = dict(args, image={"mime": pic["mime"], "w": pic["w"], "h": pic["h"]})
+    payload = _ask(agent, name, args, host, stopped, pic)
+    if name in SHOTS and payload.get("ok"):
+        return _shape({"ok": True, "result": picture(agent, name, args, payload.get("result"))})
+    return _shape(payload)
+
+
+def _ask(agent, name: str, args: dict, host: str, stopped=lambda: False, blob: dict | None = None) -> dict:
+    """One step in the panel: the event, the wait, the panel's raw answer ({ok, result} or {ok: False, error}).
+    blob: a picture or file the panel fetches for this step (GET /api/agent/<id>/office/<op>)."""
     b = bridge(agent)
     op_id = "op-" + uuid.uuid4().hex[:12]
     p = {"ev": threading.Event(), "payload": None, "t": time.time()}
     with b.lock:
         b.ops[op_id] = p
-        if pic:
-            b.blobs[op_id] = pic
+        if blob:
+            b.blobs[op_id] = blob
     agent.emit({"type": "office_op", "id": op_id, "tool": name, "host": host, "args": args,
-                "summary": summary(name, args), "write": name not in READS})
+                "summary": summary(name, args), "write": name not in READS and name != "export_deck"})
     limit = timeout_s()
     end = time.time() + limit
     try:
@@ -705,9 +731,78 @@ def run(agent, name: str, args: dict, host: str, stopped=lambda: False) -> str:
                         "changed. It may be closed, or this chat was opened outside the panel. Tell the user to open "
                         "the meshpool panel in the document and ask again.")
     agent.emit({"type": "office_op_done", "id": op_id, "ok": bool(p["payload"].get("ok"))})
-    if name in SHOTS and p["payload"].get("ok"):
-        return _shape({"ok": True, "result": picture(agent, name, args, p["payload"].get("result"))})
-    return _shape(p["payload"])
+    return p["payload"]
+
+
+MAX_DECK = 13 * 1024 * 1024              # bytes of a deck the panel sends for redesign_deck (one POST is 18 MB of base64)
+
+
+def _free(root: Path, name: str) -> Path:
+    """A path in root for name that no file has yet: "Deck.pptx", else "Deck (2).pptx"..."""
+    stem, suf = Path(name).stem or "Deck", Path(name).suffix or ".pptx"
+    p = root / f"{stem}{suf}"
+    k = 2
+    while p.exists():
+        p, k = root / f"{stem} ({k}){suf}", k + 1
+    return p
+
+
+def redesign(agent, args: dict, host: str, stopped=lambda: False) -> str:
+    """redesign_deck: the panel sends the open deck, the deck engine rebuilds every slide in a new look
+    (engines/forge redesign_deck, through office_task), and the panel puts the new slides in place of the old ones,
+    with Undo. Nothing in the deck changes until the new one is built."""
+    if host != "PowerPoint":
+        raise ToolError(f"redesign_deck works in PowerPoint, and this chat is in {host}.")
+    request = str(args.get("request") or "").strip() or "Make the whole deck look like a consulting deck."
+    got = _ask(agent, "export_deck", {"explanation": "read the deck to redesign it"}, host, stopped)
+    if not got.get("ok"):
+        raise ToolError(f"redesign_deck: PowerPoint did not send the deck ({str(got.get('error') or '')[:300]}). "
+                        "Nothing was changed.")
+    res = got.get("result") if isinstance(got.get("result"), dict) else {}
+    try:
+        raw = base64.b64decode(str(res.get("pptx") or ""), validate=False)
+    except (ValueError, TypeError):
+        raw = b""
+    if not raw.startswith(b"PK"):
+        raise ToolError("redesign_deck: PowerPoint sent no deck. Nothing was changed. Ask the user to save the deck "
+                        "and try again.")
+    if len(raw) > MAX_DECK:
+        raise ToolError(f"redesign_deck: the deck is over {MAX_DECK // 2**20} MB (pictures, video), too large to send "
+                        "to the deck engine. Nothing was changed.")
+    root = Path(getattr(agent, "root", None) or tempfile.gettempdir())
+    name = os.path.basename(str(res.get("name") or "").replace("\\", "/")) or "Deck.pptx"
+    if not name.lower().endswith(".pptx"):
+        name = Path(name).stem + ".pptx"
+    src = _free(root, name)
+    src.write_bytes(raw)
+    t0 = time.time() - 1
+    office = getattr(agent, "_office", None)
+    if not callable(office):
+        raise ToolError("redesign_deck: the deck engine is not available in this chat. Nothing was changed.")
+    text, ok = office({"engine": "slides", "files": [src.name], "brief_ok": True,
+                       "request": f"[revise deck: {src.name}] Redesign the whole deck. {request}"})
+    if not ok:
+        raise ToolError(f"redesign_deck: the deck engine did not finish, so the deck was not changed. {text[:1500]}")
+    outs = sorted((f for f in root.glob("*.pptx") if f.stat().st_mtime >= t0 and not f.name.startswith("~$")),
+                  key=lambda f: f.stat().st_mtime, reverse=True)
+    if not outs:
+        raise ToolError("redesign_deck: the deck engine made no deck, so nothing was changed. " + text[:800])
+    new = outs[0].read_bytes()
+    if len(new) > MAX_DECK:
+        raise ToolError(f"redesign_deck: the new deck ({outs[0].name}) is over {MAX_DECK // 2**20} MB, too large to "
+                        "put in the open deck. It is saved in the chat folder.")
+    blob = {"b64": base64.b64encode(new).decode("ascii"), "mime": "application/vnd.openxmlformats-officedocument."
+            "presentationml.presentation"}
+    put = _ask(agent, "replace_deck", {"blob": {"name": outs[0].name, "bytes": len(new)},
+                                       "explanation": "put the redesigned slides in"}, host, stopped, blob)
+    if not put.get("ok"):
+        raise ToolError(f"redesign_deck: the new deck is built ({outs[0].name} in the chat folder) but PowerPoint "
+                        f"did not take its slides: {str(put.get('error') or '')[:400]}. The open deck is unchanged.")
+    done = put.get("result") if isinstance(put.get("result"), dict) else {}
+    return json.dumps({"redesigned": True, "slides": done.get("slides"), "copy": outs[0].name,
+                       "next": "Look at two or three slides with screenshot_slide, fix what is wrong, then tell the "
+                               "user in one or two lines what changed and that Undo in the panel puts the old deck "
+                               "back."}, ensure_ascii=False)
 
 
 def _pdf_page(b64: str, page: int) -> tuple[str, int]:
@@ -787,9 +882,11 @@ GUIDE = {
         "format_range, copy_to, modify_sheet_structure, modify_workbook_structure and modify_object. Write formulas, "
         "never values you computed yourself, so the model stays live; inputs in blue font, formulas in black. After "
         "writing, read the values Excel returns and fix any error. After formatting or a chart, look at it with "
-        "screenshot_range. Put a picture file on a sheet with insert_image. Make the change in the workbook; do not "
-        "answer "
-        "with a table for the user to paste. Do not ask the user before a change: edit anything in the workbook; the "
+        "screenshot_range. Put a picture file on a sheet with insert_image. When the work needs facts you do not "
+        "have (market sizes, prices, company figures, rates), research them with web_research and fetch_url, write "
+        "the numbers into cells as inputs and put the source (site and date) in a cell next to them or in a Sources "
+        "block. You can change this workbook: never tell the user you cannot edit it. Make the change in the "
+        "workbook; do not answer with a table for the user to paste. Do not ask the user before a change: edit anything in the workbook; the "
         "panel asks the user itself before a delete, and every change has Undo. Do not build, convert, recalculate "
         "or render a copy of the file (no LibreOffice): Excel calculates. Say in one or two lines what you changed, "
         "with the cell addresses."),
@@ -799,7 +896,9 @@ GUIDE = {
         "add_comment. Keep the document's own styles; after layout edits, look at the page with "
         "screenshot_document. Put a picture file in with insert_image. For a contract or anything under review, "
         "turn on tracked "
-        "changes (set_track_changes) before editing. Make the change in the document; do not answer with text for "
+        "changes (set_track_changes) before editing. Research facts you need with web_research and fetch_url and "
+        "cite the source. You can change this document: never tell the user you cannot. Make the change in the "
+        "document; do not answer with text for "
         "the user to paste. Do not ask the user before a change; the panel asks them itself before a delete. Say in "
         "one or two lines what you changed."),
     "PowerPoint": (
@@ -808,7 +907,10 @@ GUIDE = {
         "deck's own layouts, edit text with edit_slide_text, and layout with edit_slide_xml (exact find and replace "
         "on the slide XML). Make charts with edit_slide_chart (native charts whose data the user can edit; "
         "read_slide_charts first to change one), never as a picture or drawn shapes, and put picture files on a slide "
-        "with insert_image. Change what every slide shares (footer, logo text, colour band, title font) once, on the "
+        "with insert_image. To restyle the WHOLE deck (redesign, uplift, McKinsey or consulting style, better "
+        "visuals and icons on every slide) call redesign_deck once: it rebuilds every slide with the deck engine and "
+        "puts them in place; never do that slide by slide with edit_slide_xml. Research facts you need with "
+        "web_research and fetch_url. Change what every slide shares (footer, logo text, colour band, title font) once, on the "
         "slide master or a layout, with read_slide_masters and edit_slide_master. Keep the deck's fonts, colours and template. Run verify_slides after a batch of edits and "
         "look at the slide with screenshot_slide, then fix what you find. Make the change in the deck; do not answer "
         "with text for the user to paste. Do not ask "

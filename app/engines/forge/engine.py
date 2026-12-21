@@ -764,6 +764,10 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
                                  root=root)
     run = next((r for r in (_whole_deck_run(d, j) for j in jobs_dirs for d in (user_deck, src)) if r is not None),
                None)
+    if (run is None or _slides_since_built(run, user_deck if user_deck.is_file() else src)) \
+            and whole_deck_look(task, slides_given):     # the look of the whole deck: drawn again from its own words
+        return redesign_deck(task, str(user_deck if user_deck.is_file() else src), workdir=workdir, task_id=task_id,
+                             client=client, files=files, model=model, density=density, root=root)
     if run is None:
         return {"ok": False, "artifacts": [], "evidence": [], "turns": 0, "reason": "error",
                 "answer": (f"{src.name} was not built by meshpool's slides engine in this chat, so it cannot be "
@@ -882,6 +886,113 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
                        f"{saved}. It was " + checked_phrase(res).rstrip(". ")
                        + (f"; {left} items are still flagged by the checks (listed in qa.json)." if left else ".")
                        + figures_sentence(res))}
+
+
+# 0.0.50 (owner, Dec 2026: "visually uplift this ppt to make it look like a McKinsey style deck with 10/10 visuals and
+# icons, with the whole deck"): a request about the look of the whole deck, with no slide named.
+LOOK_ASK = re.compile(r"(?i)\b(re-?design|re-?style|uplift|up-?level|revamp|overhaul|re-?do the (?:design|look)|"
+                      r"make (?:it|this|the deck|the slides|them|the whole deck|every slide) (?:look|more)|"
+                      r"look (?:better|nicer|cleaner|sharper|more professional|professional|like)|mckinsey|bcg|bain|"
+                      r"consult(?:ing|ant)[- ](?:style|grade|look|quality)|10/10|visual(?:ly|s)?\b|prettier|"
+                      r"more (?:visual|polished|professional|modern)|polish (?:it|the deck|the slides|every slide)|"
+                      r"(?:add|with|more) icons)")
+_WHOLE = re.compile(r"(?i)\b(whole|entire|full|all (?:the |of the )?slides|every slide|each slide|the deck|this deck|"
+                    r"this ppt|the ppt|the presentation|this presentation)\b")
+
+
+def whole_deck_look(task: str, slides_given: str = "") -> bool:
+    """True for a change to the look of the whole deck ("uplift this deck to McKinsey style with icons"): no slide
+    numbers given or named, and the request is about design, not one fact or one slide."""
+    if (slides_given or "").strip() and re.search(r"\d", slides_given or ""):
+        return False
+    if re.search(r"(?i)\bslides?\s*\d", task or "") and not _WHOLE.search(task or ""):
+        return False
+    return bool(LOOK_ASK.search(task or ""))
+
+
+def redesign_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None, files: list[str] | None = None,
+                  model: str | None = None, density: str | None = None, root: str | None = None) -> dict:
+    """The whole deck drawn again by the slides engine, in its own consulting look (action titles, one exhibit per
+    slide, an icon on every list item, native charts), from the deck's own words and figures, the same slides in the
+    same order. For any deck: one this engine did not build (the user's own, or one edited by hand since), where
+    revise_deck has no plan to rebuild from. Before 0.0.50 such a request ended in hand-edited slide XML that
+    PowerPoint refused, and the deck came back unchanged. Saved in place (Undo keeps the earlier version), or beside
+    it when deck_target says so. Never copies the old deck's look: the request is to change it."""
+    import shutil
+    from engines.forge.build import build
+    src = Path(deck)
+    try:
+        from pptx import Presentation
+        n = len(Presentation(str(src)).slides)
+    except Exception as e:  # noqa: BLE001 - a deck python-pptx cannot open is said plainly
+        return {"ok": False, "artifacts": [], "evidence": [], "turns": 0, "reason": "error",
+                "answer": f"{src.name} could not be opened to redesign it ({type(e).__name__})."}
+    if not n:
+        return {"ok": False, "artifacts": [], "evidence": [], "turns": 0, "reason": "error",
+                "answer": f"{src.name} has no slides to redesign."}
+    if model:
+        os.environ.setdefault("FORGE_MODEL", model)
+    try:
+        from meshpool_harness import docread
+        text = docread.extract(src)
+    except Exception as e:  # noqa: BLE001
+        text = f"[could not read {src.name}: {type(e).__name__}]"
+    guide = (f"Redesign {src.name}: {n} slides, the same slides in the same order, slide 1 stays the cover. Keep each "
+             "slide's message, facts, figures and sources exactly; add no figure the deck does not give and drop none. "
+             "Draw each slide again in a top consulting firm's style: a full-sentence action title that states the "
+             "slide's point, one exhibit per slide (a process, cycle, timeline, matrix, cards, KPI row, chart or "
+             "table, whichever proves the title), an icon on every step, stage, card and pillar, native charts for "
+             "numbers, short labels, generous even spacing and nothing crowded. Never a slide of plain bullets.")
+    others = [f for f in files or [] if Path(f).resolve() != src.resolve()]
+    brief_text = _brief(f"{task}\n\n{guide}", workdir, others) + f"\n--- {src.name} (the deck to redesign) ---\n{text[:30000]}"
+    look, _prof = brand_from(task, [])                    # the house look or the request's; never the old deck's
+    from engines.forge import requested as RQ
+    look = RQ.merge(look, RQ.parse(task))
+    from engines.forge.chrome import chrome_look
+    cl = chrome_look(task, None)
+    if cl:
+        look = {**look, "brand": {**(look.get("brand") or {}), **cl}}
+        _keep_chrome(workdir, cl)
+    iset = icon_set_for(task, None, look.get("theme"))
+    if iset:
+        th = look.get("theme")
+        look["theme"] = {**(th if isinstance(th, dict) else {"palette": th} if th else {}), "icon_set": iset}
+    from engines.forge.design import mode_from as design_mode
+    from engines.forge.research import NeedFacts
+    try:
+        res = build(brief_text, workdir, n, client=client, task_id=task_id, density=density_from(task, None, density),
+                    research=False, design=design_mode(task, None), **look)
+    except NeedFacts as e:
+        return facts_question(e)
+    fl = qa_after(Path(res["pptx"]).parent / "qa.json", None)
+    failing = ({f.get("rule") for f in fl if f.get("rule")} if fl is not None
+               else {k for k, v in (res.get("rules") or {}).items() if v == "fail"})
+    hard = sorted(r for r in failing if r in HARD_RULES)
+    out, why = deck_target(src, task, root)
+    part = out.with_name(f".{out.stem}.{os.getpid()}.part{out.suffix}")
+    shutil.copy2(res["pptx"], part)
+    try:                                                  # what the user's own deck carries stays theirs
+        from engines.forge import brand_guard as _BG
+        _keep = _BG.marks([deck, *others])
+    except Exception as _e8:  # noqa: BLE001
+        swallowed(_e8, "forge.engine.redesign.brand_marks")
+        _keep = None
+    asked, got = out, put_deck(part, out)
+    try:
+        from engines.forge import brand_guard as _BG
+        _BG.scrub(str(got), task, keep=_keep)
+    except Exception as _e9:  # noqa: BLE001
+        swallowed(_e9, "forge.engine.redesign.brand_guard")
+    built = len(Presentation(str(got)).slides) if got.is_file() else 0
+    saved = (f"saved in place as {got.name} (Undo puts the earlier version back)" if why == "in_place" and got == asked
+             else f"saved as {got.name}; {src.name} is unchanged" + beside_note(asked, got))
+    lead = (f"NOT READY TO SEND: the redesigned deck still fails checks that must pass "
+            f"({'; '.join(HARD_RULES[r] for r in hard)}). " if hard else "")
+    return {"ok": got.exists() and not hard, "artifacts": [str(got)], "evidence": [], "turns": res.get("calls"),
+            "reason": None, "redesigned": True,
+            "answer": lead + (f"Redesigned all {built} slides of {src.name} with the slides engine, from the deck's own "
+                              f"words and figures, and {saved}. It was " + checked_phrase(res).rstrip(". ") + "."
+                              + (f" The deck had {n} slides; the new one has {built}." if built != n else ""))}
 
 
 def _whole_deck_run(deck, jobs) -> Path | None:
@@ -1759,6 +1870,9 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                         or added_run(deck, Path(workdir).parent) or added_run(deck, workdir)):
                     return revise_deck(task, deck, workdir=workdir, task_id=task_id, client=client, files=files,
                                        model=model, density=density)
+                if whole_deck_look(task):                       # "make this deck look McKinsey": redrawn, not
+                    return redesign_deck(task, deck, workdir=workdir, task_id=task_id, client=client,   # copied
+                                         files=files, model=model, density=density)
                 edited = edit_slide_title(task, deck, workdir=workdir)     # the user's own deck: edit it in place
                 if edited:
                     return edited

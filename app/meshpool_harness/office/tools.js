@@ -104,6 +104,101 @@ function fixAmpersands(xml) {
   return String(xml).replace(/&(?!(?:[a-zA-Z][a-zA-Z0-9]*|#\d+|#x[0-9a-fA-F]+);)/g, "&amp;");
 }
 
+/** The top-level child elements of an XML fragment, as strings, or null when it holds text or something else. */
+function xmlChildren(inner) {
+  const out = [];
+  const re = /<(\/?)([\w:.-]+)\b[^>]*?(\/?)>/g;
+  let depth = 0, start = -1, last = 0, m;
+  while ((m = re.exec(inner))) {
+    if (depth === 0 && inner.slice(last, m.index).trim()) return null;
+    if (m[1]) { depth--; if (depth < 0) return null; if (depth === 0) { out.push(inner.slice(start, re.lastIndex)); last = re.lastIndex; } }
+    else if (m[3]) { if (depth === 0) { out.push(m[0]); last = re.lastIndex; } }
+    else { if (depth === 0) start = m.index; depth++; }
+  }
+  if (depth !== 0 || inner.slice(last).trim()) return null;
+  return out;
+}
+
+// The order the slide schema wants children in. PowerPoint refuses a slide (InvalidArgument) whose run, shape or
+// paragraph properties are out of this order, which hand-written XML often is (<a:latin> before <a:solidFill>).
+const FILLS = ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"];
+const XML_ORDER = {
+  "a:rPr": ["ln", ...FILLS, "effectLst", "effectDag", "highlight", "uLnTx", "uLn", "uFillTx", "uFill", "latin", "ea", "cs", "sym", "hlinkClick", "hlinkMouseOver", "rtl", "extLst"],
+  "a:pPr": ["lnSpc", "spcBef", "spcAft", "buClrTx", "buClr", "buSzTx", "buSzPct", "buSzPts", "buFontTx", "buFont", "buNone", "buAutoNum", "buChar", "buBlip", "tabLst", "defRPr", "extLst"],
+  "a:bodyPr": ["prstTxWarp", "noAutofit", "normAutofit", "spAutoFit", "scene3d", "sp3d", "flatTx", "extLst"],
+  "p:spPr": ["xfrm", "custGeom", "prstGeom", ...FILLS, "ln", "effectLst", "effectDag", "scene3d", "sp3d", "extLst"],
+  "p:sp": ["nvSpPr", "spPr", "style", "txBody", "extLst"],
+};
+XML_ORDER["a:defRPr"] = XML_ORDER["a:endParaRPr"] = XML_ORDER["a:rPr"];
+XML_ORDER["a:lvl1pPr"] = XML_ORDER["a:pPr"];
+
+function localName(el) { const m = /^<([\w:.-]+)/.exec(el); return m ? m[1].replace(/^[\w.-]+:/, "") : ""; }
+
+function reorderChildren(tag, order, xml) {
+  const re = new RegExp(`<${tag}(\\s[^>]*[^/>])?>([\\s\\S]*?)</${tag}>`, "g");
+  return xml.replace(re, (all, attrs, inner) => {
+    const kids = xmlChildren(inner);
+    if (!kids || kids.length < 2) return all;
+    const names = kids.map(localName);
+    if (names.some(n => !order.includes(n))) return all;
+    let keep = kids.map((k, i) => ({k, n: names[i], i}));
+    const fills = keep.filter(x => FILLS.includes(x.n));               // one fill only: the last one written wins
+    if (fills.length > 1) keep = keep.filter(x => !FILLS.includes(x.n) || x === fills[fills.length - 1]);
+    const seen = new Set();                                            // no element twice: the first one stays
+    keep = keep.filter(x => (seen.has(x.n) ? false : (seen.add(x.n), true)));
+    keep.sort((x, y) => order.indexOf(x.n) - order.indexOf(y.n) || x.i - y.i);
+    const out = keep.map(x => x.k).join("");
+    return out === inner ? all : `<${tag}${attrs || ""}>${out}</${tag}>`;
+  });
+}
+
+/** Repairs the slide XML a hand edit often breaks and PowerPoint then refuses with InvalidArgument: children out of
+ * schema order, two fills in one run, a paragraph's pPr not first or endParaRPr not last, a text body with no
+ * paragraph, and two shapes with the same id. Returns {xml, fixed: [what was repaired]}. */
+function repairSlideXml(xml) {
+  let out = String(xml);
+  const fixed = [];
+  for (const [tag, order] of Object.entries(XML_ORDER)) {
+    const next = reorderChildren(tag, order, out);
+    if (next !== out) { fixed.push(`order in <${tag}>`); out = next; }
+  }
+  let next = out.replace(/<a:p(\s[^>]*[^/>])?>([\s\S]*?)<\/a:p>/g, (all, attrs, inner) => {
+    const kids = xmlChildren(inner);
+    if (!kids || kids.length < 2) return all;
+    const pPr = kids.filter(k => localName(k) === "pPr"), end = kids.filter(k => localName(k) === "endParaRPr");
+    const mid = kids.filter(k => !["pPr", "endParaRPr"].includes(localName(k)));
+    const body = pPr.slice(0, 1).concat(mid, end.slice(0, 1)).join("");
+    return body === inner ? all : `<a:p${attrs || ""}>${body}</a:p>`;
+  });
+  if (next !== out) { fixed.push("order in <a:p>"); out = next; }
+  next = out.replace(/<p:txBody>([\s\S]*?)<\/p:txBody>/g, (all, inner) => {
+    let body = inner;
+    if (!/<a:bodyPr[\s/>]/.test(body)) body = "<a:bodyPr/>" + body;
+    if (!/<a:p[\s/>]/.test(body)) body += "<a:p><a:endParaRPr lang=\"en-US\"/></a:p>";
+    return body === inner ? all : `<p:txBody>${body}</p:txBody>`;
+  });
+  if (next !== out) { fixed.push("empty text body"); out = next; }
+  const ids = new Set();
+  let top = 0;
+  out.replace(/<p:cNvPr\b[^>]*?\bid="(\d+)"/g, (m, id) => { top = Math.max(top, Number(id)); return m; });
+  next = out.replace(/(<p:cNvPr\b[^>]*?\bid=")(\d+)(")/g, (m, a, id, b) => {
+    if (!ids.has(id)) { ids.add(id); return m; }
+    top += 1; ids.add(String(top));
+    return a + top + b;
+  });
+  if (next !== out) { fixed.push("duplicate shape ids"); out = next; }
+  return {xml: out, fixed};
+}
+
+/** Relationship ids the slide XML uses (r:embed, r:id, r:link...) that its .rels file does not define. */
+function missingRels(xml, relsText) {
+  const have = new Set();
+  String(relsText || "").replace(/<Relationship\b[^>]*\bId="([^"]+)"/g, (m, id) => { have.add(id); return m; });
+  const miss = new Set();
+  String(xml).replace(/\br:(?:embed|id|link|pict|dm|lo|qs|cs)="([^"]*)"/g, (m, id) => { if (id && !have.has(id)) miss.add(id); return m; });
+  return [...miss];
+}
+
 /** External targets in a package's relationship files: a slide edit may not add one (a link or a web picture). */
 function externalTargets(relsTexts) {
   const out = new Set();
@@ -384,7 +479,7 @@ const MPT_READS = new Set(["get_workbook_info", "get_cell_ranges", "get_range_as
   "screenshot_range", "screenshot_slide", "screenshot_document"]);
 
 if (typeof module !== "undefined") {
-  module.exports = {colNum, colName, a1, bareAddress, parseRange, cellInput, padRows, guardFormulas, csvCell, applyEdits,
+  module.exports = {repairSlideXml, missingRels, xmlChildren, colNum, colName, a1, bareAddress, parseRange, cellInput, padRows, guardFormulas, csvCell, applyEdits,
     fixAmpersands, externalTargets, wordPackage, wordBody, overlapArea, textHeight, risky, MPT_READS,
     xmlEsc, hex6, chartSpec, chartXml, chartWorkbook, addRel, relOf, dropRel, relsPathOf, partPath, withContentType, freePart,
     placeBox, chartFrameXml, picXml, CHART_TYPES};
@@ -1092,8 +1187,16 @@ const MPTools = (function () {
     const ids = slides.items.map(s => s.id);
     const at = ids.indexOf(id);
     if (at < 0) fail("The slide is gone: it was deleted or the deck changed.");
-    c.presentation.insertSlidesFromBase64(b64, at > 0 ? {targetSlideId: ids[at - 1], formatting: "KeepSourceFormatting"} : {formatting: "KeepSourceFormatting"});
-    await c.sync();
+    try {
+      c.presentation.insertSlidesFromBase64(b64, at > 0 ? {targetSlideId: ids[at - 1], formatting: "KeepSourceFormatting"} : {formatting: "KeepSourceFormatting"});
+      await c.sync();
+    } catch (e) {
+      const why = S((e && (e.code || e.message)) || e);
+      fail(`PowerPoint refused the edited slide (${why}): its XML breaks the slide format, so nothing was changed. ` +
+           "Read the slide again with read_slide_xml and make a smaller edit that keeps every element in the same " +
+           "place and order. To restyle the whole deck (new look, consulting style, icons) call redesign_deck " +
+           "instead of editing slide XML.");
+    }
     const now = await slideIds(c);
     const fresh = now.items.find(s => !ids.includes(s.id));
     now.items.find(s => s.id === id).delete();
@@ -1110,7 +1213,11 @@ const MPTools = (function () {
   /** Write the edited slide back; refuses new external links. The change undoes by putting the old slide back. */
   async function commitSlide(c, info, index, label) {
     const xml = await info.zip.file(info.path).async("string");
-    const fixed = fixAmpersands(xml);
+    const fixed = repairSlideXml(fixAmpersands(xml)).xml;
+    const relsPath = info.path.replace(/slides\/(slide\d+\.xml)$/, "slides/_rels/$1.rels");
+    const relsFile = info.zip.file(relsPath);
+    const miss = missingRels(fixed, relsFile ? await relsFile.async("string") : "");
+    if (miss.length) fail(`Not changed: the slide XML refers to ${miss.join(", ")}, which the slide does not have (a picture, chart or link id). Use the ids read_slide_xml shows, or add a picture with insert_image and a chart with edit_slide_chart.`);
     if (typeof G.DOMParser === "function") {
       const doc = new G.DOMParser().parseFromString(fixed, "application/xml");
       const bad = doc.getElementsByTagName("parsererror")[0];
@@ -1485,6 +1592,67 @@ const MPTools = (function () {
         info.zip.file(info.path, new G.XMLSerializer().serializeToString(doc));
         const done = await commitSlide(c, info, a.slide_index, `Text of slide ${Number(a.slide_index) + 1}`);
         return {result: {slide_index: Number(a.slide_index), shape_id: S(a.shape_id), paragraphs: paras.length}, change: done.change};
+      });
+    },
+
+    async export_deck() {
+      const doc = G.Office && Office.context && Office.context.document;
+      if (!doc || typeof doc.getFileAsync !== "function" || !Office.FileType) fail("This PowerPoint cannot send the deck. Ask the user to update Office.");
+      const asy = (fn, ...args) => new Promise((ok, no) => fn(...args, r => (r.status === "succeeded" || r.status === Office.AsyncResultStatus.Succeeded) ? ok(r.value) : no(new Error((r.error && r.error.message) || "PowerPoint did not send the deck"))));
+      let file;
+      try { file = await asy(doc.getFileAsync.bind(doc), Office.FileType.Compressed, {sliceSize: 4194304}); }
+      catch (e) { fail(`PowerPoint could not send the deck (${e.message}).`); }
+      try {
+        if (file.size > 13 * 1024 * 1024) fail("The deck is over 13 MB (pictures or video), too large to redesign from the panel.");
+        const parts = [];
+        for (let i = 0; i < file.sliceCount; i++) { const sl = await asy(file.getSliceAsync.bind(file), i); parts.push(sl.data); }
+        const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+        let at = 0;
+        for (const p of parts) { all.set(p, at); at += p.length; }
+        const url = S(doc.url);
+        const name = url ? decodeURIComponent(url.split(/[\\/]/).pop().split("?")[0]) : "Deck.pptx";
+        return {pptx: bytesB64(all), name, bytes: all.length};
+      } finally {
+        try { file.closeAsync(() => {}); } catch (e) { /* closed */ }
+      }
+    },
+
+    async replace_deck(a) {
+      const b64 = a.blob && a.blob.b64;
+      if (!b64) fail("No deck came with the step.");
+      return PowerPoint.run(async c => {
+        const before = await slideIds(c);
+        const old = before.items.map(s => s.id);
+        const keep = [];                                  // the old slides, for Undo
+        if (hasApi("PowerPointApi", "1.8")) for (const s of before.items) { const ex = s.exportAsBase64(); await c.sync(); keep.push(ex.value); }
+        try {
+          c.presentation.insertSlidesFromBase64(b64, old.length ? {targetSlideId: old[old.length - 1], formatting: "KeepSourceFormatting"} : {formatting: "KeepSourceFormatting"});
+          await c.sync();
+        } catch (e) {
+          fail(`PowerPoint did not take the redesigned slides (${S((e && (e.code || e.message)) || e)}). The deck is unchanged.`);
+        }
+        const now = await slideIds(c);
+        const fresh = now.items.filter(s => !old.includes(s.id)).map(s => s.id);
+        if (!fresh.length) fail("PowerPoint added no slides. The deck is unchanged.");
+        for (const s of now.items) if (old.includes(s.id)) s.delete();
+        await c.sync();
+        const back = keep.length === old.length;
+        return {result: {slides: fresh.length, replaced: old.length},
+                change: {label: `Redesigned deck (${fresh.length} slides)`, undo: back ? () => PowerPoint.run(async c2 => {
+                  const s2 = await slideIds(c2);
+                  let last = s2.items.length ? s2.items[s2.items.length - 1].id : null;
+                  for (const k of keep) {
+                    const ids = (await slideIds(c2)).items.map(x => x.id);
+                    c2.presentation.insertSlidesFromBase64(k, last ? {targetSlideId: last, formatting: "KeepSourceFormatting"} : {formatting: "KeepSourceFormatting"});
+                    await c2.sync();
+                    const added = (await slideIds(c2)).items.find(x => !ids.includes(x.id));
+                    if (added) last = added.id;
+                  }
+                  const s3 = await slideIds(c2);
+                  for (const x of s3.items) if (fresh.includes(x.id)) x.delete();
+                  await c2.sync();
+                  return "Put the old deck back.";
+                }) : null}};
       });
     },
 
