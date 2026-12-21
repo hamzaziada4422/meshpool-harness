@@ -306,6 +306,8 @@ def _native_window(url: str) -> bool:
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.desktop._native_window")
         menu = mac_menus(webview) if sys.platform == "darwin" else None
+        if sys.platform == "darwin":
+            _mac_default_menus()
         try:
             webview.start(**kw, **({"menu": menu} if menu else {}))
         except TypeError:                          # a pywebview without menus: the window still opens
@@ -350,10 +352,22 @@ SETUP_GUIDE = "https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs
 # N7 (0.0.23 audit): the Mac menu bar had only meshpool, Edit and View. A Mac app also has a Window menu and a Help menu.
 MAC_MENUS = (("Window", (("Minimize", "minimize"), ("Zoom", "zoom"), None, ("Bring All to Front", "front"))),
              ("Help", (("Report a problem", "report"), ("Setup guide", "guide"))))
+# What a Mac app has in the menus pywebview makes itself, and pywebview does not (stress test of 0.0.47): (the menu,
+# known by an item it has, because titles are translated; where; title; Cmd+ this key; Shift too; what it does).
+# "undo:" and "redo:" go to whatever has the cursor, as Cut and Copy do; the other two are _mac_action's.
+MAC_ITEMS = (("orderFrontStandardAboutPanel:", 1, None, "", False, ""),
+             ("orderFrontStandardAboutPanel:", 2, "Settings…", ",", False, "settings"),
+             ("copy:", 0, "Undo", "z", False, "undo:"), ("copy:", 1, "Redo", "z", True, "redo:"),
+             ("copy:", 2, None, "", False, ""),
+             ("toggleFullScreen:", 0, "Reload", "r", False, "reload"), ("toggleFullScreen:", 1, None, "", False, ""))
+
+
+# unsaved changes in the file editor are asked about first; a typed message is kept by the page
+MAC_RELOAD = "void (typeof edGuard === 'function' ? edGuard() : Promise.resolve(true)).then(ok => ok && location.reload())"
 
 
 def _mac_action(what: str) -> None:
-    """One item of MAC_MENUS. Runs on pywebview's menu thread; AppKit work is sent to the main thread."""
+    """One item of MAC_MENUS or MAC_ITEMS. Runs on pywebview's menu thread; AppKit work is sent to the main thread."""
     win = WINDOW[0]
     try:
         if what == "minimize" and win is not None:
@@ -367,6 +381,10 @@ def _mac_action(what: str) -> None:
                     "arrangeInFront:" if what == "front" else "performZoom:", None, False)
         elif what == "report" and win is not None:
             win.evaluate_js("typeof reportProblem === 'function' && reportProblem()")
+        elif what == "settings" and win is not None:
+            win.evaluate_js("typeof openSettings === 'function' && openSettings()")
+        elif what == "reload" and win is not None:
+            win.evaluate_js(MAC_RELOAD)
         elif what == "guide":
             import webbrowser
             webbrowser.open(SETUP_GUIDE)
@@ -384,6 +402,57 @@ def mac_menus(webview) -> list | None:
     import functools
     return [Menu(title, [MenuSeparator() if it is None else MenuAction(it[0], functools.partial(_mac_action, it[1]))
                          for it in items]) for title, items in MAC_MENUS]
+
+
+def _mac_default_menus() -> None:
+    """Add MAC_ITEMS to pywebview's own menus, and take away "Show Tab Bar" and "Show All Tabs" (macOS adds them to View
+    for windows that can be tabs; meshpool has one window). pywebview has no shortcuts and no way into its Edit and View
+    menus, and it builds the menu bar more than once, so its builder is wrapped. A pywebview that changed inside: the
+    menus stay as it makes them."""
+    try:
+        import AppKit
+        AppKit.NSWindow.setAllowsAutomaticWindowTabbing_(False)
+        from webview.platforms.cocoa import BrowserView
+        build = BrowserView._recreate_menus
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.desktop._mac_default_menus")
+        return
+
+    def built(self, *a, **k):
+        bar = build(self, *a, **k)
+        try:
+            _add_mac_items(self, bar, AppKit)
+        except Exception as _e:  # noqa: BLE001 - never a window without its menu bar
+            swallowed(_e, "ui.desktop._mac_default_menus.built")
+        return bar
+    BrowserView._recreate_menus = built
+
+
+def _add_mac_items(view, bar, AppKit) -> None:
+    import functools
+    from webview.menu import MenuAction
+    menus = [m for m in (bar.itemAtIndex_(i).submenu() for i in range(bar.numberOfItems())) if m is not None]
+    add = []
+    cmd, shift = 1 << 20, 1 << 17                      # NSEventModifierFlagCommand, NSEventModifierFlagShift
+    for has, at, title, key, with_shift, what in MAC_ITEMS:
+        menu = next((m for m in menus if m.indexOfItemWithTarget_andAction_(None, has) >= 0), None)
+        if menu is None:
+            continue
+        if title is None:
+            item = AppKit.NSMenuItem.separatorItem()
+        elif what.endswith(":"):
+            item = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(title, what, key)
+        else:                                          # pywebview makes the item, so a click reaches _mac_action
+            made = AppKit.NSMenu.alloc().init()
+            view._process_menu_items([MenuAction(title, functools.partial(_mac_action, what))], made)
+            item = made.itemAtIndex_(0)
+            made.removeItemAtIndex_(0)
+            item.setKeyEquivalent_(key)
+        if key:
+            item.setKeyEquivalentModifierMask_(cmd | shift if with_shift else cmd)
+        add.append((menu, item, at))
+    for menu, item, at in add:                         # all of them, or none when this pywebview cannot make one
+        menu.insertItem_atIndex_(item, at)
 
 
 def _prefers_dark() -> bool:
