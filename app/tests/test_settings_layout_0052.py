@@ -61,3 +61,15 @@ def test_the_access_mode_says_what_it_means_under_the_dropdown(page):  # noqa: F
                if request.method == "POST" else route.continue_())
     page.select_option("#capMode", "edits")
     assert page.inner_text("#capModeD").startswith("Changes files in your folder without asking.")
+
+
+@pytest.mark.parametrize("w,h", SIZES)
+def test_every_settings_tab_is_on_screen(page, w, h):  # noqa: F811
+    """At 800x600 Web search and Slide library were past the right edge of Connectors and tools."""
+    page.set_viewport_size({"width": w, "height": h})
+    for sec in ("connectors", "profile", "appearance", "personal", "permissions", "caps", "terminal"):
+        _open(page, sec)
+        out = page.evaluate("""() => { const row = document.querySelector('#subtabs'), m = document.querySelector('.modal').getBoundingClientRect();
+            return {side: row.scrollWidth - row.clientWidth, off: [...row.querySelectorAll('button')].filter(b => { const r = b.getBoundingClientRect();
+                return r.right > m.right || r.left < m.left || document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button') !== b; }).map(b => b.textContent)}; }""")
+        assert out == {"side": 0, "off": []}, (sec, out)
