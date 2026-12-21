@@ -501,6 +501,23 @@ def before_turn(agent) -> list:
     return agent.events[:getattr(agent, "_turn_at", len(agent.events))]
 
 
+REOPEN_FAILED = ("The earlier session for this chat could not be reopened, so the conversation so far went along with "
+                 "your message.")
+
+
+def say_reopen_failed(agent) -> None:
+    """A session this chat had on this agent was asked for again and did not come back (agent._lost holds why): one
+    line in the chat, the reason in the incident log. Nothing for a session opened new on purpose (the chat moved here
+    from another agent, Undo cut it, its first message never reached the agent): the conversation goes along quietly."""
+    why, agent._lost = agent._lost, ""
+    if not why:
+        return
+    from meshpool_harness import incidents as IN
+    IN.record("harness", "reopen", str(agent.manifest.get("id") or ""), msg=why, recovered=True,
+              action="opened a new session with the conversation so far")
+    agent._emit({"type": "status", "text": REOPEN_FAILED})
+
+
 EARLIER_TURNS = 4            # the last few exchanges a fresh session is told about
 EARLIER_CHARS = 6000         # and at most this much of them
 
@@ -548,6 +565,7 @@ class ACPAgent:
     usage_task = None          # the session's usage task (core/usage.py): the harness's calls are recorded in it
     budget_stopped = False     # the last turn ended on the spending limit (agent_api pauses a goal on it)
     _usage_recorded = False        # set once the current prompt response is in the ledger (any code path)
+    _lost = ""                 # why the chat's earlier session on this agent could not be reopened (say_reopen_failed)
     _cost_now = _cost_seen = 0.0   # session cost the harness reported (usage_update), and the part already recorded
 
     def __init__(self, manifest: dict, workdir: str, *, emit=None, approve=None, mode: str | None = None,
@@ -1317,6 +1335,7 @@ class ACPAgent:
         self._session_office = self._office_kind() if office else ""
         self._mcp_names = sorted((str(x.get("name") or "") for x in mcp), key=len, reverse=True)
         meta = self._claude_meta()
+        lost = "the agent cannot load a session again" if self.loaded_from else ""
         if self.loaded_from and self.capabilities.get("loadSession"):
             try:
                 self._replaying = True
@@ -1328,8 +1347,8 @@ class ACPAgent:
                 self._reloaded = True
                 self._apply_model()               # the thread's model, as after session/new
                 return
-            except ACPError:
-                pass
+            except ACPError as e:
+                lost = str(e) or type(e).__name__
             finally:
                 self._replaying = False
         try:
@@ -1350,6 +1369,7 @@ class ACPAgent:
         # A fresh session for a chat that already has a history (the harness lost or cannot load its old session,
         # e.g. a chat from weeks ago): it would start with no memory of the chat. Carry the history in the prompt.
         self._carry = any(e.get("type") in ("user", "assistant") for e in self._before_turn())
+        self._lost = lost if self._carry else ""
 
     def _office_kind(self) -> str:
         return "edit" if self.office_edit else "all"
@@ -1594,8 +1614,7 @@ class ACPAgent:
             if getattr(self, "_carry", False):
                 self._carry = False
                 body = earlier_context(self._before_turn()) + body
-                self._emit({"type": "status", "text": "The earlier session for this chat could not be reopened, "
-                                                      "so the conversation so far went along with your message."})
+                say_reopen_failed(self)
             prompt = [{"type": "text", "text": body}]
             if images:
                 if (self.capabilities.get("promptCapabilities") or {}).get("image"):
@@ -1612,6 +1631,8 @@ class ACPAgent:
                 if getattr(self, "_carry", False):        # and it starts knowing the chat so far
                     self._carry = False
                     prompt[0]["text"] = earlier_context(self._before_turn()) + prompt[0]["text"]
+                    self._lost = "the agent refused the first message in the reopened session"
+                    say_reopen_failed(self)
                 r = self._prompt_call(prompt)
             self._reloaded = False
             final = "".join(self._text)
@@ -1701,6 +1722,8 @@ class ACPAgent:
             if (p is None or p.poll() is not None or self._in_turn or since is None or now - since < limit
                     or not only_helpers(p)):
                 return False
+            if not getattr(self, "capabilities", {"loadSession": True}).get("loadSession"):
+                return False                             # it cannot reopen its session: ending it would lose it
             self._idle_since = None
             self.close()
             return True

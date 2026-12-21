@@ -349,6 +349,7 @@ def _cut(st: _State, mi: int, pos, session) -> None:
         if pi.is_dir():
             for f in pi.glob("*.jsonl"):
                 f.unlink(missing_ok=True)
+            d["pi_session"] = False                      # dropped on purpose, not lost (harnesses/pi_rpc.py)
     else:
         d["messages"] = [m for m in st.messages[1:mi]]
         d["unfinished"] = False

@@ -2059,10 +2059,27 @@ class Session:
             if not office_work(text):
                 return
             own = HR.builtin_for(self.kind) or "meshpool-code"
-            if own != self.harness.get("id"):
+            if own != self.harness.get("id") and not self._at_office_agent(text):
                 self.handoff(own, "office work goes to meshpool's own agent", quiet=True)
         except Exception as _e:  # noqa: BLE001 - the current agent still answers
             swallowed(_e, "ui.agent_api.Session._office_to_own")
+
+    def _at_office_agent(self, text: str) -> bool:
+        """The chat is already on the agent _excel_to_agent would move this message to, and that agent can run. It
+        stays there: moving to meshpool's own agent and straight back ended the office agent's session on every
+        message, and each deck edit started without what was said and done before (0.0.47 stress test)."""
+        from meshpool_harness import capabilities as CAP
+        from meshpool_harness import dcf_agent as DCFA
+        from meshpool_harness import harness_router as HRT
+        from meshpool_harness.agent import office_live as OL
+        cur = self.harness.get("id")
+        if cur != DCFA.agent() or OL.host_of(text) or not DCFA.kind(text, CAP.needs(text)):
+            return False
+        if self.internet_off():
+            from meshpool_harness import offline as OFF
+            if OFF.harness_refusal(self.harness):
+                return False
+        return cur in HRT._ready(self.kind)
 
     def _capability_turn(self, text: str) -> list:
         """Before a message runs: what it asks Meshpool to make (capabilities.needs), and an agent that can make it.

@@ -369,6 +369,9 @@ class PiAgent:
     turn_bill = None           # what the last turn cost, from the ledger (core/usage.py absorb_bill)
     usage_task = None          # the session's usage task (core/usage.py): Pi's calls are recorded in it
     budget_stopped = False     # the last turn ended on the spending limit (agent_api pauses a goal on it)
+    _carry = False             # Pi's next session is a new one: the conversation so far goes with the message
+    _lost = ""                 # why Pi's earlier session could not be reopened (acp.say_reopen_failed)
+    _had_session = False       # Pi wrote session files for this chat (saved with it)
 
     def __init__(self, manifest: dict, workdir: str, *, emit=None, approve=None, mode: str | None = None,
                  session_id: str | None = None):
@@ -455,7 +458,8 @@ class PiAgent:
         if any(sess.glob("*.jsonl")):             # also after a crash: Pi's own session files hold the tool history
             args.append("--continue")
         elif any(e.get("type") in ("user", "assistant") for e in _before_turn(self)):
-            self._carry = True                   # Pi's own session is gone (an old chat): carry the history over
+            self._carry = True                   # Pi has no session for this chat: carry the history over
+            self._lost = "Pi's session files for this chat are gone" if self._had_session else ""
         env = dict(os.environ)
         for k in ("PYTHONPATH", "PYTHONHOME", "PYTHONNOUSERSITE"):
             env.pop(k, None)
@@ -925,10 +929,9 @@ class PiAgent:
                 raise PiError("stopped")
             if getattr(self, "_carry", False):
                 self._carry = False
-                from meshpool_harness.harnesses.acp import earlier_context
+                from meshpool_harness.harnesses.acp import earlier_context, say_reopen_failed
                 body = earlier_context(_before_turn(self)) + body
-                self._emit({"type": "status", "text": "The earlier session for this chat could not be reopened, "
-                                                      "so the conversation so far went along with your message."})
+                say_reopen_failed(self)
             self._done.clear()
             cmd = {"type": "prompt", "message": body}
             if images:
@@ -1087,7 +1090,7 @@ class PiAgent:
                         f.unlink()
                     except OSError:
                         pass
-        self.resume = False
+        self.resume = self._had_session = False
 
     def reset(self):
         self.events = []
@@ -1116,7 +1119,9 @@ class PiAgent:
             return
         try:
             self.dir.mkdir(parents=True, exist_ok=True)
+            self._had_session = self._had_session or any((self.dir / "pi").glob("*.jsonl"))
             SS.write_snapshot(self.dir, {
+                "pi_session": self._had_session,
                 "id": self.id, "workdir": str(self.root), "title": self.title, "created": self.created,
                 "updated": time.time(), "harness": self.manifest.get("id"), "kind": self.manifest.get("mode", "code"),
                 "usage": self.usage, "model": self.model, "events": self.events[-2000:]})
@@ -1132,4 +1137,5 @@ class PiAgent:
         a.usage = data.get("usage") or a.usage
         a.model = data.get("model")
         a.resume = True
+        a._had_session = bool(data.get("pi_session", True))     # a chat saved before 0.0.52: it had one
         return a
