@@ -2060,6 +2060,8 @@ def _watchdog(idle_s: float):
 
 
 def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on_ready=None) -> int:
+    from meshpool_harness import memtrim
+    memtrim.start()                                            # before any other thread: each gets its own malloc heap
     try:                                                       # OSS-36: old per-chat Codex folders
         from meshpool_harness.harnesses import prune_codex_homes
         prune_codex_homes()
