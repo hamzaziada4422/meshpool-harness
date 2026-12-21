@@ -574,15 +574,19 @@ const PV_EXPECT = [
   {ask: /\b(dcf|discounted cash flow|excel|spreadsheet|workbook|\.xlsx)\b/i, have: /\.(xlsx|xlsm|xls)$/i, key: "turn.no_excel"},
   {ask: /\b(slides?|pitch deck|slide deck|presentation|\.pptx)\b|\bdeck\b/i, have: /\.(pptx|ppt)$/i, key: "turn.no_slide"},
 ];
+// `paths` are the row's cards. A deck with its own result card and a file saved outside the chat's folder have their card
+// elsewhere, and count as made. A reply that named such a file and has none (cur.lost) says so without a checkpoint.
 function pvExpectNote(cur, foot, turn, paths) {
   let n = null;
   for (let e = foot.nextElementSibling; e && !e.classList.contains("turnfoot"); e = e.nextElementSibling) if (e.classList.contains("pvmiss")) { n = e; break; }
   const t = (cur.view?.turns || []).find(x => x.n === (turn ?? cur.turn));
-  const want = t ? PV_EXPECT.find(x => x.ask.test(cur.ask || "")) : null;       // only once the turn's files are known (its checkpoint)
-  const missing = want && !paths.some(p => want.have.test(p)) && (cur.view?.state || "") !== "working";
+  const lost = x => (cur.lost || []).some(p => x.have.test(p));
+  const want = PV_EXPECT.find(x => x.ask.test(cur.ask || "") && (t || lost(x)));       // only once the turn's files are known (its checkpoint)
+  const made = [...paths, ...(cur.xmade || []), ...(typeof deckResults010 === "function" ? deckResults010(foot) : [])];
+  const missing = want && !made.some(p => want.have.test(p)) && (lost(want) || (cur.view?.state || "") !== "working");
   if (!missing) { n?.remove(); return; }
   if (!n) { n = document.createElement("div"); n.className = "pvmiss note"; n.setAttribute("role", "status"); foot.after(n); }
-  n.textContent = T(want.key);
+  n.dataset.k = want.key; n.textContent = T(want.key);
 }
 function pvTurnCards(cur, foot, turn) {
   if (!foot || !cur) return;

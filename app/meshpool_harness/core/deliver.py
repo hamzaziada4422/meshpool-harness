@@ -264,7 +264,8 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "") -> list[
     """Names the reply presents as made that are nowhere on disk. `made`: this turn's verified files; `asked`: the
     person's message this turn (a .txt or .json is checked only when it asked for one). A bare name with spaces
     ("Q3 Priorities - Team Meeting (2).pptx" in bold) is matched by its tail ("2).pptx"), so the words before it are
-    tried too: the stress run "vague" was sent back twice for a deck that was on disk."""
+    tried too: the stress run "vague" was sent back twice for a deck that was on disk. A working name ("deck.pptx")
+    that a delivered file of the same kind stands for is not missing (_without_drafts)."""
     root = Path(root)
     known = {str(m.get("name", "")).lower() for m in made}
     try:
@@ -277,9 +278,115 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "") -> list[
             shown = nm if _balanced(nm) else _named(nm, longer)
             if shown.lower() not in {x.lower() for x in out}:
                 out.append(shown)
-        return out
+        return _without_drafts(out, reply, made, asked)
     except Exception:  # noqa: BLE001 - a check must never break a turn
         return []
+
+
+# A name that says only what kind of file it is ("deck.pptx", "final_presentation.pptx", "report v2.docx"): what an
+# agent calls a file while it works. 0.0.47 stress test: "Created water_cycle_mckinsey.pptx" with the deck's card, and
+# "I could not find a usable file for: deck.pptx" above it. A name with any other word or a plain number in it
+# ("board_deck", "deck2") may be another file the person was promised, so it is never taken for a working name.
+_WORKING_WORD = re.compile(
+    r"(?:decks?|slides?|slideshow|presentation|pitch|pptx?|powerpoint|report|memo|documents?|docx?|word|workbook|"
+    r"spreadsheet|sheet|xlsx?|excel|model|output|out|result|file|export|draft|final|temp|tmp|test|working|build|"
+    r"version|new|my|the|meshpool|untitled|v\d+|rev\d+)", re.I)
+_KIND = {"odp": "pptx", "docm": "docx", "odt": "docx", "rtf": "docx", "xlsm": "xlsx", "ods": "xlsx", "htm": "html",
+         "jpg": "png", "jpeg": "png", "webp": "png", "gif": "png"}
+# More than one file of a kind is being talked about ("two decks", "a second version"). By kind: "a deck from these three
+# documents" is one deck. "I also saved ..." counts only beside the name (_ALSO).
+_NOUN = {"pptx": "deck|presentation|slideshow", "docx": "document|doc|report|memo|letter",
+         "xlsx": "workbook|spreadsheet|model|sheet"}
+_ALSO = re.compile(r"\b(?:also|another|additional(?:ly)?|second|as well|separate(?:ly)?)\b", re.I)
+_LISTED = re.compile(r"[,;&+]|\b(?:and|plus|with)\b", re.I)
+_RENAMED = re.compile(r"\b(?:renamed?|copied|moved|as|to|into|became|instead)\b|->|\u2192", re.I)
+
+
+def _base(name: str) -> str:
+    return Path(str(name).replace("\\", "/")).name.lower()
+
+
+def _kind(name: str) -> str:
+    ext = _base(name).rsplit(".", 1)[-1]
+    return _KIND.get(ext, ext)
+
+
+def _working_name(name: str) -> bool:
+    words = [w for w in re.split(r"[\s_.-]+", _base(name).rsplit(".", 1)[0]) if w]
+    return bool(words) and all(_WORKING_WORD.fullmatch(w) for w in words)
+
+
+def _several(kind: str, text: str) -> bool:
+    nouns = _NOUN.get(kind, kind) + "|version"
+    return bool(re.search(r"\b(?:(?:two|three|four|five|both|several|[2-9])\s+(?:[\w-]+\s+){0,2}(?:" + nouns + r")s|"
+                          r"(?:another|second|separate|additional)\s+(?:[\w-]+\s+){0,2}(?:" + nouns + r"))\b", text, re.I))
+
+
+def _second_file(name: str, reply: str) -> bool:
+    """Does the reply present this name as a file of its own, next to another of its kind: "board.pptx and deck.pptx",
+    a list with an item for each, "I also saved deck.pptx"? "I built deck.pptx and saved it as board.pptx" is one file
+    under two names."""
+    if _several(_kind(name), str(reply or "")):
+        return True
+    base, items = _base(name), []
+    for line in str(reply or "").splitlines():
+        for sent in re.split(r"(?<=[.!?])\s+", line):
+            if base in sent.lower() and _ALSO.search(sent):
+                return True
+        found = [(m.start(), m.end(), _base(m.group(1) or m.group(2) or "")) for m in _NAME_RX.finditer(line)]
+        found = [f for f in found if _kind(f[2]) == _kind(base)]
+        for (_, end, a), (start, _, b) in zip(found, found[1:]):
+            between = line[end:start]
+            if a != b and base in (a, b) and _LISTED.search(between) and not _RENAMED.search(between):
+                return True
+        if len(found) == 1 and re.match(r"\s*(?:[-*\u2022]|\d+[.)])\s", line):
+            items.append(found[0][2])
+    return base in items and any(x != base for x in items)
+
+
+def _without_drafts(missing: list, reply: str, made: list[dict], asked: str) -> list:
+    """`missing` without the working names a delivered file stands for: one name for each delivered file, of the same
+    kind. A specific name, a name the person asked for, and a name the reply or the request presents as one of several
+    files always stay: a second deck that was promised and not made is reported."""
+    asked = str(asked or "").split("\n\n\u200b")[0].lower()            # the person's words, not the hidden note after them
+    left: dict = {}
+    for m in made:
+        k = _kind(m.get("name") or "")
+        left[k] = left.get(k, 0) + 1
+    out = []
+    for nm in missing:
+        k = _kind(nm)
+        if (left.get(k) and _working_name(nm) and _base(nm) not in asked
+                and not _several(k, asked) and not _second_file(nm, reply)):
+            left[k] -= 1
+        else:
+            out.append(nm)
+    return out
+
+
+# A step that moved, renamed or deleted a file: its old name was not lost.
+_MOVED = re.compile(r"\b(?:mv|move|move-item|ren|rename|rename-item|rm|del|remove|remove-item|unlink|replace)\b", re.I)
+
+
+def still_broken(bad: list[dict], evs, root, made: list[dict], reply: str, asked: str = "") -> list[dict]:
+    """The rows of verified()'s `bad` the person should hear about. A file that is there but empty or damaged always is.
+    One a step said it wrote and that does not exist now is not when it is elsewhere in the folder (a script ran in a
+    subfolder), when a step moved or deleted it, or when it is a working name a delivered file stands for. Never
+    raises."""
+    try:
+        root, known = Path(root), {str(m.get("name", "")).lower() for m in made}
+        steps = [part.lower() for e in evs if e.get("type") == "tool_start"
+                 for part in re.split(r"&&|[;|\n]", str(e.get("summary") or "")) if _MOVED.search(part)]
+        out, gone = [], []
+        for b in bad:
+            if b.get("why") != "it does not exist":
+                out.append(b)
+            elif not _exists_somewhere(str(b["path"]), root, known) and not any(_base(b["path"]) in s for s in steps):
+                gone.append(b)
+        keep = _without_drafts([str(b["path"]) for b in gone], reply, made, asked)
+        return out + [b for b in gone if str(b["path"]) in keep]
+    except Exception:  # noqa: BLE001 - a check must never break a turn
+        return bad
 
 
 def _named(nm: str, longer: list[str]) -> str:

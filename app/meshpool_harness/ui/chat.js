@@ -665,12 +665,16 @@ function deckCovered010(box) {
     if (!$(".pvwrap", n)) n.hidden = true;
     n.dataset.k = "";                                  // redrawn with the deck left out the next time the row is drawn
   }
+  for (const way of ["previousElementSibling", "nextElementSibling"])                       // the deck is here: not "no slide file was made"
+    for (let n = wrap[way], nx; n && !n.classList.contains("turnfoot"); n = nx) { nx = n[way]; if (n.classList.contains("pvmiss") && n.dataset.k === "turn.no_slide") n.remove(); }
 }
-const deckHasResult010 = (foot, name) => {
+const deckResults010 = foot => {                       // the decks with a result card under this turn
+  const out = [];
   for (let n = foot?.nextElementSibling; n && !n.classList.contains("turnfoot"); n = n.nextElementSibling)
-    for (const r of n.classList.contains("after010") ? $$(".deckres010", n) : []) if (r.dataset.deck === name) return true;
-  return false;
+    for (const r of n.classList.contains("after010") ? $$(".deckres010", n) : []) out.push(r.dataset.deck);
+  return out;
 };
+const deckHasResult010 = (foot, name) => deckResults010(foot).includes(name);
 document.addEventListener("click", async e => {
   const b = e.target.closest?.(".deckres010 [data-dr], .deckres010 [data-slide]"); if (!b) return;
   const box = b.closest(".deckres010"), root = box.dataset.root, rel = box.dataset.rel; if (!root || !rel) return;

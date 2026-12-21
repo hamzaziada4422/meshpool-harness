@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from tests.golden.harness import run_flow, transcript
-from tests.golden.replay import Say, write_file
+from tests.golden.replay import Say, run, write_file
 from meshpool_harness.core import deliver as DL
 
 ASK = "Make me a budget workbook called Budget.xlsx."
@@ -36,6 +36,18 @@ def test_a_file_that_was_made_arrives_as_a_card_event_before_the_turn_ends(proj,
     assert not ev[-1]["missing"]
     types = [e["type"] for e in out.s.events]
     assert types.index("files") < len(types) - 1 - types[::-1].index("turn_end") + 1
+
+
+def test_a_working_name_in_the_reply_is_not_sent_back_when_the_deck_is_there(proj, model):
+    """0.0.47: the deck was made as water_cycle_mckinsey.pptx and the reply also said "deck.pptx". The model was told
+    twice that no such file exists, and "I could not confirm that deck.pptx exists" was added under the deck."""
+    make = "python3 -c \"import zipfile; zipfile.ZipFile('water_cycle_mckinsey.pptx', 'w').writestr('a.xml', '<a/>')\""
+    out = run_flow(proj, model(run(make), Say("I built deck.pptx with five slides.")), "make a 5 slide deck on the water cycle")
+    assert (proj / "water_cycle_mckinsey.pptx").exists(), transcript(out)
+    assert "no such file exists" not in out.sent_to_model()
+    assert "could not confirm that" not in " ".join(e.get("text", "") for e in out.s.events if e.get("type") == "assistant")
+    ev = _files_events(out)
+    assert [f["name"] for f in ev[-1]["files"]] == ["water_cycle_mckinsey.pptx"] and not ev[-1]["missing"], ev
 
 
 def test_a_workbook_that_is_not_a_real_workbook_is_never_celebrated(proj, model):

@@ -1304,7 +1304,9 @@ class Session:
             good = [g for g in good if not (g["inside"] and _WB.is_build_file(g["path"]))]   # an engine's own build files are not output
             reply = "\n".join(e.get("text") or "" for e in turn if e.get("type") == "assistant" and not e.get("has_tools"))
             asked = "\n".join(str(e.get("text") or "") for e in turn if e.get("type") == "user")
-            missing = DL.claims_missing(reply, root, good, asked)
+            bad = DL.still_broken(bad, turn, root, good, reply, asked)
+            told = {Path(str(b["path"])).name.lower() for b in bad}              # each file is named once
+            missing = [m for m in DL.claims_missing(reply, root, good, asked) if Path(m).name.lower() not in told]
             try:                                     # owner, Dec 2026: no firm name or logo the user did not ask for, on
                 from engines.forge import brand_guard as _BG     # every deck and Word file, from any agent
                 said = "\n".join(str(e.get("text") or "") for e in evs if e.get("type") == "user")

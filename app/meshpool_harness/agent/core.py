@@ -5874,7 +5874,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         from meshpool_harness.core import deliver as _DL
                         asked = next((str(m.get("content") or "") for m in reversed(self.messages) if m.get("role") == "user"
                                       and not str(m.get("content") or "").startswith("[meshpool]")), "")
-                        gone = _DL.claims_missing(content, self.root, [], asked)
+                        wrote = sorted(getattr(self.ws, "turn_files", None) or set())
+                        wrote += Agent._office_made_by_script(self, wrote, Agent._GATE_EXT + (".pdf",))
+                        gone = _DL.claims_missing(content, self.root, _DL.verified(wrote, self.root)[0], asked)
                         if gone and g.get("file_claim_nudges", 0) < 2:
                             g["file_claim_nudges"] = g.get("file_claim_nudges", 0) + 1
                             self.messages.append({"role": "user", "content": (

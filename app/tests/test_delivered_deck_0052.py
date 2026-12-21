@@ -1,0 +1,213 @@
+"""0.0.47 stress test: a chat made water_cycle_mckinsey.pptx, showed its card with an Open button, and said in the same
+turn "I could not find a usable file for: deck.pptx (it does not exist)" and "No slide file was made, so there is
+nothing to open." The office check line also named a rule by its code, "(P20)".
+
+A working name ("deck.pptx") is not a lost file when a file of its kind was delivered. A second file that was promised
+and never made still is, and with nothing delivered both lines still show."""
+import re
+import sys
+import threading
+import zipfile
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from meshpool_harness import office_finish as OF  # noqa: E402
+from meshpool_harness.agent.core import Agent  # noqa: E402
+from meshpool_harness.core import deliver as DL  # noqa: E402
+from test_wf_ui018 import _fake_chat, app, page  # noqa: E402,F401
+
+MADE = "water_cycle_mckinsey.pptx"
+ASK = "make a 5 slide deck on the water cycle"
+
+
+def _office(p: Path) -> str:
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+    return p.name
+
+
+def _missing(tmp_path, reply, made=(MADE,), asked=ASK):
+    good, _ = DL.verified([_office(tmp_path / m) for m in made], tmp_path)
+    return DL.claims_missing(reply, tmp_path, good, asked)
+
+
+# ------------------------------------------------------------------------------------------ which names are drafts
+@pytest.mark.parametrize("reply", [
+    "Created water_cycle_mckinsey.pptx. I built deck.pptx first and checked it.",
+    "I saved deck.pptx with five slides.",
+    "I built the deck as deck_final.pptx and saved it as water_cycle_mckinsey.pptx.",
+    "- Saved `presentation.pptx`, renamed to `water_cycle_mckinsey.pptx`",
+])
+def test_a_working_name_is_not_missing_when_a_deck_was_delivered(tmp_path, reply):
+    assert _missing(tmp_path, reply) == []
+
+
+@pytest.mark.parametrize("reply,want", [
+    ("I created water_cycle_mckinsey.pptx and carbon_cycle.pptx.", "carbon_cycle.pptx"),            # a named result
+    ("I created carbon_cycle.pptx.", "carbon_cycle.pptx"),
+    ("I created water_cycle_mckinsey.pptx and deck.pptx.", "deck.pptx"),                             # two files listed
+    ("Saved two files:\n- Saved water_cycle_mckinsey.pptx\n- Saved deck.pptx", "deck.pptx"),
+    ("I created water_cycle_mckinsey.pptx. I also saved a short version as deck.pptx.", "deck.pptx"),
+    ("Both decks are saved. The short one is saved in deck.pptx.", "deck.pptx"),
+    ("I saved deck2.pptx.", "deck2.pptx"),                                                           # one of several
+    ("I saved the speaker notes in document.docx.", "document.docx"),                                # another kind
+])
+def test_a_second_file_that_was_promised_and_not_made_is_still_reported(tmp_path, reply, want):
+    assert _missing(tmp_path, reply) == [want]
+
+
+def test_one_delivered_deck_does_not_excuse_two_working_names(tmp_path):
+    assert len(_missing(tmp_path, "I saved deck.pptx for the board.\nI saved slides.pptx for the team.")) == 1
+
+
+def test_a_working_name_the_person_asked_for_is_reported(tmp_path):
+    assert _missing(tmp_path, "I saved deck.pptx.", asked="save it as deck.pptx") == ["deck.pptx"]
+    assert _missing(tmp_path, "I saved deck.pptx.", asked="make two decks on the water cycle") == ["deck.pptx"]
+    assert _missing(tmp_path, "I read the three documents and saved deck.pptx.",
+                    asked="make a deck from these three documents") == []
+    hidden = ASK + "\n\n\u200b[meshpool] Save it under the name the user gave, not deck.pptx. Two decks are two calls."
+    assert _missing(tmp_path, "I saved deck.pptx.", asked=hidden) == []
+
+
+def test_with_nothing_delivered_the_working_name_is_reported(tmp_path):
+    assert DL.claims_missing("I saved deck.pptx.", tmp_path, [], ASK) == ["deck.pptx"]
+
+
+# ------------------------------------------------------------------------------- the whole turn, as the server sends it
+def _turn(tmp_path, monkeypatch, steps, reply, made=(), ask=ASK):
+    """One finished turn through Session._deliver_files, and the agent's own check of its reply. (files event, note)"""
+    from meshpool_harness.ui import agent_api as A
+    s = object.__new__(A.Session)
+    s.lock, s.workdir, s._fs_mark = threading.RLock(), str(tmp_path), {}
+    s.events = [{"type": "user", "text": ask}, *steps, {"type": "assistant", "text": reply}]
+    for m in made:
+        _office(tmp_path / m)
+    sent = []
+    s.emit = sent.append
+    s.attachments_dir = lambda: tmp_path / "att"
+    s._deliver_files()
+    return next((e for e in sent if e["type"] == "files"), None)
+
+
+def _wrote(name):
+    return {"type": "tool_start", "name": "write_file", "summary": name}
+
+
+def _ran(cmd, out=""):
+    return [{"type": "tool_start", "name": "bash", "summary": cmd},
+            {"type": "tool_end", "name": "bash", "ok": True, "output": out}]
+
+
+REPLY = "Created water_cycle_mckinsey.pptx. It started as deck.pptx, which I built and checked."
+
+
+def test_the_turn_of_the_report_delivers_the_deck_and_nothing_else_is_said(tmp_path, monkeypatch):
+    ev = _turn(tmp_path, monkeypatch, _ran("python make.py", "Saved deck.pptx"), REPLY, [MADE])
+    assert [f["name"] for f in ev["files"]] == [MADE] and not ev["broken"] and not ev["missing"], ev
+
+
+def test_a_file_a_step_renamed_is_not_lost(tmp_path, monkeypatch):
+    steps = _ran("python make.py", "Saved cycle_v1.pptx") + _ran(f"mv cycle_v1.pptx {MADE}")
+    ev = _turn(tmp_path, monkeypatch, steps, f"Created {MADE}.", [MADE])
+    assert not ev["broken"] and not ev["missing"], ev
+
+
+def test_a_named_file_a_step_said_it_saved_and_that_is_gone_is_reported(tmp_path, monkeypatch):
+    ev = _turn(tmp_path, monkeypatch, _ran("python make.py", "Saved carbon_cycle.pptx") + _ran("ls; mv notes.txt old.txt"),
+               f"Created {MADE}.", [MADE])
+    assert [b["path"] for b in ev["broken"]] == ["carbon_cycle.pptx"], ev
+
+
+def test_a_damaged_working_file_is_reported_even_next_to_a_delivered_deck(tmp_path, monkeypatch):
+    (tmp_path / "deck.pptx").write_bytes(b"")
+    ev = _turn(tmp_path, monkeypatch, [_wrote("deck.pptx")], f"Created {MADE}.", [MADE])
+    assert [b["why"] for b in ev["broken"]] == ["it is empty"], ev
+
+
+def test_with_nothing_delivered_the_turn_still_says_so_once(tmp_path, monkeypatch):
+    ev = _turn(tmp_path, monkeypatch, _ran("python make.py", "Saved deck.pptx"), "I created deck.pptx.")
+    names = [b["path"] for b in ev["broken"]] + ev["missing"]
+    assert names == ["deck.pptx"] and not ev["files"], ev
+
+
+# --------------------------------------------------------------------------------------------- the lines on the page
+PLAY = """([evs, turns]) => {
+    S.cur.view.turns = []; S.cur.view.state = "idle";
+    let i = 0;
+    for (const e of evs) { if (e.type === "checkpoint") S.cur.view.turns = turns; applyEv({...e, i: i++}); }
+    return {warn: [...document.querySelectorAll("#col .note.warn")].map(n => n.textContent).join(" "),
+            miss: [...document.querySelectorAll("#col .pvmiss")].filter(n => !n.hidden).map(n => n.textContent).join(" "),
+            cards: document.querySelectorAll("#col .deckres010").length};
+}"""
+
+
+def _play(page, cid, files, extra=(), order="card first"):
+    _fake_chat(page, cid, view={"workdir": page.app["work"]})
+    turns = [{"n": 1, "changed": [{"path": f["path"], "status": "added"} for f in files["files"] if f["inside"]]}]
+    card = {"type": "deck_preview", "deck": MADE, "rel": MADE, "slides": 5, "images": [], "checks": "", "details": []}
+    end, cp = {"type": "turn_end"}, {"type": "checkpoint", "turns": turns}
+    cards = [card] if "card" in extra else []
+    tail = [end, *cards, cp] if order == "card first" else [end, cp, *cards]
+    evs = [{"type": "user", "text": ASK}, {"type": "assistant", "text": REPLY}, {"type": "files", **files}, *tail]
+    return page.evaluate(PLAY, [evs, turns])
+
+
+def _row(inside=True):
+    return {"path": MADE if inside else "/elsewhere/" + MADE, "name": MADE, "size": 9, "inside": inside, "abs": "/x/" + MADE}
+
+
+@pytest.mark.parametrize("order", ["card first", "card last"])
+def test_a_deck_with_its_own_card_is_not_called_not_made(page, tmp_path, monkeypatch, order):
+    ev = _turn(tmp_path, monkeypatch, _ran("python make.py", "Saved deck.pptx"), REPLY, [MADE])
+    files = {k: ev[k] for k in ("files", "broken", "missing")}
+    got = _play(page, "t-0052-" + order[-5:], files, ["card"], order)
+    assert got == {"warn": "", "miss": "", "cards": 1}, got
+    assert page.errors == [], page.errors
+
+
+def test_a_deck_saved_outside_the_folder_counts_as_made(page):
+    got = _play(page, "t-0052-out", {"files": [_row(False)], "broken": [], "missing": []})
+    assert got["warn"] == "" and got["miss"] == "", got
+
+
+def test_with_nothing_delivered_both_lines_still_show(page, tmp_path, monkeypatch):
+    ev = _turn(tmp_path, monkeypatch, _ran("python make.py", "Saved deck.pptx"), "I created deck.pptx.")
+    got = _play(page, "t-0052-none", {k: ev[k] for k in ("files", "broken", "missing")})
+    assert "deck.pptx (it does not exist)" in got["warn"] and "No slide file was made" in got["miss"], got
+
+
+# ------------------------------------------------------------------------------------------------- no internal codes
+CODE = re.compile(r"\b[PX]\d{1,2}\b")
+REPORT = {"files": [{"file": MADE, "tool": "check_deck", "unchecked": [], "error": "", "mine": True, "fails": [
+    {"rule": "P20", "message": "Slide 2: the title wraps to three lines (P20)", "scope": "content"},
+    {"rule": "P13", "message": "Slide 3 has a figure with no source", "scope": "content"}]}]}
+
+
+def test_the_office_check_line_names_no_rule_code():
+    note = OF.answer_note(REPORT)
+    assert "still fails 2 of meshpool's checks" in note and "the title wraps to three lines" in note
+    assert not CODE.search(note), note
+
+
+def test_the_review_line_names_no_rule_code(tmp_path):
+    a = Agent(str(tmp_path), mode="auto")
+    out = a._review_closing({"review": {"fails": {}, "polish": 1, "held": [
+        ("presentation", "deck.pptx: [P20] Slide 2: the title wraps"), ("presentation", "model.xlsx: [md:units] mixed units")]}},
+        "Done.")
+    assert "- deck.pptx: Slide 2: the title wraps" in out and "- model.xlsx: mixed units" in out, out
+
+
+def test_the_receipt_names_no_rule_code(tmp_path, monkeypatch):
+    from engines.forge import integrity as I
+    from pptx import Presentation
+    p = tmp_path / MADE
+    Presentation().save(p)
+    from engines.forge import validate_pptx as V
+    monkeypatch.setattr(V, "validate", lambda *a, **k: {"failures": [
+        {"rule": "P20", "status": "fail", "severity": "error", "message": "Slide 2: the title wraps (P20)", "slide": 2}]})
+    r = I.final_gate(p)
+    assert r["status"] == "fail" and r["why"] == "1 problem: Slide 2: the title wraps", r
+    assert "(P20)" in r["problems"][0]                                  # the model is still told which rule it is

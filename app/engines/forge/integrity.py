@@ -261,10 +261,9 @@ def final_gate(path: str | Path) -> dict:
                         "problems": _problems(fails)}
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "engines.forge.integrity.final_gate")
-        rules = sorted({f["rule"] for f in fails})
+        first = str(fails[0].get("message", "")).replace(f" ({fails[0]['rule']})", "")   # the receipt shows it: no codes
         return {"file": p.name, "status": "fail",
-                "why": f"{len(fails)} problem{'s' if len(fails) != 1 else ''} ({', '.join(rules[:6])}): "
-                       + str(fails[0].get("message", ""))[:160],
+                "why": f"{len(fails)} problem{'s' if len(fails) != 1 else ''}: {first[:160]}",
                 "problems": _problems(fails)}
     unchecked = [f for f in res.get("failures", []) if f.get("status") == "not_run" and f.get("unchecked")]
     if unchecked:
