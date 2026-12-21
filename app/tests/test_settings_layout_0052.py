@@ -73,3 +73,11 @@ def test_every_settings_tab_is_on_screen(page, w, h):  # noqa: F811
             return {side: row.scrollWidth - row.clientWidth, off: [...row.querySelectorAll('button')].filter(b => { const r = b.getBoundingClientRect();
                 return r.right > m.right || r.left < m.left || document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button') !== b; }).map(b => b.textContent)}; }""")
         assert out == {"side": 0, "off": []}, (sec, out)
+
+
+def test_the_license_text_wraps(page):  # noqa: F811
+    page.set_viewport_size({"width": 800, "height": 600})
+    _open(page, "about")
+    page.evaluate("() => window.SET_PAGE.querySelector('details').open = true")
+    got = page.evaluate("() => { const e = document.querySelector('.lic'); return [e.textContent.length, e.scrollWidth - e.clientWidth]; }")
+    assert got[0] > 500 and got[1] <= 0, got
