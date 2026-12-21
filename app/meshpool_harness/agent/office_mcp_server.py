@@ -4311,12 +4311,10 @@ TOOLS = {
                    "hand-write slides with python-pptx. 5-10 min.",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
-    "revise_slides": (revise_slides, "Change slides of a deck the slides engine built in this chat: it rebuilds them in the same layout family, reruns its checks and saves in "
-                      "place. Slides add_slides put into a deck are revised the same way, in their place, the rest "
-                      "of the deck untouched. For any change beyond a typo; never patch shapes with python-pptx. "
-                      "Also for ANY .pptx (one the user made too) when they ask to change the look of the whole deck "
-                      "(redesign, McKinsey or consulting style, better visuals, icons): every slide is drawn again from "
-                      "the deck's own words and figures, no question asked first. "
+    "revise_slides": (revise_slides, "Change slides of a deck the slides engine built, in the same layout family, "
+                      "checked and saved in place. Any change beyond a typo; never patch shapes with python-pptx. Also "
+                      "for ANY .pptx when the user asks to restyle the whole deck (redesign, McKinsey style, icons): "
+                      "every slide is redrawn from its own words and figures, no question first. "
                       "slides: numbers (optional). 5-10 min.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),

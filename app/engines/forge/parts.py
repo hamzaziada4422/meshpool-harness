@@ -1241,11 +1241,11 @@ def _steps_plain(ctx, sl, n, steps, hl, x, y, w, h, i, s, bump):
                 R.draw_icon(sl, icons[j], sx, y, STEP_ICON, TC.ACCENT_1, _txt(st.get("title"))[:60])   # ov_Icon_<key>
             # a panel the full height of the region: columns of a few lines over an empty half page read as space
             # nobody used (the user's coffee slide 2)
-            R._fill(sl, sx, y + top, cw, hh, TC.BACKGROUND_2, f"ov_StepPanel{i}_{j + 1}")
+            panel = R._fill(sl, sx, y + top, cw, hh, TC.BACKGROUND_2, f"ov_Step{i}_{j + 1}")
             R._rule(sl, sx, y + top, cw, TC.ACCENT_1 if on else TC.TEXT_2, 2.0 if on else 1.0,
                     f"ov_StepRule{i}_{j + 1}")
             bl = _fit_trim(blocks(st, z, on, more), iw, hh - 0.3, s, f"step {j + 1} of part {i}", ctx, n)
-            R._write(R._box(sl, sx + 0.12, y + top + 0.16, iw, hh - 0.22, f"ov_Step{i}_{j + 1}"), bl, ctx, n)
+            _in_shape(panel, bl, ctx, n, (0.12, 0.16, 0.12, 0.06), MSO_ANCHOR.TOP)   # the words in the panel itself
         return
     gap = 0.08
     rh = (h - gap * (k - 1)) / k

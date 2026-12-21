@@ -111,8 +111,8 @@ def test_process_columns_keep_their_points_and_fill_the_panel():
     prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     PT._steps_plain(Ctx(), sl, 1, steps, None, 0.5, 1.6, 8.0, 4.3, 0, {"archetype": "grid"}, 0)
-    panels = [s for s in sl.shapes if s.name.startswith("ov_StepPanel")]
-    texts = [s.text_frame.text for s in sl.shapes if s.name.startswith("ov_Step0_")]
+    panels = [s for s in sl.shapes if s.name.startswith("ov_Step0_")]
+    texts = [s.text_frame.text for s in panels]
     assert len(panels) == 3 and all(p.height / 914400 >= 3.5 for p in panels)
     assert all("second supporting point" in t for t in texts)
 
