@@ -792,6 +792,7 @@ _PANES = {
     "screen": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
     "disk": "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
     "automation": "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
+    "folders": "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders",
 }
 
 
@@ -843,20 +844,106 @@ def _mac_disk() -> bool | None:
     return None
 
 
-def _mac_folders(request: bool) -> bool | None:
-    """Desktop, Documents and Downloads are protected on macOS. Listing them makes macOS ask once for each."""
-    ok = True
+def _mac_folders() -> bool | None:
+    """List Desktop, Documents and Downloads, which macOS protects: that is what makes macOS ask, once for each, and it
+    waits until the person answers. So this runs only when they press Allow, never to read the status (0.0.47: opening
+    Settings > Permissions asked for all three and the page said "Loading" for minutes). None: no such folder here."""
+    seen = []
     for name in ("Desktop", "Documents", "Downloads"):
         p = Path.home() / name
         if not p.exists():
             continue
         try:
             next(iter(p.iterdir()), None)
+            seen.append(True)
         except PermissionError:
-            ok = False
-        except OSError:
-            pass
-    return ok
+            seen.append(False)
+    return all(seen) if seen else None
+
+
+def _folders_file() -> Path:
+    return C.home() / "os-permissions.json"
+
+
+def _folders_known() -> bool | None:
+    """The answer from the last time macOS was asked about those folders. None: not asked yet."""
+    from meshpool_harness import fsio
+    try:
+        ok = (fsio.read_json(_folders_file(), {}) or {}).get("folders")
+    except Exception as _e:  # noqa: BLE001 - a damaged file: ask again
+        swallowed(_e, "ui.desktop._folders_known")
+        return None
+    return ok if isinstance(ok, bool) else None
+
+
+def _ask_folders() -> None:
+    from meshpool_harness import fsio
+    before, ok = _folders_known(), _mac_folders()
+    if ok is not None:
+        fsio.atomic_write_json(_folders_file(), {"folders": ok})
+    if ok is False and before is False:        # macOS asks once: after a no, only System Settings can change it
+        subprocess.Popen(["open", _PANES["folders"]])
+
+
+# Every check runs on a thread of its own and the page waits a moment for it, never longer: a check can hang (macOS
+# waiting for an answer, a stuck system service). A check still running is waited for again, not started twice, so
+# opening the page many times never piles up threads.
+_PROBE_WAIT = 1.0
+_ASK_WAIT = 0.5
+_PROBES: dict = {}
+_PROBE_LOCK = threading.Lock()
+
+
+def _probe(key: str, fn) -> dict:
+    with _PROBE_LOCK:
+        p = _PROBES.get(key)
+        if p is not None and not p["done"].is_set():
+            return p
+        p = _PROBES[key] = {"done": threading.Event(), "ok": None, "failed": False}
+
+    def work():
+        try:
+            p["ok"] = fn()
+        except Exception as _e:  # noqa: BLE001 - the row says it could not check
+            p["failed"] = True
+            swallowed(_e, "ui.desktop._probe." + key)
+        finally:
+            p["done"].set()
+    try:
+        threading.Thread(target=work, name="permission-" + key, daemon=True).start()
+    except RuntimeError as _e:                 # no thread left to start
+        p["failed"] = True
+        p["done"].set()
+        swallowed(_e, "ui.desktop._probe." + key)
+    return p
+
+
+def _busy(key: str) -> bool:
+    p = _PROBES.get(key)
+    return p is not None and not p["done"].is_set()
+
+
+def _check(fns: dict) -> dict:
+    """{id: {"ok", "state"}} for each check. They run side by side, so a slow one takes nothing from the others."""
+    import time
+    probes, out = {k: _probe(k, fn) for k, fn in fns.items()}, {}
+    end = time.monotonic() + _PROBE_WAIT
+    for k, p in probes.items():
+        if not p["done"].wait(max(0.0, end - time.monotonic())) or p["failed"]:
+            out[k] = {"ok": None, "state": "failed"}
+        else:
+            out[k] = {"ok": p["ok"], "state": {True: "allowed", False: "denied"}.get(p["ok"], "unknown")}
+    return out
+
+
+def _folders_status() -> dict:
+    """Read from what is remembered. Never touches the folders themselves."""
+    ok = _folders_known()
+    if _busy("ask-folders"):
+        return {"ok": ok, "state": "asking"}
+    if (_PROBES.get("ask-folders") or {}).get("failed"):
+        return {"ok": None, "state": "failed"}
+    return {"ok": ok, "state": {True: "allowed_before", False: "denied"}.get(ok, "not_asked")}
 
 
 def _mac_notify(title: str, body: str) -> bool:
@@ -980,23 +1067,22 @@ def notify(title: str, body: str = "") -> None:
 
 
 def permissions() -> dict:
+    """What the system lets meshpool do, one row each. Only reads: it never makes the system ask, and always answers
+    within about a second. "asking" is true while a question from Allow still waits for an answer."""
     rows = []
+    asking = any(_busy(k) for k in list(_PROBES) if k.startswith("ask-"))     # before the rows, which may be newer
     if sys.platform == "darwin":
-        def safe(fn, *a):
-            try:
-                return fn(*a)
-            except Exception:
-                return None
+        got = _check({"accessibility": lambda: _mac_ax(False), "screen": lambda: _mac_screen(False), "disk": _mac_disk})
         rows = [
-            {"id": "folders", "name": "Desktop, Documents and Downloads", "ok": safe(_mac_folders, False),
+            {"id": "folders", "name": "Desktop, Documents and Downloads", **_folders_status(),
              "why": "Lets agents read and save files in these folders. macOS asks once for each."},
             {"id": "notifications", "name": "Notifications", "ok": None,
              "why": "Tells you when a long task or a scheduled task finishes, or needs your approval."},
-            {"id": "accessibility", "name": "Accessibility", "ok": safe(_mac_ax, False),
+            {"id": "accessibility", "name": "Accessibility", **got["accessibility"],
              "why": "Lets computer use click, type and use the keyboard in other apps."},
-            {"id": "screen", "name": "Screen Recording", "ok": safe(_mac_screen, False),
+            {"id": "screen", "name": "Screen Recording", **got["screen"],
              "why": "Lets computer use see the screen. macOS asks you to reopen meshpool after you allow it."},
-            {"id": "disk", "name": "Full Disk Access", "ok": _mac_disk(),
+            {"id": "disk", "name": "Full Disk Access", **got["disk"],
              "why": "Optional. Lets agents read files in protected places such as Mail, Messages and other apps' data."},
             {"id": "automation", "name": "Automation", "ok": None,
              "why": "macOS asks the first time an agent controls another app (for example Finder or Chrome). Allow it then."},
@@ -1004,31 +1090,40 @@ def permissions() -> dict:
         note = "meshpool asks macOS for these in its own name, so they appear as meshpool in System Settings."
     elif os.name == "nt":
         from meshpool_harness.config import find_bash
-        rows = [{"id": "shell", "name": "Bash shell", "ok": bool(find_bash()),
+        rows = [{"id": "shell", "name": "Bash shell", **_check({"shell": lambda: bool(find_bash())})["shell"],
                  "why": "Agents run commands with Git Bash. Install Git for Windows (git-scm.com) if this is off; "
                         "without it they use the Windows command prompt."}]
         note = ("Windows does not need extra permissions: agents run commands and control apps as you. "
                 "Windows may ask to allow network access the first time a tool listens on a port.")
     else:
         note = ""
-    return {"platform": sys.platform, "rows": rows, "note": note}
+    return {"platform": sys.platform, "rows": rows, "note": note, "asking": asking}
 
 
 def request_permission(pid: str) -> dict:
+    """Allow was pressed. macOS may wait for an answer as long as it likes, so the question runs on its own and this
+    returns the rows as they are now; the page asks again until "asking" is false."""
     if sys.platform != "darwin":
         if pid in ("notifications", "all"):
             notify("meshpool notifications are on", "You will hear from meshpool when long tasks finish.")
         return permissions()
     if pid == "all":                                  # ask for everything macOS lets an app request in one go
-        for one in ("folders", "notifications", "accessibility", "screen"):
-            try:
-                request_permission(one)
-            except Exception as _e:  # noqa: BLE001
-                swallowed(_e, "ui.desktop.request_permission")
+        def ask_all():
+            for one in ("folders", "notifications", "accessibility", "screen"):
+                _probe("ask-" + one, lambda one=one: _ask(one))["done"].wait()
+        p = _probe("ask-all", ask_all)
+    elif pid in _PANES or pid == "notifications":
+        p = _probe("ask-" + pid, lambda: _ask(pid))
+    else:
         return permissions()
+    p["done"].wait(_ASK_WAIT)
+    return permissions()
+
+
+def _ask(pid: str) -> None:
     try:
         if pid == "folders":
-            _mac_folders(True)
+            _ask_folders()
         elif pid == "notifications":
             notify("meshpool notifications are on", "You will hear from meshpool when long tasks finish.")
         elif pid == "accessibility":
@@ -1042,4 +1137,4 @@ def request_permission(pid: str) -> dict:
     except Exception:
         if pid in _PANES:
             subprocess.Popen(["open", _PANES[pid]])
-    return permissions()
+        raise

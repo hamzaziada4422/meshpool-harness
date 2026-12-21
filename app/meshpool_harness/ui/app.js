@@ -3772,6 +3772,20 @@ function skillKind(s) {
 }
 const PLAIN_AGENT = {"meshpool-auto": "Chooses the right way of working for each task and tells you which one it used.",
   "meshpool-work": "Makes Word, Excel and PowerPoint files, reads PDFs and does research. Every deck and workbook is checked before it reaches you."};
+// What the system lets meshpool do, in Settings > Permissions. The Mac asks when Allow is pressed and waits for the
+// answer as long as it takes, so the row says so and is read again until the answer is in; the page never waits for it.
+const PERM_STATE = {allowed: "perm_allowed", allowed_before: "perm_allowed_before", denied: "perm_denied", not_asked: "perm_not_asked", asking: "perm_asking", failed: "perm_failed"};
+function permRows(ul, r) {
+  if (!ul?.isConnected) return;
+  const mac = r.platform === "darwin", st = x => PERM_STATE[x.state] ? T("settings." + PERM_STATE[x.state]) + " " : "";
+  ul.innerHTML = r.rows.map(x => `<li data-state="${esc(x.state || "")}"><span class="dot ${x.ok === true ? "" : "wait"}" style="margin-top:8px;${x.ok === true ? "background:var(--add)" : ""}"></span><span class="tg"><b>${esc(x.name)}</b><small>${esc(st(x) + x.why)}</small></span>${x.ok === true || !mac || x.state === "asking" ? "" : `<button class="btn" data-perm="${esc(x.id)}">${x.ok === false || x.id === "folders" ? T("settings.perm_allow") : T("settings.perm_open_settings")}</button>`}</li>`).join("");
+  $$("[data-perm]", ul).forEach(x => x.onclick = () => permAsk(ul, x.dataset.perm));
+  clearTimeout(ul.permT);
+  if (r.asking) ul.permT = setTimeout(() => ul.isConnected && permAsk(ul), 1500);
+}
+async function permAsk(ul, id) {
+  try { permRows(ul, await post("/api/permissions", id ? {id} : {})); } catch (e) { if (id) toast(e.message, 5000); }
+}
 // The element a Settings page draws into: the page the latest renderSection made (company.js), read synchronously at
 // the start of a render, so a render that finishes late draws into its own page and never over a newer one.
 function settingsPage() { return window.SET_PAGE?.isConnected ? window.SET_PAGE : $("#mbody"); }
@@ -4100,8 +4114,8 @@ async function renderSection(sec) {
     await drawMcpLibrary(b);
     b.insertAdjacentHTML("beforeend", devRow()); devBind(b, "mcp");
   } else if (sec === "permissions") {
-    const draw = async body => {
-      const r = await post("/api/permissions", body || {});
+    const draw = async () => {
+      const r = await post("/api/permissions", {});
       const autoOn = !["0", "off", "false", "no"].includes(String(get0("MH_SANDBOX_AUTO") ?? "1").toLowerCase());
       const fullOn = normMode(get0("MH_AGENT_PERMISSIONS")) === "auto";   // Full access: new chats never ask
       b.innerHTML = `${close}<h3>Permissions</h3>
@@ -4111,7 +4125,7 @@ async function renderSection(sec) {
         ${fullOn && homeScoped() ? `<div class="riskbox" id="permRisk" role="alert">${ICON.warn}<span>${esc(HOME_FULL_WARN)} <button class="linkbtn" id="permRiskAsk">Ask only for risky actions</button></span></div>` : ""}
         <p class="lead">${esc(r.note || "")} meshpool works only in the folders you add.${r.platform === "darwin" ? " When an agent opens a protected folder such as Desktop, Documents or Downloads for the first time, your Mac asks you to allow it." : ""}</p>
         ${r.platform === "darwin" ? `<button class="btn primary" id="permAll" style="margin-bottom:8px">Allow all</button>` : ""}
-        <ul class="rows2">${r.rows.map(x => `<li><span class="dot ${x.ok === true ? "" : "wait"}" style="margin-top:8px;${x.ok === true ? "background:var(--add)" : ""}"></span><span class="tg"><b>${esc(x.name)}</b><small>${x.ok === true ? "Allowed. " : x.ok === false ? "Not allowed yet. " : ""}${esc(x.why)}</small></span>${x.ok === true || r.platform !== "darwin" ? "" : `<button class="btn" data-perm="${esc(x.id)}">${x.ok === false ? "Allow" : "Open settings"}</button>`}</li>`).join("")}</ul>
+        <ul class="rows2" id="permRows"></ul>
         <h3 style="font-size:16px;margin:16px 0 8px">Folders meshpool works in</h3>
         <ul class="rows2">${S.projects.map(p => `<li><span class="tg"><b>${esc(p.name)}</b><small title="${esc(p.managed ? "" : p.path)}">${esc(p.managed ? "GitHub" : homePath(p.path))}</small></span><button class="iconbtn" data-rmp="${esc(p.path)}" aria-label="Remove">${ICON.x}</button></li>`).join("") || `<li class="pnote">No folders yet.</li>`}</ul>
         <button class="btn" id="addP">${ICON.folder} Add a folder</button>
@@ -4120,7 +4134,7 @@ async function renderSection(sec) {
         <button class="btn" id="permChatsOpen">${ICON.folder} Show the folder</button>
         <div id="rulesBox"></div>`;
       done();
-      $$("[data-perm]", b).forEach(x => x.onclick = () => draw({id: x.dataset.perm}));
+      permRows($("#permRows", b), r);
       $("#permAuto", b).onchange = async e => {
         const v = e.target.value, cur = normMode(get0("MH_AGENT_PERMISSIONS"));
         const values = v === "full" ? {MH_AGENT_PERMISSIONS: "auto"} : {MH_SANDBOX_AUTO: v, ...(cur === "auto" || (v === "0" && cur !== "ask") ? {MH_AGENT_PERMISSIONS: "ask"} : {})};   // "before every change" also ends Accept edits
@@ -4134,7 +4148,7 @@ async function renderSection(sec) {
         try { await post("/api/settings", {values: {MH_DANGEROUSLY_SKIP_PERMISSIONS: on ? "1" : "0"}}); await loadSettings(); toast(on ? "Every chat now runs in Skip permissions. It asks only before real destruction." : "Chats use their own access mode again."); }
         catch (err) { e.target.checked = !on; toast(err.message, 5000); }
       };
-      $("#permAll")?.addEventListener("click", () => draw({id: "all"}));
+      $("#permAll", b)?.addEventListener("click", () => permAsk($("#permRows", b), "all"));
       $$("[data-rmp]", b).forEach(x => x.onclick = async () => { await post("/api/projects", {action: "remove", path: x.dataset.rmp}); await loadProjects(); renderSide(); draw(); });
       drawRules($("#rulesBox", b));                    // the one rules panel: allow, ask, deny and per-folder rules
       $("#addP").onclick = async () => { await pickProject(); await loadProjects(); draw(); };
