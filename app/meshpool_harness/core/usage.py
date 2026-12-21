@@ -36,6 +36,7 @@ import sys
 import threading
 import time
 import uuid
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -421,17 +422,36 @@ def _match(mapping: dict, model: str) -> Any:
     return best
 
 
+MAX_BUDGET_USD = 10_000           # the highest limit a task can have: an amount typed by mistake is not a limit
 DEFAULT_BUDGET_USD = 0.0          # owner, Dec 2026: "remove any USD limit or any token limit for any run"
 
 
 def default_budget() -> float:
     """The spending limit per task in USD (MH_BUDGET_USD). Unset, blank, not a number or negative: the default, no
-    limit (owner, Dec 2026). A positive number a person typed is a limit."""
+    limit (owner, Dec 2026). A positive number a person typed is a limit, never above MAX_BUDGET_USD (a config file or
+    an older version can hold more)."""
     raw = _setting("MH_BUDGET_USD")
     if not raw:
         return DEFAULT_BUDGET_USD
     v = _num(raw)                       # None for text, negatives, nan and inf
-    return DEFAULT_BUDGET_USD if v is None else v
+    return DEFAULT_BUDGET_USD if v is None else min(v, float(MAX_BUDGET_USD))
+
+
+def clean_budget(raw) -> str:
+    """The spending limit as a person typed it, as the plain decimal string settings keep ("1e3" is "1000", never a
+    float's rounding). Blank stays blank: no limit. ValueError, in words for them, when it is not an amount to use."""
+    text = str(raw if raw is not None else "").strip()
+    if not text:
+        return ""
+    try:
+        d = Decimal(text)
+    except ArithmeticError:
+        d = Decimal("nan")
+    if d.is_finite() and d > MAX_BUDGET_USD:
+        raise ValueError(f"Type an amount up to ${MAX_BUDGET_USD:,}, like 5. Type 0 for no limit.")
+    if not d.is_finite() or d < 0 or d.normalize().as_tuple().exponent < -6:
+        raise ValueError("Type an amount in dollars, like 5. Type 0 for no limit.")
+    return format(d.normalize(), "f") if d else "0"
 
 
 _PRICES_PARSED: dict[str, dict] = {}

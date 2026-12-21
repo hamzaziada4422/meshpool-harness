@@ -98,7 +98,8 @@ def budgets(**over) -> dict:
     for k, env in _SETTING.items():
         raw = _setting(env)
         if k == "usd" and not raw:
-            raw = _setting("MH_BUDGET_USD")        # the per-task money limit is the goal's limit unless set apart
+            from meshpool_harness.core.usage import default_budget
+            raw = default_budget()                 # the per-task money limit is the goal's limit unless set apart
         if raw:
             try:
                 out[k] = _clamp(k, raw)

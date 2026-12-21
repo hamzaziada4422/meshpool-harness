@@ -129,7 +129,7 @@ FIELDS = [
      "When set, agents read web pages only from these sites. Empty: any public site."),
     ("MH_FETCH_DENY", "Web pages: never these sites", "", "Comma-separated domains agents never read, even when allowed above."),
     ("MH_BUDGET_USD", "Spending limit per task (USD)", "0", "Empty or 0 (the default): no spending limit. Type an "
-     "amount to set one: each message you send is one task, and a task stops at that amount (a check you run with "
+     "amount, up to 10,000, to set one: each message you send is one task, and a task stops at that amount (a check you run with "
      "/grade and helpers it starts share the task's money). A call that could take the task past it is not sent."),
     ("MH_SCRUB_PERSONAL", "Hide personal data from the model", "", "Empty (the default) or 1: email addresses, phone "
      "numbers, social security numbers, card numbers and the user name in home folder paths are replaced with [email], "

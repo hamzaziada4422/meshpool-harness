@@ -217,7 +217,9 @@ def money(v: float | None) -> str:
 def _cap() -> str:
     try:
         from meshpool_harness import config as C
-        v = float((C.read().get("MH_BUDGET_USD") or os.environ.get("MH_BUDGET_USD") or "").strip() or "nan")
+        from meshpool_harness.core.usage import MAX_BUDGET_USD
+        raw = (C.read().get("MH_BUDGET_USD") or os.environ.get("MH_BUDGET_USD") or "").strip()
+        v = min(float(raw or "nan"), float(MAX_BUDGET_USD))
         if v == v and v > 0:
             return f"a per-task spending cap of {money(v)} is set"
         if v == 0:

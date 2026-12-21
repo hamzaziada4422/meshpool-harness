@@ -66,6 +66,9 @@ def save_settings(body: dict) -> None:
         u = urlparse(vals["MESHPOOL_BASE_URL"])
         if u.scheme not in ("http", "https") or not u.netloc:
             raise ValueError("The server address must start with http:// or https:// and name a host.")
+    if "MH_BUDGET_USD" in vals:
+        from meshpool_harness.core import usage as US
+        vals["MH_BUDGET_USD"] = US.clean_budget(vals["MH_BUDGET_USD"])
     from meshpool_harness import providers as PV
     new = vals.get("MESHPOOL_BASE_URL")
     from meshpool_harness import provider_setup as PS

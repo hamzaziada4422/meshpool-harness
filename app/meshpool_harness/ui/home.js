@@ -46,7 +46,7 @@ function firstCards(box) {
       const s = await post("/api/firstrun/samples", {});
       S.draft.project = s.folder; store("firstrun_done", true); renderTop(); renderBar();
       const inp = $("#input"); inp.value = s.prompt; inp.dispatchEvent(new Event("input"));
-      const cap = Number((S.settings?.fields || []).find(f => f.key === "MH_BUDGET_USD")?.value || 0);
+      const cap = spendCap();
       const capText = cap > 0 ? T("sample.cap_set").replace("{cap}", fmtCost ? fmtCost(cap) : "$" + cap) : T("sample.cap_none");
       el.className = "firstcards confirm"; el.setAttribute("role", "group");
       el.innerHTML = `<div class="fcard big"><b>${T("sample.label")}: ${esc(s.files.join(", "))}</b><span id="fcCap">${esc(T("sample.ready").replace("{cap}", capText))}</span>

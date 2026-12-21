@@ -38,7 +38,7 @@ def test_m32_sample_card_asks_before_it_spends():
     body = home.split('$("#fcSample", el).onclick', 1)[1].split('$("#fcOwn"', 1)[0]
     assert "await sendNow" in body                                   # sending exists ...
     assert body.index('id="fcGo"') < body.index("await sendNow")     # ... only behind the second button
-    assert "MH_BUDGET_USD" in body and "sample.cap_" in body       # and the cap is stated
+    assert "spendCap()" in body and "sample.cap_" in body          # and the cap is stated, as Settings reads it
     assert "It starts right away" not in _strings("en")["composer.try_it_on_a_sample_desc"]
 
 

@@ -328,6 +328,7 @@
  "settings.secret_optional": "السر (اختياري)",
  "settings.client_secret": "سر العميل، إذا حصلت على واحد",
  "settings.loading": "جارٍ تحميل هذه الصفحة",
+ "settings.cap_too_high": "اكتب مبلغا لا يزيد على 10,000 دولار، مثل 5. اكتب 0 لعدم وضع حد.",
  "approval.why": "«سماح» يتيح لـ meshpool تنفيذ هذا في {folder}. «رفض» يتخطاه وتستمر المحادثة.",
  "approval.note_ph": "أضف ملاحظة لـ meshpool (اختياري)",
  "approval.note_label": "ملاحظة لـ meshpool",

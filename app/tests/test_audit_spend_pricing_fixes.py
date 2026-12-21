@@ -267,7 +267,7 @@ def test_the_cap_can_be_found_and_changed_where_people_look():
     block = settings[settings.index("const SET_WORDS"):]
     words = re.search(r'billing:\s*"([^"]*)"', block).group(1)
     assert "spending limit" in words and "cap" in words
-    assert 'id="bCap"' in settings and 'MH_BUDGET_USD: String(n)' in settings
+    assert 'id="bCap"' in settings and 'MH_BUDGET_USD: raw' in settings         # as typed: the server keeps a decimal, not a float
     assert '"MH_BUDGET_USD"' in app.split("const keys = F.filter", 1)[1].split("\n", 1)[0]   # not in the More options form
     assert "capLine()" in app and "function capLine" in settings              # the first-run card says the number
 
