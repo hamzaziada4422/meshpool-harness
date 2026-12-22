@@ -1,6 +1,7 @@
 """Insights: every detector fires on its positive case and stays silent on near misses; ranking, dedupe, expiry,
 budget, mute, throttle, quiet hours, privacy switches, noise."""
 import json
+import shutil
 import time
 from datetime import datetime
 
@@ -510,3 +511,28 @@ def test_default_on_matches_the_measured_precision(tmp_path, monkeypatch):
     for t in I.TYPES:
         assert I.DEFAULT_ON[t] == (res[t]["precision"] >= 0.8), (t, res[t])
         assert res[t]["n"] >= 29
+
+
+def test_only_a_chat_that_changed_is_read_again(home, monkeypatch):
+    """Every turn end read every chat again: the work and the memory grew with the number of chats (soak, 0.0.52)."""
+    def put(sid, text, title="T"):
+        d = I._runs() / sid
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "session.json").write_text(json.dumps({"updated": NOW, "title": title, "messages": [
+            {"role": "user", "content": text}, {"role": "assistant", "content": "ok"}]}))
+    for n in range(5):
+        put(f"c{n}", f"question {n}")
+    read = []
+    real = I.chat_record
+    monkeypatch.setattr(I, "chat_record", lambda sid, *a, **k: (read.append(sid), real(sid, *a, **k))[1])
+    first = I.load_chats()
+    assert sorted(read) == [f"c{n}" for n in range(5)]
+    read.clear()
+    assert I.load_chats() == first and read == []
+    put("c3", "a new and longer question")
+    (I._runs() / "c1" / "meta.json").write_text(json.dumps({"project_id": "p1"}))
+    again = {c["id"]: c for c in I.load_chats()}
+    assert sorted(read) == ["c1", "c3"]
+    assert again["c3"]["texts"] == ["a new and longer question"] and again["c1"]["project_id"] == "p1"
+    shutil.rmtree(I._runs() / "c2")
+    assert "c2" not in {c["id"] for c in I.load_chats()} and len(I._RECS) == 4      # a deleted chat is forgotten
