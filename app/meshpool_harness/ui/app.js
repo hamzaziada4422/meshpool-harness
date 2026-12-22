@@ -2391,6 +2391,7 @@ const inCol = n => !!n && (n.isConnected || !!S.cur?.stage?.contains(n));
 function workGroup() {
   const cur = S.cur;
   if (cur.group && cur.group === colEl().lastElementChild) return cur.group;
+  if (inCol(cur.group)) bumpGroup(cur.group, true);    // work goes on below another line: the steps above it are over
   const d = document.createElement("details"); d.className = "work"; d.open = !!S.steps; d.dataset.n = "0";
   d.innerHTML = `<summary><span class="chev">${ICON.chevR}</span><span class="gdots" aria-hidden="true"><i></i><i></i><i></i></span><span class="wl">Working</span></summary><div class="rows"></div>`;
   colEl().appendChild(d); cur.group = d; return d;
@@ -2703,6 +2704,7 @@ function applyEvRaw(ev) {
     case "receipt": { closeGroup(); const t = String(ev.text || ""), first = t.split("\n").map(x => x.replace(/^[#*\s-]+|[*]+/g, "").trim()).find(Boolean) || "Reviewed";
       add(`<details><summary>${ICON.check2}<span>${esc(clip(first.replace(/:$/, ""), 80))}</span></summary><div class="rcbody">${md(t)}</div></details>`, "note receipt"); sessionSoon(); break; }   // details: here when opened, and in the Session panel
     case "status": {
+      if (ev.text === "Thinking\u2026") { cur.activity = "Thinking"; cur.activityTool = ""; break; }   // each call of a thinking model: the working line says it, a line per call split the steps
       if (ev.goal) break;                                // goal set, frozen, paused, resuming: the goal card says it (the terminal prints them)
       if (/^Searched the web: |^Reading \d+ sources?/.test(ev.text || "")) { searchTrail(cur, ev, add, closeGroup); cur.activity = ev.text.startsWith("Reading") ? "Reading sources" : "Searching the web"; break; }   // research: one collapsible trail, a row per search
       if (ev.using) { cur.using = ev.text; if (ev.auto) cur.auto = ev.auto;

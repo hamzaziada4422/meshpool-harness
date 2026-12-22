@@ -255,3 +255,16 @@ def test_a_model_that_thought_through_its_limit_starts_with_room_from_then_on(se
     ask("deep", 20)                          # a key check stays small
     ask("other", 1500)                       # another model is not touched
     assert [b["max_tokens"] for b in Fake.seen] == [1500, 4500, MC.THINK_ROOM, 20, 1500]
+
+
+@pytest.mark.parametrize("text, out, think, want", [
+    ("", 0, 6000, 6000),                 # cut inside the thinking: the gateway's stream says 0 tokens
+    ("word " * 410, 513, 641, 1154),     # more thinking than output: it cannot be inside
+    ("word " * 800, 1000, 641, 1641),    # the text alone takes the whole count: the thinking is left out
+    ("word " * 287, 1000, 641, 1000),    # the text takes what is left after the thinking: it is inside
+    ("word " * 80, 100, 0, 100)])
+def test_a_streams_thinking_is_counted_once_as_output(text, out, think, want):
+    """0.0.52: a deck was shown at $0.27 and billed at about $0.65."""
+    use = {"prompt_tokens": 67, "total_tokens": 67 + out, "completion_tokens": out, "completion_tokens_details": {"reasoning_tokens": think}}
+    r = W.sse_to_chat(sse(delta(content=text), {"id": "x", "choices": [], "usage": use}, fin(), "[DONE]"))
+    assert r["usage"]["completion_tokens"] == want and r["usage"]["total_tokens"] == 67 + want

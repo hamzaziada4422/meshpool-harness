@@ -127,6 +127,19 @@ def test_steps_with_nothing_between_them_are_one_line(page):  # noqa: F811
     assert got == [["2 steps", 2]], got
 
 
+def test_a_model_that_thinks_before_each_step_leaves_one_line_of_steps(page):  # noqa: F811
+    """On the live model a deck read "Thinking...", "1 step", "Thinking...", "1 step", eight times, each still moving."""
+    _play(page, [ASK])
+    got = page.evaluate("""() => { const cur = S.cur, q = []; let i = 50;
+      for (let k = 0; k < 4; k++) q.push({type: 'status', text: 'Thinking\u2026', i: i++}, {type: 'thought', text: 'hm', delta: true, i: i++},
+        {type: 'tool_start', id: 'z' + k, name: 'shell', summary: 'ls', i: i++}, {type: 'tool_end', id: 'z' + k, name: 'shell', ok: true, output: '', i: i++});
+      const before = $$('#col .work').length; cur.q = q; drainQ(cur, true);
+      const notes = $$('#col .note').filter(n => /Thinking/.test(n.textContent)).length, activity = cur.activity;
+      cur.q = [{type: 'status', text: 'Something to say', i: i++}, {type: 'tool_start', id: 'y', name: 'shell', summary: 'ls', i: i++}]; drainQ(cur, true);
+      const w = $$('#col .work').slice(before); return {notes, groups: w.length, first: $('.wl', w[0]).textContent, moving: w.map(g => !!$('.gdots', g))}; }""")
+    assert got == {"notes": 0, "groups": 2, "first": "4 steps", "moving": [False, True]}, got
+
+
 def test_a_step_in_the_chats_own_folder_is_not_the_home_folder(tmp_path):
     from meshpool_harness.agent.core import plain_step
     root = "/home/ana/meshpool/chats/c1"

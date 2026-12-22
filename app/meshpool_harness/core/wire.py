@@ -494,6 +494,23 @@ def _decode_sse_data(data: str) -> list:
     return out
 
 
+def _count_thinking(usage: dict, shown: str) -> dict:
+    """A streamed reply's usage with the thinking inside completion_tokens, where every other reply has it. Some gateways
+    leave it out of a stream (0 completion tokens for 6,000 of thinking) and bill it all the same, so the cost shown was
+    under half of the bill. Which of the two a reply does is read from its own size: more thinking than output says it
+    outright, else the count nearer to what the shown text and tool calls take (four bytes a token) is the right one."""
+    det = usage.get("completion_tokens_details") if isinstance(usage, dict) else None
+    try:
+        think, out = int((det or {}).get("reasoning_tokens") or 0), int(usage.get("completion_tokens") or 0)
+        total = int(usage.get("total_tokens") or 0)
+    except (TypeError, ValueError, AttributeError):
+        return usage
+    text = len(shown.encode("utf-8", "replace")) / 4
+    if think <= 0 or (think <= out and abs(out - text) >= abs(out - think - text)):
+        return usage
+    return {**usage, "completion_tokens": out + think, **({"total_tokens": total + think} if total else {})}
+
+
 def sse_to_chat(lines, *, on_text=None, on_reasoning=None, data_idle=None, check=None) -> dict:
     """Assemble a streamed chat-completions reply (SSE lines) into the non-streamed response shape: content,
     tool calls (deltas merged by index), reasoning text and the final usage chunk.
@@ -606,8 +623,9 @@ def sse_to_chat(lines, *, on_text=None, on_reasoning=None, data_idle=None, check
         msg["reasoning_content"] = "".join(reasoning)
     if calls:
         msg["tool_calls"] = [calls[i] for i in sorted(calls)]
+    shown = "".join(str(c) for c in content) + "".join(c["function"]["name"] + c["function"]["arguments"] for c in calls.values())
     return normalize_reply({"id": rid, "choices": [{"index": 0, "message": msg, "finish_reason": finish}],
-                            "usage": usage})
+                            "usage": _count_thinking(usage, shown)})
 
 
 class _Attempt(RuntimeError):
