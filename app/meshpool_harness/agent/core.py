@@ -544,7 +544,7 @@ T.SCHEMAS.setdefault("office_task", T._fn(
      "density": {"type": "string", "enum": ["present", "balanced", "read"],
                  "description": "slides: present (visual, few words, to present live), balanced, read (dense pre-read)"},
      "slides": {"type": "integer", "description": "slides: number of slides"},
-     "theme": {"type": "string", "description": "slides: navy, ocean, forest, burgundy, graphite or mono"},
+     "theme": {"type": "string", "description": "slides: only when the user asks for one: navy, ocean, forest, burgundy, graphite or mono"},
      "opening": T.S, "closing": T.S, "sources": T.S,
      "brief_ok": {"type": "boolean", "description": "slides: build now with the recommended answers to anything "
                                                     "not given, without asking"}}, ["engine", "request"]))
