@@ -4836,6 +4836,12 @@ def _runs_background(s) -> bool:
     return any(e["p"].poll() is None for e in list(bg.values()))
 
 
+def _builds(sid: str) -> bool:
+    """A deck, workbook or analysis of this chat still builds (an outside agent's office server ends with the chat)."""
+    from meshpool_harness.agent import office_jobs as OJ
+    return bool(OJ.unfinished(sid))
+
+
 def _reap_once(idle_s: float) -> list:
     """Close threads nobody has used for idle_s seconds: not working, not waiting for an answer, not viewed. Their
     MCP servers and harness processes end; opening the thread again resumes it from its saved state. Of more than
@@ -4849,7 +4855,7 @@ def _reap_once(idle_s: float) -> list:
                 if s.state not in ("working", "waiting", "starting") and not s.pendings and not s.queue
                 and now - getattr(s, "touched", now) > min(idle_s, KEEP_IDLE_S)
                 and not PT.owns_live(sid) and not W.term_owns_live(sid)    # a shell left open (a dev server in it) keeps its chat open
-                and not _runs_background(s)]
+                and not _runs_background(s) and not _builds(sid)]
         idle.sort(key=lambda x: x[1].touched)
         extra = len(idle) - KEEP_IDLE
         idle = [(sid, s) for i, (sid, s) in enumerate(idle) if i < extra or now - s.touched > idle_s]

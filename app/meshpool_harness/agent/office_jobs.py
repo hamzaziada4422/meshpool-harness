@@ -441,6 +441,25 @@ def _job_ctime(j: dict) -> float:
     return float(j.get("_ctime") or 0) if pid else 0.0
 
 
+def _records(scope: str) -> list[dict]:
+    """The job.json records of a chat, each with its folder."""
+    got = []
+    for f in list(scratch_root(scope).glob("*/job.json")) if scope else []:
+        try:
+            got.append(dict(json.loads(f.read_text(encoding="utf-8")), out=str(f.parent)))
+        except (OSError, ValueError):
+            continue
+    return got
+
+
+def unfinished(scope: str) -> list[dict]:
+    """The records of a chat's builds that run or wait for their turn now, whichever process holds them: this one, the
+    office server every chat shares, or an outside agent's own."""
+    return [r for r in _records(scope) if not r.get("done") and not r.get("stopped")
+            and (int(r.get("server_pid") or 0) == os.getpid() and r.get("id") in JOBS
+                 or _rec_alive(r, "server") or _rec_alive(r, "job"))]
+
+
 _REC_LOCK = threading.RLock()      # a record made before the user quit is never written over the one that says so
 
 
