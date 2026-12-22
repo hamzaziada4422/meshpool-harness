@@ -98,3 +98,19 @@ def test_the_sign_in_screen_offers_both_languages(app):
         _reloaded(pg, "ar")
         assert _lang(pg) == ["ar", "rtl"]
         b.close()
+
+
+def test_a_project_page_comes_back_with_its_draft(app):
+    """Changing the language on a project's page opened an empty new chat instead."""
+    with sync_api.sync_playwright() as pw:
+        b, pg = new_page(pw, app)
+        pid = pg.evaluate("async () => { const r = await post('/api/pj', {name: 'Alpha'}); await loadPj(); return S.pj[0].id; }")
+        pg.evaluate("p => openProject(p)", pid)
+        pg.fill("#input", "for this project")
+        pg.evaluate("() => openSettings('appearance')")
+        pg.select_option("#apLang", "ar")
+        _reloaded(pg, "ar")
+        pg.wait_for_selector("#apLang")
+        assert pg.evaluate("() => [S.view, S.pjId, $('#input').value]") == ["project", pid, "for this project"]
+        assert pg.errors == [], pg.errors
+        b.close()

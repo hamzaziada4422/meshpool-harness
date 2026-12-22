@@ -920,5 +920,19 @@
  "shell.restore": "Restore",
  "composer.model_tip_auto": "{model} (recommended). Click to change the model.",
  "composer.model_tip": "{model}. Click to change the model or how hard it thinks.",
- "composer.model_label": "Model: {tip}"
+ "composer.model_label": "Model: {tip}",
+ "err.busy_tried": "The model is busy right now (rate limited). meshpool tried for {say_dur}, then stopped. Everything done so far is kept: press Try again, or send \"continue\", to pick up where it stopped.",
+ "err.busy_resets": "The model is busy right now (rate limited). The model service takes requests again in {say_dur}. Everything done so far is kept: press Try again then, or send \"continue\", to pick up where it stopped.",
+ "err.busy": "The model is busy right now (rate limited). Everything done so far is kept: press Try again, or send \"continue\", to pick up where it stopped.",
+ "err.keeps_failing": "The model keeps failing: it returned a server error on every try. Everything done so far is kept. Switch to another model and send \"continue\", or try this one again later.",
+ "err.gave_up": "Can't reach {may_host}. It did not answer for {num} min, so meshpool stopped waiting. Press Try again, or check the connection in Settings.",
+ "err.no_endpoint": "Couldn't reach the model endpoint ({host}). Check the network and the endpoint address in Settings.",
+ "err.still_down": "Couldn't reach the model, even after waiting for the endpoint to come back. Send \"continue\" to pick up where it stopped; the next try starts on a fresh route.",
+ "err.only_small": "The endpoint answers small requests, but this conversation's requests keep failing. Send a message to try again, or start a new chat.",
+ "err.had_problem": "The model service had a problem. Send \"continue\" in a moment to pick up where it stopped.",
+ "err.steps": "Stopped after {num} steps in one turn. What was done so far is kept. Send a message (for example \"continue\") to carry on. The limit is \"Max steps per reply\" in Settings (MH_MAX_STEPS; 0 = no limit).",
+ "err.the_service": "the model service",
+ "err.dur_s": "{num} s",
+ "err.dur_min": "{num} min",
+ "err.dur_h": "{num} h"
 }

@@ -148,3 +148,41 @@ def test_the_usual_errors_have_an_arabic_sentence():
 
 def test_an_unknown_error_stays_as_written(page):
     assert page.evaluate("() => errWords('A failure nobody wrote a string for.')") == "A failure nobody wrote a string for."
+
+
+@pytest.mark.parametrize("raw", [
+    "HTTP 429: too many requests", "HTTP 429: too many requests [retry-after: 7200]", "HTTP 503: no healthy upstream",
+    "connection problem: timed out", "HTTP 500: x"])
+def test_the_line_that_ends_a_chat_on_an_error_is_in_arabic(page, tmp_path, monkeypatch, raw):
+    """What meshpool's own agent really says when it gives up, with the detail for support after it. The busy line was in
+    Arabic and the end of the same wait in English."""
+    from meshpool_harness.agent import core
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
+    monkeypatch.setenv("MESHPOOL_API_KEY", "k")
+    ev = []
+    a = core.Agent(str(tmp_path), mode="ask", emit=ev.append)
+    a.interactive, a._sleep = (lambda: True), (lambda s: None)
+
+    def post(*_):
+        raise RuntimeError(raw)
+    a._chat = post if "429" not in raw else a._chat
+    a._post = post
+    a.send("build the report")
+    said = [e for e in ev if e["type"] == "error"][-1]["text"]
+    ar = page.evaluate("s => errWords(s)", said)
+    assert ar != said and not _left([ar]), (said, ar)
+
+
+def test_the_other_ways_a_turn_gives_up_have_an_arabic_sentence():
+    """Every fixed sentence the agent writes itself when a call to the model fails for good."""
+    said = ["The model is busy right now (rate limited). Everything done so far is kept: press Try again, or send \"continue\", to pick up where it stopped.",
+            "The model keeps failing: it returned a server error on every try. Everything done so far is kept. Switch to another model and send \"continue\", or try this one again later.",
+            "Can't reach the model service. It did not answer for 3 min, so meshpool stopped waiting. Press Try again, or check the connection in Settings.",
+            "Can't reach api.example.invalid. It did not answer for 15 min, so meshpool stopped waiting. Press Try again, or check the connection in Settings.",
+            "Couldn't reach the model endpoint (api.example.invalid). Check the network and the endpoint address in Settings.",
+            "The endpoint answers small requests, but this conversation's requests keep failing. Send a message to try again, or start a new chat.",
+            "Stopped after 400 steps in one turn. What was done so far is kept. Send a message (for example \"continue\") to carry on. The limit is \"Max steps per reply\" in Settings (MH_MAX_STEPS; 0 = no limit)."]
+    src = re.sub(r'"\s*\n\s*f?"', "", (UI.parent / "agent" / "core.py").read_text(encoding="utf-8")).replace('\\"', '"')
+    for en, ar in zip(said, _ar(said, "err."), strict=True):
+        assert ar and not _left([ar]), (en, ar)
+        assert re.split(r" \(|\. |\d", en)[0].split(" the model service")[0].split(" api.")[0] in src, en     # still what the agent says

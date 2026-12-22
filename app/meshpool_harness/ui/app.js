@@ -272,7 +272,11 @@ const post = (path, body) => api(path, {method: "POST", body: JSON.stringify(bod
    own words, "(HTTP 502 bad gateway from host, model m; the service said: ...)", and a request id, for the terminal
    and for support: in the app those go under Details (polish brief, Phase 4: F10). */
 // A failure in the chosen language: strings/en.json holds the server's sentences under err.*; one it does not have stays as written.
-const errWords = s => (TW("err.", s) ?? String(s ?? "")).replace(MP_STRINGS.en["signin.ended"], T("signin.ended"));
+// What follows an error for support, "(HTTP 429 at ...)" and the request id, stays as it is after the translated sentence.
+const errTail = s => { const all = TW("err.", s); if (all !== null) return all;
+  const m = /^(.+?[.])( \(.+\)\.?)?( Request id: \S+)?$/s.exec(s), head = m && (m[2] || m[3]) ? TW("err.", m[1]) : null;
+  return head === null ? s : head + [m[2], m[3]].filter(Boolean).map(x => " " + ltr(x.trim())).join(""); };
+const errWords = s => errTail(String(s ?? "")).replace(MP_STRINGS.en["signin.ended"], T("signin.ended"));
 function splitErrText(t) {
   let s = String(t || ""), more = [];
   const rid = /\s*Request id: ([^\s]+?)\.?\s*$/.exec(s);
@@ -4914,7 +4918,7 @@ async function restartApp(bootBefore) {
     // the sidebar says another one waits (shell.js waitRow).
     const waiting = S.threads.find(t => t.state === "waiting" && !t.archived);
     const at = store("last_chat"), last = S.threads.some(t => t.id === at && !t.archived) ? at : "";
-    if (kept) booting = kept.chat ? openThread(kept.chat) : null;
+    if (kept) booting = kept.pj ? openProject(kept.pj) : kept.chat ? openThread(kept.chat) : null;
     else if (waiting && !(reloaded && last)) booting = openThread(waiting.id);
     else if (last) booting = openThread(last);
     if (kept?.page) Promise.resolve(booting).then(() => openSettings(kept.page));

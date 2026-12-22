@@ -121,7 +121,7 @@ async function setLang(v) {
   if (v === MP_LANG) return true;
   if (S.attachments.length && !await ask({title: T("lang.files_title"), text: T("lang.files_text"), ok: T("lang.files_ok"), cancel: T("common.cancel")})) return false;
   try { await post("/api/settings", {values: {MH_UI_LANG: v}}); } catch (e) { toast(e.message); return false; }
-  try { sessionStorage.setItem("mp_lang_kept", JSON.stringify({chat: S.cur?.id || "", page: $("#apLang") ? "appearance" : ""})); } catch (e) { /* it opens the last chat instead */ }
+  try { sessionStorage.setItem("mp_lang_kept", JSON.stringify({chat: S.cur?.id || "", pj: S.view === "project" ? S.pjId : "", page: $("#apLang") ? "appearance" : ""})); } catch (e) { /* it opens the last chat instead */ }
   location.reload(); return true;
 }
 function langKept() { try { const k = JSON.parse(sessionStorage.getItem("mp_lang_kept")); sessionStorage.removeItem("mp_lang_kept"); return k; } catch (e) { return null; } }

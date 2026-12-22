@@ -323,6 +323,10 @@ def for_terminal(text: str, one_shot: bool = False) -> str:
                r"\1; `meshpool check --live` tests it.", t)
     t = re.sub(r"\b[Oo]pen Settings in the app\b", "run `meshpool setup`", t)
     t = re.sub(r"\bin [Ss]ettings\b", "with `meshpool setup` (or in the settings file)", t)
+    # the Try again button is the app's
+    t = re.sub(r': press Try again( then)?, or send "continue", to\b', lambda m: f':{m.group(1) or ""} send "continue" to', t)
+    t = t.replace("then press Try again", "then send your message again")
+    t = re.sub(r"\bPress Try again\b", "Send a message to try again", t)
     if one_shot:
         t = re.sub(r'\b[Ss]end "continue"(?: in a moment)?', lambda m: ("R" if m.group(0)[0] == "S" else "r")
                    + "un the command again with -c", t)

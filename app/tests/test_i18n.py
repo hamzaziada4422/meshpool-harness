@@ -80,7 +80,7 @@ def test_the_helper_falls_back_to_english_then_to_the_key():
             + src.replace("window.MP_STRINGS = ", "window.MP_STRINGS = Object.assign(", 1).replace(";\n/*", ", {});\n/*", 1)
             + "\nconst S = MP_STRINGS; S.cur.only_en = undefined; delete S.cur['onb.continue'];"
             "console.log(JSON.stringify([t('onb.continue'), t('nope.key'), t('x', {a: 1}), document.documentElement.dir]));")
-    out = subprocess.run([node, "-e", prog], capture_output=True, text=True, timeout=30)
+    out = subprocess.run([node, "-"], input=prog, capture_output=True, text=True, timeout=30, encoding="utf-8")
     assert out.returncode == 0, out.stderr
     assert json.loads(out.stdout) == ["Continue", "nope.key", "x", "rtl"]
 

@@ -73,6 +73,18 @@ def test_a_rejected_key_says_what_to_do_in_the_app(monkeypatch):
     assert "`meshpool login`" in ET.for_terminal(ET.KEY_REJECTED) and "Settings" not in ET.for_terminal(ET.KEY_REJECTED)
 
 
+def test_the_terminal_is_not_told_to_press_a_button():
+    from meshpool_harness.core import errtext as ET
+    busy = ("The model is busy right now (rate limited). Everything done so far is kept: press Try again%s, or send "
+            "\"continue\", to pick up where it stopped.")
+    assert ET.for_terminal(busy % "").endswith('is kept: send "continue" to pick up where it stopped.')
+    assert ET.for_terminal(busy % " then").endswith('is kept: then send "continue" to pick up where it stopped.')
+    assert ET.for_terminal(busy % "", one_shot=True).endswith("is kept: run the command again with -c to pick up where it stopped.")
+    for said in ("It did not answer for 3 min, so meshpool stopped waiting. Press Try again, or check the connection in Settings.",
+                 ET.out_of_credit(""), ET.out_of_credit("api.example.invalid")):
+        assert "Try again" in said and "Try again" not in ET.for_terminal(said), ET.for_terminal(said)
+
+
 def test_no_page_text_is_built_from_an_exception_class_name():
     """The places that answer the page: none puts a Python class name in an error a person reads."""
     bad = []
