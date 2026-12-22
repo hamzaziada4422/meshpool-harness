@@ -11,8 +11,11 @@ import copy
 
 from pptx.util import Inches, Pt
 
+from . import legible as LG
+from . import line_labels as LL
 from . import settle as ST
 from . import spacing as SP
+from . import whitespace as WS
 from .whitespace import _CHROME, _visible_fill, _visible_line
 
 LOOSE = 0.60          # a gap between rows wider than this closes to GAP_ROW
@@ -170,6 +173,7 @@ def _raise_type(sl, items, spare: float) -> float:
     """Set every line of running text on the page larger by one factor, while each still fits its width and the rows it
     grows fit the spare height. Returns the factor used (1.0: nothing changed)."""
     texts = [i for i in items if i.kind == "text" or i.kind == "panel" and _has_text(i.sh)]
+    from . import render as R
     runs = [(i, r) for i in texts for p in i.sh.text_frame.paragraphs for r in p.runs
             if r.font.size and SP.FOOT_PT < r.font.size.pt < SP.NUMERAL_PT]
     if not runs or any(i.kind in ("chart", "table") for i in items):
@@ -179,12 +183,12 @@ def _raise_type(sl, items, spare: float) -> float:
     ls = [s.pt for _p, s in spc]
     base = {id(i): _need(i.sh) for i in texts}
     wide = [t for t in _texts(sl) if (SP._chars_per_line(t) or 0) >= SP.MEASURE_MIN]
-    from . import render as R
     for k in SIZES:
-        if max(was) * k > TEXT_MAX + 0.5:
+        new = [_scaled(z * k) for z in was]
+        if max(new) > TEXT_MAX + 0.5 or new == was:
             continue
-        for (_i, r), z in zip(runs, was):
-            r.font.size = Pt(round(z * k))
+        for (_i, r), z in zip(runs, new):
+            r.font.size = Pt(z)
         for (p, _s), z in zip(spc, ls):
             p.line_spacing = Pt(round(z * k, 1))
         ok, more = True, 0.0
@@ -293,6 +297,8 @@ def respace(sl, top: float, bottom: float) -> bool:
 
 
 def _compose(sl, top: float, bottom: float, larger: bool) -> bool:
+    if any((sh.name or "").startswith("ov_GTopRule") for sh in sl.shapes):
+        return False                                       # a plan's rows are one height: stretched by their words they are not
     items = _items(sl, top)
     rows = _rows(items)
     body, used = bottom - top, sum(b - a for a, b in rows)
@@ -300,6 +306,32 @@ def _compose(sl, top: float, bottom: float, larger: bool) -> bool:
         _make_room(items, rows)
         items = _items(sl, top)
     return _spread_rows(items, top, bottom)
+
+
+SCALE = (12, 14, 16, 20, 28)       # the sizes words are set in; anything between goes down to the next
+
+
+def _scaled(z: float) -> float:
+    return max(v for v in SCALE if v <= z) if SCALE[0] < z < SCALE[-1] else z
+
+
+def on_scale(sl) -> None:
+    """The page's words in the deck's few sizes from the start. A page fitted at 13, 15, 17 and 18 pt was set down by the
+    deck's type scale afterwards, and what had filled its box or matched its table no longer did."""
+    def frames():
+        for sh in WS._flatten(sl.shapes):
+            if sh.is_placeholder or _CHROME.match(sh.name or ""):
+                continue
+            if getattr(sh, "has_table", False) and sh.has_table:
+                yield from (c.text_frame for r in sh.table.rows for c in r.cells)
+            elif sh.has_text_frame:
+                yield sh.text_frame
+    for tf in frames():
+        for p in tf.paragraphs:
+            for r in p.runs:
+                z = r.font.size.pt if r.font.size else 0
+                if z != _scaled(z):
+                    r.font.size = Pt(_scaled(z))
 
 
 def even_type(sl, sizes=()) -> bool:
@@ -421,8 +453,11 @@ def best_page(ctx, s: dict, sl, draw, top: float, bottom: float) -> None:
         draw()
         if R.OPEN_LOOK:
             R._open_page(sl)
+        on_scale(sl)
         even_type(sl, range(10, 40))                       # to the largest size allowed: the deck's scale comes later
         respace(sl, top, bottom)
+        LL.settle(sl)                                      # value labels off their line, every word readable
+        LG.settle(sl)
         return len(findings(sl))
     state, spec, first = _copy(vars(ctx)), _copy(s), len(sl.shapes)
     score = compose()
