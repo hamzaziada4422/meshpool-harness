@@ -2650,7 +2650,8 @@ def _wf_delta(ctx, sl, n, c, G, vals, dec, usfx, labels, prov) -> None:
     fmt = str(d.get("format") or "pct").lower()
     if str(c.get("unit") or "").strip() == "%" and fmt in ("pct", "multiple"):
         fmt = "abs"                                       # a change of a rate is in points, not a % of a %
-    lab = _txt(d.get("label") or "") or CF.delta_label(a, b, fmt, dec, usfx, str(c.get("unit") or ""))
+    lab = _txt(d.get("label") or "") or CF.delta_label(a, b, fmt, dec, usfx, str(c.get("unit") or ""),
+                                                                 getattr(ctx, "slide_words", None) or "")
     tops = [G["y"](max(G["run"][j], G["run"][j - 1] if j else 0)) for j in range(j0, j1 + 1)]
     tops += [y0 for x0, y0, x1, y1 in labels if G["cx"](j0) - G["half"] <= (x0 + x1) / 2 <= G["cx"](j1) + G["half"]]
     yr = min(tops) - 0.32
@@ -3645,7 +3646,17 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
                         or [1])
             out.append(max(base, lines * sz * lf / 72 + pad_r))
         return out
-    from .common import text_width_in
+    from .common import font_file, text_width_in
+
+    def plain_heights(sz):
+        """The rows as the P20 check reads them, in Arial: rows that open wide do so only where both count the same lines."""
+        f = font_file("Arial", False, False, (("Arial", "Liberation Sans"),))[0]
+        return [max(wrap_lines(_plain(c), max(0.3, colw[ci] - 0.12), sz, f, 0.97) for ci, c in enumerate(r[:len(cols)])) * sz * 1.15 / 72
+                + pad_r for r in rows]
+
+    def more_lines(sz):
+        """A row takes more lines in the deck's own face than Arial takes."""
+        return any(rv - pad_r > (pv - pad_r) * lf / 1.15 + 0.01 for rv, pv in zip(row_heights(sz, 0), plain_heights(sz)))
 
     def words_fit(sz):
         """Every word of every heading (bold, sz + 2) and cell (sz) fits its column: else it breaks mid-word."""
@@ -3663,7 +3674,8 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
     base_size = T["cell"]
     if not t.get("_fixed_size") and size_ >= base_size:            # a short table in a tall box: a step or two up
         while (size_ < base_size + 3 and sum(row_heights(size_ + 1, row_min(size_ + 1))) + head_h(size_ + 1)
-               + 0.18 * len(rows) <= h * 0.92 and words_fit(size_ + 1)):   # the type (whole words only), so the
+               + 0.18 * len(rows) <= h * 0.92 and words_fit(size_ + 1)
+               and not (t.get("_pad", 0) >= 0.2 and more_lines(size_ + 1))):   # the type (whole words only), so the
             size_ += 1                                                     # page has no empty band
     t["size"] = size_
     hs = row_heights(size_, row_min(size_))
@@ -3686,7 +3698,9 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
     room = h - head_h(size_) - sum(hs)                            # rows stretch to fill the space they have,
     if room > 0:                                                  # a little air per row, never stretched rows:
         pad = t.get("_pad", 0.08 if room < 0.35 * h else 0.18)    # a short table gets a different composition
-        hs = [hv + min(pad, room / len(hs)) for hv in hs]
+        most = plain_heights(size_) if pad >= 0.2 else [99.0] * len(hs)
+        air = [max(0.0, min(pad, pv + 0.24 - hv)) for hv, pv in zip(hs, most)]
+        hs = [hv + av * min(1.0, room / max(0.001, sum(air))) for hv, av in zip(hs, air)]
     if dry:
         return float("inf") if ctx.carry_rows else sum(hs) + head_h(size_)
     gf = sl.shapes.add_table(nrows, len(cols), Inches(x), Inches(y), Inches(w), Inches(sum(hs) + head_h(size_)))
@@ -3765,9 +3779,9 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
         _borders(tbl.cell(0, 0))
     def _num_col(ci):                                  # a column of numbers aligns right, words align left
         body = [str(r[ci]) for r in rows if ci < len(r) and str(r[ci]).strip() and str(r[ci]).strip() != "n/a"]
-        # an accounting negative "(97)" is a figure too (P41 reads it so: table_check.parse)
-        return bool(body) and sum(1 for v_ in body if _NUMCELL.match(re.sub(r"^\s*\((.*)\)\s*$", r"\1", _plain(v_))
-                                                                     .replace("−", "-"))) >= 0.6 * len(body)
+        # an accounting negative "(97)" is a figure too (P41 reads it so: table_check.parse), and so is "EUR 2.7M"
+        from .table_check import parse
+        return bool(body) and sum(1 for v_ in body if parse(v_) or _NUMCELL.match(_plain(v_).replace("−", "-"))) >= 0.6 * len(body)
     col_align = [PP_ALIGN.LEFT if ci == 0 or not _num_col(ci) else PP_ALIGN.RIGHT for ci in range(len(cols))]
     if hgs:                                                # a sensitivity grid's cells are centred: so are its heads
         col_align = [PP_ALIGN.LEFT] + [PP_ALIGN.CENTER] * (len(cols) - 1)
@@ -3859,8 +3873,8 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
             style_table(gf, nrows, len(cols), header_rows=hdr)
         except Exception as _swx:                              # noqa: BLE001
             swallowed(_swx, "forge.render._table")
-        for cell in gf.table.rows[hdr - 1].cells:                   # whatever the look: the heads keep off their rule
-            cell.margin_bottom = max(cell.margin_bottom, Inches(HEAD_AIR))
+    for cell in gf.table.rows[hdr - 1].cells:                       # whatever the look: the heads keep off their rule
+        cell.margin_bottom = max(cell.margin_bottom, Inches(HEAD_AIR))
     _alt(gf, t.get("alt") or "Table")
     gf.rendered_h = sum(hs) + hh + gh
     return gf
@@ -5310,10 +5324,14 @@ def a_challenge_matrix(ctx, s, sl, n):
         size -= 1
         laid = fit_rows(rows, size)
     grow_to = T["cell"] + (2 * DENSITY["bump"] if DENSITY["mode"] == "read" else max(4, 2 * DENSITY["bump"]))
+    level = lambda rs: max((x[2] for x in rs), default=0) * len(rs) <= avail  # noqa: E731
+    while not level(laid) and size > max(12, s.get("min_size", 10)):
+        size -= 1                                          # rows of one height before larger type
+        laid = fit_rows(rows, size)
     while size < grow_to:                                  # short content: larger type before larger gaps (a dense
                                                            # send-ahead keeps its type scale)
         bigger = fit_rows(rows, size + 1)
-        if sum(x[2] for x in bigger) > avail * 0.97:
+        if sum(x[2] for x in bigger) > avail * 0.97 or (level(laid) and not level(bigger)):
             break
         size, laid = size + 1, bigger
     keep = len(rows)
@@ -6212,7 +6230,7 @@ def _summary_panel(ctx, s, sl, n) -> bool:
     tree.remove(panel._element)
     tree.insert(2, panel._element)
     t = sl.shapes.title
-    tw = colx24(8) - 0.32 - LEFT - 0.35
+    tw = span24(0, 6)[1]
     title = re.sub(r"\*\*", "", str(s.get("title") or ""))
     tz = next((z for z in (30, 28, 26, 24, 22, 20) if _need([{"text": title, "size": z, "bold": True,
                                                               "heading": True}], tw) <= 2.7), 20)
@@ -6860,11 +6878,13 @@ def apply_rtl(prs) -> int:
                 mark.name = "rtl:mirrored " + (mark.name or "")
     for sl in prs.slides:
         turned = any((sh.name or "").startswith("rtl:mirrored") for sh in sl.shapes)
+        from .chrome import PREFIXES                       # these keep the edge they hug (chrome.mirrored_align)
+        edge = {p for sh in sl.shapes if (sh.name or "").startswith(PREFIXES) for p in sh._element.iter(f"{A}p")}
         for p in sl._element.iter(f"{A}p"):
             text = "".join(t.text or "" for t in p.iter(f"{A}t"))
             if not is_rtl(text):
                 ppr = p.find(f"{A}pPr")                    # "01" over an Arabic name: on the side the name starts from
-                if turned and re.fullmatch(r"[\d\W_]*\d[\d\W_]*", text) and (ppr is None or ppr.get("algn") in (None, "l", "just")):
+                if turned and p not in edge and re.fullmatch(r"[\d\W_]*\d[\d\W_]*", text) and (ppr is None or ppr.get("algn") in (None, "l", "just")):
                     if ppr is None:
                         ppr = p.makeelement(f"{A}pPr", {})
                         p.insert(0, ppr)

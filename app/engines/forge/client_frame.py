@@ -346,12 +346,30 @@ def finish(out_path, template) -> None:
             if it.filename in themes:
                 d = themes[it.filename]
             elif re.fullmatch(r"ppt/(slides/slide|charts/chart)[^/]*\.xml", it.filename):
-                d = _recolour(d, f["roles"])
+                d = _recolour(_dim(d) if f.get("dark") else d, f["roles"])
             zo.writestr(it, d)
     tmp.replace(out_path)
 
 
 _ALIAS = {"dk1": "tx1", "lt1": "bg1", "dk2": "tx2", "lt2": "bg2"}
+
+
+def _dim(xml: bytes) -> bytes:
+    """On a dark page the second text colour is a light one: a box filled with it was a white card on black. Its words
+    take the text colour and the box the page's own tint."""
+    x = etree.fromstring(xml)
+    q = lambda el: _ALIAS.get(el.get("val"), el.get("val"))  # noqa: E731
+    for sp in x.iter(f"{{{P}}}sp"):
+        fill = sp.find(f"{{{P}}}spPr/{{{A}}}solidFill/{{{A}}}schemeClr")
+        body = sp.find(f"{{{P}}}txBody")
+        if fill is None or q(fill) != "tx2" or body is None or not "".join(body.itertext()).strip():
+            continue
+        words = [c for c in body.iter(f"{{{A}}}schemeClr") if q(c) == "bg1"]
+        if words:
+            fill.set("val", "bg2")
+            for c in words:
+                c.set("val", "tx1")
+    return etree.tostring(x, xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
 def _recolour(xml: bytes, rs: dict) -> bytes:

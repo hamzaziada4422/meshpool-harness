@@ -467,6 +467,8 @@ def p_table(ctx, sl, n, part, box, look, i, s, card):
     t = dict(part.get("table") if isinstance(part.get("table"), dict) else part)
     if part.get("_bump"):                                   # the composition's type step (measure() uses the same)
         t["size"] = R.T["cell"] + int(part["_bump"])
+    if part.get("_level"):                                  # beside a panel of words its rows open, so both end on one line
+        t["_pad"] = TABLE_ROW_AIR
     t["columns"] = [R._txt(c) for c in t.get("columns") or []]
     rows = [[R._cell(c) for c in R._row_list(r, t["columns"])] for r in t.get("rows") or []]
     from .table_check import is_total_label, limits
@@ -847,6 +849,8 @@ def p_callout(ctx, sl, n, part, box, look, i, s, card):
         return
     if part.get("_bar"):                                   # 0.0.41: the so-what of an exhibit set, across the page
         return _so_what_bar(ctx, sl, n, part, box, i, s)
+    if part.get("_tinted"):
+        return _tinted_words(ctx, sl, n, part, box, i, s)
     if HS.consulting() and beside and w >= R.RIGHT - R.LEFT - 0.05 and h <= 1.2:   # 0.0.42: a takeaway across the
         bb = _text_blocks(part, TC.TEXT_1, R.bump(13), R.bump(13))                 # page under its exhibit: the
         return _banner(ctx, sl, n, _fit_trim(bb, w - 0.5, h - 0.2, s, f"the callout of part {i}", ctx, n), box, i)
@@ -872,6 +876,22 @@ def p_callout(ctx, sl, n, part, box, look, i, s, card):
         return
     shp = R._fill(sl, x, y, w, h, TC.TEXT_2, f"Callout{i}")
     R._shape_text(shp, bl, ctx, n, (x + 0.25, y + 0.15, iw, ih), MSO_ANCHOR.MIDDLE)
+
+
+def _tinted_words(ctx, sl, n, part, box, i, s):
+    """The conclusion beside its evidence: one panel in the page's tint under an accent rule, its words at the size of
+    the page and spread over its height."""
+    x, y, w, h = box
+    iw, ih = w - 0.5, h - 0.4
+    bl = _fit_trim(R._grow(_text_blocks(part, TC.TEXT_1, R.bump(13), R.bump(12)), iw, 0.9 * ih, 2), iw, ih, s,
+                   f"the callout of part {i}", ctx, n)
+    left = ih - R._need(bl, iw) * 1.05
+    if len(bl) > 1 and left > 0:
+        for b in bl[1:]:
+            b["space_before"] = (b.get("space_before") or 0) + min(0.3, 0.8 * left / (len(bl) - 1)) * 72
+    shp = R._fill(sl, x, y, w, h, TC.BACKGROUND_2, f"ov_Tint{i}")
+    R._rule(sl, x, y, w, TC.ACCENT_1, 1.5, f"ov_CalloutRule{i}")
+    R._shape_text(shp, bl, ctx, n, (x + 0.25, y + 0.2, iw, ih), MSO_ANCHOR.TOP)
 
 
 BAR_BADGE = 0.42
@@ -1708,7 +1728,7 @@ def _steps_plain(ctx, sl, n, steps, hl, x, y, w, h, i, s, bump):
             bl = _fit_trim(blocks(st, z, on, more), iw, hh - 0.3, s, f"step {j + 1} of part {i}", ctx, n)
             _in_shape(panel, bl, ctx, n, (0.12, 0.16, 0.12, 0.06), MSO_ANCHOR.TOP)   # the words in the panel itself
         return
-    gap = 0.08
+    gap = STEP_GAP
     rh = (h - gap * (k - 1)) / k
     d = min(STEP_ICON, rh - 0.1)
     lead = d + 0.16                                       # the icon leads each row, the text beside it
@@ -1727,6 +1747,7 @@ def _steps_plain(ctx, sl, n, steps, hl, x, y, w, h, i, s, bump):
             R._rule(sl, x, ry + rh + gap / 2, w, TC.ACCENT_5, 0.5, f"ov_StepRule{i}_{j + 1}")
 
 
+STEP_GAP = 0.08                                         # between the rows of a list of steps
 STEP_ICON = 0.42                                        # a step's icon (render.POINT_MARK: one icon size per deck)
 
 
@@ -2244,8 +2265,8 @@ def _side(v):
 def _shift_plan(part, w, up=0):
     rows = [r for r in part.get("rows") or [] if isinstance(r, dict)][:6]
     lw = min(1.7, max(1.0, w * 0.24))
-    cw, g = 0.26, R.GUT
-    fw = max(0.8, (w - lw - cw - 3 * g) / 2)
+    cw, g = 0.26, 0.08                                    # the arrow stands in the gutter between its two sides
+    fw = max(0.8, (w - lw - R.GUT - cw - 2 * g) / 2)
 
     def fits(d):                                          # no word broken, every value on one line
         sz_, vz_, lz_ = R.bump(12) + d, R.bump(16) + d, R.bump(13) + d
@@ -2298,7 +2319,7 @@ def p_shift(ctx, sl, n, part, box, look, i, s, card):
     if not P["rows"]:
         return
     lw, cw, g, fw = P["lw"], P["cw"], P["g"], P["fw"]
-    fx = x + lw + g
+    fx = x + lw + R.GUT
     tx = fx + fw + g + cw + g
     if P["hh"]:
         for k_, (hx, ht) in enumerate(((fx, P["heads"][0]), (tx, P["heads"][1]))):
@@ -2324,7 +2345,7 @@ def p_shift(ctx, sl, n, part, box, look, i, s, card):
         R._write(R._box(sl, tx, ry, fw, rh, f"ov_ShiftTo{i}_{j}", MSO_ANCHOR.MIDDLE), tb, ctx, n)
         ry += rh
         if j < k:
-            R._rule(sl, fx, ry + gap / 2, w - lw - g, TC.ACCENT_5, 0.5, f"ov_ShiftRule{i}_{j}")
+            R._rule(sl, fx, ry + gap / 2, w - lw - R.GUT, TC.ACCENT_5, 0.5, f"ov_ShiftRule{i}_{j}")
             ry += gap
 
 
@@ -2584,6 +2605,7 @@ COLUMNS = {
     "main_stack": [((0, 11), [0]), ((12, 23), [1, 2])],
     "stack_main": [((0, 11), [0, 1]), ((12, 23), [2])],
 }
+TABLE_ROW_AIR = 0.2                                         # the most a table's row opens to end with its neighbour (P20)
 TABLE_AIR = 0.08                                            # row air a table is measured with (its natural height)
 FLEX = ("chart", "process", "timeline", "matrix2x2", "ring", "focus", "breakdown", "area", "duo", "image")        # exhibits that take the height they are given
 MIN_H = {"chart": 2.0, "process": 1.3, "timeline": 1.4, "matrix2x2": 2.6, "ring": 2.6, "focus": 3.0, "breakdown": 2.6, "area": 3.0, "duo": 2.8, "image": 2.4}
@@ -3175,7 +3197,7 @@ def a_grid(ctx, s, sl, n):
     if impacts:                                          # 0.0.42: the typical impacts, a strip across the foot
         bottom -= IMPACT_H + SP.GAP_BLOCK
     placed = compose(parts, lay, look, R.BODY_Y, bottom, s)
-    placed = _apart(_align_heads(placed, look))
+    placed = _level_feet(_share_lines(_apart(_align_heads(placed, look)), look), look, bottom)
     if _chart_left(placed) and (ctx.last_side == n - 1 or s.get("_form") == "mirror"):
         alt = _mirrored(parts, lay)                       # the slide before (or after) has its chart on the left with
         if alt:                                           # a column beside it: this one puts its chart on the right
@@ -3195,7 +3217,9 @@ def a_grid(ctx, s, sl, n):
     if HS.consulting():
         placed = head_icons(placed)                      # 0.0.42: columns of an argument marked by meaning
     for j, box, p in placed:
-        if j == tint:                                    # 0.0.42: the closing panel of an argument, tinted
+        if j == tint and p.get("type") == "callout":     # the takeaway is the panel: no box inside a box
+            p = dict(p, _tinted=True)
+        elif j == tint:                                  # 0.0.42: the closing panel of an argument, tinted
             box = _tint(sl, box, j + 1)
         if len(placed) == 1:                             # the page's only part: few words may read larger
             p = dict(p, _alone=True)
@@ -3458,6 +3482,16 @@ def _panel_page(ctx, sl, n, s, parts, items, head, look, top, bottom, mirror=Fal
         pa, pb = a, 23
         cols = ((0, 5), (6, 11)) if k == 4 else ((0, 11),) if k == 3 else ((0, 13),) if k == 1 else ((0, 9),)
     px, pw = R.span24(pa, pb)
+    tight = False
+    if not strict and k <= 2:                          # the last resort: the words keep 12 pt. A wider panel first, then
+        dry = lambda box_, t_: _insight_panel(ctx, sl, n, s, items, head, box_, pa, dry=True, tight=t_)  # noqa: E731
+        for more, t_ in ((0, False), (0, True), (1, True), (2, True), (3, True)):   # leads that run into their text
+            pa_, pb_ = (pa, pb + more) if mirror else (pa - more, pb)
+            bx, bw = R.span24(pa_, pb_)
+            if dry((bx, top, bw, bottom - top), t_) or (more == 3 and t_):
+                pa, pb, px, pw, tight = pa_, pb_, bx, bw, t_
+                cols = ((pb + 2, 23),) if mirror else ((0, pa - 1),)
+                break
     if strict and not _insight_panel(ctx, sl, n, s, items, head, (px, top, pw, bottom - top), pa, dry=True):
         return False                                   # the words would shrink: another composition takes the page
     rows = 2 if k in (3, 4) else k                     # three charts: two side by side over one (three stacked
@@ -3474,7 +3508,7 @@ def _panel_page(ctx, sl, n, s, parts, items, head, look, top, bottom, mirror=Fal
     placed = _align_heads(placed, look)
     for j, box, p in placed:
         render_part(ctx, sl, n, p, box, look, j + 1, s)
-    _insight_panel(ctx, sl, n, s, items, head, (px, top, pw, bottom - top), pa)
+    _insight_panel(ctx, sl, n, s, items, head, (px, top, pw, bottom - top), pa, tight=tight)
     return True
 
 
@@ -3670,15 +3704,15 @@ def _notes_page(ctx, sl, n, s, parts, items, head, look, top, bottom) -> bool:
     return True
 
 
-def _insight_panel(ctx, sl, n, s, items, head, box, a, dry=False):
+def _insight_panel(ctx, sl, n, s, items, head, box, a, dry=False, tight=False):
     """The explanation beside condensed charts: a light panel under an accent rule; the key figures in a row at its
     top (each on the 24-column grid), a hairline, the headline, then the numbered insights. dry: draw nothing, say
-    whether the insights fit at full size (with their icons, or numbered)."""
+    whether the insights fit at full size (with their icons, or numbered). tight: each lead runs into its text."""
     x, y, w, h = box
     card = None if dry else R._fill(sl, x, y, w, h, TC.BACKGROUND_2, "InsightPanel")
     if not dry:
         R._rule(sl, x, y, w, TC.ACCENT_1, 1.5, "ov_InsightRule")
-    pad = 0.3
+    pad = 0.24 if tight else 0.3
     ty = y + pad
     mets = [m for m in s.get("metrics") or [] if isinstance(m, dict) and str(m.get("value") or "").strip()][:3]
     if mets:                                           # equal cells inside the panel's padding; the figures take
@@ -3704,7 +3738,14 @@ def _insight_panel(ctx, sl, n, s, items, head, box, a, dry=False):
     def blocks(z):
         bl = []
         if head:
-            bl.append({"text": head, "size": R.bump(14) + z, "color": TC.TEXT_1, "numbers": False})
+            bl.append({"text": head, "size": R.bump(13 if tight else 14) + z, "color": TC.TEXT_1, "numbers": False})
+        if tight:                                          # "**Lead:** text", never under 12 pt
+            for it in items:
+                lead = _plain(it["lead"] or "").strip().rstrip(".:")
+                bl.append({"text": f"**{lead}:** {it['text']}" if lead and it["text"] else f"**{lead}**" if lead else it["text"],
+                           "size": max(12, R.bump(12) + z), "color": TC.TEXT_1, "bullet": True, "space_before": 7,
+                           "prov": it.get("prov")})
+            return bl
         for j, it in enumerate(items):
             bl.append({"text": f"{j + 1:02d}", "size": R.bump(11) + z, "bold": True, "numbers": False,
                        "color": TC.ACCENT_1, "space_before": 14 if (bl or j) else 0})
@@ -3716,8 +3757,16 @@ def _insight_panel(ctx, sl, n, s, items, head, box, a, dry=False):
                            "prov": it.get("prov")})
         return bl
     if dry:
-        return (_insight_icons(ctx, sl, n, s, items, head, card, (x + pad, ty, tw, room), dry=True)
+        return (not tight and _insight_icons(ctx, sl, n, s, items, head, card, (x + pad, ty, tw, room), dry=True)
                 or R._need(blocks(0), tw) <= room)
+    if tight:
+        z = next((z for z in (2, 1) if R._need(blocks(z), tw) <= 0.9 * room), 0)
+        bl = _fit_trim(blocks(z), tw, room, s, "the insights panel", ctx, n, floor=12)
+        left = room - R._need(bl, tw) * 1.05
+        for b in bl[1:] if left > 0 else []:              # what is left goes between the points
+            b["space_before"] += min(0.2, 0.8 * left / max(1, len(bl) - 1)) * 72
+        R._shape_text(card, bl, ctx, n, (x + pad, ty, tw, room))
+        return
     if _insight_icons(ctx, sl, n, s, items, head, card, (x + pad, ty, tw, room)):
         return
     z = next((z for z in (3, 2, 1) if R._need(blocks(z), tw) <= 0.85 * room), 0)
@@ -3818,6 +3867,63 @@ def _pillars_page(ctx, s, sl, n) -> bool:
         render_part(ctx, sl, n, bar, (R.LEFT, bottom + SP.GAP_BLOCK, R.RIGHT - R.LEFT, bar_h), DEFAULT_LOOK,
                     len(units) + 1, s)
     return True
+
+
+def _level_feet(placed, look, bottom):
+    """A table beside one panel of words: its rows open as far as rows may, and the panel ends where the table does."""
+    if len(placed) != 2 or {p.get("type") for _j, _b, p in placed} != {"table", "callout"} or \
+            abs(placed[0][1][1] - placed[1][1][1]) > 0.02 or placed[0][1][0] == placed[1][1][0]:
+        return placed
+    (jt, bt, tb), (jc, bc, ca) = sorted(placed, key=lambda e: e[2]["type"] != "table")
+    from types import SimpleNamespace
+    t = dict(tb["table"] if isinstance(tb.get("table"), dict) else tb, _pad=TABLE_ROW_AIR)
+    t["columns"] = [R._txt(c) for c in t.get("columns") or []]
+    t["rows"] = [[R._cell(c) for c in R._row_list(r, t["columns"])] for r in t.get("rows") or []]
+    head, foot = heading_used(tb, bt[2], look), LOOKS[look]["pad"] + (LOOKS[look]["inset"] or 0)
+    room = bottom - bt[1] - head - foot                   # the table in the largest type it takes here, its rows as open as they
+    dry = lambda: R._table(SimpleNamespace(carry_rows=None), None, 0, t, 0, 0, bt[2], room, dry=True)  # noqa: E731    go
+    drawn = dry()
+    if t.get("size") == 13:                               # the deck's type scale sets 13 pt as 12 later: measured as 12
+        t.update(size=12, _fixed_size=True)
+        drawn = dry()
+    least = R._need(_text_blocks(ca, TC.TEXT_1, R.bump(13), R.bump(12)), bc[2] - 0.5) + 0.4
+    h = head + drawn
+    if not least <= h <= head + room + 0.01:
+        return placed
+    size = {"size": t["size"], "_fixed_size": True} if t.get("size") else {}
+    tb = dict(tb, table=dict(tb["table"], **size)) if isinstance(tb.get("table"), dict) else dict(tb, **size)
+    return [(jt, (*bt[:3], h + foot + 0.02), dict(tb, _level=True)), (jc, (*bc[:3], h), ca)]
+
+
+def _share_lines(placed, look):
+    """Figures one under another beside a list of more steps, with the so-what under the figures: each figure stands on
+    a step's row and the so-what takes the rows that are left, so every line runs across both columns."""
+    col: dict = {}
+    for k, (_j, b, _p) in enumerate(placed):
+        col.setdefault(round(b[0], 2), []).append(k)
+    if len(col) != 2 or len(placed) != 3:
+        return placed
+    left, right = sorted(col.values(), key=len, reverse=True)
+    (js, bs, st), (jc, bc, ca), (jp, bp, pr) = placed[left[0]], placed[left[1]], placed[right[0]]
+    steps, figs = len(pr.get("steps") or []), len(_stat_items(st))
+    if (st.get("type"), ca.get("type"), pr.get("type")) != ("stats", "callout", "process") or _visual_stats(st) or \
+            not figs < steps <= 6 or abs(bs[1] - bp[1]) > 0.05 or bp[2] >= 1.5 * bp[3]:
+        return placed
+    pad = LOOKS[look]["pad"]
+    y0 = bp[1] + heading_used(pr, bp[2], look)
+    pitch = (bp[1] + bp[3] - pad - y0 + STEP_GAP) / steps    # as p_process sets its rows
+    foot = y0 + figs * pitch - STEP_GAP / 2
+    rest = bp[1] + bp[3] - pad - foot
+    room = pitch - 0.2                                        # p_stats keeps 0.2 between its tiles
+    P = stats_plan(_stat_items(st), bs[2], False, h=figs * room + 0.2 * (figs - 1))
+    if P["cols"] != 1 or P["th"] > room + 0.01 or rest < measure(ca, bc[2], look)[1] - 0.02:
+        return placed
+    top = y0 + 0.06 - heading_used(st, bs[2], look)
+    out = list(placed)
+    out[left[0]] = (js, (bs[0], bs[1], bs[2], figs * pitch - 0.2 + heading_used(st, bs[2], look) + top - bs[1]),
+                    dict(st, _head_used=round(heading_used(st, bs[2], look) + top - bs[1], 3)))
+    out[left[1]] = (jc, (bc[0], foot, bc[2], rest), ca)
+    return out
 
 
 def _align_heads(placed, look):

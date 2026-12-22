@@ -389,3 +389,130 @@ def test_the_page_number_of_a_point_stands_on_the_middle_of_its_row(tmp_path):
     for k in range(1, 4):
         (_x, y, _w, h), (_x, top, _w, high) = (_at(prs.slides[0], f"{name}{k}") for name in ("PageRef", "ov_ClaimCell"))
         assert y + h / 2 == pytest.approx(top + high / 2, abs=0.03)
+
+
+# ------------------------------------------------------------------ a deck on a client's dark template
+OPTIONS = {"archetype": "grid", "title": "Three depots pay back in four years at our margin", "layout": "main_side", "parts": [
+    {"type": "table", "heading": "Economics of the three options", "table": {
+        "columns": ["Option", "Cash out", "Sales added", "Margin", "Profit a year", "Payback"],
+        "rows": [["First three depots", "EUR 2.7M", "EUR 4.1M", "16%, group rate", "EUR 0.65M", "4.2 years"],
+                 ["Night shift", "EUR 0.7M a year", "EUR 2.2M", "31.8% needed", "Loss EUR 0.35M", "No payback"],
+                 ["Harbour site", "EUR 7.2M", "EUR 6.3M", "9%", "EUR 0.57M", "12.7 years"]]}},
+    {"type": "callout", "conclusion": True, "bullets": [
+        {"text": "**Buy three depots, not six**: EUR 2.7M now at our group rate."},
+        {"text": "**Gate the night shift**: its staff cost more than the margin it earns today."},
+        {"text": "**Reject the harbour site**: its margin is 7 points below ours."}]}],
+    "footnotes": ["The margin of a new depot is the group rate; the second wave is released only once that margin is proven.",
+                  "The lease of the harbour site ends in 2027 and two of its five halls need new roofs."],
+    "source": {"text": "Management accounts"}}
+
+
+def test_the_takeaway_beside_a_table_is_one_panel_that_ends_with_the_table(tmp_path):
+    prs, found = _build(tmp_path, OPTIONS)
+    sl = prs.slides[0]
+    named = {sh.name: sh for sh in sl.shapes}
+    assert not any(n.startswith("Callout") for n in named)                      # no box inside the box
+    panel, table = named["ov_Tint2"], next(sh for sh in sl.shapes if sh.has_table)
+    assert "Buy three depots" in panel.text_frame.text and "Reject the harbour" in panel.text_frame.text
+    assert abs(panel.top + panel.height - table.top - sum(r.height for r in table.table.rows)) < 0.05 * IN
+    assert not [f for f in found[0] if f["code"] != "S1_fill"], found            # three rows do not fill a page alone
+
+
+def test_figures_with_a_currency_code_stand_right_with_their_heads_and_clear_of_the_next_column(tmp_path):
+    prs, _f = _build(tmp_path, OPTIONS)
+    t = next(sh for sh in prs.slides[0].shapes if sh.has_table).table
+    for ci in (1, 2):
+        assert {t.cell(r, ci).text_frame.paragraphs[0].alignment for r in range(4)} == {PP_ALIGN.RIGHT}, ci
+    assert t.cell(1, 3).text_frame.paragraphs[0].alignment == PP_ALIGN.LEFT      # words among the figures
+    assert all(t.cell(r, 2).margin_right + t.cell(r, 3).margin_left >= 0.199 * IN for r in range(4))
+
+
+def test_a_table_opens_its_rows_no_further_than_reads_well(tmp_path):
+    from engines.forge import respace, validate_pptx
+    prs, _f = _build(tmp_path, OPTIONS)
+    out = tmp_path / "d.pptx"
+    v = validate_pptx.validate(str(out), validate_pptx.load_rules(), render=False)
+    assert not [f for f in v["failures"] if f["check"] == "stretched_rows"]
+    sh = next(sh for sh in prs.slides[0].shapes if sh.has_table)
+    assert all(r.height <= c * IN + 2 for r, c in zip(sh.table.rows, respace._row_caps(sh)))
+
+
+def test_the_growth_arrow_is_as_exact_as_the_words_of_the_page():
+    from engines.forge.chartforms import delta_label
+    assert delta_label(17.9, 21.4, "pct", 1, "", "") == "+20%"
+    assert delta_label(17.9, 21.4, "pct", 1, "", "", "Sales rose 19.6% to EUR 21.4M") == "+19.6%"
+    assert delta_label(17.9, 21.4, "pct", 1, "", "", "A share of 119.6% of plan") == "+20%"
+    assert delta_label(21.4, 17.9, "pct", 1, "", "", "Sales fell 16.4%") == "−16.4%"
+
+
+CHART = {"archetype": "grid", "title": "Sales rose 19.6%, but waits and late cancellations show planning is the limit", "layout": "full",
+         "parts": [{"type": "chart", "heading": "Group sales, EUR M", "chart": {
+             "kind": "column", "categories": ["2023", "2024", "2025"], "series": [{"name": "Sales", "values": [15.2, 17.9, 21.4]}],
+             "unit": "EUR M", "decimals": 1, "deltas": [{"from": "2024", "to": "2025", "format": "pct"}]}}],
+         "metrics": [{"value": "78%", "label": "Room occupancy"}, {"value": "9 days", "label": "Wait for a first appointment"},
+                     {"value": "18%", "label": "Late cancellations, over 7 days"}],
+         "insights": [{"lead": "Cancellations double", "text": "Clients who wait over 7 days cancel twice as often as those seen within a week"},
+                      {"lead": "Breakeven takes 7 to 19 months", "text": "The average is 11 months; the newest site is the slowest of them all"},
+                      {"lead": "Each site earns EUR 1.53M", "text": "14 sites share EUR 21.4M, so growth needs longer hours or more sites"}],
+         "takeaway": {"text": "**Longer hours first:** rooms at 78% against an 85% target leave 7 points that waiting clients can fill"},
+         "footnotes": ["Growth in 2025 = EUR 21.4M / EUR 17.9M - 1 = 19.6%.", "Gap = 85% target less 78% actual = 7 points.",
+                       "Clients who wait over 7 days cancel at 18%, against 9% of those seen within a week."],
+         "source": {"text": "Site data"}}
+
+
+def test_the_panel_beside_a_chart_keeps_every_point_at_12_pt(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_INSIGHT_VARY", "0")                                   # the panel, whatever the words need
+    prs, _f = _build(tmp_path, CHART)
+    sl = prs.slides[0]
+    panel = next(sh for sh in sl.shapes if sh.name == "InsightPanel")
+    said = re.sub(r"\s+", " ", panel.text_frame.text)
+    for it in CHART["insights"]:
+        assert it["lead"] in said and it["text"] in said
+    assert min(r.font.size.pt for p in panel.text_frame.paragraphs for r in p.runs if r.font.size) >= 12
+    chart = next(sh for sh in sl.shapes if sh.has_chart)
+    assert chart.left + chart.width <= panel.left - 0.19 * IN
+
+
+def test_the_rows_of_a_risk_table_are_one_height(tmp_path):
+    long = "The second EUR 2.7M waits until rent and breakeven of the first wave are confirmed"
+    rows = [{"label": f"**{a}** {b}", "cells": [{"lead": f"**{c}**", "bullets": [{"text": d}]}, {"lead": f"**{e}**", "bullets": [{"text": f}]}]}
+            for a, b, c, d, e, f in (
+                ("Staff", "42 hires, short market", "Hiring gap delays breakeven", "42 people are needed. A shortfall would push breakeven to 19 months", "Second wave waits", "3 sites stay on hold until hiring and breakeven are clear"),
+                ("Leases", "4% to 6% a year", "Rent rises on new leases", "6 leases face 4% to 6% rises each year", "First wave stops at three", long),
+                ("Rates", "autumn 2026", "Rates change between waves", "Rates change in autumn 2026, between the first and second waves", "Second wave at new rates", "EUR 2.7M stays on hold until the new rates clear breakeven"),
+                ("Hours", "EUR 0.7M held", "The hours need a 31.8% margin", "At the 16% group margin, EUR 2.2M of new sales earns EUR 0.35M", "Finance confirms first", "Finance must confirm the 31.8% before release"))]
+    prs, found = _build(tmp_path, {
+        "archetype": "challenge_matrix", "title": "Two gates cap the risk of hiring, rent and rates before the second wave", "columns": ["Risk", "Exposure", "Gate"],
+        "rows": rows, "footnotes": ["Release EUR 2.7M for the first three sites; the EUR 0.7M for longer hours waits for the finance team to confirm the added margin.",
+                                    "Longer hours: EUR 0.7M a year of staff cost against EUR 2.2M of added sales needs a 31.8% margin (EUR 0.7M over EUR 2.2M); at 16% the sales earn EUR 0.35M."],
+        "source": {"text": "Risk register"}})
+    ys = [sh.top / IN for sh in prs.slides[0].shapes if sh.name.startswith("RowRule")]
+    gaps = [b - a for a, b in zip(ys, ys[1:])]
+    assert len(ys) == 3 and max(gaps) - min(gaps) < 0.02
+    assert not [f for f in found[0] if f["code"] == "S8_set"]
+
+
+def test_figures_beside_a_longer_list_of_steps_stand_on_its_rows(tmp_path):
+    prs, found = _build(tmp_path, {"archetype": "grid", "title": "Fund the first wave now and gate the rest on margin", "layout": "halves", "_keep_layout": True, "parts": [
+        {"type": "stats", "heading": "Decision", "items": [{"value": "EUR 3.4M", "label": "gated programme"}, {"value": "22 January", "label": "decision date"}]},
+        {"type": "process", "heading": "Next steps and gates", "steps": [
+            {"title": "Release the first wave", "text": "Approval funds three of six sites."},
+            {"title": "Gate longer hours on margin", "text": "Release only when finance confirms the added margin."},
+            {"title": "Hold the second wave", "text": "Three more sites wait for breakeven and hiring."},
+            {"title": "Reject the harbour site", "text": "EUR 7.2M for EUR 6.3M of sales at a 9% margin."}]},
+        ], "takeaway": {"text": "**Decision:** approve the EUR 3.4M programme"}, "source": {"text": "Board paper"}})
+    at = {sh.name: sh.top / IN for sh in prs.slides[0].shapes}
+    steps = [v for k, v in at.items() if k.startswith("ov_StepRule")]
+    lines = [v for k, v in at.items() if k.startswith(("ov_StatRule", "ov_CalloutRule"))]
+    assert len(steps) == 3 and len(lines) == 2
+    assert all(min(abs(v - s) for s in steps) < 0.02 for v in lines), (steps, lines)
+    assert not found[0], found
+
+
+def test_a_dark_page_has_no_light_card_with_dark_words():
+    a, p = client_frame.A, client_frame.P
+    x = (f'<p:sld xmlns:p="{p}" xmlns:a="{a}"><p:sp><p:spPr><a:solidFill><a:schemeClr val="tx2"/></a:solidFill></p:spPr>'
+         f'<p:txBody><a:p><a:r><a:rPr><a:solidFill><a:schemeClr val="bg1"/></a:solidFill></a:rPr><a:t>Buy</a:t></a:r></a:p></p:txBody></p:sp>'
+         f'<p:sp><p:spPr><a:solidFill><a:schemeClr val="tx2"/></a:solidFill></p:spPr></p:sp></p:sld>').encode()
+    got = re.findall(r'schemeClr val="(\w+)"', client_frame._dim(x).decode())
+    assert got == ["bg2", "tx1", "tx2"]                                         # a mark without words keeps its colour

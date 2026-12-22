@@ -330,7 +330,7 @@ def p_market_sizing(ctx, sl, n, part, box, look, i, s, card):
         if basis:
             bl.append({"text": basis, "size": R.bump(11), "numbers": False, "color": TC.ACCENT_6,
                        "space_before": 2, "prov": t.get("prov")})
-        need = R._need(bl, tw - 0.04) + 0.08
+        need = R._need(bl, 0.97 * (tw - 0.04)) + 0.08       # programs set lines a little wider than measured
         top = bottom - 2 * rs[j]
         nxt = bottom - 2 * rs[j + 1] if j + 1 < k else bottom
         aim = (top + nxt) / 2 if j + 1 < k else bottom - rs[j]
@@ -342,7 +342,7 @@ def p_market_sizing(ctx, sl, n, part, box, look, i, s, card):
         for r in rows:
             for b in r[2]:
                 b["size"] = max(10, b["size"] - 2)
-            r[1] = R._need(r[2], tw - 0.04) + 0.08
+            r[1] = R._need(r[2], 0.97 * (tw - 0.04)) + 0.08
     for _ in range(30):                                   # push overlapping rows apart, then back inside the box
         moved = False
         for a, b in zip(rows, rows[1:]):

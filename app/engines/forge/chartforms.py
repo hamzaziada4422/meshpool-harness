@@ -641,13 +641,15 @@ def _slide_says(words: str, label: str) -> bool:
     return False
 
 
-def delta_label(a: float, b: float, fmt: str, dec: int, usfx: str, unit: str) -> str:
+def delta_label(a: float, b: float, fmt: str, dec: int, usfx: str, unit: str, words: str = "") -> str:
     if fmt == "multiple" and a:
         q = b / a
         return (f"{q:.0f}x" if q >= 10 else re.sub(r"\.0x$", "x", f"{q:.1f}x"))
     if fmt == "pct" and a:
         p = (b / a - 1) * 100
-        return f"{'+' if p >= 0 else chr(0x2212)}{abs(p):.0f}%"
+        fine = f"{abs(p):.1f}%"                           # "+20%" beside a title that says 19.6%: as exact as the words
+        exact = re.search(r"(?<![\d.,])" + re.escape(fine), words or "")
+        return f"{'+' if p >= 0 else chr(0x2212)}{fine if exact else format(abs(p), '.0f') + '%'}"
     d = b - a
     sfx = " pp" if unit.strip() == "%" else usfx
     return ("+" if d >= 0 else "−") + f"{abs(d):,.{dec}f}{sfx}"
@@ -697,7 +699,8 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
         if unit.strip() == "%" and fmt in ("pct", "multiple"):
             # Edita: "+684%" between biscuits' 8.2% growth and rusks' 64.3%: a change of a rate is in points
             fmt = "abs"
-        lab = R._txt(d.get("label") or "") or delta_label(a, b, fmt, G.dec, G.usfx, unit)
+        lab = R._txt(d.get("label") or "") or delta_label(a, b, fmt, G.dec, G.usfx, unit,
+                                                             getattr(ctx, "slide_words", None) or "")
         said = getattr(ctx, "slide_words", None)
         if G.ns >= 2 and not G.stacked and not all(R._PERIOD.match(cv) for cv in cats) and said is not None \
                 and not d.get("label") and not _slide_says(said, lab):
@@ -777,7 +780,8 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
             P.notes.append("a level difference needs two categories with values")
         else:
             fmt = str(lv.get("format") or "abs").lower()
-            lab = R._txt(lv.get("label") or "") or delta_label(a, b, fmt, G.dec, G.usfx, unit)
+            lab = R._txt(lv.get("label") or "") or delta_label(a, b, fmt, G.dec, G.usfx, unit,
+                                                             getattr(ctx, "slide_words", None) or "")
             _plan_level(P, G, obs, j0, j1, (wa, wb), a, b, lab, size, prov)
     vl = c.get("value_line")
     if not isinstance(vl, dict) and _num(c.get("target")) is not None:

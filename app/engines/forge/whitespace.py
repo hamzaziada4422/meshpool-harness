@@ -331,6 +331,13 @@ def _count_mark(sh) -> bool:
     return "role_numeral" in str(sh.name) and bool(_COUNT.match(sh.text_frame.text.strip()))
 
 
+def _own_words(t: dict) -> str:
+    """A row's words without the page's own count over them ("1" on its own line, then the point)."""
+    head, _nl, rest = t["sh"].text_frame.text.strip().partition("\n")
+    row = re.match(r"ov_(?:Point|Step)\d+$", str(t["sh"].name)) and rest and _COUNT.match(head.strip())
+    return rest if row else t["text"]
+
+
 def _numbers(text: str) -> set[str]:
     got = set()
     for m in _NUM.findall(text):
@@ -413,7 +420,7 @@ def quality_slide(slide, cfg: dict | None = None, slide_w: float = 13.333) -> di
     """Run the four detectors on one python-pptx slide."""
     cfg = cfg or GATE_DEFAULTS
     it = slide_items(slide, cfg, slide_w)
-    text_all = " ".join(t["text"] for t in it["text"] if not _count_mark(t["sh"]))
+    text_all = " ".join(_own_words(t) for t in it["text"] if not _count_mark(t["sh"]))
     words = _words(text_all)
     nums = _numbers(text_all)
     charts = [_chart_points(sh.chart) for sh, _r in it["charts"]]
