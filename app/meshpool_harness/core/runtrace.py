@@ -660,8 +660,8 @@ def _day(t) -> str:
 
 
 def _usd(x) -> str:
-    x = float(x or 0)
-    return f"${x:,.4f}" if x < 1 else f"${x:,.2f}"
+    from meshpool_harness.core.usage import fmt_usd
+    return fmt_usd(float(x or 0))
 
 
 def _dur(ms) -> str:

@@ -118,6 +118,15 @@ def test_money_is_printed_so_it_can_be_read_back(amount, text):
         assert float(U.fmt_usd(amount).lstrip("$")) == pytest.approx(amount, rel=0.03)
 
 
+def test_a_cost_reads_the_same_as_measured_and_as_recorded():
+    """One reply of $0.00062475 read $0.00063 on its receipt, which is kept to six decimals (0.000625) and was then
+    rounded once more, and $0.00062 in the chat's total, which has the plain sum."""
+    for i in range(1, 2000):
+        raw = i * 4.95e-6 + 3e-8
+        assert U.fmt_usd(raw) == U.fmt_usd(round(raw, 6)), raw
+    assert U.fmt_usd(0.00062475) == U.fmt_usd(0.000625) == "$0.00063"
+
+
 def test_the_same_money_format_in_python_and_in_the_app():
     node = shutil.which("node")
     if not node:
@@ -125,10 +134,11 @@ def test_the_same_money_format_in_python_and_in_the_app():
     src = (JS / "app.js").read_text(encoding="utf-8")
     fn = src[src.index("function fmtCost(x)"):]
     fn = fn[:fn.index("\n}\n") + 3]
-    values = [0.001, 0.0020526, 0.5, 5, 0.486, 0.00004, 0, -0.216, 12.345, 1e-7, 0.0099, 0.01, 0.0001]
+    values = [0.001, 0.0020526, 0.5, 5, 0.486, 0.00004, 0, -0.216, 12.345, 1e-7, 0.0099, 0.01, 0.0001,
+              0.00062475, 0.000625, 0.125, 1000, 1234567.891]
     prog = fn + "\nconsole.log(JSON.stringify(%s.map(fmtCost)));" % json.dumps(values)
     got = json.loads(subprocess.run([node, "-e", prog], capture_output=True, text=True, check=True).stdout)
-    want = [U.fmt_usd(v).replace(",", "") for v in values]
+    want = [U.fmt_usd(v) for v in values]
     assert got == want
 
 

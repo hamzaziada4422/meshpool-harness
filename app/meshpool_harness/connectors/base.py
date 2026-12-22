@@ -40,7 +40,8 @@ class Connector:
         if result.get("pr_url"):
             parts.append(f"Draft PR: {result['pr_url']}")
         if result.get("cost_usd") is not None:
-            parts.append(f"Model cost: ${result['cost_usd']:.3f}")
+            from meshpool_harness.core.usage import fmt_usd
+            parts.append(f"Model cost: {fmt_usd(result['cost_usd'])}")
         return "\n\n".join(parts)
 
 

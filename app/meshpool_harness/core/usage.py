@@ -38,7 +38,7 @@ import time
 import uuid
 import weakref
 from collections import OrderedDict
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -129,15 +129,17 @@ def _usage_dir(home: Path | None = None) -> Path:
 def fmt_usd(x: Any) -> str:
     """One money format for every screen and message, in USD with a $ sign: two decimals from one cent up, and under
     one cent enough digits that the amount can be read back (``$0.001``, ``$0.0021``), never ``$0.00`` for a real
-    amount."""
+    amount. A cost is recorded to six decimals (api.py, hrouter/outcomes.py), so it is brought to six before it is
+    shortened: a recorded amount and the plain sum behind it then read the same."""
     v = _num(abs(x)) if isinstance(x, (int, float)) and not isinstance(x, bool) else None
     if v is None:
         return "$0.00"
     sign = "-" if isinstance(x, (int, float)) and x < 0 and v > 0 else ""
     if v == 0:
         return "$0.00"
+    v = round(v, 6) or v
     if v >= 0.01:
-        return f"{sign}${v:,.2f}"
+        return f"{sign}${Decimal(v).quantize(Decimal('0.01'), ROUND_HALF_UP):,}"      # half up, as toFixed in app.js
     dec = min(8, max(4, 1 - math.floor(math.log10(v))))
     t = f"{v:.{dec}f}".rstrip("0")
     if len(t.split(".")[1]) < 2:

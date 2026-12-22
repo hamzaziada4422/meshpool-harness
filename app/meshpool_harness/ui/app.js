@@ -45,11 +45,12 @@ const plainStatus = t => String(t || "").replace(/^Summarized \d+ earlier messag
 // to sign-up (MP_SIGNUP, U-OB1). Never to the chat site.
 const ACCOUNT_URL = "https://meshpool.ai/auth/signin";
 // One money format (core/usage.py fmt_usd, receipts.py fmt_cost): two decimals from one cent up, and under a cent
-// enough digits to read the amount back ("$0.0021"), never "$0.00" for a real amount. USD.
+// enough digits to read the amount back ("$0.0021"), never "$0.00" for a real amount. USD. Six decimals first, as a
+// cost is recorded: a reply's recorded cost and the chat's plain sum of the same calls then read the same.
 function fmtCost(x) {
-  x = Number(x) || 0; const sign = x < 0 ? "-" : "", v = Math.abs(x);
+  x = Number(x) || 0; const sign = x < 0 ? "-" : "", v = Number(Math.abs(x).toFixed(6)) || Math.abs(x);
   if (!(v > 0)) return "$0.00";
-  if (v >= 0.01) return sign + "$" + v.toFixed(2);
+  if (v >= 0.01) return sign + "$" + v.toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ",");
   const dec = Math.min(8, Math.max(4, 1 - Math.floor(Math.log10(v))));
   let t = v.toFixed(dec).replace(/0+$/, ""); const frac = t.split(".")[1] || "";
   if (frac.length < 2) t += "0".repeat(2 - frac.length);
