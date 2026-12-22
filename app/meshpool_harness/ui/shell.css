@@ -136,8 +136,8 @@
 .setupcard{display:flex;align-items:center;gap:12px;width:100%;margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:var(--r-l);background:var(--surface);text-align:start}
 .setupcard .sci{width:36px;height:36px;border-radius:var(--r-m);border:1px solid var(--line);display:grid;place-items:center;color:var(--ink-3);flex:none}
 .setupcard .sct{flex:1;min-width:0;display:flex;flex-direction:column}.setupcard .sct b{font-weight:500}.setupcard .sct span{color:var(--ink-3);font-size:var(--fs-s)}
-.setup2{display:flex;flex-direction:column}.setupcard[hidden]{display:none}.setup2 .clogo{width:36px;height:36px;flex:none}.setup2 .clogo.mono svg{width:18px;height:18px}
-.setup2 .clogo.outlook{background:#0f6cbd;color:#fff;font-size:var(--fs-l)}
+.setup2{display:flex;flex-direction:column}.setupcard[hidden]{display:none}.setup2 .clogo{width:36px;height:36px;flex:none}.setup2 .clogo.mono svg{width:16px;height:16px}
+.setup2 .clogo.outlook{font-size:var(--fs-l)}
 .setup2 .sct b{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.setup2 .sct .linkbtn{padding:0;font-size:inherit}.setup2 .btn{flex:none}
 .starters{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px;width:100%}
 .starters button{border:1px solid var(--line);background:none;border-radius:var(--r-m);padding:8px 12px;color:var(--ink-2);font-size:var(--fs-s);transition:background-color var(--t-hover) var(--ease),color var(--t-hover) var(--ease)}

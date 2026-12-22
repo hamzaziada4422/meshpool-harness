@@ -1467,14 +1467,6 @@
   },
   {
    "conf": 1.0,
-   "s": "layout:4cc755",
-   "t": "form:layout:process_flow",
-   "tag": "read",
-   "type": "instance_of",
-   "w": 1.0
-  },
-  {
-   "conf": 1.0,
    "s": "layout:544fe5",
    "t": "form:layout:kpi_metrics",
    "tag": "read",
@@ -3597,13 +3589,6 @@
    "dens": "medium",
    "id": "layout:37010e",
    "label": "Stakeholder map on influence and support",
-   "type": "layout"
-  },
-  "layout:4cc755": {
-   "category": "process_flow",
-   "dens": "dense",
-   "id": "layout:4cc755",
-   "label": "Four-lane swimlane workflow",
    "type": "layout"
   },
   "layout:544fe5": {

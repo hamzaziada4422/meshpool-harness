@@ -24,7 +24,7 @@ async function setupCards(my) {
   if (my !== hero010Token || !$(".hero") || $(".setup2")) return;
   const off = store("cards_off") || [], rows = S.connCache || [], mail = mailApp(rows), out = [];
   if (mail && !off.includes("mail") && !rows.some(c => c.connected && c.auth !== "none"))
-    out.push(["mail", mail.id === "microsoft-365" ? `<span class="clogo mono outlook" aria-hidden="true">O</span>` : connLogo(mail), T("home.connect_mail", {app: mail.id === "microsoft-365" ? "Outlook" : mail.name}), T("home.connect_mail_text"), T("onb.connect"), () => connectApp(mail.id)]);
+    out.push(["mail", mail.id === "microsoft-365" ? `<span class="clogo mono outlook" aria-hidden="true" style="background:#0f6cbd;color:#fff">O</span>` : connLogo(mail), T("home.connect_mail", {app: mail.id === "microsoft-365" ? "Outlook" : mail.name}), T("home.connect_mail_text"), T("onb.connect"), () => connectApp(mail.id)]);
   if (S.officeSt && !S.officeSt.manifest && !off.includes("office"))
     out.push(["office", `<span class="clogo mono" aria-hidden="true">${ICON.deck || ICON.stack}</span>`, T("home.add_office"), T("home.add_office_text"), T("home.add"), () => openSettings("office")]);
   tips().forEach(x => out.length ? x.remove() : x.hidden = false);
