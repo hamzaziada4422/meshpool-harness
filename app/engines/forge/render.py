@@ -329,6 +329,8 @@ def _open_boxes(prs) -> None:
                     v_ = int(bp.get(k_) or 91440)           # beside it align to (the takeaway under a table sat
                     if 0 < v_ <= int(0.3 * 914400):         # 0.18 in in from the table's left rule)
                         bp.set(k_, "0")
+                if (nv.get("name") or "").startswith("ov_PanelCol"):       # columns side by side keep a gap between their words
+                    bp.set("rIns", str(int(0.27 * 914400)))
             ln = sppr.find(qn("a:ln"))
             if ln is not None:
                 for c in list(ln):

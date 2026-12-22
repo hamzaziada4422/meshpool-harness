@@ -157,3 +157,22 @@ def test_titles_are_the_message_alone_as_in_the_clients_own_decks(made):
     for key in ("northwind", "corvo"):                       # a template with no line over the title, and one with it
         titles = [sl.shapes.title.text_frame.text for sl in Presentation(str(made(key)[2])).slides if sl.shapes.title is not None]
         assert any(t.startswith("The South is the only region") for t in titles) and not any("|" in t for t in titles), titles
+
+
+def test_points_side_by_side_under_a_table_keep_a_gap():
+    """The first point ran up to the bullet of the second: "posts empty through* Posts were filled"."""
+    from pptx import Presentation
+
+    from engines.forge import render as R
+
+    class Ctx:
+        def __getattr__(self, name):
+            return lambda *a, **k: None
+    prs = Presentation()
+    prs.slide_width = 12192000
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    points = [{"text": t} for t in ("Lyon ran with 14% of driver posts empty through August", "Posts were filled by 20 September", "Without Lyon it is on plan")]
+    assert R._panel(Ctx(), {}, sl, 1, 0.6, 5, 12.1, 1.4, [{"text": "Lyon is the gap"}], points)
+    R._open_boxes(prs)
+    cols = [s for s in sl.shapes if s.name.startswith("ov_PanelCol")]
+    assert len(cols) == 3 and all(s.text_frame.margin_left == 0 and s.text_frame.margin_right >= 0.2 * 914400 for s in cols)
