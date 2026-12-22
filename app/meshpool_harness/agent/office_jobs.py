@@ -1633,6 +1633,31 @@ def _said(j: dict) -> str:
     return " ".join(x for x in (*said, err if "Traceback (most recent call last)" in err else "") if x.strip())
 
 
+_PATH = re.compile(r"(?:(?<![\w.])/|\b[A-Za-z]:\\)(?:[^\n/\\:\"'`]+[/\\])+(?=[^\n/\\:\"'`]*\.\w{2,5}\b(?![/\\]))")
+#   (the folders before a file's name)
+_NOT_PLAIN = re.compile(r"[{}<>`|]|(?<!\w)/\w|\\|\bTraceback\b|\b\w*(?:Error|Exception|Failure)\b|\b[a-z]+_[a-z_]+\b(?!\.\w)|"
+                        r"\b(?:the user|the agent|exit(?:ed)? (?:code|with|status)|api key|HTTP \d+|line \d+, in)\b|"
+                        r"\S{60,}", re.I)
+
+
+def _own_reason(j: dict) -> str:
+    """Why the engine itself says it made no file ("Board.pptx has 5 slides; there is no slide 9."), for the user: the
+    first sentences of the failed step's answer, or of its reason, that hold no path, trace, or word to the agent."""
+    for s in reversed((j.get("result") or {}).get("steps") or []):
+        why = str(s.get("reason") or "")
+        said = str(s.get("answer") or "").strip() or (why if len(why.split()) > 2 else "")
+        if s.get("ok") or not said:
+            continue
+        said = re.sub(r"\s*\(\w*(?:Error|Exception)\)", "", _PATH.sub("", said))
+        out = ""
+        for x in re.split(r"(?<=[.!?])\s+(?=[A-Z\"'])|\n+", said):
+            if _NOT_PLAIN.search(x) or len(out) + len(x) > 240:
+                break                        # what comes after it may lean on it
+            out = f"{out} {x.strip()}".strip()
+        return out if not out or out[-1] in ".!?" else out + "."
+    return ""
+
+
 def _libreoffice_stopped(j: dict) -> bool:
     """LibreOffice is why the job's last run has no file: the engine said so, a crash in that run was never made good, or
     the engine ended without a word after one (heartbeat's trace holds the crashes: incidents.record)."""
@@ -1686,7 +1711,8 @@ def _why_no_file(j: dict) -> str:
         return f"{head} because the computer stopped the build. Try again."
     if not j.get("result") and not j.get("returncode"):
         return f"{head} because the build stopped early. Try again."
-    return f"{head}."                    # an error of its own, which the agent explains: trying again may not help
+    why = _own_reason(j)                 # an error of its own: trying again may not help, so its words, not "Try again"
+    return f"{head}: {why}" if why else f"{head}."
 
 
 def failed_text(error: str) -> str:

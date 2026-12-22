@@ -105,6 +105,41 @@ def test_an_engines_own_error_is_failed_but_not_run_again(job):
     assert len(runs) == 1 and j["error"] == "The deck could not be finished."
 
 
+def _own_answer(reason, answer):
+    return ("print(json.dumps({'ok': False, 'steps': [{'engine': 'slides', 'ok': False, 'artifacts': [], 'reason': "
+            f"{reason!r}, 'answer': {answer!r}}}]}}))\n")
+
+
+def test_an_engines_own_answer_is_shown(job):
+    """Seen by the reviewer: "Board.pptx has 5 slides; there is no slide 9." reached the user as "could not be finished"."""
+    _, j, runs = job(_own_answer("error", "Board.pptx has 5 slides; there is no slide 9."))
+    assert len(runs) == 1
+    assert j["error"] == "The deck could not be finished: Board.pptx has 5 slides; there is no slide 9."
+    assert JN.pending("chat-nofile") == [] and OJ.failed_jobs("chat-nofile", 0)[0]["error"] == j["error"]
+
+
+@pytest.mark.parametrize("reason,answer,shown", [
+    ("error", "/home/u/My Work/Q3 board.pptx has no slides to redesign.", ": Q3 board.pptx has no slides to redesign."),
+    ("error", "C:\\Users\\u\\Board.pptx has no slides to redesign.", ": Board.pptx has no slides to redesign."),
+    ("error", "Board.pptx now has 6 slides but its plan has 5. Use add_slides to build the slide again. Tell the user "
+     "that.", ": Board.pptx now has 6 slides but its plan has 5."),
+    ("error", "Board.pptx could not be opened to redesign it (PackageNotFoundError).",
+     ": Board.pptx could not be opened to redesign it."),
+    ("State the loan amount, e.g. 'a $10m term loan'; I will not assume one.", "",
+     ": State the loan amount, e.g. 'a $10m term loan'; I will not assume one."),
+    ("The slides engine stopped on an error: KeyError: 'title'", "", "."),
+    ("error", "Traceback (most recent call last):\n  File \"/x/build.py\", line 3, in go\nValueError: no title", "."),
+    ("error", "The work folder /root/.local/share/x is full.", "."),
+    ("error", '{"error": {"code": 500}}', "."),
+    ("exit code 1", "", "."),
+    ("budget", "", "."),
+])
+def test_only_the_plain_words_of_an_engines_answer_are_shown(reason, answer, shown):
+    j = {"engine": "slides", "out": Path("/nowhere"), "root": None, "returncode": 1, "stderr": "", "delivered": [],
+         "result": {"ok": False, "steps": [{"ok": False, "artifacts": [], "reason": reason, "answer": answer}]}}
+    assert OJ._why_no_file(j) == "The deck could not be finished" + shown
+
+
 def test_a_question_and_a_stop_are_not_failures(job):
     _, j, runs = job("print(json.dumps({'ok': False, 'steps': [{'ok': False, 'artifacts': [], 'reason': "
                      "'needs an answer', 'answer': 'Which year?'}]}))\n", engine="sheets")
