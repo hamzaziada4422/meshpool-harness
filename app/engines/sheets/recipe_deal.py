@@ -463,6 +463,7 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
     B.add_check(wb, "Returns grid: the centre cell equals the LBO's IRR",
                 f"=IF({RECAP_ON},0,IFERROR(returns_irr_base-lbo_irr,1))", sheet="Checks")
     write_sensitivities(wb, rw, wb["Scenarios"], model, tr_names, lr, an, n, rows, LC, LL, lbo["header_row"])
+    wb["Scenarios"].print_area = "A1:G40"      # working: one page shows how a run is built, not 70 pages of the rest
 
     # ---- Comps
     methods = []

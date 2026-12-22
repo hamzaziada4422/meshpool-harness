@@ -72,13 +72,88 @@ class _Book(Workbook):
                 for axis in (getattr(ch, "x_axis", None), getattr(ch, "y_axis", None)):   # and Excel then hides both
                     if axis is not None and axis.delete is None:     # axes: a chart with no months and no amounts
                         axis.delete = False
+                _quiet_grid(ch)
             _show_labels(ws)
+            _wrap_lines(ws)
         try:                                                      # File > Info: the user, not "openpyxl"
             from engines.forge.docmeta import set_workbook
             set_workbook(self)
         except Exception as _e:  # noqa: BLE001 - properties never fail a save
             swallowed(_e, "engines.sheets.builder._Book.save")
         return super().save(filename)
+
+
+LINE_MAX = 130                                                        # characters across a printed landscape page
+LINE_H = 15                                                           # points a line of text takes
+
+
+def _copy(alignment, **new):
+    from copy import copy
+    al = copy(alignment)
+    for k, v in new.items():
+        setattr(al, k, v)
+    return al
+
+
+def _taller(ws, row: int, chars: int, across: float) -> None:
+    lines = -(-chars * 1.1 // max(1.0, across))                       # words do not break: a tenth is lost at the edge
+    dim = ws.row_dimensions[row]
+    dim.height = max(dim.height or 0, LINE_H * lines)
+
+
+def _text_len(v) -> int:
+    """The characters a cell shows as text: a text formula shows its quoted parts and a figure in each gap."""
+    if not isinstance(v, str):
+        return 0
+    if not v.startswith("="):
+        return len(v)
+    if not re.match(r'="[^"]', v) or '"&' not in v:
+        return 0
+    return sum(len(x) for x in re.findall(r'"([^"]*)"', v) if not re.fullmatch(r"[#,0.%x$]*", x))
+
+
+def _wrap_lines(ws) -> None:
+    """A sentence longer than the table under it ("Answer: over the forecast the business generates ...") wraps across
+    the table's width. It ran on one line far to the right, and to fit the page Excel printed the whole tab in tiny type."""
+    from openpyxl.utils import get_column_letter as gcl
+    if ws.max_row > 400:                                              # a long run of data, not a page
+        return
+    used = [sum(ws.cell(row=r, column=c).value is not None for r in range(1, ws.max_row + 1))
+            for c in range(1, min(ws.max_column, 40) + 1)]
+    cols = [c for c, n in enumerate(used, 1) if n >= 3]
+    if not cols:
+        return
+    width = lambda c: ws.column_dimensions[gcl(c)].width or 13        # noqa: E731
+    taken = {(r, c) for m in ws.merged_cells.ranges for r in range(m.min_row, m.max_row + 1)
+             for c in range(m.min_col, m.max_col + 1)}
+    for row in list(ws.iter_rows(max_col=3)):
+        for cell in row:
+            n = _text_len(cell.value)
+            if n < 40 or cell.alignment.wrap_text or (cell.row, cell.column) in taken:
+                continue
+            if any(ws.cell(row=cell.row, column=c).value is not None for c in range(cell.column + 1, ws.max_column + 1)):
+                continue
+            last, across = cell.column, width(cell.column)
+            room = LINE_MAX - sum(width(c) for c in range(1, cell.column))
+            while last < cols[-1] and across + width(last + 1) <= room:
+                last += 1
+                across += width(last)
+            if n <= across:
+                continue
+            if last > cell.column:
+                ws.merge_cells(start_row=cell.row, end_row=cell.row, start_column=cell.column, end_column=last)
+            cell.alignment = _copy(cell.alignment, wrap_text=True, vertical="top")
+            _taller(ws, cell.row, n, across)
+
+
+def _quiet_grid(ch) -> None:
+    """Thin light grid lines behind a chart: a chart that says nothing about them gets black ones in some programs."""
+    from openpyxl.chart.shapes import GraphicalProperties
+    from openpyxl.drawing.line import LineProperties
+    for axis in (getattr(ch, "x_axis", None), getattr(ch, "y_axis", None)):
+        grid = getattr(axis, "majorGridlines", None)
+        if grid is not None and grid.spPr is None:
+            grid.spPr = GraphicalProperties(ln=LineProperties(solidFill="D9D9D9", w=6350))
 
 
 LABEL_MAX = 60                                                        # characters: a longer label keeps its column
@@ -93,6 +168,9 @@ def _show_labels(ws) -> None:
         if (isinstance(a.value, str) and not a.value.startswith("=") and b is not None and b.value is not None
                 and not a.alignment.wrap_text):
             need = max(need, min(LABEL_MAX, len(a.value)))
+            if len(a.value) > max(LABEL_MAX, ws.column_dimensions["A"].width or 0):      # the rest goes on a second
+                a.alignment = _copy(a.alignment, wrap_text=True, vertical="top")        # line, never under column B
+                _taller(ws, a.row, len(a.value), LABEL_MAX)
     dim = ws.column_dimensions["A"]
     if need and need + 2 > (dim.width or 0):
         dim.width = need + 2
