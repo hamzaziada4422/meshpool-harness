@@ -41,6 +41,21 @@ def _missing(tmp_path, reply, made=(MADE,), asked=ASK):
     "I saved deck.pptx with five slides.",
     "I built the deck as deck_final.pptx and saved it as water_cycle_mckinsey.pptx.",
     "- Saved `presentation.pptx`, renamed to `water_cycle_mckinsey.pptx`",
+    # a draft by its name, whatever the topic
+    "I built water_cycle_draft.pptx first and checked it.",
+    "I built water_cycle_v1.pptx first and checked it.",
+    "I built tmp_water.pptx first and checked it.",
+    "I built water_cycle_draft.pptx, then water_cycle_v1.pptx, and saved water_cycle_mckinsey.pptx.",
+    "I built it as deck (1).pptx.",
+    "I saved it as water_cycle_mckinsey (2).pptx.",
+    # "also", "then" and "three decks" about something else than a second file
+    "I generated deck.pptx and also checked every slide.",
+    "I also checked the figures against the source, then built deck.pptx.",
+    "I made a second pass over the text and saved deck.pptx.",
+    "I built deck.pptx, rendered each slide as well, and saved the result.",
+    "I built deck.pptx, then exported water_cycle_mckinsey.pptx.",
+    "I built deck.pptx from three decks you attached.",
+    "I generated deck.pptx with a second version of slide 3.",
 ])
 def test_a_working_name_is_not_missing_when_a_deck_was_delivered(tmp_path, reply):
     assert _missing(tmp_path, reply) == []
@@ -53,6 +68,14 @@ def test_a_working_name_is_not_missing_when_a_deck_was_delivered(tmp_path, reply
     ("Saved two files:\n- Saved water_cycle_mckinsey.pptx\n- Saved deck.pptx", "deck.pptx"),
     ("I created water_cycle_mckinsey.pptx. I also saved a short version as deck.pptx.", "deck.pptx"),
     ("Both decks are saved. The short one is saved in deck.pptx.", "deck.pptx"),
+    ("I created water_cycle_mckinsey.pptx and carbon_cycle_draft.pptx.", "carbon_cycle_draft.pptx"),
+    ("I saved water_cycle_mckinsey.pptx, then created deck.pptx.", "deck.pptx"),                     # after the deck
+    ("I saved deck.pptx for the team, then saved water_cycle_mckinsey.pptx for the board.", "deck.pptx"),
+    ("I also created deck.pptx.", "deck.pptx"),
+    ("I created deck.pptx as well.", "deck.pptx"),
+    ("The appendix is saved separately in deck.pptx.", "deck.pptx"),
+    ("I created carbon_cycle (1).pptx.", "carbon_cycle (1).pptx"),
+    ("I made a second version of the deck, saved as deck_v2.pptx.", "deck_v2.pptx"),
     ("I saved deck2.pptx.", "deck2.pptx"),                                                           # one of several
     ("I saved the speaker notes in document.docx.", "document.docx"),                                # another kind
 ])
@@ -69,8 +92,16 @@ def test_a_working_name_the_person_asked_for_is_reported(tmp_path):
     assert _missing(tmp_path, "I saved deck.pptx.", asked="make two decks on the water cycle") == ["deck.pptx"]
     assert _missing(tmp_path, "I read the three documents and saved deck.pptx.",
                     asked="make a deck from these three documents") == []
+    assert _missing(tmp_path, "I saved water_cycle_draft.pptx.", asked="a deck, saved as water cycle draft") == [
+        "water_cycle_draft.pptx"]
+    assert _missing(tmp_path, "I saved board_v2.pptx.", asked="make a v2 of the board deck") == ["board_v2.pptx"]
+    assert _missing(tmp_path, "I saved water_cycle_draft.pptx.", asked="make a draft deck on the water cycle") == []
     hidden = ASK + "\n\n\u200b[meshpool] Save it under the name the user gave, not deck.pptx. Two decks are two calls."
     assert _missing(tmp_path, "I saved deck.pptx.", asked=hidden) == []
+
+
+def test_the_name_reported_is_whole(tmp_path):
+    assert DL.claims_missing("I built it as deck (1).pptx.", tmp_path, [], ASK) == ["deck (1).pptx"]
 
 
 def test_with_nothing_delivered_the_working_name_is_reported(tmp_path):

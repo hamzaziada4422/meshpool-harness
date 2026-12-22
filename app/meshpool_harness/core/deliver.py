@@ -314,18 +314,31 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "") -> list[
 # A name that says only what kind of file it is ("deck.pptx", "final_presentation.pptx", "report v2.docx"): what an
 # agent calls a file while it works. 0.0.47 stress test: "Created water_cycle_mckinsey.pptx" with the deck's card, and
 # "I could not find a usable file for: deck.pptx" above it. A name with any other word or a plain number in it
-# ("board_deck", "deck2") may be another file the person was promised, so it is never taken for a working name.
+# ("board_deck", "deck2") may be another file the person was promised, so it is never taken for a working name, unless
+# it says itself that it is a draft (_DRAFT_WORD: "water_cycle_draft", "tmp_water", "water_cycle_v1").
 _WORKING_WORD = re.compile(
     r"(?:decks?|slides?|slideshow|presentation|pitch|pptx?|powerpoint|report|memo|documents?|docx?|word|workbook|"
     r"spreadsheet|sheet|xlsx?|excel|model|output|out|result|file|export|draft|final|temp|tmp|test|working|build|"
     r"version|new|my|the|meshpool|untitled|v\d+|rev\d+)", re.I)
+_DRAFT_WORD = re.compile(r"draft\d*|tmp|temp|wip|v\d+|rev\d+", re.I)
+_FIRST_TRY = re.compile(r"draft\d*|tmp|temp|wip|v[01]|rev[01]", re.I)
+_COPY_NO = re.compile(r"(?<=.)\s*\(\d+\)$")                # "deck (1)": the name was taken
 _KIND = {"odp": "pptx", "docm": "docx", "odt": "docx", "rtf": "docx", "xlsm": "xlsx", "ods": "xlsx", "htm": "html",
          "jpg": "png", "jpeg": "png", "webp": "png", "gif": "png"}
 # More than one file of a kind is being talked about ("two decks", "a second version"). By kind: "a deck from these three
-# documents" is one deck. "I also saved ..." counts only beside the name (_ALSO).
+# documents" is one deck, and so is "from three decks you attached". "I also saved deck.pptx" is a second file, "I built
+# deck.pptx and also checked it" is not (_also).
 _NOUN = {"pptx": "deck|presentation|slideshow", "docx": "document|doc|report|memo|letter",
          "xlsx": "workbook|spreadsheet|model|sheet"}
-_ALSO = re.compile(r"\b(?:also|another|additional(?:ly)?|second|as well|separate(?:ly)?)\b", re.I)
+_INPUTS = re.compile(r"\b(?:from|using|read|reviewed|like|combin\w+|merg\w+|compar\w+)\s+(?:(?:the|these|those|your|my|all|of)\s+)*$",
+                     re.I)
+_PART = r"(?!\s+of\s+(?:the\s+|your\s+|this\s+)?(?:slide|page|chart|table|title|section|cover|figure)s?\b)"
+_ALSO_BEFORE = re.compile(r"\b(?:also|additionally|as well as)\b,?\s*([^;]*)$", re.I)
+_OTHER_BEFORE = re.compile(r"\b(?:another|second|separate|additional)\s+(?:[\w-]+\s+){0,2}(?:file|one|copy)\b|"
+                           r"\bseparately\s+(?:in|as|to|at)\W*$", re.I)
+_ALSO_AFTER = re.compile(r"^[\s`'\"*),]*(?:as well|too|separately|(?:is|was) also)\b", re.I)
+_MADE = re.compile(r"\b(?:creat|sav|wr[io]t|ma[dk]e|buil|generat|export|produc|attach|prepar|add|includ|deliver)", re.I)
+_THEN = re.compile(r"^(?!.*\bfor\b).*\b(?:then|before|finally|afterwards|later)\b", re.I)
 _LISTED = re.compile(r"[,;&+]|\b(?:and|plus|with)\b", re.I)
 _RENAMED = re.compile(r"\b(?:renamed?|copied|moved|as|to|into|became|instead)\b|->|\u2192", re.I)
 
@@ -339,32 +352,64 @@ def _kind(name: str) -> str:
     return _KIND.get(ext, ext)
 
 
+def _stem(name: str) -> str:
+    return _COPY_NO.sub("", _base(name).rsplit(".", 1)[0])
+
+
+def _words(name: str) -> list[str]:
+    return [w for w in re.split(r"[\s_.-]+", _stem(name)) if w]
+
+
 def _working_name(name: str) -> bool:
-    words = [w for w in re.split(r"[\s_.-]+", _base(name).rsplit(".", 1)[0]) if w]
+    words = _words(name)
     return bool(words) and all(_WORKING_WORD.fullmatch(w) for w in words)
+
+
+def _asked_name(name: str, asked: str) -> bool:
+    """Did the person give the file this name: the name itself, "call it water cycle draft", or "a v2 of the deck"?"""
+    words, stem = _words(name), _stem(name)
+    if _base(name) in asked or (re.search(r"[_-]", stem) and stem in asked):
+        return True
+    said = r"[\s_-]+".join(re.escape(w) for w in words)
+    return bool(re.search(r"\b(?:called?|named?|titled?|as)\s+(?:it\s+)?[\"'`]?" + said + r"\b", asked)) or any(
+        re.fullmatch(r"(?:v|rev)\d+", w) and re.search(rf"\b{w}\b", asked) for w in words)
 
 
 def _several(kind: str, text: str) -> bool:
     nouns = _NOUN.get(kind, kind) + "|version"
-    return bool(re.search(r"\b(?:(?:two|three|four|five|both|several|[2-9])\s+(?:[\w-]+\s+){0,2}(?:" + nouns + r")s|"
-                          r"(?:another|second|separate|additional)\s+(?:[\w-]+\s+){0,2}(?:" + nouns + r"))\b", text, re.I))
+    many = re.finditer(r"\b(?:two|three|four|five|both|several|[2-9])\s+(?:[\w-]+\s+){0,2}(?:" + nouns + r")s\b", text, re.I)
+    return any(not _INPUTS.search(text[:m.start()]) for m in many) or bool(re.search(
+        r"\b(?:another|second|separate|additional)\s+(?:[\w-]+\s+){0,2}(?:" + nouns + r")\b" + _PART, text, re.I))
 
 
-def _second_file(name: str, reply: str) -> bool:
+def _also(base: str, sent: str) -> bool:
+    """Is the name said to be made besides another file: "I also saved a short one as deck.pptx", "deck.pptx as well"?"""
+    before, _, after = sent.lower().partition(base)
+    m = _ALSO_BEFORE.search(before)
+    near = m.group(1).split()[:3] if m else []                  # "also saved", "also a short deck", "also `deck.pptx`"
+    return bool(m and (len(near) <= 1 or near[0] in ("a", "an", "the") or _MADE.search(" ".join(near)))
+                ) or bool(_OTHER_BEFORE.search(before) or _ALSO_AFTER.search(after))
+
+
+def _second_file(name: str, reply: str, listed: bool = True) -> bool:
     """Does the reply present this name as a file of its own, next to another of its kind: "board.pptx and deck.pptx",
     a list with an item for each, "I also saved deck.pptx"? "I built deck.pptx and saved it as board.pptx" is one file
-    under two names."""
+    under two names. listed=False: a list alone does not count (a draft of the file that was delivered)."""
     if _several(_kind(name), str(reply or "")):
         return True
     base, items = _base(name), []
     for line in str(reply or "").splitlines():
         for sent in re.split(r"(?<=[.!?])\s+", line):
-            if base in sent.lower() and _ALSO.search(sent):
+            if base in sent.lower() and _also(base, sent):
                 return True
+        if not listed:
+            continue
         found = [(m.start(), m.end(), _base(m.group(1) or m.group(2) or "")) for m in _NAME_RX.finditer(line)]
         found = [f for f in found if _kind(f[2]) == _kind(base)]
         for (_, end, a), (start, _, b) in zip(found, found[1:]):
             between = line[end:start]
+            if a == base and _THEN.search(between):       # "I built deck.pptx, then exported board.pptx"
+                continue
             if a != b and base in (a, b) and _LISTED.search(between) and not _RENAMED.search(between):
                 return True
         if len(found) == 1 and re.match(r"\s*(?:[-*\u2022]|\d+[.)])\s", line):
@@ -373,22 +418,29 @@ def _second_file(name: str, reply: str) -> bool:
 
 
 def _without_drafts(missing: list, reply: str, made: list[dict], asked: str) -> list:
-    """`missing` without the working names a delivered file stands for: one name for each delivered file, of the same
-    kind. Only a file this turn wrote counts as delivered, not one it read (mark_new). A specific name, a name the person
+    """`missing` without the working names a delivered file of the same kind stands for: any name that says it is a draft
+    (or is the delivered name with a copy number), and one other working name for each delivered file. Only a file this turn wrote counts as delivered, not one it read (mark_new). A specific name, a name the person
     asked for, and a name the reply or the request presents as one of several files always stay: a second deck that was
     promised and not made is reported."""
     asked = str(asked or "").split("\n\n\u200b")[0].lower()            # the person's words, not the hidden note after them
-    left: dict = {}
+    left: dict = {}                                                    # kind -> the delivered names
     for m in made:
         if m.get("new", True):
-            k = _kind(m.get("name") or "")
-            left[k] = left.get(k, 0) + 1
+            left.setdefault(_kind(m.get("name") or ""), []).append(str(m.get("name") or ""))
+    used: dict = {}
     out = []
     for nm in missing:
-        k = _kind(nm)
-        if (left.get(k) and _working_name(nm) and _base(nm) not in asked
-                and not _several(k, asked) and not _second_file(nm, reply)):
-            left[k] -= 1
+        k, words = _kind(nm), _words(nm)
+        have = left.get(k) or []
+        draft = any(_DRAFT_WORD.fullmatch(w) for w in words) or _stem(nm) in {_stem(h) for h in have}
+        topic = {w for w in words if not _WORKING_WORD.fullmatch(w)}
+        first_try = any(_FIRST_TRY.fullmatch(w) for w in words) and topic and any(topic <= set(_words(h)) for h in have)
+        if not have or _asked_name(nm, asked) or _several(k, asked) or _second_file(nm, reply, listed=not first_try):
+            out.append(nm)
+        elif draft:
+            continue
+        elif _working_name(nm) and used.get(k, 0) < len(have):
+            used[k] = used.get(k, 0) + 1
         else:
             out.append(nm)
     return out
@@ -425,7 +477,7 @@ def _named(nm: str, longer: list[str]) -> str:
     best = nm
     for c in longer:
         added = c[: len(c) - len(nm)].split()
-        if added and not re.match(r"^[A-Z0-9(\[&+\-\u2013]", added[0]):
+        if added and not re.match(r"^[A-Z0-9(\[&+\-\u2013]", added[0]) and not re.match(r"\(\d+\)\.", best):   # "(1).pptx" is no name
             break
         if _balanced(c):
             best = c
