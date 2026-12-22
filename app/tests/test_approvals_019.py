@@ -374,10 +374,15 @@ def test_6_a_patch_to_home_asks_as_outside_and_never_makes_a_dollar_folder(proj,
 # ---------------------------------------------------------------------------------------- 7: wording
 def test_7_the_buttons_say_what_each_answer_covers():
     js = (UI / "app.js").read_text(encoding="utf-8")
-    for b in ('data-d="yes">Allow just this<', ">Allow for this whole chat<", ">Always allow in ${esc(fname)}<",
-              'data-d="no">Deny<'):
+    en = json.loads((UI / "strings" / "en.json").read_text(encoding="utf-8"))       # 0.0.52: the words come from the strings
+    for b, key, words in (('data-d="yes">${T("approval.allow_once")}<', "approval.allow_once", "Allow just this"),
+                          ('>${T("approval.allow_chat")}<', "approval.allow_chat", "Allow for this whole chat"),
+                          ('>${esc(T("approval.allow_folder", {folder: fname}))}<', "approval.allow_folder", "Always allow in {folder}"),
+                          ('data-d="no">${T("approval.deny")}<', "approval.deny", "Deny")):
         assert b in js, b
-    assert '"Allow just this"' in js and '"Allow for this whole chat"' in js       # ACP options read the same
+        assert en[key] == words
+    opt = js[js.index("const OPT = "):][:400]
+    assert 'T("approval.allow_once")' in opt and 'T("approval.allow_chat")' in opt       # ACP options read the same
     assert '"folder_name"' in (UI / "agent_api.py").read_text(encoding="utf-8")
 
 
