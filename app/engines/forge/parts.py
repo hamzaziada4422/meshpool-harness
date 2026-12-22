@@ -2839,7 +2839,7 @@ def _compose_one(parts, lay, look, top, bottom):
             # 0.0.40 spacing S2: never further than SP.GAP_MAX under its evidence. Pushed to the foot under a table
             # or a figure that cannot grow, the so-what floated 1.5-2.5 in below what it explains
             push = min(left, max(0.0, SP.GAP_MAX - 0.05 - gap))
-            if 0.01 < left - push <= 0.35:                 # the last bit is the box's: its foot on the column's foot
+            if 0.01 < left - push <= 0.6:                 # the last bit is the box's: its foot on the column's foot
                 hs[slots[-1]] += left - push
         elif len(slots) > 1 and left > 0.01 and parts[slots[-1]].get("type") == "callout" and len(cols) > 1:
             up_ = min(0.1, gap - GAP) if len(slots) == 2 else 0.0      # too little to move anything: the box takes it, and

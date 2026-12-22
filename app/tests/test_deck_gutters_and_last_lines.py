@@ -366,3 +366,26 @@ def test_a_point_that_is_all_bold_marks_nothing():
     assert "*" not in R._point_blocks(said, 14, 12)[0]["text"]
     said["lead"] = "**Plus:** now the profit engine, with Basic the line to fix"
     assert R._point_blocks(said, 14, 12)[0]["text"].startswith("**Plus:**")
+
+
+def test_a_box_that_follows_figures_ends_with_the_panel_beside_it():
+    from engines.forge import parts as P
+    score, stats, box = GRID["parts"]
+    stats = dict(stats, items=[dict(i, value=i["value"].replace("$186", "$1,186")) for i in stats["items"]])
+    wide = R.span24(*next(sp for sp, slots in P.COLUMNS["main_stack"] if 1 in slots))[1]
+    least = P.measure(stats, wide, "panel")[0] + P.GAP + P.measure(box, wide, "panel")[1]
+    short = {}
+    for k in range(40):                                  # from the lowest page the two fit on to one 2 in higher
+        foot = 1.6 + least + k / 20
+        placed, _over, _empty = P._compose_one([score, stats, box], "main_stack", "panel", 1.6, foot)
+        (_x, y, _w, h), = [b for _j, b, p in placed if p.get("type") == "callout"]
+        short[k / 20] = round(foot - y - h, 2)
+    assert max(short.values()) <= 0.05, short
+
+
+def test_the_page_number_of_a_point_stands_on_the_middle_of_its_row(tmp_path):
+    points = [{"lead": f"Reason {k} for the plan of the board", "bullets": [{"text": "It pays back in two years"}, {"text": "It needs one vote"}]} for k in range(1, 4)]
+    prs, _ = _build(tmp_path, {"archetype": "executive_summary", "title": "The plan pays back in two years", "points": points, "_pages": ["3-4", "5", "6"]})
+    for k in range(1, 4):
+        (_x, y, _w, h), (_x, top, _w, high) = (_at(prs.slides[0], f"{name}{k}") for name in ("PageRef", "ov_ClaimCell"))
+        assert y + h / 2 == pytest.approx(top + high / 2, abs=0.03)
