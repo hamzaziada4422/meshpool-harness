@@ -1055,7 +1055,7 @@ def step_rows_plan(units, w, h, foot=True) -> dict | None:
     feet = foot and any(u.get("foot") for u in units)
     lw = R.span24(0, 7)[1]
     fw = (2.6 if figs else 0.0)
-    ow = 2.7 if feet else 0.0
+    ow = min(2.7, 0.35 + max(R._need_w(u.get("foot") or "", 16, True) for u in units)) if feet else 0.0
     tw = w - lw - fw - ow - 0.6
     nb = {len(u["bullets"]) for u in units}
     many = max(nb)
@@ -1070,7 +1070,7 @@ def step_rows_plan(units, w, h, foot=True) -> dict | None:
         need = max((R._need(_row_points(u, z), tw) if cols == 1 else
                     max(R._need([{"text": _txt(b), "size": z}], tw / cols - 0.3) for b in u["bullets"]) if u["bullets"] else 0)
                    for u in units)
-        if need > 0.74 * rh or feet and max(R._need([{"text": u.get("foot") or "", "size": min(z, 16)}], ow - 0.2)
+        if need > 0.82 * rh or feet and max(R._need([{"text": u.get("foot") or "", "size": min(z, 16)}], ow - 0.2)
                                             for u in units) > rh - 0.2:
             continue
         if figs and any(R._need_w(u["figure"]["value"], z + 10, True) > fw - 0.2 for u in units if u.get("figure")):
@@ -2578,6 +2578,12 @@ def wide_part(p) -> bool:
     return False
 
 
+def _round_part(p) -> bool:
+    """A pie or a doughnut: as wide as it is high, so it stands beside its words. Over them it came out small, in the
+    middle of a wide empty band."""
+    return isinstance(p, dict) and p.get("type") == "chart" and str(_chart_of(p).get("kind") or "").lower() in ("pie", "doughnut", "donut")
+
+
 def _compose_wide(parts, wi, look, top, bottom):
     """The wide exhibit across the full width on top; the other parts side by side in one row under it (each at its
     natural height). None when the exhibit would get less than its minimum height."""
@@ -2631,10 +2637,12 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
             if wide_w(_compose_one(parts, lay, look, top, bottom)[0]) < full_w - 0.01:
                 _note(s, f"layout '{lay}' changed: the {parts[wi].get('type')} takes the full width")
             return placed
-    if any(p.get("type") == "image" for p in parts) and LAYOUTS[lay] <= k:   # a photo beside its words is the point of
+    if any(p.get("type") == "image" or _round_part(p) for p in parts) and lay != "halves_v" and LAYOUTS[lay] <= k:   # a photo beside its words is the point of
         got = _compose_one(parts, lay, look, top, bottom)   # the page: a few words never stack it into a strip
         if got[1] <= 0.01:
-            return got[0]
+            return [(j, b, dict(p, _spread=True, _bump=5)) if p.get("type") == "text" and any(map(_round_part, parts))
+                    and measure(dict(p, _bump=5), b[2], look)[1] < 0.7 * b[3] else (j, b, p) for j, b, p in got[0]]
+            # few words beside a tall pie: larger, and spread down its height
     for cand in [lay] + [c for c in ALTERNATIVES.get(k, []) if c != lay]:
         if LAYOUTS[cand] > k:
             continue

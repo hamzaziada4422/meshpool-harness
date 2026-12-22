@@ -411,7 +411,7 @@ def best_page(ctx, s: dict, sl, draw, top: float, bottom: float) -> None:
         draw()
         if R.OPEN_LOOK:
             R._open_page(sl)
-        even_type(sl)
+        even_type(sl, range(10, 40))                       # to the largest size allowed: the deck's scale comes later
         respace(sl, top, bottom)
         return len(findings(sl))
     state, spec, first = _copy(vars(ctx)), _copy(s), len(sl.shapes)

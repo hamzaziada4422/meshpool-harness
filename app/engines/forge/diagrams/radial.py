@@ -437,18 +437,23 @@ def _loop(ctx, sl, n, steps, titles, bodies, box, hl, center, surf, i, s) -> boo
                 R.draw_icon(sl, icons[j], bx + 0.28, by + lead, ic, TC.BACKGROUND_1 if on else TC.ACCENT_1,
                             meaning=titles[j], shape_name=f"ov_CycleIcon{i}_{j + 1}")
             boxes[j] = (bx, by, cw[r_])
-    a = 0.3                                                # the arrows, one in each gap
+    a = 0.3                                                # the arrows, one in each gap, glued to their cards
+    nodes = {sh.name: sh for sh in sl.shapes if (sh.name or "").startswith(f"ov_CycleNode{i}_")}
     for j in range(k):
         (x0, y0, w0), (x1, y1, w1) = boxes[j], boxes[(j + 1) % k]
         if y0 == y1:
             right = x1 > x0
-            ax, ay = (x0 + w0 if right else x1 + w1) + (LOOP_GAP - a) / 2, y0 + (ch - a) / 2
-            kind = MSO_SHAPE.RIGHT_ARROW if right else MSO_SHAPE.LEFT_ARROW
+            p0 = (x0 + w0 if right else x0, y0 + ch / 2)
+            p1 = (x1 if right else x1 + w1, p0[1])
         else:
             down = y1 > y0
-            ax = x + w - min(cw) / 2 - a / 2 if down else x + min(cw) / 2 - a / 2
-            ay, kind = y + ch + (LOOP_GAP - a) / 2, MSO_SHAPE.DOWN_ARROW if down else MSO_SHAPE.UP_ARROW
-        P._shape(sl, kind, ax, ay, a, a, f"ov_CycleArrow{i}_{j + 1}", fill=TC.ACCENT_1)
+            ax = x + w - min(cw) / 2 if down else x + min(cw) / 2
+            p0, p1 = (ax, y0 + ch if down else y0), (ax, y1 if down else y1 + ch)
+        name = f"ov_CycleArrow{i}_{j + 1}"
+        c = _glue(sl, nodes[f"ov_CycleNode{i}_{j + 1}"], "rect", nodes[f"ov_CycleNode{i}_{(j + 1) % k + 1}"], "rect", name,
+                  TC.ACCENT_1, 2.0)
+        c.begin_x, c.begin_y, c.end_x, c.end_y = (Inches(v) for v in (*p0, *p1))   # square to the gap, also between
+        R.head_chevron(sl, *p0, *p1, TC.ACCENT_1, size=0.2, name=f"ov_Head_{name}")   # rows of unequal cards
     if center:
         cw_ = w - min(cw) - 2 * a - 0.2
         text_at(ctx, sl, n, s, x + (w - cw_) / 2, y + ch, cw_, LOOP_GAP,

@@ -6228,6 +6228,10 @@ def a_executive_summary(ctx, s, sl, n):
         ctx.miss(n, "the executive summary", int((sum(h for *_, h in laid) - (bottom - top)) * 30))
     gap = max(0.0, (bottom - top - sum(h for *_, h in laid)) / max(1, len(laid) - 1))   # the air goes between
     # rows, the hairline in the middle of it: the last row ends on the band, no blank strip above it
+    air = 0.0
+    if cellx and all(d for _, d, _h in laid):             # rows of cells: every row takes the same share of the air,
+        air, gap = max(0.0, (bottom - top - sum(h for *_, h in laid)) / max(1, len(laid))), 0.0   # above and below its
+        laid = [(a, d, h + air) for a, d, h in laid]      # words (the first and the last cell came out shorter)
     from .compose import item_icons
     icons = item_icons([{"lead": p.get("lead", ""), "bullets": []} for p in pts]) if len(pts) <= 4 else []
     if not icons or not all(icons):
@@ -6241,6 +6245,8 @@ def a_executive_summary(ctx, s, sl, n):
             c0 = (y - gap / 2 if i else top - 0.06) + 0.04
             c1 = (y + rh + gap / 2 if i < len(laid) - 1 else y + rh) - 0.04
             _fill(sl, LEFT, c0, lx + lw - LEFT, c1 - c0, TC.BACKGROUND_2, f"ov_ClaimCell{i + 1}")
+        y += air / 2
+        rh -= air
         if icons[i] and not tracker:
             _icon(sl, icons[i], LEFT + cellx, y + 0.08, 0.42, re.sub(r"\*\*", "", pts[i].get("lead", ""))[:60])
         else:                                             # "01": the same mark as the section number on the slide
@@ -6261,6 +6267,8 @@ def a_executive_summary(ctx, s, sl, n):
             pb.text_frame.word_wrap = False
             _write(pb, [{"text": ("p. " if "-" not in refs[i] else "pp. ") + refs[i], "size": T["label"],
                          "numbers": False, "color": TC.ACCENT_6, "align": PP_ALIGN.RIGHT}])
+        y -= air / 2
+        rh += air
         if i < len(laid) - 1:
             r0 = dx if cellx else LEFT                    # beside the cells, the rule runs under the evidence only
             _rule(sl, r0, y + rh + gap / 2, (dx + dw + REF_W if mets else RIGHT) - r0, TC.ACCENT_5, 0.5,
@@ -7472,8 +7480,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
 
 def _labels_over_lines(shapes, order: list) -> list:
     """A label drawn over a line stays over it: a pill on a difference run or a CAGR arrow starts above the line it
-    sits on, so the sort by top put it under the line and LibreOffice struck "+25%" through (p3 battery). Each
-    shape with text moves to just after the last line drawn before it that it overlaps. The same for anything drawn on
+    sits on, so the sort by top put it under the line and LibreOffice struck "+25%" through (p3 battery). The same for anything drawn on
     a filled field: words whose box starts a hair above their field were sorted under it, and the page lost them."""
     E = 9144                                               # 0.01 in
 
@@ -7491,24 +7498,29 @@ def _labels_over_lines(shapes, order: list) -> list:
     fields = {i for i, sh in enumerate(shapes) if i not in lines and filled(sh)}
     if not lines and not fields:
         return order
-    order = list(order)
-    for j in reversed(range(len(shapes))):                 # last first: labels moved past one line keep their order
-        sh = shapes[j]
+    under = {}                                             # what each shape must stay in front of
+    for j, sh in enumerate(shapes):
         b = box(sh)
         if b is None:
             continue
+        area = (b[2] - b[0]) * (b[3] - b[1])
         text = sh.has_text_frame and sh.text_frame.text.strip() or lib[j] and j not in lines     # (or a dot on a rail)
-        under = [i for i in lines if text and i < j and (lb := box(shapes[i])) is not None
-                 and lb[0] <= b[2] and b[0] <= lb[2] and lb[1] <= b[3] and b[1] <= lb[3]]
-        under += [i for i in fields if i < j and (lb := box(shapes[i])) is not None
-                  and lb[0] + 2 < b[2] and b[0] + 2 < lb[2] and lb[1] + 2 < b[3] and b[1] + 2 < lb[3]]
-        if not under:
-            continue
-        last = max(order.index(i) for i in under)
-        if order.index(j) < last:
-            order.remove(j)
-            order.insert(last, j)                          # after the removal, `last` is just past that line
-    return order
+        for i in range(j):
+            lb = box(shapes[i]) if i in fields or i in lines and text else None
+            if lb is None:
+                continue
+            w, h = min(b[2], lb[2]) - max(b[0], lb[0]), min(b[3], lb[3]) - max(b[1], lb[1])
+            if i in lines and w >= 0 and h >= 0 or i in fields and w > 2 and h > 2 and w * h > 0.3 * area:
+                under.setdefault(j, set()).add(i)          # a small shape on a field, never the field on the shape
+    if not under:
+        return order
+    out, done, rest = [], set(), list(order)
+    while rest:                                            # the reading order, each shape waiting for what it lies on
+        q = next(q for q in rest if under.get(q, set()) <= done)   # (always found: a shape lies on earlier ones only)
+        rest.remove(q)
+        done.add(q)
+        out.append(q)
+    return out
 
 
 def _reading_order(prs) -> None:
