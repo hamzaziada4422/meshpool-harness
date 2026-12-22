@@ -16,7 +16,7 @@ from . import whitespace as WS
 
 SHORT = 0.4            # of the width of its block: a last word wider than this holds its line
 TITLE_SHORT = 0.3      # of a title's longest line: a last line under this reads as one that fell off
-EDGE = (1.0, 0.98, 0.96)       # programs set a line up to about 4% wider or narrower than measured: a break holds in all
+EDGE = (1.02, 1.0, 0.98, 0.96)       # programs set a line a little wider or narrower than measured: a break holds in all
 STEP, MOST = 0.03, 0.42        # inches a try narrows a block by, and the most of its width it may give up
 LEAST = 0.1            # inches of inset a filled box keeps when a word needs a little more room
 _SKIP = re.compile(r"(?i)^(?:source|foot|firm|slide ?n|slide number|date|ov_tag|ov_sectionno|stamp|ov_stamp|tracker|ov_tracker|logo|confid|"
@@ -155,7 +155,8 @@ def blocks(slide):
             continue
         tf = sh.text_frame
         base = _inherited(slide, sh) if title else {}
-        room = WS._emu(wide) - base.get("lIns", WS._emu(tf.margin_left)) - base.get("rIns", WS._emu(tf.margin_right))
+        oval = sh._element.find(f".//{qn('a:prstGeom')}[@prst='ellipse']") is not None      # its words keep to a square inside
+        room = WS._emu(wide) * (0.707 if oval else 1.0) - base.get("lIns", WS._emu(tf.margin_left)) - base.get("rIns", WS._emu(tf.margin_right))
         if room > 0.3 and not int(getattr(sh, "rotation", 0) or 0):
             yield sh, None, [(_words(p, faces, base), _indent(p)) for p in tf._txBody.findall(qn("a:p"))], room, title
 

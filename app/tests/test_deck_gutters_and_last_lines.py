@@ -236,3 +236,19 @@ def test_a_footer_says_confidential_only_when_the_master_does_not(page):
     tag.append(box._element)
     assert client_frame._once(words, lay) == "Harbor Ridge Capital"
     assert client_frame._once("Harbor Ridge Capital", lay) == "Harbor Ridge Capital"
+
+
+def test_words_in_a_circle_are_measured_in_the_room_a_circle_leaves(page):
+    sh = _note(page, "ov_Set1", 4, 1.6, 3.37, 3.37, "Know how it works")
+    sh._element.spPr.prstGeom.set("prst", "ellipse")
+    sh.text_frame.margin_left = sh.text_frame.margin_right = Inches(0.42)
+    assert _found(page, "S16_last") and last_line.settle(page) == 1 and not _found(page, "S16_last")
+
+
+def test_dates_under_an_owner_are_as_large_as_the_words_beside_them(tmp_path):
+    prs, _ = _build(tmp_path, {"archetype": "closing", "title": "Approve stage one", "steps": [
+        {"action": "Release the money", "detail": "Win-back in five countries and the sensor contract.", "owner": "Board", "timing": "December 2026"},
+        {"action": "Change the sales bonus", "detail": "Half of the bonus depends on service contracts.", "timing": "January 2027"},
+        {"action": "Open talks with two firms", "detail": "No binding offer before gate one.", "timing": "July 2027"}]})
+    size = {sh.name: sh.text_frame.paragraphs[0].runs[0].font.size.pt for sh in prs.slides[0].shapes if re.match(r"(Detail|When)\d", sh.name)}
+    assert len(set(size.values())) == 1, size
