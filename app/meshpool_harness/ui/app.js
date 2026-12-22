@@ -3844,7 +3844,7 @@ const PERM_STATE = {allowed: "perm_allowed", allowed_before: "perm_allowed_befor
 function permRows(ul, r) {
   if (!ul?.isConnected) return;
   const mac = r.platform === "darwin", st = x => PERM_STATE[x.state] ? T("settings." + PERM_STATE[x.state]) + " " : "";
-  ul.innerHTML = r.rows.map(x => `<li data-state="${esc(x.state || "")}"><span class="dot ${x.ok === true ? "" : "wait"}" style="margin-top:8px;${x.ok === true ? "background:var(--add)" : ""}"></span><span class="tg"><b>${esc(x.name)}</b><small>${esc(st(x) + x.why)}</small></span>${x.ok === true || !mac || x.state === "asking" ? "" : `<button class="btn" data-perm="${esc(x.id)}">${x.ok === false || x.id === "folders" ? T("settings.perm_allow") : T("settings.perm_open_settings")}</button>`}</li>`).join("");
+  ul.innerHTML = r.rows.map(x => `<li data-state="${esc(x.state || "")}"><span class="dot ${x.ok === true ? "" : "wait"}" style="margin-top:8px;${x.ok === true ? "background:var(--add)" : ""}"></span><span class="tg"><b>${esc(x.name)}</b><small>${esc(st(x) + x.why)}</small></span>${!mac || x.state === "asking" || (x.ok === true && x.state !== "allowed_before") ? "" : `<button class="btn" data-perm="${esc(x.id)}">${x.ok === true ? T("settings.perm_check_again") : x.ok === false || x.id === "folders" ? T("settings.perm_allow") : T("settings.perm_open_settings")}</button>`}</li>`).join("");
   $$("[data-perm]", ul).forEach(x => x.onclick = () => permAsk(ul, x.dataset.perm));
   clearTimeout(ul.permT);
   if (r.asking) ul.permT = setTimeout(() => ul.isConnected && permAsk(ul), 1500);

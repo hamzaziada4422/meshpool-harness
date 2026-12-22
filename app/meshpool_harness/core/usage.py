@@ -1005,6 +1005,8 @@ def absorb_bill(task: Task | None, session: dict, counted: int) -> dict:
     for r in task.poll() if task is not None else []:
         _add(t, r)
     if t["calls"]:
+        if session.get("cost") is None:      # a chat from before 0.0.52: its earlier calls were never priced
+            session["unpriced_calls"] = max(_n(session.get("unpriced_calls")), _n(session.get("calls")) - counted)
         session["cost"] = float(session.get("cost") or 0.0) + t["cost"]
         session["unpriced_calls"] = _n(session.get("unpriced_calls")) + t["unpriced_calls"]
         session["calls"] = _n(session.get("calls")) + max(0, t["calls"] - counted)

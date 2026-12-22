@@ -194,3 +194,21 @@ def test_the_page_says_not_asked_yet_and_follows_the_answer_after_allow(page):  
     page.wait_for_timeout(2200)
     assert len(polls) == 1, "it kept asking after the answer"
     assert page.errors == [], page.errors
+
+
+def test_a_remembered_yes_can_be_checked_again(page):  # noqa: F811
+    """Access taken away in System Settings later: the page only knows the last answer, so the row must offer to ask."""
+    asked = []
+
+    def perms(route, request):
+        one = json.loads(request.post_data or "{}").get("id")
+        asked.append(one) if one else None
+        out = _reply("denied", False) if asked else _reply("allowed_before", True)
+        route.fulfill(status=200, content_type="application/json", body=out)
+    page.route(re.compile(r"/api/permissions$"), perms)
+    page.evaluate("() => openSettings('permissions')")
+    page.wait_for_selector("#permRows li[data-state=allowed_before]")
+    assert page.inner_text("[data-perm=folders]") == "Check again"
+    page.click("[data-perm=folders]")
+    page.wait_for_selector("#permRows li[data-state=denied]:has-text('Not allowed yet.')")
+    assert asked == ["folders"] and page.inner_text("[data-perm=folders]") == "Allow"

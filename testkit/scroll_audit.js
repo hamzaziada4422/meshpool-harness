@@ -105,7 +105,7 @@ const SCROLL_ALL = async () => {   // every vertical scroller: scroll to the bot
       // every tab inside the section
       const tabs = await p.$$eval(".scrim [role=tab], .scrim .tabs button, .set-tabs button", els => els.map((e, i) => i));
       for (const i of tabs) {
-        try { await p.locator(".scrim [role=tab], .scrim .tabs button, .set-tabs button").nth(i).click({timeout: 2000}); } catch (e) { continue; }
+        try { await p.locator(".scrim [role=tab], .scrim .tabs button, .set-tabs button").nth(i).click({timeout: 2000}); } catch (e) { add(`settings ${s} tab ${i + 1}`, size, "tab-did-not-open", String(e.message).split("\n")[0]); continue; }
         await audit(`settings ${s} tab ${i + 1}`);
       }
     }

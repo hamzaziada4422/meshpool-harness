@@ -322,6 +322,7 @@
  "settings.perm_asking": "في انتظار ردك. جهاز Mac يسألك الآن.",
  "settings.perm_failed": "تعذر التحقق.",
  "settings.perm_allow": "السماح",
+ "settings.perm_check_again": "التحقق مجددا",
  "settings.perm_open_settings": "فتح الإعدادات",
  "settings.token_optional": "الرمز (اختياري)",
  "settings.token_or_api_key": "الرمز أو مفتاح API، إذا كان التطبيق يحتاج إليه",

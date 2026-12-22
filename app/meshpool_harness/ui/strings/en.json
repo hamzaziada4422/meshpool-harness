@@ -321,6 +321,7 @@
  "settings.perm_asking": "Waiting for your answer. Your Mac is asking you now.",
  "settings.perm_failed": "Could not check.",
  "settings.perm_allow": "Allow",
+ "settings.perm_check_again": "Check again",
  "settings.perm_open_settings": "Open settings",
  "settings.token_optional": "Token (optional)",
  "settings.token_or_api_key": "Token or API key, if the app needs one",

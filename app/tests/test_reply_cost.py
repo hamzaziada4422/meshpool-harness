@@ -146,3 +146,14 @@ def test_a_reply_without_a_cost_says_why_in_its_tooltip(page):  # noqa: F811
     assert "510.0k tokens, cost not measured" in got[0][0] and got[0][1].startswith("The cost is not known:"), got
     assert "$0.50 + 2 unpriced calls" in got[1][0] and got[1][1].startswith("Some calls have no price"), got
     assert got[2][1] == "", got
+
+
+def test_the_total_of_a_chat_from_before_prices_says_at_least(fake_acp, on_the_gateway):  # noqa: F811
+    """A chat 0.0.51 saved has 40 calls and no cost: one priced reply more is not what the whole chat cost."""
+    make, _, _ = fake_acp
+    a = _on(make, "glm-5.3")
+    a.usage = {k: v for k, v in a.usage.items() if k not in ("cost", "unpriced_calls")} | {"calls": 40}
+    _turn(a, "USAGE please")
+    assert a.usage["calls"] == 41 and a.usage["unpriced_calls"] == 40 and a.usage["cost"] > 0, a.usage
+    _turn(a, "USAGE again")
+    assert a.usage["calls"] == 42 and a.usage["unpriced_calls"] == 40, a.usage
