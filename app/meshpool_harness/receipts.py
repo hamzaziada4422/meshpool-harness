@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import re
 
-import json
 import os
 
 from meshpool_harness.hrouter import outcomes as OUT
@@ -52,18 +51,7 @@ def cost_of(tokens_in: int, tokens_cached: int, tokens_out: int) -> float | None
 
 def turns(chat_id: str) -> list[dict]:
     """The logged turns of one chat, oldest first. Mark rows (undo, retry, wrong) are not turns."""
-    out = []
-    try:
-        for line in OUT.path().read_text(encoding="utf-8").splitlines():
-            try:
-                r = json.loads(line)
-            except ValueError:
-                continue
-            if r.get("chat") == chat_id and "outcome" not in r:
-                out.append(r)
-    except OSError:
-        pass
-    return out
+    return OUT.rows(chat_id)
 
 
 def _harness_name(hid: str) -> str:

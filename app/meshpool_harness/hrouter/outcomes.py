@@ -23,6 +23,31 @@ def path() -> Path:
     return C.home() / "routing" / "outcomes.jsonl"
 
 
+def saved(chat: str | None = None, newest: int | None = None) -> list[dict]:
+    """The saved rows, oldest first: one chat's, or the newest ones. The file holds up to 20 MB and is asked for after
+    every turn, so only the lines that are wanted are parsed."""
+    try:
+        with path().open("rb") as f:
+            if newest:
+                size = f.seek(0, 2)
+                f.seek(max(0, size - newest * 1024))           # a row is about 400 bytes
+                if f.tell():
+                    f.readline()                               # the rest of a cut line
+            want = json.dumps(chat, ensure_ascii=False).encode() if chat is not None else b""
+            lines = [x for x in f if want in x]
+    except OSError:
+        return []
+    out = []
+    for line in lines[-newest:] if newest else lines:
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(r, dict) and (chat is None or r.get("chat") == chat):
+            out.append(r)
+    return out
+
+
 def _append(row: dict) -> None:
     p = path()
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -95,18 +120,7 @@ def mark(chat: str, outcome: str, turn: int | None = None) -> None:
 
 def rows(chat: str) -> list[dict]:
     """The logged turn rows (not marks) of one chat."""
-    out = []
-    try:
-        for line in path().read_text(encoding="utf-8").splitlines():
-            try:
-                r = json.loads(line)
-            except ValueError:
-                continue
-            if r.get("chat") == chat and "outcome" not in r:
-                out.append(r)
-    except OSError:
-        pass
-    return out
+    return [r for r in saved(chat=chat) if "outcome" not in r]
 
 
 def refit() -> dict:

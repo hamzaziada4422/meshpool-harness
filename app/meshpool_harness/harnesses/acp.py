@@ -302,11 +302,17 @@ NET_ENV = ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY", "https_proxy", 
            "PLAYWRIGHT_BROWSERS_PATH")
 
 
+# Not settings but marks of what runs right now: the turn whose checks are recorded, a pooled server's own busy file.
+# With the turn's mark in its config, the office server was a new process for every turn instead of one for all chats,
+# its tool list was saved again under a new name each time, and a later turn's checks went into the first one.
+RUN_MARKS = ("MH_CHECK_RUN", "MH_CHECK_CHAT", "MH_BUSY_KEY", "MH_BUSY_DIR", "MESHPOOL_RESOLVING_ENV")
+
+
 def passthrough_env() -> dict:
     """The network settings and Meshpool's own settings (MH_*, MESHPOOL_*) of this process, for a Meshpool server
     that an outside agent starts."""
     return {k: v for k, v in os.environ.items()
-            if v and (k in NET_ENV or k.startswith("MH_") or k.startswith("MESHPOOL_"))}
+            if v and k not in RUN_MARKS and (k in NET_ENV or k.startswith("MH_") or k.startswith("MESHPOOL_"))}
 
 
 def mcp_servers_for_acp(roots: list[str], chat: str = "") -> list[dict]:
@@ -385,7 +391,7 @@ def office_server(roots: list[str], edit_only: bool = False, chat: str = "") -> 
     if not os.environ.get("PYTHONPYCACHEPREFIX"):
         env["PYTHONDONTWRITEBYTECODE"] = "1"
     if chat:
-        env["MH_CHAT_ID"] = chat
+        env["MH_CHAT_ID"] = env["MH_CHECK_CHAT"] = chat          # its checks go to this chat's newest turn
         env["MESHPOOL_STOP_FILE"] = str(stop_file(chat))
         env["MESHPOOL_ASKED_FILE"] = str(asked_file(chat))
     return {"name": "meshpool-office", "command": sys.executable, "args": ["-m", "meshpool_harness.agent.office_mcp_server"],

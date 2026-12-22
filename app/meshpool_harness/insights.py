@@ -276,13 +276,7 @@ def load_chats(limit: int = 400) -> list[dict]:
 def _outcomes() -> list[dict]:
     try:
         from meshpool_harness.hrouter import outcomes as OUT
-        rows = []
-        for line in OUT.path().read_text(encoding="utf-8").splitlines():
-            try:
-                rows.append(json.loads(line))
-            except ValueError:
-                continue
-        return rows
+        return OUT.saved(newest=3000)                          # what is suggested follows how you work now
     except Exception:  # noqa: BLE001
         return []
 
