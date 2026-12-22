@@ -4949,7 +4949,7 @@ def a_cover(ctx, s, sl, n):
         sp = bg._element
         sp.getparent().remove(sp)
         sl.shapes._spTree.insert(2, sp)                    # behind everything else on the page
-    _fill(sl, x, ty - 0.32, 0.9, 0.06, TC.ACCENT_1, "CoverBar")
+    _fill(sl, x, ty - 0.32, span24(0, 1)[1], 0.06, TC.ACCENT_1, "CoverBar")
     t = sl.shapes.title
     edge_ = min((colx24(i) + CW for i in range(COLS) if colx24(i) + CW >= x + tw_ - 0.05), default=x + w)
     t.left, t.top, t.width, t.height = Inches(x), Inches(ty), Inches(edge_ - x), Inches(th)   # on a column edge (P7)
@@ -5076,7 +5076,10 @@ def _closing_rows(ctx, s, sl, n, steps, ww_of) -> bool:
                              (LEFT, BODY_Y, RIGHT - LEFT, bottom - BODY_Y), cols, icons=icons)
         if owned:
             size, w = min(16, cols.get("words") or PT.WORDS[cols["size"]]), cols["cw"] - 0.5
-            high = max(_need([{"text": u["foot"], "size": size, "bold": True}], w) for u in units)
+            two = any(_need_w(u["foot"], size, True) > 0.94 * w for u in units)      # too long for one line in one step: the
+            foot = lambda u: [{"text": t, "size": size, "bold": True, "numbers": False, "color": TC.TEXT_2}         # noqa: E731
+                              for t in (u["foot"].split(" · ") if two else [u["foot"]])]     # owner over the date in all
+            high = max(_need(foot(u), w) for u in units)
             y = BODY_Y + PT.columns_top(cols, bottom - BODY_Y) + cols["head"] + cols["body"] - 0.15 - high
             head = "Owner and timing" if all(st.get("owner") and st.get("timing") for st in steps) else \
                 "Owner" if any(st.get("owner") for st in steps) else "Timing"
@@ -5084,8 +5087,7 @@ def _closing_rows(ctx, s, sl, n, steps, ww_of) -> bool:
                 x = LEFT + j * (cols["cw"] + GUT) + 0.25
                 _write(_box(sl, x, y - 0.28, w, 0.26, f"role_subtitle_Head{len(head)}_{j + 1}", MSO_ANCHOR.BOTTOM),
                        [{"text": head, "size": 12, "numbers": False, "color": TC.TEXT_2}])
-                _write(_box(sl, x, y, w, high, f"When{j + 1}", MSO_ANCHOR.TOP),
-                       [{"text": u["foot"], "size": size, "bold": True, "numbers": False, "color": TC.TEXT_2}], ctx, n)
+                _write(_box(sl, x, y, w, high, f"When{j + 1}", MSO_ANCHOR.TOP), foot(u), ctx, n)
         return True
     if not plan or any(len(st.get("milestones") or []) > 3 for st in steps):
         return False
@@ -5394,7 +5396,7 @@ def a_exhibit_argument(ctx, s, sl, n):
         str(c_.get("kind") or "").lower() == "waterfall" and len(c_.get("categories") or []) >= 6)   # across: two
     a0, a1 = (16, 17) if wide else (13, 14)           # thirds of the page, the argument in the last third (p3
     lxx, lw = span24(0, a0 - 1)                       # battery: a half-width Mekko in its names and slivers)
-    split = colx24(a0) + 0.05
+    split = colx24(a0)
     panel = _fill(sl, split, TITLE_RULE_Y + 0.02, RIGHT - split, FOOT_RULE_Y - 0.08 - TITLE_RULE_Y,   # under the
                   TC.BACKGROUND_2, "ov_ArgumentPanel")   # white top; it ends at the right margin, with the title rule
                                                          # and the footer (blind MD review: a panel to the slide edge
@@ -7682,14 +7684,15 @@ def _labels_over_lines(shapes, order: list) -> list:
     if not lines and not fields:
         return order
     under = {}                                             # what each shape must stay in front of
+    boxes = [box(sh) for sh in shapes]                     # read once: a page of 300 shapes compares 45,000 pairs
     for j, sh in enumerate(shapes):
-        b = box(sh)
+        b = boxes[j]
         if b is None:
             continue
         area = (b[2] - b[0]) * (b[3] - b[1])
         text = sh.has_text_frame and sh.text_frame.text.strip() or lib[j] and j not in lines     # (or a dot on a rail)
         for i in range(j):
-            lb = box(shapes[i]) if i in fields or i in lines and text else None
+            lb = boxes[i] if i in fields or i in lines and text else None
             if lb is None:
                 continue
             w, h = min(b[2], lb[2]) - max(b[0], lb[0]), min(b[3], lb[3]) - max(b[1], lb[1])

@@ -3879,6 +3879,8 @@ def _level_feet(placed, look, bottom):
     tall = max(b[1] + b[3] for _j, b, _p in best) - top
     if bottom - top - tall <= BAND_MAX:
         return best
+    if any(p["type"] == "callout" and p.get("variant") != "conclusion" and len(p.get("bullets") or []) < 2 for _j, _b, p in best):
+        return best                                       # one remark is no band across the page
     under = _level_at(placed, look, bottom, stack=True)
     foot = max(b[1] + b[3] for _j, b, _p in under)
     return under if under is not placed and foot <= bottom + 0.01 and foot - top > tall + 0.2 else best
