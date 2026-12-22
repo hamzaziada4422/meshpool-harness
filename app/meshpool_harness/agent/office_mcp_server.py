@@ -810,19 +810,41 @@ def office_job_status(job_id: str):
 
 # ---------- Markdown -> .docx ------------------------------------------------------------------------------------
 
-def _runs(par, text: str):
-    for part in re.split(r"(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)", text):
+_LINK = r"\[[^\[\]]+\]\((?:https?://|mailto:)[^\s()]+(?:\([^\s()]*\)[^\s()]*)*\)"   # [words](address), one pair of brackets in it
+_MARKS = re.compile(rf"(\*\*[^*]+\*\*|{_LINK}|\*[^*]+\*|`[^`]+`)")
+
+
+def _link(par, text: str, url: str, bold: bool | None = None):
+    """A Word link on the words; "[terms](https://...)" was printed as typed."""
+    from docx.opc.constants import RELATIONSHIP_TYPE as RT
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import RGBColor
+    run = par.add_run(text.replace("*", "").replace("`", ""))
+    run.bold, run.font.underline, run.font.color.rgb = bold, True, RGBColor(0x05, 0x63, 0xC1)
+    link = OxmlElement("w:hyperlink")
+    link.set(qn("r:id"), par.part.relate_to(url, RT.HYPERLINK, is_external=True))
+    par._p.append(link)
+    link.append(run._r)
+
+
+def _runs(par, text: str, bold: bool | None = None):
+    for part in _MARKS.split(text):
         if not part:
             continue
-        if part.startswith("**") and part.endswith("**"):
-            par.add_run(part[2:-2]).bold = True
+        if part.startswith("**") and part.endswith("**") and len(part) > 4:
+            _runs(par, part[2:-2], True)
+        elif re.fullmatch(_LINK, part):
+            words, _, url = part[1:-1].partition("](")
+            _link(par, words, url, bold)
         elif part.startswith("`") and part.endswith("`"):
             r = par.add_run(part[1:-1])
-            r.font.name = "Consolas"
+            r.bold, r.font.name = bold, "Consolas"
         elif part.startswith("*") and part.endswith("*") and len(part) > 2:
-            par.add_run(part[1:-1]).italic = True
+            r = par.add_run(part[1:-1])
+            r.bold, r.italic = bold, True
         else:
-            par.add_run(part)
+            par.add_run(part).bold = bold
 
 
 _CTRL = re.compile(r"[\x00-\x08\x0b\x0e-\x1f]")
@@ -1386,7 +1408,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
             if why:
                 left_out.append(why)
         elif m := re.match(r"^(#{1,6})\s+(.*)", s):
-            doc.add_heading(m.group(2).strip(), level=min(len(m.group(1)), 4))
+            _runs(doc.add_heading("", level=min(len(m.group(1)), 4)), m.group(2).strip())
         elif DS and (h := DS.bold_heading(s)):          # a line that is only a bold label: a Heading 2, not Normal
             doc.add_heading(h, level=2)
         elif m := re.match(r"^(?:[-*+]|[\u2022\u00b7\u25aa\u25e6\u2023])\s+(.*)", s):   # typed bullets too ("• ")
