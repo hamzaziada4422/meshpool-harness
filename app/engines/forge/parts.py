@@ -1217,11 +1217,12 @@ def step_columns_plan(units, w, h, icons=None) -> dict | None:
     fz = next((z for z in range(NUMBER_PT, 19, -4) if all(_mark_w(t, z) <= cw - 0.7 for t in marks)), 20)
     said_h = fz * 1.2 / 72 + (0.3 if any((u.get("figure") or {}).get("label") for u in units) else 0) + (0.3 if any(u.get("figure") and u.get("when") for u in units) else 0)
     top = max(1.4, said_h / (SP.HOLLOW + 0.02)) if marks else 1.8 * MARK[1]      # a head of one line of words is low
-    loose = 2 * max(0.1, R.BODY_B - 7.02 + SP.FILL_GAP * 5.57 - 0.03)     # S1 as the audit
-    # measures it (whitespace's body, 1.45 to 7.02 in); the columns stand in the middle of the box
+    # S1 as the audit measures it (whitespace's body, 1.45 to 7.02 in); the columns stand in the middle of a box that
+    # may itself end above the body's foot
+    loose = max(0.1, 2 * (R.BODY_B - 7.02 + SP.FILL_GAP * 5.57 - 0.03) - max(0.0, R.BODY_B - R.BODY_Y - h))
     best = None
     for z in (28, 20, 16):
-        if any(sum(len(_txt(b).split()) for b in u["bullets"]) >= SP.MEASURE_WORDS for u in units) and \
+        if any(sum(len(t.split()) for t in (u["head"], *map(_txt, u["bullets"]))) >= SP.MEASURE_WORDS for u in units) and \
                 tw * 72 / (0.48 * WORDS[z]) < SP.MEASURE_MIN:
             continue                                       # a line of two or three words is no line to read (S3)
         if any(R._need([{"text": u["head"], "size": z, "bold": True}], tw) > 2.3 * z * 1.2 / 72 + 0.05

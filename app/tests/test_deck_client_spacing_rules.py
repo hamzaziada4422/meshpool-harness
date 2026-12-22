@@ -385,3 +385,16 @@ def test_two_next_steps_say_who_and_when_under_their_own_words(tmp_path):
     at = {sh.name: sh.text_frame.text for sh in prs.slides[0].shapes if sh.has_text_frame}
     assert found == [[]] and at["When1"] == "Board · 31 March 2027" and at["When2"] == "Deal lead · 31 January 2027"
     assert list(at.values()).count("Owner and timing") == 2
+
+
+def test_phases_with_a_date_and_three_points_keep_a_line_length_and_reach_the_foot(tmp_path):
+    """Four phases of three points: 23 characters a line in low columns with a sixth of the page empty under them."""
+    steps = [{"title": t, "when": w, "bullets": b} for t, w, b in (
+        ("Prepare", "Q1-Q2 2027", ["Common chart of accounts", "Data rules agreed", "Gate: design signed"]),
+        ("Wave 1", "Q2-Q3 2027", ["Two countries, 120 users", "Two trial month-ends", "Gate: books close in 6 days"]),
+        ("Wave 2", "Q4 2027-Q1 2028", ["Three countries, 310 users", "Plant interfaces", "Gate: no critical fault for 30 days"]),
+        ("Wave 3", "Q1-Q2 2028", ["Six countries, 210 users", "Old systems off", "Gate: 99% of data matched"]))]
+    prs, found = _build(tmp_path, {"archetype": "grid", "layout": "full", "title": "Each phase ends with a gate the committee signs",
+                                   "parts": [{"type": "process", "steps": steps}], "takeaway": {"text": ""}})
+    text = " ".join(sh.text_frame.text for sh in prs.slides[0].shapes if sh.has_text_frame)
+    assert found == [[]] and all(b in text for st in steps for b in (*st["bullets"], st["when"]))
