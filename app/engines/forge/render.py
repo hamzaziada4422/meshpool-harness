@@ -4607,7 +4607,8 @@ def _stats(ctx, sl, n, c, x, y, w, h):
     y += (h - rh * k) / 2                                   # a short stack sits centred, not stranded at the top
     big = rh >= 1.25
     vsize, lsize = (40, 16) if big else (28, 14)
-    vw = 2.6 if big else 1.9
+    from .parts import _head_w                              # a figure never breaks from its unit ("98M / requests")
+    vw = min(w / 2, max([2.6 if big else 1.9] + [_head_w(it["value"], vsize) * 1.1 + 0.25 for it in items]))
     for i, it in enumerate(items):
         yy = y + i * rh
         _write(_box(sl, x, yy + 0.02, vw, rh - 0.1, f"role_subtitle_Stat{i + 1}", MSO_ANCHOR.MIDDLE),

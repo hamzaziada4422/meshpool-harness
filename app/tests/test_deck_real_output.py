@@ -343,3 +343,17 @@ def test_a_changed_slide_keeps_the_photo_the_deck_was_built_with(tmp_path):
     _photo(run / "tower.jpg", (300, 400))
     P.use_pictures(now, run)
     assert P.picture_file({"path": "tower.jpg"}) == now / "tower.jpg" and "tower.jpg" in P.picture_help()
+
+
+def test_a_figure_stays_on_one_line_with_its_unit(tmp_path):
+    """"98M" and "requests" stood on two lines, in a column of a fixed width."""
+    from engines.forge import parts as P
+    sh = _slide(tmp_path, {"archetype": "bar_takeaway", "title": "One bar dwarfs the rest", "subtitle": "**Requests**, number",
+                           "chart": {"kind": "bar", "categories": ["Main site", "Mobile", "Partner", "Test"], "unit": "requests",
+                                     "series": [{"name": "Requests", "values": [98000000, 120000, 4300, 7]}]},
+                           "takeaway": {"text": "**99.9% of requests hit the main site**"}, "bullets": []})
+    figs = [x for x in sh if "_Stat" in x.name and "requests" in x.text_frame.text]
+    assert len(figs) == 4
+    for x in figs:
+        size = x.text_frame.paragraphs[0].runs[0].font.size.pt
+        assert P._head_w(x.text_frame.text, size) < x.width / 914400 - 0.1, x.text_frame.text
