@@ -1329,8 +1329,57 @@ function stashChat(cur) {
   CACHE.delete(cur.id); CACHE.set(cur.id, {log: cur.log.slice(), total: cur.total, next: cur.next || 0, epoch: cur.epoch, view, turn: cur.turn});
   while (CACHE.size > 6) CACHE.delete(CACHE.keys().next().value);
 }
+/* The reader's place in a chat, kept while the app is open (0.0.52): leaving a chat remembers what was at the top of the
+   view, and opening it again puts that back. Held as an item (the user's Nth message, then the Kth item after it) and how
+   far into it, never as pixels: older items are guesses until they are near the screen, and a chat may have grown while
+   nobody looked. A reader at the end has no place to keep: that chat opens at the latest message, as one never opened. */
+const PLACE = new Map(), isItem = n => n.nodeType === 1 && n.matches(".msg-user, .msg-ai, details.work");
+function chatItems(box, out = []) {              // every item in order, those in parked blocks too
+  for (const n of PARKED.get(box)?.kids || box.childNodes) { if (n.classList?.contains("hist")) chatItems(n, out); else if (isItem(n)) out.push(n); }
+  return out;
+}
+function keepPlace(cur) {
+  const conv = $("#conv"), col = $("#col"); if (cur.stage || !conv || !col) return;      // still being drawn: the place it has stands
+  const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
+  // the scroll event comes a frame later: a move up just made counts, text that just grew under a reader at the end does not
+  if (gap < 8 || S.pinned && !(gap >= 80 && conv.scrollTop < S.convTop - 2)) { PLACE.set(cur.id, null); return; }
+  const box = conv.getBoundingClientRect(), top = box.top;
+  // What is drawn at the top edge, asked first: after a long drag of the scroll bar WebKit's layout can be some screens
+  // away from what it shows. The layout answers when nothing is drawn there yet, or a dialog covers the chat.
+  let at = null;
+  for (let y = 1; y < conv.clientHeight && !at; y += 8) {
+    const under = document.elementsFromPoint(box.left + box.width / 2, top + y); if (under.some(n => PARKED.has(n))) break;
+    at = under.find(n => isItem(n) && (n.parentElement === col || n.parentElement.classList.contains("hist")));
+  }
+  if (!at) for (at = col; at === col || at?.classList.contains("hist");) {
+    unparkBlock(at);                               // a jump lands on a parked block before its elements are back
+    const ns = [...at.children].filter(n => n.classList.contains("hist") || isItem(n));
+    at = ns.find(n => n.getBoundingClientRect().bottom > top) || ns[ns.length - 1];
+  }
+  if (!at) return;
+  const items = chatItems(col), i = items.indexOf(at), us = items.slice(0, i + 1).filter(n => n.classList.contains("msg-user"));
+  PLACE.set(cur.id, {u: us.length, k: us.length ? i - items.indexOf(us[us.length - 1]) : i, off: top - at.getBoundingClientRect().top});
+}
+// Puts the kept place at the top of the view. Answers with the function that does it, to be called again as the sizes
+// near it turn real, or null when there is no place (or no such item any more).
+function toPlace(cur) {
+  const p = cur.place, conv = $("#conv"), col = $("#col"); if (!p) return null;
+  const items = chatItems(col), us = items.filter(n => n.classList.contains("msg-user")); if (us.length < p.u) return null;
+  const from = p.u ? items.indexOf(us[p.u - 1]) : 0, end = us[p.u] ? items.indexOf(us[p.u]) : items.length;
+  const i = Math.min(from + p.k, end - 1), el = items[i]; if (!el) return null;
+  // WebKit (the macOS window) keeps a block inside a skipped block at a stale size, some 1000 px for 13,800, until its
+  // height is asked for: the column came out a sixth as long and the place was cut off at its end.
+  const real = () => { for (const h of $$(".hist", col)) void h.offsetHeight; }; real();
+  // what is about to be on screen gets its real size before the first paint, as the newest items do (.settle in app.css)
+  for (const n of items.slice(Math.max(0, i - 6), i + 12)) for (let x = n; x && x !== col; x = x.parentElement) x.classList.add("near");
+  const go = () => { real(); conv.scrollTop += el.getBoundingClientRect().top - conv.getBoundingClientRect().top + Math.min(p.off, el.offsetHeight); S.convTop = conv.scrollTop; };
+  S.pinned = false; S.userScrollAt = 0; go();
+  if ($(".appr:not(.done), .qcard:not(.done)", col)) answerWaiting();
+  return go;
+}
 function leaveChat(cur) {
   if (!cur) return;
+  keepPlace(cur);
   clearTimeout(cur.pollT); stopStream(cur); clearTimeout(cur.sseT);
   stashChat(cur); EASE.clear(); if (typeof closePreview === "function") closePreview(true);
 }
@@ -1350,10 +1399,15 @@ function commitStage(cur) {
   // in six stayed at the top (UX audit 0.0.18). The newest items get their real size before the first paint (.settle
   // in app.css), and scroll events until the second frame never unpin.
   col.classList.add("settle"); S.settling = true;
-  S.pinned = true; scrollConv(true);
-  if (cur.live) easeStart(cur.live);
   const find = cur.find; cur.find = "";
-  requestAnimationFrame(() => requestAnimationFrame(() => { col.classList.remove("settle"); S.settling = false; if (find && S.cur === cur) findInChat(find); else if (S.pinned) scrollConv(); }));
+  const place = find ? null : toPlace(cur), still = () => { if (place && S.cur === cur && !S.pinned && !S.userScrollAt) place(); };
+  S.placing = still;                              // sizes that turn real within a frame are answered before it is painted (setupScroll)
+  if (!place) scrollConv(true);
+  if (cur.live) easeStart(cur.live);
+  requestAnimationFrame(() => { still(); requestAnimationFrame(() => {
+    still(); col.classList.remove("settle"); $$(".near", col).forEach(n => n.classList.remove("near")); still(); S.settling = false; if (S.placing === still) S.placing = null;
+    if (find && S.cur === cur) findInChat(find); else if (S.pinned) scrollConv();
+  }); });
 }
 // Coming from a search: scroll to the first message that holds the words and mark the match for a moment.
 function findInChat(q) {
@@ -1462,7 +1516,7 @@ function openThread(id, fresh, find) {
   const hit = !fresh && CACHE.get(id);
   S.cur = {id, total: 0, view: fresh ? {id, state: "starting", harness: {id: S.draft.harness}, model: S.draft.model || S.models?.default, mode: S.draft.mode || defaultMode(), events: []} : null, epoch: -1, groups: null, live: null, tools: {}, pollT: null, turn: 0, log: [], q: [], find: find || ""};
   if (!fresh && known) S.cur.view = {id, title: known.title, state: known.state, kind: known.kind, workdir: known.workdir, scratch: known.scratch, project_id: known.project_id || "", pinned: known.pinned, harness: harness(known.harness), events: [], prefill: true};
-  const cur = S.cur;
+  const cur = S.cur; cur.place = !fresh && PLACE.get(id) || null;
   S.pinned = true; setWorking(null);
   window.renderGoal010?.(cur);                         // the other chat's goal card goes; this one's comes with its view
   closePop();
@@ -1545,7 +1599,8 @@ function ingest(cur, v) {
   if ("goal_state" in v) window.renderGoal010?.(cur);   // goal mode: the card above the thread (goal.js)
   renderTrust(cur);
   if (first && S.panel) renderPanel();
-  if (first) scrollConv(true);
+  if (first && S.pinned) scrollConv(true);
+  if (!cur.stage) cur.place = null;                          // used: a chat rebuilt later (undo, rewind) opens at its end
   if (!cur.ready) setTimeout(() => { if (S.cur === cur && !cur.stage) cur.ready = true; }, 50);
   if (prevState && prevState !== v.state && S.panel === "session") S.spTick?.();     // 4 s while it works, 15 s while idle
   if (prevState && prevState !== v.state && !busy) { loadThreads(); renderBranch(true); if (S.panel === "diff") renderPanel(); }
@@ -1914,7 +1969,7 @@ function setupScroll() {
     if (!col.style.minHeight && h < hold.h - 1 && S.pinned && S.cur?.busy && !S.settling) { col.style.minHeight = hold.h + "px"; recheck(); return; }
     if (!col.style.minHeight) hold.h = h;
   };
-  if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (S.view !== "chat" || !S.cur) { jd.hidden = true; return; } keep(); if (S.pinned) { conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; } else { const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight; jd.hidden = gap < 160; } }); ro.observe(col); ro.observe(conv); }
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (S.view !== "chat" || !S.cur) { jd.hidden = true; return; } keep(); if (S.pinned) { conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; } else { S.placing?.(); const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight; jd.hidden = gap < 160; } }); ro.observe(col); ro.observe(conv); }
   steadyHistory(conv, col);
   wakeFrame();
 }
