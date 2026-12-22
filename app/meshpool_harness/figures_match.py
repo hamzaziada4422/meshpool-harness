@@ -284,6 +284,8 @@ def empty_series(docs: list[Path]) -> list[dict]:
                     for plot in sh.chart.plots:
                         for s in plot.series:
                             seen += 1
+                            if str(s.name or "").endswith(("(below zero)", " below zero")):
+                                continue                    # a waterfall's part under zero: empty when nothing falls there
                             if not [v for v in s.values if isinstance(v, (int, float))]:
                                 off.append(f"the chart on slide {i} has a series with no values"
                                            + (f" ({s.name})" if getattr(s, "name", "") else ""))
