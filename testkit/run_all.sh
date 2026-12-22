@@ -9,7 +9,7 @@ set -u
 [ $# -ge 2 ] || { echo "Usage: testkit/run_all.sh QA_DIR PYTHON" >&2; exit 2; }
 mkdir -p "$1"; Q="$(cd "$1" && pwd)"; PY="$2"; R="$(cd "$(dirname "$0")/.." && pwd -P)"
 OUT="$Q/run-$(date +%H%M%S)"; mkdir -p "$OUT/ui"
-SUITES="e2e_full journeys ui_crawl about intr modes v24 midrun crawl_all stop_check jitter scroll_chromium scroll_webkit update_flow"
+SUITES="e2e_full journeys ui_crawl about intr modes v24 midrun crawl_all stop_check jitter scroll_chromium scroll_webkit smooth update_flow"
 die() { echo "run_all: $*" >&2; exit 2; }
 
 . "$R/testkit/no_paid_calls.sh"        # accounts out of the environment, and no way to any address but this computer
@@ -147,5 +147,6 @@ suite stop_check "$PY" stop_check.py /tmp/proj1
 suite jitter $NODE jitter.js 8799 /tmp/proj2 "$OUT"/jp{1..6}
 suite scroll_chromium $NODE scroll_audit.js 8796 "$OUT/scroll_chromium.json"
 suite scroll_webkit env ENGINE=webkit $NODE scroll_audit.js 8796 "$OUT/scroll_webkit.json"
+suite smooth $NODE smooth_audit.js 8796 "$OUT/smooth.json"
 suite update_flow env PLAYWRIGHT_BROWSERS_PATH="$NODE_PW" bash update_flow.sh "$OUT/update" "$PY"
 "$PY" run_summary.py "$OUT" $SUITES

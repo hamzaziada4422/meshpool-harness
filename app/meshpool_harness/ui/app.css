@@ -847,6 +847,8 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .conv{overflow-anchor:none}   /* the page keeps the line being read itself: steadyHistory in app.js */
 .col{transition:opacity var(--t-menu) var(--ease)}
 .col.loading{opacity:.55;transition-delay:.12s}
+.app.arriving .topbar,.app.arriving .composer-wrap{opacity:0}
+.app.arriving .col.loading{opacity:1}
 .mdh{display:flow-root}
 .msg-ai.rv{overflow:hidden}
 /* entrances in the transcript fade only: no travel, no overshoot */
@@ -1147,8 +1149,10 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pvth{width:72px;height:auto;min-height:72px}
 
 
-/* long chats: off-screen messages skip layout and paint; mixed-direction text aligns per paragraph */
-#col > .msg-ai, #col > .msg-user, #col > details.work, .hist > .msg-ai, .hist > .msg-user, .hist > details.work { content-visibility: auto; contain-intrinsic-size: auto 96px; }
+/* Long chats. Each message is laid out at its real size: until 0.0.52 those off screen counted as 96 px guesses, and each
+   that came near on the way up moved the text being read, by up to 480 px in WebKit, the engine of the Mac window. What
+   is far away is skipped a block at a time (.hist), and a block's height is measured, never guessed. */
+#col > .msg-ai, #col > .msg-user, #col > details.work, .hist > .msg-ai, .hist > .msg-user, .hist > details.work { contain: layout style paint; }
 /* older items in blocks of about 100 (foldHistory in app.js): skipped as one while off screen. A block ends before a
    message of the user, whose top margin is the larger one, so the last item's bottom margin is dropped. */
 .hist { content-visibility: auto; contain-intrinsic-size: auto 2000px; }

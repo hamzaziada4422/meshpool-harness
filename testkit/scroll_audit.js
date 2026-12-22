@@ -103,7 +103,8 @@ const SCROLL_ALL = async () => {   // every vertical scroller: scroll to the bot
       try { await p.evaluate(k => openSettings(k), s); } catch (e) { add("settings " + s, size, "error", e.message); continue; }
       await audit("settings " + s);
       // every tab inside the section
-      const tabs = await p.$$eval(".scrim [role=tab], .scrim .tabs button, .set-tabs button", els => els.map((e, i) => i));
+      // a section with one tab does not show it; with more, every one of them must be there to click
+      const tabs = await p.$$eval(".scrim [role=tab], .scrim .tabs button, .set-tabs button", els => els.length === 1 && !els[0].getClientRects().length ? [] : els.map((e, i) => i));
       for (const i of tabs) {
         try { await p.locator(".scrim [role=tab], .scrim .tabs button, .set-tabs button").nth(i).click({timeout: 2000}); } catch (e) { add(`settings ${s} tab ${i + 1}`, size, "tab-did-not-open", String(e.message).split("\n")[0]); continue; }
         await audit(`settings ${s} tab ${i + 1}`);
@@ -166,13 +167,31 @@ const SCROLL_ALL = async () => {   // every vertical scroller: scroll to the bot
     if (!/^Step 0\b/.test(st.firstText || "")) add("long chat", "1280x800", "scroll", `scrolling to the very top does not reach the first message (top shows "${st.firstText}")`);
     if (!st.midHeld) add("long chat", "1280x800", "scroll", "scroll position jumped while idle in the middle of the chat");
   }
+  // Up in steps, as a wheel does: what was on screen must have moved by exactly the step, in every frame. In WebKit, the
+  // engine of the Mac window, 37 of 60 steps wobbled and 14 ended up to 480 px off before 0.0.52.
+  const wobble = await p.evaluate(async () => {
+    const c = document.querySelector("#conv"), r = c.getBoundingClientRect(), raf = () => new Promise(f => requestAnimationFrame(() => f())), bad = [];
+    for (let k = 0; k < 60 && c.scrollTop > 500; k++) {
+      const was = [...document.querySelectorAll("#col .msg-ai, #col .msg-user, #col details.work")].map(e => [e, e.getBoundingClientRect()]).filter(([, b]) => b.height && b.top >= r.top && b.bottom <= r.bottom);
+      c.scrollTop -= 400; let worst = 0;
+      for (let i = 0; i < 5; i++) { await raf(); for (const [e, b] of was) worst = Math.max(worst, Math.abs(e.getBoundingClientRect().bottom - b.bottom - 400)); }
+      if (worst > 3) bad.push(Math.round(worst));
+    }
+    return bad; });
+  console.log("STEPS off", JSON.stringify(wobble));
+  if (wobble.length) add("long chat", "1280x800", "scroll", `${wobble.length} of 60 steps up moved the text by another amount than the step, by up to ${Math.max(...wobble)} px`);
   // switch away and back: is the position kept?
-  const pos = await p.evaluate(() => document.querySelector("#conv").scrollTop);
+  // Kept means: the same message at the same height on screen. The scroll number itself changes when items above it, until
+  // then a guess, get their real height, so it says nothing about what the reader sees.
+  const reading = () => p.evaluate(() => { const c = document.querySelector("#conv"); if (!c) return null; const r = c.getBoundingClientRect();
+    for (let y = r.top + 20; y < r.bottom; y += 10) { const e = document.elementFromPoint(r.left + r.width / 2, y)?.closest(".msg-ai,.msg-user"); if (e) return {text: e.textContent.trim().slice(0, 60), y: Math.round(e.getBoundingClientRect().top)}; }
+    return null; });
+  const pos = await reading();
   await p.evaluate(() => goPage("projects")); await p.waitForTimeout(800);
   await p.goBack().catch(() => {}); await p.waitForTimeout(2500);
-  const pos2 = await p.evaluate(() => document.querySelector("#conv")?.scrollTop);
-  console.log("BACK pos", pos, pos2);
-  if (pos2 === undefined || Math.abs(pos2 - pos) > 200) add("long chat", "1280x800", "scroll", `leaving the chat and pressing Back does not keep the reading position (${pos} px before, ${pos2} px after)`);
+  const pos2 = await reading();
+  console.log("BACK pos", JSON.stringify(pos), JSON.stringify(pos2));
+  if (!pos || !pos2 || pos2.text !== pos.text || Math.abs(pos2.y - pos.y) > 10) add("long chat", "1280x800", "scroll", `leaving the chat and pressing Back does not keep the reading position (${JSON.stringify(pos)} before, ${JSON.stringify(pos2)} after)`);
   await b.close();
   fs.writeFileSync(outFile, JSON.stringify({findings, side, longchat: st, openMs, back: [pos, pos2]}, null, 1));
   console.log("DONE", findings.length, "findings");

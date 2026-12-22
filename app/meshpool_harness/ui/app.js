@@ -1320,7 +1320,7 @@ function newThread(opt) {
   S.draft.project = typeof opt === "string" ? opt : where.project;
   S.draft.pid = where.pid; S.draft.incognito = false; S.draft.exclude = [];
   { const i = $("#input"); if (i && !(opt && typeof opt === "object")) { i.value = ""; i.style.height = "auto"; } }
-  S.cur = null; S.attachments = []; renderAttach(); setWorking(null); $("#col").classList.remove("loading");
+  S.cur = null; S.attachments = []; renderAttach(); setWorking(null); $("#col").classList.remove("loading"); arrived();
   window.renderGoal010?.(null);                        // a new chat has no goal card
   S.draft.harness = modeHarness(); S.draft.mode = "";
   renderTop(); renderBar(); renderHero(); renderSide(); renderPanel();
@@ -1399,20 +1399,33 @@ function toPlace(cur) {
   return go;
 }
 function leaveChat(cur) {
+  arrived();
   if (!cur) return;
   keepPlace(cur);
   clearTimeout(cur.pollT); stopStream(cur); clearTimeout(cur.sseT);
   stashChat(cur); EASE.clear(); if (typeof closePreview === "function") closePreview(true);
 }
+/* From a page, a project or the start screen to a chat that takes a moment to draw (0.0.52): what is being left stays as it
+   was, whole, and the chat replaces it in one step. Its header and message box used to come first, around the old page.
+   A chat that takes longer (a slow computer) shows its frame, empty, rather than hold the page being left. */
+const ARRIVE_MS = 4000; let arriveT = 0;
+function arrive(cur, from) {
+  if (from === "chat") return;
+  if (from === "home") { $("#col")?.replaceChildren(); return; }
+  $("#app").classList.add("arriving"); clearTimeout(arriveT);
+  arriveT = setTimeout(() => { if (S.cur === cur && cur.stage) $("#col")?.replaceChildren(); arrived(); }, ARRIVE_MS);
+}
+function arrived() { clearTimeout(arriveT); $("#app")?.classList.remove("arriving"); }
 function beginStage(cur) {                       // the next events build a detached list; commitStage swaps it in
   cur.stage = document.createElement("div"); cur.group = null; cur.live = null; cur.liveText = ""; cur.held = null; cur.thought = null; cur.plan = null; cur.planEv = null; cur.mcpNote = null; cur.route = null; cur.subs = null; cur.tools = {}; cur.q = []; cur.ready = false;
   $("#col")?.classList.add("loading");
 }
 function commitStage(cur) {
   const st = cur.stage; if (!st) return;
-  cur.stage = null; EASE.clear();
+  cur.stage = null; EASE.clear(); arrived();
   const col = $("#col"); col.replaceChildren(...st.childNodes); col.classList.remove("loading");
   for (const n of col.children) n.classList.remove("enter");
+  for (const w of $$(".hist[data-unwatched]", col)) { delete w.dataset.unwatched; parkWatch(w); }      // folded before it was shown (foldStage)
   foldHistory(col);
   // Items are drawn only near the screen (content-visibility), and until then count as 96 px guesses: the column was
   // scrolled to the end of the guesses, painted its top or middle for a frame, then jumped down. The scroll event of
@@ -1494,22 +1507,70 @@ function unparkAll() {
   for (const w of document.querySelectorAll("#col .hist[data-parked]")) unparkBlock(w);
   clearTimeout(unparkAll.t); unparkAll.t = setTimeout(parkSweep, 8000);      // a search, then a rest: the far blocks close again
 }
-function foldHistory(col) {
-  if (!col || col.childElementCount < FOLD_AT) return 0;
-  const kids = []; for (const n of col.children) if (!n.classList.contains("hist") && n.id !== "trustBar") kids.push(n);
-  if (kids.length < FOLD_AT) return 0;
+function foldSpans(kids) {                       // where the blocks begin and end
   const limit = kids.length - FOLD_KEEP, spans = [];
   for (let a = 0, i = 1; i <= limit; i++) {
     const n = i - a;
     if ((n >= FOLD_SIZE && kids[i].classList.contains("msg-user")) || n >= FOLD_SIZE * 3) { spans.push([a, i]); a = i; }
   }
+  return spans;
+}
+const unfolded = col => [...col.children].filter(n => !n.classList.contains("hist") && n.id !== "trustBar");
+function foldBlock(nodes) {
+  const w = document.createElement("div"); w.className = "hist"; w.style.cssText = "content-visibility:visible;contain:layout";
+  for (const n of nodes) { n.classList.remove("enter"); w.appendChild(n); }
+  return w;
+}
+/* The same for a chat that is not shown yet (0.0.52): each block is laid out by itself in a hidden box as wide as the
+   column, with room for clicks between them. The whole history measured at once held the window for most of a second. */
+async function foldStage(st, live) {
+  const col = $("#col"), conv = $("#conv"), kids = unfolded(st); if (!col || !conv || kids.length < FOLD_AT) return;
+  const cs = getComputedStyle(col), host = document.createElement("div"), made = []; let h = 0;
+  host.className = "col"; host.setAttribute("aria-hidden", "true"); host.inert = true;
+  host.style.cssText = `position:absolute;visibility:hidden;top:0;height:0;overflow:hidden;box-sizing:content-box;padding:0;margin:0;max-width:none;width:${col.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)}px`;
+  conv.appendChild(host);
+  try {
+    for (const [a, b] of foldSpans(kids)) {
+      const w = foldBlock(kids.slice(a, b)); host.appendChild(w);
+      const x = w.offsetHeight; h += x; w.style.cssText = `contain-intrinsic-size:auto ${x}px`; w.dataset.unwatched = "1"; made.push(w);
+      await breathe(); if (!live()) return;
+    }
+    if (!made.length) return;
+    const outer = document.createElement("div"); outer.className = "hist histo"; outer.dataset.h = String(h); outer.style.cssText = `contain-intrinsic-size:auto ${h}px`;
+    outer.append(...made); st.prepend(outer);
+  } finally { host.remove(); }
+}
+// The window got another width: every block has another height. Each is measured again, a block at a time, before it is
+// scrolled to; one above the screen moves the scroll by the difference.
+let foldW = 0, foldT = 0;
+function foldResized(conv) {
+  const w = conv.clientWidth; if (!w || w === foldW) return;
+  const first = !foldW; foldW = w; if (first) return;
+  clearTimeout(foldT); foldT = setTimeout(async () => {
+    const outer = $("#col > .histo"); if (!outer) return;
+    outer.style.contain = "layout"; outer.style.contentVisibility = "visible";
+    for (const b of [...outer.children].reverse()) {
+      if (foldW !== w || !b.isConnected) return;
+      const top = conv.getBoundingClientRect().top, was = b.offsetHeight, above = b.getBoundingClientRect().bottom <= top;
+      const p = PARKED.get(b); if (p) { PARKED.delete(b); delete b.dataset.parked; b.replaceChildren(...p.kids); b.style.height = ""; }
+      b.style.contain = "layout"; b.style.contentVisibility = "visible"; const d = b.offsetHeight - was;
+      if (above && d) { conv.scrollTop += d; S.convTop = conv.scrollTop; }
+      await new Promise(f => requestAnimationFrame(() => f())); await breathe();        // painted once at this size: the browser keeps it
+      b.style.contentVisibility = b.style.contain = "";
+    }
+    outer.style.contentVisibility = outer.style.contain = ""; parkSweep();
+  }, 250);
+}
+function foldHistory(col) {
+  if (!col || col.childElementCount < FOLD_AT) return 0;
+  const kids = unfolded(col);
+  if (kids.length < FOLD_AT) return 0;
+  const spans = foldSpans(kids);
   if (!spans.length) return 0;
   const conv = $("#conv"), fromEnd = conv ? conv.scrollHeight - conv.scrollTop : 0, made = [];
   for (const [a, b] of spans) {
-    const w = document.createElement("div"); w.className = "hist"; w.style.cssText = "content-visibility:visible;contain:layout";
-    col.insertBefore(w, kids[a]);
-    for (const n of kids.slice(a, b)) { n.classList.remove("enter"); w.appendChild(n); }
-    made.push(w);
+    const at = document.createComment(""); kids[a].before(at);
+    const w = foldBlock(kids.slice(a, b)); at.replaceWith(w); made.push(w);
   }
   const hs = made.map(w => w.offsetHeight);       // one layout: the size each block keeps while it is skipped
   made.forEach((w, k) => { w.style.cssText = `contain-intrinsic-size:auto ${hs[k]}px`; parkWatch(w); });
@@ -1526,6 +1587,7 @@ function leavePreview() { if (typeof PVX !== "undefined" && PVX.open) closePrevi
 function openThread(id, fresh, find) {
   clearColHandlers(); window.navPush?.("chat:" + id);
   if (!(S.cur && S.cur.id === id && !fresh)) leavePreview();      // a file open beside another chat is not carried into this one
+  const from = S.view !== "chat" ? "page" : S.cur ? "chat" : "home";
   const seen = S.threads.find(t => t.id === id);
   if (seen?.unread) { seen.unread = false; post(`/api/threads/${id}`, {action: "seen"}).catch(() => {}); }
   store("last_chat", id);
@@ -1542,8 +1604,9 @@ function openThread(id, fresh, find) {
   S.pinned = true; setWorking(null);
   window.renderGoal010?.(cur);                         // the other chat's goal card goes; this one's comes with its view
   closePop();
-  beginStage(cur);
-  if (hit) {                                     // replay what we already had, off-screen, then ask only for the rest
+  beginStage(cur); arrive(cur, from);
+  if (hit && hit.log.length > SLICE * 2) { cur.view = Object.assign(cur.view || {}, hit.view, {events: []}); replaySlices(cur, hit); }
+  else if (hit) {                                // replay what we already had, off-screen, then ask only for the rest
     cur.view = Object.assign(cur.view || {}, hit.view, {events: []}); cur.total = hit.total; cur.next = hit.next; cur.epoch = hit.epoch; cur.turn = 0;
     for (const ev of hit.log) { cur.log.push(ev); applyEv(ev); }
     cur.turn = hit.turn || cur.turn; flushLive(cur); commitStage(cur); cur.cached = true;
@@ -1567,7 +1630,7 @@ function resetChat(cur) {                        // the history changed under us
   stopStream(cur); cur.total = 0; cur.next = 0; cur.log = []; cur.epoch = -2; cur.turn = 0; beginStage(cur);
 }
 async function poll() {
-  const cur = S.cur; if (!cur) return;
+  const cur = S.cur; if (!cur || cur.slicing) return;        // its history is being drawn: that ends in a poll of its own
   clearTimeout(cur.pollT);
   let v;
   try { v = await api(`/api/agent/${cur.id}?since=${cur.total}`); }
@@ -1582,8 +1645,14 @@ async function poll() {
     cur.pollT = setTimeout(poll, Math.min(15000, 500 * 2 ** cur.fails));
     return;
   }
-  if (S.cur !== cur) return;
+  if (S.cur !== cur || cur.slicing) return;         // an answer that crossed another one: the first is being drawn
   if (cur.fails) { cur.fails = 0; $("#pollErr")?.remove(); }
+  if (cur.stage && !cur.total && (v.events || []).length > SLICE * 2) {
+    const st = cur.stage; cur.slicing = true;
+    try { await drawSlices(cur, v, st); } finally { cur.slicing = false; }
+    if (S.cur !== cur) return;
+    if (cur.stage !== st) return poll();         // undone or rewound meanwhile: a new list was begun
+  }
   const before = cur.total;
   const again = ingest(cur, v);
   if (again) return poll();
@@ -1594,6 +1663,37 @@ async function poll() {
   const delay = busy ? (document.hidden ? 2000 : (cur.es && cur.es.readyState === 1) || cur.relay ? 4000 : 400)
     : document.hidden ? 60000 : Math.min(30000, 5000 * (1 + cur.quiet));
   cur.pollT = setTimeout(poll, delay);
+}
+// A long history is drawn a slice at a time, off screen, with room for clicks and keys between the slices: 3,000 items in
+// one go held the window for 0.6 s, and for over 2 s on a slow computer. The rest is left to ingest, which shows the chat.
+const SLICE = 150, breathe = () => new Promise(done => { const ch = new MessageChannel(); ch.port1.onmessage = done; ch.port2.postMessage(0); });
+async function drawSlices(cur, v, st) {
+  const evs = v.events, was = cur.view, live = () => S.cur === cur && cur.stage === st;
+  cur.view = Object.assign({}, was, v, {events: []});        // the events ask the chat for its folder, model and totals
+  try {
+    while (evs.length > SLICE && live()) { takeEvents(cur, evs.splice(0, SLICE)); drainQ(cur, true); await breathe(); }
+    if (live()) await foldStage(st, live);
+  } finally { if (cur.stage === st) cur.view = was; }
+}
+// The same for a chat that was open before: what the page already had, then the server is asked for the rest.
+async function replaySlices(cur, hit) {
+  const st = cur.stage, live = () => S.cur === cur && cur.stage === st;
+  cur.slicing = true;
+  try {
+    for (let i = 0; i < hit.log.length && live(); i += SLICE) { for (const ev of hit.log.slice(i, i + SLICE)) { cur.log.push(ev); applyEv(ev); } await breathe(); }
+    if (live()) await foldStage(st, live);
+    if (live()) { cur.total = hit.total; cur.next = hit.next; cur.epoch = hit.epoch; cur.turn = hit.turn || cur.turn; flushLive(cur); commitStage(cur); cur.cached = true; }
+  } finally { cur.slicing = false; }
+  if (S.cur === cur) poll();
+}
+function takeEvents(cur, evs) {
+  let got = 0;
+  for (const ev of evs) {
+    if (typeof ev.i === "number") { if (ev.i < (cur.next || 0)) continue; cur.next = ev.i + 1; }   // the stream and a poll can overlap
+    if (ev.type === "tool_start") { const raw = ev.name || ""; const nm = ev.mcp ? raw.split("__").slice(2).join("__") : raw; ev.label = TOOL_LABEL[nm] || plainTool(nm, ev.mcp, "run"); }
+    cur.q.push(ev); got++;
+  }
+  return got;
 }
 // Take one view of the chat (from a poll or the stream): queue its new events and update the chrome around them.
 function ingest(cur, v) {
@@ -1608,12 +1708,7 @@ function ingest(cur, v) {
   cur.view = Object.assign(cur.view || {}, v); delete cur.view.prefill;
   if (v.rate_wait) cur.rateAt = Date.now();                   // its seconds count from this moment
   const inpEl = $("#input"); if (inpEl) { inpEl.disabled = !!v.readonly; if (v.readonly) inpEl.placeholder = "This chat's folder is gone, so it can't continue. Start a new chat."; }
-  let got = 0;
-  for (const ev of evs) {
-    if (typeof ev.i === "number") { if (ev.i < (cur.next || 0)) continue; cur.next = ev.i + 1; }   // the stream and a poll can overlap
-    if (ev.type === "tool_start") { const raw = ev.name || ""; const nm = ev.mcp ? raw.split("__").slice(2).join("__") : raw; ev.label = TOOL_LABEL[nm] || plainTool(nm, ev.mcp, "run"); }
-    cur.q.push(ev); got++;
-  }
+  const got = takeEvents(cur, evs);
   if (got) { wakeFrame(); cur.lastEvAt = Date.now(); cur.stalled = false; $("#waitNote")?.remove(); }
   if (cur.stage || document.hidden) { flushQ(cur); }          // history, or a hidden tab (no animation frames): apply at once
   if (cur.stage) commitStage(cur);
@@ -2013,6 +2108,7 @@ function setupScroll() {
   };
   if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (S.view !== "chat" || !S.cur) { jd.hidden = true; return; } keep(); if (S.pinned) { conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; } else { S.placing?.(); const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight; jd.hidden = gap < 160; } }); ro.observe(col); ro.observe(conv); }
   steadyHistory(conv, col);
+  if (window.ResizeObserver) { foldW = 0; new ResizeObserver(() => foldResized(conv)).observe(conv); }
   wakeFrame();
 }
 /* Steady history (0.0.43): an item above the screen that changes height moves the scroll by as much, so the line being
@@ -2022,7 +2118,8 @@ function setupScroll() {
    the scroll, and Chromium did not here either, so the page corrects it; the browser's own anchoring is off (.conv in
    app.css) so the two never both correct one change. An item first seen, put away (a parked block's elements) or
    brought back is only recorded: unparkBlock corrects for a whole block. A reader who follows the end is kept there by
-   the column's own observer instead. */
+   the column's own observer instead.
+   Items no longer have guesses since 0.0.52 (app.css): this is for a picture that arrives or a step that is opened. */
 function steadyHistory(conv, col) {
   if (!window.ResizeObserver || !window.MutationObserver || !conv || !col) return;
   const seen = new WeakMap();
@@ -2637,7 +2734,9 @@ function applyEvRaw(ev) {
       cur.gateEl?.remove(); cur.gateEl = null; cur.jobStage = ""; cur.jobStageRaw = ""; cur.down = false; cur.downEl = null;
       settleSteps("");
       closeGroup();
-      $$(".work[data-done]", col).forEach(g => bumpGroup(g));      // the reply is in: count the problems it reports
+      // the reply is in: count the problems it reports, in the steps of this turn (all of the chat's, at every turn, was
+      // most of the time a long chat took to open)
+      for (let g = col.lastElementChild; g && !(g.classList.contains("msg-user") && !g.classList.contains("steer")); g = g.previousElementSibling) if (g.matches(".work[data-done]")) bumpGroup(g);
       if (ev.synthetic) break;                  // a turn that never ran (or one cut short by a restart): no footer, no Build this plan
       if (ev.session && cur.view) cur.view.usage = ev.session;          // the chat's running total (U-C3)
       loadToday();
