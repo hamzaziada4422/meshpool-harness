@@ -1678,8 +1678,8 @@ def failed_text(error: str) -> str:
 
 
 def failed_jobs(scope: str, since: float) -> list[dict]:
-    """The builds of this chat that ended without a file since a time, oldest first: [{"job", "engine", "error"}]. One
-    whose engine made a file later on is left out."""
+    """The builds of this chat that ended without a file since a time, oldest first: [{"job", "engine", "error", "retried"}].
+    One whose engine made a file later on is left out."""
     base, rows = scratch_root(scope), []
     for f in base.glob("*/job.json") if scope and base.is_dir() else []:
         try:
@@ -1690,7 +1690,8 @@ def failed_jobs(scope: str, since: float) -> list[dict]:
             rows.append(r)
     rows.sort(key=lambda r: float(r["done"]))
     made = {r.get("engine"): float(r["done"]) for r in rows if r.get("delivered")}
-    return [{"job": str(r.get("id") or ""), "engine": str(r.get("engine") or ""), "error": r["outcome"]["error"]}
+    return [{"job": str(r.get("id") or ""), "engine": str(r.get("engine") or ""), "error": r["outcome"]["error"],
+             "retried": bool(r.get("retried"))}
             for r in rows if (r.get("outcome") or {}).get("error") and made.get(r.get("engine"), 0) < float(r["done"])]
 
 

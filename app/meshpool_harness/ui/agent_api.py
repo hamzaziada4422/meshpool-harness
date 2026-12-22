@@ -3117,6 +3117,9 @@ class Session:
         # answer, a deliverable not written) and says what it could not confirm: here it only gets the last resort
         inside = isinstance(self.agent, Agent)
         if not retry and not inside:
+            twice = {self._JOB_KIND.get(r["engine"]) for r in self._failed_jobs() if r.get("retried")}
+            if set(gone) <= twice:                   # meshpool already ran these builds twice: not two more runs of
+                return None                          # each at the user's cost; _job_failed says why there is no file
             self.emit({"type": "status", "text": "No file was saved for this request: asking the agent to save it."})
             return (FN.WRITE_NEXT, None)
         own = self.cp.own_write if self.cp else None
@@ -3134,6 +3137,8 @@ class Session:
             self.emit({"type": "error", "text": f"No {' or '.join(left)} was saved for this request. Send it again, "
                                                 "or switch the model or agent and send it again."})
         return None
+
+    _JOB_KIND = {"slides": "presentation", "sheets": "spreadsheet"}      # an engine -> the kind of file it makes (file_net)
 
     def _failed_jobs(self) -> list[dict]:
         """This chat's builds that ended without a file since its message was sent, the save-it-now turn included."""
@@ -3161,8 +3166,7 @@ class Session:
         got = {Path(str(f.get("name") or f.get("path") or "")).suffix.lower()
                for e in evs if e.get("type") == "files" for f in e.get("files") or [] if f.get("new", True)}
         got |= {Path(w).suffix.lower() for w in (self.cp.turn_written() if self.cp else None) or []}
-        kind = {"slides": "presentation", "sheets": "spreadsheet"}
-        rows = [r for r in self._failed_jobs() if not got & set(FN.KINDS.get(kind.get(r["engine"], ""), ()))]
+        rows = [r for r in self._failed_jobs() if not got & set(FN.KINDS.get(self._JOB_KIND.get(r["engine"], ""), ()))]
         last = {r["engine"]: r for r in rows}             # one line per kind of file: the last try
         for r in last.values():
             if r["job"] not in shown:

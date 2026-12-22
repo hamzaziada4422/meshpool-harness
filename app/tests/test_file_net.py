@@ -43,6 +43,7 @@ def test_the_reply_is_saved_as_the_files_asked_for(tmp_path):
 class Stub:
     _file_net = AA.Session._file_net
     _failed_jobs = AA.Session._failed_jobs             # this chat's builds that ended without a file (0.0.52)
+    _JOB_KIND = AA.Session._JOB_KIND
     id = "chat-file-net-stub"
 
     def __init__(self, folder, said, reply, wrote=()):
@@ -89,6 +90,18 @@ def test_a_build_that_failed_says_why_itself_with_no_second_line(tmp_path):
     s._file_net_ask, s._file_net_since = "build a deck on Q3", time.time()
     s._failed_jobs = lambda: [{"job": "a", "engine": "slides", "error": "The deck could not be finished."}]
     assert s._file_net(0) is None and not [e for e in s.out if e.get("type") == "error"]
+
+
+def test_a_build_that_already_ran_twice_is_not_sent_back_for_two_more(tmp_path):
+    s = Stub(tmp_path, "build a deck on Q3", "The deck could not be finished because LibreOffice stopped.")
+    twice = {"job": "a", "engine": "slides", "error": "The deck could not be finished.", "retried": True}
+    s._failed_jobs = lambda: [twice]
+    assert s._file_net(0) is None and s.out == []                          # _job_failed says why
+    s._failed_jobs = lambda: [dict(twice, retried=False)]                  # an error the agent may put right
+    assert s._file_net(0) == (FN.WRITE_NEXT, None)
+    s = Stub(tmp_path, "build a deck on Q3 and an excel of the sales by month", "The deck could not be finished.")
+    s._failed_jobs = lambda: [twice]                                       # the workbook was never tried
+    assert s._file_net(0) == (FN.WRITE_NEXT, None)
 
 
 def test_a_line_about_the_file_is_never_saved_as_the_file(tmp_path):

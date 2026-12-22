@@ -186,6 +186,13 @@ def _ended(name, t=0.0, **outcome):
         "delivered": [] if outcome.get("error") else ["/x/plan.pptx"], "outcome": outcome}))
 
 
+def test_the_chat_knows_which_builds_already_ran_twice(job):
+    scope = "chat-ui5"
+    job(LO_FAIL, scope=scope)
+    job("raise ValueError('bad input')\n", scope=scope, engine="sheets")
+    assert {r["engine"]: r["retried"] for r in OJ.failed_jobs(scope, 0)} == {"slides": True, "sheets": False}
+
+
 def test_the_chat_shows_the_error_once_whatever_the_agent_says(tmp_path, monkeypatch):
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
     _ended("bad", ok=False, error=LO_SAID)
