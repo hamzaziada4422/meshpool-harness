@@ -1360,6 +1360,7 @@ function keepPlace(cur) {
   const items = chatItems(col), i = items.indexOf(at), us = items.slice(0, i + 1).filter(n => n.classList.contains("msg-user"));
   PLACE.set(cur.id, {u: us.length, k: us.length ? i - items.indexOf(us[us.length - 1]) : i, off: top - at.getBoundingClientRect().top});
 }
+let nearIO = null;
 // Puts the kept place at the top of the view. Answers with the function that does it, to be called again as the sizes
 // near it turn real, or null when there is no place (or no such item any more).
 function toPlace(cur) {
@@ -1370,8 +1371,14 @@ function toPlace(cur) {
   // WebKit (the macOS window) keeps a block inside a skipped block at a stale size, some 1000 px for 13,800, until its
   // height is asked for: the column came out a sixth as long and the place was cut off at its end.
   const real = () => { for (const h of $$(".hist", col)) void h.offsetHeight; }; real();
-  // what is about to be on screen gets its real size before the first paint, as the newest items do (.settle in app.css)
-  for (const n of items.slice(Math.max(0, i - 6), i + 12)) for (let x = n; x && x !== col; x = x.parentElement) x.classList.add("near");
+  // What is about to be on screen gets its real size before the first paint, as the newest items do (.settle in app.css).
+  // It keeps it until it is well off screen: given back to content-visibility two frames later, the outer block, the
+  // block and the item each waited for the browser to find them near the screen again, and the chat was painted empty.
+  nearIO?.disconnect();
+  nearIO = new IntersectionObserver(es => { for (const e of es) if (!e.isIntersecting) { e.target.classList.remove("near"); nearIO.unobserve(e.target); } }, {root: conv, rootMargin: "1000px 0px"});
+  const near = new Set();
+  for (const n of items.slice(Math.max(0, i - 6), i + 12 + Math.ceil(conv.clientHeight / 40))) for (let x = n; x && x !== col; x = x.parentElement) near.add(x);
+  near.forEach(n => { n.classList.add("near"); nearIO.observe(n); });
   const go = () => { real(); conv.scrollTop += el.getBoundingClientRect().top - conv.getBoundingClientRect().top + Math.min(p.off, el.offsetHeight); S.convTop = conv.scrollTop; };
   S.pinned = false; S.userScrollAt = 0; go();
   if ($(".appr:not(.done), .qcard:not(.done)", col)) answerWaiting();
@@ -1405,7 +1412,7 @@ function commitStage(cur) {
   if (!place) scrollConv(true);
   if (cur.live) easeStart(cur.live);
   requestAnimationFrame(() => { still(); requestAnimationFrame(() => {
-    still(); col.classList.remove("settle"); $$(".near", col).forEach(n => n.classList.remove("near")); still(); S.settling = false; if (S.placing === still) S.placing = null;
+    still(); col.classList.remove("settle"); still(); S.settling = false; if (S.placing === still) S.placing = null;
     if (find && S.cur === cur) findInChat(find); else if (S.pinned) scrollConv();
   }); });
 }

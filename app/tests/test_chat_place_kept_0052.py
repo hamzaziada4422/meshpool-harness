@@ -5,11 +5,14 @@ whose older messages are folded into blocks, laid out as guesses and parked far 
 the message being read and not by a number of pixels. A real app on the mock model; skipped where no Chromium starts."""
 from __future__ import annotations
 
+import base64
+import io
 import socket
 import subprocess
 import sys
 
 import pytest
+from PIL import Image, ImageChops, ImageStat
 
 from f1_support import REPO, App, new_page, sync_api
 
@@ -102,6 +105,7 @@ def test_back_from_a_page_returns_to_the_same_line(page, part):
     page.click(".jumpdown")
     page.wait_for_timeout(300)
     _at_end(page)
+    page.wait_for_function("() => !document.querySelector('#col .near')", timeout=5000)      # off screen, the history is skipped again
 
 
 def test_the_page_can_be_left_in_the_same_moment_as_the_scroll(page):
@@ -162,14 +166,50 @@ def test_a_reply_that_comes_while_away_does_not_lose_the_place(page):
     assert page.errors == [], page.errors
 
 
-def test_the_place_shows_in_the_first_frame(page):
-    """No flash of the latest message, and no slide afterwards."""
+def _painted(png: bytes, box):
+    """The chat's text as painted, a fifth of its size: text one pixel off barely shows, two pixels or an empty chat do."""
+    im = Image.open(io.BytesIO(png)).convert("L").resize((1280, 800)).crop(box)
+    return im.resize((im.width // 5, im.height // 5), Image.BOX)
+
+
+def _apart(a, b) -> float:
+    return ImageStat.Stat(ImageChops.difference(a, b)).mean[0]
+
+
+@pytest.mark.parametrize("part,slower", [(0.5, 1), (0.5, 4), (0.15, 4), (0.9, 4)])
+def test_every_painted_frame_shows_the_place(page, part, slower):
+    """No flash of the latest message, no empty chat, no slide: judged by the frames the browser painted (CDP screencast),
+    also on a slow computer. Sizes read from the page in between say nothing about what was on screen."""
     _open(page, LONG)
-    was = _scroll(page, 0.5)
+    _scroll(page, part)
+    page.mouse.move(5, 5)                                # nothing under the pointer
+    page.wait_for_timeout(500)
+    box = page.evaluate("""() => { const c = document.getElementById('conv').getBoundingClientRect(), k = document.getElementById('col').getBoundingClientRect(),
+        j = document.querySelector('.jumpdown').getBoundingClientRect(); return [k.left, c.top + 20, k.right, j.top - 30].map(Math.round); }""")
+    place = _painted(page.screenshot(), box)
     page.evaluate("() => goPage('projects')")
-    page.wait_for_timeout(300)
-    got = page.evaluate("""async ([id, seen]) => { const at = eval(seen), out = []; openThread(id);
-        for (let i = 0; i < 40; i++) { await new Promise(f => requestAnimationFrame(f)); if (S.cur.stage) continue; await new Promise(f => { const m = new MessageChannel(); m.port1.onmessage = f; m.port2.postMessage(0); }); out.push(at()); }
-        return out; }""", [LONG, SEEN])
-    bad = [g for g in got if g["text"] != was["text"] or abs(g["at"] - was["at"]) > 3]
-    assert got and not bad, (was, bad[:3], len(bad), len(got))
+    page.wait_for_timeout(1000)
+    projects = _painted(page.screenshot(), box)
+    assert _apart(place, projects) > 4
+    cdp, frames = page.context.new_cdp_session(page), []
+
+    def frame(e):
+        frames.append(base64.b64decode(e["data"]))
+        cdp.send("Page.screencastFrameAck", {"sessionId": e["sessionId"]})
+    cdp.on("Page.screencastFrame", frame)
+    cdp.send("Emulation.setCPUThrottlingRate", {"rate": slower})
+    cdp.send("Page.startScreencast", {"format": "png", "everyNthFrame": 1})
+    try:
+        page.evaluate("id => { openThread(id); }", LONG)
+        _settled(page, LONG)
+        page.wait_for_timeout(1000)
+    finally:
+        cdp.send("Page.stopScreencast")
+        cdp.send("Emulation.setCPUThrottlingRate", {"rate": 1})
+        cdp.detach()
+    shown = [_painted(f, box) for f in frames]
+    while shown and _apart(shown[0], projects) < 1:      # the page being left
+        shown.pop(0)
+    off = [round(_apart(f, place), 2) for f in shown]
+    assert off and max(off) < 2.5, off
+    assert _apart(_painted(page.screenshot(), box), place) < 2.5
