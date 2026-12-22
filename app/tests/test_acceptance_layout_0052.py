@@ -170,3 +170,33 @@ def test_the_side_panel_shuts_on_a_page_and_comes_back_with_a_chat(page):
     assert page.evaluate("() => [S.panel, $('#panel').hidden]") == ["progress", False]
     page.evaluate("() => { togglePanel(S.panel); goPage('projects'); openThread('nochat', true); }")
     assert page.evaluate(open_) == [False, False]                        # shut by hand: it stays shut
+
+
+def test_no_account_yet_is_clear_of_the_sign_in_button(page):
+    """The line under the button had a margin of -4 px: its top was under the button's edge and its focus ring."""
+    page.evaluate("() => { store('onbFull', 1); showOnboarding(); }")
+    try:
+        btn = page.evaluate("() => $('#oMpMsg').previousElementSibling.getBoundingClientRect().bottom")
+        assert _box(page, "#oCredit")["t"] >= btn + 8, (btn, _box(page, "#oCredit"))
+    finally:
+        page.evaluate("() => $('#onb')?.remove()")
+
+
+def test_file_names_and_the_line_of_steps_start_where_the_language_starts(page):
+    """A Latin file name on a card, a tile or a banner lines up with the Arabic lines around it; the line that joins the
+    steps is on the side they start from."""
+    page.evaluate("""() => { const d = document.createElement('div'); d.id = 'probe'; d.style.cssText = 'position:fixed;inset:0 auto auto 0;width:300px';
+        d.innerHTML = '<button class="pvcard" style="width:300px"><span class="pvcm"><b>a.xlsx</b><small>\\u0641\\u064a</small></span></button>'
+          + '<div class="gcard art" style="width:300px"><div class="gm"><b>a.xlsx</b></div></div><button class="mk" style="width:300px"><span class="mkl">Docs</span></button>'
+          + '<div class="gbanner" style="width:300px"><div><b>Title</b><span>Text</span></div></div>'
+          + '<details class="work" open><summary>s</summary><div class="rows">x</div></details>'; document.body.append(d); }""")
+    try:
+        got = page.evaluate("""() => { const gaps = s => { const e = $('#probe ' + s), g = document.createRange(); g.selectNodeContents(e); const r = g.getBoundingClientRect(), p = $('#probe').getBoundingClientRect();
+              return [Math.round(r.left - p.left), Math.round(p.right - r.right)]; }; const c = getComputedStyle($('#probe .rows'));
+            return {names: ['.pvcm b', '.gm b', '.mkl', '.gbanner b', '.gbanner span'].map(s => [s, ...gaps(s)]), line: [parseFloat(c.borderLeftWidth), parseFloat(c.borderRightWidth)]}; }""")
+    finally:
+        page.evaluate("() => $('#probe').remove()")
+    ar = page.lang == "ar"
+    for name, left, right in got["names"]:
+        assert (right < left) if ar else (left < right), (name, got)
+    assert got["line"] == ([0, 1] if ar else [1, 0]), got

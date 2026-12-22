@@ -131,7 +131,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .work>summary:hover{color:var(--ink);background:var(--hover)}
 .work>summary .chev{transition:transform var(--t-fast) var(--ease)}
 .work[open]>summary .chev{transform:rotate(90deg)}
-.work .rows{border-left:1px solid var(--line);margin:2px 0 4px 8px;padding:2px 0}
+.work .rows{border-inline-start:1px solid var(--line);margin:2px 0 4px;margin-inline-start:8px;padding:2px 0}
 .tool{font-size:var(--fs-s);color:var(--ink-3)}   /* tool activity reads as quiet metadata, not content */
 .tool>summary{list-style:none;cursor:pointer;display:flex;gap:8px;align-items:center;padding:4px 12px;border-radius:0 var(--r-s) var(--r-s) 0}
 .tool>summary::-webkit-details-marker{display:none}
@@ -162,7 +162,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .appr.done{border-color:var(--line);background:none;padding:8px 12px;display:flex;gap:8px;align-items:baseline;color:var(--ink-2)}
 .appr.done b{font-weight:500;margin:0}
 .appr.done .note{margin:0}
-.work .rows .appr.done{border:0;background:none;box-shadow:none;margin:0;padding:2px 12px 4px 36px;font-size:var(--fs-s);color:var(--ink-3);display:flex;gap:8px}
+.work .rows .appr.done{border:0;background:none;box-shadow:none;margin:0;padding:2px 12px 4px;padding-inline-start:36px;font-size:var(--fs-s);color:var(--ink-3);display:flex;gap:8px}
 .work .rows .appr.done b{font-weight:400}
 .note{color:var(--ink-3);font-size:var(--fs-s);margin:8px 0}
 .notedet{display:inline}.notedet summary{display:inline;cursor:pointer;text-decoration:underline;text-underline-offset:3px}.notedet[open]>div{margin-top:4px;overflow-wrap:anywhere;font-size:var(--fs-xs)}
@@ -520,7 +520,7 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 .srow{display:flex;gap:8px;flex-wrap:wrap}.srow>*{flex:1 1 120px}
 .lic{white-space:pre-wrap;overflow-wrap:anywhere;font:var(--fs-xs)/1.5 var(--mono);color:var(--ink-2);background:var(--fill);border-radius:var(--r-m);padding:12px;max-height:280px;overflow:auto}
 .credit{font-size:var(--fs-xs);color:var(--ink-3);margin-top:-4px}
-.credit.onb-status{margin:12px 0 0;color:var(--ink)}.credit.onb-status:empty{margin:0}   /* what the sign-in is doing, or why it stopped */
+.credit.onb-status{margin:12px 0 0;color:var(--ink)}.credit.onb-status:empty{margin:0}.onb-status+.credit{margin-top:12px}   /* what the sign-in is doing, or why it stopped */
 .impl{display:flex;flex-direction:column;gap:2px;max-height:224px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-m);padding:4px}
 .imp{display:flex;gap:8px;align-items:flex-start;padding:8px;border-radius:var(--r-s);cursor:pointer}
 .imp:hover{background:var(--hover)}.imp input{margin-top:4px}

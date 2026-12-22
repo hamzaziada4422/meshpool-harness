@@ -627,7 +627,7 @@ html[dir="rtl"] .composer textarea,html[dir="rtl"] .composer-wrap{text-align:sta
    first strong letter; blocks stay aligned to the right like the rest of the page, and chat messages follow their text. */
 [dir=rtl] :where(p,small,b,i,em,strong,summary,li,label,span,a,button,h1,h2,h3,.pnote){unicode-bidi:plaintext}
 [dir=rtl] :where(p,small,summary,li,label,h1,h2,h3,.pnote){text-align:right}
-[dir=rtl] :where(.scopeopt,.fcard,.th) :where(b,.tt,span:not([class])){text-align:right}
+[dir=rtl] :where(.scopeopt,.fcard,.th,.gbanner) :where(b,.tt,span:not([class])),[dir=rtl] :is(.pvcm b,.gcard.art .gm b,.mkl){text-align:right}
 [dir=rtl] :where(.msg-ai,.msg-user) :where(p,li,h1,h2,h3){text-align:start}
 [dir=rtl] :where(input,textarea){unicode-bidi:plaintext}
 [dir=rtl] :where(#input,textarea,input):placeholder-shown{text-align:right}
