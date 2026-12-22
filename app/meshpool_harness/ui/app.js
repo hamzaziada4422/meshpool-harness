@@ -4199,7 +4199,7 @@ async function renderSection(sec) {
       const tick = async () => {
         if (!$("#cnl")) return;
         const l = (await api("/api/connectors")).connectors;
-        if (l.find(c => c.id === id)?.connected) { S.cnNeedClient = ""; draw(l); say(`${l.find(c => c.id === id).name} is connected. New chats can use it.`, "ok"); return; }
+        if (l.find(c => c.id === id)?.connected) { S.cnNeedClient = ""; S.connCache = l; draw(l); say(`${l.find(c => c.id === id).name} is connected. New chats can use it.`, "ok"); return; }
         if (Date.now() - t0 < 300000) setTimeout(tick, 2000);
       };
       setTimeout(tick, 2000);
@@ -4498,7 +4498,7 @@ async function renderSection(sec) {
       upload: `<div class="ofp ofp-menu"><div class="ofp-tabs"><span>File</span><span class="on">Home</span><span>Insert</span></div><div class="ofp-list">
         <span>Add-ins</span><span>More add-ins</span><span class="hi">Upload My Add-in</span></div></div>`,
       browser: `<div class="ofp ofp-browser"><div class="ofp-url">office.com</div><div class="ofp-files"><span class="ofp-app x">X</span><span class="ofp-app p">P</span><span class="ofp-app w">W</span><small>Open any file</small></div></div>`};
-    b.innerHTML = `${close}<div class="of-hero"><h3>Use meshpool in Excel, PowerPoint and Word</h3><p class="lead">About a minute, and only once. Then meshpool works right inside your files, and every change it makes can be undone.</p></div>
+    b.innerHTML = `${close}<div class="of-hero"><h3>Add meshpool to PowerPoint, Excel and Word</h3><p class="lead">Click one button, then open your file. It takes about a minute, and only once. Every change meshpool makes can be undone.</p></div>
       <div class="res" id="ofRes">Checking…</div>
       <ol class="of-steps" id="ofSteps"></ol>
       <p class="of-switch"><button class="linkbtn" id="ofWhere"></button></p>
@@ -4519,7 +4519,7 @@ async function renderSection(sec) {
       const add = `<div class="of-act"><button class="btn primary big" id="ofInstall">${label}</button></div>
         <p class="pnote of-note" id="ofNote">Your computer asks once to trust meshpool's own certificate. It is limited to localhost, this computer, so it cannot be used for any other website.</p>`;
       const steps = web ? [
-        step("add", "Click Add to Office", "Your browser must trust meshpool too: open the file <code>ca.crt</code> next to the add-in file below and choose to trust it.", PIC.prompt(r.platform), add),
+        step("add", "Click Add to Office", added ? "Your browser must trust meshpool too. Click Show the certificate, open <code>ca.crt</code> and choose to trust it." : "One click. The next steps open below it.", PIC.prompt(r.platform), add + (added ? `<div class="of-file"><button class="btn" id="ofCert">Show the certificate</button></div>` : "")),
         step("open", "Open a file in Office in your browser", `Go to <a href="https://www.office.com" target="_blank" rel="noopener">office.com</a> and open any workbook, deck or document.`, PIC.browser),
         step("upload", "Upload meshpool once", "Click Home, then Add-ins, then More add-ins, then Upload My Add-in. Choose this file:", PIC.upload,
           `<div class="of-file">${man ? `<button class="btn" id="ofCopy">Copy file location</button><button class="btn" id="ofShow">Show the file</button>` : `<small>The file appears after step 1.</small>`}</div>`),
@@ -4533,6 +4533,7 @@ async function renderSection(sec) {
       const done = {add: added && !renew, restart: served && linked, open: linked, upload: linked, pair: linked};
       let now = false;
       $$("#ofSteps li", b).forEach((li, i) => { $(".of-n", li).textContent = i + 1; const d = !!done[li.dataset.k];
+        li.classList.toggle("later", i > 0 && !added);          // nothing to do there yet: its name alone, so one step is in view
         li.classList.toggle("done", d); if (!d && !now) { li.classList.add("now"); now = true; } });
       $("#ofInstall").hidden = added && !renew;
       $("#ofNote").hidden = added && !renew;
@@ -4541,10 +4542,12 @@ async function renderSection(sec) {
       $("#ofWhere").textContent = web ? "Using Excel, PowerPoint or Word on this computer? Show those steps" : "Using Office in a web browser? Show those steps";
       $("#ofRemove").hidden = !r.manifest;
       $("#ofCopy") && ($("#ofCopy").onclick = async () => { try { await navigator.clipboard.writeText(man); toast("Copied. Paste it in the Upload box.", 2500); } catch (e) { toast(man, 6000); } });
-      $("#ofShow") && ($("#ofShow").onclick = async () => { try { const h = await api("/api/fs/home"); post("/api/fs/reveal", {root: h.home, path: "office/manifest.xml"}).catch(e2 => toast(e2.message)); } catch (e) { toast(e.message); } });
+      const reveal = f => async () => { try { const h = await api("/api/fs/home"); post("/api/fs/reveal", {root: h.home, path: "office/" + f}).catch(e2 => toast(e2.message)); } catch (e) { toast(e.message); } };
+      $("#ofShow") && ($("#ofShow").onclick = reveal("manifest.xml"));
+      $("#ofCert") && ($("#ofCert").onclick = reveal("ca.crt"));
     };
     const show = r => {
-      st = r; if (!where) where = r.desktop_office ? "desktop" : "web";
+      st = S.officeSt = r; if (!where) where = r.desktop_office ? "desktop" : "web";
       const on = !!(r.manifest && r.certificate) && !r.needs_trust && !(r.days_left !== null && r.days_left < 30);
       $("#ofRes").className = "res" + (on && r.running ? " ok" : "");
       $("#ofRes").textContent = r.manifest && r.needs_trust ? "Almost there: click Finish adding and say yes when your computer asks." :

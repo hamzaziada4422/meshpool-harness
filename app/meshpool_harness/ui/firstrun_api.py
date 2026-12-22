@@ -75,7 +75,7 @@ def starters_for(files: list[dict]) -> list[dict]:
     "Check the numbers in X", a CSV "Summarize X", and so on. Two files of the same kind may each get one."""
     files = sorted(files, key=lambda f: -f["mtime"])
     pick: list[dict] = []
-    rules = [("sheet", 2), ("doc", 1), ("deck", 1), ("pdf", 1), ("text", 1)]
+    rules = [("sheet", 2), ("doc", 1), ("deck", 1), ("pdf", 1)]          # never a .md or .txt: notes and readme files are not what a person came for
     for kind, n_max in rules:
         for f in [x for x in files if x["kind"] == kind][:n_max]:
             if len(pick) >= MAX_STARTERS:
@@ -94,7 +94,7 @@ def starters_for(files: list[dict]) -> list[dict]:
 
 
 KINDS = {".xlsx": "sheet", ".xls": "sheet", ".csv": "sheet", ".docx": "doc", ".doc": "doc", ".pptx": "deck",
-         ".pdf": "pdf", ".md": "text", ".txt": "text"}
+         ".pdf": "pdf"}
 
 
 def scan(folder: str, limit: int = 300, picked: bool = False) -> dict:

@@ -267,7 +267,7 @@
  "composer.teams_best_desc": "The strongest model, for harder work. It can take longer.",
  "composer.first_cards_label": "Get started",
  "composer.try_it_on_a_sample": "Try it on a sample",
- "composer.try_it_on_a_sample_desc": "meshpool copies three small sample files to a folder. Nothing is sent until you confirm: making the one-slide summary uses your model and is billed like any chat.",
+ "composer.try_it_on_a_sample_desc": "A one-slide summary from three small sample files. You see what it can cost before it starts.",
  "composer.use_my_own_files": "Use my own files",
  "composer.use_my_own_files_desc": "Choose a folder. meshpool reads only the file names to suggest a first task.",
  "composer.getting_the_samples_ready": "Getting the samples ready...",
@@ -950,5 +950,14 @@
  "shell.day_yesterday": "Yesterday",
  "shell.day_week": "Previous 7 days",
  "shell.day_month": "Previous 30 days",
- "shell.day_older": "Older"
+ "shell.day_older": "Older",
+ "home.connect_mail": "Connect {app}",
+ "home.connect_mail_text": "meshpool can then find messages and draft replies when you ask.",
+ "home.other_service": "Another service",
+ "home.recommended": "Recommended",
+ "home.add_office": "Add to PowerPoint or Excel",
+ "home.add_office_text": "Ask for changes right inside your open file. Set up once, in about a minute.",
+ "home.add": "Add",
+ "plugins.in_office": "Inside your files",
+ "plugins.office_added": "Added. Open a file, click Add-ins, then meshpool."
 }

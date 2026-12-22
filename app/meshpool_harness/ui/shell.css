@@ -136,6 +136,9 @@
 .setupcard{display:flex;align-items:center;gap:12px;width:100%;margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:var(--r-l);background:var(--surface);text-align:start}
 .setupcard .sci{width:36px;height:36px;border-radius:var(--r-m);border:1px solid var(--line);display:grid;place-items:center;color:var(--ink-3);flex:none}
 .setupcard .sct{flex:1;min-width:0;display:flex;flex-direction:column}.setupcard .sct b{font-weight:500}.setupcard .sct span{color:var(--ink-3);font-size:var(--fs-s)}
+.setup2{display:flex;flex-direction:column}.setupcard[hidden]{display:none}.setup2 .clogo{width:36px;height:36px;flex:none}.setup2 .clogo.mono svg{width:18px;height:18px}
+.setup2 .clogo.outlook{background:#0f6cbd;color:#fff;font-size:var(--fs-l)}
+.setup2 .sct b{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.setup2 .sct .linkbtn{padding:0;font-size:inherit}.setup2 .btn{flex:none}
 .starters{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px;width:100%}
 .starters button{border:1px solid var(--line);background:none;border-radius:var(--r-m);padding:8px 12px;color:var(--ink-2);font-size:var(--fs-s);transition:background-color var(--t-hover) var(--ease),color var(--t-hover) var(--ease)}
 .starters button:hover{background:var(--hover);color:var(--ink);transform:none;box-shadow:none}
@@ -283,6 +286,9 @@
 .gh{display:flex;align-items:center;gap:8px;margin-bottom:16px;min-height:40px}.gh .btn,.gh .iconbtn{flex:none}
 .gh h1{font:500 var(--fs-2xl)/1.15 var(--display);letter-spacing:0;margin:0;flex:1}
 .gbar{display:flex;align-items:center;gap:8px;margin-bottom:16px;min-height:36px}.gbar .sp{flex:1}
+/* a list longer than the window: its search and tabs stay in reach (Plugins, 0.0.52) */
+.gbar.stick{position:sticky;top:0;z-index:2;background:var(--bg);padding-block:8px;margin-block:-8px 8px}
+#plBody :is(button,input,[tabindex]){scroll-margin-block:72px 16px}
 .gtabs{display:flex;gap:4px}
 .gtabs button{border:0;background:none;border-radius:var(--r-m);padding:4px 12px;color:var(--ink-2);font-size:var(--fs-m);transition:background-color var(--t-hover) var(--ease)}
 .gtabs button:hover{background:var(--hover)}.gtabs button[aria-selected="true"]{background:var(--sel);color:var(--ink)}
@@ -415,6 +421,7 @@
 .of-steps{list-style:none;margin:16px 0 8px;padding:0;display:flex;flex-direction:column;gap:12px}
 .of-steps li{display:grid;grid-template-columns:32px minmax(0,1fr) 248px;gap:16px;align-items:start;padding:16px;border:1px solid var(--line);border-radius:var(--r-l);background:var(--surface)}
 .of-steps li.now{border-color:var(--pool);box-shadow:0 0 0 1px var(--pool)}
+.of-steps li.later{align-items:center;padding-block:8px;background:none}.of-steps li.later :is(p,.of-pic,.of-file,.of-act){display:none}.of-steps li.later .of-txt{padding:0}.of-steps li.later .of-txt b{font-weight:500;font-size:var(--fs-m);color:var(--ink-2)}
 .of-steps li.done{background:none}.of-steps li.done .of-pic{opacity:.55}
 .of-n{align-self:start;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;border:1px solid var(--line-3);color:var(--ink-2);font:500 var(--fs-m)/1 var(--body)}
 .of-steps li.now .of-n{border-color:var(--pool);background:var(--pool);color:var(--pool-ink)}

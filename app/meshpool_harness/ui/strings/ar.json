@@ -268,7 +268,7 @@
  "composer.teams_best_desc": "أقوى نموذج للأعمال الأصعب. قد يستغرق وقتًا أطول.",
  "composer.first_cards_label": "ابدأ",
  "composer.try_it_on_a_sample": "جرّبه على عينة",
- "composer.try_it_on_a_sample_desc": "ينسخ meshpool ثلاثة ملفات عينة صغيرة إلى مجلد. لا يُرسل شيء حتى تؤكد: إنشاء ملخص الشريحة الواحدة يستخدم نموذجك ويُحتسب مثل أي محادثة.",
+ "composer.try_it_on_a_sample_desc": "ملخص من شريحة واحدة من ثلاثة ملفات عينة صغيرة. ترى التكلفة الممكنة قبل أن يبدأ.",
  "composer.use_my_own_files": "استخدم ملفاتي",
  "composer.use_my_own_files_desc": "اختر مجلدًا. يقرأ meshpool أسماء الملفات فقط ليقترح مهمة أولى.",
  "composer.getting_the_samples_ready": "جارٍ تجهيز العينات...",
@@ -951,5 +951,14 @@
  "shell.day_yesterday": "أمس",
  "shell.day_week": "آخر 7 أيام",
  "shell.day_month": "آخر 30 يومًا",
- "shell.day_older": "أقدم"
+ "shell.day_older": "أقدم",
+ "home.connect_mail": "اربط {app}",
+ "home.connect_mail_text": "يستطيع meshpool بعدها العثور على الرسائل وكتابة مسودات الردود عندما تطلب.",
+ "home.other_service": "خدمة أخرى",
+ "home.recommended": "موصى به",
+ "home.add_office": "أضفه إلى PowerPoint أو Excel",
+ "home.add_office_text": "اطلب التعديلات داخل ملفك المفتوح مباشرة. إعداد لمرة واحدة، في نحو دقيقة.",
+ "home.add": "إضافة",
+ "plugins.in_office": "داخل ملفاتك",
+ "plugins.office_added": "تمت الإضافة. افتح ملفًا، ثم انقر Add-ins ثم meshpool."
 }

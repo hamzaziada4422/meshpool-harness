@@ -181,6 +181,7 @@ def test_the_connect_github_card_shows_only_on_a_git_repository(app):
         try:
             shown = """async f => { await post('/api/projects', {action: 'add', path: f});
                 S.connCache = [{id: 'github', name: 'GitHub', connected: false}];
+                store('cards_off', ['mail', 'office']);                       // closed: the older tips come after them
                 if (S.cur) newThread(); S.mode = 'chat'; S.draft.project = f; renderHero();
                 await new Promise(r => setTimeout(r, 600)); renderHero();
                 return !!document.querySelector('.setupcard[data-card="github"]'); }"""

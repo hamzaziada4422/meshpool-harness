@@ -11,6 +11,8 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 
 **New in 0.0.52**
 - **A calmer, tidier app.** Text, message box, cards and buttons share the same edges on every page. We opened every screen, menu and window at several sizes and fixed what overlapped, what was cut off and what was too small to click. Your chats are grouped by day, and New and Search stay in view while the list scrolls. Steps that follow each other are one line until you open them. Windows close softly, and a chat that takes a moment to open shows its shape instead of an empty page.
+- **A clearer start.** The start screen suggests two first steps: connect your email, then add meshpool to PowerPoint or Excel. Each one goes away when it is done or when you close it. meshpool no longer suggests tasks from notes and readme files in a folder you did not choose.
+- **Adding meshpool to PowerPoint, Excel and Word is easier to follow.** The page shows one step at a time. You can open it from the start screen, the Plugins page or Settings.
 - **Decks follow your template and your slide library.** Company and brand is now in the main Settings list, with your template first and your slide library beside it. The page says which template new decks use. Decks are built on your own cover, layouts, fonts, colours, logo and footer, and take a page from your library where one fits. A template you attach to a chat is used for that deck. Your colours stay as they are unless you ask for others, and titles are written to the length your title box holds.
 - **Even spacing on slides.** Every page is now measured before you get it: gaps between boxes, room around text, rows of one height, headings and columns that line up, and type that is large enough to read. A page that breaks one of these rules is drawn again when there is a better way to fit your content.
 - **Decks look better.** Photos you attach appear on their slide, upright and cropped to fit. Chart labels no longer print over each other, large figures stay on one line with their unit, and short pages you asked for are kept. When a page comes back empty and is written again, the deck gets the new one.
@@ -43,6 +45,7 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
   - Tall windows such as New task fit a small screen, with their buttons in view.
   - The Artifacts page names the chat a file came from, and its tiles wrap in a narrow window.
   - The Plugins page has one name everywhere, and the sidebar lights the page you are on.
+  - The Plugins page scrolls as it should. Its search and tabs stay in view, a tab opens at its top, Page Down works at once, and turning a skill on or off keeps your place.
 
 **Known issues**
 - Arabic is a draft: a native speaker has not reviewed it yet. The text inside most pages, windows and settings is still in English.

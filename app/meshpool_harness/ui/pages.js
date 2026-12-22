@@ -189,11 +189,34 @@ const PLUGIN_SUB = {connector: "Connector", skill: "Skill", plugin: "Plugin"};
 // A skill's folder name as a title for the Plugins page: "analyse-data" reads "Analyse data" (UI audit, Dec 2026).
 // Names with capitals or spaces are the author's own and stay as written.
 const skillTitle = n => /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(n || "") ? (n.charAt(0).toUpperCase() + n.slice(1)).replace(/[-_]+/g, " ") : (n || "");
+// Connect goes straight to that service on the Connectors page: its sign-in starts when one click does it (Connect,
+// Turn on), otherwise the row is brought into view with its first field ready (a token, an app's client ID).
+function connectApp(id) {
+  openSettings("connectors"); let n = 0;
+  const t = setInterval(() => {
+    const li = document.querySelector(`.modal #cnl > li[data-id="${CSS.escape(id)}"]`);
+    if (!li && ++n < 40) return;
+    clearInterval(t); if (!li) return;
+    li.scrollIntoView({block: "center"}); li.classList.add("flash"); setTimeout(() => li.classList.remove("flash"), 1600);
+    const go = li.querySelector("[data-go], [data-turnon], [data-msdev], [data-terminal], [data-ghdev]");
+    if (go) go.click(); else li.querySelector("input:not([type=checkbox])")?.focus({preventScroll: true});
+  }, 100);
+}
 async function pagePlugins() {
-  if (!G.plg) shell0(`<header class="gh"><h1>${T('shell.plugins')}</h1></header><div class="gskel">${Array(4).fill(`<div class="gcard sk"><div class="gm"></div></div>`).join("")}</div>`);
-  try { const [c, sk, pl] = await Promise.all([api("/api/connectors"), api("/api/skills"), api("/api/plugins").catch(() => ({plugins: [], catalog: []}))]); S.connCache = c.connectors; S.skills = sk.skills; S.skillProblems = sk.problems || []; G.plg = {conns: c.connectors, skills: sk.skills, problems: sk.problems || [], plugins: pl.plugins || [], catalog: pl.catalog || []}; }
-  catch (e) { return shell0(`<header class="gh"><h1>${T('shell.plugins')}</h1></header><div class="gempty"><b>Could not load plugins.</b><span>${esc(e.message)}</span></div>`); }
+  const kept = !!G.plg;                              // seen before: drawn at once, then brought up to date
+  if (!kept) shell0(`<header class="gh"><h1>${T('shell.plugins')}</h1></header><div class="gskel">${Array(4).fill(`<div class="gcard sk"><div class="gm"></div></div>`).join("")}</div>`);
+  else plgDraw();
+  const had = kept ? JSON.stringify(G.plg) : "";
+  try { const [c, sk, pl] = await Promise.all([api("/api/connectors"), api("/api/skills"), api("/api/plugins").catch(() => ({plugins: [], catalog: []})),
+    S.officeSt || api("/api/office").then(r => { S.officeSt = r; }, () => {}), S.brandIcons || fetch("/brand/connectors.json").then(r => r.ok ? r.json() : {}).then(j => { S.brandIcons = j.icons || {}; }).catch(() => { S.brandIcons = {}; })]); S.connCache = c.connectors; S.skills = sk.skills; S.skillProblems = sk.problems || []; G.plg = {conns: c.connectors, skills: sk.skills, problems: sk.problems || [], plugins: pl.plugins || [], catalog: pl.catalog || []}; }
+  catch (e) { if (kept || S.view !== "page" || S.page !== "plugins") return; return shell0(`<header class="gh"><h1>${T('shell.plugins')}</h1></header><div class="gempty"><b>Could not load plugins.</b><span>${esc(e.message)}</span></div>`); }
   if (S.view !== "page" || S.page !== "plugins") return;
+  if (!kept || JSON.stringify(G.plg) !== had) plgDraw();
+}
+/* The title, the search and the tabs are drawn once and stay; only the list below them is drawn again. Before, every
+   switch, tab and letter typed drew the whole page: the focus was lost, and a new tab opened at the old tab's place,
+   often far below its first row (0.0.52). plgDraw(true) shows another list, so it starts at its top. */
+function plgDraw(top) {
   /* 0.0.43: the page leads with bundles (what a non-technical user turns on: "Finance kit"), each switched on or off
      right here; connected services next, with their switch; then services to connect, which start the sign-in at
      once. Single skills (more than a hundred ship) are one summary line on the first view and a list with switches
@@ -202,9 +225,9 @@ async function pagePlugins() {
   const logo = (name, icon) => `<span class="plogo" style="--hue:${hue(name)}">${icon || esc(String(name).slice(0, 1).toUpperCase())}</span>`;
   const sw = (attr, on, label) => `<label class="switch" title="${on ? "On" : "Off"}"><input type="checkbox" ${attr} ${on ? "checked" : ""} aria-label="${esc(label)}"><span></span></label>`;
   const clogo = c => S.brandIcons && S.brandIcons[c.id] ? connLogo(c).replace('class="clogo"', 'class="clogo plogo"') : logo(c.name);
-  if (!S.brandIcons) fetch("/brand/connectors.json").then(r => r.ok ? r.json() : {icons: {}}).then(j => { S.brandIcons = j.icons || {}; if (S.view === "page" && S.page === "plugins" && G.plg) draw(); }).catch(() => { S.brandIcons = {}; });
   const host = c => c.custom ? (() => { try { return new URL(c.url || "https://custom.local").host; } catch { return c.name || "Custom"; } })() : "meshpool directory";
-  const draw = () => {
+  const draw = plgDraw, conv = $("#conv");
+  {
     const {conns, skills, plugins, catalog} = G.plg, tab = G.tab.plugins || "all", q = (G.q.plugins || "").toLowerCase();
     const hit = (...xs) => !q || xs.join(" ").toLowerCase().includes(q);
     const bundles = [
@@ -227,6 +250,7 @@ async function pagePlugins() {
     const parts = [];
     if (tab === "all" || tab === "bundles")
       parts.push(head("Bundles", `<button class="linkbtn" id="plInstall">Install a bundle ${ICON.chevR}</button>`) + (bundles.length ? `<ul class="pbgrid">${bundles.map(card).join("")}</ul>` : `<div class="gempty"><b>No bundles match.</b></div>`));
+    if (tab === "all" && S.officeSt && hit("PowerPoint Excel Word Office add-in")) parts.push(head(T("plugins.in_office")) + `<ul class="plist"><li class="prow sum" id="plOffice" data-k="office" tabindex="0" role="button">${logo("office", ICON.deck || ICON.stack)}<span class="pt"><b>PowerPoint, Excel and Word</b><small>${T(S.officeSt.manifest ? "plugins.office_added" : "home.add_office_text")}</small></span>${ICON.chevR}</li></ul>`);
     if (tab === "all" || tab === "connectors") {
       parts.push(head("Connected") + (connected.length ? `<ul class="plist">${connected.map(crow).join("")}</ul>` : `<div class="gempty"><b>Nothing connected yet.</b><span>Pick a service below to sign in. It takes a few clicks.</span></div>`));
       if (more.length) parts.push(head("Available to connect") + `<ul class="pcols">${more.slice(0, tab === "connectors" ? 200 : 24).map(c => `<li class="pcard" data-conn="${esc(c.id)}" tabindex="0" role="button">${clogo(c)}<span class="pt"><b>${esc(c.name)}</b><small>${esc(clip(c.description || "", 90))}</small></span><span class="pgo">Connect</span></li>`).join("")}</ul>${hiddenMore > 0 ? `<button class="linkbtn" id="plMoreAll">${T("plugins.show_more").replace("{n}", hiddenMore)}</button>` : ""}`);
@@ -236,15 +260,22 @@ async function pagePlugins() {
       if ((G.plg.problems || []).length) parts.push(`<div class="res bad" id="plSkBad" role="status">${skillProblemsHtml(G.plg.problems)}</div>`);
       parts.push(head(`Skills <span class="gcount">${skOn} on</span>`, `<button class="linkbtn" id="plNewSkill">Create or import ${ICON.chevR}</button>`) + (sks.length ? `<ul class="plist">${skShown.map(srow).join("")}</ul>${sks.length > skShown.length ? `<button class="linkbtn" id="plAll">Show all ${sks.length}</button>` : ""}` : `<div class="gempty"><b>No skills match.</b></div>`));
     }
-    shell0(`<header class="gh"><h1>${T('shell.plugins')}</h1><button class="iconbtn gbtn" id="plMore" aria-label="More" aria-haspopup="menu">${ICON.more}</button><button class="btn primary split" id="plAdd">Add<span class="sd">${ICON.chev}</span></button></header>
-      <div class="gbar"><label class="gsearch">${ICON.search}<input id="gq" placeholder="Search plugins" value="${esc(G.q.plugins || "")}" aria-label="Search plugins" autocomplete="off"></label><div class="gtabs pills" role="tablist">${[["all", "All"], ["bundles", "Bundles"], ["connectors", "Connectors"], ["skills", "Skills"]].map(([k, l]) => `<button role="tab" data-gtab="${k}" aria-selected="${tab === k}">${l}</button>`).join("")}</div></div>
-      ${parts.join("")}`);
+    if (!$("#plBody")) shell0(`<header class="gh"><h1>${T('shell.plugins')}</h1><button class="iconbtn gbtn" id="plMore" aria-label="More" aria-haspopup="menu">${ICON.more}</button><button class="btn primary split" id="plAdd">Add<span class="sd">${ICON.chev}</span></button></header>
+      <div class="gbar stick"><label class="gsearch">${ICON.search}<input id="gq" placeholder="Search plugins" value="${esc(G.q.plugins || "")}" aria-label="Search plugins" autocomplete="off"></label><div class="gtabs pills" role="tablist">${[["all", "All"], ["bundles", "Bundles"], ["connectors", "Connectors"], ["skills", "Skills"]].map(([k, l]) => `<button role="tab" data-gtab="${k}" aria-selected="${tab === k}">${l}</button>`).join("")}</div></div>
+      <div id="plBody"></div>`);
+    const body = $("#plBody"), act = body.contains(document.activeElement) ? document.activeElement : null, row = act?.closest("[data-k]")?.dataset.k;
+    body.innerHTML = parts.join("");
+    $$("[data-gtab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.gtab === tab)));
+    if (top) conv.scrollTop = 0;
+    if (row) $(`[data-k="${CSS.escape(row)}"] ${act.tagName.toLowerCase()}`, body)?.focus({preventScroll: true});
+    else if (act) conv.focus({preventScroll: true});   // what was pressed is gone (Show more): the keys keep scrolling the page
     const refresh = () => { G.plg = null; return pagePlugins(); };
     $("#plMoreAll")?.addEventListener("click", () => { G.plgMoreAll = true; draw(); });
-    $$("[data-gtab]").forEach(b => b.onclick = () => { G.tab.plugins = b.dataset.gtab; draw(); });
-    $("#gq").oninput = e => { const pos = e.target.selectionStart; G.q.plugins = e.target.value; clearTimeout(G.qT); G.qT = setTimeout(() => { draw(); const i = $("#gq"); i.focus(); i.setSelectionRange(pos, pos); }, 150); };
+    $$("[data-gtab]").forEach(b => b.onclick = () => { G.tab.plugins = b.dataset.gtab; draw(true); });
+    $("#gq").oninput = e => { G.q.plugins = e.target.value; clearTimeout(G.qT); G.qT = setTimeout(() => { if ($("#plBody")) draw(true); }, 150); };
     $("#plAll")?.addEventListener("click", () => { G.plgAll = true; draw(); });
-    $("#plSkills")?.addEventListener("click", () => { G.tab.plugins = "skills"; draw(); });
+    { const o = $("#plOffice"), go = () => openSettings("office"); if (o) { o.onclick = go; o.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }; } }
+    { const s = $("#plSkills"), go = () => { G.tab.plugins = "skills"; draw(true); }; if (s) { s.onclick = go; s.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }; } }
     $("#plInstall")?.addEventListener("click", () => openSettings("plugins"));
     $("#plNewSkill")?.addEventListener("click", () => openSettings("skills"));
     $("#plMore").onclick = e => ctxMenu({type: "click", currentTarget: e.currentTarget}, [{label: "Plugin settings", icon: ICON.gear, fn: () => openSettings("plugins")}, {label: "Refresh", icon: ICON.refresh, fn: refresh}]);
@@ -253,34 +284,21 @@ async function pagePlugins() {
       {label: "Install a plugin", icon: ICON.dl, fn: () => openSettings("plugins")}, {label: "Create or import a skill", icon: ICON.skill, fn: () => openSettings("skills")}]);
     // A switch acts at once; a failure puts it back and says why.
     const flip = (sel, call, after) => $$(sel).forEach(i => i.onchange = async () => {
-      i.disabled = true;
+      const key = i.closest("[data-k]").dataset.k, mine = i === document.activeElement; i.disabled = true;   // a disabled switch drops the focus: it gets it back below
       try { const r = await call(i); if (after) after(r, i); } catch (err) { i.checked = !i.checked; toast(err.message); }
       i.disabled = false; i.closest("label").title = i.checked ? "On" : "Off"; i.closest(".pbcard")?.classList.toggle("on", i.checked);
+      if (mine && document.activeElement === document.body) $(`#plBody [data-k="${CSS.escape(key)}"] input`)?.focus({preventScroll: true});
     });
     const bundle = async (kind, i) => { const r = await post("/api/plugins", {action: "enable", name: i.dataset[kind], on: i.checked}); G.plg.plugins = r.plugins || G.plg.plugins; G.plg.catalog = r.catalog || G.plg.catalog; await loadSkills(); G.plg.skills = S.skills; return r; };
     flip("[data-pb]", i => bundle("pb", i), r => { toast(r?.note || "Saved. New chats use it."); draw(); });
     flip("[data-pi]", i => bundle("pi", i), () => { toast("Saved. New chats use it."); draw(); });
     flip("[data-con]", i => post("/api/connectors", {action: "enable", id: i.dataset.con, on: i.checked}), (r, i) => { const c = G.plg.conns.find(x => x.id === i.dataset.con); if (c) c.enabled = i.checked; });
-    flip("[data-sk]", async i => { const r = await post("/api/skills", {action: "toggle", id: i.dataset.sk, on: i.checked}); S.skills = G.plg.skills = r.skills; return r; });
-    // Connect goes straight to that service on the Connectors page: its sign-in starts when one click does it (Connect,
-    // Turn on), otherwise the row is brought into view with its first field ready (a token, an app's client ID).
-    const connect = id => {
-      openSettings("connectors"); let n = 0;
-      const t = setInterval(() => {
-        const li = document.querySelector(`.modal #cnl > li[data-id="${CSS.escape(id)}"]`);
-        if (!li && ++n < 40) return;
-        clearInterval(t); if (!li) return;
-        li.scrollIntoView({block: "center"}); li.classList.add("flash"); setTimeout(() => li.classList.remove("flash"), 1600);
-        const go = li.querySelector("[data-go], [data-turnon], [data-msdev], [data-terminal], [data-ghdev]");
-        if (go) go.click(); else li.querySelector("input:not([type=checkbox])")?.focus({preventScroll: true});
-      }, 100);
-    };
-    $$("[data-conn]").forEach(c => { c.onclick = () => connect(c.dataset.conn); c.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); connect(c.dataset.conn); } }; });
+    flip("[data-sk]", async i => { const r = await post("/api/skills", {action: "toggle", id: i.dataset.sk, on: i.checked}); S.skills = G.plg.skills = r.skills; const n = $(".gcount"); if (n) n.textContent = `${r.skills.filter(s => s.enabled).length} on`; return r; });
+    $$("[data-conn]").forEach(c => { c.onclick = () => connectApp(c.dataset.conn); c.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); connectApp(c.dataset.conn); } }; });
     $$("[data-pm]").forEach(b => b.onclick = () => {
       ctxMenu({type: "click", currentTarget: b}, [{label: "Manage", icon: ICON.gear, fn: () => openSettings("connectors")}]);
     });
-  };
-  draw();
+  }
 }
 
 /* "Also run when Meshpool is closed": registers the system job (cron, launchd or Task Scheduler) */

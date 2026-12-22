@@ -52,7 +52,7 @@ function shell() {
     </aside>
     <main class="main" id="main">
       <div class="topbar" id="topbar"></div>
-      <div class="conv" id="conv"><div class="col" id="col"></div></div>
+      <div class="conv" id="conv" tabindex="-1"><div class="col" id="col"></div></div>
       <div class="composer-wrap">
         <div class="sugg" id="sugg" hidden></div>
         <div class="composer" id="composer">
@@ -503,6 +503,7 @@ function goPage(name) {
   $("#col").classList.remove("loading");
   $("#conv").scrollTop = 0; $(".jumpdown")?.setAttribute("hidden", "");
   drawPage(name);
+  if (!$("#col").contains(document.activeElement)) $("#conv").focus({preventScroll: true});   // Page Down, Space and the arrows scroll the page that was opened
 }
 
 /* ================================== search dialog ================================== */

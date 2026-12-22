@@ -267,12 +267,12 @@ def test_export_keeps_a_non_latin_chat_title_as_the_file_name(page, title, want)
 
 # ---------------------------------------------------------------------------------------------------- PA-uifront-12
 def test_first_run_starters_from_scanned_files_fill_the_box(page):
-    """PA-uifront-12: a new user with files in the scanned folders clicks a starter. The click is handled (a
+    """PA-uifront-12: a new user who chose a folder with files clicks a starter (0.0.52: no folder, no scan). The click is handled (a
     delegated handler on the new buttons) and the prompt goes into the message box."""
     prompt = "Summarise the numbers in Budget 2026.xlsx."
     _json_route(page, r"/api/firstrun/scan(\?.*)?$", {"starters": [{"prompt": prompt}], "files": 3})
     _json_route(page, r"/api/away(\?.*)?$", {"cards": [], "runs": []})
-    page.evaluate("() => { localStorage.removeItem('mp_firstrun_done'); S.threads = []; S.mode = 'cowork'; newThread(); }")
+    page.evaluate("() => { localStorage.removeItem('mp_firstrun_done'); S.threads = []; S.mode = 'cowork'; newThread(); S.draft.project = '/work/files'; renderHero(); }")
     page.wait_for_selector(".starters button[data-s]", timeout=15000)
     page.click(".starters button[data-s]")
     assert page.input_value("#input") == prompt
