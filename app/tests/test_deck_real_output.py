@@ -385,3 +385,14 @@ def test_a_title_the_app_writes_names_its_subject_once():
           "series": [{"name": r, "values": list(df[df.Region == r].Revenue)} for r in ("North", "South")]}
     title, _, _ = DP._compose(spec, pv, {"North": "D1", "South": "D2"}, lambda _t: "D9")
     assert title.count("North") == 1 and "leads every" in title and "grew fastest, up 200%" in title
+
+
+def test_the_heads_of_a_sensitivity_grid_stand_over_their_cells(tmp_path):
+    sh = _slide(tmp_path, {"archetype": "table_focus", "title": "Two points of growth are worth more than margin",
+                           "table": {"columns": ["Growth", "10%", "12%", "14%"], "heat_grid": {"center": 342, "base": [1, 2]},
+                                     "rows": [["16%", "331", "338", "346"], ["18%", "334", "342", "349"],
+                                              ["20%", "338", "345", "352"], ["22%", "341", "348", "356"]]},
+                           "takeaway": {"text": "The plan sits in the middle"}, "bullets": []})
+    t = next(x for x in sh if getattr(x, "has_table", False) and x.has_table).table
+    al = [[t.cell(r, c).text_frame.paragraphs[0].alignment for c in range(1, 4)] for r in (0, 1)]
+    assert al[0] == al[1], al

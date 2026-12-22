@@ -3682,6 +3682,8 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
         return bool(body) and sum(1 for v_ in body if _NUMCELL.match(re.sub(r"^\s*\((.*)\)\s*$", r"\1", _plain(v_))
                                                                      .replace("−", "-"))) >= 0.6 * len(body)
     col_align = [PP_ALIGN.LEFT if ci == 0 or not _num_col(ci) else PP_ALIGN.RIGHT for ci in range(len(cols))]
+    if hgs:                                                # a sensitivity grid's cells are centred: so are its heads
+        col_align = [PP_ALIGN.LEFT] + [PP_ALIGN.CENTER] * (len(cols) - 1)
     hl_col = next((j for j, c in enumerate(cols) if j > 0 and re.search(r"(?i)\brecommend", _plain(c))), None) \
         if not hl else None                               # options as columns: the recommended one is tinted
     for ci, c in enumerate(cols):
