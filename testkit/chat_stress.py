@@ -77,7 +77,8 @@ def main() -> None:
             Path(f"/sys/fs/cgroup/{ctl}/{a.cgroup}/tasks").write_text(str(os.getpid()))
     out = Path(a.out or tempfile.mkdtemp(prefix="chat-stress-"))
     os.environ.update(MESHPOOL_HOME=str(out / "home"), MESHPOOL_BASE_URL="http://127.0.0.1:9/v1",
-                      MESHPOOL_API_KEY="none")                     # never a model call
+                      MESHPOOL_API_KEY="none",                     # never a model call
+                      MH_LO_SHARED_DIR=str(out / "lo"))            # its own shared LibreOffice: it is stopped at the end
     os.chdir(str(APP))
     from meshpool_harness import heartbeat as HB
     from meshpool_harness import job_notices as JN

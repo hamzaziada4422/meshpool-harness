@@ -138,6 +138,9 @@ def problems(rep: dict) -> list[str]:
 
 
 def leftovers(ids_pids: list[int]) -> dict:
+    from meshpool_harness import lo_session, lo_shared      # the app quitting: its kept LibreOffice ends with it
+    lo_session.close_all()
+    lo_shared.stop()
     time.sleep(3)
     return {"soffice": soffice(), "engines": [p for p in ids_pids if p and alive(p)]}
 
@@ -340,7 +343,8 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     os.environ.update(MESHPOOL_HOME=str(out / "home"), MH_LO_RESIDENT="0", MH_LO_SHARED="0",
                       MH_ALLOW_SYSTEM_SOFFICE="1", OFFICE_MAX_JOBS="3", MH_INCIDENTS=str(out / "incidents.jsonl"),
-                      MESHPOOL_BASE_URL="http://127.0.0.1:9/v1", MESHPOOL_API_KEY="none")      # never a model call
+                      MESHPOOL_BASE_URL="http://127.0.0.1:9/v1", MESHPOOL_API_KEY="none",      # never a model call
+                      MH_LO_SHARED_DIR=str(out / "lo"))     # its own shared LibreOffice, not the one this computer uses
     lo = tuple(float(x) for x in a.lo_kill.split(","))
     reps = []
     todo = ["lo", "engine", "server"] if a.scenario == "all" else a.scenario.split(",")
