@@ -234,7 +234,8 @@ def units_of(s: dict):
                 side = {"takeaway": None, "bullets": []}
             ms = [m for m in tl[0].get("milestones") or [] if isinstance(m, dict)]
             steps = [{"head": _t(m.get("date") or m.get("when")), "value": "",
-                      "body": _t(m.get("label") or m.get("text") or m.get("title")), "prov": m.get("prov")}
+                      "body": ": ".join(dict.fromkeys(t_ for t_ in (_t(m.get("label") or m.get("title")), _t(m.get("text"))) if t_)),
+                      "prov": m.get("prov")}
                      for m in ms]
             if steps and all(DATEY.match(u["head"] or "") for u in steps):
                 return "timeline", steps, side

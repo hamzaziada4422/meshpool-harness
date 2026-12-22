@@ -1687,6 +1687,8 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
             elif _is_table(node):
                 _fit_table(node, k, s, ctx, n)
     _same_size(placed, s.get("even"))
+    if units_after:
+        _same_size(placed, _twins(placed, units_after))
     for k, el in placed:                                    # the preparation mark never reaches the deck
         for bp in el.iter(a("bodyPr")):
             bp.attrib.pop(GROW, None)
@@ -1881,6 +1883,17 @@ def _same_size(placed, groups):
             m = min(sizes)
             for r_ in runs:
                 r_.set("sz", str(m))
+
+
+def _twins(placed, units) -> list:
+    """The text shapes of one size in different units of a re-counted layout: the names in its chevrons, the words under them."""
+    unit = {int(k): i for i, u in enumerate(units) for k in u if str(k).lstrip("-").isdigit()}
+    by: dict[tuple, list] = {}
+    for k, el in placed:
+        r = _rect(el)
+        if k in unit and r and local(el) == "sp" and _has_text(el):
+            by.setdefault((round(r[2] / EMU, 1), round(r[3] / EMU, 1)), []).append(k)
+    return [g for g in by.values() if len({unit[k] for k in g}) == len(g) > 1]
 
 
 def _mid_gray(c) -> bool:

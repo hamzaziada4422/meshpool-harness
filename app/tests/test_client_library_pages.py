@@ -81,3 +81,21 @@ def test_white_space_on_the_clients_page_does_not_drop_it(monkeypatch):
     monkeypatch.setattr(LP, "CHOSEN", {2: "ing_a_s001", 3: "th_b_s001", 4: "ing_a_s002"})
     monkeypatch.setattr(LP, "OWN", {2, 4}, raising=False)
     assert LP.regressed(res) == [3, 4]                                      # a built-in page, and an overlap on theirs
+
+
+def test_the_names_in_a_recounted_row_are_one_size(deck):
+    """Two of the four chevrons shrank to 12 pt beside two of 14 pt."""
+    by = {}
+    for s in _shapes(deck[0], 2):
+        by.setdefault((round(s.width / 914400, 1), round(s.height / 914400, 1)), set()).update(
+            r.font.size.pt for p in s.text_frame.paragraphs for r in p.runs if r.font.size)
+    assert by and all(len(sizes) <= 1 for sizes in by.values()), by
+
+
+def test_a_milestone_keeps_its_words_on_a_library_page():
+    """A milestone with a name and a sentence lost the sentence on a library page."""
+    from engines.forge import library_pick as LP
+    kind, units, _ = LP.units_of({"archetype": "grid", "layout": "full", "title": "Three dated steps", "parts": [{"type": "timeline", "milestones": [
+        {"date": "Jan 2027", "label": "Halden offer", "text": "The three-year offer goes out"}, {"date": "Feb 2027", "label": "Fuel hedge"},
+        {"date": "Mar 2027", "text": "Halden signs"}]}]})
+    assert kind == "timeline" and [u["body"] for u in units] == ["Halden offer: The three-year offer goes out", "Fuel hedge", "Halden signs"]
