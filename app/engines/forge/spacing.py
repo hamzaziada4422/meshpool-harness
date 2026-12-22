@@ -278,6 +278,8 @@ def audit(path: str, archetypes: list | None = None) -> list[dict]:
         a = (archetypes or [])[i - 1] if archetypes and i <= len(archetypes) else None
         if a is None and i == 1:
             a = "cover"
+        if a is None and (sl._element.cSld.get("name") or "").startswith("arch:"):   # the page says what it is (a closing page
+            a = sl._element.cSld.get("name")[5:].split(" ")[0]                       # added on the client's own layout)
         res.append({"n": i, "archetype": a, "findings": audit_slide(sl, a)})
         if a not in EXEMPT:
             b = _title_box(sl)

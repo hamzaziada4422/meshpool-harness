@@ -127,3 +127,9 @@ def test_a_cover_with_its_own_photo_is_the_clients_own_slide(tmp_path):
     s = Presentation(str(deck)).slides
     assert "Photo field" in [x.name for x in s[0].shapes] and s[0].shapes.title.text == "Results are ahead of plan"
     assert len(s) == len(SLIDES) + 1
+
+
+def test_the_clients_closing_page_is_not_held_to_the_content_pages_title(made):
+    from engines.forge import spacing as S
+    got = S.audit(str(made("petrel")[2]))
+    assert got[-1]["archetype"] == "end" and not got[-1]["findings"]   # its title sits where their closing layout has it

@@ -170,6 +170,7 @@ def ensure_closing(pptx: str, template: str | None) -> bool:
         if not lay:
             return False
         ns = prs.slides.add_slide(lay[0])
+        ns._element.cSld.set("name", "arch:end")          # the checks hold a closing page to its own layout, not to the content pages'
         for ph in list(ns.placeholders):
             if "TITLE" in str(ph.placeholder_format.type):
                 ph.text_frame.text = "Thank you"
