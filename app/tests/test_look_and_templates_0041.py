@@ -3,6 +3,7 @@ process in a tall region drawn as numbered step cards, and the template matrix (
 masters with a corner word mark, a title band or footer text are kept, a hairline rule across the body is not, and
 a designed master's content slides never land on its disclaimer layout."""
 import json
+import re
 import sys
 import warnings
 from pathlib import Path
@@ -54,11 +55,13 @@ def _on_grid(v):
 
 def test_headed_blocks_of_words_are_drawn_as_pillars(tmp_path):
     sl = _deck(tmp_path, [COVER, THREE]).slides[1]
-    cards = sorted(_named(sl, "PillarCard"), key=lambda s: s.left)
-    assert len(cards) == 3
-    assert len({(c.top, c.height) for c in cards}) == 1                    # one row, one height
+    heads = sorted(_named(sl, "PillarHead"), key=lambda s: s.left)          # few words: a head with the icon, a field with
+    cards = sorted(_named(sl, "PillarBand"), key=lambda s: s.left)          # the words, joined
+    assert len(heads) == len(cards) == 3
+    assert len({(c.top, c.height) for c in cards}) == len({(c.top, c.height) for c in heads}) == 1     # one row, one height
+    assert all(abs(h.top + h.height - c.top) < 0.01 * EMU and h.left == c.left for h, c in zip(heads, cards))
     assert (cards[0].top + cards[0].height) / EMU > R.BODY_B - 0.05         # the cards take the body to its foot
-    for c in cards:                                                          # every edge on the 24-column grid
+    for c in heads + cards:                                                          # every edge on the 24-column grid
         assert _on_grid(c.left / EMU) and _on_grid((c.left + c.width) / EMU)
     assert "Price the enterprise tier" in cards[0].text_frame.text          # the words are in the card itself
     assert len([sh for sh in sl.shapes if "icon:" in (sh._element.xpath(".//p:cNvPr/@descr") or [""])[0]]) == 3
@@ -79,10 +82,10 @@ def test_pillar_units_need_headed_blocks_of_words():
 
 def test_a_short_process_fills_the_page_as_numbered_step_cards(tmp_path):
     sl = _deck(tmp_path, [COVER, PROCESS]).slides[1]
-    cards = _named(sl, "_Card")
-    assert len(cards) == 4
-    assert len(_named(sl, "Arrow")) == 3                                    # the flow between the cards
-    assert "01" in sorted(cards, key=lambda s: s.left)[0].text_frame.text
+    cards = [sh for sh in sl.shapes if re.fullmatch(r"ov_(?:Step|Phase)1_\d", sh.name)]
+    assert len(cards) == len(_named(sl, "1_Band")) == 4
+    order = [c.text_frame.text[:2] for c in sorted(cards, key=lambda s: (s.top, s.left))]
+    assert order == ["01", "02", "03", "04"]                                # the numbers say the order, down the page
     assert max((c.top + c.height) / EMU for c in cards) > R.BODY_B - 0.05
 
 
@@ -155,7 +158,8 @@ def test_steps_become_cards_only_when_short_and_wide():
 
 def test_step_arrows_are_not_chevrons(tmp_path):
     sl = _deck(tmp_path, [COVER, PROCESS]).slides[1]
-    assert 'prst="chevron"' not in sl._element.xml and 'prst="rightArrow"' in sl._element.xml
+    assert 'prst="chevron"' not in sl._element.xml
+    assert all(any(p.text == f"0{k}" for sh in sl.shapes if sh.has_text_frame for p in sh.text_frame.paragraphs) for k in range(1, 5))
 
 
 def test_team_blocks_keep_the_team_layout():
@@ -197,9 +201,10 @@ def test_a_dashboard_gives_its_two_rows_one_height(tmp_path):
 
 def test_short_points_sit_in_the_middle_of_their_cards(tmp_path):
     sl = _deck(tmp_path, [COVER, THREE]).slides[1]
-    card = min(_named(sl, "PillarCard"), key=lambda s: s.left)
+    head = min(_named(sl, "PillarHead"), key=lambda s: s.left)
+    card = min(_named(sl, "PillarBand"), key=lambda s: s.left)
     icon = min(_named(sl, "ov_Icon_"), key=lambda s: s.left)
-    assert (icon.top - card.top) / EMU > 0.28 + 0.2               # lifted off the top, the card's spare room shared
+    assert abs((icon.top + icon.height / 2) - (head.top + head.height / 2)) < 0.02 * EMU      # in the middle of its head
     assert (card.top + card.height) / EMU > R.BODY_B - 0.05        # the card still reaches the foot (spacing S1)
 
 
