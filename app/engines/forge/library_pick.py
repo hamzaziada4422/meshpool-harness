@@ -1491,6 +1491,7 @@ def prefer(slides: list) -> list:
     LAST.clear()
     LAST_MISS.clear()
     CHOSEN.clear()
+    OWN.clear()
     PART_USED.clear()
     for s in slides:
         ms = market_sizing(s) if isinstance(s, dict) and not s.get("fixed") else None
@@ -1528,6 +1529,8 @@ def prefer(slides: list) -> list:
         if lib:
             used.add(lib["item"])
             CHOSEN[len(out) + 1] = lib["item"]
+            if lib.get("own"):
+                OWN.add(len(out) + 1)
             out.append(lib)
         else:
             out.append(s)
@@ -1535,6 +1538,7 @@ def prefer(slides: list) -> list:
 
 
 CHOSEN: dict = {}                      # slide number -> library item, of the last deck prefer() planned
+OWN: set = set()                       # of those, the slides drawn on a page of the client's own library
 
 # what a library slide may never bring to a deck: the render checks, empty space, overlaps, overflow
 GUARD = re.compile(r"^(?:P1|P5|P6|P9|P12|P17|P20|P37)$")
@@ -1568,8 +1572,9 @@ def regressed(res: dict) -> list[int]:
     for f in res.get("failures") or []:
         f = f if isinstance(f, dict) else getattr(f, "__dict__", {})
         n = f.get("slide")
-        if isinstance(n, int) and n in CHOSEN and GUARD.match(str(f.get("rule") or "")):
-            bad.add(n)
+        if isinstance(n, int) and n in CHOSEN and GUARD.match(str(f.get("rule") or "")) \
+                and not (n in OWN and f.get("rule") == "P20"):      # the client's own page keeps its white space: the
+            bad.add(n)                                              # rewrite may fill it, their design is not dropped
     GUARD_SEEN.update({n: _guard_score(res, n) for n in bad})
     return sorted(bad)
 

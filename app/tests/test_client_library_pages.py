@@ -72,3 +72,12 @@ def test_the_clients_colours_and_figures_keep_their_size(deck):
 
 def test_library_pages_stay_inside_the_template(deck):
     assert [x for x in TA.audit(deck[0], deck[2]) if x["rule"] != "ends"] == []
+
+
+def test_white_space_on_the_clients_page_does_not_drop_it(monkeypatch):
+    """The first check of a finished deck redrew the client's page natively for its empty space (P20)."""
+    from engines.forge import library_pick as LP
+    res = {"failures": [{"slide": n, "rule": r, "message": "Slide: 37% of the body is one empty block"} for n, r in ((2, "P20"), (3, "P20"), (4, "P20"), (4, "P9"))]}
+    monkeypatch.setattr(LP, "CHOSEN", {2: "ing_a_s001", 3: "th_b_s001", 4: "ing_a_s002"})
+    monkeypatch.setattr(LP, "OWN", {2, 4}, raising=False)
+    assert LP.regressed(res) == [3, 4]                                      # a built-in page, and an overlap on theirs
