@@ -1,0 +1,70 @@
+"""Layout faults a hands-on tester found before 0.0.52: windows that did not fit a small screen, lines cut off beside free
+space, and Arabic pages laid out from the left. Everything is measured in a real browser."""
+from __future__ import annotations
+
+import socket
+
+import pytest
+
+from f1_support import App, new_page, sync_api
+
+SIZES = [(800, 600), (1024, 700)]
+
+
+def _port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture(scope="module", params=["en", "ar"])
+def page(request, tmp_path_factory):
+    app = App(tmp_path_factory.mktemp("layout"), _port(), _port(), extra_env={"MH_UI_LANG": request.param})
+    with sync_api.sync_playwright() as pw:
+        b, pg = new_page(pw, app, 1440, 900)
+        pg.lang = request.param
+        yield pg
+        b.close()
+    app.stop()
+
+
+@pytest.fixture(autouse=True)
+def fresh(page):
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.evaluate("() => { $$('.dlg-scrim').forEach(x => x.remove()); $('#onb') && ($('#onb').hidden = true); newThread(); }")
+    page.wait_for_timeout(150)
+
+
+def _box(page, sel):
+    return page.evaluate("s => { const r = $(s).getBoundingClientRect(); return {l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height}; }", sel)
+
+
+def test_cards_and_choices_start_where_the_language_starts(page):
+    """The title, the text and the round mark of a choice sit on one side: the right one in Arabic."""
+    page.evaluate("""() => { const d = document.createElement('div'); d.id = 'probe'; d.style.cssText = 'position:fixed;inset:0 auto auto 0;width:400px';
+        d.innerHTML = '<button class="scopeopt" style="width:100%" aria-checked="true"><b>T</b><small>D</small></button>'; document.body.append(d); }""")
+    try:
+        got = page.evaluate("""() => { const at = e => { const g = document.createRange(); g.selectNodeContents(e); const r = g.getBoundingClientRect(), p = e.closest('button').getBoundingClientRect();
+              return [Math.round(r.left - p.left), Math.round(p.right - r.right)]; };
+            const c = getComputedStyle($('#probe button'), '::before');
+            return {title: at($('#probe b')), text: at($('#probe small')), mark: [parseFloat(c.left), parseFloat(c.right)],
+                    card: $$('.fcard').map(f => [at($('b', f)), at($('span', f))]), box: getComputedStyle($('#input')).direction}; }""")
+    finally:
+        page.evaluate("() => $('#probe').remove()")
+    start, end = (1, 0) if page.lang == "ar" else (0, 1)
+    assert got["title"][start] == got["text"][start] == 41, got           # 40 and the border, past the round mark
+    assert got["mark"][start] == 14 and got["mark"][end] > 300, got
+    assert got["card"], got
+    for title, _ in got["card"]:
+        assert title[start] <= 21 and title[end] > title[start], got
+    assert got["box"] == ("rtl" if page.lang == "ar" else "ltr")          # the empty message box: its hint starts on that side
+
+
+def test_a_typed_draft_takes_its_own_direction(page):
+    page.fill("#input", "report.pdf")
+    assert page.evaluate("() => getComputedStyle($('#input')).direction") == "ltr"
+    page.fill("#input", "مرحبا")
+    assert page.evaluate("() => getComputedStyle($('#input')).direction") == "rtl"
+    page.fill("#input", "")
+
+

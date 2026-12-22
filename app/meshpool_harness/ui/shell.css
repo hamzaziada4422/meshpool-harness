@@ -42,7 +42,7 @@
 .modesw .waits .odot{display:block}
 .side-list{flex:1;overflow:auto;padding:8px 12px 12px;min-height:0}
 .nav{display:flex;flex-direction:column;gap:0;margin-bottom:16px}
-.nv{position:relative;display:flex;align-items:center;gap:12px;width:100%;height:32px;border:0;background:none;border-radius:var(--r-m);padding:0 12px;color:var(--ink);font-size:var(--fs-m);text-align:left;transition:background-color var(--t-hover) var(--ease)}
+.nv{position:relative;display:flex;align-items:center;gap:12px;width:100%;height:32px;border:0;background:none;border-radius:var(--r-m);padding:0 12px;color:var(--ink);font-size:var(--fs-m);text-align:start;transition:background-color var(--t-hover) var(--ease)}
 .nv svg{width:16px;height:16px;color:var(--ink-2);flex:none}
 .nv:hover{background:var(--hover)}.nv.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--sel-ring)}
 .nv .bdot{margin-left:auto;margin-right:2px}
@@ -127,7 +127,7 @@
 .hero h1{font:500 var(--fs-2xl)/1.15 var(--display);letter-spacing:0;margin:0 0 20px;display:flex;align-items:center;gap:12px;justify-content:center}
 .hero h1 .mlogo-mark{flex:none}
 .hero p.sub{color:var(--ink-2);margin:0 0 16px}
-.setupcard{display:flex;align-items:center;gap:12px;width:100%;margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:var(--r-l);background:var(--side);text-align:left}
+.setupcard{display:flex;align-items:center;gap:12px;width:100%;margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:var(--r-l);background:var(--side);text-align:start}
 .setupcard .sci{width:36px;height:36px;border-radius:var(--r-m);border:1px solid var(--line);display:grid;place-items:center;color:var(--ink-3);flex:none}
 .setupcard .sct{flex:1;min-width:0;display:flex;flex-direction:column}.setupcard .sct b{font-weight:500}.setupcard .sct span{color:var(--ink-3);font-size:var(--fs-s)}
 .starters{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px;width:100%}
@@ -136,9 +136,9 @@
 .hero.code .chome{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:100%}
 .hero.code h1{margin:0;font-size:var(--fs-2xl)}
 .waitcard{display:flex;flex-direction:column;border:1px solid var(--line);background:var(--side);border-radius:var(--r-l);padding:4px;min-width:320px;max-width:100%}
-.wrow{display:flex;gap:8px;align-items:baseline;border:0;background:none;padding:8px 12px;border-radius:var(--r-m);text-align:left;color:var(--ink);font-size:var(--fs-m);cursor:pointer}
+.wrow{display:flex;gap:8px;align-items:baseline;border:0;background:none;padding:8px 12px;border-radius:var(--r-m);text-align:start;color:var(--ink);font-size:var(--fs-m);cursor:pointer}
 .wrow:hover{background:var(--hover)}.wrow .wl{color:var(--warn);font-weight:500}.wrow .wt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46ch}
-.tipbar{display:flex;align-items:center;gap:12px;width:100%;margin-top:20px;padding:12px 16px;border-radius:var(--r-l);background:var(--side);color:var(--ink-2);font-size:var(--fs-s);text-align:left}
+.tipbar{display:flex;align-items:center;gap:12px;width:100%;margin-top:20px;padding:12px 16px;border-radius:var(--r-l);background:var(--side);color:var(--ink-2);font-size:var(--fs-s);text-align:start}
 .tipbar svg{color:var(--ink-3);flex:none}.tipbar span{flex:1}
 .hero.code{padding-bottom:0;justify-content:flex-end;gap:0}
 .hero.code .chome{margin-bottom:auto;padding-top:12vh}
@@ -209,7 +209,7 @@
 .lp-q{flex:1;min-width:0;border:0;background:none;outline:none;color:var(--ink);font-size:var(--fs-m)}
 .lp-l{overflow:auto;padding:8px;min-height:40px;flex:1}
 .lp .grp{padding:8px 8px 4px;font-size:var(--fs-xs);color:var(--ink-3)}
-.lp-i{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;border:0;background:none;border-radius:var(--r-m);padding:4px 8px;color:var(--ink);font-size:var(--fs-m);text-align:left;cursor:pointer}
+.lp-i{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;border:0;background:none;border-radius:var(--r-m);padding:4px 8px;color:var(--ink);font-size:var(--fs-m);text-align:start;cursor:pointer}
 .lp-i.act{background:var(--hover)}.lp-i:focus-visible{outline:none}
 .lp-ic{display:inline-grid;color:var(--ink-2);flex:none}.lp-ic svg{width:16px;height:16px}
 .lp-t{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lp-t small{color:var(--ink-3);font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis}
@@ -285,7 +285,7 @@
 .gsub{font-size:var(--fs-s);font-weight:400;color:var(--ink-3);margin:0 0 8px}
 .gline{display:flex;align-items:center;justify-content:space-between;margin:16px 0 4px}.gline .gsub{margin:0}
 .mkrow{display:flex;flex-wrap:wrap;gap:12px 8px;padding-bottom:12px;margin-bottom:24px}
-.mk{flex:none;width:120px;border:0;background:none;padding:0;text-align:left;color:var(--ink);display:flex;flex-direction:column;gap:8px}
+.mk{flex:none;width:120px;border:0;background:none;padding:0;text-align:start;color:var(--ink);display:flex;flex-direction:column;gap:8px}
 .mkt{height:84px;border-radius:var(--r-l);display:grid;place-items:center;transition:background-color var(--t-hover) var(--ease),color var(--t-hover) var(--ease)}
 .mkt svg{width:32px;height:32px}
 .mkl{font-size:var(--fs-s);color:var(--ink-2)}
@@ -623,9 +623,11 @@ html[dir="rtl"] .composer textarea,html[dir="rtl"] .composer-wrap{text-align:sta
    first strong letter; blocks stay aligned to the right like the rest of the page, and chat messages follow their text. */
 [dir=rtl] :where(p,small,b,i,em,strong,summary,li,label,span,a,button,h1,h2,h3,.pnote){unicode-bidi:plaintext}
 [dir=rtl] :where(p,small,summary,li,label,h1,h2,h3,.pnote){text-align:right}
+[dir=rtl] :where(.scopeopt,.fcard,.th) :where(b,.tt,span:not([class])){text-align:right}
 [dir=rtl] :where(.msg-ai,.msg-user) :where(p,li,h1,h2,h3){text-align:start}
 [dir=rtl] :where(input,textarea){unicode-bidi:plaintext}
 [dir=rtl] :where(#input,textarea,input):placeholder-shown{text-align:right}
+[dir=rtl] #input:placeholder-shown{direction:rtl}          /* dir=auto calls an empty box left to right */
 
 /* The logo stays above the scrolling fields: it never scrolls out of view or under the fade */
 .onb-card>img.logo{flex:none;align-self:flex-start;width:auto;max-width:100%;margin-bottom:16px}.onb-card>img.logo+.onb-body .onb-steps{margin-top:0}
