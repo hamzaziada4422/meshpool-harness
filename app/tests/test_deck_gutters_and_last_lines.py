@@ -284,12 +284,59 @@ PAIR = {"archetype": "grid", "title": "Mix and cost, not volume, lifted profit b
         "footnotes": ["Units were flat over the year.", "Cost per unit fell in Plus.", "Full year figures are not audited."]}
 
 
+def test_words_under_two_charts_run_across_the_page_and_the_charts_share_their_height(tmp_path):
+    prs, (found,) = _build(tmp_path, PAIR)
+    sl = prs.slides[0]
+    a, b, words = _at(sl, "Chart1"), _at(sl, "Chart2"), _at(sl, "Text4")
+    assert a[1] == pytest.approx(b[1], abs=0.02) and a[3] == pytest.approx(b[3], abs=0.02) and a[3] > 2.2
+    assert words[2] > 11 and words[1] >= a[1] + a[3] - 0.02
+    assert not found, found
+    notes = sl.notes_slide.notes_text_frame.text                # what one chart alone could draw is kept, once
+    assert notes.count("Opening quarter") == 1 and "Opening quarter" not in _text(prs)
+
+
 def test_a_low_stacked_chart_names_its_series_beside_the_last_stack(tmp_path):
     prs, _ = _build(tmp_path, PAIR)
     sl = prs.slides[0]
     basic, plus = _at(sl, "ov_SeriesName1"), _at(sl, "ov_SeriesName2")
     chart = next(sh for sh in sl.shapes if sh.name == "Chart2").chart
     assert not chart.has_legend and plus[1] + plus[3] <= basic[1] + 0.05 and basic[0] == plus[0]
+
+
+GRID = {"archetype": "grid", "title": "Two approvals add $39,800 now and the review adds up to $28,900 more", "layout": "main_side", "parts": [
+    {"type": "harvey", "heading": "Options scored 0 to 4 on gain, reach and dependency on volume", "criteria": ["Gross profit gain, USD", "Cells addressed", "Volume dependency"],
+     "rows": [{"label": "Basic price to $54: $25,900", "scores": [4, 4, 1]}, {"label": "Cost cap at $85: $13,900", "scores": [3, 2, 4]},
+              {"label": "Review to 40%: $28,900", "scores": [4, 3, 3]}, {"label": "Do nothing", "scores": [0, 0, 0]}]},
+    {"type": "stats", "heading": "Review pool", "items": [{"value": "20 of 96", "label": "cells below 30% margin"},
+                                                          {"value": "$186,900", "label": "revenue in those cells"}, {"value": "24.8%", "label": "margin in those cells"}]},
+    {"type": "callout", "bullets": [{"text": "**Approve both now:** the two moves add $39,800, 10% of gross profit, and the cap does not depend on units."},
+                                    {"text": "**Guardrail on Basic:** units already fell 14%, so the price assumes that volume holds and needs a monthly check."},
+                                    {"text": "**Review with owners:** 20 cells offer $28,900 and need named owners at the monthly review."}]}]}
+
+
+def test_two_panels_side_by_side_share_the_line_of_their_heads_and_their_foot(tmp_path):
+    prs, (found,) = _build(tmp_path, GRID)
+    sl = prs.slides[0]
+    heads = [_at(sl, f"HeadingRule{k}")[1] for k in (1, 2)]
+    assert heads[0] == pytest.approx(heads[1], abs=0.03)
+    cell, box = _at(sl, r"ov_HvCell1_4"), _at(sl, "Callout3")
+    assert cell[1] + cell[3] == pytest.approx(box[1] + box[3], abs=0.12)
+    sizes = [r.font.size.pt for sh in sl.shapes if sh.name.startswith("ov_HvHead") for p in sh.text_frame.paragraphs for r in p.runs]
+    assert min(sizes) >= 12 and "named owners" in _text(prs)
+    assert not {f["code"] for f in found} & {"S2_rhythm", "S12_small", "S15_gutter", "S16_last"}, found
+
+
+def test_figures_stand_in_a_row_before_words_leave_the_page():
+    """In a column that is too tall, three figures one under another pushed a point of the box beside them into the notes."""
+    from engines.forge import parts as P
+    score, stats, box = GRID["parts"]
+    stats = dict(stats, items=[dict(i, value=i["value"].replace("$186", "$1,186")) for i in stats["items"]])
+    wide = R.span24(*next(sp for sp, slots in P.COLUMNS["main_stack"] if 1 in slots))[1]
+    low, natural, _hi = P.measure(stats, wide, "panel")
+    need = P.measure(box, wide, "panel")[1]
+    assert low < natural - 0.2
+    placed, over, _empty = P._compose_one([score, stats, box], "main_stack", "panel", 1.6, 1.6 + low + P.GAP + need + 0.05)
+    assert over <= 0.01 and [b[3] for _j, b, p in placed if p is box][0] >= need - 0.01, placed
 
 
 def test_the_points_beside_a_chart_keep_one_gap(tmp_path):
