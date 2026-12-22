@@ -43,6 +43,7 @@
 .side-list{flex:1;overflow:auto;padding:8px 12px 12px;min-height:0;scroll-padding-top:184px}
 @supports (scrollbar-gutter:stable){.side-list{padding-inline-end:2px}}      /* with the 10 px kept for the scrollbar: the same 12 px as on the other side */
 .nav{display:flex;flex-direction:column;gap:0;margin-bottom:8px}
+.side-list{isolation:isolate}      /* its rows are layered among themselves, never over a menu opened above the sidebar */
 .side-list>.nav{position:sticky;top:-8px;z-index:2;margin-top:-8px;padding:8px 0;background:var(--side)}
 .side-list>.nav::after{content:"";position:absolute;left:0;right:0;top:100%;height:8px;background:linear-gradient(var(--side),transparent);pointer-events:none}
 @media (max-height:520px){.side-list>.nav{position:static}.side-list{scroll-padding-top:0}}
@@ -150,7 +151,7 @@
 .homebelow{display:none}
 .homeview #statusSlot{display:none}      /* what today cost is read under a chat, not on an empty page */
 .homeview .conv{flex:0 1 36%;min-height:132px}
-.homeview .col:has(>.hero) .hero{padding-bottom:20px}
+.homeview .col>.hero{padding-bottom:20px}
 .homeview .hero p.sub{margin-bottom:0}.homeview .hero h1{margin-bottom:12px}.homeview .hero h1:last-child{margin-bottom:0}
 .homeview .homebelow{display:block;flex:1 1 0;min-height:0;overflow-y:auto;padding:0 24px 24px}
 .homebelow>*{max-width:var(--colw,656px);margin-inline:auto}
@@ -296,7 +297,7 @@
 .btn.primary:hover{filter:none;background:var(--ink-2);border-color:var(--ink-2)}
 .btn{border-radius:var(--r-m);box-shadow:none;padding:8px 16px;font-size:var(--fs-m);min-height:32px}
 .btn.split{display:inline-flex;align-items:center;gap:8px}.btn.split .sd{display:inline-grid;opacity:.8}
-.gbanner>.iconbtn{margin-block:-6px;margin-inline-end:-8px}
+.gbanner>.iconbtn{margin-block:-8px;translate:0 2px;margin-inline-end:-8px}
 .gbanner{display:flex;align-items:flex-start;gap:12px;padding:20px;border-radius:var(--r-l);background:var(--side);margin-bottom:24px}
 .gbanner>div{flex:1;display:flex;flex-direction:column;gap:4px}.gbanner b{font-weight:500}.gbanner span{color:var(--ink-2);font-size:var(--fs-m)}
 .gsub{font-size:var(--fs-s);font-weight:400;color:var(--ink-3);margin:0 0 8px}
@@ -366,7 +367,7 @@
 .msg-user .b{background:var(--fill);border-radius:var(--r-l)}
 .col{max-width:var(--colw,656px)}
 .app:not(.pageview) .col:not(:has(>.hero,>.pjpage)){padding-inline:0}
-.app:not(.pageview) .conv:not(:has(.hero,.pjpage)){padding-inline:6px}      /* and 10 for the scrollbar: 16 on each side, as under .composer-wrap */
+.app:not(.pageview) .conv:not(:has(>.col>.hero,>.col>.pjpage)){padding-inline:calc(16px - var(--sbw))}      /* with the scrollbar: 16 on each side, as under .composer-wrap */
 .app:not(.pageview) .conv{scrollbar-gutter:stable both-edges}
 .col:has(>.pjpage){max-width:1008px;padding-inline:24px}
 .pjpage{max-width:960px;padding-inline:0}
@@ -380,7 +381,7 @@
   .app.sideopen .side{background:var(--side)}
 }
 .col:has(>.hero){height:100%;padding:0 24px}
-.col:has(>.hero) .hero{min-height:0;height:100%;padding-bottom:32px}
+.col>.hero{min-height:0;height:100%;padding-bottom:32px}
 
 /* ---------- settings modal ---------- */
 .scrim:not(.dlg-scrim):not(.srch-scrim){padding:16px}
@@ -600,7 +601,7 @@
    nothing because the fields end above it. */
 .onb-card:has(>.onb-body){display:flex;flex-direction:column;padding-bottom:0;max-height:calc(100vh - 48px - min(12vh,112px));max-height:calc(100dvh - 48px - min(12vh,112px))}
 .onb-card>.onb-body{flex:0 1 auto;min-height:0;overflow-y:auto;margin:0 -4px;padding:0 4px 16px;-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 16px),transparent)}
-.onb-card:has(>.onb-body)>.onb-go{flex:none;margin-top:0;padding:16px 0 24px;background:var(--bg)}
+.onb-card>.onb-body~.onb-go{flex:none;margin-top:0;padding:16px 0 24px;background:var(--bg)}
 
 /* ---- persona fixes (0.0.19) ---- */
 /* a picture the reply was asked to show: large, never wider than the column, a placeholder height until it loads */
@@ -688,5 +689,5 @@ summary::-webkit-details-marker{display:none}
 :where(:not(.switch)>input[type=checkbox]):checked{background-color:var(--pool-btn);border-color:var(--pool-btn);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 6.2 2.4 2.4 4.6-5'/%3E%3C/svg%3E")}
 :where(:not(.switch)>input[type=checkbox]):disabled{opacity:.5;cursor:default}
 .mw-brief .btn:not([hidden]){margin-bottom:8px}
-.note.opening{display:flex;flex-direction:column;gap:14px;margin:0;animation:mp-fade .24s var(--ease) both}
+.note.opening{display:flex;flex-direction:column;gap:12px;margin:0;animation:mp-fade .24s var(--ease) both}
 .opening .sk-bar.mine{align-self:flex-end;height:40px;border-radius:var(--r-l)}

@@ -188,6 +188,23 @@ def test_long_chat_history_is_folded_into_blocks(longchats):
     assert ms < 0.3, ms                           # was ~0.9 ms per frame (2400 items); ~0.03 ms folded
 
 
+def test_no_style_rule_searches_the_chat_on_every_streamed_word():
+    """0.0.52: `.main:has(.pjpage) .x` and `.conv:not(:has(.hero))` made the browser look through the whole chat again for
+    each word of a reply (0.02 ms became 0.3 to 0.6 ms, 7 ms in a chat read to its start). A rule on a box around the chat
+    looks at direct children only, and never styles something inside the box it tested."""
+    import re
+    from pathlib import Path
+    ui, bad = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui", []
+    for f in sorted(ui.glob("*.css")):
+        css = re.sub(r"/\*.*?\*/", "", f.read_text(encoding="utf-8"), flags=re.S)
+        for sel in re.findall(r"[^{};]*:has\([^{]*(?=\{)", css):
+            for one in re.split(r",(?![^(]*\))", sel):
+                m = re.search(r"\.(?:app|main|conv|col|hist)\b[^\s>+~]*?:has\((.*?)\)\)?(.*)$", one.strip())
+                if m and (any(not x.strip().startswith(">") for x in m.group(1).split(",")) or m.group(2).strip()):
+                    bad.append(f"{f.name}: {one.strip()}")
+    assert not bad, bad
+
+
 def test_blocks_far_from_the_screen_give_up_their_elements_and_get_them_back(longchats):
     # Measured on a real 859-message chat: 24,000 elements, 665 MB in the page process after scrolling through it.
     # A block more than PARK_MARGIN px from the screen is emptied (its height kept) and refilled, in order, when it nears.

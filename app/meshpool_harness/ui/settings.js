@@ -82,6 +82,7 @@ function byeScrim(sc) {
   if (!sc.isConnected || lessMotion()) { sc.remove(); return; }
   sc.className = "scrim-bye"; sc.inert = true; sc.setAttribute("aria-hidden", "true");
   for (const e of [sc, ...$$("[id]", sc)]) if (e.id) { e.dataset.was = e.id; e.removeAttribute("id"); }
+  sc.dispatchEvent(new CustomEvent("mp:bye"));          // the page is in use again now, not when the fade is over
   setTimeout(() => sc.remove(), 130);
 }
 function closeSettings() { byeScrim($(".scrim:not(.dlg-scrim):not(.srch-scrim)")); try { if (/^#settings/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* ignore */ } }
@@ -90,7 +91,7 @@ const SET_PAGES = {scheduled: "scheduled"};
 function openSettings(sec = "profile") {
   closePop(); closeCtx(); closeSearch?.();
   if (SET_PAGES[sec]) { closeSettings(); goPage(SET_PAGES[sec]); return; }
-  $(".scrim:not(.dlg-scrim)")?.remove();
+  $$(".scrim:not(.dlg-scrim), .scrim-bye").forEach(x => x.remove());
   if (!SECTIONS.some(x => x[0] === sec)) sec = groupOfSection(sec)[2].find(k => SECTIONS.some(x => x[0] === k)) || "profile";     // a group id (#settings/privacy) opens its first page
   const g0 = groupOfSection(sec);
   const sc = document.createElement("div"); sc.className = "scrim";

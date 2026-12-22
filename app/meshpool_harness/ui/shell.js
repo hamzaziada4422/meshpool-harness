@@ -650,7 +650,7 @@ function renderTop() {
   const folderChat = !onProject && !onPage && !!root && (v ? !v.scratch && !pj : !!S.draft.project);
   const title = onProject ? (pj?.name || "Project") : v ? (v.title || T("shell.new_chat")) : "";
   const open = !!S.panel && !$("#panel")?.hidden && !(typeof PVX !== "undefined" && PVX.open);      // under an open preview the panel is not shown
-  const a = $("#app"); a.classList.toggle("pageview", onPage); homeMove(a, !v && !onProject && !onPage);
+  const a = $("#app"); a.classList.toggle("pageview", onPage); a.classList.toggle("onproject", onProject); homeMove(a, !v && !onProject && !onPage);
   $("#topbar").classList.toggle("newt", !v);
   const topHTML = `
     ${hidden ? `<button class="tbtn showside" id="showSide" data-tip="${T("shell.show_sidebar")}" data-kbd="${MOD}B" data-tip-pos="below" aria-label="${T("shell.show_sidebar")}">${ICON.side}<i class="ndot" ${attention() ? "" : "hidden"}></i></button>` : ""}
@@ -810,11 +810,13 @@ function curRoot() { return S.cur?.view?.workdir || S.draft.project || linkOf(S.
       if (!modal.contains(document.activeElement)) { const t = modal.querySelector('[autofocus],.modal,[role=dialog]'); if (t) { if (!t.hasAttribute("tabindex") && !/^(BUTTON|INPUT|A)$/.test(t.tagName)) t.setAttribute("tabindex", "-1"); t.focus?.({preventScroll: true}); } }
     } else app.inert = false;
   };
+  // The keyboard goes back to what opened the window, whether it is taken away at once or fades (byeScrim).
+  const giveBack = n => { const o = openers.get(n); if (o && o.isConnected && !top()) setTimeout(() => { const a = document.activeElement; if (!top() && (!a || a === document.body || n.contains(a))) o.focus?.({preventScroll: true}); }, 0); };
   new MutationObserver(ms => {
     syncInert();
     for (const m of ms) {
-      for (const n of m.addedNodes) if (n.nodeType === 1 && n.classList?.contains("scrim")) openers.set(n, m.target === document.body ? lastFocus : null);
-      for (const n of m.removedNodes) if (n.nodeType === 1 && n.classList?.contains("scrim")) { const o = openers.get(n); if (o && o.isConnected && !top()) setTimeout(() => { if (document.activeElement === document.body || !document.activeElement) o.focus?.({preventScroll: true}); }, 0); }
+      for (const n of m.addedNodes) if (n.nodeType === 1 && n.classList?.contains("scrim")) { openers.set(n, m.target === document.body ? lastFocus : null); n.addEventListener("mp:bye", () => { syncInert(); giveBack(n); }, {once: true}); }
+      for (const n of m.removedNodes) if (n.nodeType === 1 && n.classList?.contains("scrim")) giveBack(n);
     }
   }).observe(document.body, {childList: true});
   let lastFocus = null;

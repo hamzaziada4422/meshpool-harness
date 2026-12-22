@@ -369,6 +369,7 @@ def _lum(rgb: str) -> float:
 def test_route_menu_hover_is_readable_in_dark_mode(page):
     """PA-uifront-18: dark mode > Session panel > Working as > Change > hover an item. Every colour token the route
     menu uses is defined, and the hovered item's text has readable contrast on its background."""
+    page.wait_for_function("() => getComputedStyle(document.getElementById('app')).opacity === '1'")     # the start-up fade is over: until then the app is one layer
     page.evaluate("""() => { document.documentElement.dataset.theme = 'dark';
         const a = document.createElement('div'); a.id = 'rmA'; a.style.cssText = 'position:fixed;left:40px;top:40px;width:10px;height:10px';
         document.body.appendChild(a); routeMenu(a); }""")
@@ -380,6 +381,10 @@ def test_route_menu_hover_is_readable_in_dark_mode(page):
         const cs = getComputedStyle(document.documentElement);
         return [...names].map(n => [n, cs.getPropertyValue(n).trim()]); }""")
     assert used and all(v for _, v in used), used
+    # every row of the menu is on top, those over the sidebar's own New and Search rows too (0.0.52: they stood over it once the app had faded in)
+    under = page.evaluate("""() => [...document.querySelectorAll('.routemenu button')].filter(b => { const r = b.getBoundingClientRect(), x = r.left + r.width / 2;
+        return [r.top + 2, r.top + r.height / 2, r.bottom - 2].some(y => y < innerHeight && !b.contains(document.elementFromPoint(x, y))); }).map(b => b.innerText)""")
+    assert under == [], under
     page.hover(".routemenu button")
     fg, bg, menu = page.evaluate("""() => { const b = document.querySelector('.routemenu button');
         return [getComputedStyle(b).color, getComputedStyle(b).backgroundColor,

@@ -163,6 +163,10 @@ def test_b9_the_page_behind_a_modal_is_inert_and_focus_comes_back(make_page):
     pg.evaluate("closeSettings()")
     pg.wait_for_function("() => !document.querySelector('.scrim')", timeout=5000)
     assert pg.evaluate("document.getElementById('app').inert") is False
+    # 0.0.52: at once, not after the window has faded, and the keyboard is back on what opened it
+    pg.wait_for_function("() => document.activeElement && document.activeElement.id === 'newThread'", timeout=3000)
+    pg.evaluate("openSettings()")
+    assert pg.evaluate("() => { closeSettings(); return [document.getElementById('app').inert, !!document.querySelector('.scrim-bye')]; }") == [False, True]
 
 
 def test_b10_add_another_app_with_no_address_says_what_is_missing(make_page):

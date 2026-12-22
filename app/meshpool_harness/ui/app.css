@@ -671,7 +671,8 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
    sideways. Reserve their space (scrollbar-gutter) and draw thin ones everywhere. */
 .side-list,.conv,.pbody,.mbody,.pop .pl,.cw,.impl{scrollbar-gutter:stable}
 *{scrollbar-width:thin;scrollbar-color:var(--line-3) transparent}
-::-webkit-scrollbar{width:10px;height:10px}
+:root{--sbw:10px}
+::-webkit-scrollbar{width:var(--sbw);height:var(--sbw)}
 ::-webkit-scrollbar-track{background:transparent}
 ::-webkit-scrollbar-thumb{background:var(--line-3);border-radius:10px;border:3px solid transparent;background-clip:padding-box}
 ::-webkit-scrollbar-thumb:hover{background-color:var(--ink-3)}
@@ -870,14 +871,14 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .composer-wrap{position:relative}
 .jumpdown{left:50%;right:auto;transform:translateX(-50%);bottom:calc(100% + 8px);padding:8px 16px}
 /* N6: while "Jump to latest" shows, the transcript fades out under it, so the pill sits on a clear band, not on text */
-.composer-wrap.jd-on::before,.main:has(.pjpage) .composer-wrap::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:52px;z-index:4;pointer-events:none;background:linear-gradient(to bottom,transparent,var(--bg) 45%)}
+.composer-wrap.jd-on::before,.app.onproject .composer-wrap::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:52px;z-index:4;pointer-events:none;background:linear-gradient(to bottom,transparent,var(--bg) 45%)}
 #pgSteps.live{min-height:136px}#pgFiles{min-height:52px}
 
 /* the plan, and quiet transcript notes */
 .stepl.plan li{display:flex;gap:8px;align-items:flex-start;padding:4px 0;color:var(--ink-3)}
 .stepl.plan li.current{color:var(--ink);font-weight:500}
 .stepl.plan li.completed{color:var(--ink-2)}
-.stepl.plan .pi{flex:none;width:16px;display:inline-flex;justify-content:center;padding-top:4px}.stepl.plan .pi.run{align-items:center;padding-top:1px}
+.stepl.plan .pi{flex:none;width:16px;display:inline-flex;justify-content:center;padding-top:4px}.stepl.plan .pi.run{align-items:center;padding-top:2px}
 .note.receipt{border-left:0;padding:0;margin:4px 0}
 .note.receipt>details>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:8px;color:var(--ink-3);font-size:var(--fs-s);padding:2px 8px 2px 0;border-radius:var(--r-s)}
 .note.receipt>details>summary::-webkit-details-marker{display:none}
@@ -955,7 +956,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .dlg.wide{width:min(560px,100%)}
 .dlg textarea{width:100%;border:1px solid var(--line-3);border-radius:var(--r-s);padding:8px 12px;background:var(--surface);color:var(--ink);outline:none;margin-bottom:16px;resize:vertical;font:inherit;line-height:1.5}
 .dlg textarea:focus{border-color:var(--focus)}
-.dlg .field :is(input,select,textarea){margin-bottom:0}.dlg h3:has(+.field){margin-bottom:16px}      /* the field has its own space under it */
+.dlg .field :is(input,select,textarea){margin-bottom:0}.dlg h3+.field{margin-top:16px}      /* the field has its own space under it */
 
 /* project page */
 .pjpage{max-width:980px;margin:0 auto;padding:8px 8px 56px}
@@ -1078,10 +1079,12 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pv-img img{max-width:100%;height:auto;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:var(--r-s)}
 .pv-sheet{flex:1;min-height:0;overflow:auto;background:var(--surface);outline:none}
 .pv-sheet table{border-collapse:separate;border-spacing:0;font-size:var(--fs-s);min-width:100%}
-.pv-sheet th,.pv-sheet td{border-right:1px solid var(--line-2);border-bottom:1px solid var(--line-2);padding:4px 12px;text-align:left;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--ink)}
+.pv-sheet th,.pv-sheet td{border-right:1px solid var(--line-2);border-bottom:1px solid var(--line-2);padding:4px 8px;text-align:left;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:var(--ink)}
 .pv-sheet thead th{position:sticky;top:0;z-index:2;background:var(--fill);color:var(--ink-3);font-size:var(--fs-xs);text-align:center}
-.pv-sheet th.rn{position:sticky;left:0;z-index:1;background:var(--fill);color:var(--ink-3);font-size:var(--fs-xs);text-align:right;min-width:36px}
+.pv-sheet th.rn{position:sticky;left:0;z-index:1;background:var(--fill);color:var(--ink-3);font-size:var(--fs-xs);text-align:right;min-width:28px;padding-inline:4px 8px}
 .pv-sheet thead th.rn{z-index:3}
+.pv-sheet table.tight td{padding-inline:4px}
+.pv-sheet td.spill{overflow:visible;position:relative}.pv-sheet td.spill>span{position:absolute;top:4px;overflow:hidden;text-overflow:ellipsis}.pv-sheet tr.run td.spill,.pv-sheet tr.run td.spill~td{border-inline-end-color:transparent}
 .pv-sheet td.num{text-align:right;font-variant-numeric:tabular-nums}
 .pv-sheet tbody tr.hd td{font-weight:500}
 .pv-sheet thead th.sortable{cursor:pointer;user-select:none}

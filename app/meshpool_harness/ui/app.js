@@ -1513,6 +1513,7 @@ const FOLD_AT = 160, FOLD_KEEP = 40, FOLD_SIZE = 100;
    above the screen comes back with another height (WKWebView does not anchor the scroll itself). */
 const PARK_MARGIN = 3000, PARKED = new WeakMap();
 let parkIO = null;
+const realH = el => el.getBoundingClientRect().height;      // with its fraction: a rounded height moves everything under it
 function parkWatch(w) {
   if (!window.IntersectionObserver || (typeof matchMedia === "function" && matchMedia("print").matches)) return;
   const root = $("#conv");
@@ -1525,7 +1526,7 @@ function parkBlock(w) {
   if (PARKED.has(w) || !w.isConnected || !w.childNodes.length) return;
   const sel = getSelection(); if (sel && sel.rangeCount && !sel.isCollapsed && sel.containsNode(w, true)) return;   // a selection in it stays
   if (w.contains(document.activeElement) && document.activeElement !== document.body) return;
-  const h = w.offsetHeight; if (!h) return;
+  const h = realH(w); if (!h) return;
   PARKED.set(w, {kids: [...w.childNodes], h});
   w.style.height = h + "px"; w.replaceChildren(); w.dataset.parked = "1";
 }
@@ -1534,7 +1535,7 @@ function unparkBlock(w) {
   PARKED.delete(w); delete w.dataset.parked;
   const conv = $("#conv"), above = conv && w.getBoundingClientRect().bottom < conv.getBoundingClientRect().top;
   w.replaceChildren(...p.kids); w.style.height = "";
-  if (above) { const d = w.offsetHeight - p.h; if (d) conv.scrollTop += d; }
+  if (above) { const d = realH(w) - p.h; if (Math.abs(d) >= .5) conv.scrollTop += d; }
 }
 // every block is looked at again (an observer tells only of changes, so blocks opened by hand would stay open)
 function parkSweep() { if (!parkIO) return; for (const w of document.querySelectorAll("#col .hist > .hist")) { parkIO.unobserve(w); parkIO.observe(w); } }
@@ -1567,7 +1568,7 @@ async function foldStage(st, live) {
   try {
     for (const [a, b] of foldSpans(kids)) {
       const w = foldBlock(kids.slice(a, b)); host.appendChild(w);
-      const x = w.offsetHeight; h += x; w.style.cssText = `contain-intrinsic-size:auto ${x}px`; w.dataset.unwatched = "1"; made.push(w);
+      const x = realH(w); h += x; w.style.cssText = `contain-intrinsic-size:auto ${x}px`; w.dataset.unwatched = "1"; made.push(w);
       await breathe(); if (!live()) return;
     }
     if (!made.length) return;
@@ -1586,10 +1587,10 @@ function foldResized(conv) {
     outer.style.contain = "layout"; outer.style.contentVisibility = "visible";
     for (const b of [...outer.children].reverse()) {
       if (foldW !== w || !b.isConnected) return;
-      const top = conv.getBoundingClientRect().top, was = b.offsetHeight, above = b.getBoundingClientRect().bottom <= top;
+      const top = conv.getBoundingClientRect().top, was = realH(b), above = b.getBoundingClientRect().bottom <= top;
       const p = PARKED.get(b); if (p) { PARKED.delete(b); delete b.dataset.parked; b.replaceChildren(...p.kids); b.style.height = ""; }
-      b.style.contain = "layout"; b.style.contentVisibility = "visible"; const d = b.offsetHeight - was;
-      if (above && d) { conv.scrollTop += d; S.convTop = conv.scrollTop; }
+      b.style.contain = "layout"; b.style.contentVisibility = "visible"; const d = realH(b) - was;
+      if (above && Math.abs(d) >= .5) { conv.scrollTop += d; S.convTop = conv.scrollTop; }
       await new Promise(f => requestAnimationFrame(() => f())); await breathe();        // painted once at this size: the browser keeps it
       b.style.contentVisibility = b.style.contain = "";
     }
@@ -1607,7 +1608,7 @@ function foldHistory(col) {
     const at = document.createComment(""); kids[a].before(at);
     const w = foldBlock(kids.slice(a, b)); at.replaceWith(w); made.push(w);
   }
-  const hs = made.map(w => w.offsetHeight);       // one layout: the size each block keeps while it is skipped
+  const hs = made.map(realH);       // one layout: the size each block keeps while it is skipped
   made.forEach((w, k) => { w.style.cssText = `contain-intrinsic-size:auto ${hs[k]}px`; parkWatch(w); });
   let outer = col.querySelector(":scope > .hist.histo");
   if (!outer) { outer = document.createElement("div"); outer.className = "hist histo"; outer.dataset.h = "0"; col.insertBefore(outer, made[0]); }
@@ -3206,7 +3207,7 @@ function paneRightKey() { return typeof PVX !== "undefined" && PVX.open ? "pvw" 
 function paneDefault(key, vw, s0) {
   if (key === "sw") return PANE_SIDE_DEFAULT;
   if (key === "pvw") return Math.min(Math.min(920, Math.max(480, vw * 0.46)), Math.max(vw - s0 - CHAT_ROOM_MIN, 384));
-  return vw < 1440 ? Math.min(460, Math.max(340, vw - s0 - CHAT_ROOM_MIN)) : 460;
+  return vw < 1440 ? Math.min(460, Math.max(336, vw - s0 - CHAT_ROOM_MIN)) : 460;
 }
 function paneWant(key, vw, s0) {
   if (PANE.drag && PANE.drag.key === key) return PANE.drag.w;
@@ -3334,7 +3335,7 @@ function chatRoomWithSide() {
   const vw = innerWidth, side = 288, pv = typeof PVX !== "undefined" && PVX.open;
   let w = 0;
   if (vw > 980) {
-    // one rule for both panels (paneDefault): what the window leaves after the sidebar and a 688px chat. Progress takes 340px at
+    // one rule for both panels (paneDefault): what the window leaves after the sidebar and a 688px chat. Progress takes 336px at
     // the least and the preview 384px; the sidebar folds only when the chat would be narrower than 688px even then.
     // The default widths, never the dragged ones (paneDefault): a drag does not fold or unfold the sidebar.
     w = paneDefault(pv ? "pvw" : "pw", vw, side);

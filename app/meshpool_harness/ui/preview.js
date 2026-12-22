@@ -478,10 +478,15 @@ function pvSheets(m) {
         else if (f) { td.title = f; td.classList.add("fx"); } else if (String(v).length > 12) td.title = v;
         if (V.sel && V.sel[0] === ri && V.sel[1] === ci) td.classList.add("sel");
         tr.appendChild(td); });
+      // Words with only empty cells to their right run on over them, as in Excel: a sheet's title is read whole.
+      const last = r.reduce((n, v, i) => v !== "" ? i : n, -1), td = tr.children[last + 1];
+      if (td && last < s.cols - 1 && !isNum(r[last]) && td.tagName === "TD" && !unc.has(ri + ":" + last)) {
+        const sp = document.createElement("span"); sp.textContent = r[last]; td.replaceChildren(sp); td.classList.add("spill"); td.dataset.c0 = last; tr.classList.add("run"); }
       tb.appendChild(tr);
     });
     const shown = idx.length - (headRow ? 1 : 0), all = s.rows.length - (headRow ? 1 : 0);
     count.textContent = needle ? `${shown} of ${all} rows` : "";
+    if (t._pvBase) pvSetWidths(t, V, s.cols);
   };
   const say = () => {                                              // the formula bar: "C2: =C2*D2+E2 = 12,582"
     if (!V.sel) { fbar.textContent = "Click a cell to see its formula."; fbar.classList.add("idle"); return; }
@@ -502,7 +507,7 @@ function pvSheets(m) {
 }
 
 // Column widths: each column is as wide as its content (up to 280 px) while the sheet fits the pane; a sheet too wide for
-// the pane gives the widest columns back first, none under 72 px. A column the user dragged wider (the grip on its heading)
+// the pane gives the widest columns back first, words not under 72 px and a number never cut. A column the user dragged wider (the grip on its heading)
 // keeps that width, and a double-click on the grip fits it to its content, so "Comp..." is one drag away from "Comparable Company".
 // Cut text ends in an ellipsis and shows in full on hover. Measured once per sheet; a resize of the pane fits it again.
 function pvSetWidths(t, V, cols) {
@@ -510,19 +515,33 @@ function pvSetWidths(t, V, cols) {
   const ws = (t._pvBase || []).map((w, i) => (i > 0 && V.w && V.w[i - 1]) ? V.w[i - 1] : w);
   cg.replaceChildren(...ws.map(w => { const c = document.createElement("col"); c.style.width = w + "px"; return c; }));
   t.style.tableLayout = "fixed"; t.style.width = ws.reduce((a, w) => a + w, 0) + "px";
+  t.querySelectorAll("td.spill").forEach(td => { td.firstElementChild.style.maxWidth = ws.slice(+td.dataset.c0 + 1).reduce((a, w) => a + w, 0) - 16 + "px"; });
 }
 function pvFitCols(wrap, t, cols, V) {
   if (!cols) return;
   const ths = [...t.querySelectorAll("thead th")];
   const nat = ths.slice(1).map(th => th.getBoundingClientRect().width), rn = ths[0]?.getBoundingClientRect().width || 0;
   if (!nat.length || nat.some(w => !w)) return;
-  const FLOOR = 72, CAP = 280;
+  const FLOOR = 72, CAP = 280, PAD = 17, cs = getComputedStyle(t), pen = document.createElement("canvas").getContext("2d");
+  pen.font = `400 ${cs.fontSize} ${cs.fontFamily}`;
+  const long = nat.map(() => "");                            // the longest number of each column: it is never cut (all digits are as wide as 0)
+  t.querySelectorAll("td.num").forEach(td => { const c = +td.dataset.c; if (td.textContent.length > (long[c] || "").length) long[c] = td.textContent; });
+  const nums = long.map(x => x ? pen.measureText(x.replace(/\d/g, "0")).width + PAD + 1 : 0);
   const fit = () => {
     const room = wrap.clientWidth - rn - 1;
     if (room <= 0) return;
-    const w = nat.map(x => Math.max(FLOOR, Math.min(CAP, Math.ceil(x))));
-    let over = w.reduce((a, x) => a + x, 0) - room;          // too wide for the pane: the widest columns give way first
-    while (over > 0 && w.some(x => x > FLOOR)) { w[w.indexOf(Math.max(...w))]--; over--; }
+    const at = less => {                                     // widths and the least each column can do with, with that much less space in a cell
+      const z = x => x ? Math.ceil(x - less) : 0;
+      return {w: nat.map((x, i) => Math.max(FLOOR, Math.min(CAP, z(x)), z(nums[i]))), low: nat.map((x, i) => z(nums[i]) || Math.min(FLOOR, z(x)))};
+    };
+    const sum = l => l.reduce((a, x) => a + x, 0), LESS = 8;
+    let {w, low} = at(0);
+    const tight = sum(low) > room && sum(at(LESS).low) <= room;      // a sheet a little too wide fits with less space in its cells
+    if (tight) ({w, low} = at(LESS));
+    t.classList.toggle("tight", tight);
+    let over = sum(w) - room;                                // too wide for the pane: empty room goes first, then the widest columns give way
+    for (const least of [nat.map((x, i) => Math.max(low[i], Math.ceil(x - (tight ? LESS : 0)))), low])
+      while (over > 0) { let k = -1; w.forEach((x, i) => { if (x > least[i] && (k < 0 || x > w[k])) k = i; }); if (k < 0) break; w[k]--; over--; }
     t._pvBase = [Math.ceil(rn), ...w]; t._pvNat = nat;
     if (!t.querySelector("colgroup")) t.prepend(document.createElement("colgroup"));
     pvSetWidths(t, V || {}, cols);

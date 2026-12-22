@@ -46,10 +46,14 @@ def test_sheet_preview_fits_and_shows_values_as_formatted(app, width):  # noqa: 
             return {inView: heads.map(h => h.getBoundingClientRect().right <= box.right + 1),
                     salaries: rows.find(r => r[0] && r[0].textContent === 'Salaries').map(td => td.textContent),
                     total: total.map(td => td.textContent), totalTip: total[1].title,
+                    cut: [...w.querySelectorAll('td:not(.spill)')].filter(td => td.scrollWidth > td.clientWidth).map(td => td.textContent),
+                    title: (e => [e.textContent, e.scrollWidth <= e.clientWidth])(w.querySelector('.spill > span')),
                     tabs: [...document.querySelectorAll('#pvTabs button')].map(t => t.textContent)};
         }""")
         b.close()
     assert got["inView"] == [True] * 5, got
+    assert got["cut"] == [], got                                # 0.0.52: "1,261,..." is not a number anyone can use, and "Budget y..." had room
+    assert got["title"] == ["Northwind Ltd - 2026 operating budget (actuals)", True], got     # it runs on over the empty cells
     assert got["salaries"][1:4] == ["412,000", "418,500", "431,200"], got
     assert got["total"][1] == "466,000" and got["totalTip"] == "=SUM(B4:B5)", got
     assert got["tabs"] == ["Budget", "Assumptions (hidden)"], got

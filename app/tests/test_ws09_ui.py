@@ -256,7 +256,7 @@ def test_stale_card_does_not_hide_working(page, app):
     cid = _make_chat(app, "Say ok")
     _open(page, cid)
     page.evaluate("""() => { const d = document.createElement('div'); d.className = 'qcard'; d.id = 'q-stale';
-        colEl().appendChild(d); S.sendHold = 0;
+        colEl().appendChild(d); S.sendHold = 0; S.cur.overAt = 0;      // a new turn, not the end of the last one
         S.cur.working = true; S.cur.view.state = 'working'; workTick(S.cur); }""")
     assert page.evaluate("!!document.querySelector('#working')")
     # a chat the server says is waiting on the user shows no Working line
@@ -271,7 +271,7 @@ def test_the_working_line_sits_at_the_top_of_the_reply_and_names_the_step(page, 
     cid = _make_chat(app, "Say ok")
     _open(page, cid)
     ap = lambda ev: page.evaluate("ev => applyEv(ev)", ev)  # noqa: E731
-    tick = lambda: page.evaluate("() => { S.sendHold = 0; S.cur.working = true; S.cur.view.state = 'working'; workTick(S.cur); }")  # noqa: E731
+    tick = lambda: page.evaluate("() => { S.sendHold = 0; S.cur.overAt = 0; S.cur.working = true; S.cur.view.state = 'working'; workTick(S.cur); }")  # noqa: E731
     label = lambda: page.inner_text("#working .wt")  # noqa: E731
     ap({"type": "user", "text": "Value Oriental Weavers", "i": 900})
     tick()
@@ -308,7 +308,7 @@ def test_the_working_line_sits_at_the_top_of_the_reply_and_names_the_step(page, 
 def test_reduce_motion_in_settings_stills_the_working_line(page, app):
     cid = _make_chat(app, "Say ok")
     _open(page, cid)
-    page.evaluate("() => { document.documentElement.dataset.motion = 'reduce'; S.sendHold = 0; S.cur.working = true; S.cur.view.state = 'working'; workTick(S.cur); }")
+    page.evaluate("() => { document.documentElement.dataset.motion = 'reduce'; S.sendHold = 0; S.cur.overAt = 0; S.cur.working = true; S.cur.view.state = 'working'; workTick(S.cur); }")
     anim = page.evaluate("getComputedStyle(document.querySelector('#working .wk-mark')).animationName")
     assert anim == "none", anim
     page.evaluate("() => { delete document.documentElement.dataset.motion; }")
