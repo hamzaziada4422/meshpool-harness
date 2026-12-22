@@ -666,6 +666,7 @@ function renameTop() {
   const old = v.title || "New chat";
   ttl.contentEditable = "true"; ttl.focus(); document.getSelection().selectAllChildren(ttl);
   let finished = false;
+  const back = () => { ttl.blur(); $("#input")?.focus({preventScroll: true}); };      // the name kept the focus and its frame: what was typed next went nowhere
   const done = async save => {
     if (finished) return; finished = true;
     ttl.contentEditable = "false"; ttl.scrollLeft = 0; const n = save ? chatName(ttl.textContent) : "";
@@ -673,7 +674,7 @@ function renameTop() {
     else ttl.textContent = old;
     ttl.onkeydown = null; renderTop();
   };
-  ttl.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); done(true); } if (e.key === "Escape") { e.preventDefault(); done(false); } };
+  ttl.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); done(true); back(); } if (e.key === "Escape") { e.preventDefault(); done(false); back(); } };
   ttl.onblur = () => done(true);
 }
 function devPop(e) {

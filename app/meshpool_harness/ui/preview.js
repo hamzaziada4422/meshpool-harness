@@ -562,6 +562,14 @@ const PV_EXPECT = [
   {ask: /\b(dcf|discounted cash flow|excel|spreadsheet|workbook|\.xlsx)\b/i, have: /\.(xlsx|xlsm|xls)$/i, key: "turn.no_excel"},
   {ask: /\b(slides?|pitch deck|slide deck|presentation|\.pptx)\b|\bdeck\b/i, have: /\.(pptx|ppt)$/i, key: "turn.no_slide"},
 ];
+// The request without the files it works from: "a deck from this workbook" asks for a deck only, and so does a deck asked
+// for with a workbook attached. What is left asks for a file to be made.
+const PV_SOURCE = (() => {
+  const w = "(?:(?!(?:and|then|into|in|to|as|make|build|create|write|draft)\\b)[\\w'-]+\\s+)", kind = "[\\w.-]*(?:excel|spreadsheet|workbook|\\.xlsx|dcf|slides?|presentation|\\.pptx|deck)\\b";
+  return new RegExp(`\\b(?:(?:from|based on|out of)\\s+${w}{0,4}?|(?:using|with|in|of)\\s+(?:the|this|that|these|those|my|our|attached)\\s+${w}{0,3}?|(?:this|that|these|those|attached|uploaded)\\s+${w}{0,2}?`
+    + `|(?:summari[sz]e|read|analy[sz]e|review|explain|check|compare|turn|convert|open|look at)\\s+${w}{0,3}?)${kind}`, "gi");
+})();
+const pvAskText = s => splitAtt(s).text.replace(PV_SOURCE, " ");
 // `paths` are the row's cards. A deck with its own result card and a file saved outside the chat's folder have their card
 // elsewhere, and count as made. A reply that named such a file and has none (cur.lost) says so without a checkpoint, and
 // then a deck the turn only read (cur.read) is not the one that was made.
@@ -570,7 +578,8 @@ function pvExpectNote(cur, foot, turn, paths) {
   for (let e = foot.nextElementSibling; e && !e.classList.contains("turnfoot"); e = e.nextElementSibling) if (e.classList.contains("pvmiss")) { n = e; break; }
   const t = (cur.view?.turns || []).find(x => x.n === (turn ?? cur.turn));
   const lost = x => (cur.lost || []).some(p => x.have.test(p));
-  const want = PV_EXPECT.find(x => x.ask.test(cur.ask || "") && (t || lost(x)));       // only once the turn's files are known (its checkpoint)
+  const asked = pvAskText(cur.ask);
+  const want = PV_EXPECT.find(x => x.ask.test(asked) && (t || lost(x)));       // only once the turn's files are known (its checkpoint)
   const made = [...paths.filter(p => !(want && lost(want) && (cur.read || []).includes(p))), ...(cur.xmade || []), ...(typeof deckResults010 === "function" ? deckResults010(foot) : [])];
   const missing = want && !made.some(p => want.have.test(p)) && (lost(want) || (cur.view?.state || "") !== "working");
   if (!missing) { n?.remove(); return; }

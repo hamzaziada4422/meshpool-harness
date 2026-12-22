@@ -180,3 +180,32 @@ def test_a_chat_name_that_is_too_long_says_so(page, app):  # noqa: F811
     page.wait_for_timeout(500)
     assert title() == "Funding review" and "120" not in toasts()
     assert page.errors == [], page.errors
+
+
+def test_after_a_rename_the_next_words_go_to_the_message_box(page, app):  # noqa: F811
+    """The name kept its edit frame and the focus, so what was typed next went nowhere."""
+    _open(page, _make_chat(app, "Say hello"))
+    for key, want in (("Enter", "Board pack"), ("Escape", "Board pack")):
+        page.evaluate("() => renameTop()")
+        page.keyboard.type("Board pack" if key == "Enter" else "Something else")
+        page.keyboard.press(key)
+        page.wait_for_function("w => S.cur.view.title === w", arg=want, timeout=5000)
+        page.keyboard.type("hi")
+        page.wait_for_timeout(300)
+        assert page.input_value("#input") == "hi", key
+        assert page.inner_text("#ttl") == want
+        page.fill("#input", "")
+
+
+def test_usage_does_not_call_a_cost_estimated_that_it_says_is_unknown(page, app):  # noqa: F811
+    """"21 calls not priced" and below it "21 calls did not report their tokens, so ... their dollars are estimated"."""
+    got = page.evaluate("""async () => {
+        const api0 = window.api, real = await api('/api/usage'), out = [];
+        for (const failed of [21, 20, 0]) {
+          real.total = {...real.total, calls: 56, unpriced_calls: 21, failed_calls: failed, unreported_calls: 21, cost: 0.05};
+          const f = window.fetch; window.fetch = async (u, o) => String(u).includes('/api/usage') ? new Response(JSON.stringify(real), {headers: {'Content-Type': 'application/json'}}) : f(u, o);
+          await openSettings('usage'); await new Promise(r => setTimeout(r, 700));
+          out.push(($$('.modal .pnote').map(x => x.textContent).find(x => x.includes('did not report')) || '').split(' did')[0]);
+          window.fetch = f; closeSettings(); }
+        return out; }""")
+    assert got == ["", "1 call", "21 calls"], got

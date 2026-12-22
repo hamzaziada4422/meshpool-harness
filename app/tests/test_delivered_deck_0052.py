@@ -363,3 +363,40 @@ def test_the_receipt_names_no_rule_code(tmp_path, monkeypatch):
     r = I.final_gate(p)
     assert r["status"] == "fail" and r["why"] == "1 problem: Slide 2: the title wraps", r
     assert "(P20)" in r["problems"][0]                                  # the model is still told which rule it is
+
+
+ATT = "\n\nAttached files (in this chat's folder): model.xlsx"
+
+
+@pytest.mark.parametrize("ask,want", [
+    ("Make a five slide board deck from this workbook" + ATT, "no_slide"),
+    ("Make a five slide board deck" + ATT, "no_slide"),
+    ("Turn my Q3 spreadsheet into a deck", "no_slide"),
+    ("Make a deck based on model.xlsx", "no_slide"),
+    ("Build slides using the attached Excel file", "no_slide"),
+    ("What does this workbook say about margins?" + ATT, ""),
+    ("Summarise the deck in three lines", ""),
+    ("Convert this deck into an Excel file", "no_excel"),
+    ("Build a DCF for the company", "no_excel"),
+    ("Using Excel, make a budget", "no_excel"),
+    ("Read the report and build a spreadsheet", "no_excel"),
+    ("Review it and make a deck", "no_slide"),
+    ("Put the figures from the PDF in a workbook", "no_excel"),
+    ("Make a board deck and save the numbers as plan.xlsx", "no_excel"),
+    ("Make a deck and a spreadsheet from the report", "no_excel"),
+])
+def test_a_file_the_request_works_from_is_not_one_it_asks_for(page, ask, want):
+    """A deck made from an attached workbook was followed by "No Excel file was made"."""
+    assert page.evaluate("a => (PV_EXPECT.find(x => x.ask.test(pvAskText(a))) || {key: ''}).key", ask) == (want and "turn." + want)
+
+
+def test_a_deck_made_from_a_workbook_has_no_line_about_excel(page, monkeypatch):
+    monkeypatch.setitem(globals(), "ASK", "Make a five slide board deck from this workbook" + ATT)
+    got = _play(page, "t-0052-src", {"files": [_row()], "broken": [], "missing": []})
+    assert got["miss"] == "", got
+
+
+def test_the_cards_do_not_cover_the_line_above_them(page):
+    gap = page.evaluate("""() => { const d = document.createElement('div'); d.innerHTML = '<div class="pvmiss note">x</div><div class="pvcards"><b>y</b></div>';
+        document.querySelector('#col').append(d); const [a, b] = [...d.children].map(x => x.getBoundingClientRect()); d.remove(); return b.top - a.bottom; }""")
+    assert gap >= 0, gap
