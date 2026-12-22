@@ -25,6 +25,16 @@ FONTS = {"major": "Segoe UI", "minor": "Segoe UI"}     # clean and modern; title
 # Font pairs we can measure exactly (metric-compatible files are installed for each) and every Office install has.
 FONT_PAIRS = {"segoe": {"major": "Segoe UI", "minor": "Segoe UI"}, "serif": {"major": "Georgia", "minor": "Arial"}, "sans": {"major": "Arial", "minor": "Arial"},
               "calibri": {"major": "Calibri", "minor": "Calibri"}, "cambria": {"major": "Cambria", "minor": "Calibri"}}
+
+
+def default_fonts() -> dict:
+    """The fonts of a deck nobody named fonts for: Segoe UI, or Arial on a Mac. No Mac has Segoe UI, so PowerPoint,
+    Keynote and meshpool's own pictures each put another face in its place there (the owner's deck: Arial Black for
+    every bold word). Every Mac and every Windows computer has Arial."""
+    from .common import _on_mac
+    return dict(FONT_PAIRS["sans" if _on_mac() else "segoe"])
+
+
 # roles: dk1 text and title, dk2 navy (callouts, darkest heat), lt2 grey half-panel, accent1 emphasis blue (numbers),
 # accent2 a pale accent tint (the one highlighted row, dark text on it), accent3 cyan (the focus item in a chart), accent4 mid blue (heat),
 # accent5 rule grey, accent6 muted text. Our own palette; roles follow the reference grammar.
@@ -66,8 +76,8 @@ def theme_spec(theme=None) -> dict:
         if _re.fullmatch(r"[0-9A-Fa-f]{6}", v):
             colors[k] = v.upper()
     fonts = t.get("fonts")
-    fonts = FONT_PAIRS.get(fonts, fonts) if isinstance(fonts, str) else (fonts or FONT_PAIRS["segoe"])
-    fonts = {"major": fonts.get("major", FONTS["major"]), "minor": fonts.get("minor", FONTS["minor"])}
+    fonts = FONT_PAIRS.get(fonts, fonts) if isinstance(fonts, str) else (fonts or default_fonts())
+    fonts = {"major": fonts.get("major", default_fonts()["major"]), "minor": fonts.get("minor", default_fonts()["minor"])}
     frame = t.get("frame") if t.get("frame") in FRAMES else None
     out = {"palette": pal, "colors": colors, "fonts": fonts}
     if frame:                                            # only when asked, so existing template caches stay valid

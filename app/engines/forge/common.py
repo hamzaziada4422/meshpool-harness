@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -180,8 +181,22 @@ def windows_font_file(family: str, bold: bool = False, italic: bool = False) -> 
     return None
 
 
+# macOS (0.0.52, the owner's water cycle deck): LibreOffice there reads only the fonts installed on the Mac and its own
+# folder, never the profile's, and no Mac has Segoe UI. Told to draw Segoe UI with Selawik it found neither: plain
+# words came out in Arial and every bold one in Arial Black, a fifth wider than measured ("Undergroun / d", a rule
+# shorter than its heading, a list pushed to the top of its boxes). Its own folder has Liberation Sans, so a deck in
+# Segoe UI is measured and drawn with that on a Mac; meshpool's own decks are set in Arial there (template.py).
+MAC_SUBSTITUTE = "Liberation Sans"
+
+
+def _on_mac() -> bool:
+    return sys.platform == "darwin"
+
+
 def font_substitutes() -> dict:
     """FONT_SUBSTITUTES, less the faces drawn as themselves (Segoe UI on Windows when Selawik could not be installed)."""
+    if _on_mac():
+        return {a: MAC_SUBSTITUTE for a in FONT_SUBSTITUTES}
     return {a: b for a, b in FONT_SUBSTITUTES.items() if not windows_font_file(a)}
 
 
@@ -492,6 +507,8 @@ def font_file(family: str, bold: bool = False, italic: bool = False, metric_map:
     """Returns (path, exact). exact is False when a metric-compatible substitute or a fallback was used."""
     mapping = dict(metric_map)
     style = ("Bold" if bold else "") + ("Italic" if italic else "")
+    if _on_mac() and family in FONT_SUBSTITUTES:         # measured as the face LibreOffice draws it with on a Mac
+        family = MAC_SUBSTITUTE
     # fonts shipped with the engine come first: measuring is then exact on every computer (fc-match is Linux-only)
     # ...and a face LibreOffice is told to draw with a bundled one (FONT_SUBSTITUTES: Segoe UI as Selawik) is measured
     # as that face whatever map the caller passed: measure_pptx's rules map has no Segoe UI, so since the substitute

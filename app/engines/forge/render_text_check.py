@@ -38,6 +38,38 @@ def _chars(page):
     return out, txt
 
 
+def broken_words(prs, pdf) -> list[tuple[int, str]]:
+    """[(slide, word)]: each long word of the slides (boxes and table cells) that the drawn page breaks in two."""
+    import pypdfium2 as pdfium
+    from meshpool_harness import pdfium_lock as PL
+    out = []
+    with PL.LOCK:
+        doc = pdfium.PdfDocument(str(pdf))
+        try:
+            for n, sl in enumerate(prs.slides, 1):
+                if n > len(doc):
+                    break
+                words = set()
+                for sh in sl.shapes:
+                    frames = [sh.text_frame] if sh.has_text_frame else [c.text_frame for r in sh.table.rows for c in r.cells] \
+                        if getattr(sh, "has_table", False) and sh.has_table else []
+                    words |= {w for tf in frames for w in re.findall(r"[^\W\d_]{5,}", tf.text)}
+                page = doc[n - 1]
+                tp = page.get_textpage()
+                txt = tp.get_text_range()
+                tp.close()
+                page.close()
+                whole = set(re.findall(r"[^\W\d_]+", txt))
+                lines = [x.split() for x in txt.splitlines() if x.split()]
+                ends = {(a[-1], b[0]) for a, b in zip(lines, lines[1:])}       # the last word of a line and the first of the next
+                for w in sorted(words - whole):
+                    if any(re.sub(r"^\W+", "", a) + re.sub(r"\W+$", "", b) == w for a, b in ends):
+                        out.append((n, w))
+        finally:
+            doc.close()
+    return out
+
+
 def findings(pptx, pdf: str | None = None) -> list[tuple[int, str]]:
     out: list[tuple[int, str]] = []
     try:

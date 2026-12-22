@@ -1773,11 +1773,17 @@ def _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl):
 
 
 # ------------------------------------------------------------------ pie and doughnut
+SLIVER = 0.035         # the share under which a slice holds no label
+
+
 def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
     kind = c.get("kind")
     cats = [str(v) for v in c["categories"]]
     vals = [float(v) for v in c["series"][0]["values"]]
     tot = sum(vals) or 1.0
+    if c.get("legend", True) is not False and "%" in str(c.get("unit") or "") and abs(tot - 100) < 1.5:
+        cats = [f"{cv} {v:g}%" if v / tot < SLIVER else cv for cv, v in zip(cats, vals)]   # a slice too thin for its label says
+    #                                                                      its share in the legend, never nowhere
     lsize = _label_size(c, 9.0, ["100%"]) if style_of(c) == "focus" else R.T["label"]
     legend = c.get("legend", True) is not False
     leg_h = 0.0
@@ -1819,7 +1825,7 @@ def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
         fa.set("val", "0")
     ser = plot.series[0]
     hl = {str(v) for v in c.get("highlight_categories") or []}
-    focus = next((j for j, cv in enumerate(cats) if cv in hl), 0)
+    focus = next((j for j, cv in enumerate(c["categories"]) if str(cv) in hl), 0)
     order = [focus] + [j for j in range(len(cats)) if j != focus]
     colors = {}
     for k_, j in enumerate(order):
@@ -1841,7 +1847,9 @@ def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
         pt.format.line.width = Pt(1.5)
         share = vals[j] / tot
         text = f"{share * 100:.0f}%"
-        if share < 0.035 or j in (said, named):          # the centre already names this slice's share
+        if abs(tot - 100) < 1.5 and "%" in str(c.get("unit") or "") and round(vals[j], 1) != round(vals[j]):
+            text = f"{vals[j]:.1f}%"                       # 96.5% said "96%" beside a legend that says 2.5%
+        if share < SLIVER or j in (said, named):          # the centre already names this slice's share
             _delete_label(pt)
             continue
         inside = TC.BACKGROUND_1 if colors[j] in DARK else TC.TEXT_1

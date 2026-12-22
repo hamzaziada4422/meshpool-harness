@@ -4723,9 +4723,16 @@ def _stats(ctx, sl, n, c, x, y, w, h):
     vsize, lsize = (40, 16) if big else (28, 14)
     from .parts import _head_w                              # a figure never breaks from its unit ("98M / requests")
     vw = min(w / 2, max([2.6 if big else 1.9] + [_head_w(it["value"], vsize) * 1.1 + 0.25 for it in items]))
+    for col in range(24):                                   # the labels start on the page's grid, the figures end a gutter
+        gx = span24(col, col)[0]                           # before it: a column of its own invention sat between (P7)
+        if x + vw - 0.05 <= gx - (RIGHT - LEFT) / 24 * 0.1 and gx - x <= 0.62 * w:
+            vw = gx - 0.1 - x
+            break
+    ends = [span24(col, col)[0] + span24(col, col)[1] for col in range(24)]
+    vend = max([e for e in ends if x + 0.5 < e <= x + vw + 0.1 + 0.01] or [x + vw])
     for i, it in enumerate(items):
         yy = y + i * rh
-        _write(_box(sl, x, yy + 0.02, vw, rh - 0.1, f"role_subtitle_Stat{i + 1}", MSO_ANCHOR.MIDDLE),
+        _write(_box(sl, x, yy + 0.02, vend - x, rh - 0.1, f"role_subtitle_Stat{i + 1}", MSO_ANCHOR.MIDDLE),
                [{"text": it["value"], "size": vsize, "bold": True, "heading": True, "numbers": False,
                  "color": TC.ACCENT_1}])
         ctx.track(n, str(it["value"]), c.get("prov"))   # the chart's figures keep its sources (P13)
@@ -4913,6 +4920,7 @@ def a_cover(ctx, s, sl, n):
     secs = secs if 2 <= len(secs) <= 6 else []
     mets = [m for m in (s.get("metrics") or []) if isinstance(m, dict) and str(m.get("value") or "").strip()][:3]
     mets = [] if secs else mets                            # the sections list owns the right half when it is there
+    cover_top = COVER_MID - COVER_SPAN / 2
     x, w = LEFT, (colx24(14) if secs else colx24(15 if mets else 17)) - LEFT   # the title keeps the left
     from .common import wrap_lines
     f = _font("head", True)
@@ -4937,10 +4945,18 @@ def a_cover(ctx, s, sl, n):
     ty = (4.25 if COVER_DARK else 3.35) - th              # title block ends on a fixed line, whatever its length; on the
                                                            # dark cover the block sits at the optical middle of the page
     sub_z = 16                                             # the deck's own sizes: a new one moved others (P4)
-    if secs:                                               # a two-column cover spreads over its field: the title block
-        sub_h = (0.15 + _need([{"text": clean(s.get("subtitle")), "size": sub_z}], w)) if s.get("subtitle") else 0
-        ty = max(0.95, COVER_MID - (th + sub_h) / 2)       # centred on the field, the sections list down its height
-        # (Daniel, round 2: both columns held the middle half of the navy page, the top quarter empty)
+    if secs:                                               # a two-column cover is one block: the accent bar stands on
+        sub_h = (0.2 + _need([{"text": clean(s.get("subtitle")), "size": sub_z}], w)) if s.get("subtitle") else 0
+        for size in (60, 54, 48, 44, 40, 36, 32, 28):          # the line of the list's top rule, the title starts under
+            lines = wrap_lines(clean(s["title"]), 0.92 * (w - 0.2), size, f, 0.97)   # it as large as the block takes,
+            th = lines * _pitch(size, 1.05) / 72 + 0.1     # and the subtitle ends on the list's foot
+            if lines <= 4 and COVER_LEAD + th + sub_h <= COVER_SPAN and not any(
+                    _need_w(w_, size, True) > 0.92 * (w - 0.2) for w_ in clean(s["title"]).split()):
+                break                                      # (the owner's water deck: a headline block and a list with
+        # no edge in common, afloat on an empty navy page). The block is as tall as the title needs, within limits
+        cover_span = min(COVER_SPAN, max(COVER_SPAN - 0.3, COVER_LEAD + th + sub_h + 0.1))
+        cover_top = COVER_MID - cover_span / 2
+        tw_, ty = w, cover_top + COVER_LEAD
     logo = BRAND.get("logo")                               # full-bleed navy: the title owns the page, no empty white;
     dark = COVER_DARK and not (logo and Path(logo).exists())   # a company logo drawn for white paper keeps the white cover
     ink, soft = (TC.BACKGROUND_1, TC.BACKGROUND_2) if dark else (TC.TEXT_1, TC.TEXT_2)
@@ -4949,14 +4965,16 @@ def a_cover(ctx, s, sl, n):
         sp = bg._element
         sp.getparent().remove(sp)
         sl.shapes._spTree.insert(2, sp)                    # behind everything else on the page
-    _fill(sl, x, ty - 0.32, span24(0, 1)[1], 0.06, TC.ACCENT_1, "CoverBar")
+    _fill(sl, x, cover_top if secs else ty - 0.32, span24(0, 1)[1], 0.06, TC.ACCENT_1, "CoverBar")
     t = sl.shapes.title
     edge_ = min((colx24(i) + CW for i in range(COLS) if colx24(i) + CW >= x + tw_ - 0.05), default=x + w)
     t.left, t.top, t.width, t.height = Inches(x), Inches(ty), Inches(edge_ - x), Inches(th)   # on a column edge (P7)
     tf = t.text_frame
     tf.word_wrap = True
-    tf.vertical_anchor = MSO_ANCHOR.BOTTOM
+    tf.vertical_anchor = MSO_ANCHOR.TOP if secs else MSO_ANCHOR.BOTTOM
     tf.margin_left = tf.margin_right = Inches(0)
+    if secs:
+        tf.margin_top = tf.margin_bottom = Inches(0)
     tf.text = clean(s["title"])
     ctx.track(n, clean(s["title"]), s.get("title_prov"))          # cover figures are sourced like any title (P13)
     for p in tf.paragraphs:
@@ -4972,9 +4990,13 @@ def a_cover(ctx, s, sl, n):
     for ph in list(sl.placeholders):
         if ph.placeholder_format.idx == 1:
             if sub:
-                ph.left, ph.top, ph.width, ph.height = Inches(x), Inches(ty + th + 0.15), Inches(w), Inches(1.0)
+                sh_ = (sub_h + 0.1) if secs else 1.0
+                sy_ = cover_top + cover_span - sh_ if secs else ty + th + 0.15
+                ph.left, ph.top, ph.width, ph.height = Inches(x), Inches(sy_), Inches(w), Inches(sh_)
                 ph.text_frame.word_wrap = True
-                ph.text_frame.vertical_anchor = MSO_ANCHOR.TOP
+                ph.text_frame.vertical_anchor = MSO_ANCHOR.BOTTOM if secs else MSO_ANCHOR.TOP
+                if secs:
+                    ph.text_frame.margin_bottom = Inches(0.02)
                 ph.text_frame.margin_left = Inches(0)
                 ph.text = sub
                 for p in ph.text_frame.paragraphs:
@@ -4986,15 +5008,16 @@ def a_cover(ctx, s, sl, n):
     if secs:                                               # the story's sections down the right: what the deck
         sx = colx24(16)                                    # answers, in order; the 01, 02 marks on every later page
         sw = RIGHT - sx                                    # refer back to them
-        rh = min(1.15, COVER_SPAN / len(secs))             # the list runs down the field, not a short stack in its
-        stext = [clean(sec["title"]) for sec in secs]      # middle; centred where the title block is
+        rh = cover_span / len(secs)                        # rows of one height from the title's line to its foot
+        stext = [clean(sec["title"]) for sec in secs]
         pad = 0.14                                         # each row holds its text between its rules: the size
-        for sec_z in (16, 15, 14, 13, 12):                 # steps down until the longest fits, then rows share the
+        for sec_z in (18, 16, 15, 14, 13, 12):             # steps down until the longest fits, then rows share the
             needs = [_need([{"text": t_, "size": sec_z}], sw - 0.7, 0.94) + pad for t_ in stext]   # span by need
-            if max(needs) <= rh or sum(max(nd, 0.5) for nd in needs) <= COVER_SPAN:
+            if max(needs) <= rh or sum(max(nd, 0.5) for nd in needs) <= cover_span:
                 break
-        rows = [rh] * len(secs) if max(needs) <= rh else [max(nd, 0.5) for nd in needs]
-        sy = max(0.6, COVER_MID - sum(rows) / 2)
+        rows = [rh] * len(secs) if max(needs) <= rh else [max(nd, 0.5) * cover_span / max(
+            cover_span, sum(max(nd_, 0.5) for nd_ in needs)) for nd in needs]
+        sy = cover_top
         yy = sy
         for k, sec in enumerate(secs):
             rk = rows[k]
@@ -5060,6 +5083,8 @@ def _closing_rows(ctx, s, sl, n, steps, ww_of) -> bool:
     notes = s.get("footnotes") or []
     bottom = BODY_B - (_notes_h(notes) + 0.02 if notes else 0)
     full = any(u["bullets"] for u in units)
+    if full and not all(u["bullets"] for u in units):       # what some steps say stands under their own action (a_closing): as
+        return False                                         # a column it left three of four fields blank under its heading
     top = BODY_Y + (0.36 if full else 0)                     # the same column heads as the page of three or more steps
     plan = PT.step_rows_plan(units, RIGHT - LEFT, bottom - top, side=False)
     if plan and not full and plan["rh"] > SP.HOLLOW_MIN:
@@ -5407,13 +5432,13 @@ def a_exhibit_argument(ctx, s, sl, n):
         rw -= PANEL_PAD                                 # open on white, it runs to the grid's right edge (P7)
     tr = s.get("title_right", "")
     pt_y = BODY_Y + 0.08                                # where the argument starts in the panel
+    ex = s.get("exhibit") or {}
     if tr:                                              # the panel's heading inside the panel, level with the
         hb_ = [{"text": tr, "size": ARGUMENT["exhibit"], "bold": True, "heading": True, "color": TC.ACCENT_1,
                 "numbers": False, "line_spacing": 1.0}]   # exhibit's heading opposite (BCG: one baseline per row)
         hh_ = _need(hb_, rw) + 0.08
         _write(_box(sl, rx, BODY_Y - 0.05, rw, hh_, "role_subtitle_Right"), hb_)
         pt_y = BODY_Y - 0.05 + hh_ + 0.1
-    ex = s.get("exhibit") or {}
     y = BODY_Y - 0.05
     if ex.get("title"):
         tb_ = [{"text": ex["title"], "size": ARGUMENT["exhibit"], "bold": True, "numbers": False}]
@@ -5430,6 +5455,10 @@ def a_exhibit_argument(ctx, s, sl, n):
         _write(_box(sl, LEFT, y, lw, uh_, "role_subtitle_ExhibitUnit"), ub_)
         y += uh_ + 0.02
     if ex.get("title") or ex.get("unit"):              # the exhibit's subtitle carries the line, not the titles
+        if tr and OPEN_LOOK:                           # both headings end on one rule: the right one hung in the air,
+            y = max(y, pt_y - 0.1)                     # its points starting at a height of their own (owner)
+            _rule(sl, rx, y, rw, TC.TEXT_1, 0.75, "ov_ArgumentRule")
+            pt_y = y + 0.1
         _rule(sl, LEFT, y, lw, TC.TEXT_1, 0.75, "SubtitleRule")
         y += 0.06
     notes = s.get("footnotes") or []                   # the exhibit runs down to the footnotes' first line
@@ -6849,7 +6878,8 @@ def _register_layout_archetype():
 FRAME_TOP = os.environ.get("FORGE_FRAME", "white") == "lines"   # default: a white top (no hairline across it)
 COVER_DARK = os.environ.get("FORGE_COVER", "dark") == "dark"      # "light": the white cover
 NOTES = {"words": None, "off": False}  # the most words a slide's speaker notes keep; off: the request said "no notes"
-COVER_MID, COVER_SPAN = 3.45, 4.9    # a two-column cover: the middle of its field (above the date rule) and the height
+COVER_LEAD = 0.36             # from the accent bar of a two-column cover to its title
+COVER_MID, COVER_SPAN = 3.4, 4.3    # a two-column cover: the middle of its field (above the date rule) and the height
                                      # its sections list may run to
 NUMBER_ACCENT = os.environ.get("FORGE_NUMBER_ACCENT", "0") == "1"   # legacy: every number in accent blue
 RTL_FONT = "Arial"           # the complex-script face: ships Arabic glyphs on Windows and macOS
@@ -7330,6 +7360,12 @@ def plan_forms(slides: list) -> list:
         for k_, s in enumerate(slides):
             if isinstance(s, dict) and s.get("archetype") == "executive_summary" and len(pages_) == len(secs):
                 slides[k_] = dict(s, _pages=pages_)
+        summ = next((s for s in slides if isinstance(s, dict) and s.get("archetype") == "executive_summary"), None)
+        if summ is not None and len([p_ for p_ in summ.get("points") or [] if p_]) != len(secs):
+            # the owner's water deck: the summary numbered its points 01 to 04, the pages carried 01 and 03 for other
+            # things. A number on a page means the summary's point of that number, or there is none
+            slides[:] = [{k: v for k, v in s.items() if k not in ("_section", "_pages")} if isinstance(s, dict) else s
+                         for s in slides]
     out, prev_tab, rows_used = [], False, 0
     for i, s in enumerate(slides):
         if not isinstance(s, dict):

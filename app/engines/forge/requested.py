@@ -427,7 +427,8 @@ def look(spec: dict) -> tuple[dict, dict]:
         theme["accent6"] = theme["folHlink"] = GRAY_TEXT_FIX
     f = (spec or {}).get("fonts") or {}
     if f:
-        from .template import FONTS
+        from .template import default_fonts
+        FONTS = default_fonts()
         theme["fonts"] = {"major": f.get("major") or FONTS["major"], "minor": f.get("minor") or FONTS["minor"]}
     brand: dict = {}
     if (spec or {}).get("footer"):

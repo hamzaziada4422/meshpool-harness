@@ -237,7 +237,7 @@ def _frame(ctx, sl, n, part, box, look, i, s):
     x, y, w, h = box
     L = LOOKS[look]
     card = None
-    if part.get("type") in FRAMELESS:
+    if part.get("type") in FRAMELESS or part.get("_chain"):   # a chain of names is boxes of its own
         return box, None
     if L["card"] and part.get("type") not in NOCARD:
         card = R._fill(sl, x, y, w, h, TC.BACKGROUND_2, f"Card{i}")
@@ -467,6 +467,9 @@ def p_table(ctx, sl, n, part, box, look, i, s, card):
     t = dict(part.get("table") if isinstance(part.get("table"), dict) else part)
     if part.get("_bump"):                                   # the composition's type step (measure() uses the same)
         t["size"] = R.T["cell"] + int(part["_bump"])
+    if part.get("_alone") and not t.get("size") and 4 <= len(t.get("rows") or []) <= 7:
+        t["size"], t["_pad"] = R.T["cell"] + 4, TABLE_ROW_AIR    # the page's only part, and short: larger type and open rows
+        #                                                    first. At its usual size it hung in the lower half (owner)
     if part.get("_level"):                                  # beside a panel of words its rows open, so both end on one line
         t["_pad"] = TABLE_ROW_AIR
     t["columns"] = [R._txt(c) for c in t.get("columns") or []]
@@ -858,8 +861,12 @@ def p_callout(ctx, sl, n, part, box, look, i, s, card):
             bb = [{k: v for k, v in bb[0].items() if k != "bullet"}]
         return _banner(ctx, sl, n, bb, box, i)
     iw, ih = w - 0.5, h - 0.3
-    bl = _fit_trim(R._grow(bl, iw, ih, 0 if beside else 2), iw, ih, s,
+    under = part.get("_under")                             # across the page under its table (_level_feet): larger, spread
+    bl = _fit_trim(R._grow(bl, iw, 0.8 * ih if under else ih, 4 if under else 0 if beside else 2), iw, ih, s,
                    f"the callout of part {i}", ctx, n)
+    if under and len(bl) > 1:                              # over its height: three small lines stood in the middle of a slab
+        gap = min(0.2, max(0.0, 0.8 * (ih - R._need(bl, iw) * 1.05) / (len(bl) - 1))) * 72
+        bl = [dict(b, space_before=(b.get("space_before") or 0) + (gap if q else 0)) for q, b in enumerate(bl)]
     # at most two steps up: a so-what set twice the chart labels' size overpowered the exhibit (blind review)
     if h > 1.6 * (R._need(bl, iw) + 0.3) and h > 1.4:     # a box far taller than its words: a light panel with an
         for b_ in bl:                                     # accent bar reads as a designed panel; a tall navy slab
@@ -975,7 +982,7 @@ def pillar_units(parts) -> list[dict] | None:
         if p.get("text"):
             bullets.insert(0, {"text": _txt(p["text"]), "prov": p.get("prov")})
         if p.get("heading") and p.get("lead") and _txt(p["lead"]).replace("**", "").strip() != head:
-            bullets.insert(0, {"text": _txt(p["lead"]), "prov": p.get("prov")})
+            bullets.insert(0, {"text": _txt(p["lead"]), "prov": p.get("prov"), "_lead": len(bullets) > 0})
         if not head or len(bullets) > 6 or any(int(b.get("level", 0) or 0) for b in bullets):
             return None
         from . import compose as CO
@@ -1024,7 +1031,8 @@ def _pillar_blocks(u, z, step=None):
             bl.append({"text": fg["label"], "size": R.bump(11) + z, "color": TC.TEXT_2, "space_before": 0,
                        "_part": "fig"})
     for k, b in enumerate(u["bullets"]):
-        bl.append({"text": _txt(b), "size": R.bump(12) + z, "bullet": len(u["bullets"]) > 1,
+        lead = bool(b.get("_lead"))                      # the block's own claim over its points, never the first of them
+        bl.append({"text": _txt(b), "size": R.bump(12) + z, "bullet": len(u["bullets"]) > 1 and not lead, "bold": lead,
                    "space_before": 12 if k == 0 else 8, "color": TC.TEXT_1, "prov": b.get("prov")})
     return bl
 
@@ -1058,8 +1066,10 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
     top = pad + (PILLAR_ICON + 0.2 if has_icon else 0) + 0.16     # the accent bar sits over the heading
     room = h - top - pad
     tws = [R.span24(a, b)[1] - 2 * pad for a, b in spans]
-    z = next((z for z in (4, 3, 2, 1) if max(R._need(_pillar_blocks(u, z, (j + 1) if steps else None), tws[j])
-                                             for j, u in enumerate(units)) <= room * 0.75), 0)
+    from .respace import _scaled                          # judged in the sizes the page is set in: 18 pt went down to 16
+    z = next((z for z in (9, 6, 4, 3, 2, 1) if max(R._need(  # afterwards, and the lower half of every card stayed empty
+        [dict(b_, size=_scaled(b_["size"])) for b_ in _pillar_blocks(u, z, (j + 1) if steps else None)], tws[j])
+        for j, u in enumerate(units)) <= room * 0.8), 0)
     need = max(R._need(_pillar_blocks(u, z, (j + 1) if steps else None), tws[j]) for j, u in enumerate(units))
     figs = any(u.get("figure") for u in units)
     head_ = PILLAR_ICON + 0.36 if has_icon else 0.1
@@ -1089,7 +1099,9 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
     if not boxed:
         off = max(off, room - need - 0.08 * h)
     y, room = y + off, room - off
-    for j, u in enumerate(units):
+    airy = max((len(u["bullets"]) for u in units), default=0)
+    airy = min(14.0, 0.8 * max(0.0, room - need) * 72 / airy) if boxed and not figs and airy > 1 else 0.0   # and a little of
+    for j, u in enumerate(units):                          # the rest between the points, the same in every card
         a, b = spans[j]
         cx, cw = R.span24(a, b)
         tx, tw = cx + pad, tws[j]
@@ -1104,6 +1116,8 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
                         f"ov_Icon_{icons[j]}_{name}{j + 1}")
         R._fill(sl, tx, y + top - 0.12, min(0.5, tw), 0.04, TC.ACCENT_1, f"ov_{name}Bar{j + 1}")
         bl = _pillar_blocks(u, z, (j + 1) if steps else None)
+        if airy >= 2:
+            bl = [dict(b_, space_before=b_["space_before"] + airy) if not b_.get("_part") else b_ for b_ in bl]
         if not figs:
             if one < 1:                                    # the fullest card sets the size of all of them
                 bl = [dict(b_, size=max(FLOOR, int(b_["size"] * one))) for b_ in bl]
@@ -1585,8 +1599,73 @@ def steps_as_cards(part, w, h) -> bool:
     return need <= 0.8 * (h - 1.5)
 
 
+CHAIN_H = 0.7          # inches: a chain of step names across the page
+CHAIN_ARROW = 0.3      # and the room of the arrow between two of them
+
+
+def names_only(part) -> bool:
+    """Four or more steps of a name each and nothing said about any: a chain across the page. As a list down half a page it
+    read as an index with no meaning beside the chart (the owner's water deck)."""
+    st = [x for x in part.get("steps") or [] if x] if isinstance(part, dict) and part.get("type") == "process" else []
+    return len(st) >= 4 and all(isinstance(x, str) or isinstance(x, dict) and not any(
+        x.get(k) for k in ("text", "bullets", "when", "figure", "sub")) for x in st)
+
+
+def _chain_size(titles, bw) -> int:
+    """The type size of a chain's names in boxes bw wide: no word broken, two lines at most; 0 when 12 pt is too large."""
+    return next((z for z in (16, 15, 14, 13, 12) if all(
+        all(R._need_w(wd, z, True) * 1.06 <= bw - 0.16 for wd in t.split())
+        and R._need([{"text": t, "size": z, "bold": True}], bw - 0.16) <= CHAIN_H - 0.12 for t in titles)), 0)
+
+
+def chain_h(part) -> float:
+    """The height a chain needs: names of one line take less of a small page (a client's frame) than names of two."""
+    t = [_txt(st.get("title") if isinstance(st, dict) else st) for st in part.get("steps") or []][:8]
+    bw = (R.RIGHT - R.LEFT - CHAIN_ARROW * (len(t) - 1)) / max(1, len(t))
+    z = _chain_size(t, bw)
+    return 0.46 if z and all(R._need_w(v, z, True) * 1.06 <= bw - 0.16 for v in t) else CHAIN_H
+
+
+def chain_highlight(part, page: str):
+    """The highlighted step of a chain, or None when the page never names it: one coloured step of six that nothing on the
+    page speaks of asks a question the slide does not answer (owner)."""
+    hl = part.get("highlight")
+    st = [_txt(x.get("title") if isinstance(x, dict) else x) for x in part.get("steps") or []]
+    if not isinstance(hl, int) or isinstance(hl, bool) or not 0 <= hl < len(st):
+        return None
+    words = set(re.findall(r"[^\W\d_]{3,}", st[hl].lower()))
+    return hl if words and words <= set(re.findall(r"[^\W\d_]{3,}", page.lower())) else None
+
+
+def draw_chain(ctx, sl, n, part, box, i, s) -> bool:
+    """The names in equal boxes across the region, an arrow in each gap. False when they do not fit."""
+    x, y, w, h = box
+    st = [x_ if isinstance(x_, dict) else {"title": str(x_)} for x_ in part.get("steps") or []][:8]
+    k = len(st)
+    bw = (w - CHAIN_ARROW * (k - 1)) / k
+    titles = [_txt(x_.get("title")) for x_ in st]
+    z = _chain_size(titles, bw)
+    if not z:
+        return False
+    hl = part.get("_chain_hl")
+    bh = min(h, CHAIN_H)
+    for j, t in enumerate(titles):
+        bx = x + j * (bw + CHAIN_ARROW)
+        on = hl == j
+        shp = _shape(sl, MSO_SHAPE.RECTANGLE, bx, y, bw, bh, f"ov_Step{i}_{j + 1}", fill=TC.ACCENT_1 if on else TC.BACKGROUND_2)
+        _in_shape(shp, [{"text": t, "size": z, "bold": True, "numbers": False, "align": PP_ALIGN.CENTER,
+                         "color": TC.BACKGROUND_1 if on else TC.TEXT_1, "prov": st[j].get("prov")}], ctx, n,
+                  (0.08, 0.04, 0.08, 0.04), MSO_ANCHOR.MIDDLE)
+        if j < k - 1:
+            R.head_chevron(sl, bx + bw + 0.06, y + bh / 2, bx + bw + CHAIN_ARROW - 0.09, y + bh / 2, TC.ACCENT_1, size=0.17,
+                           name=f"ov_StepArrow{i}_{j + 1}")
+    return True
+
+
 def p_process(ctx, sl, n, part, box, look, i, s, card):
     x, y, w, h = box
+    if part.get("_chain") and draw_chain(ctx, sl, n, part, box, i, s):
+        return
     steps = [st if isinstance(st, dict) else {"title": str(st)} for st in part.get("steps") or []]
     if len(steps) > 6:
         _note(s, f"part {i}: process steps left out: " + "; ".join(_txt(v) for v in steps[6:]))
@@ -1645,6 +1724,11 @@ def p_process(ctx, sl, n, part, box, look, i, s, card):
     ch = min(h, max(1.1, need(bump) + 0.5))               # chevrons as tall as their text needs
     # chevrons only where they fill the region: in a tall region they left most of it empty (forge-kb eval, P20 on
     # the process parts of 3 dev decks); there the stacked steps below take the height instead
+    if not R.tiles() and 3 <= k <= 5 and w >= 5.5 and h >= 3.5 and all(st.get("text") for st in steps) \
+            and need(3) < SP.HOLLOW * (h - 0.3):           # a few words each in columns the height of the page: four tall
+        rows = step_rows_plan(step_units(steps), w, h)     # empty boxes (owner). A row for each fills the region instead
+        if rows:
+            return draw_step_rows(ctx, sl, n, step_units(steps), box, rows, hl, f"Step{i}_")
     if not R.tiles():                                     # columns under a rule: the step in bold, its text below
         return _steps_plain(ctx, sl, n, steps, hl, x, y, w, h, i, s, bump)
     if w / k >= 1.25 and w > h * 0.9 and fits and (ch >= 0.6 * h or w >= 1.8 * h):   # wide: chevrons, text inside
@@ -2295,8 +2379,8 @@ def _shift_plan(part, w, up=0):
     def side(v, accent, head=""):
         tx, val = _side(v)
         hw = set(re.findall(r"[a-z]+", head.lower()))
-        if tx and hw and set(re.findall(r"[a-z]+", tx.lower())) <= hw | {"rate", "in", "the", "sites"}:
-            tx = ""                                       # "Before automation" under the heading "Before
+        if val and tx and hw and set(re.findall(r"[a-z]+", tx.lower())) <= hw | {"rate", "in", "the", "sites"}:
+            tx = ""                                       # (with no figure it stays: a blank cell says less, owner) "Before automation" under the heading "Before
         bl = []                                           # automation" says it twice (blind review): the figure
         if tx:
             bl.append({"text": tx, "size": sz, "numbers": False, "color": TC.TEXT_2})
@@ -2313,17 +2397,26 @@ def _shift_plan(part, w, up=0):
         need = max(R._need(lab, lw - 0.16) + 0.16, R._need(fb, fw) * 1.08, R._need(tb, fw) * 1.08) + 0.14
         out.append((r, lab, fb, tb, need))
     hh = (R._need([{"text": max(heads, key=len), "size": R.bump(12), "bold": True}], fw) + 0.08) if any(heads) else 0
-    return {"rows": out, "lw": lw, "cw": cw, "g": g, "fw": fw, "hh": hh, "heads": heads,
+    return {"rows": out, "up": up, "lw": lw, "cw": cw, "g": g, "fw": fw, "hh": hh, "heads": heads,
             "need": hh + sum(o[4] for o in out) + 0.04 * max(0, len(out) - 1)}
+
+
+SHIFT_FILL = 0.62      # the share of its height the words of a from-to page may take when they grow into tall rows
 
 
 def p_shift(ctx, sl, n, part, box, look, i, s, card):
     """From-to rows (BCG): a label tile, how it is done today and what it costs, a chevron, how it is done in the new
     way and what that costs. The shift and its size read in one line per row."""
     x, y, w, h = box
-    P = _shift_plan(part, w, int(part.get("_bump") or 0))
+    up0 = int(part.get("_bump") or 0)
+    P = _shift_plan(part, w, up0)
     if not P["rows"]:
         return
+    for up_ in range(up0 + 6, up0, -1):                   # tall rows take larger words: a 12 pt line in the middle of
+        big = _shift_plan(part, w, up_)                   # a 1.2 in row read as a hole with a caption in it (owner)
+        if big["up"] == up_ and big["need"] <= SHIFT_FILL * h:
+            P = big
+            break
     lw, cw, g, fw = P["lw"], P["cw"], P["g"], P["fw"]
     fx = x + lw + R.GUT
     tx = fx + fw + g + cw + g
@@ -2949,6 +3042,12 @@ def _round_part(p) -> bool:
     return isinstance(p, dict) and p.get("type") == "chart" and str(_chart_of(p).get("kind") or "").lower() in ("pie", "doughnut", "donut")
 
 
+def _beside_bump(p, b, look) -> int:
+    """The type step of a few words beside a tall chart: as large as fills under 70% of its height, 0 when they fill it."""
+    have = int(p.get("_bump") or 0)
+    return next((z for z in (5, 4, 3, 2, 1) if z > have and measure(dict(p, _bump=z), b[2], look)[1] < 0.7 * b[3]), have)
+
+
 def _compose_wide(parts, wi, look, top, bottom):
     """The wide exhibit across the full width on top; the other parts side by side in one row under it (each at its
     natural height). None when the exhibit would get less than its minimum height."""
@@ -2981,6 +3080,27 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
               + "; ".join(str(p.get("heading") or p.get("type")) for p in parts[MAX_PARTS:]))
         parts = parts[:MAX_PARTS]
     k = len(parts)
+    ci = next((j for j, p in enumerate(parts) if names_only(p) and not p.get("heading")), None)
+    if ci is not None and parts[ci].get("highlight") is not None:      # as a list too: no colour the page does not explain
+        page = " ".join([_txt((s or {}).get("title"))] + [" ".join(_strings(p, [])) for j, p in enumerate(parts) if j != ci])
+        parts = [dict(p, highlight=chain_highlight(p, page)) if j == ci else p for j, p in enumerate(parts)]
+    if ci is not None and 1 < k <= 4 and _chain_size(
+            [_txt(st.get("title") if isinstance(st, dict) else st) for st in parts[ci]["steps"]][:8],
+            (R.RIGHT - R.LEFT - CHAIN_ARROW * (len(parts[ci]["steps"][:8]) - 1)) / len(parts[ci]["steps"][:8])):
+        rest = [j for j in range(k) if j != ci]            # the chain across the page, the rest under it as a page
+        sub = [parts[j] for j in rest]                     # of its own: the exhibit wide, what it means beside it
+        lay2 = "full" if len(sub) == 1 else "main_side" if len(sub) == 2 and any(p.get("type") in FLEX for p in sub[:1]) \
+            else "side_main" if len(sub) == 2 and sub[1].get("type") in FLEX else {2: "halves", 3: "thirds"}[len(sub)]
+        if len(sub) == 2 and {p.get("type") for p in sub} & set(FLEX) and any(
+                p.get("type") == "callout" and not p.get("bullets") and len(_txt(p.get("text") or p.get("lead")).split()) <= 16 for p in sub):
+            sub.sort(key=lambda p: p.get("type") == "callout")   # one line of so-what: a band under the exhibit, never
+            rest.sort(key=lambda j: parts[j].get("type") == "callout")   # a tall panel round it
+            lay2 = "halves_v"
+        y0 = top + chain_h(parts[ci]) + SP.GAP_BLOCK
+        placed, over, _e = _compose_one(sub, lay2, look, y0, bottom)
+        if over <= 0.01:
+            return [(ci, (R.LEFT, top, R.RIGHT - R.LEFT, chain_h(parts[ci])), dict(
+                parts[ci], _chain=True, _chain_hl=parts[ci].get("highlight")))] + [(rest[j], b, p) for j, b, p in placed]
     best = None
     tbl_w = lambda pl: min([b[2] for j, b, p in pl if p.get("type") == "table"] or [99.0])   # noqa: E731
     tw0 = None
@@ -3008,6 +3128,11 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
             return [(j, b, dict(p, _spread=True, _bump=5, _bands=True)) if p.get("type") == "text"
                     and measure(dict(p, _bump=5), b[2], look)[1] < 0.7 * b[3] else (j, b, p) for j, b, p in got[0]]
             # few words beside a tall pie or photo: larger, and spread down its height
+    if k == 2 and lay in ("main_side", "side_main", "halves") and {p.get("type") for p in parts} == {"chart", "text"} and wi is None:
+        got = _compose_one(parts, lay, look, top, bottom)  # a chart asked for beside its words stays beside them: moved
+        if got[1] <= 0.01:                                 # under it, three short points left two thirds of a band blank
+            return [(j, b, dict(p, _spread=True, _bump=_beside_bump(p, b, look), _bands=True)) if p.get("type") == "text"
+                    else (j, b, p) for j, b, p in got[0]]
     for cand in [lay] + [c for c in ALTERNATIVES.get(k, []) if c != lay]:
         if LAYOUTS[cand] > k:
             continue
@@ -3145,6 +3270,23 @@ def _one_axis(s, parts):
             else p for p in parts]
 
 
+def drop_echoes(s, parts):
+    """A chart's callout that says what the slide's own takeaway says ("Evaporation leads" over "Evaporation leads the upward
+    flow") goes: the same words twice, one of them in a box floating over the bars (owner)."""
+    said = [_txt(p.get("text") or p.get("lead")) for p in parts if p.get("type") == "callout"]
+    said.append(_txt((s.get("takeaway") or {}).get("text") if isinstance(s.get("takeaway"), dict) else ""))
+    out = []
+    for p in parts:
+        c = p.get("chart") if p.get("type") == "chart" and isinstance(p.get("chart"), dict) else p
+        co = c.get("callout") if p.get("type") == "chart" else None
+        text = _txt(co.get("text") if isinstance(co, dict) else co) if co else ""
+        if text and any(len(t_) >= len(text) and R.repeats(text, t_, 0.99) for t_ in said if t_):
+            c = {k: v for k, v in c.items() if k != "callout"}
+            p = dict(p, chart=c) if c is not p and "chart" in p else c
+        out.append(p)
+    return out
+
+
 def a_grid(ctx, s, sl, n):
     if _pillars_page(ctx, s, sl, n):
         return
@@ -3166,6 +3308,7 @@ def a_grid(ctx, s, sl, n):
         parts = ring
         s["layout"] = "full"
     _share_scale(parts)
+    parts = drop_echoes(s, parts)
     look = s.get("look") or DEFAULT_LOOK
     if look not in LOOKS:
         _note(s, f"look '{look}' is not one of {', '.join(LOOKS)}; used {DEFAULT_LOOK}")
@@ -3592,9 +3735,10 @@ def _band_page(ctx, sl, n, s, parts, items, head, look, top, bottom) -> bool:
         return bl
 
     def row_h(z):
-        hs = [R._need(item_bl(j, it, z), cw) for j, it in enumerate(items)]
+        safe = 0.95 * cw                                   # a line that only just fits breaks in the program that shows it
+        hs = [R._need(item_bl(j, it, z), safe) for j, it in enumerate(items)]
         if head:
-            hs.append(R._need(head_bl(z), cw))
+            hs.append(R._need(head_bl(z), safe))
         return max(hs) + 0.06
     min_chart = 2.3 if len(parts) <= 2 else 2.1
     z = next((z for z in (2, 1, 0) if bottom - top - strip - GAP - 0.2 - row_h(z) >= min_chart + (0.4 if z else 0)),
@@ -3626,6 +3770,7 @@ def _band_page(ctx, sl, n, s, parts, items, head, look, top, bottom) -> bool:
 
 NOTE_ROW = 0.08       # between the key-figure rows of the notes column
 NOTE_GAP = 0.26       # below each insight of the notes column (its hairline sits at the top of the next)
+NOTE_TIGHT = 0.2      # and the least of it, when the column would not hold its words otherwise
 
 
 def _notes_page(ctx, sl, n, s, parts, items, head, look, top, bottom) -> bool:
@@ -3664,16 +3809,19 @@ def _notes_page(ctx, sl, n, s, parts, items, head, look, top, bottom) -> bool:
                        "prov": it.get("prov")})
         return bl
 
-    def plan(z):
+    def plan(z, gap=NOTE_GAP):
         hh = R._need(head_bl(z), tw) + 0.18 if head else 0.0
         fz, fw, fhs = fig_rows(z)
         fig_h = sum(fhs) + NOTE_ROW * len(fhs) + (0.1 if fhs else 0)
         ihs = [R._need(item_bl(it, z), tw) for it in items]
-        return hh, (fz, fw, fhs), fig_h, ihs, hh + fig_h + sum(ihs) + NOTE_GAP * len(ihs)
+        return hh, (fz, fw, fhs), fig_h, ihs, hh + fig_h + sum(ihs) + gap * len(ihs)
     z = next((z for z in (3, 2, 1, 0) if plan(z)[4] <= (0.9 if z else 1.0) * room), None)
+    gap = NOTE_GAP
+    if z is None and plan(0, NOTE_TIGHT)[4] <= room:       # four insights under three figures miss by a line: they stand a
+        z, gap = 0, NOTE_TIGHT                             # little closer, the words keep their size
     if z is None:
         return False
-    hh, (fz, fw, fhs), fig_h, ihs, total = plan(z)
+    hh, (fz, fw, fhs), fig_h, ihs, total = plan(z, gap)
     y = top + max(0.0, room - total) * 0.25 if total < 0.7 * room else top
     if head:
         R._write(R._box(sl, tx, y, tw, hh, "ov_InsightNotesHead"), head_bl(z), ctx, n)
@@ -3692,7 +3840,7 @@ def _notes_page(ctx, sl, n, s, parts, items, head, look, top, bottom) -> bool:
         R._rule(sl, tx, y, tw, TC.ACCENT_1 if j == 0 else TC.ACCENT_5, 1.5 if j == 0 else 0.75,
                 f"ov_InsightNotesRule{j + 1}")
         R._write(R._box(sl, tx, y + 0.1, tw, ih + 0.06, f"ov_InsightNotesItem{j + 1}"), item_bl(it, z), ctx, n)
-        y += ih + NOTE_GAP
+        y += ih + gap
     _vrule(sl, R.colx24(10) + R.span24(10, 10)[1] / 2, top, room, name="ov_InsightNotesDivider")
     cats = max(len(((p.get("chart") or {}).get("categories") or [])) for p in parts)
     if k == 4:
@@ -3923,7 +4071,10 @@ def _level_at(placed, look, bottom, stack=False):
         if drawn > room + 0.01:
             return placed
         top = bt[1] + head + drawn + foot + 0.02
-        return [(jt, (x, bt[1], w, top - bt[1]), dict(tb, _level=True)), (jc, (x, top + 0.2 - foot, w, under), ca)]
+        big = _text_blocks(ca, TC.TEXT_1, R.bump(13) + 2, R.bump(12) + 2)      # the panel takes the room its words fill at a
+        full = R._need(big, w - 0.5) * 1.05 + 0.4 + 0.3 * (len(big) - 1)        # larger size, spread: a panel stretched round
+        under = max(under, min(full, bottom - top - 0.2 + foot))               # three small lines stood two thirds empty
+        return [(jt, (x, bt[1], w, top - bt[1]), dict(tb, _level=True)), (jc, (x, top + 0.2 - foot, w, under), dict(ca, _under=True))]
     if h > head + room + 0.01:
         return placed
     size = {"size": t["size"], "_fixed_size": True} if t.get("size") else {}

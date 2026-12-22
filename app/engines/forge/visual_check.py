@@ -311,6 +311,18 @@ def _p24(n, sl, out):
                      measured=len(empty), fix_scope="renderer"))
 
 
+def _p24_unfinished(n, sl, out, faces):
+    """P24 on what a page leaves unfinished (unfinished.py): each fault under its own name."""
+    from . import unfinished as U
+    shapes, colors = _shapes(sl), faces.get("_colors") or {}
+    for name, found in (("empty_panel", U.empty_panels(shapes, colors)), ("bare_heading", U.bare_headings(shapes)),
+                        ("partial_icons", U.partial_icons(shapes)), ("unnamed_node", U.bare_nodes(shapes))):
+        if found:
+            fix = {"empty_panel": "Fill it or drop it.", "bare_heading": "Give it content or drop it.",
+                   "partial_icons": "Give every item an icon, or none.", "unnamed_node": "Write each one's name in it or beside it."}[name]
+            out.append(F("P24", name, f"Slide {n}: {'; '.join(found[:3])}. {fix}", slide=n, measured=len(found), fix_scope="renderer"))
+
+
 _LABEL = re.compile(r"^\s*(?:\d{1,2}\u00a0\u00a0|\d{1,2}\.\s\s|[\u00b9\u00b2\u00b3\u2074-\u2079]+\s*)")   # the note numbers the renderer writes
 
 
@@ -1041,7 +1053,7 @@ def _check(path: str, brief: dict | None = None) -> list[dict]:
             _p26(n, sl, out, face)
         except Exception as _swx:  # noqa: BLE001
             swallowed(_swx, "forge.visual_check.check")
-        for fn in (_p31, _p32, _p33, _p37):
+        for fn in (_p24_unfinished, _p31, _p32, _p33, _p37):
             try:
                 fn(n, sl, out, faces)
             except Exception as _swx:  # noqa: BLE001
@@ -1052,6 +1064,13 @@ def _check(path: str, brief: dict | None = None) -> list[dict]:
             if bad:
                 out.append(F("P27", "stray_stamp", f"Slide {n}: the stamp '{bad[0]}' was not asked for in the brief. "
                              "Remove it.", slide=n, fix_scope="renderer"))
+    try:
+        from .unfinished import section_marks
+        for n, what in section_marks(prs.slides):
+            out.append(F("P24", "section_mark", f"Slide {n}: {what}. Number the sections in order on every page, or on none.",
+                         slide=n, fix_scope="renderer"))
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "forge.visual_check.check")
     try:
         from .sizing import deck_failures
         out += deck_failures(path, prs)
