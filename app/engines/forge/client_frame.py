@@ -478,14 +478,15 @@ def title_text(s: dict) -> str:
 
 
 def two_lines(text: str, w: float, size: float, bold: bool) -> tuple[str, str]:
-    """(line 1, line 2) for a title that leaves one or two words alone on its second line: broken where the lines are
+    """(line 1, line 2) for a title that leaves one or two words alone on its second line (three as measured: the
+    viewer's face may fit one more on the first): broken where the lines are
     closest in width. (text, "") when it fits one line or already wraps evenly."""
     from . import render as R
     words = text.split()
     n = _wraps(text, w, size, bold)
     tail = len(words) - next((k for k in range(len(words) - 1, 0, -1) if _wraps(" ".join(words[:k]), w, size, bold) == 1), 0)
     near = n == 1 and _wraps(text, w * 0.95, size, bold) > 1      # the viewer's face may set a little wider
-    if len(words) < 6 or not (near or n == 2 and tail <= 2):
+    if len(words) < 6 or not (near or n == 2 and tail <= 3):
         return text, ""
     best = None
     for k in range(2, len(words) - 1):

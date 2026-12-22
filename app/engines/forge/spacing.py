@@ -143,13 +143,14 @@ def _chars_per_line(t: dict) -> float | None:
         return None
     sh = t["sh"]
     sizes = [r.font.size.pt for p in sh.text_frame.paragraphs for r in p.runs if r.font.size]
-    pt = max(sizes) if sizes else 14.0
-    inner = max(0.2, t["rect"][2] - 0.2)
+    tf = sh.text_frame
+    inner = max(0.2, t["rect"][2] - max(0.2, ((tf.margin_left or 0) + (tf.margin_right or 0)) / 914400))
     lines, long_ = 0, 0
     for para in sh.text_frame.paragraphs:                  # only paragraphs that run on: a short point on one or two
         words, cur = "".join(r.text for r in para.runs).split(), ""       # lines of its own is a list, at any width
         if len(words) < POINT_WORDS:
             continue
+        pt = max([r.font.size.pt for r in para.runs if r.font.size] or sizes or [14.0])      # its own size, not its heading's
         for w in words:
             trial = f"{cur} {w}".strip()
             if cur and WS._width(trial, pt) > inner * 0.97:

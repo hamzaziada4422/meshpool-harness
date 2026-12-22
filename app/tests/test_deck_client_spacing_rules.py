@@ -328,3 +328,35 @@ def test_the_section_name_over_a_title_is_not_the_body(tmp_path):
     path = str(tmp_path / "d.pptx")
     prs.save(path)
     assert ST.settle(path, only={2}) == []
+
+
+SAID = [("Fill the posts", "All 22 driver posts filled", "All 22 driver posts are filled by 20 September and the agency contracts end with the month"),
+        ("Reset the routes", "New route plan live", "The new route plan has been live since 1 October and takes two vans off the northern loop"),
+        ("Win back service", "On time at 96%", "On-time delivery is back to 96% by February, measured at the customer's door every week"),
+        ("Restore margin", "South at 13%", "The South region is at a 13% margin by June 2027 with fuel cover held at 60% of volume"),
+        ("Hand over", "Region runs alone", "The regional team runs the plan alone from July, with one review a quarter by the board"),
+        ("Close the review", "Board signs off", "The board signs off the recovery in September and the weekly report to the chair stops")]
+
+
+@pytest.mark.parametrize("long", (False, True))
+def test_three_to_six_steps_fill_the_page_with_few_words_and_with_many(tmp_path, long):
+    """Five steps floated at the foot of the page under rules at its middle; six stood in tall strips with two lines."""
+    pages = [{"archetype": "grid", "layout": "full", "title": f"The region recovers in {k} steps", "library": False,
+              "parts": [{"type": "process", "steps": [{"title": s[0], "text": s[2 if long else 1]} for s in SAID[:k]]}]} for k in (3, 4, 5, 6)]
+    prs, found = _build(tmp_path, *pages)
+    assert found == [[], [], [], []]
+    for sl, page in zip(prs.slides, pages):
+        text = " ".join(" ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame).split())
+        assert all(st["title"] in text and st["text"] in text for st in page["parts"][0]["steps"])
+
+
+def test_a_clients_title_never_ends_on_a_line_of_two_words():
+    from engines.forge import client_frame as CF
+    title = "Two of six risks could move the full-year result by more than $5M each"
+    for w in (x / 10 for x in range(70, 125)):                       # every width a template may give it
+        if CF._wraps(title, w, 24, True) != 2:
+            continue
+        one, two = CF.two_lines(title, w, 24, True)
+        words = title.split()
+        first = next(k for k in range(len(words), 0, -1) if CF._wraps(" ".join(words[:k]), w, 24, True) == 1)
+        assert two and len(two.split()) > 2 or len(words) - first > 3, (w, one, two)

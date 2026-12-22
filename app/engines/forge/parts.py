@@ -1104,10 +1104,12 @@ def step_rows_plan(units, w, h, foot=True, side=True) -> dict | None:
     many = max(nb)
     cols = many if side and 2 <= many <= 3 and max(R._need_w(_txt(b), 14) for u in units for b in u["bullets"]) \
         <= 2 * (tw / many - 0.3) else 1                    # points of a line each stand side by side, level down the page
-    for z in (22, 20, 18, 16, 14):
-        head = min(z + 4, 24) if z > 14 else 16
-        if any(R._need([{"text": u["when"] or "0", "size": max(12, z - 4), "bold": True},
-                        {"text": u["head"], "size": head, "bold": True}], lw - 0.5) > rh - 0.24
+    one = rh < 0.9 and not any(u.get("when") for u in units)       # low rows: the number on the name's own line
+    tall = rh >= SP.HOLLOW_MIN and not any(u.get("when") for u in units)     # a tall block: its number in large type
+    for z in (22, 20, 18, 16, 14) + ((12,) if k == 6 else ()):
+        head = min(z + 4, 24) if z > 14 else z + 2
+        if any(R._need([{"text": u["when"] or "0", "size": 28 if tall else max(12, z - 4), "bold": True}] * (not one) +
+                       [{"text": ("00   " if one else "") + u["head"], "size": head, "bold": True}], lw - 0.5) > rh - 0.24 + 0.08 * one
                or any(R._need_w(wd, head, True) > lw - 0.55 for wd in u["head"].split()) for u in units):
             continue
         need = max((R._need(_row_points(u, z), tw) if cols == 1 else
@@ -1121,7 +1123,8 @@ def step_rows_plan(units, w, h, foot=True, side=True) -> dict | None:
         if rh >= SP.HOLLOW_MIN and any(u["bullets"] for u in units) and (min(
                 (R._need(_row_points(u, z), tw) if cols == 1 else 0.3) for u in units) < SP.HOLLOW * rh):
             return None                                    # two words in the middle of a tall band: columns, not rows
-        return {"size": z, "head": head, "rh": rh, "lw": lw, "fw": fw, "ow": ow, "tw": tw, "cols": cols}
+        return {"size": z, "head": head, "rh": rh, "lw": lw, "fw": fw, "ow": ow, "tw": tw, "cols": cols, "one": one,
+                "num": 28 if tall else max(12, z - 4)}
     return None
 
 
@@ -1144,8 +1147,9 @@ def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step", count=Tru
         block = _shape(sl, MSO_SHAPE.RECTANGLE, x, cy, lw, rh, f"ov_{name}{j + 1}",
                        fill=TC.ACCENT_1 if hl == j else TC.TEXT_2)
         num = "  |  ".join(t for t in (f"{j + 1:02d}" if count else "", u.get("when")) if t)   # an order only for steps
-        _in_shape(block, ([{"text": num, "size": max(12, z - 4), "bold": True, "numbers": False, "color": TC.BACKGROUND_1}]
-                          if num else []) + [{"text": u["head"], "size": plan["head"], "bold": True, "numbers": False, "heading": True,
+        same = plan.get("one") and num
+        _in_shape(block, ([{"text": num, "size": plan.get("num") or max(12, z - 4), "bold": True, "numbers": False, "color": TC.BACKGROUND_1}]
+                          if num and not same else []) + [{"text": f"{num}   {u['head']}" if same else u["head"], "size": plan["head"], "bold": True, "numbers": False, "heading": True,
                            "color": TC.BACKGROUND_1, "prov": u.get("prov"), "space_before": 3}], ctx, n,
                   (0.95 if icons else 0.24, 0.08, 0.2, 0.08), MSO_ANCHOR.MIDDLE)
         if icons:
@@ -1211,7 +1215,7 @@ def step_columns_plan(units, w, h, icons=None) -> dict | None:
     marks = [t for t in _column_marks(units, icons) if t]
     fz = next((z for z in range(int(MARK[1] * 60), 19, -4) if all(_mark_w(t, z) <= cw - 0.8 for t in marks)), 20)
     said_h = fz * 1.2 / 72 + (0.3 if any((u.get("figure") or {}).get("label") for u in units) else 0)
-    top = max(1.4, said_h / (SP.HOLLOW + 0.06)) if marks else 1.8 * MARK[1]      # a head of one line of words is low
+    top = max(1.4, said_h / (SP.HOLLOW + 0.02)) if marks else 1.8 * MARK[1]      # a head of one line of words is low
     best = None
     for z in (28, 20, 16):
         if any(sum(len(_txt(b).split()) for b in u["bullets"]) >= SP.MEASURE_WORDS for u in units) and \
@@ -1228,7 +1232,7 @@ def step_columns_plan(units, w, h, icons=None) -> dict | None:
             continue
         head = min(head, top)
         off = (SP.HOLLOW + 0.09) * body - lo if body > SP.HOLLOW_MIN - 0.05 else 0.0              # how far the shortest field is from being half full
-        if h - body - head > 2 * SP.FILL_GAP * h - 0.45:
+        if h - body - head > 2 * SP.FILL_GAP * h - 0.85:
             off += 1
         if best is None or off < best[0] - 0.01:
             best = (off, {"size": z, "cw": cw, "head": head, "body": body, "mark": min(MARK[1], max(MARK[0], 0.56 * head)),
@@ -1332,6 +1336,11 @@ def _phases_h(units, w, h) -> float:
     return PHASE_H * 1.6 + 0.2 + need + (1.4 if any(u.get("figure") for u in units) else 0)
 
 
+def _long(units) -> bool:
+    """A step says a sentence: it reads in a row across the page, not under a large number in a third of it."""
+    return any(sum(len(_txt(b).split()) for b in u["bullets"]) >= SP.MEASURE_WORDS and len(u["bullets"]) == 1 for u in units)
+
+
 def draw_phases(ctx, sl, n, s, units, box, hl=None, name="Phase"):
     """A process as phases (0.0.43): a row of chevrons across the top, each holding its number, timing and name (the
     highlighted one in the accent, the rest dark); under them the steps' key figures in a light band, and the points
@@ -1341,10 +1350,10 @@ def draw_phases(ctx, sl, n, s, units, box, hl=None, name="Phase"):
     k = len(units)
     rows = step_rows_plan(units, w, h) if w >= 0.75 * (R.RIGHT - R.LEFT) else None
     icons = _unit_icons(sl, s, units)
-    cols = step_columns_plan(units, w, h, icons) if w >= 0.75 * (R.RIGHT - R.LEFT) else None
+    cols = step_columns_plan(units, w, h, icons) if w >= 0.75 * (R.RIGHT - R.LEFT) and not (rows and _long(units)) else None
     if cols:
         return draw_step_columns(ctx, sl, n, units, box, cols, hl, name, icons=icons)
-    if rows and _phases_h(units, w, h) < (1 - SP.FILL_GAP) * h:
+    if rows and (_phases_h(units, w, h) < (1 - SP.FILL_GAP) * h or _long(units)):
         return draw_step_rows(ctx, sl, n, units, box, rows, hl, name)
     d = 0.22                                           # the chevron's point
     sw = (w + (k - 1) * (d - 0.04)) / k
@@ -1463,6 +1472,10 @@ def p_process(ctx, sl, n, part, box, look, i, s, card):
     need = lambda z: max(R._need([{"text": _txt(st.get("title")), "size": R.bump(12) + z, "bold": True},  # noqa: E731
                                   {"text": _txt(st.get("text")), "size": R.bump(11) + z, "space_before": 4}], tw)
                          for st in steps)
+    if k >= 4 and w >= 0.75 * (R.RIGHT - R.LEFT) and h >= 3.5 and not steps_as_cards(part, w, h):     # too many steps, or
+        rows = step_rows_plan(step_units(steps), w, h)      # too much said, for columns: strips of text down the page
+        if rows:
+            return draw_step_rows(ctx, sl, n, step_units(steps), box, rows, hl, f"Step{i}_")
     if steps_as_cards(part, w, h):
         # 0.0.41: a short process in a tall region: numbered step cards the full height, arrows between them. The
         # chevron row took the top quarter of the page and left the rest empty (template matrix, every master).
@@ -1473,9 +1486,12 @@ def p_process(ctx, sl, n, part, box, look, i, s, card):
             # columns), so the two pages never read as one template (owner review: "the slides look the same")
             return draw_phases(ctx, sl, n, s, units, box, hl=hl, name=f"Phase{i}_")
         icons = _unit_icons(sl, s, units)
-        cols = step_columns_plan(units, w, h, icons)
+        cols = None if _long(units) and step_rows_plan(units, w, h) else step_columns_plan(units, w, h, icons)
         if cols:
             return draw_step_columns(ctx, sl, n, units, box, cols, hl, f"Step{i}_", icons=icons)
+        rows = step_rows_plan(units, w, h)                  # neither a head and a field nor a card fits what they say:
+        if rows:                                           # a row for each, in large type
+            return draw_step_rows(ctx, sl, n, units, box, rows, hl, f"Step{i}_")
         if cards is not None:
             cards.append(n)
         return draw_pillars(ctx, sl, n, s, units, box, steps=True, hl=hl, name=f"Step{i}_")
