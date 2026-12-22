@@ -85,7 +85,7 @@ def test_a_question_shows_its_card_and_no_error(page):
     page.fill("#input", "hello")
     page.keyboard.press("Enter")
     page.wait_for_selector(".msg-user", timeout=30000)
-    page.wait_for_function("() => S.cur && !S.cur.running", timeout=60000)
+    page.wait_for_function("() => S.cur && !S.cur.stage && !S.cur.working && document.querySelector('#col .turnfoot')", timeout=60000)      # the reply is whole: no redraw takes the card away
     page.evaluate("""() => applyEv({type: 'question', id: 'q1', timeout_s: 600, questions: [{question: 'Which quarter?', header: 'Quarter',
         options: [{label: 'Q3', recommended: true}, {label: 'Q2'}]}]})""")
     page.wait_for_selector(".qq")
