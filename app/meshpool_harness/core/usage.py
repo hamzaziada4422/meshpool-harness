@@ -36,6 +36,8 @@ import sys
 import threading
 import time
 import uuid
+import weakref
+from collections import OrderedDict
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterator
@@ -782,8 +784,24 @@ def key_cost_by_day(records) -> dict:
 
 # ---------------------------------------------------------------- tasks
 
-_TASKS: dict[tuple[str, str], "Task"] = {}
+# One Task object per id while anything uses it. Each keeps the records of all its calls, and a turn makes at least one:
+# an app left open for days kept every turn it ever ran. The last _TASKS_KEPT are held; an older one nobody holds is
+# read back from its file when it is asked for again.
+_TASKS: "weakref.WeakValueDictionary[tuple[str, str], Task]" = weakref.WeakValueDictionary()
+_TASKS_RECENT: "OrderedDict[tuple[str, str], Task]" = OrderedDict()
+_TASKS_KEPT = 64
 _TASKS_LOCK = threading.Lock()
+
+
+def _keep_task(key: tuple[str, str], t: "Task") -> "Task":
+    """The one Task object for this id (``t`` when there is none yet), marked as just used. _TASKS_LOCK is held."""
+    t = _TASKS.setdefault(key, t)
+    _TASKS_RECENT[key] = t
+    _TASKS_RECENT.move_to_end(key)
+    if os.environ.get("MH_USAGE_LEDGER", "1").strip() != "0":      # without the ledger there is no file to read back
+        while len(_TASKS_RECENT) > _TASKS_KEPT:
+            _TASKS_RECENT.popitem(last=False)
+    return t
 _CUR: contextvars.ContextVar = contextvars.ContextVar("meshpool_usage_task", default=None)
 # the chat a call of a shared server serves (one office or assistant process serves every chat): MH_CHAT_ID per call
 _CHAT: contextvars.ContextVar = contextvars.ContextVar("meshpool_usage_chat", default="")
@@ -895,7 +913,7 @@ class Task:
     def chain(self) -> list["Task"]:
         """This task, then its parent, grandparent... (cycle-safe)."""
         if self._chain is not None:
-            return self._chain
+            return [self, *self._chain]
         out: list[Task] = [self]
         ids = {self.id}
         pid, complete = self.parent, True
@@ -909,7 +927,7 @@ class Task:
             ids.add(nxt.id)
             cur, pid = nxt, nxt.parent
         if complete:
-            self._chain = out
+            self._chain = out[1:]                    # not itself: a task that is dropped goes at once
         return out
 
     # records ---------------------------------------------------------
@@ -999,8 +1017,8 @@ def _load_task(tid: str, home: Path) -> Task | None:
     key = (str(home), tid)
     with _TASKS_LOCK:
         t = _TASKS.get(key)
-    if t is not None:
-        return t
+        if t is not None:
+            return _keep_task(key, t)
     try:
         meta = fsio.read_json(home / "usage" / "tasks" / f"{tid}.json", None)
     except fsio.CorruptFile:
@@ -1010,7 +1028,7 @@ def _load_task(tid: str, home: Path) -> Task | None:
     t = Task(tid, str(meta.get("chat") or ""), meta.get("parent") or None, _num(meta.get("budget")) or 0.0,
              str(meta.get("label") or ""), float(meta.get("started") or 0), home)
     with _TASKS_LOCK:
-        return _TASKS.setdefault(key, t)
+        return _keep_task(key, t)
 
 
 def get_task(id: str) -> Task | None:
@@ -1053,7 +1071,7 @@ def start_task(chat: str = "", budget_usd: float | None = None, parent: "Task | 
              time.time(), home)
     t._parent_obj = ptask
     with _TASKS_LOCK:
-        _TASKS[(str(home), tid)] = t
+        _keep_task((str(home), tid), t)
     try:
         meta = {"id": tid, "chat": t.chat, "parent": t.parent, "budget": budget, "label": label,
                 "started": t.started}
