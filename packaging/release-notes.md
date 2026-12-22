@@ -9,11 +9,24 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Sub-agents, after Hermes Agent.** A big job is split between sub-agents that work in parallel inside your chat, with Stop and Undo.
 - **Every agent in one place.** Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
-**New in 0.0.51**
-- **A model your account does not have is no longer reported as a sign-in that ended.** When meshpool answers that a model is not enabled for your account, the chat moves to a model your account has, says which one, and makes it your default for new chats. If no other model is available, the message names the model and asks you to pick another; it no longer asks you to sign in again.
-- **Chats never go to meshpool's staging server.** A staging address in a shell variable or a machine policy now goes to production too. 0.0.49 already cleared it from the settings file.
+**New in 0.0.52**
+- **Opening Permissions no longer freezes the app on a Mac.** The page used to make macOS ask for your Desktop, Documents and Downloads folders and then wait for the answer. It now opens at once and shows what macOS answered last time. macOS asks only when you press Allow.
+- **A finished deck is no longer reported as missing.** When a reply mentioned a draft name on the way, the chat could say "No slide file was made" right above the finished deck. meshpool now checks the files it delivered. If a file really is missing, it still says so.
+- **A chat keeps its thread after the first message.** The note that an earlier session could not be reopened appeared on new chats where nothing was wrong. The chat now carries on in the same session, and the note shows only when reopening failed.
+- **A deck or workbook job always ends with a file or a reason.** If LibreOffice stops while a file is being built, meshpool tries once more in a fresh LibreOffice. If that fails too, the chat says what happened.
+- **Long sessions use much less memory.** meshpool now gives memory back to the computer when it is done with it, and keeps fewer unused chats loaded. A chat you come back to opens as before.
+- **Your place in a chat is kept.** Scroll up in a long chat, open another page or chat, and come back to the same message. A chat you left at the end still opens at the latest message.
+- **Sign-in is in Arabic when the app is.** The first screen, the sign-in button and its messages now follow the language you chose.
+- **Costs are clearer.** Replies from Codex, OpenCode and the other agents show what they cost when the model's price is known, and Usage says why a call has no price. The total under the message box and the one in Usage now agree.
+- **Mac menus.** Edit has Undo and Redo, Cmd+comma opens Settings, and View has Reload. The tab items that did nothing are gone.
+- **Smaller fixes.**
+  - Settings fits small windows: tabs wrap, dropdowns stay inside the page, the license text wraps, and pages show a placeholder while they load.
+  - The spending limit per task goes up to $10,000 and shows exactly what you typed.
+  - The Artifacts page names the chat a file came from, and its tiles wrap in a narrow window.
+  - The Plugins page has one name everywhere, and the sidebar lights the page you are on.
 
 **Known issues**
+- Arabic: sign-in, chat and the main buttons are translated, but some pages and settings are still in English.
 - Windows: a file whose full path is longer than 260 characters may not open or save. Move the project to a shorter folder path.
 - Mac: in a long session LibreOffice can still, rarely, stop with an "uncaught exception". It was not seen in our 0.0.32 tests. meshpool retries once in a fresh LibreOffice and still delivers the file.
 - Mac: the deck checks measure text set in Segoe UI with a slightly wider font, so a deck can get a "text runs past its box" note that PowerPoint would not show. The deck itself is unchanged.

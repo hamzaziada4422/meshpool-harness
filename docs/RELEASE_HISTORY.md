@@ -2,6 +2,10 @@
 
 What changed in each meshpool release, newest first. The release page on GitHub shows only the latest release; [docs/SETUP.md](SETUP.md) has the install guide.
 
+**New in 0.0.51**
+- **A model your account does not have is no longer reported as a sign-in that ended.** When meshpool answers that a model is not enabled for your account, the chat moves to a model your account has, says which one, and makes it your default for new chats. If no other model is available, the message names the model and asks you to pick another; it no longer asks you to sign in again.
+- **Chats never go to meshpool's staging server.** A staging address in a shell variable or a machine policy now goes to production too. 0.0.49 already cleared it from the settings file.
+
 **New in 0.0.50**
 - **Redesign a whole deck from PowerPoint.** Ask the meshpool panel to restyle, uplift or redesign a deck (for example "make it look like a McKinsey deck with icons") and it rebuilds every slide with the deck engine, then puts the new slides in place of the old ones, with Undo. Before, it edited slide XML by hand, and PowerPoint refused the result ("InvalidArgument").
 - **Slide edits in the panel no longer fail with InvalidArgument.** Before a slide goes back into PowerPoint, the panel puts its XML in the order PowerPoint expects, fixes duplicate shape ids and empty text boxes, and stops a reference to a picture or chart the slide does not have. If PowerPoint still refuses, nothing changes and the reason is given in plain words.
