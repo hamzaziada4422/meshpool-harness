@@ -11,7 +11,9 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 
 **New in 0.0.52**
 - **A calmer, tidier app.** Text, message box, cards and buttons share the same edges on every page. We opened every screen, menu and window at several sizes and fixed what overlapped, what was cut off and what was too small to click. Your chats are grouped by day, and New and Search stay in view while the list scrolls. Steps that follow each other are one line until you open them. Windows close softly, and a chat that takes a moment to open shows its shape instead of an empty page.
-- **Decks look better.** Photos you attach appear on their slide, upright and cropped to fit. Your company template keeps its cover. Chart labels no longer print over each other, large figures stay on one line with their unit, and short pages you asked for are kept.
+- **Decks follow your template and your slide library.** Company and brand is now in the main Settings list, with your template first and your slide library beside it. The page says which template new decks use. Decks are built on your own cover, layouts, fonts, colours, logo and footer, and take a page from your library where one fits. A template you attach to a chat is used for that deck.
+- **Even spacing on slides.** Every page is now measured before you get it: gaps between boxes, room around text, rows of one height, headings and columns that line up, and type that is large enough to read. A page that breaks one of these rules is drawn again when there is a better way to fit your content.
+- **Decks look better.** Photos you attach appear on their slide, upright and cropped to fit. Chart labels no longer print over each other, large figures stay on one line with their unit, and short pages you asked for are kept.
 - **Opening a preview no longer moves what you are reading.** The text keeps its width and its place, and notes appear above the message box, never on top of the preview.
 - **Edit a message where it stands.** The pencil opens the message in its place in the chat. Escape leaves it as it was, and a draft in the message box is not touched.
 - **Opening Permissions no longer freezes the app on a Mac.** The page used to make macOS ask for your Desktop, Documents and Downloads folders and then wait for the answer. It now opens at once and shows what macOS answered last time. This page makes macOS ask only when you press Allow.
@@ -26,6 +28,7 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Costs are clearer.** Replies from Codex, OpenCode and the other agents show what they cost when the model's price is known, and Usage says why a call has no price. The total under the message box and the one in Usage now agree.
 - **Mac menus.** Edit has Undo and Redo, Cmd+comma opens Settings, and View has Reload. The tab items that did nothing are gone.
 - **Smaller fixes.**
+  - The sheet preview never cuts a number. Before, a narrow column could show "1,261,…".
   - Excel shows the axes of every chart meshpool makes. Links in Word documents are real links.
   - The arrow keys move through the chat list, and Ctrl+/ (Cmd+/ on a Mac) lists the shortcuts.
   - A question from meshpool no longer has "Could not show this item." under it.
@@ -33,6 +36,9 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
   - The spending limit per task goes up to $10,000. "0,5" now means 50 cents, and an amount with more than two decimals is refused.
   - "Asks before changes" is now called "Asks before risky steps", because files in the chat's folder were always written without a question. What it asks about has not changed.
   - Reloading the window stays in the chat you were reading.
+  - While meshpool waits for you to sign in, you can open the page again, copy its link or cancel. Before, closing the page by mistake left the button switched off for ten minutes. When you are done, meshpool comes back to the front.
+  - Pressing Sign in always asks meshpool's sign-in service again. Before, a "not switched on yet" from earlier was kept for 15 minutes.
+  - The card that asks for your approval always names a deletion first, also when the same command uses the internet.
   - A message typed while the app is still starting is kept and sent. On a slow computer it could disappear.
   - Tall windows such as New task fit a small screen, with their buttons in view.
   - The Artifacts page names the chat a file came from, and its tiles wrap in a narrow window.
