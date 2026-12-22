@@ -2,6 +2,7 @@
 drawing as it was, passes the drawing as it should be, and the engine's own pages keep it."""
 from __future__ import annotations
 
+import re
 import pytest
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
@@ -398,3 +399,14 @@ def test_phases_with_a_date_and_three_points_keep_a_line_length_and_reach_the_fo
                                    "parts": [{"type": "process", "steps": steps}], "takeaway": {"text": ""}})
     text = " ".join(sh.text_frame.text for sh in prs.slides[0].shapes if sh.has_text_frame)
     assert found == [[]] and all(b in text for st in steps for b in (*st["bullets"], st["when"]))
+
+
+def test_a_title_in_the_meshpool_look_never_ends_on_two_words(tmp_path):
+    title = "Each phase ends with a gate the committee signs before money is released"
+    for topic in ("Phases", ""):
+        prs, _ = _build(tmp_path, {"archetype": "argument_only", "topic": topic, "title": f"{topic} | {title}" if topic else title,
+                                   "blocks": [{"text": "**One** gate per phase"}, {"text": "**Two** signatures"}]})
+        said = prs.slides[0].shapes.title.text_frame.text
+        last = re.split(r"[\v\n]", said)[-1]
+        assert said.replace("\v", " ").endswith("money is released") and (last == said or len(last.split()) > 3), said
+        assert not topic or last != said                    # with its topic in front it takes two lines

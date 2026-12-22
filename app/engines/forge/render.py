@@ -1305,7 +1305,7 @@ def _balanced(text: str, width: float, size: float) -> tuple[str, str]:
     # it split a figure at its hyphen ("0.7- / point") or left "so" at the end of the first line
     if cl:
         return cl[1], cl[2]
-    return (best[1], best[2]) if close or natural_tail <= 2 else (text, "")
+    return (best[1], best[2]) if close or natural_tail <= 3 else (text, "")    # three as measured: the viewer's face may fit one more
 
 
 def _title_size(text: str, width: float, lines_max: int = 2):
