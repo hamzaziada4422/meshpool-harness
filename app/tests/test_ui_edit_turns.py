@@ -132,6 +132,19 @@ def _msg_action(pg, i, act, confirm):
         pg.click(".dlg [data-a='1']")
 
 
+def _edit(pg, i, new):
+    """The pencil edits the message in its own place (0.0.52): the words there are its own, and sending replaces its turn."""
+    old = _users(pg)[i]
+    _msg_action(pg, i, "edit", confirm=False)
+    box = "#col .msg-user.editing textarea"
+    pg.wait_for_selector(box, timeout=5000)
+    assert pg.input_value(box) == old
+    pg.fill(box, new)
+    pg.press(box, "Enter")
+    pg.wait_for_function("([i, t]) => { const u = document.querySelectorAll('#col .msg-user .b')[i]; return u && u.innerText.trim() === t; }",
+                         arg=[i, new], timeout=30000)
+
+
 def test_edit_and_try_again_go_back_to_their_own_message(page, app):
     page.evaluate("p => { S.draft.project = p; S.draft.mode = 'auto'; renderHero(); }", app["proj"])
     page.fill("#input", "make the file a.txt")
@@ -142,33 +155,29 @@ def test_edit_and_try_again_go_back_to_their_own_message(page, app):
     _send(page, app, "make the file c.txt", 3)
     assert _files(app) == ["a.txt", "b.txt", "c.txt"]
 
-    # Edit the 3rd message (the last one: no question asked): its turn goes, the text is in the box
-    _msg_action(page, 2, "edit", confirm=False)
-    page.wait_for_function("() => document.querySelectorAll('#col .msg-user').length === 2", timeout=30000)
-    page.wait_for_function("() => document.querySelector('#input').value === 'make the file c.txt'", timeout=30000)
-    assert _until(lambda: _files(app) == ["a.txt", "b.txt"]), _files(app)
+    # Edit the 3rd message: its turn is replaced, and the file it made goes back
+    _edit(page, 2, "make the file c2.txt")
+    _idle(page, app, 3)
+    assert _until(lambda: _files(app) == ["a.txt", "b.txt", "c2.txt"]), _files(app)
 
-    # two more messages, then Edit the 4th: only its turn may go (checkpoint 5 here, not "the 4th")
-    page.fill("#input", "")
-    _send(page, app, "make the file c2.txt", 3)
+    # one more message, then edit it: only its turn may go (checkpoint 5 here, not "the 4th")
     _send(page, app, "make the file d.txt", 4)
     assert _files(app) == ["a.txt", "b.txt", "c2.txt", "d.txt"]
-    _msg_action(page, 3, "edit", confirm=False)
-    page.wait_for_function("() => document.querySelectorAll('#col .msg-user').length === 3", timeout=30000)
-    assert _until(lambda: _users(page) == ["make the file a.txt", "make the file b.txt", "make the file c2.txt"]), _users(page)
-    assert _until(lambda: _files(app) == ["a.txt", "b.txt", "c2.txt"]), _files(app)
-    page.wait_for_function("() => document.querySelector('#input').value === 'make the file d.txt'", timeout=30000)
+    _edit(page, 3, "make the file d2.txt")
+    _idle(page, app, 4)
+    assert _until(lambda: _users(page) == ["make the file a.txt", "make the file b.txt", "make the file c2.txt", "make the file d2.txt"]), _users(page)
+    assert _until(lambda: _files(app) == ["a.txt", "b.txt", "c2.txt", "d2.txt"]), _files(app)
 
     # Try again under the last reply redoes that reply only
     page.fill("#input", "")
     ep = page.evaluate("S.cur.view.epoch")
     page.locator("#col .racts010 [data-ra='retry']").last.click(force=True)
     page.wait_for_function("e => S.cur.view.epoch !== e", arg=ep, timeout=30000)        # the rewind happened
-    page.wait_for_function("() => (S.cur.view.turns || []).some(t => t.title === 'make the file c2.txt' && t.done && t.changed && t.changed.length)",
+    page.wait_for_function("() => (S.cur.view.turns || []).some(t => t.title === 'make the file d2.txt' && t.done && t.changed && t.changed.length)",
                            timeout=60000)                                                   # and the message ran again
-    _idle(page, app, 3)
-    assert _until(lambda: _users(page) == ["make the file a.txt", "make the file b.txt", "make the file c2.txt"]), _users(page)
-    assert _until(lambda: _files(app) == ["a.txt", "b.txt", "c2.txt"]), _files(app)
+    _idle(page, app, 4)
+    assert _until(lambda: _users(page) == ["make the file a.txt", "make the file b.txt", "make the file c2.txt", "make the file d2.txt"]), _users(page)
+    assert _until(lambda: _files(app) == ["a.txt", "b.txt", "c2.txt", "d2.txt"]), _files(app)
     assert page.errors == [], page.errors
 
 
@@ -197,12 +206,12 @@ def test_edit_rewind_and_undo_keep_a_draft(page, app):
     page.wait_for_function("() => document.querySelector('#input').value !== 'draft two'", timeout=10000)
     assert page.input_value("#input") == "draft two\n\nmake the file e3.txt"
 
-    # Edit the 1st message (asks first, as later replies go)
+    # Edit the 1st message: every later turn goes with it, and the draft in the box is not touched
     page.fill("#input", "draft three")
-    _msg_action(page, 0, "edit", confirm=True)
-    page.wait_for_function("() => document.querySelectorAll('#col .msg-user').length === 0", timeout=30000)
-    page.wait_for_function("() => document.querySelector('#input').value !== 'draft three'", timeout=10000)
-    assert page.input_value("#input") == "draft three\n\nmake the file e1.txt"
+    _edit(page, 0, "make the file e9.txt")
+    _idle(page, app, 1)
+    assert _until(lambda: (Path(app["proj"]) / "e9.txt").exists())
+    assert page.input_value("#input") == "draft three"
     assert not (Path(app["proj"]) / "e1.txt").exists()
     assert page.errors == [], page.errors
 

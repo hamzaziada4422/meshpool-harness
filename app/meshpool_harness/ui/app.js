@@ -1442,7 +1442,7 @@ function arrive(cur, from) {
   }
   if (from === "home") { $("#col")?.replaceChildren(); clearTimeout(arriveT); arriveT = setTimeout(() => waitCol(cur), 250); return; }
   $("#app").classList.add("arriving"); clearTimeout(arriveT);
-  arriveT = setTimeout(() => { if (S.cur === cur && cur.stage) $("#col")?.replaceChildren(); arrived(); }, ARRIVE_MS);
+  arriveT = setTimeout(() => { if (S.cur === cur && cur.stage) emptyCol(); arrived(); }, ARRIVE_MS);
 }
 // A chat that is not there yet: its shape in grey, so a wait of a second never looks like an empty chat.
 function waitCol(cur) {
