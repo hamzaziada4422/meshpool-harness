@@ -203,3 +203,15 @@ def test_a_chat_being_renamed_has_nothing_on_its_name(page):
     page.evaluate("() => startRename(S.cur.id)")
     page.wait_for_selector(".th .rn", timeout=5000)
     assert page.evaluate("() => { const r = document.querySelector('.th .rn').getBoundingClientRect(); return document.elementFromPoint(r.right - 4, r.top + r.height / 2).className; }") == "rn"
+
+
+def test_the_empty_space_beside_a_short_note_takes_no_click(page):
+    """A short note over a long one stood in a box as wide as the long one: the buttons of a reply beside the short note
+    looked free and could not be clicked."""
+    page.evaluate("""() => { document.querySelectorAll('#toasts .toast').forEach(t => t.remove());
+        toast('Moved to the project', 9000, {label: 'Undo', fn: () => {}}); toast('Could not open the workbook because another program is using it. '.repeat(2), 9000); }""")
+    page.wait_for_timeout(300)
+    got = page.evaluate("""() => { const [a, b] = [...document.querySelectorAll('#toasts .toast')].slice(-2).map(t => t.getBoundingClientRect());
+        const at = (x, y) => !!document.elementFromPoint(x, y)?.closest('#toasts');
+        return {room: a.left - b.left, beside: at((a.left + b.left) / 2, a.top + a.height / 2), on: at(a.left + a.width / 2, a.top + a.height / 2)}; }""")
+    assert got["room"] > 20 and got["on"] and not got["beside"], got

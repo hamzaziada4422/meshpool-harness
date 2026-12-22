@@ -322,7 +322,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .ctx button{display:block;width:100%;text-align:start;border:0;background:none;border-radius:var(--r-s);padding:8px 12px;font-size:var(--fs-s);color:var(--ink)}
 .ctx button:focus{background:var(--hover)}
 .ctx button.danger{color:var(--del)}
-.toasts{position:fixed;bottom:150px;right:24px;z-index:70;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:auto}
+.toasts{position:fixed;bottom:150px;right:24px;z-index:70;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}.toast{pointer-events:auto}      /* the empty space beside a short message stays the page's */
 .toast{background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:var(--r-m);font-size:var(--fs-s);z-index:70;box-shadow:var(--shadow);display:flex;align-items:center;gap:12px}
 .toast .tact{background:none;border:0;color:inherit;font-weight:600;padding:4px;margin:-4px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 
@@ -694,6 +694,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .ctx-steps{list-style:none;padding:0;margin:16px 0 0;display:flex;flex-direction:column;gap:12px}
 .ctx-steps>li{border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface);padding:16px}
 .ctx-steps>li>b{display:block;font-size:var(--fs-m);font-weight:600;color:var(--ink)}
+.ctx-steps summary{min-height:24px}
 .ctx-steps p{margin:4px 0 8px;color:var(--ink-2);font-size:var(--fs-s);line-height:1.5}
 .ctx-steps small.muted{display:block;margin:4px 0;font-size:var(--fs-xs);color:var(--ink-3);line-height:1.45}
 .ctx-steps .dropzone{margin:8px 0 4px;background:var(--bg)}
