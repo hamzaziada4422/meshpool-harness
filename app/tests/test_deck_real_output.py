@@ -63,3 +63,27 @@ def test_the_engines_own_log_files_are_never_a_source(tmp_path):
     for n in (".engine-stderr.txt", ".engine-stdout.txt", "notes.md"):
         (tmp_path / n).write_text("x")
     assert [Path(f).name for f in _inputs(str(tmp_path), None)] == ["notes.md"]
+
+
+# ---- titles
+
+W = R.RIGHT - R.LEFT
+
+
+@pytest.mark.parametrize("t", [
+    "Four dated steps settle the contract, the fuel hedge and the Lyon recovery before the half year",
+    "The South is the only region below plan, and the gap comes from one depot in Lyon",
+    "Lower linehaul cost did more for profit than volume did, and it is the part that will repeat",
+    "From sites to wins | Of 6,770 open sites, about 900 can be won with two bid teams"])
+def test_a_title_that_fits_two_lines_is_never_cut(t):
+    """They were drawn as "Four dated steps settle the contract" and "Of 6,770 open sites"."""
+    assert R._short_title(t, W) == ""
+
+
+def test_a_cut_title_is_a_sentence_and_never_part_of_a_list():
+    tail = " in every one of the nine countries that the programme office has measured since the start of the year"
+    assert R._short_title("Site wins | Of 6,770 open sites, about 900 can be won with two bid teams" + tail, W) == ""
+    assert R._short_title("Four dated steps settle the contract, the fuel hedge and the Lyon recovery" + tail, W) == ""
+    assert R._short_title("Demand | Orders outside agreed terms sit in three regions, which helps because few local "
+                          "decisions would close most of the gap" + tail, W) == \
+        "Demand | Orders outside agreed terms sit in three regions"

@@ -1289,10 +1289,11 @@ def _title_size(text: str, width: float, lines_max: int = 2):
 
 
 _TITLE_CUTS = (r"[:;]\s", r"\s[–—]\s", r",\s(?:so|and so|which|leaving|but|while|and)\s", r",\s")
-# 0.0.41: the clause a consulting title exists for, its implication ("..., so growth did not cost margin", "...; three
-# moves would lock it in"). A title that fits two lines keeps it whatever its word count; cutting it left the
-# observation without its point.
-_IMPLIES = re.compile(r"^\s*(?:;|,\s*(?:and\s+)?(?:so|but|yet|which means|meaning|therefore|hence|leaving)\b)", re.I)
+# 0.0.41: the clause a consulting title exists for is its implication ("..., so growth did not cost margin", "..., and the
+# gap comes from one depot in Lyon"). A title that fits two lines loses only an aside that names the causes ("..., driven
+# by pricing, mix and lower input costs"), and only when it runs past MH_TITLE_WORDS words.
+_ASIDE = re.compile(r"^,\s+(?:driven|led|helped|supported|boosted|thanks|mainly|mostly|largely|including|with)\b", re.I)
+_LIST_TAIL = re.compile(r"^,\s+(the\s|an?\s|our\s|its\s)?(?:[\w'-]+\s+){1,5}?(?:and|or)\s(the\s|an?\s|our\s|its\s)?", re.I)       # "the contract" | ", the hedge and the depot"
 
 
 def _figure(t: str) -> bool:
@@ -1301,28 +1302,31 @@ def _figure(t: str) -> bool:
 
 
 def _short_title(text: str, width: float) -> str:
-    """0.0.34: a title that does not fit two lines at full size, or runs past MH_TITLE_WORDS words, is cut to its lead
-    clause, so long as the clause still
-    states a takeaway (a verb, six words or more) and keeps the title's figure. "" when there is no such cut."""
+    """0.0.34: a title that does not fit two lines at full size is cut to its lead clause, so long as the clause still
+    states a takeaway (a verb, six words or more, its topic label not counted) and keeps the title's figure. "" when
+    there is no such cut. A title that fits keeps every clause: cut at sixteen words, a list of three became "Four dated
+    steps settle the contract"."""
     from .common import wrap_lines
     from engines.forge.validate_pptx import _has_verb
     f = _font("head", True)
     fits = lambda t: wrap_lines(t, width - 0.2, T["title"], f, 0.92) <= 2   # noqa: E731 - 8% narrower than
     # _title_size measures: where the theme face is not installed (PowerPoint for Mac has no Segoe UI) its stand-in
     # sets wider, and a measured two-liner showed on three
-    # a long sentence reads slowly even when it fits: past this many words it is cut too (consulting titles run ~15)
     most = int(os.environ.get("MH_TITLE_WORDS", "16") or 16)
     if fits(text) and len(text.split()) <= most:
         return ""
-    best, whole = "", fits(text)
+    best, whole, lead = "", fits(text), len(text) - len(HS.split_topic(text)[2])    # where the message starts, after "Topic | "
     for pat in _TITLE_CUTS:
         for m in re.finditer(pat, text):
             head = text[:m.start()].rstrip(" ,;:")
-            if whole and _IMPLIES.match(text[m.start():]):
-                continue                              # cut only for length: never at the clause that carries the point
+            if whole and not _ASIDE.match(text[m.start():]):
+                continue
             if _figure(text[m.start():]) and not _figure(head):
                 continue                              # "..., led by a 0.7-point fall": the cut would drop the figure
-            if head.count("(") != head.count(")") or len(head.split()) < 6 or not _has_verb(head):
+            if head.count("(") != head.count(")") or len(head[lead:].split()) < 6 or not _has_verb(head[lead:]):
+                continue
+            lt = _LIST_TAIL.match(text[m.start():])
+            if lt and (lt.group(1) and lt.group(2) or not _has_verb(lt.group(0))):
                 continue
             if ", " in head and len(head.rsplit(", ", 1)[1].split()) <= 3:
                 continue                              # "driven by pricing" | ", mix and costs": a list cut in two
