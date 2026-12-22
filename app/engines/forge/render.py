@@ -5212,10 +5212,10 @@ def a_closing(ctx, s, sl, n):
         rh = h + gap
         if i % 2 == 0 and gap > 0.15:                                 # alternate rows on a light band
             _fill(sl, LEFT, y, RIGHT - LEFT, rh - 0.02, TC.BACKGROUND_2, f"ov_RowBand{i + 1}")
-        mid = MSO_ANCHOR.MIDDLE if gap > 0.15 else MSO_ANCHOR.TOP       # a tall row centres its content
+        mid = MSO_ANCHOR.MIDDLE                                       # in every deck: words, icon and date on one middle
         if icons:                                                     # the icon says which step: no number
             di = POINT_MARK
-            iy = y + (rh - di) / 2 if mid == MSO_ANCHOR.MIDDLE else y + 0.08
+            iy = y + 0.04 + (rh - 0.1 - di) / 2
             draw_icon(sl, icons[i], nx, iy, di, TC.ACCENT_1, re.sub(r"\*\*", "", str(steps[i].get("action") or ""))[:60])
             # named ov_Icon_<key> (the default): the deck's one-set pass redraws an icon from its name
         else:

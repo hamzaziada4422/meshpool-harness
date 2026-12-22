@@ -158,3 +158,11 @@ def test_on_a_page_of_two_steps_the_name_is_larger_than_the_number(tmp_path, spe
             for r in p.runs if r.font.size}
     assert found == [[]] and size["01"] == size["02"] <= 32
     assert all(size[st["action"]] >= size["01"] for st in spec["steps"])
+
+
+@pytest.mark.parametrize("words", ["", " with the leases, the plan for the people and the cost of the move, so that one vote settles all of it"])
+def test_the_rows_of_next_steps_stand_on_one_middle(tmp_path, words):
+    prs, _ = _build(tmp_path, dict(STEPS, steps=[dict(st, detail=st["detail"].rstrip(".") + words) for st in STEPS["steps"]] * 2))
+    sl = prs.slides[0]
+    rows = [sh for sh in sl.shapes if re.match(r"(Action|Detail|When|role_numeral_)\d$", sh.name)]
+    assert len(rows) >= 18 and {sh.text_frame.vertical_anchor for sh in rows} == {MSO_ANCHOR.MIDDLE}
