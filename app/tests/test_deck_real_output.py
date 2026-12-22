@@ -209,8 +209,8 @@ def test_a_points_text_stays_beside_its_name():
 
 
 def test_a_library_shape_beside_a_chart_shows_its_figures_large(monkeypatch):
-    """The pitch deck's "$520 hardware and install" came out in 12 pt with a 7 pt label, next to blank white boxes: the
-    rule for a whole slide's figures did not hold for a part of one."""
+    """The pitch deck's three figures were put in a drawing made for pictures, small, next to blank white boxes: the rule
+    for a whole slide's figures (the largest text on the block) did not hold for a part of one."""
     from engines.forge import library_pick as L
     part = {"type": "stats", "items": [{"value": "$520", "label": "hardware"}, {"value": "$580", "label": "gross profit"}]}
     fit = {"slots": {"1": {"text": "$520"}}, "unused": 0, "loose": 0, "even": [], "nums": [], "value_big": True}

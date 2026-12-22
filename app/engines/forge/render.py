@@ -6290,8 +6290,9 @@ def _bench_panel(ctx, sl, n, c, x, y, w, h, rows_n, name):
     lpos = _LABEL_POS.get(str(c.get("label_pos") or ""))       # a re-layout moves them off the median line
     se.data_labels.position = lpos or XL_LABEL_POSITION.INSIDE_END    # inside the bar end, white: clear of the lines
     se.data_labels.font.size = Pt(T["label"])
-    se.data_labels.font.color.theme_color = TC.TEXT_1 if lpos == XL_LABEL_POSITION.OUTSIDE_END else TC.BACKGROUND_1
     hl = set(c.get("highlight") or [])
+    on_bar = lambda j_: ink_for(TC.TEXT_2 if j_ == len(vals) else TC.ACCENT_1 if j_ in hl else TC.ACCENT_4)  # noqa: E731
+    se.data_labels.font.color.theme_color = TC.TEXT_1 if lpos == XL_LABEL_POSITION.OUTSIDE_END else on_bar(-1)
     lab_w = _need_w(f"{max(abs(v) for v in shown) if shown else 0:.{dec}f}{unit}", T["label"]) + 0.08
     x0 = px(0 if lo <= 0 else lo)
     crosses = lambda a, b: any(min(a, b) - 0.03 < lx_ < max(a, b) + 0.03 for lx_ in line_xs)  # noqa: E731
@@ -6306,12 +6307,11 @@ def _bench_panel(ctx, sl, n, c, x, y, w, h, rows_n, name):
         if short:
             spots = [sp for sp in spots if sp[0] == "out_end"]
         pick = next((sp[0] for sp in spots if not (peer and crosses(sp[1], sp[2]))), spots[0][0])
-        if pick == "in_end":
+        if pick == "in_end" and on_bar(j) == on_bar(-1):
             continue
-        dl = se.points[j].data_label
-        dl.position = XL_LABEL_POSITION.OUTSIDE_END if pick == "out_end" else XL_LABEL_POSITION.INSIDE_BASE
-        dl.font.size = Pt(T["label"])
-        dl.font.color.theme_color = TC.TEXT_1 if pick == "out_end" else TC.BACKGROUND_1
+        _point_label(se, j, {"out_end": XL_LABEL_POSITION.OUTSIDE_END, "in_end": XL_LABEL_POSITION.INSIDE_END}.get(
+            pick, XL_LABEL_POSITION.INSIDE_BASE), fmt, T["label"])   # the point's own label keeps the number format
+        se.points[j].data_label.font.color.theme_color = TC.TEXT_1 if pick == "out_end" else on_bar(j)
     for j in range(len(shown)):
         if j == len(vals) or j in hl:                     # the Median bar and the subject company stand out
             f = se.points[j].format
@@ -6371,7 +6371,8 @@ def a_benchmark(ctx, s, sl, n):
     gap = 0.3
     pw = (RIGHT - LEFT - BENCH_LABEL_W - gap * (len(panels) - 1)) / len(panels)
     band = want_h / rows_n
-    for j, nm_ in enumerate(names + [b.get("median_label", "Median")]):   # the shared label column, top to bottom
+    medians = any(p_.get("median") is not None for p_ in panels)   # none: no "Median" beside an empty row
+    for j, nm_ in enumerate(names + [b.get("median_label", "Median")] * medians):   # the shared label column, top to bottom
         cy = top + band * (j + 0.5)
         lx, lw_ = LEFT, BENCH_LABEL_W - 0.1
         logo = logos.get(nm_)

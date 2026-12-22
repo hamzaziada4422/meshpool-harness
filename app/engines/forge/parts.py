@@ -1444,9 +1444,9 @@ def p_matrix2x2(ctx, sl, n, part, box, look, i, s, card):
     yl, ylo, yhi = _axis(part.get("y_axis") or part.get("y") or "")
     hl = part.get("highlight")
     az = R.bump(10, 0.5)                                 # 0.0.50: measured at the size drawn, plus the box's
-    gw = max(R._need_w(t, az, True) for t in (ylo, yhi)) + 0.42 if yl else 0.0   # insets: "High" broke to "Hig h"
+    gw = max(R._need_w(t, az, True) for t in (ylo, yhi)) + 0.5 if yl else 0.0   # insets: "High" broke to "Hig h"
     top_h = 0.28 if yl else 0.0
-    bot_h = 0.3 if xl else 0.0
+    bot_h = 0.36 if xl else 0.0
     if yl:
         R._write(R._box(sl, x + gw, y, w - gw, top_h - 0.04, f"ov_MxYLabel{i}", MSO_ANCHOR.BOTTOM),
                  [{"text": yl, "size": R.bump(11, 0.5), "bold": True, "numbers": False}])
@@ -1472,20 +1472,20 @@ def p_matrix2x2(ctx, sl, n, part, box, look, i, s, card):
             _in_shape(shp, bl, ctx, n, (0.12, 0.08, 0.12, 0.08), MSO_ANCHOR.TOP)
     if yl:                                               # y axis: High at the top, Low at the bottom, an arrow up
         _vline(sl, x + gw - 0.05, qy, 2 * qh + g, TC.TEXT_1, 0.75, f"ov_MxYAxis{i}", arrow=True)
-        R._write(R._box(sl, x, qy, gw - 0.16, 0.24, f"ov_MxYHigh{i}"),
+        R._write(R._box(sl, x, qy, gw - 0.24, 0.24, f"ov_MxYHigh{i}"),
                  [{"text": yhi, "size": R.bump(10, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT}])
-        R._write(R._box(sl, x, qy + 2 * qh + g - 0.24, gw - 0.16, 0.24, f"ov_MxYLow{i}", MSO_ANCHOR.BOTTOM),
+        R._write(R._box(sl, x, qy + 2 * qh + g - 0.24, gw - 0.24, 0.24, f"ov_MxYLow{i}", MSO_ANCHOR.BOTTOM),
                  [{"text": ylo, "size": R.bump(10, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT}])
-    if xl:                                               # x axis: Low left, the label centred, High right
-        by = qy + 2 * qh + g + 0.05
+    if xl:                                               # x axis: Low left, the label centred, High right, all clear
+        by = qy + 2 * qh + g + 0.05                      # of the arrow's head ("High" was printed over it)
         ax = R._rule(sl, qx, by, w - gw, TC.TEXT_1, 0.75, f"ov_MxXAxis{i}")
         _arrow(ax)
         lw = max(R._need_w(t, az, True) for t in (xlo, xhi)) + 0.3
-        R._write(R._box(sl, qx, by + 0.03, lw, 0.22, f"ov_MxXLow{i}"),
+        R._write(R._box(sl, qx, by + 0.09, lw, 0.22, f"ov_MxXLow{i}"),
                  [{"text": xlo, "size": R.bump(10, 0.5), "bold": True, "numbers": False}])
-        R._write(R._box(sl, qx + lw, by + 0.03, w - gw - 2 * lw, 0.22, f"ov_MxXLabel{i}"),
+        R._write(R._box(sl, qx + lw, by + 0.09, w - gw - 2 * lw, 0.22, f"ov_MxXLabel{i}"),
                  [{"text": xl, "size": R.bump(11, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.CENTER}])
-        R._write(R._box(sl, x + w - lw, by + 0.03, lw, 0.22, f"ov_MxXHigh{i}"),
+        R._write(R._box(sl, x + w - lw, by + 0.09, lw, 0.22, f"ov_MxXHigh{i}"),
                  [{"text": xhi, "size": R.bump(10, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT}])
 
 
