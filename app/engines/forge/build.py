@@ -3524,6 +3524,10 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     agenda = wants_agenda(brief, slides_wanted, insert)
     # the brief's count is the count (P16): a two-page memo is two slides (a floor of 3 built a third one, live build)
     narrative_n = max(1, slides_wanted - len(fixed) - agenda) if not insert else max(1, slides_wanted)
+    from engines.forge import chrome as _CH
+    # a long deck's dividers sit inside the count: the storyline leaves them their pages, or they would be paid for with
+    # slides it has planned (a 27-slide strategy lost its cash, risk and milestone pages to four dividers)
+    div_room = 4 if not insert and not fixed and _CH.want_dividers(brief, slides_wanted, brand) and narrative_n > 12 else 0
     fixed_txt = ("\nThese data pages are already built from the model and will be inserted as a section before the "
                  "closing slide; do NOT plan slides that repeat them, build the argument around them and cite their "
                  "facts (W ids) where you use their numbers. Your slides carry no valuation tables, grids or charts of "
@@ -3860,7 +3864,7 @@ This is a DOT-DASH: each title is a dot (the key message) and its dashes are the
 Section names are one-line CLAIMS of at most 14 words, each stating what that section proves ("Peers pay 30% less for the same cash flow"), never bare topic labels; they become the agenda lines. Do NOT
 plan an agenda slide: the engine adds it from your sections. The executive summary has one point per section, in the
 same order: the section numbers on the later slides refer back to its numbered points (the BCG tracker).
-Exactly {narrative_n} slides: {opening}then the argument in 3-4 sections; {closing} Use the archetypes below.{fixed_txt}
+Exactly {narrative_n - div_room} slides: {opening}then the argument in {"exactly 4" if div_room else "3-4"} sections; {closing} Use the archetypes below.{fixed_txt}
 {STORY[density]}
 {CONSULTING}
 {VISUALS}
@@ -3935,9 +3939,9 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
         story["governing_thought"] = syn["governing_thought"]
     notes = story_variety([x for x in story.get("slides", []) if isinstance(x, dict)], brief) if not insert else []
     planned = [x for x in story.get("slides", []) if isinstance(x, dict) and x.get("archetype") != "agenda"]
-    short_by = narrative_n - len(planned) if not insert else 0
+    short_by = narrative_n - div_room - len(planned) if not insert else 0
     if short_by > 0:                              # the brief's count is the count (P16): a short storyboard grows
-        notes.append(f"plan exactly {narrative_n} slides; you planned {len(planned)}: add {short_by} slide(s) "
+        notes.append(f"plan exactly {narrative_n - div_room} slides; you planned {len(planned)}: add {short_by} slide(s) "
                      "from evidence the deck has not used yet, each with its own exhibit")
     if notes and not author_md and not kept_st and (len(story.get("slides") or []) >= 4 or short_by > 0):
         try:                                     # the partner's read of the storyboard, sent back once
@@ -3949,7 +3953,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
             calls += 1
             n_again = len([x for x in again.get("slides") or [] if isinstance(x, dict)
                            and x.get("archetype") != "agenda"]) if isinstance(again.get("slides"), list) else 0
-            closer = short_by > 0 and abs(n_again - narrative_n) < short_by
+            closer = short_by > 0 and abs(n_again - narrative_n + div_room) < short_by
             if isinstance(again.get("slides"), list) and (closer or (
                     abs(len(again["slides"]) - len(story["slides"])) <= 1 and
                     len(story_variety(again["slides"], brief)) < len(notes))):
@@ -4155,6 +4159,11 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
                 x["archetype"] = "argument_only"          # 0.0.37: a net debt or cash bridge stays a waterfall
     from engines.forge import chrome as CH            # section dividers (chrome.py): inside the asked slide count
     div_k = CH.divider_count(plan) if not insert and CH.want_dividers(brief, slides_wanted, brand) else 0
+    if div_k and not CH.dividers_asked(brief, brand) and len(plan) + div_k > narrative_n:
+        div_k = 0                                      # nobody asked for dividers: they never replace a planned slide
+    if agenda and not _AGENDA_RE.search(brief or "") and \
+            len({str(x.get("section") or "").strip().lower() for x in plan} - {""}) < 2:
+        agenda, narrative_n = 0, narrative_n + 1       # an agenda of no sections is an empty page: its place goes to a slide
     plan, cut = fit_count(plan, narrative_n - div_k)
     if cut:
         story["cut_to_fit_count"] = cut

@@ -112,3 +112,29 @@ def test_a_template_cover_keeps_its_layout_and_a_sample_page_is_no_closing_page(
     slides = list(Presentation(str(tmp_path / "d.pptx")).slides)
     assert [s.shapes.title.text for s in slides] == ["Autumn review", "We shipped"]
     assert slides[0].slide_layout.name == "Title Slide" and slides[0].placeholders[1].text == "For store managers"
+
+
+# ---- slides planned and never drawn
+
+def test_dividers_nobody_asked_for_never_replace_planned_slides(tmp_path, monkeypatch):
+    """A 27-slide strategy lost its cash, risk and milestone pages to four section dividers. The storyline is told to
+    leave the dividers room, and a plan that fills the count keeps every slide."""
+    from engines.forge import build as B, chrome as CH
+    from test_slides_resume import _Client
+    told = []
+
+    class Stop(BaseException):
+        pass
+
+    class C(_Client):
+        def chat(self, *, model, messages, **kw):
+            if "engagement manager" in messages[0]["content"]:
+                told.append(messages[0]["content"])
+                raise Stop
+            return super().chat(model=model, messages=messages, **kw)
+    monkeypatch.setattr(B, "MODEL", "main")
+    monkeypatch.setattr(B, "STORY_MODEL", "main")
+    with pytest.raises(Stop):
+        B.build("A strategy deck for the board.", str(tmp_path), 20, client=C(), task_id="t")
+    assert "Exactly 15 slides" in told[0] and "exactly 4 sections" in told[0]      # 20, less an agenda and 4 dividers
+    assert CH.dividers_asked("with section dividers") and not CH.dividers_asked("A strategy deck")

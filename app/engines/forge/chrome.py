@@ -620,12 +620,15 @@ def want_dividers(brief: str, slides_wanted: int, brand: dict | None = None) -> 
     ask = (brand or {}).get("dividers")
     if ask is not None and ask != "":
         return bool(ask)
-    t = brief or ""
-    if re.search(r"(?i)\b(?:no|without)\b[^.;]{0,16}\bdividers?\b", t):
+    if re.search(r"(?i)\b(?:no|without)\b[^.;]{0,16}\bdividers?\b", brief or ""):
         return False
-    if re.search(r"(?i)\bsection (?:dividers?|break (?:slides|pages))\b|\bdivider (?:slides|pages)\b", t):
-        return True
-    return slides_wanted >= 16
+    return dividers_asked(brief, brand) or slides_wanted >= 16
+
+
+def dividers_asked(brief: str, brand: dict | None = None) -> bool:
+    """The request or the saved look asks for section dividers in so many words."""
+    return bool((brand or {}).get("dividers")) or bool(
+        re.search(r"(?i)\bsection (?:dividers?|break (?:slides|pages))\b|\bdivider (?:slides|pages)\b", brief or ""))
 
 
 def divider_count(plan: list) -> int:
