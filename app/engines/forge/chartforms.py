@@ -1605,7 +1605,9 @@ def _crowded_line_label(series, i, j, gap=None):
     me = dict(vs).get(i)
     if me is None or len(allv) < 2:
         return None
-    gap = max(gap or 0.0, LINE_CROWD * ((max(allv) - min(allv)) or 1.0))
+    gap_, gap = gap, max(gap or 0.0, LINE_CROWD * ((max(allv) - min(allv)) or 1.0))
+    if gap_ and len(series) == 2:                          # two lines: the upper one's values above it, the lower one's
+        gap = float("inf")                                 # below, so they never meet in between nor cross a line
     group = sorted((v, k) for k, v in vs if v is not None and abs(v - me) < gap)
     if len(group) < 2:
         return None
@@ -1681,8 +1683,8 @@ def _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl):
             for j, v in enumerate(vals):
                 if j not in keep and v is not None:
                     _delete_label(s.points[j])
-        for j in sorted(keep):                             # lines that meet: the top label above, the bottom one
-            pos = _crowded_line_label(series, i, j)        # below, any between them dropped ("133" over "131")
+        for j in sorted(keep):                             # lines that meet ("133" over "131"): the top label above, the bottom one
+            pos = _crowded_line_label(series, i, j, G.lh * (G.M - G.mn) / G.ph)   # below, any between them dropped
             if pos == "drop":
                 _delete_label(s.points[j])
             elif pos:

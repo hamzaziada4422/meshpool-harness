@@ -167,3 +167,58 @@ def test_close_lines_carry_their_latest_value_only(tmp_path):
     assert all(n <= 1 for n in _line_labels(tmp_path, months, regions))           # 48 values overprinted each other
     clear = [("Services", [24.1, 25, 27.8, 29.9, 31.2]), ("Equipment", [13.4, 13.6, 13.2, 13, 12.7])]
     assert _line_labels(tmp_path, ["FY22", "FY23", "FY24", "FY25", "FY26"], clear) == [5, 5]
+
+
+def test_two_lines_never_put_their_labels_on_each_other(tmp_path):
+    """2022: the upper line's value under it and the lower line's over it were printed on the same spot."""
+    from pptx import Presentation
+    R.render([{"archetype": "cover", "title": "T"}, {
+        "archetype": "line_trend", "title": "Service outgrows new lifts", "chart": {
+            "kind": "line", "categories": ["2022", "2024", "2026", "2028", "2030"], "unit": "B",
+            "series": [{"name": "Service", "values": [40, 43, 48, 54, 61]}, {"name": "New", "values": [44, 43, 44, 45, 46]}]}}],
+        str(tmp_path / "l.pptx"), carry=False)
+    ch = next(sh for sh in Presentation(str(tmp_path / "l.pptx")).slides[1].shapes if sh.has_chart).chart
+    where = [{int(d.find(R.qn("c:idx")).get("val")): d.find(R.qn("c:dLblPos")).get("val")
+              for d in s._element.findall(R.qn("c:dLbls") + "/" + R.qn("c:dLbl"))}.get(0) for s in ch.plots[0].series]
+    assert where == ["b", "t"]
+
+
+# ---- library layouts
+
+def test_two_next_steps_are_never_put_in_a_picture_with_five_parts(monkeypatch):
+    from engines.forge import library_pick as L
+    asked = []
+    monkeypatch.setattr(L.kb, "search", lambda **k: asked.append(k) or [])
+    monkeypatch.setattr(L, "on", lambda: True)
+    s = {"archetype": "closing", "title": "Lunch at one", "steps": [{"action": "Pick a table"}, {"action": "Meet someone new"}]}
+    assert L._choose_index(s) is None and not asked             # not even looked for: drawn as two plain rows
+    L._choose_index(dict(s, steps=s["steps"] + [{"action": "Sit down"}]))
+    assert asked
+
+
+def test_a_points_text_stays_beside_its_name():
+    """Four points in an eight-part wheel: the names stood right of it, their texts left of it."""
+    from engines.forge import library_pick as L
+    def col(ks, x):
+        return {"orient": "col", "members": [{"k": k, "x": x, "y": 10 * i, "w": 20, "h": 9, "num": False, "size": 14,
+                                              "filled": False} for i, k in enumerate(ks)]}
+    st = {"W": 100, "H": 40, "slots": [], "series": [col((1, 2, 3, 4), 80), col((5, 6, 7, 8), 0)],
+          "bbox": (0, 0, 100, 40), "inked": [], "pictures": 0}
+    units = [{"head": "Name", "value": "", "body": "Its text", "prov": None, "icon": None}] * 4
+    assert L.fit("x", units, (0, 0, 10, 4), st=st) is None and "across the drawing" in L.WHY["x"]
+
+
+def test_a_library_shape_beside_a_chart_shows_its_figures_large(monkeypatch):
+    """The pitch deck's "$520 hardware and install" came out in 12 pt with a 7 pt label, next to blank white boxes: the
+    rule for a whole slide's figures did not hold for a part of one."""
+    from engines.forge import library_pick as L
+    part = {"type": "stats", "items": [{"value": "$520", "label": "hardware"}, {"value": "$580", "label": "gross profit"}]}
+    fit = {"slots": {"1": {"text": "$520"}}, "unused": 0, "loose": 0, "even": [], "nums": [], "value_big": True}
+    monkeypatch.setattr(L, "on", lambda: True)
+    monkeypatch.setattr(L.kb, "search", lambda **k: [{"id": "x", "title": "key figures kpi numbers", "category": "kpi"}])
+    monkeypatch.setattr(L, "_part_registry", lambda *a: None)
+    monkeypatch.setattr(L, "_off_part", lambda *a: False)
+    monkeypatch.setattr(L, "fit", lambda *a, **k: dict(fit, value_pt=30))
+    assert L.pick_part(part, (0.6, 1.6, 3.4, 5.1), {})[0] == "x"
+    monkeypatch.setattr(L, "fit", lambda *a, **k: dict(fit, value_pt=12))
+    assert L.pick_part(part, (0.6, 1.6, 3.4, 5.1), {}) is None
