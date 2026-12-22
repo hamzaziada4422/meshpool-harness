@@ -37,12 +37,13 @@ def _c(r):
 
 # ------------------------------------------------------------------ the plan
 def plan(rects: dict, units: list, kind: str, n: int | None = None, box_aspect: float | None = None,
-         keep: list | None = None) -> dict | None:
+         keep: list | None = None, fill: bool = False) -> dict | None:
     """How to turn an asset into the one the slide needs.
 
     rects: {k: (x, y, w, h)} of the asset's shapes (EMU); units: [[k, ...], ...] the shapes of each repeat unit in
     order; kind: "row", "col", "grid", "ring", "stack" or "" (no safe re-count); n: the units wanted (None keeps M);
-    box_aspect: the target box's width / height (None: no re-spacing); keep: the shape keys of a part (None: all).
+    box_aspect: the target box's width / height (None: no re-spacing); keep: the shape keys of a part (None: all);
+    fill: a row that is lower than the box gets taller cards (a client's page that ends half way down).
 
     Returns {"place": {new_k: (src_k, x, y, w, h, rot)}, "units": [[new_k, ...], ...]} or None when it cannot be done
     safely (a re-count asked of an asset that has no safe kind, a ring whose segments would have to change span)."""
@@ -59,20 +60,22 @@ def plan(rects: dict, units: list, kind: str, n: int | None = None, box_aspect: 
     place: dict = {k: (k, *rects[k], 0.0) for k in keys}
     new_units = [list(u) for u in units]
     if units and n != m:
-        got = _recount(rects, units, kind, n, keys, in_unit)
+        got = _recount(rects, units, kind, n, keys, in_unit, fill)
         if got is None:
             return None
         place, new_units = got
     if box_aspect and new_units and kind in ("row", "col", "stack", "grid"):
-        place = _respace(place, new_units, kind, box_aspect)
-    return {"place": place, "units": new_units}
+        place = _respace(place, new_units, kind, box_aspect, fill)
+        if fill and kind == "row":
+            place = _taller(place, box_aspect)
+    return {"place": place, "units": new_units, "fill": fill}
 
 
 def _unit_rect(rects, u):
     return _bb([rects[k] for k in u])
 
 
-def _recount(rects, units, kind, n, keys, in_unit):
+def _recount(rects, units, kind, n, keys, in_unit, wider=False):
     m = len(units)
     urs = [_unit_rect(rects, u) for u in units]
     cs = [_c(r) for r in urs]
@@ -91,6 +94,8 @@ def _recount(rects, units, kind, n, keys, in_unit):
         span = hi - lo
         e = ew if ax == 0 else eh
         s = 1.0 if n * e * 1.08 <= span or n <= m else span / (n * e * 1.08)
+        if wider and n < m and kind == "row":         # fewer cards take the room of the ones that went, the gaps stay
+            s = min(1.6, max(1.0, (span - (n - 1) * (span - m * e) / (m - 1)) / (n * e)))
         if kind == "stack":                           # pyramid and funnel levels: equal heights over the same span
             s = (span / n) * 0.92 / max(1, e)
         step = (span - e * s) / max(1, n - 1)
@@ -148,19 +153,39 @@ def _recount(rects, units, kind, n, keys, in_unit):
         sx, sy = scales[j]
         nu = []
         clone = src[j] in src[:j]                     # the first use of a unit moves it, a later one copies it
-        for k in u:
+        for i_, k in enumerate(u):
             nk = k + CLONE_BASE * (j + 1) if clone else k
             x, y, w, h = rects[k]
             kcx, kcy = _c(rects[k])
             ncx = centers[j][0] + (kcx - ucx) * sx
             ncy = centers[j][1] + (kcy - ucy) * sy
+            if wider and sx > 1 and abs(w - h) <= 0.1 * h and h < 1.3 * EMU:   # a round badge stays round
+                w = w / sx
             place[nk] = (k, ncx - w * sx / 2, ncy - h * sy / 2, w * sx, h * sy, rots[j])
+            if wider and kind == "stack" and len({len(q) for q in units}) == 1:   # a band keeps its own taper, the words
+                f_ = j / max(1, n - 1)                    # beside it their own column
+                ra, rb = rects[units[0][i_]], rects[units[-1][i_]]
+                x, w = (ra[a_] + (rb[a_] - ra[a_]) * f_ for a_ in (0, 2))
+                place[nk] = (k, x, ncy - h * sy / 2, w, h * sy, rots[j])
             nu.append(nk)
         new_units.append(nu)
     return place, new_units
 
 
-def _respace(place: dict, units: list, kind: str, box_aspect: float) -> dict:
+def _taller(place: dict, box_aspect: float) -> dict:
+    """A row of parts as tall as the box: its tall shapes (the cards) grow by up to 80%, what stands under them moves down,
+    everything else keeps its size and place. A row with no tall shapes stays as it is."""
+    x0, y0, W, H = _bb([v[1:5] for v in place.values()])
+    more = min(0.97 * W / box_aspect, 1.8 * H) - H
+    tall = [v for v in place.values() if v[4] >= 0.4 * H]
+    if more <= 0.03 * H or not tall:
+        return place
+    foot = min(v[2] + v[4] for v in tall)
+    return {nk: (k, x, y + more if y >= foot - 0.02 * H else y, w, h + more if h >= 0.4 * H else h, rot)
+            for nk, (k, x, y, w, h, rot) in place.items()}
+
+
+def _respace(place: dict, units: list, kind: str, box_aspect: float, wider: bool = False) -> dict:
     """Spread the units along the series axis when the box is wider (row) or taller (column) than the asset by more
     than ASPECT_SLACK: centres move, shape sizes stay; a shape spanning the series (a rail, an arrow) is lengthened."""
     rects = [(v[1], v[2], v[3], v[4]) for v in place.values()]
@@ -182,7 +207,8 @@ def _respace(place: dict, units: list, kind: str, box_aspect: float) -> dict:
         c = (x + w / 2) if ax == 0 else (y + h / 2)
         size = w if ax == 0 else h
         nc = lo + (c - lo) * f
-        nsize = size * f if size >= 0.6 * span else size
+        card = wider and ax == 0 and not (abs(w - h) <= 0.1 * h and h < 1.3 * EMU)   # wider cards, not wider gaps
+        nsize = size * f if card or size >= 0.6 * span else size
         if ax == 0:
             out[nk] = (k, nc - nsize / 2, y, nsize, h, rot)
         else:
@@ -221,7 +247,7 @@ def to_structure(st: dict, pl: dict, pictures: list | None = None) -> dict:
     for nk, (k, x, y, w, h, _r) in pl["place"].items():
         if k in by_k:
             s0 = by_k[k]
-            sc = min(w / max(1, s0["w"]), h / max(1, s0["h"]))
+            sc = 1.0 if pl.get("fill") else min(w / max(1, s0["w"]), h / max(1, s0["h"]))   # (drawn at its own size)
             slots.append(dict(s0, k=nk, x=x, y=y, w=w, h=h, size=s0["size"] * (sc if sc < 0.98 else 1.0)))
     rects = [(v[1], v[2], v[3], v[4]) for v in pl["place"].values()]
     if not slots or not rects:

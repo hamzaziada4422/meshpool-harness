@@ -818,10 +818,11 @@ def _no(item_id: str, why: str):
     return None
 
 
-def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False, st: dict | None = None) -> dict | None:
+def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False, st: dict | None = None, own: bool = False) -> dict | None:
     """How these units fill the layout inside box (x, y, w, h inches): {"slots": {k: {"text", "prov"}}, "unused":
     n, "aspect"}, or None when it does not take them (no series of the right length, or a text that would not fit).
-    st: the structure of the adapted layout (assets/adapt.to_structure) instead of the layout as drawn."""
+    st: the structure of the adapted layout (assets/adapt.to_structure) instead of the layout as drawn. own: the client's own
+    page, which may be lower than the space (their pages often are)."""
     st = st or structure(item_id)
     if not st or not units or st.get("pictures"):      # a picture slot no step fills would leave a gap
         return _no(item_id, "no structure or pictures")
@@ -842,6 +843,8 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False, st: dic
     have_val = any(u["value"] for u in units)
     have_body = any(u["body"] for u in units)
     words.sort(key=lambda x: sum(_room(m) for m in x["members"]))
+    if own and len(words) == 2 and have_body and [all(m.get("filled") for m in x["members"]) for x in words] == [False, True]:
+        words.reverse()                                    # names in the coloured bands, what they mean beside them
     roles: dict = {}
     if len(words) >= 3 and have_val and have_body:
         body = words[-1]
@@ -864,7 +867,7 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False, st: dic
     filled = [x for x in words if all(m.get("filled") for m in x["members"])]
     if filled and not have_val and os.environ.get("MH_LIBRARY_IN_SHAPES", "1") != "0":
         options.append(({"all": max(filled, key=lambda x: sum(_room(m) for m in x["members"]))}, True))
-    options.append((roles, False))                         # 0.0.33: the words in the shapes first (a lead in bold
+    options.insert(0 if own else len(options), (roles, False))                         # 0.0.33: the words in the shapes first (a lead in bold
     bx, by, bw, bh = box                                   # over its text), else the template's own text boxes
     region = fam[0].get("region") if fam and fam[0]["orient"] == "ring" else None
     x0, y0, w0, h0 = region or st["bbox"]
@@ -872,10 +875,10 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False, st: dic
     if scale < (0.3 if region and os.environ.get("MH_LIBRARY_RING_SCALE", "1") != "0" else 0.45):
         return _no(item_id, "scaled below 0.45")           # 0.0.34: a ring of shapes scales cleanly to 0.3 (its
                                                            # text is checked on its own below)
-    if w0 * scale / EMU < 0.65 * bw or h0 * scale / EMU < 0.65 * bh:
+    if w0 * scale / EMU < 0.65 * bw or h0 * scale / EMU < (0.4 if own else 0.65) * bh:
         return _no(item_id, "fills under two thirds of the space")                                        # a third of the body left empty: the checks fail it (P20)
     out, inshape = None, False
-    for roles, inshape in options:
+    for roles, inshape in options:                         # (own: each header keeps its place over its card)
         for joined in (False, True):                       # a name and its value on two lines, else on one
             out = _texts(units, roles, nums, joined, lead=inshape)
             if _fits(out, scale):
@@ -893,7 +896,7 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False, st: dic
         [r_ for r_ in (st.get("inked") or []) if inside(r_)]
     iy0, iy1 = min(r_[1] for r_ in ink), max(r_[1] + r_[3] for r_ in ink)
     ix0, ix1 = min(r_[0] for r_ in ink), max(r_[0] + r_[2] for r_ in ink)
-    if (iy1 - iy0) * scale / EMU < 0.75 * bh or (ix1 - ix0) * scale / EMU < 0.6 * bw:
+    if (iy1 - iy0) * scale / EMU < (0.4 if own else 0.75) * bh or (ix1 - ix0) * scale / EMU < 0.6 * bw:
         return _no(item_id, "what shows leaves a big empty block")                                        # what shows (text, visible shapes) leaves a big empty block
     unused = sum(1 for x in st["series"] if id(x) not in used and x not in nums
                  and not ({m["k"] for m in x["members"]} & keys) and all(inside((m["x"], m["y"], m["w"], m["h"]))
@@ -1142,7 +1145,8 @@ def choose(s: dict, used: set | None = None) -> dict | None:
     """The library slide for s ({"archetype": "library", "item", "slots", ..., "fallback": s}), or None: the shape
     index search first; when it finds nothing and MH_ASSET_REGISTRY_PICK=1, the asset registry's lookup order (exact,
     re-counted, a part), under the same rules for what stays native. By default this is the search alone."""
-    lib = _choose_index(s, used)
+    from . import client_pages as CPG
+    lib = CPG.choose(s, used or (), TRIAL.get("tried") or ()) or _choose_index(s, used)   # the client's own page of this kind comes first
     if lib is not None or os.environ.get("MH_ASSET_REGISTRY_PICK", "1") != "1" or not _registry_on():
         return lib
     try:                                                   # the sketch searched every library for what the slide
@@ -1206,6 +1210,7 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
         lo = 1                                             # one share of a whole: a dot grid of its own
     if not lo <= len(units) <= hi or not all(u["head"] or u["body"] for u in units):
         return None
+    from . import client_pages as CPG
     cats, pat = KINDS[kind]
     tk = side.get("takeaway")
     has_side = bool(_t(tk) or side.get("bullets"))
@@ -1335,7 +1340,7 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
             if steps:
                 heads = [dict(u, head=u["value"] or u["head"], value="", body="") if kind == "figures"
                          else dict(u, body="") for u in units]   # a figure's number goes in its shape
-                f = fit(iid, heads, _steps_box(has_side), False)
+                f = fit(iid, heads, _steps_box(has_side), False, own=CPG.is_own(it))
                 if f and f["slots"] and any("\n" in str(v.get("text")) for v in f["slots"].values()):
                     f = None
             elif below == "split":
@@ -1355,7 +1360,7 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
                 continue                               # a wide layout squeezed beside the text: below instead
             match = len(title_w & _words(blob))
             ring = kind == "cycle" and bool(f.get("region"))   # a round slide drawn round, first
-            key = (-grid, sk_rank.get(iid, 99), -ring, -bool(f.get("inshape")), -match, f["unused"], f["loose"], -(it.get("golden") is not None), -(it.get("quality") or 0),
+            key = (-grid, not CPG.is_own(it), sk_rank.get(iid, 99), -ring, -bool(f.get("inshape")), -match, f["unused"], f["loose"], -(it.get("golden") is not None), -(it.get("quality") or 0),
                    -(it.get("score") or 0), str(below), steps, iid)
             if best_key is None or key < best_key:
                 best_key, best = key, (iid, f, below, steps)
@@ -1365,7 +1370,7 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
     iid, f, below, steps = best                            # chevrons says "steps", not "parts of a whole")
     lib = {k: v for k, v in s.items() if k not in CONTENT_KEYS and k != "archetype"}
     lib.update({"archetype": "library", "item": iid, "slots": f["slots"], "even": f["even"], "nums": f["nums"],
-                "fallback": dict(s)})
+                "fallback": dict(s), "own": CPG.is_own(kb.item(iid))})
     if f.get("region"):
         lib["region"] = f["region"]
     lib["icon_items"] = [[u.get("icon"), u["head"], u["body"]] for u in units]   # the template's icons become these
@@ -1494,7 +1499,9 @@ def prefer(slides: list) -> list:
             continue
         lib = None
         tried: set = set()
-        if _pillars(s):                                    # 0.0.41: headed blocks of words are drawn as the native
+        TRIAL["tried"] = tried
+        from . import client_pages as CPG
+        if _pillars(s) and not CPG.choose(s, used):        # 0.0.41: headed blocks of words are drawn as the native
             out.append(s)                                  # pillars page (parts.draw_pillars) over the built-in
             continue                                       # library's icon rows, which left half the page empty
         for _ in range(TRIES if on() and isinstance(s, dict) and not s.get("fixed") and s.get("library") is not False
@@ -1511,7 +1518,8 @@ def prefer(slides: list) -> list:
             if not lib or os.environ.get("MH_LIBRARY_CHECK", "1") == "0":
                 break
             from . import libcheck
-            why = libcheck.compare(lib, s, _order_texts(s), TRIAL.get("template"))
+            from .client_pages import faults
+            why = faults(lib, libcheck.compare(lib, s, _order_texts(s), TRIAL.get("template")))
             if not why:
                 break
             LAST.append((str(s.get("title") or ""), lib["item"], why))
@@ -1667,6 +1675,10 @@ def pick_part(part: dict, box: tuple, s: dict | None):
     if not got or box[2] < 2.5 or box[3] < 1.2:
         return None                                        # a sliver of a region: the native part reads better
     kind, units = got
+    from . import client_pages as CPG
+    mine = CPG.part(kind, units, box, s, PART_USED | set(CHOSEN.values()))
+    if mine:                                               # the client's own page of this kind comes first
+        return mine
     cats, pat = KINDS[kind]
     pool = []
     try:

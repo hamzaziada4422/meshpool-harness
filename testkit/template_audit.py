@@ -214,6 +214,36 @@ def audit(deck, template) -> list[dict]:
     return out
 
 
+def _marks(shapes) -> set:
+    """What a page is drawn with: (shape, filled or not) of each of its shapes that is not a placeholder."""
+    out = set()
+    for sh in _leaves(shapes):
+        geom = sh._element.find(".//{*}spPr/{*}prstGeom")
+        if geom is not None and not sh.is_placeholder:
+            out.add((geom.get("prst"), sh._element.find("./{*}spPr/{*}solidFill") is not None))
+    return out
+
+
+def library_pages(deck, library) -> tuple[dict, list[dict]]:
+    """({slide: the pages of the client's library it can have been drawn from}, faults): a page of the deck drawn from a slide library has the shapes of
+    one of the client's own pages; a page from any other library is a fault, and so is a library that was not used at all."""
+    pages = {i: _marks(s.shapes) for i, s in enumerate(_open(library).slides, 1)}
+    used, faults = {}, []
+    for n, s in enumerate(_open(deck).slides, 1):
+        ours = [sh for sh in s.shapes if sh.name.startswith("ov_Lib") and not sh.name.startswith("ov_LibSteps")]
+        if not ours:
+            continue
+        m = _marks(ours)
+        fit = [i for i, pg in pages.items() if m and m <= pg]
+        if fit:
+            used[n] = fit
+        else:
+            faults.append({"slide": n, "rule": "library", "message": "drawn from a page that is not in the client's library"})
+    if not used:
+        faults.append({"slide": 0, "rule": "library", "message": "no page of the client's library was used"})
+    return used, faults
+
+
 def _same(b, boxes):
     return any(x and all(abs(p - q) < 0.02 for p, q in zip(b, x)) for x in boxes)
 
@@ -221,11 +251,16 @@ def _same(b, boxes):
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("deck")
-    ap.add_argument("--template", required=True)
+    ap.add_argument("--template")
+    ap.add_argument("--library", help="the client's slide library: pages taken from a library must be its pages")
     ap.add_argument("--json")
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args(argv)
-    got = audit(a.deck, a.template)
+    got = audit(a.deck, a.template) if a.template else []
+    if a.library:
+        used, more = library_pages(a.deck, a.library)
+        got += more
+        print("slide: library page", used)
     if a.json:
         Path(a.json).write_text(json.dumps(got, indent=1))
     for x in got if not a.quiet else []:

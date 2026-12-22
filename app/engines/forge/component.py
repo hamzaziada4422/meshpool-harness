@@ -264,7 +264,9 @@ class Mapper:
 
     def convert(self, c):
         """Replace colour element c by a schemeClr of its role (children, transforms and alpha dropped)."""
-        new = etree.Element(a("schemeClr"), val=self.role(self.effective(c)))
+        from .client_frame import same_colour
+        hexv = self.effective(c)
+        new = etree.Element(a("schemeClr"), val=same_colour(hexv) or self.role(hexv))
         par = c.getparent()
         par.replace(c, new)
         return new
@@ -1594,7 +1596,7 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
         from .assets import adapt as AD
         rects = {k: _rect(el) for k, el in kept if _rect(el) is not None}
         pl = AD.plan(rects, ad.get("units") or [], ad.get("kind") or "", ad.get("n"), ad.get("box_aspect"),
-                     ad.get("keep"))
+                     ad.get("keep"), bool(ad.get("fill")))
         if pl is None:
             return False, "the layout cannot be adapted to this slide"
         kept = AD.to_elements(kept, pl, _sys.modules[__name__])
@@ -1657,9 +1659,13 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
     if reg:
         _even_segments(placed, len(s.get("steps") or []) or len([v for v in (slots or {}).values()]) // 2)
         _ungray(placed)                                     # a wheel's tan rim; other layouts keep their gray (it loses)
-    _line_only(placed)                                      # gray decoration becomes thin accent line work
-    _open_panels(placed)                                    # panels open on white, as the native slides draw them
-    if os.environ.get("MH_LIBRARY_VISIBLE_MARKS", "1") != "0":
+    from .client_frame import frame
+    keep = bool(s.get("own") and frame())                   # the client's own page on their template keeps its tints
+    if not keep:
+        _line_only(placed)                                  # gray decoration becomes thin accent line work
+    if not s.get("own"):                                    # (and its cards on any page)
+        _open_panels(placed)                                # panels open on white, as the native slides draw them
+    if not keep and os.environ.get("MH_LIBRARY_VISIBLE_MARKS", "1") != "0":
         _visible_marks([el for _, el in placed])        # 0.0.34: gray and ghost marks take the deck's mid accent
     if isinstance(s.get("highlight"), int) and units_after:
         import sys as _sys

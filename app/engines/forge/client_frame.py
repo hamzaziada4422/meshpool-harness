@@ -302,6 +302,14 @@ def palette() -> dict | None:
     return {"dk1": r["tx1"], "lt1": r["bg1"], "dk2": r["tx2"], "lt2": r["bg2"], **{k: v for k, v in r.items() if k.startswith("accent")}}
 
 
+def same_colour(hexv: str) -> str | None:
+    """The colour name that shows (nearly) this colour on the client's page, so a page of their own library keeps its colours."""
+    f = NOW["frame"]
+    rgb = lambda h: [int(h[i:i + 2], 16) for i in (0, 2, 4)]                                           # noqa: E731
+    near = sorted((sum((p - q) ** 2 for p, q in zip(rgb(hexv), rgb(v[2]))), k) for k, v in f["roles"].items()) if f else []
+    return near[0][1] if near and near[0][0] <= 90 ** 2 else None
+
+
 def paint(prs) -> None:
     """The working theme: each slot holds the colour its role has on this template, so contrast is judged on real colours."""
     from . import render as R

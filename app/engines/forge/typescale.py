@@ -32,6 +32,8 @@ def _plan(m: dict, R: dict) -> dict:
             continue
         floor = (R.get("text_fit") or {}).get("min_body_pt", 0) if role == "body" else 0
         base = {sizes[0]} | ({min(z for z in sizes if z >= floor)} if floor and any(z >= floor for z in sizes) else set())
+        if role == "body" and sizes[-1] >= 24:            # a figure set large (36 pt over its label) stays large: with
+            base.add(sizes[-1])                           # many sizes in the deck it was set down to the text beside it
         # the smallest size and the smallest legal one stay: a size moved down never lands under the floor (13 pt
         # mapped to an 11 pt caption was skipped, and the deck kept eight body sizes)
         keep = base | {z for z, _ in sorted(((z, n) for z, n in c.items() if z not in base),

@@ -80,7 +80,7 @@ def _process_layout(dots=False, big=False):
             _shape(sl, MSO_SHAPE.CHEVRON, x, 2.3, w - 0.1, 1.0, (0x1F, 0x4E, 0x79))
             _tb(sl, x, 3.7, w - 0.3, 0.45, "Sample text", 14, True)
             _tb(sl, x, 4.25, w - 0.3, 2.3, "Lorem ipsum dolor sit" if big else
-                "Lorem ipsum dolor sit amet, consectetur adipiscing elit sed do", 22 if big else 12)
+                "Lorem ipsum dolor sit amet, consectetur adipiscing elit sed do", 28 if big else 12)
             if dots:                                     # timeline dots in a tint too pale to see
                 _shape(sl, MSO_SHAPE.OVAL, x + w / 2 - 0.08, 6.7, 0.16, 0.16, (0xF3, 0xF5, 0xF9))
         _tb(sl, 0.5, 7.0, 3, 0.3, "Keywords: process, steps", 8)

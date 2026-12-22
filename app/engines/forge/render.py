@@ -7426,13 +7426,14 @@ def _labels_over_lines(shapes, order: list) -> list:
             return None
         return sh.left / E, sh.top / E, (sh.left + sh.width) / E, (sh.top + sh.height) / E
 
-    lines = [i for i, sh in enumerate(shapes) if sh._element.tag.endswith("}cxnSp")]
+    lib = [sh.name.startswith("ov_Lib") and min(sh.width or 0, sh.height or 0) for sh in shapes]
+    lines = [i for i, sh in enumerate(shapes) if sh._element.tag.endswith("}cxnSp") or 0 < lib[i] < 8 * E]   # (or a thin rail)
     if not lines:
         return order
     order = list(order)
     for j in reversed(range(len(shapes))):                 # last first: labels moved past one line keep their order
         sh = shapes[j]
-        if not (sh.has_text_frame and sh.text_frame.text.strip()):
+        if not (sh.has_text_frame and sh.text_frame.text.strip()) and not (lib[j] and j not in lines):   # a dot on a rail
             continue
         b = box(sh)
         if b is None:

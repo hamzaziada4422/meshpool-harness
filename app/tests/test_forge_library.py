@@ -269,14 +269,14 @@ def _funnel(**kw):
 
 
 def test_planner_picks_a_fitting_layout_and_falls_back(home_lib, monkeypatch):
-    out = LP.prefer([_process(4), _process(7), _funnel(), {"archetype": "argument_only", "title": "x"}])
+    out = LP.prefer([_process(4), _process(9), _funnel(), {"archetype": "argument_only", "title": "x"}])
     a, b, c, d = out
     assert a["archetype"] == "library" and a["item"].startswith("ing_") and a["fallback"]["archetype"] == "grid"
     texts = [v["text"].replace("**", "") for v in a["slots"].values()]   # a bold lead is marked **lead**
     for i in range(4):
         assert f"Step {i + 1}" in texts and f"Short point {i + 1}" in texts
     assert {"01.", "02.", "03.", "04."} <= set(texts)     # the layout's numbers are renumbered, not left as sample
-    assert b["archetype"] == "grid"                       # 7 steps: no layout of 7, drawn as written
+    assert b["archetype"] == "grid"                       # 9 steps: too many for a page of 4 or 5, drawn as written
     assert c["archetype"] == "library" and c["item"] != a["item"]
     ftexts = " | ".join(v["text"] for v in c["slots"].values())
     assert "Leads" in ftexts and "$120B" in ftexts and "Firms we can reach by 2028" in ftexts
