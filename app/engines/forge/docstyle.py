@@ -230,3 +230,63 @@ def finish(doc, title: str | None = None, footer: str | None = None, author: str
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
             for r in p.runs:
                 r.font.size = Pt(9)
+    if _pages(doc) > PAGES_UNNUMBERED:
+        for sec in doc.sections:
+            _number_pages(sec, bool(footer))
+
+
+PAGES_UNNUMBERED = 2       # a memo of one or two pages needs no page number
+
+
+def _pages(doc) -> float:
+    """About how many pages the document takes: its lines of text and table rows over the lines a page holds."""
+    from docx.oxml.ns import qn
+    lines = 0.0
+    for el in doc.element.body.iterchildren():
+        if el.tag == qn("w:tbl"):
+            lines += sum(1.5 * max((1 + sum(len(t.text or "") for t in c.iter(qn("w:t"))) // 28 for c in r.iter(qn("w:tc"))),
+                                   default=1) for r in el.iter(qn("w:tr")))
+        elif el.tag == qn("w:p"):
+            style = el.find(f"{qn('w:pPr')}/{qn('w:pStyle')}")
+            head = style is not None and re.match(r"(?i)heading|title", style.get(qn("w:val")) or "")
+            lines += 1.4 * (1 + sum(len(t.text or "") for t in el.iter(qn("w:t"))) // 95) + (1.0 if head else 0.3)
+            lines += 44 * sum(b.get(qn("w:type")) == "page" for b in el.iter(qn("w:br")))
+            lines += sum(int(e.get("cy") or 0) for e in el.iter(qn("wp:extent"))) / 914400 * 5
+    return lines / 44 + 0.02 if lines else 0.0
+
+
+def _number_pages(sec, beside: bool) -> None:
+    """"Page 2 of 5" in the page footer, after the footer's own text when it has one. A field, so it stays right as the
+    document grows."""
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Pt
+    sec.footer.is_linked_to_previous = False
+    if any("PAGE" in (e.text or "") for e in sec.footer._element.iter(qn("w:instrText"))):
+        return
+    p = sec.footer.paragraphs[0] if sec.footer.paragraphs else sec.footer.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+    def run(text=None, tag="w:t", kind=None):
+        r = p.add_run(text if tag == "w:t" else None)
+        r.font.size = Pt(9)
+        if tag != "w:t":
+            el = OxmlElement(tag)
+            if kind:
+                el.set(qn("w:fldCharType"), kind)
+            else:
+                el.set(qn("xml:space"), "preserve")
+                el.text = text
+            r._r.append(el)
+
+    def field(name):
+        run(kind="begin", tag="w:fldChar")
+        run(f" {name} ", tag="w:instrText")
+        run(kind="separate", tag="w:fldChar")
+        run("1")
+        run(kind="end", tag="w:fldChar")
+    run("  |  Page " if beside else "Page ")
+    field("PAGE")
+    run(" of ")
+    field("NUMPAGES")
