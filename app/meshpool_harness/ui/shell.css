@@ -222,7 +222,7 @@
 .lp{display:flex;flex-direction:column;min-height:0;max-height:min(420px,70vh)}
 .lp-s{display:flex;align-items:center;gap:8px;padding:12px;border-bottom:1px solid var(--line-2);color:var(--ink-3)}
 .lp-s svg{width:16px;height:16px;flex:none}
-.lp-q{flex:1;min-width:0;border:0;background:none;outline:none;color:var(--ink);font-size:var(--fs-m)}
+.lp-q{flex:1;min-width:0;height:28px;border:0;background:none;outline:none;color:var(--ink);font-size:var(--fs-m)}
 .lp-l{overflow:auto;padding:8px;min-height:40px;flex:1}
 .lp .grp{padding:8px 8px 4px;font-size:var(--fs-xs);color:var(--ink-3)}
 .lp-i{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;border:0;background:none;border-radius:var(--r-m);padding:4px 8px;color:var(--ink);font-size:var(--fs-m);text-align:start;cursor:pointer}
@@ -462,8 +462,10 @@
 .ofp-files{display:flex;align-items:center;gap:8px;padding:4px 12px 12px}.ofp-files small{margin-left:4px}
 @media (max-width:760px){.of-steps li{grid-template-columns:32px minmax(0,1fr)}.of-pic{grid-column:2}}
 .mbody .card[style*="max-width"]{max-width:none!important}
-.mbody .card+.card{margin-top:12px}
-.mbody .field{max-width:none}
+.mbody .card+.card{margin-top:12px}.mbody .card>.pvact:last-child{margin-bottom:0}
+/* a fold's line, and a link that stands alone, are at least 24 px tall to click */
+:is(.mbody details,.mw-usage,.gitbox .cil)>summary:not([class]){padding-block:4px}.mbody .pnote>a{display:inline-block;padding-block:4px;margin-block:-4px}
+.mbody .field{max-width:none}.mbody .dropzone{max-width:none;margin-inline:0}
 .mbody p.pnote,.mbody div.pnote{padding:0;margin:8px 0 16px}
 .mbody #pvEnvKey{padding:12px 16px;border-radius:var(--r-m);background:var(--surface);color:var(--ink-2)}
 .subtabs{padding:12px 32px 0;border-bottom:1px solid var(--line-2)}

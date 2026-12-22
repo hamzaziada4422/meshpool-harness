@@ -165,7 +165,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .work .rows .appr.done{border:0;background:none;box-shadow:none;margin:0;padding:2px 12px 4px;padding-inline-start:36px;font-size:var(--fs-s);color:var(--ink-3);display:flex;gap:8px}
 .work .rows .appr.done b{font-weight:400}
 .note{color:var(--ink-3);font-size:var(--fs-s);margin:8px 0}
-.notedet{display:inline}.notedet summary{display:inline;cursor:pointer;text-decoration:underline;text-underline-offset:3px}.notedet[open]>div{margin-top:4px;overflow-wrap:anywhere;font-size:var(--fs-xs)}
+.notedet{display:inline}.notedet summary{display:inline-block;padding:4px 0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}.notedet[open]>div{margin-top:4px;overflow-wrap:anywhere;font-size:var(--fs-xs)}
 .note.bad{color:var(--del)} .note.warn{color:var(--warn)}
 .turnfoot{display:flex;gap:8px;align-items:center;color:var(--ink-3);font-size:var(--fs-xs);font-variant-numeric:tabular-nums;margin:4px 0 20px;min-height:28px}   /* the height of its buttons, kept before they arrive */
 .turnfoot button{border:0;background:none;color:var(--ink-3);padding:2px 8px;border-radius:var(--r-s);font-size:var(--fs-xs);display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
@@ -275,7 +275,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .att-chip img,.att-chip video{width:28px;height:28px;object-fit:cover;border-radius:4px;background:var(--line)}
 .att-chip > svg{width:16px;height:16px;margin:4px 8px;flex:none;color:var(--ink-3)}
 .att-chip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.att-chip button{border:0;background:none;color:var(--ink-3);padding:0 4px;font-size:var(--fs-l);line-height:1}
+.att-chip button{flex:none;width:24px;height:24px;border:0;border-radius:4px;background:none;color:var(--ink-3);padding:0;font-size:var(--fs-l);line-height:1}
 .cbar{display:flex;align-items:center;gap:2px;padding:4px 8px 8px;flex-wrap:nowrap;min-width:0}
 .cbar .pill{flex:0 1 auto;min-width:0}
 .cbar .sp{flex:1}
@@ -324,7 +324,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .ctx button.danger{color:var(--del)}
 .toasts{position:fixed;bottom:150px;right:24px;z-index:70;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:auto}
 .toast{background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:var(--r-m);font-size:var(--fs-s);z-index:70;box-shadow:var(--shadow);display:flex;align-items:center;gap:12px}
-.toast .tact{background:none;border:0;color:inherit;font-weight:600;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.toast .tact{background:none;border:0;color:inherit;font-weight:600;padding:4px;margin:-4px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 
 /* ---------- right panel ---------- */
 .panel{width:var(--rw,var(--pw,460px));border-left:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;min-width:0;position:relative}
@@ -484,18 +484,19 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .rows2{list-style:none;margin:0 0 16px;padding:0;border:1px solid var(--line);border-radius:var(--r-m);overflow:hidden}
 .rows2 li{display:flex;align-items:flex-start;gap:12px;padding:12px;border-top:1px solid var(--line-2)}
 .rows2 li:first-child{border-top:0}
-.rows2 .tg{flex:1;min-width:0}
+.rows2:empty{display:none}.rows2 .tg{flex:1;min-width:0}
+.rows2 li>:is(.btn,.iconbtn,.badge){align-self:center}.rows2 .switchrow{margin-top:0}.rows2 .row2{align-items:center}
 .rows2 .tg b{font-weight:500}
 .rows2 .tg small{display:block;color:var(--ink-3);font-size:var(--fs-xs);margin-top:2px}
 .rows2 .tg code{font-size:var(--fs-xs);color:var(--ink-3)}
-.switch{position:relative;width:32px;height:18px;flex:none;margin-top:2px}
+.switch{position:relative;width:32px;height:18px;flex:none;margin-top:2px}.switch::before{content:"";position:absolute;inset:-4px}      /* the room to click around it */
 .switch input{opacity:0;width:0;height:0}
 .switch span{position:absolute;inset:0;background:var(--line-3);border-radius:999px;cursor:pointer;transition:background-color var(--t-fast) var(--ease)}
 .switch span::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:transform var(--t-fast) var(--ease)}
 .switch input:checked+span{background:var(--pool-btn)}
 .switch input:checked+span::after{transform:translateX(14px)}
 .switch input:focus-visible+span{outline:2px solid var(--focus);outline-offset:2px}
-.switchrow{display:flex;gap:8px;align-items:center;font-size:var(--fs-s);color:var(--ink-2);margin-top:8px}
+.switchrow{display:flex;gap:8px;align-items:center;min-height:24px;font-size:var(--fs-s);color:var(--ink-2);margin-top:8px}.switchrow input,.mbody input[type=checkbox]{margin-inline-start:0}
 .dropzone{border:1px dashed var(--line-3);border-radius:var(--r-m);padding:16px;text-align:center;color:var(--ink-2);font-size:var(--fs-s);cursor:pointer;margin:0 0 16px}
 .dropzone.over{border-color:var(--pool);background:var(--pool-soft)}
 textarea.code{width:100%;min-height:240px;font:var(--fs-s)/1.5 var(--mono);border:1px solid var(--line-3);border-radius:var(--r-s);padding:12px;background:var(--surface)}
@@ -1145,7 +1146,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .codeacts{display:flex;gap:8px}
 .rimgb{display:block;padding:0;margin:8px 0;border:1px solid var(--line-3);border-radius:var(--r-m);overflow:hidden;background:var(--fill);max-width:min(100%,520px)}
 .rimg{display:block;max-width:100%;max-height:360px;object-fit:contain;background:#fff}   /* a chart with a clear background stays readable in dark mode */
-.pvbtn{border:1px solid var(--line-3);background:var(--surface);color:var(--ink-2);border-radius:var(--r-s);padding:2px 8px;font-size:var(--fs-xs);opacity:.85}
+.pvbtn{border:1px solid var(--line-3);background:var(--surface);color:var(--ink-2);border-radius:var(--r-s);padding:2px 8px;min-height:24px;font-size:var(--fs-xs);opacity:.85}
 .pvbtn:hover,.pvbtn:focus-visible{opacity:1;background:var(--hover);color:var(--ink)}
 .pvcard{justify-content:flex-start;text-align:left}.pvcm{flex:1;align-items:flex-start}
 .pvcm b,.pvcm small{max-width:100%}
