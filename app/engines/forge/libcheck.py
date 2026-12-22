@@ -353,7 +353,7 @@ def hollow(path: str) -> int:
 def _spacing(path: str) -> int:
     from pptx import Presentation
     from . import spacing as SP
-    return len(SP.audit_slide(Presentation(path).slides[0]))
+    return sum(f["code"] != "S16_last" for f in SP.audit_slide(Presentation(path).slides[0]))     # those are set in the finished deck
 
 
 def _users_own(s: dict) -> bool:

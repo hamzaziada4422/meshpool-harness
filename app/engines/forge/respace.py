@@ -288,7 +288,7 @@ def _texts(sl) -> list[dict]:
 
 def findings(sl) -> list[dict]:
     """What the spacing audit says of the drawn slide."""
-    return SP.audit_slide(sl)
+    return [f for f in SP.audit_slide(sl) if f["code"] != "S16_last"]     # last lines are set when the deck's sizes are (finish)
 
 
 def _keep(sl):
@@ -608,6 +608,8 @@ def finish(path: str) -> int:
     prs = Presentation(path)
     sizes = {SP._run_size(sh) for sl in prs.slides for sh in sl.shapes if _has_text(sh)} - {None}
     k = sum(even_type(sl, sizes) for i, sl in enumerate(prs.slides) if i)
+    from .last_line import settle as last_lines
+    k += sum(last_lines(sl) for sl in prs.slides)          # no block ends on one short word (spacing S16)
     if k:
         prs.save(path)
     return k

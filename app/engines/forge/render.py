@@ -5161,8 +5161,11 @@ def a_closing(ctx, s, sl, n):
                   for b_ in d]                                # under its action
             d = []
         who_when = ww_of(st)
-        wz = next((z for z in (size, 14, 12) if z <= size and all(_need_w(w_, z) <= 0.86 * ww for w_ in whos)), size)      # on
-        wh = [{"text": who_when, "size": wz, "numbers": False, "color": TC.TEXT_2}] if has_when and who_when else []
+        wz = next((z for z in (size, 14, 12) if z <= size and all(_need_w(w_, z) <= 0.86 * ww for w_ in whos)), size)
+        lines_ = [who_when]                                   # on one line, in large type too; else the owner over the date
+        if any(_need_w(w_, 16 if len(steps) <= 3 else wz) > 0.92 * ww for w_ in whos):      # in every row, not a line that
+            lines_ = who_when.split(" · ")               # ends on the dot between them
+        wh = [{"text": x_, "size": wz, "numbers": False, "color": TC.TEXT_2} for x_ in lines_] if has_when and who_when else []
         if when_under and who_when:                           # no owner column: the step's own owner and timing
             a.append({"text": who_when, "size": size - 1, "numbers": False, "color": TC.TEXT_2, "space_before": 3})
         return a, d, wh

@@ -1,0 +1,114 @@
+"""Rules S15 (gutters) and S16 (last lines) of the spacing audit, and the faults a client saw beside them: a number larger
+than the name of its step, rows that sat high in one deck and in the middle of another, chart labels on another line."""
+from __future__ import annotations
+
+import re
+
+import pytest
+from pptx import Presentation
+from pptx.chart.data import CategoryChartData
+from pptx.dml.color import RGBColor
+from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION
+from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.util import Inches, Pt
+
+from engines.forge import client_frame, last_line, line_labels
+from engines.forge import render as R
+from engines.forge import spacing as SP
+
+IN = 914400
+
+
+@pytest.fixture()
+def page():
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+    return prs.slides.add_slide(prs.slide_layouts[6])
+
+
+def _words(tf, text, pt):
+    tf.word_wrap = True
+    r = tf.paragraphs[0].add_run()
+    r.text, r.font.size, r.font.name = text, Pt(pt), "Arial"
+
+
+def _tile(sl, name, x, y, w, h, text=""):
+    sh = sl.shapes.add_shape(MSO_SHAPE.RECTANGLE, *(Inches(v) for v in (x, y, w, h)))
+    sh.name = name
+    sh.fill.solid()
+    sh.fill.fore_color.rgb = RGBColor(0x0A, 0x25, 0x40)
+    _words(sh.text_frame, text, 14)
+    return sh
+
+
+def _note(sl, name, x, y, w, h, text, pt=14):
+    sh = sl.shapes.add_textbox(*(Inches(v) for v in (x, y, w, h)))
+    sh.name = name
+    _words(sh.text_frame, text, pt)
+    return sh
+
+
+def _found(sl, code) -> list:
+    return [f["message"] for f in SP.audit_slide(sl) if f["code"] == code]
+
+
+def _build(tmp_path, *slides):
+    out = tmp_path / "d.pptx"
+    R.render([dict(s) for s in slides], str(out), carry=False)
+    prs = Presentation(str(out))
+    return prs, [SP.audit_slide(s) for s in prs.slides]
+
+
+def _text(prs) -> str:
+    return re.sub(r"\s+", " ", " ".join(sh.text_frame.text for sl in prs.slides for sh in sl.shapes if sh.has_text_frame))
+
+
+STEPS = {"archetype": "closing", "title": "Three steps start this month", "steps": [
+    {"action": "Approve the sites", "detail": "Three depots go to the board together with their leases and the plan for their people.",
+     "owner": "Steering committee", "timing": "December 2026"},
+    {"action": "Name the leads", "detail": "One person answers for each depot.", "timing": "15 January 2027"},
+    {"action": "Start the hiring", "detail": "Fourteen drivers and two planners.", "timing": "31 January 2027"}]}
+
+
+# ------------------------------------------------------------------ S16
+@pytest.mark.parametrize("text", ["On-time delivery across the three northern regions rose to 96.1%", "The board decides on both of the depots now"])
+def test_a_last_word_alone_is_found_and_the_line_breaks_earlier(page, text):
+    w = next(w / 100 for w in range(200, 600) if _alone(text, w / 100))
+    sh = _note(page, "Claim", 0.6, 1.6, w, 1.2, text)
+    sh.text_frame.margin_left = sh.text_frame.margin_right = 0
+    assert _found(page, "S16_last")
+    before = sh.text_frame.text, sh.width, sh.height
+    assert last_line.settle(page) == 1
+    assert not _found(page, "S16_last") and (sh.text_frame.text, sh.width, sh.height) == before
+    assert len(sh.text_frame.paragraphs) == 1 and sh.text_frame.margin_right > 0
+
+
+def _alone(text, w) -> bool:
+    """Whether set at 14 pt Arial in w inches the text takes two lines with one word on the second."""
+    from engines.forge.common import font_file, text_width_in
+    path = font_file("Arial", False, False, R.METRIC)[0]
+    head = text.rsplit(" ", 1)[0]
+    return text_width_in(head, 14, path) <= 0.95 * w and text_width_in(text, 14, path) > 1.05 * w
+
+
+def test_a_table_cell_that_ends_on_one_word_breaks_earlier(page):
+    text = "On-time delivery across the three northern regions rose to 96.1%"
+    w = next(w / 100 for w in range(200, 600) if _alone(text, w / 100))
+    t = page.shapes.add_table(1, 2, Inches(0.6), Inches(1.6), Inches(w + 3), Inches(1)).table
+    t.columns[0].width, t.columns[1].width = Inches(w), Inches(3)
+    c = t.cell(0, 0)
+    c.margin_left = c.margin_right = 0
+    _words(c.text_frame, text, 14)
+    assert _found(page, "S16_last") and last_line.settle(page) == 1
+    assert not _found(page, "S16_last") and c.text_frame.text == text
+
+
+def test_an_owner_and_a_date_never_break_at_the_dot_between_them(tmp_path):
+    prs, found = _build(tmp_path, STEPS)
+    who = next(sh for sh in prs.slides[0].shapes if sh.name == "When1").text_frame
+    said = [p.text for p in who.paragraphs]
+    assert found == [[]] and said in (["Steering committee", "December 2026"], ["Steering committee \u00b7 December 2026"])
+    if len(said) == 1:
+        sh = next(sh for sh in prs.slides[0].shapes if sh.name == "When1")
+        assert R._need_w(said[0], who.paragraphs[0].runs[0].font.size.pt) <= sh.width / IN
