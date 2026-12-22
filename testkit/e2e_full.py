@@ -264,8 +264,11 @@ cid = call("/api/connectors", {"action": "custom", "name": "Test sign-in server"
 r = call("/api/connectors", {"action": "connect", "id": cid}, timeout=60)
 check("OAuth sign-in starts", str(r.get("url", "")).startswith(signin_base), r)
 if r.get("url"):
-    urllib.request.urlopen(r["url"], timeout=60).read()       # approves at once and goes back to the app with a code
-    check("OAuth sign-in connects the app", any(x["id"] == cid and x["connected"] for x in call("/api/connectors").get("connectors", [])), cid)
+    try:                                                      # approves at once and goes back to the app with a code
+        said = urllib.request.urlopen(r["url"], timeout=60).read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:                       # the page says why; the rest of the suite still runs
+        said = f"HTTP {e.code}: " + e.read().decode("utf-8", "replace")
+    check("OAuth sign-in connects the app", not said.startswith("HTTP ") and any(x["id"] == cid and x["connected"] for x in call("/api/connectors").get("connectors", [])), said[-300:])
 call("/api/connectors", {"action": "disconnect", "id": cid})
 r = call("/api/connectors", {"action": "token", "id": "instantly", "token": "test-not-real"})
 check("token connector saves", any(x["id"] == "instantly" and x["connected"] for x in r.get("connectors", [])), r)

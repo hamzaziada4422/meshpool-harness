@@ -99,7 +99,9 @@ config "$OUT/home-main" 8911; config "$OUT/home-code" 8911; config "$OUT/home-he
 for s in seed_heavy synth_long_session seed_memory seed_overlap; do
   (cd "$R" && HOME="$OUT/fakehome" "$PY" "testkit/$s.py" "$OUT/home-heavy") > "$OUT/$s.log" 2>&1 || die "$s.py failed ($OUT/$s.log)"
 done
-start 8799 "$OUT/home-main" MH_ALLOW_PRIVATE_FETCH=1   # stop_check fetches a slow local page
+# stop_check fetches a slow local page. BROWSER=true: e2e_full opens the sign-in page itself; with a real browser here
+# too, whichever came second found the one-time link used up ("This sign-in link expired")
+start 8799 "$OUT/home-main" MH_ALLOW_PRIVATE_FETCH=1 BROWSER=true
 # a fresh install: no key, so it shows the sign-in screen, pointed at the stand-in sign-in service. The mock's address is
 # saved, not only in the environment: the app drops an address from the environment when it saves settings, and the check
 # of the key after the sign-in then went to the real server.
