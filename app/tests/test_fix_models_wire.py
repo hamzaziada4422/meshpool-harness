@@ -235,3 +235,23 @@ def test_reasoning_model_that_thinks_through_the_limit_gets_one_larger_retry(ser
     r = W.SimpleLedger().chat(model="m", messages=[{"role": "user", "content": "x"}], max_tokens=200, retries=0)
     assert msg(r)["content"] == "hi"
     assert [b["max_tokens"] for b in Fake.seen] == [200, 600]
+
+
+def test_a_model_that_thought_through_its_limit_starts_with_room_from_then_on(server):
+    """0.0.52: every call of a deck was cut inside the thinking and asked twice (11 of 35 calls, half the waiting)."""
+    from meshpool_harness.core import modelcaps as MC
+    cut = sse({"id": "x", "choices": [{"index": 0, "delta": {"reasoning_content": "thinking..."}}]},
+              fin("length"), "[DONE]")
+    ok = sse(delta(content="hi"), fin(), "[DONE]")
+    Fake.script = [(200, cut), (200, ok), (200, ok), (200, ok), (200, ok)]
+
+    def ask(model, n):
+        return W.SimpleLedger().chat(model=model, messages=[{"role": "user", "content": "x"}], max_tokens=n, retries=0)
+    ask("deep", 1500)
+    MC._LEARNED.clear()                      # another process: an engine started for the next file
+    MC._CACHE.clear()
+    MC._DISK.update(path=None, mtime=None)
+    ask("deep", 1500)
+    ask("deep", 20)                          # a key check stays small
+    ask("other", 1500)                       # another model is not touched
+    assert [b["max_tokens"] for b in Fake.seen] == [1500, 4500, MC.THINK_ROOM, 20, 1500]

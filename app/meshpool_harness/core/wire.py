@@ -640,7 +640,11 @@ class SimpleLedger:
 
     def chat(self, *, max_tokens=8192, extra=None, **kw):
         """One call; a reasoning model that spends the whole output limit thinking and answers nothing (empty
-        content, no tool call, finish_reason length) is asked once more with a limit three times as large."""
+        content, no tool call, finish_reason length) is asked once more with a limit three times as large. That it
+        does so is remembered, so its next calls start with the room (modelcaps.output_room)."""
+        from meshpool_harness.core import modelcaps as MC
+        base, model = getattr(self, "base_url", ""), kw.get("model", "")
+        max_tokens = MC.output_room(base, model, max_tokens)
         out = self._chat(max_tokens=max_tokens, extra=extra, **kw)
         try:
             ch = out["choices"][0]
@@ -650,8 +654,9 @@ class SimpleLedger:
             empty = False
         if empty and 0 < max_tokens < 24000:
             from meshpool_harness.core import usage   # the caller records the reply it gets; this one is billed too
-            usage.record(kw.get("model", ""), out.get("usage"), base=getattr(self, "base_url", ""),
-                         extra={"retry": "empty_reply"})
+            usage.record(model, out.get("usage"), base=base, extra={"retry": "empty_reply"})
+            if max_tokens >= 100:
+                MC.learn(base, model, thinks_long=True)
             ex = dict(extra or {})
             for k in ("max_completion_tokens",):
                 if ex.get(k):
