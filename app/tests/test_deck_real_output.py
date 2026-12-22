@@ -397,3 +397,11 @@ def test_the_heads_of_a_sensitivity_grid_stand_over_their_cells(tmp_path):
     t = next(x for x in sh if getattr(x, "has_table", False) and x.has_table).table
     al = [[t.cell(r, c).text_frame.paragraphs[0].alignment for c in range(1, 4)] for r in (0, 1)]
     assert al[0] == al[1], al
+
+
+def test_a_milestone_with_a_name_and_words_keeps_both():
+    """A library roadmap drew "Halden offer" and dropped what happens then."""
+    from engines.forge import library_pick as L
+    ms = [{"date": f"{m} 2027", "label": "Halden offer", "text": "Goes to the customer"} for m in ("Jan", "Feb", "Mar")]
+    assert L.part_units({"type": "timeline", "milestones": ms}) is None
+    assert L.part_units({"type": "timeline", "milestones": [{k: v for k, v in m.items() if k != "text"} for m in ms]})

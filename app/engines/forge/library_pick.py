@@ -237,7 +237,7 @@ def units_of(s: dict):
                       "body": ": ".join(dict.fromkeys(t_ for t_ in (_t(m.get("label") or m.get("title")), _t(m.get("text"))) if t_)),
                       "prov": m.get("prov")}
                      for m in ms]
-            if steps and all(DATEY.match(u["head"] or "") for u in steps):
+            if steps and all(DATEY.match(u["head"] or "") for u in steps) and not _named(ms):
                 return "timeline", steps, side
         sh = _share_units(s, parts) if os.environ.get("MH_LIBRARY_SHARE_FIGS", "1") != "0" else None
         if sh and kind_on("figures"):                      # 0.0.34: shares of one whole (ocean / fresh, the
@@ -1610,6 +1610,12 @@ PART_KIND = {"process": "process", "timeline": "timeline", "stats": "figures"}
 PART_SIZES = {"process": (2, 6), "timeline": (3, 6), "figures": (2, 4)}
 
 
+def _named(ms: list) -> bool:
+    """Milestones with a name and what happens then: a library drawing holds the name alone and lost the rest, so the
+    roadmap is drawn natively."""
+    return any(_t(m.get("label") or m.get("title")) and _t(m.get("text")) for m in ms)
+
+
 def part_units(part: dict):
     """(kind, units) of a grid part a library shape can draw, or None."""
     t = part.get("type") if isinstance(part, dict) else None
@@ -1624,6 +1630,8 @@ def part_units(part: dict):
         units = [{"head": _t(m.get("date") or m.get("when")), "value": "",
                   "body": _t(m.get("label") or m.get("text") or m.get("title")), "prov": m.get("prov"), "icon": None}
                  for m in ms]
+        if _named(ms):
+            return None
         if not units or not all(DATEY.match(u["head"] or "") for u in units):
             return None
         kind = "timeline"
