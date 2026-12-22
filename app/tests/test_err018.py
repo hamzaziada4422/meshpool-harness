@@ -148,8 +148,8 @@ def test_er01_200_auth_error_points_at_the_key(env, srv, monkeypatch):
     s = srv(body(200, {"detail": "Authentication failed: bad token"}))
     text, _ = turn(env, s.base, monkeypatch)
     assert text == (f'{s.host} (model plain-model) answered without a model reply. The service said: "Authentication '
-                    f'failed: bad token." Check the API key for {s.host}: change it in Settings, Account and models, or run meshpool login in a '
-                    'terminal, then send your message again.')
+                    f'failed: bad token." Open Settings, Account and models, and press Sign in again. If you use a key of '
+                    f'your own, check that it is still valid for {s.host}. Then send your message again.')
 
 
 # ---------- ER-02: a 200 web page (a proxy sign-in, a router) -----------------------------------------------------
@@ -232,7 +232,8 @@ def test_er06_server_errors_carry_service_words(env, srv, monkeypatch, handler, 
 def test_er06_rejected_key_names_the_host(env, srv, monkeypatch):
     s = srv(body(401, {"error": {"message": f"Incorrect API key provided: {KEY}", "type": "invalid_request_error"}}))
     text, _ = turn(env, s.base, monkeypatch)
-    assert text == ("The endpoint rejected the API key. Change it in Settings, Account and models, or run meshpool login in a terminal, then send your message again. "
+    assert text == ("The model service did not accept the API key saved on this computer. Open Settings, Account and models, "
+                    "and press Sign in again. If you use a key of your own, check that it is still valid. Then send your message again. "
                     f"(HTTP 401 unauthorized from {s.host}, model plain-model; the service said: Incorrect API key "
                     "provided: ***)")
 
@@ -280,7 +281,7 @@ def test_er09_connection_refused_is_plain(env, monkeypatch):
     port = _free_port()
     text, _ = turn(env, f"http://127.0.0.1:{port}/v1", monkeypatch)
     assert text == (f"Couldn't reach the model endpoint (127.0.0.1:{port}). Check the network and the endpoint "
-                    "address in Settings; `meshpool check --live` tests it. (127.0.0.1:" + str(port)
+                    "address in Settings. (127.0.0.1:" + str(port)
                     + ", model plain-model: nothing answered at that address (connection refused))")
 
 

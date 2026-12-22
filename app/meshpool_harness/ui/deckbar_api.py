@@ -21,6 +21,8 @@ import time
 from pathlib import Path
 from urllib.parse import parse_qs
 
+from meshpool_harness.errors import why as _why
+
 _JOBS: dict[str, dict] = {}
 _LOCK = threading.Lock()
 _KEEP = 60                                          # cached grades kept
@@ -109,7 +111,7 @@ def _grade_job(key: str, p: Path) -> None:
             for old in sorted(f.parent.glob("*.json"), key=lambda x: x.stat().st_mtime)[:-_KEEP]:
                 old.unlink(missing_ok=True)
     except Exception as e:  # noqa: BLE001 - a failed grade is "none", the deck stays usable
-        out = {"state": "none", "note": f"{type(e).__name__}: {str(e)[:120]}"}
+        out = {"state": "none", "note": f"The deck could not be graded. {_why(e)}"}
     with _LOCK:
         _JOBS[key] = dict(out, t=time.time())
 

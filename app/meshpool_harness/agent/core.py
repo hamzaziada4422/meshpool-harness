@@ -6522,7 +6522,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             elif re.search(r"HTTP 0|connection problem|timed out|urlopen error", msg, re.I) and \
                     "answers small requests" not in msg and self._recover_off():
                 msg = (f"Couldn't reach the model endpoint ({self._endpoint_host()}). Check the network and the "
-                       "endpoint address in Settings; `meshpool check --live` tests it.")
+                       "endpoint address in Settings.")
             elif re.search(r"HTTP 0|connection problem|timed out|urlopen error", msg, re.I):
                 msg = ("Couldn't reach the model, even after waiting for the endpoint to come back. Send \"continue\" "
                        "to pick up where it stopped; the next try starts on a fresh route."

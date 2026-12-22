@@ -1005,7 +1005,7 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     msg, ok = f"{name} signed in, but the connection test failed: {r['error']}", False
             except Exception as e:  # noqa: BLE001
-                msg, ok = str(e), False
+                msg, ok = _why(str(e)), False
             page = ("<!doctype html><meta charset=utf-8><title>meshpool</title><body style=\"font:15px -apple-system,"
                     "Segoe UI,sans-serif;display:grid;place-items:center;height:90vh;color:#0B131F\"><div style=\"max-width:"
                     "460px\"><h2 style=\"margin:0 0 8px\">" + ("Connected" if ok else "Sign-in did not finish") +
@@ -1404,7 +1404,7 @@ class Handler(BaseHTTPRequestHandler):
                                                 "base_url": "", "error": str(e)})
                     except Exception as e:           # a test must answer, never a 500
                         return self._send(200, {"ok": False, "wire": "", "models": [], "latency_ms": 0, "base_url": "",
-                                                "error": f"The test could not finish: {type(e).__name__}: {e}"})
+                                                "error": f"The test could not finish. {_why(e)}"})
                 if u.path.endswith("/save"):
                     # by name: in order, the provider kind landed in the key scheme ("The key scheme must be
                     # bearer, basic, token or raw" on every Save) and the key header in the API version
@@ -1505,7 +1505,7 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as e:  # noqa: BLE001 - after mark_installing: never leave "installing" behind
                     if not marked:
                         raise
-                    msg = str(e) or e.__class__.__name__
+                    msg = _why(e)
                     if applied:
                         msg = _RESTART_FAILED
                     else:
@@ -1628,7 +1628,7 @@ class Handler(BaseHTTPRequestHandler):
                         else:
                             CI.set_context_status("done", result=got)
                     except Exception as e:  # noqa: BLE001
-                        CI.set_context_status("failed", error=f"{type(e).__name__}: {str(e)[:200]}")
+                        CI.set_context_status("failed", error=_why(e))
                     finally:
                         os.unlink(path)
                 threading.Thread(target=learn, daemon=True).start()
@@ -1661,7 +1661,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True, "count": len(rows), "seconds": round(time.time() - t0, 1),
                                             "first": rows[0]["title"] if rows else ""})
                 except WEB.WebError as e:
-                    return self._send(200, {"ok": False, "error": str(e)})
+                    return self._send(200, {"ok": False, "error": _why(str(e))})
             if u.path == "/api/rules":
                 from meshpool_harness.core import permrules as PR
                 b = self._json() or {}
@@ -1990,7 +1990,7 @@ class Handler(BaseHTTPRequestHandler):
         except zipfile.BadZipFile:
             return self._send(400, {"error": "That file is not a valid zip file."})
         except (TypeError, AttributeError) as e:      # a field of the wrong type in the request body
-            return self._send(400, {"error": f"The request has a missing or wrong value ({e})."})
+            return self._send(400, {"error": "The request has a missing or wrong value.", "detail": str(e)})
         except (BrokenPipeError, ConnectionResetError):
             return None                    # the page went away mid-answer; nothing left to tell it
         except Exception as e:  # keep the app alive, show the cause
@@ -2027,6 +2027,7 @@ def _open_web(url: str) -> bool:
     return False
 
 
+from meshpool_harness.errors import why as _why  # noqa: E402  (one sentence, for a line with no Details)
 from meshpool_harness.errors import plain as _client_error  # noqa: E402  (the terminal says the same)
 from meshpool_harness.errors import unexpected as _unexpected  # noqa: E402,F401  (a 500: plain words, never a bare class name)
 from meshpool_harness.errors import unexpected_body as _unexpected_body  # noqa: E402  (plain words, the detail for Details)

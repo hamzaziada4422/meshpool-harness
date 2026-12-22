@@ -37,6 +37,7 @@ import meshpool_harness as MH
 from meshpool_harness import config as C
 from meshpool_harness import fsio
 from meshpool_harness import updater as U
+from meshpool_harness.errors import why as _why
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -905,7 +906,7 @@ def tick(force: bool = True, manual: bool = False) -> dict:
     try:
         v = U.check(force=force)
     except Exception as e:  # noqa: BLE001
-        v = {"ok": False, "error": f"The update check failed ({type(e).__name__})."}
+        v = {"ok": False, "error": f"The update check failed. {_why(e)}"}
     now = time.time()
     with _LOCK:
         if _ST.get("state") == "checking":
@@ -982,7 +983,7 @@ def manual_install(v: dict) -> dict | None:
             sums = U._sums(v)
             manifest = read_manifest(v, sums) if sums else None
         except Exception as e:  # noqa: BLE001
-            return {"ok": False, "error": f"Could not read the release's checksums ({type(e).__name__}). Try again."}
+            return {"ok": False, "error": f"Could not check the update's files. {_why(e)}"}
         if sums and not runtime_changed(manifest) and s.get("need_installer") != v["tag"]:
             return None
     if st in WORKING:
@@ -1049,7 +1050,7 @@ def _start_install(st: dict) -> dict:
     try:
         r = launch_helper(st)
     except Exception as e:  # noqa: BLE001
-        r = {"ok": False, "error": f"Could not start the update ({type(e).__name__})."}
+        r = {"ok": False, "error": f"Could not start the update. {_why(e)}"}
     if not r.get("ok"):
         with _LOCK:
             cur = _ST.get("state")
@@ -1068,7 +1069,7 @@ def apply_code(st: dict) -> dict:
             try:
                 r = U.apply_staged(st)
             except Exception as e:  # noqa: BLE001
-                r = {"ok": False, "error": f"The code update failed ({type(e).__name__})."}
+                r = {"ok": False, "error": f"The update failed. {_why(e)}"}
             if r.get("ok"):
                 return {"ok": True, "mode": "code"}
             err = r.get("error") or "The code update failed."

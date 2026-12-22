@@ -43,6 +43,7 @@ from pathlib import Path
 import meshpool_harness as MH
 from meshpool_harness import config as C
 from meshpool_harness import fsio
+from meshpool_harness.errors import why as _why
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -183,9 +184,10 @@ def check(force: bool = False, timeout: float | None = None) -> dict:
         except Exception as e:  # noqa: BLE001
             code = getattr(e, "code", None)
             why = ("GitHub is limiting update checks right now (rate limit); try again later" if code in (403, 429)
-                   else f"GitHub answered {code}" if code else f"Could not reach GitHub ({type(e).__name__})")
+                   else f"GitHub answered with an error ({code}); try again later" if code else "")
             return {"ok": False, "current": running, "pending_restart": pending, "checked_at": now,
-                    "error": f"Could not check for updates: {why}."}
+                    "error": f"Could not check for updates: {why}." if why else
+                    f"Could not reach GitHub to check for updates. {_why(e)}"}
         rels = rels if isinstance(rels, list) else [rels]
         _CACHE.update(t=now, rels=rels)
     tags = [r["tag_name"] for r in sorted(_candidates(rels, cur), key=lambda r: _key(r["tag_name"]), reverse=True)]
@@ -360,7 +362,7 @@ def _installer(v: dict, why: str) -> dict:
     except OSError as e:
         if not isinstance(e, PermissionError):
             part.unlink(missing_ok=True)       # a locked finished download is kept for the next try
-        return {"ok": False, "error": f"Could not download {a['name']} ({type(e).__name__}). Try again.",
+        return {"ok": False, "error": f"Could not download {a['name']}. {_why(e)}",
                 "url": v["url"]}
     _open(p)
     step = ("Drag meshpool into Applications and replace the old copy, then open it again."
@@ -595,8 +597,8 @@ def _prepare(v: dict, auto: bool) -> dict:
                 shutil.rmtree(stage, ignore_errors=True)
                 if k == "win-app":
                     return inst(v, "meshpool could not replace its files while it runs.")
-                return {"ok": False, "error": f"Could not stage meshpool's files ({type(e).__name__}: {e}). Nothing was "
-                                              "changed. Close other meshpool windows and try again."}
+                return {"ok": False, "error": f"Could not prepare the update. {_why(e)} Nothing was changed. "
+                                              "Close other meshpool windows and try again."}
     except BaseException:
         shutil.rmtree(stage, ignore_errors=True)
         raise
@@ -656,7 +658,7 @@ def _apply(st) -> dict:
             (APP / JOURNAL).unlink(missing_ok=True)
             discard_stage(stage)
         return {"ok": False, "need_installer": k == "win-app",
-                "error": f"Could not replace meshpool's files ({type(e).__name__}: {e}). Nothing was changed. "
+                "error": f"Could not replace meshpool's files. {_why(e)} Nothing was changed. "
                          "Close other meshpool windows and try again."}
     if marker.get("packages"):
         _journal(pairs, info, "packages")

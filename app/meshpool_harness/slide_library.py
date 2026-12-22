@@ -51,6 +51,9 @@ def view() -> dict:
     try:
         from engines.forge import library_online as LO
         online = LO.status()
+        if online.get("error"):                            # saved as the exception's own words
+            from meshpool_harness.errors import why
+            online["error"] = why(online["error"])
     except Exception:                                      # noqa: BLE001
         online = {"on": False}
     return {"library": _lib().counts(), "job": job, "picker": picker, "sources": _lib().sources(), "asset": asset,
@@ -107,9 +110,9 @@ def _run(path: str) -> None:
             JOB.update(state="cancelled" if res.get("cancelled") else "done", fraction=1.0, result=res,
                        words="Stopped" if res.get("cancelled") else "Done", finished=time.time())
     except Exception as e:                                 # noqa: BLE001 - shown in Settings, never a crash
-        from meshpool_harness.errors import plain
+        from meshpool_harness.errors import friendly_error, plain
         with LOCK:
-            JOB.update(state="failed", error=plain(e), finished=time.time())
+            JOB.update(state="failed", error=friendly_error(plain(e))[0], finished=time.time())
     finally:
         try:                                               # files the page staged are in the library now
             p = Path(path).resolve()
@@ -183,7 +186,8 @@ def api_action(body: dict) -> dict:
         try:
             LA.ensure()
         except LA.AssetError as e:
-            raise ValueError(str(e)) from e
+            from meshpool_harness.errors import why
+            raise ValueError(why(str(e))) from e
         return view()
     if act == "check_online":
         from engines.forge import library_online as LO

@@ -19,6 +19,7 @@ from pathlib import Path
 
 from meshpool_harness import config as C
 from meshpool_harness.core import http as _mhttp
+from meshpool_harness.errors import why as _why
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -1152,7 +1153,7 @@ def _gh_api(path: str, token: str, method: str = "GET", body: dict | None = None
             raise ValueError("Connect GitHub (Settings, Connectors) to see pull requests and checks for this repository.")
         raise ValueError(_gh_plain(e.code, msg)) from None
     except (urllib.error.URLError, TimeoutError, OSError) as e:
-        raise ValueError(f"Could not reach GitHub: {e}")
+        raise ValueError(f"Could not reach GitHub. {_why(e)}")
 
 
 def branch_changes(root: str, base: str = "") -> dict:
@@ -1496,7 +1497,7 @@ def pr_action(root: str, body: dict) -> dict:
             with urllib.request.urlopen(req, timeout=20) as r:
                 res = json.loads(r.read() or b"{}")
         except (urllib.error.URLError, OSError) as e:
-            raise ValueError(f"Could not reach GitHub: {e}")
+            raise ValueError(f"Could not reach GitHub. {_why(e)}")
         if res.get("errors"):
             raise ValueError("GitHub said: " + "; ".join(e.get("message", "") for e in res["errors"])[:300])
     elif act == "rerun":
