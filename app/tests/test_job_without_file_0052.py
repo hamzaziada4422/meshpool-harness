@@ -167,6 +167,54 @@ def test_a_build_ended_because_the_app_quits_is_not_started_again(tmp_path, monk
     assert OJ.JOBS[jid]["error"] == "The deck could not be finished because meshpool was closed. Try again."
 
 
+QUIT = """
+import os, sys, threading, time
+sys.path.insert(0, sys.argv[1])
+from pathlib import Path
+from meshpool_harness.agent import office_jobs as OJ
+tmp, out_at_once = Path(sys.argv[2]), sys.argv[3] == "at once"
+jid = OJ.new_job("slides", "deck", [], tmp, scope="chat-quit")
+OJ.JOBS[jid]["cmd"] = [sys.executable, str(tmp / "engine.py"), sys.argv[1], str(tmp)]
+t = threading.Thread(target=OJ.run, args=(jid,), daemon=True)
+t.start()
+while not (tmp / "ready").exists():
+    time.sleep(0.05)
+OJ.kill_jobs()
+if not out_at_once:
+    t.join(20)
+os._exit(0)
+"""
+
+
+@pytest.mark.parametrize("when", ["at once", "after its threads ended"])
+@pytest.mark.parametrize("steps", [0, 1])
+def test_quitting_ends_a_new_build_and_the_next_start_goes_on_with_one_that_has_finished_steps(tmp_path, monkeypatch,
+                                                                                                steps, when):
+    """Quitting is the user's own act. A build with nothing finished ends there, says so, and is never started again at
+    their cost; one with finished (paid) steps is not started by the app that quits, and the next start goes on."""
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(OJ, "JOBS", {})
+    monkeypatch.setattr("engines.forge.tools.qa_summary", lambda files: "")
+    (tmp_path / "engine.py").write_text(
+        "import json, os, sys, time\nsys.path.insert(0, sys.argv[1])\nout, tmp = os.getcwd(), sys.argv[2]\n"
+        "again = os.path.exists(os.path.join(tmp, 'ready'))\n"
+        "open(os.path.join(tmp, 'runs.txt'), 'a').write(os.environ.get('MH_RESUME', '-'))\n"
+        + ("from meshpool_harness import checkpoint as CP\nCP.Checkpoint(out).put('research', {})\n" if steps else "")
+        + "if not again:\n    open(os.path.join(tmp, 'ready'), 'w').close()\n    time.sleep(60)\n" + DECK)
+    subprocess.run([sys.executable, "-c", QUIT, str(ROOT / "app"), str(tmp_path), when], timeout=90, check=True)
+    assert (tmp_path / "runs.txt").read_text() == "-", "started again by the app that was quitting"
+    for jid in OJ.adopt_orphans():
+        assert OJ.JOBS[jid]["event"].wait(60)
+    rec = json.loads(next((tmp_path / "home").rglob("job.json")).read_text())
+    note = JN.pending("chat-quit")
+    if steps:
+        assert (tmp_path / "runs.txt").read_text() == "-1" and rec["outcome"]["ok"] and rec["delivered"]
+    else:
+        assert (tmp_path / "runs.txt").read_text() == "-", "started again at the next start"
+        said = "The deck could not be finished because meshpool was closed. Try again."
+        assert rec["done"] and rec["outcome"]["error"] == said and [n["text"] for n in note] == [said]
+
+
 # ------------------------------------------------------------------------------------------------- what the chat shows
 def _session(tmp_path, reply="The deck is not ready.", events=()):
     from meshpool_harness.ui import agent_api as A

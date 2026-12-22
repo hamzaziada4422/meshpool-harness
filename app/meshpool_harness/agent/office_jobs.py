@@ -49,14 +49,18 @@ def kill_jobs() -> None:
     """End every engine job this process started, with all it started (LibreOffice, model-written scripts). A job
     runs in its own process group, so killing the Office MCP server's tree does not reach it: the server calls this
     when its client goes away (the app quitting), and at exit and on SIGTERM. Not after a crash of the server itself
-    (KEEP_JOBS): those jobs finish and the next server delivers them (adopt)."""
+    (KEEP_JOBS): those jobs finish and the next server delivers them (adopt).
+
+    Quitting is the user's own act, so nothing is started again here. A build with finished steps, which were paid for,
+    goes on at the next start; one with none is over, and says that meshpool was closed (_resume_dead)."""
     if not _PROCS or KEEP_JOBS[0]:
         return
     from meshpool_harness.agent.mcp import kill_tree
     ours = {p.pid for p in list(_PROCS)}
-    for j in list(JOBS.values()):
-        if j.get("pid") in ours and not j.get("done"):
-            j["quit"] = True                   # ended on purpose: never run again by _retry
+    for i, j in list(JOBS.items()):
+        if not j.get("done") and (j.get("pid") in ours or not j.get("adopted")):   # not an engine another server started
+            j["quit"] = j["bg"] = True         # on disk before the engine ends: this process may not live to say more
+            _write_record(i)
     for p in list(_PROCS):
         kill_tree(p)
         try:
@@ -450,7 +454,7 @@ def _write_record(jid: str) -> None:
                "asked": str(j.get("asked") or "")[:3000], "stopped": bool(j.get("stopped")),
                "save_as": str(j.get("save_as") or ""), "cmd": list(j.get("cmd") or []),
                "resumes": int(j.get("resumes") or 0), "resumed_at": str(j.get("resumed_at") or ""),
-               "retried": bool(j.get("retried")),
+               "retried": bool(j.get("retried")), "quit": bool(j.get("quit")),
                "delivered": [str(x) for x in _made(j)] if j.get("done") else []}
         if j.get("done"):                   # how it ended, for a server that reads it back (disk_job "ended")
             rec["outcome"] = _outcome(j)
@@ -1280,14 +1284,16 @@ def _resume_dead(rec: dict, restart: bool = False) -> str:
     """A job whose server and engine are both gone, with no result but with finished steps: run its engine again in
     this server with MH_RESUME=1, so the build goes on from its last finished step instead of being lost. Called
     under _LOCK. "" when it cannot be resumed (no journal, no command, Stop pressed, or no restarts left). restart (a
-    new server's start, adopt_orphans): a build with nothing finished yet is run from the start, once. When the agent
-    asks for the build again it is a lost one, as before: it says so and counts the losses."""
+    new server's start, adopt_orphans): a build that a crash took before its first finished step is run from the start,
+    once. One that ended because the user quit is not: it is marked as failed, and says so. When the agent asks for the
+    build again it is a lost one, as before: it says so and counts the losses."""
     from meshpool_harness import checkpoint as CP
     jid = str(rec.get("id") or "")
     cmd = [str(x) for x in rec.get("cmd") or []]
-    fresh = not CP.has_journal(rec["out"])     # nothing finished yet: from the start, once (a build killed the same way
-    if (not cmd or rec.get("stopped") or int(rec.get("resumes") or 0) >= RESUMES    # again is not started forever)
-            or (fresh and (not restart or rec.get("retried")))):
+    fresh, quit_ = not CP.has_journal(rec["out"]), bool(rec.get("quit"))
+    over = int(rec.get("resumes") or 0) >= RESUMES or (     # (a build killed the same way again is not started forever)
+        fresh and (not restart or quit_ or bool(rec.get("retried"))))
+    if not cmd or rec.get("stopped") or (over and not (restart and quit_)):
         return ""
     j = {"engine": rec.get("engine", ""), "cmd": cmd, "out": Path(rec["out"]),
          "root": Path(rec["root"]) if rec.get("root") else None, "started": float(rec.get("started") or time.time()),
@@ -1301,6 +1307,10 @@ def _resume_dead(rec: dict, restart: bool = False) -> str:
     if scope_stopped(j):
         return ""
     JOBS[jid] = j
+    if over:                                   # quit, and nothing to go on from: failed, with why (0.0.52)
+        j.update(quit=True, bg=True, stderr="", result=_partial(j, 0, "The build stopped because meshpool was closed"))
+        _finish(jid)
+        return ""
     if fresh:                                  # it was lost in silence: no file, no error, never marked ended (0.0.52)
         j["retried"] = True
     else:
@@ -1402,7 +1412,7 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
     proc = None
     out_f, err_f = _out_files(j["out"])
     from meshpool_harness import checkpoint as CP
-    slot = held = False
+    slot = held = left = False
     first = should_stop
 
     def should_stop():                          # the call's own Stop, or a Stop pressed in the chat later on
@@ -1424,6 +1434,9 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
         # an engine that killed itself a second after it started, reported as "stopped by the computer" (0.0.32 audit).
         clock = AwakeClock()                # a laptop asleep mid-build does not use up its time
         while True:
+            if j.get("quit"):               # meshpool is closing: no engine starts now, also not one that had waited
+                j["result"] = {}
+                break
             if timeout:
                 env["MH_JOB_DEADLINE"] = str(time.time() + max(60.0, timeout - clock.elapsed()) + 60)
             else:
@@ -1471,6 +1484,9 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
             j["exit_why"] = HB.read_exit(j["out"]).get("why", "")
             _read_output(j)
             if not j.get("result"):
+                if j.get("quit") and CP.has_journal(j["out"]) and int(j.get("resumes") or 0) < RESUMES:
+                    left = True             # its finished steps are kept: the next start goes on from them
+                    return
                 if _resumable(j):           # stopped by the computer after finishing some steps: go on from there
                     _note_resume(j)
                     continue
@@ -1493,7 +1509,10 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
                 awake.release()
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "agent.office_jobs.awake")
-        _finish(jid)
+        if not left:
+            _finish(jid)
+        elif j.get("event"):
+            j["event"].set()
 
 
 RESUMES = int(os.environ.get("OFFICE_RESUMES", "2"))   # restarts of an engine the computer stopped, per job
@@ -1553,9 +1572,10 @@ def _killed(j: dict) -> bool:
 
 
 def _resumable(j: dict) -> bool:
-    """Restart this engine with MH_RESUME=1: the computer stopped it, it had finished steps, and it has restarts left."""
+    """Restart this engine with MH_RESUME=1: the computer stopped it, not meshpool closing, it had finished steps, and it
+    has restarts left."""
     from meshpool_harness import checkpoint as CP
-    return (not j.get("stopped") and _killed(j) and int(j.get("resumes") or 0) < RESUMES
+    return (not j.get("stopped") and not j.get("quit") and _killed(j) and int(j.get("resumes") or 0) < RESUMES
             and CP.has_journal(j["out"]) and not scope_stopped(j))
 
 
@@ -1627,9 +1647,7 @@ def _libreoffice_stopped(j: dict) -> bool:
 def _retry(j: dict) -> bool:
     """Run a job that ended without its file once more. Only for an end another run can change: LibreOffice stopped, or
     the engine was ended, or ended without a result, with nothing said. Its own error would only come back."""
-    if j.get("quit"):
-        j["exit_why"] = "app_gone"
-    if j.get("retried") or not _no_file(j) or scope_stopped(j) or j.get("exit_why"):
+    if j.get("quit") or j.get("retried") or not _no_file(j) or scope_stopped(j) or j.get("exit_why"):
         return False
     lo = _libreoffice_stopped(j)
     quiet = not j.get("result") and not j.get("returncode")
@@ -1660,7 +1678,7 @@ def _why_no_file(j: dict) -> str:
         return f"{head} because no model is connected. Sign in or add a key under Settings, Keys, then try again."
     if j.get("exit_why") in ("deadline", "timeout"):
         return f"{head} in the time it had. Try again."
-    if j.get("exit_why") == "app_gone":
+    if j.get("exit_why") == "app_gone" or (j.get("quit") and not j.get("result")):
         return f"{head} because meshpool was closed. Try again."
     if _libreoffice_stopped(j):
         return f"{head} because LibreOffice stopped. Try again."
