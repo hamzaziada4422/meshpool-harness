@@ -19,8 +19,8 @@ function paintDots() {
   const a = S.acct || {}, code = $("#modeCode");
   if (code) {
     code.classList.toggle("waits", !!a.code_waiting);
-    code.setAttribute("data-tip", a.code_waiting ? "Code, awaiting your input" : "Code");
-    code.setAttribute("aria-label", a.code_waiting ? "Code, awaiting your input" : "Code");
+    code.setAttribute("data-tip", T(a.code_waiting ? "shell.mode_code_waiting" : "shell.mode_code"));
+    code.setAttribute("aria-label", T(a.code_waiting ? "shell.mode_code_waiting" : "shell.mode_code"));
   }
   const dot = $("#showSide .ndot"); if (dot) dot.hidden = !(a.chat_unread || a.code_waiting || a.code_unread);
 }
@@ -33,18 +33,18 @@ function shell() {
     <aside class="side" id="side" aria-label="Sidebar">
      <div class="side-in">
       <div class="side-head">
-        <button class="iconbtn" id="hideSide" data-tip="Hide sidebar" data-kbd="${MOD}B" data-tip-pos="below" aria-label="Hide sidebar">${ICON.side}</button>
+        <button class="iconbtn" id="hideSide" data-tip="${T("shell.hide_sidebar")}" data-kbd="${MOD}B" data-tip-pos="below" aria-label="${T("shell.hide_sidebar")}">${ICON.side}</button>
         <span class="wm" id="wordmark"><img class="mlogo" src="${logoSrc()}" alt="meshpool" width="102" height="20"><span class="wmode" id="wmode"></span></span>
 
       </div>
       <span class="modesw" role="tablist" aria-label="Mode">
-          <button id="modeChat" role="tab" data-tip="Chat" data-tip-pos="below" aria-label="Chat">${ICON.chat}<span>Chat</span></button>
-          <button id="modeCode" role="tab" data-tip="Code" data-tip-pos="below" aria-label="Code">${ICON.codebr}<span>Code</span><i class="odot"></i></button>
+          <button id="modeChat" role="tab" data-tip="${T("shell.mode_chat")}" data-tip-pos="below" aria-label="${T("shell.mode_chat")}">${ICON.chat}<span>${T("shell.mode_chat")}</span></button>
+          <button id="modeCode" role="tab" data-tip="${T("shell.mode_code")}" data-tip-pos="below" aria-label="${T("shell.mode_code")}">${ICON.codebr}<span>${T("shell.mode_code")}</span><i class="odot"></i></button>
         </span>
       <nav class="side-list" id="sideList" aria-label="Chats and pages"></nav>
       <button class="updbar" id="updBar" hidden></button>
       <div class="side-foot">
-        <button class="acct" id="acctBtn" aria-label="Settings" data-tip="Settings" data-tip-pos="above">${ICON.gear}<span class="an">${T("shell.settings")}</span><span class="ap" id="acctPlan"></span></button>
+        <button class="acct" id="acctBtn" aria-label="${T("shell.settings")}" data-tip="${T("shell.settings")}" data-tip-pos="above">${ICON.gear}<span class="an">${T("shell.settings")}</span><span class="ap" id="acctPlan"></span></button>
         <button class="iconbtn" id="footBtn" aria-label="Get apps and command line tool"></button>
         <span class="kdot" id="kdot" hidden></span>
       </div>
@@ -97,8 +97,8 @@ function syncMode() {
   const code = S.mode === "code", a = $("#app"); if (!a) return;
   a.classList.toggle("mode-code", code);
   $("#modeChat")?.setAttribute("aria-selected", String(!code)); $("#modeCode")?.setAttribute("aria-selected", String(code));
-  const wm = $("#wmode"); if (wm) wm.textContent = code ? "Code" : "";
-  const fb = $("#footBtn"); if (fb) { fb.innerHTML = ICON.monitor; fb.setAttribute("data-tip", "Get apps and tools"); fb.setAttribute("data-tip-pos", "above"); fb.setAttribute("aria-label", "Get apps and tools"); }
+  const wm = $("#wmode"); if (wm) wm.textContent = code ? T("shell.mode_code") : "";
+  const fb = $("#footBtn"); if (fb) { fb.innerHTML = ICON.monitor; fb.setAttribute("data-tip", T("shell.apps")); fb.setAttribute("data-tip-pos", "above"); fb.setAttribute("aria-label", T("shell.apps")); }
 }
 // Chat and Code are two views of the same chats: a code session works in a real folder or GitHub workspace.
 function setAppMode3(m) {
@@ -593,7 +593,7 @@ function morphKids(to, from) {
 }
 function morph(el, html) { const t = document.createElement("template"); t.innerHTML = html; morphKids(el, t.content); }
 function setHTML(el, html, tight) { if (tight) html = html.replace(/>\s+</g, "><").trim(); if (!el || el._h === html) return false; el._h = html; morph(el, html); return true; }
-function stepLabel() { const pd = planData(); return pd ? `Step ${Math.min(pd.current + 1, pd.total)} of ${pd.total}` : "Progress"; }
+function stepLabel() { const pd = planData(); return pd ? T("shell.step_of", {i: Math.min(pd.current + 1, pd.total), n: pd.total}) : T("shell.progress"); }
 function updateStep() { const el = $("#stepLbl"); if (el) setTxt(el, stepLabel()); }
 // Calm mode: for chat-mode people the internal machinery (review rounds, check findings, goal checks, the first draft before a
 // check) never shows. It stays in the events and the run trace; developer mode (mp_dev) shows it again.
@@ -611,16 +611,16 @@ function renderTop() {
   const a = $("#app"); a.classList.toggle("pageview", onPage); a.classList.toggle("homeview", !v && !onProject && !onPage);
   $("#topbar").classList.toggle("newt", !v);
   const topHTML = `
-    ${hidden ? `<button class="tbtn showside" id="showSide" data-tip="Show sidebar" data-kbd="${MOD}B" data-tip-pos="below" aria-label="Show sidebar">${ICON.side}<i class="ndot" ${attention() ? "" : "hidden"}></i></button>` : ""}
-    ${hidden && (v || onProject || onPage) ? `<button class="tbtn topnew" id="topNew" data-tip="New chat" data-kbd="${MOD}N" data-tip-pos="below" aria-label="${T("shell.new_chat")}">${ICON.plus}<span>${T("shell.new_chat")}</span></button>` : ""}
+    ${hidden ? `<button class="tbtn showside" id="showSide" data-tip="${T("shell.show_sidebar")}" data-kbd="${MOD}B" data-tip-pos="below" aria-label="${T("shell.show_sidebar")}">${ICON.side}<i class="ndot" ${attention() ? "" : "hidden"}></i></button>` : ""}
+    ${hidden && (v || onProject || onPage) ? `<button class="tbtn topnew" id="topNew" data-tip="${T("shell.new_chat")}" data-kbd="${MOD}N" data-tip-pos="below" aria-label="${T("shell.new_chat")}">${ICON.plus}<span>${T("shell.new_chat")}</span></button>` : ""}
     ${pj && !onProject && v ? `<button class="chip" id="pjChip" data-tip="Open project" data-tip-pos="below">${ICON.stack}<span class="cl">${esc(pj.name)}</span></button><span class="crumb" aria-hidden="true">/</span>` : ""}
-    ${!v && !onProject && !onPage && S.mode === "code" ? `<span class="toplabel">New session</span>` : ""}
-    ${v || onProject ? `<span class="title" id="ttl" data-id="${esc(v?.id || "")}" ${v ? `role="button" tabindex="0" aria-haspopup="menu" data-tip="Chat options" data-tip-pos="below"` : ""}>${esc(title)}</span>${v ? `<button class="tbtn ttlchev" id="ttlChev" aria-label="Chat options" aria-haspopup="menu">${ICON.chev}</button>` : ""}` : ""}
-    ${v ? `<button class="tbtn devbtn" id="devBtn" data-tip="This computer" data-tip-pos="below" aria-label="This computer" aria-haspopup="menu">${ICON.monitor}<i class="gdot"></i></button>` : ""}
+    ${!v && !onProject && !onPage && S.mode === "code" ? `<span class="toplabel">${T("shell.new_session")}</span>` : ""}
+    ${v || onProject ? `<span class="title" id="ttl" data-id="${esc(v?.id || "")}" ${v ? `role="button" tabindex="0" aria-haspopup="menu" data-tip="${T("shell.chat_options")}" data-tip-pos="below"` : ""}>${esc(title)}</span>${v ? `<button class="tbtn ttlchev" id="ttlChev" aria-label="${T("shell.chat_options")}" aria-haspopup="menu">${ICON.chev}</button>` : ""}` : ""}
+    ${v ? `<button class="tbtn devbtn" id="devBtn" data-tip="${T("shell.this_computer")}" data-tip-pos="below" aria-label="${T("shell.this_computer")}" aria-haspopup="menu">${ICON.monitor}<i class="gdot"></i></button>` : ""}
     ${folderChat ? `<button class="chip" id="projChip" data-tip="${esc(isMgd(root) ? projName(root) : root)}" data-tip-pos="below">${ICON.dir}<span class="cl">${esc(projName(root))}</span></button>` : ""}
     <span id="branchChip">${v && curMode() !== "cowork" && !v.scratch ? (S.branchHTML || {})[root] || "" : ""}</span>
     <span class="sp"></span>
-    ${v ? `<button class="tbtn stepbtn" id="panelBtn" aria-label="${open ? "Hide" : "Show"} progress" aria-pressed="${open}" data-tip="${open ? "Hide" : "Show"} progress" data-kbd="${MOD}." data-tip-pos="below">${ICON.list}<span id="stepLbl">${esc(stepLabel())}</span></button><button class="tbtn" id="shareBtn" aria-label="Export chat" data-tip="Copy or save this chat" data-tip-pos="below" aria-haspopup="menu">${ICON.share}<span>Export</span></button>` : ""}`;
+    ${v ? `<button class="tbtn stepbtn" id="panelBtn" aria-label="${T(open ? "shell.hide_progress" : "shell.show_progress")}" aria-pressed="${open}" data-tip="${T(open ? "shell.hide_progress" : "shell.show_progress")}" data-kbd="${MOD}." data-tip-pos="below">${ICON.list}<span id="stepLbl">${esc(stepLabel())}</span></button><button class="tbtn" id="shareBtn" aria-label="${T("shell.export_chat")}" data-tip="${T("shell.export_tip")}" data-tip-pos="below" aria-haspopup="menu">${ICON.share}<span>${T("shell.export")}</span></button>` : ""}`;
   if (!setHTML($("#topbar"), topHTML, true)) { renderBranch(); return; }      // nothing changed: leave the header alone
   const on = (id, fn) => { const b = $("#" + id); if (b) b.onclick = fn; };      // onclick: a kept button is bound once
   on("showSide", toggleSide);
@@ -646,18 +646,18 @@ function chatMenu(e) {
   const projects = [
     ...S.pj.map(p => ({label: p.name, icon: ICON.stack, checked: inPj && p.id === inPj.id ? true : undefined, fn: () => inPj && p.id === inPj.id || moveChat(v.id, p.id)})),
     ...(S.pj.length ? [{sep: true}] : []),
-    {label: "New project…", icon: ICON.plus, fn: async () => { const pid = await newProjectFlow({stay: true}); if (pid) moveChat(v.id, pid); }},
-    ...(inPj ? [{label: "Remove from project", icon: ICON.x, fn: () => moveChat(v.id, "")}] : []),
+    {label: T("shell.new_project_dots"), icon: ICON.plus, fn: async () => { const pid = await newProjectFlow({stay: true}); if (pid) moveChat(v.id, pid); }},
+    ...(inPj ? [{label: T("shell.remove_from_project"), icon: ICON.x, fn: () => moveChat(v.id, "")}] : []),
   ];
   ctxMenu(e, [
-    {label: t.pinned ? "Unpin" : "Pin", icon: ICON.pin, key: "p", kbd: "P", fn: () => threadAct(v.id, t.pinned ? "unpin" : "pin")},
-    {label: "Rename", icon: ICON.pencil, key: "r", kbd: "R", fn: renameTop},
-    {label: inPj ? "Move to project" : "Add to project", icon: ICON.stack, sub: projects},
-    {label: "Export chat", icon: ICON.share, fn: () => exportMenu({type: "click", currentTarget: $("#shareBtn") || $("#ttl")})},
-    {label: "Show every step", icon: ICON.list, checked: !!S.steps, kbd: `${MOD}E`, fn: toggleSteps},
+    {label: T(t.pinned ? "shell.unpin" : "shell.pin"), icon: ICON.pin, key: "p", kbd: "P", fn: () => threadAct(v.id, t.pinned ? "unpin" : "pin")},
+    {label: T("shell.rename"), icon: ICON.pencil, key: "r", kbd: "R", fn: renameTop},
+    {label: T(inPj ? "shell.move_to_project" : "shell.add_to_project"), icon: ICON.stack, sub: projects},
+    {label: T("shell.export_chat"), icon: ICON.share, fn: () => exportMenu({type: "click", currentTarget: $("#shareBtn") || $("#ttl")})},
+    {label: T("shell.show_steps"), icon: ICON.list, checked: !!S.steps, kbd: `${MOD}E`, fn: toggleSteps},
     {sep: true},
-    {label: "Archive", icon: ICON.archive, key: "a", kbd: "A", fn: () => threadAct(v.id, "archive")},
-    {label: "Delete", icon: ICON.trash, danger: true, key: "d", kbd: "D", fn: () => confirmDelete(v.id)},
+    {label: T("shell.archive"), icon: ICON.archive, key: "a", kbd: "A", fn: () => threadAct(v.id, "archive")},
+    {label: T("shell.delete"), icon: ICON.trash, danger: true, key: "d", kbd: "D", fn: () => confirmDelete(v.id)},
   ]);
 }
 function renameTop() {
@@ -696,8 +696,8 @@ function chatMarkdown() {
 function exportMenu(e) {
   if (!S.cur) return;
   ctxMenu({type: "click", currentTarget: e.currentTarget}, [
-    {label: "Copy as Markdown", icon: ICON.copy, fn: () => navigator.clipboard.writeText(chatMarkdown()).then(() => toast("Chat copied"), () => toast("Could not copy. Save it as a file instead."))},
-    {label: "Save as a file", icon: ICON.dl, fn: () => { const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(new Blob([chatMarkdown()], {type: "text/markdown"})), download: ((S.cur.view.title || "chat").replace(/[\\/:*?"<>|\x00-\x1f]+/g, "").trim().slice(0, 60) || "chat") + ".md"}); document.body.appendChild(a); a.click(); a.remove(); }},
+    {label: T("shell.copy_markdown"), icon: ICON.copy, fn: () => navigator.clipboard.writeText(chatMarkdown()).then(() => toast("Chat copied"), () => toast("Could not copy. Save it as a file instead."))},
+    {label: T("shell.save_file"), icon: ICON.dl, fn: () => { const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(new Blob([chatMarkdown()], {type: "text/markdown"})), download: ((S.cur.view.title || "chat").replace(/[\\/:*?"<>|\x00-\x1f]+/g, "").trim().slice(0, 60) || "chat") + ".md"}); document.body.appendChild(a); a.click(); a.remove(); }},
   ]);
 }
 // The branch chip: every header redraw used to run git status on the server. A fresh answer is reused for 15 s, and

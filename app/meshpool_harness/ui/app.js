@@ -271,6 +271,8 @@ const post = (path, body) => api(path, {method: "POST", body: JSON.stringify(bod
 /* An error line is one sentence and what to do. The server's text also carries where it happened and the service's
    own words, "(HTTP 502 bad gateway from host, model m; the service said: ...)", and a request id, for the terminal
    and for support: in the app those go under Details (polish brief, Phase 4: F10). */
+// A failure in the chosen language: strings/en.json holds the server's sentences under err.*; one it does not have stays as written.
+const errWords = s => (TW("err.", s) ?? String(s ?? "")).replace(MP_STRINGS.en["signin.ended"], T("signin.ended"));
 function splitErrText(t) {
   let s = String(t || ""), more = [];
   const rid = /\s*Request id: ([^\s]+?)\.?\s*$/.exec(s);
@@ -577,16 +579,16 @@ function threadMenu(e, id) {
   const projects = [
     ...S.pj.map(p => ({label: p.name, icon: ICON.folder, checked: p.id === t.project_id && t.project_linked !== false ? true : undefined, fn: () => (p.id === t.project_id && t.project_linked !== false) || moveChat(id, p.id)})),
     ...(S.pj.length ? [{sep: true}] : []),
-    {label: "New project…", icon: ICON.plus, fn: async () => { const pid = await newProjectFlow({stay: true}); if (pid) moveChat(id, pid); }},
-    ...(inPj ? [{label: "Remove from project", icon: ICON.x, fn: () => moveChat(id, "")}] : []),
+    {label: T("shell.new_project_dots"), icon: ICON.plus, fn: async () => { const pid = await newProjectFlow({stay: true}); if (pid) moveChat(id, pid); }},
+    ...(inPj ? [{label: T("shell.remove_from_project"), icon: ICON.x, fn: () => moveChat(id, "")}] : []),
   ];
   ctxMenu(e, [
-    {label: "Rename", icon: ICON.pencil, kbd: "F2", fn: () => startRename(id)},
-    {label: t.pinned ? "Unpin" : "Pin", icon: ICON.pin, fn: () => threadAct(id, t.pinned ? "unpin" : "pin")},
-    {label: inPj ? "Move to project" : "Add to project", icon: ICON.folder, sub: projects},
-    {label: t.archived ? "Restore" : "Archive", icon: ICON.archive, fn: () => threadAct(id, t.archived ? "unarchive" : "archive")},
+    {label: T("shell.rename"), icon: ICON.pencil, kbd: "F2", fn: () => startRename(id)},
+    {label: T(t.pinned ? "shell.unpin" : "shell.pin"), icon: ICON.pin, fn: () => threadAct(id, t.pinned ? "unpin" : "pin")},
+    {label: T(inPj ? "shell.move_to_project" : "shell.add_to_project"), icon: ICON.folder, sub: projects},
+    {label: T(t.archived ? "shell.restore" : "shell.archive"), icon: ICON.archive, fn: () => threadAct(id, t.archived ? "unarchive" : "archive")},
     {sep: true},
-    {label: "Delete", icon: ICON.trash, danger: true, fn: () => confirmDelete(id)},
+    {label: T("shell.delete"), icon: ICON.trash, danger: true, fn: () => confirmDelete(id)},
   ]);
 }
 async function confirmDelete(id) {
@@ -1934,7 +1936,7 @@ function waitNote(secs, stuck, again, text) {
   if (!n) {
     const col = $("#col"); if (!col) return;
     n = document.createElement("div"); n.id = "waitNote"; n.className = "note waitnote"; n.setAttribute("role", "status");
-    n.innerHTML = `<span class="dot run"></span><span class="wn"></span><button class="linkbtn" data-retry type="button" hidden>Try again</button><button class="linkbtn" data-stop type="button">Stop</button>`;
+    n.innerHTML = `<span class="dot run"></span><span class="wn"></span><button class="linkbtn" data-retry type="button" hidden>${T("chat.try_again")}</button><button class="linkbtn" data-stop type="button">${T("composer.stop")}</button>`;
     $("[data-stop]", n).onclick = () => stopNow();
     $("[data-retry]", n).onclick = () => retryLast();
     col.appendChild(n); scrollConv();
@@ -2276,7 +2278,7 @@ function bumpGroup(g, done) {
   if (done) g.dataset.done = "1";
   const n = $$(".tool", g).length; const fails = groupFails(g);
   // U2: when every step failed, the warning on the answer says so once; the open steps show each failure
-  $(".wl", g).textContent = `${n} step${n === 1 ? "" : "s"}${fails && !g.dataset.allbad ? `, ${fails} had a problem` : ""}`;
+  const steps = T(n === 1 ? "chat.step_one" : "chat.steps", {n}); $(".wl", g).textContent = fails && !g.dataset.allbad ? T("chat.steps_problem", {steps, n: fails}) : steps;
   g.classList.toggle("empty", !n && !!(done || g.dataset.done));    // a finished group with no steps ("0 steps") is not shown
   if (done) { g.dataset.done = "1"; g.open = !!S.steps || !!g.dataset.allbad || !!$(".appr:not(.done)", g); const el = $(".gel", g); if (el) el.textContent = ""; $(".gdots", g)?.remove(); }
 }
@@ -2289,7 +2291,7 @@ function stepsFailed(cur, ev) {
     if (n.classList.contains("work")) { n.dataset.allbad = "1"; bumpGroup(n, true); }
     if (n.classList.contains("msg-ai") && !n.previousElementSibling?.classList.contains("stepwarn")) {
       const w = document.createElement("div"); w.className = "stepwarn"; w.setAttribute("role", "note");
-      w.innerHTML = `${ICON.warn}<span>${esc(ev.text || "None of the steps worked")}</span>`;
+      w.innerHTML = `${ICON.warn}<span>${esc(!ev.text || ev.text === MP_STRINGS.en["chat.none_worked"] ? T("chat.none_worked") : ev.text)}</span>`;
       if (ev.summary) w.title = ev.summary;
       n.before(w); n.classList.add("allbad");
     }
@@ -2380,7 +2382,7 @@ function applyEvRaw(ev) {
       if (ev.steer) { closeGroup(); add(`<div class="b"><span class="tag">Added while working</span> <button class="linkbtn" data-takeback title="Take it back before the agent reads it">Take back</button><br><span class="stx">${esc(ev.text)}</span></div>`, "msg-user steer"); $("#queuedChip")?.remove(); break; }
       cur.officeEl?.remove(); cur.officeEl = null; cur.foldEl = null;   // "Starting the office tools..." was the wait before this message
       closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; cur.tpaths = []; cur.xmade = []; cur.read = []; cur.lost = []; cur.ask = String(ev.text || ""); cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
-      { const mu = add(`<div class="macts" aria-hidden="false"><span class="mts">${cur.ready ? "just now" : ""}</span><button class="iconbtn" data-ma="edit" data-tip="Edit and send again" data-tip-pos="below" aria-label="Edit and send again">${ICON.pencil}</button><button class="iconbtn" data-ma="copy" data-tip="Copy" data-tip-pos="below" aria-label="Copy">${ICON.copy}</button><button class="iconbtn" data-ma="rewind" data-tip="Rewind to here" data-tip-pos="below" aria-label="Rewind to here">${ICON.undo}</button><button class="iconbtn" data-ma="fork" data-tip="Fork from here" data-tip-pos="below" aria-label="Fork from here">${ICON.branch}</button></div><div class="b">${ev.plan ? `<span class="tag">Plan mode</span><br>` : ""}${userBody(ev.text)}${ev.images && ev.images.length ? `<span class="att">${ICON.clip} ${ev.images.map(esc).join(", ")}</span>` : ""}</div>`, "msg-user"); mu.dataset.ei = ev.i; mu._text = String(ev.text ?? ""); cur.turnEi = ev.i; cur.lastFoot = null; cur.lastStep = ""; }
+      { const mu = add(`<div class="macts" aria-hidden="false"><span class="mts">${cur.ready ? T("chat.just_now") : ""}</span><button class="iconbtn" data-ma="edit" data-tip="${T("chat.edit_resend")}" data-tip-pos="below" aria-label="${T("chat.edit_resend")}">${ICON.pencil}</button><button class="iconbtn" data-ma="copy" data-tip="${T("chat.copy")}" data-tip-pos="below" aria-label="${T("chat.copy")}">${ICON.copy}</button><button class="iconbtn" data-ma="rewind" data-tip="${T("chat.rewind")}" data-tip-pos="below" aria-label="${T("chat.rewind")}">${ICON.undo}</button><button class="iconbtn" data-ma="fork" data-tip="${T("chat.fork")}" data-tip-pos="below" aria-label="${T("chat.fork")}">${ICON.branch}</button></div><div class="b">${ev.plan ? `<span class="tag">Plan mode</span><br>` : ""}${userBody(ev.text)}${ev.images && ev.images.length ? `<span class="att">${ICON.clip} ${ev.images.map(esc).join(", ")}</span>` : ""}</div>`, "msg-user"); mu.dataset.ei = ev.i; mu._text = String(ev.text ?? ""); cur.turnEi = ev.i; cur.lastFoot = null; cur.lastStep = ""; }
       break; }
     case "text_delta":
       if (!cur.live) { closeGroup(); cur.live = add("", "msg-ai"); cur.liveText = ""; mdRoot(cur.live); if (!cur.stage) easeStart(cur.live); }
@@ -2590,12 +2592,12 @@ function applyEvRaw(ev) {
       // more with the files as they are now (Session.retry), so it is the first thing on the line.
       // ev.detail: the technical text (errors.friendly_error, errtext.outside), folded under Details, never the sentence.
       const [errSay, errMore] = splitErrText(ev.text), errDet = [plainDetail(ev.detail), errMore].filter(Boolean).join("\n");
-      const n = add(esc(ev.signin ? errSay.replace(MP_STRINGS.en['signin.ended'], T('signin.ended')) : errSay) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (ev.signin ? ` <button class="linkbtn" data-signin="1" type="button">${T('signin.again')}</button>` : ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-signin]", n)?.addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => toast(t, bad ? 8000 : 4000)); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = T('signin.state_in'); b.disabled = true; } }); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
+      const n = add(esc(errWords(errSay)) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">${T("chat.try_again")}</button>` : "") + (ev.signin ? ` <button class="linkbtn" data-signin="1" type="button">${T('signin.again')}</button>` : ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">${T("chat.open_settings")}</button>` : "") + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-signin]", n)?.addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => toast(t, bad ? 8000 : 4000)); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = T('signin.state_in'); b.disabled = true; } }); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
     case "interrupted": {
       clearBusy(); endLook(cur, "it was stopped");
       cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
       settleSteps("stopped"); closeGroup();
-      const n = add(esc(ev.text) + (ev.restarted ? ` <button class="linkbtn" data-cont="1">Continue</button>` : "") + (ev.resend ? ` <button class="linkbtn" data-resend="1">Put it back in the message box</button>` : ""), "note warn");
+      const n = add(esc(errWords(ev.text)) + (ev.restarted ? ` <button class="linkbtn" data-cont="1">${T("chat.continue")}</button>` : "") + (ev.resend ? ` <button class="linkbtn" data-resend="1">${T("chat.put_back")}</button>` : ""), "note warn");
       $("[data-cont]", n)?.addEventListener("click", () => { if (cfg().busy) return; const inp = $("#input"); inp.value = RESUME_NEXT; inp.dispatchEvent(new Event("input")); sendNow(false); });
       $("[data-resend]", n)?.addEventListener("click", () => { const inp = $("#input"); inp.value = ev.resend; inp.dispatchEvent(new Event("input")); inp.focus(); });
       break; }
@@ -2612,7 +2614,7 @@ function applyEvRaw(ev) {
       if (ev.gone && ev.gone.length) { const g = new Set(ev.gone); ev.gone.forEach(p => (cur.gone ||= new Set()).add(p)); cur.tpaths = (cur.tpaths || []).filter(p => !g.has(p)); if (cur.lastFoot) safe(() => pvTurnCards(cur, cur.lastFoot, t ? t.n : 0)); }
       // the count is of the user's files: an engine's build and check files (qa.json, slides.json...) are not counted
       const nf = t && t.changed ? (t.changed.filter(c => !pvBuildFile(c.path)).length || t.changed.length) : 0;
-      if (t && cur.lastFoot && nf && !$("[data-diff]", cur.lastFoot)) { cur.lastFoot.dataset.turn = t.n; safe(() => pvTurnCards(cur, cur.lastFoot, t.n)); cur.lastFoot.insertAdjacentHTML("beforeend", `<button data-diff="${t.n}">${ICON.diff} ${nf} file${nf === 1 ? "" : "s"} changed</button><button data-undo="${t.n}">${ICON.undo} Undo</button>`); bindFoot(cur.lastFoot); }
+      if (t && cur.lastFoot && nf && !$("[data-diff]", cur.lastFoot)) { cur.lastFoot.dataset.turn = t.n; safe(() => pvTurnCards(cur, cur.lastFoot, t.n)); cur.lastFoot.insertAdjacentHTML("beforeend", `<button data-diff="${t.n}">${ICON.diff} ${T(nf === 1 ? "chat.file_changed" : "chat.files_changed", {n: nf})}</button><button data-undo="${t.n}">${ICON.undo} ${T("chat.undo")}</button>`); bindFoot(cur.lastFoot); }
       if (t && t.changed && typeof pvRefresh === "function") safe(() => pvRefresh(curRoot(), t.changed.map(c => c.path)));   // an open preview of a changed file
       break; }
     case "steps_retried": {                              // the server found failed steps that a later step redid: not problems
@@ -2639,7 +2641,7 @@ function applyEvRaw(ev) {
       cur.lastFoot = foot;
       safe(() => pvTurnCards(cur, foot, 0));                     // the files it changed arrive with its checkpoint event
       if (cur.turnPlan && cur.lastText) {
-        const b = add(`<button class="btn primary">Build this plan</button><button class="btn">Keep planning</button>`, "buildplan");
+        const b = add(`<button class="btn primary">${T("chat.build_plan")}</button><button class="btn">${T("chat.keep_planning")}</button>`, "buildplan");
         $$("button", b)[0].onclick = async () => { b.remove(); await setPlan(false); $("#input").value = "Go ahead and implement the plan above."; sendNow(); };
         $$("button", b)[1].onclick = () => { b.remove(); $("#input").focus(); };
       }
@@ -2666,19 +2668,19 @@ function questionCard(ev, add) {
   const html = qs.map((q, i) => {
     const multi = !!q.multi, opts = q.options || [], role = multi ? "checkbox" : "radio";
     return `<fieldset class="qq" data-i="${i}" data-multi="${multi ? 1 : 0}">
-      <legend>${q.header || many ? `<span class="qchip">${esc(q.header || "")}${many ? `<span class="qof">${i + 1} of ${qs.length}</span>` : ""}</span>` : ""}<span class="qtext">${esc(q.question)}</span>${multi ? `<span class="qhint">Select all that apply</span>` : ""}</legend>
-      <div class="qopts" role="${multi ? "group" : "radiogroup"}" aria-label="${esc(q.question)}">${opts.map((o, k) => `<button type="button" class="qopt" role="${role}" aria-checked="${o.recommended ? "true" : "false"}" data-l="${esc(o.label)}">${QIND}<span class="qbody"><span class="ql">${esc(o.label)}${o.recommended ? `<span class="qrec">Recommended</span>` : ""}</span>${o.description ? `<span class="qd">${esc(o.description)}</span>` : ""}</span><kbd class="qk">${k + 1}</kbd></button>`).join("")}
-        <label class="qopt qother" data-other="1">${QIND}<span class="qbody"><input type="text" placeholder="Something else" aria-label="Your own answer to: ${esc(q.question)}" autocomplete="off"></span><kbd class="qk">${opts.length + 1}</kbd></label>
+      <legend>${q.header || many ? `<span class="qchip">${esc(q.header || "")}${many ? `<span class="qof">${T("ask.of", {i: i + 1, n: qs.length})}</span>` : ""}</span>` : ""}<span class="qtext">${esc(q.question)}</span>${multi ? `<span class="qhint">${T("ask.all_that_apply")}</span>` : ""}</legend>
+      <div class="qopts" role="${multi ? "group" : "radiogroup"}" aria-label="${esc(q.question)}">${opts.map((o, k) => `<button type="button" class="qopt" role="${role}" aria-checked="${o.recommended ? "true" : "false"}" data-l="${esc(o.label)}">${QIND}<span class="qbody"><span class="ql">${esc(o.label)}${o.recommended ? `<span class="qrec">${T("ask.recommended")}</span>` : ""}</span>${o.description ? `<span class="qd">${esc(o.description)}</span>` : ""}</span><kbd class="qk">${k + 1}</kbd></button>`).join("")}
+        <label class="qopt qother" data-other="1">${QIND}<span class="qbody"><input type="text" placeholder="${T("ask.something_else")}" aria-label="${esc(T("ask.own_answer", {q: q.question}))}" autocomplete="off"></span><kbd class="qk">${opts.length + 1}</kbd></label>
       </div></fieldset>`;
   }).join("");
-  const d = add(`<div class="qin">${html}<div class="qfoot"><span class="qnote">${ev.timeout_s ? "Or reply in the message box" : ""}</span>${many ? `<button type="button" class="linkbtn qback" hidden>Back</button>` : ""}<button type="button" class="btn primary qsend">${many ? "Next" : "Continue"}</button></div></div>`, "qcard");
-  d.id = cid; if (typeof ev.i === "number") d.dataset.i = ev.i; d.setAttribute("role", "group"); d.setAttribute("aria-label", "A question from the agent"); d.dataset.n = qs.length;
+  const d = add(`<div class="qin">${html}<div class="qfoot"><span class="qnote">${ev.timeout_s ? T("ask.or_reply") : ""}</span>${many ? `<button type="button" class="linkbtn qback" hidden>${T("ask.back")}</button>` : ""}<button type="button" class="btn primary qsend">${T(many ? "ask.next" : "ask.continue")}</button></div></div>`, "qcard");
+  d.id = cid; if (typeof ev.i === "number") d.dataset.i = ev.i; d.setAttribute("role", "group"); d.setAttribute("aria-label", T("ask.label")); d.dataset.n = qs.length;
   // several questions come one at a time: the next shows when this one is answered, and the last one sends (owner: simple)
   let step = 0;
   const fss = $$(".qq", d);
   const show = n => {
     step = Math.max(0, Math.min(fss.length - 1, n));
-    if (many) { fss.forEach((fs, i) => { fs.hidden = i !== step; }); $(".qback", d).hidden = step === 0; $(".qsend", d).textContent = step === fss.length - 1 ? "Send answers" : "Next"; }
+    if (many) { fss.forEach((fs, i) => { fs.hidden = i !== step; }); $(".qback", d).hidden = step === 0; $(".qsend", d).textContent = T(step === fss.length - 1 ? "ask.send" : "ask.next"); }
   };
   const sync = () => {
     $$(".qq", d).forEach(fs => { const inp = $("input", fs), oth = $(".qother", fs); oth.setAttribute("aria-checked", inp.value.trim() ? "true" : "false"); });
@@ -2920,7 +2922,7 @@ async function rewindFork(kind, el) {
 }
 
 /* ================================== right panel ================================== */
-const PTABS_ALL = {session: "Session", progress: "Progress", outputs: "Artifacts", diff: "Changes", files: "Files", term: "Terminal", git: "Git and CI", preview: "Preview", browser: "Browser", worktree: "Isolated copy"};
+const PTABS_ALL = Object.fromEntries(["session", "progress", "outputs", "diff", "files", "term", "git", "preview", "browser", "worktree"].map(k => [k, T(k === "progress" ? "shell.progress" : "panel." + k)]));
 /* The sidebar and the side panel change how wide the chat is. The grid commits that in one frame, and what moved
    (the main area, the top bar buttons, the column, the composer parts) then glides from where it was by transform
    alone, so nothing jumps and nothing is laid out again while it moves (FLIP). The panel slides in over the space it
@@ -3176,7 +3178,7 @@ function renderPanel() {
   flipLayout(() => { fitPanel(); p.hidden = !S.panel; });
   if (S.panel !== "browser") brwStop();
   if (!S.panel) return;
-  $("#ptabs").innerHTML = `<button class="pnav" id="pnavl" aria-label="Show tabs to the left" hidden>${ICON.chevR}</button><div class="pstrip" role="tablist" aria-label="Side panel tabs">` + panelSet().map(k => [k, PTABS_ALL[k]]).map(([k, lb]) => `<button role="tab" aria-selected="${S.panel === k}" data-t="${k}">${lb}</button>`).join("") + `</div><button class="pnav" id="pnavr" aria-label="Show more tabs" hidden>${ICON.chevR}</button><span class="sp"></span><button class="iconbtn" id="pclose" aria-label="Close panel">${ICON.x}</button>`;
+  $("#ptabs").innerHTML = `<button class="pnav" id="pnavl" aria-label="Show tabs to the left" hidden>${ICON.chevR}</button><div class="pstrip" role="tablist" aria-label="Side panel tabs">` + panelSet().map(k => [k, PTABS_ALL[k]]).map(([k, lb]) => `<button role="tab" aria-selected="${S.panel === k}" data-t="${k}">${lb}</button>`).join("") + `</div><button class="pnav" id="pnavr" aria-label="Show more tabs" hidden>${ICON.chevR}</button><span class="sp"></span><button class="iconbtn" id="pclose" aria-label="${T('panel.close')}">${ICON.x}</button>`;
   $$("#ptabs [data-t]").forEach(b => b.onclick = () => togglePanel(b.dataset.t, true));
   $("#pclose").onclick = () => togglePanel(S.panel);
   { const st = $("#ptabs .pstrip"), on = $('[aria-selected="true"]', st);   // one row that scrolls: the open tab is brought into view, the wheel scrolls it sideways
@@ -3244,7 +3246,7 @@ function outputFiles() {
 }
 function fileIcon(p) { return ICON.files; }
 // The chat's folder as people know it: a chat with its own folder is named after the chat, not its id ("dab817694f87").
-function rootLabel() { const v = S.cur?.view; return v && v.scratch ? `${clip(v.title || "This chat", 36)} (this chat's own folder)` : projName(curRoot()); }
+function rootLabel() { const v = S.cur?.view; return v && v.scratch ? T("panel.own_folder", {chat: clip(v.title || T("panel.this_chat"), 36)}) : projName(curRoot()); }
 // The Progress tab is built once and then patched by key, so a step finishing changes one row, not the whole panel.
 function reconcile(parent, items, keyOf, make, update) {
   const have = new Map([...parent.children].map(el => [el.dataset.k, el]));
@@ -3266,18 +3268,18 @@ function progressUpdate() {
   if (!busy && !threadLog().slice(-12).some(e => e.type === "interrupted")) for (const it of pr.items) if (it.status === "pending" || it.status === "in_progress") it.status = "completed";   // the turn is over: no step stays unticked
   const icon = st => st === "completed" ? `<span class="pi ok">${ICON.check2}</span>` : st === "failed" ? `<span class="pi bad">${ICON.x}</span>` : st === "in_progress" ? `<span class="pi run"><span class="dot run"></span></span>` : `<span class="pi">${ICON.ring}</span>`;
   const hd = $("#pgState", body);
-  const stateHTML = busy ? `<span class="cwbusy">${v.state === "waiting" ? "Waiting for you" : "Working"}</span>` : v.state === "idle" && pr.items.length ? (threadLog().slice(-12).some(e => e.type === "interrupted") ? `<span class="cwstop">Stopped</span>` : `<span class="cwdone">Done</span>`) : "";
+  const stateHTML = busy ? `<span class="cwbusy">${v.state === "waiting" ? T("panel.waiting") : T("panel.working")}</span>` : v.state === "idle" && pr.items.length ? (threadLog().slice(-12).some(e => e.type === "interrupted") ? `<span class="cwstop">${T("panel.stopped")}</span>` : `<span class="cwdone">${T("panel.done")}</span>`) : "";
   if (hd._h !== stateHTML) { hd._h = stateHTML; hd.innerHTML = stateHTML; }
   const box = $("#pgSteps", body); let ol = $("ol", box);
   if (box.classList.contains("live") !== busy) box.classList.toggle("live", busy);
-  if (!pr.items.length) { ol?.remove(); setHTML(box, `<div class="pnote" style="padding:4px 0">${busy ? "Getting started..." : "No steps yet for this task."}</div>`); }
+  if (!pr.items.length) { ol?.remove(); setHTML(box, `<div class="pnote" style="padding:4px 0">${T(busy ? "panel.starting" : "panel.no_steps")}</div>`); }
   else {
     if (!ol) { box.innerHTML = ""; box._h = null; ol = document.createElement("ol"); ol.className = "stepl"; box.appendChild(ol); }
     reconcile(ol, pr.items, it => it.key, it => { const li = document.createElement("li"); li.className = it.status; li.innerHTML = `${icon(it.status)}<span class="stx"></span>`; $(".stx", li).textContent = it.text; li.dataset.st = it.status; return li; },
       (li, it) => { if (li.dataset.st !== it.status) { li.dataset.st = it.status; li.className = it.status; $(".pi", li).outerHTML = icon(it.status); } setTxt($(".stx", li), it.text); });   // .stx: a running icon has its own inner span
   }
   const fbox = $("#pgFiles", body); let ul = $("ul", fbox);
-  if (!outs.length) { ul?.remove(); setHTML(fbox, `<div class="pnote" style="padding:4px 0">Documents, sheets, decks and other files the task creates show up here.</div>`); }
+  if (!outs.length) { ul?.remove(); setHTML(fbox, `<div class="pnote" style="padding:4px 0">${T("panel.no_files")}</div>`); }
   else {
     if (!ul) { fbox.innerHTML = ""; fbox._h = null; ul = document.createElement("ul"); ul.className = "outs"; fbox.appendChild(ul); }
     reconcile(ul, outs, o => o.path, o => { const li = document.createElement("li"); li.innerHTML = `<button data-open="${esc(o.path)}" title="Open ${esc(o.path)}"><span class="fi">${fileIcon(o.path)}</span><span class="fp">${esc(o.path.split("/").pop())}${o.path.includes("/") ? `<small>${esc(o.path)}</small>` : ""}</span></button>`; $("button", li).onclick = () => openPreview(curRoot(), o.path); return li; }, () => {});
@@ -3290,10 +3292,10 @@ function panelProgress(body) {
   const users = threadLog().filter(e => e.type === "user");
   const skills = [...new Set(users.flatMap(u => (String(u.text).match(/\$[\w-]+/g) || [])))].filter(x => S.skills.some(k => "$" + k.name === x));
   body.innerHTML = `<div class="cw">
-    <section><h4>Progress <span id="pgState"></span></h4><div id="pgSteps"></div></section>
-    <section><h4>${chat ? "Files and outputs" : "Files made"}</h4><div id="pgFiles"></div></section>
-    <section><h4>${chat ? "Where it works" : "Context"}</h4><ul class="ctxl">
-      <li>${ICON.dir}<span><b>${esc(rootLabel())}</b><small title="${esc(curRoot())}">${esc(shortPath(curRoot()))}</small></span><button class="linkbtn" id="cwOpen" aria-label="Browse the project's files">Browse files</button></li>
+    <section><h4>${T("shell.progress")} <span id="pgState"></span></h4><div id="pgSteps"></div></section>
+    <section><h4>${chat ? T("panel.files_outputs") : "Files made"}</h4><div id="pgFiles"></div></section>
+    <section><h4>${chat ? T("panel.where") : "Context"}</h4><ul class="ctxl">
+      <li>${ICON.dir}<span><b>${esc(rootLabel())}</b><small title="${esc(curRoot())}">${esc(shortPath(curRoot()))}</small></span><button class="linkbtn" id="cwOpen">${T("panel.browse")}</button></li>
       ${chat ? "" : `<li>${ICON.cpu}<span><b id="pgHarness"></b><small id="pgModel"></small></span></li>
       <li>${ICON.plug}<span><b>Connectors</b><small id="cwConn">Loading...</small></span><button class="linkbtn" id="cwConnMgr">Manage</button></li>`}
       ${skills.length ? `<li>${ICON.skill}<span><b>Skills</b><small>${esc(skills.join(", "))}</small></span></li>` : ""}
@@ -3308,7 +3310,7 @@ function panelProgress(body) {
 function panelOutputs(body) {
   const outs = S.cur ? outputFiles() : [];
   const own = !!S.cur?.view?.scratch;
-  body.innerHTML = `<div class="pbar"><span class="chip" title="${esc(curRoot())}">${ICON.dir}${esc(rootLabel())}</span><span style="flex:1"></span><button class="btn" id="oOpen" aria-label="Show every file in the folder">Browse files</button></div>
+  body.innerHTML = `<div class="pbar"><span class="chip" title="${esc(curRoot())}">${ICON.dir}${esc(rootLabel())}</span><span style="flex:1"></span><button class="btn" id="oOpen" aria-label="Show every file in the folder">${T("panel.browse")}</button></div>
     ${own && outs.length ? `<div class="pnote" id="oCopyNote">These files are in this chat's own folder. A file you attached is a copy here: your original is unchanged. Use Download to keep one.</div>` : ""}
     ${outs.length ? `<ul class="outs" style="padding:12px">${outs.map(o => `<li><button data-open="${esc(o.path)}"><span class="fi">${fileIcon(o.path)}</span><span class="fp">${esc(o.path.split("/").pop())}${o.path.includes("/") ? `<small>${esc(o.path)}</small>` : ""}</span></button></li>`).join("")}</ul>` : `<div class="pnote">Files this chat makes or changes show here. Click one to preview it.</div>`}
     <div style="border-top:1px solid var(--line-2);flex:1;min-height:160px;display:flex;flex-direction:column"><div class="pnote" style="padding:8px 12px 0">All files in the folder</div><div style="flex:1;overflow:auto" id="tree"></div></div></div>`;

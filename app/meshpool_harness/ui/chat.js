@@ -174,7 +174,7 @@ function ev010(ev) {
   }
   if (ev.type === "turn_end") {
     sources010();
-    if (S.cur && S.cur.ready && !ev.synthetic && typeof announce === "function") announce("The reply is finished.");
+    if (S.cur && S.cur.ready && !ev.synthetic && typeof announce === "function") announce(T("chat.finished"));
     // the Plan tip: once, in a Code chat, after its first reply, and never again once it is dismissed or used
     if (S.mode === "code" && S.cur && S.cur.ready && !ev.synthetic && !(store("tips_off") || []).includes("plan"))
       insightCard010({id: "tip-plan", title: "Tip:", body: "for bigger changes, turn on Plan first in the plus menu. meshpool shows its plan before it edits anything.", action: {label: "Try it"},
@@ -372,8 +372,8 @@ function acts010(n, text, ei) {
   const w = document.createElement("span"); w.className = "racts010";
   // A turn that ended in an error, with no reply: Try again is the one useful action (nothing to copy, check or rate).
   let bad = false; for (let x = f.previousElementSibling; x && !x.classList.contains("msg-user"); x = x.previousElementSibling) if (x.matches(".note.bad")) bad = true;
-  if (bad && !text) w.innerHTML = `<button class="iconbtn" data-ra="retry" data-tip="Try again" data-tip-pos="above" aria-label="Try again">${ICON.refresh}</button>`;
-  else w.innerHTML = `<button class="iconbtn" data-ra="copy" data-tip="Copy reply" data-tip-pos="above" aria-label="Copy reply">${ICON.copy}</button><button class="iconbtn" data-ra="check" data-tip="Check this" data-tip-pos="above" aria-label="Check this: have an independent reviewer check the result">${ICON.check2}</button><button class="iconbtn" data-ra="retry" data-tip="Try again" data-tip-pos="above" aria-label="Try again">${ICON.refresh}</button><button class="iconbtn" data-ra="up" data-tip="Good reply" data-tip-pos="above" aria-label="Good reply" aria-pressed="false">${UP}</button><button class="iconbtn" data-ra="down" data-tip="Not good" data-tip-pos="above" aria-label="Not good" aria-pressed="false">${DOWN}</button>`;
+  if (bad && !text) w.innerHTML = `<button class="iconbtn" data-ra="retry" data-tip="${T("chat.try_again")}" data-tip-pos="above" aria-label="${T("chat.try_again")}">${ICON.refresh}</button>`;
+  else w.innerHTML = `<button class="iconbtn" data-ra="copy" data-tip="${T("chat.copy_reply")}" data-tip-pos="above" aria-label="${T("chat.copy_reply")}">${ICON.copy}</button><button class="iconbtn" data-ra="check" data-tip="${T("chat.check_this")}" data-tip-pos="above" aria-label="${T("chat.check_this_label")}">${ICON.check2}</button><button class="iconbtn" data-ra="retry" data-tip="${T("chat.try_again")}" data-tip-pos="above" aria-label="${T("chat.try_again")}">${ICON.refresh}</button><button class="iconbtn" data-ra="up" data-tip="${T("chat.good")}" data-tip-pos="above" aria-label="${T("chat.good")}" aria-pressed="false">${UP}</button><button class="iconbtn" data-ra="down" data-tip="${T("chat.not_good")}" data-tip-pos="above" aria-label="${T("chat.not_good")}" aria-pressed="false">${DOWN}</button>`;
   f.appendChild(w);
   const older = (S.cur?.view?.versions || {})[String(n)] || [];
   const body = S.cur?.lastAi;

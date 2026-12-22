@@ -138,7 +138,7 @@
   window.MeshYourWork = {
     render(container) {
       css();
-      container.innerHTML = `<div class="gal mw"><header class="gh"><h1>Recap</h1></header>
+      container.innerHTML = `<div class="gal mw"><header class="gh"><h1>${T("shell.recap")}</h1></header>
         <p class="mw-sub">A look back at your last months: what you worked on, how you used meshpool and what to try next. Private, on this computer.</p>
         <div class="gbar"><div class="gtabs" role="tablist">${RANGES.map(([n, l]) => `<button role="tab" data-mw-range="${n}" aria-selected="${n === state.range}">${l}</button>`).join("")}</div></div>
         <div id="mwBody"></div></div>`;

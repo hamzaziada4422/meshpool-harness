@@ -4,7 +4,7 @@
    virtualised past 150 so 1,000 facts stay smooth; every change has an Undo toast. */
 "use strict";
 
-PAGE_TITLE.memory = "What meshpool knows";
+PAGE_TITLE.memory = T("pages.memory");
 ICON.memory = ICON.brain;
 const MEM = {tab: "memory", q: "", cat: "", scope: "", kind: "", unused: false, d: null, hl: new Set(), editing: "", sel: "", drag: ""};
 const MEM_KIND = {stated: "You said it", learned: "Learned", noticed: "Noticed"};
@@ -168,7 +168,7 @@ async function pageMemory(redraw) {
   else if (tab === "history") body = await memHistoryHTML();
   else body = memReviewHTML(d);
   const off = !d.settings.memory_on ? `<div class="gbanner"><div><b>Memory is off</b><span>Nothing is read or saved.</span></div><button class="btn" id="memOn">Turn on</button></div>` : "";
-  shell0(`<header class="gh"><h1>${PAGE_TITLE.memory}</h1><button class="iconbtn gbtn" id="memMore" data-tip="Import and export" data-tip-pos="below" aria-label="Import and export">${ICON.more}</button><input type="file" id="memImpFile" accept=".md,.markdown,.txt,.json" hidden><button class="btn primary" id="memAdd">Add memory</button></header>
+  shell0(`<header class="gh"><h1>${PAGE_TITLE.memory}</h1><button class="iconbtn gbtn" id="memMore" data-tip="Import and export" data-tip-pos="below" aria-label="Import and export">${ICON.more}</button><input type="file" id="memImpFile" accept=".md,.markdown,.txt,.json" hidden><button class="btn primary" id="memAdd">${T("pages.add_memory")}</button></header>
     <div class="gbar mem-bar"><div class="gtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-mtab="${k}" aria-selected="${tab === k}">${esc(l)}</button>`).join("")}</div><span class="sp"></span>
       <div class="mem-search"><input id="memQ" placeholder="Search memory" aria-label="Search memory" value="${esc(MEM.q)}" autocomplete="off"></div></div>${off}<div class="mem-body">${body}</div>`);
   const q = $("#memQ"); if (focusQ) { q.focus({preventScroll: true}); q.setSelectionRange(caret, caret); }

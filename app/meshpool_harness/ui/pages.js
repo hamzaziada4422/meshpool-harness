@@ -2,7 +2,7 @@
    optional banner, then a grid of cards. Loaded before app.js; each page draws into #col when it is opened. */
 "use strict";
 
-const PAGE_TITLE = {projects: "Projects", artifacts: "Artifacts", scheduled: "Scheduled tasks", plugins: "Plugins", memory: "What meshpool knows", work: "Recap"};
+const PAGE_TITLE = {projects: T("shell.projects"), artifacts: T("pages.artifacts"), scheduled: T("pages.scheduled"), plugins: T("shell.plugins"), memory: T("pages.memory"), work: T("shell.recap")};
 function relDate(t) {
   t = Number(t) > 1e12 ? Number(t) / 1000 : Number(t); if (!t) return "";
   const d = Math.floor((Date.now() / 1000 - t) / 86400);
@@ -13,7 +13,7 @@ const G = {tab: {}, q: {}, sort: {projects: "recent"}, view: "", find: {}};
 function gHead(name, {tabs, tools = "", extra = ""}) {
   return `<header class="gh"><h1>${PAGE_TITLE[name]}</h1>${extra}</header>
     ${tabs && tabs.length > 1 || tools ? `<div class="gbar"><div class="gtabs" role="tablist">${(tabs && tabs.length > 1 ? tabs : []).map(([k, l]) => `<button role="tab" data-gtab="${k}" aria-selected="${(G.tab[name] || tabs[0][0]) === k}">${esc(l)}</button>`).join("")}</div><span class="sp"></span>${tools}</div>` : ""}
-    <div class="gfind" id="gfind" ${G.find[name] ? "" : "hidden"}><input id="gq" placeholder="Search ${PAGE_TITLE[name].toLowerCase()}" value="${esc(G.q[name] || "")}" aria-label="Search ${PAGE_TITLE[name].toLowerCase()}" autocomplete="off"></div>`;
+    <div class="gfind" id="gfind" ${G.find[name] ? "" : "hidden"}><input id="gq" placeholder="${T("pages.search_in", {page: PAGE_TITLE[name].toLowerCase()})}" value="${esc(G.q[name] || "")}" aria-label="${T("pages.search_in", {page: PAGE_TITLE[name].toLowerCase()})}" autocomplete="off"></div>`;
 }
 const gBtn = (id, ic, tip, on) => `<button class="iconbtn gbtn ${on ? "on" : ""}" id="${id}" data-tip="${tip}" data-tip-pos="below" aria-label="${tip}">${ICON[ic]}</button>`;
 function bindHead(name, redraw) {
@@ -40,7 +40,7 @@ function pageProjects() {
   const body = cards ? `<div class="ggrid c2">${cards}</div>` : `<div class="gempty"><b>${q ? "No projects match." : "No projects yet."}</b><span>${q ? "Try fewer words." : "A project keeps related chats together, with its own instructions, files and memory."}</span></div>`;
   const keep = $("#gq") && document.activeElement === $("#gq");
   if (!$(".gal .gcards")) {
-    shell0(gHead("projects", {tabs: [["all", "All projects"]], tools: `${S.pj.length ? gBtn("gSearch", "search", "Search", G.find.projects) + gBtn("gSort", "sort", "Sort") : ""}<button class="btn primary" id="gNew">New project</button>`}) + `<div class="gcards" id="gcards"></div>`);
+    shell0(gHead("projects", {tabs: [["all", "All projects"]], tools: `${S.pj.length ? gBtn("gSearch", "search", "Search", G.find.projects) + gBtn("gSort", "sort", "Sort") : ""}<button class="btn primary" id="gNew">${T("pages.new_project")}</button>`}) + `<div class="gcards" id="gcards"></div>`);
     $("#gNew").onclick = () => newProjectFlow();
     if ($("#gSort")) $("#gSort").onclick = e => ctxMenu({type: "click", currentTarget: e.currentTarget}, [["recent", "Recent activity"], ["name", "Name"]].map(([k, l]) => ({label: l, checked: G.sort.projects === k ? true : undefined, fn: () => { G.sort.projects = k; pageProjects(); }})));
     bindHead("projects", pageProjects);
@@ -63,7 +63,7 @@ async function pageArtifacts() {
   G.view = G.view || store("art_view") || "grid";
   if (!G.art) { shell0(`<header class="gh"><h1>${T('pages.artifacts')}</h1></header><div class="gskel">${Array(6).fill(`<div class="gcard sk"><div class="gth"></div><div class="gm"></div></div>`).join("")}</div>`); }
   let d;
-  try { d = G.art = await api("/api/hub/artifacts"); } catch (e) { return shell0(`<header class="gh"><h1>Artifacts</h1></header><div class="gempty"><b>Could not load artifacts.</b><span>${esc(e.message)}</span></div>`); }
+  try { d = G.art = await api("/api/hub/artifacts"); } catch (e) { return shell0(`<header class="gh"><h1>${T('pages.artifacts')}</h1></header><div class="gempty"><b>Could not load artifacts.</b><span>${esc(e.message)}</span></div>`); }
   if (S.view !== "page" || S.page !== "artifacts") return;
   const draw = () => {
     const tab = G.tab.artifacts || "all", q = (G.q.artifacts || "").toLowerCase();
@@ -151,7 +151,7 @@ async function taskSave(v, id) {
 }
 async function pageScheduled() {
   let d;
-  try { d = await api("/api/hub/scheduled"); } catch (e) { return shell0(`<header class="gh"><h1>Scheduled tasks</h1></header><div class="gempty"><b>Could not load tasks.</b><span>${esc(e.message)}</span></div>`); }
+  try { d = await api("/api/hub/scheduled"); } catch (e) { return shell0(`<header class="gh"><h1>${PAGE_TITLE.scheduled}</h1></header><div class="gempty"><b>Could not load tasks.</b><span>${esc(e.message)}</span></div>`); }
   if (S.view !== "page" || S.page !== "scheduled") return;
   const draw = () => {
     const tab = G.tab.scheduled || "yours", q = (G.q.scheduled || "").toLowerCase();
@@ -159,7 +159,7 @@ async function pageScheduled() {
     const card = t => gcard(t.id, `<div class="gt"><b>${esc(t.name)}</b>${t.unread ? `<i class="bdot" aria-label="Unread result"></i>` : ""}<p class="clip2">${esc(t.prompt)}</p><small class="st ${t.enabled ? "on" : ""}">${esc(t.status)} · ${esc(t.schedule)}</small>${t.error ? `<small class="st bad">Could not start: ${esc(t.error)}</small>` : ""}${t.invalid ? `<small class="st bad">${esc(t.invalid)}</small>` : ""}${t.skipped ? `<small>Skipped a run: ${esc(t.skipped)}</small>` : ""}${t.running ? `<small>Running now</small>` : ""}</div>${t.project ? `<span class="gchip">${ICON.stack}${esc(t.project)}</span>` : ""}<button class="iconbtn more" data-tk="${esc(t.id)}" aria-label="Options for ${esc(t.name)}">${ICON.more}</button>`, "task");
     const tpl = (t, i) => gcard("t" + i, `<div class="gt"><b>${esc(t.name)}</b><p class="clip2">${esc(t.prompt)}</p><small>${esc(WHENS.find(w => w[0] === t.when)?.[1] || "")}${t.time ? " at " + t.time : ""}</small></div>`, "task tpl");
     const body = tab === "templates" ? `<div class="ggrid c2">${d.templates.map(tpl).join("")}</div>` : tasks.length ? `<div class="ggrid c2">${tasks.map(card).join("")}</div>` : `<div class="gempty"><b>${q ? "No tasks match." : "No scheduled tasks yet."}</b><span>${q ? "Try fewer words." : "Have meshpool do something for you on a schedule: a daily briefing, a weekly recap, a repository check."}</span></div>`;
-    shell0(gHead("scheduled", {tabs: [["yours", "Yours"], ["templates", "Templates"]], tools: `${d.tasks.length ? gBtn("gSearch", "search", "Search", G.find.scheduled) : ""}<button class="btn primary split" id="tkNew">New task<span class="sd">${ICON.chev}</span></button>`}) + (d.problem ? `<div class="gempty"><b>Your scheduled tasks could not be read.</b><span>${esc(d.problem)}</span><button class="btn" id="tkReset">Start fresh</button></div>` : "") + `<div id="gtk">${body}</div>`);
+    shell0(gHead("scheduled", {tabs: [["yours", "Yours"], ["templates", "Templates"]], tools: `${d.tasks.length ? gBtn("gSearch", "search", "Search", G.find.scheduled) : ""}<button class="btn primary split" id="tkNew">${T("pages.new_task")}<span class="sd">${ICON.chev}</span></button>`}) + (d.problem ? `<div class="gempty"><b>Your scheduled tasks could not be read.</b><span>${esc(d.problem)}</span><button class="btn" id="tkReset">Start fresh</button></div>` : "") + `<div id="gtk">${body}</div>`);
     $("#tkReset")?.addEventListener("click", async () => { try { await post("/api/assistant", {action: "tasks_reset"}); pageScheduled(); } catch (err) { toast(err.message); } });
     bindHead("scheduled", () => draw());
     const add = async preset => { const v = await taskDialog(preset); if (v && await taskSave(v)) { await loadAccount(); pageScheduled(); } };

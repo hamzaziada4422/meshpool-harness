@@ -612,6 +612,7 @@ select:not([multiple]):not([size]):disabled{cursor:default;opacity:.55}
 
 /* ---------- right to left (MH_UI_LANG=ar): the sidebar, composer and message bubbles. Not every page is mirrored yet. ---------- */
 html[dir="rtl"] body{direction:rtl}
+html[dir="rtl"] select:not([multiple]):not([size]){padding-inline:12px 32px;background-position:left 12px center}
 html[dir="rtl"] .app.noside .side,html[dir="rtl"] .app.autoside .side{transform:translateX(100%)}
 html[dir="rtl"] .composer textarea,html[dir="rtl"] .composer-wrap{text-align:start}
 /* Settings folds (another model service, key header) use the app's chevron, not the browser's triangle (UI audit, Dec 2026). */

@@ -6,22 +6,22 @@
 "use strict";
 // Navigation: [page, label, icon, [the sections it holds]]. A page with several sections gets tabs under the header.
 const SET_NAV = [
-  [["account", "Account and models", "user", ["profile", "general", "models", "billing", "usage"]],
-   ["appearance", "Appearance", "palette", ["appearance", "notify"]],
-   ["personal", "Memory and instructions", "brain", ["personal", "styles", "import"]],
+  [["account", T("set.account"), "user", ["profile", "general", "models", "billing", "usage"]],
+   ["appearance", T("set.appearance"), "palette", ["appearance", "notify"]],
+   ["personal", T("set.memory"), "brain", ["personal", "styles", "import"]],
    // One home for each (U-S5, U-N1): the sidebar's Plugins page shows what you have and can add, this page sets each
    // kind up.
-   ["plugins", "Connectors and tools", "plug", ["connectors", "skills", "plugins", "mcp", "office", "web", "library"]],
-   ["permissions", "Permissions and privacy", "lock", ["permissions", "data"]]],
+   ["plugins", T("set.tools"), "plug", ["connectors", "skills", "plugins", "mcp", "office", "web", "library"]],
+   ["permissions", T("set.permissions_privacy"), "lock", ["permissions", "data"]]],
 ];
 // Pages for the few who need them sit under "Advanced", closed until someone opens it or searches for them. Scheduled
 // tasks has one page, the sidebar's; its entry here opens it.
-const SET_ADV = [["agents", "Agents", "cpu", ["harnesses"]], ["caps", "Features", "tool", ["caps", "suggest"]],
-  ["code", "Code", "codebr", ["terminal", "advanced"]], ["company", "Company and brand", "stack", ["company"]],
-  ["scheduled", "Scheduled tasks", "clock", ["scheduled"]]];
+const SET_ADV = [["agents", T("set.agents"), "cpu", ["harnesses"]], ["caps", T("set.caps"), "tool", ["caps", "suggest"]],
+  ["code", T("set.code"), "codebr", ["terminal", "advanced"]], ["company", T("set.company"), "stack", ["company"]],
+  ["scheduled", T("set.scheduled"), "clock", ["scheduled"]]];
 // Old addresses (#settings/privacy, #settings/models) still open the page that holds them now.
 const SET_ALIAS = {privacy: "permissions", models: "account", billing: "account", usage: "account", notify: "appearance"};
-const SET_ABOUT = ["about", "About and updates", "help", ["about"]];
+const SET_ABOUT = ["about", T("set.about"), "help", ["about"]];
 const SET_GROUPS = [...SET_NAV.flat(), ...SET_ADV, SET_ABOUT].map(([k, lb, , subs]) => [k, lb, subs]);       // kept for company.js and old callers
 // What each page holds, in the words people search with: Search matched page names only, so "folder", "approval" or
 // "ask before" found nothing and "ask" found Scheduled tasks (UX audit 0.0.18). A query matches when each of its words
@@ -53,13 +53,11 @@ const SET_WORDS = {permissions: "permission permissions folder folders allow ask
   suggest: "suggestion suggestions next steps",
   profile: "profile name account",
   privacy: "data delete export history incognito"};
-const SET_NAMES = {profile: "Profile", appearance: "Appearance", notify: "Notifications", suggest: "Suggestions", caps: "Features", personal: "Instructions and memory", styles: "Styles", web: "Web search",
-  connectors: "Directory", skills: "Skills", plugins: "Plugin bundles", mcp: "Custom tools", general: T('signin.account'), models: "Models", harnesses: "Agents",
-  usage: "Usage", billing: "Plan and billing", permissions: "Permissions", data: "Your data", import: "Import chats",
-  about: "About and updates", library: "Slide library", scheduled: "Scheduled tasks", terminal: "Terminal command", advanced: "More options", office: "Office apps"};
+const SET_NAMES = Object.fromEntries(["profile", "appearance", "notify", "suggest", "caps", "personal", "styles", "web", "connectors", "skills", "plugins", "mcp", "general", "models", "harnesses", "usage", "billing", "permissions", "data", "import", "about", "library", "scheduled", "terminal", "advanced", "office"].map(k => [k, T(k === "general" ? "signin.account" : k === "harnesses" ? "set.agents" : "set." + k)]));
 // company.js adds "Company and brand" to this list, as it did before.
 const SECTIONS = Object.entries(SET_NAMES);
-const setWords = k => (setName(k) + " " + (SET_WORDS[k] || "")).toLowerCase();
+// found by its name in either language and by the words above
+const setWords = k => (setName(k) + " " + (MP_STRINGS.en["set." + k] || "") + " " + (SET_WORDS[k] || "")).toLowerCase();
 const setMatch = (hay, q) => q.split(/\s+/).filter(Boolean).every(w => (" " + hay).includes(" " + w));
 const setName = k => SET_NAMES[k] || (SECTIONS.find(x => x[0] === k) || [])[1] || k;
 
@@ -85,7 +83,7 @@ function openSettings(sec = "profile") {
   const g0 = groupOfSection(sec);
   const sc = document.createElement("div"); sc.className = "scrim";
   const item = ([k, lb, ic, subs]) => `<button data-g="${k}" data-first="${subs[0]}" data-l="${esc((lb + " " + subs.map(setName).join(" ") + " " + (SET_WORDS[k] || "")).toLowerCase())}" aria-current="${k === g0[0] ? "page" : "false"}">${ICON[ic] || ""}<span>${lb}</span></button>`;
-  sc.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Settings"><header class="mhead2"><h2 id="mtitle">Settings</h2><button class="iconbtn mx" aria-label="Close settings">${ICON.x}</button></header>
+  sc.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${T("shell.settings")}"><header class="mhead2"><h2 id="mtitle">${T("shell.settings")}</h2><button class="iconbtn mx" aria-label="${T("set.close")}">${ICON.x}</button></header>
     <nav class="mnav" aria-label="${T('settings.settings_sections')}"><label class="msearch">${ICON.search}<input id="mnavq" placeholder="${T('composer.search')}" aria-label="${T('settings.search_settings')}" autocomplete="off" spellcheck="false"></label>
       ${SET_NAV.map(grp => `<div class="mgrp">${grp.map(item).join("")}</div>`).join("")}
       <details class="mgrp madv" id="madv" ${SET_ADV.some(a => a[0] === g0[0]) ? "open" : ""}><summary>${T('composer.advanced')}<span class="mch">${ICON.chev}</span></summary>${SET_ADV.map(item).join("")}</details>
