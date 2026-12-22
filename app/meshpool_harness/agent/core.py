@@ -4856,7 +4856,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self._stop = True
         try:                                             # builds of this chat running in the background end too
             fn = getattr(getattr(self, "mcp", None), "stop_chat", None)
-            if fn:
+            if fn and not getattr(self, "keep_builds", False):     # (not the user's Stop: the chat closes)
                 fn()
         except Exception as _e:  # noqa: BLE001 - Stop never fails
             swallowed(_e, "agent.core.stop")

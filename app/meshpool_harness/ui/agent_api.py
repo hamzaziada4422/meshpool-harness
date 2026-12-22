@@ -4483,9 +4483,23 @@ class Session:
                 "events": evs, "total": since + len(raw) if since <= n else n,
                 "mcp": self.mcp.status() if self.mcp else None, "trust": _trust_note(self.workdir)}
 
+    def quitting(self):
+        """meshpool closes: said on disk before anything ends, so the next start goes on from the finished steps of a
+        build, or says why there is no file."""
+        from meshpool_harness.agent import office_jobs as OJ
+        self.quits = True
+        if self.agent:
+            self.agent.quits = True
+        OJ.mark_quit([self.id])
+
     def close(self, end_terminals: bool = True):
         """The chat is closed: it stops, and its MCP servers, its agent and the shells and commands it ran in the
-        Terminal panel end. end_terminals=False: only this copy of a chat that stays open is dropped."""
+        Terminal panel end. end_terminals=False: only this copy of a chat that stays open is dropped. A deck or
+        workbook it still builds is stopped only when the chat is deleted; quits (set by quitting()) ends it as quit."""
+        if getattr(self, "quits", False):
+            self.quitting()                           # again: what it started since
+        if hasattr(self.agent, "stop"):
+            self.agent.keep_builds = not getattr(self, "deleted", False)
         self._closed = True                           # an MCP start still running closes its servers when it finishes
         self._goal_hold(False)                        # goal.json keeps the goal; reopening the chat picks it up
         self.stop()
@@ -5017,6 +5031,8 @@ def get(sid: str, no_mcp: bool = False) -> Session:
         else:
             try:                                 # a build that failed while the chat was closed
                 from meshpool_harness import job_notices as JN
+                from meshpool_harness.agent import office_jobs as OJ
+                OJ.settle(sid)
                 _say_failed_builds(s, JN.pending(sid))
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.agent_api.get.notices")
@@ -5703,6 +5719,12 @@ def close_all():
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "ui.agent_api.close_all")
     with LOCK:
+        for s in list(LIVE.values()):             # every chat first: closing one can take long
+            try:
+                if hasattr(s, "quitting"):
+                    s.quitting()
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.close_all")
         for s in list(LIVE.values()):
             try:
                 s.close()

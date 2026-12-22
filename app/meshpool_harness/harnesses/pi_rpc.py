@@ -1068,7 +1068,8 @@ class PiAgent:
         self._stop = True
         self._stop_t = time.time()
         from meshpool_harness.harnesses.acp import stamp_stop
-        stamp_stop(self.id)                           # sub-agents in this chat's Meshpool MCP servers stop too
+        if not getattr(self, "keep_builds", False):   # (not the user's Stop: the chat closes)
+            stamp_stop(self.id)                       # sub-agents and builds in this chat's MCP servers stop too
         if self._p and self._p.poll() is None:
             try:
                 self._write({"type": "abort"})
@@ -1101,6 +1102,8 @@ class PiAgent:
         if not p:
             return
         _kill_tree(p)                                 # commands it started must not outlive the thread
+        from meshpool_harness.harnesses.acp import take_builds
+        take_builds(self)
         try:
             p.stdin.close()
         except Exception as _e:  # noqa: BLE001

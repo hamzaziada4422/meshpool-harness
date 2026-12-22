@@ -565,6 +565,21 @@ def earlier_context(events: list, limit: int = EARLIER_CHARS, turns: int = EARLI
             + "\n".join(reversed(out)) + "\n\n[The user's new message follows.]\n\n")
 
 
+def take_builds(agent) -> None:
+    """The deck or workbook an outside agent's office server still built when it was ended goes on in meshpool itself
+    (another agent took over the chat). Not when meshpool closes, nor for a deleted chat."""
+    if getattr(agent, "quits", False) or getattr(agent, "deleted", False):
+        return
+    try:
+        from meshpool_harness.agent import office_jobs as OJ
+        end = time.monotonic() + 3
+        while OJ.unfinished(agent.id) and time.monotonic() < end:      # the killed server is gone a moment later
+            time.sleep(0.05)
+        OJ.settle(agent.id)
+    except Exception as _e:  # noqa: BLE001 - closing never fails
+        swallowed(_e, "harnesses.acp.take_builds")
+
+
 class ACPAgent:
     """One ACP agent process serving one Meshpool session."""
     turn_bill = None           # what the last turn cost, from the ledger (core/usage.py absorb_bill)
@@ -849,6 +864,7 @@ class ACPAgent:
         """End the harness process (and what it started); the next message restarts it and reloads the session."""
         sid = self.acp_session
         _kill_tree(self._p)
+        take_builds(self)
         if sid:
             self.loaded_from, self.acp_session = sid, None
 
@@ -1822,7 +1838,8 @@ class ACPAgent:
     def stop(self):
         self._stop = True
         self._stop_t = time.time()
-        stamp_stop(self.id)                              # sub-agents in this chat's Meshpool MCP servers stop too
+        if not getattr(self, "keep_builds", False):      # (not the user's Stop: the chat closes)
+            stamp_stop(self.id)                          # sub-agents and builds in this chat's MCP servers stop too
         if self.acp_session and self._p and self._p.poll() is None:
             try:
                 self._write({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": self.acp_session}})
@@ -1852,6 +1869,7 @@ class ACPAgent:
         if not p:
             return
         _kill_tree(p)                                 # commands it started must not outlive the thread
+        take_builds(self)
         try:
             p.stdin.close()
         except Exception as _e:
