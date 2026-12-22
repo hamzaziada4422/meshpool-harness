@@ -2096,7 +2096,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     try:                                                       # a page that is still only a title after the repair passes is cut, and the reply says so
         from engines.forge import codedeck as _CDK
         from pptx import Presentation as _P4
-        _bad = [n for n in _CDK.empty_pages(Path(str(pptx))) if n < len(_P4(str(pptx)).slides)]
+        _bad = [n for n in _CDK.bare_pages(Path(str(pptx))) if n < len(_P4(str(pptx)).slides)]
         if _bad:
             _pr = _P4(str(pptx))
             _lst = _pr.slides._sldIdLst

@@ -830,6 +830,23 @@ def empty_pages(pptx: Path) -> list[int]:
     return out
 
 
+_FURNITURE = ("ov_Logo", "Firm", "Source", "Footnotes", "Subtitle", "ov_SectionNo", "ov_Tracker")
+
+
+def bare_pages(pptx: Path) -> list[int]:
+    """The empty_pages that carry nothing at all under the title but a footer or a source line. Only these may be cut from
+    a finished deck: a short page ("12 releases", two cards of two words) is what the user asked for, not an empty one."""
+    from pptx import Presentation as _P
+    slides = list(_P(str(pptx)).slides)
+    out = []
+    for i in empty_pages(pptx):
+        body = [sh for sh in slides[i - 1].shapes if sh.name not in _FURNITURE
+                and not (sh.is_placeholder and "TITLE" in str(sh.placeholder_format.type))]
+        if not any((sh.has_text_frame and sh.text_frame.text.strip()) or sh.shape_type == 6 for sh in body):
+            out.append(i)
+    return out
+
+
 def _empty_pass(chat, system, user, outline, canon, pptx: Path, script: Path, out_dir: Path, issues: list, log, facts=None) -> list:
     """Empty pages are repaired by name, whatever else is still open: up to two passes that rewrite only those pages, each with
     its title, its facts and the reason (MADS ds4: 3 of 6 pages shipped title-only after the repair rounds ran out)."""
