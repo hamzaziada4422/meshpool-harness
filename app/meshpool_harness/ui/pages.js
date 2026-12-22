@@ -11,8 +11,8 @@ function relDate(t) {
 }
 const G = {tab: {}, q: {}, sort: {projects: "recent"}, view: "", find: {}};
 function gHead(name, {tabs, tools = "", extra = ""}) {
-  return `<header class="gh"><h1>${PAGE_TITLE[name]}</h1>${extra}</header>
-    ${tabs && tabs.length > 1 || tools ? `<div class="gbar"><div class="gtabs" role="tablist">${(tabs && tabs.length > 1 ? tabs : []).map(([k, l]) => `<button role="tab" data-gtab="${k}" aria-selected="${(G.tab[name] || tabs[0][0]) === k}">${esc(l)}</button>`).join("")}</div><span class="sp"></span>${tools}</div>` : ""}
+  return `<header class="gh"><h1>${PAGE_TITLE[name]}</h1>${extra}${tools}</header>
+    ${tabs && tabs.length > 1 ? `<div class="gbar"><div class="gtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-gtab="${k}" aria-selected="${(G.tab[name] || tabs[0][0]) === k}">${esc(l)}</button>`).join("")}</div></div>` : ""}
     <div class="gfind" id="gfind" ${G.find[name] ? "" : "hidden"}><input id="gq" placeholder="${T("pages.search_in", {page: PAGE_TITLE[name].toLowerCase()})}" value="${esc(G.q[name] || "")}" aria-label="${T("pages.search_in", {page: PAGE_TITLE[name].toLowerCase()})}" autocomplete="off"></div>`;
 }
 const gBtn = (id, ic, tip, on) => `<button class="iconbtn gbtn ${on ? "on" : ""}" id="${id}" data-tip="${tip}" data-tip-pos="below" aria-label="${tip}">${ICON[ic]}</button>`;
@@ -236,8 +236,8 @@ async function pagePlugins() {
       if ((G.plg.problems || []).length) parts.push(`<div class="res bad" id="plSkBad" role="status">${skillProblemsHtml(G.plg.problems)}</div>`);
       parts.push(head(`Skills <span class="gcount">${skOn} on</span>`, `<button class="linkbtn" id="plNewSkill">Create or import ${ICON.chevR}</button>`) + (sks.length ? `<ul class="plist">${skShown.map(srow).join("")}</ul>${sks.length > skShown.length ? `<button class="linkbtn" id="plAll">Show all ${sks.length}</button>` : ""}` : `<div class="gempty"><b>No skills match.</b></div>`));
     }
-    shell0(`<header class="gh"><h1>${T('shell.plugins')}</h1><button class="iconbtn" id="plMore" aria-label="More" aria-haspopup="menu">${ICON.more}</button></header>
-      <div class="gbar"><label class="gsearch">${ICON.search}<input id="gq" placeholder="Search plugins" value="${esc(G.q.plugins || "")}" aria-label="Search plugins" autocomplete="off"></label><div class="gtabs pills" role="tablist">${[["all", "All"], ["bundles", "Bundles"], ["connectors", "Connectors"], ["skills", "Skills"]].map(([k, l]) => `<button role="tab" data-gtab="${k}" aria-selected="${tab === k}">${l}</button>`).join("")}</div><button class="btn split" id="plAdd">Add<span class="sd">${ICON.chev}</span></button></div>
+    shell0(`<header class="gh"><h1>${T('shell.plugins')}</h1><button class="iconbtn gbtn" id="plMore" aria-label="More" aria-haspopup="menu">${ICON.more}</button><button class="btn primary split" id="plAdd">Add<span class="sd">${ICON.chev}</span></button></header>
+      <div class="gbar"><label class="gsearch">${ICON.search}<input id="gq" placeholder="Search plugins" value="${esc(G.q.plugins || "")}" aria-label="Search plugins" autocomplete="off"></label><div class="gtabs pills" role="tablist">${[["all", "All"], ["bundles", "Bundles"], ["connectors", "Connectors"], ["skills", "Skills"]].map(([k, l]) => `<button role="tab" data-gtab="${k}" aria-selected="${tab === k}">${l}</button>`).join("")}</div></div>
       ${parts.join("")}`);
     const refresh = () => { G.plg = null; return pagePlugins(); };
     $("#plMoreAll")?.addEventListener("click", () => { G.plgMoreAll = true; draw(); });

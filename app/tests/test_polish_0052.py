@@ -51,3 +51,18 @@ def test_the_cost_line_starts_with_a_capital(page):  # noqa: F811
     line = page.evaluate("""() => { S.today = {cost: 0.02, calls: 2, unpriced_calls: 0}; S.cur = {id: "x", view: {id: "x", title: "A"}, log: []};
       const d = document.createElement("div"); d.innerHTML = spendLine(); return d.textContent; }""")
     assert line.startswith("Today"), line
+
+
+def test_every_page_keeps_its_main_button_in_one_place(page):  # noqa: F811
+    """The button that makes something new sat in three different places; the sidebar's last icon stood in mid row."""
+    at = {}
+    for name, sel in (("projects", "#gNew"), ("scheduled", "#tkNew"), ("memory", "#memAdd"), ("plugins", "#plAdd")):
+        page.evaluate("n => goPage(n)", name)
+        page.wait_for_selector(".gh " + sel, timeout=20000)
+        page.wait_for_timeout(300)
+        at[name] = page.evaluate("""s => { const b = document.querySelector(s).getBoundingClientRect(), h = document.querySelector('.gh h1').getBoundingClientRect();
+            return [Math.round(b.right), Math.round(b.top + b.height / 2), Math.round(h.left), Math.round(h.top)]; }""", sel)
+    first = at["projects"]
+    assert all(abs(x - y) <= 1 for v in at.values() for x, y in zip(v, first)), at
+    foot = page.evaluate("() => { const b = document.querySelector('#footBtn').getBoundingClientRect(), s = document.querySelector('.side-foot').getBoundingClientRect(); return [b.width, s.right - b.right]; }")
+    assert foot[0] <= 40 and foot[1] <= 16, foot

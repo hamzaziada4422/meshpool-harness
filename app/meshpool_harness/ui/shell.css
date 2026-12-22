@@ -104,7 +104,7 @@
 .av{width:24px;height:24px;border-radius:50%;background:var(--pool);color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center;flex:none}
 .an{font-weight:500;white-space:nowrap}.ap{color:var(--ink-3);font-size:var(--fs-s);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
 .ap:empty{display:none}.side-foot .acct .an{flex:1}.ap.warn{flex:none;margin-inline-end:4px;color:var(--warn-ink,var(--ink));background:color-mix(in srgb,var(--warn) 18%,transparent);border-radius:999px;padding:2px 8px;font-size:var(--fs-xs,12px);font-weight:500}
-.side-foot .iconbtn{color:var(--ink-2)}
+.side-foot .iconbtn{color:var(--ink-2);flex:none;justify-content:center}
 .side-foot .kdot{position:absolute;inset-inline-end:12px;top:10px}
 .kdot{width:7px;height:7px;border-radius:50%;background:var(--warn)}
 .kdot.ok{display:none}
@@ -279,7 +279,7 @@
 
 /* ---------- gallery pages ---------- */
 .gal{max-width:960px;margin:0 auto;padding:36px 32px 48px}
-.gh{display:flex;align-items:center;gap:8px;margin-bottom:16px}
+.gh{display:flex;align-items:center;gap:8px;margin-bottom:16px;min-height:40px}.gh .btn,.gh .iconbtn{flex:none}
 .gh h1{font:500 var(--fs-2xl)/1.15 var(--display);letter-spacing:0;margin:0;flex:1}
 .gbar{display:flex;align-items:center;gap:8px;margin-bottom:16px;min-height:36px}.gbar .sp{flex:1}
 .gtabs{display:flex;gap:4px}
