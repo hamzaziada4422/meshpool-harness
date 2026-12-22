@@ -75,9 +75,9 @@
 .th .tt small.tf{display:block;font-size:var(--fs-xs);color:var(--ink-3);line-height:1.2}
 .th .pi{display:inline-grid;color:var(--ink-2);flex:none}.th .pi svg{width:16px;height:16px}
 .th .pi.bolt{margin-inline-end:-4px;color:var(--ink-3)}.th .pi.bolt svg{width:16px;height:16px}
-.th.pr .pi{margin-inline-start:-2px;margin-inline-end:-2px;padding:2px}
+.th.pr .pi{margin-inline-end:4px}      /* the icon and the name line up with New, Search and the rows above */
 .th.pr .tt{font-weight:400}
-.threads.sub .th{padding-inline-start:36px}
+.threads.sub .th{padding-inline-start:40px}
 .vall{padding:8px 12px 8px 36px;font-size:var(--fs-m);color:var(--ink-3);border-radius:var(--r-m);cursor:pointer}.vall:hover{color:var(--ink);background:var(--hover)}.vall.none{cursor:default}.vall.none:hover{background:none;color:var(--ink-3)}
 .th .end{flex:none;display:flex;align-items:center;gap:8px;position:static;width:auto;min-width:0;justify-content:flex-end}
 .th .end .more{position:absolute;inset-inline-end:4px;opacity:0;pointer-events:none;background:var(--hover);transition:opacity var(--t-hover) var(--ease)}
@@ -217,7 +217,7 @@
 .ctx .mi:is(:hover,:focus,.sel,[aria-checked="true"]) :is(small,kbd){color:var(--ink-2)}
 .ctx.acctmenu{min-width:260px}
 .opt{border-radius:var(--r-m);min-height:36px}
-.pop .grp{padding:8px 12px 4px}
+.pop .grp{padding:8px 8px 4px}
 .listpop{padding:0}
 .lp{display:flex;flex-direction:column;min-height:0;max-height:min(420px,70vh)}
 .lp-s{display:flex;align-items:center;gap:8px;padding:12px;border-bottom:1px solid var(--line-2);color:var(--ink-3)}
@@ -296,6 +296,7 @@
 .btn.primary:hover{filter:none;background:var(--ink-2);border-color:var(--ink-2)}
 .btn{border-radius:var(--r-m);box-shadow:none;padding:8px 16px;font-size:var(--fs-m);min-height:32px}
 .btn.split{display:inline-flex;align-items:center;gap:8px}.btn.split .sd{display:inline-grid;opacity:.8}
+.gbanner>.iconbtn{margin-block:-6px;margin-inline-end:-8px}
 .gbanner{display:flex;align-items:flex-start;gap:12px;padding:20px;border-radius:var(--r-l);background:var(--side);margin-bottom:24px}
 .gbanner>div{flex:1;display:flex;flex-direction:column;gap:4px}.gbanner b{font-weight:500}.gbanner span{color:var(--ink-2);font-size:var(--fs-m)}
 .gsub{font-size:var(--fs-s);font-weight:400;color:var(--ink-3);margin:0 0 8px}
@@ -631,7 +632,7 @@
 @media (max-width:1100px){.pv-type{display:none}}
 .gcard.art .gm small.gwhere{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* the chat's name is what gets shorter: an ellipsis on the whole line replaced a long name, being one button, altogether */
-.gcard.art .gm small.gfrom{display:flex;gap:4px;white-space:nowrap}
+.gcard.art .gm small.gfrom{display:flex;align-items:baseline;gap:4px;white-space:nowrap}
 .gfrom .linkbtn{padding:0;font-size:inherit;display:block;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--ink-2)}.gfrom .linkbtn:hover{color:var(--ink);text-decoration:underline}
 
 /* Dropdowns (native select): one look everywhere, the same thin chevron as the menus (in the muted ink of each theme),
