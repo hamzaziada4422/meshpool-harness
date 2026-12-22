@@ -40,7 +40,7 @@ packaged app's own copy: a source checkout has none, and the suites then say so 
 | 30 | Nothing jumps or flickers: layout stays still while a task runs and settles in one step on every click; scroll, menus and typing survive live updates | all | `jitter.js` |
 | 31 | Update from inside the app: the update bar appears, Update now installs, restarts and comes back on the new version | n/a | `update_flow.sh` |
 | 53 | Every page and Settings tab at four window sizes, the sidebar and a very long chat: nothing scrolls sideways, every scroller reaches its end, no page stays on Loading, no errors | all | `scroll_audit.js` (Chromium, and WebKit for the Mac app's window) |
-| 54 | Smoothness on heavy data with the processor slowed 4 times: opening chats, pages, menus and Settings, typing, scrolling, sending. First response, longest block, lost frames, layout shift, text that jumps while scrolling | `smooth_audit.js` |
+| 54 | Smoothness on heavy data with the processor slowed 4 times: opening chats, pages, menus and Settings, typing, scrolling, sending. First response, longest block, lost frames, layout shift, text that jumps while scrolling | n/a | `smooth_audit.js` |
 | 32 | Real tasks on the real model (paid, about $1): code fixes, a web page, Word, Excel, PowerPoint, PDF, editing a contract, invoices to Excel, letters | Code, Work, Hermes, Auto | `practical/practical.py` |
 | 35 | Upgrade from 0.0.9: old memory becomes facts, the old files are backed up, nothing is lost | all | `journeys_010.js` (upgrade app), `app/tests/test_memory_v3.py` |
 | 36 | Memory page: browse, search, edit inline, pin, change scope, archive with Undo, restore from history | n/a | `journeys_010.js`, `shots_memory.js`, `app/tests/test_memory_api.py` |
