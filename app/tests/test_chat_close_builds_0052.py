@@ -202,6 +202,32 @@ def test_a_build_goes_on_when_the_chat_moves_to_another_agent_or_its_agent_hung(
     assert (home / "runs.txt").read_text() == ("-1" if steps else "--")
 
 
+@pytest.mark.parametrize("swept", [True, False])
+@pytest.mark.parametrize("cls", [acp.ACPAgent, pi_rpc.PiAgent])
+def test_stop_with_an_outside_agent_ends_its_build_as_stopped(home, swept, cls):
+    """Stop ends what the agent started in this turn (swept), or leaves a build of an earlier turn to its server."""
+    a = _outside(home, 0, cls)
+    a.acp_session, a._write = None, lambda m: None
+    try:
+        a.stop()
+        if swept:
+            OJ._kill_pid_tree(_rec(home)["job_pid"])
+        assert _wait(lambda: _rec(home)["done"], 20), "it runs on after Stop"
+        assert _rec(home)["stopped"] and (home / "runs.txt").read_text() == "-"
+    finally:
+        a.deleted = True
+        a.close()
+
+
+def test_a_build_stopped_just_before_its_agent_ended_is_not_taken_over(home):
+    a = _outside(home, 0)
+    acp.stamp_stop("chat-c")
+    a.close()
+    OJ.settle("chat-c")
+    time.sleep(3)
+    assert (home / "runs.txt").read_text() == "-" and OJ.JOBS == {} and JN.pending("chat-c") == []
+
+
 def test_a_deleted_chats_build_is_not_taken_over(home):
     a = _outside(home, 0)
     a.deleted = True

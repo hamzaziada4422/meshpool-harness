@@ -200,7 +200,14 @@ def stop_scope(scope: str) -> int:
 
 
 def scope_stopped(j: dict) -> bool:
-    return _STOP_AT.get(str(j.get("scope") or ""), 0.0) >= float(j.get("started") or 0) > 0
+    """Stop was pressed in the build's chat after it started. The office server of an outside agent (Codex, Pi) serves
+    one chat and is not told: the chat's Stop stamp says it (harnesses.acp.stamp_stop, beside its office-jobs)."""
+    at = _STOP_AT.get(str(j.get("scope") or ""), 0.0)
+    try:
+        at = max(at, float((scratch_root(j.get("scope", "")).parent / "stop").read_text(encoding="utf-8").strip() or 0))
+    except (OSError, ValueError):
+        pass                                    # never stopped
+    return at >= float(j.get("started") or 0) > 0
 
 
 def _release_slot() -> None:
@@ -1576,6 +1583,9 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
             j["exit_why"] = HB.read_exit(j["out"]).get("why", "")
             _read_output(j)
             if not j.get("result"):
+                if scope_stopped(j):        # Stop in an outside agent ends the engine itself, before this loop saw it
+                    j["result"], j["stopped"], j["stderr"], j["exit_why"] = {}, True, "Stopped.", "stopped"
+                    return
                 if _quitting(j) and CP.has_journal(j["out"]) and int(j.get("resumes") or 0) < RESUMES:
                     left = True             # its finished steps are kept: the next start goes on from them
                     return
