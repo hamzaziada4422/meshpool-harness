@@ -155,6 +155,24 @@ def trace_to(out, kind: str, **kw) -> None:
         pass
 
 
+def since_start(out, kind: str) -> list[dict]:
+    """The trace lines of one kind from the engine's last run."""
+    rows: list[dict] = []
+    try:
+        for ln in (Path(out) / TRACE).read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                r = json.loads(ln)
+            except ValueError:
+                continue
+            if r.get("kind") == "start":
+                rows = []
+            elif r.get("kind") == kind:
+                rows.append(r)
+    except OSError:
+        pass
+    return rows
+
+
 def read(out) -> dict:
     try:
         return json.loads((Path(out) / HEARTBEAT).read_text(encoding="utf-8"))

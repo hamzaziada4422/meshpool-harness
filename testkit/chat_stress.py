@@ -76,7 +76,8 @@ def main() -> None:
         for ctl in ("cpu", "memory"):
             Path(f"/sys/fs/cgroup/{ctl}/{a.cgroup}/tasks").write_text(str(os.getpid()))
     out = Path(a.out or tempfile.mkdtemp(prefix="chat-stress-"))
-    os.environ["MESHPOOL_HOME"] = str(out / "home")
+    os.environ.update(MESHPOOL_HOME=str(out / "home"), MESHPOOL_BASE_URL="http://127.0.0.1:9/v1",
+                      MESHPOOL_API_KEY="none")                     # never a model call
     os.chdir(str(APP))
     from meshpool_harness import heartbeat as HB
     from meshpool_harness import job_notices as JN

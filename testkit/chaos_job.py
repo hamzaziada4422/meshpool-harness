@@ -13,7 +13,8 @@ doc:  each round writes a Word report (python-docx: headings, a table, paragraph
 data: each round loads a generated dataset with pandas, fits a trend and draws two charts (matplotlib, Agg), as an
       analysis step does.
 Every round also stands in for the model calls a real build makes (heartbeat.call_start/call_end around a short wait),
-so the job's pulse (heartbeat.py) looks like a real engine's. CHAOS_HANG_ROUND=k makes the first run (not a resumed
+so the job's pulse (heartbeat.py) looks like a real engine's. No model is ever called: the workbook's own model steps are
+off and the endpoint is a closed port, whatever the computer is set up with. CHAOS_HANG_ROUND=k makes the first run (not a resumed
 one) wait forever on a model call at round k: the runner's watch must end it and resume it.
 Like the real engine it starts with office_jobs.guard_from_env (it ends at its deadline or when its starter is gone) and
 prints its result as JSON on its last line: the files in steps[-1].artifacts, and what each round met on its way."""
@@ -30,6 +31,9 @@ from pathlib import Path
 APP = Path(__file__).resolve().parents[1] / "app"
 sys.path.insert(0, str(APP))
 os.chdir(str(APP))
+# build_dcf asks a model for its assumptions when one can be reached: these runs made billed calls (Dec 2026)
+os.environ.update(MESHPOOL_BASE_URL="http://127.0.0.1:9/v1", MESHPOOL_API_KEY="none", MH_VALUATION_ANALYST="0",
+                  MH_VALUATION_SEGMENTS="0", MH_VALUATION_REVIEW="0")
 
 
 def _deck_round(out: Path, i: int) -> str:
@@ -142,13 +146,16 @@ def main(argv: list[str]) -> int:
         except Exception as e:  # noqa: BLE001 - a round that fails is recorded; the build goes on as the engine does
             log.append({"round": i, "ok": False, "s": round(time.time() - t, 1),
                         "detail": f"{type(e).__name__}: {e}"[:400], "where": traceback.format_exc()[-600:]})
-        cp.put(f"round:{i}", log[-1])
+        if log[-1]["ok"]:                              # a failed round is not a finished step: a second run does it again
+            cp.put(f"round:{i}", log[-1])
         time.sleep(random.uniform(0.2, 1.0))
     final = out / {"deck": "Board_update.pptx", "dcf": "Oriental_Weavers_DCF.xlsx", "doc": "Quarterly_review.docx",
                    "data": "sales_trend.png"}[kind]
     ok = final.is_file()
+    why = "" if ok else next((r["detail"] for r in reversed(log) if not r.get("ok")), "")
     print(json.dumps({"status": "ok" if ok else "failed", "kind": kind, "seconds": round(time.time() - t0, 1),
-                      "rounds": log, "steps": [{"artifacts": [str(final)] if ok else []}]}), flush=True)
+                      "rounds": log, "steps": [{"ok": ok, "artifacts": [str(final)] if ok else [], "reason": why}]}),
+          flush=True)
     return 0 if ok else 1
 
 

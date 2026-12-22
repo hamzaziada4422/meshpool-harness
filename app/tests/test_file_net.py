@@ -42,6 +42,8 @@ def test_the_reply_is_saved_as_the_files_asked_for(tmp_path):
 
 class Stub:
     _file_net = AA.Session._file_net
+    _failed_jobs = AA.Session._failed_jobs             # this chat's builds that ended without a file (0.0.52)
+    id = "chat-file-net-stub"
 
     def __init__(self, folder, said, reply, wrote=()):
         self.lock = threading.Lock()
@@ -80,6 +82,13 @@ def test_a_deck_is_never_faked_from_a_reply(tmp_path):
     assert s._file_net(0) is None
     assert not list(tmp_path.glob("*.pptx"))
     assert any(e.get("type") == "error" and "No deck was saved" in e["text"] for e in s.out)
+
+
+def test_a_build_that_failed_says_why_itself_with_no_second_line(tmp_path):
+    s = Stub(tmp_path, FN.WRITE_NEXT, REPLY)
+    s._file_net_ask, s._file_net_since = "build a deck on Q3", time.time()
+    s._failed_jobs = lambda: [{"job": "a", "engine": "slides", "error": "The deck could not be finished."}]
+    assert s._file_net(0) is None and not [e for e in s.out if e.get("type") == "error"]
 
 
 def test_a_line_about_the_file_is_never_saved_as_the_file(tmp_path):

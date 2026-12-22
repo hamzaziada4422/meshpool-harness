@@ -212,6 +212,12 @@ def _sink(p: Path):
 def record(component: str, code: str, step: str = "", exc: BaseException | None = None, msg: str = "",
            recovered: bool | None = None, action: str = "") -> dict | None:
     """Add one incident. Returns the line written (None when the log is off). Never raises."""
+    if component == "libreoffice":          # in an engine job: its runner reads why a build has no file (office_jobs)
+        try:
+            from meshpool_harness import heartbeat as HB
+            HB.trace("libreoffice", code=code, recovered=recovered, msg=scrub(msg or str(exc or ""))[:300])
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "incidents.record.trace")
     try:
         p = path()
         if p is None:

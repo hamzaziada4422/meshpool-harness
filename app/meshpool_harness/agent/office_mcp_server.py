@@ -757,6 +757,8 @@ def _ended_text(job_id: str, rec: dict) -> tuple[str, bool]:
         return (f"Job {job_id} finished" + (f" and made {', '.join(Path(x).name for x in gone)}" if gone else "")
                 + ", but that file is no longer where it was saved (it was moved, renamed or deleted since). Ask the "
                 "user where it is before building it again."), False
+    if o.get("error") and rec.get("retried"):
+        return OJ.failed_text(str(o["error"])), True
     why = str(o.get("reason") or "").strip()
     said = str(o.get("answer") or "").strip()
     return (f"Job {job_id} ended without making the file." + (f" Why: {why}." if why else "")

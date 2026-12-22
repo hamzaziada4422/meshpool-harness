@@ -2971,6 +2971,8 @@ class Session:
         # then the agent gets one short turn to research the open inputs and rebuild (dcf_net.fill_next)
         again = again or guard(self._file_net, ev0)  # a file asked for and none saved: once more, then meshpool saves it
         again = again or guard(self._bypass_go, ev0)    # Bypass: a turn that stops to ask for a go-ahead carries on
+        if not again:
+            guard(self._job_failed, ev0)             # a deck or workbook build that ended without its file says so
         guard(self._finish_values)                   # before the checkpoint closes: the write is booked to this turn
         guard(self._turn_finish)
         with _ACTIVE_LOCK:
@@ -3127,10 +3129,43 @@ class Session:
         if saved:
             self.emit({"type": "status", "text": f"The agent did not save the file, so meshpool saved its reply as "
                                                  f"{names}."})
-        if left and not inside:
+        if left and not inside and not self._failed_jobs():     # a build that failed is said by _job_failed, with why
             self.emit({"type": "error", "text": f"No {' or '.join(left)} was saved for this request. Send it again, "
                                                 "or switch the model or agent and send it again."})
         return None
+
+    def _failed_jobs(self) -> list[dict]:
+        """This chat's builds that ended without a file since its message was sent, the save-it-now turn included."""
+        from meshpool_harness import file_net as FN
+        from meshpool_harness.agent import office_jobs as OJ
+        with self.lock:
+            said = next((str(e.get("text") or "") for e in reversed(self.events) if e.get("type") == "user"), "")
+        since = float(getattr(self, "t_turn", 0) or 0)
+        if said.startswith(FN.WRITE_NEXT):
+            since = min(since, float(getattr(self, "_file_net_since", since)))
+        return OJ.failed_jobs(self.id, since - 1)
+
+    def _job_failed(self, ev0: int) -> None:
+        """A build of this turn ended without its file: the chat says so and why, whatever the reply says (0.0.52).
+        Not when the turn got such a file after all, when it was stopped, or when the reply asks the user something."""
+        from meshpool_harness import file_net as FN
+        if getattr(self.agent, "_stop", False) or self._stop_req:
+            return
+        with self.lock:
+            evs = list(self.events[ev0:])
+            shown = {e.get("job") for e in self.events if e.get("type") == "error" and e.get("job")}
+        out = _turn_outcome(evs)
+        if out["interrupted"] or out["error"] or FN.asks_back(out["reply"]):
+            return
+        got = {Path(str(f.get("name") or f.get("path") or "")).suffix.lower()
+               for e in evs if e.get("type") == "files" for f in e.get("files") or []}
+        got |= {Path(w).suffix.lower() for w in (self.cp.turn_written() if self.cp else None) or []}
+        kind = {"slides": "presentation", "sheets": "spreadsheet"}
+        rows = [r for r in self._failed_jobs() if not got & set(FN.KINDS.get(kind.get(r["engine"], ""), ()))]
+        last = {r["engine"]: r for r in rows}             # one line per kind of file: the last try
+        for r in last.values():
+            if r["job"] not in shown:
+                self.emit({"type": "error", "text": r["error"], "job": r["job"]})
 
     def _bypass_go(self, ev0: int):
         """Bypass permissions means nothing waits for the user: a turn that ends asking "shall I go ahead?" or for a
@@ -5664,6 +5699,11 @@ def _notice_watch() -> None:
                         _notify(f"Your {what} is ready", names or "It is in your folder.")
                     else:
                         _notify(f"Your {what} was not finished", (r.get("text") or "Open the chat to see why.")[:200])
+                        if s is not None and "could not be finished" in str(r.get("text")):   # and in the open chat
+                            with s.lock:
+                                said = any(e.get("type") == "error" and e.get("job") == r["jid"] for e in s.events)
+                            if not said:
+                                s.emit({"type": "error", "text": r["text"], "job": r["jid"]})
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.agent_api.notice_watch")
 

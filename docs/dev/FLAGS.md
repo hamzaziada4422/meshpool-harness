@@ -319,8 +319,8 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_LO_PYTHON` | empty | `lo_session.py` | Path of the Python that drives LibreOffice, tried before the ones found next to it. |
 | `MH_LO_REAP` |  | `ui/server.py` | LibreOffice a crashed or killed meshpool left running |
 | `MH_LO_RECYCLE_MB` |  | `lo_session.py`, `lo_shared.py` | A kept LibreOffice grows with every document it opens (soak, Dec 2026: 1.0-1.5 GB after a few dozen conversions, against 200-650 MB for a fresh one) until... |
-| `MH_LO_RESIDENT` | empty | `lo_session.py` | 1 keeps one LibreOffice session running between conversions, 0 never. Unset: on for Linux only. |
-| `MH_LO_SHARED` | empty | `lo_shared.py` | 0: each process uses its own LibreOffice again, instead of one LibreOffice shared by every meshpool process on this computer. |
+| `MH_LO_RESIDENT` | empty | `agent/office_jobs.py`, `lo_session.py` | 1 keeps one LibreOffice session running between conversions, 0 never. Unset: on for Linux only. |
+| `MH_LO_SHARED` | empty | `agent/office_jobs.py`, `lo_shared.py` | 0: each process uses its own LibreOffice again, instead of one LibreOffice shared by every meshpool process on this computer. |
 | `MH_LO_SHARED_DIR` |  | `lo_shared.py` | The folder for the shared LibreOffice's profile and lock. Tests give each run a folder of its own. |
 | `MH_LO_SLOTS` | `0` | `lo_run.py` | LibreOffice runs at once on this computer (0: by memory) |
 | `MH_LO_TRACE` | empty | `lo_run.py` | A file path: every LibreOffice start adds one JSON line naming its role and caller, to count launches (testkit/lo_launches.py). Off unless set. |
