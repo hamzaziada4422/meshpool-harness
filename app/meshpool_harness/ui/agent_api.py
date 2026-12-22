@@ -1305,9 +1305,11 @@ class Session:
             DL.mark_new(good, self.__dict__.get("_fs_mark"), self.__dict__.get("_turn_t0"), self.attachments_dir())
             reply = "\n".join(e.get("text") or "" for e in turn if e.get("type") == "assistant" and not e.get("has_tools"))
             asked = "\n".join(str(e.get("text") or "") for e in turn if e.get("type") == "user")
-            bad = DL.still_broken(bad, turn, root, good, reply, asked)
+            t0 = float(self.__dict__.get("_turn_t0") or 0)
+            before = {str(f.get("name") or "").lower() for e in evs[:start] if e.get("type") == "files" for f in e.get("files") or []}
+            bad = DL.still_broken(bad, turn, root, good, reply, asked, t0)
             told = {Path(str(b["path"])).name.lower() for b in bad}              # each file is named once
-            missing = [m for m in DL.claims_missing(reply, root, good, asked) if Path(m).name.lower() not in told]
+            missing = [m for m in DL.claims_missing(reply, root, good, asked, t0, before) if Path(m).name.lower() not in told]
             try:                                     # owner, Dec 2026: no firm name or logo the user did not ask for, on
                 from engines.forge import brand_guard as _BG     # every deck and Word file, from any agent
                 said = "\n".join(str(e.get("text") or "") for e in evs if e.get("type") == "user")

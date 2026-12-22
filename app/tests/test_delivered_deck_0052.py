@@ -4,6 +4,7 @@ nothing to open." The office check line also named a rule by its code, "(P20)".
 
 A working name ("deck.pptx") is not a lost file when a file of its kind was delivered. A second file that was promised
 and never made still is, and with nothing delivered both lines still show."""
+import os
 import re
 import sys
 import threading
@@ -109,13 +110,13 @@ def test_with_nothing_delivered_the_working_name_is_reported(tmp_path):
 
 
 # ------------------------------------------------------------------------------- the whole turn, as the server sends it
-def _turn(tmp_path, monkeypatch, steps, reply, made=(), ask=ASK, mark=None, t0=None):
+def _turn(tmp_path, monkeypatch, steps, reply, made=(), ask=ASK, mark=None, t0=None, earlier=()):
     """One finished turn through Session._deliver_files, and the agent's own check of its reply. (files event, note)"""
     from meshpool_harness.ui import agent_api as A
     s = object.__new__(A.Session)
     s.lock, s.workdir, s._fs_mark = threading.RLock(), str(tmp_path), mark or {}
     s._turn_t0 = t0 or time.time()
-    s.events = [{"type": "user", "text": ask}, *steps, {"type": "assistant", "text": reply}]
+    s.events = [{"type": "user", "text": "hi"}, *earlier, {"type": "user", "text": ask}, *steps, {"type": "assistant", "text": reply}]
     for m in made:
         _office(tmp_path / m)
     sent = []
@@ -152,6 +153,37 @@ def test_a_named_file_a_step_said_it_saved_and_that_is_gone_is_reported(tmp_path
     ev = _turn(tmp_path, monkeypatch, _ran("python make.py", "Saved carbon_cycle.pptx") + _ran("ls; mv notes.txt old.txt"),
                f"Created {MADE}.", [MADE])
     assert [b["path"] for b in ev["broken"]] == ["carbon_cycle.pptx"], ev
+
+
+def _old(p, days=30):
+    """An old file: written and put there long before the turn (its other time cannot be set, so the turn is later)."""
+    p.parent.mkdir(parents=True, exist_ok=True)
+    _office(p)
+    os.utime(p, (time.time() - days * 86400,) * 2)
+    return time.time() + 5
+
+
+@pytest.mark.parametrize("where", ["home/Downloads", "home/Desktop", "p/archive"])
+def test_an_old_file_of_the_same_name_does_not_hide_a_lost_one(tmp_path, monkeypatch, where):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    root = tmp_path / "p"
+    root.mkdir()
+    t0 = _old(tmp_path / where / "q3_report.docx")
+    ev = _turn(root, monkeypatch, _ran("python mk.py", "Saved q3_report.docx"), "Your report is ready.",
+               ask="write a word report", mark=DL.snapshot(root), t0=t0)
+    assert ev and [b["path"] for b in ev["broken"]] == ["q3_report.docx"], ev
+
+
+def test_a_claim_is_not_made_good_by_an_old_download_but_by_one_of_this_chat(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    root, f = tmp_path / "p", tmp_path / "home" / "Downloads" / "q3_report.docx"
+    root.mkdir()
+    t0 = _old(f)
+    say = "I saved q3_report.docx to your Downloads."
+    assert _turn(root, monkeypatch, [], say, mark=DL.snapshot(root), t0=t0)["missing"] == ["q3_report.docx"]
+    before = [{"type": "files", "files": [{"name": f.name, "abs": str(f), "inside": False}]}]      # an earlier turn's
+    assert _turn(root, monkeypatch, [], say, mark=DL.snapshot(root), t0=t0, earlier=before) is None
+    assert _turn(root, monkeypatch, [], say, mark=DL.snapshot(root)) is None                      # saved in this turn
 
 
 def test_a_damaged_working_file_is_reported_even_next_to_a_delivered_deck(tmp_path, monkeypatch):

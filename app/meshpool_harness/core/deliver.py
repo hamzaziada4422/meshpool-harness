@@ -235,9 +235,12 @@ def _walk_names(root: Path, cap: int = 6000):
             yield Path(dp) / f
 
 
-def _exists_somewhere(name: str, root: Path, known: set) -> bool:
+def _exists_somewhere(name: str, root: Path, known: set, since: float = 0.0, earlier=(),
+                      inside_since: float = 0.0) -> bool:
     """Is a file with this name or path on disk where a person would look: as given, in the folder (any depth), in
-    Downloads or Desktop, or already verified this turn."""
+    Downloads or Desktop, or already verified this turn. An old file of the same name in Downloads or on the Desktop is
+    not it: one there counts when it was put there since `since`, or when this chat delivered it before (`earlier`, the
+    names). inside_since: the same for a copy elsewhere in the folder."""
     base = Path(name.replace("\\", "/")).name.lower()
     if base in known:
         return True
@@ -250,13 +253,13 @@ def _exists_somewhere(name: str, root: Path, known: set) -> bool:
     home = Path.home()
     for d in (home / "Downloads", home / "Desktop"):
         try:
-            if (d / base).is_file():
+            if (d / base).is_file() and (not since or base in earlier or fresh(d / base, since)):
                 return True
         except OSError:
             pass
     try:
         for f in _walk_names(root):
-            if f.name.lower() == base and f.stat().st_size > 0:
+            if f.name.lower() == base and f.stat().st_size > 0 and (not inside_since or fresh(f, inside_since)):
                 return True
     except OSError:
         pass
@@ -288,12 +291,13 @@ def _internal(name: str) -> bool:
                 or _office_temp(name))
 
 
-def claims_missing(reply: str, root, made: list[dict], asked: str = "") -> list[str]:
+def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: float = 0.0, earlier=()) -> list[str]:
     """Names the reply presents as made that are nowhere on disk. `made`: this turn's verified files; `asked`: the
     person's message this turn (a .txt or .json is checked only when it asked for one). A bare name with spaces
     ("Q3 Priorities - Team Meeting (2).pptx" in bold) is matched by its tail ("2).pptx"), so the words before it are
     tried too: the stress run "vague" was sent back twice for a deck that was on disk. A working name ("deck.pptx")
-    that a delivered file of the same kind stands for is not missing (_without_drafts)."""
+    that a delivered file of the same kind stands for is not missing (_without_drafts). `since`: when the turn began;
+    `earlier`: names of the files this chat delivered before it (_exists_somewhere)."""
     root = Path(root)
     known = {str(m.get("name", "")).lower() for m in made}
     try:
@@ -301,7 +305,7 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "") -> list[
         for nm, longer in _claims(reply):
             if _internal(nm) or (Path(nm).suffix.lower() in _WORKING_EXT and not _asked_for(nm, asked)):
                 continue
-            if _exists_somewhere(nm, root, known) or any(_exists_somewhere(c, root, known) for c in longer):
+            if any(_exists_somewhere(c, root, known, since, earlier) for c in (nm, *longer)):
                 continue
             shown = nm if _balanced(nm) else _named(nm, longer)
             if shown.lower() not in {x.lower() for x in out}:
@@ -450,20 +454,22 @@ def _without_drafts(missing: list, reply: str, made: list[dict], asked: str) -> 
 _MOVED = re.compile(r"\b(?:mv|move|move-item|ren|rename|rename-item|rm|del|remove|remove-item|unlink|replace)\b", re.I)
 
 
-def still_broken(bad: list[dict], evs, root, made: list[dict], reply: str, asked: str = "") -> list[dict]:
+def still_broken(bad: list[dict], evs, root, made: list[dict], reply: str, asked: str = "",
+                 since: float = 0.0) -> list[dict]:
     """The rows of verified()'s `bad` the person should hear about. A file that is there but empty or damaged always is.
-    One a step said it wrote and that does not exist now is not when it is elsewhere in the folder (a script ran in a
-    subfolder), when a step moved or deleted it, or when it is a working name a delivered file stands for. Never
-    raises."""
+    One a step said it wrote and that does not exist now is not when it was put elsewhere since the turn began
+    (`since`; a script ran in a subfolder), when a step moved or deleted it, or when it is a working name a delivered
+    file stands for. Never raises."""
     try:
-        root, known = Path(root), {str(m.get("name", "")).lower() for m in made}
+        root, known = Path(root), {str(m.get("name", "")).lower() for m in made if m.get("new", True)}
         steps = [part.lower() for e in evs if e.get("type") == "tool_start"
                  for part in re.split(r"&&|[;|\n]", str(e.get("summary") or "")) if _MOVED.search(part)]
         out, gone = [], []
         for b in bad:
             if b.get("why") != "it does not exist":
                 out.append(b)
-            elif not _exists_somewhere(str(b["path"]), root, known) and not any(_base(b["path"]) in s for s in steps):
+            elif not (_exists_somewhere(str(b["path"]), root, known, since, inside_since=since)
+                      or any(_base(b["path"]) in s for s in steps)):
                 gone.append(b)
         keep = _without_drafts([str(b["path"]) for b in gone], reply, made, asked)
         return out + [b for b in gone if str(b["path"]) in keep]
