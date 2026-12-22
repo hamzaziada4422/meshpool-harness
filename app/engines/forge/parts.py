@@ -765,12 +765,35 @@ def _text_blocks(part, color=TC.TEXT_1, lead_size=None, size=None):
     return bl
 
 
+def _bands(ctx, sl, n, part, bullets, box, i) -> bool:
+    """Two to five short points beside a tall photo or pie, each on a light band, down to the foot of the picture: as a
+    list they ended half way down it."""
+    x, y, w, h = box
+    lead = _txt(part.get("lead") or part.get("title") or "")
+    if part.get("text") or not 2 <= len(bullets) <= 5 or any(int(b.get("level", 0) or 0) for b in bullets):
+        return False
+    rows = ([(lead, part.get("prov"), True)] if lead else []) + [(_txt(b), b.get("prov"), False) for b in bullets]
+    y, h = y + 0.1, h - 0.1
+    rh = (h - 0.1 * (len(rows) - 1)) / len(rows)
+    z = next((z for z in (20, 18, 16, 15, 14) if all(R._need([{"text": t, "size": z, "bold": b}], w - 0.6) <= rh - 0.2
+                                                     for t, _, b in rows)), None)
+    if z is None:
+        return False
+    for j, (t, prov, bold) in enumerate(rows):
+        band = R._fill(sl, x, y + j * (rh + 0.1), w, rh, TC.TEXT_2 if bold else TC.BACKGROUND_2, f"ov_TextBand{i}_{j + 1}")
+        _in_shape(band, [{"text": t, "size": z, "bold": bold, "color": TC.BACKGROUND_1 if bold else TC.TEXT_1,
+                          "numbers": not bold, "prov": prov}], ctx, n, (0.25, 0.05, 0.25, 0.05), MSO_ANCHOR.MIDDLE)
+    return True
+
+
 def p_text(ctx, sl, n, part, box, look, i, s, card):
     x, y, w, h = box
     bl = _text_blocks(part)
     if not bl:
         return
     bullets = [b if isinstance(b, dict) else {"text": str(b)} for b in part.get("bullets") or []]
+    if part.get("_bands") and _bands(ctx, sl, n, part, bullets, box, i):
+        return
     if (card is None and R.POINTS["on"] and not part.get("text") and 2 <= len(bullets) <= 4 and h >= 2.4
             and not any(int(b.get("level", 0) or 0) for b in bullets)):
         lead = _txt(part.get("lead") or part.get("title") or "")   # a tall column of points: designed points (icon
@@ -1087,6 +1110,8 @@ def _row_points(u, z):
 def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step", count=True):
     x, y, w, _h = box
     z, rh, lw, cols = plan["size"], plan["rh"], plan["lw"], plan["cols"]
+    if not any(u["bullets"] or u.get("foot") or u.get("figure") for u in units):
+        return _named_rows(ctx, sl, n, units, box, rh, hl, name, count)
     for j, u in enumerate(units):
         cy = y + j * (rh + ROW_GAP)
         band = R._fill(sl, x + lw, cy, w - lw, rh, TC.BACKGROUND_2, f"ov_{name}Band{j + 1}")
@@ -1114,6 +1139,26 @@ def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step", count=Tru
         if u.get("foot"):
             R._write(R._box(sl, x + w - plan["ow"], cy, plan["ow"] - 0.2, rh, f"When{j + 1}", MSO_ANCHOR.MIDDLE),
                      [{"text": u["foot"], "size": min(z, 16), "bold": True, "numbers": False, "color": TC.TEXT_2}], ctx, n)
+
+
+def _named_rows(ctx, sl, n, units, box, rh, hl, name, count) -> None:
+    """Rows that have a name and nothing more: the number (or the date) in the dark block, the name on the field. A dark
+    block with the name beside an empty field looked like a page somebody forgot to finish."""
+    x, y, w, _h = box
+    z = next((z for z in (30, 28, 26, 24, 22, 20, 18) if all(R._need([{"text": u["head"], "size": z, "bold": True}], w - 3.6)
+                                                             <= rh - 0.2 for u in units)), 16)
+    marks = [u.get("when") or (f"{j + 1:02d}" if count else "") for j, u in enumerate(units)]
+    bw = min(3.0, max([0.12] + [R._need_w(m, z, True) + 0.7 for m in marks if m]))
+    for j, (u, m) in enumerate(zip(units, marks)):
+        cy = y + j * (rh + ROW_GAP)
+        band = R._fill(sl, x + bw, cy, w - bw, rh, TC.BACKGROUND_2, f"ov_{name}Band{j + 1}")
+        block = _shape(sl, MSO_SHAPE.RECTANGLE, x, cy, bw, rh, f"ov_{name}{j + 1}",
+                       fill=TC.ACCENT_1 if hl == j else TC.TEXT_2)
+        if m:
+            _in_shape(block, [{"text": m, "size": z, "bold": True, "heading": True, "numbers": False, "color": TC.BACKGROUND_1,
+                               "align": PP_ALIGN.CENTER}], ctx, n, (0.05, 0.05, 0.05, 0.05), MSO_ANCHOR.MIDDLE)
+        _in_shape(band, [{"text": u["head"], "size": z, "bold": True, "heading": True, "numbers": False, "color": TC.TEXT_1,
+                          "prov": u.get("prov")}], ctx, n, (0.4, 0.05, 0.3, 0.05), MSO_ANCHOR.MIDDLE)
 
 
 def _statement(ctx, sl, n, box, big, words, name, prov=None) -> bool:
@@ -2640,9 +2685,9 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
     if any(p.get("type") == "image" or _round_part(p) for p in parts) and lay != "halves_v" and LAYOUTS[lay] <= k:   # a photo beside its words is the point of
         got = _compose_one(parts, lay, look, top, bottom)   # the page: a few words never stack it into a strip
         if got[1] <= 0.01:
-            return [(j, b, dict(p, _spread=True, _bump=5)) if p.get("type") == "text" and any(map(_round_part, parts))
+            return [(j, b, dict(p, _spread=True, _bump=5, _bands=True)) if p.get("type") == "text"
                     and measure(dict(p, _bump=5), b[2], look)[1] < 0.7 * b[3] else (j, b, p) for j, b, p in got[0]]
-            # few words beside a tall pie: larger, and spread down its height
+            # few words beside a tall pie or photo: larger, and spread down its height
     for cand in [lay] + [c for c in ALTERNATIVES.get(k, []) if c != lay]:
         if LAYOUTS[cand] > k:
             continue

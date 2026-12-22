@@ -57,6 +57,9 @@ PAGES = {
         {"lead": a, "bullets": [b]} for a, b in (("Revenue grew 9.2% to $214M", "Parcel volumes rose 11% while price held"),
                                                  ("EBITDA reached $31.4M against a plan of $29.3M", "Lower cost offset wage inflation"),
                                                  ("The Halden contract is up for renewal", "It is worth $38M a year"))]},
+    "names only": {"archetype": "closing", "title": "Lunch at one", "steps": [{"action": "Pick a table"}, {"action": "Meet someone new"}]},
+    "lone chart": {"archetype": "column_trend", "title": "Bugs fell", "chart": {
+        "kind": "column", "unit": "bugs", "categories": ["2025", "2026"], "series": [{"name": "Bugs", "values": [80, 41]}]}},
     "closing": {"archetype": "closing", "title": "Tell us your start date by 15 January", "steps": [
         {"action": "Choose a start date", "detail": "Any week in January or February", "when": "15 January 2027"},
         {"action": "Book the training", "detail": "One morning, before opening hours", "when": "31 January 2027"}]},
@@ -151,3 +154,58 @@ def test_the_type_scale_keeps_the_sizes_that_shrink_the_text_least():
     c = Counter({12: 90, 13: 30, 14: 20, 20: 12})
     assert TS._least_shrink(c, {12}, 1) == {20}
     assert TS._least_shrink(c, {12}, 3) == {13, 14, 20}
+
+
+def _add(sl, name, x, y, w, h, text="", fill=False):
+    from pptx.util import Inches
+    sh = sl.shapes.add_shape(1, *(Inches(v) for v in (x, y, w, h)))
+    sh.name = name
+    sh.fill.solid() if fill else sh.fill.background()
+    if text:
+        sh.text_frame.text = text
+    return sh
+
+
+def test_the_reading_order_never_puts_words_or_icons_behind_their_field():
+    prs = Presentation()
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    _add(sl, "field", 1, 2.03, 4, 1, fill=True)
+    _add(sl, "words", 1, 2.0, 4, 1, "Ten-year contract")
+    _add(sl, "panel", 6, 2.5, 3, 3, fill=True)
+    _add(sl, "card", 6.2, 2.45, 2.5, 2, fill=True)
+    _add(sl, "icon", 6.4, 2.4, 0.5, 0.5, fill=True)
+    _add(sl, "first", 1, 1.0, 4, 0.5, "Read first")
+    R._reading_order(prs)
+    names = [sh.name for sh in sl.shapes]
+    assert names[0] == "first"
+    assert names.index("field") < names.index("words") and names.index("panel") < names.index("card") < names.index("icon")
+
+
+def test_a_box_keeps_the_room_of_the_icon_above_its_words():
+    """The box was cut to the height of its words alone, so "01" was printed over the first of them."""
+    from pptx.util import Inches
+    prs = Presentation()
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    sh = _add(sl, "ov_PointCard1", 1, 2, 5, 2, "Drivers without a driveway")
+    sh.line.fill.background()
+    sh.text_frame.margin_top = Inches(0.7)
+    it = RS._Item(sh)
+    assert it.kind == "text" and it.b - it.a > 0.9
+
+
+def test_steps_with_only_a_name_have_no_empty_field(deck):
+    sl = dict(zip(PAGES, Presentation(deck).slides))["names only"]
+    fields = [sh for sh in sl.shapes if "Band" in sh.name]
+    assert [sh.text_frame.text for sh in fields] == ["Pick a table", "Meet someone new"]
+
+
+def test_a_chart_with_nothing_beside_it_takes_the_page(deck):
+    sl = dict(zip(PAGES, Presentation(deck).slides))["lone chart"]
+    assert next(sh for sh in sl.shapes if sh.has_chart).width / 914400 > 11
+
+
+def test_points_beside_a_pie_run_down_to_its_foot(deck):
+    sl = dict(zip(PAGES, Presentation(deck).slides))["mix"]
+    pie = next(sh for sh in sl.shapes if sh.has_chart)
+    said = [sh for sh in sl.shapes if sh.has_text_frame and "back wall" in sh.text_frame.text]
+    assert said[0].left >= pie.left + pie.width - 9144 and (said[0].top + said[0].height) / 914400 > R.BODY_B - 0.4

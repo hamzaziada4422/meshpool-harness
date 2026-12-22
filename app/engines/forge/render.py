@@ -5927,6 +5927,9 @@ def a_chart_takeaway(ctx, s, sl, n):
             draw_points(ctx, s, sl, n, LEFT, BODY_B - row_h, RIGHT - LEFT, row_h, pts, card=TC.BACKGROUND_2,
                         layout="row")
             return
+    if not (lead or bl):                                # nothing to stand beside it: the chart has the page
+        _chart(ctx, sl, n, s["chart"], LEFT, BODY_Y, RIGHT - LEFT, body_h)
+        return
     vary = ((s.get("layout") == "band" or ctx.last_side == n - 1) and band_fits and s.get("layout") != "side"
             and s.get("_form") not in ("side", "mirror") and not short)
     if not vary and (not long_series or _need(lead + bl, bw) >= 0.62 * body_h or not (lead or bl)):
