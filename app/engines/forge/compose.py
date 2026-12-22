@@ -303,7 +303,7 @@ def _columns(ctx, s, sl, n, items, mode, y, avail) -> float:
     figs = [headline_figure(it["lead"]) for it in items] if mode == "figures" else [None] * k
     icons = item_icons(items)
     if mode == "icons" and sum(1 for i in icons if i) < k:
-        mode = "badges" if sum(1 for i in icons if i) < 2 else "icons"   # one shared look per slide
+        mode = "badges"                                   # one shared look per slide: a number on every column
     who = [person(it["lead"]) for it in items]
     if k >= 2 and all(who) and mode != "process":        # a team: each person under their initials, name then role
         mode = "people"                                   # (p3 battery: "CEO Sara ..." came out as 1-4 in navy

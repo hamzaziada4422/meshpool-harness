@@ -357,3 +357,18 @@ def test_a_figure_stays_on_one_line_with_its_unit(tmp_path):
     for x in figs:
         size = x.text_frame.paragraphs[0].runs[0].font.size.pt
         assert P._head_w(x.text_frame.text, size) < x.width / 914400 - 0.1, x.text_frame.text
+
+
+def test_columns_carry_an_icon_each_or_a_number_each():
+    """Two of four columns had a picture and two had "2" and "3"."""
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import compose as C, render as R
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    items = [{"lead": f"Issue {k}", "icon": ic, "bullets": [{"text": "It costs time"}]}
+             for k, ic in zip("ABCD", ("database", None, None, "users"))]
+    C._columns(R.Ctx({}), {}, sl, 1, items, "icons", 1.5, 4.5)
+    texts = [x.text_frame.text for x in sl.shapes if x.has_text_frame]
+    assert [t for t in texts if t in ("1", "2", "3", "4")] == ["1", "2", "3", "4"]
