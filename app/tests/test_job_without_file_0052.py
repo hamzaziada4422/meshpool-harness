@@ -14,6 +14,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from meshpool_harness import checkpoint as CP  # noqa: E402
 from meshpool_harness import job_notices as JN  # noqa: E402
 from meshpool_harness.agent import office_jobs as OJ  # noqa: E402
 from test_wf_ui018 import _fake_chat, app, page  # noqa: E402,F401
@@ -200,6 +201,90 @@ def test_a_build_ended_because_the_app_quits_is_not_started_again(tmp_path, monk
     t.join(20)
     assert not t.is_alive() and runs.read_text() == "x"
     assert OJ.JOBS[jid]["error"] == "The deck could not be finished because meshpool was closed. Try again."
+
+
+def _record(jid):
+    return json.loads((OJ.JOBS[jid]["out"] / "job.json").read_text())
+
+
+def test_quitting_while_a_build_starts_is_not_lost(tmp_path, monkeypatch):
+    """The record the runner writes as the engine starts was made before the quit and written after it: the next start
+    read "not quit" and ran the build again."""
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(OJ, "JOBS", {})
+    jid = OJ.new_job("slides", "deck", [], tmp_path, scope="chat-q")
+    OJ.JOBS[jid]["cmd"] = [sys.executable, "-c", "import time; time.sleep(60)"]
+    real, made = json.dumps, threading.Event()
+
+    def slow(o, *a, **k):
+        text = real(o, *a, **k)
+        if threading.current_thread() is t and isinstance(o, dict) and o.get("job_pid") and not o.get("quit"):
+            made.set()
+            time.sleep(0.6)
+        return text
+    monkeypatch.setattr(json, "dumps", slow)
+    monkeypatch.setattr(OJ, "_finish", lambda i: OJ.JOBS[i]["event"].set())          # the app is gone before this
+    t = threading.Thread(target=OJ.run, args=(jid,), daemon=True)
+    t.start()
+    assert made.wait(20)
+    OJ.kill_jobs()
+    t.join(20)
+    assert not t.is_alive() and _record(jid)["quit"] is True
+
+
+@pytest.mark.parametrize("steps", [0, 1])
+def test_an_engine_still_ending_at_the_next_start_was_ended_by_the_quit_too(tmp_path, monkeypatch, steps):
+    """meshpool opened again at once (an update): the killed engine is still there for a moment. Its end was read as a
+    loss, and the build the user had quit ran again."""
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(OJ, "JOBS", {})
+    monkeypatch.setattr("engines.forge.tools.qa_summary", lambda files: "")
+    out = tmp_path / "job"
+    out.mkdir()
+    if steps:
+        CP.Checkpoint(out).put("research", {})
+    script = tmp_path / "engine.py"
+    script.write_text("import json, os\nout = %r\nopen(os.path.join(out, 'runs.txt'), 'a').write('x')\n" % str(out) + DECK)
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(1.5)"])
+    threading.Thread(target=p.wait, daemon=True).start()
+    jid = OJ.adopt({"id": f"ending0{steps}", "engine": "slides", "scope": "chat-e", "request": "deck", "paths": [],
+                    "started": time.time(), "done": 0, "server_pid": 0, "job_pid": p.pid, "out": str(out),
+                    "job_ctime": OJ._job_ctime({"pid": p.pid}), "root": str(tmp_path), "build_no": 1, "quit": True,
+                    "cmd": [sys.executable, str(script)], "resumes": 0}, restart=True)
+    assert jid and p.poll() is None and OJ.JOBS[jid]["event"].wait(60)
+    if steps:
+        assert (out / "runs.txt").read_text() == "x" and OJ.JOBS[jid]["result"]["ok"]
+    else:
+        assert not (out / "runs.txt").exists(), "started again"
+        assert OJ.JOBS[jid]["error"] == "The deck could not be finished because meshpool was closed. Try again."
+
+
+def test_quitting_reaches_a_build_that_waits_and_an_engine_that_starts_just_then(tmp_path, monkeypatch):
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(OJ, "JOBS", {})
+    monkeypatch.setattr(OJ, "_PROCS", set())
+    waits = OJ.new_job("slides", "deck", [], tmp_path, scope="chat-q")
+    OJ.kill_jobs()                                                                   # no engine runs yet
+    assert _record(waits)["quit"] is True
+    jid, real = OJ.new_job("slides", "second deck", [], tmp_path, scope="chat-q"), subprocess.Popen
+    OJ.JOBS[jid]["cmd"] = [sys.executable, "-c", "import time; time.sleep(60)"]
+    started = []
+
+    def quits_first(cmd, *a, **k):
+        if cmd == OJ.JOBS[jid]["cmd"]:
+            OJ.kill_jobs()                                                           # read its list a moment too early
+        p = real(cmd, *a, **k)
+        if cmd == OJ.JOBS[jid]["cmd"]:
+            started.append(p)
+        return p
+    monkeypatch.setattr(OJ.subprocess, "Popen", quits_first)
+    t = threading.Thread(target=OJ.run, args=(jid,), daemon=True)
+    t.start()
+    t.join(15)
+    alive = [p for p in started if p.poll() is None]
+    for p in alive:
+        p.kill()
+    assert started and not alive and not t.is_alive()
 
 
 QUIT = """

@@ -53,14 +53,16 @@ def kill_jobs() -> None:
 
     Quitting is the user's own act, so nothing is started again here. A build with finished steps, which were paid for,
     goes on at the next start; one with none is over, and says that meshpool was closed (_resume_dead)."""
-    if not _PROCS or KEEP_JOBS[0]:
+    if KEEP_JOBS[0]:
         return
-    from meshpool_harness.agent.mcp import kill_tree
     ours = {p.pid for p in list(_PROCS)}
     for i, j in list(JOBS.items()):
         if not j.get("done") and (j.get("pid") in ours or not j.get("adopted")):   # not an engine another server started
             j["quit"] = j["bg"] = True         # on disk before the engine ends: this process may not live to say more
             _write_record(i)
+    if not _PROCS:
+        return
+    from meshpool_harness.agent.mcp import kill_tree
     for p in list(_PROCS):
         kill_tree(p)
         try:
@@ -439,7 +441,15 @@ def _job_ctime(j: dict) -> float:
     return float(j.get("_ctime") or 0) if pid else 0.0
 
 
+_REC_LOCK = threading.RLock()      # a record made before the user quit is never written over the one that says so
+
+
 def _write_record(jid: str) -> None:
+    with _REC_LOCK:
+        _write_record_now(jid)
+
+
+def _write_record_now(jid: str) -> None:
     j = JOBS.get(jid)
     if not j:
         return
@@ -1222,6 +1232,9 @@ def adopt(rec: dict, restart: bool = False) -> str:
                 j["exit_why"] = HB.read_exit(j["out"]).get("why", "")
                 if j["exit_why"] == "app_gone":      # the app it ended for is gone, but this server holds it now: it
                     j["exit_why"] = ""               # goes on like one the computer stopped
+                if rec.get("quit") and not j.get("result"):      # it was still ending when this server started: the user
+                    from meshpool_harness import checkpoint as CP     # had quit, so only finished steps go on
+                    j["quit"] = not CP.has_journal(j["out"]) or int(j.get("resumes") or 0) >= RESUMES
                 if not j.get("result"):
                     j["returncode"] = -9 if ("Traceback (most recent call last)" not in str(j.get("stderr"))
                                              or j.get("hung")) else 1
@@ -1231,7 +1244,7 @@ def adopt(rec: dict, restart: bool = False) -> str:
                         with CK.bind_chat(check_chat(j)):
                             _run(jid)                    # delivers and marks it done itself
                         return
-                    j["result"] = _partial(j, 0, _stop_cause(j))
+                    j["result"] = _partial(j, 0, _QUIT_SAID if j.get("quit") else _stop_cause(j))
                 if j.get("cmd") and _retry(j):       # no file: once more in this server, as run() does
                     from meshpool_harness import checks as CK
                     with CK.bind_chat(check_chat(j)):
@@ -1280,6 +1293,9 @@ def _claim(out) -> bool:
     return False
 
 
+_QUIT_SAID = "The build stopped because meshpool was closed"
+
+
 def _resume_dead(rec: dict, restart: bool = False) -> str:
     """A job whose server and engine are both gone, with no result but with finished steps: run its engine again in
     this server with MH_RESUME=1, so the build goes on from its last finished step instead of being lost. Called
@@ -1308,7 +1324,7 @@ def _resume_dead(rec: dict, restart: bool = False) -> str:
         return ""
     JOBS[jid] = j
     if over:                                   # quit, and nothing to go on from: failed, with why (0.0.52)
-        j.update(quit=True, bg=True, stderr="", result=_partial(j, 0, "The build stopped because meshpool was closed"))
+        j.update(quit=True, bg=True, stderr="", result=_partial(j, 0, _QUIT_SAID))
         _finish(jid)
         return ""
     if fresh:                                  # it was lost in silence: no file, no error, never marked ended (0.0.52)
@@ -1456,6 +1472,10 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
             _PROCS.add(proc)
             j["pid"] = proc.pid
             _write_record(jid)
+            if j.get("quit"):               # meshpool began to close while this engine started: kill_jobs missed it
+                from meshpool_harness.agent.mcp import kill_tree
+                kill_tree(proc)
+                proc.kill()
             watch, looked = HB.Watch(j["out"], clock), clock.elapsed()
             while True:
                 try:
