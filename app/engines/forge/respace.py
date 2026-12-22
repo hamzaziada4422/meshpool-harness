@@ -320,6 +320,21 @@ def respace(sl, top: float, bottom: float) -> bool:
     return best[2]
 
 
+_NUMBERED = re.compile(r"^(role_numeral_|[A-Z][A-Za-z]*?)(\d+)$")
+
+
+def _abreast(items) -> list[list]:
+    """The cells of each numbered row (Action2, Detail2, When2) that stand side by side with their words centred."""
+    rows: dict = {}
+    for i in items:
+        m = _NUMBERED.match(i.sh.name or "")
+        if m and i.kind == "text" and i.anchor == "ctr":
+            rows.setdefault(m.group(2), []).append(i)
+    return [[i.sh for i in r] for r in rows.values() if len(r) > 1
+            and max(i.y + i.h / 2 for i in r) - min(i.y + i.h / 2 for i in r) < 0.06
+            and all(a.x + a.w <= b.x + 0.05 for a, b in zip(sorted(r, key=lambda i: i.x), sorted(r, key=lambda i: i.x)[1:]))]
+
+
 def _compose(sl, top: float, bottom: float, larger: bool) -> bool:
     if any((sh.name or "").startswith(("ov_GTopRule", "ov_StatementPanel")) for sh in sl.shapes):
         return False                                       # a plan's rows are one height: stretched by their words they
@@ -327,8 +342,14 @@ def _compose(sl, top: float, bottom: float, larger: bool) -> bool:
     items = _items(sl, top)
     rows = _rows(items)
     body, used = bottom - top, sum(b - a for a, b in rows)
+    abreast = _abreast(items) if larger else []
     if larger and not _in_cards(sl) and used < 0.6 * body and _raise_type(sl, items, body - used - 0.3 * len(rows)) > 1.0:
         _make_room(items, rows)
+        for row in abreast:                                # a name, its words and its date were centred on one line: they
+            a = min(_in(sh.top) for sh in row)             # still are when one of them now takes two lines and the rest one
+            mid = (a + max(_in(sh.top) + _in(sh.height) for sh in row)) / 2
+            for sh in row:
+                sh.top = Inches(mid - _in(sh.height) / 2)
         items = _items(sl, top)
     return _spread_rows(items, top, bottom)
 

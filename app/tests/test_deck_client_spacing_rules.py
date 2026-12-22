@@ -410,3 +410,16 @@ def test_a_title_in_the_meshpool_look_never_ends_on_two_words(tmp_path):
         last = re.split(r"[\v\n]", said)[-1]
         assert said.replace("\v", " ").endswith("money is released") and (last == said or len(last.split()) > 3), said
         assert not topic or last != said                    # with its topic in front it takes two lines
+
+
+def test_the_words_of_a_step_stay_level_with_its_name_and_date(tmp_path):
+    """After the type grew, "What it involves" stood up to 0.2 in lower than the step's name and its date."""
+    prs, found = _build(tmp_path, {"archetype": "closing", "title": "Join the round and help us switch on the next 5,000 shops", "steps": [
+        {"action": "Meet the team", "detail": "A one-hour session on the product and the trading data.", "timing": "January 2027"},
+        {"action": "Visit a live site", "detail": "See the controller at work in one of 440 shops.", "timing": "January 2027"},
+        {"action": "Close the round", "detail": "$4.5M, of which $1.6M is already committed.", "timing": "February 2027"}]})
+    at = {sh.name: (sh.top + sh.height / 2) / 914400 for sh in prs.slides[0].shapes}
+    assert found == [[]]
+    for i in (1, 2, 3):
+        row = [at[f"{n}{i}"] for n in ("role_numeral_", "Action", "Detail", "When")]
+        assert max(row) - min(row) < 0.03, row
