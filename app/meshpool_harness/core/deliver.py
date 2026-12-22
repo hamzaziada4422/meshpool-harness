@@ -111,6 +111,23 @@ def paths_in_events(evs, root) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+_WROTE = re.compile(r"\b(?:saved|wrote|created|exported|generated|built|written)\b", re.I)
+
+
+def _written_names(evs) -> set[str]:
+    """The names a step said it wrote ("Saved x.docx", write_file), not only named ("File: x.docx", "Output: x.docx",
+    which a script prints about a file it read)."""
+    out = {_base(e.get("summary") or "") for e in evs if e.get("type") == "tool_start"
+           and e.get("name") in ("write_file", "edit", "write", "append_file")}
+    for e in evs:
+        if e.get("type") == "tool_end" and e.get("ok") and e.get("output"):
+            for m in OUT_RX.finditer(str(e["output"])):
+                name = _base(m.group(1)).split(" ")[-1]
+                if _WROTE.search(m.group(0)[:len(m.group(0)) - len(name)]):
+                    out |= {_base(m.group(1)), name}
+    return out
+
+
 # The lock and temp files Office and LibreOffice keep next to an open file ("~$deck.pptx", ".~lock.deck.pptx#"): never
 # a deliverable. The owner, 15 Dec 2026: "I could not find a usable file for: ~$meshpool-deck.pptx (it is not a valid
 # Office file)" while the deck was open in PowerPoint.
@@ -458,17 +475,18 @@ def still_broken(bad: list[dict], evs, root, made: list[dict], reply: str, asked
                  since: float = 0.0) -> list[dict]:
     """The rows of verified()'s `bad` the person should hear about. A file that is there but empty or damaged always is.
     One a step said it wrote and that does not exist now is not when it was put elsewhere since the turn began
-    (`since`; a script ran in a subfolder), when a step moved or deleted it, or when it is a working name a delivered
+    (`since`; a script ran in a subfolder), when a step only named it and it is somewhere, when a step moved or deleted it, or when it is a working name a delivered
     file stands for. Never raises."""
     try:
         root, known = Path(root), {str(m.get("name", "")).lower() for m in made if m.get("new", True)}
         steps = [part.lower() for e in evs if e.get("type") == "tool_start"
                  for part in re.split(r"&&|[;|\n]", str(e.get("summary") or "")) if _MOVED.search(part)]
-        out, gone = [], []
+        out, gone, wrote = [], [], _written_names(evs)
         for b in bad:
+            t0 = since if {_base(b["path"]), _base(b["path"]).split(" ")[-1]} & wrote else 0.0
             if b.get("why") != "it does not exist":
                 out.append(b)
-            elif not (_exists_somewhere(str(b["path"]), root, known, since, inside_since=since)
+            elif not (_exists_somewhere(str(b["path"]), root, known, t0, inside_since=t0)
                       or any(_base(b["path"]) in s for s in steps)):
                 gone.append(b)
         keep = _without_drafts([str(b["path"]) for b in gone], reply, made, asked)

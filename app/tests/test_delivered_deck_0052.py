@@ -174,6 +174,20 @@ def test_an_old_file_of_the_same_name_does_not_hide_a_lost_one(tmp_path, monkeyp
     assert ev and [b["path"] for b in ev["broken"]] == ["q3_report.docx"], ev
 
 
+@pytest.mark.parametrize("said,lost", [
+    ("File: report.docx\n12 pages", False), ("Output: report.docx", False),                  # only read
+    ("Saved report.docx", True), ("Output file written to report.docx", True), ("File created: report.docx", True)])
+def test_a_file_in_a_subfolder_that_a_step_only_read_is_not_missing(tmp_path, monkeypatch, said, lost):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    root = tmp_path / "p"
+    t0 = _old(root / "data" / "report.docx")
+    ev = _turn(root, monkeypatch, _ran("cd data && python x.py", said), "The report says sales grew.",
+               ask="what does the report say?", mark=DL.snapshot(root), t0=t0)
+    assert [b["path"] for b in (ev or {"broken": []})["broken"]] == (["report.docx"] if lost else []), ev
+    gone = _turn(tmp_path / "home2", monkeypatch, _ran("python x.py", said), "Done.", ask="check it", t0=t0)
+    assert [b["path"] for b in gone["broken"]] == ["report.docx"]                         # nowhere at all: still said
+
+
 def test_a_claim_is_not_made_good_by_an_old_download_but_by_one_of_this_chat(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
     root, f = tmp_path / "p", tmp_path / "home" / "Downloads" / "q3_report.docx"
