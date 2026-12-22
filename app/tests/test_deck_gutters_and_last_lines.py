@@ -409,14 +409,20 @@ OPTIONS = {"archetype": "grid", "title": "Three depots pay back in four years at
     "source": {"text": "Management accounts"}}
 
 
-def test_the_takeaway_beside_a_table_is_one_panel_that_ends_with_the_table(tmp_path):
+def test_the_takeaway_of_a_short_table_is_one_panel_across_the_page_under_it(tmp_path):
+    """Beside a table of three rows the pair left an inch of blank page over it, and the figures broke over two lines."""
     prs, found = _build(tmp_path, OPTIONS)
     sl = prs.slides[0]
-    named = {sh.name: sh for sh in sl.shapes}
-    assert not any(n.startswith("Callout") for n in named)                      # no box inside the box
-    panel, table = named["ov_Tint2"], next(sh for sh in sl.shapes if sh.has_table)
-    assert "Buy three depots" in panel.text_frame.text and "Reject the harbour" in panel.text_frame.text
-    assert abs(panel.top + panel.height - table.top - sum(r.height for r in table.table.rows)) < 0.05 * IN
+    table = next(sh for sh in sl.shapes if sh.has_table)
+    said = [sh for sh in sl.shapes if sh.has_text_frame and "Buy three depots" in sh.text_frame.text]
+    assert len(said) == 1 and all(w in said[0].text_frame.text for w in ("Gate the night shift", "Reject the harbour"))
+    (panel,) = said
+    boxes = [sh.name for sh in sl.shapes if sh.name.startswith(("Callout", "ov_Tint"))]
+    assert boxes == [panel.name]                                                # no box inside the box
+    foot = table.top + sum(r.height for r in table.table.rows)
+    assert 0.1 * IN < panel.top - foot < 0.5 * IN
+    assert abs(panel.left - table.left) < 0.02 * IN and abs(panel.width - table.width) < 0.02 * IN
+    assert min(r.font.size.pt for p in panel.text_frame.paragraphs for r in p.runs) >= 16                # words that fill it
     assert not [f for f in found[0] if f["code"] != "S1_fill"], found            # three rows do not fill a page alone
 
 

@@ -858,8 +858,12 @@ def p_callout(ctx, sl, n, part, box, look, i, s, card):
         bb = _text_blocks(part, TC.TEXT_1, R.bump(13), R.bump(13))                 # page under its exhibit: the
         return _banner(ctx, sl, n, _fit_trim(bb, w - 0.5, h - 0.2, s, f"the callout of part {i}", ctx, n), box, i)
     iw, ih = w - 0.5, h - 0.3
-    bl = _fit_trim(R._grow(bl, iw, ih, 0 if beside else 2), iw, ih, s,
+    under = part.get("_under")                             # across the page under its table (_level_feet): larger, spread
+    bl = _fit_trim(R._grow(bl, iw, 0.8 * ih if under else ih, 4 if under else 0 if beside else 2), iw, ih, s,
                    f"the callout of part {i}", ctx, n)
+    if under and len(bl) > 1:                              # over its height: three small lines stood in the middle of a slab
+        gap = min(0.2, max(0.0, 0.8 * (ih - R._need(bl, iw) * 1.05) / (len(bl) - 1))) * 72
+        bl = [dict(b, space_before=(b.get("space_before") or 0) + (gap if q else 0)) for q, b in enumerate(bl)]
     # at most two steps up: a so-what set twice the chart labels' size overpowered the exhibit (blind review)
     if h > 1.6 * (R._need(bl, iw) + 0.3) and h > 1.4:     # a box far taller than its words: a light panel with an
         for b_ in bl:                                     # accent bar reads as a designed panel; a tall navy slab
@@ -4054,7 +4058,10 @@ def _level_at(placed, look, bottom, stack=False):
         if drawn > room + 0.01:
             return placed
         top = bt[1] + head + drawn + foot + 0.02
-        return [(jt, (x, bt[1], w, top - bt[1]), dict(tb, _level=True)), (jc, (x, top + 0.2 - foot, w, under), ca)]
+        big = _text_blocks(ca, TC.TEXT_1, R.bump(13) + 2, R.bump(12) + 2)      # the panel takes the room its words fill at a
+        full = R._need(big, w - 0.5) * 1.05 + 0.4 + 0.3 * (len(big) - 1)        # larger size, spread: a panel stretched round
+        under = max(under, min(full, bottom - top - 0.2 + foot))               # three small lines stood two thirds empty
+        return [(jt, (x, bt[1], w, top - bt[1]), dict(tb, _level=True)), (jc, (x, top + 0.2 - foot, w, under), dict(ca, _under=True))]
     if h > head + room + 0.01:
         return placed
     size = {"size": t["size"], "_fixed_size": True} if t.get("size") else {}
