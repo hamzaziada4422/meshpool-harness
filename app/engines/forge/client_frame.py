@@ -437,13 +437,35 @@ def layout_for(prs, s: dict):
 # ------------------------------------------------------------------------------------------------ drawing
 def _wraps(text: str, w: float, size: float, bold: bool) -> int:
     from . import render as R
-    from .common import wrap_lines
-    return wrap_lines(text, max(0.5, w), size, R._font("head", bold), 0.95)
+    from .common import font_file, wrap_lines
+    f = NOW["frame"] or {}                                             # the deck's one title size is planned before the
+    face = ({**f.get("fonts", {}), **f.get("wanted_fonts", {})}).get("major") or R.FACE["head"]   # renderer has its faces
+    return wrap_lines(text, max(0.5, w), size, font_file(face, bold, False, R.METRIC)[0], 0.95)
 
 
-def _fit_size(text: str, box, size: float, bold: bool, most: int = 2, floor: float = 0.6) -> float:
+TITLE_MIN = 20                                  # rules.yaml text_fit.min_title_pt: the smallest a page's title is set
+
+
+def title_words(template, brand=None, theme=None) -> int | None:
+    """How many words of a title fit two lines of this template's own title box at a size close to its own (six sevenths,
+    never under 20 pt). A narrow box holds 16 words, not the 24 of a full-width title: told late, every title went back
+    to the writer. None without a client's template."""
+    with on(template, brand, theme) as f:
+        if not f:
+            return None
+        said = ("Revenue rose 12.4% to EUR 21.4M in the first half, but waiting times and late cancellations show that "
+                "scheduling, not demand, is the limit on growth this year").split()
+        z, w = max(TITLE_MIN, f["title_pt"] * 6 / 7), f["title"][2] - f["title"][0] - 0.2
+        n = len(said)
+        while n > 8 and _wraps(" ".join(said[:n]), w, z, f["title_bold"]) > 2:
+            n -= 1
+        return n
+
+
+def _fit_size(text: str, box, size: float, bold: bool, most: int = 2, floor: float = 0.6,
+              inset: float = 0.2) -> float:
     """The template's title size, or the next smaller one at which the words fit the box (at most `most` lines)."""
-    w, h = box[2] - box[0] - 0.05, box[3] - box[1]
+    w, h = box[2] - box[0] - inset, box[3] - box[1]
     z = size
     while z > max(14, size * floor):
         n = _wraps(text, w, z, bold)
@@ -564,6 +586,31 @@ def footer(ctx, s, sl, n) -> None:
     foot_placeholders(sl, f.get("foot_text"))
 
 
+def _room_below(sl, lay, sh) -> None:
+    """A subtitle of two lines and a date in a place made for two lines: the place grows down over the free space under
+    it, in the template's own type, never onto its artwork or another placeholder."""
+    b = _box(sh)
+    if not b:
+        return
+    ph = sh.placeholder_format
+    src = next((p for p in lay.placeholders if p.placeholder_format.idx == ph.idx), None)
+    got = _style(lay.slide_master._element, f"{qn('p:txStyles')}/{qn('p:bodyStyle')}/{qn('a:lvl1pPr')}/{qn('a:defRPr')}")
+    if src is not None:
+        got.update(_style(src._element, f"{qn('p:txBody')}/{qn('a:lstStyle')}/{qn('a:lvl1pPr')}/{qn('a:defRPr')}"))
+    z = int(got.get("sz") or 1800) / 100
+    paras = [p.text for p in sh.text_frame.paragraphs if p.text.strip()]
+    lines = sum(_wraps(t, b[2] - b[0] - _inset(sh), z, False) for t in paras)
+    need = lines * z * 1.2 / 72 + 0.12 * len(paras) + 0.1
+    if need <= b[3] - b[1]:
+        return
+    others = [o for _, o in artwork(lay.part.package.presentation_part.presentation, lay)] + [o for p in sl.placeholders if p.shape_id != sh.shape_id and (o := _box(p))]
+    H = (NOW["frame"] or {}).get("size", (0, 7.5))[1]
+    end = min([o[1] for o in others if o[1] >= b[3] - 0.05 and o[0] < b[2] and o[2] > b[0]] + [H - 0.3]) - 0.1
+    if end > b[3]:
+        x, y, w = sh.left, sh.top, sh.width
+        sh.left, sh.top, sh.width, sh.height = x, y, w, int((min(end, b[1] + need) - b[1]) * EMU)
+
+
 def foot_placeholders(sl, text: str | None = None) -> None:
     """The layout's footer text and page number, shown on the page the way PowerPoint's Insert > Header and Footer does."""
     have = {_kind(p) for p in sl.placeholders}
@@ -627,4 +674,6 @@ def big_page(ctx, s, sl, n) -> None:
         if len(rest) > 1 and len(words) > 1 and (_box(rest[1]) or (0, 0, 0, 9))[3] - (_box(rest[1]) or (0, 0, 0, 0))[1] < 0.8:
             _put(rest[0], words[0])                                    # a line of its own for the date
             _put(rest[1], words[1])
+        else:
+            _room_below(sl, lay, rest[0])
         ctx.track(n, words[0], s.get("subtitle_prov") or s.get("title_prov"))

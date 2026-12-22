@@ -360,7 +360,13 @@ def _p26(n, sl, out, face):
     size = max(sizes) if sizes else 25.0
     try:
         from .render import METRIC
-        path = font_file(face, True, False, METRIC)[0]
+        said = [r.font.bold for p in t.text_frame.paragraphs for r in p.runs if r.font.bold is not None]
+        if said:
+            bold = any(said)
+        else:                                             # a client's title in its own type: measured bold, a regular
+            from .client_frame import title_type          # serif seemed to leave a word alone that stands with four others
+            bold = title_type(sl.slide_layout)[1]
+        path = font_file(face, bold, False, METRIC)[0]
     except Exception:  # noqa: BLE001
         return
     tf = t.text_frame

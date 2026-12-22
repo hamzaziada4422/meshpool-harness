@@ -333,6 +333,21 @@ CONSULTING = """House style (always, whatever the brief says about look):
 # writers 15 while the checker allowed 24, so the writers rewrote what the planner had written.
 SLIDE_SHAPE = SLIDE_SHAPE.replace("__TITLE_RULE__", WR.title_rule())
 CONSULTING = CONSULTING.replace("__TITLE_RULE__", WR.title_rule())
+SLIDE_SHAPE_BASE = SLIDE_SHAPE
+
+
+def _title_room(rules: dict, template, brand, theme) -> dict:
+    """The rules with the title limit of this client's template, when its title box holds fewer words than ours."""
+    try:
+        from engines.forge import client_frame as CLF
+        n = CLF.title_words(template, brand, theme if isinstance(theme, dict) else None)
+    except Exception as _tx:  # noqa: BLE001 - a template that cannot be measured keeps the usual limit
+        swallowed(_tx, "forge.build._title_room")
+        n = None
+    t = rules["pptx"]["titles"]
+    if not n or n >= int(t["max_words"]):
+        return rules
+    return {**rules, "pptx": {**rules["pptx"], "titles": {**t, "max_words": n, "template_room": True}}}
 
 
 def deck_guide() -> str:
@@ -3460,6 +3475,12 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     from meshpool_harness.core.client import LiveClient
     client = client or LiveClient("forge_build")
     rules = rules or load_rules()
+    global SLIDE_SHAPE
+    SLIDE_SHAPE = SLIDE_SHAPE_BASE
+    rules = _title_room(rules, template, brand, theme)     # a client's narrow title box: the writers know it from the start
+    if rules["pptx"]["titles"].get("template_room"):
+        CONSULTING = CONSULTING.replace(WR.title_rule(), WR.title_rule(rules))
+        SLIDE_SHAPE = SLIDE_SHAPE.replace(WR.title_rule(), WR.title_rule(rules))
     if str(STORY_MODEL).lower().startswith(("claude", "anthropic")) or str(MODEL).lower().startswith(("claude", "anthropic")):
         # a Claude model may think for minutes while the wire sends only keep-alives: every stage waits for the first token
         # (the author's storyline call timed out at 120 s in both Ferrari runs, 8 Dec 2026)

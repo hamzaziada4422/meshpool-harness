@@ -149,3 +149,62 @@ def test_as_is_no_part_of_a_file_name(tmp_path):
     assert D.paths_in_events(evs, tmp_path) == ["clinic_plan.pptx"], "in another folder, or not there yet: still its own name"
     (tmp_path / "clinic_plan.pptx").write_bytes(b"x")
     assert D.paths_in_events(evs, tmp_path) == ["clinic_plan.pptx"]
+
+
+# ---------------------------------------------------------------- titles and cover on four made-up client templates
+LONG = "Revenue rose 19.6% to EUR 21.4M, but 9-day waits and 18% late cancellations show scheduling, not demand, is the constraint"
+
+
+@pytest.fixture(scope="module")
+def looks(tmp_path_factory):
+    import test_client_templates as T                        # it puts the kit that makes the templates on the path
+    from engines.forge import brand as B
+    from engines.forge.render import render
+    from engines.forge.validate_pptx import validate
+    d, out = tmp_path_factory.mktemp("looks"), {}
+    slides = [{"id": "0", "archetype": "cover", "title": "Decision | Approve EUR 3.4M on 22 January for three clinics", "date": "22 January 2026",
+               "topic": "Decision", "subtitle": "EUR 2.7M for three clinics now; EUR 0.7M for longer hours only once finance verifies the margin; reject Mareno"},
+              {"id": "1", "node": "1.1", "archetype": "challenge_matrix", "topic": "Base", "title": f"Base | {LONG}", "columns": ["Risk", "Exposure", "Gate"],
+               "rows": [{"label": f"**{w}** in the first wave", "icon": "clock", "cells": [{"lead": f"{w} is late", "bullets": [{"text": "It delays the opening of the first wave"}]},
+                         {"lead": "The wave waits", "bullets": [{"text": "No clinic opens before it is done"}]}]} for w in ("Hiring", "Rent", "Rates")],
+               "source": {"text": "Clinic data, 2025"}}]
+
+    def get(name):
+        if name not in out:
+            prof = B.learn([str(T.MT.make(name, d))], folder=str(d / f"{name}-look"))
+            kw = B.render_kwargs(prof)
+            deck = d / f"{name}.pptx"
+            render([dict(s) for s in slides], str(deck), fix_labels=False, **kw)
+            out[name] = (prof, kw, deck, validate(str(deck), load_rules(), brief={"corpus": LONG, "request": ""}, render=False)["failures"])
+        return out[name]
+    return get
+
+
+@pytest.mark.parametrize("name", ["northwind", "corvo", "halden", "bergmann"])
+def test_a_long_title_and_a_cover_with_a_date_fit_the_clients_page(looks, name):
+    _, _, deck, fails = looks(name)
+    prs = Presentation(str(deck))
+    assert prs.slides[0].shapes.title.text_frame.text.startswith("Approve"), "our own label stands on the client's cover"
+    bad = [f["message"] for f in fails if f["check"] in ("text_overflow", "title_lines", "orphan_word", "off_grid")
+           or f["check"] == "invented" and ("AG" in f["message"] or "LLP" in f["message"])]
+    assert not bad, bad
+
+
+def test_the_writer_is_told_how_long_a_title_may_be_on_a_narrow_title_box(looks):
+    from engines.forge import build as FB, writer_rules as WR
+    base = load_rules()
+    _, kw, _, _ = looks("halden")
+    rules = FB._title_room(base, kw["template"], kw["brand"], kw.get("theme"))
+    n = rules["pptx"]["titles"]["max_words"]
+    assert 12 <= n < base["pptx"]["titles"]["max_words"] == 24
+    assert f"at most {n} words" in WR.block("balanced", deck=True, rules=rules)
+    assert FB._title_room(base, None, None, None) is base, "our own page keeps its limit"
+
+
+def test_a_name_the_writer_made_up_is_still_found_beside_the_clients_footer(tmp_path):
+    from engines.forge import grounded as G
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[5])
+    s.shapes.title.text = "The board of ZQX approves the plan"
+    prs.save(tmp_path / "d.pptx")
+    assert any("ZQX" in f["message"] for f in G.check(str(tmp_path / "d.pptx"), "The board approves the plan"))

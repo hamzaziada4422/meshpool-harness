@@ -32,6 +32,19 @@ def _in(v) -> float:
     return (v or 0) / 914400
 
 
+def _on(sl) -> None:
+    """Text on this page is measured in the page's own theme fonts. They were the last settled deck's, or Calibri: on a
+    client's template with a wider face a box was cut to one line and its second line ran out of it."""
+    from . import measure_pptx as MP
+    got = {"slide": sl, "theme": {}, "pres": None}
+    try:
+        prs = sl.part.package.presentation_part
+        got.update(theme=MP._theme(sl.slide_layout), pres=prs._element)
+    except Exception:  # noqa: BLE001, S110 - a page without a readable theme: the Office default, as before
+        pass
+    ST._CTX.update(got)
+
+
 def _need(sh) -> float:
     """The height a box needs for its words with its own insets: words that sit under an icon keep the icon's room (the
     box was cut to its words alone, which then slid up over the icon)."""
@@ -86,7 +99,7 @@ def _round(sh) -> bool:
 
 
 def _items(sl, top) -> list[_Item]:
-    ST._CTX["slide"] = sl
+    _on(sl)
     out = []
     for sh in sl.shapes:
         if sh.is_placeholder or _CHROME.match(sh.name or "") or sh.top is None or _in(sh.top) < top - 0.14:
@@ -492,7 +505,7 @@ def _in_cards(sl) -> bool:
 def raise_lib(sl) -> None:
     """A library page is drawn in the small type of a page full of words: with few, they go up together to the largest
     size that every one of their boxes holds."""
-    ST._CTX["slide"] = sl
+    _on(sl)
     said = [sh for sh in sl.shapes if _LIB_CARD.match(sh.name or "") and _has_text(sh)]
     small = [sh for sh in said if 0 < _size_of(sh) < 20]
     for sh in said:                                        # a number alone stands in the middle of its arrow
@@ -519,7 +532,7 @@ def fit_cards(sl, top: float, bottom: float) -> bool:
     """A library page's row of cards is drawn for more words than a slide may bring: tall boxes with two lines in them.
     The cards take the width of the arrow or head over them, larger type, and the height their words need; the set
     then sits in the middle of the body."""
-    ST._CTX["slide"] = sl
+    _on(sl)
     lib = [sh for sh in sl.shapes if (sh.name or "").startswith("ov_Lib") and sh.top is not None]
     cards = [sh for sh in lib if _LIB_CARD.match(sh.name) and re.search(r"[^\W\d]", sh.text_frame.text)
              and _visible_fill(sh) and _in(sh.height) >= SP.HOLLOW_MIN]      # an arrow with a number in it is no card

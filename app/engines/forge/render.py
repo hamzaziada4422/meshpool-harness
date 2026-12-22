@@ -5259,6 +5259,7 @@ def a_challenge_matrix(ctx, s, sl, n):
     lx, lw = span24(0, 5)
     ax, aw = span24(6, 14)
     bx, bw = span24(15, 23)
+    lab_ = colx24(2) - lx if CLF.frame() and 0.65 <= colx24(2) - lx <= 0.95 else 0.85   # beside the icon, on a client's grid
     heads = (s.get("columns") or ["", "", ""]) + ["", "", ""]
     y0 = TITLE_RULE_Y + 0.06                         # the reference starts the column heads right under the rule
     for x, w, t in ((lx, lw, heads[0]), (ax, aw, heads[1]), (bx, bw, heads[2])):
@@ -5295,7 +5296,7 @@ def a_challenge_matrix(ctx, s, sl, n):
             for b in ba + bb:
                 b["size"] = size
             lab = [{"text": r.get("label", ""), "size": size, "bold": True}]
-            out.append((ba, bb, max(_need(ba, aw, 0.94), _need(bb, bw, 0.94), _need(lab, lw - 0.85, 0.94), 0.45) + 0.08))
+            out.append((ba, bb, max(_need(ba, aw, 0.94), _need(bb, bw, 0.94), _need(lab, lw - lab_, 0.94), 0.45) + 0.08))
         return out
     size = DENSE["cell"]
     laid = fit_rows(rows, size)
@@ -5326,7 +5327,7 @@ def a_challenge_matrix(ctx, s, sl, n):
         if i % 2 == 0 and gap > 0.15:                                 # alternate rows on a light band
             _fill(sl, LEFT, y, RIGHT - LEFT, rh, TC.BACKGROUND_2, f"ov_RowBand{i + 1}")
         mid = gap > 0.15                                      # a tall row centres its content
-        lab_h = min(rh - 0.1, _need([{"text": r.get("label", ""), "size": size, "bold": True}], lw - 0.85) + 0.06)
+        lab_h = min(rh - 0.1, _need([{"text": r.get("label", ""), "size": size, "bold": True}], lw - lab_) + 0.06)
         top_ = y + ((rh - max(lab_h, 0.5)) / 2 if mid else 0.0)
         iconed = any(r_.get("icon") for r_ in rows[:keep]) and os.environ.get("MH_ICON_NUMBERS", "0") != "1"
         if not iconed:                                      # icons, or numbers, never both (user, 0.0.34)
@@ -5336,7 +5337,7 @@ def a_challenge_matrix(ctx, s, sl, n):
             _icon(sl, r["icon"], lx + (0.03 if iconed else 0.36), top_ + 0.03, 0.36,
                   re.sub(r"\*\*", "", r.get("label", "")))
         anc = MSO_ANCHOR.MIDDLE if mid else MSO_ANCHOR.TOP
-        _write(_box(sl, lx + 0.85, y + 0.06, lw - 0.85, rh - 0.1, f"Label{i + 1}", anc),
+        _write(_box(sl, lx + lab_, y + 0.06, lw - lab_, rh - 0.1, f"Label{i + 1}", anc),
                [{"text": r.get("label", ""), "size": size, "numbers": False}])
         _write(_box(sl, ax, y + 0.06, aw, rh - 0.1, f"A{i + 1}", anc), ba, ctx, n)
         _write(_box(sl, bx, y + 0.06, bw, rh - 0.1, f"B{i + 1}", anc), bb, ctx, n)
