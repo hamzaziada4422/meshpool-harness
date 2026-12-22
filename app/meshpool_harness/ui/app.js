@@ -891,6 +891,7 @@ async function stopNow() {
   wait();
 }
 async function sendNow(interrupt) {
+  if (!S.booted) { S.sendEarly = true; return; }          // still starting: sent as soon as that is over
   try { sessionStorage.removeItem(draftKey()); } catch (e) {}
   const inp = $("#input"); let text = inp.value.trim(); const typed = text;
   if (!text && !S.attachments.length) return;
@@ -4906,8 +4907,11 @@ async function restartApp(bootBefore) {
   let reloaded = false;
   try { const boot = await bootId(); reloaded = !!boot && sessionStorage.getItem("mp_boot") === boot; if (boot) sessionStorage.setItem("mp_boot", boot); } catch (e) { /* no storage */ }
   loadAccount(); loadCaps(); loadConnectors(); loadStyles().then(() => renderBar());
+  // Words typed while a slow computer was still starting: they stay, in the new chat they were typed in.
+  const early = $("#input").value.trim() || S.attachments.length ? S.attachments : null;
   newThread();
-  const kept = langKept();                             // the language was changed: back to the chat, or the new chat, that was open
+  if (early) { S.attachments = early; renderAttach(); }
+  const kept = langKept() || (early ? {chat: ""} : null);        // the language was changed: back to the chat, or the new chat, that was open
   if (!S.settings.ready) showOnboarding();
   else {
     S.modelsP = loadModels().then(renderBar);
@@ -4945,6 +4949,7 @@ async function restartApp(bootBefore) {
   document.addEventListener("visibilitychange", () => { if (document.hidden) return; S.spTick?.(); thT = Date.now(); Promise.resolve(loadThreads()).catch(() => {}); wakeFrame(); const c = S.cur; if (c && !c.stage) { clearTimeout(c.pollT); c.quiet = 0; poll(); } });
   loadToday();          // the running total under the message box (U-C3)
   S.booted = true;      // start-up is over: the first chat (or a new one) is open; the UI tests wait for this
+  if (S.sendEarly) sendNow(false);
 })();
 
 /* The research trail: "Searched the web" with one row per query; a row opens to the sources it found (letter tile, title,

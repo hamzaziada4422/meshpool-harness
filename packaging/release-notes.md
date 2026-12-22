@@ -25,6 +25,7 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
   - The spending limit per task goes up to $10,000. "0,5" now means 50 cents, and an amount with more than two decimals is refused.
   - "Asks before changes" is now called "Asks before risky steps", because files in the chat's folder were always written without a question. What it asks about has not changed.
   - Reloading the window stays in the chat you were reading.
+  - A message typed while the app is still starting is kept and sent. On a slow computer it could disappear.
   - Tall windows such as New task fit a small screen, with their buttons in view.
   - The Artifacts page names the chat a file came from, and its tiles wrap in a narrow window.
   - The Plugins page has one name everywhere, and the sidebar lights the page you are on.
