@@ -270,7 +270,8 @@
 .gtabs{display:flex;gap:4px}
 .gtabs button{border:0;background:none;border-radius:var(--r-m);padding:4px 12px;color:var(--ink-2);font-size:var(--fs-m);transition:background-color var(--t-hover) var(--ease)}
 .gtabs button:hover{background:var(--hover)}.gtabs button[aria-selected="true"]{background:var(--sel);color:var(--ink)}
-.gtabs.pills{margin-left:8px;flex:1}
+.gbar:has(>.gtabs.pills){flex-wrap:wrap}      /* filters that do not fit beside the search go on their own row, none cut off */
+.gtabs.pills{margin-inline-start:8px;flex:1 0 auto;max-width:100%}
 .gbtn{width:32px;height:32px;color:var(--ink-2)}.gbtn.on{background:var(--sel);color:var(--ink)}
 .gfind{margin:-4px 0 16px}.gfind input,.gsearch input{width:100%;border:1px solid var(--line-3);border-radius:var(--r-m);padding:8px 12px;background:var(--surface);color:var(--ink);outline:none}
 .gfind input:focus,.gsearch input:focus{border-color:var(--focus)}

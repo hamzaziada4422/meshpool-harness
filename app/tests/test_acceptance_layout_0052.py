@@ -144,3 +144,18 @@ def test_a_cancelled_sign_in_is_said_clear_of_the_button(page):
         assert same[0] == same[1], same                                  # what went wrong is not said in the grey of a footnote
     finally:
         page.evaluate("() => $('#onb')?.remove()")
+
+
+def test_the_two_home_cards_have_the_same_padding(page):
+    page.wait_for_selector(".fcard")
+    assert len(set(page.evaluate("() => $$('.fcard').map(f => getComputedStyle(f).padding)"))) == 1
+
+
+@pytest.mark.parametrize("width", [800, 1024, 1440])
+def test_every_plugins_filter_is_on_screen(page, width):
+    page.set_viewport_size({"width": width, "height": 700})
+    page.evaluate("() => goPage('plugins')")
+    page.wait_for_selector(".gtabs.pills button")
+    got = page.evaluate("""() => { const t = $('.gtabs.pills'), r = t.getBoundingClientRect();
+        return [t.scrollWidth - t.clientWidth, $$('button', t).map(b => { const q = b.getBoundingClientRect(); return q.left >= r.left - 1 && q.right <= r.right + 1; })]; }""")
+    assert got[0] <= 0 and all(got[1]), got
