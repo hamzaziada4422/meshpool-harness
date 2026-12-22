@@ -162,7 +162,7 @@ def ensure_closing(pptx: str, template: str | None) -> bool:
         from pptx import Presentation
         prs = Presentation(str(pptx))
         sl = list(prs.slides)
-        pat = re.compile(r"(?i)closing|thank|^end\b|contact|back ?cover|disclaimer|legal notice")
+        from engines.forge.client_frame import CLOSING_RX as pat
         if not sl or pat.search(sl[-1].slide_layout.name or "") or sl[-1]._element.cSld.get("name") == "ov_closing":
             return False
         want = {l.name for l in Presentation(str(template)).slide_layouts}
@@ -2005,7 +2005,9 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         try:                                     # the template's closing slide is added after the build: the writer gets
             from engines.forge import template_ends as _TE0      # the rest (its cover replaces the deck's own)
             from pptx import Presentation as _P0
-            wanted -= _TE0.closing_slide(_P0(str(_tsrc))) is not None
+            from engines.forge.client_frame import closing_layout as _cl0
+            _t0 = _P0(str(_tsrc))                # (a template with no slides of its own ends on its closing layout)
+            wanted -= _TE0.closing_slide(_t0) is not None or _cl0(_t0) is not None
         except Exception as _e0:  # noqa: BLE001
             swallowed(_e0, "forge.engine.template_count")
     brief_text = _brief(task, workdir, files)

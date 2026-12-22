@@ -80,6 +80,18 @@ def _own_cover(prs):
     return first if first is not None and any(sh.name == "CoverRule" for sh in first.shapes) else None
 
 
+def _drawings(slide) -> int:
+    return sum(not sh.is_placeholder for sh in slide.shapes)
+
+
+def _on_client_layout(prs, src):
+    """The cover drawn in the template's cover layout (client_frame.py) when the template's own first slide shows more than the
+    layout does (a photo, a coloured field): that slide replaces it. None when the drawn cover is complete already."""
+    first = next(iter(prs.slides), None)
+    same = first is not None and first._element.cSld.get("name") == "ov_cover" and first.slide_layout.name == src.slide_layout.name
+    return first if same and _drawings(src) > _drawings(first) else None
+
+
 def _move(prs, slide, to_index):
     lst = prs.slides._sldIdLst
     for sid in list(lst):
@@ -102,8 +114,9 @@ def apply(pptx, template, title: str, subtitle: str = "") -> dict:
         if not ts:
             return done
         names = [s._element.cSld.get("name") for s in prs.slides]
-        if "ov_cover" not in names:
-            own = _own_cover(prs)
+        drawn = _on_client_layout(prs, ts[0])
+        if "ov_cover" not in names or drawn is not None:
+            own = drawn if drawn is not None else _own_cover(prs)
             if own is not None:
                 subtitle = subtitle or next((sh.text_frame.text for sh in own.shapes if sh.name.startswith("Subtitle")
                                              and sh.has_text_frame), "")

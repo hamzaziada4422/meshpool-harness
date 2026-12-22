@@ -34,6 +34,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
 from .common import numbers as number_tokens, open_pptx, positive_axis_ids, replace_file
+from . import client_frame as CLF
 from .density import condense
 from . import house as HS
 from . import notes as NT
@@ -1384,6 +1385,8 @@ def CH_logo_reserve() -> float:
 
 
 def _header(ctx, s, sl, n, title_w=None):
+    if CLF.frame():                                     # a client's template: its own title placeholder, type and place
+        return CLF.header(ctx, s, sl, n, title_w)
     t = sl.shapes.title
     sub = bool(s.get("subtitle"))
     band = FRAME["band"]
@@ -1717,6 +1720,13 @@ def cite_parts(s: dict, parts: list) -> list:
 
 
 def _footer(ctx, s, sl, n):
+    if CLF.frame():
+        return CLF.footer(ctx, s, sl, n)
+    _notes_and_source(ctx, s, sl, n)
+    _page_marks(ctx, s, sl, n)
+
+
+def _notes_and_source(ctx, s, sl, n):
     notes = [footnote_text(t) for t in s.get("footnotes") or [] if footnote_text(t)]
     meta = [x for x in notes if _META_NOTE.search(x)]     # notes about what the sources lack are for the presenter
     notes = [x for x in notes if x not in meta][:NOTE_MAX]   # at most three short notes on the page
@@ -1766,6 +1776,9 @@ def _footer(ctx, s, sl, n):
         if sb[0]["text"] != t:                        # whole clauses kept; what was left out is for the checks
             NT.qa(s, "Source line shortened; the rest: " + t[len(sb[0]["text"]):].strip(" ;,"))
         _write(_box(sl, sx, SRC_Y, sw, 0.17 if BRAND.get("tracker") else 0.34, "Source"), sb)
+
+
+def _page_marks(ctx, s, sl, n):
     edges = [colx24(i) + CW for i in range(COLS)]
     snap = lambda x: max([e for e in edges if e <= x + 1e-6] or [colx(10)])  # noqa: E731 - box edges on the grid
     right = snap(BRAND["footer_right"] - 0.1) if BRAND.get("footer_right") else RIGHT   # master artwork there
@@ -2608,7 +2621,7 @@ def _waterfall_style(plot, vals, spans, dec, usfx, hl=(), money=False):
         dl.position = XL_LABEL_POSITION.CENTER
         for f in (dl.font, dl.text_frame.paragraphs[0].runs[0].font):   # the rich text run carries its own font
             f.size = Pt(T["label"])
-            f.color.theme_color = TC.TEXT_1 if colr in (TC.ACCENT_2, TC.ACCENT_6) else TC.BACKGROUND_1   # dark on light
+            f.color.theme_color = ink_for(colr)   # dark on light
 
 
 def _line_events(s, k, series, cats, c, size) -> None:
@@ -4981,6 +4994,7 @@ def a_closing(ctx, s, sl, n):
     nx = LEFT
     ax, aw = span24(1, 7) if has_what else (span24(1, 18) if has_when else span24(1, 23))
     dx, dw = (span24(8, 18) if has_when else span24(8, 23))
+    ax, aw = max(ax, LEFT + POINT_MARK + 0.08), aw - max(0.0, LEFT + POINT_MARK + 0.08 - ax)   # a narrow page: clear of the icons
     wx, ww = span24(19, 23)
     y0 = TITLE_RULE_Y + 0.06
     who_ = any(st.get("owner") for st in steps)
@@ -5985,7 +5999,7 @@ def _summary_panel(ctx, s, sl, n) -> bool:
     (with the decision and the figures that size it under it), the numbered points down the right, one per section,
     between hairlines. Returns False (the classic layout draws) when the points do not fit."""
     pts = [p if isinstance(p, dict) else {"lead": str(p)} for p in (s.get("points") or [])][:5]
-    if not 2 <= len(pts) <= 5:
+    if not 2 <= len(pts) <= 5 or CLF.frame():              # a client's page keeps its title where the template has it
         return False
     ask = re.sub(r"(?i)^\s*decision today:\s*", "", str(s.get("decision") or "")).strip()
     if ask and repeats(ask, s.get("title", ""), 0.55):
@@ -6728,8 +6742,9 @@ def render(slides: list[dict], out_path: str, template: str | None = None, fix_l
     for s_ in slides or []:                                 # a slide's "topic" heads its title: "Topic | message"
         if isinstance(s_, dict) and s_.get("topic") and s_.get("title"):
             s_["title"] = HS.with_topic(s_)
-    res = _render_deck(slides, out_path, template, fix_labels, carry, theme, density, brand, icon_set, notes_words,
-                       strict, house_rules, notes)
+    with CLF.on(template, brand, theme, slides, strict and firm_mode() == "strict"):   # a client's template: the grid is its page's
+        res = _render_deck(slides, out_path, template, fix_labels, carry, theme, density, brand, icon_set, notes_words,
+                           strict, house_rules, notes)
     if not strict and not template and os.environ.get("MH_ONE_TITLE_SIZE", "1") != "0":
         try:
             one_title_size(out_path)
@@ -7215,6 +7230,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         prs.slides._sldIdLst.remove(sid)
     if template and CONTEXT_SLOTS:
         _set_context_slots(prs, CONTEXT_SLOTS)
+    CLF.paint(prs)
     ctx = Ctx({})
     ctx.design = {}                                       # slide number -> which path drew it (design.py)
     errors = []
@@ -7291,11 +7307,11 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
                                  "draws it"}
                 spec = None
         arch = s.get("archetype")
-        fn = ARCHETYPES.get(arch)
+        fn = CLF.big_page if CLF.frame() and arch in DIVIDERS else ARCHETYPES.get(arch)
         if fn is None:
             errors.append(f"slide {n}: archetype '{arch}' is not in the library {sorted(ARCHETYPES)}")
             fn = a_chart_takeaway if s.get("chart") else a_challenge_matrix
-        sl = prs.slides.add_slide(layout(prs, "Title Slide" if arch in DIVIDERS else "Title Only"))
+        sl = prs.slides.add_slide(CLF.layout_for(prs, s) or layout(prs, "Title Slide" if arch in DIVIDERS else "Title Only"))
         try:                                               # chart labels read on the deck's own colours
             from . import chartforms as _CF, component as _CO
             _CF.THEME.set(_CO.target_theme(sl))
@@ -7390,6 +7406,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         harmonize(out_path)
     except Exception as e:  # noqa: BLE001 - a QA pass never fails the render
         errors.append(f"type-scale pass skipped: {type(e).__name__}: {e}")
+    CLF.finish(out_path, template)                           # a client's own theme back in, whole
     prov_path = str(Path(out_path).with_suffix("")) + ".provenance.json"
     Path(prov_path).write_text(json.dumps({"slides": ctx.prov, **({"plan": ctx.plan} if ctx.plan else {})}, indent=1))
     from .integrity import sign as _sign

@@ -166,6 +166,9 @@ def source_theme(prs) -> tuple[dict, dict]:
 
 def target_theme(sl) -> dict:
     """The deck's palette (slot -> hex) read from the slide's theme part; the engine's default when unreadable."""
+    from .client_frame import palette
+    if palette():                                                  # a client's page: what each role shows on it
+        return palette()
     try:
         master = sl.slide_layout.slide_master
         for rel in master.part.rels.values():

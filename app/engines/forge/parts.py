@@ -70,8 +70,9 @@ PART_TYPES = ("chart", "table", "stats", "text", "callout", "process", "timeline
 
 
 # ------------------------------------------------------------------ grid
-def regions(layout: str, top: float = R.BODY_Y, bottom: float = R.BODY_B) -> list[tuple[float, float, float, float]]:
+def regions(layout: str, top: float | None = None, bottom: float | None = None) -> list[tuple[float, float, float, float]]:
     """(x, y, w, h) in inches for each region of `layout`, inside LEFT..RIGHT and top..bottom, 0.25in apart."""
+    top, bottom = R.BODY_Y if top is None else top, R.BODY_B if bottom is None else bottom
     x0, W, H = R.LEFT, R.RIGHT - R.LEFT, bottom - top
     half_w, half_h = (W - GAP) / 2, (H - GAP) / 2
     third = (W - 2 * GAP) / 3
