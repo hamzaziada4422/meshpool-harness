@@ -248,7 +248,18 @@ const ICON = {
   file: I('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/>'), dir: I('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
 };
 
-async function api(path, opts = {}) {
+/* meshpool was started again while this page stayed open (0.0.52): the page still sent the old key, every request came
+   back "forbidden", and "Reconnecting" never did. The page asks for the new key, as a reload would, and goes on: what is
+   written in the box and the place in the chat stay. */
+let keyAsk = null;
+function newKey() {
+  return keyAsk || (keyAsk = (async () => {
+    try { const m = /window\.MP = \{token: "([^"]+)"/.exec(await (await fetch("/", {cache: "no-store"})).text()); if (!m || m[1] === MP.token) return false; MP.token = m[1]; return true; }
+    catch (e) { return false; }
+    finally { setTimeout(() => { keyAsk = null; }, 1000); }
+  })());
+}
+async function api(path, opts = {}, again) {
   let r;
   // x-meshpool-chat: the chat on screen. Files dropped into a chat (runs/_uploads/chat-<id>) open only from that chat.
   const chat = (typeof S !== "undefined" && S.cur && S.cur.id) ? {"x-meshpool-chat": String(S.cur.id)} : {};
@@ -257,8 +268,8 @@ async function api(path, opts = {}) {
   let j = null, unread = false; try { const t = await r.text(); if (t) j = JSON.parse(t); else unread = r.status !== 204; } catch (e) { unread = true; }   /* not JSON */
   if (j && j.inapp && r.ok && typeof showSignIn === "function") { try { showSignIn(); } catch (e) { /* the page still opened */ } }   // a sign-in page opened inside Meshpool
   if (!r.ok) {
+    if (r.status === 403 && (!j || j.error === "forbidden")) { if (!again && await newKey()) return api(path, opts, true); throw new Error(T('net.lost')); }
     if (j && typeof j.error === "string" && j.error.trim()) { const er = new Error(j.error); if (typeof j.detail === "string" && j.detail.trim()) er.detail = j.detail; throw er; }   // the server's own plain words; its technical text for a Details toggle
-    if (r.status === 403) throw new Error(T('net.lost'));
     if (r.status === 404) throw new Error(T('net.unknown_request'));
     throw new Error(T('net.failed', {status: r.status}));
   }
@@ -308,7 +319,7 @@ function clip(s, n) { if (s.length <= n) return s; const c = s.slice(0, n); cons
 function toast(text, ms = 5000, action, group) {
   text = plainTemp(text);
   let box = $("#toasts"); if (!box) { box = document.createElement("div"); box.id = "toasts"; box.className = "toasts"; box.setAttribute("role", "status"); document.body.appendChild(box); }
-  box.classList.toggle("low", !!$("#app.pvopen"));      // with a file preview open, a toast sits at the bottom, clear of the preview's bar
+  placeToasts(box);
   if (group) {
     const g = [...box.children].find(x => x.dataset.g === group && !x.classList.contains("out"));
     if (g) { const l = document.createElement("div"); l.textContent = text; $(".tl", g).appendChild(l); clearTimeout(g._gone); if (g._gone2) g._gone2(ms); return g; }
@@ -316,7 +327,8 @@ function toast(text, ms = 5000, action, group) {
   if ([...box.children].some(x => x.firstChild?.nodeValue === text && !x.classList.contains("out"))) return;
   const t = document.createElement("div"); t.className = "toast";
   if (group) { t.dataset.g = group; t.innerHTML = `<div class="tl"><div></div></div>`; $(".tl div", t).textContent = text; } else t.textContent = text;
-  box.appendChild(t);
+  box.appendChild(t); t._at = Date.now(); if (action) t.dataset.act = "1";
+  { const on = [...box.children].filter(x => !x.classList.contains("out")); if (on.length > 2) dropToast(on.find(x => !x.dataset.act) || on[0]); }
   if (action) { const b = document.createElement("button"); b.className = "tact"; b.textContent = action.label; b.onclick = () => { t.remove(); action.fn(); }; t.appendChild(b); ms = Math.max(ms, 6000); }
   const gone = () => { t.classList.add("out"); setTimeout(() => t.remove(), 160); };
   t._gone2 = m => { t._gone = setTimeout(gone, Math.max(m, 4000)); };
@@ -324,6 +336,17 @@ function toast(text, ms = 5000, action, group) {
   else t._gone = setTimeout(gone, ms);
   return t;
 }
+// In the middle of the column, above the message box (0.0.52). In the corner they lay on the Export menu and the preview's bar.
+function placeToasts(box) {
+  const main = $("#main"), comp = $(".composer-wrap"), modal = $("dialog[open], .modal:not([hidden]), .scrim:not([hidden])");
+  const r = main && !modal ? main.getBoundingClientRect() : {left: 0, width: innerWidth}, c = comp && !modal ? comp.getBoundingClientRect() : null;
+  const jump = $(".jumpdown:not([hidden])");
+  box.style.left = Math.round(r.left + r.width / 2) + "px";
+  box.style.bottom = (c && c.height ? Math.round(innerHeight - c.top) + 12 + (jump && jump.offsetHeight ? 44 : 0) : 24) + "px";
+}
+function dropToast(t) { if (!t || t.classList.contains("out")) return; clearTimeout(t._gone); t.classList.add("out"); setTimeout(() => t.remove(), 160); }
+// A note about the chat being left does not follow into the next one; one with Undo stays its time.
+function leaveToasts() { for (const t of $$("#toasts .toast")) if (!t.dataset.act && Date.now() - (t._at || 0) > 1000) dropToast(t); }
 // "/tmp/x7f3/Budget.xlsx" reads as "Budget.xlsx": a person does not need the temporary folder in a message.
 const TEMP_PATH_RX = /(?:\/private)?\/(?:tmp|var\/tmp|var\/folders)\/(?:[^\s"'`<>()]*\/)?([^\s"'`<>()\/]+)|[A-Za-z]:\\(?:[^\s"'`<>()\\]+\\)*?Temp\\(?:[^\s"'`<>()\\]+\\)*([^\s"'`<>()\\]+)/g;
 const plainTemp = s => typeof s === "string" ? s.replace(TEMP_PATH_RX, (m, a, b) => a || b) : s;
@@ -1399,7 +1422,7 @@ function toPlace(cur) {
   return go;
 }
 function leaveChat(cur) {
-  arrived();
+  arrived(); leaveToasts();
   if (!cur) return;
   keepPlace(cur);
   clearTimeout(cur.pollT); stopStream(cur); clearTimeout(cur.sseT);
@@ -1410,11 +1433,17 @@ function leaveChat(cur) {
    A chat that takes longer (a slow computer) shows its frame, empty, rather than hold the page being left. */
 const ARRIVE_MS = 4000; let arriveT = 0;
 function arrive(cur, from) {
-  if (from === "chat") return;
+  cur.arriving = true;
+  if (from === "chat") {                         // the other chat, dimmed, for a moment; then this one's own empty page
+    clearTimeout(arriveT);
+    arriveT = setTimeout(() => { if (S.cur === cur && cur.stage) emptyCol(`<div class="note opening">${T("chat.opening")}</div>`); }, 700);
+    return;
+  }
   if (from === "home") { $("#col")?.replaceChildren(); return; }
   $("#app").classList.add("arriving"); clearTimeout(arriveT);
   arriveT = setTimeout(() => { if (S.cur === cur && cur.stage) $("#col")?.replaceChildren(); arrived(); }, ARRIVE_MS);
 }
+function emptyCol(html) { const c = $("#col"); if (!c) return; c.classList.remove("loading"); c.innerHTML = html || ""; }
 function arrived() { clearTimeout(arriveT); $("#app")?.classList.remove("arriving"); }
 function beginStage(cur) {                       // the next events build a detached list; commitStage swaps it in
   cur.stage = document.createElement("div"); cur.group = null; cur.live = null; cur.liveText = ""; cur.held = null; cur.thought = null; cur.plan = null; cur.planEv = null; cur.mcpNote = null; cur.route = null; cur.subs = null; cur.tools = {}; cur.q = []; cur.ready = false;
@@ -1422,7 +1451,7 @@ function beginStage(cur) {                       // the next events build a deta
 }
 function commitStage(cur) {
   const st = cur.stage; if (!st) return;
-  cur.stage = null; EASE.clear(); arrived();
+  cur.stage = null; cur.arriving = false; EASE.clear(); arrived();
   const col = $("#col"); col.replaceChildren(...st.childNodes); col.classList.remove("loading");
   for (const n of col.children) n.classList.remove("enter");
   for (const w of $$(".hist[data-unwatched]", col)) { delete w.dataset.unwatched; parkWatch(w); }      // folded before it was shown (foldStage)
@@ -1638,6 +1667,10 @@ async function poll() {
     if (S.cur !== cur) return;
     if (/not found/i.test(e.message)) { colEl().insertAdjacentHTML("beforeend", `<div class="note bad">This chat is gone.</div>`); commitStage(cur); return; }
     cur.fails = (cur.fails || 0) + 1;            // keep trying: one dropped request must not freeze a running chat
+    if (cur.arriving && cur.stage && !$("#col > .noopen")) {      // the chat that was open stayed on screen under this one's name
+      arrived(); emptyCol(`<div class="note noopen">${T("chat.not_opened")} <button class="linkbtn" type="button">${T("chat.try_again")}</button></div>`);
+      $("#col > .noopen button").onclick = () => { if (S.cur === cur) { cur.fails = 0; poll(); } };
+    }
     let n = $("#pollErr"); if (!n && cur.fails > 1) { ($("#col") || colEl()).insertAdjacentHTML("beforeend", `<div class="note bad" id="pollErr"></div>`); n = $("#pollErr"); }
     // One state, said once (F13): the line says it is reconnecting and the footer says the same, not "Writing".
     if (n) { n.textContent = "meshpool lost touch with this chat. Reconnecting. If it does not come back, reload the window. "; if (!$("button", n)) { const b = document.createElement("button"); b.className = "linkbtn"; b.textContent = "Reload"; b.onclick = () => location.reload(); n.appendChild(b); } }
@@ -2940,9 +2973,21 @@ function attTarget(f) {
 }
 // A message of yours as the chat shows it: the files sent with it as chips (a click opens them), not the line the
 // server adds for the model ("Attached files (in this chat's folder): ..."). What was sent is unchanged.
+// A paste that was a chip in the box stays one line in the message (0.0.52): 900 lines were printed in full. Any other
+// long message shows its start, with "Show all".
+const PASTE_RX = /(?:^|\n\n)\[(Pasted[^\]\n]*)\]\n```\n([\s\S]*?)\n```(?=\n\n|$)/g;
+function longText(t) {
+  const rows = t.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 68)), 0);
+  return rows > 14 ? `<span class="ulong">${esc(t)}</span><button class="linkbtn umore" type="button" aria-expanded="false">${T("chat.show_all")}</button>` : esc(t);
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest(".umore"); if (!b) return;
+  const on = b.previousElementSibling.classList.toggle("open"); b.setAttribute("aria-expanded", String(on)); b.textContent = T(on ? "chat.show_less" : "chat.show_all");
+});
 function userBody(text) {
-  const a = splitAtt(text);
-  return esc(a.text) + (a.files.length ? `<span class="att">${a.files.map(f => { const o = attTarget(f); return `<button class="flink" data-open="${esc(o.path)}"${o.root ? ` data-root="${esc(o.root)}"` : ""} title="${esc(f)}">${ICON.file}${esc(baseName(f))}</button>`; }).join(" ")}</span>` : "");
+  const a = splitAtt(text), pastes = [];
+  a.text = a.text.replace(PASTE_RX, (m, name, body) => { pastes.push([name, body]); return ""; }).trim();
+  return longText(a.text) + pastes.map(([name, body]) => `<details class="upaste"><summary>${esc(name)}</summary><pre>${esc(body)}</pre></details>`).join("") + (a.files.length ? `<span class="att">${a.files.map(f => { const o = attTarget(f); return `<button class="flink" data-open="${esc(o.path)}"${o.root ? ` data-root="${esc(o.root)}"` : ""} title="${esc(f)}">${ICON.file}${esc(baseName(f))}</button>`; }).join(" ")}</span>` : "");
 }
 // opts.back: Undo or Rewind put the message back. The box is focused with the caret at the end, so Enter sends it again
 // (Daniel, round 3: Enter did nothing because the box was not focused), and a note says so.
