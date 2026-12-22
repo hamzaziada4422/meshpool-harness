@@ -222,3 +222,61 @@ def test_a_library_shape_beside_a_chart_shows_its_figures_large(monkeypatch):
     assert L.pick_part(part, (0.6, 1.6, 3.4, 5.1), {})[0] == "x"
     monkeypatch.setattr(L, "fit", lambda *a, **k: dict(fit, value_pt=12))
     assert L.pick_part(part, (0.6, 1.6, 3.4, 5.1), {}) is None
+
+
+# ---- entries with no words
+
+def test_entries_with_no_words_are_not_drawn():
+    """Odd input: "" and "   " came out as a dot, a number and a table row with nothing in them."""
+    s = R.normalize({"archetype": "table_focus", "title": "T", "bullets": ["", {"text": " "}, "Real point"],
+                     "table": {"columns": ["Item", "Value"], "rows": [["A", 0], ["", ""], ["B", 3]], "highlight_rows": [2]},
+                     "parts": [{"type": "text", "bullets": ["", "One"]},
+                               {"type": "process", "steps": [{"title": "", "text": "", "icon": "flag"}, {"title": "Go"}]}]})
+    assert [b["text"] for b in s["bullets"]] == ["Real point"]
+    assert [r[0] for r in s["table"]["rows"]] == ["A", "B"] and s["table"]["highlight_rows"] == [1]
+    assert s["parts"][0]["bullets"] == ["One"] and [x["title"] for x in s["parts"][1]["steps"]] == ["Go"]
+    steps = R.normalize({"archetype": "closing", "title": "N", "steps": [{"action": "", "detail": "Call them"}]})["steps"]
+    assert steps[0]["action"] == "Call them" and not steps[0]["detail"]
+
+
+def test_a_marked_phrase_is_as_bold_as_the_line_it_is_in():
+    """**Three installers** without a field sales team: the phrase that matters was the only light part of the line."""
+    from pptx import Presentation
+    sl = Presentation()
+    p = sl.slides.add_slide(sl.slide_layouts[6]).shapes.add_textbox(0, 0, 9, 9).text_frame.paragraphs[0]
+    R._rich(p, "**Three installers** without a sales team", 14, bold=True)
+    assert [bool(r.font.bold) for r in p.runs] == [True, True]
+    q = sl.slides[0].shapes.add_textbox(0, 0, 9, 9).text_frame.paragraphs[0]
+    R._rich(q, "**Three installers** without a sales team", 14)
+    assert not any(r.font.bold for r in q.runs)              # in body text the accent colour is enough
+
+
+# ---- matrix, benchmark and next steps
+
+def _slide(tmp_path, spec):
+    from pptx import Presentation
+    R.render([{"archetype": "cover", "title": "T"}, spec], str(tmp_path / "x.pptx"), carry=False)
+    return Presentation(str(tmp_path / "x.pptx")).slides[1].shapes
+
+
+def _apart(a, b):
+    return a.left >= b.left + b.width or b.left >= a.left + a.width or a.top >= b.top + b.height or b.top >= a.top + a.height
+
+
+def test_a_matrix_axis_word_is_clear_of_the_arrow(tmp_path):
+    sh = {x.name: x for x in _slide(tmp_path, {"archetype": "grid", "layout": "full", "title": "Only one is quick", "parts": [
+        {"type": "matrix2x2", "x_axis": "Speed", "y_axis": "Ease", "quadrants": [{"title": t} for t in "ABCD"]}]})}
+    heads = [v for k, v in sh.items() if k.startswith("ov_Head_")]
+    x_high = next(v for k, v in sh.items() if k.startswith("ov_MxXHigh"))
+    y_high = next(v for k, v in sh.items() if k.startswith("ov_MxYHigh"))
+    assert len(heads) == 2 and all(_apart(h, x_high) for h in heads)
+    assert all(_apart(h, y_high) for h in heads)
+
+
+def test_a_benchmark_without_medians_has_no_median_row(tmp_path):
+    spec = {"archetype": "benchmark", "title": "Leaders earn on use", "benchmark": {"companies": ["A", "B", "C"], "panels": [
+        {"title": "Use (%)", "values": [11, 19, 14], "unit": "%"}]}}
+    names = [x.text_frame.text for x in _slide(tmp_path, spec) if x.name.startswith("ov_BenchName")]
+    assert names == ["A", "B", "C"]
+    spec["benchmark"]["panels"][0]["median"] = 14
+    assert [x.text_frame.text for x in _slide(tmp_path, spec) if x.name.startswith("ov_BenchName")][-1] == "Median"

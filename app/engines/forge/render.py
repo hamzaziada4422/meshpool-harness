@@ -212,7 +212,7 @@ def _rich(p, text, size, color=TC.TEXT_1, bold=False, numbers=True, heading=Fals
                 _set_font(r, size, color, bold, italic, heading, sup)
         elif st == "bold":
             if not heading and color in (TC.TEXT_1, None) and accent:   # a marked phrase is set in
-                _set_font(r, size, TC.ACCENT_1, False, italic, heading, sup)   # the accent colour, not in bold
+                _set_font(r, size, TC.ACCENT_1, bold, italic, heading, sup)   # the accent colour, as bold as the rest
             else:
                 _set_font(r, size, color, True, italic, heading, sup)
         else:
@@ -4079,9 +4079,40 @@ def hoist_payload(s):
     return s
 
 
+_LISTS = ("bullets", "items", "steps", "milestones", "stages", "footnotes")
+
+
+def _wordless(v) -> bool:
+    """Nothing to read in v: no text and no number, whatever its icon, sources or style say."""
+    if isinstance(v, dict):
+        return all(_wordless(x) for k, x in v.items() if k not in ("prov", "icon", "style", "type", "kind", "color", "highlight"))
+    return all(map(_wordless, v)) if isinstance(v, (list, tuple)) else v is None or isinstance(v, bool) or not str(v).strip()
+
+
+def drop_blanks(v):
+    """v without the entries that hold no words: an empty bullet was drawn as a dot with nothing after it, an empty step
+    as a number, an empty table row as an empty line. A step with a detail and no action is named by its detail."""
+    if isinstance(v, list):
+        return [drop_blanks(x) for x in v]
+    if not isinstance(v, dict):
+        return v
+    out = {k: drop_blanks([x for x in y if not _wordless(x)] if k in _LISTS and isinstance(y, list) else y)
+           for k, y in v.items()}
+    if "action" in out and _wordless(out["action"]) and isinstance(out.get("detail"), str):
+        out["action"], out["detail"] = out["detail"], ""
+    rows = out.get("rows")
+    if isinstance(rows, list) and "columns" in out and any(isinstance(r, list) and _wordless(r) for r in rows):
+        keep = [i for i, r in enumerate(rows) if not (isinstance(r, list) and _wordless(r))]
+        out["rows"] = [rows[i] for i in keep]
+        for k in ("highlight_rows", "italic_rows"):
+            if isinstance(out.get(k), list):
+                out[k] = [keep.index(i) for i in out[k] if i in keep]
+    return out
+
+
 def normalize(s: dict) -> dict:
     """Coerce the shapes models commonly produce into the renderer's shapes (never invents content)."""
-    s = dict(hoist_payload(s))
+    s = dict(drop_blanks(hoist_payload(s)))
     g_ = s.get("grid")
     if s.get("archetype") == "grid" and isinstance(g_, dict) and not s.get("parts") and g_.get("parts"):
         s["parts"] = g_["parts"]                          # parts nested in a "grid" object: the same parts
