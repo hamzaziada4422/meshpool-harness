@@ -217,17 +217,19 @@ def _run_job(jid: str, should_stop=None):
 SAVE_AS: dict[str, str] = {}   # job id -> the file name the user asked for (save_as)
 
 
-def _report(jid: str, reused: str = "") -> tuple[str, bool]:
+def _report(jid: str, reused: str = "", as_is: bool = False) -> tuple[str, bool]:
     """The job's report, with the file already under the name the user asked for (save_as). The engine's own name for
     it is never in the text: Lina's reply said "the engine also named its first output sales_2025_clean.xlsx"."""
     want = SAVE_AS.get(jid)
     j = OJ.JOBS.get(jid, {})
+    if as_is and j.get("stopped"):
+        OJ._as_is(jid)                           # before the name below, so that the draft gets it too
     saved, old = "", ""
     if want and j.get("done") and j.get("result"):
         before = [m for m in OJ._made(j) if m.suffix.lower() == Path(want).suffix.lower()]
         old = before[0].name if before else ""
         saved = _save_copy(jid, want)
-    text, failed = OJ.report(jid, reused=reused)
+    text, failed = OJ.report(jid, reused=reused, as_is=as_is)
     if saved and not failed:
         new = Path(j.get("saved_as") or "").name
         if old and new and old != new:
@@ -818,6 +820,8 @@ def office_job_status(job_id: str):
                     f"{int(WAIT)} s for it). It needs no new call to start: tell the user it is still building, or call "
                     "office_job_status once more."), False
         if st == "ended":
+            if rec.get("engine") == "slides" and (rec.get("outcome") or {}).get("stopped") and OJ.revive(rec):
+                return _report(job_id, as_is=True)
             return _ended_text(job_id, rec)
         try:
             from meshpool_harness import incidents as _IN
@@ -832,7 +836,7 @@ def office_job_status(job_id: str):
     j = JOBS[job_id]
     if not j.get("done"):                        # wait for the job; still running at the end: say so, never a timeout.
         _wait_job(j, WAIT)                       # The full call budget: a 30 s wait made the agent sleep in the shell
-    return _report(job_id)                       # between calls (3 min "No activity" stalls, an idle server)
+    return _report(job_id, as_is=True)           # between calls (3 min "No activity" stalls, an idle server)
 
 
 # ---------- Markdown -> .docx ------------------------------------------------------------------------------------
@@ -4420,7 +4424,7 @@ TOOLS = {
                   "list_sets=true lists the sets.",
                   {"query": S, "set": S, "style": {"type": "string", "enum": ["outline", "filled", "duotone"]},
                    "limit": {"type": "integer"}, "list_sets": {"type": "boolean"}}, []),
-    "office_job_status": (office_job_status, "Result of an office job that was still running.",
+    "office_job_status": (office_job_status, "Result of an office job that was still running; of a stopped one, a draft of what it had made.",
                           {"job_id": S}, ["job_id"]),
 }
 # The edit helpers: what an agent changing a deck or workbook itself needs, measured as the checks measure. They are

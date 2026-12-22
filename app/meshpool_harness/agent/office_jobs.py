@@ -234,14 +234,17 @@ def _sound_file(p: Path) -> bool:
         return False
 
 
-def _partial(j: dict, minutes: int, why: str = "") -> dict:
+def _partial(j: dict, minutes: int, why: str = "", draft: bool = True) -> dict:
     """What a build that ran out of time had already saved: a result that delivers it as a draft, or {} when it had
-    saved nothing that opens. (A timeout used to drop a deck the engine had finished writing.)"""
+    saved nothing that opens. (A timeout used to drop a deck the engine had finished writing.) draft: also write a deck
+    from the slides in its journal (_draft); not while the build may still be tried once more."""
     out = Path(j["out"])
     found = [p for p in sorted(out.rglob("*"), key=lambda x: x.stat().st_mtime if x.exists() else 0, reverse=True)
              if p.is_file() and p.suffix.lower() in _kept_suffixes(j)
              and not any(x.startswith(".") for x in p.relative_to(out).parts)
              and not (p.parent == out and p.name in j.get("inputs", set())) and _sound_file(p)]
+    if not found and draft and (made := _draft(j)):
+        found = [made]
     if not found:
         return {}
     kind = found[0].suffix.lower()
@@ -1077,7 +1080,16 @@ def start(engine: str, request: str, paths: list[str], root: Path, scope: str = 
                 if (j.get("done") and j.get("result") and j["paths"] == inputs and w and v
                         and len(w & v) / len(w | v) >= SIMILAR and _made(j) and not _hollow_made(j)):
                     return i, "refused"
-        return new_job(engine, request, paths, root, scope, model=model, env_extra=env_extra, work=work), ""
+        cut = next((j for _, j in reversed(mine) if j.get("done") and j["paths"] == inputs and not _made(j)
+                    and engine in ("slides", "sheets") and (_norm(j["request"]) == key[2] or _repeat(w, _words(j["request"])))), None)
+        if cut is None and engine in ("slides", "sheets"):      # the office server was started anew since: its record says it
+            st, rec = disk_job(scope, engine=engine, request=request, paths=[p for p in paths or []])
+            if st == "ended" and not rec.get("delivered") and rec.get("out") and not (rec.get("outcome") or {}).get("question"):
+                cut = {"out": rec["out"], "request": rec.get("request") or request}
+        jid = new_job(engine, cut["request"] if cut else request, paths, root, scope, model=model, env_extra=env_extra, work=work)
+        if cut:
+            _carry_on(cut, jid)
+        return jid, ""
 
 
 # Words that make a reworded request a change, not a repeat ("...in Arabic", "add a chart", "without the appendix").
@@ -1361,6 +1373,69 @@ def _claim(out) -> bool:
 _QUIT_SAID = "The build stopped because meshpool was closed"
 
 
+def _draft(j: dict) -> Path | None:
+    """The deck as far as a slides build got, written from its journal: the slides it had drawn, or the ones it had
+    written (engines/forge/draft.py). No model call. None when it had no slide yet."""
+    from meshpool_harness import checkpoint as CP
+    if j.get("engine") != "slides" or not CP.has_journal(j["out"]):
+        return None
+    try:
+        if str(APP) not in sys.path:
+            sys.path.insert(0, str(APP))
+        from engines.forge import draft
+        return draft.make(j["out"])
+    except Exception as _e:  # noqa: BLE001 - no draft: the report says nothing was saved, as before
+        swallowed(_e, "agent.office_jobs.draft")
+        return None
+
+
+def _as_is(jid: str) -> bool:
+    """The user stopped a build and then asked for it: what it had made becomes a draft in their folder. True when it did."""
+    j = JOBS[jid]
+    if not (j.get("stopped") and j.get("done")) or j.get("as_is"):
+        return bool(j.get("as_is"))
+    got = _partial(j, 0, "The build was stopped by the user before it was finished")
+    if not got:
+        return False
+    j.update(result=got, stopped=False, as_is=True, delivered=None, error="")
+    deliver(jid)
+    try:
+        previews(j)
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.office_jobs.as_is")
+    _write_record(jid)
+    return True
+
+
+def revive(rec: dict) -> bool:
+    """Put a build that ended in an earlier office server back in the job table, so that its draft can be made."""
+    jid = str(rec.get("id") or "")
+    if not jid or not rec.get("done") or not Path(str(rec.get("out") or "/nowhere")).is_dir():
+        return False
+    with _LOCK:
+        JOBS.setdefault(jid, {
+            "engine": rec.get("engine", ""), "cmd": [], "out": Path(rec["out"]), "done": float(rec["done"]),
+            "root": Path(rec["root"]) if rec.get("root") else None, "started": float(rec.get("started") or 0),
+            "build_no": int(rec.get("build_no") or 1), "scope": rec.get("scope", ""), "request": rec.get("request", ""),
+            "paths": _rec_inputs(rec), "inputs": _input_names(rec.get("paths")), "env_extra": {}, "event": threading.Event(),
+            "stopped": bool(rec.get("stopped")), "result": {}, "resumes": int(rec.get("resumes") or 0)})
+    return True
+
+
+def _carry_on(old: dict, jid: str) -> None:
+    """The same request again after a build that ended without its file: the finished steps go into the new build's
+    folder, so it goes on from there. The owner's deck was started from zero after 19 minutes of work (0.0.52)."""
+    import shutil
+    from meshpool_harness import checkpoint as CP
+    new = JOBS[jid]
+    try:
+        if CP.has_journal(old["out"]):
+            shutil.copytree(Path(old["out"]) / CP.DIR, Path(new["out"]) / CP.DIR, dirs_exist_ok=True)
+            new["carry"] = True
+    except OSError as _e:
+        swallowed(_e, "agent.office_jobs.carry_on")
+
+
 def _resume_dead(rec: dict, restart: bool = False, settle: bool = False) -> str:
     """A job whose server and engine are both gone, with no result but with finished steps: run its engine again in
     this server with MH_RESUME=1, so the build goes on from its last finished step instead of being lost. Called
@@ -1532,7 +1607,7 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
             else:
                 env.pop("MH_JOB_DEADLINE", None)
             again = bool(j.pop("retry_now", None))
-            if j.get("resumes") or (j.get("retried") and CP.has_journal(j["out"])):
+            if j.get("resumes") or ((j.get("retried") or j.get("carry")) and CP.has_journal(j["out"])):
                 env["MH_RESUME"] = "1"      # the engine reads its finished steps back (meshpool_harness/checkpoint.py)
             if j.get("retried"):            # a fresh LibreOffice for each step, never the kept or shared one
                 env.update(MH_LO_SHARED="0", MH_LO_RESIDENT="0")
@@ -1592,7 +1667,7 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
                 if _resumable(j):           # stopped by the computer after finishing some steps: go on from there
                     _note_resume(j)
                     continue
-                got = _partial(j, 0, _stop_cause(j))     # what it had saved is delivered as a draft, as after a
+                got = _partial(j, 0, _stop_cause(j), draft=False)     # what it had saved is delivered as a draft, as after a
                 if got:                                  # timeout (0.0.32 audit), with the real cause
                     j["result"] = got
             if _retry(j):                   # it ended without its file: once more, in a fresh LibreOffice
@@ -1848,6 +1923,11 @@ def failed_jobs(scope: str, since: float) -> list[dict]:
 def _finish(jid: str) -> None:
     """Deliver a job whose engine has ended, run its checks, make its previews and mark it done (on disk too)."""
     j = JOBS[jid]
+    try:                                # it ended on an error with slides already written: they are a draft, not lost
+        if j.get("engine") == "slides" and not j.get("quit") and _no_file(j) and (kept := _partial(j, 0, _stop_cause(j))):
+            j["result"] = kept
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.office_jobs.keep_draft")
     try:                                # deliver the file and run its checks before anyone reads the report, so
         j["finishing"] = True           # a waiting call only formats text (it never runs past its client's timeout)
         deliver(jid)
@@ -2050,11 +2130,18 @@ DECK_REPLY = ("Your reply about a deck or workbook that is ready is two to four 
               "instead of telling the user to. A revision changes the same file; never offer to rename or move it.")
 
 
-def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str, bool]:
-    """(the text the agent reads, failed). Files are listed relative to rel_to when given, else absolute."""
+def report(jid: str, rel_to: Path | None = None, reused: str = "", as_is: bool = False) -> tuple[str, bool]:
+    """(the text the agent reads, failed). Files are listed relative to rel_to when given, else absolute. as_is: asked for
+    after the build (office_job_status): one the user stopped gives what it had made, as a draft."""
     j = JOBS[jid]
     if not j.get("done"):
         return still_running(jid), False
+    if as_is:
+        _as_is(jid)
+    if j.get("stopped"):                     # it was reported as stopped by the computer, short of memory (0.0.52)
+        return ("The user stopped this build before it had a file, so there is nothing to show from it. Its finished steps are "
+                "kept: the same tool with the same request goes on from there. Do that only if the user asks for the file. "
+                "Say so in one plain sentence; never show pictures or a file from another chat in its place."), True
     if j.get("bg"):
         try:
             from meshpool_harness import job_notices as JN

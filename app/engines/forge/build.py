@@ -3603,6 +3603,8 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             cp.set_meta(notes=notes)
     if cp.read:
         TLN.restore(_meta.get("notes"))
+    else:
+        ck("look", {"theme": theme, "density": density, "template": template, "brand": brand})   # what a draft is drawn in (draft.py)
     TLN._T["persist"] = _keep_notes
     from engines.forge import writer_rules as WR
     WR.reset()

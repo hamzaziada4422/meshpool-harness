@@ -3934,7 +3934,7 @@ def _share_lines(placed, look):
     if len(col) != 2 or len(placed) != 3:
         return placed
     left, right = sorted(col.values(), key=len, reverse=True)
-    (js, bs, st), (jc, bc, ca), (jp, bp, pr) = placed[left[0]], placed[left[1]], placed[right[0]]
+    (js, bs, st), (jc, bc, ca), (_, bp, pr) = placed[left[0]], placed[left[1]], placed[right[0]]
     steps, figs = len(pr.get("steps") or []), len(_stat_items(st))
     if (st.get("type"), ca.get("type"), pr.get("type")) != ("stats", "callout", "process") or _visual_stats(st) or \
             not figs < steps <= 6 or abs(bs[1] - bp[1]) > 0.05 or bp[2] >= 1.5 * bp[3]:
