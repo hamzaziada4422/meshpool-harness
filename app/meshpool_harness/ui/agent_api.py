@@ -5001,6 +5001,12 @@ def get(sid: str, no_mcp: bool = False) -> Session:
         if live is not s:
             s.close(end_terminals=False)         # a second copy of an open chat
             _claim(sid)
+        else:
+            try:                                 # a build that failed while the chat was closed
+                from meshpool_harness import job_notices as JN
+                _say_failed_builds(s, JN.pending(sid))
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.get.notices")
         return live
 
 
@@ -5694,31 +5700,49 @@ def close_all():
 _NOTICED: set = set()
 
 
+def _notice_pass() -> None:
+    from meshpool_harness import job_notices as JN
+    for sc in JN.recent_scopes():
+        s = LIVE.get(sc)
+        if s is not None and getattr(s, "state", "idle") in _BUSY:
+            continue                         # its turn is running: the agent reports it itself
+        rows = [r for r in JN.pending(sc) if time.time() - float(r.get("ts") or 0) >= 15]
+        if s is not None:
+            _say_failed_builds(s, rows)
+        for r in rows:
+            if r["jid"] in _NOTICED:
+                continue
+            _NOTICED.add(r["jid"])
+            what = {"slides": "deck", "sheets": "workbook", "data": "analysis"}.get(r.get("engine"), "file")
+            names = ", ".join(Path(x).name for x in r.get("files") or [])
+            if r.get("ok"):
+                _notify(f"Your {what} is ready", names or "It is in your folder.")
+            else:
+                _notify(f"Your {what} was not finished", (r.get("text") or "Open the chat to see why.")[:200])
+
+
+_SAY_LOCK = threading.Lock()
+
+
+def _say_failed_builds(s, rows: list[dict]) -> None:
+    """The background builds that ended without a file, said in the chat, each once: in an open chat (_notice_pass) and
+    in one opened again after the build ended (get). Not one whose file a later build made."""
+    made = {r.get("engine"): n for n, r in enumerate(rows) if r.get("ok")}
+    with _SAY_LOCK:
+        with s.lock:
+            said = {e.get("job") for e in s.events if e.get("type") == "error"}
+        for n, r in enumerate(rows):
+            if ("could not be finished" in str(r.get("text")) and not r.get("ok") and r["jid"] not in said
+                    and made.get(r.get("engine"), -1) < n):
+                s.emit({"type": "error", "text": r["text"], "job": r["jid"]})
+
+
 def _notice_watch() -> None:
     """Every 10 s: a background build that ended in a chat with no turn running gets a desktop notification, once."""
-    from meshpool_harness import job_notices as JN
     while True:
         time.sleep(10)
         try:
-            for sc in JN.recent_scopes():
-                s = LIVE.get(sc)
-                if s is not None and getattr(s, "state", "idle") in _BUSY:
-                    continue                         # its turn is running: the agent reports it itself
-                for r in JN.pending(sc):
-                    if r["jid"] in _NOTICED or time.time() - float(r.get("ts") or 0) < 15:
-                        continue
-                    _NOTICED.add(r["jid"])
-                    what = {"slides": "deck", "sheets": "workbook", "data": "analysis"}.get(r.get("engine"), "file")
-                    names = ", ".join(Path(x).name for x in r.get("files") or [])
-                    if r.get("ok"):
-                        _notify(f"Your {what} is ready", names or "It is in your folder.")
-                    else:
-                        _notify(f"Your {what} was not finished", (r.get("text") or "Open the chat to see why.")[:200])
-                        if s is not None and "could not be finished" in str(r.get("text")):   # and in the open chat
-                            with s.lock:
-                                said = any(e.get("type") == "error" and e.get("job") == r["jid"] for e in s.events)
-                            if not said:
-                                s.emit({"type": "error", "text": r["text"], "job": r["jid"]})
+            _notice_pass()
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.agent_api.notice_watch")
 
