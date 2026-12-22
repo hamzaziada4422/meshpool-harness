@@ -372,3 +372,16 @@ def test_columns_carry_an_icon_each_or_a_number_each():
     C._columns(R.Ctx({}), {}, sl, 1, items, "icons", 1.5, 4.5)
     texts = [x.text_frame.text for x in sl.shapes if x.has_text_frame]
     assert [t for t in texts if t in ("1", "2", "3", "4")] == ["1", "2", "3", "4"]
+
+
+def test_a_title_the_app_writes_names_its_subject_once():
+    """"North leads every month; North grew fastest, up 72% ..." headed the page made from a workbook."""
+    import pandas as pd
+    from engines.forge import data_pages as DP
+    df = pd.DataFrame([{"Month": m, "Region": r, "Revenue": v} for r, vals in (("North", (10, 20, 30)), ("South", (8, 9, 10)))
+                       for m, v in zip(("2026-01", "2026-02", "2026-03"), vals)])
+    spec = {"category": ("column", "Month"), "series": ("column", "Region"), "measure": "revenue"}
+    pv = {"categories": ["2026-01", "2026-02", "2026-03"],
+          "series": [{"name": r, "values": list(df[df.Region == r].Revenue)} for r in ("North", "South")]}
+    title, _, _ = DP._compose(spec, pv, {"North": "D1", "South": "D2"}, lambda _t: "D9")
+    assert title.count("North") == 1 and "leads every" in title and "grew fastest, up 200%" in title
