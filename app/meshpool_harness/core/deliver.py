@@ -13,6 +13,7 @@ import shutil
 import threading
 import zipfile
 from pathlib import Path
+from urllib.parse import unquote
 
 DELIVERABLE = ("docx", "xlsx", "xlsm", "pptx", "pdf", "csv", "tsv", "md", "png", "jpg", "jpeg", "gif", "webp", "svg",
                "html", "htm", "txt", "json", "zip", "docm", "odt", "ods", "odp", "mp3", "wav", "mp4", "mov", "rtf", "epub")
@@ -320,14 +321,14 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
     root = Path(root)
     known = {str(m.get("name", "")).lower() for m in made}
     try:
-        out = []
-        for nm, longer in _claims(reply):
+        out, looked = [], set()
+        for nm, longer, shown in _whole_names(list(_claims(reply))):
             if _internal(nm) or (Path(nm).suffix.lower() in _WORKING_EXT and not _asked_for(nm, asked)):
                 continue
-            if any(_exists_somewhere(c, root, known, since, earlier) for c in (nm, *longer)):
-                continue
-            shown = nm if _balanced(nm) else _named(nm, longer)
-            if shown.lower() not in {x.lower() for x in out}:
+            if shown.lower() in looked or any(_base(x) == _base(shown) and _base(x) in (x.lower(), shown.lower()) for x in out):
+                continue                         # the same file named again, with its folder or without
+            looked.add(shown.lower())
+            if not any(_exists_somewhere(c, root, known, since, earlier) for c in (nm, *longer)):
                 out.append(shown)
         out = _without_drafts(out, reply, made, asked)
         then = [r for r in past if Path(str(r.get("abs") or "")).is_file()]
@@ -506,17 +507,69 @@ def still_broken(bad: list[dict], evs, root, made: list[dict], reply: str, asked
         return bad
 
 
+# Words of the sentence, not of a file name that follows them. After the first group comes the name itself.
+_NAMING = set("saved save as to into called named titled created wrote written built made generated exported produced "
+              "prepared delivered attached".split())
+_SENTENCE = set("the a an your my our this that these those it its is are was were be been in at on from you i we says "
+                "say here now there both each".split())
+_OPENING = set("powerpoint word excel pdf finished updated final done ready also new and or plus with".split())
+
+
 def _named(nm: str, longer: list[str]) -> str:
-    """The name to report for a fragment such as "3).pptx": the longest balanced candidate whose added words look like
-    part of a name (capitalised, a number, a dash or a bracket), not the sentence's own words ("saved")."""
-    best = nm
-    for c in longer:
-        added = c[: len(c) - len(nm)].split()
-        if added and not re.match(r"^[A-Z0-9(\[&+\-\u2013]", added[0]) and not re.match(r"\(\d+\)\.", best):   # "(1).pptx" is no name
+    """The whole name of a file whose name has spaces and stands without quotes, from its last part ("deck.pptx" of "I
+    saved Ghost deck.pptx"): the words before it back to one of the sentence's own, a comma or another file name. Its
+    first word is a capital or a number, unless the word before says a name follows ("saved as ghost deck.pptx")."""
+    if not longer:
+        return nm
+    glue = "" if longer[0].endswith("(" + nm) else " "                # "2).pptx" of "pack (2).pptx"
+    words, run, naming = longer[-1][: len(longer[-1]) - len(nm)].split(), [], False
+    for w in reversed(words):
+        bare = re.sub(r"^[*_\"'\[`]+", "", w)
+        low = bare.strip("(").lower()
+        if low in _NAMING or low in _SENTENCE or re.search(r"[,;:.!?=>]$|\.(?:" + _EXT + r")\W*$", w, re.I):
+            naming = low in _NAMING or w[-1] in ":=>"
             break
-        if _balanced(c):
-            best = c
-    return best
+        cut = bare != w or (w[0] == "(" and len(w) > 1 and ")" not in " ".join([w, *run, nm]))   # "*Ghost", "(Ghost"
+        run.insert(0, bare.lstrip("(") if cut else w)
+        if cut:
+            naming = True
+            break
+    whole = " ".join(run) + glue + nm if run else nm
+    if naming and run and not {"and", "or", "plus", "with"} & set(run) and run[0].lower() not in _OPENING \
+            and (run[0][0].isalnum() or run[0][0] in "/~"):
+        return whole
+    while run and (run[0].lower() in _OPENING or not (run[0][0].isupper() or run[0][0].isdigit())):
+        run.pop(0)
+    if run:
+        return " ".join(run) + glue + nm
+    return nm if _balanced(nm) else whole
+
+
+def _whole_names(claims: list) -> list[tuple]:
+    """(name, longer names, the name to report) for each of _claims. One file is reported by one name: a name in quotes,
+    bold or a link is whole, and one that ends the same way in plain words is that file."""
+    first = [nm if not longer else _named(nm, longer) for nm, longer in claims]
+    quoted = {nm.lower(): nm for nm, longer in claims if not longer}
+    plain = {w.lower(): w for w in first if " " in w}
+    rows = []
+    for (nm, longer), shown in zip(claims, first):
+        ends = [re.sub(r"^[*_\"'\[`]+", "", c).lower() for c in reversed(longer)]
+        rows.append((nm, longer, next((d[c] for d in (quoted, plain) for c in ends if c in d), shown)))
+    return rows
+
+
+_LINK = re.compile(r"!?\[([^\]\n]+)\]\((<[^>\n]+>|[^()\n]*(?:\([^()\n]*\)[^()\n]*)*)\)")
+
+
+def _link_name(m) -> str:
+    """A link to a file on this computer, as one quoted name: its text and its address are the same file."""
+    text, to = m.group(1).strip("*_` "), unquote(re.sub(r"^file://(?:localhost)?", "", m.group(2).strip("<> ")))
+    if re.match(r"[a-z][a-z0-9+.-]+:", to, re.I) and not re.match(r"[a-z]:[\\/]", to, re.I):
+        return f"[{m.group(1)}]"                 # a web address
+    base = to.replace("\\", "/").rsplit("/", 1)[-1]
+    if not re.search(r"\.(?:" + _EXT + r")$", base, re.I):
+        return f'"{text}"' if re.search(r"\.(?:" + _EXT + r")$", text, re.I) else m.group(0)
+    return f'"{base if text.lower().endswith(base.lower()) and not Path(to).is_absolute() else to}"'
 
 
 def _balanced(name: str) -> bool:
@@ -532,20 +585,24 @@ _INTERNAL_RX = re.compile(r"(?:^|[\\/])out_\d{3,}_[a-z0-9_.-]+\.txt$|(?:^|[\\/])
 _MD_ESCAPE = re.compile(r"\\([_*\[\]()#`~|<>-])")
 
 
+# "Saved: Ghost deck.pptx" on a line of its own: one sentence, though a capital follows the colon
+_SAVED_COLON = re.compile(r"\b(saved|wrote|created|exported|generated|built|ready|attached):[ \t]+"
+                          r"(?=(?:(?!\.\s)[^\n:]){1,80}\.(?:" + _EXT + r")[ \t.]*(?:\n|$))", re.I)
+
+
 def _claims(reply: str):
     """(name, longer names that end in it) for each file name a reply says it made. The longer ones take up to eight
     words before a bare name, nearest first: a file name with spaces that was not quoted."""
-    text = _URL_RX.sub(" ", re.sub(r"```.*?```", " ", _MD_ESCAPE.sub(r"\1", str(reply or "")), flags=re.S))
+    text = re.sub(r"```.*?```", " ", _MD_ESCAPE.sub(r"\1", str(reply or "")), flags=re.S)
+    text = _URL_RX.sub(" ", _LINK.sub(_link_name, text))
     text = re.sub(r"\*\*|[\u201c\u201d]", '"', text).replace("\u2018", "'").replace("\u2019", "'")   # **bold**: a quote
+    text = _SAVED_COLON.sub(r"\1 = ", text)
     seen = set()
     for sent in re.split(r"(?<=[.!?:])\s+(?=[A-Z*\-\d])|\n+", text):
         if not _CLAIM_WORD.search(sent) or _NOT_A_CLAIM.search(sent):
             continue
         for m in _NAME_RX.finditer(sent):
             nm = re.sub(r"^[=#*>|:\s-]+", "", (m.group(1) or m.group(2) or "")).strip(" .,;")   # "=== deck.pptx ==="
-            if not nm or nm.lower() in seen or _INTERNAL_RX.search(nm):
-                continue
-            seen.add(nm.lower())
             longer = []
             if m.group(2):
                 words = sent[:m.start(2)].rstrip().split(" ")
@@ -553,6 +610,10 @@ def _claims(reply: str):
                     pre = " ".join(words[-k:]).strip()
                     if pre:
                         longer.append((pre + " " + nm) if sent[m.start(2) - 1:m.start(2)] == " " else (pre + nm))
+            key = (longer or [nm])[-1].lower()       # "Ghost deck.pptx and Board deck.pptx": two files
+            if not nm or key in seen or _INTERNAL_RX.search(nm):
+                continue
+            seen.add(key)
             yield nm, longer
 
 
