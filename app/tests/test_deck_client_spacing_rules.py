@@ -423,3 +423,10 @@ def test_the_words_of_a_step_stay_level_with_its_name_and_date(tmp_path):
     for i in (1, 2, 3):
         row = [at[f"{n}{i}"] for n in ("role_numeral_", "Action", "Detail", "When")]
         assert max(row) - min(row) < 0.03, row
+    prs, found = _build(tmp_path, {"archetype": "closing", "title": "Hold the course and fix the South by the half year", "steps": [
+        {"action": "Close the plant", "detail": "Ends $18M of yearly losses for a one-off cost of $11M.", "timing": "Q2 2027", "icon": "factory"},
+        {"action": "Hire engineers", "detail": "Supports 20% services growth in the budget.", "timing": "May 2027", "icon": "users"},
+        {"action": "Refinance the bond", "detail": "Leverage of 1.4 times supports a lower coupon.", "timing": "June 2027", "icon": "landmark"}]})
+    mid = {sh.name: (sh.top + sh.height / 2) / 914400 for sh in prs.slides[0].shapes}
+    icons = sorted(v for k, v in mid.items() if k.startswith("ov_Icon"))
+    assert found == [[]] and len(icons) == 3 and all(abs(a - mid[f"Detail{i}"]) < 0.03 for i, a in enumerate(icons, 1))

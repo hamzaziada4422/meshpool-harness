@@ -330,8 +330,11 @@ def _abreast(items) -> list[list]:
         m = _NUMBERED.match(i.sh.name or "")
         if m and i.kind == "text" and i.anchor == "ctr":
             rows.setdefault(m.group(2), []).append(i)
-    return [[i.sh for i in r] for r in rows.values() if len(r) > 1
-            and max(i.y + i.h / 2 for i in r) - min(i.y + i.h / 2 for i in r) < 0.06
+    def mid(i):
+        return i.y + i.h / 2
+    icons = [i for i in items if (i.sh.name or "").startswith("ov_Icon")]
+    return [[i.sh for i in (*r, *(c for c in icons if abs(mid(c) - mid(r[0])) < 0.06))] for r in rows.values() if len(r) > 1
+            and max(map(mid, r)) - min(map(mid, r)) < 0.06
             and all(a.x + a.w <= b.x + 0.05 for a, b in zip(sorted(r, key=lambda i: i.x), sorted(r, key=lambda i: i.x)[1:]))]
 
 
