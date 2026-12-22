@@ -1,0 +1,55 @@
+"""What a hands-on tester met on the page of 0.0.52, each in a real Chromium against the mock model (the app and page of
+test_ws09_ui.py)."""
+from __future__ import annotations
+
+import time
+
+from test_ws09_ui import _api, _make_chat, _open, app, page  # noqa: F401 - app and page are fixtures
+
+
+def _start(app, text, mode="auto") -> str:  # noqa: F811
+    """A chat whose first message is on its way."""
+    v = _api(app, "/api/agent", {"workdir": app["proj"], "project_id": "", "harness": "meshpool-code", "kind": "code",
+                                 "model": "", "mode": mode, "plan": False, "style": "", "task": text,
+                                 "incognito": False, "memory_exclude": []})
+    _api(app, f"/api/agent/{v['id']}/send", {"text": text, "images": [], "since": 1e9, "interrupt": False})
+    return v["id"]
+
+
+def test_a_busy_model_is_named_with_the_next_try_and_the_time_left(page, app):  # noqa: F811
+    cid = _start(app, "FAULT:429 write the summary", mode="ask")
+    _open(page, cid)
+    page.evaluate("document.body.classList.add('calm')")             # the Chat page shows the same words
+    line = "document.querySelector('#col .note.retry[data-busy] .dn')?.textContent || ''"
+    page.wait_for_function(f"() => /busy/.test({line})", timeout=30000)
+    said, notes, t0 = [], set(), time.time()
+    while time.time() - t0 < 32:                                     # several tries, and past the 20 s of quiet
+        said.append(page.evaluate(line))
+        notes.add(page.evaluate("document.querySelector('#waitNote')?.textContent || ''"))
+        page.wait_for_timeout(500)
+    assert all("The model is busy" in x and "stops in about" in x for x in said), said
+    assert any("Trying again in 1" in x for x in said) and all("5 min" in x or "4 min" in x for x in said), said
+    assert notes == {""}                                             # no second line with a counter that starts again
+    assert page.evaluate("document.querySelectorAll('#col .note.retry').length") == 1
+    t0 = time.time()
+    page.click("#col .note.retry [data-dstop]")
+    page.wait_for_function("() => S.cur.view.state === 'idle'", timeout=5000)
+    assert time.time() - t0 < 3
+    page.wait_for_function("() => !document.querySelector('#col .note.retry')", timeout=5000)
+    assert page.errors == [], page.errors
+
+
+def test_the_busy_line_goes_when_the_model_answers_or_the_turn_ends(page, app):  # noqa: F811
+    _open(page, _make_chat(app, "Say hello"))
+    ap = lambda ev: page.evaluate("ev => applyEv(ev)", ev)  # noqa: E731
+    n = lambda: page.evaluate("document.querySelectorAll('#col .note.retry').length")  # noqa: E731
+    busy = {"type": "status", "busy": True, "retry": True, "text": "The model is busy (rate limited). Trying again in 3 s."}
+    ap(busy)
+    assert n() == 1
+    ap({"type": "retry_ok"})
+    assert n() == 0
+    ap(busy)
+    ap({"type": "error", "text": "The model is busy right now (rate limited). meshpool tried for 5 min, then stopped.",
+        "again": True})
+    assert n() == 0 and page.evaluate("!!document.querySelector('#col .note.bad [data-again]')")
+    assert page.errors == [], page.errors

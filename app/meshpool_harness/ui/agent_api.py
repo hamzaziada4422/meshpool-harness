@@ -212,6 +212,7 @@ def _files_named(e: dict) -> set:
 
 # Transient "trying again" notices (core.py): tagged retry:true; a retry_ok event follows once the model answers.
 _RETRY_RE = re.compile(r"Trying again \(\d+ of \d+\)|^Rate limited by the endpoint|^Trying again without streaming|"
+                       r"^The model is busy \(rate limited\)\. |"
                        r"^Usage limit reached")
 _RETRY_DONE = ("usage", "model_end", "text_delta", "assistant", "tool_start")
 _BUSY = ("working", "waiting")
@@ -4464,6 +4465,8 @@ class Session:
                 "turn_started": getattr(self, "t_turn", None) if self.state in ("working", "waiting") else None,
                 # True while a model request is made or waited on, False when none is; None when the harness cannot say
                 "model_inflight": (getattr(a, "model_req_at", None) is not None) if hasattr(a, "model_req_at") else None,
+                # the model is busy: seconds to the next try and until it gives up; None once it answered (retry_ok)
+                "rate_wait": a.rate_wait() if hasattr(a, "rate_wait") and self._retry_open else None,
                 "title": meta.get("title") or nice_title(a.title), "pinned": bool(meta.get("pinned")),
                 "project_id": _project_of(meta, self.workdir), "scratch": bool(meta.get("scratch")),
                 "code_mode": meta.get("code_mode"),       # False: a chat in a folder that was never started from the Code tab

@@ -843,7 +843,8 @@ RESUME_NOTE = ("\n\n\u200b[meshpool] Your previous turn was cut off by an error 
 
 
 def _rate_limit_budget() -> float:
-    """How long one model call waits out rate limits before the turn ends (MH_RATE_LIMIT_WAIT_S, 30 min)."""
+    """The longest one model call waits out rate limits, for a run nobody watches (MH_RATE_LIMIT_WAIT_S, 30 min).
+    Agent._rate_budget gives a chat someone is in less."""
     try:
         return max(0.0, float(os.environ.get("MH_RATE_LIMIT_WAIT_S", "1800")))
     except ValueError:
@@ -4102,6 +4103,7 @@ from meshpool_harness.agent.review_loop import ReviewLoopMixin  # noqa: E402
 class Agent(GuardsMixin, ReviewLoopMixin):
     _model_prog = 0.0
     no_internet = False    # "No internet for this chat" (or its project): no web tools, no online apps (offline.py)
+    _rate_at = None        # (next try, give up, why) while a call waits out a rate limit (rate_wait)
     model_req_at = None    # when the model call now running began; None while no request is made or waited on
     office_on = False      # a message in this chat asked for an office file: Codex style shows the office tools too
     browser_on = False     # a message in this chat is about a web page or app UI: Codex style shows the browser tools
@@ -6528,8 +6530,13 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                        "The endpoint answers small requests, but this conversation's requests keep failing. Send a "
                        "message to try again, or start a new chat.")
             elif re.search(r"HTTP 429", msg):
-                msg = ("The model is busy right now (rate limited). Everything done so far is kept: send \"continue\" "
-                       "to pick up where it stopped.")
+                spent = re.search(r"\[rate limited for ([^\]]+)\]", msg)
+                resets = re.search(r"the limit resets in ([^,\]]+)", msg)
+                msg = ("The model is busy right now (rate limited)."
+                       + (f" meshpool tried for {spent.group(1)}, then stopped." if spent and spent.group(1) != "0 s" else
+                          f" The model service takes requests again in {resets.group(1)}." if resets else "")
+                       + " Everything done so far is kept: press Try again" + (" then" if resets else "")
+                       + ", or send \"continue\", to pick up where it stopped.")
             elif re.search(r"HTTP 5\d\d", msg):
                 msg = "The model service had a problem. Send \"continue\" in a moment to pick up where it stopped."
             if re.search(r"HTTP 0|connection problem|timed out|urlopen error|HTTP 5\d\d", raw, re.I):
@@ -8133,7 +8140,16 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return self._chat_call(turn)
         finally:
             done.set()
-            self.model_req_at = None
+            self.model_req_at = self._rate_at = None
+
+    def rate_wait(self) -> dict | None:
+        """While the model service answers "too many requests": seconds to the next try and until meshpool gives up, and
+        why ("busy", or "usage" for a plan's usage limit). None when no call is waiting."""
+        at = self._rate_at
+        if not at:
+            return None
+        now = time.time()
+        return {"next": max(0.0, at[0] - now), "left": max(0.0, at[1] - now), "why": at[2]}
 
     def _wait_notes(self, done: threading.Event):
         """While the model says nothing (no text, no reasoning), tell the front end once a minute: a model_wait event
@@ -8192,7 +8208,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self._down_spent = 0.0                             # time this call spent waiting out an outage (all recoveries)
         # Rate limits are waited out on their own clock, not counted as failed attempts: a long task that hits the
         # key's limit carries on when the limit resets instead of ending the turn after a few minutes.
-        rl_waited, rl_budget, rl_told = 0.0, _rate_limit_budget(), -1e9
+        rl_waited, rl_budget, rl_told = 0.0, self._rate_budget(), -1e9
+        rl_long = max(rl_budget, _rate_limit_budget())     # a wait the service states itself may take this long
         self._first_scale = 1.0
         silent, silent_budget = 0.0, None                  # seconds spent on requests that ended in silence
         fixed: set = set()                                 # (action, field) refusals already fixed in this call
@@ -8278,12 +8295,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     # A ChatGPT plan limit: wait for it only when it resets within the wait budget; one that resets
                     # in hours or days ends the turn at once (the next message picks the task up).
                     left = (getattr(e, "resets_at", None) or 0) - time.time()
-                    if 0 < left + 5 <= rl_budget - rl_waited:
+                    if 0 < left + 5 <= rl_long - rl_waited:
                         wait = left + 5
                         rl_waited += wait
                         attempt -= 1
-                        self.emit({"type": "status", "text": f"Usage limit reached. It resets in {_dur(wait)}; this "
-                                                             "task waits and carries on then. Press Stop to end."})
+                        self._rate_at = (time.time() + wait, time.time() + wait, "usage")
+                        self.emit({"type": "status", "busy": True,
+                                   "text": f"Usage limit reached. It resets in {_dur(wait)}; this "
+                                           "task waits and carries on then. Press Stop to end."})
                         self._sleep(wait)
                         continue
                     raise
@@ -8468,6 +8487,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     if left <= 0:                          # waited the whole budget: end the turn, resumable
                         raise RuntimeError(msg + f" [rate limited for {_dur(rl_waited)}]")
                     stated = stated_wait(msg)
+                    if stated is not None and left < stated <= rl_long - rl_waited:
+                        rl_budget, left = rl_waited + stated, stated   # the service named the time: keep to it, once
                     if stated is not None and stated > left:   # the stated reset is past the wait budget: end now (resumable)
                         raise RuntimeError(msg + f" [rate limited: the limit resets in {_dur(stated)}, which is past "
                                                  f"the wait budget of {_dur(rl_budget)}; send a message to carry on "
@@ -8476,12 +8497,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     wait = min(left, rate_limit_wait(msg, self._n429, cap=left))
                     rl_waited += wait
                     attempt -= 1                           # a rate limit is not a failed attempt
+                    # the page counts down from rate_wait(), which every try renews; the chat log gets a line a minute
+                    self._rate_at = (time.time() + wait, time.time() + left, "busy")
                     if rl_waited - wait - rl_told >= 60 or wait >= 60:   # one line, then at most one a minute
                         rl_told = rl_waited - wait
-                        so_far = f" (rate limited for {_dur(rl_told)} so far)" if rl_told > 0 else ""
-                        self.emit({"type": "status", "text": f"Rate limited by the endpoint{so_far}. Waiting "
-                                                             f"{_dur(wait)}, then carrying on where it stopped. "
-                                                             "Press Stop to end."})
+                        so_far = f"Rate limited for {_dur(rl_told)} so far. " if rl_told > 0 else ""
+                        self.emit({"type": "status", "busy": True,
+                                   "text": f"The model is busy (rate limited). {so_far}Trying again in {_dur(wait)}; if "
+                                           f"it stays busy, meshpool stops in about {_dur(left)}. Press Stop to end."})
                     self._sleep_unless_switched(wait)        # a model pick ends the wait (MP-00B)
                     continue
                 if kind == "gateway_reject" and attempt >= 2:
@@ -8911,6 +8934,16 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return bool(live() if callable(live) else live)
         except Exception:  # noqa: BLE001
             return False
+
+    def _rate_budget(self) -> float:
+        """Seconds one model call waits out rate limits. 30 minutes so that a long task left alone carries on when the
+        limit resets (a scheduled run, `meshpool -p`, the app closed). Someone in the chat sat in front of "Still working"
+        for all of it: there it is 5 minutes, or 15 in Full access, which is left to run (as _recover_budget has it).
+        Then the chat says so, with Try again. MH_RATE_LIMIT_WAIT_S sets it for every run."""
+        if os.environ.get("MH_RATE_LIMIT_WAIT_S") or not self._watched() or getattr(self, "headless", False) \
+                or os.environ.get("MESHPOOL_HEADLESS") == "1":
+            return _rate_limit_budget()
+        return 900.0 if self.mode in C.FULL_MODES else 300.0
 
     def _recover_budget(self) -> float:
         """Seconds one model call may spend waiting for the endpoint, across all its recoveries. MH_RECOVER_MIN (or

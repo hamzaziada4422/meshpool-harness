@@ -1586,6 +1586,7 @@ function ingest(cur, v) {
   const lt = S.threads.find(x => x.id === cur.id)?.title || "";     // the list calls a second "Plan" "Plan (2)": keep that one name
   if (v.title && lt.startsWith(v.title) && /^ \(\d+\)$/.test(lt.slice(v.title.length))) v.title = lt;
   cur.view = Object.assign(cur.view || {}, v); delete cur.view.prefill;
+  if (v.rate_wait) cur.rateAt = Date.now();                   // its seconds count from this moment
   const inpEl = $("#input"); if (inpEl) { inpEl.disabled = !!v.readonly; if (v.readonly) inpEl.placeholder = "This chat's folder is gone, so it can't continue. Start a new chat."; }
   let got = 0;
   for (const ev of evs) {
@@ -1856,7 +1857,7 @@ function workTick(cur) {
   const waiting = cur.view?.state === "waiting";   // the server says what it waits on; a stale card in the column must not hide Working
   const pd = cur.working ? planData() : null;
   if (cur.working && !waiting && cur.deckBuilding && !cur.down) setWorking(cur.jobStage ? statusWords(cur) : "Drafting slides");   // the deck card keeps its own time
-  else if (cur.working && !waiting) setWorking((cur.fails || 0) > 1 ? "Reconnecting" : cur.down ? "Waiting for the model service" : cur.jobStage && !cur.live ? statusWords(cur) : pd ? planLine(pd) : cur.live ? "Writing the answer" : statusWords(cur), Math.round((Date.now() - (cur.since || Date.now())) / 1000));
+  else if (cur.working && !waiting) setWorking((cur.fails || 0) > 1 ? "Reconnecting" : cur.down ? "Waiting for the model service" : cur.view?.rate_wait ? T("busy.footer") : cur.jobStage && !cur.live ? statusWords(cur) : pd ? planLine(pd) : cur.live ? "Writing the answer" : statusWords(cur), Math.round((Date.now() - (cur.since || Date.now())) / 1000));
   else if (cur.view?.state !== "starting" && Date.now() > (S.sendHold || 0)) setWorking(null);
   // A long wait on the model (no reply text, no step running) gets a line in the chat after 20 s, with Stop. It is
   // drawn by this same tick, so it costs no timer of its own.
@@ -1865,8 +1866,20 @@ function workTick(cur) {
   // The server says whether a model request is in flight (view.model_inflight). None in flight and 60 s of quiet means
   // the turn is stuck, not slow: say so and offer Try again. A request with nothing back offers it after 90 s.
   const stuck = quiet >= 60 && cur.view?.model_inflight === false && !cur.gateEl && !cur.down;
-  if (!cur.stalled) waitNote(quiet >= 20 && !cur.down && !cur.retrying && !(cur.deckBuilding && !stuck) ? quiet : 0, stuck, quiet >= 90);   // a deck build has its own progress card; the service-down line already says what it waits for
+  if (cur.working) busyTick(cur);
+  if (!cur.stalled) waitNote(quiet >= 20 && !cur.down && !cur.view?.rate_wait && !cur.retrying && !(cur.deckBuilding && !stuck) ? quiet : 0, stuck, quiet >= 90);   // a deck build has its own progress card; the service-down line already says what it waits for
 }
+// The model service answers "too many requests" to every try: what is happening, when the next try is and when meshpool
+// gives up. The server's view says both (rate_wait, seconds from now), so the time left only ever goes down, however
+// many tries there are, and a reloaded page shows the same.
+function busyWords(cur) {
+  const w = cur.view?.rate_wait; if (!w) return T("busy.short");
+  const gone = (Date.now() - (cur.rateAt || Date.now())) / 1000, next = Math.round(w.next - gone), left = w.left - gone;
+  const dur = n => n < 90 ? T("busy.sec", {n}) : T("busy.min", {n: Math.round(n / 60)}), wait = {next: dur(next), left: T("busy.min", {n: Math.max(1, Math.round(left / 60))})};
+  if (w.why === "usage") return T("busy.usage", wait);
+  return w.left - w.next < 2 ? T(next > 0 ? "busy.last" : "busy.last_now", wait) : T(next > 0 ? "busy.wait" : "busy.now", wait);
+}
+function busyTick(cur) { const el = cur.retryEl; if (el?.dataset.busy && el.isConnected) setTxt($(".dn", el), busyWords(cur)); }
 // The service-down line in plain words: no "model endpoint", no error name, no attempt count. It names the endpoint's
 // host when the server sends it ("Can't reach llm.meshpool.ai."), so the user knows which service is out (B5).
 function downWords(ev) {
@@ -2289,9 +2302,14 @@ function stripNotes(t) {
 }
 const hideCtx = t => stripNotes(String(t || "").replace(/\n*\u200b(?:Today is |\[[Mm]eshpool\]|\[Session start hook\]|\(From the connected app)[\s\S]*$/, "").replace(/\n\n\u200b[\s\S]*$/, ""));
 const stripGoal = t => hideCtx(t).replace(/\n*^\W*GOAL:\s*(DONE|CONTINUE|READY|NEEDS YOU|BLOCKED)\b.*$/gim, "").trimEnd();
-const RETRY_RX = /Trying again \(\d+ of \d+\)|^Rate limited by the endpoint|^Trying again without streaming/;   // old transcripts have no retry flag
+const RETRY_RX = /Trying again \(\d+ of \d+\)|^Rate limited by the endpoint|^The model is busy \(rate limited\)\. |^Trying again without streaming/;   // old transcripts have no retry flag
 // M43: a reply that was cut off while the engine retries must not read as a finished paragraph.
 function retryLine(el, text, ev) {
+  if (ev.busy) {
+    if (!el.dataset.busy) { el.dataset.busy = "1"; el.innerHTML = `<span class="dn"></span><span class="dacts"> <button class="linkbtn" type="button" data-dstop="1">${T("busy.stop")}</button></span>`; bindDownActs(S.cur, el); }
+    $(".dn", el).textContent = busyWords(S.cur); return;
+  }
+  delete el.dataset.busy;
   el.textContent = document.body.classList.contains("calm") ? T("calm.retrying") : text;
 }
 function markStopped(cur) {
@@ -2299,6 +2317,7 @@ function markStopped(cur) {
   if (!el || !(cur.liveText || cur.held || el.textContent.trim()) || el.querySelector(":scope > .stopmark")) return;
   const m = document.createElement("div"); m.className = "stopmark"; m.textContent = T("retry.stopped"); el.appendChild(m);
 }
+const clearBusy = () => $$(".note.retry[data-busy]", colEl()).forEach(n => n.remove());   // the turn ended: its error line says it was busy
 const clearRetry = () => $$(".note.retry", colEl()).forEach(n => n.remove());   // the call went through: the "trying again" notes are history
 // OSS-12: one event that cannot be drawn must not break the page or the rest of a saved chat.
 function safe(fn) { try { return fn(); } catch (e) { try { console.warn("meshpool: could not draw part of this chat", e); } catch (_) {} } }
@@ -2539,7 +2558,7 @@ function applyEvRaw(ev) {
       // A model call that is being tried again is one line, updated in place at each attempt (it stacked a new line per
       // attempt, five deep, while the footer still said "Writing"). The line goes once the call goes through.
       if (ev.retry || RETRY_RX.test(ev.text || "")) {
-        cur.activity = "Reconnecting"; cur.activityTool = "";
+        cur.activity = ev.busy ? T("busy.footer") : "Reconnecting"; cur.activityTool = "";
         const rl = cur.retryEl && inCol(cur.retryEl) ? cur.retryEl : null;
         if (rl) { retryLine(rl, plainStatus(ev.text), ev); colEl().appendChild(rl); markStopped(cur); break; }
       }
@@ -2552,14 +2571,14 @@ function applyEvRaw(ev) {
         if (cur.gateEl) cur.gateEl.innerHTML = esc(t); else cur.gateEl = add(esc(t), "note gate");
       } else if (cur.gateEl) { cur.gateEl.remove(); cur.gateEl = null; }
       break; }
-    case "error": { endLook(cur, String(ev.text || "").split("\n")[0].slice(0, 120)); closeGroup();
+    case "error": { clearBusy(); endLook(cur, String(ev.text || "").split("\n")[0].slice(0, 120)); closeGroup();
       // ev.again: the engine stopped answering mid-turn (harnesses/acp.py STALL_TEXT). Try again runs the message once
       // more with the files as they are now (Session.retry), so it is the first thing on the line.
       // ev.detail: the technical text (errors.friendly_error, errtext.outside), folded under Details, never the sentence.
       const [errSay, errMore] = splitErrText(ev.text), errDet = [plainDetail(ev.detail), errMore].filter(Boolean).join("\n");
       const n = add(esc(ev.signin ? errSay.replace(MP_STRINGS.en['signin.ended'], T('signin.ended')) : errSay) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (ev.signin ? ` <button class="linkbtn" data-signin="1" type="button">${T('signin.again')}</button>` : ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-signin]", n)?.addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => toast(t, bad ? 8000 : 4000)); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = T('signin.state_in'); b.disabled = true; } }); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
     case "interrupted": {
-      endLook(cur, "it was stopped");
+      clearBusy(); endLook(cur, "it was stopped");
       cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
       settleSteps("stopped"); closeGroup();
       const n = add(esc(ev.text) + (ev.restarted ? ` <button class="linkbtn" data-cont="1">Continue</button>` : "") + (ev.resend ? ` <button class="linkbtn" data-resend="1">Put it back in the message box</button>` : ""), "note warn");

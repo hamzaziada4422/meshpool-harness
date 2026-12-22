@@ -418,7 +418,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_PROFILE` |  | `agent/core.py`, `config.py`, `core/client.py` and 6 more | MH_PROFILE also names a model profile (profiles/*.yaml) |
 | `MH_PROFILES_DEFAULTS` |  | `hrouter/profiles.py` | "none": ignore it |
 | `MH_PROFILES_FILE` |  | `hrouter/profiles.py` | Path of an extra harness profiles JSON, applied after the shipped and data folder files. |
-| `MH_RATE_LIMIT_WAIT_S` | `1800` | `agent/core.py`, `core/client.py` | Seconds one model call may wait out rate limits before the turn ends (default 1800). |
+| `MH_RATE_LIMIT_WAIT_S` | `1800` | `agent/core.py`, `core/client.py` | Seconds one model call may wait out rate limits before the turn ends. Unset: 300 in a chat someone is in, 900 there in Full access, 1800 in a scheduled or... |
 | `MH_READ_CHARS` | `7000` | `agent/office_mcp_server.py` | under the agent's own cut (8000 a tool result) |
 | `MH_REBUILD_STALL` |  | `agent/review_loop.py` | Rebuilds in a row that change neither the main results nor the checker count before building stops and the model says what is blocked (default 5; 0 off). |
 | `MH_RECHECK` | `1` | `core/tools.py` | 0: after a code edit in Full access, the last quick check is not re-run by itself. |
