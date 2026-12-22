@@ -99,3 +99,23 @@ def test_a_long_question_keeps_its_buttons_on_screen(page, size):
     page.evaluate("() => { ask({title: 'Delete these files?', text: 'One line of text. '.repeat(120), ok: 'Delete', cancel: 'Keep'}); }")
     d, row = _box(page, ".dlg"), _box(page, ".dlg .row")
     assert d["t"] >= 0 and d["b"] <= size[1] and row["b"] <= size[1], (d, row)
+
+
+@pytest.mark.parametrize("width", [1440, 1024, 800])
+def test_an_artifact_names_its_chat_however_long_the_name(page, width):
+    name = "Quarterly board pack for the northern region with every appendix and the notes from March"
+    page.set_viewport_size({"width": width, "height": 800})
+    art = {"id": "a1", "name": "pack.xlsx", "path": "pack.xlsx", "root": "/tmp/x", "ext": "xlsx", "type": "Sheets", "tint": "", "updated": 1, "session_id": "s1", "session_title": name}
+    page.route("**/api/hub/artifacts*", lambda r: r.fulfill(json={"artifacts": [art, dict(art, id="a2", session_title="Notes")], "types": {"Sheets": 2}}))
+    try:
+        page.evaluate("() => { G.art = null; goPage('artifacts'); }")
+        page.wait_for_selector(".gchat")
+        got = page.evaluate("""() => $$(".gchat").map(b => { b.scrollIntoView({block: "center"}); const r = b.getBoundingClientRect(), m = b.closest('.gm').getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return {w: r.width, inside: r.left >= m.left - 1 && r.right <= m.right + 1, hit: hit === b, tip: b.title, cut: b.scrollWidth > b.clientWidth}; })""")
+        long, short = got
+        assert long["inside"] and long["hit"] and long["w"] > 60, got    # as much of the name as fits, and it can be clicked
+        assert name in long["tip"], got                                  # the whole name on hover
+        assert short["inside"] and short["hit"] and not short["cut"], got
+    finally:
+        page.unroute("**/api/hub/artifacts*")
