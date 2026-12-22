@@ -308,13 +308,15 @@ def _internal(name: str) -> bool:
                 or _office_temp(name))
 
 
-def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: float = 0.0, earlier=()) -> list[str]:
+def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: float = 0.0, earlier=(),
+                   past=()) -> list[str]:
     """Names the reply presents as made that are nowhere on disk. `made`: this turn's verified files; `asked`: the
     person's message this turn (a .txt or .json is checked only when it asked for one). A bare name with spaces
     ("Q3 Priorities - Team Meeting (2).pptx" in bold) is matched by its tail ("2).pptx"), so the words before it are
     tried too: the stress run "vague" was sent back twice for a deck that was on disk. A working name ("deck.pptx")
     that a delivered file of the same kind stands for is not missing (_without_drafts). `since`: when the turn began;
-    `earlier`: names of the files this chat delivered before it (_exists_somewhere)."""
+    `earlier`: names of the files this chat delivered before it (_exists_somewhere); `past`: the rows of those it wrote
+    itself, for a name the reply says one of them was built under ("I built deck.pptx first", _ON_THE_WAY)."""
     root = Path(root)
     known = {str(m.get("name", "")).lower() for m in made}
     try:
@@ -327,7 +329,12 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
             shown = nm if _balanced(nm) else _named(nm, longer)
             if shown.lower() not in {x.lower() for x in out}:
                 out.append(shown)
-        return _without_drafts(out, reply, made, asked)
+        out = _without_drafts(out, reply, made, asked)
+        then = [r for r in past if Path(str(r.get("abs") or "")).is_file()]
+        way = [nm for nm in out if then and any(_base(nm) in s.lower() and _ON_THE_WAY.search(s)
+                                                for s in re.split(r"(?<=[.!?])\s+|\n", reply))]
+        left = _without_drafts(way, reply, then, asked)
+        return [nm for nm in out if nm not in way or nm in left]
     except Exception:  # noqa: BLE001 - a check must never break a turn
         return []
 
@@ -361,8 +368,9 @@ _OTHER_BEFORE = re.compile(r"\b(?:another|second|separate|additional)\s+(?:[\w-]
 _ALSO_AFTER = re.compile(r"^[\s`'\"*),]*(?:as well|too|separately|(?:is|was) also)\b", re.I)
 _MADE = re.compile(r"\b(?:creat|sav|wr[io]t|ma[dk]e|buil|generat|export|produc|attach|prepar|add|includ|deliver)", re.I)
 _THEN = re.compile(r"^(?!.*\bfor\b).*\b(?:then|before|finally|afterwards|later)\b", re.I)
+_ON_THE_WAY = re.compile(r"\b(?:first|earlier|originally|initially|previously|built from|made from)\b", re.I)
 _LISTED = re.compile(r"[,;&+]|\b(?:and|plus|with)\b", re.I)
-_RENAMED = re.compile(r"\b(?:renamed?|copied|moved|as|to|into|became|instead)\b|->|\u2192", re.I)
+_RENAMED = re.compile(r"\b(?:renamed?|copied|moved|as|to|into|became|instead|(?:built|made|exported|created) from)\b|->|\u2192", re.I)
 
 
 def _base(name: str) -> str:

@@ -57,6 +57,7 @@ def _missing(tmp_path, reply, made=(MADE,), asked=ASK):
     "I built deck.pptx, then exported water_cycle_mckinsey.pptx.",
     "I built deck.pptx from three decks you attached.",
     "I generated deck.pptx with a second version of slide 3.",
+    "Created water_cycle_mckinsey.pptx (12 slides), built from deck.pptx.",
 ])
 def test_a_working_name_is_not_missing_when_a_deck_was_delivered(tmp_path, reply):
     assert _missing(tmp_path, reply) == []
@@ -206,6 +207,31 @@ def test_a_claim_is_not_made_good_by_an_old_download_but_by_one_of_this_chat(tmp
     before = [{"type": "files", "files": [{"name": f.name, "abs": str(f), "inside": False}]}]      # an earlier turn's
     assert _turn(root, monkeypatch, [], say, mark=DL.snapshot(root), t0=t0, earlier=before) is None
     assert _turn(root, monkeypatch, [], say, mark=DL.snapshot(root)) is None                      # saved in this turn
+
+
+@pytest.mark.parametrize("ask,reply,missing", [
+    ("where is the deck?", "I built deck.pptx first, then checked it.", []),
+    ("where is the deck?", "Your deck is water_cycle_mckinsey.pptx. I built water_cycle_draft.pptx first and checked it.", []),
+    ("where is the deck?", "Created water_cycle_mckinsey.pptx (12 slides), built from deck.pptx.", []),
+    # a new file is the matter of this turn: the earlier deck does not stand for it
+    ("make a deck on the carbon cycle", "I built deck.pptx first, then checked it.", ["deck.pptx"]),
+    ("go ahead", "I created deck.pptx.", ["deck.pptx"]),
+    ("go ahead", "I created deck.pptx, then checked every slide.", ["deck.pptx"]),
+    ("where is the deck?", "I built carbon_draft.pptx first.", ["carbon_draft.pptx"]),
+    ("where is the deck?", "I built document.docx first.", ["document.docx"]),
+])
+def test_a_deck_of_an_earlier_turn_stands_for_the_working_name_it_was_built_under(tmp_path, monkeypatch, ask, reply, missing):
+    f = tmp_path / MADE
+    _office(f)
+    row = {"name": MADE, "abs": str(f), "path": MADE, "inside": True, "new": True}
+    go = lambda **k: _turn(tmp_path, monkeypatch, [], reply, ask=ask, mark=DL.snapshot(tmp_path), t0=time.time() + 5,  # noqa: E731
+                           earlier=[{"type": "files", "files": [dict(row, **k)]}])
+    ev = go()
+    assert (ev or {"missing": []})["missing"] == missing, ev
+    names = re.findall(r"[a-z_]*(?:deck|draft|document)\.\w+", reply)
+    assert go(new=False)["missing"] == names                                              # that turn only read it
+    f.unlink()
+    assert set(names) <= set(go()["missing"])                                             # it is gone too
 
 
 def test_a_damaged_working_file_is_reported_even_next_to_a_delivered_deck(tmp_path, monkeypatch):

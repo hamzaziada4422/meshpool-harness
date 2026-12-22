@@ -1306,10 +1306,14 @@ class Session:
             reply = "\n".join(e.get("text") or "" for e in turn if e.get("type") == "assistant" and not e.get("has_tools"))
             asked = "\n".join(str(e.get("text") or "") for e in turn if e.get("type") == "user")
             t0 = float(self.__dict__.get("_turn_t0") or 0)
-            before = {str(f.get("name") or "").lower() for e in evs[:start] if e.get("type") == "files" for f in e.get("files") or []}
+            old = [f for e in evs[:start] if e.get("type") == "files" for f in e.get("files") or []]
+            before = {str(f.get("name") or "").lower() for f in old}
+            from meshpool_harness import file_net as FN     # the kinds of file this turn was to make: an earlier one is not it
+            due = {x for k in (FN.KINDS if asked.startswith(FN.WRITE_NEXT) else FN.wanted(asked)) for x in FN.KINDS[k]}
+            past = [f for f in old if f.get("new", True) and Path(str(f.get("name") or "")).suffix.lower() not in due]
             bad = DL.still_broken(bad, turn, root, good, reply, asked, t0)
             told = {Path(str(b["path"])).name.lower() for b in bad}              # each file is named once
-            missing = [m for m in DL.claims_missing(reply, root, good, asked, t0, before) if Path(m).name.lower() not in told]
+            missing = [m for m in DL.claims_missing(reply, root, good, asked, t0, before, past) if Path(m).name.lower() not in told]
             try:                                     # owner, Dec 2026: no firm name or logo the user did not ask for, on
                 from engines.forge import brand_guard as _BG     # every deck and Word file, from any agent
                 said = "\n".join(str(e.get("text") or "") for e in evs if e.get("type") == "user")
