@@ -48,6 +48,7 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
   - Tall windows such as New task fit a small screen, with their buttons in view.
   - The Artifacts page names the chat a file came from, and its tiles wrap in a narrow window.
   - The Plugins page has one name everywhere, and the sidebar lights the page you are on.
+  - Send now no longer stays lit over an empty message box after you add to a running task.
   - The Plugins page scrolls as it should. Its search and tabs stay in view, a tab opens at its top, Page Down works at once, and turning a skill on or off keeps your place.
 
 **Known issues**

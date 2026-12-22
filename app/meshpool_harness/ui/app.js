@@ -363,8 +363,10 @@ function resetInput(inp) {
   if (!inp) return;
   if (fitRaf) { cancelAnimationFrame(fitRaf); fitRaf = 0; }
   inp.dataset.hold = ""; inp.dataset.fit = ""; inp.style.height = "";
-  fitInput(inp);
+  fitInput(inp); sendNowOnOff(inp);
 }
+/* Send now is on only when there is something to send. renderBar leaves the button alone when its own text has not changed. */
+function sendNowOnOff(inp) { const ib = $("#intrBtn"); if (ib && !S.stopping) ib.disabled = !inp.value.trim() && !S.attachments.length; }
 function fitInput(inp) {
   const v = inp.value;
   if (!fitW && window.ResizeObserver) {                    // the box gets narrower when a side panel opens: refit then too
@@ -778,7 +780,7 @@ function setupComposer() {
   const inp = $("#input");
   inp.addEventListener("input", () => { try { sessionStorage.setItem(draftKey(), inp.value); } catch (e) {} });
   inp.addEventListener("input", () => { clearTimeout(S.suggT); S.suggT = setTimeout(suggestNow, 450); });
-  inp.addEventListener("input", () => { fitInput(inp); menuFromInput(); const ib = $("#intrBtn"); if (ib && !S.stopping) ib.disabled = !inp.value.trim() && !S.attachments.length; });
+  inp.addEventListener("input", () => { fitInput(inp); menuFromInput(); sendNowOnOff(inp); });
   inp.addEventListener("keydown", e => {
     const pop = $("#pop.inline");
     if (pop && ["ArrowDown", "ArrowUp", "Enter", "Tab"].includes(e.key)) { e.preventDefault(); popKey(e.key); return; }
