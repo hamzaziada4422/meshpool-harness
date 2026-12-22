@@ -68,12 +68,34 @@ class _Book(Workbook):
                 row = int(_re.sub(r"\D", "", ws.freeze_panes) or 1) - 1
                 if row >= 1:
                     ws.print_title_rows = f"1:{row}"
+            for ch in ws._charts:                                    # openpyxl leaves "is this axis deleted" unsaid,
+                for axis in (getattr(ch, "x_axis", None), getattr(ch, "y_axis", None)):   # and Excel then hides both
+                    if axis is not None and axis.delete is None:     # axes: a chart with no months and no amounts
+                        axis.delete = False
+            _show_labels(ws)
         try:                                                      # File > Info: the user, not "openpyxl"
             from engines.forge.docmeta import set_workbook
             set_workbook(self)
         except Exception as _e:  # noqa: BLE001 - properties never fail a save
             swallowed(_e, "engines.sheets.builder._Book.save")
         return super().save(filename)
+
+
+LABEL_MAX = 60                                                        # characters: a longer label keeps its column
+
+
+def _show_labels(ws) -> None:
+    """Column A wide enough for its labels: a label is cut at the edge of its cell when the cell beside it is filled
+    ("Capital alloc", "Regular dividend per share, first forecast year ("). Only ever widened."""
+    need = 0
+    for row in ws.iter_rows(min_col=1, max_col=2):
+        a, b = row[0], row[1] if len(row) > 1 else None
+        if (isinstance(a.value, str) and not a.value.startswith("=") and b is not None and b.value is not None
+                and not a.alignment.wrap_text):
+            need = max(need, min(LABEL_MAX, len(a.value)))
+    dim = ws.column_dimensions["A"]
+    if need and need + 2 > (dim.width or 0):
+        dim.width = need + 2
 
 
 def _q(title: str) -> str:
@@ -369,6 +391,8 @@ def add_check(wb, label: str, diff_formula: str, tol: float = 0.01, sheet: str |
     # judgement checks (REVIEW) are not arithmetic errors, but an "OK" beside them read as a contradiction: count them here
     # (never "": an empty result reads back as an uncalculated formula, and the app then says LibreOffice failed)
     formula(ch, "G3", f'=IF(COUNTIF(C4:C{r},"REVIEW")>0,COUNTIF(C4:C{r},"REVIEW")&" to review (judgement, not arithmetic)","none to review")')
+    for col, wide in (("E", 24), ("G", 38)):              # the summary beside the checks is read whole too
+        ch.column_dimensions[col].width = max(wide, ch.column_dimensions[col].width or 0)
     if "MasterCheck" not in wb.defined_names:
         define_name(wb, "MasterCheck", "'Checks'!$F$3")
     return f"Checks!C{r}"
