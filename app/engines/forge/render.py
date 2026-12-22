@@ -6426,13 +6426,13 @@ BENCH_ROW_MAX = 0.6                                   # a peer's row at most: ba
 BENCH_ROW_SHORT = 0.85                                # up to three peers and the median: bars about 0.38in thick
 
 
-def _bench_panel(ctx, sl, n, c, x, y, w, h, rows_n, name):
+def _bench_panel(ctx, sl, n, c, x, y, w, h, rows_n, name, median_row=True):
     """One multiple across the peers: native horizontal bars in a fixed order (the same order in every panel), a
     Median bar at the foot, a dashed median line across the peers and dotted 25th / 75th percentile lines. Values
     that are not meaningful show NM, not a bar. Returns the bar centres (y) for the shared label column."""
     vals = [None if v is None else float(v) for v in c["values"]]
-    if len(vals) != rows_n - 1:
-        raise ValueError(f"panel '{c.get('title', '')}' has {len(vals)} values for {rows_n - 1} companies")
+    if len(vals) != rows_n - median_row:
+        raise ValueError(f"panel '{c.get('title', '')}' has {len(vals)} values for {rows_n - median_row} companies")
     med = c.get("median")
     pts = [v for v in vals if v is not None] + ([float(med)] if med is not None else [])
     unit = c.get("unit", "x")
@@ -6559,7 +6559,8 @@ def a_benchmark(ctx, s, sl, n):
     notes = s.get("footnotes") or []
     notes_h = _notes_h(notes) if notes else 0
     bottom_all = FOOT_RULE_Y - 0.04 - notes_h
-    rows_n = len(names) + 1
+    medians = any(p_.get("median") is not None for p_ in panels)   # none: no row for it, or the axis ran on under the bars
+    rows_n = len(names) + medians
     head_h = 0.42
     # one composition: the panel's own height first (shrink-wrapped), the peers' rows take the rest (up to 0.62in a
     # row, so bars stay bars), and the panel follows the bars at one gap
@@ -6570,7 +6571,7 @@ def a_benchmark(ctx, s, sl, n):
     room = bottom_all - BODY_Y - head_h - (need + 0.25 if need else 0)
     # two peers and a median left half the page empty under 0.6 in rows (0.0.38 Harbor deck): a short list takes
     # taller rows, the bars still well under a slab
-    row_max = BENCH_ROW_MAX if rows_n > 4 else BENCH_ROW_SHORT
+    row_max = BENCH_ROW_MAX * (1 if medians else rows_n + 1) / (1 if medians else rows_n) if len(names) > 3 else BENCH_ROW_SHORT
     want_h = min(rows_n * row_max, max(rows_n * 0.36, room))
     top = BODY_Y + head_h
     pgap = 0.25
@@ -6581,7 +6582,6 @@ def a_benchmark(ctx, s, sl, n):
     gap = 0.3
     pw = (RIGHT - LEFT - BENCH_LABEL_W - gap * (len(panels) - 1)) / len(panels)
     band = want_h / rows_n
-    medians = any(p_.get("median") is not None for p_ in panels)   # none: no "Median" beside an empty row
     for j, nm_ in enumerate(names + [b.get("median_label", "Median")] * medians):   # the shared label column, top to bottom
         cy = top + band * (j + 0.5)
         lx, lw_ = LEFT, BENCH_LABEL_W - 0.1
@@ -6611,7 +6611,7 @@ def a_benchmark(ctx, s, sl, n):
                [{"text": pn.get("title", ""), "size": T["head"], "bold": True, "numbers": False}], ctx, n)
         _rule(sl, x, top - 0.04, pw, TC.TEXT_1, 0.75, f"ov_BenchRule{i + 1}")
         _bench_panel(ctx, sl, n, dict(pn, highlight=b.get("highlight"), label_pos=pn.get("label_pos") or s.get("label_pos")),
-                     x, top, pw, want_h, rows_n, f"Bench{i + 1}")
+                     x, top, pw, want_h, rows_n, f"Bench{i + 1}", medians)
         ctx.track(n, " ".join(str(v) for v in pn.get("values") or []), pn.get("prov"))
     ptop = top + want_h + pgap
     _panel(ctx, s, sl, n, LEFT, ptop, RIGHT - LEFT, bottom_all - ptop, lead, bl, shrink=True)

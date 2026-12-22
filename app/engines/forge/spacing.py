@@ -637,7 +637,7 @@ def _hex_of(role: str, theme: dict, cmap: dict) -> str:
 
 def _label_findings(slide) -> list[dict]:
     """S14 LABELS."""
-    from .line_labels import clearances
+    from .line_labels import clearances, crowded
     out = []
     for sh in WS._flatten(slide.shapes):
         if getattr(sh, "has_chart", False) and sh.has_chart:
@@ -645,13 +645,13 @@ def _label_findings(slide) -> list[dict]:
             if bad:
                 out.append({"code": "S14_labels", "value": round(min(bad), 2),
                             "message": f"{len(bad)} value label(s) of {sh.name} touch the line or nearly do"})
+            near = crowded(sh)
+            if near:
+                out.append({"code": "S14_labels", "value": 0.0,
+                            "message": f"{', '.join(near[:4])} in {sh.name} touch(es) another line, the axis or another label"})
     return out
 
 
-def _title_box(sl):
-    for sh in sl.shapes:
-        if sh.is_placeholder and sh.placeholder_format.type in (1, 3) and sh.has_text_frame:   # title, centre title
-            box = next((b for b in _own_and_inherited(sl, sh) if b.top is not None and b.height is not None), None)
 _MARK = re.compile(r"(?i)numeral|badge|^ov_M\d|arrow|label|legend")      # a number or name set beside the thing it marks
 
 
@@ -692,6 +692,10 @@ def _last_findings(slide) -> list[dict]:
             for sh, word in left_over(slide)]
 
 
+def _title_box(sl):
+    for sh in sl.shapes:
+        if sh.is_placeholder and sh.placeholder_format.type in (1, 3) and sh.has_text_frame:   # title, centre title
+            box = next((b for b in _own_and_inherited(sl, sh) if b.top is not None and b.height is not None), None)
             return box and (round(box.top / 914400, 2), round((box.top + box.height) / 914400, 2))
     return None
 

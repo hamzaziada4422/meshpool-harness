@@ -175,3 +175,43 @@ def test_the_words_of_the_takeaway_box_are_in_body_size(tmp_path):
     prs, _ = _build(tmp_path, spec)
     box = next(sh for sh in prs.slides[0].shapes if sh.name.startswith("Callout"))
     assert min(r.font.size.pt for p in box.text_frame.paragraphs for r in p.runs) >= 14
+
+
+# ------------------------------------------------------------------ charts
+def _lines(page, *series, low=0, high=40):
+    cd = CategoryChartData()
+    cd.categories = ["FY22", "FY23", "FY24", "FY25"]
+    for k, v in enumerate(series):
+        cd.add_series(f"S{k}", v)
+    gf = page.shapes.add_chart(XL_CHART_TYPE.LINE_MARKERS, *(Inches(v) for v in (0.6, 1.6, 7, 4)), cd)
+    va = gf.chart.value_axis
+    va.minimum_scale, va.maximum_scale, va.visible = low, high, False
+    for s in gf.chart.plots[0].series:
+        s.data_labels.show_value, s.data_labels.position, s.data_labels.font.size = True, XL_LABEL_POSITION.ABOVE, Pt(12)
+    return gf
+
+
+def test_a_label_keeps_clear_of_the_other_lines(page):
+    gf = _lines(page, (24, 25, 28, 30), (21, 21.5, 22, 22.5))
+    assert "21" in line_labels.crowded(gf) and _found(page, "S14_labels")
+    line_labels.settle(page)
+    assert line_labels.crowded(gf) == [] and not _found(page, "S14_labels")
+
+
+def test_a_label_keeps_clear_of_the_axis(page):
+    gf = _lines(page, (17, 18, 19, 21), low=16, high=22)
+    gf.height = Inches(1.9)
+    gf.chart.plots[0].series[0].data_labels.position = XL_LABEL_POSITION.BELOW
+    assert "17" in line_labels.crowded(gf)
+    line_labels.settle(page)
+    assert line_labels.crowded(gf) == []
+
+
+def test_the_axis_of_a_peer_page_ends_with_the_bars(tmp_path):
+    spec = {"archetype": "benchmark", "title": "Leaders earn on use", "benchmark": {"companies": ["A", "B", "C", "D", "E"], "panels": [
+        {"title": "Use (%)", "unit": "%", "values": [11, 19, 14, 8, 21]}]}, "takeaway": {"text": "Above 18% use, sites make money"}}
+    prs, _ = _build(tmp_path, spec)
+    at = {sh.name: sh for sh in prs.slides[0].shapes}
+    chart, last = at["ov_Bench1"], at["ov_BenchName5"]
+    assert len(list(chart.chart.plots[0].categories)) == 5
+    assert abs(chart.top + chart.height - last.top - last.height) < 0.02 * IN
