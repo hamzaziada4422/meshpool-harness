@@ -129,6 +129,12 @@ def elapsed() -> float:
     return _now() - _T["t0"] if _T else 0.0
 
 
+def rounds_over() -> bool:
+    """No further round will start (the soft limit has passed): a check that only feeds one is not worth its call."""
+    soft = _T.get("soft") or 0
+    return bool(soft and elapsed() >= soft)
+
+
 def over_budget(what: str = "") -> bool:
     """True once the build's time budget or its model-call/cost budget (spend_over) is spent; the loop that asked stops
     and the cut is recorded with its reason, so the reply can say it in one plain line."""

@@ -56,3 +56,35 @@ def test_a_slide_that_comes_back_empty_is_written_again(tmp_path, monkeypatch):
     assert len(asked) == 2, asked
     kept = [json.loads(p.read_text())["slide"] for p in sorted((tmp_path / ".checkpoint").glob("slide_*.json"))]
     assert kept and not [s["node"] for s in kept if s.get("archetype") not in B.OPENERS and B.blank_body(s)]
+
+
+def test_a_deck_is_read_once_per_draw_for_figures_that_disagree():
+    """0.0.52: on the live model each draw waited twice for the same read, two to four minutes each."""
+    asked = []
+
+    class Reader:
+        def chat(self, **kw):
+            asked.append(kw["messages"][1]["content"])
+            return {"choices": [{"message": {"content": json.dumps({"conflicts": [
+                {"slides": [1, 2], "quantity": "profit", "values": ["$4.1m", "$5.2m"], "use": "$4.1m", "fix": "Use $4.1m."},
+                {"slides": [1, 2], "quantity": "sites", "values": ["14", "19 sites"], "use": "14", "fix": "Use 14."}]})}}]}
+    page = lambda n, *t: {"node": str(n), "archetype": "argument_only", "title": t[0], "bullets": [{"text": x} for x in t[1:]]}  # noqa: E731
+    deck = [page(1, "Profit was $4.1m", "Sales grew 6%", "We run 14 sites", "Costs fell 3%", "Prices rose 2%"),
+            page(2, "Profit was $5.2m", "Rent rose 5%", "We run 19 sites", "Energy cost 8% less", "Staff grew by 40")]
+    B._CONSISTENCY_CACHE.clear()
+    B._LAST_READ.clear()
+    B.unify_figures(deck, Reader(), ["m"])
+    deck[1]["bullets"][1]["text"] = "We run all our sites"
+    got = B.consistency_checks(deck, Reader(), ["m"], same_draw=True)
+    assert len(asked) == 1 and "profit" in str(got) and "sites" not in str(got), (len(asked), got)
+    B.consistency_checks(deck[:1] + [page(2, "Margins", "A 1", "B 2", "C 3", "D 4", "E 5")], Reader(), ["m"], same_draw=True)
+    assert len(asked) == 2                               # another deck is read
+
+
+def test_no_cold_read_when_no_round_will_follow(monkeypatch):
+    from engines.forge import timeline as TLN
+    TLN.begin(None)
+    monkeypatch.setattr(TLN, "elapsed", lambda: 10.0)
+    assert not TLN.rounds_over()
+    monkeypatch.setattr(TLN, "elapsed", lambda: TLN.DEFAULT_ROUNDS_S + 1.0)
+    assert TLN.rounds_over()

@@ -2213,6 +2213,19 @@ def _stable_key(text: str) -> str:
 def _consistency_key(slides) -> str:
     return _stable_key(_consistency_text(slides))
 _CONSISTENCY_CACHE: dict[str, dict] = {}
+_LAST_READ: dict = {}                                    # the last deck a model read for figures that disagree: its lines, its key
+
+
+def _near_read(text: str) -> dict | None:
+    """The findings of the read made just before this draw, for a text the tidy steps changed in a few lines (a source
+    line, a trimmed repeat): the deck was read twice per draw, two to four minutes each on a model that thinks at length.
+    A conflict counts only while two of its values are still on the slides."""
+    old, new = _LAST_READ.get("lines") or set(), set(text.splitlines())
+    if not old or len(old ^ new) > 0.3 * len(old | new):
+        return None
+    got = _CONSISTENCY_CACHE.get(_LAST_READ.get("key")) or {}
+    return {**got, "conflicts": [c for c in got.get("conflicts") or [] if isinstance(c, dict)
+                                 and sum(str(v).strip() in text for v in c.get("values") or []) >= 2]}
 
 
 def _consistency_prompt() -> str:
@@ -2222,7 +2235,7 @@ def _consistency_prompt() -> str:
     return head + CONSISTENCY_RECOMPUTE + sep + tail
 
 
-def consistency_checks(slides, client, models: list[str], task_id: str = "consistency") -> dict[int, list[str]]:
+def consistency_checks(slides, client, models: list[str], task_id: str = "consistency", same_draw=False) -> dict[int, list[str]]:
     """One metric, one value, across lines, footnotes and charts: a cheap model reads the whole deck once (cached on
     its text) and lists disagreements the regex tie check cannot key (different wording, a footnote against a chart
     label). Each conflict goes to every slide it names after the first, as a failure the writer must fix."""
@@ -2233,14 +2246,15 @@ def consistency_checks(slides, client, models: list[str], task_id: str = "consis
         return {}
     key = _stable_key(text)
     if key not in _CONSISTENCY_CACHE:
-        got = None
-        for m in models:
+        got = _near_read(text) if same_draw else None
+        for m in models if got is None else ():
             try:
                 got = _call(client, m, _consistency_prompt(), text[:40000], task_id, max_tokens=3000)
                 break
             except Exception:  # noqa: BLE001 - a checker that cannot run adds nothing
                 continue
         _CONSISTENCY_CACHE[key] = got or {}
+    _LAST_READ.update(key=key, lines=set(text.splitlines()))
     return _conflict_msgs(_CONSISTENCY_CACHE[key], len(slides))
 
 
@@ -4628,7 +4642,8 @@ built by the engine: do not write them.""",
             fails.setdefault(n, []).extend(f"[restated] {m}" for m in msgs)
         for n, msgs in lone_exhibits(slides).items():
             fails.setdefault(n, []).extend(f"[exhibit] {m}" for m in msgs)
-        if _reader_on(client):                             # the finished file read the way a client reads it, cold
+        # the finished file read the way a client reads it, cold; not after the last round, which nothing would act on
+        if _reader_on(client) and not (rounds and TLN.rounds_over()):
             try:
                 from engines.forge import reader as RD
                 intents_ = {str(x.get("node")): x.get("title") for x in (story.get("slides") or [])
@@ -4700,7 +4715,7 @@ built by the engine: do not write them.""",
         for n, msgs in playbook_checks(slides, brief).items():
             fails.setdefault(n, []).extend(msgs)
         for n, msgs in consistency_checks(slides, client, critics.text_models(critics.settings(rules)),
-                                          f"{task_id}-consistency").items():
+                                          f"{task_id}-consistency", same_draw=True).items():
             fails.setdefault(n, []).extend(f"[tie] {m}" for m in msgs)
         if gate_on(rules) and not insert:
             for n, msgs in gate_checks(slides, pptx, rules, gate_tries).items():
