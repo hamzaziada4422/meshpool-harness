@@ -161,6 +161,16 @@ function spendCap() {
   const n = Number(raw);
   return raw !== "" && Number.isFinite(n) && n > 0 ? Math.min(n, MAX_CAP) : 0;
 }
+// The amount typed in the box, {v: number} or {bad: the message}: core/usage.py clean_budget decides, and reads it the same way.
+function capTyped(raw) {
+  let t = String(raw || "").trim().replace(/[\u0660-\u0669\u06f0-\u06f9]/g, c => c.charCodeAt(0) & 15).replace(/\u066b/g, ".").replace(/\u066c/g, ",");
+  if (/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, "");
+  else if (/^(0,\d+|\d+,\d\d?|[1-9]\d{0,2}(\.\d{3})+,\d+)$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
+  const v = Number(t);
+  if (t === "" || !Number.isFinite(v) || v < 0) return {bad: "settings.cap_amount"};
+  if (v > MAX_CAP) return {bad: "settings.cap_too_high"};
+  return Number(fmtCost(v).replace(/[$,]/g, "")) === v ? {v} : {bad: "settings.cap_decimals"};
+}
 function capLine() {
   const c = spendCap();
   return c > 0 ? T('onb.cap_set', {cap: fmtCost(c)}) : T('onb.cap_none');
@@ -472,16 +482,15 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
           <div class="row">${!isMeshHost(baseHost()) ? "" : key.set ? `<button class="btn primary" id="bOpen">${T('settings.open_my_account')}</button>` : `<button class="btn primary" id="bSign">${T('signin.button')}</button>`}<button class="btn" id="bUsage">${T('settings.see_usage')}</button></div></div>
         <div class="card" style="max-width:480px;margin-top:12px" id="bCapCard"><div class="chd"><span class="ci">${ICON.bolt}</span><h3>Spending limit per task</h3></div>
           <p class="muted">Each message you send is one task. meshpool stops it at this amount in US dollars, so a mistake cannot run up a bill. Type 0 for no limit.</p>
-          <label class="field field-narrow"><span>Stop each task at (USD)</span><input id="bCap" type="number" min="0" max="${MAX_CAP}" step="0.5" inputmode="decimal" value="${esc(String(spendCap()))}"></label>
+          <label class="field field-narrow"><span>Stop each task at (USD)</span><input id="bCap" type="text" inputmode="decimal" autocomplete="off" value="${esc(String(spendCap()))}"></label>
           <div class="pvact"><button class="btn primary" id="bCapSave">Save</button><span class="pvres" id="bCapRes" role="status"></span></div></div>`;
       if ($("#bOpen")) $("#bOpen").onclick = () => openExternal(sp.billing_url || ACCOUNT_URL);
       if ($("#bSign")) $("#bSign").onclick = () => renderSection("general");
       $("#bUsage").onclick = () => renderSection("usage");
       $("#bCapSave").onclick = async () => {
-        const raw = $("#bCap").value.trim(), n = Number(raw), res = $("#bCapRes");
-        if (raw === "" || !Number.isFinite(n) || n < 0) { res.className = "pvres bad"; res.textContent = "Type an amount in dollars, like 5. Type 0 for no limit."; return; }
-        if (n > MAX_CAP) { res.className = "pvres bad"; res.textContent = T("settings.cap_too_high"); return; }
-        try { await post("/api/settings", {values: {MH_BUDGET_USD: raw}}); await loadSettings(); const c = spendCap(); res.className = "pvres ok"; res.textContent = c > 0 ? `Saved. Each task stops at ${fmtCost(c)}.` : "Saved. There is no spending limit."; }
+        const raw = $("#bCap").value.trim(), bad = capTyped(raw).bad, res = $("#bCapRes");
+        if (bad) { res.className = "pvres bad"; res.textContent = T(bad); return; }
+        try { await post("/api/settings", {values: {MH_BUDGET_USD: raw}}); await loadSettings(); const c = spendCap(); $("#bCap").value = String(c); res.className = "pvres ok"; res.textContent = c > 0 ? `Saved. Each task stops at ${fmtCost(c)}.` : "Saved. There is no spending limit."; }
         catch (e) { res.className = "pvres bad"; res.textContent = e.message; }
       };
     } else if (sec === "data") {

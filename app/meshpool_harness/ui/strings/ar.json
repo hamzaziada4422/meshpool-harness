@@ -360,6 +360,8 @@
  "settings.why_no_price": "لا يعرف meshpool سعر: {models}.",
  "settings.why_no_price_any": "لا يعرف meshpool سعر النموذج المستخدم.",
  "settings.cap_too_high": "اكتب مبلغا لا يزيد على 10,000 دولار، مثل 5. اكتب 0 لعدم وضع حد.",
+ "settings.cap_amount": "اكتب مبلغا بالدولار، مثل 5. اكتب 0 لعدم وضع حد.",
+ "settings.cap_decimals": "اكتب رقمين عشريين على الأكثر، مثل 12.34. اكتب 0 لعدم وضع حد.",
  "approval.why": "«سماح» يتيح لـ meshpool تنفيذ هذا في {folder}. «رفض» يتخطاه وتستمر المحادثة.",
  "approval.note_ph": "أضف ملاحظة لـ meshpool (اختياري)",
  "approval.note_label": "ملاحظة لـ meshpool",

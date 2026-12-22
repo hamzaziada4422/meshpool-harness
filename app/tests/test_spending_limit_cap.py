@@ -25,8 +25,16 @@ def _save(v):
 
 @pytest.mark.parametrize("typed,kept", [
     ("5", "5"), ("0.5", "0.5"), (" 2.50 ", "2.5"), ("10000", "10000"), ("10000.00", "10000"), ("1e3", "1000"),
-    ("0.1", "0.1"), ("0.000001", "0.000001"), (7, "7"), ("0", "0"), ("-0", "0"), ("0.00", "0"), ("", ""), ("   ", "")])
+    ("0.1", "0.1"), ("0.000001", "0.000001"), (7, "7"), ("0", "0"),
+    ("0,5", "0.5"), ("12,50", "12.5"), ("1,000", "1000"), ("1,234.50", "1234.5"), ("1.234,50", "1234.5"), ("0,125", None),
+    ("\u0660\u066b\u0665", "0.5"), ("\u06f1\u06f2", "12"), ("12.34", "12.34"), ("12.345", None), ("0.015", None), ("-0", "0"), ("0.00", "0"), ("", ""), ("   ", "")])
 def test_an_amount_is_kept_as_the_decimal_typed(typed, kept):
+    """A comma is a decimal sign or marks thousands, by where it stands. What would be shown as another amount is
+    refused (None): 12.345 was kept and read "$12.35"."""
+    if kept is None:
+        with pytest.raises(ValueError, match=r"^Type at most two decimals, like 12\.34\. Type 0 for no limit\.$"):
+            _save(typed)
+        return
     assert _save(typed) == kept
     assert U.default_budget() == float(kept or 0)
 
@@ -39,7 +47,7 @@ def test_more_than_ten_thousand_is_refused_and_nothing_is_saved(typed):
     assert C.read()["MH_BUDGET_USD"] == "5" and U.default_budget() == 5.0
 
 
-@pytest.mark.parametrize("typed", ["-1", "-0.01", "nan", "NaN", "sNaN", "inf", "-inf", "Infinity", "abc", "$5", "1,000", "1e-400", "-1e999"])
+@pytest.mark.parametrize("typed", ["-1", "-0.01", "nan", "NaN", "sNaN", "inf", "-inf", "Infinity", "abc", "$5", "1,00,0", "1,0000", "1.000.000", "1,2,3", ",5,", "-0,5", "1e-400", "-1e999"])
 def test_what_is_not_an_amount_is_refused(typed):
     _save("5")
     with pytest.raises(ValueError, match=r"^Type an amount in dollars, like 5\. Type 0 for no limit\.$"):
@@ -78,13 +86,29 @@ def test_the_page_refuses_it_and_says_the_amount_it_saved(page):  # noqa: F811
                         ("10000.000000000000001", "Type an amount up to $10,000, like 5. Type 0 for no limit."),
                         ("-1", "Type an amount in dollars, like 5. Type 0 for no limit."),
                         ("", "Type an amount in dollars, like 5. Type 0 for no limit."),
-                        ("2.5", "Saved. Each task stops at $2.50."), ("10000", "Saved. Each task stops at $10000.00."),
+                        ("2.5", "Saved. Each task stops at $2.50."), ("10000", "Saved. Each task stops at $10,000.00."),
+                        ("0,5", "Saved. Each task stops at $0.50."), ("1,000", "Saved. Each task stops at $1,000.00."),
+                        ("12.345", "Type at most two decimals, like 12.34. Type 0 for no limit."),
+                        ("1,2,3", "Type an amount in dollars, like 5. Type 0 for no limit."),
                         ("0", "Saved. There is no spending limit.")):
-        page.fill("#bCap", typed)
+        page.fill("#bCap", "")
+        page.type("#bCap", typed)            # key by key: a number box dropped the comma of "0,5" and saved 5
         page.evaluate("() => { document.querySelector('#bCapRes').textContent = ''; }")
         page.click("#bCapSave")
         page.wait_for_function("() => document.querySelector('#bCapRes').textContent")
         assert page.inner_text("#bCapRes") == says, typed
         assert ("bad" in page.get_attribute("#bCapRes", "class")) == says.startswith("Type"), typed
     page.evaluate("""() => { S.settings.fields.find(f => f.key === 'MH_BUDGET_USD').value = '99999999999999999999'; }""")
-    assert page.evaluate("() => [spendCap(), capLine().includes('$10000.00')]") == [10000, True]
+    assert page.evaluate("() => [spendCap(), capLine().includes('$10,000.00')]") == [10000, True]
+
+
+def test_the_page_and_the_server_read_an_amount_the_same_way(page):  # noqa: F811
+    _billing(page)
+    for typed in ("0,5", "12,50", "1,000", "1,234.50", "1.234,50", "0,125", "1,0000", "1.000.000", "12.345", "0.015", "0.001",
+                  "\u0660\u066b\u0665", "1e3", "abc", "-1", "10001"):
+        try:
+            want = float(U.clean_budget(typed))
+        except ValueError as e:
+            want = str(e)
+        got = page.evaluate("t => { const c = capTyped(t); return c.bad ? T(c.bad) : c.v; }", typed)
+        assert got == want, typed

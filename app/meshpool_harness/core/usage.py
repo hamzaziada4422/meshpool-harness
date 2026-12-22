@@ -441,6 +441,23 @@ def default_budget() -> float:
     return DEFAULT_BUDGET_USD if v is None else min(v, float(MAX_BUDGET_USD))
 
 
+_DIGITS = str.maketrans("\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669"
+                        "\u06f0\u06f1\u06f2\u06f3\u06f4\u06f5\u06f6\u06f7\u06f8\u06f9\u066b\u066c", "01234567890123456789.,")
+
+
+def _typed_number(text: str) -> str:
+    """The number a person typed, with a point as the decimal sign: "0,5" is 0.5, "1,000" and "1,234.50" have thousands,
+    "1.234,50" too. "" when the commas fit no number. capTyped in ui/settings.js reads it the same way."""
+    t = text.translate(_DIGITS)
+    if "," not in t:
+        return t
+    if re.fullmatch(r"[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?", t):
+        return t.replace(",", "")
+    if re.fullmatch(r"0,\d+|\d+,\d\d?|[1-9]\d{0,2}(?:\.\d{3})+,\d+", t):
+        return t.replace(".", "").replace(",", ".")
+    return ""
+
+
 def clean_budget(raw) -> str:
     """The spending limit as a person typed it, as the plain decimal string settings keep ("1e3" is "1000", never a
     float's rounding). Blank stays blank: no limit. ValueError, in words for them, when it is not an amount to use."""
@@ -448,13 +465,15 @@ def clean_budget(raw) -> str:
     if not text:
         return ""
     try:
-        d = Decimal(text)
+        d = Decimal(_typed_number(text))
     except ArithmeticError:
         d = Decimal("nan")
     if d.is_finite() and d > MAX_BUDGET_USD:
         raise ValueError(f"Type an amount up to ${MAX_BUDGET_USD:,}, like 5. Type 0 for no limit.")
     if not d.is_finite() or d < 0 or d.normalize().as_tuple().exponent < -6:
         raise ValueError("Type an amount in dollars, like 5. Type 0 for no limit.")
+    if Decimal(fmt_usd(float(d))[1:].replace(",", "")) != d:      # 12.345 would be kept and read "$12.35"
+        raise ValueError("Type at most two decimals, like 12.34. Type 0 for no limit.")
     return format(d.normalize(), "f") if d else "0"
 
 
