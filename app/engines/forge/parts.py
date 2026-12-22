@@ -2585,7 +2585,7 @@ def _library_part(ctx, sl, n, part, box, s) -> bool:
             pad = 0.04
             ok = (x0 >= bx - pad * bw and y0 >= by - pad * bh and x1 <= bx + bw * (1 + pad)
                   and y1 <= by + bh * (1 + pad) and (x1 - x0) * (y1 - y0) >= 0.5 * bw * bh
-                  and not _dead_block(new, bw * bh))
+                  and not _dead_block(new, bw * bh) and not _thin_part(new, box, own=bool((extra or {}).get("own"))))
         else:
             ok = False
     except Exception as _swx:                              # noqa: BLE001
@@ -2602,20 +2602,48 @@ def _library_part(ctx, sl, n, part, box, s) -> bool:
     return True
 
 
+def _thin_part(shapes, box, own=False) -> bool:
+    """A library shape that leaves its part of the page worse than the engine's own drawing: words under 11 pt, a third
+    of the height or more with nothing in it, or a row of filled shapes with no words on them (four blank arrows over
+    four small captions, 0.0.52). A page of the client's own library may keep its blank shapes: that is their design."""
+    emu = 914400
+    said, filled, low = [], [], 0.0
+    for sh in shapes:
+        x, y, w, h = (v / emu for v in (sh.left, sh.top, sh.width, sh.height))
+        if sh.has_text_frame and sh.text_frame.text.strip():
+            sizes = [r.font.size.pt for p in sh.text_frame.paragraphs for r in p.runs if r.font.size and r.text.strip()]
+            if sizes and min(sizes) < 11:
+                return True
+            tall = min(h, R._need([{"text": p.text, "size": max(sizes or [12])} for p in sh.text_frame.paragraphs if p.text.strip()],
+                                  max(0.3, w - 0.1)))
+            said.append((x, y, w, h))
+            low = max(low, y + (h if _solid(sh) else tall))
+        elif _solid(sh) or getattr(sh, "shape_type", None) == 13:       # a picture
+            low = max(low, y + h)
+            if _solid(sh) and w >= 0.8 and h >= 0.35:
+                filled.append((x, y, w, h))
+    if low < box[1] + 0.67 * box[3]:
+        return True
+    blank = [f for f in filled if not any(q[0] < f[0] + f[2] and q[0] + q[2] > f[0] and q[1] < f[1] + f[3] and q[1] + q[3] > f[1]
+                                          for q in said)]
+    return len(blank) >= 2 and not own
+
+
+def _solid(sh) -> bool:
+    try:
+        return sh.fill.type == 1                           # MSO_FILL.SOLID
+    except Exception:                                      # noqa: BLE001 - connectors, pictures, groups
+        return False
+
+
 def _dead_block(shapes, area) -> bool:
     """A library shape that is a large filled block with no words on or over it (an empty picture slot): drawn, it
     reads as a dark box with nothing in it (0.0.42, the case-example impact column)."""
-    def filled(sh):
-        try:
-            return sh.fill.type == 1                       # MSO_FILL.SOLID
-        except Exception:                                  # noqa: BLE001 - connectors, pictures, groups
-            return False
-
     def has_text(sh):
         return sh.has_text_frame and sh.text_frame.text.strip()
     texts = [sh for sh in shapes if has_text(sh)]
     for sh in shapes:
-        if not filled(sh) or has_text(sh) or sh.width * sh.height < 0.2 * area * 914400 ** 2:
+        if not _solid(sh) or has_text(sh) or sh.width * sh.height < 0.2 * area * 914400 ** 2:
             continue
         x0, y0, x1, y1 = sh.left, sh.top, sh.left + sh.width, sh.top + sh.height
         if not any(t.left < x1 and t.left + t.width > x0 and t.top < y1 and t.top + t.height > y0 for t in texts):
