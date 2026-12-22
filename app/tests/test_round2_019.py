@@ -318,7 +318,7 @@ def test_settings_keeps_technical_pages_under_advanced_and_rule_syntax_behind_ad
     main = page.evaluate("() => [...document.querySelectorAll('.mnav > .mgrp:not(.madv) [data-g]')].map(b => b.textContent.trim())")
     adv = page.evaluate("() => [...document.querySelectorAll('.mnav .madv [data-g], .mnav .madv .mext')].map(b => b.textContent.trim())")
     assert not {"Agents", "Code", "API keys"} & set(main), main
-    assert "Account and models" in main and len(main) <= 6, main
+    assert {"Account and models", "Company and brand"} <= set(main) and len(main) <= 7, main    # a client adds their template here
     assert {"Agents", "Code"} <= set(adv) and "API keys" not in adv, adv     # 0.0.47: no API keys link
     assert page.evaluate("() => document.querySelector('#madv').open") is False
     txt = page.inner_text("#mbody")

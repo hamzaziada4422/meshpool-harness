@@ -8,16 +8,18 @@
 const SET_NAV = [
   [["account", T("set.account"), "user", ["profile", "general", "models", "billing", "usage"]],
    ["appearance", T("set.appearance"), "palette", ["appearance", "notify"]],
+   // The client's own decks have one home: the template decks are built on, and the slides they are built from.
+   ["company", T("set.company"), "stack", ["company", "library"]],
    ["personal", T("set.memory"), "brain", ["personal", "styles", "import"]],
    // One home for each (U-S5, U-N1): the sidebar's Plugins page shows what you have and can add, this page sets each
    // kind up.
-   ["plugins", T("set.tools"), "plug", ["connectors", "skills", "plugins", "mcp", "office", "web", "library"]],
+   ["plugins", T("set.tools"), "plug", ["connectors", "skills", "plugins", "mcp", "office", "web"]],
    ["permissions", T("set.permissions_privacy"), "lock", ["permissions", "data"]]],
 ];
 // Pages for the few who need them sit under "Advanced", closed until someone opens it or searches for them. Scheduled
 // tasks has one page, the sidebar's; its entry here opens it.
 const SET_ADV = [["agents", T("set.agents"), "cpu", ["harnesses"]], ["caps", T("set.caps"), "tool", ["caps", "suggest"]],
-  ["code", T("set.code"), "codebr", ["terminal", "advanced"]], ["company", T("set.company"), "stack", ["company"]],
+  ["code", T("set.code"), "codebr", ["terminal", "advanced"]],
   ["scheduled", T("set.scheduled"), "clock", ["scheduled"]]];
 // Old addresses (#settings/privacy, #settings/models) still open the page that holds them now.
 const SET_ALIAS = {privacy: "permissions", models: "account", billing: "account", usage: "account", notify: "appearance"};
@@ -38,6 +40,7 @@ const SET_WORDS = {permissions: "permission permissions folder folders allow ask
   styles: "style styles writing tone",
   import: "import chatgpt export zip",
   connectors: "connector connectors github gmail drive",
+  company: "company brand branding template templates logo colour colours color colors font fonts footer master potx pptx powerpoint deck decks",
   library: "slide slides library template templates layouts potx pptx icon icons chart charts deck decks",
   skills: "skill skills",
   plugins: "plugin plugins marketplace connectors mcp tools skills office excel word powerpoint add-in",
@@ -340,12 +343,11 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
     const res = (cls, t) => { const el = $("#libRes", b); if (el) { el.className = "res " + cls; el.textContent = t; } };
     let v; try { v = await api("/api/slide-library"); } catch (e) { b.innerHTML = `${close}<h3>Slide library</h3><p class="lead">${esc(e.message)}</p>`; $(".mclose", b)?.addEventListener("click", closeSettings); return; }
     const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
-    b.innerHTML = `${close}<h3>Slide library</h3><p class="lead">meshpool comes with a slide library. Add your own templates, icons and chart styles on top. When meshpool builds slides, a layout from either library that fits a slide is drawn in the deck's colours and fonts, with the deck's own words and numbers. The files stay on this computer.</p>
-      <div class="card" style="max-width:560px;margin-bottom:12px" id="libBuilt" hidden></div>
-      <div class="card" style="max-width:560px;margin-bottom:12px" id="libOnline" hidden></div>
+    b.innerHTML = `${close}<h3>Slide library</h3><p class="lead">Add your set of ready slides, icons and chart styles. When one of them fits a page, meshpool uses it with the deck's own words and numbers, in the deck's colours and fonts. Your slides come first, then the built-in ones. The files stay on this computer.</p>
+      <p class="muted" style="margin:0 0 12px">To build decks on your PowerPoint template, with its cover, fonts, logo and footer, add it in <button class="linkbtn" id="libToCo">Company and brand</button>.</p>
       <div class="card" style="max-width:560px" id="libCard"></div>
       <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.plus}</span><h3>Add files</h3></div>
-        <p class="muted">Your PowerPoint templates (.pptx or .potx), a .zip of them, or icons and chart styles (.svg, .png). Only files that are not in the library yet are added. A large set takes a few minutes, and you can keep working.</p>
+        <p class="muted">PowerPoint files with your slides (.pptx or .potx), a .zip of them, or icons and chart styles (.svg, .png). Only files that are not in the library yet are added. A large set takes a few minutes, and you can keep working.</p>
         <div class="dropzone" id="libDrop" tabindex="0" role="button" aria-label="Choose files to add to the slide library">Drop files here, or choose them<input type="file" id="libFiles" accept=".pptx,.potx,.zip,.svg,.png,.emf,.json" multiple hidden></div>
         <div class="row" style="margin-top:8px"><button class="btn primary" id="libChoose">Choose files</button>${v.picker ? `<button class="btn" id="libPick">Choose a folder</button>` : ""}</div>
         <details class="libadv" style="margin-top:8px"><summary>Advanced</summary>
@@ -353,13 +355,17 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
           <div class="row"><button class="btn" id="libAddGo">Add</button></div></details>
         <div id="libJob" style="margin-top:8px"></div></div>
       <div class="card" style="max-width:560px;margin-top:12px" id="libDel" hidden><div class="chd"><span class="ci">${ICON.trash}</span><h3>Remove what you added</h3></div><p class="muted">Deletes the templates you added from this computer. The built-in library stays. The files you added it from stay where they are.</p><div class="row"><button class="btn danger" id="libRemove">Remove what I added</button></div></div>
-      <div class="res" id="libRes"></div>`;
+      <div class="res" id="libRes"></div>
+      <div class="card" style="max-width:560px;margin-top:12px" id="libBuilt" hidden></div>
+      <div class="card" style="max-width:560px;margin-top:12px" id="libOnline" hidden></div>`;
+    $("#libToCo", b)?.addEventListener("click", () => renderSection("company"));
     $(".mclose", b)?.addEventListener("click", closeSettings);
     let timer = 0;
     const paint = v => {
       const L = v.library || {}, J = v.job || {};
       const card = $("#libCard", b); if (!card) return false;
       const BI = L.builtin, bc = $("#libBuilt", b);
+      const mine = (v.sources || []).filter(x => x.origin === "yours");
       bc.hidden = !BI;
       if (BI) bc.innerHTML = `<div class="chd"><span class="ci">${ICON.fdeck}</span><h3>Built in</h3></div><ul class="spl"><li><span class="cn">Slides</span><span class="cs">${BI.slides}</span></li><li><span class="cn">Templates</span><span class="cs">${BI.templates}</span></li><li><span class="cn">Icons</span><span class="cs">${BI.icons}</span></li><li><span class="cn">Chart styles</span><span class="cs">${BI.charts}</span></li></ul><p class="muted" style="margin-top:8px">Comes with meshpool and is always on. It can't be changed or removed. Material by think-cell, included with their permission.</p>`;
       const O = v.online || {}, oc = $("#libOnline", b);
@@ -375,8 +381,8 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         $("#libOnlineGo", b)?.addEventListener("click", () => post("/api/slide-library", {action: "check_online"}).then(paint).catch(e => res("bad", e.message)));
       }
       card.innerHTML = `<div class="chd"><span class="ci">${ICON.fdeck}</span><h3>${L.exists ? (BI ? "Added by you" : "In your library") : (BI ? "Added by you: nothing yet" : "No library yet")}</h3></div>` + (L.exists
-        ? `<ul class="spl"><li><span class="cn">Slides</span><span class="cs">${L.slides}</span></li><li><span class="cn">Templates</span><span class="cs">${L.templates}</span></li><li><span class="cn">Icons</span><span class="cs">${L.icons}</span></li><li><span class="cn">Chart styles</span><span class="cs">${L.charts}</span></li></ul><p class="muted" style="word-break:break-all;margin-top:8px">${esc(L.path)}</p>`
-        : `<p class="muted">${BI ? "Add your own templates below. They are used together with the built-in ones." : "Add a folder below to start one."}</p>`) + (L.env ? `<p class="muted">The library is the folder MESHPOOL_KB names.</p>` : "");
+        ? `<ul class="spl"><li><span class="cn">Slides</span><span class="cs">${L.slides}</span></li><li><span class="cn">Templates</span><span class="cs">${L.templates}</span></li><li><span class="cn">Icons</span><span class="cs">${L.icons}</span></li><li><span class="cn">Chart styles</span><span class="cs">${L.charts}</span></li></ul>${mine.length ? `<p class="muted" style="margin-top:8px" id="libFrom">From ${mine.slice(0, 4).map(x => esc(x.name)).join(", ")}${mine.length > 4 ? ` and ${mine.length - 4} more` : ""}. In use for new decks, before the built-in slides.</p>` : ""}<p class="muted" style="word-break:break-all;margin-top:8px">${esc(L.path)}</p>`
+        : `<p class="muted">${BI ? "Add your own slides below. They are used before the built-in ones." : "Add a folder below to start one."}</p>`) + (L.env ? `<p class="muted">The library is the folder MESHPOOL_KB names.</p>` : "");
       $("#libDel", b).hidden = !(L.exists && L.own && !L.env);
       const run = J.state === "running", pct = Math.round(100 * (J.fraction || 0));
       const jb = $("#libJob", b);
