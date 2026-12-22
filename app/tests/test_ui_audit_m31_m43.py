@@ -54,8 +54,11 @@ def test_m34_billing_follows_the_host_and_never_mentions_a_key():
     assert "isMesh && cur.key_set" not in src
     assert "isMeshHost(baseHost())" in src               # billing follows the host, not the provider label
     body = src.split("function billingText", 1)[1].split("// What the key can still spend", 1)[0]
-    assert "!isMeshHost(host)" in body and "billed there" in body
-    assert "key" not in body.split("{", 1)[1].replace("key.set", "").lower()   # 0.0.47: sign-in only, no key wording
+    en = json.loads(_src("strings/en.json"))
+    said = [en[k] for k in ("signin.billing_other", "signin.billing_in", "signin.billing_out")]
+    assert all(f"'{k}'" in body for k in ("signin.billing_other", "signin.billing_in", "signin.billing_out"))
+    assert "!isMeshHost(host)" in body and "billed there" in said[0]
+    assert "key" not in (body.split("{", 1)[1].replace("key.set", "") + " ".join(said)).lower()   # 0.0.47: sign-in only, no key wording
 
 
 def test_m35_account_is_reloaded_after_sign_in():
