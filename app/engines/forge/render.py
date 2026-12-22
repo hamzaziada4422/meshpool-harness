@@ -5010,7 +5010,23 @@ def _closing_rows(ctx, s, sl, n, steps, ww_of) -> bool:
     if cols and len(steps) < 3 and not any(len(st.get("milestones") or []) > 3 for st in steps):
         if notes:
             ctx.notes_top = FOOT_RULE_Y - 0.03 - _notes_h(notes)
-        PT.draw_step_columns(ctx, sl, n, units, (LEFT, BODY_Y, RIGHT - LEFT, bottom - BODY_Y), cols, icons=icons)
+        owned = all(u["foot"] for u in units)                # who and by when stand under their own words at the foot
+        if owned:
+            cols = dict(cols, body=min(cols["body"] + 0.4, bottom - BODY_Y - cols["head"]))
+        PT.draw_step_columns(ctx, sl, n, [dict(u, foot="") for u in units] if owned else units,
+                             (LEFT, BODY_Y, RIGHT - LEFT, bottom - BODY_Y), cols, icons=icons)
+        if owned:
+            size, w = min(16, PT.WORDS[cols["size"]]), cols["cw"] - 0.5
+            high = max(_need([{"text": u["foot"], "size": size, "bold": True}], w) for u in units)
+            y = BODY_Y + (bottom - BODY_Y + cols["head"] + cols["body"]) / 2 - 0.15 - high
+            head = "Owner and timing" if all(st.get("owner") and st.get("timing") for st in steps) else \
+                "Owner" if any(st.get("owner") for st in steps) else "Timing"
+            for j, u in enumerate(units):
+                x = LEFT + j * (cols["cw"] + PT.ROW_GAP) + 0.25
+                _write(_box(sl, x, y - 0.28, w, 0.26, f"role_subtitle_Head{len(head)}_{j + 1}", MSO_ANCHOR.BOTTOM),
+                       [{"text": head, "size": 12, "numbers": False, "color": TC.TEXT_2}])
+                _write(_box(sl, x, y, w, high, f"When{j + 1}", MSO_ANCHOR.TOP),
+                       [{"text": u["foot"], "size": size, "bold": True, "numbers": False, "color": TC.TEXT_2}], ctx, n)
         return True
     if not plan or any(len(st.get("milestones") or []) > 3 for st in steps):
         return False

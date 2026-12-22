@@ -170,6 +170,10 @@ def _limit(items, row) -> float:
     return lim
 
 
+def _tallest(p, default: float = 12.0) -> float:
+    return max((r.font.size.pt for r in p.runs if r.font.size), default=default)
+
+
 def _raise_type(sl, items, spare: float) -> float:
     """Set every line of running text on the page larger by one factor, while each still fits its width and the rows it
     grows fit the spare height. Returns the factor used (1.0: nothing changed)."""
@@ -181,7 +185,7 @@ def _raise_type(sl, items, spare: float) -> float:
         return 1.0
     was = [r.font.size.pt for _i, r in runs]
     spc = [(p, p.line_spacing) for i in texts for p in i.sh.text_frame.paragraphs if hasattr(p.line_spacing, "pt")]
-    ls = [s.pt for _p, s in spc]
+    ls, lead = [s.pt for _p, s in spc], [_tallest(p) for p, _s in spc]
     base = {id(i): _need(i.sh) for i in texts}
     wide = [t for t in _texts(sl) if (SP._chars_per_line(t) or 0) >= SP.MEASURE_MIN]
     for k in SIZES:
@@ -190,8 +194,8 @@ def _raise_type(sl, items, spare: float) -> float:
             continue
         for (_i, r), z in zip(runs, new):
             r.font.size = Pt(z)
-        for (p, _s), z in zip(spc, ls):
-            p.line_spacing = Pt(round(z * k, 1))
+        for (p, _s), z, was_z in zip(spc, ls, lead):       # the lines open with their own type: words that stay at 20 pt
+            p.line_spacing = Pt(round(z * _tallest(p, was_z) / was_z, 1))      # keep the pitch they had
         ok, more = True, 0.0
         for i in texts:
             inner = i.w - _in(i.sh.text_frame.margin_left) - _in(i.sh.text_frame.margin_right) - 0.04
@@ -212,6 +216,21 @@ def _raise_type(sl, items, spare: float) -> float:
     return 1.0
 
 
+_HEAD_MARK = re.compile(r"^(ov_)?Heading(Mark|Rule)\d")
+
+
+def _level(items) -> None:
+    """Heads that miss one line by a hair stand on it: 3.85 and 3.88 in, each set by the words above it."""
+    tops: list[list] = []
+    for i in sorted((i for i in items if re.match(r"^(ov_)?(Heading(Mark|Rule)?|Text)\d", i.sh.name or "")), key=lambda i: i.y):
+        kin = re.sub(r"\d+$", "", i.sh.name)
+        row = next((r for r in tops if r[0] == kin and 0.0 < abs(i.y - r[1]) < 0.06), None)
+        if row:
+            i.sh.top = Emu(int(row[1] * ST.EMU))
+        else:
+            tops.append([kin, i.y])
+
+
 def _spread_rows(items, top, bottom, close=True) -> bool:
     rows = _rows(items)
     if not rows:
@@ -229,13 +248,16 @@ def _spread_rows(items, top, bottom, close=True) -> bool:
         take = min(1.0, room / sum(can)) if sum(can) > 0.01 else 0.0
         heights = [h + c * take for h, c in zip(heights, can)]
         room = foot - start - sum(heights) - sum(gaps)
+    heads = [i.b for i in items if _HEAD_MARK.match(i.sh.name or "")]
+    tied = [any(a[1] - 0.05 <= h <= b[0] for h in heads) for a, b in zip(rows, rows[1:])]     # words under their head
     if room > 0.05 and gaps:                               # then the gaps, evenly, each up to the widest that still ties
-        open_ = [max(0.0, SP.GAP_MAX - 0.12 - g) if g > 0.12 else max(0.0, 0.3 - g) for g in gaps]
+        open_ = [max(0.0, (0.3 if t or g <= 0.12 else SP.GAP_MAX - 0.12) - g) for g, t in zip(gaps, tied)]
         take = min(1.0, room / sum(open_)) if sum(open_) > 0.01 else 0.0
         gaps = [g + o * take for g, o in zip(gaps, open_)]
         room = foot - start - sum(heights) - sum(gaps)
     if room > 0.05:                                        # what no row can use goes above and below the page's block
-        start += min(max(room * 0.45, room - (SP.FILL_GAP - 0.03) * (bottom - top)), 0.8)
+        under = max(0.0, SP.FILL_GAP * 5.57 - 0.03 - (7.02 - foot))      # as much under it as S1 allows, measured as the
+        start += min(max(room * 0.45, room - under), 1.1)                # audit does (the body runs from 1.45 to 7.02 in)
     new, y = [], start
     for h, g in zip(heights, [*gaps, 0.0]):
         new.append([y, y + h])
@@ -273,6 +295,7 @@ def respace(sl, top: float, bottom: float) -> bool:
     """Compose the drawn body of a slide between `top` and `bottom`; returns whether anything moved. Each way of using
     the room is drawn and audited (spacing.audit_slide) and the page keeps the first one without a fault, or the one
     with the fewest."""
+    _level(_items(sl, top))
     items = _items(sl, top)
     rows = _rows(items)
     if not rows:
@@ -298,12 +321,13 @@ def respace(sl, top: float, bottom: float) -> bool:
 
 
 def _compose(sl, top: float, bottom: float, larger: bool) -> bool:
-    if any((sh.name or "").startswith("ov_GTopRule") for sh in sl.shapes):
-        return False                                       # a plan's rows are one height: stretched by their words they are not
+    if any((sh.name or "").startswith(("ov_GTopRule", "ov_StatementPanel")) for sh in sl.shapes):
+        return False                                       # a plan's rows are one height: stretched by their words they
+                                                           # are not; a statement panel runs beside the rows, not among them
     items = _items(sl, top)
     rows = _rows(items)
     body, used = bottom - top, sum(b - a for a, b in rows)
-    if larger and not any(_LIB_CARD.match(sh.name or "") for sh in sl.shapes) and used < 0.6 * body and _raise_type(sl, items, body - used - 0.3 * len(rows)) > 1.0:
+    if larger and not _in_cards(sl) and used < 0.6 * body and _raise_type(sl, items, body - used - 0.3 * len(rows)) > 1.0:
         _make_room(items, rows)
         items = _items(sl, top)
     return _spread_rows(items, top, bottom)
@@ -329,10 +353,13 @@ def on_scale(sl) -> None:
                 yield sh.text_frame
     for tf in frames():
         for p in tf.paragraphs:
+            was = _tallest(p)
             for r in p.runs:
                 z = r.font.size.pt if r.font.size else 0
                 if z != _scaled(z):
                     r.font.size = Pt(_scaled(z))
+            if hasattr(p.line_spacing, "pt") and _tallest(p) < was:      # its lines close up with it
+                p.line_spacing = Pt(round(p.line_spacing.pt * _tallest(p) / was, 1))
 
 
 def even_type(sl, sizes=()) -> bool:
@@ -404,9 +431,9 @@ def _make_room(items, rows) -> None:
 
 _LIB_CARD = re.compile(r"^ov_Lib\d+_Text")
 CARD_PADS = (0.15, 0.2, 0.25, 0.3)     # inches from a card's edge to its words
-CARD_FILL = 0.52       # share of a card its words take, at least
+CARD_FILL = 0.51       # share of a card its words take, at least
 ARROW_POINT = 0.25     # depth of an arrow's point as a share of its height, when its name is set large
-HEAD_MAX = 1.45        # inches an arrow or head over a card may grow to
+HEAD_MAX = 1.49        # inches an arrow or head over a card may grow to
 
 
 def _size_of(sh) -> float:
@@ -430,12 +457,23 @@ def _name_fits(h, z: float, tall: float) -> bool:
     return lines <= 2 and lines * z * 1.2 / 72 <= 0.8 * tall
 
 
+def _in_cards(sl) -> bool:
+    """A library page whose words stand in filled boxes: the boxes are theirs, larger type would run over them."""
+    solid = [sh for sh in sl.shapes if not sh.is_placeholder and _visible_fill(sh) and _in(sh.height) > 0.3]
+    return any(o.left <= sh.left + 9144 and o.left + o.width >= sh.left + sh.width - 9144 and o.top <= sh.top + 9144
+               and o.top + o.height >= sh.top + sh.height - 9144
+               for sh in sl.shapes if _LIB_CARD.match(sh.name or "") and re.search(r"[^\W\d]", sh.text_frame.text) for o in solid)
+
+
 def raise_lib(sl) -> None:
     """A library page is drawn in the small type of a page full of words: with few, they go up together to the largest
     size that every one of their boxes holds."""
     ST._CTX["slide"] = sl
     said = [sh for sh in sl.shapes if _LIB_CARD.match(sh.name or "") and _has_text(sh)]
     small = [sh for sh in said if 0 < _size_of(sh) < 20]
+    for sh in said:                                        # a number alone stands in the middle of its arrow
+        if _visible_fill(sh) and not re.search(r"[^\W\d]", sh.text_frame.text):
+            sh.text_frame._txBody.bodyPr.set("anchor", "ctr")
     for z in (20, 16, 14):
         up = [sh for sh in small if _size_of(sh) < z]
         kept = [copy.deepcopy(sh.text_frame._txBody) for sh in up]
@@ -459,7 +497,8 @@ def fit_cards(sl, top: float, bottom: float) -> bool:
     then sits in the middle of the body."""
     ST._CTX["slide"] = sl
     lib = [sh for sh in sl.shapes if (sh.name or "").startswith("ov_Lib") and sh.top is not None]
-    cards = [sh for sh in lib if _LIB_CARD.match(sh.name) and _has_text(sh) and _visible_fill(sh) and _in(sh.height) >= SP.HOLLOW_MIN]
+    cards = [sh for sh in lib if _LIB_CARD.match(sh.name) and re.search(r"[^\W\d]", sh.text_frame.text)
+             and _visible_fill(sh) and _in(sh.height) >= SP.HOLLOW_MIN]      # an arrow with a number in it is no card
     if len(cards) < 2 or max(_in(c.top) for c in cards) - min(_in(c.top) for c in cards) > 0.05:
         return False
     if all(_need(c) >= SP.HOLLOW * _in(c.height) for c in cards):

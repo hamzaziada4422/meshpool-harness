@@ -360,3 +360,28 @@ def test_a_clients_title_never_ends_on_a_line_of_two_words():
         words = title.split()
         first = next(k for k in range(len(words), 0, -1) if CF._wraps(" ".join(words[:k]), w, 24, True) == 1)
         assert two and len(two.split()) > 2 or len(words) - first > 3, (w, one, two)
+
+
+def test_words_stay_under_their_head_and_their_lines_open_with_their_own_type(tmp_path):
+    """Four issues: 0.6 in of nothing under the first row of heads, 0.3 in under the second, heads 0.03 in apart, and
+    20 pt words on the pitch of 28 pt ones, so they ran out of their boxes."""
+    import test_density as TD
+    out = tmp_path / "d.pptx"
+    R.render(TD.sample(), str(out), carry=False, density="present")
+    sl = Presentation(str(out)).slides[1]
+    at = {sh.name: sh for sh in sl.shapes}
+    gap = [(at[f"Text{i}"].top - at[f"HeadingRule{i}"].top) / 914400 for i in (1, 2, 3, 4)]
+    assert max(gap) <= 0.4 and max(gap) - min(gap) < 0.05, gap
+    assert at["Heading1"].top == at["Heading2"].top and at["Heading3"].top == at["Heading4"].top
+    for i in (1, 2, 3, 4):
+        for p in at[f"Text{i}"].text_frame.paragraphs:
+            assert p.line_spacing.pt <= 1.25 * max(r.font.size.pt for r in p.runs)
+
+
+def test_two_next_steps_say_who_and_when_under_their_own_words(tmp_path):
+    prs, found = _build(tmp_path, {"archetype": "closing", "title": "Two steps start this month", "steps": [
+        {"action": "Approve the two positions", "detail": "One merchant target, one lending target", "owner": "Board", "timing": "31 March 2027"},
+        {"action": "Check three names", "detail": "Test the quality of both books", "owner": "Deal lead", "timing": "31 January 2027"}]})
+    at = {sh.name: sh.text_frame.text for sh in prs.slides[0].shapes if sh.has_text_frame}
+    assert found == [[]] and at["When1"] == "Board · 31 March 2027" and at["When2"] == "Deal lead · 31 January 2027"
+    assert list(at.values()).count("Owner and timing") == 2

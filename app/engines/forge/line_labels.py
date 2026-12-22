@@ -128,6 +128,8 @@ def settle(slide) -> None:
             ser, step, per = _plots(sh)
             for se, vals in ser:
                 for j, d, side, pt in _shown(se, vals):
+                    if side == "r" and not any(v is not None for v in vals[j + 1:]):
+                        continue                            # past the end of its line: it stands clear of it
                     _place(sh, se, vals, j, d, side if side in ("t", "b") else "t", pt, step, per, len(ser))
 
 

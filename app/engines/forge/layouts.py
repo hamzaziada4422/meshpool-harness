@@ -101,6 +101,9 @@ def _stem(w: str) -> str:
     return w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w
 
 
+_COUNTS = frozenset("two three four five six seven eight".split())
+
+
 def search(text: str, category: str | None = None, limit: int = 5, every: bool = False) -> list[dict]:
     """Offered layouts (every=True: all shipped ones) ranked for a slide's message by word overlap with the use-when
     line (3), the name (2) and the structure and framework (1), longer descriptions discounted:
@@ -117,6 +120,9 @@ def search(text: str, category: str | None = None, limit: int = 5, every: bool =
         score = 0
         for w in words:
             pat = rf"\b{re.escape(w)}"
+            if w in _COUNTS:                               # "four" says how many, not what: it only breaks a tie
+                score += 1 if re.search(pat, f"{u} {nm}") else 0
+                continue
             score += 3 if re.search(pat, u) else 2 if re.search(pat, nm) else 1 if re.search(pat, rest) else 0
         if score:
             score = round(score / (1 + 0.15 * len(u.split())) * 4, 1)

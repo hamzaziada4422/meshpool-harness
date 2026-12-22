@@ -1173,9 +1173,10 @@ def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step", count=Tru
                      [{"text": u["foot"], "size": min(z, 16), "bold": True, "numbers": False, "color": TC.TEXT_2}], ctx, n)
 
 
-MARK = (0.7, 1.6)      # the least and the largest height of the icon or number in a column's head
+MARK = (0.7, 2.0)      # the least and the largest height of the icon or number in a column's head
 
 
+NUMBER_PT = 96         # and the largest a number is set there
 WORDS = {28: 20, 20: 16, 16: 14}      # the words under a name of each size
 
 
@@ -1197,7 +1198,7 @@ def _column_marks(units, icons, count=True) -> list:
 def _mark_w(text: str, z: float) -> float:
     """A number in a head is set in the heading face, often wider than the body's: "01" at 120 pt broke into 0 and 1."""
     from .common import text_width_in
-    return 1.08 * max(R._need_w(text, z, True), text_width_in(text, z, R._font("head", True)))
+    return 1.04 * max(R._need_w(text, z, True), text_width_in(text, z, R._font("head", True)))
 
 
 def step_columns_plan(units, w, h, icons=None) -> dict | None:
@@ -1213,9 +1214,11 @@ def step_columns_plan(units, w, h, icons=None) -> dict | None:
     if cw < 2 or any(R._need_w((u.get("figure") or {}).get("value") or "", 40, True) > tw for u in units):
         return None
     marks = [t for t in _column_marks(units, icons) if t]
-    fz = next((z for z in range(int(MARK[1] * 60), 19, -4) if all(_mark_w(t, z) <= cw - 0.8 for t in marks)), 20)
-    said_h = fz * 1.2 / 72 + (0.3 if any((u.get("figure") or {}).get("label") for u in units) else 0)
+    fz = next((z for z in range(NUMBER_PT, 19, -4) if all(_mark_w(t, z) <= cw - 0.7 for t in marks)), 20)
+    said_h = fz * 1.2 / 72 + (0.3 if any((u.get("figure") or {}).get("label") for u in units) else 0) + (0.3 if any(u.get("figure") and u.get("when") for u in units) else 0)
     top = max(1.4, said_h / (SP.HOLLOW + 0.02)) if marks else 1.8 * MARK[1]      # a head of one line of words is low
+    loose = 2 * max(0.1, R.BODY_B - 7.02 + SP.FILL_GAP * 5.57 - 0.03)     # S1 as the audit
+    # measures it (whitespace's body, 1.45 to 7.02 in); the columns stand in the middle of the box
     best = None
     for z in (28, 20, 16):
         if any(sum(len(_txt(b).split()) for b in u["bullets"]) >= SP.MEASURE_WORDS for u in units) and \
@@ -1231,8 +1234,11 @@ def step_columns_plan(units, w, h, icons=None) -> dict | None:
         if head < 1.2:
             continue
         head = min(head, top)
+        spare = h - body - head - loose                    # what the page would leave blank under the columns past S1:
+        if spare > 0 and body < SP.HOLLOW_MIN - 0.05:      # a low field takes some of it as air under its words
+            body = min(SP.HOLLOW_MIN - 0.06, body + spare, lo + 1.0)
         off = (SP.HOLLOW + 0.09) * body - lo if body > SP.HOLLOW_MIN - 0.05 else 0.0              # how far the shortest field is from being half full
-        if h - body - head > 2 * SP.FILL_GAP * h - 0.85:
+        if h - body - head > loose + 0.01:
             off += 1
         if best is None or off < best[0] - 0.01:
             best = (off, {"size": z, "cw": cw, "head": head, "body": body, "mark": min(MARK[1], max(MARK[0], 0.56 * head)),
@@ -1269,13 +1275,16 @@ def draw_step_columns(ctx, sl, n, units, box, plan, hl=None, name="Step", count=
         if said:
             top = [{"text": said, "size": fz, "bold": True, "heading": True, "numbers": False, "color": TC.BACKGROUND_1,
                     "prov": (fg or {}).get("prov") or u.get("prov")}]
+            if fg and u.get("when"):                       # its number and its date over the figure
+                top.insert(0, {"text": f"{j + 1:02d}  |  {u['when']}" if count else u["when"], "size": 14, "bold": True,
+                               "numbers": False, "color": TC.BACKGROUND_1})
             if fg and fg.get("label"):
                 top.append({"text": fg["label"], "size": 14, "numbers": False, "color": TC.BACKGROUND_1})
         elif u.get("when"):
             top = [{"text": u["when"], "size": 16, "bold": True, "numbers": False, "color": TC.BACKGROUND_1}]
         if top:
             if said:                                       # a display figure: not one of the deck's text sizes
-                block.name = f"ov_role_numeral_{name}Head{j + 1}"
+                block.name = f"ov_role_numeral_{name}{'Figure' if fg else 'Head'}{j + 1}"
             _in_shape(block, top, ctx, n, (0.25, 0.1, 0.25, 0.12), MSO_ANCHOR.MIDDLE if said else MSO_ANCHOR.BOTTOM)
         if icons and not fg:
             _icon_on_dark(sl, icons[j], cx + 0.25, y + (hh - m) / 2 - (0.12 if top else 0), m, u["head"])
