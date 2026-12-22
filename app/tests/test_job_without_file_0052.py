@@ -106,6 +106,16 @@ def test_an_engines_own_error_is_failed_but_not_run_again(job):
     assert len(runs) == 1 and j["error"] == "The deck could not be finished."
 
 
+def test_the_agent_is_told_the_reason_and_not_to_run_the_same_request_again(job):
+    """It read "Why: error. Call the same tool again once": a second run at the user's cost, to the same end."""
+    jid, _, _ = job(_own_answer("error", "Board.pptx has 5 slides; there is no slide 9."))
+    text, failed = OJ.report(jid)
+    assert failed and "there is no slide 9." in text and "Do not send the same request again" in text, text
+    assert "Call the same tool again once" not in text
+    jid, _, _ = job("raise ValueError('bad input')\n", scope="chat-other")               # no reason of its own: as before
+    assert "Call the same tool again once" in OJ.report(jid)[0]
+
+
 def _own_answer(reason, answer):
     return ("print(json.dumps({'ok': False, 'steps': [{'engine': 'slides', 'ok': False, 'artifacts': [], 'reason': "
             f"{reason!r}, 'answer': {answer!r}}}]}}))\n")
@@ -134,6 +144,13 @@ def test_an_engines_own_answer_is_shown(job):
     ("error", '{"error": {"code": 500}}', "."),
     ("exit code 1", "", "."),
     ("budget", "", "."),
+    ("turn cap 40; no workbook saved", "Stopped at the turn cap 40 before any workbook was saved; nothing to deliver. Run "
+     "again with a larger turn budget (MH_SHEETS_MAX_TURNS) or a narrower request.", "."),
+    ("model stopped calling tools; no workbook saved", "The model stopped calling tools before it called finish, and no "
+     "workbook was saved; nothing to deliver.", "."),
+    ("need_context; no workbook saved", "", "."),
+    ("done; no workbook saved", "", "."),
+    ("exceeded retry limit, last status: 504 Gateway Timeout", "", "."),                 # the service's, not the engine's
 ])
 def test_only_the_plain_words_of_an_engines_answer_are_shown(reason, answer, shown):
     j = {"engine": "slides", "out": Path("/nowhere"), "root": None, "returncode": 1, "stderr": "", "delivered": [],

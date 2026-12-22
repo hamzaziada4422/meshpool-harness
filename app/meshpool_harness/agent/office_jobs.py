@@ -1656,7 +1656,8 @@ def _said(j: dict) -> str:
 _PATH = re.compile(r"(?:(?<![\w.])/|\b[A-Za-z]:\\)(?:[^\n/\\:\"'`]+[/\\])+(?=[^\n/\\:\"'`]*\.\w{2,5}\b(?![/\\]))")
 #   (the folders before a file's name)
 _NOT_PLAIN = re.compile(r"[{}<>`|]|(?<!\w)/\w|\\|\bTraceback\b|\b\w*(?:Error|Exception|Failure)\b|\b[a-z]+_[a-z_]+\b(?!\.\w)|"
-                        r"\b(?:the user|the agent|exit(?:ed)? (?:code|with|status)|api key|HTTP \d+|line \d+, in)\b|"
+                        r"\b(?:the user|the agent|the model|the run|turn cap|nothing to deliver|no \w+ saved|"
+                        r"exit(?:ed)? (?:code|with|status)|api key|HTTP \d+|line \d+, in)\b|"
                         r"\S{60,}", re.I)
 
 
@@ -1669,6 +1670,9 @@ def _own_reason(j: dict) -> str:
         if s.get("ok") or not said:
             continue
         said = re.sub(r"\s*\(\w*(?:Error|Exception)\)", "", _PATH.sub("", said))
+        from meshpool_harness.core import errtext as ET
+        if ET.outside(said)[1]:              # the model service's error, not an answer: another try may well work
+            return ""
         out = ""
         for x in re.split(r"(?<=[.!?])\s+(?=[A-Z\"'])|\n+", said):
             if _NOT_PLAIN.search(x) or len(out) + len(x) > 240:
@@ -2028,6 +2032,12 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
                     + ". What it found so far is below, unchecked: give it to the user and say plainly that the "
                     "numbers and quotes were not verified. Do not run the analysis again unless they ask.\n\n"
                     + notes[:6000]), False
+        if _own_reason(j):                           # said by the engine itself: the same request ends the same way
+            said = next(x for s in reversed(res.get("steps") or []) if not s.get("ok")
+                        and (x := str(s.get("answer") or s.get("reason") or "").strip()))
+            return (f"The {j['engine']} engine made no file and nothing was saved. Why: {said[:1500]} Do not send the same "
+                    "request again, it would end the same way. Put right what it names and call the tool with that, or "
+                    "tell the user in one plain sentence what is needed."), True
         return (f"The {j['engine']} engine stopped before it made the file, so nothing was saved and there is nothing "
                 f"to check." + (f" Why: {plain}" if plain else "") + " Call the same tool again once with the same "
                 "request; a stop like this usually does not happen twice. If it stops again, make the file another "
