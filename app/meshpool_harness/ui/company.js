@@ -49,6 +49,8 @@
 .co-state b{color:var(--ink);font-weight:500}.co-state svg{width:16px;height:16px;flex:none;margin-top:2px;color:var(--ok,var(--ink))}.co-state.off{display:block}
 .co-note{font-size:var(--fs-s);color:var(--ink-2);margin:0 0 4px}
 .co-note.bad{color:var(--del)}
+#coLearnRes:empty,#coStyleRes:empty,#coBarRes:empty{display:none}
+.co-note+.co-row{margin-top:12px}
 `;
   document.head.appendChild(css);
 
@@ -115,8 +117,9 @@
       <div class="res" id="coLearnRes"></div>
       <p class="co-note">Do you also have a set of ready slides? Add them in <button class="linkbtn" id="coToLib">Slide library</button>, and decks use them where they fit.</p>
       ${p ? `
-      ${(p.sources || []).length ? `<p class="co-note">Learned from ${p.sources.map(s => `${esc(s.file)} (${s.slides} slides)`).join(", ")}.</p>` : ""}
-      ${(p.notes || []).map(n => `<p class="co-note">${esc(n)}</p>`).join("")}
+      <div class="co-h">Name and footer</div>
+      ${(p.sources || []).length && !(p.id === D.active && p.template_mode === "master") ? `<p class="co-note">Learned from ${p.sources.map(s => `${esc(s.file)} (${s.slides} slides)`).join(", ")}.</p>` : ""}
+      ${(p.notes || []).filter(n => !/^meshpool will build decks on your template exactly/.test(n)).map(n => `<p class="co-note">${esc(n)}</p>`).join("")}
       <div class="co-row"><label class="field"><span>Company name</span><input id="coName" value="${esc(p.name || "")}" placeholder="Acme Capital"><small>On the cover and, without a logo, in the footer.</small></label>
         <label class="field"><span>Footer line</span><input id="coFoot" value="${esc(p.footer || "")}" placeholder="Strictly confidential"><small>Used in the footer when it is short (30 characters or fewer).</small></label></div>
       <div class="co-h">Logo</div>

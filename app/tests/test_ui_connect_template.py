@@ -36,6 +36,11 @@ def test_the_template_box_comes_first_and_the_page_says_what_is_in_use(page):  #
     assert 0 < state < drop < looks < bar, (state, drop, looks, bar)
     said = page.inner_text("#coState")
     assert "In use for new decks: Acme" in said and "Acme template.pptx" in said, said
+    # each thing is said once, and no empty box leaves a hole under the drop box
+    whole = page.inner_text("#mbody")
+    assert whole.count("Acme template.pptx") == 1, whole
+    gap = page.evaluate("() => document.querySelector('#coToLib').closest('p').getBoundingClientRect().top - document.querySelector('#coDrop').getBoundingClientRect().bottom")
+    assert gap <= 24, gap
     page.click("#coToLib")
     page.wait_for_selector("#libCard")
     page.click("#libToCo")
@@ -57,6 +62,7 @@ def test_the_slide_library_shows_your_own_files_first(page):  # noqa: F811
     assert 0 < mine < add < built < online, (mine, add, built, online)
     said = page.inner_text("#libCard")
     assert "Acme slides.pptx" in said and "In use for new decks" in said and "built.pptx" not in said, said
+    assert "Icons" not in said and "/d/slide-library" not in said, said      # no rows of zeros, the folder only on request
 
 
 def test_a_search_for_template_finds_the_page_in_the_main_list(page):  # noqa: F811
