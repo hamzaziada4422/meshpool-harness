@@ -138,3 +138,32 @@ def test_dividers_nobody_asked_for_never_replace_planned_slides(tmp_path, monkey
         B.build("A strategy deck for the board.", str(tmp_path), 20, client=C(), task_id="t")
     assert "Exactly 15 slides" in told[0] and "exactly 4 sections" in told[0]      # 20, less an agenda and 4 dividers
     assert CH.dividers_asked("with section dividers") and not CH.dividers_asked("A strategy deck")
+
+
+# ---- line chart labels
+
+def _line_labels(tmp_path, cats, series):
+    from pptx import Presentation
+    R.render([{"archetype": "cover", "title": "T"}, {
+        "archetype": "line_trend", "title": "Sales rose in every region this year",
+        "chart": {"kind": "line", "categories": cats, "unit": "$", "series": [{"name": n, "values": v} for n, v in series]}}],
+        str(tmp_path / "l.pptx"), carry=False)
+    ch = next(sh for sh in Presentation(str(tmp_path / "l.pptx")).slides[1].shapes if sh.has_chart).chart
+    out = []
+    for s in ch.plots[0].series:
+        x = s._element.find(R.qn("c:dLbls"))
+        val = lambda e, t: e.find(R.qn("c:" + t)) is not None and e.find(R.qn("c:" + t)).get("val") == "1"   # noqa: E731
+        own = {int(d.find(R.qn("c:idx")).get("val")): val(d, "showVal") and not val(d, "delete") for d in x.findall(R.qn("c:dLbl"))}
+        out.append(sum(own.get(j, val(x, "showVal")) for j in range(len(cats))))
+    return out
+
+
+def test_close_lines_carry_their_latest_value_only(tmp_path):
+    months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+    regions = [("North", [29268, 33924, 33666, 36324, 37032, 37734, 42243, 42804, 42363, 48405, 48552, 50229]),
+               ("South", [24388, 25956, 25983, 27600, 27186, 28704, 32853, 32091, 33693, 36078, 37428, 39384]),
+               ("East", [18384, 21024, 20307, 22125, 21663, 22215, 25089, 27318, 26049, 26616, 29190, 29226]),
+               ("West", [25736, 26703, 28785, 30111, 32637, 36378, 36489, 37860, 37530, 39963, 41787, 39504])]
+    assert all(n <= 1 for n in _line_labels(tmp_path, months, regions))           # 48 values overprinted each other
+    clear = [("Services", [24.1, 25, 27.8, 29.9, 31.2]), ("Equipment", [13.4, 13.6, 13.2, 13, 12.7])]
+    assert _line_labels(tmp_path, ["FY22", "FY23", "FY24", "FY25", "FY26"], clear) == [5, 5]

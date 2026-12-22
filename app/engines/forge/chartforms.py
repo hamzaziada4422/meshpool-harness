@@ -1589,7 +1589,14 @@ def _focus_series(c, series) -> int:
 LINE_CROWD = 0.06   # two line labels on one period closer than this share of the value range would overprint
 
 
-def _crowded_line_label(series, i, j):
+def line_label_gap(allv, h, lsize, axis_lo=None) -> float:
+    """The difference in value under which two labels of a line chart h inches high touch: a label's height, on the scale
+    the chart is really drawn at (from zero unless the axis starts higher)."""
+    lo = axis_lo if axis_lo is not None else min(0.0, min(allv))
+    return 1.25 * lsize / 72 / max(0.6, h - 0.75) * ((max(allv) - lo) * 1.1 or 1.0)
+
+
+def _crowded_line_label(series, i, j, gap=None):
     """None when series i's label at period j stands clear of every other line's; else "above" (the top of a
     crowded group), "below" (its bottom) or "drop" (in between)."""
     vs = [(k, _num((se.get("values") or [None] * (j + 1))[j]) if j < len(se.get("values") or []) else None)
@@ -1598,7 +1605,7 @@ def _crowded_line_label(series, i, j):
     me = dict(vs).get(i)
     if me is None or len(allv) < 2:
         return None
-    gap = LINE_CROWD * ((max(allv) - min(allv)) or 1.0)
+    gap = max(gap or 0.0, LINE_CROWD * ((max(allv) - min(allv)) or 1.0))
     group = sorted((v, k) for k, v in vs if v is not None and abs(v - me) < gap)
     if len(group) < 2:
         return None

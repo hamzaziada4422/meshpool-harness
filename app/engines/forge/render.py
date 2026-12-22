@@ -2852,7 +2852,13 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     if (nb and isinstance(v, (int, float)) and all(isinstance(q, (int, float)) for q in nb)
                             and all(q > v for q in nb)):
                         _point_label(s, j, XL_LABEL_POSITION.BELOW, fmt, T["label"])
-            if len(vals) > 12:                            # long series: label the points the story needs, not all
+            gap, ends = None, len(vals) > 12
+            if multi and allv:                            # lines too close to carry every value: "24,388" printed over
+                from .chartforms import _crowded_line_label as _cl, line_label_gap   # "25,736" month after month. Each
+                gap = line_label_gap(allv, h, T["label"], ch.value_axis.minimum_scale)   # line then shows its latest
+                at = [_cl(series, a, b, gap) for a in range(len(series)) for b in range(len(cats))]   # value only
+                ends = ends or len(cats) > 5 and sum(v is not None for v in at) > 0.2 * len(at)
+            if ends:                                      # long series: label the points the story needs, not all
                 nums = [(j, v) for j, v in enumerate(vals) if isinstance(v, (int, float))]
                 keep = {nums[0][0], nums[-1][0], max(nums, key=lambda t: t[1])[0], min(nums, key=lambda t: t[1])[0]}
                 if multi:                                 # several long lines (a share price page): each line's
@@ -2871,9 +2877,8 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                         dl.font.color.theme_color = palette[k % 4]
             if multi:                                     # lines that meet: one label above, one below, none between
                 from .chartforms import _crowded_line_label, _delete_label, _point_label_pos
-                shown = range(len(vals)) if len(vals) <= 12 else sorted(keep)
-                for j in shown:
-                    pos = _crowded_line_label(series, k, j)
+                for j in sorted(keep) if ends else range(len(vals)):
+                    pos = _crowded_line_label(series, k, j, gap)
                     if pos == "drop":
                         _delete_label(s.points[j])
                     elif pos:
