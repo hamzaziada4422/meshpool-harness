@@ -3124,6 +3124,8 @@ class Session:
         inside = isinstance(self.agent, Agent)
         if not retry and not inside:
             twice = {self._JOB_KIND.get(r["engine"]) for r in self._failed_jobs() if r.get("retried")}
+            if "presentation" in twice & set(gone):
+                twice.add("pdf")                     # "a deck, exported as PDF": made from the deck
             if set(gone) <= twice:                   # meshpool already ran these builds twice: not two more runs of
                 return None                          # each at the user's cost; _job_failed says why there is no file
             self.emit({"type": "status", "text": "No file was saved for this request: asking the agent to save it."})

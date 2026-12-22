@@ -104,6 +104,19 @@ def test_a_build_that_already_ran_twice_is_not_sent_back_for_two_more(tmp_path):
     assert s._file_net(0) == (FN.WRITE_NEXT, None)
 
 
+def test_a_deck_to_be_exported_as_pdf_is_covered_by_its_build(tmp_path):
+    twice = {"job": "a", "engine": "slides", "error": "The deck could not be finished.", "retried": True}
+    s = Stub(tmp_path, "build a deck on Q3 and export it as PDF", "The deck could not be finished.")
+    s._failed_jobs = lambda: [twice]
+    assert s._file_net(0) is None and s.out == []                          # the PDF is made from the deck: no engine of its own
+    s._failed_jobs = lambda: [dict(twice, retried=False)]
+    assert s._file_net(0) == (FN.WRITE_NEXT, None)
+    for ask in ("build a deck on Q3 and a word memo as PDF", "export the workbook as a pdf"):
+        s = Stub(tmp_path, ask, "The deck could not be finished.")         # another file, or no deck asked for
+        s._failed_jobs = lambda: [twice]
+        assert not FN.wanted(ask) or s._file_net(0) == (FN.WRITE_NEXT, None), ask
+
+
 def test_a_line_about_the_file_is_never_saved_as_the_file(tmp_path):
     from meshpool_harness import file_net as FN
     for reply in ("I saved it as Board memo.docx.", "Done. I created Budget.xlsx with all the figures.", ""):
