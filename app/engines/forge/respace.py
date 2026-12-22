@@ -28,6 +28,15 @@ def _in(v) -> float:
     return (v or 0) / 914400
 
 
+def _need(sh) -> float:
+    """The height a box needs for its words with its own insets: words that sit under an icon keep the icon's room (the
+    box was cut to its words alone, which then slid up over the icon)."""
+    bp = sh.text_frame._txBody.bodyPr
+    lr, tb = (_in(int(bp.get(a_) or da)) + _in(int(bp.get(b_) or db)) for a_, b_, da, db in
+              (("lIns", "rIns", 91440, 91440), ("tIns", "bIns", 45720, 45720)))
+    return ST._need_h(sh, max(0.3, _in(sh.width) - max(0.0, lr - 0.2))) + max(0.0, tb - 0.1)
+
+
 class _Item:
     __slots__ = ("sh", "kind", "x", "y", "w", "h", "a", "b", "anchor")
 
@@ -50,7 +59,7 @@ class _Item:
             self.kind = "fix"
         elif ST._is_text(sh) and not _visible_fill(sh) and not _visible_line(sh):
             self.kind = "text"
-            need = min(self.h, ST._need_h(sh)) if _has_text(sh) else 0.0
+            need = min(self.h, _need(sh)) if _has_text(sh) else 0.0
             self.anchor = sh.text_frame._txBody.bodyPr.get("anchor") or "t"
             self.a = self.y + {"ctr": (self.h - need) / 2, "b": self.h - need}.get(self.anchor, 0.0)
             self.b = self.a + need
@@ -167,7 +176,7 @@ def _raise_type(sl, items, spare: float) -> float:
     was = [r.font.size.pt for _i, r in runs]
     spc = [(p, p.line_spacing) for i in texts for p in i.sh.text_frame.paragraphs if hasattr(p.line_spacing, "pt")]
     ls = [s.pt for _p, s in spc]
-    base = {id(i): ST._need_h(i.sh) for i in texts}
+    base = {id(i): _need(i.sh) for i in texts}
     wide = [t for t in _texts(sl) if (SP._chars_per_line(t) or 0) >= SP.MEASURE_MIN]
     from . import render as R
     for k in SIZES:
@@ -183,7 +192,7 @@ def _raise_type(sl, items, spare: float) -> float:
             z = max((r.font.size.pt for p in i.sh.text_frame.paragraphs for r in p.runs if r.font.size), default=12)
             if any(R._need_w(w, z, True) > inner for w in i.sh.text_frame.text.split()):
                 ok = False
-            need = ST._need_h(i.sh)
+            need = _need(i.sh)
             if i.kind == "panel" and need > i.h * 1.3:
                 ok = False
             more = max(more, need - (base[id(i)] if i.kind == "text" else i.h))
@@ -215,7 +224,7 @@ def _spread_rows(items, top, bottom, close=True) -> bool:
         heights = [h + c * take for h, c in zip(heights, can)]
         room = foot - start - sum(heights) - sum(gaps)
     if room > 0.05 and gaps:                               # then the gaps, evenly, each up to the widest that still ties
-        open_ = [max(0.0, SP.GAP_MAX - 0.05 - g) if g > 0.12 else max(0.0, 0.3 - g) for g in gaps]
+        open_ = [max(0.0, SP.GAP_MAX - 0.15 - g) if g > 0.12 else max(0.0, 0.3 - g) for g in gaps]
         take = min(1.0, room / sum(open_)) if sum(open_) > 0.01 else 0.0
         gaps = [g + o * take for g, o in zip(gaps, open_)]
         room = foot - start - sum(heights) - sum(gaps)
@@ -339,7 +348,7 @@ def _make_room(items, rows) -> None:
     grow, shift = {}, {}
     for i in items:
         if i.kind == "text" or i.kind == "panel" and _has_text(i.sh):
-            grow[id(i)] = max(0.0, ST._need_h(i.sh) - (i.b - i.a))
+            grow[id(i)] = max(0.0, _need(i.sh) - (i.b - i.a))
     order = sorted(items, key=lambda i: i.a)
     for i in order:
         shift[id(i)] = max((shift.get(id(j), 0.0) + grow.get(id(j), 0.0) for j in order
