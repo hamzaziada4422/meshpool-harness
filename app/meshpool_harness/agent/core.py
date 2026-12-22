@@ -1134,7 +1134,28 @@ def _in_root(s: str, root) -> str:
     return re.sub(re.escape(r) + r"(?=[/\\\s'\";&|)]|$)", ".", s)
 
 
+_MILDER = ("Install software", "Send your commits", "Download from", "Use the internet", "Use files outside")
+_SHELL_C = re.compile(r"\b(?:ba|z|da|k)?sh\s+(?:-\w+\s+)*-\w*c\s+(['\"])(.*?)\1", re.S)
+
+
 def _plain_command_title(script: str, root=None) -> str:
+    """The card's title (_command_title), with what is lost always named first: a chain that deletes files, or throws
+    away work with git, and then reaches the network asked only about the network. `sh -c "..."` is read as its steps."""
+    title, s = _command_title(script, root), str(script or "")
+    if not title.startswith(_MILDER):
+        return title
+    s = _SHELL_C.sub(lambda m: "; " + m.group(2) + " ;", s)
+    steps = [x for x in re.split(r"&&|\|\||[;|\n]", s) if x.strip()]
+    if PR.DELETES.search(s):
+        gone = list(dict.fromkeys(m.group(0).rsplit("/", 1)[-1] for x in steps if PR.DELETES.search(x)
+                                  for m in _FILE_WORD.finditer(x)))[:3]
+        lost = "Delete " + (", ".join(gone) or "files")
+    else:
+        lost = _git_discard_title(steps).rstrip("?")
+    return f"{lost} and {title[0].lower()}{title[1:]}" if lost else title
+
+
+def _command_title(script: str, root=None) -> str:
     """What a command does, in words a person can judge, for the approval card (persona runs, 0.0.18: every card was
     a raw `D=/tmp/...; python3 -I -c "..."` line nobody could judge). The command itself stays below the title.
     Never milder than the command (review, 0.0.18): "Read" only when every step only reads, a write, delete or the
