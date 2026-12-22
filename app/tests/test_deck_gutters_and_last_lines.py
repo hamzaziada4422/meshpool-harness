@@ -321,7 +321,7 @@ def test_two_panels_side_by_side_share_the_line_of_their_heads_and_their_foot(tm
     sl = prs.slides[0]
     heads = [_at(sl, f"HeadingRule{k}")[1] for k in (1, 2)]
     assert heads[0] == pytest.approx(heads[1], abs=0.03)
-    cell, box = _at(sl, r"ov_HvCell1_4"), _at(sl, "Callout3")
+    cell, box = _at(sl, r"ov_HvKey1_1"), _at(sl, "Callout3")      # the scale is the panel's last line: a half ball is explained
     assert cell[1] + cell[3] == pytest.approx(box[1] + box[3], abs=0.12)
     sizes = [r.font.size.pt for sh in sl.shapes if sh.name.startswith("ov_HvHead") for p in sh.text_frame.paragraphs for r in p.runs]
     assert min(sizes) >= 12 and "named owners" in _text(prs)

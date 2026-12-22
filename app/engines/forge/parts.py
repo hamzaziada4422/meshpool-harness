@@ -2118,7 +2118,10 @@ def p_harvey(ctx, sl, n, part, box, look, i, s, card):
         R._write(R._box(sl, x + lw + c_ * cw + 0.04, y, cw - 0.08, hh, f"ov_HvHead{i}_{c_ + 1}", MSO_ANCHOR.BOTTOM), b)
     R._rule(sl, x, y + hh + 0.04, w, TC.TEXT_1, 0.75, f"HvRule{i}")
     body_y = y + hh + 0.08
-    rh = min(1.3, (y + h - body_y) / max(1, len(rows)))
+    # room for the scale under the matrix is taken before the rows share the rest: rows that filled the box left the
+    # reader to guess what a half ball means
+    key_h = 0.38 if HS.consulting() and part.get("legend", True) and (y + h - body_y - 0.38) / max(1, len(rows)) >= 0.42 else 0.0
+    rh = min(1.3, (y + h - body_y - key_h) / max(1, len(rows)))
     keep = rows
     while keep and rh < 0.3:
         _note(s, f"part {i}: Harvey-ball row left out: {_txt(keep[-1].get('label'))}")
