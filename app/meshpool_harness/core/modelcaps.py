@@ -298,19 +298,19 @@ def _persist(host: str, bare: str, delta: dict) -> None:
         swallowed(_e, "core.modelcaps._persist")
 
 
-THINK_ROOM = 8000                    # reply tokens a model that thinks at length is given at least
+THINK_ROOM = 16000                   # reply tokens for the thinking of a model that thinks at length, beside its answer
 
 
 def output_room(base: str, model: str, max_tokens: int) -> int:
-    """The reply limit to send. A model seen to spend a whole limit thinking (learned, kept on disk) gets three times the
-    caller's limit, at least THINK_ROOM: only what it writes is billed, while a limit that ends inside the thinking is a
+    """The reply limit to send. A model seen to spend a whole limit thinking (learned, kept on disk) gets THINK_ROOM on
+    top of the caller's limit (seen on slides: 9,000 to 14,000): only what it writes is billed, while a limit that ends inside the thinking is a
     whole call paid and waited for with nothing in it. A limit under 100 is a probe and stays as it is."""
     if not 100 <= max_tokens < 24000:
         return max_tokens
     _ensure_loaded()
     with _LOCK:
         long_ = (_LEARNED.get((_hostkey(base), _bare(str(model)))) or {}).get("thinks_long")
-    return min(32000, max(max_tokens * 3, THINK_ROOM)) if long_ else max_tokens
+    return min(32000, max(max_tokens * 3, max_tokens + THINK_ROOM)) if long_ else max_tokens
 
 
 def first_byte_timeout(base: str, model: str, default: float) -> float:

@@ -2864,6 +2864,30 @@ _GATE_RE = re.compile(r"sits on top of|is unreadable on its fill|overlap|empty f
                       r"about half of the page body is empty|say the same thing twice|rendered text overlaps|broken across two lines|is cut off|shows the same data as the chart")
 
 
+# what a slide says about itself, not to its reader: these are left out when its body is weighed
+_NOT_BODY = {"id", "node", "archetype", "topic", "title", "title_prov", "subtitle", "subtitle_prov", "section", "section_no",
+             "section_icon", "columns", "icon", "notes", "source", "footnotes", "prov", "calcs", "kind", "layout", "type",
+             "unit", "headline", "heading", "highlight_rows", "highlight_categories", "decimals", "fallback"}
+
+
+def blank_body(s: dict) -> bool:
+    """A slide with nothing under its title: fewer than three words or figures in its rows, points, chart and parts. A
+    live deck kept a page of two boxes that read "Step 1" and "Step 2" over a full rewrite: with no figure that can fail,
+    the empty one had fewer faults."""
+    n, left = 0, [v for k, v in s.items() if k not in _NOT_BODY] if isinstance(s, dict) else []
+    while left and n < 3:
+        v = left.pop()
+        if isinstance(v, dict):
+            left += [x for k, x in v.items() if k not in _NOT_BODY]
+        elif isinstance(v, (list, tuple)):
+            left += v
+        elif isinstance(v, str):
+            n += len(v.split())
+        elif isinstance(v, (int, float)) and not isinstance(v, bool):
+            n += 1
+    return n < 3
+
+
 def _slide_score(msgs) -> tuple[int, int]:
     """A slide's open failures as (content blockers, all): the blockers are what keep a deck from being ready."""
     from engines.forge.critics import CONTENT_BLOCKERS
@@ -4276,6 +4300,13 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             r2 = one(dict(x, needs=(x.get("needs") or "") + f" This slide MUST be archetype {planned} with its "
                       "exhibit; it is not a cover, title or divider page."))
             if isinstance(r2, dict) and r2.get("archetype") not in OPENERS:
+                r = r2
+        if isinstance(r, dict) and planned not in OPENERS and planned != "agenda" and r.get("archetype") not in OPENERS \
+                and blank_body(r):
+            retried.append(x.get("node"))
+            r2 = one(dict(x, needs=(x.get("needs") or "") + " Your last reply had a title and nothing under it: write the "
+                      "whole body, every row and point with its words and figures from the facts."))
+            if isinstance(r2, dict) and not blank_body(r2):
                 return r2
         return r
     def write_whole_deck():
@@ -4689,6 +4720,9 @@ built by the engine: do not write them.""",
         for i, sl_ in enumerate(slides, 1):
             for e in schema_errors(normalize(sl_)) if sl_.get("archetype") not in ("cover", "section_divider") else []:
                 fails.setdefault(i, []).append("[schema] " + e)
+            if sl_.get("archetype") not in OPENERS and sl_.get("archetype") != "agenda" and blank_body(sl_) \
+                    and not any(critics.is_blank(m_) for m_ in fails.get(i, [])):
+                fails.setdefault(i, []).append("[schema] 'rows' is missing or empty: the slide says nothing under its title")
         for i in range(len(slides)):                         # computed pages are not rewritten by a model
             if is_fixed(i):
                 fails.pop(i + 1, None)

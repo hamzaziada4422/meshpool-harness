@@ -254,7 +254,7 @@ def test_a_model_that_thought_through_its_limit_starts_with_room_from_then_on(se
     ask("deep", 1500)
     ask("deep", 20)                          # a key check stays small
     ask("other", 1500)                       # another model is not touched
-    assert [b["max_tokens"] for b in Fake.seen] == [1500, 4500, MC.THINK_ROOM, 20, 1500]
+    assert [b["max_tokens"] for b in Fake.seen] == [1500, 4500, 1500 + MC.THINK_ROOM, 20, 1500]
 
 
 @pytest.mark.parametrize("text, out, think, want", [
