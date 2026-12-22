@@ -336,7 +336,8 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
 # agent calls a file while it works. 0.0.47 stress test: "Created water_cycle_mckinsey.pptx" with the deck's card, and
 # "I could not find a usable file for: deck.pptx" above it. A name with any other word or a plain number in it
 # ("board_deck", "deck2") may be another file the person was promised, so it is never taken for a working name, unless
-# it says itself that it is a draft (_DRAFT_WORD: "water_cycle_draft", "tmp_water", "water_cycle_v1").
+# it says itself that it is a draft (_DRAFT_WORD: "water_cycle_draft", "tmp_water", "water_cycle_v1") of the delivered
+# file: next to "sales.pptx", "market_v2" is another deck.
 _WORKING_WORD = re.compile(
     r"(?:decks?|slides?|slideshow|presentation|pitch|pptx?|powerpoint|report|memo|documents?|docx?|word|workbook|"
     r"spreadsheet|sheet|xlsx?|excel|model|output|out|result|file|export|draft|final|temp|tmp|test|working|build|"
@@ -440,9 +441,10 @@ def _second_file(name: str, reply: str, listed: bool = True) -> bool:
 
 def _without_drafts(missing: list, reply: str, made: list[dict], asked: str) -> list:
     """`missing` without the working names a delivered file of the same kind stands for: any name that says it is a draft
-    (or is the delivered name with a copy number), and one other working name for each delivered file. Only a file this turn wrote counts as delivered, not one it read (mark_new). A specific name, a name the person
-    asked for, and a name the reply or the request presents as one of several files always stay: a second deck that was
-    promised and not made is reported."""
+    and has no other word, or only words of the delivered name (or is that name with a copy number), and one other
+    working name for each delivered file. Only a file this turn wrote counts as delivered, not one it read (mark_new). A
+    specific name, a name the person asked for, and a name the reply or the request presents as one of several files
+    always stay: a second deck that was promised and not made is reported."""
     asked = str(asked or "").split("\n\n\u200b")[0].lower()            # the person's words, not the hidden note after them
     left: dict = {}                                                    # kind -> the delivered names
     for m in made:
@@ -455,10 +457,11 @@ def _without_drafts(missing: list, reply: str, made: list[dict], asked: str) -> 
         have = left.get(k) or []
         draft = any(_DRAFT_WORD.fullmatch(w) for w in words) or _stem(nm) in {_stem(h) for h in have}
         topic = {w for w in words if not _WORKING_WORD.fullmatch(w)}
-        first_try = any(_FIRST_TRY.fullmatch(w) for w in words) and topic and any(topic <= set(_words(h)) for h in have)
+        same = any(topic <= set(_words(h)) for h in have)               # no other word than the delivered file's
+        first_try = any(_FIRST_TRY.fullmatch(w) for w in words) and topic and same
         if not have or _asked_name(nm, asked) or _several(k, asked) or _second_file(nm, reply, listed=not first_try):
             out.append(nm)
-        elif draft:
+        elif draft and same:
             continue
         elif _working_name(nm) and used.get(k, 0) < len(have):
             used[k] = used.get(k, 0) + 1

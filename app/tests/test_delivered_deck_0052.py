@@ -84,6 +84,14 @@ def test_a_second_file_that_was_promised_and_not_made_is_still_reported(tmp_path
     assert _missing(tmp_path, reply) == [want]
 
 
+@pytest.mark.parametrize("name", ["market_v2.pptx", "market_draft.pptx", "board_v2.pptx", "plan_v3.pptx", "tmp_market.pptx",
+                                  "market sales draft.pptx"])
+def test_a_draft_of_another_topic_is_still_reported(tmp_path, name):
+    for reply in ("I created sales.pptx. The market deck is saved in `%s`.", "I created sales.pptx.\n\nI updated the plan "
+                  "and saved it as `%s`."):
+        assert _missing(tmp_path, reply % name, made=("sales.pptx",), asked="make the decks") == [name]
+
+
 def test_one_delivered_deck_does_not_excuse_two_working_names(tmp_path):
     assert len(_missing(tmp_path, "I saved deck.pptx for the board.\nI saved slides.pptx for the team.")) == 1
 
