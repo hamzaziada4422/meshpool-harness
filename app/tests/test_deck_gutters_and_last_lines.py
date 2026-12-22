@@ -290,3 +290,32 @@ def test_a_low_stacked_chart_names_its_series_beside_the_last_stack(tmp_path):
     basic, plus = _at(sl, "ov_SeriesName1"), _at(sl, "ov_SeriesName2")
     chart = next(sh for sh in sl.shapes if sh.name == "Chart2").chart
     assert not chart.has_legend and plus[1] + plus[3] <= basic[1] + 0.05 and basic[0] == plus[0]
+
+
+def test_the_points_beside_a_chart_keep_one_gap(tmp_path):
+    _prs, (found,) = _build(tmp_path, {
+        "archetype": "bar_takeaway", "title": "North leads sales at 267,561, 27% of the total",
+        "chart": {"kind": "column", "categories": ["North", "South", "East", "West"], "series": [{"name": "Sales", "values": [267561, 240630, 237083, 229679]}]},
+        "takeaway": {"text": "Sales by region"},
+        "bullets": [{"text": "North has the highest sales, 267,561 (27% of 974,953)"}, {"text": "The peak is North at 267,561; the low is West at 229,679"}]})
+    assert not found, found
+
+
+def test_steps_stay_equally_high_when_their_words_grow(tmp_path):
+    prs, _ = _build(tmp_path, {"archetype": "closing", "title": "Approve the price and the cap, then hold the weak cells to a 40% target", "steps": [
+        {"action": "Approve the price", "detail": "Across all regions; lifts margin to 41% at current volume", "milestones": ["Guardrail: unit volume, which the price move assumes holds"]},
+        {"action": "Approve the cost cap", "detail": "Caps the 15 cells averaging $93 a unit; supplier terms still to confirm", "milestones": ["Confirm supplier terms"]},
+        {"action": "Commit to the review", "detail": "Weak cells run at 24.8% margin, below 30%; lifting them to the 40% target adds $28,900",
+         "milestones": ["Assign a named owner to each weak cell", "Report each cell's margin against the target"]},
+        {"action": "Protect supply and mix", "detail": "Plus earns 75% of gross profit on 74% of revenue, so a shock there moves total profit most", "milestones": ["Hold cost per unit at the level of the last quarter"]}],
+        "footnotes": ["The gain assumes volume holds.", "The saving assumes supplier terms are confirmed.", "The review assumes each cell reaches the target."]})
+    mids = sorted(sh.top + sh.height / 2 for sh in prs.slides[0].shapes if re.fullmatch(r"Action\d", sh.name))
+    steps = [(b - a) / IN for a, b in zip(mids, mids[1:])]
+    assert max(steps) - min(steps) < 0.05, steps
+
+
+def test_a_point_that_is_all_bold_marks_nothing():
+    said = {"lead": "**Plus is now the profit engine and Basic is the line to fix**", "bullets": []}
+    assert "*" not in R._point_blocks(said, 14, 12)[0]["text"]
+    said["lead"] = "**Plus:** now the profit engine, with Basic the line to fix"
+    assert R._point_blocks(said, 14, 12)[0]["text"].startswith("**Plus:**")

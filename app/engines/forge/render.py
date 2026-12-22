@@ -3110,7 +3110,7 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
     dh = 0.0
     cat_h = 0.0
     if any(desc):                                         # what each category is, in a line or three under its name
-        dz = max(9, T["label"] - 2)
+        dz = max(12, T["label"] - 2)
         dh = max(_need([{"text": d_, "size": dz}], min(w / k - 0.12, pw / k - 0.08)) for d_ in desc if d_) + 0.06
         # measured at the width it is drawn at (the plot's band, narrower than the frame by the axis names)
         cat_h = max(_need([{"text": str(cv), "size": T["label"]}], w / k * 0.78) for cv in cats) + 0.06
@@ -3238,7 +3238,7 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
         box.text_frame.word_wrap = False                  # the multiple stays on one line
         ctx.track(n, lab, prov)
     if any(desc):
-        dz = max(9, T["label"] - 2)
+        dz = max(12, T["label"] - 2)
         for j, d_ in enumerate(desc):
             if d_:
                 _write(_box(sl, px + band * j + 0.04, y + h - dh + cat_h, band - 0.08, dh - cat_h, f"ov_CatNote{j + 1}",
@@ -5190,8 +5190,9 @@ def a_closing(ctx, s, sl, n):
             bigger = [cells(st, z) for st in steps_]
             nb = [max(_need(a, aw), _need(d, dw) if d else 0, _need(wh, ww) if wh else 0, 0.4) + 0.12
                   for a, d, wh in bigger]
-            if sum(nb) > 0.8 * (bottom - top):
-                break
+            row_ = (bottom - top) / max(1, len(steps)) + 0.01
+            if sum(nb) > 0.8 * (bottom - top) or max(need, default=0) <= row_ < max(nb, default=0):
+                break                                            # and never larger than rows of one height hold
             size, laid, need = z, bigger, nb
     if keep_ms < 3:
         cut = [f"{st.get('action')}: " + "; ".join((st.get("milestones") or [])[keep_ms:]) for st in steps
@@ -5539,7 +5540,9 @@ def _point_blocks(it, lead_size, det_size):
         out.append({"text": it["label"], "size": lead_size, "bold": True, "numbers": False, "color": TC.TEXT_2})
     head = not it.get("label") and bool(it["bullets"])         # a lead over detail lines is the point's header
     alone = not it.get("label") and not it["bullets"]          # a one-line point reads at the lead size
-    out.append({"text": it["lead"], "size": lead_size if head or alone else det_size, "bold": head, "numbers": False,
+    whole = re.fullmatch(r"\*\*([^*]{25,})\*\*([.:]?)", str(it["lead"]).strip()) if alone else None    # a sentence all in the
+    lead = whole.group(1) + whole.group(2) if whole else it["lead"]                      # accent colour marks nothing
+    out.append({"text": lead, "size": lead_size if head or alone else det_size, "bold": head, "numbers": False,
                 "prov": it.get("prov"), "space_before": 2 if it.get("label") else 0})
     for b in it["bullets"]:
         out.append({"text": b["text"], "size": det_size, "bullet": True, "space_before": 3, "prov": b.get("prov")})
@@ -5679,13 +5682,15 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
     # to SP.GAP_POINTS when the column has room: P20 'thin' still wants the page used), and what is left stays
     # under the stack, top-aligned with the exhibit beside it (the reference decks' side commentary).
     grow = min(spare / len(items), SP.CARD_AIR) if fill else min(spare / len(items), 0.6)
-    gap_ = POINT_GAP
+    gap_, wide_ = POINT_GAP, POINT_GAP
     if kind == "stack" and len(items) > 1:
         gap_ = POINT_GAP + max(0.0, min(SP.GAP_POINTS - POINT_GAP, (spare - grow * len(items)) / (len(items) - 1)))
         if fill:                                           # the gap a reader sees, from words to words, not from
             tw_ = w - 2 * POINT_PAD - d - 0.12             # frame to frame: two lines stood 1 in apart (S2)
-            air = max((hs[j] + grow - _need(_point_blocks(it, ls, ds), tw_) for j, it in enumerate(items)), default=0)
-            gap_ = max(0.06, min(gap_, SP.GAP_MAX - 0.05 - air))
+            # a program may set the words on one line fewer than measured: the gap has to hold there too
+            air = max((hs[j] + grow - _need(_point_blocks(it, ls, ds), tw_ * 1.08) for j, it in enumerate(items)), default=0)
+            air = max([air] + [h_ + grow - (d if icons[0] else 0.3) for h_ in hs])        # nor from mark to mark
+            wide_, gap_ = gap_, max(0.06, min(gap_, SP.GAP_MAX - 0.05 - air))
     left_ = spare - grow * len(items) - (gap_ - POINT_GAP) * (len(items) - 1)
     k_ = getattr(ctx, "_point_slides", 0)                  # the deck alternates its point columns: boxed cards,
     ctx._point_slides = k_ + 1                             # then open rows between hairlines (BCG varies the two;
@@ -5693,7 +5698,8 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
     # ends well above its neighbour's foot is drawn open: boxes that stop short read as unfinished (P20 feet)
     # 0.0.42: a stack that leaves more than POINT_LIFT_MIN under it is set in the middle of its column, intro and
     # all: two short points beside a full-height chart left a 2.5in hole that P20 failed (the release self-check)
-    lift = left_ / 2 if left_ > POINT_LIFT_MIN else 0.0
+    # judged on the gap the column would have opened: three points that fill it start level with the chart
+    lift = left_ / 2 if left_ - max(0.0, wide_ - gap_) * (len(items) - 1) > POINT_LIFT_MIN else 0.0
     if ib:
         _write(_box(sl, x, y + lift, w, ih, "ov_PointIntro"), ib, ctx, n)
     cy = y0 + lift
@@ -6404,7 +6410,7 @@ def a_executive_summary(ctx, s, sl, n):
         if d:
             _write(_box(sl, dx, y + 0.06, dw, rh - 0.12, f"Evidence{i + 1}", mid), d, ctx, n)
         if refs:
-            pb = _box(sl, rx, y + 0.1, rw, 0.3, f"PageRef{i + 1}")
+            pb = _box(sl, rx, y + 0.06, rw, rh - 0.12, f"PageRef{i + 1}", mid)      # on the grid, on the row's own line
             pb.text_frame.word_wrap = False
             _write(pb, [{"text": ("p. " if "-" not in refs[i] else "pp. ") + refs[i], "size": T["label"],
                          "numbers": False, "color": TC.ACCENT_6, "align": PP_ALIGN.RIGHT}])
