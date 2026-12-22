@@ -179,7 +179,11 @@ def test_fewer_parts_never_leave_a_region_empty(tmp_path):
 def test_parts_gallery_renders_clean(tmp_path):
     from engines.forge.render import render
     _register()
-    slides = gallery()
+    from PIL import Image
+    Image.new("RGB", (900, 600), (90, 120, 160)).save(tmp_path / "site.png")
+    PT.use_pictures(tmp_path)
+    slides = gallery() + [{"archetype": "grid", "layout": "halves", "look": "editorial", "title": "The valley site suits families",
+                           "source": SRC, "parts": [{"type": "image", "path": "site.png", "alt": "The valley site"}, dict(TEXT)]}]
     types = {p["type"] for s in slides for p in s["parts"]}
     from engines.forge import diagrams as D                          # diagram parts have their own tests
     assert types == set(PT.PART_TYPES) - set(D.DRAW)
