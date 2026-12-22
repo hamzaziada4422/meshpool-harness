@@ -24,8 +24,8 @@
 .mem-chips{display:flex;flex-wrap:wrap;gap:4px}
 .mem-chips .chip{border:1px solid transparent;border-radius:var(--r-m);padding:4px 12px}
 .mem-chips .chip.on{background:var(--sel);color:var(--ink);border-color:transparent}
-.mem-sel{display:flex;gap:8px;align-items:center}
-.mem-sel select{height:32px;border:1px solid var(--line-3);border-radius:var(--r-m);background:var(--surface);color:var(--ink);padding:0 8px}
+.mem-sel{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0}
+.mem-sel select{height:32px;max-width:100%;min-width:0;border:1px solid var(--line-3);border-radius:var(--r-m);background:var(--surface);color:var(--ink);padding:0 8px}
 .mem-chk{display:flex;gap:8px;align-items:center;min-height:24px;color:var(--ink-2);font-size:var(--fs-s)}
 .mem-h{font:600 var(--fs-s)/1 var(--body);color:var(--ink-3);text-transform:none;margin:0;height:40px;display:flex;align-items:flex-end;padding:0 4px 8px;box-sizing:border-box}
 .mem-h .cnt,.mem-tray .cnt{font-weight:400;color:var(--ink-3);margin-left:4px}

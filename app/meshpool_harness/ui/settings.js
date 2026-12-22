@@ -249,12 +249,12 @@ async function providerPage(b, close) {
       <span class="acct-t"><b>${T(signedIn ? 'signin.state_in' : 'signin.state_out')}</b><small>${signedIn ? (dm ? T('signin.new_chats_use', {model: esc(modelName(dm))}) : T('signin.choose_a_model')) : T('signin.opens_in_browser')}</small></span>
       <button class="btn${signedIn ? "" : " primary"}" id="mpSignIn" type="button">${T(signedIn ? 'signin.again' : 'signin.button')}</button>
     </div>
-    <p class="pvres" id="mpRes" role="status"></p>
+    <p class="pvres" id="mpRes" role="status"></p><div id="mpWait"></div>
     <p class="pnote">${signedIn ? `<a href="${MP_SIGNIN}" target="_blank" rel="noopener">${T('signin.manage_account')}</a>` : `${T('signin.no_account')} <a href="${MP_SIGNUP}" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a>`}</p>`;
   const say = (cls, t) => { const el = $("#mpRes", b); el.className = "pvres " + cls; el.textContent = t; };
   $("#mpSignIn", b).onclick = async () => {
     const btn = $("#mpSignIn", b); btn.disabled = true;
-    const ok = await mpSignIn((t, bad) => say(bad ? "bad" : "", t));
+    const ok = await mpSignIn((t, bad) => say(bad ? "bad" : "", t), $("#mpWait", b));
     btn.disabled = false;
     if (ok) { await mpSignedIn(); toast(T('signin.done'), 5000); providerPage(b, close); }
   };

@@ -2762,7 +2762,7 @@ function applyEvRaw(ev) {
       // more with the files as they are now (Session.retry), so it is the first thing on the line.
       // ev.detail: the technical text (errors.friendly_error, errtext.outside), folded under Details, never the sentence.
       const [errSay, errMore] = splitErrText(ev.text), errDet = [plainDetail(ev.detail), errMore].filter(Boolean).join("\n");
-      const n = add(esc(errWords(errSay)) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">${T("chat.try_again")}</button>` : "") + (ev.signin ? ` <button class="linkbtn" data-signin="1" type="button">${T('signin.again')}</button>` : ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">${T("chat.open_settings")}</button>` : "") + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-signin]", n)?.addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => toast(t, bad ? 8000 : 4000)); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = T('signin.state_in'); b.disabled = true; } }); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
+      const n = add(esc(errWords(errSay)) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">${T("chat.try_again")}</button>` : "") + (ev.signin ? ` <button class="linkbtn" data-signin="1" type="button">${T('signin.again')}</button>` : ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">${T("chat.open_settings")}</button>` : "") + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-signin]", n)?.addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => t && toast(t, bad ? 8000 : 4000), n); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = T('signin.state_in'); b.disabled = true; } }); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
     case "interrupted": {
       clearBusy(); endLook(cur, "it was stopped");
       cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
@@ -4592,6 +4592,7 @@ function showOnboarding() {
     <div id="oMpSignin">
       <button class="bigbtn" id="oMpSign" type="button">${T('signin.button')}</button>
       <p class="credit onb-status" id="oMpMsg" role="status" aria-live="polite"></p>
+      <div id="oMpWait"></div>
       <p class="credit" id="oCredit">${T('signin.no_account')} <a href="${MP_SIGNUP}" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a> · <a href="${MP_PRICING}" target="_blank" rel="noopener">${T('onb.pricing')}</a></p>
       <div class="onb-lang" role="group" aria-label="${T('lang.title')}">${LANGS.map(([v, l]) => `<button type="button" lang="${v}" aria-pressed="${v === MP_LANG}">${l}</button>`).join("")}</div>
     </div></div></div>
@@ -4602,7 +4603,7 @@ function showOnboarding() {
   btn.focus();
   const langs = $$(".onb-lang button", o); langs.forEach(x => x.onclick = () => setLang(x.lang));
   btn.onclick = async () => {
-    [btn, ...langs].forEach(x => x.disabled = true); const ok = await mpSignIn(say); [btn, ...langs].forEach(x => x.disabled = false);     // a reload now would lose the sign-in it waits for
+    [btn, ...langs].forEach(x => x.disabled = true); const ok = await mpSignIn(say, $("#oMpWait", o)); [btn, ...langs].forEach(x => x.disabled = false); if (!ok) btn.focus();     // a reload now would lose the sign-in it waits for
     if (!ok) return;
     await loadSettings(); await refreshAccount(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.();
     endOnboarding(o, {toFolders: true});        // step 2: where meshpool can work
@@ -4614,23 +4615,38 @@ function showOnboarding() {
    sign-in page, waits for the browser to come back, and resolves true once the key the service made is saved. The key
    never reaches the page: /api/signin answers only with a status. say(text, bad) shows progress. */
 let mpSigning = null;
-function mpSignIn(say = () => {}) {
+function mpSignIn(say = () => {}, host = null) {
   if (mpSigning) { say(T('signin.finish_on_page')); return mpSigning; }
-  mpSignIn.serviceError = false;
+  mpSignIn.serviceError = false; let wait = null, url = "", stopped = false;
+  // The page can be closed by mistake, open in the wrong browser or not open at all: it can be opened again, its link
+  // copied, or the wait ended, for as long as the app waits.
+  const row = () => {
+    if (!host || wait) return;
+    wait = document.createElement("div"); wait.className = "mpwait";
+    wait.innerHTML = `<button type="button" class="btn" data-w="again">${T('signin.open_again')}</button><button type="button" class="linkbtn" data-w="copy">${T('signin.copy_link')}</button><button type="button" class="linkbtn" data-w="stop">${T('signin.stop_waiting')}</button>`;
+    host.appendChild(wait); if (!document.activeElement || document.activeElement === document.body || document.activeElement.disabled) $("[data-w=again]", wait).focus();
+    $("[data-w=again]", wait).onclick = async () => { try { const r = await post("/api/signin", {action: "start"}); if (r.ok) url = r.url; else say(r.detail || T('signin.could_not_start'), true); } catch (e) { say(e.message, true); } };
+    $("[data-w=copy]", wait).onclick = () => navigator.clipboard.writeText(url).then(() => toast(T('signin.link_copied'), 3000), () => toast(T('signin.no_copy')));
+    $("[data-w=stop]", wait).onclick = () => { stopped = true; wait.remove(); post("/api/signin", {action: "cancel"}).catch(() => {}); };
+  };
   mpSigning = (async () => {
-    say(T('signin.finish_on_page'));
+    say(T('signin.opening'));
     let r; try { r = await post("/api/signin", {action: "start"}); } catch (e) { say(e.message, true); return false; }
     if (!r.ok) { mpSignIn.serviceError = !!r.service_error; say(r.detail || r.error || T('signin.could_not_start'), true); return false; }
-    for (let i = 0; i < 300; i++) {
-      await new Promise(f => setTimeout(f, 2000));
+    url = r.url; say(T('signin.finish_on_page')); row();
+    for (let i = 0; i < 1500; i++) {
+      await new Promise(f => setTimeout(f, 400));
+      if (stopped) { say(""); return false; }
+      if (i % 3) continue;                                   // asked every 1.2 s; a click on Cancel is seen at once
       let st; try { st = await post("/api/signin", {action: "status"}); } catch (e) { st = {status: "pending"}; }
+      if (stopped) continue;
       if (st.status === "done") { mpSignIn.noCredit = !!st.no_credit; say(T(st.no_credit ? 'signin.done_no_credit' : 'signin.done'), false); return true; }
       if (st.status === "error") { mpSignIn.serviceError = !!st.service_error; say(st.message, true); return false; }
       if (st.status === "idle") { say(T('signin.cancelled'), true); return false; }
     }
     post("/api/signin", {action: "cancel"}).catch(() => {});
     say(T('signin.too_long'), true); return false;
-  })().finally(() => { mpSigning = null; });
+  })().finally(() => { mpSigning = null; wait?.remove(); });
   return mpSigning;
 }
 // After a sign-in from Settings or a chat: everything that depends on the key is read again.

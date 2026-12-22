@@ -65,7 +65,7 @@ def test_m35_account_is_reloaded_after_sign_in():
     app, shell = _src("app.js"), _src("shell.js")
     assert "async function refreshAccount" in shell and "paintAccount()" in shell.split("async function refreshAccount", 1)[1][:80]
     assert "await refreshAccount()" in app.split("async function mpSignedIn", 1)[1][:120]
-    onb = app.split("const ok = await mpSignIn(say);", 1)[1][:200]
+    onb = app.split("const ok = await mpSignIn(say, ", 1)[1].split("endOnboarding(", 1)[0]      # before the next step opens
     assert "refreshAccount()" in onb
     assert "await mpSignedIn()" in _src("settings.js")
 

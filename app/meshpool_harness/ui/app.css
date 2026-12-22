@@ -522,10 +522,13 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 .srow{display:flex;gap:8px;flex-wrap:wrap}.srow>*{flex:1 1 120px}
 .lic{white-space:pre-wrap;overflow-wrap:anywhere;font:var(--fs-xs)/1.5 var(--mono);color:var(--ink-2);background:var(--fill);border-radius:var(--r-m);padding:12px;max-height:280px;overflow:auto}
 .credit{font-size:var(--fs-xs);color:var(--ink-3);margin-top:-4px}
-.credit.onb-status{margin:12px 0 0;color:var(--ink)}.credit.onb-status:empty{margin:0}.onb-status+.credit{margin-top:12px}   /* what the sign-in is doing, or why it stopped */
+.mpwait{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:12px 0 0;font-size:var(--fs-s)}.mpwait .linkbtn{min-height:24px}
+#oMpSignin:has(>#oMpWait>.mpwait)>:is(#oMpSign,#oCredit,.onb-lang){display:none}
+#mpWait:has(>.mpwait)+.pnote{display:none}   /* one thing to do at a time: while meshpool waits, the page in the browser is the only step */
+.credit.onb-status{margin:12px 0 0;color:var(--ink)}.credit.onb-status:empty{margin:0}#oMpWait+.credit{margin-top:12px}   /* what the sign-in is doing, or why it stopped */
 .impl{display:flex;flex-direction:column;gap:2px;max-height:224px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-m);padding:4px}
 .imp{display:flex;gap:8px;align-items:flex-start;padding:8px;border-radius:var(--r-s);cursor:pointer}
-.imp:hover{background:var(--hover)}.imp input{margin-top:4px}
+.imp:hover{background:var(--hover)}.imp input{margin-top:2px}
 .impsel{display:flex;gap:12px;margin:2px 0 8px}
 .statgrid+table th,.utable th{text-align:left}
 

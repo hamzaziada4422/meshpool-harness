@@ -32,6 +32,8 @@ const check = (name, ok, detail = "") => { results.push([name, !!ok]); console.l
   await p.fill("#input", "long task please"); await p.keyboard.press("Enter");
   await p.waitForFunction(() => S.cur?.view?.state === "working", null, {timeout: 30000});
 
+  // the message box glides down once, from the home page to the chat, when the message is sent; the run is watched after that
+  await p.evaluate(() => Promise.all((document.querySelector(".composer-wrap")?.getAnimations() || []).map(a => a.finished)));
   // instrument rebuilds after the run has started
   await p.evaluate(() => {
     window.__mut = {side: 0, top: 0, bar: 0, col: 0, panel: 0};
@@ -95,6 +97,9 @@ const check = (name, ok, detail = "") => { results.push([name, !!ok]); console.l
       const loop = () => { if (!window.__raf) return; const s = sig(); const f = window.__frames; if (!f.length || f[f.length - 1] !== s) f.push(s); requestAnimationFrame(loop); }; requestAnimationFrame(loop); });
     await fn(); await p.waitForTimeout(1500);
     const f = await p.evaluate(() => { window.__raf = false; return window.__frames; });
+    if (glide === "down") {      // from the home page the message box glides down to its place in a chat (shell.js homeMove): one way, and nothing else moves twice
+      const ys = f.slice(1).map(x => parseInt(x.split(",")[1], 10)), rest = new Set(f.slice(1).map(x => x.slice(x.indexOf(" | "))));
+      return check(`${name}: the message box glides one way`, ys.length > 0 && ys.every((y, i) => !i || y >= ys[i - 1]) && rest.size <= 2, `${ys.join(" ")}; ${rest.size} layouts under it`); }
     if (glide) { const xs = f.map(x => parseInt(x, 10)), d = Math.sign(xs[xs.length - 1] - xs[0]);
       return check(`${name}: the message box glides one way`, d !== 0 && xs.every((x, i) => !i || (x - xs[i - 1]) * d >= 0), xs.join(" ")); }
     check(`${name}: settles without jumping (<= 2 layouts)`, f.length <= 3, `${f.length - 1} changes: ` + f.slice(1).map(x => x.slice(0, 140)).join(" || "));
@@ -109,7 +114,10 @@ const check = (name, ok, detail = "") => { results.push([name, !!ok]); console.l
   await step("close the side panel, less motion", () => p.click("#panelBtn"));
   await p.emulateMedia({reducedMotion: "no-preference"});
   await step("open a new chat", () => p.evaluate(() => newThread()));
-  await step("go back to the first chat", () => p.evaluate(() => { const t = S.threads.find(t => !t.archived); if (t) openThread(t.id); }));
+  await step("go back to the first chat", () => p.evaluate(() => { const t = S.threads.find(t => !t.archived); if (t) openThread(t.id); }), "down");
+  await p.evaluate(() => newThread()); await p.waitForTimeout(800); await p.emulateMedia({reducedMotion: "reduce"});
+  await step("go back to the first chat, less motion", () => p.evaluate(() => { const t = S.threads.find(t => !t.archived); if (t) openThread(t.id); }));
+  await p.emulateMedia({reducedMotion: "no-preference"});
   await step("new thread", () => p.evaluate(() => newThread()));
   await step("toggle Steps", () => p.keyboard.press("Control+e"));
   check("no page errors", !errs.length, errs.join(" | "));

@@ -50,6 +50,10 @@ server choice: the app signs in on production (`id.meshpool.ai`, for the gateway
   If production fails it, the app opens nothing and says: "Sign-in is not switched on yet on meshpool's side. Nothing
   was changed. Try again later, or ask your meshpool contact." When nothing answered, it says to check the internet
   connection.
+- When the kept answer is no, pressing Sign in asks the service again (0.0.52), so the app works as soon as the service is
+  switched on.
+- While the app waits (0.0.52) the person can open the page again, copy its link or cancel. After a success the app window
+  comes to the front, and a reload of the last page says again that they are signed in.
 - No staging (0.0.49): the hidden staging fallback is removed. Sign-in goes to `id.meshpool.ai` even when
   `MESHPOOL_BASE_URL` names `llm.stg.meshpool.ai`, and a settings file saved on the staging gateway (0.0.46's server
   switch) is moved back to production at start, with its staging key dropped so the next chat asks to sign in.

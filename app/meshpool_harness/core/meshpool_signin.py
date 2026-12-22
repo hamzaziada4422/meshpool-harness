@@ -402,6 +402,7 @@ def _save(tok: dict) -> dict:
 
 _LOCK = threading.Lock()
 _FLOWS: dict[str, dict] = {}            # state -> {verifier, redirect, t}
+_DONE: list = []                         # states of sign-ins that finished: a reload of the browser's last page says so again
 LAST: dict = {"status": "idle", "message": ""}   # the latest browser sign-in, for the app to poll
 
 
@@ -436,11 +437,14 @@ def owns_state(state: str) -> bool:
     if not state or not enabled():
         return False
     with _LOCK:
-        return any(secrets.compare_digest(state.encode(), k.encode()) for k in _FLOWS)
+        return any(secrets.compare_digest(state.encode(), k.encode()) for k in [*_FLOWS, *_DONE])
 
 
 def finish(state: str, code: str | None, error: str | None = None) -> dict:
     """The browser came back. Check `state`, exchange the code, save the key. Raises SigninError in plain words."""
+    with _LOCK:
+        if any(secrets.compare_digest(str(state or "").encode(), k.encode()) for k in _DONE):
+            return {"ok": True}
     try:
         _require_on()
         f = None
@@ -465,7 +469,14 @@ def finish(state: str, code: str | None, error: str | None = None) -> dict:
             LAST.update(status="error", message=str(e))
         LOG.info("meshpool sign-in did not finish")
         raise
+    except Exception as e:  # noqa: BLE001 - a full disk, a settings file that cannot be written: the app must not wait on
+        said = f"meshpool did not finish the sign-in ({type(e).__name__}). Try again."
+        with _LOCK:
+            LAST.update(status="error", message=said)
+        LOG.warning("meshpool sign-in failed: %s", type(e).__name__)
+        raise SigninError(said) from None
     with _LOCK:
+        _DONE[:] = [*_DONE[-9:], state]
         LAST.clear()
         LAST.update(status="done", message="You are signed in to meshpool.", no_credit=bool(r.get("no_credit")))
     return r

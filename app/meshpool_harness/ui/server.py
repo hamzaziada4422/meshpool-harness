@@ -991,6 +991,8 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     MS.finish(q.get("state", [""])[0], q.get("code", [None])[0], q.get("error", [None])[0])
                     ok, msg = True, "You are signed in. You can close this tab and go back to meshpool."
+                    from meshpool_harness.ui import desktop as DT
+                    threading.Thread(target=DT.show_window, name="signin-front", daemon=True).start()   # the app comes back to the front by itself
                 except MS.SigninError as e:
                     ok, msg = False, str(e)
                 return self._send(200 if ok else 400, signin_page(ok, msg).encode("utf-8"),
