@@ -3606,7 +3606,6 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     else:
         ck("look", {"theme": theme, "density": density, "template": template, "brand": brand})   # what a draft is drawn in (draft.py)
     TLN._T["persist"] = _keep_notes
-    from engines.forge import writer_rules as WR
     WR.reset()
     facts = facts_from_brief(brief) + [dict(f) for f in extra_facts or []]
     start = Path(os.environ["FORGE_START_FROM"]) if os.environ.get("FORGE_START_FROM") else None
@@ -4035,6 +4034,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
     if not (isinstance(kept_st, dict) and isinstance(kept_st.get("story"), dict) and kept_st["story"].get("slides")):
         kept_st = None
     story, why = (start_story if start else kept_st["story"] if kept_st else {}), ""
+    made_here = False                                      # the plan came from plan_b.py: the model gave none
     if not start and not kept_st:
         _stage("planning the storyline")
     from engines.forge import plan_b as PB
@@ -4069,6 +4069,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
         if down is not None or start:                   # the service itself is down, or a resumed run lost its storyline
             raise RuntimeError(f"storyline came back empty from {STORY_MODEL}: {why or 'no slides'}")
         # the one step a deck could not be built without: the plan is made from the request and the facts (plan_b.py)
+        made_here = True
         story = PB.plan(brief, narrative_n - div_room, frame, facts, cover=not bare, closing=ends["closing"])
         TLN.fallback("storyline", why or "no slides")
     if syn.get("governing_thought") and isinstance(story, dict) and not story.get("governing_thought"):
@@ -4664,6 +4665,12 @@ built by the engine: do not write them.""",
             body_ = [x for x in plan if x.get("archetype") not in OPENERS + ("agenda",)]
             if body_ and {x.get("node") for x in body_} <= {c.get("node") for c in content_failed} and dead_[0] is not None:
                 raise RuntimeError(f"the model service did not answer for any slide: {dead_[0]}")   # not a deck of titles
+            bare_ = [s_ for x, s_ in zip(plan, content["slides"]) if x.get("archetype") not in OPENERS + ("agenda",)
+                     and not (isinstance(s_, dict) and s_.get("archetype") not in OPENERS)]
+            if body_ and len(bare_) == len(body_) and {x.get("node") for x in body_} <= {c.get("node") for c in content_failed}:
+                # the model answered every request with nothing and the request holds no facts to set in its place
+                raise RuntimeError("the model wrote nothing for this deck: " + ("the storyline came back empty and so did "
+                                   if made_here else "") + f"every slide. {content_failed[-1]['error']}")
         if prechecked:                                   # what the pre-check found and fixed before the first draw
             (out / "precheck.json").write_text(json.dumps({"stats": WR.stats(), "slides": prechecked}, indent=1,
                                                           default=str))

@@ -160,3 +160,28 @@ def test_a_step_waits_by_what_it_is_for():
             TLN.GuardedClient(Late()).chat(model="m", messages=[], task_id="t-icons")
         finally:
             del os.environ["MH_DECK_CAPS"]
+
+
+def test_a_model_that_writes_nothing_at_all_makes_no_deck_of_titles(tmp_path, deck_env):  # noqa: F811
+    """No plan, no slide and no facts in the request: four title pages were delivered and called ready."""
+    class Silent(_Client):
+        def chat(self, *, model, messages, **kw):
+            return _empty()
+    with pytest.raises(RuntimeError, match="wrote nothing for this deck"):
+        B.build("A deck about our plans", str(tmp_path), 4, client=Silent(), task_id="t")
+    assert not (tmp_path / "deck.pptx").exists()
+
+
+def test_a_client_template_with_a_narrow_title_box_builds(tmp_path, deck_env, monkeypatch):  # noqa: F811
+    """The build stopped before its first step on such a template: a name was used above the line that set it."""
+    from engines.forge import client_frame as CLF
+    monkeypatch.setattr(CLF, "title_words", lambda *a, **k: 14)
+    seen = []
+
+    class Reads(ThinksOnly):
+        def chat(self, *, model, messages, **kw):
+            seen.append(messages[0]["content"])
+            return super().chat(model=model, messages=messages, **kw)
+    res = B.build(WATER, str(tmp_path), 10, client=Reads(short_ok=True), task_id="t")
+    assert len(_titles(res["pptx"])) == 10
+    assert any("14 words" in x for x in seen if "ONE consulting slide" in x)
