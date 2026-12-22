@@ -308,6 +308,7 @@ def _scope() -> str:
 
 
 def _engine(engine: str, request: str, files: list | None, save_as: str | None = None) -> tuple[str, bool]:
+    files = _with_attached_template(files) if engine == "slides" else files      # office_task comes here on its own
     paths, missing = OJ.resolve_files(_project(), files)
     if missing:
         return f"Input file not found: {missing}", True
@@ -502,6 +503,7 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
     why = OJ.check_request("slides", request)
     if why:                                        # no deliverable described: refused before any brief questions
         return f"Refused, nothing was built: {why}", True
+    files = _with_attached_template(files)
     wrong = _figure_audit(request, files)
     if wrong:
         return wrong, True
@@ -536,6 +538,31 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
         if ask:
             return ask, False
     return _engine("slides", BR.complete(request, files, fields), files, save_as)
+
+
+_ATTACHED = re.compile(r"(?m)^Attached files \(in [^)\n]*\): (.+)$")
+
+
+def _with_attached_template(files: list | None) -> list | None:
+    """The template the user attached in the chat goes to the engine when the model's call leaves it out: "use this template"
+    was built in the default design, and nothing said so. Only for a deck that is asked for as the look (asks_for_look),
+    and never beside a deck the call does name."""
+    asked = str(getattr(_CALL, "asked", None) or "").strip() or _asked_file()
+    if any(str(f).lower().endswith((".pptx", ".potx", ".pptm")) for f in files or []):
+        return files
+    try:
+        if str(APP) not in sys.path:
+            sys.path.insert(0, str(APP))
+        from engines.forge.engine import asks_for_look
+        words = _ATTACHED.sub(" ", asked)
+        for line in reversed(_ATTACHED.findall(asked)):           # the latest message first
+            decks = [n for n in re.findall(r"(?:^|, )(.+?\.\w{2,5})(?=, |$)", line.strip()) if n.lower().endswith((".pptx", ".potx"))]
+            decks = [d for d in decks if asks_for_look(words, [d]) and not OJ.resolve_files(_project(), [d])[1]]
+            if decks:
+                return list(files or []) + decks[:1]
+    except Exception as e:  # noqa: BLE001 - the deck is built as called
+        swallowed(e, "office_mcp_server.attached_template")
+    return files
 
 
 def _memo_not_deck() -> str:

@@ -76,3 +76,26 @@ def test_a_slide_range_is_met_by_any_count_inside_it():
     assert "not the" not in ans
     _, ans2, _ = E.mark_draft("/x/deck.pptx", [], 4, 8, "Built.", "Build a short executive deck (6–8 slides) with a storyline")
     assert "not the" in ans2 or "4 slides" in ans2
+
+
+def test_a_template_attached_in_the_chat_reaches_the_engine_when_the_call_leaves_it_out(tmp_path, monkeypatch):
+    """Live run: "Use this template" with the file attached, the model called make_deck without files, and the deck came in the
+    default design with no word about it."""
+    from meshpool_harness.agent import office_mcp_server as S
+    tpl = tmp_path / "Corvo, Hale deck template.pptx"
+    tpl.write_bytes(b"x")
+    (tmp_path / "Q2 board.pptx").write_bytes(b"x")
+    got = {}
+    monkeypatch.setattr(S, "_engine", lambda kind, request, files, save_as=None: (got.update(files=files), ("ok", False))[1])
+
+    def call(words, files=None, line=None):
+        monkeypatch.setattr(S._CALL, "project", str(tmp_path), raising=False)
+        monkeypatch.setattr(S._CALL, "asked", f"Latest message:\n{words}\n\nAttached files (in {'meshpool' + chr(39) + 's attachments for this chat'}): "
+                            + (line or f"{tmp_path}/notes.md, {tpl}"), raising=False)
+        S.make_deck("A nine slide board deck on the network programme for the board of directors", files=files, brief_ok=True)
+        return got["files"]
+    assert call("Use this template. Make a nine slide board deck.") == [str(tpl)]
+    assert call("Make a nine slide board deck.", ["notes.md"]) == ["notes.md", str(tpl)]           # named as a template
+    assert call("Use this template.", ["Q2 board.pptx"]) == ["Q2 board.pptx"]                       # the call names a deck
+    assert not call("Make a nine slide board deck.", line=f"{tmp_path}/Q2 board.pptx")              # a deck, not said to be the look
+    assert not call("Use this template.", line=f"{tmp_path}/gone template.pptx")
