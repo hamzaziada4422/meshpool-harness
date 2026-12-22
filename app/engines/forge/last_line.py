@@ -176,7 +176,7 @@ def left_over(slide) -> list[tuple]:
     """(shape, the word or words left alone) for every block that ends a paragraph on one short word."""
     out = []
     for sh, _c, paras, room, title in blocks(slide):
-        if not _state(paras, room, title)[0] or _give(paras, room, title, _spare(sh, _c)) is None:
+        if not _state(paras, room, title)[0] or _give_in(sh, _c, paras, room, title) is None:
             continue
         for words, ind in paras:
             at = [_lines(words, (room - ind) * e) for e in EDGE]
@@ -231,12 +231,29 @@ def _give(paras, room: float, title: bool, more: float = 0.0) -> float | None:
     return best[1] or None
 
 
+def _give_in(sh, cell, paras, room: float, title: bool) -> float | None:
+    """_give, less what the box cannot hold. A text that only MAY end on one word (its lines a little wider than measured)
+    has that word's line counted in; breaking earlier then takes the line for certain, and in a box as tall as its words
+    it ran out below (the first of three takeaways under a row of charts)."""
+    give = _give(paras, room, title, _spare(sh, cell))
+    if give is None or give < 0 or cell is not None or title:
+        return give
+    more = sum(len(_lines(w, room - give - ind)) - len(_lines(w, room - ind)) for w, ind in paras)
+    if more > 0:
+        from .respace import _need
+        pitch = max((p.line_spacing.pt if hasattr(p.line_spacing, "pt") else 1.2 * max([r.font.size.pt for r in p.runs if r.font.size] or [12.0]))
+                    for p in sh.text_frame.paragraphs) / 72
+        if _need(sh) + more * pitch > sh.height / 914400 + 0.05:
+            return None
+    return give
+
+
 def settle(slide) -> int:
     """Break the lines of every such block a little earlier. Returns the number of blocks changed."""
     from pptx.util import Emu
     k = 0
     for sh, cell, paras, room, title in list(blocks(slide)):
-        give = _give(paras, room, title, _spare(sh, cell))
+        give = _give_in(sh, cell, paras, room, title)
         if give is None:
             continue
         host = cell or sh.text_frame

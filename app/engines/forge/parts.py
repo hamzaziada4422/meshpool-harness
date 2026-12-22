@@ -3727,9 +3727,10 @@ def _band_page(ctx, sl, n, s, parts, items, head, look, top, bottom) -> bool:
         return bl
 
     def row_h(z):
-        hs = [R._need(item_bl(j, it, z), cw) for j, it in enumerate(items)]
+        safe = 0.95 * cw                                   # a line that only just fits breaks in the program that shows it
+        hs = [R._need(item_bl(j, it, z), safe) for j, it in enumerate(items)]
         if head:
-            hs.append(R._need(head_bl(z), cw))
+            hs.append(R._need(head_bl(z), safe))
         return max(hs) + 0.06
     min_chart = 2.3 if len(parts) <= 2 else 2.1
     z = next((z for z in (2, 1, 0) if bottom - top - strip - GAP - 0.2 - row_h(z) >= min_chart + (0.4 if z else 0)),
@@ -3763,6 +3764,7 @@ NOTE_ROW = 0.08       # between the key-figure rows of the notes column
 NOTE_GAP = 0.26       # below each insight of the notes column (its hairline sits at the top of the next)
 
 
+NOTE_TIGHT = 0.2      # and the least of it, when the column would not hold its words otherwise
 def _notes_page(ctx, sl, n, s, parts, items, head, look, top, bottom) -> bool:
     """The notes: an open commentary column on the left (the takeaway as its heading, the key figures in rows, each
     insight under a hairline with its lead in the accent), a thin divider, and the charts on the right: one alone,
@@ -3804,11 +3806,14 @@ def _notes_page(ctx, sl, n, s, parts, items, head, look, top, bottom) -> bool:
         fz, fw, fhs = fig_rows(z)
         fig_h = sum(fhs) + NOTE_ROW * len(fhs) + (0.1 if fhs else 0)
         ihs = [R._need(item_bl(it, z), tw) for it in items]
-        return hh, (fz, fw, fhs), fig_h, ihs, hh + fig_h + sum(ihs) + NOTE_GAP * len(ihs)
+        return hh, (fz, fw, fhs), fig_h, ihs, hh + fig_h + sum(ihs) + gap * len(ihs)
     z = next((z for z in (3, 2, 1, 0) if plan(z)[4] <= (0.9 if z else 1.0) * room), None)
     if z is None:
         return False
-    hh, (fz, fw, fhs), fig_h, ihs, total = plan(z)
+    gap = NOTE_GAP
+    if z is None and plan(0, NOTE_TIGHT)[4] <= room:       # four insights under three figures miss by a line: they stand a
+        z, gap = 0, NOTE_TIGHT                             # little closer, the words keep their size
+    hh, (fz, fw, fhs), fig_h, ihs, total = plan(z, gap)
     y = top + max(0.0, room - total) * 0.25 if total < 0.7 * room else top
     if head:
         R._write(R._box(sl, tx, y, tw, hh, "ov_InsightNotesHead"), head_bl(z), ctx, n)
@@ -3827,7 +3832,7 @@ def _notes_page(ctx, sl, n, s, parts, items, head, look, top, bottom) -> bool:
         R._rule(sl, tx, y, tw, TC.ACCENT_1 if j == 0 else TC.ACCENT_5, 1.5 if j == 0 else 0.75,
                 f"ov_InsightNotesRule{j + 1}")
         R._write(R._box(sl, tx, y + 0.1, tw, ih + 0.06, f"ov_InsightNotesItem{j + 1}"), item_bl(it, z), ctx, n)
-        y += ih + NOTE_GAP
+        y += ih + gap
     _vrule(sl, R.colx24(10) + R.span24(10, 10)[1] / 2, top, room, name="ov_InsightNotesDivider")
     cats = max(len(((p.get("chart") or {}).get("categories") or [])) for p in parts)
     if k == 4:
