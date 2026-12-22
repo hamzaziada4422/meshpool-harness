@@ -1,5 +1,5 @@
 """qa1-014 (the slide-library toast does not cover the first message) and qa1-016 (the Progress panel names the folder,
-it does not print a path or a chat id). Ports 9020 and 9021."""
+it does not print a path or a chat id). Ports 9038 and 9039."""
 from __future__ import annotations
 
 import pytest
@@ -9,7 +9,7 @@ from f1_support import App, new_page, shot, sync_api
 
 @pytest.fixture(scope="module")
 def app(tmp_path_factory):
-    a = App(tmp_path_factory.mktemp("f1panels"), 9021, 9020)
+    a = App(tmp_path_factory.mktemp("f1panels"), 9038, 9039)
     yield a
     a.stop()
 
