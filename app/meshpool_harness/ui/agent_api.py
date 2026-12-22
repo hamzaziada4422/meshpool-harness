@@ -4759,16 +4759,24 @@ def _short_harness(name: str) -> str:
 _REAPER: list = []
 
 
+KEEP_IDLE, KEEP_IDLE_S = 20, 300.0        # unused chats held open at most, and how long each one is held all the same
+
+
 def _reap_once(idle_s: float) -> list:
     """Close threads nobody has used for idle_s seconds: not working, not waiting for an answer, not viewed. Their
-    MCP servers and harness processes end; opening the thread again resumes it from its saved state."""
+    MCP servers and harness processes end; opening the thread again resumes it from its saved state. Of more than
+    KEEP_IDLE unused threads the longest unused close after KEEP_IDLE_S: each open one holds about 0.4 MB, and a busy
+    quarter of an hour can open a hundred."""
     now, closed = time.time(), []
     with LOCK:
         from meshpool_harness.ui import pty_term as PT
         idle = [(sid, s) for sid, s in LIVE.items()
                 if s.state not in ("working", "waiting", "starting") and not s.pendings and not s.queue
-                and now - getattr(s, "touched", now) > idle_s
+                and now - getattr(s, "touched", now) > min(idle_s, KEEP_IDLE_S)
                 and not PT.owns_live(sid)]          # a shell left open (a dev server in it) keeps its chat open
+        idle.sort(key=lambda x: x[1].touched)
+        extra = len(idle) - KEEP_IDLE
+        idle = [(sid, s) for i, (sid, s) in enumerate(idle) if i < extra or now - s.touched > idle_s]
         for sid, _ in idle:
             LIVE.pop(sid, None)
     for sid, s in idle:

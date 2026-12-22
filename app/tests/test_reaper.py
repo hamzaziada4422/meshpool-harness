@@ -24,6 +24,24 @@ def test_reap_closes_only_idle_unused_threads(monkeypatch):
     assert all(not s[k].closed for k in ("fresh", "busy", "asking", "pending", "queued"))
 
 
+def test_a_busy_day_does_not_keep_every_chat_open(monkeypatch):
+    """0.0.52: a hundred chats opened in a quarter of an hour were all held, about 0.4 MB each. The longest unused go
+    first; one used in the last minutes, one at work and one with a question stay."""
+    s = {f"c{i}": Fake(age=310 + i) for i in range(50)}
+    s |= {f"new{i}": Fake(age=i) for i in range(50)} | {"busy": Fake("working", age=800), "asking": Fake("waiting", age=800)}
+    monkeypatch.setattr(A, "LIVE", dict(s))
+    closed = A._reap_once(900)
+    assert set(closed) == {f"c{i}" for i in range(20, 50)}
+    assert all(s[k].closed for k in closed) and len(A.LIVE) == 20 + 52
+    assert A._reap_once(900) == []
+
+
+def test_a_shorter_limit_still_holds(monkeypatch):
+    s = {"old": Fake(age=130), "fresh": Fake(age=10)}
+    monkeypatch.setattr(A, "LIVE", dict(s))
+    assert A._reap_once(120) == ["old"]
+
+
 def test_reaper_off_with_zero(monkeypatch):
     monkeypatch.setenv("MH_IDLE_CLOSE_S", "0")
     monkeypatch.setattr(A, "_REAPER", [])
