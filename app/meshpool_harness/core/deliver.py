@@ -196,6 +196,34 @@ def changed_since(before: dict | None, root) -> list[str]:
     return [r for r, v in now.items() if before.get(r) != v]
 
 
+def fresh(path, since: float) -> bool:
+    """Was this file written, or put where it is, since then? A copy or a move that keeps the old modified time shows in
+    the other time (Unix: when its entry changed, Windows: when it was created there)."""
+    try:
+        st = Path(path).stat()
+    except OSError:
+        return False
+    return max(st.st_mtime, st.st_ctime) >= since - 1
+
+
+def mark_new(rows: list[dict], before: dict | None, since: float | None, inputs=None) -> None:
+    """row["new"]: this turn wrote the file, or it was there already and a step only read it ("File: /x/brief.pptx").
+    `before`: the folder's snapshot at the start of the turn; `since`: when the turn began, for a file outside the
+    folder; `inputs`: the folder the chat's attachments are kept in, never the turn's work."""
+    kept = str(inputs) + os.sep if inputs else ""
+    for r in rows:
+        if kept and str(r["abs"]).startswith(kept):
+            r["new"] = False
+        elif r.get("inside") and before is not None:
+            try:
+                st = Path(r["abs"]).stat()
+                r["new"] = tuple(before.get(r["path"]) or ()) != (st.st_mtime_ns, st.st_size)
+            except OSError:
+                r["new"] = False
+        else:
+            r["new"] = bool(since) and fresh(r["abs"], since)
+
+
 def _walk_names(root: Path, cap: int = 6000):
     n = 0
     for dp, dn, fn in os.walk(root):
@@ -346,13 +374,15 @@ def _second_file(name: str, reply: str) -> bool:
 
 def _without_drafts(missing: list, reply: str, made: list[dict], asked: str) -> list:
     """`missing` without the working names a delivered file stands for: one name for each delivered file, of the same
-    kind. A specific name, a name the person asked for, and a name the reply or the request presents as one of several
-    files always stay: a second deck that was promised and not made is reported."""
+    kind. Only a file this turn wrote counts as delivered, not one it read (mark_new). A specific name, a name the person
+    asked for, and a name the reply or the request presents as one of several files always stay: a second deck that was
+    promised and not made is reported."""
     asked = str(asked or "").split("\n\n\u200b")[0].lower()            # the person's words, not the hidden note after them
     left: dict = {}
     for m in made:
-        k = _kind(m.get("name") or "")
-        left[k] = left.get(k, 0) + 1
+        if m.get("new", True):
+            k = _kind(m.get("name") or "")
+            left[k] = left.get(k, 0) + 1
     out = []
     for nm in missing:
         k = _kind(nm)

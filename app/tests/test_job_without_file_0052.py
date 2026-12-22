@@ -207,6 +207,14 @@ def test_no_error_when_the_turn_got_its_deck_or_the_agent_asks(tmp_path, monkeyp
     assert not [e for e in s.events if e["type"] == "error"]
 
 
+def test_the_deck_the_agent_only_read_does_not_hide_the_failed_build(tmp_path, monkeypatch):
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    _ended("bad", ok=False, error=LO_SAID)
+    s = _session(tmp_path, events=[{"type": "files", "files": [{"name": "brief.pptx", "new": False}]}])
+    s._job_failed(0)
+    assert [e["text"] for e in s.events if e["type"] == "error"] == [LO_SAID]
+
+
 def test_the_sentence_is_on_the_page_after_the_turn_ended(page):
     _fake_chat(page, "t-0052-nofile", view={"workdir": page.app["work"]})
     evs = [{"type": "user", "text": "make a deck"}, {"type": "assistant", "text": "Your deck is on its way."},

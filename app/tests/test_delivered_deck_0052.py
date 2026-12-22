@@ -7,6 +7,7 @@ and never made still is, and with nothing delivered both lines still show."""
 import re
 import sys
 import threading
+import time
 import zipfile
 from pathlib import Path
 
@@ -77,11 +78,12 @@ def test_with_nothing_delivered_the_working_name_is_reported(tmp_path):
 
 
 # ------------------------------------------------------------------------------- the whole turn, as the server sends it
-def _turn(tmp_path, monkeypatch, steps, reply, made=(), ask=ASK):
+def _turn(tmp_path, monkeypatch, steps, reply, made=(), ask=ASK, mark=None, t0=None):
     """One finished turn through Session._deliver_files, and the agent's own check of its reply. (files event, note)"""
     from meshpool_harness.ui import agent_api as A
     s = object.__new__(A.Session)
-    s.lock, s.workdir, s._fs_mark = threading.RLock(), str(tmp_path), {}
+    s.lock, s.workdir, s._fs_mark = threading.RLock(), str(tmp_path), mark or {}
+    s._turn_t0 = t0 or time.time()
     s.events = [{"type": "user", "text": ask}, *steps, {"type": "assistant", "text": reply}]
     for m in made:
         _office(tmp_path / m)
@@ -133,6 +135,37 @@ def test_with_nothing_delivered_the_turn_still_says_so_once(tmp_path, monkeypatc
     assert names == ["deck.pptx"] and not ev["files"], ev
 
 
+# The turn read the person's own deck ("File: /x/brief.pptx") and never made the new one: the file it read was counted
+# as delivered and hid the missing deck.
+READ_ONLY = "I created deck.pptx with five slides."
+
+
+@pytest.mark.parametrize("where", ["outside the folder", "in the folder"])
+def test_a_deck_the_turn_only_read_does_not_stand_for_the_missing_one(tmp_path, monkeypatch, where):
+    root = tmp_path / "p"
+    root.mkdir()
+    brief = (root if where == "in the folder" else tmp_path) / "brief.pptx"
+    _office(brief)
+    ev = _turn(root, monkeypatch, _ran("python read.py", f"File: {brief}\n12 slides"), READ_ONLY,
+               ask="make a deck like brief.pptx", mark=DL.snapshot(root), t0=time.time() + 5)
+    assert ev["missing"] == ["deck.pptx"], ev
+    assert [(f["name"], f["new"]) for f in ev["files"]] == [("brief.pptx", False)]        # its card stays
+
+
+def test_a_deck_the_turn_changed_or_saved_outside_the_folder_does(tmp_path, monkeypatch):
+    root = tmp_path / "p"
+    root.mkdir()
+    _office(root / "brief.pptx")
+    mark = {"brief.pptx": (1, 1)}                                             # what it was before this turn
+    ev = _turn(root, monkeypatch, [], READ_ONLY, ask="improve brief.pptx", mark=mark)
+    assert ev["files"][0]["new"] and not ev["missing"], ev
+    out = tmp_path / "Downloads" / "cycle.pptx"
+    out.parent.mkdir()
+    _office(out)
+    ev = _turn(root, monkeypatch, _ran("python make.py", f"Saved {out}"), READ_ONLY, mark=DL.snapshot(root))
+    assert ev["files"][0]["new"] and not ev["missing"], ev
+
+
 # --------------------------------------------------------------------------------------------- the lines on the page
 PLAY = """([evs, turns]) => {
     S.cur.view.turns = []; S.cur.view.state = "idle";
@@ -144,9 +177,9 @@ PLAY = """([evs, turns]) => {
 }"""
 
 
-def _play(page, cid, files, extra=(), order="card first"):
+def _play(page, cid, files, extra=(), order="card first", turns=None):
     _fake_chat(page, cid, view={"workdir": page.app["work"]})
-    turns = [{"n": 1, "changed": [{"path": f["path"], "status": "added"} for f in files["files"] if f["inside"]]}]
+    turns = turns if turns is not None else [{"n": 1, "changed": [{"path": f["path"], "status": "added"} for f in files["files"] if f["inside"]]}]
     card = {"type": "deck_preview", "deck": MADE, "rel": MADE, "slides": 5, "images": [], "checks": "", "details": []}
     end, cp = {"type": "turn_end"}, {"type": "checkpoint", "turns": turns}
     cards = [card] if "card" in extra else []
@@ -171,6 +204,13 @@ def test_a_deck_with_its_own_card_is_not_called_not_made(page, tmp_path, monkeyp
 def test_a_deck_saved_outside_the_folder_counts_as_made(page):
     got = _play(page, "t-0052-out", {"files": [_row(False)], "broken": [], "missing": []})
     assert got["warn"] == "" and got["miss"] == "", got
+
+
+@pytest.mark.parametrize("inside", [False, True])
+def test_a_deck_the_turn_only_read_is_not_the_slide_file_that_was_made(page, inside):
+    row = dict(_row(inside), new=False)
+    got = _play(page, f"t-0052-read-{inside}", {"files": [row], "broken": [], "missing": ["deck.pptx"]}, turns=[])
+    assert "deck.pptx (it does not exist)" in got["warn"] and "No slide file was made" in got["miss"], got
 
 
 def test_with_nothing_delivered_both_lines_still_show(page, tmp_path, monkeypatch):

@@ -1302,6 +1302,7 @@ class Session:
             good, bad = DL.verified(seen, root)
             from meshpool_harness.ui import workbench as _WB
             good = [g for g in good if not (g["inside"] and _WB.is_build_file(g["path"]))]   # an engine's own build files are not output
+            DL.mark_new(good, self.__dict__.get("_fs_mark"), self.__dict__.get("_turn_t0"), self.attachments_dir())
             reply = "\n".join(e.get("text") or "" for e in turn if e.get("type") == "assistant" and not e.get("has_tools"))
             asked = "\n".join(str(e.get("text") or "") for e in turn if e.get("type") == "user")
             bad = DL.still_broken(bad, turn, root, good, reply, asked)
@@ -3158,7 +3159,7 @@ class Session:
         if out["interrupted"] or out["error"] or FN.asks_back(out["reply"]):
             return
         got = {Path(str(f.get("name") or f.get("path") or "")).suffix.lower()
-               for e in evs if e.get("type") == "files" for f in e.get("files") or []}
+               for e in evs if e.get("type") == "files" for f in e.get("files") or [] if f.get("new", True)}
         got |= {Path(w).suffix.lower() for w in (self.cp.turn_written() if self.cp else None) or []}
         kind = {"slides": "presentation", "sheets": "spreadsheet"}
         rows = [r for r in self._failed_jobs() if not got & set(FN.KINDS.get(kind.get(r["engine"], ""), ()))]
