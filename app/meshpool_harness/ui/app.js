@@ -4375,7 +4375,7 @@ async function renderSection(sec) {
   } else if (sec === "advanced") {
     const CH = {MH_AGENT_PERMISSIONS: [["ask", "Ask"], ["edits", "Accept edits"], ["auto", "Full access"], ["skip", "Skip permissions"], ["bypass", "Bypass permissions (extremely dangerous)"]], MH_AUTO_SUBSCRIPTIONS: [["0", "Off"], ["1", "On"]], MH_SUBAGENTS: [["1", "On"], ["0", "Off"]], MH_SUBAGENT_ACCESS: [["inherit", "Same as the chat"], ["edit", "Read and edit files, no commands"], ["read", "Read and research"]], MH_SUBAGENT_AUTO_APPROVE: [["0", "Off"], ["1", "On"]], MH_SUBAGENT_DEPTH: [["1", "1"], ["2", "2"], ["3", "3"]], MH_PRE_CI_REVIEW: [["1", "On"], ["0", "Off"]], MH_CI_WAIT: [["1", "On"], ["0", "Off"]]};
     // Search keys and the GitHub token have their own pages (Web search, Connectors).
-    const keys = F.filter(x => !["MESHPOOL_API_KEY", "MESHPOOL_BASE_URL", "MH_MODEL", "MH_PROVIDER", "GITHUB_TOKEN", "MH_ONBOARDED", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "SEARXNG_URL", "INSTANTLY_API_KEY", "MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB", "MH_BUDGET_USD", "MH_TEAMS_FAST_MODEL", "MH_TEAMS_BEST_MODEL", "MH_AUTH_HEADER", "MH_AUTH_SCHEME", "MESHPOOL_AZURE_API_VERSION", "MH_EXTRA_HEADERS", "MH_EXTRA_QUERY", "MH_SUPPORT_ENDPOINT", "MH_AUTO_SUBSCRIPTIONS", "MH_GATEWAY_PRICING_INFO", "MH_MESHPOOL_SIGNIN", "MH_SIGNIN_AUTHORIZE_URL", "MH_SIGNIN_TOKEN_URL", "MH_SIGNIN_DEVICE_URL", "MH_SIGNIN_CLIENT_ID"].includes(x.key));   // sign-in, endpoint and key settings are environment-only: meshpool signs in, there is no key to set   // the spending limit is on Plan and billing   // the last two live in Your data, where setting them asks first
+    const keys = F.filter(x => !["MESHPOOL_API_KEY", "MESHPOOL_BASE_URL", "MH_MODEL", "MH_PROVIDER", "GITHUB_TOKEN", "MH_ONBOARDED", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "SEARXNG_URL", "INSTANTLY_API_KEY", "MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB", "MH_BUDGET_USD", "MH_TEAMS_FAST_MODEL", "MH_TEAMS_BEST_MODEL", "MH_AUTH_HEADER", "MH_AUTH_SCHEME", "MESHPOOL_AZURE_API_VERSION", "MH_EXTRA_HEADERS", "MH_EXTRA_QUERY", "MH_SUPPORT_ENDPOINT", "MH_AUTO_SUBSCRIPTIONS", "MH_GATEWAY_PRICING_INFO", "MH_MESHPOOL_SIGNIN", "MH_SIGNIN_AUTHORIZE_URL", "MH_SIGNIN_TOKEN_URL", "MH_SIGNIN_DEVICE_URL", "MH_SIGNIN_CLIENT_ID", "MH_UI_LANG"].includes(x.key));   // the language is in Appearance   // sign-in, endpoint and key settings are environment-only: meshpool signs in, there is no key to set   // the spending limit is on Plan and billing   // the last two live in Your data, where setting them asks first
     b.innerHTML = `${close}<h3>Advanced</h3><p class="lead">Most people never need to change these.</p>
       ${keys.map(x => (CH[x.key] = CH[x.key] || (["MH_OTEL", "MH_OTEL_CONTENT", "MH_CRASH_REPORTS", "MH_SANDBOX_AUTO", "MH_DANGEROUSLY_SKIP_PERMISSIONS", "MH_COMMAND_JUDGE", "MH_HOOKS", "MH_AUTO_GOAL", "MH_TIPS", "MH_LOOK_REVIEW"].includes(x.key) ? [["1", "On"], ["0", "Off"]] : x.key === "MH_REASONING_EFFORT" ? [["", "Each model's default"], ["off", "Off"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Extra high"]] : null)) ? `<label class="field"><span>${esc(x.label)}</span><select id="ad_${x.key}">${CH[x.key].map(([v, l]) => `<option value="${esc(v)}" ${(x.value || x.default || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select><small>${esc(String(x.help || "").replace(/^1(?: \(default\))?:? /, "On: ").replace(/^0 /, "Off: "))}</small></label>`
         : `<label class="field"><span>${esc(x.label)}</span><input id="ad_${x.key}" ${x.key === "GITHUB_TOKEN" ? `type="password" placeholder="${x.set ? "Saved, " + esc(x.hint) : "ghp_... or github_pat_..."}"` : `value="${esc(x.value)}" placeholder="${esc(x.default)}"`} spellcheck="false"><small>${esc(x.help)}</small></label>`).join("")}
@@ -4405,14 +4405,16 @@ function showOnboarding() {
       <button class="bigbtn" id="oMpSign" type="button">${T('signin.button')}</button>
       <p class="credit onb-status" id="oMpMsg" role="status" aria-live="polite"></p>
       <p class="credit" id="oCredit">${T('signin.no_account')} <a href="${MP_SIGNUP}" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a> · <a href="${MP_PRICING}" target="_blank" rel="noopener">${T('onb.pricing')}</a></p>
+      <div class="onb-lang" role="group" aria-label="${T('lang.title')}">${LANGS.map(([v, l]) => `<button type="button" lang="${v}" aria-pressed="${v === MP_LANG}">${l}</button>`).join("")}</div>
     </div></div></div>
     <div class="onb-card" id="onbPerm" hidden></div>`;
   document.body.appendChild(o);
   const msg = $("#oMpMsg", o), btn = $("#oMpSign", o);
   const say = (t, bad) => { msg.textContent = t || ""; msg.className = "credit onb-status" + (bad ? " bad" : ""); };
   btn.focus();
+  const langs = $$(".onb-lang button", o); langs.forEach(x => x.onclick = () => setLang(x.lang));
   btn.onclick = async () => {
-    btn.disabled = true; const ok = await mpSignIn(say); btn.disabled = false;
+    [btn, ...langs].forEach(x => x.disabled = true); const ok = await mpSignIn(say); [btn, ...langs].forEach(x => x.disabled = false);     // a reload now would lose the sign-in it waits for
     if (!ok) return;
     await loadSettings(); await refreshAccount(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.();
     endOnboarding(o, {toFolders: true});        // step 2: where meshpool can work
@@ -4898,6 +4900,7 @@ async function restartApp(bootBefore) {
   try { const boot = await bootId(); reloaded = !!boot && sessionStorage.getItem("mp_boot") === boot; if (boot) sessionStorage.setItem("mp_boot", boot); } catch (e) { /* no storage */ }
   loadAccount(); loadCaps(); loadConnectors(); loadStyles().then(() => renderBar());
   newThread();
+  const kept = langKept();                             // the language was changed: back to the chat, or the new chat, that was open
   if (!S.settings.ready) showOnboarding();
   else {
     S.modelsP = loadModels().then(renderBar);
@@ -4908,8 +4911,10 @@ async function restartApp(bootBefore) {
     // the sidebar says another one waits (shell.js waitRow).
     const waiting = S.threads.find(t => t.state === "waiting" && !t.archived);
     const at = store("last_chat"), last = S.threads.some(t => t.id === at && !t.archived) ? at : "";
-    if (waiting && !(reloaded && last)) booting = openThread(waiting.id);
+    if (kept) booting = kept.chat ? openThread(kept.chat) : null;
+    else if (waiting && !(reloaded && last)) booting = openThread(waiting.id);
     else if (last) booting = openThread(last);
+    if (kept?.page) Promise.resolve(booting).then(() => openSettings(kept.page));
   }   // set up but onboarding left halfway
   // A panel left open comes back with its chat. With no chat to open there is nothing to show in it, and the sidebar it folded
   // would leave New out of reach: start with the panel shut (it stays remembered for the next chat).

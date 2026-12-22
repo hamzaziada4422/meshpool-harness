@@ -32,7 +32,7 @@ const SET_WORDS = {permissions: "permission permissions folder folders allow ask
   models: "model models favorite default provider endpoint key api",
   harnesses: "agent agents codex pi hermes sign in login",
   notify: "notification notifications sound alert alerts sounds",
-  appearance: "theme dark light font text size density language",
+  appearance: "theme dark light font text size density language arabic english لغة اللغة العربية عربي الإنجليزية إنجليزي",
   caps: "feature features capability memory plan first web search browser computer",
   personal: "instructions memory about me custom style",
   styles: "style styles writing tone",
@@ -115,12 +115,25 @@ addEventListener("hashchange", () => { const m = /^#settings\/([\w-]+)/.exec(loc
 /* ---------- Appearance ---------- */
 function setRow(title, desc, control) { return `<div class="sr-row"><div class="sr-t"><b>${esc(title)}</b>${desc ? `<small>${esc(desc)}</small>` : ""}</div><div class="sr-c">${control}</div></div>`; }
 const selOpts = (id, opts, cur) => `<select class="sr-sel" id="${id}">${opts.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+/* The interface language (MH_UI_LANG), each one named in its own words. The strings are drawn with the page, so it reloads
+   by itself: a draft is kept as it is typed, a chat that works goes on in the server, and langKept() below brings back
+   the chat that was open, and this page. Files attached but not sent live only in the page: it asks before those go. */
+const LANGS = [["en", "English"], ["ar", "العربية"]];
+async function setLang(v) {
+  if (v === MP_LANG) return true;
+  if (S.attachments.length && !await ask({title: T("lang.files_title"), text: T("lang.files_text"), ok: T("lang.files_ok"), cancel: T("common.cancel")})) return false;
+  try { await post("/api/settings", {values: {MH_UI_LANG: v}}); } catch (e) { toast(e.message); return false; }
+  try { sessionStorage.setItem("mp_lang_kept", JSON.stringify({chat: S.cur?.id || "", page: $("#apLang") ? "appearance" : ""})); } catch (e) { /* it opens the last chat instead */ }
+  location.reload(); return true;
+}
+function langKept() { try { const k = JSON.parse(sessionStorage.getItem("mp_lang_kept")); sessionStorage.removeItem("mp_lang_kept"); return k; } catch (e) { return null; } }
 function appearancePage(b, close) {
   const keys = [["Esc", store("escstop") === "off" ? "Close what is open" : "Stop the running task, or close what is open"], [`${MOD}N`, "New chat"], [`${MOD}K`, "Search"], [`${MOD}B`, "Show or hide the sidebar"], [`${MOD}U`, "Add files"], [`${MOD}E`, "Show or fold steps"],
     [`${MOD}⇧D`, "Changes panel"], [`${MOD}J`, "Terminal"], [`${MOD},`, "Settings"], ["Enter", "Send"], ["Shift+Enter", "New line"], ["/", "Commands and skills"], ["$", "Skills"],
     ["P  R  A  D", "In a chat's title menu: pin, rename, archive, delete"], ["1 – 4", "In the model menu: pick that model"]];
   const th = store("theme") || "system";
   b.innerHTML = `${close}<h3>General</h3>
+    ${setRow(T("lang.title"), T("lang.desc"), selOpts("apLang", LANGS, MP_LANG))}
     ${setRow("Theme", "", `<div class="seg" role="radiogroup" aria-label="Theme">${[["system", "monitor", "Match the system"], ["light", "sun", "Light"], ["dark", "moon", "Dark"]].map(([v, ic, l]) => `<button role="radio" aria-checked="${th === v}" data-th="${v}" data-tip="${l}" aria-label="${l}">${ICON[ic]}</button>`).join("")}</div>`)}
     ${setRow("Interface font", "", selOpts("apFont", [["plex", "IBM Plex Sans"], ["system", "System font"]], store("font") || "plex"))}
     ${setRow("Response font", "", selOpts("apRFont", [["match", "Match interface"], ["system", "System font"], ["serif", "Serif"]], store("rfont") || "match"))}
@@ -144,6 +157,7 @@ function appearancePage(b, close) {
   on("apFont", v => store("font", v)); on("apRFont", v => store("rfont", v)); on("apWidth", v => store("width", v)); on("apSize", v => store("size", v)); on("apDensity", v => store("density", v));
   on("apMotion", v => store("motion", v)); on("apContrast", v => store("contrast", v)); on("apPopups", v => store("popups", v)); on("apCodeSize", v => store("codesize", +v));
   on("apThink", v => store("thinking", v)); on("apEsc", v => store("escstop", v)); on("apCodeColor", v => store("codecolor", v));
+  $("#apLang").onchange = async e => { if (!await setLang(e.target.value)) e.target.value = MP_LANG; };
   $("#apCodeFont").onchange = e => { store("codefont", e.target.value.trim()); applyAppearance(); };
   $("#apSteps").onchange = () => { if (($("#apSteps").value === "1") !== !!S.steps) toggleSteps(); };
 }

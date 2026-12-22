@@ -555,6 +555,10 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 .onb-card h1{font:500 var(--fs-2xl)/1.15 var(--display);letter-spacing:0;margin:0 0 8px}
 .onb-card>p,.onb-body>p{color:var(--ink-2);margin:0 0 24px}
 #onbPerm,#onbSetup{max-width:640px}
+.onb-lang{display:flex;gap:4px;margin-top:24px;margin-inline-start:-8px}
+.onb-lang button{border:0;background:none;border-radius:var(--r-s);padding:4px 8px;font-size:var(--fs-s);color:var(--ink-2);cursor:pointer}
+.onb-lang button:hover{background:var(--hover);color:var(--ink)}
+.onb-lang button[aria-pressed="true"]{color:var(--ink);font-weight:600}
 .onb-h{font-size:var(--fs-s);font-weight:600;color:var(--ink);margin:16px 0 8px}
 .onb-steps{display:flex;align-items:center;gap:8px;margin:-16px 0 24px}
 .onb-steps span{width:20px;height:3px;border-radius:3px;background:var(--line);transition:background-color var(--t-side) var(--ease)}
