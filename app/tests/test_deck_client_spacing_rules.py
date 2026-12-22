@@ -235,3 +235,96 @@ def test_sizes_come_from_the_decks_scale_so_nothing_shrinks_after_the_audit(tmp_
     TS.harmonize(str(tmp_path / "d.pptx"))
     after = Presentation(tmp_path / "d.pptx").slides[0]
     assert before == [r.font.size for s in after.shapes if s.has_text_frame for p in s.text_frame.paragraphs for r in p.runs]
+
+
+def test_a_line_over_a_column_stands_at_its_words(page):
+    line = page.shapes.add_connector(1, Inches(0.6), Inches(1.6), Inches(3.4), Inches(1.6))
+    line.name = "ov_StepRule1"
+    words = _note(page, "ov_StepText1", 0.6, 4.2, 2.8, 2.0, "All 22 driver posts filled by 20 September", 20)
+    assert any("heads starts" in f["message"] for f in SP.audit_slide(page))
+    line.top = line.top + Inches(2.5)
+    assert words.top > line.top and not any("heads starts" in f["message"] for f in SP.audit_slide(page))
+
+
+def test_a_library_pages_cards_are_as_tall_as_their_words(page):
+    """Two lines in the middle of cards 3.1 in tall, each narrower than the arrow over it."""
+    from engines.forge import respace as RS
+    said = (("Fill the posts", "All 22 driver posts filled by 20 September"), ("Reset the routes", "New route plan live since 1 October"),
+            ("Win back service", "On-time delivery back to 96% by February"), ("Restore margin", "South region at 13% by June 2027"))
+    for k, (name, words) in enumerate(said):
+        x = 0.6 + 3.05 * k
+        head = page.shapes.add_shape(MSO_SHAPE.CHEVRON, Inches(x), Inches(1.6), Inches(2.97), Inches(1.31))
+        head.name = f"ov_Lib{k}_Text"
+        _words(head, name, 16, MSO_ANCHOR.MIDDLE, "FFFFFF")
+        _box(page, f"ov_Lib{k + 10}_Text", x, 3.2, 2.78, 3.1, words, 16, MSO_ANCHOR.MIDDLE)
+    assert "S9_hollow" in _codes(page)
+    assert RS.fit_cards(page, 1.6, 6.6)
+    cards = [s for s in page.shapes if s.name.startswith("ov_Lib1") and s.name != "ov_Lib1_Text"]
+    heads = [s for s in page.shapes if s not in cards]
+    assert not _codes(page) & {"S9_hollow", "S1_fill", "S8_set"}
+    assert [(c.left, c.width) for c in cards] == [(h.left, h.width) for h in heads]
+    sizes = {r.font.size.pt for s in cards for p in s.text_frame.paragraphs for r in p.runs}
+    assert len(sizes) == 1 and min(sizes) >= 20
+
+
+def test_the_number_over_a_step_stays_on_one_line(tmp_path, monkeypatch):
+    """"01" at 120 pt in a wide heading face broke into 0 and 1."""
+    from engines.forge import parts as P
+    face = R._font("body", True)
+    monkeypatch.setattr(R, "_font", lambda role, bold=False: "wide" if role == "head" else face)
+    from engines.forge import common as C
+    real = C.text_width_in
+    monkeypatch.setattr(C, "text_width_in", lambda t, z, f=None: real(t, z, face) * (1.4 if f == "wide" else 1.0))
+    units = [{"head": a, "bullets": [{"text": b}]} for a, b in (("Fill the posts", "All 22 driver posts filled"), ("Reset the routes", "New plan live"),
+                                                               ("Win back service", "On time again"), ("Restore margin", "South region at 13%"))]
+    plan = P.step_columns_plan(units, 12.13, 5)
+    assert plan and C.text_width_in("01", plan["fz"], "wide") <= plan["cw"] - 0.5
+
+
+def test_the_points_under_a_table_are_not_larger_than_its_cells(tmp_path):
+    spec = dict(TABLE, bullets=[{"text": t} for t in ("Lyon ran with 14% of driver posts empty through August",
+                                                      "Posts were filled by 20 September and October is on plan", "Without Lyon the South would be 1% below plan")])
+    sl = _build(tmp_path, spec)[0].slides[0]
+    cells = {r.font.size.pt for s in sl.shapes if s.has_table for row in s.table.rows for c in row.cells for p in c.text_frame.paragraphs for r in p.runs if r.font.size}
+    points = {r.font.size.pt for s in sl.shapes if s.has_text_frame and s.name.startswith("ov_Panel") for p in s.text_frame.paragraphs for r in p.runs if r.font.size}
+    assert points and max(cells) - SP.TABLE_DROP <= max(points) <= max(cells) + 2
+
+
+def test_close_rows_keep_their_words_when_the_checks_ask_for_more_room(tmp_path):
+    """Each further round of the last layout pass wants more air under a text. Rows with a short date that wrapped were
+    pushed past the foot, and the words of two of three next steps went to the notes."""
+    from engines.forge import settle as ST
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+    for _ in range(2):
+        sl = prs.slides.add_slide(prs.slide_layouts[6])
+    said = "Hedge 60% of second-half volume, which caps the exposure at two million a year"
+    _note(sl, "Title", 1.5, 0.95, 11, 0.9, "Back the offer and settle fuel cover", 28)
+    for k, (y, rule, more) in enumerate(((2.69, 4.01, " and the board sees it in the March paper with the bids of all three suppliers"), (4.12, 5.42, ""), (5.49, 0, ""))):
+        _note(sl, f"Action{k}", 2.15, y, 3.02, 0.77, "Set the fuel cover policy", 20)
+        _note(sl, f"Detail{k}", 5.29, y, 5.02, 1.18, said + more, 16)
+        _note(sl, f"When{k}", 10.44, y, 2.21, 0.37, "January 2027", 16)
+        if rule:
+            sl.shapes.add_connector(1, Inches(1.55), Inches(rule), Inches(12.65), Inches(rule))
+    _note(sl, "Source", 1.55, 6.6, 9, 0.3, "Source: operating plan", 9)
+    path = str(tmp_path / "d.pptx")
+    prs.save(path)
+    bad = {"failures": [{"status": "fail", "rule": "P5", "check": "text_overflow", "slide": 2}]}
+    done, _res = ST.settle_checked(path, lambda: bad, bad)
+    left = " ".join(s.text_frame.text for s in Presentation(path).slides[1].shapes if s.has_text_frame)
+    assert left.count("Set the fuel cover policy") == 3 and left.count("Hedge 60%") == 3, done
+
+
+def test_the_section_name_over_a_title_is_not_the_body(tmp_path):
+    """A template sets the section's name above the title: the page was scaled down to three quarters to fit under it."""
+    from engines.forge import settle as ST
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+    for _ in range(2):
+        sl = prs.slides.add_slide(prs.slide_layouts[6])
+    _note(sl, "Section", 1.5, 0.4, 8, 0.3, "Results", 12)
+    _note(sl, "Title", 1.5, 0.85, 11, 0.9, "The South is the only region below plan", 28)
+    _note(sl, "Points", 1.5, 2.2, 11, 4.2, "Lyon ran with 14% of driver posts empty through August", 14)
+    path = str(tmp_path / "d.pptx")
+    prs.save(path)
+    assert ST.settle(path, only={2}) == []

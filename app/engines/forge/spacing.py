@@ -191,6 +191,7 @@ def audit_slide(slide, archetype: str | None = None, cfg: dict | None = None) ->
             out.append({"code": "S3_measure", "value": round(cpl), "text": t["text"][:50],
                         "message": f"running text sets about {cpl:.0f} characters a line"})
     nodes = [c[1] for c in items["containers"] if _NODE.match(c[0].name or "")]
+    out += _head_line_findings(slide, items)
     framed = [r for r in _framed(items) if r not in nodes]
     if len(cols) >= 2:                           # balance is for frames (panels, charts, tables): a ragged foot of
         ends = [max(r[1] + r[3] for r in c if r in framed) for c in cols   # top-aligned text is the column's own
@@ -382,6 +383,21 @@ def _set_findings(slide, items) -> list[dict]:
             if abs(a[0] - b[0]) <= 0.03 and 0 <= b[1] - a[1] - a[3] <= 0.4 and ALIGN_TOL < abs(a[2] - b[2]) <= ALIGN_MISS:
                 out.append({"code": "S8_set", "value": round(abs(a[2] - b[2]), 2),
                             "message": f"blocks one under the other end {abs(a[2] - b[2]):.2f}in apart on the right"})
+    return out
+
+
+def _head_line_findings(slide, items) -> list[dict]:
+    """S2 for a line at the head of a column: what it heads starts within GAP_MAX under it."""
+    out, bw = [], items["body"][2]
+    things = [_said(t["sh"]) or t["ink"] for t in items["text"]] + [r for k in ("icons", "charts", "pictures", "tables", "flow") for _s, r in items[k]]
+    things += [c[1] for c in items["containers"]]
+    for sh, r in _rules(slide):
+        if r[2] >= 0.8 * bw or _LEADER.search(sh.name or "") or _DATA.search(sh.name or ""):
+            continue
+        under = [q[1] - r[1] for q in things if _x_overlap(q, r) > 0.5 and q[1] + q[3] > r[1] + 0.05]
+        if under and min(under) > GAP_MAX:
+            out.append({"code": "S2_rhythm", "value": round(min(under), 2), "at": [round(v, 2) for v in r],
+                        "message": f"what {sh.name} heads starts {min(under):.2f}in under it"})
     return out
 
 

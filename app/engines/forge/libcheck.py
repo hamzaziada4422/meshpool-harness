@@ -35,7 +35,7 @@ ARROWS = {"upArrow": (0, -1), "downArrow": (0, 1), "leftArrow": (-1, 0), "rightA
 EMPTY_SLACK = 0.07                 # share of the body: a library layout may leave this much more empty (0.0.50:
                                    # the native process now fills its panels, and 3% sent every library process
                                    # layout back)
-OWN_SLACK = 0.12                   # 0.0.52: native pages now use the whole body, so a layout from the user's own
+OWN_SLACK = 0.15                   # 0.0.52: native pages now use the whole body, so a layout from the user's own
                                    # library is held to EMPTY_MAX, not to a page with no gap
 HOLLOW = 0.35                      # a tall card whose words fill less of its height than this stands empty
 DATA_GRID_EMPTY = 0.20             # 0.0.34: rules.yaml whitespace.max_empty_share, the P20 limit
@@ -283,7 +283,7 @@ def verdict(lib: dict, native: dict) -> list[str]:
         why.append("breaks a density cap (P10) the native slide keeps")
     if lib.get("hollow", 0) > native.get("hollow", 0) and not lib.get("own"):
         why.append("a few words in tall empty cards")
-    if lib.get("spacing", 0) > native.get("spacing", 0) and not lib.get("own"):
+    if lib.get("spacing", 0) > native.get("spacing", 0):
         why.append("breaks a spacing rule the native slide keeps")
     if lib.get("missing", 0) > native.get("missing", 0):
         why.append("not every item of the slide shows on it")

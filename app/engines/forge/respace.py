@@ -8,8 +8,9 @@ words go up in size as one set, and the gaps between rows open evenly, never pas
 from __future__ import annotations
 
 import copy
+import re
 
-from pptx.util import Inches, Pt
+from pptx.util import Emu, Inches, Pt
 
 from . import legible as LG
 from . import line_labels as LL
@@ -302,7 +303,7 @@ def _compose(sl, top: float, bottom: float, larger: bool) -> bool:
     items = _items(sl, top)
     rows = _rows(items)
     body, used = bottom - top, sum(b - a for a, b in rows)
-    if larger and used < 0.6 * body and _raise_type(sl, items, body - used - 0.3 * len(rows)) > 1.0:
+    if larger and not any(_LIB_CARD.match(sh.name or "") for sh in sl.shapes) and used < 0.6 * body and _raise_type(sl, items, body - used - 0.3 * len(rows)) > 1.0:
         _make_room(items, rows)
         items = _items(sl, top)
     return _spread_rows(items, top, bottom)
@@ -401,6 +402,130 @@ def _make_room(items, rows) -> None:
                 i.sh.height = Inches(i.h + g)
 
 
+_LIB_CARD = re.compile(r"^ov_Lib\d+_Text")
+CARD_PADS = (0.15, 0.2, 0.25, 0.3)     # inches from a card's edge to its words
+CARD_FILL = 0.52       # share of a card its words take, at least
+ARROW_POINT = 0.25     # depth of an arrow's point as a share of its height, when its name is set large
+HEAD_MAX = 1.45        # inches an arrow or head over a card may grow to
+
+
+def _size_of(sh) -> float:
+    return SP._run_size(sh) or 0.0
+
+
+def _arrow(sh) -> bool:
+    return sh.shape_type == 1 and str(sh.auto_shape_type).split(" ")[0] in ("CHEVRON", "PENTAGON") and len(sh.adjustments) > 0
+
+
+def _name_fits(h, z: float, tall: float) -> bool:
+    """A head's words at z points in its shape: an arrow holds them between its points, and no word is broken."""
+    text = h.text_frame.text
+    w = _in(h.width) - 2 * ARROW_POINT * tall - 0.1 if _arrow(h) else _in(h.width) * (0.9 if "RECT" in str(getattr(h, "auto_shape_type", "RECT")) else 0.5)
+    font = ST._font(h)
+    if max((ST.text_width_in(x, z, font) for x in text.split()), default=0) > w:
+        return False
+    lines, cur = 1, ""
+    for x in text.split():
+        cur, lines = (f"{cur} {x}".strip(), lines) if ST.text_width_in(f"{cur} {x}".strip(), z, font) <= w else (x, lines + 1)
+    return lines <= 2 and lines * z * 1.2 / 72 <= 0.8 * tall
+
+
+def raise_lib(sl) -> None:
+    """A library page is drawn in the small type of a page full of words: with few, they go up together to the largest
+    size that every one of their boxes holds."""
+    ST._CTX["slide"] = sl
+    said = [sh for sh in sl.shapes if _LIB_CARD.match(sh.name or "") and _has_text(sh)]
+    small = [sh for sh in said if 0 < _size_of(sh) < 20]
+    for z in (20, 16, 14):
+        up = [sh for sh in small if _size_of(sh) < z]
+        kept = [copy.deepcopy(sh.text_frame._txBody) for sh in up]
+        for sh in up:
+            for r in (r for p in sh.text_frame.paragraphs for r in p.runs):
+                r.font.size = Pt(z)
+        if all(_need(sh) <= 0.9 * _in(sh.height) and _unbroken(sh, z) for sh in up):
+            return
+        for sh, body in zip(up, kept):
+            sh._element.replace(sh.text_frame._txBody, body)
+
+
+def _unbroken(sh, z: float) -> bool:
+    w = _in(sh.width) * (0.5 if sh.shape_type == 1 and "RECT" not in str(sh.auto_shape_type) else 0.9)
+    return max((ST.text_width_in(x, z, ST._font(sh)) for x in sh.text_frame.text.split()), default=0) <= w
+
+
+def fit_cards(sl, top: float, bottom: float) -> bool:
+    """A library page's row of cards is drawn for more words than a slide may bring: tall boxes with two lines in them.
+    The cards take the width of the arrow or head over them, larger type, and the height their words need; the set
+    then sits in the middle of the body."""
+    ST._CTX["slide"] = sl
+    lib = [sh for sh in sl.shapes if (sh.name or "").startswith("ov_Lib") and sh.top is not None]
+    cards = [sh for sh in lib if _LIB_CARD.match(sh.name) and _has_text(sh) and _visible_fill(sh) and _in(sh.height) >= SP.HOLLOW_MIN]
+    if len(cards) < 2 or max(_in(c.top) for c in cards) - min(_in(c.top) for c in cards) > 0.05:
+        return False
+    if all(_need(c) >= SP.HOLLOW * _in(c.height) for c in cards):
+        return False
+    over = [sh for sh in lib if sh not in cards]
+    y0 = _in(cards[0].top)
+    if any(_in(sh.top) + _in(sh.height) > y0 + 0.05 for sh in over):
+        return False                                        # something beside or under the cards: not a plain row
+    heads = []
+    for c in cards:
+        near = [h for h in over if abs(_in(h.left) - _in(c.left)) < 0.1 and _in(h.width) >= _in(c.width) - 0.05]
+        heads.append(max(near, key=lambda h: _in(h.top), default=None))
+    if all(heads):
+        for c, h in zip(cards, heads):
+            c.left, c.width = h.left, h.width
+    set_top = min([_in(h.top) for h in over] + [y0])
+    above, plain = y0 - set_top, bool(over) and all(heads) and len(over) == len(heads)
+    high = max((_in(h.height) for h in heads if h is not None), default=0.0)
+    tops = max(high, HEAD_MAX) if plain else high           # an arrow or head may grow with the type under it
+    room = bottom - top - above - (tops - high)
+
+    def dress(z, pad):
+        for c in cards:
+            tf = c.text_frame
+            tf.margin_top = tf.margin_bottom = tf.margin_left = tf.margin_right = Emu(int(pad * ST.EMU))
+            tf._txBody.bodyPr.set("anchor", "t")
+            for r in (r for p in tf.paragraphs for r in p.runs):
+                r.font.size = Pt(z)
+        need = [_need(c) for c in cards]
+        return max(need), min(need) - 2 * pad
+
+    def named(z) -> bool:                                   # the names over the cards fit at this size too
+        return plain and all(max(_size_of(h), z) == _size_of(h) or _name_fits(h, z, tops) for h in heads)
+    ways = []
+    for z in (28, 20, 16, 14):
+        if z > 20 and not named(z):
+            continue
+        for pad in CARD_PADS:
+            need, words = dress(z, pad)
+            if need <= room and words >= CARD_FILL * need:
+                ways.append((min(room, max(need, words / CARD_FILL)) >= 0.45 * room, z, need, pad))
+        if ways:
+            break                                           # the largest type that fits, then the roomiest margins
+    if not ways:
+        ways = [(False, 14, 0.0, CARD_PADS[0])]
+    _full, z, _n, pad = max(ways)
+    need, words = dress(z, pad)
+    tall = max(need, min(words / CARD_FILL, room))
+    if plain:
+        above += tops - high
+        for h in heads:
+            h.height = Emu(int(_in(h.height) * tops / high * ST.EMU))
+            if _size_of(h) < z and _name_fits(h, z, tops):
+                if _arrow(h):
+                    h.adjustments[0] = min(h.adjustments[0], ARROW_POINT)
+                    h.text_frame.margin_left = h.text_frame.margin_right = Emu(int(0.05 * ST.EMU))
+                for r in (r for p in h.text_frame.paragraphs for r in p.runs):
+                    r.font.size = Pt(z)
+    shift = top + max(0.0, bottom - top - above - tall) / 2 - set_top
+    for sh in over:
+        sh.top = Emu(int((_in(sh.top) + shift) * ST.EMU))
+    for c in cards:
+        c.top, c.height = Emu(int((set_top + above + shift) * ST.EMU)), Emu(int(tall * ST.EMU))
+    return True
+
+
 def finish(path: str) -> int:
     """After the deck's type scale is settled: even type on each page. Returns the number of pages changed."""
     from pptx import Presentation
@@ -454,8 +579,11 @@ def best_page(ctx, s: dict, sl, draw, top: float, bottom: float) -> None:
         if R.OPEN_LOOK:
             R._open_page(sl)
         on_scale(sl)
+        fitted = fit_cards(sl, top, bottom)
         even_type(sl, range(10, 40))                       # to the largest size allowed: the deck's scale comes later
-        respace(sl, top, bottom)
+        if not fitted:
+            raise_lib(sl)
+            respace(sl, top, bottom)
         LL.settle(sl)                                      # value labels off their line, every word readable
         LG.settle(sl)
         return len(findings(sl))

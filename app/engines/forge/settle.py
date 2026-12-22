@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import re
 
+from pathlib import Path
+
 from pptx.util import Emu, Pt
 
 from .common import font_file, text_width_in
@@ -323,7 +325,8 @@ def settle_slide(slide, W: float, H: float, n: int, cover: bool = False) -> list
         return done
     feet = [b for b in shapes if b is not title and _foot(b, H, W)]
     body = [b for b in shapes if b is not title and b not in feet and not (b.w >= 0.95 * W or b.h >= 0.9 * H)
-            and not (b.x <= 0.01 and b.w < 0.15)]
+            and not (b.x <= 0.01 and b.w < 0.15) and not (title is not None and b.y + b.h <= title.y + 0.05)]     # the
+    # section name a template sets over the title is not body: counted as body, the whole page shrank to three quarters
     if not body:
         return done
     top_lim = (title.eff()[1] + GAP) if title is not None else 0.3
@@ -390,7 +393,9 @@ def settle_slide(slide, W: float, H: float, n: int, cover: bool = False) -> list
         done.append(f"slide {n}: body fitted between the title and the foot (scale {f:.2f})")
         if f >= 0.999:
             break
-    # 4. what still collides: side by side on one line, or nothing left to scale. The smaller text goes to the notes.
+    # 4. what still collides: side by side on one line, or nothing left to scale. The smaller text goes to the notes:
+    # only for a real overlap. With the extra room of a later round, rows that stood close lost all their words.
+    _CTX.pop("pad", None)
     for _ in range(40):
         hit = None
         for i, a in enumerate(body):
@@ -465,13 +470,18 @@ def settle_checked(path: str, check, res: dict, skip=None, rounds: int = 3) -> t
             only = {n for n in needs(res) if skip is None or not skip(n - 1)}
             if not only:
                 break
+            was = Path(path).read_bytes()
             _CTX["pad"] = 0.15 * k                          # 0.0.33: the checks still find an overlap the last round
             d = settle(path, skip=skip, only=only)          # thought it cleared (they measure text with other font
             if not d:                                       # metrics, on Linux or Windows): leave more room each time
                 continue
-            done += d
             _CTX.pop("pad", None)                           # the checks measure without the extra room
-            res = check()
+            new = check()
+            if len(needs(new)) >= len(only) and any("speaker notes" in x for x in d):       # words went and the page is no
+                Path(path).write_bytes(was)                 # better for it: it keeps them
+                continue
+            done += d
+            res = new
     finally:
         _CTX.pop("pad", None)
     return done, res

@@ -1052,7 +1052,7 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
         card = R._fill(sl, cx, y - off, cw, h, TC.BACKGROUND_2, f"{name}Card{j + 1}")
         if not boxed:
             card.fill.background()
-        R._rule(sl, cx, y - off, cw, TC.ACCENT_1 if (on or not steps) else TC.TEXT_2, 3.0 if on else 1.5,
+        R._rule(sl, cx, y - off if boxed else y, cw, TC.ACCENT_1 if (on or not steps) else TC.TEXT_2, 3.0 if on else 1.5,
                 f"ov_{name}Rule{j + 1}")
         if has_icon and icons[j]:
             R.draw_icon(sl, icons[j], tx, y + pad, PILLAR_ICON, TC.ACCENT_1, u["head"],
@@ -1169,7 +1169,7 @@ def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step", count=Tru
                      [{"text": u["foot"], "size": min(z, 16), "bold": True, "numbers": False, "color": TC.TEXT_2}], ctx, n)
 
 
-MARK = (0.7, 2.0)      # the least and the largest height of the icon or number in a column's head
+MARK = (0.7, 1.6)      # the least and the largest height of the icon or number in a column's head
 
 
 WORDS = {28: 20, 20: 16, 16: 14}      # the words under a name of each size
@@ -1190,6 +1190,12 @@ def _column_marks(units, icons, count=True) -> list:
     return [(u.get("figure") or {}).get("value") or (None if icons else u.get("when") or f"{j + 1:02d}") for j, u in enumerate(units)]
 
 
+def _mark_w(text: str, z: float) -> float:
+    """A number in a head is set in the heading face, often wider than the body's: "01" at 120 pt broke into 0 and 1."""
+    from .common import text_width_in
+    return 1.08 * max(R._need_w(text, z, True), text_width_in(text, z, R._font("head", True)))
+
+
 def step_columns_plan(units, w, h, icons=None) -> dict | None:
     """How two to five steps or points of few words each stand as columns: {size, cw, head, body, mark}, or None when
     they say too much or too little for it. A dark head with a large icon, number or figure over a light field with the
@@ -1203,12 +1209,12 @@ def step_columns_plan(units, w, h, icons=None) -> dict | None:
     if cw < 2 or any(R._need_w((u.get("figure") or {}).get("value") or "", 40, True) > tw for u in units):
         return None
     marks = [t for t in _column_marks(units, icons) if t]
-    fz = next((z for z in range(int(MARK[1] * 60), 19, -4) if all(R._need_w(t, z, True) <= cw - 0.7 for t in marks)), 20)
+    fz = next((z for z in range(int(MARK[1] * 60), 19, -4) if all(_mark_w(t, z) <= cw - 0.8 for t in marks)), 20)
     said_h = fz * 1.2 / 72 + (0.3 if any((u.get("figure") or {}).get("label") for u in units) else 0)
     top = max(1.4, said_h / (SP.HOLLOW + 0.06)) if marks else 1.8 * MARK[1]      # a head of one line of words is low
     best = None
     for z in (28, 20, 16):
-        if any(len(_txt(b).split()) >= SP.POINT_WORDS for u in units for b in u["bullets"]) and \
+        if any(sum(len(_txt(b).split()) for b in u["bullets"]) >= SP.MEASURE_WORDS for u in units) and \
                 tw * 72 / (0.48 * WORDS[z]) < SP.MEASURE_MIN:
             continue                                       # a line of two or three words is no line to read (S3)
         if any(R._need([{"text": u["head"], "size": z, "bold": True}], tw) > 2.3 * z * 1.2 / 72 + 0.05
@@ -1264,6 +1270,8 @@ def draw_step_columns(ctx, sl, n, units, box, plan, hl=None, name="Step", count=
         elif u.get("when"):
             top = [{"text": u["when"], "size": 16, "bold": True, "numbers": False, "color": TC.BACKGROUND_1}]
         if top:
+            if said:                                       # a display figure: not one of the deck's text sizes
+                block.name = f"ov_role_numeral_{name}Head{j + 1}"
             _in_shape(block, top, ctx, n, (0.25, 0.1, 0.25, 0.12), MSO_ANCHOR.MIDDLE if said else MSO_ANCHOR.BOTTOM)
         if icons and not fg:
             _icon_on_dark(sl, icons[j], cx + 0.25, y + (hh - m) / 2 - (0.12 if top else 0), m, u["head"])

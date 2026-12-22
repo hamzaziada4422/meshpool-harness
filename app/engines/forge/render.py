@@ -5110,7 +5110,8 @@ def a_closing(ctx, s, sl, n):
                   for b_ in d]                                # under its action
             d = []
         who_when = ww_of(st)
-        wh = [{"text": who_when, "size": size, "numbers": False, "color": TC.TEXT_2}] if has_when and who_when else []
+        wz = next((z for z in (size, 14, 12) if z <= size and all(_need_w(w_, z) <= 0.86 * ww for w_ in whos)), size)      # on
+        wh = [{"text": who_when, "size": wz, "numbers": False, "color": TC.TEXT_2}] if has_when and who_when else []
         if when_under and who_when:                           # no owner column: the step's own owner and timing
             a.append({"text": who_when, "size": size - 1, "numbers": False, "color": TC.TEXT_2, "space_before": 3})
         return a, d, wh
@@ -5803,7 +5804,7 @@ def _panel(ctx, s, sl, n, x, y, w, h, lead, bullets, name="ov_Panel", dry=False,
             break
     fitted = [[dict(b, size=b.get("size", T["body"]) + bump_ok) for b in c] for c in fitted]
     if shrink or dry:
-        bh = min(bh, max(_need(c, icw) for c in fitted) / 0.95 + 0.24)
+        bh = min(bh, max(_need(c, 0.94 * icw) for c in fitted) / 0.95 + 0.24)   # a last word on a line of its own counts
     ph = lh + bh
     if dry:
         return ph
@@ -5914,33 +5915,30 @@ def a_table_focus(ctx, s, sl, n):
             if tk.get("text") else [])
     bl = [{"text": b["text"], "size": T["body"], "bullet": True, "space_before": 4, "prov": b.get("prov")}
           for b in bullets]
-    if len(t.get("rows") or []) <= 14:                  # in the table's scale, not a note's (spacing S12)
-        lead, bl = [dict(b, size=max(16, b["size"])) for b in lead], [dict(b, size=max(14, b["size"])) for b in bl]
-    reserve = 0.0
-    if lead or bl:                                      # the panel as tall as its text: the table takes the rest
-        reserve = _panel(ctx, s, sl, n, LEFT, 0, RIGHT - LEFT, 0.45 * (bottom_all - y), lead, bl, dry=True,
-                         grow=False) + 0.2
-    bottom = bottom_all - reserve
-    if len(t.get("rows") or []) <= 14:                  # room to spare: up the type scale (two steps past the
-        base = min(t.get("size") or T["cell"], T["cell"])  # heading size at most), then row air; a size the writer
-                                                           # gave is where the table may start, not a cap
-        done = False
-        for z in range(T["head"] + 2, base - 1, -1):
+    short = len(t.get("rows") or []) <= 14
+
+    def said(z):                                        # the points under a table of size z, in the table's scale (S12)
+        k = max(T["body"], min(16, z)) if short else T["body"]
+        return [dict(b, size=max(T["head"], k)) for b in lead], [dict(b, size=k) for b in bl]
+
+    def under(z):                                       # the panel as tall as its text: the table takes the rest
+        return _panel(ctx, s, sl, n, LEFT, 0, RIGHT - LEFT, 0.45 * (bottom_all - y), *said(z), dry=True, grow=False) + 0.2 if lead or bl else 0.0
+    zt = min(t.get("size") or T["cell"], T["cell"])
+    bottom = bottom_all - under(zt)
+    if short:                                           # room to spare: up the type scale (two steps past the
+        done = False                                    # heading size at most), the points with it, then row air; a size
+        for z in (v for v in range(T["head"] + 2, zt - 1, -1) if v == zt or v in (12, 14, 16, 20)):     # the writer gave
+            low = bottom_all - under(z)                 # is where the table may start, not a cap
             for pad in TABLE_PADS:
-                need = _table(ctx, sl, n, dict(t, size=z, _pad=pad), LEFT, y, RIGHT - LEFT, bottom - y, dry=True)
+                need = _table(ctx, sl, n, dict(t, size=z, _pad=pad), LEFT, y, RIGHT - LEFT, low - y, dry=True)
                 ctx.carry_rows = None
-                if need <= 0.95 * (bottom - y):             # margin for header wrapping the dry run cannot see
-                    t, done = dict(t, size=z, _pad=pad), True
+                if need <= 0.95 * (low - y):            # margin for header wrapping the dry run cannot see
+                    t, done, bottom, zt = dict(t, size=z, _pad=pad), True, low, z
                     break
             if done:
                 break
     gf = _table(ctx, sl, n, t, LEFT, y, RIGHT - LEFT, bottom - y)
-    zt = max((r_.font.size.pt for p_ in gf.table.cell(1, 0).text_frame.paragraphs for r_ in p_.runs if r_.font.size), default=T["cell"])
-    for z in range(max(16, int(zt)), 14, -2):             # the points under it in the table's own scale, when they fit (S12)
-        big = [dict(b, size=max(T["head"], z)) for b in lead], [dict(b, size=max(T["body"], z)) for b in bl]
-        if _panel(ctx, s, sl, n, LEFT, 0, RIGHT - LEFT, 9, *big, dry=True, grow=False) <= bottom_all - y - gf.rendered_h - 0.25:
-            lead, bl = big
-            break
+    lead, bl = said(zt)
     if ctx.carry_rows:
         ctx.carry = dict(s, table=dict(s["table"], rows=ctx.carry_rows, highlight_rows=[]), bullets=[],
                          title=_cont_title(s["title"]), _cont=True)
