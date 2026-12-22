@@ -1017,7 +1017,23 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
                                              for j, u in enumerate(units)) <= room * 0.75), 0)
     need = max(R._need(_pillar_blocks(u, z, (j + 1) if steps else None), tws[j]) for j, u in enumerate(units))
     figs = any(u.get("figure") for u in units)
-    if figs:                                           # band heights: the tallest of each across the cards
+    head_ = PILLAR_ICON + 0.36 if has_icon else 0.1
+    least = min(R._need(_pillar_blocks(u, z, (j + 1) if steps else None), tws[j]) for j, u in enumerate(units)) + head_
+    cols = step_columns_plan(units, w, h, icons if has_icon and all(icons) else None) if least < SP.HOLLOW * h else None
+    if cols:                                           # few words: a head and a field that are as tall as they need
+        return draw_step_columns(ctx, sl, n, units, box, cols, hl, name, count=steps, icons=icons if has_icon and all(icons) else None)
+    if has_icon and need > room:                       # the words need the room the icons take
+        has_icon, top = False, pad + 0.16
+        room = h - top - pad
+        least = min(R._need(_pillar_blocks(u, z, (j + 1) if steps else None), tws[j]) for j, u in enumerate(units)) + 0.1
+        if least < SP.HOLLOW * h and not figs:         # no box: the words start under the end of their rule, at the
+            pad, top = 0.0, 0.3                        # largest size that fits the wider column
+            room, tws = h - top, [R.span24(a, b)[1] - 0.15 for a, b in spans]
+            fits = [q for q in (4, 2, 1, 0) if max(R._need(_pillar_blocks(u, q, (j + 1) if steps else None), tws[j]) for j, u in enumerate(units)) <= room]
+            z = fits[0] if fits else 0
+            need = max(R._need(_pillar_blocks(u, z, (j + 1) if steps else None), tws[j]) for j, u in enumerate(units))
+    boxed = least >= SP.HOLLOW * h or figs             # a column with far fewer words than its neighbours stands open: no
+    if figs:                                           # half-empty box round it (spacing S9); band heights: the tallest of each across the cards
         bls = [_pillar_blocks(u, z, (j + 1) if steps else None) for j, u in enumerate(units)]
         hn = max(R._need([b for b in bl if b.get("_part") == "head"], tws[j]) for j, bl in enumerate(bls)) + 0.04
         fn = max(R._need([b for b in bl if b.get("_part") == "fig"], tws[j]) for j, bl in enumerate(bls)) + 0.14
@@ -1025,13 +1041,17 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
     one = min([1.0] + [f_["size"] / b_["size"] for j, u in enumerate(units) for bl in [_pillar_blocks(u, z, (j + 1) if steps else None)]
                        for b_, f_ in zip(bl, R._fit(bl, tws[j], room, FLOOR)[0]) if b_.get("size")]) if need > room else 1.0
     off = max(0.0, room - need) * PILLAR_LIFT          # half the spare room above the words
+    if not boxed:
+        off = max(off, room - need - 0.08 * h)
     y, room = y + off, room - off
     for j, u in enumerate(units):
         a, b = spans[j]
         cx, cw = R.span24(a, b)
-        tx, tw = cx + pad, cw - 2 * pad
+        tx, tw = cx + pad, tws[j]
         on = hl == j
         card = R._fill(sl, cx, y - off, cw, h, TC.BACKGROUND_2, f"{name}Card{j + 1}")
+        if not boxed:
+            card.fill.background()
         R._rule(sl, cx, y - off, cw, TC.ACCENT_1 if (on or not steps) else TC.TEXT_2, 3.0 if on else 1.5,
                 f"ov_{name}Rule{j + 1}")
         if has_icon and icons[j]:
@@ -1098,6 +1118,9 @@ def step_rows_plan(units, w, h, foot=True, side=True) -> dict | None:
             continue
         if figs and any(R._need_w(u["figure"]["value"], z + 10, True) > fw - 0.2 for u in units if u.get("figure")):
             continue
+        if rh >= SP.HOLLOW_MIN and any(u["bullets"] for u in units) and (min(
+                (R._need(_row_points(u, z), tw) if cols == 1 else 0.3) for u in units) < SP.HOLLOW * rh):
+            return None                                    # two words in the middle of a tall band: columns, not rows
         return {"size": z, "head": head, "rh": rh, "lw": lw, "fw": fw, "ow": ow, "tw": tw, "cols": cols}
     return None
 
@@ -1111,6 +1134,9 @@ def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step", count=Tru
     x, y, w, _h = box
     z, rh, lw, cols = plan["size"], plan["rh"], plan["lw"], plan["cols"]
     if not any(u["bullets"] or u.get("foot") or u.get("figure") for u in units):
+        cp = step_columns_plan(units, w, _h, icons) if rh >= SP.HOLLOW_MIN else None
+        if cp:
+            return draw_step_columns(ctx, sl, n, units, box, cp, hl, name if count or icons else name.replace("Point", "Badge"), count=count, icons=icons)
         return _named_rows(ctx, sl, n, units, box, rh, hl, name, count, icons)
     for j, u in enumerate(units):
         cy = y + j * (rh + ROW_GAP)
@@ -1143,23 +1169,67 @@ def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step", count=Tru
                      [{"text": u["foot"], "size": min(z, 16), "bold": True, "numbers": False, "color": TC.TEXT_2}], ctx, n)
 
 
-def step_columns_plan(units, w, h) -> dict | None:
-    """How steps or points of a few words each stand as columns: {size, head, cw}, or None when they say more than a
-    short sentence. A dark block with the name over a light field with the words, both half the height: as cards the
-    words floated in the middle of a tall empty box, and as rows two words sat at one end of a wide band."""
+MARK = (0.7, 2.0)      # the least and the largest height of the icon or number in a column's head
+
+
+WORDS = {28: 20, 20: 16, 16: 14}      # the words under a name of each size
+
+
+def _column_words(u, z, name=True) -> list:
+    many = len(u["bullets"]) > 1
+    bl = [{"text": u["head"], "size": z, "bold": True, "numbers": False, "heading": True, "color": TC.TEXT_1, "prov": u.get("prov")}] if name else []
+    bl += [{"text": _txt(b), "size": WORDS[z], "bullet": many, "space_before": 8 if q else 6, "color": TC.TEXT_1,
+            "prov": b.get("prov") or u.get("prov")} for q, b in enumerate(u["bullets"])]
+    if u.get("foot"):
+        bl.append({"text": u["foot"], "size": min(16, WORDS[z]), "bold": True, "numbers": False, "color": TC.TEXT_2, "space_before": 10})
+    return bl
+
+
+def _column_marks(units, icons, count=True) -> list:
+    """What stands large in each column's head: its figure, its timing or its number; None where an icon stands."""
+    return [(u.get("figure") or {}).get("value") or (None if icons else u.get("when") or f"{j + 1:02d}") for j, u in enumerate(units)]
+
+
+def step_columns_plan(units, w, h, icons=None) -> dict | None:
+    """How two to five steps or points of few words each stand as columns: {size, cw, head, body, mark}, or None when
+    they say too much or too little for it. A dark head with a large icon, number or figure over a light field with the
+    name and the words; both are as tall as what they hold needs (spacing S9), so neither is an empty box with two words
+    in it. As full-height cards the words floated in the middle of nothing."""
     k = len(units)
-    if not 2 <= k <= 5 or h < 3 or any(len(u["bullets"]) != 1 or u.get("figure") or u.get("foot") for u in units):
+    if not 2 <= k <= 5 or h < 3:
         return None
     cw = (w - ROW_GAP * (k - 1)) / k
-    if cw < 2 or sum(len(_txt(u["bullets"][0]).split()) for u in units) > 9 * k:
+    tw = cw - 0.5
+    if cw < 2 or any(R._need_w((u.get("figure") or {}).get("value") or "", 40, True) > tw for u in units):
         return None
-    for z in (24, 22, 20, 18):
-        fits = all(R._need([{"text": t, "size": zz, "bold": True}], cw - 0.5) <= (most + 0.3) * zz * 1.2 / 72 + 0.1
-                   and all(R._need_w(wd, zz, True) <= cw - 0.55 for wd in t.split())
-                   for u in units for t, zz, most in ((u["head"], z, 2), (_txt(u["bullets"][0]), z - 2, 4)))
-        if fits:
-            return {"size": z - 2, "head": z, "cw": cw}
-    return None
+    marks = [t for t in _column_marks(units, icons) if t]
+    fz = next((z for z in range(int(MARK[1] * 60), 19, -4) if all(R._need_w(t, z, True) <= cw - 0.7 for t in marks)), 20)
+    said_h = fz * 1.2 / 72 + (0.3 if any((u.get("figure") or {}).get("label") for u in units) else 0)
+    top = max(1.4, said_h / (SP.HOLLOW + 0.06)) if marks else 1.8 * MARK[1]      # a head of one line of words is low
+    best = None
+    for z in (28, 20, 16):
+        if any(len(_txt(b).split()) >= SP.POINT_WORDS for u in units for b in u["bullets"]) and \
+                tw * 72 / (0.48 * WORDS[z]) < SP.MEASURE_MIN:
+            continue                                       # a line of two or three words is no line to read (S3)
+        if any(R._need([{"text": u["head"], "size": z, "bold": True}], tw) > 2.3 * z * 1.2 / 72 + 0.05
+               or any(R._need_w(wd, z, True) > tw - 0.05 for wd in u["head"].split()) for u in units):
+            continue
+        lo = min(R._need(_column_words(u, z), tw * 1.04) for u in units)
+        hi = max(R._need(_column_words(u, z), tw * 0.96) for u in units)
+        body = max(hi + 0.4, min(1.65 * lo, (0.58 if top > 2 else 0.75) * h))
+        head = h - body
+        if head < 1.2:
+            continue
+        head = min(head, top)
+        off = (SP.HOLLOW + 0.09) * body - lo if body > SP.HOLLOW_MIN - 0.05 else 0.0              # how far the shortest field is from being half full
+        if h - body - head > 2 * SP.FILL_GAP * h - 0.45:
+            off += 1
+        if best is None or off < best[0] - 0.01:
+            best = (off, {"size": z, "cw": cw, "head": head, "body": body, "mark": min(MARK[1], max(MARK[0], 0.56 * head)),
+                          "fz": min(fz, int(max(MARK[0], 0.7 * head) * 60))})
+        if off <= 0:
+            break
+    return best[1] if best and best[0] <= 0.02 else None
 
 
 def _unit_icons(sl, s, units):
@@ -1172,26 +1242,33 @@ def _icon_on_dark(sl, name, x, y, d, meaning):
                 f"ov_Icon_{name}")
 
 
-def draw_step_columns(ctx, sl, n, units, box, plan, hl=None, name="Step", count=True, icons=None):
+def draw_step_columns(ctx, sl, n, units, box, plan, hl=None, name="Step", count=True, icons=None, field=None):
     x, y, _w, h = box
-    cw, hh = plan["cw"], (h - ROW_GAP) / 2
+    cw, hh, bh, m = plan["cw"], plan["head"], plan["body"], plan["mark"]
+    y += (h - hh - bh) / 2
+    said_, fz = _column_marks(units, icons), plan["fz"]      # one size in every head
     for j, u in enumerate(units):
         cx = x + j * (cw + ROW_GAP)
         block = R._fill(sl, cx, y, cw, hh, TC.ACCENT_1 if hl == j else TC.TEXT_2, f"ov_{name}Head{j + 1}",
                         MSO_SHAPE.PENTAGON if count else MSO_SHAPE.RECTANGLE)
-        if count:                                          # steps follow one another: each block points to the next
+        if count:                                          # steps follow one another: each head points to the next
             block.adjustments[0] = min(0.5, 0.22 / min(cw, hh))
-        num = "  |  ".join(t for t in (f"{j + 1:02d}" if count and not icons else "", u.get("when")) if t)
-        _in_shape(block, ([{"text": num, "size": 16, "bold": True, "numbers": False, "color": TC.BACKGROUND_1}] if num else [])
-                  + [{"text": u["head"], "size": plan["head"], "bold": True, "numbers": False, "heading": True,
-                      "color": TC.BACKGROUND_1, "prov": u.get("prov"), "space_before": 4}], ctx, n,
-                  (0.25, 0.95 if icons else 0.15, 0.2, 0.15), MSO_ANCHOR.TOP if icons else MSO_ANCHOR.MIDDLE)
-        if icons:
-            _icon_on_dark(sl, icons[j], cx + 0.25, y + 0.25, 0.6, u["head"])
-        field = R._fill(sl, cx, y + hh + ROW_GAP, cw, hh, TC.BACKGROUND_2, f"ov_{name}Band{j + 1}")
-        b = u["bullets"][0]
-        _in_shape(field, [{"text": _txt(b), "size": plan["size"], "color": TC.TEXT_1, "prov": b.get("prov") or u.get("prov")}],
-                  ctx, n, (0.25, 0.15, 0.2, 0.15), MSO_ANCHOR.MIDDLE)
+        fg = u.get("figure")
+        said = said_[j]
+        top = []
+        if said:
+            top = [{"text": said, "size": fz, "bold": True, "heading": True, "numbers": False, "color": TC.BACKGROUND_1,
+                    "prov": (fg or {}).get("prov") or u.get("prov")}]
+            if fg and fg.get("label"):
+                top.append({"text": fg["label"], "size": 14, "numbers": False, "color": TC.BACKGROUND_1})
+        elif u.get("when"):
+            top = [{"text": u["when"], "size": 16, "bold": True, "numbers": False, "color": TC.BACKGROUND_1}]
+        if top:
+            _in_shape(block, top, ctx, n, (0.25, 0.1, 0.25, 0.12), MSO_ANCHOR.MIDDLE if said else MSO_ANCHOR.BOTTOM)
+        if icons and not fg:
+            _icon_on_dark(sl, icons[j], cx + 0.25, y + (hh - m) / 2 - (0.12 if top else 0), m, u["head"])
+        low = R._fill(sl, cx, y + hh, cw, bh, TC.BACKGROUND_2, f"{field or f'ov_{name}Band'}{j + 1}")
+        _in_shape(low, _column_words(u, plan["size"]), ctx, n, (0.25, 0.2, 0.25, 0.15), MSO_ANCHOR.TOP)
 
 
 def _named_rows(ctx, sl, n, units, box, rh, hl, name, count, icons=None) -> None:
@@ -1218,19 +1295,21 @@ def _named_rows(ctx, sl, n, units, box, rh, hl, name, count, icons=None) -> None
 
 
 def _statement(ctx, sl, n, box, big, words, name, prov=None) -> bool:
-    """A page that says one thing: what counts, as large as it goes, in a dark block a third of the page wide, and the
-    words on a light field beside it, both the full height of the body. False when either does not fit."""
+    """A page that says one thing: what counts, as large as it goes, and the words under it, on one dark panel the full
+    height of the body. False when it does not fit. Beside each other in two tall panels both stood in empty boxes."""
     x, y, w, h = box
-    lw = R.span24(0, 7)[1]
-    z = next((z for z in (ONE_FIGURE, 80, 66, 54, 44, 36) if R._need_w(big, z, True) <= lw - 0.4), None)
-    if z is None or not words or R._need(words, w - lw - 0.9) > 0.8 * h:
+    words = [dict(b, color=TC.BACKGROUND_1, size=min(b["size"], 32)) for b in words]
+    low = R._need(words, w - 1.6) if words else 0
+    z = next((z for z in (200, 180, 160, 145, 130, 115, ONE_FIGURE, 80) if R._need_w(big, z, True) <= w - 1.6 and z * 1.2 / 72 + low <= 0.8 * h), None)
+    if z is None or not words:
         return False
-    block = R._fill(sl, x, y, lw, h, TC.TEXT_2, f"ov_role_numeral_{name}")
-    _in_shape(block, [{"text": big, "size": z, "bold": True, "heading": True, "numbers": False, "color": TC.BACKGROUND_1,
-                       "line_spacing": 1.0, "align": PP_ALIGN.CENTER, "prov": prov}], ctx, n, (0.15, 0.1, 0.15, 0.1),
-              MSO_ANCHOR.MIDDLE)
-    field = R._fill(sl, x + lw, y, w - lw, h, TC.BACKGROUND_2, f"ov_{name}Field")
-    _in_shape(field, words, ctx, n, (0.5, 0.1, 0.4, 0.1), MSO_ANCHOR.MIDDLE)
+    panel = R._fill(sl, x, y, w, h, TC.TEXT_2, f"ov_{name}Field")
+    fig = z * 1.2 / 72
+    top = y + max((h - fig - low - 0.1) / 2, h - fig - low - 0.1 - 0.05 * h)
+    R._write(R._box(sl, x + 0.7, top, w - 1.4, fig, f"ov_role_numeral_{name}", MSO_ANCHOR.MIDDLE),
+             [{"text": big, "size": z, "bold": True, "heading": True, "numbers": False, "color": TC.BACKGROUND_1,
+               "line_spacing": 1.0, "prov": prov}], ctx, n)
+    _in_shape(panel, words, ctx, n, (0.7, top - y + fig + 0.1, 0.7, 0.1), MSO_ANCHOR.TOP)
     return True
 
 
@@ -1253,9 +1332,10 @@ def draw_phases(ctx, sl, n, s, units, box, hl=None, name="Phase"):
     x, y, w, h = box
     k = len(units)
     rows = step_rows_plan(units, w, h) if w >= 0.75 * (R.RIGHT - R.LEFT) else None
-    cols = step_columns_plan(units, w, h) if w >= 0.75 * (R.RIGHT - R.LEFT) else None
+    icons = _unit_icons(sl, s, units)
+    cols = step_columns_plan(units, w, h, icons) if w >= 0.75 * (R.RIGHT - R.LEFT) else None
     if cols:
-        return draw_step_columns(ctx, sl, n, units, box, cols, hl, name, icons=_unit_icons(sl, s, units))
+        return draw_step_columns(ctx, sl, n, units, box, cols, hl, name, icons=icons)
     if rows and _phases_h(units, w, h) < (1 - SP.FILL_GAP) * h:
         return draw_step_rows(ctx, sl, n, units, box, rows, hl, name)
     d = 0.22                                           # the chevron's point
@@ -1384,9 +1464,10 @@ def p_process(ctx, sl, n, part, box, look, i, s, card):
             # 0.0.43: after a page of icon cards the deck's process is phases (a chevron per step over open
             # columns), so the two pages never read as one template (owner review: "the slides look the same")
             return draw_phases(ctx, sl, n, s, units, box, hl=hl, name=f"Phase{i}_")
-        cols = step_columns_plan(units, w, h)
+        icons = _unit_icons(sl, s, units)
+        cols = step_columns_plan(units, w, h, icons)
         if cols:
-            return draw_step_columns(ctx, sl, n, units, box, cols, hl, f"Step{i}_", icons=_unit_icons(sl, s, units))
+            return draw_step_columns(ctx, sl, n, units, box, cols, hl, f"Step{i}_", icons=icons)
         if cards is not None:
             cards.append(n)
         return draw_pillars(ctx, sl, n, s, units, box, steps=True, hl=hl, name=f"Step{i}_")
@@ -3510,8 +3591,13 @@ def _insight_icons(ctx, sl, n, s, items, head, card, box, dry=False) -> bool:
     hh, ihs, _ = plan(z)
     if head:
         R._shape_text(card, head_bl(z), ctx, n, (x, y, w, hh))
-    yy = y + hh
+    yy, slot = y + hh, (h - hh) / len(items)
+    rows = len(items) > 1 and max(ihs) + 0.2 <= slot and sum(ihs) + INSIGHT_GAP * (len(items) - 1) < 0.7 * (h - hh)
     for j, (it, ih) in enumerate(zip(items, ihs)):
+        if rows:                                           # few words in a tall panel: a row each, down to its foot
+            yy = y + hh + j * slot + (slot - ih) / 2
+            if j:
+                R._rule(sl, x, y + hh + j * slot, w, TC.ACCENT_5, 0.75, f"ov_InsightRowRule{j}")
         R.draw_icon(sl, icons[j], x, yy, INSIGHT_ICON, TC.ACCENT_1, it["lead"][:60])
         tb = R._box(sl, x + ind, yy + 0.02, iw, ih, f"ov_InsightItem{j + 1}")
         R._write(tb, item_bl(it, z), ctx, n)

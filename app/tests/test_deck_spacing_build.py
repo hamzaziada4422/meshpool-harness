@@ -95,7 +95,7 @@ def deck(tmp_path_factory):
 
 def test_a_deck_of_many_kinds_has_no_spacing_finding(deck):
     names = list(PAGES)
-    bad = {names[p["n"] - 1]: [f["code"] + " " + f["message"] for f in p["findings"]] for p in SP.audit(deck) if p["findings"]}
+    bad = {n: said for n, sl in zip(names, Presentation(deck).slides) if (said := [f["code"] + " " + f["message"] for f in SP.audit_slide(sl)])}
     assert bad == {}
 
 

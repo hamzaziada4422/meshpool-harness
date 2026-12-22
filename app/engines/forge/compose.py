@@ -446,6 +446,13 @@ def _figure_bands(ctx, sl, n, items, figs, y, avail) -> float:
         return [{"text": it["lead"], "size": z + 2, "bold": True, "numbers": False, "prov": it.get("prov")}] + \
             [{"text": b["text"], "size": z, "bullet": len(it["bullets"]) > 1, "space_before": 6, "prov": b.get("prov")}
              for b in it["bullets"]]
+    if rh >= SP.HOLLOW_MIN and min(R._need(words(it, 20), w - 0.7) for it in items) < SP.HOLLOW * rh:     # a tall band
+        units = [{"head": it["lead"], "when": "", "bullets": it["bullets"], "prov": it.get("prov"),       # with a line in it
+                  "figure": {"value": f[0], "label": "", "prov": it.get("prov")}} for it, f in zip(items, figs)]
+        plan = P.step_columns_plan(units, R.RIGHT - R.LEFT, avail)
+        if plan:
+            P.draw_step_columns(ctx, sl, n, units, (R.LEFT, y, R.RIGHT - R.LEFT, avail), plan, name="Figure", count=False)
+            return avail
     fz = next((z for z in (44, 40, 36, 32, 28, 24) if all(R._need_w(f[0], z, True) <= lw - 0.4 for f in figs)), None)
     z = next((z for z in (20, 18, 16, 14) if all(R._need(words(it, z), w - 0.7) <= 0.82 * rh for it in items)), None)
     if not fz or not z or fz * 1.2 / 72 > rh - 0.2:
@@ -473,7 +480,7 @@ def _tall_rows(ctx, s, sl, n, items, y, avail, people=False, figs=None, columns=
         icons = item_icons(items)
         icons = icons if all(icons) and len(set(icons)) == k else None
         box = (R.LEFT, y, R.RIGHT - R.LEFT, avail)
-        plan = P.step_columns_plan(units, box[2], avail) if columns else None
+        plan = P.step_columns_plan(units, box[2], avail, icons) if columns else None
         if plan:
             P.draw_step_columns(ctx, sl, n, units, box, plan, name="Point", count=False, icons=icons)
             return avail
