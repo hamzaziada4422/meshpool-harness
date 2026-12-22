@@ -5083,6 +5083,8 @@ def _closing_rows(ctx, s, sl, n, steps, ww_of) -> bool:
     notes = s.get("footnotes") or []
     bottom = BODY_B - (_notes_h(notes) + 0.02 if notes else 0)
     full = any(u["bullets"] for u in units)
+    if full and not all(u["bullets"] for u in units):       # what some steps say stands under their own action (a_closing): as
+        return False                                         # a column it left three of four fields blank under its heading
     top = BODY_Y + (0.36 if full else 0)                     # the same column heads as the page of three or more steps
     plan = PT.step_rows_plan(units, RIGHT - LEFT, bottom - top, side=False)
     if plan and not full and plan["rh"] > SP.HOLLOW_MIN:

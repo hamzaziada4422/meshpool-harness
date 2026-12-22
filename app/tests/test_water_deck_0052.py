@@ -380,3 +380,13 @@ def test_the_line_under_a_pillars_name_is_a_heading_not_a_bullet():
         {"type": "text", "heading": "Companies", "lead": "Measure and reuse", "bullets": [T("Map sites"), T("Recycle process water")]}])
     lead = next(b for b in _pillar_blocks(units[0], 0) if "Price and protect" in str(b.get("text")))
     assert lead.get("bold") and not lead.get("bullet")
+
+
+NEXT = [{"action": "Choose the pilot line", "detail": "Pick the high-downtime line."}, {"action": "Retrofit the gateways"},
+        {"action": "Hire a reliability engineer", "detail": "One engineer per two plants."}, {"action": "Review the contract"}]
+
+
+def test_a_detail_only_some_next_steps_have_makes_no_column():
+    """The large rows of a short closing page drew "What it involves" with three of its four fields blank."""
+    for steps in (NEXT, [dict(st, detail="") if j != 2 else st for j, st in enumerate(NEXT)]):
+        assert R._closing_rows(None, {}, None, 1, steps, lambda st: "") is False      # the page puts it under its own step
