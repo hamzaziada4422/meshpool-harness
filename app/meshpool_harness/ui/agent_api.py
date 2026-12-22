@@ -4844,10 +4844,11 @@ def _reap_once(idle_s: float) -> list:
     now, closed = time.time(), []
     with LOCK:
         from meshpool_harness.ui import pty_term as PT
+        from meshpool_harness.ui import workbench as W
         idle = [(sid, s) for sid, s in LIVE.items()
                 if s.state not in ("working", "waiting", "starting") and not s.pendings and not s.queue
                 and now - getattr(s, "touched", now) > min(idle_s, KEEP_IDLE_S)
-                and not PT.owns_live(sid)           # a shell left open (a dev server in it) keeps its chat open
+                and not PT.owns_live(sid) and not W.term_owns_live(sid)    # a shell left open (a dev server in it) keeps its chat open
                 and not _runs_background(s)]
         idle.sort(key=lambda x: x[1].touched)
         extra = len(idle) - KEEP_IDLE

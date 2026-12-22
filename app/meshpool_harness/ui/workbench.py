@@ -999,6 +999,11 @@ def term_stop(tid: str) -> dict:
     return term_view(tid, 0) if t else {}
 
 
+def term_owns_live(owner: str) -> bool:
+    """A command this chat ran in the Terminal panel still runs."""
+    return bool(owner) and any(t.get("owner") == owner and t.get("rc") is None for t in list(TERMS.values()))
+
+
 def term_stop_owner(owner: str) -> None:
     """A chat is closed: the commands it ran in the Terminal panel and its shells end, with all they started."""
     from meshpool_harness.ui import pty_term as PT

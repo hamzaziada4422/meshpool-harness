@@ -53,6 +53,23 @@ def test_a_chat_with_a_command_still_running_stays_open(monkeypatch):
     assert A._reap_once(900) == ["dev"]
 
 
+def test_a_chat_with_a_terminal_command_still_running_stays_open(monkeypatch, tmp_path):
+    """Without a pseudo-terminal the Terminal panel runs one command at a time; closing the chat ended it."""
+    from meshpool_harness.ui import workbench as W
+    monkeypatch.setattr(W, "check_root", lambda r: tmp_path)
+    monkeypatch.setattr(W, "TERMS", {})
+    t = W.term_run(str(tmp_path), f'"{sys.executable}" -c "import time; time.sleep(60)"', owner="dev")
+    try:
+        monkeypatch.setattr(A, "LIVE", {"dev": Fake(age=2000), "other": Fake(age=2000)})
+        assert A._reap_once(900) == ["other"] and "dev" in A.LIVE
+    finally:
+        W.term_stop(t["id"])
+    end = time.time() + 10
+    while W.TERMS[t["id"]]["rc"] is None and time.time() < end:
+        time.sleep(0.05)
+    assert A._reap_once(900) == ["dev"]
+
+
 def test_a_shorter_limit_still_holds(monkeypatch):
     s = {"old": Fake(age=130), "fresh": Fake(age=10)}
     monkeypatch.setattr(A, "LIVE", dict(s))
