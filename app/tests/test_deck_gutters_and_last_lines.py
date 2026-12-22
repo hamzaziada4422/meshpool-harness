@@ -262,3 +262,31 @@ def test_a_word_with_a_hyphen_is_not_cut_at_the_end_of_a_block(page, text, wide)
                                                                  next(b for b in last_line.blocks(page) if b[0].name == "Action1")[3])]
     assert lines()[0].endswith("-") and _found(page, "S16_last")
     assert last_line.settle(page) == 1 and not lines()[0].endswith("-") and not _found(page, "S16_last")
+
+
+# ------------------------------------------------------------------ a deck written by a live model, redrawn
+def _at(sl, name):
+    sh = next(sh for sh in sl.shapes if re.fullmatch(name, sh.name))
+    return sh.left / IN, sh.top / IN, sh.width / IN, sh.height / IN
+
+
+PAIR = {"archetype": "grid", "title": "Mix and cost, not volume, lifted profit by 19% from the first quarter to the last", "layout": "halves",
+        "subtitle": "Gross profit and units, first quarter against last",
+        "parts": [{"type": "chart", "heading": "Gross profit, $", "chart": {
+            "kind": "column", "categories": ["Q1 2026", "Q4 2026"], "series": [{"name": "Profit", "values": [87900, 104700]}],
+            "delta": {"from": "Q1 2026", "to": "Q4 2026", "label": "+19%"}, "descriptors": ["Opening quarter", "Closing quarter"]}},
+            {"type": "chart", "heading": "Units sold by product", "chart": {
+                "kind": "stacked_column", "categories": ["Q1 2026", "Q4 2026"], "series": [
+                    {"name": "Basic", "values": [1190, 1020]}, {"name": "Plus", "values": [1300, 1500]}],
+                "delta": {"from": "Q1 2026", "to": "Q4 2026", "label": "+1%"}, "descriptors": ["Opening quarter", "Closing quarter"]}}],
+        "takeaway": {"text": "**What it means:** a slip in the supply of Plus now outweighs any recovery of Basic"},
+        "bullets": [{"text": "**Mix, not volume:** Plus rose while Basic fell and the total barely moved"}],
+        "footnotes": ["Units were flat over the year.", "Cost per unit fell in Plus.", "Full year figures are not audited."]}
+
+
+def test_a_low_stacked_chart_names_its_series_beside_the_last_stack(tmp_path):
+    prs, _ = _build(tmp_path, PAIR)
+    sl = prs.slides[0]
+    basic, plus = _at(sl, "ov_SeriesName1"), _at(sl, "ov_SeriesName2")
+    chart = next(sh for sh in sl.shapes if sh.name == "Chart2").chart
+    assert not chart.has_legend and plus[1] + plus[3] <= basic[1] + 0.05 and basic[0] == plus[0]

@@ -83,6 +83,7 @@ DIFF_PT = 1.0              # difference arrow weight
 CAGR_ABOVE = 0.146         # the CAGR arrow starts and ends this far above the value labels
 RUN_ABOVE = 0.30           # a difference run sits this far above the highest label it spans (think-cell 0.21)
 END_STEP = 0.13            # arrows that end on one label sit side by side, this far apart
+BESIDE_H = 2.7             # a stacked chart lower than this names its series beside the last stack, not in a legend
 LEG_CLEAR = 0.12           # a leg (and its head) ends this far above the label it points at: think-cell uses 0.04,
 # but a review here read a head 0.08 in over the label as touching it (visual_check keeps heads 0.1 in away)
 LABEL_CLEAR = 0.10         # a pill or a label keeps this far from any value label (visual_check.BRACKET_CLEAR)
@@ -1349,6 +1350,10 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     # 0.0.41: a legend on top for a chart in a row of peers, so its axis sits on the same line as theirs (under the
     # plot it lifted the baseline 0.36in above its neighbours' in a 2x2)
     leg_top = 0.36 if show_legend and not horizontal and c.get("legend_pos") == "top" else 0.0
+    beside = bool(leg_top) and stacked and nser <= 4 and h < BESIDE_H and not c.get("segment_cagr") and all(
+        (_num(se["values"][-1]) or 0) > 0 for se in series if se["values"])
+    if beside:                                            # a low chart: the legend took a sixth of its height, so each
+        leg_top, show_legend = 0.0, False                 # name stands beside its part of the last stack instead
     bottom = (0.0 if horizontal else cat_lines * _lh(lsize) + 0.12) + (0.36 if show_legend and not leg_top else 0.0)
     frows = figure_rows(c, cats) if not horizontal else []    # 0.0.42: rows of figures under the categories
     left_ = 0.0
@@ -1431,6 +1436,8 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     right_ = 0.0
     if kind in AREAS:                                     # the last period's values stand right of the plot
         right_ = max(_txt_w(fmt_num(v, dec, usfx), lsize, True) for v in allv) + 0.2
+    if beside:
+        right_ = max(_txt_w(str(se.get("name", "")), lsize) for se in series) + 0.12
     if seg:                                               # the growth of each segment stands right of the last stack
         right_ = max(right_, max(_txt_w(t_, lsize, True) for t_ in [seg["head"], seg["period"]] + seg["labels"])
                      + 0.3)
@@ -1542,6 +1549,8 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
         _series_labels(s, i, kind, G, series, {"dark": TC.ACCENT_5, "light": TC.TEXT_2}.get(series[i].get("label_ink") or c.get("label_ink"), col),
                        lsize, dec, usfx, fmt, hl)   # label_ink: a re-layout flips the label colour on a fill that hid it
     _draw_plan(ctx, sl, n, c, G, P, lsize)
+    if beside:
+        _names_beside(sl, G, series, lsize)
     if frows:
         _draw_figure_rows(ctx, sl, n, c, G, frows, lsize, cat_lines, left_)
     if seg:
@@ -1551,6 +1560,18 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     R._alt(gf, c.get("alt") or f"{kind.replace('_', ' ')} chart of "
            f"{', '.join(str(se.get('name', '')) for se in series)} ({c.get('unit', '')})")
     return gf
+
+
+def _names_beside(sl, G: Grid, series, size) -> None:
+    """Each series' name right of its part of the last stack, never closer than a line to the name under it."""
+    lo, floor, j = 0.0, G.base + 1.0, len(G.cols) - 1
+    x = G.u(j) + G.bw / 2 + 0.1
+    for i, se in enumerate(series):
+        v = _num(se["values"][j]) or 0.0
+        cy = min(G.base - (G.vshare((lo + v / 2) / (sum(q or 0.0 for q in G.cols[j]) or 1.0)) if G.pct else G.v(lo + v / 2)), floor - _lh(size))
+        lo, floor = lo + v, cy
+        R._write(R._box(sl, x, cy - _lh(size) / 2 - 0.01, G.x + G.w - x, _lh(size) + 0.02, f"ov_SeriesName{i + 1}", MSO_ANCHOR.MIDDLE),
+                 [{"text": str(se.get("name", "")), "size": size, "numbers": False}])
 
 
 def _light_area(s, col) -> None:
