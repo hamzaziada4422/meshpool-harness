@@ -11,10 +11,10 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 
 **New in 0.0.52**
 - **Opening Permissions no longer freezes the app on a Mac.** The page used to make macOS ask for your Desktop, Documents and Downloads folders and then wait for the answer. It now opens at once and shows what macOS answered last time. macOS asks only when you press Allow.
-- **A finished deck is no longer reported as missing.** When a reply mentioned a draft name on the way, the chat could say "No slide file was made" right above the finished deck. meshpool now checks the files it delivered. If a file really is missing, it still says so.
+- **A finished deck is no longer reported as missing.** When a reply mentioned a draft name on the way, the chat could say "No slide file was made" right above the finished deck. meshpool now checks the files it delivered, and still tells you when a file it said it saved is not there.
 - **A chat keeps its thread after the first message.** The note that an earlier session could not be reopened appeared on new chats where nothing was wrong. The chat now carries on in the same session, and the note shows only when reopening failed.
-- **A deck or workbook job always ends with a file or a reason.** If LibreOffice stops while a file is being built, meshpool tries once more in a fresh LibreOffice. If that fails too, the chat says what happened.
-- **Long sessions use much less memory.** meshpool now gives memory back to the computer when it is done with it, and keeps fewer unused chats loaded. A chat you come back to opens as before.
+- **A deck or workbook job ends with a file or a reason.** If LibreOffice stops while a file is being built, meshpool tries once more in a fresh LibreOffice. If that fails too, the chat says what happened. If you close meshpool during a build, it goes on from its finished steps at the next start, or tells you it could not finish.
+- **Long sessions use much less memory.** meshpool now gives memory back to the computer when it is done with it, keeps fewer unused chats loaded, and no longer reads every chat again after each reply. A chat you come back to opens as before.
 - **Your place in a chat is kept.** Scroll up in a long chat, open another page or chat, and come back to the same message. A chat you left at the end still opens at the latest message.
 - **Sign-in is in Arabic when the app is.** The first screen, the sign-in button and its messages now follow the language you chose.
 - **Costs are clearer.** Replies from Codex, OpenCode and the other agents show what they cost when the model's price is known, and Usage says why a call has no price. The total under the message box and the one in Usage now agree.
