@@ -37,8 +37,8 @@ def _icon(sh) -> bool:
 
 
 def _content(sh) -> bool:
-    """Something a reader reads or looks at: words, a chart, a table, a picture, an icon, a group."""
-    return bool(_text(sh)) or sh.shape_type in (3, 6, 13, 19) or _icon(sh) or bool(getattr(sh, "has_chart", False)) or \
+    """Something a reader reads or looks at: words, a chart, a table, a picture, an icon, a score's ball, a group."""
+    return bool(_text(sh)) or re.match(r"ov_Hv\d", sh.name or "") is not None or sh.shape_type in (3, 6, 13, 19) or _icon(sh) or bool(getattr(sh, "has_chart", False)) or \
         bool(getattr(sh, "has_table", False))
 
 
