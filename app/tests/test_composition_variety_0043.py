@@ -3,7 +3,7 @@ insights was one template (charts left, a tinted panel of figures and icon insig
 of icon cards repeated those cards. Now the deck rotates the insight pages through the panel, the band (figure strip,
 charts across the page, takeaways in columns under them) and the notes (an open commentary column, the charts beside
 it), never one composition twice in a row; a second panel swaps sides; and a process after icon cards is phases
-(chevrons over open columns)."""
+(an arrow per step with its date and figure, over its name and points)."""
 import json
 import sys
 import warnings
@@ -153,14 +153,15 @@ PROCESS = {"archetype": "grid", "layout": "full", "source": SRC,
 def test_a_process_after_icon_cards_is_phases(tmp_path):
     _out, prs = _render(tmp_path, [COVER, PILLARS, PROCESS])
     sl = prs.slides[2]
-    chevrons = [sh for sh in sl.shapes if (sh.name or "").startswith("ov_Phase1_") and sh.name[-1].isdigit()
-                and "Figure" not in sh.name and "Body" not in sh.name and "Divider" not in sh.name]
-    assert len(chevrons) == 4
-    assert len({round(c.top / EMU, 2) for c in chevrons}) == 1
-    assert "Qualify" in chevrons[0].text_frame.text and "Q1 2027" in chevrons[0].text_frame.text
-    figs = [f for f in _named(sl, "Figure") if f.name.startswith("ov_role_numeral_")]
-    assert [f.text_frame.text for f in sorted(figs, key=lambda f: f.left)] == ["40", "6", "4", "3"]
-    assert min(f.top for f in figs) > chevrons[0].top + chevrons[0].height
+    heads = sorted((sh for sh in _named(sl, "Figure") if sh.name.startswith("ov_role_numeral_")), key=lambda f: f.left)
+    names = sorted((sh for sh in _named(sl, "Band") if sh.name[-1].isdigit()), key=lambda f: f.left)
+    assert len(heads) == len(names) == 4
+    assert len({round(c.top / EMU, 2) for c in heads}) == 1 and len({round(c.top / EMU, 2) for c in names}) == 1
+    for j, (st, head, name) in enumerate(zip(STEPS, heads, names)):     # an arrow with the date and the figure, the name
+        assert head.text_frame.text.split("\n") == [f"{j + 1:02d}  |  {st['when']}", st["figure"]["value"], st["figure"]["label"]]
+        assert name.text_frame.text.split("\n") == [st["title"], *st["bullets"]]              # and the points under it
+        assert head.left == name.left and abs(name.top - head.top - head.height) < 0.02 * EMU
+        assert "prst=\"homePlate\"" in head._element.xml                                      # each points to the next
     assert not _named(sl, "ov_Icon_") and not _named(sl, "Card")                      # no icon cards again
     text = " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame)
     assert "Second" in text and "Gate before scaling" in text
