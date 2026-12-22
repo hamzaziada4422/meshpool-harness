@@ -527,12 +527,15 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 .statgrid+table th,.utable th{text-align:left}
 
 /* in-app dialogs and the folder browser */
-.dlg{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--shadow);width:min(420px,100%);padding:20px}
+.dlg{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--shadow);width:min(420px,100%);max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px);overflow:auto;padding:20px}
 .dlg h3{margin:0 0 8px;font-size:var(--fs-l);font-weight:600}
 .dlg p{margin:0 0 12px;color:var(--ink-2);font-size:var(--fs-s);line-height:1.5}
-.dlg input{width:100%;border:1px solid var(--line-3);border-radius:var(--r-s);padding:8px 12px;background:var(--surface);color:var(--ink);outline:none;margin-bottom:16px}
+.dlg input:where(:not([type=checkbox],[type=radio])){width:100%;border:1px solid var(--line-3);border-radius:var(--r-s);padding:8px 12px;background:var(--surface);color:var(--ink);outline:none;margin-bottom:16px}
 .dlg input:focus{border-color:var(--focus)}
 .dlg .row{display:flex;justify-content:flex-end;gap:8px;align-items:center}
+/* a window taller than the screen scrolls; its buttons stay at the bottom edge, always in reach */
+.dlg>.row:last-child{position:sticky;bottom:-20px;margin-bottom:-20px;padding-bottom:20px;background:var(--surface)}
+.dlg .switchrow{margin:0 0 16px}.dlg .switchrow input{flex:none;margin:0}
 .dlg.fb{width:min(520px,92vw)}
 .fbpath{font:var(--fs-s) var(--mono);color:var(--ink-2);background:var(--fill);border-radius:var(--r-s);padding:8px 12px;margin:8px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fbcrumbs{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin:8px 0;font-size:var(--fs-s)}

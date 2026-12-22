@@ -68,3 +68,34 @@ def test_a_typed_draft_takes_its_own_direction(page):
     page.fill("#input", "")
 
 
+@pytest.mark.parametrize("size", SIZES)
+def test_the_task_window_can_be_finished_on_a_small_screen(page, size):
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    page.evaluate("() => { taskDialog(); }")
+    page.wait_for_selector("#tkName")
+    d, row = _box(page, ".dlg"), _box(page, ".dlg .row")
+    assert d["t"] >= 0 and d["b"] <= size[1] and row["b"] <= size[1], (d, row)
+    page.mouse.move(size[0] / 2, size[1] / 2)
+    page.mouse.wheel(0, 900)                                             # the wheel reaches the last field
+    page.wait_for_timeout(200)
+    c, row = _box(page, "#tkChange"), _box(page, ".dlg .row")
+    assert c["b"] <= row["t"] and row["b"] <= size[1], (c, row)
+    page.click(".dlg [data-a='0']")                                      # and the buttons are under the pointer
+    assert not page.query_selector(".dlg")
+
+
+def test_a_check_box_sits_beside_its_label(page):
+    page.evaluate("() => { taskDialog(); }")
+    c = _box(page, "#tkChange")
+    assert c["w"] <= 20, c
+    gap = page.evaluate("""() => { const l = $('#tkChange').closest('label'), g = document.createRange(); g.selectNode(l.lastChild);
+        const t = g.getBoundingClientRect(), b = $('#tkChange').getBoundingClientRect(); return document.dir === 'rtl' ? b.left - t.right : t.left - b.right; }""")
+    assert 0 <= gap <= 16, gap
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_a_long_question_keeps_its_buttons_on_screen(page, size):
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    page.evaluate("() => { ask({title: 'Delete these files?', text: 'One line of text. '.repeat(120), ok: 'Delete', cancel: 'Keep'}); }")
+    d, row = _box(page, ".dlg"), _box(page, ".dlg .row")
+    assert d["t"] >= 0 and d["b"] <= size[1] and row["b"] <= size[1], (d, row)
