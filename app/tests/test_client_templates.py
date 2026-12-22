@@ -151,3 +151,9 @@ def test_the_company_name_and_footer_are_whole_and_never_a_page_number():
     assert read("\u2039#\u203a") == (None, None)
     assert read("Northwind Meridian  |  Confidential")[0] == "Northwind Meridian"
     assert read("\u0634\u0631\u0643\u0629 \u0627\u0644\u0646\u064a\u0644 | 2026")[0] == "\u0634\u0631\u0643\u0629 \u0627\u0644\u0646\u064a\u0644"
+
+
+def test_titles_are_the_message_alone_as_in_the_clients_own_decks(made):
+    for key in ("northwind", "corvo"):                       # a template with no line over the title, and one with it
+        titles = [sl.shapes.title.text_frame.text for sl in Presentation(str(made(key)[2])).slides if sl.shapes.title is not None]
+        assert any(t.startswith("The South is the only region") for t in titles) and not any("|" in t for t in titles), titles

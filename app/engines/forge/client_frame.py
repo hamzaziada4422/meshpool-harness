@@ -469,15 +469,12 @@ def _inset(sh) -> float:
 
 
 def title_text(s: dict) -> str:
-    """The page's title as this template shows it: the topic is said only where it leaves the message whole."""
+    """The page's title as this template shows it: the message. "Topic | message" is meshpool's own grammar, not the client's;
+    their page says its topic in the line over the title, where it has one."""
     from . import house as HS
     title = re.sub(r"\*\*|\^\w+", "", str(s.get("title") or "")).strip()
-    f = NOW["frame"]
-    topic, _sep, msg = HS.split_topic(title) if s.get("topic") else ("", "", title)
-    if topic and topic.lower() == str(s["topic"]).strip().lower():
-        if f["crumb"] is not None or _wraps(title, f["title"][2] - f["title"][0] - 0.2, f["title_pt"], f["title_bold"]) > 2:
-            return msg
-    return title
+    topic, sep, msg = HS.split_topic(title)
+    return msg if topic and (sep == "|" or topic.lower() == str(s.get("topic") or "").strip().lower()) else title
 
 
 def plan_titles(slides: list) -> None:
