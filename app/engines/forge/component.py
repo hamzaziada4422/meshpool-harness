@@ -2361,7 +2361,7 @@ def _fallback_dict(s, why: str) -> dict:
             and fb.get("archetype") not in R.DIVIDERS):
         fb = _plain_fallback(s)
     fb = dict(fb)
-    for key in ("title", "subtitle", "source", "footnotes", "node", "id", "section", "density", "title_prov"):
+    for key in ("title", "subtitle", "source", "footnotes", "node", "id", "section", "density", "title_prov", "_section", "tracker", "topic"):
         if s.get(key) is not None and fb.get(key) is None:
             fb[key] = s[key]
     fb = R.normalize(fb)
@@ -2454,11 +2454,19 @@ def below_band(lead: str, bullets: list, w: float, h: float) -> float:
     return min(0.4 * h, max(0.8, R._need(bl, w - 0.3) + 0.25))
 
 
+def _own(item: str) -> bool:
+    """A layout from the user's own or the firm's library: always kept, it is what they asked decks to look like."""
+    from .library import _in
+    return not _in(kb.builtin_root(), item)
+
+
 def a_library(ctx, s, sl, n):
     """A library layout drawn as native shapes in the body, with the takeaway and bullets in the right third."""
     item = (s.get("item") or "").strip() if isinstance(s.get("item"), str) else ""
     if not kb.available():
         return _draw_fallback(ctx, s, sl, n, "the slide library is off")
+    if getattr(ctx, "variant", 0) and s.get("fallback") and not _own(item):   # a built-in layout that leaves the page
+        return _draw_fallback(ctx, s, sl, n, "the built-in layout broke a spacing rule")    # uneven: drawn natively
     info = analyse(item) if item else {"ok": False, "reason": "no item was named", "slots": []}
     if not info["ok"]:
         return _draw_fallback(ctx, s, sl, n, info["reason"])

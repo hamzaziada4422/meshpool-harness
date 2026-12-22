@@ -420,6 +420,8 @@ def _loop(ctx, sl, n, steps, titles, bodies, box, hl, center, surf, i, s) -> boo
     step = _grow_step(blks, iw, 0.8 * room, up=8)
     boxes = {}
     for r_, row in enumerate(rows):
+        tall = max(R._need(_scaled(blks[j], step), cw[r_] - 0.56) for j in row)
+        lead = max(0.18, (ch - tall - (ic + 0.12 if ic else 0)) / 2)       # icons and names level along a row
         for c, j in enumerate(row):
             on = hl == j
             bx, by = x + c * (cw[r_] + LOOP_GAP), y + r_ * (ch + LOOP_GAP)
@@ -429,8 +431,6 @@ def _loop(ctx, sl, n, steps, titles, bodies, box, hl, center, surf, i, s) -> boo
             b2[0].update(color=TC.BACKGROUND_1 if on else TC.TEXT_2, numbers=False)
             if len(b2) > 1:
                 b2[1].update(color=TC.BACKGROUND_1 if on else TC.TEXT_1, prov=steps[j].get("prov"))
-            need = R._need(b2, cw[r_] - 0.56)
-            lead = max(0.18, (ch - need - (ic + 0.12 if ic else 0)) / 2)
             fit_box(ctx, sl, n, s, shp, b2, cw[r_], ch, f"step {j + 1} of part {i}", MSO_ANCHOR.TOP,
                     (0.28, lead + (ic + 0.12 if ic else 0), 0.28, 0.05))
             if icons:

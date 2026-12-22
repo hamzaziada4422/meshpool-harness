@@ -265,8 +265,18 @@ def _top_findings(panels) -> list[dict]:
 def _title_box(sl):
     for sh in sl.shapes:
         if sh.is_placeholder and sh.placeholder_format.type in (1, 3) and sh.has_text_frame:   # title, centre title
-            return round(sh.top / 914400, 2), round((sh.top + sh.height) / 914400, 2)
+            box = next((b for b in _own_and_inherited(sl, sh) if b.top is not None and b.height is not None), None)
+            return box and (round(box.top / 914400, 2), round((box.top + box.height) / 914400, 2))
     return None
+
+
+def _own_and_inherited(sl, sh) -> list:
+    """The placeholder and the ones it takes its position from: in a deck made elsewhere the title often has none of its
+    own, and its layout's may have none either."""
+    out, titles = [sh], (1, 3)
+    for up in (sl.slide_layout, sl.slide_layout.slide_master):
+        out += [p for p in up.placeholders if p.placeholder_format.type in titles]
+    return out
 
 
 def audit(path: str, archetypes: list | None = None) -> list[dict]:

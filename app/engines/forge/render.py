@@ -313,45 +313,50 @@ OPEN_BOX = re.compile(r"^(?:Card\d|Callout\d|ov_RowBand|ov_Panel|ov_StatementPan
 def _open_boxes(prs) -> None:
     """Every background box filled with the light theme grey (bg2) loses its fill and border."""
     for sl in prs.slides:
-        for el in sl.shapes._spTree.iter(qn("p:sp")):
-            nv = el.find(".//" + qn("p:cNvPr"))
-            if nv is None or not OPEN_BOX.match(nv.get("name") or ""):
-                continue
-            sppr = el.find(qn("p:spPr"))
-            sf = sppr.find(qn("a:solidFill")) if sppr is not None else None
-            clr = sf.find(qn("a:schemeClr")) if sf is not None else None
-            if clr is None or clr.get("val") not in ("bg2", "lt2", "bg1", "lt1"):
-                continue                                    # a light box (grey, or white with a border)
-            sppr.replace(sf, sppr.makeelement(qn("a:noFill"), {}))
-            bp = el.find(".//" + qn("a:bodyPr"))            # 0.0.40 spacing S5: with no box drawn, the box's inner
-            if bp is not None and not (nv.get("name") or "").startswith("ov_PointCard"):   # padding only pushed
-                for k_ in ("lIns", "rIns"):                 # its text off the column edge the table and the chart
-                    v_ = int(bp.get(k_) or 91440)           # beside it align to (the takeaway under a table sat
-                    if 0 < v_ <= int(0.3 * 914400):         # 0.18 in in from the table's left rule)
-                        bp.set(k_, "0")
-                if (nv.get("name") or "").startswith("ov_PanelCol"):       # columns side by side keep a gap between their words
-                    bp.set("rIns", str(int(0.27 * 914400)))
-            ln = sppr.find(qn("a:ln"))
-            if ln is not None:
-                for c in list(ln):
-                    if c.tag in (qn("a:solidFill"), qn("a:gradFill"), qn("a:pattFill")):
-                        ln.remove(c)
-                if ln.find(qn("a:noFill")) is None:
-                    ln.insert(0, ln.makeelement(qn("a:noFill"), {}))
-        # a column of point cards keeps its footprint as white space closed by a hairline under each point, so the
-        # column still runs to the foot of the body the way the grey cards did
-        cards = [sh for sh in sl.shapes if re.match(r"^ov_PointCard\d", sh.name or "")
-                 and sh.fill.type == MSO_FILL.BACKGROUND]
-        row = len({sh.top for sh in cards}) < len(cards)    # cards side by side: the rule heads each one, so it
-        drawn = [(Emu(r.left).inches, Emu(r.top).inches) for r in sl.shapes if re.match(r"^ov_PointRule\d", r.name or "")]
-        for sh in cards:                                    # parts the points from the exhibit above them
-            y = sh.top if row else sh.top + sh.height
-            yi, xi = Emu(y).inches, Emu(sh.left).inches
-            if any(abs(rx_ - xi) < 0.05 and (0 <= yi - ry_ <= 0.5 if row else 0 <= ry_ - yi <= 0.5)
-                   for rx_, ry_ in drawn):                  # the layout already parts these points: one line, not two
-                continue
-            _rule(sl, Emu(sh.left).inches, Emu(y).inches, Emu(sh.width).inches,
-                  name=f"PointRule{sh.name[len('ov_PointCard'):]}")
+        _open_page(sl)
+
+
+def _open_page(sl) -> None:
+    """_open_boxes for one page: also done as soon as it is drawn, so its space is judged as a reader sees it."""
+    for el in sl.shapes._spTree.iter(qn("p:sp")):
+        nv = el.find(".//" + qn("p:cNvPr"))
+        if nv is None or not OPEN_BOX.match(nv.get("name") or ""):
+            continue
+        sppr = el.find(qn("p:spPr"))
+        sf = sppr.find(qn("a:solidFill")) if sppr is not None else None
+        clr = sf.find(qn("a:schemeClr")) if sf is not None else None
+        if clr is None or clr.get("val") not in ("bg2", "lt2", "bg1", "lt1"):
+            continue                                    # a light box (grey, or white with a border)
+        sppr.replace(sf, sppr.makeelement(qn("a:noFill"), {}))
+        bp = el.find(".//" + qn("a:bodyPr"))            # 0.0.40 spacing S5: with no box drawn, the box's inner
+        if bp is not None and not (nv.get("name") or "").startswith("ov_PointCard"):   # padding only pushed
+            for k_ in ("lIns", "rIns"):                 # its text off the column edge the table and the chart
+                v_ = int(bp.get(k_) or 91440)           # beside it align to (the takeaway under a table sat
+                if 0 < v_ <= int(0.3 * 914400):         # 0.18 in in from the table's left rule)
+                    bp.set(k_, "0")
+            if (nv.get("name") or "").startswith("ov_PanelCol"):       # columns side by side keep a gap between their words
+                bp.set("rIns", str(int(0.27 * 914400)))
+        ln = sppr.find(qn("a:ln"))
+        if ln is not None:
+            for c in list(ln):
+                if c.tag in (qn("a:solidFill"), qn("a:gradFill"), qn("a:pattFill")):
+                    ln.remove(c)
+            if ln.find(qn("a:noFill")) is None:
+                ln.insert(0, ln.makeelement(qn("a:noFill"), {}))
+    # a column of point cards keeps its footprint as white space closed by a hairline under each point, so the
+    # column still runs to the foot of the body the way the grey cards did
+    cards = [sh for sh in sl.shapes if re.match(r"^ov_PointCard\d", sh.name or "")
+             and sh.fill.type == MSO_FILL.BACKGROUND]
+    row = len({sh.top for sh in cards}) < len(cards)    # cards side by side: the rule heads each one, so it
+    drawn = [(Emu(r.left).inches, Emu(r.top).inches) for r in sl.shapes if re.match(r"^(?:ov_)?PointRule\d", r.name or "")]
+    for sh in cards:                                    # parts the points from the exhibit above them
+        y = sh.top if row else sh.top + sh.height
+        yi, xi = Emu(y).inches, Emu(sh.left).inches
+        if any(abs(rx_ - xi) < 0.05 and (0 <= yi - ry_ <= 0.5 if row else 0 <= ry_ - yi <= 0.5)
+               for rx_, ry_ in drawn):                  # the layout already parts these points: one line, not two
+            continue
+        _rule(sl, Emu(sh.left).inches, Emu(y).inches, Emu(sh.width).inches,
+              name=f"PointRule{sh.name[len('ov_PointCard'):]}")
 
 
 def _no_line_shadows(prs) -> None:
@@ -1363,6 +1368,7 @@ class Ctx:
         self.last_side = -9          # last slide whose chart had its text in a side panel (composition variety)
         self.last_arg = (-9, "")      # last text-led slide and its form (columns or rows): neighbours never share one
         self.insight_forms = []       # the compositions of the deck's chart-and-insights pages so far (0.0.43 variety)
+        self.variant = 0              # 1 while a page that broke a spacing rule is drawn another way (respace.best_page)
         self.card_pages = []          # slides drawn as full-height icon cards (pillars): a process after one is phases
         self.drawn = {}              # slide number -> the chart kinds really drawn (the visualization graph learns from it)
         self.pages = []               # (page, section) of every page drawn: the agenda's page ranges (chrome.py)
@@ -5126,7 +5132,8 @@ def a_challenge_matrix(ctx, s, sl, n):
     rows_ = [dict(r, label=re.sub(r"^(\*\*)?\s*\d{1,2}[.)]?\s+", r"\1", str(r.get("label") or "")))
              for r in s.get("rows") or [] if isinstance(r, dict)]   # the rows are numbered: "1 Price" said it twice
     s = dict(s, rows=rows_)
-    if s.get("_form") == "columns" and 2 <= len(rows_) <= 4:
+    whole = all(len(c.get("bullets") or []) <= 1 for r in rows_ for c in (r.get("cells") or [])[:2] if isinstance(c, dict))
+    if s.get("_form") == "columns" and 2 <= len(rows_) <= 4 and whole and not ctx.variant:   # a column takes one line
         heads = [h for h in (s.get("columns") or [])[1:3]] + ["", ""]
         items = []
         for r in rows_:
@@ -5338,6 +5345,10 @@ def a_exhibit_argument(ctx, s, sl, n):
     if not (POINTS["on"] and fits_points and
             draw_points(ctx, s, sl, n, rx, pt_y, rw, cy - 0.15 - (pt_y), s.get("blocks"))):
         _shape_text(panel, blocks, ctx, n, (rx, pt_y, rw, space - 0.13))   # the argument lives in the panel
+    elif cb:                                           # the so-what starts under the last point and ends with the
+        low = max((sh.top + sh.height) / 914400 for sh in sl.shapes if (sh.name or "").startswith(("ov_PointCard", "PointRule")))
+        up = max(0.0, cy - low - 0.4)                  # chart: points that end early left an inch between the two
+        cy, ch = cy - min(up, ch), ch + min(up, ch)
     if cb:
         aw_ = max(0.35, rx - split + 0.03)               # the arrow lives in the gutter: never over the chart's labels
         if sowhat_dark(ctx):
@@ -5959,11 +5970,12 @@ def a_chart_takeaway(ctx, s, sl, n):
         _panel(ctx, s, sl, n, bx, BODY_Y, bw, body_h, [], blocks_)
         return
     # band under a full-width chart: the takeaway on the left, the bullets beside it in one or two columns
-    lx, lw = LEFT + PANEL_PAD, span(0, 3)[1] - PANEL_PAD
+    slim = _need([dict(b, size=T["head"] + 1) for b in lead], span(0, 2)[1] - PANEL_PAD) <= 0.75   # a short takeaway
+    lx, lw = LEFT + PANEL_PAD, span(0, 2 if slim else 3)[1] - PANEL_PAD       # leaves the lines beside it more width
     if not bl:                                          # the takeaway alone: it runs the band's width, never
         lw = RIGHT - LEFT - 2 * PANEL_PAD               # wrapped in a third of it beside an empty two thirds
     cols = [bl] if len(bl) < 3 else [bl[: (len(bl) + 1) // 2], bl[(len(bl) + 1) // 2:]]
-    cx0 = colx(4)
+    cx0 = colx(3 if slim else 4)
     cw = (RIGHT - PANEL_PAD - cx0 - GUT * (len(cols) - 1)) / len(cols)
     lead = [dict(b, size=T["head"] + 1) for b in lead]
     for b in bl:
@@ -7371,16 +7383,16 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         if notes_:                                         # notes taller than the band the body leaves them (three
             BODY_B = min(BODY_B, FOOT_RULE_Y - 0.08 - _notes_h(notes_))   # notes, one per line): the body ends
         try:                                               # higher on this slide, the notes never run together
-            if spec:
-                if not _designed(ctx, s, sl, n, spec, mode, arch):
+            def draw():
+                if not (spec and _designed(ctx, s, sl, n, spec, mode, arch)):
                     fn(ctx, s, sl, n)
-            else:
-                fn(ctx, s, sl, n)
-            _one_icon_source(sl)                           # library icons only where every icon of the slide is one
+                _one_icon_source(sl)                       # library icons only where every icon of the slide is one
+            if arch in DIVIDERS or arch in SP.EXEMPT or arch == "executive_summary":
+                draw()
+            else:                                          # composed, audited, and composed another way when a rule breaks
+                from .respace import best_page
+                best_page(ctx, s, sl, draw, BODY_Y, BODY_B)
             if arch not in DIVIDERS:
-                if arch not in ("agenda", "executive_summary"):
-                    from .respace import respace
-                    respace(sl, BODY_Y, BODY_B)            # loose rows close up, the page's room goes into its blocks
                 if notes_ and BODY_B < body_b0 and getattr(ctx, "notes_top", None) is None:
                     ctx.notes_top = FOOT_RULE_Y - 0.03 - _notes_h(notes_)
                 _footer(ctx, s, sl, n)
@@ -7461,7 +7473,8 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
 def _labels_over_lines(shapes, order: list) -> list:
     """A label drawn over a line stays over it: a pill on a difference run or a CAGR arrow starts above the line it
     sits on, so the sort by top put it under the line and LibreOffice struck "+25%" through (p3 battery). Each
-    shape with text moves to just after the last line drawn before it that it overlaps."""
+    shape with text moves to just after the last line drawn before it that it overlaps. The same for anything drawn on
+    a filled field: words whose box starts a hair above their field were sorted under it, and the page lost them."""
     E = 9144                                               # 0.01 in
 
     def box(sh):
@@ -7469,20 +7482,26 @@ def _labels_over_lines(shapes, order: list) -> list:
             return None
         return sh.left / E, sh.top / E, (sh.left + sh.width) / E, (sh.top + sh.height) / E
 
+    def filled(sh):
+        pr = sh._element.find(qn("p:spPr"))
+        return pr is not None and any(pr.find(qn(f"a:{t}")) is not None for t in ("solidFill", "gradFill", "blipFill", "pattFill"))
+
     lib = [sh.name.startswith("ov_Lib") and min(sh.width or 0, sh.height or 0) for sh in shapes]
-    lines = [i for i, sh in enumerate(shapes) if sh._element.tag.endswith("}cxnSp") or 0 < lib[i] < 8 * E]   # (or a thin rail)
-    if not lines:
+    lines = {i for i, sh in enumerate(shapes) if sh._element.tag.endswith("}cxnSp") or 0 < lib[i] < 8 * E}   # (or a thin rail)
+    fields = {i for i, sh in enumerate(shapes) if i not in lines and filled(sh)}
+    if not lines and not fields:
         return order
     order = list(order)
     for j in reversed(range(len(shapes))):                 # last first: labels moved past one line keep their order
         sh = shapes[j]
-        if not (sh.has_text_frame and sh.text_frame.text.strip()) and not (lib[j] and j not in lines):   # a dot on a rail
-            continue
         b = box(sh)
         if b is None:
             continue
-        under = [i for i in lines if i < j and (lb := box(shapes[i])) is not None
+        text = sh.has_text_frame and sh.text_frame.text.strip() or lib[j] and j not in lines     # (or a dot on a rail)
+        under = [i for i in lines if text and i < j and (lb := box(shapes[i])) is not None
                  and lb[0] <= b[2] and b[0] <= lb[2] and lb[1] <= b[3] and b[1] <= lb[3]]
+        under += [i for i in fields if i < j and (lb := box(shapes[i])) is not None
+                  and lb[0] + 2 < b[2] and b[0] + 2 < lb[2] and lb[1] + 2 < b[3] and b[1] + 2 < lb[3]]
         if not under:
             continue
         last = max(order.index(i) for i in under)

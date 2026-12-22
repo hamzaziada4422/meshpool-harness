@@ -454,6 +454,11 @@ def p_badge_list(ctx, sl, n, part, box, look, i, s, card):
     x, y, w, h = box
     items = _bd_items(part, i, s)
     k = len(items)
+    if part.get("_alone") and 2 <= k <= 5 and w >= 9 and all(P._txt(it.get("text")) for it in items):
+        units = P.step_units(items)                          # a few points on a page of their own: full rows
+        plan = P.step_rows_plan(units, w, h)
+        if plan:
+            return P.draw_step_rows(ctx, sl, n, units, box, plan, name=f"Point{i}_")
     cols = _bd_cols(k, w, h)
     rows = -(-k // cols)
     cgap = 0.3
@@ -586,8 +591,8 @@ def p_benchmark_cards(ctx, sl, n, part, box, look, i, s, card):
     hdr = 0.42
     room = max(0, P.MAX_BUMP.get(R.DENSITY["mode"], 3) - int(part.get("_bump") or 0))
     z = 0
-    for step in range(min(room, 2), -1, -1):
-        if sum(_bm_need(part, w, step)) <= h - hdr - 0.08:
+    for step in range(min(room, 2) + 3, -1, -1):              # few words in tall rows: larger type
+        if sum(_bm_need(part, w, step)) <= (h - hdr - 0.08) * (0.6 if step > 2 else 1):
             z = step
             break
     heights, _ = _spread(_bm_need(part, w, z), h - hdr - 0.08)
@@ -599,23 +604,28 @@ def p_benchmark_cards(ctx, sl, n, part, box, look, i, s, card):
         _put(ctx, n, s, head, [{"text": P._txt(c.get("name")), "size": R.bump(12), "bold": True, "numbers": False,
                                 "color": WHITE, "align": PP_ALIGN.CENTER}], cw, hdr, f"the name of card {c_i + 1} of part {i}")
     ry = y + hdr + 0.08
+    if sum(heights) < h - hdr - 0.1:                        # the rows share the page to its foot
+        heights = [v + (h - hdr - 0.08 - sum(heights)) / len(heights) for v in heights]
+    mid = any(isinstance(c_, dict) and c_.get("value") for c in cards for c_ in c.get("cells") or [])
     for r_i, (rn, rh) in enumerate(zip(rows, heights)):
+        for c_i in range(k):                                # a light field for every answer, so a tall row is not a blank
+            P._shape(sl, MSO_SHAPE.RECTANGLE, x0 + c_i * (cw + cg), ry + 0.03, cw, rh - 0.06,
+                     f"ov_BenchField{i}_{c_i + 1}_{r_i + 1}", fill=TC.BACKGROUND_2)
         if lw:
-            lab = P._shape(sl, MSO_SHAPE.RECTANGLE, x, ry + 0.03, lw, rh - 0.06, f"ov_BenchLabel{i}_{r_i + 1}", fill=TC.BACKGROUND_2,
-                           line=BORDER, weight=0.5)
-            _put(ctx, n, s, lab, [{"text": rn, "size": R.bump(12), "bold": True, "numbers": False, "color": DARK,
+            lab = P._shape(sl, MSO_SHAPE.RECTANGLE, x, ry + 0.03, lw, rh - 0.06, f"ov_BenchRow{i}_{r_i + 1}", fill=DARK)   # the rows'
+            # names in the same dark cells as the cards' names: the table's frame reaches the foot of the page
+            _put(ctx, n, s, lab, [{"text": rn, "size": R.bump(12), "bold": True, "numbers": False, "color": WHITE,
                                    "align": PP_ALIGN.CENTER}], lw, rh - 0.06, f"the row name {r_i + 1} of part {i}")
         for c_i, c in enumerate(cards):
             cx = x0 + c_i * (cw + cg)
             cells = c.get("cells") or []
             cell = cells[r_i] if r_i < len(cells) else ""
             tb = _tbox(sl, cx, ry, cw, rh, f"ov_BenchCell{i}_{c_i + 1}_{r_i + 1}")
-            _put(ctx, n, s, tb, _bm_cell(cell, R.bump(12) + z), cw, rh, f"card {c_i + 1} row {r_i + 1} of part {i}",
+            words = _bm_cell(cell, R.bump(12) + z)
+            if mid:                                         # figures are centred: the words of the other rows line up
+                words = [dict(b, align=PP_ALIGN.CENTER) for b in words]
+            _put(ctx, n, s, tb, words, cw, rh, f"card {c_i + 1} row {r_i + 1} of part {i}",
                  MSO_ANCHOR.MIDDLE, (0.1, 0.04, 0.1, 0.04))
-        if r_i < len(rows) - 1:
-            for c_i in range(k):
-                cx = x0 + c_i * (cw + cg)
-                _line(sl, cx + 0.1, ry + rh, cx + cw - 0.1, ry + rh, BORDER, 0.5, True, f"ov_BenchRule{i}_{c_i + 1}_{r_i + 1}")
         ry += rh
 
 
@@ -689,6 +699,8 @@ def p_impact_flow(ctx, sl, n, part, box, look, i, s, card):
         if R._need(_fl_ev_blocks(ev, step), ew - 0.3) <= 0.8 * (eh - th - 0.2):
             z = step
             break
+    if horizontal is False:                                # the evidence stands on a field down to the arrow
+        R._fill(sl, ex, ey + th, ew, eh - th, TC.BACKGROUND_2, f"ov_ImpactField{i}")
     tb = _tbox(sl, ex, ey + th, ew, eh - th, f"ov_EvidenceText{i}")
     _put(ctx, n, s, tb, _fl_ev_blocks(ev, z), ew, eh - th, f"the evidence of part {i}", MSO_ANCHOR.MIDDLE,
          (0.15, 0.08, 0.15, 0.08))

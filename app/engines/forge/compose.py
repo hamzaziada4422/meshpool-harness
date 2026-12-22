@@ -280,6 +280,10 @@ def columns_h(items, mode, avail) -> float:
 def _columns(ctx, s, sl, n, items, mode, y, avail) -> float:
     """One column per item under its marker (figure, chevron or icon). Returns the height used."""
     k = len(items)
+    if getattr(ctx, "variant", 0) and mode != "process" and k <= 5 and not any(it.get("foot") for it in items):
+        used = _tall_rows(ctx, s, sl, n, items, y, avail)   # as columns the page broke a spacing rule: rows
+        if used:
+            return used
     cols = [R.span24(a, b) for a, b in _spans(k)]
     whens = [None] * k
     if mode == "process":                                 # a step bar carries each step's date (a row of bare
@@ -422,6 +426,58 @@ def _columns(ctx, s, sl, n, items, mode, y, avail) -> float:
         R._cut_note(s, dropped)
         R._write(R._box(sl, x, y + mark_h, w, body_h + 0.05, f"Column{j + 1}"), bl, ctx, n)
     return mark_h + body_h
+
+
+def _tall_rows(ctx, s, sl, n, items, y, avail) -> float:
+    """Two to five points as rows that share the whole height: the marker and the lead on the left, the detail on the
+    right in lines of a readable length, in two columns when there is much of it. 0 when they do not fit."""
+    k = len(items)
+    if k <= 3:               # few points: a dark block and a light band for each
+        from . import parts as P
+        units = P.step_units([{"title": it["lead"], "bullets": it["bullets"], "prov": it.get("prov")} for it in items])
+        plan = P.step_rows_plan(units, R.RIGHT - R.LEFT, avail) if max(len(it["bullets"]) for it in items) <= 4 else None
+        if plan:
+            P.draw_step_rows(ctx, sl, n, units, (R.LEFT, y, R.RIGHT - R.LEFT, avail), plan, name="Point", count=False)
+            return avail
+    rh = avail / k
+    icons = item_icons(items)
+    use_icons = k <= MAX_ICONS and all(icons)
+    lx, lw = R.span24(1, 8)
+    dx, dw = R.span24(9, 23)
+    dw -= 0.2
+    two = max(len(it["bullets"]) for it in items) >= 4
+    cw = (dw - R.GUT) / 2 if two else dw
+
+    def halves(it):
+        b = it["bullets"]
+        return [b[:(len(b) + 1) // 2], b[(len(b) + 1) // 2:]] if two else [b]
+
+    def detail(bs, z):
+        return [{"text": b["text"], "size": z, "bullet": len(bs) > 1 or two, "space_before": 5 if q else 0,
+                 "prov": b.get("prov")} for q, b in enumerate(bs)]
+    for z in (18, 17, 16, 15, 14, 13, 12):
+        lead = [[{"text": it["lead"], "size": z + 2, "bold": True, "numbers": False, "prov": it.get("prov")}] for it in items]
+        if all(R._need(ld, lw - 0.4) <= rh - 0.2 and all(R._need(detail(h, z), cw * 0.96) <= rh - 0.24 for h in halves(it) if h)
+               for ld, it in zip(lead, items)):
+            break
+    else:
+        return 0.0
+    for j, it in enumerate(items):
+        ry, d = y + j * rh, 0.5
+        R._fill(sl, R.LEFT, ry + 0.05, R.RIGHT - R.LEFT, rh - 0.1, TC.BACKGROUND_2, f"ov_ArgumentRow{j + 1}")
+        if use_icons:
+            R._icon(sl, icons[j], R.LEFT + 0.2, ry + (rh - d) / 2, d, plain(it["lead"])[:60])
+        else:
+            b = R._fill(sl, R.LEFT + 0.2, ry + (rh - d) / 2, d, d, TC.TEXT_2, f"ov_Badge{j + 1}", MSO_SHAPE.OVAL)
+            R._shape_text(b, [{"text": str(j + 1), "size": R.T["body"] + 2, "bold": True, "numbers": False,
+                               "color": TC.BACKGROUND_1, "align": PP_ALIGN.CENTER}], ctx, n,
+                          (R.LEFT + 0.2, ry + (rh - d) / 2, d, d), MSO_ANCHOR.MIDDLE)
+        R._write(R._box(sl, lx + 0.4, ry, lw - 0.4, rh, f"RowLead{j + 1}", MSO_ANCHOR.MIDDLE), lead[j], ctx, n)
+        for q, h in enumerate(halves(it)):
+            if h:
+                R._write(R._box(sl, dx + q * (cw + R.GUT), ry, cw, rh, f"RowDetail{j + 1}_{q + 1}", MSO_ANCHOR.MIDDLE),
+                         detail(h, z), ctx, n)
+    return avail
 
 
 def _rows(ctx, s, sl, n, items, y, avail) -> float:

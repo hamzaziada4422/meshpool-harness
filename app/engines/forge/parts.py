@@ -689,14 +689,9 @@ def p_stats(ctx, sl, n, part, box, look, i, s, card):
     items = raw[:6]
     if len(items) == 1 and part.get("_alone") and h >= 2.4:   # one figure is the page: it is drawn as large as one
         it = items[0]
-        val = [{"text": _plain(it.get("value", "")), "size": ONE_FIGURE, "bold": True, "heading": True, "numbers": False,
-                "color": TC.ACCENT_1, "line_spacing": 1.0, "prov": it.get("prov")}]
-        rest = [dict(b, size=b.get("size", R.bump(12)) + 10) for b in _stat_rest(it, R.bump(12))]
-        need = R._need(val, w) + R._need(rest, w)
-        if need <= 0.9 * h and R._need_w(val[0]["text"], ONE_FIGURE, True) <= 0.9 * w:
-            field = R._fill(sl, x, y, w, h, TC.BACKGROUND_2, f"ov_role_numeral_Stat{i}_1")   # a field the size of the
-            R._fill(sl, x, y, 0.07, h, TC.ACCENT_1, f"ov_StatRule{i}_1")                    # page holds it
-            _in_shape(field, val + rest, ctx, n, (0.6, 0.2, 0.4, 0.2), MSO_ANCHOR.MIDDLE)
+        val = _plain(it.get("value", ""))
+        rest = [dict(b, size=b.get("size", R.bump(12)) + 16) for b in _stat_rest(it, R.bump(12))]
+        if _statement(ctx, sl, n, box, val, rest, f"Stat{i}_1", it.get("prov")):
             return
     boxed = False                                         # figures as type, hairlines between them: no tiles
     P = stats_plan(items, w, boxed, h, up=int(part.get("_bump") or 0))
@@ -1089,7 +1084,7 @@ def _row_points(u, z):
              "color": TC.TEXT_1, "prov": b.get("prov") or u.get("prov")} for q, b in enumerate(u["bullets"])]
 
 
-def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step"):
+def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step", count=True):
     x, y, w, _h = box
     z, rh, lw, cols = plan["size"], plan["rh"], plan["lw"], plan["cols"]
     for j, u in enumerate(units):
@@ -1097,9 +1092,9 @@ def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step"):
         band = R._fill(sl, x + lw, cy, w - lw, rh, TC.BACKGROUND_2, f"ov_{name}Band{j + 1}")
         block = _shape(sl, MSO_SHAPE.RECTANGLE, x, cy, lw, rh, f"ov_{name}{j + 1}",
                        fill=TC.ACCENT_1 if hl == j else TC.TEXT_2)
-        num = f"{j + 1:02d}" + (f"  |  {u['when']}" if u.get("when") else "")
-        _in_shape(block, [{"text": num, "size": max(12, z - 4), "bold": True, "numbers": False, "color": TC.BACKGROUND_1},
-                          {"text": u["head"], "size": plan["head"], "bold": True, "numbers": False, "heading": True,
+        num = "  |  ".join(t for t in (f"{j + 1:02d}" if count else "", u.get("when")) if t)   # an order only for steps
+        _in_shape(block, ([{"text": num, "size": max(12, z - 4), "bold": True, "numbers": False, "color": TC.BACKGROUND_1}]
+                          if num else []) + [{"text": u["head"], "size": plan["head"], "bold": True, "numbers": False, "heading": True,
                            "color": TC.BACKGROUND_1, "prov": u.get("prov"), "space_before": 3}], ctx, n,
                   (0.24, 0.08, 0.2, 0.08), MSO_ANCHOR.MIDDLE)
         tx = x + lw + 0.3
@@ -1119,6 +1114,23 @@ def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step"):
         if u.get("foot"):
             R._write(R._box(sl, x + w - plan["ow"], cy, plan["ow"] - 0.2, rh, f"When{j + 1}", MSO_ANCHOR.MIDDLE),
                      [{"text": u["foot"], "size": min(z, 16), "bold": True, "numbers": False, "color": TC.TEXT_2}], ctx, n)
+
+
+def _statement(ctx, sl, n, box, big, words, name, prov=None) -> bool:
+    """A page that says one thing: what counts, as large as it goes, in a dark block a third of the page wide, and the
+    words on a light field beside it, both the full height of the body. False when either does not fit."""
+    x, y, w, h = box
+    lw = R.span24(0, 7)[1]
+    z = next((z for z in (ONE_FIGURE, 80, 66, 54, 44, 36) if R._need_w(big, z, True) <= lw - 0.4), None)
+    if z is None or not words or R._need(words, w - lw - 0.9) > 0.8 * h:
+        return False
+    block = R._fill(sl, x, y, lw, h, TC.TEXT_2, f"ov_role_numeral_{name}")
+    _in_shape(block, [{"text": big, "size": z, "bold": True, "heading": True, "numbers": False, "color": TC.BACKGROUND_1,
+                       "line_spacing": 1.0, "align": PP_ALIGN.CENTER, "prov": prov}], ctx, n, (0.15, 0.1, 0.15, 0.1),
+              MSO_ANCHOR.MIDDLE)
+    field = R._fill(sl, x + lw, y, w - lw, h, TC.BACKGROUND_2, f"ov_{name}Field")
+    _in_shape(field, words, ctx, n, (0.5, 0.1, 0.4, 0.1), MSO_ANCHOR.MIDDLE)
+    return True
 
 
 PHASE_H = 0.8          # the chevron row of a phases page (at least)
@@ -1271,7 +1283,14 @@ def p_process(ctx, sl, n, part, box, look, i, s, card):
         if cards is not None:
             cards.append(n)
         return draw_pillars(ctx, sl, n, s, units, box, steps=True, hl=hl, name=f"Step{i}_")
-    if k == 1 and part.get("_alone") and need(24) <= 0.6 * h:   # one step alone is a statement, not a list of one
+    if k == 1 and part.get("_alone") and w >= 9:           # one step alone is a statement, not a list of one
+        one = [{"text": _txt(steps[0].get("title")), "size": R.bump(12) + 20, "bold": True, "numbers": False,
+                "heading": True, "color": TC.TEXT_1, "prov": steps[0].get("prov")}]
+        if steps[0].get("text"):
+            one.append({"text": _txt(steps[0]["text"]), "size": R.bump(11) + 9, "space_before": 10, "prov": steps[0].get("prov")})
+        if _statement(ctx, sl, n, box, "1", one, f"Step{i}_1"):
+            return
+    if k == 1 and part.get("_alone") and need(24) <= 0.6 * h:
         ph = h
         panel = R._fill(sl, x, y, w, ph, TC.BACKGROUND_2, f"ov_Step{i}_1")
         R._fill(sl, x, y, 0.07, ph, TC.ACCENT_1, f"ov_StepRule{i}_1")
@@ -1499,7 +1518,8 @@ def _road_rows(ctx, sl, n, ms, hl, x, y, w, h, i, s) -> bool:
     characters to a line and ended half way down. False when the words need more height than their share."""
     k = len(ms)
     rh = h / k
-    dw, ax = 2.3, x + 2.65                                  # the dates' column, the line
+    dw = 2.3 if w >= 9 else 1.3
+    ax = x + dw + 0.35                                      # the dates' column, the line
     tx = ax + 0.45
     icons = _step_icons(sl, s, [{"icon": m.get("icon"), "title": m.get("label") or m.get("title"),
                                  "text": m.get("text")} for m in ms])
@@ -1548,7 +1568,7 @@ def _roadmap(ctx, sl, n, ms, hl, x, y, w, h, i, s):
     k = max(1, len(ms))
     if k >= 4 and h >= 3.0 and not any(m.get("text") or m.get("bullets") for m in ms):
         return _dates_both_sides(ctx, sl, n, ms, hl, x, y, w, h, i, s)
-    if 2 <= k <= 5 and w >= 9 and h >= 3.6 and _road_rows(ctx, sl, n, ms, hl, x, y, w, h, i, s):
+    if 2 <= k <= 5 and w >= 5 and h >= 3.6 and _road_rows(ctx, sl, n, ms, hl, x, y, w, h, i, s):
         return
     gap = 0.25
     cw = (w - gap * (k - 1)) / k
@@ -2711,6 +2731,25 @@ def matrix_as_table(p: dict) -> dict:
 ROW_FILL = 0.75        # of the body's height a row of short columns takes
 
 
+def _figure_rows(ctx, sl, n, s, parts) -> bool:
+    """Two to five headed figures as full rows (heading, figure, label): in a 2x2 each stood alone in a quarter page."""
+    if not 2 <= len(parts) <= 5 or s.get("footnotes") or not all(
+            p.get("type") == "stats" and p.get("heading") and len(_stat_items(p)) == 1 for p in parts):
+        return False
+    units = []
+    for p in parts:
+        it = _stat_items(p)[0]
+        rest = [{"text": b["text"], "prov": b.get("prov")} for b in _stat_rest(it, 12) if b.get("text")]
+        units.append({"head": _txt(p["heading"]), "when": "", "bullets": rest, "prov": it.get("prov"),
+                      "figure": {"value": _plain(it.get("value", "")), "label": "", "prov": it.get("prov")}})
+    box = (R.LEFT, R.BODY_Y, R.RIGHT - R.LEFT, R.BODY_B - R.BODY_Y)
+    plan = step_rows_plan(units, box[2], box[3])
+    if not plan:
+        return False
+    draw_step_rows(ctx, sl, n, units, box, plan, name="Figure", count=False)
+    return True
+
+
 def a_grid(ctx, s, sl, n):
     if _pillars_page(ctx, s, sl, n):
         return
@@ -2723,6 +2762,8 @@ def a_grid(ctx, s, sl, n):
         return R.a_argument_only(ctx, s, sl, n)
     R._header(ctx, s, sl, n)
     parts = [matrix_as_table(p) for p in s.get("parts") or [] if isinstance(p, dict)]
+    if ctx.variant and _figure_rows(ctx, sl, n, s, parts):
+        return
     parts = R.cite_parts(s, parts)                      # each exhibit's source: a numbered mark on its heading
     from . import ringviz
     ring = ringviz.as_composed(parts)                   # 0.0.34: one composition that fills the body

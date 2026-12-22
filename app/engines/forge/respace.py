@@ -19,7 +19,7 @@ LOOSE = 0.60          # a gap between rows wider than this closes to GAP_ROW
 GAP_ROW = 0.45
 FOOT_AIR = 0.12       # inches left between the last row and the foot of the body
 GROW = 1.7            # the most a row of panels, tables or drawings may grow
-TABLE_ROW = 0.66      # inches: past this a table's rows read as separate lines
+TABLE_ROW = 0.8       # inches: past this a table's rows read as separate lines
 SIZES = (1.6, 1.5, 1.4, 1.3, 1.2, 1.1)
 TEXT_MAX = 22         # points running text may be raised to; under NUMERAL_PT
 
@@ -265,7 +265,7 @@ def respace(sl, top: float, bottom: float) -> bool:
     body = bottom - top
     spare = bottom - rows[-1][1]
     loose = any(b[0] - a[1] > LOOSE for a, b in zip(rows, rows[1:]))
-    if spare <= 0.1 * body and not loose:
+    if spare <= 0.1 * body and not loose and not findings(sl):
         return False
     kept, best = _keep(sl), None
     for larger in (True, False):
@@ -292,18 +292,19 @@ def _compose(sl, top: float, bottom: float, larger: bool) -> bool:
     return _spread_rows(items, top, bottom)
 
 
-def even_type(sl) -> bool:
+def even_type(sl, sizes=()) -> bool:
     """Peers in one size and the running text of a page within SP.TYPE_SPREAD points, by setting the larger ones down
     to a size the page already uses: words never get larger here, so nothing that fitted can run over."""
     texts = [t for t in _texts(sl) if SP._run_size(t["sh"]) and SP.FOOT_PT < SP._run_size(t["sh"]) < SP.NUMERAL_PT]
     running = [t for t in texts if len(t["text"].split()) >= 6]
-    used = sorted({SP._run_size(t["sh"]) for t in texts})
+    used = sorted({SP._run_size(t["sh"]) for t in texts} | set(sizes))
     changed = False
     if running:
         cap = min(SP._run_size(t["sh"]) for t in running) + SP.TYPE_SPREAD
         to = max(z for z in used if z <= cap)
-        for t in running:
-            if SP._run_size(t["sh"]) > cap:
+        over = {SP._run_size(t["sh"]) for t in running if SP._run_size(t["sh"]) > cap}
+        for t in texts:                                    # every text of that size, so a short claim keeps the size of
+            if SP._run_size(t["sh"]) in over:              # the longer ones beside it
                 _set_down(t["sh"], to)
                 changed = True
     peers: dict = {}
@@ -362,7 +363,81 @@ def finish(path: str) -> int:
     """After the deck's type scale is settled: even type on each page. Returns the number of pages changed."""
     from pptx import Presentation
     prs = Presentation(path)
-    k = sum(even_type(sl) for i, sl in enumerate(prs.slides) if i)
+    sizes = {SP._run_size(sh) for sl in prs.slides for sh in sl.shapes if _has_text(sh)} - {None}
+    k = sum(even_type(sl, sizes) for i, sl in enumerate(prs.slides) if i)
     if k:
         prs.save(path)
     return k
+
+
+# ------------------------------------------------------------------ the next composition
+VARIANTS = 1          # other compositions tried for a page that breaks a spacing rule
+
+
+def _copy(v):
+    """Containers copied through, everything else (shapes, the presentation) by reference."""
+    if isinstance(v, dict):
+        c = copy.copy(v)
+        for k in c:
+            c[k] = _copy(c[k])
+        return c
+    if type(v) in (list, set, tuple):
+        return type(v)(_copy(x) for x in v)
+    return v
+
+
+def _wipe(sl, first: int) -> None:
+    """Everything drawn after the page's first shapes (its title, its section number) goes."""
+    for sh in list(sl.shapes)[first:]:
+        if not sh.is_placeholder:
+            sh._element.getparent().remove(sh._element)
+
+
+def _drop_unused(sl) -> None:
+    """The charts and pictures of the compositions that were not kept leave the file."""
+    from lxml import etree
+    xml = etree.tostring(sl._element).decode()
+    for rid, rel in list(sl.part.rels.items()):
+        if rel.reltype.rsplit("/", 1)[-1] in ("chart", "image") and f'"{rid}"' not in xml:
+            sl.part.rels.pop(rid)
+
+
+def best_page(ctx, s: dict, sl, draw, top: float, bottom: float) -> None:
+    """Draw a page, settle its space and audit it; when it breaks a spacing rule, draw the next composition its layout
+    has (ctx.variant) and keep the one that breaks fewer."""
+    from . import render as R
+
+    def compose() -> int:
+        draw()
+        if R.OPEN_LOOK:
+            R._open_page(sl)
+        even_type(sl)
+        respace(sl, top, bottom)
+        return len(findings(sl))
+    state, spec, first = _copy(vars(ctx)), _copy(s), len(sl.shapes)
+    score = compose()
+    for v in range(1, VARIANTS + 1):
+        if not score:
+            return
+        kept, done, said = _keep(sl), _copy(vars(ctx)), _copy(s)
+        try:
+            _restore(ctx, s, state, spec)
+            ctx.variant = v
+            _wipe(sl, first)
+            new = compose()
+        except (KeyError, TypeError, IndexError, ValueError, AttributeError, ZeroDivisionError):
+            new = score                                     # the other composition cannot be drawn: the first stands
+        if new >= score:
+            _back(sl, kept)
+            _restore(ctx, s, done, said)
+        else:
+            score = new
+        ctx.variant = 0
+        _drop_unused(sl)
+
+
+def _restore(ctx, s: dict, state: dict, spec: dict) -> None:
+    vars(ctx).clear()
+    vars(ctx).update(_copy(state))
+    s.clear()
+    s.update(_copy(spec))
