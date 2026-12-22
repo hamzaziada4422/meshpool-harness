@@ -1235,6 +1235,8 @@ def _fit_shape(el, k, s, ctx, n, mult=(1.0, 1.0)):
     # 0.0.34: text lifted to the deck's floor (lib_floor) that no longer fits a small shape (a "Step 1" in a
     # chevron) goes back down, to the hard floor, before anything is cut
     def _label_wraps():                                    # a label of up to three words meant for one line
+        if s.get("own") and len(blocks) == 1 and 2.6 * blocks[0]["size"] / 72 <= ih:
+            return False                                   # the client's own page: two lines fit, at the size of its neighbours
         return any(len(b["text"].split()) <= 3 and R._need([b], iw) <= 1.6 * b["size"] / 72 and
                    1.3 * R._need_w(b["text"], b["size"], True) > iw and b["size"] > MIN_PT for b in blocks)
     while (R._need(blocks, 0.92 * iw) > ih + 0.04 and any(b["size"] > MIN_PT for b in blocks)) or _label_wraps():

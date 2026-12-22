@@ -99,3 +99,21 @@ def test_a_milestone_keeps_its_words_on_a_library_page():
         {"date": "Jan 2027", "label": "Halden offer", "text": "The three-year offer goes out"}, {"date": "Feb 2027", "label": "Fuel hedge"},
         {"date": "Mar 2027", "text": "Halden signs"}]}]})
     assert kind == "timeline" and [u["body"] for u in units] == ["Halden offer: The three-year offer goes out", "Fuel hedge", "Halden signs"]
+
+
+def test_a_name_that_may_take_two_lines_is_not_set_small(deck):
+    """On a narrower template "Reset the routes" was set at 10 pt in a chevron with room for two lines, beside 14 pt."""
+    from pptx.util import Inches, Pt
+
+    from engines.forge import component as C
+
+    class Ctx:
+        def miss(self, *a):
+            raise AssertionError(a)
+    for own in (True, None):                                   # another layout keeps its one-line names
+        prs = Presentation()
+        sh = prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_shape(52, 0, 0, Inches(2.68), Inches(0.9))
+        r = sh.text_frame.paragraphs[0].add_run()
+        r.text, r.font.size, r.font.bold = "Reset the routes", Pt(14), True
+        C._fit_shape(sh._element, 5, {"own": own}, Ctx(), 7)
+        assert (sh.text_frame.paragraphs[0].runs[0].font.size.pt >= 14) == bool(own), own
