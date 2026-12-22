@@ -16,17 +16,21 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **A deck or workbook job ends with a file or a reason.** If LibreOffice stops while a file is being built, meshpool tries once more in a fresh LibreOffice. If that fails too, the chat says what happened. If you close meshpool during a build, it goes on from its finished steps at the next start, or tells you it could not finish.
 - **Long sessions use much less memory.** meshpool now gives memory back to the computer when it is done with it, keeps fewer unused chats loaded, and no longer reads every chat again after each reply. A chat you come back to opens as before.
 - **Your place in a chat is kept.** Scroll up in a long chat, open another page or chat, and come back to the same message. A chat you left at the end still opens at the latest message.
-- **Sign-in is in Arabic when the app is.** The first screen, the sign-in button and its messages now follow the language you chose.
+- **When the model is busy, the chat says so.** It shows when it tries again and when it gives up, with a Stop link. A chat you are watching gives up after 5 minutes and offers to try again. It used to look stuck for up to half an hour.
+- **More of the app is in Arabic.** Choose the language on the sign-in screen or in Settings, Appearance. Sign-in, the card that asks for your approval, the chat's main buttons and the usual error messages are now in Arabic.
 - **Costs are clearer.** Replies from Codex, OpenCode and the other agents show what they cost when the model's price is known, and Usage says why a call has no price. The total under the message box and the one in Usage now agree.
 - **Mac menus.** Edit has Undo and Redo, Cmd+comma opens Settings, and View has Reload. The tab items that did nothing are gone.
 - **Smaller fixes.**
   - Settings fits small windows: tabs wrap, dropdowns stay inside the page, the license text wraps, and pages show a placeholder while they load.
-  - The spending limit per task goes up to $10,000 and shows exactly what you typed.
+  - The spending limit per task goes up to $10,000. "0,5" now means 50 cents, and an amount with more than two decimals is refused.
+  - "Asks before changes" is now called "Asks before risky steps", because files in the chat's folder were always written without a question. What it asks about has not changed.
+  - Reloading the window stays in the chat you were reading.
+  - Tall windows such as New task fit a small screen, with their buttons in view.
   - The Artifacts page names the chat a file came from, and its tiles wrap in a narrow window.
   - The Plugins page has one name everywhere, and the sidebar lights the page you are on.
 
 **Known issues**
-- Arabic: sign-in, chat and the main buttons are translated, but some pages and settings are still in English.
+- Arabic is a draft: a native speaker has not reviewed it yet. The text inside most pages, windows and settings is still in English.
 - Windows: a file whose full path is longer than 260 characters may not open or save. Move the project to a shorter folder path.
 - Mac: in a long session LibreOffice can still, rarely, stop with an "uncaught exception". It was not seen in our 0.0.32 tests. meshpool retries once in a fresh LibreOffice and still delivers the file.
 - Mac: the deck checks measure text set in Segoe UI with a slightly wider font, so a deck can get a "text runs past its box" note that PowerPoint would not show. The deck itself is unchanged.
