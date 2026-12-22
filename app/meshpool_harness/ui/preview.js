@@ -540,18 +540,6 @@ const PV_THUMB_RX = /\.(pptx?|pptm|ppsx|odp|docx?|odt|rtf|pdf|xlsx|xlsm|xls|ods)
 // A file an engine keeps for its build and checks (qa.json, slides.json, deck.provenance.json...), not the user's
 // deliverable: left out of the cards and the "files changed" count (server side: workbench.is_build_file).
 const pvBuildFile = p => { p = String(p || "").replace(/\\/g, "/"); return /\.provenance\.json$/i.test(p) || /(^|\/)meshpool outputs\/(.+\/)?[^/]+\.(json|jsonl|log|run|py)$/i.test(p); };
-// A line that arrives under the reply (the receipt, the checks, next-step chips: .after010) goes below the file cards, never
-// between the footer and them: it pushed the card away from under the pointer. Moved in the same task it is added, so no
-// frame is drawn with it above the cards.
-function pvKeepCardsFirst(col) {
-  if (col._pvKeep || typeof MutationObserver !== "function") return;
-  col._pvKeep = true;
-  new MutationObserver(list => { for (const m of list) for (const n of m.addedNodes) {
-    if (n.nodeType !== 1 || !n.classList.contains("after010")) continue;
-    let last = null; for (let x = n.nextElementSibling; x && /\b(pvcards|pvbigs)\b/.test(x.className); x = x.nextElementSibling) last = x;
-    if (last && n.previousElementSibling?.classList.contains("turnfoot")) last.after(n);
-  } }).observe(col, {childList: true, subtree: true});
-}
 // The same picture in two formats (Maya, round 4: "Bouquet price chart.pdf" and "Bouquet price chart.png" were two cards):
 // one card, shown by its picture, with the other format beside it. {main: path, alts: [paths]} per card, in order.
 const PV_SAME_RX = /\.(png|jpe?g|gif|webp|svg|pdf)$/i;
@@ -591,7 +579,6 @@ function pvExpectNote(cur, foot, turn, paths) {
 }
 function pvTurnCards(cur, foot, turn) {
   if (!foot || !cur) return;
-  { const col = foot.closest("#col"); if (col) pvKeepCardsFirst(col); }
   const root = typeof curRoot === "function" ? curRoot() : "";
   const seen = new Set(), base = String(root).replace(/\\/g, "/").replace(/\/+$/, "") + "/";
   const add = p => { p = String(p || "").replace(/\\/g, "/");

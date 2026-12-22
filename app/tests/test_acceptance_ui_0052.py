@@ -118,3 +118,27 @@ def test_the_access_words_are_there_in_both_languages():
     for k in ("ask", "ask_all", "edits", "auto", "skip", "bypass"):
         for part in ("", "_tip", "_desc"):
             assert en[f"access.{k}{part}"] and ar[f"access.{k}{part}"] != en[f"access.{k}{part}"], k + part
+
+
+ORDER = """() => { const f = [...document.querySelectorAll('#col .turnfoot')].pop(), out = [];
+    for (let n = f && f.nextElementSibling; n; n = n.nextElementSibling) out.push(n.className.split(' ')[0]);
+    return out.filter(c => ['pvcards', 'after010'].includes(c)); }"""
+
+
+def test_the_time_and_cost_line_stays_below_the_file_cards_when_the_chat_is_opened_again(page, app):  # noqa: F811
+    """Below the cards while the reply ended, above them once the chat was drawn from its saved events."""
+    cid = _start(app, "goal demo: write the launch plan")
+    _open(page, cid)
+    done = "() => S.cur && S.cur.view && S.cur.view.state === 'idle' && document.querySelector('#col .pvcards') && document.querySelector('#col .after010')"
+    page.wait_for_function(done, timeout=60000)
+    page.wait_for_timeout(1500)                                      # the checkpoint and the receipt are in
+    assert page.evaluate(ORDER) == ["pvcards", "after010"], "live"
+    other = _make_chat(app, "Say hello")
+    _open(page, other)
+    _open(page, cid)
+    page.wait_for_function(done, timeout=30000)
+    assert page.evaluate(ORDER) == ["pvcards", "after010"], "opened again"
+    page.reload()
+    page.wait_for_function(done, timeout=30000)
+    assert page.evaluate(ORDER) == ["pvcards", "after010"], "after a reload"
+    assert page.errors == [], page.errors
