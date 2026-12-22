@@ -5052,9 +5052,9 @@ def _closing_rows(ctx, s, sl, n, steps, ww_of) -> bool:
         PT.draw_step_columns(ctx, sl, n, [dict(u, foot="") for u in units] if owned else units,
                              (LEFT, BODY_Y, RIGHT - LEFT, bottom - BODY_Y), cols, icons=icons)
         if owned:
-            size, w = min(16, PT.WORDS[cols["size"]]), cols["cw"] - 0.5
+            size, w = min(16, cols.get("words") or PT.WORDS[cols["size"]]), cols["cw"] - 0.5
             high = max(_need([{"text": u["foot"], "size": size, "bold": True}], w) for u in units)
-            y = BODY_Y + (bottom - BODY_Y + cols["head"] + cols["body"]) / 2 - 0.15 - high
+            y = BODY_Y + PT.columns_top(cols, bottom - BODY_Y) + cols["head"] + cols["body"] - 0.15 - high
             head = "Owner and timing" if all(st.get("owner") and st.get("timing") for st in steps) else \
                 "Owner" if any(st.get("owner") for st in steps) else "Timing"
             for j, u in enumerate(units):

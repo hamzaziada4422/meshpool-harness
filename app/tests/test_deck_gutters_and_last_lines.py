@@ -142,3 +142,19 @@ def test_an_owner_and_a_date_never_break_at_the_dot_between_them(tmp_path):
     if len(said) == 1:
         sh = next(sh for sh in prs.slides[0].shapes if sh.name == "When1")
         assert R._need_w(said[0], who.paragraphs[0].runs[0].font.size.pt) <= sh.width / IN
+
+
+# ------------------------------------------------------------------ pages of two steps, rows, the takeaway box
+TWO = {"archetype": "closing", "title": "Two steps start this month", "steps": [
+    {"action": "Choose a start date", "detail": "Any week in January or February.", "timing": "15 January 2027"},
+    {"action": "Book the training", "detail": "One morning, before opening hours.", "timing": "31 January 2027"}]}
+NAMES = {"archetype": "closing", "title": "Lunch at one", "steps": [{"action": "Pick a table"}, {"action": "Meet someone new"}]}
+
+
+@pytest.mark.parametrize("spec", [TWO, NAMES], ids=["words", "names"])
+def test_on_a_page_of_two_steps_the_name_is_larger_than_the_number(tmp_path, spec):
+    prs, found = _build(tmp_path, spec)
+    size = {r.text: r.font.size.pt for sh in prs.slides[0].shapes if sh.has_text_frame for p in sh.text_frame.paragraphs
+            for r in p.runs if r.font.size}
+    assert found == [[]] and size["01"] == size["02"] <= 32
+    assert all(size[st["action"]] >= size["01"] for st in spec["steps"])
