@@ -3075,6 +3075,9 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
         parts = parts[:MAX_PARTS]
     k = len(parts)
     ci = next((j for j, p in enumerate(parts) if names_only(p) and not p.get("heading")), None)
+    if ci is not None and parts[ci].get("highlight") is not None:      # as a list too: no colour the page does not explain
+        page = " ".join([_txt((s or {}).get("title"))] + [" ".join(_strings(p, [])) for j, p in enumerate(parts) if j != ci])
+        parts = [dict(p, highlight=chain_highlight(p, page)) if j == ci else p for j, p in enumerate(parts)]
     if ci is not None and 1 < k <= 4 and _chain_size(
             [_txt(st.get("title") if isinstance(st, dict) else st) for st in parts[ci]["steps"]][:8],
             (R.RIGHT - R.LEFT - CHAIN_ARROW * (len(parts[ci]["steps"][:8]) - 1)) / len(parts[ci]["steps"][:8])):
@@ -3090,9 +3093,8 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
         y0 = top + chain_h(parts[ci]) + SP.GAP_BLOCK
         placed, over, _e = _compose_one(sub, lay2, look, y0, bottom)
         if over <= 0.01:
-            page = " ".join([_txt((s or {}).get("title"))] + [" ".join(_strings(p, [])) for p in sub])
-            return [(ci, (R.LEFT, top, R.RIGHT - R.LEFT, chain_h(parts[ci])), dict(parts[ci], _chain=True, _chain_hl=chain_highlight(
-                parts[ci], page)))] + [(rest[j], b, p) for j, b, p in placed]
+            return [(ci, (R.LEFT, top, R.RIGHT - R.LEFT, chain_h(parts[ci])), dict(
+                parts[ci], _chain=True, _chain_hl=parts[ci].get("highlight")))] + [(rest[j], b, p) for j, b, p in placed]
     best = None
     tbl_w = lambda pl: min([b[2] for j, b, p in pl if p.get("type") == "table"] or [99.0])   # noqa: E731
     tw0 = None
@@ -3762,9 +3764,9 @@ def _band_page(ctx, sl, n, s, parts, items, head, look, top, bottom) -> bool:
 
 NOTE_ROW = 0.08       # between the key-figure rows of the notes column
 NOTE_GAP = 0.26       # below each insight of the notes column (its hairline sits at the top of the next)
-
-
 NOTE_TIGHT = 0.2      # and the least of it, when the column would not hold its words otherwise
+
+
 def _notes_page(ctx, sl, n, s, parts, items, head, look, top, bottom) -> bool:
     """The notes: an open commentary column on the left (the takeaway as its heading, the key figures in rows, each
     insight under a hairline with its lead in the accent), a thin divider, and the charts on the right: one alone,
@@ -3801,18 +3803,18 @@ def _notes_page(ctx, sl, n, s, parts, items, head, look, top, bottom) -> bool:
                        "prov": it.get("prov")})
         return bl
 
-    def plan(z):
+    def plan(z, gap=NOTE_GAP):
         hh = R._need(head_bl(z), tw) + 0.18 if head else 0.0
         fz, fw, fhs = fig_rows(z)
         fig_h = sum(fhs) + NOTE_ROW * len(fhs) + (0.1 if fhs else 0)
         ihs = [R._need(item_bl(it, z), tw) for it in items]
         return hh, (fz, fw, fhs), fig_h, ihs, hh + fig_h + sum(ihs) + gap * len(ihs)
     z = next((z for z in (3, 2, 1, 0) if plan(z)[4] <= (0.9 if z else 1.0) * room), None)
-    if z is None:
-        return False
     gap = NOTE_GAP
     if z is None and plan(0, NOTE_TIGHT)[4] <= room:       # four insights under three figures miss by a line: they stand a
         z, gap = 0, NOTE_TIGHT                             # little closer, the words keep their size
+    if z is None:
+        return False
     hh, (fz, fw, fhs), fig_h, ihs, total = plan(z, gap)
     y = top + max(0.0, room - total) * 0.25 if total < 0.7 * room else top
     if head:
@@ -4083,7 +4085,7 @@ def _share_lines(placed, look):
     if len(col) != 2 or len(placed) != 3:
         return placed
     left, right = sorted(col.values(), key=len, reverse=True)
-    (js, bs, st), (jc, bc, ca), (_jp, bp, pr) = placed[left[0]], placed[left[1]], placed[right[0]]
+    (js, bs, st), (jc, bc, ca), (_, bp, pr) = placed[left[0]], placed[left[1]], placed[right[0]]
     steps, figs = len(pr.get("steps") or []), len(_stat_items(st))
     if (st.get("type"), ca.get("type"), pr.get("type")) != ("stats", "callout", "process") or _visual_stats(st) or \
             not figs < steps <= 6 or abs(bs[1] - bp[1]) > 0.05 or bp[2] >= 1.5 * bp[3]:

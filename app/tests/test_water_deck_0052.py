@@ -139,6 +139,14 @@ def test_no_step_is_coloured_that_the_page_never_speaks_of(deck):
     assert chain_highlight(dict(CHAIN["parts"][0], highlight=2), CHAIN["title"]) == 2
 
 
+def test_the_colour_rule_holds_when_the_names_stand_as_a_list(monkeypatch):
+    """On a page too narrow for the chain (a 4:3 client frame) the names are a list: the same step was coloured there."""
+    from engines.forge import parts as P
+    monkeypatch.setattr(P, "_chain_size", lambda titles, bw: 0)
+    placed = P.compose(copy.deepcopy(CHAIN["parts"]), "main_stack", "editorial", R.BODY_Y, R.BODY_B, dict(CHAIN))
+    assert next(p for _j, _b, p in placed if p["type"] == "process").get("highlight") is None
+
+
 def test_the_takeaway_is_said_once(deck):
     said = [t for t in texts(deck[0].slides[2]) if "Evaporation leads" in t]
     assert len(said) == 1                                           # a second box with the same words floated on the chart
