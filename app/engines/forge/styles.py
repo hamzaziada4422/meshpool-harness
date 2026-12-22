@@ -15,7 +15,7 @@ as a dark brand tone on white slides, because Forge slides are white.
 from __future__ import annotations
 
 from .brand import check_roles
-from .template import FONT_PAIRS
+from .template import FONT_PAIRS, default_fonts
 
 
 def _p(dk1, dk2, lt2, a1, a2, a3, a4, a5, a6):
@@ -89,10 +89,14 @@ def get(name: str) -> dict:
     return STYLES[key]
 
 
+def _fonts(s: dict) -> dict:
+    return default_fonts() if s["fonts"] == "segoe" else dict(FONT_PAIRS[s["fonts"]])   # "segoe": the house default
+
+
 def theme(name: str) -> dict:
     """The dict render(theme=...) takes: palette slots as hex plus the font pair."""
     s = get(name)
-    return {"palette": "navy", **s["palette"], "fonts": dict(FONT_PAIRS[s["fonts"]])}
+    return {"palette": "navy", **s["palette"], "fonts": _fonts(s)}
 
 
 def render_kwargs(name: str) -> dict:
@@ -102,5 +106,5 @@ def render_kwargs(name: str) -> dict:
 def listing() -> list[dict]:
     """For Settings > Company: name, label, description, swatch colours, fonts, deck count."""
     return [{"name": n, "label": s["label"], "description": s["description"], "palette": s["palette"],
-             "fonts": FONT_PAIRS[s["fonts"]], "decks": s["evidence"]["decks"], "problems": check_roles(s["palette"])}
+             "fonts": _fonts(s), "decks": s["evidence"]["decks"], "problems": check_roles(s["palette"])}
             for n, s in STYLES.items()]
