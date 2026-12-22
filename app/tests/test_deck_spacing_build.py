@@ -2,6 +2,8 @@
 audit, and nothing that was drawn on a field ends up behind it."""
 from __future__ import annotations
 
+import re
+
 import pytest
 from pptx import Presentation
 from pptx.oxml.ns import qn
@@ -226,8 +228,8 @@ def test_points_of_a_few_words_are_large_columns_and_keep_their_icons(tmp_path):
     R.render([fig], str(tmp_path / "f.pptx"), fix_labels=False)
     a, b, c = [*Presentation(str(out)).slides, *Presentation(str(tmp_path / "f.pptx")).slides]
     assert sum(sh.name.startswith("ov_Icon") for sh in a.shapes) == 3
-    heads = [sh for sh in b.shapes if "Head" in sh.name and sh.height > 914400]
-    assert len(heads) == 5 and len({sh.top for sh in heads}) == 1
+    heads = [sh for sh in b.shapes if sh.has_text_frame and re.fullmatch(r"0\d\s+Step \d", sh.text_frame.text)]
+    assert len(heads) == 5 and len({sh.left for sh in heads}) == 1 and len({sh.height for sh in heads}) == 1     # even rows
     assert [sh.text_frame.text for sh in c.shapes if sh.name.startswith("ov_FigureBand")] == ["Standalone EPS", "Synergies"]
     assert not any(SP.audit_slide(sl) for sl in (a, b, c))
     for j, s in enumerate((arg, steps, fig)):

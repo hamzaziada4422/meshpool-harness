@@ -276,8 +276,7 @@ def test_the_number_over_a_step_stays_on_one_line(tmp_path, monkeypatch):
     from engines.forge import common as C
     real = C.text_width_in
     monkeypatch.setattr(C, "text_width_in", lambda t, z, f=None: real(t, z, face) * (1.4 if f == "wide" else 1.0))
-    units = [{"head": a, "bullets": [{"text": b}]} for a, b in (("Fill the posts", "All 22 driver posts filled"), ("Reset the routes", "New plan live"),
-                                                               ("Win back service", "On time again"), ("Restore margin", "South region at 13%"))]
+    units = [{"head": a, "bullets": [{"text": b}]} for a, b in (("Fill the posts", "All 22 driver posts filled"), ("Restore margin", "South region at 13%"))]
     plan = P.step_columns_plan(units, 12.13, 5)
     assert plan and C.text_width_in("01", plan["fz"], "wide") <= plan["cw"] - 0.5
 
@@ -430,3 +429,52 @@ def test_the_words_of_a_step_stay_level_with_its_name_and_date(tmp_path):
     mid = {sh.name: (sh.top + sh.height / 2) / 914400 for sh in prs.slides[0].shapes}
     icons = sorted(v for k, v in mid.items() if k.startswith("ov_Icon"))
     assert found == [[]] and len(icons) == 3 and all(abs(a - mid[f"Detail{i}"]) < 0.03 for i, a in enumerate(icons, 1))
+
+
+@pytest.mark.parametrize("k", [3, 4])
+def test_step_numbers_stay_near_the_titles_size(tmp_path, k):
+    """"01" stood at 96 pt over words at 20: the largest thing on the page said the least."""
+    said = [("Fill the posts", "All 22 driver posts filled by 20 September"), ("Reset the routes", "New route plan live since 1 October"),
+            ("Win back service", "On-time delivery back to 96% by February"), ("Restore margin", "South region at 13% by June 2027")][:k]
+    prs, found = _build(tmp_path, {"archetype": "grid", "layout": "full", "title": "Lyon recovers in a few steps", "parts": [
+        {"type": "process", "steps": [{"title": a, "text": b} for a, b in said]}]})
+    size = [(r.font.size.pt, r.text) for sh in prs.slides[0].shapes if sh.has_text_frame
+            for p in sh.text_frame.paragraphs for r in p.runs if r.font.size]
+    assert found == [[]] and max(z for z, t in size if t.strip()[:2] == "01") <= 32
+    assert min(z for z, t in size if t in {b for _a, b in said}) >= 16
+
+
+def test_two_charts_side_by_side_keep_a_clear_gap(tmp_path):
+    """The rules over two charts ended 0.13 in apart and read as one line."""
+    ch = lambda head, v: {"type": "chart", "heading": head, "chart": {"kind": "column", "categories": ["Q1", "Q2", "Q3", "Q4"],  # noqa: E731
+                                                                      "series": [{"name": head, "values": v}]}}
+    prs, found = _build(tmp_path, {"archetype": "grid", "layout": "halves", "title": "Revenue and margin rose together", "parts": [
+        ch("Revenue, $M", [196, 201, 203, 214]), ch("Orders, thousand", [12, 13, 14, 15])]})
+    a, b = sorted((sh.left / 914400, (sh.left + sh.width) / 914400) for sh in prs.slides[0].shapes if sh.name.startswith("HeadingRule"))
+    assert found == [[]] and b[0] - a[1] >= 0.24 and abs((a[1] - a[0]) - (b[1] - b[0])) < 0.02
+
+
+def test_a_row_of_arrows_has_no_odd_colour_left_when_a_step_is_dropped():
+    """A client's row of five alternates two blues; with four steps one lighter arrow was left, as if it were marked."""
+    from lxml import etree
+    from pptx import Presentation
+    from pptx.enum.dml import MSO_THEME_COLOR as TC
+    from pptx.enum.shapes import MSO_SHAPE
+    from pptx.util import Inches
+
+    from engines.forge import component as CP
+    prs = Presentation()
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+
+    def row(cols):
+        out = []
+        for j, c in enumerate(cols):
+            sh = sl.shapes.add_shape(MSO_SHAPE.CHEVRON, Inches(j * 2), Inches(2), Inches(1.9), Inches(1))
+            sh.fill.solid()
+            sh.fill.fore_color.theme_color, sh.text_frame.text = {"accent1": TC.ACCENT_1, "accent3": TC.ACCENT_3}[c], f"Step {j}"
+            out.append(sh)
+        CP._one_colour([(j, sh._element) for j, sh in enumerate(out)])
+        return [re.search(r'<a:schemeClr val="(\w+)"', etree.tostring(sh._element.spPr).decode()).group(1) for sh in out]
+    one, two = "accent1", "accent3"
+    assert row([one, two, one, one]) == [one] * 4
+    assert row([one, two, one, two]) == [one, two, one, two]         # their own beat stays

@@ -1661,6 +1661,8 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
     if reg:
         _even_segments(placed, len(s.get("steps") or []) or len([v for v in (slots or {}).values()]) // 2)
         _ungray(placed)                                     # a wheel's tan rim; other layouts keep their gray (it loses)
+    if not isinstance(s.get("highlight"), int):
+        _one_colour(placed)
     from .client_frame import frame
     keep = bool(s.get("own") and frame())                   # the client's own page on their template keeps its tints
     if not keep:
@@ -2004,6 +2006,28 @@ def _ungray(placed):
                 else None
             if lc is not None and local(lc) == "schemeClr" and lc.get("val") in ("accent5", "accent6"):
                 lc.set("val", "accent1")
+
+
+def _one_colour(placed):
+    """A row of arrows that alternated between two colours lost its beat when the slide had fewer steps than the page: one
+    lighter step was left, as if it were marked. The row takes the colour most of its arrows have; a row that still
+    alternates keeps it."""
+    row = []
+    for _, el in placed:
+        sp = _spPr(el) if local(el) == "sp" and _has_text(el) else None
+        g = sp.find(a("prstGeom")) if sp is not None else None
+        f = _fill_el(sp) if sp is not None else None
+        if g is not None and g.get("prst") in ("chevron", "homePlate") and f is not None and _rect(el):
+            row.append((_rect(el), etree.tostring(f), f))
+    row.sort(key=lambda r: r[0][0])
+    said = [c for _r, c, _f in row]
+    if len(row) < 3 or len(set(said)) != 2 or any(abs(r[0][1] - row[0][0][1]) > 0.05 * EMU for r in row) or \
+            all(p != q for p, q in zip(said, said[1:])):
+        return
+    most = max(set(said), key=said.count)
+    for _r, c, f in row:
+        if c != most and said.count(most) > len(said) / 2:
+            f.getparent().replace(f, etree.fromstring(most))
 
 
 def _text_to_front(placed):

@@ -219,6 +219,18 @@ def _lines(text, w, size, bold=False, head=False):
     return wrap_lines(_plain(text), w, size, f, 0.97)
 
 
+def _apart(placed):
+    """Panels of one width that stand side by side, each under its own heading rule, keep GAP between them: on the
+    slide's fine grid the two rules almost touched and read as one line."""
+    xs = sorted({round(b[0], 2) for _j, b, _p in placed})
+    ws = [b[2] for _j, b, _p in placed]
+    if len(xs) < 2 or max(ws) - min(ws) > 0.02 or not all(p.get("heading") for _j, _b, p in placed) or \
+            xs[1] - xs[0] - ws[0] > GAP - 0.01:
+        return placed
+    w = (xs[-1] + ws[0] - xs[0] - GAP * (len(xs) - 1)) / len(xs)
+    return [(j, (xs[0] + xs.index(round(b[0], 2)) * (w + GAP), b[1], w, b[3]), p) for j, b, p in placed]
+
+
 # ------------------------------------------------------------------ frame: card + heading
 def _frame(ctx, sl, n, part, box, look, i, s):
     """Card and heading for one part. Returns (inner box, card shape or None)."""
@@ -1122,6 +1134,9 @@ def step_rows_plan(units, w, h, foot=True, side=True) -> dict | None:
             continue
         if rh >= SP.HOLLOW_MIN and any(u["bullets"] for u in units) and (min(
                 (R._need(_row_points(u, z), tw) if cols == 1 else 0.3) for u in units) < SP.HOLLOW * rh):
+            low = SP.HOLLOW_MIN - 0.06                     # three rows a little lower, in the middle of the body, hold them
+            if k == 3 and rh > low and h - 3 * low - 2 * ROW_GAP <= _loose(h):
+                return step_rows_plan(units, w, 3 * low + 2 * ROW_GAP, foot, side)
             return None                                    # two words in the middle of a tall band: columns, not rows
         return {"size": z, "head": head, "rh": rh, "lw": lw, "fw": fw, "ow": ow, "tw": tw, "cols": cols, "one": one,
                 "num": 28 if tall else max(12, z - 4)}
@@ -1136,6 +1151,7 @@ def _row_points(u, z):
 def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step", count=True, icons=None, field=None):
     x, y, w, _h = box
     z, rh, lw, cols = plan["size"], plan["rh"], plan["lw"], plan["cols"]
+    y += max(0.0, _h - len(units) * rh - ROW_GAP * (len(units) - 1)) / 2
     if not any(u["bullets"] or u.get("foot") or u.get("figure") for u in units):
         cp = step_columns_plan(units, w, _h, icons) if rh >= SP.HOLLOW_MIN else None
         if cp:
@@ -1176,7 +1192,8 @@ def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step", count=Tru
 MARK = (0.7, 2.0)      # the least and the largest height of the icon or number in a column's head
 
 
-NUMBER_PT = 96         # and the largest a number is set there
+NUMBER_PT = 96         # and the largest a figure is set there
+COUNT_PT = 32          # "01" says the least on the page: near the title's size, and the words get the room
 WORDS = {28: 20, 20: 16, 16: 14}      # the words under a name of each size
 
 
@@ -1201,6 +1218,12 @@ def _mark_w(text: str, z: float) -> float:
     return 1.04 * max(R._need_w(text, z, True), text_width_in(text, z, R._font("head", True)))
 
 
+def _loose(h: float) -> float:
+    """What a group in the middle of a box h tall may leave blank. S1 as the audit measures it (whitespace's body, 1.45 to
+    7.02 in); the box may itself end above the body's foot."""
+    return max(0.1, 2 * (R.BODY_B - 7.02 + SP.FILL_GAP * 5.57 - 0.03) - max(0.0, R.BODY_B - R.BODY_Y - h))
+
+
 def step_columns_plan(units, w, h, icons=None) -> dict | None:
     """How two to five steps or points of few words each stand as columns: {size, cw, head, body, mark}, or None when
     they say too much or too little for it. A dark head with a large icon, number or figure over a light field with the
@@ -1214,12 +1237,11 @@ def step_columns_plan(units, w, h, icons=None) -> dict | None:
     if cw < 2 or any(R._need_w((u.get("figure") or {}).get("value") or "", 40, True) > tw for u in units):
         return None
     marks = [t for t in _column_marks(units, icons) if t]
-    fz = next((z for z in range(NUMBER_PT, 19, -4) if all(_mark_w(t, z) <= cw - 0.7 for t in marks)), 20)
+    counted = k > 2 and bool(marks) and not any((u.get("figure") or {}).get("value") or u.get("when") for u in units)
+    fz = next((z for z in range(COUNT_PT if counted else NUMBER_PT, 19, -4) if all(_mark_w(t, z) <= cw - 0.7 for t in marks)), 20)
     said_h = fz * 1.2 / 72 + (0.3 if any((u.get("figure") or {}).get("label") for u in units) else 0) + (0.3 if any(u.get("figure") and u.get("when") for u in units) else 0)
     top = max(1.4, said_h / (SP.HOLLOW + 0.02)) if marks else 1.8 * MARK[1]      # a head of one line of words is low
-    # S1 as the audit measures it (whitespace's body, 1.45 to 7.02 in); the columns stand in the middle of a box that
-    # may itself end above the body's foot
-    loose = max(0.1, 2 * (R.BODY_B - 7.02 + SP.FILL_GAP * 5.57 - 0.03) - max(0.0, R.BODY_B - R.BODY_Y - h))
+    loose = _loose(h)
     best = None
     for z in (28, 20, 16):
         if any(sum(len(t.split()) for t in (u["head"], *map(_txt, u["bullets"]))) >= SP.MEASURE_WORDS for u in units) and \
@@ -3029,7 +3051,7 @@ def a_grid(ctx, s, sl, n):
     if impacts:                                          # 0.0.42: the typical impacts, a strip across the foot
         bottom -= IMPACT_H + SP.GAP_BLOCK
     placed = compose(parts, lay, look, R.BODY_Y, bottom, s)
-    placed = _align_heads(placed, look)
+    placed = _apart(_align_heads(placed, look))
     if _chart_left(placed) and (ctx.last_side == n - 1 or s.get("_form") == "mirror"):
         alt = _mirrored(parts, lay)                       # the slide before (or after) has its chart on the left with
         if alt:                                           # a column beside it: this one puts its chart on the right
