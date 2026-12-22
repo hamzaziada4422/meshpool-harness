@@ -3,6 +3,7 @@
 // clicked too (reopening it each time). After every click the app must show no page error, no server error, and
 // still respond. Usage: node crawl_all.js OUT_DIR PORT PROJECT
 const {chromium} = require("playwright");
+const {agents} = require("./checks.js");
 const [out, port, proj] = process.argv.slice(2);
 const BASE = `http://127.0.0.1:${port}`;
 const DENY = /^(quit|delete|remove|remove from meshpool|disconnect|sign in|sign in again|install|connect|use the github login|sign in with github|create a token|add project folder|add a folder|choose folder|folders i choose|my whole home folder|allow all|ask again|stop|interrupt|undo|undo turn|allow|deny|allow all edits.*|allow all commands.*|allow this tool.*|run now|open the skills folder|open.*finder|open.*explorer|open in code editor|open settings|open data folder|send|attach images or files)$/i;
@@ -83,21 +84,20 @@ const check = (name, ok, detail = "") => { results.push([name, !!ok]); console.l
   }
 
   // ---------- home
-  await crawl("home (cowork)", async () => { await closeLayers(); await p.evaluate(() => { if (S.cur) newThread(); if (S.appMode !== "cowork") setAppMode("cowork"); }); await p.waitForTimeout(150); });
-  await crawl("home (code)", async () => { await closeLayers(); await p.evaluate(() => { if (S.cur) newThread(); if (S.appMode !== "code") setAppMode("code"); }); await p.waitForTimeout(150); });
+  await crawl("home (chat)", async () => { await closeLayers(); await p.evaluate(() => { if (S.cur) newThread(); if (S.mode !== "chat") setAppMode3("chat"); }); await p.waitForTimeout(150); });
+  await crawl("home (code)", async () => { await closeLayers(); await p.evaluate(() => { if (S.cur) newThread(); if (S.mode !== "code") setAppMode3("code"); }); await p.waitForTimeout(150); });
 
-  const listed = (await api("/api/harnesses")).harnesses.map(x => x.id);
-  for (const [hid, kind] of [["meshpool-code", "code"], ["pi", "code"], ["hermes", "cowork"], ["meshpool-work", "cowork"]]) {
-    if (!listed.includes(hid)) { console.log(`SKIP [${hid}] not installed here`); continue; }   // e.g. no Pi or Hermes in a cloud container
+  for (const [hid, kind] of await agents(p)) {
+    const tab = kind === "code" ? "code" : "chat";
     const mk = async (mode, text) => {
       const v = await api("/api/agent", {workdir: proj, harness: hid, kind, mode});
-      await p.evaluate(([id, k]) => { if (S.appMode !== k) setAppMode(k); openThread(id); }, [v.id, kind]);
+      await p.evaluate(([id, k]) => { if (S.mode !== k) setAppMode3(k); openThread(id); }, [v.id, tab]);
       await p.waitForTimeout(1500);
       await api(`/api/agent/${v.id}/send`, {text});
       return v.id;
     };
     const state = id => p.evaluate(i => api(`/api/agent/${i}?since=1000000`).then(v => v.state), id);
-    const open = async id => { await closeLayers(); await p.evaluate(([i, k]) => { if (S.appMode !== k) setAppMode(k); if (S.cur?.id !== i) openThread(i); }, [id, kind]); await p.waitForTimeout(200); };
+    const open = async id => { await closeLayers(); await p.evaluate(([i, k]) => { if (S.mode !== k) setAppMode3(k); if (S.cur?.id !== i) openThread(i); }, [id, tab]); await p.waitForTimeout(200); };
     // finished thread
     const done = await mk("auto", "say hello and create hello.py");
     for (let i = 0; i < 120 && await state(done) !== "idle"; i++) await p.waitForTimeout(500);
@@ -109,7 +109,7 @@ const check = (name, ok, detail = "") => { results.push([name, !!ok]); console.l
     await crawl(`[${hid}] mid-run`, keepBusy);
     check(`[${hid}] task still finishes after mid-run clicking (approving anything the clicks switched to Supervised)`, await (async () => { await open(busy); for (let i = 0; i < 160; i++) { const s = await state(busy); if (s === "idle") return true; if (s === "waiting") await p.click(".appr:not(.done) [data-d]", {timeout: 1500}).catch(() => {}); await p.waitForTimeout(500); } return false; })());
     // waiting for approval
-    const wait = await mk("ask", "say hello and create hello.py");
+    const wait = await mk("ask", "check the website");      // Ask only asks about steps like the internet
     for (let i = 0; i < 120 && await state(wait) !== "waiting"; i++) await p.waitForTimeout(500);
     check(`[${hid}] reaches the approval state`, await state(wait) === "waiting");
     await crawl(`[${hid}] waiting for approval`, () => open(wait));

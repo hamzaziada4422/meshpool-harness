@@ -2,6 +2,7 @@
 // clicking each non-destructive button and recording page errors and failed requests.
 // Usage: node ui_crawl.js OUT_DIR FRESH_PORT MAIN_PORT
 const {chromium} = require("playwright");
+const {init, item, items} = require("./checks.js");
 const [out, freshPort, mainPort] = process.argv.slice(2);
 const results = []; const check = (name, ok, detail = "") => { results.push([name, !!ok]); console.log((ok ? "PASS " : "FAIL ") + name + (ok ? "" : "  -> " + String(detail).slice(0, 300))); };
 const SKIP = /quit|delete|remove|disconnect|sign in|install|uninstall|reset|clear|open the|open in|choose folder|add a folder|folders i choose|^allow all|ask again|run now|^allow$|open settings/i;
@@ -21,30 +22,42 @@ async function watch(p) {
   if (freshPort !== "-") {
     const p = await b.newPage({viewport: {width: 1280, height: 860}}); const errs = await watch(p);
     await p.addInitScript(() => { try { localStorage.clear(); } catch (e) {} });
+    // a model server on this computer needs no key, so with the mock the app calls itself ready before anyone signed in;
+    // the page is told what a fresh install on meshpool's own server is told: not ready until a key is saved
+    await p.route("**/api/settings", async route => {
+      const r = await route.fetch(); if (route.request().method() !== "GET") return route.fulfill({response: r});
+      const s = await r.json(); return route.fulfill({response: r, json: {...s, ready: s.ready && s.fields.find(f => f.key === "MESHPOOL_API_KEY").set}});
+    });
     await p.goto(`http://127.0.0.1:${freshPort}/`);
-    await p.waitForSelector("#oKey", {timeout: 20000});
-    check("onboarding shows the key screen", true);
-    // One provider choice: the Meshpool key, another OpenAI-compatible key, or a ChatGPT plan
-    check("onboarding offers the three providers", (await p.$$eval("[data-prov]", x => x.map(e => e.dataset.prov).join(","))) === "meshpool,custom,chatgpt");
-    await p.click("#oGo"); await p.waitForTimeout(300);
-    check("empty key shows a message", /Paste your API key/.test(await p.textContent("#oRes")));
-    await p.fill("#oKey", "test-key-1234");
-    await p.click("[data-prov=custom]"); await p.fill("#oBase", "http://127.0.0.1:8911/v1");   // another API key: the mock
-    await p.fill("#oModel", "deepseek-v4.1-flash");
-    await p.click("#oGo");
-    await p.waitForSelector("#onbPerm:not([hidden])", {timeout: 30000});
-    check("key accepted, permissions step shown", true);
+    await p.waitForSelector("#oMpSign", {timeout: 20000});
+    check("onboarding shows Sign in with meshpool", /Sign in with meshpool/.test(await p.textContent("#oMpSign")));
+    check("onboarding asks for no key and no provider", !(await p.$("#onb input, #onb select, #onb [data-prov]")));
+    check("onboarding links to sign up and the prices", (await p.$$eval("#oCredit a", x => x.map(e => new URL(e.href).pathname).join(","))) === "/auth/signup,/pricing");
+    // the app opens the sign-in page in the user's browser; here that is a second tab on the stand-in (mock_signin.py)
+    const signIn = async link => {
+      const [r] = await Promise.all([p.waitForResponse(r => r.url().includes("/api/signin") && /start/.test(r.request().postData() || "")), p.click("#oMpSign")]);
+      const url = (await r.json()).url; if (!url) return "no address: " + await r.text();
+      const w = await b.newPage(); await w.goto(url); await w.click(link); await w.waitForLoadState(); const text = await w.innerText("body"); await w.close(); return text;
+    };
+    let page = await signIn("#no");
+    await p.waitForFunction(() => document.querySelector("#oMpMsg.bad"), null, {timeout: 15000}).catch(() => {});
+    check("a cancelled sign-in says so and changes nothing", /cancelled/i.test(await p.textContent("#oMpMsg")) && await p.isEnabled("#oMpSign") && !(await p.isVisible("#onbPerm")), page + " | " + await p.textContent("#oMpMsg"));
+    page = await signIn("#ok");
+    const signed = await p.waitForSelector("#onbPerm:not([hidden])", {timeout: 30000}).then(() => true, () => false);
+    check("signed in, the folder step is shown", signed, page + " | " + await p.textContent("#oMpMsg"));
+    check("the page never gets the key", !(await p.content()).includes("test-key-1234") && !page.includes("test-key-1234"));
     await p.screenshot({path: out + "/u1-perms.png"});
     await p.click("[data-scope=later]"); await p.waitForTimeout(300);
     check("folder choice responds", /add your own folders/i.test(await p.textContent("#oScope")));   // 0.0.18: the card's own text is not repeated under it
     await p.click("[data-scope=home]"); await p.waitForTimeout(800);
     check("home folder choice adds a project", /home folder/i.test(await p.textContent("#oScope")));
-    await p.click("#oDone");
+    await p.click("#oImp");
     await p.waitForSelector("#onbSetup", {timeout: 10000});
     check("setup step shown", true);
-    await p.waitForFunction(() => document.querySelector("#oImport") && !/Looking/.test(document.querySelector("#oImport").textContent), null, {timeout: 30000});
-    const n = await p.$$eval("#oImport [data-key]", x => x.length);
-    check("setup step lists skills and MCP servers from other apps", n >= 5, n);
+    await p.waitForSelector("#oImport [data-key]", {state: "attached", timeout: 30000}).catch(() => {});
+    // Claude Desktop's servers are read by /api/import (e2e_full.py) but this step does not list them
+    const found = await p.$$eval("#oImport .imp b", x => x.map(e => e.textContent));
+    check("setup step lists the skills and MCP servers of Claude Code, Codex and Cursor", ["claude-skill", "codex-skill", "codex-server", "cursor-server"].every(n => found.includes(n)), found.join(","));
     check("setup step leaves sign-ins to the provider step", !(await p.$("#oSubs")));   // providers are chosen in step 1
     await p.screenshot({path: out + "/u2-setup.png"});
     await p.$$eval("#oImport [data-key]", xs => xs.forEach(x => { if (!x.disabled) x.checked = true; }));   // the panel has no select-all buttons since 0.0.10
@@ -59,7 +72,7 @@ async function watch(p) {
   }
   // ---------- 2. main app: settings pages
   const p = await b.newPage({viewport: {width: 1440, height: 900}}); const errs = await watch(p);
-  await p.addInitScript(() => { try { localStorage.setItem("mp_permsAsked", "1"); } catch (e) {} });
+  await init(p);
   await p.goto(`http://127.0.0.1:${mainPort}/`); await p.waitForSelector(".hero");
   const openSet = () => p.evaluate(() => openSettings());          // Settings opens from the account menu since 0.0.11
   await openSet(); await p.waitForSelector(".scrim #mbody", {timeout: 10000});
@@ -88,12 +101,15 @@ async function watch(p) {
   await p.evaluate(() => renderSection("personal")); await p.waitForTimeout(600);
   await p.fill("#paIns", "Be brief."); await p.click("#paSave"); await p.waitForTimeout(600);
   check("instructions save from the UI", /Saved/.test(await p.textContent("#paRes")));
-  await p.evaluate(() => renderSection("scheduled")); await p.waitForTimeout(600);
-  await p.fill("#tsName", "UI task"); await p.fill("#tsPrompt", "Reply with the single word ok"); await p.selectOption("#tsWhen", "weekly");
-  check("weekly shows the day picker", await p.isVisible("#tsDay"));
-  await p.click("#tsAdd"); await p.waitForTimeout(800);
-  check("scheduled task added from the UI", /UI task/.test(await p.textContent("#mbody")));
-  await p.evaluate(() => renderSection("connectors")); await p.waitForSelector("#cnl");
+  await p.evaluate(() => renderSection("scheduled")); await p.waitForSelector("#tkNew");      // a page of its own, not a Settings tab
+  check("Scheduled tasks opens as a page and Settings closes", !(await p.$(".scrim")));
+  await p.click("#tkNew");
+  await p.fill("#tkName", "UI task"); await p.fill("#tkPrompt", "Reply with the single word ok");
+  check("daily shows no day picker", !(await p.isVisible("#tkDay"))); await p.selectOption("#tkWhen", "weekly");
+  check("weekly shows the day picker", await p.isVisible("#tkDay"));
+  await p.click(".dlg-scrim [data-a='1']"); await p.waitForTimeout(1200);
+  check("scheduled task added from the UI", /UI task/.test(await p.textContent("#main")) && !(await p.$(".dlg-scrim")));
+  await openSet(); await p.evaluate(() => renderSection("connectors")); await p.waitForSelector("#cnl");
   await p.fill("#cxUrl", "not a url"); await p.click("#cxAdd"); await p.waitForTimeout(800);
   check("bad connector address shows an error", /https/.test(await p.textContent("#cnRes")), await p.textContent("#cnRes"));
   await p.keyboard.press("Escape"); await p.$eval(".scrim", x => x.remove()).catch(() => {});
@@ -101,15 +117,14 @@ async function watch(p) {
   const before = errs.length;
   // the plus menu (files, Plan first, memory, style, skills, plugins) and the model menu (models, harness, effort)
   await p.evaluate(() => newThread()); await p.waitForSelector("#attBtn", {state: "visible", timeout: 15000});   // Settings clicks can leave another page open
-  const menuItems = () => p.$$eval("#ctx .mi", xs => xs.map(x => x.textContent.trim()));
-  const clickItem = async rx => { for (const x of await p.$$("#ctx .mi")) if (rx.test((await x.textContent()).trim())) { await x.click(); return true; } return false; };
+  const menuItems = () => items(p), clickItem = rx => item(p, rx);
   for (const id of ["#attBtn", "#mPill"]) {
     await p.click(id); await p.waitForTimeout(400);
     const opts = (await menuItems()).length;
     check(`menu ${id} opens with options`, opts > 0, opts);
     await p.keyboard.press("Escape"); await p.waitForTimeout(200);
   }
-  await p.click("#mPill"); await p.waitForTimeout(300); await clickItem(/^Harness/); await p.waitForTimeout(300);
+  await p.click("#mPill"); await p.waitForTimeout(300); await clickItem(/^Advanced/); await p.waitForTimeout(300); await clickItem(/^(Harness|Other agents)/); await p.waitForTimeout(300);
   const agents = await menuItems();
   // Agents only (Codex is an agent; a subscription is a provider, chosen in the model menu)
   check("harness picker shows Automatic and agents, no subscription entries", agents.some(g => /Auto/.test(g)) && !agents.some(g => /subscription/i.test(g)), agents);

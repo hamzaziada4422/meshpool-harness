@@ -4,11 +4,15 @@
 // page reload mid-run, two runs at once, rapid double send. Usage: node midrun.js PORT PROJECT
 const {chromium} = require("playwright");
 const {execSync} = require("child_process");
+const {readlinkSync} = require("fs");
+const {init, setMode, item, agents} = require("./checks.js");
 const [port, proj] = process.argv.slice(2);
 const BASE = `http://127.0.0.1:${port}`;
 const results = [];
 const check = (name, ok, detail = "") => { results.push([name, !!ok]); console.log((ok ? "PASS " : "FAIL ") + name + (ok ? "" : "  -> " + String(detail).slice(0, 400))); };
-const sleeps = () => { try { return Number(execSync("pgrep -c -f '^sleep 25$' || true").toString().trim()) || 0; } catch (e) { return 0; } };
+// the "long task" commands still running, counted by their folder: another test on this computer can run its own
+const cwd = pid => { try { return process.platform === "linux" ? readlinkSync(`/proc/${pid}/cwd`) : (execSync(`lsof -a -p ${pid} -d cwd -Fn`).toString().match(/^n(.*)$/m) || [])[1]; } catch (e) { return ""; } };
+const sleeps = () => execSync("pgrep -f '^sleep 25$' || true").toString().split("\n").filter(Boolean).filter(pid => (cwd(pid) || "").replace(/^\/private/, "") === proj).length;
 
 (async () => {
   const b = await chromium.launch();
@@ -16,7 +20,7 @@ const sleeps = () => { try { return Number(execSync("pgrep -c -f '^sleep 25$' ||
   const errs = [];
   p.on("pageerror", e => errs.push("pageerror: " + e.message));
   p.on("response", r => { if (r.url().includes("/api/") && r.status() >= 500) errs.push(`HTTP ${r.status()} ${r.url().replace(BASE, "").split("?")[0]}`); });
-  await p.addInitScript(() => { try { localStorage.setItem("mp_permsAsked", "1"); } catch (e) {} });
+  await init(p);
   await p.goto(BASE + "/"); await p.waitForSelector(".hero");
   const api = (path, body) => p.evaluate(([a, c]) => c ? post(a, c) : api(a), [path, body]);
   const st = id => api(`/api/agent/${id}?since=1000000`).then(v => v.state);
@@ -25,7 +29,7 @@ const sleeps = () => { try { return Number(execSync("pgrep -c -f '^sleep 25$' ||
   // the reply to an interrupt: an assistant message after the last "Interrupted" note that answers the new text
   const answeredAfterInterrupt = q => p.evaluate(q => { const l = S.cur?.log || []; const i = l.map(e => /Interrupted|Stopped the previous request/.test(e.text || "")).lastIndexOf(true); return i >= 0 && l.slice(i).some(e => e.type === "assistant" && (e.text || "").includes(q.slice(0, 8)) || e.type === "assistant" && /stopped your previous request/.test(e.text || "")); }, q);
   const newIn = async (hid, kind, mode) => {
-    await p.evaluate(([k]) => { if (S.appMode !== k) setAppMode(k); newThread(); }, [kind]);
+    await setMode(p, kind); await p.evaluate(() => newThread());
     await p.evaluate(([h, m]) => { S.draft.harness = h; S.draft.mode = m; renderBar(); }, [hid, mode]);
     await p.evaluate(path => { S.draft.project = path; }, proj);
   };
@@ -33,15 +37,17 @@ const sleeps = () => { try { return Number(execSync("pgrep -c -f '^sleep 25$' ||
   const curId = () => p.evaluate(() => S.cur?.id);
   const busyNow = async () => { const id = await curId(); return id && (await st(id)) === "working"; };
 
-  const listed = (await api("/api/harnesses")).harnesses.map(x => x.id);
-  for (const [hid, kind] of [["meshpool-code", "code"], ["pi", "code"], ["hermes", "cowork"], ["meshpool-work", "cowork"]]) {
-    if (!listed.includes(hid)) { console.log(`SKIP [${hid}] not installed here`); continue; }   // e.g. no Pi or Hermes in a cloud container
+  const openIn = async (id, kind) => { await setMode(p, kind); await p.evaluate(i => openThread(i), id); };
+  // the model menu's Advanced row, then its harness choice ("Other agents" in a chat)
+  const harnessMenu = async () => { await p.click("#mPill"); return (await item(p, /^Advanced/)) && item(p, /^(Harness|Other agents)/); };
+  for (const [hid, kind] of await agents(p)) {
     const T = s => `[${hid}] ${s}`;
     // 1. Stop button
     await newIn(hid, kind, "auto"); await send("long task please");
     await p.waitForFunction(() => S.cur?.view?.state === "working", null, {timeout: 60000}).catch(() => {});
-    await p.waitForTimeout(5000);
     let id = await curId();
+    for (let i = 0; i < 40 && !sleeps(); i++) await p.waitForTimeout(500);
+    check(T("the long command runs in the project folder"), sleeps() > 0);   // or the "no running command" checks below prove nothing
     let t0 = Date.now(); await p.click("#stopBtn");
     check(T("Stop button stops within 5 s"), await waitState(id, ["idle"], 5000), (Date.now() - t0) + " ms");
     await p.waitForTimeout(800);
@@ -76,23 +82,18 @@ const sleeps = () => { try { return Number(execSync("pgrep -c -f '^sleep 25$' ||
     // 6. Switch away while running, then back
     await send("long task please"); await waitState(id, ["working"]); await p.waitForTimeout(3000);
     await p.evaluate(() => newThread()); await p.waitForTimeout(800);
-    await p.evaluate(k => setAppMode(k === "code" ? "cowork" : "code"), kind); await p.waitForTimeout(600);
-    await p.evaluate(([i, k]) => { setAppMode(k); openThread(i); }, [id, kind]); await p.waitForTimeout(1500);
+    await setMode(p, kind === "code" ? "cowork" : "code"); await p.waitForTimeout(600);
+    await openIn(id, kind); await p.waitForTimeout(1500);
     check(T("back on the running thread, it still shows working with a Stop button"), (await st(id)) === "working" && !!(await p.$("#stopBtn")));
     // 7. Model and plan changes mid-run
-    if (hid !== "meshpool-work") {
-      await p.click("#mPill"); await p.waitForTimeout(300);
-      const opt = await p.$(".pop .opt[data-id]"); if (opt) await opt.click(); else await p.keyboard.press("Escape");
-      await p.waitForTimeout(500);
-    }
-    await p.click("#oPill"); await p.click("#oPlan"); await p.waitForTimeout(300); await p.click("#oPill"); await p.click("#oPlan"); await p.waitForTimeout(300);
+    await p.click("#mPill"); const was = await p.evaluate(() => cfg().model);
+    const name = await p.evaluate(() => modelsForMenu().filter(m => m.id !== cfg().model).map(m => modelName(m.id)).find((n, i, all) => ![...all, modelName(cfg().model)].some(o => o !== n && o.startsWith(n))));   // not "V4.1" when there is a "V4.1 Flash" too
+    await item(p, {test: t => t.startsWith(name)}); await p.waitForTimeout(800);
+    check(T("the model menu changes the model mid-run"), (await p.evaluate(() => cfg().model)) !== was, name);
+    for (const on of [true, false]) { await p.click("#attBtn"); await item(p, /^Plan first/); await p.waitForTimeout(500); check(T(`Plan first ${on ? "on" : "off"} mid-run`), (await p.evaluate(() => !!cfg().plan)) === on); }
     check(T("model and plan changes mid-run do not break the task"), (await st(id)) === "working");
     // 8. Harness picker mid-run starts a new thread and leaves the running one alone
-    await p.click("#oPill"); await p.click("#oAgent"); await p.waitForTimeout(300);
-    const want = hid === "meshpool-code" ? "pi" : "meshpool-code";
-    const other = await p.$(`.pop .opt[data-id="${listed.includes(want) ? want : "meshpool-auto"}"]`) || await p.$(`.pop .opt[data-id]:not([data-id="${hid}"])`);
-    if (other) await other.click(); else await p.keyboard.press("Escape");
-    await p.waitForTimeout(600);
+    await harnessMenu(); await item(p, /^Auto/); await p.waitForTimeout(600);
     check(T("picking another harness mid-run opens a new thread"), await p.evaluate(() => !S.cur));
     check(T("the running task keeps going"), (await st(id)) === "working");
     await p.evaluate(([i]) => openThread(i), [id]); await p.waitForTimeout(800);
@@ -112,26 +113,29 @@ const sleeps = () => { try { return Number(execSync("pgrep -c -f '^sleep 25$' ||
     await p.evaluate(i => post(`/api/threads/${i}`, {action: "rename", title: "Running thread"}), id);
     await p.evaluate(i => post(`/api/threads/${i}`, {action: "pin"}), id);
     check(T("rename and pin while running"), (await st(id)) === "working");
-    // 12. Reload the page mid-run, then stop
+    // 12. Reload the page mid-run, then stop (the task takes 25 s: on a slow computer the steps above can outlast it)
+    if ((await st(id)) !== "working") { await openIn(id, kind); await send("long task please"); await waitState(id, ["working"]); await p.waitForTimeout(2000); }
     await p.reload(); await p.waitForSelector("#input");
-    await p.evaluate(([i, k]) => { setAppMode(k); openThread(i); }, [id, kind]); await p.waitForTimeout(2000);
+    await openIn(id, kind); await p.waitForTimeout(2000);
     check(T("after a reload the running task shows Stop"), !!(await p.$("#stopBtn")), await st(id));
     if (await p.$("#stopBtn")) await p.click("#stopBtn");
     check(T("stop after reload"), await waitState(id, ["idle"], 6000));
-    // 13. Delete a running thread
-    await send("long task please"); await waitState(id, ["working"]); await p.waitForTimeout(3000);
-    await p.evaluate(i => post(`/api/threads/${i}`, {action: "delete"}), id); await p.waitForTimeout(3000);
-    check(T("deleting a running thread stops its command"), sleeps() === 0, sleeps());
+    // 13. Delete a running thread: it leaves the list at once and is stopped when its 8 s of Undo are over
+    await send("long task please"); await waitState(id, ["working"]);
+    for (let i = 0; i < 20 && !sleeps(); i++) await p.waitForTimeout(250);
+    const ran = sleeps(); await p.evaluate(i => post(`/api/threads/${i}`, {action: "delete"}), id); await p.waitForTimeout(1000);
     check(T("deleted thread is gone from the list"), !(await api("/api/agent")).sessions.some(s => s.id === id));
-    // 14. Approvals: allow, always, deny with a note
-    await newIn(hid, kind, "ask"); await send("say hello and create hello.py");
+    await p.waitForTimeout(11000);
+    check(T("deleting a running thread stops its command"), ran > 0 && sleeps() === 0, `${ran} before, ${sleeps()} after`);
+    // 14. Approvals: allow, always, deny with a note. Ask works in its folder without asking and asks about the internet
+    await newIn(hid, kind, "ask"); await send("check the website");
     await p.waitForSelector(".appr:not(.done) [data-d]", {timeout: 60000}).catch(() => {});
     id = await curId();
     const btns = await p.$$eval(".appr:not(.done) [data-d]", x => x.map(b => b.dataset.d));
     check(T("approval shows its buttons"), btns.length >= 2, btns);
     const no = btns.find(d => /^no$|reject/.test(d));
     if (no) {
-      const note = await p.$(".appr:not(.done) input"); if (note) await note.fill("do not create files, just say hi");
+      const note = await p.$(".appr:not(.done) input"); if (note) await note.fill("stay off the internet, just say hi");
       await p.click(`.appr:not(.done) [data-d="${no}"]`);
       await p.waitForTimeout(1500);
       check(T("deny is recorded"), (await p.textContent("body")).includes("Denied") || (await st(id)) !== "waiting");
@@ -139,7 +143,7 @@ const sleeps = () => { try { return Number(execSync("pgrep -c -f '^sleep 25$' ||
     await waitState(id, ["idle", "waiting"], 60000);
     for (let i = 0; i < 10 && (await st(id)) === "waiting"; i++) { await p.click(".appr:not(.done) [data-d]", {timeout: 3000}).catch(() => {}); await p.waitForTimeout(800); }
     await waitState(id, ["idle"], 60000);
-    await send("say hello and create hello.py");
+    await send("check the website");
     await p.waitForSelector(".appr:not(.done) [data-d]", {timeout: 60000}).catch(() => {});
     const alw = await p.$$eval(".appr:not(.done) [data-d]", x => x.map(b => b.dataset.d).find(d => /always|session/.test(d)));
     if (alw) await p.click(`.appr:not(.done) [data-d="${alw}"]`); else { const y = await p.$(".appr:not(.done) [data-d]"); if (y) await y.click(); }
@@ -153,7 +157,7 @@ const sleeps = () => { try { return Number(execSync("pgrep -c -f '^sleep 25$' ||
   }
   // 16. Two runs at once: stop one, the other keeps going
   await newIn("meshpool-code", "code", "auto"); await send("long task please"); await p.waitForTimeout(2000); const a = await curId();
-  await newIn(listed.includes("pi") ? "pi" : "meshpool-code", "code", "auto"); await send("long task please"); await p.waitForTimeout(2000); const c = await curId();
+  await newIn("meshpool-work", "cowork", "auto"); await send("long task please"); await p.waitForTimeout(2000); const c = await curId();
   await waitState(a, ["working"]); await waitState(c, ["working"]);
   await p.click("#stopBtn"); await waitState(c, ["idle"], 6000);
   check("two runs: stopping one leaves the other running", (await st(a)) === "working" && (await st(c)) === "idle");

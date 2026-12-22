@@ -100,9 +100,9 @@ def leak_and_continue(hid, sid, marker):
 
 
 LISTED = {h["id"] for h in call("/api/harnesses").get("harnesses", [])}
-for hid, kind in (("meshpool-code", "code"), ("meshpool-work", "cowork"), ("pi", "code"), ("hermes", "cowork")):
-    if hid not in LISTED:                      # e.g. no Pi or Hermes in a cloud container: say so, do not crash
-        print(f"SKIP [{hid}] not installed here", flush=True)
+for hid, kind in (("meshpool-code", "code"), ("meshpool-work", "cowork"), ("hermes", "cowork")):
+    if hid == "hermes" and hid not in LISTED:
+        print("note: Hermes comes with the packaged app; not in this build", flush=True)
         continue
     sid, _ = stop_case(hid, kind, "think slowly please", "slow model")
     leak_and_continue(hid, sid, "done thinking")

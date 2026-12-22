@@ -570,6 +570,11 @@ def plan(messages, tools):
         if step == 0 and _run(names, "sleep 25; echo slept"):
             return _run(names, "sleep 25; echo slept")
         return ("text", "Long task finished.")
+    if "check the website" in u:                         # the internet: a step Ask always asks about, sandbox or not
+        cmd = "curl -sS --max-time 2 http://website.invalid/ || true"       # .invalid never resolves, so nothing leaves
+        if step == 0 and _run(names, cmd):
+            return _run(names, cmd)
+        return ("text", "Website check: " + (done[-1]["content"][-80:].replace("\n", " ") if done else "no command tool"))
     if "say hello in french" in u:                      # a skill's instructions reached the model (Pi, ACP agents)
         return ("text", "Bonjour! (the claude-skill instructions were applied)")
     if "$claude-skill" in u:                             # built-in agents load a mentioned skill with use_skill
