@@ -808,6 +808,8 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
             return {"ok": True, "answer": f"Changed {saved.name}: only what you asked, the other pages are untouched."
                     + (f" {len(got['issues'])} layout notes remain." if got["issues"] else "") + beside_note(out, saved),
                     "artifacts": [str(saved)], "evidence": [], "turns": got["calls"], "reason": "done"}
+    from engines.forge import parts as _PT
+    _PT.use_pictures(workdir, run)                              # and those the deck was built with
     slides = _json.loads((run / "slides.json").read_text())
     slides = slides.get("slides", slides) if isinstance(slides, dict) else slides
     from engines.forge.notes import QA_KEY
@@ -1048,6 +1050,8 @@ def _revise_added(task: str, deck: Path, run: Path, rec: dict, which: list[int],
                            "remove the old slide.")}
     first = placed[0]
     local = [n - first + 1 for n in which]           # the add run built the new slides on their own, from 1
+    from engines.forge import parts as _PT
+    _PT.use_pictures(workdir, run)                              # and those the deck was built with
     slides = _json.loads((run / "slides.json").read_text())
     slides = slides.get("slides", slides) if isinstance(slides, dict) else slides
     from engines.forge.notes import QA_KEY
@@ -1853,6 +1857,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     from engines.forge import units as _UN
     task, words = _UN.split_user_words(task or "")    # the user's own words: units and counts (units.py), and the
     _UN.set_user_words(words)                           # brief itself (lead_with_user_words), on every path below
+    from engines.forge import parts as _PT
+    _PT.use_pictures(workdir)                                   # the pictures the user attached
     m = REVISE_RE.match(task or "")
     if m:                                                       # revise_slides: the user's follow-up on a built deck
         name = m.group(1).strip()

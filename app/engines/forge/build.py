@@ -1333,7 +1333,7 @@ def _words(v) -> int:
     return len(str(v).split()) if isinstance(v, str) else 0
 
 
-EXHIBIT_PARTS = ("chart", "table", "stats", "process", "timeline", "matrix2x2", "harvey", "shift", "evidence",
+EXHIBIT_PARTS = ("chart", "table", "image", "stats", "process", "timeline", "matrix2x2", "harvey", "shift", "evidence",
                  "label_rows", "kpi_tiles", "chevrons", "badge_list", "benchmark_cards", "impact_flow", "insights")
 
 
@@ -3409,7 +3409,8 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     except Exception as e:                             # noqa: BLE001
         swallowed(e, "forge.build.library_asset")
     density = _density(density) or DEFAULT_DENSITY
-    help_ = arch_help(density)
+    from engines.forge import parts as _PT
+    help_ = arch_help(density) + _PT.picture_help()
     global CONSULTING                                  # the decision type's playbook joins the house style for
     from engines.forge.playbooks import playbook_for   # every writer prompt of this build (storyline, slides,
     from engines.review import memory as _MEM          # and the partner's and MD's masterclass, every model

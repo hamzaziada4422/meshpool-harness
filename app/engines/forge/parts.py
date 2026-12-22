@@ -19,6 +19,8 @@ import os
 
 import math
 import re
+import shutil
+from pathlib import Path
 
 from pptx.enum.dml import MSO_THEME_COLOR as TC
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
@@ -63,7 +65,7 @@ NOCARD = ("callout", "stats")             # a callout is its own box; its headin
 # beside every chart is the look of a generated deck (user review, Dec 2026)
 
 PART_TYPES = ("chart", "table", "stats", "text", "callout", "process", "timeline", "matrix2x2", "harvey", "quote",
-              "shift", "evidence")        # panels.py adds label_rows, kpi_tiles, chevrons, badge_list, insights,
+              "shift", "evidence", "image")        # panels.py adds label_rows, kpi_tiles, chevrons, badge_list, insights,
                                           # benchmark_cards, impact_flow (registered with the diagrams)
 
 
@@ -1621,6 +1623,68 @@ def p_quote(ctx, sl, n, part, box, look, i, s, card):
     R._write(R._box(sl, x, ty, w, bh, f"Quote{i}"), bl, ctx, n)
 
 
+# ------------------------------------------------------------------ the user's own pictures
+PICTURE_EXT = (".jpg", ".jpeg", ".png", ".gif", ".webp")
+CROP_MAX = 0.4                                            # the most of a picture a crop may take away
+
+
+def pictures_in(folder) -> list[str]:
+    """The names of the pictures in a deck's working folder: what the user attached (never the engine's own files)."""
+    try:
+        return sorted(f.name for f in Path(folder).iterdir() if f.suffix.lower() in PICTURE_EXT
+                      and f.is_file() and not f.name.startswith((".", "_")))
+    except OSError:
+        return []
+
+
+def picture_file(part):
+    """The picture file of an image part, looked up by its name in the deck's own folders only, or None."""
+    name = Path(_txt(part.get("path") or part.get("image") or part.get("file")).replace("\\", "/")).name
+    if name.lower().endswith(PICTURE_EXT):
+        for d in R.PICTURES["dirs"]:
+            if name in pictures_in(d):
+                return Path(d) / name
+    return None
+
+
+def use_pictures(folder, run=None) -> None:
+    """The deck's pictures are those in its working folder; a follow-up on a built deck brings along the ones that deck was
+    built with (run: its folder), so a slide that is written again keeps its photo."""
+    for name in pictures_in(run) if run and Path(run) != Path(folder) else []:
+        if not (Path(folder) / name).exists():
+            shutil.copy2(Path(run) / name, Path(folder) / name)
+    R.PICTURES["dirs"] = [str(folder)]
+
+
+def picture_help() -> str:
+    """The writer's note on the attached pictures, or "" when there are none."""
+    names = [n for d in R.PICTURES["dirs"] for n in pictures_in(d)]
+    return "" if not names else (
+        "\n- Pictures the user attached: " + ", ".join(names) + ". Show each one on the slide about it, as a grid part "
+        '{"type": "image", "path": the file name, "alt": what it shows in a few words, "caption": optional} beside a text '
+        "part. Never write a file name in any other field.\n")
+
+
+def p_image(ctx, sl, n, part, box, look, i, s, card):
+    """A picture the user attached, cropped to fill its region; the region gets lower when more than CROP_MAX of the
+    picture would go."""
+    from . import chrome as CH
+    f = picture_file(part)
+    if f is None:
+        raise ValueError("the picture is not among the files given")
+    x, y, w, h = box
+    cap = _txt(part.get("caption"))
+    room = h - (0.32 if cap else 0)
+    _, iw, ih = CH._upright(f)
+    have = iw / max(1, ih)
+    h = min(room, w / (have * (1 - CROP_MAX)))             # a wide photo in a tall column
+    w = min(w, h * have / (1 - CROP_MAX))                  # a tall photo in a wide region
+    CH._picture(sl, str(f), x, y, w, h, f"ov_Photo{i}", _txt(part.get("alt")) or cap or "Picture", back=False)
+    if cap:
+        R._write(R._box(sl, x, y + h + 0.06, w, 0.26, f"PhotoCaption{i}"),
+                 [{"text": cap, "size": R.bump(10, 0.5), "numbers": False, "italic": True}], ctx, n)
+
+
 # ------------------------------------------------------------------ shift rows and evidence (the BCG panel grammar)
 def _side(v):
     v = v if isinstance(v, dict) else {"text": str(v or "")}
@@ -1798,12 +1862,12 @@ def p_duo(ctx, sl, n, part, box, look, i, s, card):
 DRAW = {"chart": p_chart, "table": p_table, "stats": p_stats, "text": p_text, "callout": p_callout,
         "process": p_process, "timeline": p_timeline, "matrix2x2": p_matrix2x2, "harvey": p_harvey, "quote": p_quote,
         "shift": p_shift, "evidence": p_evidence, "ring": p_ring, "focus": p_focus, "breakdown": p_breakdown,
-        "area": p_area, "duo": p_duo}
+        "area": p_area, "duo": p_duo, "image": p_image}
 
 
 _NOT_WORDS = ("type", "heading", "prov", "kind", "highlight", "values", "scores", "unit", "decimals",
               "style", "icon", "section_icon", "look", "layout", "color", "colour", "tone", "shape", "id", "node",
-              "align", "mark")    # settings, never words: a badge list left without items showed "icon" as its text
+              "align", "mark", "path", "alt")    # settings, never words: a badge list left without items showed "icon" as its text
 
 
 def _strings(v, out):
@@ -1914,6 +1978,10 @@ def render_part(ctx, sl, n, part, box, look="editorial", idx=1, s=None):
             if el.tag != qn("p:extLst"):
                 tree.remove(el)
         ctx.carry_rows = None
+        if kind == "image":                                # never its file name as words ("valley.jpg" as a heading)
+            _note(s, f"part {idx}: a picture could not be shown ({type(e).__name__}: {e})")
+            ctx.overflow.append(f"slide {n}: part {idx} (picture) could not be shown ({type(e).__name__}: {e}); left out")
+            return
         if kind == "chart":                                # p3 battery (r2 item 2): a chart whose drawing failed came
             c = _chart_of(part)                            # out as "2025 / 2032 / Provider revenue / arrow": its
             st = R.stat_stack(c) if c.get("categories") else {"items": []}   # spec's strings. Its figures as
@@ -1967,8 +2035,8 @@ COLUMNS = {
     "stack_main": [((0, 11), [0, 1]), ((12, 23), [2])],
 }
 TABLE_AIR = 0.08                                            # row air a table is measured with (its natural height)
-FLEX = ("chart", "process", "timeline", "matrix2x2", "ring", "focus", "breakdown", "area", "duo")        # exhibits that take the height they are given
-MIN_H = {"chart": 2.0, "process": 1.3, "timeline": 1.4, "matrix2x2": 2.6, "ring": 2.6, "focus": 3.0, "breakdown": 2.6, "area": 3.0, "duo": 2.8}
+FLEX = ("chart", "process", "timeline", "matrix2x2", "ring", "focus", "breakdown", "area", "duo", "image")        # exhibits that take the height they are given
+MIN_H = {"chart": 2.0, "process": 1.3, "timeline": 1.4, "matrix2x2": 2.6, "ring": 2.6, "focus": 3.0, "breakdown": 2.6, "area": 3.0, "duo": 2.8, "image": 2.4}
 MAX_PARTS = 4
 MEASURE = {"label_rows": 1, "kpi_tiles": 1, "chevrons": 1, "badge_list": 1, "insights": 1, "benchmark_cards": 1,
            "impact_flow": 1}                                  # panels.py measures these (panels.MEASURE)
@@ -2339,6 +2407,10 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
             if wide_w(_compose_one(parts, lay, look, top, bottom)[0]) < full_w - 0.01:
                 _note(s, f"layout '{lay}' changed: the {parts[wi].get('type')} takes the full width")
             return placed
+    if any(p.get("type") == "image" for p in parts) and LAYOUTS[lay] <= k:   # a photo beside its words is the point of
+        got = _compose_one(parts, lay, look, top, bottom)   # the page: a few words never stack it into a strip
+        if got[1] <= 0.01:
+            return got[0]
     for cand in [lay] + [c for c in ALTERNATIVES.get(k, []) if c != lay]:
         if LAYOUTS[cand] > k:
             continue
@@ -3228,7 +3300,7 @@ _NEEDS = {"chart": ("chart", "categories"), "table": ("table", "rows"), "stats":
           "callout": ("text", "bullets", "lead"), "process": ("steps",), "timeline": ("milestones", "items"),
           "matrix2x2": ("quadrants",), "harvey": ("rows",), "quote": ("text", "quote"), "shift": ("rows",),
           "evidence": ("items",), "ring": ("items",), "focus": ("share",), "breakdown": ("rows",), "area": ("items",),
-          "duo": ("rows",)}
+          "duo": ("rows",), "image": ("path", "image", "file")}
 
 
 def part_errors(p, i) -> list[str]:
@@ -3241,6 +3313,8 @@ def part_errors(p, i) -> list[str]:
     if not any(p.get(k) for k in _NEEDS[t]):
         return [f"part {i} ({t}): needs one of {', '.join(repr(k) for k in _NEEDS[t])}"]
     errs = []
+    if t == "image" and picture_file(p) is None:
+        errs.append(f"part {i} (image): 'path' must be the name of a picture the user attached")
     if t == "chart":
         c = p.get("chart") if isinstance(p.get("chart"), dict) else p
         c = R.part_whole(c) or c                           # 0.0.34: drawn as a doughnut (_chart_of), checked so
@@ -3304,6 +3378,9 @@ def grid_fallback(s: dict) -> dict:
             _note(s, f"part {i}: a chart that could not be drawn was left out ({'; '.join(part_errors(p, i))})")
             continue                                       # its strings as bullets read "2025 / 2032 / Provider
                                                            # revenue / arrow" (p3 battery): never a list of its keys
+        if p.get("type") == "image":
+            _note(s, f"part {i}: a picture that was not among the files given was left out")
+            continue
         words = _strings(p, [])
         if p.get("heading") and words and words[0] == p["heading"]:
             words = words[1:]

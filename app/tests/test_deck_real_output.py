@@ -280,3 +280,66 @@ def test_a_benchmark_without_medians_has_no_median_row(tmp_path):
     assert names == ["A", "B", "C"]
     spec["benchmark"]["panels"][0]["median"] = 14
     assert [x.text_frame.text for x in _slide(tmp_path, spec) if x.name.startswith("ov_BenchName")][-1] == "Median"
+
+
+# ---- the user's own pictures
+
+def _photo(path, size, turn=1):
+    from PIL import Image
+    im = Image.new("RGB", size, (90, 120, 160))
+    ex = im.getexif()
+    ex[274] = turn
+    im.save(path, exif=ex)
+
+
+def _photo_slide(tmp_path, name, layout="halves"):
+    from engines.forge import parts as P
+    P.use_pictures(tmp_path)
+    words = {"type": "text", "heading": "What guests get", "bullets": ["40 cabins", "A lake"]}
+    return _slide(tmp_path, {"archetype": "grid", "layout": layout, "title": "The valley site suits families",
+                             "parts": [{"type": "image", "path": name, "alt": "The valley at noon"}, words]})
+
+
+def test_an_attached_photo_is_shown_beside_its_words(tmp_path):
+    """The photo's file name was printed as a heading and the photo was not in the deck."""
+    _photo(tmp_path / "valley.jpg", (1800, 900))
+    sh = _photo_slide(tmp_path, "valley.jpg")
+    pic = next(x for x in sh if x.shape_type == 13)
+    assert not any("valley.jpg" in x.text_frame.text for x in sh if x.has_text_frame)
+    assert pic._element.nvPicPr.cNvPr.get("descr") == "The valley at noon"
+    shown = 1800 * (1 - pic.crop_left - pic.crop_right) / (900 * (1 - pic.crop_top - pic.crop_bottom))
+    assert abs(shown - pic.width / pic.height) < 0.02                # cropped, never squeezed
+    assert pic.crop_left + pic.crop_right <= 0.41 and pic.height > 3.5 * 914400
+    text = next(x for x in sh if x.has_text_frame and "40 cabins" in x.text_frame.text)
+    assert text.left >= pic.left + pic.width
+
+
+def test_a_sideways_phone_photo_is_turned_and_a_huge_one_is_made_smaller(tmp_path):
+    import io
+    from PIL import Image
+    _photo(tmp_path / "phone.jpg", (4000, 3000), turn=6)
+    pic = next(x for x in _photo_slide(tmp_path, "phone.jpg") if x.shape_type == 13)
+    with Image.open(io.BytesIO(pic.image.blob)) as im:
+        assert im.size[1] > im.size[0] and max(im.size) <= 2600
+
+
+def test_a_picture_not_among_the_users_files_is_left_out_without_its_name(tmp_path):
+    from engines.forge import parts as P
+    away = tmp_path / "private"
+    away.mkdir()
+    _photo(away / "secret.png", (300, 200))
+    (tmp_path / "deck").mkdir()
+    for name in ("missing.jpg", str(away / "secret.png"), "../private/secret.png"):
+        sh = _photo_slide(tmp_path / "deck", name)
+        assert not any(x.shape_type == 13 for x in sh), name
+        assert not any("jpg" in x.text_frame.text or "png" in x.text_frame.text for x in sh if x.has_text_frame), name
+    assert P.part_errors({"type": "image", "path": "missing.jpg"}, 1)
+
+
+def test_a_changed_slide_keeps_the_photo_the_deck_was_built_with(tmp_path):
+    from engines.forge import parts as P
+    run, now = tmp_path / "run", tmp_path / "now"
+    run.mkdir(), now.mkdir()
+    _photo(run / "tower.jpg", (300, 400))
+    P.use_pictures(now, run)
+    assert P.picture_file({"path": "tower.jpg"}) == now / "tower.jpg" and "tower.jpg" in P.picture_help()

@@ -6847,7 +6847,7 @@ def _render_deck(slides, out_path, template=None, fix_labels=True, carry=True, t
 FRAME = {"band": False}         # the deck's content-slide frame (template.FRAMES): "band" = dark title band
 SPLIT_TABLES = {"on": False}  # a short table beside its argument; off: the table runs full width, its so-what under it
 POINTS = {"on": True}      # argument columns as designed points (icon cards); off: the text column as before
-PICTURES = {"allow": False}     # zero images (rules pptx.images.allow_pictures): raster logos are left out
+PICTURES = {"allow": False, "dirs": []}     # zero images (rules pptx.images.allow_pictures): raster logos are left out
 
 
 def logo_shape(sl, path, x, y, h, max_aspect, name, alt, exact_w=None) -> float:

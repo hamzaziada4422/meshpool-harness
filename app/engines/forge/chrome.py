@@ -511,13 +511,32 @@ def top_row_cover(ctx, s, sl, style: str) -> None:
     top_row(ctx, s, sl, light=style in ("photo", "diagonal"), left_at=(0.6, 7.13) if style == "photo" else None)
 
 
-def _picture(sl, path, x, y, w, h, name):
+PICTURE_PX = 2600         # the longest side a picture is stored at: a slide is at most 1920 px wide on a screen
+
+
+def _upright(path):
+    """(file or bytes to embed, width, height): a phone photo turned the way it was taken (the slide ignores the photo's
+    own turn mark), a huge one scaled down, and a kind PowerPoint cannot show (.webp) as PNG."""
+    import io
+    from PIL import Image, ImageOps
+    with Image.open(path) as im:
+        turned = im.getexif().get(274, 1) != 1
+        if not turned and max(im.size) <= PICTURE_PX and im.format in ("JPEG", "PNG", "GIF"):
+            return str(path), *im.size
+        kind = "JPEG" if im.format == "JPEG" else "PNG"
+        im = ImageOps.exif_transpose(im)
+        im.thumbnail((PICTURE_PX, PICTURE_PX))
+        out = io.BytesIO()
+        im.convert("RGB" if kind == "JPEG" else "RGBA").save(out, kind, quality=88)
+        out.seek(0)
+        return out, *im.size
+
+
+def _picture(sl, path, x, y, w, h, name, alt="Cover picture", back=True):
     """A user-supplied picture, cropped to fill the box (the owner supplied it, so the zero-image default does not
     apply to it)."""
-    from PIL import Image
-    pic = sl.shapes.add_picture(path, Inches(x), Inches(y), Inches(w), Inches(h))
-    with Image.open(path) as im:
-        iw, ih = im.size
+    data, iw, ih = _upright(path)
+    pic = sl.shapes.add_picture(data, Inches(x), Inches(y), Inches(w), Inches(h))
     want, have = w / h, iw / max(ih, 1)
     if have > want:                                            # too wide: crop the sides
         c = (1 - want / have) / 2
@@ -527,8 +546,9 @@ def _picture(sl, path, x, y, w, h, name):
         pic.crop_top = pic.crop_bottom = c
     pic.name = name
     from . import render as R
-    R._alt(pic, "Cover picture")
-    _to_back(sl, pic, 2)
+    R._alt(pic, alt)
+    if back:
+        _to_back(sl, pic, 2)
     return pic
 
 
