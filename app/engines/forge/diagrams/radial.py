@@ -22,6 +22,7 @@ import re
 from pptx.enum.dml import MSO_THEME_COLOR as TC
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
 from .. import parts as P
@@ -452,6 +453,11 @@ def _loop(ctx, sl, n, steps, titles, bodies, box, hl, center, surf, i, s) -> boo
         name = f"ov_CycleArrow{i}_{j + 1}"
         c = _glue(sl, nodes[f"ov_CycleNode{i}_{j + 1}"], "rect", nodes[f"ov_CycleNode{i}_{(j + 1) % k + 1}"], "rect", name,
                   TC.ACCENT_1, 2.0)
+        if y0 != y1 and abs(w0 - w1) > 0.02:               # rows of unequal cards: glued by the middle of its side the
+            nv = c._element.nvCxnSpPr.cNvCxnSpPr           # wider card pulls the arrow aslant, its head left behind:
+            wide = nv.find(qn("a:stCxn" if w0 > w1 else "a:endCxn"))     # only the narrower one holds it
+            if wide is not None:
+                nv.remove(wide)
         c.begin_x, c.begin_y, c.end_x, c.end_y = (Inches(v) for v in (*p0, *p1))   # square to the gap, also between
         R.head_chevron(sl, *p0, *p1, TC.ACCENT_1, size=0.2, name=f"ov_Head_{name}")   # rows of unequal cards
     if center:
@@ -500,6 +506,11 @@ def p_cycle(ctx, sl, n, part, box, look, i, s, card):
     # nodes, a clean circle); a long name in a narrow node broke mid-word ("Evaporatio n", 0.0.33)
     ring_t = [str(j + 1) for j in range(k)] if mode == "beside" else titles
     plan = _plan(ring_t, bodies, area, inside=(mode == "inside"))
+    if mode == "beside" and not ICON_NUMBERS and R.icons_for_items([(st.get("icon"), titles[j], bodies[j])
+                                                                   for j, st in enumerate(steps)]):
+        named = _plan(titles, bodies, area, inside=False)   # a picture alone names no step: the reader matched four bare
+        if named["ok"] and named["t"] >= 12:                # icons to four texts by guessing (the owner's deck). The names
+            ring_t, plan = titles, named                    # stand in the nodes, the icons beside the texts
     if not plan["ok"] and ring_t is not titles:
         ring_t = titles
         plan = _plan(ring_t, bodies, area, inside=False)
