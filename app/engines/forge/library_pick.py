@@ -82,7 +82,7 @@ OFF_MEANING = {"summary": re.compile(_OFF, re.I), "figures": re.compile(_OFF + r
                "agenda": re.compile(_OFF, re.I)}
 # how many sets, sections or points a kind takes: the library holds layouts of those sizes only
 SIZES = {"figures": (2, 5), "timeline": (3, 6), "matrix": (4, 4), "venn": (2, 4), "agenda": (3, 7), "text": (2, 4), "summary": (3, 5),
-         "next_steps": (2, 5)}
+         "next_steps": (3, 5)}                     # two steps in a five-tier funnel left three tiers with nothing to say
 DATEY = re.compile(r"(?i)^\s*(?:(?:19|20)\d{2}\b|q[1-4]\b|h[12]\b|fy\s?\d{2,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b"
                    r"|(?:week|month|day|year)\s?\d+|(?:phase|stage|wave)\s?\d+\b)")
 MATRIX_WORDS = re.compile(r"(?i)\bswot\b|2\s?x\s?2|two[- ]by[- ]two|quadrants?|\bmatrix\b")
@@ -856,6 +856,10 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False, st: dic
         roles = {"value": value, "head": next(x for x in words[:2] if x is not value)}
     else:
         roles = {"all": words[-1]}
+    if roles.get("head") and roles.get("body") and any(    # an eight-part wheel read as eight points: names right of
+            a["x"] - (b["x"] + b["w"]) > 0.2 * st["bbox"][2]   # it, their texts left of it
+            for a, b in zip(roles["head"]["members"], roles["body"]["members"])):
+        return _no(item_id, "a point's text sits across the drawing from its name")
     options = []
     filled = [x for x in words if all(m.get("filled") for m in x["members"])]
     if filled and not have_val and os.environ.get("MH_LIBRARY_IN_SHAPES", "1") != "0":
@@ -1342,7 +1346,7 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
                 f = fit(iid, units, _boxes(has_side, below, tk, side.get("bullets")), kind == "matrix")
             if not f:
                 continue
-            if kind == "figures" and not steps and (not f.get("value_big") or (f.get("value_pt") or 0) < 18):
+            if not steps and _small_figure(kind, f):
                 break                                  # a figure is the largest text on its block, 18 pt or more
             if kind in ("process", "timeline") and not steps and not _advances(iid, f, units):
                 continue                               # steps stacked in one column (a cause-and-effect list):
@@ -1643,6 +1647,11 @@ def _off_part(kind: str, iid: str, n: int = 0) -> bool:
         return False
 
 
+def _small_figure(kind: str, f: dict) -> bool:
+    """A figure is the largest text on its block, 18 pt or more: the rule for a whole slide (_choose_index)."""
+    return kind == "figures" and (not f.get("value_big") or (f.get("value_pt") or 0) < 18)
+
+
 def pick_part(part: dict, box: tuple, s: dict | None):
     """A library shape for one part of a native slide: (item id, slots), or None (the part is drawn natively).
     MH_LIBRARY_PARTS=0 turns it off."""
@@ -1691,7 +1700,7 @@ def pick_part(part: dict, box: tuple, s: dict | None):
         except Exception as _swx:                          # noqa: BLE001 - one unreadable layout: the next
             swallowed(_swx, "forge.library_pick.pick_part.fit")
             f = None
-        if not f or f.get("unused"):
+        if not f or f.get("unused") or _small_figure(kind, f):
             continue                                       # a slot left empty reads as a gap in a small part
         key = (not proven, f.get("loose") or 0, -len(title_w & _words(blob)), -(it.get("quality") or 0), iid)
         if best is None or key < best[0]:
@@ -1749,7 +1758,7 @@ def _part_registry(kind: str, units: list, box: tuple, title_w: set):
         except Exception as _swx:                          # noqa: BLE001 - one unreadable layout: the next
             swallowed(_swx, "forge.library_pick.part_registry.fit")
             f = None
-        if not f or f.get("unused"):
+        if not f or f.get("unused") or _small_figure(kind, f):
             continue
         key = (c["step"], f.get("loose") or 0, -len(title_w & _words(blob)), -(a.get("quality") or 0), c["asset_id"])
         if best is None or key < best[0]:
