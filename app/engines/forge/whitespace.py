@@ -323,6 +323,14 @@ def _words(text: str) -> int:
     return len(re.findall(r"\w[\w'%$£€.,-]*", text))
 
 
+_COUNT = re.compile(r"^(?:0\d|\d)\.?$")
+
+
+def _count_mark(sh) -> bool:
+    """The page's own "01" or "02" beside a point: not a figure."""
+    return "role_numeral" in str(sh.name) and bool(_COUNT.match(sh.text_frame.text.strip()))
+
+
 def _numbers(text: str) -> set[str]:
     got = set()
     for m in _NUM.findall(text):
@@ -405,7 +413,7 @@ def quality_slide(slide, cfg: dict | None = None, slide_w: float = 13.333) -> di
     """Run the four detectors on one python-pptx slide."""
     cfg = cfg or GATE_DEFAULTS
     it = slide_items(slide, cfg, slide_w)
-    text_all = " ".join(t["text"] for t in it["text"])
+    text_all = " ".join(t["text"] for t in it["text"] if not _count_mark(t["sh"]))
     words = _words(text_all)
     nums = _numbers(text_all)
     charts = [_chart_points(sh.chart) for sh, _r in it["charts"]]
@@ -419,7 +427,7 @@ def quality_slide(slide, cfg: dict | None = None, slide_w: float = 13.333) -> di
             cells = 6
         if cells >= 6:
             real_tables.append(sh)
-    tiles = [c for c in it["containers"] if c[2]]
+    tiles = [c for c in it["containers"] if c[2] and "role_numeral" not in str(c[0].name)]     # the block and its band: one
     exhibit = bool(real_charts or real_tables or it["pictures"] or len(it["flow"]) >= 2 or len(tiles) >= 3
                    or len(it["icons"]) >= 6)
     m, probs = dead_space(it, cfg)

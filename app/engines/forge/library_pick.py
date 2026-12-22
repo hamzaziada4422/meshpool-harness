@@ -74,6 +74,8 @@ DENY: set = {
     "ing_01_thinkcell_template_diagrams_funnels_funnels_s003",     # 11 tries: gray template rims, ghost tints, 21 pt
     "ing_01_thinkcell_template_matrices_swot_analyses_mat_s002",   # 20 tries: gray template decoration
     "ing_shapes_diagrams_s053",        # 0.0.33: a 3-step cycle's middle label drawn white on the wheel's white hub
+    "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s011",   # a pyramid drawn without its pyramid: five lines on a slant
+    "ing_01_thinkcell_template_useful_elements_diagrams_c_s005_d8e1f0",   # labels curved round a ring, piled in its middle
 }
 # 0.0.34: layouts whose shape carries a meaning of its own, kept off kinds that do not have it
 _OFF = r"pyramid|funnel|team|contact|introduc|portrait|photo|picture|people|quote|testimon|org ?chart|hierarch"

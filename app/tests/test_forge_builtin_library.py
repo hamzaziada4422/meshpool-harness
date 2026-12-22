@@ -183,10 +183,21 @@ def test_a_missing_built_in_folder_means_no_library_not_an_error(tmp_path, monke
     assert LIB.remove()["why"] == "There is no slide library."
 
 
+def _space_set_aside(monkeypatch):
+    """The native steps page fills its page now, so no built-in layout has less empty space. These tests are about the
+    pick itself: the space checks are left out of them, every other check stays (test_density and the spacing tests
+    hold the space)."""
+    from engines.forge import libcheck
+    monkeypatch.setattr(libcheck, "_spacing", lambda path: 0)
+    monkeypatch.setattr(libcheck, "hollow", lambda path: 0)
+    monkeypatch.setattr(libcheck, "_empty_share", lambda *a: 0.0)
+
+
 def test_the_library_step_draws_from_the_built_in_library_and_keeps_its_checks(monkeypatch):
     """A five-step process drawn as chevrons (MH_TILES=1) has a fitting built-in layout that passes every check: it is
     drawn from it. The funnel's best built-in layouts fail the checks the native funnel passes, so the native slide
     stays. (Since the default native steps are plain columns, see the next test.)"""
+    _space_set_aside(monkeypatch)
     monkeypatch.setenv("MH_TILES", "1")
     assert LP.on()
     steps = lambda n: _process(n, title="Launch runs in five steps from pilot to scale")      # noqa: E731
@@ -246,6 +257,27 @@ def test_a_library_preset_never_narrows_a_sparse_charts_gap(monkeypatch):
         assert gf.chart.plots[0].gap_width == want, (preset, engine)
 
 
+def test_labels_piled_on_one_another_never_reach_a_deck(tmp_path):
+    """A ring whose labels curve along it is drawn without the curve, so its five labels lay across each other in the
+    middle: no check saw it, and only a type size kept the page out."""
+    from pptx import Presentation
+    from pptx.enum.text import MSO_ANCHOR
+    from pptx.util import Inches
+
+    from engines.forge import libcheck
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    for k, turn in enumerate((0, 72, 144)):
+        b = sl.shapes.add_textbox(Inches(4), Inches(2.4), Inches(3.6), Inches(3.6))
+        b.text_frame.text, b.rotation, b.text_frame.vertical_anchor = f"Label number {k + 1}", turn, MSO_ANCHOR.MIDDLE
+    prs.save(tmp_path / "ring.pptx")
+    lib = libcheck.measure(str(tmp_path / "ring.pptx"))
+    assert lib["piled"] == 2 and "labels lie on top of each other" in libcheck.verdict(lib, dict(lib, piled=0))
+    assert {"ing_01_thinkcell_template_useful_elements_diagrams_c_s005_d8e1f0",
+            "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s011"} <= LP.DENY
+
+
 def test_a_deck_drawn_earlier_does_not_leave_its_template_to_the_next_pick(monkeypatch, tmp_path):
     """The library step measures a layout on the deck's own template. That template was kept process-wide after its
     deck: a later deck (or another chat's, on another thread) was measured on it, and once it was gone every layout
@@ -254,6 +286,7 @@ def test_a_deck_drawn_earlier_does_not_leave_its_template_to_the_next_pick(monke
     import threading
 
     from engines.forge import render as R
+    _space_set_aside(monkeypatch)
     monkeypatch.setenv("MH_TILES", "1")
     tpl = tmp_path / "own.pptx"
     shutil.copy(R.default_template(), tpl)

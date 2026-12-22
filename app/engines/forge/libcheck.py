@@ -165,6 +165,9 @@ def measure(path: str, order_texts: list[str] | None = None) -> dict:
         d = _direction(el)
         if d:
             arrows.append((d, (x + w / 2, y + h / 2)))
+    mids = [(s_["box"][0] + s_["box"][2] / 2, s_["box"][1] + s_["box"][3] / 2) for s_ in shapes if s_["body"] and s_["text"]
+            and next((b.get("anchor") for b in s_["el"].iter(a("bodyPr"))), None) == "ctr"]
+    piled = sum(any(abs(x - u) + abs(y - v) < 0.1 * EMU for u, v in mids[:i]) for i, (x, y) in enumerate(mids))
     order, found = None, 0
     if order_texts:
         cs = []
@@ -193,7 +196,7 @@ def measure(path: str, order_texts: list[str] | None = None) -> dict:
     except Exception:                                   # noqa: BLE001
         gtext = 0
     return {"findings": findings, "arrows_against": against, "gray": gray, "ghost": ghost, "gray_text": gtext,
-            "hidden": hidden, "empty": _empty_share(rects, W, top, bottom), "sizes": sorted(set(sizes)),
+            "hidden": hidden, "piled": piled, "empty": _empty_share(rects, W, top, bottom), "sizes": sorted(set(sizes)),
             "order": order, "missing": len(order_texts or []) - found}
 
 
@@ -289,6 +292,8 @@ def verdict(lib: dict, native: dict) -> list[str]:
         why.append("not every item of the slide shows on it")
     if lib.get("hidden", 0) > native.get("hidden", 0):
         why.append(f"{lib['hidden']} text(s) covered by a shape drawn over them")
+    if lib.get("piled", 0) > native.get("piled", 0):         # labels curved round a ring, drawn without the curve
+        why.append("labels lie on top of each other")
     if lib.get("gray_text", 0) > native.get("gray_text", 0):
         why.append("more text in gray than the native slide")
     if lib.get("arrows_against"):
