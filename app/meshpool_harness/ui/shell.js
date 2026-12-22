@@ -666,7 +666,7 @@ function renameTop() {
   let finished = false;
   const done = async save => {
     if (finished) return; finished = true;
-    ttl.contentEditable = "false"; const n = ttl.textContent.trim();
+    ttl.contentEditable = "false"; const n = save ? chatName(ttl.textContent) : "";
     if (save && n && n !== old) { try { await post(`/api/threads/${v.id}`, {action: "rename", title: n}); v.title = n; loadThreads(); } catch (e) { toast(e.message); ttl.textContent = old; } }
     else ttl.textContent = old;
     ttl.onkeydown = null; renderTop();

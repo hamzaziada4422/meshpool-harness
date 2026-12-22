@@ -634,6 +634,12 @@ async function threadAct(id, action) {
   else if (action === "unarchive") toast("Chat restored");
   else if (action === "pin") toast("Pinned to the top of the sidebar");
 }
+// A chat's name as it is kept: up to 120 characters (agent_api.py thread_action). A longer one says that its end is gone.
+function chatName(s) {
+  const all = [...String(s || "").trim()], n = all.slice(0, 120).join("").trim();
+  if (all.length > 120) toast(T("shell.name_too_long"), 8000);
+  return n;
+}
 // Rename in place: the row's title becomes a text box. Enter saves, Esc cancels, clicking away saves.
 function startRename(id) {
   const t = S.threads.find(x => x.id === id);
@@ -642,12 +648,12 @@ function startRename(id) {
   if ($("#app").classList.contains("noside") || (narrow() && !$("#app").classList.contains("sideopen"))) return renameTop();
   closeCtx();
   const tt = $(".tt", li); S.renaming = id;
-  tt.innerHTML = `<input class="rn" value="${esc(t.title)}" maxlength="120" aria-label="Chat name" spellcheck="false" autocomplete="off">`;
+  tt.innerHTML = `<input class="rn" value="${esc(t.title)}" aria-label="Chat name" spellcheck="false" autocomplete="off">`;
   const inp = $(".rn", tt); inp.focus(); inp.select();
   let done = false;
   const finish = async save => {
     if (done) return; done = true;
-    const v = inp.value.trim(); S.renaming = null;
+    const v = save ? chatName(inp.value) : ""; S.renaming = null;
     const el = $("#sideList"); if (el) el._html = el._shape = "";
     if (save && v && v !== t.title) {
       try { await post(`/api/threads/${id}`, {action: "rename", title: v}); t.title = v; if (S.cur?.id === id && S.cur.view) { S.cur.view.title = v; renderTop(); } } catch (err) { toast(err.message); }

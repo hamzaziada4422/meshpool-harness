@@ -467,5 +467,6 @@
  "pages.untitled_chat": "محادثة بلا عنوان",
  "pages.from_deleted_chat": "من محادثة محذوفة",
  "pages.open_the_chat": "افتح المحادثة",
- "shell.own_folder": "مجلد خاص بمحادثة"
+ "shell.own_folder": "مجلد خاص بمحادثة",
+ "shell.name_too_long": "يمكن أن يصل اسم المحادثة إلى 120 حرفًا، لذلك حُذفت نهايته."
 }

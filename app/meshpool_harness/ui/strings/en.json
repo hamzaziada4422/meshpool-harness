@@ -466,5 +466,6 @@
  "pages.untitled_chat": "an untitled chat",
  "pages.from_deleted_chat": "from a deleted chat",
  "pages.open_the_chat": "Open the chat",
- "shell.own_folder": "a chat's own folder"
+ "shell.own_folder": "a chat's own folder",
+ "shell.name_too_long": "A chat name can have up to 120 characters, so the end was left out."
 }

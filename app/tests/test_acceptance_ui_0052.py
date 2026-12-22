@@ -142,3 +142,40 @@ def test_the_time_and_cost_line_stays_below_the_file_cards_when_the_chat_is_open
     page.wait_for_function(done, timeout=30000)
     assert page.evaluate(ORDER) == ["pvcards", "after010"], "after a reload"
     assert page.errors == [], page.errors
+
+
+def test_a_chat_name_that_is_too_long_says_so(page, app):  # noqa: F811
+    """Typing in the sidebar's box stopped dead at 120 characters, and the name at the top was cut after it was saved."""
+    cid = _make_chat(app, "Say hello")
+    _open(page, cid)
+    page.evaluate("() => { S.mode = 'code'; syncMode(); }")
+    page.evaluate("loadThreads()")
+    page.wait_for_selector(f'#sideList .th[data-id="{cid}"]')
+    long = "Quarterly funding review " * 6                           # 150 characters
+    title = lambda: _api(app, f"/api/agent/{cid}?since=0")["title"]  # noqa: E731
+    toasts = lambda: page.evaluate("[...document.querySelectorAll('#toasts .toast')].map(t => t.textContent).join(' ')")  # noqa: E731
+
+    page.evaluate("cid => startRename(cid)", cid)
+    page.fill(".th .rn", "")
+    page.type(".th .rn", long)
+    assert page.input_value(".th .rn") == long                       # nothing typed goes missing without a word
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => /up to 120 characters/.test([...document.querySelectorAll('#toasts .toast')].map(t => t.textContent).join(' '))", timeout=5000)
+    page.wait_for_timeout(500)
+    assert title() == long[:120].strip() == page.evaluate("S.threads.find(t => t.id === S.cur.id).title")
+
+    page.evaluate("document.querySelectorAll('#toasts .toast').forEach(t => t.remove())")
+    page.evaluate("() => renameTop()")
+    page.keyboard.type("Second " + long)
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => /up to 120 characters/.test([...document.querySelectorAll('#toasts .toast')].map(t => t.textContent).join(' '))", timeout=5000)
+    page.wait_for_timeout(500)
+    assert title() == ("Second " + long)[:120].strip() == page.inner_text("#ttl").strip()
+
+    page.evaluate("document.querySelectorAll('#toasts .toast').forEach(t => t.remove())")
+    page.evaluate("cid => startRename(cid)", cid)
+    page.fill(".th .rn", "Funding review")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(500)
+    assert title() == "Funding review" and "120" not in toasts()
+    assert page.errors == [], page.errors
