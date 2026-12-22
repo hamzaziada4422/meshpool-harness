@@ -3122,7 +3122,7 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
             ln.line.color.theme_color = TC.TEXT_2
             ln.line.width = Pt(1)
         bw = _need_w(lab, T["label"], True) + 0.24
-        box = _fill(sl, (x0 + x1) / 2 - bw / 2, ya - 0.15, bw, 0.3, TC.BACKGROUND_1, "ov_CagrLabel",
+        box = _fill(sl, (x0 + x1) / 2 - bw / 2, ya - 0.17, bw, 0.3, TC.BACKGROUND_1, "ov_CagrLabel",
                     MSO_SHAPE.ROUNDED_RECTANGLE)
         box.line.color.theme_color = TC.TEXT_2
         box.line.width = Pt(0.75)
@@ -4973,12 +4973,23 @@ def _closing_rows(ctx, s, sl, n, steps, ww_of) -> bool:
              for st in steps]
     notes = s.get("footnotes") or []
     bottom = BODY_B - (_notes_h(notes) + 0.02 if notes else 0)
-    plan = PT.step_rows_plan(units, RIGHT - LEFT, bottom - BODY_Y)
+    full = any(u["bullets"] for u in units)
+    top = BODY_Y + (0.36 if full else 0)                     # the same column heads as the page of three or more steps
+    plan = PT.step_rows_plan(units, RIGHT - LEFT, bottom - top, side=False)
     if not plan or any(len(st.get("milestones") or []) > 3 for st in steps):
         return False
     if notes:
         ctx.notes_top = FOOT_RULE_Y - 0.03 - _notes_h(notes)
-    PT.draw_step_rows(ctx, sl, n, units, (LEFT, BODY_Y, RIGHT - LEFT, bottom - BODY_Y), plan)
+    if full:
+        who, when = (any(st.get(k) for st in steps) for k in ("owner", "timing"))
+        heads = [(LEFT, plan["lw"], "Next step"), (LEFT + plan["lw"] + 0.3, plan["tw"], "What it involves")]
+        if plan["ow"] and all(u["foot"] for u in units):
+            heads.append((RIGHT - plan["ow"], plan["ow"], "Owner and timing" if who and when else "Owner" if who else "Timing"))
+        for x, w, t in heads:
+            _write(_box(sl, x, BODY_Y - 0.06, w, 0.3, f"role_subtitle_Head{len(t)}", MSO_ANCHOR.BOTTOM),
+                   [{"text": t, "size": T["head"], "bold": True, "numbers": False}])
+    PT.draw_step_rows(ctx, sl, n, units, (LEFT, top, RIGHT - LEFT, bottom - top), plan,
+                      field="Detail" if full else None)      # the name the check of blank cells reads
     return True
 
 
@@ -5023,7 +5034,7 @@ def a_closing(ctx, s, sl, n):
     what = [bool(str(st.get("detail") or "").strip() or st.get("milestones")) for st in steps]
     has_what = bool(what) and all(what)
     under = any(what) and not has_what
-    few = _closing_rows(ctx, s, sl, n, steps, ww_of) if len(steps) <= 4 and not s.get("columns") else False
+    few = _closing_rows(ctx, s, sl, n, steps, ww_of) if ctx.variant and len(steps) <= 4 and not s.get("columns") else False
     if few:
         return
     nx = LEFT

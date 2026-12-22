@@ -32,10 +32,12 @@ ARROWS = {"upArrow": (0, -1), "downArrow": (0, 1), "leftArrow": (-1, 0), "rightA
           "curvedRightArrow": (1, 0), "curvedLeftArrow": (-1, 0), "curvedUpArrow": (0, -1),
           "curvedDownArrow": (0, 1), "bentUpArrow": (0, -1), "triangle": (0, -1), "chevron": (1, 0),
           "homePlate": (1, 0), "flowChartMerge": (0, 1), "flowChartExtract": (0, -1)}
-EMPTY_SLACK = 0.12                 # share of the body: a library layout may leave this much more empty (0.0.50:
+EMPTY_SLACK = 0.07                 # share of the body: a library layout may leave this much more empty (0.0.50:
                                    # the native process now fills its panels, and 3% sent every library process
-                                   # layout back; 0.0.52: native pages now use the whole body, so a layout from the
-                                   # user's own library is held to EMPTY_MAX, 12%, not to a page with no gap)
+                                   # layout back)
+OWN_SLACK = 0.12                   # 0.0.52: native pages now use the whole body, so a layout from the user's own
+                                   # library is held to EMPTY_MAX, not to a page with no gap
+HOLLOW = 0.35                      # a tall card whose words fill less of its height than this stands empty
 DATA_GRID_EMPTY = 0.20             # 0.0.34: rules.yaml whitespace.max_empty_share, the P20 limit
 EMPTY_MAX = 0.12                   # 0.0.34: and never a block over this share, whatever the native slide leaves
 SIZE_SLACK = 0.6                   # points
@@ -279,6 +281,10 @@ def verdict(lib: dict, native: dict) -> list[str]:
         why.append("fails checks the native slide passes: " + ", ".join(sorted(worse)))
     if lib.get("density", 0) > native.get("density", 0):
         why.append("breaks a density cap (P10) the native slide keeps")
+    if lib.get("hollow", 0) > native.get("hollow", 0) and not lib.get("own"):
+        why.append("a few words in tall empty cards")
+    if lib.get("spacing", 0) > native.get("spacing", 0) and not lib.get("own"):
+        why.append("breaks a spacing rule the native slide keeps")
     if lib.get("missing", 0) > native.get("missing", 0):
         why.append("not every item of the slide shows on it")
     if lib.get("hidden", 0) > native.get("hidden", 0):
@@ -294,7 +300,7 @@ def verdict(lib: dict, native: dict) -> list[str]:
     if lib.get("data_grid"):                             # 0.0.34: a template drawn with the slide's own shares (a
         if lib.get("empty", 0) > DATA_GRID_EMPTY:        # dot per percent) is held to the deck's dead-space limit,
             why.append(f"an empty block of {lib['empty']:.0%} of the body")   # not to a native slide packed edge
-    elif lib.get("empty", 0) > native.get("empty", 0) + EMPTY_SLACK:          # to edge
+    elif lib.get("empty", 0) > native.get("empty", 0) + (OWN_SLACK if lib.get("own") else EMPTY_SLACK):          # to edge
         why.append(f"more empty space ({lib['empty']:.0%} of the body against {native.get('empty', 0):.0%})")
     elif lib.get("empty", 0) > max(EMPTY_MAX, native.get("empty", 0) + 0.02) and \
             os.environ.get("MH_LIBRARY_EMPTY_MAX", "1") != "0":
@@ -316,6 +322,43 @@ def verdict(lib: dict, native: dict) -> list[str]:
     return why
 
 
+def hollow(path: str) -> int:
+    """How many tall cards (over half the body's height, narrower than half a page) hold a few words in the middle of
+    nothing: such a page has no empty block to measure, and still looks unfinished."""
+    from pptx import Presentation
+    from . import render as R
+    from .whitespace import _text_ink
+    out, sl = 0, Presentation(path).slides[0]
+    box = [(sh, *((v or 0) / EMU for v in (sh.left, sh.top, sh.width, sh.height))) for sh in sl.shapes]
+    inks = []
+    for sh, *_b in box:
+        if getattr(sh, "has_text_frame", False) and sh.text_frame.text.strip():
+            q, top = _text_ink(sh), (sh.text_frame.margin_top or 0) / EMU      # the words alone, without the inset above
+            inks.append((q[0], q[1] + top, q[2], max(0.1, q[3] - top)))
+    for sh, x, y, w, h in box:
+        if h < 0.5 * (R.BODY_B - R.BODY_Y) or w > (R.RIGHT - R.LEFT) / 2 or not sh._element.tag.endswith("}sp"):
+            continue
+        ys = [(max(y, q[1]), min(y + h, q[1] + q[3])) for q in inks
+              if x - 0.05 <= q[0] + q[2] / 2 <= x + w + 0.05 and y <= q[1] + q[3] / 2 <= y + h]
+        if ys and sum(b - a_ for a_, b in ys) < HOLLOW * h:
+            out += 1
+    return out
+
+
+def _spacing(path: str) -> int:
+    from pptx import Presentation
+    from . import spacing as SP
+    return len(SP.audit_slide(Presentation(path).slides[0]))
+
+
+def _users_own(s: dict) -> bool:
+    from . import component as CP
+    try:
+        return bool(s.get("item")) and CP._own(s["item"])
+    except Exception:                                   # noqa: BLE001 - an item that cannot be looked up: the stricter limit
+        return False
+
+
 def compare(lib_slide: dict, native_slide: dict, order_texts: list[str], template: str | None = None) -> list[str]:
     """Draw both and measure them: [] when the library slide may be used, else the reasons it may not."""
     import shutil
@@ -327,12 +370,13 @@ def compare(lib_slide: dict, native_slide: dict, order_texts: list[str], templat
         paths.append(lp)
         lm = measure(lp, order_texts)
         lm["density"] = density(lp)
+        lm["own"], lm["hollow"], lm["spacing"] = _users_own(lib_slide), hollow(lp), _spacing(lp)
         lm["data_grid"] = bool(lib_slide.get("shares")) and os.environ.get("MH_LIBRARY_DATA_GRIDS", "1") != "0"
         np_ = trial(native_slide, template)
         if np_ is not None:
             paths.append(np_)
             nm = measure(np_, order_texts)
-            nm["density"] = density(np_)
+            nm["density"], nm["hollow"], nm["spacing"] = density(np_), hollow(np_), _spacing(np_)
         else:                                           # nothing to compare with: the absolute checks still hold
             nm = {"findings": lm["findings"], "gray": 0, "ghost": 0, "empty": 1.0, "sizes": [], "hidden": 0,
                   "gray_text": 0, "missing": 0}

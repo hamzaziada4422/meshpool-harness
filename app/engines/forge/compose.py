@@ -21,6 +21,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 
 from . import auto_icons as AI
 from . import render as R
+from . import spacing as SP
 
 # meaning -> a Lucide icon that exists in the bundled set; the first family whose words appear in the text wins
 MEANINGS = (
@@ -309,7 +310,7 @@ def _columns(ctx, s, sl, n, items, mode, y, avail) -> float:
         mode = "people"                                   # (p3 battery: "CEO Sara ..." came out as 1-4 in navy
         items = [dict(it, lead=nm, role=rl) for it, (nm, rl) in zip(items, who)]   # dots, roles lost)
     if getattr(ctx, "variant", 0) and mode != "process" and k <= 5 and not any(it.get("foot") for it in items):
-        used = _tall_rows(ctx, s, sl, n, items, y, avail, mode == "people")   # as columns the page broke a spacing rule: rows
+        used = _tall_rows(ctx, s, sl, n, items, y, avail, mode == "people", figs if mode == "figures" else None)   # as columns the page broke a spacing rule: rows
         if used:
             return used
     mark_h = {"figures": 0.95, "process": 0.62, "icons": 0.72, "badges": 0.62, "people": 1.6}[mode]
@@ -428,16 +429,57 @@ def _columns(ctx, s, sl, n, items, mode, y, avail) -> float:
     return mark_h + body_h
 
 
-def _tall_rows(ctx, s, sl, n, items, y, avail, people=False) -> float:
+def _figure_bands(ctx, sl, n, items, figs, y, avail) -> float:
+    """Points that each rest on a figure, as rows: the figure in a dark block, what it says on the light band."""
+    from . import parts as P
+    k = len(items)
+    rh, lw = (avail - P.ROW_GAP * (k - 1)) / k, R.span24(0, 7)[1]
+    w = R.RIGHT - R.LEFT - lw
+
+    def said(it, fig):                                     # "**$2.46** standalone EPS" beside $2.46: the words alone
+        rest = re.sub(r"^\*\*" + re.escape(fig[0]) + r"\*\*\s*", "", it["lead"].strip())
+        return rest[:1].upper() + rest[1:] if rest and rest != it["lead"].strip() else it["lead"]
+    leads = [said(it, f) for it, f in zip(items, figs)]
+    items = [dict(it, lead=t) for it, t in zip(items, leads)]
+
+    def words(it, z):
+        return [{"text": it["lead"], "size": z + 2, "bold": True, "numbers": False, "prov": it.get("prov")}] + \
+            [{"text": b["text"], "size": z, "bullet": len(it["bullets"]) > 1, "space_before": 6, "prov": b.get("prov")}
+             for b in it["bullets"]]
+    fz = next((z for z in (44, 40, 36, 32, 28, 24) if all(R._need_w(f[0], z, True) <= lw - 0.4 for f in figs)), None)
+    z = next((z for z in (20, 18, 16, 14) if all(R._need(words(it, z), w - 0.7) <= 0.82 * rh for it in items)), None)
+    if not fz or not z or fz * 1.2 / 72 > rh - 0.2:
+        return 0.0
+    for j, it in enumerate(items):
+        ry = y + j * (rh + P.ROW_GAP)
+        block = R._fill(sl, R.LEFT, ry, lw, rh, TC.TEXT_2, f"role_numeral_Figure{j + 1}")
+        P._in_shape(block, [{"text": figs[j][0], "size": fz, "bold": True, "heading": True, "numbers": False,
+                             "color": TC.BACKGROUND_1, "align": PP_ALIGN.CENTER, "prov": it.get("prov")}], ctx, n,
+                    (0.15, 0.05, 0.15, 0.05), MSO_ANCHOR.MIDDLE)
+        band = R._fill(sl, R.LEFT + lw, ry, w, rh, TC.BACKGROUND_2, f"ov_FigureBand{j + 1}")
+        P._in_shape(band, words(it, z), ctx, n, (0.35, 0.06, 0.3, 0.06), MSO_ANCHOR.MIDDLE)
+    return avail
+
+
+def _tall_rows(ctx, s, sl, n, items, y, avail, people=False, figs=None, columns=True) -> float:
     """Two to five points as rows that share the whole height: the marker and the lead on the left, the detail on the
     right in lines of a readable length, in two columns when there is much of it. 0 when they do not fit."""
     k = len(items)
+    if figs:
+        return _figure_bands(ctx, sl, n, items, figs, y, avail)
     if k <= 3 and not people:   # few points: a dark block and a light band for each
         from . import parts as P
         units = P.step_units([{"title": it["lead"], "bullets": it["bullets"], "prov": it.get("prov")} for it in items])
-        plan = P.step_rows_plan(units, R.RIGHT - R.LEFT, avail) if max(len(it["bullets"]) for it in items) <= 4 else None
+        icons = item_icons(items)
+        icons = icons if all(icons) and len(set(icons)) == k else None
+        box = (R.LEFT, y, R.RIGHT - R.LEFT, avail)
+        plan = P.step_columns_plan(units, box[2], avail) if columns else None
         if plan:
-            P.draw_step_rows(ctx, sl, n, units, (R.LEFT, y, R.RIGHT - R.LEFT, avail), plan, name="Point", count=False)
+            P.draw_step_columns(ctx, sl, n, units, box, plan, name="Point", count=False, icons=icons)
+            return avail
+        plan = P.step_rows_plan(units, box[2], avail) if max(len(it["bullets"]) for it in items) <= 4 else None
+        if plan:
+            P.draw_step_rows(ctx, sl, n, units, box, plan, name="Point", count=False, icons=icons)
             return avail
     rh = avail / k
     icons = item_icons(items)
@@ -508,6 +550,10 @@ def _rows(ctx, s, sl, n, items, y, avail) -> float:
             break
     z, hs = best
     spare = max(0.0, avail - sum(hs))
+    if k <= 5 and spare - 0.3 * k > SP.FILL_GAP * avail and not any(it.get("foot") for it in items):
+        used = _tall_rows(ctx, s, sl, n, items, y, avail, columns=False)   # short rows would end high on the page
+        if used:
+            return used
     gap = min(0.3, spare / max(1, k))                      # a little air per row, never stretched rows
     ry = y
     for j, (it, h) in enumerate(zip(items, hs)):

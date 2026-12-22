@@ -156,11 +156,13 @@ def one_style(prs, prov: dict | None = None) -> int:
     printed) is kept in step, so a figure still finds its source."""
     texts = [(e, a, (e.get(a) if a else e.text) or "") for e, a in _strings(prs)]
     changed = 0
+    n = {w: sum(len(_uses(w).findall(t)) + sum(m == w for m in _FORMAT.findall(t)) for _e, _a, t in texts)
+         for pair in _FAMILY for w in pair}
+    small = n["bn"] + n["m"] >= n["B"] + n["M"]            # "$47B" beside "$846m": the two scales follow one style
     for pair in _FAMILY:
-        n = {w: sum(len(_uses(w).findall(t)) + sum(m == w for m in _FORMAT.findall(t)) for _e, _a, t in texts) for w in pair}
-        if not all(n.values()):
+        if not all(n[w] for w in pair):
             continue
-        keep, lose = sorted(pair, key=lambda w: -n[w])
+        keep, lose = pair if small else pair[::-1]
         rx = _uses(lose)
 
         def swap(m, keep=keep):

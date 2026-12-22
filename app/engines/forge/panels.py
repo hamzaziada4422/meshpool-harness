@@ -608,9 +608,6 @@ def p_benchmark_cards(ctx, sl, n, part, box, look, i, s, card):
         heights = [v + (h - hdr - 0.08 - sum(heights)) / len(heights) for v in heights]
     mid = any(isinstance(c_, dict) and c_.get("value") for c in cards for c_ in c.get("cells") or [])
     for r_i, (rn, rh) in enumerate(zip(rows, heights)):
-        for c_i in range(k):                                # a light field for every answer, so a tall row is not a blank
-            P._shape(sl, MSO_SHAPE.RECTANGLE, x0 + c_i * (cw + cg), ry + 0.03, cw, rh - 0.06,
-                     f"ov_BenchField{i}_{c_i + 1}_{r_i + 1}", fill=TC.BACKGROUND_2)
         if lw:
             lab = P._shape(sl, MSO_SHAPE.RECTANGLE, x, ry + 0.03, lw, rh - 0.06, f"ov_BenchRow{i}_{r_i + 1}", fill=DARK)   # the rows'
             # names in the same dark cells as the cards' names: the table's frame reaches the foot of the page
@@ -620,11 +617,12 @@ def p_benchmark_cards(ctx, sl, n, part, box, look, i, s, card):
             cx = x0 + c_i * (cw + cg)
             cells = c.get("cells") or []
             cell = cells[r_i] if r_i < len(cells) else ""
-            tb = _tbox(sl, cx, ry, cw, rh, f"ov_BenchCell{i}_{c_i + 1}_{r_i + 1}")
+            tb = P._shape(sl, MSO_SHAPE.RECTANGLE, cx, ry + 0.03, cw, rh - 0.06, f"ov_BenchCell{i}_{c_i + 1}_{r_i + 1}",
+                          fill=TC.BACKGROUND_2)             # a light field for every answer, so a tall row is not a blank
             words = _bm_cell(cell, R.bump(12) + z)
             if mid:                                         # figures are centred: the words of the other rows line up
                 words = [dict(b, align=PP_ALIGN.CENTER) for b in words]
-            _put(ctx, n, s, tb, words, cw, rh, f"card {c_i + 1} row {r_i + 1} of part {i}",
+            _put(ctx, n, s, tb, words, cw, rh - 0.06, f"card {c_i + 1} row {r_i + 1} of part {i}",
                  MSO_ANCHOR.MIDDLE, (0.1, 0.04, 0.1, 0.04))
         ry += rh
 

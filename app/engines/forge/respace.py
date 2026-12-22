@@ -34,7 +34,8 @@ def _need(sh) -> float:
     bp = sh.text_frame._txBody.bodyPr
     lr, tb = (_in(int(bp.get(a_) or da)) + _in(int(bp.get(b_) or db)) for a_, b_, da, db in
               (("lIns", "rIns", 91440, 91440), ("tIns", "bIns", 45720, 45720)))
-    return ST._need_h(sh, max(0.3, _in(sh.width) - max(0.0, lr - 0.2))) + max(0.0, tb - 0.1)
+    return ST._need_h(sh, max(0.3, 0.95 * (_in(sh.width) - lr) + 0.2)) + max(0.0, tb - 0.1)   # a line that only just
+    # fits may break in the real font: measured a little narrower
 
 
 class _Item:
@@ -224,7 +225,7 @@ def _spread_rows(items, top, bottom, close=True) -> bool:
         heights = [h + c * take for h, c in zip(heights, can)]
         room = foot - start - sum(heights) - sum(gaps)
     if room > 0.05 and gaps:                               # then the gaps, evenly, each up to the widest that still ties
-        open_ = [max(0.0, SP.GAP_MAX - 0.15 - g) if g > 0.12 else max(0.0, 0.3 - g) for g in gaps]
+        open_ = [max(0.0, SP.GAP_MAX - 0.12 - g) if g > 0.12 else max(0.0, 0.3 - g) for g in gaps]
         take = min(1.0, room / sum(open_)) if sum(open_) > 0.01 else 0.0
         gaps = [g + o * take for g, o in zip(gaps, open_)]
         room = foot - start - sum(heights) - sum(gaps)

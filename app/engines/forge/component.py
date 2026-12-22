@@ -2466,6 +2466,9 @@ def a_library(ctx, s, sl, n):
     if not kb.available():
         return _draw_fallback(ctx, s, sl, n, "the slide library is off")
     if getattr(ctx, "variant", 0) and s.get("fallback") and not _own(item):   # a built-in layout that leaves the page
+        from .library_pick import TRIAL
+        if TRIAL.get("depth"):                             # measured against the native page: as itself, never as that page
+            raise ValueError("a layout on trial has no other form")
         return _draw_fallback(ctx, s, sl, n, "the built-in layout broke a spacing rule")    # uneven: drawn natively
     info = analyse(item) if item else {"ok": False, "reason": "no item was named", "slots": []}
     if not info["ok"]:

@@ -209,3 +209,37 @@ def test_points_beside_a_pie_run_down_to_its_foot(deck):
     pie = next(sh for sh in sl.shapes if sh.has_chart)
     said = [sh for sh in sl.shapes if sh.has_text_frame and "back wall" in sh.text_frame.text]
     assert said[0].left >= pie.left + pie.width - 9144 and (said[0].top + said[0].height) / 914400 > R.BODY_B - 0.4
+
+
+def test_points_of_a_few_words_are_large_columns_and_keep_their_icons(tmp_path):
+    from engines.forge import libcheck as LC
+    arg = {"archetype": "argument_only", "title": "Debt rises as revenue grows", "blocks": [
+        {"text": "**Debt** is rising", "bullets": [{"text": "Debt nears $47B"}]},
+        {"text": "**Revenue** is growing", "bullets": [{"text": "Revenue grew 168%"}]},
+        {"text": "**Risk** is regulatory", "bullets": [{"text": "Antitrust review is likely"}]}]}
+    steps = {"archetype": "grid", "title": "Launch runs in five steps", "parts": [
+        {"type": "process", "steps": [{"title": f"Step {i}", "text": f"Short point {i}"} for i in range(1, 6)]}]}
+    fig = {"archetype": "argument_only", "title": "Two figures say it", "blocks": [
+        {"text": "**$2.46** standalone EPS"}, {"text": "**$1.0B** synergies"}]}
+    out = tmp_path / "d.pptx"
+    R.render([arg, steps], str(out), fix_labels=False)
+    R.render([fig], str(tmp_path / "f.pptx"), fix_labels=False)
+    a, b, c = [*Presentation(str(out)).slides, *Presentation(str(tmp_path / "f.pptx")).slides]
+    assert sum(sh.name.startswith("ov_Icon") for sh in a.shapes) == 3
+    heads = [sh for sh in b.shapes if "Head" in sh.name and sh.height > 914400]
+    assert len(heads) == 5 and len({sh.top for sh in heads}) == 1
+    assert [sh.text_frame.text for sh in c.shapes if sh.name.startswith("ov_FigureBand")] == ["Standalone EPS", "Synergies"]
+    assert not any(SP.audit_slide(sl) for sl in (a, b, c))
+    for j, s in enumerate((arg, steps, fig)):
+        R.render([s], str(tmp_path / f"{j}.pptx"), fix_labels=False)
+        assert LC.hollow(str(tmp_path / f"{j}.pptx")) == 0
+
+
+def test_millions_follow_the_way_billions_are_written(tmp_path):
+    from engines.forge import unit_style as US
+    prs = Presentation()
+    for t in ("Revenue of $3.66B", "Debt of $47B", "Interest of $846M", "Capex of EGP 400m"):
+        _add(prs.slides.add_slide(prs.slide_layouts[6]), "w", 1, 1, 5, 1, t)
+    US.one_style(prs)
+    said = [sh.text_frame.text for sl in prs.slides for sh in sl.shapes]
+    assert said[2:] == ["Interest of $846M", "Capex of EGP 400M"]

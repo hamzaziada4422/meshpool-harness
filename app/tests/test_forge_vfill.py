@@ -298,8 +298,11 @@ def test_build_holds_the_slide_count_and_sends_thin_slides_the_unused_facts(tmp_
 
 # ------------------------------------------------------------------ the thin check itself
 @lo
-def test_p20_thin_flags_a_page_that_ends_high(tmp_path):
+def test_p20_thin_flags_a_page_that_ends_high(tmp_path, monkeypatch):
+    from engines.forge import respace
     from engines.forge.validate_pptx import validate
+    monkeypatch.setattr(respace, "VARIANTS", 0)     # the build now draws such a page another way, full height: the check
+    #                                                 is given the first drawing, which ends high
     thin = {"archetype": "argument_only", "title": "Two figures and nothing else",
             "blocks": [{"text": "**$2.46** standalone EPS", "prov": ["F1"]}, {"text": "**$1.0B** synergies",
                                                                               "prov": ["F2"]}], "source": SRC}

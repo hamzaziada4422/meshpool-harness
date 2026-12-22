@@ -1066,7 +1066,7 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
 ROW_GAP = 0.16         # between the rows of a page of steps
 
 
-def step_rows_plan(units, w, h, foot=True) -> dict | None:
+def step_rows_plan(units, w, h, foot=True, side=True) -> dict | None:
     """How a few short steps fill a page as rows: {size, head, rh, lw, fw, cols}, or None when their words need columns.
     Each row is a dark block (number, timing, name) and a light band with what happens, so two or three steps of a line
     each use the whole body in large type. They used to stand in a strip across the middle with half a page blank."""
@@ -1078,11 +1078,11 @@ def step_rows_plan(units, w, h, foot=True) -> dict | None:
     feet = foot and any(u.get("foot") for u in units)
     lw = R.span24(0, 7)[1]
     fw = (2.6 if figs else 0.0)
-    ow = min(2.7, 0.35 + max(R._need_w(u.get("foot") or "", 16, True) for u in units)) if feet else 0.0
+    ow = min(3.4, 0.5 + max(R._need_w(u.get("foot") or "", 16, True) for u in units)) if feet else 0.0
     tw = w - lw - fw - ow - 0.6
     nb = {len(u["bullets"]) for u in units}
     many = max(nb)
-    cols = many if 2 <= many <= 3 and max(R._need_w(_txt(b), 14) for u in units for b in u["bullets"]) \
+    cols = many if side and 2 <= many <= 3 and max(R._need_w(_txt(b), 14) for u in units for b in u["bullets"]) \
         <= 2 * (tw / many - 0.3) else 1                    # points of a line each stand side by side, level down the page
     for z in (22, 20, 18, 16, 14):
         head = min(z + 4, 24) if z > 14 else 16
@@ -1107,21 +1107,23 @@ def _row_points(u, z):
              "color": TC.TEXT_1, "prov": b.get("prov") or u.get("prov")} for q, b in enumerate(u["bullets"])]
 
 
-def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step", count=True):
+def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step", count=True, icons=None, field=None):
     x, y, w, _h = box
     z, rh, lw, cols = plan["size"], plan["rh"], plan["lw"], plan["cols"]
     if not any(u["bullets"] or u.get("foot") or u.get("figure") for u in units):
-        return _named_rows(ctx, sl, n, units, box, rh, hl, name, count)
+        return _named_rows(ctx, sl, n, units, box, rh, hl, name, count, icons)
     for j, u in enumerate(units):
         cy = y + j * (rh + ROW_GAP)
-        band = R._fill(sl, x + lw, cy, w - lw, rh, TC.BACKGROUND_2, f"ov_{name}Band{j + 1}")
+        band = R._fill(sl, x + lw, cy, w - lw, rh, TC.BACKGROUND_2, f"{field or f'ov_{name}Band'}{j + 1}")
         block = _shape(sl, MSO_SHAPE.RECTANGLE, x, cy, lw, rh, f"ov_{name}{j + 1}",
                        fill=TC.ACCENT_1 if hl == j else TC.TEXT_2)
         num = "  |  ".join(t for t in (f"{j + 1:02d}" if count else "", u.get("when")) if t)   # an order only for steps
         _in_shape(block, ([{"text": num, "size": max(12, z - 4), "bold": True, "numbers": False, "color": TC.BACKGROUND_1}]
                           if num else []) + [{"text": u["head"], "size": plan["head"], "bold": True, "numbers": False, "heading": True,
                            "color": TC.BACKGROUND_1, "prov": u.get("prov"), "space_before": 3}], ctx, n,
-                  (0.24, 0.08, 0.2, 0.08), MSO_ANCHOR.MIDDLE)
+                  (0.95 if icons else 0.24, 0.08, 0.2, 0.08), MSO_ANCHOR.MIDDLE)
+        if icons:
+            _icon_on_dark(sl, icons[j], x + 0.2, cy + (rh - 0.55) / 2, 0.55, u["head"])
         tx = x + lw + 0.3
         fg = u.get("figure")
         if fg:
@@ -1141,20 +1143,74 @@ def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step", count=Tru
                      [{"text": u["foot"], "size": min(z, 16), "bold": True, "numbers": False, "color": TC.TEXT_2}], ctx, n)
 
 
-def _named_rows(ctx, sl, n, units, box, rh, hl, name, count) -> None:
+def step_columns_plan(units, w, h) -> dict | None:
+    """How steps or points of a few words each stand as columns: {size, head, cw}, or None when they say more than two
+    short lines. A dark block with the name over a light field with the words, both half the height: as cards the
+    words floated in the middle of a tall empty box, and as rows two words sat at one end of a wide band."""
+    k = len(units)
+    if not 2 <= k <= 5 or h < 3 or any(len(u["bullets"]) != 1 or u.get("figure") or u.get("foot") for u in units):
+        return None
+    cw = (w - ROW_GAP * (k - 1)) / k
+    if cw < 2 or sum(len(_txt(u["bullets"][0]).split()) for u in units) > 5 * k:
+        return None
+    for z in (24, 22, 20, 18):
+        fits = all(R._need([{"text": t, "size": zz, "bold": True}], cw - 0.5) <= 2.3 * zz * 1.2 / 72 + 0.1
+                   and all(R._need_w(wd, zz, True) <= cw - 0.55 for wd in t.split())
+                   for u in units for t, zz in ((u["head"], z), (_txt(u["bullets"][0]), z - 2)))
+        if fits:
+            return {"size": z - 2, "head": z, "cw": cw}
+    return None
+
+
+def _unit_icons(sl, s, units):
+    icons = AI.pick([(u.get("icon"), u["head"], " ".join(_txt(b) for b in u["bullets"])) for u in units]) if AI.wanted() else None
+    return icons if icons and all(icons) and AI.room(sl, s, len(icons)) else None
+
+
+def _icon_on_dark(sl, name, x, y, d, meaning):
+    R.draw_icon(sl, name, x, y, d, TC.ACCENT_1 if R.icon_badges() else TC.BACKGROUND_1, meaning.replace("**", "")[:60],
+                f"ov_Icon_{name}")
+
+
+def draw_step_columns(ctx, sl, n, units, box, plan, hl=None, name="Step", count=True, icons=None):
+    x, y, _w, h = box
+    cw, hh = plan["cw"], (h - ROW_GAP) / 2
+    for j, u in enumerate(units):
+        cx = x + j * (cw + ROW_GAP)
+        block = R._fill(sl, cx, y, cw, hh, TC.ACCENT_1 if hl == j else TC.TEXT_2, f"ov_{name}Head{j + 1}",
+                        MSO_SHAPE.PENTAGON if count else MSO_SHAPE.RECTANGLE)
+        if count:                                          # steps follow one another: each block points to the next
+            block.adjustments[0] = min(0.5, 0.22 / min(cw, hh))
+        num = "  |  ".join(t for t in (f"{j + 1:02d}" if count and not icons else "", u.get("when")) if t)
+        _in_shape(block, ([{"text": num, "size": 16, "bold": True, "numbers": False, "color": TC.BACKGROUND_1}] if num else [])
+                  + [{"text": u["head"], "size": plan["head"], "bold": True, "numbers": False, "heading": True,
+                      "color": TC.BACKGROUND_1, "prov": u.get("prov"), "space_before": 4}], ctx, n,
+                  (0.25, 0.95 if icons else 0.15, 0.2, 0.15), MSO_ANCHOR.TOP if icons else MSO_ANCHOR.MIDDLE)
+        if icons:
+            _icon_on_dark(sl, icons[j], cx + 0.25, y + 0.25, 0.6, u["head"])
+        field = R._fill(sl, cx, y + hh + ROW_GAP, cw, hh, TC.BACKGROUND_2, f"ov_{name}Band{j + 1}")
+        b = u["bullets"][0]
+        _in_shape(field, [{"text": _txt(b), "size": plan["size"], "color": TC.TEXT_1, "prov": b.get("prov") or u.get("prov")}],
+                  ctx, n, (0.25, 0.15, 0.2, 0.15), MSO_ANCHOR.MIDDLE)
+
+
+def _named_rows(ctx, sl, n, units, box, rh, hl, name, count, icons=None) -> None:
     """Rows that have a name and nothing more: the number (or the date) in the dark block, the name on the field. A dark
     block with the name beside an empty field looked like a page somebody forgot to finish."""
     x, y, w, _h = box
     z = next((z for z in (30, 28, 26, 24, 22, 20, 18) if all(R._need([{"text": u["head"], "size": z, "bold": True}], w - 3.6)
                                                              <= rh - 0.2 for u in units)), 16)
-    marks = [u.get("when") or (f"{j + 1:02d}" if count else "") for j, u in enumerate(units)]
-    bw = min(3.0, max([0.12] + [R._need_w(m, z, True) + 0.7 for m in marks if m]))
+    marks = [u.get("when") or ("" if icons else f"{j + 1:02d}" if count else str(j + 1)) for j, u in enumerate(units)]
+    bw = 1.1 if icons else min(3.0, max(R._need_w(m, z, True) + 0.7 for m in marks))
+    name = name if count or icons else name.replace("Point", "Badge")     # a number says which point, not an order
     for j, (u, m) in enumerate(zip(units, marks)):
         cy = y + j * (rh + ROW_GAP)
         band = R._fill(sl, x + bw, cy, w - bw, rh, TC.BACKGROUND_2, f"ov_{name}Band{j + 1}")
         block = _shape(sl, MSO_SHAPE.RECTANGLE, x, cy, bw, rh, f"ov_{name}{j + 1}",
                        fill=TC.ACCENT_1 if hl == j else TC.TEXT_2)
-        if m:
+        if icons:
+            _icon_on_dark(sl, icons[j], x + 0.25, cy + (rh - 0.6) / 2, 0.6, u["head"])
+        elif m:
             _in_shape(block, [{"text": m, "size": z, "bold": True, "heading": True, "numbers": False, "color": TC.BACKGROUND_1,
                                "align": PP_ALIGN.CENTER}], ctx, n, (0.05, 0.05, 0.05, 0.05), MSO_ANCHOR.MIDDLE)
         _in_shape(band, [{"text": u["head"], "size": z, "bold": True, "heading": True, "numbers": False, "color": TC.TEXT_1,
@@ -1197,6 +1253,9 @@ def draw_phases(ctx, sl, n, s, units, box, hl=None, name="Phase"):
     x, y, w, h = box
     k = len(units)
     rows = step_rows_plan(units, w, h) if w >= 0.75 * (R.RIGHT - R.LEFT) else None
+    cols = step_columns_plan(units, w, h) if w >= 0.75 * (R.RIGHT - R.LEFT) else None
+    if cols:
+        return draw_step_columns(ctx, sl, n, units, box, cols, hl, name, icons=_unit_icons(sl, s, units))
     if rows and _phases_h(units, w, h) < (1 - SP.FILL_GAP) * h:
         return draw_step_rows(ctx, sl, n, units, box, rows, hl, name)
     d = 0.22                                           # the chevron's point
@@ -1325,6 +1384,9 @@ def p_process(ctx, sl, n, part, box, look, i, s, card):
             # 0.0.43: after a page of icon cards the deck's process is phases (a chevron per step over open
             # columns), so the two pages never read as one template (owner review: "the slides look the same")
             return draw_phases(ctx, sl, n, s, units, box, hl=hl, name=f"Phase{i}_")
+        cols = step_columns_plan(units, w, h)
+        if cols:
+            return draw_step_columns(ctx, sl, n, units, box, cols, hl, f"Step{i}_", icons=_unit_icons(sl, s, units))
         if cards is not None:
             cards.append(n)
         return draw_pillars(ctx, sl, n, s, units, box, steps=True, hl=hl, name=f"Step{i}_")
