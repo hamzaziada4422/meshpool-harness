@@ -6852,9 +6852,16 @@ def apply_rtl(prs) -> int:
             if mark is not None:
                 mark.name = "rtl:mirrored " + (mark.name or "")
     for sl in prs.slides:
+        turned = any((sh.name or "").startswith("rtl:mirrored") for sh in sl.shapes)
         for p in sl._element.iter(f"{A}p"):
             text = "".join(t.text or "" for t in p.iter(f"{A}t"))
             if not is_rtl(text):
+                ppr = p.find(f"{A}pPr")                    # "01" over an Arabic name: on the side the name starts from
+                if turned and re.fullmatch(r"[\d\W_]*\d[\d\W_]*", text) and (ppr is None or ppr.get("algn") in (None, "l", "just")):
+                    if ppr is None:
+                        ppr = p.makeelement(f"{A}pPr", {})
+                        p.insert(0, ppr)
+                    ppr.set("algn", "r")
                 continue
             ppr = p.find(f"{A}pPr")
             if ppr is None:

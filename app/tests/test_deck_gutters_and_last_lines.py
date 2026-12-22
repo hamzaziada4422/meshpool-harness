@@ -215,3 +215,12 @@ def test_the_axis_of_a_peer_page_ends_with_the_bars(tmp_path):
     chart, last = at["ov_Bench1"], at["ov_BenchName5"]
     assert len(list(chart.chart.plots[0].categories)) == 5
     assert abs(chart.top + chart.height - last.top - last.height) < 0.02 * IN
+
+
+# ------------------------------------------------------------------ Arabic, a client's footer
+def test_the_number_of_a_step_stands_on_the_side_of_its_arabic_name(tmp_path):
+    prs, _ = _build(tmp_path, {"archetype": "closing", "title": "قراران في يناير", "steps": [
+        {"action": "اعتماد الميزانية", "detail": "يعتمد المجلس ميزانية المستودع الجديد", "timing": "يناير"},
+        {"action": "تعيين مدير المشروع", "detail": "شخص واحد مسؤول عن المشروع", "timing": "فبراير"}]})
+    nums = [p for sh in prs.slides[0].shapes if sh.has_text_frame for p in sh.text_frame.paragraphs if re.fullmatch(r"0[12]", p.text)]
+    assert len(nums) == 2 and all(p.alignment == PP_ALIGN.RIGHT for p in nums)

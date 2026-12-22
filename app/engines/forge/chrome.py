@@ -41,7 +41,7 @@ DEFAULTS = {"confidential": False, "draft": False, "tracker": False, "cover_styl
 MARK_PT = 10                                    # overlay text is never below 10 pt (the diagram rule)
 TRACK_Y, TRACK_H = 7.24, 0.22                    # tracker tabs: below the source line, above the slide's edge
 HEAD_LOGO_Y, HEAD_LOGO_H = 0.22, 0.3            # header logos: right of the title, under the top row
-PREFIXES = ("ov_Chrome", "ov_Agenda", "AgendaPage", "ov_Divider", "ov_Tracker")   # shapes whose alignment mirrors
+PREFIXES = ("ov_Chrome", "ov_Agenda", "AgendaPage", "ov_Divider", "ov_Tracker", "role_subtitle_Head", "Firm")   # shapes whose alignment mirrors
 
 
 # ------------------------------------------------------------------ options
