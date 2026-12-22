@@ -171,6 +171,7 @@ def test_a_chat_name_that_is_too_long_says_so(page, app):  # noqa: F811
     page.wait_for_function("() => /up to 120 characters/.test([...document.querySelectorAll('#toasts .toast')].map(t => t.textContent).join(' '))", timeout=5000)
     page.wait_for_timeout(500)
     assert title() == ("Second " + long)[:120].strip() == page.inner_text("#ttl").strip()
+    assert page.evaluate("document.querySelector('#ttl').scrollLeft") == 0    # the name reads from its start again, not from where the typing ended
 
     page.evaluate("document.querySelectorAll('#toasts .toast').forEach(t => t.remove())")
     page.evaluate("cid => startRename(cid)", cid)
