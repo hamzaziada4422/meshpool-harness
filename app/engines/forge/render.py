@@ -3579,6 +3579,9 @@ def _drop_na_columns(t: dict) -> dict:
                 _dropped_cols=[cols[j] for j in drop])
 
 
+_UNIT = re.compile(r"[A-Z]{3} (?=[\d.,-]*\d)\S+|\S+")          # "EUR 2.7M" is one word: a code never parts from its figure
+
+
 def _content_widths(cols, rows, w, size_, f_reg, f_bold) -> list[float]:
     """Column widths by content: each column first gets its longest word (so nothing breaks mid-word), then the rest
     of the width in proportion to what its longest cell still needs on one line. Equal shares wrapped a long
@@ -3594,7 +3597,7 @@ def _content_widths(cols, rows, w, size_, f_reg, f_bold) -> list[float]:
         for ci in range(k):
             heads = [(wd, size_ + 2, f_bold) for wd in re.findall(r"\S+", _plain(cols[ci]))]
             cells = [(wd, size_, f_bold if ci == 0 else f_reg) for r in rows if ci < len(r)
-                     for wd in re.findall(r"\S+", _plain(r[ci]))]
+                     for wd in _UNIT.findall(_plain(r[ci]))]
             mins.append(max([text_width_in(*a) for a in heads + cells] or [0.3]) / 0.94 + 0.32)
             lines = [text_width_in(_plain(r[ci]), size_, f_bold if ci == 0 else f_reg) for r in rows if ci < len(r)]
             needs.append(max(lines + [text_width_in(_plain(cols[ci]), size_ + 2, f_bold) * 0.6] or [0.3]) / 0.94
@@ -3626,7 +3629,13 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
     pad_r = 0.045
     row_min = lambda sz: sz * lf / 72 + pad_r                     # LibreOffice/PowerPoint minimum, measured
     widths = t.get("col_widths")
-    colw = ([w * cw / sum(widths) for cw in widths] if widths else _content_widths(cols, rows, w, size_, f_reg, f_bold))
+    colw = [w * cw / sum(widths) for cw in widths] if widths else None
+    for sz_ in range(int(size_), 9, -1) if colw is None and len(cols) > 1 else ():       # columns by their words in the
+        got = _content_widths(cols, rows, w, sz_, f_reg, f_bold)                         # largest type that lets them
+        if got != [w * 0.32] + [(w * 0.68) / (len(cols) - 1)] * (len(cols) - 1):
+            colw = got
+            break
+    colw = colw or _content_widths(cols, rows, w, size_, f_reg, f_bold)
 
     def col_head_h(sz):
         """Column-header row: as many lines as its most-wrapped (bold, size + 2) heading."""
@@ -3665,7 +3674,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
             heads = re.findall(r"\S+", _plain(cols[ci]))
             if any(text_width_in(wd, sz + 2, f_bold) > room for wd in heads):
                 return False
-            cells = [wd for r in rows if ci < len(r) for wd in re.findall(r"\S+", _plain(r[ci]))]
+            cells = [wd for r in rows if ci < len(r) for wd in _UNIT.findall(_plain(r[ci]))]
             if any(text_width_in(wd, sz, f_bold if ci == 0 else f_reg) > room for wd in cells):
                 return False
         return True

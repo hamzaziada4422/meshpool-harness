@@ -2,7 +2,9 @@
 than the name of its step, rows that sat high in one deck and in the middle of another, chart labels on another line."""
 from __future__ import annotations
 
+import copy
 import re
+from types import SimpleNamespace
 
 import pytest
 from pptx import Presentation
@@ -516,3 +518,25 @@ def test_a_dark_page_has_no_light_card_with_dark_words():
          f'<p:sp><p:spPr><a:solidFill><a:schemeClr val="tx2"/></a:solidFill></p:spPr></p:sp></p:sld>').encode()
     got = re.findall(r'schemeClr val="(\w+)"', client_frame._dim(x).decode())
     assert got == ["bg2", "tx1", "tx2"]                                         # a mark without words keeps its colour
+
+
+def test_a_narrow_table_never_parts_a_currency_code_from_its_figure():
+    from engines.forge.common import text_width_in
+    prs = Presentation()
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    t = copy.deepcopy(OPTIONS["parts"][0]["table"] if "table" in OPTIONS["parts"][0] else OPTIONS["parts"][0])
+    gf = R._table(SimpleNamespace(carry_rows=None, track=lambda *a, **k: None), sl, 1, t, 0.5, 1.5, 5.93, 4.0)
+    for row in list(gf.table.rows)[1:]:
+        for cell, col in zip(row.cells, gf.table.columns):
+            run = cell.text_frame.paragraphs[0].runs[0]
+            for unit in re.findall(r"EUR [\d.]+M", cell.text_frame.text):
+                assert text_width_in(unit, (run.font.size or Pt(12)).pt, R._font("body")) <= col.width / IN - 0.2, unit
+
+
+def test_a_takeaway_taller_than_its_table_goes_under_it():
+    from engines.forge import parts as P
+    table, callout = copy.deepcopy(OPTIONS["parts"])
+    callout["bullets"][1]["text"] += " The gate opens once finance confirms the margin on the added sales for two quarters."
+    placed = [(0, (0.5, 1.45, 5.93, 4.5), table), (1, (6.64, 1.45, 2.4, 4.5), callout)]
+    (_a, tb, _t), (_b, cb, _c) = P._level_feet(placed, "editorial", 6.03)
+    assert cb[1] >= tb[1] + tb[3] and round(tb[2], 2) == round(cb[2], 2) == 8.54 and cb[1] + cb[3] <= 6.03

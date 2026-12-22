@@ -3888,7 +3888,17 @@ def _level_feet(placed, look, bottom):
         drawn = dry()
     least = R._need(_text_blocks(ca, TC.TEXT_1, R.bump(13), R.bump(12)), bc[2] - 0.5) + 0.4
     h = head + drawn
-    if not least <= h <= head + room + 0.01:
+    if h < least:                                         # more words than the table is tall: the table takes the width
+        x, w = min(bt[0], bc[0]), max(bt[0] + bt[2], bc[0] + bc[2]) - min(bt[0], bc[0])     # and the words go under it
+        under = R._need(_text_blocks(ca, TC.TEXT_1, R.bump(13), R.bump(12)), w - 0.5) + 0.4
+        t.pop("size", None), t.pop("_fixed_size", None)
+        room = bottom - bt[1] - head - foot - under - 0.2
+        drawn = R._table(SimpleNamespace(carry_rows=None), None, 0, t, 0, 0, w, max(0.1, room), dry=True)
+        if drawn > room + 0.01:
+            return placed
+        top = bt[1] + head + drawn + foot + 0.02
+        return [(jt, (x, bt[1], w, top - bt[1]), dict(tb, _level=True)), (jc, (x, top + 0.2 - foot, w, under), ca)]
+    if h > head + room + 0.01:
         return placed
     size = {"size": t["size"], "_fixed_size": True} if t.get("size") else {}
     tb = dict(tb, table=dict(tb["table"], **size)) if isinstance(tb.get("table"), dict) else dict(tb, **size)
