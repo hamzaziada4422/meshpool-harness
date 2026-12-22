@@ -9,7 +9,7 @@ set -u
 [ $# -ge 2 ] || { echo "Usage: testkit/run_all.sh QA_DIR PYTHON" >&2; exit 2; }
 mkdir -p "$1"; Q="$(cd "$1" && pwd)"; PY="$2"; R="$(cd "$(dirname "$0")/.." && pwd -P)"
 OUT="$Q/run-$(date +%H%M%S)"; mkdir -p "$OUT/ui"
-SUITES="e2e_full journeys ui_crawl about intr modes v24 midrun crawl_all stop_check jitter scroll_chromium scroll_webkit smooth update_flow"
+SUITES="e2e_full journeys ui_crawl about intr modes v24 midrun crawl_all stop_check jitter scroll_chromium scroll_webkit smooth overlap update_flow"
 die() { echo "run_all: $*" >&2; exit 2; }
 
 . "$R/testkit/no_paid_calls.sh"        # accounts out of the environment, and no way to any address but this computer
@@ -96,7 +96,7 @@ start() {  # port home extra-env...
      nohup "$PY" -m meshpool_harness ui --port "$port" --no-browser > "$OUT/app-$port.log" 2>&1) & echo $! >> "$PIDS"
 }
 config "$OUT/home-main" 8911; config "$OUT/home-code" 8911; config "$OUT/home-heavy" 8912
-for s in seed_heavy synth_long_session seed_memory; do
+for s in seed_heavy synth_long_session seed_memory seed_overlap; do
   (cd "$R" && HOME="$OUT/fakehome" "$PY" "testkit/$s.py" "$OUT/home-heavy") > "$OUT/$s.log" 2>&1 || die "$s.py failed ($OUT/$s.log)"
 done
 start 8799 "$OUT/home-main" MH_ALLOW_PRIVATE_FETCH=1   # stop_check fetches a slow local page
@@ -148,5 +148,6 @@ suite jitter $NODE jitter.js 8799 /tmp/proj2 "$OUT"/jp{1..6}
 suite scroll_chromium $NODE scroll_audit.js 8796 "$OUT/scroll_chromium.json"
 suite scroll_webkit env ENGINE=webkit $NODE scroll_audit.js 8796 "$OUT/scroll_webkit.json"
 suite smooth $NODE smooth_audit.js 8796 "$OUT/smooth.json"
+suite overlap env SIZES=1440x900,800x600 THEMES=light $NODE overlap_audit.js 8796 "$OUT/overlap.json"
 suite update_flow env PLAYWRIGHT_BROWSERS_PATH="$NODE_PW" bash update_flow.sh "$OUT/update" "$PY"
 "$PY" run_summary.py "$OUT" $SUITES
