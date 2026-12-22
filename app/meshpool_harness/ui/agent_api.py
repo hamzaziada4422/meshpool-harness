@@ -4816,6 +4816,13 @@ _REAPER: list = []
 KEEP_IDLE, KEEP_IDLE_S = 20, 300.0        # unused chats held open at most, and how long each one is held all the same
 
 
+def _runs_background(s) -> bool:
+    """A command the agent left running (bash_start: a dev server). Closing its chat would leave it running with nobody
+    able to read or stop it."""
+    bg = getattr(getattr(getattr(s, "agent", None), "ws", None), "__dict__", {}).get("_bg") or {}
+    return any(e["p"].poll() is None for e in list(bg.values()))
+
+
 def _reap_once(idle_s: float) -> list:
     """Close threads nobody has used for idle_s seconds: not working, not waiting for an answer, not viewed. Their
     MCP servers and harness processes end; opening the thread again resumes it from its saved state. Of more than
@@ -4827,7 +4834,8 @@ def _reap_once(idle_s: float) -> list:
         idle = [(sid, s) for sid, s in LIVE.items()
                 if s.state not in ("working", "waiting", "starting") and not s.pendings and not s.queue
                 and now - getattr(s, "touched", now) > min(idle_s, KEEP_IDLE_S)
-                and not PT.owns_live(sid)]          # a shell left open (a dev server in it) keeps its chat open
+                and not PT.owns_live(sid)           # a shell left open (a dev server in it) keeps its chat open
+                and not _runs_background(s)]
         idle.sort(key=lambda x: x[1].touched)
         extra = len(idle) - KEEP_IDLE
         idle = [(sid, s) for i, (sid, s) in enumerate(idle) if i < extra or now - s.touched > idle_s]

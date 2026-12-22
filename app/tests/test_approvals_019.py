@@ -384,8 +384,8 @@ def test_7_the_buttons_say_what_each_answer_covers():
 def test_7_deleting_the_users_own_file_asks_as_settings_say(proj, monkeypatch):
     """Omar: `rm sample.csv` ran without a card while Settings said "asks before deleting"."""
     (proj / "sample.csv").write_text("a,b\n")
-    js = (UI / "app.js").read_text(encoding="utf-8")
-    assert "asks before deleting" in js                       # what Settings and the composer promise
+    js, en = (UI / "app.js").read_text(encoding="utf-8"), (UI / "strings" / "en.json").read_text(encoding="utf-8")
+    assert "asks before deleting" in en and "T('onb.home_allowed')" in js      # what the set-up page promises
     a, asked = _agent(proj, monkeypatch, sandbox=True)
     assert a._permit("exec_command", {"cmd": "sed -i '1i # x' a.py && rm sample.csv && ls"})[0] is False
     assert asked and asked[0]["title"].startswith("Delete") and "sample.csv" in asked[0]["title"]

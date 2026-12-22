@@ -188,6 +188,7 @@ def main() -> None:
     print(json.dumps({k: rep[k] for k in ("chats", "seconds", "lo_killed", "engines_killed", "stuck_job", "pass",
                                           "problems")}, indent=1))
     print(f"report: {out / 'chat_stress.json'}")
+    sys.exit(1 if problems else 0)
 
 
 if __name__ == "__main__":

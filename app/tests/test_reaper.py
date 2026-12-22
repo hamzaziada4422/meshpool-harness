@@ -1,5 +1,8 @@
 """Idle threads release their helper processes (QA major M4: 89 idle helpers after 30 threads)."""
+import subprocess
+import sys
 import time
+from types import SimpleNamespace
 
 from meshpool_harness.ui import agent_api as A
 
@@ -34,6 +37,20 @@ def test_a_busy_day_does_not_keep_every_chat_open(monkeypatch):
     assert set(closed) == {f"c{i}" for i in range(20, 50)}
     assert all(s[k].closed for k in closed) and len(A.LIVE) == 20 + 52
     assert A._reap_once(900) == []
+
+
+def test_a_chat_with_a_command_still_running_stays_open(monkeypatch):
+    """Closed, it left a dev server running that the chat could no longer read or stop."""
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        s = Fake(age=2000)
+        s.agent = SimpleNamespace(ws=SimpleNamespace(_bg={"bg1": {"p": p}}))
+        monkeypatch.setattr(A, "LIVE", {"dev": s})
+        assert A._reap_once(900) == [] and not s.closed
+    finally:
+        p.kill()
+        p.wait()
+    assert A._reap_once(900) == ["dev"]
 
 
 def test_a_shorter_limit_still_holds(monkeypatch):
