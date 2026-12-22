@@ -349,8 +349,8 @@ def build_dossier(brief: str, facts: list[dict], *, client, models: list[str], o
     for q in qs:
         q["queries"] = _queries(q, ident)
     r = dict(rules or {})
-    caps = dict(RS.caps(rules), max_questions=len(qs), time_budget_s=float(
-        os.environ.get("MH_DOSSIER_SECONDS") or time_budget_s or 420), facts_per_question=3,
+    left_s = float(os.environ.get("MH_DOSSIER_SECONDS") or time_budget_s or 420) - (time.time() - t0)   # the step's time, not
+    caps = dict(RS.caps(rules), max_questions=len(qs), time_budget_s=max(20.0, left_s), facts_per_question=3,   # the search's
         max_sources_per_question=4)
     r["review"] = dict((r.get("review") or {}), research=caps)
     # SEC filings and US quotes only for a company listed in the US: "Agility" (Kuwait) was read as Agility Robotics

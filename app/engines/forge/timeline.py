@@ -192,6 +192,7 @@ def report() -> dict:
 _FALLBACK_WORDS = {"thin deck path": "the quick writer did not produce the deck, so the full pipeline built it ({why})",
                    "code-mode deck writer": "the deck-as-code writer produced no deck, so the slide writers built it",
                    "research gate": "research found fewer sourced figures than the deck needs ({why})",
+                   "storyline": "the model did not return a storyline, so the deck follows the outline in your request",
                    "research rescue": "a second research try could not run ({why})",
                    "whole-deck writer": "the one-author deck writer failed, so each slide was written on its own ({why})",
                    "research dossier": None}         # said through lost() when it was not the user's own choice
@@ -260,6 +261,13 @@ def write(out: Path) -> dict:
 # MH_STORY_OUTAGE_S is read too) counted from when the outage began, shared by all calls, and never past the build's
 # time budget.
 DEFAULT_CALL_S = 240
+# What a call is for says how long it is worth waiting for (0.0.52: a seven-slide deck took 44 minutes, most of it spent
+# waiting for a model that thought for two to four minutes over a check). Every step named here goes on without its
+# answer: the deck is planned without the analysis, a slide keeps its last version, a check is left out. The first match
+# in the call's task id counts; a step not named keeps the deadline above. MH_DECK_CAPS scales them (2 = twice as long, 0 = off).
+CALL_CAPS = ((r"-intent$", 45), (r"-dossier", 60), (r"-(?:answer|deepq|pageq|peers)$", 60),
+             (r"-synthesis$", 150), (r"-(?:synthesis\d|consult)$", 75), (r"-story-short$", 120), (r"-story2$", 60),
+             (r"-story$", 240), (r"-clarity", 60), (r"-icons$", 30), (r"-reader", 60), (r"-tidy$", 60), (r"-fix\w", 120))
 DEFAULT_OUTAGE_S = 300
 # The per-build spend budget: past it no new round starts (over_budget) and the reply says so. MH_DECK_MAX_CALLS (300),
 # MH_DECK_MAX_TOKENS (0 = no cap) and MH_DECK_MAX_USD (3.0, under the chat's own $5 MH_BUDGET_USD so a build ends its
@@ -323,6 +331,12 @@ def _count(model: str, resp) -> None:
         sp["calls"] = int(sp.get("calls") or 0) + 1
         sp["tokens"] = int(sp.get("tokens") or 0) + tok
         sp["usd"] = float(sp.get("usd") or 0.0) + usd
+
+
+def purpose_cap(task_id: str) -> float:
+    """Seconds the build waits for this call by what it is for, 0 when nothing special is set."""
+    k = _num_env("MH_DECK_CAPS", 1.0)
+    return next((s * k for rx, s in CALL_CAPS if re.search(rx, task_id or "")), 0.0) if k > 0 else 0.0
 
 
 def call_deadline(own: float | None = None, call_s: float | None = None) -> float:
@@ -457,7 +471,7 @@ class GuardedClient:
                     raise
                 start = _down_since()
                 n += 1
-                pause = min(60.0, 10.0 * 2 ** (n - 1))
+                pause = min(60.0, 10.0 * 2 ** min(n - 1, 8))
                 left_budget = (_T["budget"] - elapsed()) if _T.get("budget") else 1e12
                 if _now() - start + pause > outage_s() or pause > left_budget:
                     raise
@@ -478,6 +492,8 @@ class GuardedClient:
     def _once(self, kw: dict, own):
         import contextvars
         limit = call_deadline(own, self._call_s)
+        cap = purpose_cap(str(kw.get("task_id") or "")) if own is None else 0.0
+        limit = min(limit, cap) if cap and limit else limit or cap
         if not limit:
             return self._inner.chat(**kw)
         box: dict = {}

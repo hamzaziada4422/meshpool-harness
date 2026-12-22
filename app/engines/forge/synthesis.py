@@ -32,6 +32,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 
 TAG = "[synthesis]"
 
@@ -432,6 +433,11 @@ def synthesize(call, brief: str, facts: list[dict], findings: str = "", task_id:
     user = (f"Brief:\n{(brief or '')[:14000]}\n\nFacts (cite by id):\n{fact_txt}"
             + (f"\n\n{findings}" if findings else ""))
     log: dict = {"calls": 0, "issues": [], "repaired": False}
+    t0 = time.monotonic()
+
+    def slow() -> bool:
+        """The analysis has had its time: a second opinion on it would hold the deck up by minutes more."""
+        return time.monotonic() - t0 > float(os.environ.get("MH_ANALYSIS_S") or 90)
     syn: dict = {}
     try:
         syn = call(SYSTEM + rubric_block("storyboard"), user, f"{task_id}-synthesis", 8000) or {}
@@ -441,7 +447,7 @@ def synthesize(call, brief: str, facts: list[dict], findings: str = "", task_id:
         return {}, log
     issues = check(syn, facts)
     log["issues"] = issues
-    if issues:
+    if issues and not slow():
         try:
             again = call(SYSTEM, user + "\n\nYour first analysis:\n" + json.dumps(syn)[:12000]
                          + "\n\nA senior reviewer sent it back. Fix every point and return the whole analysis:\n- "
@@ -452,7 +458,7 @@ def synthesize(call, brief: str, facts: list[dict], findings: str = "", task_id:
                 log["issues_after"] = check(again, facts)
         except Exception as e:  # noqa: BLE001 - keep the first analysis
             log["repair_error"] = str(e)[:300]
-    if isinstance(syn, dict) and syn.get("governing_thought"):
+    if isinstance(syn, dict) and syn.get("governing_thought") and not slow():
         md = consult(call, syn, brief, facts, task_id)        # one-on-one with the MD before the storyline
         log["consult"] = md
         if md:
