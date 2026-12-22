@@ -538,10 +538,10 @@ def p_venn(ctx, sl, n, part, box, look, i, s, card):
                        fill=TC.BACKGROUND_2, line=lines[j], weight=2.0)
         _alpha(shp, 55)
         rx, ry, rw, rh = regions[j]
-        bl = [{"text": _ttl(sd), "size": R.bump(14), "bold": True, "numbers": False, "color": lines[j],
+        bl = [{"text": _ttl(sd), "size": R.bump(14) + (4 if h > 4 else 0), "bold": True, "numbers": False, "color": lines[j],
                "align": PP_ALIGN.CENTER}]
         if _body(sd):
-            bl.append({"text": _body(sd), "size": R.bump(11), "numbers": False, "color": TC.TEXT_1,
+            bl.append({"text": _body(sd), "size": R.bump(11) + (3 if h > 4 else 0), "numbers": False, "color": TC.TEXT_1,
                        "align": PP_ALIGN.CENTER, "space_before": 3, "prov": sd.get("prov")})
         k_ = 0.1464 * d                                   # kept inside the ellipse's inscribed rectangle
         cx0, cy0 = cx - d / 2 + k_, cy - d / 2 + k_

@@ -2105,7 +2105,7 @@ def mekko(ctx, sl, n, c, x, y, w, h, name="Mekko"):
     xdec = R._decimals(xs)
     prov = _prov(ctx, c)
     lsize = R.T["label"] if style_of(c) != "focus" else 14
-    small = max(10, lsize - 1)
+    small = max(12, lsize - 1)
     # one colour per series, never repeated: a seventh series took the first one's navy and a sixth the card's own
     # pale fill, so "Local & social sellers" read as Amazon and "Shein" had no swatch (p3 battery Mekko)
     pal = list(dict.fromkeys(palette(c) + [TC.ACCENT_2, TC.ACCENT_6, TC.ACCENT_3, TC.ACCENT_4, TC.ACCENT_5,

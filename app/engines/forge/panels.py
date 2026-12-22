@@ -459,6 +459,10 @@ def p_badge_list(ctx, sl, n, part, box, look, i, s, card):
         plan = P.step_rows_plan(units, w, h)
         if plan:
             return P.draw_step_rows(ctx, sl, n, units, box, plan, name=f"Point{i}_")
+        icons = P._unit_icons(sl, s, units)
+        plan = P.step_columns_plan(units, w, h, icons)
+        if plan:
+            return P.draw_step_columns(ctx, sl, n, units, box, plan, name=f"Point{i}_", count=False, icons=icons)
     cols = _bd_cols(k, w, h)
     rows = -(-k // cols)
     cgap = 0.3
@@ -591,7 +595,7 @@ def p_benchmark_cards(ctx, sl, n, part, box, look, i, s, card):
     hdr = 0.42
     room = max(0, P.MAX_BUMP.get(R.DENSITY["mode"], 3) - int(part.get("_bump") or 0))
     z = 0
-    for step in range(min(room, 2) + 3, -1, -1):              # few words in tall rows: larger type
+    for step in range(min(room, 2) + 5, -1, -1):              # few words in tall rows: larger type
         if sum(_bm_need(part, w, step)) <= (h - hdr - 0.08) * (0.6 if step > 2 else 1):
             z = step
             break
@@ -606,6 +610,8 @@ def p_benchmark_cards(ctx, sl, n, part, box, look, i, s, card):
     ry = y + hdr + 0.08
     if sum(heights) < h - hdr - 0.1:                        # the rows share the page to its foot
         heights = [v + (h - hdr - 0.08 - sum(heights)) / len(heights) for v in heights]
+    if heights and max(_bm_need(part, w, z)) <= sum(heights) / len(heights):    # rows of one set are one height (S8)
+        heights = [sum(heights) / len(heights)] * len(heights)
     mid = any(isinstance(c_, dict) and c_.get("value") for c in cards for c_ in c.get("cells") or [])
     for r_i, (rn, rh) in enumerate(zip(rows, heights)):
         if lw:
@@ -683,7 +689,8 @@ def p_impact_flow(ctx, sl, n, part, box, look, i, s, card):
         ey = iy = y
         eh = ih = h
     else:
-        eh = (h - fh) * 0.6
+        said = R._need(_fl_ev_blocks(ev, 2), w - 0.3)
+        eh = min((h - fh) * 0.6, max(0.32 + said / 0.6, (h - fh) * 0.4))      # as tall as its words need (spacing S9)
         ih = h - fh - eh
         ex = ix = x
         ew = iw = w
@@ -693,7 +700,7 @@ def p_impact_flow(ctx, sl, n, part, box, look, i, s, card):
     th = _fl_band(sl, ctx, n, s, ex, ey, ew, P._txt(ev.get("heading") or "Evidence"), f"ov_Evidence{i}Head", DARK)
     room = max(0, P.MAX_BUMP.get(R.DENSITY["mode"], 3) - int(part.get("_bump") or 0))
     z = 0
-    for step in range(min(room + 2, 4), -1, -1):          # short evidence steps up the scale to use its panel
+    for step in range(min(room + 2, 4 if horizontal else 2), -1, -1):          # short evidence steps up the scale to use its panel
         if R._need(_fl_ev_blocks(ev, step), ew - 0.3) <= 0.8 * (eh - th - 0.2):
             z = step
             break

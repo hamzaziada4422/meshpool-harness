@@ -189,8 +189,8 @@ def p_matrix3(ctx, sl, n, part, box, look, i, s, card):
     yl, ylo, yhi = _axis_words(part.get("y_axis"), "Impact" if risk else "")
     items = [it for it in part.get("items") or [] if isinstance(it, dict)][:12]
     gw = max(R._need_w(t, R.bump(10, 0.5), True) for t in (ylo, yhi)) + 0.34   # the y axis column: Low and High only
-    top = 0.3 if yl else 0.0                                                   # the y axis name above the grid
-    bot = 0.42                                                                 # the x axis band
+    top = 0.32 if yl else 0.0                                                  # the y axis name above the grid
+    bot = 0.44                                                                 # the x axis band
     gap = 0.05
     cw, ch = (w - gw - 2 * gap) / 3, (h - top - bot - 2 * gap) / 3
     # severity (x + y, 2 to 6) in three bands: low 2-3 light, medium 4 mid, high 5-6 accent with knockout text

@@ -254,6 +254,9 @@ def _it_check(p, i) -> list[str]:
     return errs
 
 
+PARENT_MAX = 1.4        # inches a parent's box may stand beside its children
+
+
 def p_issue_tree(ctx, sl, n, part, box, look, i, s, card):
     """Root at the left, one column per level, leaves stacked evenly; each parent is centred on its children and joined
     to them by a spine of hairlines. One type size for every box (two paragraphs, or one when the boxes are low)."""
@@ -338,6 +341,11 @@ def p_issue_tree(ctx, sl, n, part, box, look, i, s, card):
         for j, yy in enumerate(ys):
             R._rule(sl, sx, yy, kx - sx, LINK, LINK_PT, f"ov_ITBranch{i}_{ln()}")
     surf = P._surface(look)
+
+    def span_of(nd):
+        rows_ = [lf.row for lf in _leaves_of(nd)]
+        return (max(rows_) - min(rows_)) * pitch + bh
+    level_h = {d: min([max(PARENT_MAX, bh)] + [span_of(q) for q in nodes if q.depth == d]) for d in {q.depth for q in nodes}}
     for k, nd in enumerate(nodes):
         if nd is hl and nd is not root:
             fill, fg, sfg = TC.ACCENT_1, TC.BACKGROUND_1, TC.BACKGROUND_1
@@ -346,10 +354,10 @@ def p_issue_tree(ctx, sl, n, part, box, look, i, s, card):
         else:
             fill, fg, sfg = surf, TC.TEXT_1, TC.TEXT_2
         top, hh = cy(nd) - bh / 2, bh
-        if nd.kids:                                       # a parent stands as tall as its own leaves, so every column
-            rows_ = [lf.row for lf in _leaves_of(nd)]     # starts and ends level (small boxes centred on their
-            top = oy + min(rows_) * pitch                 # children started and ended at six different heights)
-            hh = (max(rows_) - min(rows_)) * pitch + bh
+        if nd.kids:                                       # a parent stands in the middle of its own leaves, as tall as
+            rows_ = [lf.row for lf in _leaves_of(nd)]     # they are together or as its few words still fill (spacing S9);
+            hh = level_h[nd.depth]                        # the boxes of one level are one height
+            top = oy + min(rows_) * pitch + (span_of(nd) - hh) / 2
         draw_box(ctx, sl, n, s, MSO_SHAPE.RECTANGLE, colx[nd.depth], top, cw[nd.depth], hh,
                  f"ov_ITNode{i}_{k + 1}", nd.label, nd.sub, size, one, f"{nd.label!r} in part {i}", fill, fg, sfg,
                  margins=marg, prov=nd.prov)
@@ -471,6 +479,7 @@ def p_org_chart(ctx, sl, n, part, box, look, i, s, card):
     # one type size and layout per level
     ihr, ihc, ihg = r0 - 0.06, cr - 0.06, gh - 0.06
     gw_ = bw - 0.2 - marg[0] - marg[2]
+    size0 += 4 if min(r0, cr) >= 1.1 else 2 if min(r0, cr) >= 0.8 else 0      # few people: they read larger
     sz0, one0 = pick_style([(root.label, root.sub, rw - marg[0] - marg[2], ihr)], size0)
     sz1, one1 = pick_style([(c.label, c.sub, bw - marg[0] - marg[2], ihc) for c in kids], size0)
     gks = [g for c in kids for g in c.kids]
@@ -519,7 +528,7 @@ def p_org_chart(ctx, sl, n, part, box, look, i, s, card):
             for cxx in cxs[r]:
                 P._vline(sl, cxx, bus[r], top_r[r] - bus[r], LINK, LINK_PT, nm_("Drop"))
     ind = 0.2 if bw >= 1.7 else 0.16
-    if nrows == 1 and gks and k > 1:                      # teams of different sizes under one row of heads: a light
+    if nrows == 1 and k > 1 and all(c.kids for c in kids):   # teams of different sizes under one row of heads: a light
         for j in range(k):                                # column under every head, all ending level
             R._fill(sl, rowleft + j * (bw + gx), top_r[0], bw, h + y - top_r[0], TC.BACKGROUND_2,
                     f"ov_OCColumn{i}_{j + 1}")

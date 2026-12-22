@@ -609,6 +609,7 @@ def _hub_check(p, i) -> list[str]:
     return errs
 
 
+SPOKE_H = 1.4           # inches of a spoke's box on a page of its own (few words fill no more: spacing S9)
 SPOKE_MAX = 2.45         # inches: the tallest box beside the hub
 
 
@@ -693,8 +694,8 @@ def p_hub_spoke(ctx, sl, n, part, box, look, i, s, card):
         cw = (w - hw - 2 * gc) / 2
         total = w
     x0 = x + (w - total) / 2
-    gap = 0.12
-    avail = min(SPOKE_MAX, (h - gap * (rows - 1)) / rows)
+    gap = 0.12 if not pillar else min(0.4, max(0.12, (h - SPOKE_H * rows) / max(1, rows - 1)))
+    avail = min(SPOKE_H if pillar else SPOKE_MAX, (h - gap * (rows - 1)) / rows)
     t_sz, b_sz = R.bump(12), R.bump(11)
     blks = [[{"text": t_, "size": t_sz, "bold": True}] + ([{"text": b_, "size": b_sz, "space_before": 3}] if b_ else [])
             for t_, b_ in zip(titles, bodies)]
@@ -706,7 +707,7 @@ def p_hub_spoke(ctx, sl, n, part, box, look, i, s, card):
         raise ValueError(f"the box ({w:.1f} x {h:.1f} in) is too low for {rows} rows of spokes")
     cy = y + h / 2
     if pillar:
-        full = rows * rh + (rows - 1) * gap
+        full = min(1.4, h)
         hub = P._shape(sl, MSO_SHAPE.RECTANGLE, x0 + cw + gc, cy - full / 2, hw, full, f"ov_HubShape{i}", fill=TC.TEXT_2)
         fit_box(ctx, sl, n, s, hub, [{"text": hub_t, "size": R.bump(13) + max(step, 0) + 5, "bold": True, "numbers": False,
                                       "color": TC.BACKGROUND_1, "align": PP_ALIGN.CENTER}], hw, full,
@@ -718,7 +719,8 @@ def p_hub_spoke(ctx, sl, n, part, box, look, i, s, card):
         bx = x0 if ci == 0 else (x0 + cw + 2 * gc + hw if two else x0 + hw + gc)
         colh = rows * rh + (rows - 1) * gap                  # both columns take the same height: three boxes beside
         by0 = cy - colh / 2                                  # two stood half a box higher and lower
-        rh_ = (colh - (len(col) - 1) * gap) / max(1, len(col))
+        rh_ = (colh - (len(col) - 1) * gap) / max(1, len(col)) if not pillar else rh
+        by0 = by0 if not pillar else cy - (len(col) * rh + (len(col) - 1) * gap) / 2      # one height, centred
         for r_, j in enumerate(col):
             on = hl == j
             shp = P._shape(sl, MSO_SHAPE.RECTANGLE, bx, by0 + r_ * (rh_ + gap), cw, rh_, f"ov_Spoke{i}_{j + 1}",
@@ -734,7 +736,14 @@ def p_hub_spoke(ctx, sl, n, part, box, look, i, s, card):
         if pillar:                                          # a short level link from each spoke to the hub's side
             b = boxes[j]
             lx = x0 + cw if j in cols[0] else x0 + cw + gc + hw
-            R._rule(sl, lx, (b.top + b.height / 2) / 914400, gc, link, link_w, f"ov_SpokeLink{i}_{j + 1}")
+            side = cols[0] if j in cols[0] else cols[1]
+            by_, near = (b.top + b.height / 2) / 914400, j in cols[0]
+            R._rule(sl, lx if near else lx + gc / 2, by_, gc / 2, link, link_w, f"ov_SpokeLink{i}_{j + 1}")
+            if j == side[0]:                                # out of the hub's side, up and down to every spoke
+                ys = [(boxes[q].top + boxes[q].height / 2) / 914400 for q in side]
+                if len(ys) > 1:
+                    P._vline(sl, lx + gc / 2, min(ys), max(ys) - min(ys), link, link_w, f"ov_SpokeSpine{i}_{j + 1}")
+                R._rule(sl, lx + gc / 2 if near else lx, cy, gc / 2, link, link_w, f"ov_SpokeStub{i}_{j + 1}")
         else:
             _glue(sl, hub, "oval", boxes[j], "rect", f"ov_SpokeLink{i}_{j + 1}", link, link_w)
 
