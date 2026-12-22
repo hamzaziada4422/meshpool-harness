@@ -1546,9 +1546,14 @@ function openThread(id, fresh, find) {
 // and the exact command (scratch paths and all) folded under "Details".
 // release review, 0.0.18: "in <folder>" only for a file that goes there; a temporary or outside place is named as such
 function apWhere(f, folder) { return f.where === "outside" ? ` outside this folder (${f.path})` : f.where === "temp" ? " in a temporary folder" : ` in ${folder}`; }
+// The words of a card, in the chosen language. The server writes titles in English (agent/core.py); strings/en.json holds
+// each under ap.*. A title it does not know (an outside agent's own words) is asked about as it is, never guessed at.
+const apTitle = s => TW("ap.", s) ?? TW("ap.", String(s).replace(/\)\?$/, ")")) ?? T("approval.other", {what: ltr(s)});
+const apLine = s => TW("ap.", s) ?? s;
+const apPlain = s => { const x = TW("ap.", String(s).replace(/\?$/, "") + "?") ?? TW("ap.", s); return x === null || MP_LANG === "en" ? String(s) : x.replace(/[?\u061f]$/, ""); };   // the same words, not asked
 function plainApproval(ev, folder) {   // the plain line, never the title twice
   const f = ev.file, line = f ? `Save ${f.name}${apWhere(f, folder)}${f.run ? " and run it" : ""}` : String(ev.sum || "");
-  return `${!f && line.replace(/\?$/, "") === String(ev.title || "").replace(/\?$/, "") ? "" : `<p class="apone">${esc(line)}</p>`}${f ? `<div class="apfile"><span class="apfn">${esc(f.name)}</span><pre>${esc(f.text)}</pre></div>` : ""}<details class="apdet"><summary>Details</summary><pre>${esc(ev.detail)}</pre></details>`;
+  return `${!f && line.replace(/\?$/, "") === String(ev.title || "").replace(/\?$/, "") ? "" : `<p class="apone">${esc(apPlain(line))}</p>`}${f ? `<div class="apfile"><span class="apfn">${esc(f.name)}</span><pre>${esc(f.text)}</pre></div>` : ""}<details class="apdet"><summary>${T("file.details")}</summary><pre>${esc(ev.detail)}</pre></details>`;
 }
 function resetChat(cur) {                        // the history changed under us (undo, rewind): rebuild from the start
   stopStream(cur); cur.total = 0; cur.next = 0; cur.log = []; cur.epoch = -2; cur.turn = 0; beginStage(cur);
@@ -2455,14 +2460,15 @@ function applyEvRaw(ev) {
       break; }
     case "approval": {
       const gKeep = cur.group && cur.group === col.lastElementChild ? cur.group : null;
-      for (const t of Object.values(cur.tools || {})) { const st = $(".st.run", t); if (st) { st.textContent = "Needs your approval"; const nm = t.dataset.name || ""; $(".tn", t).textContent = t.dataset.pbase || TOOL_BASE[nm] || TOOL_LABEL[nm] || nm; } }
+      for (const t of Object.values(cur.tools || {})) { const st = $(".st.run", t); if (st) { st.textContent = T("approval.needs_you"); st.dataset.ask = "1"; const nm = t.dataset.name || ""; $(".tn", t).textContent = apPlain(t.dataset.pbase || TOOL_BASE[nm] || TOOL_LABEL[nm] || nm); } }
       closeGroup();
-      const OPT = {allow_once: "Allow just this", allow_always: "Allow for this whole chat", reject_once: "Deny", reject_always: "Always deny"};
+      const OPT = {allow_once: T("approval.allow_once"), allow_always: T("approval.allow_chat"), reject_once: T("approval.deny"), reject_always: T("approval.deny_always")};
       // 0.0.19 wording, the same on every card: each answer says what it covers (the chat grant's reach is in its tip)
-      const fname = ev.folder === false || cur.view?.scratch ? "this chat's folder"       // a no-folder chat: never its scratch id
-        : ev.folder_name || String(cur.view?.workdir || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "this folder";
+      const fname = ev.folder === false || cur.view?.scratch ? T("approval.chat_folder")       // a no-folder chat: never its scratch id
+        : ltr(ev.folder_name || String(cur.view?.workdir || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop()) || T("approval.this_folder");
+      const named = (rx, d) => { const o = (ev.options || []).find(o => rx.test(o.kind)); return o ? OPT[o.kind] || o.label : d; };       // the buttons, by the names they carry
       const opts = ev.options && ev.options.length ? ev.options.map(o => `<button class="btn ${o.kind === "allow_once" ? "primary" : String(o.kind).startsWith("reject") ? "danger" : ""}" data-d="${esc(o.id)}">${esc(OPT[o.kind] || o.label)}</button>`).join("")
-        : `<button class="btn primary" data-d="yes">Allow just this</button>${ev.scope === "once" ? "" : `<button class="btn" data-d="always" title="For the rest of this chat: ${esc(ev.scope || (ev.kind === "edit" ? "edits in this folder" : ev.kind === "bash" ? "commands like this one" : "this tool"))}. Deletes that can't be undone still ask.">Allow for this whole chat</button>`}${ev.scope !== "once" && ev.folder !== false && ["edit", "bash", "mcp"].includes(ev.kind) ? `<button class="btn" data-d="save" title="Saves a rule for this folder in your own settings: this command and its subcommand with any arguments, file edits, or this tool. A test or build command that runs project code then runs whatever that code holds.">Always allow in ${esc(fname)}</button>` : ""}<button class="btn danger" data-d="no">Deny</button><input class="apnote" placeholder="${T('approval.note_ph')}" aria-label="${T('approval.note_label')}">`;
+        : `<button class="btn primary" data-d="yes">${T("approval.allow_once")}</button>${ev.scope === "once" ? "" : `<button class="btn" data-d="always" title="${esc(T("approval.chat_tip", {scope: apLine(ev.scope || (ev.kind === "edit" ? "edits in this folder" : ev.kind === "bash" ? "commands like this one" : "this tool"))}))}">${T("approval.allow_chat")}</button>`}${ev.scope !== "once" && ev.folder !== false && ["edit", "bash", "mcp"].includes(ev.kind) ? `<button class="btn" data-d="save" title="${esc(T("approval.folder_tip"))}">${esc(T("approval.allow_folder", {folder: fname}))}</button>` : ""}<button class="btn danger" data-d="no">${T("approval.deny")}</button><input class="apnote" placeholder="${T('approval.note_ph')}" aria-label="${T('approval.note_label')}">`;
       const title = String(ev.title || "").replace(/^(run a command|execute terminal|terminal)\s*:.*$/is, "Run this command?").replace(/^Approve edit:\s*(.+)$/i, "Change $1?");
       const g0 = gKeep;
       // Work: the plain line is the question ("Read a.csv and calculate the margins?"), not the program's name and its
@@ -2471,10 +2477,10 @@ function applyEvRaw(ev) {
       // An office card: plain lines of what will change, and the exact call folded under "Details" (0.0.19: the cards
       // showed edit_office_file's raw JSON and the model's own brief).
       const [plain, more] = String(ev.detail || "").split("\n\nDetails:\n");
-      const body = more !== undefined ? `${plain ? `<ul class="apsum">${plain.split("\n").filter(Boolean).map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}<details class="apdet"><summary>Details</summary><pre>${esc(more)}</pre></details>`
+      const body = more !== undefined ? `${plain ? `<ul class="apsum">${plain.split("\n").filter(Boolean).map(l => `<li>${esc(apLine(l))}</li>`).join("")}</ul>` : ""}<details class="apdet"><summary>${T("file.details")}</summary><pre>${esc(more)}</pre></details>`
         : chatMode() && ev.kind === "bash" && (ev.sum || ev.file) && ev.detail ? plainApproval(plainHead ? {...ev, title: plainHead} : ev, fname)
-        : ev.detail ? (ev.kind === "doc" ? `<div class="docprev">${md(ev.detail)}</div>` : `<pre>${ev.kind === "edit" ? diffLines(ev.detail) : esc(ev.detail)}</pre>`) : "";
-      const d = add(`<b>${esc(plainHead || title)}</b>${body}<p class="apwhy">${esc(T("approval.why").replace("{folder}", fname))}</p><div class="acts">${opts}</div>`, "appr");
+        : ev.detail ? (ev.kind === "doc" ? `<div class="docprev">${md(ev.detail)}</div>` : `<pre>${ev.kind === "edit" ? diffLines(ev.detail) : esc(ev.kind === "mcp" && /^Name: /.test(ev.detail) ? ev.detail.split("\n").map(apLine).join("\n") : ev.detail)}</pre>`) : "";
+      const d = add(`<b>${esc(apTitle(plainHead || title))}</b>${body}<p class="apwhy">${esc(T("approval.why", {folder: fname, allow: named(/^allow/, T("approval.allow_once")), deny: named(/^reject/, T("approval.deny"))}))}</p><div class="acts">${opts}</div>`, "appr");
       if (g0) { $(".rows", g0).appendChild(d); cur.group = g0; bumpGroup(g0); g0.open = true; }   // the Allow buttons must stay visible
       d.id = "appr-" + ev.id; if (typeof ev.i === "number") d.dataset.i = ev.i;
       $$("button", d).forEach(b => b.onclick = async () => {
@@ -2484,8 +2490,8 @@ function applyEvRaw(ev) {
         catch (e) { $$("button", d).forEach(x => x.disabled = false); toast(e.message); }
       });
       answerWaiting(); break; }
-    case "approval_done": { for (const t of Object.values(cur.tools || {})) { const st = $(".st.run", t); if (st && /approval|waiting/i.test(st.textContent)) { st.textContent = ""; const nm = t.dataset.name || ""; $(".tn", t).textContent = t.dataset.prun || TOOL_RUN[nm] || TOOL_LABEL[nm] || nm; } }
-      const d = cardEl("appr-" + ev.id); if (d) { d.classList.add("done"); const a = $(".acts", d); $("pre", d)?.remove(); $(".docprev", d)?.remove(); $(".apdet", d)?.remove(); $(".apwhy", d)?.remove(); $(".apsum", d)?.remove(); $(".apone", d)?.remove(); $(".apfile", d)?.remove(); { const bt = $("b", d); if (bt) bt.textContent = bt.textContent.replace(/\?$/, ""); } if (a) a.outerHTML = `<div class="note">${ev.closed ? "Closed when meshpool restarted." : ev.decision === "stopped" ? "Stopped before running." : ev.decision === "timeout" ? "No answer in time." : ev.reason ? esc(ev.reason) : ev.decision === "no" || /deny|reject/.test(ev.decision) ? (d.dataset.note ? `Denied. Your note: ${esc(d.dataset.note)}` : "Denied.") : ev.decision === "save" ? "Allowed, and saved for this folder." : ev.decision === "always" || /always|session/.test(ev.decision) ? "Allowed for this chat." : "Allowed."}</div>`;
+    case "approval_done": { for (const t of Object.values(cur.tools || {})) { const st = $(".st.run", t); if (st && st.dataset.ask) { st.textContent = ""; delete st.dataset.ask; const nm = t.dataset.name || ""; $(".tn", t).textContent = t.dataset.prun || TOOL_RUN[nm] || TOOL_LABEL[nm] || nm; } }
+      const d = cardEl("appr-" + ev.id); if (d) { d.classList.add("done"); const a = $(".acts", d); $("pre", d)?.remove(); $(".docprev", d)?.remove(); $(".apdet", d)?.remove(); $(".apwhy", d)?.remove(); $(".apsum", d)?.remove(); $(".apone", d)?.remove(); $(".apfile", d)?.remove(); { const bt = $("b", d); if (bt) bt.textContent = bt.textContent.replace(/[?\u061f]$/, ""); } if (a) a.outerHTML = `<div class="note">${esc(T(ev.closed ? "approval.done_restart" : ev.decision === "stopped" ? "approval.done_stopped" : ev.decision === "timeout" ? "approval.done_timeout" : ev.reason ? "approval.reason" : ev.decision === "no" || /deny|reject/.test(ev.decision) ? (d.dataset.note ? "approval.note_shown" : "approval.done_no") : ev.decision === "save" ? "approval.done_folder" : ev.decision === "always" || /always|session/.test(ev.decision) ? "approval.done_chat" : "approval.done_yes", {reason: apLine(ev.reason), note: d.dataset.note}))}</div>`;
         const g = d.previousElementSibling; if (g?.classList.contains("work") && d === col.lastElementChild) { $(".rows", g).appendChild(d); cur.group = g; } } break; }
     case "thought": {
       if (ev.final && cur.thoughtLive) {      // the saved copy of what streamed live: add only what this page missed
