@@ -1877,7 +1877,7 @@ def tornado(ctx, sl, n, c, x, y, w, h, name="Chart"):
     dec, usfx, u = _dec_usfx(c, [v for v in va_ + vb_ if v is not None])
     lsize = R.T["label"] if style_of(c) != "focus" else 14
     head = _lh(lsize) + 0.12
-    mid_w = min(w * 0.28, max(_txt_w(cv, lsize) for cv in cats) + 0.3)
+    mid_w = min(w * 0.28, max(_txt_w(cv, lsize) for cv in cats) + 0.52)
     side = (w - mid_w) / 2
     k = len(cats)
     ph = min(h - head, k * R.BAR_SLOT_MAX * 1.6)          # four drivers: wider rows, not a chart in the upper half
@@ -1927,7 +1927,7 @@ def tornado(ctx, sl, n, c, x, y, w, h, name="Chart"):
                        "align": PP_ALIGN.RIGHT if left else PP_ALIGN.LEFT}], ctx, n)
     band = ph / k
     for j, cv in enumerate(cats):
-        tb = R._box(sl, x + side + 0.02, y + head + band * j, mid_w - 0.04, band, f"ov_TornadoName{j + 1}",
+        tb = R._box(sl, x + side + 0.2, y + head + band * j, mid_w - 0.4, band, f"ov_TornadoName{j + 1}",
                     MSO_ANCHOR.MIDDLE)
         R._write(tb, [{"text": cv, "size": lsize, "numbers": False, "align": PP_ALIGN.CENTER,
                        "line_spacing": 1.0}], ctx, n)

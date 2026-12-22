@@ -64,11 +64,41 @@ def _text(prs) -> str:
     return re.sub(r"\s+", " ", " ".join(sh.text_frame.text for sl in prs.slides for sh in sl.shapes if sh.has_text_frame))
 
 
+# ------------------------------------------------------------------ S15
+def test_a_tile_and_the_words_beside_it_keep_a_gutter(page):
+    for k in range(3):
+        _tile(page, f"ov_Side{k}", 0.6, 1.6 + 1.7 * k, 2, 1.5, "Margin")
+        w = _note(page, f"Words{k}", 2.72, 1.6 + 1.7 * k, 6, 1.5, "Revenue grew in every region of the group")
+        w.text_frame.margin_left = 0
+    assert _found(page, "S15_gutter")
+    for sh in page.shapes:
+        if sh.name.startswith("Words"):
+            sh.left = Inches(2.82)
+    assert not _found(page, "S15_gutter")
+
+
+SUMMARY = {"archetype": "exec_summary", "title": "The plan pays back in two years", "blocks": [
+    {"label": "Market", "text": "**Demand** grows by 6% a year in the three regions that matter most to the group"},
+    {"label": "Cost", "text": "**Two** depots carry 40% of the cost and serve a fifth of the customers"},
+    {"label": "Plan", "text": "**Closing** one depot saves $18M a year from the second half of 2027"}]}
+SHIFT = {"archetype": "grid", "layout": "full", "title": "Four habits change", "parts": [
+    {"type": "shift", "from_head": "Today", "to_head": "By June", "rows": [
+        {"label": "Planning", "from": "Once a year", "to": "Every quarter"}, {"label": "Pricing", "from": "By habit", "to": "By customer value"},
+        {"label": "Hiring", "from": "Agency first", "to": "Own people first"}, {"label": "Reports", "from": "Twelve files", "to": "One page"}]}]}
+TORNADO = {"archetype": "chart_takeaway", "title": "Price moves profit more than volume", "takeaway": {"text": "Hold the price first"},
+           "chart": {"kind": "tornado", "categories": ["Price", "Volume", "Material costs"], "unit": "$M",
+                     "series": [{"name": "Low", "values": [-8, -5, -2]}, {"name": "High", "values": [7, 4, 3]}]}}
 STEPS = {"archetype": "closing", "title": "Three steps start this month", "steps": [
     {"action": "Approve the sites", "detail": "Three depots go to the board together with their leases and the plan for their people.",
      "owner": "Steering committee", "timing": "December 2026"},
     {"action": "Name the leads", "detail": "One person answers for each depot.", "timing": "15 January 2027"},
     {"action": "Start the hiring", "detail": "Fourteen drivers and two planners.", "timing": "31 January 2027"}]}
+
+
+@pytest.mark.parametrize("spec", [SUMMARY, SHIFT, TORNADO, STEPS], ids=["summary", "shift", "tornado", "steps"])
+def test_the_engines_columns_keep_a_gutter_and_no_word_is_left_alone(tmp_path, spec):
+    prs, found = _build(tmp_path, spec)
+    assert not [f for f in found[0] if f["code"] in ("S15_gutter", "S16_last")]
 
 
 # ------------------------------------------------------------------ S16

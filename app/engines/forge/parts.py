@@ -1232,7 +1232,7 @@ def step_columns_plan(units, w, h, icons=None) -> dict | None:
     k = len(units)
     if not 2 <= k <= 5 or h < 3:
         return None
-    cw = (w - ROW_GAP * (k - 1)) / k
+    cw = (w - R.GUT * (k - 1)) / k
     tw = cw - 0.5
     if cw < 2 or any(R._need_w((u.get("figure") or {}).get("value") or "", 40, True) > tw for u in units):
         return None
@@ -1287,7 +1287,7 @@ def draw_step_columns(ctx, sl, n, units, box, plan, hl=None, name="Step", count=
     y += (h - hh - bh) / 2
     said_, fz = _column_marks(units, icons), plan["fz"]      # one size in every head
     for j, u in enumerate(units):
-        cx = x + j * (cw + ROW_GAP)
+        cx = x + j * (cw + R.GUT)
         block = R._fill(sl, cx, y, cw, hh, TC.ACCENT_1 if hl == j else TC.TEXT_2, f"ov_{name}Head{j + 1}",
                         MSO_SHAPE.PENTAGON if count else MSO_SHAPE.RECTANGLE)
         if count:                                          # steps follow one another: each head points to the next
@@ -2162,7 +2162,7 @@ def _side(v):
 def _shift_plan(part, w, up=0):
     rows = [r for r in part.get("rows") or [] if isinstance(r, dict)][:6]
     lw = min(1.7, max(1.0, w * 0.24))
-    cw, g = 0.26, 0.12
+    cw, g = 0.26, R.GUT
     fw = max(0.8, (w - lw - cw - 3 * g) / 2)
 
     def fits(d):                                          # no word broken, every value on one line

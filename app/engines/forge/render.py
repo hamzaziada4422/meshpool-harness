@@ -57,7 +57,8 @@ def _icon_cache() -> Path:
 
 
 LEFT, RIGHT = 0.6, 12.733
-COLS, GUT = 24, 0.125            # 24-column grid (reference decks use a fine grid); span()/colx() take 12-column units
+COLS, GUT = 24, 0.21             # 24-column grid; two blocks side by side stand a gutter apart (spacing S15), so it is
+                                 # as wide as that. span()/colx() take 12-column units
 CW = (RIGHT - LEFT - GUT * (COLS - 1)) / COLS
 TITLE_RULE_Y, SUB_Y, BODY_Y, BODY_B = 1.42, 1.06, 1.55, 6.62
 FOOTNOTE_Y, FOOT_RULE_Y, SRC_Y = 6.62, 7.02, 7.06
@@ -5057,7 +5058,7 @@ def _closing_rows(ctx, s, sl, n, steps, ww_of) -> bool:
             head = "Owner and timing" if all(st.get("owner") and st.get("timing") for st in steps) else \
                 "Owner" if any(st.get("owner") for st in steps) else "Timing"
             for j, u in enumerate(units):
-                x = LEFT + j * (cols["cw"] + PT.ROW_GAP) + 0.25
+                x = LEFT + j * (cols["cw"] + GUT) + 0.25
                 _write(_box(sl, x, y - 0.28, w, 0.26, f"role_subtitle_Head{len(head)}_{j + 1}", MSO_ANCHOR.BOTTOM),
                        [{"text": head, "size": 12, "numbers": False, "color": TC.TEXT_2}])
                 _write(_box(sl, x, y, w, high, f"When{j + 1}", MSO_ANCHOR.TOP),
@@ -5509,6 +5510,7 @@ def chart_marks(chart, blocks) -> dict:
 
 
 POINT_PAD, POINT_GAP, POINT_MARK = 0.15, 0.12, 0.42
+POINT_SIDE = GUT         # points side by side: a gutter between them (spacing S15)
 
 
 def point_items(blocks) -> tuple[str, list[dict]]:
@@ -5587,7 +5589,7 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
     plan = None
     if layout == "row":                                        # a row of cards under a full-width exhibit
         k = len(items)
-        cw = (w - POINT_GAP * (k - 1)) / k
+        cw = (w - POINT_SIDE * (k - 1)) / k
         tw = cw - 2 * POINT_PAD
         for drop in (False, True):
             its = [dict(it, bullets=[]) for it in items] if drop else items
@@ -5609,7 +5611,7 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
             _cut_note(s, [b["text"] for it in items for b in it["bullets"]])
         y0 = y + ih
         for j, it in enumerate(its):
-            cx = x + j * (cw + POINT_GAP)
+            cx = x + j * (cw + POINT_SIDE)
             box = _fill(sl, cx, y0, cw, room, card, f"ov_PointCard{j + 1}")
             ty = y0 + POINT_PAD + d + 0.1
             _shape_text(box, _point_blocks(it, ls, ds), ctx, n, (cx + POINT_PAD, ty, tw, y0 + room - POINT_PAD - ty),
@@ -5617,7 +5619,7 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
             _point_marker(ctx, sl, n, j, icons[j], cx + POINT_PAD, y0 + POINT_PAD, d, plain(it["lead"])[:60])
         return h
     if len(items) == 4 and short and w >= 4.2 and layout != "stack":   # four short points: a 2x2 of boxes
-        cw, chh = (w - POINT_GAP) / 2, (room - POINT_GAP) / 2
+        cw, chh = (w - POINT_SIDE) / 2, (room - POINT_GAP) / 2
         tw = cw - 2 * POINT_PAD
         for ls, ds in sizes:
             need = max(_need(_point_blocks(it, ls, ds), tw) for it in items) + d + 0.1 + 2 * POINT_PAD
@@ -5649,9 +5651,9 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
     if ib and kind == "grid":
         _write(_box(sl, x, y, w, ih, "ov_PointIntro"), ib, ctx, n)
     if kind == "grid":
-        cw, chh = (w - POINT_GAP) / 2, (room - POINT_GAP) / 2
+        cw, chh = (w - POINT_SIDE) / 2, (room - POINT_GAP) / 2
         for j, it in enumerate(items):
-            cx, cy = x + (j % 2) * (cw + POINT_GAP), y0 + (j // 2) * (chh + POINT_GAP)
+            cx, cy = x + (j % 2) * (cw + POINT_SIDE), y0 + (j // 2) * (chh + POINT_GAP)
             box = _fill(sl, cx, cy, cw, chh, card, f"ov_PointCard{j + 1}")
             ty = cy + POINT_PAD + d + 0.1                      # the text is written into the card itself (P17)
             _shape_text(box, _point_blocks(it, ls, ds), ctx, n,
