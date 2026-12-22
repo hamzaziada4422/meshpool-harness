@@ -786,6 +786,8 @@
  "chat.good": "Good reply",
  "chat.not_good": "Not good",
  "chat.edit_resend": "Edit and send again",
+ "chat.edit_say": "Sending this replaces the reply below. Files it changed go back.",
+ "chat.edit_say_later": "Sending this removes the replies after it. Files they changed go back.",
  "chat.rewind": "Rewind to here",
  "chat.fork": "Fork from here",
  "chat.finished": "The reply is finished.",

@@ -419,17 +419,50 @@ async function retry010(ei, n) {
     if (draft.trim() && !inp.value.trim()) { inp.value = draft; inp.dispatchEvent(new Event("input")); }
   } catch (e) { toast(e.message); }
 }
-document.addEventListener("click", async e => {
+/* Your own message is edited where it stands (0.0.52): Cancel or Esc leaves everything as it was, and the old reply and
+   its files go only when the new wording is sent. The pencil alone used to take them away, before a word was changed. */
+document.addEventListener("click", e => {
   const b = e.target.closest('[data-ma="edit"]'); if (!b || !S.cur) return;
   const msgs = $$(".msg-user").filter(m => $(".macts", m)), mine = b.closest(".msg-user"), idx = msgs.indexOf(mine) + 1;
   const ei = mine && mine.dataset.ei !== undefined && mine.dataset.ei !== "" ? +mine.dataset.ei : NaN;
-  const text = userText(mine);                    // as sent: without the tag and the names of attached pictures
   e.stopImmediatePropagation();
-  const fill = () => fillInput(text);             // a draft in the box is kept: the message goes after it
-  if (S.cur.busy || idx < 1 || isNaN(ei)) { fill(); return toast("Edit it and send to ask again.", 3500); }
-  if (idx < msgs.length && !await ask({title: "Edit this message?", text: "The replies after it are removed, and files meshpool changed after it go back.", ok: "Edit it", danger: true})) return;
-  try { const r = await rewind010(ei); fill(); toast(r.forked ? "This agent cannot go back in place, so the conversation up to there is a new chat. Edit it and send." : "Edit it and send. The old reply is gone.", 4000); } catch (err) { toast(err.message); }
+  if (S.cur.busy || idx < 1 || isNaN(ei)) { fillInput(userText(mine)); return toast("Edit it and send to ask again.", 3500); }
+  editHere(mine, ei, idx < msgs.length);
 }, true);
+function editHere(mine, ei, later) {
+  $$(".msg-user.editing").forEach(m => m !== mine && m._endEdit?.());
+  if (mine.classList.contains("editing")) return $("textarea", mine)?.focus();
+  const cur = S.cur, was = splitAtt(userText(mine)), box = document.createElement("div"); box.className = "medit";
+  const files = was.files.map(baseName).join(", ");
+  box.innerHTML = `<textarea dir="auto" rows="1" aria-label="${T("chat.edit_resend")}"></textarea>${files ? `<div class="mfiles">${esc(files)}</div>` : ""}
+    <div class="mrow"><span class="msay">${T(later ? "chat.edit_say_later" : "chat.edit_say")}</span><button class="btn" data-me="no" type="button">${T("common.cancel")}</button><button class="btn primary" data-me="send" type="button">${T("composer.send")}</button></div>`;
+  const ta = $("textarea", box), go = $('[data-me="send"]', box);
+  const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, Math.round(innerHeight * .4)) + "px"; go.disabled = !ta.value.trim() && !was.files.length; };
+  const end = () => { box.remove(); mine.classList.remove("editing"); mine._endEdit = null; };
+  mine._endEdit = end; mine.classList.add("editing"); mine.appendChild(box);
+  ta.value = was.text; fit(); ta.focus({preventScroll: true}); ta.setSelectionRange(ta.value.length, ta.value.length);
+  box.scrollIntoView({block: "nearest"});
+  const cancel = () => { end(); $('[data-ma="edit"]', mine)?.focus({preventScroll: true}); };
+  const send = async () => {
+    if (go.disabled || S.cur !== cur) return;
+    if (cur.busy) return toast("Wait for it to finish, or stop it first.");
+    go.disabled = ta.readOnly = true;
+    const text = ta.value.trim(), inp = $("#input");
+    try { await rewind010(ei); }
+    catch (err) { ta.readOnly = false; fit(); return toast(err.message); }          // nothing was taken away: the words stay
+    const draft = inp.value, atts = S.attachments;                                      // what is in the box below is kept
+    S.attachments = was.files.map((f, k) => ({name: baseName(f), path: f, ref: true, where: was.wheres[k]}));
+    inp.value = text; await sendNow(false);
+    if (!inp.value.trim() && draft.trim()) { inp.value = draft; inp.dispatchEvent(new Event("input")); }
+    if (!S.attachments.length && atts.length) { S.attachments = atts; renderAttach(); }
+  };
+  ta.oninput = fit;
+  box.onkeydown = e => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancel(); }
+    else if (e.key === "Enter" && e.target === ta && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); send(); }
+  };
+  $('[data-me="no"]', box).onclick = cancel; go.onclick = send;
+}
 const _ev010b = ev010;
 ev010 = function (ev) { _ev010b(ev); if (ev.type === "turn_end" && S.cur) acts010(S.cur.turn, S.cur.lastText, S.cur.turnEi);
   if (ev.type === "interrupted" && S.cur && S.cur.ready && typeof announce === "function") announce("Stopped."); };

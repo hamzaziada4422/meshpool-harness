@@ -1,0 +1,101 @@
+"""What is on the screen is not taken away (0.0.52, from a design review). A finished reply left the chat when a check was
+announced, and when no other reply came the turn ended without its answer. The pencil on a message removed the reply
+and its files before a word was changed, with no way to cancel."""
+from __future__ import annotations
+
+import pytest
+
+from test_look_polish_ui import LINE, LOOK, _play, _reply
+from test_ws09_ui import _make_chat, _open, app, page  # noqa: F401 - app and page are fixtures
+
+ASK = {"type": "user", "text": "make a deck"}
+ROUND = {"type": "review_round", "round": 1}
+END = {"type": "turn_end", "turn": {}}
+
+
+@pytest.mark.parametrize("after", [
+    [],
+    [{"type": "assistant", "text": "Let me fix slide 2.", "streamed": False, "has_tools": True}],
+    [{"type": "interrupted", "text": "Stopped."}],
+])
+def test_a_reply_that_is_checked_comes_back_when_no_other_one_follows(page, after):  # noqa: F811
+    got = _play(page, [ASK, _reply("Your deck is ready: Coffee.pptx."), LOOK, ROUND, *after, END])
+    assert "Your deck is ready: Coffee.pptx." in got["open"], got
+    assert got["folded"] == [], got
+    assert "Your deck is ready: Coffee.pptx." in got["log"], got                 # Copy and Export have it too
+    assert page.evaluate("S.cur.lastText") == "Your deck is ready: Coffee.pptx."
+    assert page.errors == [], page.errors
+
+
+def test_a_reply_stays_on_the_screen_while_it_is_checked(page):  # noqa: F811
+    got = _play(page, [ASK, _reply("Your deck is ready: Coffee.pptx."), LOOK, ROUND])
+    assert got["open"] == ["Your deck is ready: Coffee.pptx."] and got["folded"] == [], got
+    got = page.evaluate("""() => { const cur = S.cur; cur.q = [{type: 'text_delta', text: 'I made', i: 10}]; drainQ(cur, true);
+        return {open: $$('#col > .msg-ai').length, folded: $$('#col details.notedet').length}; }""")
+    assert got == {"open": 1, "folded": 1}                                       # the next one took its place
+
+
+def test_a_checked_line_joins_the_reply_that_was_checked(page):  # noqa: F811
+    got = _play(page, [ASK, _reply("Your deck is ready."), LOOK, ROUND, _reply(LINE, append=True), END])
+    assert len(got["open"]) == 1 and got["open"][0].startswith("Your deck is ready.") and got["open"][0].endswith(LINE), got
+    assert got["folded"] == [], got
+
+
+def test_a_round_that_is_held_back_is_not_announced():
+    """The order in the agent: the look asks for another round, the review order holds it back, and only a round that
+    does run is said."""
+    import inspect
+
+    from meshpool_harness.agent import core, look
+    assert inspect.signature(look._gate).parameters["announce_round"].default is True
+    src = inspect.getsource(core)
+    at = src.index("_LOOK.gate(self, g, final, turn=turn, announce_round=False)")
+    held = src.index('self._held_back(g, "presentation", n0)', at)
+    said = src.index('self.emit({"type": "review_round", "round": g["look"]["rounds"]})', at)
+    assert at < held < said
+
+
+def _two(page, app):  # noqa: F811
+    cid = _make_chat(app)
+    _open(page, cid)
+    page.wait_for_function("() => S.cur && !S.cur.busy && document.querySelector('#col .turnfoot')", timeout=40000)
+    page.wait_for_timeout(800)
+    return page.evaluate("() => [$$('#col .msg-user').length, $$('#col .msg-ai').length, userText($('#col .msg-user'))]")
+
+
+def _pencil(page):  # noqa: F811
+    page.hover("#col .msg-user >> nth=0")
+    page.click("#col .msg-user >> nth=0 >> [data-ma='edit']")
+    page.wait_for_selector("#col .msg-user.editing textarea", timeout=5000)
+
+
+@pytest.mark.parametrize("how", ["Escape", "button"])
+def test_editing_a_message_can_be_left_with_nothing_lost(page, app, how):  # noqa: F811
+    was = _two(page, app)
+    sent = []
+    page.on("request", lambda r: sent.append(r.url) if r.method == "POST" and ("/rewind" in r.url or "/send" in r.url) else None)
+    _pencil(page)
+    assert page.input_value("#col .msg-user.editing textarea") == was[2]
+    page.fill("#col .msg-user.editing textarea", "something else")
+    if how == "Escape":
+        page.keyboard.press("Escape")
+    else:
+        page.click("#col .msg-user.editing [data-me='no']")
+    page.wait_for_timeout(600)
+    assert page.evaluate("() => [$$('#col .msg-user').length, $$('#col .msg-ai').length, userText($('#col .msg-user'))]") == was
+    assert page.locator(".medit").count() == 0 and sent == []
+    assert page.evaluate("document.activeElement.dataset.ma") == "edit"           # the keyboard is back where it was
+    assert page.errors == [], page.errors
+
+
+def test_the_new_words_replace_the_message_and_a_draft_below_stays(page, app):  # noqa: F811
+    was = _two(page, app)
+    page.fill("#input", "a draft for later")
+    _pencil(page)
+    page.fill("#col .msg-user.editing textarea", "Say hello in one line")
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => S.cur && !S.cur.busy && $$('#col .msg-user').length && userText($('#col .msg-user')) === 'Say hello in one line' && $('#col .turnfoot')",
+                           timeout=40000)
+    assert page.evaluate("() => $$('#col .msg-user').length") == was[0]
+    assert page.input_value("#input") == "a draft for later"
+    assert page.errors == [], page.errors

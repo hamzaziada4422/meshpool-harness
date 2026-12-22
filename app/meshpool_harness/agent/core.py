@@ -6344,10 +6344,15 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     if not self._pace_wrapped:
                         from meshpool_harness.agent import look as _LOOK   # look at a page or file it made (0.0.18)
                         n0 = len(self.messages)
-                        again, final = _LOOK.gate(self, g, final, turn=turn)
+                        rounds = (g.get("look") or {}).get("rounds", 0)
+                        again, final = _LOOK.gate(self, g, final, turn=turn, announce_round=False)
                         if again and self._office_deliverable(g) and self._held_back(g, "presentation", n0):
                             g.setdefault("look", {})["done"] = True
                             again, final = _LOOK.gate(self, g, final, turn=turn)
+                        elif again and (g.get("look") or {}).get("rounds", 0) > rounds:
+                            # said only now (0.0.52): a round that was announced and then held back took the finished
+                            # reply off the screen, and no other reply came
+                            self.emit({"type": "review_round", "round": g["look"]["rounds"]})
                         if again:
                             continue
                     n0 = len(self.messages)

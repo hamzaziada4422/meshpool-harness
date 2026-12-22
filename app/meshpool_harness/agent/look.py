@@ -1584,7 +1584,7 @@ def _measured_extra(agent, g: dict, target: dict, res: dict) -> None:
 
 
 def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None, turn: dict | None = None,
-          actions_fn=None) -> tuple[bool, str]:
+          actions_fn=None, announce_round: bool = True) -> tuple[bool, str]:
     """At the final answer: look at what the turn made. Returns (True, final) when a review message was added and the
     model should go on, else (False, final with the "Checked:" line). Never raises, except for Stop and the budget.
     `turn` is the turn's usage total, so the reviewer's calls are counted in it."""
@@ -1727,7 +1727,8 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             if isinstance(msg["content"], list):            # only this look's pictures stay: earlier looks' go
                 drop_look_images(agent.messages)
             agent.messages.append(msg)
-            agent.emit({"type": "review_round", "round": st["rounds"]})    # displays: the reply above was a first answer
+            if announce_round:
+                agent.emit({"type": "review_round", "round": st["rounds"]})    # displays: the reply above was a first answer
             return True, final
         st["done"] = True
         return False, _close(agent, final, summary_line(kind, st))
