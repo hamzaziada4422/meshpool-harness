@@ -1505,6 +1505,8 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
             if stacked or kind in AREAS:
                 s.format.line.color.theme_color = TC.BACKGROUND_1      # white separators
                 s.format.line.width = Pt(0.75)
+            if kind == "area" and nser == 1 and not own:  # one series: a light field under a line in the accent. A
+                _light_area(s, pal[0] if c.get("_palette") else TC.ACCENT_1)   # solid dark one filled the page
             if nser == 1 and hl and c.get("_context_color") is not None:
                 s.format.fill.solid()                      # a company template: the series keeps its own accent and
                 s.format.fill.fore_color.theme_color = pal[0]          # the bars that are not the subject go quiet
@@ -1547,6 +1549,15 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     R._alt(gf, c.get("alt") or f"{kind.replace('_', ' ')} chart of "
            f"{', '.join(str(se.get('name', '')) for se in series)} ({c.get('unit', '')})")
     return gf
+
+
+def _light_area(s, col) -> None:
+    s.format.fill.solid()
+    s.format.fill.fore_color.theme_color = col
+    clr = s.format.fill._xPr.find(".//" + qn("a:schemeClr"))
+    clr.append(clr.makeelement(qn("a:alpha"), {"val": "22000"}))
+    s.format.line.color.theme_color = col
+    s.format.line.width = Pt(1.75)
 
 
 def _area_labels(ctx, sl, n, c, G, plot, lsize):

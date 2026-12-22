@@ -405,3 +405,75 @@ def test_a_milestone_with_a_name_and_words_keeps_both():
     ms = [{"date": f"{m} 2027", "label": "Halden offer", "text": "Goes to the customer"} for m in ("Jan", "Feb", "Mar")]
     assert L.part_units({"type": "timeline", "milestones": ms}) is None
     assert L.part_units({"type": "timeline", "milestones": [{k: v for k, v in m.items() if k != "text"} for m in ms]})
+
+
+def _words(shapes):
+    return " ".join(x.text_frame.text for x in shapes if x.has_text_frame)
+
+
+def _chart(shapes):
+    return next(x for x in shapes if x.has_chart).chart
+
+
+def _bars(vals, unit="$", **k):
+    return {"archetype": "column_trend", "title": "Profit came back", "takeaway": {"text": "Up"}, "bullets": ["One point"],
+            "chart": {"kind": "column", "unit": unit, "categories": [str(2021 + i) for i in range(len(vals))],
+                      "series": [{"name": "Net result", "values": vals}]}, **k}
+
+
+def test_billions_are_drawn_as_billions_with_the_unit_once(tmp_path):
+    """Ten digits stood on every bar."""
+    sh = _slide(tmp_path, _bars([-1204500000, 910000000, 2210000000, 3400000000], subtitle="**Net result**, $"))
+    assert max(_chart(sh).plots[0].series[0].values) == pytest.approx(3.4)
+    assert "Net result, $bn" in _words(sh)
+    assert "Net result, €m" in _words(_slide(tmp_path, _bars([2100000, 4200000, 5300000], "€")))
+    odd = _words(_slide(tmp_path, _bars([98000000, 120000, 700], "")))        # no one scale shows 98 million and 700
+    assert "0.00" not in odd and "700" in odd
+
+
+def test_a_chart_always_says_its_unit(tmp_path):
+    assert "Net result, $M" in _words(_slide(tmp_path, _bars([12, 14, 19], "$M")))
+    said = _words(_slide(tmp_path, _bars([12, 14, 19], "$M", subtitle="Net result, $M")))
+    assert said.count("$M") == 1
+
+
+def test_one_way_to_write_billions_in_a_deck(tmp_path):
+    from pptx import Presentation
+    out = tmp_path / "d.pptx"
+    R.render([{"archetype": "cover", "title": "T"}, _bars([5, 6, 7.8], "€B", subtitle="Net result, €B"),
+              {"archetype": "grid", "layout": "full", "title": "A market of €7.8B, of which €0.4B is ours",
+               "parts": [{"type": "text", "bullets": ["It was €5bn in 2023", "Bn is not a unit here"]}]}], str(out), carry=False)
+    text = " ".join(_words(s.shapes) for s in Presentation(str(out)).slides)
+    assert "€5B in 2023" in text and "€7.8B" in text and "bn" not in text
+
+
+def test_a_peer_chart_shows_no_digit_nobody_gave(tmp_path):
+    b = {"companies": ["A", "B", "C"], "panels": [{"title": "Margin (%)", "unit": "%", "values": [11, 19, 14]}]}
+    spec = {"archetype": "benchmark", "title": "Leaders earn on use", "benchmark": b}
+    assert "0.0" not in _chart(_slide(tmp_path, spec)).plots[0].series[0]._element.xml
+
+
+def test_one_area_is_a_light_field_under_a_line(tmp_path):
+    spec = _bars([9, 8, 7, 5, 4.8], "per 100")
+    spec["chart"]["kind"] = "area"
+    x = _chart(_slide(tmp_path, spec)).plots[0].series[0]._element.xml
+    assert '<a:alpha val="22000"/>' in x
+
+
+def test_a_falling_bar_has_a_readable_label(tmp_path):
+    """"(249)" was dark on the dark grey of a falling step."""
+    from engines.forge.chartforms import ink
+    spec = _bars([500, -249, 88, 339], "$M")
+    spec["chart"]["kind"] = "waterfall"
+    steps = [se.points[1] for se in _chart(_slide(tmp_path, spec)).plots[0].series
+             if se.points[1].data_label.has_text_frame and se.points[1].data_label.text_frame.text]
+    assert steps
+    for pt in steps:
+        assert pt.data_label.text_frame.paragraphs[0].runs[0].font.color.theme_color == ink(pt.format.fill.fore_color.theme_color)
+
+
+def test_five_bars_use_the_page(tmp_path):
+    spec = _bars([4.2, 0.5, -0.4, -3.1, -7.9], "pp")
+    spec["chart"].update(kind="bar", categories=["Unit A", "Unit D", "Unit C with a long name in it", "Unit B", "Unit E"])
+    top, low = _box_of([x for x in _slide(tmp_path, spec) if x.has_chart])
+    assert low - top >= 0.8 * (R.BODY_B - R.BODY_Y)

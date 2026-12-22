@@ -2134,6 +2134,11 @@ _KIND = {"bar": XL_CHART_TYPE.BAR_CLUSTERED, "column": XL_CHART_TYPE.COLUMN_CLUS
 
 
 BAR_SLOT_MAX = 0.62        # in per category for horizontal bars: bars stay about 0.4in thick, never slabs
+BAR_SLOT_FEW = 0.85        # up to five bars on a page of their own: the chart ended at 60% of the body
+
+
+def _bar_slot(ncat, h) -> float:
+    return BAR_SLOT_FEW if ncat <= 5 and h > 4 else BAR_SLOT_MAX
 
 
 def _chart_box(kind, ncat, nser, x, y, w, h):
@@ -2141,7 +2146,7 @@ def _chart_box(kind, ncat, nser, x, y, w, h):
     per = 1 + 0.45 * (max(1, nser) - 1)
     legend = 0.35 if nser > 1 else 0
     if kind in ("bar", "stacked_bar", "pct_stacked_bar"):
-        h = min(h, ncat * BAR_SLOT_MAX * (per if kind == "bar" else 1) + 0.45 + legend)
+        h = min(h, ncat * _bar_slot(ncat, h) * (per if kind == "bar" else 1) + 0.45 + legend)
     return x, y, w, h
 
 
@@ -6246,7 +6251,8 @@ def _bench_panel(ctx, sl, n, c, x, y, w, h, rows_n, name):
         raise ValueError(f"panel '{c.get('title', '')}' has {len(vals)} values for {rows_n - 1} companies")
     med = c.get("median")
     pts = [v for v in vals if v is not None] + ([float(med)] if med is not None else [])
-    unit, dec = c.get("unit", "x"), c.get("decimals", 1)
+    unit = c.get("unit", "x")
+    dec = c.get("decimals", 0 if unit == "%" and _decimals(pts) == 0 else 1)   # "11%", not "11.0%": no digit nobody gave
     shown = [0.0 if v is None else v for v in vals] + ([float(med)] if med is not None else [])
     hi = max(pts) if pts else 1.0
     lo = min(0.0, min(pts)) if pts else 0.0
@@ -6270,7 +6276,8 @@ def _bench_panel(ctx, sl, n, c, x, y, w, h, rows_n, name):
         ln.line.dash_style = dash
     cd = CategoryChartData()
     cd.categories = [str(i + 1) for i in range(rows_n)]
-    fmt = f'0.{"0" * dec}"{unit}";-0.{"0" * dec}"{unit}"' if unit in ("x", "%") else f"0.{'0' * dec}"
+    d0 = "0" + ("." + "0" * dec if dec else "")
+    fmt = f'{d0}"{unit}";-{d0}"{unit}"' if unit in ("x", "%") else d0
     cd.add_series(c.get("title", "Value"), shown + [None] * (rows_n - len(shown)), fmt)
     gf = sl.shapes.add_chart(XL_CHART_TYPE.BAR_CLUSTERED, Inches(x), Inches(y), Inches(w), Inches(h), cd)
     positive_axis_ids(gf.chart)
@@ -7056,7 +7063,8 @@ def plan_forms(slides: list) -> list:
     """No two slides in a row look alike (house style): a risk matrix or next-steps slide next to a table-like slide
     is drawn as columns (icon columns, a numbered process), banded rows are used once per deck at most, and runs of
     chart slides alternate their composition."""
-    slides = plan_chart_forms([hoist_payload(s) for s in slides])
+    from .unit_style import big_units, name_units
+    slides = plan_chart_forms([name_units(big_units(hoist_payload(s))) for s in slides])   # 3.4 under "$bn", never 3,400,000,000
     try:                                                  # a layout from the user's slide library where one fits the
         from .library_pick import prefer                  # slide (the slide as written is its fallback)
         slides = prefer(slides)
@@ -7402,6 +7410,8 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         set_core(prs.core_properties, title=str(first.get("title") or ""))
     except Exception as e:  # noqa: BLE001 - properties never fail a render
         errors.append(f"document properties skipped: {type(e).__name__}")
+    from .unit_style import one_style
+    one_style(prs, ctx.prov)                                # "bn" or "B", one of them in the whole deck
     prs.save(out_path)
     try:                                                    # P4: at most the density's sizes per text role
         from .typescale import harmonize
