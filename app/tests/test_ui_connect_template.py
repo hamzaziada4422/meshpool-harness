@@ -64,3 +64,21 @@ def test_a_search_for_template_finds_the_page_in_the_main_list(page):  # noqa: F
     page.wait_for_selector("#mnavq")
     page.fill("#mnavq", "template")
     assert page.evaluate("() => { const b = document.querySelector('.mnav > .mgrp:not(.madv) [data-g=company]'); return !!b && !b.hidden && b.dataset.hit; }") == "company"
+
+
+def test_slides_added_with_no_template_offer_their_look_in_one_click(page):  # noqa: F811
+    learned = []
+    ok = lambda body: lambda route, req: route.fulfill(status=200, content_type="application/json", body=json.dumps(body))  # noqa: E731
+    page.route("**/api/slide-library", ok(LIB))
+    page.route("**/api/slide-library/stage*", ok({"folder": "/tmp/x"}))
+    page.route("**/api/company", ok({"active": None, "profiles": [], "styles": [], "roles": []}))
+    page.route("**/api/upload*", ok({"path": "/up/acme.pptx"}))
+    page.route("**/api/company/learn", lambda route, req: (learned.append(req.post_data_json), ok({"active": "acme"})(route, req)))
+    page.evaluate("() => openSettings('library')")
+    page.wait_for_selector("#libFiles", state="attached")
+    page.set_input_files("#libFiles", {"name": "Acme slides.pptx", "mimeType": "application/octet-stream", "buffer": b"x"})
+    page.wait_for_selector("#libLook")
+    assert "Acme slides.pptx" in page.inner_text("#libRes")
+    page.click("#libLook")
+    page.wait_for_selector("#libRes.ok")
+    assert learned == [{"paths": ["/up/acme.pptx"]}]

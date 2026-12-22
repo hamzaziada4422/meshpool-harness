@@ -411,7 +411,21 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         for (const f of ok) folder = (await api(`/api/slide-library/stage?batch=${batch}&name=${encodeURIComponent(f.name)}`, {method: "POST", body: f, headers: {"Content-Type": "application/octet-stream"}})).folder;
         res("", ok.length < files.length ? `${files.length - ok.length} file${files.length - ok.length === 1 ? " was" : "s were"} left out (not a template or image).` : "");
         await add({action: "add", path: folder});
+        offerLook(ok.find(f => /\.(pptx|potx)$/i.test(f.name)));
       } catch (e) { res("bad", e.message); }
+    };
+    // Slides alone lend no cover, fonts or logo: with no template in use, one click takes them from the same file.
+    const offerLook = async f => {
+      const el = $("#libRes", b);
+      if (!f || !el || (await api("/api/company").catch(() => ({active: 1}))).active) return;
+      el.className = "res"; el.innerHTML = `Decks still have the meshpool look. <button class="linkbtn" id="libLook">Use the cover, fonts, colours and logo of ${esc(f.name)} too</button>`;
+      $("#libLook", b).onclick = async () => {
+        res("", "Reading the look...");
+        try {
+          const up = await api(`/api/upload?name=${encodeURIComponent(f.name)}`, {method: "POST", body: f, headers: {"Content-Type": "application/octet-stream"}});
+          await post("/api/company/learn", {paths: [up.path]}); res("ok", `New decks are built in the look of ${f.name}. You can change it in Company and brand.`);
+        } catch (e) { res("bad", e.message); }
+      };
     };
     const drop = $("#libDrop", b), fin = $("#libFiles", b);
     $("#libChoose", b).onclick = () => fin.click();
