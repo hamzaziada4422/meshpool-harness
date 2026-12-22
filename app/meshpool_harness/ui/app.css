@@ -509,7 +509,8 @@ table.t th{color:var(--ink-3);font-weight:500}
 table.t td.n{font-family:var(--mono);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
 table.t td.n,table.t th:not(:first-child){text-align:right}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:var(--fs-s);margin-top:8px}
-.keys kbd{background:var(--fill);border:1px solid var(--line);border-radius:4px;padding:2px 8px;font-size:var(--fs-xs);justify-self:start}
+#keysDlg .row{margin-top:20px}
+.keys kbd{align-self:start;background:var(--fill);border:1px solid var(--line);border-radius:4px;padding:2px 8px;font-size:var(--fs-xs);justify-self:start}
 .cform{display:grid;grid-template-columns:1fr 1.6fr 1fr auto;gap:8px;margin-top:8px}
 @media (max-width:900px){.cform{grid-template-columns:1fr 1fr}.cform .btn{justify-self:start}}
 .cform input{min-width:0;padding:8px 12px;border:1px solid var(--line-3);border-radius:var(--r-s);background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-s)}
@@ -866,7 +867,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .composer-wrap{position:relative}
 .jumpdown{left:50%;right:auto;transform:translateX(-50%);bottom:calc(100% + 8px);padding:8px 16px}
 /* N6: while "Jump to latest" shows, the transcript fades out under it, so the pill sits on a clear band, not on text */
-.composer-wrap.jd-on::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:52px;z-index:4;pointer-events:none;background:linear-gradient(to bottom,transparent,var(--bg) 45%)}
+.composer-wrap.jd-on::before,.main:has(.pjpage) .composer-wrap::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:52px;z-index:4;pointer-events:none;background:linear-gradient(to bottom,transparent,var(--bg) 45%)}
 #pgSteps.live{min-height:136px}#pgFiles{min-height:52px}
 
 /* the plan, and quiet transcript notes */

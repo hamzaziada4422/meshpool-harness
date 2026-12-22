@@ -149,14 +149,13 @@
   };
 
   function drawBrief(box, pid, b) {
-    const list = xs => xs && xs.length ? `<ul>${xs.map(x => `<li>${esc(typeof x === "string" ? x : x.text)}</li>`).join("")}</ul>` : `<p class="mw-note">Nothing yet.</p>`;
+    const list = (h, xs) => xs && xs.length ? `<h3>${h}</h3><ul>${xs.map(x => `<li>${esc(typeof x === "string" ? x : x.text)}</li>`).join("")}</ul>` : "";
     box.innerHTML = `<div class="mw-brief">
       <p>${esc(b.what)}</p>
-      <button class="btn" id="mwCatch">Catch me up</button>
+      <button class="btn" id="mwCatch" ${b.chats ? "" : "hidden"}>Catch me up</button>
       <div id="mwCatchOut"></div>
-      <h3>Decisions</h3>${list(b.decisions)}
-      <h3>Open threads</h3>${list(b.open_threads)}
-      <h3>Files made</h3>${b.files && b.files.length ? `<div class="mw-chips">${b.files.slice(0, 12).map(f => `<span class="mw-chip">${esc(f.name)}</span>`).join("")}</div>` : `<p class="mw-note">None yet.</p>`}
+      ${list("Decisions", b.decisions)}${list("Open threads", b.open_threads)}
+      ${b.files && b.files.length ? `<h3>Files made</h3><div class="mw-chips">${b.files.slice(0, 12).map(f => `<span class="mw-chip">${esc(f.name)}</span>`).join("")}</div>` : ""}
       <p class="mw-note">${b.chats} chat${b.chats === 1 ? "" : "s"}${b.last_activity ? " · last activity " + day(b.last_activity) : ""}</p></div>`;
     box.querySelector("#mwCatch").onclick = async e => {
       e.target.disabled = true;

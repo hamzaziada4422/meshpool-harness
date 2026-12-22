@@ -233,7 +233,7 @@ function spendPart(key, u) {
   return T("spend." + key + (Number(u.unpriced_calls) > 0 ? "_least" : ""), {cost: ltr(fmtCost(u.cost || 0))});
 }
 function spendLine() {
-  const parts = [S.cur ? spendPart("chat", S.cur.view?.usage) : "", spendPart(S.cur ? "and_today" : "today", S.today)].filter(Boolean);
+  const chat = S.cur ? spendPart("chat", S.cur.view?.usage) : "", parts = [chat, spendPart(chat ? "and_today" : "today", S.today)].filter(Boolean);
   if (!parts.length) return "";
   const n = [S.cur?.view?.usage, S.today].reduce((a, u) => Math.max(a, Number(u?.unpriced_calls) || 0), 0);
   const tip = T("composer.spend_tip") + (n ? " " + T("composer.spend_at_least") : "");

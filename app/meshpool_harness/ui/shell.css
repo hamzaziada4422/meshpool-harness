@@ -364,8 +364,10 @@
 /* ---------- misc re-skin ---------- */
 .msg-user .b{background:var(--fill);border-radius:var(--r-l)}
 .col{max-width:var(--colw,656px)}
-.app:not(.pageview) .col:not(:has(>.hero)){max-width:calc(var(--colw,656px) + 48px)}
+.app:not(.pageview) .col:not(:has(>.hero,>.pjpage)){max-width:calc(var(--colw,656px) + 48px)}
 .app:not(.pageview) .conv{scrollbar-gutter:stable both-edges}
+.col:has(>.pjpage){max-width:1008px;padding-inline:24px}
+.pjpage{max-width:960px;padding-inline:0}
 @media (max-width:760px){
   .app{--sw:0px}
   .composer-wrap{padding:0 12px 8px}
@@ -673,3 +675,13 @@ html[dir="rtl"] .composer textarea,html[dir="rtl"] .composer-wrap{text-align:sta
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .modesw button[aria-selected="true"]{background:var(--sel)}}
 .modesw .odot{position:static;flex:none;margin-inline-start:-4px;box-shadow:none}
 .wm .wmode{display:none}
+
+/* The app's own fold arrow and tick box, where the browser's showed. A fold that draws an arrow or icon keeps it. */
+summary{list-style:none}
+summary::-webkit-details-marker{display:none}
+:where(details:not(.work,.tool,.chg,.prv-file,.spsec,.srchd,.madv,.chkline,.rev010,.rcfold,.notedet,.pvadv,.pvadv2,.note.receipt>*,.srow>*)>summary:not(.btn))::before{content:"";display:inline-block;width:6px;height:6px;margin:0 8px 0 2px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform var(--t-fast) var(--ease);flex:none;vertical-align:middle}
+:where(details[open]:not(.work,.tool,.chg,.prv-file,.spsec,.srchd,.madv,.chkline,.rev010,.rcfold,.notedet,.pvadv,.pvadv2,.note.receipt>*,.srow>*)>summary:not(.btn))::before{transform:rotate(45deg)}
+:where(:not(.switch)>input[type=checkbox]){appearance:none;-webkit-appearance:none;width:16px;height:16px;flex:none;border:1.5px solid var(--ink-3);border-radius:4px;background:var(--surface) center/12px no-repeat;cursor:pointer;transition:background-color var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease)}
+:where(:not(.switch)>input[type=checkbox]):checked{background-color:var(--pool-btn);border-color:var(--pool-btn);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 6.2 2.4 2.4 4.6-5'/%3E%3C/svg%3E")}
+:where(:not(.switch)>input[type=checkbox]):disabled{opacity:.5;cursor:default}
+.mw-brief .btn:not([hidden]){margin-bottom:8px}

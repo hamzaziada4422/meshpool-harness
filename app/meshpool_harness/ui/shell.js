@@ -38,8 +38,8 @@ function shell() {
 
       </div>
       <span class="modesw" role="tablist" aria-label="Mode">
-          <button id="modeChat" role="tab" data-tip="${T("shell.mode_chat")}" data-tip-pos="below" aria-label="${T("shell.mode_chat")}">${ICON.chat}<span>${T("shell.mode_chat")}</span></button>
-          <button id="modeCode" role="tab" data-tip="${T("shell.mode_code")}" data-tip-pos="below" aria-label="${T("shell.mode_code")}">${ICON.codebr}<span>${T("shell.mode_code")}</span><i class="odot"></i></button>
+          <button id="modeChat" role="tab" aria-label="${T("shell.mode_chat")}">${ICON.chat}<span>${T("shell.mode_chat")}</span></button>
+          <button id="modeCode" role="tab" aria-label="${T("shell.mode_code")}">${ICON.codebr}<span>${T("shell.mode_code")}</span><i class="odot"></i></button>
         </span>
       <nav class="side-list" id="sideList" aria-label="Chats and pages"></nav>
       <button class="updbar" id="updBar" hidden></button>
@@ -122,6 +122,18 @@ function toggleSide() {
   if (narrow()) { a.classList.toggle("sideopen"); return; }
   flipLayout(() => { a.classList.toggle("noside"); store("sidehidden", a.classList.contains("noside")); paneLayout(); renderTop(); });
 }
+// The shortcuts, on a sheet of their own: Ctrl or Cmd and / opens and closes it.
+function showKeys() {
+  const was = $("#keysDlg"); if (was) return byeScrim(was);
+  if ($(".scrim") || $("#onb")) return;
+  const back = document.activeElement, sc = document.createElement("div"); sc.className = "scrim dlg-scrim"; sc.id = "keysDlg";
+  sc.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="keysH"><h3 id="keysH">Keyboard shortcuts</h3>${keysHTML()}<div class="row"><button class="btn primary" id="keysOk">Done</button></div></div>`;
+  document.body.appendChild(sc);
+  const close = () => { byeScrim(sc); back?.focus?.({preventScroll: true}); };
+  sc.addEventListener("mousedown", e => { if (e.target === sc) close(); });
+  sc.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
+  $("#keysOk", sc).onclick = close; $("#keysOk", sc).focus();
+}
 function globalKeys(e) {
   const m = isMac ? e.metaKey : e.ctrlKey;
   if (e.key === "Escape") {
@@ -137,6 +149,7 @@ function globalKeys(e) {
   if (k === "n" && !e.shiftKey) { e.preventDefault(); newThread(); }
   else if (k === "k") { e.preventDefault(); openSearch(); }
   else if (k === "," || (k === "," && e.shiftKey)) { e.preventDefault(); openSettings(); }
+  else if (k === "/") { e.preventDefault(); showKeys(); }
   else if (k === "b") { e.preventDefault(); toggleSide(); }
   else if (k === "u" && !e.shiftKey && $("#fileIn") && !$(".scrim")) { e.preventDefault(); $("#fileIn").click(); }
   else if (k === "d" && e.shiftKey) { e.preventDefault(); togglePanel("diff"); }
@@ -308,6 +321,13 @@ function codeGroupsHTML(list) {
 }
 // Chats that wait for an answer, by name of what they need, not only by the colour of a dot: a click opens the first.
 const waitRow = (ts, key) => ts.length ? `<button class="cwait" data-waits="${esc(ts[0].id)}" title="${esc(ts.map(t => t.title).join(", "))}"><span class="dot wait"></span>${T(key, {n: ts.length})}</button>` : "";
+// The list is one stop for Tab: the open chat, the row with the focus, or the first. The arrow keys move between the
+// rows, and Shift+F10 or the menu key opens a row's menu (each of 40 rows was two stops of its own).
+function sideStops(el, at) {
+  const rows = $$(".th[data-nav]", el); if (!rows.length) return;
+  const a = document.activeElement, stop = at || (rows.includes(a) ? a : null) || rows.find(r => r.classList.contains("on")) || rows[0];
+  for (const r of rows) { r.tabIndex = r === stop ? 0 : -1; const m = $(".more", r); if (m) m.tabIndex = -1; }
+}
 function renderSide() {
   const el = $("#sideList"); if (!el) return;
   if (S.renaming) return;                              // never rebuild the list under a name being typed
@@ -367,7 +387,7 @@ function renderSide() {
   const st = el.scrollTop;
   el._html = html; el._shape = shape; morph(el, html); if (el.scrollTop !== st) el.scrollTop = st;   // rows that stay keep hover, focus and their dot
   if (had) { const back = $(`[data-id="${CSS.escape(had)}"], [data-pid="${CSS.escape(had)}"]`, el); back?.focus({preventScroll: true}); }
-  paintAccount();
+  sideStops(el); paintAccount();
 }
 function paintAccount() {
   const a = S.acct; if (!a) return;
@@ -410,6 +430,7 @@ function bindSide() {
     const th = e.target.closest(".th[data-id]"), pr = e.target.closest(".th[data-pid]");
     if (th) { e.preventDefault(); threadMenu(e, th.dataset.id); } else if (pr) { e.preventDefault(); projMenu(e, pr.dataset.pid); }
   });
+  el.addEventListener("focusin", e => { const r = e.target.closest?.(".th[data-nav]"); if (r && r === e.target) sideStops(el, r); });
   el.addEventListener("keydown", e => {
     if (e.target.classList?.contains("rn")) return;
     const row = e.target.closest?.("[data-nav], .nv, .vall"); if (!row || e.target !== row) return;
