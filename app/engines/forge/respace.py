@@ -309,7 +309,12 @@ def _spread_rows(items, top, bottom, close=True) -> bool:
         room = foot - start - sum(heights) - sum(gaps)
     if room > 0.05:                                        # what no row can use goes above and below the page's block
         under = max(0.0, SP.FILL_GAP * 5.57 - 0.03 - (7.02 - foot))      # as much under it as S1 allows, measured as the
-        start += min(max(room * 0.45, room - under), max(1.1, room / 2))      # audit does (the body runs from 1.45 to 7.02 in)
+        lone = len(rows) == 1 and any(i.kind == "table" for i in items)
+        if lone:                                           # a table on its own: a little more of the room over it than under
+            start += room * 0.6
+        elif room > under:                                 # audit does (the body runs from 1.45 to 7.02 in). What fits there
+            start += min(room - under, max(1.1, room / 2))     # stays there, so every page starts as near one line as it can:
+        # a block an inch lower than the page before it read as one that had slipped (the owner's water deck)
     new, y = [], start
     for h, g in zip(heights, [*gaps, 0.0]):
         new.append([y, y + h])
