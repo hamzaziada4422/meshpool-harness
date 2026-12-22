@@ -224,3 +224,15 @@ def test_the_number_of_a_step_stands_on_the_side_of_its_arabic_name(tmp_path):
         {"action": "تعيين مدير المشروع", "detail": "شخص واحد مسؤول عن المشروع", "timing": "فبراير"}]})
     nums = [p for sh in prs.slides[0].shapes if sh.has_text_frame for p in sh.text_frame.paragraphs if re.fullmatch(r"0[12]", p.text)]
     assert len(nums) == 2 and all(p.alignment == PP_ALIGN.RIGHT for p in nums)
+
+
+def test_a_footer_says_confidential_only_when_the_master_does_not(page):
+    lay = page.slide_layout
+    words = "Harbor Ridge Capital | Strictly confidential"
+    assert client_frame._once(words, lay) == words
+    tag = lay.slide_master.shapes._spTree
+    box = page.shapes.add_textbox(0, 0, IN, IN)
+    box.text_frame.text = "STRICTLY CONFIDENTIAL"
+    tag.append(box._element)
+    assert client_frame._once(words, lay) == "Harbor Ridge Capital"
+    assert client_frame._once("Harbor Ridge Capital", lay) == "Harbor Ridge Capital"
