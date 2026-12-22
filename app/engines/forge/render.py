@@ -275,7 +275,7 @@ def _write(tb, blocks, ctx=None, n=None):
     for i, b in enumerate(blocks):
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
         if b.get("bullet"):
-            _bullet(p, b.get("level", 0))
+            _bullet(p, b.get("level", 0), "bg1" if b.get("color") == TC.BACKGROUND_1 else "accent1")   # light words: a light dot
         if b.get("align") is not None:
             p.alignment = b["align"]
         if b.get("space_before"):

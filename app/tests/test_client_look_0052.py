@@ -229,3 +229,5 @@ def test_a_short_table_with_its_takeaway_fills_the_page_from_the_top(tmp_path):
     assert head.top / 914400 < 2.1, "an empty band stands under the title"
     assert words.top >= table.top + sum(r.height for r in table.table.rows), "the takeaway stands beside a table too short for it"
     assert table.width / 914400 > 11, "the table takes the width of the page"
+    xml = words._element.xml                                 # light words on the dark field: their dots are light too
+    assert xml.count('<a:buClr>') == 3 and 'schemeClr val="accent1"' not in xml, "the dots do not show on the dark field"
