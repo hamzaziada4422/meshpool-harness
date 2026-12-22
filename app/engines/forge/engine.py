@@ -236,6 +236,7 @@ def brand_from(task: str, files: list[str] | None = None) -> tuple[dict, dict | 
     the attached deck'), else the profile the request names or the active one (Settings > Company); colour words in
     the request ('ocean theme', 'accent #7C3AED') override its colours. ({...}, profile or None)."""
     asked = theme_from(task)
+    own = _own_words(task)                             # the user's own words, when they came along with the request
     prof = None
     LOOK_PROBLEM["why"] = LOOK_PROBLEM["note"] = None
     try:
@@ -267,11 +268,25 @@ def brand_from(task: str, files: list[str] | None = None) -> tuple[dict, dict | 
     gone = B.master_missing(prof)
     if gone:                                                     # the profile's master is gone: said, never silent
         LOOK_PROBLEM["why"] = gone
+    if asked and own:                  # "navy theme" the agent wrote into its request is no wish of the user: a client's
+        asked = _said(asked, own)      # deck came out navy on their own black and teal template (0.0.52)
     if asked:
         look = with_asked_colours(B, prof, asked)
     else:
         look = B.render_kwargs(prof)
     return look, prof
+
+
+def _own_words(task: str) -> str:
+    from engines.forge import units as UN
+    words = UN.split_user_words(task)[1] or UN.user_words()
+    return re.sub(r"(?m)^Attached files.*$", " ", words)       # a file called "navy.pptx" is not a colour
+
+
+def _said(asked: dict, own: str) -> dict | None:
+    """The part of a look that the user's own words name: "make it navy", "Georgia", "#7C3AED"."""
+    t = own.lower()
+    return {k: v for k, v in asked.items() if re.search(r"(?<![a-z0-9])" + re.escape(str(v).lower()) + r"(?![a-z0-9])", t)} or None
 
 
 def with_asked_colours(B, prof: dict, asked: dict) -> dict:

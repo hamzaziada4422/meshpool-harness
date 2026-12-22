@@ -74,7 +74,7 @@ def _resolve(raw: str, root: Path) -> Path | None:
         return None
 
 
-_LEAD = re.compile(r"\s(?:to|as|at|in|into)\s+|:\s+", re.I)
+_LEAD = re.compile(r"(?:^|\s)(?:to|as|at|in|into)\s+|:\s+", re.I)
 
 
 def _best(raw: str, root: Path) -> str:

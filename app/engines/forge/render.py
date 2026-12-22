@@ -1409,6 +1409,41 @@ class Ctx:
                 self.prov.setdefault(str(n), []).append({"text": raw, "prov": i})
 
 
+def _track_cited(ctx, s, sl, n) -> None:
+    """Every figure on the drawn page whose own text cites a source is on record, whichever block drew it. Table cells
+    and the takeaway in a panel were not: sourced figures came back as "could not be traced" (0.0.52, live deck)."""
+    on_page = set()
+    for sh in _walk_shapes(sl.shapes):
+        cells = [c.text for r in sh.table.rows for c in r.cells] if getattr(sh, "has_table", False) and sh.has_table else \
+            [sh.text_frame.text] if getattr(sh, "has_text_frame", False) and sh.has_text_frame else []
+        on_page |= {raw for t in cells for raw, _, _ in number_tokens(t)}
+    have = {(e.get("text"), e.get("prov")) for e in ctx.prov.get(str(n), [])}
+
+    def walk(node, prov):
+        if isinstance(node, dict):
+            prov = node.get("prov") or prov
+            for k, v in node.items():
+                if k not in ("prov", "title_prov", "subtitle_prov", "calcs", "options", "notes", "source", "footnotes"):
+                    walk(v, prov)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v, prov)
+        elif isinstance(node, str) and isinstance(prov, list):
+            for raw, _, _ in number_tokens(re.sub(r"\*\*|\^\w+", "", node)):
+                for i in dict.fromkeys(p for p in prov if p):
+                    if raw in on_page and (raw, i) not in have:
+                        have.add((raw, i))
+                        ctx.prov.setdefault(str(n), []).append({"text": raw, "prov": i})
+    walk(s, None)
+
+
+def _walk_shapes(shapes):
+    for sh in shapes:
+        yield sh
+        if getattr(sh, "shape_type", None) == 6:
+            yield from _walk_shapes(sh.shapes)
+
+
 def CH_logo_reserve() -> float:
     from .chrome import logo_reserve
     return logo_reserve()
@@ -1789,7 +1824,7 @@ def _notes_and_source(ctx, s, sl, n):
     if src.get("text"):
         _rule(sl, LEFT, FOOT_RULE_Y, RIGHT - LEFT, TC.TEXT_1, 0.5, "SourceRule")
         from .common import is_rtl as _rtl
-        t = (src["text"] if re.match(r"(?i)^(source|note|المصدر|ملاحظة)", src["text"].strip()) else
+        t = (src["text"] if re.match(r"(?i)^(sources?|notes?|المصدر|المصادر|ملاحظة|ملاحظات)\s*[:：]", src["text"].strip()) else
              ("المصدر: " if _rtl(src["text"]) else "Source: ") + src["text"])
         sx, sw = span(0, 9)
         if BRAND.get("footer_left") and BRAND["footer_left"] > sx:   # a firm master's logo in the corner: the
@@ -6241,7 +6276,6 @@ def a_executive_summary(ctx, s, sl, n):
     dx, dw = span24(10, 23)
     refs = list(s.get("_pages") or [])
     refs = refs if len(refs) == len(pts) and len(pts) >= 2 else []
-    REF_W = 0.75 if refs else 0.0                         # "p. 4-5" at the right end of each row (0.0.39)
     mets = [m for m in (s.get("metrics") or []) if isinstance(m, dict) and str(m.get("value") or "").strip()][:3]
     said_ = " ".join(_plain(_txt(x)) for p_ in s.get("points") or [] if isinstance(p_, dict)
                      for x in [p_.get("lead") or ""] + list(p_.get("bullets") or []))
@@ -6252,9 +6286,13 @@ def a_executive_summary(ctx, s, sl, n):
     if mets and ctx.variant:                              # the points need the width the figures take
         _cut_note(s, [f"{m['value']} {_txt(m.get('label'))}" for m in mets])
         mets = []
+    end = 23
     if mets:                                              # the decision's size, large in a panel beside the points
         dx, dw = span24(10, 18)
-    dw -= REF_W
+        end = 18
+    rx, rw = span24(end - 1, end)                         # the page numbers take the last two columns of the grid
+    if refs:
+        dw = colx24(end - 2) + CW - dx
 
     def draw_mets(tops, claims):                                  # each figure level with a row (one table, not a panel
         mx, mw = span24(19, 23)                           # floating beside it); evenly spaced when rows are fewer
@@ -6344,26 +6382,28 @@ def a_executive_summary(ctx, s, sl, n):
         if icons[i] and not tracker:
             _icon(sl, icons[i], LEFT + cellx, y + 0.08, 0.42, re.sub(r"\*\*", "", pts[i].get("lead", ""))[:60])
         else:                                             # "01": the same mark as the section number on the slide
-            nb_ = _box(sl, LEFT + cellx, y + 0.06, 0.5, rh - 0.12 if mid else 0.5, f"role_numeral_{i + 1}", mid)    # that proves this point
+            nb_ = _box(sl, LEFT, y + 0.06, lx - LEFT, rh - 0.12 if mid else 0.5, f"role_numeral_{i + 1}", mid)    # that proves this point
             nb_.text_frame.word_wrap = False             # 0.0.33: "01" broke to "0" over "1" in a heavy face
+            nb_.text_frame.margin_left = Inches(cellx)
             _write(nb_,
                    [{"text": f"{i + 1:02d}" if tracker else str(i + 1),
-                     "size": _one_line_size("00", T["num"], 0.42, 12), "bold": True,  # a wide face never breaks
+                     "size": _one_line_size("00", T["num"], min(0.42, lx - LEFT - cellx), 12), "bold": True,  # a wide face never breaks
                      "heading": True, "numbers": False, "color": TC.ACCENT_1}])       # "01" into "0" over "1"
         # 0.0.33: a point with no evidence (a closing line) runs across both columns, not beside an empty one
-        _write(_box(sl, lx + cellx, y + 0.06, (lw - 2 * cellx) if d else dx + dw - lx, rh - 0.12, f"Claim{i + 1}", mid),
-               a, ctx, n)
+        cb = _box(sl, lx, y + 0.06, lw if d else dx + dw - lx, rh - 0.12, f"Claim{i + 1}", mid)
+        cb.text_frame.margin_left = cb.text_frame.margin_right = Inches(cellx)   # the words stand in from the cell's
+        _write(cb, a, ctx, n)                                                       # edges, the box on the grid (P7)
         claims.append(y + 0.08)
         if d:
             _write(_box(sl, dx, y + 0.06, dw, rh - 0.12, f"Evidence{i + 1}", mid), d, ctx, n)
         if refs:
-            pb = _box(sl, dx + dw + 0.1, y + 0.1, REF_W - 0.1, 0.3, f"PageRef{i + 1}")
+            pb = _box(sl, rx, y + 0.1, rw, 0.3, f"PageRef{i + 1}")
             pb.text_frame.word_wrap = False
             _write(pb, [{"text": ("p. " if "-" not in refs[i] else "pp. ") + refs[i], "size": T["label"],
                          "numbers": False, "color": TC.ACCENT_6, "align": PP_ALIGN.RIGHT}])
         if i < len(laid) - 1:
             r0 = dx if cellx else LEFT                    # beside the cells, the rule runs under the evidence only
-            _rule(sl, r0, y + rh + gap / 2, (dx + dw + REF_W if mets else RIGHT) - r0, TC.ACCENT_5, 0.5,
+            _rule(sl, r0, y + rh + gap / 2, (rx + rw if mets else RIGHT) - r0, TC.ACCENT_5, 0.5,
                   f"SummaryRule{i + 1}")
             bounds.append(y + rh + gap / 2)
         y += rh + gap
@@ -7518,6 +7558,8 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
             left = ctx.carry.get("rows") or (ctx.carry.get("table") or {}).get("rows") or []   # go to the notes
             NT.moved(s, ["; ".join(_txt(r.get("label")) if isinstance(r, dict) else ", ".join(map(str, r))
                                for r in left)])
+        if isinstance(raw, dict):
+            _track_cited(ctx, raw, sl, n)
         if arch not in ("cover", "agenda", "end", "executive_summary") and str(s.get("section") or "").strip():
             ctx.pages.append((n, str(s["section"])))        # page ranges for the agenda (chrome.py)
         if s.get("notes") and not NOTES["off"]:             # the one writer of a slide's notes: presenter prose only

@@ -158,9 +158,15 @@ tools and commands that work, the user's preferences for how the result looks, a
 - A pitfall is a general rule plus one clause of why, imperative. No dates, ticket or PR numbers, quoted user text, or
   story of what happened. The same lesson twice is one rule. Do not repeat what the app already teaches.
 - The name must fit the class of work ("build-dcf-workbook", "write-client-emails"), never today's task or an error.
-- Do NOT save: environment failures (missing program, unconfigured key), claims that a tool or feature "does not work",
+- Do NOT save: how meshpool's own tools are called (it knows), environment failures (missing program, unconfigured key), claims that a tool or feature "does not work",
   errors that resolved on retry, one-off task narratives, or attempts that never found a working method.
 When in doubt, save nothing: a wrong fact or rule misleads every later chat."""
+
+# How meshpool's own tools want to be called is nothing about the user: a committee deck ended with "Noted for next time:
+# The meshpool shell tool requires arguments as JSON with command as an array" (0.0.52)
+_OWN_WORKINGS = re.compile(r"(?i)\bmeshpool(?:'s)?\b.{0,60}\b(?:tool|argument|parameter|command|json|call|engine|api)s?\b|"
+                           r"\b(?:make_deck|make_workbook|make_document|office_job\w*|ask_user|write_file|tool calls?|"
+                           r"(?:shell|bash) tool)\b")
 
 _BAD_NAME = re.compile(r"(\d{4}|\bpr\b|\bissue\b|\bfix\b|\bdebug\b|\btoday\b|\btmp\b|\btest\b|error|bug)", re.I)
 
@@ -221,7 +227,7 @@ def _apply_fact(f: dict, chat_id: str, user_words: str) -> str | None:
     from meshpool_harness import learn as L
     from meshpool_harness import memstore as MS
     text = re.sub(r"\s+", " ", str(f.get("text", ""))).strip()
-    if not 8 <= len(text) <= 240:
+    if not 8 <= len(text) <= 240 or _OWN_WORKINGS.search(text):
         return None
     have = [x for x in A.memory().splitlines() if x.strip()]
     if L._known(text, have):
@@ -244,7 +250,7 @@ def _apply_skill(s: dict, chat_id: str) -> str | None:
     if action not in ("create", "update") or not name or not desc or len(body) < 40 or len(body) > MAX_BODY:
         return None
     sid = SK.slug(name)
-    if _BAD_NAME.search(sid.replace("-", " ")) or sid.startswith("skill-") or len(sid) < 4:
+    if _BAD_NAME.search(sid.replace("-", " ")) or "meshpool" in sid or sid.startswith("skill-") or len(sid) < 4:
         return None
     ok, _ = SK.front_ok(SK.front_matter(name=sid, description=desc))
     if not ok:

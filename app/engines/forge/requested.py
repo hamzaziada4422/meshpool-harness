@@ -185,7 +185,7 @@ def _color_of(fill, cols: dict) -> str | None:
             return _apply_mods(c.get("val", "000000"), c)
         if name == "schemeClr":
             slot = _SCHEME.get(c.get("val"), c.get("val"))
-            base = cols.get(slot)
+            base = cols.get(c.get("val")) or cols.get(slot)   # a dark master swaps the slots (its colour map)
             return _apply_mods(base, c) if base else None
         if name == "sysClr":
             return _apply_mods(c.get("lastClr") or "000000", c)
@@ -464,11 +464,16 @@ def _theme(path: str) -> tuple[dict, dict]:
     with zipfile.ZipFile(path) as z:
         name = next((n for n in z.namelist() if re.match(r"ppt/theme/theme\d+\.xml$", n)), None)
         x = z.read(name).decode("utf-8", "replace") if name else ""
+        mname = next((n for n in z.namelist() if re.match(r"ppt/slideMasters/slideMaster\d+\.xml$", n)), None)
+        master = z.read(mname).decode("utf-8", "replace") if mname else ""
     cols = {}
     for slot in ("dk1", "dk2", "lt1", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6"):
         m = re.search(rf"<a:{slot}>\s*<a:(?:srgbClr val|sysClr[^>]*lastClr)=\"([0-9A-Fa-f]{{6}})\"", x)
         if m:
             cols[slot] = m.group(1).upper()
+    for k, v in re.findall(r'\b(bg1|tx1|bg2|tx2)="(\w+)"', (re.search(r"<p:clrMap [^>]*>", master) or [""])[0]):
+        if v in cols:                                     # "bg1" is the slot the master says it is: on a dark client
+            cols[k] = cols[v]                             # template it is dk1 (P33 called white on black unreadable)
     fonts = {}
     for kind in ("major", "minor"):
         m = re.search(rf"<a:{kind}Font>\s*<a:latin typeface=\"([^\"]*)\"", x)

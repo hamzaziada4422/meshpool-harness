@@ -1394,7 +1394,9 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
             # 0.0.50: horizontal bars borrow a column preset's gap (219 and up), which drew 0.15in slivers with an
             # inch of air between two bars (the user's Vietnam coffee slide). The frame is already sized for ~0.4in
             # bars (_chart_box), so the bars keep about that thickness.
-            gap = plot.gap_width = int(own * 1.3)
+            # A frame with taller slots (_bar_slot) gives the bars the room, not the air: up to 0.45in thick.
+            thick = (h * 0.85 / max(1, len(cats)) / (0.45 * max(1, nser if kind == "bar" else 1)) - 1) * 100
+            gap = plot.gap_width = int(min(own * 1.3, max(130, thick)))
         c["_gap"] = gap / 100
     gapf = (gap if gap is not None else 0) / 100
     va = ch.value_axis

@@ -597,7 +597,7 @@ def big_page(ctx, s, sl, n) -> None:
     """A cover, a section page or a closing page: the template's layout with its words in, and nothing else."""
     lay = sl.slide_layout
     clean = lambda x: re.sub(r"\*\*|\^\w+", "", str(x or "")).strip()   # noqa: E731
-    title = clean(s.get("title"))
+    title = clean(title_text(s))                                   # "Decision | Approve it": the label is ours, not theirs
     arch = s.get("archetype")
     if arch == "cover":
         sl._element.cSld.set("name", "ov_cover")                       # the template's own cover (template_ends.py)

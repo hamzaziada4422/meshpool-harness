@@ -1046,7 +1046,10 @@ def auto_prov(slides, facts, rules) -> list[str]:
     that states the figure is mechanical, so code does it. Two facts holding the figure stay for the writer."""
     ignore = re.compile(rules["pptx"]["provenance"]["ignore_numbers"])
     usable = [f for f in facts if not f.get("agent_asserted") and isinstance(f.get("text"), str)]
-    fnums = [(f["id"], fact_numbers(f["text"])) for f in usable]
+    once = {}                                            # the user's words and the agent's request often hold the same
+    for f in usable:                                     # paragraph: one fact written twice is one source, not two
+        once.setdefault(re.sub(r"\W+", " ", f["text"]).strip().lower(), f)
+    fnums = [(f["id"], fact_numbers(f["text"])) for f in once.values()]
     done: list[str] = []
 
     ftext = {f["id"]: f["text"] for f in usable}
