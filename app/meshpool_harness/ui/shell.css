@@ -159,7 +159,7 @@
 @media (max-height:620px){.homeview .conv{flex-basis:26%;min-height:88px}}
 
 /* ---------- composer ---------- */
-.composer-wrap{padding:0 24px 8px}
+.composer-wrap{padding:0 16px 8px}
 .composer{max-width:var(--colw,656px);border-radius:var(--r-xl);background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-s)}
 .composer:focus-within{border-color:var(--line-3)}
 /* Reached with the keyboard (html.kbdnav, set on Tab in shell.js), the message box shows the same focus ring as the other
@@ -364,7 +364,8 @@
 /* ---------- misc re-skin ---------- */
 .msg-user .b{background:var(--fill);border-radius:var(--r-l)}
 .col{max-width:var(--colw,656px)}
-.app:not(.pageview) .col:not(:has(>.hero,>.pjpage)){max-width:calc(var(--colw,656px) + 48px)}
+.app:not(.pageview) .col:not(:has(>.hero,>.pjpage)){padding-inline:0}
+.app:not(.pageview) .conv:not(:has(.hero,.pjpage)){padding-inline:6px}      /* and 10 for the scrollbar: 16 on each side, as under .composer-wrap */
 .app:not(.pageview) .conv{scrollbar-gutter:stable both-edges}
 .col:has(>.pjpage){max-width:1008px;padding-inline:24px}
 .pjpage{max-width:960px;padding-inline:0}
@@ -685,3 +686,5 @@ summary::-webkit-details-marker{display:none}
 :where(:not(.switch)>input[type=checkbox]):checked{background-color:var(--pool-btn);border-color:var(--pool-btn);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 6.2 2.4 2.4 4.6-5'/%3E%3C/svg%3E")}
 :where(:not(.switch)>input[type=checkbox]):disabled{opacity:.5;cursor:default}
 .mw-brief .btn:not([hidden]){margin-bottom:8px}
+.note.opening{display:flex;flex-direction:column;gap:14px;margin:0;animation:mp-fade .24s var(--ease) both}
+.opening .sk-bar.mine{align-self:flex-end;height:40px;border-radius:var(--r-l)}

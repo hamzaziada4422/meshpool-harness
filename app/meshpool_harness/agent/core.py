@@ -5128,6 +5128,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 d = {"in": int(r.get("in") or 0), "cached": int(r.get("cached") or 0), "out": int(r.get("out") or 0),
                      "calls": 1}
                 more = {"cost": c or 0.0, "unpriced_calls": int(c is None), "unreported_calls": int(not r.get("reported")),
+                        "failed_calls": int(c is None and bool(r.get("failed"))),        # no answer came: nothing to price
                         "cache_write": int(r.get("cache_write") or 0), "reasoning": int(r.get("reasoning") or 0)}
                 for tot in (self.usage, turn) if isinstance(turn, dict) else (self.usage,):
                     for k, v in {**d, **more}.items():

@@ -318,7 +318,8 @@ function clip(s, n) { if (s.length <= n) return s; const c = s.slice(0, n); cons
 // A full temp-folder path in a message is shown as the file's name (plainTemp).
 function toast(text, ms = 5000, action, group) {
   text = plainTemp(text);
-  let box = $("#toasts"); if (!box) { box = document.createElement("div"); box.id = "toasts"; box.className = "toasts"; box.setAttribute("role", "status"); document.body.appendChild(box); }
+  let box = $("#toasts"); if (!box) { box = document.createElement("div"); box.id = "toasts"; box.className = "toasts"; box.setAttribute("role", "status"); document.body.appendChild(box);
+    if ($("#main")) new ResizeObserver(() => box.childElementCount && placeToasts(box)).observe($("#main")); }      // a panel that opens takes the toast's place: it moves with the chat
   placeToasts(box);
   if (group) {
     const g = [...box.children].find(x => x.dataset.g === group && !x.classList.contains("out"));
@@ -339,7 +340,7 @@ function toast(text, ms = 5000, action, group) {
 // In the middle of the column, above the message box (0.0.52). In the corner they lay on the Export menu and the preview's bar.
 function placeToasts(box) {
   const main = $("#main"), comp = $(".composer-wrap"), modal = $("dialog[open], .modal:not([hidden]), .scrim:not([hidden])");
-  const r = main && !modal ? main.getBoundingClientRect() : {left: 0, width: innerWidth}, c = comp && !modal && !$("#app.homeview") ? comp.getBoundingClientRect() : null;
+  const r = main && !modal ? {left: main.offsetLeft, width: main.offsetWidth} : {left: 0, width: innerWidth}, c = comp && !modal && !$("#app.homeview") ? comp.getBoundingClientRect() : null;
   const jump = $(".jumpdown:not([hidden])");
   box.style.left = Math.round(r.left + r.width / 2) + "px";
   box.style.bottom = (c && c.height ? Math.round(innerHeight - c.top) + 12 + (jump && jump.offsetHeight ? 44 : 0) : 24) + "px";
@@ -1436,12 +1437,17 @@ function arrive(cur, from) {
   cur.arriving = true;
   if (from === "chat") {                         // the other chat, dimmed, for a moment; then this one's own empty page
     clearTimeout(arriveT);
-    arriveT = setTimeout(() => { if (S.cur === cur && cur.stage) emptyCol(`<div class="note opening">${T("chat.opening")}</div>`); }, 700);
+    arriveT = setTimeout(() => waitCol(cur), 700);
     return;
   }
-  if (from === "home") { $("#col")?.replaceChildren(); return; }
+  if (from === "home") { $("#col")?.replaceChildren(); clearTimeout(arriveT); arriveT = setTimeout(() => waitCol(cur), 250); return; }
   $("#app").classList.add("arriving"); clearTimeout(arriveT);
   arriveT = setTimeout(() => { if (S.cur === cur && cur.stage) $("#col")?.replaceChildren(); arrived(); }, ARRIVE_MS);
+}
+// A chat that is not there yet: its shape in grey, so a wait of a second never looks like an empty chat.
+function waitCol(cur) {
+  if (S.cur !== cur || !cur.stage) return;
+  emptyCol(`<div class="note opening" role="status"><span class="sr">${T("chat.opening")}</span>${[42, 0, 96, 88, 93, 60, 0, 90, 74].map((w, i) => `<i class="sk-bar ${i ? "" : "mine"}" style="width:${w}%"></i>`).join("")}</div>`);
 }
 function emptyCol(html) { const c = $("#col"); if (!c) return; c.classList.remove("loading"); c.innerHTML = html || ""; }
 function arrived() { clearTimeout(arriveT); $("#app")?.classList.remove("arriving"); }
@@ -3195,11 +3201,11 @@ const PANE_CHAT_MIN = 420, PANE_SIDE = [200, 480], PANE_RIGHT_MIN = 320, PANE_SI
 const PANE = {drag: null};     // {key, w}: the width under the pointer while a drag runs; every layout uses it until the drop
 const PANE_LABEL = {sw: "Resize the sidebar", pw: "Resize the side panel", pvw: "Resize the preview"};
 function paneRightKey() { return typeof PVX !== "undefined" && PVX.open ? "pvw" : (S.panel ? "pw" : null); }
-// The widths before anyone drags (the 0.0.20 rule: what the window leaves after the sidebar and a 672px chat). s0 is the
+// The widths before anyone drags (the 0.0.20 rule: what the window leaves after the sidebar and a 688px chat). s0 is the
 // sidebar as that rule sees it, 288 or 0, never a dragged width: dragging the sidebar does not move the right pane.
 function paneDefault(key, vw, s0) {
   if (key === "sw") return PANE_SIDE_DEFAULT;
-  if (key === "pvw") return Math.min(Math.min(920, Math.max(480, vw * 0.46)), Math.max(vw - s0 - CHAT_ROOM_MIN, 400));
+  if (key === "pvw") return Math.min(Math.min(920, Math.max(480, vw * 0.46)), Math.max(vw - s0 - CHAT_ROOM_MIN, 384));
   return vw < 1440 ? Math.min(460, Math.max(340, vw - s0 - CHAT_ROOM_MIN)) : 460;
 }
 function paneWant(key, vw, s0) {
@@ -3323,13 +3329,13 @@ function setupPanes() {
 // The room the chat would have with the sidebar kept and the side panel (or the preview) open: the sidebar folds only
 // when that drops under about 640px, not at a fixed window width (priya018). The panel widths are the default ones
 // (paneDefault), worked out for the sidebar being open so the answer does not flip when it folds.
-const CHAT_ROOM_MIN = 672;      // a 640px text column and its 16px gutters: the chat never gets a narrower column than that
+const CHAT_ROOM_MIN = 688;      // the 656px text column and its 16px gutters: opening a panel never wraps the text again
 function chatRoomWithSide() {
   const vw = innerWidth, side = 288, pv = typeof PVX !== "undefined" && PVX.open;
   let w = 0;
   if (vw > 980) {
-    // one rule for both panels (paneDefault): what the window leaves after the sidebar and a 672px chat. Progress takes 340px at
-    // the least and the preview 400px; the sidebar folds only when the chat would be narrower than 672px even then.
+    // one rule for both panels (paneDefault): what the window leaves after the sidebar and a 688px chat. Progress takes 340px at
+    // the least and the preview 384px; the sidebar folds only when the chat would be narrower than 688px even then.
     // The default widths, never the dragged ones (paneDefault): a drag does not fold or unfold the sidebar.
     w = paneDefault(pv ? "pvw" : "pw", vw, side);
   }

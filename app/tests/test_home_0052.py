@@ -58,3 +58,14 @@ def test_settings_closes_softly_and_is_out_of_reach_at_once(page, app):  # noqa:
     page.wait_for_timeout(300)
     assert page.evaluate("() => $$('.modal').length") == 1
     page.evaluate("() => closeSettings()")
+
+
+def test_a_chat_that_takes_a_moment_shows_its_shape_not_an_empty_page(page, app):  # noqa: F811
+    import time
+    cid = _make_chat(app)
+    page.evaluate("() => newThread()")
+    page.route(f"**/api/agent/{cid}*", lambda r: (time.sleep(1.2), r.continue_()))
+    page.evaluate("id => { openThread(id); }", cid)
+    page.wait_for_selector("#col .note.opening .sk-bar", timeout=1100)
+    page.wait_for_selector("#col .msg-ai", timeout=15000)
+    assert not page.locator("#col .note.opening").count()
