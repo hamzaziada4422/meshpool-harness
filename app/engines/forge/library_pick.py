@@ -138,6 +138,43 @@ def _t(v) -> str:
     return re.sub(r"\s+", " ", str(v or "")).strip()
 
 
+# what of a slide is not words on it: how it is drawn, where a figure comes from, what the speaker says. "center": a
+# loop's hub, which the title already names
+_NOT_WORDS = {"archetype", "type", "layout", "icon", "icons", "prov", "source", "sources", "notes", "node", "look", "style",
+              "alternatives", "alt_visuals", "id", "fact", "facts", "kind", "library", "fallback", "center", "chart", "color",
+              "colour", "tone", "emphasis", "visual", "variant", "size", "width", "height", "fmt", "format", "item", "own",
+              "even", "nums", "region", "text_place", "icon_items", "_asset", "adapt", "image", "alt", "archetype_hint",
+              "rule", "span", "rows_h", "orientation", "direction", "weight", "align", "role", "status", "footnotes"}
+
+
+def _words_on(v) -> list[str]:
+    """The texts of a slide or part that a reader sees, one per field."""
+    if isinstance(v, dict):
+        if v.get("type") == "chart":
+            return []
+        return [x for k, w in v.items() if str(k) not in _NOT_WORDS and not str(k).startswith("_") for x in _words_on(w)]
+    if isinstance(v, (list, tuple)):
+        return [x for w in v for x in _words_on(w)]
+    if isinstance(v, bool) or v is None:
+        return []
+    return [str(v)] if str(v).strip() else []
+
+
+def drops(whole, drawn) -> list[str]:
+    """The texts of `whole` (a slide or part as written) that `drawn` (what a library page was given of it) does not
+    hold. A four-step plan lost its dates, figures, points and takeaway to a row of four arrows (0.0.52)."""
+    def toks(x):
+        return re.findall(r"[^\W_]+", x.lower())
+    have = {w for x in _words_on(drawn) for w in toks(x)}
+    out = []
+    for x in _words_on(whole):
+        ws = toks(x)
+        gone = [w for w in ws if w not in have]
+        if gone and (len(gone) > 0.3 * len(ws) or any(w[0].isdigit() for w in gone)):
+            out.append(x)
+    return out
+
+
 def units_of(s: dict):
     """(kind, units [{"head", "value", "body", "prov"}], side {"takeaway", "bullets"}) of a slide the library can
     draw, or None."""
@@ -1515,6 +1552,10 @@ def prefer(slides: list) -> list:
                 lib = choose(s, used | tried)
             except Exception:                              # noqa: BLE001 - the planner never breaks a deck
                 lib = None
+            if lib and drops(s, lib):                      # the page has no room for all that the slide says: the
+                LAST.append((str(s.get("title") or ""), lib["item"], ["it leaves out words of the slide"]))   # native one
+                lib = None
+                break
             if lib and _off_sketch(s, lib["item"]):
                 LAST.append((str(s.get("title") or ""), lib["item"], ["drawn as a picture or another structure"]))
                 tried.add(lib["item"])
@@ -1651,6 +1692,8 @@ def part_units(part: dict):
     lo, hi = PART_SIZES[kind]
     if not lo <= len(units) <= hi or not all(u["head"] or u["body"] or u["value"] for u in units):
         return None
+    if drops({k: v for k, v in part.items() if k in ("steps", "milestones", "items")}, units):
+        return None                                        # a step's date, figure or points have no slot in it
     return kind, units
 
 

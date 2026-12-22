@@ -175,6 +175,60 @@ def verified(raw_paths, root, since: float = 0.0) -> tuple[list[dict], list[dict
     return good, bad
 
 
+# "show me the deck as is", "where is it?": the person wants the file, whatever the reply shows of it
+_WANTS_FILE = re.compile(r"\b(?:show|send|give|open|see|share|where|find|get|attach|download|preview|deliver)\b", re.I)
+_PICTURE = re.compile(r"!\[[^\]]*\]\(")
+_OFFICE_NAME = re.compile(r"[^\s/\\<>|\"'`*\[\](){}:;,][^\n/\\<>|\"'`*\[\](){}:;,]*?\.(?:pptx|docx|xlsx|xlsm|pdf)\b", re.I)
+
+
+def shown(evs, reply: str, root, asked: str = "") -> list[str]:
+    """Office files the reply is about that no step wrote: named in it, and either its pages are shown as pictures or
+    the person asked for the file. The owner asked to see the deck, got five pictures of a deck found in another
+    chat's folder, and no file (0.0.52). Looked for in the chat's folder, then under the paths this turn's steps
+    named, then in the other chats' own folders. Never raises."""
+    try:
+        if not (_PICTURE.search(reply or "") or _WANTS_FILE.search(asked or "")):
+            return []
+        names: list[str] = []
+        for m in _OFFICE_NAME.finditer(reply or ""):
+            words = m.group(0).split(" ")                   # "The deck is Q3 review.pptx": the longest tail on disk
+            names.append("\n".join(" ".join(words[i:]) for i in range(len(words))))
+        root, out = Path(root), []
+        said = "\n".join(_strings(e) for e in evs if e.get("type") in ("tool_start", "tool_end")) if names else ""
+        for tails in dict.fromkeys(names):
+            for nm in tails.split("\n"):
+                got = _where(nm, root, said)
+                if got:
+                    out.append(got)
+                    break
+        return list(dict.fromkeys(out))[:5]
+    except Exception:  # noqa: BLE001 - a check must never break a turn
+        return []
+
+
+def _strings(v) -> str:
+    if isinstance(v, dict):
+        return "\n".join(_strings(x) for x in v.values())
+    if isinstance(v, (list, tuple)):
+        return "\n".join(_strings(x) for x in v)
+    return v if isinstance(v, str) else ""
+
+
+def _where(name: str, root: Path, said: str) -> str:
+    if (root / name).is_file():
+        return name
+    for m in re.finditer(r"(?:~|[A-Za-z]:)?[/\\][^\n\"'`<>|]*?[/\\]" + re.escape(name), said):
+        p = Path(os.path.expanduser(m.group(0).replace("\\ ", " ")))
+        if p.is_file():
+            return str(p)
+    from meshpool_harness import project_store as PS
+    if PS.is_scratch(str(root)):
+        found = [p for p in PS.chats_root().glob("*/" + re.sub(r"([*?\[])", r"[\1]", name)) if p.is_file()]
+        if found:
+            return str(max(found, key=lambda p: p.stat().st_mtime))
+    return ""
+
+
 SNAP_CAP = 6000
 
 

@@ -171,4 +171,4 @@ def test_page_code_for_credit_and_starters():
     block = home010[home010.index("function firstCards"):home010.index("async function away010")]
     assert "sendNow" in block and "/api/firstrun/samples" in block
     # M32 / D5: the first click copies the files and shows the cap; sending needs the second click
-    assert "Nothing is sent until you confirm" in (UI / "strings" / "en.json").read_text(encoding="utf-8")
+    assert "You see what it can cost before it starts." in (UI / "strings" / "en.json").read_text(encoding="utf-8")

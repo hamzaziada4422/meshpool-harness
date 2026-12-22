@@ -1300,12 +1300,12 @@ class Session:
             turn = evs[start:]
             root = Path(self.workdir)
             seen = DL.paths_in_events(turn, root) + DL.changed_since(self.__dict__.get("_fs_mark"), root)
-            good, bad = DL.verified(seen, root)
+            reply = "\n".join(e.get("text") or "" for e in turn if e.get("type") == "assistant" and not e.get("has_tools"))
+            asked = "\n".join(str(e.get("text") or "") for e in turn if e.get("type") == "user")
+            good, bad = DL.verified(seen + DL.shown(turn, reply, root, asked), root)   # a deck shown as pictures: the file too
             from meshpool_harness.ui import workbench as _WB
             good = [g for g in good if not (g["inside"] and _WB.is_build_file(g["path"]))]   # an engine's own build files are not output
             DL.mark_new(good, self.__dict__.get("_fs_mark"), self.__dict__.get("_turn_t0"), self.attachments_dir())
-            reply = "\n".join(e.get("text") or "" for e in turn if e.get("type") == "assistant" and not e.get("has_tools"))
-            asked = "\n".join(str(e.get("text") or "") for e in turn if e.get("type") == "user")
             t0 = float(self.__dict__.get("_turn_t0") or 0)
             old = [f for e in evs[:start] if e.get("type") == "files" for f in e.get("files") or []]
             before = {str(f.get("name") or "").lower() for f in old}
