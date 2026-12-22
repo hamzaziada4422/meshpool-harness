@@ -124,7 +124,7 @@ def test_benchmark_without_median_aligns_bars_with_labels(tmp_path):
     r = R.render([s], str(out))
     assert not [e for e in r["errors"] if "malformed" in e], r["errors"]
     ch = _charts(str(out))[0]
-    assert len(list(ch.plots[0].categories)) == 4          # three companies + the Median label row
+    assert len(list(ch.plots[0].categories)) == 3          # the three companies; no median given: no empty row for one
     bad = dict(s, benchmark={"companies": ["A", "B", "C"], "panels": [{"title": "EV/EBITDA", "values": [10, 12]}]})
     assert any("one value per company" in e for e in R.schema_errors(bad))
 

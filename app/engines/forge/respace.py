@@ -133,6 +133,24 @@ def _mapper(old, new):
     return f
 
 
+ROW_AIR = 0.24          # inches a table's row may be taller than its words: past 0.25 it reads as stretched (P20)
+
+
+def _row_caps(sh) -> list[float]:
+    """The most each row of a table opens to, never less than it is: its words and ROW_AIR; the heads stay as they are."""
+    from .common import font_file, wrap_lines
+    f = font_file("Arial", False, False, (("Arial", "Liberation Sans"),))[0]      # as the check reads it
+    cw, out = [_in(c.width) for c in sh.table.columns], []
+    for k, row in enumerate(sh.table.rows):
+        need = 0.0
+        for w, cell in zip(cw, row.cells):
+            z = next((r.font.size.pt for p in cell.text_frame.paragraphs for r in p.runs if r.font.size), 12)
+            text = cell.text_frame.text
+            need = max(need, (wrap_lines(text, max(0.3, w - 0.12), z, f, 0.97) if text.strip() else 1) * z * 1.15 / 72 + 0.045)
+        out.append(max(_in(row.height), need + ROW_AIR if k else 0.0))
+    return out
+
+
 def _place(items, f) -> None:
     for it in items:
         sh = it.sh
@@ -147,7 +165,13 @@ def _place(items, f) -> None:
             k = (y1 - y0) / max(0.01, it.b - it.a)
             sh.top = Inches(y0)
             if k > 1.01:
-                rows = list(sh.table.rows)
+                rows, caps = list(sh.table.rows), _row_caps(sh)
+                more = sum(caps) - (it.b - it.a)
+                if more > 0.01 and y1 - y0 <= sum(caps) + 0.01:
+                    for r, c in zip(rows, caps):
+                        r.height = Inches(_in(r.height) + (c - _in(r.height)) * (y1 - y0 - it.b + it.a) / more)
+                    sh.height = Inches(y1 - y0)
+                    continue
                 nat = [max(_in(r.height), (it.b - it.a) / len(rows) * 0.6) for r in rows]
                 grow = (y1 - y0) / sum(nat)
                 for r, h in zip(rows, nat):
@@ -173,13 +197,14 @@ def _limit(items, row) -> float:
     for i in inside:
         if i.kind == "table":
             n = max(1, len(i.sh.table.rows))
-            lim = max(lim, min(GROW, TABLE_ROW * n / max(0.1, i.b - i.a)))
+            lim = max(lim, min(GROW, TABLE_ROW * n / max(0.1, i.b - i.a), sum(_row_caps(i.sh)) / max(0.1, i.b - i.a)))
         elif i.kind in ("chart", "panel") and i.h > 0.45:
             lim = max(lim, GROW)
         elif i.kind == "line" and i.h > 0.5:
             lim = max(lim, 1.3)
     if any(i.kind == "table" for i in inside):
-        lim = min(lim, max(min(GROW, TABLE_ROW * max(1, len(i.sh.table.rows)) / max(0.1, i.b - i.a)) for i in inside if i.kind == "table"))
+        lim = min(lim, max(max(1.0, min(GROW, TABLE_ROW * max(1, len(i.sh.table.rows)) / max(0.1, i.b - i.a),
+                                        sum(_row_caps(i.sh)) / max(0.1, i.b - i.a))) for i in inside if i.kind == "table"))
     return lim
 
 
@@ -197,13 +222,16 @@ def _raise_type(sl, items, spare: float) -> float:
     if not runs or any(i.kind in ("chart", "table") for i in items):
         return 1.0
     was = [r.font.size.pt for _i, r in runs]
+    from . import libcheck as LK
+    lib = any(_LIB_CARD.match(i.sh.name or "") for i in texts)
+    most = max(LK.scale()["words"], *was) if lib else TEXT_MAX       # a library page stays inside the scale it is judged by
     spc = [(p, p.line_spacing) for i in texts for p in i.sh.text_frame.paragraphs if hasattr(p.line_spacing, "pt")]
     ls, lead = [s.pt for _p, s in spc], [_tallest(p) for p, _s in spc]
     base = {id(i): _need(i.sh) for i in texts}
     wide = [t for t in _texts(sl) if (SP._chars_per_line(t) or 0) >= SP.MEASURE_MIN]
     for k in SIZES:
         new = [_scaled(z * k) for z in was]
-        if max(new) > TEXT_MAX + 0.5 or new == was:
+        if max(new) > most + 0.5 or new == was:
             continue
         for (_i, r), z in zip(runs, new):
             r.font.size = Pt(z)
@@ -244,6 +272,17 @@ def _level(items) -> None:
             tops.append([kin, i.y])
 
 
+def _names_row(items, a, b) -> bool:
+    """On a library page: a row of names in bold with the words of each right under it. They opened to three quarters of
+    an inch, and each name stood nearer to nothing than to its own words."""
+    up = [i for i in items if i.kind == "text" and a[0] - 0.02 <= i.a and i.b <= a[1] + 0.02]
+    if not up or not all(_LIB_CARD.match(i.sh.name or "") and len(i.sh.text_frame.text.split()) <= 6
+                         and ST._para_style(i.sh, i.sh.text_frame.paragraphs[0])[2] for i in up):
+        return False
+    low = [i for i in items if i.kind == "text" and b[0] - 0.02 <= i.a and i.b <= b[1] + 0.02]
+    return all(any(abs(i.x - j.x) < 0.1 for j in low) for i in up)
+
+
 def _spread_rows(items, top, bottom, close=True) -> bool:
     rows = _rows(items)
     if not rows:
@@ -262,7 +301,7 @@ def _spread_rows(items, top, bottom, close=True) -> bool:
         heights = [h + c * take for h, c in zip(heights, can)]
         room = foot - start - sum(heights) - sum(gaps)
     heads = [i.b for i in items if _HEAD_MARK.match(i.sh.name or "")]
-    tied = [any(a[1] - 0.05 <= h <= b[0] for h in heads) for a, b in zip(rows, rows[1:])]     # words under their head
+    tied = [any(a[1] - 0.05 <= h <= b[0] for h in heads) or _names_row(items, a, b) for a, b in zip(rows, rows[1:])]     # words under their head
     if room > 0.05 and gaps:                               # then the gaps, evenly, each up to the widest that still ties
         open_ = [max(0.0, (0.3 if t or g <= 0.12 else SP.GAP_MAX - 0.12) - g) for g, t in zip(gaps, tied)]
         take = min(1.0, room / sum(open_)) if sum(open_) > 0.01 else 0.0
@@ -270,7 +309,7 @@ def _spread_rows(items, top, bottom, close=True) -> bool:
         room = foot - start - sum(heights) - sum(gaps)
     if room > 0.05:                                        # what no row can use goes above and below the page's block
         under = max(0.0, SP.FILL_GAP * 5.57 - 0.03 - (7.02 - foot))      # as much under it as S1 allows, measured as the
-        start += min(max(room * 0.45, room - under), 1.1)                # audit does (the body runs from 1.45 to 7.02 in)
+        start += min(max(room * 0.45, room - under), max(1.1, room / 2))      # audit does (the body runs from 1.45 to 7.02 in)
     new, y = [], start
     for h, g in zip(heights, [*gaps, 0.0]):
         new.append([y, y + h])
@@ -288,7 +327,7 @@ def _texts(sl) -> list[dict]:
 
 def findings(sl) -> list[dict]:
     """What the spacing audit says of the drawn slide."""
-    return SP.audit_slide(sl)
+    return [f for f in SP.audit_slide(sl) if f["code"] != "S16_last"]     # last lines are set when the deck's sizes are (finish)
 
 
 def _keep(sl):
@@ -505,22 +544,30 @@ def _in_cards(sl) -> bool:
 def raise_lib(sl) -> None:
     """A library page is drawn in the small type of a page full of words: with few, they go up together to the largest
     size that every one of their boxes holds."""
+    from . import libcheck as LK
     _on(sl)
     said = [sh for sh in sl.shapes if _LIB_CARD.match(sh.name or "") and _has_text(sh)]
     small = [sh for sh in said if 0 < _size_of(sh) < 20]
     for sh in said:                                        # a number alone stands in the middle of its arrow
         if _visible_fill(sh) and not re.search(r"[^\W\d]", sh.text_frame.text):
             sh.text_frame._txBody.bodyPr.set("anchor", "ctr")
-    for z in (20, 16, 14):
+    top = LK.scale()["words"]                              # the deck's own largest size for words: past it our own check
+    names = [sh for sh in small if ST._para_style(sh, sh.text_frame.paragraphs[0])[2]]       # refused the client's page
+    for z in (v for v in (20, 16, 14) if v <= top):
         up = [sh for sh in small if _size_of(sh) < z]
         kept = [copy.deepcopy(sh.text_frame._txBody) for sh in up]
         for sh in up:
             for r in (r for p in sh.text_frame.paragraphs for r in p.runs):
                 r.font.size = Pt(z)
         if all(_need(sh) <= 0.9 * _in(sh.height) and _unbroken(sh, z) for sh in up):
-            return
+            break
         for sh, body in zip(up, kept):
             sh._element.replace(sh.text_frame._txBody, body)
+    low = min((_size_of(sh) for sh in names), default=0)
+    for sh in said if low else ():                         # words never stand larger than the name over them
+        if sh not in names and len(sh.text_frame.text.split()) >= 4 and _size_of(sh) > low:
+            for r in (r for p in sh.text_frame.paragraphs for r in p.runs):
+                r.font.size = Pt(low)
 
 
 def _unbroken(sh, z: float) -> bool:
@@ -608,6 +655,8 @@ def finish(path: str) -> int:
     prs = Presentation(path)
     sizes = {SP._run_size(sh) for sl in prs.slides for sh in sl.shapes if _has_text(sh)} - {None}
     k = sum(even_type(sl, sizes) for i, sl in enumerate(prs.slides) if i)
+    from .last_line import settle as last_lines
+    k += sum(last_lines(sl) for sl in prs.slides)          # no block ends on one short word (spacing S16)
     if k:
         prs.save(path)
     return k

@@ -141,12 +141,30 @@ def test_gray_template_rims_lose(tmp_path, monkeypatch):
     assert any("gray" in w for w in _why("zz_funnel")), LP.LAST
 
 
-def test_ghost_dots_and_big_callouts_lose(tmp_path, monkeypatch):
+def test_ghost_dots_lose(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_LIBRARY_VISIBLE_MARKS", "0")
-    _library(tmp_path, monkeypatch, zz_dots=_process_layout(dots=True), zz_big=_process_layout(big=True))
+    _library(tmp_path, monkeypatch, zz_dots=_process_layout(dots=True))
     assert LP.prefer([_process()])[0]["archetype"] == "grid", LP.LAST
     assert any("too pale" in w for w in _why("zz_dots")), LP.LAST
-    assert any("larger than the deck's scale" in w for w in _why("zz_big")), LP.LAST
+
+
+def test_a_library_page_with_big_sample_text_is_drawn_in_the_decks_own_sizes(tmp_path, monkeypatch):
+    """0.0.52: its 28 pt words made the page lose. They are set in the deck's size now, never larger than their name."""
+    from engines.forge import libcheck as LC
+    from engines.forge import render as R
+    from pptx import Presentation
+    monkeypatch.setenv("MH_LIBRARY_VISIBLE_MARKS", "0")
+    _library(tmp_path, monkeypatch, zz_big=_process_layout(big=True))
+    s = LP.prefer([_process()])[0]
+    assert s["archetype"] == "library", LP.LAST
+    R.render([{"archetype": "cover", "title": "Plan"}, s], str(tmp_path / "d.pptx"), fix_labels=False)
+    said = [(r.font.size.pt, r.font.bold) for sh in Presentation(str(tmp_path / "d.pptx")).slides[1].shapes
+            if sh.name.startswith("ov_Lib") and sh.has_text_frame for p in sh.text_frame.paragraphs for r in p.runs]
+    names, words = [z for z, b in said if b], [z for z, b in said if not b]
+    assert names and words and max(words) <= min(names) and max(words) <= LC.scale()["words"], said
+    native = {"scale": {"words": 16, "figures": 28.0, "floor": 12}, "sizes": [(14, False)]}      # a page over the scale still loses
+    assert any("larger than the deck's scale" in w for w in LC.verdict({"sizes": [(28, False)]}, native))
+    assert not LC.verdict({"sizes": [(16, False)]}, native)
 
 
 def test_gray_rims_and_ghost_dots_are_recoloured_not_refused(tmp_path, monkeypatch):

@@ -1503,6 +1503,7 @@ def prefer(slides: list) -> list:
             continue
         lib = None
         tried: set = set()
+        native: dict = {}                                  # the slide's own drawing, measured once for all its trials
         TRIAL["tried"] = tried
         from . import client_pages as CPG
         if _pillars(s) and not CPG.choose(s, used):        # 0.0.41: headed blocks of words are drawn as the native
@@ -1523,7 +1524,7 @@ def prefer(slides: list) -> list:
                 break
             from . import libcheck
             from .client_pages import faults
-            why = faults(lib, libcheck.compare(lib, s, _order_texts(s), TRIAL.get("template")))
+            why = faults(lib, libcheck.compare(lib, s, _order_texts(s), TRIAL.get("template"), native))
             if not why:
                 break
             LAST.append((str(s.get("title") or ""), lib["item"], why))

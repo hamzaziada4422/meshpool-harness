@@ -197,8 +197,8 @@ def test_a_box_keeps_the_room_of_the_icon_above_its_words():
 
 def test_steps_with_only_a_name_have_no_empty_field(deck):
     sl = dict(zip(PAGES, Presentation(deck).slides))["names only"]
-    fields = [sh for sh in sl.shapes if "Band" in sh.name]
-    assert [sh.text_frame.text for sh in fields] == ["Pick a table", "Meet someone new"]
+    fields = [sh for sh in sl.shapes if re.match(r"ov_Step\d", sh.name)]       # two steps are two rows: number and name
+    assert [sh.text_frame.text.split("\n") for sh in fields] == [["01", "Pick a table"], ["02", "Meet someone new"]]
 
 
 def test_a_chart_with_nothing_beside_it_takes_the_page(deck):

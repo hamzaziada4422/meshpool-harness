@@ -350,10 +350,11 @@ def hollow(path: str) -> int:
     return out
 
 
-def _spacing(path: str) -> int:
+def _spacing(path: str, own: bool = False) -> int:
+    """Spacing rules the page breaks. A client's own page may stay lower than ours: its empty foot is judged by OWN_SLACK alone."""
     from pptx import Presentation
     from . import spacing as SP
-    return len(SP.audit_slide(Presentation(path).slides[0]))
+    return sum(f["code"] not in (("S16_last", "S1_fill") if own else ("S16_last",)) for f in SP.audit_slide(Presentation(path).slides[0]))     # those are set in the finished deck
 
 
 def _users_own(s: dict) -> bool:
@@ -364,8 +365,10 @@ def _users_own(s: dict) -> bool:
         return False
 
 
-def compare(lib_slide: dict, native_slide: dict, order_texts: list[str], template: str | None = None) -> list[str]:
-    """Draw both and measure them: [] when the library slide may be used, else the reasons it may not."""
+def compare(lib_slide: dict, native_slide: dict, order_texts: list[str], template: str | None = None,
+            kept: dict | None = None) -> list[str]:
+    """Draw both and measure them: [] when the library slide may be used, else the reasons it may not. `kept`: the native
+    slide's measures are left there and used again for the next layout tried against the same slide."""
     import shutil
     paths = []
     try:
@@ -375,13 +378,17 @@ def compare(lib_slide: dict, native_slide: dict, order_texts: list[str], templat
         paths.append(lp)
         lm = measure(lp, order_texts)
         lm["density"] = density(lp)
-        lm["own"], lm["hollow"], lm["spacing"] = _users_own(lib_slide), hollow(lp), _spacing(lp)
+        lm["own"], lm["hollow"], lm["spacing"] = _users_own(lib_slide), hollow(lp), _spacing(lp, True) if _users_own(lib_slide) else _spacing(lp)
         lm["data_grid"] = bool(lib_slide.get("shares")) and os.environ.get("MH_LIBRARY_DATA_GRIDS", "1") != "0"
-        np_ = trial(native_slide, template)
-        if np_ is not None:
+        np_ = trial(native_slide, template) if not kept else None
+        if kept:
+            nm = dict(kept)
+        elif np_ is not None:
             paths.append(np_)
             nm = measure(np_, order_texts)
             nm["density"], nm["hollow"], nm["spacing"] = density(np_), hollow(np_), _spacing(np_)
+            if kept is not None:
+                kept.update(nm)
         else:                                           # nothing to compare with: the absolute checks still hold
             nm = {"findings": lm["findings"], "gray": 0, "ghost": 0, "empty": 1.0, "sizes": [], "hidden": 0,
                   "gray_text": 0, "missing": 0}

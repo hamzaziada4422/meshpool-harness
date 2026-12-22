@@ -10,6 +10,8 @@ from pptx.oxml.ns import qn
 from . import whitespace as WS
 
 GAP = 0.6              # of the label's height, between a label and the line
+TOUCH = 0.03           # inches: nearer than this to another line, the axis or another label, a label touches it
+LEAD, MARK = 0.08, 0.05      # inches: what a line of text takes over and under its figures; half a line's marker
 NEAR = 0.05            # inches the programs themselves leave between a point and its label
 
 
@@ -100,6 +102,75 @@ def _clear(vals, j, box, step, per) -> float:
     return best
 
 
+def _axis(sh) -> float | None:
+    """The value at which the category axis line stands, None when it is not drawn."""
+    cs = sh.chart._chartSpace
+    cat = next((a for t in ("c:catAx", "c:dateAx") for a in cs.iter(qn(t))), None)
+    gone = cat.find(qn("c:delete")) if cat is not None else None
+    if cat is None or gone is not None and gone.get("val", "1") in ("1", "true"):
+        return None
+    sc = cs.find(f".//{qn('c:valAx')}/{qn('c:scaling')}")
+    lo, hi = ((_num(sc.find(qn(k)).get("val")) if sc is not None and sc.find(qn(k)) is not None else None) for k in ("c:min", "c:max"))
+    vals = [_num(v.text) for v in cs.iterfind(f".//{qn('c:val')}//{qn('c:v')}")]
+    lo = lo if lo is not None else min([0.0, *(v for v in vals if v is not None)])
+    return max(lo, 0.0) if hi is None else min(max(lo, 0.0), hi)
+
+
+def _apart(box, others) -> float:
+    """The least distance in inches from a box to the lines and boxes of others: (x0, y0, x1, y1) segments and boxes."""
+    x0, y0, x1, y1 = box
+    best = 99.0
+    for kind, o in others:
+        if kind == "box":
+            dx, dy = max(o[0] - x1, x0 - o[2], 0.0), max(o[1] - y1, y0 - o[3], 0.0)
+            best = min(best, max(dx, dy))
+            continue
+        for k in range(25):
+            f = k / 24
+            x, y = o[0] + f * (o[2] - o[0]), o[1] + f * (o[3] - o[1])
+            best = min(best, max(x0 - x, x - x1, y0 - y, y - y1, 0.0))
+    return best
+
+
+def _others(ser, own, axis, step, per, boxes) -> list:
+    """What a label of one series must also keep clear of: the other lines, the axis line and the labels already set."""
+    out = [("box", b) for b in boxes]
+    for se, vals in ser:
+        if se is own:
+            continue
+        for a in range(len(vals)):
+            if vals[a] is not None:
+                b = a + 1 if a + 1 < len(vals) and vals[a + 1] is not None else a
+                out.append(("line", (a * step, vals[a] * per, b * step, vals[b] * per)))
+                out.append(("box", (a * step - MARK, vals[a] * per - MARK, a * step + MARK, vals[a] * per + MARK)))
+    if axis is not None:
+        out.append(("line", (-step, axis * per, (max(len(v) for _s, v in ser)) * step, axis * per)))
+    return out
+
+
+def _at(box, j, v, step, per) -> tuple:
+    """A label's box in the chart, as tall as the line of text the programs draw: the figures alone are lower."""
+    return box[0] + j * step, box[1] + v * per - LEAD, box[2] + j * step, box[3] + v * per + LEAD
+
+
+def crowded(sh) -> list[str]:
+    """The labels of a line chart that touch another line, the axis or another label."""
+    ser, step, per = _plots(sh)
+    W, H, axis = WS._emu(sh.width), WS._emu(sh.height), _axis(sh)
+    placed = []
+    for se, vals in ser:
+        for j, d, side, pt in _shown(se, vals):
+            w, h = WS._width(_text(se, vals[j]), pt), pt * 0.95 / 72
+            lay = d.find(f"{qn('c:layout')}/{qn('c:manualLayout')}") if d is not None else None
+            dx, dy = ((_num(lay.find(qn(k)).get("val")) if lay is not None and lay.find(qn(k)) is not None else 0.0) for k in ("c:x", "c:y"))
+            placed.append((se, j, _text(se, vals[j]), _at(_box(side, w, h, dx * W, dy * H), j, vals[j], step, per)))
+    out = []
+    for k, (se, j, t, b) in enumerate(placed):
+        if _apart(b, _others(ser, se, axis, step, per, [q[3] for i, q in enumerate(placed) if i != k])) < TOUCH:
+            out.append(t)
+    return out
+
+
 def _box(side, w, h, dx=0.0, dy=0.0) -> tuple:
     """A label's box from its point (inches, y up), moved right by dx and down by dy."""
     x, y = {"t": (-w / 2, NEAR), "b": (-w / 2, -NEAR - h), "r": (NEAR, -h / 2), "l": (-NEAR - w, -h / 2)}.get(side, (-w / 2, -h / 2))
@@ -126,18 +197,23 @@ def settle(slide) -> None:
     for sh in WS._flatten(slide.shapes):
         if getattr(sh, "has_chart", False) and sh.has_chart:
             ser, step, per = _plots(sh)
+            axis, boxes = _axis(sh) if ser else None, []
             for se, vals in ser:
                 for j, d, side, pt in _shown(se, vals):
                     if side == "r" and not any(v is not None for v in vals[j + 1:]):
+                        w, h = WS._width(_text(se, vals[j]), pt), pt * 0.95 / 72
+                        boxes.append(_at(_box(side, w, h), j, vals[j], step, per))
                         continue                            # past the end of its line: it stands clear of it
-                    _place(sh, se, vals, j, d, side if side in ("t", "b") else "t", pt, step, per, len(ser))
+                    boxes.append(_place(sh, se, vals, j, d, side if side in ("t", "b") else "t", pt, step, per, len(ser),
+                                        _others(ser, se, axis, step, per, boxes)))
 
 
-def _place(sh, se, vals, j, d, side, pt, step, per, k) -> None:
+def _place(sh, se, vals, j, d, side, pt, step, per, k, others=()) -> tuple:
     w, h = WS._width(_text(se, vals[j]), pt), pt * 0.95 / 72
     lift = max(0.0, GAP * h - NEAR)
     near = [(vals[i] - vals[j]) for i in (j - 1, j + 1) if 0 <= i < len(vals) and vals[i] is not None]
-    sides = [side] if k > 1 else ["b"] if near and min(near) > 0 else ["t", "b"]       # several lines keep the side they were given
+    sides = [side, "b" if side == "t" else "t"] if k > 1 else ["b", "t"] if near and min(near) > 0 else ["t", "b"]
+    held = k > 1 or bool(near) and min(near) > 0            # several lines keep the side they were given while it is free
     tries = []
     for s in sides:
         up = 1 if s == "t" else -1
@@ -146,9 +222,13 @@ def _place(sh, se, vals, j, d, side, pt, step, per, k) -> None:
                 dy = -up * (lift + more)
                 got = _clear(vals, j, _box(s, w, h, dx, dy), step, per)
                 ok = got >= 0.55 * h
-                tries.append((not ok, 0 if ok else -got, more + 0.35 * abs(dx) + (0.1 if s != sides[0] else 0), s, dx, dy))
-    _b, _g, _c, s, dx, dy = min(tries)
+                apart = _apart(_at(_box(s, w, h, dx, dy), j, vals[j], step, per), others)
+                free = apart >= 2 * TOUCH
+                tries.append(((not ok) + (not free), not ok, 0 if ok else -got, 0 if free else -apart,
+                              more + 0.35 * abs(dx) + ((0.6 if held else 0.1) if s != sides[0] else 0), s, dx, dy))
+    s, dx, dy = min(tries)[-3:]
     _write(sh, se, j, d, s, dx / WS._emu(sh.width), dy / WS._emu(sh.height))
+    return _at(_box(s, w, h, dx, dy), j, vals[j], step, per)
 
 
 def _write(sh, se, j, d, side, fx, fy) -> None:

@@ -41,7 +41,7 @@ DEFAULTS = {"confidential": False, "draft": False, "tracker": False, "cover_styl
 MARK_PT = 10                                    # overlay text is never below 10 pt (the diagram rule)
 TRACK_Y, TRACK_H = 7.24, 0.22                    # tracker tabs: below the source line, above the slide's edge
 HEAD_LOGO_Y, HEAD_LOGO_H = 0.22, 0.3            # header logos: right of the title, under the top row
-PREFIXES = ("ov_Chrome", "ov_Agenda", "AgendaPage", "ov_Divider", "ov_Tracker")   # shapes whose alignment mirrors
+PREFIXES = ("ov_Chrome", "ov_Agenda", "AgendaPage", "ov_Divider", "ov_Tracker", "role_subtitle_Head", "Firm")   # shapes whose alignment mirrors
 
 
 # ------------------------------------------------------------------ options
@@ -465,7 +465,7 @@ def cover_designed(ctx, s, sl, n, style: str) -> None:
                                 (edge_bot - 0.55, H)], TC.ACCENT_3, "ov_CoverStripe"), 3)
         x, w = R.LEFT, 6.9
         _title_block(ctx, s, sl, n, x, w, 4.0, TC.TEXT_1, TC.TEXT_2)
-        R._fill(sl, x, 4.0 - _est_h(s, w) - 0.2, 0.9, 0.06, TC.ACCENT_1, "CoverBar")
+        R._fill(sl, x, 4.0 - _est_h(s, w) - 0.2, R.span24(0, 1)[1], 0.06, TC.ACCENT_1, "CoverBar")
         _cover_logos(sl, R.LEFT, 0.55)
         _cover_foot(sl, s, x, 6.0, TC.TEXT_2, TC.TEXT_1)
     elif style == "band":
@@ -475,7 +475,7 @@ def cover_designed(ctx, s, sl, n, style: str) -> None:
         _to_back(sl, _poly(sl, pts_top + [(W, H), (0, H)], TC.ACCENT_1, "ov_CoverBlock"))
         x, w = R.LEFT, 9.2
         _title_block(ctx, s, sl, n, x, w, 3.4, TC.TEXT_1, TC.TEXT_2)
-        R._fill(sl, x, 3.4 - _est_h(s, w) - 0.2, 0.9, 0.06, TC.ACCENT_1, "CoverBar")
+        R._fill(sl, x, 3.4 - _est_h(s, w) - 0.2, R.span24(0, 1)[1], 0.06, TC.ACCENT_1, "CoverBar")
         _cover_logos(sl, R.LEFT, 0.55)
         parts = [p for p in (re.sub(r"\*\*|\^\w+", "", s.get("date") or ""), _brand().get("client") or "") if p]
         if parts:

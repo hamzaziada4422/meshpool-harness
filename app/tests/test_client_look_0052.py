@@ -208,3 +208,26 @@ def test_a_name_the_writer_made_up_is_still_found_beside_the_clients_footer(tmp_
     s.shapes.title.text = "The board of ZQX approves the plan"
     prs.save(tmp_path / "d.pptx")
     assert any("ZQX" in f["message"] for f in G.check(str(tmp_path / "d.pptx"), "The board approves the plan"))
+
+
+# ---------------------------------------------------------------- a short table with its takeaway
+def test_a_short_table_with_its_takeaway_fills_the_page_from_the_top(tmp_path):
+    """The pair stood at the foot of the page with an empty band of more than an inch under the title."""
+    from engines.forge.render import render
+    s = {"archetype": "grid", "layout": "main_side", "title": "First three clinics pay back in 4.2 years at our 16% margin",
+         "source": {"text": "Clinic data, 2025"}, "parts": [
+             {"type": "table", "heading": "Economics of the three options", "columns": ["Option", "Cash out", "Revenue added", "Margin", "Payback"],
+              "rows": [["First three clinics", "EUR 2.7M", "EUR 4.1M", "16%, group proxy", "4.2 years"], ["Longer hours", "EUR 0.7M", "EUR 2.2M", "31.8% needed", "No payback"],
+                       ["Mareno", "EUR 7.2M", "EUR 6.3M", "9%", "12.7 years"]]},
+             {"type": "callout", "variant": "conclusion", "bullets": [{"text": "**Buy three clinics, not six**: EUR 2.7M now at our group rate"},
+              {"text": "**Gate the hours**: EUR 0.7M of staff loses money at our margin"}, {"text": "**Reject Mareno**: its margin is 7 points below ours"}]}]}
+    render([{"archetype": "cover", "title": "Plan"}, s], str(tmp_path / "d.pptx"), fix_labels=False)
+    shapes = list(Presentation(str(tmp_path / "d.pptx")).slides[1].shapes)
+    table = next(sh for sh in shapes if getattr(sh, "has_table", False) and sh.has_table)
+    words = next(sh for sh in shapes if sh.has_text_frame and "Buy three clinics" in sh.text_frame.text)
+    head = next(sh for sh in shapes if sh.has_text_frame and sh.text_frame.text.startswith("Economics"))
+    assert head.top / 914400 < 2.1, "an empty band stands under the title"
+    assert words.top >= table.top + sum(r.height for r in table.table.rows), "the takeaway stands beside a table too short for it"
+    assert table.width / 914400 > 11, "the table takes the width of the page"
+    xml = words._element.xml                                 # light words on the dark field: their dots are light too
+    assert xml.count('<a:buClr>') == 3 and 'schemeClr val="accent1"' not in xml, "the dots do not show on the dark field"

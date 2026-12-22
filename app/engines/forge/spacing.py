@@ -36,6 +36,10 @@ S12 SMALL   no words under TEXT_MIN points but sources, footnotes and page furni
             most TABLE_DROP smaller than its cells.
 S13 INK     every run reads at INK_MIN to 1 or better on what is behind it.
 S14 LABELS  a line chart's value labels stay LABEL_CLEAR of their height away from the line.
+S15 GUTTER  two blocks side by side (a tile and the words beside it, the columns of a page of rows, a chart and the next
+            chart) keep GUTTER between ink and ink.
+S16 LAST    no block of two or more lines ends on one short word that an earlier break would have kept company, and no
+            title on a line under last_line.TITLE_SHORT of its first (last_line.py).
 
 The audit reads geometry only (no model, no render) and returns one finding per breach, so the renderer's own
 composition can be checked and the next build can be measured against the last.
@@ -77,6 +81,7 @@ TEXT_MIN = 12           # points on a page 7.5 in tall
 TABLE_DROP = 2          # points the words under a table may be smaller than its cells
 INK_MIN = 4.5           # contrast of a run to its ground
 LABEL_CLEAR = 0.5       # of a value label's height, between it and the line
+GUTTER = 0.20           # inches between two blocks side by side, ink to ink
 CHAR_EM = 0.58          # an average character of the body face, as a share of its size (measured on Segoe UI)
 
 
@@ -162,13 +167,13 @@ def _chars_per_line(t: dict) -> float | None:
 
 def audit_slide(slide, archetype: str | None = None, cfg: dict | None = None) -> list[dict]:
     if archetype in EXEMPT:
-        return []
+        return _last_findings(slide)
     cfg = cfg or WS.gate_settings()
     items = WS.slide_items(slide, cfg)
     bx, by, bw, bh = items["body"]
     rects = _blocks(items)
     if not rects:
-        return []
+        return _last_findings(slide)
     out: list[dict] = []
     low = max(r[1] + r[3] for r in rects)
     left = (by + bh - low) / bh
@@ -206,6 +211,7 @@ def audit_slide(slide, archetype: str | None = None, cfg: dict | None = None) ->
     out += _node_findings(items)
     out += _set_findings(slide, items) + _hollow_findings(items) + _icon_findings(items) + _table_findings(items)
     out += _small_findings(slide, items) + _ink_findings(slide) + _label_findings(slide)
+    out += _gutter_findings(slide, items) + _last_findings(slide)
     return out
 
 
@@ -631,7 +637,7 @@ def _hex_of(role: str, theme: dict, cmap: dict) -> str:
 
 def _label_findings(slide) -> list[dict]:
     """S14 LABELS."""
-    from .line_labels import clearances
+    from .line_labels import clearances, crowded
     out = []
     for sh in WS._flatten(slide.shapes):
         if getattr(sh, "has_chart", False) and sh.has_chart:
@@ -639,7 +645,51 @@ def _label_findings(slide) -> list[dict]:
             if bad:
                 out.append({"code": "S14_labels", "value": round(min(bad), 2),
                             "message": f"{len(bad)} value label(s) of {sh.name} touch the line or nearly do"})
+            near = crowded(sh)
+            if near:
+                out.append({"code": "S14_labels", "value": 0.0,
+                            "message": f"{', '.join(near[:4])} in {sh.name} touch(es) another line, the axis or another label"})
     return out
+
+
+_MARK = re.compile(r"(?i)numeral|badge|^ov_M\d|arrow|label|legend")      # a number or name set beside the thing it marks
+
+
+def _gutter_findings(slide, items) -> list[dict]:
+    """S15 GUTTER. The tiles of one set, and a tile flush with its own field, are one block: their distance is a matter of
+    style. A band behind a whole row is the page's ground, not a block."""
+    bw, out = items["body"][2], {}
+    tiles = [(c[0], c[1]) for c in items["containers"] if c[1][2] < 0.8 * bw and not _NODE.match(c[0].name or "")
+             and _solid(c[0])]
+    shown = [(sh, r, "exhibit") for k in ("charts", "pictures", "tables") for sh, r in items[k]]
+    words = [(t["sh"], _said(t["sh"]) or t["ink"], "words") for t in items["text"]
+             if not _MARK.search(t["sh"].name or "") and not _DATA.search(t["sh"].name or "")
+             and not any(s is not t["sh"] and WS._inside(t["ink"], r, 0) or s is t["sh"] for s, r in tiles)]
+    heads = [(sh, r, "rule") for sh, r in _rules(slide) if not _LEADER.search(sh.name or "") and not _DATA.search(sh.name or "")]
+    all_ = [(sh, r, "tile") for sh, r in tiles] + shown + words + heads
+    for k, (sa, a, ka) in enumerate(all_):
+        for sb, b, kb in all_[k + 1:]:
+            if ka == kb == "tile" or sa is sb:
+                continue
+            if min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1]) < (-0.01 if "rule" in (ka, kb) else 0.1):
+                continue
+            gap = max(a[0], b[0]) - min(a[0] + a[2], b[0] + b[2])
+            if -0.02 <= gap < GUTTER - 0.01:
+                key = tuple(sorted(re.sub(r"\d+", "", s.name or "") for s in (sa, sb)))
+                if gap < out.get(key, (9,))[0]:
+                    out[key] = (gap, sa.name, sb.name)
+    return [{"code": "S15_gutter", "value": round(g, 2), "message": f"{a} and {b} stand {g:.2f}in apart"} for g, a, b in out.values()]
+
+
+def _solid(sh) -> bool:
+    return WS._visible_fill(sh) or WS._visible_line(sh)
+
+
+def _last_findings(slide) -> list[dict]:
+    """S16 LAST."""
+    from .last_line import left_over
+    return [{"code": "S16_last", "value": word, "message": f'"{word}" stands alone on the last line of {sh.name}'}
+            for sh, word in left_over(slide)]
 
 
 def _title_box(sl):

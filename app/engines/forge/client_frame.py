@@ -346,12 +346,30 @@ def finish(out_path, template) -> None:
             if it.filename in themes:
                 d = themes[it.filename]
             elif re.fullmatch(r"ppt/(slides/slide|charts/chart)[^/]*\.xml", it.filename):
-                d = _recolour(d, f["roles"])
+                d = _recolour(_dim(d) if f.get("dark") else d, f["roles"])
             zo.writestr(it, d)
     tmp.replace(out_path)
 
 
 _ALIAS = {"dk1": "tx1", "lt1": "bg1", "dk2": "tx2", "lt2": "bg2"}
+
+
+def _dim(xml: bytes) -> bytes:
+    """On a dark page the second text colour is a light one: a box filled with it was a white card on black. Its words
+    take the text colour and the box the page's own tint."""
+    x = etree.fromstring(xml)
+    q = lambda el: _ALIAS.get(el.get("val"), el.get("val"))  # noqa: E731
+    for sp in x.iter(f"{{{P}}}sp"):
+        fill = sp.find(f"{{{P}}}spPr/{{{A}}}solidFill/{{{A}}}schemeClr")
+        body = sp.find(f"{{{P}}}txBody")
+        if fill is None or q(fill) != "tx2" or body is None or not "".join(body.itertext()).strip():
+            continue
+        words = [c for c in body.iter(f"{{{A}}}schemeClr") if q(c) == "bg1"]
+        if words:
+            fill.set("val", "bg2")
+            for c in words:
+                c.set("val", "tx1")
+    return etree.tostring(x, xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
 def _recolour(xml: bytes, rs: dict) -> bytes:
@@ -611,6 +629,21 @@ def _room_below(sl, lay, sh) -> None:
         sh.left, sh.top, sh.width, sh.height = x, y, w, int((min(end, b[1] + need) - b[1]) * EMU)
 
 
+def _said_by_master(lay) -> bool:
+    """Whether the master or the layout itself prints a confidentiality tag on the page."""
+    return any(not sh.is_placeholder and sh.has_text_frame and re.search(r"(?i)confidential|private", sh.text_frame.text or "")
+               for part in (lay.slide_master, lay) for sh in part.shapes)
+
+
+def _once(words: str, lay) -> str:
+    """The footer's words without the confidentiality words that the master prints beside them: the page said
+    "Strictly confidential" twice."""
+    if not re.search(r"(?i)confidential|private", words) or not _said_by_master(lay):
+        return words
+    return "  |  ".join(w.strip() for w in re.split(r"\s*[|\u00b7\u2022]\s*|\s+[-\u2013\u2014]\s+", words)
+                        if w.strip() and not re.search(r"(?i)confidential|private", w))
+
+
 def foot_placeholders(sl, text: str | None = None) -> None:
     """The layout's footer text and page number, shown on the page the way PowerPoint's Insert > Header and Footer does."""
     have = {_kind(p) for p in sl.placeholders}
@@ -619,7 +652,8 @@ def foot_placeholders(sl, text: str | None = None) -> None:
         if k not in ("ftr", "sldNum") or k in have:
             continue
         words = ph.text_frame.text.strip() if ph.has_text_frame else ""
-        if k == "ftr" and not (text or words):
+        shown = _once(text or words, sl.slide_layout) if k == "ftr" else words
+        if k == "ftr" and not shown:
             continue
         el = copy.deepcopy(ph._element)
         sp = el.find(f"{{{P}}}spPr")
@@ -636,8 +670,8 @@ def foot_placeholders(sl, text: str | None = None) -> None:
         ids = [int(e.get("id")) for e in sl._element.iter(f"{{{P}}}cNvPr") if str(e.get("id", "")).isdigit()]
         el.find(f".//{{{P}}}cNvPr").set("id", str(max(ids, default=1) + 1))
         sl.shapes._spTree.append(el)
-        if k == "ftr" and text and text != words:
-            next(p for p in sl.placeholders if _kind(p) == "ftr").text_frame.text = text
+        if k == "ftr" and shown != words:
+            next(p for p in sl.placeholders if _kind(p) == "ftr").text_frame.text = shown
 
 
 def big_page(ctx, s, sl, n) -> None:

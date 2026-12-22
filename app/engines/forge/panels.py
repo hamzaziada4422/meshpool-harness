@@ -267,8 +267,8 @@ def p_kpi_tiles(ctx, sl, n, part, box, look, i, s, card):
     items = _kpi_items(part, i, s)
     k = len(items)
     cols, rows = P._stat_grid(k, w, h, GUT)
-    gap = 0.14
-    tw, th = (w - gap * (cols - 1)) / cols, (h - gap * (rows - 1)) / rows
+    gap, side = 0.14, R.GUT                                # side by side a gutter apart, like every other pair of cards
+    tw, th = (w - side * (cols - 1)) / cols, (h - gap * (rows - 1)) / rows
     cap_sz = R.bump(12)
     iw = tw - 0.3
     figures = [split_value(it) for it in items]
@@ -288,7 +288,7 @@ def p_kpi_tiles(ctx, sl, n, part, box, look, i, s, card):
         for rs, it in zip(figures, items))), KPI_SIZES[-1])
     for j, it in enumerate(items):
         r_, c_ = divmod(j, cols)
-        tx, ty = x + c_ * (tw + gap), y + r_ * (th + gap)
+        tx, ty = x + c_ * (tw + side), y + r_ * (th + gap)
         tile = P._shape(sl, MSO_SHAPE.RECTANGLE, tx, ty, tw, th, f"ov_role_numeral_Kpi{i}_{j + 1}", fill=WHITE,
                         line=DARK, weight=1.25)
         runs = figures[j]
