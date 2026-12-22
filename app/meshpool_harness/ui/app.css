@@ -520,6 +520,7 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 .srow{display:flex;gap:8px;flex-wrap:wrap}.srow>*{flex:1 1 120px}
 .lic{white-space:pre-wrap;overflow-wrap:anywhere;font:var(--fs-xs)/1.5 var(--mono);color:var(--ink-2);background:var(--fill);border-radius:var(--r-m);padding:12px;max-height:280px;overflow:auto}
 .credit{font-size:var(--fs-xs);color:var(--ink-3);margin-top:-4px}
+.credit.onb-status{margin:12px 0 0;color:var(--ink)}.credit.onb-status:empty{margin:0}   /* what the sign-in is doing, or why it stopped */
 .impl{display:flex;flex-direction:column;gap:2px;max-height:224px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-m);padding:4px}
 .imp{display:flex;gap:8px;align-items:flex-start;padding:8px;border-radius:var(--r-s);cursor:pointer}
 .imp:hover{background:var(--hover)}.imp input{margin-top:4px}

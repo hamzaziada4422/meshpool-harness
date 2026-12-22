@@ -132,3 +132,15 @@ def test_the_cost_line_uses_the_free_space(page, width):
         assert not got["cut"], got
     finally:
         page.evaluate("() => { S.cur = null; S.today = null; }")
+
+
+def test_a_cancelled_sign_in_is_said_clear_of_the_button(page):
+    page.evaluate("() => { store('onbFull', 1); showOnboarding(); const m = $('#oMpMsg'); m.className = 'credit onb-status bad'; m.textContent = 'Sign-in was cancelled.'; }")
+    try:
+        btn = page.evaluate("() => { const r = $('#oMpMsg').previousElementSibling.getBoundingClientRect(); return r.bottom; }")
+        assert _box(page, "#oMpMsg")["t"] >= btn + 4, (btn, _box(page, "#oMpMsg"))
+        same = page.evaluate("""() => { const p = document.createElement('i'); p.style.color = 'var(--ink)'; $('#oMpMsg').append(p);
+            const r = [getComputedStyle($('#oMpMsg')).color, getComputedStyle(p).color]; p.remove(); return r; }""")
+        assert same[0] == same[1], same                                  # what went wrong is not said in the grey of a footnote
+    finally:
+        page.evaluate("() => $('#onb')?.remove()")
