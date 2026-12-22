@@ -2824,7 +2824,7 @@ function applyEvRaw(ev) {
 // Answers go to POST /api/agent/<id>/reply {question_id, answers: [{selected: [labels], other: text}]}.
 function questionEv(ev, add) {
   if ((ev.type === "tool_start" || ev.type === "tool_end") && ev.name === "ask_user") return true;   // the card shows it
-  if (ev.type === "question") { closeGroup(); questionCard(ev, add); S.cur.activity = "Waiting for your answer"; cur.activityTool = ""; return true; }
+  if (ev.type === "question") { closeGroup(); questionCard(ev, add); S.cur.activity = "Waiting for your answer"; S.cur.activityTool = ""; return true; }
   if (ev.type === "question_done") { questionDone(ev); return true; }
   return false;
 }
