@@ -914,6 +914,11 @@ def _banner(ctx, sl, n, bl, box, i):
         ic = "flag" if _re.search(r"(?i)\b(decision|decide|approve|sign[- ]off|the ask)\b", words) else "lightbulb"
         if R.draw_icon(sl, ic, x + 0.22, y + (h - d) / 2, d, TC.ACCENT_1, words[:60], f"ov_BannerIcon{i}") is not None:
             ins = d + 0.2
+    for z in (16, 14):                                     # one line in small type floated in the middle of its box
+        larger = [dict(b, size=max(z, b["size"])) for b in bl]
+        if R._need(larger, (w - 0.5 - ins) * 0.96) <= h - 0.2:
+            bl = larger
+            break
     out = []
     for k, b in enumerate(bl):
         b = dict(b, align=PP_ALIGN.LEFT if ins else PP_ALIGN.CENTER)
@@ -1199,12 +1204,12 @@ WORDS = {28: 20, 20: 16, 16: 14}      # the words under a name of each size
 
 def _column_words(u, z, name=True, words=None) -> list:
     many = len(u["bullets"]) > 1
+    words = words or WORDS[z]
     bl = [{"text": u["head"], "size": z, "bold": True, "numbers": False, "heading": True, "color": TC.TEXT_1, "prov": u.get("prov")}] if name else []
     bl += [{"text": _txt(b), "size": words, "bullet": many, "space_before": 8 if q else 6 if name else 0, "color": TC.TEXT_1,
             "prov": b.get("prov") or u.get("prov")} for q, b in enumerate(u["bullets"])]
     if u.get("foot"):
         bl.append({"text": u["foot"], "size": min(16, words), "bold": True, "numbers": False, "color": TC.TEXT_2, "space_before": 10})
-    words = words or WORDS[z]
     return bl
 
 
@@ -1225,11 +1230,6 @@ def _loose(h: float) -> float:
     return max(0.1, 2 * (R.BODY_B - 7.02 + SP.FILL_GAP * 5.57 - 0.03) - max(0.0, R.BODY_B - R.BODY_Y - h))
 
 
-def step_columns_plan(units, w, h, icons=None) -> dict | None:
-    """How two to five steps or points of few words each stand as columns: {size, cw, head, body, mark}, or None when
-    they say too much or too little for it. A dark head with a large icon, number or figure over a light field with the
-    name and the words; both are as tall as what they hold needs (spacing S9), so neither is an empty box with two words
-    in it. As full-height cards the words floated in the middle of nothing."""
 def _low(h: float) -> float:
     """What a group may leave blank under it in a box h tall that starts at the head of the body (S1, as in _loose)."""
     return max(0.05, SP.FILL_GAP * 5.57 - 0.03 - (7.02 - R.BODY_Y - h))
@@ -1278,6 +1278,11 @@ def _two_columns(units, w, h) -> dict | None:
     return best[1] if best and best[0] <= 0.35 else None
 
 
+def step_columns_plan(units, w, h, icons=None) -> dict | None:
+    """How two to five steps or points of few words each stand as columns: {size, cw, head, body, mark}, or None when
+    they say too much or too little for it. A dark head with a large icon, number or figure over a light field with the
+    name and the words; both are as tall as what they hold needs (spacing S9), so neither is an empty box with two words
+    in it. As full-height cards the words floated in the middle of nothing."""
     k = len(units)
     if not 2 <= k <= 5 or h < 3:
         return None
@@ -1367,14 +1372,14 @@ def draw_step_columns(ctx, sl, n, units, box, plan, hl=None, name="Step", count=
                 top.append({"text": fg["label"], "size": 14, "numbers": False, "color": TC.BACKGROUND_1})
         elif u.get("when"):
             top = [{"text": u["when"], "size": 16, "bold": True, "numbers": False, "color": TC.BACKGROUND_1}]
+        if plan.get("two"):                                # the number says which, the name says what
+            top.append({"text": u["head"], "size": plan["two"], "bold": True, "heading": True, "numbers": False,
+                        "color": TC.BACKGROUND_1, "prov": u.get("prov")})
         if top:
             if said:                                       # a display figure: not one of the deck's text sizes
                 block.name = f"ov_role_numeral_{name}{'Figure' if fg else 'Head'}{j + 1}"
             _in_shape(block, top, ctx, n, (0.25, 0.1, 0.25, 0.12), MSO_ANCHOR.MIDDLE if said else MSO_ANCHOR.BOTTOM)
         if icons and not fg:
-        if plan.get("two"):                                # the number says which, the name says what
-            top.append({"text": u["head"], "size": plan["two"], "bold": True, "heading": True, "numbers": False,
-                        "color": TC.BACKGROUND_1, "prov": u.get("prov")})
             _icon_on_dark(sl, icons[j], cx + 0.25, y + (hh - m) / 2 - (0.12 if top else 0), m, u["head"])
         low = R._fill(sl, cx, y + hh, cw, bh, TC.BACKGROUND_2, f"{field or f'ov_{name}Band'}{j + 1}")
         _in_shape(low, _column_words(u, plan["size"], not plan.get("two"), plan.get("words")), ctx, n, (0.25, 0.2, 0.25, 0.15), MSO_ANCHOR.TOP)

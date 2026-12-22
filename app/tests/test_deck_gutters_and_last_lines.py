@@ -166,3 +166,12 @@ def test_the_rows_of_next_steps_stand_on_one_middle(tmp_path, words):
     sl = prs.slides[0]
     rows = [sh for sh in sl.shapes if re.match(r"(Action|Detail|When|role_numeral_)\d$", sh.name)]
     assert len(rows) >= 18 and {sh.text_frame.vertical_anchor for sh in rows} == {MSO_ANCHOR.MIDDLE}
+
+
+def test_the_words_of_the_takeaway_box_are_in_body_size(tmp_path):
+    spec = {"archetype": "grid", "layout": "two", "title": "Service earns more", "takeaway": {"text": "Service sales grew even in 2020"}, "parts": [
+        {"type": "chart", "heading": h, "chart": {"kind": "column", "categories": ["A", "B", "C"], "series": [{"name": h, "values": v}]}}
+        for h, v in (("Margin, %", [24, 13, 6]), ("Growth, %", [6, 4, 2]))]}
+    prs, _ = _build(tmp_path, spec)
+    box = next(sh for sh in prs.slides[0].shapes if sh.name.startswith("Callout"))
+    assert min(r.font.size.pt for p in box.text_frame.paragraphs for r in p.runs) >= 14
