@@ -17,6 +17,7 @@ from . import whitespace as WS
 SHORT = 0.4            # of the width of its block: a last word wider than this holds its line
 TITLE_SHORT = 0.3      # of a title's longest line: a last line under this reads as one that fell off
 EDGE = (1.02, 1.0, 0.98, 0.96)       # programs set a line a little wider or narrower than measured: a break holds in all
+_HYPHEN = r"(?<=[^\W\d_]{2})-(?=[^\W\d_])"       # "month-end": programs may end a line on it; "2022-2026" stays whole
 STEP, MOST = 0.03, 0.42        # inches a try narrows a block by, and the most of its width it may give up
 LEAST = 0.1            # inches of inset a filled box keeps when a word needs a little more room
 _SKIP = re.compile(r"(?i)^(?:source|foot|firm|slide ?n|slide number|date|ov_tag|ov_sectionno|stamp|ov_stamp|tracker|ov_tracker|logo|confid|"
@@ -87,15 +88,21 @@ def _words(p, faces: dict, base: dict) -> list:
         pt = int((rp.get("sz") if rp is not None else None) or base.get("sz") or 1400) / 100
         path = _file(faces.get(face, face), bold)
         space = _w("a a", pt, path) - _w("aa", pt, path)
-        for piece in re.findall(r"\S+|[^\S\u00a0]+", text):
+        for piece in re.findall(rf"\S+?{_HYPHEN}|\S+|[^\S\u00a0]+", text):
             if piece.isspace():
                 open_ = False
+                if out and out[-1]:                          # "mid- and long-term": a space follows this hyphen
+                    out[-1] = (out[-1][0], out[-1][1], space)
             elif open_ and out and out[-1]:
                 w = out[-1]
                 out[-1] = (w[0] + piece, w[1] + _w(piece, pt, path), space)
             else:
                 out.append((piece, _w(piece, pt, path), space))
                 open_ = True
+            if re.search(r"[^\W\d_]{2}-$", piece):     # a line may end on this hyphen
+                w = out[-1]
+                out[-1] = (w[0], w[1], 0.0)
+                open_ = False
     return out
 
 
@@ -110,8 +117,12 @@ def _lines(words: list, room: float) -> list[tuple[list, float]]:
             out.append((cur, wide))
             cur, wide, gap = [w[0]], w[1], w[2]
         else:
+            whole = cur and not gap                          # the second half of "month-end" on the line of the first
             wide, gap = wide + (gap if cur else 0.0) + w[1], w[2]
-            cur.append(w[0])
+            if whole:
+                cur[-1] += w[0]
+            else:
+                cur.append(w[0])
     return out + [(cur, wide)]
 
 
@@ -119,7 +130,7 @@ def _left_over(lines, room: float, title: bool) -> bool:
     if len(lines) < 2 or not lines[-1][0]:
         return False
     last, wide = lines[-1]
-    if any(t and t[-1] == "·" for t, _w2 in lines[:-1]):       # "Steering committee ·" over "December 2026"
+    if any(t and (t[-1] == "·" or re.search(r"[^\W\d_]{2}-$", t[-1])) for t, _w2 in lines[:-1]):       # "Set the walk-" over "away terms"
         return True
     if title and wide < TITLE_SHORT * max(w for _t, w in lines) and sum(len(t) for t, _w2 in lines) >= 4:
         return True

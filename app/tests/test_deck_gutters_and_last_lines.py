@@ -252,3 +252,13 @@ def test_dates_under_an_owner_are_as_large_as_the_words_beside_them(tmp_path):
         {"action": "Open talks with two firms", "detail": "No binding offer before gate one.", "timing": "July 2027"}]})
     size = {sh.name: sh.text_frame.paragraphs[0].runs[0].font.size.pt for sh in prs.slides[0].shapes if re.match(r"(Detail|When)\d", sh.name)}
     assert len(set(size.values())) == 1, size
+
+
+@pytest.mark.parametrize("text,wide", [("A fee cap of 9% of sales and a two-year exit.", 3.35), ("Two trial month-ends", 1.75)])
+def test_a_word_with_a_hyphen_is_not_cut_at_the_end_of_a_block(page, text, wide):
+    """Programs may end a line on a hyphen, which left "year exit." alone under "a two-"."""
+    sh = _note(page, "Action1", 1, 2, wide, 1, text)
+    lines = lambda: [" ".join(a) for a, _w in last_line._lines(next(b for b in last_line.blocks(page) if b[0].name == "Action1")[2][0][0],  # noqa: E731
+                                                                 next(b for b in last_line.blocks(page) if b[0].name == "Action1")[3])]
+    assert lines()[0].endswith("-") and _found(page, "S16_last")
+    assert last_line.settle(page) == 1 and not lines()[0].endswith("-") and not _found(page, "S16_last")
