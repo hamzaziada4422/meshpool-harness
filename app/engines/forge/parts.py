@@ -853,7 +853,10 @@ def p_callout(ctx, sl, n, part, box, look, i, s, card):
         return _tinted_words(ctx, sl, n, part, box, i, s)
     if HS.consulting() and beside and w >= R.RIGHT - R.LEFT - 0.05 and h <= 1.2:   # 0.0.42: a takeaway across the
         bb = _text_blocks(part, TC.TEXT_1, R.bump(13), R.bump(13))                 # page under its exhibit: the
-        return _banner(ctx, sl, n, _fit_trim(bb, w - 0.5, h - 0.2, s, f"the callout of part {i}", ctx, n), box, i)
+        bb = _fit_trim(bb, w - 0.5, h - 0.2, s, f"the callout of part {i}", ctx, n)
+        if len(bb) == 1:                                   # one line in the banner is a sentence, not a list of one
+            bb = [{k: v for k, v in bb[0].items() if k != "bullet"}]
+        return _banner(ctx, sl, n, bb, box, i)
     iw, ih = w - 0.5, h - 0.3
     bl = _fit_trim(R._grow(bl, iw, ih, 0 if beside else 2), iw, ih, s,
                    f"the callout of part {i}", ctx, n)

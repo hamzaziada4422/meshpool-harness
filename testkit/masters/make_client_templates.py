@@ -128,7 +128,8 @@ def _ph(i, name, typ, idx, box, prompt, pt=None, col=None, bold=None, algn=None,
     rp = "".join([f' sz="{int(pt * 100)}"' if pt else "", f' b="{int(bold)}"' if bold is not None else ""])
     fill = f'<a:solidFill><a:schemeClr val="{col}"/></a:solidFill>' if col else ""
     al = f' algn="{algn}"' if algn else ""
-    lst = f'<a:lstStyle><a:lvl1pPr{al}{extra}>{'<a:buNone/>' if idx == 13 else ''}<a:defRPr{rp}>{fill}</a:defRPr></a:lvl1pPr></a:lstStyle>' if rp or fill or al or extra else "<a:lstStyle/>"
+    none = "<a:buNone/>" if idx == 13 else ""
+    lst = f'<a:lstStyle><a:lvl1pPr{al}{extra}>{none}<a:defRPr{rp}>{fill}</a:defRPr></a:lvl1pPr></a:lstStyle>' if rp or fill or al or extra else "<a:lstStyle/>"
     run = ('<a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:rPr lang="en-US"/><a:t>‹#›</a:t></a:fld>' if typ == "sldNum"
            else f'<a:r><a:rPr lang="en-US"/><a:t>{prompt}</a:t></a:r>')
     anc = f' anchor="{anchor}"' if anchor else ""
