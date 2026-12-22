@@ -34,6 +34,16 @@ def test_an_attached_deck_called_a_template_is_followed():
     assert not E.asks_for_look("Summarise the attached deck in five bullets", ["/x/a.pptx"])
 
 
+def test_a_file_named_as_a_template_is_used_and_the_reply_says_where_to_keep_it():
+    """A client who attached "Acme template.pptx" and asked for a deck, with no word about the look, got the default design."""
+    for name in ("Acme template.pptx", "Bergmann Vorlage.pptx", "Acme.potx"):
+        assert E.asks_for_look("Make a nine slide board deck from my notes", [f"/x/{name}"]), name
+    assert not E.asks_for_look("Make a nine slide board deck from my notes", ["/x/Q2 board.pptx"])
+    said = E.once_only({"source_deck": "/x/Acme template.pptx"}, "Built deck.pptx.")
+    assert "Acme template.pptx" in said and "Settings, Company and brand" in said
+    assert E.once_only({"name": "Acme"}, "") == E.once_only({"source_deck": "/x/a.pptx"}, "Note: it was NOT used") == ""
+
+
 def test_reply_states_only_what_the_file_shows(tmp_path):
     from pptx import Presentation
     from pptx.util import Inches

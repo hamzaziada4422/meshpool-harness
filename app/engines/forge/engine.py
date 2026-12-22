@@ -96,7 +96,18 @@ LOOK_WORDS = re.compile(r"(?i)\b(?:template|design|style|look|brand(?:ing)?|them
 
 
 def asks_for_look(task: str, decks: list | None) -> bool:
-    return bool(decks) and bool(LIKE_THESE.search(task or "") or LOOK_WORDS.search(task or ""))
+    from engines.forge.follow import TEMPLATE_NAME          # a file that says it is a template is one, whatever the words are
+    return bool(decks) and bool(LIKE_THESE.search(task or "") or LOOK_WORDS.search(task or "")
+                                or any(str(d).lower().endswith(".potx") or TEMPLATE_NAME.search(Path(d).name) for d in decks))
+
+
+def once_only(prof: dict | None, answer: str) -> str:
+    """A template attached in a chat was used for this deck alone: the reply says so, and where to keep it."""
+    src = (prof or {}).get("source_deck")
+    if not src or "NOT used" in answer:
+        return ""
+    return (f" The look of {Path(str(src)).name} is used for this deck only. To use it for every new deck, the user adds the file in "
+            "Settings, Company and brand.")
 
 
 LOOK_PROBLEM: dict = {"why": None, "note": None}   # why a requested company look could not be applied, and what of the
@@ -2058,6 +2069,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                  "the details are in qa.json next to the deck)." if left or failing else
                  "All checks that ran passed." if res.get("not_checked") else "All checks passed."))
     answer += look_notice(look, pptx, bool(prof))
+    answer += once_only(prof, answer)
     from engines.forge import timeline as TLN               # the finishing calls run under the build's call policy and
     gclient = TLN.GuardedClient(client) if client is not None else None   # journal (a resumed job pays for them once)
     post_lost: list = []
