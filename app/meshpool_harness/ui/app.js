@@ -1525,6 +1525,7 @@ function openThread(id, fresh, find) {
   S.view = "chat"; S.pjId = ""; S.draft.pid = "";
   $("#app").classList.remove("sideopen");
   leaveChat(S.cur);
+  const back = !S.panel && S.panelWas; if (back) S.panel = back; S.panelWas = null;      // shut by a page or a project (panelAway)
   const known = S.threads.find(t => t.id === id);
   if (known) { const m = isCodeThread(known) ? "code" : "chat"; if (S.mode !== m) { S.mode = m; store("appmode", m); syncMode(); } }
   const hit = !fresh && CACHE.get(id);
@@ -1540,7 +1541,7 @@ function openThread(id, fresh, find) {
     for (const ev of hit.log) { cur.log.push(ev); applyEv(ev); }
     cur.turn = hit.turn || cur.turn; flushLive(cur); commitStage(cur); cur.cached = true;
   }
-  renderSide(); if (cur.view) { renderTop(); renderBar(); } $("#input").value = ""; restoreDraft(); resetInput($("#input")); poll();
+  renderSide(); if (cur.view) { renderTop(); renderBar(); } $("#input").value = ""; restoreDraft(); resetInput($("#input")); if (back) renderPanel(); poll();
 }
 // A command's approval card for a person who does not read shell: one plain line, the file it writes shown under its name,
 // and the exact command (scratch paths and all) folded under "Details".

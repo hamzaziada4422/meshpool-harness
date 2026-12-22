@@ -55,7 +55,7 @@
     clearColHandlers(); window.navPush?.("project:" + pid); leaveChat(S.cur); S.cur = null; setWorking(null);
     S.view = "project"; S.pjId = pid; S.draft.pid = pid; S.draft.project = "";
     S.attachments = []; renderAttach();
-    $("#app").classList.remove("sideopen");
+    $("#app").classList.remove("sideopen"); panelAway();
     renderTop(); renderBar(); renderSide(); renderPanel();
     $("#col").classList.remove("loading");
     await drawProject(pid);

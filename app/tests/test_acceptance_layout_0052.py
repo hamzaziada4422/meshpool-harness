@@ -159,3 +159,14 @@ def test_every_plugins_filter_is_on_screen(page, width):
     got = page.evaluate("""() => { const t = $('.gtabs.pills'), r = t.getBoundingClientRect();
         return [t.scrollWidth - t.clientWidth, $$('button', t).map(b => { const q = b.getBoundingClientRect(); return q.left >= r.left - 1 && q.right <= r.right + 1; })]; }""")
     assert got[0] <= 0 and all(got[1]), got
+
+
+def test_the_side_panel_shuts_on_a_page_and_comes_back_with_a_chat(page):
+    open_ = "() => [!!S.panel, !$('#panel').hidden]"
+    page.evaluate("() => { togglePanel('progress', true); }")
+    page.evaluate("() => goPage('projects')")
+    assert page.evaluate(open_) == [False, False]
+    page.evaluate("() => openThread('nochat', true)")
+    assert page.evaluate("() => [S.panel, $('#panel').hidden]") == ["progress", False]
+    page.evaluate("() => { togglePanel(S.panel); goPage('projects'); openThread('nochat', true); }")
+    assert page.evaluate(open_) == [False, False]                        # shut by hand: it stays shut

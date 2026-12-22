@@ -448,13 +448,15 @@ async function prCard(ic) {
 /* ================================== pages ================================== */
 /* The Memory and Project pages bind handlers on the persistent #col; drop them whenever the column is reused. */
 function clearColHandlers() { const c = $("#col"); if (c) for (const k of ["onclick", "onkeydown", "ondrop", "ondragover", "ondragleave", "ondragstart"]) c[k] = null; c?.classList.remove("drag"); const i = $("#input"); if (i) i.disabled = false; }
+// The side panel is about the open chat. A page or a project has none: it shuts there and comes back with the next chat.
+function panelAway() { if (S.panel) { S.panelWas = S.panel; S.panel = null; } }
 function goPage(name) {
   clearColHandlers(); window.navPush?.("page:" + name);
   leaveChat(S.cur); S.cur = null; setWorking(null);
   S.view = "page"; S.page = name; S.pjId = "";
   S.attachments = []; renderAttach?.();
   $("#app").classList.remove("sideopen");
-  if (S.panel) { S.panelWas = S.panel; }
+  panelAway();
   renderTop(); renderBar(); renderSide(); renderPanel();
   $("#col").classList.remove("loading");
   $("#conv").scrollTop = 0; $(".jumpdown")?.setAttribute("hidden", "");
