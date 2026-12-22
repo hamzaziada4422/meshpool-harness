@@ -131,8 +131,8 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_BUDGET_PRICES` |  | `core/usage.py` | "in,cached,out" in USD per million tokens. When set, spending limits use these prices for every model. |
 | `MH_BUDGET_WRAP` | `1` | `agent/core.py` | 0 turns off the wrap-up near a task's spending limit: at 80% the model is told to finish with what it has, and at 93% (or when the next step would pass the... |
 | `MH_BUILD_ENDS_MONO` |  | `agent/office_jobs.py`, `core/loop.py` | kills it, with its answer and files said |
-| `MH_BUSY_DIR` |  | `agent/busy.py`, `agent/mcp.py` | Set by meshpool for an MCP server it starts: the folder where the server marks that it is still building, so the reaper leaves it running. |
-| `MH_BUSY_KEY` |  | `agent/busy.py`, `agent/mcp.py`, `agent/office_jobs.py` | the server's own marker: an engine never clears it (busy.py) |
+| `MH_BUSY_DIR` |  | `agent/busy.py`, `agent/mcp.py`, `harnesses/acp.py` | Set by meshpool for an MCP server it starts: the folder where the server marks that it is still building, so the reaper leaves it running. |
+| `MH_BUSY_KEY` |  | `agent/busy.py`, `agent/mcp.py`, `agent/office_jobs.py` and 1 more | the server's own marker: an engine never clears it (busy.py) |
 | `MH_CACHE_FORMULAS` | `1` | `agent/core.py`, `ui/agent_api.py` | any route that wrote a workbook; a no-op when none needs it |
 | `MH_CACHE_KEY` | `1` | `agent/core.py`, `cli.py`, `core/client.py` and 1 more | only when this endpoint gets cache keys (MH_CACHE_KEY) |
 | `MH_CAPS` | empty | `core/modelcaps.py` | JSON of model capability fields that override what meshpool learned or ships for the model. |
@@ -144,9 +144,9 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_CHAT_ID` | empty | `agent/assistant_mcp_server.py`, `agent/browser_mcp_server.py`, `agent/mcp.py` and 4 more | one process; it starts on the first tool call (the tool list comes from a cache on disk), a chat that closes lets go of it, and one nobody has used for... |
 | `MH_CHAT_KIND` |  | `agent/assistant_mcp_server.py`, `harnesses/pi_rpc.py` | Pi is a Code agent: what it schedules runs in Code mode |
 | `MH_CHECKPOINT_ROOT` |  | `agent/office_jobs.py`, `engines/forge/engine.py`, `engines/sheets/pipeline.py` | the chat's folder, which its Undo checkpoints cover: add_slides changes a |
-| `MH_CHECK_CHAT` | empty | `agent/mcp.py`, `checks.py` | Set by meshpool for an engine process: the chat whose newest turn gets its progress lines and checks, never another chat's. |
+| `MH_CHECK_CHAT` | empty | `agent/mcp.py`, `checks.py`, `harnesses/acp.py` | Set by meshpool for an engine process: the chat whose newest turn gets its progress lines and checks, never another chat's. |
 | `MH_CHECK_ROUNDS` | `1` | `engines/forge/tools.py` | 0 turns off the note on the third check_workbook, recalc_and_read or excel_audit call on one file in 30 minutes (each counted on its own): stop checking,... |
-| `MH_CHECK_RUN` | empty | `agent/mcp.py`, `checks.py` | PA-toplevel-23: a server outlives the turn it was started in; with the turn's MH_CHECK_RUN it would record every later turn's checks into that first one.... |
+| `MH_CHECK_RUN` | empty | `agent/mcp.py`, `checks.py`, `harnesses/acp.py` | PA-toplevel-23: a server outlives the turn it was started in; with the turn's MH_CHECK_RUN it would record every later turn's checks into that first one.... |
 | `MH_CHROMIUM_PATH` |  | `browser_use.py`, `engines/browser/ctl.py` | Path of a Chromium program for browser use, tried before any found on the computer. |
 | `MH_CI_CONTEXT` | `1` | `agent/core.py` | 0: a message about CI does not get this branch's latest GitHub Actions results added as a hidden note. |
 | `MH_CI_LOG_CHARS` | `12000` | `cicd.py` | Characters of failed GitHub Actions log text given to the agent (default 12000). |
