@@ -941,5 +941,10 @@
  "err.the_service": "خدمة النموذج",
  "err.dur_s": "{num} ث",
  "err.dur_min": "{num} د",
- "err.dur_h": "{num} س"
+ "err.dur_h": "{num} س",
+ "shell.day_today": "اليوم",
+ "shell.day_yesterday": "أمس",
+ "shell.day_week": "آخر 7 أيام",
+ "shell.day_month": "آخر 30 يومًا",
+ "shell.day_older": "أقدم"
 }

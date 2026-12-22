@@ -66,6 +66,7 @@ function shell() {
         <div class="risknote" id="riskNote" role="alert" hidden></div>
         <div class="hintline" id="hintline"><span class="hl-status" id="statusSlot"></span><span class="hl-hint" id="hintTxt"></span></div>
       </div>
+      <div class="homebelow" id="homeBelow"></div>
     </main>
     <aside class="panel" id="panel" aria-label="Side panel" ${S.panel ? "" : "hidden"}><div class="ptabs" id="ptabs"></div><div class="pbody" id="pbody"></div></aside>
   </div>`;
@@ -126,7 +127,7 @@ function globalKeys(e) {
   if (e.key === "Escape") {
     // Esc closes the top-most thing that is open; with nothing open it stops the running task, wherever focus is.
     const open = $("#pop") || $("#ctx") || $(".scrim") || $("#onb") || $("#srch");
-    closePop(); closeCtx(); closeSearch(); const sc = $(".scrim:not(.dlg-scrim)"); if (sc && !$("#onb") && !$(".dlg-scrim")) sc.remove();
+    closePop(); closeCtx(); closeSearch(); const sc = $(".scrim:not(.dlg-scrim)"); if (sc && !$("#onb") && !$(".dlg-scrim")) byeScrim(sc);
     const typing = e.target?.closest?.("input, textarea, select, [contenteditable=true]") && e.target.id !== "input";
     if (!open && !typing && e.target?.id !== "input" && cfg().busy) { e.preventDefault(); stopNow(); }
   }
@@ -250,6 +251,26 @@ function navHTML() {
     return `<button class="nv ${on ? "on" : ""}"${on ? ` aria-current="page"` : ""} data-nv="${id}" ${id === "new" ? `id="newThread"` : ""} ${id === "search" ? `id="navSearch" data-kbd="${MOD}K"` : ""} ${id === "new" ? `data-kbd="${MOD}N"` : ""}>${ICON[ic]}<span>${label}</span>${dot}${id === "artifacts" ? `<span class="nvplus" data-nv-add="artifacts" aria-hidden="true">${ICON.plus}</span>` : ""}</button>`;
   }).join("")}</div>`;
 }
+// On the home page the message box is in the middle; in a chat it is at the bottom. It glides between the two.
+function homeMove(a, home) {
+  if (a.classList.contains("homeview") === home) return;
+  const w = $(".composer-wrap"), was = w?.offsetHeight ? w.getBoundingClientRect().top : null;
+  a.classList.toggle("homeview", home);
+  if (home || was == null || !S.booted || lessMotion() || !w.offsetHeight || !w.animate) return;
+  const by = was - w.getBoundingClientRect().top;
+  if (Math.abs(by) > 4) w.animate([{transform: `translateY(${by}px)`}, {transform: "none"}], {duration: 240, easing: "cubic-bezier(.2,.8,.2,1)"});
+}
+// The day a chat was last used in, as the chat list groups them. Days are the reader's own, not 24-hour steps.
+function dayGroup(t) {
+  const at = (Number(t.updated) || 0) * 1000, d = new Date(); d.setHours(0, 0, 0, 0);
+  const back = Math.round((d - new Date(at).setHours(0, 0, 0, 0)) / 864e5);
+  return back <= 0 ? "today" : back === 1 ? "yesterday" : back <= 7 ? "week" : back <= 30 ? "month" : "older";
+}
+function recentsHTML(list) {
+  let last = "";
+  const groups = new Set(list.map(dayGroup));
+  return list.map(t => { const g = dayGroup(t), head = groups.size > 1 && g !== last ? `<li class="tday" role="presentation">${T("shell.day_" + g)}</li>` : ""; last = g; return head + thHTML(t, {}); }).join("");
+}
 const secHead = (k, label, extra = "") => `<div class="sec"><button class="sechd" data-sec="${k}" aria-expanded="${!S.collapsed.has(k)}"><span>${label}</span><span class="chev">${ICON.chev}</span></button><span class="sp"></span>${extra}</div>`;
 // A project lists all its chats, Chat or Code: one started on the project's page and routed to Code is still its chat.
 function pjRowHTML(p, threads) {
@@ -319,7 +340,7 @@ function renderSide() {
     }
     html += `<button class="linkbtn addfolder" id="sideAddFolder" title="Work in a folder on this computer: it becomes a project here">${ICON.folder}<span>${T("shell.add_a_folder")}</span></button>`;
     html += waitRow(all.filter(t => t.state === "waiting" && !(S.view === "chat" && S.cur?.id === t.id)), "shell.waiting") + secHead("recents", T("shell.recents"));
-    if (open("recents")) html += rest.length ? `<ul class="threads">${(S.allRecents ? rest : rest.slice(0, 40)).map(t => thHTML(t, {})).join("")}</ul>${rest.length > 40 ? `<button class="linkbtn moreproj" id="moreRecents">${S.allRecents ? "Show fewer" : `Show all ${rest.length}`}</button>` : ""}` : `<div class="empty-side">${all.some(t => !isCodeThread(t) || t.project_id) ? "Everything is pinned or inside a project above." : "Your chats show up here. Start one with New."}</div>`;   // the start-one hint only when there are no chats at all (priya018)
+    if (open("recents")) html += rest.length ? `<ul class="threads">${recentsHTML(S.allRecents ? rest : rest.slice(0, 40))}</ul>${rest.length > 40 ? `<button class="linkbtn moreproj" id="moreRecents">${S.allRecents ? "Show fewer" : `Show all ${rest.length}`}</button>` : ""}` : `<div class="empty-side">${all.some(t => !isCodeThread(t) || t.project_id) ? "Everything is pinned or inside a project above." : "Your chats show up here. Start one with New."}</div>`;   // the start-one hint only when there are no chats at all (priya018)
   }
   const arch = S.threads.filter(t => t.archived && (code ? isCodeThread(t) : !isCodeThread(t)));
   if (arch.length) {
@@ -608,7 +629,7 @@ function renderTop() {
   const folderChat = !onProject && !onPage && !!root && (v ? !v.scratch && !pj : !!S.draft.project);
   const title = onProject ? (pj?.name || "Project") : v ? (v.title || T("shell.new_chat")) : "";
   const open = !!S.panel && !$("#panel")?.hidden && !(typeof PVX !== "undefined" && PVX.open);      // under an open preview the panel is not shown
-  const a = $("#app"); a.classList.toggle("pageview", onPage); a.classList.toggle("homeview", !v && !onProject && !onPage);
+  const a = $("#app"); a.classList.toggle("pageview", onPage); homeMove(a, !v && !onProject && !onPage);
   $("#topbar").classList.toggle("newt", !v);
   const topHTML = `
     ${hidden ? `<button class="tbtn showside" id="showSide" data-tip="${T("shell.show_sidebar")}" data-kbd="${MOD}B" data-tip-pos="below" aria-label="${T("shell.show_sidebar")}">${ICON.side}<i class="ndot" ${attention() ? "" : "hidden"}></i></button>` : ""}
@@ -616,7 +637,7 @@ function renderTop() {
     ${pj && !onProject && v ? `<button class="chip" id="pjChip" data-tip="Open project" data-tip-pos="below">${ICON.stack}<span class="cl">${esc(pj.name)}</span></button><span class="crumb" aria-hidden="true">/</span>` : ""}
     ${!v && !onProject && !onPage && S.mode === "code" ? `<span class="toplabel">${T("shell.new_session")}</span>` : ""}
     ${v || onProject ? `<span class="title" id="ttl" data-id="${esc(v?.id || "")}" ${v ? `role="button" tabindex="0" aria-haspopup="menu" data-tip="${T("shell.chat_options")}" data-tip-pos="below"` : ""}>${esc(title)}</span>${v ? `<button class="tbtn ttlchev" id="ttlChev" aria-label="${T("shell.chat_options")}" aria-haspopup="menu">${ICON.chev}</button>` : ""}` : ""}
-    ${v ? `<button class="tbtn devbtn" id="devBtn" data-tip="${T("shell.this_computer")}" data-tip-pos="below" aria-label="${T("shell.this_computer")}" aria-haspopup="menu">${ICON.monitor}<i class="gdot"></i></button>` : ""}
+    ${v ? `<button class="tbtn devbtn" id="devBtn" data-tip="${T("shell.this_computer")}" data-tip-pos="below" aria-label="${T("shell.this_computer")}" aria-haspopup="menu">${ICON.monitor}</button>` : ""}
     ${folderChat ? `<button class="chip" id="projChip" data-tip="${esc(isMgd(root) ? projName(root) : root)}" data-tip-pos="below">${ICON.dir}<span class="cl">${esc(projName(root))}</span></button>` : ""}
     <span id="branchChip">${v && curMode() !== "cowork" && !v.scratch ? (S.branchHTML || {})[root] || "" : ""}</span>
     <span class="sp"></span>

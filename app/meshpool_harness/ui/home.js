@@ -66,7 +66,7 @@ async function away010(my) {
   el.innerHTML = `<div class="a-h"><b>While you were away</b><button class="linkbtn" id="awayOk">Got it</button></div>
     ${a.runs.map(r => `<button class="a-run" data-open="${esc(r.chat_id)}"><span class="a-n">${esc(r.name)}</span><span class="a-l">${esc(r.line)}</span></button>`).join("")}
     ${a.quiet && a.quiet.length ? `<p class="a-q">${esc(a.quiet.join(", "))}: no change.</p>` : ""}`;
-  const hero = $(".hero"); hero.insertBefore(el, $(".starters") || null);
+  $("#homeBelow").insertBefore(el, $(".starters") || null);
   $$(".a-run", el).forEach(b => b.onclick = () => openThread(b.dataset.open));
   $("#awayOk", el).onclick = async () => { await post("/api/away/seen", {}).catch(() => {}); el.remove(); };
 }

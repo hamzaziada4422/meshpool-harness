@@ -391,7 +391,7 @@ function renderHero() {
   const dismissed = store("cards_off") || [];
   const card = CARDS().find(c => c.show && !dismissed.includes(c.id));
   const cardHTML = card ? `<div class="setupcard" data-card="${card.id}"><span class="sci">${ICON.spark || ICON.bolt}</span><div class="sct"><b>${esc(card.title)}</b><span>${esc(card.text)}</span></div><button class="btn" id="cardGo">${esc(card.cta)}</button><button class="iconbtn" id="cardX" aria-label="${T('composer.dismiss')}">${ICON.x}</button></div>` : "";
-  const f = S.draft.project;
+  const f = S.draft.project, below = $("#homeBelow"); below.innerHTML = "";
   if (S.mode === "code") {
     const w = waitingList();   // no tip on a fresh page: the Plan tip comes after the first reply (chat.js)
     col.innerHTML = `<div class="hero code"><div class="chome"><img class="mlogo-mark" src="/brand/mark.png" alt="" width="40" height="40">
@@ -401,7 +401,8 @@ function renderHero() {
     return;
   }
   col.innerHTML = `<div class="hero"><h1><img class="mlogo-mark" src="/brand/mark.png" alt="" width="28" height="28">${esc(heroTitle())}</h1>${f ? `<p class="sub">${T('composer.working_in')}<button class="linkbtn" id="heroProj" data-tip="Change folder">${esc(projName(f))}</button>. <button class="linkbtn" id="heroNoProj">${T('composer.dont_use_a_folder')}</button></p>` : ""}
-    ${cardHTML}<div class="starters"></div></div>`;   /* just the prompt bar: no company box, no preset buttons (owner, Dec 2026).
+    </div>`;
+  below.innerHTML = `${cardHTML}<div class="starters"></div>`;   /* just the prompt bar: no company box, no preset buttons (owner, Dec 2026).
     The empty .starters is filled only on a first run (home.js: the sample cards and starters from the user's files). */
   $("#heroProj")?.addEventListener("click", chooseDraftFolder);
   $("#heroNoProj")?.addEventListener("click", () => { S.draft.project = ""; renderTop(); renderBar(); renderHero(); });

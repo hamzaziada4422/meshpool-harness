@@ -245,7 +245,7 @@
     catch (e) { b.innerHTML = `${close}<h3>Company and brand</h3><div class="res bad">${errHtml(e)}</div>`; }
     if (CO.data) draw(b, close);
     b.scrollTop = 0;
-    if (!b.dataset.coClose) { b.dataset.coClose = "1"; b.addEventListener("click", e => { if (e.target.closest(".mclose")) $(".scrim")?.remove(); }); }
+    if (!b.dataset.coClose) { b.dataset.coClose = "1"; b.addEventListener("click", e => { if (e.target.closest(".mclose")) closeSettings(); }); }
   };
 })();
 

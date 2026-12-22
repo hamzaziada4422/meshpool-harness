@@ -72,7 +72,16 @@ function markSettings(sec) {
   $$("[data-sub]", st).forEach(b => b.setAttribute("aria-selected", b.dataset.sub === sec));
   try { history.replaceState(null, "", "#settings/" + g[0]); } catch (e) { /* file or sandboxed frames */ }
 }
-function closeSettings() { $(".scrim:not(.dlg-scrim):not(.srch-scrim)")?.remove(); try { if (/^#settings/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* ignore */ } }
+// A window that opened with a fade closes with one. It is out of use at once: no clicks, and nothing finds it by its name.
+function byeScrim(sc) {
+  if (!sc) return;
+  $$(".scrim-bye").forEach(x => x.remove());
+  if (!sc.isConnected || lessMotion()) { sc.remove(); return; }
+  sc.className = "scrim-bye"; sc.inert = true; sc.setAttribute("aria-hidden", "true");
+  for (const e of [sc, ...$$("[id]", sc)]) if (e.id) { e.dataset.was = e.id; e.removeAttribute("id"); }
+  setTimeout(() => sc.remove(), 130);
+}
+function closeSettings() { byeScrim($(".scrim:not(.dlg-scrim):not(.srch-scrim)")); try { if (/^#settings/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* ignore */ } }
 // Settings entries whose one home is a page of the app (U-N1): they open that page, never a second copy of it.
 const SET_PAGES = {scheduled: "scheduled"};
 function openSettings(sec = "profile") {

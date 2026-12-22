@@ -99,3 +99,20 @@ def test_the_new_words_replace_the_message_and_a_draft_below_stays(page, app):  
     assert page.evaluate("() => $$('#col .msg-user').length") == was[0]
     assert page.input_value("#input") == "a draft for later"
     assert page.errors == [], page.errors
+
+
+def test_working_does_not_come_back_after_the_reply_is_over(page):  # noqa: F811
+    _play(page, [ASK, _reply("Your deck is ready."), END])
+    shown = "() => { const c = S.cur; c.working = true; c.view = Object.assign(c.view || {}, {state: 'working'}); S.sendHold = 0; workTick(c); return !!$('#working'); }"
+    assert page.evaluate(shown) is False                                         # the server is still putting things away
+    page.evaluate("() => { S.cur.overAt = Date.now() - 4000; }")
+    assert page.evaluate(shown) is True                                          # it goes on for long: say so
+    page.evaluate("() => { S.cur.overAt = Date.now(); S.cur.q = [{type: 'user', text: 'and now a sheet', i: 20}]; drainQ(S.cur, true); }")
+    assert page.evaluate(shown) is True                                          # the next message is work again
+
+
+def test_one_timer_runs_while_it_works(page):  # noqa: F811
+    _play(page, [ASK, {"type": "tool_start", "name": "read_file", "args": {"path": "a.txt"}, "id": "t1"}])
+    page.evaluate("() => { const c = S.cur; c.working = true; c.since = Date.now() - 65000; c.view = Object.assign(c.view || {}, {state: 'working'}); if (c.group) c.group._t0 = Date.now() - 65000; workTick(c); }")
+    got = page.evaluate("() => $$('#col *').filter(e => !e.children.length && /^\\d+ ?(m|s|min)\\b/.test(e.textContent.trim())).map(e => e.textContent)")
+    assert len(got) == 1, got

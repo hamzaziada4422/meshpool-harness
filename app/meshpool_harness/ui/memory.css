@@ -106,7 +106,7 @@
 .firstcards .fcard:hover{background:var(--hover)}
 .firstcards .fcard:focus-visible{outline:2px solid var(--accent,var(--ink));outline-offset:2px}
 @media (max-width:640px){.firstcards{grid-template-columns:1fr}}
-.away010{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-l);padding:16px;margin:16px auto;max-width:640px;display:flex;flex-direction:column;gap:8px;text-align:start}
+.away010{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-l);padding:16px;margin:16px auto;max-width:var(--colw,656px);display:flex;flex-direction:column;gap:8px;text-align:start}
 .away010 .a-h{display:flex;justify-content:space-between;align-items:center}
 .a-run{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:0;background:none;padding:8px;border-radius:var(--r-m);text-align:start;cursor:pointer}.a-run:hover{background:var(--hover)}
 .a-n{font-weight:500;color:var(--ink)}.a-l{color:var(--ink-3);font-size:var(--fs-s)}.a-q{margin:0;color:var(--ink-3);font-size:var(--fs-xs)}
@@ -301,10 +301,11 @@
 /* ---------- the deck viewer: a deck's slides, large, one under the other, in the preview pane (deckview.js) ---------- */
 .pvp.dv-on .pv-stage{background:var(--fill)}
 .dv{flex:1;min-height:0;display:flex;container:dv/inline-size;--ar:1.7778;--z:1}
-.dv-rail{flex:none;width:84px;overflow-y:auto;overflow-x:hidden;padding:16px 12px;border-right:1px solid var(--line-2);background:var(--surface);display:flex;flex-direction:column;gap:12px;scrollbar-width:none}
-.dv-rt{position:relative;flex:none;display:block;width:100%;aspect-ratio:var(--ar);padding:0;border:1px solid var(--line);border-radius:4px;background:var(--fill);overflow:hidden;cursor:pointer;transition:border-color var(--t-hover) var(--ease),box-shadow var(--t-hover) var(--ease)}
-.dv-rt img{display:block;width:100%;height:100%;object-fit:contain;background:#fff}
-.dv-rt span{position:absolute;left:3px;bottom:3px;min-width:16px;padding:0 4px;border-radius:8px;background:rgba(23,23,23,.74);color:#fff;font-size:12px;line-height:16px;text-align:center;font-variant-numeric:tabular-nums}
+.dv-rail{flex:none;width:112px;overflow-y:auto;overflow-x:hidden;padding:16px 12px 16px 32px;border-right:1px solid var(--line-2);background:var(--surface);display:flex;flex-direction:column;gap:12px;scrollbar-width:none}
+.dv-rt{position:relative;flex:none;display:block;width:100%;aspect-ratio:var(--ar);padding:0;border:1px solid var(--line);border-radius:4px;background:var(--fill);cursor:pointer;transition:border-color var(--t-hover) var(--ease),box-shadow var(--t-hover) var(--ease)}
+.dv-rt img{display:block;width:100%;height:100%;object-fit:contain;background:#fff;border-radius:3px}
+.dv-rt span{position:absolute;right:calc(100% + 8px);top:0;color:var(--ink-3);font-size:12px;line-height:16px;text-align:end;font-variant-numeric:tabular-nums}
+.dv-rt.on span{color:var(--ink);font-weight:600}
 .dv-rt:hover{border-color:var(--line-3)}
 .dv-rt.on{border-color:var(--pool);box-shadow:0 0 0 1px var(--pool)}
 .dv-rt:focus-visible,.dv-b:focus-visible,.dv-hb:focus-visible,.dv-zl:focus-visible,.dv-scroll:focus-visible,.dv-retry:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
@@ -324,8 +325,10 @@
 .dv-fr:hover{border-color:var(--line-3)}.dv-s.on .dv-fr:hover{border-color:var(--pool)}
 .dv-retry{display:none;position:absolute;inset:0;width:100%;margin:0;border:0;background:var(--surface);color:var(--ink-3);font:inherit;font-size:var(--fs-s);cursor:pointer}
 .dv-fr.bad .dv-retry{display:block}
-.dv-fr.new::after{content:"Updated";position:absolute;top:8px;right:8px;padding:2px 8px;border-radius:10px;background:var(--pool);color:#fff;font-size:12px;line-height:16px;animation:dvnew 1.4s var(--ease) both}
-@keyframes dvnew{0%{opacity:0}15%,75%{opacity:1}100%{opacity:0}}
+.dv-fr.new::after{content:"Updated";position:absolute;top:8px;right:8px;padding:2px 8px;border-radius:10px;background:var(--pool);color:#fff;font-size:12px;line-height:16px;animation:dvnew 4s var(--ease) both}
+.dv-fr.new,.dv-s.on .dv-fr.new{border-color:var(--pool);box-shadow:0 0 0 2px var(--pool)}
+.dv-jump{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);z-index:3;height:32px;padding:0 16px;border:0;border-radius:16px;background:var(--pool);color:#fff;font:inherit;font-size:var(--fs-s);font-weight:500;white-space:nowrap;box-shadow:var(--shadow);cursor:pointer;animation:mp-fade var(--t-menu) var(--ease) both}
+@keyframes dvnew{0%{opacity:0}5%,90%{opacity:1}100%{opacity:0}}
 .dv-ft{display:flex;align-items:center;gap:2px;min-height:38px;padding:8px 0 0 2px;font-size:var(--fs-xs);color:var(--ink-3)}
 .dv-ft .sp{flex:1}
 .dv-no{min-width:26px;font-weight:600;color:var(--ink-2);font-variant-numeric:tabular-nums}
@@ -358,7 +361,8 @@
 .dv-sep{width:1px;height:16px;margin:0 8px;background:var(--line-3)}
 .dv-zl{min-width:44px;height:28px;padding:0 8px;border:0;border-radius:14px;background:transparent;color:var(--ink-2);font:inherit;font-size:var(--fs-xs);cursor:pointer;font-variant-numeric:tabular-nums}
 .dv-zl:hover{background:var(--hover);color:var(--ink)}
-@container dv (max-width:440px){.dv-rail{display:none}.dv-list{padding:16px 16px 88px}}
+.dv-s:not(.on,:hover,:focus-within) .dv-chg{opacity:0}
+@container dv (max-width:560px){.dv-rail{display:none}.dv-list{padding:16px 16px 88px}}
 @container dv (max-width:620px){.dv-b[data-a=alt] span{display:none}.dv-b[data-a=alt]{padding:0 8px}}
 @container dv (max-width:380px){.dv-b:not(.dv-chg) span{display:none}.dv-b:not(.dv-chg){padding:0 8px}}
 @media (prefers-reduced-motion:reduce){.dv-fr::before,.dv-fr.new::after,.dv-more{animation:none}.dv-img,.dv-fr,.dv-rt{transition:none}}

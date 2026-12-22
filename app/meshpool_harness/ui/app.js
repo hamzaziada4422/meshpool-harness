@@ -339,7 +339,7 @@ function toast(text, ms = 5000, action, group) {
 // In the middle of the column, above the message box (0.0.52). In the corner they lay on the Export menu and the preview's bar.
 function placeToasts(box) {
   const main = $("#main"), comp = $(".composer-wrap"), modal = $("dialog[open], .modal:not([hidden]), .scrim:not([hidden])");
-  const r = main && !modal ? main.getBoundingClientRect() : {left: 0, width: innerWidth}, c = comp && !modal ? comp.getBoundingClientRect() : null;
+  const r = main && !modal ? main.getBoundingClientRect() : {left: 0, width: innerWidth}, c = comp && !modal && !$("#app.homeview") ? comp.getBoundingClientRect() : null;
   const jump = $(".jumpdown:not([hidden])");
   box.style.left = Math.round(r.left + r.width / 2) + "px";
   box.style.bottom = (c && c.height ? Math.round(innerHeight - c.top) + 12 + (jump && jump.offsetHeight ? 44 : 0) : 24) + "px";
@@ -2001,7 +2001,9 @@ function workWords(a, max = 64) {
 }
 function workTick(cur) {
   if (!cur) return;
-  const g = cur.group; if (g && g.isConnected && !g.dataset.done && g._t0) { const el = $(".gel", g), s = fmtDur((Date.now() - g._t0) / 1000); if (el && el.textContent !== s) el.textContent = s; }
+  // The reply is over and the server is still putting things away: that is not work the reader waits for. Anything new
+  // (applyEvRaw) or 3 s of it is, and the line comes back.
+  if (cur.overAt && Date.now() - cur.overAt < 3000) { setWorking(null); return; }
   const waiting = cur.view?.state === "waiting";   // the server says what it waits on; a stale card in the column must not hide Working
   const pd = cur.working ? planData() : null;
   if (cur.working && !waiting && cur.deckBuilding && !cur.down) setWorking(cur.jobStage ? statusWords(cur) : "Drafting slides");   // the deck card keeps its own time
@@ -2383,8 +2385,7 @@ function workGroup() {
   const cur = S.cur;
   if (cur.group && cur.group === colEl().lastElementChild) return cur.group;
   const d = document.createElement("details"); d.className = "work"; d.open = !!S.steps; d.dataset.n = "0";
-  d.innerHTML = `<summary><span class="chev">${ICON.chevR}</span><span class="gdots" aria-hidden="true"><i></i><i></i><i></i></span><span class="wl">Working</span><span class="gel"></span></summary><div class="rows"></div>`;
-  d._t0 = Date.now();
+  d.innerHTML = `<summary><span class="chev">${ICON.chevR}</span><span class="gdots" aria-hidden="true"><i></i><i></i><i></i></span><span class="wl">Working</span></summary><div class="rows"></div>`;
   colEl().appendChild(d); cur.group = d; return d;
 }
 // A step that failed and then worked when the agent tried the same thing again is "retried", not a problem to count.
@@ -2415,7 +2416,7 @@ function bumpGroup(g, done) {
   // U2: when every step failed, the warning on the answer says so once; the open steps show each failure
   const steps = T(n === 1 ? "chat.step_one" : "chat.steps", {n}); $(".wl", g).textContent = fails && !g.dataset.allbad ? T("chat.steps_problem", {steps, n: fails}) : steps;
   g.classList.toggle("empty", !n && !!(done || g.dataset.done));    // a finished group with no steps ("0 steps") is not shown
-  if (done) { g.dataset.done = "1"; g.open = !!S.steps || !!g.dataset.allbad || !!$(".appr:not(.done)", g); const el = $(".gel", g); if (el) el.textContent = ""; $(".gdots", g)?.remove(); }
+  if (done) { g.dataset.done = "1"; g.open = !!S.steps || !!g.dataset.allbad || !!$(".appr:not(.done)", g); $(".gdots", g)?.remove(); }
 }
 // B9: every step of the turn failed. The answer gets a warning above it ("None of the steps worked") and the turn's
 // steps open, so a confident "I created hello.py" over failed steps never reads as success.
@@ -2517,6 +2518,7 @@ function endLook(cur, why) {
 function applyEvRaw(ev) {
   const cur = S.cur, col = colEl();
   const add = (html, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; if (cls === "msg-ai" || cls === "msg-user") d.dir = "auto"; d.innerHTML = html; col.appendChild(d); return d; };
+  if (ev.type === "turn_end") cur.overAt = Date.now(); else if (/^(user|text_delta|assistant|tool_start|thought|review_round|approval)$/.test(ev.type)) cur.overAt = 0;
   if (questionEv(ev, add)) return;
   switch (ev.type) {
     case "queued": {
@@ -4059,7 +4061,7 @@ async function renderSection(sec) {
   const b = settingsPage(); b.classList.add("loading");
   new MutationObserver((_, o) => { b.classList.remove("loading"); b.scrollTop = 0; o.disconnect(); }).observe(b, {childList: true});
   const close = `<button class="iconbtn mclose" aria-label="Close settings">${ICON.x}</button>`;
-  const done = () => $(".mclose", b)?.addEventListener("click", () => $(".scrim").remove());
+  const done = () => $(".mclose", b)?.addEventListener("click", () => closeSettings());
   await loadSettings();
   const F = S.settings.fields; const get = k => F.find(x => x.key === k) || {};
   if (sec === "models") {
@@ -4708,7 +4710,7 @@ async function drawPlugins(b, close) {
       <h3 style="font-size:16px;margin:16px 0 4px">${T('onb.installed')}</h3><ul class="rows2">${d.plugins.map(plugin).join("") || `<li class="pnote">${T('onb.no_plugins_installed_yet')}</li>`}</ul>
       <div class="keyrow"><input id="plSrc" placeholder="${T('onb.folder_zip_git_url_or')}" spellcheck="false"><button class="btn primary" id="plAdd">${T('onb.install')}</button></div>
       <div class="dropzone" id="plDrop" style="margin-top:8px" tabindex="0" role="button">${T('onb.or_drop_a_plugin_zip')}<input type="file" id="plFile" accept=".zip,.json" hidden></div><div class="res" id="plRes"></div>`;
-    $(".mclose", b)?.addEventListener("click", () => $(".scrim").remove());
+    $(".mclose", b)?.addEventListener("click", () => closeSettings());
     $$("[data-pb]", b).forEach(x => x.onchange = async () => { const r = await act({action: "enable", name: x.dataset.pb, on: x.checked}); if (r?.note) say(r.note); });
     $$("[data-pi]", b).forEach(x => x.onchange = () => act({action: "enable", name: x.dataset.pi, on: x.checked}));
     $$("[data-pr]", b).forEach(x => x.onclick = async () => { if (await ask({title: T('onb.remove_this_plugin'), text: T('onb.its_skills_mcp_servers_and'), ok: T('onb.remove_plugin'), danger: true})) act({action: "remove", name: x.dataset.pr}); });

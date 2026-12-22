@@ -18,7 +18,7 @@ async function wtSuggest() {
 function wtBanner() {
   $("#wtSug")?.remove();
   if (!wtDraftOn()) return;
-  const hero = $("#col .hero.code"); if (!hero) return;
+  const hero = $("#col .hero.code") && $("#homeBelow"); if (!hero) return;
   const name = esc(projName(S.draft.project));
   if (S.draft.worktree) {
     hero.insertAdjacentHTML("beforeend", `<div class="tipbar" id="wtSug" role="status">${ICON.branch}<span>This chat works in an isolated copy of <b>${name}</b>: other chats don't see its edits until you merge them.</span><button class="btn" id="wtOff">Work in the folder</button></div>`);

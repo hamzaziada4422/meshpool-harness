@@ -940,5 +940,10 @@
  "err.the_service": "the model service",
  "err.dur_s": "{num} s",
  "err.dur_min": "{num} min",
- "err.dur_h": "{num} h"
+ "err.dur_h": "{num} h",
+ "shell.day_today": "Today",
+ "shell.day_yesterday": "Yesterday",
+ "shell.day_week": "Previous 7 days",
+ "shell.day_month": "Previous 30 days",
+ "shell.day_older": "Older"
 }

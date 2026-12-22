@@ -36,7 +36,11 @@ function pvOfficeAdded(then) {
 function pvOfficeNote(row, apps, redraw) {
   row.querySelector(".pvoffice")?.remove();
   if (!apps.length) return;
-  const on = pvOfficeAdded(redraw), list = apps.length === 1 ? apps[0] : apps.slice(0, -1).join(", ") + " and " + apps[apps.length - 1];
+  // Said once: under the first file it is true for, not under every file of every chat.
+  const on = pvOfficeAdded(redraw), told = on ? "office_told_on" : "office_told";
+  if (store(told) && S.officeRow !== row) return;
+  store(told, true); S.officeRow = row;
+  const list = apps.length === 1 ? apps[0] : apps.slice(0, -1).join(", ") + " and " + apps[apps.length - 1];
   const p = document.createElement("p");
   p.className = "pvoffice";
   p.innerHTML = `<span class="pvlogos">${apps.map(a => pvOfficeLogo(a, 16)).join("")}</span><span>meshpool works in ${esc(list)} too. ${on

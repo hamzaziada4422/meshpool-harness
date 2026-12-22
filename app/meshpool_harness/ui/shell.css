@@ -63,6 +63,7 @@
 .sec .flt{opacity:0;transition:opacity var(--t-hover) var(--ease);margin-left:auto}.sec:hover .flt,.sec .flt.on,.sec .flt:focus-visible{opacity:1}.sec .flt.on{color:var(--pool-text)}
 .threads{list-style:none;margin:0;padding:0 0 4px}
 .threads.sub{padding:0 0 4px 0}
+.tday{padding:12px 12px 4px;font-size:var(--fs-xs);color:var(--ink-3)}.tday:first-child{padding-top:4px}
 .th{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 8px 0 12px;border-radius:var(--r-m);cursor:pointer;color:var(--ink);font-size:var(--fs-m);position:relative;outline-offset:-2px;transition:background-color var(--t-hover) var(--ease)}
 .th:hover{background:var(--hover)}
 .th.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--sel-ring)}   /* the open chat: a stronger fill, weight 500 and a hairline */
@@ -119,8 +120,6 @@
 .showside{position:relative}
 .ndot{position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:var(--pool);box-shadow:0 0 0 2px var(--bg)}
 .devbtn{position:relative;padding:4px 8px}
-.gdot{width:7px;height:7px;border-radius:50%;background:var(--add);display:inline-block}
-.devbtn .gdot{position:absolute;top:3px;right:2px;box-shadow:0 0 0 2px var(--bg)}
 .topnew{padding:0 12px}.topbar .topnew span{display:inline}       /* "New chat" stays a labelled button while the sidebar is folded */
 .stepbtn{color:var(--ink-2);padding:0 12px}   /* looks pressed only while its panel is open */
 .stepbtn[aria-pressed="true"]{background:var(--sel)}
@@ -146,8 +145,18 @@
 .wrow:hover{background:var(--hover)}.wrow .wl{color:var(--warn);font-weight:500}.wrow .wt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46ch}
 .tipbar{display:flex;align-items:center;gap:12px;width:100%;margin-top:20px;padding:12px 16px;border-radius:var(--r-l);background:var(--side);color:var(--ink-2);font-size:var(--fs-s);text-align:start}
 .tipbar svg{color:var(--ink-3);flex:none}.tipbar span{flex:1}
-.hero.code{padding-bottom:0;justify-content:flex-end;gap:0}
-.hero.code .chome{margin-bottom:auto;padding-top:12vh}
+/* The message box is in the middle and what else home has is under it: nothing above the box changes size, so it never
+   moves (a card used to push the heading, and the whole page hung from the bottom edge). */
+.homebelow{display:none}
+.homeview #statusSlot{display:none}      /* what today cost is read under a chat, not on an empty page */
+.homeview .conv{flex:0 1 36%;min-height:132px}
+.homeview .col:has(>.hero) .hero{padding-bottom:20px}
+.homeview .hero p.sub{margin-bottom:0}.homeview .hero h1{margin-bottom:12px}.homeview .hero h1:last-child{margin-bottom:0}
+.homeview .homebelow{display:block;flex:1 1 0;min-height:0;overflow-y:auto;padding:0 24px 24px}
+.homebelow>*{max-width:var(--colw,656px);margin-inline:auto}
+.homebelow .setupcard,.homebelow .firstcards,.homebelow .away010,.homebelow .tipbar{box-sizing:border-box;width:100%;margin-block:12px 0}
+.homebelow .starters{margin-block:12px 0}.homebelow .starters:empty{display:none}
+@media (max-height:620px){.homeview .conv{flex-basis:26%;min-height:88px}}
 
 /* ---------- composer ---------- */
 .composer-wrap{padding:0 24px 8px}
@@ -514,7 +523,6 @@
 .gdots{display:inline-flex;gap:4px}.gdots i{width:4px;height:4px;border-radius:50%;background:var(--ink-3);animation:mp-dots 1.2s var(--ease) infinite}
 .gdots i:nth-child(2){animation-delay:.15s}.gdots i:nth-child(3){animation-delay:.3s}
 @keyframes mp-dots{0%,60%,100%{opacity:.25}30%{opacity:1}}
-.gel{color:var(--ink-3);font-variant-numeric:tabular-nums;font-size:var(--fs-xs);font-family:var(--mono)}
 .work[data-done] .gdots{display:none}
 .panel .ptabs{gap:0}.ptabs .pstrip{display:flex;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none}.ptabs .pstrip::-webkit-scrollbar{display:none}.ptabs #pclose{flex:none;margin-left:auto}
 .ptabs .sp{flex:0 0 0}.ptabs button[aria-selected="true"]{background:var(--sel);color:var(--ink)}
@@ -610,7 +618,6 @@
 .dlg.fb .fbsel{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dlg.fb #fbNewIn{flex:1;min-width:0;width:auto;margin:0;padding:8px 12px}
 /* attaching a file on the home screen: the chips sit in the gap above the box and take no room, so the home block does not move */
-.homeview #attachRow:not(:empty){position:absolute;left:36px;right:36px;bottom:calc(100% + 4px);padding:0}
 /* the Changes picker keeps room for its words; the buttons wrap under it instead of squeezing it to a chevron */
 .pbar{flex-wrap:wrap}
 .pbar select{flex:1 1 140px;min-width:140px}
