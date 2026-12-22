@@ -33,6 +33,7 @@ const ALLOW = [
   {rule: "b covered", sel: /< #rz(Side|Right)$/, why: "same: only the pane's outer edge"},
   {rule: "a overlap", sel: /button\.jumpdown/, why: "Jump to latest floats over the chat while it is scrolled up; what is under it scrolls clear"},
   {rule: "b covered", sel: /< .*button\.jumpdown$/, why: "same"},
+  {rule: "e outside", sel: /nav\.dv-rail button\.dv-rt/, why: "a slide's number stands left of its small picture, inside the strip"},
   {rule: "c text", sel: /#edFm|\.ed-/, why: "the editor draws coloured text under the textarea's own, letter on letter, on purpose"},
 ];
 

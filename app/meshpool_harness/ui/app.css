@@ -487,7 +487,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .rows2:empty{display:none}.rows2 .tg{flex:1;min-width:0}
 .rows2 li>:is(.btn,.iconbtn,.badge){align-self:center}.rows2 .switchrow{margin-top:0}.rows2 .row2{align-items:center}
 .rows2 .tg b{font-weight:500}
-.rows2 .tg small{display:block;color:var(--ink-3);font-size:var(--fs-xs);margin-top:2px}
+.rows2 .tg small:not(.clip2){display:block}.rows2 .tg small{color:var(--ink-3);font-size:var(--fs-xs);margin-top:2px}
 .rows2 .tg code{font-size:var(--fs-xs);color:var(--ink-3)}
 .switch{position:relative;width:32px;height:18px;flex:none;margin-top:2px}.switch::before{content:"";position:absolute;inset:-4px}      /* the room to click around it */
 .switch input{opacity:0;width:0;height:0}
@@ -513,7 +513,7 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 .keys kbd{background:var(--fill);border:1px solid var(--line);border-radius:4px;padding:2px 8px;font-size:var(--fs-xs);justify-self:start}
 #keysDlg .row{margin-top:20px}
 .cform{display:grid;grid-template-columns:1fr 1.6fr 1fr auto;gap:8px;margin-top:8px}
-@media (max-width:900px){.cform{grid-template-columns:1fr 1fr}.cform .btn{justify-self:start}}
+@media (max-width:900px){.cform{grid-template-columns:1fr 1.4fr}.cform .btn{justify-self:start}}
 .cform input{min-width:0;padding:8px 12px;border:1px solid var(--line-3);border-radius:var(--r-s);background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-s)}
 @media (max-width:720px){.cform{grid-template-columns:1fr}}
 .sform{display:flex;flex-direction:column;gap:8px}
@@ -1101,7 +1101,8 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 @media (max-width:560px){.pv-type,.pv-ic{display:none}#pvOpen{padding:4px 8px}.pv-th{width:68px}.pv-count{display:none}}
 
 /* cards under a reply */
-.pvcards{display:flex;flex-wrap:wrap;gap:8px;margin:-12px 0 16px}
+.pvcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px;margin:-12px 0 16px}.pvcards>*{min-width:0}.pvcards>.pvoffice{grid-column:1/-1}
+.pvcards .pvwrap{display:flex}.pvcards .pvcard{width:100%}
 .pvcard{display:flex;align-items:stretch;gap:0;text-align:start;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-m);padding:0;overflow:hidden;width:360px;max-width:100%;color:var(--ink);transition:background-color var(--t-hover) var(--ease),border-color var(--t-hover) var(--ease)}
 .pvcard:hover{background:var(--hover);border-color:var(--line-3)}
 .pvth{flex:none;width:128px;min-height:72px;background:var(--fill);border-right:1px solid var(--line-2);display:grid;place-items:center;overflow:hidden;color:var(--ink-3)}
@@ -1135,7 +1136,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pvnative:disabled{opacity:.6;cursor:default}
 .pvlogo{flex:none;display:block}
 .pvoffice{flex-basis:100%;display:flex;align-items:flex-start;gap:8px;margin:0;font-size:var(--fs-xs);color:var(--ink-3)}
-.pvoffice .pvlogos{display:flex;gap:4px;padding-top:4px}
+.pvoffice .pvlogos{display:flex;gap:4px;height:18px;align-items:center}
 .pvoffice b{color:var(--ink-2);font-weight:600}
 .dr-native{display:inline-flex;align-items:center;gap:8px}
 .deckres010 .pvoffice{margin-top:8px}

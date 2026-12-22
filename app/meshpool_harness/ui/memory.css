@@ -152,7 +152,7 @@
 
 /* QA pass: every control at least 24px tall */
 .sec .sechd{min-height:28px}
-.linkbtn{min-height:24px;display:inline-flex;align-items:center}
+.linkbtn{min-height:24px;min-width:24px;display:inline-flex;align-items:center}
 .mem-scope{min-height:24px}
 .mem-meta{height:auto;min-height:24px}
 .mem-srcchip{min-height:24px}

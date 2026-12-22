@@ -71,7 +71,7 @@
 .th .tt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .th:is(:hover,:focus-within,.on) .tt{--fade:linear-gradient(90deg,#000 calc(100% - 48px),transparent calc(100% - 24px));mask-image:var(--fade);-webkit-mask-image:var(--fade)}
 [dir=rtl] .th:is(:hover,:focus-within,.on) .tt{--fade:linear-gradient(270deg,#000 calc(100% - 48px),transparent calc(100% - 24px))}
-.th:has(.rn) .tt{mask-image:none;-webkit-mask-image:none}
+.th:has(.rn) .tt{mask-image:none;-webkit-mask-image:none}.th:has(.rn) .end{display:none}
 .th .tt small.tf{display:block;font-size:var(--fs-xs);color:var(--ink-3);line-height:1.2}
 .th .pi{display:inline-grid;color:var(--ink-2);flex:none}.th .pi svg{width:16px;height:16px}
 .th .pi.bolt{margin-inline-end:-4px;color:var(--ink-3)}.th .pi.bolt svg{width:16px;height:16px}

@@ -57,12 +57,15 @@ def _attach(page):
 
 
 # ---------- nothing lies on anything else
-def test_files_on_a_new_chat_stay_on_one_line_above_the_box(page):
-    """A second line of files lay on the cards above the message box, over their buttons."""
+def test_files_on_a_new_chat_lie_on_nothing(page):
+    """A second line of files lay on the cards by the message box, over their buttons. They stand inside the box, which grows."""
     _attach(page)
-    got = _js(page, "return {row: box('#attachRow'), box: box('.composer'), chips: $$('#attachRow .att-chip').map(box), name: $$('#attachRow .att-chip span').map(e => box(e).w), x: $$('#attachRow button').map(box)};")
-    assert len({round(c["t"]) for c in got["chips"]}) == 1, got["chips"]
-    assert got["row"]["h"] <= 40 and got["row"]["b"] <= got["box"]["t"], got
+    got = _js(page, "return {row: box('#attachRow'), box: box('.composer'), text: box('#input'), below: $('.homebelow') ? box('.homebelow') : null, chips: $$('#attachRow .att-chip').map(box), name: $$('#attachRow .att-chip span').map(e => box(e).w), x: $$('#attachRow button').map(box)};")
+    ch = got["chips"]
+    assert all(a["r"] <= b["l"] or b["r"] <= a["l"] or a["b"] <= b["t"] or b["b"] <= a["t"] for i, a in enumerate(ch) for b in ch[i + 1:]), ch
+    assert got["row"]["t"] >= got["box"]["t"] and got["row"]["b"] <= got["text"]["t"] + 1, got
+    assert min(c["l"] for c in ch) - got["box"]["l"] >= 8 and got["box"]["r"] - max(c["r"] for c in ch) >= 8, got
+    assert not got["below"] or got["below"]["t"] >= got["box"]["b"], got
     assert min(got["name"]) >= 40, got["name"]                             # enough of each name to read
     assert all(b["w"] >= 24 and b["h"] >= 24 for b in got["x"]), got["x"]
 
@@ -179,3 +182,24 @@ def test_the_new_task_window_has_even_gaps(page):
     gaps = _js(page, """const f = ['#tkName', '#tkPrompt', '#tkWhen', '#tkKind', '#tkSkip'].map(s => box($(s).closest('.field'))), i = ['#tkName', '#tkPrompt', '#tkWhen', '#tkKind'].map(s => box(s));
         return i.map((b, n) => Math.round(f[n + 1].t - b.b));""")
     assert max(gaps) - min(gaps) <= 8, gaps
+
+
+@pytest.mark.parametrize("w", [800, 1280])
+def test_a_long_note_stays_inside_the_chat(page, w):
+    """At 800 px a long note was wider than the chat: it lay on the sidebar and ran out of the window."""
+    page.set_viewport_size({"width": w, "height": 600})
+    page.wait_for_timeout(400)
+    page.evaluate("() => toast('Saved the report and the two workbooks in the project folder, and closed the preview. '.repeat(3), 9000, {label: 'Undo', fn: () => {}})")
+    page.wait_for_timeout(400)
+    got = _js(page, "return {t: box('#toasts .toast'), m: box('#main')};")
+    assert got["t"]["l"] >= got["m"]["l"] + 8 and got["t"]["r"] <= got["m"]["r"] - 8, got
+
+
+def test_a_chat_being_renamed_has_nothing_on_its_name(page):
+    page.fill("#input", "hello")
+    page.keyboard.press("Enter")
+    page.wait_for_selector(".th[data-id]", timeout=30000)
+    page.wait_for_function("() => S.cur && S.cur.id && document.querySelector(`.th[data-id='${S.cur.id}']`)", timeout=30000)
+    page.evaluate("() => startRename(S.cur.id)")
+    page.wait_for_selector(".th .rn", timeout=5000)
+    assert page.evaluate("() => { const r = document.querySelector('.th .rn').getBoundingClientRect(); return document.elementFromPoint(r.right - 4, r.top + r.height / 2).className; }") == "rn"

@@ -342,7 +342,7 @@ function placeToasts(box) {
   const main = $("#main"), comp = $(".composer-wrap"), modal = $("dialog[open], .modal:not([hidden]), .scrim:not([hidden])");
   const r = main && !modal ? {left: main.offsetLeft, width: main.offsetWidth} : {left: 0, width: innerWidth}, c = comp && !modal && !$("#app.homeview") ? comp.getBoundingClientRect() : null;
   const jump = $(".jumpdown:not([hidden])");
-  box.style.left = Math.round(r.left + r.width / 2) + "px";
+  box.style.left = Math.round(r.left + r.width / 2) + "px"; box.style.maxWidth = Math.min(560, r.width - 32) + "px";      // never wider than the chat it stands in
   box.style.bottom = (c && c.height ? Math.round(innerHeight - c.top) + 12 + (jump && jump.offsetHeight ? 44 : 0) : 24) + "px";
 }
 function dropToast(t) { if (!t || t.classList.contains("out")) return; clearTimeout(t._gone); t.classList.add("out"); setTimeout(() => t.remove(), 160); }
@@ -4310,7 +4310,7 @@ async function renderSection(sec) {
       if (bad) { bad.hidden = !pb.length; bad.innerHTML = skillProblemsHtml(pb); }
       const all = S.skills, shownSk = (devOn() ? [...all] : all.filter(x => skillKind(x) !== "dev")), hiddenSk = all.length - shownSk.length;
       shownSk.sort((x, y) => (skillKind(x) === "finance" ? 0 : 1) - (skillKind(y) === "finance" ? 0 : 1));        // finance work first
-      $("#skl").innerHTML = shownSk.map(s => `<li><label class="switch"><input type="checkbox" data-id="${esc(s.id)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>$${esc(s.name)}</b><small>${esc(s.description)}</small></span><button class="btn" data-edit="${esc(s.id)}">Edit</button><button class="iconbtn" data-rm="${esc(s.id)}" aria-label="Remove ${esc(s.name)}">${ICON.x}</button></li>`).join("") || `<li class="pnote">No skills yet.</li>`;
+      $("#skl").innerHTML = shownSk.map(s => `<li><label class="switch"><input type="checkbox" data-id="${esc(s.id)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>$${esc(s.name)}</b><small class="clip2" title="${esc(s.description)}">${esc(s.description)}</small></span><button class="btn" data-edit="${esc(s.id)}">Edit</button><button class="iconbtn" data-rm="${esc(s.id)}" aria-label="Remove ${esc(s.name)}">${ICON.x}</button></li>`).join("") || `<li class="pnote">No skills yet.</li>`;
       if (hiddenSk > 0) $("#skl").insertAdjacentHTML("beforeend", `<li class="pnote">${hiddenSk} skill${hiddenSk === 1 ? "" : "s"} for software work ${hiddenSk === 1 ? "is" : "are"} hidden. Switch on developer details below to see ${hiddenSk === 1 ? "it" : "them"}.</li>`);
       $$("#skl input[data-id]").forEach(i => i.onchange = () => skillAct({action: "toggle", id: i.dataset.id, on: i.checked}));
       $$("#skl [data-rm]").forEach(x => x.onclick = async () => { if (await ask({title: "Remove this skill?", text: "Its folder is deleted from your skills folder. This can't be undone.", ok: "Remove skill", danger: true})) skillAct({action: "remove", id: x.dataset.rm}); });
