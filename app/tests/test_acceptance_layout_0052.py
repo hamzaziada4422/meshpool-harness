@@ -176,8 +176,10 @@ def test_no_account_yet_is_clear_of_the_sign_in_button(page):
     """The line under the button had a margin of -4 px: its top was under the button's edge and its focus ring."""
     page.evaluate("() => { store('onbFull', 1); showOnboarding(); }")
     try:
-        btn = page.evaluate("() => $('#oMpMsg').previousElementSibling.getBoundingClientRect().bottom")
-        assert _box(page, "#oCredit")["t"] >= btn + 8, (btn, _box(page, "#oCredit"))
+        # both in one step: the screen is still sliding in
+        btn, line = page.evaluate("""() => [$('#oMpMsg').previousElementSibling.getBoundingClientRect().bottom,
+            $('#oCredit').getBoundingClientRect().top]""")
+        assert line >= btn + 8, (btn, line)
     finally:
         page.evaluate("() => $('#onb')?.remove()")
 
