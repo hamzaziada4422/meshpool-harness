@@ -53,6 +53,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("MESHPOOL_CONFIG", str(tmp_path / "home" / "c"))
     monkeypatch.setattr(OJ, "JOBS", {})
+    monkeypatch.setattr(OJ, "_STOP_AT", {})
     monkeypatch.setattr(A, "LIVE", {})
     monkeypatch.setattr("engines.forge.tools.qa_summary", lambda files: "")
     (tmp_path / "home").mkdir()
@@ -266,6 +267,23 @@ def test_opening_the_chat_ends_or_goes_on_with_a_build_that_was_left(home, age, 
     assert (out / "runs.txt").exists() == bool(runs)
     OJ.settle("chat-o")
     assert len(JN.pending("chat-o")) == 1
+
+
+@pytest.mark.parametrize("deleted", [False, True])
+def test_stop_and_delete_end_a_build_that_was_taken_up_when_the_chat_was_opened(home, deleted):
+    """It runs in the app itself, where the note to the office server does not reach it: it went on, with paid calls."""
+    out, _ = _left(home, 60, 1, quit=True)
+    (home / "e.py").write_text(f"import time\nopen({str(home / 'runs.txt')!r}, 'a').write('x')\ntime.sleep(60)\n")
+    OJ.settle("chat-o")
+    assert _wait(lambda: (home / "runs.txt").exists())
+    s = Chat("chat-o", Own())
+    if deleted:
+        s.deleted = True
+        s.close()
+    else:
+        s.stop()
+    assert _wait(lambda: json.loads((out / "job.json").read_text())["done"], 15)
+    assert json.loads((out / "job.json").read_text())["stopped"] is True
 
 
 def test_opening_the_chat_leaves_a_stopped_build_and_one_of_an_earlier_version_alone(home):

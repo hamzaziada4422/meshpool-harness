@@ -332,9 +332,8 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
                 out.append(shown)
         out = _without_drafts(out, reply, made, asked)
         then = [r for r in past if Path(str(r.get("abs") or "")).is_file()]
-        way = [nm for nm in out if then and any(_base(nm) in s.lower() and _ON_THE_WAY.search(s)
-                                                for s in re.split(r"(?<=[.!?])\s+|\n", reply))]
-        left = _without_drafts(way, reply, then, asked)
+        way = [nm for nm in out if then and _on_the_way(nm, reply)]
+        left = _without_drafts(way, reply, then, asked, earlier=True)
         return [nm for nm in out if nm not in way or nm in left]
     except Exception:  # noqa: BLE001 - a check must never break a turn
         return []
@@ -448,9 +447,15 @@ def _second_file(name: str, reply: str, listed: bool = True) -> bool:
     return base in items and any(x != base for x in items)
 
 
-def _without_drafts(missing: list, reply: str, made: list[dict], asked: str) -> list:
+def _on_the_way(nm: str, reply: str) -> bool:
+    """A sentence of the reply says this name came before the file that was delivered ("I built wc_draft.pptx first")."""
+    return any(_base(nm) in s.lower() and _ON_THE_WAY.search(s) for s in re.split(r"(?<=[.!?])\s+|\n", reply))
+
+
+def _without_drafts(missing: list, reply: str, made: list[dict], asked: str, earlier: bool = False) -> list:
     """`missing` without the working names a delivered file of the same kind stands for: any name that says it is a draft
-    and has no other word, or only words of the delivered name (or is that name with a copy number), and one other
+    and has no other word, or only words of the delivered name (or is that name with a copy number), or that the reply
+    says came first (not for files of `earlier` turns), and one other
     working name for each delivered file. Only a file this turn wrote counts as delivered, not one it read (mark_new). A
     specific name, a name the person asked for, and a name the reply or the request presents as one of several files
     always stay: a second deck that was promised and not made is reported."""
@@ -470,7 +475,7 @@ def _without_drafts(missing: list, reply: str, made: list[dict], asked: str) -> 
         first_try = any(_FIRST_TRY.fullmatch(w) for w in words) and topic and same
         if not have or _asked_name(nm, asked) or _several(k, asked) or _second_file(nm, reply, listed=not first_try):
             out.append(nm)
-        elif draft and same:
+        elif draft and (same or not earlier and _on_the_way(nm, reply)):
             continue
         elif _working_name(nm) and used.get(k, 0) < len(have):
             used[k] = used.get(k, 0) + 1

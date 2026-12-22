@@ -4427,6 +4427,9 @@ class Session:
             self.emit({"type": "queued", "text": "", "n": 0})
         if self.agent:
             self.agent.stop()
+        if not getattr(self.agent, "keep_builds", False):      # (not the user's Stop: the chat closes)
+            from meshpool_harness.agent import office_jobs as OJ
+            OJ.stop_scope(self.id)                   # a build taken up when the chat was opened runs in this process
         for p in pend:
             p["ev"].set()
 

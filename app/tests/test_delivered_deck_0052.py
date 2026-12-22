@@ -46,6 +46,7 @@ def _missing(tmp_path, reply, made=(MADE,), asked=ASK):
     "I built water_cycle_draft.pptx first and checked it.",
     "I built water_cycle_v1.pptx first and checked it.",
     "I built tmp_water.pptx first and checked it.",
+    "I built wm_draft.pptx first, then finished it.",
     "I built water_cycle_draft.pptx, then water_cycle_v1.pptx, and saved water_cycle_mckinsey.pptx.",
     "I built it as deck (1).pptx.",
     "I saved it as water_cycle_mckinsey (2).pptx.",
