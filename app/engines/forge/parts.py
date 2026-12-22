@@ -1004,6 +1004,8 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
         hn = max(R._need([b for b in bl if b.get("_part") == "head"], tws[j]) for j, bl in enumerate(bls)) + 0.04
         fn = max(R._need([b for b in bl if b.get("_part") == "fig"], tws[j]) for j, bl in enumerate(bls)) + 0.14
         need = hn + fn + max(R._need([b for b in bl if not b.get("_part")], tws[j]) for j, bl in enumerate(bls))
+    one = min([1.0] + [f_["size"] / b_["size"] for j, u in enumerate(units) for bl in [_pillar_blocks(u, z, (j + 1) if steps else None)]
+                       for b_, f_ in zip(bl, R._fit(bl, tws[j], room, FLOOR)[0]) if b_.get("size")]) if need > room else 1.0
     off = max(0.0, room - need) * PILLAR_LIFT          # half the spare room above the words
     y, room = y + off, room - off
     for j, u in enumerate(units):
@@ -1020,6 +1022,8 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
         R._fill(sl, tx, y + top - 0.12, min(0.5, tw), 0.04, TC.ACCENT_1, f"ov_{name}Bar{j + 1}")
         bl = _pillar_blocks(u, z, (j + 1) if steps else None)
         if not figs:
+            if one < 1:                                    # the fullest card sets the size of all of them
+                bl = [dict(b_, size=max(FLOOR, int(b_["size"] * one))) for b_ in bl]
             bl = _fit_trim(bl, tw, room, s, f"column {j + 1}", ctx, n)
             R._shape_text(card, bl, ctx, n, (tx, y + top, tw, room))  # the words in the card: one object to edit
         else:                                          # a key figure: heading, figure and points in three bands,
@@ -1064,7 +1068,7 @@ def step_rows_plan(units, w, h, foot=True) -> dict | None:
         <= 2 * (tw / many - 0.3) else 1                    # points of a line each stand side by side, level down the page
     for z in (22, 20, 18, 16, 14):
         head = min(z + 4, 24) if z > 14 else 16
-        if any(R._need([{"text": u["when"] or "0", "size": max(12, z - 6), "bold": True},
+        if any(R._need([{"text": u["when"] or "0", "size": max(12, z - 4), "bold": True},
                         {"text": u["head"], "size": head, "bold": True}], lw - 0.5) > rh - 0.24
                or any(R._need_w(wd, head, True) > lw - 0.55 for wd in u["head"].split()) for u in units):
             continue
@@ -1094,7 +1098,7 @@ def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step"):
         block = _shape(sl, MSO_SHAPE.RECTANGLE, x, cy, lw, rh, f"ov_{name}{j + 1}",
                        fill=TC.ACCENT_1 if hl == j else TC.TEXT_2)
         num = f"{j + 1:02d}" + (f"  |  {u['when']}" if u.get("when") else "")
-        _in_shape(block, [{"text": num, "size": max(12, z - 6), "bold": True, "numbers": False, "color": TC.BACKGROUND_1},
+        _in_shape(block, [{"text": num, "size": max(12, z - 4), "bold": True, "numbers": False, "color": TC.BACKGROUND_1},
                           {"text": u["head"], "size": plan["head"], "bold": True, "numbers": False, "heading": True,
                            "color": TC.BACKGROUND_1, "prov": u.get("prov"), "space_before": 3}], ctx, n,
                   (0.24, 0.08, 0.2, 0.08), MSO_ANCHOR.MIDDLE)
@@ -1489,6 +1493,53 @@ def p_timeline(ctx, sl, n, part, box, look, i, s, card):
         R._write(R._box(sl, tx, ry, tw, max(need, rh - 0.04), f"ov_TLLabel{i}_{j + 1}"), bl, ctx, n)
 
 
+def _road_rows(ctx, sl, n, ms, hl, x, y, w, h, i, s) -> bool:
+    """Two to five dated steps with a line each, on a page of their own: the time line runs down the page, the date
+    large on its left, the name and what happens on its right. In columns under a level line the same words set 17
+    characters to a line and ended half way down. False when the words need more height than their share."""
+    k = len(ms)
+    rh = h / k
+    dw, ax = 2.3, x + 2.65                                  # the dates' column, the line
+    tx = ax + 0.45
+    icons = _step_icons(sl, s, [{"icon": m.get("icon"), "title": m.get("label") or m.get("title"),
+                                 "text": m.get("text")} for m in ms])
+    ic = 0.5
+    if icons:
+        tx += ic + 0.25
+    tw = x + w - tx
+
+    def blocks(m, z):
+        bl = [{"text": _txt(m.get("label") or m.get("title")), "size": R.bump(14) + z, "bold": True, "numbers": False,
+               "heading": True, "prov": m.get("prov")}]
+        if m.get("text"):
+            bl.append({"text": _txt(m["text"]), "size": R.bump(12) + z, "space_before": 4, "prov": m.get("prov")})
+        for d in (m.get("bullets") or [])[:3]:
+            bl.append({"text": _txt(d), "size": R.bump(12) + z, "bullet": True, "space_before": 3,
+                       "prov": (d.get("prov") if isinstance(d, dict) else None) or m.get("prov")})
+        return bl
+    if any(len(m.get("bullets") or []) > 3 for m in ms):
+        return False
+    z = next((z for z in (6, 4, 3, 2, 1, 0) if max(R._need(blocks(m, z), tw) for m in ms) <= rh - 0.3
+              and all(R._need_w(_txt(m.get("date")), R.bump(14) + z, True) <= dw - 0.1 for m in ms)), None)
+    if z is None:
+        return False
+    _vline(sl, ax, y + rh / 2, h - rh, TC.ACCENT_1, 2.0, f"ov_RoadBand{i}")
+    for j, m in enumerate(ms):
+        cy, on = y + (j + 0.5) * rh, hl == j
+        dd = 0.34 if on else 0.26
+        _shape(sl, MSO_SHAPE.DIAMOND, ax - dd / 2, cy - dd / 2, dd, dd, f"ov_RoadMark{i}_{j + 1}",
+               fill=TC.TEXT_2 if on else TC.ACCENT_1, line=TC.BACKGROUND_1, weight=1.0)
+        R._write(R._box(sl, x, cy - rh / 2, dw, rh, f"ov_RoadDate{i}_{j + 1}", MSO_ANCHOR.MIDDLE),
+                 [{"text": _txt(m.get("date")), "size": R.bump(14) + z, "bold": True, "numbers": False,
+                   "color": TC.ACCENT_1, "align": PP_ALIGN.RIGHT}])
+        if icons:
+            R.draw_icon(sl, icons[j], ax + 0.45, cy - ic / 2, ic, TC.ACCENT_1, _txt(m.get("label") or m.get("title"))[:60])
+        R._write(R._box(sl, tx, cy - rh / 2, tw, rh, f"ov_RoadText{i}_{j + 1}", MSO_ANCHOR.MIDDLE), blocks(m, z), ctx, n)
+        if j:
+            R._rule(sl, tx, y + j * rh, x + w - tx, TC.ACCENT_5, 0.5, f"ov_RoadRule{i}_{j}")
+    return True
+
+
 def _roadmap(ctx, sl, n, ms, hl, x, y, w, h, i, s):
     """The roadmap look (BCG, think-cell): each milestone's date left-aligned in the accent colour, a slim accent band
     with a diamond per milestone (the highlighted one dark and larger), and under it a column per milestone with its
@@ -1497,6 +1548,8 @@ def _roadmap(ctx, sl, n, ms, hl, x, y, w, h, i, s):
     k = max(1, len(ms))
     if k >= 4 and h >= 3.0 and not any(m.get("text") or m.get("bullets") for m in ms):
         return _dates_both_sides(ctx, sl, n, ms, hl, x, y, w, h, i, s)
+    if 2 <= k <= 5 and w >= 9 and h >= 3.6 and _road_rows(ctx, sl, n, ms, hl, x, y, w, h, i, s):
+        return
     gap = 0.25
     cw = (w - gap * (k - 1)) / k
     dz = R.bump(14)
@@ -1564,10 +1617,11 @@ def _dates_both_sides(ctx, sl, n, ms, hl, x, y, w, h, i, s):
                  "color": TC.ACCENT_1},
                 {"text": _txt(m.get("label") or m.get("title")), "size": R.bump(14) + z, "bold": True, "numbers": False,
                  "space_before": 2, "prov": m.get("prov")}]
-    stem = 0.75
-    side = min(h / 2 - 0.2, 1.9)
-    z = next((z for z in (6, 4, 2) if max(R._need(blocks(m, z), cw - 0.15) for m in ms) <= side - stem), 0)
+    side = h / 2 - 0.1                                     # the stems carry the names to the top and the foot of the page
+    z = next((z for z in (8, 6, 4, 2) if max(R._need(blocks(m, z), cw - 0.15) for m in ms) <= side - 0.75), 0)
     th = max(R._need(blocks(m, z), cw - 0.15) for m in ms) + 0.06
+    stem = min(1.5, max(0.75, side - th))
+    y += max(0.0, side - th - stem)
     yb = y + stem + th                                    # the band
     R._fill(sl, x, yb, w, 0.05, TC.ACCENT_1, f"ov_RoadBand{i}")
     for j, m in enumerate(ms):

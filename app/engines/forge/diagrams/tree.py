@@ -521,7 +521,7 @@ def p_org_chart(ctx, sl, n, part, box, look, i, s, card):
     ind = 0.2 if bw >= 1.7 else 0.16
     if nrows == 1 and gks and k > 1:                      # teams of different sizes under one row of heads: a light
         for j in range(k):                                # column under every head, all ending level
-            R._fill(sl, rowleft + j * (bw + gx), top_r[0] + cr, bw, h + y - top_r[0] - cr, TC.BACKGROUND_2,
+            R._fill(sl, rowleft + j * (bw + gx), top_r[0], bw, h + y - top_r[0], TC.BACKGROUND_2,
                     f"ov_OCColumn{i}_{j + 1}")
     for r, rw_ in enumerate(rows):
         for j, c in enumerate(rw_):
@@ -547,7 +547,7 @@ def p_org_chart(ctx, sl, n, part, box, look, i, s, card):
             for g, gn in enumerate(c.kids):
                 fill, fg, sfg, line = style(gn, 2)
                 draw_box(ctx, sl, n, s, MSO_SHAPE.RECTANGLE, bx + ind, top_r[r] + cr + 0.14 + g * (gh + 0.08),
-                         bw - ind, gh, f"ov_OCSub{i}_{r + 1}_{j + 1}_{g + 1}", gn.label, gn.sub, sz2, one2,
+                         bw - ind - (OC_COLUMN if nrows == 1 and k > 1 else 0), gh, f"ov_OCSub{i}_{r + 1}_{j + 1}_{g + 1}", gn.label, gn.sub, sz2, one2,
                          f"{gn.label!r} in part {i}", fill, fg, sfg, line, PP_ALIGN.LEFT,
                          (0.08, 0.02, 0.06, 0.02), 0.75, prov=gn.prov)
 

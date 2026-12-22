@@ -7445,6 +7445,8 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     try:                                                    # P4: at most the density's sizes per text role
         from .typescale import harmonize
         harmonize(out_path)
+        from .respace import finish
+        finish(out_path)                                    # and one size across the peers of a page, checked last
     except Exception as e:  # noqa: BLE001 - a QA pass never fails the render
         errors.append(f"type-scale pass skipped: {type(e).__name__}: {e}")
     CLF.finish(out_path, template)                           # a client's own theme back in, whole

@@ -7,6 +7,8 @@ words go up in size as one set, and the gaps between rows open evenly, never pas
 """
 from __future__ import annotations
 
+import copy
+
 from pptx.util import Inches, Pt
 
 from . import settle as ST
@@ -166,6 +168,7 @@ def _raise_type(sl, items, spare: float) -> float:
     spc = [(p, p.line_spacing) for i in texts for p in i.sh.text_frame.paragraphs if hasattr(p.line_spacing, "pt")]
     ls = [s.pt for _p, s in spc]
     base = {id(i): ST._need_h(i.sh) for i in texts}
+    wide = [t for t in _texts(sl) if (SP._chars_per_line(t) or 0) >= SP.MEASURE_MIN]
     from . import render as R
     for k in SIZES:
         if max(was) * k > TEXT_MAX + 0.5:
@@ -184,6 +187,7 @@ def _raise_type(sl, items, spare: float) -> float:
             if i.kind == "panel" and need > i.h * 1.3:
                 ok = False
             more = max(more, need - (base[id(i)] if i.kind == "text" else i.h))
+        ok = ok and all((SP._chars_per_line(t) or 0) >= SP.MEASURE_MIN for t in wide)   # never into a narrow column
         if ok and more * max(1, len(_rows([i for i in items if i in texts]))) <= spare * 0.8:
             return k
     for (_i, r), z in zip(runs, was):
@@ -216,7 +220,7 @@ def _spread_rows(items, top, bottom, close=True) -> bool:
         gaps = [g + o * take for g, o in zip(gaps, open_)]
         room = foot - start - sum(heights) - sum(gaps)
     if room > 0.05:                                        # what no row can use goes above and below the page's block
-        start += min(room * 0.45, 0.6)
+        start += min(max(room * 0.45, room - (SP.FILL_GAP - 0.03) * (bottom - top)), 0.8)
     new, y = [], start
     for h, g in zip(heights, [*gaps, 0.0]):
         new.append([y, y + h])
@@ -227,8 +231,33 @@ def _spread_rows(items, top, bottom, close=True) -> bool:
     return True
 
 
+def _texts(sl) -> list[dict]:
+    from . import whitespace as WS
+    return WS.slide_items(sl, WS.gate_settings())["text"]
+
+
+def findings(sl) -> list[dict]:
+    """What the spacing audit says of the drawn slide."""
+    return SP.audit_slide(sl)
+
+
+def _keep(sl):
+    tree = sl.shapes._spTree
+    return [copy.deepcopy(e) for e in tree]
+
+
+def _back(sl, kept) -> None:
+    tree = sl.shapes._spTree
+    for e in list(tree):
+        tree.remove(e)
+    for e in kept:
+        tree.append(copy.deepcopy(e))
+
+
 def respace(sl, top: float, bottom: float) -> bool:
-    """Compose the drawn body of a slide between `top` and `bottom`; returns whether anything moved."""
+    """Compose the drawn body of a slide between `top` and `bottom`; returns whether anything moved. Each way of using
+    the room is drawn and audited (spacing.audit_slide) and the page keeps the first one without a fault, or the one
+    with the fewest."""
     items = _items(sl, top)
     rows = _rows(items)
     if not rows:
@@ -238,11 +267,67 @@ def respace(sl, top: float, bottom: float) -> bool:
     loose = any(b[0] - a[1] > LOOSE for a, b in zip(rows, rows[1:]))
     if spare <= 0.1 * body and not loose:
         return False
-    used = sum(b - a for a, b in rows)
-    if used < 0.6 * body and _raise_type(sl, items, body - used - 0.3 * len(rows)) > 1.0:
+    kept, best = _keep(sl), None
+    for larger in (True, False):
+        moved = _compose(sl, top, bottom, larger)
+        score = len(findings(sl))
+        if best is None or score < best[0]:
+            best = (score, _keep(sl), moved)
+        if not score:
+            break
+        _back(sl, kept)
+    if best[0] > 0 and len(findings(sl)) < best[0]:        # as it was drawn is the better page
+        return False
+    _back(sl, best[1])
+    return best[2]
+
+
+def _compose(sl, top: float, bottom: float, larger: bool) -> bool:
+    items = _items(sl, top)
+    rows = _rows(items)
+    body, used = bottom - top, sum(b - a for a, b in rows)
+    if larger and used < 0.6 * body and _raise_type(sl, items, body - used - 0.3 * len(rows)) > 1.0:
         _make_room(items, rows)
         items = _items(sl, top)
     return _spread_rows(items, top, bottom)
+
+
+def even_type(sl) -> bool:
+    """Peers in one size and the running text of a page within SP.TYPE_SPREAD points, by setting the larger ones down
+    to a size the page already uses: words never get larger here, so nothing that fitted can run over."""
+    texts = [t for t in _texts(sl) if SP._run_size(t["sh"]) and SP.FOOT_PT < SP._run_size(t["sh"]) < SP.NUMERAL_PT]
+    running = [t for t in texts if len(t["text"].split()) >= 6]
+    used = sorted({SP._run_size(t["sh"]) for t in texts})
+    changed = False
+    if running:
+        cap = min(SP._run_size(t["sh"]) for t in running) + SP.TYPE_SPREAD
+        to = max(z for z in used if z <= cap)
+        for t in running:
+            if SP._run_size(t["sh"]) > cap:
+                _set_down(t["sh"], to)
+                changed = True
+    peers: dict = {}
+    for t in running:
+        m = SP._PEER.match(t["sh"].name or "")
+        if m:
+            peers.setdefault(m.group(1), []).append(t["sh"])
+    for shs in peers.values():
+        sets = [SP._sizes(sh) for sh in shs]
+        if len(set(sets)) > 1 and len({len(z) for z in sets}) == 1:      # the same roles in each, at different sizes
+            low = [min(z[k] for z in sets) for k in range(len(sets[0]))]
+            for sh, zs in zip(shs, sets):
+                for a, b in zip(zs, low):
+                    if a > b:
+                        _set_down(sh, b, a)
+                        changed = True
+    return changed
+
+
+def _set_down(sh, to: float, only: float | None = None) -> None:
+    for p in sh.text_frame.paragraphs:
+        for r in p.runs:
+            if r.font.size and r.font.size.pt > to and (only is None or r.font.size.pt == only):
+                r.font.size = Pt(to)
 
 
 def _make_room(items, rows) -> None:
@@ -271,3 +356,13 @@ def _make_room(items, rows) -> None:
             i.sh.top = Inches(i.y + d)
             if g:
                 i.sh.height = Inches(i.h + g)
+
+
+def finish(path: str) -> int:
+    """After the deck's type scale is settled: even type on each page. Returns the number of pages changed."""
+    from pptx import Presentation
+    prs = Presentation(path)
+    k = sum(even_type(sl) for i, sl in enumerate(prs.slides) if i)
+    if k:
+        prs.save(path)
+    return k

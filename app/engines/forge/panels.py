@@ -271,23 +271,28 @@ def p_kpi_tiles(ctx, sl, n, part, box, look, i, s, card):
     tw, th = (w - gap * (cols - 1)) / cols, (h - gap * (rows - 1)) / rows
     cap_sz = R.bump(12)
     iw = tw - 0.3
+    figures = [split_value(it) for it in items]
+    small = [any(sc < 1 for _t, sc in rs) for rs in figures]
+    if any(small) and not all(small):                      # "1.5 days" beside "50%": one size in every tile
+        figures = [[(t, 1.0) for t, _sc in rs] for rs in figures]
+
+    def caption(it):
+        out = [{"text": P._txt(it.get("label")), "size": cap_sz, "numbers": False, "align": PP_ALIGN.CENTER,
+                "space_before": 4}]
+        if it.get("delta") and re.search(r"\d", str(it["delta"])):
+            out.append({"text": str(it["delta"]), "size": R.bump(11), "bold": True, "numbers": False,
+                        "color": TC.ACCENT_1, "align": PP_ALIGN.CENTER, "space_before": 2})
+        return out
+    size = next((z for z in KPI_SIZES if all(             # the largest figure that fits every tile and leaves room
+        _runs_w(rs, z) <= iw * 0.9 and R._pitch(z, 1.0) / 72 + R._need(caption(it), iw) <= th - 0.14
+        for rs, it in zip(figures, items))), KPI_SIZES[-1])
     for j, it in enumerate(items):
         r_, c_ = divmod(j, cols)
         tx, ty = x + c_ * (tw + gap), y + r_ * (th + gap)
         tile = P._shape(sl, MSO_SHAPE.RECTANGLE, tx, ty, tw, th, f"ov_role_numeral_Kpi{i}_{j + 1}", fill=WHITE,
                         line=DARK, weight=1.25)
-        runs = split_value(it)
-        cap = [{"text": P._txt(it.get("label")), "size": cap_sz, "numbers": False, "align": PP_ALIGN.CENTER,
-                "space_before": 4}]
-        if it.get("delta") and re.search(r"\d", str(it["delta"])):
-            cap.append({"text": str(it["delta"]), "size": R.bump(11), "bold": True, "numbers": False,
-                        "color": TC.ACCENT_1, "align": PP_ALIGN.CENTER, "space_before": 2})
-        size = KPI_SIZES[-1]
-        for z in KPI_SIZES:                                   # the largest figure that fits the width and leaves room
-            if _runs_w(runs, z) <= iw * 0.8 and R._pitch(z, 1.0) / 72 + R._need(cap, iw) <= th - 0.14:
-                size = z
-                break
-        cap, ok = R._fit(cap, iw, max(0.2, th - 0.14 - R._pitch(size, 1.0) / 72), P.FLOOR)
+        runs = figures[j]
+        cap, ok = R._fit(caption(it), iw, max(0.2, th - 0.14 - R._pitch(size, 1.0) / 72), P.FLOOR)
         tf = tile.text_frame
         tf.word_wrap = True
         bp = tf._txBody.find("{http://schemas.openxmlformats.org/drawingml/2006/main}bodyPr")

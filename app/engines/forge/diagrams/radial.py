@@ -437,7 +437,7 @@ def _loop(ctx, sl, n, steps, titles, bodies, box, hl, center, surf, i, s) -> boo
                 R.draw_icon(sl, icons[j], bx + 0.28, by + lead, ic, TC.BACKGROUND_1 if on else TC.ACCENT_1,
                             meaning=titles[j], shape_name=f"ov_CycleIcon{i}_{j + 1}")
             boxes[j] = (bx, by, cw[r_])
-    a = 0.34                                               # the arrows, one in each gap
+    a = 0.3                                                # the arrows, one in each gap
     for j in range(k):
         (x0, y0, w0), (x1, y1, w1) = boxes[j], boxes[(j + 1) % k]
         if y0 == y1:
@@ -469,7 +469,7 @@ def p_cycle(ctx, sl, n, part, box, look, i, s, card):
     hl = _hl(part, k)
     center = P._plain(part.get("center") or "").strip()
     surf = P._surface(look)
-    if (all(bodies) and k >= 3 and w >= 9 and h >= 3.6
+    if (all(bodies) and k >= 3 and w >= 7 and h >= 3.6
             and _loop(ctx, sl, n, steps, titles, bodies, box, hl, center, surf, i, s)):
         return
     mode, area, lst = "plain", (x, y, w, h), None
@@ -682,6 +682,11 @@ def p_hub_spoke(ctx, sl, n, part, box, look, i, s, card):
             raise ValueError(f"the box ({w:.1f} x {h:.1f} in) is too narrow for the spoke titles")
         total = hw + gc + cw
     rows = max(len(c) for c in cols)
+    pillar = two and any(bodies) and w >= 9 and h >= 3.6     # a page of its own: the hub stands as tall as its spokes
+    if pillar:                                              # and they take the whole width (a small circle left the
+        hw, gc = min(2.6, 0.22 * w), 0.55                   # columns ending above and below it, and air at both sides)
+        cw = (w - hw - 2 * gc) / 2
+        total = w
     x0 = x + (w - total) / 2
     gap = 0.12
     avail = min(SPOKE_MAX, (h - gap * (rows - 1)) / rows)
@@ -695,7 +700,14 @@ def p_hub_spoke(ctx, sl, n, part, box, look, i, s, card):
     if rh < (0.45 if any(bodies) else 0.34):
         raise ValueError(f"the box ({w:.1f} x {h:.1f} in) is too low for {rows} rows of spokes")
     cy = y + h / 2
-    hub = draw_hub((x0 + cw + gc + hw / 2) if two else (x0 + hw / 2), cy, hw, hh, hsize)
+    if pillar:
+        full = rows * rh + (rows - 1) * gap
+        hub = P._shape(sl, MSO_SHAPE.RECTANGLE, x0 + cw + gc, cy - full / 2, hw, full, f"ov_HubShape{i}", fill=TC.TEXT_2)
+        fit_box(ctx, sl, n, s, hub, [{"text": hub_t, "size": R.bump(13) + max(step, 0) + 5, "bold": True, "numbers": False,
+                                      "color": TC.BACKGROUND_1, "align": PP_ALIGN.CENTER}], hw, full,
+                f"the hub of part {i}", MSO_ANCHOR.MIDDLE, (0.15, 0.05, 0.15, 0.05))
+    else:
+        hub = draw_hub((x0 + cw + gc + hw / 2) if two else (x0 + hw / 2), cy, hw, hh, hsize)
     boxes = {}
     for ci, col in enumerate(cols):
         bx = x0 if ci == 0 else (x0 + cw + 2 * gc + hw if two else x0 + hw + gc)
@@ -714,7 +726,12 @@ def p_hub_spoke(ctx, sl, n, part, box, look, i, s, card):
                       (0.14, 0.04, 0.14, 0.04))
             boxes[j] = shp
     for j in range(k):
-        _glue(sl, hub, "oval", boxes[j], "rect", f"ov_SpokeLink{i}_{j + 1}", link, link_w)
+        if pillar:                                          # a short level link from each spoke to the hub's side
+            b = boxes[j]
+            lx = x0 + cw if j in cols[0] else x0 + cw + gc + hw
+            R._rule(sl, lx, (b.top + b.height / 2) / 914400, gc, link, link_w, f"ov_SpokeLink{i}_{j + 1}")
+        else:
+            _glue(sl, hub, "oval", boxes[j], "rect", f"ov_SpokeLink{i}_{j + 1}", link, link_w)
 
 
 register("cycle", p_cycle, ("steps",), _cycle_check, min_h=2.4, archetypes=("cycle",))
