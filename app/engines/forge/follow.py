@@ -55,6 +55,25 @@ FOLLOW_WORDS = re.compile(
     r"|\b(?:template|format|structure|layout)\b")
 
 
+# A client's template lends its layouts and look; its few sample slides are not pages to copy. The file is one when its
+# name says so or the request calls it a template ("use our template", "follow the attached template"). "Use last
+# quarter's deck as a template", or any word that means the pages themselves, still follows it slide by slide.
+TEMPLATE_NAME = re.compile(r"(?i)template|vorlage|plantilla|mod[e\u00e8]le|(?<![a-z])master(?![a-z])|\u0642\u0627\u0644\u0628")
+TEMPLATE_ASK = re.compile(r"(?i)\btemplates?\b|\bslide master\b|\u0642\u0627\u0644\u0628")
+AS_TEMPLATE = re.compile(r"(?i)\bas (?:a|the|our|my|your) template\b")
+PAGES_WORDS = re.compile(r"(?i)\b(?:example|sample|exemplar|reference deck|precedent|blueprint)\b|\bslide by slide\b"
+                         r"|\bsame (?:structure|storyline|flow|slides|pages|order)\b|\b(?:do|the) same (?:for|again|with)\b")
+
+
+def is_template(task: str, path: str) -> bool:
+    """The attached deck is the client's template: used for its look and layouts, never copied slide by slide."""
+    name = Path(path).name
+    words = (task or "").replace(name, " ").replace(Path(name).stem, " ")
+    if PAGES_WORDS.search(words):
+        return False
+    return bool(TEMPLATE_NAME.search(name)) or bool(TEMPLATE_ASK.search(AS_TEMPLATE.sub(" ", words)))
+
+
 def on() -> bool:
     return os.environ.get("MH_FOLLOW_EXAMPLE", "1") != "0"
 
@@ -80,14 +99,14 @@ def is_example(path: str) -> bool:
 
 
 def example_in(task: str, files: list[str] | None) -> str | None:
-    """The attached deck to follow, when the request asks to follow it (or names it as a template, format or style)
-    and it is a deck with content. None otherwise."""
+    """The attached deck to follow, when the request asks to follow it (or names it as a format or style) and it is a
+    deck with content, not the client's template. None otherwise."""
     if not on():
         return None
     decks = [f for f in files or [] if str(f).lower().endswith(".pptx") and Path(f).is_file()]
     if not decks or not FOLLOW_WORDS.search(task or ""):
         return None
-    return next((d for d in decks if is_example(d)), None)
+    return next((d for d in decks if not is_template(task, d) and is_example(d)), None)
 
 
 # ---------- reading the example ----------------------------------------------------------------------------------
