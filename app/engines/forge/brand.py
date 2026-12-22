@@ -494,7 +494,7 @@ def _logo(decks: list[dict]):
 
 
 _COPY = re.compile(r"(?i)^\s*(?:©|\(c\)|copyright)\s*(?:\d{4}\s*[-–]?\s*\d{0,4})?\s*")
-_NOISE = re.compile(r"(?i)\b(strictly\s+)?(private and\s+)?confidential\b|\bproprietary\b|\bdraft\b|\ball rights reserved\b"
+_NOISE = re.compile(r"(?i)\b(strictly\s+)?((?:private|privileged) and\s+)?confidential\b|\bproprietary\b|\bdraft\b|\ball rights reserved\b"
                     r"|\bpage\s*\d+\b|^\d+$|\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b")
 
 
@@ -507,13 +507,13 @@ def _name_and_footer(decks: list[dict]) -> tuple[str | None, str | None]:
     footer = None
     name = None
     for t, _ in foot.most_common():
-        if re.fullmatch(r"[\d\s/.:-]+", t):
+        if not re.search(r"[^\W\d_]", t):                   # a page number, a date, the number field's own mark: no words
             continue
         footer = footer or t
         for seg in re.split(r"\s*[|•·–—]\s*|\s{2,}", t):
             s = _COPY.sub("", seg).strip(" .,")
             s = _NOISE.sub("", s).strip(" .,|-")
-            if 2 <= len(s) <= 60 and re.search(r"[A-Za-z]", s):
+            if 2 <= len(s) <= 60 and re.search(r"[^\W\d_]", s):
                 name = s
                 break
         if name:

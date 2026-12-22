@@ -129,7 +129,25 @@ def test_a_cover_with_its_own_photo_is_the_clients_own_slide(tmp_path):
     assert len(s) == len(SLIDES) + 1
 
 
-def test_the_clients_closing_page_is_not_held_to_the_content_pages_title(made):
+def test_the_clients_closing_page_is_not_held_to_the_content_pages_title(made, tmp_path):
     from engines.forge import spacing as S
-    got = S.audit(str(made("petrel")[2]))
-    assert got[-1]["archetype"] == "end" and not got[-1]["findings"]   # its title sits where their closing layout has it
+    deck = str(made("petrel")[2])
+    prs = Presentation(deck)
+    for name in ("arch:end", "ov_closing"):                            # as drawn, and as set on the client's own page
+        prs.slides[len(prs.slides) - 1]._element.cSld.set("name", name)
+        prs.save(tmp_path / "d.pptx")
+        got = S.audit(str(tmp_path / "d.pptx"))
+        assert got[-1]["archetype"] == "end" and not got[-1]["findings"]   # its title sits where their closing layout has it
+
+
+def test_the_company_name_and_footer_are_whole_and_never_a_page_number():
+    from collections import Counter
+    from engines.forge import brand as B
+
+    def read(*texts):
+        return B._name_and_footer([{"footer": Counter({t: n for n, t in zip(range(20, 0, -1), texts)}), "slides": 6}])
+    assert read("\u2039#\u203a", "Corvo & Hale LLP. Privileged and confidential") == (
+        "Corvo & Hale LLP", "Corvo & Hale LLP. Privileged and confidential")
+    assert read("\u2039#\u203a") == (None, None)
+    assert read("Northwind Meridian  |  Confidential")[0] == "Northwind Meridian"
+    assert read("\u0634\u0631\u0643\u0629 \u0627\u0644\u0646\u064a\u0644 | 2026")[0] == "\u0634\u0631\u0643\u0629 \u0627\u0644\u0646\u064a\u0644"
