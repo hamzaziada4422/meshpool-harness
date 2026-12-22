@@ -362,8 +362,9 @@
 .dv-zl{min-width:44px;height:28px;padding:0 8px;border:0;border-radius:14px;background:transparent;color:var(--ink-2);font:inherit;font-size:var(--fs-xs);cursor:pointer;font-variant-numeric:tabular-nums}
 .dv-zl:hover{background:var(--hover);color:var(--ink)}
 .dv-s:not(.on,:hover,:focus-within) .dv-chg{opacity:0}
-@container dv (max-width:560px){.dv-rail{display:none}.dv-list{padding:16px 16px 88px}}
-@container dv (max-width:620px){.dv-b[data-a=alt] span{display:none}.dv-b[data-a=alt]{padding:0 8px}}
+@container dv (max-width:560px){.dv-rail{display:none}.dv-list{padding:16px}}
+/* narrow: the move and zoom bar has its own strip, or it lies on "Change this slide" */
+@container dv (max-width:620px){.dv-main{padding-bottom:56px;background:var(--fill)}.dv-hud{bottom:8px}.dv-list{padding-bottom:16px}.dv-b[data-a=alt] span{display:none}.dv-b[data-a=alt]{padding:0 8px}}
 @container dv (max-width:380px){.dv-b:not(.dv-chg) span{display:none}.dv-b:not(.dv-chg){padding:0 8px}}
 @media (prefers-reduced-motion:reduce){.dv-fr::before,.dv-fr.new::after,.dv-more{animation:none}.dv-img,.dv-fr,.dv-rt{transition:none}}
 .deckhid:not(.deckshow){display:none!important}
