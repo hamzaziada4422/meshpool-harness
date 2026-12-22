@@ -1291,11 +1291,12 @@ def _no_heredocs(script: str) -> str:
     return "\n".join(out)
 
 
-def plain_step(name: str, summary: str, mcp: bool = False) -> dict | None:
+def plain_step(name: str, summary: str, mcp: bool = False, root=None) -> dict | None:
     """The step row of one tool call in plain words, for Chat mode: {"base": "Create a.html", "run": "Creating a.html",
     "done": "Created a.html"}; None when the tool needs no change (its row already reads well). It reads the same plain
     titles the approval cards use (_plain_command_title, office_card), so the page never guesses at a command. A title
-    never holds file contents: the raw command stays in the step's details."""
+    never holds file contents: the raw command stays in the step's details. `root` is the folder the chat works in: a
+    step on a file there is not "files in your home folder"."""
     nm = str(name or "").replace("-", "_")
     short = nm.split("__", 2)[-1] if nm.startswith("mcp__") else nm
     s = str(summary or "")
@@ -1305,7 +1306,7 @@ def plain_step(name: str, summary: str, mcp: bool = False) -> dict | None:
             return {"base": "Change " + tail, "run": "Changing " + tail, "done": "Changed " + tail}
         script = s.replace(" ; ", "\n") if short == "bash_many" else s
         script = _no_heredocs(re.sub(r"^cd\s+\S+\s*&&\s*", "", script))
-        base, run, done = _plain_forms(_plain_command_title(script)) or ("Run a command", "Running a command", "Ran a command")
+        base, run, done = _plain_forms(_plain_command_title(script, root)) or ("Run a command", "Running a command", "Ran a command")
         return {"base": base[:90], "run": run[:90], "done": done[:90]}
     if short == "read_document":
         f = ""

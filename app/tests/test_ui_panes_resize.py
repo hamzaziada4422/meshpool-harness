@@ -219,7 +219,7 @@ def test_nothing_in_the_chat_moves_but_its_width_while_a_handle_is_dragged(app, 
     page.wait_for_timeout(200)
     probe = """() => { const c = document.querySelector('#conv'), col = document.querySelector('#col'), cb = col.getBoundingClientRect();
       return {top: [...col.children].slice(0, 40).map(e => { const b = e.getBoundingClientRect(); return [Math.round(b.top * 10) / 10, Math.round(b.height * 10) / 10]; }),
-        scroll: c.scrollTop, colw: cb.width, centred: Math.abs((cb.left + cb.right) / 2 - (c.getBoundingClientRect().left + c.clientWidth / 2)),
+        scroll: c.scrollTop, colw: cb.width, centred: Math.abs((cb.left + cb.right) / 2 - (c.getBoundingClientRect().left + c.offsetWidth / 2)),   // in the pane, scrollbar or not
         anims: document.getAnimations().filter(a => a.playState === 'running' && !(a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('.pane-rz'))).map(a => [a.id, a.animationName || a.transitionProperty || '', a.effect && a.effect.target ? a.effect.target.className : '']),
         panel: !document.querySelector('#panel').hidden, drag: document.querySelector('#app').classList.contains('pane-drag')}; }"""
     for sel, dx in (("#rzRight", -150), ("#rzSide", 120), ("#rzRight", 140), ("#rzSide", -120)):

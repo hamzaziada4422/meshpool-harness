@@ -610,12 +610,12 @@ function threadMenu(e, id) {
     ...(inPj ? [{label: T("shell.remove_from_project"), icon: ICON.x, fn: () => moveChat(id, "")}] : []),
   ];
   ctxMenu(e, [
-    {label: T("shell.rename"), icon: ICON.pencil, kbd: "F2", fn: () => startRename(id)},
-    {label: T(t.pinned ? "shell.unpin" : "shell.pin"), icon: ICON.pin, fn: () => threadAct(id, t.pinned ? "unpin" : "pin")},
-    {label: T(inPj ? "shell.move_to_project" : "shell.add_to_project"), icon: ICON.folder, sub: projects},
-    {label: T(t.archived ? "shell.restore" : "shell.archive"), icon: ICON.archive, fn: () => threadAct(id, t.archived ? "unarchive" : "archive")},
+    {label: T("shell.rename"), icon: ICON.pencil, key: "r", kbd: "R", fn: () => startRename(id)},      // the same order and keys as the menu behind the chat's name (shell.js chatMenu); F2 on a row renames too
+    {label: T(t.pinned ? "shell.unpin" : "shell.pin"), icon: ICON.pin, key: "p", kbd: "P", fn: () => threadAct(id, t.pinned ? "unpin" : "pin")},
+    {label: T(inPj ? "shell.move_to_project" : "shell.add_to_project"), icon: ICON.stack, sub: projects},
     {sep: true},
-    {label: T("shell.delete"), icon: ICON.trash, danger: true, fn: () => confirmDelete(id)},
+    {label: T(t.archived ? "shell.restore" : "shell.archive"), icon: ICON.archive, key: "a", kbd: "A", fn: () => threadAct(id, t.archived ? "unarchive" : "archive")},
+    {label: T("shell.delete"), icon: ICON.trash, danger: true, key: "d", kbd: "D", fn: () => confirmDelete(id)},
   ]);
 }
 async function confirmDelete(id) {
@@ -2433,7 +2433,18 @@ function stepsFailed(cur, ev) {
     }
   }
 }
-function closeGroup() { const g = S.cur.group; if (inCol(g)) bumpGroup(g, true); S.cur.group = null; }
+function closeGroup() { const g = S.cur.group; if (inCol(g)) { bumpGroup(g, true); joinSteps(); } S.cur.group = null; }
+// Finished steps with nothing between them are one line, not "2 steps" three times: what stood between (a line about a
+// check, a draft that was replaced) is gone. Steps that all failed keep their own line, which is open.
+function joinSteps() {
+  for (let g = colEl().lastElementChild; g; ) {
+    const up = g.previousElementSibling;
+    if (g.classList.contains("msg-user") && !g.classList.contains("steer")) break;
+    const both = up && [up, g].every(x => x.matches(".work[data-done]:not([data-allbad])") && !$(".appr:not(.done)", x));
+    if (both) { const to = $(".rows", up); [...$(".rows", g).childNodes].forEach(n => to.appendChild(n)); up.open = up.open || g.open; g.remove(); bumpGroup(up); }
+    g = up;
+  }
+}
 const GOAL_NEXT = "Continue working toward the goal.";
 const RESUME_NEXT = "Continue where you left off.";
 // U-C4: the hidden context a message carries after a zero-width space ("Today is ...", the rules) is never shown,
@@ -2783,7 +2794,7 @@ function applyEvRaw(ev) {
       if (/^Checking it as\b/i.test(String(cur.activity || ""))) cur.activity = ""; cur.activityTool = "";      // the check is over: the status line does not keep its words
       cur.gateEl?.remove(); cur.gateEl = null; cur.jobStage = ""; cur.jobStageRaw = ""; cur.down = false; cur.downEl = null;
       settleSteps("");
-      closeGroup(); keepDraft(cur);
+      closeGroup(); keepDraft(cur); joinSteps();
       // the reply is in: count the problems it reports, in the steps of this turn (all of the chat's, at every turn, was
       // most of the time a long chat took to open)
       for (let g = col.lastElementChild; g && !(g.classList.contains("msg-user") && !g.classList.contains("steer")); g = g.previousElementSibling) if (g.matches(".work[data-done]")) bumpGroup(g);

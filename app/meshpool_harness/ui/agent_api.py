@@ -239,14 +239,14 @@ def _messages_from_events(events: list) -> list:
     return out
 
 
-def _with_plain(e: dict) -> dict:
+def _with_plain(e: dict, root=None) -> dict:
     """A step event with its plain title for Chat mode (core.plain_step, built on the approval cards' own titles), so the
     page shows "Created open-house.html" and keeps the command itself in the step's details."""
     if e.get("type") != "tool_start" or "plain" in e:
         return e
     try:
         from meshpool_harness.agent.core import plain_step
-        p = plain_step(e.get("name") or "", e.get("summary") or "", bool(e.get("mcp")))
+        p = plain_step(e.get("name") or "", e.get("summary") or "", bool(e.get("mcp")), root)
     except Exception:  # noqa: BLE001 - a title is a help, never a second failure
         p = None
     return dict(e, plain=p) if p else e
@@ -4450,7 +4450,7 @@ class Session:
             n = len(self.events)
             raw = self.events[since:]
         evs = [e for e in raw if not e.get("gone")]  # a folded reply's deltas: its assistant event shows the text
-        evs = [_with_plain(e) for e in evs]
+        evs = [_with_plain(e, self.workdir) for e in evs]
         a = self.agent
         meta = read_meta(self.id)
         try:

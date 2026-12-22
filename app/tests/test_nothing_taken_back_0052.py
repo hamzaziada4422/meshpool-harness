@@ -116,3 +116,21 @@ def test_one_timer_runs_while_it_works(page):  # noqa: F811
     page.evaluate("() => { const c = S.cur; c.working = true; c.since = Date.now() - 65000; c.view = Object.assign(c.view || {}, {state: 'working'}); if (c.group) c.group._t0 = Date.now() - 65000; workTick(c); }")
     got = page.evaluate("() => $$('#col *').filter(e => !e.children.length && /^\\d+ ?(m|s|min)\\b/.test(e.textContent.trim())).map(e => e.textContent)")
     assert len(got) == 1, got
+
+
+def test_steps_with_nothing_between_them_are_one_line(page):  # noqa: F811
+    step = lambda i: {"type": "tool_start", "name": "read_file", "summary": f"a{i}.txt", "id": f"t{i}"}  # noqa: E731
+    end = lambda i: {"type": "tool_end", "name": "read_file", "id": f"t{i}", "ok": True, "output": "x"}  # noqa: E731
+    _play(page, [ASK, step(1), end(1), _reply("A draft."), LOOK, ROUND, step(2), end(2), _reply("Done."), END])
+    page.evaluate("() => { const c = $('#col'); $$('details.notedet', c).forEach(x => x.closest('#col > *').remove()); joinSteps(); }")
+    got = page.evaluate("() => $$('#col > .work').map(g => [$('.wl', g).textContent, $$('.tool', g).length])")
+    assert got == [["2 steps", 2]], got
+
+
+def test_a_step_in_the_chats_own_folder_is_not_the_home_folder(tmp_path):
+    from meshpool_harness.agent.core import plain_step
+    root = "/home/ana/meshpool/chats/c1"
+    cmd = f"python3 {root}/build.py"
+    assert "home folder" in plain_step("bash", cmd)["done"]
+    assert "home folder" not in plain_step("bash", cmd, root=root)["done"]
+    assert "home folder" in plain_step("bash", "cat /home/ana/.ssh/id_rsa", root=root)["done"]

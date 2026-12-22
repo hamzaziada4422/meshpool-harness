@@ -99,7 +99,7 @@ function syncMode() {
   a.classList.toggle("mode-code", code);
   $("#modeChat")?.setAttribute("aria-selected", String(!code)); $("#modeCode")?.setAttribute("aria-selected", String(code));
   const wm = $("#wmode"); if (wm) wm.textContent = code ? T("shell.mode_code") : "";
-  const fb = $("#footBtn"); if (fb) { fb.innerHTML = ICON.monitor; fb.setAttribute("data-tip", T("shell.apps")); fb.setAttribute("data-tip-pos", "above"); fb.setAttribute("aria-label", T("shell.apps")); }
+  const fb = $("#footBtn"); if (fb) { fb.innerHTML = ICON.dl; fb.setAttribute("data-tip", T("shell.apps")); fb.setAttribute("data-tip-pos", "above"); fb.setAttribute("aria-label", T("shell.apps")); }
 }
 // Chat and Code are two views of the same chats: a code session works in a real folder or GitHub workspace.
 function setAppMode3(m) {
@@ -671,8 +671,8 @@ function chatMenu(e) {
     ...(inPj ? [{label: T("shell.remove_from_project"), icon: ICON.x, fn: () => moveChat(v.id, "")}] : []),
   ];
   ctxMenu(e, [
-    {label: T(t.pinned ? "shell.unpin" : "shell.pin"), icon: ICON.pin, key: "p", kbd: "P", fn: () => threadAct(v.id, t.pinned ? "unpin" : "pin")},
     {label: T("shell.rename"), icon: ICON.pencil, key: "r", kbd: "R", fn: renameTop},
+    {label: T(t.pinned ? "shell.unpin" : "shell.pin"), icon: ICON.pin, key: "p", kbd: "P", fn: () => threadAct(v.id, t.pinned ? "unpin" : "pin")},
     {label: T(inPj ? "shell.move_to_project" : "shell.add_to_project"), icon: ICON.stack, sub: projects},
     {label: T("shell.export_chat"), icon: ICON.share, fn: () => exportMenu({type: "click", currentTarget: $("#shareBtn") || $("#ttl")})},
     {label: T("shell.show_steps"), icon: ICON.list, checked: !!S.steps, kbd: `${MOD}E`, fn: toggleSteps},
