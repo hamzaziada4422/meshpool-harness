@@ -19,7 +19,7 @@ def test_permissions_is_its_own_page_and_search_finds_it(page):
     page.evaluate("() => openSettings('permissions')")
     page.wait_for_selector("#permAuto")
     opts = page.eval_on_selector_all("#permAuto option", "os => os.map(o => o.textContent)")
-    assert opts == ["Only for risky actions (recommended)", "Before every command and change", "Never (Full access)"]
+    assert opts == ["Only for risky actions (recommended)", "Before every command and change", "Almost never (Full access)"]
     assert page.eval_on_selector("#permAuto", "s => s.value") == "1"            # the default: ask only for risky ones
     # the page drew to the end: one rules panel (allow, ask, deny, per-folder) and a working Add a folder button.
     # Before, a leftover second rules box threw on every open and the folder button never got its handler.

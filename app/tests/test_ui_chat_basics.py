@@ -19,8 +19,8 @@ def test_the_composer_buttons_and_chips_use_plain_words(page):
     assert "Incognito" in got["#incogBtn"][1] and "files" in got["#attBtn"][1]
     page.evaluate("() => { S.draft.incognito = false; S.mode = 'code'; syncMode?.(); newThread(); }")
     page.wait_for_selector("#aPill")
-    assert page.evaluate("() => document.querySelector('#aPill').textContent.trim()") == "Asks before changes"
-    for mode, word in (("edits", "Edits files freely"), ("auto", "Works on its own"), ("ask", "Asks before changes")):
+    assert page.evaluate("() => document.querySelector('#aPill').textContent.trim()") == "Asks before risky steps"
+    for mode, word in (("edits", "Edits files freely"), ("auto", "Works on its own"), ("ask", "Asks before risky steps")):
         page.evaluate("m => { setMode(m); renderBar(); }", mode)
         assert page.evaluate("() => document.querySelector('#aPill').textContent.trim()") == word
     page.click("#aPill")

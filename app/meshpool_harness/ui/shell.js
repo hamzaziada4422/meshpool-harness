@@ -145,7 +145,7 @@ function globalKeys(e) {
 }
 
 /* ================================== data loads ================================== */
-async function loadSettings() { S.settings = await api("/api/settings"); const k = $("#kdot"); if (k) k.className = "kdot" + (S.settings.ready ? " ok" : ""); }
+async function loadSettings() { S.settings = await api("/api/settings"); accessWords(); const k = $("#kdot"); if (k) k.className = "kdot" + (S.settings.ready ? " ok" : ""); }
 async function loadModels(refresh) {
   try { S.models = await api("/api/models" + (refresh ? "?refresh=1" : "")); } catch (e) { S.models = {models: [], favorites: [], default: "", error: e.message}; }
   if (!S.draft.model) S.draft.model = S.models.default;

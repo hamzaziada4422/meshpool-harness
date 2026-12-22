@@ -89,3 +89,32 @@ def test_a_reload_stays_in_the_chat_being_read_while_another_waits(page, app):  
     assert _booted(page) == waiting
     _api(app, f"/api/agent/{waiting}/stop", {})
     assert page.errors == [], page.errors
+
+
+def test_the_access_words_say_what_the_code_does(page, app):  # noqa: F811
+    """"Asks before changes" stood next to a chat that writes files without a question (the default since 0.0.18: only
+    deletes, installs, the internet and other folders ask). It is true only with "Before every command and change"."""
+    pill = "() => { S.mode = 'code'; syncMode(); newThread(); setMode('ask'); renderBar(); const b = document.querySelector('#aPill'); return [b.textContent.trim(), b.dataset.tip, MODES.ask[1]]; }"
+    name, tip, desc = page.evaluate(pill)
+    assert name == "Asks before risky steps" and "change" not in tip.lower(), (name, tip)
+    assert "deletes" in tip and "installs" in tip and "deletes" in desc and "internet" in desc, (tip, desc)
+    try:
+        _api(app, "/api/settings", {"values": {"MH_SANDBOX_AUTO": "0"}})
+        page.evaluate("loadSettings()")
+        name, tip, desc = page.evaluate(pill)
+        assert name == "Asks before changes" and "every" in tip and "every" in desc, (name, tip, desc)
+    finally:
+        _api(app, "/api/settings", {"values": {"MH_SANDBOX_AUTO": "1"}})
+    page.evaluate("loadSettings()")
+    assert page.evaluate(pill)[0] == "Asks before risky steps"
+    assert page.errors == [], page.errors
+
+
+def test_the_access_words_are_there_in_both_languages():
+    import json
+    from pathlib import Path
+    d = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui" / "strings"
+    en, ar = (json.loads((d / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "ar"))
+    for k in ("ask", "ask_all", "edits", "auto", "skip", "bypass"):
+        for part in ("", "_tip", "_desc"):
+            assert en[f"access.{k}{part}"] and ar[f"access.{k}{part}"] != en[f"access.{k}{part}"], k + part

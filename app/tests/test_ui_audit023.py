@@ -118,7 +118,7 @@ def test_full_access_says_what_it_allows(page):
     assert _tip(page).startswith("Works on its own: keeps going"), "no tooltip"
     assert page.evaluate("() => document.querySelector('.tip.on').getBoundingClientRect().height") < 60   # two lines at most
     page.evaluate("() => { setMode('ask'); renderBar(); }")
-    assert page.evaluate("() => document.querySelector('#aPill').dataset.tip").startswith("Asks before changes: checks with you")
+    assert page.evaluate("() => document.querySelector('#aPill').dataset.tip").startswith("Asks before risky steps: checks with you")
 
 
 # ---------------------------------------------------------------------------------------------------------------- N6

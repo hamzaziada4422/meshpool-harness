@@ -4,9 +4,20 @@
 "use strict";
 
 // The three things a chat may do without asking. The keys are what the server stores; the words are for people.
-const MODE_NAME = {ask: "Asks before changes", edits: "Edits files freely", auto: "Works on its own", skip: "Skip permissions", bypass: "Bypass permissions"};
+const ACCESS = ["ask", "edits", "auto", "skip", "bypass"];
+const MODE_NAME = Object.fromEntries(ACCESS.map(k => [k, T("access." + k)]));
 // U5: one line on what each level lets the agent do without asking (MODES in app.js has the full sentences)
-const MODE_TIP = {ask: "Asks before changes: checks with you before it deletes, installs or leaves the folder", edits: "Edits files freely: changes files here without asking; other risky steps still ask", auto: "Works on its own: keeps going until done. Asks before a delete it can't undo or if a rule says to.", skip: "Skip permissions: dangerous. Never asks, except before deleting databases and other real destruction.", bypass: "Bypass permissions: extremely dangerous. Never asks anything, not even before real destruction."};
+const MODE_TIP = Object.fromEntries(ACCESS.map(k => [k, `${T("access." + k)}: ${T(`access.${k}_tip`)}`]));
+// "ask" has two meanings, set in Settings, Permissions: ask before risky steps (files in the chat's folder are written
+// without a question, core.py _permit), or before every command and change (MH_SANDBOX_AUTO=0). The words follow it.
+function accessWords() {
+  const all = ["0", "off", "false", "no"].includes(String(get0("MH_SANDBOX_AUTO") ?? "1").toLowerCase()), set = (k, name, tip, desc) => { MODE_NAME[k] = name; MODE_TIP[k] = `${name}: ${tip}`; MODES[k] = [name, desc]; };
+  const id = all ? "access.ask_all" : "access.ask";
+  set("ask", T(id), T(id + "_tip"), T(id + "_desc"));
+  if (prof().plain_permission_labels) for (const k of [all ? "ask" : "ask_risky", "edits", "auto"]) {
+    const tip = T(`composer.teams_mode_${k}_tip`); set(k === "ask_risky" ? "ask" : k, T("composer.teams_mode_" + k), tip, tip);
+  }
+}
 
 /* ---------- product profile: MH_PROFILE=teams (server product.py, /api/settings "profile"). The developer profile
    changes nothing here. Teams: no Code tab, no agent picker (Auto), Fast or Best, plain permission words. ---------- */
@@ -19,13 +30,7 @@ function applyProfile() {
     const b = $("#modeCode"); if (b) b.style.display = "none";
     if (S.mode === "code") { S.mode = "chat"; store("appmode", "chat"); syncMode(); }
   }
-  if (p.plain_permission_labels) {
-    for (const k of ["ask", "edits", "auto"]) {
-      const name = T("composer.teams_mode_" + k), tip = T("composer.teams_mode_" + k + "_tip");
-      MODE_NAME[k] = name; MODE_TIP[k] = `${name}: ${tip}`;
-      if (typeof MODES === "object" && MODES[k]) MODES[k] = [name, tip];
-    }
-  }
+  accessWords();
   if (p.hide_agent_picker && !S.cur && S.draft) S.draft.harness = "meshpool-auto";
 }
 // the Code tab stays shut in a profile without it, whatever asks for it (a shortcut, an old saved mode)

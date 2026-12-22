@@ -55,7 +55,7 @@ def test_a_long_name_of_your_own_does_not_widen_the_page(page):  # noqa: F811
 def test_the_access_mode_says_what_it_means_under_the_dropdown(page):  # noqa: F811
     _open(page, "caps")
     opts = page.eval_on_selector_all("#capMode option", "os => os.map(o => o.textContent)")
-    assert opts[0] == "Asks before changes" and all(len(o) < 40 for o in opts), opts
+    assert opts[0] == "Asks before risky steps" and all(len(o) < 40 for o in opts), opts
     assert page.inner_text("#capModeD").startswith("Works in your folder.")
     page.route(re.compile(r"/api/settings$"), lambda route, request: route.fulfill(status=200, content_type="application/json", body="{}")
                if request.method == "POST" else route.continue_())
