@@ -32,9 +32,10 @@ ARROWS = {"upArrow": (0, -1), "downArrow": (0, 1), "leftArrow": (-1, 0), "rightA
           "curvedRightArrow": (1, 0), "curvedLeftArrow": (-1, 0), "curvedUpArrow": (0, -1),
           "curvedDownArrow": (0, 1), "bentUpArrow": (0, -1), "triangle": (0, -1), "chevron": (1, 0),
           "homePlate": (1, 0), "flowChartMerge": (0, 1), "flowChartExtract": (0, -1)}
-EMPTY_SLACK = 0.07                 # share of the body: a library layout may leave this much more empty (0.0.50:
+EMPTY_SLACK = 0.12                 # share of the body: a library layout may leave this much more empty (0.0.50:
                                    # the native process now fills its panels, and 3% sent every library process
-                                   # layout back; EMPTY_MAX still caps any empty block at 12%)
+                                   # layout back; 0.0.52: native pages now use the whole body, so a layout from the
+                                   # user's own library is held to EMPTY_MAX, 12%, not to a page with no gap)
 DATA_GRID_EMPTY = 0.20             # 0.0.34: rules.yaml whitespace.max_empty_share, the P20 limit
 EMPTY_MAX = 0.12                   # 0.0.34: and never a block over this share, whatever the native slide leaves
 SIZE_SLACK = 0.6                   # points

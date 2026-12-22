@@ -660,6 +660,9 @@ def _stat_icons(items) -> list | None:
     return AI.pick([(it.get("icon"), it.get("label"), "") for it in items])
 
 
+ONE_FIGURE = 96        # pt: a figure that is the whole page
+
+
 def p_stats(ctx, sl, n, part, box, look, i, s, card):
     """Figures as tiles sized to their content (at most STAT_GROW taller), figures aligned across a row; with
     "style": "ring" or "progress" (every figure a share), KPI rings or progress bars."""
@@ -684,6 +687,17 @@ def p_stats(ctx, sl, n, part, box, look, i, s, card):
     if len(raw) > 6:
         _note(s, f"part {i}: {len(raw) - 6} figures left out: " + "; ".join(_txt(v) for v in raw[6:]))
     items = raw[:6]
+    if len(items) == 1 and part.get("_alone") and h >= 2.4:   # one figure is the page: it is drawn as large as one
+        it = items[0]
+        val = [{"text": _plain(it.get("value", "")), "size": ONE_FIGURE, "bold": True, "heading": True, "numbers": False,
+                "color": TC.ACCENT_1, "line_spacing": 1.0, "prov": it.get("prov")}]
+        rest = [dict(b, size=b.get("size", R.bump(12)) + 10) for b in _stat_rest(it, R.bump(12))]
+        need = R._need(val, w) + R._need(rest, w)
+        if need <= 0.9 * h and R._need_w(val[0]["text"], ONE_FIGURE, True) <= 0.9 * w:
+            field = R._fill(sl, x, y, w, h, TC.BACKGROUND_2, f"ov_role_numeral_Stat{i}_1")   # a field the size of the
+            R._fill(sl, x, y, 0.07, h, TC.ACCENT_1, f"ov_StatRule{i}_1")                    # page holds it
+            _in_shape(field, val + rest, ctx, n, (0.6, 0.2, 0.4, 0.2), MSO_ANCHOR.MIDDLE)
+            return
     boxed = False                                         # figures as type, hairlines between them: no tiles
     P = stats_plan(items, w, boxed, h, up=int(part.get("_bump") or 0))
     cols, rows, gap, pad = P["cols"], P["rows"], P["gap"], P["pad"]
@@ -1027,7 +1041,91 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
                    fill=TC.ACCENT_1, line=TC.BACKGROUND_1, weight=1.5)
 
 
+ROW_GAP = 0.16         # between the rows of a page of steps
+
+
+def step_rows_plan(units, w, h, foot=True) -> dict | None:
+    """How a few short steps fill a page as rows: {size, head, rh, lw, fw, cols}, or None when their words need columns.
+    Each row is a dark block (number, timing, name) and a light band with what happens, so two or three steps of a line
+    each use the whole body in large type. They used to stand in a strip across the middle with half a page blank."""
+    k = len(units)
+    if not 1 < k <= 6:
+        return None
+    rh = (h - ROW_GAP * (k - 1)) / k
+    figs = any(u.get("figure") for u in units)
+    feet = foot and any(u.get("foot") for u in units)
+    lw = R.span24(0, 7)[1]
+    fw = (2.6 if figs else 0.0)
+    ow = 2.7 if feet else 0.0
+    tw = w - lw - fw - ow - 0.6
+    nb = {len(u["bullets"]) for u in units}
+    many = max(nb)
+    cols = many if 2 <= many <= 3 and max(R._need_w(_txt(b), 14) for u in units for b in u["bullets"]) \
+        <= 2 * (tw / many - 0.3) else 1                    # points of a line each stand side by side, level down the page
+    for z in (22, 20, 18, 16, 14):
+        head = min(z + 4, 24) if z > 14 else 16
+        if any(R._need([{"text": u["when"] or "0", "size": max(12, z - 6), "bold": True},
+                        {"text": u["head"], "size": head, "bold": True}], lw - 0.5) > rh - 0.24
+               or any(R._need_w(wd, head, True) > lw - 0.55 for wd in u["head"].split()) for u in units):
+            continue
+        need = max((R._need(_row_points(u, z), tw) if cols == 1 else
+                    max(R._need([{"text": _txt(b), "size": z}], tw / cols - 0.3) for b in u["bullets"]) if u["bullets"] else 0)
+                   for u in units)
+        if need > 0.74 * rh or feet and max(R._need([{"text": u.get("foot") or "", "size": min(z, 16)}], ow - 0.2)
+                                            for u in units) > rh - 0.2:
+            continue
+        if figs and any(R._need_w(u["figure"]["value"], z + 10, True) > fw - 0.2 for u in units if u.get("figure")):
+            continue
+        return {"size": z, "head": head, "rh": rh, "lw": lw, "fw": fw, "ow": ow, "tw": tw, "cols": cols}
+    return None
+
+
+def _row_points(u, z):
+    return [{"text": _txt(b), "size": z, "bullet": len(u["bullets"]) > 1, "space_before": 6 if q else 0,
+             "color": TC.TEXT_1, "prov": b.get("prov") or u.get("prov")} for q, b in enumerate(u["bullets"])]
+
+
+def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step"):
+    x, y, w, _h = box
+    z, rh, lw, cols = plan["size"], plan["rh"], plan["lw"], plan["cols"]
+    for j, u in enumerate(units):
+        cy = y + j * (rh + ROW_GAP)
+        band = R._fill(sl, x + lw, cy, w - lw, rh, TC.BACKGROUND_2, f"ov_{name}Band{j + 1}")
+        block = _shape(sl, MSO_SHAPE.RECTANGLE, x, cy, lw, rh, f"ov_{name}{j + 1}",
+                       fill=TC.ACCENT_1 if hl == j else TC.TEXT_2)
+        num = f"{j + 1:02d}" + (f"  |  {u['when']}" if u.get("when") else "")
+        _in_shape(block, [{"text": num, "size": max(12, z - 6), "bold": True, "numbers": False, "color": TC.BACKGROUND_1},
+                          {"text": u["head"], "size": plan["head"], "bold": True, "numbers": False, "heading": True,
+                           "color": TC.BACKGROUND_1, "prov": u.get("prov"), "space_before": 3}], ctx, n,
+                  (0.24, 0.08, 0.2, 0.08), MSO_ANCHOR.MIDDLE)
+        tx = x + lw + 0.3
+        fg = u.get("figure")
+        if fg:
+            R._write(R._box(sl, tx, cy, plan["fw"], rh, f"ov_role_numeral_{name}Figure{j + 1}", MSO_ANCHOR.MIDDLE),
+                     [{"text": fg["value"], "size": z + 10, "bold": True, "numbers": False, "color": TC.ACCENT_1,
+                       "prov": fg.get("prov")}] + ([{"text": fg["label"], "size": 12, "numbers": False}] if fg.get("label") else []),
+                     ctx, n)
+        tx += plan["fw"]
+        if u["bullets"] and cols == 1:                     # the words in the band itself: one object to edit
+            _in_shape(band, _row_points(u, z), ctx, n, (tx - x - lw, 0.06, w - (tx - x) - plan["tw"], 0.06), MSO_ANCHOR.MIDDLE)
+        for q, b in enumerate(u["bullets"] if cols > 1 else []):
+            cw = plan["tw"] / cols
+            R._write(R._box(sl, tx + q * cw, cy, cw - 0.3, rh, f"ov_{name}Point{j + 1}_{q + 1}", MSO_ANCHOR.MIDDLE),
+                     [{"text": _txt(b), "size": z, "color": TC.TEXT_1, "prov": b.get("prov") or u.get("prov")}], ctx, n)
+        if u.get("foot"):
+            R._write(R._box(sl, x + w - plan["ow"], cy, plan["ow"] - 0.2, rh, f"When{j + 1}", MSO_ANCHOR.MIDDLE),
+                     [{"text": u["foot"], "size": min(z, 16), "bold": True, "numbers": False, "color": TC.TEXT_2}], ctx, n)
+
+
 PHASE_H = 0.8          # the chevron row of a phases page (at least)
+
+
+def _phases_h(units, w, h) -> float:
+    """The height phases as chevrons over open columns would use at their largest type."""
+    tw = w / len(units) - 0.45
+    need = max(R._need([{"text": _txt(b), "size": R.bump(12) + 4, "bullet": True, "space_before": 8} for b in u["bullets"]], tw)
+               if u["bullets"] else 0 for u in units)
+    return PHASE_H * 1.6 + 0.2 + need + (1.4 if any(u.get("figure") for u in units) else 0)
 
 
 def draw_phases(ctx, sl, n, s, units, box, hl=None, name="Phase"):
@@ -1037,6 +1135,9 @@ def draw_phases(ctx, sl, n, s, units, box, hl=None, name="Phase"):
     cards, so the two never read as one template. The type steps up while every column fits."""
     x, y, w, h = box
     k = len(units)
+    rows = step_rows_plan(units, w, h) if w >= 0.75 * (R.RIGHT - R.LEFT) else None
+    if rows and _phases_h(units, w, h) < (1 - SP.FILL_GAP) * h:
+        return draw_step_rows(ctx, sl, n, units, box, rows, hl, name)
     d = 0.22                                           # the chevron's point
     sw = (w + (k - 1) * (d - 0.04)) / k
     cols = []
@@ -1049,7 +1150,7 @@ def draw_phases(ctx, sl, n, s, units, box, hl=None, name="Phase"):
         when = u.get("when")
         return [{"text": f"{j + 1:02d}" + (f"  |  {when}" if when else ""), "size": R.bump(11) + z, "bold": True,
                  "numbers": False, "color": TC.BACKGROUND_1},
-                {"text": u["head"], "size": R.bump(14) + z, "bold": True, "numbers": False, "color": TC.BACKGROUND_1,
+                {"text": u["head"], "size": R.bump(14) + (4 if z > 1 else z), "bold": True, "numbers": False, "color": TC.BACKGROUND_1,
                  "prov": u.get("prov"), "space_before": 1}]
 
     def fig_bl(u, z):
@@ -1066,7 +1167,13 @@ def draw_phases(ctx, sl, n, s, units, box, hl=None, name="Phase"):
                  "space_before": 8 if q else 0, "color": TC.TEXT_1, "prov": b.get("prov")}
                 for q, b in enumerate(u["bullets"])]
     figs = any(u.get("figure") for u in units)
-    ch = max(PHASE_H, max(R._need(chev_bl(j, u, 1), cols[j][2]) for j, u in enumerate(units)) + 0.2)
+    cz = 1
+    few = not figs and max(R._need(pts_bl(u, 4), cols[j][2]) for j, u in enumerate(units)) <= 0.42 * h
+    if few and all(R._need_w(wd, R.bump(14) + 4, True) <= cols[j][2] for j, u in enumerate(units)
+                   for wd in u["head"].split()):
+        cz = next((q for q in (4, 3, 2) if all(   # a line or two per step: the steps themselves read large
+            R._need_w(chev_bl(j, u, q)[0]["text"], R.bump(11) + q, True) <= 0.98 * (cols[j][2] - 2 * d * (j > 0)) for j, u in enumerate(units))), 1)
+    ch = max(PHASE_H * (1.6 if cz > 1 else 1), max(R._need(chev_bl(j, u, cz), cols[j][2]) for j, u in enumerate(units)) + 0.2)
 
     def plan(z):
         fv = max((R._need(fig_bl(u, z)[0], cols[j][2]) + 0.04 for j, u in enumerate(units) if u.get("figure")),
@@ -1076,7 +1183,7 @@ def draw_phases(ctx, sl, n, s, units, box, hl=None, name="Phase"):
         ph = max(R._need(pts_bl(u, z), cols[j][2]) for j, u in enumerate(units))
         return fv, fl, ph
     room = h - ch - 0.2
-    z = next((z for z in (4, 3, 2, 1) if sum(plan(z)) + (0.5 if figs else 0) <= 0.7 * room), 0)
+    z = next((z for z in ((6, 5) if few else ()) + (4, 3, 2, 1) if sum(plan(z)) + (0.5 if figs else 0) <= 0.7 * room), 0)
     fv, fl, ph = plan(z)
     band = fv + fl + 0.4 if figs else 0.0
     spare = max(0.0, room - band - ph - 0.3)
@@ -1087,7 +1194,7 @@ def draw_phases(ctx, sl, n, s, units, box, hl=None, name="Phase"):
         shp = _shape(sl, kind, cols[j][0], y, sw, ch, f"ov_{name}{j + 1}",
                      fill=TC.ACCENT_1 if hl == j else TC.TEXT_2)
         shp.adjustments[0] = min(1.0, d / min(sw, ch))
-        cb = _fit_trim(chev_bl(j, u, 1), cols[j][2], ch - 0.12, s, f"phase {j + 1}", ctx, n)
+        cb = _fit_trim(chev_bl(j, u, cz), cols[j][2], ch - 0.12, s, f"phase {j + 1}", ctx, n)
         _in_shape(shp, cb, ctx, n, (cols[j][1] - cols[j][0], 0.06, d + 0.08, 0.06), MSO_ANCHOR.MIDDLE)
     by = y + ch + 0.2
     if figs:
@@ -1160,6 +1267,15 @@ def p_process(ctx, sl, n, part, box, look, i, s, card):
         if cards is not None:
             cards.append(n)
         return draw_pillars(ctx, sl, n, s, units, box, steps=True, hl=hl, name=f"Step{i}_")
+    if k == 1 and part.get("_alone") and need(24) <= 0.6 * h:   # one step alone is a statement, not a list of one
+        ph = h
+        panel = R._fill(sl, x, y, w, ph, TC.BACKGROUND_2, f"ov_Step{i}_1")
+        R._fill(sl, x, y, 0.07, ph, TC.ACCENT_1, f"ov_StepRule{i}_1")
+        bl = [{"text": _txt(steps[0].get("title")), "size": R.bump(12) + 24, "bold": True, "numbers": False,
+               "heading": True, "color": TC.TEXT_1, "prov": steps[0].get("prov")}]
+        if steps[0].get("text"):
+            bl.append({"text": _txt(steps[0]["text"]), "size": R.bump(11) + 11, "space_before": 10, "prov": steps[0].get("prov")})
+        return _in_shape(panel, bl, ctx, n, (0.4, 0.2, 0.4, 0.2), MSO_ANCHOR.MIDDLE)
     bump = next((z for z in (3, 2, 1) if need(z) <= 0.55 * h), 0)     # one type size for every step
     ch = min(h, max(1.1, need(bump) + 0.5))               # chevrons as tall as their text needs
     # chevrons only where they fill the region: in a tall region they left most of it empty (forge-kb eval, P20 on
@@ -1379,6 +1495,8 @@ def _roadmap(ctx, sl, n, ms, hl, x, y, w, h, i, s):
     label in bold and what happens then, left-aligned, thin rules between the columns down to the foot. No boxes
     and no centred text."""
     k = max(1, len(ms))
+    if k >= 4 and h >= 3.0 and not any(m.get("text") or m.get("bullets") for m in ms):
+        return _dates_both_sides(ctx, sl, n, ms, hl, x, y, w, h, i, s)
     gap = 0.25
     cw = (w - gap * (k - 1)) / k
     dz = R.bump(14)
@@ -1431,6 +1549,37 @@ def _roadmap(ctx, sl, n, ms, hl, x, y, w, h, i, s):
         if j:                                             # a thin rule between the columns
             _vline(sl, cx - gap / 2, itop if icons else top, rule_h + (top - itop if icons else 0), TC.ACCENT_5,
                    0.5, f"ov_RoadRule{i}_{j}")
+
+
+def _dates_both_sides(ctx, sl, n, ms, hl, x, y, w, h, i, s):
+    """A roadmap of dates and names alone: the milestones stand above and below the band in turn, each with a stem to
+    its mark. Every name has room for two columns, so it is set large, and the page is used on both sides of the band
+    (all under it, seven names filled a fifth of the page)."""
+    k = len(ms)
+    pitch = w / (k + 1)                                   # each name starts at its mark and runs over the next one
+    cw = 2 * pitch - 0.25
+
+    def blocks(m, z):
+        return [{"text": _txt(m.get("date")), "size": R.bump(12) + z, "bold": True, "numbers": False,
+                 "color": TC.ACCENT_1},
+                {"text": _txt(m.get("label") or m.get("title")), "size": R.bump(14) + z, "bold": True, "numbers": False,
+                 "space_before": 2, "prov": m.get("prov")}]
+    stem = 0.75
+    side = min(h / 2 - 0.2, 1.9)
+    z = next((z for z in (6, 4, 2) if max(R._need(blocks(m, z), cw - 0.15) for m in ms) <= side - stem), 0)
+    th = max(R._need(blocks(m, z), cw - 0.15) for m in ms) + 0.06
+    yb = y + stem + th                                    # the band
+    R._fill(sl, x, yb, w, 0.05, TC.ACCENT_1, f"ov_RoadBand{i}")
+    for j, m in enumerate(ms):
+        cx, up, on = x + j * pitch, j % 2 == 0, hl == j
+        reach = stem + th
+        _vline(sl, cx + 0.12, yb - reach if up else yb + 0.05, reach, TC.ACCENT_5, 0.75, f"ov_RoadStem{i}_{j + 1}")
+        dd = 0.3 if on else 0.24
+        _shape(sl, MSO_SHAPE.DIAMOND, cx + 0.12 - dd / 2, yb + 0.025 - dd / 2, dd, dd, f"ov_RoadMark{i}_{j + 1}",
+               fill=TC.TEXT_2 if on else TC.ACCENT_1, line=TC.BACKGROUND_1, weight=1.0)
+        bl = _fit_trim(blocks(m, z), cw - 0.15, th, s, f"milestone {j + 1} of part {i}", ctx, n)
+        R._write(R._box(sl, cx + 0.22, yb - reach if up else yb + 0.05 + stem, cw - 0.15, th, f"ov_RoadText{i}_{j + 1}",
+                        MSO_ANCHOR.TOP if up else MSO_ANCHOR.BOTTOM), bl, ctx, n)
 
 
 def _axis(v):
@@ -2505,6 +2654,9 @@ def matrix_as_table(p: dict) -> dict:
             **({"prov": p["prov"]} if p.get("prov") else {})}
 
 
+ROW_FILL = 0.75        # of the body's height a row of short columns takes
+
+
 def a_grid(ctx, s, sl, n):
     if _pillars_page(ctx, s, sl, n):
         return
@@ -2564,11 +2716,20 @@ def a_grid(ctx, s, sl, n):
     tint = conclusion_index(placed) if HS.consulting() else None
     if len({round(b[1], 2) for _j, b, _p in placed}) == 1 and len(placed) >= 2:
         placed = [(j, b, dict(p, _row=True)) for j, b, p in placed]   # parts side by side in one row
+        tall, body = max(b[3] for _j, b, _p in placed), bottom - R.BODY_Y
+        if tall < 0.5 * body and not any(p.get("type") in FLEX + ("table",) for _j, _b, p in placed):   # a few words
+            placed = [(j, (b[0], b[1], b[2], ROW_FILL * body), dict(p, _spread=True, _bump=4) if p.get("type") == "text"
+                       else p) for j, b, p in placed]    # each:
+        # the columns take most of the body, their points spread over it, instead of ending in its upper third
     if HS.consulting():
         placed = head_icons(placed)                      # 0.0.42: columns of an argument marked by meaning
     for j, box, p in placed:
         if j == tint:                                    # 0.0.42: the closing panel of an argument, tinted
             box = _tint(sl, box, j + 1)
+        if len(placed) == 1:                             # the page's only part: few words may read larger
+            p = dict(p, _alone=True)
+            if p.get("type") == "stats" and not bar and not impacts and len(_stat_items(p)) == 1:
+                box = (box[0], box[1], box[2], bottom - box[1])
         render_part(ctx, sl, n, p, box, look, j + 1, s)
     ends = [b[1] + b[3] for _, b, _p in placed]
     y = (max(ends) if ends else R.BODY_Y) + SP.GAP_BLOCK

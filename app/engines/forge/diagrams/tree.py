@@ -206,6 +206,7 @@ def _note_dropped(ctx, n, s, dropped, what):
 # ------------------------------------------------------------------ issue tree
 
 IT_MAX_LEAVES = 12
+IT_MAX_BOX = 1.45       # inches: the tallest a leaf's box grows to fill the page
 IT_MAX_DEPTH = 3
 IT_MIN_PITCH = 0.32           # a one-line box at the floor: 0.2 in of text, 0.06 margins, 0.05 between boxes
 
@@ -285,13 +286,13 @@ def p_issue_tree(ctx, sl, n, part, box, look, i, s, card):
     gy = max(0.05, min(0.2, 0.15 * h / L))
     pitch = h / L
     bh = pitch - gy
-    if bh > 1.0:
-        bh, pitch = 1.0, 1.0 + 0.2
+    if bh > IT_MAX_BOX:
+        bh, pitch = IT_MAX_BOX, IT_MAX_BOX + 0.2
     total = L * pitch - (pitch - bh)
     oy = y + (h - total) * 0.4
     # columns: natural width of the widest box in each, scaled to the room, then the room that is left goes to the gaps
-    size0 = R.bump(12)
-    marg = (0.09, 0.03, 0.09, 0.03)
+    size0 = R.bump(12) + (4 if bh >= 0.9 else 2 if bh >= 0.65 else 0)   # a tree of few leaves reads larger
+    marg = (0.12, 0.03, 0.12, 0.03)
     nat, mins = [], []
     for c in range(ncol):
         col = [nd for nd in nodes if nd.depth == c]
@@ -344,14 +345,12 @@ def p_issue_tree(ctx, sl, n, part, box, look, i, s, card):
             fill, fg, sfg = TC.TEXT_2, TC.BACKGROUND_1, TC.BACKGROUND_1
         else:
             fill, fg, sfg = surf, TC.TEXT_1, TC.TEXT_2
-        hh = bh                                           # a parent may grow over the rows of its own leaves
-        if nd.kids:
-            rows_ = [lf.row for lf in _leaves_of(nd)]
-            ext = (max(rows_) - min(rows_)) * pitch + bh
-            want = need(node_blocks(nd.label, nd.sub, size, one, None, None, None),
-                        cw[nd.depth] - marg[0] - marg[2]) + marg[1] + marg[3]
-            hh = min(ext, max(bh, want))
-        draw_box(ctx, sl, n, s, MSO_SHAPE.RECTANGLE, colx[nd.depth], cy(nd) - hh / 2, cw[nd.depth], hh,
+        top, hh = cy(nd) - bh / 2, bh
+        if nd.kids:                                       # a parent stands as tall as its own leaves, so every column
+            rows_ = [lf.row for lf in _leaves_of(nd)]     # starts and ends level (small boxes centred on their
+            top = oy + min(rows_) * pitch                 # children started and ended at six different heights)
+            hh = (max(rows_) - min(rows_)) * pitch + bh
+        draw_box(ctx, sl, n, s, MSO_SHAPE.RECTANGLE, colx[nd.depth], top, cw[nd.depth], hh,
                  f"ov_ITNode{i}_{k + 1}", nd.label, nd.sub, size, one, f"{nd.label!r} in part {i}", fill, fg, sfg,
                  margins=marg, prov=nd.prov)
 
@@ -362,6 +361,7 @@ register("issue_tree", p_issue_tree, ("branches",), _it_check, min_h=3.0, archet
 # ------------------------------------------------------------------ org chart
 
 OC_MAX_CHILDREN = 16
+OC_COLUMN = 0.14        # inches of the light column showing round the boxes of a team
 OC_MAX_ROW = 8
 
 
@@ -437,7 +437,7 @@ def p_org_chart(ctx, sl, n, part, box, look, i, s, card):
     nrows = math.ceil(k / per)
     per = math.ceil(k / nrows)
     rail = 0.22 if nrows > 1 else 0.0
-    bw = min(2.8, (w - 2 * rail - (per - 1) * gx) / per)
+    bw = min(3.6 if nrows == 1 else 2.8, (w - 2 * rail - (per - 1) * gx) / per)
     rows = [kids[r * per:(r + 1) * per] for r in range(nrows)]
     gk_cap = max((len(c.kids) for c in kids), default=0)
     rw = min(w, max(1.8, min(3.2, max(R._need_w(root.label, size0, True), R._need_w(root.sub, size0)) + 0.3)))
@@ -449,7 +449,7 @@ def p_org_chart(ctx, sl, n, part, box, look, i, s, card):
                       if any(c.kids for c in rw_) and sk else 0.0) for rw_ in rows]
         return r0, cr, gh, v, band, r0 + v + sum(band) + (nrows - 1) * v
 
-    ts = (1.5, 1.4, 1.3, 1.2, 1.1, 1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.0)
+    ts = (2.0, 1.8, 1.6, 1.5, 1.4, 1.3, 1.2, 1.1, 1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.0)
     sk = gk_cap
     while True:
         t = next((t for t in ts if plan(t, sk)[5] <= h), None)
@@ -519,6 +519,10 @@ def p_org_chart(ctx, sl, n, part, box, look, i, s, card):
             for cxx in cxs[r]:
                 P._vline(sl, cxx, bus[r], top_r[r] - bus[r], LINK, LINK_PT, nm_("Drop"))
     ind = 0.2 if bw >= 1.7 else 0.16
+    if nrows == 1 and gks and k > 1:                      # teams of different sizes under one row of heads: a light
+        for j in range(k):                                # column under every head, all ending level
+            R._fill(sl, rowleft + j * (bw + gx), top_r[0] + cr, bw, h + y - top_r[0] - cr, TC.BACKGROUND_2,
+                    f"ov_OCColumn{i}_{j + 1}")
     for r, rw_ in enumerate(rows):
         for j, c in enumerate(rw_):
             if not c.kids:

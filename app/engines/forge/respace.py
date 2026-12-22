@@ -1,0 +1,273 @@
+"""The last word on where the space of a page goes: rows closed up, then opened to the foot of the body (docs: spacing.md).
+
+Each layout sizes its own blocks, and the room its words leave ended up in one place: a takeaway an inch under its table,
+or a third of the page blank under a short list. This pass reads the drawn page as rows (everything that shares a height
+is one row), brings loose rows together and then shares the room that is left: exhibits, tables and panels grow taller,
+words go up in size as one set, and the gaps between rows open evenly, never past SP.GAP_MAX. Widths, order and words stay.
+"""
+from __future__ import annotations
+
+from pptx.util import Inches, Pt
+
+from . import settle as ST
+from . import spacing as SP
+from .whitespace import _CHROME, _visible_fill, _visible_line
+
+LOOSE = 0.60          # a gap between rows wider than this closes to GAP_ROW
+GAP_ROW = 0.45
+FOOT_AIR = 0.12       # inches left between the last row and the foot of the body
+GROW = 1.7            # the most a row of panels, tables or drawings may grow
+TABLE_ROW = 0.66      # inches: past this a table's rows read as separate lines
+SIZES = (1.6, 1.5, 1.4, 1.3, 1.2, 1.1)
+TEXT_MAX = 22         # points running text may be raised to; under NUMERAL_PT
+
+
+def _in(v) -> float:
+    return (v or 0) / 914400
+
+
+class _Item:
+    __slots__ = ("sh", "kind", "x", "y", "w", "h", "a", "b", "anchor")
+
+    def __init__(self, sh):
+        self.sh = sh
+        self.x, self.y, self.w, self.h = _in(sh.left), _in(sh.top), _in(sh.width), _in(sh.height)
+        self.anchor = "t"
+        self.a, self.b = self.y, self.y + self.h
+        name = sh.name or ""
+        if getattr(sh, "has_table", False) and sh.has_table:
+            self.kind = "table"
+            self.b = self.y + min(self.h, ST._table_h(sh)) if ST._table_h(sh) else self.b
+        elif getattr(sh, "has_chart", False) and sh.has_chart:
+            self.kind = "chart"
+        elif self.w < 0.03 or self.h < 0.03 or sh.shape_type == 9:
+            self.kind = "line"
+        elif sh.shape_type in (6, 13, 5) or "Icon" in name or (self.w < 0.8 and self.h < 0.8 and not _has_text(sh)):
+            self.kind = "fix"
+        elif sh.shape_type == 1 and _round(sh):
+            self.kind = "fix"
+        elif ST._is_text(sh) and not _visible_fill(sh) and not _visible_line(sh):
+            self.kind = "text"
+            need = min(self.h, ST._need_h(sh)) if _has_text(sh) else 0.0
+            self.anchor = sh.text_frame._txBody.bodyPr.get("anchor") or "t"
+            self.a = self.y + {"ctr": (self.h - need) / 2, "b": self.h - need}.get(self.anchor, 0.0)
+            self.b = self.a + need
+            if not need:
+                self.kind = "empty"
+        elif _visible_fill(sh) or _visible_line(sh):
+            self.kind = "panel"
+        else:
+            self.kind = "empty"
+
+
+def _has_text(sh) -> bool:
+    return bool(getattr(sh, "has_text_frame", False) and sh.has_text_frame and sh.text_frame.text.strip())
+
+
+def _round(sh) -> bool:
+    g = sh._element.find(".//{http://schemas.openxmlformats.org/drawingml/2006/main}prstGeom")
+    return g is not None and g.get("prst") in ("ellipse", "pie", "donut", "blockArc", "arc", "chord", "teardrop")
+
+
+def _items(sl, top) -> list[_Item]:
+    ST._CTX["slide"] = sl
+    out = []
+    for sh in sl.shapes:
+        if sh.is_placeholder or _CHROME.match(sh.name or "") or sh.top is None or _in(sh.top) < top - 0.14:
+            continue
+        out.append(_Item(sh))
+    return out
+
+
+def _rows(items) -> list[list[float]]:
+    """[top, foot] of each row of the page: spans of height with anything but a rule in them, merged where they meet."""
+    rows: list[list[float]] = []
+    for it in sorted((i for i in items if i.kind not in ("line", "empty")), key=lambda i: i.a):
+        if rows and it.a <= rows[-1][1] + 0.03:
+            rows[-1][1] = max(rows[-1][1], it.b)
+        else:
+            rows.append([it.a, it.b])
+    return rows
+
+
+def _mapper(old, new):
+    """y -> y', straight between the matching edges of the old and new rows, and shifted outside them."""
+    pts = [(o, n) for a, b in zip(old, new) for o, n in zip(a, b)]
+
+    def f(y):
+        if y <= pts[0][0]:
+            return y + pts[0][1] - pts[0][0]
+        for (o0, n0), (o1, n1) in zip(pts, pts[1:]):
+            if y <= o1:
+                return n0 + (n1 - n0) * (y - o0) / (o1 - o0) if o1 > o0 else n1
+        return y + pts[-1][1] - pts[-1][0]
+    return f
+
+
+def _place(items, f) -> None:
+    for it in items:
+        sh = it.sh
+        if it.kind == "fix":
+            sh.top = Inches(f(it.y + it.h / 2) - it.h / 2)
+        elif it.kind == "text":
+            a, b = f(it.a), f(it.b)
+            h = max(b - a, it.b - it.a)
+            sh.top, sh.height = Inches(a + {"ctr": (b - a - h) / 2, "b": b - a - h}.get(it.anchor, 0.0)), Inches(h)
+        elif it.kind == "table":
+            y0, y1 = f(it.a), f(it.b)
+            k = (y1 - y0) / max(0.01, it.b - it.a)
+            sh.top = Inches(y0)
+            if k > 1.01:
+                rows = list(sh.table.rows)
+                nat = [max(_in(r.height), (it.b - it.a) / len(rows) * 0.6) for r in rows]
+                grow = (y1 - y0) / sum(nat)
+                for r, h in zip(rows, nat):
+                    r.height = Inches(h * grow)
+                sh.height = Inches(y1 - y0)
+        else:
+            y0, y1 = f(it.y), f(it.y + it.h)
+            sh.top, sh.height = Inches(y0), Inches(max(0.0, y1 - y0))
+
+
+def _overlaid(items, chart) -> bool:
+    """Marks drawn over a chart's own plot (a growth arrow, a value label): the chart keeps its height, so they fit it."""
+    return any(i is not chart and i.kind != "empty" and i.x >= chart.x - 0.1 and i.x + i.w <= chart.x + chart.w + 0.1
+               and i.a > chart.a + 0.02 and i.b < chart.b - 0.02 for i in items)
+
+
+def _limit(items, row) -> float:
+    """How many times its height a row may take."""
+    inside = [i for i in items if i.kind != "empty" and i.a >= row[0] - 0.02 and i.b <= row[1] + 0.02]
+    if any(i.kind == "chart" and _overlaid(items, i) for i in inside):
+        return 1.0
+    lim = 1.0
+    for i in inside:
+        if i.kind == "table":
+            n = max(1, len(i.sh.table.rows))
+            lim = max(lim, min(GROW, TABLE_ROW * n / max(0.1, i.b - i.a)))
+        elif i.kind in ("chart", "panel") and i.h > 0.45:
+            lim = max(lim, GROW)
+        elif i.kind == "line" and i.h > 0.5:
+            lim = max(lim, 1.3)
+    if any(i.kind == "table" for i in inside):
+        lim = min(lim, max(min(GROW, TABLE_ROW * max(1, len(i.sh.table.rows)) / max(0.1, i.b - i.a)) for i in inside if i.kind == "table"))
+    return lim
+
+
+def _raise_type(sl, items, spare: float) -> float:
+    """Set every line of running text on the page larger by one factor, while each still fits its width and the rows it
+    grows fit the spare height. Returns the factor used (1.0: nothing changed)."""
+    texts = [i for i in items if i.kind == "text" or i.kind == "panel" and _has_text(i.sh)]
+    runs = [(i, r) for i in texts for p in i.sh.text_frame.paragraphs for r in p.runs
+            if r.font.size and SP.FOOT_PT < r.font.size.pt < SP.NUMERAL_PT]
+    if not runs or any(i.kind in ("chart", "table") for i in items):
+        return 1.0
+    was = [r.font.size.pt for _i, r in runs]
+    spc = [(p, p.line_spacing) for i in texts for p in i.sh.text_frame.paragraphs if hasattr(p.line_spacing, "pt")]
+    ls = [s.pt for _p, s in spc]
+    base = {id(i): ST._need_h(i.sh) for i in texts}
+    from . import render as R
+    for k in SIZES:
+        if max(was) * k > TEXT_MAX + 0.5:
+            continue
+        for (_i, r), z in zip(runs, was):
+            r.font.size = Pt(round(z * k))
+        for (p, _s), z in zip(spc, ls):
+            p.line_spacing = Pt(round(z * k, 1))
+        ok, more = True, 0.0
+        for i in texts:
+            inner = i.w - _in(i.sh.text_frame.margin_left) - _in(i.sh.text_frame.margin_right) - 0.04
+            z = max((r.font.size.pt for p in i.sh.text_frame.paragraphs for r in p.runs if r.font.size), default=12)
+            if any(R._need_w(w, z, True) > inner for w in i.sh.text_frame.text.split()):
+                ok = False
+            need = ST._need_h(i.sh)
+            if i.kind == "panel" and need > i.h * 1.3:
+                ok = False
+            more = max(more, need - (base[id(i)] if i.kind == "text" else i.h))
+        if ok and more * max(1, len(_rows([i for i in items if i in texts]))) <= spare * 0.8:
+            return k
+    for (_i, r), z in zip(runs, was):
+        r.font.size = Pt(z)
+    for (p, _s), z in zip(spc, ls):
+        p.line_spacing = Pt(z)
+    return 1.0
+
+
+def _spread_rows(items, top, bottom, close=True) -> bool:
+    rows = _rows(items)
+    if not rows:
+        return False
+    foot = bottom - FOOT_AIR
+    gaps = [b[0] - a[1] for a, b in zip(rows, rows[1:])]
+    if close:
+        gaps = [GAP_ROW if g > LOOSE else g for g in gaps]
+    heights = [b - a for a, b in rows]
+    start = min(rows[0][0], top + 0.25)
+    room = foot - start - sum(heights) - sum(gaps)
+    lims = [_limit(items, r) for r in rows]
+    if room > 0.05:
+        can = [h * (k - 1) for h, k in zip(heights, lims)]
+        take = min(1.0, room / sum(can)) if sum(can) > 0.01 else 0.0
+        heights = [h + c * take for h, c in zip(heights, can)]
+        room = foot - start - sum(heights) - sum(gaps)
+    if room > 0.05 and gaps:                               # then the gaps, evenly, each up to the widest that still ties
+        open_ = [max(0.0, SP.GAP_MAX - 0.05 - g) if g > 0.12 else max(0.0, 0.3 - g) for g in gaps]
+        take = min(1.0, room / sum(open_)) if sum(open_) > 0.01 else 0.0
+        gaps = [g + o * take for g, o in zip(gaps, open_)]
+        room = foot - start - sum(heights) - sum(gaps)
+    if room > 0.05:                                        # what no row can use goes above and below the page's block
+        start += min(room * 0.45, 0.6)
+    new, y = [], start
+    for h, g in zip(heights, [*gaps, 0.0]):
+        new.append([y, y + h])
+        y += h + g
+    if all(abs(a - c) < 0.02 and abs(b - d) < 0.02 for (a, b), (c, d) in zip(rows, new)):
+        return False
+    _place(items, _mapper(rows, new))
+    return True
+
+
+def respace(sl, top: float, bottom: float) -> bool:
+    """Compose the drawn body of a slide between `top` and `bottom`; returns whether anything moved."""
+    items = _items(sl, top)
+    rows = _rows(items)
+    if not rows:
+        return False
+    body = bottom - top
+    spare = bottom - rows[-1][1]
+    loose = any(b[0] - a[1] > LOOSE for a, b in zip(rows, rows[1:]))
+    if spare <= 0.1 * body and not loose:
+        return False
+    used = sum(b - a for a, b in rows)
+    if used < 0.6 * body and _raise_type(sl, items, body - used - 0.3 * len(rows)) > 1.0:
+        _make_room(items, rows)
+        items = _items(sl, top)
+    return _spread_rows(items, top, bottom)
+
+
+def _make_room(items, rows) -> None:
+    """After the type went up: each box takes the height its words now need, and what stands under it moves down."""
+    def row_of(i):
+        return next((k for k, (a, b) in enumerate(rows) if i.a <= b + 0.02), len(rows))
+
+    grow, shift = {}, {}
+    for i in items:
+        if i.kind == "text" or i.kind == "panel" and _has_text(i.sh):
+            grow[id(i)] = max(0.0, ST._need_h(i.sh) - (i.b - i.a))
+    order = sorted(items, key=lambda i: i.a)
+    for i in order:
+        shift[id(i)] = max((shift.get(id(j), 0.0) + grow.get(id(j), 0.0) for j in order
+                            if j is not i and j.b <= i.a + 0.02 and j.kind != "empty"
+                            and (row_of(j) < row_of(i) or min(i.x + i.w, j.x + j.w) - max(i.x, j.x) > 0.05)), default=0.0)
+    for i in items:
+        d, g = shift[id(i)], grow.get(id(i), 0.0)
+        if i.kind == "text":
+            i.sh.top, i.sh.height = Inches(i.a + d), Inches(i.b - i.a + g)
+        elif i.kind == "line" and i.h > 0.3 or i.kind == "panel" and not g:
+            foot = max((shift[id(j)] + grow.get(id(j), 0.0) for j in items if j.kind == "text" and j.a >= i.y - 0.05
+                        and j.b <= i.y + i.h + 0.05), default=d)
+            i.sh.top, i.sh.height = Inches(i.y + d), Inches(i.h + max(0.0, foot - d))
+        else:
+            i.sh.top = Inches(i.y + d)
+            if g:
+                i.sh.height = Inches(i.h + g)

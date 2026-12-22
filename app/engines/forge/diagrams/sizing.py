@@ -395,14 +395,17 @@ def p_market_sizing(ctx, sl, n, part, box, look, i, s, card):
                    "align": PP_ALIGN.CENTER}])
 
 
+BAR_AIR = 0.42           # inches between a tier's note and the next bar
+
+
 def _bars(ctx, sl, n, part, box, i, s, ts, vals, shown, fills, focus):
     """Nested bars: one per tier, left-aligned, as long as its value, the value and the tier's name on the bar (beside
     it when the bar is too short to hold them), its share of the tier above and its basis line under it."""
     x, y, w, h = box
     k = len(ts)
-    rh = min(1.25, h / k)
-    bh = min(0.5, rh * 0.42)
-    y0 = y + (h - rh * k) / 2
+    rh = min(1.7, (h + BAR_AIR) / k)                         # the last tier needs no air under it
+    bh = max(min(0.5, rh * 0.42), rh - BAR_AIR - R._need([{"text": "A", "size": R.bump(11)}] * 2, w))
+    y0 = y + max(0.0, h + BAR_AIR - rh * k) / 2
     top = vals[0] or 1.0
     for j, t in enumerate(ts):
         ry = y0 + j * rh

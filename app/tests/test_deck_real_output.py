@@ -477,3 +477,60 @@ def test_five_bars_use_the_page(tmp_path):
     spec["chart"].update(kind="bar", categories=["Unit A", "Unit D", "Unit C with a long name in it", "Unit B", "Unit E"])
     top, low = _box_of([x for x in _slide(tmp_path, spec) if x.has_chart])
     assert low - top >= 0.8 * (R.BODY_B - R.BODY_Y)
+
+
+# ---- second round: short pages, units
+
+def _box_of(shapes):
+    """(top, bottom) in inches of what is drawn in the body."""
+    from types import SimpleNamespace
+    from engines.forge import respace as SP
+    b = [(i.a, i.b) for i in SP._items(SimpleNamespace(shapes=shapes), R.BODY_Y) if i.kind not in ("empty", "line")]
+    return min(v[0] for v in b), max(v[1] for v in b)
+
+
+def _ink_sizes(shapes):
+    return {r.text: r.font.size.pt for x in shapes if x.has_text_frame for p in x.text_frame.paragraphs for r in p.runs if r.font.size}
+
+
+@pytest.mark.parametrize("part", [
+    {"type": "timeline", "milestones": [{"date": f"{d} 2027", "label": t} for d, t in
+                                        (("Jan", "Team in place"), ("Apr", "Design signed"), ("Jul", "Trial close"), ("Sep", "Live"))]},
+    {"type": "timeline", "milestones": [{"date": f"{d} 2027", "label": t, "text": "The committee signs"} for d, t in
+                                        (("Jan", "Halden offer"), ("Feb", "Fuel hedge"), ("Mar", "Decision"))]},
+    {"type": "chevrons", "phases": [{"label": t, "date": d, "bullets": ["Two countries", "Gate: books close"]} for t, d in
+                                    (("Prepare", "Q1 2027"), ("Wave 1", "Q2 2027"), ("Wave 2", "Q3 2027"))]},
+    {"type": "process", "steps": [{"title": "Only step", "text": ""}]},
+    {"type": "stats", "items": [{"value": "12", "label": "releases"}]}])
+def test_a_page_of_few_words_uses_the_middle_of_the_body(tmp_path, part):
+    """Dates, phases and lone figures sat under the title with more than half the page blank below them."""
+    top, low = _box_of(_slide(tmp_path, {"archetype": "grid", "layout": "full", "title": "A short page", "library": False,
+                                         "parts": [part]}))
+    above, below = top - R.BODY_Y, R.BODY_B - low
+    assert max(above, below) <= 0.37 * (R.BODY_B - R.BODY_Y), (above, below)
+    assert below - above < 0.8, (above, below)
+
+
+def test_columns_of_two_lines_take_most_of_the_body(tmp_path):
+    top, low = _box_of(_slide(tmp_path, {"archetype": "grid", "layout": "thirds", "title": "One client cut lost hours", "library": False, "parts": [
+        {"type": "text", "heading": "Context", "bullets": ["22 sites", "6 suppliers"]},
+        {"type": "text", "heading": "Actions taken", "bullets": ["One desk", "All lines replaced"]},
+        {"type": "stats", "heading": "Impact", "items": [{"value": "-67%", "label": "hours lost"}, {"value": "2.1 h", "label": "to fix"}]}]}))
+    assert low - top >= 0.6 * (R.BODY_B - R.BODY_Y)
+
+
+def test_a_full_page_is_not_moved(tmp_path):
+    sh = _slide(tmp_path, {"archetype": "column_trend", "title": "Revenue rose", "takeaway": {"text": "Up"}, "bullets": ["Two points"],
+                           "chart": {"kind": "column", "unit": "$M", "categories": ["2024", "2025", "2026"], "series": [{"name": "Revenue", "values": [3, 4, 5]}]}})
+    assert abs(next(x for x in sh if x.has_chart).top / 914400 - R.BODY_Y) < 0.02
+
+
+def test_a_phase_date_stays_on_one_line(tmp_path):
+    ph = [{"label": n, "date": d, "bullets": ["Two countries", "Gate: books close"]} for n, d in
+          (("Prepare", "Q1-Q2 2027"), ("Wave 1", "Q2-Q3 2027"), ("Wave 2", "Q4 2027-Q1 2028"), ("Wave 3", "Q1-Q2 2028"))]
+    sh = _slide(tmp_path, {"archetype": "grid", "layout": "full", "title": "Four phases", "library": False,
+                           "parts": [{"type": "chevrons", "phases": ph}]})
+    c = next(x for x in sh if x.has_text_frame and "Q1 2028" in x.text_frame.text)
+    run = c.text_frame.paragraphs[0].runs[0]
+    inner = (c.width - c.text_frame.margin_left - c.text_frame.margin_right) / 914400 - 2 * 0.22
+    assert R._need_w(run.text, run.font.size.pt, True) <= inner

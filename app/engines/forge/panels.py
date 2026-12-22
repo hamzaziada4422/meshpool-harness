@@ -363,6 +363,10 @@ def _ch_plan(part, w, z, i=0, s=None):
 
 def p_chevrons(ctx, sl, n, part, box, look, i, s, card):
     x, y, w, h = box
+    few = _ch_phases(part, i, s) if part.get("_alone") else []
+    if 2 <= len(few) <= 5 and m_chevrons(part, w)[1] < 0.5 * h:   # phases of a few words on a page of their own:
+        units = P.step_units([dict(p_, title=p_.get("label") or p_.get("title"), when=p_.get("date")) for p_ in few])
+        return P.draw_phases(ctx, sl, n, s, units, box, hl=part.get("highlight"), name=f"Phase{i}_")   # they read large
     room = max(0, P.MAX_BUMP.get(R.DENSITY["mode"], 3) - int(part.get("_bump") or 0))
     z = 0
     for step in range(min(room, 3), -1, -1):

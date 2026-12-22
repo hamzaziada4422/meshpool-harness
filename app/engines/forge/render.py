@@ -4957,6 +4957,25 @@ def _as_columns(ctx, s, sl, n, items, mode):
     _columns(ctx, s, sl, n, items, mode, y, bottom - y)
 
 
+def _closing_rows(ctx, s, sl, n, steps, ww_of) -> bool:
+    """Two to four short next steps as full rows in large type (parts.draw_step_rows): as lines of a table they stood
+    2 in apart on an empty page."""
+    from . import parts as PT
+    units = [{"head": _txt(st.get("action")).replace("**", ""), "when": "", "figure": None, "prov": st.get("prov"),
+              "foot": ww_of(st), "bullets": [{"text": _txt(b), "prov": st.get("prov")} for b in
+                                             [st.get("detail"), *(st.get("milestones") or [])[:3]] if _txt(b).strip()]}
+             for st in steps]
+    notes = s.get("footnotes") or []
+    bottom = BODY_B - (_notes_h(notes) + 0.02 if notes else 0)
+    plan = PT.step_rows_plan(units, RIGHT - LEFT, bottom - BODY_Y)
+    if not plan or any(len(st.get("milestones") or []) > 3 for st in steps):
+        return False
+    if notes:
+        ctx.notes_top = FOOT_RULE_Y - 0.03 - _notes_h(notes)
+    PT.draw_step_rows(ctx, sl, n, units, (LEFT, BODY_Y, RIGHT - LEFT, bottom - BODY_Y), plan)
+    return True
+
+
 def a_closing(ctx, s, sl, n):
     """Closing slide: the next steps as numbered rows (action, detail, owner/timing) spread over the body; next to a
     table-like slide (plan_forms), a numbered process: a chevron per step, its detail, then owner and timing."""
@@ -4998,6 +5017,9 @@ def a_closing(ctx, s, sl, n):
     what = [bool(str(st.get("detail") or "").strip() or st.get("milestones")) for st in steps]
     has_what = bool(what) and all(what)
     under = any(what) and not has_what
+    few = _closing_rows(ctx, s, sl, n, steps, ww_of) if len(steps) <= 4 and not s.get("columns") else False
+    if few:
+        return
     nx = LEFT
     ax, aw = span24(1, 7) if has_what else (span24(1, 18) if has_when else span24(1, 23))
     dx, dw = (span24(8, 18) if has_when else span24(8, 23))
@@ -5534,6 +5556,10 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
     gap_ = POINT_GAP
     if kind == "stack" and len(items) > 1:
         gap_ = POINT_GAP + max(0.0, min(SP.GAP_POINTS - POINT_GAP, (spare - grow * len(items)) / (len(items) - 1)))
+        if fill:                                           # the gap a reader sees, from words to words, not from
+            tw_ = w - 2 * POINT_PAD - d - 0.12             # frame to frame: two lines stood 1 in apart (S2)
+            air = max((hs[j] + grow - _need(_point_blocks(it, ls, ds), tw_) for j, it in enumerate(items)), default=0)
+            gap_ = max(0.06, min(gap_, SP.GAP_MAX - 0.05 - air))
     left_ = spare - grow * len(items) - (gap_ - POINT_GAP) * (len(items) - 1)
     k_ = getattr(ctx, "_point_slides", 0)                  # the deck alternates its point columns: boxed cards,
     ctx._point_slides = k_ + 1                             # then open rows between hairlines (BCG varies the two;
@@ -7352,6 +7378,9 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
                 fn(ctx, s, sl, n)
             _one_icon_source(sl)                           # library icons only where every icon of the slide is one
             if arch not in DIVIDERS:
+                if arch not in ("agenda", "executive_summary"):
+                    from .respace import respace
+                    respace(sl, BODY_Y, BODY_B)            # loose rows close up, the page's room goes into its blocks
                 if notes_ and BODY_B < body_b0 and getattr(ctx, "notes_top", None) is None:
                     ctx.notes_top = FOOT_RULE_Y - 0.03 - _notes_h(notes_)
                 _footer(ctx, s, sl, n)
