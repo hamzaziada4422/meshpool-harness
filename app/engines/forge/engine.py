@@ -1996,7 +1996,12 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     wanted = 1 if one else max(slides, len(fixed) + 3) if fixed else slides
     _tsrc = ((look or {}).get("brand") or {}).get("template_file")
     if _tsrc and prof and not one and wanted >= 6 and Path(str(_tsrc)).is_file():
-        wanted = wanted - 2                      # the template's own cover and closing are added after the build: the writer gets the rest
+        try:                                     # the template's closing slide is added after the build: the writer gets
+            from engines.forge import template_ends as _TE0      # the rest (its cover replaces the deck's own)
+            from pptx import Presentation as _P0
+            wanted -= _TE0.closing_slide(_P0(str(_tsrc))) is not None
+        except Exception as _e0:  # noqa: BLE001
+            swallowed(_e0, "forge.engine.template_count")
     brief_text = _brief(task, workdir, files)
     if review and review.get("thesis"):
         from engines.forge import stress as ST

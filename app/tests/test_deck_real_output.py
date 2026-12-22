@@ -3,6 +3,7 @@ own files named as a source, titles cut to a fragment."""
 from __future__ import annotations
 
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -87,3 +88,27 @@ def test_a_cut_title_is_a_sentence_and_never_part_of_a_list():
     assert R._short_title("Demand | Orders outside agreed terms sit in three regions, which helps because few local "
                           "decisions would close most of the gap" + tail, W) == \
         "Demand | Orders outside agreed terms sit in three regions"
+
+
+# ---- the company template's cover and closing
+
+def test_a_template_cover_keeps_its_layout_and_a_sample_page_is_no_closing_page(tmp_path):
+    """The cover was cloned onto the blank layout, so it lost its colour field, place and size; the engine's own cover
+    stayed behind it; and the template's sample content page became a "Thank you" nobody asked for."""
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import template_ends as TE
+    t = Presentation()
+    t.slide_width, t.slide_height = Inches(13.333), Inches(7.5)
+    for i, words in ((0, "Presentation title"), (1, "Slide title")):
+        s = t.slides.add_slide(t.slide_layouts[i])
+        s.shapes.title.text, s.placeholders[1].text = words, "Sample text"
+    t.save(str(tmp_path / "t.pptx"))
+    R.render([{"archetype": "cover", "title": "Autumn review", "subtitle": "For store managers"}, SHORT],
+             str(tmp_path / "d.pptx"), template=str(tmp_path / "t.pptx"), carry=False)
+    assert TE.apply(tmp_path / "d.pptx", tmp_path / "t.pptx", "Autumn review") == {"cover": True, "closing": False}
+    names = zipfile.ZipFile(tmp_path / "d.pptx").namelist()
+    assert len(names) == len(set(names))
+    slides = list(Presentation(str(tmp_path / "d.pptx")).slides)
+    assert [s.shapes.title.text for s in slides] == ["Autumn review", "We shipped"]
+    assert slides[0].slide_layout.name == "Title Slide" and slides[0].placeholders[1].text == "For store managers"
