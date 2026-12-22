@@ -285,6 +285,8 @@ function codeGroupsHTML(list) {
   }
   return out;
 }
+// Chats that wait for an answer, by name of what they need, not only by the colour of a dot: a click opens the first.
+const waitRow = (ts, key) => ts.length ? `<button class="cwait" data-waits="${esc(ts[0].id)}" title="${esc(ts.map(t => t.title).join(", "))}"><span class="dot wait"></span>${T(key, {n: ts.length})}</button>` : "";
 function renderSide() {
   const el = $("#sideList"); if (!el) return;
   if (S.renaming) return;                              // never rebuild the list under a name being typed
@@ -300,7 +302,8 @@ function renderSide() {
       && (!q || (t.title + " " + projName(t.workdir || "")).toLowerCase().includes(q)));
     const tools = `<button class="iconbtn flt ${S.codeFind || q ? "on" : ""}" id="codeFind" data-tip="Search sessions" aria-label="Search sessions">${ICON.search}</button><button class="iconbtn flt ${fl !== "all" || by !== "folder" ? "on" : ""}" id="codeFilter" data-tip="Group and filter" aria-label="Group and filter sessions">${ICON.filter}</button>`;
     const waiting = mine.filter(t => t.state === "waiting");
-    html += (waiting.length && fl !== "waiting" ? `<button class="cwait" data-cfilter="waiting"><span class="dot wait"></span>${waiting.length} waiting for you</button>` : "")
+    html += (waiting.length && fl !== "waiting" ? `<button class="cwait" data-cfilter="waiting"><span class="dot wait"></span>${T("shell.waiting", {n: waiting.length})}</button>` : "")
+      + waitRow(all.filter(t => t.state === "waiting" && !isCodeThread(t)), "shell.waiting_in_chat")
       + secHead("recents", by === "folder" ? T("shell.sessions_by_folder") : T("shell.recents"), tools)
       + (S.codeFind || q ? `<div class="cfind"><input id="codeQ" value="${esc(S.codeQ || "")}" placeholder="Search sessions" aria-label="Search sessions" autocomplete="off" spellcheck="false"></div>` : "");
     if (open("recents")) html += list.length ? (by === "folder" ? codeGroupsHTML(list) : `<ul class="threads">${list.map(t => thHTML(t)).join("")}</ul>`)
@@ -315,7 +318,7 @@ function renderSide() {
       if (open("pinned")) html += `<ul class="threads prj">${pjs.map(p => pjRowHTML(p, all)).join("")}${pinnedChats.map(t => thHTML(t, {})).join("")}</ul>`;
     }
     html += `<button class="linkbtn addfolder" id="sideAddFolder" title="Work in a folder on this computer: it becomes a project here">${ICON.folder}<span>${T("shell.add_a_folder")}</span></button>`;
-    html += secHead("recents", T("shell.recents"));
+    html += waitRow(all.filter(t => t.state === "waiting" && !(S.view === "chat" && S.cur?.id === t.id)), "shell.waiting") + secHead("recents", T("shell.recents"));
     if (open("recents")) html += rest.length ? `<ul class="threads">${(S.allRecents ? rest : rest.slice(0, 40)).map(t => thHTML(t, {})).join("")}</ul>${rest.length > 40 ? `<button class="linkbtn moreproj" id="moreRecents">${S.allRecents ? "Show fewer" : `Show all ${rest.length}`}</button>` : ""}` : `<div class="empty-side">${all.some(t => !isCodeThread(t) || t.project_id) ? "Everything is pinned or inside a project above." : "Your chats show up here. Start one with New."}</div>`;   // the start-one hint only when there are no chats at all (priya018)
   }
   const arch = S.threads.filter(t => t.archived && (code ? isCodeThread(t) : !isCodeThread(t)));
@@ -360,6 +363,7 @@ function bindSide() {
     const cgt = e.target.closest("[data-cgtog]"); if (cgt) { const key = "cg:" + cgt.dataset.cgtog; S.collapsed.has(key) ? S.collapsed.delete(key) : S.collapsed.add(key); store("collapsed", [...S.collapsed]); return renderSide(); }
     const cgn = e.target.closest("[data-cgnew]"); if (cgn) { e.stopPropagation(); return newThread(cgn.dataset.cgnew); }
     const cgm = e.target.closest("[data-cgmore]"); if (cgm) { (S.cgAll = S.cgAll || new Set()).add(cgm.dataset.cgmore); return renderSide(); }
+    const wt = e.target.closest("[data-waits]"); if (wt) return openThread(wt.dataset.waits);
     const cfl = e.target.closest("[data-cfilter]"); if (cfl) { S.codeFilter = cfl.dataset.cfilter; return renderSide(); }
     if (e.target.closest("#codeFind")) { S.codeFind = !S.codeFind; if (!S.codeFind) S.codeQ = ""; renderSide(); if (S.codeFind) $("#codeQ")?.focus(); return; }
     const more = e.target.closest("[data-tmenu]"); if (more) { e.stopPropagation(); return threadMenu({type: "click", currentTarget: more}, more.dataset.tmenu); }

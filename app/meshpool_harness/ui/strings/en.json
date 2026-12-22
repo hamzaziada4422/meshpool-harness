@@ -266,6 +266,8 @@
  "shell.more": "More",
  "shell.pinned": "Pinned",
  "shell.recents": "Recents",
+ "shell.waiting": "{n} waiting for you",
+ "shell.waiting_in_chat": "{n} waiting for you in Chat",
  "shell.sessions_by_folder": "Sessions by folder",
  "shell.add_a_folder": "Add a folder",
  "shell.settings": "Settings",

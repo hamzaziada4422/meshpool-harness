@@ -53,3 +53,39 @@ def test_the_busy_line_goes_when_the_model_answers_or_the_turn_ends(page, app): 
         "again": True})
     assert n() == 0 and page.evaluate("!!document.querySelector('#col .note.bad [data-again]')")
     assert page.errors == [], page.errors
+
+
+def _booted(page):  # noqa: F811
+    page.wait_for_function("() => S.booted && S.cur && S.cur.view && !S.cur.view.prefill", timeout=30000)
+    return page.evaluate("S.cur.id")
+
+
+def test_a_reload_stays_in_the_chat_being_read_while_another_waits(page, app):  # noqa: F811
+    reading = _make_chat(app, "Say hello")
+    waiting = _start(app, "check the website of our lender", mode="ask")
+    end = time.time() + 60
+    while _api(app, f"/api/agent/{waiting}?since=0")["state"] != "waiting":
+        assert time.time() < end, "the approval did not come"
+        time.sleep(0.3)
+    _open(page, reading)
+    page.reload()
+    assert _booted(page) == reading
+    # the chat that waits is named in the sidebar, whichever list is showing, and one click opens it
+    for mode in ("chat", "code"):
+        page.evaluate("m => { S.mode = m; syncMode(); renderSide(); }", mode)
+        assert "1 waiting for you" in page.inner_text("#sideList .cwait")
+    page.evaluate("() => { S.mode = 'chat'; syncMode(); renderSide(); }")
+    page.click("#sideList .cwait")
+    page.wait_for_function("id => S.cur && S.cur.id === id", arg=waiting, timeout=10000)
+    # a new window (the app opened again) and a server that started again: the chat that waits opens, as before
+    _open(page, reading)
+    pg2 = page.browser.new_page(viewport={"width": 1280, "height": 860})
+    pg2.add_init_script("try { localStorage.setItem('mp_onbDone', '1'); } catch (e) {}")
+    pg2.goto(app["base"] + "/")
+    assert _booted(pg2) == waiting
+    pg2.close()
+    page.evaluate("sessionStorage.setItem('mp_boot', 'an earlier start of the server')")
+    page.reload()
+    assert _booted(page) == waiting
+    _api(app, f"/api/agent/{waiting}/stop", {})
+    assert page.errors == [], page.errors

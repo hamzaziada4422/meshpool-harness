@@ -4880,6 +4880,9 @@ async function restartApp(bootBefore) {
   applyProfile();                                      // MH_PROFILE=teams: no Code tab, Auto only, Fast or Best (composer.js)
   await loadThreads();
   await loadPj();
+  // The same window (sessionStorage) on the same server process: the page was reloaded, not the app opened again.
+  let reloaded = false;
+  try { const boot = await bootId(); reloaded = !!boot && sessionStorage.getItem("mp_boot") === boot; if (boot) sessionStorage.setItem("mp_boot", boot); } catch (e) { /* no storage */ }
   loadAccount(); loadCaps(); loadConnectors(); loadStyles().then(() => renderBar());
   newThread();
   if (!S.settings.ready) showOnboarding();
@@ -4888,11 +4891,12 @@ async function restartApp(bootBefore) {
     if (S.settings.storage_notice) setTimeout(storageNotice, 1500);   // once: a large data folder, offer to keep less
     // chats started in the terminal do not count: the app's first start still offers its folder and permission steps
     if (!store("onbDone") && get0("MH_ONBOARDED") !== "1") { store("onbDone", 1); post("/api/settings", {values: {MH_ONBOARDED: "1"}}).catch(() => {}); }
-    // 21. a thread waiting for the user's OK opens straight away after a restart
+    // 21. a thread waiting for the user's OK opens straight away after a restart. A reload stays in the chat being read:
+    // the sidebar says another one waits (shell.js waitRow).
     const waiting = S.threads.find(t => t.state === "waiting" && !t.archived);
-    const last = store("last_chat");
-    if (waiting) booting = openThread(waiting.id);
-    else if (last && S.threads.some(t => t.id === last && !t.archived)) booting = openThread(last);
+    const at = store("last_chat"), last = S.threads.some(t => t.id === at && !t.archived) ? at : "";
+    if (waiting && !(reloaded && last)) booting = openThread(waiting.id);
+    else if (last) booting = openThread(last);
   }   // set up but onboarding left halfway
   // A panel left open comes back with its chat. With no chat to open there is nothing to show in it, and the sidebar it folded
   // would leave New out of reach: start with the panel shut (it stays remembered for the next chat).

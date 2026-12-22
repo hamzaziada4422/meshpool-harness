@@ -267,6 +267,8 @@
  "shell.more": "المزيد",
  "shell.pinned": "المثبّتة",
  "shell.recents": "الأحدث",
+ "shell.waiting": "{n} في انتظارك",
+ "shell.waiting_in_chat": "{n} في انتظارك في المحادثات",
  "shell.sessions_by_folder": "الجلسات حسب المجلد",
  "shell.add_a_folder": "أضف مجلدًا",
  "shell.settings": "الإعدادات",
