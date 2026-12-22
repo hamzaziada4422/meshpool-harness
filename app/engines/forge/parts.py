@@ -3870,6 +3870,24 @@ def _pillars_page(ctx, s, sl, n) -> bool:
 
 
 def _level_feet(placed, look, bottom):
+    """A table beside one panel of words ends on one foot with it (_level_at). When the pair is too short for the page (an
+    empty band stood over it), the table takes the width and the words go under it, if that uses the page better."""
+    best = _level_at(placed, look, bottom)
+    if best is placed or abs(best[0][1][1] - best[1][1][1]) > 0.02:
+        return best
+    top = min(b[1] for _j, b, _p in best)
+    tall = max(b[1] + b[3] for _j, b, _p in best) - top
+    if bottom - top - tall <= BAND_MAX:
+        return best
+    under = _level_at(placed, look, bottom, stack=True)
+    foot = max(b[1] + b[3] for _j, b, _p in under)
+    return under if under is not placed and foot <= bottom + 0.01 and foot - top > tall + 0.2 else best
+
+
+BAND_MAX = 0.6         # inches a table and its panel may leave of the body before the words go under the table
+
+
+def _level_at(placed, look, bottom, stack=False):
     """A table beside one panel of words: its rows open as far as rows may, and the panel ends where the table does."""
     if len(placed) != 2 or {p.get("type") for _j, _b, p in placed} != {"table", "callout"} or \
             abs(placed[0][1][1] - placed[1][1][1]) > 0.02 or placed[0][1][0] == placed[1][1][0]:
@@ -3888,7 +3906,7 @@ def _level_feet(placed, look, bottom):
         drawn = dry()
     least = R._need(_text_blocks(ca, TC.TEXT_1, R.bump(13), R.bump(12)), bc[2] - 0.5) + 0.4
     h = head + drawn
-    if h < least:                                         # more words than the table is tall: the table takes the width
+    if stack or h < least:                                         # more words than the table is tall: the table takes the width
         x, w = min(bt[0], bc[0]), max(bt[0] + bt[2], bc[0] + bc[2]) - min(bt[0], bc[0])     # and the words go under it
         under = R._need(_text_blocks(ca, TC.TEXT_1, R.bump(13), R.bump(12)), w - 0.5) + 0.4
         t.pop("size", None), t.pop("_fixed_size", None)

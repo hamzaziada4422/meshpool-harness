@@ -1424,7 +1424,7 @@ def _track_cited(ctx, s, sl, n) -> None:
         if isinstance(node, dict):
             prov = node.get("prov") or prov
             for k, v in node.items():
-                if k not in ("prov", "title_prov", "subtitle_prov", "calcs", "options", "notes", "source", "footnotes"):
+                if k not in ("prov", "title_prov", "subtitle_prov", "calcs", "options", "notes", "source", "footnotes", "chart"):   # a chart's words name its series
                     walk(v, prov)
         elif isinstance(node, list):
             for v in node:
@@ -5288,7 +5288,7 @@ def a_challenge_matrix(ctx, s, sl, n):
     lx, lw = span24(0, 5)
     ax, aw = span24(6, 14)
     bx, bw = span24(15, 23)
-    lab_ = colx24(2) - lx if CLF.frame() and 0.65 <= colx24(2) - lx <= 0.95 else 0.85   # beside the icon, on a client's grid
+    lab_ = colx24(2) - lx if CLF.frame() and 0.65 <= colx24(2) - lx <= 1.05 else 0.85   # beside the icon, on a client's grid
     heads = (s.get("columns") or ["", "", ""]) + ["", "", ""]
     y0 = TITLE_RULE_Y + 0.06                         # the reference starts the column heads right under the rule
     for x, w, t in ((lx, lw, heads[0]), (ax, aw, heads[1]), (bx, bw, heads[2])):

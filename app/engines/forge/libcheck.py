@@ -350,10 +350,11 @@ def hollow(path: str) -> int:
     return out
 
 
-def _spacing(path: str) -> int:
+def _spacing(path: str, own: bool = False) -> int:
+    """Spacing rules the page breaks. A client's own page may stay lower than ours: its empty foot is judged by OWN_SLACK alone."""
     from pptx import Presentation
     from . import spacing as SP
-    return sum(f["code"] != "S16_last" for f in SP.audit_slide(Presentation(path).slides[0]))     # those are set in the finished deck
+    return sum(f["code"] not in (("S16_last", "S1_fill") if own else ("S16_last",)) for f in SP.audit_slide(Presentation(path).slides[0]))     # those are set in the finished deck
 
 
 def _users_own(s: dict) -> bool:
@@ -375,7 +376,7 @@ def compare(lib_slide: dict, native_slide: dict, order_texts: list[str], templat
         paths.append(lp)
         lm = measure(lp, order_texts)
         lm["density"] = density(lp)
-        lm["own"], lm["hollow"], lm["spacing"] = _users_own(lib_slide), hollow(lp), _spacing(lp)
+        lm["own"], lm["hollow"], lm["spacing"] = _users_own(lib_slide), hollow(lp), _spacing(lp, True) if _users_own(lib_slide) else _spacing(lp)
         lm["data_grid"] = bool(lib_slide.get("shares")) and os.environ.get("MH_LIBRARY_DATA_GRIDS", "1") != "0"
         np_ = trial(native_slide, template)
         if np_ is not None:
