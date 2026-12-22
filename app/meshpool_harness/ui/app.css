@@ -850,10 +850,10 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .msg-ai.rv{overflow:hidden}
 /* entrances in the transcript fade only: no travel, no overshoot */
 .col>.enter,.col>.msg-user.enter{animation:mp-fade var(--t-menu) var(--ease) both}
-.hintline{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left}
-.hintline .hl-status{flex:0 0 min(420px,62%);min-width:0;display:flex;align-items:center}
+.hintline{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:start}
+.hintline .hl-status{flex:0 1 auto;max-width:62%;min-width:0;display:flex;align-items:center}
 .hintline .working .el{min-width:3.4ch}
-.hintline .hl-hint{flex:1;min-width:0;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hintline .hl-hint{flex:1;min-width:0;text-align:end;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hintline .working{margin:0;font-size:var(--fs-xs);gap:8px}
 .hintline .working .wt{max-width:none;flex:0 1 auto;min-width:0}
 .hintline .working .el{flex:none}

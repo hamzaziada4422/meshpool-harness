@@ -119,3 +119,16 @@ def test_an_artifact_names_its_chat_however_long_the_name(page, width):
         assert short["inside"] and short["hit"] and not short["cut"], got
     finally:
         page.unroute("**/api/hub/artifacts*")
+
+
+@pytest.mark.parametrize("width", [1440, 800])
+def test_the_cost_line_uses_the_free_space(page, width):
+    page.set_viewport_size({"width": width, "height": 700})
+    page.evaluate("() => { S.today = {cost: 1.2345, calls: 9, unpriced_calls: 2}; S.cur = {id: 'x', view: {usage: {cost: 0.0312, calls: 3, unpriced_calls: 1}, events: []}}; renderBar(); }")
+    try:
+        got = page.evaluate("""() => { const h = $('.hl-hint'), t = $('#spendTxt').getBoundingClientRect(), l = $('.hintline').getBoundingClientRect();
+            return {need: t.width, have: h.clientWidth, cut: h.scrollWidth > h.clientWidth, line: l.width}; }""")
+        assert got["need"] < got["line"], got
+        assert not got["cut"], got
+    finally:
+        page.evaluate("() => { S.cur = null; S.today = null; }")
