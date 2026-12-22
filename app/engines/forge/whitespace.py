@@ -243,8 +243,10 @@ def _text_ink(sh):
                 cur, wline = word, _width(word, pt)
             else:
                 cur, wline = trial, w
+            if wrap and wline > inner:                 # a word longer than the line (a web address) runs on over more
+                lines, wline = lines + int(wline / inner), wline % inner
         wmax = max(wmax, wline)
-        h += lines * pt * 1.2 / 72
+        h += lines * pt * 1.2 / 72 + (p.space_before.pt / 72 if h and p.space_before else 0)
     w = min(inner, wmax) if wrap else wmax
     h = h + mt + mb
     if bh:
