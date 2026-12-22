@@ -53,3 +53,13 @@ def test_page_numbers_are_live_fields_and_right_after_a_page_goes(tmp_path):
     renumber(prs)
     assert [next(sh for sh in s.shapes if sh.name == "Firm").text_frame.text.split()[-1]
             for s in list(prs.slides)[1:]] == ["2", "3"]
+
+
+# ---- sources
+
+def test_the_engines_own_log_files_are_never_a_source(tmp_path):
+    """A slide's source line read "Source: .engine-stderr.txt, .engine-stdout.txt, notes.md"."""
+    from engines.forge.engine import _inputs
+    for n in (".engine-stderr.txt", ".engine-stdout.txt", "notes.md"):
+        (tmp_path / n).write_text("x")
+    assert [Path(f).name for f in _inputs(str(tmp_path), None)] == ["notes.md"]

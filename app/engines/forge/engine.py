@@ -18,7 +18,7 @@ def _inputs(workdir: str, files: list[str] | None) -> list[str]:
     """The files given with the request; with none given (the CLI), the input files in the work folder."""
     if files:
         return list(files)
-    return [str(f) for f in sorted(Path(workdir).iterdir()) if f.is_file()
+    return [str(f) for f in sorted(Path(workdir).iterdir()) if f.is_file() and not f.name.startswith(".")
             and f.suffix.lower() in (".md", ".txt", ".pdf", ".docx", ".pptx", ".potx", ".xlsx", ".csv")]
 
 
