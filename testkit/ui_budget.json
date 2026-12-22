@@ -1,6 +1,6 @@
 {
  "doc": "Bytes per UI file and in all; see testkit/ui_lint.py. Raise on purpose.",
- "total": 1333720,
+ "total": 1333947,
  "files": {
   "app.js": 534544,
   "chat.js": 65340,
@@ -15,10 +15,10 @@
   "pages.js": 37839,
   "preview.js": 65986,
   "projects.js": 18597,
-  "settings.js": 76231,
+  "settings.js": 76384,
   "shell.js": 74980,
   "worktree.js": 7885,
-  "yourwork.js": 16235,
+  "yourwork.js": 16308,
   "app.css": 118748,
   "memory.css": 39107,
   "shell.css": 71397,

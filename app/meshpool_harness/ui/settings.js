@@ -589,7 +589,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       await base(sec);
       try {
         const [sp] = await Promise.all([api("/api/spend")]);
-        const k = sp.key, days = sp.days || [];
+        const k = sp.key, days = sp.days || [], used = days.filter(d => d.calls);
         const pct = k.available && k.budget ? Math.min(100, Math.round(100 * k.spent / k.budget)) : null;
         const money = fmtCost;
         // N3: each day's cost from the price table, and what the key itself was charged that day where the gateway
@@ -603,7 +603,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
           ${cl.unknown ? `<p id="spCredit" class="muted" style="margin:0 0 12px">Your credit is shown on meshpool.ai. <button class="linkbtn" id="spOpen" type="button" style="padding:0">Open my account</button></p>` : `<p id="spCredit" class="${cl.empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:0 0 8px">${esc(cl.line)}</p>`}
           ${k.available ? `<p style="font-size:var(--fs-xl);font-weight:600;margin:0 0 4px">${money(k.spent)}${k.budget ? ` <span class="muted" style="font-size:var(--fs-s);font-weight:400">of ${money(k.budget)}</span>` : ""}</p>${pct !== null ? `<div class="spbar ${pct >= 90 ? "bad" : pct >= 70 ? "warn" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><i style="width:${pct}%"></i></div>` : `<p class="muted">No spending limit is set on this key.</p>`}`
             : ""}
-          ${days.length ? `<div class="spsub" style="margin-top:12px">By day, on this computer</div><ul class="spl">${days.slice(0, 7).map(d => `<li><span class="cn">${esc(d.day)}</span><span class="cs">${esc(dayLine(d))}</span></li>`).join("")}</ul>` : ""}
+          ${used.length ? `<div class="spsub" style="margin:16px 0 8px">By day, on this computer</div><ul class="spl" id="spDays">${used.slice(0, 7).map(d => `<li><span class="cn">${esc(new Date(d.day + "T12:00").toLocaleDateString("en", {weekday: "short", day: "numeric", month: "short"}))}</span><span class="cs">${esc(dayLine(d))}</span></li>`).join("")}</ul>` : ""}
           ${listed > 0 && Math.abs(saved) > 1e-9 ? `<p class="${saved < 0 ? "bad" : "muted"}" id="spSaved">${saved < 0 ? `These calls cost ${money(-saved)} more than the labs' list prices` : `Saved ${money(saved)} vs provider list prices`} in the last ${days.length === 1 ? "day" : days.length + " days"}, on calls whose list price is known (USD, the lab's list price; DeepSeek's off-peak list).</p>` : ""}</div>`;
         const h3 = $("h3", b); if (h3) h3.insertAdjacentHTML("afterend", ""); b.querySelector(".lead")?.insertAdjacentHTML("afterend", card); $("#spOpen", b)?.addEventListener("click", () => openExternal(sp.billing_url || ACCOUNT_URL));
       } catch (e) { /* the page below still works */ }

@@ -151,7 +151,7 @@
   function drawBrief(box, pid, b) {
     const list = (h, xs) => xs && xs.length ? `<h3>${h}</h3><ul>${xs.map(x => `<li>${esc(typeof x === "string" ? x : x.text)}</li>`).join("")}</ul>` : "";
     box.innerHTML = `<div class="mw-brief">
-      <p>${esc(b.what)}</p>
+      ${b.what === document.querySelector("#pjDesc")?.textContent ? "" : `<p>${esc(b.what)}</p>`}
       <button class="btn" id="mwCatch" ${b.chats ? "" : "hidden"}>Catch me up</button>
       <div id="mwCatchOut"></div>
       ${list("Decisions", b.decisions)}${list("Open threads", b.open_threads)}

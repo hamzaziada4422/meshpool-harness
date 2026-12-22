@@ -73,3 +73,20 @@ def test_a_settings_page_has_the_name_it_is_listed_under(page):  # noqa: F811
     for tab, name in (("appearance", "Appearance"), ("caps", "Features"), ("advanced", "More options"), ("mcp", "Custom tools"), ("connectors", "Directory"), ("skills", "Skills")):
         page.evaluate("t => openSettings(t)", tab)
         page.wait_for_function("n => document.querySelector('#mbody h3')?.textContent.trim() === n", arg=name, timeout=15000)
+
+
+def test_usage_lists_the_days_with_calls_in_words(page):  # noqa: F811
+    """Usage listed raw dates ("2026-12-20") and a line of zeros for every quiet day."""
+    page.route("**/api/spend", lambda r: r.fulfill(json={"key": {"available": False}, "days": [
+        {"day": "2026-12-22", "in": 900, "out": 100, "calls": 3, "cost": 0.01}, {"day": "2026-12-21", "in": 0, "out": 0, "calls": 0, "cost": 0}]}))
+    page.evaluate("openSettings('usage')")
+    page.wait_for_selector("#spDays li")
+    assert page.eval_on_selector_all("#spDays .cn", "xs => xs.map(x => x.textContent)") == ["Tue, Dec 22"]
+
+
+def test_a_project_says_its_description_once(page):  # noqa: F811
+    """The description stood under the title and again in the first card beside it."""
+    pid = page.evaluate("post('/api/pj', {action: 'create', name: 'Relaunch', description: 'Plan the spring relaunch'}).then(r => r.id || r.project.id)")
+    page.evaluate("async id => { await loadPj(); openProject(id); }", pid)
+    page.wait_for_selector("#mwCatch", state="attached")
+    assert page.inner_text("#main").count("Plan the spring relaunch") == 1
