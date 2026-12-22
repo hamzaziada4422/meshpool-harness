@@ -1791,6 +1791,29 @@ def _footer(ctx, s, sl, n):
     if right - lx >= 0.3:
         _write(_box(sl, lx, SRC_Y, right - lx, 0.17 if BRAND.get("tracker") else 0.25, "Firm"),
                [{"text": label, "size": T["src"] + 1, "numbers": False, "align": PP_ALIGN.RIGHT}])
+        page_field(sl.shapes[-1])
+
+
+def page_field(shp) -> None:
+    """The number that ends a footer becomes PowerPoint's own slide number, so it stays right when the user moves, adds
+    or deletes a slide. It was typed text: a deck reordered by hand kept its old numbers."""
+    r = next((r for p in reversed(shp.text_frame.paragraphs) for r in reversed(p.runs) if r.text.strip()), None)
+    m = re.fullmatch(r"(.*?)(\d+)\s*", r.text, re.S) if r is not None else None
+    if not m:
+        return
+    el = r._r
+    fld = el.makeelement(qn("a:fld"), {"id": "{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}", "type": "slidenum"})
+    rpr = el.find(qn("a:rPr"))
+    if rpr is not None:
+        fld.append(copy.deepcopy(rpr))
+    t = fld.makeelement(qn("a:t"), {})
+    t.text = m.group(2)
+    fld.append(t)
+    el.addnext(fld)
+    if m.group(1):
+        r.text = m.group(1)
+    else:
+        el.getparent().remove(el)
 
 
 def _one_line_size(text: str, size: float, width: float, floor: float = 16) -> float:

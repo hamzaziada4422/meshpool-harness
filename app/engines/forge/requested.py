@@ -600,6 +600,9 @@ def enforce(path: str, spec: dict) -> list[str]:
             r.text = f"{foot}      {num}".rstrip()
             r.font.size = Pt(10)
             r.font.color.theme_color = MSO_THEME_COLOR.TEXT_1
+            if num:
+                from .render import page_field
+                page_field(tb)
             added.append(i)
         if added:
             done.append(f"added the footer '{foot}' to slide{'s' if len(added) > 1 else ''} "

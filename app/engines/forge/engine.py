@@ -1662,14 +1662,15 @@ def keep_only(pptx: str, title: str, archetype: str | None = None) -> int | None
             if i != idx:
                 prs.part.drop_rel(sid.rId)
                 ids.remove(sid)
+        from engines.forge.merge import _renumber
         for sh in prs.slides[0].shapes:              # a lone page has no section number and is page 1
             if getattr(sh, "has_text_frame", False) and sh.has_text_frame:
                 t = sh.text_frame.text.strip()
                 runs = sh.text_frame.paragraphs[0].runs
                 if sh.name.endswith("SectionNo") and t.isdigit() and runs:
                     runs[0].text = ""
-                elif sh.name == "Firm" and t.isdigit() and runs:
-                    runs[0].text = "1"
+                elif sh.name == "Firm" and t.isdigit():
+                    _renumber(sh._element, 1)
         prs.save(pptx)
         try:                                         # slides.json describes the delivered deck
             sj = Path(pptx).parent / "slides.json"
@@ -2104,6 +2105,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                 _sid = list(_lst)[_n - 1]
                 _pr.part.drop_rel(_sid.rId)
                 _lst.remove(_sid)
+            from engines.forge.merge import renumber as _renum
+            _renum(_pr)                                        # the pages after the cut move up
             _pr.save(str(pptx))
             _k = len(_pr.slides)
             answer = re.sub(r"(Built [^:]+: )\d+ slides?", lambda m_: f"{m_.group(1)}{_k} slide{'s' if _k != 1 else ''}", answer, count=1)
