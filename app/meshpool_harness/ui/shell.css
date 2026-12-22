@@ -187,7 +187,7 @@
 .sel em{font-style:normal;color:var(--ink-3)}
 .sel.hot{color:var(--warn)}
 .sel .lbl{overflow:hidden;text-overflow:ellipsis;max-width:320px}
-.disc{padding:0 12px;color:var(--ink-3);font-size:var(--fs-s);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.disc{padding:0 12px;color:var(--ink-3);font-size:var(--fs-s);height:20px;line-height:20px;overflow:hidden;text-wrap:balance}      /* with no room for both sentences the first one stays, whole */
 .hintline{max-width:var(--colw,656px);margin:2px auto 0;height:20px}
 .app.pageview .composer-wrap{display:none}
 .app.pageview .jumpdown{display:none}
@@ -228,7 +228,7 @@
 .lp-i{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;border:0;background:none;border-radius:var(--r-m);padding:4px 8px;color:var(--ink);font-size:var(--fs-m);text-align:start;cursor:pointer}
 .lp-i.act{background:var(--hover)}.lp-i:focus-visible{outline:none}
 .lp-ic{display:inline-grid;color:var(--ink-2);flex:none}.lp-ic svg{width:16px;height:16px}
-.lp-t{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lp-t small{color:var(--ink-3);font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis}
+.lp-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lp-t small{display:block;color:var(--ink-3);font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis}
 .lp-ck{color:var(--pool-text);display:inline-grid}
 .lp-f{border-top:1px solid var(--line-2);padding:8px}.lp-f:empty{display:none}
 .lp-n{padding:8px 16px;color:var(--ink-3);font-size:var(--fs-xs);border-top:1px solid var(--line-2)}.lp-n .linkbtn{font-size:inherit;padding:0;color:var(--pool-text)}
@@ -555,7 +555,7 @@
 .gh h1{font-size:var(--fs-2xl)}
 @media (max-width:640px){.gh h1{font-size:var(--fs-xl)}}
 @media (max-width:760px){.app.sideopen .side{width:min(300px,88vw)}.side-in{width:100%}}
-.srch-tabs{overflow-x:auto;scrollbar-width:none}.srch-tabs button{flex:none}
+.srch-tabs{flex:none;overflow-x:auto;scrollbar-width:none}.srch-tabs button{flex:none}
 .gbar{min-width:0}.gtabs{min-width:0;overflow-x:auto;scrollbar-width:none}.gtabs button{flex:none;white-space:nowrap}
 .col .note.using{font-size:var(--fs-xs);color:var(--ink-3);margin:2px 0 4px}
 .pill.stylechip{color:var(--ink-2);padding:0 12px;height:28px;margin-inline-start:4px;border:1px solid var(--line);background:none}
@@ -615,10 +615,10 @@
 .dlg.fb .fbcrumbs button{flex:none}
 .dlg.fb #fbIn{flex:none}
 .dlg.fb .fblist{flex:1 1 0;height:auto;min-height:0}
-.dlg.fb .row{flex:none;min-height:36px;flex-wrap:nowrap}
+.dlg.fb .row{flex:none;min-height:36px;flex-wrap:wrap}.dlg.fb .fbsel:empty{display:none}.dlg.fb #fbNew{margin-inline-end:auto}
 .dlg.fb .row .btn{flex:none;white-space:nowrap}
-.dlg.fb .row .btn.primary{flex:0 1 auto;min-width:0;max-width:208px;overflow:hidden;text-overflow:ellipsis}
-.dlg.fb .fbsel{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlg.fb .row .btn.primary{flex:0 1 auto;min-width:0;max-width:240px;overflow:hidden;text-overflow:ellipsis}
+.dlg.fb .fbsel{flex:1 0 100%;order:-1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dlg.fb #fbNewIn{flex:1;min-width:0;width:auto;margin:0;padding:8px 12px}
 /* attaching a file on the home screen: the chips sit in the gap above the box and take no room, so the home block does not move */
 /* the Changes picker keeps room for its words; the buttons wrap under it instead of squeezing it to a chevron */

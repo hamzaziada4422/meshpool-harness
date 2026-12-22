@@ -88,7 +88,7 @@ b,strong,th,h1,h2,h3,h4,h5,h6{font-weight:600}   /* never the 700 a browser give
 button.chip:hover{background:var(--hover);color:var(--ink)}
 .chip svg{width:16px;height:16px;flex:none}
 .topbar .chip{flex:0 1 auto;min-width:0}
-.chip .cl{overflow:hidden;text-overflow:ellipsis;min-width:0}   /* inline-flex ignores text-overflow on itself */
+.chip .cl+span{flex:none}.chip .cl{overflow:hidden;text-overflow:ellipsis;min-width:0}   /* inline-flex ignores text-overflow on itself */
 .topbar #projChip{flex-shrink:1}.topbar #branchChip{flex-shrink:4}
 .tbtn{border:0;background:none;border-radius:var(--r-s);padding:4px 8px;color:var(--ink-2);display:inline-flex;align-items:center;gap:8px;font-size:var(--fs-s);white-space:nowrap;flex:none}
 .tbtn:hover{background:var(--hover);color:var(--ink)}
@@ -618,7 +618,7 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 /* The home header has one button, the problem report: its name stays beside the flag (CXO U-H3) until the column is narrow. */
 @container main (min-width:520px){.topbar.newt #flagBtn span{display:inline}}
 @container main (max-width:1180px){.topbar .chip.use{display:none}}
-@container main (max-width:860px){.topbar .title{max-width:none}.topbar #projChip{display:none}.topbar.newt #projChip{display:inline-flex}.topbar #pjChip .cl{max-width:140px}}
+@container main (max-width:860px){.topbar .title{max-width:none}.topbar #projChip{display:none}.topbar.newt #projChip{display:inline-flex}.topbar #pjChip .cl{min-width:48px;max-width:140px}}
 /* the project name in the breadcrumb stays down to a 600 px column (1024 px with the sidebar), shortened if need be */
 @container main (max-width:600px){.topbar #pjChip,.topbar .crumb{display:none}}
 /* the model name keeps its 200 px (shell.css) down to a 640 px column: the row beside it gives way first, so "DeepSeek
@@ -994,8 +994,8 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .klist li{display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--line-2)}
 .klist li:first-child{border-top:0}
 .klist .ki{color:var(--ink-3);display:inline-grid}
-.klist .kn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;flex-direction:column}
-.klist .kn small{color:var(--ink-3);font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis}
+.klist .kn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.klist .kn small{display:block;color:var(--ink-3);font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis}
 .mem li{padding:4px 0 4px 12px;position:relative;color:var(--ink-2);line-height:1.45}
 .mem li::before{content:"";position:absolute;left:0;top:10px;width:4px;height:4px;border-radius:50%;background:var(--ink-3)}
 .col.drag{outline:2px dashed var(--pool);outline-offset:-8px;background:var(--pool-soft)}

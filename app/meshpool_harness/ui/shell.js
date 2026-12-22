@@ -762,7 +762,7 @@ async function renderBranch(force) {
   try {
     const g = await api("/api/git?root=" + encodeURIComponent(root));
     S.git = g;
-    const html = g.repo ? `<button class="chip" id="brChip" data-tip="Branch. Open the Git panel." data-tip-pos="below">${ICON.branch}${esc(g.branch)}${g.dirty ? ` · ${g.dirty} changed` : ""}</button>` : "";
+    const html = g.repo ? `<button class="chip" id="brChip" data-tip="Branch. Open the Git panel." data-tip-pos="below">${ICON.branch}<span class="cl">${esc(g.branch)}</span>${g.dirty ? `<span>· ${g.dirty} changed</span>` : ""}</button>` : "";
     S.branchHTML = {...(S.branchHTML || {}), [root]: html};
     if (curRoot() === root && el.innerHTML !== html) el.innerHTML = html;
     $("#brChip")?.addEventListener("click", () => togglePanel("git", true));
