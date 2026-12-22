@@ -66,3 +66,10 @@ def test_every_page_keeps_its_main_button_in_one_place(page):  # noqa: F811
     assert all(abs(x - y) <= 1 for v in at.values() for x, y in zip(v, first)), at
     foot = page.evaluate("() => { const b = document.querySelector('#footBtn').getBoundingClientRect(), s = document.querySelector('.side-foot').getBoundingClientRect(); return [b.width, s.right - b.right]; }")
     assert foot[0] <= 40 and foot[1] <= 16, foot
+
+
+def test_a_settings_page_has_the_name_it_is_listed_under(page):  # noqa: F811
+    """Appearance opened as "General", Features as "Capabilities", More options as "Advanced"."""
+    for tab, name in (("appearance", "Appearance"), ("caps", "Features"), ("advanced", "More options"), ("mcp", "Custom tools"), ("connectors", "Directory"), ("skills", "Skills")):
+        page.evaluate("t => openSettings(t)", tab)
+        page.wait_for_function("n => document.querySelector('#mbody h3')?.textContent.trim() === n", arg=name, timeout=15000)

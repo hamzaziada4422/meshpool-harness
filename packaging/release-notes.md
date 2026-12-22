@@ -10,6 +10,10 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Every agent in one place.** Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
 **New in 0.0.52**
+- **A calmer, tidier app.** Text, message box, cards and buttons share the same edges on every page. We opened every screen, menu and window at several sizes and fixed what overlapped, what was cut off and what was too small to click. Your chats are grouped by day, and New and Search stay in view while the list scrolls. Steps that follow each other are one line until you open them. Windows close softly, and a chat that takes a moment to open shows its shape instead of an empty page.
+- **Decks look better.** Photos you attach appear on their slide, upright and cropped to fit. Your company template keeps its cover. Chart labels no longer print over each other, large figures stay on one line with their unit, and short pages you asked for are kept.
+- **Opening a preview no longer moves what you are reading.** The text keeps its width and its place, and notes appear above the message box, never on top of the preview.
+- **Edit a message where it stands.** The pencil opens the message in its place in the chat. Escape leaves it as it was, and a draft in the message box is not touched.
 - **Opening Permissions no longer freezes the app on a Mac.** The page used to make macOS ask for your Desktop, Documents and Downloads folders and then wait for the answer. It now opens at once and shows what macOS answered last time. This page makes macOS ask only when you press Allow.
 - **A finished deck is no longer reported as missing.** When a reply mentioned a draft name on the way, the chat could say "No slide file was made" right above the finished deck. meshpool now checks the files it delivered, and still tells you when a file it said it saved is not there. A deck made from your workbook is no longer followed by "No Excel file was made".
 - **A chat keeps its thread after the first message.** The note that an earlier session could not be reopened appeared on new chats where nothing was wrong. The chat now carries on in the same session, and the note shows only when reopening failed.
@@ -22,6 +26,9 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Costs are clearer.** Replies from Codex, OpenCode and the other agents show what they cost when the model's price is known, and Usage says why a call has no price. The total under the message box and the one in Usage now agree.
 - **Mac menus.** Edit has Undo and Redo, Cmd+comma opens Settings, and View has Reload. The tab items that did nothing are gone.
 - **Smaller fixes.**
+  - Excel shows the axes of every chart meshpool makes. Links in Word documents are real links.
+  - The arrow keys move through the chat list, and Ctrl+/ (Cmd+/ on a Mac) lists the shortcuts.
+  - A question from meshpool no longer has "Could not show this item." under it.
   - Settings fits small windows: tabs wrap, dropdowns stay inside the page, the license text wraps, and pages show a placeholder while they load.
   - The spending limit per task goes up to $10,000. "0,5" now means 50 cents, and an amount with more than two decimals is refused.
   - "Asks before changes" is now called "Asks before risky steps", because files in the chat's folder were always written without a question. What it asks about has not changed.

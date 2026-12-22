@@ -141,7 +141,7 @@ function keysHTML() {
 }
 function appearancePage(b, close) {
   const th = store("theme") || "system";
-  b.innerHTML = `${close}<h3>General</h3>
+  b.innerHTML = `${close}<h3>${T("set.appearance")}</h3>
     ${setRow(T("lang.title"), T("lang.desc"), selOpts("apLang", LANGS, MP_LANG))}
     ${setRow("Theme", "", `<div class="seg" role="radiogroup" aria-label="Theme">${[["system", "monitor", "Match the system"], ["light", "sun", "Light"], ["dark", "moon", "Dark"]].map(([v, ic, l]) => `<button role="radio" aria-checked="${th === v}" data-th="${v}" data-tip="${l}" aria-label="${l}">${ICON[ic]}</button>`).join("")}</div>`)}
     ${setRow("Interface font", "", selOpts("apFont", [["plex", "IBM Plex Sans"], ["system", "System font"]], store("font") || "plex"))}
@@ -470,7 +470,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       let mode = normMode(get0("MH_AGENT_PERMISSIONS")); if (over(mode)) mode = pol.max_mode;
       const bu = (feat.features.find(f => f.id === "browser") || {}).browser_use;
       const row = f => toggleRow(f.id, f.name, f.desc, f.on && f.available, (f.locked ? lockNote : "") + (f.id === "memory" ? `<button class="linkbtn" data-go="personal" style="padding:0;text-align:left">${T('settings.manage_memory')}</button>` : f.reason ? `<small class="why" style="color:var(--del)">Not available here: ${esc(f.reason)}</small>` : f.note ? `<small class="why">${esc(f.note)}</small>` : ""), !f.available || !!f.locked);
-      b.innerHTML = `${close}<h3>${T('settings.capabilities')}</h3><p class="lead">What meshpool can do for you. Changes apply to new chats; chats already open keep what they started with.</p>
+      b.innerHTML = `${close}<h3>${T("set.caps")}</h3><p class="lead">What meshpool can do for you. Changes apply to new chats; chats already open keep what they started with.</p>
         <ul class="rows2" id="capL">${feat.features.filter(f => !f.advanced).map(row).join("")}</ul>
         <h3 style="font-size:16px;margin:20px 0 4px">${T('settings.always_available')}</h3><p class="lead">Making Word documents, slides, spreadsheets and PDFs, reading your files, and running scripts are part of meshpool. Choose here how much of it runs without a question.</p>
         <label class="field"><span>${T('settings.editing_files_and_running_commands')}</span><select id="capMode" ${pol.max_mode === "ask" ? "disabled" : ""}>${Object.entries(MODES).map(([k, [lb, d]]) => `<option value="${k}" ${k === mode ? "selected" : ""} ${over(k) ? "disabled" : ""}>${esc(lb)}</option>`).join("")}</select><small id="capModeD"></small><small>The starting point for new chats. You can change it for one chat from the settings button next to the message box.</small>${pol.max_mode ? lockNote : ""}</label>
@@ -522,7 +522,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         <div class="card" style="max-width:560px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>${T('settings.where_your_messages_go')}</h3></div>
           <p class="muted">Your files and chats stay on this computer. When you send a message, the message and the parts of files meshpool reads for it go to meshpool.ai, which passes them to the company that makes the model you chose.</p>
           ${d.model_line ? `<p><b>${esc(d.model_line)}</b></p>` : ""}
-          ${d.web_search_on ? `<p class="muted">Web search sends your search words to a search service. Turn the internet off under Capabilities to stop that.</p>` : ""}
+          ${d.web_search_on ? `<p class="muted">Web search sends your search words to a search service. Turn the internet off in Settings, Features to stop that.</p>` : ""}
           <p class="muted"><button class="linkbtn" id="dHow" style="padding:0">${T('settings.how_each_company_handles_your')}</button></p>
           <p class="muted" id="dLinks"><a href="https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/DATA.md" target="_blank" rel="noopener">${T('settings.where_your_data_goes')}</a> · <a href="https://meshpool.ai/privacy" target="_blank" rel="noopener">${T('settings.privacy_policy')}</a> · <a href="https://meshpool.ai/terms" target="_blank" rel="noopener">${T('settings.terms_of_use')}</a></p></div>
         <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.folder}</span><h3>${T('settings.where_it_is')}</h3></div><p class="muted" style="word-break:break-all">${esc(d.folder)}</p><p class="muted">${d.chats} chat${d.chats === 1 ? "" : "s"}${d.code ? `, ${d.code} code session${d.code === 1 ? "" : "s"}` : ""}, ${d.bytes > 1048576 ? (d.bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(d.bytes / 1024)) + " KB"} of history.</p><div class="row"><button class="btn" id="dOpen">${T('settings.browse_the_folder')}</button></div></div>

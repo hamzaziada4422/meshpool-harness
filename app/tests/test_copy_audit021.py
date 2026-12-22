@@ -97,7 +97,7 @@ def test_settings_paths_use_commas():
     assert not bad, bad[:20]
     assert any("any time in Settings, Permissions." in s for f, s in _js_texts() if f == "ui/strings/en.json")
     from meshpool_harness import browser_use as BU
-    assert "Settings, Capabilities, Browser" in BU.attach_hint("http://127.0.0.1:9222")
+    assert "Settings, Features, Browser" in BU.attach_hint("http://127.0.0.1:9222")
 
 
 def test_hermes_skill_messages_carry_no_em_dash_after_our_patch():
