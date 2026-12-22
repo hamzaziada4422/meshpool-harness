@@ -237,7 +237,7 @@ def units_of(s: dict):
                       "body": ": ".join(dict.fromkeys(t_ for t_ in (_t(m.get("label") or m.get("title")), _t(m.get("text"))) if t_)),
                       "prov": m.get("prov")}
                      for m in ms]
-            if steps and all(DATEY.match(u["head"] or "") for u in steps) and not _named(ms):
+            if steps and all(DATEY.match(u["head"] or "") for u in steps):
                 return "timeline", steps, side
         sh = _share_units(s, parts) if os.environ.get("MH_LIBRARY_SHARE_FIGS", "1") != "0" else None
         if sh and kind_on("figures"):                      # 0.0.34: shares of one whole (ocean / fresh, the

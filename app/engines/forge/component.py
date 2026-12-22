@@ -1691,6 +1691,7 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
     _same_size(placed, s.get("even"))
     if units_after:
         _same_size(placed, _twins(placed, units_after))
+    _fill_cards(placed)
     for k, el in placed:                                    # the preparation mark never reaches the deck
         for bp in el.iter(a("bodyPr")):
             bp.attrib.pop(GROW, None)
@@ -2122,6 +2123,45 @@ def _set_fill_role(el, role):
     c = _first_color(f) if f is not None and local(f) == "solidFill" else None
     if c is not None:
         c.set("val", role)
+
+
+def _fill_cards(placed) -> None:
+    """Tall equal cards that hold a few words each: the words grow together, within the deck's scale, and stand in the
+    middle of their card. At the layout's own size two short lines sat at the top of a card three inches tall."""
+    from .libcheck import HOLLOW, scale
+    by: dict[tuple, list] = {}
+    for _k, el in placed:
+        r = _rect(el)
+        if r and local(el) == "sp" and _has_text(el) and r[3] >= 1.5 * EMU:
+            by.setdefault(tuple(round(v / EMU, 1) for v in r[1:]), []).append((el, r))
+    rects = [(el, _rect(el)) for _k, el in placed]
+    cap = scale()["words"]
+    for g in by.values():
+        inside = any(o is not el and q and r[0] <= q[0] + q[2] / 2 <= r[0] + r[2] and r[1] <= q[1] + q[3] / 2 <= r[1] + r[3]
+                     for el, r in g for o, q in rects)         # an icon or a number stands in the card: left as drawn
+        plans = [_shape_blocks(el) for el, _r in g]
+        if len(g) < 2 or inside or any(not bl or room[0] < 1 or room[1] < 1 for bl, room in plans):
+            continue
+
+        def share(z):
+            return max(R._need([{**b, "size": b["size"] + z} for b in bl], 0.92 * room[0]) / room[1] for bl, room in plans)
+
+        if share(0) >= HOLLOW:
+            continue
+        top = max(b["size"] for bl, _room in plans for b in bl)
+        z = 0
+        while top + z + 1 <= cap and share(z + 1) <= 0.7 and all(
+                R._need_w(wd, b["size"] + z + 1, b["bold"]) * 1.08 <= room[0]
+                for bl, room in plans for b in bl for wd in b["text"].split()):
+            z += 1
+        for el, _r in g:
+            for tag in ("rPr", "endParaRPr"):
+                for r_ in el.iter(a(tag)):
+                    if r_.get("sz"):
+                        r_.set("sz", str(int(r_.get("sz")) + 100 * z))
+            bp = el.find(f"{pn('txBody')}/{a('bodyPr')}")
+            if bp is not None:
+                bp.set("anchor", "ctr")
 
 
 def _even(placed, groups):

@@ -678,7 +678,27 @@ _UI_ICON = re.compile(r"^(?:heading|text|a-|align|bold|italic|underline|striketh
                       r"brackets|parentheses|regex|log-|zoom-|at-sign|hash|equal|tally|music|chevron|corner|mouse|"
                       r"pointer|cursor|panel|columns|rows|grid|app-window|picture-in|toggle|ellipsis|separator|"
                       r"copy|save|undo|redo|power|star-half|shield-half|dice|dices|square-|rectangle|circle-dot|"
-                      r"move|maximize|minimize|fullscreen|scan|crop|flip|fold|rotate|grip|ampersand|asterisk)")
+                      r"move|maximize|minimize|fullscreen|scan|crop|flip|fold|rotate|grip|ampersand|asterisk|"
+                      # the buttons of a window or a player: "Close" the deal drew an x, "Volume" a loudspeaker
+                      r"x$|pin$|pin-|external-|volume|delete$|monitor-|send-to-|bring-to-|bookmark-|file-(?:minus|x)|"
+                      r"list-restart|route-off|book-up|book-down|door-)")
+
+
+# What a step does, for the names no thing in the picture tables answers ("Close", "Find out", "Go live"). Read after the
+# words for things, and only as the first word: a "freight train" teaches nobody.
+_ACTION_ICONS = {"volume": "chart-column", "volumes": "chart-column", "close": "circle-check-big", "closing": "circle-check-big",
+                 "complete": "circle-check-big", "finish": "circle-check-big", "fix": "wrench", "repair": "wrench",
+                 "exit": "log-out", "open": "store", "delete": "trash-2", "stop": "octagon-x", "pause": "octagon-pause",
+                 "setup": "settings", "set up": "settings", "configure": "settings", "go live": "rocket", "live": "rocket",
+                 "start": "play", "begin": "play", "find": "search", "discover": "search", "diagnose": "search",
+                 "reset": "refresh-cw", "greet": "hand", "welcome": "hand", "agree": "handshake", "negotiate": "handshake",
+                 "migrate": "arrow-right-left", "switch": "arrow-right-left", "train": "graduation-cap",
+                 "teach": "graduation-cap", "build": "hammer", "win": "trophy", "return": "trending-up"}
+
+
+def _action(k: str, words=()) -> str | None:
+    hit = next((_ACTION_ICONS[w] for w in (k, *words[:1]) if w in _ACTION_ICONS), None)
+    return hit if hit in _icon_names() else None
 
 
 def _concept_word(w: str) -> str | None:
@@ -701,8 +721,8 @@ def icon_concept(key: str | None) -> str | None:
     if slug in names and not _UI_ICON.match(slug):
         return slug
     lex = _concepts()
-    if k in lex:
-        return lex[k]
+    if k in lex or _action(k):
+        return lex.get(k) or _action(k)
     words = [w for w in re.split(r"[^a-z0-9&]+", k) if len(w) > 1]
     for w in words:
         hit = _concept_word(w) or (ICON_MEANINGS.get(w) if ICON_MEANINGS.get(w) in names else None) or \
@@ -712,6 +732,8 @@ def icon_concept(key: str | None) -> str | None:
     for w in words:
         if w in names and not _UI_ICON.match(w):
             return w
+    if _action(k, words):
+        return _action(k, words)
     if slug in _extra_names() and not _UI_ICON.match(slug):
         return f"{EXTRA_SET}:{slug}"
     for w in words:
@@ -794,7 +816,7 @@ def icon_for_meaning(*texts) -> str | None:
         if split_icon(k)[0]:
             return str(t)
         slug = k.replace("_", "-").replace(" ", "-")
-        if slug in _icon_names():
+        if slug in _icon_names() and not _UI_ICON.match(slug):
             return slug
         if slug in ICON_ALIASES:
             return ICON_ALIASES[slug]
@@ -805,7 +827,7 @@ def icon_for_meaning(*texts) -> str | None:
                     return ICON_MEANINGS[v]
                 if v in ICON_ALIASES and _has_lucide(ICON_ALIASES[v]):
                     return ICON_ALIASES[v]
-        hit = _searched_icon("-".join(words)) if words else None
+        hit = _action(k, words) or (_searched_icon("-".join(words)) if words else None)
         if hit and hit != "circle-dot":
             return hit
     return None
@@ -825,7 +847,7 @@ def _loose_icon(k: str) -> str | None:
         from engines import icons as IC
         names = set(_icon_names())
         for r in IC.search(k.replace("-", " "), set="lucide", limit=5):
-            if r["score"] >= 1.0 and r["name"] in names and r["name"] != "circle-dot":
+            if r["score"] >= 1.0 and r["name"] in names and r["name"] != "circle-dot" and not _UI_ICON.match(r["name"]):
                 return r["name"]
     except Exception:                                      # noqa: BLE001, S110
         pass
@@ -838,7 +860,7 @@ def nearest_icon(*texts, taken=()) -> str | None:
     for t in texts:
         words = [w for w in re.split(r"[^a-z0-9]+", str(t or "").lower()) if len(w) > 2 and w not in ICON_STOP]
         for w in words:
-            hit = _loose_icon(w)
+            hit = _action(w) or _loose_icon(w)
             if hit and hit not in taken:
                 return hit
     for f in NEAREST_FALLBACK:
@@ -883,7 +905,7 @@ def _searched_icon(k: str) -> str | None:
         from engines import icons as IC
         names = set(_icon_names())
         for r in IC.search(k.replace("-", " "), set="lucide", limit=5):
-            if r["score"] >= 3.0 and r["name"] in names:
+            if r["score"] >= 3.0 and r["name"] in names and not _UI_ICON.match(r["name"]):
                 return r["name"]
     except Exception:                                      # noqa: BLE001, S110 - no search: the plain fallback icon
         pass

@@ -551,7 +551,8 @@ def _rows(ctx, s, sl, n, items, y, avail) -> float:
     z, hs = best
     spare = max(0.0, avail - sum(hs))
     if k <= 5 and spare - 0.3 * k > SP.FILL_GAP * avail and not any(it.get("foot") for it in items):
-        used = _tall_rows(ctx, s, sl, n, items, y, avail, columns=False)   # short rows would end high on the page
+        figs = [headline_figure(it["lead"]) for it in items] if plan_markers(items) == "figures" else None
+        used = _tall_rows(ctx, s, sl, n, items, y, avail, figs=figs, columns=False)     # short rows would end high on the page
         if used:
             return used
     gap = min(0.3, spare / max(1, k))                      # a little air per row, never stretched rows

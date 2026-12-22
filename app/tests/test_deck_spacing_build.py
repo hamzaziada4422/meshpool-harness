@@ -220,7 +220,7 @@ def test_points_of_a_few_words_are_large_columns_and_keep_their_icons(tmp_path):
     steps = {"archetype": "grid", "title": "Launch runs in five steps", "parts": [
         {"type": "process", "steps": [{"title": f"Step {i}", "text": f"Short point {i}"} for i in range(1, 6)]}]}
     fig = {"archetype": "argument_only", "title": "Two figures say it", "blocks": [
-        {"text": "**$2.46** standalone EPS"}, {"text": "**$1.0B** synergies"}]}
+        {"text": "**$2.46** standalone EPS", "prov": ["F1"]}, {"text": "**$1.0B** synergies", "prov": ["F2"]}]}
     out = tmp_path / "d.pptx"
     R.render([arg, steps], str(out), fix_labels=False)
     R.render([fig], str(tmp_path / "f.pptx"), fix_labels=False)
@@ -243,3 +243,57 @@ def test_millions_follow_the_way_billions_are_written(tmp_path):
     US.one_style(prs)
     said = [sh.text_frame.text for sl in prs.slides for sh in sl.shapes]
     assert said[2:] == ["Interest of $846M", "Capex of EGP 400M"]
+
+
+def test_the_name_of_a_step_gets_an_icon_that_means_it():
+    """"Close" drew an x, "Find out" an exit sign and "Volume" a loudspeaker: buttons of a window, not what the step does."""
+    from engines.forge import render as R
+    want = {"Close": "circle-check-big", "Volume": "chart-column", "Fix": "wrench", "Find out": "search", "Go live": "rocket",
+            "Delete old files": "trash-2", "Agree": "handshake", "Train drivers": "graduation-cap"}
+    assert {k: R.icon_for_meaning(k) for k in want} == want
+    assert R.icon_concept("volume") == "chart-column"
+    for k in ("Close", "Fix", "Open", "Find out", "Volume", "Win back service", "Stop"):
+        for got in (R.icon_concept(k), R.nearest_icon(k)):
+            assert got is None or not R._UI_ICON.match(got), (k, got)
+    assert R.icon_for_meaning("Freight train") != "graduation-cap"
+
+
+def test_a_client_title_never_leaves_a_word_alone_on_its_second_line():
+    from engines.forge import client_frame as CF
+    for text in ("Lyon recovers in four steps, and the first two are already done",
+                 "Back the Halden offer and settle fuel cover before the March decision"):
+        w = next(w / 10 for w in range(130, 40, -1) if CF._wraps(text, w / 10, 24, True) == 2)      # one word goes over
+        one, two = CF.two_lines(text, w, 24, True)
+        assert one + " " + two == text and len(two.split()) >= 3
+    assert CF.two_lines("Revenue grew", 10, 24, True) == ("Revenue grew", "")
+
+
+def test_the_risk_grids_ends_stand_clear_of_the_arrow_heads(tmp_path):
+    part = {"type": "risk_matrix", "items": [{"label": "Renewal lost", "x": 2, "y": 3}, {"label": "New toll rules", "x": 3, "y": 1}]}
+    R.render([_grid("Two risks could move the result this year", part)], str(tmp_path / "m.pptx"), fix_labels=False)
+    by = {sh.name: sh for sh in Presentation(str(tmp_path / "m.pptx")).slides[0].shapes}
+    heads = [sh for k, sh in by.items() if k.startswith("ov_Head_ov_M3")]
+    ends = [sh for k, sh in by.items() if k.startswith(("ov_M3XHigh", "ov_M3YEnd"))]
+    assert len(heads) == 2 and len(ends) == 3
+    for h in heads:
+        for e in ends:
+            assert (h.left + h.width <= e.left or e.left + e.width <= h.left or h.top + h.height <= e.top or e.top + e.height <= h.top), e.name
+
+
+def test_few_words_in_a_layouts_tall_cards_grow_and_stand_in_the_middle(tmp_path):
+    from lxml import etree
+    from pptx.util import Inches, Pt
+
+    from engines.forge import component as C
+    prs = Presentation()
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    placed = []
+    for i, t in enumerate(("All 22 driver posts filled", "New route plan live", "On-time delivery back")):
+        sh = sl.shapes.add_shape(1, Inches(0.5 + 3 * i), Inches(2), Inches(2.8), Inches(3))
+        sh.text_frame.text = t
+        sh.text_frame.paragraphs[0].runs[0].font.size = Pt(11)
+        placed.append((i, etree.fromstring(etree.tostring(sh._element))))
+    C._fill_cards(placed)
+    sizes = {int(r.get("sz")) for _i, el in placed for r in el.iter(C.a("rPr"))}
+    assert len(sizes) == 1 and min(sizes) > 1300
+    assert all(el.find(f"{C.pn('txBody')}/{C.a('bodyPr')}").get("anchor") == "ctr" for _i, el in placed)

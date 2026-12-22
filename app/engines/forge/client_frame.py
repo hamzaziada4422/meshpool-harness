@@ -477,6 +477,28 @@ def title_text(s: dict) -> str:
     return msg if topic and (sep == "|" or topic.lower() == str(s.get("topic") or "").strip().lower()) else title
 
 
+def two_lines(text: str, w: float, size: float, bold: bool) -> tuple[str, str]:
+    """(line 1, line 2) for a title that leaves one or two words alone on its second line: broken where the lines are
+    closest in width. (text, "") when it fits one line or already wraps evenly."""
+    from . import render as R
+    words = text.split()
+    n = _wraps(text, w, size, bold)
+    tail = len(words) - next((k for k in range(len(words) - 1, 0, -1) if _wraps(" ".join(words[:k]), w, size, bold) == 1), 0)
+    near = n == 1 and _wraps(text, w * 0.95, size, bold) > 1      # the viewer's face may set a little wider
+    if len(words) < 6 or not (near or n == 2 and tail <= 2):
+        return text, ""
+    best = None
+    for k in range(2, len(words) - 1):
+        one, two = " ".join(words[:k]), " ".join(words[k:])
+        if _wraps(one, w * 0.97, size, bold) > 1 or _wraps(two, w * 0.97, size, bold) > 1:
+            continue
+        d = R._need_w(one, size, bold) - R._need_w(two, size, bold)
+        d = abs(d) + (0.15 * -d if d < 0 else 0) - (0.25 * w if re.search(r"[:;,]$", one) else 0)
+        if best is None or d < best[0]:
+            best = (d, one, two)
+    return best[1:] if best else (text, "")
+
+
 def plan_titles(slides: list) -> None:
     """One title size for the whole deck: the template's, or the largest at which every title fits its place."""
     from . import render as R
@@ -508,7 +530,8 @@ def header(ctx, s, sl, n, title_w=None) -> None:
             title = short
         else:
             ctx.miss(n, "the title", max(3, len(title.split()) // 4))
-    _put(t, title, size if size < f["title_pt"] else None)
+    first, second = two_lines(title, w, size, f["title_bold"])
+    _put(t, f"{first} \v{second}" if second else title, size if size < f["title_pt"] else None)
     ctx.track(n, s["title"], s.get("title_prov"))
     if f["crumb"] is not None:                                         # the template's own line over the title: the section
         ph = next((p for p in sl.placeholders if p.placeholder_format.idx == f["crumb"]), None)

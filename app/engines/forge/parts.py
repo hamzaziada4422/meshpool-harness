@@ -1144,19 +1144,19 @@ def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step", count=Tru
 
 
 def step_columns_plan(units, w, h) -> dict | None:
-    """How steps or points of a few words each stand as columns: {size, head, cw}, or None when they say more than two
-    short lines. A dark block with the name over a light field with the words, both half the height: as cards the
+    """How steps or points of a few words each stand as columns: {size, head, cw}, or None when they say more than a
+    short sentence. A dark block with the name over a light field with the words, both half the height: as cards the
     words floated in the middle of a tall empty box, and as rows two words sat at one end of a wide band."""
     k = len(units)
     if not 2 <= k <= 5 or h < 3 or any(len(u["bullets"]) != 1 or u.get("figure") or u.get("foot") for u in units):
         return None
     cw = (w - ROW_GAP * (k - 1)) / k
-    if cw < 2 or sum(len(_txt(u["bullets"][0]).split()) for u in units) > 5 * k:
+    if cw < 2 or sum(len(_txt(u["bullets"][0]).split()) for u in units) > 9 * k:
         return None
     for z in (24, 22, 20, 18):
-        fits = all(R._need([{"text": t, "size": zz, "bold": True}], cw - 0.5) <= 2.3 * zz * 1.2 / 72 + 0.1
+        fits = all(R._need([{"text": t, "size": zz, "bold": True}], cw - 0.5) <= (most + 0.3) * zz * 1.2 / 72 + 0.1
                    and all(R._need_w(wd, zz, True) <= cw - 0.55 for wd in t.split())
-                   for u in units for t, zz in ((u["head"], z), (_txt(u["bullets"][0]), z - 2)))
+                   for u in units for t, zz, most in ((u["head"], z, 2), (_txt(u["bullets"][0]), z - 2, 4)))
         if fits:
             return {"size": z - 2, "head": z, "cw": cw}
     return None
