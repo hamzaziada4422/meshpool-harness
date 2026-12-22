@@ -174,7 +174,7 @@ def check_ready() -> None:
     is never sent to an error page while production's service is not set up. Addresses set by hand are not checked."""
     if _setting(URL_NAMES["authorize"]) or _setting(CLIENT_NAME) or not _default(URL_NAMES["authorize"]):
         return
-    if not available():
+    if not available() and not available(force=True):     # a person pressed Sign in: a "no" kept from earlier is asked again
         raise SigninError(not_ready())
 
 
