@@ -6394,7 +6394,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 for batch in _batches(calls):
                     self._check_stop()
                     if edit_failed is not None:      # what was meant to follow that edit is moot; the rest goes ahead
-                        moot = [c for c in batch if CR.needs_failed_edit(c, edit_failed, self._inspection(
+                        moot = [c for c in batch if CR.needs_failed_edit(c, edit_failed, not _changes_things(c) or self._inspection(
                             (c.get("function") or {}).get("name") or "", str((c.get("function") or {}).get("arguments") or "")))]
                         for c in moot:
                             self.messages.append({"role": "tool", "tool_call_id": c["id"], "content": (
@@ -6868,7 +6868,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
 
     _LOOP_EXACT = 3      # the same call, with no file changed since, is refused from its 3rd run
     _LOOP_SHAPE = 5      # the same call with only numbers changed (od -c | sed -n '8,9p', '9,10p', ...): from the 5th
-    #                      that showed little new; the next chapter or the next page of a file starts the count again
+    #                      that showed little new; the next page of a file starts the count again
 
     _REFUSED = ("[meshpool] Not run", "[meshpool] Shell checks stopped", "Skipped: this is the same command",
                 "[Meshpool] Not run", "[Meshpool] Shell checks stopped")     # the capitalized notes of older chats
@@ -7234,11 +7234,13 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 return self._repeat_guard(c, g, cut)
             exact = name + ":" + args[:2000]
             # numbers-only variation (od -c | sed -n '8,9p', '9,10p') is a loop for shell commands only: read_file on
-            # other line ranges or files numbered chunk_01, chunk_02 is real progress through a file
-            shape = (name + ":" + re.sub(r"\d+", "#", args[:2000])
-                     if name in ("bash", "bash_many", "shell", "exec_command") else exact)
-            book = g.setdefault("loop", {})
+            # other line ranges is real progress through a file. Files numbered lease_1, lease_2 are different looks
+            # (call_rules.look_shape), whatever text they share.
             shell = name in ("bash", "bash_many", "shell", "exec_command")
+            a = CR.args_of(c)
+            script = CR.script_of(name, a) if shell else ""
+            shape = f"{name}:{CR.look_shape(script)}:{a.get('workdir') or a.get('cwd') or ''}" if shell else exact
+            book = g.setdefault("loop", {})
             # files a shell command wrote do not raise ws.edits: `ls` after each new folder looks at something new
             # (the chat's own folder is left out: it is saved at every step)
             now = (self.ws.edits, self._tree_sig(but=str(self.dir.parent)) if shell else None)
@@ -7258,10 +7260,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return self._repeat_guard(c, g, cut)
         out = self._repeat_guard(c, g, cut)
         if shape != exact:
-            lines, seen = CR.seen_lines(out), g.setdefault("loop_seen", {}).setdefault(shape, set())
-            if CR.brought_new(lines, seen):            # the next chapter, the next page: the count starts again
-                book[shape] = [now]
+            lines, (seen, parts) = CR.seen_lines(out), g.setdefault("loop_seen", {}).setdefault((shape, now), (set(), []))
+            if CR.brought_new(lines, seen) or CR.is_next_part(script, lines, parts):
+                book[shape] = [now]                    # the next page of a file: the count starts again
             seen |= lines
+            parts += [w for w in [CR.window_of(script)] if w]
         return out
 
     _POLL = re.compile(r"\b(gh\s+(run|pr|workflow)|curl|wget|kubectl\s+get|docker\s+(ps|logs)|systemctl\s+status|squeue|"

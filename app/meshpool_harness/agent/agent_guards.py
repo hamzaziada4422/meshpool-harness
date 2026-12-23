@@ -620,7 +620,8 @@ class GuardsMixin:
             wrap = int(os.environ.get("MH_SHAPE_WRAP", "8") or 0)
         except ValueError:
             nudge, wrap = 4, 8
-        shape = re.sub(r"\d+", "#", str(f.get("arguments", ""))[:2000])
+        # the number in a file's name stays: reading lease_1.txt to lease_8.txt with a script is not one run repeated
+        shape = re.sub(r"\d+(?![\w./-]*\.[A-Za-z])", "#", str(f.get("arguments", ""))[:2000])
         key = (shape, getattr(self.ws, "edits", 0))
         if g.get("shape_key") == key:
             fp = self._tree_fingerprint()              # a command that writes files (touch f1, f2 ...) is progress

@@ -59,9 +59,67 @@ def seen_lines(out) -> set[str]:
 
 
 def brought_new(lines: set[str], before: set[str]) -> bool:
-    """More than half of what a look showed was not shown by the ones before it: the next chapter, the next page of a
-    long file. A window moved by one line over the same bytes is not."""
+    """More than half of what a look showed was not shown by the ones before it. A window moved by one line over the same
+    bytes is not new."""
     return bool(lines) and 2 * len(lines - before) > len(lines)
+
+
+# commands whose numbers say which part to show; elsewhere a number is a name or what is looked for ("ls 2021")
+_WINDOW = re.compile(r"\A\s*(?:head|tail|sed|awk|gawk|od|xxd|hexdump|cut|dd|nl|fold|split|sleep|timeout|column|python3?\s+-(?:c\b|\s|$)|"
+                     r"python3?\s*<<|node\s+-e)")
+# words that name something, digits and all: a file, a path, a pattern between slashes
+_NAMED = re.compile(r"(?<=['\",\s!])/[^/\n]*[A-Za-z][^/\n]*/|(?<![\w-])[A-Za-z_~./][\w./~-]*|"
+                    r"(?<![\w-])\d[\w-]*[./][\w./-]*[A-Za-z][\w./-]*")
+_PARTS = re.compile(r"""(?:'[^']*'|"(?:\\.|[^"\\])*"|[^|;&\n'"]|['"])+?(?=[|;&\n]|\Z)|[|;&\n]""")       # a pipe in quotes splits nothing
+
+
+def look_shape(script: str) -> str:
+    """The look with the numbers that only pick a part of a file taken out: `od -c m.py | sed -n '8,9p'` and '9,10p' are
+    one look, lease_7.txt and lease_8.txt are two. What a look prints cannot tell that: leases share most of their text,
+    and `grep -c` answers 1 for each."""
+    out, code = [], False
+    for part in _PARTS.findall(re.sub(r"(?m)(?:^|(?<=\s))#.*$", "", script or "")):
+        code = code or bool(re.match(r"\s*(?:python3?|node)\b", part) and _WINDOW.match(part))    # the lines of an inline script
+        if code or _WINDOW.match(part):
+            at, kept = 0, []
+            for m in _NAMED.finditer(part):
+                kept += [re.sub(r"\d+", "#", part[at:m.start()]), m.group(0)]
+                at = m.end()
+            part = "".join(kept) + re.sub(r"\d+", "#", part[at:])
+        else:
+            part = re.sub(r"(?<!\S)(-[A-Za-z]*|-[ABCm]\s+)\d+\b", r"\1#", part)                  # grep -A3, ls -1
+        out.append(part)
+    return "".join(out)
+
+
+_RANGE = re.compile(r"(?<![\w.])(\d+)\s*([,:])\s*(\d+)")
+_HEAD = re.compile(r"\bhead\s+(?:-n\s*|-)(\d+)")
+_TAIL = re.compile(r"\btail\s+(?:-n\s*|-)?(\+?)(\d+)")
+_ONE = re.compile(r"\bsed\s+-n\s+['\"]?(\d+)p|\bNR\s*==\s*(\d+)")
+
+
+def window_of(script: str) -> tuple[int, int] | None:
+    """The part of a file a look shows, as (first, last): sed -n '41,80p', head -80 | tail -40, lines[40:80]."""
+    m = _RANGE.search(script or "")
+    if m:
+        first, last = int(m.group(1)), int(m.group(3))
+        return (first + 1, last) if m.group(2) == ":" else (first, last)
+    m = _ONE.search(script or "")
+    if m:
+        return int(m.group(1) or m.group(2)), int(m.group(1) or m.group(2))
+    h, t = _HEAD.search(script or ""), _TAIL.search(script or "")
+    if h and t:
+        n, k = int(h.group(1)), int(t.group(2))
+        if t.group(1):                                        # tail -n +41 | head -40
+            return k, k + n - 1
+        return (n - k + 1, n) if h.start() < t.start() else None
+    return None
+
+
+def is_next_part(script: str, lines: set[str], shown: list) -> bool:
+    """The look showed a part of the file that none of the looks in `shown` did, whatever words the parts share."""
+    w = window_of(script)
+    return bool(w and lines and w[0] <= w[1] and all(w[0] > b or w[1] < a for a, b in shown))
 
 
 # ---------- after an edit that failed ----------
@@ -76,12 +134,19 @@ def edited(c: dict) -> set[str]:
     return {re.split(r"[\\/]", n)[-1] for n in names}
 
 
+_EDITS = ("apply_patch", "edit", "edit_file", "write_file", "create_file", "notebook_edit", "edit_office_file")
+_LOOKS_UP = re.compile(r"\A(?:get|list|search|read|find|fetch|lookup)(?:(?:_|-)(?!(?:.*[_-])?(?:create|update|replace|delete|send|set|add)(?:[_-]|\Z)).*)?\Z|"
+                       r"\Aoffice_job_status\Z", re.I)
+
+
 def needs_failed_edit(c: dict, failed: set[str], looks: bool) -> bool:
-    """True when this call was meant to follow the edit that failed: a command that runs something (a check of the
-    change, a commit), or a call that names the file. A look, and an edit of another file, goes ahead."""
-    if looks:
+    """False for a call that has no use for the edit that failed: it only looks something up, or it edits another file.
+    Every other call may be built on that edit without naming the file: a site published through a connected app, a deck
+    made from the price list, a check, a commit."""
+    short = str((c.get("function") or {}).get("name") or "").rsplit("__", 1)[-1]
+    if looks or _LOOKS_UP.search(short):
         return False
-    if (c.get("function") or {}).get("name") in _SHELLS + ("bash_start", "run_code") or not failed:
+    if short not in _EDITS or not failed:
         return True
     return any(n in json.dumps(args_of(c), ensure_ascii=False) for n in failed)
 
@@ -147,6 +212,7 @@ def deck_built(tally: dict, names) -> None:
 # ---------- tracked changes written as XML ----------
 # a whole opening tag, as it stands in a file: a pattern that looks for one ("<w:ins [^>]*>") or takes it out is not that
 _NEW_REVISION = re.compile(r"""<w:(?:ins|del)(?:\s+w:\w+=\\?["'][^"'\[\]*]*\\?["'])*\s*>(?!["']\s*,\s*(?:''|""))|"""
+                           r"""<w:(?:ins|del)\s[^>\[\]*\n]{0,200}>\s*<w:(?:r|t|delText)\b|"""        # its number put together in code
                            r"""(?:OxmlElement|makeelement|SubElement|Element)\([^)\n]*?(?:w:|\})(?:ins|del)\b""")
 _WRITES = re.compile(r"\.write\(|writestr|(?<!['\"\w=\]*?/-])>\s*[\w./~$'\"]|sed\s+-i|\.save\(|ZipFile\([^)]*['\"][wa]['\"]")
 

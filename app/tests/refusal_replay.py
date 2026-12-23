@@ -15,7 +15,7 @@ from meshpool_harness.agent import office_mcp_server as O
 OFFICE = "mcp__meshpool-office__"
 # How each rule in core.py and its helpers says that the call did not run.
 STOPPED = re.compile(r"\bNot run:|\bwas not run\b|^Skipped: this is the same command")
-OTHER_APPS = ("mcp__crm__press_key",)          # a connected app of the person's own
+OTHER_APPS = ("mcp__crm__press_key", "mcp__netlify__deploy_site", "mcp__crm__list_orders")     # apps the person connected
 
 
 @dataclass
@@ -64,7 +64,7 @@ class Office:
         self.says, self.n = says, 0
 
     def schemas(self):
-        own = [(OFFICE + n, t[1], t[2]) for n, t in O.TOOLS.items()] + [(n, "Press a key.", {}) for n in OTHER_APPS]
+        own = [(OFFICE + n, t[1], t[2]) for n, t in O.TOOLS.items()] + [(n, "In a connected app.", {}) for n in OTHER_APPS]
         return [{"type": "function", "function": {"name": n, "description": d, "parameters": {
             "type": "object", "properties": p}}} for n, d, p in own]
 
