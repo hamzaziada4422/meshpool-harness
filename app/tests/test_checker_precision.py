@@ -322,7 +322,7 @@ def test_the_engine_draws_nothing_its_checker_calls_a_drawing_fault(good):
 
 def test_arabic_and_percent_do_not_collide_when_drawn(tmp_path):
     """P1 read the drawn Arabic line twice, in two orders, and said a word overlaps itself."""
-    prov = _draw(K.slides("sum_ar"), tmp_path / "a.pptx")
+    prov = _draw(K.slides("sum_ar", "end_ar", "end_trip"), tmp_path / "a.pptx")
     try:
         soffice_convert(str(tmp_path / "a.pptx"), "pdf", str(tmp_path), 240)
     except Exception as e:  # noqa: BLE001
