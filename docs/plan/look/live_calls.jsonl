@@ -966,3 +966,4 @@
 {"time": "2026-12-23T21:52:04Z", "id": "560f2bfcf4f5", "tag": "move-budget-1/before", "model": "meshpool-max", "state": "settled", "tokens_in": 1432, "tokens_out": 692, "cached": 0, "cost": 0.002307, "total": 2.432883}
 {"time": "2026-12-23T21:52:05Z", "id": "46fd2e3a5da0", "tag": "move-budget-1/before", "model": "meshpool-max", "state": "reserved", "tokens_in": 1569, "tokens_out": 160, "cached": 0, "cost": 0.001331, "total": 2.434214}
 {"time": "2026-12-23T21:52:06Z", "id": "46fd2e3a5da0", "tag": "move-budget-1/before", "model": "meshpool-max", "state": "settled", "tokens_in": 324, "tokens_out": 124, "cached": 0, "cost": 0.000457, "total": 2.43334}
+{"time": "2026-12-23T21:54:28Z", "id": "correction-1", "tag": "all/before", "model": "all", "state": "corrected", "why": "484 calls so far: input counted at 0.55 of the bytes sent when that is more than what was reported", "cost": 3.259195, "total": 5.692535}
