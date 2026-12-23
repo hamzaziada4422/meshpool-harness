@@ -1290,12 +1290,20 @@ def _drop_pyc(p: Path) -> None:
 
 
 def write_src(p: Path, text: str, eol: str = "\n", bom: "bool | tuple[str, bytes]" = False, append: bool = False) -> None:
-    """Write text with the file's own line ending, encoding and BOM (as read_src gave them), byte for byte (Python's text mode would turn every \\n
-    into CRLF on Windows and drop a CRLF file's endings elsewhere)."""
+    """Write text with the file's own line ending, encoding and BOM (as read_src gave them), byte for byte (Python's
+    text mode would turn every \\n into CRLF on Windows and drop a CRLF file's endings elsewhere)."""
     if eol == "\r\n":
         text = text.replace("\r\n", "\n").replace("\n", "\r\n")
     if isinstance(bom, tuple):
-        data, bom = _encode_as(text, bom[0], b"" if append else bom[1], p.name), b""
+        enc, mark = bom
+        if append:
+            try:
+                data = _fit(text, bom, p.name).encode(enc)
+            except UnicodeEncodeError:                      # never two encodings in one file: it is written whole
+                text, append = p.read_bytes()[len(mark):].decode(enc) + text, False
+        if not append:
+            data = _encode_as(text, enc, mark, p.name)
+        bom = b""
     else:
         data, bom = text.encode("utf-8", "surrogateescape"), _BOM if bom else b""
     if append:
