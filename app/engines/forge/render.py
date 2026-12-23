@@ -6479,12 +6479,12 @@ def a_executive_summary(ctx, s, sl, n):
     size = T["body"] + 2
     cellx = 0.12 if HS.consulting() else 0.0             # 0.0.42: each claim on a light cell, the evidence beside it
 
-    def rows(z):
+    def rows(z, more=0):
         out = []
         for p in pts:
             a = [{"text": p.get("lead", ""), "size": z + 3, "bold": True, "numbers": False,
                   "prov": p.get("prov")}]                     # the lead's figures keep the point's sources (P13)
-            d = [{"text": b["text"] if isinstance(b, dict) else str(b), "size": z, "bullet": len(p.get("bullets") or []) > 1, "space_before": 3,
+            d = [{"text": b["text"] if isinstance(b, dict) else str(b), "size": z + more, "bullet": len(p.get("bullets") or []) > 1, "space_before": 3,
                   "prov": (b.get("prov") if isinstance(b, dict) else None) or p.get("prov")}
                  for b in (p.get("bullets") or [])[:3]]
             out.append((a, d, max(_need(a, lw - 2 * cellx if p.get("bullets") else lw, 0.94), _need(d, dw, 0.94) if d else 0) + (0.06 if ctx.variant else 0.2)))   # ruled rows: a
@@ -6497,6 +6497,11 @@ def a_executive_summary(ctx, s, sl, n):
     while max(h for *_, h in laid) * len(laid) > bottom - top and size > SP.TEXT_MIN:   # rows of one height (S8)
         size -= 1
         laid = rows(size)
+    for more in range(T["body"] - size, 0, -1):          # the claims made the rows small: the evidence keeps the page's
+        up = rows(size, more)                            # own size where its lines still stand in them
+        if max(h for *_, h in up) * len(up) <= bottom - top:
+            laid = up
+            break
     while sum(h for *_, h in laid) > bottom - top:                   # then evidence lines go to the notes, the
         longest = max(range(len(pts)), key=lambda k: len(pts[k].get("bullets") or []))   # longest row's last first
         bl_ = list(pts[longest].get("bullets") or [])

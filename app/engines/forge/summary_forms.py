@@ -260,7 +260,7 @@ def cards(ctx, sl, n, units, box, mark="number", arrows=False, name="Point", lea
     if spare > 0.4 * h and not level:                      # level across the two sides; more cards end a little higher
         cut = min(spare - 0.4 * h, 0.4)
         h, spare = h - cut, spare - cut
-    air = min(spare * 0.4, 0.5) if line else 0.0            # over and under the rule, the rest under the words
+    air = min(spare * 0.5, 0.8) if line else 0.0            # over and under the rule, the rest under the words
     if mark == "head":
         lw = max(R._need_w(plain(u["label"]), 20, True) for u in units)
         hz = 20 if lw <= cw - 0.8 else 16 if lw * 0.8 <= cw - 0.8 else 14
@@ -280,7 +280,7 @@ def cards(ctx, sl, n, units, box, mark="number", arrows=False, name="Point", lea
                                  "prov": u.get("prov")}], ctx, n, (cx + PAD, y + 0.03, cw - 2 * PAD - 0.1, head - 0.06), MSO_ANCHOR.MIDDLE)
         ty = y + head + PAD
         if mark == "number":
-            _numeral(sl, i, cx + PAD, ty, 0.9, 0.42, colour=TC.BACKGROUND_1 if u.get("dark") else TC.ACCENT_1)
+            _numeral(sl, i, cx + PAD, ty, tw, 0.42, colour=TC.BACKGROUND_1 if u.get("dark") else TC.ACCENT_1)
         ty = ry = y + head + top
         if u["claim"]:
             R._write(R._box(sl, cx + PAD, ty, tw, claim, f"Claim{i}"), [_claim_block(u["claim"], lead, u.get("prov"), ink)], ctx, n)
@@ -309,7 +309,7 @@ def cards(ctx, sl, n, units, box, mark="number", arrows=False, name="Point", lea
 
 
 def _columns(ctx, s, sl, n, pts, box, ask) -> bool:
-    return cards(ctx, sl, n, [dict(p, claim=p["lead"]) for p in pts], box, least_full=0.5)
+    return cards(ctx, sl, n, [dict(p, claim=p["lead"]) for p in pts], box, least_full=0.33)
 
 
 def _options(ctx, s, sl, n, pts, box, ask) -> bool:
@@ -422,7 +422,7 @@ def _lines(ctx, s, sl, n, pts, box, ask) -> bool:
         ry = y + (i - 1) * (rh + GAP)
         band = R._fill(sl, x, ry, w, rh, TC.BACKGROUND_2, f"ov_LineBand{i}")
         R._shape_text(band, [_claim_block(p["lead"], z, p["prov"])], ctx, n, (x + 1.15, ry + 0.05, tw, rh - 0.1), MSO_ANCHOR.MIDDLE)
-        _numeral(sl, i, x, ry + 0.05, 1.0, rh - 0.1, MSO_ANCHOR.MIDDLE, size=min(28, z + 4), inset=PAD)
+        _numeral(sl, i, x, ry + 0.05, R.span24(0, 1)[1], rh - 0.1, MSO_ANCHOR.MIDDLE, size=min(28, z + 4), inset=PAD)
         _ref(ctx, sl, n, p, i, x + w - 0.8 - PAD, ry + 0.06, 0.8, rh - 0.12)
     return True
 
@@ -437,8 +437,8 @@ def _answer(ctx, s, sl, n, pts, box, ask) -> bool:
     z = next((z for z in (32, 28, 24, 20) if _whole([said], z, tw) and _need([_claim_block(said, z)], tw) <= h - lh - 0.7), None)
     if z is None or _need([_claim_block(said, z)], tw) + lh < 0.42 * h:       # too long for it, or an empty box
         return False
-    nx = R.colx24(8) + 0.1
-    tx = nx + 0.62
+    nx, nw = R.span24(8, 8)
+    tx = R.colx24(9)
     refs = any(p["ref"] for p in pts)
     cw = x + w - tx - (0.9 if refs else 0.0)
     got = _row_type(pts, (cw, cw), h, lambda p: p["lead"], both=True)
@@ -453,7 +453,7 @@ def _answer(ctx, s, sl, n, pts, box, ask) -> bool:
     rh = h / len(pts)
     for i, p in enumerate(pts, 1):
         ry = y + (i - 1) * rh
-        _numeral(sl, i, nx, ry + 0.06, 0.6, rh - 0.12, MSO_ANCHOR.MIDDLE)
+        _numeral(sl, i, nx, ry + 0.06, nw, rh - 0.12, MSO_ANCHOR.MIDDLE)
         bl = _proof_blocks(p["proofs"], pz)
         if bl:
             bl[0]["space_before"] = 4
@@ -540,11 +540,13 @@ def strip(ctx, s, sl, n, mets, y, cols=0) -> float:
         val = {"text": v, "size": z, "bold": True, "heading": True, "numbers": False, "color": TC.ACCENT_1, "line_spacing": 1.12}
         ctx.track(n, v, m.get("prov") or s.get("title_prov"))
         if k == 1:
-            vw = R._need_w(v, z, True) * 1.08 + 0.25
+            vw = R._need_w(v, z, True) * 1.08 + 0.1
+            at = next((q for q in range(1, 20) if R.colx24(q) - R.GUT >= x + vw), 20)      # the label on the next column
+            vw, lx = R.colx24(at) - R.GUT - x, R.colx24(at)
             R._write(R._box(sl, x, y, vw, h, "role_numeral_Metric1", MSO_ANCHOR.MIDDLE), [val])
-            R._write(R._box(sl, x + vw, y, w - vw, h, "MetricLabel1", MSO_ANCHOR.MIDDLE), [dict(lab[0][0], size=20)], ctx, n)
+            R._write(R._box(sl, lx, y, x + w - lx, h, "MetricLabel1", MSO_ANCHOR.MIDDLE), [dict(lab[0][0], size=20)], ctx, n)
             continue
-        R._write(R._box(sl, cx, y, tw, h, f"role_numeral_Metric{i}"), [val] + lab[i - 1], ctx, n)
+        R._write(R._box(sl, cx, y, cw, h, f"role_numeral_Metric{i}"), [val] + lab[i - 1], ctx, n)
     return h
 
 
