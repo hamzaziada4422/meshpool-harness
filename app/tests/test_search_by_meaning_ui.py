@@ -54,6 +54,7 @@ def app(tmp_path_factory):
         _long_chat(sessions, "l-leave", "Handbook section 4", "Write section 4 of our staff handbook.",
                    "This section covers time away from the office.\n\nStaff receive **24 days of paid annual leave** each year.")
         _long_chat(sessions, "l-pay", "كشف نوفمبر", "راجع كشف شهر نوفمبر.", "الكشف سليم.\n\nإجمالي الرواتب ٤١٢ ألف جنيه، وتُصرف يوم ٢٨.")
+        _long_chat(sessions, "l-zh", "合同审查", "请检查合同。", "我看过了。\n\n这份租赁合同规定每月五日付款。")
     A.list_dirty()
     port = UI._port()
     (mh / "meshpool.config").write_text("MESHPOOL_API_KEY=test-key-1234\nMESHPOOL_BASE_URL=http://127.0.0.1:9/v1\n")
@@ -109,4 +110,16 @@ def test_a_file_found_by_meaning_shows_its_passage_and_opens(page, q, name, pass
     assert row and bench.plain(passage) in bench.plain(row["passage"]), rows
     page.click(f"#srchList .sres[data-i='{row['i']}']")
     page.wait_for_function("name => !document.querySelector('#srch') && document.body.innerText.includes(name)", arg=name)
+    assert page.errors == [], page.errors
+
+
+@pytest.mark.parametrize("q,title,passage,marked", [
+    ("landlord's deposit", "Office move notes", "deposit", "landlord"), ("landlord’s deposit", "Office move notes", "deposit", "landlord"),
+    ("租赁合同", "合同审查", "这份租赁合同规定每月五日付款", "租赁合同")], ids=["apostrophe", "curly apostrophe", "Chinese"])
+def test_a_word_with_an_apostrophe_or_without_spaces_is_found_and_marked(page, q, title, passage, marked):
+    rows = _search(page, q)
+    row = next((r for r in rows[:3] if r["title"] == title), None)
+    assert row and passage in row["passage"], rows
+    marks = page.evaluate("i => [...document.querySelectorAll(`#srchList .sres[data-i='${i}'] mark`)].map(m => m.textContent)", row["i"])
+    assert any(m.startswith(marked) for m in marks), marks
     assert page.errors == [], page.errors

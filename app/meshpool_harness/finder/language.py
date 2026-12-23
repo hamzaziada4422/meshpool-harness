@@ -8,10 +8,20 @@ import unicodedata
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-_WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)?")
+# vowel signs and accents written after their letter ("किराया", "ที่"): part of the word
+_SIGNS = "".join(c for c in map(chr, (*range(0x300, 0x1d00), *range(0x1dc0, 0x1e00), *range(0xa800, 0xac00)))
+                 if unicodedata.category(c)[0] == "M")
+# written without spaces between words, so kept as runs of two letters (Chinese, Japanese) or three (Thai, Lao, Khmer ...)
+_TWO = "\u3005-\u3007\u3041-\u3096\u3099\u309a\u309d-\u30fa\u30fc-\u30ff\u3105-\u312f\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f\U00020000-\U0003ffff"
+_THREE = "\u0e01-\u0e3a\u0e40-\u0e4e\u0e81-\u0ece\u0f40-\u0fbc\u1000-\u103f\u1050-\u108f\u1780-\u17d3"
+_WORD = re.compile(f"(?P<two>[{_TWO}]+)|(?P<three>[{_THREE}]+)"
+                   f"|[^\\W_{_TWO}{_THREE}](?:[^\\W_{_TWO}{_THREE}]|[{_SIGNS}]|['’＇](?=[^\\W_]))*")
+_UNSPACED = re.compile(f"[{_TWO}{_THREE}]")
+_JOINT = re.compile(r"(?<=[a-z])(?=[A-Z])|(?<=[^\W\d_])(?=\d)|(?<=\d)(?=[^\W\d_])")       # getUserName, RTX4090Ti
+_APART = re.compile(r"[\x00-&(-/:-@\[-`{-\x7f]")                                          # what one sign can unfold to, "ﷺ" to four words
 _AR = re.compile(r"[\u0600-\u06ff]")
 _FOLD = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي", "ة": "ه", "ؤ": "و", "ئ": "ي", "ـ": None,
-                       "ک": "ك", "ی": "ي", "گ": "ج", "پ": "ب", "ڤ": "ف", "’": "'"})
+                       "ک": "ك", "ی": "ي", "گ": "ج", "پ": "ب", "ڤ": "ف", "’": "'", "＇": "'", "ʼ": "'"})
 
 STOP = set("""a an the and or but nor of to in on at by for from with without into onto over under out about as than then so if
 is are was were be been being am do does did done has have had having will would shall should can could may might must
@@ -47,6 +57,19 @@ def fold(text: str) -> str:
     if not t.isascii():
         t = "".join(str(unicodedata.digit(c)) if c.isdigit() and not c.isascii() else c for c in t)
     return t.lower()
+
+
+@functools.lru_cache(maxsize=60000)
+def _fold_word(w: str) -> str:
+    return _APART.sub("", fold(w)).strip("'")
+
+
+def small(w: str) -> bool:
+    """A word that says nothing about what is searched for, also as "what's", "don't", "we'll"."""
+    if "'" not in w:
+        return w in STOP
+    a, _, b = w.partition("'")
+    return (a in STOP and b in STOP) or (w.endswith("n't") and w[:-3] in STOP)
 
 
 @functools.lru_cache(maxsize=60000)
@@ -101,9 +124,11 @@ def _ar_light(w: str) -> str:
 @functools.lru_cache(maxsize=60000)
 def forms(w: str) -> tuple:
     """The stems a folded word may have, the best one first. Arabic glues small words and verb signs to the front, so a
-    word can have a few ("للموظف", "يعمل", "بينقط"); English has one."""
+    word can have a few ("للموظف", "يعمل", "بينقط"); others have one."""
     if not _AR.search(w):
-        return (stem_en(w),)
+        a, _, b = w.partition("'")
+        return (stem_en(w), stem_en(b)) if len(a) < 3 < len(b) else (stem_en(w),)      # l'Orléans is Orléans
+    w = w.replace("'", "")
     out = [_ar_light(w)]
     for p in ("و", "ف", "ل", "ب", "ك", "س"):                       # and, so, for, with, as, will
         if w.startswith(p) and len(w) > 4:
@@ -118,13 +143,38 @@ def forms(w: str) -> tuple:
     return tuple(dict.fromkeys(out))
 
 
-def words(text: str) -> list[str]:
-    return _WORD.findall(fold(text))
+def spans(text: str, asked: bool = False) -> list[tuple[str, int, int]]:
+    """(folded word, start, end) with the places in `text` itself. Where words have no spaces between them, each letter
+    with the next one or two is a word: "租赁合同" is 租赁, 赁合, 合同 and 同. A search (`asked`) leaves out the last,
+    shorter ones, so that it meets a longer text."""
+    out = []
+    for m in _WORD.finditer(text):
+        if not m.lastgroup:
+            if w := _fold_word(m.group()):
+                out.append((w, m.start(), m.end()))
+            continue
+        n, s = 2 if m.lastgroup == "two" else 3, m.start()
+        cs = [(c, i) for i, raw in enumerate(m.group(), s) for c in _fold_word(raw)]
+        for i in range(max(1, len(cs) - n + 1) if asked and cs else len(cs)):
+            out.append(("".join(c for c, _ in cs[i:i + n]), cs[i][1], cs[i + n][1] if i + n < len(cs) else m.end()))
+    return out
 
 
-def _spans(text: str) -> list[tuple[str, int, int]]:
-    """(folded word, start, end) with the places in `text` itself."""
-    return [(fold(m.group()), m.start(), m.end()) for m in re.finditer(r"[^\W_](?:[^\W_]|[\u064b-\u065f\u0670\u0640]|['’](?=[^\W_]))*", text)]
+def words(text: str, asked: bool = False) -> list[str]:
+    return [w for w, _, _ in spans(text, asked)]
+
+
+def unspaced(w: str) -> bool:
+    return bool(_UNSPACED.match(w))
+
+
+def parts(text: str) -> list[str]:
+    """The words joined into one: "myPhotoAlbum" also holds my, photo and album, "RTX4090Ti" also 4090."""
+    apart = _JOINT.sub(" ", text)
+    return [w for w in words(apart) if len(w) > 1 and w not in STOP and not unspaced(w)] if apart != text else []
+
+
+MEANING = "\ue000"                         # begins the stored name of a meaning; no word can hold it
 
 
 # ---------- meanings ---------------------------------------------------------------------------------------------------
@@ -149,7 +199,7 @@ class Lexicon:
             for n, city in enumerate(c for c in parts[3].split(",") if c.strip()):
                 self._add(f"{name}.{n}", city.split("/"))
                 self.inside.setdefault(name, set()).add(f"{name}.{n}")
-        self.code = {n: f"zz{i}" for i, n in enumerate(self.names)}
+        self.code = {n: f"{MEANING}{i}" for i, n in enumerate(self.names)}
         for a, bs in rel:
             for b in bs:
                 if b in self.code:
@@ -161,7 +211,7 @@ class Lexicon:
     def _add(self, name: str, terms: list[str]) -> None:
         self.names.append(name)
         for term in terms:
-            seq = [w if w == "*" else forms(w)[0] for w in re.findall(r"\*|[^\W_]+(?:'[^\W_]+)?", fold(term))]
+            seq = [f for t in term.split() for f in (("*",) if t == "*" else [forms(w)[0] for w in words(t)])]
             if seq:
                 self.first.setdefault(seq[0], []).append((tuple(seq[1:]), name))
                 self.stems.update(s for s in seq if s != "*" and len(s) > 3)
@@ -197,7 +247,8 @@ def index_terms(text: str) -> str:
     lex = lexicon()
     ws = words(text)
     fs = [forms(w) for w in ws]
-    out = dict.fromkeys(f for w, ff in zip(ws, fs) if w not in STOP for f in ff if f)
+    out = dict.fromkeys(f for w, ff in zip(ws, fs) if not small(w) for f in ff if f)
+    out.update(dict.fromkeys(f for w in parts(text) for f in forms(w)))
     out.update(dict.fromkeys(lex.code[c] for _, _, c in lex.read(fs)))
     return " ".join(out)
 

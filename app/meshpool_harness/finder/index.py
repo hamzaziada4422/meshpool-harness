@@ -20,7 +20,7 @@ from pathlib import Path
 
 from meshpool_harness.finder import language as L
 
-VERSION = 1                                # a change in what is stored or how words are read: the database starts again
+VERSION = 2                                # a change in what is stored or how words are read: the database starts again
 PASSAGE = 260                              # characters of one passage, about
 MOST = 400                                 # passages of one chat or file; a longer one gets longer passages
 TEXT_MAX = 200_000                         # characters read of one file
@@ -30,6 +30,7 @@ PLAIN = {".md", ".markdown", ".txt", ".csv", ".tsv", ".json", ".svg"}
 PICTURES = {".png", ".jpg", ".jpeg", ".gif", ".svg"}
 # the reader's own headings ("3 slides", "## Page 2", "## Slide 1: The title"): only the document's words are searched
 _READER = re.compile(r"(?m)^(?:\d+ (?:pages|slides)\b.*|Sheets: .*|## Page \d+.*|## Slide \d+:?[ \t]*(.*)|## Sheet: .* \(\d+ rows .*)\n?")
+_SAYS = re.compile("\\w|[\u2600-\u27bf\U0001f000-\U0001faff]")       # a line with a letter, a digit or a picture character
 _LOCK = threading.RLock()                  # one writer in this process; sqlite's own lock keeps other processes out
 _BUSY = threading.Event()                  # the background thread is at work
 _GO = threading.Event()                    # its wait before that is over
@@ -62,7 +63,7 @@ def _open() -> sqlite3.Connection:
                     db.execute(f"DROP TABLE IF EXISTS {t}")
                 db.execute("CREATE TABLE docs(id INTEGER PRIMARY KEY, key TEXT UNIQUE, stamp TEXT, title TEXT, files TEXT)")
                 db.execute("CREATE VIRTUAL TABLE passages USING fts5(terms, text UNINDEXED, doc UNINDEXED, ord UNINDEXED,"
-                           " role UNINDEXED, tokenize='unicode61 remove_diacritics 0', detail=none)")
+                           " role UNINDEXED, tokenize='ascii', detail=none)")          # language.py cuts the words; this must not cut them again
                 db.execute("CREATE VIRTUAL TABLE terms USING fts5vocab(passages, 'row')")
                 with contextlib.suppress(sqlite3.DatabaseError):        # sqlite before 3.42 has no such option
                     db.execute("INSERT INTO passages(passages, rank) VALUES('secure-delete', 1)")
@@ -98,7 +99,7 @@ def _lines(text: str):
     from meshpool_harness.ui.agent_api import plain_markdown
     for ln in str(text or "").splitlines():
         ln = ln.strip()
-        if not ln or ln.startswith("```") or not re.search(r"\w", ln):
+        if not ln or ln.startswith("```") or not _SAYS.search(ln):
             continue
         if ln.startswith("|"):
             ln = " · ".join(c.strip() for c in ln.strip("|").split("|") if c.strip())
@@ -117,9 +118,11 @@ def cut(parts: list[tuple[str, str]]) -> list[tuple[str, str]]:
         for ln in lns:
             while len(ln) > 3 * size:                                   # one endless line
                 k = ln.rfind(" ", size, 2 * size)
-                k = k if k > 0 else 2 * size
+                k = k if k > 0 else max((m.end() for m in re.finditer(r"[^\w\s]", ln[size:2 * size])), default=0) + size
+                back = 0 if k > size else 40                             # no place to cut: a word on the cut is in both
+                k = k if k > size else 2 * size
                 out.append((role, (cur + "\n" + ln[:k]).strip()))
-                cur, ln = "", ln[k:].strip()
+                cur, ln = "", ln[k - back:].strip()
             if cur and len(cur) + len(ln) > size:
                 out.append((role, cur))
                 cur = ""
