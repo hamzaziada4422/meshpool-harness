@@ -80,10 +80,30 @@ def test_a_list_that_is_all_there_makes_room_at_the_next_message():
     ("Sure! I'll add the total row now.", True), ("Working on it.", True), ("Give me a minute.", True),
     ("سأضيف الصف الآن.", True), ("Let me know if you want more.", False), ("The total is 45.", False),
     ("I'll need the bank's name. Which one is it?", False), ("هذا هو المجموع.", False),
-    ("I can make it if you send the file.", False),
+    ("I can make it if you send the file.", False), ("هعمل الجدول حالا.", True), ("Running this now:", True),
+    ("تحتاج المهمة ساعة واحدة في سنة كاملة.", False), ("هدف الشركة هو النمو.", False), ("سألت العميل عن السعر.", False),
+    ("And so she knew: I will always remember the sea.", False), ("Hi mum, I'll be late tonight.", False),
 ])
 def test_a_promise_is_told_from_an_answer(text, yes):
     assert intent.says_it_will(text) is yes
+
+
+def _tried(root, asked, calls):
+    """The note for a turn that changed report.xlsx, in a folder that has the other files too."""
+    class Ag:
+        messages = [{"role": "user", "content": asked}] + [{"role": "assistant", "tool_calls": [
+            {"function": {"name": "bash", "arguments": json.dumps({"command": c})}}]} for c in calls]
+    Ag.root = str(root)
+    return intent._other_file(Ag(), {"msg0": 0}, asked, ["report.xlsx"], [])
+
+
+def test_only_a_file_of_the_same_kind_that_was_never_touched_is_the_wrong_file(tmp_path):
+    for f in ("report.xlsx", "costs.xlsx", "notes.txt"):
+        (tmp_path / f).write_text("x")
+    assert "names costs.xlsx" in _tried(tmp_path, "add a total row to costs.xlsx", ["edit report.xlsx"])
+    assert not _tried(tmp_path, "put the numbers of costs.xlsx in the summary", ["read costs.xlsx", "edit report.xlsx"])
+    assert not _tried(tmp_path, "use notes.txt for the workbook", ["edit report.xlsx"])
+    assert not _tried(tmp_path, "add a total row to the report", ["edit report.xlsx"])
 
 
 # ---------- the last change taken back --------------------------------------------------------------------------------------

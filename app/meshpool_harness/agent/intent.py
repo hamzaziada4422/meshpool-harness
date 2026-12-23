@@ -17,6 +17,8 @@ from pathlib import Path
 from meshpool_harness.agent.asked import _FILE, _alike, SEP, words
 from meshpool_harness.core import finishing as FIN
 
+# a person's own documents: in a code project a change to another file than the one named is everyday work
+_DOCS = {".xlsx", ".xlsm", ".xls", ".csv", ".ods", ".docx", ".doc", ".odt", ".pptx", ".ppt", ".odp", ".pdf", ".txt", ".rtf"}
 _SKIP = {".git", ".meshpool", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", "target"}
 
 
@@ -61,6 +63,10 @@ def here(root, cap: int = 400) -> list:
     except OSError:
         return []
     return out[:cap]
+
+
+def _ext(p: str) -> str:
+    return os.path.splitext(str(p))[1].lower()
 
 
 def _same_kind(root, like: list, but: set) -> list:
@@ -132,15 +138,15 @@ def step(agent, g: dict | None = None) -> None:
 
 
 # ---------- before the reply ---------------------------------------------------------------------------------------------------------
-# A sentence that says the work comes next or is under way, by its grammar: the first person with the future or "now",
-# or a request to wait. English and Arabic; other languages are caught by "nothing was done" below.
+# What the loop's own reader of promises (core._announces_action: "I'll check ...", "Writing it now.") does not know: work
+# said to be under way with no verb, a wait, and Arabic, where the future sits on the verb. These are forms of the
+# model's own reply. Words that only look like them (\u0633\u0646\u0629 "year", \u0633\u0627\u0639\u0629 "hour", \u0647\u062f\u0641 "goal") are not promises.
 _WILL = re.compile(
-    r"\b(?:i'll|i\u2019ll|i will|i'm (?:going to|now|on)|i\u2019m (?:going to|now|on)|i am (?:going to|now)|let me|working on|on it|"
-    r"(?:one|a|just a|give me a|in a|few) (?:moment|minute|second|sec|bit|minutes|moments)|right away|starting (?:with|now|on)|"
-    r"(?:running|doing|making|creating|writing|preparing) (?:this|that|it|them) (?:now|for you))\b"
-    r"|\bnow\s*[:.]?\s*$|^next\b"
-    r"|(?:^|\s)(?:\u0633[\u0623\u0627\u0646\u064a\u062a]\S{2,}|\u0633\u0648\u0641|\u062c\u0627\u0631\u064a|\u062c\u0627\u0631\u064d|\u0644\u062d\u0638\u0629|\u0644\u062d\u0638\u0627\u062a|\u062d\u0627\u0644\u0627|\u062d\u0627\u0644\u0627\u064b|\u0627\u0644\u0622\u0646|\u0627\u0644\u0627\u0646|\u0623\u0628\u062f\u0623|\u0627\u0628\u062f\u0623|\u0627\u0644\u062a\u0627\u0644\u064a)"
-    r"(?=[\s.:\u060c!]|$)|(?:^|\s)\u0647(?!\u0630|\u0646\u0627|\u0648\b|\u064a\b|\u0645\b|\u0644\b|\u0624)[\u0621-\u064a]{3,}", re.I)
+    r"\b(?:working on (?:it|this|that|them)|on it|(?:give me|in|just|only) (?:a|one|a few) (?:moment|minute|second|sec|bit|minutes|moments|seconds)|"
+    r"one (?:moment|sec|second|minute)|right away|starting (?:with|on)|"
+    r"(?:running|doing|making|creating|writing|preparing) (?:this|that|it|them) (?:now|for you))\b|^next is\b"
+    r"|(?:^|\s)(?:\u0633\u0623(?!\u0644)\S{2,}|\u0633\u0627(?:\u0642\u0648\u0645|\u0639\u0645\u0644|\u0636\u064a\u0641|\u0628\u062f\u0623|\u0628\u062f\u0627|\u0643\u062a\u0628|\u062c\u0647\u0632|\u0646\u0641\u0630|\u0646\u0634\u0626|\u062d\u0636\u0631)\S*|\u0633\u0648\u0641 \u0623\S+|\u062c\u0627\u0631\u064a|\u062c\u0627\u0631\u064d|\u0644\u062d\u0638\u0629|\u0644\u062d\u0638\u0627\u062a|\u0623\u0628\u062f\u0623|\u0627\u0628\u062f\u0623|\u0627\u0644\u062a\u0627\u0644\u064a"
+    r"|\u0647(?:\u0639\u0645\u0644|\u0636\u064a\u0641|\u0628\u062f\u0623|\u0628\u062f\u0627|\u062c\u0647\u0632|\u0643\u062a\u0628|\u063a\u064a\u0631|\u0639\u062f\u0644|\u0634\u0648\u0641|\u0631\u0627\u062c\u0639|\u062d\u0636\u0631|\u0646\u0641\u0630|\u0642\u0648\u0645|\u0637\u0644\u0639)\S*)(?=[\s.:\u060c!]|$)", re.I)
 _WAITS = re.compile(r"\b(?:if you|let me know|would you|do you|shall i|should i|once you|when you|unless you|i(?:'|\u2019)ll need|i will need|"
                     r"can(?:'|\u2019)t|cannot|unable)\b|(?:^|\s)(?:\u0625\u0630\u0627|\u0627\u0630\u0627|\u0644\u0648|\u0647\u0644|\u0644\u0627 \u0623\u0633\u062a\u0637\u064a\u0639|\u0644\u0627 \u064a\u0645\u0643\u0646\u0646\u064a)\s", re.I)
 
@@ -149,7 +155,10 @@ def says_it_will(text: str) -> bool:
     """The text ends by saying that the work comes next, and gives it to nobody else to decide."""
     t = " ".join(re.sub(r"[*_`#>]", "", str(text or "")).split())
     last = re.split(r"(?<=[.!?\u061f:])\s+", t)[-2:]
-    return bool(last) and not re.search(r"[?\u061f]\s*$", t) and not _WAITS.search(" ".join(last)) and any(_WILL.search(x) for x in last)
+    if not last or re.search(r"[?\u061f]\s*$", t) or _WAITS.search(" ".join(last)):
+        return False
+    from meshpool_harness.agent.core import _announces_action
+    return any(_WILL.search(x) for x in last) or _announces_action(t)
 
 
 def _calls(messages) -> list:
@@ -177,11 +186,14 @@ def _put_back(agent, path: str) -> str:
     return f"put {path} back with {UT.NAME} " + json.dumps({"path": path}, ensure_ascii=False)
 
 
-def _other_file(agent, asked: str, now: list, made: list) -> str:
+def _other_file(agent, g: dict, asked: str, now: list, made: list) -> str:
     """The turn changed a file that was there, and none that the request names."""
     if not now or made:
         return ""
-    want = [f for f in _named(asked, here(agent.root)) if f not in now]
+    # a file of the same kind, that no call of the turn has touched: one it read is where the content came from
+    used = "\n".join(a for _, a in _calls(agent.messages[g.get("msg0", 0):])).lower()
+    want = [f for f in _named(asked, here(agent.root)) if f not in now and _ext(f) in _DOCS and _ext(f) in map(_ext, now)
+            and f.rsplit("/", 1)[-1].lower() not in used]
     if not want or any(f in now for f in _named(asked, now)):
         return ""
     return (f"[meshpool] The user's message names {_list(want, 4)}, but you changed {_list(now, 4)} and not "
@@ -192,7 +204,7 @@ def _other_file(agent, asked: str, now: list, made: list) -> str:
 def _made_again(agent, g: dict, now: list) -> str:
     """The turn only repeated the change of the turn before, to the same file ("do that again for the other file")."""
     past = [t for t in turns(agent) if t.get("done") and t["changed"]]
-    if not now or not past or not set(now) <= {c["path"] for c in past[-1]["changed"]}:
+    if not now or not all(_ext(f) in _DOCS for f in now) or not past or not set(now) <= {c["path"] for c in past[-1]["changed"]}:
         return ""
     i = g.get("msg0", 0)
     prev = i - 1
@@ -214,7 +226,7 @@ def _nothing_yet(agent, g: dict, asked: str, final: str) -> str:
     if g.get("empty_n", 0) >= 2 or agent._tool_msgs_since(g.get("msg0", 0)) or len(final) > 1200 \
             or re.search(r"[?\u061f]\s*$", final.strip()) or wrote(agent):
         return ""
-    will = says_it_will(final)
+    will = says_it_will(final) and not says_it_will(asked)      # "text mum that I'll do it": the promise is the text
     if not will:
         from meshpool_harness.agent.core import claims_done
         from meshpool_harness.file_net import wanted
@@ -271,7 +283,7 @@ def after(agent, g: dict, final: str) -> tuple:
         last = turns(agent)[-1:]
         ch = [c for t in last if not t.get("done") for c in t["changed"]]
         now, made = [c["path"] for c in ch if c["status"] == "modified"], [c["path"] for c in ch if c["status"] == "added"]
-        note = _other_file(agent, asked, now, made) or _made_again(agent, g, now if not made else [])
+        note = _other_file(agent, g, asked, now, made) or _made_again(agent, g, now if not made else [])
         if note:
             g["file_checked"] = True              # once per turn; what the model then says is its answer
             return "finish", note
