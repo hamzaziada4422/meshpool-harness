@@ -11,7 +11,7 @@ Use when the title says: the plan runs in these workstreams.
 
 Built as: label column, periods, bars, milestone diamonds.
 
-Fields: periods, rows [{label, start, end, group, milestones}].
+Fields: periods, today, rows [{label, start, end, owner, after, group, milestones}].
 
 Body words (balanced): up to 95.
 
