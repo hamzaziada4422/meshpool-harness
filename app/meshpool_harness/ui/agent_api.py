@@ -24,6 +24,7 @@ from meshpool_harness import harnesses as HR
 from meshpool_harness.core import usage
 from meshpool_harness.harnesses.acp import ACPAgent
 from meshpool_harness.harnesses.pi_rpc import PiAgent
+from meshpool_harness.ui import carry_on as CARRY
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -1154,6 +1155,8 @@ class Session:
                 and getattr(self, "state", None) in _BUSY):
             self._interrupting = None                # the new message is being answered: do not say "send a message"
             ev = dict(ev, text="Stopped the previous request.")
+        elif t == "interrupted" and getattr(self, "_going_on", None) == self._turn_id:
+            ev = dict(ev, text=CARRY.GOES_ON)        # Try again: it goes on by itself, nothing to send
         if t == "error" and not ev.get("detail") and (getattr(self, "harness", None) or {}).get("type") in ("acp", "pi"):
             # An outside engine's own error ("unexpected status 404 Not Found: ..., url: http://...") in plain words;
             # its raw text goes in the Details fold (core/errtext.outside).
@@ -2781,7 +2784,7 @@ class Session:
                         self.emit({"type": "status", "text": f"Could not record a checkpoint: {e}"})
                 if images:                              # reading a scan takes seconds: the message shows first (qa1-001)
                     self._pre_user(text, images)
-                body = self._body(text, images)
+                body = self._body(text, images) + CARRY.note(self)     # Try again: a step nobody is sure of is asked about first
                 body += self._deck_followup(text)       # phase 2: "fix the funnel" on a built deck: revise_slides
                 codex_office = self._codex_office(text)   # Codex's own request: no Meshpool office notes on it
                 from meshpool_harness import dcf_agent as DCFA
@@ -4318,7 +4321,8 @@ class Session:
         """Try again (the page's line under a long wait): stop the turn if one runs, wait for it to end, then run the
         user's last message again in place of that attempt, with the images it had. The attempt leaves the chat, so
         the message shows once and no "Stopped. Send a message to continue." line is left behind (Maya: Try again
-        posted the message twice under "Stopped."). Files stay as they are.
+        posted the message twice under "Stopped."). Files stay as they are. An attempt that has already done something is not run
+        again: it stops and goes on from there (ui/carry_on.py).
 
         A turn that is still running is waited for in the background: the request returns at once ({"retrying":
         True}) and the new attempt streams in like any turn; a failure shows as an error line in the chat. Otherwise
@@ -4330,18 +4334,24 @@ class Session:
             raise ValueError("There is no message to send again.")
         if self._ended_on_outage(pos):                 # nothing wrong with the request: carry on, never start over
             return self._resume_in_place()
+        was = CARRY.Attempt(self, pos)
         if getattr(self, "state", "idle") not in _BUSY:
-            return self._retry_from(pos)
-        self.stop()
+            if was.happened and was.finished:          # it came to its end just as the button was pressed
+                return {"retrying": False, "finished": True}
+            return CARRY.go_on(self, was) or {"retrying": True, "resumed": True} if was.happened else self._retry_from(pos)
+        self.stop(going_on=was.turn)
 
         def later():
             try:
                 end = time.time() + float(os.environ.get("MH_RETRY_STOP_S", "25"))
-                while getattr(self, "state", "idle") in _BUSY and time.time() < end:
+                while getattr(self, "state", "idle") in _BUSY and self._turn_id == was.turn and time.time() < end:
                     time.sleep(0.1)
+                if self._turn_id != was.turn or self._going_on != was.turn:
+                    return                           # a message sent meanwhile took over, or Stop was pressed
                 if getattr(self, "state", "idle") in _BUSY:
                     raise ValueError("It is still stopping. Press Try again in a moment.")
-                self._retry_from(pos)
+                self._going_on = None
+                CARRY.go_on(self, was) if was.happened else self._retry_from(pos)
             except Exception as e:  # noqa: BLE001 - shown in the chat: the request has already returned
                 self.emit({"type": "error", "text": str(e) or "Try again did not work. Send the message again."})
         threading.Thread(target=later, daemon=True, name=f"retry-{self.id}").start()
@@ -4412,7 +4422,9 @@ class Session:
         from meshpool_harness import chat_rewind as CR
         return CR.fork(self.id, CR.message_for_event(self, int(event_index)), session=self)
 
-    def stop(self):
+    def stop(self, going_on=None):
+        """Stop the turn. going_on: the turn Try again stops to carry on from it (ui/carry_on.py)."""
+        self._going_on = going_on
         gs = self.gs
         if gs and gs.get("auto") and gs.get("status") in ("drafting", "review") and not gs.get("turns"):
             self.set_goal("", resend=False)          # Stop before an automatic goal started: it does not start
