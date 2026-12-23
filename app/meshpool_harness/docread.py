@@ -712,12 +712,13 @@ def _shape_text1(sh, title: str) -> list[str]:
 # ---------- Excel and CSV -----------------------------------------------------------------------------------------
 
 def _xlsx(p: Path, sheet: str | None = None, rows: int = 200) -> str:
-    import openpyxl
-    vals = openpyxl.load_workbook(str(p), data_only=True, read_only=True)
+    from meshpool_harness import xl_open
+    vals = xl_open.open_rows(p, data_only=True)
     forms = None
     try:
         try:
-            forms = openpyxl.load_workbook(str(p), data_only=False, read_only=True)
+            forms = xl_open.open_rows(p, sized=False)
+            xl_open.same_sizes(forms, vals)
         except Exception:  # noqa: BLE001
             forms = None
         return _xlsx_text(p, vals, forms, sheet, rows)
@@ -840,9 +841,8 @@ def xlsx_sheet_ranges(p: Path, sheet: str) -> tuple[str, str]:
     """(the whole sheet as xlsx_range gives it, the sheet's sections): for a sheet too long for one tool result.
     A section starts at a row whose only text is a title in the first columns (e.g. "B. GROSS IRR: EXIT MULTIPLE vs
     ENTRY PRICE"); each is named with the range that holds it, to ask read_document or recalc_and_read for."""
-    import openpyxl
-    from meshpool_harness import xl_cells as XC
-    wb = openpyxl.load_workbook(str(p), data_only=False, read_only=True)
+    from meshpool_harness import xl_cells as XC, xl_open
+    wb = xl_open.open_rows(p, sized=False)
     try:
         name = XC.match_sheet(wb.sheetnames, sheet)
         if name is None:

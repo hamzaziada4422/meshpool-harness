@@ -46,15 +46,14 @@ def _refs(formula: str, sheet: str, names: dict) -> list[tuple]:
 
 def _read(path, areas: list[tuple], values: bool) -> dict:
     """{(sheet, "B2"): value or formula} of the cells in areas, read row by row."""
-    import openpyxl
+    from meshpool_harness import xl_open
     out: dict = {}
-    wb = openpyxl.load_workbook(path, read_only=True, data_only=values)
+    wb = xl_open.open_rows(path, data_only=values, sized=False)
     try:
         for ws in wb.worksheets:
             mine = [a[1:] for a in areas if a[0] == ws.title]
             if not mine:
                 continue
-            ws.reset_dimensions()
             for row in ws.iter_rows(min_row=min(a[1] for a in mine), max_row=max(a[3] for a in mine)):
                 for c in row:
                     if c.value is not None and any(a[0] <= c.column <= a[2] and a[1] <= c.row <= a[3] for a in mine):

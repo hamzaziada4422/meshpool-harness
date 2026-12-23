@@ -3188,11 +3188,11 @@ def _volatile_date_miss(asked: str, root, since: float) -> str:
         return ""                              # "today's date": asked for; a named year ("the current year (2023)") wins
     hits = []
     try:
-        import openpyxl
+        from meshpool_harness import xl_open
         for f in _recent_office(root, since, ".xlsx"):
             if any(x.lower() == "meshpool outputs" for x in f.parts):
                 continue
-            wb = openpyxl.load_workbook(f, read_only=True)
+            wb = xl_open.open_rows(f, sized=False)
             try:
                 for ws in wb.worksheets:
                     hit = next((c.coordinate for row in ws.iter_rows() for c in row

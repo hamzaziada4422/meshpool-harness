@@ -341,8 +341,8 @@ def _header(path: str):
             with open(path, encoding="utf-8", errors="replace") as f:
                 return tuple(x.strip().lower() for x in f.readline().split(","))
         if path.lower().endswith(".xlsx"):
-            import openpyxl
-            wb = openpyxl.load_workbook(path, read_only=True)
+            from meshpool_harness import xl_open
+            wb = xl_open.open_rows(path, sized=False)
             ws = wb.worksheets[0]
             row = next(ws.iter_rows(min_row=1, max_row=1, values_only=True), ())
             wb.close()
@@ -796,8 +796,8 @@ def _workbook_over_time(chat: dict) -> bool | None:
             with p.open(newline="", encoding="utf-8", errors="replace") as f:
                 rows = [r for _, r in zip(range(40), csv.reader(f))]
         else:
-            import openpyxl
-            wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
+            from meshpool_harness import xl_open
+            wb = xl_open.open_rows(p, data_only=True, sized=False)
             rows = []
             for ws in wb.worksheets[:4]:
                 rows += [list(r) for _, r in zip(range(40), ws.iter_rows(values_only=True))]
