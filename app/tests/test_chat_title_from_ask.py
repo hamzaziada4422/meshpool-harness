@@ -261,6 +261,38 @@ def test_the_name_the_app_shows_after_each_of_these_chats(chat, monkeypatch, tur
     assert s.view(0)["title"] == want
 
 
+def _live(chat):  # noqa: F811
+    S, proj, made = chat
+    v = S.create({"kind": "cowork", "harness": "meshpool-work", "workdir": str(proj), "mode": "bypass"})
+    made.append(v["id"])
+    return S.LIVE[v["id"]]
+
+
+def _say(s, monkeypatch, ask, files, reply="It is ready."):
+    _model(monkeypatch, _turn(files, reply))
+    s.send(ask)
+    _idle(s)
+    return s.view(0)["title"]
+
+
+def test_undo_in_a_real_chat_gives_back_the_name_of_what_is_left_and_a_typed_name_stays(chat, monkeypatch):  # noqa: F811
+    s = _live(chat)
+    assert _say(s, monkeypatch, "Go ahead", ["Alpha_Beta_Deck.pptx"], "Done.") == "Alpha Beta Deck"
+    assert _say(s, monkeypatch, "Add a memo", ["Gamma_Delta_Memo.docx"]) == "Gamma Delta Memo"
+    s.revert(2)
+    assert s.view(0)["title"] == "Alpha Beta Deck"
+    s.revert(1)
+    assert s.view(0)["title"] == "Go ahead"
+    A.write_meta(s.id, title="index", renamed=True)                          # the person typed it: never changed
+    assert _say(s, monkeypatch, "Go ahead", ["Alpha_Beta_Deck.pptx"]) == "index"
+
+
+def test_the_request_after_a_hello_replaces_the_name_the_reply_gave_even_with_no_file(chat, monkeypatch):  # noqa: F811
+    s = _live(chat)
+    assert _say(s, monkeypatch, "hi", [], "Hi there. I'm meshpool, your assistant for documents.").startswith("I'm meshpool")
+    assert _say(s, monkeypatch, "Compare our rents by city", [], "Berlin is the highest.") == "Compare our rents by city"
+
+
 def test_undo_of_the_only_request_gives_the_hello_its_name_back(named):
     was = {"title": "Build me a simple calculator app", "auto_title": True}
     assert named("hi", [], was, reset=True) == "Hi"
