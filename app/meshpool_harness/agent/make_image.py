@@ -121,13 +121,78 @@ _DATA = re.compile(                                        # drawn with code, as
 # "a logo for my app", "a poster for our library": what the picture is for, not a program to change
 _FOR_WHOM = re.compile(r"(?i)\bfor (?:my|our|the) (?:[\w'-]+ ){0,3}?(?:app|application|class|library|web ?site|api)\b")
 
+# In a Code chat a picture word nearly always belongs to the program: "create a banner for the cookie notice", "draw a
+# circle at the mouse position", "create an image and push it to ECR". No list of such requests is ever complete, so there
+# the whole message has to be one plain ask, for the person or by the word for a picture: "draw me a cat", "make a picture
+# of a fox in the snow". Without a word for a picture ("draw me a ..."), or with "image", which is also a Docker one, it has
+# to be of something no program is made of (_SUBJECT). A logo, icon, banner or avatar is not enough. An ask that is missed
+# leaves the chat with the agent it has; one that is wrongly taken moves the person's code work.
+_ONE = r"(?:an?|two|three|four|five|six|some|\d)"
+_PLAIN = re.compile(
+    rf"(?i)(?:(?:hi|hello|hey|ok|okay|also|now)[,\s]+)?{_CAN}(?:"
+    rf"(?:make|create|generate|draw|paint|sketch|do)\s+(?:(?:me|us)\s+)?{_ONE}\s+(?:{_NOT_ADJ}[a-z'-]+,?\s+){{0,3}}"
+    r"(?:picture|photo|photograph|illustration|painting|drawing|portrait|cartoon|watercolou?r)s?\s+of"
+    rf"|(?P<image>(?:make|create|generate|draw|paint|sketch)\s+(?:(?:me|us)\s+)?{_ONE}\s+(?:{_NOT_ADJ}[a-z'-]+,?\s+){{0,3}}"
+    r"images?\s+of)"
+    r"|(?P<short>(?:draw|paint|sketch|illustrate)\s+(?:me|us))"
+    rf")\s+(?P<what>(?:{_ONE}|my)\s+[^\W\d_][^\d_.:;!?\n(){{}}<>=/\\`\"#@*|\[\]]*?)(?:,?\s*please)?\s*[.!?]*\s*")
+_PLAIN_AR = re.compile(
+    r"(?:(?:ممكن|من فضلك|لو سمحت|هل يمكنك أن)[،\s]+)?(?:(?P<short>(?:ارسم|إرسم|ترسم)\s+(?:لي|لنا))"
+    r"|(?:اعمل|إعمل|تعمل|صمم|تصمم|أنشئ|انشئ|سو[ِي]?)\s+(?:لي|لنا)\s+صور[ةه])"
+    r"\s+(?P<what>[ء-ي\u064b-\u0652،\s]+?)\s*[.!؟]*\s*")
+_SUBJECT = re.compile(
+    r"(?i)\b(?:cats?|kittens?|dogs?|pupp(?:y|ies)|fox(?:es)?|horses?|ponies|pony|lions?|tigers?|bears?|wolf|wolves|rabbits?|"
+    r"bunny|birds?|owls?|eagles?|parrots?|ducks?|chickens?|penguins?|elephants?|giraffes?|monkeys?|camels?|cows?|sheep|goats?|"
+    r"deer|whales?|dolphins?|sharks?|fish|octopus|turtles?|butterfl(?:y|ies)|dragons?|unicorns?|dinosaurs?|mermaids?|"
+    r"astronauts?|knights?|pirates?|wizards?|witch(?:es)?|princess(?:es)?|superhero(?:es)?|flowers?|roses?|sunflowers?|forests?|"
+    r"mountains?|beach(?:es)?|islands?|waterfalls?|sunsets?|sunrises?|rainbows?|lighthouses?|castles?|villages?|cottages?|"
+    r"house|cake|pizza|coffee|teapots?|bicycles?|sailboats?)\b"
+    r"|(?:^|\s)ل?(?:قط[ةه]?|قطط|كلب|كلاب|ثعلب|حصان|خيل|أسد|اسد|نمر|دب|ذئب|أرنب|ارنب|عصفور|طائر|بومة|نسر|بطة|فيل|زرافة|قرد|جمل|"
+    r"بقرة|خروف|غزال|حوت|دلفين|سمكة|سلحفاة|فراشة|تنين|ديناصور|أميرة|اميرة|فارس|وردة|ورود|زهرة|زهور|غابة|جبل|جبال|شاطئ|جزيرة|"
+    r"شلال|غروب|قلعة|قرية|بيت|فنجان|قهوة|كعكة|منارة)(?=\s|$)")
+# What says the thing is part of something else, or that more is asked than the picture.
+_MORE = re.compile(
+    r"(?i)\b(?:that|which|when\w*|while|where|then|so|if|each|every|it|its|this|these|those|them|to|from|"
+    r"at(?! (?:night|dawn|dusk|sunset|sunrise|sea|home)\b)|using|via|into|"
+    r"onto|per|as|our|above|below|behind|around|between|against|users?|"
+    r"with (?!(?:an?|two|three|some|his|her|their|no|clear|transparent)\b)|for (?!(?:an?|my|his|her)\b)|"
+    r"(?:of|for|with|and|or|as) the|and (?!(?:an?|two|three|some|his|her|their)\b)|"
+    # drawn on a screen by a program, also when it is asked with "me"
+    r"bars?|buttons?|forms?|menus?|boards?|loaders?|spinners?|cursors?|pointers?|popups?|dialogs?|widgets?|headers?|footers?|"
+    r"screens?|pages?|panels?|cards?|tabs?|badges?|inputs?|fields?|divs?|views?|layouts?|apps?|(?:web ?)?sites?|dashboards?|"
+    r"effects?|shaders?|templates?|fixtures?|tests?|data|files?|models?|diagrams?|games?|graphics|css|bash|"
+    r"circles?|squares?|triangles?|polygons?|ellipses?|arcs?|dots?|pixels?|spirals?|cubes?|spheres?|shapes?|arrows?|axis|axes|"
+    r"maps?|treemaps?|heatmaps?|terminal|console|ascii|fractals?|mazes?|qr|barcodes?|"
+    r"docker\w*|containers?|kubernetes|servers?|linux|ubuntu|gradients?|"
+    r"canvas|window|top|bottom|left|right|cent(?:er|re)|corner|middle)\b"
+    r"|(?:^|\s)(?:[وبفك]?ال|لل)\S|(?:^|\s)(?:عند\w*|لما|كل|لكل|ثم|حسب|إذا|اذا|زر|شاشة|صفحة|واجهة|تطبيق|قائمة|نموذج|شريط|دوكر|"
+    r"حاوية|مصغرة|افتراضية|احتياطية|متجاوبة|جدول|مخطط|رسم|دائرة|مربع|مثلث|مستطيل|خط|خلفية)(?=\s|$)|\sو\S+ها?(?=\s|$)")
+# Try again's own message (strings pic.again_ask): what follows is the picture's description, however long
+_AGAIN = re.compile(r"(?i)make another version of this picture: \S|أنشئ نسخة أخرى من هذه الصورة: \S")
 
-def asks(text: str) -> bool:
+
+def _plain(own: str) -> bool:
+    """The whole message is one ask for a picture (asks, in a Code chat)."""
+    from meshpool_harness import office_intent as OI
+    own = own.strip()
+    if _AGAIN.match(own):
+        return True
+    m = _PLAIN.fullmatch(own) or _PLAIN_AR.fullmatch(own)
+    if not m or _MORE.search(m["what"]) or _IN_CODE.search(own) or _DATA.search(own) or OI.about_code(own):
+        return False
+    if (m["short"] or m.re is _PLAIN and m["image"]) and not _SUBJECT.search(m["what"]):
+        return False
+    return len(m["what"].split()) <= (6 if m.re is _PLAIN_AR or m["short"] else 16)
+
+
+def asks(text: str, code: bool = False) -> bool:
     """The message plainly asks for a picture to be made: a chat Auto gave to an outside agent, which has no image tool,
     comes to meshpool's own (ui/agent_api.py _office_to_own). A request about code that mentions one does not: it would
-    take the chat from the agent that is doing the work, for good."""
+    take the chat from the agent that is doing the work, for good. code: it is a Code chat, where only _plain counts."""
     from meshpool_harness import office_intent as OI
     own = str(text or "").split(OI.SEP)[0][:4000]
+    if code:
+        return _plain(own)
     asked = any(not (m["after"] and _CLAUSE.search(re.split(r"[.!?\n;]", own[:m.start()])[-1])) for m in _MAKE.finditer(own))
     if not asked or _IN_CODE.search(own) or _DATA.search(own):
         return False

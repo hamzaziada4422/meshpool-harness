@@ -2069,7 +2069,7 @@ class Session:
                 return
             from meshpool_harness.agent import make_image as MI
             from meshpool_harness.office_intent import office_work
-            if not office_work(text) and not MI.asks(text):
+            if not office_work(text) and not MI.asks(text, code=self.kind == "code"):
                 return
             own = HR.builtin_for(self.kind) or "meshpool-code"
             if own != self.harness.get("id") and not self._at_office_agent(text):
