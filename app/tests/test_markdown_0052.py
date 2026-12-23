@@ -12,6 +12,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import socket
 import time
 from pathlib import Path
@@ -74,7 +75,7 @@ def page(tmp_path_factory):
         with sync_api.sync_playwright() as pw:
             b, pg = new_page(pw, app, 1000, 900)
             pg.asked = []
-            pg.route("https://**", lambda r: (pg.asked.append(r.request.url), r.fulfill(body=LOGO, content_type="image/svg+xml"))[1])
+            pg.route(re.compile("^https://"), lambda r: (pg.asked.append(r.request.url), r.fulfill(body=LOGO, content_type="image/svg+xml"))[1])
             pg.evaluate(SETUP)
             yield pg
             b.close()
@@ -284,3 +285,81 @@ def test_nothing_in_a_reply_runs_or_breaks_the_page_policy(page):
         hrefs: [...document.querySelectorAll('#mdhost a')].map(a => a.getAttribute('href') || '#').filter(h => !/^(https?:|mailto:|#)/i.test(h)) })""")
     assert got == {"csp": [], "on": 0, "styled": 0, "tags": 0, "hrefs": []}, got
     assert page.errors == [], page.errors
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_a_long_reply_streamed_is_the_same_page_as_at_rest(page, lang):
+    """Only the last blocks are read again while a reply arrives (mdRender): the page must not depend on how it came."""
+    for skip in ((), ("footnotes", "link-by-reference")):           # with these two in it, all of the text is read each time
+        src = "\n\n".join(c[lang] for c in CASES if c["id"] not in (*skip, "diagram"))
+        for step in (7, 40):
+            page.evaluate("([src, step]) => { document.querySelector('#mdhost').textContent = ''; mdStream('s', src, step); mdRest('r', src); }", [src, step])
+            _settle(page)
+            a, b = page.evaluate("() => [...document.querySelectorAll('#mdhost > .msg-ai')].map(d => d.innerHTML)")
+            assert a == b, (skip, step)
+
+
+LOOSE = [
+    ("1. Plan\n  - scope\n2. Build\n  - parts", {"ol": 1, "ol > li": 2, "li > ul": 2}, None),              # bullets not indented far enough
+    ("9. Nine\n   - a\n10. Ten\n   - b\n11. Eleven", {"ol": 1, "ol > li": 3, "li > ul": 2}, None),
+    ("1. Run:\n  ```sh\n  ls\n  ```\n2. Read", {"ol": 1, "li pre": 1}, None),
+    ("| a | b |\n|---|\n| 1 | 2 |", {"table": 1, "th": 2, "td": 2}, None),                               # a column missing from the |---| line
+    ("2*3*4 and 2**3, src/**/*.py and *.js, __init__.py", {"em": 0, "strong": 0}, "2*3*4 and 2**3, src/**/*.py and *.js, __init__.py"),
+    ("From $100 to $200, US$5, $20-$30, $$5 and $$10", {".mathsrc": 0}, "From $100 to $200, US$5, $20-$30, $$5 and $$10"),
+    ("where $a$ and $n=3$", {".mathsrc .katex": 2}, None),
+]
+
+
+@pytest.mark.parametrize("src,want,text", LOOSE)
+def test_what_models_write_a_little_off(page, src, want, text):
+    page.evaluate("src => { window.mdNow = mdRest('x', src); }", src)
+    _settle(page)
+    got = page.evaluate(READ, want)
+    assert got["n"] == want, got["html"]
+    assert text is None or got["seen"].strip() == text
+
+
+def test_a_picture_on_the_web_waits_for_a_click(page):
+    """Loading it by itself would tell the site the reply was opened, and its address could carry the chat's words."""
+    url = "https://img.example.com/waits.png?said=secret"
+    page.asked.clear()
+    page.evaluate("u => { window.mdNow = mdRest('w', `![Sales](${u})`); }", url)
+    page.wait_for_timeout(200)
+    assert page.asked == [] and page.evaluate("mdNow.querySelectorAll('img').length") == 0
+    assert "img.example.com" in page.evaluate("mdNow.textContent")                    # the site is named before the click
+    page.click("#mdhost button.mdweb")
+    _settle(page)
+    assert page.evaluate("mdNow.querySelector('img').naturalWidth") > 0 and page.asked == [url]
+    assert page.evaluate("u => mdRest('again', `![Sales](${u})`).querySelectorAll('img').length", url) == 1       # drawn again: still there
+    assert page.errors == [], page.errors
+
+
+def test_what_the_page_did_to_a_growing_block_stays(page):
+    """A fold the person opened stays open, and maths already drawn is not drawn again, while the words around them arrive."""
+    page.evaluate("""() => { window.mdNow = mdBox('g'); window.mdCur = {live: mdNow}; window.mdGrow = t => { mdCur.liveText = t; mdCur.liveDirty = true; flushLive(mdCur); };
+        mdGrow('<details>\\n<summary>More</summary>\\n\\n- the $x^2$ term'); }""")
+    _settle(page)
+    page.click("#mdhost summary")
+    got = page.evaluate("""() => { const k = mdNow.querySelector('.katex'); mdGrow(mdCur.liveText + ' and more\\n- next'); return [mdNow.querySelector('details').open, k === mdNow.querySelector('.katex'), mdNow.querySelectorAll('li').length]; }""")
+    assert got == [True, True, 2], got
+
+
+def test_a_note_number_goes_to_its_note(page):
+    page.evaluate("src => { window.mdNow = mdRest('n', src); }", BY_ID["footnotes"]["en"])
+    page.click("#mdhost .fnref")
+    assert page.evaluate("() => mdNow.querySelector('[data-fnote=\"1\"]').classList.contains('on') && !location.hash")
+
+
+RTL = ["**كل السطر عريض**", "**عريض** ثم نص", "[رابط](https://example.com/a) ثم نص", "![شعار](https://example.com/c.png)", "# **عنوان**", "- **أول** x\n- ثان", "```py\nx = 1\n```\n\nنص"]
+
+
+@pytest.mark.parametrize("ui", LANGS)
+@pytest.mark.parametrize("src", RTL)
+def test_an_arabic_line_is_on_the_right_in_either_page(page, src, ui):
+    """The first word may be inside bold, a link or a picture's name. Code reads left to right wherever it is."""
+    _look(page, "light", ui)
+    page.evaluate("src => { window.mdNow = mdRest('x', src); }", src)
+    got = page.evaluate("""() => { const box = mdNow.getBoundingClientRect(), pre = mdNow.querySelector('.codewrap'), last = [...mdNow.querySelectorAll('p, h1, li')].pop();
+        const rg = document.createRange(); rg.selectNodeContents(last); const r = [...rg.getClientRects()].reduce((m, c) => Math.max(m, c.right), 0);
+        return {gap: Math.round(box.right - r), copy: pre && pre.querySelector('[data-copycode]').getBoundingClientRect().left > pre.getBoundingClientRect().left + 300}; }""")
+    assert got["gap"] <= 26 and got["copy"] is not False, got

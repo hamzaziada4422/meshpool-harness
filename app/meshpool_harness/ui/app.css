@@ -127,6 +127,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 :is(.mdh,.md) :is(h1,h2,h3,h4,h5,h6){font:600 1em/1.4 var(--body);margin:16px 0 8px;unicode-bidi:plaintext;text-align:start}
 :is(.mdh,.md) h1{font-size:1.43em}:is(.mdh,.md) h2{font-size:1.29em}:is(.mdh,.md) h3{font-size:1.14em}:is(.mdh,.md) :is(h5,h6){color:var(--ink-2)}
 :is(.mdh,.md)>:first-child{margin-top:0}
+:is(.mdh,.md) :is(p,li,h1,h2,h3,h4,h5,h6)[dir]{unicode-bidi:isolate;text-align:start}
 :is(.mdh,.md) hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 :is(.mdh,.md) li>:is(ul,ol){margin:2px 0 4px}
 :is(.mdh,.md) li>p{margin:0 0 8px}:is(.mdh,.md) li>p:last-child{margin-bottom:4px}
@@ -134,19 +135,19 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 :is(.mdh,.md) :is(ul,ol)[dir=ltr]>li,:is(.mdh,.md) :is(ul,ol)[dir=ltr]>li>p{text-align:left}
 :is(.mdh,.md) :is(ul,ol)[dir=rtl]>li,:is(.mdh,.md) :is(ul,ol)[dir=rtl]>li>p{text-align:right}
 :is(.mdh,.md) :is(ul,ol):not([dir])>li,:is(.mdh,.md) :is(ul,ol):not([dir])>li>p{unicode-bidi:isolate}      /* only numbers or code: the side of the bullets */
-:is(.mdh,.md) :is(code,pre,.mathsrc,.mermaid-box){direction:ltr;unicode-bidi:isolate}
+:is(.mdh,.md) :is(code,.codewrap,pre,.mathsrc,.mermaid-box){direction:ltr;unicode-bidi:isolate}
 :is(.mdh,.md) pre{text-align:left}
 :is(.mdh,.md) .a-left{text-align:left}:is(.mdh,.md) .a-center{text-align:center}:is(.mdh,.md) .a-right{text-align:right}
 :is(.mdh,.md) li.task{list-style:none}
-:is(.mdh,.md) li.task input{width:14px;height:14px;margin:0;margin-inline:-20px 6px;vertical-align:-2px;accent-color:var(--pool)}
+:is(.mdh,.md) li.task input{width:16px;height:16px;margin:0;margin-inline:-24px 8px;vertical-align:-3px;accent-color:var(--pool)}
 :is(.mdh,.md) details{margin:0 0 12px}:is(.mdh,.md) details>:last-child{margin-bottom:0}
 :is(.mdh,.md) summary{display:flex;align-items:center;gap:8px;width:fit-content;list-style:none;cursor:pointer;font-weight:500;color:var(--ink-2)}
 :is(.mdh,.md) summary:hover{color:var(--ink)}:is(.mdh,.md) details[open]>summary{margin-bottom:8px;color:var(--ink)}
 :is(.mdh,.md) summary::-webkit-details-marker{display:none}
-:is(.mdh,.md) summary::before{content:"";width:6px;height:6px;border-inline-end:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);flex:none;transition:transform var(--t-fast) var(--ease)}
-:is(.mdh,.md) [dir=rtl]>summary::before{transform:rotate(45deg)}:is(.mdh,.md) details[open]>summary::before{transform:rotate(45deg)}:is(.mdh,.md) details[open][dir=rtl]>summary::before{transform:rotate(-45deg)}
+:is(.mdh,.md) summary::before{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);flex:none;transition:transform var(--t-fast) var(--ease)}
+:is(.mdh,.md) details[dir=rtl]>summary::before{transform:rotate(135deg)}:is(.mdh,.md) details[open]>summary::before{transform:rotate(45deg)}
 :is(.mdh,.md) sup{line-height:0}
-.fnref{border:0;background:none;padding:0 2px;font:inherit;color:var(--pool-text);cursor:pointer}.fnref:hover{text-decoration:underline}
+.fnref{border:0;background:none;padding:0 2px;font:inherit;line-height:1;color:var(--pool-text);cursor:pointer}.fnref:hover{text-decoration:underline}
 .fnotes{border-top:1px solid var(--line);margin-top:16px;padding-top:8px;font-size:var(--fs-s);color:var(--ink-2)}
 .fnotes li{border-radius:var(--r-s);transition:background-color var(--t-med) var(--ease)}.fnotes li.on{background:var(--fill)}
 .mdweb{display:inline-flex;align-items:center;gap:8px;max-width:100%;border:1px solid var(--line-3);border-radius:var(--r-m);background:var(--surface);color:var(--ink);padding:8px 12px;font:var(--fs-s)/1.4 var(--body);text-align:start;cursor:pointer}

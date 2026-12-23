@@ -186,9 +186,13 @@ function mdFinish(state) {
     const kids = t.children || [], c = kids[0];
     const box = c?.type === "text" && T0[i - 1]?.type === "paragraph_open" && T0[i - 2]?.type === "list_item_open" && /^\[([ xX])\](?:\s+|$)/.exec(c.content);
     if (box) { c.content = c.content.slice(box[0].length); const b = new state.Token("task_box", "", 0); b.meta = {on: box[1] !== " "}; kids.unshift(b); T0[i - 2].attrJoin("class", "task"); }
-    if (!open.some(o => !o.attrGet("dir"))) continue;
-    const letter = /\p{L}/u.exec(kids.map(k => k.type === "text" ? k.content : " ").join(""))?.[0];
-    if (letter) for (const o of open) if (!o.attrGet("dir")) o.attrSet("dir", MD_RTL_RX.test(letter) ? "rtl" : "ltr");
+    // a paragraph whose first word is bold, a link or a picture's name: the page finds its side only in words of its own (not in an element isolated for bidi)
+    const at = kids.findIndex(k => k.type === "text" ? /\p{L}/u.test(k.content) : k.type === "image" || k.type === "file_pic"), pic = at >= 0 && kids[at].type !== "text", deep = pic || at > 0 && kids.slice(0, at).some(k => k.nesting);
+    const words = pic ? kids[at].content || kids[at].meta?.alt || "" : at >= 0 ? kids[at].content : "", letter = /\p{L}/u.exec(words)?.[0];
+    if (!letter) continue;
+    const dir = MD_RTL_RX.test(letter) ? "rtl" : "ltr", p = T0[i - 1], li = T0[i - 2]; for (const o of open) if (!o.attrGet("dir")) o.attrSet("dir", dir);
+    if (!deep || !/^(?:paragraph|heading)_open$/.test(p?.type)) continue;
+    if (!p.hidden) p.attrSet("dir", dir); else if (li?.type === "list_item_open" && open[open.length - 1]?.attrGet("dir") === dir) li.attrSet("dir", dir);      // never against its list: its bullet would change sides
   }
 }
 
@@ -198,6 +202,9 @@ const MD_PURE = {ALLOWED_TAGS: ["#text", "p", "br", "hr", "h1", "h2", "h3", "h4"
   ALLOWED_ATTR: ["class", "href", "target", "rel", "title", "start", "src", "alt", "loading", "referrerpolicy", "type", "checked", "disabled", "open", "dir", "aria-label"],
   ADD_URI_SAFE_ATTR: ["target", "rel", "start", "loading", "referrerpolicy", "type", "checked", "disabled", "open", "dir"], ALLOWED_URI_REGEXP: /^(?:https?:\/\/|mailto:|\/raw\?)/i,
   SAFE_FOR_XML: false};                // it drops any attribute holding "-->", as a diagram's source does; no element here holds raw text
+// The browser writes " and ' in words, and < and > in attributes, as they are. linkFiles (app.js) reads this HTML as text, so they are escaped again.
+const MD_BARE_RX = /(<\/?[a-z](?:"[^"]*"|[^">])*>)|["']/gi;
+const mdPure = html => DOMPurify.sanitize(html, MD_PURE).replace(MD_BARE_RX, (c, tag) => tag ? tag.replace(/"[^"]*"/g, v => v.replace(/</g, "&lt;").replace(/>/g, "&gt;")) : c === '"' ? "&quot;" : "&#39;");
 const MD_ICONS = /<i data-ic="(\w+)"><\/i>/g;           // icons are put in last: no drawing passes the sanitizer
 const mdMathHTML = (r, tag) => `<${tag} class="mathsrc" data-display="${r.display ? 1 : 0}" data-tex="${b64utf8(r.tex)}"></${tag}>`;
 function mdRules(R, m) {
@@ -311,7 +318,7 @@ function mdParse(src, live) {
     deep += toks[i].nesting; if (deep) continue;
     const part = toks.slice(from, i + 1), t = part[0];
     blocks.push({at: t.map ? at[t.map[0]] : src.length, code: t.type === "fence" && t.meta.open ? {text: t.content, info: t.info} : null,
-      html: () => DOMPurify.sanitize(m.renderer.render(part, m.options, env), MD_PURE).replace(MD_ICONS, (x, k) => ICON[k] || "")});
+      html: () => mdPure(m.renderer.render(part, m.options, env)).replace(MD_ICONS, (x, k) => ICON[k] || "")});
   }
   blocks.forEach((b, i) => { b.end = blocks[i + 1]?.at ?? src.length; });
   const refs = Object.entries(env.references || {}).map(([k, v]) => k + " " + v.href + " " + v.title);
