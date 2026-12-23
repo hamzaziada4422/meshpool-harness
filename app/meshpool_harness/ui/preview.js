@@ -624,8 +624,8 @@ function pvExpectNote(cur, foot, turn, paths) {
 }
 // Several files that are one thing (core/filecards.py): a click opens its main file, or the folder when it has none.
 function pvSetCard(f) {
-  const main = f.main || "", nm = f.name, what = main === f.path ? pvType(main).label : T("file.kind_folder");
-  return `<span class="pvwrap pvset"><button class="pvcard" data-pv="${esc(main)}" data-folder="${esc(f.path)}" title="${esc(main || f.path)}"><span class="pvth"><span class="pvi">${/\.html?$/i.test(main) ? ICON.globe : ICON.dir}</span></span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b><small>${esc(what)} · ${esc(T("file.n_files", {n: f.files.length}))}</small></span></button><button class="iconbtn pvshow" data-pvshow="${esc(f.path)}" aria-label="${esc(T("file.show_named", {name: ltr(nm)}))}" data-tip="${T("file.show_in_folder")}" data-tip-pos="above">${ICON.dir}</button><button type="button" class="pvnative" data-pvset="1" aria-label="${esc(T("file.download_all_named", {name: ltr(nm)}))}">${ICON.dl}<span>${T("file.download_all")}</span></button></span>`;
+  const main = f.main || "", nm = f.name, what = main === f.path ? pvType(main).label : main ? main.split("/").pop() : T("file.kind_folder");
+  return `<span class="pvwrap pvset"><button class="pvcard" data-pv="${esc(main)}" data-folder="${esc(f.path)}" title="${esc(main || f.path)}"><span class="pvth"><span class="pvi">${/\.html?$/i.test(main) ? ICON.globe : ICON.dir}</span></span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b><small><bdi>${esc(what)}</bdi> · ${esc(T("file.n_files", {n: f.files.length}))}</small></span></button><button class="iconbtn pvshow" data-pvshow="${esc(f.path)}" aria-label="${esc(T("file.show_named", {name: ltr(nm)}))}" data-tip="${T("file.show_in_folder")}" data-tip-pos="above">${ICON.dir}</button><button type="button" class="pvnative" data-pvset="1" aria-label="${esc(T("file.download_all_named", {name: ltr(nm)}))}">${ICON.dl}<span>${T("file.download_all")}</span></button></span>`;
 }
 function pvTurnCards(cur, foot, turn) {
   if (!foot || !cur) return;

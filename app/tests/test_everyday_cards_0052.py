@@ -203,6 +203,7 @@ def test_download_all_sends_every_file_and_a_click_opens_the_page(page):  # noqa
         window.fetch = was; window.openPreview = op; return {sent, opened}; }""")
     assert got["sent"][0][0] == "/api/fs/save_downloads" and got["sent"][0][1]["files"] == site, got
     assert got["opened"] == "site/index.html"
+    assert "index.html" in page.evaluate("() => document.querySelector('#col .pvset small').textContent")
 
 
 def test_more_than_six_files_are_one_click_away(page):  # noqa: F811
