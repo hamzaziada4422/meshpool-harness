@@ -168,7 +168,7 @@ function ev010(ev) {
     const d = document.createElement("div"); d.className = "chk010 " + (ev.ok ? "ok" : "bad"); d.innerHTML = `${ev.ok ? ICON.check : ICON.warn}<span>${esc(ev.text)}</span>`; r.appendChild(d); return;
   }
   if (ev.type === "checks_line") {
-    const c = S.cur;    // the look line under the reply is part of this line now: one line, not two
+    const c = S.cur;
     // U2: a chat saved by 0.0.23 also has "Checked · none of the steps worked": the warning on the answer says it
     if (ev.warn && /none of the steps worked/i.test(ev.text || "") && c.lastAi?.previousElementSibling?.classList.contains("stepwarn")) return;
     if (ev.look && c.lastAi && c.lastAi.isConnected && c.lastText && c.lastText.includes(ev.look)) {

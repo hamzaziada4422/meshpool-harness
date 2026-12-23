@@ -29,15 +29,19 @@ _OURS = re.compile(
     r"|\bmeshpool(?:'s|’s)? (?:own |office |final |internal )*(?:checks?|checker|review|reviewer|validators?)\b"
     r"|\bOffice checks:|\bShall I keep polishing\b", re.I)
 # ---------- what is ours when the chat is not about checks, tests or reviews of its own ---------------------------------
-_COUNT = (r"\b\d+\s*(?:of|out of|/)\s*(?:the )?\d+ (?:\w+ ){0,2}checks?\b"
-          r"|\ball (?:\d+ |of the |the )?(?:\w+ )?checks? (?:still |now |have )?(?:pass|passed|report|flag|fail|clear)")
+# (near the start of the sentence: "the memo explains that the check failed" is about something in the file)
+_NEAR = r"^\W*(?:\w+\W+){0,2}?"
 _LIKELY = re.compile(
-    _COUNT + r"|\[[WX]\d{1,2}\]|\b(?:the|my|its|this|automated|workbook|document|formatting|validation) "
+    _NEAR + r"(?:\d+\s*(?:of|out of|/)\s*(?:the )?\d+ (?:\w+ ){0,2}checks?\b"
+    r"|all (?:\d+ |of the |the )?(?:\w+ )?checks? (?:still |now |have )?(?:pass|passed|report|flag|fail|clear)"
+    r"|(?:the|my|its|this|automated|workbook|document|formatting|validation) "
     r"(?:checker|checks?|validator|validation(?: step)?) (?:still |now |also |only |again )?(?:flag|report|pass|fail|say|list|"
     r"find|found|doesn['’]t recogni[sz]e|does not recogni[sz]e|is a warning|came back|comes back)"
-    r"|\bsatisfy the checks?\b|\bautomated checks\b|\bcheck failures?\b"
-    r"|\b(?:the|a separate|an independent) reviewer (?:also |still )?(?:found|flag|not|said|ask|could|want)"
-    r"|\bthe review (?:also |still )?(?:found|flag)|\bthe point raised\b.{0,3}$|\b(?:presentation/)?hygiene (?:issue|item|finding|point)"
+    r"|(?:the|a separate|an independent) reviewer (?:also |still )?(?:found|flag|not|said|ask|could|want))"
+    r"|^\W*(?:it|the \w+) (?:now )?pass(?:es)? (?:all|every|\d+)\b.{0,30}\bchecks?\b"
+    r"|^.{0,40}\b(?:remains?|left|open): the checker\b"
+    r"|\[[WX]\d{1,2}\]|\bsatisfy the checks?\b|\bautomated checks\b|^\W*(?:\w+\W+){0,2}check failures?\b"
+    r"|\bThe review also found these\b|\b(?:presentation/)?hygiene (?:issue|item|finding|point)"
     r"|\bThe file works and is saved as it stands\b|\bThe smaller points above are not fixed\b"
     r"|(?:جميع|كل) الفحوص(?:ات)?|(?<!\w)الفحص (?:يبقى|لا يزال|ما زال|ما يزال)|\d+ من \d+ فحوص|اختفاء التحذير", re.I)
 _LABEL = (r"(?:\*\*|__)?(?:(?:the )?(?:last|latest|final|current)(?: \w+)? checks?(?: results?| status)?"
@@ -48,8 +52,8 @@ _LABEL = (r"(?:\*\*|__)?(?:(?:the )?(?:last|latest|final|current)(?: \w+)? check
 _END = r"(?:(?![.!?؟][*\"”»')\]]*(?:\s|$))[^\n])*[.!?؟]?[*\"”»')\]]*"
 _LABELLED = re.compile(r"(?P<lead>^|(?<=[.!?؟»”])\s+|[,،؛;]\s*(?:and )?)" + _LABEL
                        + r"\s*(?P<said>«[^»\n]*»\.?|“[^”\n]*”\.?|\"[^\"\n]*\"\.?|" + _END + ")", re.I)
-_VERDICT = re.compile(r"(?i)\bopens?\b|\breads?\b|\bno (?:problems?|issues?|errors?)\b|\bchecks?\b|\bpass|\bfail|\bwarning|"
-                      r"\boverflow|\bclipp|\blaid out\b|\bformatting\b|\brule\b|يُ?فتح|مشاكل|مشكلات|فحوص")
+_VERDICT = re.compile(r"(?i)\bopens (?:and|cleanly|correctly|with)\b|\breads (?:correctly|cleanly)\b|\bno (?:problems?|issues?|errors?)\b|"
+                      r"\bchecks? (?:pass|fail)|\bwarning|\boverflow|\bclipp|\blaid out\b|\bformatting\b|يُ?فتح|مشاكل|مشكلات|فحوص تنجح")
 _OPENS = re.compile(
     r"(?i)^(?:and )?(?:it|the (?:\w+ ){0,2}(?:file|document|workbook|deck|report|memo|letter|spreadsheet|presentation))"
     r"(?: file)? (?:still )?(?:(?:opens?|loads)(?: and reads?)?|checks out|is (?:already )?(?:saved and |on disk and )?(?:verified|valid|confirmed on disk))\b"
@@ -131,7 +135,7 @@ def _line(s: str, sure: bool) -> str:
     def label(m):
         said = m.group("said")
         opens = _OPENS.search(said.strip(" «»“”\"")) or re.search(r"(?i)\bopens and reads\b|يُ?فتح ويُ?قرأ", said)
-        if not (_OURS.search(m.group(0)) or opens or (not sure and (_VERDICT.search(said) or _real(said)))):
+        if not (_OURS.search(m.group(0)) or opens or (not re.search(r"(?i)\bplease\b", said) and not sure and (_VERDICT.search(said) or _real(said)))):
             return m.group(0)
         lead = m.group("lead")
         keep = _kept(m.group(0).lstrip(" ,،؛;"))
@@ -263,7 +267,7 @@ def _paths(text: str, files, root: str, ask: str) -> str:
         out = re.sub(same + r"\s*(?:\(?(?:is )?(?:saved )?(?:at|in|–|-)\s*)[`*]*" + full + r"[`*]*\)?", lambda m: m.group(0)[:m.end(2) - m.start()], out)
         out = re.sub(r"\bsaved at (?=[`*]*" + full + ")", "saved as ", out)
         out = re.sub(r"\bis at (?=[`*]*" + full + ")", "is ", out)
-        out = re.sub(r"(?<![\w.~])" + full, lambda m, n=n: n, out)
+        out = re.sub(r"(?<![\w.~:/])(?<!\]\()" + full, lambda m, n=n: n, out)
         out = re.sub(r"(?m)([^\n]*" + e + r"[^\n]*?)[:：]?\n+[`*]*" + e + r"[`*]*\.?[ \t]*(?=\n|$)",
                      lambda m: m.group(1).rstrip() + ("" if m.group(1).rstrip()[-1:] in ".!?؟" else "."), out)
         out = re.sub(r"(" + e + r"[^.!?\n]*?): [`*]*" + e + r"[`*]*(?=[.\s]|$)", r"\1", out)
