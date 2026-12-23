@@ -315,6 +315,118 @@ def test_two_recordings_that_fail_are_both_brought_back_in_order(page):
     assert page.locator("#toasts .tact").count() == 0 and page.evaluate("() => __sp.asked") == 2
 
 
+def _note_stays(pg):
+    """Longer than the note's time goes by, and the note with its recording is still there."""
+    pg.wait_for_timeout(pg.evaluate("() => MIC.stay") + 800)
+    _failed(pg, 1)
+
+
+def test_a_second_recording_longer_than_the_note_does_not_lose_the_first(page):
+    """In real time. The note went after 20 seconds while the person was still talking, and the first recording with it."""
+    _each_its_own(page)
+    _talk(page)
+    _failed(page, 1)
+    _mic(page).click()
+    _listening(page, True)
+    page.wait_for_timeout(21000)
+    _mic(page).click()
+    _failed(page, 2)
+    page.up = True
+    page.locator("#toasts .tact").click()
+    _box(page, "recording 1 recording 2")
+
+
+def test_a_service_that_is_slow_to_fail_does_not_lose_the_first(page):
+    """A service that is down is asked three times, for 18 seconds: longer than the note had left."""
+    page.evaluate("() => { MIC.stay = 1200; }")
+    page.heard = (502, {"error": "x"})
+    _talk(page)
+    _failed(page, 1)
+    page.hold = True
+    _talk(page)
+    _note_stays(page)
+    page.evaluate("() => { newThread(); }")              # also when the chat is left meanwhile
+    _note_stays(page)
+    page.held[0].fulfill(status=502, json={"error": "x"})
+    _failed(page, 2)
+
+
+@pytest.mark.parametrize("end", ["words", "nothing heard", "esc", "no microphone"])
+def test_a_lost_recording_can_be_tried_again_however_the_next_one_ends(page, end):
+    """And when nobody wants it, it is gone when its note goes: nothing is kept."""
+    page.evaluate("() => { MIC.stay = 1500; }")
+    page.heard = (502, {"error": "x"})
+    _talk(page)
+    _failed(page, 1)
+    page.heard = (200, {"text": "" if end == "nothing heard" else "next"})
+    if end == "no microphone":
+        page.evaluate("""() => { const md = navigator.mediaDevices, was = md.getUserMedia; __sp.micError = "NotFoundError";
+            md.getUserMedia = async c => { await new Promise(r => setTimeout(r, 2800)); return was(c); }; }""")
+        _mic(page).click()
+        _note_stays(page)
+        _says(page, "speech.no_mic")
+    else:
+        _mic(page).click()
+        _listening(page, True)
+        _note_stays(page)
+        if end == "esc":
+            page.keyboard.press("Escape")
+        else:
+            _mic(page).click()
+        page.wait_for_function("() => !MIC.run")
+    _failed(page, 1)
+    page.wait_for_function("() => !$$('#toasts .toast').some(t => t._mic) && !MIC.lost.length", timeout=5000)
+    assert page.input_value("#input") == ("next" if end == "words" else "")
+
+
+def test_a_long_try_again_does_not_lose_the_one_that_failed_first(page):
+    """The first fails again, the second takes long and gets its words: the first is still there."""
+    _each_its_own(page)
+    _talk(page)
+    _failed(page, 1)
+    _talk(page)
+    _failed(page, 2)
+    page.evaluate("() => { MIC.stay = 1200; }")
+    asked = []
+
+    def answer(route):
+        asked.append(route)
+        if len(asked) == 1:
+            route.fulfill(status=502, json={"error": "x"})
+    page.route("**/api/speech/transcribe", answer)
+    page.locator("#toasts .tact").click()
+    _note_stays(page)
+    asked[1].fulfill(json={"text": "second"})
+    _box(page, "second")
+    _failed(page, 1)
+
+
+def test_other_notes_that_push_it_out_do_not_take_the_recording(page):
+    page.heard = (502, {"error": "x"})
+    _talk(page)
+    _failed(page, 1)
+    _mic(page).click()
+    _listening(page, True)
+    page.evaluate("() => { for (const n of [1, 2]) toast('note ' + n, 9000, {label: 'Undo', fn: () => 0}); }")
+    page.wait_for_function("() => !$$('#toasts .toast').some(t => t._mic)")
+    page.keyboard.press("Escape")
+    _failed(page, 1)
+
+
+def test_a_lost_recording_that_is_dismissed_does_not_come_back(page):
+    """With notes set to stay until they are closed."""
+    page.evaluate("() => { store('popups', 'keep'); MIC.stay = 500; }")
+    page.heard = (502, {"error": "x"})
+    _talk(page)
+    _failed(page, 1)
+    _note_stays(page)
+    page.locator("#toasts .toast", has_text=page.evaluate("() => T('speech.failed')")).locator(".tx").click()
+    page.heard = (200, {"text": WORDS})
+    _talk(page)
+    _box(page, WORDS)
+    assert page.evaluate("() => $$('#toasts .toast').some(t => t._mic) || MIC.lost.length > 0") is False
+
+
 def test_two_recordings_that_fail_in_two_chats_go_each_to_its_own(page):
     _each_its_own(page)
     _ask(page, "first chat")

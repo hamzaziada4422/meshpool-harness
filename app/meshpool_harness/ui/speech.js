@@ -6,7 +6,9 @@
 const MIC_ICON = I('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>');
 const READ_ICON = I('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.7 7.7 0 0 1 0 11"/>');
 const MIC_MAX_MS = 600000;                   // a microphone nobody ended is closed after ten minutes, and its words are kept
-const MIC = {run: null};                     // the recording the message box shows: {state: starting | listening | working, key, chat, held}
+// run: the recording the message box shows: {state: starting | listening | working, key, chat, held}
+// going: every recording that is not over yet, also of a chat that was left. lost: those the service failed on, kept for "Try again".
+const MIC = {run: null, going: new Set(), lost: [], stay: 20000};
 
 const micTime = r => { const s = Math.floor((Date.now() - r.t0) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 // The button and the words beside it, as they are now: renderBar puts them in the bar and changes only what differs.
@@ -20,7 +22,8 @@ function micHTML() {
 async function micStart(held) {
   if (MIC.run) return;
   const r = MIC.run = {state: "starting", key: draftKey(), chat: S.cur?.id || "", pj: S.view === "project" ? S.pjId : "", held};
-  const no = (why, action) => { if (MIC.run !== r) return; MIC.run = null; renderBar(); toast(T("speech." + why), 9000, action); };
+  const no = (why, action) => { if (MIC.run !== r) return; MIC.run = null; renderBar(); toast(T("speech." + why), 9000, action); micOver(r); };
+  micGo(r);
   renderBar(); readStop();
   let can;                                   // asked first: nobody is asked for a microphone that would be of no use
   try { can = await api("/api/speech"); } catch (e) { return no("failed"); }
@@ -54,7 +57,7 @@ function micDrop() {
   const r = MIC.run; if (!r) return;
   r.gone = true; MIC.run = null; r.stop?.abort(); clearInterval(r.tick);
   if (r.rec?.state === "recording") r.rec.stop();
-  r.close?.(); renderBar();
+  r.close?.(); renderBar(); micOver(r);
 }
 async function micSend(r) {
   const sound = r.sound; r.state = "working"; if (MIC.run === r) renderBar();
@@ -67,24 +70,36 @@ async function micSend(r) {
   clearTimeout(late);
   if (r.gone) return;
   if (MIC.run === r) { MIC.run = null; renderBar(); }
-  if (text === null) return micNote("failed", 20000, r, "chat.try_again", micAgain);
-  r.sound = null;
+  if (text === null) { MIC.lost.push(r); micLost(); return micOver(r); }
+  r.sound = null; micOver(r);
   if (!text) return toast(T("speech.nothing_heard"), 7000);
   micWrite(r, text);
 }
-// One note for all the recordings it is about: a second toast of the same words is not shown, and would take its recording
-// with it. They live in the note alone, so they are gone when it goes.
-function micNote(why, ms, r, label, fn) {
+/* The service can take a long time to fail, and the person may talk for minutes: while a recording is going, the note about
+   the lost ones stays. Its time starts when all are over, whatever their end, and they are gone when it goes. */
+function micGo(r) { MIC.going.add(r); clearTimeout(MIC.end); }
+function micOver(r) {
+  if (!MIC.going.delete(r) || MIC.going.size || !MIC.lost.length) return;
+  if (!MIC.note?.isConnected || MIC.note.classList.contains("out")) micLost();      // other notes had pushed it out
+  if (store("popups") !== "keep") MIC.end = setTimeout(() => { MIC.lost = []; dropToast(MIC.note); }, MIC.stay);
+}
+function micLost() {
+  MIC.lost.sort((a, b) => a.t0 - b.t0);
+  const t = MIC.note = micNote("failed", 2 ** 31 - 1, MIC.lost, "chat.try_again", () => micAgain(MIC.lost.splice(0)));
+  $(".tx", t)?.addEventListener("click", () => { MIC.lost = []; });
+}
+// One note for all the recordings it is about: a second toast of the same words is not shown.
+function micNote(why, ms, rs, label, fn) {
   const text = T("speech." + why), old = $$("#toasts .toast").filter(t => t.firstChild?.nodeValue === text && !t.classList.contains("out"));
-  const all = [...new Set([...old.flatMap(t => t._mic || []), r])].sort((a, b) => a.t0 - b.t0);
+  const all = [...new Set([...old.flatMap(t => t._mic || []), ...rs])].sort((a, b) => a.t0 - b.t0);
   old.forEach(t => t.remove());
-  const t = toast(text, ms, {label: T(label), fn: () => fn(all)}); if (t) t._mic = all;
+  const t = toast(text, ms, {label: T(label), fn: () => fn(all)}); t._mic = all; return t;
 }
 // One after the other, in the order they were said. Esc ends all that the box was waiting for.
 async function micAgain(all) {
-  const dropped = new Set();
+  const dropped = new Set(); all.forEach(micGo);
   for (const r of all) {
-    if (dropped.has(r.key)) continue;
+    if (dropped.has(r.key)) { micOver(r); continue; }
     if (!MIC.run && draftKey() === r.key) MIC.run = r;
     await micSend(r);
     if (r.gone) dropped.add(r.key);
@@ -94,7 +109,7 @@ async function micAgain(all) {
 function micOpen(all) {
   const r = all[all.length - 1], more = all.filter(x => x.key !== r.key);
   if (r.chat) openThread(r.chat); else if (r.pj) openProject(r.pj, {focus: true}); else newThread("");
-  more.forEach(x => micNote("kept", 12000, x, "speech.open", micOpen));
+  more.forEach(x => micNote("kept", 12000, [x], "speech.open", micOpen));
 }
 // `text` in `was` at the cursor, with a space where words would touch.
 function micJoin(was, text, from, to) {
@@ -105,7 +120,7 @@ function micWrite(r, text) {
   const inp = $("#input");
   if (draftKey() !== r.key || S.view === "page" || !inp) {          // another chat is open: the words wait in the one they were said in
     let was = ""; try { was = sessionStorage.getItem(r.key) || ""; sessionStorage.setItem(r.key, was + micJoin(was, text, was.length, was.length)); } catch (e) { return toast(text, 20000); }
-    return micNote("kept", 12000, r, "speech.open", micOpen);
+    return micNote("kept", 12000, [r], "speech.open", micOpen);
   }
   const at = document.activeElement, from = inp.selectionStart, to = inp.selectionEnd, add = micJoin(inp.value, text, from, to);
   // Enter sends next, so the cursor goes to the box; never away from another field the person is in
