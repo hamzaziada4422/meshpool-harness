@@ -14,6 +14,8 @@ import shlex
 import subprocess
 from pathlib import Path
 
+from meshpool_harness import fsnames
+
 # The list, in the words the app shows. Keep it short: everything not on it runs without a question.
 LIST = (
     ("database", "Deleting or dropping a database: DROP DATABASE, DROP TABLE, DROP SCHEMA, TRUNCATE TABLE, a DELETE "
@@ -118,7 +120,7 @@ def _program(toks: list[str]) -> tuple[list[str], bool]:
 
 
 def _home() -> Path:
-    return Path(os.path.realpath(os.path.expanduser("~")))
+    return Path(fsnames.realpath(os.path.expanduser("~")))
 
 
 def _temps() -> list[Path]:
@@ -126,7 +128,7 @@ def _temps() -> list[Path]:
     out = []
     for t in {tempfile.gettempdir(), os.environ.get("TMPDIR") or "", "/tmp", "/var/tmp"}:
         if t and os.path.isdir(t):
-            out.append(Path(os.path.realpath(t)))
+            out.append(Path(fsnames.realpath(t)))
     return out
 
 
@@ -156,8 +158,8 @@ def _folder_reason(arg: str, here: Path, root: Path | None) -> str:
     base = full
     if magic:                                             # judge the folder the pattern lives in, and each match
         base = os.path.dirname(full[:min(full.find(ch) for ch in "*?[" if ch in full)] + "x")
-    home, r = _home(), Path(os.path.realpath(str(root)))
-    cands = [Path(os.path.realpath(base))] + ([Path(os.path.realpath(g)) for g in _glob.glob(full)] if magic else [])
+    home, r = _home(), Path(fsnames.realpath(str(root)))
+    cands = [Path(fsnames.realpath(base))] + ([Path(fsnames.realpath(g)) for g in _glob.glob(full)] if magic else [])
     for p in cands:
         if p == Path(p.anchor) or str(p) in ("/", "\\"):
             return "It deletes everything on this computer (the root folder)."
@@ -246,7 +248,7 @@ def _git_reason(prog: list[str], here: Path) -> str:
     while i < len(args) and args[i].startswith("-"):     # git -C dir, --no-pager, -c k=v
         if args[i] in ("-C", "-c") and i + 1 < len(args):
             if args[i] == "-C":
-                cwd = Path(os.path.realpath(os.path.join(str(cwd), args[i + 1])))
+                cwd = Path(fsnames.realpath(os.path.join(str(cwd), args[i + 1])))
             i += 2
         else:
             i += 1
@@ -313,8 +315,8 @@ def _git_reason(prog: list[str], here: Path) -> str:
             return ""
         from meshpool_harness.core import permrules as PR
         code2, top = _git_out(cwd, "rev-parse", "--show-toplevel")
-        r = Path(os.path.realpath(top.strip() or str(cwd)))
-        lost = [Path(os.path.realpath(os.path.join(str(cwd), ln[len("Would remove "):].strip())))
+        r = Path(fsnames.realpath(top.strip() or str(cwd)))
+        lost = [Path(fsnames.realpath(os.path.join(str(cwd), ln[len("Would remove "):].strip())))
                 for ln in out.splitlines() if ln.startswith("Would remove ")]
         if any(not PR._regen(p, r) for p in lost):
             return "It deletes files that are not committed (git clean)."
@@ -354,8 +356,8 @@ def command_reason(cmd: str, root=None, cwd=None, depth: int = 0) -> str:
     cmd = str(cmd or "")
     if not cmd.strip():
         return ""
-    r = Path(os.path.realpath(str(root))) if root is not None else None
-    here = Path(os.path.realpath(str(cwd))) if cwd is not None else (r or Path.cwd())
+    r = Path(fsnames.realpath(str(root))) if root is not None else None
+    here = Path(fsnames.realpath(str(cwd))) if cwd is not None else (r or Path.cwd())
     if _DB_ALWAYS.search(cmd) or (_SQL.search(cmd) and _DB_CLIENT.search(cmd)):
         return "It deletes or drops a database, its tables or its data."
     if _DEV_REDIRECT.search(cmd):
@@ -372,7 +374,7 @@ def command_reason(cmd: str, root=None, cwd=None, depth: int = 0) -> str:
         if cd:
             full = _expand(cd.group(1).strip("'\""), here)
             if full:
-                here = Path(os.path.realpath(full))
+                here = Path(fsnames.realpath(full))
             continue
         why = _segment_reason(seg, r, here, depth)
         if why:

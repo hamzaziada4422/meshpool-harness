@@ -30,6 +30,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+from meshpool_harness import fsnames
 from meshpool_harness import pace as PACE
 from meshpool_harness import session_store as SS
 from meshpool_harness.agent.history_repair import repair_tool_pairs
@@ -2192,8 +2193,9 @@ _AUX = threading.local()                              # set while a side questio
 def _risky_extra_dir(p: Path) -> str:
     """Why /add-dir refuses a folder: one that holds the home folder or meshpool's own settings, a private folder
     of the home folder (.ssh, .config, Library, AppData), a system folder, or a .git folder. "" when it is fine."""
-    home = Path.home().resolve()
-    mp = C.home().resolve()
+    p, home, mp = fsnames.real(p), fsnames.real(Path.home()), fsnames.real(C.home())
+    if p.parts[:2] == ("/", "private") and len(p.parts) > 2 and os.path.realpath(Path("/", *p.parts[2:])) == str(p):
+        p = Path("/", *p.parts[2:])                   # a Mac's /etc and /var are links to /private/etc and /private/var
     if p == Path(p.anchor) or p in home.parents or p == home:
         return "Add a project folder, not a whole drive, your home folder or a folder that holds it."
     if p == mp or mp in p.parents or p in mp.parents:
@@ -3902,8 +3904,8 @@ def office_in_place(args: dict, root=None) -> bool:
     if root is None:
         return not os.path.isabs(p)
     try:
-        q = (Path(p) if os.path.isabs(p) else Path(root) / p).resolve()
         r = Path(root).resolve()
+        q = fsnames.real(r / p, r)
         return q == r or r in q.parents
     except (OSError, ValueError):
         return False
@@ -9464,7 +9466,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                                          or p.startswith("\\\\"))):
             return f"Read {p[:120]} (outside the project)?"     # a drive or UNC path is never inside here
         try:
-            q = Path(p).resolve() if os.path.isabs(p) else (self.ws.root / p).resolve()
+            q = fsnames.real(self.ws.root / p, self.ws.root, *getattr(self.ws, "extra_roots", []))
         except (OSError, ValueError):
             return f"Read {p[:80]} (outside the project)?"
         # the project, folders the user added (/add-dir), this chat's own tool output and the files the user

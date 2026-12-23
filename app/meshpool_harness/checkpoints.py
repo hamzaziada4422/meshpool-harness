@@ -58,7 +58,7 @@ import time
 import zlib
 from pathlib import Path
 
-from meshpool_harness import fsio
+from meshpool_harness import fsio, fsnames
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -313,8 +313,8 @@ def _rel_in_root(root: Path, path) -> str | None:
     try:
         p = Path(path)
         full = p if p.is_absolute() else root / p
-        real = Path(os.path.realpath(full.parent)) / full.name
-        rel = real.relative_to(root).as_posix()
+        folder = fsnames.real(full.parent, root)            # spelled as a scan spells it: one file, one entry
+        rel = (folder / fsnames.listed(folder, full.name)).relative_to(root).as_posix()
     except (ValueError, OSError, TypeError):
         return None
     return None if rel in ("", ".") else rel

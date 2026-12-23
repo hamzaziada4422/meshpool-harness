@@ -10,7 +10,7 @@ import shlex
 from pathlib import Path
 
 from meshpool_harness import config as C
-from meshpool_harness import fsio
+from meshpool_harness import fsio, fsnames
 
 _SUBCMD = frozenset("git npm npx pnpm yarn bun cargo go docker kubectl make uv pip pip3 poetry dotnet gradle mvn gh "
                     "brew terraform helm".split())
@@ -76,7 +76,7 @@ def _temp_roots() -> list[Path]:
     out = []
     for t in {tempfile.gettempdir(), os.environ.get("TMPDIR") or "", "/tmp"}:
         if t and os.path.isdir(t):
-            out.append(Path(os.path.realpath(t)))
+            out.append(Path(fsnames.realpath(t)))
     return out
 
 
@@ -116,16 +116,16 @@ def scratch_rm(cmd: str, root, workdir: str | None = None) -> bool:
         else:
             cur.append(t)
     segs.append(cur)
-    r = Path(os.path.realpath(str(root)))
+    r = Path(fsnames.realpath(str(root)))
     temps = _temp_roots()
-    cwd = Path(os.path.realpath(os.path.join(str(r), workdir))) if workdir else r
+    cwd = Path(fsnames.realpath(os.path.join(str(r), workdir))) if workdir else r
     for w in segs:
         if not w:
             continue
         if w[0] == "cd":
             if len(w) != 2 or any(ch in w[1] for ch in "*?[") or w[1] == "-":
                 return False
-            cwd = Path(os.path.realpath(os.path.join(str(cwd), w[1])))
+            cwd = Path(fsnames.realpath(os.path.join(str(cwd), w[1])))
             continue
         if not DESTRUCTIVE.search(shlex.join(w)):
             continue
@@ -152,7 +152,7 @@ def scratch_rm(cmd: str, root, workdir: str | None = None) -> bool:
                 return False                       # a wildcard (rm -f *.py): what it matches is not known here
             if ".git" in Path(t).parts or name == ".git":
                 return False                       # the repository's own history (rm -f .git/HEAD)
-            p = Path(os.path.realpath(os.path.join(str(cwd), t)))
+            p = Path(fsnames.realpath(os.path.join(str(cwd), t)))
             if p == r or p in r.parents:
                 return False                       # the project or a folder holding it
             if rec and not (_within(p, r, strict=True) and name in _CACHE_DIRS):
@@ -252,12 +252,12 @@ def _git_would_lose(r: Path, cwd: Path, clean_flags: list | None) -> list | None
             out = git(*dry)
             if out.returncode != 0:
                 return None
-            return [Path(os.path.realpath(os.path.join(str(cwd), ln[len("Would remove "):].strip())))
+            return [Path(fsnames.realpath(os.path.join(str(cwd), ln[len("Would remove "):].strip())))
                     for ln in out.stdout.decode("utf-8", "replace").splitlines() if ln.startswith("Would remove ")]
         out = git("status", "--porcelain=v1", "-z", "--untracked-files=no")
         if out.returncode != 0:
             return None
-        return [Path(os.path.realpath(os.path.join(top, e[3:])))
+        return [Path(fsnames.realpath(os.path.join(top, e[3:])))
                 for e in out.stdout.decode("utf-8", "replace").split("\0") if len(e) > 3]
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
@@ -286,8 +286,8 @@ def irreversible(cmd: str, root, cwd=None, undo: bool = False, made=None) -> boo
     plain_rm = bool(re.search(r"(?:^|[\s;&|(])rm\s", cmd))
     if not DESTRUCTIVE.search(cmd) and not plain_rm:
         return False
-    r = Path(os.path.realpath(str(root)))
-    here = Path(os.path.realpath(str(cwd))) if cwd is not None else r
+    r = Path(fsnames.realpath(str(root)))
+    here = Path(fsnames.realpath(str(cwd))) if cwd is not None else r
     for seg in _segments(cmd) or [cmd]:
         for m in DESTRUCTIVE.finditer(seg):
             s = re.sub(r"\s+", " ", m.group(0).strip()).lower()
@@ -320,14 +320,14 @@ def irreversible(cmd: str, root, cwd=None, undo: bool = False, made=None) -> boo
     targets = []
     for t in named:
         if any(ch in t.name for ch in "*?["):
-            targets += [Path(os.path.realpath(g)) for g in _glob.glob(str(t))]
+            targets += [Path(fsnames.realpath(g)) for g in _glob.glob(str(t))]
         else:
             targets.append(t)
     if any(t == r or t in r.parents for t in targets):
         return True                                          # the project itself, or a folder holding it
     temps = _temp_roots()
 
-    mine = {os.path.realpath(str(m)) for m in (made or ())}
+    mine = {fsnames.realpath(str(m)) for m in (made or ())}
 
     def ok(t: Path) -> bool:                                 # the project's own rules first: a project may live in /tmp
         if str(t) in mine and (t.is_file() or t.is_symlink()):
@@ -489,8 +489,8 @@ def _inside(arg: str, root, cwd=None) -> bool:
     if (re.match(r"^[A-Za-z]:[\\/]", p) or p.startswith("\\")) and os.name != "nt":
         return False                                  # a drive or UNC path is never inside a POSIX project root
     try:
-        rp = Path(os.path.realpath(p if os.path.isabs(p) else os.path.join(str(cwd or root), p)))
-        r = Path(os.path.realpath(str(root)))
+        rp = Path(fsnames.realpath(p if os.path.isabs(p) else os.path.join(str(cwd or root), p)))
+        r = Path(fsnames.realpath(str(root)))
         return rp == r or r in rp.parents
     except (OSError, ValueError):
         return False
@@ -555,7 +555,7 @@ def _peel_cd(cmd: str, root, cwd=None):
     p = d if os.path.isabs(d) else os.path.join(str(cwd if cwd is not None else root), d)
     if not _inside(p, root) or not os.path.isdir(p):
         return None
-    return cmd[m.end():], os.path.realpath(p)
+    return cmd[m.end():], fsnames.realpath(p)
 
 
 def safe_read(cmd: str, root, cwd=None) -> bool:
@@ -650,8 +650,8 @@ def _deletes_unasked_ok(cmd: str, root, cwd=None, made=None) -> bool:
     if not scratch_rm(re.sub(r"(?<![\w-])rm\s+(?!-)", "rm -f ", cmd), root,
                       None if cwd is None else os.path.relpath(str(cwd), str(root))):
         return False
-    r = Path(os.path.realpath(str(root)))
-    mine = {os.path.realpath(str(m)) for m in (made or ())}
+    r = Path(fsnames.realpath(str(root)))
+    mine = {fsnames.realpath(str(m)) for m in (made or ())}
     for t in _rm_targets(cmd, r, cwd):
         if t.name in _CACHE_DIRS or not _within(t, r, strict=True):
             continue                          # a cache folder, or a temp file (scratch_rm checked where it is)
@@ -666,7 +666,7 @@ def _git_shelves_unasked_ok(cmd: str, root, cwd=None, touched=None) -> bool:
     `git stash pop` five times over his own hand edit with no card."""
     if "git" not in cmd:
         return True
-    here = Path(os.path.realpath(str(cwd or root)))
+    here = Path(fsnames.realpath(str(cwd or root)))
     for seg in _segments(cmd):
         w = _tokens(seg) or []
         while w and re.match(r"^[A-Za-z_]\w*=", w[0]):
@@ -674,14 +674,14 @@ def _git_shelves_unasked_ok(cmd: str, root, cwd=None, touched=None) -> bool:
         if w and w[0] in ("cd", "pushd"):               # release review: `cd sub && git restore u.txt` counts from sub
             if len(w) != 2 or w[1] == "-" or any(ch in w[1] for ch in "*?[$`~"):
                 return False
-            here = Path(os.path.realpath(os.path.join(str(here), w[1])))
+            here = Path(fsnames.realpath(os.path.join(str(here), w[1])))
             continue
         if len(w) < 2 or os.path.basename(w[0]) != "git":
             continue
         i, at = 1, here
         while i < len(w) and w[i].startswith("-"):                 # git -C dir, --no-pager
             if w[i] == "-C" and i + 1 < len(w):
-                at = Path(os.path.realpath(os.path.join(str(at), w[i + 1])))
+                at = Path(fsnames.realpath(os.path.join(str(at), w[i + 1])))
             i += 2 if w[i] in ("-C", "-c") else 1
         verb, rest = (w[i], w[i + 1:]) if i < len(w) else ("", [])
         if verb == "stash":
@@ -711,9 +711,9 @@ def _git_shelves_unasked_ok(cmd: str, root, cwd=None, touched=None) -> bool:
 
 def _only_touched(root, cwd, paths, touched) -> bool:
     """Every path is a file this chat changed."""
-    made = {os.path.realpath(str(x)) for x in (touched or ())}
+    made = {fsnames.realpath(str(x)) for x in (touched or ())}
     base = str(cwd or root)
-    return all(os.path.realpath(os.path.join(base, p)) in made for p in paths)
+    return all(fsnames.realpath(os.path.join(base, p)) in made for p in paths)
 
 
 def _rm_targets(cmd: str, root: Path, cwd=None) -> list | None:
@@ -726,7 +726,7 @@ def _rm_targets(cmd: str, root: Path, cwd=None) -> list | None:
         toks = list(lex)
     except ValueError:
         return []
-    here = Path(os.path.realpath(str(cwd))) if cwd is not None else root
+    here = Path(fsnames.realpath(str(cwd))) if cwd is not None else root
     out, seg = [], []
     for t in toks + [";"]:
         if t and set(t) <= set(";&|<>()\n"):
@@ -734,14 +734,14 @@ def _rm_targets(cmd: str, root: Path, cwd=None) -> list | None:
                     and any(re.search(r"[$`~]", a) for a in seg[1:]):
                 return None
             if seg and seg[0] == "cd" and len(seg) == 2:
-                here = Path(os.path.realpath(os.path.join(str(here), seg[1])))
+                here = Path(fsnames.realpath(os.path.join(str(here), seg[1])))
             elif seg and os.path.basename(seg[0]) == "rm":
                 opts = True
                 for a in seg[1:]:
                     if opts and a == "--":
                         opts = False
                     elif not (opts and a.startswith("-") and a != "-"):
-                        out.append(Path(os.path.realpath(os.path.join(str(here), a))))
+                        out.append(Path(fsnames.realpath(os.path.join(str(here), a))))
             seg = []
         else:
             seg.append(t)
@@ -753,7 +753,7 @@ _PATHLIKE = re.compile(r"(?<![\w.:/-])(~[\w.~/-]*|/[\w.~/-]*|\.\./[\w.~/-]*)")
 
 def _home() -> Path | None:
     try:
-        return Path(os.path.realpath(os.path.expanduser("~")))
+        return Path(fsnames.realpath(os.path.expanduser("~")))
     except (OSError, ValueError):
         return None
 
@@ -814,7 +814,7 @@ def _scratch_target(t: Path, r: Path, mine: set) -> bool:
                 return False
             for f in fns:
                 n += 1
-                if n > _SCRATCH_TREE_LIMIT or os.path.realpath(os.path.join(dp, f)) not in mine:
+                if n > _SCRATCH_TREE_LIMIT or fsnames.realpath(os.path.join(dp, f)) not in mine:
                     return False
         return n > 0
     if _within(t, r, strict=True):
@@ -831,9 +831,9 @@ def _glob_targets(paths: list) -> list | None:
     for t in paths:
         if any(ch in t.name for ch in "*?["):
             lit = re.sub(r"[*?\[\]]", "", t.name)
-            if len(lit) < 2 or Path(os.path.realpath(str(t.parent))) in temps:
+            if len(lit) < 2 or Path(fsnames.realpath(str(t.parent))) in temps:
                 return None
-            hits = [Path(os.path.realpath(g)) for g in _glob.glob(str(t))]
+            hits = [Path(fsnames.realpath(g)) for g in _glob.glob(str(t))]
             if not hits:
                 return None                         # matches nothing now: what it would match later is not known
             out += hits
@@ -852,9 +852,9 @@ def scratch_delete_ok(cmd: str, root, cwd=None, made=None) -> bool:
         return False                                # git reset, dd, a pipe into sh: not a scratch delete
     if re.search(r"\b(?:sudo|xargs|doas)\b", cmd):
         return False
-    r = Path(os.path.realpath(str(root)))
-    here = Path(os.path.realpath(str(cwd))) if cwd is not None else r
-    mine = {os.path.realpath(str(m)) for m in (made or ())}
+    r = Path(fsnames.realpath(str(root)))
+    here = Path(fsnames.realpath(str(cwd))) if cwd is not None else r
+    mine = {fsnames.realpath(str(m)) for m in (made or ())}
     targets: list = []
     hits = [m.group(0).strip(" ;&|(`\n").lower() for m in DELETES.finditer(cmd)]
     if not hits:
@@ -873,16 +873,16 @@ def scratch_delete_ok(cmd: str, root, cwd=None, made=None) -> bool:
                 if seg:
                     prog = os.path.basename(seg[0])
                     if prog == "cd" and len(seg) == 2:
-                        here = Path(os.path.realpath(os.path.join(str(here), seg[1])))
+                        here = Path(fsnames.realpath(os.path.join(str(here), seg[1])))
                     elif prog in ("rm", "rmdir", "unlink"):
                         for a in seg[1:]:
                             if not a.startswith("-"):
-                                targets.append(Path(os.path.realpath(os.path.join(str(here), a))))
+                                targets.append(Path(fsnames.realpath(os.path.join(str(here), a))))
                     elif prog == "find" and ("-delete" in seg or ("-exec" in seg and "rm" in seg)):
                         roots = [a for a in seg[1:] if not a.startswith("-") and not a.startswith("(")][:1]
                         if not roots:
                             return False
-                        targets.append(Path(os.path.realpath(os.path.join(str(here), roots[0]))))
+                        targets.append(Path(fsnames.realpath(os.path.join(str(here), roots[0]))))
                     elif prog in ("shred", "truncate", "srm"):
                         return False
                 seg = []
@@ -890,7 +890,7 @@ def scratch_delete_ok(cmd: str, root, cwd=None, made=None) -> bool:
                 seg.append(tk)
     for rx in (_PY_DELETE, _PATHLIB_DELETE):        # deletes inside a script (python -c, a heredoc)
         for m in rx.finditer(cmd):
-            targets.append(Path(os.path.realpath(os.path.join(str(here), m.group(2)))))
+            targets.append(Path(fsnames.realpath(os.path.join(str(here), m.group(2)))))
     script_deletes = len(re.findall(r"\bshutil\.rmtree\b|\bos\.(?:remove|unlink|rmdir|removedirs)\b|\.unlink\s*\(|"
                                     r"\.rmdir\s*\(|\bfs\.(?:rm|unlink|rmdir)|\.(?:rmSync|unlinkSync|rmdirSync)\s*\(", cmd))
     literal_script = len(_PY_DELETE.findall(cmd)) + len(_PATHLIB_DELETE.findall(cmd))
@@ -937,7 +937,7 @@ def sandbox_auto_ok(cmd: str, root, cwd=None, made=None, touched=None) -> bool:
         if _inside(v, root, cwd):
             continue
         try:
-            rp = Path(os.path.realpath(os.path.expanduser(v) if os.path.isabs(os.path.expanduser(v))
+            rp = Path(fsnames.realpath(os.path.expanduser(v) if os.path.isabs(os.path.expanduser(v))
                                        else os.path.join(str(cwd or root), v)))
         except (OSError, ValueError):
             return False
@@ -1014,7 +1014,7 @@ def _git_unmade_changes(root, cwd, chat_made, untracked: bool) -> bool:
         return True
     top = subprocess.run(_look_git("-C", str(cwd or root), "rev-parse", "--show-toplevel"), capture_output=True,
                          timeout=10, stdin=subprocess.DEVNULL).stdout.decode("utf-8", "replace").strip()
-    made = {os.path.realpath(str(x)) for x in (chat_made or ())}
+    made = {fsnames.realpath(str(x)) for x in (chat_made or ())}
     parts = r.stdout.decode("utf-8", "replace").split("\0")
     i = 0
     while i < len(parts):
@@ -1026,7 +1026,7 @@ def _git_unmade_changes(root, cwd, chat_made, untracked: bool) -> bool:
         if e[0] in "RC" and i < len(parts):
             paths.append(parts[i])                              # a rename lists the old name next
             i += 1
-        if any(os.path.realpath(os.path.join(top, q)) not in made for q in paths):
+        if any(fsnames.realpath(os.path.join(top, q)) not in made for q in paths):
             return True
     return False
 
@@ -1185,8 +1185,8 @@ def undo_covers(path, root) -> str:
     """"" when Undo (checkpoints.py) keeps the file's contents and can put it back after a change; else why not."""
     from meshpool_harness import checkpoints as CK
     try:
-        r = Path(os.path.realpath(str(root)))
-        p = Path(os.path.realpath(str(path)))
+        r = Path(fsnames.realpath(str(root)))
+        p = Path(fsnames.realpath(str(path)))
         rel = p.relative_to(r)
     except (OSError, ValueError):
         return "it is outside the folder"

@@ -15,6 +15,8 @@ import zipfile
 from pathlib import Path
 from urllib.parse import unquote
 
+from meshpool_harness import fsnames
+
 DELIVERABLE = ("docx", "xlsx", "xlsm", "pptx", "pdf", "csv", "tsv", "md", "png", "jpg", "jpeg", "gif", "webp", "svg",
                "html", "htm", "txt", "json", "zip", "docm", "odt", "ods", "odp", "mp3", "wav", "mp4", "mov", "rtf", "epub")
 _EXT = "|".join(DELIVERABLE)
@@ -69,7 +71,7 @@ def _resolve(raw: str, root: Path) -> Path | None:
         return None
     try:
         q = Path(os.path.expanduser(s))
-        return q if q.is_absolute() else (root / q)
+        return fsnames.spelled(q if q.is_absolute() else root / q, (root,))     # as the folder lists it
     except (OSError, ValueError):
         return None
 
@@ -150,7 +152,7 @@ def verified(raw_paths, root, since: float = 0.0) -> tuple[list[dict], list[dict
         if p is None or not p.suffix or p.suffix.lower().lstrip(".") not in DELIVERABLE:
             continue
         try:
-            rp = p.resolve()
+            rp = fsnames.real(p, root.resolve())
         except OSError:
             rp = p
         if rp in seen:
@@ -313,7 +315,7 @@ def _exists_somewhere(name: str, root: Path, known: set, since: float = 0.0, ear
     Downloads or Desktop, or already verified this turn. An old file of the same name in Downloads or on the Desktop is
     not it: one there counts when it was put there since `since`, or when this chat delivered it before (`earlier`, the
     names). inside_since: the same for a copy elsewhere in the folder."""
-    base = Path(name.replace("\\", "/")).name.lower()
+    base = fsnames.fold(Path(name.replace("\\", "/")).name)
     if base in known:
         return True
     p = _resolve(name, root)
@@ -325,13 +327,14 @@ def _exists_somewhere(name: str, root: Path, known: set, since: float = 0.0, ear
     home = Path.home()
     for d in (home / "Downloads", home / "Desktop"):
         try:
-            if (d / base).is_file() and (not since or base in earlier or fresh(d / base, since)):
+            there = fsnames.real(d / Path(name.replace("\\", "/")).name)
+            if there.is_file() and (not since or base in earlier or fresh(there, since)):
                 return True
         except OSError:
             pass
     try:
         for f in _walk_names(root):
-            if f.name.lower() == base and f.stat().st_size > 0 and (not inside_since or fresh(f, inside_since)):
+            if fsnames.fold(f.name) == base and f.stat().st_size > 0 and (not inside_since or fresh(f, inside_since)):
                 return True
     except OSError:
         pass
@@ -373,7 +376,8 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
     `earlier`: names of the files this chat delivered before it (_exists_somewhere); `past`: the rows of those it wrote
     itself, for a name the reply says one of them was built under ("I built deck.pptx first", _ON_THE_WAY)."""
     root = Path(root)
-    known = {str(m.get("name", "")).lower() for m in made}
+    known = {fsnames.fold(m.get("name", "")) for m in made}
+    earlier = {fsnames.fold(x) for x in earlier}
     try:
         out, looked = [], set()
         for nm, longer, shown in _whole_names(list(_claims(reply))):

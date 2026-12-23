@@ -18,6 +18,7 @@ import uuid
 from pathlib import Path
 
 from meshpool_harness import config as C
+from meshpool_harness import fsnames
 from meshpool_harness.core import http as _mhttp
 from meshpool_harness.errors import why as _why
 
@@ -150,7 +151,7 @@ def check_root(root: str) -> Path:
 
 
 def _inside(root: Path, rel: str) -> Path:
-    p = (root / rel).resolve()
+    p = fsnames.real(root / rel, root)
     if p != root and root not in p.parents:
         raise ValueError("Path is outside the project.")
     return p
@@ -438,14 +439,15 @@ def find_same(r: Path, name: str, data: bytes, limit: int = 20000) -> str | None
     """A file inside the folder with this name and exactly these bytes (its path relative to the folder), else None.
     A file dropped into a chat that already lives in the chat's folder is used where it is: a second copy at the
     folder's top level was made before, without a word. Only same-named files of the same size are read."""
-    seen = 0
+    seen, want = 0, fsnames.same(name)
     for dirpath, dirs, files in os.walk(r):
         dirs[:] = [d for d in dirs if d not in HIDE and not d.startswith(".")]
         seen += len(files) + len(dirs)
         if seen > limit:
             return None
-        if name in files:
-            p = Path(dirpath) / name
+        here = next((f for f in files if f == name or fsnames.same(f) == want), None)
+        if here:
+            p = Path(dirpath) / here
             try:
                 if not p.is_symlink() and p.is_file() and p.stat().st_size == len(data) and p.read_bytes() == data:
                     return p.relative_to(r).as_posix()
@@ -1718,7 +1720,7 @@ def _rel(root: Path, p: str) -> str:
     try:
         q = Path(p)
         if q.is_absolute():
-            return q.resolve().relative_to(root.resolve()).as_posix()
+            return fsnames.real(q, root.resolve()).relative_to(root.resolve()).as_posix()
     except (ValueError, OSError):
         return ""
     return Path(p).as_posix().lstrip("./") if ".." not in Path(p).parts else ""

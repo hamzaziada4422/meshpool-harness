@@ -34,6 +34,7 @@ import threading
 import time
 from pathlib import Path
 
+from meshpool_harness import fsnames
 from meshpool_harness.agent import office_jobs as OJ
 
 
@@ -125,7 +126,7 @@ def _resolve(f: str, find: bool = True) -> Path:
     """f against the project. A file that is not there is looked for by name (_same_name_in_project) when it is read;
     a name to write to (find=False: save_as, an output) stays as given, or a new file would land on another one."""
     p = Path(f).expanduser()
-    p = p if p.is_absolute() else (_project() / p)
+    p = fsnames.spelled(p if p.is_absolute() else (_project() / p), (_project(),))
     if find and not p.exists() and p.name:
         return _same_name_in_project(p) or p
     return p
@@ -167,7 +168,7 @@ def _readable(p: Path) -> bool:
     if _bypass():
         return True
     try:
-        q = p.resolve()
+        q = fsnames.real(p, _project().resolve())
         import tempfile
         tmp = Path(tempfile.gettempdir()).resolve()
         if any(a.name.startswith("meshpool-scratch-") and a.parent == tmp for a in q.parents):
@@ -676,7 +677,7 @@ def _slide_count(p: Path) -> int:
 def _deck_key(p) -> str:
     """One spelling of a deck's path for _DECK_CHECK_FAILED: resolved (the project folder _resolve joins is not) and
     case-folded where the file system ignores case, so check_deck and revise_slides on the same deck match."""
-    return os.path.normcase(str(Path(p).resolve()))
+    return os.path.normcase(fsnames.realpath(p))
 
 
 def _note_deck_check(p: Path, out) -> None:

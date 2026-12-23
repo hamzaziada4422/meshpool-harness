@@ -12,8 +12,10 @@ import subprocess
 import tempfile
 import threading
 import time
+import unicodedata
 from pathlib import Path
 
+from meshpool_harness import fsnames
 from meshpool_harness import proctree as _proctree
 
 
@@ -175,7 +177,7 @@ def _glob_rx(pat: str):
 def glob_match(rel: str, glob: str) -> bool:
     """ripgrep-like file filter: comma-less braces ({py,txt}), ** across folders (also none), a leading ! to exclude,
     a pattern without / matches the file name at any depth, one with / matches the path from the project root."""
-    rel = rel.replace("\\", "/")
+    rel, glob = fsnames.same(rel.replace("\\", "/")), fsnames.same(glob)
     name = rel.rsplit("/", 1)[-1]
     pos, neg = [], []
     for g in re.split(r"\s+", glob.strip()):
@@ -1392,7 +1394,7 @@ class Workspace:
             p = expand_path(p)                    # a shell's reading, never a literal "$HOME" or "~" folder
         if write and (bad := reserved_name(p)):
             raise ToolError(f"'{bad}' is a reserved device name on Windows and cannot be used as a file name")
-        q = (self.root / p).resolve() if not os.path.isabs(p) else Path(p).resolve()
+        q = fsnames.real(self.root / p, self.root, *getattr(self, "extra_roots", []))     # one name per file
         if not write and not q.exists() and _SPILL_NAME.fullmatch(q.name) and getattr(self, "run_dir", None):
             spill = Path(self.run_dir) / q.name      # a truncated output, named alone or with its long path mistyped
             if spill.is_file():
@@ -1593,7 +1595,7 @@ class Workspace:
                                f"{json.dumps(pattern)} {json.dumps(path)} | head -{head}", 60, "grep", record=False)
             return out
         try:
-            rx = re.compile(pattern, (re.I if ignore_case else 0) | (re.M | re.S if multiline else 0))
+            rx = re.compile(fsnames.same(pattern), (re.I if ignore_case else 0) | (re.M | re.S if multiline else 0))
         except re.error as e:
             raise ToolError(f"invalid regex: {e}")
         base = self._path(path)
@@ -1633,7 +1635,7 @@ class Workspace:
                         break
             else:
                 for i, line in enumerate(lines, 1):
-                    if rx.search(line):
+                    if rx.search(line if line.isascii() else fsnames.same(line)):
                         hits.append(i)
                         if output_mode != "count" and len(hits) >= need:
                             break
@@ -1704,7 +1706,7 @@ class Workspace:
         """What root.glob(pattern) finds outside SKIP_DIRS, found without entering them (H-11: pathlib walked all of
         node_modules for **/*.py and the results were dropped afterwards, with no Stop check while it walked), and
         no deeper than the pattern can match."""
-        parts = [x for x in pattern.replace("\\", "/").split("/") if x not in ("", ".")]
+        parts = [fsnames.same(x) for x in pattern.replace("\\", "/").split("/") if x not in ("", ".")]
         if not parts:
             raise ValueError(f"Unacceptable pattern: {pattern!r}")
         # a trailing ** is folders only up to Python 3.12 and files and folders from 3.13, as pathlib is
@@ -1716,7 +1718,7 @@ class Workspace:
         lit, rest = parts[:n], parts[n:]
         if any(x in SKIP_DIRS for x in lit):
             return
-        base = self.root.joinpath(*lit)
+        base = fsnames.real(self.root.joinpath(*lit), self.root) if not "".join(lit).isascii() else self.root.joinpath(*lit)
         if not rest:                                          # no wildcard: the path itself, when it is there
             if base.exists() and (not dirs_only or base.is_dir()):
                 yield base
@@ -1730,11 +1732,11 @@ class Workspace:
         for dp, dns, fns in os.walk(base, followlinks=depth is not None):
             if self.should_stop and self.should_stop():
                 raise ToolError("stopped by the user")
-            rel = list(Path(dp).relative_to(base).parts)
+            rel = [fsnames.same(x) for x in Path(dp).relative_to(base).parts]
             dns[:] = [d for d in dns if d not in SKIP_DIRS]
             names = [(d, True) for d in dns] + [(f, False) for f in fns if not dirs_only]
             for nm, is_dir in names:
-                if self._glob_hit(rest, rel + [nm]):
+                if self._glob_hit(rest, rel + [fsnames.same(nm)]):
                     p = Path(dp, nm)
                     if rest[-1] == "**" and p.is_symlink() and sys.version_info < (3, 13):
                         continue                              # a final ** lists real folders only, as pathlib's
@@ -1973,6 +1975,8 @@ class Workspace:
             tag = f"edit {j} of {n} in {path}: " if n > 1 else ""
             if old == new:
                 raise ToolError(tag + self.NOOP_EDIT.format(path=path))
+            if not old.isascii() and old not in text:      # the same letters in the other Unicode form (saved on a Mac)
+                old = next((type(old)(o) for o in (unicodedata.normalize(f, old) for f in ("NFC", "NFD")) if o in text), old)
             if unread and (text.count(old) != 1 or isinstance(old, AllStr)):
                 raise ToolError(f"read {path} before editing it (an unread file can only be edited when `old` "
                                 f"matches exactly once)" + (f" [{tag.strip(' :')}]" if tag else ""))

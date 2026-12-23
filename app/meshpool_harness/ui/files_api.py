@@ -29,6 +29,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 from meshpool_harness import config as C
+from meshpool_harness import fsnames
 from meshpool_harness.ui import workbench as W
 
 
@@ -124,7 +125,7 @@ def safe(root_s: str, rel: str) -> tuple[Path, Path]:
     rel = str(rel or "").replace("\\", "/").strip()
     if "\0" in rel or rel.startswith("/") or re.match(r"^[A-Za-z]:", rel):
         raise ValueError("Path is outside the project.")
-    p = (root / rel).resolve()
+    p = fsnames.real(root / rel, root)
     if p != root and root not in p.parents:
         raise ValueError("Path is outside the project.")
     if any(_hidden_name(root, part) for part in p.relative_to(root).parts):
@@ -188,7 +189,7 @@ def search(root_s: str, q: str, content: bool = False) -> dict:
     """File names containing q; with content=True, also lines inside text files that contain q (case-insensitive),
     as {name, path, line, text}. Hidden folders and secret-looking files are skipped either way."""
     root, _ = safe(root_s, "")
-    q = (q or "").strip().lower()
+    q = fsnames.same((q or "").strip()).lower()
     if not q:
         return {"results": [], "truncated": False}
     if content:
@@ -200,7 +201,7 @@ def search(root_s: str, q: str, content: bool = False) -> dict:
     if tracked is not None:                         # a git repository: what git sees, so ignored files stay out
         for rel in tracked:
             parts = rel.split("/")
-            if any(x in HIDE_DIRS or _hidden_name(root, x) for x in parts) or q not in rel.lower():
+            if any(x in HIDE_DIRS or _hidden_name(root, x) for x in parts) or q not in fsnames.same(rel).lower():
                 continue
             hits.append({"name": parts[-1], "path": rel, "dir": False})
             if len(hits) >= MAX_SEARCH:
@@ -214,7 +215,7 @@ def search(root_s: str, q: str, content: bool = False) -> dict:
             if _hidden_name(root, name) or name in HIDE_DIRS:
                 continue
             rel = _rel(root, base / name)
-            if q in rel.lower():
+            if q in fsnames.same(rel).lower():
                 hits.append({"name": name, "path": rel, "dir": False})
                 if len(hits) >= MAX_SEARCH:
                     return {"results": hits, "truncated": True}
@@ -367,7 +368,7 @@ def _search_lines(root: Path, q: str) -> list:
             if b"\0" in raw[:4096]:
                 continue
             for i, line in enumerate(raw.decode("utf-8", "replace").splitlines(), 1):
-                if q in line.lower():
+                if q in fsnames.same(line).lower():
                     hits.append({"name": name, "path": _rel(root, f), "line": i, "text": line.strip()[:200]})
                     if len(hits) >= MAX_LINE_HITS:
                         return hits

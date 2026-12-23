@@ -20,6 +20,8 @@ import time
 import uuid
 from pathlib import Path
 
+from meshpool_harness import fsnames
+
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
     try:                                   # imported here, when used, so importing this module stays as it was
@@ -331,7 +333,7 @@ def resolve_files(root: Path, files: list | None) -> tuple[list[str], str]:
     paths = []
     for f in files or []:
         p = Path(str(f)).expanduser()
-        p = p if p.is_absolute() else (Path(root) / p)
+        p = fsnames.spelled(p if p.is_absolute() else (Path(root) / p), (root,))
         if not p.exists():
             return [], str(f)
         paths.append(str(p.resolve()))

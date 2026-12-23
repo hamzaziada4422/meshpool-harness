@@ -25,6 +25,7 @@ import time
 import weakref
 from pathlib import Path
 
+from meshpool_harness import fsnames
 from meshpool_harness.core.swallowed import swallowed
 
 WORK_DIR = (".meshpool", "work")
@@ -174,11 +175,11 @@ def asked(texts, existing=()) -> tuple[set[str], set[str]]:
     attachment, "about Model.xlsx") is the input, not a request for that kind."""
     exts: set[str] = set()
     names: set[str] = set()
-    have = {Path(p).name.lower() for p in existing or ()}
+    have = {fsnames.fold(Path(p).name) for p in existing or ()}
     for t in texts or ():
-        t = str(t or "").split("\n\n​")[0]                 # notes only the model sees follow this
+        t = fsnames.same(t or "").split("\n\n​")[0]                 # notes only the model sees follow this
         for m in _FILE_WORD.finditer(t):
-            nm = m.group(0).strip(".()-").lower()
+            nm = fsnames.fold(m.group(0).strip(".()-"))
             if nm and nm not in have:
                 names.add(nm)
                 exts.add("." + nm.rsplit(".", 1)[-1])
@@ -221,7 +222,7 @@ def strays(root, before: set[str] | None, texts, since: float = 0.0) -> list[Pat
     for rel in sorted(now - before):
         p = root / rel
         ext = p.suffix.lower()
-        if p.name.lower() in names:
+        if fsnames.fold(p.name) in names:
             continue
         copy_ = ext in MAYBE and bool(_WORKING_COPY.search(p.stem))     # "scores_backup.xlsx", "deck copy.pptx"
         if not copy_ and (ext not in movable or ext in exts):
@@ -333,7 +334,7 @@ def helper_refusal(path: str, root, texts, scratch: str, existed: bool) -> str:
     except (OSError, ValueError):
         return ""
     exts, names = asked(texts)
-    if ext in exts or p.name.lower() in names:
+    if ext in exts or fsnames.fold(p.name) in names:
         return ""
     where = (str(Path(scratch) / p.name) if scratch else "$TMPDIR/" + p.name)
     return (f"[meshpool] Not run: {p.name} is a working file, and only the files the user asked for go in their "
