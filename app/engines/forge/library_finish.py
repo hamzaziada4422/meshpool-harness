@@ -29,10 +29,12 @@ def _para(p_) -> str:
 
 
 def parts(placed: list, items: list) -> list[tuple]:
-    """[(shape, paragraph, "head" | "body")] of the words of the slide's parts, found by what they say."""
+    """[(shape, paragraph, "head" | "lead" | "body")] of the words of the slide's parts, found by what they say. A lead is
+    the claim over a part's points ("High fit, full price" over two names)."""
     from .component import a, local, pn
     heads = {_norm(i[1]) for i in items if _norm(i[1])}
     body = " ".join(_norm(i[2]) for i in items if len(i) > 2)
+    leads = {_norm(ln) for i in items if len(i) > 2 for ln in str(i[2] or "").split("\n") if re.fullmatch(r"\*\*.+\*\*", ln.strip())}
     out = []
     for _k, el in placed:
         for sp in el.iter(pn("sp")) if local(el) == "grpSp" else [el]:
@@ -40,7 +42,7 @@ def parts(placed: list, items: list) -> list[tuple]:
             for p_ in txb.findall(a("p")) if txb is not None else []:
                 t = _norm(_para(p_))
                 if t:
-                    role = "head" if t in heads else "body" if t in body else ""
+                    role = "head" if t in heads else "lead" if t in leads else "body" if t in body else ""
                     if role:
                         out.append((sp, p_, role))
     return out
@@ -51,7 +53,7 @@ def one_look(placed: list, s: dict) -> None:
     several points has a bullet at each, a part with one has none; nothing in capitals."""
     from .component import a
     found = parts(placed, s.get("icon_items") or [])
-    both = {r for _sp, _p, r in found} == {"head", "body"}
+    both = {"head", "body"} <= {r for _sp, _p, r in found}
     per: dict = {}
     for sp, p_, role in found:
         per.setdefault((id(sp), role), []).append(p_)
@@ -64,10 +66,10 @@ def one_look(placed: list, s: dict) -> None:
             ln = rp.find(a("ln"))
             rp.insert(0 if ln is None else 1, f)
             if both:
-                rp.set("b", "1" if role == "head" else "0")
+                rp.set("b", "0" if role == "body" else "1")
     for (_sp, role), ps in per.items():
         _bullets(ps, role == "body" and len(ps) > 1)
-        if role == "body":
+        if role != "head":
             _apart(ps)
 
 
@@ -165,7 +167,7 @@ def grow(placed: list, s: dict) -> None:
     limit). The words of a layout stood at the template's 12 pt in shapes with room for 16."""
     from .component import _rect, _shape_blocks
     found = parts(placed, s.get("icon_items") or [])
-    by = {r: [p_ for _sp, p_, r_ in found if r_ == r] for r in ("head", "body")}
+    by = {r: [p_ for _sp, p_, r_ in found if (r_ == "head") == (r == "head")] for r in ("head", "body")}
     runs = {r: _sizes(ps) for r, ps in by.items()}
     shapes = list({id(sp): sp for sp, _p, _r in found}.values())
     if not shapes:

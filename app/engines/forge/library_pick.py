@@ -380,6 +380,8 @@ def units_of(s: dict):
                 bl = [_t(b) for b in p_.get("bullets") or []]
                 head = _t(p_.get("heading") or p_.get("lead") or p_.get("title"))
                 lead = _t(p_.get("lead")) if _t(p_.get("heading")) else ""
+                if lead and any(bl):                       # what the quadrant stands for, over its points and not one of them
+                    lead = f"**{lead}**"
                 cells.append({"head": head, "value": "",
                               "body": "\n".join(b for b in [lead] + bl if b) or _t(p_.get("text")), "prov": p_.get("prov"),
                               "icon": p_.get("icon") if isinstance(p_.get("icon"), str) else None})

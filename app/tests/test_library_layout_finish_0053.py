@@ -90,6 +90,20 @@ def test_the_parts_of_a_layout_look_alike(tmp_path):
     assert hb and not hbu and not bb and bbu and hs >= bs >= 14, look
 
 
+def test_a_quadrants_claim_is_not_one_of_its_points(tmp_path):
+    """"High fit, full price" over the companies it holds became a bullet in the same list as the companies."""
+    s = _grid("The fit and value matrix puts two targets in the priority quadrant", [
+        {"type": "text", "heading": h, "lead": ld, "bullets": bl} for h, ld, bl in (
+            ("Priority", "High fit, fair value", ["Halcyon Labs", "Oakmere Data"]), ("Wait", "High fit, full price", ["Pinecrest at 12.3x"]),
+            ("Opportunistic", "Low fit, fair value", ["Rowan Metrics at 10.0x"]), ("Pass", "Low fit, full price", ["Verdin", "Sable IoT"]))], "quarters")
+    sl = _drawn(tmp_path, s)
+    assert LP.CHOSEN, LP.LAST
+    ps = {p.text: p for sh in _words(sl) for p in sh.text_frame.paragraphs}
+    for text, bullet in (("High fit, fair value", False), ("Halcyon Labs", True)):
+        assert (ps[text]._p.find(f"{A}pPr/{A}buChar") is not None) is bullet and bool(ps[text].runs[0].font.bold) is not bullet, text
+    assert "**" not in "".join(ps)
+
+
 def test_a_built_in_layout_is_used_only_for_what_it_draws_better():
     """Three texts in rows of small type passed every check and were the plainer page of the two; so was every other list,
     process and timeline looked at. A client's own page is their house style: that one is measured."""
