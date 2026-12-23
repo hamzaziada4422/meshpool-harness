@@ -175,10 +175,10 @@ def client_master(template, theme=None):
 def template_leftovers(template, pptx) -> list[str]:
     """Text lines of the template's own slides (12+ characters) found in the output: its content must not come across."""
     try:
-        from pptx import Presentation
+        from meshpool_harness.numnorm import typed_deck
         def lines(path):
             out = set()
-            for sl in Presentation(str(path)).slides:
+            for sl in typed_deck(str(path)).slides:
                 for sh in sl.shapes:
                     if getattr(sh, "has_text_frame", False) and sh.has_text_frame:
                         for ln in sh.text_frame.text.splitlines():

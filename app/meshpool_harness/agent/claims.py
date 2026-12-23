@@ -296,8 +296,8 @@ def deck_signature(path) -> dict | None:
         if not p.is_file() or p.stat().st_size > _MAX_BYTES:
             return None
         sha = hashlib.sha256(p.read_bytes()).hexdigest()
-        from pptx import Presentation
-        prs = Presentation(str(p))
+        from meshpool_harness.numnorm import typed_deck
+        prs = typed_deck(str(p))
     except Exception:  # noqa: BLE001 - a deck that cannot be read is not checked
         return None
     slides, paras, grid, titles, marks = [], [], [], [], []

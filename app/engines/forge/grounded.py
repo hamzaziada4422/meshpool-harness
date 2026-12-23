@@ -479,13 +479,13 @@ def _slide_numbers(prov: dict, n: int) -> list[float]:
 def check(path: str, corpus: str, request: str = "", provenance: dict | None = None,
           when: _dt.date | None = None) -> list[dict]:
     """P29: every number, date and name on a slide is in the sources or the request."""
-    from pptx import Presentation
+    from meshpool_harness.numnorm import typed_deck
     known = Known(corpus, request, when)
     goals = bool(GOALS.search(corpus or ""))
     out = []
     ignore = re.compile(r"^(19|20)\d{2}$|^[0-9]{1,2}$")
     prov = (provenance or {}).get("slides", provenance or {}) if isinstance(provenance, dict) else {}
-    for n, sl in enumerate(Presentation(path).slides, 1):
+    for n, sl in enumerate(typed_deck(path).slides, 1):
         bad: list[str] = []
         texts = [(sh.name or "", sh.text_frame.text) for sh in sl.shapes if sh.has_text_frame and not _FOOT(sh)
                  and sh.text_frame.text.strip() and (sh.name or "") not in _SKIP

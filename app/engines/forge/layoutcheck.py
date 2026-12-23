@@ -253,10 +253,10 @@ def repeated_points(prs) -> list[tuple[int, str]]:
 
 
 def findings(path, sources=None) -> list[tuple[int, str]]:
-    from pptx import Presentation
+    from meshpool_harness.numnorm import typed_deck
     out: list[tuple[int, str]] = []
     try:
-        prs = Presentation(str(path))
+        prs = typed_deck(str(path))
     except Exception:  # noqa: BLE001
         return out
     out += contrast_findings(prs)

@@ -21,6 +21,8 @@ from __future__ import annotations
 import re
 import zipfile
 
+from meshpool_harness.numnorm import as_typed
+
 HEX = re.compile(r"#([0-9A-Fa-f]{6})\b")
 FONT_NAMES = ["Segoe UI", "Arial", "Georgia", "Calibri", "Cambria", "Helvetica Neue", "Helvetica", "Times New Roman",
               "Verdana", "Tahoma", "Garamond", "Century Gothic", "Franklin Gothic Book", "Gill Sans MT", "Gill Sans",
@@ -484,7 +486,7 @@ def _theme(path: str) -> tuple[dict, dict]:
 
 
 def _norm(t: str) -> str:
-    return re.sub(r"\s+", " ", str(t or "")).strip().lower()
+    return re.sub(r"\s+", " ", as_typed(str(t or ""))).strip().lower()
 
 
 def check(path: str, spec: dict) -> list[dict]:
@@ -494,8 +496,8 @@ def check(path: str, spec: dict) -> list[dict]:
         return []
     out = []
     try:
-        from pptx import Presentation
-        prs = Presentation(path)
+        from meshpool_harness.numnorm import typed_deck
+        prs = typed_deck(path)
         cols, fonts = _theme(path)
     except Exception as e:  # noqa: BLE001
         return [F("P28", "brand", f"The brand the request asks for could not be checked ({type(e).__name__}).",

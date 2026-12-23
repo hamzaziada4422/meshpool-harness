@@ -15,6 +15,7 @@ from . import whitespace as WS
 NO_BREAK = {" ": "\u00a0", "-": "\u2011", "\u2010": "\u2011"}
 WIDE = 0.75            # of its line: words joined to more than this are left to break
 EDGE = (1.04, 1.02, 1.0, 0.98, 0.96, 0.93)           # as last_line.EDGE, a little wider: a join costs nothing when not needed
+HERE = (1.0, 0.98)     # the width a line is measured at: a break here is one the reader sees
 EDGE_AR = EDGE + (1.1, 0.88)                         # Arabic is drawn in the reader's own face
 
 
@@ -104,6 +105,16 @@ def _fits(sh, cell, paras: list, room: float, title: bool) -> bool:
     return lines * pitch + WS._emu(box.margin_top) + WS._emu(box.margin_bottom) <= tall + 0.02
 
 
+def _worse(old: list, new: list, wide: float, title: bool) -> bool:
+    """Would these words, held, take a line more, or end on one short word where they did not? For a break that only another
+    program may make: "Mobile banking and / self-service go / live" stays in its three lines, "self-service" whole."""
+    for x in EDGE:
+        a, b = L._lines(old, wide * x), L._lines(new, wide * x)
+        if len(b) > len(a) or L._left_over(b, wide, title) and not L._left_over(a, wide, title):
+            return True
+    return False
+
+
 def settle(slide) -> int:
     """Hold together what a line of the slide may end inside. Returns the number of blocks changed."""
     from .common import ARABIC
@@ -117,21 +128,29 @@ def settle(slide) -> int:
             glue = UW.glued(text)
             if not glue or len(words) < 2:
                 continue
-            for _try in range(4):                            # a join moves the lines after it: look again
-                risk: set = set()
-                for e in {e for x in (EDGE_AR if ARABIC.search(text) else EDGE) for e in _ends(words, wide * x) if e in glue}:
-                    span, places = _span(words, e, glue)
-                    risk |= places if span <= WIDE * wide else {e} if _span(words, e, {e})[0] <= WIDE * wide else set()
-                was = [(t, t.text) for t, _a in _texts(p)]
-                if not risk or not any([_join(p, e) for e in risk]):
+            for _try in range(8):                            # a join moves the lines after it: look again
+                edges = EDGE_AR if ARABIC.search(text) else EDGE
+                here = {e for x in HERE for e in _ends(words, wide * x) if e in glue}
+                may = {e for x in edges for e in _ends(words, wide * x) if e in glue} - here
+                done = False
+                for ends, sure in ((here, True), *(({e}, False) for e in sorted(may))):
+                    risk: set = set()
+                    for e in ends:
+                        span, places = _span(words, e, glue)
+                        risk |= places if span <= WIDE * wide else {e} if _span(words, e, {e})[0] <= WIDE * wide else set()
+                    was = [(t, t.text) for t, _a in _texts(p)]
+                    if not risk or not any([_join(p, e) for e in risk]):
+                        continue
+                    new = (L._words(p, faces, base), ind)
+                    now = paras[:j] + [new] + paras[j + 1:]
+                    before, after = (sum(len(L._lines(w, (room - i_) * 0.97)) for w, i_ in q) for q in (paras, now))
+                    if after > before and not _fits(sh, cell, now, room, title) if sure else _worse(words, new[0], wide, title):
+                        for t, old in was:
+                            t.text = old
+                        continue
+                    paras, words, changed, done = now, new[0], True, True
+                    break                                    # the places have moved: read the lines again
+                if not done:
                     break
-                new = (L._words(p, faces, base), ind)
-                before = sum(len(L._lines(w, (room - i_) * 0.97)) for w, i_ in paras)
-                now = paras[:j] + [new] + paras[j + 1:]
-                if sum(len(L._lines(w, (room - i_) * 0.97)) for w, i_ in now) > before and not _fits(sh, cell, now, room, title):
-                    for t, old in was:
-                        t.text = old
-                    break
-                paras, words, changed = now, new[0], True
         k += changed
     return k

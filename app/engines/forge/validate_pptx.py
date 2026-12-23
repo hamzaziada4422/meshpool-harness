@@ -411,11 +411,11 @@ def plan_cell_gaps(path: str, plan: dict) -> list[dict]:
     writer gave as a dict drew empty (Dec 2026). Native tables are read cell by cell (row by its label, column by its
     heading); the next-steps grid by its Detail and When boxes; any grid box drawn empty on a slide whose plan
     fills its row fails too."""
-    from pptx import Presentation
+    from meshpool_harness.numnorm import typed_deck
     out = []
     if not plan:
         return out
-    prs = Presentation(path)
+    prs = typed_deck(path)
     for n, sl in enumerate(prs.slides, 1):
         tabs = plan.get(str(n)) or []
         if not tabs:

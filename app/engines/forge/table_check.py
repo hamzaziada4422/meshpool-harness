@@ -433,8 +433,8 @@ def file_grids(prs, plan: dict | None = None) -> list[tuple[int, object, Grid]]:
 
 def deck_failures(path: str, plan: dict | None = None, rules: dict | None = None) -> list[dict]:
     """P38-P41 on a finished .pptx."""
-    from pptx import Presentation
-    prs = Presentation(path)
+    from meshpool_harness.numnorm import typed_deck
+    prs = typed_deck(path)
     W, H = prs.slide_width / 914400, prs.slide_height / 914400
     lim = limits(W, H, rules)
     out: list[dict] = []

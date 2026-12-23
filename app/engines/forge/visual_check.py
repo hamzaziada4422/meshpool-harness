@@ -958,8 +958,8 @@ def _layout_findings(path: str) -> list[str]:
     step: text that runs out of its box (measure_pptx, as P5), text over other text, and P33 (text across a slanted
     edge, text that does not stand out from its fill). The engine's own builds get the full rules in validate_pptx;
     these are the ones that hold for any deck."""
-    from pptx import Presentation
-    prs = Presentation(path)
+    from meshpool_harness.numnorm import typed_deck
+    prs = typed_deck(path)
     over: dict = {}
     try:
         from .common import load_rules
@@ -1026,8 +1026,8 @@ def check(path: str, brief: dict | None = None) -> list[dict]:
 def _check(path: str, brief: dict | None = None) -> list[dict]:
     """Failures for rules P23-P34 (P27 only when the brief says which stamps it allows)."""
     try:
-        from pptx import Presentation
-        prs = Presentation(path)
+        from meshpool_harness.numnorm import typed_deck
+        prs = typed_deck(path)
     except Exception as e:  # noqa: BLE001
         return [F(r, "visual", f"The visual checks could not read the deck ({type(e).__name__}).", status="not_run",
                   severity="info", fix_scope="renderer") for r in ("P23", "P24", "P25", "P26", "P27")]

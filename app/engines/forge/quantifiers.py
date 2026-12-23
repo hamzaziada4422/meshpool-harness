@@ -177,8 +177,8 @@ def deck_failures(path: str, prs=None) -> list[dict]:
     """Rule P35 on a built deck: a title's share words hold for the chart on its slide."""
     from .common import failure as F
     if prs is None:
-        from pptx import Presentation
-        prs = Presentation(path)
+        from meshpool_harness.numnorm import typed_deck
+        prs = typed_deck(path)
     out = []
     for n, sl in enumerate(prs.slides, 1):
         title = ""
@@ -346,8 +346,8 @@ def arith_deck_failures(path: str, prs=None) -> list[dict]:
     """Rule P36 on a built deck: a sentence that splits a change into a part and a whole holds for the slide's chart."""
     from .common import failure as F
     if prs is None:
-        from pptx import Presentation
-        prs = Presentation(path)
+        from meshpool_harness.numnorm import typed_deck
+        prs = typed_deck(path)
     out = []
     for n, sl in enumerate(prs.slides, 1):
         charts = [c for sh in sl.shapes if getattr(sh, "has_chart", False) and sh.has_chart

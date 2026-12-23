@@ -275,9 +275,9 @@ def lint_file(path: Path, ask: str = "") -> list[tuple[int, str]]:
     sys.path.insert(0, str(KIT.parent))
     try:
         import kit as K
-        from pptx import Presentation
+        from meshpool_harness.numnorm import typed_deck
         from engines.forge import gates as G
-        prs = Presentation(str(path))
+        prs = typed_deck(str(path))
         return K.lint(prs) + G.check(prs, ask)
     except Exception as e:  # noqa: BLE001 - a lint that cannot run is no finding
         return [(0, f"lint could not run: {type(e).__name__}")]
@@ -289,9 +289,9 @@ def slide_dicts(path: Path) -> list[dict]:
     """The deck read back as the structured pipeline's slide dicts (title, points, table, chart, takeaway), so the checks
     written for that path (consistency, synthesis, repeats, dates, arithmetic) run on a code-built deck too: they were
     bypassed by code mode (water9, Dec 2026)."""
-    from pptx import Presentation
+    from meshpool_harness.numnorm import typed_deck
     out = []
-    for i, sl in enumerate(Presentation(str(path)).slides, 1):
+    for i, sl in enumerate(typed_deck(str(path)).slides, 1):
         d: dict = {"archetype": "cover" if i == 1 else "content", "title": "", "points": [], "parts": []}
         for sh in sl.shapes:
             if getattr(sh, "has_chart", False) and sh.has_chart:
@@ -373,7 +373,7 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
     page: the writer deriving a number in prose is the commonest correctness failure ("7x" where the facts give 5x, a 86% title
     whose bullet says 86% of something else). Each is a finding on its page, so that page's writer regenerates it."""
     try:
-        from pptx import Presentation
+        from meshpool_harness.numnorm import typed_deck
         vals = []
         for f in facts:
             for m in _NUM.finditer(str(f.get("text") or "")):
@@ -398,7 +398,7 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
             dec = len(raw.split(".")[1]) if "." in raw else 0
             return any(abs(v - x) <= max(abs(v) * 0.015, 0.5 * 10 ** -dec) for v in vals)
         out = []
-        for i, sl in enumerate(Presentation(str(path)).slides, 1):
+        for i, sl in enumerate(typed_deck(str(path)).slides, 1):
             if i == 1 and sum(len(sh.text_frame.text.split()) for sh in sl.shapes if sh.has_text_frame) < 40:
                 continue                                          # a cover carries no figures; a first page that is a content page does (ds11: invented budget on slide 1)
             if "computed:1" in (getattr(sl, "name", "") or ""):
@@ -475,11 +475,11 @@ def structured_checks(path: Path, brief: str = "", chat=None) -> list[tuple[int,
             continue
     try:                                              # a comparable-company page names the subject's own industry
         from engines.forge import peers as PE
-        from pptx import Presentation
+        from meshpool_harness.numnorm import typed_deck
         pages = [{"title": next((sh.text_frame.text for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text.strip()), ""),
                   "text": " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame)
                   + " ".join(c.text_frame.text for sh in sl.shapes if getattr(sh, "has_table", False) and sh.has_table
-                             for r in sh.table.rows for c in r.cells)} for sl in Presentation(str(path)).slides]
+                             for r in sh.table.rows for c in r.cells)} for sl in typed_deck(str(path)).slides]
         gen = PE.industry_findings(pages, str(brief), chat) if chat else {}      # the general rule: classify every peer
         for n, msgs in (gen or PE.peer_findings(pages, str(brief))).items():     # the small table when it cannot
             found += [(n, m) for m in msgs]
@@ -490,9 +490,9 @@ def structured_checks(path: Path, brief: str = "", chat=None) -> list[tuple[int,
 
 def slides_of(path: Path) -> list[dict]:
     """The deck's pages as the reviewers' outline expects them: archetype and title (the first text on the page)."""
-    from pptx import Presentation
+    from meshpool_harness.numnorm import typed_deck
     out = []
-    for i, sl in enumerate(Presentation(str(path)).slides, 1):
+    for i, sl in enumerate(typed_deck(str(path)).slides, 1):
         t = next((sh.text_frame.text.strip() for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text.strip()), "")
         out.append({"archetype": "cover" if i == 1 else "slide", "title": t})
     return out
@@ -717,10 +717,10 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
                   for n_, m_ in PAGE_ERRORS] + lint_file(pptx, brief) + structured_checks(pptx, brief, lambda sy, us, mt: chat(sy, us, mt)) + numbers_unsupported(pptx, facts)
         try:
             from engines.forge import canon as _CN
-            from pptx import Presentation as _P
+            from meshpool_harness.numnorm import typed_deck
             _pages = [" ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame) + " " + " ".join(
                 c.text_frame.text for sh in sl.shapes if getattr(sh, "has_table", False) and sh.has_table for r in sh.table.rows for c in r.cells)
-                for sl in _P(str(pptx)).slides]
+                for sl in typed_deck(str(pptx)).slides]
             issues = issues + [(n, "[canon] " + m) for n, m in _CN.findings(canon, _pages) + _CN.currency_findings(_pages)]
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "forge.codedeck.canon")

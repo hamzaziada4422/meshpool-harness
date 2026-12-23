@@ -170,3 +170,15 @@ def as_typed(text: str) -> str:
     """The text as a person types it, character for character: a deck holds "2026-28" and "1.4 points" on one line with a
     hyphen and a space that do not break (engines/forge/keep_together.py), and a search or a comparison must find them."""
     return text.translate(_HOLDS)
+
+
+def typed_deck(path):
+    """A deck opened to be read: every text of its slides as typed (as_typed), so what looks for a number, a name or a
+    sentence finds it whatever holds it on its line. Not for a deck that is saved again: its lines would lose their holds."""
+    from pptx import Presentation
+    prs = Presentation(path if hasattr(path, "read") else str(path))
+    for sl in prs.slides:
+        for t in sl._element.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}t"):
+            if t.text and ("\u2011" in t.text or "\u00a0" in t.text):
+                t.text = as_typed(t.text)
+    return prs

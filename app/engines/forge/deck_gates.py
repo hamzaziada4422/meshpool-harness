@@ -72,7 +72,7 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
     page: the writer deriving a number in prose is the commonest correctness failure ("7x" where the facts give 5x, a 86% title
     whose bullet says 86% of something else). Each is a finding on its page, so that page's writer regenerates it."""
     try:
-        from pptx import Presentation
+        from meshpool_harness.numnorm import typed_deck
         vals = []
         for f in facts:
             for m in _NUM.finditer(str(f.get("text") or "")):
@@ -97,7 +97,7 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
             dec = len(raw.split(".")[1]) if "." in raw else 0
             return any(abs(v - x) <= max(abs(v) * 0.015, 0.5 * 10 ** -dec) for v in vals)
         out = []
-        for i, sl in enumerate(Presentation(str(path)).slides, 1):
+        for i, sl in enumerate(typed_deck(str(path)).slides, 1):
             if i == 1 and sum(len(sh.text_frame.text.split()) for sh in sl.shapes if sh.has_text_frame) < 40:
                 continue                                          # a cover carries no figures; a first page that is a content page does (ds11: invented budget on slide 1)
             if "computed:1" in (getattr(sl, "name", "") or ""):

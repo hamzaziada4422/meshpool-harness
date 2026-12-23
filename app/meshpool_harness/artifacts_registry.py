@@ -140,8 +140,8 @@ def _norm_shape(name: str) -> str:
 
 
 def _snap_pptx(p) -> dict:
-    from pptx import Presentation
-    prs = Presentation(str(p))
+    from meshpool_harness.numnorm import typed_deck
+    prs = typed_deck(str(p))
     slides = []
     for s in prs.slides:
         title = ""

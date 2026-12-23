@@ -12,6 +12,7 @@ import re
 import sys
 from pathlib import Path
 from meshpool_harness.core.swallowed import swallowed
+from meshpool_harness.numnorm import as_typed
 
 
 def _inputs(workdir: str, files: list[str] | None) -> list[str]:
@@ -1317,9 +1318,9 @@ def asked_first(pages: list[dict], words: str) -> list[dict]:
 def missing_exhibits(words: str, pptx: str) -> list[str]:
     """Exhibits the user named that no slide title or body carries (the check is on the built file)."""
     try:
-        from pptx import Presentation
+        from meshpool_harness.numnorm import typed_deck
         texts = []
-        for sl in Presentation(pptx).slides:
+        for sl in typed_deck(pptx).slides:
             texts.append(" ".join(sh.text_frame.text for sh in sl.shapes if getattr(sh, "has_text_frame", False)
                                   and sh.has_text_frame))
         blob = "\n".join(texts).lower()
@@ -1345,8 +1346,8 @@ def invented_methods(pptx: str, fixed: list[dict], words: str) -> list[str]:
     have = " ".join([str(p.get("title") or "") for p in fixed] + [
         c for p in fixed for c in ((p.get("chart") or {}).get("categories") or [])]).lower()
     try:
-        from pptx import Presentation
-        blob = " ".join(sh.text_frame.text for sl in Presentation(pptx).slides for sh in sl.shapes
+        from meshpool_harness.numnorm import typed_deck
+        blob = " ".join(sh.text_frame.text for sl in typed_deck(pptx).slides for sh in sl.shapes
                         if getattr(sh, "has_text_frame", False) and sh.has_text_frame).lower()
     except Exception:  # noqa: BLE001
         return []
@@ -1381,8 +1382,8 @@ def _computed_slides(prs, fixed) -> set[int]:
     titles = [re.sub(r"\s+", " ", str(p.get("title") or "")).strip().lower()[:50] for p in fixed or []]
     out = set(fixed_slides(getattr(prs, "_mp_path", "") or "")) if getattr(prs, "_mp_path", "") else set()
     for n, sl in enumerate(prs.slides, 1):
-        t = re.sub(r"[\s\x0b]+", " ", " ".join(sh.text_frame.text for sh in sl.shapes
-                                              if getattr(sh, "has_text_frame", False) and sh.has_text_frame)).lower()
+        t = re.sub(r"[\s\x0b]+", " ", as_typed(" ".join(sh.text_frame.text for sh in sl.shapes
+                                              if getattr(sh, "has_text_frame", False) and sh.has_text_frame))).lower()
         if any(x and x in t for x in titles):
             out.add(n)
     return out
@@ -1408,7 +1409,7 @@ def repair_claims(pptx: str, workdir: str, wbk: str, words: str, client=None, mo
         for n, para in _paras(prs):
             if n in locked:
                 continue
-            t = re.sub(r"[\s\x0b]+", " ", para.text).strip()
+            t = re.sub(r"[\s\x0b]+", " ", as_typed(para.text)).strip()
             if len(t) > 12:
                 slides_txt.setdefault(n, []).append(t)
         body = "\n\n".join(f"Slide {n}:\n" + "\n".join(f"- {t}" for t in ts) for n, ts in slides_txt.items())
@@ -1439,13 +1440,14 @@ def repair_claims(pptx: str, workdir: str, wbk: str, words: str, client=None, mo
             if not any(abs(v - a) <= max(0.051, abs(a) * 0.006) for a in allowed) and v not in (1, 2, 3, 4, 5):
                 return False
         return True
+    from .keep_together import settle as hold
     done = 0
     before = set(hurdle_claims(pptx, wbk))
     backup = Path(pptx).read_bytes()
     for f in fixes[:12]:
         if not isinstance(f, dict):
             continue
-        old, new, n = str(f.get("old") or "").strip(), str(f.get("new") or "").strip(), f.get("slide")
+        old, new, n = as_typed(str(f.get("old") or "")).strip(), str(f.get("new") or "").strip(), f.get("slide")
         if not old or not new or old == new or len(new) > len(old) * 1.2 + 10 or not ok_numbers(new):
             continue
         if new.startswith(old) or re.sub(r"\s*\([^)]*\)", "", new).strip() == old:
@@ -1453,12 +1455,13 @@ def repair_claims(pptx: str, workdir: str, wbk: str, words: str, client=None, mo
         for sn, para in _paras(prs):
             if sn != n or sn in locked:
                 continue
-            t = re.sub(r"[\s\x0b]+", " ", para.text).strip()
+            t = re.sub(r"[\s\x0b]+", " ", as_typed(para.text)).strip()
             if old in t and para.runs:
                 para.runs[0].text = t.replace(old, new)
                 for extra in para.runs[1:]:
                     extra._r.getparent().remove(extra._r)
                 done += 1
+                hold(prs.slides[sn - 1])               # "38-40%" in the new sentence stays on one line too
                 break
     if done:
         prs.save(pptx)
@@ -1542,13 +1545,13 @@ def hurdle_claims(pptx: str, wbk: str) -> list[str]:
     20%" at a 27.1% IRR (final review)."""
     try:
         from engines.sheets.qa import recalc_values
-        from pptx import Presentation
+        from meshpool_harness.numnorm import typed_deck
         from openpyxl.utils.cell import range_boundaries   # noqa: F401 - openpyxl present
         v = recalc_values(wbk)
         loc = v.defined_names.get("lbo_irr")
         sh, cell = str(loc.attr_text).replace("$", "").split("!")
         irr = float(v[sh.strip("'")][cell].value) * 100
-        blob = " ".join(sh_.text_frame.text for sl in Presentation(pptx).slides for sh_ in sl.shapes
+        blob = " ".join(sh_.text_frame.text for sl in typed_deck(pptx).slides for sh_ in sl.shapes
                         if getattr(sh_, "has_text_frame", False) and sh_.has_text_frame)
         blob = re.sub(r"[\s\x0b]+", " ", blob)           # titles break lines with a vertical tab
     except Exception:  # noqa: BLE001
@@ -1574,11 +1577,11 @@ def unmatched_money(pptx: str, wbk: str, words: str) -> list[str]:
     the model had $741m."""
     try:
         from engines.sheets.qa import recalc_values
-        from pptx import Presentation
+        from meshpool_harness.numnorm import typed_deck
         v = recalc_values(wbk)
         vals = [abs(float(c)) for ws in v.worksheets for row in ws.iter_rows(values_only=True) for c in row
                 if isinstance(c, (int, float)) and not isinstance(c, bool) and abs(float(c)) >= 1]
-        blob = " ".join(sh.text_frame.text for sl in Presentation(pptx).slides for sh in sl.shapes
+        blob = " ".join(sh.text_frame.text for sl in typed_deck(pptx).slides for sh in sl.shapes
                         if getattr(sh, "has_text_frame", False) and sh.has_text_frame)
     except Exception:  # noqa: BLE001
         return []
@@ -1600,10 +1603,10 @@ def computed_pages(pptx: str, fixed: list[dict]) -> list[str]:
     """Plain names of the computed pages that made it into the file (a live answer said "football field, comps, DCF,
     statements" for a one-slide comps deck, and "5 of them computed" for a 4-slide deck)."""
     try:
-        from pptx import Presentation
+        from meshpool_harness.numnorm import typed_deck
         texts = [re.sub(r"\s+", " ", " ".join(sh.text_frame.text for sh in sl.shapes if getattr(sh, "has_text_frame",
                                                                                                   False)
-                                               and sh.has_text_frame)).lower() for sl in Presentation(pptx).slides]
+                                               and sh.has_text_frame)).lower() for sl in typed_deck(pptx).slides]
     except Exception:  # noqa: BLE001
         return []
     fx = fixed_slides(pptx)
@@ -1684,8 +1687,8 @@ def keep_only(pptx: str, title: str, archetype: str | None = None) -> int | None
         pick = next((n for n, x in fx.items() if archetype and x.get("archetype") == archetype), None) or \
             next(iter(fx), None)
         idx = pick - 1 if pick else next((i for i, sl in enumerate(prs.slides) if want and want in re.sub(
-            r"\s+", " ", " ".join(sh.text_frame.text for sh in sl.shapes if getattr(sh, "has_text_frame", False)
-                                  and sh.has_text_frame)).lower()), None)
+            r"\s+", " ", as_typed(" ".join(sh.text_frame.text for sh in sl.shapes if getattr(sh, "has_text_frame", False)
+                                           and sh.has_text_frame))).lower()), None)
         if idx is None:
             return None
         ids = prs.slides._sldIdLst
@@ -2129,9 +2132,9 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         _src_t = ((look or {}).get("brand") or {}).get("template_file")
         if _src_t and Path(str(_src_t)).is_file() and bool(prof):         # the attached template's own first and last slides, whatever path built the deck
             from engines.forge import template_ends as _TE
-            from pptx import Presentation as _P3
+            from meshpool_harness.numnorm import typed_deck
             _titles = []
-            for _s in list(_P3(str(pptx)).slides):
+            for _s in list(typed_deck(str(pptx)).slides):
                 try:
                     _titles.append(_s.shapes.title.text if _s.shapes.title is not None else "")
                 except Exception:  # noqa: BLE001

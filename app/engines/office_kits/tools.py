@@ -331,10 +331,10 @@ def deck_structure(path: str, order: str, output: str | None = None) -> tuple[st
 def _outline(deck: str, per_slide: int = 14) -> str:
     """The fillable shapes of every slide as text, so the caller need not render a picture of each slide."""
     try:
-        from pptx import Presentation
+        from meshpool_harness.numnorm import typed_deck
         from pptx.util import Emu
         lines = []
-        for i, sl in enumerate(Presentation(deck).slides, 1):
+        for i, sl in enumerate(typed_deck(deck).slides, 1):
             lines.append(f"slide {i}:")
             n = 0
             for sh in sl.shapes:

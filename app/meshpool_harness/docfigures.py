@@ -150,8 +150,8 @@ _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 
 
 def _pptx_figs(p: Path) -> list[dict]:
-    from pptx import Presentation
-    prs = Presentation(str(p))
+    from meshpool_harness.numnorm import typed_deck
+    prs = typed_deck(str(p))
     out = []
     for i, s in enumerate(prs.slides, 1):
         el = s._element

@@ -74,9 +74,9 @@ def text_of(path: Path) -> str:
                 parts += [c.text for c in row.cells]
         return "\n".join(parts)
     if ext == ".pptx":
-        from pptx import Presentation
+        from meshpool_harness.numnorm import typed_deck
         parts = []
-        for slide in Presentation(str(path)).slides:
+        for slide in typed_deck(str(path)).slides:
             for sh in slide.shapes:
                 if getattr(sh, "has_text_frame", False) and sh.has_text_frame:
                     parts.append(sh.text_frame.text)

@@ -132,9 +132,9 @@ def material(path: str) -> str:
             parts.append(f"TABLE {i}:\n" + "\n".join(" | ".join(c.text.strip() for c in r.cells) for r in t.rows))
         return "\n".join(parts)[:22000]
     if ext == ".pptx":
-        from pptx import Presentation
+        from meshpool_harness.numnorm import typed_deck
         out = []
-        for n, s in enumerate(Presentation(str(p)).slides, 1):
+        for n, s in enumerate(typed_deck(str(p)).slides, 1):
             out.append(f"SLIDE {n}: " + " / ".join(sh.text_frame.text.replace("\n", " ") for sh in s.shapes
                                                      if sh.has_text_frame and sh.text_frame.text.strip()))
         return "\n".join(out)[:22000]

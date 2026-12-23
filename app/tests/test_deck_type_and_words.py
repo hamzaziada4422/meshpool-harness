@@ -27,7 +27,18 @@ SAME = [("Run-rate savings, USD million", "$M"), ("Operating profit, EUR million
         ("Wages, €k a month", "EUR thousand"), ("Household waste recycled, thousand tonnes", "kt"),
         ("Energy use by system, GWh a year", "gigawatt-hours"), ("Electricity, megawatt-hours", "MWh"),
         ("Passenger journeys, millions", "million journeys"), ("Units sold, thousand, year 1", "thousand units"),
-        ("Cost of new solar, US dollars per megawatt-hour", "$/MWh"), ("Average wait, minutes", "min")]
+        ("Cost of new solar, US dollars per megawatt-hour", "$/MWh"), ("Average wait, minutes", "min"),
+        # written with a space, in words, in thousands, with another sign, or in Arabic
+        ("Scope 1 and 2 emissions, Mt CO2e", "MtCO2e"), ("Emissions, million tonnes of CO2 equivalent", "MtCO2e"),
+        ("Emissions, MtCO2e", "million tonnes CO2e"), ("Emissions (kt CO₂e)", "thousand tonnes CO2e"), ("Emissions, metric tons CO2", "tCO2"),
+        ("Carbon intensity, kg CO2e per m²", "kgCO2e/m2"), ("Cost by type, thousands of pounds, 2025", "£k"), ("Cost, pounds", "£"),
+        ("Cost, £000s", "£k"), ("Net profit, SR million", "SAR million"), ("Revenue, ₹ crore", "INR crore"), ("Floor space, 000 sq m", "thousand m²"),
+        ("Rent, € per square metre a year", "€/m²"), ("Oil output, thousand barrels per day", "kb/d"), ("Tariff, US cents per kWh", "¢/kWh"),
+        ("Staff, full-time equivalents", "FTE"), ("الإيرادات بملايين الجنيهات", "EGP million"), ("الإيرادات، مليون ريال سعودي", "SAR million"),
+        ("مدة الإقامة بالأيام", "days"), ("متوسط الانتظار، دقيقة", "minutes"),
+        # where a plain word is the unit: the first word, after a comma, "in" or a colon, in brackets, on its own
+        ("Hours lost to outages", "hours"), ("Time to hire in days", "days"), ("Average tenure (years)", "years"), ("Median wait, min", "minutes"),
+        ("Stock at year end: days of cover", "days"), ("Score, points out of 100", "points"), ("Hours worked per week", "hours")]
 
 
 @pytest.mark.parametrize("head,unit", SAME)
@@ -38,12 +49,26 @@ def test_a_heading_that_names_the_unit_in_other_words_is_left_alone(head, unit):
 
 
 @pytest.mark.parametrize("head,unit,want", [
-    ("Revenue by region", "$M", "$M"), ("Capex in USD, 2025", "$M", "M"), ("Million-user apps by country", "$M", "$M"),
+    ("Revenue by region", "$M", "$M"), ("Million-user apps by country", "$M", "$M"),
     ("Minutes of the March meeting: cost", "€k", "€k"), ("Energy use by site", "GWh", "GWh"),
-    ("Waste by site", "t", ", t"), ("Admin time by team", "min", "min")])
+    ("Waste by site", "t", ", t"), ("Admin time by team", "min", "min"),
+    # the word is there, and is not the unit
+    ("Page load time, second half of each year", "seconds", "seconds"), ("Second quarter staff by site", "seconds", "seconds"),
+    ("Length of stay by day of admission", "days", "days"), ("Working day trend", "days", "days"), ("Annual sales by month", "months", "months"),
+    ("Point of sale revenue", "points", "points"), ("Trips in the last 12 months", "months", "months"), ("Orders by minute of the day", "minutes", "minutes"),
+    ("Price per tonne of cement", "tonnes", "tonnes"), ("Pounds of cargo by port", "£", "£"),
+    ("Customer growth by region", "customers", "customers"), ("Revenue, JPY bn", "CNY billion", "CNY"), ("المبيعات حسب الشهر", "months", "months")])
 def test_a_heading_that_does_not_name_the_unit_still_gets_it(head, unit, want):
     got = US.name_units({"subtitle": head, "chart": _chart(unit)})["subtitle"]
     assert got.startswith(head) and want in got[len(head):], got
+
+
+@pytest.mark.parametrize("head,unit,want", [
+    ("Capex in USD, 2025", "$M", "Capex in $M, 2025"), ("Revenue, millions", "$M", "Revenue, $M"), ("Net debt (USD)", "$bn", "Net debt ($bn)"),
+    ("Emissions, tonnes", "Mt", "Emissions, Mt"), ("Value of a million homes in USD", "$M", "Value of a million homes in $M")])
+def test_a_heading_that_names_half_of_the_unit_gets_the_whole_in_its_place(head, unit, want):
+    """Not "Capex in USD, 2025, $M", which says the currency twice."""
+    assert US.name_units({"subtitle": head, "chart": _chart(unit)})["subtitle"] == want
 
 
 def test_no_reference_deck_says_a_unit_twice():
@@ -237,3 +262,114 @@ def test_the_mark_under_a_heading_of_one_line_is_as_wide_as_its_words(tmp_path):
     marks = {sh.name: sh.width / 914400 for sh in sl.shapes if sh.name.startswith("ov_HeadingMark")}
     size = max(z for t, z in _sizes(sl) if "Savings levers" in t)
     assert marks and max(marks.values()) >= 0.97 * R._need_w("Savings levers by effort and size", size, bold=True), marks
+
+
+# ------------------------------------------------------------------ a held line is read as typed, by every reader
+HELD = ["Heat pumps cover 38-40% of demand by 2028", "Board vote on 2026-03-15", "Rent is USD 12,000-13,500 a month",
+        "Costs fall by 1.4 points a year", "The co-manufacturer signs in week 3"]
+
+
+def _deck_of(path, held: bool):
+    """A deck of one text box a line, its holds in place or not, as the engine leaves them."""
+    from engines.forge import keep_together as K
+    from engines.forge import unit_words as UW
+    from pptx.util import Inches, Pt
+    prs = Presentation()
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    for k, t in enumerate(HELD):
+        box = sl.shapes.add_textbox(Inches(1), Inches(1 + k), Inches(7), Inches(0.6))
+        r = box.text_frame.paragraphs[0].add_run()
+        r.text, r.font.size = "".join(K.NO_BREAK.get(c, c) if held and i in UW.glued(t) else c for i, c in enumerate(t)), Pt(16)
+    prs.save(str(path))
+    return str(path)
+
+
+def test_every_reader_of_a_finished_deck_reads_a_held_line_as_typed(tmp_path):
+    """An invented 38 in "38-40%" was no longer reported: the check read "38\u201140%" as one word."""
+    from engines.forge import codedeck, cutoff, deck_gates, grounded, visual_check
+    from engines.review import maker_md
+    from meshpool_harness import figures_match, numnorm
+    from meshpool_harness.agent import claims
+    held, plain = _deck_of(tmp_path / "held.pptx", True), _deck_of(tmp_path / "plain.pptx", False)
+    assert "\u2011" in "".join(sh.text_frame.text for sh in Presentation(held).slides[0].shapes)
+    source, facts = "Heat pumps cover 40% of demand. Rent is USD 12,000 a month.", [{"text": "Heat pumps cover 40% of demand by 2028"}]
+    readers = {"grounded": lambda f: [x["message"] for x in grounded.check(f, source, "")], "amounts": lambda f: figures_match.amounts(figures_match.text_of(Path(f))),
+               "slides": lambda f: codedeck.slide_dicts(Path(f)), "first text": lambda f: codedeck.slides_of(Path(f)), "cut off": lambda f: cutoff.findings(f),
+               "facts, code decks": lambda f: codedeck.numbers_unsupported(Path(f), facts), "facts": lambda f: deck_gates.numbers_unsupported(Path(f), facts),
+               "visual": lambda f: [x["message"] for x in visual_check.check(f)], "reviewer": maker_md.material,
+               "claims": lambda f: {k: v for k, v in claims.deck_signature(f).items() if k != "sha"},
+               "text": lambda f: [sh.text_frame.text for sh in numnorm.typed_deck(f).slides[0].shapes]}
+    for name, read in readers.items():
+        assert read(held) == read(plain), name
+    assert readers["text"](held) == HELD and "38" in " ".join(readers["grounded"](held))
+
+
+def test_a_correction_finds_the_sentence_a_line_is_held_in(tmp_path, monkeypatch):
+    """The checker answers with the sentence as it reads it, a plain hyphen in it: the wrong range stayed on the slide."""
+    from engines.forge import engine as E
+    monkeypatch.setattr(E, "hurdle_claims", lambda *a, **k: [])
+    monkeypatch.setattr(E, "model_verdicts", lambda w: "")
+    deck, asked = _deck_of(tmp_path / "deck.pptx", True), []
+    (tmp_path / "facts.json").write_text(json.dumps([{"id": "F1", "text": "Heat pumps cover 28 to 30% of demand by 2028"}]))
+
+    class Client:
+        def chat(self, **k):
+            asked.append(k["messages"][1]["content"])
+            fix = {"slide": 1, "old": "Heat pumps cover 38-40% of demand", "new": "Heat pumps cover 28-30% of demand"}
+            return {"choices": [{"message": {"content": json.dumps({"fixes": [fix]})}}]}
+    assert E.repair_claims(deck, str(tmp_path), "", "check", client=Client()) == 1
+    assert HELD[0] in asked[0]
+    from meshpool_harness.numnorm import typed_deck
+    said = [sh.text_frame.text for sh in typed_deck(deck).slides[0].shapes]
+    assert said == ["Heat pumps cover 28-30% of demand by 2028"] + HELD[1:]
+    assert "\u2011" in Presentation(deck).slides[0].shapes[2].text_frame.text      # the other lines keep their holds
+
+
+@pytest.mark.skipif(find_soffice() is None, reason="LibreOffice needed")
+def test_a_held_hyphen_is_part_of_its_line_and_text_on_text_is_still_found(tmp_path):
+    """The face of a title may have no such hyphen: drawn from another, it was read as a text on top of the title, and the
+    engine's own cover failed its own check."""
+    from engines.forge.validate_pptx import load_rules, validate
+    from pptx.util import Inches, Pt
+    out = tmp_path / "d.pptx"
+    R.render([{"archetype": "cover", "title": "Growing Vietnam plant-based dairy in two stages", "subtitle": "For the board"},
+              {"archetype": "cover", "title": "How e-commerce for small firms grew in rural towns", "subtitle": "For the board"}],
+             str(out), carry=False, density="balanced")
+    hits = lambda: [f["message"] for f in validate(str(out), load_rules(), render=True, density="balanced")["failures"]     # noqa: E731
+                    if f["check"] == "render_collision"]
+    assert "\u2011" in Presentation(str(out)).slides[0].shapes.title.text and not hits(), hits()
+    prs = Presentation(str(out))
+    title = prs.slides[0].shapes.title
+    for words, dx in (("Over the title", 0.3), ("-", 1.0)):
+        box = prs.slides[0].shapes.add_textbox(title.left + Inches(dx), title.top + title.height // 3, Inches(4), Inches(0.6))
+        r = box.text_frame.paragraphs[0].add_run()
+        r.text, r.font.size = words, Pt(30)
+    prs.save(str(out))
+    assert len(hits()) == 1 and "Over the title" in hits()[0]
+
+
+def test_a_line_is_not_held_where_it_does_not_end_if_that_costs_a_line_or_leaves_a_word(tmp_path):
+    """"Data platform, self-service app, chatbot, leak analytics, field / mobile": three even lines with "self-service" whole
+    became four, "mobile" alone on the last, for a break that only a narrower program would make."""
+    from engines.forge import keep_together as K
+    from engines.forge import last_line as L
+    from engines.forge import unit_words as UW
+    from pptx.util import Inches, Pt
+    text, held = "Data platform, self-service app, chatbot, leak analytics, field mobile and 24-hour repair in 3 towns", 0
+    prs = Presentation()
+    for k in range(60):
+        sl = prs.slides.add_slide(prs.slide_layouts[6])
+        box = sl.shapes.add_textbox(Inches(1), Inches(1), Inches(1.6 + 0.05 * k), Inches(3))
+        box.text_frame.word_wrap = True
+        r = box.text_frame.paragraphs[0].add_run()
+        r.text, r.font.size, r.font.name = text, Pt(14), "Arial"
+        read = lambda: next(iter(L.blocks(sl)))                                                                    # noqa: E731
+        _s, _c, was, room, _t = read()
+        words = was[0][0]
+        cut = any(e in UW.glued(text) for x in K.HERE for e in K._ends(words, room * x))
+        held += K.settle(sl)
+        now = read()[2][0][0]
+        if not cut:
+            a, b = L._lines(words, room), L._lines(now, room)
+            assert len(b) <= len(a) and (L._left_over(a, room, False) or not L._left_over(b, room, False)), (box.width / 914400, b)
+    assert held                                              # and the lines that do end there are held

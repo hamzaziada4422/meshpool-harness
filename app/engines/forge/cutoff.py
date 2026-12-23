@@ -149,8 +149,8 @@ def _frames(prs):
 
 def findings(path, sources=None) -> list[tuple[int, str]]:
     """(slide, message) for every text on the deck that is cut off."""
-    from pptx import Presentation
-    prs = Presentation(str(path)) if not hasattr(path, "slides") else path
+    from meshpool_harness.numnorm import typed_deck
+    prs = typed_deck(str(path)) if not hasattr(path, "slides") else path
     srcs = [s for s in (sources or []) if isinstance(s, str) and len(s) > 8]
     whole = {_norm(_plain(s)).rstrip(".") for s in srcs}   # texts the deck planned as they are: drawn whole, not cut
     out, seen = [], set()
