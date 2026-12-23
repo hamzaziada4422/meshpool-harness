@@ -46,7 +46,8 @@ SCHEMA = T._fn(
           "the chat. Not for charts or diagrams of data (draw those with code).",
     {"prompt": {"type": "string", "description": "What the picture shows, in full: subject, style, colours, any exact "
                                                  "words in it. For a change: what to change and what stays the same"},
-     "image": {"type": "string", "description": "Optional: path or name of the picture to change"},
+     "image": {"type": "string", "description": "Optional: the picture to change: the full path "
+                                                "where an attached one is saved, or the path of one in the folder"},
      "n": {"type": "integer", "description": "Optional: how many versions (default 1)"},
      "size": {"type": "string", "description": "Optional: 1024x1024 (square), 1536x1024 (wide) or 1024x1536 (tall)"},
      "background": {"type": "string", "description": "Optional: transparent, for a clear background"},
@@ -74,17 +75,63 @@ def wanted(text: str) -> bool:
     return any(difflib.get_close_matches(w, _WORDS, 1, 0.84) for w in set(re.findall(r"[a-z]{6,14}", text.lower())))
 
 
+# asks() moves a chat to another agent, so it is narrow where wanted() is wide: the message itself has to ask for a picture
+# ("draw me a cat"), not mention one inside a request about something else ("users need a photo for the profile").
+_NOUN = (r"(?:picture|image|photo|illustration|drawing|painting|logo|icon|sticker|poster|avatar|mascot|wallpaper|artwork|"
+         r"portrait|cartoon|sketch|banner)s?\b"
+         # "an image of the sea", not "an image gallery", "an avatar uploader"
+         r"(?=\s*(?:$|[.,!?;:\n(\"'-]|(?:of|for|with|without|showing|that|where|about|from|in|on|as|like|to|and|please|at|using|"
+         r"by|this|here|today|now)\b))")
+_NOT_ADJ = (r"(?!(?:sure|an?|the|this|that|these|those|every|each|all|it|its|to|in|on|with|without|for|of|from|and|or|can|user|"
+            r"users|people|docker|container|disk|disc|vm|iso|base|system|boot|when|where|which|if)\b)")
+_START = r"(?:^\s*|[.!?\n:;]\s*|\b(?:also|now|please|hi|hello|hey|ok|okay)[,\s]+|(?P<after>,|\band|\bthen)\s+(?:then\s+)?)"
+_CAN = r"(?:(?:please|kindly|just)\s+)?(?:(?:can|could|will|would) you\s+(?:please\s+)?|i(?:'d| would)? (?:want|like) you to\s+|let'?s\s+)?"
 _MAKE = re.compile(
-    r"(?i)\b(?:draw|paint|illustrate|sketch)\b.{0,12}\b(?:me|us|an?|the|my)\b"
-    r"|\b(?:make|create|generate|design|draw|need|want|give|do)\b[^.?!\n]{0,40}\b(?:picture|image|photo|illustration|drawing|"
-    r"painting|logo|icon|sticker|poster|avatar|mascot|wallpaper|artwork)s?\b(?=\s*(?:$|[.,!?]|of\b|for (?:my|our|a|the)\b|with\b|"
-    r"showing\b|that\b|in\b))|ارسم|(?:صمم|اعمل|أنشئ|انشئ|ولد|ولّد|سو[ِي]?)[^.؟!\n]{0,20}(?:صور|شعار|لوجو|ملصق|بوستر|رسم)")
+    rf"(?i){_START}{_CAN}(?:"
+    # make (me) (a|three) (small red) picture
+    rf"(?:make|create|generate|design|draw|paint|sketch|do|give|get)\s+(?:(?:me|us)\s+)?(?:(?:an?|another|some|one|our|my)\s+)?"
+    rf"(?:{_NOT_ADJ}[\w'-]+,?\s+){{0,5}}{_NOUN}"
+    rf"|(?:create|generate|design|draw|paint|sketch)\s+(?:me\s+|us\s+)?the\s+(?:{_NOT_ADJ}[\w'-]+\s+){{0,3}}{_NOUN}\s+(?:of|for)\b"
+    rf"|(?:make|create|draw|generate)\s+(?:me\s+)?(?:another|a new|one more)\s+version\s+of\s+(?:this|that|the)\s+{_NOUN}"
+    # draw (me) a cat: the thing itself, with no word for a picture
+    r"|(?:draw|paint|illustrate|sketch)\s+(?:(?:me|us)\s+)?(?:an?|my|our|some|two|three|four)\s+\w"
+    r"|(?:draw|paint|sketch)\s+(?:me|us)\s+\w"
+    # I need a picture of the sea
+    rf"|(?:i|we)(?:'d| would)?\s+(?:also\s+|really\s+)?(?:need|want|like)\s+(?:to have\s+)?(?:an?|another|some|\d+|two|three|four)\s+"
+    rf"(?:{_NOT_ADJ}[\w'-]+,?\s+){{0,5}}{_NOUN})"
+    r"|(?:^|[\s.،؟!])(?:ارسم|إرسم|ترسم)\w*\s+\S"
+    r"|(?:^|[\s.،؟!])(?:صمم|تصمم|اعمل|إعمل|تعمل|أنشئ|انشئ|ولد|ولّد|سو[ِي]?|تسوي)\s+(?:(?:لي|لنا)\s+)?"
+    r"(?:(?:\d+|[٠-٩]+|ثلاث|ثلاثة|أربع|اربع|أربعة|خمس|خمسة)\s+)?(?:صور|شعار|لوجو|لوغو|ملصق|بوستر|رسم(?!\s*بياني)|أيقون|ايقون)")
+# "When someone clicks save, create an image": the start of the sentence says it is not asked for now
+_CLAUSE = re.compile(r"(?i)\b(?:when|whenever|if|once|after|each|every|users?|they|visitors?|let|lets|allow|should|must|can|so)\b")
+# The picture is part of a program, or is drawn by one.
+_IN_CODE = re.compile(
+    r"(?i)[\w)-]\.(?:css|scss|less|html?|vue|svelte|swift|dart|xml|ya?ml|toml|json)\b"
+    r"|\b(?:css|html5?|svg|tkinter|swiftui|pygame|matplotlib|seaborn|plotly|ggplot2?|pil|opencv|javascript|typescript|"
+    r"mermaid|latex|tikz|database|sprite|game loop|for (?:each|every) (?:user|product|row|record|item|file|entry)|"
+    r"(?:in|with|using|via|from) (?:python|pillow|java|php|qt|react|vue|svelte|angular|django|flask|c\+\+|code)|"
+    r"button|toolbar|nav ?bar|side ?bar|tooltip|drop-?down|modal|check ?box|placeholder|uploader|"
+    r"(?:the|a|html5?) canvas|(?:log ?in|sign ?up|settings|profile|admin|checkout|landing|web) ?(?:page|screen|form|view))s?\b"
+    r"|\bالكود\b|\bكود\b|\bدالة\b|\bزر\b|\bواجهة\b")
+_DATA = re.compile(                                        # drawn with code, as the tool's own description says
+    r"(?i)\b(?:draw|sketch|make|create|generate)\s+(?:me\s+|us\s+)?(?:(?:an?|the|my|our|some)\s+)?"
+    rf"(?:{_NOT_ADJ}[\w-]+\s+){{0,3}}(?:charts?|graphs?|plots?|"
+    r"diagrams?|flow ?charts?|histograms?|tables?|boxe?s?|rectangles?|lines?|borders?|grids?|curves?|conclusions?|wireframes?|"
+    r"timelines?|schema|(?:mind|site|road) ?maps?|mindmaps?|roadmaps?|sitemaps?)\b|ارسم\w*\s+(?:لي\s+)?(?:مخطط|رسم|جدول|خط|مربع|مستطيل)")
+# "a logo for my app", "a poster for our library": what the picture is for, not a program to change
+_FOR_WHOM = re.compile(r"(?i)\bfor (?:my|our|the) (?:[\w'-]+ ){0,3}?(?:app|application|class|library|web ?site|api)\b")
 
 
 def asks(text: str) -> bool:
     """The message plainly asks for a picture to be made: a chat Auto gave to an outside agent, which has no image tool,
-    comes to meshpool's own (ui/agent_api.py _office_to_own)."""
-    return bool(_MAKE.search(str(text or "")[:4000]))
+    comes to meshpool's own (ui/agent_api.py _office_to_own). A request about code that mentions one does not: it would
+    take the chat from the agent that is doing the work, for good."""
+    from meshpool_harness import office_intent as OI
+    own = str(text or "").split(OI.SEP)[0][:4000]
+    asked = any(not (m["after"] and _CLAUSE.search(re.split(r"[.!?\n;]", own[:m.start()])[-1])) for m in _MAKE.finditer(own))
+    if not asked or _IN_CODE.search(own) or _DATA.search(own):
+        return False
+    return not OI.about_code(_FOR_WHOM.sub(" ", own))
 
 
 def in_chat(messages) -> bool:
@@ -157,13 +204,12 @@ def _source(agent, name: str) -> dict:
     ws = agent.ws
     own = [Path(ws.root), *map(Path, getattr(ws, "extra_roots", []) or [])]
     kept = [Path(p) for p in C.upload_roots(agent.id)]
-    tries = [Path(raw)] if Path(raw).is_absolute() else [r / raw for r in own + kept]
-    if not Path(raw).is_absolute():
-        tries += [r / base for r in kept + own]
-    found = next((p for p in tries if p.is_file()), None)
-    if found is None and base:                             # "Logo.PNG" for logo.png: the same file, said another way
-        found = next((p for r in kept + own if r.is_dir() for p in r.iterdir()
-                      if p.name.lower() == base.lower() and p.is_file()), None)
+    said = [raw] if "\\" not in raw else [raw, raw.replace("\\", "/")]     # art\\logo.png, on a Mac too
+    if Path(raw).is_absolute():
+        tries = [Path(raw)]
+    else:                                                  # a bare name can be more than one picture: _named says which
+        tries = [r / x for x in said if "/" in x for r in own + kept]
+    found = next((p for p in tries if p.is_file()), None) or (_named(agent, base, own, kept) if base else None)
     if found is None:
         raise ToolError(f"The picture {base or raw} was not found in this chat's folder or its attachments. Ask the "
                         "user to attach it, or give its exact name.")
@@ -180,6 +226,38 @@ def _source(agent, name: str) -> dict:
     if not data:
         raise ToolError(f"{base} is not a picture that can be opened, so it was not sent.")
     return {"name": found.name, "data": data, "mime": "image/" + kind}
+
+
+def _named(agent, base: str, own: list[Path], kept: list[Path]) -> Path | None:
+    """The picture a bare name means. One attached to this message comes first. Else the name has to mean one picture:
+    a file in the folder and an attachment, or two attachments (every pasted picture is called image.png), can share it,
+    and changing the wrong one costs money and is not noticed; the model is then given the full paths to choose from."""
+    low = base.casefold()
+
+    def named(p: Path) -> bool:                            # "Logo.PNG" for logo.png; "image (2).png" was attached as image.png
+        n = p.name.casefold()
+        return low in (n, re.sub(r" \(\d+\)(?=\.[^.]+$)", "", n)) and p.is_file()
+
+    def first(roots: list[Path]) -> list[Path]:
+        for r in roots:
+            if (r / base).is_file():
+                return [r / base]
+            hit = [p for p in r.iterdir() if p.name.casefold() == low and p.is_file()] if r.is_dir() else []
+            if hit:
+                return hit[:1]
+        return []
+    mine = [r for r in kept if r.name.startswith("chat-") and r.is_dir()]
+    found = [p for r in mine for p in sorted(r.iterdir()) if named(p)] + first(own)
+    said = str((getattr(agent, "_user_said", None) or [""])[-1])
+    now = {(Path(agent.ws.root) / p).resolve() for p in re.findall(r"saved at: (.+?)(?:\]|\. It(?:s| is)\b)", said)}
+    found = [p for p in found if p.resolve() in now] or found
+    if len(found) > 1:                                     # the same picture kept twice is one picture
+        found = list({p.read_bytes(): p for p in reversed(found)}.values())[::-1]
+    if len(found) > 1:
+        raise ToolError(f"{len(found)} pictures here are called {base}, so nothing was sent: " + "; ".join(map(str, found))
+                        + ". Call make_image again with the full path of the one the user means. Ask them only if the chat "
+                          "does not make it clear.")
+    return found[0] if found else next(iter(first([r for r in kept if r not in mine])), None)
 
 
 def _kind(data: bytes) -> str:
@@ -408,7 +486,8 @@ def _batch(agent, job: dict, left: int) -> tuple[list[bytes], str]:
         st, d, pics = agent._wait(_send, job, f, agent._src())
         if pics:
             return pics, ""
-        said = _message(d).lower()
+        err = d.get("error")                               # OpenAI names the field beside the message, not in it
+        said = f"{_message(d)} {err.get('param') or '' if isinstance(err, dict) else ''}".lower()
         if _missing(st, d):
             if job["src"] and "gpt-image" not in model.lower() and not _NO_SUCH.search(said):
                 why = "The image model on this account can make new pictures, but it cannot change an existing one."
