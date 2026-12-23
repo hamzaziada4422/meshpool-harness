@@ -39,15 +39,18 @@ Each finding was seen twice by its finder. "Checked" says what a second tester f
 | F4-3 | A diagram in an ordinary reply loads a picture from another site by itself, without a click; its address can carry what the reply knows | `ui/server.py` app_csp allowed pictures from any https site | seen in a real browser; fixed on P-shut (no outside pictures in the app's page), in review |
 | F4-4 | Near the spending limit the app says "wrapping up" and then refuses its own closing reply | `agent/core.py` _budget_wrap against `usage.reserve` | seen twice; fixed on P-shut, in review |
 | F4-5 | Texts written by a connector (tool descriptions) reach the model without a mark that they are data | `agent/mcp.py` | open, not proven to do harm |
-| X1 | "Turn this CSV into Excel" destroys long account numbers, leading zeros and phone numbers, and puts files with `;` or tabs in one column; the reply says "Saved" | `office_mcp_server.py` convert_document | being checked |
-| X2 | A workbook with a wrong stored size is read as one row, without a word | `docread.py:716`, `720`, `ui/previews.py:403`, `417`, `418`: no `reset_dimensions()` | being checked |
-| X3 | Changing one cell replaces right results elsewhere with #NAME? (add-in and company functions LibreOffice does not know) | `xl_values.py:443`, `218` | being checked |
-| X4 | Comments on Excel cells are never read and never mentioned; the shown form (00123, 15.5%, EGP 5,000) is lost | `docread.py:739` | being checked |
-| X5 | A workbook edit drops embedded files, Power Query, header pictures, spilling formulas, formatting inside a cell; write_cells drops macros | `office_mcp_server.py:2668`, `engines/forge/edits.py:246` | mostly fixed on EDITS; two gaps left there |
-| X6 | On a computer with another user name every chat without a folder is locked although its files are there | `ui/agent_api.py:898` | being checked |
-| X7 | "Strict Open XML" workbooks open as empty | `docread._xlsx`, `previews.py:516` | being checked |
-| X8 | .xls files that are really HTML, text or XML (banks, ERPs) cannot be read | `docread.py:874` | being checked |
-| X9 | Converting a file with a password gives a false reason | convert_document | being checked |
-| X10 | Conversions leave out macros, hidden slides, tracked changes, equations without a word | convert_document | being checked |
+| X1 | "Turn this CSV into Excel" destroys long account numbers, leading zeros and phone numbers, and puts files with `;` or tabs in one column; the reply says "Saved" | `office_mcp_server.py` convert_document | smaller: only where convert_document is offered (Code, after building a file); in an ordinary Work chat the model writes Python, where plain pandas loses the same digits; fixing on P-office |
+| X2 | A workbook with a wrong stored size is read as one row, without a word | `docread.py:716`, `720`, `ui/previews.py:403`, `417`, `418`: no `reset_dimensions()` | stands, monthly for people who open system exports; the preview shows it to anyone; fixing on P-office |
+| X3 | Changing one cell replaces right results elsewhere with #NAME? (add-in and company functions LibreOffice does not know) | `xl_values.py:443`, `218` | stands, also in an ordinary chat: the app's own fill-in step writes #NAME? over right results; fixing on P-office |
+| X4 | Comments on Excel cells are never read and never mentioned; the shown form (00123, 15.5%, EGP 5,000) is lost | `docread.py:739` | smaller, comments monthly; fixing on P-office |
+| X5 | A workbook edit drops embedded files, Power Query, header pictures, spilling formulas, formatting inside a cell; write_cells drops macros | `office_mcp_server.py:2668`, `engines/forge/edits.py:246` | smaller; three gaps left on EDITS: write_cells loses formatting inside a cell and stored numbers from another workbook, add_comment loses an embedded file: for the EDITS owner |
+| X6 | On a computer with another user name every chat without a folder is locked although its files are there | `ui/agent_api.py:898` | stands, rare; fixing on P-office |
+| X7 | "Strict Open XML" workbooks open as empty | `docread._xlsx`, `previews.py:516` | stands, rare; fixing on P-office |
+| X8 | .xls files that are really HTML, text or XML (banks, ERPs) cannot be read | `docread.py:874` | smaller: read_document only; fixing on P-office |
+| X9 | Converting a file with a password gives a false reason | convert_document | smaller, rare; fixing on P-office |
+| X10 | Conversions leave out macros, hidden slides, tracked changes, equations without a word | convert_document | smaller; fixing on P-office |
+| X11 | A workbook attached in a chat without a folder comes with the note "Read it with read_document", and that tool is not offered there | attach notes | seen once; on P-office |
+
+Note for finders: a scripted model may call a tool that was not offered. Look at the tool list of the request first; an ordinary Work chat gets exec_command only.
 
 Held up in round 2: upgrades from 0.0.40, 0.0.45, 0.0.47 and 0.0.51 and back to 0.0.51 (chats, projects, permissions, schedules, Undo), a goal through a crash, three days switched off, the local server against other web pages, path tricks, ten chats in ten folders, permission titles. Also: cost figures against what the model reported (streams, failures, pictures, sub-agents), limits across several chats, preview frames in a real browser, settings, hooks and connectors in a stranger's project folder, paths outside the folder in office tools, ten chats in one folder with questions open at once.
