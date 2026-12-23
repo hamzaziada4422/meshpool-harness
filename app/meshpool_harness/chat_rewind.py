@@ -332,6 +332,8 @@ def _cut(st: _State, mi: int, pos, session) -> None:
             else:
                 session.agent.messages = st.messages[:mi]
                 session.agent.unfinished = False
+                if getattr(session.agent, "asked", None) is not None:
+                    session.agent.asked.undone(session.workdir, mi)
                 session.agent.save(full=True)
             session.events = _renumber(kept)
             session._open_deltas = []
