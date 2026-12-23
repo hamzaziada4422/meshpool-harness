@@ -42,11 +42,12 @@ def tspy(p, *a):
 winjob.terminate = tspy
 # 1. the bundled bash by itself
 bash = C.find_bash()
+os.environ["PATH"] = str(Path(bash).parent) + os.pathsep + os.environ["PATH"]      # the app's own sleep, a script
 for i in range(3):
     p = subprocess.Popen([bash, "-c", "sleep 25; echo slept"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x200 | 0x08000000 | winjob.held())
     winjob.confine(p); time.sleep(3); show(f"plain {i} running"); winjob.terminate(p); time.sleep(1); show(f"plain {i} after terminate"); clean()
 # 2. the chat's command tool, stopped
-ws = T.Workspace(tempfile.mkdtemp())
+ws = T.Workspace(Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp()))
 for i in range(2):
     t = time.time(); ws.should_stop = lambda: time.time() - t > 4
     th = threading.Thread(target=lambda: say("tool said", str(ws.exec_command("sleep 25; echo slept"))[:200])); th.start(); time.sleep(3); show(f"tool {i} running"); th.join(); time.sleep(1); show(f"tool {i} after stop"); clean()
