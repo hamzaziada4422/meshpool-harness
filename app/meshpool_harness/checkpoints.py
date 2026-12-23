@@ -556,6 +556,33 @@ def _patch_paths(args: dict) -> list:
 _LAST_GC: dict[str, float] = {}
 
 
+class _Lines(list):
+    """The lines of a text file, and the encoding they are saved in."""
+    saved_as = ""
+
+
+def _lines_of(data: bytes) -> _Lines | None:
+    """A file's lines, read in the encoding it is in (docread.encoding_of), as the preview and the file tools read it.
+    None for a file that is not text."""
+    head = data[:8000]
+    try:
+        text, saved_as = data.decode("utf-8-sig"), "UTF-8 with a byte-order mark" if data.startswith(b"\xef\xbb\xbf") else "UTF-8"
+    except UnicodeDecodeError:
+        text = None
+    if text is None or b"\0" in head:
+        from meshpool_harness import docread
+        from meshpool_harness.shell_encodings import called
+        enc = docread.encoding_of(data)[0]
+        if b"\0" in head and not enc.startswith(("utf-16", "utf-32")):
+            return None
+        text, saved_as = docread.decode_text(data), called(enc)
+        if b"\0" in head and ("\0" in text or "\ufffd" in text):        # a binary file that only starts like UTF-16
+            return None
+    out = _Lines(text.splitlines())
+    out.saved_as = saved_as
+    return out
+
+
 class Checkpoints:
     def __init__(self, root: str, store: Path, mode: str = "scan", shared=None, seq_floor: int = 0):
         self.root = Path(root).resolve()
@@ -1268,6 +1295,7 @@ class Checkpoints:
         return [p for p in sorted(set(a) | set(b)) if not p.endswith("/") and a.get(p) != b.get(p)]
 
     def _text(self, v, path: str):
+        """The lines of a saved version, None for one that is not shown as text."""
         if not v:
             return []
         if not _stored(v):
@@ -1281,9 +1309,7 @@ class Checkpoints:
                 return None
             if hashlib.sha1(data).hexdigest() != _sha(v):
                 return None
-        if b"\0" in data[:8000]:
-            return None
-        return data.decode("utf-8", "replace").splitlines()
+        return _lines_of(data)
 
     def diff(self, turn: int | None = None, max_chars: int = 400_000) -> dict:
         """Unified diff for one turn, or for the whole thread (turn None: first turn's start to now). Writes nothing."""
@@ -1326,6 +1352,10 @@ class Checkpoints:
             if old is None or new is None:
                 files.append(ch | {"add": 0, "del": 0, "binary": True})
                 chunks.append(f"diff --meshpool a/{path} b/{path}\nBinary file {ch['status']}\n")
+                continue
+            if old and old == new and old.saved_as != new.saved_as:
+                files.append(ch | {"add": 0, "del": 0})
+                chunks.append(f"diff --meshpool a/{path} b/{path}\nSame text, saved as {new.saved_as} now. It was {old.saved_as}.\n")
                 continue
             lines = list(difflib.unified_diff(old, new, f"a/{path}", f"b/{path}", n=3, lineterm=""))
             add = sum(1 for x in lines if x.startswith("+") and not x.startswith("+++"))
