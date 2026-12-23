@@ -17,7 +17,7 @@ from meshpool_harness.agent import core
 from meshpool_harness.agent import mcp as M
 from meshpool_harness.agent import office_mcp_server as O
 from meshpool_harness.checkpoints import Checkpoints
-from tests.edits_files import FEE, proposal, texts, visible
+from tests.edits_files import FEE, proposal, texts, visible, workbook
 
 LONG = "# Tea memo\n\nTea is grown in many countries and is drunk in all of them.\n\nIt keeps for a year."
 SHORT = "# Tea memo\n\nTea is drunk everywhere."
@@ -234,3 +234,24 @@ def test_a_text_file_changed_by_a_script_is_said_too(proj, chat):
     said, tools = chat.turn("Meet on Friday", [("apply_patch", {"input": patch}), ("shell", {"command": [
         sys.executable, "-c", "p='notes.txt';s=open(p).read();open(p,'w').write(s.replace('Wednesday','Friday'))"]})], "Done.")
     assert 'notes.txt: "Wednesday" is now "Friday".' in said and "not changed" not in said, (said, tools)
+
+
+def test_two_chapters_asked_for_together_are_two_files(proj, chat):
+    text = "# Chapter {}\n\nThe sales team in Cairo grew revenue. {}"
+    chat.turn("Write chapter 1 and chapter 2 of my novel", [
+        ("make_document", {"markdown": text.format(1, "one"), "filename": "Chapter 1.docx"}),
+        ("make_document", {"markdown": text.format(2, "two"), "filename": "Chapter 2.docx"})],
+        "I wrote both chapters: Chapter 1.docx and Chapter 2.docx.")
+    assert visible(proj) == ["Chapter 1.docx", "Chapter 2.docx"]
+    assert "one" in read(proj / "Chapter 1.docx") and "two" in read(proj / "Chapter 2.docx")
+
+
+def test_next_years_budget_leaves_this_years_alone(proj, chat):
+    import openpyxl
+    workbook(proj, "Budget 2025.xlsx")
+    was = (proj / "Budget 2025.xlsx").read_bytes()
+    chat.turn("Roll my 2025 budget forward to 2026", [("edit_office_file", {
+        "path": "Budget 2025.xlsx", "output": "Budget 2026.xlsx",
+        "operations": [{"op": "set_cell", "sheet": "Sales", "cell": "B2", "value": 999}]})], "I made Budget 2026.xlsx.")
+    assert (proj / "Budget 2025.xlsx").read_bytes() == was
+    assert openpyxl.load_workbook(proj / "Budget 2026.xlsx")["Sales"]["B2"].value == 999
