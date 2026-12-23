@@ -171,7 +171,7 @@ def test_the_chat_that_asks_is_not_its_own_answer(seeded):
 
 def test_a_weak_model_calls_the_tool_wrongly_and_still_gets_an_answer(seeded):
     """The real tool process: the words under a wrong name, no words, the words as a list, the same call twice. Each is
-    answered with the chat or with one sentence that shows the right call, never with a crash."""
+    answered with the chat or, when there are no words, with one sentence that shows the right call, never with a crash."""
     import subprocess
     calls = [{"query": "office rent"}, {"q": "office rent"}, {}, {"query": ["office", "rent"]}, {"query": "office rent"}, {"query": "?"},
              {"query": "guitar lessons"}]
@@ -187,11 +187,10 @@ def test_a_weak_model_calls_the_tool_wrongly_and_still_gets_an_answer(seeded):
             got[r["id"]] = r["result"]
         p.stdin.close()
     said = [got[i]["content"][0]["text"] for i in range(len(calls))]
-    for i in (0, 4):
+    for i in (0, 1, 3, 4):
         assert "Office move notes" in said[i] and not got[i].get("isError"), said[i]
-    for i in (1, 2, 5):
+    for i in (2, 5):
         assert '{"query": "office rent"}' in said[i] and got[i]["isError"], said[i]
-    assert "must be text" in said[3] and got[3]["isError"], said[3]
     assert said[6].startswith("No earlier chats matched."), said[6]
 
 

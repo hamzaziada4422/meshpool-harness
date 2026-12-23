@@ -418,8 +418,8 @@ def _words_of(p: Path) -> tuple[str, str]:
         if docread.is_document(p):
             text = docread.extract(p, max_chars=400_000)
             return ("", str(text)) if isinstance(text, docread.Unread) else (str(text or ""), "")
-        from meshpool_harness.transcribe import MEDIA_EXT
-        if docread.is_image(p) or p.suffix.lower() in MEDIA_EXT:
+        from meshpool_harness.transcribe import is_media
+        if docread.is_image(p) or is_media(p):
             return "", ""
         if docread.MORE.is_binary(docread.MORE.head_of(p), p.name):
             return "", str(docread.MORE.cannot(p))

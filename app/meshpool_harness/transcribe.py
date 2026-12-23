@@ -71,7 +71,17 @@ def set_transport(chat=None, stt=None) -> None:
 
 
 def is_media(path) -> bool:
-    return Path(str(path)).suffix.lower() in MEDIA_EXT
+    """Sound or video. A ".ts" file is a video only when its bytes are: TypeScript has the same ending."""
+    p = Path(str(path))
+    ext = p.suffix.lower()
+    if ext != ".ts":
+        return ext in MEDIA_EXT
+    try:
+        with open(p, "rb") as fh:
+            head = fh.read(400)
+    except OSError:
+        return False
+    return any(head[a::188][:2] == b"GG" and len(head) > a + 188 for a in (0, 4))        # each packet of 188 bytes starts with G (0x47)
 
 
 # ---------------------------------------------------------------------------------------------------------- ffmpeg

@@ -92,6 +92,29 @@ def fit_arguments(name: str, args: dict, schema: dict) -> tuple[dict, str]:
         return args, f"{name}: the arguments are nested too deep to read. Send the call again with a flat object."
 
 
+_WORDS = {"q", "query", "question", "search", "search_query", "text", "topic", "keywords", "keyword", "words", "terms", "input"}
+
+
+def only_words(args: dict, name: str, props: dict) -> dict:
+    """The arguments of a tool that needs one text, `name`: a model that sends it under another name ("q", "keywords"), as
+    a list of words or inside an object means the same thing. Refused, a weak model sends the same call again."""
+    def text(v) -> str:
+        if isinstance(v, dict):
+            v = [x for x in v.values() if isinstance(x, (str, list))]
+        if isinstance(v, list):
+            return " ".join(t for x in v if (t := text(x)))
+        return v.strip() if isinstance(v, str) else ""
+    said = text(args.get(name))
+    if not said:
+        other = [k for k in args if k not in props and not k.startswith("_") and text(args[k])]
+        k = next((k for k in other if k.lower() in _WORDS), next(iter(other), None))
+        if k is None:
+            return args
+        said = text(args[k])
+        args = {n: v for n, v in args.items() if n != k}
+    return {**args, name: said}
+
+
 def _typed(p) -> bool:
     return isinstance(p, dict) and p.get("type") in WANT
 
