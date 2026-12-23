@@ -589,7 +589,8 @@ ICON_MEANINGS.update({
     "snow": "cloud-snow", "storm": "cloud-lightning", "runoff": "waves", "river": "waves", "rivers": "waves",
     "stream": "waves", "streams": "waves", "flood": "waves", "flooding": "waves", "ocean": "waves", "oceans": "waves",
     "sea": "waves", "seas": "waves", "infiltration": "arrow-down-to-line", "groundwater": "layers",
-    "aquifer": "layers", "aquifers": "layers", "collection": "droplets", "storage": "droplets", "water": "droplet",
+    "aquifer": "layers", "aquifers": "layers", "raindrop": "cloud-rain", "raindrops": "cloud-rain", "reservoir": "waves",
+    "reservoirs": "waves", "collection": "droplets", "storage": "droplets", "water": "droplet",
     "fresh": "droplet", "drinking": "glass-water", "transpiration": "leaf", "plants": "leaf", "plant": "leaf",
     "leaves": "leaf", "forest": "trees", "forests": "trees", "deforestation": "axe", "trees": "trees",
     "ice": "snowflake", "glacier": "mountain-snow", "glaciers": "mountain-snow", "snowpack": "mountain-snow",
@@ -1328,6 +1329,11 @@ _ASIDE = re.compile(r"^,\s+(?:driven|led|helped|supported|boosted|thanks|mainly|
 _LIST_TAIL = re.compile(r"^,\s+(the\s|an?\s|our\s|its\s)?(?:[\w'-]+\s+){1,5}?(?:and|or)\s(the\s|an?\s|our\s|its\s)?", re.I)       # "the contract" | ", the hedge and the depot"
 
 
+# 0.0.52: "a loop through evaporation" | ", condensation, precipitation, and collection": the rest of a list of three or more
+_LIST_REST = re.compile(r"^(?:,\s+(?!(?:and|or|but|so|which|while|leaving)\b)[^,;:]{2,48}){1,8},?\s+(?:and|or)\s", re.I)
+_NOT_ASIDE = re.compile(r",\s+(?:not|rather than|instead of)\s[^,;:]+$", re.I)     # ", not from a global shortage"
+
+
 def _figure(t: str) -> bool:
     """A real figure in the text: a number that is not a period label (Q3, H1, FY26, 2026)."""
     return bool(re.search(r"\d", re.sub(r"(?i)\b(?:Q|H|FY)\d+\b|\b(?:19|20)\d\d\b", "", t)))
@@ -1348,6 +1354,12 @@ def _short_title(text: str, width: float) -> str:
     if fits(text) and len(text.split()) <= most:
         return ""
     best, whole, lead = "", fits(text), len(text) - len(HS.split_topic(text)[2])    # where the message starts, after "Topic | "
+    bare = _NOT_ASIDE.sub("", text)
+    if bare != text and re.search(r",\s(?:so|and so|but)\s", bare):   # what the title is for stands after its "but": the
+        if fits(bare):                                    # aside goes first, and the rest is set smaller before it is cut
+            return bare
+        if _title_size(bare, width) and _figure(bare) >= _figure(text):
+            return bare
     for pat in _TITLE_CUTS:
         for m in re.finditer(pat, text):
             head = text[:m.start()].rstrip(" ,;:")
@@ -1357,6 +1369,8 @@ def _short_title(text: str, width: float) -> str:
                 continue                              # "..., led by a 0.7-point fall": the cut would drop the figure
             if head.count("(") != head.count(")") or len(head[lead:].split()) < 6 or not _has_verb(head[lead:]):
                 continue
+            if _LIST_REST.match(text[m.start():]) and not _has_verb(re.split(r",?\s+(?:and|or)\s", text[m.start():])[0]):
+                continue                              # a list named by its first item alone says something else
             lt = _LIST_TAIL.match(text[m.start():])
             if lt and (lt.group(1) and lt.group(2) or not _has_verb(lt.group(0))):
                 continue

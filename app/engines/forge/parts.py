@@ -676,6 +676,11 @@ def _stat_icons_on() -> bool:
     return os.environ.get("MH_STAT_ICONS", "1") != "0" and AI.wanted()
 
 
+def _have_icons(items) -> bool:
+    """Every figure names an icon that can be drawn: one that cannot left its figure bare beside the others (0.0.52)."""
+    return bool(items) and all(str(it.get("icon") or "").strip() and R.icon_for_meaning(str(it["icon"])) for it in items)
+
+
 def _stat_icons(items) -> list | None:
     """One icon per figure from its label's words (forge/auto_icons.py), or None."""
     from . import auto_icons as AI
@@ -725,12 +730,12 @@ def p_stats(ctx, sl, n, part, box, look, i, s, card):
     y += max(0.0, (h - used) / 2) if card is None else 0.0
     top_pad = (th - P["th"]) / 2 + 0.08                   # every figure in a row starts on the same line
     ICON_D = 0.5                                          # 0.0.34: each figure's icon over it, when all have one
-    if _stat_icons_on() and not all(str(it.get("icon") or "").strip() for it in items):
+    if _stat_icons_on() and not _have_icons(items):
         from . import auto_icons as AI                    # not all given: each figure's icon from its label's words
         keys = _stat_icons(items)
         if keys and AI.room(sl, s, len(keys)):
             items = [dict(it, icon=k_) for it, k_ in zip(items, keys)]
-    any_icon = _stat_icons_on() and all(str(it.get("icon") or "").strip() for it in items)
+    any_icon = _stat_icons_on() and _have_icons(items)
     with_icon = P["style"] == "stack" and any_icon and th >= P["th"] + ICON_D + 0.15
     side_icon = P["style"] != "stack" and any_icon and th >= 0.45 and tw - P["vw"] > 2.0
     if side_icon:                                         # figure rows: the icon leads each row
@@ -2862,7 +2867,7 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
         ic = 0.0
         its = [it for it in _stat_items(part) if isinstance(it, dict)]
         if P["style"] == "stack" and _stat_icons_on() and \
-                (all(str(it.get("icon") or "").strip() for it in its) or _stat_icons(its[:6])):
+                (_have_icons(its) or _stat_icons(its[:6])):
             ic = 0.65                                      # 0.0.34: room for each figure's icon (p_stats)
         tot = P["total"] + ic
         low = min(tot, stats_plan(_stat_items(part), iw, False, h=0.0)["total"])   # as p_stats draws
@@ -3335,6 +3340,22 @@ def drop_echoes(s, parts):
     return out
 
 
+def _chart_beside(parts) -> tuple | None:
+    """(the chart and its points, the so-what under both) for a page that stacks a chart of a few bars, its points and a
+    one-line takeaway: beside its points the chart has the height of the page. None for any other page."""
+    kinds = [p.get("type") for p in parts]
+    if sorted(map(str, kinds)) != ["callout", "chart", "text"]:
+        return None
+    chart, text, call = (parts[kinds.index(k)] for k in ("chart", "text", "callout"))
+    c = _chart_of(chart)
+    said = _txt(call.get("text") or call.get("lead"))
+    if (wide_part(chart) or call.get("bullets") or not said or len(said.split()) > 30 or len(text.get("bullets") or []) < 2
+            or str(c.get("kind") or "").lower() not in ("bar", "column", "pie", "doughnut")
+            or len(c.get("categories") or []) > 4):
+        return None
+    return [chart, text], {"text": call.get("text") or call.get("lead"), "prov": call.get("prov")}
+
+
 def a_grid(ctx, s, sl, n):
     if _pillars_page(ctx, s, sl, n):
         return
@@ -3376,7 +3397,10 @@ def a_grid(ctx, s, sl, n):
     peers = [p for p in parts if p.get("type") == "chart"]
     if len(peers) >= 2:                                  # 0.0.41: an exhibit set (two charts, a 2x2 dashboard)
         parts = [dict(p, _peer=True) if p.get("type") == "chart" else p for p in parts]
-    bar = s.get("_so_what")                              # set for an exhibit set or a lone process (render)
+    beside = None if foot is not None or s.get("_so_what") or lay != "full" else _chart_beside(parts)
+    if beside:                                           # three bars over a list over a box: bars of a third of an inch in
+        parts, lay = beside[0], "main_side"                               # an empty band (live deck, 23 Dec 2026)
+    bar = beside[1] if beside else s.get("_so_what")     # set for an exhibit set or a lone process (render)
     bar_h = 0.0
     if bar:                                              # one so-what across the page under the exhibits
         bp = {"type": "callout", "text": bar["text"], **({"prov": bar["prov"]} if bar.get("prov") else {}),

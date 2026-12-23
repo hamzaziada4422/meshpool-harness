@@ -78,3 +78,35 @@ def test_a_layout_is_tried_once_for_a_slide_that_did_not_change(monkeypatch):
     got = L.judged(lib, own, [])
     got.append("mine")
     assert L.judged(lib, own, []) == ["no"] and json.dumps(L.judged(lib, own, []))
+
+
+def test_a_title_is_not_cut_in_the_middle_of_its_list():
+    whole = "Water cycle stages | Water moves in a loop through evaporation, condensation, precipitation, and collection and runoff"
+    assert R._short_title(whole, 11.1) == "" and R._title_size(whole, 11.1)
+    said = ("The water cycle recycles a fixed 2.5% freshwater stock quickly, but risk comes from depleting the 30% groundwater share, "
+            "not from a global shortage")
+    assert R._short_title(said, 11.1).endswith("the 30% groundwater share")
+
+
+def test_every_figure_has_its_icon_when_one_is_named_that_does_not_exist(tmp_path):
+    items = [{"value": v, "label": t, "icon": k} for v, t, k in (("11 days", "Turnover", "globe"), ("3,100", "Water held as vapor", "cloud"),
+                                                                 ("280", "Evaporated each day", "sun"), ("4", "Daily rain", "zzqx"))]
+    s = {"archetype": "grid", "layout": "halves", "title": "The atmosphere turns over every 11 days", "parts": [
+        {"type": "stats", "heading": "Turnover", "items": items},
+        _text("A conveyor", "What it means", bullets=[{"text": "The atmosphere cannot bank a wet season for a dry one"}, {"text": "Scarcity is about when and where water arrives"}])]}
+    page = _draw([s], tmp_path / "a.pptx")[0]
+    assert len([h for h in page if h.name.startswith("ov_Icon_")]) in (0, 4)
+    assert R.icon_for_meaning("raindrop") == "cloud-rain"
+
+
+def test_a_chart_of_three_bars_stands_beside_its_points(tmp_path):
+    s = {"archetype": "grid", "layout": "full", "title": "Only 2.5% of water is fresh, and 68% of it is ice",
+         "takeaway": {"text": "Liquid surface water is a fraction of the stock, so risk turns on which pool a user draws from"},
+         "bullets": [{"text": "**Out of sight:** the groundwater stock is about 25 times the surface stock"}, {"text": "**Rivers** hold 0.49% of it"},
+                     {"text": "**Salt water** is over 96% of all water"}],
+         "parts": [{"type": "chart", "chart": {"kind": "bar", "categories": ["Ice", "Groundwater", "Surface"], "unit": "%",
+                                               "series": [{"name": "Share", "values": [68, 30, 1.2]}]}}]}
+    page = _draw([s], tmp_path / "a.pptx")[0]
+    chart = next(h for h in page if h.has_chart)
+    assert chart.height > 2.8 * 914400 and chart.width < 9 * 914400
+    assert sum("which pool a user draws from" in h.text_frame.text for h in page if h.has_text_frame) == 1
