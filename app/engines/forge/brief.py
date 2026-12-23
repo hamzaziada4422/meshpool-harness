@@ -41,6 +41,7 @@ AUDIENCES = [
     ("Students or a training", r"\bstudents?\b|\bclass\b|\blecture\b|\btraining\b|\bworkshop\b|\bcourse\b|"
                                r"\bteach\w*|\bonboarding\b", "Teach step by step, with examples."),
 ]
+FAMILY = "Family and friends"                # who a wedding or a memorial is for: nobody is made its board, nobody is asked
 _AUDIENCE_SAID = re.compile(r"(?i)\baudience\s*[:=]|\bfor (?:the|my|our|a|an) [\w-]+ (?:meeting|review|audience)\b|"
                             r"\bpresent(?:ing|ed)? (?:it )?to\b|\bpurpose\s*[:=]|\bconference\b|\bstakeholders?\b|"
                             r"\bpartners?\b|\bregulators?\b|\bboss\b|\bmanager\b")
@@ -89,6 +90,20 @@ def slide_count(text: str) -> int | None:
 _FEW = re.compile(r"(?i)\b(a few|few|a couple(?: of)?|couple(?: of)?|a handful of|handful of|several|a short)\s+"
                   r"(?:\w+\s+){0,2}?(?:slides?|pages?|deck)\b")
 FEW_COUNTS = {"few": 4, "couple": 3, "handful": 5, "several": 6, "short": 5}
+
+
+_UP_TO = re.compile(r"(?i)\b(?:up to|at most|no more than|not more than|maximum(?: of)?|max\.?)\s+(\d{1,3})\s*[- ]?\s*slides?\b|"
+                    r"\b(\d{1,3})\s+slides?\s+(?:at most|maximum|max|or fewer|or less)\b|"
+                    "(?:\u0644\u0627 \u062a\u0632\u064a\u062f \u0639\u0646|\u0628\u062d\u062f \u0623\u0642\u0635\u0649)\\s+(\\d{1,3})")
+
+
+def ceiling(text: str) -> bool:
+    """The slide count is the most the deck may have, not the number asked for: the request says "up to 8 slides", or it
+    gives none and complete() filled in the recommendation. A plan with less to say is then not sent back for more."""
+    brief = re.search(r"\n\nBrief: ([^\n]*)", text or "")
+    if brief and _SLIDES.search(brief.group(1)):           # the Brief line that apply() writes wins, as in slide_count
+        return bool(_UP_TO.search(brief.group(1)))
+    return bool(_UP_TO.search(str(text or "").split("\n--- ", 1)[0]))
 
 
 def one_slide(text: str) -> bool:
@@ -142,7 +157,7 @@ def settled(request: str, files=None, fields: dict | None = None) -> dict:
     """Which of the four deck questions the request (or a field) already answers: {key: bool}."""
     t = request or ""
     aud = bool(_given(fields, "audience") or _given(fields, "purpose") or _AUDIENCE_SAID.search(t)
-               or any(re.search(rx, t, re.I) for _, rx, _ in AUDIENCES))
+               or any(re.search(rx, t, re.I) for _, rx, _ in AUDIENCES) or _kind(t) == "occasion")
     dens = bool(_given(fields, "density") or _DENSITY_SAID.search(t))
     n = bool(_given(fields, "slides") or _SLIDES.search(t) or one_slide(t))
     look = bool(_given(fields, "theme") or _THEME_SAID.search(t)
@@ -156,22 +171,35 @@ def settled(request: str, files=None, fields: dict | None = None) -> dict:
 def recommend(request: str, files=None, fields: dict | None = None) -> dict:
     t = _text(request, files)
     hit = _given(fields, "audience") or next((name for name, rx, _ in AUDIENCES if re.search(rx, t, re.I)), None)
+    kind = _kind(request)
+    if kind == "occasion":
+        hit = _given(fields, "audience") or FAMILY
     aud = hit or "Leadership or board"
     dens = str(_given(fields, "density") or "").lower()
+    spoken = kind in ("occasion", "teaching", "training") and not _DENSITY_SAID.search(t)    # shown while someone speaks
     if dens not in DENSITIES:
-        dens = _density_of(t) or ""
+        dens = "present" if spoken else _density_of(t) or ""
     if dens not in DENSITIES:
         a = str(hit or "").lower()             # only an audience the request names moves the density
         # McKinsey rule (Hamza, 8 Dec 2026): slides are read, not presented. Boards, investors and clients get the dense
         # send-ahead deck; only a teaching audience, or a request that says "present", gets the sparse one.
         dens = "present" if re.search(r"student|training", a) else "read"
-    slides = (_norm_answer("slides", _given(fields, "slides") or "") or slide_count(request)
-              or {"present": 8, "balanced": 10, "read": 12}[dens])
+    slides = _norm_answer("slides", _given(fields, "slides") or "") or slide_count(request)
+    if not slides:                              # as long as there is something to say: a request that brings its own short
+        from engines.forge.occasion import room_for          # story (a family's, a team's) is no twelve-slide paper
+        slides = {"present": 8, "balanced": 10, "read": 12}[dens]
+        room = None if files or "\n--- " in (request or "") else room_for(kind, request)
+        slides = min(slides, room) if room else slides
     theme = str(_given(fields, "theme") or "").lower()
     if theme not in THEMES:
         hit = re.search(r"(?i)\b(" + "|".join(THEMES) + r")\b", request or "")
         theme = hit.group(1).lower() if hit else "navy"
     return {"audience": aud, "density": dens, "slides": max(1, min(int(slides), 60)), "theme": theme}
+
+
+def _kind(request: str) -> str:
+    from engines.forge.frame import kind_of
+    return kind_of(request or "")
 
 
 def _named_audience(request: str, files=None, fields: dict | None = None) -> bool:
@@ -240,8 +268,9 @@ def _norm_answer(key: str, value) -> str:
     return v
 
 
-def apply(request: str, answers: dict | None) -> str:
-    """Write the answers into the request in words the engine parses. Only what is given and not already said."""
+def apply(request: str, answers: dict | None, at_most: bool = False) -> str:
+    """Write the answers into the request in words the engine parses. Only what is given and not already said. at_most: the
+    slide count is a recommendation nobody confirmed, so it is the most the deck may have (ceiling())."""
     a = {k: _norm_answer(k, v) for k, v in (answers or {}).items() if k in FIELDS and v not in (None, "", [])}
     have = settled(request)
     bits = []
@@ -252,7 +281,7 @@ def apply(request: str, answers: dict | None) -> str:
     if a.get("density") in DENSITIES and not re.search(r"(?i)density\s*[:=]", request or ""):
         bits.append(f"density: {a['density']}")
     if a.get("slides") and (not have["slides"] or slide_count(request) != int(a["slides"])):   # a field wins
-        bits.append(f"{a['slides']} slides")
+        bits.append(("up to " if at_most else "") + f"{a['slides']} slides")
     if a.get("theme") in THEMES and not re.search(r"(?i)\b" + a["theme"] + r"\s+theme\b", request or ""):
         bits.append(f"{a['theme']} theme")
     if a.get("opening"):
@@ -307,7 +336,7 @@ def complete(request: str, files=None, fields: dict | None = None) -> str:
             ans.setdefault(k, rec[k])
     if not have["audience"]:
         ans.setdefault("audience", rec["audience"])
-    return apply(request, ans)
+    return apply(request, ans, at_most=not have["slides"] and slide_count(request) is None)
 
 
 def answers_from(qs: list[dict], picked: list[dict]) -> dict:

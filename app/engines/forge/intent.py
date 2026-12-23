@@ -18,7 +18,9 @@ from __future__ import annotations
 import os
 import re
 
-KINDS = ("decision", "diagnosis", "results", "update", "explainer")
+from .occasion import KINDS as _OCCASIONS, plain as _plain, reader as _reader_of
+
+KINDS = ("decision", "diagnosis", "results", "update", "explainer") + _OCCASIONS
 
 # Readers whose job is to decide: a deck for them is a decision deck even when the request does not say "decide".
 _DECIDERS = re.compile(r"(?i)\b(investment|credit|deal|capital|approvals?) committee\b|"
@@ -37,13 +39,15 @@ the questions they will ask. Return JSON only:
  "must_answer": ["3 to 5 questions the reader will ask, in the order they will ask them; each is answered by one slide"],
  "already_knows": "what this reader already knows and must not be explained to them, one sentence",
  "success": "what the reader must believe or do at the end for the deck to have worked, one sentence",
- "kind": "decision | diagnosis | results | update | explainer"}
+ "kind": "decision | diagnosis | results | update | pitch | sales | teaching | training | occasion | explainer"}
 Rules:
 - kind "decision" when the reader must choose, approve, invest, buy, sell, fund or allocate, even if the request
   does not say "decide": a deck for an investment, credit or deal committee, a board approval, a go/no-go.
 - kind "results" for an earnings release or a period's results, unless the request itself asks for a decision.
 - Never invent a decision, an option, a budget or a figure the request does not imply. Questions, not answers: no
   numbers that are not in the request.
+- kind "pitch" raises money, "sales" wins a customer, "teaching" is a class or lesson, "training" prepares people for a job,
+  "occasion" is a wedding, a memorial, a birthday: people and moments, no questions of evidence.
 - kind "explainer": the first questions are how the subject works, part by part; how much and why it matters come after.
   "already_knows" never holds the subject itself: explaining it is what was asked.
 - The question is specific to this request and this reader, never the request reworded ("Make a deck about X" is
@@ -63,7 +67,7 @@ def from_rules(brief: str, kind_guess: str = "") -> dict:
     if decider and kind in ("explainer", "update"):
         kind = "decision"
     aud = _AUD.search(b)
-    reader = aud.group(1).strip() if aud else (decider.group(0) if decider else "")
+    reader = aud.group(1).strip() if aud else (decider.group(0) if decider else _reader_of(brief))
     val = bool(_VALUATION.search(b))
     if kind == "decision" and val:
         question = "What is the business worth against its price, how sure is that value, and what should we do?"
@@ -104,15 +108,25 @@ def read(call, brief: str, kind_guess: str = "") -> dict:
         kind = "results"                                   # the Edita rule: only the user's words make results a decision
     if base["kind"] == "decision" and kind in ("explainer", "update"):
         kind = "decision"                                  # a deciding reader (a committee) keeps the decision frame
+    if base["kind"] in _OCCASIONS and kind not in _OCCASIONS:
+        kind = base["kind"]                                # the request names the occasion: a wedding never explains itself
     must = [_clean(q, 200) for q in got.get("must_answer") or [] if str(q).strip()][:5]
     if kind == "explainer":             # "they know the water cycle, do not introduce it" on a deck asked to explain it
         got = dict(got, already_knows="")
     return {"reader": _clean(got.get("reader"), 120) or base["reader"],
             "reader_cares": _clean(got.get("reader_cares")),
-            "decision": _clean(got.get("decision")) if kind != "results" else "",
+            "decision": _clean(got.get("decision")) if kind != "results" and not _plain(kind) else "",
             "question": _clean(got.get("question")), "must_answer": must,
             "already_knows": _clean(got.get("already_knows")), "success": _clean(got.get("success")),
             "kind": kind, "valuation": base["valuation"], "source": "model"}
+
+
+_FOR = {
+    "pitch": "- They decide whether to invest: every slide earns the ask on the last one",
+    "sales": "- They decide whether to buy: every slide answers what is in it for them",
+    "teaching": "- A lesson: judge it by what the class can answer afterwards, never by a recommendation, an ask or its charts",
+    "training": "- A training session: judge it by what people can do afterwards, never by a recommendation, an ask or its charts",
+    "occasion": "- A family occasion: a story told to the people in it. Never ask it for evidence, charts, a source or a plan"}
 
 
 def block(it: dict | None) -> str:
@@ -123,7 +137,9 @@ def block(it: dict | None) -> str:
     if it.get("reader"):
         lines.append(f"- Reader: {it['reader']}" + (f". They care most about: {it['reader_cares']}"
                                                     if it.get("reader_cares") else ""))
-    if it.get("decision"):
+    if it.get("kind") in _OCCASIONS and not it.get("decision"):
+        lines.append(_FOR[it["kind"]])
+    elif it.get("decision"):
         lines.append(f"- The decision in front of them: {it['decision']}")
     else:                                   # 0.0.40: a results deck headed a panel "What it means for the decision"
         lines.append("- No decision is in front of them: the deck informs. Never write \"the decision\" on a slide; "

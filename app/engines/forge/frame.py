@@ -13,10 +13,13 @@ Kinds and their skeletons (the consulting shapes the BCG and McKinsey decks use)
   watch. A results release or an earnings deck reports; it gets no decision, options or plan unless the user asks.
 - update: the headline, results against plan, what moved them, what is next.
 - explainer: the point, the mechanism, the context, the evidence, what it means for the reader.
+- pitch, sales, teaching, training, occasion: engines/forge/occasion.py.
 """
 from __future__ import annotations
 
 import re
+
+from . import occasion as OC
 
 KINDS = {
     "decision": ["Executive summary: the answer and the decision asked for",
@@ -53,10 +56,12 @@ KINDS = {
                   "The context the reader needs",
                   "The evidence",
                   "What it means for the reader"],
+    **OC.SHAPES,
 }
 PRIORITY = {6: [2, 0, 3, 1], 5: [2, 0, 1], 4: [0, 1]}   # decision: options, situation, economics, urgency
 ORDER = {"results": [0, 1, 3, 2],                     # a short results deck: revenue, profit, cash, segments
          "explainer": [0, 2, 1],                      # a short explainer: how it works, the evidence, the context
+         **OC.SHORT,
          "valuation": [3, 2, 4, 0, 1]}                  # a short valuation deck: range, bridge, cross-check first
 _QUESTION = re.compile(r"(?i)\b(decid\w*|whether|should (?:we|the|it)|recommend\w*|choose)\b|\?")
 _DECIDE = re.compile(r"(?i)\b(decid\w*|whether|should (?:we|the|it)|options?\b|choose|choice|approve|recommend\w*|"
@@ -96,9 +101,14 @@ def unlabel(brief: str) -> str:
 
 
 def kind_of(brief: str) -> str:
+    occasion = OC.kind_of("\n".join(unlabel(x) for x in OC.head(brief).splitlines()))
     brief = unlabel(brief)
+    if occasion == "occasion":
+        return occasion
     if _RESULTS.search(brief) and not _ASK.search(brief):
         return "results"
+    if occasion:
+        return occasion
     from .intent import _DECIDERS
     if _DECIDE.search(brief) or _DECIDE_VERB.search(brief) or _DECIDERS.search(brief):
         return "decision"                                # 0.0.40: a deck for a deciding reader (a committee) too
@@ -109,25 +119,15 @@ def kind_of(brief: str) -> str:
     return "explainer"
 
 
-def _fit(skel: list[str], n: int, kind: str = "decision") -> list[str]:
-    """The skeleton for n content slides: the first and the last beats always; the middle ones merged or repeated
-    (the evidence beats split in two when there is room)."""
+def _fit(skel: list[str], n: int, kind: str = "decision", more: bool = True) -> list[str]:
+    """The skeleton for n content slides: the first and the last beats always; a short deck keeps the middle ones it needs
+    most, a longer one gets more real beats (`more`), never a beat that only fills the count ("Further evidence (a new
+    angle)" put the same proof on slide after slide). It can be shorter than n: frame_block says what the rest is for."""
     if n <= 0:
         return []
     if n >= len(skel):
-        mid = skel[1:-1]
-        extra = n - len(skel)
-        out = [skel[0]]
-        for i, b in enumerate(mid):
-            out.append(b)
-            if extra > 0 and i < len(mid) - 1:            # more slides: the evidence beats get a second slide
-                out.append(b + " (continued: a second angle with new evidence)")
-                extra -= 1
-        while extra > 0:
-            out.append("Further evidence for the recommendation (a new angle, not a repeat)" if kind == "decision"
-                       else "Further evidence (a new angle, not a repeat)")
-            extra -= 1
-        return out + [skel[-1]]
+        extra = OC.MORE.get(kind, [])[: n - len(skel)] if more else []
+        return skel[:-1] + extra + [skel[-1]]
     if n == 1:
         return [skel[0]]
     mid = skel[1:-1]
@@ -139,6 +139,7 @@ def _fit(skel: list[str], n: int, kind: str = "decision") -> list[str]:
 def frame_brief(brief: str, slides: int, intent: dict | None = None) -> dict:
     """The deck's shape. intent (engines/forge/intent.py) gives the kind, the reader, the question and the questions
     the reader will ask; without it they come from the request's words."""
+    from .brief import ceiling
     from .intent import _VALUATION
     b = unlabel(brief)
     no_cover = bool(re.search(r"(?i)\bno (?:cover|title) (?:slide|page)\b|\bwithout a cover\b", b))
@@ -149,10 +150,14 @@ def frame_brief(brief: str, slides: int, intent: dict | None = None) -> dict:
     q = next((s.strip() for s in re.split(r"(?<=[.?!])\s+", b)
               if _QUESTION.search(s) and not s.lower().startswith(("facts", "options"))), "")
     shape = "valuation" if k == "decision" and _VALUATION.search(b) and not _options(b) else k
-    return {"kind": k, "audience": it.get("reader") or (aud.group(1).strip() if aud else ""),
+    at_most, end = ceiling(brief), OC.ending(brief)
+    skel = _fit(KINDS[shape], content, shape, more=not at_most)
+    if end and len(skel) > 1:
+        skel[-1] = f"The ending the request names: {end}"
+    return {"kind": k, "audience": it.get("reader") or (aud.group(1).strip() if aud else "") or OC.reader(brief),
             "question": (it.get("question") or q)[:300], "must_answer": list(it.get("must_answer") or [])[:5],
             "decision": it.get("decision") or "", "options": _options(b), "no_cover": no_cover, "slides": slides,
-            "shape": shape, "skeleton": _fit(KINDS[shape], content, shape)}
+            "shape": shape, "skeleton": skel, "at_most": at_most}
 
 
 def frame_block(fr: dict) -> str:
@@ -168,13 +173,25 @@ def frame_block(fr: dict) -> str:
                      + " / ".join(fr["must_answer"]))
     if fr["options"]:
         lines.append("- Options to compare, each on the same measures: " + "; ".join(fr["options"]) + ".")
-    lines.append(f"- {fr['slides']} slides" + (", no cover" if fr["no_cover"] else ", starting with the cover") + ".")
-    lines.append("- Slide by slide after the cover (each is one message; its title states the takeaway with its number):")
+    up_to = "Up to " if fr.get("at_most") else ""
+    lines.append(f"- {up_to}{fr['slides']} slides" + (", no cover" if fr["no_cover"] else ", starting with the cover") + ".")
+    lines.append("- Slide by slide after the cover (each is one message" + (
+        "):" if OC.plain(fr["kind"]) else "; its title states the takeaway with its number):"))
     lines += [f"  {i}. {beat}" for i, beat in enumerate(fr["skeleton"], 1)]
-    if fr["kind"] != "decision":
+    left = fr["slides"] - (0 if fr["no_cover"] else 1) - len(fr["skeleton"])
+    if fr.get("at_most"):
+        lines.append("- The request gives no number of slides: leave out a beat the facts cannot fill. Five slides that each say "
+                     "something new beat twelve that repeat.")
+    elif left > 0:
+        lines.append(f"- The other {left} slide(s) go to the beats with the most to say: each further fact, moment or step gets "
+                     "its own slide and its own point, never one point told twice.")
+    if fr["kind"] != "decision" and fr["kind"] not in OC.KINDS:
         lines.append("- No decision, recommendation, options or plan unless the user's words ask for one: report what "
                      "the sources say. Never propose figures the sources do not state (a capital plan, a budget, a "
                      "target, a buffer).")
+    if OC.plain(fr["kind"]):
+        lines.append("- Every fact, figure and moment appears once in the deck.")
+        return "\n".join(lines)
     lines.append("- Every fact appears once in the deck; later slides add new evidence. The insight is drawn on each "
                  "exhibit (gap arrow, target line, descriptors), the so-what is stated beside it.")
     return "\n".join(lines)

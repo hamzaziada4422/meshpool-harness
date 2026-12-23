@@ -45,9 +45,9 @@ _LISTS = ("steps", "stages", "branches", "items", "rows", "points", "milestones"
 
 
 def explains(intent: dict | None) -> bool:
-    """The deck explains something and its reader decides nothing."""
+    """The deck explains something (a lesson does too) and its reader decides nothing."""
     it = intent or {}
-    return it.get("kind") == "explainer" and not str(it.get("decision") or "").strip()
+    return it.get("kind") in ("explainer", "teaching") and not str(it.get("decision") or "").strip()
 
 
 def _request(brief: str) -> str:

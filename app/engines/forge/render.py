@@ -5193,7 +5193,8 @@ def _closing_rows(ctx, s, sl, n, steps, ww_of) -> bool:
     full = any(u["bullets"] for u in units)
     if full and not all(u["bullets"] for u in units):       # what some steps say stands under their own action (a_closing): as
         return False                                         # a column it left three of four fields blank under its heading
-    top = BODY_Y + (0.36 if full else 0)                     # the same column heads as the page of three or more steps
+    headed = full and not s.get("recalls")                   # a closing that recalls is no list of steps: no "Next step" over it
+    top = BODY_Y + (0.36 if headed else 0)                   # the same column heads as the page of three or more steps
     plan = PT.step_rows_plan(units, RIGHT - LEFT, bottom - top, side=False)
     if plan and not full and plan["rh"] > SP.HOLLOW_MIN:
         plan = None
@@ -5226,7 +5227,7 @@ def _closing_rows(ctx, s, sl, n, steps, ww_of) -> bool:
         return False
     if notes:
         ctx.notes_top = FOOT_RULE_Y - 0.03 - _notes_h(notes)
-    if full:
+    if headed:
         who, when = (any(st.get(k) for st in steps) for k in ("owner", "timing"))
         heads = [(LEFT, plan["lw"], "Next step"), (LEFT + plan["lw"] + 0.3, plan["tw"], "What it involves")]
         if plan["ow"] and all(u["foot"] for u in units):
@@ -5298,11 +5299,13 @@ def a_closing(ctx, s, sl, n):
     hz = T["head"]                                           # every head on one line: "Owner and timing" wrapped
     while hz > 11 and any(_need_w(t, hz, True) > w - 0.04 for x, w, t in heads):   # up into the section number
         hz -= 1                                              # "04" (Daniel, round 2)
-    for x, w, t in heads:
+    headed = not s.get("recalls") or bool(s.get("columns"))  # things to remember, thanks or questions are no list of steps
+    for x, w, t in heads if headed else []:
         _write(_box(sl, x, y0, w, 0.3, f"role_subtitle_Head{len(t)}", MSO_ANCHOR.BOTTOM),
                [{"text": t, "size": hz, "bold": True, "numbers": False}])
-    _rule(sl, LEFT, y0 + 0.36, RIGHT - LEFT, TC.ACCENT_1, 0.75, "HeadRule")
-    top, bottom = y0 + 0.46, FOOT_RULE_Y - 0.1
+    if headed:
+        _rule(sl, LEFT, y0 + 0.36, RIGHT - LEFT, TC.ACCENT_1, 0.75, "HeadRule")
+    top, bottom = y0 + (0.46 if headed else 0.1), FOOT_RULE_Y - 0.1
     notes = s.get("footnotes") or []
     if notes:
         notes_h = _notes_h(notes)
