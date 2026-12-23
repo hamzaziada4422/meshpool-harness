@@ -5504,12 +5504,13 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self._stuck_model = ""                       # MH_ESCALATE_MODEL's pick for the rest of one turn
         self._flake_seen, self._flake_n = set(), 0   # agent/flaky.py: failure signatures seen, re-runs done this turn
         self._tidy_before, self._tidy_t0 = None, time.time()   # agent/tidy.py: what the user's folder held at the start
+        self._tidy_start = None
+        self.working_files = {}                      # what this turn's tidy folded, for the row under the cards
         if getattr(self, "profile", "") == "work":
             try:
                 from meshpool_harness.agent import tidy as TD
                 if TD.enabled():
-                    self._tidy_before = TD.snapshot(self.root)
-                    TD.begin(self, self._tidy_before, self._tidy_t0)
+                    TD.begin(self)
             except Exception as _e:  # noqa: BLE001 - tidying never stops a turn
                 swallowed(_e, "agent.core.tidy_snapshot")
 
@@ -6916,31 +6917,35 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 "again until the job finishes; the file lands in the user's folder by itself.")
 
     def _tidy_outputs(self) -> None:
-        """Work chats: the working files this turn left in the user's folder (helper scripts it ran, and what a heap of
-        them dumped on the way to the result) are moved to .meshpool/work/<stamp>/ and the chat says so
-        (agent/tidy.py; the Ferrari deck chat left about 70 such files and no deck)."""
-        self._tidy_before = None
+        """Work chats: tell the steps on the way to this turn's result from the result (agent/tidy.py). They stay where they
+        are, in one row under the cards; more than TD.HEAP of them are put away in .meshpool/work/<stamp>/ and the chat
+        says so (the Ferrari deck chat left about 70 such files and no deck)."""
+        start, before = getattr(self, "_tidy_start", None), self._tidy_before
+        self._tidy_start = self._tidy_before = None
+        if start is None:
+            return
         try:
             from meshpool_harness.agent import tidy as TD
-            turn = TD.end(self)
-            if turn is None:                               # another chat is still at work here: it tidies for both
-                return
-            before, texts, t0, steps = turn
-            TD.hide_sidecars(self.root, before, t0)
-            files = TD.strays(self.root, before, texts, t0, steps)
-            if files:
-                other = TD.built_for_others(str(getattr(getattr(self, "mcp", None), "chat", "") or ""), t0)
-                files = [f for f in files if os.path.realpath(f) not in other]
-            folder, moved = TD.put_away(self.root, files)
+            alone, last = TD.end(self)
+            if last:
+                TD.hide_sidecars(self.root, *start)
+            made = TD.made(self.root, before, self._tidy_t0) if before is not None else []
+            files, stamp, moved = TD.on_the_way(self.root, before, self._tidy_t0, WST.of(self), made), "", []
+            if alone and len(files) > TD.HEAP:
+                stamp, moved = TD.put_away(self.root, files)
+            self.working_files = {"files": files, "moved": moved, "away": stamp if moved else "",
+                                  "made": made if alone else []}
             if not moved:
                 return
-            gone = {str(a) for a, _ in moved} | {str(a.resolve()) for a, _ in moved if a.parent.exists()}
+            cp = getattr(self, "checkpoint", None)
+            if cp is not None:
+                cp.note_away(stamp)
+            gone = {str(Path(self.root) / f) for f in moved}
             for attr in ("turn_files", "turn_new"):
                 cur = getattr(self.ws, attr, None)
                 if cur:
-                    setattr(self.ws, attr, {f for f in cur if str(f) not in gone
-                                            and str(Path(self.root) / f) not in gone})
-            self.emit({"type": "status", "text": TD.note(self.root, folder, moved)})
+                    setattr(self.ws, attr, {f for f in cur if str(Path(self.root) / f) not in gone})
+            self.emit({"type": "status", "text": TD.note(stamp, moved), "put_away": stamp})
         except Exception as _e:  # noqa: BLE001 - tidying never breaks a turn
             swallowed(_e, "agent.core._tidy_outputs")
 

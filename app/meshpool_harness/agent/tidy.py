@@ -1,17 +1,18 @@
-"""Working files leave the user's folder at the end of a turn; everything else stays (work chats).
+"""What a turn left in the user's folder (work chats): which files are steps on the way, and a big heap of them put away.
 
 Owner, Dec 2026 (Ferrari / Pirelli deck): asked for one PowerPoint, the chat folder ended with about 70 files - 60
 diagnosis scripts, JSON batches, a CSV per sheet, three working copies of the workbook, a name map - and no deck. The
-prompt already said "scratch files go in $TMPDIR"; a model under pressure ignores a sentence.
+prompt already said "scratch files go in $TMPDIR"; a model under pressure ignores a sentence. The first two answers
+moved what looked like scratch, and moved finished files with it.
 
-At the end of every turn, the new files the app knows are working material are moved to
-<folder>/.meshpool/work/<stamp>/ (strays, put_away). What it knows comes from what the turn wrote and ran
-(agent/worksteps.py), never from guessing which kinds of file the request meant. Nothing is deleted, the user's own
-files and the files that were there before the turn are never touched, and the chat says what was moved and where.
+The rule now: every file stays where it was made. The steps on the way (agent/worksteps.py) are folded into one row under
+the turn's cards. Only when a turn leaves more than HEAP of them do those move, to <folder>/.meshpool/work/<stamp>/
+(put_away); the row says so, and "Put back" returns each to its place (put_back). The files that were there before the
+turn are never touched, and nothing is deleted.
 """
 from __future__ import annotations
 
-import json
+import contextlib
 import os
 import re
 import threading
@@ -20,9 +21,10 @@ import weakref
 from pathlib import Path
 
 from meshpool_harness.agent import worksteps as WS
-from meshpool_harness.core.swallowed import swallowed
 
 WORK_DIR = (".meshpool", "work")
+STAMP = re.compile(r"\d{8}-\d{6}(?:-\d+)?")
+HEAP = 10                       # a turn that leaves more steps on the way than this gets its folder tidied
 
 _SKIP_DIRS = {".git", "node_modules", "__pycache__", ".pytest_cache", ".meshpool", ".venv", "venv", "meshpool outputs"}
 
@@ -48,7 +50,7 @@ _KINDS = (
     ((".png", ".jpg", ".jpeg", ".svg"), r"\b(?:images?|pictures?|png|jpe?g|svg|charts?|graphs?|logos?|icons?|"
                                         r"diagrams?|infographics?|illustrations?|photos?)\b"),
     ((".py", ".sh", ".bash", ".zsh", ".ps1", ".bat", ".cmd", ".js", ".mjs", ".cjs", ".ts", ".vbs", ".bas", ".r",
-      ".sql"), r"\b(?:scripts?|python|(?<!qr )code|macros?|vba|programs?|bash|powershell|javascript|sql|automat(?:e|es|ing))\b"),
+      ".sql"), r"\b(?:scripts?|python|code|macros?|vba|programs?|bash|powershell|javascript|sql)\b"),
     ((".log",), r"\blogs?\b"),
 )
 # The same kinds asked for in Arabic (meshpool's users write in Arabic as often as in English).
@@ -57,15 +59,13 @@ _KINDS += (
     ((".xlsx", ".xlsm", ".xls", ".ods"), r"إكسل|اكسل|إكسيل|جدول بيانات|ملف بيانات|نموذج مالي|مصنف"),
     ((".docx", ".doc", ".odt", ".pdf"), r"وورد|مستند|تقرير|مذكرة|خطاب|رسالة|عقد"),
     ((".pdf",), r"بي دي إف|بي دي اف"),
-    ((".png", ".jpg", ".jpeg", ".svg"), r"صورة|صور|شعار|أيقونة"),
-    ((".py", ".sh", ".bat", ".js", ".ts", ".sql"), r"سكربت|سكريبت|كود|برنامج|بايثون|ماكرو|أتمت"),
 )
 _NAMED = re.compile(r"(?<![\w.()-])[.()-]*\w[\w .()&-]*?\.([A-Za-z0-9]{1,5})\b")
 _FILE_WORD = re.compile(r"(?<![\w.()-])[.()-]*\w[\w.()-]*\.[A-Za-z0-9]{1,5}\b")
 
 
 def enabled() -> bool:
-    # 0 stops the end-of-turn tidy that moves helper scripts and scratch files out of the user's folder
+    # 0 stops the end-of-turn tidy that folds working files into one row and puts away a big heap of them
     return os.environ.get("MH_TIDY_OUTPUTS", "1") != "0"
 
 
@@ -86,84 +86,37 @@ def snapshot(root, cap: int = 20000) -> set[str] | None:
     return out
 
 
-# Chats at work in one folder at the same time, by folder: they tidy it together, when the last of them ends its turn.
-# Each on its own, the chat that ended first moved away what the other had just made, a finished deck included
-# (testkit/all_tools.py, six chats in one folder, 0.0.52).
-_TOGETHER: dict[str, dict] = {}
+# Chats in the middle of a turn. Two of them in one folder never move files there: the chat that ended first once moved
+# away what the other had just made, a finished deck included (testkit/all_tools.py, six chats in one folder, 0.0.52).
+_AT_WORK: weakref.WeakSet = weakref.WeakSet()
 _LOCK = threading.Lock()
 
 
-def _said(agent) -> list[str]:
-    return list(getattr(agent, "_user_said", None) or []) or [getattr(agent, "_asked_text", "") or ""]
+def _overlap(a, b) -> bool:
+    """Is one of these folders the other one, or inside it?"""
+    a, b = (os.path.realpath(str(x)) + os.sep for x in (a, b))
+    return a.startswith(b) or b.startswith(a)
 
 
-def _gather(g: dict, agent) -> None:
-    g["texts"] += _said(agent)
-    g["steps"].add(WS.of(agent))
-
-
-def _drop_ended(g: dict, but=None) -> None:
-    """A turn that ended without end() is not waited for."""
-    for i, ref in list(g["at_work"].items()):
-        a = ref()
-        if a is None or a is but or not getattr(a, "_in_turn", False):
-            if a is not None:
-                _gather(g, a)
-            g["leave"] = g["leave"] or a is None           # what it was asked for is not known
-            del g["at_work"][i]
-
-
-def begin(agent, before: set[str] | None, t0: float) -> None:
-    """A chat starts a turn in its folder, which held these files."""
-    key = os.path.realpath(str(agent.root))
-    agent._work_steps = WS.Steps()
+def begin(agent) -> None:
+    """A chat starts a turn: remember what its folder holds, and who else is at work there."""
+    agent._tidy_before, agent._tidy_t0 = agent._tidy_start = snapshot(agent.root), time.time()
+    agent._work_steps, agent._tidy_alone = WS.Steps(), True
     with _LOCK:
-        for k in list(_TOGETHER):
-            _drop_ended(_TOGETHER[k], agent)
-            if not _TOGETHER[k]["at_work"]:
-                del _TOGETHER[k]
-        g = _TOGETHER.setdefault(key, {"before": before, "t0": t0, "texts": [], "steps": WS.Steps(), "at_work": {},
-                                        "leave": before is None})
-        g["at_work"][id(agent)] = weakref.ref(agent)
-        for k, other in _TOGETHER.items():                 # a chat in a folder inside this one, or around it
-            if k != key and ((k + os.sep).startswith(key + os.sep) or (key + os.sep).startswith(k + os.sep)):
-                g["leave"] = other["leave"] = True
+        for other in [o for o in _AT_WORK if o is not agent and getattr(o, "_in_turn", False)]:
+            if _overlap(agent.root, other.root):
+                agent._tidy_alone = other._tidy_alone = False
+                if os.path.realpath(str(agent.root)) == os.path.realpath(str(other.root)):
+                    agent._tidy_start = other._tidy_start      # the last to end hides the check files of both
+        _AT_WORK.add(agent)
 
 
-def end(agent) -> tuple[set[str], list[str], float, WS.Steps] | None:
-    """The chat's turn ends: (files there before, what the user asked for, since when, what was written and ran) for the
-    tidy, over every chat that was at work in the folder meanwhile. None while another still is, or when the files cannot be told apart."""
-    key = os.path.realpath(str(agent.root))
+def end(agent) -> tuple[bool, bool]:
+    """The chat's turn ends: (was it alone in its folder all the time, is nobody else at work there now)."""
     with _LOCK:
-        g = _TOGETHER.get(key)
-        if g is None or g["at_work"].pop(id(agent), None) is None:
-            return None
-        _gather(g, agent)
-        _drop_ended(g)
-        if g["at_work"]:
-            return None
-        del _TOGETHER[key]
-        return None if g["leave"] else (g["before"], g["texts"], g["t0"], g["steps"])
-
-
-def built_for_others(scope: str, since: float) -> set[str]:
-    """Files that office builds of other chats put in place since then: a build goes on after its chat's turn, and its
-    deck can arrive in the middle of another chat's."""
-    out: set[str] = set()
-    try:
-        from meshpool_harness import config as C
-        for f in (*C.runs_dir().glob("sessions/*/office-jobs/*/job.json"), *C.runs_dir().glob("office-jobs/*/*/job.json")):
-            try:
-                if f.stat().st_mtime < since - 2:
-                    continue
-                r = json.loads(f.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            if r.get("scope") != scope:
-                out.update(os.path.realpath(p) for p in r.get("delivered") or [])
-    except Exception as e:  # noqa: BLE001 - no records: nothing to leave out
-        swallowed(e, "agent.tidy.built_for_others")
-    return out
+        _AT_WORK.discard(agent)
+        busy = any(getattr(o, "_in_turn", False) and _overlap(agent.root, o.root) for o in _AT_WORK)
+    return bool(getattr(agent, "_tidy_alone", False)), not busy
 
 
 def _typed(text) -> str:
@@ -201,26 +154,34 @@ def asked(texts, existing=()) -> tuple[set[str], set[str]]:
 _PICTURE = r"\b(?:images?|pictures?|png|jpe?g|svg|photos?|logos?|icons?|illustrations?)\b|صورة|صور|شعار|أيقونة"
 
 
-def strays(root, before: set[str] | None, texts, since: float = 0.0, steps: WS.Steps | None = None) -> list[Path]:
-    """The files this turn created under root that the app knows are working material (see the module note)."""
+def made(root, before: set[str], since: float) -> list[str]:
+    """The files this turn made under root, as paths in it."""
+    out, root = [], Path(root)
+    for rel in sorted((snapshot(root, cap=40000) or set()) - before):
+        if Path(rel).name.startswith(("~$", ".~lock")):
+            continue
+        try:
+            if not since or (root / rel).stat().st_mtime >= since - 2:         # older: put there by someone else
+                out.append(rel.replace(os.sep, "/"))
+        except OSError:
+            continue
+    return out
+
+
+def on_the_way(root, before: set[str] | None, since: float = 0.0, steps: WS.Steps | None = None, new=None) -> list[str]:
+    """The files this turn made (`new`) that were steps on the way to its result, as paths in root."""
     if before is None:
         return []
     root = Path(root)
-    exts, names = asked(texts, before)
-    new = []
-    for rel in sorted((snapshot(root, cap=40000) or set()) - before):
-        p = root / rel
-        if p.name.startswith(("~$", ".~lock")):
-            continue
-        try:
-            if since and p.stat().st_mtime < since - 2:
-                continue                                       # older than the turn: put there by someone else
-        except OSError:
-            continue
-        new.append(rel)
-    spoken = asked([steps.reply], before)[0] if steps else set()
-    out = WS.scratch(root, before, new, steps, exts, names, [_typed(t) for t in texts or ()], spoken)
-    return [root / rel for rel in new if rel in out]
+    changed = [rel for rel in before if since and _touched(root / rel, since)]
+    return sorted(WS.folded(root, before, made(root, before, since) if new is None else new, steps, changed))
+
+
+def _touched(p: Path, since: float) -> bool:
+    try:
+        return p.stat().st_mtime >= since
+    except OSError:
+        return False
 
 
 _SIDECAR = re.compile(r"^(?P<stem>.+)\.(?:brief|provenance|recompute|storyline|facts|qa|slides)\.json(?:\.sig)?$", re.I)
@@ -236,14 +197,12 @@ def hide_sidecars(root, before: set[str] | None, since: float = 0.0) -> list[tup
         return []
     root = Path(root)
     moved = []
-    for rel in sorted((snapshot(root, cap=40000) or set()) - before):
+    for rel in made(root, before, since):
         p = root / rel
         m = _SIDECAR.match(p.name)
         if not m or not any((p.parent / (m["stem"] + e)).exists() for e in _DELIVERABLE):
             continue
         try:
-            if since and p.stat().st_mtime < since - 2:
-                continue
             dest = p.parent / ".meshpool" / "sidecars" / p.name
             dest.parent.mkdir(parents=True, exist_ok=True)
             os.replace(p, dest)
@@ -253,55 +212,60 @@ def hide_sidecars(root, before: set[str] | None, since: float = 0.0) -> list[tup
     return moved
 
 
-def put_away(root, files, stamp: str | None = None) -> tuple[Path | None, list[tuple[Path, Path]]]:
-    """Move these files under <root>/.meshpool/work/<stamp>/, keeping their relative paths, then remove the folders the
-    move left empty (only ones that are now empty). Returns (the folder, [(from, to)])."""
+def put_away(root, files) -> tuple[str, list[str]]:
+    """Move these files (paths in root) to <root>/.meshpool/work/<stamp>/, each at its own path there, and remove the
+    folders this leaves empty. Returns (stamp, what moved)."""
     root = Path(root)
-    if not files:
-        return None, []
-    stamp = stamp or time.strftime("%Y%m%d-%H%M%S")
-    dest_root = root.joinpath(*WORK_DIR, stamp)
-    moved = []
-    dirs = set()
-    for f in files:
+    first = time.strftime("%Y%m%d-%H%M%S")
+    for i in range(1, 1000):
+        stamp = first if i == 1 else f"{first}-{i}"
         try:
-            rel = Path(f).resolve().relative_to(root.resolve())
-        except (ValueError, OSError):
+            root.joinpath(*WORK_DIR, stamp).mkdir(parents=True)
+            break
+        except FileExistsError:
             continue
-        dest = dest_root / rel
+    moved = _move(root, root.joinpath(*WORK_DIR, stamp), files)
+    if not moved:
+        root.joinpath(*WORK_DIR, stamp).rmdir()
+    return stamp, moved
+
+
+def away(root, stamp: str) -> set[str]:
+    """The files put_away moved there that are still there, by the paths they had in root."""
+    d = Path(root).joinpath(*WORK_DIR, stamp)
+    return {p.relative_to(d).as_posix() for p in d.rglob("*") if p.is_file() or p.is_symlink()} if STAMP.fullmatch(stamp) else set()
+
+
+def put_back(root, stamp: str) -> tuple[list[str], list[str]]:
+    """Return every file of put_away to its place: (what came back, what stays because another file has its name now)."""
+    files = sorted(away(root, stamp))
+    here = Path(root).joinpath(*WORK_DIR, stamp)
+    back = _move(here, Path(root), files)
+    if files:
+        with contextlib.suppress(OSError):                     # some are still in it
+            here.rmdir()
+    return back, [f for f in files if f not in back]
+
+
+def _move(start: Path, to: Path, files) -> list[str]:
+    """Move these files from one folder to the other, never over a file that is there, and remove the folders left empty."""
+    moved = []
+    for rel in files:
         try:
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            os.replace(f, dest)
+            if os.path.lexists(to / rel):
+                continue
+            (to / rel).parent.mkdir(parents=True, exist_ok=True)
+            os.replace(start / rel, to / rel)
+            moved.append(rel)
         except OSError:
             continue                                           # open in another program (Windows): left where it is
-        moved.append((Path(f), dest))
-        dirs.update(Path(f).parents)
-    for d in sorted(dirs, key=lambda x: -len(x.parts)):
-        try:
-            if d.resolve() != root.resolve() and root.resolve() in d.resolve().parents and not any(d.iterdir()):
-                d.rmdir()
-        except OSError:
-            pass
-    return dest_root, moved
+    for d in sorted({d for rel in moved for d in Path(rel).parents if d.name}, key=lambda x: -len(x.parts)):
+        with contextlib.suppress(OSError):                     # not empty
+            (start / d).rmdir()
+    return moved
 
 
-def put_away_since(root, since: float) -> set[str]:
-    """The names of the working files moved away in this folder since then."""
-    out: set[str] = set()
-    try:
-        for d in Path(root).joinpath(*WORK_DIR).iterdir():
-            if d.is_dir() and d.stat().st_ctime >= since - 1:
-                out.update(p.name for p in d.rglob("*") if p.is_file())
-    except OSError:
-        pass
-    return out
-
-
-def note(root, folder: Path | None, moved) -> str:
-    if not moved:
-        return ""
-    root = Path(root)
-    names = [os.path.relpath(a, root) for a, _ in moved]
-    shown = ", ".join(names[:6]) + (f" and {len(names) - 6} more" if len(names) > 6 else "")
-    where = os.path.relpath(folder, root) if folder else ".meshpool/work"
-    return f"Working files from this turn ({shown}) moved to {where} in this folder."
+def note(stamp: str, moved: list[str]) -> str:
+    """What the chat and the model are told about put_away."""
+    shown = ", ".join(moved[:6]) + (f" and {len(moved) - 6} more" if len(moved) > 6 else "")
+    return f"{len(moved)} working files were put away in {'/'.join(WORK_DIR)}/{stamp}: {shown}."

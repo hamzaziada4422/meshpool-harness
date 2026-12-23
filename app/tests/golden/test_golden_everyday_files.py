@@ -1,7 +1,8 @@
 """Whatever a chat makes for the person stays where they can see it and gets a card (swarm brief, B1 and B2). The real
 chat loop with a scripted model: what is left in the folder, and what the "files" event says.
 
-A file is moved to .meshpool/work only when the app knows it is scratch. A multi-file result gets one card for its
+Everything stays where it was made. The steps on the way are folded into one row (the event's "working"), and only a big
+heap of them moves to .meshpool/work, with a way back. A multi-file result gets one card for its
 folder: a row of the "files" event that lists its files as {"files": [paths relative to the chat's folder], "main": ...}.
 """
 import json
@@ -46,8 +47,22 @@ def seen(out) -> set:
     return {p.relative_to(out.proj).as_posix() for p in out.files()}
 
 
+def working(out) -> dict:
+    """The row under the cards: {"files": the steps on the way, "put": those that were put away, "away": where}."""
+    return next((e["working"] for e in reversed(out.s.events) if e.get("type") == "files" and e.get("working")), {"files": [], "put": [], "away": ""})
+
+
+def nothing_lost(out):
+    """Every file the turn made is on a card or in the row, and is there."""
+    w = working(out)
+    assert seen(out) - covered(out) - set(w["files"]) - {"model.xlsx", "Pirelli and Ferrari Model.xlsx"} == set(), transcript(out)
+    for f in w["files"]:
+        assert (out.proj / (f".meshpool/work/{w['away']}/{f}" if f in w["put"] else f)).is_file(), f
+
+
 def gets(out, *names):
     """Every one of these is in the folder and has a card, and the app does not say it is missing."""
+    nothing_lost(out)
     want = set(names)
     lost, quiet = want - seen(out), want - covered(out)
     said = [m for e in out.s.events if e.get("type") == "files" for m in (e.get("missing") or []) + (e.get("broken") or [])]
@@ -117,11 +132,12 @@ def test_a_website_is_one_folder_card_with_its_main_page(proj, model):
     assert str(folder[0].get("main") or "").endswith("index.html"), folder
 
 
-def test_the_file_a_helper_script_made_stays_and_the_script_goes(proj, model):
+def test_the_file_a_helper_script_made_has_the_card_and_the_script_is_in_the_row(proj, model):
     steps = [run(f"cat > build_book.py <<'PY'\n{OFFICE}PY"), run("python3 build_book.py Budget.xlsx"), Say("Done.")]
     out = cowork(proj, model(*steps), "Make me a budget workbook")
     gets(out, "Budget.xlsx")
-    assert seen(out) == {"Budget.xlsx"} and covered(out) == {"Budget.xlsx"}
+    assert covered(out) == {"Budget.xlsx"} and seen(out) == {"Budget.xlsx", "build_book.py"}
+    assert working(out) == {"files": ["build_book.py"], "away": "", "put": []}
 
 
 def script(name, body):
@@ -149,7 +165,7 @@ def test_every_letter_stays_after_a_heap_of_helpers(proj, model):
     steps.append(script("b.py", f"{OFFICE}for n in {names}: zipfile.ZipFile(n,'w').writestr('[Content_Types].xml','<Types/>')"))
     out = cowork(proj, model(*steps, Say("All three letters are ready, for example Acme.docx.")), "Write a separate letter for each client on my list")
     gets(out, *names)
-    assert seen(out) == set(names)
+    assert covered(out) == set(names) and seen(out) == set(names) and len(working(out)["put"]) == 13
 
 
 def save(name):
@@ -164,7 +180,7 @@ def test_a_second_thing_asked_for_stays_after_a_heap_of_helpers(proj, model, ask
     steps = [script(f"s{i}.py", f"open('d{i}.csv', 'w').write('a,b')") for i in range(6)]
     out = cowork(proj, model(*steps, script("side.py", save(side)), script("b.py", save("Tea.pptx")), Say(reply)), ask)
     gets(out, "Tea.pptx", side)
-    assert seen(out) == {"Tea.pptx", side}
+    assert covered(out) == {"Tea.pptx", side} == seen(out)
 
 
 def test_a_heap_run_with_the_full_path_of_python_ends_tidy(proj, model):
@@ -178,23 +194,98 @@ def test_a_deck_in_a_new_folder_has_its_own_card(proj, model):
     make = script("tea_deck/build_deck.py", f"{OFFICE}zipfile.ZipFile('Tea.pptx','w').writestr('[Content_Types].xml','<Types/>')")
     out = cowork(proj, model(run("mkdir tea_deck"), make, Say("The deck is ready: Tea.pptx.")), "Make a small deck about tea")
     assert [(r["path"], r.get("files")) for r in rows(out)] == [("tea_deck/Tea.pptx", None)], rows(out)
-    assert seen(out) == {"tea_deck/Tea.pptx"}
+    assert working(out)["files"] == ["tea_deck/build_deck.py"] and "tea_deck/build_deck.py" in seen(out)
 
 
-def test_the_ferrari_chat_still_ends_tidy(proj, model):
-    """One PowerPoint asked for: about 70 scripts, JSON batches, CSV dumps and working copies on the way to it."""
+FERRARI = ("Make a sell-side or M&A presentation (PowerPoint) about this model: whether Ferrari should acquire Pirelli "
+           "or not and if there are other alternative options. Use CI capital colors")
+
+
+def ferrari(proj, model, inline=False, reply="The deck is ready: Ferrari Pirelli.pptx."):
+    """One PowerPoint asked for: about 70 scripts, JSON batches, CSV dumps and working copies on the way to it. `inline`: the
+    same with code piped into Python, which leaves no script behind."""
     (proj / "Pirelli and Ferrari Model.xlsx").write_bytes(b"the user's own")
     steps = []
     for i in range(12):
         body = (f"import json\njson.dump([{i}], open('ops{i}.json', 'w'))\njson.dump({{}}, open('names{i}.json', 'w'))\n"
                 f"open('dump{i}.csv', 'w').write('a,b')\nopen('run{i}.log', 'w').write('ok')\n")
-        steps.append(run(f"cat > diag_{i}.py <<'PY'\n{body}PY\npython3 diag_{i}.py"))
-    steps.append(run(f"cat > sweep.py <<'PY'\n{OFFICE}PY\npython3 sweep.py sweep1.xlsx sweep2_sweep.xlsx model_copy.xlsx"))
+        steps.append(run(f"python3 - <<'PY'\n{body}PY" if inline else f"cat > diag_{i}.py <<'PY'\n{body}PY\npython3 diag_{i}.py"))
+    steps.append(run(f"cat > sweep.py <<'PY'\n{OFFICE}PY\npython3 sweep.py sweep1.xlsx"))
     steps.append(run(f"cat > build_deck.py <<'PY'\n{OFFICE}PY\npython3 build_deck.py 'Ferrari Pirelli.pptx'"))
-    ask = ("Make a sell-side or M&A presentation (PowerPoint) about this model: whether Ferrari should acquire Pirelli "
-           "or not and if there are other alternative options. Use CI capital colors")
-    out = cowork(proj, model(*steps, Say("The deck is ready: Ferrari Pirelli.pptx.")), ask)
-    assert covered(out) == {"Ferrari Pirelli.pptx"}, transcript(out)
-    assert seen(out) == {"Ferrari Pirelli.pptx", "Pirelli and Ferrari Model.xlsx"}
-    kept = [p for p in (proj / ".meshpool").rglob("*") if p.is_file()]
-    assert len(kept) >= 60, json.dumps([p.name for p in kept])                # moved, never deleted
+    return cowork(proj, model(*steps, Say(reply)), FERRARI)
+
+
+@pytest.mark.parametrize("reply", ["The deck is ready: Ferrari Pirelli.pptx.", "The deck is ready. It advises against the deal."])
+@pytest.mark.parametrize("inline", [False, True])
+def test_the_ferrari_chat_still_ends_tidy(proj, model, inline, reply):
+    out = ferrari(proj, model, inline, reply)
+    # a workbook is never put away on a guess: the copy has a card
+    assert covered(out) == {"Ferrari Pirelli.pptx", "sweep1.xlsx"}, transcript(out)
+    assert seen(out) == covered(out) | {"Pirelli and Ferrari Model.xlsx"}
+    w = working(out)
+    assert len(w["files"]) == len(w["put"]) == (50 if inline else 62)
+    nothing_lost(out)
+    said = [e for e in out.s.events if e.get("put_away")]
+    assert len(said) == 1 and said[0]["text"].startswith(f"{len(w['put'])} working files were put away in .meshpool/work/{w['away']}: ")
+
+
+def test_put_back_returns_every_working_file_to_its_place_after_a_restart_too(proj, model):
+    out = ferrari(proj, model)
+    w = working(out)
+    from meshpool_harness.ui import agent_api as A
+    s = A.Session(resume_id=out.s.id)                         # the app was closed and opened again
+    s.put_back(w["away"])
+    assert {p.name for p in proj.rglob("*") if p.is_file() and ".meshpool" not in p.parts} >= set(w["put"])
+    assert not (proj / ".meshpool" / "work" / w["away"]).exists()
+    ev = [e for e in s.events if e.get("type") == "put_back"][-1]
+    assert (ev["away"], sorted(ev["back"]), ev["stay"]) == (w["away"], w["put"], [])
+
+
+@pytest.mark.parametrize("state", ["put away", "put back"])
+def test_undo_takes_the_turn_back_in_both_states(proj, model, state):
+    out = ferrari(proj, model)
+    if state == "put back":
+        out.s.put_back(working(out)["away"])
+    plan = out.s.cp.revert_to_before(1, dry=True)
+    assert {"diag_0.py", "Ferrari Pirelli.pptx"} <= {str(p) for p in plan["delete"]}, plan
+    assert seen(out) >= {"Ferrari Pirelli.pptx"}                                         # asking changed nothing
+    out.s.revert(1)
+    assert seen(out) == {"Pirelli and Ferrari Model.xlsx"}
+    assert not [p for p in (proj / ".meshpool" / "work").rglob("*") if p.is_file()]
+
+
+def test_ten_working_files_or_fewer_stay_where_they_are(proj, model):
+    steps = [script(f"s{i}.py", f"open('d{i}.csv', 'w').write('a,b')") for i in range(3)]
+    out = cowork(proj, model(*steps, script("mk.py", "import json; json.dump({}, open('m.json','w'))"),
+                             script("b.py", f"open('m.json').read()\n{save('Deal.pptx')}"), Say("The deck is ready: Deal.pptx.")), "Make a deck")
+    w = working(out)
+    assert w["put"] == [] and w["away"] == "" and not (proj / ".meshpool" / "work").exists()
+    assert set(w["files"]) <= seen(out) and {"s0.py", "mk.py", "m.json", "b.py"} <= set(w["files"])
+
+
+def test_sixty_certificates_are_all_counted(proj, model):
+    body = f"{OFFICE}for i in range(1,61): zipfile.ZipFile(f'Certificate {{i:02d}}.docx','w').writestr('[Content_Types].xml','<Types/>')"
+    out = cowork(proj, model(script("b.py", body), Say("All 60 certificates are ready, one per student.")), "Make a certificate for each student")
+    gets(out, *[f"Certificate {i:02d}.docx" for i in range(1, 61)])
+
+
+@pytest.mark.parametrize("ask, name, makes, reply", [
+    ("Build me an expense tracker", "tracker.py", "Expenses.xlsx", "Your expense tracker is ready. It asks for each expense and saves everything in Expenses.xlsx."),
+    ("Build an invoice template that asks me for the client's name", "invoice.py", "Invoice.docx", "The template is ready. Invoice.docx shows the result for Acme."),
+    ("اعمل اختبار لطلابي يحفظ درجاتهم", "quiz.py", "Scores.xlsx", "الاختبار جاهز، والدرجات في Scores.xlsx."),
+])
+def test_a_program_that_waits_for_a_person_has_a_card(proj, model, ask, name, makes, reply):
+    step = run(f"cat > {name} <<'PY'\nn=input('Name? ')\n{save(makes)}\nPY\nprintf 'Lunch\\n' | python3 {name}")
+    gets(cowork(proj, model(step, Say(reply)), ask), name, makes)
+
+
+@pytest.mark.parametrize("ask, names, reply", [
+    ("Make a deck and the transcripts of the three interviews", ["interview1.txt", "interview2.txt", "interview3.txt"], "Main.docx is ready, and the three transcripts are next to it."),
+    ("Write a report and split the email list for Mailchimp", ["part1.csv", "part2.csv", "part3.csv", "part4.csv"], "Main.docx is ready, and the email list is in four parts."),
+    ("Make a report and the import files for Shopify", ["products_1.csv", "products_2.csv"], "Main.docx is ready. The import files go into Shopify."),
+    ("اعمل تقرير وقسم القائمة على دفعات", ["batch1.csv", "batch2.csv", "batch3.csv"], "التقرير جاهز في Main.docx، والقائمة مقسمة على ثلاث دفعات."),
+])
+def test_the_parts_of_a_list_have_cards_after_a_heap_of_helpers(proj, model, ask, names, reply):
+    steps = [script(f"s{i}.py", f"open('d{i}.csv', 'w').write('a,b')") for i in range(6)]
+    side = script("side.py", "\n".join(f"open('{n}','w').write('x')" for n in names))
+    gets(cowork(proj, model(*steps, side, script("b.py", save("Main.docx")), Say(reply)), ask), "Main.docx", *names)

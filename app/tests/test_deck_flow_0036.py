@@ -248,48 +248,22 @@ def test_merge_replace_swaps_one_slide_in_place(tmp_path):
     assert _texts(tmp_path / "o.pptx") == ["one", "TWO", "three"]
 
 
-# ---------- 6. only the deliverable stays in the project folder ---------------------------------------------------------
-class _CP:
-    def __init__(self, root, added):
-        self.root = str(root)
-        self._added = added
-
-    def turns(self):
-        return [{"done": False, "changed": [{"path": p, "status": "added"} for p in self._added]}]
-
-
-def test_intermediate_files_are_moved_out_of_the_project(tmp_path, monkeypatch):
-    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
-    proj = tmp_path / "proj"
-    (proj / "mh_out" / "run1").mkdir(parents=True)
-    _deck(proj / "Board.pptx", ["Acme"])                                   # the user's own deck: never moved
-    for n in ("Board (updated).pptx", "Board-final.pptx"):
-        shutil.copy(proj / "Board.pptx", proj / n)
-    (proj / "review_slide13.png").write_bytes(b"\x89PNG\r\n\x1a\n")
-    (proj / "mh_out" / "run1" / "deck.pptx").write_bytes(b"x")
-    import os
-    import time
-    later = time.time() + 5
-    os.utime(proj / "Board-final.pptx", (later, later))
-    added = ["Board (updated).pptx", "Board-final.pptx", "review_slide13.png", "mh_out/run1/deck.pptx"]
-    a = _Agent(proj)
-    a.ws = type("W", (), {"turn_files": []})()
-    a.checkpoint = _CP(proj, added)
-    moved = L._tidy_scratch(a, "Added the slide; it is in Board-final.pptx.")
-    assert sorted(p.name for p in moved) == ["Board (updated).pptx", "deck.pptx", "review_slide13.png"]
-    left = sorted(p.name for p in proj.iterdir())
-    assert left == ["Board-final.pptx", "Board.pptx"], left
-    assert any((L.out_dir(a) / "scratch").rglob("*review_slide13.png"))
-
-
-def test_the_newest_variant_is_the_deliverable_when_the_reply_names_none(tmp_path):
-    _deck(tmp_path / "Board.pptx", ["Acme"])
-    shutil.copy(tmp_path / "Board.pptx", tmp_path / "Board (updated).pptx")
-    assert CL.stray_files([tmp_path / "Board (updated).pptx"], "Done.", tmp_path) == []
-    assert CL.scratch_pictures([tmp_path / "render-13.png"], "Done.", [tmp_path / "Board.pptx"]) == []   # not a file
-    (tmp_path / "render-13.png").write_bytes(b"\x89PNG\r\n\x1a\n")
-    assert CL.scratch_pictures([tmp_path / "render-13.png"], "Done.", [tmp_path / "Board.pptx"]) \
-        == [tmp_path / "render-13.png"]
+# ---------- 6. what the turn made stays in the project folder -----------------------------------------------------------
+def test_no_file_is_taken_out_of_the_project_on_a_guess(tmp_path):
+    """The look gate moved check pictures, mh_out/ and earlier saves to meshpool's own data by their names, and finished files
+    with them. They stay; an earlier save that a later one replaced is a step on the way (agent/worksteps.py)."""
+    from meshpool_harness.agent import tidy as TD
+    from meshpool_harness.agent import worksteps as WS
+    _deck(tmp_path / "Board.pptx", ["Acme"])                               # the user's own deck
+    before = TD.snapshot(tmp_path)
+    for n in ("Board (updated).pptx", "Board-final.pptx", "mh_out/run1/deck.pptx"):
+        (tmp_path / n).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(tmp_path / "Board.pptx", tmp_path / n)
+    (tmp_path / "review_slide13.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    steps = WS.Steps("Added the slide; it is in Board-final.pptx.", ["cp 'Board (updated).pptx' Board-final.pptx"])
+    assert TD.on_the_way(tmp_path, before, 0.0, steps) == ["Board (updated).pptx"]
+    assert TD.on_the_way(tmp_path, before, 0.0, WS.Steps("Done.")) == []
+    assert not hasattr(L, "_tidy_scratch")
 
 
 # ---------- 7. at most one question, only when blocked ------------------------------------------------------------------

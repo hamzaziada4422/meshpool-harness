@@ -14,7 +14,7 @@ without a folder of the user's works in). A folder the user linked is the user's
 What counts as temp, in a chat's own folder: anything under tmp/, temp/, .tmp/, scratch/, a cache or build folder
 (__pycache__, .pytest_cache, node_modules, .venv ...), meshpool's own working copies (.meshpool/work, .meshpool/reads,
 .meshpool/sec), and files whose names say so (*.tmp, *.part, ~$lock files, .~lock.*#, tmp_*, *_tmp.*). Everything
-else is kept: the decks, workbooks, documents, PDFs, pictures, data and code the chat made, and the knowledge/ copies.
+else is kept: the working files put away after a turn (agent/tidy.py), the decks, workbooks, documents, PDFs, pictures, data and code the chat made, and the knowledge/ copies.
 Chat history and the files the user attached are never deleted here either (Keep chat files for N days does that, when
 the user sets it).
 
@@ -34,6 +34,7 @@ import time
 from pathlib import Path
 
 from meshpool_harness import config as C
+from meshpool_harness.agent.tidy import STAMP
 
 DEFAULT_LIMIT_GB = 15.0
 DEFAULT_KEEP_HOURS = 6.0
@@ -106,7 +107,7 @@ def is_temp(rel: str | Path) -> bool:
     if parts[0] == "knowledge":                     # copies of the project's knowledge: kept with the chat
         return False
     if len(parts) >= 3 and parts[0] == ".meshpool" and parts[1] in MESHPOOL_TEMP:
-        return True
+        return not (parts[1] == "work" and STAMP.fullmatch(parts[2]))      # put away after a turn: "Put back" returns it
     if any(p in TEMP_DIRS for p in parts[:-1]):
         return True
     name = parts[-1]

@@ -119,7 +119,8 @@ def _age(p: Path, seconds: float) -> None:
 
 @pytest.mark.parametrize("rel,temp", [
     ("tmp/x.py", True), ("scratch/data.parquet", True), ("render/__pycache__/a.pyc", True), ("node_modules/a/b.js", True),
-    (".meshpool/work/copy.xlsx", True), (".meshpool/reads/r.json", True), ("~$Budget.xlsx", True),
+    (".meshpool/work/copy.xlsx", True), (".meshpool/work/20261223-101500/dump.csv", False), (".meshpool/work/20261223-101500-2/tmp/a.py", False),
+    (".meshpool/work/w1/dump.csv", True), (".meshpool/reads/r.json", True), ("~$Budget.xlsx", True),
     (".~lock.deck.pptx#", True), ("tmp_chart.png", True), ("out.tmp", True), ("report_tmp.csv", True),
     ("Board deck.pptx", False), ("model.xlsx", False), ("analysis.py", False), ("charts/revenue.png", False),
     ("knowledge/tmp_notes.pdf", False), (".meshpool/downloads/10-K.pdf", False), ("template.potx", False)])

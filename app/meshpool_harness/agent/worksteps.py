@@ -1,16 +1,13 @@
-"""What a turn's steps wrote and ran, read back at its end to tell working files from results (agent/tidy.py).
+"""What a turn's steps wrote and ran, read back at its end to tell the steps on the way from the results (agent/tidy.py).
 
-A new file is a result unless the app knows better. It knows a file is working material when:
-  - an engine wrote it for itself (a signed check file, a cache, a .tmp);
-  - it is a script the model wrote and ran, the turn made the document (or picture, page, table) that was asked for or
-    that the reply names, and nothing says the script itself was wanted (agent/programs.py);
-  - the turn ran a heap of such scripts (HEAP or more) and this is data that a script other than the one that made the
-    result left behind in bulk (a CSV per sheet, a JSON batch); or, when the request asks for one thing only and the
-    reply speaks of no other, any data, picture or workbook left that way (a trial copy of the workbook).
-Never: a file the reply names, one that another kept file loads or mentions, any other kind of file (a deck, a PDF, a
-zip, a calendar invite, a recording), or part of a new folder that holds more than documents. The words of the request
-are only ever a reason to keep a file, never one to move it: guessed from words alone, a zip, a website's app.js and a
-deck's PDF copy were hidden from the person who asked for them."""
+Every new file is a result with a card of its own, except what these facts show to be a step on the way (folded):
+  - a script that ran and that the reply does not name;
+  - data (text, CSV, JSON, XML, logs) that such a script wrote, that the reply does not name, and that a later step read
+    or that came in a heap of others like it;
+  - an earlier save of a file that a later step read and saved again under a variant of its name.
+Never: a document, workbook, deck, PDF, picture, recording, page or any other kind of file; a program that waits for a
+person; a file that a kept one uses; part of a program with its own folder or manifest. Folding hides nothing: the files
+stay where they are, one click away in a row under the cards. Where the facts leave it open, the file gets its card."""
 from __future__ import annotations
 
 import json
@@ -21,66 +18,58 @@ from fnmatch import fnmatch
 from pathlib import Path
 from urllib.parse import unquote
 
-from meshpool_harness.agent import asks, programs
-from meshpool_harness.core.filecards import DOCUMENTS, folders, new_folder
+from meshpool_harness.core.filecards import DOCUMENTS, PARTS, folders, new_folder
 
-TOO_MANY = 2000                 # a turn that made more files than this unpacked or converted something: nothing is moved
-HEAP = 6                        # this many helper scripts in one turn is a search for the answer, not a handful of steps
+TOO_MANY = 2000                 # a turn that made more files than this unpacked or converted something: nothing is folded
+HEAP = 6                        # this many scripts in one turn is a search for the answer, not a handful of steps
+A_SET = 10                      # up to this many numbered files from one script are the parts of something, not a dump
 
 SCRIPT = {".py", ".sh", ".bash", ".zsh", ".ps1", ".bat", ".cmd", ".js", ".mjs", ".cjs", ".ts", ".vbs", ".bas", ".r",
           ".rb", ".pl", ".php", ".applescript"}
-DATA = {".json", ".jsonl", ".csv", ".tsv", ".txt", ".log", ".xml", ".yaml", ".yml", ".npy", ".npz", ".pkl", ".pickle",
-        ".parquet", ".db", ".sqlite", ".sqlite3", ".bak", ".out"}
-ARCHIVE = {".zip", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar"}
-SHEET = {".xlsx", ".xlsm", ".xls", ".ods"}
-DOCS = DOCUMENTS - ARCHIVE
-PICTURE = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".svg"}
-PAGE = {".html", ".htm", ".css", ".jsx", ".tsx", ".vue", ".svelte"}
-# Written by a program for itself, whoever ran it.
-_ENGINE = re.compile(r"\.(?:pyc|tmp|sig)$", re.I)
-_BINARY = {".pptx", ".xlsx", ".docx", ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp3", ".mp4", ".wav", ".mov",
-           ".ico", ".woff", ".woff2", ".ttf", ".otf"} | ARCHIVE
+TEXT_DATA = {".csv", ".tsv", ".txt", ".xml"}
+MACHINE = {".log", ".npy", ".npz", ".pkl", ".pickle"}      # never written for a person to open
+DATA = TEXT_DATA | MACHINE | {".json", ".jsonl"}
+STORE = {".db", ".sqlite", ".sqlite3"}                     # what a program keeps its data in: never the result itself
+MANIFEST = {"requirements.txt", "package.json", "manifest.json", "pyproject.toml", "setup.py", "makefile", "dockerfile", "go.mod",
+            "cargo.toml", "__init__.py"}
+_READABLE = SCRIPT | DATA - {".log"} | PARTS | {".md", ".svg", ".ipynb", ".yaml", ".yml", ".webmanifest", ""}
+
+# A program that waits for a person or keeps running: a question, a window, a server, a main loop, options to choose.
+_WAITS = re.compile(
+    r"\b(?:raw_)?input\(|\bread-host\b|\bprompt\(|\bcreateinterface\(|^\s*read\s+(?:-\w+\s+)*[\"']?\w|\bmainloop\(|\bserve_forever\b|"
+    r"\brun_polling\b|\binfinity_polling\b|\.listen\(|\bcreateserver\(|\bapp\.run\(|\bhttp\.server\b|\bwhile (?:true|1):[^\0]{0,2000}?\bsleep\(|"
+    r"\b(?:import|from)\s+(?:tkinter|customtkinter|pygame|arcade|turtle|curses|textual|pyqt\d|pyside\d|wx|kivy|streamlit|gradio|dash|"
+    r"flask|fastapi|bottle|telegram|telebot|discord|socketserver|schedule|watchdog|argparse|click|typer)\b", re.M)
 
 # The program that runs a script, as people and models write it: python3, /usr/bin/python3, .venv/bin/python,
 # "C:\\Program Files\\Python312\\python.exe", "$PYTHON", %PYTHON%, $(which python3).
-_NAMES = (r"(?:python[\d.]*|pythonw|pypy[\d.]*|py|node|nodejs|bash|sh|zsh|ruby|perl|php|Rscript|deno\s+run|bun(?:\s+run)?|(?:npx\s+)?tsx|"
-          r"(?:npx\s+)?ts-node|uv\s+run(?:\s+python[\d.]*)?|(?:poetry|pipenv)\s+run|powershell|pwsh|cscript|osascript|source)")
+_NAMES = (r"(?:i?python[\d.]*|pythonw|pypy[\d.]*|py|node|nodejs|bash|sh|zsh|ruby|perl|php|Rscript|deno\s+run|bun(?:\s+run)?|(?:npx\s+)?tsx|"
+          r"(?:npx\s+)?ts-node|uv\s+run(?:\s+--with\s+\S+)*(?:\s+python[\d.]*)?|(?:poetry|pipenv)\s+run|powershell|pwsh|cscript|osascript|source)")
 _RUNNER = (r"(?:(?:\"[^\"\n]*[/\\]|'[^'\n]*[/\\]|[\"']?(?:[^\s\"'()]*[/\\])?)" + _NAMES + r"(?:\.exe)?[\"')]?|\.|"
            r"[\"']?(?:\$\{?(?:env:)?|%)\w*(?:py|node|bash|shell|interp|exe|runner)\w*(?::?-[^}\s]*)?[}%]?[\"']?)")
 # -c and -e run the text after them, -m a module, -n and --check only read the file
 _FLAGS = r"(?:\s+-[XW]\s+\S+|\s+-(?!-?(?:c|e|m|n|p|check|eval|print)\b)\S+)*"
 _HEREDOC = re.compile(r"<<-?\s*(['\"]?)([\w.]+)\1([^\n]*)\n(.*?)\n\s*\2(?=\s|$|\))", re.S)
 _INLINE = re.compile(r"(?:python[\d.]*|node)(?:\.exe)?[\"']?\s+(?:-\S+\s+)*-[ce]\s+(\"(?:[^\"\\]|\\.)*\"|'[^']*')", re.S)
-# A program that only opens a file did not make it: "Presentation('Deck.pptx')", "json.load(open('ops.json'))".
+# What only opens a file did not make it: "Presentation('Deck.pptx')", "json.load(open('ops.json'))", "glob('*.csv')".
 _QUOTED = r"\s*(?:path\(\s*)?[rbf]{0,2}(?:'[^'\n]*'|\"[^\"\n]*\")\s*\)?\s*"
-_READS = re.compile(r"\b(?:presentation|load_workbook|document|pdfreader|fitz\.open|pdfplumber\.open|read_\w+|readfilesync)\(" + _QUOTED +
+_READS = re.compile(r"\b(?:presentation|load_workbook|document|pdfreader|fitz\.open|pdfplumber\.open|glob|read_\w+|readfilesync)\(" + _QUOTED +
                     r"|\bopen\(" + _QUOTED + r"(?:,\s*(?:mode\s*=\s*)?['\"]r[bt]?['\"]\s*)?(?:,\s*(?:encoding|newline|errors)\s*=[^)\n]*)?\)"
                     r"|\bpath\(" + _QUOTED + r"\.read_\w+\(")
-# The request or the reply speaks of a file beside the result without its name: "the numbers are in a separate file".
-_BESIDE = re.compile(r"\bseparate(?:ly)?\b|\b(?:next to|beside|behind) (?:it|them|the)\b|\balongside\b|\bas well\b|\btoo\b|"
-                     r"\b(?:another|second|third|other|extra|small|data) files?\b|\b(?:both|all) (?:\w+ )?files\b|"
-                     r"\b(?:raw|source|underlying|backing) (?:data|numbers|figures)\b|"
-                     r"\b(?:data|numbers|figures|sources?) (?:included|attached|too)\b|"
-                     r"\b(?:give|send|share|export|save|include|including|attach|need|want|see) (?:me |us )?(?:the |its |all )+(?:\w+ )?(?:data|numbers|figures|tables?)\b|"
-                     r"منفصل|بجانب|بجوار|بجنب|ملف (?:ثاني|آخر|اخر|تاني)|الملفين|الملفات|(?:الأرقام|الارقام|البيانات)", re.I)
-_MACHINE = {".log", ".npy", ".npz", ".pkl", ".pickle", ".out", ".bak"}
-# One request for many files of a kind: "a list for each branch", "one file per client", "ملف لكل فرع".
-_EACH = re.compile(r"\b(?:each|every|per|separate(?:ly)?|respective|by (?!the\b|a\b|an\b|\d)\w+)\b|لكل|حسب|منفصل", re.I)
 _LOOP = re.compile(r"\bfor\s+(\w+)\s+in\s+([^;\n]+)")
 _PATCHED = re.compile(r"(?m)^\*\*\* (?:Add|Update) File: (.+?)\s*$")
+_WRITES = re.compile(r"write|patch|create|edit|append|make|save|build|revise", re.I)
+_VARIANT = re.compile(r"(?:\s*\(updated(?:\s+\d+)?\)|[\s_\-]+(?:final|draft|tmp|temp|v?\d+)(?:[\s_\-]*\d+)?)+$", re.I)
 
 
 @dataclass
 class Steps:
-    """One turn's final reply, the commands it ran and the names its other tools were given."""
+    """One turn's final reply, the commands it ran, and the names each of its other tools was given: the ones that write
+    files, and the ones that look at them."""
     reply: str = ""
     commands: list[str] = field(default_factory=list)
-    names: list[str] = field(default_factory=list)
-
-    def add(self, other: Steps) -> None:
-        self.reply = f"{self.reply}\n{other.reply}".strip()
-        self.commands += other.commands
-        self.names += other.names
+    wrote: list[str] = field(default_factory=list)
+    read: list[str] = field(default_factory=list)
 
 
 def note(agent, call: dict) -> None:
@@ -89,16 +78,18 @@ def note(agent, call: dict) -> None:
         return
     from meshpool_harness.core import permrules as PR
     f = call.get("function") or {}
+    name = str(f.get("name") or "").rsplit("__", 1)[-1]
     try:
         args = json.loads(f.get("arguments") or "{}")
         args = args if isinstance(args, dict) else {"input": str(args)}
         cmds = PR.commands_of(str(f.get("name") or ""), args)
     except (ValueError, TypeError):
         return                                             # arguments that are not JSON: the call itself says so
-    agent._work_steps.commands += cmds
-    if not cmds:
-        agent._work_steps.names += [*_short(args), *(m for v in args.values() if isinstance(v, str)
-                                                    for m in _PATCHED.findall(v))]
+    s = agent._work_steps
+    s.commands += cmds
+    names = [*_short(args), *(m for v in args.values() if isinstance(v, str) for m in _PATCHED.findall(v))]
+    if names and not cmds:
+        (s.wrote if _WRITES.search(name) else s.read).append("\n".join(names))
 
 
 def _short(v):
@@ -117,7 +108,7 @@ def of(agent) -> Steps:
     """What this agent's turn did, with the reply it ended on."""
     s = agent.__dict__.get("_work_steps") or Steps()
     said = getattr(agent, "_last_final", None)
-    return Steps(said if isinstance(said, str) else "", list(s.commands), list(s.names))
+    return Steps(said if isinstance(said, str) else "", list(s.commands), list(s.wrote), list(s.read))
 
 
 # Where a name begins and ends in running text. A Latin name may touch letters of another script, as Arabic joins "and"
@@ -130,7 +121,7 @@ def says(text: str, name: str, series: bool = False) -> bool:
     """Is this file name in the text, as a name of its own ("a.py" is not in "data.py")? `series`: or one that differs
     only in its numbers."""
     n = name.lower()
-    if not n:
+    if not n or (not series and n not in text):
         return False
     rx = re.escape(n)
     if series:
@@ -140,18 +131,23 @@ def says(text: str, name: str, series: bool = False) -> bool:
     return bool(re.search(start + rx + end, text))
 
 
-def _series(name: str) -> str:
-    return re.sub(r"\d+", "#", name.lower())
+def _words(name: str) -> list[str]:
+    """The words a file is called by: "bankParser_2.py" is bank, parser."""
+    return [w.lower() for w in re.findall(r"[^\W\d_]+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", Path(name).stem)) if len(w) > 2]
+
+
+def _has(text: str, word: str) -> bool:
+    return bool(re.search(rf"(?<![^\W\d_]){re.escape(word.rstrip('s'))}(?:e?s)?(?![^\W\d_])", text))
 
 
 class _Look:
     """The questions the rules ask about one turn's new files."""
 
     def __init__(self, root: Path, new: list[str], steps: Steps):
-        self.root, self.new = root, new
+        self.root, self.new, self.steps = root, new, steps
         said = re.sub(r"\\([_*()~-])", r"\1", steps.reply)
         self.reply = (said + ("\n" + unquote(said) if "%" in said else "")).lower()       # a link: [the tool](my%20tool.py)
-        self.tool_names = "\n".join(steps.names).lower()
+        self.wrote, self.read = "\n".join(steps.wrote).lower(), "\n".join(steps.read).lower()
         self.lines: list[str] = []                         # the commands, without the text they pipe into a file
         self.programs: list[str] = []                      # code run without being saved: python3 - <<PY
         for c in steps.commands:
@@ -160,11 +156,14 @@ class _Look:
                 if ">" not in start + m.group(3) and re.search(_RUNNER + r"(?:\s|$)", start):
                     self.programs.append(m.group(4).lower())
             self.programs += [m.group(1).lower() for m in _INLINE.finditer(c)]
-            bare = _HEREDOC.sub(lambda m: m.group(3), c)
+            bare = re.sub(r"\bcat\s+(\S+)\s*\|\s*(\S*python\S*)\s+-", r"\2 \1", _HEREDOC.sub(lambda m: m.group(3), c))
+            bare = re.sub(r"(python[\d.]*)\s+<\s*(?=[\w.\"'/])", r"\1 ", bare)
+            for m in re.finditer(r"([^\s'\"]*\*\.\w+)['\"]?[^\n;]*?(?:\bxargs|\s-exec)\b([^\n;{\\]*)", bare):       # find *.py -exec python3 {}
+                bare += "".join(f"\n{re.sub(r'-n ?1', '', m.group(2)).strip()} {r}" for r in new if fnmatch(Path(r).name, m.group(1)))
             loops = [(v, self._items(what)) for v, what in _LOOP.findall(bare)]
             for ln in re.split(r"\n|;|&&|\|\|?", bare):
                 self.lines += self._unrolled(ln, loops)
-        self.text_of: dict[str, str] = {}
+        self._texts: dict[str, str] = {}
 
     def _items(self, what: str) -> list[str]:
         """What a shell loop goes through: "a.py b.py", "s*.py", "{1..8}", "$(seq 1 8)"."""
@@ -186,21 +185,25 @@ class _Look:
         return out
 
     def text(self, rel: str) -> str:
-        if rel not in self.text_of:
+        if rel not in self._texts:
             p, out = self.root / rel, ""
             try:
-                if p.suffix.lower() not in _BINARY and p.stat().st_size < 2_000_000:
+                if p.suffix.lower() in _READABLE and p.stat().st_size < 2_000_000:
                     out = p.read_text(encoding="utf-8", errors="ignore").lower()
             except OSError:
                 pass
-            self.text_of[rel] = out
-        return self.text_of[rel]
+            self._texts[rel] = out
+        return self._texts[rel]
 
     def named(self, rel: str) -> bool:
-        """Does the reply name it, or another of its series ("slide-1.png to slide-9.png")?"""
-        n = Path(rel).name
-        return says(self.reply, n, series=True) or (
-            Path(rel).suffix.lower() in SCRIPT and "_" in Path(rel).stem and says(self.reply, Path(rel).stem))
+        """Does the reply name it, another of its series ("slide-1.png to slide-9.png"), its kind ("the CSV files", "the
+        script") or, for data, the folder it is in?"""
+        p = Path(rel)
+        ext = p.suffix.lower()
+        kind = r"\bscripts?\b|سكر[ي]?بت" if ext in SCRIPT else rf"(?<![\w.]){ext[1:]}s?(?!\w)" if ext in DATA else r"(?!)"
+        return (says(self.reply, p.name, series=True) or bool(re.search(kind, self.reply))
+                or (ext in SCRIPT and "_" in p.stem and says(self.reply, p.stem))
+                or ext not in SCRIPT and any(re.search(rf"(?<![\w/\\-]){re.escape(d.lower())}(?![\w/\\.-]|\.\w)", self.reply) for d in p.parts[:-1]))
 
     def runs(self, rel: str) -> list[str]:
         """The command lines that ran this script."""
@@ -208,128 +211,154 @@ class _Look:
         n = re.escape(name)
         rx = re.compile(r"(?:^|[\s(])(?:" + _RUNNER + _FLAGS + r"\s+[\"']?(?:[^\s\"']*[/\\])?|[\"']?(?:~|\.{1,2})?"
                         r"(?:[/\\][^\s\"']*)?[/\\])" + n + r"(?=[\"'\s)&]|$)", re.I)
-        return [ln for ln in self.lines if name in ln.lower() and rx.search(ln)]
+        out = [ln for ln in self.lines if name in ln.lower() and rx.search(ln)]
+        ran = re.compile(rf"exec\(open\(\s*['\"][^'\"]*{n}|run_path\(\s*['\"][^'\"]*{n}|\bimport\s[^\n;]*\b{re.escape(Path(name).stem)}\b")
+        return out + [p for p in self.programs if ran.search(p)]
 
-    def typed(self, rel: str) -> bool:
-        """Was it written straight from the model's own text: a file tool, or a redirect?"""
+    def by_hand(self, rel: str) -> bool:
+        """Was it written straight from the model's own text: a file tool, or a redirect that runs no program?"""
         n = Path(rel).name.lower()
         rx = re.compile(r"(?:>|\btee\b(?:\s+-a)?)\s*[\"']?(?:[^\s\"']*/)?" + re.escape(n) + r"(?=[\"'\s)]|$)", re.I)
-        return says(self.tool_names, n) or any(rx.search(ln) for ln in self.lines)
+        return says(self.wrote, n) or any(n in ln.lower() and rx.search(ln) and not re.match(r"\s*" + _RUNNER + r"\s", ln) for ln in self.lines)
 
-    def made_by(self, rel: str, text: str, runs: list[str]) -> bool:
-        """Does this program name the file, as it stands or by its ending (f"{sheet}.csv"), or was it told the name?"""
-        p = Path(rel)
-        if says(text, p.name) or any(says(ln.lower(), p.name) for ln in runs):
-            return True
-        return bool(p.suffix) and bool(re.search(r"(?:[}*'\"]|%[sd])" + re.escape(p.suffix.lower()) + r"\b", text))
-
-    def in_bulk(self, new: list[str], codes) -> set[str]:
-        """Data that came by the dozen: numbered (d0.csv, d1.csv, d2.csv), or three and more of a kind that a script
-        named only by their ending (f"{sheet}.csv")."""
-        data = [r for r in new if Path(r).suffix.lower() in DATA]
-        many = Counter(_series(r) for r in data if re.search(r"\d", Path(r).name))
-        loose = [r for r in data if not any(says(t, Path(r).name) or any(says(ln.lower(), Path(r).name) for ln in lines)
-                                            for t, lines in codes.values()) and any(self.made_by(r, t, []) for t, _ in codes.values())]
-        kinds = Counter(Path(r).suffix.lower() for r in loose)
-        return {r for r in data if many[_series(r)] >= 3} | {r for r in loose if kinds[Path(r).suffix.lower()] >= 3}
-
-    def spoken_of(self, rel: str) -> bool:
-        """Does the reply use the words the file is called by ("the poster is A3", poster.png)?"""
-        words = [w for w in re.findall(r"[^\W\d_]+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", Path(rel).stem).lower()) if len(w) > 2]
-        return bool(words) and all(re.search(rf"(?<![^\W\d_]){re.escape(w.rstrip('s'))}(?:e?s)?(?![^\W\d_])", self.reply) for w in words)
-
-    def makers(self, goals: list[str], codes: dict[str, tuple[str, list[str]]]) -> set[str]:
-        """The programs that made one of these results: that name it other than to read it, else those told its name."""
-        out: set[str] = set()
-        for g in goals:
-            wrote = {k for k, (t, _) in codes.items() if self.made_by(g, _READS.sub(" ", t), [])}
-            out |= wrote or {k for k, (t, lines) in codes.items() if self.made_by(g, "", lines)}
-        return out
+    def imports(self, user: str, rel: str) -> bool:
+        """Does this code load the other script by its bare name ("import helpers")?"""
+        stem, text = re.escape(Path(rel).stem.lower()), self.text(user)
+        return Path(rel).suffix.lower() in SCRIPT and bool(re.search(
+            rf"\b(?:import|from)\s+(?:[\w.]+\.)?{stem}\b|(?:from|import|require\()\s*['\"][^'\"\n]*/{stem}(?:\.\w+)?['\"]", text))
 
     def uses(self, user: str, rel: str) -> bool:
         """Does this file load or mention the other?"""
-        return says(self.text(user), Path(rel).name) or self.imports(user, rel)
-
-    def imports(self, user: str, rel: str) -> bool:
-        """The same for a script that names the other without its ending ("import helpers")."""
-        p = Path(rel)
-        stem = re.escape(p.stem.lower())
-        return p.suffix.lower() in SCRIPT and bool(re.search(
-            rf"\b(?:import|from)\s+(?:[\w.]+\.)?{stem}\b|(?:from|import|require\()\s*['\"][^'\"\n]*/{stem}(?:\.\w+)?['\"]",
-            self.text(user)))
+        return Path(rel).stem.lower() in self.text(user) and (says(self.text(user), Path(rel).name) or self.imports(user, rel))
 
 
-def scratch(root, before: set[str], new: list[str], steps: Steps | None, asked: set[str], names: set[str],
-            texts=(), spoken=frozenset()) -> set[str]:
-    """Which of these new files (relative paths) the app knows are working material (see the module note). `asked` and
-    `names`: the file types and names the request itself spells out, kept whatever else is true. `texts`: the request in
-    the person's words. `spoken`: the types the reply speaks of ("the workbook is there as well")."""
-    own = {r for r in new if _ENGINE.search(r)}
-    if steps is None or not steps.reply.strip() or len(new) > TOO_MANY:   # no reply yet: the next message may go on from these files
-        return own
+def _writes(text: str, name: str) -> str:
+    """How this code names a file it writes: "name", as it stands, "ending" (f"{sheet}.csv"), or ""."""
+    if says(text, name):
+        return "name"
+    ext = Path(name).suffix.lower()
+    return "ending" if ext and re.search(r"(?:[}'\"]|%[sd])" + re.escape(ext) + r"\b", text) else ""
+
+
+def _explained(look: _Look, results: list[str]) -> bool:
+    """Is what the reply opens with one of the files it leaves behind ("The deck is ready", "Tea.pptx has 12 slides")? "The
+    parser is ready" is not, when all there is to see is a workbook, nor is "The class exports your orders to Orders.xlsx"."""
+    from meshpool_harness.agent import tidy as TD
+    parts = re.split(r"([.!?؟\n،,;؛:](?=\s|$)|\s+and\s+|(?<=\S\s)(?<!^)(?=و))", re.sub(r"[*`#>_]+", " ", look.reply).strip())
+    names = [Path(r).name.lower() for r in results]
+    head = ""
+    for clause, sep, after in zip(parts[::2], [*parts[1::2], ""], [*parts[2::2], ""]):
+        clause, head = (head + clause).strip(), ""
+        words = clause.split()
+        there = any(n in clause for n in names)
+        if not there and len(words) < (2 if clause.startswith("ال") else 3):
+            head = clause + " " if len(words) == 1 and sep == "" else ""       # an Arabic word that begins with "and"
+            if len(words) < 2 or sep != ":":
+                continue                                       # "Done."
+        to = re.search(r"\s(?:to|into|في|إلى)\s+\S+\.\w{2,5}\b", clause)
+        if to and re.match(r"(?:the|your)\s|ال", clause) and len(clause[:to.start()].split()) > 2:
+            clause, there = " ".join(words[:3]), False             # something that writes the file
+        return (there or sep == ":" and any(after.strip().startswith(n) for n in names)
+                or bool(TD.asked([clause])[0] & {Path(n).suffix for n in names}) or any(_has(clause, w) for n in names for w in _words(n)))
+    return True
+
+
+def folded(root, before: set[str], new: list[str], steps: Steps | None, changed=()) -> set[str]:
+    """Which of these new files (relative paths) are steps on the way (see the module note). `changed`: the files that were
+    there before and that this turn wrote again: they have cards too."""
+    if steps is None or not steps.reply.strip() or len(new) > TOO_MANY:       # no reply: the next message may go on from these files
+        return set()
     look = _Look(Path(root), new, steps)
     ext = {r: Path(r).suffix.lower() for r in new}
-    program = programs.wanted(texts, steps.reply, set(ext.values()))
-    asked = asked | SCRIPT if program == "sure" else asked
-    kept_by_name = {r for r in new if look.named(r) or Path(r).name.lower() in names or ext[r] in ARCHIVE}
+    told = {r for r in new if look.named(r)}
     runs = {r: look.runs(r) for r in new if ext[r] in SCRIPT}
-    ran = {r for r, lines in runs.items() if lines and r not in kept_by_name and ext[r] not in asked}
-    # what the turn was for: a document, or any other file a program wrote, that was asked for or that the reply names.
-    # A picture or data only the reply names may be what a finished program was tried on ("See screenshot.png").
-    heap = len(ran) >= HEAP
-    goals = [r for r in new if ext[r] not in SCRIPT and r not in own and (ext[r] in DOCS or not look.typed(r))
-             and (ext[r] in asked or (look.named(r) and (heap or ext[r] in DOCS)))]
-    if not goals:
-        return own - kept_by_name
+    waits = {r for r in runs if _WAITS.search(look.text(r))}
+    ran = {r for r in runs if runs[r]} - told - waits
     codes = {r: (look.text(r), runs[r]) for r in runs} | {f"\n{i}": (p, []) for i, p in enumerate(look.programs)}
-    makers = look.makers(goals, codes)
-    # a page or an app written by hand: a script beside it is likely part of it (its server), unless it made the result
-    product = any(ext[r] in PAGE and look.typed(r) for r in new)
-    if product:
-        ran &= makers
-    if program == "maybe":                                 # one of them may be what was asked for: which, only a heap tells
-        last = max(ran, key=lambda r: look.lines.index(runs[r][-1]), default="")
-        ran = ran - makers - {last} if heap else set()
-    out = set(ran)
-    for r in new:                                          # a helper of the helpers, never run by itself
-        if ext[r] in SCRIPT and r not in ran | kept_by_name and ext[r] not in asked and any(look.imports(o, r) for o in out):
-            out.add(r)
-    if heap and not product:
-        if not program:
-            out |= {r for r in runs if r not in kept_by_name and ext[r] not in asked}
-        # a second thing was asked for, or is spoken of: a single file may be it, a whole batch of data is not
-        open_end = asks.more_than_one(texts) or bool(_BESIDE.search("\n".join([steps.reply, *texts])))
-        a_batch = any(_EACH.search(t) for t in texts) and sum(ext[r] in DOCS - SHEET for r in new) < 3 and len(goals) < 3
-        bulk = set() if a_batch else look.in_bulk(new, codes)      # "a list for each branch", and no letters or files that are it
-        read = "\n".join(m.group(0) for t, _ in codes.values() for m in _READS.finditer(t))
-        others = [c for k, c in codes.items() if k not in makers]
+    put = {k: _READS.sub(" ", t) for k, (t, _) in codes.items()}               # the code without what it only opens
+    writers = {r: {k for k, (_, lines) in codes.items() if _writes(put[k], Path(r).name) or any(says(ln.lower(), Path(r).name) for ln in lines)}
+               for r in new if ext[r] not in SCRIPT and not look.by_hand(r)}
+    for r in [r for r, by in writers.items() if not by and not any(says(ln.lower(), Path(r).name) for ln in look.lines)]:
+        writers[r] = {k for k, (t, _) in codes.items() if says(t, Path(r).name)}         # nobody else made what is new and this code opens
+    heap = len(ran) + len(look.programs) >= HEAP
+    finished = [r for r in new if ext[r] not in SCRIPT | DATA]
 
-        def dump(r: str) -> bool:
-            if ext[r] in _MACHINE or r in bulk:
-                return True
-            if ext[r] in (".json", ".jsonl") and says(read, Path(r).name):     # one step handed it to the next
-                return True
-            return not open_end and not look.spoken_of(r)
+    # the scripts that ran, except one the reply is about
+    known = {w for r in finished + list(changed) for w in _words(r)}
+    opening = re.split(r"[.!?؟\n](?=\s|$)", look.reply.strip())[0]
+    from meshpool_harness.agent import tidy as TD
+    bare = re.sub(r"\S+\.\w{1,5}\b", " ", opening if heap else look.reply)
+    about = {r for r in ran for w in _words(r) if w not in known and _has(bare, w) and not TD.asked([w])[0]}
+    if not heap and not about and ran and not _explained(look, finished + list(changed)):
+        made = [r for r in ran if any(r in writers.get(f, ()) for f in finished)] or list(ran)
+        about = {max(made, key=lambda r: max((i for i, ln in enumerate(look.lines) if ln in runs[r]), default=-1))}
+    out = ran - about
+    out |= {r for r in runs if r not in out | told | waits | about and any(look.imports(o, r) for o in out)}
 
-        out |= {r for r in new if r not in out | kept_by_name and ext[r] in DATA | PICTURE | SHEET and ext[r] not in asked | spoken
-                and (ext[r] in DATA or not look.typed(r)) and dump(r)
-                and any(look.made_by(r, t, lines) for t, lines in others)
-                and not look.makers([r], {k: codes[k] for k in makers})}
-    return (own - kept_by_name) | _settle(look, before, new, out)
+    # what they wrote: data that was handed on or that came in a heap
+    goal = [r for r in finished if r in told and r in writers] or finished
+    makers = {k for r in goal for k in writers.get(r, ())}
+    series = Counter(re.sub(r"\d+", "#", r.lower()) for r in new)
+    several = bool(re.search(r"(?<!your )(?<!attached )\bfiles\b|(?<!\w)(?:ال)?ملف(?:ات|ان|ين)(?!\w)", look.reply))
+    for r in new:
+        by = writers.get(r) or set()
+        if ext[r] not in DATA or r in told or not by or not all(k in out or k.startswith("\n") for k in by):
+            continue
+        name = Path(r).name
+        if ext[r] not in MACHINE:
+            if ext[r] in TEXT_DATA and by & makers:
+                continue                                       # saved beside the result by what made the result
+            literal = any(_writes(put[k], name) == "name" or codes[k][1] and says("\n".join(codes[k][1]).lower(), name) for k in by)
+            if literal and not re.search(r"\d", name) and _words(name) and all(_has(look.reply, w) for w in _words(name)):
+                continue                                       # "The numbers behind it are ...": tea_numbers.csv
+            star = re.compile(r"\*" + re.escape(ext[r]) + r"\b")
+            handed = says(look.read, name) or any(says(t, name) or star.search(t) for k, (t, _) in codes.items() if k not in by) or any(
+                says(ln.lower(), name) or star.search(ln) for ln in look.lines if not any(ln in codes[k][1] for k in by) and ">" not in ln)
+            mine = [x for x in new if writers.get(x) == by and len(by) == 1 and ext[x] == ext[r]]
+            a_set = 2 <= series[re.sub(r"\d+", "#", r.lower())] <= A_SET and ext[r] in TEXT_DATA and len(
+                [x for x in mine if re.sub(r"\d+", "#", x.lower()) == re.sub(r"\d+", "#", r.lower())]) == series[re.sub(r"\d+", "#", r.lower())]
+            crowd = heap and not a_set and not (several and ext[r] in TEXT_DATA) and not any(ext[t] == ext[r] for t in told)
+            if not handed and not crowd:
+                continue
+        out.add(r)
+    out |= {r for r in finished if r not in told and _replaced(look, r, finished, codes)}
+    out = _settle(look, before, new, out)
+    return out if changed or any(r not in out and ext[r] not in STORE for r in new) else set()
+
+
+def _replaced(look: _Look, rel: str, finished: list[str], codes) -> bool:
+    """Was this file read by a later step and saved again under a variant of its name ("Board (updated)", "Board-final")?"""
+    p = Path(rel)
+    base = lambda q: _VARIANT.sub("", q.stem).lower()         # noqa: E731
+    for x in finished:
+        q = Path(x)
+        if x == rel or q.parent != p.parent or q.suffix.lower() != p.suffix.lower() or base(p) != base(q):
+            continue
+        try:
+            if (look.root / x).stat().st_mtime < (look.root / rel).stat().st_mtime:
+                continue
+        except OSError:
+            continue
+        copied = [ln.lower() for ln in look.lines if re.match(r"\s*(?:cp|mv|copy|move)\b", ln)] + [c.lower() for c in look.steps.wrote]
+        if any(says(ln, p.name) and says(ln, q.name) and ln.find(p.name.lower()) < ln.find(q.name.lower()) for ln in copied):
+            return True
+        if any(says(m.group(0), p.name) for t, _ in codes.values() if says(_READS.sub(" ", t), q.name) for m in _READS.finditer(t)):
+            return True
+    return False
 
 
 def _settle(look: _Look, before: set[str], new: list[str], out: set[str]) -> set[str]:
-    """Without the files a kept one uses, and without part of a new folder that is one thing (a site, a package): such a
-    folder goes as a whole or not at all. A folder made only to hold a deck is no such thing: its build script goes."""
+    """Without the files a kept one uses, and without the parts of a program: what is in a new folder with code that was kept,
+    or beside a manifest (package.json, requirements.txt)."""
     had = folders(before)
     folder = {r: new_folder(r, had) for r in new}
+    own = [r for r in sorted(before)[:3000] if Path(r).suffix.lower() in _READABLE - DATA][:400]       # the person's page may load a new file too
     while out:
         kept = [r for r in new if r not in out]
-        stay = {r for r in out if any(look.uses(k, r) for k in kept)}
-        full = {folder[r] for r in kept if folder[r]}
-        held = {folder[r] for r in kept if folder[r] and Path(r).suffix.lower() not in DOCS} | {
-            d for d in {folder[r] for r in out} - full if d and says(look.reply, Path(d).name)}
-        stay |= {r for r in out if folder[r] in held}
+        stay = {r for r in out if any(look.uses(k, r) for k in [*kept, *own])}
+        held = {folder[r] for r in kept if folder[r] and Path(r).suffix.lower() in PARTS} - {""}
+        beside = {Path(r).parent for r in kept if Path(r).name.lower() in MANIFEST}
+        stay |= {r for r in out if folder[r] in held or Path(r).parent in beside}
         if not stay:
             break
         out = out - stay

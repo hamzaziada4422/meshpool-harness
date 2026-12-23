@@ -220,11 +220,12 @@ Small laptops (8 GB and 4 GB)
   the turn.
 
 The user gets one file when they ask for one (Ferrari / Pirelli)
-- At the end of every turn in a work chat, the new files the app knows are working material are moved to
-  .meshpool/work/<stamp>/ in the folder: a script the model wrote and ran that the reply does not name, and, when it
-  ran six or more of them, what they left behind beside the files the reply names. Everything else stays and gets a
-  card (agent/worksteps.py, core/filecards.py). Nothing is deleted, and the chat says what was moved.
-  The words of the request are only a reason to keep a file. MH_TIDY_OUTPUTS=0 turns this off.
+- Every file a turn makes stays where it was made and gets a card. The steps on the way to the result (agent/worksteps.py:
+  a script that ran and that the reply does not name, the data it wrote, a save that a later version replaced) are
+  folded into one row under the cards. Facts about the turn decide, never the words of the request.
+- When a turn leaves more than ten of them (agent/tidy.py HEAP), they move to .meshpool/work/<stamp>/ in the folder. The
+  row says so, and "Put back" returns each to its place. Undo takes them back from there. Nothing is deleted.
+  MH_TIDY_OUTPUTS=0 turns the folding and the moving off.
 - edit_office_file on the attached workbook is refused when the user asked for a deck, until they ask for the workbook
   to be fixed. The refusal tells the agent to build from what is sound and name the bad figures in its reply. The
   Ferrari chat spent two hours repairing the workbook instead of making the deck.

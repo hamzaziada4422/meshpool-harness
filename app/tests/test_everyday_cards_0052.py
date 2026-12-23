@@ -12,7 +12,6 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from meshpool_harness.agent import claims as CL  # noqa: E402
 from meshpool_harness.core import deliver as DL  # noqa: E402
 from meshpool_harness.core import filecards as FC  # noqa: E402
 from test_wf_ui018 import _fake_chat, app, page  # noqa: E402,F401
@@ -61,11 +60,12 @@ def test_lock_files_caches_and_folders_the_app_keeps_are_still_no_card(tmp_path)
     assert (good, bad) == ([], [])
 
 
-def test_two_versions_made_in_one_turn_are_both_the_persons(tmp_path):
-    """The look gate (agent/look.py _tidy_scratch) moves the older one out of the folder altogether, to meshpool's own
-    data, when the reply names neither."""
-    made = [_make(tmp_path, n) for n in ("Letter v1.docx", "Letter v2.docx")]
-    assert CL.stray_files(made, "Both letters are ready.", tmp_path) == []
+def test_two_versions_made_in_one_turn_both_have_a_card(tmp_path):
+    """The look gate moved the older one out of the folder altogether, to meshpool's own data, when the reply named neither."""
+    before = DL.snapshot(tmp_path)
+    for n in ("Letter v1.docx", "Letter v2.docx"):
+        _make(tmp_path, n)
+    assert {r["path"] for r in _event(tmp_path, before, "Both letters are ready.")} == {"Letter v1.docx", "Letter v2.docx"}
 
 
 def _event(root: Path, before, reply="", code=False):

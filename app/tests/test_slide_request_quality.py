@@ -280,15 +280,15 @@ def test_a_reply_that_contradicts_a_check_is_caught():
                                                                     "TAM text overlaps Funnel"]) != []
 
 
-def test_check_pictures_are_told_apart_from_the_deliverable(tmp_path):
-    from meshpool_harness.agent import claims as CL
-    names = ["egypt_sme_lending_tam_sam_som.png", "check_crop.png", "slide_left_half.png", "logo.png"]
-    for n in names:
+def test_a_picture_is_never_a_working_file_for_its_name(tmp_path):
+    from meshpool_harness.agent import tidy as TD
+    from meshpool_harness.agent import worksteps as WS
+    before = TD.snapshot(tmp_path)
+    for n in ("egypt_sme_lending_tam_sam_som.png", "check_crop.png", "slide_left_half.png", "logo.png"):
         (tmp_path / n).write_bytes(b"\x89PNG\r\n\x1a\n")
-    reply = "The slide is saved as `egypt_sme_lending_tam_sam_som.png`."
-    got = sorted(p.name for p in CL.scratch_pictures([tmp_path / n for n in names], reply))
-    assert got == ["check_crop.png", "slide_left_half.png"], got
-    assert CL.scratch_pictures([tmp_path / "check_crop.png"], "Done.") == [], "nothing named: nothing is moved"
+    (tmp_path / "draw.py").write_text("save('check_crop.png'); save('egypt_sme_lending_tam_sam_som.png')")
+    steps = WS.Steps("The slide is saved as `egypt_sme_lending_tam_sam_som.png`.", ["python3 draw.py"])
+    assert TD.on_the_way(tmp_path, before, 0.0, steps) == ["draw.py"]
 
 
 # ---------- 3 and 5 in the agent's loop -------------------------------------------------------------------------------

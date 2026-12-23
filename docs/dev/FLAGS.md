@@ -529,7 +529,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_TERM_TITLE` | `1` | `agent/tui.py` | 0: the terminal window's title is left alone. |
 | `MH_TEST_CHROMIUM` |  | `browser_use.py` | Path of a Chromium program for browser use, tried after MH_CHROMIUM_PATH and the ones found. |
 | `MH_TEST_GUARD` |  | `core/guards.py` | additive (default): existing test lines may not change. strict: no change to tracked test files. off: no check. |
-| `MH_TIDY_OUTPUTS` | `1` | `agent/office_mcp_server.py`, `agent/tidy.py` | 0 stops the end-of-turn tidy that moves helper scripts and scratch files out of the user's folder |
+| `MH_TIDY_OUTPUTS` | `1` | `agent/office_mcp_server.py`, `agent/tidy.py` | 0 stops the end-of-turn tidy that folds working files into one row and puts away a big heap of them |
 | `MH_TIMING_LOG` |  | `api.py`, `core/loop.py` | where the time goes: model calls vs tools (MH_TIMING_LOG) |
 | `MH_TODO` |  | `cli.py`, `core/loop.py`, `engines/code/engine.py` | The benchmarked flag set for the code and browser engines of `meshpool run` (run C in docs/BENCHMARKS.md). |
 | `MH_TRACE_BLOBS` | `1` | `core/runtrace.py` | 0 keeps full request and reply bodies out of the run trace's blobs folder; the trace lines are still written. |

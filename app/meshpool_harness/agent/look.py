@@ -1376,10 +1376,6 @@ def drop_look_images(messages: list) -> None:
 def gate(agent, g: dict, final: str, **kw) -> tuple[bool, str]:
     """The look (_gate), then once per turn: a reply that says a problem is gone while a check of this turn found it
     goes back to the agent (agent/claims.py)."""
-    try:
-        _tidy_scratch(agent, final)
-    except Exception as _e:  # noqa: BLE001 - tidying never stops a turn
-        swallowed(_e, "agent.look.gate")
     again, final = _gate(agent, g, final, **kw)
     if again:
         return again, final
@@ -1480,70 +1476,6 @@ def added_pages(agent, g: dict, path) -> list[int]:
             h = hits[-1]
             return _nums(h.group(2) if h.group(2) is not None else h.group(3))
     return []
-
-
-def _added(agent) -> list[Path]:
-    """Files this turn added (not changed) in the project folder, from the chat's checkpoint journal."""
-    cp = getattr(agent, "checkpoint", None)
-    out = []
-    try:
-        ts = cp.turns() if cp is not None else []
-        if ts and not ts[-1].get("done"):
-            base = Path(cp.root)
-            out = [base / c["path"] for c in ts[-1].get("changed") or []
-                   if c.get("status") == "added" and not c.get("ambiguous")]
-    except Exception:  # noqa: BLE001
-        return []
-    return out
-
-
-def _tidy_scratch(agent, final: str) -> list[Path]:
-    """Move what the turn left in the user's folder only on the way to the deliverable to the chat's own look folder
-    in meshpool's data: its check and review pictures (claims.scratch_pictures), earlier saves of the file under
-    variant names ("(updated)", "-final") and mh_out*/ run folders (claims.stray_files). They are the agent's, made
-    this turn; the deliverable stays. Moved, never deleted."""
-    import shutil
-    from meshpool_harness.agent import claims as CL
-    if not (final or "").strip():
-        return []
-    added = _added(agent)
-    try:
-        changed = _changed(agent, {})
-    except Exception:  # noqa: BLE001
-        changed = []
-    root = Path(getattr(agent, "root", "."))
-    moved = []
-    dest = out_dir(agent) / "scratch"
-    stamp = int(time.time())
-    asked = "\n".join(CL.user_texts(getattr(agent, "messages", [])))
-    picked = list(dict.fromkeys(CL.scratch_pictures(added, final, changed, asked)
-                                + CL.stray_files(added, final, root, asked)))
-    for p in picked:
-        try:
-            rel = Path(p).resolve().relative_to(root.resolve())
-        except (OSError, ValueError):
-            rel = Path(Path(p).name)
-        to = dest / (f"{stamp}-{p.name}" if len(rel.parts) == 1 else Path(f"{stamp}-{rel.parts[0]}", *rel.parts[1:]))
-        try:
-            to.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(p), str(to))
-            moved.append(p)
-        except OSError:
-            continue
-    for p in moved:                                     # a run folder left empty goes too (never the project itself)
-        d = Path(p).parent
-        while d != root and root in d.parents:
-            try:
-                d.rmdir()
-            except OSError:
-                break
-            d = d.parent
-    if moved:
-        try:
-            agent._trace_note("look", "moved work files out of the project: " + ", ".join(p.name for p in moved))
-        except Exception as _e:  # noqa: BLE001
-            swallowed(_e, "agent.look._tidy_scratch")
-    return moved
 
 
 def _measured_extra(agent, g: dict, target: dict, res: dict) -> None:

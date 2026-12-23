@@ -20,6 +20,7 @@ from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import mcp as M
 from meshpool_harness.agent.core import SESSIONS, Agent
 from meshpool_harness.agent import goal as GL
+from meshpool_harness.agent import worksteps as WST
 from meshpool_harness import harnesses as HR
 from meshpool_harness.core import usage
 from meshpool_harness.harnesses.acp import ACPAgent
@@ -189,7 +190,8 @@ _CONN_RE = re.compile(r"HTTP 0|Can't reach |Couldn't reach|connection problem|ti
 
 _KEEP = {"user", "assistant", "offer", "tool_end", "interrupted", "error", "turn_end", "approval", "approval_done",
          "checkpoint", "status", "plan", "check", "checks_line", "task_receipt", "insight", "review", "retry_ok",
-         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files"}
+         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files", "put_back"}
+MOST_CARDS = 500                # cards one "files" event lists; past it the row says how many more there are
 # A step's files, for "a later step redid it" (Session._mark_retried_steps): names with an extension in its summary.
 _STEP_FILE = re.compile(r"[\w][\w ()+-]*\.(?:xlsx|xlsm|xls|csv|tsv|docx|doc|pptx|ppt|pdf|md|txt|html?|json|png|jpe?g|"
                         r"svg|py|js|ts)\b", re.I)
@@ -1310,8 +1312,8 @@ class Session:
             t0 = float(self.__dict__.get("_turn_t0") or 0)
             mark = self.__dict__.get("_fs_mark")
             good = DL.for_cards(good, reply, mark, getattr(self, "kind", "") == "code")
-            from meshpool_harness.agent import tidy as TD
-            away = TD.put_away_since(root, t0) if bad else set()     # working files the tidy moved are not lost
+            work = getattr(self.agent, "working_files", None) or {}  # the steps on the way (agent/tidy.py)
+            away = {Path(f).name for f in work.get("moved") or []}   # put away, not lost
             bad = [b for b in bad if Path(str(b["path"])).name not in away]
             old = [f for e in evs[:start] if e.get("type") == "files" for f in FC.each(e.get("files"))]
             before = {str(f.get("name") or "").lower() for f in old}
@@ -1341,9 +1343,19 @@ class Session:
                 swallowed(_e, "ui.agent_api.Session._deliver_files.brand_guard")
             if good:
                 DL.register([g for g in good if not g["inside"]])
-            if good or bad or missing:
-                self.emit({"type": "files", "files": FC.grouped(good, mark, root)[:50], "broken": bad[:10],
-                           "missing": missing[:10]})
+            folded = set(work.get("files") or [])
+            cards = FC.grouped([g for g in good if not (g["inside"] and g["path"] in folded)], mark, root)
+            made = work.get("made") or []
+            if 0 < len(made) <= WST.TOO_MANY:                        # an empty __init__.py has no card: it is in the row, counted
+                told, off = {f["path"] for f in FC.each(cards)}, away | {Path(str(b["path"])).name for b in bad}
+                folded |= {f for f in made if f not in told and Path(f).name not in off and not _WB.is_build_file(f)}
+            if cards or folded or bad or missing:
+                self.emit({"type": "files", "files": cards[:MOST_CARDS], "broken": bad[:10], "missing": missing[:10],
+                           **({"more": len(cards) - MOST_CARDS} if len(cards) > MOST_CARDS else {}),
+                           **({"working": {"files": sorted(folded), "away": work["away"], "put": work["moved"]}} if folded else {})})
+            if work.get("away"):
+                from meshpool_harness.agent import tidy as TD
+                self.note_undo(TD.note(work["away"], work["moved"]))
         except Exception as _e:  # noqa: BLE001 - a check must never break a turn
             swallowed(_e, "ui.agent_api.Session._deliver_files")
 
@@ -4303,6 +4315,19 @@ class Session:
         except Exception as _e:  # noqa: BLE001 - a note never breaks Undo
             swallowed(_e, "ui.agent_api.Session.note_undo")
 
+    def put_back(self, stamp: str) -> None:
+        """The working files a turn's tidy put away return to their places (agent/tidy.py), and the row says so, also
+        after a restart. Not while a turn runs: its steps would take them for files of their own."""
+        from meshpool_harness.agent import tidy as TD
+        token = self._hold_turn("Wait for the reply to finish, then put the files back.")
+        try:
+            back, stay = TD.put_back(self.workdir, stamp)
+            self.emit({"type": "put_back", "away": stamp, "back": back, "stay": stay})
+            if back:
+                self.note_undo(f"{len(back)} working files that were put away are back where they were made.")
+        finally:
+            self._end_turn(token, notice=False)
+
     def rewind(self, event_index: int, files: bool = True) -> dict:
         """Go back to just before one of the user's messages (the event at `event_index`): the conversation, the
         transcript and, with `files`, the file changes made from there on. Returns {text, undo[, forked]}."""
@@ -5114,6 +5139,8 @@ def session_action(sid: str, act: str, b: dict) -> dict:
         s.set_style(b.get("style", ""))
     elif act == "effort":
         s.set_effort(b.get("effort", ""))
+    elif act == "put_back":
+        s.put_back(str(b.get("away") or ""))
     elif act == "undo_plan":                         # what Undo would do, touching nothing (the dialog before it)
         if not s.cp:
             raise ValueError("No checkpoints for this chat.")

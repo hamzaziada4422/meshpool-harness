@@ -1080,6 +1080,15 @@ class Checkpoints:
             self._dirty = True
             self._flush()
 
+    def note_away(self, stamp: str) -> None:
+        """The open turn's working files were put away (agent/tidy.py put_away): Undo takes them back from there."""
+        with self._lk:
+            t = self._open_turn()
+            if t is not None:
+                t["away"] = stamp
+                self._dirty = True
+                self._flush()
+
     def turns(self) -> list:
         return [{"n": t.get("n"), "title": t.get("title"), "time": t.get("time"), "changed": t.get("changed"),
                  "done": self._done(t), "pruned": bool(t.get("pruned")), "message_index": t.get("message_index"),
@@ -1379,12 +1388,16 @@ class Checkpoints:
                 if why:
                     notes.append(f"{path}: {why}")
 
+            from meshpool_harness.agent import tidy
+            away: set = set()          # working files of those turns, put away since: back in their place, then undone
+            for stamp in [x["away"] for x in later if x.get("away")]:
+                away |= tidy.away(self.root, stamp) if dry else set(tidy.put_back(self.root, stamp)[0])
             rules = _ignore_rules(self.root)
-            now = {p: self._value_of(p, rules, store=False) for p in agent_left}
+            now = {p: agent_left[p] if dry and p in away else self._value_of(p, rules, store=False) for p in agent_left}
             if self._case_insensitive():
                 # a case-only rename (calc.py -> Calc.py): looked up by name, the old name finds the renamed file here,
                 # so it looked untouched; it is gone under its own name
-                for path in [p for p, v in now.items() if v is not None]:
+                for path in [p for p, v in now.items() if v is not None and p not in away]:
                     try:
                         names = os.listdir((self.root / path).parent)
                     except OSError:

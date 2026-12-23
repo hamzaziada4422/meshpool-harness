@@ -1,6 +1,6 @@
-"""Everyday asks and the files a good model makes for them: what the end-of-turn tidy hides, and what gets no file card.
+"""Everyday asks and the files a good model makes for them: what the end-of-turn tidy folds away from the cards, and what gets no file card.
 Run from the repository root: python3 testkit/ask_matrix.py   (exit 1 while any ask loses a file)"""
-import os, sys, tempfile, zipfile
+import sys, tempfile, zipfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 from meshpool_harness.agent import tidy, worksteps
@@ -58,13 +58,13 @@ for ask, files in CASES:
         make(d / f)
     (d / "build_it.py").write_text(f"make({files!r})")                     # as a model does it: one script, run once
     steps = worksteps.Steps("Done.", ["python3 build_it.py"], [])
-    hidden = [f for p in tidy.strays(d, before, [ask], 0.0, steps) if (f := os.path.relpath(p, d)) != "build_it.py"]
+    folded = [f for f in tidy.on_the_way(d, before, 0.0, steps) if f != "build_it.py"]
     rows, _ = deliver.verified(deliver.changed_since(held, d), d)          # what the "files" event is made of
     deliver.mark_new(rows, held, None)
     cards = {r["path"] for r in filecards.each(filecards.grouped(deliver.for_cards(rows), held, d))}
     no_card = [f for f in files if f not in cards]
-    if hidden or no_card:
+    if folded or no_card:
         bad += 1
-        print(f"FAIL {ask}\n     hidden: {hidden}\n     no card: {no_card}")
+        print(f"FAIL {ask}\n     folded: {folded}\n     no card: {no_card}")
 print(f"{bad} of {len(CASES)} asks lose a file")
 sys.exit(1 if bad else 0)
