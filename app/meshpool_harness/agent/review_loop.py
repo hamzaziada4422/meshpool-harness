@@ -133,18 +133,26 @@ def earliest(stages) -> str:
 
 
 def finding_lines(text: str, limit: int = 8) -> list[str]:
-    """The finding lines of a send-back message ("- ..." items), else its first sentences."""
+    """The finding lines of a send-back message ("- ..." items). A message without any has no findings: its sentences
+    are meshpool's instructions to the model, and they were listed to the user as points not fixed yet."""
+    lines = [ln.strip()[2:].strip() for ln in _words(text).splitlines() if ln.strip().startswith(("- ", "* "))]
+    return [ln[:240] for ln in lines[:limit] if ln]
+
+
+def _words(text) -> str:
     if isinstance(text, list):
         text = " ".join(p.get("text", "") for p in text if isinstance(p, dict) and p.get("type") == "text")
-    t = str(text or "")
-    lines = [ln.strip()[2:].strip() for ln in t.splitlines() if ln.strip().startswith(("- ", "* "))]
-    if not lines:
-        lines = [s for s in re.split(r"(?<=[.!?])\s+", re.sub(r"\[[^\]]*\]\s*", "", t).strip()) if s][:2]
-    return [ln[:240] for ln in lines[:limit] if ln]
+    return str(text or "")
 
 
 def stage_of_lines(lines: list, default: str) -> str:
     return earliest(stage_of("", ln, default) for ln in lines) or default
+
+
+def stage_of_message(text, default: str) -> str:
+    """The stage of a send-back message: from its findings, else from its first two sentences."""
+    first = re.split(r"(?<=[.!?])\s+", re.sub(r"\[[^\]]*\]\s*", "", _words(text)).strip())[:2]
+    return stage_of_lines(finding_lines(text) or [s for s in first if s], default)
 
 
 # ---------- consent: a reply that hands the turn back to the user ------------------------------------------------------
@@ -488,15 +496,16 @@ class ReviewLoopMixin:
 
     def _send_back_ok(self, g: dict, text: str, default: str) -> bool:
         """A send-back message not yet sent: True when the review order lets it go now."""
-        lines = finding_lines(text)
-        return self._review_allows(g, stage_of_lines(lines, default), lines)
+        return self._review_allows(g, stage_of_message(text, default), finding_lines(text))
 
     def _held_back(self, g: dict, stage: str, n0: int, default: str = "") -> bool:
         """A gate just appended a send-back (messages[n0:]): kept when the review order allows it, else taken out (and
         held for the reply). stage "" reads it from the message's finding lines."""
         added = self.messages[n0:]
-        lines = [ln for m in added if m.get("role") == "user" for ln in finding_lines(m.get("content"))]
-        stage = stage or stage_of_lines(lines, default or "substance")
+        sent = [m.get("content") for m in added if m.get("role") == "user"]
+        lines = [ln for c in sent for ln in finding_lines(c)]
+        default = default or "substance"
+        stage = stage or earliest(stage_of_message(c, default) for c in sent) or default
         if self._review_allows(g, stage, lines):
             return False
         del self.messages[n0:]
@@ -524,10 +533,12 @@ class ReviewLoopMixin:
             works = not any(st.get("fails", {}).get(s) for s in ("substance", "integrity"))
             lines = list(dict.fromkeys(plain(ln) for _, ln in held))[:6]
             if works and any(s in POLISH for s, _ in held_all) and _ASK_POLISH not in out:
-                out = out.rstrip() + "\n\nThe file works and is saved as it stands. " + (
-                    ("The review also found these smaller points, not fixed yet:\n"
-                     + "\n".join(f"- {ln}" for ln in lines) + "\n\n") if lines
-                    else "The smaller points above are not fixed yet. ") + _ASK_POLISH
+                if lines:
+                    out = (out.rstrip() + "\n\nThe file works and is saved as it stands. The review also found these "
+                           "smaller points, not fixed yet:\n" + "\n".join(f"- {ln}" for ln in lines) + "\n\n" + _ASK_POLISH)
+                else:                                  # the office line above says them: one line, with the question
+                    named = out.rstrip().rsplit("\n\n", 1)[-1].startswith("Office checks: ")
+                    out = out.rstrip() + (" " if named else "\n\nThe smaller points above are not fixed yet. ") + _ASK_POLISH
             elif lines:
                 out = (out.rstrip() + "\n\nThe review also found these, held until the problems above are fixed:\n"
                        + "\n".join(f"- {ln}" for ln in lines))
@@ -539,10 +550,12 @@ class ReviewLoopMixin:
             return final
 
     def _set_reply(self, final: str, out: str) -> None:
+        line = str((getattr(self, "last_look", None) or {}).get("line") or "")      # the look's line is not in the history
+        own = (lambda t: str(t or "").replace("\n\n" + line, "", 1).strip()) if line else (lambda t: str(t or "").strip())
         for m in reversed(self.messages):                  # the chat shows the reply as corrected
             if m.get("role") == "assistant" and not m.get("tool_calls"):
-                if isinstance(m.get("content"), str) and m["content"].strip() == str(final or "").strip():
-                    m["content"] = out
+                if isinstance(m.get("content"), str) and m["content"].strip() == own(final):
+                    m["content"] = own(out)
                 break
         self.emit({"type": "reply_trim", "text": out})
 

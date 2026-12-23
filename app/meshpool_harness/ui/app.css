@@ -14,6 +14,7 @@ a{color:var(--pool-text)}
 code,pre,kbd{font-family:var(--mono)}
 b,strong,th,h1,h2,h3,h4,h5,h6{font-weight:600}   /* never the 700 a browser gives by default: the type has 400, 500 and 600 */
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.who::before{content:attr(data-who)}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 :root[data-motion="reduce"] *,:root[data-motion="reduce"] *::before,:root[data-motion="reduce"] *::after{transition:none!important;animation:none!important}   /* Settings, Motion: Reduce */
