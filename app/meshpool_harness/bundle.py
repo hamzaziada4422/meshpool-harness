@@ -188,11 +188,11 @@ EXT = "|".join(sorted({*DELIVERABLE, "doc", "xls", "ppt", "css", "js", "py", "ts
 FILE_RX = re.compile(r"[^\s,;:\"'`()<>\u201c\u201d]+\.(?:" + EXT + r")(?![\w]|\.\w)", re.I)
 _NOUN = (r"(?:files?|documents?|docs?|letters?|memos?|reports?|decks?|slides?|presentations?|spreadsheets?|workbooks?|sheets?|"
          r"excels?|excel (?:files?|models?|trackers?)|word (?:files?|documents?)|models?|trackers?|pictures?|images?|charts?|"
-         r"pdfs?|invoices?|contracts?|notes?|pages?|posters?|cards?|invites?|certificates?|cvs?|website|site|summar(?:y|ies)|"
+         r"pdfs?|invoices?|contracts?|notes?|plans?|budgets?|proposals?|agendas?|menus?|pages?|posters?|cards?|invites?|certificates?|cvs?|website|site|summar(?:y|ies)|"
          r"versions?|results?|outputs?|lot)")
 _NUM = r"(?:two|three|four|five|six|seven|eight|nine|ten|\d{1,3})"
 _ADJ = r"(?:[\w'-]+ ){0,2}?"
-_THESE = (rf"(?:(?:these|those)(?: {_NUM})?(?: {_ADJ}{_NOUN})?(?! \w+s\b)|(?:them|'?em)(?: all| both)?|both(?: of (?:them|these|those))?"
+_THESE = (rf"(?:(?:these|those)(?: {_NUM})?(?: {_ADJ}{_NOUN})?(?! \w+s\b)|(?:them|'?em)(?: all| both)?|(?:all )?the (?:rest|others|remaining \w+)|both(?: of (?:them|these|those))?"
           rf"(?: (?:the )?{_ADJ}{_NOUN})?|all {_NUM}|(?:the |all (?:of )?the |all (?:of )?)?(?:{_NUM} )?{_ADJ}{_NOUN})")
 _ALL = (r"(?:everything|the (?:whole )?lot|(?:all|the whole) of (?:it|them|this)|it all|them all|"
         r"all (?:of )?(?:the |my |these |those |your )?(?:files|documents|docs|results|outputs))")
@@ -225,7 +225,7 @@ _REST = re.compile(r"^(?:[\s,.!:]|please|pls|thanks?(?: you)?|now|again|together
 _SEND = re.compile(r"\b(?:send|give|get|hand|download|save|export|share|let me have)(?: (?:me|us))?(?: over)? ", re.I)
 # Arabic, read without its vowel signs and with one alef, ya and ta (see _plain)
 _AR_ZIP = r"(?:zip|زيب|ملف (?:واحد )?مضغوط|ارشيف(?: واحد)?|مجلد مضغوط)"
-_AR_ALL = r"(?:كل (?:شيء|شي|شئ|حاجه|الملفات|المستندات|الوثائق|ملفاتي)|جميع (?:الملفات|المستندات|الوثائق)|الملفات (?:كلها|جميعها)|كلها|كلهم)"
+_AR_ALL = r"(?:الكل|كل (?:شيء|شي|شئ|حاجه|الملفات|المستندات|الوثائق|ملفاتي)|جميع (?:الملفات|المستندات|الوثائق)|الملفات (?:كلها|جميعها)|كلها|كلهم)"
 _AR_THESE = (r"(?:(?:هذه|هذي|هاي|هذول|هاذي|تلك|دي|هذين) ?(?:الملف(?:ات|ين)|المستندات|الوثائق|الرسائل|التقارير|الاثنين)?|الملفات|"
              r"الملفين|المستندين|المستندات|الرسالتين|الرسائل|التقارير|كلا الملفين|كليهما|الاثنين|\S*(?:ها|هم|هما))")
 _AR_VERB = r"(?<!\w)(?:و|ثم |ف)?(?:اضغط|ضغط|تضغط|ازيب|زيب)"
@@ -242,8 +242,6 @@ _TOLD = re.compile(r"\b(?:ask(?:s|ed|ing)?|tell(?:s|ing)?|told|say(?:s|ing)?|sai
                    r"remind(?:s|ing)?|mention(?:s|ed|ing)?|explain(?:s|ing)|promis(?:e|es|ed|ing)|instruct(?:s|ing)?|know that|"
                    r"(?:i|we)(?:'ll| will|'m going to| am going to|'re going to| plan to)\b[^,]*\band\b[^,]*$)\b", re.I)
 _LETTER = re.compile(r"\b(?:e-?mails?|messages?|repl(?:y|ies)|respon(?:d|se)|texts?|letters?|notes?|posts?|tweets?|captions?|sentences?|write|draft)\b", re.I)
-_OTHERS = re.compile(r"\b(?:i|we|you|he|she|it|they|who|which|that|to|will|would|should|must|may|might|can|could|not|if|when|"
-                     r"'ll|please to|by|for|of|the|a|an|my|your|his|her|their|our)$", re.I)
 _AR_TOLD = re.compile(r"(?<!\w)(?:و|ف)?(?:قال|قالت|قالوا|يقول|تقول|يطلب|تطلب|طلب|طلبت|اطلب من(?!ك)\w*|يسال|تسال|اخبر\w*|قل ل|قول\w* ل|نصه\w?|بان\w*|"
                       r"اني|انني|اننا|سوف)(?!\w)")
 _READS = re.compile(r"\b(?:compare|summari[sz]e|summary|read|open|check|look|find|list|analy[sz]e|review|translate|count|search|show|"
@@ -261,12 +259,15 @@ MAKE_NEW = r"(?:write|make|create|draft|build|generate|design|prepare|produce|do
 MAKE_FROM = r"(?:translate|convert|export|turn|redo|rewrite|update|change|fix|edit|split|rename|shorten|correct)"
 AR_NEW, AR_FROM = r"(?:اكتب|انشي|انشيء|انشئ|اعمل|صمم|حضر|جهز|سوي?|لخص|اضف)", r"(?:ترجم|حول|عدل|غير|صحح)"
 _NEXT = re.compile(rf"(?:[,;:&+]|\b(?:and|then|afterwards|after that|but|plus)\b)[\s,]*(?:\b(?:and|then|also|after that|afterwards|please|now|"
-                   rf"next|(?:can|could|would) you|i need you to)\b[\s,]*)*(?=\b(?:{MAKE_NEW}|{MAKE_FROM}|send|e-?mail|share|tell|give|name|call|"
+                   rf"next|(?:can|could|would) you|i need you to|first)\b[\s,]*)*(?=\b(?:{MAKE_NEW}|{MAKE_FROM}|send|e-?mail|share|tell|give|name|call|"
                    rf"save|put|delete|remove|keep|explain|read|check|let|show|upload|post)\b)|(?<!\w)(?:و|ثم |ف|، ?)+(?={AR_NEW}|{AR_FROM}|ارسل|سم)", re.I)
 _GIVE = re.compile(r"\b(?:put|place|make|create|give|send|get|want|need|like|have|download|export|save|prepare|build|do|turn|convert|add|change|"
                    r"pack|bundle|collect|combine|wrap|group|deliver|share|hand|return|store|gather|merge|move|write|draft|generate|produce|"
                    r"design|compress|package|archive|zip)\b", re.I)
 _SAME = (r"(?:(?:me|us) )?(?:these|those|them|'em|both|it\b|this|everything|each|(?:all|the)\b)")
+
+
+_WHEN = re.compile(r"(?:.*[,;:] ?)?(?:before|when|once|after|tomorrow|today|tonight|this (?:morning|evening|afternoon))\b[\w ']*\s", re.I)
 
 
 def _plain(text: str) -> str:
@@ -298,7 +299,9 @@ def _find_any(t: str) -> bool:
 
 def request(text: str) -> dict | None:
     """The part of a message that asks for the chat's files in one go, or None: {mode: "all" | "these", part: that part,
-    head: what comes before it ("write two letters and"), tail: the next job ("then translate the memo")}."""
+    head: what comes before it ("write two letters and"), tail: the next job ("then translate the memo"), made: is it part of
+    the job ("write two letters in a zip"), but: does the message plainly keep something back ("all but the draft")}.
+    Whether all of it is understood is for bundle_clear.py."""
     t = _plain(text)
     if len(t) > 6000:                                # a long paste: the request stands at its start or its end
         t = t[:1500] + "\n" + t[-1500:]
@@ -308,21 +311,21 @@ def request(text: str) -> dict | None:
     for i, (n, c) in enumerate(lines):
         hit = _find(c)
         if hit and not any(m > n and _ANSWERS.search(x) for m, x in lines[i + 1:]):      # a pasted letter, and "write a reply"
-            mode, a, z = hit
-            got = {"mode": mode, "head": "\n".join([*(x for _, x in lines[:i]), c[:a]]), "part": c[a:z],
+            mode, a, z, made = (*hit, False)[:4]
+            got = {"mode": mode, "made": made, "head": "\n".join([*(x for _, x in lines[:i]), c[:a]]), "part": c[a:z],
                    "tail": "\n".join([c[z:], *(x for _, x in lines[i + 1:])]).strip(), "next": c[z:]}
     if not got:
         return None
     rest = "" if re.match(rf"\W*(?:(?:and|then|also)\W+)*(?!add|include)(?:{MAKE_NEW}|{MAKE_FROM})\b", got["next"], re.I) else got["next"]
-    # "all but the draft" is the model's to work out; in the next job ("... without changing the numbers") it means nothing here
-    if any(_EXCEPT.search(x) for x in (got["head"], got["part"], rest, got["tail"][len(got["next"]):])):
-        return None
+    # in the next job ("... without changing the numbers") these words mean nothing for the zip
+    got["but"] = any(_EXCEPT.search(x) for x in (got["head"], got["part"], rest, got["tail"][len(got["next"]):]))
     return got
 
 
 def asks(text: str) -> str:
     """Does the message ask for the chat's files in one go: "all" (send me everything), "these" (zip them), or ""."""
-    return (request(text) or {}).get("mode", "")
+    q = request(text)
+    return q["mode"] if q and not q["but"] else ""
 
 
 def _find(c: str) -> tuple | None:
@@ -336,8 +339,8 @@ def _to_us(c: str, at: int) -> bool:
         return False
     if _LEAD.fullmatch(_JOIN.split(pre)[-1]) and (not re.search(r"\b(?:i|we)\W*$", pre, re.I)
                                                   or re.match(r"(?:need|want|like|have|get)\b", c[at:], re.I)):
-        return True
-    return not _LETTER.search(pre) and not _OTHERS.search(pre.rstrip()) and not re.search(r"(?<=\w)'ll$", pre.rstrip(), re.I)
+        return not re.search(r"\bwe(?: \w+)? (?:need|have|want) to\W*$", pre, re.I)       # "we need to send everything by Friday"
+    return bool(_WHEN.fullmatch(pre))                # not "let visitors download everything", "so people get all files"
 
 
 def _upto(c: str, at: int) -> int:
@@ -347,7 +350,7 @@ def _upto(c: str, at: int) -> int:
 
 
 def _find_ar(c: str) -> tuple | None:
-    if not re.search("[\u0600-\u06ff]", c) or re.search(r"فك (?:ال)?ضغط|فك|استخر|(?<!\w)(?:لا|ما|كيف|ليش|لماذا|هل يوجد|ما هو) ", c):
+    if not re.search("[\u0600-\u06ff]", c) or re.search(r"فك (?:ال)?ضغط|فك|استخر|(?<!\w)(?:لا|ما(?! عدا)|كيف|ليش|لماذا|هل يوجد|ما هو) ", c):
         return None
     end = rf"(?: (?:من فضلك|لو سمحت|رجاء|الان|في|كـ?|ب|ك)? ?(?:{_AR_ZIP}|ملف واحد)?)*[\s،,.]*$"
     m = re.search(rf"{_AR_SEND}(?: لي| لنا)? {_AR_ALL}{end}", c, re.I)
@@ -365,7 +368,9 @@ def _find_ar(c: str) -> tuple | None:
     if noun:                                         # "write two letters and put them in a zip": from its own verb on
         first = max((m.start() for m in re.finditer(r"(?<!\w)(?:و|ثم )?(?:ضع|حط|ارسل|ابعث|ابعت|اعطني|احفظ|اجمع|اريد|اعمل)", c[:noun.start()])), default=0)
         made = re.search(rf"(?<!\w)(?:و|ثم )?(?:{AR_NEW}|{AR_FROM})", c[:noun.start()])
-        first = noun.start() if made and made.start() >= first else first
+        first, inside = (noun.start(), True) if made and made.start() >= first else (first, False)
+        if inside:                                   # "write two letters in a zip"
+            return "these", first, z, True
     part = c[first:z]
     if re.search(_AR_ALL, part):
         return "all", first, z
@@ -400,7 +405,7 @@ def _find_en(c: str) -> tuple | None:
     if v:
         return ("all" if re.match(_ALL + r"\b", known[v.end():z].strip(), re.I) else "these"), a, z
     if made:
-        return "these", a, z
+        return "these", a, z, True
     if re.search(rf"\b{_ALL}\b", part, re.I):
         return "all", a, z
     of = re.search(rf"{_ZIPN} (?:of|with|containing|from) (.+)$", part, re.I)
@@ -422,7 +427,10 @@ def _new_zip(c: str) -> tuple | None:
         return None
     end = at.end()
     stop = at.start() if noun or named else max(m.start() for m in re.finditer(_ZIPN, c[:end], re.I))
-    verbs = [m for m in _GIVE.finditer(c, 0, stop) if _to_us(c, m.start())]
+    every = [m for m in _GIVE.finditer(c, 0, stop) if not re.match(r"(?:want|need|like|have) to\b", c[m.start():], re.I)]
+    verbs = [m for m in every if _to_us(c, m.start())]
+    if every and not verbs:                          # "let visitors download everything as a zip"
+        return None
     if not verbs:                                    # "all of these as a zip", "as a zip please"
         pre = c[:stop]
         if named or _READS.search(pre) or _TOLD.search(pre) or _LETTER.search(pre) or re.search(r"\b(?:i|we|he|she|they|you|to|is|was)\b", pre, re.I):
@@ -435,6 +443,9 @@ def _new_zip(c: str) -> tuple | None:
         return None
     if noun and thing and not re.match(_SAME, thing, re.I) and not FILE_RX.match(thing) and (
             re.fullmatch(MAKE_NEW, g.group(0), re.I) or re.match(rf"(?:an?|some|new|{_NUM})\b", thing, re.I)):
+        if re.search(r"\b(?:so|that|which|how|where|who|people|users?|visitors?|customers?|guests?|everyone|they)\b", thing, re.I) \
+                or any(not _to_us(c, m.start()) for m in _GIVE.finditer(c, g.end(), stop)):
+            return None                              # "add a link so people get all files in a zip"
         return stop, _upto(c, end), True             # "write two letters in a zip"
     return g.start(), _upto(c, end), False
 
@@ -456,7 +467,7 @@ def _object(c: str, v) -> bool:
     if not whole and not names and not re.match(rf"{_THESE}(?=$|[ ,:])", rest, re.I):
         return False
     if re.match(r"(?:these|those) (?!" + _NUM + r"\b)", rest, re.I) and not re.match(
-            rf"(?:these|those) (?:{_ADJ}{_NOUN}\b|(?:up|please|for|now|together|and|in|into|as|so|then|to|real quick|quickly|tonight|today|asap|again|all|with|before|but)\b)", rest, re.I):
+            rf"(?:these|those) (?:{_ADJ}{_NOUN}\b|(?:up|please|for|now|together|and|in|into|as|so|then|to|real quick|quickly|tonight|today|asap|again|all|with|before|after|but|save|minus|w)\b|\()", rest, re.I):
         return False                                 # "zip these photos of mine", "zip these lists": not the chat's files
     if word.startswith(("zip", "archive")):
         return True

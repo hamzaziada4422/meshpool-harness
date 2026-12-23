@@ -15,6 +15,7 @@ import zlib
 from pathlib import Path
 
 from meshpool_harness import bundle as B
+from meshpool_harness import bundle_clear as BC
 from meshpool_harness.core import deliver as DL
 from meshpool_harness.ui.bundle_pages import PICTURE, _ext, own, page_files
 
@@ -283,8 +284,6 @@ def handle(method: str, u, body: bytes = b""):
 
 
 # ------------------------------------------------------------------------------------------------ "zip these"
-_NEW = re.compile(rf"\b{B.MAKE_NEW}\b|(?<!\w)(?:و|ثم )?{B.AR_NEW}", re.I)
-_FROM = re.compile(rf"\b{B.MAKE_FROM}\b|(?<!\w)(?:و|ثم )?{B.AR_FROM}", re.I)
 _ZIPPING = re.compile(r"zip|archive|compress|bundle|pack|one (?:file|go)|ضغط|زيب|ارشيف|ملف واحد", re.I)
 _ATTACHED = re.compile(r"\b(?:attached|attachments?|uploaded)\b|مرفق|ارفقت", re.I)
 _DECK, _SHEET, _IMAGE = "pptx ppt odp", "xlsx xlsm xls ods csv", "png jpg jpeg gif webp svg"
@@ -297,7 +296,7 @@ _STOP = set("the a an my your our all both of these those them em it this and wi
             "new final finished latest last above created made generated ready complete whole entire ones "
             "make create give send get want need have download export save prepare build put place zip archive one i d".split())
 _ONLY = re.compile(r"\b(?:only|just|nothing else|alone|no other)\b|(?<!\w)(?:فقط|بس|لا غير|وحد\w*)(?!\w)", re.I)
-_COUNT = {"two": 2, "both": 2, "three": 3, "four": 4, "five": 5, "six": 6}
+_COUNT = {"two": 2, "both": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
 
 
 def _key(s) -> str:
@@ -351,21 +350,55 @@ def _by_name(text: str, pool: dict) -> tuple[dict, bool]:
     return named, any(not m.group(0).lower().endswith(".zip") for m in B.FILE_RX.finditer(said))
 
 
-def _makes(head: str) -> str:
-    """Does what comes before the zip ask for a file: "new" (write two letters), "from" (translate the memo), or ""."""
-    for rx, kind in ((_FROM, "from"), (_NEW, "new")):
-        for c in B._clauses(head):
-            if any(B._to_us(c, m.start()) or not c.isascii() for m in rx.finditer(c)):
-                return kind
-    return ""
+def _speaks_of(rs: list[dict], now: dict, text: str, root: Path) -> tuple[list, object]:
+    """(the names of the files a message can speak of, whether one of them goes by a word)."""
+    pool = {**_together([*rs, now]), **{str(r["src"]): r for x in rs for r in x["attached"]},
+            **{str(r["src"]): r for r in _attached(text, root)}}
+    words = {w for r in pool.values() for w in re.findall(r"[^\W_]+", _key(r["name"]))}
+    return [posixpath.basename(r["name"]) for r in pool.values()], lambda w: w in words or bool(_hits(w, pool))
+
+
+def _understood(q: dict, rs: list[dict], now: dict, text: str, root: Path) -> bool:
+    return BC.clear(q, *_speaks_of(rs, now, text, root))
+
+
+def _results(files: dict, text: str) -> dict:
+    """What a reply made, without the script it wrote to make it, unless the person asked for one."""
+    if re.search(r"\b(?:scripts?|code|program|python|bash|app|game|extension)\b|برنامج|كود|سكربت", text, re.I):
+        return dict(files)
+    return {p: r for p, r in files.items() if _ext(p) not in ("py", "sh", "bat", "ps1")} or dict(files)
+
+
+def _number(part: str) -> int:
+    """How many files the person counts: "both", "these three". 0 when they do not say."""
+    t = B.FILE_RX.sub(" ", part.lower())
+    m = re.search(r"\b(two|both|three|four|five|six|seven|eight|nine|ten|\d{1,3})\b", t)
+    if m:
+        return int(m.group(1)) if m.group(1).isdigit() else _COUNT[m.group(1)]
+    return 2 if re.search(r"(?:الملفين|المستندين|الرسالتين|الاثنين|كليهما|هما(?!\w))", t) else 0
+
+
+def _says_which(part: str, rs: list[dict]) -> bool:
+    return bool(_phrases(part) or _by_name(part, _together(rs))[0])
 
 
 def _pick(rs: list[dict], now: dict, text: str, root: Path, theirs=None) -> tuple[dict, bool]:
-    """(the files the message means, is that certain). Nothing when that cannot be told: then the model does it."""
+    """(the files the message means, is that certain). Certain only when every word of it is understood (bundle_clear.py).
+    Files that are not certain are what this reply made: for a reply without a zip. Nothing: the model does it."""
     q = B.request(text)
-    if not q:
+    if not q or q["but"]:
         return {}, False
+    if not _understood(q, rs, now, text, root):
+        names, fits = _speaks_of(rs, now, text, root)
+        one = not re.search(r"\b(?:them|'?em)\b|(?:هم|هما)(?!\w)", q["part"], re.I)
+        fresh = _results(now["files"], text)
+        return (fresh, False) if BC.fresh(q, names, fits) and len(fresh) >= (1 if one else 2) else ({}, False)
+    now = {**now, "files": _results(now["files"], text)}
     files, sure = _meant(q, rs, now, text, root, theirs)
+    many = _number(q["part"])
+    # "zip both", "the two memos"; not "both the memo and the plan", "the memo and the two letters"
+    if files and many and len(files) != many and (len(_phrases(q["part"])) == 1 or not _says_which(q["part"], [*rs, now])):
+        return {}, False                             # "zip both", and there are three
     add = re.match(r"\W*(?:(?:and|then|also|please)\W+)*(?:add|include)\b(.*)", q["next"], re.I | re.S)
     if files and add:                                # "zip the memo and add the letter", "... and add a note about it"
         old = _together(rs)
@@ -379,7 +412,7 @@ def _pick(rs: list[dict], now: dict, text: str, root: Path, theirs=None) -> tupl
 
 def _meant(q: dict, rs: list[dict], now: dict, text: str, root: Path, theirs) -> tuple[dict, bool]:
     before, new, part = [r for r in rs if r["files"]], now["files"], q["part"]
-    head, makes, only = q["head"], _makes(q["head"]), bool(_ONLY.search(part))
+    head, makes, only = q["head"], BC.job_of(q["head"]), bool(_ONLY.search(part))
     sent = _attached(text, root)
     if sent or _ATTACHED.search(head + " " + part):
         sent = sent or next((r["attached"] for r in reversed(rs) if r["attached"]), [])
@@ -408,7 +441,7 @@ def _meant(q: dict, rs: list[dict], now: dict, text: str, root: Path, theirs) ->
         return chat, True
     phrases = _phrases(part)
     if phrases:
-        return _named_things(phrases, chat, new if makes else {}, only, theirs or {}, set(new))
+        return _named_things(phrases, chat, new if makes else {}, theirs or {}, set(new))
     if only and re.search("[\u0600-\u06ff]", part) and not re.search(r"هذ\w+|الملفات|المستندات|تلك", part):
         return {}, False
     plain = part.lower()
@@ -427,7 +460,7 @@ def _meant(q: dict, rs: list[dict], now: dict, text: str, root: Path, theirs) ->
         else:                                        # one new file and "them": which older one is the other
             old, more = _together(before), {}
             for w in dict.fromkeys(re.findall(r"\w{3,}", head.lower())):
-                more.update({} if w in _STOP or _NEW.fullmatch(w) or _FROM.fullmatch(w) else {p: old[p] for p in _hits(w, old)})
+                more.update({} if w in _STOP or BC._NEW.fullmatch(w) or BC._FROM.fullmatch(w) else {p: old[p] for p in _hits(w, old)})
             if len({**more, **new}) >= need:
                 return {**more, **new}, True
             if not these and makes == "new":
@@ -439,10 +472,10 @@ def _meant(q: dict, rs: list[dict], now: dict, text: str, root: Path, theirs) ->
     return {}, False
 
 
-def _named_things(phrases: list, chat: dict, new: dict, only: bool, theirs: dict, made: set) -> tuple[dict, bool]:
+def _named_things(phrases: list, chat: dict, new: dict, theirs: dict, made: set) -> tuple[dict, bool]:
     """"the deck and the memo": the files that go by these words. One that cannot be told is never guessed at: the person
     may send the zip on, and a file they did not ask for would go with it."""
-    got, sure, lost = {}, True, []
+    got, lost = {}, []
     for words in phrases:
         hit, left = _best(words, new) if new else ({}, words)
         if not hit or left:
@@ -453,14 +486,13 @@ def _named_things(phrases: list, chat: dict, new: dict, only: bool, theirs: dict
             return {}, False
         if not hit:
             lost.append(words)
-        sure = sure and not (left and len(hit) > 1)
+        if left and len(hit) > 1:
+            return {}, False
         got.update(hit)
     if not lost:
-        return got, sure
+        return got, True
     if not got and new:
         return dict(new), False
-    if not got and not only and all(re.fullmatch(B._NOUN, w) and w.endswith("s") for x in lost for w in x):
-        return chat, False                           # "zip the reports", and no name says report
     return {}, False
 
 
@@ -486,8 +518,8 @@ def _crc(p: Path) -> int:
     return n
 
 
-def _holds(path, items: list) -> int:
-    """How many files a zip has when every one of the items is in it, byte for byte; else 0."""
+def _holds(path, items: list, others=()) -> int:
+    """How many files a zip has when every one of the items is in it, byte for byte, and none of the others; else 0."""
     rows = _entries(path)
     if not rows:
         return 0
@@ -498,6 +530,9 @@ def _holds(path, items: list) -> int:
             if size not in {s for s, _ in have}:
                 return 0
             need.append((size, _crc(src)))
+        for src in others:
+            if src.is_file() and src.stat().st_size in {s for s, _ in have} and (x := (src.stat().st_size, _crc(src))) in have and x not in need:
+                return 0
     except OSError:
         return 0
     for x in need:
@@ -552,7 +587,8 @@ def zip_for_reply(session, turn: list, good: list, missing: list, bad: list) -> 
     """The message asked for its files in one zip and the reply has no whole one: make it, whatever the model said. Adds
     its row to `good`, takes the claims it settles out of `missing` and `bad`. Returns the event's "bundle" or None."""
     text = "\n".join(str(e.get("text") or "") for e in turn if e.get("type") == "user")
-    if not B.asks(text) or any(e.get("type") == "interrupted" for e in turn):
+    q = B.request(text)
+    if not q or any(e.get("type") == "interrupted" for e in turn):
         return None
     root, said = Path(session.workdir), "\n".join(str(e.get("text") or "") for e in turn if e.get("type") == "assistant")
     with session.lock:
@@ -561,16 +597,23 @@ def zip_for_reply(session, turn: list, good: list, missing: list, bad: list) -> 
     rs = replies(evs[:start], root)
     files, sure = _pick(rs, _this_reply(session, turn, good), text, root, session.__dict__.get("_fs_mark"))
     items = _whole(files, root)
+    mine = [g for g in good if g.get("new") and str(g["path"]).lower().endswith(".zip")]
+    if not sure:                                     # not every word was understood: a zip the model made is what it is
+        n, z = next(((n, g) for g in mine if (n := len(_entries(g["abs"]) or []))), (0, None))
+        if z:
+            return {"path": z["path"], "count": n, "left_out": []}
     if not items:
-        return _no_zip(text, said, good, missing)
+        return _no_zip(q, said, good, missing)
     if len(items) == 1 and not _ZIPPING.search(B._plain(text)):       # "send me everything" and there is one file: that file
         r = next(iter(files.values()))
         _show(good, r["src"], root, new=False)
         return None
-    mine = [g for g in good if g.get("new") and str(g["path"]).lower().endswith(".zip")]
+    # "just the memo": a zip with the salary notes beside it is not what was asked for
+    everyone = [*rs, _this_reply(session, turn, good)]
+    others = [r["src"] for p, r in _together(everyone).items() if p not in files] if sure and _says_which(q["part"], everyone) else []
     older = [str(root / z) for r in rs for z in r["zips"]]
     for path in [*(g["abs"] for g in mine), *reversed(older)]:
-        n = _holds(path, items) or (0 if sure or path in older else len(_entries(path) or []))
+        n = _holds(path, items, others)
         if n:
             if path in older:
                 _show(good, Path(path), root, new=False)
@@ -632,20 +675,22 @@ def _show(good: list, p: Path, root: Path, new: bool) -> None:
 
 
 _SPEAKS = re.compile(r"\bzip(?:ped)?\b|\.zip\b|\barchive\b|مضغوط|ضغط", re.I)
-_DENIES = re.compile(r"\b(?:not|cannot|unable|no|never|which)\b|n't\b|[?؟]|(?<!\w)(?:لا|لم|لن|ليس|غير|لست)(?!\w)", re.I)
+_DENIES = re.compile(r"\b(?:not|cannot|unable|no|never|which|if|once|when)\b|n't\b|(?<!\w)(?:لا|لم|لن|ليس|غير|لست)(?!\w)", re.I)
+_CLAIMS = re.compile(r"\b(?:here(?:'s| is| are)?|below|attached|ready|done|i(?:'ve| have)?(?: just| also| now)? (?:zipped|made|put|packed|created|saved|"
+                     r"added|bundled|built)|(?:is|are)(?: now| all| both)? in|saved|zipped|you can download)\b|"
+                     r"بالاسفل|ادناه|مرفق|جاهز|تجد|(?<!\w)(?:هذا|هنا|وضعت|ضغطت|انشات|حفظت|اضفت|في ملف|في الملف)(?!\w)", re.I)
 
 
-def _no_zip(text: str, said: str, good: list, missing: list) -> dict | None:
-    """The app cannot tell which files are meant and the model made no zip. When the reply speaks as if there were one,
-    the person is told that there is none, and what to do."""
+def _no_zip(q: dict, said: str, good: list, missing: list) -> dict | None:
+    """The app cannot tell which files are meant and the model made no zip. When the reply says that there is one, the
+    person is told that there is none, and what to do."""
     if any(str(x).lower().endswith(".zip") for x in [*missing, *(g["path"] for g in good if g.get("new"))]):
         return None
-    talk = [c for c in B._clauses(B._plain(said)) if _SPEAKS.search(c)]
-    if not talk or any(_DENIES.search(c) for c in talk):
+    claims = [(c, m) for c in B._clauses(B._plain(said)) if _SPEAKS.search(c) and (m := _CLAIMS.search(c))]
+    if not any(not _DENIES.search(c[:m.end() + 4]) for c, m in claims):
         return None
-    makes = _makes((B.request(text) or {}).get("head", ""))
     made = any(g.get("new") for g in good)
-    return {"path": "", "count": 0, "left_out": [], "why": "not_made" if makes and not made else "unclear"}
+    return {"path": "", "count": 0, "left_out": [], "why": "not_made" if BC.job_of(q["head"]) and not made and not BC.holds_back(q["head"]) else "unclear"}
 
 
 NOTE = ("\n\n\u200b[meshpool] The app puts these files in one zip itself when your reply ends, and shows it as a card under "
@@ -663,7 +708,7 @@ def note(session, text: str) -> str:
     try:
         said = str(text or "").split("\u200b")[0]
         q = B.request(said)
-        if not q:
+        if not q or q["but"]:
             return ""
         with session.lock:
             evs = list(session.events)
@@ -671,7 +716,10 @@ def note(session, text: str) -> str:
         if rs and str(evs[rs[-1]["at"][0]].get("text") or "").strip() == said.strip():
             rs = rs[:-1]                             # the message itself is on screen already
         nothing = {"files": {}, "dropped": set(), "zips": [], "attached": []}
-        files, sure = _pick(rs, nothing, said, Path(session.workdir), DL.snapshot(session.workdir))
-        return NOTE if files and sure else NOTE_MAKE if _makes(q["head"]) else ""
+        root = Path(session.workdir)
+        if not _understood(q, rs, nothing, said, root):
+            return ""
+        files, sure = _pick(rs, nothing, said, root, DL.snapshot(root))
+        return NOTE if files and sure else NOTE_MAKE if BC.job_of(q["head"]) else ""
     except Exception:  # noqa: BLE001 - a note must never stop a message
         return ""

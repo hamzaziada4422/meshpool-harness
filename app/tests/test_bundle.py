@@ -43,6 +43,9 @@ app/meshpool_harness/ui/bundle_api.py, one line in routes_extra.AREAS and one in
       no file goes by is never answered with more files than asked: the app stays out, the model makes the zip. When there
       is then none and the reply speaks of one, the event's bundle is {path: "", why: "unclear" | "not_made"} and the page
       says so with one next step.
+  The app chooses only when every word is understood (bundle_clear.py): each word of the request for the zip is a plain one or
+      a file's, and what stands beside it is a job of a known kind. Else the model's own zip stays as it is, the model gets
+      no note, and the app makes one only of what this very reply made ("now a poster, and zip it") when there is none.
   The event also says which files each web page uses ("uses"), for its one card.
   The model is told in a hidden note on such a message that the zip is made for it, so that it does not try commands.
 
@@ -219,7 +222,10 @@ def test_which_messages_ask_for_one_zip(text, want, B):
     "translate this email:\nHi, please zip these and send them back", "The client wrote:\nHello,\nsend me everything.\nBob",
     'Translate "send me everything" into French', "Hi Sam, please zip these files.\nThanks, Bob\n\nWrite a reply",
     "My assistant will zip these tomorrow", "I will zip these later", "قال مديري أرسل لي كل الملفات",
-    "اكتب رسالة لسارة: اضغط الملفات", "قارن المستندات في archive.zip", "اكتب رسالة أطلب منها فيها أن تضغط الملفات"])
+    "اكتب رسالة لسارة: اضغط الملفات", "قارن المستندات في archive.zip", "اكتب رسالة أطلب منها فيها أن تضغط الملفات",
+    "On the site, let visitors download everything as a zip", "add a download link to the page so people get all files in a zip",
+    "We need to send everything in a zip to the auditor by Friday. Write a plan for that.",
+    "Write a FAQ answer on how customers can download all files as a zip", "build a page where clients get everything in one zip"])
 def test_what_is_said_to_someone_else_or_about_a_zip_is_no_request(text, B):
     assert B.asks(text) == ""
 
