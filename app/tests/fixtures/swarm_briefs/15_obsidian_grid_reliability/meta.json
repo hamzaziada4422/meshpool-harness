@@ -13,7 +13,7 @@
    "message": "From 62 minutes to 45"
   },
   {
-   "archetype": "line_trend",
+   "archetype": "column_trend",
    "message": "Customers lost 35.4% fewer minutes than two years ago"
   },
   {
@@ -26,15 +26,27 @@
   },
   {
    "archetype": "grid",
-   "message": "Doing nothing costs $4.2M in 2028; the goal earns $6.0M"
+   "message": "Standing still costs $4.2M; our goal earns $6.0M"
   },
   {
    "archetype": "grid",
-   "message": "$38M over two years, more than a third of it for sensors"
+   "message": "$38M over two years: tree cutting buys the cheapest minutes"
   },
   {
    "archetype": "closing",
    "message": "Release the money and order the last 180 switches"
   }
- ]
+ ],
+ "derived": {
+  "0": "55 - 55",
+  "17": "62 - 45",
+  "19": "81 - 62",
+  "39": "21 + 18",
+  "63%": "(21 + 18) / 62 * 100",
+  "10.2": "6.0 + 4.2",
+  "1.1": "8 / 7",
+  "2.0": "12 / 6",
+  "3.5": "14 / 4",
+  "180": "320 - 140"
+ }
 }

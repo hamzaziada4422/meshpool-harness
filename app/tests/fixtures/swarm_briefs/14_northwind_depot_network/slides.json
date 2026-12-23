@@ -1,0 +1,631 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Six depots, better service",
+  "subtitle": "The case for closing Dover, Alton and Reed Bay",
+  "date": "Executive team, Northwind Meridian, December 2026",
+  "title_prov": [
+   "F7"
+  ],
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "Closing three depots saves $10.5M a year and helps service",
+  "points": [
+   {
+    "lead": "We run half-empty buildings",
+    "bullets": [
+     "9 depots work at 58% of capacity"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "Six depots carry the same parcels",
+    "bullets": [
+     "Yearly cost falls from $64.0M to $53.5M"
+    ],
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "lead": "Customers gain a little",
+    "bullets": [
+     "On-time delivery rises from 93.1% to 94.0% in the model"
+    ],
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "lead": "The hard part is people",
+    "bullets": [
+     "164 people work at the three sites and 96 are offered jobs elsewhere"
+    ],
+    "prov": [
+     "F8"
+    ]
+   }
+  ],
+  "decision": "Decision today: close three depots by the end of 2027, starting with a staff consultation in January.",
+  "metrics": [
+   {
+    "value": "$10.5M",
+    "label": "saved each year",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "value": "1.4 years",
+    "label": "to pay back $14.7M",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "value": "94.0%",
+    "label": "delivered on time",
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F1",
+   "F2",
+   "F3",
+   "F4",
+   "F8"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "bar_takeaway",
+  "title": "Three depots are used at less than half of capacity",
+  "subtitle": "Use of capacity by depot, %, 2026",
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Marlow",
+    "Kingsferry",
+    "Ashby",
+    "Stroud",
+    "Corley",
+    "Whitby",
+    "Reed Bay",
+    "Alton",
+    "Dover"
+   ],
+   "series": [
+    {
+     "name": "Capacity used",
+     "values": [
+      72,
+      69,
+      66,
+      63,
+      61,
+      59,
+      47,
+      44,
+      41
+     ],
+     "prov": [
+      "F7",
+      "F10"
+     ]
+    }
+   ],
+   "unit": "%",
+   "decimals": 0,
+   "highlight_categories": [
+    "Reed Bay",
+    "Alton",
+    "Dover"
+   ]
+  },
+  "takeaway": {
+   "text": "Dover, Alton and Reed Bay pull the network down to 58%",
+   "prov": [
+    "F1",
+    "F7"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The same parcels in six depots would fill 87% of the space",
+    "prov": [
+     "F1",
+     "F10"
+    ]
+   },
+   {
+    "text": "No other depot is below 59%",
+    "prov": [
+     "F10"
+    ]
+   },
+   {
+    "text": "The gap between Reed Bay and the next depot is 12 points",
+    "prov": [
+     "F7",
+     "F10"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Northwind depot records 2026",
+   "prov": [
+    "F1",
+    "F7",
+    "F10"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F7",
+   "F10"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "waterfall_bridge",
+  "title": "Site and staff savings outweigh longer routes",
+  "subtitle": "Yearly network cost, USD million, from 9 to 6 depots",
+  "chart": {
+   "kind": "waterfall",
+   "categories": [
+    "9 depots",
+    "Sites",
+    "Staff",
+    "Longer routes",
+    "6 depots"
+   ],
+   "series": [
+    {
+     "name": "Cost",
+     "values": [
+      64.0,
+      -8.9,
+      -4.8,
+      3.2,
+      53.5
+     ],
+     "prov": [
+      "F2"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 1
+  },
+  "takeaway": {
+   "text": "We save $13.7M and give back $3.2M in driving",
+   "prov": [
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The net saving is 16.4% of today's cost",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "text": "The one-off cost of $14.7M covers moves, leases and people",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "text": "Site costs are almost two thirds of what we save",
+    "prov": [
+     "F2"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Northwind network model",
+   "prov": [
+    "F2",
+    "F3"
+   ]
+  },
+  "title_prov": [
+   "F2",
+   "F3"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "Six depots score best of the three options",
+  "subtitle": "Scores from 1 (weak) to 5 (strong), weighted",
+  "table": {
+   "columns": [
+    "Criterion",
+    "Weight",
+    "Keep 9",
+    "Move to 6",
+    "Move to 4"
+   ],
+   "rows": [
+    [
+     "Cost",
+     "40%",
+     "1",
+     "4",
+     "5"
+    ],
+    [
+     "Service",
+     "30%",
+     "3",
+     "4",
+     "2"
+    ],
+    [
+     "Risk",
+     "20%",
+     "5",
+     "3",
+     "1"
+    ],
+    [
+     "Speed",
+     "10%",
+     "5",
+     "3",
+     "2"
+    ],
+    [
+     "Weighted score",
+     "100%",
+     "2.8",
+     "3.7",
+     "3.0"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F5",
+    "F6"
+   ],
+   "highlight_rows": [
+    4
+   ]
+  },
+  "takeaway": {
+   "text": "Four depots are cheaper still, but service drops to 90.2%",
+   "prov": [
+    "F4",
+    "F5"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Six depots win because they are strong on both cost and service",
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "text": "Keeping 9 is safe and quick, and leaves the $10.5M on the table",
+    "prov": [
+     "F3",
+     "F5"
+    ]
+   },
+   {
+    "text": "Cost would need far more weight than 40% for four depots to win",
+    "prov": [
+     "F5",
+     "F6"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Northwind network model and executive scoring",
+   "prov": [
+    "F3",
+    "F4",
+    "F5",
+    "F6"
+   ]
+  },
+  "title_prov": [
+   "F3",
+   "F4",
+   "F5",
+   "F6"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "gantt",
+  "title": "One closure at a time, after the peak season",
+  "subtitle": "Closure plan, 2027",
+  "periods": [
+   "Jan",
+   "Feb",
+   "Mar",
+   "Apr",
+   "May",
+   "Jun",
+   "Jul",
+   "Aug",
+   "Sep",
+   "Oct",
+   "Nov",
+   "Dec"
+  ],
+  "rows": [
+   {
+    "label": "Consult staff",
+    "start": "Jan",
+    "end": "Mar",
+    "group": "Head of people",
+    "highlight": true,
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "label": "Move Alton",
+    "start": "May",
+    "end": "May",
+    "group": "Head of operations",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "label": "Move Reed Bay",
+    "start": "Aug",
+    "end": "Aug",
+    "group": "Head of operations",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "label": "Move Dover",
+    "start": "Nov",
+    "end": "Nov",
+    "group": "Head of operations",
+    "prov": [
+     "F9"
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "The next site moves only when the last one runs well",
+   "prov": [
+    "F9"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Consultation runs from January to March, led by the head of people",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "text": "Alton is first in May, then Reed Bay in August",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "text": "Dover, the emptiest site at 41%, closes in November",
+    "prov": [
+     "F7",
+     "F9"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Closure plan",
+   "prov": [
+    "F7",
+    "F9"
+   ]
+  },
+  "title_prov": [
+   "F7",
+   "F9"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "challenge_matrix",
+  "title": "People, service and customers: what could go wrong, and our answer",
+  "columns": [
+   "Risk",
+   "What could happen",
+   "What we do"
+  ],
+  "rows": [
+   {
+    "icon": "people",
+    "label": "**People** leave early",
+    "cells": [
+     {
+      "lead": "164 people hear that their site will close",
+      "bullets": [
+       {
+        "text": "96 are offered jobs at other depots; 68 are not",
+        "prov": [
+         "F8"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Tell everyone in the same week",
+      "bullets": [
+       {
+        "text": "Offers in writing before the consultation ends in March",
+        "prov": [
+         "F8",
+         "F9"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "truck",
+    "label": "**Service** dips during a move",
+    "cells": [
+     {
+      "lead": "Parcels arrive late while a site moves",
+      "bullets": [
+       {
+        "text": "Today 93.1% arrive on time",
+        "prov": [
+         "F4"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "One move at a time",
+      "bullets": [
+       {
+        "text": "At least two clear months between moves",
+        "prov": [
+         "F9"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "store",
+    "label": "**Customers** near the three sites",
+    "cells": [
+     {
+      "lead": "Some drop-off points are further away",
+      "bullets": [
+       {
+        "text": "Dover, Alton and Reed Bay",
+        "prov": [
+         "F7"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Keep a small parcel shop in each town",
+      "bullets": [
+       {
+        "text": "Open before the depot closes",
+        "prov": [
+         "F7"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Executive team assessment",
+   "prov": [
+    "F4",
+    "F7",
+    "F8",
+    "F9"
+   ]
+  },
+  "title_prov": [
+   "F4",
+   "F7",
+   "F8",
+   "F9"
+  ],
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve the staff consultation in January",
+  "steps": [
+   {
+    "action": "Approve the plan",
+    "detail": "Close Dover, Alton and Reed Bay by the end of 2027 for $14.7M of one-off cost.",
+    "milestones": [
+     "Decision today"
+    ],
+    "owner": "Chief executive",
+    "timing": "December 2026",
+    "prov": [
+     "F3",
+     "F7"
+    ]
+   },
+   {
+    "action": "Start the consultation",
+    "detail": "Speak to all 164 people and offer 96 jobs at other depots.",
+    "milestones": [
+     "First meetings in January"
+    ],
+    "owner": "Head of people",
+    "timing": "January 2027",
+    "prov": [
+     "F8",
+     "F9"
+    ]
+   },
+   {
+    "action": "Prepare Alton",
+    "detail": "Move routes and equipment, then check on-time delivery before the next move.",
+    "milestones": [
+     "Alton moved in May"
+    ],
+    "owner": "Head of operations",
+    "timing": "May 2027",
+    "prov": [
+     "F4",
+     "F9"
+    ]
+   },
+   {
+    "action": "Report each quarter",
+    "detail": "Saving against $10.5M and on-time delivery against 94.0%.",
+    "milestones": [
+     "First report after Alton"
+    ],
+    "owner": "Finance director",
+    "timing": "Every quarter",
+    "prov": [
+     "F3",
+     "F4"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F3",
+   "F7",
+   "F8",
+   "F9"
+  ],
+  "id": "s8",
+  "node": "n8"
+ }
+]

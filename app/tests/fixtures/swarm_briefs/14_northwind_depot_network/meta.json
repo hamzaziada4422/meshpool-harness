@@ -35,11 +35,18 @@
   },
   {
    "archetype": "challenge_matrix",
-   "message": "People, service and customers: what could go wrong"
+   "message": "People, service and customers: what could go wrong, and our answer"
   },
   {
    "archetype": "closing",
    "message": "Approve the staff consultation in January"
   }
- ]
+ ],
+ "derived": {
+  "87%": "58 * 9 / 6",
+  "12": "59 - 47",
+  "13.7": "8.9 + 4.8",
+  "68": "164 - 96",
+  "100%": "40 + 30 + 20 + 10"
+ }
 }

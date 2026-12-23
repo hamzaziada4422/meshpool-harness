@@ -1,0 +1,14 @@
+case,ebitda_usd_m,exit_multiple,net_debt_usd_m,equity_usd_m,money_multiple,irr_pct
+Downside,24,8.0,62,130,1.4,6.3
+Base,31,9.0,48,231,2.4,19.2
+Upside,36,9.5,40,302,3.1,25.8
+equity_gain_step,usd_m
+EBITDA growth,99
+Debt paid down,42
+Fees,-6
+deal,ev_to_ebitda
+Castell,8.2
+Denova,9.1
+Orlis,9.6
+Brightarch,10.3
+Kelmore,11.4

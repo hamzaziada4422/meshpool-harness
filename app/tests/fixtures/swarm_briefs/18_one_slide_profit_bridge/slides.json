@@ -1,0 +1,79 @@
+[
+ {
+  "archetype": "waterfall_bridge",
+  "title": "Higher prices added more than three times the profit that lost volume took away",
+  "subtitle": "Operating profit, USD million, 2025 to 2026",
+  "chart": {
+   "kind": "waterfall",
+   "categories": [
+    "2025",
+    "Prices",
+    "Volume",
+    "Flour and energy",
+    "Less waste",
+    "2026"
+   ],
+   "series": [
+    {
+     "name": "Operating profit",
+     "values": [
+      12.4,
+      3.1,
+      -0.9,
+      -1.2,
+      0.6,
+      14.0
+     ],
+     "prov": [
+      "F1",
+      "F2"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 1
+  },
+  "takeaway": {
+   "text": "Keep the new prices for 2027: profit is up 12.9%",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Prices went up 5% in March 2026 and volume fell only 2%",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "text": "Flour and energy cost $1.2M more; less waste won back half of it",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "text": "Without the price rise profit would have fallen below 2025",
+    "prov": [
+     "F1",
+     "F2"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Bakery group accounts, 2025 and 2026",
+   "prov": [
+    "F1",
+    "F2",
+    "F3"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F2",
+   "F3"
+  ],
+  "id": "s1",
+  "node": "n1"
+ }
+]

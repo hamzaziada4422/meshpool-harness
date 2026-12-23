@@ -1,0 +1,108 @@
+[
+ {
+  "archetype": "table_focus",
+  "title": "Choose Paylane: a good fit with our rules and the strongest support",
+  "subtitle": "Scores from 1 (weak) to 5 (strong), weighted",
+  "table": {
+   "columns": [
+    "Criterion",
+    "Weight",
+    "Paylane",
+    "Orbit",
+    "Cedar"
+   ],
+   "rows": [
+    [
+     "Fit with our rules",
+     "40%",
+     "4",
+     "3",
+     "5"
+    ],
+    [
+     "Cost",
+     "25%",
+     "3",
+     "5",
+     "2"
+    ],
+    [
+     "Support",
+     "20%",
+     "5",
+     "3",
+     "2"
+    ],
+    [
+     "Speed of set-up",
+     "15%",
+     "3",
+     "4",
+     "3"
+    ],
+    [
+     "Weighted score",
+     "100%",
+     "3.80",
+     "3.65",
+     "3.35"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F1",
+    "F2",
+    "F3"
+   ],
+   "highlight_rows": [
+    4
+   ]
+  },
+  "takeaway": {
+   "text": "Paylane wins by 0.15 points, so the weights matter",
+   "prov": [
+    "F3"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Orbit is $0.5M cheaper over five years: $1.4M against $1.9M",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "text": "With cost at 35% and fit at 30% Orbit would win, 3.85 to 3.70",
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "text": "Cedar fits best but costs $2.3M and has weak support",
+    "prov": [
+     "F2",
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Steering group scoring and supplier offers",
+   "prov": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F2",
+   "F3",
+   "F4",
+   "F5"
+  ],
+  "id": "s1",
+  "node": "n1"
+ }
+]

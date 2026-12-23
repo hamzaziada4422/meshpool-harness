@@ -15,7 +15,7 @@
   },
   {
    "archetype": "grid",
-   "message": "The average bill rises by $26 a year"
+   "message": "The average bill rises by $26 a year, about $2 a month"
   },
   {
    "archetype": "waterfall_bridge",
@@ -27,11 +27,17 @@
   },
   {
    "archetype": "grid",
-   "message": "84,000 homes pay half"
+   "message": "84,000 homes with low income pay half"
   },
   {
    "archetype": "closing",
-   "message": "What happens before 1 April"
+   "message": "Support the price; three things happen before 1 April"
   }
- ]
+ ],
+ "derived": {
+  "2": "26 / 12",
+  "26": "14 + 9 + 3",
+  "17": "455 - 438",
+  "29": "438 - 409"
+ }
 }

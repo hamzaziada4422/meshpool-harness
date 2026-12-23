@@ -1,0 +1,526 @@
+[
+ {
+  "archetype": "cover",
+  "title": "The first three minutes are yours",
+  "subtitle": "First aid training for camp volunteers",
+  "date": "Training day, 09:00 to 16:00",
+  "title_prov": [
+   "F2",
+   "F7"
+  ],
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "bar_takeaway",
+  "title": "Cuts and sprains were 24 of last season's 38 injuries",
+  "subtitle": "Injuries treated at the camp last season",
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Cuts",
+    "Sprains",
+    "Burns",
+    "Heat illness",
+    "Allergic reactions"
+   ],
+   "series": [
+    {
+     "name": "Injuries",
+     "values": [
+      15,
+      9,
+      6,
+      5,
+      3
+     ],
+     "prov": [
+      "F1"
+     ]
+    }
+   ],
+   "unit": "injuries",
+   "decimals": 0,
+   "highlight_categories": [
+    "Cuts",
+    "Sprains"
+   ]
+  },
+  "takeaway": {
+   "text": "Most of what you meet is small; the allergic reactions are the urgent ones",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Help arrived after 6 minutes on average; this season the goal is 3",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "text": "The 3 allergic reactions needed the fastest answer",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "Heat illness is the one we can prevent: shade, water, rest",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Camp injury book, last season",
+   "prov": [
+    "F1",
+    "F2"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F2"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "grid",
+  "title": "Safe, check, call, care: always in this order",
+  "layout": "full",
+  "parts": [
+   {
+    "type": "process",
+    "heading": "The four steps",
+    "steps": [
+     {
+      "title": "Safe",
+      "text": "Look first. Is there traffic, water, fire or a wasp nest?",
+      "icon": "shield",
+      "prov": [
+       "F3"
+      ]
+     },
+     {
+      "title": "Check",
+      "text": "Does the person answer you? Are they breathing?",
+      "icon": "search",
+      "prov": [
+       "F3"
+      ]
+     },
+     {
+      "title": "Call",
+      "text": "Send one named person for help and ask them to come back",
+      "icon": "phone",
+      "prov": [
+       "F3"
+      ]
+     },
+     {
+      "title": "Care",
+      "text": "Give the care you have practised, and stay",
+      "icon": "heart",
+      "prov": [
+       "F3"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Camp first aid guide",
+   "prov": [
+    "F3"
+   ]
+  },
+  "look": "minimal",
+  "title_prov": [
+   "F3"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "grid",
+  "title": "Push hard and fast: 100 to 120 compressions a minute",
+  "layout": "main_side",
+  "parts": [
+   {
+    "type": "stats",
+    "heading": "Chest compressions for an adult",
+    "items": [
+     {
+      "value": "100 to 120",
+      "label": "compressions a minute",
+      "prov": [
+       "F4"
+      ]
+     },
+     {
+      "value": "5 to 6 cm",
+      "label": "deep, then let the chest rise",
+      "prov": [
+       "F4"
+      ]
+     },
+     {
+      "value": "30 then 2",
+      "label": "compressions, then breaths",
+      "prov": [
+       "F4"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "How to keep the rhythm",
+    "lead": "One round of 30 takes 15 to 18 seconds",
+    "bullets": [
+     "Count aloud to 30",
+     "Swap with a partner when you tire",
+     "Do not stop until help takes over"
+    ],
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Camp first aid guide, adults",
+   "prov": [
+    "F4"
+   ]
+  },
+  "look": "editorial",
+  "title_prov": [
+   "F4"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "text_matrix",
+  "title": "What to do, and what not to do, for burns, heat and allergy",
+  "columns": [
+   "Emergency",
+   "Do",
+   "Do not"
+  ],
+  "rows": [
+   {
+    "icon": "fire",
+    "label": "**Burn**",
+    "cells": [
+     {
+      "lead": "Cool it under running water for 20 minutes",
+      "bullets": [
+       {
+        "text": "Take off rings and watches early",
+        "prov": [
+         "F5"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "No ice and no cream",
+      "bullets": [
+       {
+        "text": "Do not break blisters",
+        "prov": [
+         "F5"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "sun",
+    "label": "**Heat** illness",
+    "cells": [
+     {
+      "lead": "Move to shade and cool the skin with water",
+      "bullets": [
+       {
+        "text": "Small sips if the person is awake",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Do not leave the person alone",
+      "bullets": [
+       {
+        "text": "Do not send them back to the game",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "health",
+    "label": "**Severe allergic** reaction",
+    "cells": [
+     {
+      "lead": "Use the adrenaline pen first, then call",
+      "bullets": [
+       {
+        "text": "Lay the person down; a second pen can follow after 5 minutes",
+        "prov": [
+         "F6"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Do not wait to see if it passes",
+      "bullets": [
+       {
+        "text": "Do not let the person stand or walk",
+        "prov": [
+         "F6"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Camp first aid guide",
+   "prov": [
+    "F1",
+    "F5",
+    "F6"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F5",
+   "F6"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "hub_spoke",
+  "title": "Three bags, one phone number, one person in charge",
+  "subtitle": "Where help is on the camp site",
+  "hub": "First aid lead",
+  "spokes": [
+   {
+    "title": "Kitchen bag",
+    "text": "Burn dressings on top"
+   },
+   {
+    "title": "Lake bag",
+    "text": "Foil blankets on top"
+   },
+   {
+    "title": "Sports field bag",
+    "text": "Cold packs on top"
+   },
+   {
+    "title": "Emergency number",
+    "text": "One number for the whole site"
+   }
+  ],
+  "takeaway": {
+   "text": "You are never more than one shout away from a bag",
+   "prov": [
+    "F9"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Learn the way from your own hut to the nearest bag",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "text": "If you open a bag, tell the first aid lead so it is filled again",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "text": "The emergency number is printed inside every lid",
+    "prov": [
+     "F9"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Camp site plan",
+   "prov": [
+    "F9"
+   ]
+  },
+  "title_prov": [
+   "F9"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "The day from 09:00 to 16:00 ends with a practice rescue",
+  "subtitle": "Programme of the training day",
+  "table": {
+   "columns": [
+    "Start",
+    "Session",
+    "Minutes"
+   ],
+   "rows": [
+    [
+     "09:00",
+     "Welcome",
+     "45"
+    ],
+    [
+     "09:45",
+     "The four steps",
+     "75"
+    ],
+    [
+     "11:00",
+     "Compressions practice",
+     "60"
+    ],
+    [
+     "12:00",
+     "Lunch",
+     "60"
+    ],
+    [
+     "13:00",
+     "Burns and cuts",
+     "60"
+    ],
+    [
+     "14:00",
+     "Heat and allergy",
+     "75"
+    ],
+    [
+     "15:15",
+     "Practice rescue",
+     "45"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F7"
+   ],
+   "highlight_rows": [
+    6
+   ]
+  },
+  "takeaway": {
+   "text": "You practise in 6 groups of 4, so nobody only watches",
+   "prov": [
+    "F8"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "One trainer looks after 2 groups",
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "text": "The practice rescue at 15:15 uses all four steps",
+    "prov": [
+     "F3",
+     "F7"
+    ]
+   },
+   {
+    "text": "Wear clothes you can kneel in",
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Programme of the training day",
+   "prov": [
+    "F3",
+    "F7",
+    "F8"
+   ]
+  },
+  "title_prov": [
+   "F3",
+   "F7",
+   "F8"
+  ],
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "closing",
+  "title": "Before you leave, show your trainer three things",
+  "steps": [
+   {
+    "action": "Say the four steps",
+    "detail": "Safe, check, call, care, without the card.",
+    "milestones": [
+     "Said aloud to your trainer"
+    ],
+    "owner": "Every volunteer",
+    "timing": "By 16:00",
+    "prov": [
+     "F3",
+     "F7"
+    ]
+   },
+   {
+    "action": "Do one full round",
+    "detail": "30 compressions and 2 breaths, at the right depth and speed.",
+    "milestones": [
+     "Trainer signs your card"
+    ],
+    "owner": "Every volunteer",
+    "timing": "By 16:00",
+    "prov": [
+     "F4",
+     "F7"
+    ]
+   },
+   {
+    "action": "Find your nearest bag",
+    "detail": "Walk from your hut to the kitchen, the lake or the sports field bag.",
+    "milestones": [
+     "Bag touched, time noted"
+    ],
+    "owner": "Each group of 4",
+    "timing": "Before supper",
+    "prov": [
+     "F8",
+     "F9"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F3",
+   "F4",
+   "F9"
+  ],
+  "id": "s8",
+  "node": "n8"
+ }
+]

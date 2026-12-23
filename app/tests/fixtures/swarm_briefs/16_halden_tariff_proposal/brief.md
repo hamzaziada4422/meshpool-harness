@@ -14,3 +14,4 @@ F4: 84,000 homes with low income get 50% off, worth $219 a year each and $18.4M 
 F5: Average bills of neighbours in 2027: Corran 455, Milden 447, Averly 421, Sundby 409 (USD).
 F6: In the public hearing 61% of 1,340 answers put fixing leaks first and 24% put low prices first.
 F7: The new price starts on 1 April 2027.
+F8: Before the start: the council gives its view in January 2027, letters go to every home by 1 March and the discount list, which comes from the city's support list, is checked by 15 March.

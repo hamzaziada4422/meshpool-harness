@@ -9,7 +9,10 @@
  "storyline": [
   {
    "archetype": "grid",
-   "message": "Evening waits push three of four measures off target"
+   "message": "Evening waits push three of the emergency department's four measures off target"
   }
- ]
+ ],
+ "derived": {
+  "334": "6420 * 5.2 / 100"
+ }
 }

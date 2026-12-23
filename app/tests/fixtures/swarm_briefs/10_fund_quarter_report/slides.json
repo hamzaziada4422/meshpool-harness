@@ -1,0 +1,476 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Fund III, third quarter 2026",
+  "subtitle": "Report to investors in Lindqvist Partners Fund III",
+  "date": "Quarter to 30 September 2026",
+  "title_prov": [
+   "F1"
+  ],
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "grid",
+  "title": "The fund is worth 1.49 times the money called",
+  "layout": "main_side",
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Multiples on $252M of called capital, x",
+    "chart": {
+     "kind": "bar",
+     "categories": [
+      "In total",
+      "Still held",
+      "Paid out"
+     ],
+     "series": [
+      {
+       "name": "Multiple of called capital",
+       "values": [
+        1.49,
+        1.26,
+        0.23
+       ],
+       "prov": [
+        "F3"
+       ]
+      }
+     ],
+     "unit": "x",
+     "decimals": 2,
+     "highlight_categories": [
+      "In total"
+     ]
+    }
+   },
+   {
+    "type": "stats",
+    "heading": "Where the fund stands",
+    "items": [
+     {
+      "value": "$318M",
+      "label": "net asset value",
+      "prov": [
+       "F2"
+      ]
+     },
+     {
+      "value": "$58M",
+      "label": "paid to investors so far",
+      "prov": [
+       "F2"
+      ]
+     },
+     {
+      "value": "14.2%",
+      "label": "net IRR",
+      "prov": [
+       "F3"
+      ]
+     },
+     {
+      "value": "63%",
+      "label": "of $400M called",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Fund III accounts, 30 September 2026",
+   "prov": [
+    "F1",
+    "F2",
+    "F3"
+   ]
+  },
+  "look": "editorial",
+  "title_prov": [
+   "F1",
+   "F2",
+   "F3"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "waterfall_bridge",
+  "title": "A $17M gain in value drove the quarter",
+  "subtitle": "Net asset value, third quarter 2026, USD million",
+  "chart": {
+   "kind": "waterfall",
+   "categories": [
+    "Opening",
+    "New calls",
+    "Distributions",
+    "Gain in value",
+    "Closing"
+   ],
+   "series": [
+    {
+     "name": "Net asset value",
+     "values": [
+      296,
+      14,
+      -9,
+      17,
+      318
+     ],
+     "prov": [
+      "F4"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "The gain is 5.7% of the opening value, after a $6M cut at Pellworth",
+   "prov": [
+    "F4",
+    "F7"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "New calls added $14M, less than the gain in value",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "text": "Investors received $9M in the quarter",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "text": "Without the Pellworth cut the gain would have been $23M",
+    "prov": [
+     "F4",
+     "F7"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Fund III accounts",
+   "prov": [
+    "F4",
+    "F7"
+   ]
+  },
+  "title_prov": [
+   "F4",
+   "F7"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "grid",
+  "title": "Healthcare and software are two thirds of the value",
+  "layout": "main_side",
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Net asset value by sector, USD million",
+    "chart": {
+     "kind": "bar",
+     "categories": [
+      "Healthcare",
+      "Software",
+      "Industrial",
+      "Consumer"
+     ],
+     "series": [
+      {
+       "name": "Net asset value",
+       "values": [
+        112,
+        96,
+        70,
+        40
+       ],
+       "prov": [
+        "F5"
+       ]
+      }
+     ],
+     "unit": "$M",
+     "decimals": 0,
+     "highlight_categories": [
+      "Healthcare",
+      "Software"
+     ]
+    }
+   },
+   {
+    "type": "text",
+    "heading": "What this means",
+    "lead": "Growth sits where demand is steady",
+    "bullets": [
+     "$208M of $318M is in two sectors",
+     "Both companies we plan to sell come from them",
+     "Consumer is the smallest part and holds the one problem"
+    ],
+    "prov": [
+     "F2",
+     "F5",
+     "F7",
+     "F8"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Fund III accounts",
+   "prov": [
+    "F2",
+    "F5",
+    "F7",
+    "F8"
+   ]
+  },
+  "look": "editorial",
+  "title_prov": [
+   "F2",
+   "F5",
+   "F7",
+   "F8"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "Six of nine companies are on plan; one is under review",
+  "subtitle": "Companies by value, with sales against plan, third quarter 2026",
+  "table": {
+   "columns": [
+    "Company",
+    "Sector",
+    "Value ($M)",
+    "Sales against plan",
+    "Status"
+   ],
+   "rows": [
+    [
+     "Northgate Software",
+     "Software",
+     "61",
+     "+7%",
+     "At or above plan"
+    ],
+    [
+     "Mirabel Clinics",
+     "Healthcare",
+     "58",
+     "+4%",
+     "At or above plan"
+    ],
+    [
+     "Brenn Valves",
+     "Industrial",
+     "41",
+     "0%",
+     "At or above plan"
+    ],
+    [
+     "Quillon",
+     "Software",
+     "35",
+     "+2%",
+     "At or above plan"
+    ],
+    [
+     "Osterley Diagnostics",
+     "Healthcare",
+     "34",
+     "+1%",
+     "At or above plan"
+    ],
+    [
+     "Tarrow Coatings",
+     "Industrial",
+     "29",
+     "-4%",
+     "Behind plan"
+    ],
+    [
+     "Juno Pet",
+     "Consumer",
+     "26",
+     "+3%",
+     "At or above plan"
+    ],
+    [
+     "Vanta Care",
+     "Healthcare",
+     "20",
+     "-3%",
+     "Behind plan"
+    ],
+    [
+     "Pellworth Foods",
+     "Consumer",
+     "14",
+     "-12%",
+     "Under review"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F10"
+   ],
+   "highlight_rows": [
+    8
+   ]
+  },
+  "takeaway": {
+   "text": "Pellworth Foods is 12% under plan, and we cut its value by $6M",
+   "prov": [
+    "F7",
+    "F10"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The two companies behind plan are within 4% of it",
+    "prov": [
+     "F6",
+     "F10"
+    ]
+   },
+   {
+    "text": "The three largest are all on plan and hold half of the value",
+    "prov": [
+     "F2",
+     "F10"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Company reports to the fund",
+   "prov": [
+    "F2",
+    "F6",
+    "F7",
+    "F10"
+   ]
+  },
+  "title_prov": [
+   "F2",
+   "F6",
+   "F7",
+   "F10"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "grid",
+  "title": "Two exits and $40M of calls are ahead",
+  "layout": "halves",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "Money in: two calls",
+    "lead": "$40M over two quarters",
+    "bullets": [
+     "$22M in the fourth quarter of 2026",
+     "$18M in the first quarter of 2027",
+     "That brings called capital to 73% of commitments"
+    ],
+    "prov": [
+     "F1",
+     "F9"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Money out: two exits prepared for 2027",
+    "lead": "$119M of today's value",
+    "bullets": [
+     "Northgate Software: $61M, sales 7% over plan",
+     "Mirabel Clinics: $58M, sales 4% over plan"
+    ],
+    "prov": [
+     "F8",
+     "F10"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Fund III plan and accounts",
+   "prov": [
+    "F1",
+    "F8",
+    "F9",
+    "F10"
+   ]
+  },
+  "look": "editorial",
+  "title_prov": [
+   "F1",
+   "F8",
+   "F9",
+   "F10"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "closing",
+  "title": "Three dates matter to investors in the next months",
+  "steps": [
+   {
+    "action": "Fourth-quarter capital call",
+    "detail": "$22M; the notice comes 10 working days ahead.",
+    "milestones": [
+     "Notice by e-mail and in the portal"
+    ],
+    "owner": "Investor relations",
+    "timing": "Q4 2026",
+    "prov": [
+     "F9",
+     "F11"
+    ]
+   },
+   {
+    "action": "Report for the fourth quarter",
+    "detail": "Includes the decision on Pellworth Foods.",
+    "milestones": [
+     "Report in the portal"
+    ],
+    "owner": "Fund finance team",
+    "timing": "26 February 2027",
+    "prov": [
+     "F7",
+     "F11"
+    ]
+   },
+   {
+    "action": "Annual meeting",
+    "detail": "Meet the heads of the two companies we plan to sell.",
+    "milestones": [
+     "Invitations in January"
+    ],
+    "owner": "Lindqvist partners",
+    "timing": "18 March 2027",
+    "prov": [
+     "F8",
+     "F11"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F9",
+   "F11"
+  ],
+  "id": "s7",
+  "node": "n7"
+ }
+]

@@ -21,7 +21,7 @@
   },
   {
    "archetype": "grid",
-   "message": "One wish each for everyone in the family"
+   "message": "Everyone in the family gets one wish"
   },
   {
    "archetype": "bar_takeaway",
@@ -29,7 +29,7 @@
   },
   {
    "archetype": "closing",
-   "message": "Book the flights by 31 January"
+   "message": "Choose this route and book the flights by 31 January"
   }
  ]
 }

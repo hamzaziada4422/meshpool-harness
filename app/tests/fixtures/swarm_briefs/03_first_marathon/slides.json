@@ -1,0 +1,625 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Your first marathon in 16 weeks",
+  "subtitle": "A plan for runners who have finished a half marathon",
+  "date": "Club evening, race on 25 April 2027",
+  "title_prov": [
+   "F2"
+  ],
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "column_trend",
+  "title": "The distance builds in steps and drops before the race",
+  "subtitle": "Planned running each week, kilometres, weeks 1 to 16",
+  "chart": {
+   "kind": "column",
+   "categories": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
+    "11",
+    "12",
+    "13",
+    "14",
+    "15",
+    "16"
+   ],
+   "series": [
+    {
+     "name": "Distance",
+     "values": [
+      24,
+      27,
+      30,
+      24,
+      32,
+      36,
+      39,
+      30,
+      42,
+      46,
+      50,
+      38,
+      54,
+      40,
+      28,
+      52
+     ],
+     "prov": [
+      "F1"
+     ]
+    }
+   ],
+   "unit": "km",
+   "decimals": 0,
+   "highlight_categories": [
+    "16"
+   ]
+  },
+  "takeaway": {
+   "text": "You run 592 km before you cross the finish line",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Week 13 is the peak at 54 km, with a long run of 32 km",
+    "prov": [
+     "F1",
+     "F3"
+    ]
+   },
+   {
+    "text": "Weeks 14 and 15 drop to 40 and 28 km so that you start rested",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "Week 16 is the race and 10 km of easy running",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Club training plan",
+   "prov": [
+    "F1",
+    "F3"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F3"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "grid",
+  "title": "Every fourth week is lighter, so that the body catches up",
+  "layout": "thirds",
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Weeks 1 to 4, km",
+    "chart": {
+     "kind": "column",
+     "categories": [
+      "Week 1",
+      "Week 2",
+      "Week 3",
+      "Week 4"
+     ],
+     "series": [
+      {
+       "name": "Distance",
+       "values": [
+        24,
+        27,
+        30,
+        24
+       ],
+       "prov": [
+        "F1"
+       ]
+      }
+     ],
+     "unit": "km",
+     "decimals": 0,
+     "highlight_categories": [
+      "Week 4"
+     ]
+    }
+   },
+   {
+    "type": "chart",
+    "heading": "Weeks 5 to 8, km",
+    "chart": {
+     "kind": "column",
+     "categories": [
+      "Week 5",
+      "Week 6",
+      "Week 7",
+      "Week 8"
+     ],
+     "series": [
+      {
+       "name": "Distance",
+       "values": [
+        32,
+        36,
+        39,
+        30
+       ],
+       "prov": [
+        "F1"
+       ]
+      }
+     ],
+     "unit": "km",
+     "decimals": 0,
+     "highlight_categories": [
+      "Week 8"
+     ]
+    }
+   },
+   {
+    "type": "chart",
+    "heading": "Weeks 9 to 12, km",
+    "chart": {
+     "kind": "column",
+     "categories": [
+      "Week 9",
+      "Week 10",
+      "Week 11",
+      "Week 12"
+     ],
+     "series": [
+      {
+       "name": "Distance",
+       "values": [
+        42,
+        46,
+        50,
+        38
+       ],
+       "prov": [
+        "F1"
+       ]
+      }
+     ],
+     "unit": "km",
+     "decimals": 0,
+     "highlight_categories": [
+      "Week 12"
+     ]
+    }
+   }
+  ],
+  "source": {
+   "text": "Club training plan, lighter weeks marked",
+   "prov": [
+    "F1",
+    "F4"
+   ]
+  },
+  "look": "minimal",
+  "title_prov": [
+   "F1",
+   "F4"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "A normal week has two rest days and one long run",
+  "subtitle": "One week of the plan, day by day",
+  "table": {
+   "columns": [
+    "Day",
+    "Session",
+    "How it should feel"
+   ],
+   "rows": [
+    [
+     "Monday",
+     "Rest",
+     "Walk or stretch if you like"
+    ],
+    [
+     "Tuesday",
+     "Easy run",
+     "You can talk in full sentences"
+    ],
+    [
+     "Wednesday",
+     "Faster run",
+     "You can say a few words"
+    ],
+    [
+     "Thursday",
+     "Easy run",
+     "You can talk in full sentences"
+    ],
+    [
+     "Friday",
+     "Rest",
+     "Sleep early"
+    ],
+    [
+     "Saturday",
+     "Short run",
+     "Loose legs, no watch"
+    ],
+    [
+     "Sunday",
+     "Long run",
+     "Slow enough to enjoy the first half"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F9"
+   ],
+   "highlight_rows": [
+    6
+   ]
+  },
+  "takeaway": {
+   "text": "The Sunday run is the one to protect when a week gets busy",
+   "prov": [
+    "F9"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Move a session by a day if you must, but never put two hard days together",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "text": "Sunday runs grow to 32 km in week 13",
+    "prov": [
+     "F3"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Club training plan",
+   "prov": [
+    "F3",
+    "F9"
+   ]
+  },
+  "title_prov": [
+   "F3",
+   "F9"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "grid",
+  "title": "Run four fifths of it slowly enough to talk",
+  "layout": "main_side",
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "592 km by effort",
+    "chart": {
+     "kind": "doughnut",
+     "categories": [
+      "Easy",
+      "Faster"
+     ],
+     "series": [
+      {
+       "name": "Share of running",
+       "values": [
+        80,
+        20
+       ],
+       "prov": [
+        "F5"
+       ]
+      }
+     ],
+     "unit": "%",
+     "decimals": 0,
+     "highlight_categories": [
+      "Easy"
+     ],
+     "center": "592 km"
+    }
+   },
+   {
+    "type": "text",
+    "heading": "Why slow works",
+    "lead": "Easy running builds the engine",
+    "bullets": [
+     "About 474 km easy and 118 km faster over the plan",
+     "Test it: if you cannot talk, slow down",
+     "The usual beginner's mistake is to run the easy days too fast"
+    ],
+    "prov": [
+     "F1",
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Club training plan",
+   "prov": [
+    "F1",
+    "F5"
+   ]
+  },
+  "look": "editorial",
+  "title_prov": [
+   "F1",
+   "F5"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "grid",
+  "title": "A finish of 4 hours 30 needs 6.4 minutes a kilometre and 11 gels",
+  "layout": "halves",
+  "parts": [
+   {
+    "type": "table",
+    "heading": "Where your watch should be",
+    "table": {
+     "columns": [
+      "Distance",
+      "Minutes on the clock"
+     ],
+     "rows": [
+      [
+       "10 km",
+       "64"
+      ],
+      [
+       "Halfway, 21.1 km",
+       "135"
+      ],
+      [
+       "30 km",
+       "192"
+      ],
+      [
+       "Finish, 42.2 km",
+       "270"
+      ]
+     ],
+     "size": 12,
+     "prov": [
+      "F2",
+      "F6"
+     ],
+     "highlight_rows": [
+      3
+     ]
+    }
+   },
+   {
+    "type": "text",
+    "heading": "What you eat on the way",
+    "lead": "60 grams of carbohydrate an hour",
+    "bullets": [
+     "270 grams over 4.5 hours",
+     "At 25 grams a gel that is 11 gels",
+     "Practise with the same gels on Sunday runs"
+    ],
+    "prov": [
+     "F7"
+    ],
+    "figure": {
+     "value": "11 gels",
+     "label": "one about every 25 minutes"
+    }
+   }
+  ],
+  "source": {
+   "text": "Pace and food plan for a finish of 270 minutes",
+   "prov": [
+    "F2",
+    "F6",
+    "F7"
+   ]
+  },
+  "look": "boxed",
+  "title_prov": [
+   "F2",
+   "F6",
+   "F7"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "challenge_matrix",
+  "title": "Three warning signs mean stop, not push",
+  "columns": [
+   "Warning sign",
+   "What you notice",
+   "What to do"
+  ],
+  "rows": [
+   {
+    "icon": "risk",
+    "label": "**Pain** that changes your stride",
+    "cells": [
+     {
+      "lead": "You limp or land differently",
+      "bullets": [
+       {
+        "text": "One side works harder than the other",
+        "prov": [
+         "F8"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Stop the run and walk home",
+      "bullets": [
+       {
+        "text": "See a physiotherapist before the next run",
+        "prov": [
+         "F8"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "health",
+    "label": "**Pulse** up at rest",
+    "cells": [
+     {
+      "lead": "Your pulse in the morning is up by 10 beats",
+      "bullets": [
+       {
+        "text": "Measure it before you get up",
+        "prov": [
+         "F8"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Rest until it is back to normal",
+      "bullets": [
+       {
+        "text": "If it stays high, see a doctor",
+        "prov": [
+         "F8"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "time",
+    "label": "**Sleep** gone wrong",
+    "cells": [
+     {
+      "lead": "2 bad nights in a row",
+      "bullets": [
+       {
+        "text": "Often a sign of too much training",
+        "prov": [
+         "F8"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Swap the next hard run for rest",
+      "bullets": [
+       {
+        "text": "Skipping one run costs nothing",
+        "prov": [
+         "F8"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Club advice on warning signs",
+   "prov": [
+    "F8"
+   ]
+  },
+  "title_prov": [
+   "F8"
+  ],
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "closing",
+  "title": "Decide by 4 January: April or autumn",
+  "steps": [
+   {
+    "action": "Choose your race",
+    "detail": "Enter for 25 April if you can run on five days most weeks; otherwise wait for autumn.",
+    "milestones": [
+     "Tell the coach your choice"
+    ],
+    "owner": "Each runner",
+    "timing": "4 January 2027",
+    "prov": [
+     "F2",
+     "F9"
+    ]
+   },
+   {
+    "action": "Start the plan",
+    "detail": "Week 1 is 24 km, no more than you run now for a half marathon.",
+    "milestones": [
+     "First easy run on Tuesday"
+    ],
+    "owner": "April runners",
+    "timing": "4 January 2027",
+    "prov": [
+     "F1",
+     "F2",
+     "F9"
+    ]
+   },
+   {
+    "action": "Test the long run",
+    "detail": "Run 32 km in week 13 with your race shoes and your gels.",
+    "milestones": [
+     "Long run done three weeks before the race"
+    ],
+    "owner": "April runners",
+    "timing": "Week 13",
+    "prov": [
+     "F3",
+     "F7"
+    ]
+   },
+   {
+    "action": "Build a base for autumn",
+    "detail": "Keep running three days a week and join the Sunday group.",
+    "milestones": [
+     "Join us for the next plan"
+    ],
+    "owner": "Autumn runners",
+    "timing": "From January",
+    "prov": [
+     "F2"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F2"
+  ],
+  "id": "s8",
+  "node": "n8"
+ }
+]

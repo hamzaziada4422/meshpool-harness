@@ -9,7 +9,12 @@
  "storyline": [
   {
    "archetype": "table_focus",
-   "message": "Paylane scores best: good fit and the strongest support"
+   "message": "Choose Paylane: a good fit with our rules and the strongest support"
   }
- ]
+ ],
+ "derived": {
+  "0.15": "3.80 - 3.65",
+  "0.5": "1.9 - 1.4",
+  "100%": "40 + 25 + 20 + 15"
+ }
 }

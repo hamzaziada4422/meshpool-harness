@@ -13,6 +13,6 @@ F3: The four steps in order: check that the place is safe, check the person, cal
 F4: Chest compressions for an adult: 100 to 120 a minute, 5 to 6 cm deep, 30 compressions then 2 breaths.
 F5: Burns: cool under running water for 20 minutes; no ice, no cream.
 F6: Severe allergic reaction: use the adrenaline pen first, then call the emergency number, then lay the person down; a second pen can follow after 5 minutes.
-F7: The day runs from 09:00 to 16:00: welcome 45 minutes, the four steps 75, compressions practice 60, lunch 60, burns and cuts 60, heat and allergy 75, practice rescue 45.
+F7: The day runs from 09:00 to 16:00: welcome at 09:00 (45 minutes), the four steps at 09:45 (75), compressions practice at 11:00 (60), lunch at 12:00 (60), burns and cuts at 13:00 (60), heat and allergy at 14:00 (75), practice rescue at 15:15 (45).
 F8: Volunteers practise in 6 groups of 4 with one trainer for every 2 groups.
-F9: There are 3 first aid bags: kitchen, lake and sports field.
+F9: There are 3 first aid bags: kitchen, lake and sports field. The emergency number is printed inside every lid, and the first aid lead fills the bags again.

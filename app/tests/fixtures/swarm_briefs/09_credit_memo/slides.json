@@ -1,0 +1,619 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Arden Cold Storage: $60M term loan",
+  "subtitle": "Credit memo for a 7-year loan with two covenants",
+  "date": "Credit committee, December 2026",
+  "title_prov": [
+   "F1",
+   "F3"
+  ],
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "Approve: debt of 3.0x, cover above the covenant and security above the loan",
+  "points": [
+   {
+    "lead": "The purpose is sound",
+    "bullets": [
+     "The loan pays for a 12th warehouse and an extension"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "Cash covers the debt service",
+    "bullets": [
+     "$21.7M of cash against $14.65M to pay is 1.48x"
+    ],
+    "prov": [
+     "F4",
+     "F5"
+    ]
+   },
+   {
+    "lead": "Security covers the loan",
+    "bullets": [
+     "Property and receivables count for $71.6M, 1.19x the loan"
+    ],
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "lead": "There is a limit",
+    "bullets": [
+     "A 20% fall in EBITDA would break both covenants"
+    ],
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve a 7-year term loan of $60M with covenants of 3.5x debt and 1.25x cover.",
+  "metrics": [
+   {
+    "value": "3.0x",
+    "label": "total debt to 2026 EBITDA",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "value": "1.48x",
+    "label": "debt service cover",
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "value": "BB",
+    "label": "internal rating, stable",
+    "prov": [
+     "F10"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F1",
+   "F3",
+   "F4",
+   "F5",
+   "F7",
+   "F8",
+   "F10"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "column_trend",
+  "title": "EBITDA has grown faster than revenue for two years",
+  "subtitle": "EBITDA, USD million, 2024 to 2026",
+  "chart": {
+   "kind": "column",
+   "categories": [
+    "2024",
+    "2025",
+    "2026"
+   ],
+   "series": [
+    {
+     "name": "EBITDA",
+     "values": [
+      24.8,
+      28.2,
+      31.7
+     ],
+     "prov": [
+      "F2"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 1,
+   "highlight_categories": [
+    "2026"
+   ],
+   "rows": [
+    {
+     "label": "Revenue ($M)",
+     "values": [
+      "118",
+      "131",
+      "144"
+     ]
+    },
+    {
+     "label": "EBITDA margin",
+     "values": [
+      "21.0%",
+      "21.5%",
+      "22.0%"
+     ]
+    }
+   ]
+  },
+  "takeaway": {
+   "text": "EBITDA is up 27.8% on revenue growth of 22.0%",
+   "prov": [
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The margin gains half a point each year as sites fill",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "text": "Contracts have 3.8 years left on average",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "text": "The five largest customers are 46% of revenue",
+    "prov": [
+     "F9"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Arden audited accounts 2024 to 2026",
+   "prov": [
+    "F2",
+    "F9"
+   ]
+  },
+  "title_prov": [
+   "F2",
+   "F9"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "waterfall_bridge",
+  "title": "After investment and tax, $21.7M is left to serve the debt",
+  "subtitle": "From EBITDA to cash for debt service, 2026 terms, USD million",
+  "chart": {
+   "kind": "waterfall",
+   "categories": [
+    "EBITDA",
+    "Capital spending",
+    "Tax",
+    "Cash for debt service"
+   ],
+   "series": [
+    {
+     "name": "Cash",
+     "values": [
+      31.7,
+      -6.0,
+      -4.0,
+      21.7
+     ],
+     "prov": [
+      "F4"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 1
+  },
+  "takeaway": {
+   "text": "That is $7.05M more than the first year's debt service of $14.65M",
+   "prov": [
+    "F4",
+    "F5"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Interest takes $6.65M, at 7.0% on $95M",
+    "prov": [
+     "F3",
+     "F5"
+    ]
+   },
+   {
+    "text": "Repayments take $8.00M",
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "text": "The new site adds nothing here: this is today's cash",
+    "prov": [
+     "F1",
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Arden accounts and bank cash flow model",
+   "prov": [
+    "F1",
+    "F3",
+    "F4",
+    "F5"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F3",
+   "F4",
+   "F5"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "bar_takeaway",
+  "title": "Security covers the loan 1.19 times, mostly with property",
+  "subtitle": "Security at the value we count, USD million",
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Total security",
+    "Property",
+    "Receivables"
+   ],
+   "series": [
+    {
+     "name": "Counted value",
+     "values": [
+      71.6,
+      57.2,
+      14.4
+     ],
+     "prov": [
+      "F8"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 1,
+   "highlight_categories": [
+    "Total security"
+   ],
+   "target": 60,
+   "target_label": "Loan $60M"
+  },
+  "takeaway": {
+   "text": "$71.6M of security stands behind $60M",
+   "prov": [
+    "F3",
+    "F8"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "We count 65% of the $88M property and 80% of the $18M receivables",
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "text": "Property alone covers 95% of the loan",
+    "prov": [
+     "F3",
+     "F8"
+    ]
+   },
+   {
+    "text": "The loan falls by repayments; the buildings stay",
+    "prov": [
+     "F5",
+     "F8"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Property valuation and receivables ledger",
+   "prov": [
+    "F3",
+    "F5",
+    "F8"
+   ]
+  },
+  "title_prov": [
+   "F3",
+   "F5",
+   "F8"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "A 20% fall in EBITDA breaks both covenants, but the debt is still served",
+  "subtitle": "Base case and stress case against the covenants",
+  "table": {
+   "columns": [
+    "Measure",
+    "2026 base",
+    "Stress case",
+    "Covenant",
+    "In stress"
+   ],
+   "rows": [
+    [
+     "EBITDA ($M)",
+     "31.7",
+     "25.4",
+     "–",
+     "20% lower"
+    ],
+    [
+     "Total debt to EBITDA",
+     "3.00x",
+     "3.75x",
+     "at most 3.50x",
+     "Broken"
+    ],
+    [
+     "Debt service cover",
+     "1.48x",
+     "1.05x",
+     "at least 1.25x",
+     "Broken"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F2",
+    "F3",
+    "F5",
+    "F6",
+    "F7"
+   ],
+   "highlight_rows": [
+    1,
+    2
+   ]
+  },
+  "takeaway": {
+   "text": "EBITDA can fall 14.4%, to $27.1M, before the debt covenant breaks",
+   "prov": [
+    "F6"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The covenant wakes us before the cash runs out",
+    "prov": [
+     "F6",
+     "F7"
+    ]
+   },
+   {
+    "text": "At 1.05x there is no room for new capital spending",
+    "prov": [
+     "F7"
+    ]
+   },
+   {
+    "text": "A customer loss of this size would show in the quarterly report",
+    "prov": [
+     "F9",
+     "F11"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Bank stress case",
+   "prov": [
+    "F2",
+    "F3",
+    "F5",
+    "F6",
+    "F7",
+    "F9",
+    "F11"
+   ]
+  },
+  "title_prov": [
+   "F2",
+   "F3",
+   "F5",
+   "F6",
+   "F7",
+   "F9",
+   "F11"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "text_matrix",
+  "title": "The terms deal with the three weak points",
+  "columns": [
+   "Weak point",
+   "Why it matters",
+   "How the terms deal with it"
+  ],
+  "rows": [
+   {
+    "icon": "people",
+    "label": "**Few** customers",
+    "cells": [
+     {
+      "lead": "Five customers are 46% of revenue",
+      "bullets": [
+       {
+        "text": "Contracts have 3.8 years left; the loan runs for 7",
+        "prov": [
+         "F1",
+         "F9"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Quarterly report on renewals",
+      "bullets": [
+       {
+        "text": "The 1.25x cover covenant reacts before a missed payment",
+        "prov": [
+         "F6",
+         "F11"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "building",
+    "label": "**Building** risk",
+    "cells": [
+     {
+      "lead": "The 12th site earns nothing until it opens",
+      "bullets": [
+       {
+        "text": "Debt rises from $35M to $95M on the first day",
+        "prov": [
+         "F1",
+         "F3"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "No payment before the permit",
+      "bullets": [
+       {
+        "text": "The permit is a condition of the first payment",
+        "prov": [
+         "F11"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "money",
+    "label": "**Property** values",
+    "cells": [
+     {
+      "lead": "80% of the security is property",
+      "bullets": [
+       {
+        "text": "$57.2M of $71.6M",
+        "prov": [
+         "F8"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Count property at 65% only",
+      "bullets": [
+       {
+        "text": "Valuation less than 6 months old",
+        "prov": [
+         "F8",
+         "F11"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Bank assessment and proposed terms",
+   "prov": [
+    "F1",
+    "F3",
+    "F6",
+    "F8",
+    "F9",
+    "F11"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F3",
+   "F6",
+   "F8",
+   "F9",
+   "F11"
+  ],
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve the loan, and pay it out when three conditions are met",
+  "steps": [
+   {
+    "action": "Approve the loan",
+    "detail": "$60M for 7 years at 2.75% over the base rate, with a 1.0% arrangement fee.",
+    "milestones": [
+     "Committee approval today"
+    ],
+    "owner": "Credit committee",
+    "timing": "December 2026",
+    "prov": [
+     "F1",
+     "F3",
+     "F10"
+    ]
+   },
+   {
+    "action": "Receive the building permit",
+    "detail": "Permit for the 12th site in the borrower's name.",
+    "milestones": [
+     "Copy on file before the first payment"
+    ],
+    "owner": "Relationship manager",
+    "timing": "Before the first payment",
+    "prov": [
+     "F1",
+     "F11"
+    ]
+   },
+   {
+    "action": "Refresh the valuation",
+    "detail": "The property valuation must be less than 6 months old.",
+    "milestones": [
+     "Report confirms $88M or more"
+    ],
+    "owner": "Credit risk",
+    "timing": "Before the first payment",
+    "prov": [
+     "F8",
+     "F11"
+    ]
+   },
+   {
+    "action": "Sign the covenant letter",
+    "detail": "At most 3.5x debt and at least 1.25x cover, reported every quarter.",
+    "milestones": [
+     "Letter signed by the borrower"
+    ],
+    "owner": "Legal",
+    "timing": "Before the first payment",
+    "prov": [
+     "F6",
+     "F11"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F6",
+   "F10",
+   "F11"
+  ],
+  "id": "s8",
+  "node": "n8"
+ }
+]

@@ -1,0 +1,9 @@
+planet,distance_earth_1,diameter_km,year,year_unit,model_distance_m
+Mercury,0.39,4879,88,days,9.2
+Venus,0.72,12104,225,days,16.9
+Earth,1.00,12756,365,days,23.5
+Mars,1.52,6792,687,days,35.7
+Jupiter,5.20,142984,11.9,years,122.2
+Saturn,9.58,120536,29.4,years,225.1
+Uranus,19.2,51118,84,years,451.2
+Neptune,30.1,49528,165,years,707.4

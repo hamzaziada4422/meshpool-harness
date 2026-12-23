@@ -22,7 +22,7 @@
   },
   {
    "archetype": "grid",
-   "message": "Push hard and fast: 100 to 120 a minute"
+   "message": "Push hard and fast: 100 to 120 compressions a minute"
   },
   {
    "archetype": "text_matrix",
@@ -34,11 +34,16 @@
   },
   {
    "archetype": "table_focus",
-   "message": "The day from 09:00 to 16:00"
+   "message": "The day from 09:00 to 16:00 ends with a practice rescue"
   },
   {
    "archetype": "closing",
-   "message": "Before you leave: show your trainer these three things"
+   "message": "Before you leave, show your trainer three things"
   }
- ]
+ ],
+ "derived": {
+  "24": "15 + 9",
+  "15": "30 / 120 * 60",
+  "18": "30 / 100 * 60"
+ }
 }

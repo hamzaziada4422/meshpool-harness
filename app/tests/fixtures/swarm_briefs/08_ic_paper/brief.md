@@ -17,3 +17,4 @@ F7: Downside: EBITDA $24M at 8.0x, net debt $62M, equity $130M, 1.4x and 6.3% IR
 F8: Risks: one dental chain is 16% of revenue and its contract ends in 2028; in-practice 3D printing could take 10% of crown volume by 2031; 11% wage growth for technicians in 2026.
 F9: Open work: customer calls with the top 10 accounts, a tax structure paper, and the environmental survey of the Leeds site.
 F10: Exclusivity ends on 29 January 2027.
+F11: 91% of the practices that ordered in 2025 ordered again in 2026; the average practice has been a customer for 7 years; a crown is delivered 5 working days after the scan.

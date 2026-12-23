@@ -14,15 +14,15 @@
   },
   {
    "archetype": "executive_summary",
-   "message": "The DCF supports a first offer above today's price"
+   "message": "The cash flows support a first offer well above today's share price"
   },
   {
    "archetype": "column_trend",
-   "message": "Free cash flow grows from $48M to $73M"
+   "message": "Free cash flow grows from $48M to $73M, and each year is worth about the same today"
   },
   {
-   "archetype": "grid",
-   "message": "How the 9.0% discount rate is built"
+   "archetype": "issue_tree",
+   "message": "The 9.0% discount rate is mostly the cost of equity"
   },
   {
    "archetype": "waterfall_bridge",
@@ -30,11 +30,20 @@
   },
   {
    "archetype": "table_focus",
-   "message": "The value moves more with WACC than with growth"
+   "message": "Half a point on the discount rate moves the value more than half a point of growth"
   },
   {
    "archetype": "closing",
-   "message": "What to test before the offer"
+   "message": "Test three assumptions before the first offer in February"
   }
- ]
+ ],
+ "derived": {
+  "36%": "(20.55 / 15.10 - 1) * 100",
+  "2.11": "22.66 - 20.55",
+  "1.66": "22.21 - 20.55",
+  "0.45": "18 / 40",
+  "3.55": "142 / 40",
+  "8.04": "80 / 100 * 10.05",
+  "0.96": "20 / 100 * 4.8"
+ }
 }

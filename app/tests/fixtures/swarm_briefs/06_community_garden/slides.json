@@ -1,0 +1,510 @@
+[
+ {
+  "archetype": "cover",
+  "title": "A garden on Mill Lane",
+  "subtitle": "Turning the closed car park into a place for everyone",
+  "date": "Yearly meeting of the neighbourhood association",
+  "title_prov": [
+   "F1"
+  ],
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "grid",
+  "title": "Seven in ten homes that answered want the garden",
+  "layout": "main_side",
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Answers from 212 homes, %",
+    "chart": {
+     "kind": "bar",
+     "categories": [
+      "In favour",
+      "Against",
+      "Undecided"
+     ],
+     "series": [
+      {
+       "name": "Homes that answered",
+       "values": [
+        70,
+        18,
+        12
+       ],
+       "prov": [
+        "F2"
+       ]
+      }
+     ],
+     "unit": "%",
+     "decimals": 0,
+     "highlight_categories": [
+      "In favour"
+     ]
+    }
+   },
+   {
+    "type": "text",
+    "heading": "How sure can we be?",
+    "lead": "212 of 340 homes answered, 62%",
+    "bullets": [
+     "148 homes are in favour, 39 against and 25 undecided",
+     "Even if every undecided home says no, the garden wins by 84 homes"
+    ],
+    "prov": [
+     "F2"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Survey of the neighbourhood",
+   "prov": [
+    "F2"
+   ]
+  },
+  "look": "editorial",
+  "title_prov": [
+   "F2"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "grid",
+  "title": "The garden has 48 beds, with room for the school and for wheelchairs",
+  "layout": "thirds",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "Families",
+    "lead": "36 beds",
+    "bullets": [
+     "$45 a year for each bed",
+     "One bed for each home that signs up"
+    ],
+    "prov": [
+     "F5",
+     "F6"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Primary school",
+    "lead": "8 beds",
+    "bullets": [
+     "Classes plant in May",
+     "The school looks after them in term time"
+    ],
+    "prov": [
+     "F5",
+     "F9"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Wheelchair height",
+    "lead": "4 beds",
+    "bullets": [
+     "Raised so that you can work sitting down",
+     "Closest to the gate"
+    ],
+    "prov": [
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Garden plan",
+   "prov": [
+    "F5",
+    "F6",
+    "F9"
+   ]
+  },
+  "look": "boxed",
+  "title_prov": [
+   "F5",
+   "F6",
+   "F9"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "grid",
+  "title": "The $18,600 is covered without raising the yearly fee",
+  "layout": "halves",
+  "parts": [
+   {
+    "type": "table",
+    "heading": "What it costs",
+    "table": {
+     "columns": [
+      "Set-up",
+      "USD"
+     ],
+     "rows": [
+      [
+       "Raised beds",
+       "6,200"
+      ],
+      [
+       "Water",
+       "4,100"
+      ],
+      [
+       "Soil",
+       "3,900"
+      ],
+      [
+       "Shed and tools",
+       "2,900"
+      ],
+      [
+       "Fence",
+       "1,500"
+      ],
+      [
+       "Total",
+       "18,600"
+      ]
+     ],
+     "size": 12,
+     "prov": [
+      "F3"
+     ],
+     "highlight_rows": [
+      5
+     ],
+     "total_row": true
+    }
+   },
+   {
+    "type": "table",
+    "heading": "Who pays",
+    "table": {
+     "columns": [
+      "Source",
+      "USD"
+     ],
+     "rows": [
+      [
+       "City grant",
+       "10,000"
+      ],
+      [
+       "Association savings",
+       "5,000"
+      ],
+      [
+       "Gifts already promised",
+       "3,600"
+      ],
+      [
+       "Total",
+       "18,600"
+      ]
+     ],
+     "size": 12,
+     "prov": [
+      "F3",
+      "F4"
+     ],
+     "highlight_rows": [
+      3
+     ],
+     "total_row": true
+    }
+   }
+  ],
+  "source": {
+   "text": "Cost estimate and sources of money",
+   "prov": [
+    "F3",
+    "F4"
+   ]
+  },
+  "look": "editorial",
+  "title_prov": [
+   "F3",
+   "F4"
+  ],
+  "takeaway": {
+   "text": "After that the garden pays for itself: family beds bring in $1,620 a year and running costs are $1,450",
+   "prov": [
+    "F6"
+   ]
+  },
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "challenge_matrix",
+  "title": "Three worries came up, and each one has an answer",
+  "columns": [
+   "Worry",
+   "What people said",
+   "What we will do"
+  ],
+  "rows": [
+   {
+    "icon": "car",
+    "label": "**Lost parking**",
+    "cells": [
+     {
+      "lead": "17 answers named it",
+      "bullets": [
+       {
+        "text": "The car park has been closed since 2023",
+        "prov": [
+         "F1",
+         "F7"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Point drivers to nearby streets",
+      "bullets": [
+       {
+        "text": "64 free places within 200 metres",
+        "prov": [
+         "F8"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "sound",
+    "label": "**Noise** in the evening",
+    "cells": [
+     {
+      "lead": "12 answers named it",
+      "bullets": [
+       {
+        "text": "Most came from the homes next to the wall",
+        "prov": [
+         "F7"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Close the gate at dusk",
+      "bullets": [
+       {
+        "text": "No music and no power tools after supper",
+        "prov": [
+         "F7"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "people",
+    "label": "**Who looks after it**",
+    "cells": [
+     {
+      "lead": "10 answers named it",
+      "bullets": [
+       {
+        "text": "People fear it will be left to a few",
+        "prov": [
+         "F7"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "A rota shared by the bed holders",
+      "bullets": [
+       {
+        "text": "Each bed holder gives a little time every month",
+        "prov": [
+         "F7"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Survey of the neighbourhood",
+   "prov": [
+    "F1",
+    "F7",
+    "F8"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F7",
+   "F8"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "gantt",
+  "title": "From closed car park to open garden in four months",
+  "subtitle": "Work plan, 2027",
+  "periods": [
+   "March",
+   "April",
+   "May",
+   "June"
+  ],
+  "rows": [
+   {
+    "label": "Clear the ground",
+    "start": "March",
+    "end": "March",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "label": "Build beds and water",
+    "start": "April",
+    "end": "April",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "label": "Plant",
+    "start": "May",
+    "end": "May",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "label": "Open the garden",
+    "milestones": [
+     {
+      "at": "June",
+      "label": "5 June"
+     }
+    ],
+    "highlight": true,
+    "prov": [
+     "F9"
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "Work starts only after tonight's vote and the grant letter",
+   "prov": [
+    "F4",
+    "F9"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "March: volunteers clear the ground",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "text": "April: beds and water are built before the soil arrives",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "text": "May: the school and the families plant",
+    "prov": [
+     "F5",
+     "F9"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Work plan for the garden",
+   "prov": [
+    "F4",
+    "F5",
+    "F9"
+   ]
+  },
+  "title_prov": [
+   "F4",
+   "F5",
+   "F9"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "closing",
+  "title": "Vote yes tonight and pick a job",
+  "steps": [
+   {
+    "action": "Vote for the garden",
+    "detail": "Agree to turn the car park into a shared garden and to use $5,000 of our savings.",
+    "milestones": [
+     "Show of hands tonight"
+    ],
+    "owner": "All residents",
+    "timing": "Tonight",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "action": "Put your name on the list",
+    "detail": "36 family beds at $45 a year, given out in the order people sign.",
+    "milestones": [
+     "List closes when the beds are full"
+    ],
+    "owner": "Families",
+    "timing": "Tonight",
+    "prov": [
+     "F5",
+     "F6"
+    ]
+   },
+   {
+    "action": "Join the March clear-up",
+    "detail": "Bring gloves; tools are lent by the association.",
+    "milestones": [
+     "Ground clear by the end of March"
+    ],
+    "owner": "Volunteers",
+    "timing": "March 2027",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "action": "Come to the opening",
+    "detail": "Food, music until dusk and the first harvest from the school beds.",
+    "milestones": [
+     "Gate opens"
+    ],
+    "owner": "Everyone",
+    "timing": "5 June 2027",
+    "prov": [
+     "F9"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F4",
+   "F5",
+   "F6",
+   "F9"
+  ],
+  "id": "s7",
+  "node": "n7"
+ }
+]

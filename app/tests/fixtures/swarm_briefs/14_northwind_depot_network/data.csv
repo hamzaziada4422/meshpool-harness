@@ -1,0 +1,22 @@
+depot,capacity_used_pct
+Marlow,72
+Kingsferry,69
+Ashby,66
+Stroud,63
+Corley,61
+Whitby,59
+Reed Bay,47
+Alton,44
+Dover,41
+cost_step,usd_m
+9 depots,64.0
+Sites,-8.9
+Staff,-4.8
+Longer routes,3.2
+6 depots,53.5
+criterion,weight_pct,keep_9,move_to_6,move_to_4
+Cost,40,1,4,5
+Service,30,3,4,2
+Risk,20,5,3,1
+Speed,10,5,3,2
+Weighted score,100,2.8,3.7,3.0

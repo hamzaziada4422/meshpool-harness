@@ -1,0 +1,673 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Harrow Dental Laboratories: final investment paper",
+  "subtitle": "Offer at an enterprise value of $180M",
+  "date": "Investment committee, January 2027",
+  "title_prov": [
+   "F2",
+   "F10"
+  ],
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "Approve $180M: the base case clears both of the fund's return hurdles",
+  "points": [
+   {
+    "lead": "Harrow is a sticky service business",
+    "bullets": [
+     "2,900 dental practices order crowns and aligners, and 91% of them came back in 2026"
+    ],
+    "prov": [
+     "F1",
+     "F11"
+    ]
+   },
+   {
+    "lead": "The price is fair",
+    "bullets": [
+     "9.0x 2026 EBITDA, against a median of 9.6x in five recent deals"
+    ],
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "lead": "Profit growth does the work",
+    "bullets": [
+     "EBITDA growth adds $99M of the $135M gain, and nothing comes from a higher multiple"
+    ],
+    "prov": [
+     "F6"
+    ]
+   },
+   {
+    "lead": "One contract needs an answer first",
+    "bullets": [
+     "A dental chain with 16% of revenue is free to leave in 2028"
+    ],
+    "prov": [
+     "F8"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve a final offer of $180M with $96M of equity before exclusivity ends on 29 January.",
+  "metrics": [
+   {
+    "value": "2.4x",
+    "label": "money, base case",
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "value": "19.2%",
+    "label": "IRR over 5 years",
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "value": "$96M",
+    "label": "equity from the fund",
+    "prov": [
+     "F3"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F1",
+   "F2",
+   "F3",
+   "F5",
+   "F6",
+   "F8",
+   "F11"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "grid",
+  "title": "Practices stay with Harrow because it is fast and hard to replace",
+  "layout": "main_side",
+  "parts": [
+   {
+    "type": "label_rows",
+    "heading": "What the business is",
+    "rows": [
+     {
+      "label": "What it makes",
+      "text": "Crowns and aligners, made to a dentist's scan",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Who buys",
+      "text": "2,900 practices in 4 countries, about $38.6 thousand each a year",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "What it earns",
+      "text": "$112M of revenue and $20M of EBITDA, a 17.9% margin",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Why they stay",
+      "text": "A crown is back in 5 working days, and dentists train their staff on one system",
+      "prov": [
+       "F11"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "Loyalty",
+    "items": [
+     {
+      "value": "91%",
+      "label": "of 2025 practices ordered again in 2026",
+      "prov": [
+       "F11"
+      ]
+     },
+     {
+      "value": "7 years",
+      "label": "average time as a customer",
+      "prov": [
+       "F11"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Harrow management accounts and customer data",
+   "prov": [
+    "F1",
+    "F11"
+   ]
+  },
+  "look": "editorial",
+  "title_prov": [
+   "F1",
+   "F11"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "benchmark",
+  "title": "At 9.0x we pay less than the 9.6x median of recent deals",
+  "benchmark": {
+   "companies": [
+    "Castell",
+    "Denova",
+    "Orlis",
+    "Brightarch",
+    "Kelmore",
+    "Harrow (our offer)"
+   ],
+   "panels": [
+    {
+     "title": "Enterprise value to EBITDA (x)",
+     "unit": "x",
+     "values": [
+      8.2,
+      9.1,
+      9.6,
+      10.3,
+      11.4,
+      9.0
+     ],
+     "median": 9.6,
+     "prov": [
+      "F2"
+     ]
+    }
+   ],
+   "highlight": [
+    5
+   ]
+  },
+  "takeaway": {
+   "text": "Only Castell, at 8.2x, was cheaper",
+   "prov": [
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "At the 9.6x median the price would be $192M, $12M more",
+    "prov": [
+     "F1",
+     "F2"
+    ]
+   },
+   {
+    "text": "We assume no higher multiple when we sell",
+    "prov": [
+     "F4",
+     "F6"
+    ]
+   },
+   {
+    "text": "Each turn on the exit multiple is worth $31M of equity",
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Five laboratory deals, press releases and company filings",
+   "prov": [
+    "F1",
+    "F2",
+    "F4",
+    "F6"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F2",
+   "F4",
+   "F6"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "The fund puts in $96M, just over half of the $186M we need",
+  "subtitle": "Sources and uses at closing, USD million",
+  "table": {
+   "columns": [
+    "Source",
+    "Amount ($M)",
+    "% of total",
+    "Use",
+    "Cost ($M)",
+    "% of cost"
+   ],
+   "rows": [
+    [
+     "Term loan",
+     "90",
+     "48%",
+     "Enterprise value",
+     "180",
+     "97%"
+    ],
+    [
+     "Fund equity",
+     "96",
+     "52%",
+     "Fees",
+     "6",
+     "3%"
+    ],
+    [
+     "Total",
+     "186",
+     "100%",
+     "Total",
+     "186",
+     "100%"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F3"
+   ],
+   "highlight_rows": [
+    1
+   ],
+   "total_row": true
+  },
+  "takeaway": {
+   "text": "The loan is 4.5x EBITDA, which $20M of profit can carry",
+   "prov": [
+    "F1",
+    "F3"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Equity is more than half of the price, so a bad year does not break the loan",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "text": "Fees are 3.3% of the enterprise value",
+    "prov": [
+     "F3"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Financing term sheet",
+   "prov": [
+    "F1",
+    "F3"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F3"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "waterfall_bridge",
+  "title": "Growth in profit makes most of the return",
+  "subtitle": "Fund equity from entry to exit in the base case, USD million",
+  "chart": {
+   "kind": "waterfall",
+   "categories": [
+    "Equity invested",
+    "EBITDA growth",
+    "Debt paid down",
+    "Fees",
+    "Exit equity"
+   ],
+   "series": [
+    {
+     "name": "Equity",
+     "values": [
+      96,
+      99,
+      42,
+      -6,
+      231
+     ],
+     "prov": [
+      "F3",
+      "F4",
+      "F6"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "$96M becomes $231M, 2.4x the money in 5 years",
+   "prov": [
+    "F3",
+    "F4",
+    "F5"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "EBITDA goes from $20M to $31M, 9.2% a year",
+    "prov": [
+     "F1",
+     "F4"
+    ]
+   },
+   {
+    "text": "Debt falls from $90M to $48M",
+    "prov": [
+     "F3",
+     "F4"
+    ]
+   },
+   {
+    "text": "The multiple stays at 9.0x, so nothing depends on the market",
+    "prov": [
+     "F4",
+     "F6"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Fund returns model, base case",
+   "prov": [
+    "F1",
+    "F3",
+    "F4",
+    "F5",
+    "F6"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F3",
+   "F4",
+   "F5",
+   "F6"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "The downside returns the money but misses the hurdle",
+  "subtitle": "Three cases for an exit at the end of 2031",
+  "table": {
+   "columns": [
+    "Measure",
+    "Downside",
+    "Base",
+    "Upside"
+   ],
+   "rows": [
+    [
+     "EBITDA ($M)",
+     "24",
+     "31",
+     "36"
+    ],
+    [
+     "Exit multiple",
+     "8.0x",
+     "9.0x",
+     "9.5x"
+    ],
+    [
+     "Net debt ($M)",
+     "62",
+     "48",
+     "40"
+    ],
+    [
+     "Equity ($M)",
+     "130",
+     "231",
+     "302"
+    ],
+    [
+     "Money multiple (minimum 2.0x)",
+     "1.4x",
+     "2.4x",
+     "3.1x"
+    ],
+    [
+     "IRR (minimum 18%)",
+     "6.3%",
+     "19.2%",
+     "25.8%"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F4",
+    "F5",
+    "F7"
+   ],
+   "highlight_rows": [
+    5
+   ]
+  },
+  "takeaway": {
+   "text": "The base case clears the 18% hurdle by 1.2 points: there is little slack",
+   "prov": [
+    "F5"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "In the downside EBITDA still grows, from $20M to $24M",
+    "prov": [
+     "F1",
+     "F7"
+    ]
+   },
+   {
+    "text": "The downside loses a turn on the multiple as well",
+    "prov": [
+     "F4",
+     "F7"
+    ]
+   },
+   {
+    "text": "Price is the only lever left before signing",
+    "prov": [
+     "F2",
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Fund returns model",
+   "prov": [
+    "F1",
+    "F2",
+    "F4",
+    "F5",
+    "F7"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F2",
+   "F4",
+   "F5",
+   "F7"
+  ],
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "risk_matrix",
+  "title": "The 2028 contract is the risk to price",
+  "subtitle": "Risks by likelihood and impact, deal team view",
+  "x_axis": "Likelihood",
+  "y_axis": "Impact",
+  "items": [
+   {
+    "label": "Dental chain leaves in 2028",
+    "x": 2,
+    "y": 3,
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "label": "3D printing in practices",
+    "x": 2,
+    "y": 2,
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "label": "Technician wages",
+    "x": 3,
+    "y": 2,
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "label": "Leeds site clean-up",
+    "x": 1,
+    "y": 2,
+    "prov": [
+     "F9"
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "Losing the chain would take about $3.2M of EBITDA at the average margin",
+   "prov": [
+    "F1",
+    "F8"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "At 9.0x that is about $28.8M of value",
+    "prov": [
+     "F1",
+     "F2",
+     "F8"
+    ]
+   },
+   {
+    "text": "3D printing in the practice could take 10% of crown volume by 2031",
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "text": "Technician wages rose 11% in 2026; the plan needs price rises to match",
+    "prov": [
+     "F8"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Deal team assessment",
+   "prov": [
+    "F1",
+    "F2",
+    "F8"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F2",
+   "F8"
+  ],
+  "id": "s8",
+  "node": "n8"
+ },
+ {
+  "archetype": "closing",
+  "title": "Approve the offer, with three conditions to close before 29 January",
+  "steps": [
+   {
+    "action": "Call the ten largest customers",
+    "detail": "Ask the chain with 16% of revenue what it plans for 2028 before we sign.",
+    "milestones": [
+     "Call notes to the committee"
+    ],
+    "owner": "Deal team",
+    "timing": "Before 29 January",
+    "prov": [
+     "F8",
+     "F9",
+     "F10"
+    ]
+   },
+   {
+    "action": "Finish the tax structure paper",
+    "detail": "Confirm that the loan interest is deductible in all 4 countries.",
+    "milestones": [
+     "Paper signed by the adviser"
+    ],
+    "owner": "Tax adviser",
+    "timing": "Before 29 January",
+    "prov": [
+     "F1",
+     "F9",
+     "F10"
+    ]
+   },
+   {
+    "action": "Survey the Leeds site",
+    "detail": "Rule out clean-up costs, or take them off the price.",
+    "milestones": [
+     "Survey report received"
+    ],
+    "owner": "Environmental adviser",
+    "timing": "Before 29 January",
+    "prov": [
+     "F9",
+     "F10"
+    ]
+   },
+   {
+    "action": "Sign at $180M",
+    "detail": "Sign only if all three come back clean; come back here if not.",
+    "milestones": [
+     "Final offer sent"
+    ],
+    "owner": "Investment committee",
+    "timing": "29 January 2027",
+    "prov": [
+     "F2",
+     "F10"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F9",
+   "F10"
+  ],
+  "id": "s9",
+  "node": "n9"
+ }
+]

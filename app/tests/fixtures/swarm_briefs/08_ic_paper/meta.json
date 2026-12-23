@@ -13,19 +13,19 @@
   },
   {
    "archetype": "executive_summary",
-   "message": "Approve $180M: the base case clears both return hurdles"
+   "message": "Approve $180M: the base case clears both of the fund's return hurdles"
   },
   {
    "archetype": "grid",
-   "message": "What Harrow does and why practices stay"
+   "message": "Practices stay with Harrow because it is fast and hard to replace"
   },
   {
    "archetype": "benchmark",
-   "message": "9.0x is below the 9.6x median of recent deals"
+   "message": "At 9.0x we pay less than the 9.6x median of recent deals"
   },
   {
    "archetype": "table_focus",
-   "message": "Sources and uses: $96M of equity for a $186M cheque"
+   "message": "The fund puts in $96M, just over half of the $186M we need"
   },
   {
    "archetype": "waterfall_bridge",
@@ -41,7 +41,22 @@
   },
   {
    "archetype": "closing",
-   "message": "Three conditions before 29 January"
+   "message": "Approve the offer, with three conditions to close before 29 January"
   }
- ]
+ ],
+ "derived": {
+  "38.6": "112 * 1000 / 2900",
+  "192": "9.6 * 20",
+  "12": "9.6 * 20 - 180",
+  "48%": "90 / 186 * 100",
+  "52%": "96 / 186 * 100",
+  "97%": "180 / 186 * 100",
+  "3%": "6 / 186 * 100",
+  "100%": "186 / 186 * 100",
+  "3.3%": "6 / 180 * 100",
+  "9.2%": "((31 / 20) ** (1 / 5) - 1) * 100",
+  "1.2": "19.2 - 18",
+  "3.2": "16 / 100 * 20",
+  "28.8": "16 / 100 * 20 * 9.0"
+ }
 }

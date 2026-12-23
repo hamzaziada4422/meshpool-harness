@@ -1,0 +1,14 @@
+year,minutes_per_customer
+2024,96
+2025,81
+2026,62
+cause_2026,minutes
+Trees,21
+Equipment,18
+Storms,14
+Third parties,9
+action,cost_usd_m,minutes_saved
+Line sensors,14,4
+Automatic switches,12,6
+Tree cutting,8,7
+Crew training,4,

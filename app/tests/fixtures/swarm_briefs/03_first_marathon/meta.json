@@ -17,7 +17,7 @@
   },
   {
    "archetype": "grid",
-   "message": "Three hard weeks, then one light week"
+   "message": "Every fourth week is lighter, so that the body catches up"
   },
   {
    "archetype": "table_focus",
@@ -29,7 +29,7 @@
   },
   {
    "archetype": "grid",
-   "message": "A 4 hour 30 finish needs 6.4 minutes a kilometre and 11 gels"
+   "message": "A finish of 4 hours 30 needs 6.4 minutes a kilometre and 11 gels"
   },
   {
    "archetype": "challenge_matrix",
@@ -39,5 +39,14 @@
    "archetype": "closing",
    "message": "Decide by 4 January: April or autumn"
   }
- ]
+ ],
+ "derived": {
+  "474": "592 * 80 / 100",
+  "118": "592 * 20 / 100",
+  "64": "10 * 6.4",
+  "21.1": "42.2 / 2",
+  "135": "42.2 / 2 * 6.4",
+  "192": "30 * 6.4",
+  "25": "270 / 11"
+ }
 }

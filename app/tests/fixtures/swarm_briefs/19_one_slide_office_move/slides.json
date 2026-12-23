@@ -1,0 +1,135 @@
+[
+ {
+  "archetype": "gantt",
+  "title": "Three groups of 60 move to Hanover Square on three Fridays in April",
+  "subtitle": "Weeks starting on Monday, 2027",
+  "periods": [
+   "25 Jan",
+   "1 Feb",
+   "8 Feb",
+   "15 Feb",
+   "22 Feb",
+   "1 Mar",
+   "8 Mar",
+   "15 Mar",
+   "22 Mar",
+   "29 Mar",
+   "5 Apr",
+   "12 Apr",
+   "19 Apr",
+   "26 Apr",
+   "3 May",
+   "10 May"
+  ],
+  "rows": [
+   {
+    "label": "Fit-out of the new floor",
+    "start": "25 Jan",
+    "end": "22 Mar",
+    "group": "Facilities",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "label": "IT set-up and test",
+    "start": "15 Mar",
+    "end": "5 Apr",
+    "group": "IT",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "label": "Finance and HR move",
+    "milestones": [
+     {
+      "at": "12 Apr",
+      "label": "16 April"
+     }
+    ],
+    "group": "Team heads",
+    "highlight": true,
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "label": "Design moves",
+    "milestones": [
+     {
+      "at": "19 Apr",
+      "label": "23 April"
+     }
+    ],
+    "group": "Team heads",
+    "highlight": true,
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "label": "Projects move",
+    "milestones": [
+     {
+      "at": "26 Apr",
+      "label": "30 April"
+     }
+    ],
+    "group": "Team heads",
+    "highlight": true,
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "label": "Dock Street closes",
+    "milestones": [
+     {
+      "at": "10 May",
+      "label": "14 May"
+     }
+    ],
+    "group": "Facilities",
+    "prov": [
+     "F5"
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "Pack by noon on the Thursday before your move and work from home on the Friday",
+   "prov": [
+    "F6"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Take everything with you: nobody can return to Dock Street after 14 May",
+    "prov": [
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Office move plan",
+   "prov": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F2",
+   "F3",
+   "F4",
+   "F5",
+   "F6"
+  ],
+  "id": "s1",
+  "node": "n1"
+ }
+]

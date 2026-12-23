@@ -14,7 +14,7 @@
   },
   {
    "archetype": "grid",
-   "message": "140 people we love, and where they come from"
+   "message": "140 people we love: just under half come from Salma's side"
   },
   {
    "archetype": "table_focus",
@@ -26,7 +26,7 @@
   },
   {
    "archetype": "grid",
-   "message": "The day runs from 16:00 to 23:45"
+   "message": "The day runs from the ceremony at 16:00 to the last song at 23:45"
   },
   {
    "archetype": "gantt",
@@ -34,7 +34,16 @@
   },
   {
    "archetype": "closing",
-   "message": "Who does what, starting this week"
+   "message": "Agree the hall tonight and share out the jobs"
   }
- ]
+ ],
+ "derived": {
+  "20": "160 - 140",
+  "10": "150 - 140",
+  "1680": "15680 - 14000",
+  "41": "700 / (112 - 95)",
+  "950": "10 * 95",
+  "19600": "28000 - 8400",
+  "10800": "3000 + 2200 + 2400 + 3200"
+ }
 }

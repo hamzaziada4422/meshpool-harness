@@ -1,0 +1,349 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Water prices for 2027",
+  "subtitle": "What changes, why, and who is protected",
+  "date": "Consumer council, Halden Water",
+  "title_prov": [
+   "F1"
+  ],
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "grid",
+  "title": "The average bill rises by $26 a year, about $2 a month",
+  "layout": "main_side",
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Average yearly bill, USD",
+    "chart": {
+     "kind": "column",
+     "categories": [
+      "2026",
+      "2027"
+     ],
+     "series": [
+      {
+       "name": "Average bill",
+       "values": [
+        412,
+        438
+       ],
+       "prov": [
+        "F1"
+       ]
+      }
+     ],
+     "unit": "$",
+     "decimals": 0,
+     "highlight_categories": [
+      "2027"
+     ]
+    }
+   },
+   {
+    "type": "stats",
+    "heading": "For an average home",
+    "items": [
+     {
+      "value": "+6.3%",
+      "label": "from $412 to $438 a year",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "value": "$36.50",
+      "label": "a month from 1 April 2027",
+      "prov": [
+       "F1",
+       "F7"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Halden Water price proposal 2027",
+   "prov": [
+    "F1",
+    "F7"
+   ]
+  },
+  "look": "editorial",
+  "title_prov": [
+   "F1",
+   "F7"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "waterfall_bridge",
+  "title": "New pipes and energy explain most of the rise",
+  "subtitle": "Yearly cost to cover, USD million, 2026 to 2027",
+  "chart": {
+   "kind": "waterfall",
+   "categories": [
+    "2026",
+    "New pipes",
+    "Energy",
+    "Chemicals",
+    "Savings",
+    "2027"
+   ],
+   "series": [
+    {
+     "name": "Cost",
+     "values": [
+      310,
+      14,
+      9,
+      3,
+      -6,
+      330
+     ],
+     "prov": [
+      "F2"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "Our own savings pay for $6M of the $26M of new cost",
+   "prov": [
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Pipes lose 19% of the water today; new pipes bring that to 16% by 2029",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "text": "In the hearing 61% of 1,340 answers put fixing leaks first",
+    "prov": [
+     "F6"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Halden Water accounts and public hearing",
+   "prov": [
+    "F2",
+    "F3",
+    "F6"
+   ]
+  },
+  "title_prov": [
+   "F2",
+   "F3",
+   "F6"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "benchmark",
+  "title": "The new bill sits in the middle of our neighbours",
+  "benchmark": {
+   "companies": [
+    "Corran",
+    "Milden",
+    "Halden",
+    "Averly",
+    "Sundby"
+   ],
+   "panels": [
+    {
+     "title": "Average yearly bill in 2027 (USD)",
+     "unit": "$",
+     "values": [
+      455,
+      447,
+      438,
+      421,
+      409
+     ],
+     "median": 438,
+     "decimals": 0,
+     "prov": [
+      "F1",
+      "F5"
+     ]
+    }
+   ],
+   "highlight": [
+    2
+   ]
+  },
+  "takeaway": {
+   "text": "Two neighbours charge more and two charge less",
+   "prov": [
+    "F1",
+    "F5"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Halden is $17 below Corran and $29 above Sundby",
+    "prov": [
+     "F1",
+     "F5"
+    ]
+   },
+   {
+    "text": "At today's $412 we would be next to the cheapest, with pipes that still lose 19%",
+    "prov": [
+     "F1",
+     "F3"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Published 2027 prices of the five companies",
+   "prov": [
+    "F1",
+    "F3",
+    "F5"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F3",
+   "F5"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "grid",
+  "title": "84,000 homes with low income pay half",
+  "layout": "main_side",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "The discount",
+    "lead": "50% off the bill",
+    "bullets": [
+     "Worth $219 a year for each home",
+     "$18.4M in total",
+     "Given automatically with the city's support list"
+    ],
+    "prov": [
+     "F4",
+     "F8"
+    ],
+    "figure": {
+     "value": "84,000",
+     "label": "homes with low income"
+    }
+   },
+   {
+    "type": "text",
+    "heading": "What people asked for",
+    "lead": "Leaks first, then low prices",
+    "bullets": [
+     "Fix the leaks before anything else",
+     "24% put low prices first",
+     "1,340 people answered"
+    ],
+    "prov": [
+     "F6"
+    ],
+    "figure": {
+     "value": "61%",
+     "label": "put fixing leaks first"
+    }
+   }
+  ],
+  "source": {
+   "text": "Halden Water price proposal and public hearing",
+   "prov": [
+    "F4",
+    "F6",
+    "F8"
+   ]
+  },
+  "look": "editorial",
+  "title_prov": [
+   "F4",
+   "F6",
+   "F8"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "closing",
+  "title": "Support the price; three things happen before 1 April",
+  "steps": [
+   {
+    "action": "Give the council's view",
+    "detail": "Support the average bill of $438 for 2027.",
+    "milestones": [
+     "Letter to the regulator"
+    ],
+    "owner": "Consumer council",
+    "timing": "January 2027",
+    "prov": [
+     "F1",
+     "F8"
+    ]
+   },
+   {
+    "action": "Tell every home",
+    "detail": "A letter with the old bill, the new bill and the reason.",
+    "milestones": [
+     "Letters sent by 1 March"
+    ],
+    "owner": "Halden Water",
+    "timing": "1 March 2027",
+    "prov": [
+     "F1",
+     "F8"
+    ]
+   },
+   {
+    "action": "Check the discount list",
+    "detail": "Make sure that all 84,000 homes are on it before the price changes.",
+    "milestones": [
+     "List checked with the city"
+    ],
+    "owner": "Halden Water and the city",
+    "timing": "15 March 2027",
+    "prov": [
+     "F4",
+     "F8"
+    ]
+   },
+   {
+    "action": "Start the new price",
+    "detail": "An average home pays $36.50 a month from this date.",
+    "milestones": [
+     "Progress on leaks reported to the council"
+    ],
+    "owner": "Halden Water",
+    "timing": "1 April 2027",
+    "prov": [
+     "F1",
+     "F7"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F1",
+   "F4",
+   "F7",
+   "F8"
+  ],
+  "id": "s6",
+  "node": "n6"
+ }
+]

@@ -1,0 +1,538 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Eight planets and a very large amount of empty space",
+  "subtitle": "A first walk through the solar system",
+  "date": "Science lesson for pupils aged 10 and 11",
+  "title_prov": [
+   "F6"
+  ],
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "bar_takeaway",
+  "title": "Neptune is 30 times as far from the Sun as we are",
+  "subtitle": "Average distance from the Sun, where the Earth's distance is 1",
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Mercury",
+    "Venus",
+    "Earth",
+    "Mars",
+    "Jupiter",
+    "Saturn",
+    "Uranus",
+    "Neptune"
+   ],
+   "series": [
+    {
+     "name": "Distance",
+     "values": [
+      0.39,
+      0.72,
+      1.0,
+      1.52,
+      5.2,
+      9.58,
+      19.2,
+      30.1
+     ],
+     "prov": [
+      "F1"
+     ]
+    }
+   ],
+   "unit": "Earth distances",
+   "decimals": 2,
+   "highlight_categories": [
+    "Earth"
+   ]
+  },
+  "takeaway": {
+   "text": "The first four planets are huddled close to the Sun",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Mars, the last of the four, is only 1.52 Earth distances out",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "The gap from Mars to Jupiter is wider than the whole inner group",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "Sunlight needs 8.3 minutes to reach us and 4.2 hours to reach Neptune",
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Planet fact table, average distances",
+   "prov": [
+    "F1",
+    "F4"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F4"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "grid",
+  "title": "The four inner planets are rock and the four outer ones are giants",
+  "layout": "thirds",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "Small and rocky",
+    "lead": "Mercury, Venus, Earth, Mars",
+    "bullets": [
+     "You could stand on them",
+     "The Earth is the largest of the four, 12,756 km across",
+     "No rings"
+    ],
+    "prov": [
+     "F2",
+     "F6"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Gas giants",
+    "lead": "Jupiter and Saturn",
+    "bullets": [
+     "No solid ground to land on",
+     "Jupiter is 142,984 km across",
+     "Saturn has the brightest rings"
+    ],
+    "prov": [
+     "F2",
+     "F6"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Ice giants",
+    "lead": "Uranus and Neptune",
+    "bullets": [
+     "Cold, thick, icy inside",
+     "Almost the same size: 51,118 km and 49,528 km",
+     "The furthest from the Sun"
+    ],
+    "prov": [
+     "F1",
+     "F2",
+     "F6"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Planet fact table, groups and diameters",
+   "prov": [
+    "F1",
+    "F2",
+    "F6"
+   ]
+  },
+  "look": "boxed",
+  "title_prov": [
+   "F1",
+   "F2",
+   "F6"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "bar_takeaway",
+  "title": "Jupiter is about 11 times as wide as the Earth",
+  "subtitle": "Diameter of each planet, kilometres",
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Jupiter",
+    "Saturn",
+    "Uranus",
+    "Neptune",
+    "Earth",
+    "Venus",
+    "Mars",
+    "Mercury"
+   ],
+   "series": [
+    {
+     "name": "Diameter",
+     "values": [
+      142984,
+      120536,
+      51118,
+      49528,
+      12756,
+      12104,
+      6792,
+      4879
+     ],
+     "prov": [
+      "F2"
+     ]
+    }
+   ],
+   "unit": "km",
+   "decimals": 0,
+   "highlight_categories": [
+    "Jupiter",
+    "Earth"
+   ]
+  },
+  "takeaway": {
+   "text": "Eleven Earths side by side would stretch across Jupiter",
+   "prov": [
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Venus is almost the Earth's twin, only 652 km narrower",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "text": "Mercury is the smallest, less than half as wide as the Earth",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "text": "The Sun beats them all: it holds 99.8% of everything there is",
+    "prov": [
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Planet fact table, diameters",
+   "prov": [
+    "F2",
+    "F5"
+   ]
+  },
+  "title_prov": [
+   "F2",
+   "F5"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "The further out a planet is, the longer its year",
+  "subtitle": "One trip round the Sun, planets in order",
+  "table": {
+   "columns": [
+    "Planet",
+    "Distance (Earth = 1)",
+    "One trip round the Sun"
+   ],
+   "rows": [
+    [
+     "Mercury",
+     "0.39",
+     "88 days"
+    ],
+    [
+     "Venus",
+     "0.72",
+     "225 days"
+    ],
+    [
+     "Earth",
+     "1.00",
+     "365 days"
+    ],
+    [
+     "Mars",
+     "1.52",
+     "687 days"
+    ],
+    [
+     "Jupiter",
+     "5.20",
+     "11.9 years"
+    ],
+    [
+     "Saturn",
+     "9.58",
+     "29.4 years"
+    ],
+    [
+     "Uranus",
+     "19.2",
+     "84 years"
+    ],
+    [
+     "Neptune",
+     "30.1",
+     "165 years"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F1",
+    "F3"
+   ],
+   "highlight_rows": [
+    2
+   ]
+  },
+  "takeaway": {
+   "text": "On Neptune nobody would live to see a first birthday",
+   "prov": [
+    "F3"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "A 10-year-old on the Earth would be 41 on Mercury",
+    "prov": []
+   },
+   {
+    "text": "Mars takes almost two of our years for one trip",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "text": "Far planets go further and also move more slowly",
+    "prov": [
+     "F1",
+     "F3"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Planet fact table, distances and years",
+   "prov": [
+    "F1",
+    "F3"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F3"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "grid",
+  "title": "On our playground the Earth is a peppercorn 23.5 m from the Sun",
+  "layout": "main_side",
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Steps from the Sun in our model, metres",
+    "chart": {
+     "kind": "bar",
+     "categories": [
+      "Mercury",
+      "Venus",
+      "Earth",
+      "Mars",
+      "Jupiter",
+      "Saturn",
+      "Uranus",
+      "Neptune"
+     ],
+     "series": [
+      {
+       "name": "Distance in the model",
+       "values": [
+        9.2,
+        16.9,
+        23.5,
+        35.7,
+        122.2,
+        225.1,
+        451.2,
+        707.4
+       ],
+       "prov": [
+        "F7"
+       ]
+      }
+     ],
+     "unit": "m",
+     "decimals": 1,
+     "highlight_categories": [
+      "Earth"
+     ]
+    }
+   },
+   {
+    "type": "text",
+    "heading": "What to bring",
+    "lead": "The Sun is a ball 21.8 cm wide",
+    "bullets": [
+     "The Earth is a 2 mm peppercorn",
+     "Mars still fits in the playground",
+     "Neptune is 707 m away, far outside the school gate"
+    ],
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Playground model, one scale for sizes and distances",
+   "prov": [
+    "F1",
+    "F7"
+   ]
+  },
+  "look": "editorial",
+  "title_prov": [
+   "F1",
+   "F7"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "grid",
+  "title": "The lesson fits in 45 minutes: question, cards, walk, quiz",
+  "layout": "full",
+  "parts": [
+   {
+    "type": "process",
+    "heading": "Our 45 minutes",
+    "steps": [
+     {
+      "title": "Opening question",
+      "when": "5 minutes",
+      "text": "How far away is the furthest planet? Everyone points to a spot",
+      "prov": [
+       "F8"
+      ]
+     },
+     {
+      "title": "Planet cards",
+      "when": "15 minutes",
+      "text": "In groups, put the eight cards in order from the Sun",
+      "prov": [
+       "F6",
+       "F8"
+      ]
+     },
+     {
+      "title": "Playground walk",
+      "when": "15 minutes",
+      "text": "Carry the ball and the peppercorn and pace out the distances",
+      "prov": [
+       "F7",
+       "F8"
+      ]
+     },
+     {
+      "title": "Quiz",
+      "when": "10 minutes",
+      "text": "Name the planets in order without the cards",
+      "prov": [
+       "F8"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Lesson plan",
+   "prov": [
+    "F6",
+    "F7",
+    "F8"
+   ]
+  },
+  "look": "minimal",
+  "title_prov": [
+   "F6",
+   "F7",
+   "F8"
+  ],
+  "id": "s7",
+  "node": "n7"
+ },
+ {
+  "archetype": "closing",
+  "title": "Remember three things and try one at home",
+  "steps": [
+   {
+    "action": "Say the planets in order",
+    "detail": "Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune.",
+    "milestones": [
+     "Say it twice without looking"
+    ],
+    "owner": "Everyone",
+    "timing": "Today",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "Know the two groups",
+    "detail": "Four small rocky planets near the Sun, then two gas giants and two ice giants.",
+    "milestones": [
+     "Tell a partner which group we live in"
+    ],
+    "owner": "In pairs",
+    "timing": "Today",
+    "prov": [
+     "F6"
+    ]
+   },
+   {
+    "action": "Picture the empty space",
+    "detail": "If the Earth is a peppercorn, the Sun is a ball 23.5 m away.",
+    "milestones": [
+     "Find something at home that is 2 mm wide"
+    ],
+    "owner": "At home",
+    "timing": "This week",
+    "prov": [
+     "F7"
+    ]
+   },
+   {
+    "action": "Try the walk at home",
+    "detail": "Put a ball at the end of your street and carry a peppercorn 23.5 m.",
+    "milestones": [
+     "Show someone in your family"
+    ],
+    "owner": "At home",
+    "timing": "This week",
+    "prov": [
+     "F7"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F1",
+   "F6",
+   "F7"
+  ],
+  "id": "s8",
+  "node": "n8"
+ }
+]

@@ -1,0 +1,495 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Salma and Adam, 12 June 2027",
+  "subtitle": "The plan for our wedding day, and what we need to agree tonight",
+  "date": "Kitchen table meeting with both families",
+  "title_prov": [
+   "F1"
+  ],
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "grid",
+  "title": "140 people we love: just under half come from Salma's side",
+  "layout": "main_side",
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Names on the guest list",
+    "chart": {
+     "kind": "bar",
+     "categories": [
+      "Salma's family",
+      "Adam's family",
+      "Friends"
+     ],
+     "series": [
+      {
+       "name": "Guests",
+       "values": [
+        62,
+        48,
+        30
+       ],
+       "prov": [
+        "F2"
+       ]
+      }
+     ],
+     "unit": "guests",
+     "decimals": 0,
+     "highlight_categories": [
+      "Salma's family"
+     ]
+    }
+   },
+   {
+    "type": "text",
+    "heading": "What this means",
+    "lead": "The list is full at 140",
+    "bullets": [
+     "Each new name costs $95 at the Garden Hall",
+     "The hall has 20 places to spare",
+     "We confirm final numbers by 15 May"
+    ],
+    "prov": [
+     "F2",
+     "F4",
+     "F8"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Our guest list",
+   "prov": [
+    "F2",
+    "F4",
+    "F8"
+   ]
+  },
+  "look": "editorial",
+  "title_prov": [
+   "F2",
+   "F4",
+   "F8"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "The Garden Hall fits everyone and costs $1,680 less",
+  "subtitle": "The two halls we visited, for 140 guests",
+  "table": {
+   "columns": [
+    "",
+    "Garden Hall",
+    "Riverside Room"
+   ],
+   "rows": [
+    [
+     "Seats",
+     "160",
+     "150"
+    ],
+    [
+     "Places to spare",
+     "20",
+     "10"
+    ],
+    [
+     "Price for each guest",
+     "$95",
+     "$112"
+    ],
+    [
+     "Fee for the room",
+     "$700",
+     "none"
+    ],
+    [
+     "Cost for 140 guests",
+     "$14,000",
+     "$15,680"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F4",
+    "F5"
+   ],
+   "highlight_rows": [
+    4
+   ]
+  },
+  "takeaway": {
+   "text": "The Garden Hall is cheaper and leaves room for late replies",
+   "prov": [
+    "F4",
+    "F5"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The room fee of $700 is won back after about 41 guests",
+    "prov": [
+     "F4",
+     "F5"
+    ]
+   },
+   {
+    "text": "$1,680 pays for more than half of the photographs' $3,200",
+    "prov": [
+     "F3",
+     "F4",
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Offers from the two halls",
+   "prov": [
+    "F3",
+    "F4",
+    "F5"
+   ]
+  },
+  "title_prov": [
+   "F3",
+   "F4",
+   "F5"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "bar_takeaway",
+  "title": "Half of the $28,000 goes on the venue and the food",
+  "subtitle": "Wedding budget by item, USD",
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Venue and food",
+    "Photography",
+    "Dress and suit",
+    "Reserve",
+    "Music",
+    "Flowers",
+    "Invitations"
+   ],
+   "series": [
+    {
+     "name": "Budget",
+     "values": [
+      14000,
+      3200,
+      3000,
+      2500,
+      2400,
+      2200,
+      700
+     ],
+     "prov": [
+      "F3"
+     ]
+    }
+   ],
+   "unit": "$",
+   "decimals": 0,
+   "highlight_categories": [
+    "Venue and food"
+   ]
+  },
+  "takeaway": {
+   "text": "The number of guests decides the budget more than any other choice",
+   "prov": [
+    "F3",
+    "F4"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Ten guests fewer would save $950",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "text": "$8,400 is saved already; $19,600 is still to come",
+    "prov": [
+     "F3",
+     "F6"
+    ]
+   },
+   {
+    "text": "The $2,500 reserve is for surprises, not for extras",
+    "prov": [
+     "F3"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Our budget sheet",
+   "prov": [
+    "F3",
+    "F4",
+    "F6"
+   ]
+  },
+  "title_prov": [
+   "F3",
+   "F4",
+   "F6"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "grid",
+  "title": "The day runs from the ceremony at 16:00 to the last song at 23:45",
+  "layout": "full",
+  "parts": [
+   {
+    "type": "timeline",
+    "heading": "Saturday 12 June 2027",
+    "milestones": [
+     {
+      "date": "16:00",
+      "label": "Ceremony",
+      "text": "Everyone seated in the garden"
+     },
+     {
+      "date": "17:00",
+      "label": "Photographs",
+      "text": "Families first, then friends"
+     },
+     {
+      "date": "18:30",
+      "label": "Dinner",
+      "text": "Speeches between the courses"
+     },
+     {
+      "date": "20:30",
+      "label": "First dance",
+      "text": "Then the floor is open"
+     },
+     {
+      "date": "23:45",
+      "label": "Last song",
+      "text": "Cars wait at the gate"
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Our plan for the day",
+   "prov": [
+    "F1",
+    "F7"
+   ]
+  },
+  "look": "minimal",
+  "title_prov": [
+   "F1",
+   "F7"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "gantt",
+  "title": "Four dates between January and May keep us on track",
+  "subtitle": "Jobs with a deadline, 2027",
+  "periods": [
+   "Jan",
+   "Feb",
+   "Mar",
+   "Apr",
+   "May",
+   "Jun"
+  ],
+  "rows": [
+   {
+    "label": "Book the venue",
+    "start": "Jan",
+    "end": "Jan",
+    "milestones": [
+     {
+      "at": "Jan",
+      "label": "15 January"
+     }
+    ],
+    "highlight": true,
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "label": "Print and send invitations",
+    "start": "Jan",
+    "end": "Mar",
+    "milestones": [
+     {
+      "at": "Mar",
+      "label": "1 March"
+     }
+    ],
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "label": "Taste the menu",
+    "start": "Apr",
+    "end": "Apr",
+    "milestones": [
+     {
+      "at": "Apr",
+      "label": "10 April"
+     }
+    ],
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "label": "Confirm the numbers",
+    "start": "Mar",
+    "end": "May",
+    "milestones": [
+     {
+      "at": "May",
+      "label": "15 May"
+     }
+    ],
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "label": "The wedding",
+    "milestones": [
+     {
+      "at": "Jun",
+      "label": "12 June"
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "The venue comes first: without it nothing else can be printed or tasted",
+   "prov": [
+    "F8"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The deposit is due on 15 January, so we decide tonight",
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "text": "Invitations go out by 1 March, more than three months before the day",
+    "prov": [
+     "F1",
+     "F8"
+    ]
+   },
+   {
+    "text": "Final numbers on 15 May set the food bill",
+    "prov": [
+     "F4",
+     "F8"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Our list of jobs",
+   "prov": [
+    "F1",
+    "F4",
+    "F8"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F4",
+   "F8"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "closing",
+  "title": "Agree the hall tonight and share out the jobs",
+  "steps": [
+   {
+    "action": "Book the Garden Hall",
+    "detail": "Sign the offer for 140 guests at $14,000 and pay the deposit.",
+    "milestones": [
+     "Deposit paid by 15 January"
+    ],
+    "owner": "Salma and Adam",
+    "timing": "15 January",
+    "prov": [
+     "F4",
+     "F8"
+    ]
+   },
+   {
+    "action": "Look after the food",
+    "detail": "Agree the menu and collect wishes and allergies.",
+    "milestones": [
+     "Menu tasted on 10 April"
+    ],
+    "owner": "Salma's mother",
+    "timing": "10 April",
+    "prov": [
+     "F8",
+     "F9"
+    ]
+   },
+   {
+    "action": "Arrange the transport",
+    "detail": "Cars for the families, and a way home after the last song at 23:45.",
+    "milestones": [
+     "Cars booked before invitations go out"
+    ],
+    "owner": "Adam's father",
+    "timing": "1 March",
+    "prov": [
+     "F7",
+     "F8",
+     "F9"
+    ]
+   },
+   {
+    "action": "Choose dress, flowers, music and photographs",
+    "detail": "Salma leads on dress and flowers, Adam on music and photography, within $10,800.",
+    "milestones": [
+     "Shortlist shown to the families"
+    ],
+    "owner": "Salma and Adam",
+    "timing": "1 March",
+    "prov": [
+     "F3",
+     "F8",
+     "F9"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F4",
+   "F8",
+   "F9"
+  ],
+  "id": "s7",
+  "node": "n7"
+ }
+]

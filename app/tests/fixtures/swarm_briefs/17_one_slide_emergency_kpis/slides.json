@@ -1,0 +1,104 @@
+[
+ {
+  "archetype": "grid",
+  "title": "Evening waits push three of the emergency department's four measures off target",
+  "layout": "main_side",
+  "parts": [
+   {
+    "type": "table",
+    "heading": "November 2026 against target",
+    "table": {
+     "columns": [
+      "Measure",
+      "November",
+      "Target",
+      "October",
+      "Result"
+     ],
+     "rows": [
+      [
+       "Wait to see a doctor",
+       "74 min",
+       "60 min",
+       "69 min",
+       "Worse, off target"
+      ],
+      [
+       "Left before being seen",
+       "5.2%",
+       "4.0%",
+       "4.6%",
+       "Worse, off target"
+      ],
+      [
+       "Treated within 4 hours",
+       "88%",
+       "90%",
+       "89%",
+       "Worse, off target"
+      ],
+      [
+       "Patients seen",
+       "6,420",
+       "6,000",
+       "6,110",
+       "More, above plan"
+      ]
+     ],
+     "size": 12,
+     "prov": [
+      "F1",
+      "F2",
+      "F3",
+      "F4"
+     ],
+     "highlight_rows": [
+      0
+     ]
+    }
+   },
+   {
+    "type": "text",
+    "heading": "Where it goes wrong",
+    "lead": "Weekdays from 18:00 to 22:00",
+    "bullets": [
+     "38% of patients arrive in these four hours",
+     "About 334 people left without being seen in November",
+     "Open the second triage room on weekday evenings: $21,000 a month"
+    ],
+    "prov": [
+     "F2",
+     "F3",
+     "F5",
+     "F6"
+    ],
+    "figure": {
+     "value": "103 min",
+     "label": "wait on weekday evenings"
+    }
+   }
+  ],
+  "source": {
+   "text": "Emergency department records, November 2026",
+   "prov": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6"
+   ]
+  },
+  "look": "editorial",
+  "title_prov": [
+   "F1",
+   "F2",
+   "F3",
+   "F4",
+   "F5",
+   "F6"
+  ],
+  "id": "s1",
+  "node": "n1"
+ }
+]

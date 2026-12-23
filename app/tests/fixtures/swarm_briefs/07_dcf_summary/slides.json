@@ -1,0 +1,498 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Tessaly Water Technology is worth about $20.55 a share",
+  "subtitle": "Discounted cash flow summary",
+  "date": "Valuation date 31 December 2026",
+  "title_prov": [
+   "F1",
+   "F5"
+  ],
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "executive_summary",
+  "title": "The cash flows support a first offer well above today's share price",
+  "points": [
+   {
+    "lead": "The plan is the driver",
+    "bullets": [
+     "Free cash flow grows from $48M in 2027 to $73M in 2031"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "At a 9.0% discount rate the business is worth $982M",
+    "bullets": [
+     "76% of that value comes after 2031"
+    ],
+    "prov": [
+     "F2",
+     "F4"
+    ]
+   },
+   {
+    "lead": "Shareholders own $822M of it",
+    "bullets": [
+     "Net debt of $142M and a pension deficit of $18M come first"
+    ],
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "lead": "The answer holds in every case we ran",
+    "bullets": [
+     "The lowest of nine cases is $17.53 a share, still above $15.10"
+    ],
+    "prov": [
+     "F6",
+     "F7"
+    ]
+   }
+  ],
+  "decision": "Decision: use $20.55 a share as the anchor for the first offer.",
+  "metrics": [
+   {
+    "value": "$20.55",
+    "label": "value a share",
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "value": "$15.10",
+    "label": "share price, 11 December 2026",
+    "prov": [
+     "F7"
+    ]
+   },
+   {
+    "value": "36%",
+    "label": "value above the price",
+    "prov": [
+     "F5",
+     "F7"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F1",
+   "F2",
+   "F4",
+   "F5",
+   "F6",
+   "F7"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "column_trend",
+  "title": "Free cash flow grows from $48M to $73M, and each year is worth about the same today",
+  "subtitle": "Free cash flow, USD million, 2027 to 2031",
+  "chart": {
+   "kind": "column",
+   "categories": [
+    "2027",
+    "2028",
+    "2029",
+    "2030",
+    "2031"
+   ],
+   "series": [
+    {
+     "name": "Free cash flow",
+     "values": [
+      48,
+      55,
+      62,
+      68,
+      73
+     ],
+     "prov": [
+      "F1"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0,
+   "highlight_categories": [
+    "2031"
+   ],
+   "rows": [
+    {
+     "label": "Discount factor at 9.0%",
+     "values": [
+      "0.917",
+      "0.842",
+      "0.772",
+      "0.708",
+      "0.650"
+     ]
+    },
+    {
+     "label": "Value today ($M)",
+     "values": [
+      "44.0",
+      "46.3",
+      "47.9",
+      "48.2",
+      "47.4"
+     ]
+    }
+   ]
+  },
+  "takeaway": {
+   "text": "Growth only just outruns the discount rate, so no single year carries the value",
+   "prov": [
+    "F1",
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The plan needs sales growth of 8% a year",
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "text": "It also needs the EBITDA margin to rise from 21% to 24%",
+    "prov": [
+     "F8"
+    ]
+   },
+   {
+    "text": "Together the five years are worth $234M today",
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Tessaly management plan and valuation model",
+   "prov": [
+    "F1",
+    "F2",
+    "F4",
+    "F8"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F2",
+   "F4",
+   "F8"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "issue_tree",
+  "title": "The 9.0% discount rate is mostly the cost of equity",
+  "subtitle": "How the weighted average cost of capital is built",
+  "root": "WACC 9.0%",
+  "branches": [
+   {
+    "label": "Cost of equity, 80% weight",
+    "value": "10.05%",
+    "prov": [
+     "F2"
+    ],
+    "children": [
+     {
+      "label": "Risk-free rate",
+      "value": "4.0%",
+      "prov": [
+       "F2"
+      ]
+     },
+     {
+      "label": "Beta",
+      "value": "1.10",
+      "prov": [
+       "F2"
+      ]
+     },
+     {
+      "label": "Equity risk premium",
+      "value": "5.5%",
+      "prov": [
+       "F2"
+      ]
+     }
+    ]
+   },
+   {
+    "label": "Cost of debt after tax, 20% weight",
+    "value": "4.8%",
+    "prov": [
+     "F2"
+    ],
+    "children": [
+     {
+      "label": "Cost of debt before tax",
+      "value": "6.4%",
+      "prov": [
+       "F2"
+      ]
+     },
+     {
+      "label": "Tax rate",
+      "value": "25%",
+      "prov": [
+       "F2"
+      ]
+     }
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "Equity is 80% of the capital, so beta matters more than the loan rate",
+   "prov": [
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Equity costs 10.05%: 4.0% plus 1.10 times 5.5%",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "text": "Debt costs 4.8% after 25% tax",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "text": "Equity adds 8.04 points of the 9.0 and debt only 0.96",
+    "prov": [
+     "F2"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Valuation model",
+   "prov": [
+    "F2"
+   ]
+  },
+  "title_prov": [
+   "F2"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "waterfall_bridge",
+  "title": "$982M of enterprise value leaves $822M for shareholders",
+  "subtitle": "From enterprise value to equity value, USD million",
+  "chart": {
+   "kind": "waterfall",
+   "categories": [
+    "Enterprise value",
+    "Net debt",
+    "Pension deficit",
+    "Equity value"
+   ],
+   "series": [
+    {
+     "name": "Value",
+     "values": [
+      982,
+      -142,
+      -18,
+      822
+     ],
+     "prov": [
+      "F5"
+     ]
+    }
+   ],
+   "unit": "$M",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "With 40 million shares that is $20.55 a share",
+   "prov": [
+    "F5"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The deficit takes $0.45 a share: ask for the latest actuarial report",
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "text": "Net debt takes $3.55 a share, so it is the first figure to test in due diligence",
+    "prov": [
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Tessaly accounts and valuation model",
+   "prov": [
+    "F5"
+   ]
+  },
+  "title_prov": [
+   "F5"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "Half a point on the discount rate moves the value more than half a point of growth",
+  "subtitle": "Value a share, USD, by discount rate and terminal growth",
+  "table": {
+   "columns": [
+    "Discount rate",
+    "Growth 2.0%",
+    "Growth 2.5%",
+    "Growth 3.0%"
+   ],
+   "rows": [
+    [
+     "8.5%",
+     "20.97",
+     "22.66",
+     "24.66"
+    ],
+    [
+     "9.0%",
+     "19.13",
+     "20.55",
+     "22.21"
+    ],
+    [
+     "9.5%",
+     "17.53",
+     "18.74",
+     "20.14"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F6"
+   ],
+   "highlight_rows": [
+    1
+   ],
+   "heat_grid": {
+    "center": 20.55,
+    "base": [
+     1,
+     2
+    ]
+   }
+  },
+  "takeaway": {
+   "text": "All nine cases are above the $15.10 share price",
+   "prov": [
+    "F6",
+    "F7"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "A rate of 8.5% adds $2.11 a share; growth of 3.0% adds $1.66",
+    "prov": [
+     "F6"
+    ]
+   },
+   {
+    "text": "The base case is 2.5% growth at 9.0%",
+    "prov": [
+     "F2",
+     "F3"
+    ]
+   },
+   {
+    "text": "76% of the value sits after 2031, so growth needs outside evidence",
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Valuation model",
+   "prov": [
+    "F2",
+    "F3",
+    "F4",
+    "F6",
+    "F7"
+   ]
+  },
+  "title_prov": [
+   "F2",
+   "F3",
+   "F4",
+   "F6",
+   "F7"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "closing",
+  "title": "Test three assumptions before the first offer in February",
+  "steps": [
+   {
+    "action": "Test the margin plan",
+    "detail": "Check what has to change in cost and price for the EBITDA margin to go from 21% to 24%.",
+    "milestones": [
+     "Site visits and contract sample"
+    ],
+    "owner": "Finance director",
+    "timing": "January 2027",
+    "prov": [
+     "F8",
+     "F9"
+    ]
+   },
+   {
+    "action": "Confirm debt and pension",
+    "detail": "Net debt of $142M and the $18M deficit come straight off the price.",
+    "milestones": [
+     "Actuarial report received"
+    ],
+    "owner": "Finance director",
+    "timing": "January 2027",
+    "prov": [
+     "F5",
+     "F9"
+    ]
+   },
+   {
+    "action": "Agree the opening price",
+    "detail": "Set the range between the share price of $15.10 and our value of $20.55.",
+    "milestones": [
+     "Range approved before the talks"
+    ],
+    "owner": "Head of corporate development",
+    "timing": "February 2027",
+    "prov": [
+     "F5",
+     "F7",
+     "F9"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F9"
+  ],
+  "id": "s7",
+  "node": "n7"
+ }
+]

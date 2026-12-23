@@ -13,7 +13,7 @@
   },
   {
    "archetype": "executive_summary",
-   "message": "Approve: 3.0x debt, cover above the covenant, full security"
+   "message": "Approve: debt of 3.0x, cover above the covenant and security above the loan"
   },
   {
    "archetype": "column_trend",
@@ -21,23 +21,35 @@
   },
   {
    "archetype": "waterfall_bridge",
-   "message": "From EBITDA to cash for debt service"
+   "message": "After investment and tax, $21.7M is left to serve the debt"
   },
   {
    "archetype": "bar_takeaway",
-   "message": "Security covers the loan 1.19 times"
+   "message": "Security covers the loan 1.19 times, mostly with property"
   },
   {
    "archetype": "table_focus",
-   "message": "A 20% fall in EBITDA breaks both covenants"
+   "message": "A 20% fall in EBITDA breaks both covenants, but the debt is still served"
   },
   {
    "archetype": "text_matrix",
-   "message": "Strengths, weaknesses and how the terms deal with them"
+   "message": "The terms deal with the three weak points"
   },
   {
    "archetype": "closing",
-   "message": "Conditions before the first payment"
+   "message": "Approve the loan, and pay it out when three conditions are met"
   }
- ]
+ ],
+ "derived": {
+  "21.0%": "24.8 / 118 * 100",
+  "21.5%": "28.2 / 131 * 100",
+  "22.0%": "31.7 / 144 * 100",
+  "27.8%": "(31.7 / 24.8 - 1) * 100",
+  "22.03%": "(144 / 118 - 1) * 100",
+  "7.05": "21.7 - 14.65",
+  "57.2": "88 * 65 / 100",
+  "14.4": "18 * 80 / 100",
+  "95%": "88 * 65 / 60",
+  "80%": "88 * 65 / 71.6"
+ }
 }

@@ -1,0 +1,16 @@
+company,sector,value_usd_m,sales_against_plan_pct
+Northgate Software,Software,61,7
+Mirabel Clinics,Healthcare,58,4
+Brenn Valves,Industrial,41,0
+Quillon,Software,35,2
+Osterley Diagnostics,Healthcare,34,1
+Tarrow Coatings,Industrial,29,-4
+Juno Pet,Consumer,26,3
+Vanta Care,Healthcare,20,-3
+Pellworth Foods,Consumer,14,-12
+move_in_quarter,usd_m
+Opening,296
+New calls,14
+Distributions,-9
+Gain in value,17
+Closing,318

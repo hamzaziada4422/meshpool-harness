@@ -4,8 +4,9 @@
  "slides_wanted": 7,
  "has_data": true,
  "wanted_diagrams": {
-  "s2": "one bar of 100%, not a pie",
-  "s6": "gantt, March to June"
+  "s2": "shares of all answers, not a pie",
+  "s6": "gantt, March to June",
+  "s4": "two short tables with the same total"
  },
  "storyline": [
   {
@@ -18,15 +19,15 @@
   },
   {
    "archetype": "grid",
-   "message": "48 beds, with room for the school and for wheelchairs"
+   "message": "The garden has 48 beds, with room for the school and for wheelchairs"
   },
   {
-   "archetype": "table_focus",
+   "archetype": "grid",
    "message": "The $18,600 is covered without raising the yearly fee"
   },
   {
    "archetype": "challenge_matrix",
-   "message": "The three worries, and what we will do about each"
+   "message": "Three worries came up, and each one has an answer"
   },
   {
    "archetype": "gantt",
@@ -36,5 +37,8 @@
    "archetype": "closing",
    "message": "Vote yes tonight and pick a job"
   }
- ]
+ ],
+ "derived": {
+  "84": "148 - 39 - 25"
+ }
 }

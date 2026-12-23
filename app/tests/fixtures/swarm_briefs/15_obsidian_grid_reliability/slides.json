@@ -1,0 +1,447 @@
+[
+ {
+  "archetype": "cover",
+  "title": "From 62 minutes to 45",
+  "subtitle": "The reliability programme for 2027 and 2028",
+  "date": "Operations board, Obsidian Grid, December 2026",
+  "title_prov": [
+   "F1"
+  ],
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "column_trend",
+  "title": "Customers lost 35.4% fewer minutes than two years ago",
+  "subtitle": "Average minutes without power per customer",
+  "chart": {
+   "kind": "column",
+   "categories": [
+    "2024",
+    "2025",
+    "2026"
+   ],
+   "series": [
+    {
+     "name": "Minutes without power",
+     "values": [
+      96,
+      81,
+      62
+     ],
+     "prov": [
+      "F1"
+     ]
+    }
+   ],
+   "unit": "minutes",
+   "decimals": 0,
+   "highlight_categories": [
+    "2026"
+   ],
+   "target": 45,
+   "target_label": "Goal for 2028: 45",
+   "cagr": false
+  },
+  "takeaway": {
+   "text": "The last 17 minutes to the goal are the hardest",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "2026 brought the largest fall so far, 19 minutes",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "The regulator's target for 2028 is 55 minutes; ours is 45",
+    "prov": [
+     "F1",
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Obsidian Grid outage records",
+   "prov": [
+    "F1",
+    "F5"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F5"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "bar_takeaway",
+  "title": "Trees and equipment cause 39 of the 62 minutes",
+  "subtitle": "Minutes without power by cause, 2026",
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Trees",
+    "Equipment",
+    "Storms",
+    "Third parties"
+   ],
+   "series": [
+    {
+     "name": "Minutes",
+     "values": [
+      21,
+      18,
+      14,
+      9
+     ],
+     "prov": [
+      "F2"
+     ]
+    }
+   ],
+   "unit": "minutes",
+   "decimals": 0,
+   "highlight_categories": [
+    "Trees",
+    "Equipment"
+   ]
+  },
+  "takeaway": {
+   "text": "The two causes we can work on are 63% of the total",
+   "prov": [
+    "F2"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Trees alone cost more than storms and are cheaper to deal with",
+    "prov": [
+     "F2",
+     "F3"
+    ]
+   },
+   {
+    "text": "Third parties, mostly diggers, cost 9 minutes",
+    "prov": [
+     "F2"
+    ]
+   },
+   {
+    "text": "Storms stay, but switches shorten them",
+    "prov": [
+     "F2",
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Obsidian Grid outage records 2026",
+   "prov": [
+    "F2",
+    "F3",
+    "F4"
+   ]
+  },
+  "title_prov": [
+   "F2",
+   "F3",
+   "F4"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "waterfall_bridge",
+  "title": "Three actions take us to 45 minutes",
+  "subtitle": "Minutes without power per customer, 2026 to 2028",
+  "chart": {
+   "kind": "waterfall",
+   "categories": [
+    "2026",
+    "Tree cutting",
+    "Automatic switches",
+    "Line sensors",
+    "2028"
+   ],
+   "series": [
+    {
+     "name": "Minutes",
+     "values": [
+      62,
+      -7,
+      -6,
+      -4,
+      45
+     ],
+     "prov": [
+      "F4"
+     ]
+    }
+   ],
+   "unit": "minutes",
+   "decimals": 0
+  },
+  "takeaway": {
+   "text": "Tree cutting gives most: 7 of the 17 minutes",
+   "prov": [
+    "F4"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "It takes a third of the 21 minutes that trees cost today",
+    "prov": [
+     "F2",
+     "F4"
+    ]
+   },
+   {
+    "text": "Switches bring power back without a crew on site",
+    "prov": [
+     "F4"
+    ]
+   },
+   {
+    "text": "Sensors tell the crew where to go",
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Reliability model",
+   "prov": [
+    "F2",
+    "F4"
+   ]
+  },
+  "title_prov": [
+   "F2",
+   "F4"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "grid",
+  "title": "Standing still costs $4.2M; our goal earns $6.0M",
+  "layout": "main_side",
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Payment in 2028, USD million",
+    "chart": {
+     "kind": "diverging_bar",
+     "categories": [
+      "45 minutes, our goal",
+      "55 minutes, the target",
+      "62 minutes, today"
+     ],
+     "series": [
+      {
+       "name": "Payment",
+       "values": [
+        6.0,
+        0,
+        -4.2
+       ],
+       "prov": [
+        "F6"
+       ]
+      }
+     ],
+     "unit": "$M",
+     "decimals": 1
+    }
+   },
+   {
+    "type": "text",
+    "heading": "How the regulator counts",
+    "lead": "$0.6M for each minute",
+    "bullets": [
+     "The target is 55 minutes in 2028",
+     "The two results are $10.2M apart",
+     "One year at the goal returns $6.0M of the $38M programme"
+    ],
+    "prov": [
+     "F3",
+     "F5",
+     "F6"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Regulator's price decision",
+   "prov": [
+    "F3",
+    "F5",
+    "F6"
+   ]
+  },
+  "look": "editorial",
+  "title_prov": [
+   "F3",
+   "F5",
+   "F6"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "grid",
+  "title": "$38M over two years: tree cutting buys the cheapest minutes",
+  "layout": "halves",
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Programme cost, USD million",
+    "chart": {
+     "kind": "bar",
+     "categories": [
+      "Line sensors",
+      "Automatic switches",
+      "Tree cutting",
+      "Crew training"
+     ],
+     "series": [
+      {
+       "name": "Cost",
+       "values": [
+        14,
+        12,
+        8,
+        4
+       ],
+       "prov": [
+        "F3"
+       ]
+      }
+     ],
+     "unit": "$M",
+     "decimals": 0,
+     "highlight_categories": [
+      "Tree cutting"
+     ]
+    }
+   },
+   {
+    "type": "table",
+    "heading": "What a minute costs",
+    "table": {
+     "columns": [
+      "Action",
+      "Minutes saved",
+      "$M a minute"
+     ],
+     "rows": [
+      [
+       "Tree cutting",
+       "7",
+       "1.1"
+      ],
+      [
+       "Automatic switches",
+       "6",
+       "2.0"
+      ],
+      [
+       "Line sensors",
+       "4",
+       "3.5"
+      ]
+     ],
+     "size": 12,
+     "prov": [
+      "F3",
+      "F4"
+     ],
+     "highlight_rows": [
+      0
+     ]
+    }
+   }
+  ],
+  "source": {
+   "text": "Programme budget and reliability model",
+   "prov": [
+    "F3",
+    "F4"
+   ]
+  },
+  "look": "editorial",
+  "title_prov": [
+   "F3",
+   "F4"
+  ],
+  "id": "s6",
+  "node": "n6"
+ },
+ {
+  "archetype": "closing",
+  "title": "Release the money and order the last 180 switches",
+  "steps": [
+   {
+    "action": "Release $38M",
+    "detail": "For the 2027 to 2028 programme: sensors, switches, tree cutting and training.",
+    "milestones": [
+     "Board decision today"
+    ],
+    "owner": "Operations board",
+    "timing": "December 2026",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "action": "Order 180 switches",
+    "detail": "140 of 320 are ordered; delivery takes 26 weeks.",
+    "milestones": [
+     "Order placed this month"
+    ],
+    "owner": "Head of procurement",
+    "timing": "December 2026",
+    "prov": [
+     "F7"
+    ]
+   },
+   {
+    "action": "Start with the trees",
+    "detail": "Tree cutting saves 7 minutes for $8M, the best value in the programme.",
+    "milestones": [
+     "First lines cut before spring"
+    ],
+    "owner": "Head of field work",
+    "timing": "Q1 2027",
+    "prov": [
+     "F3",
+     "F4"
+    ]
+   },
+   {
+    "action": "Report minutes each month",
+    "detail": "Against 62 today, the regulator's 55 and our goal of 45.",
+    "milestones": [
+     "First report in February"
+    ],
+    "owner": "Head of operations",
+    "timing": "Every month",
+    "prov": [
+     "F1",
+     "F5"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F3",
+   "F4",
+   "F7"
+  ],
+  "id": "s7",
+  "node": "n7"
+ }
+]

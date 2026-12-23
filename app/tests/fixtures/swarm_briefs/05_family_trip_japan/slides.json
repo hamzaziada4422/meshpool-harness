@@ -1,0 +1,424 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Ten days in Japan, 3 to 12 April 2027",
+  "subtitle": "A route for the four of us",
+  "date": "Family plan, to decide before 31 January 2027",
+  "title_prov": [
+   "F1",
+   "F2"
+  ],
+  "id": "s1",
+  "node": "n1"
+ },
+ {
+  "archetype": "grid",
+  "title": "Four stops, nine nights, and never more than 130 minutes on a train",
+  "layout": "full",
+  "parts": [
+   {
+    "type": "process",
+    "heading": "The route",
+    "steps": [
+     {
+      "title": "Tokyo",
+      "when": "4 nights",
+      "text": "Trains, museums and the river",
+      "figure": {
+       "value": "85 min",
+       "label": "to Hakone"
+      },
+      "prov": [
+       "F2",
+       "F4"
+      ]
+     },
+     {
+      "title": "Hakone",
+      "when": "1 night",
+      "text": "An inn with a hot spring",
+      "figure": {
+       "value": "130 min",
+       "label": "to Kyoto"
+      },
+      "prov": [
+       "F2",
+       "F4"
+      ]
+     },
+     {
+      "title": "Kyoto",
+      "when": "3 nights",
+      "text": "Temples, and the deer in Nara",
+      "figure": {
+       "value": "15 min",
+       "label": "to Osaka"
+      },
+      "prov": [
+       "F2",
+       "F4",
+       "F6"
+      ]
+     },
+     {
+      "title": "Osaka",
+      "when": "1 night",
+      "text": "The aquarium, then home",
+      "prov": [
+       "F2",
+       "F6"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Route plan and train times",
+   "prov": [
+    "F2",
+    "F4",
+    "F6"
+   ]
+  },
+  "look": "minimal",
+  "title_prov": [
+   "F2",
+   "F4",
+   "F6"
+  ],
+  "id": "s2",
+  "node": "n2"
+ },
+ {
+  "archetype": "table_focus",
+  "title": "Day by day: at most two plans, and two free afternoons",
+  "subtitle": "Our plan, April 2027",
+  "table": {
+   "columns": [
+    "Day",
+    "Where",
+    "Morning",
+    "Afternoon"
+   ],
+   "rows": [
+    [
+     "3 April",
+     "Tokyo",
+     "Land and check in",
+     "Early supper"
+    ],
+    [
+     "4 April",
+     "Tokyo",
+     "Old town",
+     "River boat"
+    ],
+    [
+     "5 April",
+     "Tokyo",
+     "Digital art museum",
+     "Free"
+    ],
+    [
+     "6 April",
+     "Tokyo",
+     "Railway museum",
+     "City park"
+    ],
+    [
+     "7 April",
+     "Hakone",
+     "Train",
+     "Hot-spring inn"
+    ],
+    [
+     "8 April",
+     "Kyoto",
+     "Train",
+     "Old streets"
+    ],
+    [
+     "9 April",
+     "Kyoto",
+     "Temples at sunrise",
+     "Free"
+    ],
+    [
+     "10 April",
+     "Kyoto",
+     "Deer in Nara",
+     "Tea house"
+    ],
+    [
+     "11 April",
+     "Osaka",
+     "Train",
+     "Aquarium"
+    ],
+    [
+     "12 April",
+     "Fly home",
+     "Pack",
+     "Airport"
+    ]
+   ],
+   "size": 12,
+   "prov": [
+    "F1",
+    "F8"
+   ],
+   "highlight_rows": [
+    2,
+    6
+   ]
+  },
+  "takeaway": {
+   "text": "The two empty afternoons are part of the plan: please leave them empty",
+   "prov": [
+    "F7",
+    "F8"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Pack for 19 degrees by day and 10 at night in Tokyo",
+    "prov": [
+     "F5"
+    ]
+   },
+   {
+    "text": "Kyoto is one degree warmer by day and one colder at night",
+    "prov": [
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Day plan",
+   "prov": [
+    "F1",
+    "F5",
+    "F7",
+    "F8"
+   ]
+  },
+  "title_prov": [
+   "F1",
+   "F5",
+   "F7",
+   "F8"
+  ],
+  "id": "s3",
+  "node": "n3"
+ },
+ {
+  "archetype": "grid",
+  "title": "Everyone in the family gets one wish",
+  "layout": "quarters",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "The 12-year-old",
+    "lead": "Digital art museum and the trains",
+    "bullets": [
+     "Museum on 5 April",
+     "Railway museum on 6 April"
+    ],
+    "prov": [
+     "F6",
+     "F8"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "The 8-year-old",
+    "lead": "Deer in Nara, aquarium in Osaka",
+    "bullets": [
+     "Nara on 10 April",
+     "Aquarium on 11 April"
+    ],
+    "prov": [
+     "F6",
+     "F8"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "One parent",
+    "lead": "A night in a hot-spring inn",
+    "bullets": [
+     "Hakone on 7 April"
+    ],
+    "prov": [
+     "F6",
+     "F8"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "The other parent",
+    "lead": "Temples before the crowds",
+    "bullets": [
+     "Kyoto at sunrise on 9 April"
+    ],
+    "prov": [
+     "F6",
+     "F8"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Family wishes and day plan",
+   "prov": [
+    "F6",
+    "F8"
+   ]
+  },
+  "look": "boxed",
+  "title_prov": [
+   "F6",
+   "F8"
+  ],
+  "id": "s4",
+  "node": "n4"
+ },
+ {
+  "archetype": "bar_takeaway",
+  "title": "Flights and hotels are two thirds of the $12,000",
+  "subtitle": "Budget for four people, USD",
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Flights",
+    "Hotels",
+    "Food",
+    "Trains",
+    "Activities"
+   ],
+   "series": [
+    {
+     "name": "Budget",
+     "values": [
+      4800,
+      3150,
+      2000,
+      1120,
+      930
+     ],
+     "prov": [
+      "F3"
+     ]
+    }
+   ],
+   "unit": "$",
+   "decimals": 0,
+   "highlight_categories": [
+    "Flights",
+    "Hotels"
+   ]
+  },
+  "takeaway": {
+   "text": "The flight price decides the budget, so we book it first",
+   "prov": [
+    "F3"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Hotels are 9 nights at $350",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "text": "Food is $200 a day for the four of us",
+    "prov": [
+     "F3"
+    ]
+   },
+   {
+    "text": "Trains are $280 each for the whole trip",
+    "prov": [
+     "F3"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Family budget sheet",
+   "prov": [
+    "F3"
+   ]
+  },
+  "title_prov": [
+   "F3"
+  ],
+  "id": "s5",
+  "node": "n5"
+ },
+ {
+  "archetype": "closing",
+  "title": "Choose this route and book the flights by 31 January",
+  "steps": [
+   {
+    "action": "Say yes to the route",
+    "detail": "Tokyo, Hakone, Kyoto, Osaka: 9 nights in four places.",
+    "milestones": [
+     "Everyone agrees at supper"
+    ],
+    "owner": "All four of us",
+    "timing": "This week",
+    "prov": [
+     "F1",
+     "F2"
+    ]
+   },
+   {
+    "action": "Book the flights",
+    "detail": "Four seats, out on 3 April and back on 12 April, for $4,800.",
+    "milestones": [
+     "Tickets booked by 31 January"
+    ],
+    "owner": "Parents",
+    "timing": "31 January 2027",
+    "prov": [
+     "F1",
+     "F3",
+     "F9"
+    ]
+   },
+   {
+    "action": "Book the four hotels",
+    "detail": "9 nights at $350, with a family room in each place.",
+    "milestones": [
+     "Hakone first, it has the fewest rooms"
+    ],
+    "owner": "Parents",
+    "timing": "February 2027",
+    "prov": [
+     "F2",
+     "F3"
+    ]
+   },
+   {
+    "action": "Buy the museum and aquarium tickets",
+    "detail": "Digital art museum on 5 April, aquarium on 11 April.",
+    "milestones": [
+     "Tickets on the fridge"
+    ],
+    "owner": "The children",
+    "timing": "March 2027",
+    "prov": [
+     "F6",
+     "F8"
+    ]
+   }
+  ],
+  "title_prov": [
+   "F1",
+   "F2",
+   "F9"
+  ],
+  "id": "s6",
+  "node": "n6"
+ }
+]

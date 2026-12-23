@@ -1,0 +1,11 @@
+year,revenue_usd_m,ebitda_usd_m
+2024,118,24.8
+2025,131,28.2
+2026,144,31.7
+measure,base,stress
+ebitda_usd_m,31.7,25.4
+debt_to_ebitda,3.0,3.75
+debt_service_cover,1.48,1.05
+security,value_usd_m,lending_value_usd_m
+Property,88,57.2
+Receivables,18,14.4

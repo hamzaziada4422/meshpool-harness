@@ -18,7 +18,7 @@
   },
   {
    "archetype": "grid",
-   "message": "The four inner planets are rock, the four outer ones are giants"
+   "message": "The four inner planets are rock and the four outer ones are giants"
   },
   {
    "archetype": "bar_takeaway",
@@ -34,11 +34,24 @@
   },
   {
    "archetype": "grid",
-   "message": "The lesson in 45 minutes: question, cards, walk, quiz"
+   "message": "The lesson fits in 45 minutes: question, cards, walk, quiz"
   },
   {
    "archetype": "closing",
-   "message": "Three things to remember and one to try at home"
+   "message": "Remember three things and try one at home"
   }
- ]
+ ],
+ "derived": {
+  "30": "30.1 / 1.00",
+  "11": "142984 / 12756",
+  "652": "12756 - 12104",
+  "41": "10 * 365 / 88",
+  "9.2": "23.5 * 0.39",
+  "16.9": "23.5 * 0.72",
+  "35.7": "23.5 * 1.52",
+  "122.2": "23.5 * 5.20",
+  "225.1": "23.5 * 9.58",
+  "451.2": "23.5 * 19.2",
+  "707.4": "23.5 * 30.1"
+ }
 }
