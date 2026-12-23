@@ -39,8 +39,8 @@ from meshpool_harness import config as C
 from meshpool_harness.core import gateway as GW
 from meshpool_harness.core import http as _mhttp
 from meshpool_harness.core import permrules as PR
-from meshpool_harness.core import unsandboxed as UNS
 from meshpool_harness.core import tools as T
+from meshpool_harness.core import unsandboxed as UNS
 from meshpool_harness.core import usage
 from meshpool_harness.core.client import (_plain_notes, _replace_notes, _reply_chars, _trailing_notes,
                                           _withhold_latest_output, classify_error, rate_limit_wait, stated_wait)
@@ -9272,8 +9272,13 @@ class Agent(GuardsMixin, ReviewLoopMixin):
     def _ordinary(self, cmd: str, wd=None) -> bool:
         """An ordinary command in the chat's folder (permrules.sandbox_auto_ok). With no sandbox around it, nothing it
         names outside the folder may be a place it writes to (core/unsandboxed.py): that asks."""
-        return PR.sandbox_auto_ok(cmd, self.root, wd, self._chat_made(), self._chat_touched()) and \
-            (self._sandboxed() or not UNS.leaves_folder(cmd, self.root, wd))
+        if not PR.sandbox_auto_ok(cmd, self.root, wd, self._chat_made(), self._chat_touched()):
+            return False
+        try:
+            return self._sandboxed() or not UNS.leaves_folder(cmd, self.root, wd)
+        except Exception as e:  # noqa: BLE001 - when in doubt, ask
+            swallowed(e, "agent.core._ordinary")
+            return False
 
     def _plain_steps(self, name: str, cmds: list, wd=None) -> bool:
         """No sandbox here: the call is one zip, tar, mv, cp or mkdir that stays in the folder, overwrites nothing and
