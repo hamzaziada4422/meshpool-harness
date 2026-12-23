@@ -21,6 +21,9 @@ _LISTED = re.compile(r"(?i)^[\s,]*(?:and|or|&|plus|as well as|و)?[\s,]*$")
 _MOVED = re.compile(r"(?i)\b(?:rose|rises?|grew|grows?|fell|falls?|drop\w*|declin\w*|cut|cuts|shr[aiu]nk|jump\w*|climb\w*|"
                     r"slid|lost|gain\w*|increas\w*|decreas\w*|up|down)\b|"
                     r"(?<!\w)(?:نمت?|ارتفعت?|انخفضت?|تراجعت?|زادت?|هبطت?|تضاعفت?)(?!\w)")
+_FLAT = re.compile(r"(?i)\b(?:flat|stable|steady|unchanged|stagna\w*|stall\w*|plateau\w*|level(?:led)? off)\b|"
+                   r"(?<!\w)(?:ثابتة?|مستقرة?|استقرت?)(?!\w)")
+_ASIDE = re.compile(r"(?i)\b(?:while|whereas|but|as)\b|(?<!\w)(?:بينما|فيما|لكن)(?!\w)")
 _ADDED = re.compile(
     r"(?i)\b(?:together|combined|makes? up|account(?:s|ed)? for|(?:top|largest|biggest) (?:two|three|four|five|[2-5])|"
     r"(?:two|three|four|five) (?:largest|biggest)|total of)\b|(?<!\w)(?:معاً|معا|مجتمعة|مجتمعين)(?!\w)")
@@ -89,6 +92,21 @@ def names_in(text: str, names: list[str]) -> list[tuple[int, int, int]]:
             if hits:
                 break
     return sorted(out)
+
+
+def grows(texts: list[str], names: list[str]) -> int | None:
+    """The one series the title (else the takeaway) is about, whose growth the arrow shows: the first one named, unless
+    the sentence sets two side by side ("Online and shops both grew", "Shops are flat while online grows")."""
+    for t in texts:
+        at = names_in(t, names)
+        if not at:
+            continue
+        nxt = next((a for a in at if a[2] != at[0][2]), None)
+        between = t[at[0][1]:nxt[0]] if nxt else ""
+        if _FLAT.search(t) or nxt and (_LISTED.match(between) or _ASIDE.search(between)):
+            return None
+        return at[0][2]
+    return None
 
 
 class Figure(NamedTuple):

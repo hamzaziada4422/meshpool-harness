@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from pptx import Presentation
+from pptx.oxml.ns import qn
 
 import chart_truth as T
 from engines.forge.render import render
@@ -156,6 +157,18 @@ def test_a_growth_arrow_over_several_series_says_whose_growth_it_is(tmp_path):
                     {"Online": [20, 34, 80, 96, 121], "Shop": [210, 205, 150, 170, 176]}), tmp_path)
     got = marks(sl).get("ov_CagrLabel")                        # "+25% p.a." stood on the shop line, 210 to 176
     assert got is None or "Online" in got, got
+
+
+def test_the_growth_arrow_stands_on_the_bars_of_its_own_series(tmp_path):
+    sl = drawn(page("Direct sales have overtaken partner sales", "column", "$m", ["2019", "2021", "2023", "2025"],
+                    {"Direct": [20, 38, 61, 95], "Partner": [50, 55, 58, 60]}), tmp_path)
+    gf = next(x for x in sl.shapes if getattr(x, "has_chart", False) and x.has_chart)
+    x, w = (float(next(gf.chart._chartSpace.iter(qn(f"c:{t}"))).get("val")) for t in ("x", "w"))
+    band = gf.width * w / 4
+    bar = band / (2 + gf.chart.plots[0].gap_width / 100)       # the gap is a share of one bar, not of the pair
+    legs = [sh.left for sh in sl.shapes if (sh.name or "").startswith("ov_CagrArrow") and sh.width == 0]
+    for j, leg in zip((0, 3), sorted(legs)):
+        assert abs(leg - (gf.left + gf.width * x + band * (j + 0.5) - bar / 2)) < 0.02 * 914400
 
 
 def test_the_repeated_figure_check_knows_the_rate_the_arrow_shows():

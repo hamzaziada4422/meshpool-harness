@@ -407,8 +407,9 @@ class Grid:
         self.band = (self.ph if self.horizontal else self.pw) / max(1, self.k)
         self.L = self.pw if self.horizontal else self.ph
         self._obs = []
-        self.group = self.band / (1 + gap)
-        self.bw = self.group if self.stacked or kind in ("line",) + AREAS else self.group / max(1, self.ns)
+        one = self.stacked or kind in ("line",) + AREAS       # the gap is a share of one bar, not of the group of bars
+        self.group = self.band / (1 + gap / (1 if one else max(1, self.ns)))
+        self.bw = self.group if one else self.group / max(1, self.ns)
         self.totals_on = totals_on
         cols = [[_num(se["values"][j]) if j < len(se["values"]) else None for se in series] for j in range(self.k)]
         self.cols = cols

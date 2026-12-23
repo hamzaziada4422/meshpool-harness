@@ -104,3 +104,12 @@ def test_the_turn_the_title_names_is_the_bar_to_look_at():
     c = chart(["2026", "2027", "2028"], [21, 27, 16], kind="column")
     assert CA.auto_annotate(c, {"title": "Investment peaks in 2027"})["highlight_categories"] == ["2027"]
     assert "highlight_categories" not in CA.auto_annotate(c, {"title": "Investment has changed since 2026"})
+
+
+@pytest.mark.parametrize("title,series", [
+    ("Online has overtaken retail", "Online"), ("Online and retail both grew", None),
+    ("Retail is flat while online grows", None), ("Retail holds steady", None), ("Sales are growing", None)])
+def test_the_growth_arrow_is_on_the_one_series_the_title_is_about(title, series):
+    c = {"kind": "column", "unit": "$m", "categories": ["2022", "2023", "2024", "2025"], "series": [
+        {"name": "Online", "values": [10, 14, 18, 25]}, {"name": "Retail", "values": [18, 19, 20, 22]}]}
+    assert (CA.auto_annotate(c, {"title": title}).get("cagr") or {}).get("series") == series

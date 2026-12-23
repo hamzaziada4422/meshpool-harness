@@ -106,8 +106,7 @@ def _auto_annotate(chart: dict, slide: dict | None = None) -> dict:
     # 3. growth over time: the arrow of the series the title is about, which it names (single-series columns and
     #    stacks get theirs from the renderer)
     if "cagr" not in chart and periods and 3 <= k <= 10 and kind in ("column", "line") and ns >= 2:
-        lead = next((h[0][2] for h in (CW.names_in(t, [str(se.get("name") or "") for se in series])
-                                       for t in head[0] + head[1]) if h), None)
+        lead = CW.grows(head[0] + head[1], [str(se.get("name") or "") for se in series])
         # over a line chart the arrow lands on the top line: it is drawn for that line only
         top = lead is not None and all(vals[lead][j] is not None and vals[lead][j] >= max(
             row[j] if row[j] is not None else 0 for row in vals) for j in (0, -1))
