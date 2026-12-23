@@ -90,8 +90,8 @@ def test_units_of_reads_venn_agenda_timeline_and_matrix():
                            {"title": "Sponsors", "text": "Pay up to 11.2x EBITDA"},
                            {"title": "Management", "text": "Know the business"}],
                   "overlap": {"title": "Fundable bids", "text": "Price above $2.4B"}})
-    kind, units, _ = LP.units_of(venn)
-    assert kind == "venn" and len(units) == 4
+    kind, units, side = LP.units_of(venn)                   # three circles and their words; what they share beside them
+    assert kind == "venn" and len(units) == 3 and side["takeaway"]["text"] == "Fundable bids: Price above $2.4B"
     sections = [{"title": t, "detail": d} for t, d in
                 [("Situation", "Where the business stands"), ("Valuation", "What it is worth"), ("Risks", "What could stop it")]]
     kind, units, _ = LP.units_of(_norm({"archetype": "agenda", "title": "Agenda", "sections": sections}))

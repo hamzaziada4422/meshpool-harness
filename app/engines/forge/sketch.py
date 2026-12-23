@@ -146,7 +146,7 @@ def _score(lab: dict, kind: str, n: int, want_icons: bool, bodies: bool = True) 
         sc += 2.0 if lab.get("icons") or "icon" in roles else 0.0
         sc -= 1.0 if lab.get("numbered") else 0.0         # icons carry the order: no numbers as well
     loose = sum(1 for x in lab.get("shapes") or [] if x.get("role") == "decor" and x.get("unit") is None)
-    if roles.count("decor") > 3 * max(n, c) + 2 or loose > max(n, c) + 2:
+    if kind not in DRAWN and (roles.count("decor") > 3 * max(n, c) + 2 or loose > max(n, c) + 2):
         return None                                        # more ornament than content (a band of dots, a scatter)
     sc -= 0.4 * max(0, roles.count("decor") - max(n, c))           # plain first: lines and white space over filled shapes
     unit_roles = [{r.get("role") for r in lab.get("shapes") or [] if r.get("unit") == i} for i in range(c)]
@@ -190,11 +190,14 @@ def plainness(item_id: str) -> float | None:
 PLAIN_MIN = float(os.environ.get("MH_SKETCH_PLAIN_MIN", "0.7"))
 
 
+DRAWN = ("venn", "funnel")      # kinds whose drawing is the exhibit: circles and narrowing bands are free forms by nature
+
+
 @lru_cache(maxsize=4096)
 def pictorial(item_id: str) -> int:
     """How many large drawn pictures a layout is built from: free-form shapes of many points over a square inch
     (birds, hands, a road, a 3-D block). Such a layout means its picture (birds are not a process) and is not offered.
-    Small free-form shapes (icons) do not count."""
+    Small free-form shapes (icons) do not count, nor do the circles of a Venn diagram and the bands of a funnel."""
     import zipfile
     from . import component as CP
     p = CP._path(item_id)
@@ -208,8 +211,9 @@ def pictorial(item_id: str) -> int:
         swallowed(e, "forge.sketch.pictorial")
         return 0
     n = 0
+    drawn = (_labels().get(item_id) or {}).get("kind") in DRAWN
     for sp in re.findall(r"<p:sp>.*?</p:sp>", xml, re.S):
-        if "<a:custGeom" not in sp:
+        if drawn or "<a:custGeom" not in sp:
             continue
         ext = re.search(r'<a:ext cx="(\d+)" cy="(\d+)"', sp)
         pts = sp.count("<a:pt ")
@@ -229,7 +233,7 @@ def pictorial(item_id: str) -> int:
             n += 2                                         # Harvey balls: their fill levels are the template's sample data
             break
         sid = re.search(r'<p:cNvPr id="(\d+)"', sp)
-        if "<a:custGeom" in sp and sid and int(sid.group(1)) in loose and max(w, h) >= 0.5:
+        if not drawn and "<a:custGeom" in sp and sid and int(sid.group(1)) in loose and max(w, h) >= 0.5:
             n += 2                                         # a drawn symbol that belongs to no part (a zigzag between
             break                                          # two columns): the template's ornament, not ours
     return n

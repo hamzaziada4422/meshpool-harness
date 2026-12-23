@@ -71,7 +71,6 @@ RTL = re.compile(r"[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]")
 DATA_GRIDS = {"ing_01_thinkcell_template_infographics_numbers_infog_s005": {"order": "bottom_up", "cols": 3}}
 DENY: set = {
     "ing_shapes_diagrams_s061", "ing_shapes_diagrams_s052",                                    # a radial ring: step 1 landed on the ring, not on a label
-    "ing_01_thinkcell_template_diagrams_funnels_funnels_s003",     # 11 tries: gray template rims, ghost tints, 21 pt
     "ing_01_thinkcell_template_matrices_swot_analyses_mat_s002",   # 20 tries: gray template decoration
     "ing_shapes_diagrams_s053",        # 0.0.33: a 3-step cycle's middle label drawn white on the wheel's white hub
     "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s011",   # a pyramid drawn without its pyramid: five lines on a slant
@@ -203,6 +202,9 @@ def units_of(s: dict):
         sets = items(s.get("sets"), "title", "text")
         ov = s.get("overlap")
         if isinstance(ov, dict) and (_t(ov.get("title")) or _t(ov.get("text"))):
+            if len(sets) == 3 and _t(ov.get("title")):     # three circles and their words, what they share beside them
+                h_, l_ = _t(ov.get("title")), _t(ov.get("text"))
+                return "venn", sets, dict(side, takeaway={"text": f"{h_}: {l_}" if l_ else h_, "prov": ov.get("prov")})
             sets += items([ov], "title", "text")
         return "venn", sets, side
     if a == "challenge_matrix" and kind_on("text"):         # each row a block: what it is over what each column says of it
