@@ -138,11 +138,12 @@ def _headers(base: str, key: str) -> dict:
     return {k: v for k, v in h.items() if k.lower() != "content-type"}
 
 
-def endpoint_models(base: str, key: str) -> list[str]:
-    """The ids the endpoint lists at /models, kept for ten minutes. [] when it lists none or cannot be reached."""
+def endpoint_models(base: str, key: str, fresh: bool = False) -> list[str]:
+    """The ids the endpoint lists at /models, kept for ten minutes. [] when it lists none or cannot be reached.
+    fresh: ask again now, for a list that may be from before the account or the key changed."""
     with _LOCK:
         hit = _MODELS.get(base)
-        if hit and time.time() - hit[0] < 600:
+        if hit and not fresh and time.time() - hit[0] < 600:
             return hit[1]
     ids: list[str] = []
     try:
