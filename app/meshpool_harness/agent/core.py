@@ -5796,7 +5796,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                        if cut_off and (not native or not _args_ok(c))}
                 bad_args: list = []
                 calls = _sanitize_calls(msg.get("tool_calls") or [], bad_args,          # what the call means, however
-                                        self._offered_params() if msg.get("tool_calls") else None,   # it was written
+                                        self._offered_params(msg["tool_calls"]) if msg.get("tool_calls") else None,   # it was written
                                         self._finish in CF.WHOLE and not cut)
                 cut = {calls[i]["id"] for i in cut}
                 if bad_args:                           # what the model really sent, so the next one is diagnosable
@@ -10657,10 +10657,16 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             "name": tool, "arguments": json.dumps({"cmd" if tool == "exec_command" else "command": cmd}, ensure_ascii=False)}}]
         return True
 
-    def _offered_params(self) -> dict:
-        """{tool: its parameters} of what this request offers the model (core/callfix.py)."""
+    def _offered_params(self, calls=()) -> dict:
+        """{tool: its parameters} of what this request offers the model (core/callfix.py). A connector's tool that is
+        there but not on the list keeps its name when `calls` has it: it is not taken for another one."""
         try:
-            return CF.params_of(self.tool_schemas())
+            out = CF.params_of(self.tool_schemas())
+            for c in calls if isinstance(calls, list) and self.mcp else []:
+                n = (c.get("function") or {}).get("name") if isinstance(c, dict) else None
+                if isinstance(n, str) and n not in out and self.mcp.has(n):
+                    out[n] = {}
+            return out
         except Exception as _e:  # noqa: BLE001 - a list that cannot be built leaves the call as it was sent
             swallowed(_e, "agent.core._offered_params")
             return {}
@@ -10670,8 +10676,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         f = c.get("function") or {}
         name, raw = f.get("name", ""), f.get("arguments") or "{}"
         cid = c.get("id", "")
-        offered = self._offered_params()
-        if not cut and not (name not in offered and self.mcp and self.mcp.has(name)):
+        offered = self._offered_params([c])
+        if not cut:
             name, raw = CF.understand(name, raw, offered)     # a call that did not come through the turn's loop
         try:
             args = json.loads(raw) if isinstance(raw, str) else dict(raw)

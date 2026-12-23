@@ -39,6 +39,7 @@ def test_a_right_call_is_left_as_it_is_and_an_unknown_one_names_the_tools():
     ("I need 3 files: letter, budget, checklist", 3),
     ("1. Copy notes.txt to backup.txt\n2. Write a summary of the notes", 2),
     ("محتاج خطاب للبنك وميزانية وقائمة مهام", 3),
+    ("Plan a trip to Luxor: itinerary, packing list and costs", 3),
     ("make a report about cats and dogs", 0),
     ("make it short, clear and friendly", 0),
     ("make a table. Columns: name, age and city", 0),

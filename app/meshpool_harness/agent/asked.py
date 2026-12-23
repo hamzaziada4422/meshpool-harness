@@ -106,8 +106,9 @@ def _parts(s: str, listed: bool = False) -> list:
     m = re.match(r"^(.{3,80}?):\s*(\S.*)$", s, re.S)
     if m and not _FILE.search(m.group(1)) and not _AFTER_COLON_NOT.search(m.group(1)):
         got = _cut(m.group(2))
-        if len(got) > 1 and all(len(x.split()) <= 6 for x in got) and _SEVERAL.search(m.group(1)):
-            return got
+        if len(got) > 1 and all(len(x.split()) <= 6 and not _WH.match(x) and not re.search(r"\bor\b", x) for x in got) \
+                and (_SEVERAL.search(m.group(1)) or _WHOLE.search(m.group(1)) and len(m.group(1).split()) > 2):
+            return got                                # "Plan a trip to Luxor: itinerary, packing list and costs"
         return [s]                                    # "Columns: name, age and city", "Page one answers: buy or walk away, and why"
     got = _cut(s)
     if len(got) < 2:
