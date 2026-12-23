@@ -442,7 +442,7 @@ WRONG = [
     (["bank.csv"], "spent?", "Money in was 98,000 and money out 130,400: 98,000 - 130,400 = -23,400."),
     (["minutes.docx"], "next?", "The next meeting is on 26 October 2026 at 10:00."),
     (["minutes.docx"], "venue?", "Sara books a venue for 210 guests."),
-    (["actual.csv", "actual_old.csv"], "tea?", "Tea made 4,700."),
+    (["actual.csv", "actual_old.csv"], "tea?", "Tea brought in revenue of 4,700."),
     ([c], "Total revenue?", f"Total revenue was EGP {m(tot+90000)}."),
     (
         [c],
