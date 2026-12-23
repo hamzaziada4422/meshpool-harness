@@ -866,8 +866,9 @@ class Workbook:
             p, q = _chart(self.old.pkg, x), _chart(self.new.pkg, y)
             if p != q or x[1] != y[1]:
                 w = {"type": "chart", "sheet": s.name, "how": "changed"}
-                if p["kind"] != q["kind"]:
-                    w |= {"was": p["kind"].split(" ")[0], "now": q["kind"].split(" ")[0]}
+                was, now = p["kind"].split(" ")[0], q["kind"].split(" ")[0]
+                if was and now and was != now:                    # a line added to columns is a change, not another kind
+                    w |= {"was": was, "now": now}
                 words = (p["title"], q["title"]) if p["title"] != q["title"] else (x[1][6:], y[1][6:]) if x[1] != y[1] else ("", "")
                 self.changes.append(Change(w, *words, self._anchor_swap(o, s, x, y, q), title=q["title"] if p["title"] == q["title"] else ""))
                 return

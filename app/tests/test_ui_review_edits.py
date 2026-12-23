@@ -15,9 +15,11 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import time
 from pathlib import Path
 
+import openpyxl
 import pytest
 import review_support as R
 from f1_support import sync_api
@@ -192,6 +194,92 @@ def test_languages_themes_and_a_small_window(app, chat, pw, lang, theme, width, 
             return own.replace(/[\\w.-]+\\.(docx|xlsx|pptx|py|md)/g, '').replace(/\\b(Prices|[A-Z]{1,3}\\d+)\\b/g, ''); }""")
         assert re.search("[\u0600-\u06ff]", words) and not re.search("[A-Za-z]{3,}", words), words
     assert not pg.errors
+
+
+MIXED = """
+import openpyxl, docx
+from docx.enum.section import WD_ORIENT
+from openpyxl.chart import LineChart, Reference
+from openpyxl.comments import Comment
+from openpyxl.formatting.rule import CellIsRule
+from openpyxl.styles import PatternFill
+wb = openpyxl.load_workbook("Budget.xlsx"); ws = wb["Prices"]
+ws.insert_rows(3); ws["A3"], ws["B3"], ws["B6"] = "Orchids", 15, "=AVERAGE(B2:B5)"
+ws._charts = []; ch = LineChart(); ch.add_data(Reference(ws, min_col=2, min_row=1, max_row=5), titles_from_data=True); ws.add_chart(ch, "D2")
+ws["B4"].comment = Comment("Is this still right?", "ai"); ws.freeze_panes = "A2"
+ws.conditional_formatting.add("B2:B5", CellIsRule(operator="lessThan", formula=["15"], fill=PatternFill("solid", bgColor="FF0000")))
+wb.save("Budget.xlsx")
+d = docx.Document("Proposal.docx"); d.paragraphs[1].runs[0].text = "The price is 90 pounds a month."
+d.add_comment(d.paragraphs[2].runs, "Six weeks, or four?", "AI", "A"); s = d.sections[0]; s.orientation = WD_ORIENT.LANDSCAPE; s.page_width, s.page_height = s.page_height, s.page_width
+d.save("Proposal.docx")
+"""
+
+
+@pytest.fixture()
+def mixed(app, tmp_path):
+    """A chat whose reply changed cells and words, and a formula, a chart, comments, frozen rows, a color rule and the page."""
+    d = tmp_path / "Shop"
+    d.mkdir()
+    R.make_files(d)
+    script = tmp_path / "edit.py"
+    script.write_text(MIXED)
+    sid = app.new_chat(d)
+    app.ask(sid, ASK, [f'cd "{d}" && "{sys.executable}" "{script}"'])
+    return d, sid
+
+
+@pytest.mark.parametrize("lang,theme,width,height", [("en", "light", 1280, 860), ("ar", "dark", 420, 700)])
+def test_what_is_not_words_or_cells_has_its_own_row(app, mixed, pw, lang, theme, width, height):
+    d, sid = mixed
+    pg = _open(pw, app, sid, lang, theme, width, height)
+    _changes(pg)
+    text = _row(pg, "Budget.xlsx").inner_text() + _row(pg, "Proposal.docx").inner_text()
+    said = {"en": ["frozen rows or columns", "color rules", "Column chart", "Line chart", "comment", "Is this still right?", "=AVERAGE(B2:B5)", "Page layout", "Portrait", "Landscape", "Six weeks, or four?"],
+            "ar": ["الصفوف أو الأعمدة المجمّدة", "قواعد الألوان", "رسم أعمدة", "رسم خطي", "تعليق", "=AVERAGE(B2:B5)", "تخطيط الصفحة", "عرضي"]}[lang]
+    assert not [w for w in said if w not in text], text
+    assert not re.search(r"\brv\.|undefined|null", text)
+    assert pg.evaluate("() => document.documentElement.scrollWidth") <= width + 1
+    if lang == "ar":
+        own = " ".join(pg.locator("#rv .rv-where, #rv .rv-n, #rv [data-rv]").all_inner_texts())
+        assert not re.search("[A-Za-z]{3,}", own.replace("Prices", "")), own
+    assert not pg.errors
+
+
+def test_the_frozen_rows_go_back_and_the_chart_stays(app, mixed, pw):
+    d, sid = mixed
+    pg = _open(pw, app, sid)
+    _changes(pg)
+    row = _row(pg, "Budget.xlsx").locator(".rv-change").filter(has_text="frozen rows or columns")
+    row.locator('[data-rv="back"]').click()
+
+    def there():
+        ws = openpyxl.load_workbook(d / "Budget.xlsx")["Prices"]
+        return ws.freeze_panes, type(ws._charts[0]).__name__, ws["B4"].comment.text if ws["B4"].comment else "", ws["B6"].value
+    assert _until(lambda: there() == (None, "LineChart", "Is this still right?", "=AVERAGE(B2:B5)")), there()
+    assert _until(lambda: row.locator('[data-rv="again"]').count() == 1)
+    row.locator('[data-rv="again"]').click()
+    assert _until(lambda: there()[0] == "A2"), there()
+
+
+def test_putting_back_a_later_reply_does_not_bring_back_an_earlier_one(app, tmp_path, pw):
+    """Two replies on one document: the first is put back, then the second. Both are back, and the page says so for both."""
+    d = tmp_path / "Shop"
+    d.mkdir()
+    R.make_files(d)
+    sid = app.new_chat(d)
+    py = f'cd "{d}" && "{sys.executable}" -c "import docx; d = docx.Document(\'Proposal.docx\'); d.paragraphs[%d].runs[0].text = \'%s\'; d.save(\'Proposal.docx\')"'
+    app.ask(sid, "Raise the price", [py % (1, "The price is 120 pounds a month.")])
+    turns = [t["n"] for t in app.ask(sid, "Shorten the payment term", [py % (3, "Payment is due in 14 days.")])["turns"]]
+    pg = _open(pw, app, sid)
+    old = list(R.PARAS)
+    for i, want in ((0, [*old[:3], "Payment is due in 14 days.", *old[4:]]), (1, old)):
+        pg.locator("#col .turnfoot [data-diff]").nth(i).click()
+        pg.wait_for_selector("#rv .rv-change", timeout=8000)
+        assert _until(lambda i=i: ("120" if i == 0 else "14 days") in pg.locator("#rv").inner_text())
+        pg.locator('#rv [data-rv="back_all"]').click()
+        assert _until(lambda want=want: R.doc_text(d / "Proposal.docx") == want), R.doc_text(d / "Proposal.docx")
+    for n in turns:
+        assert app.call(f"/api/agent/{sid}/changes?turn={n}")["files"][0]["state"] == "put_back"
 
 
 def test_the_keyboard_is_enough(app, chat, pw):
