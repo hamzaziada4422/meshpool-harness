@@ -162,7 +162,10 @@ def read_all(dates) -> list[Span] | None:
     end = [re.fullmatch(rf"({_MON})\s*(\d\d)", d.strip().lower()) for d in dates]
     if len(dates) > 1 and all(end):                        # "Nov 26, Dec 26, Jan 27" are months of 2026 and 2027
         ys = [int(m.group(2)) for m in end]
-        if ys == sorted(ys) and (len(set(ys)) < len(ys) or ys[-1] > 31) and ys[-1] - ys[0] <= 12:
+        at = [s.a for s in (read(f"1 {m.group(1)} 2001") for m in end) if s]
+        turn = len(at) == len(ys) and min(ys) >= 20 and ys[0] < ys[-1] and all(       # one more exactly after December
+            q - p == (v < u) for p, q, u, v in zip(ys, ys[1:], at, at[1:]))
+        if turn or ys == sorted(ys) and (len(set(ys)) < len(ys) or ys[-1] > 31) and ys[-1] - ys[0] <= 12:
             dates = [f"{m.group(1)} 20{m.group(2)}" for m in end]
     out: list[Span] = []
     y = None

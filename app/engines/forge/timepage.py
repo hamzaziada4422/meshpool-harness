@@ -328,7 +328,7 @@ def _in_phases(ctx, sl, n, t, hl, x, y, w, h, i, s) -> bool:
     icons = P._step_icons(sl, s, [{"icon": m.get("icon"), "title": m.get("label") or m.get("title"), "text": m.get("text")} for m in t.ms])
     ic = 0.6 if icons and h - used >= 0.9 else 0.0
     used += ic + 0.12 if ic else 0.0
-    y += top + max(0.0, h - used) * 0.3
+    y += top + max(0.0, h - used) * 0.42                   # a little over the middle: more room under the words than over the arrows
     ty = y + bh + 0.22
     tall = min(h, max(need) + (ic + 0.12 if ic else 0.0) + 0.25)
     for j, m in enumerate(t.ms):

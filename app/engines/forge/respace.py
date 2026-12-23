@@ -193,6 +193,8 @@ def _limit(items, row) -> float:
     inside = [i for i in items if i.kind != "empty" and i.a >= row[0] - 0.02 and i.b <= row[1] + 0.02]
     if any(i.kind == "chart" and _overlaid(items, i) for i in inside):
         return 1.0
+    if any((i.sh.name or "").startswith("ov_Road") for i in inside):
+        return 1.0                                         # a phase's arrow made higher has a longer point, and its date wrapped
     lim = 1.0
     for i in inside:
         if i.kind == "table":
