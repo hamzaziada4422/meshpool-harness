@@ -7,6 +7,7 @@ its piece in the file as it is now and putting the old XML there. A piece that n
 Conflict: somebody edited it since, and it is left alone."""
 from __future__ import annotations
 
+import copy
 import hashlib
 import re
 
@@ -145,7 +146,7 @@ class Flow:
         for st in self.steps:
             if st[0] == "same":
                 a, b = self.a[st[1]], self.b[st[2]]
-                if canon(a.el) != canon(b.el) and _runs(a.el) != _runs(b.el):
+                if not _same(a.el, b.el) and canon(a.el) != canon(b.el) and _runs(a.el) != _runs(b.el):
                     self.looks.append((st[2], st[1]))
             elif st[0] == "changed":
                 a, b = self.a[st[1]], self.b[st[2]]
@@ -508,7 +509,15 @@ class Slide:
 
     def rest(self) -> bytes:
         """The slide without its shapes: background, transition, timing."""
-        return canon(self.root, drop=("spTree",))
+        def bare(el):
+            out = etree.Element(el.tag, el.attrib)
+            for x in el:
+                if local(x) == "cSld":
+                    out.append(bare(x))
+                elif local(x) != "spTree":
+                    out.append(copy.deepcopy(x))
+            return out
+        return canon(bare(self.root))
 
 
 def notes_box(pkg, part):
@@ -561,7 +570,7 @@ class Deck:
                 late.append((at, Change({"type": "slide", "n": j + 1, "whole": True}, "", self.b[j].text, self._slide_out(j))))
         for i, j, at in gone:
             late.append((at, Change({"type": "slide", "n": i + 1, "whole": True}, self.a[i].text, "", self._slide_in(i, j))))
-        for at, c in sorted(late, key=lambda x: -x[0]):
+        for _k, (at, c) in sorted(enumerate(late), key=lambda x: (-x[1][0], -x[0])):
             self.changes.insert(at, c)
         self.other = [n for n in self.new.names() if n.startswith("ppt/") and n.endswith(".xml") and self.old.has(n)
                       and n.split("/")[1] in ("slideMasters", "slideLayouts", "theme") and self.old.read(n) != self.new.read(n)
@@ -639,7 +648,7 @@ class Deck:
                            lambda now: self._notes_here(now, j))
             else:                                                 # the notes page itself is gone
                 self.changes.append(Change(w | {"part": "notes"}, "\n".join(x.text for x in na if x.text), "", self._notes_in(j, a)))
-        if a.rest() != b.rest():
+        if not _same(a.root, b.root) and a.rest() != b.rest():
             self.looks.append((j + 1, self._rest_back(j, a)))
 
     def _notes_here(self, now, j) -> tuple:
@@ -679,10 +688,10 @@ class Deck:
                 return
         elif [p.key for p in x.blocks] != [p.key for p in y.blocks]:
             self._flow((j, id(y)), x.blocks, y.blocks, w, lambda now: self._box_here(now, j, y))
-            if _place(x.el) != _place(y.el):
+            if not _same(x.el, y.el) and _place(x.el) != _place(y.el):
                 self.looks.append((j + 1, self._place_back(j, x, y)))
             return
-        if _frame(x.el) != _frame(y.el):
+        if not _same(x.el, y.el) and _frame(x.el) != _frame(y.el):
             self.looks.append((j + 1, self._shape_swap(j, x, y)))
 
     def _box_here(self, now, j, y: Shape) -> tuple:
@@ -844,6 +853,11 @@ class Deck:
             fn(now)
         for n in self.other:
             now.pkg.put(n, self.old.read(n))
+
+
+def _same(a, b) -> bool:
+    """Written the same, letter for letter: the quick answer for the many pieces an edit does not touch."""
+    return etree.tostring(a, with_tail=False) == etree.tostring(b, with_tail=False)
 
 
 def _place_els(el) -> list:

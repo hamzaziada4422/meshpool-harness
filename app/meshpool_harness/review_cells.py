@@ -491,9 +491,9 @@ class Workbook:
     def _sheet(self, o: Sheet, s: Sheet) -> None:
         moved = self._shifted(o, s)
         if moved:
-            to_old, added, gone = moved
-            rows = Change({"type": moved[3], "sheet": s.name, "added": added[:50], "removed": gone[:50]},
-                          "\n".join(_line(o, n, moved[3]) for n in gone[:50]), "\n".join(_line(s, n, moved[3]) for n in added[:50]))
+            to_old, added, gone, way = moved
+            rows = Change({"type": way, "sheet": s.name, "added": added[:50], "removed": gone[:50]},
+                          "\n".join(_line(o, n, way) for n in gone[:50]), "\n".join(_line(s, n, way) for n in added[:50]))
             rows.back = self._rebuild(o, s, to_old, rows)
             self.changes.append(rows)
             for rc in sorted(s.values.keys() | {k for k in (_from(to_old, p) for p in o.values) if k}):

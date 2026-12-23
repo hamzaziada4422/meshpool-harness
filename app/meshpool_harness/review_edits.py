@@ -349,6 +349,8 @@ def _one(cp, t, p, change, again, out) -> tuple:
         _write(cp, p, goal if v is not None else None, v, cur, out, keep=False)
         _remember(cp, t, p, set() if again else ids, v, cur)
         _said(out, p, cmp.changes if cmp else [], again)
+        if a is None:
+            out["done"][p] = {"all": "the new file is there again" if again else "the new file is gone again"}
         return "", True
     by = {c.id: c for c in cmp.changes}
     if change is not None and change not in by:
