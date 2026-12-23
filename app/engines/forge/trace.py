@@ -941,8 +941,32 @@ def scrub(slides: list, n: int, raws: list[str]) -> bool:
         elif isinstance(node, list):
             for i in node:
                 walk(i)
-    walk(slides[n - 1])
+    s = slides[n - 1]
+    told = [p for p in s.get("points") or [] if isinstance(p, dict) and p.get("bullets")] if s.get("archetype") == "executive_summary" else []
+    walk(s)
+    _refill_points(slides, s, [p for p in told if not p.get("bullets")], has)
     return changed
+
+
+def _refill_points(slides: list, s: dict, bare: list[dict], has) -> None:
+    """A summary point whose only line went takes a sourced line of the slide it sums up; with none, the point goes too.
+    A bare heading in a list of explained ones read as a fault of the page (live deck, Dec 2026)."""
+    if not bare:
+        return
+    from .build import _evidence, _terms
+    for p in bare:
+        lead, ids = _terms(p.get("lead", "")), set(map(str, p.get("prov") or []))
+        best = max((t for t in slides if isinstance(t, dict) and t is not s and t.get("archetype") not in (
+            "cover", "agenda", "section_divider", "executive_summary", "closing", "end")), default=None,
+            key=lambda t: len(lead & (_terms(t.get("title")) | _terms(t.get("section"))))
+            + 0.5 * len(ids & set(map(str, t.get("title_prov") or []))))
+        near = best is not None and (lead & (_terms(best.get("title")) | _terms(best.get("section")))
+                                     or ids & set(map(str, best.get("title_prov") or [])))
+        lines = [b for b in _evidence(best, 4) if b.get("prov") and not has(b)] if near else []
+        if lines:
+            p["bullets"] = lines[:1]
+        elif len(s.get("points") or []) > 3:
+            s["points"] = [q for q in s["points"] if q is not p]
 
 
 def drop_unbacked_source(slides: list, n: int, brief: str, facts: list) -> bool:

@@ -1847,8 +1847,8 @@ def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
         pt.format.line.width = Pt(1.5)
         share = vals[j] / tot
         text = f"{share * 100:.0f}%"
-        if abs(tot - 100) < 1.5 and "%" in str(c.get("unit") or "") and round(vals[j], 1) != round(vals[j]):
-            text = f"{vals[j]:.1f}%"                       # 96.5% said "96%" beside a legend that says 2.5%
+        if abs(tot - 100) < 1.5 and "%" in str(c.get("unit") or ""):   # the figure as given: 96.5% said "96%" beside a legend
+            text = f"{vals[j]:.{int(round(vals[j], 1) != round(vals[j]))}f}%"       # that says 2.5%, and 68% said "69%"
         if share < SLIVER or j in (said, named):          # the centre already names this slice's share
             _delete_label(pt)
             continue

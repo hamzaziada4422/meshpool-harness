@@ -1662,8 +1662,9 @@ def cyclify(slides, brief: str = "") -> list[str]:
     as one, the slide whose steps tell the stages in order (a process of 3 to 6 steps) becomes a cycle diagram, with
     the same steps, sources and icons; what else it held becomes its takeaway and lines. Nothing is rewritten. (The
     water cycle deck, Dec 2026, drew evaporation to collection as five columns in a row: no circle anywhere.)"""
-    if not isinstance(slides, list) or any(isinstance(s, dict) and s.get("archetype") == "cycle" for s in slides):
-        return []
+    if not isinstance(slides, list) or any(isinstance(s, dict) and (s.get("archetype") == "cycle" or any(
+            isinstance(p_, dict) and p_.get("type") == "cycle" for p_ in s.get("parts") or [])) for s in slides):
+        return []                                          # a cycle beside a chart is one too: redrawing it lost the chart
     head = " ".join([str(brief or "").split("\n--- ", 1)[0][:600]] +
                     [str(s.get("title") or "") for s in slides[:2] if isinstance(s, dict)])
     best, score = None, 0
@@ -2093,6 +2094,24 @@ def _safe_eval(formula: str):
 
 
 @a_check(lambda: ({}, {}))
+def _calc_sources(s: dict, cid, known: dict) -> list[str]:
+    """The facts cited in the same place as calc `cid`: what it is worked out from, when the writer named none."""
+    out: list[str] = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            for k in ("prov", "title_prov"):
+                if isinstance(node.get(k), list) and cid in node[k]:
+                    out.extend(x for x in node[k] if x != cid and x in known and not known[x].get("calc") and x not in out)
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+    walk(s)
+    return out[:6]
+
+
 def verify_calcs(slides, facts, rules) -> tuple[dict[int, list[dict]], dict[int, list[str]]]:
     """Each slide's "calcs" are recomputed: every literal must be a number in the facts it cites (or a small
     constant), and the stated value must match the result as rounded. Verified calcs become facts the slide can cite
@@ -2141,6 +2160,10 @@ def verify_calcs(slides, facts, rules) -> tuple[dict[int, list[dict]], dict[int,
         for c in calcs:
             cid, formula, value = c.get("id"), str(c.get("formula") or ""), str(c.get("value") or "")
             src = [x for x in c.get("from") or [] if x in local]
+            if not src:                                      # the facts the line beside it cites hold the figures: "100 - 78"
+                src = _calc_sources(s, cid, local)           # with none named took a right, sourced line off the page
+                if src:
+                    c["from"] = src
             try:
                 res, lits = _safe_eval(formula)
             except Exception as e:                               # noqa: BLE001

@@ -601,7 +601,7 @@ ICON_MEANINGS.update({
     "wastewater": "recycle", "reuse": "recycle", "recycling": "recycle", "efficiency": "gauge",
     "monitoring": "activity", "community": "users", "communities": "users", "ecosystem": "trees",
     "ecosystems": "trees", "wildlife": "bird", "energy": "zap", "electricity": "zap", "solar": "sun",
-    "wind": "wind", "carbon": "factory", "emissions": "factory", "gravity": "arrow-down", "atmosphere": "cloud",
+    "wind": "wind", "carbon": "factory", "emissions": "factory", "gravity": "arrow-down", "atmosphere": "cloud", "atmospheric": "cloud",
     "air": "wind", "earth": "globe", "planet": "globe", "global": "globe", "education": "graduation-cap",
     "students": "graduation-cap", "school": "school", "research": "microscope", "science": "flask-conical",
 })
@@ -2763,7 +2763,7 @@ def _no_wrap(dl) -> None:
 
 
 def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
-    c = _clean_chart(c)
+    c = scale_order(_clean_chart(c))
     if _small_multiples(c):                               # one chart per measure, each on its own scale
         cats, series = [str(v) for v in c["categories"]], c["series"]
         gap = 0.35
@@ -3501,7 +3501,16 @@ def _grid_strays(s: dict) -> None:
             parts.append({"type": "text", "bullets": bl, **({"prov": ids} if ids else {})})
         else:
             _cut_note(s, [b.get("text", "") if isinstance(b, dict) else str(b) for b in bl])
-    tk = s.pop("takeaway", None)
+    tk, co = s.pop("takeaway", None), s.pop("callout", None)
+    for j, p in enumerate(parts):                          # a so-what the writer put inside a diagram's part: no part draws it
+        if isinstance(p, dict) and p.get("type") not in ("chart", "text", "callout") and p.get("takeaway"):
+            parts[j] = {k: v for k, v in p.items() if k != "takeaway"}
+            tk = tk or p["takeaway"]
+    say = lambda x: str((x.get("text") or x.get("lead") or "") if isinstance(x, dict) else x or "").strip()   # noqa: E731
+    if say(co) and say(tk):
+        _cut_note(s, [say(co)])
+    elif say(co):                                          # its so-what under the other name: the page shipped half empty
+        tk = dict(co, text=say(co)) if isinstance(co, dict) else {"text": say(co)}
     t = tk.get("text") if isinstance(tk, dict) else tk
     charts = sum(1 for p in parts if isinstance(p, dict) and p.get("type") == "chart")
     flow = len(parts) == 1 and isinstance(parts[0], dict) and parts[0].get("type") == "process" \
@@ -4649,6 +4658,29 @@ def part_whole(c: dict) -> dict | None:
                                                    "descriptors", "callout", "auto")}
     out.update({"kind": "doughnut", "categories": [k for k, _ in keep],
                 "series": [dict(series[0], values=[v for _, v in keep])], "unit": "%"})
+    return out
+
+
+_ON_SCALE = re.compile(r"^\s*([^\d\s+\-\u2212]{0,3})\s*([+\-\u2212]?\d+(?:[.,]\d+)?)\s*(\D{0,12})$")
+
+
+def scale_order(c: dict) -> dict:
+    """Categories that are points on one scale (+1\u00b0C, +2\u00b0C, +4\u00b0C; 2023, 2024, 2025) read from low to high. Sorted by the
+    bar's size they ran backwards: +4\u00b0C, +2\u00b0C, +1\u00b0C."""
+    cats, series = (c or {}).get("categories"), (c or {}).get("series")
+    if not isinstance(cats, list) or len(cats) < 3 or not isinstance(series, list) or c.get("kind") == "waterfall" or \
+            any(not isinstance(e, dict) or len(e.get("values") or []) != len(cats) for e in series):
+        return c
+    at = [_ON_SCALE.match(str(v)) for v in cats]
+    if not all(at) or len({(m.group(1), m.group(3).strip().lower()) for m in at}) != 1:
+        return c
+    n = [float(m.group(2).replace("\u2212", "-").replace(",", "")) for m in at]
+    if any(a <= b for a, b in zip(n, n[1:])):
+        return c                                           # only an exact backwards run: any other order was meant
+    out = dict(c, categories=cats[::-1], series=[dict(e, values=list(e["values"])[::-1]) for e in series])
+    for k in ("descriptors", "_colors"):
+        if isinstance(c.get(k), list) and len(c[k]) == len(cats):
+            out[k] = c[k][::-1]
     return out
 
 
