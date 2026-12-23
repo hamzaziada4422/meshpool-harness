@@ -197,7 +197,7 @@ def test_the_tool_is_told_in_short_until_a_message_is_about_a_picture(tmp_path):
 
     def told():
         return [t for t in a.tool_schemas() if t["function"]["name"] == "make_image"]
-    assert told() == [MI.SHORT] and set(MI.SHORT["function"]["parameters"]["properties"]) == {"prompt", "image"}
+    assert told() == [MI.SHORT] and len(core.json.dumps(MI.SHORT)) < 175      # 47 tokens: no more fits in a Chat call
     a.picture_on = True
     assert told() == [MI.SCHEMA]
 
