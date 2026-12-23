@@ -11,6 +11,7 @@ Session: https://claude.ai/code/session_01Pf4xaPWKHkrJKRX7FEi2Mv, branch `swarm/
 | MASTERS | waiting | |
 | O3 | waiting | |
 | DK11 | waiting | |
+| FILECHECK | waiting: after WORD and EXCEL | |
 
 ## Setup notes
 
@@ -23,4 +24,5 @@ Session: https://claude.ai/code/session_01Pf4xaPWKHkrJKRX7FEi2Mv, branch `swarm/
 
 ## Decisions
 
-None yet.
+- 20:35 FILECHECK is a new item from `../bar.md`: a finished Word file, PDF, workbook or deck is checked against the request (numbers, titles, what had to stay unchanged) by the app, whatever the model, and repaired or reported in one plain sentence. The lead's CORRECT owns `core.py`, so this item brings the check of the file itself and a small hook.
+- Later items also get `bar.md` in their task (`extra`), and their rows in `../parity.md` are filled in when they merge.

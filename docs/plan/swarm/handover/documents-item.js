@@ -14,7 +14,7 @@ const M = obj({ merged: bool, commit: str, tests_run: str, problem: str })
 const base = (it, lane) => `You are one agent of a swarm improving the meshpool desktop app. Nobody is watching and you must never ask a question: take the safest sensible choice and note it in your result.
 The brief is ${MAIN}/docs/plan/swarm/brief.md. Read section 2 (rules for every agent) and the parts about your item before anything else.
 
-Item ${it.id}, owner ${lane.owner}: ${it.task}
+Item ${it.id}, owner ${lane.owner}: ${it.task}${it.extra ? '\n' + it.extra : ''}
 
 Working rules on this machine:
 - Your worktree is ${S}/wt/${it.id} on branch swarm/${it.id}. If it is missing, run: SWARM_BASE=${BASE} ${S}/bin/item new ${it.id}. Work only there. Never edit, switch or commit in ${MAIN} itself, never touch another agent's worktree, never push (only the merge step's script pushes).
