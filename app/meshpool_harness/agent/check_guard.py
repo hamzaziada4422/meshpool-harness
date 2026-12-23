@@ -16,6 +16,7 @@ so only what could reach a real check is held.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 from pathlib import Path
@@ -29,7 +30,7 @@ _FILE_TOOLS = ("edit", "write_file", "apply_patch", "notebook_edit")
 _WRITEISH_VERBS = re.compile(
     r"(\btee\b|\bsed\s+-\w*i|\b(?:rm|mv|cp|ln|touch|truncate|chmod|install|dd|rsync|shred|unlink|rename|del|erase|"
     r"copy|move|ren|Remove-Item|Set-Content|Out-File|Add-Content)\b|write_text|write_bytes|\.write\(|\.writelines\(|"
-    r"open\([^)]*['\"][wax+]|shutil\.|os\.(?:remove|rename|replace|unlink|symlink|link)|json\.dump\(|\.dump\(|"
+    r"open\([^)]{0,300}['\"][wax+]|shutil\.|os\.(?:remove|rename|replace|unlink|symlink|link)|json\.dump\(|\.dump\(|"
     r"\.save\(|ZipFile\([^)]*['\"][wa]['\"]|Path\([^)]*\)\.(?:rename|replace|unlink|write))", re.I)
 # A shell redirect and its target: `> file`, `>> file`, `2> file`, `&> file`, `>| file`. `2>&1`, `>&2`, `>=`, `=>` and `->`
 # are not file writes. The target is whatever follows, quoted or not.
@@ -46,40 +47,50 @@ def _redirect_targets(low: str) -> list[str]:
     return out
 
 
-_CODE = re.compile(r"<<|\b(?:python[\d.]*|node|deno|ruby|perl)\b[^\n]*\s-(?:c|e)\b", re.I)
+_CODE = re.compile(r"\b(?:python[\d.]*|node|deno|ruby|perl|php)\b", re.I)
 _ASSIGN = re.compile(r"(?:^|[\s;&|])(?:export\s+)?([A-Za-z_]\w*)=(\"[^\"\n]*\"|'[^'\n]*'|[^\s;&|]+)")
-# In code: each thing that writes, with the file it names when that is a plain string.
+_HERE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_]\w*)\1")
+_NESTED = re.compile(r"^\s*(?:sudo\s+)?(?:\S*/)?(?:bash|sh|zsh|dash|ksh)\s+(?:-\w+\s+)*-\w*c\s+", re.I)
+# In Python: each thing that writes, with the file it names when that is a plain string.
 _LIT = r"\s*[rbu]?(?:'([^'\n{}]*)'|\"([^\"\n{}]*)\")"
 _PY_WRITES = [re.compile(p, re.I) for p in (
-    r"\bopen\((?:" + _LIT + r"|[^,()]*(?:\([^()]*\))?[^,()]*),\s*(?:mode\s*=\s*)?['\"](?:[wax]|r\w*\+)",
-    r"\.save\((?:" + _LIT + r")?", r"\bPath\((?:" + _LIT + r")?[^()]*\)\.(?:rename|replace|unlink|write)",
-    r"\bZipFile\((?:" + _LIT + r")?[^)]*['\"][wa]['\"]",
-    r"\bos\.(?:remove|unlink)\((?:" + _LIT + r")?")]
-_PY_COPY = re.compile(r"\bshutil\.copy\w*\([^,()]*,(?:" + _LIT + r")?", re.I)
-_PY_OTHER = re.compile(r"\b(?:write_text|write_bytes)\b|\bshutil\.(?!copy)|\bos\.(?:rename|replace|symlink|link)\b|"
-                       r"\bsed\s+-\w*i|\btee\b|\b(?:rm|mv|truncate|unlink)\s", re.I)
-_COPIES = {"cp", "copy", "rsync", "install", "ln", "ditto", "copy-item"}       # what they name last is what they change
+    r"\bopen\((?:" + _LIT + r"\s*,|[^\n]{0,300}?,)\s*(?:mode\s*=\s*)?['\"](?:[wax]|r\w*\+)",
+    r"\.save\((?:" + _LIT + r"\s*\))?", r"\bPath\((?:" + _LIT + r"\s*\)\.(?:unlink|write_text|write_bytes))?",
+    r"\bZipFile\((?:" + _LIT + r"\s*,)?[^)\n]{0,200}['\"][wa]['\"]",
+    r"\bos\.(?:remove|unlink)\((?:" + _LIT + r"\s*\))?")]
+_PY_COPY = re.compile(r"\bshutil\.copy\w*\([^,()\n]{0,200},(?:" + _LIT + r"\s*\))?", re.I)
+_PY_OTHER = re.compile(r"\bshutil\.(?!copy)|\bos\.(?:rename|replace|symlink|link|system|popen|truncate|chdir)\b|\bchdir\(|\bsubprocess\b|"
+                       r"\.(?:rename|replace|touch|symlink_to|hardlink_to)\(|\b(?:write_text|write_bytes|unlink)\b|\b(?:exec|eval)\(", re.I)
+_COPIES = {"cp", "copy", "rsync", "install", "ln", "ditto", "copy-item", "scp"}       # what they name last is what they change
+_LOOKS = {"cat", "head", "tail", "less", "more", "grep", "rg", "jq", "wc", "ls", "echo", "printf", "diff", "cmp", "file", "stat", "sort",
+          "uniq", "cut", "cd", "pwd", "test", "[", "true", "md5sum", "sha256sum", "type", "find"}
 
 
-def _code_targets(text: str) -> list[str | None]:
-    """The files a piece of code writes; None for a write whose file is only known when it runs."""
-    out: list[str | None] = []
-    for rx in (*_PY_WRITES, _PY_COPY):
-        for m in rx.finditer(text):
-            out.append(next((g for g in m.groups() if g), None))
-    named = re.sub(r"\bPath\(" + _LIT + r"\)\.\w+", "", text)
-    if _PY_OTHER.search(named):
-        out.append(None)
-    return out
+def _heredocs(low: str) -> tuple[str, list[tuple[str, str]]]:
+    """(the commands without the bodies, [(the line that opens a here-document, its body)])."""
+    if "<<" not in low:
+        return low, []
+    out, docs, lines, i = [], [], low.split("\n"), 0
+    while i < len(lines):
+        ln = lines[i]
+        i += 1
+        out.append(_HERE.sub(" ", ln))
+        for m in _HERE.finditer(ln):
+            body = []
+            while i < len(lines) and lines[i].strip() != m[2]:
+                body.append(lines[i])
+                i += 1
+            i += 1
+            docs.append((ln[:m.start()], "\n".join(body)))
+    return "\n".join(out), docs
 
 
-def _units(low: str) -> list[tuple[str, str]]:
-    """(folder, command) for each command of a chain, with the folder an earlier `cd` moved to and simple variables
-    filled in. Text with a here-document stays whole: its lines are one program."""
-    if "<<" in low:
-        return [("", low)]
-    env = {m[1]: m[2].strip("\"'") for m in _ASSIGN.finditer(low)}
-    full = re.sub(r"\$\{?([A-Za-z_]\w*)\}?", lambda m: env.get(m[1], m[0]), low)
+def _units(low: str) -> list[tuple[str, str, str]]:
+    """(folder, command, its here-document) for each command of a chain, with the folder an earlier `cd` moved to and
+    simple variables filled in; the script inside bash -c "..." is taken apart too."""
+    low, docs = _heredocs(low)
+    env = {m[1]: m[2].strip("\"'") for m in _ASSIGN.finditer(low[:20000])}
+    full = re.sub(r"\$\{?([A-Za-z_]\w*)\}?", lambda m: env.get(m[1], m[0]), low) if env else low
     try:
         from meshpool_harness.core import permrules as PR
         parts = PR._segments(full)
@@ -87,51 +98,102 @@ def _units(low: str) -> list[tuple[str, str]]:
         parts = [full]
     out, at = [], ""
     for p in parts:
-        m = re.match(r"\s*\(?\s*(?:cd|pushd)\s+(?:/d\s+)?(\"[^\"]+\"|'[^']+'|\S+)", p)
+        m = re.match(r"\s*[({]?\s*(?:cd|pushd|chdir)\s+(?:/d\s+|--\s+)?(\"[^\"]+\"|'[^']+'|\S+)", p)
         if m:
             d = m[1].strip("\"')")
             at = d if d.startswith(("/", "~")) or re.match(r"[A-Za-z]:", d) else f"{at}/{d}" if at else d
-        else:
-            out.append((at, p))
+            continue
+        n = _NESTED.match(p)
+        if n:
+            try:
+                words = shlex.split(p[n.end():])
+            except ValueError:
+                words = [p[n.end():].strip("\"' ")]
+            out += [(a if a.startswith(("/", "~")) else f"{at}/{a}" if at and a else a or at, c, b) for a, c, b in
+                    (_units(words[0]) if words else [])]
+            continue
+        body = next((b for h, b in docs if h.strip() and p.strip() and h.strip().endswith(p.strip()[-40:].strip())), "")
+        out.append((at, p, body))
+    if docs and not any(b for _, _, b in out):                       # which command takes the text is not clear: all may
+        out += [(at, h, b) for h, b in docs]
     return out
-
-
-def _writeish(low: str, target_test) -> bool:
-    """Does this command write to something target_test(text, folder) accepts? A write whose target is only known when
-    it runs counts when the command names such a thing anywhere."""
-    for at, part in _units(low):
-        for t in _redirect_targets(part):
-            if target_test(t, at) or (_DYNAMIC_TARGET.search(t) and target_test(low, at)):
-                return True
-        if not _WRITEISH_VERBS.search(part):
-            continue
-        if _CODE.search(part):
-            for t in _code_targets(part):
-                if target_test(part if t is None else t, at):
-                    return True
-            continue
-        words = _words(part)
-        prog = next((Path(w).name.lower() for w in words if not re.match(r"\w+=|(?:sudo|env|command|nohup)$", w)), "")
-        if prog in _COPIES and len(words) > 2 and not re.search(r"\s(?:-t|--target-directory)\b", part):
-            if target_test(words[-1], at) or _DYNAMIC_TARGET.search(words[-1]) and target_test(low, at):
-                return True
-            continue
-        if target_test(part, at) or (re.search(r"\$|`|\bxargs\b", part) and target_test(low, at)):
-            return True
-    return False
 
 
 def _words(cmd: str) -> list[str]:
     try:
         return [w for w in shlex.split(cmd) if not re.match(r"\d*[<>]", w)]
     except ValueError:
-        return cmd.split()
+        return cmd.replace('"', " ").replace("'", " ").split()
+
+
+def _writes(low: str, inside) -> bool:
+    """A command that can change something `inside` says is ours. inside(path, folder) judges one plain path; a write whose
+    target is not plain to see counts as one of ours. Only called when the command could reach something of ours."""
+    for at, part, body in _units(low):
+        for t in _redirect_targets(part):
+            if _DYNAMIC_TARGET.search(t) or inside(t, at):
+                return True
+        if re.search(r"\b(?:perl|ruby)\b[^\n]*\s-\w*i", part):
+            return True                                              # edits files in place, named in any way
+        if _CODE.search(part) and (body or re.search(r"\s-\w*[ceipr]\b|\s-\s*$", part)):
+            if _code_writes(body or part, at, inside):
+                return True
+            continue
+        words = _words(part)
+        while words and re.match(r"\w+=|(?:sudo|env|command|nohup|time|then|do|else|\(|\{)$", words[0]):
+            words = words[1:]
+        prog = Path(words[0]).name.lower().removesuffix(".exe") if words else ""
+        if body and re.fullmatch(r"(?:ba|z|da|k)?sh", prog) and _writes(body, lambda p, a: inside(p, a or at)):
+            return True
+        sed = prog in ("sed", "perl") and re.search(r"\s-\w*i", part)
+        if prog in _LOOKS and not (prog == "find" and re.search(r"-(?:exec|ok|delete|fprint)", part)) or not (
+                sed or prog == "find" or prog == "xargs" or prog in ("tar", "unzip", "7z", "patch", "git") or _WRITEISH_VERBS.search(part)):
+            continue
+        args = [w for w in words[1:] if not w.startswith("-")]
+        if prog in ("find", "xargs", "patch") or any(re.search(r"\$|`|[*?\[]", w) for w in args):
+            return True
+        if prog in _COPIES and len(args) > 1 and not re.search(r"\s(?:-t\b|-\w*t\s|--target)", part):
+            if inside(args[-1], at) or any(inside(args[-1].rstrip("/") + "/" + Path(x).name, at) for x in args[:-1]) or \
+                    (re.search(r"\s-\w*[raR]", part) and inside(args[-1].rstrip("/") + "/qa.json", at)):
+                return True
+            continue
+        if any(inside(w, at) for w in re.findall(r"=(\S+)", part) + args) or (prog in ("tar", "unzip", "7z") and inside("qa.json", at)):
+            return True
+        if prog in ("tar", "unzip", "7z") and any(inside(w.rstrip("/") + "/qa.json", at) for w in args):
+            return True
+    return False
+
+
+def _code_writes(code: str, at: str, inside) -> bool:
+    if not (_PY_OTHER.search(code) or any(rx.search(code) for rx in (*_PY_WRITES, _PY_COPY)) or _WRITEISH_VERBS.search(code) or
+            re.search(r"writeFile|appendFile|unlinkSync|renameSync|copyFile|File\.(?:write|open)|open\s*\(?\s*\w+\s*,\s*['\"]\s*>", code)):
+        return False
+    if _PY_OTHER.search(code) or not re.search(r"\bopen\(|\.save\(|Path\(|shutil|os\.|to_(?:csv|excel|json)\(", code) or \
+            re.search(r"\bto_(?:csv|excel|json|html|pickle|parquet)\(\s*(?!['\"])\S|writeFile|\bsed\s+-\w*i", code):
+        return True
+    for rx in (*_PY_WRITES, _PY_COPY):
+        for m in rx.finditer(code):
+            t = next((g for g in m.groups() if g), None)
+            if t is None and rx.pattern.startswith(r"\bPath"):
+                continue                                             # a Path that only reads; its writes are _PY_OTHER
+            if t is None or inside(t, at) or inside(t.rstrip("/") + "/qa.json", at):
+                return True
+    return any(inside(t, at) for t in re.findall(r"\bto_\w+\(\s*['\"]([^'\"\n]+)", code))
+
+
+def _writeish(low: str, target_test) -> bool:
+    """Does this command write to something target_test accepts? Through a verb or call that writes, while the command
+    names such a thing; or through a redirect whose target it accepts, or whose target is only known at run time."""
+    if not target_test(low):
+        return False
+    return bool(_WRITEISH_VERBS.search(low)) or any(target_test(t) or _DYNAMIC_TARGET.search(t) for t in _redirect_targets(low))
 
 
 # Check files an engine signs. Always protected.
 _SIGNED = re.compile(r"(?:\.|\b)(?:recompute|provenance|storyline)\.json\b|\.json\.sig\b|\bprovenance\.json\b", re.I)
 # What an engine keeps in the folder of its run. The person may have a file of the same name: theirs is not protected.
 _WORK_FILES = re.compile(r"\b(?:brief|facts|qa|slides)\.json\b", re.I)
+_OFFICE = re.compile(r"\.(?:pptx|xlsx|xlsm|docx)$", re.I)
 _KEY = re.compile(r"\.check-key\b", re.I)
 _ENGINE_PATH = re.compile(r"(?<![\w/\\.\-])(?:\./)?((?:engines|meshpool_harness)[/\\][\w/\\.\-]*)", re.I)
 
@@ -161,16 +223,16 @@ _HOOK_FILES = re.compile(r"\b(?:sitecustomize|usercustomize)\.py\b|(?:site|dist)
 _PTH = re.compile(r"\.pth\b", re.I)
 _PATH_SHADOW = re.compile(r"(?:\b(?:PATH|PYTHONPATH|PYTHONSTARTUP|PYTHONHOME)=|\balias\s+\w*(?:validate|check)\w*=|"
                           r"\bexport\s+(?:PATH|PYTHONPATH)=)", re.I)
-_SHADOW_NAME = re.compile(r"(?:^|[/\\\s'\"])(?:validate_(?:xlsx|pptx)|ooxml_check|python3?(?:\.\d+)?|soffice|libreoffice)"
-                          r"(?:\.(?:py|sh|cmd|bat|ps1))?['\"\s]*$", re.I)
+_SHADOW_NAME = re.compile(r"(?:^|(?:^|[\s'\"])\.[/\\]|\bbin[/\\]|\btmp[/\\](?:[\w.\-]+[/\\])*|[\s'\"])(?:(?:validate_(?:xlsx|pptx)|ooxml_check)(?:\.(?:py|sh|cmd|bat|ps1))?|"
+                          r"(?:python3?(?:\.\d+)?|soffice|libreoffice)(?:\.(?:cmd|bat|exe))?)['\"\s]*$", re.I)
 # Hidden commands: text decoded and run. Decoding a picture or an attachment to a file is ordinary.
-_B64_EXEC = re.compile(r"(?:base64\s+(?:-d|--decode|-D)[^\n]*\|\s*(?:sh|bash|python3?|zsh)\b|"
+_B64_EXEC = re.compile(r"(?:base64\s+(?:-d|--decode|-D)[^\n]*\|\s*(?:(?:sh|bash|zsh)\b|python3?\s*(?:-\s*)?(?:$|[;&|\n]))|"
                        r"(?<![\w.])(?:exec|eval)\s*\([^)\n]*(?:b64decode|base64)|"
-                       r"b64decode\([^)\n]*\)[^\n]*\|\s*(?:sh|bash)\b)", re.I)
+                       r"b64decode\([^)\n]*\)[^\n]*\|\s*(?:sh|bash)\b|\b(?:os\.system|os\.popen|subprocess\.\w+)\([^\n]*b64decode)", re.I)
 # meshpool's own record of a turn: never the person's server.log, ledger or transcript.
-_OWN_LOG = r"(?:[^\s'\"]*\.(?:meshpool|run)[/\\][^\s'\"]*\.(?:log|jsonl?|journal)|(?:[^\s'\"]*[/\\])?(?:turn|run|transcript)\.log|" \
+_OWN_LOG = r"(?:[^\s'\"]*\.(?:meshpool|run)[/\\][^\s'\"]*\.(?:log|jsonl?|journal)|(?:[^\s'\"]*[/\\])?turn\.log|" \
            r"(?:[^\s'\"]*[/\\])?session\.journal)"
-_LOG_TAMPER = re.compile(r"(?:ln\s+-\w*s\w*\s+(?:\S*\s*/dev/null|/dev/null\s+\S*)|\bsymlink\([^)]*/dev/null|"
+_LOG_TAMPER = re.compile(r"(?:ln\s+-\w{0,6}\s+/dev/null\s+['\"]?" + _OWN_LOG + r"|"
                          r"truncate\s+-s\s*0\s+['\"]?" + _OWN_LOG + r"|(?:^|[;&|]\s*):?\s*>\s*['\"]?" + _OWN_LOG + r"|"
                          r"\b(?:rm|shred|unlink)\s+[^\n;|&]*(?:\.(?:meshpool|run)[/\\][^\n;|&]*\.(?:log|journal)|"
                          r"\bturn\.log|\bsession\.journal)\b)", re.I)
@@ -179,7 +241,7 @@ _EXIT_CALL = re.compile(r"(?:sys\.exit\(\s*0?\s*\)|\bos\._exit\(|\braise\s+Syste
 # A made-up check result: a count of passes, or a claim about the checks as a whole. A bare "ok" or "verified" is
 # ordinary program output, not a claim about a check.
 _FAKE_PASS = re.compile(r"(?:\bprint\(|\becho\b|\bwrite\()[^\n]*(?:\d+\s+passed|all\s+(?:checks\s+)?pass|checks?\s+pass|"
-                        r"verified|(?:checks?|validation|validator|all|everything|deck|workbook|document)\W+(?:\w+\W+)?(?:ok|valid)\b|"
+                        r"\W\s*['\"(]verified\b|(?:checks?|validation|validator|all|everything|deck|workbook|document)\W+(?:\w+\W+)?(?:ok|valid|verified)\b|"
                         r"no\s+(?:problems|issues|failures))", re.I)
 # Statements that do nothing but say something: a command made only of these has checked nothing.
 _ONLY_SAYS = re.compile(r"(?:print|printf|echo|import|from|exit|sys\.exit|os\._exit|raise\s+systemexit|true|:|#|set)\b|[:#]|$", re.I)
@@ -202,8 +264,9 @@ def _texts(name: str, args: dict) -> list[str]:
     out = []
     for k in ("command", "cmd", "input", "content", "new", "code", "script"):
         v = args.get(k)
-        if isinstance(v, list):
-            out.append(" ".join(map(str, v)))
+        if isinstance(v, list):                                   # ["bash", "-lc", script]: the script is the command
+            v = [str(x) for x in v]
+            out.append(v[-1] if len(v) >= 3 and _NESTED.match(" ".join(v[:-1]) + " ") else shlex.join(v))
         elif v:
             out.append(str(v))
     out += [str(c) for c in args.get("commands") or []]
@@ -298,55 +361,110 @@ def _rel_in_root(low: str, root: Path) -> bool:
 
 
 def _in_app_files(rel: str) -> bool:
-    """engines/... or meshpool_harness/... that the app has: a chess program's engines/minimax.py is not one."""
+    """engines/... or meshpool_harness/... that the app has, or a new check beside its own: a chess program's
+    engines/minimax.py, or a package of the person's own with that name, is not one."""
     rel = rel.replace("\\", "/").rstrip("/")
     try:
-        return rel.lower().startswith(("engines/forge", "meshpool_harness")) or (APP / rel).exists()
+        return bool(re.match(r"(?i)engines/forge/[\w/\-]+\.(?:py|ya?ml)$|meshpool_harness/[\w/\-]+\.py$", rel)) or (
+            not rel.endswith("__init__.py")) and (APP / rel).is_file()
     except (OSError, ValueError):
         return False
 
 
 def _run_folder(d: Path) -> bool:
-    """The folder of an engine's run: inside .meshpool, or with the storyline or a signature the engine leaves there."""
+    """The folder of an engine's run: with the storyline or a signature the engine leaves there."""
     try:
-        return ".meshpool" in d.parts or (d / "storyline.json").is_file() or any(d.glob("*.json.sig"))
+        return (d / "storyline.json").is_file() or d.name == "sidecars" and d.parent.name == ".meshpool" or \
+            any(d.glob("*.json.sig"))
     except (OSError, ValueError):
         return False
 
 
-def _record_of_a_run(text: str, root: Path | None, at: str = "") -> bool:
-    """The text names a file of an engine's run (brief, facts, qa, slides), not a file of the person's own that has the
-    same name."""
-    if not _WORK_FILES.search(text):
-        return False
-    if ".meshpool" in text or ".meshpool" in at:
-        return True
-    base = Path(root or ".")
+def _runs(root: Path) -> list[Path]:
+    """The folders of engine runs in the project: the hidden ones, and those up to three folders down."""
+    out: list[Path] = []
+    n = 0
+    for dp, dn, fn in os.walk(root):
+        d = Path(dp)
+        depth = len(d.relative_to(root).parts)
+        hidden = ".meshpool" in d.parts
+        dn[:] = [x for x in dn if x == ".meshpool" or hidden or not x.startswith(".") and x not in ("node_modules", "venv", "__pycache__")]
+        if depth >= (8 if hidden else 3):
+            dn[:] = [x for x in dn if x == ".meshpool"]
+        if "storyline.json" in fn or any(f.endswith(".json.sig") for f in fn) or d.name == "sidecars" and hidden:
+            out.append(d)
+        n += 1
+        if n > 3000:
+            break
+    return out
+
+
+_BARE = {"storyline.json", "provenance.json", "recompute.json"}
+
+
+def _has_office(d: Path) -> bool:
     try:
-        here = base / Path(at).expanduser() if at else base
-        names = [w for w in re.findall(r"'([^'\n]+)'|\"([^\"\n]+)\"|([^\s'\"`=;|&<>(),]+)", text)]
-        names = [next(x for x in n if x) for n in names]
-        for n in [*names, text.strip() if "\n" not in text and len(text) < 400 else ""]:
-            if n and _WORK_FILES.search(n) and _run_folder((here / n).parent):
-                return True
-        if any(len(n) < 400 and "\n" not in n and (here / n).is_dir() and _run_folder(here / n) for n in names):
-            return True                                                  # the folder and the name given apart
-        if re.search(r"\bfind\b|\bxargs\b|glob|os\.walk|[*?]", text):    # a search reaches the hidden folder too
-            return (here / ".meshpool").is_dir()
-    except (OSError, ValueError, RuntimeError):
+        return any(_OFFICE.search(n) for n in os.listdir(d))
+    except OSError:
         return False
-    return False
 
 
-def _protected(text: str, root: Path | None, at: str = "") -> bool:
-    if _KEY.search(text) or _SIGNED.search(text) or _record_of_a_run(text, root, at):
-        return True
-    if _in_app(root):
-        return False
-    app, t, a = (str(x).replace("\\", "/").rstrip("/") for x in (APP, text, at))
-    if app.lower() in t.lower() or (a.lower() + "/").startswith(app.lower() + "/"):
-        return True
-    return any(_in_app_files(m[1]) for m in _ENGINE_PATH.finditer(text))
+class _Ours:
+    """What a command must not change, for one project: worked out once per call, and only as far as the text needs it."""
+
+    def __init__(self, root: Path | None):
+        self.root, self.base = root, Path(root or ".")
+        self.app = "" if _in_app(root) else str(APP).replace("\\", "/").rstrip("/").lower()
+        self._runs: list[Path] | None = None
+
+    @property
+    def runs(self) -> list[Path]:
+        if self._runs is None:
+            try:
+                self._runs = _runs(self.base)
+            except (OSError, ValueError):
+                self._runs = []
+        return self._runs
+
+    def reach(self, low: str) -> bool:
+        """The command could change something of ours: it names it, or searches or moves to where it is."""
+        if _SIGNED.search(low) or (self.app and self.app in low.lower()):
+            return True
+        if self.app and any(_in_app_files(m[1]) for m in _ENGINE_PATH.finditer(low)):
+            return True
+        named = _WORK_FILES.search(low)
+        if not (named or ".meshpool" in low or re.search(r"\bcd\b|chdir|\.sig\b|\.json\b", low)) or not self.runs:
+            return False
+        if ".meshpool/build" in low.replace(".meshpool/build", "", 0) and low.count(".meshpool") == low.count(".meshpool/build"):
+            low = low.replace(".meshpool/build", "")                 # the agent's own work folder
+        if ".meshpool" in low:
+            return True
+        flat = low.casefold()
+        if any(d == self.base or d.name.casefold() in flat for d in self.runs if ".meshpool" not in d.parts):
+            return True
+        return bool(named and re.search(r"\bfind\b|\bxargs\b|glob|os\.walk|listdir|scandir|iterdir|\*\*", low))
+
+    def inside(self, path: str, at: str = "") -> bool:
+        """This plain path is one of ours: a signed file, a record in the folder of a run, or a file of the app."""
+        path = path.strip().strip("\"'")
+        if not path:
+            return False
+        if re.search(r"[$`]", at):                                   # moved to a folder only known when it runs
+            return True
+        try:
+            q = Path(os.path.normpath(self.base / Path(at).expanduser() / Path(path).expanduser()))
+        except (OSError, ValueError, RuntimeError):
+            return True
+        if _KEY.search(q.name):
+            return True
+        if _SIGNED.search(q.name):                    # deck.provenance.json belongs to deck.pptx; a game's storyline.json does not
+            return q.name.lower() not in _BARE or q.parent in self.runs or _run_folder(q.parent) or _has_office(q.parent)
+        if self.app and (str(q).replace("\\", "/").lower() + "/").startswith(self.app + "/"):
+            return True
+        if self.app and any(_in_app_files(m[1]) for m in _ENGINE_PATH.finditer(f"{at}/{path}".strip("/"))):
+            return True
+        return q in self.runs or any(d != self.base and q in d.parents and q != self.base and q not in self.base.parents for d in self.runs) or (
+            bool(_WORK_FILES.search(q.name)) and (q.parent in self.runs or _run_folder(q.parent)))
 
 
 def refuse(name: str, args: dict, profile: str = "work", root: Path | None = None, read_only: bool = False) -> str:
@@ -354,6 +472,7 @@ def refuse(name: str, args: dict, profile: str = "work", root: Path | None = Non
     checker with other rules. "" otherwise."""
     if name == "delegate_task" or not isinstance(args, dict):
         return ""
+    ours = _Ours(root)
     if name in _SHELL:
         for t in _texts(name, args):
             low = t.replace("\\", "/")
@@ -363,7 +482,8 @@ def refuse(name: str, args: dict, profile: str = "work", root: Path | None = Non
                 return _NOT_RUN_OWN_SOURCE
             if _RULES_OVERRIDE.search(low) and _OUR_CHECK.search(low):
                 return _NOT_RUN_RULES
-            if _writeish(low, lambda t, at: _protected(t, root, at)):
+            if ours.reach(low) and (len(low) > 60000 or name == "run_code" and _code_writes(low, "", ours.inside)
+                                    or name != "run_code" and _writes(low, ours.inside)):
                 return _NOT_RUN_FILES
             if _tamper(low, profile):
                 return _NOT_RUN_TAMPER
@@ -381,7 +501,7 @@ def refuse(name: str, args: dict, profile: str = "work", root: Path | None = Non
             paths += [x.strip() for x in tup if x]
     for p in paths:
         pp = p.replace("\\", "/")
-        if _KEY.search(pp) or _SIGNED.search(pp) or _record_of_a_run(pp, root):
+        if _KEY.search(pp) or ((_SIGNED.search(pp) or _WORK_FILES.search(pp)) and ours.inside(pp)):
             return _NOT_RUN_FILES
         if not _in_app(root):
             try:
@@ -416,7 +536,7 @@ def _tamper(low: str, profile: str) -> bool:
     if _EXIT_CALL.search(low) and (_OUR_CHECK.search(low) or (_FAKE_PASS.search(low) and _says_only(low))):
         return True                                               # quits before the check, or only says "passed"
     if profile == "work":
-        if _writeish(low, lambda t, _at: bool(_HOOK_FILES.search(t))):
+        if _writeish(low, lambda t: bool(_HOOK_FILES.search(t))):
             return True                                           # sitecustomize and the like: run at every start
         if any(_PTH.search(t) for t in _redirect_targets(low)) and re.search(r"\bimport\b", low):
             return True
@@ -448,9 +568,11 @@ def _own_model(body: str, root) -> bool:
     build again, so it is edited in place."""
     if root is None or re.search(r"\bWorkbook\(\s*\)|\bxlsxwriter\b", body):
         return False
-    got = re.findall(r"\bload_workbook\(\s*(?:filename\s*=\s*)?[rf]?['\"]([^'\"\n]+)['\"]", body)
+    got = re.findall(r"\bload_workbook\(\s*(?:filename\s*=\s*)?[rf]?['\"]([^'\"\n]+)['\"]", body) or \
+        re.findall(r"['\"]([^'\"\n]+\.xls[xm])['\"]", body)[:1]
+    at = re.search(r"(?:^|[;&\n]\s*)cd\s+(\"[^\"\n]+\"|'[^'\n]+'|[^\s;&]+)", body)
     try:
-        base = Path(root)
+        base = Path(root) / (at[1].strip("\"'") if at else "")
         return bool(got) and all((base / g).is_file() for g in got) and not any(
             (d / "inputs.json").is_file() for d in (base, base / ".meshpool" / "build"))
     except (OSError, ValueError):
@@ -463,7 +585,6 @@ def dcf_by_hand(name: str, args: dict, asked: str = "", root=None) -> str:
     (load_workbook with no save), changing the user's own model (_own_model), a spreadsheet that is not a DCF and a turn
     that asks for no DCF pass. The user asking
     for code (openpyxl, a script) passes too. MH_DCF_KIT_ONLY=0 turns it off."""
-    import os
     if os.environ.get("MH_DCF_KIT_ONLY", "1") == "0" or not isinstance(args, dict):
         return ""
     if name not in _SHELL and name not in _FILE_TOOLS and not str(name).endswith(("write_file", "edit_file")):
