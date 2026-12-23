@@ -975,7 +975,7 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/strings/(en|ar)\.json", u.path)
         if m:
             return self._send(200, (HERE / "strings" / f"{m.group(1)}.json").read_bytes(), "application/json; charset=utf-8", {"Cache-Control": "no-store"})
-        m = re.fullmatch(r"/ui/(app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|preview\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|goal\.js|home\.js|worktree\.js)", u.path)
+        m = re.fullmatch(r"/ui/(app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|review\.js|settings\.js|preview\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|goal\.js|home\.js|worktree\.js)", u.path)
         if m:
             ctype = "text/javascript; charset=utf-8" if m.group(1).endswith(".js") else "text/css; charset=utf-8"
             return self._send(200, (HERE / m.group(1)).read_bytes(), ctype)
@@ -1321,6 +1321,12 @@ class Handler(BaseHTTPRequestHandler):
                 s_ = A.get(m.group(1))
                 turn = int(q["turn"]) if q.get("turn") else None
                 return self._send(200, s_.cp.diff(turn) if s_.cp else {"files": [], "patch": "", "note": ""})
+            m = re.fullmatch(r"/api/agent/([\w-]+)/changes", u.path)   # the same in the words of each file (review_edits)
+            if m:
+                s_ = A.get(m.group(1))
+                from meshpool_harness import review_edits as RE
+                return self._send(200, RE.review(s_.cp, int(q["turn"]) if q.get("turn") else None) if s_.cp
+                                  else {"files": [], "note": ""})
             m = re.fullmatch(r"/api/agent/([\w-]+)", u.path)
             if m:
                 since = int(parse_qs(u.query).get("since", ["0"])[0])
@@ -1953,7 +1959,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not hasattr(s_.agent, "side_question"):
                     raise ValueError("Side questions work with meshpool's own agents.")
                 return self._send(200, {"answer": s_.agent.side_question(str(self._json().get("question") or ""))})
-            m = re.fullmatch(r"/api/agent/([\w-]+)/(model|plan|goal|revert|route|harness|style|effort|internet)", u.path)
+            m = re.fullmatch(r"/api/agent/([\w-]+)/(model|plan|goal|revert|undo_plan|put_back|route|harness|style|effort|internet)", u.path)
             if m:
                 return self._send(200, A.session_action(m.group(1), m.group(2), self._json()))
             m = re.fullmatch(r"/api/agent/([\w-]+)/(rewind|fork)", u.path)     # back to a message / a new chat from it
@@ -1975,7 +1981,7 @@ class Handler(BaseHTTPRequestHandler):
                 s, b = A.get(m.group(1)), self._json()
                 s.reply(b.get("question_id", ""), b.get("answers"))
                 return self._send(200, s.view(int(b.get("since", 10**9))))
-            m = re.fullmatch(r"/api/agent/([\w-]+)/(send|stop|answer|mode|compact|grade|take_back|retry|probe)", u.path)
+            m = re.fullmatch(r"/api/agent/([\w-]+)/(send|stop|answer|mode|compact|grade|take_back|retry|probe|run_log)", u.path)
             if m:
                 return self._send(200, A.session_action(m.group(1), m.group(2), self._json()))
         except MissingField as e:                 # the request lacks a field: say which, as a bad request

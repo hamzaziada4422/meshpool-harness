@@ -364,3 +364,28 @@ def test_a_file_the_running_reply_is_working_on_waits(chat):
         assert RE().put_back(chat.cp, n, "Budget.xlsx")["put_back"] == ["Budget.xlsx"]
     chat.cp.end_turn()
     assert [c["path"] for c in chat.cp.turns()[-1]["changed"]] == ["shop.py"]          # not the person's own put back
+
+
+# ---- what the app does with it ---------------------------------------------------------------------------------------------
+def test_the_page_can_load_every_script_it_names():
+    """review.js was in index.html and not in the server's list of files it hands out: the button did nothing."""
+    import re
+    ui = R.REPO / "app" / "meshpool_harness" / "ui"
+    server = (ui / "server.py").read_text(encoding="utf-8")
+    known = re.search(r'fullmatch\(r"(/ui/\(app[^"]+)"', server).group(1)
+    named = re.findall(r'"(/ui/[\w.]+\.(?:js|css))\?', (ui / "index.html").read_text(encoding="utf-8"))
+    assert len(named) > 15 and not [n for n in named if n != "/ui/i18n.js" and not re.fullmatch(known, n)]
+
+
+def test_the_agent_is_told_what_went_back_in_a_few_words():
+    from meshpool_harness.ui.agent_api import put_back_note
+    note = put_back_note({"3 Budget.xlsx": {"1-a": 'Prices B2 is "10" again, not "11"'}, "4 notes.md": {"all": "again: "}})
+    assert 'put back these: Budget.xlsx (Prices B2 is "10" again, not "11").' in note and "your version again of: notes.md." in note
+
+
+def test_a_new_file_that_was_put_back_still_counts_as_a_change_of_the_reply(chat):
+    from meshpool_harness.ui.workbench import own_changes
+    n = chat.turn(lambda: (chat.d / "notes.md").write_text("hi\n"))
+    RE().put_back(chat.cp, n)
+    assert not (chat.d / "notes.md").exists()
+    assert own_changes(chat.cp.turns(), chat.d)[-1]["changed"][0]["back"] is True

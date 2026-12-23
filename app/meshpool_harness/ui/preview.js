@@ -620,6 +620,7 @@ function pvTurnCards(cur, foot, turn) {
   (cur.tpaths || []).forEach(add);
   const t = (cur.view?.turns || []).find(x => x.n === (turn ?? cur.turn));
   for (const c of t?.changed || []) if (c.status !== "deleted") add(c.path);
+  for (const p of rvGone()) seen.delete(p);                  // made by a reply and put back by the person (review.js)
   // Always the same order, live and after a reload: the document first, then pages and data, then pictures, each by name.
   const rank = p => /\.(pptx?|docx?|xlsx?|pdf)$/i.test(p) ? 0 : /\.(png|jpe?g|gif|webp|svg)$/i.test(p) ? 2 : 1;
   const inOrder = [...seen].sort((a, z) => rank(a) - rank(z) || a.localeCompare(z, undefined, {numeric: true}));

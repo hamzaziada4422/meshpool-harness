@@ -300,6 +300,26 @@ def undo_note(r: dict, replies: int = 1, files: bool = True) -> str:
     return " ".join(out)
 
 
+def put_back_note(rec: dict) -> str:
+    """What the user put back in the files, for the model, with their next message: {"3 Budget.xlsx": {id: words}}."""
+    files: dict = {}
+    for key, facts in rec.items():
+        files.setdefault(key.partition(" ")[2], []).extend(facts.values())
+    back, again = [], []
+    for p, words in list(files.items())[:12]:
+        for box, mine in ((back, [w for w in words if not w.startswith("again: ")]), (again, [w[7:] for w in words if w.startswith("again: ")])):
+            if mine:
+                said = "; ".join(w for w in mine[:12] if w) + (f"; and {len(mine) - 12} more" if len(mine) > 12 else "")
+                box.append(p + (f" ({said})" if said else ""))
+    out = []
+    if back:
+        out.append("The user looked at your changes and put back these: " + ", ".join(back) + ". The files are that way "
+                   "now. Do not make those changes again unless they ask, and read a file again before you edit it.")
+    if again:
+        out.append("The user took your version again of: " + ", ".join(again) + ".")
+    return " ".join(out)
+
+
 def undo_message(r: dict) -> tuple[str, str]:
     """(the line the chat shows after Undo, the details behind it). The line names the files Undo restored or removed
     and every changed file it could not put back; the folder holding copies of what Undo replaced is only in the
@@ -2882,6 +2902,13 @@ class Session:
                         commits.append(lambda: write_meta(self.id, undo_note=""))
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "ui.agent_api.Session._start_turn.go")
+                try:                                    # changes the user put back since the last message (put_back)
+                    pb = read_meta(self.id).get("put_back")
+                    if pb:
+                        body += "\n\n\u200b" + put_back_note(pb)
+                        commits.append(lambda: write_meta(self.id, put_back={}))
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 try:                                    # facts the user left out of this chat after its start
                     if not self.ctx_pending:
                         m1 = read_meta(self.id)
@@ -4277,11 +4304,39 @@ class Session:
                 OUT.mark(self.id, "undo", n)
         except Exception as _e:
             swallowed(_e, "ui.agent_api.Session._revert")
+        if pb := read_meta(self.id).get("put_back"):     # a single put back in a reply that is gone now: nothing to tell
+            write_meta(self.id, put_back={k: v for k, v in pb.items() if int(k.partition(" ")[0]) < int(turn)})
         msg, detail = undo_message(r)
         self.emit({"type": "status", "text": msg, **({"detail": detail} if detail else {}),
                    "undo_files": {"deleted": list(r.get("deleted") or []), "restored": list(r.get("restored") or [])}})
         if r.get("conversation") is not False or r.get("restored") or r.get("deleted"):
             self.note_undo(undo_note(r, undone))
+        return r
+
+    def put_back(self, turn: int, path=None, change=None, again: bool = False) -> dict:
+        """Put back what a reply changed: one change, one file, or every file (review_edits.py). Unlike Undo the
+        conversation stays, and it works while the agent is busy with other files. The agent is told with the next
+        message; a workbook's totals are calculated again in the background."""
+        from meshpool_harness import review_edits as RE
+        if not self.cp:
+            raise ValueError("No checkpoints for this chat.")
+        r = RE.put_back(self.cp, turn, path, change, again=again)
+        done = r.pop("done")
+        if r["put_back"]:
+            try:                                 # {"3 Budget.xlsx": {change id: what it is again}}: said once, as it stands then
+                rec = dict(read_meta(self.id).get("put_back") or {})
+                for p, facts in done.items():
+                    key, mine = f"{turn} {p}", dict(rec.get(f"{turn} {p}") or {})
+                    for k, v in (facts or {"all": ""}).items():
+                        if mine.pop(k, None) is None or not again:       # put back and taken again unseen: nothing to say
+                            mine[k] = ("again: " if again else "") + v
+                    rec[key] = mine
+                write_meta(self.id, put_back={k: v for k, v in rec.items() if v})
+            except Exception as _e:  # noqa: BLE001 - a note never breaks it
+                swallowed(_e, "ui.agent_api.Session.put_back")
+            books = [p for p in r["restored"] if p.lower().endswith((".xlsx", ".xlsm"))]
+            if books:
+                threading.Thread(target=RE.fill_values, args=(self.cp, turn, books), daemon=True, name=f"totals-{self.id}").start()
         return r
 
     def note_undo(self, note: str) -> None:
@@ -5111,6 +5166,8 @@ def session_action(sid: str, act: str, b: dict) -> dict:
         if not s.cp:
             raise ValueError("No checkpoints for this chat.")
         return s.cp.revert_to_before(int(b.get("turn", 0)), dry=True)
+    elif act == "put_back":                          # one change, one file or all of a reply; the conversation stays
+        return s.put_back(int(b.get("turn", 0)), b.get("path"), b.get("change"), bool(b.get("again")))
     elif act == "revert":
         turn, undone = int(b.get("turn", 0)), None
         if str(b.get("what") or "both") == "chat":   # the conversation only: the files stay as they are

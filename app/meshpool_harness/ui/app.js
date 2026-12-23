@@ -387,7 +387,7 @@ function fitInput(inp) {
 function askList(list) {
   const seen = [...new Set((list || []).map(String).filter(Boolean))];
   if (!seen.length) return "";
-  return `<ul class="asklist" aria-label="Files">${seen.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("")}${seen.length > 8 ? `<li class="more">and ${seen.length - 8} more</li>` : ""}</ul>`;
+  return `<ul class="asklist" aria-label="${T("panel.files")}">${seen.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("")}${seen.length > 8 ? `<li class="more">${T("undo.and_more", {n: seen.length - 8})}</li>` : ""}</ul>`;
 }
 function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = false, allowEmpty = false, check = "", list = [], required = ""}) {
   return new Promise(res => {
@@ -1024,7 +1024,7 @@ const SLASH = [
     if (!S.cur) return toast("Open a chat first.");
     try { const r = await post(`/api/agent/${S.cur.id}/run_log`, {}); const a = Object.assign(document.createElement("a"), {href: "data:text/markdown;charset=utf-8," + encodeURIComponent(r.log.text), download: r.log.name}); document.body.appendChild(a); a.click(); a.remove(); toast("Saved the chat log. Check your downloads."); } catch (e) { toast(e.message, 6000); }
   }],
-  ["/diff", "Show what changed", () => togglePanel("diff", true)],
+  ["/diff", "Show what changed", () => rvOpen(null, $("#input"))],
   ["/files", "Browse the project's files", () => togglePanel("files", true)],
   ["/terminal", "Open the terminal", () => togglePanel("term", true)],
   ["/git", "Branch, commit, push and pull request", () => togglePanel("git", true)],
@@ -1771,7 +1771,7 @@ function ingest(cur, v) {
   if (!cur.stage) cur.place = null;                          // used: a chat rebuilt later (undo, rewind) opens at its end
   if (!cur.ready) setTimeout(() => { if (S.cur === cur && !cur.stage) cur.ready = true; }, 50);
   if (prevState && prevState !== v.state && S.panel === "session") S.spTick?.();     // 4 s while it works, 15 s while idle
-  if (prevState && prevState !== v.state && !busy) { loadThreads(); renderBranch(true); if (S.panel === "diff") renderPanel(); }
+  if (prevState && prevState !== v.state && !busy) { loadThreads(); renderBranch(true); if (S.panel === "diff" && !$("#rv[data-turn]")) renderPanel(); }   // one reply's changes stay as they are while the person reads them
   return false;
 }
 /* Folder trust: a project's own hooks and allow rules are ignored until the user trusts the folder (trust.py). */
@@ -2957,7 +2957,7 @@ function settleSteps(label) {
   }
 }
 function bindFoot(foot) {
-  $$("[data-diff]", foot).forEach(b => b.onclick = () => { S.diffTurn = +b.dataset.diff; S.diffUndone = null; togglePanel(curMode() === "cowork" ? "outputs" : "diff", true); });
+  $$("[data-diff]", foot).forEach(b => b.onclick = () => { rvOpen(+b.dataset.diff, b); });
   $$("[data-undo]", foot).forEach(b => b.onclick = () => undoTurn(+b.dataset.undo));
 }
 /* Settings, Permissions: every saved rule, with Remove, and a way to add one. */
@@ -3051,29 +3051,27 @@ function fillInput(text, opts = {}) {
   inp.focus();
   if (!opts.back) return;
   try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) { /* a box that takes no caret */ }
-  toast("Your message is back in the box. Press Enter to send it again, or edit it first.", 6000, null, "undo");
-  if (lost.length) toast(lost.length === 1 ? `${lost[0]} was removed with the undo. Attach it again if you need it.` : `${lost.join(", ")} were removed with the undo. Attach them again if you need them.`, 8000, null, "undo");
+  toast(T("undo.message_back"), 6000, null, "undo");
+  if (lost.length) toast(T(lost.length === 1 ? "undo.lost_one" : "undo.lost", {names: ltr(lost.join(", "))}), 8000, null, "undo");
 }
 async function undoTurn(n) {
   // the files this undo touches: what this reply changed, and every later reply (they are undone too), each once with its folder
   const gone = [...new Set((S.cur.view?.turns || []).filter(x => x.n >= n).flatMap(x => (x.changed || []).map(c => String(c.path || "").replace(/\\/g, "/").replace(/^\.\//, ""))).filter(p => p && !pvBuildFile(p)))];
-  const fileLine = p => { const i = p.lastIndexOf("/"); return i < 0 ? p : `${p.slice(i + 1)} (in ${p.slice(0, i)})`; };
+  const fileLine = p => { const i = p.lastIndexOf("/"); return i < 0 ? ltr(p) : T("undo.file_in", {name: ltr(p.slice(i + 1)), folder: ltr(p.slice(0, i))}); };
   // QA report: the dialog said every file would change, then Undo left the ones edited since. Ask the server what
   // Undo will really do (nothing is touched) and say that: what goes back, and what stays because it changed after.
   let plan = null; try { plan = await post(`/api/agent/${S.cur.id}/undo_plan`, {turn: n}); } catch (e) { plan = null; }
   const vis = p => p && !pvBuildFile(p);
   const change = plan ? [...(plan.restore || []), ...(plan.delete || [])].filter(vis) : gone, stay = plan ? (plan.kept || []).filter(vis) : [];
-  const lines = [...change.map(fileLine), ...stay.map(p => `${fileLine(p)}: stays as it is, it changed after this reply`)];
-  const head = !plan ? (gone.length ? (gone.length === 1 ? " This file changes:" : " These files change:") : "")
-    : change.length && stay.length ? " What happens to each file:" : change.length ? (change.length === 1 ? " This file changes:" : " These files change:")
-    : stay.length ? " No file changes: " + (stay.length === 1 ? "this file was" : "these files were") + " edited after this reply, so " + (stay.length === 1 ? "it stays" : "they stay") + " as " + (stay.length === 1 ? "it is" : "they are") + ":" : "";
-  if (!await ask({title: "Undo this reply?", text: (change.length || !plan ? "Files meshpool changed go back to how they were before it, and the" : "The") + " conversation goes back to that point. Replies after it are undone too." + head, list: lines, ok: "Undo changes", danger: true})) return;
+  const lines = [...change.map(fileLine), ...stay.map(p => T("undo.stays", {file: fileLine(p)}))];
+  const head = change.length && stay.length ? T("undo.head_mixed") : change.length ? T(change.length === 1 ? "undo.head_one" : "undo.head") : stay.length ? T(stay.length === 1 ? "undo.head_stays_one" : "undo.head_stays") : "";
+  if (!await ask({title: T("undo.title"), text: T(change.length || !plan ? "undo.text_files" : "undo.text") + (head ? " " + head : ""), list: lines, ok: T("undo.ok"), cancel: T("common.cancel"), danger: true})) return;
   const t = (S.cur.view?.turns || []).find(x => x.n === n) || {};
   const ue = threadLog().find(e => e.type === "user" && (t.message_index != null && e.mi === t.message_index)) ||
     threadLog().find(e => e.type === "user" && t.event_index != null && e.i === t.event_index);
   const asked = ue?.text || "";
   try { const root = curRoot(); const r = await post(`/api/agent/${S.cur.id}/revert`, {turn: n, since: 1e9}); if (asked) fillInput(asked, {back: true, removed: r.undone?.deleted}); diffTurnGone(n); renderBranch(true); clearTimeout(S.cur.pollT); resetChat(S.cur); poll(); if (S.panel === "diff") renderPanel(); afterUndo(root, r.undone); announce(undoWords(r.undone)); }
-  catch (e) { toast(e.message); announce("Undo did not work. " + e.message, true); }
+  catch (e) { toast(e.message); announce(T("undo.failed") + " " + e.message, true); }
 }
 // QA report (accessibility): a screen reader heard the timer tick but never that a reply finished, a warning came, or
 // what Undo did. One hidden live region says those, once each; the timer itself is not announced.
@@ -3086,7 +3084,7 @@ function announce(msg, urgent) {
 }
 function undoWords(u) {
   const n = (u?.restored || []).length + (u?.deleted || []).length, kept = (u?.kept || u?.skipped || []).length;
-  return `Undone.${n ? ` ${n} file${n === 1 ? "" : "s"} went back to how ${n === 1 ? "it was" : "they were"}.` : ""}${kept ? ` ${kept} file${kept === 1 ? " was" : "s were"} left as ${kept === 1 ? "it is" : "they are"}.` : ""}`;
+  return [T("undo.done"), n ? T(n === 1 ? "undo.done_one" : "undo.done_files", {n}) : "", kept ? T(kept === 1 ? "undo.kept_one" : "undo.kept_files", {n: kept}) : ""].filter(Boolean).join(" ");
 }
 // OM-05: Undo and Rewind take the reply out of the chat (a rewind, by design), so the Changes tab showing that reply
 // asked the server for it and printed "No such turn.". It now shows every change, under a note that the reply was undone.
@@ -3098,7 +3096,7 @@ function diffTurnGone(n) {
 // After Undo or Rewind: a preview of a file Undo removed closes, one of a file it put back shows the restored version.
 function afterUndo(root, u) {
   if (!u || typeof PVX === "undefined" || !PVX.open || PVX.root !== root || !PVX.path) return;
-  if ((u.deleted || []).includes(PVX.path)) { const nm = PVX.path.split("/").pop(); closePreview(true); toast(`${nm} was removed by Undo, so its preview closed.`, 4000, null, "undo"); }
+  if ((u.deleted || []).includes(PVX.path)) { const nm = PVX.path.split("/").pop(); closePreview(true); toast(T("undo.preview_closed", {name: ltr(nm)}), 4000, null, "undo"); }
   else if ((u.restored || []).includes(PVX.path)) openPreview(root, PVX.path);
 }
 
@@ -3377,13 +3375,14 @@ function renderPanel() {
   const p = $("#panel");
   clearTimeout(S.spT);
   { const pb = $("#pbody"); if (pb) pb._gen = panelGen(pb) + 1; }
+  if (S.panel === "diff" && S.rv && !panelSet().includes("diff")) { S.panel = S.rv.prev; S.rv = null; store("panel", S.panel); }     // another chat: the panel as it was before the changes were opened
   if (S.panel && !panelSet().includes(S.panel)) { S.panel = chatMode() && panelSet().includes("progress") ? "progress" : panelSet()[0]; store("panel", S.panel); }
   flipLayout(() => { fitPanel(); p.hidden = !S.panel; });
   if (S.panel !== "browser") brwStop();
   if (!S.panel) return;
   $("#ptabs").innerHTML = `<button class="pnav" id="pnavl" aria-label="Show tabs to the left" hidden>${ICON.chevR}</button><div class="pstrip" role="tablist" aria-label="Side panel tabs">` + panelSet().map(k => [k, PTABS_ALL[k]]).map(([k, lb]) => `<button role="tab" aria-selected="${S.panel === k}" data-t="${k}">${lb}</button>`).join("") + `</div><button class="pnav" id="pnavr" aria-label="Show more tabs" hidden>${ICON.chevR}</button><span class="sp"></span><button class="iconbtn" id="pclose" aria-label="${T('panel.close')}">${ICON.x}</button>`;
   $$("#ptabs [data-t]").forEach(b => b.onclick = () => togglePanel(b.dataset.t, true));
-  $("#pclose").onclick = () => togglePanel(S.panel);
+  $("#pclose").onclick = () => S.panel === "diff" && S.rv ? rvClose() : togglePanel(S.panel);
   { const st = $("#ptabs .pstrip"), on = $('[aria-selected="true"]', st);   // one row that scrolls: the open tab is brought into view, the wheel scrolls it sideways
     const bring = () => { if (on && st.scrollWidth > st.clientWidth) st.scrollLeft += on.getBoundingClientRect().left - st.getBoundingClientRect().left - (st.clientWidth - on.offsetWidth) / 2; };
     bring();
@@ -3445,7 +3444,8 @@ function outputFiles() {
   const seen = new Map(), rel = relPath;
   for (const t of S.cur?.view?.turns || []) for (const c of t.changed || []) if (c.status !== "deleted") seen.set(rel(c.path), {path: rel(c.path), turn: t.n});
   for (const e of threadLog()) if (e.type === "tool_end" && e.output) for (const m of String(e.output).matchAll(OUT_RX)) { const r = rel(m[1]); if (!r.startsWith("/") && !/^[A-Za-z]:/.test(r)) seen.set(r, {path: r}); }
-  return [...seen.values()].filter(o => !pvBuildFile(o.path) && !S.cur?.gone?.has(o.path));   // the user's files, not an engine's build files or one since deleted
+  const back = rvGone();
+  return [...seen.values()].filter(o => !pvBuildFile(o.path) && !S.cur?.gone?.has(o.path) && !back.has(o.path));   // the user's files, not an engine's build files or one since deleted
 }
 function fileIcon(p) { return ICON.files; }
 // The chat's folder as people know it: a chat with its own folder is named after the chat, not its id ("dab817694f87").
@@ -3515,40 +3515,12 @@ function panelOutputs(body) {
   const own = !!S.cur?.view?.scratch;
   body.innerHTML = `<div class="pbar"><span class="chip" title="${esc(curRoot())}">${ICON.dir}${esc(rootLabel())}</span><span style="flex:1"></span><button class="btn" id="oOpen" aria-label="Show every file in the folder">${T("panel.browse")}</button></div>
     ${own && outs.length ? `<div class="pnote" id="oCopyNote">These files are in this chat's own folder. A file you attached is a copy here: your original is unchanged. Use Download to keep one.</div>` : ""}
-    ${outs.length ? `<ul class="outs" style="padding:12px">${outs.map(o => `<li><button data-open="${esc(o.path)}"><span class="fi">${fileIcon(o.path)}</span><span class="fp">${esc(o.path.split("/").pop())}${o.path.includes("/") ? `<small>${esc(o.path)}</small>` : ""}</span></button></li>`).join("")}</ul>` : `<div class="pnote">Files this chat makes or changes show here. Click one to preview it.</div>`}
-    <div style="border-top:1px solid var(--line-2);flex:1;min-height:160px;display:flex;flex-direction:column"><div class="pnote" style="padding:8px 12px 0">All files in the folder</div><div style="flex:1;overflow:auto" id="tree"></div></div></div>`;
+    ${outs.length ? `<ul class="outs" style="padding:12px">${outs.map(o => `<li><button data-open="${esc(o.path)}"><span class="fi">${fileIcon(o.path)}</span><span class="fp">${esc(o.path.split("/").pop())}${o.path.includes("/") ? `<small>${esc(o.path)}</small>` : ""}</span></button></li>`).join("")}</ul>` : `<div class="pnote">${T("panel.outputs_empty")}</div>`}
+    <div style="border-top:1px solid var(--line-2);flex:1;min-height:160px;display:flex;flex-direction:column"><div class="pnote" style="padding:8px 12px 0">${T("panel.all_files")}</div><div style="flex:1;overflow:auto" id="tree"></div></div></div>`;
   // the folder in the in-app file list (the viewer pane): the list below was already on screen, so scrolling to it did nothing
   $("#oOpen").onclick = () => { if (curRoot()) edFolderPane(curRoot(), ""); };
   $$("[data-open]", body).forEach(b => b.onclick = () => openPreview(curRoot(), b.dataset.open));
   fsTree($("#tree"), curRoot(), {open: S.fsOpen?.root === curRoot() ? S.fsOpen.path : ""}); S.fsOpen = null;
-}
-async function panelDiff(body) {
-  if (!S.cur) { body.innerHTML = `<div class="pnote">This chat hasn't changed any files yet. Each reply's changes show here, and you can undo them.</div>`; return; }
-  const turns = S.cur.view?.turns || [];
-  const sel = S.diffTurn ?? "";
-  const gone = S.diffUndone && S.diffUndone.cid === S.cur.id && !sel ? `<div class="pnote" id="dgone">This turn was undone, so it has no changes to show. Below: every change still in this chat.</div>` : "";
-  body.innerHTML = `<div class="pbar"><select id="dturn" aria-label="Which changes"><option value="">All changes</option>${turns.slice().reverse().map(t => `<option value="${t.n}" ${+sel === t.n ? "selected" : ""}>Reply ${t.n}${t.title ? ": " + esc(clip(t.title, 50)) : ""}</option>`).join("")}</select>
-    <button class="btn" id="dref" title="Refresh">${ICON.refresh}</button><button class="btn" id="dsplit" aria-pressed="${store("diffSplit") === "1"}" title="Show old and new next to each other">${store("diffSplit") === "1" ? "Unified" : "Side by side"}</button>${sel && (turns.find(t => t.n === +sel)?.changed || []).length ? `<button class="btn danger" id="dundo">${ICON.undo} Undo</button>` : ""}</div>${gone}<div id="dbody" class="pbody"><div class="pnote">Loading...</div></div>`;
-  const dt = $("#dturn"), dtTitle = () => { dt.title = dt.options[dt.selectedIndex]?.text || ""; }; dtTitle();   // a long reply title is cut by the narrow bar: the full text is in the tooltip
-  dt.onchange = () => { S.diffTurn = dt.value ? +dt.value : null; S.diffUndone = null; renderPanel(); };
-  $("#dref").onclick = renderPanel;
-  $("#dsplit").onclick = () => { store("diffSplit", store("diffSplit") === "1" ? "0" : "1"); renderPanel(); };
-  $("#dundo")?.addEventListener("click", () => undoTurn(+sel));
-  const gen = panelGen(body);
-  try {
-    const d = await api(`/api/agent/${S.cur.id}/diff${sel ? "?turn=" + sel : ""}`);
-    if (panelStale(body, gen)) return;
-    if (!d.files.length) { $("#dbody").innerHTML = `<div class="pnote">${esc(d.note || S.cur.view?.checkpoints_note || (sel ? "This reply didn't change any files." : "This chat hasn't changed any files yet. Other changes in this folder are under Git and CI."))}</div>`; return; }
-    const add = d.files.reduce((a, f) => a + (f.add || 0), 0), del = d.files.reduce((a, f) => a + (f.del || 0), 0);
-    $("#dbody").innerHTML = `<div class="pnote" style="padding:8px 12px">${d.files.length} file${d.files.length === 1 ? "" : "s"} · <span style="color:var(--add)">+${add}</span> <span style="color:var(--del)">−${del}</span></div>
-      <ul class="flist">${d.files.map((f, i) => `<li data-i="${i}"><span class="badge ${esc(f.status)}">${esc(String(f.status)[0].toUpperCase())}</span><span class="p">${esc(String(f.path).replace(/^"|"$/g, ""))}</span><span class="a">+${f.add || 0}</span><span class="r">−${f.del || 0}</span></li>`).join("")}</ul>
-      ${store("diffSplit") === "1" ? `<div class="sbs-wrap" id="patch">${splitHTML(d.patch)}</div>` : `<pre class="patch" id="patch">${patchHTML(d.patch)}</pre>`}`;
-    $$("#dbody .flist li").forEach(li => li.onclick = () => { const f = d.files[+li.dataset.i]; const el = $(`#patch [data-file="${CSS.escape(f.path)}"]`); el?.scrollIntoView({block: "start"}); });
-  } catch (e) {
-    if (panelStale(body, gen)) return;
-    if (sel && /No such turn/.test(e.message)) { diffTurnGone(null); renderPanel(); return; }   // undone elsewhere (the terminal)
-    $("#dbody").innerHTML = `<div class="pnote">${esc(e.message)}</div>`;
-  }
 }
 /* The same patch with old and new next to each other: removed lines on the left, added on the right, paired in
    order within each run of changes; unchanged lines on both sides. */

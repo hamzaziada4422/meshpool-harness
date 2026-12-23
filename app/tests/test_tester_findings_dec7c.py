@@ -2,6 +2,7 @@
 change), quiet connections, and the remaining usability findings. No network, no model."""
 from __future__ import annotations
 
+import json
 import sys
 import time as _time
 import types
@@ -255,7 +256,7 @@ def test_a_screen_reader_hears_the_end_a_warning_and_undo_not_the_timer():
     app = (UI / "app.js").read_text(encoding="utf-8")
     chat = _ui("chat.js", "chat010.js")
     assert "function announce(msg, urgent)" in app and 'aria-live", urgent ? "assertive" : "polite"' in app
-    assert 'announce(undoWords(r.undone))' in app and 'announce("Undo did not work. "' in app
+    assert 'announce(undoWords(r.undone))' in app and 'announce(T("undo.failed") + " "' in app
     assert '<span class="el" aria-hidden="true">' in app          # the ticking timer is not read out
     assert 'announce(T("chat.finished"))' in chat and 'announce("Stopped.")' in chat
     assert "if (ev.warn && S.cur && S.cur.ready" in chat
@@ -287,8 +288,9 @@ def test_the_undo_dialog_knows_which_files_stay(tmp_path):
 def test_the_undo_dialog_asks_for_the_plan_first():
     app = (UI / "app.js").read_text(encoding="utf-8")
     body = app[app.index("async function undoTurn(n)"):][:3000]
-    assert "/undo_plan`" in body and "stays as it is, it changed after this reply" in body
-    assert body.index("/undo_plan`") < body.index('title: "Undo this reply?"')
+    en = json.loads((UI / "strings" / "en.json").read_text(encoding="utf-8"))
+    assert "/undo_plan`" in body and 'T("undo.stays"' in body and "stays as it is, it changed after this reply" in en["undo.stays"]
+    assert body.index("/undo_plan`") < body.index('title: T("undo.title")')
 
 
 # ---- A source that could not be read is flagged -----------------------------------------------------------------------

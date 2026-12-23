@@ -33,7 +33,7 @@ function edCtx(e, root, path, isDir) {
 
 // ---- the folder tree (lazy, with a search box)
 function fsTree(host, root, opts = {}) {
-  host.innerHTML = `<div class="fs-search"><input type="search" class="fs-q" aria-label="Search files by name" placeholder="Search files" autocomplete="off" spellcheck="false"></div>
+  host.innerHTML = `<div class="fs-search"><input type="search" class="fs-q" aria-label="${T("files.search_name")}" placeholder="${T("files.search")}" autocomplete="off" spellcheck="false"></div>
     <ul class="fs-tree" role="tree" aria-label="Files and folders"></ul><ul class="fs-res" role="list" aria-label="Search results" hidden></ul><div class="fs-note" role="status" aria-live="polite" hidden></div>`;
   const tree = $(".fs-tree", host), res = $(".fs-res", host), q = $(".fs-q", host), note = $(".fs-note", host);
   const pick = (p, el) => {
