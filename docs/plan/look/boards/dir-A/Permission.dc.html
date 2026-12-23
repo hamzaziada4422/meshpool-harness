@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Permission to send</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&amp;family=IBM+Plex+Sans+Arabic:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+.mp{
+--desk:#E3E0D9;--tray:#F8F7F5;--tool:#FFFFFF;--paper:#FFFFFF;
+--hover:#D2CEC5;--fill:#EAE8E4;--line:#D5D2CB;--line-2:#ACA79D;
+--ink:#211E1A;--ink-2:#4A453E;--ink-3:#57524A;
+--blue:#1F6FD0;--blue-ink:#FFFFFF;--link:#114F9E;--focus:#1F6FD0;
+--stop:#A3271A;--ok:#1A6A40;
+--sh-rest:0 1px 1px rgba(52,40,22,.20),0 5px 10px -3px rgba(52,40,22,.20);
+--sh-top:0 1px 2px rgba(52,40,22,.20),0 16px 28px -10px rgba(52,40,22,.36);
+--sh-tool:0 1px 2px rgba(52,40,22,.16),0 10px 24px -8px rgba(52,40,22,.22);
+--dim:1;--press:#FFFFFF;
+--r-paper:2px;--r-ctl:8px;--r-tool:16px;
+background:var(--desk);color:var(--ink);font:400 15px/1.5 "Hanken Grotesk","IBM Plex Sans Arabic",sans-serif}
+.mp.dark{
+--desk:#171614;--tray:#24221F;--tool:#33302C;--paper:#FFFFFF;
+--hover:#33302C;--fill:#33302C;--line:#3D3A35;--line-2:#5C5750;
+--ink:#F0EDE8;--ink-2:#CCC7BF;--ink-3:#ABA59B;
+--blue:#2A72CF;--blue-ink:#FFFFFF;--link:#8FBEF5;--focus:#8FBEF5;
+--stop:#F29A8E;--ok:#7CCB9E;
+--sh-rest:0 0 0 1px rgba(0,0,0,.5),0 6px 12px -2px rgba(0,0,0,.6);
+--sh-top:0 0 0 1px rgba(0,0,0,.5),0 20px 36px -8px rgba(0,0,0,.85);
+--sh-tool:0 1px 2px rgba(0,0,0,.4),0 10px 24px -8px rgba(0,0,0,.6);
+--dim:.9;--press:#544F48}
+.mp *{box-sizing:border-box}
+.mp h1,.mp h2,.mp h3,.mp p,.mp ul,.mp dl,.mp dd{margin:0;padding:0}
+.mp ul{list-style:none}
+.mp a{color:inherit;text-decoration:none}
+.mp a.link,.mp .link{color:var(--link);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.mp a:hover{color:var(--link)}
+.mp button,.mp input,.mp textarea,.mp select{font:inherit;color:inherit}
+.mp button{border:0;background:none;padding:0;cursor:pointer;white-space:nowrap}
+.mp svg{flex:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.bar{height:60px;padding:0 32px 0 40px;display:flex;align-items:center;gap:12px}
+.logo{display:flex;margin-inline-end:16px}
+.bar nav{display:flex;gap:2px;margin-inline-end:auto}
+.bar nav a{height:36px;padding:0 11px;display:flex;align-items:center;gap:3px;border-radius:var(--r-ctl);color:var(--ink-2);font-weight:500}
+.bar nav a[aria-current]{color:var(--ink);font-weight:700}
+.find{width:190px;height:36px;display:flex;align-items:center;gap:8px;padding:0 10px!important;border-radius:var(--r-ctl);border:1px solid var(--line-2)!important;color:var(--ink-3)!important}
+.find kbd{font:500 13px "Hanken Grotesk",sans-serif;margin-inline-start:auto}
+.btn{height:36px;padding:0 14px!important;border-radius:var(--r-ctl);display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:600!important;border:1px solid var(--line-2)!important}
+.btn.main{background:var(--blue);color:var(--blue-ink)!important;border-color:var(--blue)!important}
+.btn.tall{height:44px;padding:0 20px!important;font-size:16px!important}
+.ib{width:36px;height:36px;border-radius:var(--r-ctl);display:inline-flex;align-items:center;justify-content:center;color:var(--ink-2)!important}
+.sheet{position:absolute;display:block;background:var(--paper);border-radius:var(--r-paper);box-shadow:var(--sh-rest);overflow:hidden}
+.sheet img{display:block;width:100%;height:auto;filter:brightness(var(--dim))}
+.sheet.top{box-shadow:var(--sh-top)}
+.fname{font-weight:600;font-size:15px;line-height:21px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta{color:var(--ink-3);font-size:14px;line-height:20px;display:block}
+.composer{background:var(--tool);border-radius:var(--r-tool);box-shadow:var(--sh-tool);display:flex;flex-direction:column}
+.composer textarea{flex:1;border:0;outline:0;background:none;resize:none;padding:14px 18px 4px;font-size:16px;line-height:24px;height:46px}
+.composer textarea::placeholder{color:var(--ink-3);opacity:1}
+.composer.big textarea{font-size:19px;line-height:28px;padding:20px 24px 4px}
+.tools{display:flex;align-items:center;gap:2px;padding:6px 10px 10px}
+.opt{height:36px;padding:0 7px!important;border-radius:var(--r-ctl);display:inline-flex;align-items:center;gap:5px;color:var(--ink-2)!important;font-weight:500!important}
+.cost{margin-inline-start:auto;margin-inline-end:12px;color:var(--ink-3);font-size:14px;font-variant-numeric:tabular-nums}
+.send{width:40px;height:36px;border-radius:var(--r-ctl);background:var(--blue)!important;color:var(--blue-ink)!important;display:inline-flex;align-items:center;justify-content:center}
+.send.idle{background:none!important;border:1px solid var(--line-2)!important;color:var(--ink-3)!important}
+.log{position:absolute;right:12px;top:60px;width:588px;height:828px;background:var(--tray);border-radius:var(--r-tool);padding:0 28px 20px;display:flex;flex-direction:column}
+.loghead{height:58px;display:flex;align-items:center;gap:4px;margin-inline-end:-9px}
+.loghead h1{font-size:17px;font-weight:600;margin-inline-end:auto}
+.mp .ask{display:flex;gap:28px;align-items:baseline;border-top:1px solid var(--line);padding-top:16px;font-size:16px;line-height:24px;font-weight:600}
+.mp .ask span{margin-inline-start:auto;flex:none;color:var(--ink-3);font-size:14px;font-weight:400}
+.say{font-size:16px;line-height:25px;max-width:560px}
+.lead{font-size:20px;line-height:29px;font-weight:500;max-width:570px;letter-spacing:-.005em}
+.steps{display:inline-flex!important;align-items:center;gap:4px;color:var(--ink-3)!important;font-size:15px!important;}
+.quiet{display:flex;align-items:center;gap:2px;color:var(--ink-3);font-size:14px;margin-inline-start:0;font-variant-numeric:tabular-nums}
+.quiet .sp{margin-inline-end:auto}
+.run{display:flex;align-items:center;gap:8px;color:var(--ink-2);font-weight:500;margin-inline-end:8px}
+.run i{width:8px;height:8px;border-radius:50%;background:var(--blue)}
+.btn.small{height:32px;padding:0 12px!important;font-size:14px!important}
+.proj{font-size:15px;line-height:20px;font-weight:500;color:var(--ink-2)}
+.mail{position:absolute;left:40px;top:76px;width:620px;height:664px;background:var(--paper);border-radius:var(--r-paper);box-shadow:var(--sh-top);padding:32px 44px;color:#211E1A}
+.mail dl{display:grid;grid-template-columns:76px 1fr;row-gap:8px;font-size:16px;padding-bottom:18px;border-bottom:1px solid #DAD6D0;margin-bottom:22px}
+.mail dt{color:#5E584F}
+.mail p{font-size:16px;line-height:26px;margin-bottom:14px;max-width:520px}
+.gate{background:var(--tool);border-radius:var(--r-tool);box-shadow:var(--sh-tool);padding:24px 28px 26px;}
+.gate h2{font-size:24px;line-height:31px;font-weight:600;letter-spacing:-.012em}
+.gate dl{display:grid;grid-template-columns:76px 1fr;row-gap:12px;margin:20px 0 22px;font-size:16px;line-height:24px}
+.mini2 img{display:block;box-shadow:var(--sh-rest)}
+.gate dd,.gate dt{align-self:center}
+.gate dt{color:var(--ink-3)}
+</style>
+</helmet>
+<div class="mp" style="width: 1440px; height: 900px; overflow: hidden; position: relative">
+<header class="bar">
+<a class="logo" href="#" aria-label="meshpool, home"><img src="asset/logo-light.png" alt="meshpool" width="123" height="24"></a>
+<nav aria-label="Main"><a href="#">Home</a><a href="#" aria-current="page">Chats<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></a><a href="#">Projects</a><a href="#">Artifacts</a><a href="#">Scheduled</a><a href="#">More<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></a></nav>
+<a class="run" href="#"><i></i>1 job running</a>
+<button class="find" type="button" style="width: 220px"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="5"/><path d="M13 13l4 4"/></svg><span>Search</span><kbd>Ctrl K</kbd></button>
+<button class="btn" type="button"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>New chat</button>
+<button class="ib" type="button" aria-label="Settings"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></svg></button>
+</header>
+<main>
+<section aria-label="The email, not sent yet">
+<article class="mail">
+<dl><dt>From</dt><dd>Sara Haddad</dd><dt>To</dt><dd>all-staff@harlowreed.example</dd><dt>Subject</dt><dd style="font-weight: 600">We are moving to Aldgate on 22 March</dd></dl>
+<p>Hello everyone,</p>
+<p>From Monday 22 March 2027 we work at Mitre Yard, 14 Leman Row, Aldgate. The memo attached has the dates, what changes and a plan of the new floor.</p>
+<p>Please pack your desk by Thursday 18 March at 17:00, take your laptop home, and work from home on Friday 19 March.</p>
+<p>Sara</p>
+<div style="display: flex; gap: 10px; margin-top: 30px; color: #4A453E"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.500 6.500v7a3.500 3.500 0 0 1-7 0V5.500a2.500 2.500 0 0 1 5 0v7.500a1.250 1.250 0 0 1-2.500 0V7"/></svg><div><span class="fname" style="color: #211E1A">Office move memo.docx</span><span class="meta" style="color: #5E584F">Attached, 2 pages</span></div></div>
+</article>
+<a class="sheet top" href="#" style="left: 546px; top: 486px; width: 270px; height: 382px; "><img src="asset/office-move-memo-1.png" alt="Office move memo, first page"></a>
+<div style="position: absolute; left: 40px; top: 764px; width: 482px; display: flex; align-items: center"><p style="margin-inline-end: auto; font-weight: 600; font-size: 20px">Not sent yet</p><button class="btn" type="button"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16l.8-3.600L13.500 3.700l2.800 2.800-8.700 8.700zM11.500 5.700l2.800 2.800"/></svg>Edit the email</button></div>
+</section>
+<section class="log" aria-label="Chat">
+<div class="loghead"><h1>Telling staff about the move</h1><button class="ib" type="button" aria-label="Share chat"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 12V3M6.500 6.500L10 3l3.500 3.500M4 11v6h12v-6"/></svg></button><button class="ib" type="button" aria-label="Chat options"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="10" r=".9"/><circle cx="10" cy="10" r=".9"/><circle cx="15" cy="10" r=".9"/></svg></button></div>
+<p class="ask">Send the memo to everyone from my Outlook<span>Today, 09:52</span></p>
+<p class="say" style="margin: 8px 0 20px">The email is written. I need your yes before it goes.</p>
+<section class="gate" aria-labelledby="gt">
+<h2 id="gt">Send this email to all staff?</h2>
+<dl><dt>To</dt><dd><span style="font-weight: 600; display: block">Everyone at Harlow &amp; Reed, 40 people</span><span class="meta">all-staff@harlowreed.example</span></dd>
+<dt>File</dt><dd style="display: flex; align-items: center; gap: 12px"><span class="mini2"><img src="asset/office-move-memo-1.png" alt="" width="40" height="57"></span>Office move memo.docx</dd>
+<dt>From</dt><dd>Your Outlook</dd></dl>
+<p style="font-size: 16px; line-height: 24px; margin: -4px 0 22px">It goes to all 40 at once and cannot be taken back.</p>
+<div style="display: flex; gap: 10px"><button class="btn tall" type="button" style="outline: 2px solid var(--focus); outline-offset: 2px">Do not send</button><button class="btn tall" type="button" style="margin-inline-start: auto">Send to me first</button><button class="btn main tall" type="button">Send to all staff</button></div>
+</section>
+<form class="composer" style="margin-top: auto; height: 116px">
+<label class="sr" for="m">Message meshpool</label>
+<textarea id="m" placeholder="Or say what to change first"></textarea>
+<div class="tools">
+<button class="ib" type="button" aria-label="Attach files"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.500 6.500v7a3.500 3.500 0 0 1-7 0V5.500a2.500 2.500 0 0 1 5 0v7.500a1.250 1.250 0 0 1-2.500 0V7"/></svg></button>
+<button class="opt" type="button" aria-label="Folder: Office move"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15.500v-11h5l1.800 2H17v9z"/></svg>Office move<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button>
+<button class="opt" type="button" aria-label="Permission: asks before risky steps"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.800l6 2.200v4.500c0 3.700-2.500 6.300-6 7.700-3.500-1.400-6-4-6-7.700V5z"/></svg>Asks first<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button>
+<button class="opt" type="button" aria-label="Model: Auto">Auto<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button>
+<span class="cost">$1.84 today</span>
+<button class="send idle" type="button" aria-label="Send"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4M5 9l5-5 5 5"/></svg></button>
+</div>
+</form>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

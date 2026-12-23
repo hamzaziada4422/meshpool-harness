@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&amp;family=IBM+Plex+Sans+Arabic:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+.mp{
+--desk:#E3E0D9;--tray:#F8F7F5;--tool:#FFFFFF;--paper:#FFFFFF;
+--hover:#D2CEC5;--fill:#EAE8E4;--line:#D5D2CB;--line-2:#ACA79D;
+--ink:#211E1A;--ink-2:#4A453E;--ink-3:#57524A;
+--blue:#1F6FD0;--blue-ink:#FFFFFF;--link:#114F9E;--focus:#1F6FD0;
+--stop:#A3271A;--ok:#1A6A40;
+--sh-rest:0 1px 1px rgba(52,40,22,.20),0 5px 10px -3px rgba(52,40,22,.20);
+--sh-top:0 1px 2px rgba(52,40,22,.20),0 16px 28px -10px rgba(52,40,22,.36);
+--sh-tool:0 1px 2px rgba(52,40,22,.16),0 10px 24px -8px rgba(52,40,22,.22);
+--dim:1;--press:#FFFFFF;
+--r-paper:2px;--r-ctl:8px;--r-tool:16px;
+background:var(--desk);color:var(--ink);font:400 15px/1.5 "Hanken Grotesk","IBM Plex Sans Arabic",sans-serif}
+.mp.dark{
+--desk:#171614;--tray:#24221F;--tool:#33302C;--paper:#FFFFFF;
+--hover:#33302C;--fill:#33302C;--line:#3D3A35;--line-2:#5C5750;
+--ink:#F0EDE8;--ink-2:#CCC7BF;--ink-3:#ABA59B;
+--blue:#2A72CF;--blue-ink:#FFFFFF;--link:#8FBEF5;--focus:#8FBEF5;
+--stop:#F29A8E;--ok:#7CCB9E;
+--sh-rest:0 0 0 1px rgba(0,0,0,.5),0 6px 12px -2px rgba(0,0,0,.6);
+--sh-top:0 0 0 1px rgba(0,0,0,.5),0 20px 36px -8px rgba(0,0,0,.85);
+--sh-tool:0 1px 2px rgba(0,0,0,.4),0 10px 24px -8px rgba(0,0,0,.6);
+--dim:.9;--press:#544F48}
+.mp *{box-sizing:border-box}
+.mp h1,.mp h2,.mp h3,.mp p,.mp ul,.mp dl,.mp dd{margin:0;padding:0}
+.mp ul{list-style:none}
+.mp a{color:inherit;text-decoration:none}
+.mp a.link,.mp .link{color:var(--link);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.mp a:hover{color:var(--link)}
+.mp button,.mp input,.mp textarea,.mp select{font:inherit;color:inherit}
+.mp button{border:0;background:none;padding:0;cursor:pointer;white-space:nowrap}
+.mp svg{flex:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.bar{height:60px;padding:0 32px 0 40px;display:flex;align-items:center;gap:12px}
+.logo{display:flex;margin-inline-end:16px}
+.bar nav{display:flex;gap:2px;margin-inline-end:auto}
+.bar nav a{height:36px;padding:0 11px;display:flex;align-items:center;gap:3px;border-radius:var(--r-ctl);color:var(--ink-2);font-weight:500}
+.bar nav a[aria-current]{color:var(--ink);font-weight:700}
+.find{width:190px;height:36px;display:flex;align-items:center;gap:8px;padding:0 10px!important;border-radius:var(--r-ctl);border:1px solid var(--line-2)!important;color:var(--ink-3)!important}
+.find kbd{font:500 13px "Hanken Grotesk",sans-serif;margin-inline-start:auto}
+.btn{height:36px;padding:0 14px!important;border-radius:var(--r-ctl);display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:600!important;border:1px solid var(--line-2)!important}
+.btn.main{background:var(--blue);color:var(--blue-ink)!important;border-color:var(--blue)!important}
+.btn.tall{height:44px;padding:0 20px!important;font-size:16px!important}
+.ib{width:36px;height:36px;border-radius:var(--r-ctl);display:inline-flex;align-items:center;justify-content:center;color:var(--ink-2)!important}
+.sheet{position:absolute;display:block;background:var(--paper);border-radius:var(--r-paper);box-shadow:var(--sh-rest);overflow:hidden}
+.sheet img{display:block;width:100%;height:auto;filter:brightness(var(--dim))}
+.sheet.top{box-shadow:var(--sh-top)}
+.fname{font-weight:600;font-size:15px;line-height:21px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta{color:var(--ink-3);font-size:14px;line-height:20px;display:block}
+.composer{background:var(--tool);border-radius:var(--r-tool);box-shadow:var(--sh-tool);display:flex;flex-direction:column}
+.composer textarea{flex:1;border:0;outline:0;background:none;resize:none;padding:14px 18px 4px;font-size:16px;line-height:24px;height:46px}
+.composer textarea::placeholder{color:var(--ink-3);opacity:1}
+.composer.big textarea{font-size:19px;line-height:28px;padding:20px 24px 4px}
+.tools{display:flex;align-items:center;gap:2px;padding:6px 10px 10px}
+.opt{height:36px;padding:0 7px!important;border-radius:var(--r-ctl);display:inline-flex;align-items:center;gap:5px;color:var(--ink-2)!important;font-weight:500!important}
+.cost{margin-inline-start:auto;margin-inline-end:12px;color:var(--ink-3);font-size:14px;font-variant-numeric:tabular-nums}
+.send{width:40px;height:36px;border-radius:var(--r-ctl);background:var(--blue)!important;color:var(--blue-ink)!important;display:inline-flex;align-items:center;justify-content:center}
+.send.idle{background:none!important;border:1px solid var(--line-2)!important;color:var(--ink-3)!important}
+.log{position:absolute;right:12px;top:60px;width:588px;height:828px;background:var(--tray);border-radius:var(--r-tool);padding:0 28px 20px;display:flex;flex-direction:column}
+.loghead{height:58px;display:flex;align-items:center;gap:4px;margin-inline-end:-9px}
+.loghead h1{font-size:17px;font-weight:600;margin-inline-end:auto}
+.mp .ask{display:flex;gap:28px;align-items:baseline;border-top:1px solid var(--line);padding-top:16px;font-size:16px;line-height:24px;font-weight:600}
+.mp .ask span{margin-inline-start:auto;flex:none;color:var(--ink-3);font-size:14px;font-weight:400}
+.say{font-size:16px;line-height:25px;max-width:560px}
+.lead{font-size:20px;line-height:29px;font-weight:500;max-width:570px;letter-spacing:-.005em}
+.steps{display:inline-flex!important;align-items:center;gap:4px;color:var(--ink-3)!important;font-size:15px!important;}
+.quiet{display:flex;align-items:center;gap:2px;color:var(--ink-3);font-size:14px;margin-inline-start:0;font-variant-numeric:tabular-nums}
+.quiet .sp{margin-inline-end:auto}
+.run{display:flex;align-items:center;gap:8px;color:var(--ink-2);font-weight:500;margin-inline-end:8px}
+.run i{width:8px;height:8px;border-radius:50%;background:var(--blue)}
+.btn.small{height:32px;padding:0 12px!important;font-size:14px!important}
+.proj{font-size:15px;line-height:20px;font-weight:500;color:var(--ink-2)}
+.hi{position:absolute;left:40px;top:72px;font-size:28px;line-height:36px;font-weight:600;letter-spacing:-.015em}
+.all{position:absolute;right:40px;top:80px}
+.lab{position:absolute;top:552px}
+.lab .proj{margin-bottom:6px}
+.lab li{line-height:26px;display:flex;gap:10px}
+.lab li a{font-weight:600;font-size:16px}
+.lab li .meta{line-height:26px}
+.job h2{font-size:16px;line-height:22px;font-weight:600}
+.job .btn{margin-top:8px}
+.now{display:flex!important;align-items:center;gap:7px}
+.now i{width:8px;height:8px;border-radius:50%;background:var(--blue)}
+.start{width:100%;height:48px;display:flex;align-items:center;gap:12px;text-align:start}
+.start>span:last-child{min-width:0}
+.mini{width:64px;height:44px;display:flex;align-items:center;justify-content:flex-start;flex:none;color:var(--ink-2)}
+.mini img{box-shadow:var(--sh-rest);border-radius:1px}
+.pen{position:absolute;left:42.7%;top:45.8%;width:2px;height:12px;background:var(--blue)}
+.todo{position:absolute;left:11.6%;height:3px;background:#E9E6E1}
+</style>
+</helmet>
+<div class="mp" style="width: 1440px; height: 900px; overflow: hidden; position: relative">
+<header class="bar">
+<a class="logo" href="#" aria-label="meshpool, home"><img src="asset/logo-light.png" alt="meshpool" width="123" height="24"></a>
+<nav aria-label="Main"><a href="#" aria-current="page">Home</a><a href="#">Chats<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></a><a href="#">Projects</a><a href="#">Artifacts</a><a href="#">Scheduled</a><a href="#">More<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></a></nav>
+<button class="find" type="button" style="width: 220px"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="5"/><path d="M13 13l4 4"/></svg><span>Search</span><kbd>Ctrl K</kbd></button>
+<button class="btn" type="button"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>New chat</button>
+<button class="ib" type="button" aria-label="Settings"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></svg></button>
+</header>
+<main>
+<h1 class="hi">Good morning, Sara</h1>
+<a class="link all" href="#">See all your files</a>
+<a class="sheet " href="#" style="left: 40px; top: 142px; width: 270px; height: 382px; "><img src="asset/board-paper-on-store-openings-1.png" alt="Board paper on store openings, first page"></a>
+<a class="sheet top" href="#" style="left: 180px; top: 299px; width: 400px; height: 225px; "><img src="asset/growth-plan-for-the-board-1.png" alt="Growth plan for the board, first slide"></a>
+<a class="sheet " href="#" style="left: 624px; top: 233px; width: 206px; height: 291px; "><img src="asset/cost-review-interim-report-pdf-1.png" alt="Cost review interim report, cover"></a>
+<a class="sheet top" href="#" style="left: 684px; top: 336px; width: 292px; height: 188px; "><img src="asset/savings-tracker-1.png" alt="Savings tracker, first sheet"></a>
+<section class="lab" style="left: 40px; width: 540px"><h2 class="proj">Najd Grocers growth plan</h2><ul><li><a href="#">Growth plan for the board</a><span class="meta">Slides, finished 09:18 today</span></li><li><a href="#">Board paper on store openings</a><span class="meta">Word, Monday</span></li></ul></section>
+<section class="lab" style="left: 624px; width: 360px"><h2 class="proj">Harbourline cost review</h2><ul><li><a href="#">Savings tracker</a><span class="meta">Excel, yesterday</span></li><li><a href="#">Cost review interim report</a><span class="meta">PDF, Friday</span></li></ul></section>
+<a class="sheet top" href="#" style="left: 1020px; top: 142px; width: 164px; height: 232px"><img src="asset/questions-from-the-chair-1.png" alt="Questions from the chair, being written" style="clip-path: polygon(0 0, 100% 0, 100% 47.3%, 41.7% 47.3%, 41.7% 49.3%, 0 49.3%)"><span class="pen"></span><span class="todo" style="top: 53.2%; width: 42%"></span><span class="todo" style="top: 57.1%; width: 77%"></span><span class="todo" style="top: 60%; width: 59%"></span></a>
+<section class="job" style="position: absolute; left: 1206px; top: 140px; width: 194px"><h2>Questions from the chair</h2><p class="meta now"><i></i>Writing answer 4 of 5</p><button class="btn small" type="button">Stop</button></section>
+<a class="sheet " href="#" style="left: 1020px; top: 398px; width: 164px; height: 126px; "><img src="asset/competitor-price-check-1.png" alt="Competitor price check, first sheet"></a>
+<section class="job" style="position: absolute; left: 1206px; top: 396px; width: 194px"><h2>Competitor price check</h2><p class="meta"><strong style="color: var(--stop); font-weight: 600">Stopped.</strong> Two shop sites did not answer. Your file is unchanged.</p><button class="btn small" type="button">Try again</button></section>
+<form class="composer big" style="position: absolute; left: 40px; top: 692px; width: 936px; height: 168px">
+<label class="sr" for="m">Message meshpool</label>
+<textarea id="m" placeholder="Ask for a document, a workbook, slides or an answer"></textarea>
+<div class="tools">
+<button class="ib" type="button" aria-label="Attach files"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.500 6.500v7a3.500 3.500 0 0 1-7 0V5.500a2.500 2.500 0 0 1 5 0v7.500a1.250 1.250 0 0 1-2.500 0V7"/></svg></button>
+<button class="opt" type="button" aria-label="Folder: Choose a folder"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15.500v-11h5l1.800 2H17v9z"/></svg>Choose a folder<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button>
+<button class="opt" type="button" aria-label="Permission: asks before risky steps"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.800l6 2.200v4.500c0 3.700-2.500 6.300-6 7.700-3.500-1.400-6-4-6-7.700V5z"/></svg>Asks first<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button>
+<button class="opt" type="button" aria-label="Model: Auto">Auto<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button>
+<span class="cost">$1.84 today</span>
+<button class="send" type="button" aria-label="Send"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4M5 9l5-5 5 5"/></svg></button>
+</div>
+</form>
+<section style="position: absolute; left: 1020px; top: 552px; width: 380px"><h2 class="proj" style="margin-bottom: 8px">Next, from your files and mail</h2><ul style="display: grid; gap: 6px">
+<li><button class="start" type="button"><span class="mini"><img src="asset/growth-plan-for-the-board-1.png" alt="" width="64" height="36"></span><span><span class="fname">Write speaker notes for the growth plan</span><span class="meta">Seven slides, for the board on 14 January</span></span></button></li>
+<li><button class="start" type="button"><span class="mini"><img src="asset/steering-group-update-2.png" alt="" width="64" height="36"></span><span><span class="fname">Check the steering slides against the tracker</span><span class="meta">Both changed yesterday</span></span></button></li>
+<li><button class="start" type="button"><span class="mini"><svg width="26" height="26" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h14v10.500H3zM3 5.500l7 5.500 7-5.500"/></svg></span><span><span class="fname">List what I still owe people this week</span><span class="meta">From your Outlook, before the holiday</span></span></button></li>
+</ul></section>
+<section class="lab" style="top: 784px; left: 1020px; width: 380px"><h2 class="proj">Scheduled</h2><ul><li><a href="#">Weekly savings summary</a><span class="meta">Friday 16:00</span></li><li><a href="#">Monday client news</a><span class="meta">Monday 08:00</span></li></ul></section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

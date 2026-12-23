@@ -1,0 +1,526 @@
+{
+ "map": [
+  {
+   "o": "North",
+   "k": "B"
+  },
+  {
+   "o": "East",
+   "k": "C"
+  },
+  {
+   "o": "West",
+   "k": "A"
+  }
+ ],
+ "votes": [
+  {
+   "scores": [
+    {
+     "option": "North",
+     "clear": 7,
+     "quick": 7,
+     "trustworthy": 8,
+     "good_looking": 7,
+     "choose_over_today": 7,
+     "best": "Home tells me plainly what is going on: 'Waiting for you', 'Running, on slide 5 of 7' and 'Did not finish, Google Drive signed you out. Your files are as they were', each with its own button. The day-by-day list also makes it the fastest place to find the budget: 'Move budget, orders so far' is in the left list on Home.",
+     "worst": "It looks like a calendar app. A huge '23 Wednesday', a month grid with unexplained little bars, a dated chat list, a dated main column and a dated 'Coming up' column all compete, so on day one I cannot tell where to look first or that the app makes files.",
+     "fixes": [
+      "Shrink '23 Wednesday' and make the question box the headline. Say what can be asked for, for example 'Ask for a document, a workbook, slides or an answer'.",
+      "Fold the month grid away by default, or explain the small bars and hollow boxes under the dates. I could not work out what they mean.",
+      "Change 'Open' on the memo to 'Open in Word' and add 'Show in folder'. At the moment I cannot tell where my file is saved.",
+      "Make the memo preview larger. It is too small to read before I send it to 40 people.",
+      "Show one total for this chat. I had to add $0.02 and $0.21 myself, and '$0.84 today' at the bottom left is easy to mistake for the chat cost.",
+      "Keep the 'Waiting for you', 'Running' and 'Did not finish' lines visible when I open an older chat. On the Chat picture they disappear because the list jumps to 16 December.",
+      "Drop some clock times. Every step has one, and they add clutter without helping me.",
+      "Explain the 'Best' menu, for example 'Best quality'."
+     ]
+    },
+    {
+     "option": "East",
+     "clear": 8,
+     "quick": 8,
+     "trustworthy": 8,
+     "good_looking": 7,
+     "choose_over_today": 8,
+     "best": "It answers my three questions almost word for word. 'Pick up where you left off' shows my last file with what I asked for and that it is done. The finished memo opens large with a bright 'Open in Word' button. The place to ask is always in the same white panel on the right.",
+     "worst": "The strong blue fills most of the screen and is tiring for a full day. Running and failed jobs sit in a strip at the very bottom of Home, and inside a chat only '1 running' remains, so the failure is no longer visible.",
+     "fixes": [
+      "Calm the blue: keep it for the top bar and use a pale neutral behind the files.",
+      "Move the running and failed cards above the row of older files, and show '1 needs you' beside '1 running' on every screen.",
+      "Add a labelled 'New chat' button. The small pencil icon is the only way to start again inside a chat, and I would not guess it.",
+      "Move 'Send to 40 people' away from 'Don't send'. They are side by side, and one slip emails the whole office. Highlight 'Don't send' as the starting choice.",
+      "Show the total for this chat. I can see $0.02 for the last answer and 'Today $0.64', but not what the chat cost.",
+      "Label the paperclip 'Add a file'. The memo screen already has those words in the left strip.",
+      "Add dates to the recent chats and an easy way to see last week. For the budget I had to guess it was under 'Memo about the office move'.",
+      "Do not let the change box cover the table I am checking. Put it beside the page.",
+      "Give the send arrow a stronger colour once there is text. In pale blue it looks switched off."
+     ]
+    },
+    {
+     "option": "West",
+     "clear": 7,
+     "quick": 7,
+     "trustworthy": 8,
+     "good_looking": 8,
+     "choose_over_today": 7,
+     "best": "The calmest and best looking of the three. The finished memo is nearly full size beside 'Open in Word', 'Show in folder' and 'saved in Office move', so there is no doubt I got my file and where it is. 'Made from' shows the budget and checklist it used.",
+     "worst": "Home opens on overlapping piles of files, and the box where I ask for work sits at the bottom with no heading. On day one it looks like a gallery, and nothing says where I stopped. Past chats are hidden behind the 'Chats' menu.",
+     "fixes": [
+      "Move the ask box to the top of Home, or give it a heading such as 'What do you need, Sara?'.",
+      "Stop overlapping the files on Home. The slides cover half the board paper. Mark one as 'You were working on this' with a 'Continue' button.",
+      "Show recent chats with dates on Home. To find last week's budget I had to choose between Chats, Projects, Artifacts and Search.",
+      "Put running and stopped jobs under a heading such as 'Happening now'. Next to the other files they look like more documents.",
+      "Keep a stopped job visible on every screen. Inside a chat the top bar shows only '1 job running'.",
+      "Show the total for this chat. '$0.09' is one answer and '$1.84 today' is the whole day.",
+      "Say 'Asks before risky steps' instead of 'Asks first', and explain 'Auto'.",
+      "Use one word: Home says 'Choose a folder' where the menu says 'Projects'.",
+      "On Artifacts, put the project name next to each file's own caption. It appears only over the first file of a group, so I was unsure which project 'Move budget' was in.",
+      "Label the paperclip 'Add a file'."
+     ]
+    }
+   ],
+   "ranking": [
+    "East",
+    "West",
+    "North"
+   ],
+   "why": "I looked at all five pictures of each design, plus five light-mode pictures of today's app: home, the finished memo, a permission question, artifacts and a running job.\n\nTask by task:\n- Find last week's budget: North was quickest, because the left list on Home names it. In West I found it by scanning Artifacts, under Monday 21 December. In East I hesitated and went through the office move chat, where it sits in the left strip.\n- See what is running and what went wrong: North was clearest, with plain status words at the top of Home. West puts it at the right. East puts it at the bottom. East and West both lose sight of the failure once I am in a chat.\n- Open the finished memo: East and West were instant, with a large page and 'Open in Word'. North has a clear blue 'Open', but the page is small and it does not say which program opens.\n- Stop the email: all three are safe and clear, and far better than today's 'Allow just this' and 'Deny'. North and West highlight 'Do not send' and keep it away from the send button. East puts the two side by side.\n- Find what this chat cost: I hesitated in all three. They show the cost of an answer and of the day, never of the chat. Today's app does show 'This chat $0.05', so this is a step back.\n- Start something new with a file: the paperclip is there in all three but has no label. East is easiest, because the box is always in the same place at the top of the right panel, and ticking files in Artifacts puts them straight into it.\n\nEast wins because I needed no explanation: it tells me where I stopped, shows my file and keeps one place to ask. West is nicer to look at and just as good at handing over the file, but its Home does not say where to begin and hides past chats. North tells me most about what is happening, but it buries that under a calendar and too many dates. All three beat today's Home, which is an empty page that shows neither my files nor what went wrong. East's lead over West is small, and its heavy blue is the main thing that could lose it.",
+   "take_from_others": [
+    "From North: the plain status words 'Waiting for you', 'Running' and 'Did not finish', placed near the top of Home and repeated beside each chat's name.",
+    "From North: the reassurance on a failed job, 'Your files are as they were', with one button that fixes it, 'Sign in and retry'.",
+    "From North: progress shown as steps, 'On slide 5 of 7', together with a Stop button.",
+    "From North: past chats grouped by day with dates, so last week's budget can be found without searching. Leave out the month grid.",
+    "From North: 'Do not send' highlighted as the starting choice, with the Esc key shown and the send button on the far side.",
+    "From West: the calm neutral background in place of wall-to-wall blue.",
+    "From West: 'saved in Office move' and 'Show in folder' right beside 'Open in Word', so I know where my file is.",
+    "From West: 'Made from', which shows the files the memo used.",
+    "From West: 'Send to me first' as a safe middle choice before emailing 40 people.",
+    "From West: the labelled 'New chat' button on every screen.",
+    "From West: the prompt 'Ask for a document, a workbook, slides or an answer', which tells a newcomer what the app does.",
+    "From today's app: 'This chat $0.05', which all three designs lost."
+   ]
+  },
+  {
+   "scores": [
+    {
+     "option": "East",
+     "clear": 7,
+     "quick": 6,
+     "trustworthy": 7,
+     "good_looking": 7,
+     "choose_over_today": 7,
+     "best": "The finished file is the workspace. I can click a paragraph in the memo and type the change on it (Shorten, Reword, Remove). In Artifacts I can tick two files and ask about both at once, with the chosen files shown in the message box and bulk actions along the bottom.",
+     "worst": "Finding older work is slow. There is no permanent chat list: Home shows six recent chats, and inside a chat they sit behind a small clock icon or the title arrow. The budget is not on Home at all. I hesitated there, then had to scroll Artifacts or search. The saturated blue on two thirds of the screen is also tiring for all-day use, and it competes with the client's own document colours.",
+     "fixes": [
+      "Add a chat list that can stay open, grouped by day, in place of the clock icon. On Home the Office move memo from 16 December is the last row, and anything older is a click away.",
+      "Swap the full blue field for a quiet neutral behind documents and keep the blue for actions. At full strength it is wearing after an hour and makes thumbnails harder to scan.",
+      "Show the total for this chat in the chat header. Now there is only $0.02 on one reply and $0.64 for the day, and the first reply shows no cost.",
+      "Put a clear New chat button with Ctrl N at the top. The pencil icon beside the clock is easy to miss.",
+      "On the email question, put focus on Don't send, show Esc on it, and move Send away from it. The two buttons are only a few pixels apart.",
+      "Inside a chat, '1 running' should also say when something failed. The sign-in failure shows only on Home.",
+      "Let the chat panel be widened. At 480 pixels, long answers and tables will be cramped.",
+      "Group Artifacts by date with the project as a filter or label, and add a compact list view. The first screen shows only five full files."
+     ]
+    },
+    {
+     "option": "West",
+     "clear": 7,
+     "quick": 6,
+     "trustworthy": 8,
+     "good_looking": 8,
+     "choose_over_today": 7,
+     "best": "The best view of a finished file: the whole first page is readable, the title and Open in Word sit right beside it, and 'Made from' shows the budget and checklist it used. Its Artifacts page is also the fastest for spotting a file by eye. Move budget is in view under Monday 21 December without scrolling.",
+     "worst": "Chats have no visible home. They are behind a Chats menu, with no recent chats on Home, so going back to last week's conversation means opening a menu or searching every time. Home spends its best space on two large overlapping piles of pages, which cover each other and list only four files.",
+     "fixes": [
+      "Add a side list of chats by day that can be pinned open. The Chats menu is not enough for someone with many chats a day.",
+      "Replace the overlapping piles on Home with a flat row of the last eight or so files. The Office move project and its budget do not appear on Home at all.",
+      "Show the total for this chat. $0.09 belongs to one reply, the budget question above it shows no cost, and $1.84 is for the whole day.",
+      "Make '1 job running' also carry the stopped job, for example '1 running, 1 stopped'. The failure disappears once I leave Home.",
+      "Move the message box higher on Home. It sits at the bottom left, under the picture piles, and does not look ready to type in.",
+      "Add shortcut hints: Ctrl N on New chat, and Esc on Do not send, which already has focus.",
+      "On the email screen, stop the memo picture overlapping the email sheet, and use one place for the details rather than showing To, From and file twice.",
+      "Tighten Artifacts: the captions, project names and uneven gaps make rows hard to follow, and Today and Yesterday share one row."
+     ]
+    },
+    {
+     "option": "North",
+     "clear": 8,
+     "quick": 9,
+     "trustworthy": 9,
+     "good_looking": 7,
+     "choose_over_today": 8,
+     "best": "Everything has a date and a state. The calendar and day by day chat list stay on every working screen, so last week is one click away. Home puts Waiting for you, Running (slide 5 of 7) and Did not finish in one column, each with its reason and one button.",
+     "worst": "The finished file comes second. In the chat the memo is a small preview whose body text is too small to read. The bare 'Open' does not say whether it opens in Word or inside the app, so I hesitated before clicking. The screen is also dense: calendar, chat list, top menu, timeline and Coming up all ask for attention.",
+     "fixes": [
+      "Make the file preview resizable, with a one key full view, so the page can be read and checked without leaving the chat.",
+      "Rename 'Open' to 'Open in Word' and add 'Show in folder' next to it.",
+      "Show the chat total in the header, for example 'This chat $0.23'. Costs are listed on each reply but I have to add them up, and the figure at bottom left is for the day.",
+      "Let the calendar fold to a single week row. It takes about 250 pixels, leaving roughly a dozen chats in view.",
+      "Fix Artifacts density: about five files fit on the first screen and the giant title wastes space. Add a list view with name, project, date and size.",
+      "Show the file behind a chat in the side list with a small type mark, so 'Move budget, orders so far' can be told apart from the budget workbook itself.",
+      "Make clear what clicking a calendar day does on each page, and show the chosen day in Artifacts as a filter that can be cleared.",
+      "Reduce the type size of '23 Wednesday' and 'Artifacts'. They are louder than the work.",
+      "Keep the state labels for today's chats visible when an older day is open. On the 16 December chat I can no longer see that something is running or failed."
+     ]
+    }
+   ],
+   "ranking": [
+    "North",
+    "West",
+    "East"
+   ],
+   "why": "I judged by how fast I could do each task from still pictures; shortcuts and clicks could not be tried. Compared with the current app I opened its first home screen and its delete question.\n\nFind last week's budget: North is fastest. The day list on Home already shows 'Move budget, orders so far' under Monday 21, and the calendar jumps to any day of last week. West shows the workbook on the first Artifacts screen, but nothing on Home. In East it is not visible on Home or on the first Artifacts screen, so I would search.\n\nWhat is happening and what went wrong: North wins with one column of times and states, and it repeats the states in the chat list. East and West both explain the running job and the failure well on Home, but elsewhere they show only that one job is running.\n\nOpen the finished memo: West wins, with a readable page and Open in Word. East is close and lets me edit on the page. North is weakest here, with a small preview and a vague 'Open'.\n\nStop the email: all three are safe and say nothing has gone. North is best, with the message in the question, focus on Do not send, Esc printed on it, and Send at the far side. West also has focus on Do not send and a useful 'Send to me first'. East puts Send right beside Don't send with no focus shown.\n\nWhat the chat cost: none answers directly. North comes closest because both answers show their cost. The other two miss the cost on an earlier answer.\n\nStart something new with a file: all have a paperclip in the box. North adds a New chat button with Ctrl N on every page and a ready box at the top of Home. East's way of choosing files first and then asking is the best single idea for this task.\n\nNorth ranks first because finding old work and seeing states are what I do dozens of times a day, and its faults are fixable without changing the structure. West is second: calmest and best looking, but it hides chats. East is third: its editing ideas are the strongest, but the blue is heavy and chat history is buried. All three beat the current app, whose home is mostly empty and whose approval question offers four similar buttons with Deny the faintest.",
+   "take_from_others": [
+    "From West: the large readable page beside the chat, with 'Open in Word', 'Mark a change' and 'Show in folder' next to the file name.",
+    "From West: 'Made from', showing pictures of the budget and checklist the memo was built on.",
+    "From West: 'Send to me first' as an extra choice on the email question.",
+    "From West: the denser Artifacts wall, where about a dozen files are visible at once and Move budget is found by eye.",
+    "From East: click a part of the page and type the change there, with Shorten, Reword and Remove.",
+    "From East: tick several files in Artifacts, then ask about them together, with the chosen files shown in the message box and Open, Save copies, Zip, Move and Delete along the bottom.",
+    "From East: version menu, page and zoom controls above the open file.",
+    "From East: 'Chats that made them', the link from a file back to its conversation.",
+    "From East and West: the '1 running' sign in the top bar on every page, extended to show failed and waiting jobs too."
+   ]
+  },
+  {
+   "scores": [
+    {
+     "option": "West",
+     "clear": 7,
+     "quick": 6,
+     "trustworthy": 8,
+     "good_looking": 8,
+     "choose_over_today": 7,
+     "best": "The finished files are the interface. The memo sits large and readable beside the chat with Open in Word, Mark a change and Show in folder next to it. The 'Made from' thumbnails show exactly which budget and checklist it used.",
+     "worst": "Finding old work is slow. There is no visible chat history: it hides behind a Chats menu, and Home shows only two projects as overlapping collages. Last week's budget is not on Home; I had to guess between Chats, Projects and Artifacts, then scan by day.",
+     "fixes": [
+      "Add a short list of recent chats with dates to Home, so last week's budget is one click away instead of behind the Chats menu.",
+      "Stop overlapping documents on Home. The board paper and cost review covers are half hidden, and it is unclear which part of the pile opens which file. Show them side by side or fan them with clear edges.",
+      "Label the running and stopped jobs. They sit in the right column with no heading and look like two more files. Add a 'Running now' or 'Needs you' heading and give the failure more weight than one red word.",
+      "Turn '1 job running' into a status that also counts failures and items waiting for an answer. In the chat and Artifacts views the stopped price check disappears.",
+      "Put a labelled total such as 'This chat $0.11' in the chat header. Now $0.09 is for one reply and $1.84 is for the day, and I hesitated between them.",
+      "On the permission screen, remove the overlap of the attachment on the email and fold the repeated To, From and File rows. The same facts appear twice.",
+      "In Artifacts, put everything on one column grid. Uneven gaps, floating project labels and mixed baselines make rows look accidental.",
+      "Move the background away from warm beige. That palette is now a common default in AI products and makes a good layout look less original."
+     ]
+    },
+    {
+     "option": "North",
+     "clear": 8,
+     "quick": 8,
+     "trustworthy": 9,
+     "good_looking": 8,
+     "choose_over_today": 8,
+     "best": "One idea, the day, organises everything. The same date and time column runs through Home, chat, permission and Artifacts, with plain states beside it: Waiting for you, Running, Did not finish. In a few seconds I knew what was happening, what failed, why, and what to press.",
+     "worst": "It is dense and the calendar takes a lot of prime space. Home shows a month grid, a sidebar log, a today log, yesterday's files and Coming up at once, with several competing bold wide headings. The memo preview in chat is too small to read comfortably.",
+     "fixes": [
+      "Make the document pane in chat wider, about half the content area, and let it be dragged. At its present size the memo body cannot be proofread.",
+      "Change 'Open' to 'Open in Word' and add 'Show in folder'. I hesitated over whether Open meant a larger preview or the real application.",
+      "Let the calendar collapse to a single week row by default. The small bars under dates have no explanation; give them a tooltip or drop the outlined ones.",
+      "Use the extra wide heading face only for dates and page titles. In chat, the user's own requests at that weight shout louder than the answer.",
+      "Show the chat total in the header, for example 'This chat $0.23'. Costs of $0.02 and $0.21 sit under separate times and the only total shown is for the day.",
+      "On Home the sidebar starts at Monday 21 while today and Tuesday are in the main column. Keep the sidebar list the same everywhere so a chat never changes place.",
+      "Replace 'Did not finish' actions that differ by row with a consistent action position and add a 'See what happened' link.",
+      "Reduce Coming up to three items and lighten its rules, so the ask box and today's log stay first.",
+      "Add a visible file name filter to the sidebar search for words such as 'budget'; recognising the right day still depends on memory."
+     ]
+    },
+    {
+     "option": "East",
+     "clear": 7,
+     "quick": 7,
+     "trustworthy": 7,
+     "good_looking": 6,
+     "choose_over_today": 6,
+     "best": "Working directly on the document. Selecting a paragraph in the memo and typing the change beside it, with versions, page controls and Open in Word above, is the most useful single interaction in the three designs.",
+     "worst": "The saturated blue covers two thirds of the window and fights the files. Green, navy and white documents all have to compete with it, pale secondary text on blue is tiring, and in dark mode it becomes navy on navy. It looks like a branded launch page rather than a tool for a full day's work.",
+     "fixes": [
+      "Use a neutral surface behind documents and keep blue for primary actions, selection and links.",
+      "Move running and failed jobs from the bottom of Home to directly under the heading or beside the ask box. They are the last thing seen, and on a shorter window they may drop off.",
+      "Make 'Monday client news did not run' stand out from the running card. Both use the same blue box, with only a small yellow icon to separate them.",
+      "Place the logo at the top left with the navigation. In the right panel it splits the app into two products.",
+      "Add a labelled New chat button. A small pencil icon in the chat header, absent on Home, is hard to find.",
+      "In the permission panel, separate 'Don't send' and 'Send to 40 people'. They sit 10 px apart for an action that cannot be undone, and neither shows a safe default.",
+      "Remove the repeated wait message in the chat, or make it a link to the question; the same state is announced three times on one screen.",
+      "Cut the control layers in the document view. Navigation, file toolbar, thumbnail rail, chat header and chat title bar surround the page on every side.",
+      "Show a chat total. '$0.02' is for the last reply and 'Today $0.64' is for the day."
+     ]
+    }
+   ],
+   "ranking": [
+    "North",
+    "West",
+    "East"
+   ],
+   "why": "North wins because it answers the everyday questions fastest and has a real organising idea.\n\nTask by task:\n- Last week's budget: North was quickest, using the calendar and a dated list with times. It still relies on remembering the day. In West I hesitated between Chats, Projects and Artifacts. In East I had to open All chats or search.\n- What is running and what went wrong: North puts it in the main column with a state, a reason and a button. West has it at the right but unlabelled. East has it at the bottom in two near-identical boxes.\n- Opening the finished memo: West and East are better, with 'Open in Word' and a readable page. North's 'Open' is ambiguous and its preview is small.\n- Stopping the email: all three work. North is safest: Do not send has focus and an Esc hint, the send button is far away, and the full message, recipient count and attachment are in one card. West is close but repeats itself. East puts the two choices side by side.\n- Cost of this chat: none states it. All show the cost per reply and for the day, so I had to add up or guess.\n- Starting with a file: all have a paperclip in the ask box. North and West have an obvious New chat button; East hides it behind an icon. East's file selection in Artifacts, which drops files into the ask box, is the best route.\n\nOn craft, North's date column gives consistent alignment across every screen, and its type has character without decoration. Its risk is density. West is the calmest and arguably the prettiest, but it is built around display more than retrieval, and its beige is a familiar look. East has the strongest editing ideas inside the least comfortable shell. All three improve on today's app, which opens on an almost empty page, shows a shell command in its permission question and marks activity with unexplained blue dots. No design earns a 9 for looks or clarity, because each needs visible changes before release.",
+   "take_from_others": [
+    "From West: the large, readable document beside the chat, with 'Open in Word', 'Mark a change' and 'Show in folder' grouped next to it.",
+    "From West: the 'Made from' thumbnails showing which source files were used. This is the best trust signal in the set.",
+    "From West: 'Send to me first' as a third choice on the email question.",
+    "From West: the short lead sentence in larger type that gives the result, with the caveat below it and the steps folded away.",
+    "From West: the '1 job running' status in the top bar on every screen, extended to cover failed and waiting jobs.",
+    "From East: select a passage in the document and type the change there, with Shorten, Reword and Remove.",
+    "From East: the version menu, page controls and zoom above the document.",
+    "From East: choosing several files in Artifacts and having them appear in the ask box with suggested next steps, plus the bulk action bar.",
+    "From East: 'Pick up where you left off' with one clear Continue button, as a small row in North's Home rather than a hero.",
+    "From East: search that states it covers names and the words inside files."
+   ]
+  },
+  {
+   "scores": [
+    {
+     "option": "North",
+     "clear": 8,
+     "quick": 8,
+     "trustworthy": 9,
+     "good_looking": 7,
+     "choose_over_today": 8,
+     "best": "Everything hangs on a date and time column, like a ledger. On Home I see in one glance what waits for me (09:51), what is running (slide 5 of 7) and what did not finish and why ('Google Drive signed you out. Your files are as they were'). The calendar takes me straight to last week. The send screen is the safest of the three: 40 people named in the question, full message, 'Do not send' already focused with Esc, and the warning beside the blue button.",
+     "worst": "It is not yet built for Riyadh. The calendar starts on Monday with Saturday and Sunday as the weekend, there are no Hijri dates, and the look depends on very wide Latin display letters ('23 Wednesday', 'Artifacts') that have no Arabic equivalent, so half its character may vanish in Arabic. No Arabic or right to left picture is shown. The left column is also dense and its small grey times are tiring.",
+     "fixes": [
+      "Set the calendar by region: week starts Sunday, Friday and Saturday shown as the weekend, optional Hijri date under the Gregorian one.",
+      "Choose a real Arabic display face with matching weight and test the big day heading in it (الأربعاء ٢٣ or 23), with one digit style used everywhere, set by the user.",
+      "Mirror the whole frame: calendar and time column on the right, progress bar filling from the right, page and month arrows flipped; keep times, amounts such as £186,400 and SAR 53.8 million, and file names isolated so signs and .docx do not jump sides.",
+      "Show the cost of the whole chat in the chat header. I had to add $0.02 and $0.21 myself, and '$0.84 today' is a different number.",
+      "Say what the marks under calendar days mean, and let the calendar filter files as well as chats, so 'last week's budget' is one click. I hesitated between 'Move budget, orders so far' on the 21st and the memo chat on the 16th.",
+      "Make the memo preview larger, and say 'Open in Word' instead of only 'Open'.",
+      "Keep a visible 'running' and 'did not finish' sign on every page. In the Chat and Artifacts pictures it disappears.",
+      "Shrink the giant page titles by about a third and raise the size and contrast of the grey times in the side list."
+     ]
+    },
+    {
+     "option": "West",
+     "clear": 7,
+     "quick": 6,
+     "trustworthy": 8,
+     "good_looking": 8,
+     "choose_over_today": 7,
+     "best": "The document is the main thing, large enough to actually read, with 'Open in Word' beside it and 'Made from: Move budget, Moving day checklist' underneath. For a finance person that source trail is worth a lot. The permission screen shows the real email as it will be sent, marked 'Not sent yet', and offers 'Send to me first'.",
+     "worst": "My past work is hard to reach. Home has no list of chats; they are hidden in a 'Chats' menu, and Home shows only two projects, so last week's budget needs Artifacts and scrolling or a search. The overlapping papers on Home look nice but cover the figures and will be awkward when mirrored.",
+     "fixes": [
+      "Put recent chats with dates on Home, or add a small calendar or 'last week' filter.",
+      "Stop overlapping documents on Home; lay them side by side so no figures are hidden and the layout mirrors cleanly.",
+      "The top bar says only '1 job running'. Add the failed one too ('1 stopped') and keep it on every page.",
+      "On Home put 'Running' and 'Stopped' above or beside the ask box with stronger weight. In the far right column they read as decoration.",
+      "Show the total for this chat. Now there is $0.09 for one answer and $1.84 for today, and I am unsure which is the chat.",
+      "Explain 'Asks first' and 'Auto' in full words; short labels like these translate badly to Arabic.",
+      "Artifacts: align the thumbnails to one grid. The uneven gaps and heights make scanning slow, and mirrored Arabic names under mixed-size papers will look untidy.",
+      "Warm the contrast up: grey-brown small text on beige is weak for file type and date.",
+      "Show right to left screens with Arabic body text and SAR amounts before approving."
+     ]
+    },
+    {
+     "option": "East",
+     "clear": 7,
+     "quick": 7,
+     "trustworthy": 6,
+     "good_looking": 6,
+     "choose_over_today": 6,
+     "best": "The most useful for working on a file: click a paragraph and say the change right there, see 'Version 2', keep the sources beside it, and press 'Make an Arabic version'. In Artifacts I can tick two files and ask about both. It is the only one that offers Arabic as an action.",
+     "worst": "The strong blue covers two thirds of the window all day. It feels like a consumer or marketing app, not a finance tool, and it competes with the documents. White and pale blue small text over it is tiring, and there are two centres of attention, the blue desk and the white chat panel.",
+     "fixes": [
+      "Replace the saturated blue field with a quiet neutral and keep blue only for the main action and selection.",
+      "Move the running and failed cards from the bottom of Home to the top; they are the last thing I found. Add the failed one to the '1 running' sign on other pages.",
+      "'Don't send' and 'Send to 40 people' sit side by side with equal size. Separate them, focus 'Don't send' by default, and put the recipients inside the same box as the question.",
+      "The message and the question are in one place and 'Waiting for your answer' is in another. Link them or drop one.",
+      "Cut the toolbar rows above the document from two to one; too many controls for a two page memo.",
+      "The change box covers the table I need to check ('What changes'). Place it in the margin.",
+      "Label the chat total. '$0.02' is one answer and 'Today $0.64' is everything, so what the chat cost stays unknown.",
+      "For Arabic, put the chat panel on the left, flip send, page and chevron arrows, and keep names such as 'Office move memo.docx' in one left to right piece.",
+      "Show dates with the day in Recent chats, so last week's work can be told apart; '16 Dec' alone at the bottom is easy to miss."
+     ]
+    }
+   ],
+   "ranking": [
+    "North",
+    "West",
+    "East"
+   ],
+   "why": "I judged by my six tasks and by whether I could show it to my chief executive.\n\nNorth wins because it is ordered like a ledger. Dates run down one side, states are written in words, and the send question is the hardest to get wrong. Finding last week's work is fastest there because of the calendar. Waiting, running and did not finish sit in one column on Home. It is also the simplest to turn right to left, because it is straight columns and rules with no overlaps.\n\nWest is the calmest and prettiest, and best for reading the finished memo and seeing what it was made from. But it hides my history in a menu and gives half of Home to decorative piles of paper.\n\nEast has the strongest tools for changing a file and the only Arabic action, but the heavy blue makes it the least serious, and its status cards are at the bottom.\n\nTask notes:\n- Budget from last week: North by calendar, though I hesitated between two chats. West and East needed Artifacts or search; in the pictures the budget file is easiest to see in West's Artifacts, under Monday 21 December.\n- Running and failed: North at once, West after a look to the right, East last.\n- Open the memo: all easy. West and East say 'Open in Word', North only 'Open'.\n- Stop the email: all possible, North safest, West close behind.\n- Cost of this chat: none answers it plainly. All show the cost of one answer and the cost of today. Today's app does show 'this conversation $0.28, today $0.29', so all three are a step back here.\n- Start with a file: the paperclip is in the box in all three but has no words beside it. East's ticking of files is best for existing files.\n\nLimits of my verdict: all fifteen pictures are left to right English with only an Arabic file title or thumbnail inside, so my right to left opinion is a judgement from layout, not something I saw working. Today's app already runs mirrored in Arabic, though many labels are still English. I would not switch until the winner is shown in full Arabic with SAR amounts, percentages, dates and mixed file names. That is why no 'choose over today' score goes above 8.",
+   "take_from_others": [
+    "From West: the large readable document beside the chat, with 'Open in Word' and 'Show in folder' as plain buttons.",
+    "From West: the 'Made from' list of source files under the document, so I can trace every figure.",
+    "From West: 'Send to me first' and the clear 'Not sent yet' label on the permission screen.",
+    "From West: search that says it looks at names and what is inside files.",
+    "From East: 'Make an Arabic version' as a one-click action after a document is finished.",
+    "From East: click a paragraph and type the change there, but with the box in the margin so it does not cover the figures.",
+    "From East: the version menu on the document, needed for any audit trail.",
+    "From East: tick several files in Artifacts and ask one question about them, for example check the slides against the tracker.",
+    "From West and East: the small 'running' sign in the top bar on every page, extended to show what failed.",
+    "From today's app: the line that gives the cost of this conversation and of today together, and the working right to left layout."
+   ]
+  },
+  {
+   "scores": [
+    {
+     "option": "East",
+     "clear": 6,
+     "quick": 6,
+     "trustworthy": 7,
+     "good_looking": 7,
+     "choose_over_today": 6,
+     "best": "The email question is the largest thing on the screen, in plain words: 'Send this email to 40 people?', 'You cannot take it back', then a full-size 'Don't send' button placed first. The chat repeats 'Waiting for your answer. Nothing has been sent.' so I hear it wherever my reading position is. The type box on Home is also outlined and at the top of its panel.",
+     "worst": "The screen is split into two separate worlds, a saturated blue work area and a white chat panel. With magnification I only see one at a time, and what happens in one (the question) is answered in the other. No keyboard focus is shown on the permission question, so I cannot tell which button Enter would press. Many blue buttons have almost no edge against the blue behind them: I measured about 1.2 to 1 for Stop.",
+     "fixes": [
+      "Permission: show a thick visible focus ring on 'Don't send' when the question opens, make Esc mean don't send, and print 'Esc' on the button.",
+      "Give every blue-on-blue button (Stop, Open in PowerPoint, Version 2, the file action bar) a light outline of at least 3 to 1. Now they are only a slightly darker blue.",
+      "Move the running job and 'Monday client news did not run' from the bottom of Home to the top, directly after the type box. At 200% text they would fall off the screen.",
+      "Say 'Failed' or 'Did not run' as a status word before the job name. Do not lean on the small yellow circle.",
+      "In a chat, show what failed as well as '1 running'. Once I leave Home the failure disappears.",
+      "Label the cost: 'This answer $0.02', and add 'This chat' with a total. The first answer shows no cost at all, so I could not answer what the chat cost.",
+      "Finding last week's budget took guessing: it is not on Home. I went to the 16 December memo chat and found 'Move budget' in the file strip. Add dates and a way to go to last week.",
+      "Define how the two halves stack at 200% text: chat first, file second, no sideways scrolling. The file strip labels at about 13px need to grow too.",
+      "The inline change box covers the table beneath it. Place it beside or below the selected paragraph, and move focus back to the paragraph when it closes.",
+      "Name the icon-only buttons (clock, pencil, sliders, download, three dots) in visible text or at least in tooltips that also open on focus."
+     ]
+    },
+    {
+     "option": "North",
+     "clear": 8,
+     "quick": 8,
+     "trustworthy": 9,
+     "good_looking": 8,
+     "choose_over_today": 8,
+     "best": "State is written in words next to a time: 'Waiting for you', 'Running', 'Did not finish', each with the reason and one clear button. It is the same in the main list and in the side list, so it works without colour or pictures. The permission question puts recipient, sender, message and attachment in one reading order, with a visible focus ring on 'Do not send' and 'Esc' written on it.",
+     "worst": "The month calendar sits before the chat list and could mean 35 or more Tab stops before I reach a chat. Its small bars and hollow boxes carry meaning (how busy a day was, something planned) that is explained nowhere. The side list is also small and dense, about 13 to 14px with grey times.",
+     "fixes": [
+      "Make the calendar one Tab stop with arrow keys inside, and give each day a spoken name such as 'Wednesday 16 December, 5 chats'. Add a 'Skip to chats' link.",
+      "Explain the bars and hollow boxes in words, or replace them with a number. Keep them the same on every page: the hollow marks on 25 and 28 December vanish on Artifacts.",
+      "Raise side list text and times to at least 15px, and let the calendar fold away. At 200% text the 270px column cannot hold time plus title without cutting names off.",
+      "Add the chat total in the header, 'This chat $0.23'. Now I must add $0.02 and $0.21 myself, and the '$0.84 today' in the corner is easy to mistake for it.",
+      "Keep a small status line on every page, for example '1 waiting, 1 running, 1 did not finish'. On the 16 December chat and on Artifacts there is no sign of any of it.",
+      "Strengthen button outlines: white buttons on white measured about 1.75 to 1 (Review, Stop, Sign in and retry). Go to at least 3 to 1.",
+      "'Open' for the finished memo is at the bottom right, far from the answer. Put 'Open the memo' first in the row with 'Send it to all staff', and say which app it opens in.",
+      "Give the paperclip the words 'Add a file' on Home. It is the only way in for starting with a file and it is a bare icon.",
+      "On Artifacts, 'Open' and 'Ask for a change' appear only on the focused or pointed-at file and cover the picture. Show them under the name and reach them by Tab.",
+      "The progress bar for slide 5 of 7 is fine because the words are there too. Announce changes politely, not on every step."
+     ]
+    },
+    {
+     "option": "West",
+     "clear": 7,
+     "quick": 7,
+     "trustworthy": 8,
+     "good_looking": 8,
+     "choose_over_today": 7,
+     "best": "The most comfortable to read: slightly larger, rounder letters, calm warm background without glare, and a big plain answer. The finished memo has its name and a stacked list of worded buttons right beside it, with 'Open in Word' first. The question 'Send this email to all staff?' shows focus on 'Do not send' and offers 'Send to me first'.",
+     "worst": "Home depends on seeing. Overlapping page pictures take the largest area and come before the type box, which is two thirds of the way down. The running and failed jobs are tucked beside thumbnails at the far right without a heading, where I would miss them when zoomed in.",
+     "fixes": [
+      "Put the type box directly under the greeting, first in reading and Tab order, with focus already in it and a visible outline. Now it has no edge beyond white on beige.",
+      "Give running and failed jobs a heading such as 'Happening now' and place them right after the type box.",
+      "Stop overlapping the file pictures. The board paper is half covered, and at 200% text the piles will collide with their captions. Treat the pictures as decoration and the names as the links.",
+      "Keep the failed job visible away from Home. In a chat only '1 job running' shows, so the stopped price check is forgotten.",
+      "Write 'This answer $0.09' and add a chat total. The first answer has no cost, and '$1.84 today' sits by the send button where I took it for the price of this chat.",
+      "Bring back a visible list of past chats. 'Chats' is a closed menu, so finding last week's budget meant opening Artifacts and scanning uneven rows of pictures for 'Move budget'.",
+      "Artifacts: align the files in a regular grid and offer a plain list view. The project name is printed over only the first of a group, so the second file seems to have none.",
+      "The email is shown on the left and asked about on the right, with a third overlapping page between. Put the message text inside the question so it reads in one go.",
+      "Darken button outlines, measured about 1.8 to 1 on the beige and 2.2 to 1 in the dark version. Lift the type box away from its panel in the dark version, about 1.3 to 1 now.",
+      "Write 'Esc' on 'Do not send', as a reminder that the safe way out is one key."
+     ]
+    }
+   ],
+   "ranking": [
+    "North",
+    "West",
+    "East"
+   ],
+   "why": "North is the only one I could use mostly by listening. Task by task:\n\nBudget from last week: North gives days with times and names in a side list. I used the calendar for 16 December and also saw 'Move budget, orders so far' under Monday. I hesitated only over which of the two was meant. West needed Artifacts and a scan of pictures. East needed me to guess that it was inside the memo chat.\n\nWhat is happening and what went wrong: North says 'Waiting for you', 'Running' and 'Did not finish' in words, with a reason and a button each, right below the type box. East says it well but at the bottom of the page. West says it at the far right without a heading. All three lose the failure once I am inside an older chat.\n\nOpen the memo: West is best, with 'Open in Word' beside the file name. East is also clear. North's 'Open' is in the far bottom corner, and I hesitated there.\n\nStop the email: North and West both show focus on the safe button, and North adds 'Esc' and keeps the whole message inside the question. East has the clearest sentence but shows no focus, so I would not dare press Enter.\n\nCost of this chat: none answers it. North comes closest because every answer has a price, but I have to add them up.\n\nStart with a file: all three rely on an unlabelled paperclip. North and East have the outlined type box at the top. West's is low on the page.\n\nText contrast is good in all three: the text samples I measured in the pictures were all above 4.5 to 1. The weak spots are button edges, small side text and icon-only buttons. Compared with today, all three are better at saying what is going on, since today uses unexplained blue dots, and its permission question makes 'Allow' the strong black button and 'Deny' the faintest one.\n\nThese are still pictures, so I could not test real Tab order, spoken names or 200% text. My points on those are what the layouts suggest and must be checked in a working version.",
+   "take_from_others": [
+    "From West: the stack of worded buttons beside the finished file, with 'Open in Word' first, then 'Mark a change' and 'Show in folder'.",
+    "From West: 'Send to me first' as a safe middle choice in the email question.",
+    "From West: the larger, rounder reading size for the main answer, and the softer background with less glare.",
+    "From West: 'Made from', which lists the budget and the checklist by name next to the memo.",
+    "From West and East: a status in the top bar on every page ('1 job running'), extended to include what is waiting and what failed.",
+    "From East: the sentence 'Nothing has been sent. Read the email and choose.' next to the question.",
+    "From East: ticking files with real checkboxes and then acting on them through worded buttons (Open both, Save copies, Zip together, Move, Delete).",
+    "From East: pointing at a paragraph in the document and asking for a change there, with Shorten, Reword and Remove as words, provided it works from the keyboard.",
+    "From East: the outlined type box with 'Ask for a file, a change or an answer', which says plainly what I can ask for."
+   ]
+  },
+  {
+   "scores": [
+    {
+     "option": "West",
+     "clear": 7,
+     "quick": 7,
+     "trustworthy": 7,
+     "good_looking": 8,
+     "choose_over_today": 7,
+     "best": "The finished file sits beside the chat with a 'Made from' column showing the two source files. The send question is complete: 40 people, the address, the file, 'cannot be taken back', and 'Do not send' already in focus. 'Send to me first' is the safest option any of the three offers.",
+     "worst": "What it did is folded into one grey line, 'Read 2 files, checked the memo', and there is no total for the chat. '1 min 12 s, Auto, $0.09' is one answer, '$1.84 today' is everything, and 'Auto' never says which model or company received the files.",
+     "fixes": [
+      "Print the chat total in the chat header, for example 'This chat $0.11'. Today's app already shows it; here I had to guess that $0.09 is one answer only.",
+      "Open the steps by default for any answer that read files, and name each file in the line.",
+      "Replace 'Auto' with the model that ran and where the data went, for example 'Auto, used DeepSeek V4.1 Flash, sent 2 files'.",
+      "Put recent chats on Home. They are hidden behind the 'Chats' menu, so finding last week's budget took me to Artifacts, then down to Monday 21 December.",
+      "Make '1 job running' also say when something failed or is waiting. The stopped price check is visible only on Home.",
+      "Explain 'Asks first': list what it asks about (sending, deleting, leaving the folder) and what it does without asking.",
+      "Label the running and stopped jobs as a group on Home. They sit at top right with no heading and read like two more files.",
+      "Line up the file rows in Artifacts. The uneven gaps and project names make the page slow to scan."
+     ]
+    },
+    {
+     "option": "East",
+     "clear": 6,
+     "quick": 7,
+     "trustworthy": 6,
+     "good_looking": 6,
+     "choose_over_today": 6,
+     "best": "The email review is honest and hard to miss: 'Send this email to 40 people?', a warning, the whole email below it, the steps ticked off, and a yellow 'Nothing has been sent'. File versions and marking a change directly on the page are also strong.",
+     "worst": "The strong blue fills two thirds of every screen and competes with the documents. The reading record is weaker than the sending record: '4 steps' does not name one file it opened, and 'Fast' does not say which model.",
+     "fixes": [
+      "Replace the '4 steps' line with named steps, 'Read Move budget.xlsx, read Moving day checklist.docx', as the email steps already do.",
+      "Show a chat total next to 'Today $0.64'. The $0.02 shown belongs to one answer and the first answer in the chat shows no cost at all.",
+      "Cut the blue back to the top bar and use a quiet neutral behind documents.",
+      "Put focus on 'Don't send' and move the blue send button away from it. They are 10 pixels apart, which invites a wrong click on something that cannot be undone.",
+      "Add 'Send to me first' beside 'Save it as a draft in Outlook'.",
+      "Make 'Ask before risky steps' say what counts as risky.",
+      "Show failed jobs in the top bar as well as running ones. 'Monday client news did not run' is only at the bottom of Home.",
+      "Add a labelled 'New chat' button. The small pencil icon made me hesitate, and Home does not have it.",
+      "Move the folder choice back into the message box inside chats, so I can see what it may read before I press send."
+     ]
+    },
+    {
+     "option": "North",
+     "clear": 8,
+     "quick": 8,
+     "trustworthy": 8,
+     "good_looking": 8,
+     "choose_over_today": 8,
+     "best": "It reads like a log I could show an auditor. Each step has a time and names the files read, 'Read Move budget.xlsx and Moving day checklist.docx', each answer carries its time and cost, and 'Waiting for you', 'Running' and 'Did not finish' are written in words on Home and again in the chat list.",
+     "worst": "It still does not say where the files go. 'Best' hides the model and company, and nothing states whether content left the machine. Cost is per answer, so I had to add $0.02 and $0.21 myself to get the chat total.",
+     "fixes": [
+      "Add the chat total to the chat header beside the project name: 'This chat $0.23'.",
+      "Say which model ran and what was sent in the step list, for example '11:25 Sent 2 files to DeepSeek V4.1 Flash'.",
+      "Explain 'Ask before risky steps' on hover or in the menu with a plain list, and keep it visible on the permission screen, where the message box drops it.",
+      "Keep a waiting, running and failed count in view when an older day is open. On the 16 December chat the list shows only old days, so today's failure disappears.",
+      "Add 'Send to me first' to the send question.",
+      "Show the second page of the attachment on the send screen. It says 2 pages but previews one.",
+      "Shrink the calendar or let it collapse. It takes a quarter of the side column, and the small bars under the dates are not explained.",
+      "Show the full path or a 'Show in folder' button for the finished memo. Only West and East have it.",
+      "Reduce the '23 Wednesday' and 'Artifacts' headings, which push work down the page."
+     ]
+    }
+   ],
+   "ranking": [
+    "North",
+    "West",
+    "East"
+   ],
+   "why": "I judged this on what it reads, sends and costs, and whether I would put client files in it. These are my own readings of still pictures, so menus and hidden states are untested.\n\nFind last week's budget. North: quickest, 'Move budget, orders so far' is in the side list on Home under Monday 21, and the calendar takes me to the 16th. West: Artifacts, then the Monday row, because Home shows no chats. East: not on Home by name; I had to guess it was inside 'Memo about the office move' or search.\n\nWhat is it doing and what went wrong. North: best, three states in words with a time, a reason and a button, repeated in the chat list on current days. East: clear cards, but at the bottom of Home. West: clear wording, 'Your file is unchanged' is excellent, but the group has no heading. In West and East the top bar only counts running jobs, never failures.\n\nOpen the memo. All easy. West and East show it large with 'Open in Word'. North's 'Open' does not say in what.\n\nStop the email. All three work. North and West put focus on 'Do not send', and North adds the Esc key and keeps the send button far away. East puts send right beside don't send.\n\nCost of this chat. All three fail in part: none shows a chat total, which today's app does. North shows a cost on every answer, so it can at least be added up.\n\nStart something new with a file. Easy in all; the paper clip is in the box. East's new chat icon has no label.\n\nNorth wins because its record of work is open by default and names the files. That is the difference between trusting it and hoping. West looks as good and handles the file better, but it folds the evidence away. East has a good email review, yet the blue is tiring and the reading record is thin. None would pass my approval for client files yet, because none says which model company receives the content; today's app at least names the model. North beats today's app on status, history and the send question, but must bring back the chat total and the model name.",
+   "take_from_others": [
+    "From West: the 'Made from' column with pictures of the source files next to the finished document.",
+    "From West: 'Send to me first' in the send question.",
+    "From West: the larger document view with 'Open in Word', 'Mark a change' and 'Show in folder' together.",
+    "From West: the wording 'Your file is unchanged' next to every stopped job.",
+    "From East: the version menu on the finished file, so an earlier version can be brought back.",
+    "From East: marking a passage on the page and asking for a change there.",
+    "From East: 'Nothing has been sent' in the chat while it waits, and the ticked steps that led to the email.",
+    "From East: ticking several files in Artifacts and asking about them together.",
+    "From East: the '1 running' count in the top bar on every page, extended to waiting and failed jobs.",
+    "From today's app: 'This chat $0.33, today $0.30' and the real model name, which all three designs lost."
+   ]
+  }
+ ]
+}
