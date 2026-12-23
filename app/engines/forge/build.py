@@ -57,10 +57,13 @@ renderer applies a strict consulting design; you only fill fields.
   chart {"chart": as above}; table {"table": as above}; stats {"items": [{"value": "34%", "label", "delta"}]};
   text {"lead", "bullets", "figure": optional {"value": the one number that sizes it, "label": <= 8 words}};
   callout {"text" or "bullets"}; process {"steps": [{"title", "text", "when": optional period such as "Q1 2027",
-  "figure": optional {"value", "label"}, "bullets": optional 2-3 short actions}]};
+  "owner": optional, who does it, "figure": optional {"value", "label"}, "bullets": optional 2-3 short actions}, up to 8]};
   timeline {"milestones": [{"date", "label", "text": 1-2 lines on what happens or is decided then}]}; matrix2x2 {"x_axis", "y_axis", "quadrants": 4 x {"title", "items"}};
-  harvey {"criteria": [...], "rows": [{"label", "scores": [0-4 per criterion]}]}; quote {"text", "attribution"};
-  shift {"from_head", "to_head", "rows": 2-4 x {"label": 2-4 words, "from": {"text": how it is done today, <= 8
+  harvey {"criteria": [...], "rows": [{"label", "scores": [0-4 per criterion]}]}; quote {"text": their own words, never shortened, "attribution"};
+  statement {"text": the one sentence to remember, <= 30 words, "detail": optional line that backs it} - alone on its page;
+  qa {"items": 2-8 x {"q": the question as the audience asks it, "a": the answer, 1-2 sentences, "prov"}};
+  two text parts headed "Before" and "After", or by the names of two sides, are drawn as two facing columns;
+  shift {"from_head", "to_head", "rows": 2-8 x {"label": 2-4 words, "from": {"text": how it is done today, <= 8
   words, "value": what it costs or takes, e.g. ">$100K/yr"}, "to": {"text", "value"}, "prov"}} - a change in how
   something is done, shown as from -> to with the size of the shift (cost, time, rate) on both sides;
   evidence {"items": 3-5 x {"name": a real company or unit, "text": what it achieved, one line with its figure,
@@ -93,7 +96,11 @@ __PANEL_DOC__  Panel headings read as ONE argument left to right (the BCG panel 
   today, written "Decision today: <approve / choose / fund what, by when>"; it must NOT restate the title (the title
   is the answer, the decision line is the ask) - leave it out when there is no decision to take; "metrics": 2-3 of
   {"value": the figure as shown, e.g. "$13.3B", "label": what it is, <= 8 words, "prov"} - the numbers that size the
-  decision, shown large in a panel beside the points (always give them when the answer has a size).
+  decision, shown large over the points (always give them when the answer has a size). The page takes the form its
+  points ask for, so write them that way when it is true: a report on work in progress gives each point a "status" (on
+  track, at risk, off track, done) with the work's name as its lead; a choice gives each option a lead "Option A: ..."
+  and "recommended": true on one; a history starts each lead with its date ("1996: ..."); a case for a change may use the
+  leads "Situation: ...", "Complication: ...", "Resolution: ..."; two sides are two points, "For: ..." and "Against: ...".
 - closing: the last slide when the deck ends on action. "title" (the call to action, with a verb), "steps": 3-5 of
   {"action": imperative, <= 8 words, "detail": what it involves and why, <= 25 words, with its numbers,
   "milestones": 1-3 short lines (first milestones, decision gates, the measure of success), "owner": who, only
@@ -408,7 +415,8 @@ partner storyboards: ranking -> "bar chart"; change over time -> "column chart" 
 a bridge -> "waterfall"; peers -> "benchmark bars"; a choice between options -> "options vs criteria" (grid with a
 harvey part, options as rows) or "2x2 matrix" (grid matrix2x2); a sequence or plan -> "roadmap" (grid timeline) or
 "process steps" (grid process); a few headline numbers -> "big numbers" (grid stats beside a chart or text); issues or
-drivers with evidence -> "icon rows" (challenge_matrix); a loop that comes back to its start -> "cycle diagram" (cycle); a change from the old way to the new with its size ->
+drivers with evidence -> "icon rows" (challenge_matrix); one idea to remember -> "statement" (grid statement part, alone); what a
+customer or an expert said -> "quote" (grid quote part); what the audience will ask -> "questions" (grid qa part); a loop that comes back to its start -> "cycle diagram" (cycle); a change from the old way to the new with its size ->
 "from-to rows" (grid shift part); named companies as proof -> "evidence list" (grid evidence part, or cases); a chart and its argument -> "exhibit + argument"
 (exhibit_argument); lookup values -> "table". Rules: slide 2 (after the cover) is the executive_summary; never the same
 visual on two slides in a row; at most two chart-plus-side-panel slides (bar_takeaway, column_trend, line_trend,
@@ -1379,7 +1387,7 @@ def _words(v) -> int:
 
 
 EXHIBIT_PARTS = ("chart", "table", "image", "stats", "process", "timeline", "matrix2x2", "harvey", "shift", "evidence",
-                 "label_rows", "kpi_tiles", "chevrons", "badge_list", "benchmark_cards", "impact_flow", "insights")
+                 "label_rows", "kpi_tiles", "chevrons", "badge_list", "benchmark_cards", "impact_flow", "insights", "statement", "qa")
 
 
 def _lists(s) -> list[list]:
@@ -1493,8 +1501,9 @@ def fill_checks(slides, density: str = "read", facts=None) -> dict[int, list[str
                             "figure on the exhibit (a bar, a label, a figure tile) or make the title say what the "
                             "slide proves")
         pts_ = [p for p in s.get("points") or [] if isinstance(p, dict)]
+        from . import summary_forms as SF
         if a == "executive_summary" and density != "present" and len(pts_) >= 3 and \
-                sum(len(p.get("bullets") or []) <= 1 for p in pts_) * 2 > len(pts_):
+                sum(len(p.get("bullets") or []) <= 1 for p in pts_) * 2 > len(pts_) and not SF.told(pts_):
             msgs.append("the summary rows are thin: give each point two evidence lines (each with its number) taken "
                         "from the section it summarises, so every row reads as a claim and its proof")
         if c.get("kind") in ("bar", "column") and len(c.get("categories") or []) == 2 and len(c.get("series") or []) == 1 \
@@ -1854,7 +1863,7 @@ def fill_summary(slides) -> list[str]:
             new.append({"lead": str(t.get("title") or sec).strip(), "bullets": _evidence(t),
                         "prov": list(t.get("title_prov") or []), "_from": t.get("id")})
         if new:
-            s["points"] = (pts + new)[:5]           # after the writer's own points, in the deck's section order
+            s["points"] = (pts + new)[:8]           # after the writer's own points, in the deck's section order
             out.append(f"slide {i + 1}: {len(new)} summary point{'s' if len(new) > 1 else ''} added from the sections' "
                        "own slides")
     return out
@@ -2917,7 +2926,7 @@ def _form(s: dict) -> str:
         return "chart_panel"                      # one composition whatever the kind: the chart beside its takeaway
     if a == "grid":
         kinds = sorted({str(p.get("type") or "text") for p in s.get("parts") or [] if isinstance(p, dict)})
-        return "argument_only" if kinds and set(kinds) <= {"text", "callout", "quote"} else "grid:" + "+".join(kinds)
+        return "argument_only" if kinds and set(kinds) <= {"text", "callout"} else "grid:" + "+".join(kinds)
     return a
 
 

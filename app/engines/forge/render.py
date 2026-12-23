@@ -1468,6 +1468,7 @@ class Ctx:
         self.last_arg = (-9, "")      # last text-led slide and its form (columns or rows): neighbours never share one
         self.insight_forms = []       # the compositions of the deck's chart-and-insights pages so far (0.0.43 variety)
         self.variant = 0              # 1 while a page that broke a spacing rule is drawn another way (respace.best_page)
+        self.composed = False         # the page just drawn placed its own words and space: no pass after it moves them
         self.card_pages = []          # slides drawn as full-height icon cards (pillars): a process after one is phases
         self.drawn = {}              # slide number -> the chart kinds really drawn (the visualization graph learns from it)
         self.pages = []               # (page, section) of every page drawn: the agenda's page ranges (chrome.py)
@@ -5008,7 +5009,10 @@ def fallback(s: dict) -> dict:
 
 def a_argument_only(ctx, s, sl, n):
     """Words-led slide, composed with a visual per block (compose.py): stat figures, a process or icons."""
+    from . import text_pages
     from .compose import argument_layout
+    if text_pages.draw(ctx, s, sl, n):                    # one statement, or questions and their answers
+        return
     argument_layout(ctx, s, sl, n)
 
 
@@ -6428,77 +6432,50 @@ def _summary_panel(ctx, s, sl, n) -> bool:
 
 
 def a_executive_summary(ctx, s, sl, n):
-    """Executive summary: the answer first. Numbered rows, each a bold claim on the left (the section's message) and
-    its evidence on the right, hairlines between rows; an optional dark band at the foot with what to decide."""
-    from . import ringviz                                 # 0.0.42: the consulting summary is numbered rows, a claim
+    """Executive summary: the answer first, in the form its points ask for (summary_forms.py). The plain one is numbered
+    rows, each a bold claim on the left (the section's message) and its evidence on the right, hairlines between rows;
+    an optional dark band at the foot with what to decide, the figures that size it in a strip on top."""
+    from . import ringviz, summary_forms as SF            # 0.0.42: the consulting summary is numbered rows, a claim
     if not HS.consulting() and ringviz.flow_fits(s) and ringviz.draw_summary_flow(ctx, s, sl, n):   # and its evidence
         return                                            # 0.0.34: the claims written on a row of chevrons
     if SUMMARY_PANEL["on"] and not FRAME["band"] and _summary_panel(ctx, s, sl, n):
         return
     _header(ctx, s, sl, n)
-    pts = [p if isinstance(p, dict) else {"lead": str(p)} for p in (s.get("points") or [])][:5]
+    told = SF.points(s)
     ask = s.get("decision") or (s.get("callout") or {}).get("text") or ""
     if ask and repeats(re.sub(r"(?i)^\s*decision today:\s*", "", ask), s.get("title", ""), 0.55):   # the title
         # already is the answer: a band saying it again
         NT.qa(s, "decision band left out: it repeats the title: " + ask)
         ask = ""
     top, bottom = BODY_Y + 0.1, BODY_B
+    mets = SF.fresh(s, s.get("points"))
+    forms = SF.kinds(s, told, ask, mets)
+    if forms[:1] == ["answer"] and SF.draw(ctx, s, sl, n, told, ask, mets, (LEFT, top, RIGHT - LEFT, bottom - top), forms[:1]):
+        return                                            # the decision is a panel of its own there, not a band
     if ask:
         ab = [{"text": ask, "size": T["head"] + 2, "bold": True, "numbers": False, "color": TC.BACKGROUND_1}]
         ah = min(1.1, _need(ab, RIGHT - LEFT - 0.6) + (0.2 if ctx.variant else 0.3))
         band = _fill(sl, LEFT, bottom - ah, RIGHT - LEFT, ah, TC.TEXT_2, "ov_Decision")
         _shape_text(band, ab, ctx, n, (LEFT + 0.3, bottom - ah + 0.05, RIGHT - LEFT - 0.6, ah - 0.1), MSO_ANCHOR.MIDDLE)
         bottom -= ah + 0.2
-    if not pts:
-        return
-    lx, lw = span24(1, 9)
-    dx, dw = span24(10, 23)
-    refs = list(s.get("_pages") or [])
-    refs = refs if len(refs) == len(pts) and len(pts) >= 2 else []
-    mets = [m for m in (s.get("metrics") or []) if isinstance(m, dict) and str(m.get("value") or "").strip()][:3]
-    said_ = " ".join(_plain(_txt(x)) for p_ in s.get("points") or [] if isinstance(p_, dict)
-                     for x in [p_.get("lead") or ""] + list(p_.get("bullets") or []))
-    fresh = [m for m in mets if _plain(str(m["value"])).strip() not in said_]
-    mets = fresh if len(fresh) >= 2 else []           # a panel that repeats the points says it twice: leave it out
-    if ctx.variant:                                       # long evidence: a wider column for it, on fewer lines
-        (lx, lw), (dx, dw) = span24(1, 7), span24(8, 23)
-    if mets and ctx.variant:                              # the points need the width the figures take
+    if mets and not SF.room(told, bottom - top):          # the points need the page: the figures are said, not shown
         _cut_note(s, [f"{m['value']} {_txt(m.get('label'))}" for m in mets])
         mets = []
-    end = 23
-    if mets:                                              # the decision's size, large in a panel beside the points
-        dx, dw = span24(10, 18)
-        end = 18
-    rx, rw = span24(end - 1, end)                         # the page numbers take the last two columns of the grid
+    if mets:                                              # what sizes the answer, large over its points
+        top += SF.strip(ctx, s, sl, n, mets, top) + 0.22
+    if not told:
+        return
+    if SF.draw(ctx, s, sl, n, told, ask, mets, (LEFT, top, RIGHT - LEFT, bottom - top), [f_ for f_ in forms if f_ != "answer"]):
+        return
+    pts = [{"lead": SF.whole(p), "bullets": p["proofs"], "prov": p["prov"]} for p in told]
+    refs = [p["ref"] for p in told] if told[0]["ref"] else []
+    lx, lw = span24(1, 9)
+    dx, dw = span24(10, 23)
+    if ctx.variant:                                       # long evidence: a wider column for it, on fewer lines
+        (lx, lw), (dx, dw) = span24(1, 7), span24(8, 23)
+    rx, rw = span24(22, 23)                               # the page numbers take the last two columns of the grid
     if refs:
-        dw = colx24(end - 2) + CW - dx
-
-    def draw_mets(tops, claims):                                  # each figure level with a row (one table, not a panel
-        mx, mw = span24(19, 23)                           # floating beside it); evenly spaced when rows are fewer
-        _fill(sl, mx, top - 0.05, RIGHT - mx, bottom - top + 0.05, TC.BACKGROUND_2, "ov_MetricsPanel")   # on the
-        if not OPEN_LOOK:                                 # grid, a full gutter from the points; its figures inset
-            mx, mw = mx + 0.14, mw - 0.14                 # in the grey panel; open, they sit on the grid (P7)
-        lh_max = max(_need([{"text": str(m.get("label") or ""), "size": T["body"], "numbers": False}], mw - 0.24)
-                     for m in mets) + 0.06
-        even = len(tops) < len(mets) or any(              # a row too short for its figure and label: even spacing
-            ((tops[i + 1] if i + 1 < len(tops) else bottom) - claims[i]) < 0.62 + lh_max + 0.08
-            for i in range(len(mets)))
-        for i, m in enumerate(mets):
-            my = top + i * (bottom - top) / len(mets) if even else tops[i]     # tops: the row bounds (rules)
-            mh = ((bottom - top) / len(mets) if even else
-                  (tops[i + 1] if i + 1 < len(tops) else bottom) - my)
-            vb = [{"text": str(m["value"]), "size": _one_line_size(str(m["value"]), T["num"] + 6, mw - 0.2),
-                   "bold": True, "heading": True, "numbers": False, "color": TC.ACCENT_1}]
-            ctx.track(n, str(m["value"]), m.get("prov") or s.get("title_prov"))
-            lb_ = [{"text": str(m.get("label") or ""), "size": T["body"], "numbers": False}]
-            lh_ = _need(lb_, mw - 0.1) + 0.06
-            off = (claims[i] - my - 0.04) if not even else max(0.12, (mh - 0.62 - lh_) / 2)   # level with its
-            # row's claim; else
-            _write(_box(sl, mx, my + off, mw - 0.1, 0.62, f"role_numeral_Metric{i + 1}"), vb)   # panel: no blank
-            _write(_box(sl, mx, my + off + 0.62, mw - 0.1, max(0.3, min(lh_, mh - off - 0.66)),  # foot under each
-                        f"MetricLabel{i + 1}"), lb_)
-            if i < len(mets) - 1:
-                _rule(sl, mx, my + mh, mw - 0.1, TC.ACCENT_5, 0.5, f"MetricRule{i + 1}")
+        dw = colx24(21) + CW - dx
     size = T["body"] + 2
     cellx = 0.12 if HS.consulting() else 0.0             # 0.0.42: each claim on a light cell, the evidence beside it
 
@@ -6507,7 +6484,7 @@ def a_executive_summary(ctx, s, sl, n):
         for p in pts:
             a = [{"text": p.get("lead", ""), "size": z + 3, "bold": True, "numbers": False,
                   "prov": p.get("prov")}]                     # the lead's figures keep the point's sources (P13)
-            d = [{"text": b["text"] if isinstance(b, dict) else str(b), "size": z, "bullet": True, "space_before": 3,
+            d = [{"text": b["text"] if isinstance(b, dict) else str(b), "size": z, "bullet": len(p.get("bullets") or []) > 1, "space_before": 3,
                   "prov": (b.get("prov") if isinstance(b, dict) else None) or p.get("prov")}
                  for b in (p.get("bullets") or [])[:3]]
             out.append((a, d, max(_need(a, lw - 2 * cellx if p.get("bullets") else lw, 0.94), _need(d, dw, 0.94) if d else 0) + (0.06 if ctx.variant else 0.2)))   # ruled rows: a
@@ -6549,7 +6526,6 @@ def a_executive_summary(ctx, s, sl, n):
     if not icons or not all(icons):
         icons = [None] * len(pts)                                  # one look per slide: all icons or all numbers
     y = top
-    bounds, claims = [top], []
     tracker = len(pts) >= 2                               # the points are the deck's numbered sections
     for i, (a, d, h) in enumerate(laid):
         rh = h if len(laid) > 1 else h + gap
@@ -6572,7 +6548,6 @@ def a_executive_summary(ctx, s, sl, n):
         cb = _box(sl, lx, y + 0.06, lw if d else dx + dw - lx, rh - 0.12, f"Claim{i + 1}", mid)
         cb.text_frame.margin_left = cb.text_frame.margin_right = Inches(cellx)   # the words stand in from the cell's
         _write(cb, a, ctx, n)                                                       # edges, the box on the grid (P7)
-        claims.append(y + 0.08)
         if d:
             _write(_box(sl, dx, y + 0.06, dw, rh - 0.12, f"Evidence{i + 1}", mid), d, ctx, n)
         if refs:
@@ -6581,13 +6556,10 @@ def a_executive_summary(ctx, s, sl, n):
             _write(pb, [{"text": ("p. " if "-" not in refs[i] else "pp. ") + refs[i], "size": T["label"],
                          "numbers": False, "color": TC.ACCENT_6, "align": PP_ALIGN.RIGHT}])
         if i < len(laid) - 1:
-            r0 = dx if cellx else LEFT                    # beside the cells, the rule runs under the evidence only
-            _rule(sl, r0, y + rh + gap / 2, (rx + rw if mets else RIGHT) - r0, TC.ACCENT_5, 0.5,
-                  f"SummaryRule{i + 1}")
-            bounds.append(y + rh + gap / 2)
+            r0 = dx if cellx and any(q for _, q, _h in laid) else LEFT      # beside the cells, the rule runs under the
+            _rule(sl, r0, y + rh + gap / 2, RIGHT - r0, TC.ACCENT_5, 0.5,
+                  f"SummaryRule{i + 1}")                 # evidence only
         y += rh + gap
-    if mets:
-        draw_mets(bounds[:len(mets)] if len(mets) <= len(pts) else [], claims)
 
 
 def a_waterfall_bridge(ctx, s, sl, n):
@@ -7034,6 +7006,25 @@ DIRECTIONAL = {"homePlate", "chevron", "rightArrow", "leftArrow", "notchedRightA
                "rightArrowCallout", "leftArrowCallout", "pentagon", "triangle", "rtTriangle", "curvedRightArrow"}
 
 
+_TYPED_ARROWS = str.maketrans("\u2190\u2192\u27f5\u27f6\u2794", "\u2192\u2190\u27f6\u27f5\u2190")
+
+
+def _mirror_words(sh) -> None:
+    """The inside of a mirrored box: its left and right insets change places with it (numbers stood against the edge of
+    their cell), and an arrow typed as a character points the other way."""
+    if not getattr(sh, "has_text_frame", False) or not sh.has_text_frame:
+        return
+    bp = sh.text_frame._txBody.find(qn("a:bodyPr"))
+    if bp is not None and not sh.is_placeholder and (bp.get("lIns") or bp.get("rIns")):
+        left, right = bp.get("lIns") or "91440", bp.get("rIns") or "91440"
+        bp.set("lIns", right)
+        bp.set("rIns", left)
+    if re.fullmatch(r"\s*[\u2190\u2192\u27f5\u27f6\u2794]\s*", sh.text_frame.text or ""):
+        for p in sh.text_frame.paragraphs:
+            for r in p.runs:
+                r.text = r.text.translate(_TYPED_ARROWS)
+
+
 def apply_rtl(prs) -> int:
     """Every paragraph that is mostly Arabic reads right to left: rtl on the paragraph, right alignment (a centred
     paragraph stays centred), the Arabic language tag and a complex-script face on each run. Deterministic, after
@@ -7054,6 +7045,7 @@ def apply_rtl(prs) -> int:
                 geom = sh._element.find(f".//{A}prstGeom")
                 from .chrome import mirrored_align
                 mirrored_align(sh)
+                _mirror_words(sh)
                 if geom is not None and geom.get("prst") in DIRECTIONAL:     # arrows and chevrons point the other way
                     xfrm = sh._element.find(f".//{A}xfrm")
                     if xfrm is not None:

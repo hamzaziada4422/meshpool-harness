@@ -35,6 +35,7 @@ from . import render as R
 from . import spacing as SP  # noqa: E402
 from . import auto_icons as AI  # noqa: E402
 from . import house as HS  # noqa: E402
+from . import text_pages as TP  # noqa: E402
 
 GAP = 0.25                     # between regions
 POINTER_GAP = 0.5              # between evidence and the so-what under it: the pointer and its air
@@ -65,7 +66,7 @@ NOCARD = ("callout", "stats")             # a callout is its own box; its headin
 # beside every chart is the look of a generated deck (user review, Dec 2026)
 
 PART_TYPES = ("chart", "table", "stats", "text", "callout", "process", "timeline", "matrix2x2", "harvey", "quote",
-              "shift", "evidence", "image")        # panels.py adds label_rows, kpi_tiles, chevrons, badge_list, insights,
+              "shift", "evidence", "image", "statement", "qa")        # panels.py adds label_rows, kpi_tiles, chevrons, badge_list, insights,
                                           # benchmark_cards, impact_flow (registered with the diagrams)
 
 
@@ -1016,6 +1017,7 @@ def step_units(steps) -> list[dict]:
         bl += [b if isinstance(b, dict) else {"text": str(b)} for b in st.get("bullets") or []]
         out.append({"head": _txt(st.get("title")).replace("**", "").strip() or f"Step {j + 1}", "bullets": bl[:4],
                     "icon": st.get("icon"), "prov": st.get("prov"), "when": _txt(st.get("when") or ""),
+                    "foot": _txt(st.get("owner") or st.get("who") or ""),        # who does it
                     "figure": _figure_of(st.get("figure"))})
     return out
 
@@ -1150,6 +1152,7 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
                    fill=TC.ACCENT_1, line=TC.BACKGROUND_1, weight=1.5)
 
 
+STEPS_MOST = 8         # steps of a process on one page (as rows)
 ROW_GAP = 0.16         # between the rows of a page of steps
 
 
@@ -1158,9 +1161,9 @@ def step_rows_plan(units, w, h, foot=True, side=True) -> dict | None:
     Each row is a dark block (number, timing, name) and a light band with what happens, so two or three steps of a line
     each use the whole body in large type. They used to stand in a strip across the middle with half a page blank."""
     k = len(units)
-    if not 1 < k <= 6:
+    if not 1 < k <= STEPS_MOST:
         return None
-    rh = (h - ROW_GAP * (k - 1)) / k
+    rh = (h - _row_gap(k) * (k - 1)) / k
     figs = any(u.get("figure") for u in units)
     feet = foot and any(u.get("foot") for u in units)
     lw = R.span24(0, 7)[1]
@@ -1173,7 +1176,7 @@ def step_rows_plan(units, w, h, foot=True, side=True) -> dict | None:
         <= 2 * (tw / many - 0.3) else 1                    # points of a line each stand side by side, level down the page
     one = rh < 0.9 and not any(u.get("when") for u in units)       # low rows: the number on the name's own line
     tall = rh >= SP.HOLLOW_MIN and not any(u.get("when") for u in units)     # a tall block: its number in large type
-    for z in (22, 20, 18, 16, 14) + ((12,) if k == 6 else ()):
+    for z in (22, 20, 18, 16, 14) + ((12,) if k >= 6 else ()):
         head = min(z + 4, 24) if z > 14 else z + 2
         if any(R._need([{"text": u["when"] or "0", "size": 28 if tall else max(12, z - 4), "bold": True}] * (not one) +
                        [{"text": ("00   " if one else "") + u["head"], "size": head, "bold": True}], lw - 0.5) > rh - 0.24 + 0.08 * one
@@ -1198,6 +1201,10 @@ def step_rows_plan(units, w, h, foot=True, side=True) -> dict | None:
     return None
 
 
+def _row_gap(k: int) -> float:
+    return ROW_GAP if k <= 6 else 0.1                      # seven or eight rows stand closer
+
+
 def _row_points(u, z):
     return [{"text": _txt(b), "size": z, "bullet": len(u["bullets"]) > 1, "space_before": 6 if q else 0,
              "color": TC.TEXT_1, "prov": b.get("prov") or u.get("prov")} for q, b in enumerate(u["bullets"])]
@@ -1206,14 +1213,15 @@ def _row_points(u, z):
 def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step", count=True, icons=None, field=None):
     x, y, w, _h = box
     z, rh, lw, cols = plan["size"], plan["rh"], plan["lw"], plan["cols"]
-    y += max(0.0, _h - len(units) * rh - ROW_GAP * (len(units) - 1)) / 2
+    gap = _row_gap(len(units))
+    y += max(0.0, _h - len(units) * rh - gap * (len(units) - 1)) / 2
     if not any(u["bullets"] or u.get("foot") or u.get("figure") for u in units):
         cp = step_columns_plan(units, w, _h, icons) if rh >= SP.HOLLOW_MIN else None
         if cp:
             return draw_step_columns(ctx, sl, n, units, box, cp, hl, name if count or icons else name.replace("Point", "Badge"), count=count, icons=icons)
         return _named_rows(ctx, sl, n, units, box, rh, hl, name, count, icons)
     for j, u in enumerate(units):
-        cy = y + j * (rh + ROW_GAP)
+        cy = y + j * (rh + gap)
         band = R._fill(sl, x + lw, cy, w - lw, rh, TC.BACKGROUND_2, f"{field or f'ov_{name}Band'}{j + 1}")
         block = _shape(sl, MSO_SHAPE.RECTANGLE, x, cy, lw, rh, f"ov_{name}{j + 1}",
                        fill=TC.ACCENT_1 if hl == j else TC.TEXT_2)
@@ -1462,7 +1470,7 @@ def _named_rows(ctx, sl, n, units, box, rh, hl, name, count, icons=None) -> None
     bw = 1.1 if icons else min(3.0, max(R._need_w(m, z, True) + 0.7 for m in marks))
     name = name if count or icons else name.replace("Point", "Badge")     # a number says which point, not an order
     for j, (u, m) in enumerate(zip(units, marks)):
-        cy = y + j * (rh + ROW_GAP)
+        cy = y + j * (rh + _row_gap(len(units)))
         band = R._fill(sl, x + bw, cy, w - bw, rh, TC.BACKGROUND_2, f"ov_{name}Band{j + 1}")
         block = _shape(sl, MSO_SHAPE.RECTANGLE, x, cy, bw, rh, f"ov_{name}{j + 1}",
                        fill=TC.ACCENT_1 if hl == j else TC.TEXT_2)
@@ -1692,9 +1700,11 @@ def p_process(ctx, sl, n, part, box, look, i, s, card):
     if part.get("_chain") and draw_chain(ctx, sl, n, part, box, i, s):
         return
     steps = [st if isinstance(st, dict) else {"title": str(st)} for st in part.get("steps") or []]
-    if len(steps) > 6:
-        _note(s, f"part {i}: process steps left out: " + "; ".join(_txt(v) for v in steps[6:]))
-        steps = steps[:6]
+    if len(steps) > STEPS_MOST:
+        _note(s, f"part {i}: process steps left out: " + "; ".join(_txt(v) for v in steps[STEPS_MOST:]))
+        from . import notes as NT
+        NT.moved(s, [NT.prose(v) for v in steps[STEPS_MOST:]])
+        steps = steps[:STEPS_MOST]
     k = max(1, len(steps))
     hl = part.get("highlight")
     surf = _surface(look)
@@ -2378,7 +2388,7 @@ def _side(v):
 
 
 def _shift_plan(part, w, up=0):
-    rows = [r for r in part.get("rows") or [] if isinstance(r, dict)][:6]
+    rows = [r for r in part.get("rows") or [] if isinstance(r, dict)][:SHIFT_MOST]
     lw = min(1.7, max(1.0, w * 0.24))
     cw, g = 0.26, 0.08                                    # the arrow stands in the gutter between its two sides
     fw = max(0.8, (w - lw - R.GUT - cw - 2 * g) / 2)
@@ -2421,11 +2431,12 @@ def _shift_plan(part, w, up=0):
         fb, tb = side(r.get("from"), False, heads[0]), side(r.get("to"), True, heads[1])
         need = max(R._need(lab, lw - 0.16) + 0.16, R._need(fb, fw) * 1.08, R._need(tb, fw) * 1.08) + 0.14
         out.append((r, lab, fb, tb, need))
-    hh = (R._need([{"text": max(heads, key=len), "size": R.bump(12), "bold": True}], fw) + 0.08) if any(heads) else 0
+    hh = (R._need([{"text": max(heads, key=len), "size": sz, "bold": True}], fw - 0.3) + 0.14) if any(heads) else 0
     return {"rows": out, "up": up, "lw": lw, "cw": cw, "g": g, "fw": fw, "hh": hh, "heads": heads,
             "need": hh + sum(o[4] for o in out) + 0.04 * max(0, len(out) - 1)}
 
 
+SHIFT_MOST = 10        # rows of a from-to page
 SHIFT_FILL = 0.62      # the share of its height the words of a from-to page may take when they grow into tall rows
 
 
@@ -2437,6 +2448,11 @@ def p_shift(ctx, sl, n, part, box, look, i, s, card):
     P = _shift_plan(part, w, up0)
     if not P["rows"]:
         return
+    more = [r for r in part.get("rows") or [] if isinstance(r, dict)][SHIFT_MOST:]
+    if more:
+        from . import notes as NT
+        _note(s, f"part {i}: {len(more)} from-to rows left out: a page holds {SHIFT_MOST}")
+        NT.moved(s, [NT.prose(r) for r in more])
     for up_ in range(up0 + 6, up0, -1):                   # tall rows take larger words: a 12 pt line in the middle of
         big = _shift_plan(part, w, up_)                   # a 1.2 in row read as a hole with a caption in it (owner)
         if big["up"] == up_ and big["need"] <= SHIFT_FILL * h:
@@ -2447,10 +2463,11 @@ def p_shift(ctx, sl, n, part, box, look, i, s, card):
     tx = fx + fw + g + cw + g
     if P["hh"]:
         for k_, (hx, ht) in enumerate(((fx, P["heads"][0]), (tx, P["heads"][1]))):
-            if ht:
-                R._write(R._box(sl, hx, y, fw, P["hh"], f"ov_ShiftHead{i}_{k_ + 1}", MSO_ANCHOR.BOTTOM),
-                         [{"text": ht, "size": R.bump(12), "bold": True, "numbers": False, "color": TC.TEXT_2}])
-        y, h = y + P["hh"] + 0.04, h - P["hh"] - 0.04
+            if ht:                                         # the two sides told apart: before dark, after in the accent
+                hd = R._fill(sl, hx, y, fw, P["hh"] - 0.02, TC.ACCENT_1 if k_ else TC.TEXT_2, f"ov_ShiftHead{i}_{k_ + 1}")
+                _in_shape(hd, [{"text": ht, "size": R.bump(12) + P["up"], "bold": True, "numbers": False, "color": TC.BACKGROUND_1}],
+                          ctx, n, (0.12, 0.03, 0.12, 0.03), MSO_ANCHOR.MIDDLE)
+        y, h = y + P["hh"] + 0.08, h - P["hh"] - 0.08
     k = len(P["rows"])
     gap = 0.08
     extra = max(0.0, (h - sum(o[4] for o in P["rows"]) - gap * (k - 1)) / k)
@@ -2557,7 +2574,7 @@ def p_duo(ctx, sl, n, part, box, look, i, s, card):
 DRAW = {"chart": p_chart, "table": p_table, "stats": p_stats, "text": p_text, "callout": p_callout,
         "process": p_process, "timeline": p_timeline, "matrix2x2": p_matrix2x2, "harvey": p_harvey, "quote": p_quote,
         "shift": p_shift, "evidence": p_evidence, "ring": p_ring, "focus": p_focus, "breakdown": p_breakdown,
-        "area": p_area, "duo": p_duo, "image": p_image}
+        "area": p_area, "duo": p_duo, "image": p_image, "statement": TP.p_statement, "qa": TP.p_qa}
 
 
 _NOT_WORDS = ("type", "heading", "prov", "kind", "highlight", "values", "scores", "unit", "decimals",
@@ -2913,6 +2930,9 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
     if t == "evidence":
         nat = _evidence_plan(part, iw, bump)["need"]
         return oh + nat, oh + nat, oh + nat * 1.8
+    if t in ("statement", "qa"):
+        nat = TP.part_h(part, iw)
+        return oh + nat, oh + nat, oh + nat * (1.6 if t == "statement" else 1.2)
     if t == "quote":
         bl = [{"text": _txt(part.get("text") or part.get("quote")), "size": 18 + bump, "italic": True}]
         if part.get("attribution"):
@@ -3219,7 +3239,7 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
     return best[2]
 
 
-WORD_PARTS = ("text", "callout", "quote")
+WORD_PARTS = ("text", "callout", "quote", "statement", "qa")
 
 
 def words_only_to_argument(s: dict) -> dict | None:
@@ -3243,8 +3263,15 @@ def words_only_to_argument(s: dict) -> dict | None:
             # lost every role (p3 battery)
             lead = f"**{head}: {_txt(p['lead']).replace('**', '').strip()}**"
         bullets = [b if isinstance(b, dict) else {"text": str(b)} for b in p.get("bullets") or []]
-        if p.get("text"):
-            bullets.insert(0, {"text": _txt(p["text"]), "prov": p.get("prov")})
+        if p.get("text") or p.get("type") == "quote":
+            said = _txt(p.get("text") or p.get("quote")).strip()
+            if p.get("type") == "quote":                 # its marks and who said it stay with it
+                said = "\u201c" + said.strip("\"\u201c\u201d") + "\u201d" + (f" ({_txt(p['attribution']).lstrip('—– -')})" if p.get("attribution") else "")
+            bullets.insert(0, {"text": said, "prov": p.get("prov")})
+        if p.get("type") == "statement" and p.get("detail"):
+            bullets.append({"text": _txt(p["detail"]), "prov": p.get("prov")})
+        for it in TP.qa_items(p) if p.get("type") == "qa" else []:
+            blocks.append({"text": f"**{it['q']}**", "bullets": [{"text": it["a"], "prov": it["prov"]}], "prov": it["prov"]})
         if lead or bullets:
             blocks.append({"text": f"**{_txt(lead)}**" if lead and not str(lead).startswith("**") else _txt(lead),
                            "bullets": bullets, "prov": p.get("prov")})
@@ -3357,6 +3384,8 @@ def _chart_beside(parts) -> tuple | None:
 
 
 def a_grid(ctx, s, sl, n):
+    if TP.draw(ctx, s, sl, n):                           # a statement, a quote, questions, two sides, before and after
+        return
     if _pillars_page(ctx, s, sl, n):
         return
     if _insights_page(ctx, s, sl, n):
@@ -4310,7 +4339,7 @@ _NEEDS = {"chart": ("chart", "categories"), "table": ("table", "rows"), "stats":
           "callout": ("text", "bullets", "lead"), "process": ("steps",), "timeline": ("milestones", "items"),
           "matrix2x2": ("quadrants",), "harvey": ("rows",), "quote": ("text", "quote"), "shift": ("rows",),
           "evidence": ("items",), "ring": ("items",), "focus": ("share",), "breakdown": ("rows",), "area": ("items",),
-          "duo": ("rows",), "image": ("path", "image", "file")}
+          "duo": ("rows",), "statement": ("text",), "qa": ("items",), "image": ("path", "image", "file")}
 
 
 def part_errors(p, i) -> list[str]:

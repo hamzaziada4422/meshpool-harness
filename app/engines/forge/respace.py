@@ -716,9 +716,14 @@ def best_page(ctx, s: dict, sl, draw, top: float, bottom: float) -> None:
     from . import render as R
 
     def compose() -> int:
+        ctx.composed = False
         draw()
         if R.OPEN_LOOK:
             R._open_page(sl)
+        if ctx.composed:                                   # measured and placed as a whole (summary_forms, text_pages)
+            LL.settle(sl)
+            LG.settle(sl)
+            return len(findings(sl))
         on_scale(sl)
         fitted = fit_cards(sl, top, bottom)
         even_type(sl, range(10, 40))                       # to the largest size allowed: the deck's scale comes later
@@ -731,7 +736,7 @@ def best_page(ctx, s: dict, sl, draw, top: float, bottom: float) -> None:
     state, spec, first = _copy(vars(ctx)), _copy(s), len(sl.shapes)
     score = compose()
     for v in range(1, VARIANTS + 1):
-        if not score:
+        if not score or ctx.composed:                      # (such a page has no other composition to try)
             return
         kept, done, said = _keep(sl), _copy(vars(ctx)), _copy(s)
         try:

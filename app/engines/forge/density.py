@@ -81,7 +81,7 @@ LIMITS = {
                 "part_bullets": 3, "quadrant_items": 2, "stats": 4},
 }
 EXHIBIT_PARTS = {"chart", "table", "image", "stats", "process", "timeline", "matrix2x2", "harvey", "shift", "evidence",
-                 "label_rows", "kpi_tiles", "chevrons", "badge_list", "benchmark_cards", "impact_flow", "insights"}
+                 "label_rows", "kpi_tiles", "chevrons", "badge_list", "benchmark_cards", "impact_flow", "insights", "statement", "qa"}
 
 
 def _plain(t) -> str:
@@ -115,6 +115,10 @@ def _is_clause(head: str) -> bool:
     return not _LEAD_IN.match(plain) and _has_verb(plain)
 
 
+_COMPARES = re.compile(r"(?i)(?:against|versus|vs\.?|compared (?:with|to)|up from|down from|from|than|but|yet|not|although|though|unless|"
+                       r"except|only|instead of|rather than|still|up \d|down \d|or)\b|(?:\u0645\u0642\u0627\u0628\u0644|\u0645\u0642\u0627\u0631\u0646\u0629|\u0628\u062f\u0644\u0627|\u0644\u0643\u0646|\u0628\u0639\u062f \u0623\u0646)")
+
+
 def headline(text: str, max_words: int) -> str:
     """The lead clause of a bullet: the text before its first ';', dash, colon or comma once that clause has at least
     four words; a long sentence with no clean break is cut at a word boundary. Never adds words."""
@@ -126,6 +130,8 @@ def headline(text: str, max_words: int) -> str:
                 r"\s(?:because|as|while|which|after|since|with)\s"):
         for m in re.finditer(sep, t):
             head = t[:m.start()]
+            if _COMPARES.match(t[m.end():]) or _COMPARES.match(m.group(0).strip()):
+                continue                                  # "58%, against 80% in the best region": half a comparison
             if head.count("(") > head.count(")"):         # a break inside a bracketed aside is not a clause end
                 continue
             if re.search(r"[.!?]\s+\S", head):           # a cut after a full sentence keeps that sentence, never
@@ -241,7 +247,7 @@ def _part(p: dict, lim: dict, notes: _Notes) -> dict:
         if isinstance(p.get("lead"), str):
             p["lead"] = _short(p["lead"], dict(lim, words=lim["words"] + 4), notes)
     elif t == "process":
-        steps = _cap(p.get("steps"), lim["steps"] + 1, notes)
+        steps = _cap(p.get("steps"), 8, notes)           # every step, or it is not the process (a page holds eight)
         p["steps"] = [dict(st, text=_short(st["text"], lim, notes)) if isinstance(st, dict) and st.get("text") else st
                       for st in steps]
     elif t == "timeline":
@@ -260,8 +266,7 @@ def _part(p: dict, lim: dict, notes: _Notes) -> dict:
             p["table"] = _table(tb, lim["table_rows"], notes)
     elif t == "harvey":
         p["rows"] = _cap(p.get("rows"), lim["table_rows"], notes)
-    elif t == "quote" and isinstance(p.get("text"), str):
-        p["text"] = _short(p["text"], dict(lim, words=lim["words"] * 2 + 4), notes)
+    # a quote is never cut: half of what someone said is not what they said
     return p
 
 
@@ -318,7 +323,9 @@ def condense(s: dict, mode: str) -> dict:
         four_short = (a == "exhibit_argument" and not arg and len(s["blocks"]) == 4 and all(
             isinstance(b, dict) and not b.get("bullets") and len(str(b.get("text") or "").split()) <= 14
             for b in s["blocks"]))                       # four one-line points: drawn as a 2x2 of boxes
-        blocks = _cap(s["blocks"], 2 if arg else 4 if four_short else lim["blocks"], notes)
+        asks = a == "argument_only" and len(s["blocks"]) >= 2 and all(      # questions: each stays, with its answer
+            isinstance(b, dict) and re.search(r"[?\u061f]\W*$", str(b.get("text") or "")) for b in s["blocks"])
+        blocks = _cap(s["blocks"], 2 if arg else 4 if four_short else 8 if asks else lim["blocks"], notes)
         nb = lim["block_bullets"] if a == "exhibit_argument" else lim["bullets"]
         out = []
         for b in blocks:
@@ -380,6 +387,7 @@ def condense(s: dict, mode: str) -> dict:
 SKIP = {"title", "title_prov", "subtitle", "subtitle_prov", "source", "footnotes", "notes", "id", "node", "archetype",
         "chart", "table", "calcs", "options", "tags", "section", "section_icon", "prov", "date", "layout", "look",
         "type", "kind", "design", "_cont", "highlight_categories"}
+WHOLE = {"quote", "statement", "qa"}      # parts whose words are never shortened (what someone said, an answer)
 KEEP = {"action", "claim", "lead", "label", "heading", "takeaway", "decision", "title_right",   # the argument's
         "owner", "timing"}                                                                         # spine, counted
 
@@ -404,6 +412,7 @@ def _word_budget(s: dict, mode: str, arch: str, notes: _Notes) -> None:
             if parent is not None:
                 out.append((parent, key, trim))
         elif isinstance(v, dict):
+            trim = trim and v.get("type") not in WHOLE
             for k, x in v.items():
                 if k not in SKIP and not str(k).startswith("_") and k != "alternatives":   # _qa, _viz: never on
                     slots_of(x, v, k, trim and k not in KEEP, out)                        # the page, never counted

@@ -107,10 +107,11 @@ def test_eight_kinds_of_summary_take_at_least_six_forms():
 
 @pytest.mark.parametrize("name", [k for k in PAGES if k.startswith("sum_") and k != "sum_same_proof"])
 def test_every_point_of_a_summary_is_on_the_page(name):
-    """The sixth point went nowhere: not on the page, not in the notes, no remark. Under "Six habits ..." stood five."""
-    said = words(page(name))
+    """The sixth point went nowhere: not on the page, not in the notes, no remark. Under "Six habits ..." stood five.
+    (Whatever the case: a label or a tag that stands as a heading of its own starts with a capital.)"""
+    said = words(page(name)).lower()
     lost = [p["lead"] for p in PAGES[name]["points"]
-            if not all(w in said for w in flat(p["lead"]).replace(":", " ").replace("(", " ").replace(")", " ").split())]
+            if not all(w in said for w in flat(p["lead"]).lower().replace(":", " ").replace("(", " ").replace(")", " ").split())]
     assert not lost, lost
 
 
