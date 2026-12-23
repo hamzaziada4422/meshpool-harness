@@ -1565,7 +1565,7 @@ def prefer(slides: list) -> list:
                 break
             from . import libcheck
             from .client_pages import faults
-            why = faults(lib, libcheck.compare(lib, s, _order_texts(s), TRIAL.get("template"), native))
+            why = faults(lib, libcheck.judged(lib, s, _order_texts(s), TRIAL.get("template"), native))
             if not why:
                 break
             LAST.append((str(s.get("title") or ""), lib["item"], why))

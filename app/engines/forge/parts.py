@@ -1055,10 +1055,13 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
     k = len(units)
     spans = pillar_cols(k)
     icons = [u.get("icon") for u in units]
-    if AI.wanted() and not all(icons):
-        auto = AI.pick([(u.get("icon"), u["head"], " ".join(_txt(b) for b in u["bullets"])) for u in units])
+    if AI.wanted():
+        auto = None if all(icons) else AI.pick([(u.get("icon"), u["head"], " ".join(_txt(b) for b in u["bullets"])) for u in units])
         if auto:
             icons = [a or b for a, b in zip(icons, auto)]
+        if any(icons) and not all(i_ and R.icon_for_meaning(i_) for i_ in icons):     # a card whose icon has no picture stood
+            icons = R.icons_for_items([(i_, u["head"], " ".join(_txt(b) for b in u["bullets"]))     # bare beside two that had one
+                                       for i_, u in zip(icons, units)]) or [None] * k               # (0.0.52): one on every card, or none
     if not AI.wanted():                                # "no icons": the cards keep their headings only
         icons = [None] * k
     has_icon = any(icons) and AI.room(sl, s, sum(1 for c in icons if c))
@@ -1236,6 +1239,7 @@ def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step", count=Tru
                      [{"text": u["foot"], "size": min(z, 16), "bold": True, "numbers": False, "color": TC.TEXT_2}], ctx, n)
 
 
+SAID_ICON = 0.8        # the icon over a sentence on a dark card
 MARK = (0.7, 2.0)      # the least and the largest height of the icon or number in a column's head
 
 
@@ -1337,6 +1341,14 @@ def step_columns_plan(units, w, h, icons=None) -> dict | None:
         two = _two_columns(units, w, h)
         if two:
             return two
+    if icons and not any(u["bullets"] or u.get("figure") or u.get("when") or u.get("foot") for u in units):
+        for z in (28, 24, 20, 18, 16):                     # a sentence each and nothing else: the icon and the sentence in
+            need = [R._need([{"text": u["head"], "size": z, "bold": True}], tw) for u in units]      # one dark card. A dark
+            if any(R._need_w(wd, z, True) > tw - 0.05 for u in units for wd in u["head"].split()):   # block with only an
+                continue                                   # icon in it stood over the words (0.0.52)
+            card = max(need) + SAID_ICON + 0.95
+            if card <= h and min(need) >= 0.5 * max(need):
+                return {"said": z, "cw": cw, "head": min(h, max(card, h - _loose(h))), "body": 0.0, "mark": SAID_ICON, "size": z, "fz": z}
     counted = bool(marks) and not any((u.get("figure") or {}).get("value") or u.get("when") for u in units)
     fz = next((z for z in range(COUNT_PT if counted else NUMBER_PT, 19, -4) if all(_mark_w(t, z) <= cw - 0.7 for t in marks)), 20)
     said_h = fz * 1.2 / 72 + (0.3 if any((u.get("figure") or {}).get("label") for u in units) else 0) + (0.3 if any(u.get("figure") and u.get("when") for u in units) else 0)
@@ -1393,6 +1405,14 @@ def draw_step_columns(ctx, sl, n, units, box, plan, hl=None, name="Step", count=
                              "numbers": False, "color": TC.BACKGROUND_1},
                             {"text": u["head"], "size": plan["two"], "bold": True, "heading": True, "numbers": False,
                              "color": TC.BACKGROUND_1, "prov": u.get("prov")}], ctx, n, (0.4, 0.1, 0.4, 0.1), MSO_ANCHOR.MIDDLE)
+        return None
+    if plan.get("said"):
+        for j, u in enumerate(units):
+            cx = x + j * (cw + R.GUT)
+            card = R._fill(sl, cx, y, cw, hh, TC.ACCENT_1 if hl == j else TC.TEXT_2, f"ov_{name}Said{j + 1}")
+            _in_shape(card, [{"text": u["head"], "size": plan["said"], "bold": True, "heading": True, "numbers": False,
+                              "color": TC.BACKGROUND_1, "prov": u.get("prov")}], ctx, n, (0.25, 0.3 + m + 0.3, 0.25, 0.2), MSO_ANCHOR.TOP)
+            _icon_on_dark(sl, icons[j], cx + 0.25, y + 0.3, m, u["head"])
         return None
     said_, fz = _column_marks(units, icons), plan["fz"]      # one size in every head
     for j, u in enumerate(units):

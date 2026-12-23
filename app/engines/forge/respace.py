@@ -472,6 +472,17 @@ def even_type(sl, sizes=()) -> bool:
                     if a > b:
                         _set_down(sh, b, a)
                         changed = True
+        elif len(set(sets)) > 1:                           # one card's heading the size of its words, the others' larger
+            for part in (slice(0, 1), slice(1, None)):     # (0.0.52): the headings one size, then the words under them
+                runs = [[r for p in sh.text_frame.paragraphs[part] for r in p.runs if r.font.size] for sh in shs]
+                if not all(runs) or len({len(sh.text_frame.paragraphs) > 1 for sh in shs}) > 1:
+                    continue
+                low = min(max(r.font.size.pt for r in rs) for rs in runs)
+                for rs in runs:
+                    for r in rs:
+                        if r.font.size.pt > low:
+                            r.font.size = Pt(low)
+                            changed = True
     return changed
 
 

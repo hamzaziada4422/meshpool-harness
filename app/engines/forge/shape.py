@@ -11,10 +11,12 @@ import math
 
 OBJECTS = frozenset({       # lists of objects: anything else in them is a slip of the pen
     "series", "parts", "slides", "calcs", "points", "phases", "deltas", "stages", "tiers", "branches", "cards", "quadrants",
-    "panels", "spokes", "sets", "levels", "blocks", "metrics", "peers", "brackets", "stats"})
+    "panels", "spokes", "sets", "levels", "blocks", "metrics", "peers", "brackets", "stats",
+    "arguments", "causes", "changes", "comparisons", "conflicts", "drivers", "edits", "risks", "scenarios", "surprises"})
 LINES = frozenset({         # lists of lines, each a text or an object with one
     "bullets", "steps", "items", "milestones", "children", "insights", "cells", "footnotes", "descriptors", "criteria",
-    "columns", "periods", "companies", "questions", "affects"})
+    "columns", "periods", "companies", "questions", "affects", "dashes", "must_answer", "next_steps", "objections",
+    "unclear"})
 CATEGORIES = "categories"
 NUMBERS = frozenset({"values", "scores"})
 IDS = frozenset({"prov", "title_prov", "subtitle_prov", "date_prov"})
@@ -22,7 +24,11 @@ LISTS = OBJECTS | LINES | NUMBERS | IDS | {CATEGORIES, "rows"}
 TEXTS = frozenset({
     "title", "subtitle", "text", "label", "name", "heading", "section", "topic", "lead", "action", "detail", "archetype",
     "type", "kind", "icon", "unit", "owner", "timing", "notes", "layout", "formula", "decision", "so_what", "why",
-    "caption", "title_right", "x_axis", "y_axis", "x_title", "attribution", "basis", "group", "style"})
+    "caption", "title_right", "x_axis", "y_axis", "x_title", "attribution", "basis", "group", "style", "visual",
+    "claim", "implication", "reasoning", "counter", "governing_thought", "needs", "issue", "fix", "point", "question",
+    "reader", "reader_cares", "section_icon", "section_no", "structure", "success", "quantity", "conditions", "tells",
+    "verdict", "geography", "passage", "audience", "already_knows", "tracker", "impacts_label"})
+ONE_VALUE = frozenset({"value", "val", "change", "center", "date", "format", "axis", "use", "when", "category"})   # a word or a number
 NAMES = frozenset({"id", "node", "n", "slide", "page", "form", "rank", "role"})      # one word or number that others look up by
 LINE_OR_OBJECT = frozenset({"takeaway", "callout", "source"})
 ONE_OBJECT = frozenset({"chart", "table", "exhibit", "benchmark", "heat_grid"})
@@ -56,6 +62,8 @@ def settle(x):
 def _field(k: str, v, owner: dict):
     if k == "series" and CATEGORIES in owner:
         return _series(v)
+    if k == "series" and isinstance(v, (str, int)) and not isinstance(v, bool):       # an arrow on a chart names its series
+        return v
     if k in LISTS:
         return _list(k, v)
     if k in NAMES and isinstance(v, (list, dict)):
@@ -64,6 +72,8 @@ def _field(k: str, v, owner: dict):
         return _list("prov", v)
     if k in TEXTS:
         return v if isinstance(v, str) else _words(v)
+    if k in ONE_VALUE and isinstance(v, (list, dict)):
+        return next((e for e in v if isinstance(e, (str, int, float))), None) if isinstance(v, list) else _words(v)
     if k in LINE_OR_OBJECT and not isinstance(v, (str, dict)):
         if isinstance(v, list):
             return next((e for e in v if isinstance(e, dict)), None) or _words(v)

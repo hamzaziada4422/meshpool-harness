@@ -365,6 +365,39 @@ def _users_own(s: dict) -> bool:
         return False
 
 
+_UNDRAWN = ("notes", "_qa", "qa", "alternatives", "_pages")      # what a slide carries and its page never shows
+_JUDGED: dict = {}
+
+
+def _look() -> str:
+    """Everything outside a slide that its drawing depends on: the deck's look and the engine's switches."""
+    from . import auto_icons as AI
+    from . import house as HS
+    from . import render as R
+    return repr((R.DENSITY, R.ICON_SET, R.NOTES, R.FACE, R.BRAND, R.FRAME, R.SPLIT_TABLES, R.POINTS, R.PICTURES, sorted(R.CONTEXT_SLOTS.items()),
+                 HS.consulting(), AI.wanted(), scale(), sorted((k, v) for k, v in os.environ.items() if k.startswith(("MH_", "FORGE_")))))
+
+
+def judged(lib_slide: dict, native_slide: dict, order_texts: list[str], template: str | None = None, kept: dict | None = None) -> list[str]:
+    """compare(), remembered: a deck is drawn again after every round of checks, and drawing each unchanged slide's
+    trials again was three quarters of the drawing (0.0.52)."""
+    try:
+        import json
+
+        def page(x):
+            return json.dumps({k: v for k, v in x.items() if k not in _UNDRAWN}, sort_keys=True, default=repr)
+        at = os.stat(template) if template and os.path.isfile(template) else None
+        key = hash((page(lib_slide), page(native_slide), tuple(order_texts or ()), str(template),
+                    at and (at.st_mtime_ns, at.st_size), _look()))
+    except Exception:                                   # noqa: BLE001 - a slide with no key is measured
+        return compare(lib_slide, native_slide, order_texts, template, kept)
+    if key not in _JUDGED:
+        if len(_JUDGED) > 600:
+            _JUDGED.clear()
+        _JUDGED[key] = tuple(compare(lib_slide, native_slide, order_texts, template, kept))
+    return list(_JUDGED[key])
+
+
 def compare(lib_slide: dict, native_slide: dict, order_texts: list[str], template: str | None = None,
             kept: dict | None = None) -> list[str]:
     """Draw both and measure them: [] when the library slide may be used, else the reasons it may not. `kept`: the native

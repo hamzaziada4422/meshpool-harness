@@ -150,3 +150,18 @@ def test_a_build_that_always_breaks_still_says_why(tmp_path):
     CP.Checkpoint(tmp_path).put("intent", {})
     with pytest.raises(TypeError):
         E._steady(lambda: (_ for _ in ()).throw(TypeError("x")), str(tmp_path))
+
+
+def test_a_visual_that_is_a_list_is_a_word_for_the_storyline_check():
+    """0.0.52: 'list' object has no attribute 'strip' ended a build at its storyline."""
+    slides = [{"archetype": "grid", "title": f"T{i}", "visual": v, "dashes": d} for i, (v, d) in enumerate(
+        [(["bar chart"], None), ({"text": "roadmap"}, "one"), (3, [1, None]), ("table", {"text": "x"}), (None, [["a"], "b"])])]
+    got = B._settled({"slides": slides})["slides"]
+    assert [x.get("visual") for x in got] == ["bar chart", "roadmap", "3", "table", None]
+    B.story_variety(got, "should we?")
+
+
+def test_values_that_have_two_right_shapes_keep_the_one_they_have():
+    good = {"rows": [{"from": {"text": "old"}, "to": {"text": "new", "value": "98%", "prov": ["F1"]}}], "center": 352,
+            "deltas": [{"series": "Snowfall loss", "text": "-43%"}], "value": 3.5, "date": "2026"}
+    assert B._settled(copy.deepcopy(good)) == good

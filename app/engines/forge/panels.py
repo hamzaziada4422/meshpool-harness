@@ -267,6 +267,8 @@ def p_kpi_tiles(ctx, sl, n, part, box, look, i, s, card):
     items = _kpi_items(part, i, s)
     k = len(items)
     cols, rows = P._stat_grid(k, w, h, GUT)
+    if rows == 1 and 2 <= k <= 4 and h / k >= 0.9 and (h > 2.2 or w / k < 1.6):     # tall narrow boxes with a figure in the middle: one
+        cols, rows = 1, k                                  # under another, the figure larger (0.0.52)
     gap, side = 0.14, R.GUT                                # side by side a gutter apart, like every other pair of cards
     tw, th = (w - side * (cols - 1)) / cols, (h - gap * (rows - 1)) / rows
     cap_sz = R.bump(12)
