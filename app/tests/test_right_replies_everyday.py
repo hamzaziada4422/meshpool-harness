@@ -289,7 +289,160 @@ RIGHT = [
     ([], "equation", "E = mc², and F = m × a = 5 × 2 = 10 N."),
     ([], "range", "24 = 4 × 6 = 3 × 8"),
 ]
+F["plan.csv"] = (
+    "Department,Budget 2026,Actual 2026\nSales,120000,131500\nMarketing,80000,74200\nIT,60000,60000\nHR,40000,38900\nTotal,300000,304600\n"
+)
+F["actual.csv"] = "Product,Units,Price,Revenue\nTea,1200,4.5,5400\nCoffee,800,7,5600\nJuice,500,6,3000\n"
+F["actual_old.csv"] = "Product,Units,Price,Revenue\nTea,1100,4.5,4950\nCoffee,760,7,5320\nJuice,520,6,3120\n"
+F["bank.csv"] = (
+    "Date,Description,Amount,Balance\n2026-01-02,Rent,-45000,155000\n2026-01-05,Client A,60000,215000\n2026-01-09,Salaries,-82000,133000\n2026-01-20,Client B,38000,171000\n2026-01-28,Electricity,-3400,167600\n"
+)
+F["minutes.docx"] = docx(
+    [
+        "Minutes of the meeting on 14 October 2026.",
+        "Present: Mona, Omar and Sara. The meeting started at 10:00 and ended at 11:30.",
+        "Decision 1: the launch moves from 1 December 2026 to 15 January 2027.",
+        "Decision 2: the marketing budget rises by EGP 50,000 to EGP 250,000.",
+        "Omar sends the revised plan by 21 October 2026. Sara books a venue for 120 guests.",
+        "Next meeting: 28 October 2026 at 10:00.",
+    ]
+)
+RIGHT += [
+    (
+        ["plan.csv"],
+        "over budget?",
+        "Sales is over budget by EGP 11,500 (9.6%). Marketing is under by 5,800 and HR by 1,100.",
+    ),
+    (["plan.csv"], "total?", "The total budget is 300,000 and the total spend 304,600, so you are 1.5% over."),
+    (
+        ["plan.csv"],
+        "table",
+        "| Department | Budget | Actual | Difference |\n|---|---|---|---|\n| Sales | 120,000 | 131,500 | +11,500 |\n| Marketing | 80,000 | 74,200 | -5,800 |\n| IT | 60,000 | 60,000 | 0 |\n| HR | 40,000 | 38,900 | -1,100 |\n| Total | 300,000 | 304,600 | +4,600 |",
+    ),
+    (
+        ["plan.csv"],
+        "summary",
+        "Three of the four departments are at or under budget. Sales spent 131.5k, which is 43% of all spending.",
+    ),
+    (["plan.csv"], "next year", "I suggest a Sales budget of 135,000 and a Marketing budget of 75,000 for 2027."),
+    (["plan.csv"], "without IT", "Without IT the total spend is 244,600."),
+    (
+        ["actual.csv", "actual_old.csv"],
+        "compare",
+        "Tea grew from 4,950 to 5,400, up 9.1%. Coffee rose by 280 to 5,600 and Juice fell by 120 to 3,000.",
+    ),
+    (
+        ["actual.csv", "actual_old.csv"],
+        "compare totals",
+        "Total revenue is 14,000 now and was 13,390 before, a rise of 4.6%.",
+    ),
+    (["actual.csv", "actual_old.csv"], "old tea?", "In the old file Tea made 4,950."),
+    (["actual.csv"], "price", "Tea costs 4.50 and sold 1,200 units. The average price across all units is 5.60."),
+    (["actual.csv"], "if price +10%", "At 4.95 a cup, tea would bring in 5,940."),
+    (["actual.csv"], "top", "Coffee is the best seller by revenue (5,600), then tea (5,400) and juice (3,000)."),
+    (["actual.csv"], "units", "You sold 2,500 units in total."),
+    (["bank.csv"], "in and out?", "Money in was 98,000 and money out was 130,400, a net of -32,400."),
+    (["bank.csv"], "spent?", "You spent EGP 130,400 in total: rent 45,000, salaries 82,000 and electricity 3,400."),
+    (["bank.csv"], "opening?", "The opening balance was 200,000 and the closing balance is 167,600."),
+    (["bank.csv"], "rent?", "Rent was 45,000 on 2 January 2026."),
+    (["bank.csv"], "lowest?", "The balance was lowest on 9 January 2026, at 133,000."),
+    (
+        ["minutes.docx"],
+        "summary",
+        "- The launch moves to 15 January 2027 (it was 1 December 2026).\n- The marketing budget rises to EGP 250,000 from EGP 200,000.\n- Omar sends the revised plan by 21 October.\n- Sara books a venue for 120 guests.",
+    ),
+    (["minutes.docx"], "how long?", "The meeting lasted 90 minutes, from 10:00 to 11:30."),
+    (["minutes.docx"], "how much later?", "The launch is 45 days later than planned."),
+    (["minutes.docx"], "next?", "The next meeting is on Wednesday, 28 October 2026 at 10:00."),
+    (
+        ["minutes.docx"],
+        "email",
+        "Hi all,\n\nOur next meeting is on 28 October. Please send comments by 26 October.\n\nThanks",
+    ),
+    (
+        ["minutes.docx"],
+        "In German",
+        "Der Start verschiebt sich auf den 15. Januar 2027. Das Marketingbudget steigt um 50.000 EGP auf 250.000 EGP.",
+    ),
+    (
+        ["minutes.docx"],
+        "En français",
+        "Le lancement est reporté au 15 janvier 2027 et le budget marketing passe à 250 000 EGP.",
+    ),
+    (
+        ["minutes.docx"],
+        "بالعربية",
+        "تأجل الإطلاق إلى 15 يناير 2027، وارتفعت ميزانية التسويق بمقدار 50,000 جنيه إلى 250,000 جنيه.",
+    ),
+    (
+        ["annual.pdf", "pl.xlsx"],
+        "compare",
+        "Orascom Foods made EUR 48.2 million and your company EGP 1,102.3 million in 2025.",
+    ),
+    (["annual.pdf"], "people", "About 57% of the 1,120 people work in production."),
+    (["annual.pdf"], "2024 numbers", "In 2024, revenue was EUR 43.0 million and gross margin 36.9%."),
+    (
+        ["annual.pdf"],
+        "bullet",
+        "**Key figures 2025**\n\n| | 2025 | 2024 |\n|---|---|---|\n| Revenue | EUR 48.2m | EUR 43.0m |\n| Gross margin | 38.5% | 36.9% |\n| Net debt | EUR 11.4m | EUR 14.0m |",
+    ),
+    (["annual.pdf"], "in EGP", "At 55 EGP per euro, revenue is about EGP 2.65 billion."),
+    (["annual.pdf"], "pe", "If the share trades at EUR 5.50, the dividend yield is 4%."),
+    (
+        ["lease.docx"],
+        "risk",
+        "1. The rent rises by 8% each year: EGP 61,222 a month in year 5.\n2. The late charge of 2% per week is high.\n3. You can only leave after the first year, with 90 days' notice.",
+    ),
+    (["lease.docx"], "draft clause", "Suggested wording: \"The rent rises by no more than 5% each year.\""),
+    (["lease.docx"], "signed?", "It was signed on 1 February 2025 and starts a month later, on 1 March 2025."),
+    (
+        ["hr.xlsx"],
+        "above 30000",
+        "Three people earn more than 30,000: Mona (32,000), Sara (41,000) and Karim (35,500).",
+    ),
+    (
+        ["hr.xlsx"],
+        "seniority",
+        "Sara has been here the longest (since 10 January 2019) and Karim the shortest (since 1 September 2023).",
+    ),
+    (["hr.xlsx"], "dept", "Finance costs 73,000 a month, IT 35,500 and Sales 27,500."),
+    (["hr.xlsx"], "gap", "The highest salary is 13,500 above the lowest."),
+    (["pl.xlsx"], "tax", "Net profit is 57% of EBITDA."),
+    (["pl.xlsx"], "gm", "Gross margin was 36.0% in 2023, 37.0% in 2024 and 37.3% in 2025."),
+    (["pl.xlsx"], "2023", "In 2023 revenue was EGP 812.4 million and net profit EGP 80.2 million."),
+    (["pl.xlsx"], "2026?", "At the same growth, 2026 revenue would be about EGP 1,272 million."),
+    (["pl.xlsx"], "q", "Revenue per quarter averaged EGP 275.6 million in 2025."),
+    ([c], "weekend", "The file covers 1 January to 31 December 2025, but orders stop on 17 December 2025."),
+    ([c], "Give me the 3 biggest", f"The three biggest orders are each worth EGP 24,000 or less."),
+    (
+        [c],
+        "desks vs chairs",
+        f"You sold {sum(int(r['Quantity']) for r in rows if r['Product']=='Desk'):,} desks and {sum(int(r['Quantity']) for r in rows if r['Product']=='Chair'):,} chairs.",
+    ),
+    ([], "workout", "3 sets x 12 reps = 36 reps. 4 days x 30 min = 2 hours."),
+    ([], "recipe", "Double it: 2 x 250 g = 500 g flour, 2 × 1.5 tsp = 3 tsp."),
+    ([], "mortgage", "Loan $300,000 at 6% for 30 years: payment = $1,798.65 a month, total interest = $347,515."),
+    ([], "cm", "5 ft 9 in = 175 cm. 1 inch = 2.54 cm."),
+    ([], "times", "Flight: 14:00 + 3 h 30 min = 17:30."),
+    ([], "split bill", "$96 / 4 = $24 each, plus 10% tip = $26.40."),
+    ([], "ratio", "Assets / liabilities = 2.4; 1.2m / 0.5m = 2.4."),
+    ([], "discount", "EGP 1,200 - 25% = EGP 900."),
+    ([], "add vat", "1,000 + 14% = 1,140."),
+    ([], "percent change", "(120 - 100) / 100 = 20%"),
+    ([], "cagr", "(1102.3 / 812.4)^(1/2) - 1 = 16.5%"),
+    ([], "score", "Egypt 2 - 1 Morocco = a win."),
+    ([], "date range", "2025-01-01 to 2025-12-31 = 365 days"),
+    ([], "sum", "1.5M + 500K = 2M"),
+    ([], "sum2", "$1.2bn + $300m = $1.5bn"),
+    ([], "sum3", "12 months × $99 = $1,188 per year (2 months free: $990)."),
+]
+
 WRONG = [
+    ([], "discount", "EGP 1,200 - 25% = EGP 800."),
+    (["bank.csv"], "spent?", "Money in was 98,000 and money out 130,400: 98,000 - 130,400 = -23,400."),
+    (["minutes.docx"], "next?", "The next meeting is on 26 October 2026 at 10:00."),
+    (["minutes.docx"], "venue?", "Sara books a venue for 210 guests."),
+    (["actual.csv", "actual_old.csv"], "tea?", "Tea made 4,700."),
     ([c], "Total revenue?", f"Total revenue was EGP {m(tot+90000)}."),
     (
         [c],

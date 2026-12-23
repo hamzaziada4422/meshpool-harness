@@ -716,13 +716,23 @@ def _calculation(m: str, left: list, end: int) -> tuple[str, list] | None:
     return (expr, ns) if expr.count("(") == expr.count(")") else None
 
 
+def _percent_of(expr: str, ns: list) -> str:
+    """"1,200 - 25%" takes a quarter of the 1,200 off: the form of it that says so."""
+    if "(" in expr or not re.fullmatch(r"n0(?:[-+]n\d+)+", expr) or ns[0].pct or not any(n.pct for n in ns):
+        return expr
+    out = "n0"
+    for sign, k in re.findall(r"([-+])n(\d+)", expr):
+        out = f"({out}*(one{sign}n{k}))" if ns[int(k)].pct else f"({out}{sign}n{k})"
+    return out
+
+
 def _comes_to(expr: str, ns: list, r: S.Num, whole: bool) -> tuple[bool, float] | None:
     """(the result written after "=" is right, what the calculation comes to). whole: with "million" and "bn" counted."""
     def v(n):
         return n.value if whole else n.value / n.scale
     percent = not all(n.pct for n in ns)
-    got = _value(expr, {f"n{i}": (v(n) / (100.0 if n.pct and percent else 1.0),
-                                  n.fine / (1.0 if whole else n.scale) / (100.0 if n.pct else 1.0)) for i, n in enumerate(ns)})
+    got = _value(expr, {"one": (1.0, 0.0), **{f"n{i}": (v(n) / (100.0 if n.pct and percent else 1.0),
+                                  n.fine / (1.0 if whole else n.scale) / (100.0 if n.pct else 1.0)) for i, n in enumerate(ns)}})
     if got is None:
         return None
     want, err = got
@@ -757,14 +767,16 @@ def sums_check(reply: str) -> list[Finding]:
                 continue                                      # part of it was read as a date or an id: "1.15-13.30"
             units = [n.unit for n in (*used, r) if n.unit]
             mixed = len({n.scale for n in (*used, r)}) > 1
-            tries = [x for x in (_comes_to(expr, used, r, True), _comes_to(expr, used, r, False)) if x]
+            tries = [x for e in dict.fromkeys((_percent_of(expr, used), expr)) for whole in (True, False)
+                     for x in [_comes_to(e, used, r, whole)] if x]
             if not tries or any(ok for ok, _ in tries) or len({(u[0], u[1]) for u in units}) > 1 or \
                     mixed and 1.0 in {n.scale for n in (*used, r)} and not re.fullmatch(r"[n\d()*/]+", expr) or \
                     r.scale != 1.0 and all(n.scale == 1.0 for n in used):
                 continue                                      # 90 min + 30 min = 2 hours; $20.21 + 15.82 = $36.03B
             want = tries[0][1]
             shown = S.fmt(want) + ("%" if r.pct else "")
-            what = t[used[0].start:i].strip()
+            at = used[0].start
+            what = t[at - len(re.search(r"(?:[A-Z]{3}\s?|[$€£]\s?|)$", t[:at]).group(0)):i].strip()
             what = "(" * max(0, what.count(")") - what.count("(")) + what
             out.append(Finding(f"sum:{r.value}:{want:.2f}", f'"{_short(t)}": that comes to {shown}, not {r.raw}.',
                                f"{_short(what, 90)} is {shown}, not {r.raw}."))
