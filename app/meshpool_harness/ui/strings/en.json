@@ -804,6 +804,7 @@
  "chat.continue": "Continue",
  "chat.put_back": "Put it back in the message box",
  "chat.stopped": "Stopped.",
+ "chat.draft": "Draft before meshpool checked it",
  "chat.closed_working": "meshpool closed while this was running, so it stopped.",
  "chat.reply_above": "The reply so far is above.",
  "chat.closed_next": "Press Continue to pick it up, or send your message again.",

@@ -176,7 +176,7 @@ def _tilde(path: str) -> str:
 
 # events that may arrive between a final answer and the review round that replaces it (print mode holds the answer)
 _HOLD_THROUGH = ("model_wait", "assistant", "review_round", "status", "usage", "model_start", "model_end", "text_delta", "thought",
-                 "stream_reset", "reply_trim", "reply_superseded")
+                 "stream_reset", "reply_trim", "reply_superseded", "reply_continues")
 
 def _set_text(b, text: str) -> None:
     """Put text in the input line (a prompt_toolkit Buffer) with the cursor at its end."""
@@ -619,10 +619,15 @@ class Terminal:
             # terminal already streamed stays on screen
             if self.print_mode and getattr(self, "_held", None) is not None:
                 self._held = str(ev.get("text") or "")
+            elif not self.print_mode and ev.get("note"):       # a line added at the end: the answer above is on screen
+                self._text(str(ev["note"]).strip() + "\n")
+                self._flush_text()
         elif t == "assistant" and self.print_mode and not ev.get("has_tools"):
             if ev.get("append") and getattr(self, "_held", None) is not None:
                 self._held += "\n\n" + str(ev.get("text") or "")      # the Checked line joins the answer it ends
             else:
+                if ev.get("whole"):
+                    self._held = None                  # the same answer with its rest: only the whole one is written
                 self._release_held()
                 from meshpool_harness.replytext import dashless
                 text = dashless(str(ev.get("text") or "") or getattr(self, "_pbuf", ""))
@@ -634,7 +639,7 @@ class Terminal:
             if not ev.get("streamed") and ev.get("text"):
                 if self.interactive:
                     self.scroll([""])
-                self._text(ev["text"] + "\n")
+                self._text((ev.get("part") or ev["text"]) + "\n")
             self._flush_text()
         elif t == "tool_start":
             self._flush_text()

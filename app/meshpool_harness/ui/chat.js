@@ -403,6 +403,7 @@ const DOWN = THUMB("M7 13V4H4v9zM7 13l4 8a2 2 0 0 0 2-2v-4h5.5a2 2 0 0 0 2-2.3l-
 function feedback010(outcome, n) { if (S.cur) post("/api/receipt/feedback", {chat: S.cur.id, outcome, turn: n}).catch(() => {}); }
 function acts010(n, text, ei) {
   const f = foot010(); if (!f || f.dataset.acts010) return; f.dataset.acts010 = "1";
+  const said = S.cur && answerText(S.cur);
   const w = document.createElement("span"); w.className = "racts010";
   // A turn that ended in an error, with no reply: Try again is the one useful action (nothing to copy, check or rate).
   let bad = false; for (let x = f.previousElementSibling; x && !x.classList.contains("msg-user"); x = x.previousElementSibling) if (x.matches(".note.bad")) bad = true;
@@ -421,7 +422,7 @@ function acts010(n, text, ei) {
   }
   w.onclick = async e => {
     const b = e.target.closest("[data-ra]"); if (!b) return;
-    if (b.dataset.ra === "copy") return navigator.clipboard.writeText(text || "").then(() => toast("Copied"), () => toast("Could not copy."));
+    if (b.dataset.ra === "copy") return navigator.clipboard.writeText(said || "").then(() => toast("Copied"), () => toast("Could not copy."));
     if (b.dataset.ra === "retry") return retry010(ei, n);
     if (b.dataset.ra === "check") return checkThis010(b);
     const on = b.getAttribute("aria-pressed") !== "true";
@@ -444,7 +445,7 @@ async function retry010(ei, n) {
   const ue = typeof ei === "number" && threadLog().find(e => e.type === "user" && !e.steer && e.i === ei);
   if (!ue || !ue.text) return toast("Could not find the message to send again.");
   const log = threadLog(), at = log.indexOf(ue), nextU = log.findIndex((e, i) => i > at && e.type === "user" && !e.steer);
-  const reply = log.slice(at, nextU < 0 ? log.length : nextU).filter(e => e.type === "assistant" && (e.text || "").trim()).pop()?.text || "";
+  const reply = log.slice(at, nextU < 0 ? log.length : nextU).filter(e => e.type === "assistant" && !e.folded && (e.text || "").trim()).pop()?.text || "";
   if (reply && n) { try { await post(`/api/threads/${S.cur.id}`, {action: "keep_version", turn: n, text: reply}); } catch (e) { /* the retry still runs */ } }
   try {
     const r = await rewind010(ei); feedback010("retry", n);

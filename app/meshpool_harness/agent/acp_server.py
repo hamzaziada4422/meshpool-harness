@@ -141,7 +141,10 @@ class Server:
         if t == "text_delta":
             self.notify_update(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": ev["text"]}})
         elif t == "assistant" and not ev.get("streamed") and ev.get("text"):
-            self.notify_update(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": ev["text"]}})
+            self.notify_update(sid, {"sessionUpdate": "agent_message_chunk", "content": {
+                "type": "text", "text": ev.get("part") or ev["text"]}})          # part: what this piece of a long reply added
+        elif t == "reply_trim" and ev.get("note"):
+            self.notify_update(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": ev["note"]}})
         elif t == "tool_start":
             tid = ev.get("id") or uuid.uuid4().hex
             st.setdefault("calls", {})[tid] = ev

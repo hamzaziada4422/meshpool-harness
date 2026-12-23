@@ -397,7 +397,7 @@
 .firstcards .fcacts{display:flex;gap:8px;margin-top:8px}
 .pvmiss{margin:8px 0;font-size:13px}.pvmiss + .pvcards{margin-top:0}   /* the cards go up under a footer, not over this line */
 
-body.calm .chkwrap,body.calm .chk010,body.calm .goalcheck,body.calm .rev010,body.calm details.notedet.fold,body.calm .note.receipt{display:none}
+body.calm .chkwrap,body.calm .chk010,body.calm .goalcheck,body.calm .rev010,body.calm details.notedet.fold:not(.keep),body.calm .note.receipt{display:none}
 .dropzone{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:640px;margin:16px auto;padding:32px 24px;border:2px dashed var(--line);border-radius:var(--r-l);background:var(--surface);color:var(--ink-2);text-align:center;cursor:pointer}
 .dropzone b{color:var(--ink);font-size:var(--fs-l)}
 .dropzone:hover,.dropzone:focus-visible,.dropzone.over{border-color:var(--accent);background:var(--hover)}

@@ -1880,6 +1880,7 @@ function logEv(cur, ev) {
       if (e.type === "assistant" && !e.folded && (e.text || "").trim()) { e.text = e.text.replace(/\s+$/, "") + "\n\n" + ev.text; ev.merged = true; break; }
     }
   }
+  if (ev.type === "assistant" && ev.whole) { const e = lastAnswer(cur); if (e) e.folded = true; }      // the same answer with its rest
   if (!ev.merged) cur.log.push(ev);
 }
 // The live reply's last line while it is still arriving: syntax that has only half arrived (a table row without its
@@ -2508,40 +2509,60 @@ const clearBusy = () => $$(".note.retry[data-busy]", colEl()).forEach(n => n.rem
 const clearRetry = () => { const cur = S.cur; if (!cur?.retried) return; cur.retried = false; $$(".note.retry", colEl()).forEach(n => n.remove()); };
 // OSS-12: one event that cannot be drawn must not break the page or the rest of a saved chat.
 function safe(fn) { try { return fn(); } catch (e) { try { console.warn("meshpool: could not draw part of this chat", e); } catch (_) {} } }
-// The checked answer is the one to read. The first answer stays under a fold only when it says something the final one
-// does not; when the two are nearly the same words (same figures, same files), the first goes (qa1-006).
+// The words of an answer, to tell a repeat from a new one; the line that says a piece was cut off is not among them.
+const wordsOf = t => new Set(String(t || "").replace(/\(This reply was cut off[^)]*\)\s*$/, "").toLowerCase().replace(/[^\p{L}\p{N}.%$]+/gu, " ").split(" ").filter(w => w.length > 1));
+function sharedWords(a, b) { let n = 0; for (const w of a) if (b.has(w)) n++; return n; }
+const saysNothingNew = (t, other) => { const a = wordsOf(t); return sharedWords(a, wordsOf(other)) >= a.size * 0.8; };
+const LONG_ANSWER = 200;
+// The next answer is in: does it stand in for the one before it? It does when that one was sent back to be written again
+// or says the same (qa1-006). A long answer is never swapped for a line: it stays one click away. An answer that was only
+// asked to go on stays as it is, with the rest under it.
 function dropRepeatedFold(cur, finalText) {
-  const d = cur.foldEl; cur.foldEl = null;
+  const d = cur.foldEl, first = cur.foldText, how = cur.foldHow, e = cur.foldLog; cur.foldEl = null;
   if (!inCol(d)) return;
-  if (cur.foldGone) { dropReply(d); return; }
-  const words = t => new Set(String(t || "").toLowerCase().replace(/[^\p{L}\p{N}.%$]+/gu, " ").split(" ").filter(w => w.length > 1));
-  const a = words(cur.foldText), b = words(finalText);
-  if (!a.size || !b.size) return;
-  let same = 0; for (const w of a) if (b.has(w)) same++;
-  if (same / Math.min(a.size, b.size) >= 0.7 && same / Math.max(a.size, b.size) >= 0.5) d.remove();
+  const a = wordsOf(first), b = wordsOf(finalText), same = sharedWords(a, b);
+  const repeat = a.size && b.size && (same / a.size >= 0.8 || same / Math.min(a.size, b.size) >= 0.7 && same / Math.max(a.size, b.size) >= 0.5);
+  if (repeat || how === "again" && (first.length < LONG_ANSWER || finalText.length * 2 >= first.length)) { dropReply(d); if (e) e.folded = true; }
+  else if (how === "again") { hideReply(d, false); foldUp(d, "keep"); }
+  else if (how === "more" && e) e.kept = true;
 }
 /* A reply that is being checked stays on the screen until the next one begins (0.0.52). It went the moment a check was
-   announced, and when no other reply came the turn ended without its answer. */
+   announced, and when no other reply came the turn ended without its answer.
+   how: "again" (to be written again), "more" (it stands, more was asked for) or "" (a look at the result is running). */
 function foldDraft(cur) {
   const w = cur.draft; cur.draft = null; if (!w || !inCol(w.el)) return;
-  cur.foldAi = w.el; cur.foldText = w.text; cur.foldGone = !!w.gone;
-  if (w.gone) { hideReply(w.el, true); cur.foldEl = w.el; return; }      // sent back for another try: out of the way, not one more answer
-  const d = document.createElement("details"); d.className = "notedet fold";
-  d.innerHTML = `<summary>Draft before meshpool checked it</summary>`; w.el.replaceWith(d); d.appendChild(w.el);
-  cur.foldEl = d;
+  cur.foldAi = cur.foldEl = w.el; cur.foldText = w.text; cur.foldHow = w.how; cur.foldLog = w.e;
+  if (w.how === "again") hideReply(w.el, true);                 // out of the way, not one more answer
+  else if (!w.how) cur.foldEl = foldUp(w.el);
+}
+function foldUp(el, cls) {                       // under "Draft before meshpool checked it", with the warning it had. keep: in Chat mode too
+  const d = document.createElement("details"), warn = el.previousElementSibling; d.className = "notedet fold" + (cls ? " " + cls : "");
+  d.innerHTML = `<summary>${esc(T("chat.draft"))}</summary>`; el.replaceWith(d);
+  if (warn?.classList.contains("stepwarn")) d.appendChild(warn);
+  d.appendChild(el); return d;
 }
 // The warning above an answer ("None of the steps worked") belongs to it: both go, both come back.
 function hideReply(el, on) { const w = el.previousElementSibling; el.hidden = on; if (w?.classList.contains("stepwarn")) w.hidden = on; }
 function dropReply(el) { const w = el.previousElementSibling; if (w?.classList.contains("stepwarn")) w.remove(); el.remove(); }
 function keepDraft(cur) {                        // the turn is over, or its reply is being corrected: the draft is the answer
-  const w = cur.draft || (inCol(cur.foldEl) && cur.foldAi ? {el: cur.foldAi, text: cur.foldText} : null);
-  if (inCol(cur.foldEl) && cur.foldAi && !cur.draft) { if (cur.foldGone) hideReply(cur.foldEl, false); else cur.foldEl.replaceWith(cur.foldAi); }
+  const d = cur.foldEl, w = cur.draft || (inCol(d) && cur.foldAi ? {el: cur.foldAi, text: cur.foldText, e: cur.foldLog} : null);
+  if (inCol(d) && cur.foldAi && !cur.draft) { if (d === cur.foldAi) hideReply(d, false); else d.replaceWith(...[...d.children].slice(1)); }
   cur.draft = cur.foldEl = cur.foldAi = null; if (!w || !inCol(w.el)) return;
-  cur.lastAi = w.el; cur.lastText = w.text;
-  for (let i = cur.log.length - 1; i >= 0; i--) {
-    const e = cur.log[i]; if (e.type === "user" && !e.steer) break;
-    if (e.folded) { e.folded = false; break; }
-  }
+  cur.lastAi = w.el; cur.lastText = w.text; if (w.e) w.e.folded = false;
+}
+// The new try stopped half way (Stop, a lost connection): a piece never takes the place of a finished answer. That one
+// comes back, and the piece stays under it when it says something of its own.
+function pieceEnds(cur, el, txt, e) {
+  if (!inCol(cur.foldEl) || cur.draft) return;
+  const first = cur.foldLog; keepDraft(cur);
+  if (saysNothingNew(txt, cur.lastText)) { el.remove(); if (e) e.folded = true; return; }
+  cur.lastAi = el; cur.lastText = txt; if (first) first.kept = true;
+}
+// What Copy takes: the last answer, after the ones of this turn that stand above it.
+function answerText(cur) {
+  const out = [cur.lastText || ""];
+  for (let i = cur.log.length - 1; i >= 0; i--) { const e = cur.log[i]; if (e.type === "user" && !e.steer) break; if (e.kept && !e.folded) out.unshift(stripGoal(e.text)); }
+  return out.filter(Boolean).join("\n\n");
 }
 function applyEv(ev) {
   try { return applyEvRaw(ev); }
@@ -2572,12 +2593,20 @@ function whoSaid(cls) {
 // into it: after a Stop the next answer landed in the stopped one, and its own question stood there with none.
 function settleLive(cur) {
   const el = cur.live, held = cur.held || "", now = cur.liveText || "";
-  cur.live = null; cur.liveText = ""; cur.held = null; cur.liveDirty = false;
+  cur.live = null; cur.liveText = ""; cur.held = cur.join = null; cur.liveDirty = false;
   if (!el) return;
   const txt = stripGoal(now.length >= held.length ? now : held);
   if (!txt.trim()) { el.remove(); return; }
-  el.classList.remove("held"); mdRender(el, txt); easeEnd(el); cur.lastAi = el; cur.lastText = txt;
+  el.classList.remove("held"); mdRender(el, txt); easeEnd(el); cur.lastAi = el; cur.lastText = txt; pieceEnds(cur, el, txt);
 }
+// The answer was cut at the model's output limit and goes on: the rest is written into the same bubble.
+function evReplyContinues(ev, cur) {
+  settleLive(cur);
+  const el = cur.lastAi; if (!inCol(el) || !cur.lastText) return;
+  cur.live = el; cur.liveText = cur.join = cur.lastText; delete el.dataset.done; if (!cur.stage) easeStart(el);
+}
+// The same rule as agent/sendback.glue: the space a model leaves out when it goes on after a cut.
+const cutGap = (a, b) => /(?:[\p{L},;:!?،؛؟]|(?:^|[^\p{N}])\.)$/u.test(a) && /^\p{L}/u.test(b) && a.split("```").length % 2 ? " " : "";
 // Continue, Put it back and Try again belong to the turn that stopped: pressed once, or once another message is sent, they go.
 const dropStopLinks = col => col.querySelectorAll(".note [data-cont], .note [data-resend], .note [data-again], .note [data-conthint]").forEach(x => x.remove());
 function evUser(ev, cur, add) {
@@ -2596,9 +2625,10 @@ function evUser(ev, cur, add) {
 }
 function evTextDelta(ev, cur, add) {
   if (!cur.live) { foldDraft(cur); closeGroup(); cur.live = add("", "msg-ai"); cur.liveText = ""; mdRoot(cur.live); if (!cur.stage) easeStart(cur.live); }
+  if (cur.join != null && cur.liveText === cur.join) cur.liveText += cutGap(cur.join, ev.text);
   cur.liveText += ev.text; cur.liveDirty = true; cur.activity = "Writing"; cur.activityTool = "";
 }
-function evStreamReset(cur) { if (cur.live) { if (cur.held == null || cur.liveText.length > cur.held.length) cur.held = cur.liveText; cur.liveText = ""; cur.liveDirty = false; cur.live.classList.add("held"); } }
+function evStreamReset(cur) { if (cur.live) { if (cur.held == null || cur.liveText.length > cur.held.length) cur.held = cur.liveText; cur.liveText = cur.join || ""; cur.liveDirty = false; cur.live.classList.add("held"); } }
 function evAssistant(ev, cur, add) {
   if (ev.look) endLook(cur, "");                  // the line under the reply says what the look saw: the wait is over
   if (ev.append && cur.draft) { keepDraft(cur); ev.merged = true; }      // a line for the reply that was being checked
@@ -2606,29 +2636,33 @@ function evAssistant(ev, cur, add) {
     const full = cur.lastText.replace(/\s+$/, "") + "\n\n" + stripGoal(ev.text); mdRender(cur.lastAi, full); cur.lastText = full;
     cur.lookEl?.remove(); cur.lookEl = null;       // "Looking at the result..." is over: the line under the reply says what it saw
     return; }
+  if (cur.join != null && !ev.whole) { const t = cur.join; cur.liveText = t; cur.held = null; settleLive(cur); cur.lastText = t; }   // not the rest after all: a new answer
+  cur.join = null;
   { const txt = stripGoal(ev.text); if (txt) { clearRetry(); foldDraft(cur); }
   S.sendHold = 0;
   if (cur.live) { cur.live.classList.remove("held"); if (txt) { mdRender(cur.live, txt); easeEnd(cur.live); cur.lastAi = cur.live; } else if (cur.held) { cur.lastAi = cur.live; } else cur.live.remove(); cur.live = null; cur.liveDirty = false; cur.held = null; }
   else if (txt) { closeGroup(); cur.lastAi = add("", "msg-ai"); mdRender(cur.lastAi, txt); } }
   cur.lastText = stripGoal(ev.text || "") || cur.lastText;
   if (stripGoal(ev.text || "")) cur.lastTools = !!ev.has_tools;
-  if (cur.foldEl && !ev.append && !ev.has_tools && stripGoal(ev.text || "")) { dropRepeatedFold(cur, stripGoal(ev.text)); }
+  if (cur.foldEl && !ev.append && !ev.has_tools && stripGoal(ev.text || "")) { if (ev.partial) pieceEnds(cur, cur.lastAi, stripGoal(ev.text), ev); else dropRepeatedFold(cur, stripGoal(ev.text)); }
 }
 function evReviewRound(ev, cur) {                               // the reply above was written before the check: fold it away
   endLook(cur, "");                                  // this look is over: a second round writes its own line
   const el = cur.lastAi;
   if (ev.malformed) { if (el && el.isConnected) el.remove(); cur.lastAi = null; cur.lastText = ""; return; }   // a command, not an answer: it goes
-  if (el && inCol(el) && !el.closest("details")) { foldDraft(cur); cur.draft = {el, text: cur.lastText || el.textContent || ""}; }
+  if (el && inCol(el) && !el.closest("details")) { foldDraft(cur); cur.draft = {el, text: cur.lastText || el.textContent || "", how: "", e: lastAnswer(cur, true)}; }
   cur.lastAi = null; cur.lastText = "";
 }
-// The answer above was sent back for another try: the next one takes its place. Until that one begins it stays on the
-// screen, and when no other comes it is the answer (keepDraft).
+// The answer above did not end the turn. kind "again": the next one takes its place. "more": it stands, and more was asked
+// for (so in chats saved before the kind was). Until the next one begins it stays on the screen, and when no other comes
+// it is the answer (keepDraft).
 function evReplySuperseded(ev, cur) {
   settleLive(cur);
-  if (cur.draft) { cur.draft.gone = true; return; }
+  if (cur.draft) { if (ev.kind === "again") cur.draft.how = "again"; return; }
   const el = cur.lastAi; if (!inCol(el) || cur.lastTools || el.closest("details")) return;
-  foldDraft(cur); cur.draft = {el, text: cur.lastText || "", gone: true}; cur.lastAi = null; cur.lastText = "";
-  const e = lastAnswer(cur); if (e) e.folded = true;                         // Copy and Export read the one that stays
+  foldDraft(cur);
+  const e = lastAnswer(cur), how = ev.kind === "again" ? "again" : "more"; if (e && how === "again") e.folded = true;      // Copy and Export read the one that stays
+  cur.draft = {el, text: cur.lastText || "", how, e}; cur.lastAi = null; cur.lastText = "";
 }
 // The answer as it reads now (a line added, a promise taken out): the same bubble with the corrected words.
 function evReplyTrim(ev, cur) {
@@ -2637,10 +2671,10 @@ function evReplyTrim(ev, cur) {
   mdRender(el, txt); if (cur.draft) cur.draft.text = txt; else cur.lastText = txt;
   const e = lastAnswer(cur); if (e) e.text = txt;
 }
-function lastAnswer(cur) {                          // this turn's last answer in the log
+function lastAnswer(cur, any) {                     // this turn's last answer in the log (any: words beside a step too)
   for (let i = cur.log.length - 1; i >= 0; i--) {
     const e = cur.log[i]; if (e.type === "user" && !e.steer) return null;
-    if (e.type === "assistant" && !e.has_tools && (e.text || "").trim()) return e;
+    if (e.type === "assistant" && (any || !e.has_tools) && (e.text || "").trim()) return e;
   }
   return null;
 }
@@ -2712,6 +2746,7 @@ function applyEvRaw(ev) {
     case "assistant": evAssistant(ev, cur, add); break;
     case "review_round": evReviewRound(ev, cur); break;
     case "reply_superseded": evReplySuperseded(ev, cur); break;
+    case "reply_continues": evReplyContinues(ev, cur); break;
     case "reply_trim": evReplyTrim(ev, cur); break;
     case "review_start": window.checkStart010?.(ev.ask); break;       // "Check this" is running (chat.js)
     case "tool_start": {

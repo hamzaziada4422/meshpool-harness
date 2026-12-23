@@ -189,7 +189,7 @@ _CONN_RE = re.compile(r"HTTP 0|Can't reach |Couldn't reach|connection problem|ti
                       r"getaddrinfo|Name or service not known|connection (?:reset|lost)|stream ended|cut off", re.I)
 
 _REPLY = ("assistant", "reply_trim")        # the words of an answer, and the same answer corrected
-_KEEP = {"user", "assistant", "reply_trim", "reply_superseded", "offer", "tool_end", "interrupted", "error", "turn_end", "approval", "approval_done",
+_KEEP = {"user", "assistant", "reply_trim", "reply_superseded", "reply_continues", "offer", "tool_end", "interrupted", "error", "turn_end", "approval", "approval_done",
          "checkpoint", "status", "plan", "check", "checks_line", "task_receipt", "insight", "review", "retry_ok",
          "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files"}
 # A step's files, for "a later step redid it" (Session._mark_retried_steps): names with an extension in its summary.
@@ -378,21 +378,28 @@ def undo_message(r: dict) -> tuple[str, str]:
 
 def events_from_messages(messages: list) -> list:
     """Rebuild a transcript from saved messages (for sessions reopened after the app restarted)."""
-    evs, outputs = [], {m.get("tool_call_id"): m.get("content", "") for m in messages if m.get("role") == "tool"}
+    from meshpool_harness.agent import sendback as SB
+    evs, outputs, first = [], {m.get("tool_call_id"): m.get("content", "") for m in messages if m.get("role") == "tool"}, ""
     for m in messages:
         r = m.get("role")
         if r == "user":
             c = m.get("content", "")
             if isinstance(c, list):
                 c = " ".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text")
-            if str(c).startswith("[meshpool]"):        # meshpool's own note to the model: never the user's words. After an
-                if evs and evs[-1]["type"] == "assistant":           # answer it asked for another one in its place
-                    evs.append({"type": "reply_superseded"})
+            if str(c).startswith("[meshpool]"):        # meshpool's own note to the model: never the user's words
+                if evs and evs[-1]["type"] == "assistant":
+                    how = SB.kind(c)
+                    first = evs[-1]["text"] if how == "goes_on" else ""
+                    evs.append({"type": "reply_continues"} if first else {"type": "reply_superseded", "kind": how})
                 continue
+            first = ""
             evs.append({"type": "user", "text": str(c).split("\n\n\u200b")[0]})
         elif r == "assistant":
             if m.get("content") and m["content"] != "(no reply)":
-                evs.append({"type": "assistant", "text": m["content"], "streamed": False})
+                evs.append({"type": "assistant", "text": SB.glue(first, m["content"]), "streamed": False,
+                            **({"has_tools": True} if m.get("tool_calls") else {}), **({"whole": True} if first else {}),
+                            **({"partial": True} if SB.CUT_OFF.search(m["content"]) else {})})
+                first = ""
             for c in m.get("tool_calls") or []:
                 f = c.get("function") or {}
                 try:
@@ -1182,6 +1189,20 @@ class Session:
                     return False
         return False
 
+    def _first_part(self) -> str:
+        """The answer that was cut at the output limit and is being continued now ("": the next text is a new one)."""
+        with self.lock:
+            goes_on = False
+            for e in reversed(self.events):
+                t = e.get("type")
+                if t == "reply_continues":
+                    goes_on = True
+                elif t == "user" and not e.get("steer") or t == "assistant" and not goes_on:
+                    return ""
+                elif t == "assistant":
+                    return str(e.get("text") or "")
+        return ""
+
     def _keep_partial(self) -> None:
         """A stop in the middle of an answer: what was written so far is saved as an answer, before the "Stopped" line,
         so it is there when the chat is reopened. text_delta events are never saved."""
@@ -1190,7 +1211,14 @@ class Session:
                           if 0 <= p < len(self.events) and not self.events[p].get("gone"))
             text = max(now, str(self.__dict__.pop("_held_text", "") or ""), key=len)
         if text.strip():
-            self.emit({"type": "assistant", "text": text.rstrip(), "streamed": True, "has_tools": False, "partial": True})
+            self._emit_piece(text.rstrip(), True)
+
+    def _emit_piece(self, text: str, streamed: bool) -> None:
+        """An answer that stopped half way. partial: it does not take the place of a finished answer before it."""
+        from meshpool_harness.agent import sendback as SB
+        first = self._first_part()
+        self.emit({"type": "assistant", "text": SB.glue(first, text), "streamed": streamed, "has_tools": False,
+                   "partial": True, **({"whole": True} if first else {})})
 
     def emit(self, ev: dict):
         self._question_state(ev)
@@ -1530,7 +1558,7 @@ class Session:
                 self.agent.save()
             except Exception as e:  # noqa: BLE001 - the chat still shows the text
                 _LOG.warning("could not save the restored reply: %s", e)
-        self.emit({"type": "assistant", "text": kept, "streamed": False, "has_tools": False})
+        self._emit_piece(kept, False)
         return True
 
     def _persist_soon(self):

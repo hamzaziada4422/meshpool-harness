@@ -2,7 +2,10 @@
 answer is corrected, replaced or stopped half way, what a check that was asked for says, and what counts as a finding."""
 from __future__ import annotations
 
+import inspect
+import io
 import json
+import re
 import threading
 import types
 
@@ -11,6 +14,7 @@ import pytest
 from meshpool_harness import office_finish as OF
 from meshpool_harness.agent import core
 from meshpool_harness.agent import review_loop as RL
+from meshpool_harness.agent import sendback as SB
 from meshpool_harness.ui import agent_api as A
 from test_grader import Model, agent, item, reviews, say, verdict
 
@@ -107,7 +111,113 @@ def test_a_chat_rebuilt_from_its_messages_has_no_notes_of_meshpool():
     evs = A.events_from_messages([{"role": "user", "content": "go"}, {"role": "assistant", "content": "Done."},
                                   {"role": "user", "content": "[meshpool] Every tool call failed."},
                                   {"role": "assistant", "content": "It did not work."}])
-    assert [e["type"] for e in evs] == ["user", "assistant", "reply_superseded", "assistant"]
+    assert [e["type"] for e in evs] == ["user", "assistant", "reply_superseded", "assistant"] and evs[2]["kind"] == "again"
+    evs = A.events_from_messages([{"role": "user", "content": "go"}, {"role": "assistant", "content": "Rome and the senate"},
+                                  {"role": "user", "content": SB.CUT_NOTE}, {"role": "assistant", "content": "led the city."}])
+    assert [e["type"] for e in evs] == ["user", "assistant", "reply_continues", "assistant"]
+    assert evs[3]["text"] == "Rome and the senate led the city." and evs[3]["whole"]
+    evs = A.events_from_messages([{"role": "user", "content": "go"}, {"role": "assistant", "content": "All of it."},
+                                  {"role": "user", "content": core.AUTO_GO}, {"role": "assistant", "content": "And\n\n" + core.STOPPED_MARK}])
+    assert evs[2]["kind"] == "more" and evs[3]["partial"]
+
+
+# ------------------------------------------------------------------------------------------------ what a send-back asks for
+def _run(tmp_path, replies, finish=None):
+    """One turn of the real agent on written replies: the events it sends."""
+    a, ev = core.Agent(str(tmp_path), mode="auto"), []
+    a.emit = ev.append
+    seq, fins = list(replies), list(finish or [])
+
+    def fake(base, key, body, stream):
+        r = seq.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return {"choices": [{"message": {"role": "assistant", "content": r}, "finish_reason": fins.pop(0) if fins else "stop"}],
+                "usage": {}}, False
+    a._post, a._sleep = fake, lambda s: None
+    return a, ev
+
+
+def _flow(ev):
+    return [(e["type"], e.get("text") or e.get("kind")) for e in ev
+            if e["type"] in ("assistant", "reply_trim", "reply_superseded", "reply_continues")]
+
+
+def test_a_long_reply_is_one_answer(tmp_path):
+    a, ev = _run(tmp_path, ["Rome, and the senate", "led the city", "until Augustus."], ["length", "length", "stop"])
+    whole = "Rome, and the senate led the city until Augustus."
+    assert a.send("Tell me the history of Rome") == whole
+    assert _flow(ev) == [("assistant", "Rome, and the senate"), ("reply_continues", None),
+                         ("assistant", "Rome, and the senate led the city"), ("reply_continues", None), ("assistant", whole)]
+    assert [bool(e.get("whole")) for e in ev if e["type"] == "assistant"] == [False, True, True]
+
+
+def test_a_reply_that_stays_cut_says_so_in_the_answer(tmp_path):
+    a, ev = _run(tmp_path, [f"part{i} " for i in range(4)], ["length"] * 4)
+    out = a.send("go")
+    assert [t for t, _ in _flow(ev)][-2:] == ["assistant", "reply_trim"] and _flow(ev)[-1][1] == out
+    assert [e["note"] for e in ev if e["type"] == "reply_trim"][0].strip().startswith("(This reply was cut off")
+
+
+def test_a_note_about_a_missing_file_is_part_of_the_answer(tmp_path, sess):
+    said = "The budget is ready: I saved notes-final.docx."
+    a, ev = _run(tmp_path, [said] * 6)
+    out = a.send("prepare the holiday budget")
+    assert out.startswith(said) and "could not confirm that notes-final.docx exists" in out
+    assert a.messages[-1]["content"] == out
+    sess.emit({"type": "user", "text": "prepare the holiday budget"})
+    for e in ev:
+        sess.emit(dict(e))
+    said_ = [e for e in sess.events if e["type"] == "assistant"]
+    assert [e["text"] for e in said_] == [said, said, out] and not any(e.get("append") for e in said_)
+    assert [e["kind"] for e in sess.events if e["type"] == "reply_superseded"] == ["again", "again"]
+
+
+def test_the_connection_lost_in_the_second_try_is_marked_as_a_piece(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_FILE_CLAIM_CHECK", "1")
+    said = "The budget is ready: I saved notes-final.docx."
+    a, ev = _run(tmp_path, [said])
+    real = a._post
+
+    def post(*x):
+        if any(e["type"] == "reply_superseded" for e in ev):
+            a._keep_partial(["I am looking"])
+            raise RuntimeError("HTTP 401: no")
+        return real(*x)
+    a._post = post
+    a.send("prepare the holiday budget")
+    last = [e for e in ev if e["type"] == "assistant"][-1]
+    assert last["partial"] and last["text"].startswith("I am looking\n\n(This reply was cut off")
+
+
+def test_a_stop_in_the_rest_of_a_long_answer_saves_all_of_it(sess):
+    for e in ({"type": "user", "text": "rome"}, {"type": "assistant", "text": "Rome, and the senate", "has_tools": False},
+              {"type": "reply_continues"}, {"type": "text_delta", "text": "led the"}, {"type": "interrupted", "text": "Stopped."}):
+        sess.emit(e)
+    last = [e for e in sess.events if e["type"] == "assistant"][-1]
+    assert last["text"] == "Rome, and the senate led the" and last["whole"] and last["partial"]
+    assert "reply_continues" in [e["type"] for e in _disk(sess)]
+
+
+def test_every_note_that_asks_for_more_is_known_by_its_words():
+    more = [core.AUTO_GO, core.SKIP_GO, core.ACT_NUDGE, core.FILE_NUDGE.format(tools="make_deck"), core.OFFER_NUDGE.format(said="x")]
+    assert [SB.kind(n) for n in more] == ["more"] * len(more)
+    src = __import__("inspect").getsource(core)
+    assert all(w in src.replace('"\n', "") or any(w in n for n in more) or w[:40] in src for w in SB._MORE)
+    assert SB.kind(core.FAILED_STEPS_NUDGE) == "again" and SB.kind([{"type": "text", "text": "[meshpool] Look."}]) == "again"
+    assert SB.kind(SB.CUT_NOTE) == "goes_on" and SB.kind("Now tell me about oceans") == "again"
+
+
+def test_the_terminal_writes_a_long_answer_once(tmp_path):
+    from meshpool_harness.agent.tui import Terminal
+    out = io.StringIO()
+    t = Terminal(print_mode=True, out=out, err=io.StringIO(), interactive=False)
+    for e in ({"type": "assistant", "text": "Rome, and the senate", "has_tools": False}, {"type": "reply_continues"},
+              {"type": "assistant", "text": "Rome, and the senate led.", "has_tools": False, "whole": True},
+              {"type": "reply_trim", "text": "Rome, and the senate led. Note.", "note": " Note."}, {"type": "turn_end"}):
+        t.emit(e)
+    t.flush_held()
+    assert out.getvalue().strip() == "Rome, and the senate led. Note."
 
 
 # ------------------------------------------------------------------------------------------------ findings

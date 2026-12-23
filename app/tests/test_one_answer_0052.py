@@ -12,7 +12,9 @@ ASK = {"type": "user", "text": "Now tell me about lakes", "t": 100.5}
 NEXT = {"type": "user", "text": "and what about oceans", "t": 200.5}
 END = {"type": "turn_end", "turn": {}}
 STOP = {"type": "interrupted", "text": "Stopped. Send a message to continue."}
-AGAIN = {"type": "reply_superseded"}
+AGAIN = {"type": "reply_superseded", "kind": "again"}      # to be written again
+MORE = {"type": "reply_superseded", "kind": "more"}        # it stands, more was asked for
+ON = {"type": "reply_continues"}                           # cut at the output limit, the rest follows
 SEEN = """() => [...document.querySelectorAll('#col > *')].filter(e => !e.hidden && getComputedStyle(e).display !== 'none')
     .filter(e => /msg-|note|stepwarn|notedet/.test(e.className)).map(e => e.className.split(' ')[0] + ': ' + (e.querySelector('.stx, .b') || e).textContent.replace(/\\s+/g, ' ').trim())"""
 
@@ -93,6 +95,85 @@ def test_the_corrected_answer_takes_the_place_of_its_words(page):  # noqa: F811
     assert got == ["msg-user: Now tell me about lakes",
                    "msg-ai: The deck is ready.Office checks: a.pptx still fails 1 of meshpool's checks."]
     assert page.evaluate("[S.cur.lastText, S.cur.log.filter(e => e.type === 'assistant').map(e => e.text)]") == [full, [full]]
+
+
+# ------------------------------------------------------------------------------------- nothing the person needs is lost
+LONG = " ".join(f"Reason {i}: the tyre maker adds {i * 7} million in sales and keeps its own name." for i in range(12))
+FULL = "The full comparison: option A costs 10, option B costs 12, option C costs 9 and is the best choice."
+PIECE = "I am looking at the rest now and will"
+OUT = "chatMarkdown().split('**meshpool**').slice(1).map(x => x.replace(/^\\s+|\\s*(---\\s*)?$/g, '').split('\\n\\n---')[0])"
+COPY = "answerText(S.cur)"
+
+
+@pytest.mark.parametrize("one,rest,whole", [
+    ("Rome was founded in 753 BC, and the senate", "led the city.", "Rome was founded in 753 BC, and the senate led the city."),
+    ("تأسست روما وكان مجلس", "الشيوخ يقود المدينة.", "تأسست روما وكان مجلس الشيوخ يقود المدينة."),
+    ("The total is 12.", "5 million.", "The total is 12.5 million.")])
+def test_an_answer_cut_at_the_output_limit_goes_on_in_the_same_bubble(page, one, rest, whole):  # noqa: F811
+    from meshpool_harness.agent import sendback as SB
+    assert SB.glue(one, rest) == whole
+    evs = [ASK, _d(one), _reply(one), ON, _d(rest), _reply(whole, whole=True)]
+    assert _live(page, evs[:5]) == ["msg-user: Now tell me about lakes", "msg-ai: " + whole]        # while it is written
+    fixed = whole + " Checked."
+    got = _both(page, [*evs, {"type": "reply_trim", "text": fixed}, END])
+    assert got == ["msg-user: Now tell me about lakes", "msg-ai: " + fixed]
+    assert page.evaluate(OUT) == [fixed] and page.evaluate(COPY) == fixed
+
+
+def test_a_stop_or_a_failed_try_in_the_rest_keeps_the_first_part(page):  # noqa: F811
+    evs = [ASK, _reply("Rome was founded"), ON, _d("in 753 BC, and"), {"type": "stream_reset"}, _d("in")]
+    assert _live(page, evs) == ["msg-user: Now tell me about lakes", "msg-ai: Rome was founded in 753 BC, and"]
+    got = _both(page, [*evs, _reply("Rome was founded in 753 BC, and", whole=True, partial=True), STOP, END])
+    assert got == ["msg-user: Now tell me about lakes", "msg-ai: Rome was founded in 753 BC, and", "note: Stopped. Try again"]
+    assert _both(page, [ASK, _reply("Rome was founded"), ON, STOP, END])[1] == "msg-ai: Rome was founded"
+    # what comes next is not the rest after all: it is an answer of its own
+    assert _both(page, [ASK, _reply("Rome was founded"), ON, _d("Sorry."), _reply("Sorry."), END])[1:] == [
+        "msg-ai: Rome was founded", "msg-ai: Sorry."]
+
+
+@pytest.mark.parametrize("sent", [[AGAIN], [{"type": "review_round", "round": 1}, AGAIN], [MORE]])
+@pytest.mark.parametrize("end", [[STOP, END], [{"type": "error", "text": "The connection was lost."}, END]])
+def test_a_finished_answer_is_not_replaced_by_a_piece(page, sent, end):  # noqa: F811
+    got = _both(page, [ASK, _reply(FULL), *sent, _d(PIECE), _reply(PIECE, partial=True), *end])
+    assert got[1:3] == ["msg-ai: " + FULL, "msg-ai: " + PIECE], got
+    assert page.evaluate(OUT) == [FULL, PIECE] and page.evaluate(COPY) == FULL + "\n\n" + PIECE
+    # the start of the same words again says nothing of its own
+    cut = FULL[:60]
+    kept = cut + "\n\n(This reply was cut off: the connection dropped.)"
+    got = _both(page, [ASK, _reply(FULL), *sent, _d(cut), _reply(kept, partial=True), *end])
+    assert [x for x in got if x.startswith("msg-ai")] == ["msg-ai: " + FULL], got
+    assert page.evaluate(OUT) == [FULL] and page.evaluate(COPY) == FULL
+
+
+def test_the_finished_answer_comes_back_when_no_copy_of_the_piece_came(page):  # noqa: F811
+    got = _live(page, [ASK, _reply(FULL), AGAIN, _d(PIECE), STOP, END])
+    assert got[1:3] == ["msg-ai: " + FULL, "msg-ai: " + PIECE], got
+
+
+def test_an_answer_that_was_only_asked_to_go_on_stays(page):  # noqa: F811
+    line = "I cannot build a file in this chat because the office tools did not start."
+    got = _both(page, [ASK, _reply(LONG), MORE, _d(line), _reply(line), END])
+    assert got == ["msg-user: Now tell me about lakes", "msg-ai: " + LONG, "msg-ai: " + line]
+    assert page.evaluate(OUT) == [LONG, line] and page.evaluate(COPY) == LONG + "\n\n" + line
+    # it is on the screen the whole time: nothing goes and comes back
+    assert _live(page, [ASK, _reply(LONG), MORE, _d("I cannot")]) == ["msg-user: Now tell me about lakes", "msg-ai: " + LONG, "msg-ai: I cannot"]
+    # the same words once more are one answer
+    assert _both(page, [ASK, _reply(FULL), MORE, _reply("Done. " + FULL), END])[1:] == ["msg-ai: Done. " + FULL]
+    # a chat saved before the kind was: as it always looked
+    assert _both(page, [ASK, _reply(LONG), {"type": "reply_superseded"}, _reply(line), END]) == got
+
+
+def test_a_long_answer_replaced_by_a_line_is_one_click_away(page):  # noqa: F811
+    line = "The totals on page 3 were wrong and are fixed."
+    got = _both(page, [ASK, _reply(LONG), AGAIN, _reply(line), END])
+    assert got == ["msg-user: Now tell me about lakes", "notedet: Draft before meshpool checked it" + LONG, "msg-ai: " + line]
+    assert page.evaluate(OUT) == [line]
+    page.evaluate("document.body.classList.add('calm')")                            # Chat mode hides the drafts of a look, not this
+    fold = page.locator("#col details.fold > summary")
+    assert fold.is_visible()
+    fold.click()
+    assert page.locator("#col details.fold .msg-ai").is_visible()
+    assert _both(page, [ASK, _reply(LONG), AGAIN, _reply(LONG.replace("adds", "brings")), END])[1:] == ["msg-ai: " + LONG.replace("adds", "brings")]
 
 
 # ------------------------------------------------------------------------------------------------ 6, 7, 8. the stop line

@@ -805,6 +805,7 @@
  "chat.continue": "متابعة",
  "chat.put_back": "أعدها إلى مربع الرسالة",
  "chat.stopped": "توقفت.",
+ "chat.draft": "مسودة قبل أن يراجعها meshpool",
  "chat.closed_working": "أُغلق meshpool أثناء العمل على هذا، فتوقف.",
  "chat.reply_above": "ما كُتب من الرد حتى الآن في الأعلى.",
  "chat.closed_next": "اضغط متابعة لإكماله، أو أرسل رسالتك من جديد.",
