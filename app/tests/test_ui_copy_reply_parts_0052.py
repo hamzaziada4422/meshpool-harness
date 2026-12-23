@@ -88,15 +88,17 @@ def test_notes_and_a_web_picture_typed_as_markdown_are_all_in_the_copy(page):
     _reply(page, f"Sales rose 8%[^1] and costs fell 2%[^2].\n\n![Store map]({MAP})\n\n[^1]: Annual report.\n[^2]: Ledger.")
     for got in (_copy(page), _all(page)):
         assert re.search(r"8%\[\^?1\] and costs fell 2%\[\^?2\]\.", got["text"]), got["text"]
-        for want in ("Store map", MAP, "Annual report.", "Ledger."):
+        for want in ("Store map", "Annual report.", "Ledger."):
             assert want in got["text"] and want in got["html"], (want, got["text"])
+        assert MAP in [h for _, h in got["links"]], got["html"]
     assert page.errors == [], page.errors
 
 
-def test_steps_selected_from_the_middle_keep_their_numbers(page):
+def test_steps_selected_from_the_middle_keep_their_numbers(page, app):
     _open(page)
     page.route("**/raw?*", lambda r: r.fulfill(status=200, content_type="image/png", body=PNG))
-    _reply(page, STEPS)
+    _reply(page, STEPS, app["work"])
+    page.wait_for_function("() => document.querySelector('.msg-ai img.mdimg')?.naturalWidth")
     got = _from_to(page, "Type", "Done")
     assert got["text"] == "3. Type\n4. Save\n5. Close\n\nChart\n\nDone", got["text"]
     assert re.search(r'<ol[^>]*\bstart="3"', got["html"]), got["html"]
