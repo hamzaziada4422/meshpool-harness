@@ -150,6 +150,7 @@ NOT_A_DOCUMENT = [
     ("Make a wizard that fills in our template", "It asks six questions, then writes Statement.xlsx."), ("Make a Word mail merge I can reuse", "See Statement.xlsx."),
     ("Build a dashboard in Streamlit from this workbook, with an Excel export", "Its export is Statement.xlsx."), ("Parser for bank statements", "See Statement.xlsx."),
     ("We need a checker for duplicate invoices", "It found three: Statement.xlsx."), ("Can I have a filler for our invoice template?", "See Statement.xlsx."),
+    ("Hi! I was wondering if you could make a validator for our IBAN list", "It flagged three: Statement.xlsx."), ("Hazme un analizador de extractos bancarios", "Listo: Statement.xlsx."),
     ("Schreib mir einen Parser für meine Kontoauszüge", "Fertig: Statement.xlsx."), ("帮我写一个解析银行对账单的脚本", "完成: Statement.xlsx"),
     ("اكتب دالة تحسب الضريبة على الفواتير", "Statement.xlsx يوضح النتيجة."), ("عايز فورم أدخل فيه بيانات العميل ويطلع عقد وورد", "شوف Statement.xlsx."),
     ("سوي لي مولد فواتير", "Statement.xlsx أول فاتورة."), ("اعمل محول من PDF إلى وورد", "Statement.xlsx هو ملفك."), ("صمم لي واجهة لإدخال ساعات العمل", "في Statement.xlsx."),
@@ -204,7 +205,8 @@ def test_a_poster_for_each_branch_stays_beside_the_deck(tmp_path):
 
 @pytest.mark.parametrize("ask, more", [
     ("Make a deck about tea and coffee", False), ("Make a sell-side or M&A deck about this model: whether to buy or not and if there are other options.", False),
-    ("Make a deck about tea with 12 slides", False), ("اعمل عرض عن الشاي والقهوة", False), ("Deck and speaker notes", True), ("Make a deck. Then write a memo.", True),
+    ("Make a deck about tea with 12 slides", False), ("Make a deck about this model with charts", False), ("Make a video with a voice track", True),
+    ("Make a deck with an executive summary", False), ("اعمل عرض عن الشاي والقهوة", False), ("Deck and speaker notes", True), ("Make a deck. Then write a memo.", True),
     ("Make a deck about tea. I also need the invite.", True), ("اعمل العرض والدليل", True), ("Sort it out", True)])
 def test_one_thing_or_more(ask, more):
     assert A.more_than_one([ask]) is more

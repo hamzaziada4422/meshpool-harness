@@ -27,7 +27,7 @@ wireframe moodboard avatar qr barcode video clip movie film animation gif song m
 subtitle zip archive bundle pack package folder kit template form-letter sample example set series section paragraph intro introduction
 conclusion page-break abstract headline title slogan tagline name idea suggestion option answer question number figure markdown html-email
 case scenario strategy swot persona framework matrix breakdown reconciliation audit appendix annex exhibit addendum amendment response reply
-complaint appeal petition everything minutes notes terms invoice-template family-tree tree track voice
+complaint appeal petition everything eulogy obituary teaser primer dossier digest minutes notes terms invoice-template family-tree tree track voice
 """.split())
 _PAGES = {"page", "website", "site", "webpage", "homepage", "dashboard"}      # a document only when the turn made a web page
 # what a reply calls finished without handing over anything new
@@ -61,7 +61,7 @@ _AR_DOCS = set("""
 عرض عروض تقديمي بريزنتيشن بوربوينت باوربوينت شرائح شريحه سلايد سلايدات تقرير تقارير ملف ملفات مستند مستندات وثيقه وثائق مذكره مذكرات خطاب
 خطابات رساله رسايل رسائل ايميل بريد عقد عقود اتفاقيه خطه خطط مقترح مقال مقاله بحث دراسه تحليل ملخص تلخيص نبذه كتاب كتيب قصه دليل كتالوج بروشور
 نشره منشور بوست بوستات ملصق ملصقات بوستر لافته بانر دعوه دعوات بطاقه بطاقات كرت كارت شهاده شهادات سيره فاتوره فواتير ايصال كشف كشوف قائمه قوايم
-قوائم لسته جدول جداول ميزانيه موازنه اكسل اكسيل شيت وورد مصنف حاسبات توقعات رسم رسمه رسوم رسومات مخطط مخططات خريطه صوره صور شعار لوجو ايقونه تصميم
+قوائم لسته جدول جداول ميزانيه موازنه اكسل اكسيل شيت وورد حاسبات توقعات رسم رسمه رسوم رسومات مخطط مخططات خريطه صوره صور شعار لوجو ايقونه تصميم
 تصاميم فيديو مقطع صوت تسجيل تعليق ترجمه نص نصوص نسخه نسختين مسوده اختبار اسئله امتحان استبيان منهج درس منيو وصفه جدوله اجنده محضر اعلان اعلانات
 عنوان كلمه خطبه سيناريو سكريبت_فيديو قالب ورقه اوراق ارقام بيانات مجلد ارشيف قسيمه تذكره عينه مثال تقويم روزنامه بدي_اف pdf excel word powerpoint
 """.split())
@@ -133,6 +133,8 @@ def _starts(tok: list[str], i: int) -> bool:
     """Is the verb at i the start of an order or a wish ("please write", "I want to build"), not part of a story?"""
     if i == 0 or not tok[i - 1][0].isalnum() or tok[i - 1] in _BEFORE:
         return True
+    if tok[i - 1] in ("can", "could", "would", "will") and tok[i - 2:i - 1] == ["you"]:
+        return True                                        # "I wondered if you could make"
     if tok[i] in ("need", "want") and tok[i - 1] in ("i", "we", "really", "also"):
         return True
     if tok[i] in ("like", "love") and tok[i - 1] in ("i'd", "we'd", "would") or tok[i] == "have" and tok[i - 2:i] in (["can", "i"], ["can", "we"]):
@@ -225,7 +227,9 @@ _ABOUT = re.compile(r"\b(?:about|on|for|of|regarding|between|comparing|whether|h
 _MORE = re.compile(r"(?:\band\b|\bplus\b|\balso\b|\bthen\b|(?<= )[&+/]|,|\bas well as\b)\s+(?:(?:also|then|please)\s+)?"
                    r"(?:(?:a|an|another|some|one|two|three|four|five|\d+)\b|(?!(?:if|whether|how|why|what|when|where|that)\b)[^\W\d_]+ "
                    r"(?:the|a|an|me|us|my|our|your|some|it as)\b)")
-_WITH = re.compile(r"\bwith (?!(?:the|this|that|my|our|your|their|its|these|those|it|them|us|me)\b|\d+ (?:slides?|pages?|tabs?|sheets?)\b)\w")
+_WITH = re.compile(r"\bwith (?!(?:the|this|that|my|our|your|their|its|these|those|it|them|us|me)\b|\d+ (?:slides?|pages?|tabs?|sheets?)\b|"
+                   r"(?:[^\W\d_]+ ){0,3}?(?:charts?|graphs?|tables?|numbers?|figures?|images?|pictures?|photos?|examples?|sources?|citations?|"
+                   r"sections?|slides?|summary|colou?rs?|branding|logo|animations?|formulas?|columns?|rows?|tabs?|bullets?|headings?|titles?)\b)\w")
 _LOOSE = re.compile(r"\band [^\W\d_]|\bplus\b|(?<= )[&+/] ?[^\W\d_]")
 
 
