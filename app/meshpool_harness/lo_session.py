@@ -227,17 +227,14 @@ class Session:
         self.profile = Path(tempfile.mkdtemp(prefix="meshpool-lo-"))
         _profile_fonts(self.profile)
         pipe = f"meshpool_{os.getpid()}_{uuid.uuid4().hex[:12]}"
-        self.office = subprocess.Popen(
+        from meshpool_harness.lo_run import start, trace
+        self.office = start(                             # it dies with this process, however this process ends
             [self.exe, f"-env:UserInstallation={self.profile.as_uri()}", "--headless", "--invisible", "--norestore",
              "--nologo", "--nodefault", "--nolockcheck", f"--accept=pipe,name={pipe};urp;StarOffice.ComponentContext"],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, **_group_kw())
-        from meshpool_harness.lo_run import trace, watch
-        watch(self.office)                               # it dies with this process, however this process ends
         trace("session", None, self.office.pid)
-        self.worker = subprocess.Popen([self.py, str(WORKER), pipe, str(wait)], stdin=subprocess.PIPE,
-                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
-                                       bufsize=1, env=env, **_group_kw())
-        watch(self.worker)
+        self.worker = start([self.py, str(WORKER), pipe, str(wait)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, text=True, encoding="utf-8", bufsize=1, env=env, **_group_kw())
         self.lines = q = queue.Queue()
         out = self.worker.stdout
 

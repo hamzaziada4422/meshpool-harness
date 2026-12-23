@@ -191,33 +191,67 @@ def test_sigint_still_raises_keyboardinterrupt(tmp_path):
     assert not _gone_within(runs, 5)
 
 
-@pytest.mark.parametrize("thread", ["the main thread", "another thread"])
-@pytest.mark.parametrize("sig", ["SIGHUP", "SIGTERM", "SIGINT"])
-def test_a_signal_while_libreoffice_is_being_started_ends_it_too(tmp_path, sig, thread):
-    """Popen returns a moment after the program began to run. A signal in that moment ended the app and left the
-    LibreOffice running; it was seen once on a busy computer, and here the moment is made a second long."""
-    exe = _stand_in(tmp_path)
-    p = _caller(tmp_path, f"""
+_SLOW_START = """
         import subprocess, threading, time
         real = subprocess.Popen
         def slow(cmd, *a, **k):
             pr = real(cmd, *a, **k)
-            if cmd[0] == {str(exe)!r}:
+            if cmd[0] == {exe!r}:
                 time.sleep(1.5)
             return pr
         subprocess.Popen = slow
-        lo_run.install_signal_handlers()
-        if {thread == "the main thread"}:
+"""
+_STARTS = {
+    # the first LibreOffice run of a process that never installed the handlers itself
+    "the first run": "lo_run._run_once([{exe!r}], 120)",
+    "a kit's own run": "lo_run.watched_run([{exe!r}], 120)",
+    "handlers already there": "lo_run.install_signal_handlers()\n        lo_run._run_once([{exe!r}], 120)",
+    "another thread": """lo_run.install_signal_handlers()
+        threading.Thread(target=lo_run._run_once, args=([{exe!r}], 120), daemon=True).start()
+        while True:
+            time.sleep(0.1)""",
+    "the kept session": """import tempfile
+        tempfile.tempdir = {home!r}
+        from meshpool_harness import lo_session
+        lo_session.Session({exe!r}, sys.executable)._start_once(60)""",
+    "the shared LibreOffice": """from meshpool_harness import lo_shared
+        lo_shared._own({exe!r}, {home!r})""",
+}
+
+
+@pytest.mark.parametrize("start", list(_STARTS))
+@pytest.mark.parametrize("sig", ["SIGHUP", "SIGTERM", "SIGINT"])
+def test_a_signal_while_libreoffice_is_being_started_ends_it_too(tmp_path, sig, start):
+    """Popen returns a moment after the program began to run. A signal in that moment ended the app and left the
+    LibreOffice running; it was seen now and then on a busy computer, and here the moment is made a second long."""
+    exe = _stand_in(tmp_path)
+    home = tmp_path / "shared"
+    home.mkdir()
+    p = _caller(tmp_path, (_SLOW_START + "        " + _STARTS[start] + "\n").format(exe=str(exe), home=str(home)))
+    runs = _wait_pids(tmp_path / "pids")
+    assert runs, p.communicate(timeout=30)[1]
+    p.send_signal(getattr(signal, sig))
+    assert p.wait(30) == -getattr(signal, sig)
+    assert not _gone_within(runs, 5)
+
+
+def test_two_signals_during_one_start_both_take_effect_and_none_is_left_for_the_next(tmp_path):
+    """Ctrl+C pressed twice: the second one must not wait and end the next conversion, minutes later."""
+    exe = _stand_in(tmp_path)
+    p = _caller(tmp_path, _SLOW_START.format(exe=str(exe)) + f"""
+        try:
             lo_run._run_once([{str(exe)!r}], 120)
-        else:
-            threading.Thread(target=lo_run._run_once, args=([{str(exe)!r}], 120), daemon=True).start()
-            while True:
-                time.sleep(0.1)
+        except KeyboardInterrupt:
+            print("interrupted", len(lo_run._LATE), len(lo_run._LIVE), len(lo_run._GROUPS))
+        print(lo_run._run_once(["echo", "fine"], 30).stdout)
         """)
     runs = _wait_pids(tmp_path / "pids")
     assert runs
-    p.send_signal(getattr(signal, sig))
-    assert p.wait(30) != 0
+    p.send_signal(signal.SIGINT)
+    time.sleep(0.3)
+    p.send_signal(signal.SIGINT)
+    out, err = p.communicate(timeout=30)
+    assert out.split() == ["interrupted", "0", "0", "0", "fine"], err
     assert not _gone_within(runs, 5)
 
 
