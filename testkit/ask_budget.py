@@ -49,34 +49,35 @@ KEY = "test-key-1234"
 # (the chat's one-line summary). fixed: tokens of instructions plus tool list, the largest of the main model's calls.
 # notes: hidden text put on the person's message. all_fixed and all_sent: the fixed text, and everything, added up over
 # every call but the waiting ones. failing: errors the app's own last check of the file still finds, those it tells the
-# model to leave alone too. Lower a line when a
-# change earns it. A text moved from one place to another shows in all_sent.
+# model to leave alone too. Lower a line when a change earns it. A text moved from one place to another shows in
+# all_sent. These are about 365 tokens a call over docs/plan/look/baseline/: make_image, which came with
+# swarm/integration, is offered in every chat.
 LIMITS = {
-    "first ask": {"calls": 1, "after": 2, "fixed": 3371, "notes": 847,
-                  "all_fixed": 3455, "all_sent": 4412, "failing": 0},
-    "question": {"calls": 1, "after": 1, "fixed": 3371, "notes": 847,
-                 "all_fixed": 3413, "all_sent": 4400, "failing": 0},
-    "rewrite": {"calls": 1, "after": 1, "fixed": 3371, "notes": 740, "all_fixed": 3413, "all_sent": 4255, "failing": 0},
-    "translation": {"calls": 1, "after": 1, "fixed": 3371, "notes": 740,
-                    "all_fixed": 3413, "all_sent": 4227, "failing": 0},
-    "zip": {"calls": 2, "after": 1, "fixed": 3371, "notes": 780, "all_fixed": 6784, "all_sent": 8479, "failing": 0},
-    "rename": {"calls": 3, "after": 1, "fixed": 3371, "notes": 781, "all_fixed": 7658, "all_sent": 9767, "failing": 0},
-    "convert": {"calls": 3, "after": 1, "fixed": 5788, "notes": 875,
-                "all_fixed": 12492, "all_sent": 15032, "failing": 0},
-    "invite": {"calls": 2, "after": 1, "fixed": 3371, "notes": 740, "all_fixed": 6784, "all_sent": 8563, "failing": 0},
-    "chart": {"calls": 3, "after": 1, "fixed": 3371, "notes": 744, "all_fixed": 7658, "all_sent": 9900, "failing": 0},
-    "memo": {"calls": 7, "after": 1, "fixed": 8902, "notes": 1734, "all_fixed": 28258, "all_sent": 36299, "failing": 0},
-    "change": {"calls": 3, "after": 1, "fixed": 8902, "notes": 0, "all_fixed": 18720, "all_sent": 24877, "failing": 0},
-    "later question": {"calls": 1, "after": 1, "fixed": 8902, "notes": 107,
-                       "all_fixed": 8944, "all_sent": 12039, "failing": 0},
-    "letter": {"calls": 3, "after": 1, "fixed": 5788, "notes": 980,
-               "all_fixed": 12492, "all_sent": 15975, "failing": 0},
-    "workbook": {"calls": 7, "after": 1, "fixed": 8902, "notes": 1755,
-                 "all_fixed": 54328, "all_sent": 81119, "failing": 2},
-    "report": {"calls": 10, "after": 1, "fixed": 8902, "notes": 1734,
-               "all_fixed": 54964, "all_sent": 89581, "failing": 0},
-    "deck": {"calls": 28, "after": 1, "fixed": 8902, "notes": 1792,
-             "all_fixed": 264049, "all_sent": 296090, "failing": 3},
+    "first ask": {"calls": 1, "after": 2, "fixed": 3736, "notes": 847,
+                  "all_fixed": 3820, "all_sent": 4777, "failing": 0},
+    "question": {"calls": 1, "after": 1, "fixed": 3736, "notes": 847,
+                 "all_fixed": 3778, "all_sent": 4765, "failing": 0},
+    "rewrite": {"calls": 1, "after": 1, "fixed": 3736, "notes": 740, "all_fixed": 3778, "all_sent": 4621, "failing": 0},
+    "translation": {"calls": 1, "after": 1, "fixed": 3736, "notes": 740,
+                    "all_fixed": 3778, "all_sent": 4593, "failing": 0},
+    "zip": {"calls": 2, "after": 1, "fixed": 3736, "notes": 780, "all_fixed": 7514, "all_sent": 9210, "failing": 0},
+    "rename": {"calls": 3, "after": 1, "fixed": 3736, "notes": 781, "all_fixed": 8388, "all_sent": 10498, "failing": 0},
+    "convert": {"calls": 3, "after": 1, "fixed": 6139, "notes": 875,
+                "all_fixed": 13194, "all_sent": 15734, "failing": 0},
+    "invite": {"calls": 2, "after": 1, "fixed": 3736, "notes": 740, "all_fixed": 7514, "all_sent": 9293, "failing": 0},
+    "chart": {"calls": 3, "after": 1, "fixed": 3736, "notes": 744, "all_fixed": 8388, "all_sent": 10631, "failing": 0},
+    "memo": {"calls": 7, "after": 1, "fixed": 9267, "notes": 1736, "all_fixed": 29353, "all_sent": 37398, "failing": 0},
+    "change": {"calls": 3, "after": 1, "fixed": 9267, "notes": 0, "all_fixed": 19450, "all_sent": 25611, "failing": 0},
+    "later question": {"calls": 1, "after": 1, "fixed": 9267, "notes": 107,
+                       "all_fixed": 9309, "all_sent": 12406, "failing": 0},
+    "letter": {"calls": 3, "after": 1, "fixed": 6139, "notes": 980,
+               "all_fixed": 13194, "all_sent": 16677, "failing": 0},
+    "workbook": {"calls": 7, "after": 1, "fixed": 9267, "notes": 1756,
+                 "all_fixed": 56518, "all_sent": 83321, "failing": 2},
+    "report": {"calls": 10, "after": 1, "fixed": 9267, "notes": 1736,
+               "all_fixed": 57154, "all_sent": 91779, "failing": 0},
+    "deck": {"calls": 28, "after": 1, "fixed": 9267, "notes": 1794,
+             "all_fixed": 264779, "all_sent": 296824, "failing": 3},
 }
 SPARE = 1.02          # tool descriptions name counts of this install (layouts, icons), so a few characters may differ
 
@@ -539,7 +540,8 @@ def middle(runs: list[dict]) -> dict:
 # The asks of the real runs (testkit/asks/live_set.json) that are the same kind of work, and which message of the chat.
 REAL = {"question": (("lease-question", 1), ("vat-typos", 1)), "rewrite": (("friendlier", 1),),
         "translation": (("ar-translate", 1),), "zip": (("zip-files", 1),), "memo": (("move-memo", 1), ("ar-memo", 1)),
-        "change": (("move-memo", 2),), "letter": (("landlord-letter", 1),), "workbook": (("move-budget", 1),)}
+        "change": (("move-memo", 2),), "letter": (("landlord-letter", 1),), "workbook": (("move-budget", 1),),
+        "report": (("interim-report", 1),)}
 
 
 def real(ledger: Path, model: str = "deepseek-v4.1-flash") -> dict:

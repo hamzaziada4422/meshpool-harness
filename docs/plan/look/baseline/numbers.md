@@ -49,14 +49,15 @@ Counted from `live_calls.jsonl` (`deepseek-v4.1-flash`, the same product code), 
 | question (lease) | 1 | 3 and 3 | searched the web and opened a page |
 | question (VAT sum) | 1 | 2 and 3 | worked it out in a shell |
 | rewrite, translation | 1 | 1, four times out of four | nothing |
-| zip | 2 | 4 and 5 | looked first, checked after |
-| letter | 3 | 12 | |
-| memo, in English | 7 | 18 | |
+| zip | 2 | 4 and 5 | 3 and 4 commands in place of 1 |
+| letter | 3 | 12 | 9 commands in place of 1 |
+| memo, in English | 7 | 18 | saved it three times, changed it three times, checked it three times |
 | memo, in Arabic | not scripted | 23 | |
-| change the date | 3 | 8 | |
-| workbook | 7 | 26 | |
+| change the date | 3 | 8 | read the file first and after, and checked it |
+| workbook | 7 | 26 | 14 commands, 4 recalculations, 3 checks |
+| report | 10 | 45 | saved it eight times, with a proofreader each time |
 
-One or two runs of each ask, some worded differently, and the real chats had a folder. No real deck or report had finished when this was written. So:
+One or two runs of each ask, some worded differently, and the real chats had a folder. No real deck had finished when this was written. `ask_budget.py` reads the ledger again each time, so its column Real grows with it. So:
 
 - **"Fewer calls" or "less fixed text"** may be claimed from `ask_budget.py`.
 - **"Cheaper" or "faster"** only from real runs before and after (`testkit/live_set.py`).
@@ -71,8 +72,8 @@ One or two runs of each ask, some worded differently, and the real chats had a f
 - **Self-learning.** A turn with 6 tool calls or more, a stated preference, or every 8th turn starts one more call after the answer (`skill_learn.py:83`, from `ui/agent_api.py:2608`). The scripted turns stay under 6. The real memo chat and the real workbook each had one, of 2,056 and 2,437 tokens.
 - **The deck's waits depend on how long the build takes.** The first wait is 30 s, each later one up to 100 s (`agent/office_mcp_server.py:58` and `:51`), and each adds a main call with 8,902 fixed tokens. One wait is right for builds of 30 to 130 s. A real build with 26 model replies in it may take longer.
 - **Tokens are an estimate.** Real English text runs at 4.4 to 4.8 characters a token, so these are 10 to 20% high. For Arabic they are probably too low. What the model writes is not counted at all, and is about a third of the real cost.
-- **The ledger's `prompt_tokens` seem to leave out the tool list.** The memo's first real request is 42,006 bytes and 2,494 tokens, which fits only without the 30,955 bytes of tools. A shorter tool list will therefore not show in live tokens or dollars until this is settled with the gateway's bill.
-- **No cache was seen at work.** The fixed text and the conversation before it are byte for byte the same from call to call, so a provider could reuse them. The ledger shows 0 cached tokens on every call. Do not claim a saving from it until a real call reports one.
+- **The ledger's `prompt_tokens` leave out the tool list for two of the three models.** The same first request of the memo, 42,000 bytes with 30,955 bytes of tools in it, is counted as 2,494 tokens by `deepseek-v4.1-flash`, 2,493 by `meshpool-max` and 8,123 by `meshpool-fast`. So for the first two a shorter tool list will not show in live tokens or dollars, and the ledger's spend may be too low. Settle this with the gateway's bill, or measure Q2's saving with `meshpool-fast`.
+- **A cache works with one model, not with the one the app uses.** The fixed text and the conversation before it are byte for byte the same from call to call, so a provider can reuse them. At 21:45 UTC the ledger showed cached tokens on 51 of 81 calls of `meshpool-fast` (72% of what was sent), on 1 of 307 calls of `deepseek-v4.1-flash` and on none of 33 of `meshpool-max`. Claim a saving only for a model where the ledger shows it.
 - **Times are noisy.** Under about 30% is no change. Now and then a turn with an office file takes 9 to 17 s longer: here the memo took 1.2, 1.4 and 11.2 s, and the sceptic saw a workbook at 19.3 s. I did not find the cause. It is worth finding in Q5.
 - **The installed app differs in one way.** It carries the Hermes agent and hands Excel and Word work to it (`dcf_agent.py:28`, `ui/agent_api.py:2189`). A source checkout has no Hermes, so meshpool's own agent did the work here, and the chat says "Excel and Word work run on the Hermes agent, which is not available here". The installed app's numbers for memo, letter, workbook and report were not measured.
 
@@ -202,6 +203,21 @@ Found by measuring. None is fixed here, since this step changes no product code.
 10. **A growth arrow nobody asked for is flagged as unsourced.** A column chart by year gets one by default, unless the slide says `"cagr": false` (`engines/forge/render.py:3145`). The slide writer is only told about `"cagr": true` (`build.py:136`), so leaving the word out does not help: +17.7% is sent back as a number without a source (P29) a second time. That is the deck's sixth fix call. The default or the check has to change, not only the instructions.
 11. **The deck engine gets every fact twice** when the person's own message holds them: once from the message, once from the request with the same words (F1 to F8 and F9 to F16 on the storyline call).
 
+## Since then: one more tool in every chat
+
+The merge of `swarm/integration` (`6649abfe`) brought `make_image` into the list of every chat (`agent/core.py:177`): 15 and 52 tools, about 365 tokens more on every main call. Calls did not change. `ask_budget.py --check` found it by itself. `LIMITS` holds the numbers after that merge, so compare a change with those; the table above stays as the state before the work.
+
+| Kind | Fixed, before | Fixed, after the merge | All sent, before | All sent, after the merge |
+|---|---:|---:|---:|---:|
+| question | 3,371 | 3,736 | 4,400 | 4,765 |
+| letter | 5,788 | 6,139 | 15,975 | 16,677 |
+| memo | 8,902 | 9,267 | 36,299 | 37,398 |
+| workbook | 8,902 | 9,267 | 81,119 | 83,321 |
+| report | 8,902 | 9,267 | 89,581 | 91,779 |
+| deck | 8,902 | 9,267 | 296,090 | 296,824 |
+
+Line numbers that moved with it: in `agent/core.py` 160 is now 162, 175 is 177, 256 is 258, 266 is 268, 283 is 285, 322 is 324, 431 and 437 are 436 and 442, 2153 is 2161, 4327 is 4336, 4434 to 4682 are one more, 5355 is 5369, 5371 is 5388, 5431 and 5433 are 5449 and 5451, 5726 is 5744, 9594 to 9636 are two more. In `ui/agent_api.py` everything after 2189 is 33 more. `agent/look.py:1698` is 1701 and `agent/review_loop.py:666` is 655. All others are the same.
+
 ## Run it again
 
 ```
@@ -225,6 +241,6 @@ testkit/heavy.sh python testkit/ask_budget.py memo --causes --dump /tmp/mp-look/
 6. The self-learning call is known and named.
 7. Waiting calls are apart from the deck's steps, and the person's message now gives the figures the deck uses. `brief_ok` is only sent when the app asks for more.
 8. Rates, pictures, output and the ledger's missing tool list are stated.
-9. No claim that a cache holds.
+9. What the ledger shows about caches, in place of "a cache can hold".
 10. The cause of the growth arrow.
 11. Ranges for the times, and a cold start.
