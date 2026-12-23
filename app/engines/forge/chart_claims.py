@@ -222,7 +222,7 @@ def read(c: dict, C: Clause, fig: tuple, at: int, hits: list[int], named: list[i
     changed = _CHANGED.search(before)
     moved = bool(_BY.search(before) or changed and not re.search(r"(?i)\b(?:to|at|from|reached|of)\b", changed.group(1))
                  or lead or C.arabic and _AR_BY.search(before) and not _AR_TO.search(before))
-    if kind == chart_kind == "pct" and _OF.match(after) or changed and C.verb and C.stem(C.verb) in C.topic and not _BY.search(before):
+    if kind == chart_kind == "pct" and _OF.match(after) or changed and C.verb and changed.group(0).lower().startswith(C.verb) and C.stem(C.verb) in C.topic and not _BY.search(before):
         # "lost 34% of its staff" is a part; "the press lost 64 hours", on a chart of hours lost, is its bar
         moved = False
     gap = bool(_GAP.search(before))
