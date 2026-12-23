@@ -16,6 +16,8 @@ from more_replies import FILES, RIGHT, SUMS_RIGHT, WRONG  # noqa: E402
 from test_right_replies_everyday import F, look  # noqa: E402
 
 from meshpool_harness.agent import evidence as E, rightcheck as R, rightsteps as RS, samefact as SF  # noqa: E402
+from meshpool_harness.agent.core import says_failed  # noqa: E402
+from meshpool_harness.core import deliver  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -167,6 +169,45 @@ def test_a_step_that_was_done_another_way_is_left_alone(tmp_path, name):
 @pytest.mark.parametrize("name", STEPS_WRONG)
 def test_a_step_that_failed_and_is_said_done_is_named(tmp_path, name):
     assert _steps(tmp_path, *STEPS_WRONG[name])
+
+
+# ------------------------------------------------------------------------------------- a file said to be there
+@pytest.mark.parametrize("text", [
+    "Open sales.xlsx, which I created with one sheet.",
+    "Export saved as regions.csv.",
+    "Copy saved to report-copy.docx.",
+    "Download: report.pdf is ready.",
+    "Open report.pdf to see the chart I made.",
+    "Open sales.xlsx, just created for you.",
+    "Export done: regions.csv.",
+    "Open deck.pptx, it is ready.",
+])
+def test_a_sentence_that_starts_like_advice_can_claim_a_file(text):
+    assert list(deliver._claims(text)), text
+
+
+@pytest.mark.parametrize("text", [
+    "Open budget.xlsx in Excel and save it as budget.csv.",
+    "Click Save as, choose CSV and name it data.csv.",
+    "1. Open sales.xlsx. 2. Choose File, Export. 3. Save it as sales.pdf.",
+    "Open sales.xlsx when it is ready.",
+    "Run build.py, then open the finished report.pdf.",
+    "Export the sheet as PDF: report.pdf is made in the same folder.",
+    "Save your work first, then open final.docx.",
+    "Create a file called notes.txt and paste this in.",
+    "Create a file named notes.txt, saved as UTF-8.",
+    "Use the template saved in brand.pptx.",
+])
+def test_advice_claims_no_file(text):
+    assert not list(deliver._claims(text)), text
+
+
+@pytest.mark.parametrize("text,said", [
+    ("The file was not created: the disk is full.", True), ("It hasn't been sent yet.", True), ("Slides 3 and 4 were not made.", True),
+    ("The report is not yet done.", True), ("Two invoices are not yet paid.", False), ("The original isn't changed.", False),
+    ("It isn't in the list, and the others aren't either.", False)])
+def test_only_this_turns_own_work_can_be_said_to_have_failed(text, said):
+    assert says_failed(text) is said
 
 
 # -------------------------------------------------------------------------------------------------------- the slip

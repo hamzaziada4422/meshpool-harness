@@ -40,7 +40,9 @@ _NOT_MADE = re.compile(r"(?:\b(?:was|were|is|are|has|have|had|did|do|does)(?: no
 _ADVICE = re.compile(r"^\W*(?:\d+[.)]\s*)?(?:(?:then|first|next|now|or|just|simply|to do this|in \w+)[, ]+)*(?:open|click|choose|select|go to|save|export|download|use|run|"
                      r"press|type|copy|pick|rename|start|right-click|double-click|create|make|name|call)\b(?!\s+(?:is|was|files?:))", re.I)
 # "Open sales.xlsx, which I created" and "Export saved as regions.csv" start like advice and claim a file all the same
-_ALREADY = re.compile(r"\b(?:created|saved|wrote|written|made|built|generated|exported|produced|rendered|converted|attached|done|ready|I(?:'ve)?)\b", re.I)
+_DID = r"(?:created|saved|wrote|written|made|built|generated|exported|produced|rendered|converted|attached|finished)"
+_ALREADY = re.compile(rf"\bI(?:'ve| have)? (?:just |also |now )?{_DID}\b|^\W*\w+ (?:is |was |has been )?(?:now )?(?:{_DID}|ready|done)\b|"
+                      rf"\b(?:is|are) (?:now )?(?:ready|attached|done)\b|,\s*(?:which|just|newly|now)\b[^,;]*\b{_DID}\b", re.I)
 _NAME_RX = re.compile(r"(?<![\w/:.@-])(?:[`'\"]([^`'\"\n]+?\.(?:" + _EXT + r"))[`'\"]|"
                       r"((?:~|[A-Za-z]:)?/?(?:[\w.()&+,'-]+[/\\])*[\w][\w.()&+,'-]*?\.(?:" + _EXT + r")))(?![\w]|\.\w)", re.I)
 _URL_RX = re.compile(r"https?://\S+")
