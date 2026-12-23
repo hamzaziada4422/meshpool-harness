@@ -77,15 +77,13 @@ def _port() -> int:
 
 @pytest.fixture(scope="module")
 def pages(tmp_path_factory):
-    """pages("en") and pages("ar"): one page each, started when first asked for."""
+    """pages("en") and pages("ar"): one page each; the Arabic one starts when first asked for."""
     made, apps = {}, []
     with sync_api.sync_playwright() as pw:
         def get(lang="en"):
             if lang not in made:
                 tmp = tmp_path_factory.mktemp("charts-" + lang)
-                mock = _port()                                      # conftest.py leaves a dead address in the environment
-                app = App(tmp, _port(), mock, extra_env={"MH_UI_LANG": lang, "MH_DOWNLOADS_DIR": str(tmp / "Downloads"),
-                                                         "MESHPOOL_BASE_URL": f"http://127.0.0.1:{mock}/v1"})
+                app = App(tmp, _port(), _port(), extra_env={"MH_UI_LANG": lang, "MH_DOWNLOADS_DIR": str(tmp / "Downloads")})
                 apps.append(app)
                 b, pg = new_page(pw, app, 1280, 800)
                 pg.context.grant_permissions(["clipboard-read", "clipboard-write"])
@@ -99,6 +97,7 @@ def pages(tmp_path_factory):
             _fake_chat(pg)
             pg.asked.clear()
             return pg
+        get("en")                      # now, not in the first test: conftest.py gives each test a dead model address and no key
         yield get
         for a in apps:
             a.stop()
