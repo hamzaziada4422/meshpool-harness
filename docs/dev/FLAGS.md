@@ -153,7 +153,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_CI_PREFLIGHT` | `1` | `agent/core.py`, `cicd.py` | 0 turns off the local preflight: the first push of a changed tree is refused once, with the commands the workflow files run. |
 | `MH_CI_ROUNDS` | `3` | `agent/core.py`, `cicd.py` | MH_CI_ROUNDS failed CI rounds in a row: no push until the next turn |
 | `MH_CI_WAIT_MIN` | `30` | `cicd.py` | Minutes to wait for the GitHub Actions runs a push or workflow run started (default 30). |
-| `MH_CLAIMS` | `1` | `agent/agent_guards.py` | 0 turns off the checks on figures and claims in the agent's replies against the files. |
+| `MH_CLAIMS` | `1` | `agent/agent_guards.py`, `agent/rightcheck.py` | 0 turns off the checks on figures and claims in the agent's replies against the files. |
 | `MH_CLARITY` | `1` | `agent/office_mcp_server.py` | a second, smaller model proofreads the prose: |
 | `MH_CLASSIFY` | empty | `hrouter/classify.py` | always: the harness classifier asks the model even when the zero-token signals are confident. |
 | `MH_CLASSIFY_LOCAL` |  | `hrouter/classify.py` | 1: the harness classifier uses an offline nearest-neighbour match (needs fastembed) instead of a model call. |

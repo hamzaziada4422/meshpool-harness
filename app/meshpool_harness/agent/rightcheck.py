@@ -681,9 +681,11 @@ _SPACED_SIGN = re.compile(r"\s(?:[-+*/×÷]|x|times)[\s(]|×|÷")
 
 def _gap(text: str, percent: bool) -> str:
     """The operator (with its brackets) between two numbers of a calculation: "3 chairs x 150" gives "*". "" when the
-    text between them is anything else. A word after the operator names a figure that is not written out."""
+    text between them is anything else: "11.3% × g 3.7%" names a figure that is not written out."""
     if percent and re.fullmatch(r"\s*of\s+(?:[A-Z]{3}\s?|[$€£])?", text):                        # 15% of 80
         return "*"
+    if re.fullmatch(r"[^-+*/×÷(),;:]{0,30}\+\s*(?:[^\W\d_]+\s+){1,3}(?:[A-Z]{3}\s?|[$€£])?", text):   # food 120 + taxis 45
+        return "+"
     m = re.fullmatch(r"([^-+*/×÷(,;]{0,30}?)(\)*)\s*(-|\+|\*|/|×|÷|(?<=\s)x(?=[\s(])|(?<=\s)times(?=\s))\s*(\(*)\s*"
                      r"(?:[A-Z]{3}\s?|[$€£])?\s*", text)
     return m.group(2) + {"×": "*", "x": "*", "times": "*", "÷": "/"}.get(m.group(3), m.group(3)) + m.group(4) if m else ""
