@@ -14,11 +14,13 @@ Wave 2: every screen drawn in the chosen direction (`direction.md`) and reviewed
 | ASKSET | 120 of 300 asks, see decisions | finishing | |
 | DIR A, B, C | three directions | done | boards/dir-* |
 | PANEL | blind choice | work log chosen, 5 of 6 | `panel_directions.json` |
-| SYSTEM | merged direction, shared parts, tokens | drawing | |
-| V1 to V14 | all screens, drawn and reviewed | after SYSTEM | |
+| SYSTEM | merged direction, 22 boards, shared CSS, icons | passed in round 2: about 8.75, lowest 7, all tasks done | boards/screens/system |
+| V1 to V14 | five areas (start, talk, files, trust, whole), drawn, in review | running | |
+| QR | replies without check talk, on swarm/UXREPLY | building | |
 | Q1, Q2, Q3 | instructions with Q6, tools with Q5, reviews | running | |
 | Q4, Q7, Q8 | models, personal, odd asks | later | |
 
 ## Canvases
 
+- The screens: https://claude.ai/artifact/4x5MUtViVpGNBjyJXxrqVC
 - Three directions, with the verdict: https://claude.ai/artifact/PMn3jYvjaGB3PvMdFjFk7D
