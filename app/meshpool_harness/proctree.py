@@ -109,6 +109,8 @@ def kill_tree(p, grace: float = 0.0) -> None:
         p.wait(timeout=5)
     except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
         pass
+    from meshpool_harness import leftovers     # here: it imports this module
+    leftovers.done(pid)
 
 
 def started(pid) -> float:

@@ -97,18 +97,19 @@ def test_failure_leaves_every_file_untouched(tmp_path):
 def test_a_write_failure_rolls_back(tmp_path, monkeypatch):
     (tmp_path / "a.txt").write_text("one\n")
     (tmp_path / "b.txt").write_text("two\n")
-    real = Path.write_bytes
+    real = T.fsio.atomic_write_bytes
     calls = []
 
-    def flaky(self, data):
-        calls.append(self.name)
-        if self.name == "b.txt":
+    def flaky(path, data, **kw):
+        calls.append(Path(path).name)
+        if Path(path).name == "b.txt":
             raise OSError("disk full")
-        return real(self, data)
-    monkeypatch.setattr(Path, "write_bytes", flaky)
+        return real(path, data, **kw)
+    monkeypatch.setattr(T.fsio, "atomic_write_bytes", flaky)
     with pytest.raises(T.ToolError, match="restored"):
         ws(tmp_path).apply_patch(patch("*** Update File: a.txt", "@@", "-one", "+1",
                                        "*** Update File: b.txt", "@@", "-two", "+2"))
+    assert calls == ["a.txt", "b.txt", "a.txt", "b.txt"]       # both written, then both put back
     monkeypatch.undo()
     assert (tmp_path / "a.txt").read_text() == "one\n" and (tmp_path / "b.txt").read_text() == "two\n"
 

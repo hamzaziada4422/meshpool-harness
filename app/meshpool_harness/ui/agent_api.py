@@ -26,6 +26,7 @@ from meshpool_harness import harnesses as HR
 from meshpool_harness.core import usage
 from meshpool_harness.harnesses.acp import ACPAgent
 from meshpool_harness.harnesses.pi_rpc import PiAgent
+from meshpool_harness.ui import waiting as WAIT
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -934,6 +935,7 @@ class Session:
                     self._persist(running=False)
             try:                                     # an approval, question or step left open when the app closed
                 self._close_open_items(turns=bool(tr and tr.get("events")))
+                WAIT.restore(self, SESSIONS / self.id)    # messages it had taken but not started on
             except Exception as _e:  # noqa: BLE001 - never blocks reopening a chat
                 swallowed(_e, "ui.agent_api.Session.__init__")
         else:
@@ -1266,6 +1268,10 @@ class Session:
             self._persist_soon()
         if ev.get("save_error"):
             self._save_again_soon()
+        if t == "user" and not ev.get("steer"):
+            self._starting = ""                      # it is part of the chat now
+        if t in ("user", "queued"):
+            WAIT.note(self, SESSIONS / str(getattr(self, "id", "")), (GOAL_NEXT, RESUME_NEXT))
         for fn in list(self.listeners):                  # outside the lock: a listener may call back into the Session
             try:
                 fn(ev)
@@ -2752,6 +2758,8 @@ class Session:
                     _ACTIVE[folder].discard(self)
                     if not _ACTIVE[folder]:
                         del _ACTIVE[folder]
+            self._starting = ""                      # the sender still has it
+            WAIT.note(self, SESSIONS / self.id)
             if token is not None:
                 self._end_turn(token, True)
             raise
@@ -2765,6 +2773,8 @@ class Session:
             token = self._claim_turn()
             if token is None:
                 return
+        self._starting = text                        # on disk until it is in the chat: its tools may take 45 s to start
+        WAIT.note(self, SESSIONS / self.id, (GOAL_NEXT, RESUME_NEXT))
         try:
             goal_on = self._goal_turn_start(text)    # goal mode: this turn works toward the goal under its budgets
         except Exception:  # noqa: BLE001 - a goal problem never blocks a message
@@ -5266,6 +5276,8 @@ def list_dirty() -> None:
 
 def _decorate(r: dict, m: dict, legacy: dict, live_pids: set) -> dict:
     r["title"] = m.get("title") or r["title"]
+    if r["title"] == "New chat":                  # killed before its first message was started: found by that message
+        r["title"] = nice_title((WAIT.read(SESSIONS / str(r.get("id") or "-")) or ["New chat"])[0])
     r["pinned"], r["archived"] = bool(m.get("pinned")), bool(m.get("archived"))
     r["renamed"] = bool(m.get("renamed"))         # a name the user gave: never given a "(2)" in the list
     r["unread"] = bool(m.get("unread")) and r.get("state") not in ("working", "waiting")

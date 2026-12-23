@@ -229,3 +229,111 @@ def test_a_damaged_name_file_does_not_break_the_list_of_chats(tmp_path, monkeypa
         (tmp_path / "c1" / "meta.json").write_text(bad)
         assert A.read_meta("c1") == {}
         assert A.purge_due() == []
+
+
+# ---------------------------------------------------------------- a connected tool server that never looks
+_DEAF = """
+import json, sys, time
+for line in sys.stdin:
+    m = json.loads(line)
+    if m.get("method") == "initialize":
+        print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": {"protocolVersion": "2025-03-26",
+              "capabilities": {"tools": {}}, "serverInfo": {"name": "deaf"}}}), flush=True)
+    elif m.get("method") == "tools/list":
+        print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": {"tools": []}}), flush=True)
+        break
+time.sleep(300)
+"""
+_OWNER = """
+import sys, time
+from pathlib import Path
+from meshpool_harness.agent import mcp as M
+t = M._Stdio("deaf", {"command": sys.executable, "args": [sys.argv[1]]}, Path(sys.argv[2]), [sys.argv[2]])
+print(t.p.pid, flush=True)
+if sys.stdin.readline().strip() == "close":
+    t.close()
+    print("closed", flush=True)
+time.sleep(300)
+"""
+
+
+@posix
+def test_a_tool_server_that_ignores_the_end_of_meshpool_is_ended_at_the_next_start(tmp_path, monkeypatch):
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
+    (tmp_path / "deaf.py").write_text(_DEAF)
+    for how in ("kill", "close"):
+        app = _python(_OWNER, tmp_path, str(tmp_path / "deaf.py"), str(tmp_path), stdin=subprocess.PIPE)
+        pid = int(app.stdout.readline())
+        try:
+            if how == "close":                           # closed the ordinary way: nothing left to note
+                app.stdin.write("close\n")
+                app.stdin.flush()
+                assert app.stdout.readline().strip() == "closed"
+                assert _gone(pid) and not list((tmp_path / "procs").glob("*"))
+            app.kill()
+            app.wait()
+            if how == "kill":
+                time.sleep(0.3)
+                assert _running(pid)
+                assert LO.reap() == 1 and _gone(pid)
+        finally:
+            app.kill()
+            app.wait()
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except OSError:
+                pass
+
+
+# ---------------------------------------------------------------- messages taken but not started on
+from test_ws09_turns import A as A9  # noqa: E402
+from test_ws09_turns import Turns, idle, mk, wait_for  # noqa: E402
+
+A = A9
+
+
+def test_a_message_waiting_for_the_tools_to_start_survives_a_kill(A, monkeypatch):
+    s = mk(A)
+    Turns(s, hold=False)
+    s._mcp_ready.clear()                                 # its tools still start: up to 45 s
+    s.send("Write the board memo\u200bhidden note")
+    wait_for(lambda: A.WAIT.read(s.agent.dir), what="the message on disk")
+    assert not any(e["type"] == "user" for e in s.events)
+    row = A._decorate({"id": s.id, "title": "New chat", "kind": "code"}, {}, {}, set())
+    assert "board memo" in row["title"]
+    s2 = A.Session(resume_id=s.id)                       # killed and started again
+    assert [e["text"] for e in s2.events if e["type"] == "user"] == ["Write the board memo"]
+    assert [e["resend"] for e in s2.events if e["type"] == "interrupted"] == ["Write the board memo"]
+    assert s2.events[-1]["type"] == "turn_end" and not s2._turn_open
+    A.fsio.atomic_write_json(s.agent.dir / "waiting.json", ["Write the board memo"])     # killed before it went
+    s3 = A.Session(resume_id=s.id)                       # once
+    assert sum(e["type"] == "user" for e in s3.events) == 1
+    s._mcp_ready.set()
+    idle(s)
+
+
+def test_a_queued_message_survives_a_kill_and_a_quit_but_not_a_stop(A):
+    for how in ("kill", "quit", "stop", "run"):
+        s = mk(A)
+        t = Turns(s)
+        try:
+            s.harness = dict(s.harness, type="acp")      # an agent that takes no message in the middle of its work
+            s.send("first")
+            wait_for(lambda: getattr(s, "_turn_open", False) and not A.WAIT.read(s.agent.dir), what="the first turn")
+            s.send("then the second")
+            assert A.WAIT.read(s.agent.dir) == ["then the second"]
+            if how == "quit":
+                s.quitting()
+                s.stop()
+            elif how == "stop":
+                s.stop()
+            elif how == "run":
+                t.release(0)
+                wait_for(lambda: len(t.sent) == 2, what="the second turn")
+            left = A.WAIT.read(s.agent.dir)
+            assert left == (["then the second"] if how in ("kill", "quit") else [])
+        finally:
+            for n in range(len(t.gates)):
+                t.release(n)
+        s.queue = []
+        idle(s)

@@ -1,8 +1,8 @@
-"""Commands left running by a meshpool that was killed (a crash, Force quit, the computer out of memory) are ended at
+"""Programs left running by a meshpool that was killed (a crash, Force quit, the computer out of memory) are ended at
 the next start.
 
-A command of the agent or of the Terminal panel (a dev server, a watcher, a long script) runs in its own process group,
-so closing meshpool ends it but a kill does not: the dev server kept running unseen, held its port, and the next one the
+A command of the agent or of the Terminal panel (a dev server, a watcher, a long script), an outside agent and a
+connected tool server run in their own process groups, so closing meshpool ends them but a kill does not: the dev server kept running unseen, held its port, and the next one the
 agent started failed with "address already in use".
 
 Each meshpool process keeps the list of its running commands in <home>/procs/<pid>.json, written when one starts or

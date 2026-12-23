@@ -28,6 +28,7 @@ from pathlib import Path
 
 from meshpool_harness import __version__ as _VERSION
 from meshpool_harness import config as C
+from meshpool_harness import leftovers
 from meshpool_harness import session_store as SS
 from meshpool_harness.core import usage as USAGE
 
@@ -701,6 +702,7 @@ class ACPAgent:
         kw = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
         self._p = subprocess.Popen([exe, *[str(a) for a in m.get("args", [])]], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(self.root), env=env, **kw)
+        leftovers.note(self._p.pid)
         self._alive = True
         self._last_msg = time.time()
         self._err_thread = threading.Thread(target=self._pump_stderr, args=(self._p, self._err), daemon=True)

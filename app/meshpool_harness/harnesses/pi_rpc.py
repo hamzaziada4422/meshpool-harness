@@ -27,6 +27,7 @@ import uuid
 from pathlib import Path
 
 from meshpool_harness import config as C
+from meshpool_harness import leftovers
 from meshpool_harness import session_store as SS
 from meshpool_harness.core import usage as USAGE
 from meshpool_harness.harnesses.acp import _kill_tree
@@ -481,6 +482,7 @@ class PiAgent:
         kw = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
         self._p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._err,
                                    cwd=str(self.root), env=env, **kw)
+        leftovers.note(self._p.pid)
         self._err.release()
         self._alive = True
         self._exited.clear()
