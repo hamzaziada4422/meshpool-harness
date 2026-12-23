@@ -178,7 +178,7 @@ def test_no_growth_rate_of_a_rate_named_by_its_series(name):
     assert growth("It goes up", vals=(14, 15, 17, 19), name=name, unit="") is None
 
 
-@pytest.mark.parametrize("unit", ["$m", "k", "€ per share", "TWh", "m tonnes", "index", "units", "مليون"])
+@pytest.mark.parametrize("unit", ["$m", "k", "€ per share", "TWh", "m tonnes", "index", "units", "points of sale", "$m, % of sales in labels", "مليون"])
 def test_amounts_are_not_rates(unit):
     assert not CM.is_rate(unit) and growth("It goes up", unit=unit)
 

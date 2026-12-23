@@ -35,7 +35,7 @@ _YEAR4 = r"(?:19|20)\d\d"
 SPAN = {"year": 1.0, "half": 0.5, "quarter": 0.25, "month": 1 / 12, "week": 7 / 365.25, "day": 1 / 365.25}
 # a growth rate of a rate is no figure ("% of sales", "pp", "x EBITDA"), nor is one of a score or a rank
 _PERCENT = re.compile(r"(?i)[%٪]|\bper ?cent(?:age)?\b|(?<!\w)(?:نسبة|ب?المئة|ب?المائة|بالمئة|بالمائة)(?!\w)")
-_RATE = re.compile(r"(?i)\b(?:ppts?|pp|pts?|points?|bps?)\b|^\s*x\b|^\s*times\b|\bmultiples?\b|\bratio\b|(?<!\w)(?:نقطة|نقاط|مرة|مضاعف)(?!\w)")
+_RATE = re.compile(r"(?i)\b(?:ppts?|pp|pts?|points?(?!\s+of\s+sale)|bps?)\b|^\s*x\b|^\s*times\b|\bmultiples?\b|\bratio\b|(?<!\w)(?:نقطة|نقاط|مرة|مضاعف)(?!\w)")
 _SCORE = re.compile(r"(?i)\b(?:scores?|ratings?|rank(?:ing)?s?|nps|out of|stars?|grades?)\b|^\s*/\s*\d|(?<!\w)(?:تقييم|درجة|ترتيب|من 5|من 10)(?!\w)")
 _RATE_NAME = re.compile(r"(?i)[%٪]|\b(?:margin|rate|share|ratio|yield|percentage|per ?cent|utili[sz]ation|occupancy|penetration)\b|"
                         r"(?<!\w)(?:ال)?(?:نسبة|هامش|معدل|حصة)(?!\w)")
@@ -172,7 +172,7 @@ def turns(vals) -> bool:
 
 def is_percent(unit) -> bool:
     """A percentage of anything: "%", "% of sales", "percent of revenue", "٪ من الإيرادات"."""
-    return bool(_PERCENT.search(str(unit or "")))
+    return bool(_PERCENT.search(str(unit or ""))) and not re.match(r"\s*(?:[$€£]|(?:USD|EUR|GBP|SAR|AED|EGP)\b)", str(unit))
 
 
 def is_rate(unit) -> bool:
