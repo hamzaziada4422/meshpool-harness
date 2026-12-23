@@ -7,9 +7,9 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 |---|---|---|---|
 | G8 more file types | merged, sent to the lead; G8B (weak models, small points) running | 386bf366 | Sentences about files are English in the Arabic interface |
 | G11 connectors | merged | 3ad3aa35, and the commit after it | See below |
-| G1 pictures in chat | merged here; G1B (weak models, and the small points of the last review) runs still open; the lead was told | 1538f5f7 | By choice, a logo or icon asked for in a Code chat on Codex or Pi stays there |
+| G1 pictures in chat | merged here; G1B (weak models, and the small points of the last review) still open; the lead was told | 1538f5f7 | By choice, a logo or icon asked for in a Code chat on Codex or Pi stays there |
 | G2 speech | being built | | |
-| G12 search by meaning | being built | | |
+| G12 search by meaning | merged here; G12B (rows 61 and 65, lost newest messages, a second look at the merge fix) before it goes to the lead | 3b238989 | Meaning covers English and Arabic only |
 | G4 charts and widgets in a reply | waiting | | |
 | G3 quick window | being built | | |
 | G6 sharing and export | waiting | | |
