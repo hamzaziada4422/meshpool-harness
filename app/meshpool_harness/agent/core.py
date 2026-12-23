@@ -7640,8 +7640,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         how = ("For a deck the slides engine made, call revise_slides on it with those slide numbers and the problems "
                "above as the request, then look at it with check_deck. " if deck else "")
         from meshpool_harness.office_finish import REPLY_AGAIN
-        return ("[meshpool] The job is not finished: what you made still has something to put right. Put every point below right "
-                "now.\n" + "\n".join(lines) + "\n" + how
+        return (f"[meshpool] The job is not finished: what you made still has something to put right (round {len(sent)} of "
+                f"{limit}). Put every point below right now.\n" + "\n".join(lines) + "\n" + how
                 + "For a workbook or document, fix the file and look at it again. " + REPLY_AGAIN)
 
     def _final_gate_line(self, files: list, check: str) -> str:

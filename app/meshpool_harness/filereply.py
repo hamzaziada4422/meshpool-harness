@@ -101,7 +101,7 @@ def _kept(s: str) -> str:
     """What stays of a sentence about our checks: a real problem, without the code, the label and the tool ("" for none)."""
     if not _real(s):
         return ""
-    t = re.sub(r"(?:\*\*)?" + _CODE + r"\s*|(?:\*\*)?\b[WXP]\d{1,2}\b\s*(?:[:–—-]\s*)", "", s)
+    t = re.sub(r"(?:\*\*)?" + _CODE + r"\s*|(?:\*\*)?\b[WXP]\d{1,2}\b\s*(?:[:\u2013\u2014-]\s*)", "", s)
     t = re.sub(r"\s*\([^()\n]*(?:check_\w+|md:W\d+)[^()\n]*\)", "", t)
     t = re.sub(r"^\W*" + _LABEL + r"\s*", "", t, flags=re.I)
     t = re.sub(r"(?i)^(?:meshpool(?:'s|’s)? (?:\w+ ){0,2}|the |`?check_\w+`? )(?:checks?|checker|review(?:er)?)?\s*(?:still |also )?"

@@ -95,8 +95,8 @@ def test_the_chat_model_gets_the_final_checks_problems_before_it_can_finish(tmp_
     deck = _bad_deck(tmp_path)
     a, g = _agent(tmp_path, [str(deck)]), {}
     msg = Agent._gate_send_back(a, g)
-    assert msg.startswith("[meshpool] meshpool's own final check failed") and "board.pptx" in msg
-    assert "revise_slides" in msg and "check 1 of 2" in msg
+    assert msg.startswith("[meshpool] The job is not finished") and "board.pptx" in msg
+    assert "revise_slides" in msg and "round 1 of 2" in msg
     assert "title" in msg.lower()                       # the problem itself, not just a rule name
     assert Agent._gate_send_back(a, g) == ""            # unchanged file: told once, the receipt reports the rest
     from pptx import Presentation
@@ -104,7 +104,7 @@ def test_the_chat_model_gets_the_final_checks_problems_before_it_can_finish(tmp_
     p.slides[0].shapes.title.text = "North revenue reached $120m in 2025"
     p.save(deck)
     second = Agent._gate_send_back(a, g)               # changed but still failing: told again, with what is left
-    assert "check 2 of 2" in second and "revenue reached" not in second.split("board.pptx", 1)[1].split("\n")[0]
+    assert "round 2 of 2" in second and "revenue reached" not in second.split("board.pptx", 1)[1].split("\n")[0]
     p.slides[0].placeholders[1].text_frame.text = "One more line"
     p.save(deck)
     assert Agent._gate_send_back(a, g) == ""            # the cap: two rounds at most

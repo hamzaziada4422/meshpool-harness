@@ -48,7 +48,7 @@ def test_a_budget_goes_brief_build_gate_review_fix_and_passes(tmp_path):
     assert out["accepted"] and out["rounds"] == 2 and out["kind"] == "budget"
     assert "MD BUILD BRIEF" in prompts[0] and "Which currency?" in prompts[0]      # the maker builds to the MD's brief
     assert prompts[1].startswith("The MD sent this back") and "Rent has no source" in prompts[1]
-    assert "source_missing" in prompts[1]                                           # the deterministic gate spoke too
+    assert "typed input(s) have no Source" in prompts[1] and "md:" not in prompts[1]                                           # the deterministic gate spoke too
     assert [h["node"] for h in out["history"]] == ["brief", "build", "gate", "review", "build", "gate", "review"]
     first = client.requests[0]["messages"]
     assert "budget" in first[1]["content"].lower() and "Assumptions" in first[1]["content"]   # framework reached the MD
