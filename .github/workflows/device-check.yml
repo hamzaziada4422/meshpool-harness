@@ -51,13 +51,15 @@ jobs:
           done
           MNT=$(hdiutil attach -nobrowse -readonly out/Meshpool-Intel.dmg | awk '/Volumes/{print substr($0, index($0,"/Volumes"))}')
           APP="$HOME/Applications/meshpool.app"; ditto "$MNT/meshpool.app" "$APP"
-      - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh installed frozen}
-      - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh installed running}
       - run: |
           APP="$HOME/Applications/meshpool.app"; cp -R app/meshpool_harness "$APP/Contents/Resources/app/"
           find "$APP/Contents/Resources/app" -name __pycache__ -type d -prune -exec rm -rf {} +
-      - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh fixed frozen}
       - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh fixed running}
+      - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh bitmap-main running}
+      - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh file-main running}
+      - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh bitmap-thread running}
+      - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh bitmap-main frozen}
+      - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh file-main frozen}
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: about, path: "*-*.*"}

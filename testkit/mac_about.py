@@ -14,6 +14,32 @@ import AppKit, webview  # noqa: E401,E402
 from PyObjCTools import AppHelper  # noqa: E402
 from meshpool_harness.ui import desktop as D  # noqa: E402
 say("loaded; own icon:", hasattr(D, "_mac_icon"))
+HOW = sys.argv[4]
+ICNS = str(Path(sys.argv[1]) / "Contents/Resources/Meshpool.icns")
+
+
+def bitmap():
+    """One plain bitmap, decoded now."""
+    reps = AppKit.NSBitmapImageRep.imageRepsWithContentsOfFile_(ICNS)
+    rep = next(r for r in reps if r.pixelsWide() == 256)
+    im = AppKit.NSImage.alloc().initWithSize_((64, 64))
+    im.addRepresentation_(rep)
+    return im
+
+
+def show(options):
+    AppKit.NSApplication.sharedApplication().orderFrontStandardAboutPanelWithOptions_(options)
+
+
+real = D._mac_action
+if HOW == "file-main":           # the icon file, asked for on the main thread by a plain call
+    D._mac_action = lambda what: AppHelper.callAfter(lambda: show({"ApplicationIcon": D._mac_icon(AppKit)}))
+elif HOW == "bitmap-thread":     # a plain bitmap, the way the fix asks
+    D._mac_icon = lambda kit: bitmap()
+elif HOW == "bitmap-main":
+    D._mac_action = lambda what: AppHelper.callAfter(lambda: show({"ApplicationIcon": bitmap()}))
+if hasattr(D, "_mac_icon"):
+    say("icon:", sorted({str(r.className()) for r in D._mac_icon(AppKit).representations()}))
 
 
 def on_main(what, fn, limit=30):
@@ -27,7 +53,10 @@ def on_main(what, fn, limit=30):
         done.set()
     t = time.time()
     AppHelper.callAfter(go)
-    ok = done.wait(limit)
+    ok = done.wait(5)
+    if not ok:
+        subprocess.run(["/usr/bin/sample", str(os.getpid()), "1", "-file", f"{sys.argv[2]}.sample"], capture_output=True, timeout=40)
+        ok = done.wait(limit - 5)
     say(what, "->", box[0] if ok else "WINDOW HELD", f"({time.time() - t:.2f} s)")
     return ok
 
