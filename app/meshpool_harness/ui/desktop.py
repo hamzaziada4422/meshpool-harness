@@ -225,9 +225,14 @@ def _mac_environment() -> None:
     # A script the agent runs that draws a chart with matplotlib's default macOS backend starts a GUI app of its own
     # (a "Python" Dock icon that bounces). Charts here are saved to files, so every child gets the file-only backend.
     os.environ.setdefault("MPLBACKEND", "Agg")
+    login_path()
+
+
+def login_path() -> None:
+    """PATH as the user's terminal has it (Homebrew, nvm, pyenv), for a process that Finder, launchd or cron started."""
     path = os.environ.get("PATH", "")
     try:
-        shell = os.environ.get("SHELL") or "/bin/zsh"
+        shell = os.environ.get("SHELL") or ("/bin/zsh" if sys.platform == "darwin" else "/bin/sh")
         from meshpool_harness import proctree   # its own session (never the terminal's, mcp.py); a timeout ends it whole
         r = proctree.run([shell, "-ilc", 'printf "__MP__%s" "$PATH"'], capture_output=True, text=True,
                          timeout=6, stdin=subprocess.DEVNULL, start_new_session=True)

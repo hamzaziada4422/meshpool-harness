@@ -170,16 +170,25 @@ def run_due(failed: list | None = None) -> int:
 
     from meshpool_harness import assistant as AS
     from meshpool_harness import config as C
+    from meshpool_harness.awake import Deadline
     from meshpool_harness.ui import agent_api as A
     C.load_into_env()
     os.environ["MESHPOOL_HEADLESS"] = "1"
+    due = AS.due()
+    if due and os.name != "nt":        # launchd and cron give a bare PATH: a task that used Homebrew's tools worked with
+        try:                           # the app open and failed with it closed
+            from meshpool_harness.ui import desktop as DT
+            DT.login_path()
+            DT._bundled_tools()        # the app's own programs in front again
+        except Exception as e:  # noqa: BLE001 - the task runs with the PATH there is
+            print(f"PATH: {e}", file=sys.stderr)
     n = 0
-    for t in AS.due():
+    for t in due:
         try:
             sid = A.run_scheduled(t)
             s = A.get(sid)
-            end = time.time() + 3600
-            while s.state in ("working", "waiting", "starting") and time.time() < end:
+            end = Deadline(3600, gap=30)    # awake time: a Mac that sleeps mid-task finishes it when it wakes
+            while s.state in ("working", "waiting", "starting") and not end.over():
                 time.sleep(2)
             n += 1
         except Exception as e:  # noqa: BLE001

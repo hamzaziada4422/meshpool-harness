@@ -309,3 +309,40 @@ def test_a_write_that_fails_names_the_file_not_a_temporary_one(proj, tmp_path, m
         Workspace(str(proj), str(tmp_path / "run")).write_file("b.txt", "x")
     assert "b.txt" in str(e.value) and "tmp" not in Path(e.value.filename).name
     assert errors.tool_card("ERROR: " + toolerr.describe(e.value)) == "ERROR: b.txt is on a read-only disk. Save it somewhere else."
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a login shell")
+def test_a_scheduled_task_with_the_app_closed_has_the_terminals_path_and_survives_sleep(tmp_path, monkeypatch):
+    """launchd starts it with /usr/bin:/bin: a task that used Homebrew's pandoc worked only while the app was open."""
+    from meshpool_harness import assistant as AS
+    from meshpool_harness import scheduler_os as SO
+    from meshpool_harness.ui import agent_api as A
+    from meshpool_harness.ui import desktop as DT
+    brew = tmp_path / "brew"
+    brew.mkdir()
+    (tmp_path / ".profile").write_text(f"export PATH={brew}:$PATH\n")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("SHELL", "/bin/sh")
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    monkeypatch.setattr(DT, "_bundled_tools", lambda: None)
+    monkeypatch.setattr(C, "load_into_env", lambda *a, **k: None)
+    monkeypatch.setattr(AS, "due", lambda: [{"id": "1", "name": "t"}])
+    jump, seen, s = [0], [], types.SimpleNamespace(state="working", polls=0)
+
+    def start(t):
+        seen.append(os.environ["PATH"].split(":"))
+        return "sid"
+
+    def nap(_s):
+        jump[0] += 2 * 3600                       # the Mac sleeps two hours, twice
+        s.polls += 1
+        if s.polls == 2:
+            s.state = "idle"
+    real = time.time
+    monkeypatch.setattr(A, "run_scheduled", start)
+    monkeypatch.setattr(A, "get", lambda sid: s)
+    monkeypatch.setattr(time, "time", lambda: real() + jump[0])
+    monkeypatch.setattr(time, "sleep", nap)
+    monkeypatch.setenv("MESHPOOL_HEADLESS", "")
+    assert SO.run_due() == 1 and s.state == "idle"
+    assert str(brew) in seen[0] and "/opt/homebrew/bin" in seen[0]
