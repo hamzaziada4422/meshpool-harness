@@ -211,8 +211,9 @@ def quote_panel(ctx, sl, n, p, box, k=1, sizes=SAID, z=None, foot=False):
     (dry when z is None and sl is None), or None when it does not fit."""
     x, y, w, h = box
     text, by = _said(p)
-    pad = 0.6 if w > 8 else 0.4
-    tw = w - 2 * pad
+    side = 0.6 if w > 8 else 0.4
+    pad = min(side, 0.4) if h < 4.2 else side              # over a so-what the field is lower: less air, not smaller words
+    tw = w - 2 * side
     mz = 96 if w > 8 else 72
     mh = 0.62 if w > 8 else 0.5
     az = 16 if w > 5 else 14
@@ -224,23 +225,23 @@ def quote_panel(ctx, sl, n, p, box, k=1, sizes=SAID, z=None, foot=False):
         hh = SF._need(hb, tw) + 0.1
         y, h = y + hh, h - hh
     bl = lambda q: [{"text": text, "size": q, "heading": True, "numbers": False, "color": TC.TEXT_1, "prov": p.get("prov")}]    # noqa: E731
-    fits = lambda q: SF._whole([text], q, tw, False) and SF._need(bl(q), tw) <= (1.0 if foot else 0.78) * (h - mh - ah - 2 * pad + 0.2)    # noqa: E731
+    fits = lambda q: SF._whole([text], q, tw, False) and SF._need(bl(q), tw) <= (1.0 if foot else 0.78 if h >= 4.2 else 0.95) * (h - mh - ah - 2 * pad + 0.2)    # noqa: E731
     size = z or next((q for q in sizes if fits(q)), None)
     if sl is None or size is None:
         return size
     th = SF._need(bl(size), tw) + 0.05
     R._fill(sl, x, fy, w, fh, TC.BACKGROUND_2, f"ov_QuoteField{k}")
     if hb:
-        R._write(R._box(sl, x + pad, fy + pad - 0.15, tw, hh, f"QuoteHead{k}"), hb, ctx, n)
+        R._write(R._box(sl, x + side, fy + pad - 0.15, tw, hh, f"QuoteHead{k}"), hb, ctx, n)
     top = y + max(pad - 0.1, (h - mh - th - ah - 0.1) / 2) if not foot else y + pad - 0.1
-    mark = R._box(sl, x + pad - 0.04, top, R._need_w("“", mz, True) + 0.12, mh, f"ov_QuoteMark{k}")
+    mark = R._box(sl, x + side - 0.04, top, R._need_w("“", mz, True) + 0.12, mh, f"ov_QuoteMark{k}")
     R._write(mark, [{"text": "”" if is_rtl(text) else "“", "size": mz, "bold": True, "heading": True, "numbers": False,
                      "color": TC.ACCENT_1, "line_spacing": 0.9}])
-    R._write(R._box(sl, x + pad, top + mh + 0.1, tw, th, f"Quote{k}"), bl(size), ctx, n)
+    R._write(R._box(sl, x + side, top + mh + 0.1, tw, th, f"Quote{k}"), bl(size), ctx, n)
     if ab:
         ay = top + mh + 0.1 + th + 0.18 if not foot else y + h - pad - ah + 0.3
-        R._rule(sl, x + pad, ay, 0.6, TC.ACCENT_1, 2.25, f"ov_QuoteRule{k}")
-        R._write(R._box(sl, x + pad, ay + 0.1, tw, ah - 0.2, f"QuoteBy{k}"), ab, ctx, n)
+        R._rule(sl, x + side, ay, 0.6, TC.ACCENT_1, 2.25, f"ov_QuoteRule{k}")
+        R._write(R._box(sl, x + side, ay + 0.1, tw, ah - 0.2, f"QuoteBy{k}"), ab, ctx, n)
     return size
 
 

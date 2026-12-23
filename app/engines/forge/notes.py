@@ -174,12 +174,12 @@ def clean(text, punctuate: bool = True) -> str:
                 if st.endswith(":") and len(st.split()) <= 4:     # a label left with nothing under it
                     continue
                 st = st.rstrip(":,; ")
-                if re.search(r"[A-Za-z]", st):
+                if re.search(r"[^\W\d_]", st):              # a letter of any script: Arabic notes were all dropped here
                     if not punctuate:
                         keep.append(st)
                         continue
                     st = st[0].upper() + st[1:]
-                    keep.append(st if st[-1] in ".!?\"')" else st + ".")
+                    keep.append(st if st[-1] in ".!?\u061f\u06d4\"')" else st + ".")
             if keep:
                 out_lines.append(" ".join(keep))
         return "\n".join(out_lines).strip()

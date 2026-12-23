@@ -6482,10 +6482,10 @@ def a_executive_summary(ctx, s, sl, n):
     size = T["body"] + 2                                  # both columns, not beside an empty one
     cellx = 0.12 if HS.consulting() else 0.0             # 0.0.42: each claim on a light cell, the evidence beside it
 
-    def rows(z, more=0):
+    def rows(z, more=0, over=3):
         out = []
         for p in pts:
-            a = [{"text": p.get("lead", ""), "size": z + 3, "bold": True, "numbers": False,
+            a = [{"text": p.get("lead", ""), "size": z + over, "bold": True, "numbers": False,
                   "prov": p.get("prov")}]                     # the lead's figures keep the point's sources (P13)
             d = [{"text": b["text"] if isinstance(b, dict) else str(b), "size": z + more, "bullet": len(p.get("bullets") or []) > 1, "space_before": 3,
                   "prov": (b.get("prov") if isinstance(b, dict) else None) or p.get("prov")}
@@ -6505,14 +6505,28 @@ def a_executive_summary(ctx, s, sl, n):
         if max(h for *_, h in up) * len(up) <= bottom - top:
             laid = up
             break
+    over = 3
+    while max(h for *_, h in laid) * len(laid) > bottom - top and over > 1:      # long claims: closer to their evidence in
+        over -= 1                                        # size before any of it leaves the page
+        laid = rows(size, 0, over)
+    if max(h for *_, h in laid) * len(laid) > bottom - top and any(d for _, d, _h in laid):     # and one claim still makes
+        was = lw, dx, dw, laid                            # its row taller than the others: a wider column for them
+        for _k in range(3):
+            lw, dx, dw = lw + CW + GUT, dx + CW + GUT, dw - CW - GUT
+            laid = rows(size, 0, over)
+            if dw < 2.5 or max(h for *_, h in laid) * len(laid) <= bottom - top:
+                break
+        if dw < 2.5 or max(h for *_, h in laid) * len(laid) > bottom - top:
+            lw, dx, dw, laid = was
     while sum(h for *_, h in laid) > bottom - top:                   # then evidence lines go to the notes, the
-        longest = max(range(len(pts)), key=lambda k: len(pts[k].get("bullets") or []))   # longest row's last first
-        bl_ = list(pts[longest].get("bullets") or [])
-        if not bl_:
+        tall = [k for k, (a, d, _h) in enumerate(laid) if d and _need(d, dw, 0.94) > _need(a, lw - 2 * cellx, 0.94)]
+        if not tall:                                      # (never one that stands no taller than its claim: it frees nothing)
             break
+        longest = max(tall, key=lambda k: len(pts[k].get("bullets") or []))   # longest row's last first
+        bl_ = list(pts[longest].get("bullets") or [])
         _cut_note(s, [bl_[-1]["text"] if isinstance(bl_[-1], dict) else str(bl_[-1])])
         pts[longest] = dict(pts[longest], bullets=bl_[:-1])
-        laid = rows(size)
+        laid = rows(size, 0, over)
     if sum(h for *_, h in laid) > bottom - top:
         ctx.miss(n, "the executive summary", int((sum(h for *_, h in laid) - (bottom - top)) * 30))
     gap = max(0.0, (bottom - top - sum(h for *_, h in laid)) / max(1, len(laid) - 1))   # the air goes between

@@ -582,3 +582,10 @@ def test_the_figures_that_size_a_decision_stay_on_a_full_summary(pages):
 def test_an_old_and_a_new_place_are_not_a_before_and_an_after():
     from engines.forge import text_pages as TP
     assert TP.is_change("Old process", "New process") and TP.is_change("Old", "New") and not TP.is_change("Old town", "New town")
+
+
+def test_arabic_speaker_notes_are_kept():
+    """Every line without a Latin letter was dropped: an Arabic deck had no notes, and what left its pages was gone."""
+    from engines.forge import notes as NT
+    said = "\u062a\u0623\u062e\u0631\u062a \u0627\u0644\u0631\u0648\u0627\u062a\u0628 \u0641\u064a \u062f\u0648\u0644\u062a\u064a\u0646 \u0639\u0627\u0645 2024"
+    assert NT.clean(said) == said + "." and NT.clean("12.5 | 2024") == ""
