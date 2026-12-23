@@ -1,6 +1,6 @@
 # Board
 
-Only the lead edits this page. Started 17:07 UTC on 23 December 2026, ends about 05:05. If the run stops, read this first and go on from here.
+Only the lead edits this page. Started 17:07 UTC on 23 December 2026, no fixed end. If the run stops, read this first and go on from here.
 
 ## Times
 
@@ -32,5 +32,16 @@ Only the lead edits this page. Started 17:07 UTC on 23 December 2026, ends about
 | JUDGEMENT | DK8 | Scoring, 2x2, risk maps, trees | wave 1 | |
 | LAYOUT | DK9 | Grid and space | wave 1 | |
 | TYPE | DK10 | D4 units; type and line breaks | wave 1 | |
+
+| G1, G4 | C3 | Pictures in chat; inline charts and widgets | wave 2, started early | |
+| G2 | C2 | Microphone, read aloud | wave 2, started early | |
+| G12, G3 | C5 | Search by meaning; quick window | wave 2, started early | |
+| G8 | F3 | More file types read | wave 2, started early | |
+| LIBRARY, STORY, MASTERS | DK12, DK14, DK16 | Slide library; story; templates and Arabic | wave 2, started early | |
+| EXCEL, WORD | O1, O2 | Excel; Word and PDF | wave 2, started early | |
+| G11 | A4 | Connector clients | wave 2, started early | |
+| UX study | lead | The real app used by 8 kinds of people, screens looked at | running | |
+
+The run goes on until everything here is done (owner, 23 December); the user's experience comes first.
 
 Next: wave 2 (section 7.1 G1 to G12, 7.2, DK11 icons and pictures, DK12 library, DK14 story, DK16 templates and Arabic, T2 second half, O1 to O3), then hunt rounds and the deck tournament.
