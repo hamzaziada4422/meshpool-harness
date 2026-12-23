@@ -159,7 +159,9 @@ _FINANCE = re.compile(r"(?i)\b(?:ebitda|dcf|discounted cash flow|valuation|buy-?
 
 def finance(kind: str, brief: str) -> bool:
     """Whether the bank's and the strategy firm's rules (valuation, comparables, returns, the MD's demands) belong in this
-    deck's prompts. A finance lesson keeps them; a deck on how rain forms never needed them."""
+    deck's prompts. A finance lesson keeps them; a start-up's pitch or a deck on how rain forms never needed them."""
+    if kind in ASKS:
+        return bool(_FINANCE.search(head(brief)))
     if plain(kind):
         return kind != "occasion" and bool(_FINANCE.search(head(brief)))
     return kind != "explainer" or bool(_MONEY.search(str(brief or "")))
@@ -391,6 +393,7 @@ _OUT = (
 _SWAPS = (
     ('"EV / EBITDA (x)", "unit": "x" | "%"', '"Members", "unit": "%"'),
     (" Bars in one order across panels, a Median bar and median line: use it instead of a multiples table.", ""),
+    ('"Value per share, USD, at a flat EBITDA margin"', '"Members, number, 2020 to 2025"'),
     ("; ranges -> football field;\ntwo-way sensitivity -> heat map;", ";"),
     ("(an offer price from the unaffected price\nand the premium, a change, a ratio, a share)", "(a change, a ratio, a share)"),
     ('"value": "$65.37", "formula":\n"48.42 * (1 + 0.35)"', '"value": "65", "formula":\n"50 * (1 + 0.3)"'),

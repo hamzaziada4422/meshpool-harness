@@ -3958,7 +3958,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         _PLAIN_DECK[0] = True
     if asked_for or deck_kind in OC.ASKS:
         CONSULTING = CONSULTING.replace(LAST_SLIDE, LAST_SLIDE_EXPLAINS if asked_for else "The last slide is the ask the request makes.")
-    rubric = (lambda _t: "") if plain_deck else (lambda t_: SY.rubric_block(t_))   # the partner's and the MD's checklist
+    rubric = (lambda _t: "") if plain_deck or deck_kind in OC.ASKS and not bank_rules else (lambda t_: SY.rubric_block(t_))   # the partner's and the MD's checklist
     wr_block = (lambda *a_, **k_: WR.block(*a_, **k_)) if bank_rules else (lambda *a_, **k_: OC.without(WR.block(*a_, **k_)))
     closing = ("the LAST slide MUST be archetype closing with the next steps (the brief asks for a closing slide)."
                if ends["closing"] else "end with what to do next." if deck_kind in ("decision", "diagnosis", "update")
