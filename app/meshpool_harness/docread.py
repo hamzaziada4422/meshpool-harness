@@ -211,12 +211,16 @@ def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
                 return MORE.cannot(p)
             swallowed(_e, "docread._extract")
         return f"# {p.name}\nImage, {size}.\n\n" + ocr.describe(p, p.name, lang)
-    if not fn:
-        if ext not in MORE.READS and MORE.head_of(p, 5) == b"%PDF-":        # an Illustrator file, a PDF without its ending
+    raw = b""
+    if not fn:                                     # the start is read once: enough to know the kind, and to show plain text
+        if not p.is_dir():
+            with open(p, "rb") as fh:              # a file that may not be read raises here: never an empty answer
+                raw = fh.read(max_chars * 4 + 4)
+        if ext not in MORE.READS and raw.startswith(b"%PDF-"):        # an Illustrator file, a PDF without its ending
             fn = _pdf
     if not fn:
         try:
-            out = MORE.read(p, max_chars)
+            out = MORE.read(p, max_chars, raw)
         except ImportError as e:
             return f"meshpool cannot read {ext} files in this install ({e})."
         if out is not None:
@@ -224,8 +228,6 @@ def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
                 out = out[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(out)}.]"
             return out
     if not fn:                                     # plain text: only what is shown is read (a 3 GB log is not loaded)
-        with open(p, "rb") as fh:
-            raw = fh.read(max_chars * 4 + 4)
         size = p.stat().st_size
         text = decode_text(raw, cut=size > len(raw)).replace("\0", "")
         if size > len(raw) or len(text) > max_chars:
