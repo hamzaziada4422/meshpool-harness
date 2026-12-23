@@ -73,6 +73,7 @@ class Tool:
     def __init__(self, fn: Callable, description: str, props: dict | None = None, required: list | None = None):
         self.fn, self.description = fn, description
         self.schema = {"type": "object", "properties": props or {}, "required": required or []}
+        self.annotations: dict = {}            # MCP hints (readOnlyHint, destructiveHint), sent when there are any
 
 
 _CALL = threading.local()
@@ -235,7 +236,8 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
             elif m == "ping":
                 res = {}
             elif m == "tools/list":
-                res = {"tools": [{"name": k, "description": t.description, "inputSchema": t.schema}
+                res = {"tools": [{"name": k, "description": t.description, "inputSchema": t.schema,
+                                  **({"annotations": t.annotations} if t.annotations else {})}
                                  for k, t in tools.items()]}
             elif m == "tools/call":
                 p = msg.get("params") or {}

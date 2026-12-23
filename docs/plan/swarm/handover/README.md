@@ -27,6 +27,7 @@ Branches `swarm/EXCEL WORD STORY LIBRARY MASTERS G8 G11 G1 G2 G12` hold work the
 ## Lessons from the first three hours
 
 - **At most 8 agents at once on 4 cores.** The first session ran 36. Everything waited, reviews took an hour, and nothing merged for three hours.
+- `tools/item` and `tools/dispatch.py` changed on 23 December at 20:50: copy them again. Merges have their own test lane, the order in `prio` counts, a commit of notes alone no longer makes a merge test twice, and pushes work from a shell that blocks paid calls.
 - Finish and merge items before starting new ones. Two or three lanes at the start is right.
 - A worktree takes 0.6 GB. Drop it after the merge, clean your temporary folder, watch `df -h /`.
 - If ecma-international.org refuses the connection, the same file format schemas are in `app/engines/office_kits/deck/third_party/pptx/scripts/office/schemas/ISO-IEC29500-4_2016`.

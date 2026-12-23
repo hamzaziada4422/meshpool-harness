@@ -78,7 +78,7 @@ sandbox, loop guards (a call refused or failing repeatedly with nothing changed 
 | Tracked changes | on request | A request for Word tracked changes or comments brings `edit_office_file`, which writes real revisions; revision XML written by hand is refused. | docx_tracked: 8 calls instead of 71 |
 | Pre-answer checks (`MH_OFFICE_FINISH_CHECK`) | on | Before answering, the files written this turn are checked against the request's own terms: a stated slide count, a requested total row, a template's formatting, shapes inside the slide, an edit that changed nothing, TODAY() or NOW() in place of a year the request names, and (with LibreOffice) a formula the turn wrote that recalculates to an error. Each speaks once. | sb-374-31 went from 0 of 4 runs to 2 of 2 |
 | Failed-check note | on | If the agent's own assert failed and no check passed after it, it is told the job is not done. | catches "my assertion was wrong" on a wrong file; no longer sends back a finished job |
-| `MH_OFFICE_LOOK_CAP` | 2 | check_deck, check_workbook, check_document and view_output run at most twice per request. | pptx_chart ran check_deck 3-5 times a run |
+| `MH_OFFICE_LOOK_CAP` | 2 | check_deck, check_workbook, check_document and view_output run at most twice on one file per request (view_output: on one page), and once more after each change to it. | pptx_chart ran check_deck 3-5 times a run |
 | `MH_OFFICE_VERIFY_CAP` | 4 | Once the file is saved and 4 checks in a row pass, the agent is told to answer. | xlsx_budget took 41 calls in one run where Codex took 5-10 |
 
 ## Office results
