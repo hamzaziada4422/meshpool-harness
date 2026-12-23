@@ -417,3 +417,12 @@ def test_a_page_of_four_words_is_not_dressed_up_as_a_statement():
     assert not any(sh.name.startswith("ov_StatementField") for sh in sl.shapes)
     sl, _out = one({"archetype": "argument_only", "title": "What we ask of you", "blocks": [{"text": "Say no more often."}]})
     assert any(sh.name.startswith("ov_StatementField") for sh in sl.shapes)
+
+
+def test_a_share_is_shown_with_the_figure_it_is_a_share_of():
+    from engines.forge import summary_forms as SF
+    s = {"metrics": [{"value": "$43M", "label": "saved a year"}, {"value": "2.6%", "label": "of sales"}, {"value": "$21M", "label": "one-time cost"}]}
+    pts = [{"lead": "Six categories hold $43M of savings", "bullets": ["$21M of one-time cost"]}]
+    assert [m["value"] for m in SF.fresh(s, pts)] == ["$43M", "2.6%"]
+    s["metrics"][1]["label"] = "average margin"
+    assert [m["value"] for m in SF.fresh(s, pts)] == ["2.6%"]

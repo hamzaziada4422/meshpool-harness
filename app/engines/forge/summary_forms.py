@@ -501,11 +501,18 @@ def _list(ctx, s, sl, n, pts, box, ask) -> bool:
 
 
 # ------------------------------------------------------------------ the figures
+_SHARE = re.compile(r"(?i)(?:of|\u0645\u0646)\s")
+
+
 def fresh(s: dict, pts_raw) -> list[dict]:
     """The figures the points do not already give: one that repeats them says it twice."""
     said = " ".join(plain(x) for p in pts_raw or [] if isinstance(p, dict) for x in [p.get("lead") or ""] + list(p.get("bullets") or []))
-    return [m for m in (s.get("metrics") or []) if isinstance(m, dict) and str(m.get("value") or "").strip()
-            and not re.search(rf"(?<![\d.,]){re.escape(plain(m['value']))}(?![\d])", said)][:4]
+    mets = [m for m in (s.get("metrics") or []) if isinstance(m, dict) and str(m.get("value") or "").strip()]
+    new = [not re.search(rf"(?<![\d.,]){re.escape(plain(m['value']))}(?![\d])", said) for m in mets]
+    for i in range(1, len(mets)):                         # "$43M savings", "2.6% of sales": the second is a share of the
+        if new[i] and _SHARE.match(plain(mets[i].get("label"))):      # first and says nothing without it
+            new[i - 1] = True
+    return [m for m, k in zip(mets, new) if k][:4]
 
 
 def room(pts, h: float) -> bool:
