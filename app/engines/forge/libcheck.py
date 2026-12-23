@@ -284,6 +284,24 @@ def _kinds(findings) -> dict:
     return out
 
 
+SETTLED = "the native page is full and even, and draws this kind of content well"
+FORMS = ("matrix",)     # the layout's drawing says what the words are and the native page's does not: a SWOT or a 2x2 stands
+#                         in quadrants, natively in four columns. A loop, a funnel and a pyramid are drawn as such natively
+GAIN = 0.08                             # the share of the body a layout must fill that the native page leaves empty
+
+
+def faulty(native: dict) -> bool:
+    """The native page has a fault a layout could mend: an empty block, tall hollow cards, a broken spacing rule."""
+    return native.get("empty", 0) > GAIN or bool(native.get("hollow")) or bool(native.get("spacing"))
+
+
+def gains(lib: dict, native: dict) -> bool:
+    """A built-in layout replaces a native page only when it is better at something that shows, never on a tie: on the
+    reference decks every layout that merely passed the checks was the plainer page of the two."""
+    return lib.get("form") in FORMS or native.get("empty", 0) - lib.get("empty", 0) >= GAIN or \
+        lib.get("hollow", 0) < native.get("hollow", 0) or lib.get("spacing", 0) < native.get("spacing", 0)
+
+
 def verdict(lib: dict, native: dict) -> list[str]:
     """Why the library slide loses to the native one ([] when it wins or ties)."""
     why = []
@@ -293,7 +311,8 @@ def verdict(lib: dict, native: dict) -> list[str]:
         why.append("fails checks the native slide passes: " + ", ".join(sorted(worse)))
     if lib.get("density", 0) > native.get("density", 0):
         why.append("breaks a density cap (P10) the native slide keeps")
-    if lib.get("hollow", 0) > native.get("hollow", 0) and not lib.get("own"):
+    if lib.get("hollow", 0) > native.get("hollow", 0) and not lib.get("own") and lib.get("form") not in FORMS:
+        # (the quadrants of a 2x2 are equal by nature: one with a single line in it still says where that line belongs)
         why.append("a few words in tall empty cards")
     if lib.get("spacing", 0) > native.get("spacing", 0):
         why.append("breaks a spacing rule the native slide keeps")
@@ -336,6 +355,8 @@ def verdict(lib: dict, native: dict) -> list[str]:
         why.append(f"text set at {big[-1]:g} pt, larger than the deck's scale ({cap_w - SIZE_SLACK:g} pt for words)")
     if small:
         why.append(f"text set at {small[0]:g} pt, smaller than the deck's scale ({floor + 1:g} pt)")
+    if not why and lib.get("form") and not lib.get("own") and not lib.get("data_grid") and not gains(lib, native):
+        why.append("no better than the native page")
     return why
 
 
@@ -362,11 +383,19 @@ def hollow(path: str) -> int:
     return out
 
 
-def _spacing(path: str, own: bool = False) -> int:
-    """Spacing rules the page breaks. A client's own page may stay lower than ours: its empty foot is judged by OWN_SLACK alone."""
+def _spacing(path: str, own: bool = False) -> tuple[int, int]:
+    """(spacing rules the page breaks, its cards that are mostly empty). A client's own page may stay lower than ours: its
+    empty foot is judged by OWN_SLACK alone."""
     from pptx import Presentation
     from . import spacing as SP
-    return sum(f["code"] not in (("S16_last", "S1_fill") if own else ("S16_last",)) for f in SP.audit_slide(Presentation(path).slides[0]))     # those are set in the finished deck
+    codes = [f["code"] for f in SP.audit_slide(Presentation(path).slides[0])]
+    bare = 0 if own else codes.count("S9_hollow")          # judged with hollow(), which sees the same fault on open columns
+    return sum(c not in (("S16_last", "S1_fill") if own else ("S16_last",)) for c in codes) - bare, bare     # those are set in the finished deck
+
+
+def _room(path: str, own: bool = False) -> dict:
+    n, bare = _spacing(path, own)
+    return {"spacing": n, "hollow": max(hollow(path), bare)}
 
 
 def _users_own(s: dict) -> bool:
@@ -417,24 +446,26 @@ def compare(lib_slide: dict, native_slide: dict, order_texts: list[str], templat
     import shutil
     paths = []
     try:
+        own, form = _users_own(lib_slide), lib_slide.get("form")
+        grid = bool(lib_slide.get("shares")) and os.environ.get("MH_LIBRARY_DATA_GRIDS", "1") != "0"
+        nm = dict(kept or {})
+        if not nm and (np_ := trial(native_slide, template)) is not None:      # first: it may settle the question alone
+            paths.append(np_)
+            nm = measure(np_, order_texts)
+            nm.update(density=density(np_), **_room(np_))
+            if kept is not None:
+                kept.update(nm)
+        if nm and form and form not in FORMS and not own and not grid and not faulty(nm):
+            return [SETTLED]
         lp = trial(lib_slide, template)
         if lp is None:
             return ["the library layout could not be drawn"]
         paths.append(lp)
         lm = measure(lp, order_texts)
         lm["density"] = density(lp)
-        lm["own"], lm["hollow"], lm["spacing"] = _users_own(lib_slide), hollow(lp), _spacing(lp, True) if _users_own(lib_slide) else _spacing(lp)
-        lm["data_grid"] = bool(lib_slide.get("shares")) and os.environ.get("MH_LIBRARY_DATA_GRIDS", "1") != "0"
-        np_ = trial(native_slide, template) if not kept else None
-        if kept:
-            nm = dict(kept)
-        elif np_ is not None:
-            paths.append(np_)
-            nm = measure(np_, order_texts)
-            nm["density"], nm["hollow"], nm["spacing"] = density(np_), hollow(np_), _spacing(np_)
-            if kept is not None:
-                kept.update(nm)
-        else:                                           # nothing to compare with: the absolute checks still hold
+        lm.update(own=own, **_room(lp, own))
+        lm["data_grid"], lm["form"] = grid, form
+        if not nm:                                      # nothing to compare with: the absolute checks still hold
             nm = {"findings": lm["findings"], "gray": 0, "ghost": 0, "empty": 1.0, "sizes": [], "hidden": 0,
                   "gray_text": 0, "missing": 0}
         nm["scale"] = scale()

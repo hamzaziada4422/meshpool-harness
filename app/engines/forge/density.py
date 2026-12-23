@@ -241,7 +241,7 @@ def _part(p: dict, lim: dict, notes: _Notes) -> dict:
         if isinstance(p.get("lead"), str):
             p["lead"] = _short(p["lead"], dict(lim, words=lim["words"] + 4), notes)
     elif t == "process":
-        steps = _cap(p.get("steps"), lim["steps"] + 1, notes)
+        steps = _cap(p.get("steps"), STEPS_MAX, notes)     # a step cut from the middle or the end makes the title untrue
         p["steps"] = [dict(st, text=_short(st["text"], lim, notes)) if isinstance(st, dict) and st.get("text") else st
                       for st in steps]
     elif t == "timeline":
@@ -290,6 +290,9 @@ def _table(t: dict, k: int, notes: _Notes) -> dict:
     if isinstance(t.get("heat"), dict):                 # heat values follow the rows they shade
         out["heat"] = {c: [v[i] for i in keep if i < len(v)] if isinstance(v, list) else v for c, v in t["heat"].items()}
     return out
+
+
+STEPS_MAX = 8                           # the steps of a process a page holds (the schema's limit): their words are cut, never a step
 
 
 def condense(s: dict, mode: str) -> dict:

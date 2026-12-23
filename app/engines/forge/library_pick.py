@@ -167,11 +167,22 @@ def said(s: dict) -> dict:
     return s
 
 
+_DRAWN = ("title", "subtitle", "heading", "slots", "steps", "takeaway", "bullets", "footnotes", "source", "share_words")
+
+
+def shown(lib: dict) -> dict:
+    """What a library page draws of a slide. The rest of the slide travels with it unseen: a summary's figures and its
+    "Decision today" bar were counted as kept while the page showed neither."""
+    return {k: lib[k] for k in _DRAWN if k in lib}
+
+
 def drops(whole, drawn) -> list[str]:
     """The texts of `whole` (a slide or part as written) that `drawn` (what a library page was given of it) does not
     hold. A four-step plan lost its dates, figures, points and takeaway to a row of four arrows (0.0.52)."""
     def toks(x):
         return re.findall(r"[^\W_]+", x.lower())
+    if isinstance(drawn, dict) and "slots" in drawn:
+        drawn = shown(drawn)
     have = {w for x in _words_on(drawn) for w in toks(x)}
     out = []
     for x in _words_on(whole):
@@ -202,10 +213,8 @@ def units_of(s: dict):
         sets = items(s.get("sets"), "title", "text")
         ov = s.get("overlap")
         if isinstance(ov, dict) and (_t(ov.get("title")) or _t(ov.get("text"))):
-            if len(sets) == 3 and _t(ov.get("title")):     # three circles and their words, what they share beside them
-                h_, l_ = _t(ov.get("title")), _t(ov.get("text"))
-                return "venn", sets, dict(side, takeaway={"text": f"{h_}: {l_}" if l_ else h_, "prov": ov.get("prov")})
-            sets += items([ov], "title", "text")
+            h_, l_ = _t(ov.get("title")), _t(ov.get("text"))   # what the sets share is not one more circle: beside them
+            return "venn", sets, dict(side, takeaway={"text": ": ".join(x for x in (h_, l_) if x), "prov": ov.get("prov")})
         return "venn", sets, side
     if a == "challenge_matrix" and kind_on("text"):         # each row a block: what it is over what each column says of it
         cols = [_t(c) for c in s.get("columns") or []]
@@ -1199,7 +1208,7 @@ def choose_registry(s: dict, kind: str, units: list, side: dict, used: set | Non
     a = RG.asset(c["asset_id"]) or {}
     lib = {k: v for k, v in s.items() if k not in CONTENT_KEYS and k != "archetype"}
     lib.update({"archetype": "library", "item": a["item"], "slots": f["slots"], "nums": f.get("nums") or [],
-                "fallback": dict(s)})
+                "fallback": dict(s), "form": kind})
     if adapt is None:
         lib["even"] = f["even"]
     else:
@@ -1338,7 +1347,8 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
         pool = [(it, True) for it in grids if it] + pool
     for it, proven in pool:
         iid = it["id"]
-        if iid in seen or iid in DENY or (used and iid in used and not (share_mode and iid in DATA_GRIDS)):
+        if iid in seen or iid in DENY or (used and iid in used and (
+                iid in (TRIAL.get("tried") or ()) or not (share_mode and iid in DATA_GRIDS))):
             continue                                       # a data grid may repeat: the same picture for the same
                                                            # kind of number (all water, then fresh water) reads as one
         seen.add(iid)
@@ -1461,7 +1471,7 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
     iid, f, below, steps, adapt = best                     # chevrons says "steps", not "parts of a whole")
     lib = {k: v for k, v in s.items() if k not in CONTENT_KEYS and k != "archetype"}
     lib.update({"archetype": "library", "item": iid, "slots": f["slots"], "nums": f["nums"],
-                "fallback": dict(s), "own": CPG.is_own(kb.item(iid))})
+                "fallback": dict(s), "own": CPG.is_own(kb.item(iid)), "form": kind})
     lib.update({"adapt": adapt} if adapt else {"even": f["even"]})
     if hd:
         lib["heading"] = hd
@@ -1611,6 +1621,8 @@ def prefer(slides: list) -> list:
             LAST.append((str(s.get("title") or ""), lib["item"], why))
             tried.add(lib["item"])
             lib = None
+            if why == [libcheck.SETTLED]:                  # no layout can be better: the others are not drawn
+                break
         if lib:
             used.add(lib["item"])
             CHOSEN[len(out) + 1] = lib["item"]
