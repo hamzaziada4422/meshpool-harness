@@ -21,7 +21,7 @@ from meshpool_harness import office_runtime as OR  # noqa: E402
 def _on(monkeypatch, tmp_path):
     monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")
     monkeypatch.setenv("MH_OFFICE_GATE_RENDER", "0")       # structure rules only: no LibreOffice needed for these
-    monkeypatch.setenv("MH_MD_SUPERVISE", "0")             # the MD's model review has its own test below (a mock client)
+    monkeypatch.setenv("MH_LOOK_REVIEWER", "0")            # the one reader has its own tests (test_one_review.py)
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
 
 
@@ -65,8 +65,8 @@ def test_a_broken_document_fails_and_a_clean_one_passes(tmp_path):
     by = {f["file"]: f for f in rep["files"]}
     assert by["good.docx"]["fails"] == [] and by["good.docx"]["tool"] == "check_document"
     assert by["bad.docx"]["fails"] and all(x["scope"] == "content" for x in by["bad.docx"]["fails"])
-    msg = OF.fix_message(rep, 1)
-    assert msg.startswith("[meshpool] Before you finish (round 1 of 2)") and "bad.docx (check_document):" in msg
+    msg = OF.fix_message(rep)
+    assert msg.startswith("[meshpool] Before you finish: ") and "bad.docx (check_document):" in msg
     assert "good.docx" not in msg
 
 
@@ -106,18 +106,18 @@ def test_without_libreoffice_values_are_reported_as_not_checked_with_how_to_inst
     assert "MH_" not in note                                   # no setting names in what a user reads
 
 
-# ---------------------------------------------------------------- two rounds, then the answer and qa.json
-def test_two_rounds_of_fix_instructions_then_the_answer_and_qa_json(tmp_path):
+# ---------------------------------------------------------------- one round, then the answer and qa.json
+def test_one_round_of_fix_instructions_then_the_answer_and_qa_json(tmp_path):
     proj, sess = tmp_path / "proj", tmp_path / "sess"
     proj.mkdir()
     t0 = time.time() - 2
     _docx(proj / "bad.docx", broken=True)
     asked = []
     note = OF.run(proj, t0, asked.append, sess)
-    assert len(asked) == 2 and "round 1 of 2" in asked[0] and "round 2 of 2" in asked[1]
+    assert len(asked) == 1 and "once" in asked[0]                 # one repair, then the person is told
     assert note.startswith("Office checks: bad.docx still fails")
     qa = json.loads((sess / "qa.json").read_text())
-    assert qa["office_gate"]["rounds"] == 2 and qa["office_gate"]["still_failing"] >= 1
+    assert qa["office_gate"]["rounds"] == 1 and qa["office_gate"]["still_failing"] >= 1
     assert qa["office_gate"]["passed"] is False
 
 
@@ -145,7 +145,7 @@ def _call(i, name, args):
     return {"id": f"c{i}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
 
 
-def test_the_native_agent_is_sent_back_twice_then_says_what_still_fails(tmp_path, monkeypatch):
+def test_the_native_agent_is_sent_back_once_then_says_what_still_fails(tmp_path, monkeypatch):
     from meshpool_harness.agent import core
     from meshpool_harness.agent.core import Agent
     monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
@@ -167,9 +167,9 @@ def test_the_native_agent_is_sent_back_twice_then_says_what_still_fails(tmp_path
     final = a.send("Write a short report as report.docx")
     nudges = [m["content"] for m in a.messages if m.get("role") == "user"
               and str(m.get("content", "")).startswith("[meshpool] Before you finish")]
-    assert len(nudges) == 2 and "report.docx (check_document)" in nudges[0]
+    assert len(nudges) == 1 and "report.docx (check_document)" in nudges[0]
     assert "Office checks: report.docx still fails" in final
-    assert json.loads((a.dir / "qa.json").read_text())["office_gate"]["rounds"] == 2
+    assert json.loads((a.dir / "qa.json").read_text())["office_gate"]["rounds"] == 1
 
 
 def test_the_native_agent_turn_ends_quietly_when_the_file_passes(tmp_path, monkeypatch):
@@ -231,7 +231,7 @@ def test_acp_harnesses_get_the_same_gate(tmp_path, fix):
     if fix:
         assert len(a.prompts) == 1 and final == "Fixed the broken picture link."
     else:
-        assert len(a.prompts) == 2 and "Office checks: report.docx still fails" in final
+        assert len(a.prompts) == 1 and "Office checks: report.docx still fails" in final
         assert "Office checks" in "".join(a._text)              # shown with the answer
     assert json.loads((tmp_path / "sess" / "qa.json").read_text())["office_gate"]["rounds"] == len(a.prompts)
 
@@ -260,7 +260,7 @@ def test_pi_gets_the_same_gate(tmp_path):
             return {}
     p = Pi()
     note = PiAgent._office_finish(p)
-    assert [c["type"] for c in p.sent] == ["prompt", "prompt"] and "Office checks: report.docx" in note
+    assert [c["type"] for c in p.sent] == ["prompt"] and "Office checks: report.docx" in note
 
 
 def test_any_workbook_with_a_typed_input_and_no_source_fails_the_gate(tmp_path):
@@ -281,20 +281,6 @@ def test_any_workbook_with_a_typed_input_and_no_source_fails_the_gate(tmp_path):
     wb.save(str(tmp_path / "budget.xlsx"))
     f = OF.check_file(tmp_path, "budget.xlsx", render=False)
     assert not any(x["rule"] == "md:source_missing" for x in f["fails"])
-
-
-def test_the_mds_blocking_objection_joins_the_fails_the_author_fixes(tmp_path, monkeypatch):
-    import json as _j
-    from engines.sheets import scanned as SN
-    from meshpool_harness.core.client import MockClient
-    monkeypatch.setenv("MH_MD_SUPERVISE", "1")
-    _docx(tmp_path / "ok.docx")
-    mock = MockClient([{"role": "assistant", "content": _j.dumps({"accept": False, "objections": [
-        {"where": "para 1", "issue": "No recommendation", "fix": "Lead with it", "blocking": True}]})}])
-    monkeypatch.setattr(SN, "_review_client", lambda: mock)
-    g = OF.Gate(tmp_path, 0, render=False)
-    msg = g.step()
-    assert "md:review" in msg and "No recommendation" in msg
 
 
 def test_a_sort_of_the_users_sheet_is_checked_for_breakage_not_held_to_the_model_rules(tmp_path):

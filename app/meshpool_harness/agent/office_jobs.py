@@ -1134,11 +1134,12 @@ MD_BRIEF_WAIT_S = 60.0          # the MD's brief may take this long; later, the 
 
 
 def _with_md_brief(j: dict) -> None:
-    """The MD writes the maker's build brief first, by default, for a workbook: it is appended to the request the engine
+    """The MD writes the maker's build brief first for banking work (one_review.banking), in a workbook: it is appended to the request the engine
     process gets, not to the job's own request (which is what reuse and rebuild limits compare). Runs in the job's
-    thread, never blocks longer than MD_BRIEF_WAIT_S, and never fails the job. MH_MD_SUPERVISE=0 off."""
-    if j["engine"] != "sheets" or os.environ.get("MH_MD_SUPERVISE", "1") == "0" or os.environ.get("MH_NO_INTERNET") == "1" \
-            or os.environ.get("MH_OFFICE_FINISH_GATE", "1") == "0":
+    thread, never blocks longer than MD_BRIEF_WAIT_S, and never fails the job."""
+    from meshpool_harness.one_review import banking
+    if j["engine"] != "sheets" or os.environ.get("MH_NO_INTERNET") == "1" \
+            or os.environ.get("MH_OFFICE_FINISH_GATE", "1") == "0" or not banking(j["request"]):
         return
     box: list = []
 

@@ -431,8 +431,8 @@ def test_text_only_models_get_no_images(proj, tmp_path, monkeypatch):
         assert "cannot see pictures" in body_text(b) and "sideways" in body_text(b)   # findings and the log only
 
 
-def test_a_docx_gets_a_reader_persona_and_no_action_requests(proj, tmp_path, monkeypatch):
-    memo = "a finance director reading this memo before a board meeting"
+def test_a_docx_is_read_once_by_its_reader_with_no_action_requests(proj, tmp_path, monkeypatch):
+    memo = "a board member reading it before the meeting"
     seen = []
 
     def render_doc(path, out_dir, tag="r1"):
@@ -451,20 +451,19 @@ def test_a_docx_gets_a_reader_persona_and_no_action_requests(proj, tmp_path, mon
                         {"command": ["bash", "-lc", f"python3 -c \"{script}\""]}, cid)
         return pick
     both = Both(monkeypatch, [make("m1"), "Saved spend.docx.", make("m2"), "Added the date."],
-                [verdict([("the cache hit rate has no date", "page 1", "major")], persona=memo, ok=False),
-                 verdict(persona=memo)])
+                [verdict([("the cache hit rate has no date", "page 1", "major")], persona=memo, ok=False)])
     a, _ = agent(proj)
     journal(a, proj)                         # the command's file is booked by the chat's checkpoint journal
     final = a.send("write a word memo with the spend report for the board")
     assert (proj / "spend.docx").exists() and seen
     first = body_text(both.r_bodies[0])
-    assert "First name the person who would use this" in first and "actions: up to" not in first
+    assert f"You are: {memo}" in first and "actions: up to" not in first      # taken from the request, not asked of it
     assert "This is a file, not a page" in first and "Spend report" in first
     assert n_images(both.r_bodies[0]) == 1
     t = text_of(reviews(a)[0])
     assert memo in t and "[major] the cache hit rate has no date" in t
-    assert f"You are: {memo}" in body_text(both.r_bodies[1])
-    assert "Checked as a finance director: fixed 1 thing: the cache hit rate has no date." in final, final
+    assert len(both.r_bodies) == 1 and "It is read once" in t                 # one reader, one repair
+    assert "Checked as a board member reading it before the meeting: changed 1 thing after the check" in final, final
 
 
 def test_engine_qa_that_drew_the_pages_still_skips_the_look_and_the_reviewer(proj, monkeypatch):

@@ -600,10 +600,8 @@ def _helper(body, trace):
         if (body.get("max_tokens") or 0) <= 160:
             return ("spent",)
         return out({"summary": "The user asked for help with an office task and got the finished result."})
-    if task == "clarity-doc" or step.startswith("clarity"):
+    if step.startswith("clarity"):
         return out({"edits": []})
-    if task == "md-review":
-        return out({"accept": True, "objections": []})
     if system.startswith("You are a reviewer. You did not build"):
         return out({"persona": "a colleague who has to act on this file", "can_do_the_job": True, "problems": [],
                     "pass": True, "also_noticed": "", "actions": []})

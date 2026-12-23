@@ -373,18 +373,6 @@ def test_a_workbook_whose_values_meshpool_stores_after_the_turn_says_so_in_the_t
     assert not failed and "stores the values" not in out and "were not calculated or checked" in out, out
 
 
-def test_the_clarity_pass_is_not_news_for_the_user(office, monkeypatch):
-    O, proj = office
-    monkeypatch.setenv("MH_CLARITY", "1")
-    import engines.forge.clarity as CL
-    monkeypatch.setattr(CL, "review_markdown", lambda md, client, **k: (md, {"model": "small-model", "changed": 5,
-                                                                             "checked": 7}))
-    out, failed = O.make_document("Hello.\n\nThe visit is on 12 December.", filename="client-update.docx")
-    assert not failed and (proj / "client-update.docx").exists(), out
-    assert "Clarity check" not in out and "small-model" not in out and "lines made clearer" not in out, out
-    assert "mention" not in out.lower() and "tidied" not in out, out     # round 3: typos only, said plainly
-
-
 # ============================================================ 6: an engine that stopped, and steps that were redone
 FAKE_ENGINE_STOPPED = textwrap.dedent("""
     import json

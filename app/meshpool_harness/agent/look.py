@@ -342,6 +342,23 @@ def _static_page(p: Path) -> bool:
                          t, re.I)
 
 
+def _read_for(agent, g: dict, path):
+    """Whether a model reads this file, and as whom (one_review.decide)."""
+    from meshpool_harness import one_review as ONE
+    before = getattr(agent, "_tidy_before", None)
+    try:
+        there = before is not None and os.path.relpath(path, agent.root) in before
+    except ValueError:                                     # on another drive
+        there = False
+    return ONE.decide(request_of(agent, g), path, there)
+
+
+def stage(g: dict) -> str:
+    """The review stage of what the look just sent back: what the file's reader calls wrong is not polish."""
+    v = ((g.get("look") or {}).get("evals") or [{}])[-1]
+    return "substance" if any(p["severity"] in ("blocker", "major") for p in v.get("problems") or []) else "presentation"
+
+
 def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None:
     """A document, deck, sheet, PDF, image or chart the turn made, unless the turn already looked at it (view_output,
     read_document) or an engine made and checked it after the last write."""
@@ -365,9 +382,10 @@ def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None
             last_look = i
         elif _WROTE.match(n):
             last_write = i
-    if last_look > last_write:
-        return None                          # the engine's own check or the agent's own look came after the last write
     main = max(files, key=lambda p: (p.suffix.lower() in DOC_EXT, p.stat().st_mtime))
+    if last_look > last_write and (not _SELF_LOOK.search(str(steps[last_look].get("tool", "")).replace("-", "_"))
+                                   or not _read_for(agent, g, main).needed):
+        return None                          # the engine's own check or the agent's own look came after the last write
     return {"file": str(main), "label": os.path.relpath(main, agent.root) if Path(agent.root) in main.parents
             else main.name, "files": files}
 
@@ -1173,8 +1191,10 @@ def message(kind: str, target: dict, res: dict, request: str, blind: bool, verdi
     else:
         text += ["", "Pictures attached: " + ", ".join(lbl for lbl, _ in shots[:MAX_IMAGES]) + "."]
     if verdict:
-        text += ["", "Fix the blockers first, then the major problems, then the minor ones if they are quick. The same "
-                 "reviewer looks again after your fix."]
+        text += ["", "Fix the blockers first, then the major problems, then the minor ones if they are quick. "
+                 + ("The same reviewer looks again after your fix." if kind == "web" else
+                    "Save the file under the same name. It is read once: do not ask for another review. If a point is "
+                    "wrong, leave the file as it is there and say so in one line.")]
     else:
         text += ["", rubric]
     text += ["", SCOPE_RULE]
@@ -1611,6 +1631,8 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         if hand_over_now(agent, g):                   # "give me the file now": no more review rounds, it is delivered
             st["done"] = True
             g["claims_done"] = True
+            if st.get("keep") is not None:                # half a repair is kept only when it made nothing worse
+                _settle(agent, g, st, len(finding_lines(st.get("last") or {})))
             if st.get("rounds"):
                 line = summary_line(kind, st)
             elif target.get("files"):
@@ -1641,7 +1663,11 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         agent.emit({"type": "status", "look": True, "text": "Looking at the result" + (" again" if st["rounds"] else "")
                     + " before finishing..."})
         req = request_of(agent, g)
-        asking = (reviewer_on() and not st.get("measured_only") and st["rounds"] < MAX_ROUNDS
+        if kind == "doc" and "read" not in st:
+            st["read"] = _read_for(agent, g, target["file"])       # once, by one reader, or by none (one_review.py)
+        wanted = kind == "web" or (st["read"].needed and not st["rounds"])
+        rounds = MAX_ROUNDS if kind == "web" else 1
+        asking = (wanted and reviewer_on() and not st.get("measured_only") and st["rounds"] < rounds
                   and hasattr(agent, "_aux_complete"))
         stop = (lambda: bool(getattr(agent, "_stop", False)))
         if kind == "web":
@@ -1694,6 +1720,14 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             st["done"] = True
             return False, _close(agent, final, f"Checked: {res['error']}.")
         found = finding_lines(res)
+        if st.get("keep") is not None:                    # the repair is over: kept only when it made nothing worse
+            back = _settle(agent, g, st, 99 if res.get("error") else len(found))
+            if back:                                       # said in the reply: it tells of a correction that is not there
+                from meshpool_harness.one_review import kept_line
+                st["done"] = True
+                out = final.rstrip() + "\n\n" + kept_line(back)
+                agent._set_reply(final, out)
+                return False, _close(agent, out, "Checked: the version before the last correction was kept.")
         verdict = None
         if asking and not res.get("error"):
             from meshpool_harness.agent import lookreview as LR
@@ -1719,10 +1753,12 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         if verdict is not None and verdict["pass"] and not hard:
             st["done"] = True
             return False, _close(agent, final, summary_line(kind, st))
-        if verdict is None and st["rounds"] >= MAX_ROUNDS:
+        if verdict is None and st["rounds"] >= rounds:
             st["measured_after"] = True                    # looked again after the last fix, with no reviewer call
-        if st["rounds"] < MAX_ROUNDS and not res.get("error") and (
-                verdict is not None or st["rounds"] == 0 or found):
+        if st["rounds"] < rounds and not res.get("error") and (
+                verdict is not None or (wanted and st["rounds"] == 0) or found):
+            if kind == "doc":
+                st["keep"] = _keep(agent, g, st, target, len(found))
             msg = message(kind, target, res, req, _blind(agent), verdict)
             if st["rounds"]:                               # a later round: lead with what is still wrong
                 _lead_again(msg)
@@ -1755,6 +1791,38 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
 OUT_EXT = {".pdf"} | IMG_EXT
 _MAGIC = {".pdf": (b"%PDF",), ".png": (b"\x89PNG",), ".jpg": (b"\xff\xd8",), ".jpeg": (b"\xff\xd8",),
           ".gif": (b"GIF8",), ".webp": (b"RIFF",), ".svg": (b"<", b"\xef\xbb\xbf<")}
+
+
+def _checks_of(agent, g: dict, st: dict) -> dict:
+    """What the office checks say of each file of the turn now: {path: score}. {} when the gate did not run."""
+    gate = g.get("office_gate")
+    if gate is None or not getattr(gate, "report", None):
+        return {}
+    from meshpool_harness.office_finish import score
+    return {str(Path(gate.root) / f["file"]): score(f) for f in gate.report["files"]}
+
+
+def _keep(agent, g: dict, st: dict, target: dict, found: int):
+    """The file as it is before the repair the look asks for (one_review.Kept)."""
+    from meshpool_harness.one_review import Kept
+    now = _checks_of(agent, g, st)
+    main = str(target["file"])
+    return Kept([main], lambda p: (*now.get(main, (0, 0)), found), [] if st.get("evals") else [main])
+
+
+def _settle(agent, g: dict, st: dict, found: int) -> list:
+    """After that repair: the office checks again, and the version before it back when it is worse."""
+    keep = st.pop("keep")
+    gate = g.get("office_gate")
+    if gate is not None and getattr(gate, "report", None):
+        gate.settle()
+    now = _checks_of(agent, g, st)
+    before = {str(p) for p in keep.was}
+    new = any(str(p) not in before for p in map(Path, now))
+    back = keep.settle(lambda p: (*now.get(str(p), (0, 0)), found), new)
+    if back and gate is not None and getattr(gate, "report", None):
+        gate.settle()
+    return back
 
 
 def _conversion_only(target: dict, request: str) -> bool:

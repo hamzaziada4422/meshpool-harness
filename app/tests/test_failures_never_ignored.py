@@ -346,8 +346,8 @@ def test_the_second_try_that_works_is_the_look(tmp_path, monkeypatch):
     def render(path, out_dir, tag="r1"):
         return res.pop(0)
     assert L.gate(a, g, "I made deck.pptx.", render_doc_fn=render)[0]
-    again, _ = L.gate(a, g, "I made deck.pptx.", render_doc_fn=render)
-    assert again and "look at what you made" in a.messages[-1]["content"]     # the ordinary review round
+    again, final = L.gate(a, g, "I made deck.pptx.", render_doc_fn=render)
+    assert not again and "Checked: looked at deck.pptx; no problems found." in final   # nothing wrong: no extra round
     assert not g["look"]["first"].get("error")
 
 

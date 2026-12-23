@@ -1,0 +1,289 @@
+"""Who reads a finished file, when, and how often (meshpool_harness/one_review.py): free checks in code every time, one
+reader only when stakes or size call for it, one repair, and never a worse file. The faulty files are testkit/faulty_files.py."""
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "testkit"))
+import faulty_files as FF  # noqa: E402
+
+from meshpool_harness import office_finish as OF, one_review as ONE  # noqa: E402
+from meshpool_harness.agent import look as L  # noqa: E402
+
+LETTER = "Write a letter to Mr Porter from Harlow & Reed to say we leave when the lease ends on 31 March 2027"
+
+
+@pytest.fixture(autouse=True)
+def _env(monkeypatch, tmp_path):
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")
+    monkeypatch.setenv("MH_DOC_MD", "1")
+    monkeypatch.setenv("MH_OFFICE_GATE_RENDER", "0")
+    monkeypatch.delenv("MH_LOOK_REVIEWER", raising=False)
+    monkeypatch.delenv("MH_NO_INTERNET", raising=False)
+
+
+# ---------- the free checks --------------------------------------------------------------------------------------------
+# What only a person or a model can see: two prices that are each fine alone, and a cold tone.
+BY_A_READER = {"figure-two", "tone"}
+
+
+def _says(tmp_path, ask, file, make):
+    d = tmp_path / "files"
+    d.mkdir()
+    make(d / file)
+    f = OF.review(d, 0, render=False, request=ask, before=set())["files"][0]
+    return [f"[{x['rule']}] {x['message']}" for x in f["fails"]], f
+
+
+@pytest.mark.parametrize("case", [c for c in FF.FAULTY if c[0] not in BY_A_READER], ids=lambda c: c[0])
+def test_a_fault_is_found_with_no_model(tmp_path, case):
+    import re
+    _, fault, ask, file, make, want = case
+    says, _ = _says(tmp_path, ask, file, make)
+    assert any(re.search(want, x) for x in says), (fault, says)
+
+
+@pytest.mark.parametrize("case", FF.GOOD, ids=lambda c: c[0])
+def test_a_good_file_is_left_alone(tmp_path, case):
+    _, ask, file, make = case
+    says, f = _says(tmp_path, ask, file, make)
+    assert not [x for x in says if "asked:" in x or "md:" in x] and not f["error"], says
+
+
+def test_a_change_to_a_file_that_was_there_is_not_held_to_the_words_of_the_request(tmp_path):
+    FF.docx(FF.LETTER)(tmp_path / "letter.docx")
+    ask = "Change the date in letter.docx from 31 March 2027 to 28 March 2027"
+    f = OF.review(tmp_path, 0, render=False, request=ask, before={"letter.docx"})["files"][0]
+    assert not f["fails"]
+
+
+# ---------- who reads it, and when --------------------------------------------------------------------------------------
+@pytest.mark.parametrize("ask, needed", [
+    ("Write a one page memo about moving the office", False),
+    ("Rename my holiday photos by date", False),
+    ("Make a chart of visitors by month", False),
+    ("Write a letter to parents about the open day", False),
+    ("change the date to 12 March", False),
+    ("Change the payment date in the contract to 12 March", False),
+    ("Convert the contract to PDF", False),
+    ("Write a rules sheet for our board game", False),
+    ("Quick draft of a budget, no review needed", False),
+    ("Write a short memo about parking and double check it", True),
+    ("Write a letter to my landlord about the broken boiler and the rent", True),
+    ("Make an Excel budget for the office move", True),
+    ("Draft an NDA between us and Fenwick", True),
+    ("Rewrite section 3 of the board paper", True),
+    ("Write a proposal for Westgate Hospitals", True),
+    ("Write an 8 page guide to our new garden", True),
+    ("Write a note about the £12m savings plan", True),
+    ("اكتب ميزانية لنقل المكتب", True),
+])
+def test_a_model_reads_it_only_when_it_matters(ask, needed):
+    assert ONE.decide(ask).needed is needed
+
+
+def test_a_long_file_is_read_whatever_it_is_about(tmp_path):
+    FF.docx("# Garden", *["We plant beans in rows and water them in the evening. " * 20] * 8)(tmp_path / "long.docx")
+    FF.docx("# Garden", "We plant beans.")(tmp_path / "short.docx")
+    r = ONE.decide("Write a guide to our garden", tmp_path / "long.docx")
+    assert r.needed and "pages" in r.why and not ONE.decide("Write a guide to our garden", tmp_path / "short.docx").needed
+
+
+@pytest.mark.parametrize("ask, who", [
+    ("Write a letter to parents about the school trip budget", "a parent"),
+    ("Write an email to my landlord about the rent", "the landlord"),
+    ("Write a deal paper for the investment committee on buying Acme", "investment committee"),
+    ("Write a paper for the board on the dispute with our landlord", "a board member"),
+    ("Write a letter to the bank asking for a loan", "the bank's officer"),
+    ("Build a DCF of Acme", "investment bank"),
+    ("Make an Excel budget for the office move", "keep to this budget"),
+    ("Make me something nice", "the person it is meant for"),
+])
+def test_the_reader_is_the_person_who_will_read_it(ask, who):
+    assert who in ONE.reader(ask)
+
+
+def test_the_banker_reads_banking_work_only():
+    assert "banking work" in ONE.system(ONE.decide("Build a DCF of Acme"))
+    for ask in ("Make an Excel budget for the office move", "Write a letter to my landlord about the rent", LETTER):
+        r = ONE.decide(ask)
+        assert not r.banking and "bank" not in ONE.system(r).lower() and "bank" not in r.who
+
+
+def test_the_settings_of_the_old_reviewers_are_gone():
+    app = Path(OF.__file__).resolve().parents[1]
+    src = "".join(p.read_text(encoding="utf-8") for d in ("meshpool_harness", "engines") for p in (app / d).rglob("*.py"))
+    assert not [x for x in ("MH_MD_SUPERVISE", "MH_CLARITY") if x in src]
+
+
+# ---------- an outside agent: the gate asks the one reader ----------------------------------------------------------------
+def _reader(monkeypatch, *replies):
+    from engines.sheets import scanned as SN
+    from meshpool_harness.core.client import MockClient
+    c = MockClient([{"role": "assistant", "content": json.dumps(r)} for r in replies])
+    monkeypatch.setattr(SN, "_review_client", lambda: c)
+    monkeypatch.setattr("meshpool_harness.core.models.reviewer_models", lambda *a, **k: ["m"])
+    return c
+
+
+def _objects(*what):
+    return {"persona": "x", "can_do_the_job": False, "pass": False, "also_noticed": "",
+            "problems": [{"what": w, "where": "line 3", "severity": "major", "in_request": True} for w in what]}
+
+
+def _run(root, ask, fix):
+    sent = []
+
+    def answer(msg):
+        sent.append(msg)
+        fix(len(sent))
+    note = OF.run(root, 0, answer, request=ask, before=set())
+    return sent, note
+
+
+def test_one_reader_once_and_one_repair(tmp_path, monkeypatch):
+    c = _reader(monkeypatch, _objects("it does not say who hands back the keys"), _objects("never asked"))
+    p = tmp_path / "letter.docx"
+    FF.docx(FF.LETTER)(p)
+    better = FF.docx(FF.LETTER[:4], "Tom Reed will hand you the keys on the last day.", FF.LETTER[4:])
+    sent, note = _run(tmp_path, LETTER, lambda n: better(p))
+    assert len(c.requests) == 1 and len(sent) == 1 and note == ""
+    system, user = (m["content"] for m in c.requests[0]["messages"])
+    assert "banking" not in system and "You are: the landlord it is written to" in user and "hand back the keys" in user
+    assert "who hands back the keys" in sent[0] and "Tom Reed will hand you" in ONE.text_of(p)
+
+
+def test_nobody_reads_a_memo_with_nothing_at_stake(tmp_path, monkeypatch):
+    c = _reader(monkeypatch, _objects("x"))
+    FF.docx("# Move", FF.MOVE, FF.NEXT)(tmp_path / "memo.docx")
+    assert _run(tmp_path, FF.ASK_MOVE, lambda n: None) == ([], "") and not c.requests
+
+
+def test_a_reader_that_answers_nonsense_changes_nothing(tmp_path, monkeypatch):
+    from engines.sheets import scanned as SN
+    from meshpool_harness.core.client import MockClient
+    monkeypatch.setattr(SN, "_review_client", lambda: MockClient([{"role": "assistant", "content": "looks fine to me"}]))
+    FF.docx(FF.LETTER)(tmp_path / "letter.docx")
+    assert _run(tmp_path, LETTER, lambda n: None) == ([], "")
+
+
+# ---------- a repair never makes it worse --------------------------------------------------------------------------------
+@pytest.mark.parametrize("repair", ["a new fault", "half the text gone", "does not open", "deleted"])
+def test_a_repair_that_makes_it_worse_is_put_back(tmp_path, monkeypatch, repair):
+    _reader(monkeypatch, _objects("the tone is cold"))
+    p = tmp_path / "letter.docx"
+    FF.docx(FF.LETTER)(p)
+    first = p.read_bytes()
+
+    def fix(n):
+        if repair == "deleted":
+            return p.unlink()
+        {"a new fault": FF.docx(FF.swap(FF.LETTER, "Porter", "Portar")), "half the text gone": FF.docx(FF.LETTER[:2]),
+         "does not open": FF.broken}[repair](p)
+    sent, note = _run(tmp_path, LETTER, fix)
+    assert len(sent) == 1 and p.read_bytes() == first
+    assert "letter.docx" in note and "the version before it was kept" in note and "still fails" not in note
+
+
+def test_a_repair_the_checks_asked_for_has_to_be_better(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_LOOK_REVIEWER", "0")
+    p = tmp_path / "letter.docx"
+    FF.docx(FF.swap(FF.LETTER, "Porter", "Portar"))(p)
+    first = p.read_bytes()
+    sent, note = _run(tmp_path, LETTER, lambda n: FF.docx(FF.swap(FF.LETTER, "Porter", "Portur"))(p))
+    assert len(sent) == 1 and p.read_bytes() == first and "still fails 1" in note and "was kept" in note
+    sent, note = _run(tmp_path, LETTER, lambda n: FF.docx(FF.LETTER)(p))
+    assert len(sent) == 1 and p.read_bytes() != first and note == ""
+
+
+def test_a_repair_under_another_name_is_not_undone(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_LOOK_REVIEWER", "0")
+    p = tmp_path / "letter.docx"
+    FF.docx(FF.swap(FF.LETTER, "Porter", "Portar"))(p)
+
+    def fix(n):
+        p.unlink()
+        FF.docx(FF.LETTER)(tmp_path / "letter v2.docx")
+    assert _run(tmp_path, LETTER, fix)[1] == "" and not p.exists()
+
+
+def test_the_document_tool_sends_back_once_and_keeps_the_better_version(tmp_path, monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as O
+    monkeypatch.setattr(O, "_dest", lambda f, d, e, n=None, **kw: tmp_path / "letter.docx")
+    monkeypatch.setattr(O._CALL, "asked", LETTER, raising=False)
+    monkeypatch.setattr(O, "_MD_SENT", {})
+    good = "\n\n".join(FF.LETTER)
+    m1, _ = O.make_document(good.replace("Porter", "Portar"), "letter.docx")
+    first = ONE.text_of(tmp_path / "letter.docx")
+    m2, _ = O.make_document(good.replace("Porter", "Portar").replace("Sara Haddad", "[Your Name]"), "letter.docx")
+    assert "Portar" in m1 and "save again with make_document" in m1
+    assert "was put back" in m2 and OF.TOLD in m2 and ONE.text_of(tmp_path / "letter.docx") == first
+    m3, _ = O.make_document(good, "letter.docx")
+    assert "Do not save" not in m3 and "save again" not in m3
+
+
+def test_what_the_document_tool_sent_back_is_not_sent_back_again(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_LOOK_REVIEWER", "0")
+    FF.docx(FF.swap(FF.LETTER, "Porter", "Portar"))(tmp_path / "letter.docx")
+    g = OF.Gate(tmp_path, 0, request=LETTER, before=set(), told=lambda name: name == "letter.docx")
+    assert g.step() == "" and "still fails 1" in g.note            # said to the person, no second round
+
+
+# ---------- meshpool's own agent: the look is the one reader ----------------------------------------------------------------
+class _Agent:
+    """One whole turn of the real agent with a scripted wire: `turns` make files and answer, the reader says `verdict`."""
+
+    def __init__(self, tmp_path, monkeypatch, turns, verdict):
+        from meshpool_harness.agent import core
+        monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
+        monkeypatch.setenv("MESHPOOL_API_KEY", "test-key-1234")
+        monkeypatch.setenv("MH_LOOK_REVIEW", "1")
+        monkeypatch.setattr(L, "render_doc", lambda *a, **k: {"findings": [], "shots": [], "text": ""})
+        self.proj = tmp_path / "proj"
+        self.proj.mkdir()
+        self.agent = core.Agent(str(self.proj), mode="auto")
+        self.main, self.reads, self.events = [], [], []
+        turns = list(turns)
+
+        def fake(base, key, body, stream):
+            system = str(body["messages"][0]["content"])
+            if system.startswith("You are a reviewer"):
+                self.reads.append(body)
+                text = json.dumps(verdict)
+            else:
+                self.main.append(body)
+                make, text = turns.pop(0)
+                if make:
+                    make(self.proj / "letter.docx")
+                    self.agent.ws.turn_files.add(str(self.proj / "letter.docx"))
+            return {"choices": [{"message": {"role": "assistant", "content": text}, "finish_reason": "stop"}], "usage": {}}, False
+        self.agent._post = fake
+        self.agent.emit = self.events.append
+
+
+def test_a_turn_with_nothing_at_stake_makes_no_extra_call(tmp_path, monkeypatch):
+    a = _Agent(tmp_path, monkeypatch, [(FF.docx(FF.MOVE), "The memo is in letter.docx.")], _objects("x"))
+    assert a.agent.send(FF.ASK_MOVE).startswith("The memo is in letter.docx.")
+    assert len(a.main) == 1 and not a.reads
+
+
+def test_a_letter_to_the_landlord_is_read_once_and_repaired_once(tmp_path, monkeypatch):
+    better = FF.docx(FF.LETTER[:4], "Tom Reed will hand you the keys on the last day.", FF.LETTER[4:])
+    a = _Agent(tmp_path, monkeypatch, [(FF.docx(FF.LETTER), "Saved letter.docx."), (better, "Added who brings the keys.")],
+               _objects("it does not say who hands back the keys"))
+    a.agent.send(LETTER)
+    assert len(a.reads) == 1 and len(a.main) == 2
+    assert "You are: the landlord" in str(a.reads[0]["messages"][1]["content"])
+    assert "Tom Reed" in ONE.text_of(a.proj / "letter.docx")
+
+
+def test_the_look_puts_the_first_version_back_and_says_so(tmp_path, monkeypatch):
+    first = FF.docx(FF.LETTER)
+    a = _Agent(tmp_path, monkeypatch, [(first, "Saved letter.docx."), (FF.docx(FF.LETTER[:2]), "Made it warmer.")],
+               _objects("the tone is cold"))
+    a.agent.send(LETTER)
+    assert "hand back the keys" in ONE.text_of(a.proj / "letter.docx")
+    assert any(e.get("type") == "reply_trim" and "version before it was kept" in e["text"] for e in a.events)

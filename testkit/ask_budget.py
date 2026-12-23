@@ -183,7 +183,7 @@ def _role(trace: dict, tools: int) -> str:
     if "slides-" in task:
         return "deck " + re.sub(r"[-\d.]+.*$", "", re.sub(r"^c[\d.]+(-tidy)?$", lambda m: "tidy" if m[1] else "slide",
                                                                task.split("slides-")[-1]))
-    known = {"clarity-doc": "proofreader", "md-review": "banker", "chat-summary": "chat summary",
+    known = {"file-review": "reviewer", "chat-summary": "chat summary",
              "self_learn": "self-learning"}
     if task:
         return known.get(task, task)

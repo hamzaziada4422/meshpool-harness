@@ -1,0 +1,366 @@
+"""Who reads a finished file before the person gets it, when, and how often. The one place that decides it: for the
+end-of-turn office check (office_finish.py), the look at what was made (agent/look.py) and the workbook engine's brief
+(agent/office_jobs.py).
+
+- Free checks written in code run every time (office_finish.check_file, engines/review/asked_for.py). They cost no call.
+- A model reads the file only when stakes or size call for it: money, law, a board, a client, more than about three
+  pages, or the person asks for a check. Then one reader, once, with one checklist, and one repair after it.
+- The reader is the person who will really read it, taken from the request: a parent for a school letter, the landlord
+  for a rent letter, the investment committee for a deal paper. The banker reads banking work only.
+- A repair never makes a file worse: Kept holds the version before it and puts it back when the checks say so.
+
+Everything here is a rule on the request's words and the file's size, so it is the same with every model."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+PAGES = 3                 # more than this many pages (or slides, or sheets) is read by a model
+WORDS_A_PAGE = 420
+SEP = "\u200b"
+
+# ---- what the stakes are ----------------------------------------------------------------------------------------------
+_STAKES = [
+    ("money", re.compile(
+        r"\b(?:budgets?|invoices?|loans?|mortgages?|valuations?|dcf|lbo|pric(?:e|es|ing)|quot(?:e|es|ation)s? (?:for|to)|"
+        r"quotations?|fees?|salar(?:y|ies)|payroll|tax(?:es)?|vat|financials?|financial (?:model|plan|statements?)|"
+        r"forecasts?|cash ?flow|p&l|profit (?:and|&) loss|balance sheet|invest(?:ment|ors?|ing)|funding|fundrais\w+|grants?|"
+        r"rent|deposits?|refunds?|debts?|insurance|pensions?|costs?|savings|expenses?|revenues?|"
+        r"earnings|(?:q[1-4]|quarterly|annual|yearly|full[- ]year) results)\b|"
+        r"ميزانية|موازنة|فاتورة|قرض|تمويل|استثمار|أسعار|راتب|رواتب|ضريبة|إيجار|ايجار|تكلفة|تكاليف", re.I)),
+    ("legal", re.compile(
+        r"\b(?:contracts?|agreements?|nda|leases?|tenanc(?:y|ies)|tenants?|landlords?|legal|lawyers?|solicitors?|attorneys?|courts?|"
+        r"tribunal|lawsuits?|claims?|notice (?:to (?:end|quit|leave|vacate|terminate)|of termination|period)|terms (?:and|&) conditions|terms of service|licen[cs]e agreement|"
+        r"dismissal|redundanc(?:y|ies)|resignation|settlement|power of attorney|visa|immigration|compliance|regulators?|"
+        r"disciplinary|grievance|warranty|liability)\b|"
+        r"عقد|عقود|اتفاقية|قانون|قانوني|محكمة|محامي|استقالة|إنذار|المالك", re.I)),
+    ("a board", re.compile(
+        r"\bboard (?!games?\b)(?:papers?|memos?|meetings?|members?|packs?|decks?|reports?|updates?|of|presentation|approval)|"
+        r"\b(?:for|to|by|before) (?:the|our|my) (?:\w+ )?board\b(?! games?\b)|\b(?:trustees?|directors|shareholders?|steering committee|"
+        r"steerco|investment committee|minister|ministry|parliament|council)\b|\bIC (?:memo|paper)\b|"
+        r"مجلس (?:ال)?(?:إدارة|ادارة|الإدارة|الادارة)|للمجلس|الوزير|الوزارة|المساهمين", re.I)),
+    ("a client", re.compile(
+        r"\bclients?\b|\bproposals?\b|\btenders?\b|\brfp\b|\bbids?\b|\bpitch\b|\bstatement of work\b|\bcustomers? (?:letter|proposal)|"
+        r"\b(?:to|for) (?:a|the|our|my) (?:\w+ )?customers?\b|عميل|العملاء|عطاء|مناقصة|عرض سعر", re.I)),
+]
+_BIG_SUM = re.compile(r"(?:[$€£¥]\s?|\b(?:usd|eur|gbp|sar|aed|egp)\s?)(\d[\d,.]*)\s?(k|m|mn|bn|million|billion|thousand)?\b|"
+                      r"\b(\d[\d,.]*)\s?(k|m|mn|bn|million|billion|thousand)?\s?(?:pounds|dollars|euros|riyals?|dirhams?|usd|"
+                      r"eur|gbp|sar|aed|egp)\b", re.I)
+_CHECK = re.compile(
+    r"\b(?:double|triple)[- ]?check|\bproof-?read|\bget it right\b|\bmust be (?:right|correct|perfect)\b|\bno mistakes\b|"
+    r"\b(?:check|review|verify) (?:it|this|that|them|everything|your work|the (?:numbers|figures|totals|spelling|facts|result))\b|"
+    r"\b(?:have|get) (?:it|this) (?:checked|reviewed)\b|\bmake sure (?:it|that|everything|all|the \w+)\b[^.]{0,20}\b(?:right|correct|accurate|adds? up)\b|"
+    r"راجع(?:ه|ها|\s)|تأكد|دقق|بدون أخطاء", re.I)
+_NO_CHECK = re.compile(
+    r"\b(?:no|without|skip(?: the)?) (?:a |any )?(?:review|checks?|checking|proof-?reading)\b|"
+    r"\b(?:don'?t|do not|no need to) (?:bother )?(?:check|review|proof-?read)|\b(?:rough|quick) (?:first )?draft\b|بدون مراجعة", re.I)
+_ASKED_PAGES = re.compile(r"\b(\d{1,3})[- ](?:to[- ]\d{1,3}[- ])?(?:page|slide)s?\b|\b(four|five|six|seven|eight|nine|ten|twelve|"
+                          r"fifteen|twenty)[- ](?:page|slide)s?\b", re.I)
+
+# A change to a file that is there already: what changed is checked in code. Only a rewrite of a file that matters is read.
+_CHANGE = re.compile(
+    r"^\W*(?:(?:please|now|ok(?:ay)?|and|also|then|can you|could you|just)\W+)*(?:change|fix|update|replace|move|rename|add|"
+    r"remove|delete|insert|correct|sort|filter|swap|make (?:it|the|this|that|them)|bold|highlight|merge|split|convert|"
+    r"export|save(?! money))\b(?!\s+(?:for|on|about|memo|plan|notice)\b)|^\W*(?:غيّ?ر|عدّ?ل|أضف|اضف|احذف|صحح|حوّ?ل)\b", re.I)
+_REWRITE = re.compile(r"\b(?:rewrite|re-?draft|redo|re-?structure|revise|rework|translate|expand|summari[sz]e|write)\b|"
+                      r"أعد (?:كتابة|صياغة)|ترجم", re.I)
+
+# ---- who reads it -----------------------------------------------------------------------------------------------------
+_BANKING = re.compile(
+    r"\b(?:dcf|lbo|m&a|mergers?|acquisitions?|fairness opinion|pitch ?book|investment bank\w*|investment committee|"
+    r"IC (?:memo|paper)|deal (?:paper|memo|team|teaser)|(?:trading|transaction) (?:comps|multiples)|comparable companies|"
+    r"precedent transactions?|leveraged|private equity|information memorandum|term sheet|ipo|wacc|equity research)\b|"
+    r"لجنة الاستثمار|استحواذ|اندماج", re.I)
+COMMITTEE = "a member of the investment committee who has to approve the deal"
+BANKER = "a managing director at an investment bank who has to sign this off"
+_READERS = [
+    (r"investment committee|\bIC (?:memo|paper)\b|deal (?:paper|memo)|لجنة الاستثمار", COMMITTEE),
+    (r"\bparents?\b|\bpupils?\b|\bschool\b|أولياء الأمور|ولي الأمر|المدرسة", "a parent reading the school's letter at home"),
+    (r"\blandlords?\b|\brent\b|\blease\b|\btenancy\b|المالك|إيجار|ايجار", "the landlord it is written to"),
+    (r"\btenants?\b|المستأجر", "the tenant it is written to"),
+    (r"\bboard (?!games?\b)|\btrustees?\b|\bdirectors\b|\bboard\W*$|مجلس|للمجلس", "a board member reading it before the meeting"),
+    (r"\binvestors?\b|\bshareholders?\b|\bfundrais\w+|المستثمر|المساهم", "an investor deciding whether to put money in"),
+    (r"\bminist(?:er|ry)\b|\bcouncil\b|\bregulators?\b|الوزارة|الوزير", "the official who has to decide on it"),
+    (r"\bcourt\b|\btribunal\b|\bclaim\b|المحكمة", "the judge or official who reads the case"),
+    (r"\btender\b|\brfp\b|\bbid\b|مناقصة|عطاء", "the buyer comparing this bid with others"),
+    (r"\bclients?\b|\bproposal\b|\bpitch\b|\bcustomers?\b|عميل|العملاء", "the client deciding whether to say yes"),
+    (r"\bbank\b|\bloan\b|\bmortgage\b|البنك|قرض", "the bank's officer who decides on it"),
+    (r"\binvoices?\b|فاتورة", "the person who has to pay it"),
+    (r"\bcv\b|\bresume\b|\bcover letter\b|\bjob application\b|سيرة ذاتية", "the manager who is hiring"),
+    (r"\bemployees?\b|\bstaff\b|\bteam\b|\bcolleagues?\b|الموظفين", "a colleague who has to act on it"),
+    (r"\bcontracts?\b|\bagreements?\b|\bnda\b|عقد|اتفاقية", "the other party, who has to sign it"),
+    (r"\bbudgets?\b|\bexpenses?\b|ميزانية|موازنة|تكاليف", "the person who has to keep to this budget"),
+    (r"\bpatients?\b", "a patient reading it at home"),
+    (r"\bstudents?\b|\bclass\b|الطلاب", "a student in the class"),
+    (r"\breports?\b|\banalysis\b|تقرير", "the manager who has to act on it"),
+]
+_READERS = [(re.compile(p, re.I), who) for p, who in _READERS]
+_TO = re.compile(r"\b(?:to|for)\s+((?:[\w'&-]+\s*){1,5})|(?:إلى|الى|ل(?=ل|ـ|ولي|مجلس))\s*((?:\S+\s*){1,4})", re.I)
+SOMEONE = "the person it is meant for, opening it for the first time"
+
+
+def ask_of(request: str) -> str:
+    return re.sub(r"\s+", " ", str(request or "").split(SEP)[0]).strip()
+
+
+def reader(request: str) -> str:
+    """The person who will really read it: first whom the request names after "to" or "for", then what it is about."""
+    t = ask_of(request)
+    for part in [m.group(1) or m.group(2) or "" for m in _TO.finditer(t)] + [t]:
+        who = next((w for rx, w in _READERS if rx.search(part)), "")
+        if who:
+            return who
+    return BANKER if banking(t) else SOMEONE
+
+
+def banking(request: str) -> bool:
+    """Deals, valuations and models for them: the only work the banker reads."""
+    t = ask_of(request)
+    if _BANKING.search(t):
+        return True
+    from meshpool_harness.office_intent import valuation_job
+    return valuation_job(t)
+
+
+@dataclass
+class Read:
+    needed: bool           # a model reads it
+    why: str               # "money", "a client", "6 pages", "you asked"; "" when nobody needs to
+    who: str               # as whom
+    banking: bool = False
+
+
+def _amount(m) -> float:
+    n, unit = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+    try:
+        v = float(n.replace(",", "").rstrip("."))
+    except ValueError:
+        return 0.0
+    return v * {"k": 1e3, "t": 1e3, "m": 1e6, "b": 1e9}.get((unit or " ")[0].lower(), 1)
+
+
+def size(path) -> int:
+    """About how many pages, slides or sheets with work on them a file has; 0 when that cannot be told."""
+    p = Path(path)
+    ext = p.suffix.lower()
+    try:
+        if ext == ".docx":
+            return max(1, -(-_words(p) // WORDS_A_PAGE))
+        if ext == ".pptx":
+            from pptx import Presentation
+            return len(Presentation(str(p)).slides)
+        if ext in (".xlsx", ".xlsm"):
+            from openpyxl import load_workbook
+            wb = load_workbook(str(p), read_only=True)
+            try:
+                return len(wb.sheetnames)
+            finally:
+                wb.close()
+        if ext == ".pdf":
+            from pypdf import PdfReader
+            return len(PdfReader(str(p)).pages)
+    except Exception:  # noqa: BLE001 - a file that cannot be read is the free checks' finding
+        return 0
+    return 1
+
+
+def is_change(request: str, there: bool) -> bool:
+    """A change to a file that exists, not a new one. there: the file was in the folder before this turn."""
+    t = ask_of(request)
+    return bool(there or _CHANGE.search(t)) and not _REWRITE.search(t)
+
+
+def decide(request: str, path=None, changed: bool = False) -> Read:
+    """Does a model read this file, and as whom? changed: the file was there before this turn."""
+    from meshpool_harness.agent.lookreview import request_scope
+    t = ask_of(request)
+    who, bank = reader(t), banking(t)
+    no = Read(False, "", who, bank)
+    if _NO_CHECK.search(t):
+        return no
+    if _CHECK.search(t):
+        return Read(True, "you asked", who, bank)
+    if request_scope(t) != "change" or is_change(t, changed):
+        return no
+    if path is not None and Path(path).suffix.lower() in (".ics", ".csv", ".zip"):
+        return no
+    why = next((name for name, rx in _STAKES if rx.search(t)), "")
+    if not why and any(_amount(m) >= 10_000 for m in _BIG_SUM.finditer(t)):
+        why = "money"
+    if not why:
+        asked = _ASKED_PAGES.search(t)
+        n = max(size(path) if path is not None else 0,
+                (int(asked.group(1)) if asked.group(1) else PAGES + 1) if asked else 0)
+        why = f"{n} pages" if n > PAGES else ""
+    return Read(True, why, who, bank) if why else no
+
+
+# ---- the one checklist ------------------------------------------------------------------------------------------------
+SYSTEM = """You are a reviewer. You did not build what you are about to look at, and you do not know how it was built. It is a file someone asked for, and you read it as the person named below, who will really use it. You see the request, the text of the file, pictures of its pages when there are any, and what was measured.
+
+Go through this list once:
+1. Is everything the request asks for there? Name a part that is missing.
+2. Are names, dates and amounts the ones in the request, and the same everywhere in the file?
+3. Do totals, shares and differences add up?
+4. Is anything left over or unfinished: a placeholder, a note to the writer, an empty part, a table that is cut off?
+5. Is it in one language, the one asked for, and spelled right?
+6. Is each important figure or claim given in the request, sourced, or marked as an assumption? Nothing invented.
+7. Can this reader see at once what it says and what to do, in a tone that fits them?
+
+Rules:
+- Judge only from what you are given, and quote what is wrong. If you did not see it, it is not a problem.
+- The request's own choices win. If it says something is a placeholder, it is not a problem.
+- "blocker": this reader is misled, cannot use it, or would send it back. "major": wrong or confusing. "minor": rough. Taste is not a problem.
+- For a request to change something, a problem is only what the change got wrong or broke.
+- Without pictures, say nothing about how it looks.
+- "pass" is true when there is no blocker or major problem. When nothing is wrong, "problems" is [].
+- Answer with one JSON object and nothing else."""
+
+BANKING = """This is banking work, so also check: every input has a source and a date; nothing is typed that should be a formula; the valuation bridge ties and its assumptions would survive a hostile committee; the recommendation and the number behind it can be found in ten seconds."""
+
+
+def system(read: Read) -> str:
+    return SYSTEM + ("\n\n" + BANKING if read.banking else "")
+
+
+def lessons(path) -> str:
+    """What this person's earlier reviews and comments taught (the memory page), for the reader."""
+    try:
+        from engines.review.memory import lessons_block
+        kinds = ("docs", "excel") if str(path).lower().endswith((".xlsx", ".xlsm")) else ("docs",)
+        return "\n".join(x for x in (lessons_block(k) for k in kinds) if x)
+    except Exception:  # noqa: BLE001 - no memory page: nothing to add
+        return ""
+
+
+def text_of(path, limit: int = 22000) -> str:
+    """What the reader reads of an Office file: all of it, in its own order, up to `limit` characters ("" for others)."""
+    p = Path(path)
+    ext = p.suffix.lower()
+    try:
+        if ext in (".xlsx", ".xlsm"):
+            from engines.sheets import review_digest
+            return review_digest.digest(str(p), budget=limit)
+        if ext == ".docx":
+            out = "\n".join(_docx_lines(p))
+        elif ext == ".pptx":
+            from pptx import Presentation
+            rows = []
+            for n, s in enumerate(Presentation(str(p)).slides, 1):
+                said = [sh.text_frame.text.replace("\n", " ") for sh in s.shapes if sh.has_text_frame and sh.text_frame.text.strip()]
+                said += [" | ".join(c.text for c in r.cells) for sh in s.shapes if sh.has_table for r in sh.table.rows]
+                rows.append(f"SLIDE {n}: " + " / ".join(said))
+            out = "\n".join(rows)
+        else:
+            return ""
+    except Exception:  # noqa: BLE001 - a file that cannot be read is the free checks' finding
+        return ""
+    return out if len(out) <= limit else out[:limit] + "\n(the rest is not shown: it is not cut off in the file)"
+
+
+def _docx_lines(p: Path) -> list[str]:
+    from engines.review.doc_md import _blocks
+    out = []
+    for b in _blocks(str(p)):
+        if b[0] == "p" and b[2].strip():
+            out.append(("# " if b[1].lower().startswith(("heading", "title")) else "") + b[2])
+        elif b[0] == "t":
+            out += ["TABLE"] + [" | ".join(r) for r in b[1]] + ["END OF TABLE"]
+    return out
+
+
+def _words(p: Path) -> int:
+    return sum(len(x.split()) for x in _docx_lines(p))
+
+
+def read_file(client, model: str, path, request: str, read: Read, found: list | None = None) -> dict | None:
+    """The one reader's verdict on a file from its text alone (an outside agent's work, or the look is off): the same
+    checklist and the same verdict as the look's (agent/lookreview.py). None when it could not be had."""
+    from meshpool_harness.agent import lookreview as LR
+    text, _ = LR.build_user("verdict", "doc", {"label": Path(path).name, "file": str(path), "files": []}, {}, ask_of(request),
+                            True, list(found or []), read.who)
+    try:
+        r = client.chat(model=model, messages=[{"role": "system", "content": system(read)}, {"role": "user", "content": text}],
+                        max_tokens=2000, temperature=0.1, task_id="file-review", role="verifier",
+                        extra={"response_format": {"type": "json_object"}})
+        d = LR.parse_json(r["choices"][0]["message"].get("content") or "")
+        v = LR.normalize_verdict(d, request, "doc", read.who)
+    except Exception:  # noqa: BLE001 - the reader is advice; the free checks stand
+        return None
+    return v and LR.scope_filter(v, request, True, list(found or []))
+
+
+# ---- a repair never makes it worse ------------------------------------------------------------------------------------
+KEEP_BYTES = 60_000_000
+LOST = 0.6                # a repair that leaves less than this share of the content has lost some of it
+
+
+def _content(p: Path) -> int:
+    if p.suffix.lower() in (".xlsx", ".xlsm"):
+        from openpyxl import load_workbook
+        wb = load_workbook(str(p), read_only=True)
+        try:
+            return sum(1 for ws in wb.worksheets for r in ws.iter_rows(values_only=True) for v in r if v not in (None, ""))
+        finally:
+            wb.close()
+    return len(text_of(p, 10 ** 9).split())
+
+
+def _amount_of(p: Path) -> int:
+    try:
+        return _content(p)
+    except Exception:  # noqa: BLE001 - does not open: no content anyone can use
+        return 0
+
+
+class Kept:
+    """The files as they stood when a repair was asked for. settle() puts one back when the repair did not help: score(path)
+    is what the checks say, lower is better. must: the files whose repair those checks asked for, which have to be better;
+    any other (a reader asked for it, or nobody did) only must not be worse."""
+
+    def __init__(self, paths, score, must=()):
+        self.must, self.was = {str(p) for p in must}, {}
+        for p in map(Path, paths):
+            try:
+                if p.stat().st_size > KEEP_BYTES:
+                    continue
+                side = {q: q.read_bytes() for q in p.parent.glob(glob_safe(p.name) + ".*.json")}
+                self.was[p] = (p.read_bytes(), side, score(p), _amount_of(p))
+            except OSError:
+                continue
+
+    def settle(self, score, new_files: bool = False) -> list[Path]:
+        """The files put back. new_files: the repair was saved under another name, so a file that is gone was renamed."""
+        from meshpool_harness.fsio import atomic_write_bytes
+        back = []
+        for p, (data, side, before, had) in self.was.items():
+            try:
+                if not p.is_file():
+                    if new_files:
+                        continue
+                elif p.read_bytes() == data:
+                    continue
+                else:
+                    after = score(p)
+                    better = after < before or (after == before and str(p) not in self.must)
+                    if better and (had < 30 or _amount_of(p) >= LOST * had):
+                        continue
+                atomic_write_bytes(p, data)
+                for q, d in side.items():
+                    atomic_write_bytes(q, d)
+                back.append(p)
+            except OSError:              # open in another program: it stays as it is, and the checks say what fails
+                continue
+        return back
+
+
+def glob_safe(name: str) -> str:
+    return re.sub(r"([\[\]*?])", r"[\1]", name)
+
+
+def kept_line(paths) -> str:
+    """What the person is told when a repair was not kept."""
+    names = [Path(p).name for p in paths]
+    return (f"A later correction of {' and '.join(names)} did not make {'it' if len(names) == 1 else 'them'} better, so the "
+            f"version before it was kept.") if names else ""

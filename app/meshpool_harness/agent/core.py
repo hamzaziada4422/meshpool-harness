@@ -6388,7 +6388,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         n0 = len(self.messages)
                         rounds = (g.get("look") or {}).get("rounds", 0)
                         again, final = _LOOK.gate(self, g, final, turn=turn, announce_round=False)
-                        if again and self._office_deliverable(g) and self._held_back(g, "presentation", n0):
+                        if again and self._office_deliverable(g) and self._held_back(g, _LOOK.stage(g), n0):
                             g.setdefault("look", {})["done"] = True
                             again, final = _LOOK.gate(self, g, final, turn=turn)
                         elif again and (g.get("look") or {}).get("rounds", 0) > rounds:
@@ -6795,9 +6795,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
 
     def _office_finish_gate(self, g: dict, final: str, tools_off: bool = False) -> tuple[bool, str]:
         """office_finish: every .pptx/.xlsx/.docx written or changed in this turn checked with meshpool's validators.
-        (True, final) after sending fix instructions back (up to office_finish.ROUNDS times); else (False, final) with
+        (True, final) after sending fix instructions back (once; the reader of the file is in the look); else (False, final) with
         what still fails or was not checked added to the answer, and the result in the session's qa.json."""
         from meshpool_harness import office_finish as OF
+        from meshpool_harness.agent import look as _LOOK
         try:
             if (not OF.enabled() or self.plan or tools_off or g.get("budget_wrap") or getattr(self, "_delegate_depth", 0)
                     or getattr(self, "reports_to_agent", False)):
@@ -6808,7 +6809,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                   request=getattr(self, "_asked_text", "") or "",   # this turn's ask
                                                   before=getattr(self, "_tidy_before", None),
                                                   scope=str(getattr(getattr(self, "mcp", None), "chat", "") or ""),
-                                                  allow=lambda st, lines, by: self._review_allows(g, st, lines, by))
+                                                  allow=lambda st, lines, by: self._review_allows(g, st, lines, by),
+                                                  read=not _LOOK.enabled(),    # the look has the one reader
+                                                  told=lambda name: any(
+                                                      m.get("role") == "tool" and OF.TOLD in str(m.get("content"))
+                                                      and name in str(m.get("content")).split("\n")[0]
+                                                      for m in self.messages[g.get("msg0", -60):]))
             msg = gate.step()
             if msg:
                 g.pop("office_done", None)             # a finished file is open again: this asks for its repair
