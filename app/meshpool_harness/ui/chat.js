@@ -128,7 +128,7 @@ function under010(html, cls) {
     box = document.createElement("div"); box.className = "after010"; box.dataset.for = f.dataset.f010;
     // Below the turn's file cards, never between them and the footer: it pushed a card away from under the pointer, and
     // a chat drawn from its saved events must look as it did when the reply ended.
-    let at = f; for (let n = f.nextElementSibling; n && /\b(pvcards|pvbigs|pvmiss)\b/.test(n.className); n = n.nextElementSibling) at = n;
+    let at = f; for (let n = f.nextElementSibling; n && /\b(pvcards|pvbigs|pvmiss|pvsteps)\b/.test(n.className); n = n.nextElementSibling) at = n;
     at.after(box);
   }
   const d = document.createElement("div"); d.className = cls; d.innerHTML = html; box.appendChild(d); return d;

@@ -2572,7 +2572,7 @@ function applyEvRaw(ev) {
       if (String(ev.text).trim() === GOAL_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Continuing toward the goal</span>`, "goalturn"); break; }
       if (ev.steer) { closeGroup(); add(`<div class="b"><span class="tag">Added while working</span> <button class="linkbtn" data-takeback title="Take it back before the agent reads it">Take back</button><br><span class="stx">${esc(ev.text)}</span></div>`, "msg-user steer"); $("#queuedChip")?.remove(); break; }
       cur.officeEl?.remove(); cur.officeEl = null; cur.foldEl = cur.draft = null;   // "Starting the office tools..." was the wait before this message
-      closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; cur.tpaths = []; cur.sent = []; cur.sets = []; cur.xmade = []; cur.read = []; cur.lost = []; cur.ask = String(ev.text || ""); cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
+      closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; cur.tpaths = []; cur.sent = []; cur.sets = []; cur.working = null; cur.more = 0; cur.xmade = []; cur.read = []; cur.lost = []; cur.ask = String(ev.text || ""); cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
       { const mu = add(`<div class="macts" aria-hidden="false"><span class="mts">${cur.ready ? T("chat.just_now") : ""}</span><button class="iconbtn" data-ma="edit" data-tip="${T("chat.edit_resend")}" data-tip-pos="below" aria-label="${T("chat.edit_resend")}">${ICON.pencil}</button><button class="iconbtn" data-ma="copy" data-tip="${T("chat.copy")}" data-tip-pos="below" aria-label="${T("chat.copy")}">${ICON.copy}</button><button class="iconbtn" data-ma="rewind" data-tip="${T("chat.rewind")}" data-tip-pos="below" aria-label="${T("chat.rewind")}">${ICON.undo}</button><button class="iconbtn" data-ma="fork" data-tip="${T("chat.fork")}" data-tip-pos="below" aria-label="${T("chat.fork")}">${ICON.branch}</button></div><div class="b">${ev.plan ? `<span class="tag">Plan mode</span><br>` : ""}${userBody(ev.text)}${ev.images && ev.images.length ? `<span class="att">${ICON.clip} ${ev.images.map(esc).join(", ")}</span>` : ""}</div>`, "msg-user"); mu.dataset.ei = ev.i; mu._text = String(ev.text ?? ""); cur.turnEi = ev.i; cur.lastFoot = null; cur.lastStep = ""; }
       break; }
     case "text_delta":
@@ -2721,6 +2721,7 @@ function applyEvRaw(ev) {
     case "receipt": { closeGroup(); const t = String(ev.text || ""), first = t.split("\n").map(x => x.replace(/^[#*\s-]+|[*]+/g, "").trim()).find(Boolean) || "Reviewed";
       add(`<details><summary>${ICON.check2}<span>${esc(clip(first.replace(/:$/, ""), 80))}</span></summary><div class="rcbody">${md(t)}</div></details>`, "note receipt"); sessionSoon(); break; }   // details: here when opened, and in the Session panel
     case "status": {
+      if (ev.put_away) break;                            // the row under the turn's cards says it
       if (ev.text === "Thinking\u2026") { cur.activity = "Thinking"; cur.activityTool = ""; break; }   // each call of a thinking model: the working line says it, a line per call split the steps
       if (ev.goal) break;                                // goal set, frozen, paused, resuming: the goal card says it (the terminal prints them)
       if (/^Searched the web: |^Reading \d+ sources?/.test(ev.text || "")) { searchTrail(cur, ev, add, closeGroup); cur.activity = ev.text.startsWith("Reading") ? "Reading sources" : "Searching the web"; break; }   // research: one collapsible trail, a row per search
@@ -2793,11 +2794,13 @@ function applyEvRaw(ev) {
     case "files": {                                      // the server checked these on disk (core/deliver.py): each gets a card
       for (const f of ev.files || []) { if (f.files) cur.sets = [...(cur.sets || []).filter(x => x.path !== f.path), f];      // the parts of one website or folder: one card
         else if (f.inside) { (cur.sent ||= []).push(f.path); if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); if (f.new === false) (cur.read ||= []).push(f.path); } else { (cur.xfiles ||= []).push(f); if (f.new !== false) (cur.xmade ||= []).push(String(f.name || "")); } }
+      cur.working = ev.working || null; cur.more = ev.more || 0;
       cur.lost = [...(ev.broken || []).map(b => String(b.path)), ...(ev.missing || []).map(String)];
       const bad = [...(ev.broken || []).map(b => `${String(b.path).split(/[\\/]/).pop()} (${b.why})`), ...(ev.missing || []).map(n => String(n).split(/[\\/]/).pop()).filter(n => !/^out_\d{3,}_[\w.-]+\.txt$/i.test(n)).map(n => `${n} (it does not exist)`)];   // the app's own saved tool results are never a file to deliver
       if (bad.length) add(esc(`I could not find a usable file for: ${bad.join(", ")}. Treat ${bad.length === 1 ? "it" : "them"} as not made, and ask me to make ${bad.length === 1 ? "it" : "them"} again.`), "note warn");
       if (cur.xfiles?.length) safe(() => pvExternalCards(add, cur.xfiles.splice(0)));
       break; }
+    case "put_back": { pvPutBack(col, ev, cur.ready); break; }
     case "checkpoint": {
       const t = (ev.turns || [])[0];
       // files the turn saved and then deleted (a preview PDF): no card, no entry in the outputs list (Daniel, 0.0.18)

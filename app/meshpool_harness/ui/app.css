@@ -1133,6 +1133,12 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pvalt:hover,.pvalt:focus-visible{color:var(--ink)}
 .pvcm .pvwhere{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .pvmore{align-self:center;justify-self:start;font-size:var(--fs-xs);color:var(--ink-3)}
+/* the steps on the way to the result: one quiet line, which opens to the same cards */
+.pvsteps{margin:-8px 0 16px}.pvsteps>.pvcards{margin:8px 0 0}.pvsteps>.pvcards[hidden]{display:none}
+.pvsline{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;color:var(--ink-3)}
+.pvsbtn{display:inline-flex;align-items:center;gap:8px;min-height:28px;padding-block:4px;padding-inline:4px 8px;margin-inline-start:-4px;border:0;border-radius:var(--r-s);background:none;color:inherit;font-size:var(--fs-s);cursor:pointer}
+.pvsbtn:hover{color:var(--ink);background:var(--hover)}
+.pvsbtn .chev{display:inline-flex;transition:transform var(--t-fast) var(--ease)}.pvsbtn[aria-expanded=true] .chev{transform:rotate(90deg)}[dir=rtl] .pvsbtn[aria-expanded=false] .chev{transform:rotate(180deg)}
 /* Office files: the app's badge, "Open in Excel" under the card, and the line saying meshpool works in that app */
 .pvwrap.office,.pvwrap.pvset{flex-direction:column;align-items:stretch}
 .pvwrap.office .pvcard,.pvset .pvcard{border-bottom-left-radius:0;border-bottom-right-radius:0}

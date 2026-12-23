@@ -627,15 +627,69 @@ function pvSetCard(f) {
   const main = f.main || "", nm = f.name, what = main === f.path ? pvType(main).label : main ? main.split("/").pop() : T("file.kind_folder");
   return `<span class="pvwrap pvset"><button class="pvcard" data-pv="${esc(main)}" data-folder="${esc(f.path)}" title="${esc(main || f.path)}"><span class="pvth"><span class="pvi">${/\.html?$/i.test(main) ? ICON.globe : ICON.dir}</span></span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b><small><bdi>${esc(what)}</bdi> · ${esc(T("file.n_files", {n: f.files.length}))}</small></span></button><button class="iconbtn pvshow" data-pvshow="${esc(f.path)}" aria-label="${esc(T("file.show_named", {name: ltr(nm)}))}" data-tip="${T("file.show_in_folder")}" data-tip-pos="above">${ICON.dir}</button><button type="button" class="pvnative" data-pvset="1" aria-label="${esc(T("file.download_all_named", {name: ltr(nm)}))}">${ICON.dl}<span>${T("file.download_all")}</span></button></span>`;
 }
+// One file's card. `also`: the same picture in other formats, `where`: a line that says where the file is.
+function pvFileCard(root, p, also = [], where = "") {
+  const ty = pvType(p), thumb = PV_THUMB_RX.test(p), img = /\.(png|jpe?g|gif|webp|svg)$/i.test(p), nm = p.split("/").pop(), app = pvOfficeApp(p);
+  const exts = [ty.ext, ...also.map(pvExt)].filter(Boolean);
+  return `<span class="pvwrap${app ? " office" : ""}"><button class="pvcard" data-pv="${esc(p)}" title="${esc(p)}"><span class="pvth${thumb ? " wait" : ""}"${app ? ` data-app="${app}"` : ""}>${img ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}">` : app ? `<span class="pvi">${pvOfficeLogo(app, 30)}</span>` : `<span class="pvi ${ty.ext && /^html?$/.test(ty.ext) ? "html" : ""}">${pvIcon(ty.ext)}</span>`}</span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b><small>${esc(ty.label)}${exts.length ? " · " + exts.map(x => "." + esc(x)).join(" and ") : ""}</small>${where ? `<small class="pvwhere">${esc(where)}</small>` : ""}</span></button><button class="iconbtn pvdl" data-pvdl="${esc(p)}" aria-label="${esc(T("file.download_named", {name: ltr(nm)}))}" data-tip="${T("file.download")}" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn pvshow" data-pvshow="${esc(p)}" aria-label="${esc(T("file.show_named", {name: ltr(nm)}))}" data-tip="${T("file.show_in_folder")}" data-tip-pos="above">${ICON.dir}</button>${also.map(a => `<button class="pvalt" data-pvdl="${esc(a)}" aria-label="Download ${esc(a.split("/").pop())}" data-tip="Download the ${esc(pvExt(a).toUpperCase())}" data-tip-pos="above">${esc(pvExt(a).toUpperCase())}</button>`).join("")}${app ? `<button type="button" class="pvnative" data-pvnative="${esc(p)}" aria-label="${esc(T("file.open_named_in", {name: ltr(nm), app: ltr(app)}))}">${pvOfficeLogo(app, 16)}<span>${T("file.open_in", {app: ltr(app)})}</span></button>` : ""}</span>`;
+}
+function pvCardButtons(row, root) {
+  $$(".pvcard", row).forEach(b => {
+    // opening is delegated (the click listener below), so a card whose handlers were lost in a rebuild still opens
+    if (PV_THUMB_RX.test(b.dataset.pv)) pvThumb(root, b.dataset.pv, $(".pvth", b));
+  });
+  $$("[data-pvdl]", row).forEach(b => b.onclick = e => { e.stopPropagation(); pvDownload(root, b.dataset.pvdl); });
+  $$("[data-pvshow]", row).forEach(b => b.onclick = e => { e.stopPropagation(); post("/api/fs/reveal", {root, path: b.dataset.pvshow}).catch(err => toast(err.message || "Could not open the folder.")); });
+  $$("[data-pvnative]", row).forEach(b => b.onclick = e => { e.stopPropagation(); pvOpenInOffice(root, b.dataset.pvnative, b); });
+}
+// The steps on the way to the turn's result (agent/tidy.py): one quiet row under its cards, which opens to the same cards.
+// A big heap of them was put away in the hidden working folder (`put`): the row says so, and "Put back" returns them.
+let PV_STEPS = 0;
+function pvSteps(cur, foot, root) {
+  if (!("_work" in foot)) foot._work = cur.working || null;
+  const w = foot._work; if (!w || !root || foot._steps?.isConnected) return;
+  const el = foot._steps = document.createElement("div"), id = `pvsteps-${++PV_STEPS}`;
+  let shown = 30;
+  el.className = "pvsteps"; el._work = w; el.dataset.away = w.away || "";
+  el.innerHTML = `<div class="pvsline"><button type="button" class="pvsbtn" aria-expanded="false" aria-controls="${id}"><span class="chev">${ICON.chevR}</span><span></span></button><button type="button" class="linkbtn" data-putback>${esc(T("file.put_back"))}</button></div><div class="pvcards" id="${id}" hidden></div>`;
+  const btn = $(".pvsbtn", el), back = $("[data-putback]", el), row = $(".pvcards", el); row.dataset.root = root;
+  const cards = () => {
+    const put = new Set(w.put), more = w.files.length - shown;
+    row.innerHTML = w.files.slice(0, shown).map(p => pvFileCard(root, put.has(p) ? `.meshpool/work/${w.away}/${p}` : p)).join("") + (more > 0 ? `<button type="button" class="linkbtn pvmore">${esc(T("file.show_more", {n: more}))}</button>` : "");
+    $(".pvmore", row)?.addEventListener("click", () => { const at = shown; shown = w.files.length; cards(); $$(".pvcard", row)[at]?.focus(); });
+    pvCardButtons(row, root);
+  };
+  el._draw = () => {
+    const n = (w.put || []).length;
+    btn.lastElementChild.textContent = n ? T(n === 1 ? "file.working_away_one" : "file.working_away", {n}) : T(w.files.length === 1 ? "file.working_one" : "file.working", {n: w.files.length});
+    if (!n && document.activeElement === back) btn.focus();
+    back.hidden = !n;
+    if (!row.hidden) cards();
+  };
+  btn.onclick = () => { row.hidden = !row.hidden; btn.setAttribute("aria-expanded", String(!row.hidden)); if (!row.hidden) { S.pinned = false; cards(); } };      // open to read: the line stays where it was clicked
+  back.onclick = async () => {
+    back.setAttribute("aria-disabled", "true");
+    try { await post(`/api/agent/${cur.id}/put_back`, {away: w.away, since: 1e9}); }
+    catch (e) { toast(e.message || T("file.put_back_failed")); }
+    back.removeAttribute("aria-disabled");
+  };
+  el._draw(); foot.after(el);
+}
+function pvPutBack(col, ev, live) {
+  const stay = ev.stay || [];
+  for (const el of $$(".pvsteps", col)) if (el.dataset.away === ev.away) { el._work.put = stay; el._draw(); }
+  if (live) toast(stay.length ? T("file.put_back_some", {n: stay.length}) : T("file.put_back_done"));
+}
 function pvTurnCards(cur, foot, turn) {
   if (!foot || !cur) return;
   const root = typeof curRoot === "function" ? curRoot() : "";
-  const sets = cur.sets || [], sent = new Set(cur.sent || []);
+  pvSteps(cur, foot, root);
+  const sets = cur.sets || [], sent = new Set(cur.sent || []), steps = new Set(foot._work?.files || []);
   const seen = new Set(), base = String(root).replace(/\\/g, "/").replace(/\/+$/, "") + "/";
   const add = p => { p = String(p || "").replace(/\\/g, "/");
     if (base.length > 1 && p.startsWith(base)) p = p.slice(base.length);   // a full path inside the chat's folder is a file of this chat
     if (typeof deckHasResult010 === "function" && deckHasResult010(foot, p.split("/").pop())) return;     // a deck with its own result card: one card
-    if (p && (sent.has(p) || PV_CARD_RX.test(p)) && !pvBuildFile(p) && !p.startsWith("/") && !/^[A-Za-z]:/.test(p) && !p.split("/").some(x => x.startsWith("."))) seen.add(p); };
+    if (p && !steps.has(p) && (sent.has(p) || PV_CARD_RX.test(p)) && !pvBuildFile(p) && !p.startsWith("/") && !/^[A-Za-z]:/.test(p) && !p.split("/").some(x => x.startsWith("."))) seen.add(p); };
   (cur.tpaths || []).forEach(add);
   const t = (cur.view?.turns || []).find(x => x.n === (turn ?? cur.turn));
   for (const c of t?.changed || []) if (c.status !== "deleted") add(c.path);
@@ -656,6 +710,7 @@ function pvTurnCards(cur, foot, turn) {
   row._redraw = () => { if (row.isConnected) pvTurnCards(cur, foot, turn); };   // a large picture that did not load: its card
   // A picture shown large in the reply is not also a card in the row under it (the chart was there twice).
   const bigs = pvBigImages(row, root, [...sets.map(f => f.main || f.path), ...paths]);
+  const rest = foot._more ??= cur.more || 0;       // past what one event lists (agent_api.MOST_CARDS): counted, and one click away
   const all = paths.filter(p => !bigs.has(p)), shown = row._all ? all : all.slice(0, 6), key = sets.map(f => f.path + f.files.length).concat(shown).join("|") + "#" + [...bigs].join("|");
   row.hidden = !shown.length && !sets.length;
   if (row.dataset.k === key) return;
@@ -663,20 +718,11 @@ function pvTurnCards(cur, foot, turn) {
   // In a chat with its own folder, every file is in that folder, and a file you attached is a copy of yours there:
   // the card says so, so "I fixed Budget.xlsx" is not read as a change to your own file. Download gets it back.
   const own = !!cur.view?.scratch, att = pvAttached(cur);
-  row.innerHTML = sets.map(pvSetCard).join("") + shown.map(p => { const ty = pvType(p), thumb = PV_THUMB_RX.test(p), img = /\.(png|jpe?g|gif|webp|svg)$/i.test(p), nm = p.split("/").pop(), app = pvOfficeApp(p);
-    const also = alts.get(p) || [], exts = [ty.ext, ...also.map(pvExt)].filter(Boolean);
-    const where = own ? (att.has(p) || att.has(nm) ? T("file.copy_in_this_chat") : T("file.in_this_chat")) : "";
-    return `<span class="pvwrap${app ? " office" : ""}"><button class="pvcard" data-pv="${esc(p)}" title="${esc(p)}"><span class="pvth${thumb ? " wait" : ""}"${app ? ` data-app="${app}"` : ""}>${img ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}">` : app ? `<span class="pvi">${pvOfficeLogo(app, 30)}</span>` : `<span class="pvi ${ty.ext && /^html?$/.test(ty.ext) ? "html" : ""}">${pvIcon(ty.ext)}</span>`}</span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b><small>${esc(ty.label)}${exts.length ? " · " + exts.map(x => "." + esc(x)).join(" and ") : ""}</small>${where ? `<small class="pvwhere">${esc(where)}</small>` : ""}</span></button><button class="iconbtn pvdl" data-pvdl="${esc(p)}" aria-label="${esc(T("file.download_named", {name: ltr(nm)}))}" data-tip="${T("file.download")}" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn pvshow" data-pvshow="${esc(p)}" aria-label="${esc(T("file.show_named", {name: ltr(nm)}))}" data-tip="${T("file.show_in_folder")}" data-tip-pos="above">${ICON.dir}</button>${also.map(a => `<button class="pvalt" data-pvdl="${esc(a)}" aria-label="Download ${esc(a.split("/").pop())}" data-tip="Download the ${esc(pvExt(a).toUpperCase())}" data-tip-pos="above">${esc(pvExt(a).toUpperCase())}</button>`).join("")}${app ? `<button type="button" class="pvnative" data-pvnative="${esc(p)}" aria-label="${esc(T("file.open_named_in", {name: ltr(nm), app: ltr(app)}))}">${pvOfficeLogo(app, 16)}<span>${T("file.open_in", {app: ltr(app)})}</span></button>` : ""}</span>`; }).join("")
-    + (all.length > shown.length ? `<button type="button" class="linkbtn pvmore">${esc(T("file.show_more", {n: all.length - shown.length}))}</button>` : "");
-  $(".pvmore", row)?.addEventListener("click", () => { row._all = true; row._redraw(); });
+  row.innerHTML = sets.map(pvSetCard).join("") + shown.map(p => pvFileCard(root, p, alts.get(p) || [], own ? (att.has(p) || att.has(p.split("/").pop()) ? T("file.copy_in_this_chat") : T("file.in_this_chat")) : "")).join("")
+    + (all.length > shown.length ? `<button type="button" class="linkbtn pvmore">${esc(T("file.show_more", {n: all.length - shown.length + rest}))}</button>` : rest ? `<button type="button" class="linkbtn pvmore" data-pvshow="">${esc(T("file.more_in_folder", {n: rest}))}</button>` : "");
+  $(".pvmore:not([data-pvshow])", row)?.addEventListener("click", () => { row._all = true; row._redraw(); });
   $$("[data-pvset]", row).forEach((b, i) => b.onclick = e => { e.stopPropagation(); pvDownload(root, sets[i].path, "", sets[i]); });
-  $$(".pvcard", row).forEach(b => {
-    // opening is delegated (the click listener below), so a card whose handlers were lost in a rebuild still opens
-    if (PV_THUMB_RX.test(b.dataset.pv)) pvThumb(root, b.dataset.pv, $(".pvth", b));
-  });
-  $$("[data-pvdl]", row).forEach(b => b.onclick = e => { e.stopPropagation(); pvDownload(root, b.dataset.pvdl); });
-  $$("[data-pvshow]", row).forEach(b => b.onclick = e => { e.stopPropagation(); post("/api/fs/reveal", {root, path: b.dataset.pvshow}).catch(err => toast(err.message || "Could not open the folder.")); });
-  $$("[data-pvnative]", row).forEach(b => b.onclick = e => { e.stopPropagation(); pvOpenInOffice(root, b.dataset.pvnative, b); });
+  pvCardButtons(row, root);
   pvOfficeNote(row, [...new Set(shown.map(pvOfficeApp).filter(Boolean))], () => { row.dataset.k = ""; row._redraw(); });
 }
 // A picture the turn made, shown large in the reply when the person asked to see it ("show me the chart here") or when
