@@ -232,6 +232,7 @@ def _chart_info(gf, slide_part) -> dict:
                 cp = {int(p.get("idx", i)): (p.findtext("c:v", namespaces=NS) or "")
                       for i, p in enumerate(ser.findall("c:cat//c:pt", NS))}
                 cats = [cp[i] for i in sorted(cp)]
+            lab = ser.find("c:dLbls/c:numFmt", NS) if ser.find("c:dLbls", NS) is not None else pt.find("c:dLbls/c:numFmt", NS)
             for key in ("c:val", "c:yVal", "c:bubbleSize"):
                 v = ser.find(key, NS)
                 if v is None:
@@ -242,7 +243,7 @@ def _chart_info(gf, slide_part) -> dict:
                        for i, p in enumerate(v.findall(".//c:pt", NS)) if _isnum(p.findtext("c:v", namespaces=NS))}
                 cnt = v.find(".//c:ptCount", NS)
                 series.append({"name": name, "field": key[2:], "ref": ref.text if ref is not None else None,
-                               "literal": lit, "values": [pts[i] for i in sorted(pts)],
+                               "literal": lit, "label_format": lab.get("formatCode") if lab is not None else None, "values": [pts[i] for i in sorted(pts)],
                                "points": pts,                  # by c:pt idx: a blank point is absent, not shifted
                                "count": int(cnt.get("val")) if cnt is not None else None})
     ext = x.find(".//c:externalData", NS)

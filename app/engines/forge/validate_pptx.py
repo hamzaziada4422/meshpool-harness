@@ -1369,6 +1369,19 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                     for lab, g in rates[:3]) + ". Count the years between the columns, or take the label off.", slide=n,
                     measured=len(rates), limit=0, fix_scope="renderer"))
 
+            from .page_faults import needless_decimals
+            idle = [q for c in s["charts"] for q in needless_decimals(c)]
+            if idle:
+                failures.append(F("P14", "needless_decimals", f"Slide {n}: the chart labels print a decimal on whole numbers "
+                                  f"({', '.join(idle[:3])}). Print them whole.", slide=n, measured=len(idle), limit=0, fix_scope="renderer"))
+
+        from .page_faults import false_time_scale
+        late = false_time_scale(s)
+        if late:
+            failures.append(F("P14", "time_scale", f"Slide {n}: the time line is not to scale: {'; '.join(repr(d) for d, _ in late[:3])} "
+                              "stand where another date belongs. Set each mark at its date.", slide=n, measured=round(late[0][1], 3),
+                              limit=0, fix_scope="renderer"))
+
         # ---------------- P20 aligned feet: blocks side by side share their top and bottom edges (house style).
         # A panel that stops short of the table or chart beside it leaves a block of white under it.
         un = _unaligned_feet(s, n)

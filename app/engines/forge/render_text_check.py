@@ -38,8 +38,14 @@ def _chars(page):
     return out, txt
 
 
+def _size(sh) -> float:
+    """The largest type set in a box, in points (0 when it is all inherited)."""
+    return max([r.font.size.pt for p in sh.text_frame.paragraphs for r in p.runs if r.font.size] or [0])
+
+
 def broken_words(prs, pdf) -> list[tuple[int, str]]:
-    """[(slide, word)]: each long word of the slides (boxes and table cells) that the drawn page breaks in two."""
+    """[(slide, word)]: each long word of the slides (boxes and table cells) that the drawn page breaks in two, and each
+    hyphenated word or range of a cover or section title that ends a line on its hyphen ("plant- / based", "2026- / 28")."""
     import pypdfium2 as pdfium
     from meshpool_harness import pdfium_lock as PL
     out = []
@@ -54,6 +60,8 @@ def broken_words(prs, pdf) -> list[tuple[int, str]]:
                     frames = [sh.text_frame] if sh.has_text_frame else [c.text_frame for r in sh.table.rows for c in r.cells] \
                         if getattr(sh, "has_table", False) and sh.has_table else []
                     words |= {w for tf in frames for w in re.findall(r"[^\W\d_]{5,}", tf.text)}
+                large = {w for sh in sl.shapes if sh.has_text_frame and _size(sh) >= 28
+                         for w in re.findall(r"\w+(?:[-\u2010\u2013]\w+)+", sh.text_frame.text)}
                 page = doc[n - 1]
                 tp = page.get_textpage()
                 txt = tp.get_text_range()
@@ -64,6 +72,12 @@ def broken_words(prs, pdf) -> list[tuple[int, str]]:
                 ends = {(a[-1], b[0]) for a, b in zip(lines, lines[1:])}       # the last word of a line and the first of the next
                 for w in sorted(words - whole):
                     if any(re.sub(r"^\W+", "", a) + re.sub(r"\W+$", "", b) == w for a, b in ends):
+                        out.append((n, w))
+                for w in sorted(large):
+                    bits = [re.escape(b) for b in re.split(r"[-\u2010\u2013]", w)]
+                    dash = r"(?:[-\u2010\u2013]\s*|[\ufffe\x02]\s*)"      # PDFium writes U+FFFE for a hyphen that ends a line
+                    if any(re.search(rf"\b{dash.join(bits[:k])}(?:[\ufffe\x02]\s*|[-\u2010\u2013]\s+){dash.join(bits[k:])}\b", txt)
+                           for k in range(1, len(bits))):
                         out.append((n, w))
         finally:
             doc.close()

@@ -39,6 +39,7 @@ from .density import condense
 from .shape import settle_in_place
 from . import house as HS
 from . import notes as NT
+from .page_faults import whole_series
 from .sourced import cites_of
 from .template import default_template, layout
 from meshpool_harness.core.swallowed import swallowed
@@ -2993,7 +2994,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                         f.fill.solid()                    # navy and grey ones read as random: Daniel, 0.0.19)
                         f.fill.fore_color.theme_color = TC.ACCENT_1
         s.data_labels.show_value = True
-        s.data_labels.number_format = fmt
+        s.data_labels.number_format = re.sub(r"0\.0+", "0", fmt) if whole_series(list(s.values)) else fmt   # 214, beside 3.8
         s.data_labels.number_format_is_linked = False
         s.data_labels.font.size = Pt(T["label"])
         _no_wrap(s.data_labels)
@@ -5025,7 +5026,7 @@ def last_line_inset(title: str, w: float, size: float, f, lines: int) -> float:
         if w - 0.1 * k < 2.5:
             break
         laid = [_lines(title, w - 0.1 * k, size, f, z) for z in (0.93, 0.97, 1.0)]
-        if all(len(ls) <= lines and len(ls[-1].split()) > 1 for ls in laid):
+        if all(len(ls) <= lines and len(ls[-1].split()) > 1 and not any(re.search(r"\w[-\u2010\u2013]$", ln) for ln in ls) for ls in laid):
             return 0.1 * k
     return 0.0
 
