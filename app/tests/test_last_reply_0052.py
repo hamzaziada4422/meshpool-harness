@@ -13,7 +13,7 @@ from meshpool_harness.agent.mcp_stdio import Tool, serve
 def slow(seconds):
     time.sleep(seconds)
     return "done"
-serve("t", {"slow": Tool(slow, "x", {"type": "object", "properties": {"seconds": {"type": "number"}}})})
+serve("t", {"slow": Tool(slow, "x", {"seconds": {"type": "number"}})})
 print("ended", file=sys.stderr)
 """
 
@@ -33,4 +33,4 @@ def test_the_last_reply_is_written_before_the_server_ends():
 
 def test_a_long_job_does_not_hold_up_the_end():
     r, took = _ask(45)
-    assert "ended" in r.stderr and took < 20
+    assert "ended" in r.stderr and not r.stdout and took < 20      # it was running: no reply, and no wait for one
