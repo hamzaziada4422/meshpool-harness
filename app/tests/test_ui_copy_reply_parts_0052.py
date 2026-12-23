@@ -4,6 +4,7 @@ reply that is only a picture put nothing on the clipboard. And a numbered list t
 keeps its numbers. Real app in Chromium, no model. Skipped without Chromium."""
 from __future__ import annotations
 
+import base64
 import re
 
 import pytest
@@ -116,4 +117,18 @@ def test_steps_with_code_and_steps_in_steps_keep_their_numbers(page):
     assert re.findall(r'<ol(?: start="(\d+)")?', got["html"]) == ["5", ""], got["html"]
     got = _from_to(page, "green", "new")
     assert re.findall(r"^\s*(\d+\. \w+)", got["text"], re.M) == ["2. green", "3. blue", "7. Look", "1. new"], got["text"]
+    assert page.errors == [], page.errors
+
+
+def test_notes_in_a_table_and_a_made_picture_with_its_own_buttons(page):
+    """A note's number in a cell, the same note twice, and a picture meshpool made: its Download, Edit and Try again stay behind."""
+    acts = "".join(f'<button type="button" data-pic="{k}"><svg></svg><span>{k}</span></button>' for k in ("download", "edit", "again"))
+    src = "data:image/png;base64," + base64.b64encode(PNG).decode()
+    _drawn(page, '<table><tr><th>Item' + NOTE.format(1) + '</th><th>Sum</th></tr><tr><td>النمو</td><td>5' + NOTE.format(1) + f'</td></tr></table>'
+           f'<p><span class="picbox"><img class="mdimg" alt="fox" src="{src}"><span class="picacts">{acts}</span></span></p><p>Done</p>')
+    page.wait_for_function("() => [...document.querySelectorAll('.msg-ai img')].every(i => i.naturalWidth)")
+    for got in (_copy(page), _all(page)):
+        assert got["text"] == "Item[1]\tSum\nالنمو\t5[1]\n\nfox\n\nDone", got["text"]
+        assert got["tables"] == [[["Item1", "Sum"], ["النمو", "51"]]] and len(got["pictures"]) == 1, got["html"]
+        assert got["controls"] == [] and "download" not in got["html"], got["html"]
     assert page.errors == [], page.errors
