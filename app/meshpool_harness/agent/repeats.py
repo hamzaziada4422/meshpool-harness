@@ -24,6 +24,14 @@ _N_TIMES = re.compile(r"(?i)(?<![\w.])(\d{1,3}|two|three|four|five|six|seven|eig
 _AGAIN = re.compile(r"(?i)\b(?:repeatedly|flaky|over and over|keep (?:on )?(?:trying|checking|running|polling|watching)|"
                     r"until (?:it|they|the)|every \d+\s*(?:s|sec|min|m\b)|in a loop|stress[- ]test)|كل \d+|لحد ما|حتى ي|حتى ت|كرر")
 
+_CHANGES = re.compile(r"(?:^|[_\-.])(?:create|add|new|send|post|put|update|edit|set|write|delete|remove|upload|move|make|"
+                      r"generate|duplicate|copy|rename|book|cancel)(?:$|[_\-.])", re.I)
+
+
+def changes(name: str) -> bool:
+    """A tool whose name says it changes something, whatever else it says: create_page is not a look at a page."""
+    return acts(name) or bool(_CHANGES.search(str(name).split("__", 2)[-1]))
+
 
 def acts(name: str) -> bool:
     """A tool that does something each time it is called with the same words: press_key, scroll, append_row. Not one
