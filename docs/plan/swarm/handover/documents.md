@@ -5,7 +5,7 @@ Session: https://claude.ai/code/session_01Pf4xaPWKHkrJKRX7FEi2Mv, branch `swarm/
 | Item | State | Commit |
 |---|---|---|
 | EXCEL | second run: two findings of the last review left (`open-EXCEL.json`) | |
-| WORD | being fixed | |
+| WORD | second run: two findings of the last review left (`open-WORD.json`) | |
 | STORY | merged | `1830585` |
 | LIBRARY | being fixed | |
 | DOCRULES | waiting: starts when WORD is merged (small) | |
@@ -49,3 +49,4 @@ Session: https://claude.ai/code/session_01Pf4xaPWKHkrJKRX7FEi2Mv, branch `swarm/
   - Tests: before and after have the same text, values and formulas, the file opens in LibreOffice, and the pages are looked at. Also charts, pictures, macros, merged cells, protected sheets, mixed Arabic and English, and a file the person opened meanwhile.
 - 22:55 STORY merged (`1830585`); 486 tests pass on the branch with `swarm/integration` in it. Open points: `done-STORY.json`. STORY2 takes: an Arabic request is never read as a decision, results, an update or a diagnosis (`frame.kind_of` has English words only); "what we sell" makes a company deck a decision (`_DECIDE_VERB`); awareness training for staff is a training deck; a stat worked out with a calc is dropped; the "add this fact id" hint can name the wrong fact; a summary row that loses its bullet leaves an empty band; a small count in the ending asked for ("within 2 minutes") is a fact.
 - 22:55 Comparing decks: at 22:23 an agent's run fetched the app's online slide library into `~/.local/share/meshpool/online-library`, and 12 pages of the 12 reference decks changed by it. The baseline was made without it: set `MH_ONLINE_LIBRARY=0` for both sides of a comparison, and look at one render with it, since people have it.
+- 23:00 WORD: four rounds, and each found another line glued to the one above it (addresses, signatures, questions between bullets). The default is turned around: lines stay as typed, and are joined only when the whole block is plainly wrapped text. A wrong join changes the document, a line end too many only looks loose. The same test decides about a line after a bullet.
