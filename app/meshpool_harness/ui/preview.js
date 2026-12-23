@@ -105,7 +105,7 @@ function pvEnsure() {
   $("#pvMore").onclick = e => {
     if (!PVX.root || (PVX.m?.kind !== "folder" && !PVX.path)) return;
     const root = PVX.root, path = PVX.path;
-    ctxMenu(e, [...(PVX.m?.kind !== "folder" && path ? [{label: "Download", icon: ICON.dl, fn: () => pvDownload(root, path)}] : []),
+    ctxMenu(e, [...(PVX.m?.kind !== "folder" && path ? [{label: "Download", icon: ICON.dl, fn: () => pvDownload(root, path)}, ...sharePageItems(root, path)] : []),
       {label: "Copy path", icon: ICON.copy, fn: () => { try { navigator.clipboard.writeText(root.replace(/[\\/]$/, "") + (path ? "/" + path : "")); toast("Path copied", 2000); } catch (err) { toast("Could not copy the path."); } }},
       {sep: true}, {label: edRevealLabel(), icon: ICON.ext, fn: () => edReveal(root, path)}]);
   };

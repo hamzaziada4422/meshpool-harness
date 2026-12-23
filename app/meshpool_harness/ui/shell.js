@@ -741,10 +741,11 @@ function devPop(e) {
 }
 // What the chat says, as Markdown: copied, or saved as a file.
 function chatMarkdown() {
-  const out = [`# ${S.cur?.view?.title || "Chat"}`];
+  const out = [`# ${S.cur?.view?.title || "Chat"}`]; let last = 0, back = 0;      // back: an answer that was taken back goes when the next one is there
   for (const e of S.cur?.log || []) {
-    if (e.type === "user" && !e.steer && !/^Continue (working|where)/.test(e.text || "")) out.push(`**You**\n\n${e.text}`);
-    else if (e.type === "assistant" && e.text) out.push(`**meshpool**\n\n${stripGoal(e.text)}`);
+    if (e.type === "user" && !e.steer && !/^Continue (working|where)/.test(e.text || "")) { const a = splitAtt(e.text); last = back = 0; out.push(`**You**\n\n${a.text}${a.files.length ? "\n\nAttached: " + a.files.map(baseName).join(", ") : ""}`); }
+    else if (e.type === "assistant" && e.text) { if (back && !e.has_tools) { out.splice(back, 1); back = 0; } if (out.push(`**meshpool**\n\n${stripGoal(e.text)}`) && !e.has_tools) last = out.length - 1; }
+    else if (e.type === "reply_superseded" && e.kind !== "more") back = last;
   }
   return out.join("\n\n---\n\n") + "\n";
 }
@@ -753,6 +754,7 @@ function exportMenu(e) {
   ctxMenu({type: "click", currentTarget: e.currentTarget}, [
     {label: T("shell.copy_markdown"), icon: ICON.copy, fn: () => navigator.clipboard.writeText(chatMarkdown()).then(() => toast("Chat copied"), () => toast("Could not copy. Save it as a file instead."))},
     {label: T("shell.save_file"), icon: ICON.dl, fn: () => { const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(new Blob([chatMarkdown()], {type: "text/markdown"})), download: ((S.cur.view.title || "chat").replace(/[\\/:*?"<>|\x00-\x1f]+/g, "").trim().slice(0, 60) || "chat") + ".md"}); document.body.appendChild(a); a.click(); a.remove(); }},
+    {label: T("share.menu"), icon: ICON.fdoc, fn: () => shareOpen($("#shareBtn"))},
   ]);
 }
 // The branch chip: every header redraw used to run git status on the server. A fresh answer is reused for 15 s, and
