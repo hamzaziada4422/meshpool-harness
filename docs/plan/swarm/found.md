@@ -34,3 +34,9 @@
 - "Revenue in 2023 was 6.8 million" over a report that says 4.2 passed CORRECT's check, because it wants two words in common and did not count the year. Fixed on branch swarm/CORRECT-YEAR, which goes in with CORRECT.
 - Open: a two-part question answered by half passes when both parts are about one document. No item yet.
 - Bug hunt round 1: 19 findings (handover/hunt.md on swarm/cloud-platform). N2, "Try again" sends a mail twice, comes first there.
+
+## From the look session's baseline, 23 December, 21:55 (docs/plan/look/baseline/numbers.md on design/integration)
+
+- With the default model a memo takes 18 calls, a letter 12, a workbook 26, a report 45.
+- Deck engine, no item yet: a growth arrow nobody asked for is drawn on every column chart by year and then flagged as a number without a source (engines/forge/render.py:3145, build.py:136). To RIGHTCHART.
+- Deck engine, no item yet: every fact is listed twice when the person's own message holds them. To JUDGEMENT or a small item after it.
