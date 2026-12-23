@@ -1,13 +1,12 @@
 """The picture a message asked for, whatever the model does with make_image (docs/plan/swarm/bar.md, section 1).
 
-  asked(text)              how many pictures the message plainly asks for; None when it does not say.
   receive(agent, g, msg)   a call with a wrong tool name, wrong or missing arguments, or written as text is made a right
-                           one. A model that was told once that no picture was made and still made none has the call
-                           made for it, from the user's own words.
+                           one. A model that was told once that no picture was made and still says that it is there has
+                           the call made for it, from the user's own words, when they are plain enough to pay for.
   gate(agent, g, final)    the reply that ends the turn: sent back once when no picture (or too few) was made. After
                            that the person gets one true sentence with the next step, in the language they write in.
 
-Both are small hooks in agent/core.py. The sentences are the interface's own (ui/strings, pic.*)."""
+What the message wants and what a reply says is read in agent/picture_ask.py. Both are small hooks in agent/core.py. The sentences are the interface's own (ui/strings, pic.*)."""
 from __future__ import annotations
 
 import ast
@@ -18,65 +17,16 @@ import re
 from pathlib import Path
 
 from meshpool_harness.agent import make_image as MI
+from meshpool_harness.agent import picture_ask as PA
+from meshpool_harness.agent.picture_ask import asked, number  # noqa: F401 - asked: read here by make_image and the tests
 
 _AR = re.compile(r"[\u0621-\u064a]")
-_FILE = re.compile(r"(?i)[^\s\"'`(),:;]+\.(?:png|jpe?g|webp|gif|heic|bmp|tiff?)\b")
 
 
 def own(agent) -> str:
     """The user's own words of this message, without the notes about attachments."""
     said = str((getattr(agent, "_user_said", None) or [""])[-1] or "").split("\u200b")[0]
     return re.sub(r"\[The user (?:attached|sent)[^\]]*\]", " ", said).strip()
-
-
-# ------------------------------------------------------------------------------------------------ how many
-_NUMBERS = {w: i for i, ws in enumerate(
-    (("one", "واحدة", "واحد"), ("two", "اثنين", "اثنتين"), ("three", "ثلاث", "ثلاثة"), ("four", "أربع", "اربع", "أربعة", "اربعة"),
-     ("five", "خمس", "خمسة"), ("six", "ست", "ستة"), ("seven", "سبع", "سبعة"), ("eight", "ثمان", "ثماني", "ثمانية"),
-     ("nine", "تسع", "تسعة"), ("ten", "عشر", "عشرة"), ("eleven",), ("twelve",)), 1) for w in ws}
-_NUM = r"(?P<n>\d{1,4}|" + "|".join(sorted(_NUMBERS, key=len, reverse=True)) + ")"
-_THINGS = (r"(?:pictures?|images?|photos?|photographs?|illustrations?|drawings?|paintings?|logos?|icons?|stickers?|posters?|"
-           r"avatars?|mascots?|wallpapers?|portraits?|cartoons?|sketch(?:es)?|banners?|pics?)\b")
-_KINDS = r"(?:versions?|variations?|variants?|options?|alternatives?|takes)\b"
-_HOW_MANY = re.compile(rf"(?i)(?<![\w.]){_NUM}\s+(?:[a-z'-]+,?\s+){{0,4}}?(?:{_KINDS}|{_THINGS})"
-                       rf"|(?<!\w){_NUM.replace('?P<n>', '?P<ar>')}\s+(?:صور[ةه]?|نسخ[ةه]?|شعار(?:ات|ا|ًا)?|رسومات|رسوم|رسمة|ملصق(?:ات|ا|ًا)?|أيقون(?:ات|ة))(?!\w)"
-                       r"|(?P<two>(?:صورتين|صورتان|نسختين|نسختان|شعارين|رسمتين|ملصقين)(?!\w)|\b(?:a couple of|both) )")
-# More than one, or no telling: then nothing is held back.
-_SEVERAL = re.compile(
-    rf"(?i)\b(?:versions|variations|variants|options|alternatives|several|few|some|multiple|many|different|each|every|both|"
-    r"all|series|set|collection|pair|couple|pack|batch|also|then|pictures|images|photos|photographs|illustrations|drawings|"
-    r"paintings|logos|icons|stickers|posters|avatars|mascots|wallpapers|portraits|cartoons|sketches|banners|pics)\b"
-    r"|(?:^|\s)و?(?:صور|نسخ|عدة|بعض|كل|مختلفة|شعارات|رسومات|ملصقات|أيقونات|مجموعة|ثم|أيضا|أيضًا)(?=\s|$)|\sوصور"
-    rf"|\band (?:an?|another|the) (?:[a-z'-]+ ){{0,3}}?(?:{_THINGS}|{_KINDS})")
-
-
-def number(v) -> int | None:
-    """3, "3", "three", "3 versions", "ثلاث" as a number."""
-    if isinstance(v, bool) or v is None:
-        return None
-    if isinstance(v, (int, float)):
-        return int(v)
-    m = re.search(r"\d+", str(v))
-    return int(m.group()) if m else next((_NUMBERS[w] for w in re.findall(r"\w+", str(v).lower()) if w in _NUMBERS), None)
-
-
-def asked(text: str) -> int | None:
-    """How many pictures the message asks for: a number it gives, 1 for one plain ask, None when it is not clear."""
-    text = str(text or "")[:2000]
-    if MI._AGAIN.match(text.strip()):                      # Try again: what follows is only the description
-        return 1
-    many = [m for m in _HOW_MANY.finditer(text)]
-    if len(many) > 1:
-        return None
-    if many:
-        # "a picture of three paintings" is one picture
-        if re.search(rf"(?i)\b(?:an?|another)\s+(?:[a-z'-]+\s+){{0,3}}?{_THINGS}\s+(?:of|with|showing)\b", text[:many[0].start()]):
-            return 1
-        m = many[0]
-        return 2 if m["two"] else max(number(m["n"] or m["ar"]) or 1, 1)
-    if not MI.asks(text) or _SEVERAL.search(text) or re.search(rf"(?i)(?<!\w){_NUM}(?!\w)", text):    # a number not understood
-        return None
-    return 1
 
 
 def steered(agent) -> bool:
@@ -176,8 +126,8 @@ def tidy_args(agent, raw) -> dict:
     return out
 
 
-def _written(text: str) -> tuple[str, dict] | None:
-    """(the words before it, the arguments) of a call written as text at the end of a reply: make_image(prompt="a fox")."""
+def _written(text: str) -> tuple[str, dict, str] | None:
+    """(the words before it, the arguments, the tool's name) of a call written as text at the end of a reply: make_image(prompt="a fox")."""
     s = str(text or "").strip()
     m = re.search(rf"(?is)(?:^|\n)[ \t]*(?:```\w*\s*\n?|`)?(?:print\()?({_NAME})\s*\((.*)\)\s*;?\s*`{{0,3}}\s*$", s)
     if not m:
@@ -185,7 +135,7 @@ def _written(text: str) -> tuple[str, dict] | None:
     before, inner = s[:m.start()].strip(), m.group(2).strip()
     try:
         got = json.loads(inner, strict=False) if inner else {}
-        return before, got if isinstance(got, dict) else {"prompt": got}
+        return before, got if isinstance(got, dict) else {"prompt": got}, m.group(1)
     except ValueError:
         pass
     try:
@@ -194,9 +144,16 @@ def _written(text: str) -> tuple[str, dict] | None:
         if node.args:
             first = ast.literal_eval(node.args[0])
             args = {**first, **args} if isinstance(first, dict) else {"prompt": first, **args}
-        return before, args
+        return before, args, m.group(1)
     except (ValueError, SyntaxError, AttributeError, TypeError, MemoryError, RecursionError):
         return None
+
+
+def _meant(agent, g: dict, c: dict, name: str) -> bool:
+    """A call written as text is one the model meant to make, not an example in an answer about code. Other names than
+    the tool's own are only taken when the user asked for a picture."""
+    want = _want(agent, g, c)
+    return want["sure"] or name == MI.NAME and (bool(want["kind"]) or not PA._HOLD.search(own(agent)))
 
 
 def _put(msg: dict, args: dict, words: str = "") -> bool:
@@ -251,11 +208,11 @@ def _receive(agent, g: dict, msg: dict) -> bool:
         return False
     text = str(msg.get("content") or "")
     got = _written(text) if finish != "length" else None
-    if got:
-        return _put(msg, tidy_args(agent, got[1]), got[0])
     c = MI._count(agent)
+    if got and _meant(agent, g, c, got[2]):
+        return _put(msg, tidy_args(agent, got[1]), got[0])
     due = _due(agent, g, c, text) if (c.get("nudged") or not text.strip()) and not c.get("made_for_it") else ""
-    args = _own_call(agent, c, due)
+    args = _own_call(agent, g, c, due, text)
     if args:                                               # told once, or no words at all: the app makes the call
         c["made_for_it"] = True
         return _put(msg, args)
@@ -265,70 +222,111 @@ def _receive(agent, g: dict, msg: dict) -> bool:
 
 
 # ------------------------------------------------------------------------------------------------ is it done
-_CLAIMS = re.compile(r"(?i)\bhere(?:'s|’s| is| are| you go| you are| it is| they are)\b|\bas (?:you )?(?:asked|requested)\b|\b(?:done|finished|enjoy)\b|\b(?:changed|turned|drew|drawn|painted|edited|"
-                     r"designed|recolou?red)\b|تفضل|إليك|اليك|هذه|هاهي|ها هي|(?:^|\s)(?:تم|لقد|أنشأت|انشأت|رسمت|صممت|عدلت|عدّلت|غيرت|غيّرت|"
-                     r"جاهزة|جاهز)(?=[\s.!،]|$)")
-_FAILED = re.compile(r"(?i)\b(?:sorry|won['’]t|can['’]t|couldn['’]t|not able|(?:was|were|is|are|has|have|did|do|does) not|(?:was|were|did|do|does)n['’]t|"
-                     r"no picture|no image|declined|nothing was)\b|لا (?:أستطيع|استطيع|يمكن|أقدر|توجد|يوجد)|لم |تعذر|تعذّر|فشل|للأسف|عذر|آسف|غير متاح")
-_HAS_AR_NOUN = re.compile(r"صور[ةه]|شعار|لوجو|لوغو|ملصق|بوستر|أيقون|ايقون")
 _PICTURE_LIKE = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".pdf", ".html", ".pptx", ".docx")
 
 
-def _claims(final: str) -> bool:
-    from meshpool_harness.agent.core import claims_done
-    return not _fails(final) and (claims_done(final) or bool(_CLAIMS.search(final)))
-
-
-def _fails(final: str) -> bool:
-    from meshpool_harness.agent.core import _SAYS_FAILED
-    return bool(_FAILED.search(final) or _SAYS_FAILED.search(final))
-
-
-def _to_change(agent, words: str) -> str:
-    """The one picture this message is about: attached to it, or a file of the folder it names. "" for none or several."""
+def _attached(agent) -> list[str]:
+    """The pictures that came with this message."""
     said = str((getattr(agent, "_user_said", None) or [""])[-1] or "")
-    att = [p for p in re.findall(r"saved at: (.+?)(?:\]|\. It(?:s| is)\b)", said) if _FILE.fullmatch(Path(p).name.replace(" ", "_"))]
-    named = [p for p in _FILE.findall(words) if (Path(agent.ws.root) / p).is_file()]
-    found = list(dict.fromkeys(att or named))
-    return found[0] if len(found) == 1 else ""
+    att = [p for p in re.findall(r"saved at: (.+?)(?:\]|\. It(?:s| is)\b)", said) if PA._FILE.fullmatch(Path(p).name.replace(" ", "_"))]
+    return list(dict.fromkeys(att))
 
 
-def _for_sure(agent, words: str) -> bool:
-    """The message asks for a picture and for nothing that is only called drawing ("draw me up a contract")."""
-    return MI.asks(words, code=getattr(agent, "profile", "") == "code") and \
-        bool(re.search(MI._NOUN, words, re.I) or MI._SUBJECT.search(words) or _HAS_AR_NOUN.search(words))
+def _made_before(agent, g: dict) -> list[Path]:
+    """The pictures of the message right before this one. A message that only asked for a change to them is passed over:
+    "make it blue", which did nothing, and then "make it blue" again are about the same picture."""
+    messages = getattr(agent, "messages", None) or []
+    root, found = Path(agent.ws.root), []
+    for m in reversed(messages[:g.get("msg0", len(messages))]):
+        text = m.get("content") if isinstance(m.get("content"), str) else ""
+        if m.get("role") == "tool":
+            found = [root / n for n in re.findall(r"(?m)^Saved (.+?) \(\d+x\d+\)$", text)] + found
+        elif m.get("role") == "user" and not text.startswith("[meshpool]"):
+            if found:
+                return [p for p in found if p.is_file()]
+            words = re.sub(r"\[The user (?:attached|sent)[^\]]*\]", " ", text.split("\u200b")[0])
+            if PA.intent(words, False, True)[0] != "change":
+                return []
+    return []
+
+
+def _agreed_to(agent, g: dict) -> str:
+    """The picture that a plain "yes" is about, when the message before it asked for one but not yet ("tell me the price
+    first"): its words up to that. "" when there is none, or it was made."""
+    messages = getattr(agent, "messages", None) or []
+    for m in reversed(messages[:g.get("msg0", len(messages))]):
+        text = m.get("content") if isinstance(m.get("content"), str) else ""
+        if any((tc.get("function") or {}).get("name") == MI.NAME for tc in m.get("tool_calls") or []):
+            return ""
+        if m.get("role") == "user" and not text.startswith("[meshpool]"):
+            words = PA.before_hold(text.split("\u200b")[0])
+            return words if PA.intent(words, False) == ("new", True) else ""
+    return ""
+
+
+def _want(agent, g: dict, c: dict) -> dict:
+    """What the user's words want of make_image: {"kind", "sure", "image"}. image: the one picture to change, "" when
+    there is none or the words do not say which."""
+    if "want" not in c:
+        words = own(agent)
+        named = [p for p in dict.fromkeys(PA._FILE.findall(words)) if (Path(agent.ws.root) / p).is_file()]
+        now = _attached(agent) or named
+        before = [] if now else _made_before(agent, g)
+        kind, sure = PA.intent(words, bool(now), bool(before), getattr(agent, "profile", "") == "code")
+        if not kind and PA.YES.fullmatch(words) and (earlier := _agreed_to(agent, g)):
+            kind, sure, words = "new", getattr(agent, "profile", "") != "code", earlier
+        meant = now or [str(p) for p in before]
+        out = {"kind": kind, "sure": sure and len(words) <= 1500, "image": "", "prompt": words}
+        if kind == "change":
+            out["image"] = meant[0] if len(meant) == 1 else ""
+            out["sure"] = out["sure"] and bool(out["image"])
+        elif kind == "new" and now and PA.about_attached(words):         # "make a cartoon of this photo"
+            out["image"] = now[0]
+            out["sure"] = out["sure"] and len(now) == 1
+        elif kind == "new" and before and PA._ANOTHER.fullmatch(words):  # "another one": of the last picture
+            last = (getattr(agent, "_made_pictures", None) or {}).get(str(before[-1].resolve())) or {}
+            out["prompt"] = last.get("prompt") or ""
+            out["sure"] = out["sure"] and bool(out["prompt"]) and not last.get("from")
+        c["want"] = out
+    return c["want"]
 
 
 def _due(agent, g: dict, c: dict, final: str) -> str:
     """What this message still needs from make_image, when its last reply is `final`: "new", "rest", "change" or ""."""
-    from meshpool_harness.agent.core import READ_ONLY, _recent_files
+    from meshpool_harness.agent.core import READ_ONLY, _announces_action, _recent_files
     if agent.plan or getattr(agent, "_is_grader", False) or getattr(agent, "_delegate_depth", 0) or c.get("no") or c.get("why") \
             or getattr(agent, "goal_active", False) or getattr(agent, "reports_to_agent", False) or not agent._turn_ask_is_own(g):
         return ""
-    if _fails(final) or "```" in final or "<svg" in final or \
-            final.rstrip(" *_)\"'\n").endswith(("?", "؟")) and not _claims(final):
+    there = PA.says_there(final)
+    if PA.fails(final) or "```" in final or "<svg" in final or final.rstrip(" *_)\"'\n").endswith(("?", "؟")) and not there:
         return ""
     if c["made"]:
         return "rest" if c["asked"] and c["made"] < min(c["asked"], MI.MOST) else ""
-    words = own(agent)
-    if _for_sure(agent, words) and (len(final) <= 600 or _claims(final)):    # drawn with code instead: an answer too
+    want = _want(agent, g, c)
+    there = there or not final.strip() or _announces_action(final)       # nothing at all, or "I will now make it"
+    if want["kind"] == "new" and (there or want["sure"] and len(final) <= 600):      # drawn with code instead: an answer too
         return "" if _recent_files(agent.root, g.get("t0", 0), _PICTURE_LIKE) else "new"
-    if getattr(agent, "profile", "") != "code" and not words.endswith(("?", "؟")) and _claims(final) and _to_change(agent, words) \
-            and agent._turn_tools(g) <= set(READ_ONLY):
+    if want["kind"] == "change" and not want["sure"] and "\n" in final.strip():      # "Here is a shorter one", and then the text
+        return ""
+    if want["kind"] == "change" and there and agent._turn_tools(g) <= set(READ_ONLY):
         return "change"
     return ""
 
 
-def _own_call(agent, c: dict, due: str) -> dict:
-    """The call as the user's own words make it, or {}."""
-    words = own(agent)
+def _own_call(agent, g: dict, c: dict, due: str, final: str) -> dict:
+    """The call as the user's own words make it, or {}. It costs money, so only for words that plainly ask for it and a
+    reply that says it is done (or says nothing)."""
+    from meshpool_harness.agent.core import _announces_action
     if due == "rest":                                      # more of the same; which others were meant is not guessed
         return {**c["last"], "n": min(c["asked"], MI.MOST) - c["made"]} if len(c["prompts"]) == 1 else {}
-    if not due or len(words) > 1500:
+    if not due or final.strip() and not PA.says_there(final) and not _announces_action(final):
         return {}
-    out = {"prompt": words}
-    if due == "change":
-        out["image"] = _to_change(agent, words)
+    want = _want(agent, g, c)
+    if not want["sure"]:
+        return {}
+    out = {"prompt": want["prompt"]}
+    if want["image"]:
+        out["image"] = want["image"]
     elif c["asked"]:
         out["n"] = min(c["asked"], MI.MOST)
     return out
@@ -337,11 +335,15 @@ def _own_call(agent, c: dict, due: str) -> dict:
 _NUDGE = {
     "new": "[meshpool] The user asked for a picture and none was made in this turn. Call make_image now. If you cannot, say so "
            "plainly in one sentence. Do not say that a picture is there.",
-    "change": "[meshpool] No picture was changed in this turn. If the user asked for a change to the picture, call make_image now "
-              "with its path in `image`. If not, answer them without saying that you changed anything.",
+    "change": "[meshpool] Nothing was changed in this turn. If the user asked for a change to a picture, call make_image now with its "
+              "path in `image`. If they asked for something else, do that, or answer without saying that it is done.",
+    "say": "[meshpool] No picture was made or changed in this turn, and your reply reads as if one was. Answer what the user asked, and do "
+           "not say that a picture is there unless make_image made it.",
     "rest": "[meshpool] The user asked for {asked} pictures and {made} made. Call make_image now for the other {left}.",
     "why": "[meshpool] No picture was made: the make_image call failed (see its error above). Put the call right if you can, or "
-           "tell the user plainly what went wrong. Do not say that a picture is there."}
+           "tell the user plainly what went wrong. Do not say that a picture is there.",
+    "count": "[meshpool] Your reply says there are {asked} pictures, and {made} made. If the user asked for more, call make_image now for "
+             "the others. If not, say how many there are."}
 
 
 def gate(agent, g: dict, final: str, tools_off: bool) -> tuple[str, str]:
@@ -360,49 +362,50 @@ def _gate(agent, g: dict, final: str, tools_off: bool) -> tuple[str, str]:
     c = MI._count(agent)
     offered = MI.NAME in agent._tool_names()
     due = _due(agent, g, c, final) if offered else ""
-    wrong = bool(c.get("why")) and not c["made"] and _claims(final)
+    wrong = bool(c.get("why")) and not c["made"] and PA.says_there(final)
     if (due or wrong) and not c.get("nudged") and not tools_off and not getattr(agent, "_pace_wrapped", False):
         c["nudged"] = True
         left = (c["asked"] or 0) - c["made"]
-        agent.messages.append({"role": "user", "content": _NUDGE[due or "why"].format(
+        how = "say" if due == "new" and not _want(agent, g, c)["sure"] else due or "why"      # "tell me the price first": not told to make it
+        agent.messages.append({"role": "user", "content": _NUDGE[how].format(
             asked=c["asked"], made=f"{c['made']} {'is' if c['made'] == 1 else 'are'}", left=left)})
         if len(final.strip()) <= 280:                      # it says what is not true: not kept as a draft either
             agent.emit({"type": "review_round", "malformed": True})
         return "again", final
     if c["made"]:
-        n = _said_count(final)
-        short = bool(c["asked"]) and c["made"] < c["asked"] and not _fails(final) and not re.search(rf"\b{c['made']}\b", final)
+        n = PA.said_count(final)
+        if n and n > c["made"] and c["asked"] is None and not tools_off:   # "Here are all three", and there is one
+            if not c.get("nudged") and not c.get("no") and not getattr(agent, "_pace_wrapped", False):
+                c["nudged"] = True
+                agent.messages.append({"role": "user", "content": _NUDGE["count"].format(
+                    asked=n, made=f"{c['made']} {'was' if c['made'] == 1 else 'were'}")})
+                if len(final.strip()) <= 280:
+                    agent.emit({"type": "review_round", "malformed": True})
+                return "again", final
+            return _end(agent, final, say(agent, "pic.part", numn=c["made"], numm=n))
+        short = bool(c["asked"]) and c["made"] < c["asked"] and not PA.fails(final) and not re.search(rf"\b{c['made']}\b", final)
         from meshpool_harness.agent.core import _announces_action
         if short:
             return _end(agent, final, say(agent, "pic.part", numn=c["made"], numm=c["asked"]))
         if n and n != c["made"] or _announces_action(final):      # "I will now make it", when it is there
             return _end(agent, final, _shown(agent, c))
         return "", final
-    if not offered and agent._net_off() and _for_sure(agent, own(agent)) and _claims(final) and \
+    if not offered and agent._net_off() and _want(agent, g, c)["kind"] == "new" and PA.says_there(final) and \
             not _recent_files(agent.root, g.get("t0", 0), _PICTURE_LIKE):
         return _end(agent, final, say(agent, "pic.no_internet"))
-    if c.get("no") and _claims(final):
+    if c.get("no") and PA.says_there(final):
         return _end(agent, final, say(agent, "pic.no_agreed"))
     if wrong:
         key, kw = c["why"]
         return _end(agent, final, say(agent, key, **kw))
-    if due and (c.get("nudged") or _claims(final)):
-        return _end(agent, final, say(agent, "pic.no_change" if due == "change" else "pic.none"))
+    if due and (c.get("nudged") or PA.says_there(final)):
+        return _end(agent, final, say(agent, "pic.no_change" if due == "change" else "pic.none"), keep=not PA.says_there(final))
     return "", final
 
 
-def _said_count(final: str) -> int | None:
-    """How many pictures the reply says there are, when it is more than one."""
-    if re.search(r"(?i)\b(?:in all|total|altogether|so far|earlier)\b", final):
-        return None
-    m = _HOW_MANY.search(final)
-    n = 2 if m and m["two"] else number(m["n"] or m["ar"]) if m else None
-    return n if n and n > 1 else None
-
-
-def _end(agent, final: str, sentence: str) -> tuple[str, str]:
-    """The true sentence in place of a short wrong reply, or after a long one, which has more in it than the picture."""
-    if len(final.strip()) <= 280:
+def _end(agent, final: str, sentence: str, keep: bool = False) -> tuple[str, str]:
+    """The true sentence in place of a short wrong reply, or after a long one, which has more in it than the picture (keep: a reply that says nothing wrong)."""
+    if not final.strip() or len(final.strip()) <= 280 and not keep:
         agent.emit({"type": "review_round", "malformed": True})          # the page takes the wrong reply away
         text = shown = sentence
     else:

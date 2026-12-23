@@ -449,14 +449,15 @@ def _count(agent) -> dict:
     """The pictures of this message so far; starts again with each message. asked: how many it plainly asks for, or None
     (`several`: it wants more than one, or does not say). agreed: how many may be made with no question. sent: what was made
     for which request."""
+    from meshpool_harness.agent import picture_ask as PA
     from meshpool_harness.agent import picture_turn as PT
     c = agent.__dict__.setdefault("_pictures", {})
     if c.get("turn") != getattr(agent, "_turn_no", 0):
         c.clear()
         words = PT.own(agent)
-        n = PT.asked(words)
+        n = PA.asked(words)
         c.update(turn=getattr(agent, "_turn_no", 0), made=0, asked=n, agreed=min(n or FREE, FREE), sent={}, prompts=set(),
-                 several=bool(PT._SEVERAL.search(words)))
+                 several=bool(PA.SEVERAL.search(words)))
     if c["asked"] and PT.steered(agent):
         c.update(asked=None, several=True, agreed=max(c["agreed"], FREE))
     return c
