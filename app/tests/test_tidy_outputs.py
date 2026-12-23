@@ -157,6 +157,14 @@ def test_one_file_for_each_region_from_one_script_stays(tmp_path):
     assert got == {"split.py", "deck.py"} and not got & files
 
 
+def test_a_turn_that_unpacked_thousands_of_files_moves_none(tmp_path, monkeypatch):
+    monkeypatch.setattr(WS, "TOO_MANY", 3)
+    before = TD.snapshot(tmp_path)
+    for n in ("a.py", "Deck.pptx", "b.txt", "c.txt"):
+        _touch(tmp_path, n, b"Deck.pptx")
+    assert _moved(tmp_path, before, ["x"], _ran("a.py", reply="Done.")) == set()
+
+
 def test_before_a_reply_nothing_moves(tmp_path):
     """The turn was stopped: "continue" goes on from these files."""
     before = TD.snapshot(tmp_path)

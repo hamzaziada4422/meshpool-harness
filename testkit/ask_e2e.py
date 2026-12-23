@@ -77,6 +77,8 @@ ASKS = [
     ("Build me a simple calculator app", [sh("echo '<script src=app.js></script>' > index.html; echo 'x=1' > app.js; echo 'b{}' > style.css")], {"index.html", "app.js", "style.css"}),
     ("Create a calendar invite for Monday 3pm", [sh("printf 'BEGIN:VCALENDAR\\nEND:VCALENDAR\\n' > invite.ics")], {"invite.ics"}),
     ("Write a python script that renames my photos", [sh("echo 'print(1)' > rename.py")], {"rename.py"}),
+    ("اعمل لي صفحة لمخبزي", [sh("mkdir -p site && cd site && echo '<img src=logo.svg><script src=app.js></script>' > index.html; echo 'x=1' > app.js; echo '<svg/>' > logo.svg")], {"site/index.html", "site/app.js", "site/logo.svg"}),
+    ("Make a budget workbook and a copy I can read on my phone", [sh("printf 'import openpyxl\\nopenpyxl.Workbook().save(\"Budget.xlsx\")\\nopen(\"Budget.pdf\",\"w\").write(\"%%PDF-1.4 x\")\\n' > build.py; python3 build.py")], {"Budget.xlsx", "Budget.pdf"}),
 ]
 bad = 0
 try:

@@ -56,14 +56,21 @@ def loaded_by(page: str, root: Path) -> list[str]:
     return out
 
 
-def _new_folder(path: str, before) -> str:
-    """The outermost folder of this path that held no file before the turn, or ""."""
-    parts = path.split("/")[:-1]
-    for i in range(1, len(parts) + 1):
-        d = "/".join(parts[:i])
-        if not any(b.startswith(d + "/") for b in before):
-            return d
-    return ""
+def folders(paths) -> set[str]:
+    """Every folder these files are in, at any depth."""
+    out: set[str] = set()
+    for p in paths:
+        d = p.replace("\\", "/").rpartition("/")[0]
+        while d and d not in out:
+            out.add(d)
+            d = d.rpartition("/")[0]
+    return out
+
+
+def new_folder(path: str, held: set[str]) -> str:
+    """The outermost folder of this path that held no file before the turn (`held`: the ones that did), or ""."""
+    parts = path.replace("\\", "/").split("/")[:-1]
+    return next((d for i in range(1, len(parts) + 1) if (d := "/".join(parts[:i])) not in held), "")
 
 
 def _main(files: list[str]) -> str:
@@ -105,8 +112,9 @@ def grouped(rows: list[dict], before, root) -> list[dict]:
     where: dict[str, dict] = {}                              # the first file of a group -> its row
     if before is not None:
         dirs: dict[str, list[str]] = {}
+        held = folders(before)
         for p in left:
-            d = _new_folder(p, before)
+            d = new_folder(p, held)
             if d and "meshpool outputs" not in d.lower():
                 dirs.setdefault(d, []).append(p)
         for d, files in dirs.items():

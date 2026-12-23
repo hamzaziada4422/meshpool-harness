@@ -15,6 +15,9 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from meshpool_harness.core.filecards import folders, new_folder
+
+TOO_MANY = 2000                 # a turn that made more files than this unpacked or converted something: nothing is moved
 HEAP = 6                        # this many helper scripts in one turn is a search for the answer, not a handful of steps
 
 SCRIPT = {".py", ".sh", ".bash", ".zsh", ".ps1", ".bat", ".cmd", ".js", ".mjs", ".cjs", ".ts", ".vbs", ".bas", ".r",
@@ -165,21 +168,11 @@ class _Look:
             self.text(user)))
 
 
-def _new_folder(rel: str, before: set[str]) -> str:
-    """The outermost folder of this file that held nothing before the turn, or ""."""
-    parts = rel.replace("\\", "/").split("/")[:-1]
-    for i in range(1, len(parts) + 1):
-        d = "/".join(parts[:i]) + "/"
-        if not any(b.replace("\\", "/").startswith(d) for b in before):
-            return d
-    return ""
-
-
 def scratch(root, before: set[str], new: list[str], steps: Steps | None, asked: set[str], names: set[str]) -> set[str]:
     """Which of these new files (relative paths) the app knows are working material (see the module note). `asked` and
     `names`: the file types and names the request itself spells out, kept whatever else is true."""
     own = {r for r in new if _ENGINE.search(r)}
-    if steps is None or not steps.reply.strip():           # no reply yet: the next message may go on from these files
+    if steps is None or not steps.reply.strip() or len(new) > TOO_MANY:   # no reply yet: the next message may go on from these files
         return own
     look = _Look(Path(root), new, steps)
     ext = {r: Path(r).suffix.lower() for r in new}
@@ -210,7 +203,8 @@ def scratch(root, before: set[str], new: list[str], steps: Steps | None, asked: 
 
 def _settle(look: _Look, before: set[str], new: list[str], out: set[str]) -> set[str]:
     """Without the files a kept one uses, and without part of a new folder: it goes as a whole or not at all."""
-    folder = {r: _new_folder(r, before) for r in new}
+    had = folders(before)
+    folder = {r: new_folder(r, had) for r in new}
     while out:
         kept = [r for r in new if r not in out]
         stay = {r for r in out if any(look.uses(k, r) for k in kept)}
