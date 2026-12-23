@@ -45,6 +45,7 @@ class ImageApi:
 
     def __init__(self):
         self.models, self.refuse, self.most = [CHAT_MODEL, "gpt-image-2"], None, 10
+        self.no_list = 0                     # the status /models answers instead of the list
         self.calls: list[dict] = []
         api = self
 
@@ -61,6 +62,8 @@ class ImageApi:
                 self.wfile.write(b)
 
             def do_GET(self):
+                if api.no_list:
+                    return self._out(api.no_list, {"error": {"message": "no"}})
                 self._out(200, {"data": [{"id": m, "object": "model"} for m in api.models]})
 
             def do_POST(self):
@@ -295,6 +298,16 @@ def test_an_image_model_added_since_is_found_at_once(turn):
     assert "account has no image model" in turn.run("Make me a picture of a fox", {"prompt": "a fox"}).result
     turn.api.models = [CHAT_MODEL, "gpt-image-2"]
     assert turn.run("Make me a picture of a fox", {"prompt": "a fox"}).pictures
+
+
+@pytest.mark.parametrize("status, says", [(503, "did not answer"), (401, "refused the key")])
+def test_a_model_list_that_cannot_be_read_is_not_called_a_missing_model(turn, status, says):
+    turn.api.no_list = status
+    turn.run("A picture of a fox", {"prompt": "a fox"})
+    assert says in turn.result and "no image model" not in turn.result, turn.result
+    assert not PLUMBING.search(turn.result) and turn.pictures == [] and not turn.api.images, turn.result
+    turn.api.no_list = 0
+    assert turn.run("A picture of a fox", {"prompt": "a fox"}).pictures
 
 
 @pytest.mark.parametrize("refuse, says", [
