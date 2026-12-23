@@ -154,6 +154,13 @@ def load(kind: str) -> str:
             "grade:\n\n" + "\n\n".join(parts))
 
 
+def learned(kind: str) -> str:
+    """Only what this user's own comments and reviews taught, without the shipped masterclass: for a deck that is not about
+    business."""
+    got = lessons_block(kind)
+    return "# Lessons learned from your reviews and comments\n" + got if got else ""
+
+
 LEARN = """You keep the review team's masterclass up to date. Below are the masterclass and lessons so far, then the
 partner's and MD's notes on the latest piece of work. List the lessons in these notes that the masterclass does NOT
 already cover and that would apply to other briefs: at most 5, each one line, a concrete rule with a short
