@@ -5179,6 +5179,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
     def steer(self, text: str, images: list | None = None):
         """Add to the request while the agent works. It reads this before its next step."""
         self.picture_on = self.picture_on or bool(images) or MI.wanted(text.split("\u200b")[0])
+        self._origin_typed(text)
         with self._inbox_lock:
             self._inbox.append((text, images or []))
         self.emit({"type": "user", "text": text.split("\n\n\u200b")[0],
@@ -5239,6 +5240,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self.usage = {"in": 0, "cached": 0, "out": 0, "calls": 0}
         self._todos = []
         self.unfinished = False
+        self.__dict__.pop("_origin_led", None)         # what the last chat read stays with it
         self.messages = [{"role": "system", "content": self.system_prompt()}]
         self.ws = Workspace(str(self.root), str(self.dir / "tool-output"))
         self.ws.engine_libs = False                    # the user's project runs its own Python (core/tools._py_env)
@@ -5368,6 +5370,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if note:
             text += "\n\n[Hook]\n" + note
         text = EX.expand_mentions(text, self.root)          # @file attaches the file
+        self._origin_typed(text)
         text += self._claims_pre(asked)                      # a figure the user gave against their own file; "are you sure?"
         try:                                                # a message about an office file brings the office tools
             from meshpool_harness import capabilities as CAP
@@ -9466,6 +9469,67 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return ""
         return self._outside_path(p)
 
+    def _origin(self):
+        """What this chat read and what its person typed (agent/origin.py). Sub-agents share their chat's."""
+        from meshpool_harness.agent import origin as OR
+        top = getattr(self, "_delegate_top", None) or self
+        led = top.__dict__.get("_origin_led")
+        if led is None:
+            led = top.__dict__.setdefault("_origin_led", OR.from_messages(
+                top.messages, lambda n, a: _untrusted_source(n, a, n.startswith("mcp__"), top.ws.run_dir)))
+        return led
+
+    def _origin_typed(self, text: str) -> None:
+        """The person's message goes into the record: their words, and what they attached. It never breaks the turn."""
+        try:
+            if getattr(self, "_delegate_top", None):      # a sub-agent's task is written by the model
+                return
+            if "(From the connected app's prompt: " in text:
+                self._origin().read(text, "a connected app's prompt", outside=True)
+            else:
+                self._origin().typed(text)
+        except Exception as e:  # noqa: BLE001
+            swallowed(e, "agent.core._origin_typed")
+
+    def _origin_note(self, name: str, args, out: str) -> None:
+        """A tool's result goes into the chat's record of what it read. It never breaks the call."""
+        from meshpool_harness.agent import origin as OR
+        try:
+            OR.note_result(self._origin(), name, args, out, _untrusted_source(
+                name, args, name.startswith("mcp__"), self.ws.run_dir), C.upload_roots(self.id))
+        except Exception as e:  # noqa: BLE001
+            swallowed(e, "agent.core._origin_note")
+
+    def _carried(self, name: str, args: dict) -> tuple[str, str]:
+        """(question, what a yes for the chat covers) for an address that carries something this chat read, or a memory
+        that comes from outside content; ("", "") when there is nothing to ask. agent/origin.py says what counts."""
+        from meshpool_harness.agent import origin as OR
+        n = name.replace("-", "_")
+        try:
+            if n in ("mcp__meshpool_assistant__memory_save", "mcp__meshpool_assistant__project_note"):
+                src = self._origin().foreign(args.get("fact") or args.get("note") or "")
+                what = "Remember this in every chat" if n.endswith("memory_save") else "Save this note for the project"
+                return (f"{what}? Most of its words come from {src}, not from you.", "once") if src else ("", "")
+            url = str(args.get("url") or args.get("path") or "").strip()
+            if not (n in OR._PAGE_TOOLS or n.endswith(("__ui_audit", "__ui_smoke", "__view_output"))) or \
+                    not (n in OR._PAGE_TOOLS or re.match(r"https?://", url, re.I)):
+                return "", ""
+            url = url if "://" in url else "https://" + url
+            led = self._origin()
+            led.sync(self.messages)
+            got = led.carried(url, OR.own_keys())
+            if not got:
+                return "", ""
+            from urllib.parse import urlsplit
+            host = urlsplit(url).hostname or "a website"
+            if got[0].kind == "own":
+                return f"Send this to {host}? The address carries meshpool's own key ({got[0].shown}).", "once"
+            what = " and ".join(f"\u201c{x.shown}\u201d" for x in got[:2]) + (f" and {len(got) - 2} more" if len(got) > 2 else "")
+            return f"Send this to {host}? The address carries {what}, read from {got[0].source}.", f"addresses at {host}"
+        except Exception as e:  # noqa: BLE001 - a fault here asks nothing more than before
+            swallowed(e, "agent.core._carried")
+            return "", ""
+
     _OFFICE_MCP = "mcp__meshpool_office__"
     _OFFICE_PATH_KEYS = ("path", "paths", "file", "files", "file_path", "filename", "to", "deck")
 
@@ -9843,6 +9907,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if _allow_hit(rules["allow"], name, args) and not _destructive(args, self.root):
             return True, ""
         risky = self._outside(name, args) if self.mode != "auto" else ""
+        sends, sends_scope = self._carried(name, args) if self.mode != "auto" else ("", "")
+        risky = sends or risky                    # what it carries says more than how long it is
         destr = self._mcp_destructive(name)       # the connector itself says this deletes or overwrites
         # 0.0.19: an office tool that writes a file follows the rule for shell edits in the folder: a new file, or a
         # change Undo can put back, needs no question in sandbox-auto and Accept edits; "Before every command and
@@ -9882,7 +9948,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         group = ("edit" if name in ("edit", "write_file", "apply_patch", "notebook_edit")
                  else "bash" if name in ("bash_many", "bash_start", "probe", "trace", "shell", "exec_command") else name)
         if risky:
-            group = "outside-" + name
+            group = "outside-" + name + (" " + sends_scope if sends else "")
         cmds = PR.commands_of(name, args) if group == "bash" and not risky else []
         wd, wd_ok = None, True                     # shell and exec_command run in their workdir: paths start there
         if cmds and name in ("shell", "exec_command") and args.get("workdir"):
@@ -9922,7 +9988,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             if cmds and not _destructive(args, self.root) and all(PR.granted(c, pats) for c in cmds):
                 return True, ""                # the chat grant covers only the command patterns the user allowed
         elif group in self.always and risky != "destructive" and not _destructive(args, self.root) and not destr \
-                and not orisk:
+                and not orisk and sends_scope != "once":
             return True, ""                    # a chat grant never covers a destructive command (OSS-18)
         if self._judged_safe(name, args, group, cmds, wd, wd_ok, risky, destr):
             return True, ""                    # MH_COMMAND_JUDGE: a second opinion turned this question into a yes
@@ -9934,6 +10000,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             kind, title, detail = "bash", "Run this destructive command?", wd + "\n".join(shown)
         elif risky and office_w:
             kind, title, detail = "mcp", risky, office_detail(name, args, self.root)
+        elif sends and (args.get("fact") or args.get("note")):     # a memory: its words, not a call
+            kind, title, detail = "read", risky, str(args.get("fact") or args.get("note"))[:3000]
         elif risky:
             kind, title, detail = "read", risky, json.dumps(args, indent=1, ensure_ascii=False)[:3000]
         elif office_w and not args.get("markdown"):
@@ -10005,7 +10073,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         folder = folder and not outside_edit
         if folder:                                 # why this asks: said once in the app, with the fix where there is one
             self._say_no_sandbox()
-        scope = ("once" if risky == "destructive" or _destructive(args, self.root) or orisk or outside_edit else   # a destructive command: this once only
+        scope = (sends_scope if sends else
+                 "once" if risky == "destructive" or _destructive(args, self.root) or orisk or outside_edit else   # a destructive command: this once only
                  # no sandbox: one yes for the chat. Said plainly (review, 0.0.18): nothing isolates these commands
                  "ordinary steps in this folder" if folder else
                  "all file edits" if group == "edit" else "this tool" if group != "bash" else
@@ -10621,6 +10690,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if pre is not None and isinstance(out, str):
             out += _rename_generic_outputs(self, t0, pre)
         RT.tool(self, f.get("name", ""), a, out, t0)
+        self._origin_note(f.get("name", ""), a, out)
         return out
 
     def _run_tool_raw(self, c: dict, cut: bool = False) -> str:
