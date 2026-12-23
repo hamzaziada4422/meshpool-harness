@@ -313,12 +313,12 @@ def after(agent, g: dict, final: str) -> tuple:
 
 def _not_so(agent, g: dict, final: str) -> str:
     """The files say something else than the reply (agent/outcome.py): told once each, twice in all. What stays is said
-    to the person by the same check at the end of the turn."""
+    to the person by the same check at the end of the turn. Only what is missing: the model is never told to take work back."""
     if g.get("outcome_n", 0) >= 2:
         return ""
     _, found = agent._outcome_found(g, final)
     told = g.setdefault("outcome_told", set())
-    new = [p for p in found if p.key not in told and p.key != "broken"]
+    new = [p for p in found if p.key not in told and p.key.startswith(("unchanged:", "value:", "unmade:", "unread:"))]
     if not new:
         return ""
     told |= {p.key for p in new}

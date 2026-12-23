@@ -561,7 +561,7 @@ class GuardsMixin:
             from meshpool_harness.agent import handmade as HM
             st = self.__dict__.setdefault("_hand", HM.State())
             bg = self.ws.__dict__.get("_bg") or {}
-            HM.before(st, busy=any(e["p"].poll() is None for e in list(bg.values())))
+            HM.before(st, any(e["p"].poll() is None for e in list(bg.values())), getattr(getattr(self, "checkpoint", None), "own_stamps", None))
         except Exception as e:  # noqa: BLE001 - never the reason a call does not run
             swallowed(e, "agent.handmade.before")
 
@@ -1008,14 +1008,17 @@ class GuardsMixin:
             self._outcome_ask = (asked, t0)
         seen = "\n".join(str(m.get("content") or "")[:4000] + json.dumps(m.get("tool_calls") or "", ensure_ascii=False)[:4000]
                          for m in self.messages if m.get("role") == "tool" or m.get("tool_calls"))
-        found = OC.problems(asked, final, self.root, t0, getattr(self.ws, "turn_files", ()), seen)
-        if not found:
-            with tempfile.TemporaryDirectory(prefix="mp-before-") as tmp:
-                found = OC.unasked(asked, final, self._own_files_before(Path(tmp)))
+        seen += "\n".join(str(m.get("content") or "").partition("\u200b")[2][:20000] for m in self.messages if m.get("role") == "user")   # attached files
+        with tempfile.TemporaryDirectory(prefix="mp-before-") as tmp:
+            before = self._own_files_before(Path(tmp))
+            found = OC.problems(asked, final, self.root, t0, getattr(self.ws, "turn_files", ()), seen, getattr(self, "_finish", None) or "stop", before)
+            if not found:
+                hand = getattr(self.__dict__.get("_hand"), "ever", ())       # changed outside this chat: not this turn's work
+                found = OC.unasked(asked, final, [b for b in before if str(b[2]) not in hand and os.path.realpath(b[2]) not in hand])
         return asked, found
 
     def _own_files_before(self, tmp: Path) -> list:
-        """(name, the file as it was before this turn, the file now) for the person's files this turn changed."""
+        """(name, the file as it was before this turn, the file now) for the person's files this turn wrote."""
         cp, out = getattr(self, "checkpoint", None), []
         t = cp._open_turn() if cp is not None else None
         if t is None or t.get("mode") != "journal":
@@ -1026,8 +1029,7 @@ class GuardsMixin:
                 continue
             old = tmp / f"{i}{now.suffix}"
             old.write_bytes(cp._get(str(v).partition(":")[0]))
-            if old.read_bytes() != now.read_bytes():
-                out.append((now.name, old, now))
+            out.append((now.name, old, now))
         return out
 
     def _outcome(self, g: dict, final: str) -> str:
@@ -1038,8 +1040,10 @@ class GuardsMixin:
         done = sorted({p.name for p in OC._changed(self.root, t0, getattr(self.ws, "turn_files", ())) if p.is_file()}) if found else []
         out = OC.closing(asked, final, found, done)
         hand = self.__dict__.get("_hand")
-        if hand is not None and hand.kept:
+        if hand is not None:
             from meshpool_harness.agent import handmade as HM
+            HM.finish(hand)
+        if hand is not None and hand.kept:
             out = out.rstrip() + "\n\n" + HM.line(hand, OC._arabic(OC.own_words(asked)))
         return out
 
