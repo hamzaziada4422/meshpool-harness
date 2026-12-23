@@ -208,18 +208,19 @@ _AS_BASE = re.compile(
     r"\bsame\s+(?:(?:thing|deck|presentation|slides|story|structure)\s+)?as\s+(?:(?:in|the|my|our)\s+)*\u25a1\s*,?\s*(?:but|only|just|except|for|about|on)\b|"
     r"(?:\A|[.!?;]\s+)(?:(?:please|can\s+you|could\s+you)\s+)*(?:repeat|replicate|recreate|duplicate|clone|copy)\s+\u25a1\s+(?:for|but|about|on|with)\b|"
     r"(?:\A|[.!?;]\s+)(?:(?:please|can\s+you|could\s+you)\s+)*(?:do|make|create|build|write|prepare|draft|produce|give\s+me|need)\s+(?:me\s+)?the\s+(?:[\w-]+\s+){1,3}(?:version|edition|variant)\s+of\s+\u25a1|"
-    r"\bbuild(?:ing)?\s+(?:up)?on\s+\u25a1|\b(?:reply|respond|response|answer|follow[- ]?up|sequel|counter)\s+(?:to|for|on)\s+\u25a1\s+(?:with|by|on|about|for|in)\b|"
+    r"(?<!\w)و?(?:ابن|اعتمد|استند)\w?\s+(?:علي|الي)\s+\u25a1|\bbuild(?:ing)?\s+(?:up)?on\s+\u25a1|\b(?:reply|respond|response|answer|follow[- ]?up|sequel|counter)\s+(?:to|for|on)\s+\u25a1\s+(?:with|by|on|about|for|in)\b|"
     r"(?:نفس|مثل|زي)\s+(?:\S+\s+)?\u25a1\s+(?:لكن|ولكن|بس)|(?<!\w)و?(?:كرر|انسخ|قلد)\w?\s+\u25a1\s+(?:ل\S+|عن|لكن|بس)", re.I)
 # "for a deck on hiring", "لعرض عن التوظيف": the thing to make, when nothing is to be changed in the named one
 _FOR_A_DECK = re.compile(
     r"\b(?:for|into|as|towards?)\s+an?(?:other)?\s+(?:(?!to\b|on\b|in\b|for\b|of\b)[\w-]+\s+){0,3}(?:decks?|presentations?|pitch|slideshow|proposal)\s+(?:on|about|covering)\s+"
     r"(?!(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|(?:the\s+)?\d|(?:january|february|march|april|may|june|july|august|september|october|november|december|tomorrow|stage|screen|zoom|teams)\b)|"
-    r"(?<!\w)ل(?:عرض|بريزنتيشن|شرائح)\s+(?:\S+\s+)?(?:عن|حول|بخصوص)(?!\w)", re.I)
+    r"\u25a1\s*,?\s*but\s+(?:for|about)\b|\b(?:a\s+similar(?:\s+(?:one|deck))?|another(?:\s+one)?|one\s+like\s+(?:it|this|that))\s+(?:for|about|on)\b|"
+    r"(?<!\w)(?:ل|الي\s+)(?:عرض|بريزنتيشن|شرائح)\s+(?:\S+\s+)?(?:عن|حول|بخصوص)(?!\w)|(?<!\w)(?:مثله|زيه|مشابه\w*)\s+(?:عن|ل\S+)", re.I)
 _CHANGES_IT = re.compile(
     r"\b(?:fix|improve|clean|tidy|adjust|update|change|correct|replace|insert|remove|delete|shorten|translate|rewrite|edit|polish|restyle|redesign|simplify|"
-    r"trim|condense|tighten|cut|rework)\b[^.;\n]*\u25a1|(?:غير|اختصر|ترجم|حسن|عدل|صلح|احذف|لخص|بسط|حول)\w?\s[^.\n]*\u25a1", re.I)
+    r"trim|condense|tighten|cut|rework)\b[^.;\n]*\u25a1|(?:غير|اختصر|ترجم|حسن|عدل|صلح|احذف|لخص|بسط)\w?\s[^.\n]*\u25a1", re.I)
 _SOURCE_LAST = re.compile(rf"[,;:\u2013-]\s*(?:the\s+)?{_LOOK_OF}\s+(?:of|as|from)\s+\u25a1", re.I)      # "a tea pitch, look of \u25a1"
-_ON_IT = re.compile(r"\bmake\s+\u25a1\s+(?:look|feel|read|less|more|easier|\w+er\b|an?\s(?!.*\b(?:on|about)\b))|"
+_ON_IT = re.compile(r"\bmake\s+\u25a1\s+(?:look|feel|read|good|great|nice|ready|clear|work|fit|suitable|less|more|easier|\w+er\b|an?\s(?!.*\b(?:on|about)\b))|"
                     r"\bmake\s+(?:all|every|each)\s+(?:of\s+)?(?:the\s+)?slides?\s+(?:in|of)\s+\u25a1|"
                     r"\b(?:need|want)\s+\u25a1\s+(?!as\b|but\b|for\s+an?\b)\w", re.I)
 _TAKES_OUT = re.compile(r"\b(?:from|on|with|use|take|open)\s+\u25a1\s*,?\s*(?:(?:and|then|please|to)\s+)*(?:remove|delete|drop|cut|strip|erase|take\s+out|tidy|clean|fix|"

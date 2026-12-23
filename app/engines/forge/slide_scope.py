@@ -73,7 +73,7 @@ _LOOK = (r"(?:look|style|styling|design|layout|format|formatting|colou?rs?|palet
 _LIKE = [re.compile(p, re.I) for p in (                    # a slide that is followed, not changed
     rf"(?:([\w']+)\s+)?\blike\s+(?:(?:on|in)\s+)?{_LIST}",
     rf"()\b(?:match(?:es|ing)?(?:\s+(?:to|with))?|same\s+as|similar\s+to|identical\s+to|based\s+on|modell?ed\s+on|consistent\s+with|"
-    rf"in\s+line\s+with|compared?\s+(?:to|with)|as\s+(?:on|in|for))\s+{_LIST}",
+    rf"in\s+line\s+with|compared?\s+(?:to|with)|as\s+(?:on|in|for|\w+\s+as))\s+{_LIST}",
     rf"()\b(?:use|copy|take|reuse|apply|borrow|with|in|to|follow|match|has|have|same)\s+(?:the\s+)?(?:same\s+)?(?:\w+\s+)?{_LOOK}\s+"
     rf"(?:of|from|on|as|as\s+on|as\s+in)\s+{_LIST}",
     rf"()\b(?:use|copy|take|reuse|apply|borrow|with)\s+{_LIST_}(?=')",
@@ -92,7 +92,7 @@ _NTH_ALONE_AR = re.compile(r"((?<!\w)(?:ما\s*عدا|عدا|باستثناء|ا
 _LIKE_NOT = {"i", "we", "you", "they", "he", "she", "not", "don't", "doesn't", "didn't", "would", "i'd", "we'd", "really", "never",
              "do", "does", "also"}
 _OF_ALL = re.compile("(\ue000\\d+\ue001)\\s+(?:(?:of|in|from)|من|في)\\s+\ue002")              # "slide 3 of the whole deck"
-_ALL_ON = re.compile("\ue002\\s+(?:(?:on|in|of)|في|علي)\\s+(?:the\\s+)?(\ue000\\d+\ue001)", re.I)      # "everything on slide 3"
+_ALL_ON = re.compile("\ue002\\s+(?:(?:on|in|of|from)|في|علي|من)\\s+(?:the\\s+)?(\ue000\\d+\ue001)", re.I)      # "everything on slide 3"
 _ALL_OF_IT = re.compile("(\\b(?:on|in)\\s+\ue000\\d+\ue001\\s*,?\\s*(?:(?!and\\b|or\\b)[a-z]+\\s+){0,2})everything\\b", re.I)  # "on slide 6 change everything"
 _QUOTED = re.compile(r'"[^"\n]*"|\u201c[^\u201d\n]*\u201d|\u00ab[^\u00bb\n]*\u00bb|(?<!\w)\'[^\'\n]+\'(?!\w)')
 

@@ -46,9 +46,11 @@ def test_which_slides_are_named(ask, want):
     ("Take board.pptx as the starting point for a deck on hiring", "new"), ("start from board.pptx for a deck on hiring", "new"),
     ("use board.pptx as inspiration, hiring plan", "new"), ("Do the same as board.pptx but for hiring", "new"),
     ("same as board.pptx but about Uganda", "new"), ("repeat board.pptx for the Egypt market", "new"), ("Create the Q4 version of board.pptx", "new"),
-    ("Reply to board.pptx with a counter proposal deck", "new"),
+    ("Reply to board.pptx with a counter proposal deck", "new"), ("Take board.pptx and make a similar one for hiring", "new"),
+    ("حوّل board.pptx إلى عرض عن التوظيف", "new"), ("خذ board.pptx واعمل واحد مثله عن التوظيف", "new"),
     # and here it is the deck to change
     ("from board.pptx remove the logo", "change"), ("can you work from board.pptx and tidy it", "change"),
+    ("put another logo on slide 2 of board.pptx", "change"), ("use a similar chart on slide 3 of board.pptx", "change"),
     ("Fix board.pptx for a presentation on Monday", "change"), ("Shorten board.pptx for a presentation to the board", "change"),
     ("use slide 1 of board.pptx as the template for every slide", "change"), ("make all slides in board.pptx the same colour", "change"),
     ("I need board.pptx ready for a presentation about tea", "change"), ("اختصر board.pptx لعرض عن الشاي", "change"),
