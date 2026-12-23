@@ -165,3 +165,26 @@ def test_a_page_and_a_chat_are_never_on_screen_together(page, app):  # noqa: F81
             openThread(id); for (let i = 0; i < 400 && !(S.cur.view && !S.cur.stage && !S.cur.slicing); i++) { await new Promise(r => requestAnimationFrame(r)); look(); }
             await new Promise(r => setTimeout(r, 300)); look(); return [...seen]; }""", sid)
         assert got[-1] == "chat+box" and "page+box" not in got, (where, got)
+
+
+def test_a_reply_drawn_again_does_not_let_go_of_the_end(page, app):  # noqa: F811
+    """The end of a turn takes the working lines away and puts the reply and its file cards in: shorter, then taller, in
+    one go. The page was moved up by the shorter moment, read it as the reader leaving, and stopped following
+    (three chats at work in the app's window on a Mac, Dec 2026). Nobody had scrolled."""
+    sid, _, _ = _long_chat(app["mh"], turns=6, sid="20261202-153914-0131")
+    page.set_viewport_size({"width": 1380, "height": 645})
+    _open(page, sid)
+    page.wait_for_timeout(1500)
+    got = page.evaluate("""async () => {
+        const c = $('#conv'), col = $('#col'), gap = () => c.scrollHeight - c.scrollTop - c.clientHeight, z = ms => new Promise(r => setTimeout(r, ms)), out = {before: gap()};
+        S.userScrollAt = 0;
+        const last = col.lastElementChild, box = h => Object.assign(document.createElement('div'), {style: `height:${h}px`});
+        const was = box(300); col.append(was); await z(300); out.following = gap();
+        was.remove(); c.scrollTop; col.append(box(500)); await z(500);
+        out.after = gap(); out.pinned = S.pinned; out.jump = !document.querySelector('.jumpdown').hidden;
+        // the page itself bringing an earlier line into view still lets go
+        S.userScrollAt = 0; c.scrollTop -= 700; await z(400); out.moved = gap(); out.let_go = !S.pinned;
+        return out; }""")
+    assert got["before"] < 8 and got["following"] < 8, got
+    assert got["after"] < 8 and got["pinned"] and not got["jump"], got
+    assert got["moved"] > 600 and got["let_go"], got

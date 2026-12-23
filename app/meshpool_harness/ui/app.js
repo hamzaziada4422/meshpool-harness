@@ -1382,7 +1382,7 @@ function keepPlace(cur) {
   const conv = $("#conv"), col = $("#col"); if (cur.stage || !conv || !col) return;      // still being drawn: the place it has stands
   const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
   // the scroll event comes a frame later: a move up just made counts, text that just grew under a reader at the end does not
-  if (gap < 8 || S.pinned && !(gap >= 80 && conv.scrollTop < S.convTop - 2)) { PLACE.set(cur.id, null); return; }
+  if (gap < 8 || S.pinned && !(gap >= 80 && conv.scrollTop < S.convTop - 2 && convLen(conv) === S.convLen)) { PLACE.set(cur.id, null); return; }
   const box = conv.getBoundingClientRect(), top = box.top;
   // What is drawn at the top edge, asked first: after a long drag of the scroll bar WebKit's layout can be some screens
   // away from what it shows. The layout answers when nothing is drawn there yet, or a dialog covers the chat.
@@ -2093,7 +2093,10 @@ function waitNote(secs, stuck, again, text) {
   const rb = $("[data-retry]", n); if (rb) rb.hidden = !(stuck || again);
 }
 // ---- scrolling: follow the end while the reader is at the end; never pull them back once they scroll up
-function scrollConv(force) { const c = $("#conv"); if (!c) return; if (force) { S.pinned = true; S.userScrollAt = 0; } if (S.pinned) { c.scrollTop = c.scrollHeight; S.convTop = c.scrollTop; $(".jumpdown")?.setAttribute("hidden", ""); } }
+// How far the chat can scroll. A move up that comes with another length is the page drawing again (shorter for a moment,
+// then taller), not somebody going up; with the same length it is a move.
+const convLen = c => c.scrollHeight - c.clientHeight;
+function scrollConv(force) { const c = $("#conv"); if (!c) return; if (force) { S.pinned = true; S.userScrollAt = 0; } if (S.pinned) { c.scrollTop = c.scrollHeight; S.convTop = c.scrollTop; S.convLen = convLen(c); $(".jumpdown")?.setAttribute("hidden", ""); } }
 // A card that needs an answer (an approval, a question): brought into view only for a reader at the end. Someone who
 // scrolled up to read is not pulled down (owner, Dec 2026: "I need to be able to swipe away without it constantly
 // bringing me back"); the pill says an answer is waiting instead.
@@ -2124,15 +2127,16 @@ function setupScroll() {
   conv.addEventListener("mousedown", e => { if (e.target === conv) mine(); });   // the scroll bar
   conv.addEventListener("scroll", () => {
     const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
-    if (S.settling && S.pinned) { if (gap > 1) conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; return; }   // a chat being drawn, not the reader
+    if (S.settling && S.pinned) { if (gap > 1) conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; S.convLen = convLen(conv); return; }   // a chat being drawn, not the reader
     const reader = Date.now() - (S.userScrollAt || 0) < 1000;
     const up = S.convTop !== undefined && conv.scrollTop < S.convTop - 2;
     // moved up: by the reader, any amount lets go; by the page (find, a card brought into view, a resize keeping the
     // line being read), when that leaves it far from the end, as before
-    if (up && gap > 2 && (reader || gap >= 80)) away();
+    const drawn = S.view === "chat" && !!S.cur && convLen(conv) !== S.convLen;
+    if (up && gap > 2 && (reader || gap >= 80 && !drawn)) away();
     if (gap < 8) S.pinned = true;                       // at the very end: follow it
-    else if (S.pinned && !up) conv.scrollTop = conv.scrollHeight;   // new text grew under a reader who follows the end
-    S.convTop = conv.scrollTop;
+    else if (S.pinned && (!up || drawn)) conv.scrollTop = conv.scrollHeight;   // new text grew under a reader who follows the end
+    S.convTop = conv.scrollTop; S.convLen = convLen(conv);
     const g = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
     if (S.pinned || g < 160) jd.textContent = "Jump to latest";
     jd.hidden = g < 160 || S.view !== "chat" || !S.cur; }, {passive: true});
@@ -2151,7 +2155,7 @@ function setupScroll() {
     if (!col.style.minHeight && h < hold.h - 1 && S.pinned && S.cur?.busy && !S.settling) { col.style.minHeight = hold.h + "px"; recheck(); return; }
     if (!col.style.minHeight) hold.h = h;
   };
-  if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (S.view !== "chat" || !S.cur) { jd.hidden = true; return; } keep(); if (S.pinned) { conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; } else { S.placing?.(); const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight; jd.hidden = gap < 160; } }); ro.observe(col); ro.observe(conv); }
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (S.view !== "chat" || !S.cur) { jd.hidden = true; return; } keep(); if (S.pinned) { conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; S.convLen = convLen(conv); } else { S.placing?.(); const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight; jd.hidden = gap < 160; } }); ro.observe(col); ro.observe(conv); }
   steadyHistory(conv, col);
   if (window.ResizeObserver) { foldW = 0; new ResizeObserver(() => foldResized(conv)).observe(conv); }
   wakeFrame();

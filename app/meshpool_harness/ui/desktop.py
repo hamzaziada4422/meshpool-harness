@@ -326,34 +326,41 @@ def run_in_page(win, script: str):
     return win.run_js(script)
 
 
+class _Dropped(list):
+    """Stands where pywebview keeps the files dropped on the window: each drop is told on at once, and nothing is kept."""
+    def __init__(self, tell):
+        super().__init__()
+        self.tell = tell
+
+    def __iadd__(self, files):
+        try:
+            paths = [str(p) for _, p in files]
+            if paths:                          # on the window's own thread, which has to stay free for the page to answer
+                threading.Thread(target=self.tell, args=(paths,), daemon=True, name="meshpool-drop").start()
+        except Exception as _e:  # noqa: BLE001 - the drop itself goes on without the path
+            swallowed(_e, "ui.desktop._Dropped")
+        return self
+
+
 def _drop_paths(win) -> None:
-    """A file dropped on the window: the page gets its real path (pywebview's pywebviewFullPath), so the message names
-    the user's own file, not only meshpool's copy. The owner, 15 Dec 2026: "the file should come with its path when
-    dragged and dropped". A pywebview without DOM events: the drop works as before, with the copy only."""
+    """A file dropped on the window: the page gets its real path, so the message names the user's own file, not only
+    meshpool's copy. The owner, 15 Dec 2026: "the file should come with its path when dragged and dropped". pywebview's
+    own way (a drop event of its document) needs eval(), which the page refuses, and sends the whole page along with every
+    drop; so the paths are taken where the window puts them. Another pywebview: the drop works as before, with the copy only."""
     try:
-        from webview.dom import DOMEventHandler
+        from webview.dom import _dnd_state
+        if not {"paths", "num_listeners"} <= set(_dnd_state):
+            return
     except Exception:  # noqa: BLE001
         return
 
-    def on_drop(e):
+    def tell(paths):
         try:
-            files = ((e or {}).get("dataTransfer") or {}).get("files") or []
-            paths = [str(f.get("pywebviewFullPath")) for f in files if isinstance(f, dict) and f.get("pywebviewFullPath")]
-            if paths:
-                run_in_page(win, "window.mhDropPaths && window.mhDropPaths(" + json.dumps(paths) + ")")
+            run_in_page(win, "window.mhDropPaths && window.mhDropPaths(" + json.dumps(paths) + ")")
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.desktop._drop_paths")
-
-    def on_loaded():
-        try:
-            win.evaluate_js = lambda script, callback=None: run_in_page(win, script)      # pywebview's own events use it
-            win.dom.document.events.drop += DOMEventHandler(on_drop, False, False)
-        except Exception as _e:  # noqa: BLE001
-            swallowed(_e, "ui.desktop._drop_paths.loaded")
-    try:
-        win.events.loaded += on_loaded
-    except Exception as _e:  # noqa: BLE001
-        swallowed(_e, "ui.desktop._drop_paths.events")
+    _dnd_state["paths"] = _Dropped(tell)
+    _dnd_state["num_listeners"] = 1            # the window only looks for paths when somebody wants them
 
 
 SETUP_GUIDE = "https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/SETUP.md"

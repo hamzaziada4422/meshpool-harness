@@ -26,6 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 APP_DIR, OUT = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
 MAC, WIN = sys.platform == "darwin", os.name == "nt"
+QUICK = bool(os.environ.get("QUICK"))          # for work on this file: without the tour of every page
 MINUTES = float(os.environ.get("MINUTES", "10"))
 RES = APP_DIR / "Contents" / "Resources" if MAC else APP_DIR
 PY = RES / "python" / "bin" / "python3" if MAC else RES / "runtime" / "python.exe" if WIN else Path(sys.executable)
@@ -177,14 +178,15 @@ def run_checks(pg, proj, win):
         js("closeSettings()")
         check(f"every page and Settings tab at {size}: no sideways scroll, no stuck Loading, every end reached", not bad,
               f"{seen} looked at" if not bad else bad)
-    tour("opening-size")
+    QUICK or tour("opening-size")
+    size0 = js("return [outerWidth || innerWidth, outerHeight || innerHeight]")
     js("closeSettings(); newThread()")
     win["resize"](800, 600)
     time.sleep(1.5)
     check("the window takes its smallest size", True, js("return [innerWidth, innerHeight]"))
     shot("small")
-    tour("smallest-size")
-    win["resize"](1380, 900)
+    QUICK or tour("smallest-size")
+    win["resize"](*size0)                         # as it opened: 1380 is wider than a small screen
     time.sleep(1)
 
     # issue 1: Permissions opened at once, without holding the window or making macOS ask
@@ -255,6 +257,8 @@ def run_checks(pg, proj, win):
     js(f"openThread('{ids[0]}')")
     end, sent, errors, worst = time.time() + 60 * MINUTES, 0, [], 0
     js("window.__gap = 0")
+    js("""window.__let = []; let v = S.pinned; Object.defineProperty(S, "pinned", {configurable: true, get: () => v, set: n => {
+      if (v && !n) { const c = document.querySelector("#conv"); window.__let.push([Math.round(c.scrollTop), Math.round(S.convTop || 0), c.scrollHeight, c.clientHeight, !!S.cur?.busy, String(new Error().stack).split("\\n").slice(1, 3).join(" ").replace(/https?:[^ ]*\\//g, "")]); } v = n; }})""")
     asks = ["long task please", "say hello and create hello.py", "make a word doc of the spend", "count slowly"]
     while time.time() < end:
         for i in ids:
@@ -270,6 +274,8 @@ def run_checks(pg, proj, win):
         js(f"await post('/api/agent/{i}/stop', {{}}).catch(() => 0)")
     shot("three-chats")
     errs = js("return window.__errs")
+    gone = js("const c = document.querySelector('#conv'); return [window.__let.length ? window.__let.slice(0, 6) : [], c.scrollHeight - c.clientHeight - c.scrollTop]")
+    check("the open chat stayed at its newest message (nobody scrolled)", not gone[0] and gone[1] < 80, gone)
     check("no script error and no server error in the whole session", not errs, errs)
 
 
@@ -315,12 +321,35 @@ def mac_menus(js):
     js("closeSettings(); newThread(); const i = document.querySelector('#input'); i.value = ''; i.focus()")
     time.sleep(0.5)
     view = D.WINDOW[0]
-    on_main(lambda: (AppKit.NSApp.activateIgnoringOtherApps_(True), AppKit.NSApp.keyWindow() and AppKit.NSApp.keyWindow().firstResponder().insertText_("undo me")))
-    time.sleep(0.7)
+
+    def key(ch, flags=0):
+        w = AppKit.NSApp.keyWindow()
+        for kind in (10, 11):                                      # key down, key up
+            e = AppKit.NSEvent.keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode_(
+                kind, (0, 0), flags, AppKit.NSProcessInfo.processInfo().systemUptime() if hasattr(AppKit, "NSProcessInfo") else 0, w.windowNumber(), None, ch, ch, False, {"a": 0, "b": 11, "z": 6}.get(ch, 0))
+            AppKit.NSApp.sendEvent_(e)
+    on_main(lambda: AppKit.NSApp.activateIgnoringOtherApps_(True))
+    until(lambda: on_main(lambda: AppKit.NSApp.keyWindow() is not None), 10)
+    for ch in "abba":
+        on_main(lambda c=ch: key(c))
+        time.sleep(0.15)
+    time.sleep(0.6)
     typed = js("return document.querySelector('#input').value")
+    about_undo = on_main(lambda: [str(AppKit.NSApp.keyWindow().firstResponder().className()), bool(AppKit.NSApp.keyWindow().firstResponder().undoManager().canUndo()),
+                                  bool(flat["Undo"][1].itemAtIndex_(flat["Undo"][2]).isEnabled())])
+    err = on_main(lambda: key("z", 1 << 20))
+    time.sleep(1)
+    after = js("return document.querySelector('#input').value")
+    check("Cmd+Z takes back what was typed in the message box", typed == "abba" and len(after) < 4, [typed, after, about_undo, str(err)])
+    left = after
+    if left == "":
+        for ch in "ab":
+            on_main(lambda c=ch: key(c))
+        time.sleep(0.6)
+        left = js("return document.querySelector('#input').value")
     press("Undo")
     after = js("return document.querySelector('#input').value")
-    check("Edit > Undo takes back what was typed in the message box", typed == "undo me" and after != typed, [typed, after])
+    check("Edit > Undo does the same", bool(left) and after != left, [left, after])
     js("document.querySelector('#input').value = ''")
     was = js("window.__mark = 1; return 1")
     press("Reload")
@@ -331,21 +360,20 @@ def mac_menus(js):
     if about:
         press(about)
         shot("about")
-        check("About opens", on_main(lambda: len([w for w in AppKit.NSApp.windows() if w.isVisible()])) >= 2)
+        shown = on_main(lambda: len([w for w in AppKit.NSApp.windows() if w.isVisible()]))
+        check("About opens", isinstance(shown, int) and shown >= 2, shown)
         on_main(lambda: [w.close() for w in AppKit.NSApp.windows() if w.isVisible() and w != getattr(view, "native", None) and "Panel" in w.className()])
 
 
 def drop_check(js):
-    """A file dropped on the window keeps its own path. The drag itself cannot be made here: what the system's part leaves
-    (pywebview's list of paths) is set, then the page gets a drop with that file."""
+    """A file dropped on the window keeps its own path. The drag itself cannot be made here: the window's own list of
+    dropped files gets one, as its drop handler does."""
     try:
         from webview.dom import _dnd_state
         listening = _dnd_state["num_listeners"]
-        _dnd_state["paths"].append(("figures.xlsx", "/Users/somebody/figures.xlsx"))
-        js("const d = new DataTransfer(); d.items.add(new File(['x'], 'figures.xlsx')); document.querySelector('#input').dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: d}))")
+        _dnd_state["paths"] += [("figures.xlsx", "/Users/somebody/figures.xlsx")]
         got = until(lambda: js("return (S.dropPaths || {})['figures.xlsx']"), 10)
         check("a dropped file keeps its own path", listening == 1 and got == "/Users/somebody/figures.xlsx", [listening, got])
-        js("S.attachments = []; renderAttach()")
     except Exception as e:  # noqa: BLE001
         check("a dropped file keeps its own path", False, repr(e))
 
@@ -397,8 +425,10 @@ def mac_main():
         from meshpool_harness.ui import desktop as D
         w = D.WINDOW[0]
 
-        def small():
-            w.minimize(); time.sleep(2); w.restore(); time.sleep(1.5)
+        def small():                              # a slow Mac is still folding the window away after 2 s
+            down = lambda: bool(w.native.isMiniaturized())
+            w.minimize(); until(down, 20); time.sleep(1)
+            w.restore(); until(lambda: not down(), 20); time.sleep(1.5)
 
         def zoom():
             D._mac_action("zoom"); time.sleep(2); D._mac_action("zoom"); time.sleep(2)
@@ -505,9 +535,7 @@ def win_main():
     threading.Thread(target=drive, daemon=True).start()
     D.run()
     check("the app closes after the session", child.get("rc") == 0, f"window exit code {child.get('rc')}")
-    time.sleep(5)
-    left = [x for x in win_left() if str(os.getpid()) != x.split()[0]]
-    check("nothing is left running after the session", not left, left)
+    # what is left running is looked for once this process has gone (--left): Windows ends all it started with it
     rc = end(home, procs)
     os._exit(rc)
 
@@ -549,6 +577,10 @@ def port_open(port):
 
 
 if __name__ == "__main__":
+    if "--left" in sys.argv:                       # after the run: nothing of the app may still be there
+        still = win_left()
+        print("still running: " + "; ".join(still) if still else "nothing is left running")
+        sys.exit(bool(still))
     if "--window" in sys.argv:
         sys.exit(win_window(sys.argv[sys.argv.index("--window") + 1:]))
     if MAC:

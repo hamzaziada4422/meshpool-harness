@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import functools
 import sys
+import time
 import types
 
 import pytest
@@ -144,36 +145,31 @@ def _refused(script, callback=None):
     raise AssertionError("evaluate_js runs the script through eval(), which the page's security policy refuses")
 
 
-def test_no_menu_item_and_no_dropped_file_goes_through_eval(mac, monkeypatch):
+def test_no_menu_item_goes_through_eval(mac, monkeypatch):
     """On a real Mac window Settings, Reload and Report a problem did nothing: the page refuses eval(), and pywebview's
-    evaluate_js is one. Its document events use the same call, so a dropped file came without its path."""
-    ran, handlers = [], []
-
-    class Win:
-        evaluate_js = staticmethod(_refused)
-        events = types.SimpleNamespace(loaded=[])
-
-        @staticmethod
-        def run_js(script):
-            ran.append(script)
-            return ["drop"] if script == "events" else None
-
-        @property
-        def dom(self):                                        # as pywebview: the events are read from the page, then set
-            on = types.SimpleNamespace(**{k: handlers for k in self.evaluate_js("events")})
-            return types.SimpleNamespace(document=types.SimpleNamespace(events=on))
-    win = Win()
-    Win.events.loaded = type("E", (list,), {"__iadd__": lambda me, f: me.append(f) or me})()
-    monkeypatch.setattr(D, "WINDOW", [win])
+    evaluate_js is one."""
+    ran = []
+    monkeypatch.setattr(D, "WINDOW", [types.SimpleNamespace(evaluate_js=_refused, run_js=ran.append)])
     for what, call in (("settings", "openSettings()"), ("report", "reportProblem()"), ("reload", "location.reload()")):
         D._mac_action(what)
         assert call in ran[-1], what
-    monkeypatch.setitem(sys.modules, "webview.dom", types.SimpleNamespace(DOMEventHandler=lambda f, *a: [f]))
-    D._drop_paths(win)
-    win.events.loaded[0]()
-    assert len(handlers) == 1, "the page tells the app about a dropped file"
-    handlers[0]({"dataTransfer": {"files": [{"name": "a.xlsx", "pywebviewFullPath": "/Users/me/a.xlsx"}]}})
-    assert 'mhDropPaths(["/Users/me/a.xlsx"])' in ran[-1]
+
+
+def test_a_dropped_file_brings_its_path(monkeypatch):
+    """pywebview's document events go through eval() too, so a file dropped on the Mac window came without its path."""
+    ran, state = [], {"num_listeners": 0, "paths": []}
+    monkeypatch.setitem(sys.modules, "webview.dom", types.SimpleNamespace(_dnd_state=state))
+    D._drop_paths(types.SimpleNamespace(evaluate_js=_refused, run_js=ran.append))
+    assert state["num_listeners"] > 0                         # the window looks for paths only then
+    for name in ("Q3 plan.xlsx", "50% off.pptx"):             # what the window does when files are dropped on it
+        state["paths"] += [(name, f"/Users/me/{name}")]
+    end = time.time() + 5
+    while len(ran) < 2 and time.time() < end:
+        time.sleep(0.01)
+    assert sorted(ran) == [f'window.mhDropPaths && window.mhDropPaths(["/Users/me/{n}"])' for n in ("50% off.pptx", "Q3 plan.xlsx")]
+    assert list(state["paths"]) == []
+    monkeypatch.setitem(sys.modules, "webview.dom", types.SimpleNamespace())      # another pywebview: no path, no error
+    D._drop_paths(types.SimpleNamespace())
 
 
 def test_a_pywebview_that_changed_inside_keeps_its_own_menus(mac, monkeypatch):
