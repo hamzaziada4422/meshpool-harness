@@ -500,12 +500,13 @@ def test_redesign_deck_rebuilds_the_open_deck_and_puts_it_in_place(tmp_path):
     rec = _Rec()
     rec.root = tmp_path
     seen = {}
+    old, new = _deck_bytes("old"), _deck_bytes("new")        # once each: a deck holds the time it was saved
 
     def office(args):
         seen.update(args)
         src = tmp_path / args["files"][0]
-        assert src.read_bytes() == _deck_bytes("old")
-        src.write_bytes(_deck_bytes("new"))                  # the engine saves in place
+        assert src.read_bytes() == old
+        src.write_bytes(new)                  # the engine saves in place
         return "Redesigned all 6 slides.", True
     rec._office = office
     box = {}
@@ -514,7 +515,7 @@ def test_redesign_deck_rebuilds_the_open_deck_and_puts_it_in_place(tmp_path):
     t.start()
     ev = _op(rec)
     assert ev["tool"] == "export_deck" and ev["write"] is False
-    OL.bridge(rec).answer(ev["id"], {"ok": True, "result": {"pptx": base64.b64encode(_deck_bytes("old")).decode(),
+    OL.bridge(rec).answer(ev["id"], {"ok": True, "result": {"pptx": base64.b64encode(old).decode(),
                                                              "name": "Water cycle.pptx"}})
     for _ in range(100):
         put = [e for e in rec.events if e.get("type") == "office_op" and e["tool"] == "replace_deck"]
@@ -523,7 +524,7 @@ def test_redesign_deck_rebuilds_the_open_deck_and_puts_it_in_place(tmp_path):
         time.sleep(0.05)
     assert put and put[0]["write"] is True and "b64" not in put[0]["args"]["blob"]
     blob = OL.bridge(rec).blob(put[0]["id"])
-    assert base64.b64decode(blob["b64"]) == _deck_bytes("new")
+    assert base64.b64decode(blob["b64"]) == new
     OL.bridge(rec).answer(put[0]["id"], {"ok": True, "result": {"slides": 6, "replaced": 6}})
     t.join(5)
     out = json.loads(box["r"])
