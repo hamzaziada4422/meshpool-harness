@@ -748,6 +748,8 @@ def _sheet_state(ws) -> str:
 
 
 def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
+    from meshpool_harness import xl_notes
+    notes = _comments(p)
     names = vals.sheetnames
     listed = [n + (f" ({_sheet_state(vals[n])})" if _sheet_state(vals[n]) else "") for n in names]
     out = [f"# {p.name}\nSheets: " + ", ".join(listed)]
@@ -769,17 +771,19 @@ def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
         size = f" ({ws.max_row} rows x {ws.max_column} columns)" if ws.max_row and ws.max_column else ""
         state = _sheet_state(ws)
         out.append(f"\n## Sheet: {name}{size}" + (f" [{state} sheet: not shown in Excel]" if state else ""))
-        table, nform, more = [], 0, False
+        table, nform, more, seen = [], 0, False, xl_notes.Shown()
         frows = fws.iter_rows(max_row=rows) if fws is not None else None
-        for r_i, row in enumerate(ws.iter_rows(values_only=True)):
+        for r_i, row in enumerate(ws.iter_rows()):
             if r_i >= rows:
                 more = True
                 break
             frow = next(frows, None) if frows is not None else None
             cells = []
-            for c_i, v in enumerate(row):
+            for c_i, c in enumerate(row):
                 f = frow[c_i].value if frow is not None and c_i < len(frow) else None
-                s = _num(v)
+                s = _num(c.value)
+                if s:
+                    s = seen.text(c, s)
                 if isinstance(f, str) and f.startswith("="):
                     nform += 1
                     s = f"{s} [{f}]" if s else f"[{f}]"
@@ -793,7 +797,17 @@ def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
             out.append(f"[first {rows}{total} rows; ask for a sheet or use analyze_data for the rest]")
         if nform:
             out.append(f"[{nform} formulas shown in brackets after their values]")
+        out += [x for x in (seen.line(), xl_notes.comment_lines(notes.get(name, []))) if x]
     return "\n".join(out)
+
+
+def _comments(p: Path) -> dict:
+    from meshpool_harness import xl_notes
+    try:
+        return xl_notes.comments(p)
+    except Exception as e:  # noqa: BLE001 - the cells stand without them
+        swallowed(e, "docread._comments")
+        return {}
 
 
 def split_refs(text: str) -> list[str]:
@@ -816,6 +830,8 @@ def xlsx_range(p: Path, ref: str, sheet: str | None = None) -> str:
             return xlsx_range(made, ref, sheet)
     vals = openpyxl.load_workbook(str(p), data_only=True)
     try:
+        from meshpool_harness import xl_notes
+        notes = _comments(p)
         out = [f"# {p.name}"]
         uncached = 0
         for one in split_refs(ref):
@@ -840,6 +856,12 @@ def xlsx_range(p: Path, ref: str, sheet: str | None = None) -> str:
             label = f"{XC.quote_sheet(name)}!{XC.col_letter(c0)}{r0}:{XC.col_letter(c1)}{r1}"
             out.append(f"\n## {label} ({r1 - r0 + 1} rows x {c1 - c0 + 1} columns), values as saved in the file")
             out.append(XC.range_text(fws, vws, rng))
+            seen = xl_notes.Shown()
+            for row in vws.iter_rows(min_row=r0, max_row=r1, min_col=c0, max_col=c1):
+                for c in row:
+                    if c.value is not None:
+                        seen.text(c, _num(c.value))
+            out += [x for x in (seen.line(), xl_notes.comment_lines(notes.get(name, []), (c0, r0, c1, r1))) if x]
         if uncached:
             out.append(f"\n[{uncached} formula cell(s) have no value saved in the file (written by code, not yet "
                        "calculated): recalc_and_read calculates them without changing the file]")
