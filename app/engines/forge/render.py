@@ -5509,8 +5509,8 @@ def a_challenge_matrix(ctx, s, sl, n):
             _write(_box(sl, lx, top_, 0.42, 0.5, f"role_numeral_{i + 1}"),
                    [{"text": str(first + i), "size": DENSE["num"], "bold": True, "heading": True, "numbers": False}])
         if r.get("icon"):
-            _icon(sl, r["icon"], lx + (0.03 if iconed else 0.36), top_ + 0.03, 0.36,
-                  re.sub(r"\*\*", "", r.get("label", "")))
+            _icon(sl, r["icon"], lx + (0.03 if iconed else 0.36), y + 0.01 + (rh - 0.36) / 2 if mid else top_ + 0.03, 0.36,   # on the
+                  re.sub(r"\*\*", "", r.get("label", "")))        # middle of its label
         anc = MSO_ANCHOR.MIDDLE if mid else MSO_ANCHOR.TOP
         _write(_box(sl, lx + lab_, y + 0.06, lw - lab_, rh - 0.1, f"Label{i + 1}", anc),
                [{"text": r.get("label", ""), "size": size, "numbers": False}])

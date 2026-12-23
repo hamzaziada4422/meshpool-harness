@@ -81,6 +81,7 @@ def named_row(title: str, labels: list[str]) -> int | None:
             return keys.index(k) if len(named) == 1 and keys.count(k := next(iter(named))) == 1 else None
     said = _tokens(head)
     toks = [[t for t in _tokens(lb) if len(t) > 1] for lb in labels]
+    toks = [[t for t in ts if not re.fullmatch(_KEYED, t)] or ts for ts in toks]      # "the hybrid model" is not "Functional model"
     hits = []
     for j, ts in enumerate(toks):
         own = [t for t in ts if not any(_same_word(t, u) for k, us in enumerate(toks) if k != j for u in us)]

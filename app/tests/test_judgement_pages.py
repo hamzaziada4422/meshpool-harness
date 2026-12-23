@@ -402,6 +402,7 @@ ABC = ["Option A: build in Suez", "Option B: lease in Sokhna", "Option C: buy in
     ("Option B balances cost and speed better than A or C", ABC, 1),
     ("Options A and C could both work", ABC, None),
     ("Leasing in Sokhna is the best option", ABC, 1),
+    ("The hybrid model scores highest", ["Keep regional units", "Functional model", "Hybrid"], 2),
     ("Vendor B is the best fit", ["Vendor A", "Vendor B"], 1),
     ("Discount control is the weakest capability today", ["Price setting", "Discount control"], None),
     ("Riverside should be rejected", ["Riverside", "Station road"], None),
@@ -439,3 +440,30 @@ def test_a_full_score_on_a_scale_of_shares_reads_100_percent(tmp_path):
     assert "100%" in said and "85%" in said and "1%" not in said.split()
     assert [r[1:] for r in _harvey_table(part)["rows"]] == [["\u25cf" * 4 + "  100%", "\u25cf" * 3 + "\u25cb  85%", "93%"],
                                                             ["\u25cf" * 2 + "\u25cb" * 2 + "  50%", "\u25cb" * 4 + "  0%", "25%"]]
+
+
+@pytest.mark.parametrize("answer,beside", [("Sign the agency contract", True), ("Sign an agency contract for sixteen nurses before March", False)])
+def test_a_register_with_owners_and_responses_keeps_every_risk(tmp_path, answer, beside):
+    """Long responses go to the notes when the page is full: a risk is never left out to make room for them."""
+    items = [{"label": f"Risk number {k} of the clinic", "x": 1 + k % 3, "y": 3 - k % 2, "owner": "Project manager",
+              "mitigation": answer} for k in range(8)]
+    more = {"takeaway": {"text": "Hiring and the licence decide the date"}, "bullets": ["24 of 40 posts are filled", "The review takes 90 days"]}
+    _, sl = _draw(tmp_path, _risks(items, **more))
+    rows = [[c.text_frame.text for c in r.cells] for sh in sl.shapes if sh.has_table for r in list(sh.table.rows)[1:]]
+    assert [r[1] for r in rows] == [it["label"] for it in items]
+    assert all(r[2:] == ([answer, "Project manager"] if beside else ["Project manager"]) for r in rows)
+    assert beside or sl.notes_slide.notes_text_frame.text.count(answer) == 8
+    assert "24 of 40 posts are filled" in _text(sl)
+
+
+def test_an_icon_of_a_risk_row_stands_level_with_its_label(tmp_path):
+    rows = [{"icon": ic, "label": lb, "cells": [{"lead": "Two of five years were late", "bullets": ["The review takes 90 days"]},
+                                                {"lead": "File the papers early", "bullets": ["The clerk meets monthly"]}]}
+            for ic, lb in (("time", "Licence late"), ("people", "Nurses leave"), ("money", "Costs rise"))]
+    _, sl = _draw(tmp_path, {"id": "s1", "node": "n1", "archetype": "challenge_matrix", "title": "Three risks need an owner before opening",
+                             "columns": ["Risk", "Exposure", "Mitigation"], "rows": rows, "source": {"text": "Register"}})
+    icons = [sh for sh in sl.shapes if sh.name.startswith("ov_Icon_")]
+    labels = [sh for sh in sl.shapes if sh.name.startswith("Label")]
+    assert len(icons) == len(labels) == 3
+    mid = lambda sh: (sh.top + sh.height / 2) / 914400  # noqa: E731
+    assert max(abs(a - b) for a, b in zip(sorted(map(mid, icons)), sorted(map(mid, labels)))) <= 0.04

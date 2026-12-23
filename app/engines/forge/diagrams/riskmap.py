@@ -7,9 +7,11 @@ done about it: no name is cut from the corner that matters most.
 from __future__ import annotations
 
 import math
+from types import SimpleNamespace
 
 from . import MSO_ANCHOR, MSO_SHAPE, P, PP_ALIGN, R, TC, register, txt
 from .. import judgement as J
+from ..notes import moved
 
 ITEMS_MAX = 12
 WORDS3 = {"low": 1, "l": 1, "medium": 2, "med": 2, "m": 2, "moderate": 2, "high": 3, "h": 3, "منخفض": 1, "منخفضة": 1,
@@ -23,6 +25,11 @@ RESPONSE = ("mitigation", "response", "action", "text", "detail")
 
 def _raw(it, keys):
     return next((it[k] for k in keys if it.get(k) not in (None, "")), None)
+
+
+def owned(part) -> bool:
+    """Risks with an owner or a response: the map and its register, which need the width of the page."""
+    return any(isinstance(it, dict) and (it.get("owner") or _raw(it, RESPONSE)) for it in part.get("items") or [])
 
 
 def _axis_levels(vals, top) -> list:
@@ -100,14 +107,14 @@ def p_riskmap(ctx, sl, n, part, box, look, i, s, card):
     xa = J.axis(part.get("x_axis"), s, J.say("Likelihood", s) if risk else "")
     ya = J.axis(part.get("y_axis"), s, J.say("Impact", s) if risk else "")
     zones = _zones(part, size)
-    more = any(it.get("owner") or _raw(it, RESPONSE) for it in items)
+    more = owned(part)
     plan = None if more else _names_plan(items, at, size, zones, (x, y, w, h), xa, ya)
     if plan is None and w >= 6.6 and items:
         _with_register(ctx, sl, n, part, items, at, size, zones, box, xa, ya, look, i, s, risk)
         return
     if more:
-        P._note(s, f"part {i}: owners and responses did not fit beside the map: " + "; ".join(
-            f"{txt(it.get('label'))}: {', '.join(t for t in (txt(it.get('owner')), txt(_raw(it, RESPONSE))) if t)}" for it in items))
+        moved(s, [f"{txt(it.get('label'))}: {', '.join(t for t in (txt(_raw(it, RESPONSE)), txt(it.get('owner'))) if t)}"
+                  for it in items if it.get("owner") or _raw(it, RESPONSE)])
         plan = _names_plan(items, at, size, zones, (x, y, w, h), xa, ya)
     if plan is None and items and size == 5 and part.get("_whole") is None:       # a narrow map: numbers, the names under it
         if _register_under(ctx, sl, n, part, items, at, size, zones, box, xa, ya, i, s, risk):
@@ -236,9 +243,9 @@ def _dots(ctx, sl, n, i, items, at, cells, zones, size, risk):
                                "align": PP_ALIGN.CENTER}], ctx, n, (0, 0, 0, 0), MSO_ANCHOR.MIDDLE)
 
 
-def _register(items, s, risk) -> dict:
+def _register(items, s, risk, answers=True) -> dict:
     cols = ["#", J.say("Risk", s) if risk else ""]
-    resp, own = any(_raw(it, RESPONSE) for it in items), any(it.get("owner") for it in items)
+    resp, own = answers and any(_raw(it, RESPONSE) for it in items), any(it.get("owner") for it in items)
     if resp:
         cols.append(J.say("Response", s))
     if own:
@@ -250,21 +257,39 @@ def _register(items, s, risk) -> dict:
     return {"columns": cols, "rows": rows}
 
 
-def _widths(reg, rw) -> list[float]:
-    """The register's columns as shares of its width: the number as narrow as it can be, each other as wide as its words
-    ask for, so a name breaks only when the whole line is short of room."""
+def _widths(reg, rw) -> list[list[float]]:
+    """Ways to share the register's width, as shares of it: the number as narrow as it can be, every whole word on one line,
+    and the rest by what each column asks for, or to the shortest wishes first (names on one line before the responses)."""
     first = 0.5
     rest = rw - first
     cols = list(zip(reg["columns"], *reg["rows"]))[1:]
     line = [max(R._need_w(txt(c), 14, True) for c in col) + 0.3 for col in cols]           # every cell on one line
     word = [max([R._need_w(wd, 14, True) for c in col for wd in txt(c).split()] or [0.5]) + 0.3 for col in cols]
     if sum(line) <= rest:
-        w = [v * rest / sum(line) for v in line]
-    else:                                                  # short of room: whole words first, the rest by what is asked
+        ways = [line]
+    else:
         spare, ask = max(0.0, rest - sum(word)), [max(0.01, v - m) for v, m in zip(line, word)]
-        w = [m + spare * a / sum(ask) for m, a in zip(word, ask)]
-        w = [v * rest / sum(w) for v in w]
-    return [first / rw] + [v / rw for v in w]
+        by_ask = [m + spare * a / sum(ask) for m, a in zip(word, ask)]
+        short, order = list(word), sorted(range(len(word)), key=lambda k: ask[k])
+        for q, k in enumerate(order):
+            more = min(ask[k], spare / (len(order) - q))
+            short[k], spare = short[k] + more, spare - more
+        ways = [by_ask, short]
+    return [[first / rw] + [v * rest / sum(w) / rw for v in w] for w in ways]
+
+
+def _reg_table(reg, rw, h) -> tuple[dict, bool]:
+    """The register as a table in the largest type up to 15 pt that lets every row stand, and whether they all do."""
+    best = None
+    rows = [[R._cell(c) for c in r] for r in reg["rows"]]
+    for w in _widths(reg, rw):
+        t = {"columns": reg["columns"], "rows": reg["rows"], "col_widths": w, "size": 15, "_fixed_size": True}
+        dry = dict(t, rows=rows, _pad=P.TABLE_ROW_AIR)
+        need = R._table(SimpleNamespace(carry_rows=None), None, 0, dry, 0, 0, rw, h, dry=True)
+        rank = (need <= h + 0.01, dry["size"], -need if need < 99 else -99)
+        if best is None or rank > best[0]:
+            best = (rank, t)
+    return best[1], best[0][0]
 
 
 def _with_register(ctx, sl, n, part, items, at, size, zones, box, xa, ya, look, i, s, risk):
@@ -275,10 +300,14 @@ def _with_register(ctx, sl, n, part, items, at, size, zones, box, xa, ya, look, 
     mw = min(max(share * w, 3.4), 1.45 * h + 0.6)
     gap = 0.35
     rw = w - mw - gap
-    table = {"columns": reg["columns"], "rows": reg["rows"], "col_widths": _widths(reg, rw)}
+    table, whole = _reg_table(reg, rw, h)
+    if not whole and any(_raw(it, RESPONSE) for it in items):      # no risk is left out for want of room: the responses go
+        short, whole = _reg_table(_register(items, s, risk, False), rw, h)                                   # to the notes
+        if whole:
+            table = short
+            moved(s, [f"{txt(it.get('label'))}: {txt(_raw(it, RESPONSE))}" for it in items if _raw(it, RESPONSE)])
     cells = _grid(sl, i, size, (x, y, mw, h), xa, ya, risk, s)
     _dots(ctx, sl, n, i, items, at, cells, zones, size, risk)
-    table.update(size=15, _fixed_size=True)               # the largest type up to 15 pt that lets every row stand whole
     P.p_table(ctx, sl, n, {"type": "table", "table": table, "_level": True}, (x + mw + gap, y, rw, h), look, i, s, None)
 
 
