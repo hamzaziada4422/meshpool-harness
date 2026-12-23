@@ -27,6 +27,7 @@ SOURCE_WORDS = re.compile(r"\b(source|sources|per |according to|based on|as repo
 FIGURE = re.compile(r"(?<![\w.])(?:[$€£¥]\s?\d[\d,.]*\s?(?:k|m|mm|bn|b|million|billion|thousand|trillion)?|"
                     r"\d[\d,.]*\s?(?:%|percent|x|bps|million|billion|trillion|bn|mm)\b|\d{1,3}(?:,\d{3})+(?:\.\d+)?)", re.I)
 NUM = re.compile(r"^[-+(]?\s*[$€£¥]?\s*\(?(\d[\d,]*\.?\d*)\)?\s*(%|x|bn|m|k|mm|b)?\)?$", re.I)
+SUM_LINE = re.compile(r"\s*(?:(?:grand |sub-?)?total|sum|vat|tax|discount|shipping|delivery|balance|amount due)\b", re.I)
 REF = re.compile(r"\b(Table|Figure|Chart|Exhibit|Appendix|Section|Annex)\s+([A-Z]|\d+(?:\.\d+)?)\b")
 ACRO = re.compile(r"\b[A-Z]{3,6}\b")
 COMMON = set("USD EUR GBP CEO CFO COO CTO CIO PDF API FAQ NDA SOP KPI ROI GDP VAT USA UAE KSA EBIT EBITDA WACC DCF IPO ESG HR IT AI "
@@ -108,18 +109,23 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
                 "passed": False, "stats": {}, "unchecked": True}
     paras = [(i, b) for i, b in enumerate(blocks) if b[0] == "p"]
     texts = [b[2] for _, b in paras if b[2].strip()]
-    head = " ".join(texts[:12])
+    head = "\n".join(texts[:12])
     kind = kind or K.classify(request, "word", head)
+    names = " | ".join(b[2].lower() for _, b in paras if _is_heading(b[1]))
+    if kind in ("document", "brief") and re.search(r"\b(?:experience|employment)\b", names) and re.search(r"\beducation\b", names):
+        kind = "cv"
     spec = K.KINDS.get(kind) or K.KINDS["document"]
     req = (request or "").lower()
     fails: list[dict] = []
     notes: list[str] = []
     full = "\n".join(texts)
     words = len(full.split())
+    foreign = sum(c.isalpha() and ord(c) > 0x36F for c in full) > sum(c.isalpha() for c in full) / 2
+    #                                                       # Arabic, Greek, Chinese...: the word lists below are English
     short = words < 120                                   # a note or a line: structure rules would be noise
 
     # W1 title
-    if not short and not any(_is_heading(b[1]) for _, b in paras if b[2].strip()):
+    if not short and kind != "letter" and not any(_is_heading(b[1]) for _, b in paras if b[2].strip()):
         fails.append(_fail("W1", "No title or headings: the reader cannot see what this is or navigate it.",
                            "Add a title and Heading styles for the sections."))
     # W3 placeholders and leftovers
@@ -131,7 +137,7 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
     for m in list(AI_TELL.finditer(full))[:2]:
         fails.append(_fail("W3", f"Chat filler in a document: '{m.group(0)}'.", "Delete it; write as the author."))
     # W2 answer first
-    if spec.get("answer_first") and not short and "no summary" not in req:
+    if spec.get("answer_first") and not short and not foreign and "no summary" not in req:
         # a memo's routing lines (To:, From:, Date:, Subject:) are not its opening: the stress run "memo" was sent
         # back twice for a memo whose first sentence was the decision and its date
         first = [b for _, b in paras if b[2].strip() and not _is_heading(b[1]) and not MEMO_LINE.match(b[2])][:3]
@@ -172,7 +178,8 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
         near = t + " " + " ".join(x[2] for x in blocks[i + 1:i + 3] if x[0] == "p" and re.match(r"\s*(source|sources|note)\b", x[2], re.I))
         if not (SOURCE_WORDS.search(near) or b[3]):
             unsourced.append(t)
-    if unsourced and (len(unsourced) >= 2 or not src_anywhere):
+    asks_source = kind not in K.OWN_FACTS and not foreign
+    if asks_source and unsourced and (len(unsourced) >= 2 or not src_anywhere):
         e = unsourced[0].strip()[:90]
         fails.append(_fail("W5", f"{len(unsourced)} paragraph(s) state figures with no source, for example: \"{e}\".",
                            "Put the source beside each figure (Source: name, date) or say it is an assumption or an estimate."))
@@ -183,7 +190,7 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
         before = blocks[i - 1] if i else None
         has = any(x and x[0] == "p" and re.match(r"\s*(source|sources|note|notes)\b", x[2], re.I) for x in (after, before)) \
             or any(re.search(r"source", c, re.I) for c in b[1][0] + (b[1][-1] if b[1] else []))
-        if numeric >= 4 and not has and not src_anywhere:
+        if asks_source and kind != "proposal" and numeric >= 4 and not has and not src_anywhere:
             fails.append(_fail("W5", "A table of figures has no source line under it.", "Add 'Source: ...' or 'Note: assumptions ...' under the table."))
             break
     # W7 arithmetic + W8 formats + W9 table hygiene
@@ -193,9 +200,11 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
             continue
         width = max(len(r) for r in rows)
         hdr = rows[0]
-        if any(not h.strip() for h in hdr[:width]) and width > 1 and not all(not h.strip() for h in hdr):
+        if kind != "form" and any(not h.strip() for h in hdr[:width]) and width > 1 and not all(not h.strip() for h in hdr):
             fails.append(_fail("W9", "A table column has no header.", "Name every column, with its unit."))
-        blanks = sum(1 for r in rows[1:] for c in r if not c.strip())
+        # the empty cells before "Subtotal" and "Total due", and a form's, are meant
+        blanks = 0 if kind == "form" else sum(
+            1 for r in rows[1:] if not any(SUM_LINE.match(c) for c in r) for c in r if not c.strip())
         if blanks and blanks >= 2:
             fails.append(_fail("W9", f"A table has {blanks} blank cells.", "Fill them or write n/a or a dash."))
         tot = next((k for k, r in enumerate(rows) if k > 0 and re.match(r"\s*(grand )?(total|sum)\b", r[0], re.I)), None)
@@ -205,7 +214,8 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
             if len(fmts) > 1 and fmts != {"cur", "plain"}:
                 fails.append(_fail("W8", f"Column '{hdr[c][:30] if c < len(hdr) else c}' mixes formats ({', '.join(sorted(fmts))}).", "One unit and format per column."))
                 break
-            if tot is not None and col[tot - 1] is not None:
+            shares = re.search(r"share|mix|split|allocation|% of|weight", hdr[c] if c < len(hdr) else "", re.I)
+            if tot is not None and col[tot - 1] is not None and (fmts != {"pct"} or shares):     # growth rates do not add up
                 parts = [v for k, v in enumerate(col) if k != tot - 1 and v is not None and k < tot - 1]
                 if len(parts) >= 2:
                     s, t = sum(parts), col[tot - 1]
@@ -262,13 +272,13 @@ def grade(path: str, kind: str | None = None, request: str = "") -> dict:
     if dup:
         fails.append(_fail("W12", f"The same sentence appears twice: \"{dup[:70]}...\".", "Say it once."))
     # W13 next steps
-    if spec.get("next_steps") and not short and "no next steps" not in req:
+    if spec.get("next_steps") and not short and not foreign and "no next steps" not in req:
         tail = " ".join(b[2] for _, b in paras[-14:]) + " " + " ".join(b[2] for _, b in heads)
         if not re.search(SECTION["next"], tail, re.I):
             fails.append(_fail("W13", "No recommendation or next steps at the end: the reader does not know what happens next.",
                                "Close with actions, owners and dates."))
     # W14 kind structure + W15 date
-    if not short:
+    if not short and not foreign:
         heads_txt = " ".join(b[2] for _, b in heads)
         for name, pat in spec.get("sections") or []:
             if pat is None:

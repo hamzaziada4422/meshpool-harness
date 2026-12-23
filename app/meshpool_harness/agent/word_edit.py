@@ -226,11 +226,18 @@ class Editor:
         from meshpool_harness.agent import doc_word as DW
         text = str(text).replace("\r\n", "\n").strip("\n")
         typed = anchor if anchor is not None else model
-        if typed is not None and not self._list(typed) and re.match(r"\s*\(?\d+[.)]", WT.text_of(typed._p)):
-            text = re.sub(r"(?m)^(\s*\d+)([.)])(?=\s)", r"\1\\\2", text)       # numbers typed by hand go on typed by hand
+        clause = r"\(?(?:\d+|[a-zA-Z]|[ivx]+)"
+        if typed is not None and not self._list(typed) and re.match(rf"\s*{clause}[.)]\s", WT.text_of(typed._p)):
+            text = re.sub(rf"(?m)^(\s*{clause})([.)])(?=\s)", r"\1\\\2", text)       # numbers typed by hand go on typed by hand
+        elif like_list is not None and (self._list(like_list) or (0, 0, ""))[2] == "number":
+            text = re.sub(rf"(?m)^{clause}[.)]\s+", "1. ", text)                    # "c. Keep a record" joins a list Word numbers
         blocks, refs = M.read(text)
         if not blocks:
             raise NotDone("it has no `text` to add")
+        used = {self._level(p) for p in self.doc.paragraphs if re.match(r"(?i)heading \d", (p.style.name if p.style is not None else "") or "")}
+        for b in blocks:                                   # "## 3A" beside headings read_document shows as "## 3": the same level
+            if b.kind == "heading" and used and b.level > max(used):
+                b.level -= 1
         body = self.doc.element.body
         room, left = self._room(anchor), []
         w = DW.Writer(self.doc, refs, lambda d, alt, src: self.picture(d, alt, src, room / 72 * 25.4, 180), room, self.DS,
@@ -328,6 +335,7 @@ class Editor:
             raise NotDone(f"replace_text {find[:30]!r} not run: it sits inside the longer word {cut!r}. Use the whole word, or "
                           "whole_word=false to change part of a word")
         texts = [WT.text_of(p._p) for p in ps]
+        find, new = WT.without_lead(find, new, texts)
         hunt = WT.Finder(find, texts)
         if not hunt:
             raise NotDone(self._missing(find) if find else "it needs `find`")
@@ -344,9 +352,11 @@ class Editor:
     def _tracked(self, o: dict, op: str) -> str:
         find, author = self._find(o), o.get("author") or "meshpool"
         new = str(o.get("replace", o.get("text", "")) or "")
+        ps = self.paragraphs()
+        if op == "tracked_replace":
+            find, new = WT.without_lead(find, new, [WT.text_of(p._p) for p in ps])
         head, *rest = new.split("\n") if op == "tracked_insert_after" else [new]
         rest = "\n".join(rest).strip("\n")
-        ps = self.paragraphs()
         at = None
         if op == "tracked_insert_after" and rest:
             at = self._anchor({"find": find})

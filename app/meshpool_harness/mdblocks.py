@@ -283,6 +283,7 @@ class Block:
     lines: list = field(default_factory=list)              # para: the lines that stay on their own line
     items: list = field(default_factory=list)
     ordered: bool = False
+    mark: tuple = ()                                       # list: ("letter", "(", ")") for (a) (b); () for 1. 2. or bullets
     rows: list = field(default_factory=list)
     align: list = field(default_factory=list)              # table: "left", "right", "center" or "" per column
     src: str = ""
@@ -295,6 +296,8 @@ class Block:
 
 BULLET = re.compile(r"^([-*+]|[\u2022\u00b7\u25aa\u25e6\u2023\u25cf])\s+(.*)$")
 NUMBER = re.compile(r"^(\d{1,4})[.)]\s+(.*)$")
+_CLAUSE = re.compile(r"^(\(?)(\d{1,3}|[a-zA-Z]|[ivx]{2,5})([.)])\s+(.*)$")       # "a." "(b)" "iii)" "(2)", as contracts count
+_ROMAN = [""] + "i ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx".split()
 _DIVIDER = re.compile(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$")
 _RULE = re.compile(r"^(?:-\s*){3,}$|^(?:\*\s*){3,}$|^_{3}$|^_ _ _$")
 _FENCE = re.compile(r"^(`{3,}|~{3,})\s*(.*)$")
@@ -331,12 +334,71 @@ def _is_table(lines: list[str], i: int) -> int:
     return 0
 
 
+def sign(number: int, mark: tuple) -> str:
+    """What stands before an item of a numbered list: "3.", "(b)", "iv."."""
+    if not mark:
+        return f"{number}."
+    kind, before, after = mark
+    n = str(number)
+    if kind == "roman" and number < len(_ROMAN):
+        n = _ROMAN[number]
+    elif kind in ("letter", "LETTER") and 0 < number <= 26:
+        n = chr((96 if kind == "letter" else 64) + number)
+    return f"{before}{n}{after}"
+
+
+def _clause(s: str, mark: tuple) -> tuple[int, str] | None:
+    """(number, text) of a line that is an item of a list counted in `mark`'s way."""
+    m = _CLAUSE.match(s)
+    if not m or (m.group(1), m.group(3)) != mark[1:]:
+        return None
+    w, kind = m.group(2), mark[0]
+    n = (int(w) if kind == "number" and w.isdigit() else
+         _ROMAN.index(w) if kind == "roman" and w in _ROMAN[1:] else
+         ord(w) - 96 if kind == "letter" and len(w) == 1 and w.islower() else
+         ord(w) - 64 if kind == "LETTER" and len(w) == 1 and w.isupper() else 0)
+    return (n, m.group(4)) if n else None
+
+
+def _clauses(lines: list[str], i: int) -> tuple:
+    """The way a list counted with letters, Roman or bracketed figures counts, when one starts at line i; else (). The
+    next item must follow: "A. Smith" and "(1) see note" alone are text."""
+    s = lines[i].lstrip(" ")
+    m = _CLAUSE.match(s)
+    if not m or (m.group(1) and m.group(3) != ")") or (m.group(2).isdigit() and not m.group(1)):
+        return ()
+    ind = len(lines[i]) - len(s)
+    for kind in ("number", "roman", "letter", "LETTER"):
+        mark = (kind, m.group(1), m.group(3))
+        got = _clause(s, mark)
+        if not got:
+            continue
+        empty = 0
+        for ln in lines[i + 1:i + 60]:
+            t = ln.lstrip(" ")
+            if not t:
+                empty += 1
+                if empty > 1:
+                    break
+                continue
+            k = len(ln) - len(t)
+            nxt = _clause(t, mark) if abs(k - ind) < 2 else None
+            if nxt:
+                if nxt[0] == got[0] + 1:
+                    return mark
+                break
+            if k < ind or (empty and k < ind + 2) or _HEAD.match(t):
+                break
+            empty = 0
+    return ()
+
+
 def _starts(lines: list[str], i: int, inside: bool = True) -> bool:
     """Line i starts a block of its own, so it does not belong to the paragraph above it."""
     s = lines[i].strip()
     m = NUMBER.match(s)
     return bool(_HEAD.match(s) or _FENCE.match(s) or s.startswith(">") or BULLET.match(s) or _RULE.match(s) or _TOC.match(s)
-                or (m and (inside or int(m.group(1)) < 1000)) or _PAGE.match(s) or IMAGE.fullmatch(s) or _is_table(lines, i))
+                or (m and (inside or int(m.group(1)) < 1000)) or _PAGE.match(s) or IMAGE.fullmatch(s) or _is_table(lines, i) or _clauses(lines, i))
 
 
 def kept_lines(raw: list[str], join: bool = False) -> list[str]:
@@ -386,17 +448,24 @@ def _list(lines: list[str], i: int) -> tuple[Block, int]:
     """The list that starts at line i, with what belongs to each item (sub-points, paragraphs, code, pictures)."""
     s0 = lines[i].lstrip(" ")
     base = len(lines[i]) - len(s0)
-    ordered = bool(NUMBER.match(s0))
-    b = Block("list", ordered=ordered)
+    mark = _clauses(lines, i)
+    ordered = bool(mark or NUMBER.match(s0))
+    b = Block("list", ordered=ordered, mark=mark)
+
+    def item_of(s: str) -> tuple[int, str] | None:
+        if mark:
+            return _clause(s, mark)
+        m = (NUMBER if ordered else BULLET).match(s)
+        return ((int(m.group(1)) if ordered else 0), m.group(2)) if m else None
     typed: list[int] = []
     while i < len(lines):
         s = lines[i].lstrip(" ")
         ind = len(lines[i]) - len(s)
-        m = (NUMBER if ordered else BULLET).match(s)
-        if not m or ind >= base + 2 or (not ordered and _RULE.match(s)):
+        got = item_of(s)
+        if not got or ind >= base + 2 or (not ordered and _RULE.match(s)):
             break
-        body = m.group(2)
-        typed.append(int(m.group(1)) if ordered else 0)
+        number, body = got
+        typed.append(number)
         inner = ind + (len(s) - len(body))
         part = [body]
         i += 1
@@ -424,7 +493,7 @@ def _list(lines: list[str], i: int) -> tuple[Block, int]:
                 fence = _FENCE.match(st)
                 i += 1
                 continue
-            if _starts(lines, i) or not lines[i - 1].strip():
+            if _starts(lines, i) or not lines[i - 1].strip() or (mark and item_of(st)):
                 break
             part.append(st)                                # a wrapped line of the item, typed at the margin
             i += 1
@@ -439,8 +508,9 @@ def _list(lines: list[str], i: int) -> tuple[Block, int]:
             j += 1
         if j > i and j < len(lines):                       # the next item may follow after an empty line
             s = lines[j].lstrip(" ")
-            if (NUMBER if ordered else BULLET).match(s) and len(lines[j]) - len(s) < base + 2 and j - i <= 2 \
-                    and not (ordered and int(NUMBER.match(s).group(1)) == 1 and len(set(typed)) > 1):
+            got = item_of(s)
+            if got and len(lines[j]) - len(s) < base + 2 and j - i <= 2 \
+                    and not (ordered and got[0] == 1 and len(set(typed)) > 1):
                 i = j
                 continue
             break
@@ -524,7 +594,7 @@ def _blocks(lines: list[str], item: bool = False) -> list[Block]:
                 rest = [x for x in quote[1:]]
                 quote = [f"**{a.group(1).capitalize()}:** {rest[0].strip() if rest else ''}".strip()] + rest[1:]
             add(Block("quote", blocks=_blocks(quote)))
-        elif BULLET.match(s) or NUMBER.match(s):
+        elif BULLET.match(s) or NUMBER.match(s) or _clauses(lines, i):
             b, j = _list(lines, i)
             add(b)
             i = max(j, i + 1)
@@ -683,6 +753,9 @@ def fit_columns(rows: list[list[str]], room: float, width_of, pad: float, sizes:
                 least[c] = max(least[c], max((width_of(w, size, thick) for w in parts), default=0) + pad)
                 line = max((plain(x) for x in re.split(r"<br\s*/?>", cell)), key=len, default="")
                 wish[c] = max(wish[c], width_of(line, size, thick) + pad)
+        for c in range(n):                                 # a column left blank is there to be written in
+            if n > 1 and all(not (r[c].strip() if c < len(r) else "") for r in rows[int(head):]):
+                wish[c] = max(wish[c], 200)
         if sum(least) <= room:
             # a short cell ("2024 (USD m)", "30 June 2027") stays on one line where the longer texts still have room
             whole = [max([a, *(width_of(plain(row[c]), size, (head and ri == 0) or "**" in row[c]) + pad for ri, row in
@@ -696,7 +769,8 @@ def fit_columns(rows: list[list[str]], room: float, width_of, pad: float, sizes:
         return [w * k for w in least], size, False
     wish = [max(a, b) for a, b in zip(least, wish)]
     if sum(wish) <= room:                                  # all on one line: spread what is left
-        full = room if n > 2 else min(room, max(room * 0.6, sum(wish) * 1.3))
+        blank = any(all(not r[c].strip() for r in rows[int(head):]) for c in range(n))
+        full = room if n > 2 or blank else min(room, max(room * 0.6, sum(wish) * 1.3))
         k = full / sum(wish)
         return [w * k for w in wish], size, True
     # columns that need little keep what they need; the long ones share the rest by the text they hold

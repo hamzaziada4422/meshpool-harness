@@ -43,6 +43,7 @@ def style(doc, heading_font: str | None = None, font: str | None = None, color: 
         if c:
             st.font.color.rgb = RGBColor.from_string(c.group(1).upper())
         st.font.size = Pt(size)
+        _cs_size(st.element.get_or_add_rPr())
         pf = st.paragraph_format
         pf.space_before = Pt(10 if name != "Title" else 0)
         pf.space_after = Pt(4)
@@ -158,6 +159,32 @@ def table(t, top_bottom_twips: int = 60, sides_twips: int = 110, header: bool = 
         swallowed(_swx, "forge.docstyle.table")
 
 
+def table_look(t, header: bool = True, sides_twips: int = 110) -> None:
+    """Our own documents' tables: the edge in line with the text above (Word hangs it out by the cell's padding) and a
+    light band behind the column names, as in make_pdf."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    pr = t._tbl.tblPr
+    ind = pr.find(qn("w:tblInd"))
+    if ind is None:
+        ind = OxmlElement("w:tblInd")
+        before = next((x for x in pr if x.tag in tuple(qn(f"w:{n}") for n in (
+            "tblBorders", "shd", "tblLayout", "tblCellMar", "tblLook"))), None)
+        if before is not None:
+            before.addprevious(ind)
+        else:
+            pr.append(ind)
+    ind.set(qn("w:w"), str(sides_twips))
+    ind.set(qn("w:type"), "dxa")
+    for cell in t.rows[0].cells if header else ():
+        tcPr = cell._tc.get_or_add_tcPr()
+        if tcPr.find(qn("w:shd")) is None:
+            shd = OxmlElement("w:shd")
+            for k, v in (("w:val", "clear"), ("w:color", "auto"), ("w:fill", "EEF3FA")):
+                shd.set(qn(k), v)
+            tcPr.append(shd)
+
+
 _PPR_AFTER_BIDI = ("w:adjustRightInd", "w:snapToGrid", "w:spacing", "w:ind", "w:contextualSpacing", "w:mirrorIndents",
                    "w:suppressOverlap", "w:jc", "w:textDirection", "w:textAlignment", "w:textboxTightWrap",
                    "w:outlineLvl", "w:divId", "w:cnfStyle", "w:rPr", "w:sectPr", "w:pPrChange")
@@ -176,14 +203,32 @@ def rtl_paragraph(p) -> None:
     jc = pPr.find(qn("w:jc"))
     if jc is not None and jc.get(qn("w:val")) in ("left", "start", "both", "right", "end"):
         pPr.remove(jc)          # a bidi paragraph starts on the right by itself; "left" there means the far side
+    if p.style is not None and p.style.name == "Quote" and pPr.find(qn("w:pBdr")) is None:
+        bdr, side = OxmlElement("w:pBdr"), OxmlElement("w:left")        # the line beside a quotation would stand on the far side
+        side.set(qn("w:val"), "nil")
+        bdr.append(side)
+        pPr.insert_element_before(bdr, "w:shd", "w:tabs", "w:suppressAutoHyphens", "w:kinsoku", "w:wordWrap", "w:bidi", *_PPR_AFTER_BIDI)
     for r in p.runs:
         if RTL.has_rtl(r.text):
             rtl_run(r)
 
 
+def _cs_size(rPr) -> None:
+    """Arabic and Hebrew text takes its size from w:szCs: without it a caption or small table stayed at 11 points."""
+    from docx.oxml.ns import qn
+    sz, cs = rPr.find(qn("w:sz")), rPr.find(qn("w:szCs"))
+    if sz is None:
+        return
+    if cs is None:
+        cs = sz.makeelement(qn("w:szCs"), {})
+        sz.addnext(cs)
+    cs.set(qn("w:val"), sz.get(qn("w:val")))
+
+
 def rtl_run(r) -> None:
     rPr = r._r.get_or_add_rPr()
     rPr.get_or_add_rtl()
+    _cs_size(rPr)
     if r.bold:
         rPr.get_or_add_bCs()
     if r.italic:

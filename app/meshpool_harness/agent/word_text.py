@@ -27,11 +27,24 @@ def even(text: str, fold: bool = False) -> tuple[str, list[int]]:
     return "".join(out), at
 
 
+# what read_document shows before a paragraph and the file does not hold: "## ", "- ", and the number Word draws
+_LEAD = re.compile(r"^\s*(?:#{1,6}\s+)?(?:(?:[-*+>]|\(?(?:\d+|[a-zA-Z]|[ivx]{2,5})[.)]|\d+(?:\.\d+)+\.?(?=\s+[^\W\da-z]))\s+)?")
+
+
+def without_lead(find: str, new: str, texts: list[str]) -> tuple[str, str]:
+    """A step quoted from read_document, "4.2 Fees" to "4.2 Charges" where Word draws the 4.2 itself: both without it."""
+    lead = _LEAD.match(find).group(0)
+    bare = find[len(lead):]
+    if not lead.strip() or not bare.strip() or Finder(find, texts, exact=True) or not Finder(bare, texts):
+        return find, new
+    return bare, new[_LEAD.match(new).end():]
+
+
 class Finder:
     """Where `find` stands in a text. Exactly as typed when any of `texts` has it so; else as a reader sees it (quotes,
     dashes, spaces), then without the Markdown marks the model may have quoted, and with fold=True in any case."""
 
-    def __init__(self, find: str, texts: list[str], fold: bool = False):
+    def __init__(self, find: str, texts: list[str], fold: bool = False, exact: bool = False):
         self.way, self.what = "", find
         if not find.strip():
             return
@@ -39,7 +52,7 @@ class Finder:
             self.way = "exact"
             return
         from meshpool_harness import mdblocks as M
-        flat = M.plain(re.sub(r"^\s*(?:#{1,6}|[-*+]|\d+[.)]|>)\s+", "", find))
+        flat = find if exact else M.plain(_LEAD.sub("", find, count=1))
         for way in ("even", "fold") if fold else ("even",):
             seen = None
             for what in dict.fromkeys((find, flat)):

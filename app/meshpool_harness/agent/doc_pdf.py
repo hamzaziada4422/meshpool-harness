@@ -177,7 +177,8 @@ class Pages:
                 out.append(f"{up}{self.notes.index(s.note) + 1}</super>")
                 continue
             code = s.code and all(_draws("Courier", ch) for ch in s.text)
-            t = self._signs(s.text, "Courier" if code else (font or self.reg))
+            text = re.sub(r" {3,}", lambda m: "\u00a0" * (len(m.group(0)) - 1) + " ", s.text)     # "Signed: ____     Date: ____"
+            t = self._signs(text, "Courier" if code else (font or self.reg))
             if code:
                 t = f'<font name="Courier">{t}</font>'
             if s.pos:
@@ -323,11 +324,13 @@ class Pages:
                 flow.append(self.para(f"{k}. {self.refs['notes'][n]}", self.small))
         return self._keep_heads(flow)
 
-    def _flow(self, blocks: list, level: int) -> list:
+    def _flow(self, blocks: list, level: int, colour=None) -> list:
         from reportlab.lib import colors
         from reportlab.platypus import HRFlowable, KeepTogether, PageBreak, Spacer
         out: list = []
         body = self.body if not level else self.body.clone(f"in{level}", leftIndent=STEP * level, spaceAfter=4)
+        if colour is not None:
+            body = body.clone(body.name + "-quote", textColor=colour)
         room = self.width - STEP * level
 
         def inset(f):
@@ -379,11 +382,7 @@ class Pages:
                 pic.hAlign = "CENTER" if not level else "RIGHT" if self.rtl else "LEFT"
                 out += inset(pic)
             elif b.kind == "quote":
-                got = self._flow(b.blocks, level + 1)
-                for p in got:
-                    if hasattr(p, "style") and hasattr(p.style, "textColor"):
-                        p.style.textColor = colors.HexColor("#44546A")
-                out += got
+                out += self._flow(b.blocks, level + 1, colors.HexColor("#44546A"))
             elif b.kind == "rule":
                 if k + 1 < len(blocks):
                     out.append(HRFlowable(width="100%", thickness=0.6, color=colors.HexColor("#C9D3E0"), spaceBefore=6, spaceAfter=8))
@@ -405,7 +404,7 @@ class Pages:
                 if not sym:
                     mark, sym = ("\u2714" if it.task else "\u274f"), "ZapfDingbats"
             elif b.ordered:
-                mark = f"{it.number}."
+                mark = M.sign(it.number, b.mark)
                 if digits:
                     mark = mark.translate({48 + d: 0x660 + d for d in range(10)})
             else:

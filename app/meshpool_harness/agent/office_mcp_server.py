@@ -1317,6 +1317,34 @@ def _docx_image(doc, alt: str, src: str, max_w_mm: float, max_h_mm: float) -> st
     return ""
 
 
+def _number_contents(doc, room: float) -> bool:
+    """Write the page numbers of the contents list. Only a program that lays the pages out knows them, so LibreOffice
+    prints the document once; without it Word adds them (Update field) and the reply says so."""
+    import tempfile
+    from meshpool_harness import lo_session
+    from meshpool_harness.agent import doc_word as DW
+    exe = _soffice()
+    names = len(DW.contents_entries(doc))
+    if not exe or not names:
+        return not names
+    try:
+        with tempfile.TemporaryDirectory(prefix="meshpool-contents-", ignore_cleanup_errors=True) as tmp:
+            src = Path(tmp) / "contents.docx"
+            doc.save(str(src))
+            made = lo_session.convert(exe, str(src), "pdf", tmp, 40)
+            if made is None:
+                _run_soffice([exe, f"-env:UserInstallation={(Path(tmp) / 'profile').as_uri()}", "--headless", "--convert-to",
+                              "pdf", "--outdir", tmp, str(src)], 40)
+                made = src.with_suffix(".pdf")
+            pages = DW.contents_pages(made, names) if Path(made).is_file() else []
+        if pages:
+            DW.number_contents(doc, pages, room)
+        return bool(pages)
+    except Exception as e:  # noqa: BLE001 - the list is there and works either way
+        swallowed(e, "agent.office_mcp_server._number_contents")
+        return False
+
+
 def make_document(markdown: str, filename: str = "document.docx", title: str | None = None, _clarity: bool = True,
                   _named: bool | None = None, paper: str | None = None, brand: str | None = None):
     """brand: the colours, fonts and footer the user asked for, in their words ("navy #14304F, amber #E8A33D,
@@ -1365,7 +1393,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
             swallowed(_e, "agent.office_mcp_server.make_document")
     blocks, refs = MB.read(markdown)
     wide, high = (210, 297) if size == "A4" else (215.9, 279.4)
-    if DW.needs_landscape(blocks, (wide - 50.8) / 25.4 * 72):
+    if DW.needs_landscape(blocks, (wide - 50.8) / 25.4 * 72, doc.styles["Normal"].font.name):
         from docx.enum.section import WD_ORIENT
         wide, high = high, wide
         for sec in doc.sections:
@@ -1379,6 +1407,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
         except Exception as _e:  # noqa: BLE001 - the text is all there either way
             swallowed(_e, "agent.office_mcp_server.make_document.rtl")
         DS.finish(doc, title=title or DS.first_heading(markdown), footer=footer)
+    numbered = out.toc is None or _number_contents(doc, (wide - 50.8) / 25.4 * 72)
     path = _dest(filename, "document.docx", ".docx", _named, subject=title or (DS.first_heading(markdown) if DS else "") or markdown[:160])
     from meshpool_harness import fsio as _FS
     wanted = path
@@ -1386,7 +1415,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     moved = (f" {Path(wanted).name} is open in another program, so this version was saved beside it as {path.name}: "
              "tell the user to close the old one.") if Path(path) != Path(wanted) else ""
     pics = _pictures_note(out.left_out)
-    if out.toc is not None:
+    if not numbered:
         pics += (" The contents list has links but no page numbers yet: Word adds them with a right-click on it, Update "
                  "field. Tell the user so.")
     return f"Saved the Word document: {path}.{moved}{pics}{clarity_note}{_md_note(path, markdown)}", False

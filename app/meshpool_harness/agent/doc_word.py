@@ -20,18 +20,24 @@ _NUM_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/
 CELL_PAD = 11.5                    # points of padding left and right of a cell's text (docstyle.table: 110 twips each)
 
 
-def _width_of(text: str, size: float, thick: bool) -> float:
+_WIDER = {"georgia": 1.14, "verdana": 1.2, "tahoma": 1.05, "segoe ui": 1.05, "trebuchet ms": 1.04, "century gothic": 1.12,
+          "courier new": 1.3, "consolas": 1.2}
+
+
+def columns(b, room: float, font: str | None = "Calibri") -> tuple[list[float], float, bool]:
+    """Column widths for a table set in `font`, measured in Helvetica: a word of Calibri may be a little wider ("Medium"
+    lost its last letter to the next line), one of Georgia is."""
     from reportlab.pdfbase.pdfmetrics import stringWidth
-    return stringWidth(text, "Helvetica-Bold" if thick else "Helvetica", size) * 0.95        # Calibri is a little narrower
+    k = _WIDER.get((font or "").lower(), 1.0)
+
+    def width_of(text: str, size: float, thick: bool) -> float:
+        return stringWidth(text, "Helvetica-Bold" if thick else "Helvetica", size) * k + 0.8
+    return M.fit_columns(b.rows, room, width_of, CELL_PAD, (11, 10, 9, 8, 7.5), b.head)
 
 
-def columns(b, room: float) -> tuple[list[float], float, bool]:
-    return M.fit_columns(b.rows, room, _width_of, CELL_PAD, (11, 10, 9, 8, 7.5), b.head)
-
-
-def needs_landscape(blocks: list, room: float) -> bool:
+def needs_landscape(blocks: list, room: float, font: str | None = "Calibri") -> bool:
     """A table too wide for the upright page even in small print: the page is turned on its side."""
-    return any(b.kind == "table" and not columns(b, room)[2] for b in blocks)
+    return any(b.kind == "table" and not columns(b, room, font)[2] for b in blocks)
 
 
 # ---------- numbering ---------------------------------------------------------------------------------------------
@@ -98,14 +104,19 @@ def _new_num(doc, abstract_id: str, start: int | None, level: int = 0) -> int:
     return new
 
 
-def _own_abstract(doc, bullet: bool) -> str:
-    """A list definition of our own, for a file whose styles have none."""
+_FMT = {"number": "decimal", "roman": "lowerRoman", "letter": "lowerLetter", "LETTER": "upperLetter"}
+
+
+def _own_abstract(doc, bullet: bool, mark: tuple = ()) -> str:
+    """A list definition of our own: for a file whose styles have none, and for clauses counted (a), (b) or i., ii."""
     from docx.oxml import parse_xml
     from docx.oxml.ns import nsdecls, qn
     root = _numbering(doc)
     new = str(max((int(a.get(qn("w:abstractNumId"))) for a in root.findall(qn("w:abstractNum"))), default=-1) + 1)
-    lv = "".join(f'<w:lvl w:ilvl="{k}"><w:start w:val="1"/><w:numFmt w:val="{"bullet" if bullet else "decimal"}"/>'
-                 f'<w:lvlText w:val="{chr(0x2022) if bullet else f"%{k + 1}."}"/><w:lvlJc w:val="left"/>'
+    fmt = "bullet" if bullet else _FMT[mark[0]] if mark else "decimal"
+    before, after = mark[1:] if mark else ("", ".")
+    lv = "".join(f'<w:lvl w:ilvl="{k}"><w:start w:val="1"/><w:numFmt w:val="{fmt}"/>'
+                 f'<w:lvlText w:val="{chr(0x2022) if bullet else f"{before}%{k + 1}{after}"}"/><w:lvlJc w:val="left"/>'
                  f'<w:pPr><w:ind w:left="{360 * (k + 1)}" w:hanging="360"/></w:pPr></w:lvl>' for k in range(4))
     el = parse_xml(f'<w:abstractNum {nsdecls("w")} w:abstractNumId="{new}"><w:multiLevelType w:val="hybridMultilevel"/>{lv}</w:abstractNum>')
     nums = root.findall(qn("w:num"))
@@ -159,7 +170,7 @@ def _footnote(doc, run_el, text: str) -> None:
     small = '<w:rPr><w:sz w:val="18"/></w:rPr>'
     root.append(parse_xml(
         f'<w:footnote {nsdecls("w")} w:id="{new}"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>'
-        '<w:r><w:rPr><w:vertAlign w:val="superscript"/><w:sz w:val="18"/></w:rPr><w:footnoteRef/></w:r>'
+        '<w:r><w:rPr><w:sz w:val="18"/><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r>'
         f'<w:r>{small}<w:t xml:space="preserve"> {escape(text)}</w:t></w:r></w:p></w:footnote>'))
     part._blob = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
     ref = OxmlElement("w:footnoteReference")
@@ -189,9 +200,35 @@ class Writer:
         self.like, self.like_list, self.house = like, like_list, house
         self.left_out: list[str] = []
         self.styles = {s.name for s in doc.styles if s.type == 1}
-        self.counting: dict[int, tuple[int, int]] = {}     # list level -> (its numId, the number it would show next)
+        self.counting: dict[int, tuple[int, int, tuple]] = {}      # list level -> (numId, the number it would show next, mark)
+        self.font = doc.styles["Normal"].font.name if house and "Normal" in self.styles else None
+        if house:
+            self._house()
         self.after: float = 0                              # space the next paragraph needs above it (after a table)
         self.toc = None
+
+    def _house(self) -> None:
+        """The looks our own documents add to Word's styles: points of a list close together whatever their level (Word
+        drops the space only between two of one style), a quotation set in from the margin with a line beside it."""
+        from docx.oxml import OxmlElement
+        from docx.oxml.ns import qn
+        from docx.shared import Pt
+        for kind in ("Bullet", "Number", "Continue"):
+            for k in ("", " 2", " 3"):
+                if f"List {kind}{k}" in self.styles:
+                    st = self.doc.styles[f"List {kind}{k}"]
+                    st.paragraph_format.space_after = Pt(3)
+                    for el in st.element.get_or_add_pPr().findall(qn("w:contextualSpacing")):
+                        st.element.pPr.remove(el)
+        if "Quote" in self.styles:
+            st = self.doc.styles["Quote"]
+            st.paragraph_format.left_indent = Pt(18)
+            bdr, line = OxmlElement("w:pBdr"), OxmlElement("w:left")
+            for k, v in (("w:val", "single"), ("w:sz", "12"), ("w:space", "8"), ("w:color", "C9D3E0")):
+                line.set(qn(k), v)
+            bdr.append(line)
+            st.element.get_or_add_pPr().insert_element_before(
+                bdr, "w:shd", "w:tabs", "w:suppressAutoHyphens", "w:bidi", "w:spacing", "w:ind", "w:jc", "w:outlineLvl", "w:rPr")
 
     # ---- text --------------------------------------------------------------------------------------------------
     def runs(self, par, text: str, bold: bool | None = None, size: float | None = None) -> None:
@@ -213,7 +250,7 @@ class Writer:
             if s.under:
                 r.underline = True
             if s.pos:
-                r.font.superscript, r.font.subscript = (True, None) if s.pos == "sup" else (None, True)
+                setattr(r.font, "superscript" if s.pos == "sup" else "subscript", True)      # one only: None clears both
             if s.code:
                 r.font.name = "Consolas"
             if size:
@@ -273,7 +310,8 @@ class Writer:
         if self.like and self.like[1] is not None and not (style or "").startswith("Heading"):
             self._look(p, self.like[1])
         if self.after:
-            p.paragraph_format.space_before = Pt(max(self.after, (p.paragraph_format.space_before or 0) and p.paragraph_format.space_before.pt))
+            above = self.after + (8 if (style or "").startswith("Heading") else 0)
+            p.paragraph_format.space_before = Pt(max(above, (p.paragraph_format.space_before or 0) and p.paragraph_format.space_before.pt))
             self.after = 0
         return p
 
@@ -308,7 +346,7 @@ class Writer:
             elif b.kind == "list":
                 self._list(b, level + 1)
                 last = self.doc.paragraphs[-1] if self.doc.paragraphs else None
-                if self.house and not level and nxt is not None and nxt.kind == "para" and last is not None:
+                if self.house and not level and nxt is not None and nxt.kind != "heading" and last is not None:
                     last.paragraph_format.space_after = Pt(8)
             elif b.kind == "table":
                 self._table(b)
@@ -400,13 +438,15 @@ class Writer:
             p = self.paragraph(style="List Paragraph" if "List Paragraph" in self.styles else None)
             base = abstract = None
         if b.ordered or base is None:
+            if b.mark:                                     # the style's own list counts 1. 2. 3.
+                abstract = None
             have = self.counting.get(level)
-            if have and have[1] == it.number and (b.ordered or have[1] == 0):
+            if have and have[2] == b.mark and have[1] == it.number and (b.ordered or have[1] == 0):
                 num_id = have[0]                           # the list goes on counting after what stood between
             else:
-                ref = abstract.get(qn("w:abstractNumId")) if abstract is not None else _own_abstract(self.doc, want == "bullet")
+                ref = abstract.get(qn("w:abstractNumId")) if abstract is not None else _own_abstract(self.doc, want == "bullet", b.mark)
                 num_id = _new_num(self.doc, ref, it.number if b.ordered else None, 0 if abstract is not None else level - 1)
-            self.counting[level] = (num_id, it.number + 1 if b.ordered else 0)
+            self.counting[level] = (num_id, it.number + 1 if b.ordered else 0, b.mark)
             for deeper in [x for x in self.counting if x > level]:
                 del self.counting[deeper]
             ppr = p._p.get_or_add_pPr()
@@ -424,7 +464,7 @@ class Writer:
         last = self.doc.element.body[-2] if len(self.doc.element.body) > 1 else None
         if last is not None and last.tag == qn("w:tbl"):   # two tables in a row would become one in Word
             self.paragraph().paragraph_format.space_after = Pt(0)
-        widths, size, _ = columns(b, self.room)
+        widths, size, _ = columns(b, self.room, self.font or "Calibri")
         side = {"right": WD_ALIGN_PARAGRAPH.RIGHT, "center": WD_ALIGN_PARAGRAPH.CENTER}
         sides = M.aligns(b)
         t = self.doc.add_table(rows=len(b.rows), cols=len(b.rows[0]))
@@ -446,6 +486,9 @@ class Writer:
                     p.paragraph_format.keep_with_next = True         # the header is never alone at the foot of a page
         if self.DS:
             self.DS.table(t, header=b.head)
+            if self.house:
+                _borders(t, "BFC9D6")
+                self.DS.table_look(t, header=b.head)
         self.after = 8
 
     def _code(self, b, level: int) -> None:
@@ -484,10 +527,12 @@ class Writer:
         from meshpool_harness import rtl as RTL
         word = b.text or ("المحتويات" if RTL.is_rtl(" ".join(p.text for p in self.doc.paragraphs)) else "Contents")
         self.toc = self.paragraph(word, "TOC Heading")
+        if self.house and "Heading 2" in self.styles:
+            self.toc.runs[0].font.size = self.doc.styles["Heading 2"].font.size
 
     def finish(self) -> None:
-        """Fill the contents list, now that every heading is there. Word's own field: its entries are links, and
-        "Update field" adds the page numbers, which only Word knows."""
+        """Fill the contents list, now that every heading is there. Word's own field, its entries links; number_contents
+        adds the page numbers."""
         from docx.oxml import OxmlElement
         from docx.oxml.ns import qn
         from docx.shared import Pt
@@ -546,6 +591,51 @@ class Writer:
             prev = p._p
 
 
+def contents_pages(pdf, names: int) -> list[int]:
+    """The page each contents entry leads to, read from its link in the document printed as a PDF; [] when a link is
+    missing. A number is only written when it is known."""
+    from pypdf import PdfReader
+    r = PdfReader(str(pdf))
+    at = {p.indirect_reference.idnum: k for k, p in enumerate(r.pages, 1)}
+    seen: list[tuple] = []                                 # (page, height on it, where it leads): a PDF lists links in any order
+    for k, page in enumerate(r.pages):
+        for a in page.get("/Annots") or []:
+            a = a.get_object()
+            box = [float(x) for x in a["/Rect"]]
+            if abs(box[2] - box[0]) < 12:                  # the small number of a footnote links to its note
+                continue
+            d = a.get("/Dest") or (a.get("/A") or {}).get("/D")
+            if isinstance(d, str):
+                d = (r.named_destinations.get(d) or {}).get("/Page") if d in r.named_destinations else None
+                d = [d] if d is not None else None
+            if d and getattr(d[0], "idnum", None) in at:
+                seen.append((k, -max(box[1], box[3]), at[d[0].idnum]))
+    out = [n for _, _, n in sorted(seen)]
+    return out if len(out) == names and out == sorted(out) else []
+
+
+def contents_entries(doc) -> list:
+    """The paragraphs of the contents list."""
+    from docx.oxml.ns import qn
+    return [p for p in doc.paragraphs if any((h.get(qn("w:anchor")) or "").startswith("_Toc") for h in p._p.findall(qn("w:hyperlink")))]
+
+
+def number_contents(doc, pages: list[int], room: float) -> None:
+    """Dots and a page number at the end of each contents entry, as Word writes them itself (a PAGEREF field)."""
+    from docx.enum.text import WD_TAB_ALIGNMENT, WD_TAB_LEADER
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls, qn
+    from docx.shared import Pt
+    ns = nsdecls("w")
+    for p, n in zip(contents_entries(doc), pages):
+        p.paragraph_format.tab_stops.add_tab_stop(Pt(room), WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
+        link = p._p.find(qn("w:hyperlink"))
+        for x in ("<w:tab/>", '<w:fldChar w:fldCharType="begin"/>',
+                  f'<w:instrText xml:space="preserve"> PAGEREF {link.get(qn("w:anchor"))} \\h </w:instrText>',
+                  '<w:fldChar w:fldCharType="separate"/>', f"<w:t>{n}</w:t>", '<w:fldChar w:fldCharType="end"/>'):
+            link.append(parse_xml(f"<w:r {ns}>{x}</w:r>"))
+
+
 _RPR_ORDER = ("rStyle rFonts b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint noProof snapToGrid vanish "
               "webHidden color spacing w kern position sz szCs highlight u effect bdr shd fitText vertAlign rtl cs em lang "
               "eastAsianLayout specVanish oMath").split()
@@ -564,10 +654,10 @@ def _ordered(rpr):
     return rpr
 
 
-def _borders(t) -> None:
+def _borders(t, colour: str = "auto") -> None:
     from docx.oxml import parse_xml
     from docx.oxml.ns import nsdecls, qn
-    sides = "".join(f'<w:{s} w:val="single" w:sz="4" w:space="0" w:color="auto"/>'
+    sides = "".join(f'<w:{s} w:val="single" w:sz="4" w:space="0" w:color="{colour}"/>'
                     for s in ("top", "left", "bottom", "right", "insideH", "insideV"))
     pr = t._tbl.tblPr
     old = pr.find(qn("w:tblBorders"))
