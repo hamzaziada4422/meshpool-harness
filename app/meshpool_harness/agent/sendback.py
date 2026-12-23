@@ -1,8 +1,8 @@
 """What a reply that did not end the turn is to the answer that follows it.
 
 meshpool sends a final reply back to the model for three different reasons, and the person must see something different
-for each: a reply cut at the output limit goes on in the same answer; a note to carry on asks for more, so what was
-written stays; any other note asks for the answer again, and the next one takes its place."""
+for each: a reply cut at the output limit goes on in the same answer; a note that asks for the answer again gets one that
+takes its place; any other note asks for one more step, so what was written stays."""
 from __future__ import annotations
 
 import re
@@ -11,22 +11,32 @@ CUT_NOTE = ("[meshpool] Your reply was cut off at the output limit. Continue exa
             "anything.")
 CUT_OFF = re.compile(r"\((?:This reply was cut off(?: when meshpool closed|: the connection dropped)|"      # how a piece ends
                      r"Stopped by the user before this reply was finished)\.\)\s*$")
-# The notes that ask for more work, by words of their own. The texts are in agent/core.py.
-_MORE = ("Full access is on, so the user has already said to go ahead", "Skip permissions is on, so the user has already said",
-         "The user asked for a file (a deck, paper, report, memo or model), and this turn made none",
-         "These items on your todo list are not completed", "Part of the request has no trace in your work yet",
-         "Your reply ends with what you will do next", "Your reply ends by offering more work instead of doing it",
-         "You said you would do that. Do it now with the tools")
+# The words that end a note whose answer is to be told again after the work: without them a model says only what it fixed,
+# and that line would stand in for the whole answer.
+WHOLE = " Then write your whole answer again, as the user will read it."
+# Only a note that says so takes an answer away. Every other one asks for one more step (run the tests, say why a check
+# failed), and what was written stays: a note nobody thought of here must never cost the person an answer.
+_ASKS_AGAIN = re.compile(r"\b(?:write|give) (?:your(?: whole)? answer|the(?: same)? reply) again\b|"
+                         r"\bend with your answer(?: to the user)? as before\b", re.I)
+_WAS_WRONG = tuple("[meshpool] " + x for x in (               # the answer claimed something that is not so, or was none
+    "Your reply says ", "Your reply tells the user to ignore a failure", "Every tool call in this turn failed",
+    "Your last message was a command, not an answer"))
+_NOTES = ("[meshpool]", "[Independent review]")
+
+
+def is_note(text) -> bool:
+    """meshpool's own words to the model between two replies, not the user's."""
+    return str(text or "").startswith(_NOTES)
 
 
 def kind(note) -> str:
-    """"goes_on" (the same answer continues), "more" (the answer stands, more is asked for) or "again" (it is replaced)."""
+    """"goes_on" (the same answer continues), "again" (it is replaced) or "more" (it stands, more is asked for)."""
     if isinstance(note, list):
         note = " ".join(str(p.get("text") or "") for p in note if isinstance(p, dict))
     t = str(note or "")
     if t == CUT_NOTE:
         return "goes_on"
-    return "more" if t.startswith("[meshpool]") and any(w in t[:4000] for w in _MORE) else "again"
+    return "again" if is_note(t) and (t.startswith(_WAS_WRONG) or _ASKS_AGAIN.search(t)) else "more"
 
 
 def glue(first: str, rest: str) -> str:

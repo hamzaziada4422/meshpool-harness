@@ -90,7 +90,7 @@ CHECK = ("The agent says it is finished. Do not take its word for it: grade it n
          "with the JSON object only.")
 REPAIR = "Reply again with only the JSON object described in your instructions. No other text, no code fence."
 INJECT = ("[Independent review] A reviewer who did not do this work checked it against what you were asked. These are "
-          "not done:\n{items}\n\nFix them, check your fixes yourself by looking only (read files, run tests, call read-only tools; never create, send, book, update or delete anything in a live system just to test it, and never run again a connected-app call that already succeeded this turn: it is done once), then finish with your answer. Do not say anything "
+          "not done:\n{items}\n\nFix them, check your fixes yourself by looking only (read files, run tests, call read-only tools; never create, send, book, update or delete anything in a live system just to test it, and never run again a connected-app call that already succeeded this turn: it is done once), then write your whole answer again, as the user will read it. Do not say anything "
           "is done unless you checked it. If one of them cannot be done, say plainly why.")
 
 

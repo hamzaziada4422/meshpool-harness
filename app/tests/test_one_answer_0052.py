@@ -176,6 +176,15 @@ def test_an_answer_that_was_only_asked_to_go_on_stays(page):  # noqa: F811
     assert _both(page, [ASK, _reply(LONG), {"type": "reply_superseded"}, _reply(line), END]) == got
 
 
+def test_a_short_answer_stays_when_one_more_step_was_asked_for(page):  # noqa: F811
+    first, line = "price.py now rounds the total once, and the discount is taken before the tax, not after.", "The tests pass."
+    step = {"type": "tool_start", "id": "c1", "name": "shell", "summary": "pytest"}, {"type": "tool_end", "id": "c1", "name": "shell", "ok": True}
+    assert _both(page, [ASK, _reply(first), MORE, *step, _reply(line), END])[1:] == ["msg-ai: " + first, "msg-ai: " + line]
+    assert page.evaluate(OUT) == [first, line] and page.evaluate(COPY) == first + "\n\n" + line
+    # sent back to be written again, and only a line came: the first one is one click away, not gone
+    assert _both(page, [ASK, _reply(first), AGAIN, _reply(line), END])[1:] == ["notedet: Draft before meshpool checked it" + first, "msg-ai: " + line]
+
+
 def test_a_long_answer_replaced_by_a_line_is_one_click_away(page):  # noqa: F811
     line = "The totals on page 3 were wrong and are fixed."
     got = _both(page, [ASK, _reply(LONG), AGAIN, _reply(line), END])

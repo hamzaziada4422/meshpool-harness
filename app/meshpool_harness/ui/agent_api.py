@@ -386,7 +386,7 @@ def events_from_messages(messages: list) -> list:
             c = m.get("content", "")
             if isinstance(c, list):
                 c = " ".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text")
-            if str(c).startswith("[meshpool]"):        # meshpool's own note to the model: never the user's words
+            if SB.is_note(c):                         # meshpool's own note to the model: never the user's words
                 if evs and evs[-1]["type"] == "assistant":
                     how = SB.kind(c)
                     first = evs[-1]["text"] if how == "goes_on" else ""

@@ -291,7 +291,8 @@ def fix_message(report: dict, round_no: int, stage: str = "") -> str:
         lines += [f"- [{x['rule']}] {x['message']}" for x in f["fails"][:PER_FILE]]
         if len(f["fails"]) > PER_FILE:
             lines.append(f"- and {len(f['fails']) - PER_FILE} more ({f['tool']} lists them all)")
-    return "\n".join(lines)
+    from meshpool_harness.agent.sendback import WHOLE
+    return "\n".join(lines + [WHOLE.strip()])
 
 
 def plain(line: str, rule: str = "") -> str:

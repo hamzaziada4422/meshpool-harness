@@ -109,7 +109,7 @@ def test_an_answer_before_an_added_message_is_not_replaced(sess):
 
 def test_a_chat_rebuilt_from_its_messages_has_no_notes_of_meshpool():
     evs = A.events_from_messages([{"role": "user", "content": "go"}, {"role": "assistant", "content": "Done."},
-                                  {"role": "user", "content": "[meshpool] Every tool call failed."},
+                                  {"role": "user", "content": core.FAILED_STEPS_NUDGE},
                                   {"role": "assistant", "content": "It did not work."}])
     assert [e["type"] for e in evs] == ["user", "assistant", "reply_superseded", "assistant"] and evs[2]["kind"] == "again"
     evs = A.events_from_messages([{"role": "user", "content": "go"}, {"role": "assistant", "content": "Rome and the senate"},
@@ -199,13 +199,64 @@ def test_a_stop_in_the_rest_of_a_long_answer_saves_all_of_it(sess):
     assert "reply_continues" in [e["type"] for e in _disk(sess)]
 
 
-def test_every_note_that_asks_for_more_is_known_by_its_words():
-    more = [core.AUTO_GO, core.SKIP_GO, core.ACT_NUDGE, core.FILE_NUDGE.format(tools="make_deck"), core.OFFER_NUDGE.format(said="x")]
-    assert [SB.kind(n) for n in more] == ["more"] * len(more)
-    src = __import__("inspect").getsource(core)
-    assert all(w in src.replace('"\n', "") or any(w in n for n in more) or w[:40] in src for w in SB._MORE)
-    assert SB.kind(core.FAILED_STEPS_NUDGE) == "again" and SB.kind([{"type": "text", "text": "[meshpool] Look."}]) == "again"
-    assert SB.kind(SB.CUT_NOTE) == "goes_on" and SB.kind("Now tell me about oceans") == "again"
+def test_only_a_note_that_asks_for_the_answer_again_takes_it_away(tmp_path):
+    """By default an answer stays (it was the other way round, and a note missing from a list cost the person the answer)."""
+    from meshpool_harness import replytext as RT
+    from meshpool_harness.agent import critic as CR, grader as GR, keyfigures as KF, look as LK
+    from meshpool_harness.core import review as RV, textcalls as TC
+    (tmp_path / "pytest.ini").write_text("[pytest]\n")
+    ran = [{"cmd": "pytest -q", "code": 0, "after_edit": 1}]
+    step = [core.AUTO_GO, core.SKIP_GO, core.ACT_NUDGE, core.FILE_NUDGE.format(tools="make_deck"), core.OFFER_NUDGE.format(said="x"),
+            core.CAP_NUDGE, core.tools_nudge(["shell"]), RV.INJECT + "1. x", CR.REPRO_NOTE, "[meshpool] a note nobody listed",
+            CR.verdict("Fix the total", ["a.py"], ran, 2, lambda c: True), CR.verdict("Fix the total", [], [], 0, lambda c: True),
+            CR.unchecked_verdict(["a.py"], [], 1, lambda c: True, tmp_path), CR.repro_verdict(["a.py"], ran, 1, lambda c: True, "Fixed.")]
+    assert all(step), [bool(x) for x in step]
+    assert [SB.kind(n) for n in step] == ["more"] * len(step)
+    target = {"label": "a.pptx", "files": ["a.pptx"]}
+    look = LK.message("doc", target, {"findings": []}, "make a deck", True)
+    again = [core.FAILED_STEPS_NUDGE, core.UNCHECKED_NUDGE.format(what="x", items="y"), core.IGNORE_NUDGE.format(what="x", items="y"),
+             TC.MALFORMED_NUDGE, RT.language_nudge("English", "Chinese"), RT.language_nudge("the language of their messages", "Chinese"),
+             KF.sendback([], [], []), GR.INJECT.format(items="- x"), look["content"], LK.not_looked_message(target, "did not open"),
+             [{"type": "text", "text": look["content"]}],
+             OF.fix_message({"files": [{"file": "a.xlsx", "tool": "check_workbook", "fails": [
+                 {"rule": "X1", "message": "B3 is an error", "scope": "content"}]}]}, 1)]
+    assert all(again) and [SB.kind(n) for n in again] == ["again"] * len(again)
+    assert SB.kind(SB.CUT_NOTE) == "goes_on" and SB.kind("Now write your whole answer again") == "more"      # the user's own words
+
+
+def _calls(tmp_path, replies, asked):
+    """One Code turn of the real agent: a reply is words, or (tool, arguments)."""
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_p.py").write_text("def test_x():\n    assert True\n")
+    (tmp_path / "pytest.ini").write_text("[pytest]\n")
+    (tmp_path / "price.py").write_text("def total(a):\n    return sum(a)\n")
+    a, ev = _run(tmp_path, [])
+    a.profile, seq = "code", list(replies)
+
+    def fake(base, key, body, stream):
+        r = seq.pop(0) if len(seq) > 1 else seq[0]
+        msg = {"role": "assistant", "content": r} if isinstance(r, str) else {"role": "assistant", "content": "", "tool_calls": [
+            {"id": f"c{len(seq)}", "type": "function", "function": {"name": r[0], "arguments": json.dumps(r[1])}}]}
+        return {"choices": [{"message": msg, "finish_reason": "stop"}], "usage": {}}, False
+    a._post = fake
+    a.send(asked)
+    return a, ev
+
+
+@pytest.mark.parametrize("asked,tests,last,note", [
+    ("Fix the rounding in price.py, the total is wrong", "", "The tests pass.", "have not run anything that checks them"),
+    ("Change price.py and mind the failing check", "tests/nope.py", "That failure is expected.", "The last check after your change failed")])
+def test_a_check_asked_for_after_the_answer_does_not_cost_the_answer(tmp_path, monkeypatch, asked, tests, last, note):
+    monkeypatch.setenv("MH_VERIFY_FINISH", "1")
+    full = "I changed two things: price.py now rounds the total once, and the discount is taken before the tax, not after."
+    write = ("write_file", {"path": "price.py", "content": "def total(a):\n    return round(sum(a), 2)\n"})
+    run = ("bash", {"command": "python3 -m pytest -q " + (tests or "tests")})
+    a, ev = _calls(tmp_path, [write, run, full, last] if tests else [write, full, run, last], asked)
+    assert any(note in str(m.get("content")) for m in a.messages if m["role"] == "user"), a.messages[1:]
+    said = [x for x in _flow(ev) if x[1]]
+    assert said[:3] == [("assistant", full), ("reply_superseded", "more"), ("assistant", last)], said
+    saved = [(e["type"], e.get("text") or e.get("kind")) for e in A.events_from_messages(a.messages) if e["type"] in ("assistant", "reply_superseded")]
+    assert saved == said
 
 
 def test_the_terminal_writes_a_long_answer_once(tmp_path):

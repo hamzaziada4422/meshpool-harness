@@ -2514,7 +2514,7 @@ function safe(fn) { try { return fn(); } catch (e) { try { console.warn("meshpoo
 const wordsOf = t => new Set(String(t || "").replace(/\(This reply was cut off[^)]*\)\s*$/, "").toLowerCase().replace(/[^\p{L}\p{N}.%$]+/gu, " ").split(" ").filter(w => w.length > 1));
 function sharedWords(a, b) { let n = 0; for (const w of a) if (b.has(w)) n++; return n; }
 const saysNothingNew = (t, other) => { const a = wordsOf(t); return sharedWords(a, wordsOf(other)) >= a.size * 0.8; };
-const LONG_ANSWER = 200;
+const LONG_ANSWER = 80;
 // The next answer is in: does it stand in for the one before it? It does when that one was sent back to be written again
 // or says the same (qa1-006). A long answer is never swapped for a line: it stays one click away. An answer that was only
 // asked to go on stays as it is, with the rest under it.

@@ -5914,7 +5914,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                 "[meshpool] Your reply says " + ", ".join(gone[:5]) + (" was" if len(gone) == 1 else " were")
                                 + " made, but no such file exists on disk (checked). Do not say a file exists until you "
                                 "have checked it. Make it now with the right tool and check that it exists and is not "
-                                "empty, or say plainly that it was not made and why.")})
+                                "empty, or say plainly that it was not made and why." + _SB.WHOLE)})
                             continue
                         if gone:
                             note = ("\n\n(I could not confirm that " + ", ".join(gone[:5]) + (" exists" if len(gone) == 1 else " exist")
@@ -5968,7 +5968,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             self.messages.append({"role": "user", "content": (
                                 "[meshpool] " + wrong_ + "Check which is right and fix the document or the workbook. "
                                 "If they are meant to differ, say so in one plain sentence. Do not say the figures "
-                                "were checked or verified while they disagree.")})
+                                "were checked or verified while they disagree." + _SB.WHOLE)})
                             continue
                     # 0 stops sending back a memo that does not name its workbook's open points when it is not ready
                     if os.environ.get("MH_MEMO_OPEN_POINTS", "1") != "0" and not g.get("memo_points_checked"):
@@ -6003,7 +6003,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             self.messages.append({"role": "user", "content": (
                                 "[meshpool] These sources could not be read: " + ", ".join(unread[:8]) + ". Say so "
                                 "plainly in your answer, name each one, and do not present the work as complete or "
-                                "checked where it depends on them.")})
+                                "checked where it depends on them." + _SB.WHOLE)})
                             continue
                     if self._office_direct() and not g.get("office_check_nudged") \
                             and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0":
@@ -6034,7 +6034,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         g["xl_scan"] = g.get("xl_scan", 0) + 1       # up to three send-backs, then it is delivered with the note
                         miss = _formula_result_miss(getattr(self, "_asked_text", ""), self.root, g.get("t0", 0))
                         if miss:
-                            self.messages.append({"role": "user", "content": "[meshpool] " + miss})
+                            self.messages.append({"role": "user", "content": "[meshpool] " + miss + _SB.WHOLE})
                             continue
                     if self._office_direct() and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0":
                         # the request's own terms, checked on the files written this turn; each check speaks once
@@ -6056,7 +6056,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                     done.add(key)
                                     break
                         if miss:
-                            self.messages.append({"role": "user", "content": "[meshpool] " + miss})
+                            self.messages.append({"role": "user", "content": "[meshpool] " + miss + _SB.WHOLE})
                             continue
                     if (getattr(self, "office_c171", False) or self._office_direct()) \
                             and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0" \
@@ -6066,7 +6066,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         miss = _docx_hidden_text_miss(getattr(self, "_asked_text", ""), self.root, g.get("t0", 0))
                         if miss:
                             g["office_checks"].add("hidden")
-                            self.messages.append({"role": "user", "content": "[meshpool] " + miss})
+                            self.messages.append({"role": "user", "content": "[meshpool] " + miss + _SB.WHOLE})
                             continue
                     if (getattr(self, "office_c171", False) or self._office_direct()) \
                             and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0" \
@@ -6074,7 +6074,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         miss = _pptx_orphan_slides_miss(self.root, g.get("t0", 0))     # deleted slides left in the file
                         if miss:
                             g["office_checks"].add("orphan")
-                            self.messages.append({"role": "user", "content": "[meshpool] " + miss})
+                            self.messages.append({"role": "user", "content": "[meshpool] " + miss + _SB.WHOLE})
                             continue
                     back = Agent._gate_send_back(self, g)    # meshpool's own final check failed: back to the model
                     if back and self._send_back_ok(g, back, "integrity"):   # in review order (agent/review_loop.py)
@@ -7647,7 +7647,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 "the job is not finished. Fix every problem below now, and do not tell the user it is done while any "
                 "remain.\n" + "\n".join(lines) + "\n" + how
                 + "For a workbook or document, fix the file and check it again. If a problem truly cannot be fixed, "
-                  "say which one and why in one line of your reply.")
+                  "say which one and why in one line of your reply." + _SB.WHOLE)
 
     def _final_gate_line(self, files: list, check: str) -> str:
         """After a turn that made or changed a deck, workbook or document, meshpool itself runs the matching checker,
