@@ -118,10 +118,15 @@ def test_a_picture_outside_the_project_is_left_out(proj, tmp_path_factory):
 
 # ---------- D6: make_pdf failures in plain words, and one retry ------------------------------------------------------
 
-def test_unreadable_formatting_becomes_plain_text_not_a_failure(proj):
+def test_a_link_with_a_quote_in_it_is_a_link_not_a_failure(proj):
+    """Its paragraph used to lose its formatting ("plain text"), as the ' ended the address inside the markup."""
     msg, err = O.make_pdf("# T\n\nSee [the page](https://a.com/it's) now.\n", "f.pdf")
     assert not err, msg
-    assert (proj / "f.pdf").is_file() and "plain text" in msg and "paraparser" not in msg
+    assert "plain text" not in msg and "paraparser" not in msg
+    from pypdf import PdfReader
+    page = PdfReader(str(proj / "f.pdf")).pages[0]
+    assert "See the page now." in page.extract_text()
+    assert [a.get_object()["/A"]["/URI"] for a in page["/Annots"]] == ["https://a.com/it's"]
 
 
 def test_a_part_too_large_for_a_page_is_left_out_on_the_retry(proj):

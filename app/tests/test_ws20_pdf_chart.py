@@ -60,13 +60,17 @@ def test_image_embed(tmp_path, monkeypatch):
 
 
 def test_image_outside_project_refused(tmp_path, monkeypatch):
+    """The picture is refused and named, as in Word; the text around it is still saved."""
     from PIL import Image
     proj, other = tmp_path / "p", tmp_path / "o"
     proj.mkdir(), other.mkdir()
     Image.new("RGB", (40, 40), "red").save(other / "x.png")
     monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
-    msg, err = O.make_pdf(f"![x]({other / 'x.png'})\n", "report.pdf")
-    assert err and "outside" in msg
+    msg, err = O.make_pdf(f"Kept text.\n\n![x]({other / 'x.png'})\n", "report.pdf")
+    assert not err and "outside" in msg and "x.png" in msg
+    from pypdf import PdfReader
+    page = PdfReader(str(proj / "report.pdf")).pages[0]
+    assert "Kept text." in page.extract_text() and not page.images
 
 
 def test_tool_description_names_chart_block():
