@@ -99,6 +99,14 @@ def _brief(tmp_path, slides=GOOD, csv="cause,usd_m\nPrices,2.5\nVolume,-0.9\n", 
     return BC.problems(tmp_path)
 
 
+def test_a_matrix_axis_keeps_the_names_of_its_ends():
+    """An Arabic risk map read "High" and "Low": the names given for the ends were dropped before drawing."""
+    from engines.forge.shape import settle
+    ends = {"label": "Ease", "low": "Hard", "high": "Easy"}
+    assert settle({"x_axis": ends, "y_axis": "Impact"}) == {"x_axis": ends, "y_axis": "Impact"}
+    assert settle({"x_axis": {"title": "Ease"}, "y_axis": ["Impact"]}) == {"x_axis": "Ease", "y_axis": "Impact"}
+
+
 def test_a_consistent_brief_has_no_problems(tmp_path):
     assert _brief(tmp_path) == []
 

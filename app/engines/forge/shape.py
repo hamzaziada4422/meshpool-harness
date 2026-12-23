@@ -24,13 +24,14 @@ LISTS = OBJECTS | LINES | NUMBERS | IDS | {CATEGORIES, "rows"}
 TEXTS = frozenset({
     "title", "subtitle", "text", "label", "name", "heading", "section", "topic", "lead", "action", "detail", "archetype",
     "type", "kind", "icon", "unit", "owner", "timing", "notes", "layout", "formula", "decision", "so_what", "why",
-    "caption", "title_right", "x_axis", "y_axis", "x_title", "attribution", "basis", "group", "style", "visual",
+    "caption", "title_right", "x_title", "attribution", "basis", "group", "style", "visual",
     "claim", "implication", "reasoning", "counter", "governing_thought", "needs", "issue", "fix", "point", "question",
     "reader", "reader_cares", "section_icon", "section_no", "structure", "success", "quantity", "conditions", "tells",
     "verdict", "geography", "passage", "audience", "already_knows", "tracker", "impacts_label"})
 ONE_VALUE = frozenset({"value", "val", "change", "center", "date", "format", "axis", "use", "when", "category"})   # a word or a number
 NAMES = frozenset({"id", "node", "n", "slide", "page", "form", "rank", "role"})      # one word or number that others look up by
 LINE_OR_OBJECT = frozenset({"takeaway", "callout", "source"})
+AXES = frozenset({"x_axis", "y_axis"})                   # the axis's name, or {"label", "low", "high"}
 ONE_OBJECT = frozenset({"chart", "table", "exhibit", "benchmark", "heat_grid"})
 _WORDS = ("text", "title", "label", "name", "heading", "lead", "value")
 
@@ -74,7 +75,9 @@ def _field(k: str, v, owner: dict):
         return _list("prov", v)
     if k == "text" and "slot" in owner and isinstance(v, list):      # a rewrite of a place with several paragraphs: one text each
         return [_words(e) or "" for e in v]
-    if k in TEXTS:
+    if k in AXES and isinstance(v, dict) and isinstance(v.get("label"), str):   # its ends are named too ("Hard", "Easy")
+        return {e: v[e] for e in ("label", "low", "high") if isinstance(v.get(e), str)}
+    if k in TEXTS | AXES:
         return v if isinstance(v, str) else _words(v)
     if k in ONE_VALUE and isinstance(v, (list, dict)):
         return next((e for e in v if isinstance(e, (str, int, float))), None) if isinstance(v, list) else _words(v)
