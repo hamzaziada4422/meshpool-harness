@@ -14,7 +14,7 @@ Only the lead edits this page. Started 17:07 UTC on 23 December 2026, no fixed e
 | B1B2 | F1 | Finished files hidden; files with no card | wave 1 | |
 | B3 | A1 | Next steps after a deck refused | wave 1 | |
 | T2A | A2 | Refusal rules in core.py | wave 1 | |
-| B4 | C5 | Chat titles | wave 1 | |
+| B4 | C5 | Chat titles | merged 21:02 (26decf2e) | |
 | T3 | P2 | Safe commands ask each time without a sandbox | wave 1 | |
 | B8 | C1 | Text in the chat drawn wrong | wave 1 | |
 | B9 | C2 | Copy gives raw Markdown | wave 1 | |

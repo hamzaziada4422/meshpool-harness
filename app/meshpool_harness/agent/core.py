@@ -30,9 +30,11 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+from meshpool_harness import chat_titles as CT
 from meshpool_harness import pace as PACE
 from meshpool_harness import session_store as SS
 from meshpool_harness.agent.history_repair import repair_tool_pairs
+from meshpool_harness.agent import after_build as AB
 from meshpool_harness.agent import ask as ASK
 from meshpool_harness import config as C
 from meshpool_harness.core import gateway as GW
@@ -4397,17 +4399,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         """The title of an Office panel chat: "Excel: " and the user's own words, after the panel's context block
         ("[I am in Excel, using the meshpool panel. ...]") and the selection. The chat list showed that block
         ("[I am in Excel, using the me..."). "" when the message is not from the panel."""
-        m = re.match(r"\s*\[I am in ([A-Za-z]+), using the meshpool panel\.[^\]]*\]\s*", str(text or ""))
-        if not m:
-            return ""
-        rest = re.sub(r"[^\n]*:\n<selection>.*?</selection>\s*", "", text[m.end():], count=1, flags=re.S)
-        rest = re.sub(r"<doc_context>.*?</doc_context>\s*", "", rest, count=1, flags=re.S)   # the document's outline
-        paras = [x.strip() for x in re.split(r"\n\s*\n", rest) if x.strip()]
-        if len(paras) > 1 and "\n" not in paras[0] and re.match(
-                r"(?:The active cell is|Nothing is selected|Selected |Selection )", paras[0]):
-            paras = paras[1:]                               # the context line when there was no selection text
-        ask = paras[0].splitlines()[0].strip() if paras else ""
-        return f"{m.group(1)}: {ask}" if ask else m.group(1)
+        app, ask = CT.panel_ask(text)
+        ask = ask.splitlines()[0].strip() if app and ask else ""
+        return f"{app}: {ask}" if ask else app
 
     def _office_panel_chat(self, own: str = "") -> bool:
         """A chat the Office add-in panel started (its first message says so). It answers about the selection in
@@ -5212,6 +5206,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         with self._inbox_lock:
             items, self._inbox = self._inbox, []
         if items:
+            self._added_n = getattr(self, "_added_n", 0) + len(items)     # more was asked for (agent/after_build.py)
             self.emit({"type": "steer_read", "n": len(items)})
         for text, images in items:
             if self.pace_deadline and PACE.classify(text, bool(images)) != "quick":
@@ -5405,11 +5400,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             # the first line (with the next one when it is only "Hi!"), never cut inside a word: a path cut at 80
             # characters made the title name a different folder
             shown = str(text).split("\n\n\u200b")[0].replace("\u200b", "")   # never the hidden notes (date, [meshpool])
-            ln = [x.strip() for x in shown.strip().splitlines() if x.strip()]
+            # a link counts as its site's name: a long one filled the 80 characters and the request after it was lost
+            ln = CT.ask_lines(shown)
             hi = len(ln) > 1 and re.fullmatch(r"(?i)(?:hi|hello|hey|hiya|good (?:morning|afternoon|evening))\b"
                                               r"[\w ]{0,20}[!.,]*", ln[0])
             first = " ".join(ln[:2]) if hi else (ln[0] if ln else "")
-            first = self._panel_title(text) or first
+            first = CT.short_links(self._panel_title(text)) or first
             first = (first[:80] + re.match(r"\S*", first[80:]).group(0))[:240]
             self.title = os.environ.pop("MH_SESSION_NAME", "").strip()[:80] or first or "Session"
         body = text
@@ -6815,6 +6811,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                   allow=lambda st, lines, by: self._review_allows(g, st, lines, by))
             msg = gate.step()
             if msg:
+                g.pop("office_done", None)             # a finished file is open again: this asks for its repair
                 self.emit({"type": "review_round", "office_gate": gate.rounds})
                 self.messages.append({"role": "user", "content": msg})
                 return True, final
@@ -7255,17 +7252,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return ("Skipped: this is the same command you just ran. It already moved git history, and running it "
                     "again would move it a second time. Check `git log` and `git status`, then run something "
                     "different if you still need to.")
-        done_n = g.get("office_done")
-        if done_n is not None and os.environ.get("MH_DELIVER_AFTER", "2") != "0":
-            # 0.0.33 (the water cycle chat): the deck was built and saved at 14:39, then the agent checked it, asked
-            # for a revision that was refused, read it three times and ran a command that waited on a question, and
-            # never told the user the file was there (the user stopped it after 17 minutes). After the finished job,
-            # MH_DELIVER_AFTER (2) more calls run; the next one is refused and the model is told to answer now.
-            if done_n >= int(os.environ.get("MH_DELIVER_AFTER", "2") or 2):
-                return ("[meshpool] Not run: the file is built, checked and saved. Stop here and answer the user now: "
-                        "where the file is, what it contains, and what the checks flagged. Do not read, check or "
-                        "revise it again unless the user asks.")
-            g["office_done"] = done_n + 1
+        why = AB.refusal(g, short, c, self.root, (g.get("finals", 0), getattr(self, "_added_n", 0)))
+        if why:                                    # one look too many at a file that is finished (agent/after_build.py)
+            g["rseq"] = g.get("rseq", 0) + 1
+            return why
         out = self._guarded_tool_inner(c, g, cut)
         out = self._check_ran(short, c, g, out)        # the checker's result kept as it is, and the budget left
         if short in ("make_deck", "make_spreadsheet", "make_document", "analyze_data", "office_task", "office_job_status",
@@ -7277,17 +7267,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 g.pop("office_job", None)
             elif m:
                 g["office_job"] = m.group(1) or m.group(2)
-                if short == "revise_slides" and going:
-                    g.pop("office_done", None)     # 0.0.52: the one repair of a flagged deck is waited for. Its status call
-                                                   # was refused as "one call too many": the repair ran on unseen, and the
-                                                   # reply named the faults it was fixing
-            if not going and short != "revise_slides" and \
-                    re.search(r"(?m)^Files:|\bFiles: -|\bthe file is built\b|\bSaved as:", text) and \
-                    not re.search(r"EMPTY SHELL, NOT A MODEL|DRAFT, NOT FINISHED", text):
-                g["office_done"] = 0               # the file is done: a few more calls, then the answer
-            elif re.search(r"EMPTY SHELL, NOT A MODEL|DRAFT, NOT FINISHED", text):
-                g.pop("office_done", None)         # an unfinished file is not delivered: the rebuild must be allowed
-                                                   # (the owner's Edita DCF, 14 Dec: every repair was refused)
+            AB.note(g, short, c, text, self.root, bool(going))
         if hist and not str(out).lstrip().startswith(("ERROR", "Denied", "Not allowed", "Blocked")):
             g["hist_last"] = (hist, getattr(self.ws, "edits", 0))
         # consecutive refused calls (a model re-sending a call the guards just refused); any call that runs resets it
