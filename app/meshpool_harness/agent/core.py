@@ -30,6 +30,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+from meshpool_harness import chat_titles as CT
 from meshpool_harness import pace as PACE
 from meshpool_harness import session_store as SS
 from meshpool_harness.agent.history_repair import repair_tool_pairs
@@ -5383,11 +5384,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             # the first line (with the next one when it is only "Hi!"), never cut inside a word: a path cut at 80
             # characters made the title name a different folder
             shown = str(text).split("\n\n\u200b")[0].replace("\u200b", "")   # never the hidden notes (date, [meshpool])
-            ln = [x.strip() for x in shown.strip().splitlines() if x.strip()]
+            # a link counts as its site's name: a long one filled the 80 characters and the request after it was lost
+            ln = CT.ask_lines(shown)
             hi = len(ln) > 1 and re.fullmatch(r"(?i)(?:hi|hello|hey|hiya|good (?:morning|afternoon|evening))\b"
                                               r"[\w ]{0,20}[!.,]*", ln[0])
             first = " ".join(ln[:2]) if hi else (ln[0] if ln else "")
-            first = self._panel_title(text) or first
+            first = CT.short_links(self._panel_title(text)) or first
             first = (first[:80] + re.match(r"\S*", first[80:]).group(0))[:240]
             self.title = os.environ.pop("MH_SESSION_NAME", "").strip()[:80] or first or "Session"
         body = text

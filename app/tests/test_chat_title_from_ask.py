@@ -158,3 +158,41 @@ def test_a_title_never_shows_what_is_private_in_a_link():
 
 def test_a_chat_that_is_only_a_link_is_still_named_from_the_reply():
     assert A.reply_title("https://acme.com/pricing", "# Acme pricing plans\n\nThree plans.") == "Acme pricing plans"
+
+
+@pytest.mark.parametrize("ask,want", [
+    ("Summarise this:\nhttps://acme.com/tea", "Summarise this: acme.com"),
+    ("Hi!\nhttps://acme.com/tea\nSummarise this page", "Acme.com: Summarise this page"),
+    ("- https://acme.com\n- https://globex.com\nCompare these", "Acme.com, globex.com: Compare these"),
+    ("Is https://en.wikipedia.org/wiki/Tea_(drink) right?", "Is en.wikipedia.org right"),
+    ("\u8bf7\u770bhttps://acme.com/a\u5e76\u603b\u7ed3", "\u8bf7\u770bacme.com\u5e76\u603b\u7ed3"),            # no spaces around it
+    ("List the tables in postgres://bob:pw@db.acme.com/x", "List the tables in db.acme.com"),
+    ("https://acme.com/a\n\nAttached files (in the project folder): a.pdf", "Acme.com"),
+    ("Clone git@github.com:a/b.git", "Clone b.git"),                                  # not a web link: as before
+])
+def test_links_on_their_own_line_and_next_to_other_text(ask, want):
+    assert A.nice_title(ask) == want
+
+
+def test_a_link_with_a_long_site_name_is_still_only_a_link():
+    assert A.thin_message("https://docs.google.com/document/d/1/edit") and not A.thin_message("Fix budget.xlsx")
+
+
+def test_a_chat_named_by_an_older_version_after_a_scratch_file_gets_its_own_name_back(named):
+    """0.0.52 and before saved "index": the next turn that ends puts the first message back."""
+    ask = "Build me a simple calculator app"
+    assert named(ask, ["index.html"], {"title": "index", "auto_title": True}) == A.nice_title(ask)
+
+
+def test_a_file_name_with_more_to_say_names_the_chat_whatever_the_language(named):
+    assert named("\u062a\u0627\u0628\u0639", ["\u0635\u0627\u062f\u0631\u0627\u062a_\u0627\u0644\u0634\u0627\u064a.pptx"]) \
+        == "\u0635\u0627\u062f\u0631\u0627\u062a \u0627\u0644\u0634\u0627\u064a"
+    assert named("Make a deck about tea exports", ["Egypt_Tea_Exports_2026.pptx"]) == "Egypt Tea Exports 2026"
+
+
+def test_title_rules_stay_fast_on_a_pasted_wall_of_text():
+    import time
+    t = time.time()
+    for s in ("[" * 300000, "https://" * 30000, "[a](" * 50000, "(" * 99000 + "https://a.com" + ")" * 99000, "a." * 100000):
+        A.nice_title(s), A.thin_message(s)
+    assert time.time() - t < 2

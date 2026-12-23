@@ -16,6 +16,7 @@ from pathlib import Path
 from meshpool_harness import config as C
 from meshpool_harness import session_store as SS
 from meshpool_harness import incidents as INC
+from meshpool_harness import chat_titles as CT
 from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import mcp as M
 from meshpool_harness.agent.core import SESSIONS, Agent
@@ -496,8 +497,6 @@ _FILLER = re.compile(r"^(?:please|pls|can you|could you|would you|i want you to|
                      re.I)
 
 
-_GREETING = re.compile(r"^(?:hi|hello|hey|hiya|howdy|hallo|hej|hola|greetings|good\s+(?:morning|afternoon|evening|day))"
-                       r"(?:\s+(?:there|all|team|everyone|again)|\s+(?-i:[A-Z])[\w-]*(?=\s*[,!.]))?\s*[,.!?:;-]*\s*", re.I)
 _FILEISH = re.compile(r"\.[A-Za-z0-9]{1,5}$")
 
 
@@ -536,27 +535,26 @@ _KIND = {".pptx": "deck", ".docx": "document", ".xlsx": "workbook", ".pdf": "PDF
          ".md": "notes"}
 
 
-def work_title(paths: list) -> str:
-    """A chat title from the deliverables it made, oldest first. One file: its name ("Ridgeway PdM Client Deck").
-    Several that share their first words: those words and what each one is ("Ridgeway PdM: deck and memo"). Several
-    that share nothing: the newest one's name."""
+def work_title(paths: list, ask: str = "") -> str:
+    """A chat title from the deliverables it made, oldest first, or "" when no file's name says more than the ask.
+    One file: its name ("Ridgeway PdM Client Deck"). Several that share their first words: those words and what each
+    one is ("Ridgeway PdM: deck and memo"). Several that share nothing: the newest one's name. A name that says nothing
+    ("d", "index", "output", "deck") is never used (chat_titles)."""
     names: list[tuple[str, str]] = []
     for p in paths:
         t = re.sub(r"\s*\((?:updated|edited|copy|\d+)\)$", "", deliverable_title(p), flags=re.I)
-        if t and t.lower() not in [n.lower() for n, _ in names]:
+        if CT.names_something(t) and t.lower() not in [n.lower() for n, _ in names]:
             names.append((t, Path(str(p)).suffix.lower()))
-    if not names:
-        return ""
-    if len(names) == 1:
-        return names[0][0]
+    if len(names) < 2:
+        return next((n for n, _ in names if CT.says_more(n, ask)), "")
     words = [n.split() for n, _ in names]
     common = []
     for ws in zip(*words):
         if len({w.lower() for w in ws}) != 1:
             break
         common.append(ws[0])
-    if not common or len(" ".join(common)) < 3:
-        return names[-1][0]
+    if not CT.about_something(" ".join(common)) or not CT.says_more(" ".join(n for n, _ in names), ask):
+        return next((n for n, _ in reversed(names) if CT.says_more(n, ask)), "")
     kinds = []
     for ws, (_, ext) in zip(words, names):
         rest = ws[len(common):]
@@ -570,10 +568,11 @@ def work_title(paths: list) -> str:
 
 
 def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, asked: str = "") -> str:
-    """Title a chat after the work: once a turn makes a file, the chat is named for the newest deliverable, not for the
-    first sentence the user typed. Never over a name the user gave (rename), never from a message ("go ahead", a retry):
-    only a file's name is used. Returns the new title, or "" when nothing changed. `reset` (after Undo): with no
-    deliverable left, a title named after work goes back to the chat's first message."""
+    """Title a chat after the work: once a turn makes a file whose name says more than what the chat is called without
+    it (its first message `asked`, or the title its first reply gave), the chat takes that name: "Go ahead" becomes
+    "Ridgeway PdM Client Deck", and "Build me a calculator app" is never "index". Never over a name the user gave
+    (rename). Returns the new title, or "" when nothing changed. A title an older version took from a file with no real
+    name goes back to the first message, and so does, on `reset` (after Undo), any title whose file is gone."""
     try:
         meta = read_meta(sid)
         if meta.get("renamed") or (meta.get("title") and not meta.get("auto_title")):
@@ -589,13 +588,15 @@ def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, ask
         files.sort()
         from meshpool_harness.office_intent import lacks_workbook
         if lacks_workbook(asked, [p for _, p in files]):
-            return ""                                  # a DCF ask that made only a memo: the memo does not name the chat
-        title = work_title([p for _, p in files])
+            files = []                                 # a DCF ask that made only a memo: the memo does not name the chat
+        rt = meta.get("reply_title") or ""             # the title the first reply gave (_title_after_reply)
+        ask = rt or (nice_title(asked) if asked else "")
+        title = work_title([p for _, p in files], "" if ask == "New chat" else ask)
         if title and title != meta.get("title"):
             write_meta(sid, title=title, auto_title=True)
             return title
-        rt = meta.get("reply_title") or ""            # the title the first reply gave (_title_after_reply)
-        if not title and reset and meta.get("auto_title") and meta.get("title") and meta["title"] != rt:
+        if not title and meta.get("auto_title") and meta.get("title") and meta["title"] != rt \
+                and (reset or not CT.about_something(meta["title"])):
             # Maya, round 4: after Undo the chat was back on the invoice question but still read "Bouquet price list"
             write_meta(sid, title=rt, auto_title=bool(rt))     # the view shows the first message or reply title again
             return ""
@@ -605,20 +606,19 @@ def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, ask
 
 
 def nice_title(text: str) -> str:
-    """A short thread title from the first message: the first sentence, without greetings, skill names, links,
-    or the hidden notes Meshpool adds, capitalised and cut at a word under 48 characters. A path is never cut: it
-    becomes its file name."""
+    """A short thread title from the first message: the first sentence, without greetings, skill names or the hidden
+    notes meshpool adds, capitalised and cut at a word under 48 characters. A path is never cut: it becomes its file
+    name, and a link becomes its site ("Download the logo from acme.com and save it")."""
     t = str(text or "").split("\n\n\u200b")[0].replace("\u200b", "").strip()   # notes start with this separator
     if not t or t in ("New thread", "New chat", "Session"):
         return "New chat" if t in ("", "New thread") else t
-    lines = [x.strip() for x in t.splitlines() if x.strip()]
-    t = lines[0]
-    g = _GREETING.match(t)
+    lines = CT.ask_lines(t)
+    t = lines[0] if lines else ""
+    g = CT.GREETING.match(t)
     if g and g.end() == len(t) and len(lines) > 1:        # "Hi!" on a line of its own, the request below it
         t = lines[1]
     elif g and len(t[g.end():].split()) >= 2:              # "Hi! The file ..." -> "The file ..."
         t = t[g.end():]
-    t = re.sub(r"https?://\S+", "", t)
     t = _paths_to_names(t)
     t = re.sub(r"(?<!\S)[$/][\w-]+(?![\w/\\.-])", "", t)
     t = re.split(r"(?<=[.!?])\s", t)[0].strip(" .!?:;,-")
@@ -652,10 +652,10 @@ _REPLY_OPENER = re.compile(r"^(?:sure(?: thing)?|of course|okay|ok|got it|certai
 
 
 def thin_message(text: str) -> bool:
-    """A first message too short to name a chat ("Ok", "hi", "yes please"): fewer than three words once greetings and
-    skill names are out."""
+    """A first message too short to name a chat ("Ok", "hi", "yes please"), or only a link: fewer than three words once
+    greetings and skill names are out."""
     t = nice_title(text)
-    return t == "New chat" or len(_WORD.findall(t)) < 3
+    return t == "New chat" or CT.only_links(t) or len(_WORD.findall(t)) < 3
 
 
 def reply_title(first: str, reply: str) -> str:
