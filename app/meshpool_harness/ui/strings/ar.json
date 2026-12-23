@@ -786,6 +786,8 @@
  "chat.just_now": "الآن",
  "chat.copy": "نسخ",
  "chat.copy_reply": "نسخ الرد",
+ "chat.copied": "تم النسخ",
+ "chat.not_copied": "تعذّر النسخ.",
  "chat.check_this": "تحقق من هذا",
  "chat.check_this_label": "تحقق من هذا: اطلب من مراجع مستقل فحص النتيجة",
  "chat.try_again": "حاول مرة أخرى",

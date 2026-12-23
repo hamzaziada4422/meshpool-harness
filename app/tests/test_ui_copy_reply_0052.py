@@ -281,3 +281,54 @@ def test_selecting_a_reply_and_ctrl_c_leaves_app_parts_behind(page, app):
     assert page.evaluate("() => MP.token") not in got["html"], [p[:60] for p in got["pictures"]]
     assert "Preview" not in got["text"] and "Copy" not in got["text"], got["text"]
     assert page.errors == [], page.errors
+
+
+def test_the_side_answers_copy_button_works_from_the_keyboard(page):
+    _side_answer(page)
+    page.focus(".dlg [data-a='0']")
+    page.keyboard.press("Enter")
+    page.wait_for_selector(".dlg", state="detached")
+    page.wait_for_timeout(400)
+    assert _paste(page)["tables"], "Enter on Copy only closed the window"
+    assert page.errors == [], page.errors
+
+
+def test_the_plain_text_keeps_what_the_page_shows_nested_lists_numbers_links_and_empty_cells(page):
+    """Drawn as any Markdown parser draws it (lists in lists, boxes to tick, a header link, folds), so this holds
+    whichever one the app uses."""
+    _open(page)
+    got = page.evaluate("""h => { const d = document.createElement('div'); d.className = 'msg-ai'; d.innerHTML = h; document.querySelector('#col').append(d); const b = crBuild(d), r = [crPlain(b), crHTML(b)]; d.remove(); return r; }""",
+        '<h2>Plan <a aria-hidden="true" href="#plan">#</a></h2><ul><li>one<ul><li>deep</li></ul></li><li><input type="checkbox" checked disabled> done</li></ul>'
+        '<ol start="4"><li><p>run</p><pre><code>  a\n    b\n</code></pre></li><li>see <a href="https://example.com/r">the report</a></li></ol>'
+        '<table><tr><th style="text-align:right">N</th><th>B</th></tr><tr><td></td><td>x<br>y</td></tr></table><span data-nocopy>Play</span>')
+    assert got[0] == "Plan\n\n\u2022 one\n  \u2022 deep\n\u2022 \u2611 done\n\n4. run\n  a\n    b\n5. see the report (https://example.com/r)\n\nN\tB\n\tx y", got[0]
+    assert "text-align:right" in got[1].replace(": ", ":") and "Play" not in got[1] and "<input" not in got[1] and 'start="4"' in got[1], got[1]
+    assert page.errors == [], page.errors
+
+
+def test_a_formula_pastes_raised_and_lowered_or_as_its_source_never_as_another_formula(page):
+    """Word and Google Docs drop the maths markup and keep its letters: a/2b, or 1 over 2 read as 12, would be wrong."""
+    _open(page)
+    _reply(page, r"\(\frac{a+b}{2a}x^2\) then \(\begin{pmatrix}1&2\\3&4\end{pmatrix}\) end")
+    page.wait_for_selector(".msg-ai .katex", state="attached", timeout=30000)
+    got = _copy(page)
+    assert "((a + b)/(2a))x2" in got["seen"] and re.search(r"<sup[^>]*>2</sup>", got["html"]), got["html"]
+    assert r"\begin{pmatrix}1&2\\3&4\end{pmatrix}" in got["seen"], got["seen"]
+    assert r"\frac{a+b}{2a}x^2 then" in got["text"], got["text"]
+    assert page.errors == [], page.errors
+
+
+def test_selecting_everything_copies_the_chat_not_the_app_around_it(page):
+    _open(page)
+    _reply(page, CODE)
+    page.evaluate("() => { document.activeElement?.blur(); getSelection().selectAllChildren(document.body); }")
+    page.keyboard.press("Control+C")
+    page.wait_for_timeout(200)
+    lines = [x for x in _paste(page)["text"].split("\n") if x.strip()]
+    assert lines == ["go", "Save this:", '<b class="x">a | b</b>', "  <i>**two**</i>", "Done."], lines
+    # inside one code block the browser's own copy stands: the code, line by line
+    page.evaluate("() => getSelection().selectAllChildren(document.querySelector('.msg-ai pre code'))")
+    page.keyboard.press("Control+C")
+    page.wait_for_timeout(200)
+    assert _paste(page)["text"].strip("\n") == '<b class="x">a | b</b>\n  <i>**two**</i>'
+    assert page.errors == [], page.errors
