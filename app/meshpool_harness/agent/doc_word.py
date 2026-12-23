@@ -461,10 +461,13 @@ class Writer:
         from docx.enum.text import WD_ALIGN_PARAGRAPH
         from docx.shared import Pt
         from docx.oxml.ns import qn
+        from meshpool_harness import rtl as RTL
         last = self.doc.element.body[-2] if len(self.doc.element.body) > 1 else None
         if last is not None and last.tag == qn("w:tbl"):   # two tables in a row would become one in Word
             self.paragraph().paragraph_format.space_after = Pt(0)
         widths, size, _ = columns(b, self.room, self.font or "Calibri")
+        if self.house and RTL.is_rtl(" ".join(M.plain(c) for r in b.rows for c in r)):
+            widths = [w * self.room / sum(widths) for w in widths]       # a narrow one would stand on the far side
         side = {"right": WD_ALIGN_PARAGRAPH.RIGHT, "center": WD_ALIGN_PARAGRAPH.CENTER}
         sides = M.aligns(b)
         t = self.doc.add_table(rows=len(b.rows), cols=len(b.rows[0]))

@@ -13,7 +13,7 @@ import sys
 from engines.review import doc_kinds as K
 
 PLACEHOLDER = re.compile(r"\b(TBD|TBC|TODO|FIXME|lorem ipsum|XXX+|to be confirmed|to be determined|insert [a-z ]{2,30} here|"
-                         r"your (company|name)|company name here)\b|\[(?:insert|name|company|date|client|your)[^\]]*\]|"
+                         r"your (?:company|name) here|company name here)\b|\[(?:insert|name|company|date|client|your)[^\]]*\]|"
                          r"\{\{[^}]*\}\}|\?{3,}|#(REF|DIV/0|VALUE|NAME|N/A)[!?]?", re.I)
 MD_LEAK = re.compile(r"(\*\*[^*\n]+\*\*|^#{1,6}\s|```|^\s*\|?\s*:?-{3,}:?\s*\|)", re.M)
 AI_TELL = re.compile(r"\b(as an ai|i hope this (?:email )?finds you|here is the (?:document|report|memo)|certainly!|"
