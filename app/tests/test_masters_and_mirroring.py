@@ -53,6 +53,13 @@ TABLE = {"archetype": "table_focus", "title": "الرياض تجمع أسرع ن
          "table": {"columns": ["المدينة", "الإيرادات", "الحالة", "الهامش (%)"], "size": 12, "highlight_rows": [0],
                    "rows": [["الرياض", "240", "جاهز", "19.5"], ["جدة", "180", "جاهز", "13.8"], ["الدمام", "110", "قيد الدراسة", "12.1"]]},
          "takeaway": _t("الرياض أولا في المقياسين"), "bullets": [_t("الدمام الأخيرة")], "source": _t("الحسابات الإدارية 2025")}
+RISKS = {"archetype": "risk_matrix", "title": "نقص الممرضين هو الخطر الوحيد المرتفع في البعدين", "x_axis": "الاحتمال", "y_axis": "الأثر",
+         "items": [{"label": "نقص الممرضين", "x": 3, "y": 3}, {"label": "تأخر التراخيص", "x": 2, "y": 3}, {"label": "عطل المنصة", "x": 1, "y": 2}],
+         "takeaway": _t("خطران في صف الأثر المرتفع"), "bullets": [_t("تأخر التراخيص يؤجل مركز الرياض")], "source": _t("سجل المخاطر")}
+STEPS = {"archetype": "closing", "title": "نطلب من المجلس اعتماد المرحلة الأولى اليوم", "steps": [
+    {"action": "اعتماد الاستثمار", "detail": "85 مليون ريال على مرحلتين.", "owner": "الرئيس التنفيذي", "timing": "يناير 2027"},
+    {"action": "تقديم ملف التراخيص", "detail": "للمدينتين معا.", "owner": "القانونية", "timing": "فبراير 2027"},
+    {"action": "بدء التوظيف", "detail": "أول 60 ممرضا.", "owner": "الموارد البشرية", "timing": "مارس 2027"}]}
 ENGLISH = {"archetype": "table_focus", "title": "The north quay costs more but opens a year earlier than the other two sites",
            "subtitle": "Site comparison", "table": {"columns": ["Site", "Cost ($M)", "Permit", "Opens"], "size": 12,
            "rows": [["North quay", "84", "Granted", "2028"], ["Basin 4", "71", "Filed", "2029"], ["Outer mole", "96", "Not started", "2030"]]},
@@ -159,6 +166,18 @@ def _said(prs) -> list:
 
 def test_the_growth_label_on_an_arabic_page_is_arabic(on):
     assert [t for t in _said(on(None, COLUMN)[0]) if "CAGR" in t] == []
+
+
+@pytest.mark.parametrize("slide", [RISKS, STEPS], ids=["risk map", "next steps"])
+def test_the_headings_the_engine_adds_to_an_arabic_page_are_arabic(on, slide):
+    """Nothing in the slide's own words is English, so every English word on the page is the engine's."""
+    import re
+    assert [t for t in _said(on(None, slide)[0]) if re.search("[A-Za-z]{2}", t)] == []
+
+
+def test_an_arrow_in_the_words_of_an_arabic_page_points_the_way_the_axis_runs(on):
+    """The likelihood axis of a mirrored risk map runs to the left; its name still said it runs to the right."""
+    assert [t for t in _said(on(None, RISKS)[0]) if "\u2192" in t] == []
 
 
 def test_a_unit_added_to_an_arabic_heading_follows_an_arabic_comma(on):
