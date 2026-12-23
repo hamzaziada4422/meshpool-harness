@@ -1416,6 +1416,8 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
             # A frame with taller slots (_bar_slot) gives the bars the room, not the air: up to 0.45in thick.
             thick = (h * 0.85 / max(1, len(cats)) / (0.45 * max(1, nser if kind == "bar" else 1)) - 1) * 100
             gap = plot.gap_width = int(min(own * 1.3, max(130, thick)))
+        if look.mark and stacked and not horizontal and not c.get("gap_width"):
+            gap = plot.gap_width = max(STACK_GAP, min(gap, 120))      # room for the figure and its status mark
         c["_gap"] = gap / 100
     gapf = (gap if gap is not None else 0) / 100
     va = ch.value_axis

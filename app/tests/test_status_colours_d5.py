@@ -342,3 +342,65 @@ def test_a_column_of_paint_colours_is_not_a_status_column(tmp_path):
     _, sl, th = _draw([_table(["Room", "Wall colour", "Litres"], rows, title="Four rooms need 43 litres of paint", subtitle="Paint order")],
                       tmp_path)
     assert [_cell_hue(sl, th, r, 1) for r in range(1, 5)] == ["other"] * 4
+
+
+# ------------------------------------------------------------------ how the words are read (engines/forge/meaning.py)
+@pytest.mark.parametrize("names, about, want", [
+    (["Critical", "High", "Medium", "Low"], "Open defects by severity", ["bad", "bad", "warn", "good"]),
+    (["High", "Medium", "Low"], "Risk rating", ["bad", "warn", "good"]),
+    (["High", "Medium", "Low"], "Confidence", ["good", "warn", "bad"]),       # the same words, the other way up
+    (["Good", "Fair", "Poor"], "Condition of the bridges", ["good", "warn", "bad"]),
+    (["Projects on track", "Projects delayed"], "Programme", ["good", "bad"]),
+    (["Pass", "Fail"], "Audit", ["good", "bad"]),
+    (["High", "Medium", "Low"], "Income group", None),
+    (["Red ocean", "Blue ocean"], "Strategy", None),
+    (["Rich", "Poor"], "Households", None),
+    (["Open", "Closed"], "Tickets", None),
+    (["Positive", "Negative"], "Covid test results", None)])
+def test_a_scale_is_read_from_all_its_words_and_from_what_is_measured(names, about, want):
+    from engines.forge import meaning as MG
+    got = MG.statuses(names, about)
+    assert (got and [k for k, _ in got]) == want
+
+
+def test_a_trend_arrow_is_good_or_bad_by_what_it_measures():
+    from engines.forge import meaning as MG
+    rows, got = MG.mark_cells(["Measure", "Change"], [["Revenue", "▲ 5%"], ["Costs", "▲ 4%"], ["Churn", "▼ 2%"], ["Rainfall", "▲ 9%"]], "")
+    assert [got[i, 1] for i in range(4)] == ["good", "bad", "good", "quiet"] and rows[0][1] == "▲ 5%"
+
+
+def test_a_walk_from_revenue_to_profit_is_not_a_row_of_losses(tmp_path):
+    s = _chart("waterfall", ["Revenue", "Materials", "Staff", "Operating profit"], [("USD million", [100, -45, -30, 25])], "$M",
+               title="Materials take almost half of revenue", subtitle="From revenue to operating profit", arche="waterfall_bridge")
+    _, sl, th = _draw([s], tmp_path)
+    ser = next(x for n, x in _series(sl).items() if "million" in n)
+    assert "red" not in [_hue(_paint(ser, th, j)) for j in range(4)]
+
+
+def test_a_status_mark_leaves_room_for_the_figure_in_its_column(tmp_path):
+    s = _chart("pct_stacked_column", ["Q1", "Q2", "Q3", "Q4"], [("Red", [52, 38, 21, 8]), ("Amber", [30, 34, 33, 24]), ("Green", [18, 28, 46, 68])],
+               "%", title="Most sites are ready", subtitle="Share of sites by readiness, %")
+    _, sl, _ = _draw([s], tmp_path)
+    assert next(sh for sh in sl.shapes if sh.has_chart).chart.plots[0].gap_width <= 120
+
+
+@pytest.fixture(scope="module")
+def company(tmp_path_factory):
+    """A status chart and a status table on a company's own designed master."""
+    from engines.forge.strict import render_strict
+    masters = Path(__file__).resolve().parents[2] / "testkit" / "masters"
+    out = tmp_path_factory.mktemp("company") / "d.pptx"
+    slides = [_chart("stacked_column", REGIONS, RAG),
+              _table(["Stream", "Owner", "Status"], [["Finance", "A", "Green"], ["Legal", "B", "Amber"], ["Sites", "C", "Red"]])]
+    render_strict(slides, str(out), str(masters / "hrc_master.pptx"), (masters / "HRC_rules.md").read_text(encoding="utf-8"),
+                  date="4 December 2026")
+    return [sl for sl in Presentation(str(out)).slides if any(sh.has_chart or sh.has_table for sh in sl.shapes)]
+
+
+def test_a_company_master_shows_the_status_in_charts_and_tables(company):
+    chart = next(sl for sl in company if any(sh.has_chart for sh in sl.shapes))
+    table = next(sl for sl in company if any(sh.has_table for sh in sl.shapes))
+    th = target_theme(chart)
+    assert [_hue(_paint(_by_name(chart, w), th)) for w in ("Green", "Amber", "Red")] == ["green", "amber", "red"]
+    assert [_cell_hue(table, th, r, 2) for r in range(1, 4)] == ["green", "amber", "red"]
+    assert [row[2] for row in _body(table)[1:]] == ["● Green", "▲ Amber", "■ Red"]

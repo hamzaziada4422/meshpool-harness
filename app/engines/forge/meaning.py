@@ -34,11 +34,11 @@ MARKS = "●▲■○▼"
 
 _BARE = {                                                  # the whole name or cell, or what stands before a colon
     "good": r"green|complete|completed|done|delivered|achieved|met|pass|passed|positive|healthy|resolved|closed|"
-            r"compliant|better|improved|improving|ahead|won|agree|satisfied|promoters?|favou?rable|"
+            r"compliant|better|good|excellent|improved|improving|ahead|won|agree|satisfied|promoters?|favou?rable|"
             r"أخضر|مكتمل|منجز|إيجابي|أفضل|تحسن|ملتزم",
-    "warn": r"amber|yellow|orange|partial|partly|partially met|partly met|mixed|watch|caution|slipping|"
+    "warn": r"amber|yellow|orange|fair|partial|partly|partially met|partly met|mixed|watch|caution|slipping|"
             r"أصفر|برتقالي|كهرماني|جزئي",
-    "bad": r"red|late|missed|not met|fail|failed|negative|worse|worsened|worsening|blocked|critical|lost|behind|"
+    "bad": r"red|late|poor|missed|not met|fail|failed|negative|worse|worsened|worsening|blocked|critical|lost|behind|"
            r"disagree|dissatisfied|detractors?|adverse|unfavou?rable|أحمر|متأخر|متعثر|سلبي|أسوأ|تراجع|غير ملتزم",
     "quiet": r"grey|gray|neutral|in progress|in process|ongoing|under way|underway|not started|planned|pending|on hold|open|to do|"
              r"stable|unchanged|no change|flat|passives?|neither|unknown|other|not rated|"
