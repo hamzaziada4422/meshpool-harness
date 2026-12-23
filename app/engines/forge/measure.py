@@ -38,7 +38,8 @@ _TURN_BAD = re.compile(r"(?i)^(?:savings?|saved|avoided|avoidance|resolved|resol
                        r"cuts?|prevented|prevention|eliminated|removed|abated|abatement|offset|captured|recovered|recovery|settled|closed|"
                        r"handled|answered|diverted|free)$")
 _TURN_GOOD = re.compile(r"(?i)^(?:lost|loss|declines?|falls?|drops?|reductions?|cuts?|erosion|leakage|shortfalls?|foregone|forgone)$")
-_LESS = re.compile(r"(?i)\b(?:avoided|reduced|saved|recycled|prevented|eliminated|lower|fewer|lost|foregone|forgone)\b")
+_LESS = {-1: re.compile(r"(?i)\b(?:avoided|reduced|saved|recycled|prevented|eliminated|lower|fewer)\b"),      # "lost-time injuries" are bad
+         1: re.compile(r"(?i)\b(?:reduced|lower|fewer|lost|foregone|forgone)\b")}
 _PASS_ON = re.compile(r"(?i)\b(?:numbers?|levels?|values?|volumes?|rates?|amounts?|totals?|averages?|changes?|increases?|rise|growth|costs? and|"
                       r"drivers?|components?|breakdown|movements?|development)$")           # "number of complaints" is about complaints
 _CUT_OF = re.compile(r"(?i)\b(?:reductions?|cuts?|falls?|drops?|declines?|decreases?|savings?)$")
@@ -120,7 +121,7 @@ def _name(core: str):
             v = -v
             continue
         return 0, True
-    return (-v if _LESS.search(core[:m.start()]) else v), True
+    return (-v if _LESS[1 if m.group("up") else -1].search(core[:m.start()]) else v), True
 
 
 def good_up(name, *lines) -> int:

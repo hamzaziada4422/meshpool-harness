@@ -92,7 +92,7 @@ def test_high_medium_low_take_their_meaning_from_the_line_that_names_the_scale(m
 @pytest.mark.parametrize("name, want", [
     ("Cost savings", 1), ("Waste recycled", 1), ("Complaints resolved in five days", 1), ("Debt repaid", 1), ("Emissions avoided", 1),
     ("Avoided emissions", 1), ("Reduction in energy costs", 1), ("Cost reduction", 1), ("Accident-free days", 1), ("خفض التكاليف", 1),
-    ("Sales lost", -1), ("Lost revenue", -1), ("Fall in profit", -1), ("Energy costs", -1), ("Fuel and energy costs", -1), ("Cost of sales", -1),
+    ("Sales lost", -1), ("Lost revenue", -1), ("Lost-time injuries", -1), ("Fall in profit", -1), ("Energy costs", -1), ("Fuel and energy costs", -1), ("Cost of sales", -1),
     ("Cost to income ratio", -1), ("Number of complaints", -1), ("Staff costs as % of revenue", -1), ("تكلفة الطاقة", -1),
     ("Sales and marketing costs", -1), ("Revenue growth", 1), ("Return on equity", 1), ("Calls answered in time", 1), ("Profit before tax", 1),
     ("Operating profit, USD million", 1), ("Sales index, 2021 = 100", 1), ("صافي الربح", 1),
