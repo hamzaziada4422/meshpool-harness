@@ -453,6 +453,7 @@ _FOLLOWS = re.compile(r"(?i)\b(?:(?:sub|grand )?totals?|sum|balance|due|net|gros
                       r"modified|revised|revision|date|page|as of|copyright|rev)\b|\u00a9|إجمالي|اجمالي|مجموع|المجموع|متوسط|ضريبة|الرصيد|إصدار|تاريخ|تحديث")
 
 
+_COMMON = {"the", "and", "for", "this", "that", "with", "from", "your", "have", "will", "been", "were", "than", "then", "they", "make", "change", "file"}
 _FIGURE = re.compile(r"(?i)\d|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand|million|billion)\b")
 
 
@@ -479,13 +480,14 @@ def unasked(asked: str, final: str, changed: list[tuple[str, Path, Path]]) -> li
         if not values or not any(_in_piece(p[2], v) for p in ps for v in values):       # which place is the one asked for cannot be told
             continue
         sheet = new.suffix.lower() in (".xlsx", ".xlsm")
+        mine = set() if sheet else {p[0] for p in ps if any(_in_piece(p[2], v) for v in values)}      # the line that was asked for
 
         def odd(p):
             where, a, b = p
             words = [w.lstrip("0") or "0" for w in re.findall(r"\d+(?:[.,]\d+)*|[^\W\d_]{3,}", _plain(f"{a} {b}"))]      # 09 and 9
-            line = [w for w in re.findall(r"[^\W\d_]{3,}", _plain(where))]
+            line = [w for w in re.findall(r"[^\W\d_]{%d,}" % (3 if sheet else 4), _plain(where)) if w not in _COMMON]
             return bool(_FIGURE.search(a)) and not _FOLLOWS.search(where) and not any(re.search(r"(?<!\w)" + re.escape(w) + r"(?!\w)", told) for w in words) \
-                and not (sheet and any(w in told for w in line)) and not re.match(r"\s*\d+[.)]?\s", where[:6])
+                and where not in mine and not any(re.search(r"(?<!\w)" + re.escape(w), told) for w in line) and not re.match(r"\s*\d+[.)]?\s", where[:6])
         found = [p for p in ps if odd(p)]
         for where, a, b in found if len(found) <= 3 else []:
             lab = f"{where}: " if sheet and where else ""

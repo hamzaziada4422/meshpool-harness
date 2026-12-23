@@ -218,6 +218,8 @@ def test_a_cost_changed_beside_the_one_asked_for_is_named_by_its_row(tmp_path):
 @pytest.mark.parametrize("asked,old,new", [
     ("Change the ink cost to 95 in costs.csv", "Item,Cost\nInk,80\nPaper,1200\nTotal,1280\n", "Item,Cost\nInk,95\nPaper,1200\nTotal,1295\n"),
     ("Change the price to 4,500 in doc.md", "Version 1, 2 May\n\nPrice 4,200\n", "Version 2, 23 December\n\nPrice 4,500\n"),
+    ("Change the time to 9 and the day to Thu in notes.txt", "Meeting Monday 10:30\n", "Meeting Thu 9:00\n"),
+    ("Set Soup to 1 euro and Rice to 60 cents in menu.md", "Soup 45\nRice 30\n", "Soup 1.00\nRice 0.60\n"),
     ("Change Mr Hill to Ms Hall in letter.md", "Dear Mr Hill\nThank you, sir.\n", "Dear Ms Hall\nThank you, madam.\n"),
 ])
 def test_what_follows_from_the_change_is_not_named(tmp_path, asked, old, new):
@@ -236,9 +238,10 @@ def test_a_reply_that_the_service_never_finished_is_judged_more_strictly():
 
 
 def test_the_model_is_never_told_to_take_work_back(room, monkeypatch, tmp_path_factory):
-    f = room / "letter.md"
+    f, two = room / "letter.md", LETTER.replace(". Price", ".\nPrice")            # two lines: the one asked for and another
+    f.write_text(two)
     write = {"content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "write_file", "arguments": json.dumps(
-        {"path": "letter.md", "content": LETTER.replace("Acme", "Globex").replace("4,200", "3,900")})}}]}
+        {"path": "letter.md", "content": two.replace("Acme", "Globex").replace("4,200", "3,900")})}}]}
     a = _chat(room, monkeypatch, tmp_path_factory, [write, {"content": DONE}])
     from meshpool_harness import checkpoints
     a.checkpoint = checkpoints.Checkpoints(str(room), room.parent / "cp", mode="journal")
