@@ -10778,7 +10778,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             allowed, note = (False, "") if steer else self._permit(name, args)
             if allowed and not steer and not bad:      # a push, PR, release or deploy: reviewed first (cicd.py)
                 steer, ci_note = self._ci_gate(name, args)
-            if allowed and not steer:
+            if allowed and not steer and name != "ask_user":   # an open question is not a step that ran
                 self._begun[cid] = (name, args, is_mcp)    # from here on it may have gone through (agent/outside.py)
             if cp_ctx and allowed and not steer:
                 cp_ctx.__enter__()

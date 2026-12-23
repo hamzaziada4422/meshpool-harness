@@ -80,7 +80,7 @@ def _has_connector(mcp) -> bool:
 
 STOPPED = ("Stopped while it was running: this call may or may not have gone through. Do not assume either way, and do not "
            "do it again unless you have checked that it did not go through or the user says so.")
-STOPPED_HERE = "Not finished: stopped while it was running. Look at what is there before you run it again."
+STOPPED_HERE = "Not finished: stopped while it was running. If it writes a file, look at what is there before you run it again."
 
 
 def stopped_note(name: str, args: dict, root, mcp=None) -> str:
