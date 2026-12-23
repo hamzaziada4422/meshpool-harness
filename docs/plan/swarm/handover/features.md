@@ -9,7 +9,7 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 | G11 connectors | merged | 3ad3aa35, and the commit after it | See below |
 | G1 pictures in chat | fix being finished, then review | | |
 | G2 speech | being built | | |
-| G12 search by meaning | failing tests on the branch, waiting | | |
+| G12 search by meaning | being built | | |
 | G4 charts and widgets in a reply | waiting | | |
 | G3 quick window | waiting | | |
 | G6 sharing and export | waiting | | |
