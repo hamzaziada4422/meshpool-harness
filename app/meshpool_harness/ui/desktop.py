@@ -400,11 +400,24 @@ def _mac_action(what: str) -> None:
             run_in_page(win, "typeof openSettings === 'function' && openSettings()")
         elif what == "reload" and win is not None:
             run_in_page(win, MAC_RELOAD)
+        elif what == "about":
+            import AppKit
+            icon = _mac_icon(AppKit)
+            AppKit.NSApplication.sharedApplication().performSelectorOnMainThread_withObject_waitUntilDone_(
+                "orderFrontStandardAboutPanelWithOptions:", {"ApplicationIcon": icon} if icon is not None else {}, False)
         elif what == "guide":
             import webbrowser
             webbrowser.open(SETUP_GUIDE)
     except Exception as e:  # noqa: BLE001 - a menu item never takes the app down
         print(f"Menu item {what} failed: {type(e).__name__}: {e}")
+
+
+def _mac_icon(AppKit):
+    """The app's icon as a picture read from its own file, or None (not run from the app). The About box draws the icon
+    macOS has for an app otherwise, and asks the system's icon service for it on the main thread: a service that did not
+    answer held the whole window for minutes (Intel Mac, 23 Dec 2026)."""
+    path = AppKit.NSBundle.mainBundle().pathForResource_ofType_("Meshpool", "icns")
+    return AppKit.NSImage.alloc().initWithContentsOfFile_(path) if path else None
 
 
 def mac_menus(webview) -> list | None:
@@ -466,6 +479,18 @@ def _add_mac_items(view, bar, AppKit) -> None:
         if key:
             item.setKeyEquivalentModifierMask_(cmd | shift if with_shift else cmd)
         add.append((menu, item, at))
+    about = []                                         # pywebview's own About item, with meshpool's icon (_mac_icon)
+    for menu in menus:
+        at = menu.indexOfItemWithTarget_andAction_(None, "orderFrontStandardAboutPanel:")
+        if at >= 0:
+            made = AppKit.NSMenu.alloc().init()
+            view._process_menu_items([MenuAction(menu.itemAtIndex_(at).title(), functools.partial(_mac_action, "about"))], made)
+            item = made.itemAtIndex_(0)
+            made.removeItemAtIndex_(0)
+            about.append((menu, item, at))
+    for menu, item, at in about:
+        menu.removeItemAtIndex_(at)
+        menu.insertItem_atIndex_(item, at)
     for menu, item, at in add:                         # all of them, or none when this pywebview cannot make one
         menu.insertItem_atIndex_(item, at)
 

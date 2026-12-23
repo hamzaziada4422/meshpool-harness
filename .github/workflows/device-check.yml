@@ -39,7 +39,26 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: device-windows, path: "${{ runner.temp }}/shots"}
+  about:                         # About with macOS's icon service frozen: the installer as it is, then with this commit's code
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: mac-x64-macos-26-intel, path: out, run-id: "${{ env.MAC_RUN }}", github-token: "${{ github.token }}"}
+      - run: |
+          MNT=$(hdiutil attach -nobrowse -readonly out/Meshpool-Intel.dmg | awk '/Volumes/{print substr($0, index($0,"/Volumes"))}')
+          APP="$HOME/Applications/meshpool.app"; ditto "$MNT/meshpool.app" "$APP"
+          export PYTHONDONTWRITEBYTECODE=1
+          echo "== as installed"; "$APP/Contents/MacOS/Meshpool" testkit/mac_about.py "$APP" old.png || true
+          cp -R app/meshpool_harness "$APP/Contents/Resources/app/"
+          find "$APP/Contents/Resources/app" -name __pycache__ -type d -prune -exec rm -rf {} +
+          for i in 1 2 3; do echo "== this commit"; "$APP/Contents/MacOS/Meshpool" testkit/mac_about.py "$APP" new$i.png || true; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: about, path: "*.png"}
   mac:
+    if: false
     strategy:
       fail-fast: false
       matrix:

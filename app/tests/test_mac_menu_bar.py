@@ -17,7 +17,7 @@ CMD, SHIFT, CTRL = 1 << 20, 1 << 17, 1 << 18
 
 class Item:
     def __init__(self, title="", action=None, key=""):
-        self.title, self.action, self.key, self.mask, self.sub, self.run = title, action, key, CMD, None, None
+        self.name, self.action, self.key, self.mask, self.sub, self.run = title, action, key, CMD, None, None
 
     @classmethod
     def alloc(cls):
@@ -33,6 +33,9 @@ class Item:
     def initWithTitle_action_keyEquivalent_(self, title, action, key):
         self.__init__(title, action, key)
         return self
+
+    def title(self):
+        return self.name
 
     def submenu(self):
         return self.sub
@@ -113,7 +116,7 @@ def mac(monkeypatch):
 
 
 def _rows(menu):
-    return [(i.title, i.key, i.mask) if i.title != "-" else "-" for i in menu.items]
+    return [(i.name, i.key, i.mask) if i.name != "-" else "-" for i in menu.items]
 
 
 def test_undo_redo_settings_and_reload_are_in_the_mac_menus(mac):
@@ -139,6 +142,28 @@ def test_settings_and_reload_act_on_the_page(mac, monkeypatch):
     assert ran == ["typeof openSettings === 'function' && openSettings()", D.MAC_RELOAD]
     monkeypatch.setattr(D, "WINDOW", [None])                  # no window (it is closing): nothing happens
     app.items[2].run()
+
+
+@pytest.mark.parametrize("icns", ["/Applications/meshpool.app/Contents/Resources/Meshpool.icns", None])
+def test_about_brings_its_own_icon(mac, monkeypatch, icns):
+    """macOS's own About box asks the system's icon service for the app's icon on the main thread. On an Intel Mac that
+    service did not answer, and the whole window stood still for minutes (device check, 23 Dec 2026)."""
+    asked = []
+    app = types.SimpleNamespace(performSelectorOnMainThread_withObject_waitUntilDone_=lambda *a: asked.append(a))
+    kit = sys.modules["AppKit"]
+    kit.NSApplication = types.SimpleNamespace(sharedApplication=lambda: app)
+    kit.NSBundle = types.SimpleNamespace(mainBundle=lambda: types.SimpleNamespace(
+        pathForResource_ofType_=lambda name, kind: icns if (name, kind) == ("Meshpool", "icns") else None))
+    image = types.SimpleNamespace(initWithContentsOfFile_=lambda path: "picture of " + path)
+    kit.NSImage = types.SimpleNamespace(alloc=lambda: image)
+    D._mac_default_menus()
+    v = mac.view()
+    for _ in range(2):
+        about = v._recreate_menus(None).items[0].sub.items[0]
+        assert about.name == "Über meshpool" and about.action != "orderFrontStandardAboutPanel:"
+        about.run()
+    options = {"ApplicationIcon": "picture of " + icns} if icns else {}
+    assert asked == [("orderFrontStandardAboutPanelWithOptions:", options, False)] * 2
 
 
 def _refused(script, callback=None):
