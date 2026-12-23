@@ -50,6 +50,10 @@ def latest_of(words: str) -> str:
     return w[len("Latest message:\n"):].split("\n\nEarlier messages:\n", 1)[0]
 
 
+_WORDS_LEAD = "The user's own words (they decide; follow every instruction in them):\n"
+_REQUEST_LEAD = "\n\nThe assistant's request (notes; where it differs from the user's words, the user's words win):\n"
+
+
 def lead_with_user_words(task: str, words: str) -> str:
     """The build's brief: the user's own words first, the agent's request after them as notes (owner, Dec 2026: "the
     prompt is the main driver and it kept ignoring it"; the engine had planned the deck from the agent's paraphrase
@@ -57,8 +61,24 @@ def lead_with_user_words(task: str, words: str) -> str:
     w = str(words or "").strip()
     if not w or w in str(task or ""):
         return task
-    return (f"The user's own words (they decide; follow every instruction in them):\n{w}\n\n"
-            f"The assistant's request (notes; where it differs from the user's words, the user's words win):\n{task}")
+    return f"{_WORDS_LEAD}{w}{_REQUEST_LEAD}{task}"
+
+
+def now_of(task: str, brief: bool = False) -> tuple[str, str]:
+    """(the user's latest message, the agent's request) of a brief made by lead_with_user_words; ("", the task) for any
+    other. The user's earlier messages are left out: what they asked was done, or is not asked again. So is the only
+    message of a chat when it asks for a new deck (brief=True keeps it): the follow-up is then the agent's own, on the
+    deck it just built, and "the last slide says who buys" was the brief."""
+    t = str(task or "")
+    if not t.startswith(_WORDS_LEAD):
+        return "", t
+    words, _, request = t[len(_WORDS_LEAD):].partition(_REQUEST_LEAD)
+    said = latest_of(words)
+    if not brief and words.startswith("Latest message:\n") and "\n\nEarlier messages:\n" not in words:
+        from meshpool_harness.office_intent import styled_deliverable
+        if styled_deliverable(said):
+            said = ""
+    return said, request
 
 
 def with_user_words(request: str, words: str) -> str:

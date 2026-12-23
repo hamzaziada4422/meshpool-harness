@@ -12,6 +12,7 @@ import re
 import sys
 from pathlib import Path
 from engines.forge.named_deck import named_slides
+from engines.forge.slide_scope import asked as slides_asked
 from meshpool_harness.core.swallowed import swallowed
 
 
@@ -699,20 +700,22 @@ def _named_deck(task: str, files, workdir) -> str:
 
 
 def revise_slides_asked(task: str, n_slides: int, slides: list, given: str = "") -> list[int]:
-    """Which slides a revision is about: the numbers given, the slides the request names ("slide 2", "the last slide",
-    in English or Arabic: named_deck.py), the slide whose diagram or title it names ("fix the funnel"), else every
-    slide (a one-slide deck: that slide)."""
+    """Which slides a revision is about: the numbers given, what the user's latest message and the request say
+    (slide_scope.py: "slide 2", "all but the last slide", "keep the first slide, shorten the rest", in English or
+    Arabic), the slide whose diagram or title they name ("fix the funnel"), else every slide. Never a slide only an
+    earlier message names: "less text" after "the last slide should say who buys" is the whole deck."""
     if given and given.strip():
         got = sorted({int(x) for x in re.findall(r"\d+", given) if 0 < int(x) <= n_slides})
         if got:
             return got
-    got = named_slides(task, n_slides)
-    if got:
-        return got
+    said = slides_asked(task, n_slides)
+    if said.slides:
+        return list(said.slides)
     if n_slides <= 1:
         return [1] if n_slides else []
-    words = {w for w in re.findall(r"[a-z]{4,}", task.lower())} - {"slide", "slides", "make", "look", "better", "deck",
-                                                                     "this", "that", "with", "from", "more", "less"}
+    from engines.forge.units import now_of
+    words = {w for w in re.findall(r"[a-z]{4,}", " ".join(now_of(task)).lower())} - {
+        "slide", "slides", "make", "look", "better", "deck", "this", "that", "with", "from", "more", "less", "text"}
     hits = []
     for i, sl in enumerate(slides, 1):
         blob = " ".join(str(sl.get(k) or "") for k in ("archetype", "title")).lower().replace("_", " ")
@@ -927,18 +930,15 @@ LOOK_ASK = re.compile(r"(?i)\b(re-?design|re-?style|uplift|up-?level|revamp|over
                       r"consult(?:ing|ant)[- ](?:style|grade|look|quality)|10/10|visual(?:ly|s)?\b|prettier|"
                       r"more (?:visual|polished|professional|modern)|polish (?:it|the deck|the slides|every slide)|"
                       r"(?:add|with|more) icons)")
-_WHOLE = re.compile(r"(?i)\b(whole|entire|full|all (?:the |of the )?slides|every slide|each slide|the deck|this deck|"
-                    r"this ppt|the ppt|the presentation|this presentation)\b")
 
 
 def whole_deck_look(task: str, slides_given: str = "") -> bool:
     """True for a change to the look of the whole deck ("uplift this deck to McKinsey style with icons"): no slide
-    numbers given or named, and the request is about design, not one fact or one slide."""
+    numbers given or named now, and the request is about design, not one fact or one slide."""
     if (slides_given or "").strip() and re.search(r"\d", slides_given or ""):
         return False
-    if named_slides(task, 999) and not _WHOLE.search(task or ""):
-        return False
-    return bool(LOOK_ASK.search(task or ""))
+    from engines.forge.units import now_of
+    return slides_asked(task, 999).kind != "named" and bool(LOOK_ASK.search("\n".join(now_of(task, brief=True))))
 
 
 def redesign_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None, files: list[str] | None = None,
@@ -1015,6 +1015,7 @@ def redesign_deck(task: str, deck: str, *, workdir: str, task_id: str, client=No
     except Exception as _e9:  # noqa: BLE001
         swallowed(_e9, "forge.engine.redesign.brand_guard")
     built = len(Presentation(str(got)).slides) if got.is_file() else 0
+    kept = slides_asked(task, n).kept                     # "redesign it, keep slide 1": every slide is drawn here
     saved = (f"saved in place as {got.name} (Undo puts the earlier version back)" if why == "in_place" and got == asked
              else f"saved as {got.name}; {src.name} is unchanged" + beside_note(asked, got))
     lead = (f"NOT READY TO SEND: the redesigned deck still fails checks that must pass "
@@ -1023,7 +1024,9 @@ def redesign_deck(task: str, deck: str, *, workdir: str, task_id: str, client=No
             "reason": None, "redesigned": True,
             "answer": lead + (f"Redesigned all {built} slides of {src.name} with the slides engine, from the deck's own "
                               f"words and figures, and {saved}. It was " + checked_phrase(res).rstrip(". ") + "."
-                              + (f" The deck had {n} slides; the new one has {built}." if built != n else ""))}
+                              + (f" The deck had {n} slides; the new one has {built}." if built != n else "")
+                              + (f" The request was to leave {slides_phrase(list(kept))} as before, but a redesign "
+                                 "draws every slide again: tell the user." if kept else ""))}
 
 
 def _whole_deck_run(deck, jobs) -> Path | None:
@@ -1050,12 +1053,16 @@ def added_run(deck: str | Path, jobs: str | Path | None) -> tuple[Path, dict] | 
 
 
 def _asked_slides(task: str, given: str, added: list[int], total: int = 0) -> list[int]:
-    """The deck's slide numbers a revision names (the numbers given, else "slide 13" or "the last slide" in the
-    request), else the slides that were added. total: how many slides the deck has."""
-    nums = [int(x) for x in re.findall(r"\d+", given or "") if int(x) > 0]
-    if not nums:
-        nums = named_slides(task, total or max(added or [999]))
-    return sorted(set(nums)) or sorted(set(added))
+    """The deck's slide numbers a revision names (the numbers given, else "slide 13" or "the last slide" in the latest
+    message or the request), else the slides that were added, without those the user asked to keep. total: how many
+    slides the deck has."""
+    nums = {int(x) for x in re.findall(r"\d+", given or "") if int(x) > 0}
+    if nums:
+        return sorted(nums)
+    said = slides_asked(task, total or max(added or [999]))
+    if said.kind == "named":
+        return list(said.slides)
+    return sorted(set(added) & set(said.slides or added)) or sorted(set(added))
 
 
 def _revise_added(task: str, deck: Path, run: Path, rec: dict, which: list[int], *, workdir: str, task_id: str,
@@ -1930,7 +1937,7 @@ def _on_named_deck(task: str, deck: str, *, workdir: str, task_id: str, client=N
     if (Path(workdir) / "job.json").is_file():
         return None
     p = Path(deck)
-    what = ND.job(task)
+    what = ND.job(task, p.name)
     kw = {"task_id": task_id, "client": client, "model": model, "density": density}
     if what == "add":
         return add_to_deck(task, deck, workdir=workdir, files=[f for f in files or [] if f != deck] + [deck], **kw)
@@ -1983,8 +1990,9 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     if not ADD_RE.match(task or ""):                            # `meshpool run` / `meshpool work`: "fix the funnel
         deck = _named_deck(task, files, workdir)                # in deck.pptx" on a deck this engine built
         if deck:
+            from engines.forge.named_deck import makes_another
             from meshpool_harness.office_intent import deck_followup
-            if deck_followup(task, deck):
+            if deck_followup(task, deck) and not makes_another(task, Path(deck).name):
                 if (source_run(deck, Path(workdir).parent) or source_run(deck, workdir)
                         or added_run(deck, Path(workdir).parent) or added_run(deck, workdir)):
                     return revise_deck(task, deck, workdir=workdir, task_id=task_id, client=client, files=files,

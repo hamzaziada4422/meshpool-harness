@@ -34,7 +34,20 @@ def test_which_slides_are_named(ask, want):
     ("add a slide on pricing to deck.pptx", "add"), ("Export deck.pptx as a PDF", "pdf"),
     ("صدّر deck.pptx بصيغة PDF", "pdf"), ("Is slide 4 of deck.pptx right?", "read"),
     ("هل الشريحة 4 في deck.pptx صحيحة؟", "read"), ("Make deck.pptx, 5 slides on tea", "new"),
-    ("Use the numbers in deck.pptx for a new deck on pricing", "new"), ("5 slides on tea, same look as deck.pptx", "new")])
+    ("Use the numbers in deck.pptx for a new deck on pricing", "new"), ("5 slides on tea, same look as deck.pptx", "new"),
+    # the deck is only the look or the source of another one
+    ("اعمل عرض عن التوظيف بنفس شكل board.pptx", "new"), ("أنشئ عرضا تقديميا عن التوظيف باستخدام board.pptx", "new"),
+    ("Pitch for a tea brand, look of board.pptx", "new"), ("investor pitch on tea using the template board.pptx", "new"),
+    ("Q3 update for the board, in the look of board.pptx", "new"), ("one pager from board.pptx", "new"),
+    ("Hiring plan based on board.pptx", "new"), ("خطة التوظيف بتصميم board.pptx", "new"),
+    ("A shorter board version of deck.pptx", "new"), ("Turn board.pptx into a Word document", "new"),
+    # and here it is the deck to change
+    ("Improve the look of board.pptx", "change"), ("I hate the style of board.pptx", "change"),
+    ("use bigger fonts in board.pptx", "change"), ("Remove the logo from board.pptx", "change"),
+    ("احذف الشريحة الأخيرة من board.pptx", "change"), ("حسّن تصميم board.pptx", "change"),
+    ("Make board.pptx look like a McKinsey deck", "change"), ("Keep the style of board.pptx but less text", "change"),
+    ("clean up the layout, colours of board.pptx", "change"), ("اجعل عرض board.pptx أقصر", "change"),
+    ("Update board.pptx with the figures in a PDF I attached", "change"), ("Check board.pptx for typos, fix them", "change")])
 def test_what_is_asked_of_a_named_deck(ask, want):
     assert ND.job(ask) == want
 
@@ -88,6 +101,17 @@ def test_a_new_deck_made_from_the_named_one_is_written_beside_it(deck, calls):
 
 def test_a_deck_named_as_the_output_is_made_there(deck, calls):
     run("Make deck.pptx, 5 slides on tea", deck)
+    assert calls == [("build", str(deck.parent))]
+
+
+@pytest.mark.parametrize("ask", ["اعمل عرض عن التوظيف بنفس شكل board.pptx", "Pitch for a tea brand, look of board.pptx",
+                                 "Q3 update for the board, in the look of board.pptx"])
+def test_a_deck_in_the_look_of_a_built_one_is_a_new_deck(deck, calls, ask):
+    """board.pptx was built here, so the engine could rework it: it is asked for its look only."""
+    deck.rename(deck.parent / "board.pptx")
+    for name, text in (("slides.json", '[{"title": "Tea"}]'), ("facts.json", "[]"), ("storyline.json", "{}")):
+        (deck.parent / name).write_text(text)
+    run(ask, deck, files=[str(deck.parent / "board.pptx")])
     assert calls == [("build", str(deck.parent))]
 
 
