@@ -311,8 +311,7 @@ def test_every_page_of_a_long_file_can_be_looked_at(chat, monkeypatch):
     assert refused("1-20", "", "3", "9-16", "20") == [True] * 5
     assert refused("20-21") == [False]                             # page 21 is new
     report.write_bytes(b"pdf, rebuilt")
-    assert refused("17-20", "", "17-20") == [False] * 3            # a look at one part does not use up another's
-    assert refused("17-20") == [True]
+    assert refused("17-20", "", "17-20", "") == [False, False, True, True]     # each page once per rebuild, whatever the order
 
 
 def test_redrawn_slides_are_looked_at_again(chat):
