@@ -1347,7 +1347,8 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                       and (sh["role"] in ("title", "title_inferred") or _in_chart_column(s, sh))
                       and not _CHART_OWN_LABEL.match(str(sh.get("name") or ""))]
             from .chart_text import misquotes
-            about = " ".join(sh["text"] for sh in s["shapes"] if sh.get("text") and "subtitle" in str(sh.get("name") or "").lower())
+            about = sources.about.get(str(n)) or " ".join(
+                sh["text"] for sh in s["shapes"] if sh.get("text") and "subtitle" in str(sh.get("name") or "").lower())
             told = [(ln, sources.ids(n, ln)) for t_ in quoted for ln in re.split(r"[\n\v]", t_)]
             mismatch = misquotes(sources.named(n, _with_unit(s)), told, ignore, R["agreement"], about)
             if mismatch:
@@ -1370,7 +1371,7 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                     measured=len(rates), limit=0, fix_scope="renderer"))
 
             from .page_faults import needless_decimals
-            idle = [q for c in s["charts"] for q in needless_decimals(c)]
+            idle = [q for c in s["charts"] for q in needless_decimals(c, f"{about} {' '.join(sources.units.get(str(n)) or [])}")]
             if idle:
                 failures.append(F("P14", "needless_decimals", f"Slide {n}: the chart labels print a decimal on whole numbers "
                                   f"({', '.join(idle[:3])}). Print them whole.", slide=n, measured=len(idle), limit=0, fix_scope="renderer"))

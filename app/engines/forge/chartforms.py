@@ -53,6 +53,7 @@ from pptx.util import Inches, Pt
 
 from . import render as R
 from .common import positive_axis_ids
+from .label_decimals import asked, counted, whole_format
 
 # ------------------------------------------------------------------ kinds
 CHART_KINDS = ("bar", "column", "stacked_column", "stacked_bar", "pct_stacked_column", "pct_stacked_bar", "line",
@@ -1296,9 +1297,8 @@ def _fmt(dec, usfx):
     return f'{f}"{usfx}";-{f}"{usfx}"' if usfx else f'{f};-{f}' if pf else f
 
 
-def _dec_usfx(c, allv):
-    dec = c.get("decimals")
-    dec = int(dec) if dec is not None else R._decimals(allv)
+def _dec_usfx(c, allv, series=None):
+    dec = asked(c, series or [se for se in c.get("series") or [] if isinstance(se, dict)], R._decimals(allv))
     u = str(c.get("unit", "")).strip()
     usfx = {"%": "%", "x": "x", "pp": " pp"}.get(u.lower(), "")
     if c.get("_unit_fmt"):                                 # ("$", "m"): the unit rides on every label
@@ -1327,6 +1327,7 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     series = [se for se in c["series"] if isinstance(se, dict)]
     allv = [float(v) for se in series for v in se["values"] if _num(v) is not None]
     dec, usfx, u = _dec_usfx(c, allv)
+    whole = counted(series, u, kind in STACKED or kind in AREAS)
     pal = palette(c)
     horizontal = kind in HORIZONTAL
     stacked = kind in STACKED
@@ -1551,7 +1552,7 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     f.fill.solid()
                     f.fill.fore_color.theme_color = c["_neg_color"]
         _series_labels(s, i, kind, G, series, {"dark": TC.ACCENT_5, "light": TC.TEXT_2}.get(series[i].get("label_ink") or c.get("label_ink"), col),
-                       lsize, dec, usfx, fmt, hl)   # label_ink: a re-layout flips the label colour on a fill that hid it
+                       lsize, dec, usfx, whole_format(fmt) if whole[i] else fmt, hl)   # label_ink: a re-layout flips the label colour on a fill that hid it
     _draw_plan(ctx, sl, n, c, G, P, lsize)
     if beside:
         _names_beside(sl, G, series, lsize)
@@ -1981,11 +1982,10 @@ def combo(ctx, sl, n, c, x, y, w, h, name="Chart"):
     lines = [series[i] for i in line_i]
     bv = [float(v) for se in bars for v in se["values"] if _num(v) is not None]
     lv = [float(v) for se in lines for v in se["values"] if _num(v) is not None]
-    dec, usfx, u = _dec_usfx(c, bv)
+    dec, usfx, u = _dec_usfx(c, bv, bars)
     lunit = str(lines[0].get("unit") or "").strip()
     lsfx = {"%": "%", "x": "x", "pp": " pp"}.get(lunit.lower(), "")
-    ldec = lines[0].get("decimals")
-    ldec = int(ldec) if ldec is not None else R._decimals(lv)
+    ldec = asked(lines[0], lines, R._decimals(lv))
     lsize = R.T["label"] if style_of(c) != "focus" else 14
     cd = CategoryChartData()
     cd.categories = cats

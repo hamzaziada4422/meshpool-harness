@@ -41,7 +41,8 @@ def _chart_ids(node) -> list:
 
 
 def cites_of(slide: dict) -> dict:
-    """{"source": ids of the source line, "chart": ids of its charts, "said": [[figure as written, its block's ids]]}."""
+    """{"source": ids of the source line, "chart": ids of its charts, "said": [[figure as written, its block's ids]],
+    "units": the units of its charts, "about": what the page says its chart shows}."""
     if not isinstance(slide, dict):
         return {}
     said: list = []
@@ -65,6 +66,10 @@ def cites_of(slide: dict) -> dict:
     walk(slide, [])
     src = slide.get("source")
     out = {"source": _ids(src.get("prov")) if isinstance(src, dict) else [], "chart": _chart_ids(slide), "said": said}
+    from .writer_rules import _about, exhibit_charts
+    charts = exhibit_charts(slide)
+    if charts:                                             # a drawn chart keeps neither: P14 reads "$590K" by them
+        out.update(units=list(dict.fromkeys(str(c.get("unit") or "") for c in charts)), about=_about(slide))
     b = slide.get("benchmark")
     if isinstance(b, dict) and b.get("companies"):        # drawn as text beside bars that carry no names of their own
         out["bars"] = [str(x) for x in b["companies"]]
@@ -105,6 +110,8 @@ class Sources:
             if isinstance(x, dict):
                 self.untraced.setdefault(str(x.get("slide")), set()).add(str(x.get("figure")).strip())
         self.said, self.cited, self.facts, self.bars = {}, {}, {}, {}
+        self.units = {str(n): c.get("units") or [] for n, c in (P.get("cites") or {}).items()}
+        self.about = {str(n): c.get("about") or "" for n, c in (P.get("cites") or {}).items()}
         for n, c in (P.get("cites") or {}).items():
             self.facts[str(n)] = (c.get("source") or [], c.get("chart") or [], c.get("said") or [])
             self.bars[str(n)] = c.get("bars") or []
@@ -120,9 +127,11 @@ class Sources:
         return self.facts.get(str(n), ([], [], []))[1]
 
     def named(self, n, charts: list) -> list:
-        """The charts of a page as P14 reads them: what they cite, and the names of bars the page writes beside them."""
-        bars = self.bars.get(str(n)) or []
-        return [dict(c, ids=self.chart(n), **({"categories": bars} if bars and not re.search(r"[^\W\d_]", "".join(map(str, c.get("categories") or [])))
+        """The charts of a page as P14 reads them: what they cite, their unit, and the names of bars the page writes beside
+        them."""
+        bars, units = self.bars.get(str(n)) or [], self.units.get(str(n)) or []
+        unit = {"unit": units[0]} if len(units) == 1 else {}
+        return [dict(c, ids=self.chart(n), **unit, **({"categories": bars} if bars and not re.search(r"[^\W\d_]", "".join(map(str, c.get("categories") or [])))
                                               and all(len(se.get("values") or []) == len(bars) for se in c.get("series") or []) else {}))
                 for c in charts]
 

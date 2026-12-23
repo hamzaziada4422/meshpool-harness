@@ -418,11 +418,11 @@ def exhibit_charts(slide: dict) -> list[dict]:
     for c in found:
         if not isinstance(c, dict) or not isinstance(c.get("series"), list):
             continue
-        series = [{"name": str(se.get("name") or ""), "values": [v for v in (se.get("values") or []) if isinstance(v, (int, float))]}
-                  for se in c["series"] if isinstance(se, dict)]
-        if any(se["values"] for se in series):
+        series = [{"name": str(se.get("name") or ""), "values": [v if isinstance(v, (int, float)) else None for v in se.get("values") or []]}
+                  for se in c["series"] if isinstance(se, dict)]            # a blank keeps its place: each value stays with its bar
+        if any(isinstance(v, (int, float)) for se in series for v in se["values"]):
             out.append({"series": series, "categories": [str(x) for x in c.get("categories") or []],
-                        "formats": [_fmt_of(c.get("unit"))]})
+                        "formats": [_fmt_of(c.get("unit"))], "unit": str(c.get("unit") or ""), "kind": str(c.get("kind") or "")})
     b = slide.get("benchmark")
     if isinstance(b, dict):
         names = [str(x) for x in b.get("companies") or []]

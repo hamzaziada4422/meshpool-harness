@@ -39,7 +39,7 @@ from .density import condense
 from .shape import settle_in_place
 from . import house as HS
 from . import notes as NT
-from .page_faults import whole_series
+from .label_decimals import asked, counted, whole_format
 from .sourced import cites_of
 from .template import default_template, layout
 from meshpool_harness.core.swallowed import swallowed
@@ -2875,9 +2875,9 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     cd = CategoryChartData()
     cd.categories = cats
     allv = [float(v) for se in series for v in se["values"] if isinstance(v, (int, float))]
-    dec = c.get("decimals")
-    dec = int(dec) if dec is not None else _decimals(allv)
+    dec = asked(c, series, _decimals(allv))
     fmt = "#,##0" + ("." + "0" * dec if dec else "")
+    whole = counted(series, str(c.get("unit") or ""), "stacked" in kind)
     u = str(c.get("unit", "")).strip()
     usfx = {"%": "%", "x": "x", "pp": " pp"}.get(u.lower(), "")
     if usfx:                                                   # the unit rides on the label: 38%
@@ -2994,7 +2994,8 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                         f.fill.solid()                    # navy and grey ones read as random: Daniel, 0.0.19)
                         f.fill.fore_color.theme_color = TC.ACCENT_1
         s.data_labels.show_value = True
-        s.data_labels.number_format = re.sub(r"0\.0+", "0", fmt) if whole_series(list(s.values)) else fmt   # 214, beside 3.8
+        own = whole_format(fmt) if whole[k] else fmt      # 214 managers, beside a span of 3.8
+        s.data_labels.number_format = own
         s.data_labels.number_format_is_linked = False
         s.data_labels.font.size = Pt(T["label"])
         _no_wrap(s.data_labels)
@@ -3015,7 +3016,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     # sat on the segment coming down into it)
                     if (nb and isinstance(v, (int, float)) and all(isinstance(q, (int, float)) for q in nb)
                             and all(q > v for q in nb)):
-                        _point_label(s, j, XL_LABEL_POSITION.BELOW, fmt, T["label"])
+                        _point_label(s, j, XL_LABEL_POSITION.BELOW, own, T["label"])
             gap, ends = None, len(vals) > 12
             if multi and allv:                            # lines too close to carry every value: "24,388" printed over
                 from .chartforms import _crowded_line_label as _cl, line_label_gap   # "25,736" month after month. Each
@@ -3046,7 +3047,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     if pos == "drop":
                         _delete_label(s.points[j])
                     elif pos:
-                        _point_label_pos(s.points[j], fmt, T["label"], XL_LABEL_POSITION.ABOVE if pos == "above"
+                        _point_label_pos(s.points[j], own, T["label"], XL_LABEL_POSITION.ABOVE if pos == "above"
                                          else XL_LABEL_POSITION.BELOW)
             _line_events(s, k, series, cats, c, T["label"])   # after the crowding pass: an event's label stays
         else:                                             # inside a stacked segment: the colour that reads on its fill
@@ -6630,7 +6631,8 @@ def _bench_panel(ctx, sl, n, c, x, y, w, h, rows_n, name, median_row=True):
     med = c.get("median")
     pts = [v for v in vals if v is not None] + ([float(med)] if med is not None else [])
     unit = c.get("unit", "x")
-    dec = c.get("decimals", 0 if unit == "%" and _decimals(pts) == 0 else 1)   # "11%", not "11.0%": no digit nobody gave
+    dec = c["decimals"] if isinstance(c.get("decimals"), int) else 0 if unit != "x" and _decimals(pts) == 0 else 1   # "11%", not "11.0%"
+    dec = asked(dict(c, unit=unit, decimals=dec), [{"name": c.get("title"), "values": pts}], _decimals(pts))        # nor 12.0 companies
     shown = [0.0 if v is None else v for v in vals] + ([float(med)] if med is not None else [])
     hi = max(pts) if pts else 1.0
     lo = min(0.0, min(pts)) if pts else 0.0
