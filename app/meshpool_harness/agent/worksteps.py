@@ -60,7 +60,8 @@ _READS = re.compile(r"\b(?:presentation|load_workbook|document|pdfreader|fitz\.o
 _BESIDE = re.compile(r"\bseparate(?:ly)?\b|\b(?:next to|beside|behind) (?:it|them|the)\b|\balongside\b|\bas well\b|\btoo\b|"
                      r"\b(?:another|second|third|other|extra|small|data) files?\b|\b(?:both|all) (?:\w+ )?files\b|"
                      r"\b(?:raw|source|underlying|backing) (?:data|numbers|figures)\b|"
-                     r"\b(?:give|send|share|export|save|include|attach) (?:me |us )?(?:the |its |all )+(?:\w+ )?(?:data|numbers|figures|tables?)\b|"
+                     r"\b(?:data|numbers|figures|sources?) (?:included|attached|too)\b|"
+                     r"\b(?:give|send|share|export|save|include|including|attach|need|want|see) (?:me |us )?(?:the |its |all )+(?:\w+ )?(?:data|numbers|figures|tables?)\b|"
                      r"منفصل|بجانب|بجوار|بجنب|ملف (?:ثاني|آخر|اخر|تاني)|الملفين|الملفات|(?:الأرقام|الارقام|البيانات)", re.I)
 _MACHINE = {".log", ".npy", ".npz", ".pkl", ".pickle", ".out", ".bak"}
 # One request for many files of a kind: "a list for each branch", "one file per client", "ملف لكل فرع".

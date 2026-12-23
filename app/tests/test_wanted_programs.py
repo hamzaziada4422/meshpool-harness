@@ -187,6 +187,7 @@ def test_the_build_script_of_a_document_still_goes(tmp_path, ask):
     ("Make a deck about tea and a QR I can print", "qr.svg", "It leads to your shop."), ("Make a deck about tea and a poster for the shop", "a3.png", "and the rest is A3."),
     ("Make a deck about tea and an interactive map", "map.html", "and it opens in your browser."), ("Make a deck about tea and a budget I can edit", "Budget.xlsx", "and it adds up to 40,000."),
     ("Make a deck about tea and a list of shops I can import into Shopify", "shops.csv", "and there are 40 shops."), ("Tea deck + poster", "a3.png", "The rest is A3."),
+    ("Make a deck on tea - I'll need the data to check it", "tea.csv", "It has 12 slides."), ("Make a deck on tea, data included", "tea.csv", "It has 12 slides."),
     ("Prepare everything for Monday's tea meeting", "seats.csv", "Everything is there."), ("Make a deck about tea", "poster.png", "and the poster is A3."),
     ("اعمل عرض عن الشاي وملصق للمحل", "poster.png", "والملصق مقاس A3."), ("اعمل عرض عن الشاي وميزانية أقدر أعدلها", "Budget.xlsx", "والميزانية 40 ألف."),
     ("اعمل عرض عن الشاي وسجل التعليق الصوتي", "voice.mp3", "ومدته أربع دقائق."), ("اعمل عرض عن الشاي مع دعوة للاجتماع", "invite.ics", "والدعوة يوم الاثنين."),
