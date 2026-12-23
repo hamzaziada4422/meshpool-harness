@@ -334,8 +334,8 @@ def condense(s: dict, mode: str) -> dict:
             if not isinstance(b, dict):
                 continue
             b = dict(b)
-            if isinstance(b.get("text"), str) and mode == "present":
-                b["text"] = _short(b["text"], dict(lim, words=lim["words"] + 6), notes)
+            if isinstance(b.get("text"), str) and mode == "present" and not (a == "argument_only" and len(blocks) == 1):
+                b["text"] = _short(b["text"], dict(lim, words=lim["words"] + 6), notes)     # (one statement is said whole)
             b["bullets"] = _bullets(b.get("bullets"), nb, lim, notes)
             out.append(b)
         s["blocks"] = out

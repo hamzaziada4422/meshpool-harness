@@ -17,6 +17,7 @@ from . import whitespace as WS
 SHORT = 0.4            # of the width of its block: a last word wider than this holds its line
 TITLE_SHORT = 0.3      # of a title's longest line: a last line under this reads as one that fell off
 EDGE = (1.02, 1.0, 0.98, 0.96)       # programs set a line a little wider or narrower than measured: a break holds in all
+WIDER = (0.9, 0.82)     # Arabic: the face it is set in depends on the computer, and is up to a fifth wider than the one measured
 _HYPHEN = r"(?<=[^\W\d_]{2})-(?=[^\W\d_])"       # "month-end": programs may end a line on it; "2022-2026" stays whole
 STEP, MOST = 0.03, 0.42        # inches a try narrows a block by, and the most of its width it may give up
 LEAST = 0.1            # inches of inset a filled box keeps when a word needs a little more room
@@ -126,6 +127,11 @@ def _lines(words: list, room: float) -> list[tuple[list, float]]:
     return out + [(cur, wide)]
 
 
+def _edges(words: list) -> tuple:
+    from .common import is_rtl
+    return EDGE + WIDER if is_rtl(" ".join(w[0] for w in words if w)) else EDGE
+
+
 def _left_over(lines, room: float, title: bool) -> bool:
     if len(lines) < 2 or not lines[-1][0]:
         return False
@@ -179,7 +185,7 @@ def left_over(slide) -> list[tuple]:
         if not _state(paras, room, title)[0] or _give_in(sh, _c, paras, room, title) is None:
             continue
         for words, ind in paras:
-            at = [_lines(words, (room - ind) * e) for e in EDGE]
+            at = [_lines(words, (room - ind) * e) for e in _edges(words)]
             last = next((x[-1][0] for x in at if _left_over(x, room - ind, title)), None)
             if last:
                 out.append((sh, " ".join(last)))
@@ -188,7 +194,7 @@ def left_over(slide) -> list[tuple]:
 
 def _state(paras, room: float, title: bool) -> tuple[int, list]:
     """How many paragraphs end on a short word at one of EDGE, and the lines of each paragraph."""
-    laid = [[_lines(words, (room - ind) * e) for e in EDGE] for words, ind in paras]
+    laid = [[_lines(words, (room - ind) * e) for e in _edges(words)] for words, ind in paras]
     return sum(any(_left_over(x, room - ind, title) for x in at) for at, (_w2, ind) in zip(laid, paras)), [max(map(len, at)) for at in laid]
 
 

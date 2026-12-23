@@ -394,3 +394,19 @@ def test_a_question_left_out_goes_to_the_notes_with_its_answer():
     assert all(f"The caretaker looks after the {w}, and is in from eight in the morning to four in the afternoon on every working day." in said
                for w in ("roof", "bikes"))
     assert "Who looks after the cellar? The caretaker looks after the cellar" in notes
+
+
+def test_one_statement_is_said_whole_when_the_deck_is_presented():
+    said = "You do not need to know the answer. You need to know who to ask, and to ask within the hour."
+    sl, _out = one({"archetype": "argument_only", "title": "What this training is about", "blocks": [{"text": said}]}, density="present")
+    assert said in words(sl)
+
+
+def test_an_arabic_line_is_not_narrowed_to_a_width_another_face_breaks():
+    """The face Arabic is set in is up to a fifth wider than the one measured: a claim narrowed to its measured line took a
+    third line and ran into the rule under it."""
+    from engines.forge import last_line as LAST
+    words_ = [(w, 0.8, 0.1) for w in ("\u0627\u0644\u062e\u064a\u0627\u0631", "\u0628", "\u0627\u0633\u062a\u0626\u062c\u0627\u0631", "\u0637\u0627\u0628\u0642\u064a\u0646")]
+    give = LAST._give([(words_, 0.0)], 3.0, False)
+    tall = lambda room: max(len(LAST._lines(words_, room * e)) for e in (1.0, 0.82))      # noqa: E731
+    assert give is None or tall(3.0 - give) <= tall(3.0)
