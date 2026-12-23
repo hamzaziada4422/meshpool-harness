@@ -17,7 +17,8 @@ from . import whitespace as WS
 SHORT = 0.4            # of the width of its block: a last word wider than this holds its line
 TITLE_SHORT = 0.3      # of a title's longest line: a last line under this reads as one that fell off
 EDGE = (1.02, 1.0, 0.98, 0.96)       # programs set a line a little wider or narrower than measured: a break holds in all
-_HYPHEN = r"(?<=[^\W\d_]{2})-(?=[^\W\d_])"       # "month-end": programs may end a line on it; "2022-2026" stays whole
+_HYPHEN = r"(?<=[^\W_])[-\u2013](?=[^\W_$€£¥])"     # "month-end", "2026-28": programs may end a line on it
+_ENDS = re.compile(r"[^\W_][-\u2013]$")           # a line that ended there; "mid-" before "and long-term" is one too
 STEP, MOST = 0.03, 0.42        # inches a try narrows a block by, and the most of its width it may give up
 LEAST = 0.1            # inches of inset a filled box keeps when a word needs a little more room
 _SKIP = re.compile(r"(?i)^(?:source|foot|firm|slide ?n|slide number|date|ov_tag|ov_sectionno|stamp|ov_stamp|tracker|ov_tracker|logo|confid|"
@@ -73,12 +74,13 @@ def _inherited(slide, sh) -> dict:
 
 
 def _words(p, faces: dict, base: dict) -> list:
-    """The paragraph as [(word, its width, the width of a space after it)], None where a hard break stands."""
-    out, open_ = [], False                                 # open_: the word before runs on in the next run
+    """The paragraph as [(word, its width, the width of a space after it, where it ends in the paragraph)], None where a
+    hard break stands."""
+    out, open_, at = [], False, 0                          # open_: the word before runs on in the next run
     for el in p:
         if el.tag == qn("a:br"):
             out.append(None)
-            open_ = False
+            open_, at = False, at + 1
         if el.tag not in (qn("a:r"), qn("a:fld")):
             continue
         rp, text = el.find(qn("a:rPr")), el.findtext(qn("a:t")) or ""
@@ -89,19 +91,19 @@ def _words(p, faces: dict, base: dict) -> list:
         path = _file(faces.get(face, face), bold)
         space = _w("a a", pt, path) - _w("aa", pt, path)
         for piece in re.findall(rf"\S+?{_HYPHEN}|\S+|[^\S\u00a0]+", text):
+            at += len(piece)
             if piece.isspace():
                 open_ = False
                 if out and out[-1]:                          # "mid- and long-term": a space follows this hyphen
-                    out[-1] = (out[-1][0], out[-1][1], space)
+                    out[-1] = (out[-1][0], out[-1][1], space, out[-1][3])
             elif open_ and out and out[-1]:
                 w = out[-1]
-                out[-1] = (w[0] + piece, w[1] + _w(piece, pt, path), space)
+                out[-1] = (w[0] + piece, w[1] + _w(piece, pt, path), space, at)
             else:
-                out.append((piece, _w(piece, pt, path), space))
+                out.append((piece, _w(piece, pt, path), space, at))
                 open_ = True
-            if re.search(r"[^\W\d_]{2}-$", piece):     # a line may end on this hyphen
-                w = out[-1]
-                out[-1] = (w[0], w[1], 0.0)
+            if _ENDS.search(piece):                          # a line may end on this hyphen
+                out[-1] = (*out[-1][:2], 0.0, at)
                 open_ = False
     return out
 
@@ -130,7 +132,7 @@ def _left_over(lines, room: float, title: bool) -> bool:
     if len(lines) < 2 or not lines[-1][0]:
         return False
     last, wide = lines[-1]
-    if any(t and (t[-1] == "·" or re.search(r"[^\W\d_]{2}-$", t[-1])) for t, _w2 in lines[:-1]):       # "Set the walk-" over "away terms"
+    if any(t and (t[-1] == "·" or _ENDS.search(t[-1])) for t, _w2 in lines[:-1]):       # "Set the walk-" over "away terms"
         return True
     if title and wide < TITLE_SHORT * max(w for _t, w in lines) and sum(len(t) for t, _w2 in lines) >= 4:
         return True

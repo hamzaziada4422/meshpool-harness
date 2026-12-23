@@ -671,8 +671,13 @@ def finish(path: str) -> int:
     prs = Presentation(path)
     sizes = {SP._run_size(sh) for sl in prs.slides for sh in sl.shapes if _has_text(sh)} - {None}
     k = sum(even_type(sl, sizes) for i, sl in enumerate(prs.slides) if i)
+    from .keep_together import settle as hold
     from .last_line import settle as last_lines
-    k += sum(last_lines(sl) for sl in prs.slides)          # no block ends on one short word (spacing S16)
+    for sl in prs.slides:
+        k += last_lines(sl)                                # no block ends on one short word (spacing S16)
+        if hold(sl):                                       # nor a line inside "2026-28", "1.4 points" or "plant-based"
+            k += 1 + last_lines(sl)
+            hold(sl)
     if k:
         prs.save(path)
     return k
