@@ -4334,9 +4334,15 @@ class Session:
                 write_meta(self.id, put_back={k: v for k, v in rec.items() if v})
             except Exception as _e:  # noqa: BLE001 - a note never breaks it
                 swallowed(_e, "ui.agent_api.Session.put_back")
+            from meshpool_harness.core import deliver as DL
+
+            def seen(paths):                     # a reply being written now did not make these files
+                DL.note_put_back(self.__dict__.get("_fs_mark"), self.workdir, [self.cp.root / p for p in paths])
+            seen(r["put_back"])
             books = [p for p in r["restored"] if p.lower().endswith((".xlsx", ".xlsm"))]
             if books:
-                threading.Thread(target=RE.fill_values, args=(self.cp, turn, books), daemon=True, name=f"totals-{self.id}").start()
+                threading.Thread(target=lambda: seen(RE.fill_values(self.cp, turn, books)), daemon=True,
+                                 name=f"totals-{self.id}").start()
         return r
 
     def note_undo(self, note: str) -> None:

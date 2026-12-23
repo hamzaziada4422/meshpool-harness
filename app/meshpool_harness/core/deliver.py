@@ -268,6 +268,25 @@ def changed_since(before: dict | None, root) -> list[str]:
     return [r for r, v in now.items() if before.get(r) != v]
 
 
+def note_put_back(before: dict | None, root, paths) -> None:
+    """Files the person put back while a reply was being written (review_edits.py): the snapshot takes them as they are
+    now, so the reply does not show them as files it made."""
+    if before is None:
+        return
+    for p in paths:
+        try:
+            rel = Path(p).relative_to(root).as_posix()
+        except ValueError:
+            continue
+        try:
+            st = Path(p).stat()
+        except OSError:
+            before.pop(rel, None)
+            continue
+        if rel.rsplit(".", 1)[-1].lower() in DELIVERABLE:
+            before[rel] = (st.st_mtime_ns, st.st_size)
+
+
 def fresh(path, since: float) -> bool:
     """Was this file written, or put where it is, since then? A copy or a move that keeps the old modified time shows in
     the other time (Unix: when its entry changed, Windows: when it was created there)."""

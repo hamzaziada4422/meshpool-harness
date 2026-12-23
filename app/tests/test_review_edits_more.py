@@ -389,3 +389,18 @@ def test_a_new_file_that_was_put_back_still_counts_as_a_change_of_the_reply(chat
     RE().put_back(chat.cp, n)
     assert not (chat.d / "notes.md").exists()
     assert own_changes(chat.cp.turns(), chat.d)[-1]["changed"][0]["back"] is True
+
+
+def test_a_file_put_back_during_a_reply_is_not_shown_as_made_by_that_reply(chat):
+    """The later reply showed a card for Budget.xlsx, which the person had put back meanwhile."""
+    from types import SimpleNamespace
+    from meshpool_harness.core import deliver as DL
+    from meshpool_harness.ui import agent_api as A
+    R.make_files(chat.d)
+    n = chat.turn(lambda: R.edit_files(chat.d))
+    s = SimpleNamespace(id="no-such-chat", cp=chat.cp, workdir=str(chat.d), _fs_mark=DL.snapshot(chat.d))
+    ids = {f["path"]: f["changes"][0]["id"] for f in RE().review(chat.cp, n)["files"] if f["changes"]}
+    A.Session.put_back(s, n, "Proposal.docx", ids["Proposal.docx"])
+    A.Session.put_back(s, n, "Summary.md")
+    (chat.d / "Pitch.pptx").write_bytes((chat.d / "Pitch.pptx").read_bytes() + b"\0")      # the reply's own work
+    assert DL.changed_since(s._fs_mark, chat.d) == ["Pitch.pptx"]

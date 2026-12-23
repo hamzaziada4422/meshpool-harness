@@ -727,7 +727,7 @@ summary::-webkit-details-marker{display:none}
 .rv-t.old{background:var(--del-bg)}.rv-t.new{background:var(--add-bg)}
 .rv-t mark{background:none;color:inherit;font-weight:600;border-radius:2px}
 .rv-t.old mark{color:var(--del);text-decoration:line-through}.rv-t.new mark{color:var(--add);text-decoration:underline;text-underline-offset:3px}
-.rv-t.code .rv-w{font-family:var(--mono);font-size:var(--fs-s)}
+.rv-t.code .rv-w{text-align:left;font-family:var(--mono);font-size:var(--fs-s)}
 .rv-t.short{display:flex;flex-wrap:wrap;gap:0 8px;margin-top:0}.rv-t.short del{color:var(--del)}.rv-t.short ins{color:var(--add);text-decoration:none;font-weight:600}
 .rv-arrow{color:var(--ink-3)}[dir=rtl] .rv-arrow{transform:scaleX(-1)}
 .rv-t.same{color:var(--ink-2)}
