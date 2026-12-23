@@ -13,35 +13,7 @@ sys.path.insert(0, str(Path(sys.argv[1]) / "Contents/Resources/app"))
 import AppKit, webview  # noqa: E401,E402
 from PyObjCTools import AppHelper  # noqa: E402
 from meshpool_harness.ui import desktop as D  # noqa: E402
-say("loaded; own icon:", hasattr(D, "_mac_icon"))
-HOW = sys.argv[4]
-ICNS = str(Path(sys.argv[1]) / "Contents/Resources/Meshpool.icns")
-
-
-def bitmap():
-    """One plain bitmap, decoded now."""
-    reps = AppKit.NSBitmapImageRep.imageRepsWithContentsOfFile_(ICNS)
-    rep = next(r for r in reps if r.pixelsWide() == 256)
-    im = AppKit.NSImage.alloc().initWithSize_((64, 64))
-    im.addRepresentation_(rep)
-    return im
-
-
-def show(options):
-    AppKit.NSApplication.sharedApplication().orderFrontStandardAboutPanelWithOptions_(options)
-
-
-real = D._mac_action
-if HOW == "file-main":           # the icon file, asked for on the main thread by a plain call
-    D._mac_action = lambda what: AppHelper.callAfter(lambda: show({"ApplicationIcon": D._mac_icon(AppKit)}))
-elif HOW == "bitmap-thread":     # a plain bitmap, the way the fix asks
-    D._mac_icon = lambda kit: bitmap()
-elif HOW == "bitmap-main":
-    D._mac_action = lambda what: AppHelper.callAfter(lambda: show({"ApplicationIcon": bitmap()}))
-if hasattr(D, "_mac_icon"):
-    say("icon:", sorted({str(r.className()) for r in D._mac_icon(AppKit).representations()}))
-
-
+say("loaded")
 def on_main(what, fn, limit=30):
     box, done = [], threading.Event()
 
@@ -91,13 +63,14 @@ def run():
     time.sleep(1.5)
     if ok and on_main("window answers", lambda: "yes"):
         on_main("windows", look)
+        say("the page was asked for:", D.WINDOW[0].evaluate_js("document.title"))
         if sys.argv[3] == "running":
             subprocess.run(["screencapture", "-x", sys.argv[2]], timeout=20)
     say("end")
     os._exit(0)
 
 
-D.WINDOW[0] = webview.create_window("meshpool", html="<p>hello")
+D.WINDOW[0] = webview.create_window("meshpool", html="<title>-</title><p>hello<script>function openSettings(p) { document.title = p }</script>")
 D._mac_default_menus()
 threading.Thread(target=run, daemon=True).start()
 webview.start()

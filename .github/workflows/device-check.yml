@@ -13,7 +13,7 @@ env:
   MAC_RUN: "51426097276"
   MINUTES: "10"       # 10 for the check that counts
   QUICK: ""           # 1: a probe, for work on the check itself: a few minutes, never red; empty: the check that counts
-  OVERLAY: ""         # 1: this commit's app code goes into the installed app first; empty: the installer as it is
+  OVERLAY: "1"        # 1: this commit's app code goes into the installed app first; empty: the installer as it is
 jobs:
   windows:
     if: false                    # passed on this installer: run 51431149575
@@ -54,31 +54,25 @@ jobs:
       - run: |
           APP="$HOME/Applications/meshpool.app"; cp -R app/meshpool_harness "$APP/Contents/Resources/app/"
           find "$APP/Contents/Resources/app" -name __pycache__ -type d -prune -exec rm -rf {} +
-      - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh fixed running}
-      - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh bitmap-main running}
-      - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh file-main running}
-      - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh bitmap-thread running}
-      - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh bitmap-main frozen}
-      - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh file-main frozen}
+      - {timeout-minutes: 4, run: bash testkit/mac_about.sh own-page frozen}
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: about, path: "*-*.*"}
   mac:
-    if: false
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Intel: run 51438177116, on this installer
-          - {runner: macos-15, artifact: mac-arm64-macos-26-intel, dmg: Meshpool}
-          - {runner: macos-26, artifact: mac-arm64-macos-26-intel, dmg: Meshpool}
+          - {runner: macos-26-intel, artifact: mac-x64-macos-26-intel, dmg: Meshpool-Intel}
     runs-on: ${{ matrix.runner }}
-    continue-on-error: true      # GitHub often has no Apple silicon machine; the result is read by hand
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {name: "${{ matrix.artifact }}", path: out, run-id: "${{ env.MAC_RUN }}", github-token: "${{ github.token }}"}
+      - env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          for i in 1 2 3; do
+            rm -rf out; gh run download "$MAC_RUN" -R "$GITHUB_REPOSITORY" -n "${{ matrix.artifact }}" -D out && hdiutil verify -quiet "out/${{ matrix.dmg }}.dmg" && break
+          done
       - name: Install it the way a user gets it
         run: |
           MNT=$(hdiutil attach -nobrowse -readonly "out/${{ matrix.dmg }}.dmg" | awk '/Volumes/{print substr($0, index($0,"/Volumes"))}')

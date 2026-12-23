@@ -144,26 +144,18 @@ def test_settings_and_reload_act_on_the_page(mac, monkeypatch):
     app.items[2].run()
 
 
-@pytest.mark.parametrize("icns", ["/Applications/meshpool.app/Contents/Resources/Meshpool.icns", None])
-def test_about_brings_its_own_icon(mac, monkeypatch, icns):
-    """macOS's own About box asks the system's icon service for the app's icon on the main thread. On an Intel Mac that
+def test_about_never_asks_macos_for_the_icon(mac, monkeypatch):
+    """macOS's own About box loads the app's icon from the system's icon service on the main thread. On an Intel Mac that
     service did not answer, and the whole window stood still for minutes (device check, 23 Dec 2026)."""
-    asked = []
-    app = types.SimpleNamespace(performSelectorOnMainThread_withObject_waitUntilDone_=lambda *a: asked.append(a))
-    kit = sys.modules["AppKit"]
-    kit.NSApplication = types.SimpleNamespace(sharedApplication=lambda: app)
-    kit.NSBundle = types.SimpleNamespace(mainBundle=lambda: types.SimpleNamespace(
-        pathForResource_ofType_=lambda name, kind: icns if (name, kind) == ("Meshpool", "icns") else None))
-    image = types.SimpleNamespace(initWithContentsOfFile_=lambda path: "picture of " + path)
-    kit.NSImage = types.SimpleNamespace(alloc=lambda: image)
+    ran = []
+    monkeypatch.setattr(D, "WINDOW", [types.SimpleNamespace(run_js=ran.append)])
     D._mac_default_menus()
     v = mac.view()
-    for _ in range(2):
-        about = v._recreate_menus(None).items[0].sub.items[0]
-        assert about.name == "Über meshpool" and about.action != "orderFrontStandardAboutPanel:"
-        about.run()
-    options = {"ApplicationIcon": "picture of " + icns} if icns else {}
-    assert asked == [("orderFrontStandardAboutPanelWithOptions:", options, False)] * 2
+    for n in (1, 2):
+        items = v._recreate_menus(None).items[0].sub.items
+        assert items[0].name == "Über meshpool" and all(i.action != "orderFrontStandardAboutPanel:" for i in items)
+        items[0].run()
+        assert ran == ["typeof openSettings === 'function' && openSettings('about')"] * n
 
 
 def _refused(script, callback=None):
@@ -175,7 +167,7 @@ def test_no_menu_item_goes_through_eval(mac, monkeypatch):
     evaluate_js is one."""
     ran = []
     monkeypatch.setattr(D, "WINDOW", [types.SimpleNamespace(evaluate_js=_refused, run_js=ran.append)])
-    for what, call in (("settings", "openSettings()"), ("report", "reportProblem()"), ("reload", "location.reload()")):
+    for what, call in (("settings", "openSettings()"), ("diagnostics", "showDiagnostics()"), ("about", "openSettings('about')"), ("reload", "location.reload()")):
         D._mac_action(what)
         assert call in ran[-1], what
 
@@ -223,6 +215,16 @@ def test_the_window_asks_for_them_on_a_mac_only(monkeypatch):
 
 pytest.importorskip("playwright.sync_api")
 from test_ui_bugs018 import app, page  # noqa: E402,F401  (the real app and a page on it)
+
+
+@pytest.mark.parametrize("what, shows", [("about", "#updCheck"), ("settings", ".modal #mnavq"), ("diagnostics", ".dlg")])
+def test_what_a_menu_item_runs_opens_something_on_the_real_page(page, monkeypatch, what, shows):  # noqa: F811
+    """Help > Report a problem ran a function the page no longer had since 0.0.47, so it did nothing."""
+    monkeypatch.setattr(D, "WINDOW", [types.SimpleNamespace(run_js=lambda js: page.evaluate(js + "; 1"))])
+    D._mac_action(what)
+    page.wait_for_selector(shows, timeout=5000)
+    if what == "about":
+        assert "meshpool " + __import__("meshpool_harness").__version__ in page.inner_text("#mbody h3")
 
 
 def test_reload_keeps_a_typed_message_and_asks_about_unsaved_edits(page):  # noqa: F811

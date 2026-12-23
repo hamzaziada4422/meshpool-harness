@@ -321,7 +321,7 @@ def _native_window(url: str) -> bool:
 
 def run_in_page(win, script: str):
     """Run a script in the window's page. Never pywebview's evaluate_js: it wraps the script in eval(), which the page's
-    content security policy refuses, so the Mac's Settings, Reload and Report a problem did nothing and a dropped file
+    content security policy refuses, so the Mac's Settings and Reload did nothing and a dropped file
     lost its path (found on a real Mac window, Dec 2026). run_js hands the script over as it is; its last value comes back."""
     return win.run_js(script)
 
@@ -366,7 +366,7 @@ def _drop_paths(win) -> None:
 SETUP_GUIDE = "https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/SETUP.md"
 # N7 (0.0.23 audit): the Mac menu bar had only meshpool, Edit and View. A Mac app also has a Window menu and a Help menu.
 MAC_MENUS = (("Window", (("Minimize", "minimize"), ("Zoom", "zoom"), None, ("Bring All to Front", "front"))),
-             ("Help", (("Report a problem", "report"), ("Setup guide", "guide"))))
+             ("Help", (("Copy diagnostics", "diagnostics"), ("Setup guide", "guide"))))
 # What a Mac app has in the menus pywebview makes itself, and pywebview does not (stress test of 0.0.47): (the menu,
 # known by an item it has, because titles are translated; where; title; Cmd+ this key; Shift too; what it does).
 # "undo:" and "redo:" go to whatever has the cursor, as Cut and Copy do; the other two are _mac_action's.
@@ -394,30 +394,19 @@ def _mac_action(what: str) -> None:
             if target is not None:                 # AppKit acts on the main thread
                 target.performSelectorOnMainThread_withObject_waitUntilDone_(
                     "arrangeInFront:" if what == "front" else "performZoom:", None, False)
-        elif what == "report" and win is not None:
-            run_in_page(win, "typeof reportProblem === 'function' && reportProblem()")
+        elif what == "diagnostics" and win is not None:
+            run_in_page(win, "typeof showDiagnostics === 'function' && void showDiagnostics()")
         elif what == "settings" and win is not None:
             run_in_page(win, "typeof openSettings === 'function' && openSettings()")
         elif what == "reload" and win is not None:
             run_in_page(win, MAC_RELOAD)
-        elif what == "about":
-            import AppKit
-            icon = _mac_icon(AppKit)
-            AppKit.NSApplication.sharedApplication().performSelectorOnMainThread_withObject_waitUntilDone_(
-                "orderFrontStandardAboutPanelWithOptions:", {"ApplicationIcon": icon} if icon is not None else {}, False)
+        elif what == "about" and win is not None:
+            run_in_page(win, "typeof openSettings === 'function' && openSettings('about')")
         elif what == "guide":
             import webbrowser
             webbrowser.open(SETUP_GUIDE)
     except Exception as e:  # noqa: BLE001 - a menu item never takes the app down
         print(f"Menu item {what} failed: {type(e).__name__}: {e}")
-
-
-def _mac_icon(AppKit):
-    """The app's icon as a picture read from its own file, or None (not run from the app). The About box draws the icon
-    macOS has for an app otherwise, and asks the system's icon service for it on the main thread: a service that did not
-    answer held the whole window for minutes (Intel Mac, 23 Dec 2026)."""
-    path = AppKit.NSBundle.mainBundle().pathForResource_ofType_("Meshpool", "icns")
-    return AppKit.NSImage.alloc().initWithContentsOfFile_(path) if path else None
 
 
 def mac_menus(webview) -> list | None:
@@ -479,7 +468,10 @@ def _add_mac_items(view, bar, AppKit) -> None:
         if key:
             item.setKeyEquivalentModifierMask_(cmd | shift if with_shift else cmd)
         add.append((menu, item, at))
-    about = []                                         # pywebview's own About item, with meshpool's icon (_mac_icon)
+    # About opens the app's own About page. macOS's About box loads the app's icon from the system's icon service on the
+    # main thread, whatever icon it is given: a service that did not answer held the whole window for minutes (an Intel
+    # Mac, 23 Dec 2026).
+    about = []
     for menu in menus:
         at = menu.indexOfItemWithTarget_andAction_(None, "orderFrontStandardAboutPanel:")
         if at >= 0:
