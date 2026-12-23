@@ -37,7 +37,7 @@ async function micStart(held) {
     r.rec = new MediaRecorder(stream, {audioBitsPerSecond: 48000});
     r.rec.ondataavailable = e => { if (e.data?.size) bits.push(e.data); };
     // also when the microphone is pulled out: what was said until then is written down
-    r.rec.onstop = () => { close(); clearInterval(r.tick); if (!r.gone) micSend(r, new Blob(bits, {type: r.rec.mimeType || "audio/webm"})); };
+    r.rec.onstop = () => { close(); clearInterval(r.tick); if (!r.gone) { r.sound = new Blob(bits, {type: r.rec.mimeType || "audio/webm"}); micSend(r); } };
     r.rec.start();
   } catch (e) { close(); return no("mic_busy"); }
   r.close = close; r.state = "listening"; r.t0 = Date.now();
@@ -56,19 +56,45 @@ function micDrop() {
   if (r.rec?.state === "recording") r.rec.stop();
   r.close?.(); renderBar();
 }
-async function micSend(r, sound) {
-  r.state = "working"; if (MIC.run === r) renderBar();
+async function micSend(r) {
+  const sound = r.sound; r.state = "working"; if (MIC.run === r) renderBar();
   r.stop = new AbortController();
-  const late = setTimeout(() => r.stop.abort(), 90000 + (Date.now() - r.t0));
+  r.wait ||= 90000 + (Date.now() - r.t0);    // a long recording has as long at the second try
+  const late = setTimeout(() => r.stop.abort(), r.wait);
   let text = null;
   try { text = String((await api("/api/speech/transcribe", {method: "POST", body: sound, headers: {"Content-Type": sound.type || "audio/webm"}, signal: r.stop.signal})).text || "").trim(); }
   catch (e) { /* said below, with the recording still here to try again */ }
   clearTimeout(late);
   if (r.gone) return;
   if (MIC.run === r) { MIC.run = null; renderBar(); }
-  if (text === null) return toast(T("speech.failed"), 20000, {label: T("chat.try_again"), fn: () => { r.t0 = Date.now(); if (!MIC.run && draftKey() === r.key) MIC.run = r; micSend(r, sound); }});
+  if (text === null) return micNote("failed", 20000, r, "chat.try_again", micAgain);
+  r.sound = null;
   if (!text) return toast(T("speech.nothing_heard"), 7000);
   micWrite(r, text);
+}
+// One note for all the recordings it is about: a second toast of the same words is not shown, and would take its recording
+// with it. They live in the note alone, so they are gone when it goes.
+function micNote(why, ms, r, label, fn) {
+  const text = T("speech." + why), old = $$("#toasts .toast").filter(t => t.firstChild?.nodeValue === text && !t.classList.contains("out"));
+  const all = [...new Set([...old.flatMap(t => t._mic || []), r])].sort((a, b) => a.t0 - b.t0);
+  old.forEach(t => t.remove());
+  const t = toast(text, ms, {label: T(label), fn: () => fn(all)}); if (t) t._mic = all;
+}
+// One after the other, in the order they were said. Esc ends all that the box was waiting for.
+async function micAgain(all) {
+  const dropped = new Set();
+  for (const r of all) {
+    if (dropped.has(r.key)) continue;
+    if (!MIC.run && draftKey() === r.key) MIC.run = r;
+    await micSend(r);
+    if (r.gone) dropped.add(r.key);
+  }
+}
+// The chat spoken in last; the note stays for the others.
+function micOpen(all) {
+  const r = all[all.length - 1], more = all.filter(x => x.key !== r.key);
+  if (r.chat) openThread(r.chat); else if (r.pj) openProject(r.pj, {focus: true}); else newThread("");
+  more.forEach(x => micNote("kept", 12000, x, "speech.open", micOpen));
 }
 // `text` in `was` at the cursor, with a space where words would touch.
 function micJoin(was, text, from, to) {
@@ -79,7 +105,7 @@ function micWrite(r, text) {
   const inp = $("#input");
   if (draftKey() !== r.key || S.view === "page" || !inp) {          // another chat is open: the words wait in the one they were said in
     let was = ""; try { was = sessionStorage.getItem(r.key) || ""; sessionStorage.setItem(r.key, was + micJoin(was, text, was.length, was.length)); } catch (e) { return toast(text, 20000); }
-    return toast(T("speech.kept"), 12000, {label: T("speech.open"), fn: () => r.chat ? openThread(r.chat) : r.pj ? openProject(r.pj, {focus: true}) : newThread("")});
+    return micNote("kept", 12000, r, "speech.open", micOpen);
   }
   const at = document.activeElement, from = inp.selectionStart, to = inp.selectionEnd, add = micJoin(inp.value, text, from, to);
   // Enter sends next, so the cursor goes to the box; never away from another field the person is in
