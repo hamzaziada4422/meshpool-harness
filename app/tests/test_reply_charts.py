@@ -83,7 +83,9 @@ def pages(tmp_path_factory):
         def get(lang="en"):
             if lang not in made:
                 tmp = tmp_path_factory.mktemp("charts-" + lang)
-                app = App(tmp, _port(), _port(), extra_env={"MH_UI_LANG": lang, "MH_DOWNLOADS_DIR": str(tmp / "Downloads")})
+                mock = _port()                                      # conftest.py leaves a dead address in the environment
+                app = App(tmp, _port(), mock, extra_env={"MH_UI_LANG": lang, "MH_DOWNLOADS_DIR": str(tmp / "Downloads"),
+                                                         "MESHPOOL_BASE_URL": f"http://127.0.0.1:{mock}/v1"})
                 apps.append(app)
                 b, pg = new_page(pw, app, 1280, 800)
                 pg.context.grant_permissions(["clipboard-read", "clipboard-write"])
@@ -577,7 +579,10 @@ def test_open_as_artifact(page):
     page.wait_for_selector("#input")
     page.fill("#input", "chart demo")
     page.click("#sendBtn")
-    page.wait_for_function("() => !!$('.msg-ai') && !cfg().busy && /That is the chart/.test($('#col').innerText)", timeout=60000)
+    try:
+        page.wait_for_function("() => !!$('.msg-ai') && !cfg().busy && /That is the chart/.test($('#col').innerText)", timeout=30000)
+    except sync_api.TimeoutError:
+        pytest.fail("the scripted model did not answer; the page shows: " + page.evaluate("() => document.body.innerText.slice(-900)"))
     settle(page)
     page.click("[data-ch=artifact]")
     page.wait_for_selector(".pv-frame", timeout=15000)
