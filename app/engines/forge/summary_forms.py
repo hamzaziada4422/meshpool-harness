@@ -576,7 +576,9 @@ def fresh(s: dict, pts_raw) -> list[dict]:
     for i in range(1, len(mets)):                         # "$43M savings", "2.6% of sales": the second is a share of the
         if new[i] and _SHARE.match(plain(mets[i].get("label"))):      # first and says nothing without it
             new[i - 1] = True
-    return [m for m, k in zip(mets, new) if k][:4]
+    keep = [m for m, k in zip(mets, new) if k]
+    NT.moved(s, [f"{plain(m['value'])}: {plain(m.get('label'))}" for m in keep[4:]])     # a fifth has no room, and is said
+    return keep[:4]
 
 
 def room(pts, h: float) -> bool:
@@ -589,7 +591,8 @@ SIDE = 19              # the column of the grid the figures at the side start at
 
 
 def side(ctx, s, sl, n, mets, y, h) -> None:
-    """The figures down the right of a full page, one under the other between hairlines, each over its label: the points keep
+    """The figures down the right of a full page, one under the other between hairlines, each over its label (_Side: they
+    do not pair with the points by number, there may be three beside four claims): the points keep
     the height, and give up width their short proofs do not use."""
     x, w = R.span24(SIDE, 23)
     k = len(mets)
@@ -602,7 +605,7 @@ def side(ctx, s, sl, n, mets, y, h) -> None:
         val = {"text": v, "size": z, "bold": True, "heading": True, "numbers": False, "color": TC.ACCENT_1, "line_spacing": 1.05}
         lab = {"text": R._txt(m.get("label")), "size": next((q for q in (16, 14, 12) if _need([{"text": R._txt(m.get("label")), "size": q}], w - 0.1) <= rh - z * 1.2 / 72 - 0.25), 12),
                "numbers": False, "prov": m.get("prov")}
-        R._write(R._box(sl, x, ry + 0.06, w - 0.1, rh - 0.12, f"role_numeral_Metric{i}", MSO_ANCHOR.MIDDLE), [val, lab], ctx, n)
+        R._write(R._box(sl, x, ry + 0.06, w - 0.1, rh - 0.12, f"role_numeral_Metric{i}_Side", MSO_ANCHOR.MIDDLE), [val, lab], ctx, n)
         if i > 1:
             R._rule(sl, x, ry, w, TC.ACCENT_5, 0.75, f"ov_MetricRule{i}")
 

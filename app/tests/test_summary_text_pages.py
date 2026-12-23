@@ -590,3 +590,10 @@ def test_arabic_speaker_notes_are_kept():
     from engines.forge import notes as NT
     said = "\u062a\u0623\u062e\u0631\u062a \u0627\u0644\u0631\u0648\u0627\u062a\u0628 \u0641\u064a \u062f\u0648\u0644\u062a\u064a\u0646 \u0639\u0627\u0645 2024"
     assert NT.clean(said) == said + "." and NT.clean("12.5 | 2024") == ""
+
+
+def test_a_fifth_figure_is_said_in_the_notes():
+    """Four figures have room over the points; the fifth was on no page and in no note."""
+    mets = [{"value": v, "label": k} for v, k in (("48,200", "families fed"), ("$1.9M", "raised"), ("$39", "cost per family"), ("11%", "wasted"), ("640", "volunteers"))]
+    sl, _ = one(summary([{"lead": "Demand rose in every district", "bullets": ["Queues are longest on Fridays"]}, {"lead": "Waste fell", "bullets": ["Two fridges now keep fresh food"]}], metrics=mets))
+    assert "640" not in " ".join(words(sl)) and sl.notes_slide.notes_text_frame.text.count("640: volunteers") == 1
