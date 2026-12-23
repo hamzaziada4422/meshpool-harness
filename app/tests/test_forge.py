@@ -584,6 +584,9 @@ def test_long_decks_get_an_agenda_and_section_tracker_built_from_the_storyline(t
         return {"edits": []}
     stub = _Stub({"main": model})
     import engines.forge.build as B
+    from engines.forge import look_memory, openings
+    own = openings.pick_look({"title": "Northwind growth plan", "subtitle": "Board discussion"})
+    look_memory.keep([{"archetype": "cover", "title": "The deck before this one", "_look": own}])
     old = (B.MODEL, B.STORY_MODEL)
     B.MODEL = B.STORY_MODEL = "main"
     try:
@@ -591,6 +594,8 @@ def test_long_decks_get_an_agenda_and_section_tracker_built_from_the_storyline(t
                     "North grew 18%.", str(tmp_path), 10, client=stub, task_id="t")
     finally:
         B.MODEL, B.STORY_MODEL = old
+    look = json.loads((tmp_path / "slides.json").read_text())[0]["_look"]          # not the look of the user's last deck, and kept
+    assert all(look[k] != own[k] for k in ("cover", "section", "closing")) and look_memory._read()[-1]["look"] == look
     assert "Do NOT\nplan an agenda slide" in seen["story"] and "House style" in seen["slide"]
     from pptx import Presentation as P2
     prs = P2(res["pptx"])
