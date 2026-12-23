@@ -534,19 +534,37 @@ def deck_note(deck: str, root=None) -> str:
 _CANVAS = re.compile(r"\bImageDraw\b|\bcairo\w*\b|\bhtml2image\b|\bimgkit\b|\bsvgwrite\b")
 _PLOT = re.compile(r"\bmatplotlib\b|\bplt\.\w+\(|savefig\(")
 PICTURE_OUT = re.compile(r"\.(?:png|jpe?g|svg|webp|gif)\b|savefig\(|\.save\(", re.I)
+_TO_PASTE = re.compile(r"\b(?:charts?|graphs?|plots?|diagrams?)\b[^.;\n]{0,60}\bpaste\b", re.I)          # "a chart I can paste on my slide"
+_SLIDE_NAMED = re.compile(r"""['"][^'"\n]*(?:slide|deck)[^'"\n]*\.(?:png|jpe?g|svg|webp|gif)['"]""", re.I)
 
 
 DECK_BY_HAND = re.compile(r"\bPresentation\(\s*\)|\.slides\.add_slide\(|pptxgenjs|PptxGenJS")
-_NOT_SLIDES = r"(?:(?!(?:decks?|slides?|presentations?|power ?points?|pptx?|pitch|about|for|on|of|from)\b)[\w-]+,?\s+){0,4}?"
-_CODE_ASKED = re.compile(
-    r"python-pptx|pptxgenjs|\bby hand\b|\bwith (?:a )?(?:python )?(?:script|code)\b|"
-    # "write me a Python script that makes a slide for each row", "build a small web page where I ... download slides"
-    r"\b(?:write|build|make|create|code|develop|program|need|want|give)\s+(?:me\s+|us\s+)?(?:an?|the|some)\s+" + _NOT_SLIDES +
-    r"(?:scripts?|programs?|macros?|functions?|apps?|tools?|web ?(?:page|site|app)s?|websites?)\b"
-    r"(?!\s+(?:deck|slide|presentation|pitch|power ?point))", re.I)
-_BLANK_ASKED = re.compile(r"\b(?:empty|blank)\s+(?:[\w-]+\s+){0,2}?(?:decks?|slides?|presentations?|power ?points?|pptx?)\b", re.I)
-_PUTS_ON_SLIDE = re.compile(r"\.text\b|add_(?:textbox|picture|table|chart|shape)\(|\.add(?:Text|Image|Table|Chart|Shape)\(")
-_COPIES_SLIDES = re.compile(r"\bdeepcopy\(|\b_spTree\b")          # slides of a deck that is there, put in another place
+_CODE_ASKED = re.compile(r"python-pptx|pptxgenjs|\bby hand\b|\bwith (?:a )?(?:python )?(?:script|code)\b", re.I)
+_BLANK_ASKED = re.compile(r"(?<!\bno )(?<!\bwithout )\b(?:empty|blank)\s+(?:[\w-]+\s+){0,2}?(?:decks?|slides?|presentations?|power ?points?|pptx?)\b", re.I)
+_PUTS_ON_SLIDE = re.compile(r"\.text\b|\.add_run\(|add_(?:textbox|table|chart|shape)\(|\.add(?:Text|Table|Chart|Shape)\(")     # a logo is no content
+_NEW_WORDS = re.compile(r"\.text\s*=(?!=)|\.add_run\(|add_(?:textbox|table|chart)\(")
+_COPY = re.compile(r"\bdeepcopy\(|\b_spTree\.(?:append|insert_element_before)\(")
+_DECK_OPEN = re.compile(r"\bPresentation\(\s*([^,)\s][^,)]*)")
+_DECK_SAVE = re.compile(r"\.save\(\s*([^,)]+)")
+_A_DECK = r"(?:\.pptx?\b|\b(?:slides?|decks?|presentations?|power ?points?)\b)"
+_COPY_ASKED = re.compile(
+    r"\b(?:merg(?:e|ing)|combin(?:e|ing)|join|duplicate|split|append|stitch)\b(?:(?!\babout\b)[^;\n]){0,60}?" + _A_DECK +
+    r"|\b(?:copy|move|clone)\s+(?:the\s+)?(?:\w+\s+){0,3}?slides?\b"
+    r"|" + _A_DECK + r"[^;\n]{0,60}?\b(?:together|into (?:one|a single|separate)|(?:in|as) (?:one|a single|separate) (?:decks?|files?|presentations?|power ?points?))\b", re.I)
+
+
+def _copies_slides(script: str, asked: str) -> bool:
+    """Slides that exist are put in another place: two decks merged, a slide duplicated. The script opens a deck it did not
+    save itself, copies what is on its slides, and writes no words of its own unless the user asked for that copying.
+    Sending a background picture to the back of a new slide, or opening the new file to check it, is not that."""
+    if not _COPY.search(script):
+        return False
+    def norm(x: str) -> str:
+        return re.split(r"[\\/]", x.strip().strip("'\""))[-1]
+    saved = [(norm(m.group(1)), m.start()) for m in _DECK_SAVE.finditer(script)]
+    if not any(all(name != norm(m.group(1)) or at > m.start() for name, at in saved) for m in _DECK_OPEN.finditer(script)):
+        return False
+    return bool(_COPY_ASKED.search(asked)) or not _NEW_WORDS.search(script)
 
 
 def builds_deck_by_hand(command: str, asked: str) -> bool:
@@ -555,36 +573,33 @@ def builds_deck_by_hand(command: str, asked: str) -> bool:
     outside the Work profile nothing stopped it). Not when the user asked for a script, a program or a site that makes
     slides, or for an empty file to fill in, and not when slides that exist are copied (two decks merged into one)."""
     asked, t = str(asked or ""), str(command or "")
+    if not DECK_BY_HAND.search(t):
+        return False
     try:
         from meshpool_harness.agent import claims as CL
-        if not CL.asked_for_slides([asked]) or _CODE_ASKED.search(asked):
+        from meshpool_harness.asked_thing import asks_for_program
+        if not CL.asked_for_slides([asked]) or _CODE_ASKED.search(asked) or \
+                asks_for_program(asked, lambda x: CL.asked_for_slides([x])):
             return False
     except Exception:  # noqa: BLE001
         return False
-    if _COPIES_SLIDES.search(t) and re.search(r"\bPresentation\(\s*[^)\s]", t):
-        return False
-    if _BLANK_ASKED.search(asked) and not _PUTS_ON_SLIDE.search(t):
-        return False
-    return bool(DECK_BY_HAND.search(t))
+    return not (_copies_slides(t, asked) or (_BLANK_ASKED.search(asked) and not _PUTS_ON_SLIDE.search(t)))
 
 
 def draws_slide_picture(command: str, asked: str, followup: bool = False) -> bool:
     """True when a turn that asks for a slide or deck (or changes the chat's built deck) runs a command that draws the
     slide as a picture with code, and the user did not ask for an image (release report, Nov 2026: the TAM/SAM/SOM
     slide was a PNG drawn with PIL). A photo that is there and is cropped, made smaller or put beside others is not
-    drawn, and a chart may be for the report or page that was asked for with the deck."""
+    drawn (words written on one are), and a chart may be for the document or page that was asked for with the deck."""
     t = str(command or "")
-    canvas = _CANVAS.search(t) and not ("Image.open(" in t and "Image.new(" not in t)
+    canvas = _CANVAS.search(t) and not ("Image.open(" in t and not re.search(r"\.(?:multiline_)?text\(", t))
     if not (canvas or _PLOT.search(t)) or not PICTURE_OUT.search(t):
         return False
     try:
         from meshpool_harness.agent import claims as CL
+        from meshpool_harness.asked_thing import asks_for_document
         if not (followup or CL.asked_for_slides([asked])) or CL.asked_for_graphics([asked]):
             return False
-        if canvas:
-            return True
-        from meshpool_harness.agent import tidy as TD
-        kinds, names = TD.asked([asked])
-        return not (kinds & {".docx", ".html"}) - {"." + n.rsplit(".", 1)[-1] for n in names}
+        return bool(canvas or _SLIDE_NAMED.search(t)) or not (asks_for_document(asked) or _TO_PASTE.search(asked))
     except Exception:  # noqa: BLE001
         return False
