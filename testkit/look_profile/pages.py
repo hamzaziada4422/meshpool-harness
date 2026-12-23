@@ -100,9 +100,9 @@ def md_html(text):
 def csv_html(path):
     rows = list(csv.reader(io.StringIO(path.read_text(encoding="utf-8-sig"))))
     num = [all(re.fullmatch(r"-?[\d,.]+%?", r[j]) for r in rows[1:] if r[j]) for j in range(len(rows[0]))]
-    show = lambda v, n: f"{int(v):,}" if n and v.isdigit() and len(v) > 4 else html.escape(v)
-    cell = lambda t, v, n: f'<{t} class="{"n" if n else ""}">{show(v, n)}</{t}>'
-    return "<table>" + "".join("<tr>" + "".join(cell("td" if i else "th", v, num[j]) for j, v in enumerate(r)) + "</tr>" for i, r in enumerate(rows[:24])) + "</table>"
+    show = lambda v, j: f"{int(v):,}" if num[j] and v.isdigit() and rows[0][j] != "Year" else html.escape(v)
+    cell = lambda t, v, j: f'<{t} class="{"n" if num[j] else ""}">{show(v, j)}</{t}>'
+    return "<table>" + "".join("<tr>" + "".join(cell("td" if i else "th", v, j) for j, v in enumerate(r)) + "</tr>" for i, r in enumerate(rows[:24])) + "</table>"
 
 
 def ics_html(path):
@@ -161,9 +161,11 @@ def shoot(look, item, f, pdf, out):
             w = WIDE
         else:
             body, size, pad, css, w, h = {
-                "md": lambda: (md_html(f.read_text(encoding="utf-8")), 19, 84, "", TALL, 1414), "csv": lambda: (csv_html(f), 17, 34, "td,th{white-space:nowrap}", WIDE, 900),
-                "ics": lambda: (ics_html(f), 21, 80, ICS_CSS.replace("INK", LOOK[look]["main"]), TALL, 700), "zip": lambda: (zip_html(f), 20, 70, "", TALL, 560)}[ext]()
-            page_png(FRAME.format(fonts=fonts_css(), size=size, pad=pad, css=css, body=body), t, w, h)
+                "md": lambda: (md_html(f.read_text(encoding="utf-8")), 19, 84, "", TALL, 1414), "csv": lambda: (csv_html(f), 17, 34, "td,th{white-space:nowrap}", WIDE, 480),
+                "ics": lambda: (ics_html(f), 21, 80, ICS_CSS.replace("INK", LOOK[look]["main"]), TALL, 700), "zip": lambda: (zip_html(f), 20, 70, "", TALL, 440)}[ext]()
+            page_png(FRAME.format(fonts=fonts_css(), size=size, pad=pad, css=css, body=body), t, w, h, full=True)
+            im = Image.open(t)
+            im.crop((0, 0, w, min(im.height, 900 if ext == "csv" else 1414))).save(t)
         put(Image.open(t), w)
         t.unlink()
     return names, pages
@@ -171,7 +173,6 @@ def shoot(look, item, f, pdf, out):
 
 def run(made, dest):
     """made: [(look, project folder name, Item, path)]. Copies the files to dest and writes pictures and index.json."""
-    from .kit import when  # noqa: F401
     dest = Path(dest)
     out = dest / "pages"
     out.mkdir(parents=True, exist_ok=True)
@@ -189,6 +190,8 @@ def run(made, dest):
             (dest / project).mkdir(parents=True, exist_ok=True)
             if p.parent != dest / project:
                 shutil.copy2(p, dest / project / p.name)
+            for name in old.get(p.name, {}).get("pictures", []):
+                (out / name).unlink(missing_ok=True)
             names, pages = shoot(look, item, p, pdfs.get(p), out)
             old[p.name] = {"file": p.name, "project": project, "type": p.suffix[1:], "title": item.title, "modified": item.at.isoformat(timespec="minutes"),
                            "size": p.stat().st_size, "pages": pages, "pictures": names, "main": bool(item.pages)}

@@ -113,7 +113,8 @@ def plot(w, h):
 def save_plot(fig, out=None, dpi=200):
     import matplotlib.pyplot as plt
     buf = io.BytesIO()
-    fig.savefig(buf, format="png", dpi=dpi, facecolor="white", metadata={"Software": None})
+    fig.savefig(buf, format="png", dpi=dpi, facecolor="white", metadata={"Software": None},
+                **({"bbox_inches": "tight", "pad_inches": .28} if out else {}))
     plt.close(fig)
     if out:
         Path(out).write_bytes(buf.getvalue())
@@ -172,6 +173,13 @@ def bars(cats, vals, color, w=6.5, h=2.7, fmt="{:.1f}", title=None, sub=None, ou
 
 
 # ------------------------------------------------------------------------------------------------ Word
+ORDER = {
+    "tcPr": "cnfStyle tcW gridSpan vMerge tcBorders shd noWrap tcMar textDirection tcFitText vAlign",
+    "rPr": "rStyle rFonts b bCs i iCs caps smallCaps strike color spacing w kern position sz szCs highlight u shd vertAlign rtl cs lang",
+    "pPr": "pStyle keepNext keepLines pageBreakBefore widowControl numPr pBdr shd tabs suppressAutoHyphens bidi adjustRightInd "
+           "snapToGrid spacing ind contextualSpacing jc textAlignment outlineLvl rPr sectPr"}
+
+
 class Doc:
     """A Word file in the firm's house style: letterhead, title block, headings, tables, figures, footer."""
 
@@ -457,21 +465,23 @@ class Doc:
         p = self.d.add_paragraph()
         p.paragraph_format.space_after = self.Pt(2)
         p.paragraph_format.keep_with_next = bool(caption)
-        p.add_run().add_picture(buf, width=self.Cm(width or self.width))
+        inline = p.add_run().add_picture(buf, width=self.Cm(width or self.width))._inline
+        for side in "TBLR":  # without these LibreOffice pushes the picture a few millimetres to the right
+            inline.set("dist" + side, "0")
         if caption:
             self._bidi(self.d.add_paragraph(caption, style="Caption"))
         return self
 
     def tick(self, items, widths=None):
         """A checklist: [(time, what, who)]."""
-        w = widths or [.9, 2.3, self.width - 6.4, 3.2]
-        t = self._grid(len(items), w, pad=(62, 60))
+        w = widths or [.9, 1.9, self.width - 6.8, 4.0]
+        t = self._grid(len(items), w, pad=(40, 60))
         for row, it in zip(t.rows, items):
             for c, v in zip(row.cells, ("☐",) + it):
                 self._edges(c, bottom=(4, LINE))
                 self.runs(c.paragraphs[0], v, size=13 if v == "☐" else 10.5, font="DejaVu Sans" if v == "☐" else None,
                           color=self.c["main"] if v == "☐" else (GREY if v == it[-1] else None))
-        return self.gap(6)
+        return self.gap(1)
 
     def page(self):
         self.d.add_page_break()
@@ -480,6 +490,12 @@ class Doc:
     def save(self, path, at):
         cp = self.d.core_properties
         cp.created, cp.modified, cp.last_modified_by, cp.comments = at, at, "Sara Haddad", ""
+        s = self.d.sections[0]
+        for root in (self.d.element, self.d.styles.element, s.header._element, s.footer._element):
+            for tag, order in ORDER.items():  # Word wants these parts in the order of its file format
+                rank = {n: i for i, n in enumerate(order.split())}
+                for e in root.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}" + tag):
+                    e[:] = sorted(e, key=lambda c: rank.get(c.tag.split("}")[1], 99))
         self.d.save(path)
 
 
@@ -527,7 +543,7 @@ class Book:
         ws.set_row(row, 24)
         for j, n in enumerate(names):
             ws.write(row, col + j, n, self.f(font_name=font, bold=True, font_color="#FFFFFF", bg_color="#" + self.c["ink"],
-                                             **({"align": "right", "num_format": "@_0" if isinstance(n, str) else "0_0"} if j in right else {"align": "left", "indent": 1})))
+                                             **({"align": "right", "num_format": "@_0" if isinstance(n, str) else "0_0"} if j in right or font == ARABIC else {"align": "left", "indent": 1})))
 
     def cell(self, ws, row, col, v, fmt=None, value=None, **kw):
         """A value, or '=formula' with its result in `value`."""
@@ -657,7 +673,8 @@ class Deck:
             r.line.width = self.Pt(1)
         else:
             r.line.fill.background()
-        r.shadow.inherit = False
+        st = r._element.find("{http://schemas.openxmlformats.org/presentationml/2006/main}style")
+        r._element.remove(st)  # the default style brings a shadow
         return r
 
     def cover(self, title, sub, date, art, kind=None):

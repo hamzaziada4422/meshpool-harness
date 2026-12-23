@@ -69,7 +69,7 @@ def fee(path, it):
     [b.total(ws, 16, c, "") for c in range(2, 8)]
     b.total(ws, 16, 1, "Price to Westgate"), b.total(ws, 16, 8, "=SUM(I14:I16)", "£#,##0", F.FEE_NET)
     ws.insert_chart(18, 1, b.chart("column", "Fee for each step", [("Fee", ["Fee", 10, 4, 10, 6])], ["Fee", 4, 4, 4, 6], (440, 250), labels="£#,##0", gap=70))
-    ws.insert_chart(18, 4, b.chart("bar", "Days by person", [("Days", ["Fee", 5, 7, 8, 7])], ["Fee", 5, 1, 8, 1], (440, 250), colors=[C["accent"]], labels="0", gap=50), {"x_offset": 0})
+    ws.insert_chart(18, 4, b.chart("bar", "Days by person", [("Days", ["Fee", 5, 7, 8, 7])], ["Fee", 5, 1, 8, 1], (430, 250), colors=[C["accent"]], labels="0", gap=50), {"x_offset": 0})
     ws.set_column(1, 1, 30)
     b.save()
 
@@ -97,13 +97,13 @@ def cvs(path, it):
 
 def cover_letter(path, it):
     d = Doc(K, "Cover letter to Westgate Hospitals", "", footer="Proposal for Westgate Hospitals")
-    d.p("Dr Helen Carver", "Chief Operating Officer, Westgate Hospitals", "22 December 2026")
+    d.p("Dr Helen Carver\nChief Operating Officer, Westgate Hospitals", "22 December 2026")
     d.h1("Shorter waits in your outpatient clinics")
     d.p("Dear Dr Carver,", "Thank you for the time you and your clinic leads gave us on 8 December. Two things stayed with us. Patients wait 23 weeks for the eye clinic, and in the same clinic one appointment in ten goes unused.",
         f"We propose sixteen weeks of work with four people. At the end, two clinics run in the new way and your own staff know how to bring it to the other four. The price is {gbp(F.FEE_NET)} without VAT, and it will not go up.")
     d.h2("Why us")
     d.bullets(["Ellen Brandt cut eye clinic waits at Northmere from 26 to 14 weeks.", "Priya Nair ran a hospital booking desk for four years.", "We do not leave a report behind. We leave a team that can do it."])
-    d.p("We could start on 1 March if we hear from you by 29 January. I will call your office in the first week of January to answer questions.", "Yours sincerely,", "**Sara Haddad**", "Engagement manager, Harlow & Reed")
+    d.p("We could start on 1 March if we hear from you by 29 January. I will call your office in the first week of January to answer questions.", "Yours sincerely,", "**Sara Haddad**\nEngagement manager, Harlow & Reed")
     d.save(path, it.at)
 
 
@@ -175,7 +175,7 @@ def references(path, it):
 
 def cred_deck(path, it):
     d = Deck(K, it.title, "About Harlow & Reed", it.at)
-    d.cover("Who we are and what we do", "Forty people in London, with clients in Britain and the Gulf", "December 2026", art("building", K))
+    d.cover("Who we are", "Forty people in London, with clients in Britain and the Gulf", "December 2026", art("building", K))
     s = d.slide("We are small on purpose")
     for i, (n, t) in enumerate([("40", "people, all in one office"), ("14 years", "since we began, in 2012"), ("7 in 10", "clients come back within two years"), ("6", "languages, Arabic among them")]):
         d.stat(s, .7 + i * 3.05, 2.4, 2.8, n, t, 48)

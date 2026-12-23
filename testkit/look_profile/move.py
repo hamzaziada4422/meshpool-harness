@@ -3,7 +3,7 @@ import csv
 import json
 
 from . import facts as F
-from .kit import GREY, LOOK, Book, Deck, Doc, art, html_pdf, office_pdf, plot, save_plot
+from .kit import GREY, LOOK, Book, Deck, Doc, art, html_pdf, page_png, plot, save_plot
 from .parts import Item, ics, md, web
 
 K = "move"
@@ -28,6 +28,10 @@ def memo(path, it):
             ["Saturday 20 March", "Desks and screens are set up in Aldgate"], ["Sunday 21 March", "We test the network, phones and doors"], ["Monday 22 March, 08:30", "Doors open. Breakfast in the kitchen"]], [5.0, 11.2])
     d.h1("What it costs")
     d.p(f"The budget is {gbp(F.BUDGET_ALL)}, which includes {gbp(17500)} kept back for surprises. Rent stays about the same, because we pay less for each square metre.")
+    d.page()
+    d.h1("The new floor")
+    d.p("Clients and research teams sit in the middle. Rooms are at the edges, so every one has daylight. The three phone booths are next to reception.")
+    d.picture(plan_png(), "Mitre Yard, third floor, 28 by 15 metres")
     d.h1("Choose where you sit")
     d.p("Marcus will send a link to the seating page on 11 January. Tell him before then if you need a desk that goes up and down, a quiet corner, or step-free access.")
     d.p("Questions? Speak to Marcus, or read Questions and answers in the project folder.")
@@ -61,7 +65,7 @@ def budget(path, it):
         b.cell(s, 5 + i, 1, g), b.cell(s, 5 + i, 2, f"=SUM(Budget!D{a}:D{z})", "£#,##0", bu), b.cell(s, 5 + i, 3, f"=SUM(Budget!E{a}:E{z})", "£#,##0", co), b.cell(s, 5 + i, 4, f"=D{6 + i}/C{6 + i}", "0%", co / bu)
     b.total(s, 11, 1, "Total"), b.total(s, 11, 2, "=SUM(C6:C11)", "£#,##0", F.BUDGET_ALL), b.total(s, 11, 3, "=SUM(D6:D11)", "£#,##0", F.COMMITTED), b.total(s, 11, 4, "=D12/C12", "0%", F.COMMITTED / F.BUDGET_ALL)
     c = lambda size: b.chart("bar", "Budget and what is ordered so far", [("Budget", ["By group", 5, 2, 10, 2]), ("Ordered", ["By group", 5, 3, 10, 3])], ["By group", 5, 1, 10, 1], size, colors=[C["soft"], C["main"]], axis_fmt="£#,##0", gap=50)
-    ws.insert_chart(n + 2, 1, c((1085, 290)))
+    ws.insert_chart(n + 2, 1, c((1076, 290)))
     s.insert_chart(13, 1, c((520, 320)))
     b.save()
 
@@ -69,6 +73,7 @@ def budget(path, it):
 def checklist(path, it):
     d = Doc(K, "Moving day checklist", "Friday 19 to Monday 22 March 2027", by="Marcus Webb")
     d.titles("Marcus Webb leads. Call him first: 020 7946 0182", None)
+    d.box("If something goes wrong", "Lift stops: call the building desk on 020 7946 0119. Something breaks: take a photo and tell Pellam the same day, or the insurance does not pay.")
     d.h1("Friday 19 March, Farringdon")
     d.tick([("07:30", "Open the loading bay and turn off the alarm", "Marcus Webb"), ("08:00", "Movers arrive. Check there are two lorries and six people", "Marcus Webb"), ("08:15", "Hand over the crate list: 40 desks, 62 crates", "Sara Haddad"),
             ("10:00", "Take down the meeting room screens. Label each cable", "Northlight Networks"), ("13:00", "First lorry leaves. Count the crates out", "Daniel Okafor"), ("16:30", "Walk every room with the landlord. Take photos", "Marcus Webb"), ("17:00", "Hand back 38 door cards and 4 keys", "Marcus Webb")])
@@ -78,7 +83,6 @@ def checklist(path, it):
     d.tick([("10:00", "Test wifi at every desk and in every room", "Northlight Networks"), ("11:30", "Call a mobile from each phone booth", "Priya Nair"), ("12:00", "Try all door cards. Order missing ones", "Marcus Webb"), ("14:00", "Put up signs and door names", "Kite Signs")])
     d.h1("Monday 22 March, Aldgate")
     d.tick([("07:45", "Coffee on, breakfast out", "Priya Nair"), ("08:30", "Doors open. Two people greet at reception", "Sara Haddad"), ("10:00", "Short tour, every half hour", "Marcus Webb"), ("16:00", "Collect empty crates by the lift", "Everyone")])
-    d.box("If something goes wrong", "Lift stops: call the building desk on 020 7946 0119. Something breaks: take a photo and tell Pellam the same day, or the insurance does not pay.")
     d.save(path, it.at)
 
 
@@ -107,20 +111,29 @@ def desks():
 def plan(option="A", names=True, w=560, ids=False):
     """The floor as SVG. Option A keeps rooms at the edges, option B puts them in the middle."""
     ink = "#" + C["ink"]
-    o = [f'<svg viewBox="-14 -14 588 328" xmlns="http://www.w3.org/2000/svg" font-family="Carlito,Calibri,sans-serif"><rect x="0" y="0" width="560" height="300" fill="#fff"/>']
+    o = [f'<svg viewBox="-3 -3 566 306" xmlns="http://www.w3.org/2000/svg" font-family="Carlito,Calibri,sans-serif"><rect x="0" y="0" width="560" height="300" fill="#fff"/>']
     for x, y, rw, rh, name, seats in ROOMS[option]:
         fill = "#EDF4F4" if seats > 0 else "#FBF6EC" if name in ("Kitchen", "Reception") else "#F3F1EF"
         o.append(f'<rect x="{x}" y="{y}" width="{rw}" height="{rh}" fill="{fill}" stroke="{ink}" stroke-width="2"/>')
         cx, cy = x + rw / 2, y + rh / 2
         if seats > 0:
             tw, th = (rw * .5, 15) if rw >= rh * .95 else (18, rh * .46)
-            ty = cy + (10 if rh > 60 else 7)
+            ty = cy + (10 if rh > 60 else 9)
+            th = 11 if rh <= 60 else th
             tw = min(tw, rw - 26)
             per = seats // 2 - (1 if seats > 6 else 0)
-            for k in range(per):
+            tall = th > tw
+            if tall:
+                th = rh - 48
+                ty = y + 34 + th / 2
+            for k in range(seats // 2 if tall else per):
+                if tall:
+                    sy = ty - th / 2 + th * (k + .5) / (seats // 2)
+                    o.append(f'<circle cx="{cx - tw / 2 - 5:.1f}" cy="{sy:.1f}" r="3.1" fill="#8DBFC3"/><circle cx="{cx + tw / 2 + 5:.1f}" cy="{sy:.1f}" r="3.1" fill="#8DBFC3"/>')
+                    continue
                 sx = cx - tw / 2 + tw * (k + .5) / per
                 o.append(f'<circle cx="{sx:.1f}" cy="{ty - th / 2 - 5:.1f}" r="3.1" fill="#8DBFC3"/><circle cx="{sx:.1f}" cy="{ty + th / 2 + 5:.1f}" r="3.1" fill="#8DBFC3"/>')
-            if seats > 6:
+            if seats > 6 and not tall:
                 o.append(f'<circle cx="{cx - tw / 2 - 5:.1f}" cy="{ty}" r="3.1" fill="#8DBFC3"/><circle cx="{cx + tw / 2 + 5:.1f}" cy="{ty}" r="3.1" fill="#8DBFC3"/>')
             o.append(f'<rect x="{cx - tw / 2:.1f}" y="{ty - th / 2:.1f}" width="{tw:.1f}" height="{th:.1f}" rx="3" fill="#fff" stroke="#2F7F86" stroke-width="1"/>')
         elif name == "Kitchen":
@@ -130,7 +143,7 @@ def plan(option="A", names=True, w=560, ids=False):
         elif seats < 0:
             o.append(f'<circle cx="{cx}" cy="{cy}" r="4" fill="#C9BFB8"/><rect x="{cx - 9}" y="{cy + 5}" width="18" height="4" fill="#C9BFB8"/>')
         if names and name:
-            ly = y + 16 if name != "Kitchen" else cy + 1
+            ly = y + (16 if rh > 60 else 13) if name != "Kitchen" else cy + 1
             ly = cy if name == "Reception" else ly
             o.append(f'<text x="{cx}" y="{ly}" text-anchor="middle" font-size="10.5" font-weight="700" fill="{ink}">{name}</text>')
             if seats > 0 and rh > 60:
@@ -162,9 +175,18 @@ def legend():
 
 
 PDF_CSS = f"""*{{box-sizing:border-box}}@page{{size:297mm 210mm;margin:0}}body{{margin:0;font:11.5pt/1.45 Carlito,Calibri,sans-serif;color:#22272E}}section{{width:297mm;height:209.8mm;position:relative;padding:13mm 16mm;break-after:page;overflow:hidden}}
-h1{{font:400 24pt/1.1 Caladea,Cambria,serif;color:#{C['ink']};margin:0}}.s{{color:#{GREY};margin:1.5mm 0 5mm;font-size:13pt}}.g{{display:grid;grid-template-columns:205mm 1fr;gap:9mm}}.g svg{{display:block;width:100%}}.lg{{display:flex;gap:7mm;margin-top:3mm;font-size:10.5pt}}.lg u{{display:inline-block;width:3.4mm;height:3.4mm;margin-right:2mm;border:.2mm solid #8C7A73;vertical-align:-.4mm}}
+h1{{font:400 24pt/1.1 Caladea,Cambria,serif;color:#{C['ink']};margin:0}}.s{{color:#{GREY};margin:1.5mm 0 8mm;font-size:13pt}}.g{{display:grid;grid-template-columns:211mm 1fr;gap:9mm}}.g svg{{display:block;width:100%}}.lg{{display:flex;gap:7mm;margin-top:3mm;font-size:10.5pt}}.lg u{{display:inline-block;width:3.4mm;height:3.4mm;margin-right:2mm;border:.2mm solid #8C7A73;vertical-align:-.4mm}}
 .f b{{display:block;font:400 25pt/1.1 Caladea,serif;color:#{C['main']}}}.f div{{border-top:.3mm solid #D5C8C1;padding:2.6mm 0 3mm;color:#{GREY}}}.f p{{margin:2mm 0 0}}footer{{position:absolute;left:16mm;right:16mm;bottom:8mm;display:flex;justify-content:space-between;color:#{GREY};font-size:9.5pt}}
 table{{border-collapse:collapse;width:100%;font-size:13pt}}th{{background:#{C['ink']};color:#fff;text-align:left;padding:3mm 4mm}}td{{padding:3mm 4mm;border-bottom:.25mm solid #DDD3CD}}td:first-child{{font-weight:700}}.box{{background:#{C['pale']};padding:5mm 7mm;margin-top:8mm;font-size:13.5pt}}"""
+
+
+def plan_png():
+    import io
+    import tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as t:
+        page_png(f"<style>*{{margin:0}}svg{{display:block;width:1000px}}</style>{plan('A')}", Path(t) / "p.png", 1000, 541, 1.6)
+        return io.BytesIO((Path(t) / "p.png").read_bytes())
 
 
 def floor_pdf(path, it):
@@ -215,7 +237,7 @@ def timeline(path, it):
         ax.text(d("2026-12-10") - 2, -i, n, ha="right", va="center", fontsize=12.5)
     x = d("2027-03-22")
     ax.plot([x, x], [.6, -6.5], color="#" + C["ink"], lw=1.4)
-    ax.text(x + 1.5, .75, "First day, 22 March", ha="center", fontsize=12, fontweight="bold", color="#" + C["ink"])
+    ax.text(x + 1.5, .75, "First day, 22 March", ha="center", fontsize=12, fontweight="bold", color="#" + C["ink"], bbox=dict(fc="white", ec="none", pad=2))
     months = ["2027-01-01", "2027-02-01", "2027-03-01", "2027-04-01"]
     ax.set_xticks([d(q) for q in months], ["January", "February", "March", "April"], ha="left", fontsize=12)
     ax.grid(axis="x", color="#E7EAEE")
@@ -260,13 +282,18 @@ Collected by Marcus. Last changed 22 December.
 """
 
 
+# One name for each desk that is not free to book. The desk page shows the people who have picked so far.
+NAMES = ["Priya Nair", "Daniel Okafor", "Lina Qasim", "Tom Reeve", "Aisha Khan", "Ben Marsden", "Jonas Weil", "Mei Tan", "Kate Lowry", "Oliver Grant", "Sofia Marin", "Sara Haddad", "Ravi Menon",
+         "Isla Boyd", "Karim Aziz", "Ruth Ellery", "Hannah Voss", "Yusuf Demir", "Petra Lang", "Clara Bone", "Sam Whitlock", "Noor Rahman", "Ivan Petrov", "Grace Udo", "Ellen Brandt", "Tom Ashdown",
+         "Helen Reed", "James Harlow", "Miriam Stone", "Marcus Webb", "Beth Collier", "Dev Anand", "Lucy Penn", "Omar Said"]
+
+
 def seating(path, it):
-    names = ["Priya Nair", "Daniel Okafor", "Lina Qasim", "Tom Reeve", "Aisha Khan", "Sara Haddad", "Jonas Weil", "Mei Tan", "", "Oliver Grant", "Sofia Marin", "", "Ravi Menon"]
     with open(path, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
         w.writerow(["Desk", "Team", "Name", "Days in office", "Desk that goes up and down", "Side"])
         for n, x, y, r, t in desks():
-            nm = names[n - 1] if n <= len(names) else ""
+            nm = NAMES[n - 1] if n <= len(NAMES) else ""
             w.writerow([n, t, nm, [4, 3, 5, 3, 2][n % 5] if nm else "", "Yes" if n in (3, 8, 13) else "No", "Window" if y < 60 or y > 220 else "Middle"])
 
 
@@ -279,12 +306,12 @@ def guide(path, it):
 
 def notice(path, it):
     d = Doc(K, "Notice to end our lease", "Copy for our files", footer="Notice to end our lease")
-    d.p("Clerkenwell Estates", "8 Turnmill Yard, London EC1", "2 December 2026")
+    d.p("Clerkenwell Estates\n8 Turnmill Yard, London EC1", "2 December 2026")
     d.h1("Third floor, 31 Cowcross Place, Farringdon")
     d.p("Dear Ms Ainsley,", "Please take this letter as our notice to end the lease on 16 April 2027. The lease asks for four months' notice, so this letter reaches you in time.", "We will move out on 19 March 2027. Between that day and 16 April our builders will put the floor back as it was.")
     d.h2("Please could you")
     d.bullets(["Confirm the end date in writing by 18 December.", "Join us for a survey on 14 January at 10:00.", "Tell us where to send the final meter readings."])
-    d.p("Thank you for nine good years.", "Yours sincerely,", "**Tom Ashdown**", "Partner, Harlow & Reed")
+    d.p("Thank you for nine good years.", "Yours sincerely,", "**Tom Ashdown**\nPartner, Harlow & Reed")
     d.save(path, it.at)
 
 

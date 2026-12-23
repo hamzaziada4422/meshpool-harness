@@ -111,7 +111,7 @@ def model(path, it):
         b.cell(ps, 14 + k, 6, f"=COUNTIF(C{r + 1}:M{r + 1},\"<0\")-1-INDEX(C{r + 1}:M{r + 1},COUNTIF(C{r + 1}:M{r + 1},\"<0\"))/INDEX(C{r}:M{r},COUNTIF(C{r + 1}:M{r + 1},\"<0\")+1)",
                '0.0" yrs"', F.payback(fl), bold=True)
     ch = b.chart("line", "Total so far for one store, SAR million", [("Neighbourhood shop", ["Per store", 7, 2, 7, 12]), ("Supermarket", ["Per store", 11, 2, 11, 12])],
-                 ["Per store", 4, 2, 4, 12], (905, 290), axis_fmt="0")
+                 ["Per store", 4, 2, 4, 12], (968, 290), axis_fmt="0")
     ps.insert_chart(17, 1, ch)
     # Plan
     b.head(ws, 4, ["", 2026] + F.YEARS + ["Total"], right=range(1, 6))
@@ -228,11 +228,11 @@ def arabic_book(path, it):
         ws.set_row(5 + i, 24)
         mo, y = x[8].split()
         for j, v in enumerate([x[0], ar[x[1]], ar[x[2]], ar[x[3]], x[4], f"{mon[mo]} {y}", ar[x[9]]]):
-            b.cell(ws, 5 + i, 1 + j, v, "#,##0" if j == 4 else None, font_name=ARABIC, align="right" if j != 4 else "left")
+            b.cell(ws, 5 + i, 1 + j, v, "#,##0" if j == 4 else None, font_name=ARABIC, align="right")
     r = 15
     ws.set_row(r, 26)
     for j in range(7):
-        b.total(ws, r, 1 + j, "المجموع" if j == 0 else ("=SUM(F6:F15)" if j == 4 else ""), "#,##0", sum(x[4] for x in F.SITES[:10]), font_name=ARABIC, align="right" if j != 4 else "left")
+        b.total(ws, r, 1 + j, "المجموع" if j == 0 else ("=SUM(F6:F15)" if j == 4 else ""), "#,##0", sum(x[4] for x in F.SITES[:10]), font_name=ARABIC, align="right")
     b.save()
 
 
@@ -245,7 +245,7 @@ def shortlist(path, it):
 
 def prices(path, it):
     b = Book(path, K, it.at, it.title)
-    ws = b.sheet("Prices", "How our prices compare", "Twenty everyday items, SAR, checked in Al Yasmin on 8 and 9 December 2026", [30, 12, 12, 12, 16], tab=C["main"], portrait=True)
+    ws = b.sheet("Prices", "How our prices compare", "Twenty everyday items, SAR, checked in Al Yasmin on 8 and 9 December 2026", [30, 12, 13, 12, 23], tab=C["main"], portrait=True)
     items = [("Milk, 2 litres", 11.5, 10.95, 11.75), ("Laban, 1 litre", 6.25, 5.95, 6.5), ("Eggs, tray of 30", 21.95, 19.95, 22.5), ("Basmati rice, 5 kg", 46.5, 44.95, 49), ("Chicken, fresh, 1 kg", 18.95, 17.5, 19.95),
              ("Flat bread, pack", 1.5, 1.5, 2), ("Dates, Sukkari, 1 kg", 24, 26.5, 28), ("Tomatoes, 1 kg", 5.95, 6.45, 6.95), ("Cucumbers, 1 kg", 4.95, 5.25, 5.5), ("Bananas, 1 kg", 6.5, 5.95, 6.95),
              ("Sunflower oil, 1.5 litres", 15.95, 14.5, 16.95), ("Sugar, 2 kg", 9.5, 8.95, 9.95), ("Tea, 100 bags", 16.95, 16.5, 17.95), ("Arabic coffee, 500 g", 32, 34.5, 36), ("Tuna, 3 tins", 17.95, 15.95, 18.5),

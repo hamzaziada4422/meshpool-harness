@@ -194,14 +194,14 @@ def crane(path, it):
 
 def letter(path, it):
     d = Doc(K, "Letter to suppliers", "Draft for Anita Shaw", footer="Harbourline Ports, supplier letter")
-    d.p("[Supplier name]", "[Address]", "4 January 2027")
+    d.p("[Supplier name]\n[Address]", "4 January 2027")
     d.h1("How we will buy from you in 2027")
     d.p("Dear supplier,", "Today our three terminals each have their own contracts, often with the same companies. From 1 April 2027 we will have one contract for each kind of work. We would like you to be part of it.")
     d.h2("What we need from you by 22 January")
     d.bullets(["A list of the work you do for us, by terminal.", "Your current prices, and when they were last changed.", "One name we can call."])
     d.h2("What happens then")
     d.table(["Date", "Step"], [["22 January", "You send us the list"], ["5 February", "We send the new contract to everyone"], ["5 March", "You send your offer"], ["26 March", "We tell you our choice"]], [4, 12.2])
-    d.p("Nothing changes for work that is already ordered. Please call me if anything is unclear.", "Yours sincerely,", "**Anita Shaw**", "Head of Procurement, Harbourline Ports")
+    d.p("Nothing changes for work that is already ordered. Please call me if anything is unclear.", "Yours sincerely,", "**Anita Shaw**\nHead of Procurement, Harbourline Ports")
     d.save(path, it.at)
 
 
@@ -250,7 +250,7 @@ FILES = [
     Item("Weekly savings summary 18 December.md", "2026-12-18 16:03", "What changed in the week to 18 December", lambda p, it: md(p, weekly("18 December 2026", [
         f"We are at £{F.FOUND:.1f} million, £{F.FOUND - F.TARGET:.1f} million above target. £{F.SURE:.1f} million is signed off or agreed.", "**Empty office at Saltreach** closed and signed off, £0.52 million", "**One cleaning contract** signed off, £0.18 million", "**Cameras in place of night patrols** moved to at risk, £0.27 million"],
         now, ["The Calder crane offer ends on 26 February and needs a decision on 8 January", "The harbour authority has not answered about the pilot boat"]))),
-    Item("Savings by kind of spend.png", "2026-12-18 11:22", "Where the £12.5 million comes from", lambda p, it: bars(list(F.BY_CAT), list(F.BY_CAT.values()), C["main"], 7, 4.4, "£{:.1f}m", "Maintenance and labour save the most", "Saving a year by kind of spend", p, size=12.5)),
+    Item("Savings by kind of spend.png", "2026-12-18 11:22", "Where the £12.5 million comes from", lambda p, it: bars(*zip(*sorted(F.BY_CAT.items(), key=lambda t: -t[1])), C["main"], 7, 4.4, "£{:.1f}m", "Maintenance and labour save the most", "Saving a year by kind of spend", p, size=12.5)),
     Item("Letter to suppliers.docx", "2026-12-21 10:26", "Tells suppliers how buying changes in 2027", letter),
     Item("Savings tracker.xlsx", "2026-12-22 17:12", "22 actions worth £12.5 million a year", tracker, 2),
     Item("Savings dashboard.html", "2026-12-22 17:30", "Savings by status, kind and terminal", dashboard, 1),
