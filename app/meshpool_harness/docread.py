@@ -195,7 +195,7 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
         return Unread(f"{p.name} is an old binary Office file ({ext}). Save it as {ext}x in Word or PowerPoint, or convert it "
                       f"with LibreOffice (soffice --headless --convert-to {ext[1:]}x), then read that.")
     from meshpool_harness import transcribe as TX
-    if ext in TX.MEDIA_EXT:                      # 0.0.39: speech to text is back, through the model service (transcribe.py)
+    if TX.is_media(p):                           # 0.0.39: speech to text is back, through the model service (transcribe.py)
         try:
             text = TX.transcribe(p, language=lang if lang and lang not in ("auto", "eng+ara") else "")
         except RuntimeError as e:

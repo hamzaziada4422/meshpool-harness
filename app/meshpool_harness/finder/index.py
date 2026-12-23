@@ -18,18 +18,14 @@ import threading
 import time
 from pathlib import Path
 
+from meshpool_harness.finder import files as F
 from meshpool_harness.finder import language as L
 
-VERSION = 2                                # a change in what is stored or how words are read: the database starts again
+VERSION = 3                                # a change in what is stored or how words are read: the database starts again
 PASSAGE = 260                              # characters of one passage, about
-MOST = 400                                 # passages of one chat or file; a longer one gets longer passages
-TEXT_MAX = 200_000                         # characters read of one file
-BIG_FILE = 400_000                         # bytes: a larger file, and every PDF over it, is read in the background only
-FILE_MAX = 40 * 1024 * 1024
-PLAIN = {".md", ".markdown", ".txt", ".csv", ".tsv", ".json", ".svg"}
-PICTURES = {".png", ".jpg", ".jpeg", ".gif", ".svg"}
-# the reader's own headings ("3 slides", "## Page 2", "## Slide 1: The title"): only the document's words are searched
-_READER = re.compile(r"(?m)^(?:\d+ (?:pages|slides)\b.*|Sheets: .*|## Page \d+.*|## Slide \d+:?[ \t]*(.*)|## Sheet: .* \(\d+ rows .*)\n?")
+MOST = 2000                                # passages of one chat or file, about; a longer one gets longer passages
+BIG_FILE = 400_000                         # bytes: a larger file is read in the background only
+BIG_PDF = 100_000                          # and a PDF over this: it can have hundreds of pages
 _SAYS = re.compile("\\w|[\u2600-\u27bf\U0001f000-\U0001faff]")       # a line with a letter, a digit or a picture character
 _LOCK = threading.RLock()                  # one writer in this process; sqlite's own lock keeps other processes out
 _BUSY = threading.Event()                  # the background thread is at work
@@ -61,7 +57,7 @@ def _open() -> sqlite3.Connection:
             if db.execute("PRAGMA user_version").fetchone()[0] != VERSION:
                 for t in ("passages", "terms", "docs"):
                     db.execute(f"DROP TABLE IF EXISTS {t}")
-                db.execute("CREATE TABLE docs(id INTEGER PRIMARY KEY, key TEXT UNIQUE, stamp TEXT, title TEXT, files TEXT)")
+                db.execute("CREATE TABLE docs(id INTEGER PRIMARY KEY, key TEXT UNIQUE, stamp TEXT, title TEXT, files TEXT, cut INTEGER)")
                 db.execute("CREATE VIRTUAL TABLE passages USING fts5(terms, text UNINDEXED, doc UNINDEXED, ord UNINDEXED,"
                            " role UNINDEXED, tokenize='ascii', detail=none)")          # language.py cuts the words; this must not cut them again
                 db.execute("CREATE VIRTUAL TABLE terms USING fts5vocab(passages, 'row')")
@@ -94,10 +90,22 @@ def database():
 
 
 # ---------- cutting text into passages ---------------------------------------------------------------------------------
+_COLOURS = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\^_])")          # what a terminal is told, not text
+# characters nobody can see: control characters and zero bytes, and marks that turn the direction of what follows
+_UNSEEN = dict.fromkeys([*range(32), *range(0x7f, 0xa0), 0xad, 0xfeff, 0xfffd, *range(0x202a, 0x202f), *range(0x2066, 0x206a), *range(0xfff9, 0xfffc)])
+_UNSEEN |= {9: " ", 10: "\n", 11: "\n", 12: "\n", 13: "\n", 0x85: "\n", 28: " ", 29: " ", 30: " ", 31: " "}
+
+
+def clean(text) -> str:
+    """The text without anything that cannot be seen."""
+    t = str(text or "")
+    return (_COLOURS.sub("", t) if "\x1b" in t else t).translate(_UNSEEN)
+
+
 def _lines(text: str):
     """Plain reading lines of Markdown, tables and extracted files: no marks, one table row a line."""
     from meshpool_harness.ui.agent_api import plain_markdown
-    for ln in str(text or "").splitlines():
+    for ln in clean(text).splitlines():
         ln = ln.strip()
         if not ln or ln.startswith("```") or not _SAYS.search(ln):
             continue
@@ -129,7 +137,7 @@ def cut(parts: list[tuple[str, str]]) -> list[tuple[str, str]]:
             cur = f"{cur}\n{ln}" if cur else ln
         if cur:
             out.append((role, cur))
-    return out[:4 * MOST]
+    return out[-(1 << 19):]                                             # the numbers of a document's rows end at 1 << 20
 
 
 def _chat_parts(d: dict) -> list[tuple[str, str]]:
@@ -150,21 +158,7 @@ def _chat_parts(d: dict) -> list[tuple[str, str]]:
 
 
 def _file_text(p: Path) -> str:
-    """The text of a file, without OCR and without leaving a copy in the reader's own cache. Sound and video are found
-    by name only: their words would have to come from the model service."""
-    from meshpool_harness import docread
-    from meshpool_harness.transcribe import MEDIA_EXT
-    ext = p.suffix.lower()
-    if ext in PICTURES | docread.IMAGE_EXT | MEDIA_EXT or p.stat().st_size > FILE_MAX:
-        return ""
-    if ext in PLAIN:
-        with open(p, "rb") as f:
-            text = docread.decode_text(f.read(4 * TEXT_MAX), cut=True)
-        return text[:TEXT_MAX].replace(",", ", ") if ext == ".csv" else text[:TEXT_MAX]
-    text = docread._extract(p, TEXT_MAX, None, None, "auto", "never") or ""
-    if isinstance(text, docread.Unread) or text.startswith(docread._NOT_CACHED):      # "Could not read ..." is not its text
-        return ""
-    return _READER.sub(lambda m: (m.group(1) or "") + "\n", text.partition("\n")[2] if text.startswith("# ") else text)[:TEXT_MAX]
+    return F.read(p)[0]
 
 
 # ---------- writing ------------------------------------------------------------------------------------------------------
@@ -173,24 +167,26 @@ def _drop(db, doc: int) -> None:
     db.execute("DELETE FROM docs WHERE id=?", (doc,))
 
 
-def _put(db, key: str, stamp: str, title: str, parts: list[tuple[str, str]], there: str, files: list | None = None) -> None:
+def _put(db, key: str, stamp: str, title: str, parts: list[tuple[str, str]], there: str, files: list | None = None,
+         whole: bool = True) -> None:
     """Replace one chat or file. Passage rows are numbered inside their document, so dropping one is a range. `there`:
-    the folder or file it was read from; when that was deleted meanwhile, nothing is kept."""
+    the folder or file it was read from; when that was deleted meanwhile, nothing is kept. `whole`: False when only its first part was read."""
+    title = " ".join(clean(title).split())
     ps = [("title", title), *cut(parts)]
     rows = [(L.index_terms(re.sub(r"[_\-.]+", " ", t) + " " + t if r == "title" else t), t, r) for r, t in ps]    # before the write lock
     with _LOCK:
         if os.path.exists(there):
-            _write(db, key, stamp, title, rows, files)
+            _write(db, key, stamp, title, rows, files, whole)
 
 
-def _write(db, key: str, stamp: str, title: str, rows: list, files: list | None) -> None:
+def _write(db, key: str, stamp: str, title: str, rows: list, files: list | None, whole: bool = True) -> None:
     db.execute("BEGIN IMMEDIATE")
     try:
         old = db.execute("SELECT id FROM docs WHERE key=?", (key,)).fetchone()
         if old:
             _drop(db, old[0])
-        doc = db.execute("INSERT INTO docs(key, stamp, title, files) VALUES(?,?,?,?)",
-                         (key, stamp, title, json.dumps(files or [], ensure_ascii=False))).lastrowid
+        doc = db.execute("INSERT INTO docs(key, stamp, title, files, cut) VALUES(?,?,?,?,?)",
+                         (key, stamp, title, json.dumps(files or [], ensure_ascii=False), int(not whole))).lastrowid
         db.executemany("INSERT INTO passages(rowid, terms, text, doc, ord, role) VALUES(?,?,?,?,?,?)",
                        [((doc << 20) + i, terms, t, doc, i, r) for i, (terms, t, r) in enumerate(rows)])
         db.execute("COMMIT")
@@ -286,11 +282,11 @@ def _read_one(db, job: tuple, sessions: Path) -> list[tuple]:
     kind, key, st, what = job
     if kind == "file":
         try:
-            text = _file_text(Path(what))
+            text, whole = F.read(Path(what))
         except Exception as e:  # noqa: BLE001 - a file that cannot be read is still found by its name
             swallowed(e, "finder.read_file")
-            text = ""
-        _put(db, key, st, Path(what).name, [("file", text)], what)
+            text, whole = "", True
+        _put(db, key, st, Path(what).name, [("file", text)], what, whole=whole)
         return []
     from meshpool_harness import session_store as SS
     from meshpool_harness.ui import hub
@@ -303,7 +299,7 @@ def _read_one(db, job: tuple, sessions: Path) -> list[tuple]:
 
 
 def _heavy(job: tuple) -> bool:
-    return job[0] == "file" and int(job[2].rpartition(":")[2] or 0) > BIG_FILE
+    return job[0] == "file" and int(job[2].rpartition(":")[2] or 0) > (BIG_PDF if job[3].lower().endswith(".pdf") else BIG_FILE)
 
 
 def refresh(rows: list[dict], sessions: Path, seconds: float = 0.8) -> int:
