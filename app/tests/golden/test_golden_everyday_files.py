@@ -123,6 +123,39 @@ def test_the_file_a_helper_script_made_stays_and_the_script_goes(proj, model):
     assert seen(out) == {"Budget.xlsx"} and covered(out) == {"Budget.xlsx"}
 
 
+def script(name, body):
+    d, _, n = name.rpartition("/")
+    return run(f"cat > {name} <<'PY'\n{body}\nPY\ncd {d or '.'} && python3 {n}")
+
+
+@pytest.mark.parametrize("ask, reply, name, makes", [
+    ("Build me a Telegram bot that answers questions about my shop", "Your bot works.", "bot.py", "log.txt"),
+    ("Make a snake game I can play on my laptop", "The game is ready. Use the arrow keys to steer.", "snake.py", "screenshot.png"),
+    ("اعمل لي أداة تكتب خطابات العملاء كل شهر", "الأداة جاهزة.", "letters.py", "Sample.docx"),
+    ("جهز لي تقرير المبيعات", "أنشأت Report.docx وreport_tool.py لتشغيله.", "report_tool.py", "Report.docx"),
+])
+def test_a_program_that_was_asked_for_or_named_stays_after_a_try_run(proj, model, ask, reply, name, makes):
+    out = cowork(proj, model(script(name, f"{OFFICE}zipfile.ZipFile('{makes}','w').writestr('[Content_Types].xml','<Types/>')"), Say(reply)), ask)
+    gets(out, name)
+    assert makes in seen(out)
+
+
+def test_every_letter_stays_after_a_heap_of_helpers(proj, model):
+    steps = [script(f"s{i}.py", f"open('d{i}.csv', 'w').write('a,b')") for i in range(6)]
+    names = ["Acme.docx", "Beta.docx", "Gamma.docx"]
+    steps.append(script("b.py", f"{OFFICE}for n in {names}: zipfile.ZipFile(n,'w').writestr('[Content_Types].xml','<Types/>')"))
+    out = cowork(proj, model(*steps, Say("All three letters are ready, for example Acme.docx.")), "Write a separate letter for each client on my list")
+    gets(out, *names)
+    assert seen(out) == set(names)
+
+
+def test_a_deck_in_a_new_folder_has_its_own_card(proj, model):
+    make = script("tea_deck/build_deck.py", f"{OFFICE}zipfile.ZipFile('Tea.pptx','w').writestr('[Content_Types].xml','<Types/>')")
+    out = cowork(proj, model(run("mkdir tea_deck"), make, Say("The deck is ready: Tea.pptx.")), "Make a small deck about tea")
+    assert [(r["path"], r.get("files")) for r in rows(out)] == [("tea_deck/Tea.pptx", None)], rows(out)
+    assert seen(out) == {"tea_deck/Tea.pptx"}
+
+
 def test_the_ferrari_chat_still_ends_tidy(proj, model):
     """One PowerPoint asked for: about 70 scripts, JSON batches, CSV dumps and working copies on the way to it."""
     (proj / "Pirelli and Ferrari Model.xlsx").write_bytes(b"the user's own")
