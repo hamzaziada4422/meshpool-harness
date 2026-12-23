@@ -1599,7 +1599,7 @@ def _read(s) -> tuple:
 def native_best(s: dict) -> bool:
     """Whether no layout is searched for: only the built-in library is there, and the engine's own page draws this kind of
     content better than any layout in it (libcheck.settled). The search alone took a fifth of a deck's drawing."""
-    if any(origin != kb.BUILTIN for origin, _root in kb.roots()):
+    if os.environ.get("MH_LIBRARY_CHECK", "1") == "0" or any(origin != kb.BUILTIN for origin, _root in kb.roots()):
         return False                                       # the client's own pages are always looked at
     from . import libcheck
     kind, units, _side = _read(s)
