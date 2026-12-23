@@ -662,19 +662,20 @@ def test_work_prompt_has_the_fidelity_path_and_edit_rules():
 
 
 def _patch(i, path="check_state.py"):
-    body = f"*** Begin Patch\n*** Update File: {path}\n@@\n+print('END{i:02d}')\n*** End Patch"
+    body = f"*** Begin Patch\n*** Update File: {path}\n@@\n-print('END{i - 1:02d}')\n+print('END{i:02d}')\n*** End Patch"
     return {"id": f"p{i}", "function": {"name": "apply_patch", "arguments": json.dumps({"input": body})}}
 
 
-def test_tiny_edits_to_one_file_with_nothing_else_changing_are_noted_then_refused(tmp_path):
+def test_tuning_the_same_line_with_nothing_else_changing_is_noted_then_refused(tmp_path):
+    """Only the same words changed again and again: small edits in different places are work (test_guard_normal_requests)."""
     a = _agent(tmp_path)
     runs = []
     a._run_tool = lambda c, cut=False: runs.append(1) or "Success"
     g = {}
     outs = [a._repeat_guard(_patch(i), g) for i in range(1, 11)]
-    assert "tiny changes" not in outs[3]                      # the 4th edit goes through quietly
-    assert "tiny changes" in outs[4] and "stop editing it" in outs[4]      # the 5th carries the note
-    assert len(runs) == 8 and all("Not done" in o for o in outs[8:])      # after 8 the edit is refused
+    assert "tiny changes" not in outs[4]                      # the first edit and 4 more of the same line go through quietly
+    assert "tiny changes" in outs[5] and "stop editing it" in outs[5]      # the next carries the note
+    assert len(runs) == 9 and "Not done" in outs[9]           # after 8 changes of the same line the edit is refused
 
 
 def test_edits_are_not_a_loop_when_other_things_change(tmp_path):
@@ -713,7 +714,8 @@ def test_same_shell_command_with_same_output_and_no_task_file_change_is_not_run_
     assert a._repeat_guard(_shell("python3 t.py"), g) == "got 9 pow 27" and len(runs) == 3
 
 
-def test_different_checks_giving_the_same_result_get_a_note_at_six_and_are_stopped_at_ten(tmp_path):
+def test_different_checks_giving_the_same_result_get_a_note_and_are_not_stopped(tmp_path):
+    """They were stopped at ten, and so were ten photos moved or ten files converted, each answering "Done"."""
     (tmp_path / "m.py").write_text("x = 1\n")
     a = _agent(tmp_path)
     runs = []
@@ -721,7 +723,7 @@ def test_different_checks_giving_the_same_result_get_a_note_at_six_and_are_stopp
     g = {}
     outs = [a._repeat_guard(_shell(f"python3 check_{i}.py"), g) for i in range(1, 13)]
     assert "keep giving the same result" not in outs[4] and "keep giving the same result" in outs[5]
-    assert len(runs) == 10 and all("Shell checks stopped" in o for o in outs[10:])
+    assert len(runs) == 12 and "keep giving the same result" in outs[11]
     (tmp_path / "m.py").write_text("x = 2\n")                        # progress resets it
     assert a._repeat_guard(_shell("python3 check_99.py"), g) == "[] False"
 
@@ -977,6 +979,7 @@ def test_a_long_stalled_turn_is_told_to_converge_then_wrapped_but_progress_is_ne
 
 
 def test_the_same_run_with_only_numbers_changed_is_nudged_then_wrapped(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_SHAPE_WRAP", "8")           # 20 by default: a small sweep of settings is work
     a = _agent(tmp_path)
     monkeypatch.setattr(a, "_guarded_tool_inner", lambda c, g, cut=False: "[exit 0]\nold 0.12s new 0.03s")
     g = {}
