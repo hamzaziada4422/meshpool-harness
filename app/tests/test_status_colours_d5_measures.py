@@ -44,6 +44,17 @@ def test_series_and_cells_that_say_not():
     assert _marks(["Stream", "Status"], [["A", "Not on track"], ["B", "On track"], ["C", "At risk"]]) == ["bad", "good", "warn"]
 
 
+def test_dots_typed_by_hand_and_letters_under_rag_are_read_and_marked_once(tmp_path):
+    names = ["\U0001f7e2 Green", "\U0001f7e1 Amber", "\U0001f534 Red"]
+    _, sl, th = _draw([_chart("stacked_bar", ["North", "South"], [(n, [4, 3]) for n in names])], tmp_path)
+    assert {n: _hue(_paint(x, th)) for n, x in _series(sl).items()} == {"● Green": "green", "▲ Amber": "amber", "■ Red": "red"}
+    rows, _ = MG.mark_cells(["Site", "Status"], [["A", names[0]], ["B", "\U0001f534"]])
+    assert [r[1] for r in rows] == ["● Green", "■"]
+    rows, _ = MG.mark_cells(["Site", "RAG"], [["Leeds", "G"], ["Lille", "A"], ["Porto", "R"]])
+    assert [r[1] for r in rows] == ["● G", "▲ A", "■ R"]
+    assert not MG.mark_cells(["Class", "Grade"], [["1", "A"], ["2", "R"]])[1]
+
+
 # ------------------------------------------------------------------ high is good or bad only of what it rates
 @pytest.mark.parametrize("cols, rows, title", [
     (["Initiative", "Impact", "Ease", "Risk"], [["Reprice", "High", "High", "Low"], ["Merge depots", "Medium", "Low", "High"], ["Drop SKUs", "Low", "High", "Low"]], ""),

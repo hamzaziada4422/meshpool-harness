@@ -75,9 +75,14 @@ _DEAL = re.compile(r"(?i)\b(?:acquirer|buyer|bidder|acquiror|purchaser|combined|
 _STATE = re.compile(rf"(?i)^(?:{_WHEN}|before|after|start|end|today|now|{_PLAN_W}|actuals?)$")
 
 
+_DOTS = {"\U0001f7e2": "green", "\U0001f7e1": "amber", "\U0001f7e0": "amber", "\U0001f534": "red"}      # coloured dots typed by hand
+_FRONT = re.compile(rf"^(?:[{MARKS}{''.join(_DOTS)}]\ufe0f?\s*)+")
+
+
 def bare(v) -> str:
-    """The words of a name or cell: no emphasis marks, no status mark in front."""
-    return re.sub(rf"^[{MARKS}]\s*", "", re.sub(r"\*\*", "", str(v or "")).strip()).strip().strip(".")
+    """The words of a name or cell: no emphasis marks, no status mark in front. A coloured dot alone is its colour."""
+    t = re.sub(r"\*\*", "", str(v or "")).strip()
+    return _FRONT.sub("", t).strip().strip(".") or _DOTS.get(t[:1], "")
 
 
 def unmarked(name) -> str:
@@ -260,10 +265,10 @@ class Look:
 
     def name(self, i: int, name) -> str:
         """A series' name as the chart shows it: its mark in front, so the legend is the key to the marks."""
-        return f"{self.mark[i]} {name}" if i in self.mark else str(name)
+        return f"{self.mark[i]} {_FRONT.sub('', str(name))}" if i in self.mark else str(name)
 
     def cat(self, j: int, name) -> str:
-        return f"{self.cat_mark[j]} {name}" if j in self.cat_mark else str(name)
+        return f"{self.cat_mark[j]} {_FRONT.sub('', str(name))}" if j in self.cat_mark else str(name)
 
     def paint(self, s, i: int, marker: bool = True) -> None:
         """The series and its points in their colours, over whatever the palette or a preset gave them."""
@@ -412,7 +417,8 @@ def table_marks(cols: list, rows: list, head: str = "", title: str = "") -> dict
         said = bool(_STATUS_HEAD.search(name))
         if is_result(full.values(), name, head, title):    # an HIV test, a blood group
             return
-        got = {k: level(v) for k, v in full.items()}
+        rag = bool(re.search(r"\bRAG\b", name)) and {bare(v).upper() for v in full.values()} <= set("RAG")
+        got = {k: level({"R": "red", "A": "amber", "G": "green"}[bare(v).upper()] if rag else v) for k, v in full.items()}
         n = sum(1 for lv in got.values() if lv)
         words = {bare(v).lower() for v in full.values()}
         if said:
@@ -440,7 +446,7 @@ def table_marks(cols: list, rows: list, head: str = "", title: str = "") -> dict
 
 def marked(v, lv: str) -> str:
     """The cell's text with its mark in front: a trend keeps its arrow."""
-    return trend_text(str(v)) or MARK[lv] + " " + re.sub(rf"^[{MARKS}]\s*", "", str(v))
+    return trend_text(str(v)) or f"{MARK[lv]} {_FRONT.sub('', str(v))}".strip()
 
 
 def mark_cells(columns: list, rows: list, head: str = "", title: str = "", known: list | None = None) -> tuple[list, dict]:
