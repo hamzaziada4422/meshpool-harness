@@ -191,6 +191,22 @@ def test_a_plan_with_topic_titles_is_sent_back():
     assert "Regional overview" in notes or re.search(r"(?i)title", notes), notes or "no notes at all"
 
 
+def test_one_figure_does_not_carry_slide_after_slide():
+    """The pitch written to these prompts showed "38 towns" on seven of nine slides, in new words each time: only a line
+    that reads 80% the same counts as a repeat. A figure is new proof once; the summary and the closing may recall it."""
+    def stats(title, label):
+        return {"archetype": "grid", "title": title, "parts": [{"type": "stats", "items": [{"value": "38", "label": label}]}]}
+    slides = [{"archetype": "cover", "title": "Tidepool"},
+              {"archetype": "executive_summary", "title": "38 towns pay for shared alerts", "points": []},
+              stats("Alerts reach all 38 towns on the network", "towns that see each alert"),
+              stats("At $400 a month, 38 towns bring in $182,400 a year", "paying customers"),
+              stats("One feed replaces 38 separate warnings", "towns sharing one feed"),
+              stats("Demand spreads along the coast", "towns today, from 9")]
+    hits = B.repeat_checks(slides)
+    assert hits and any("38" in m for ms in hits.values() for m in ms), hits
+    assert 2 not in hits
+
+
 # ------------------------------------------------------------------------------------------------- 4. as long as it needs
 def test_a_deck_with_no_count_given_may_be_shorter(tmp_path, deck_env):  # noqa: F811
     """The count the app filled in itself is a ceiling: a plan of five good slides is not sent back for seven more."""
