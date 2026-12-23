@@ -8,30 +8,20 @@ const READ_ICON = I('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5
 const MIC_MAX_MS = 600000;                   // a microphone nobody ended is closed after ten minutes, and its words are kept
 const MIC = {run: null};                     // the recording the message box shows: {state: starting | listening | working, key, chat, held}
 
+const micTime = r => { const s = Math.floor((Date.now() - r.t0) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+// The button and the words beside it, as they are now: renderBar puts them in the bar and changes only what differs.
 function micHTML() {
-  return `<span class="micsay" id="micSay" aria-hidden="true"></span><button class="pill icon" id="micBtn" aria-pressed="false" data-tip="${T("speech.talk")}" data-kbd="${MOD}D" data-tip-pos="above" aria-label="${T("speech.talk")}">${MIC_ICON}</button>`;
+  const r = MIC.run, st = r?.state, on = st === "listening";
+  return `<span class="micsay" id="micSay" aria-hidden="true">${on ? `<i></i><b>${micTime(r)}</b><span>${T("speech.listening")}</span>` : st === "working" ? `<span>${T("speech.working")}</span>` : ""}</span>`
+    + `<button class="pill icon" id="micBtn" aria-pressed="${on}" aria-busy="${st === "working"}" data-tip="${on ? T("speech.stop") : st === "working" ? "" : T("speech.talk")}" data-kbd="${MOD}D" data-tip-pos="above" aria-label="${T("speech.talk")}">${on ? ICON.stop : MIC_ICON}</button>`;
 }
-// What the bar shows now. The bar is drawn again by renderBar whenever something in it changes, so this runs after it too.
-function micPaint() {
-  const b = $("#micBtn"), say = $("#micSay"), r = MIC.run, st = r?.state || ""; if (!b) return;
-  if (b.dataset.st !== st) {
-    b.dataset.st = st;
-    b.setAttribute("aria-pressed", String(st === "listening")); b.setAttribute("aria-busy", String(st === "working"));
-    b.dataset.tip = T(st === "listening" ? "speech.stop" : st === "working" ? "speech.working" : "speech.talk");
-    b.innerHTML = st === "listening" ? ICON.stop : MIC_ICON;
-    say.innerHTML = st === "listening" ? `<i></i><b></b><span>${T("speech.listening")}</span>` : st === "working" ? `<span>${T("speech.working")}</span>` : "";
-  }
-  if (st === "listening") { const s = Math.floor((Date.now() - r.t0) / 1000); $("b", say).textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
-}
-const _renderBarMic = renderBar;
-renderBar = function () { const r = _renderBarMic.apply(this, arguments); micPaint(); return r; };
 
 /* ---------- from the click to the words ---------- */
 async function micStart(held) {
   if (MIC.run) return;
   const r = MIC.run = {state: "starting", key: draftKey(), chat: S.cur?.id || "", pj: S.view === "project" ? S.pjId : "", held};
-  const no = (why, action) => { if (MIC.run !== r) return; MIC.run = null; micPaint(); toast(T("speech." + why), 9000, action); };
-  micPaint(); readStop();
+  const no = (why, action) => { if (MIC.run !== r) return; MIC.run = null; renderBar(); toast(T("speech." + why), 9000, action); };
+  renderBar(); readStop();
   let can;                                   // asked first: nobody is asked for a microphone that would be of no use
   try { can = await api("/api/speech"); } catch (e) { return no("failed"); }
   if (MIC.run !== r) return;
@@ -51,23 +41,23 @@ async function micStart(held) {
     r.rec.start();
   } catch (e) { close(); return no("mic_busy"); }
   r.close = close; r.state = "listening"; r.t0 = Date.now();
-  r.tick = setInterval(() => { micPaint(); if (Date.now() - r.t0 > MIC_MAX_MS) micEnd(r); }, 500);
-  micPaint(); announce(T("speech.listening"), true);
+  r.tick = setInterval(() => { const b = $("#micSay b"); if (b && MIC.run === r) setTxt(b, micTime(r)); if (Date.now() - r.t0 > MIC_MAX_MS) micEnd(r); }, 500);
+  renderBar(); announce(T("speech.listening"), true);
   if (!can.local && !store("speech_told")) { store("speech_told", 1); toast(T("speech.where"), 9000); }     // once: where the sound goes, while it can still be thrown away
 }
 function micEnd(r = MIC.run) {
   if (r?.state !== "listening") return;
-  r.state = "working"; r.rec.stop(); r.close(); clearInterval(r.tick); micPaint(); announce(T("speech.working"));
+  r.state = "working"; r.rec.stop(); r.close(); clearInterval(r.tick); renderBar(); announce(T("speech.working"));
 }
 // Esc: nothing of it is sent or kept.
 function micDrop() {
   const r = MIC.run; if (!r) return;
   r.gone = true; MIC.run = null; r.stop?.abort(); clearInterval(r.tick);
   if (r.rec?.state === "recording") r.rec.stop();
-  r.close?.(); micPaint();
+  r.close?.(); renderBar();
 }
 async function micSend(r, sound) {
-  r.state = "working"; if (MIC.run === r) micPaint();
+  r.state = "working"; if (MIC.run === r) renderBar();
   r.stop = new AbortController();
   const late = setTimeout(() => r.stop.abort(), 90000 + (Date.now() - r.t0));
   let text = null;
@@ -75,7 +65,7 @@ async function micSend(r, sound) {
   catch (e) { /* said below, with the recording still here to try again */ }
   clearTimeout(late);
   if (r.gone) return;
-  if (MIC.run === r) { MIC.run = null; micPaint(); }
+  if (MIC.run === r) { MIC.run = null; renderBar(); }
   if (text === null) return toast(T("speech.failed"), 20000, {label: T("chat.try_again"), fn: () => { r.t0 = Date.now(); if (!MIC.run && draftKey() === r.key) MIC.run = r; micSend(r, sound); }});
   if (!text) return toast(T("speech.nothing_heard"), 7000);
   micWrite(r, text);
@@ -100,7 +90,7 @@ function micWrite(r, text) {
 }
 // Leaving the chat ends the listening. The recording goes on to its words by itself, and the box of the next chat is free.
 const _leaveChatMic = leaveChat;
-leaveChat = function () { readStop(); if (MIC.run?.state === "listening") micEnd(); else if (MIC.run?.state === "starting") micDrop(); MIC.run = null; micPaint(); return _leaveChatMic.apply(this, arguments); };
+leaveChat = function () { readStop(); if (MIC.run?.state === "listening") micEnd(); else if (MIC.run?.state === "starting") micDrop(); if (MIC.run) { MIC.run = null; renderBar(); } return _leaveChatMic.apply(this, arguments); };
 
 /* ---------- the button and the keys ---------- */
 document.addEventListener("click", e => {
@@ -125,7 +115,8 @@ window.addEventListener("keydown", e => {
   if (!(isMac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey || !micKey(e)) return;
   if (over || !$("#micBtn")?.offsetParent || (!isMac && e.target?.closest?.(".xterm"))) return;      // Ctrl+D in the terminal is the terminal's
   e.preventDefault(); e.stopImmediatePropagation();
-  if (!e.repeat) micStart(true);
+  if (e.repeat || MIC.run?.held) return;
+  if (MIC.run?.state === "listening") micEnd(); else micStart(true);      // started with a click: the key ends it, as the tip says
 }, true);
 // Either key let go ends it: a Mac window is not told of the letter let go while Cmd is down.
 window.addEventListener("keyup", e => { if (MIC.run?.held && (micKey(e) || e.key === (isMac ? "Meta" : "Control"))) micLetGo(); }, true);

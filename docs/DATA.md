@@ -31,7 +31,12 @@ To answer, meshpool sends the model:
 - your messages, and the conversation so far;
 - the parts of files and web pages the agent reads while it works, and the output of commands it runs;
 - the names and results of the tools it uses;
-- the memory items it recalls for the request.
+- the memory items it recalls for the request;
+- what you say with the microphone button or key, as sound, to be turned into words. meshpool listens only while you use it,
+  puts the words in the message box without sending them, and keeps no recording. Sound cannot be searched for personal data
+  before it goes. With faster-whisper on this computer and no speech model at your service, the sound stays here.
+
+Read aloud uses this computer's own voices only; the text of a reply goes nowhere to be read.
 
 This travels through the meshpool gateway (`https://llm.meshpool.ai/v1`) to the model provider that serves the model you chose. If you set your own endpoint and key in Settings, it goes to that endpoint instead, and its terms apply. Connectors you turn on send requests to those services as well.
 
