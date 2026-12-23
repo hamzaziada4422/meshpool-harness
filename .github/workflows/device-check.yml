@@ -16,6 +16,7 @@ env:
   OVERLAY: ""         # 1: this commit's app code goes into the installed app first; empty: the installer as it is
 jobs:
   windows:
+    if: false                    # passed on this installer: run 51431149575
     runs-on: windows-2025
     timeout-minutes: 75
     defaults: {run: {shell: bash}}
@@ -39,7 +40,6 @@ jobs:
         if: always()
         with: {name: device-windows, path: "${{ runner.temp }}/shots"}
   mac:
-    if: false                    # when its build is ready
     strategy:
       fail-fast: false
       matrix:
