@@ -49,7 +49,9 @@ _AMOUNT = re.compile(r"(?i)\b(revenue|sales|income|cost|expense|profit|earnings|
                      r"^\s*(stores|shops|sites|beds|units|teachers|nurses|drivers)\s*$|"
                      r"(?<!\w)(?:ال)?(إيرادات|مبيعات|تكلفة|تكاليف|أرباح|موظفين|موظفون|عملاء|مديرين|مديرون|طلبات|زيارات|شكاوى|"
                      r"مستويات|عيوب)(?!\w)")
-SPREAD_MAX = 20            # rows further apart than this, under headings that name no measure, are not one measure
+# rows further apart than this, under headings that name no measure, are not one measure; the second is for a table with
+# decimals in some rows only
+SPREAD_MAX = (20, 5)
 
 
 def measure(heading) -> str:
@@ -102,7 +104,7 @@ def _rows_differ(heads: list, labels: list, cells: list) -> bool:
     rows = list(zip(*cells))                               # the figures tell too: 6.1 days beside 410 operations, 1,210
     size = [max(abs(p["v"]) for v in r if (p := parse(v))) for r in rows if any(map(parse, r))]    # pupils beside 24 a class
     whole = {all((p := parse(v)) and not p["dec"] for v in r) for r in rows}
-    return len(whole) > 1 or (len(cells) > 1 and min(size, default=0) * SPREAD_MAX < max(size, default=0))
+    return len(cells) > 1 and min(size, default=0) * SPREAD_MAX[len(whole) > 1] < max(size, default=0)
 
 
 def has_total(t: dict, labels: list, columns: list) -> bool:
