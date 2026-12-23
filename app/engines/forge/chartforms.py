@@ -51,6 +51,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
+from . import chart_math as CM
 from . import render as R
 from .common import positive_axis_ids
 
@@ -607,22 +608,38 @@ class Plan:
         self.ends: dict = {}   # category -> arrows that already end or start there
 
 
-def _years(cats: list, j0: int, j1: int) -> float:
-    """The periods a CAGR runs over: the years between two year labels ("2025" to "2032" is 7, also with only those
-    two columns drawn; p3 battery: "+207% p.a." for 410 to 1,260 over 2025 to 2032), else the columns between."""
-    m0 = re.fullmatch(r"\s*(?:FY|CY)?\s*((?:19|20)\d\d)\s*[AEFPB]?\s*", str(cats[j0])) if j0 < len(cats) else None
-    m1 = re.fullmatch(r"\s*(?:FY|CY)?\s*((?:19|20)\d\d)\s*[AEFPB]?\s*", str(cats[j1])) if j1 < len(cats) else None
-    if m0 and m1 and int(m1.group(1)) > int(m0.group(1)):
-        return float(int(m1.group(1)) - int(m0.group(1)))
-    return float(j1 - j0)
+def growth_text(sp: dict, cats, a, b, j0: int, j1: int, unit: str, dec: int, style: str = "elbow", who: str = "",
+                vdec: int = 0) -> str | None:
+    """What a growth arrow the slide asked for says: the yearly rate over the time between the two labels, the rate per
+    quarter or month when they are closer than two years, "needed" when it ends on a target, points for a rate. None
+    when the labels carry no dates. A label the writer gave stands while its rate is the one the bars give."""
+    given = R._txt(sp.get("label") or "")
+    if CM.is_rate(unit):
+        return given if given and CM.change_holds(given, a, b, vdec) else delta_label(a, b, "abs", dec, "", unit)
+    g = CM.growth(cats, a, b, j0, j1)
+    if given and CM.rate_holds(given, cats, a, b, j0, j1, vdec) and not (g and g.needed) and (g and g.per == "year" or not re.search(
+            r"(?i)cagr|p\.a\.|per year|a year|annual", given)):
+        return given
+    if g is None:
+        return None
+    d = sp.get("decimals")
+    return CM.growth_label(g, style, d if isinstance(d, int) and not isinstance(d, bool) else None, who, str(sp.get("stated") or ""))
 
 
-def cagr_label(g: float, style: str, dec: int) -> str:
-    pct = g * 100
-    sign = "+" if pct >= 0 else "−"
-    if style == "arrow":
-        return f"{sign}{abs(pct):.{dec}f}% p.a."
-    return f"CAGR {'+' if pct >= 0 else ''}{pct:.{dec}f}%"
+def wanted_growth(c, cats, vals, unit) -> str | None:
+    """The label of the growth arrow over one run of periods (a series, or the totals of its stacks): the one it gets by
+    itself, or the one "cagr": true asks for. None: no arrow."""
+    if c.get("cagr") is not True:
+        g = CM.auto_growth(cats, vals, unit)
+        return CM.growth_label(g) if g else None
+    if len(vals) < 2 or not all(isinstance(v, (int, float)) and v > 0 for v in vals) or CM.turns(vals):
+        lab = None                                         # one rate over a peak or a trough hides what happened
+    else:
+        lab = growth_text({}, cats, vals[0], vals[-1], 0, len(vals) - 1, unit, c.get("decimals") or 0)
+    if lab is None:
+        c.setdefault("_notes", []).append("the growth arrow was left out: the columns are not dates with a steady run "
+                                          "between them")
+    return lab
 
 
 def _slide_says(words: str, label: str) -> bool:
@@ -651,8 +668,8 @@ def delta_label(a: float, b: float, fmt: str, dec: int, usfx: str, unit: str, wo
         exact = re.search(r"(?<![\d.,])" + re.escape(fine), words or "")
         return f"{'+' if p >= 0 else chr(0x2212)}{fine if exact else format(abs(p), '.0f') + '%'}"
     d = b - a
-    sfx = " pp" if unit.strip() == "%" else usfx
-    return ("+" if d >= 0 else "−") + f"{abs(d):,.{dec}f}{sfx}"
+    fig = ("+" if d >= 0 else "−") + f"{abs(d):,.{dec}f}"
+    return CM.say("pp", fig) if unit.strip() == "%" else fig + usfx
 
 
 def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
@@ -678,6 +695,7 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
             P.reach = max(P.reach, tv + 0.06 + dv)
     P.reach = max([P.reach] + [o[3] for o in obs])
     vert = not G.horizontal
+    vdec = CM.decimals_of([v for se in G.series for v in se.get("values") or []])
     # differences
     ds = _as_list(c.get("deltas"))
     if isinstance(c.get("delta"), dict):
@@ -699,10 +717,13 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
         if unit.strip() == "%" and fmt in ("pct", "multiple"):
             # Edita: "+684%" between biscuits' 8.2% growth and rusks' 64.3%: a change of a rate is in points
             fmt = "abs"
-        lab = R._txt(d.get("label") or "") or delta_label(a, b, fmt, G.dec, G.usfx, unit,
-                                                             getattr(ctx, "slide_words", None) or "")
+        given = R._txt(d.get("label") or "")
+        if given and not CM.change_holds(given, a, b, vdec):
+            P.notes.append(f"the difference arrow's label {given!r} is not what its bars give: worked out instead")
+            given = ""
+        lab = given or delta_label(a, b, fmt, G.dec, G.usfx, unit, getattr(ctx, "slide_words", None) or "")
         said = getattr(ctx, "slide_words", None)
-        if G.ns >= 2 and not G.stacked and not all(R._PERIOD.match(cv) for cv in cats) and said is not None \
+        if G.ns >= 2 and not G.stacked and not CM.all_periods(cats) and said is not None \
                 and not d.get("label") and not _slide_says(said, lab):
             # Edita FY2025: "-4,970.2" from Cakes' FY2025 bar to Bakery's on a chart whose story is each segment's
             # change from FY2024: a gap between two categories of a grouped chart is drawn only when the slide makes
@@ -718,7 +739,7 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
             continue
         j0, j1 = min(j0, j1), max(j0, j1)
         tot = sum(G.value_at(j, br.get("series")) or 0.0 for j in range(j0, j1 + 1))
-        if j1 - j0 + 1 == G.k and G.k >= 3 and all(R._PERIOD.match(cv) for cv in cats):
+        if j1 - j0 + 1 == G.k and G.k >= 3 and CM.all_periods(cats):
             # the sum of every year on the chart is no figure anyone reads ("380" over 2021-2025 revenue), and its
             # bracket ran into the CAGR arrow over the same columns (p3 battery)
             P.notes.append("a sum bracket over every period was left out: a total across all the years is not a figure")
@@ -737,11 +758,14 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
         _plan_elbow(P, G, obs, j0, j1, br.get("series"), lab, size, prov, dashed=False, arrow=False)
     # CAGR arrows (columns and lines: categories are periods)
     cg = c.get("cagr")
-    periods = G.k >= 3 and all(R._PERIOD.match(cv) for cv in cats)
-    if cg is None and style == "focus" and G.ns == 1 and G.kind == "column" and periods:
-        cg = True                                          # a run of periods gets its growth rate, as before
-    if cg is None and G.stacked and G.totals_on and vert and G.ns >= 2 and G.kind not in AREAS + PCT and periods:
-        cg = True                                          # stacked periods: the CAGR of the totals, the consulting grammar
+    run = [G.value_at(j, None) for j in range(G.k)]
+    if cg is None and (style == "focus" and G.ns == 1 and G.kind == "column"      # a run of periods gets its growth
+                       or G.stacked and G.totals_on and vert and G.ns >= 2 and G.kind not in AREAS + PCT):   # rate, and
+        cg = [{}] if CM.auto_growth(cats, run, unit) else None      # stacks that of their totals, where it is true
+    if cg is True and not (None in run or min(run) <= 0) and CM.turns(run):
+        P.notes.append("the growth arrow was left out: the chart peaks or dips between its ends, and one rate would "
+                       "hide it")
+        cg = False
     specs = [] if cg is False else ([{}] if cg is True else _as_list(cg))
     if specs and ds and vert:                              # one bracket per chart: a difference arrow and a CAGR
         P.notes.append("the CAGR bracket was left out: the chart already shows the change between the same ends")
@@ -760,14 +784,18 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
         if not a or not b or a <= 0 or b <= 0:
             P.notes.append("a CAGR needs positive values at both ends")
             continue
-        g = (b / a) ** (1 / _years(cats, j0, j1)) - 1
         st = str(sp.get("style") or ("arrow" if style == "focus" else "elbow")).lower()
         st = "arrow" if st in ("arrow", "straight", "diagonal") else "elbow"
-        dec = sp.get("decimals")
-        dec = int(dec) if isinstance(dec, int) else (0 if st == "arrow" else 1)
-        lab = sp.get("label") or cagr_label(g, st, dec)
+        who = ""                                           # several series: the arrow says whose growth it is
+        if G.ns >= 2 and not (G.stacked and which in (None, "total")):
+            who = str(G.series[G._series_index(which if which not in (None, "total") else 0) or 0].get("name") or "")
+        lab = growth_text(sp, cats, a, b, j0, j1, unit, G.dec, st, who, vdec)
+        if lab is None:
+            P.notes.append(f"the growth arrow was left out: {cats[j0]!r} to {cats[j1]!r} are not dates a rate can run over")
+            continue
         _plan_cagr(P, G, obs, j0, j1, which, lab, st, size, prov)
-        shown_rates.append(g * 100)
+        g = CM.growth(cats, a, b, j0, j1)
+        shown_rates.append(g.pct if g else 0.0)
     lv = c.get("level_delta")
     if isinstance(lv, dict) and vert:
         j0 = _cat_index(cats, lv.get("from", lv.get("at", G.k - 1)))
@@ -786,7 +814,7 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
     vl = c.get("value_line")
     if not isinstance(vl, dict) and _num(c.get("target")) is not None:
         vl = {"value": c["target"], "label": c.get("target_label") or
-              "Target " + fmt_num(float(c["target"]), 0 if float(c["target"]).is_integer() else G.dec, G.usfx)}
+              CM.say("target", fmt_num(float(c["target"]), 0 if float(c["target"]).is_integer() else G.dec, G.usfx))}
     if isinstance(vl, dict) and _num(vl.get("value")) is not None:
         _plan_value_line(P, G, obs, float(vl["value"]), R._txt(vl.get("label") or "") or
                          fmt_num(float(vl["value"]), G.dec, G.usfx), size, prov)
@@ -874,7 +902,7 @@ def _plan_callout(P, G, obs, co, vl, size, prov, c):
 
 
 def _plan_cagr(P, G, obs, j0, j1, which, lab, st, size, prov):
-    u0, u1 = G.u(j0), G.u(j1)
+    u0, u1 = G.end_u(j0, which), G.end_u(j1, which)       # on the series it is about, not in the middle of the group
     e0, e1 = G.end_v(j0, which), G.end_v(j1, which)
     pw = _txt_w(lab, size, True) + PILL_PAD
     if st == "elbow":
@@ -1016,7 +1044,10 @@ def segment_cagr(c, cats, series, kind) -> dict | None:
     j1 = _cat_index(cats, spec.get("to")) if spec.get("to") is not None else len(cats) - 1
     if j0 is None or j1 is None or j1 <= j0:
         return None
-    yrs = _years(cats, j0, j1)
+    yrs = CM.years_between(cats, j0, j1)
+    if yrs is None or yrs < 2 - 1e-6:                      # no dates, or too close together for a yearly rate
+        return None
+    needed = bool(CM.read(cats[j1]).goal)
     dec = int(spec.get("decimals", 0))
     labels = []
     for se in series:
@@ -1027,7 +1058,7 @@ def segment_cagr(c, cats, series, kind) -> dict | None:
             continue
         g = ((b / a) ** (1 / yrs) - 1) * 100
         labels.append(f"{'+' if g > 0.05 else ''}{g:.{dec}f}%".replace("-", "−"))
-    return {"j0": j0, "j1": j1, "labels": labels, "head": "CAGR", "period": f"{cats[j0]}–{cats[j1]}"}
+    return {"j0": j0, "j1": j1, "labels": labels, "head": CM.say("head_needed" if needed else "head", ""), "period": f"{cats[j0]}–{cats[j1]}"}
 
 
 def _draw_figure_rows(ctx, sl, n, c, G, rows, size, cat_lines, left):

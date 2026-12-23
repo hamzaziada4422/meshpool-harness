@@ -24,7 +24,8 @@ sys.path.insert(0, str(ROOT))
 
 from engines.forge.common import a_check, load_rules  # noqa: E402
 from engines.forge.density import DEFAULT as DEFAULT_DENSITY, FILL, STORY, WRITE, normalize as _density  # noqa: E402
-from engines.forge.render import _PERIOD, ARCHETYPES, firm_mode, render  # noqa: E402
+from engines.forge import chart_math as CM  # noqa: E402
+from engines.forge.render import ARCHETYPES, firm_mode, render  # noqa: E402
 from engines.forge.common import numbers as _numbers  # noqa: E402
 from engines.forge.validate_pptx import validate  # noqa: E402
 from engines.forge import fit as FT  # noqa: E402
@@ -1415,7 +1416,7 @@ def fill_checks(slides, density: str = "read", facts=None) -> dict[int, list[str
             if (isinstance(ch, dict) and ch.get("kind") == "column" and 2 <= len(ch.get("categories") or []) <= 4
                     and len(ch.get("series") or []) == 1 and not ch.get("delta") and ch.get("target") is None
                     and not (len(ch.get("categories") or []) >= 3
-                             and all(_PERIOD.match(str(x)) for x in ch.get("categories") or []))):
+                             and CM.all_periods(ch.get("categories")))):
                 msgs.append("a short column chart must show its point on the chart: add \"delta\" {from, to} so the "
                             "multiple or gap is drawn as an arrow, or \"target\" for the goal line, and "
                             "\"descriptors\" saying what each category is")
@@ -1423,7 +1424,7 @@ def fill_checks(slides, density: str = "read", facts=None) -> dict[int, list[str
         thin = [ch for ch in charts if isinstance(ch, dict) and ch.get("kind") in ("bar", "column")
                 and len(ch.get("categories") or []) == 3 and len(ch.get("series") or []) == 1
                 and not ch.get("delta") and ch.get("target") is None
-                and not all(_PERIOD.match(str(x)) for x in ch.get("categories") or [])]   # a trend gets its CAGR
+                and not CM.all_periods(ch.get("categories"))]   # a trend gets its CAGR
         if thin and density != "present":
             msgs.append("a chart of three bars is thin evidence: plot every comparable value the facts hold (each "
                         "year, peer, segment or site, or a second series such as the target or the benchmark), or "
@@ -1431,7 +1432,7 @@ def fill_checks(slides, density: str = "read", facts=None) -> dict[int, list[str
         for ch in charts:                                  # a bar of 0 among others plots nothing: a "held flat"
             if (isinstance(ch, dict) and ch.get("kind") in ("bar", "column") and len(ch.get("series") or []) == 1
                     and len(ch.get("categories") or []) >= 3
-                    and not all(_PERIOD.match(str(x)) for x in ch.get("categories") or [])):
+                    and not CM.all_periods(ch.get("categories"))):
                 vals = [v for v in (ch["series"][0] or {}).get("values") or [] if isinstance(v, (int, float))]
                 if 0 in vals and any(v for v in vals):
                     msgs.append("a bar of 0 is not evidence (it reads as a missing bar): drop that category from the "
@@ -1884,14 +1885,13 @@ def restated_figures(slides, most: int = 2) -> dict[int, list[str]]:
                         co = v.get("callout")
                         if isinstance(co, dict):
                             walk(co.get("text"), "the chart callout")
-                        cats = [str(x) for x in v.get("categories") or []]
                         ser = [se for se in v.get("series") or [] if isinstance(se, dict)]
                         vals = (ser[0].get("values") or []) if ser else []
-                        periods = len(cats) >= 3 and all(re.match(r"^(?:FY|CY)?\s?'?\d{2,4}[A-Z]?$", c) for c in cats)
-                        if v.get("cagr") is not False and periods and len(ser) == 1 and len(vals) > 1 and v.get("kind", "column") in (
-                                "column", "line") and all(isinstance(x, (int, float)) and x > 0 for x in (vals[0], vals[-1])):
-                            g = (vals[-1] / vals[0]) ** (1 / (len(vals) - 1)) - 1
-                            texts.append(("the CAGR arrow", f"{g * 100:.1f}%"))
+                        if v.get("cagr") is not False and len(ser) == 1 and v.get("kind", "column") == "column":
+                            from .chartforms import wanted_growth      # the rate the arrow will really show
+                            rate = wanted_growth(dict(v), [str(x) for x in v.get("categories") or []], vals, v.get("unit"))
+                            if rate:
+                                texts.append(("the CAGR arrow", rate))
                         continue
                     walk(v, "the title" if k == "title" and where == "slide" else where if where != "slide" else k)
         walk(s, "slide")

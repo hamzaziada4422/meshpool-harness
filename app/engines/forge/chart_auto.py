@@ -2,15 +2,18 @@
 
 `auto_annotate(chart, slide)` returns the chart with the annotation its message needs, decided by rules (no model
 call), so a deck gets the growth arrow, the difference arrow, the average line, the highlight and the group bracket
-without the writer having to ask for each one. It never overrides a key the writer set (even `false`), never invents
-a number (every figure is computed from the chart's own values by the chart drawer) and leaves a chart alone when the
-data does not show the message (`"auto": false` turns it off for one chart).
+without the writer having to ask for each one. It never overrides a key the writer set (even `false`) and leaves a
+chart alone when the data does not show the message (`"auto": false` turns it off for one chart).
 
-    growth over time (3+ periods, several series)     -> CAGR arrow on the lead series
-    two bars or two periods compared in the takeaway  -> difference arrow between them
-    one subject against peers (a bar is highlighted)  -> average or median line of the others, the highlight
-    a few neighbouring bars that "together" matter    -> sum bracket over them
-    a bridge                                          -> its largest step highlighted
+A mark is drawn only when it proves what the slide says. One sentence has to make the point: the title or the
+takeaway compares two bars, adds up a run of bars, or states the average. A figure that sentence gives has to be the
+figure the mark shows; when the chart does not give it, there is no mark. At most one such mark per chart.
+
+    growth over time, one series named in the title    -> CAGR arrow on that series, with its name
+    two bars compared in one sentence                  -> difference arrow between them
+    an average, a benchmark or a target the slide states   -> a line at that figure
+    neighbouring bars the sentence adds up             -> sum bracket over them
+    a bridge                                           -> the step the title names, else its largest step, highlighted
 
 `chart_catalogue()` lists every chart kind with the data shape it needs and the annotations it supports, for the
 chart selector (vizgraph) to read.
@@ -18,86 +21,40 @@ chart selector (vizgraph) to read.
 from __future__ import annotations
 
 import re
-from statistics import mean, median
 
-PERIOD = re.compile(r"(?i)^\s*(?:(?:19|20)\d{2}[aefpb]?|fy\s?\d{2,4}[aefpb]?|q[1-4]|h[12])\b")
-COMPARE = re.compile(r"(?i)\b(vs\.?|versus|than|gap|premium|discount|above|below|higher|lower|more|less|ahead|behind|"
-                     r"outpac\w*|exceed\w*|double\w*|triple\w*|times|widen\w*|narrow\w*|beat\w*|lag\w*|trail\w*)\b")
-GROUP = re.compile(r"(?i)\b(together|combined|account(?:s|ed)? for|top \d|top (?:two|three|four|five)|make[s]? up|"
-                   r"represent\w*|largest \w+ (?:units|segments|regions|customers)|total of)\b")
-REFERENCE = re.compile(r"(?i)\b(average|mean|median|peers?|benchmark|industry|sector|typical|norm)\b")
-NOT_PERCENT = ("%", "x", "pp")
+from . import chart_math as CM
+from . import chart_words as CW
 
 
 def _num(v):
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
-def _said(chart: dict, slide: dict | None) -> str:
-    s = slide or {}
-
-    def txt(v):
-        if isinstance(v, dict):
-            return str(v.get("text") or "")
-        return str(v or "")
-    parts = [txt(s.get("title")), txt(s.get("takeaway")), txt(s.get("subtitle"))]
-    parts += [txt(b) for b in (s.get("bullets") or [])[:3]]
-    return re.sub(r"\*\*", "", " ".join(parts))
-
-
-def _mentioned(cats: list[str], said: str) -> list[int]:
-    low = said.lower()
-    out = []
-    for j, cv in enumerate(cats):
-        name = str(cv).strip().lower()
-        if len(name) >= 2 and re.search(r"(?<![\w])" + re.escape(name) + r"(?![\w])", low):
-            out.append(j)
-    return out
-
-
-def _fmt(v: float, dec: int, unit: str) -> str:
-    suffix = {"%": "%", "x": "x", "pp": " pp"}.get(unit.strip().lower(), "")
-    return f"{v:,.{dec}f}{suffix}"
-
-
-def _dec(chart: dict, vals: list[float]) -> int:
-    d = chart.get("decimals")
-    if isinstance(d, int):
-        return d
-    return 0 if all(abs(v - round(v)) < 1e-9 for v in vals) else 1
-
-
 def _same_precision(chart: dict, slide: dict | None) -> dict:
-    """A CAGR arrow shows the growth rate at the precision the slide's own text uses ("16.6%" in a bullet: "+16.6% p.a.")."""
+    """A CAGR arrow shows the growth rate the way the slide's own text writes it ("16.6%" in a bullet: "+16.6% p.a."),
+    when that figure is what the bars give."""
     cg = chart.get("cagr")
     if not isinstance(cg, dict) or isinstance(cg.get("decimals"), int) or cg.get("label"):
         return chart
     cats = [str(v) for v in chart.get("categories") or []]
     series = [se for se in chart.get("series") or [] if isinstance(se, dict)]
     try:
-        from .chartforms import _years
         j0 = cats.index(str(cg.get("from", cats[0])))
         j1 = cats.index(str(cg.get("to", cats[-1])))
         pick = cg.get("series")
         se = next((x for i, x in enumerate(series) if x.get("name") == pick or i == pick), series[0])
         a, b = _num(se["values"][j0]), _num(se["values"][j1])
-        g = ((b / a) ** (1 / _years(cats, j0, j1)) - 1) * 100
+        g = CM.growth(cats, a, b, j0, j1)
     except Exception:  # noqa: BLE001 - the renderer's own default stands
         return chart
-    dec = 1
-    for tok in re.findall(r"(\d+(?:\.(\d+))?)\s*%", _said(chart, slide) + " " + " ".join(
-            str(b.get("text") if isinstance(b, dict) else b) for b in (slide or {}).get("bullets") or [])):
-        if abs(float(tok[0]) - abs(g)) < (0.15 if tok[1] else 0.51):
-            dec = len(tok[1])
-            if tok[1] and abs(float(tok[0]) - abs(g)) < 0.15:         # the slide's own figure is the one to show
-                style = str(cg.get("style") or "elbow").lower()
-                sign = "+" if g >= 0 else "\u2212"
-                lab = f"{sign}{tok[0]}% p.a." if style in ("arrow", "straight", "diagonal") else f"CAGR {sign}{tok[0]}%"
-                return dict(chart, cagr=dict(cg, decimals=dec, label=lab))
-            break
-    else:
-        return chart                                          # no figure of the slide to match: the renderer's default stands
-    return dict(chart, cagr=dict(cg, decimals=dec))
+    if g is None or not g.per:
+        return chart
+    vdec = CM.decimals_of([a, b])
+    for m in re.finditer(r"(\d+(?:\.(\d+))?)\s*%", " ".join(t for _, t in CW.sentences(slide))):
+        dec = len(m.group(2) or "")
+        if abs(float(m.group(1)) - abs(g.pct)) <= (0.15 if dec else 0.5) and CM.rate_holds(m.group(0), cats, a, b, j0, j1, vdec):
+            return dict(chart, cagr=dict(cg, decimals=dec, stated=m.group(1)))
+    return chart                                          # no figure of the slide to match: the renderer's default stands
 
 
 def auto_annotate(chart: dict, slide: dict | None = None) -> dict:
@@ -107,9 +64,10 @@ def auto_annotate(chart: dict, slide: dict | None = None) -> dict:
     return _same_precision(_auto_annotate(chart, slide), slide)
 
 
+COMPARING = ("delta", "deltas", "brackets", "level_delta", "value_line", "target")    # one of these per chart
+
+
 def _auto_annotate(chart: dict, slide: dict | None = None) -> dict:
-    if not isinstance(chart, dict) or chart.get("auto") is False:
-        return chart
     kind = chart.get("kind") or "column"
     cats = [str(v) for v in chart.get("categories") or []]
     series = [se for se in chart.get("series") or [] if isinstance(se, dict)]
@@ -117,70 +75,65 @@ def _auto_annotate(chart: dict, slide: dict | None = None) -> dict:
         return chart
     ns, k = len(series), len(cats)
     vals = [[_num(v) for v in se.get("values") or []] for se in series]
-    if any(len(v) != k for v in vals):
-        return chart
-    flat = [v for row in vals for v in row if v is not None]
-    if not flat:
+    if any(len(v) != k for v in vals) or all(v is None for row in vals for v in row):
         return chart
     out = dict(chart)
-    said = _said(chart, slide)
+    said = CW.sentences(slide)
+    head = [t for where, t in said if where == "title"], [t for where, t in said if where == "takeaway"]
     unit = str(chart.get("unit") or "")
-    periods = k >= 3 and all(PERIOD.match(cv) for cv in cats)
-    added = 0
+    periods = CM.all_periods(cats)
 
-    def have(*keys):
-        return any(key in chart for key in keys)
-    # 1. a bridge: its biggest step stands out
+    def named(texts):
+        return sorted({j for t in texts for _, _, j in CW.names_in(t, cats)})
+    # 1. a bridge: the step the title is about stands out, else its biggest (a subtotal is no step)
     if kind == "waterfall":
-        if not have("highlight_categories") and ns == 1 and k >= 4:
-            steps = [(abs(v), j) for j, v in enumerate(vals[0]) if v is not None and 0 < j < k - 1]
-            if steps:
-                out["highlight_categories"] = [cats[max(steps)[1]]]
+        if "highlight_categories" not in chart and ns == 1 and k >= 4:
+            from .render import _wf_totals
+            totals, _ = _wf_totals([v or 0.0 for v in vals[0]])
+            steps = [j for j, v in enumerate(vals[0]) if v and j not in totals]
+            about = next((hit for hit in ([j for j in named(t) if j in steps] for t in head) if 1 <= len(hit) <= 2), None)
+            if about or steps:
+                out["highlight_categories"] = [cats[j] for j in about or [max(steps, key=lambda j: abs(vals[0][j]))]]
         return out
-    # 2. the categories the takeaway names are the ones to look at
-    named = _mentioned(cats, said)
-    hl = chart.get("highlight_categories")
-    if not have("highlight_categories") and 1 <= len(named) <= 2 and k >= 3 and ns == 1 and not periods:
-        out["highlight_categories"] = [cats[j] for j in named]
-        hl = out["highlight_categories"]
-    # 3. growth over time: the CAGR arrow (single-series columns already get theirs from the renderer)
-    if (not have("cagr") and periods and k <= 10 and kind in ("column", "line") and ns >= 2
-            and unit.strip().lower() not in NOT_PERCENT):
-        lead = next((i for i, row in enumerate(vals) if row[0] and row[-1] and row[0] > 0 and row[-1] > 0), None)
-        if lead is not None:
-            g = (vals[lead][-1] / vals[lead][0]) ** (1 / max(1, k - 1)) - 1
-            if abs(g) >= 0.01:
-                out["cagr"] = {"from": cats[0], "to": cats[-1], "series": series[lead].get("name") or lead, "style": "arrow"}
-                added += 1
-    # 4. two things compared in the words: a difference arrow
-    if kind in ("column", "bar") and ns == 1 and not have("delta", "deltas") and COMPARE.search(said) and not (
+    # 2. the bars the title (else the takeaway) names are the ones to look at; over time, the turn the title names
+    if "highlight_categories" not in chart and k >= 3 and ns == 1:
+        hit = next((h for h in (named(t) for t in head) if h), [])
+        if periods:
+            row = vals[0]
+            hit = [j for j in named(head[0]) if 0 < j < k - 1 and None not in row and row[j] in (max(row), min(row))][:1]
+        if 1 <= len(hit) <= 2:
+            out["highlight_categories"] = [cats[j] for j in hit]
+    # 3. growth over time: the arrow of the series the title is about, which it names (single-series columns and
+    #    stacks get theirs from the renderer)
+    if "cagr" not in chart and periods and 3 <= k <= 10 and kind in ("column", "line") and ns >= 2:
+        lead = next((h[0][2] for h in (CW.names_in(t, [str(se.get("name") or "") for se in series])
+                                       for t in head[0] + head[1]) if h), None)
+        # over a line chart the arrow lands on the top line: it is drawn for that line only
+        top = lead is not None and all(vals[lead][j] is not None and vals[lead][j] >= max(
+            row[j] if row[j] is not None else 0 for row in vals) for j in (0, -1))
+        if lead is not None and (kind == "column" or top) and CM.auto_growth(cats, vals[lead], unit):
+            out["cagr"] = {"from": cats[0], "to": cats[-1], "series": series[lead].get("name") or lead, "style": "arrow"}
+    # 4. one mark that proves the comparison the slide makes
+    if ns != 1 or kind not in ("column", "bar") or any(chart.get(key) for key in COMPARING) or None in vals[0] or (
             periods and k > 2):
-        row = vals[0]
-        pair = None
-        if k == 2 and all(v is not None for v in row) and row[0]:
-            pair = (0, 1)                                  # two bars, compared in the words
-        elif k >= 3 and len(named) == 2 and not periods and all(row[j] is not None for j in named):
-            pair = tuple(named)                            # two of the bars are named in the same breath
-        if pair and row[pair[0]] and row[pair[1]] is not None and row[pair[0]] != row[pair[1]]:
-            out["delta"] = {"from": cats[pair[0]], "to": cats[pair[1]]}
-            added += 1
-    # 5. one subject against the others: the average (or median) of the others as a line
-    if (kind in ("column", "bar") and ns == 1 and k >= 4 and not periods and hl and len(hl) <= 2
-            and not have("value_line", "target") and REFERENCE.search(said)):
-        rest = [vals[0][j] for j in range(k) if cats[j] not in hl and vals[0][j] is not None]
-        if len(rest) >= 3:
-            use_median = bool(re.search(r"(?i)\bmedian\b", said))
-            ref = median(rest) if use_median else mean(rest)
-            dec = _dec(chart, flat)
-            out["value_line"] = {"value": round(ref, 6), "label": f"{'Median' if use_median else 'Average'} "
-                                 f"{_fmt(ref, dec, unit)}"}
-            added += 1
-    # 6. a few neighbouring bars that matter together: a sum bracket
-    if (kind in ("column", "bar") and ns == 1 and 4 <= k <= 10 and not periods and not have("brackets")
-            and unit.strip().lower() not in NOT_PERCENT and GROUP.search(said) and all(v is not None and v > 0 for v in vals[0])):
-        if 2 <= len(named) <= 4 and named == list(range(named[0], named[0] + len(named))) and len(named) < k:
-            out["brackets"] = [{"from": cats[named[0]], "to": cats[named[-1]]}]
-            added += 1
+        return out
+    subject = bool(out.get("highlight_categories"))
+    for source, text in said:
+        first = source == "title"
+        if source in ("title", "takeaway"):
+            d = None if "delta" in chart or "deltas" in chart else CW.compared(text, cats, vals[0], unit, first)
+            if d:
+                out["delta"] = d
+                break
+            run = None if "brackets" in chart else CW.added_up(text, cats, vals[0], unit, first)
+            if run:
+                out["brackets"] = [{"from": cats[run[0]], "to": cats[run[1]]}]
+                break
+        if k >= 3 and (first or subject) and "value_line" not in chart and "target" not in chart:
+            line = CW.reference(text, cats, vals[0], unit)
+            if line:
+                out["value_line"] = line
+                break
     return out
 
 

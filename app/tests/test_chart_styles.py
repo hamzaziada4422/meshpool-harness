@@ -214,7 +214,7 @@ def test_auto_annotations_also_land_on_top(tmp_path):
     from engines.forge import chart_auto as CA
     c = CA.auto_annotate({"kind": "column", "unit": "x", "categories": ["Falcon", "Alpha", "Beta", "Gamma", "Delta"],
                           "series": [{"name": "Multiple", "values": [12.0, 9.0, 10.0, 11.0, 10.0]}]},
-                         {"title": "Falcon trades above the peer average", "takeaway": "Falcon is above the average"})
+                         {"title": "Falcon trades above the peer average of 10.6x"})
     _, prs, _ = _render([_slide(c)], tmp_path)
     shapes = list(prs.slides[0].shapes)
     fi = next(i for i, s in enumerate(shapes) if getattr(s, "has_chart", False) and s.has_chart)

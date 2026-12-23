@@ -64,8 +64,8 @@ def test_every_mark_the_engine_adds_is_called_for_by_the_slide(deck, tmp_path_fa
 def test_the_check_looks_at_real_marks(tmp_path_factory):
     """Guards the two tests above against passing on nothing."""
     slides, pages = fixture_deck(FIX / "deck_library_briefs" / "19_procurement", tmp_path_factory)
-    texts = {sh.name: sh.text_frame.text for sl in pages for sh in sl.shapes if T.FIGURE.match(sh.name or "")}
-    assert texts.get("ov_BracketLabel") == "760"               # the takeaway: "The top two categories hold $760M"
+    sums = [sh.text_frame.text for sl in pages for sh in sl.shapes if sh.name == "ov_BracketLabel"]
+    assert sums == ["760", "36"]       # the takeaways: "The top two categories hold $760M", "... give $36M"
 
 
 # ------------------------------------------------------------------------------------------------ one slide per fault

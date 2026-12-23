@@ -34,6 +34,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
 from .common import numbers as number_tokens, open_pptx, positive_axis_ids, replace_file
+from . import chart_math as CM
 from . import client_frame as CLF
 from .density import condense
 from .shape import settle_in_place
@@ -3093,14 +3094,13 @@ def _point_label(series, j, pos, fmt, size):
             d.find(f"{{{ns}}}dLblPos").addprevious(nf)
 
 
-_PERIOD = re.compile(r"(?i)^\s*(?:(?:19|20)\d{2}[aefpb]?|fy\s?\d{2,4}[aefpb]?|q[1-4]|h[12])\b")
-_TARGET_CAT = re.compile(r"(?i)\b(target|goal)\b")      # a budget or a plan is a figure, drawn solid (a dashed
+_TARGET_CAT = re.compile(r"(?i)\b(target|goal|(?:ال)?مستهدف|(?:ال)?هدف)\b")      # a budget or a plan is a figure, drawn solid (a dashed
 # three-year budget beside spend to date read as a confusing hollow bar: blind review, two rounds)
 PLOT_FR = (0.02, 0.03, 0.96, 0.85)                       # x, y, w, h of an annotated column chart's plot area
 
 
 def _delta_pair(d, cats, vals):
-    """chart "delta": {"from": category, "to": category, "label"?}: the two bars a difference arrow joins."""
+    """chart "delta": {"from": category, "to": category, "label"?, "format"?}: the two bars a difference arrow joins."""
     if not isinstance(d, dict):
         return None
     idx = lambda v: (int(v) if isinstance(v, int) and 0 <= v < len(cats)       # noqa: E731
@@ -3109,22 +3109,28 @@ def _delta_pair(d, cats, vals):
     j0, j1 = idx(d.get("from")), idx(d.get("to"))
     if j0 is None or j1 is None or j0 == j1 or not vals[j0] or vals[j0] <= 0:
         return None
-    return j0, j1, _txt(d.get("label") or "")
+    lab = _txt(d.get("label") or "")
+    if lab and not CM.change_holds(lab, vals[j0], vals[j1], CM.decimals_of(vals)):
+        lab = ""                                          # a figure the two bars do not give: worked out instead
+    return j0, j1, lab, str(d.get("format") or "").lower()
 
 
-def _delta_label(a: float, b: float, unit: str, dec) -> str:
-    """The difference the way a consultant says it: a multiple from 2x, else the change in points or units."""
-    r = b / a
-    mult = lambda q: f"{q:.0f}x" if q >= 10 else re.sub(r"\.0x$", "x", f"{q:.1f}x")   # noqa: E731
-    if r >= 2:
-        return mult(r)
-    if 0 < r <= 0.5:
-        return mult(1 / r) + " lower"
-    dv = b - a
-    sign = "+" if dv >= 0 else "\u2212"
-    if (unit or "").strip() == "%":
-        return f"{sign}{abs(dv):.{dec or 0}f} pts"
-    return sign + fmt_value(abs(dv), unit, dec)
+def _delta_label(a: float, b: float, unit: str, dec, fmt: str = "") -> str:
+    """The difference the way a consultant says it: a multiple from 2x, a fall to half or less as a percentage
+    ("2.6x lower" is not arithmetic anyone can check), else the change in points or units. `fmt` (abs, pct, multiple):
+    the way the slide's words put it."""
+    from .chartforms import delta_label
+    r, rate = b / a, (unit or "").strip() == "%"          # a change of a rate is in points, not a % of a %
+    if rate:
+        fmt = "abs"
+    elif fmt not in ("abs", "pct", "multiple"):
+        fmt = "multiple" if r >= 2 else "pct" if r <= 0.5 else "abs"
+    if fmt != "abs":
+        return delta_label(a, b, fmt, 0, "", "")
+    sign = "+" if b >= a else "\u2212"
+    if rate:
+        return CM.say("pp", f"{sign}{abs(b - a):.{dec or 0}f}")
+    return CM.tidy_unit(sign + fmt_value(abs(b - a), unit, dec))
 
 
 def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=None):
@@ -3136,14 +3142,14 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
     vals = [float(v) if isinstance(v, (int, float)) else None for v in se["values"]]
     if any(v is None for v in vals):
         return
+    from . import chartforms as CF
     k = len(vals)
     if stack:
         c = dict(c, target=None, delta=None, descriptors=None)
         tcat_none = True
     else:
         tcat_none = False
-    periods = k >= 3 and all(_PERIOD.match(cv) for cv in cats) and vals[0] > 0 and vals[-1] > 0 \
-        and c.get("cagr", True) is not False
+    grew = CF.wanted_growth(c, cats, vals, unit) if c.get("cagr", True) is not False else None
     target = c.get("target") if isinstance(c.get("target"), (int, float)) else None
     tcat = [] if tcat_none else [j for j, cv in enumerate(cats) if _TARGET_CAT.search(cv)]
     if tcat and target is not None:                       # a target bar already shows the goal: no second, dashed
@@ -3153,14 +3159,14 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
     if desc and all(_echoes(d, cats[j] if j < len(cats) else "", vals[j] if j < len(vals) else None)
                     for j, d in enumerate(desc) if d):
         desc = []                                         # "2021: $41B" under the 2021 bar says the axis twice
-    if delta and periods:
-        periods = False                                   # one arrow per chart: the asked-for difference wins
+    if delta:
+        grew = None                                       # one arrow per chart: the asked-for difference wins
     marks = {} if stack else {j: m for j, m in (getattr(ctx, "chart_marks", None) or {}).items()
                               if 0 <= j < k and vals[j] > 0}
-    if not (periods or target is not None or tcat or delta or any(desc) or marks or stack):
+    if not (grew or target is not None or tcat or delta or any(desc) or marks or stack):
         return
     top = max([c.get("_shared_max") or 0, max(vals)] + ([target] if target is not None else []))
-    M = top * (1.42 if periods else 1.3 if delta else 1.18)   # headroom: an arrow and its pill ride above the
+    M = top * (1.42 if grew else 1.3 if delta else 1.18)   # headroom: an arrow and its pill ride above the
                                                               # tallest label, clear of the chart's heading
     ch = gf.chart
     va = ch.value_axis
@@ -3241,10 +3247,8 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
                         f"ov_SeriesName{stack.index(s_) + 1}", MSO_ANCHOR.MIDDLE),
                    [{"text": str(s_.get("name", "")), "size": T["label"], "numbers": False, "color": TC.TEXT_2}],
                    ctx, n)
-    if periods:
-        n_years = k - 1
-        g = (vals[-1] / vals[0]) ** (1 / n_years) - 1
-        lab = f"CAGR {'+' if g >= 0 else ''}{g * 100:.1f}%"
+    if grew:
+        lab = grew
         ya = yv(top) - max(0.5, lift + 0.2)
         x0, x1 = cx(0), cx(k - 1)
         for i_, (a_, b_) in enumerate((((x0, yv(vals[0]) - lift), (x0, ya)), ((x0, ya), (x1, ya)),
@@ -3266,8 +3270,8 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
                     MSO_ANCHOR.MIDDLE)
         ctx.track(n, lab, prov)
     if delta:                                             # think-cell's difference arrow: from one bar's top to the
-        j0, j1, lab = delta                               # other's, the multiple or the gap in a pill on the line
-        lab = lab or _delta_label(vals[j0], vals[j1], unit, dec)
+        j0, j1, lab, how = delta                          # other's, the multiple or the gap in a pill on the line
+        lab = lab or _delta_label(vals[j0], vals[j1], unit, dec, how)
         bwid = band / (1 + (c.get("_gap") if c.get("_gap") is not None else 0.6)) / 2   # half a bar
         lo, hi = (j0, j1) if vals[j1] >= vals[j0] else (j1, j0)
         side = -1 if j1 > j0 else 1                       # corner to corner: from the first bar's far top corner to
@@ -3348,7 +3352,7 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
             ln.line.dash_style = 4
         t_dec = 0 if float(target).is_integer() else min(dec or 1, len(f"{target}".split(".")[-1]))
         lab = re.sub(r"\*\*", "", str(c.get("target_label") or "")).strip()[:40] or \
-            "Target " + fmt_value(target, unit, t_dec)     # the plan's own words for the line ("All-plant average
+            CM.say("target", fmt_value(target, unit, t_dec))     # the plan's own words for the line ("All-plant average
         # 47%"): a "Target 47%" label over an average read as a goal the report never set (Daniel, round 2)
         # the target as stated ("2%", not "2.0%": the text says
         # 2% and the figure check flagged the two precisions until the line was dropped)
@@ -3447,9 +3451,6 @@ def uncurrency(v):
     return v
 
 
-_PERIOD = re.compile(r"(?:FY)?\s*(?:19|20)\d\d\s*[A-Za-z ]{0,6}")
-
-
 def _fig(v, unit: str, decimals) -> str:
     d = decimals if isinstance(decimals, int) else (0 if float(v).is_integer() else 1)
     x = f"{abs(float(v)):,.{d}f}"
@@ -3479,7 +3480,7 @@ def _thin_charts(s: dict) -> None:
         cats = [str(x) for x in c.get("categories") or []]
         vals = (ser[0].get("values") or []) if len(ser) == 1 else []
         if len(cats) == 2 and len(vals) == 2 and all(isinstance(v, (int, float)) for v in vals) \
-                and all(_PERIOD.fullmatch(x.strip()) for x in cats) and c.get("kind") not in ("waterfall", "range") \
+                and CM.all_periods(cats) and c.get("kind") not in ("waterfall", "range") \
                 and not c.get("cagr") and abs(vals[1] - vals[0]) < 0.2 * max(abs(vals[0]), abs(vals[1]), 1e-9):
             # two near-equal bars (38bp, 36bp) say nothing; 410 to 1,260 with its growth arrow still does
             unit, dec = c.get("unit") or ser[0].get("unit") or "", c.get("decimals")
@@ -7030,14 +7031,18 @@ COVER_MID, COVER_SPAN = 3.4, 4.3    # a two-column cover: the middle of its fiel
                                      # its sections list may run to
 NUMBER_ACCENT = os.environ.get("FORGE_NUMBER_ACCENT", "0") == "1"   # legacy: every number in accent blue
 RTL_FONT = "Arial"           # the complex-script face: ships Arabic glyphs on Windows and macOS
-DIRECTIONAL = {"homePlate", "chevron", "rightArrow", "leftArrow", "notchedRightArrow", "stripedRightArrow",
-               "rightArrowCallout", "leftArrowCallout", "pentagon", "triangle", "rtTriangle", "curvedRightArrow"}
+
+
+def _reads_rtl(title) -> bool:
+    from .common import is_rtl
+    return is_rtl(re.sub(r"\*\*", "", str(title or "")))
 
 
 def apply_rtl(prs) -> int:
     """Every paragraph that is mostly Arabic reads right to left: rtl on the paragraph, right alignment (a centred
     paragraph stays centred), the Arabic language tag and a complex-script face on each run. Deterministic, after
     layout, so any model's Arabic text renders correctly. Returns the number of paragraphs changed."""
+    from . import mirror
     from .common import is_rtl
     A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
     n = 0
@@ -7051,16 +7056,9 @@ def apply_rtl(prs) -> int:
             for sh in sl.shapes:
                 if sh.left is not None and sh.width is not None:
                     sh.left = int(W - sh.left - sh.width)
-                geom = sh._element.find(f".//{A}prstGeom")
                 from .chrome import mirrored_align
                 mirrored_align(sh)
-                if geom is not None and geom.get("prst") in DIRECTIONAL:     # arrows and chevrons point the other way
-                    xfrm = sh._element.find(f".//{A}xfrm")
-                    if xfrm is not None:
-                        if xfrm.get("flipH") == "1":
-                            del xfrm.attrib["flipH"]
-                        else:
-                            xfrm.set("flipH", "1")
+                mirror.turn(sh)                            # arrows point the other way, a chart runs the other way
             mark = sl.shapes[0] if len(sl.shapes) else None
             if mark is not None:
                 mark.name = "rtl:mirrored " + (mark.name or "")
@@ -7751,6 +7749,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         chart_ = s.get("chart") if isinstance(s.get("chart"), dict) else {}
         ctx.slide_prov = chart_.get("prov") or s.get("title_prov") or src_.get("prov")   # what derived figures
                                                                                           # drawn on the slide cite
+        CM.ARABIC.set(_reads_rtl(s.get("title")))
         ctx.slide_words = _words_of({k: v for k, v in s.items() if k not in ("chart", "notes")})
         global BODY_B
         body_b0 = BODY_B

@@ -37,12 +37,12 @@ def test_explicit_keys_are_never_overridden_and_auto_false_opts_out():
     assert "cagr" not in CA.auto_annotate(c2, {})
 
 
-def test_named_category_is_highlighted_and_average_line_drawn():
+def test_named_category_is_highlighted_and_the_stated_average_drawn():
     c = col(["Falcon", "Alpha", "Beta", "Gamma", "Delta"], [12.0, 9.0, 10.0, 11.0, 10.0], unit="x")
-    out = CA.auto_annotate(c, {"title": "Falcon trades above the peer average", "takeaway": "Falcon is above the average"})
+    out = CA.auto_annotate(c, {"title": "Falcon trades above the peer average of 10.6x"})
     assert out["highlight_categories"] == ["Falcon"]
-    assert out["value_line"]["label"].startswith("Average")
-    assert abs(out["value_line"]["value"] - 10.0) < 1e-6
+    assert out["value_line"] == {"value": 10.6, "label": "Peer average 10.6x"}      # the slide's figure and words
+    assert "value_line" not in CA.auto_annotate(c, {"title": "Falcon trades above the peer average"})   # none stated
 
 
 def test_two_bars_compared_get_a_difference_arrow():

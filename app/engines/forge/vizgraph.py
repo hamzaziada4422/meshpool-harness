@@ -1142,9 +1142,6 @@ def spec_text(x: dict) -> str:
     return " ".join(bits)
 
 
-_PERIOD_CAT = re.compile(r"^(?:(?:19|20)\d\d|FY ?\d\d|Q[1-4].*|H[12].*|\d{4}[EAF]?)$", re.I)
-
-
 def apply_to_slide(s: dict, v: dict | None = None) -> list[str]:
     """After the writer: put the planned annotations on the chart where the data allows it (a growth arrow on a
     year-by-year column chart), and note what kind it really holds. Returns what it did."""
@@ -1159,11 +1156,14 @@ def apply_to_slide(s: dict, v: dict | None = None) -> list[str]:
     c = charts[0]
     v["drawn_kind"] = c.get("kind") or "column"
     cats = [str(x) for x in c.get("categories") or []]
-    if "cagr" in (v.get("annotations") or []) and c.get("kind", "column") in ("column", "line", "stacked_column") and not c.get("cagr") \
-            and len(cats) >= 3 and all(_PERIOD_CAT.match(x.strip()) for x in cats):
-        vals = [x for se in c.get("series") or [] if isinstance(se, dict) for x in se.get("values") or []]
-        if vals and all(isinstance(x, (int, float)) and x > 0 for x in vals):
-            c["cagr"] = True
+    kind = c.get("kind") or "column"
+    if "cagr" in (v.get("annotations") or []) and kind in ("column", "line", "stacked_column") and c.get("cagr") is None:
+        from .chart_math import auto_growth
+        rows = [se.get("values") or [] for se in c.get("series") or [] if isinstance(se, dict)]
+        whole = all(len(r) == len(cats) and all(isinstance(x, (int, float)) and x > 0 for x in r) for r in rows)
+        if whole and rows and (len(rows) == 1 or kind == "stacked_column") \
+                and auto_growth(cats, [sum(col) for col in zip(*rows)], c.get("unit")):
+            c["cagr"] = True                               # a rate over real dates, to no target and across no peak
             done.append("cagr")
     return done
 

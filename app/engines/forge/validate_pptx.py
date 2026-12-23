@@ -117,15 +117,23 @@ def _rounded(raw: str, unit: str, c: float, d: float) -> bool:
     return abs(d - c) <= 0.5 * 10 ** -dec + 1e-9 and (dec > 0 or c >= 1)
 
 
-def _years(cats: list, j0: int, j1: int) -> float:
-    """Periods between two columns: the years between two year labels (2025 to 2032 is 7), else the columns between.
-    The same rule as the CAGR arrow draws with (chartforms._years)."""
-    from .chartforms import _years as _y
-    return _y(list(cats), j0, j1)
-
-
-def _periods(cats: list, n: int) -> float:
-    return _years(cats, 0, n - 1) if len(cats) == n else float(n - 1)
+def _rates(cats: list, r: list, i: int, j: int) -> set:
+    """The growth rates between two columns, in percent: the yearly one over the time their labels say (2023 to "2030
+    target" is seven years, the same reader as the arrow draws with), and the one per quarter or month. The columns
+    are counted only when no label carries a date."""
+    from . import chart_math as CM
+    if not (r[i] > 0 and r[j] > 0):
+        return set()
+    if len(cats) != len(r) or not any(CM.read(c) for c in cats):
+        return {((r[j] / r[i]) ** (1 / (j - i)) - 1) * 100}
+    g, yrs, out = CM.growth(cats, r[i], r[j], i, j), CM.years_between(cats, i, j), set()
+    if g is not None:
+        out.add(g.pct)
+    if yrs:
+        out.add(((r[j] / r[i]) ** (1 / yrs) - 1) * 100)
+        unit = CM.read(cats[i]).unit
+        out.add(((r[j] / r[i]) ** (CM.SPAN[unit] / yrs) - 1) * 100)
+    return out
 
 
 def _chart_derived(c: dict) -> set:
@@ -155,9 +163,9 @@ def _chart_derived(c: dict) -> set:
             for j in range(i, len(r)):
                 run += r[j]
                 out.add(run)
-                if j > i and r[i] > 0 and r[j] > 0:
-                    g = (r[j] / r[i]) ** (1 / _years(cats, i, j)) - 1
-                    out.update({g, g * 100})
+                if j > i:
+                    for g in _rates(cats, r, i, j):
+                        out.update({g / 100, g})
     return out
 
 
@@ -182,9 +190,8 @@ def _chart_holds(charts: list, allow_derived: bool, ignore=None) -> tuple[set, s
                 if tot and len(sv) >= 3:
                     derived.update({v / tot * 100 for v in sv} | {v / tot for v in sv})
                 if len(sv) >= 2 and sv[0] > 0 and sv[-1] > 0:
-                    k = _periods(c.get("categories") or [], len(sv))   # years when the columns are
-                    cagr = (sv[-1] / sv[0]) ** (1 / k) - 1
-                    derived.update({cagr, cagr * 100})
+                    for g in _rates(c.get("categories") or [], sv, 0, len(sv) - 1):
+                        derived.update({g / 100, g})
             derived |= _chart_derived(c)       # stack totals, shares, CAGRs and sums over any run
     for c in charts:                           # a figure that names a category ("7.5x" exit multiple) is on
         for cat in c.get("categories") or []:  # the chart: its axis says it
