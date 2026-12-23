@@ -12,7 +12,7 @@ function cgPic(kind, label) {
     button: line(16, 34, 70) + line(16, 46, 108) + `<rect class="h" x="16" y="60" width="${w}" height="24" rx="6"/>` + t(16 + w / 2, 76, label, 'class="on" text-anchor="middle"'),
     field: t(16, 42, label) + `<rect class="f" x="16" y="50" width="144" height="26" rx="6"/>` + line(26, 60, 86) + `<rect class="c" x="117" y="56" width="1.5" height="14"/>`,
     switch: t(16, 52, clip(label, 19)) + line(16, 62, 84) + `<rect class="h" x="132" y="42" width="28" height="16" rx="8"/><circle class="k" cx="152" cy="50" r="6"/>`,
-    keys: [["Client ID", 34], ["Client secret", 62]].map(([n, y]) => t(16, y + 4, n) + `<rect class="f" x="16" y="${y + 8}" width="144" height="14" rx="4"/>` + [0, 1, 2, 3, 4, 5, 6].map(i => `<circle class="d" cx="${26 + i * 8}" cy="${y + 15}" r="1.8"/>`).join("") + `<rect class="p" x="142" y="${y + 11}" width="7" height="7" rx="1.5"/><rect class="p" x="145" y="${y + 13}" width="7" height="7" rx="1.5"/>`).join("").replaceAll("Client ID", "ID").replaceAll("Client secret", "Secret"),
+    keys: [["ID", 30], ["Secret", 64]].map(([n, y]) => t(16, y + 4, n) + `<rect class="f" x="16" y="${y + 8}" width="144" height="14" rx="4"/>` + [0, 1, 2, 3, 4, 5, 6].map(i => `<circle class="d" cx="${26 + i * 8}" cy="${y + 15}" r="1.8"/>`).join("") + `<rect class="p" x="142" y="${y + 11}" width="7" height="7" rx="1.5"/><rect class="p" x="145" y="${y + 13}" width="7" height="7" rx="1.5"/>`).join(""),
   }[kind];
   return `<svg class="cgpic" viewBox="0 0 176 96" width="176" height="96" direction="ltr" aria-hidden="true"><rect class="w" x=".5" y=".5" width="175" height="95" rx="8"/><path class="b" d="M.5 20.5h175"/>${[10, 18, 26].map(x => `<circle class="d" cx="${x}" cy="10.5" r="2"/>`).join("")}${body}</svg>`;
 }
@@ -21,7 +21,7 @@ const cgAsks = c => !c.connected && (c.auth === "site" || (c.needs_client && !c.
 
 function cgButton(c) {
   const open = S.cgOpen === c.id;
-  return `<button class="btn primary" data-setup="${esc(c.id)}" aria-expanded="${open}" aria-controls="cg-${esc(c.id)}">${T(open ? "cg.hide" : "cg.setup")}</button>`;
+  return `<button class="btn${open ? "" : " primary"}" data-main data-setup="${esc(c.id)}" aria-expanded="${open}" aria-controls="cg-${esc(c.id)}">${T(open ? "cg.hide" : "cg.setup")}</button>`;
 }
 
 function cgPanel(c) {
@@ -52,7 +52,7 @@ function cgBind(b, h) {
     $$("form.cguide", b).forEach(f => f.hidden = f.dataset.cg !== S.cgOpen);
     $$("[data-setup]", b).forEach(x => {
       const o = x.dataset.setup === S.cgOpen; x.setAttribute("aria-expanded", o);
-      if (x.classList.contains("primary")) x.textContent = T(o ? "cg.hide" : "cg.setup");
+      if ("main" in x.dataset) { x.textContent = T(o ? "cg.hide" : "cg.setup"); x.classList.toggle("primary", !o); }
     });
   };
   $$("[data-setup]", b).forEach(x => x.onclick = () => show(x.dataset.setup, S.cgOpen !== x.dataset.setup));

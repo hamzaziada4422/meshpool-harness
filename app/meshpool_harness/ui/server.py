@@ -1003,7 +1003,7 @@ class Handler(BaseHTTPRequestHandler):
                 cid = CN.LAST_FINISHED[0]
                 r = CN.check(cid) if cid else {"ok": True, "tools": []}
                 if r["ok"]:
-                    msg = f"{name} is connected ({len(r['tools'])} tools). You can close this tab and go back to meshpool."
+                    msg = f"{name} is connected ({len(r['tools'])} tool{'' if len(r['tools']) == 1 else 's'}). You can close this tab and go back to meshpool."
                 else:
                     msg, ok = f"{name} signed in, but the connection test failed: {r['error']}", False
             except Exception as e:  # noqa: BLE001
