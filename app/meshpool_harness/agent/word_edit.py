@@ -493,11 +493,12 @@ def _places(doc, o: dict) -> list[Place]:
         else:
             groups.append([p])
     one, more, exact = [], [], []
+    case = not o.get("_any_case")
     marked = find.strip()[:1] in _QUOTES and find.strip()[-1:] in _QUOTES       # the quote marks themselves are meant
     for g in groups:
         texts = [text_of(p._p) for p in g]
         joined = "\n".join(texts)
-        hits, trimmed = TM.locate(joined, find)
+        hits, trimmed = TM.locate(joined, find, case=case)
         starts = [0]
         for t in texts:
             starts.append(starts[-1] + len(t) + 1)
@@ -509,6 +510,11 @@ def _places(doc, o: dict) -> list[Place]:
             if marked and joined[a:b] == find:
                 exact.append(pl)
     got = exact or one or more
+    if not got and case and len(find.strip()) >= 4:              # "the fee" for "The fee"
+        try:
+            return _places(doc, {**o, "_any_case": True})
+        except Miss:
+            pass
     if not got:
         near = TM.nearest([text_of(p._p) for p in pars if text_of(p._p).strip()], find)
         cells = " It has `|` marks: a table's cells are changed with set_table_cell." if "|" in find else ""
@@ -966,7 +972,9 @@ def _replace_text(doc, o) -> tuple[str, str]:
         note += "; every place was changed: " + "; ".join(repr(_short(p.line, 45)) for p in all_[:6]) + \
             (f" and {len(all_) - 6} more" if len(all_) > 6 else "") + ". Use occurrence, table or section for one of them"
     was = all_[0].says()
+    find, given = str(o.get("find")), new
     for pl in reversed(all_):
+        new = TM.recase(find, given, pl.says())
         _swap_lines(doc, pl, new)
     said = _was_now(was, new) + (f" ({len(all_)} places)" if len(all_) > 1 else "")
     return f"replace_text {str(o.get('find'))[:30]!r}: {len(all_)} place(s){note}", said
@@ -1066,11 +1074,13 @@ def _track(doc, o, tracked) -> tuple[str, str]:
         places = [places[_pick(n, len(places), "place")]]
     elif op == "tracked_insert_after":
         places = places[:1]
-    was, done = places[0].says(), 0
+    was, done, given = places[0].says(), 0, new
     for pl in reversed(places):
         if len(pl.pars) > 1:
             continue
         p, text = pl.pars[0], text_of(pl.pars[0]._p)
+        if op == "tracked_replace":
+            new = TM.recase(str(o.get("find")), given, pl.says())
         cuts = [(pl.a, pl.b, new)]
         if op == "tracked_replace" and len(text[pl.a:pl.b].split()) >= 6:       # a long passage sent back: its changes only
             cuts = [(pl.a + a, pl.a + b, s) for a, b, s in TM.pieces(text[pl.a:pl.b], TM.spans(new)[0])]

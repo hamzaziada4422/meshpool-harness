@@ -176,7 +176,7 @@ def _streams(path, writer) -> list[list[_Stream]]:
         f.close()
 
 
-def _find(st: _Stream, find: str) -> list[tuple[int, int]]:
+def _find(st: _Stream, find: str, case: bool = True) -> list[tuple[int, int]]:
     """(first glyph, end glyph) of every place that reads as `find`. A PDF often has no spaces, only gaps, so spaces
     are left out on both sides."""
     hay, at = [], []
@@ -188,6 +188,8 @@ def _find(st: _Stream, find: str) -> list[tuple[int, int]]:
     out = []
     for needle in dict.fromkeys(re.sub(r"\s", "", TM.canon(x)[0]) for x in (find, TM.unmark(find))):
         s = "".join(hay)
+        if not case and len(s.lower()) == len(s):
+            s, needle = s.lower(), needle.lower()
         k = s.find(needle) if needle else -1
         while k >= 0:
             out.append((at[k], at[k + len(needle) - 1] + 1))
@@ -344,7 +346,10 @@ def _replace(path, writer, o: dict) -> tuple[str, str]:
     if not any(st.glyphs for p in pages for st in p):
         raise Miss("the pages are pictures (a scan) with no text in them to change")
     only = None if o.get("page") is None else _pick(_num(o["page"], "page"), len(pages), "page")
-    hits = [(n, st, a, b) for n, sts in enumerate(pages) if only in (None, n) for st in sts for a, b in _find(st, find)]
+    hits = []
+    for case in (True, False) if len(find.strip()) >= 4 else (True,):        # "due on" for "Due on"
+        hits = hits or [(n, st, a, b) for n, sts in enumerate(pages) if only in (None, n) for st in sts
+                        for a, b in _find(st, find, case)]
     if not hits:
         lines = [x for p in writer.pages for x in (p.extract_text() or "").splitlines() if x.strip()]
         near = TM.nearest(lines, find)
@@ -358,7 +363,9 @@ def _replace(path, writer, o: dict) -> tuple[str, str]:
         whole = [whole[_pick(_num(o["occurrence"], "occurrence"), len(whole), "place")]]
     wider = 0.0
     was = _short("".join(g.ch for g in whole[0][1].glyphs[whole[0][2]:whole[0][3]]))
+    given = new
     for _n, st, a, b in reversed(whole):
+        new = TM.recase(find, given, "".join(g.ch for g in st.glyphs[a:b]))
         old = _spaced(st, a, b, find)
         cuts = [(a, b, new)]
         if old and all(len(g.ch) == 1 for g in st.glyphs[a:b]):       # only the letters that differ

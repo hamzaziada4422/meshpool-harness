@@ -1961,6 +1961,9 @@ class Workspace:
         suf = Path(path).suffix.lower()
         prose = suf in cls._PROSE
         hits, trimmed = TM.locate(text, old, wrap=prose, entities=suf in (".html", ".htm", ".xml", ".xhtml", ".svg"), marks=False)
+        if not hits and prose and len(old.strip()) >= 8:             # only the capitals differ
+            hits, trimmed = TM.locate(text, old, wrap=True, entities=suf in (".html", ".htm"), marks=False, case=False)
+            new = TM.recase(old, new, text[slice(*hits[0])]) if len(hits) == 1 else new
         if len(hits) > 1:
             at = ", ".join(str(text.count("\n", 0, a) + 1) for a, _b in hits[:10])
             raise ToolError(f"`old` text reads the same as {len(hits)} places in {path}, starting at lines {at}; include "

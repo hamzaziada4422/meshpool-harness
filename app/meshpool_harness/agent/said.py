@@ -22,13 +22,19 @@ _MOST = 3                                                    # files named in on
 
 def note(agent, short: str, c: dict, out) -> None:
     """Keep what an edit tool said it changed, by file; called after each tool call."""
+    book = agent.__dict__.setdefault("_said", {})
+    if short in ("apply_patch", "edit_file", "write_file") and re.match(r"\s*(?:ERROR|Failed)", str(out or "")):
+        asked = str((c.get("function") or {}).get("arguments") or "").replace("\\n", "\n")
+        for name in re.findall(r"\*\*\* Update File: (.+)|\"path\": *\"([^\"]+)", asked):
+            if Path("".join(name).strip()).suffix.lower() in _TEXT:
+                book.setdefault(Path("".join(name).strip()).name, [])
+        return
     if short not in ("edit_office_file", "write_cells", "add_table", "add_chart"):
         return
     try:
         args = json.loads((c.get("function") or {}).get("arguments") or "{}")
     except (ValueError, TypeError):
         return
-    book = agent.__dict__.setdefault("_said", {})
     text = str(out or "")
     asked = Path(str((args if isinstance(args, dict) else {}).get("path") or "")).name
     m, did = LINE.search(text), re.search(r"(?:Changed|Saved(?: a copy)?:?)\s+(.+?\.(?:docx|xlsx|xlsm|pdf))\b", text)
@@ -53,6 +59,11 @@ def tells(reply: str, change: str, name: str) -> bool:
     return out if _QUOTED.search(change) else len(got) >= 6 or bool(_words(change) & got)
 
 
+def _says_no(reply: str) -> bool:
+    """The reply says something was not done. The note that figures could not be checked is about something else."""
+    return any(_NOT.search(x) and not re.search(r"\bcheck", x, re.I) for x in re.split(r"(?<=[.!?\u061f])\s+|\n+", reply or ""))
+
+
 def text_change(old: str, new: str) -> str:
     """The first change between two versions of a text file, in words; "" when they read the same."""
     import difflib
@@ -74,6 +85,19 @@ def text_change(old: str, new: str) -> str:
                         f'"{_short(was, 70)}" is now "{_short(now, 70)}"')
     more = len(runs) - 2
     return "; ".join(said) + (f"; and {more} more place{'s' if more > 1 else ''}" if more > 0 and said else "")
+
+
+def _touched(agent) -> set:
+    """Names of the files the open turn changed by any means: a script may do what the edit tool could not."""
+    from meshpool_harness import checkpoints as CP
+    cp = getattr(agent, "checkpoint", None)
+    t = cp._open_turn() if cp is not None else None
+    out = set()
+    for rel, value in (cp._pre_post(t, live=True)[0].items() if t else ()):
+        p = cp.root / rel
+        if p.is_file() and (not CP._hashed(value) or CP._hash_file(p) != CP._hashed(value)):
+            out.add(p.name)
+    return out
 
 
 def _text_files(agent) -> dict:
@@ -118,10 +142,13 @@ def lines(agent, reply: str) -> str:
     changes = {n: "; ".join(dict.fromkeys(v)) for n, v in book.items()}
     if getattr(agent, "profile", "") == "work":
         for n, change in _text_files(agent).items():
-            changes.setdefault(n, change)
+            changes[n] = changes.get(n) or change
+    if "" in changes.values():
+        done = _touched(agent)
+        changes = {n: change for n, change in changes.items() if change or n not in done}
     arabic = bool(_ARABIC.search(reply or "") or _ARABIC.search(str(getattr(agent, "_asked_text", "") or "")))
     out = []
     for name, change in list(changes.items())[:_MOST]:
-        if change and not tells(reply, change, name) or not change and not _NOT.search(reply or ""):
+        if change and not tells(reply, change, name) or not change and not _says_no(reply):
             out.append(_line(name, change if len(change) <= 400 else change[:397].rstrip() + "...", arabic))
     return "\n".join(out)

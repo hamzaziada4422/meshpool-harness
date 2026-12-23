@@ -156,6 +156,23 @@ def test_copy_asked_two_messages_ago_is_about_another_change(proj):
     assert not mine.goes_in_place("Invoice template.docx", "Invoice.docx", "Fill in the invoice for Acme")
 
 
+# ---- capitals ------------------------------------------------------------------------------------------------------
+def test_other_capitals_find_the_place_and_the_files_own_stay(proj):
+    from docx import Document
+    from openpyxl import load_workbook
+    d = Document()
+    d.add_paragraph("The fee is 100 EGP per month.")
+    d.save(proj / "Offer.docx")
+    edit(proj / "Offer.docx", {"op": "replace_text", "find": "the fee is 100 egp", "replace": "the fee is 120 egp"})
+    assert [p.text for p in Document(proj / "Offer.docx").paragraphs] == ["The fee is 120 EGP per month."]
+    p = pdf(proj, "Due on 3 March 2026")
+    edit(p, {"op": "replace_text", "find": "due on 3 march", "replace": "due on 9 march"})
+    assert text(p).strip() == "Due on 9 March 2026"
+    workbook(proj)
+    msg, err = O.edit_office_file("sales.xlsx", [{"op": "set_cell", "sheet": "sales", "cell": "b3", "value": "130"}], in_place=True)
+    assert not err and load_workbook(proj / "Sales.xlsx")["Sales"]["B3"].value == 130, msg
+
+
 # ---- the line under the reply --------------------------------------------------------------------------------------
 def line(reply, change='"Regards, Sara" is now "Regards, Omar"', asked=""):
     return said.lines(NS(_said={"Proposal.docx": [change] if change else []}, _asked_text=asked, profile="code"), reply)

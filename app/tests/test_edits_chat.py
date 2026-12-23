@@ -167,7 +167,7 @@ def chat(proj, tmp_path, monkeypatch):
         def turn(self, text, calls, reply):
             self.n += 1
             todo[:] = [{"role": "assistant", "content": "", "tool_calls": [
-                {"id": f"c{self.n}{i}", "type": "function", "function": {"name": names[t], "arguments": json.dumps(args)}}]}
+                {"id": f"c{self.n}{i}", "type": "function", "function": {"name": names.get(t, t), "arguments": json.dumps(args)}}]}
                 for i, (t, args) in enumerate(calls)] + [{"role": "assistant", "content": reply}]
             del seen[:]
             self.cp.begin_turn(text, self.n, 0)
@@ -218,3 +218,19 @@ def test_the_old_wording_can_be_read_back(proj, chat):
     _, before = chat.turn("Hello", [], "Hello.")
     _, tools = chat.turn("Put back the old fee sentence", [("read_document", {"path": "Proposal.docx", "version": 2})], "One moment.")
     assert FEE in tools[len(before):], tools[len(before):][:400]
+
+
+def test_a_change_that_did_not_happen_is_not_called_done(proj, chat):
+    proposal(proj)
+    (proj / "notes.txt").write_text("Meet on Wednesday\n")
+    said, _ = chat.turn("Take the discount sentence out", [("edit_office_file", {"path": "Proposal.docx", "operations": [
+        {"op": "delete_paragraph", "find": "A 5% discount applies"}]})], "Done.")
+    assert "Proposal.docx was not changed." in said, said
+
+
+def test_a_text_file_changed_by_a_script_is_said_too(proj, chat):
+    (proj / "notes.txt").write_text("Agenda\nMeet on Wednesday\n")
+    patch = "*** Begin Patch\n*** Update File: notes.txt\n@@\n-Meet on Tuesday\n+Meet on Friday\n*** End Patch"
+    said, tools = chat.turn("Meet on Friday", [("apply_patch", {"input": patch}), ("shell", {"command": [
+        sys.executable, "-c", "p='notes.txt';s=open(p).read();open(p,'w').write(s.replace('Wednesday','Friday'))"]})], "Done.")
+    assert 'notes.txt: "Wednesday" is now "Friday".' in said and "not changed" not in said, (said, tools)

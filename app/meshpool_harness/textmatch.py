@@ -64,11 +64,17 @@ def unmark(text: str) -> str:
     return MARKS.sub(lambda m: next(g for g in m.groups()[:4] if g is not None), text)
 
 
-def locate(text: str, find: str, wrap: bool = True, entities: bool = False, marks: bool = True) -> tuple[list, bool]:
-    """([(start, end) of every place in `text` that reads as `find`], whether the space around `find` was left out)."""
+def locate(text: str, find: str, wrap: bool = True, entities: bool = False, marks: bool = True,
+           case: bool = True) -> tuple[list, bool]:
+    """([(start, end) of every place in `text` that reads as `find`], whether the space around `find` was left out).
+    `case` False: capital and small letters read the same."""
     if not find:
         return [], False
     hay, starts, ends = canon(text, wrap, entities)
+    if not case:
+        if len(hay.lower()) != len(hay):                         # a letter that changes length would shift every place
+            return [], False
+        hay, find = hay.lower(), find.lower()
 
     def hunt(needle: str) -> list:
         out, at = [], hay.find(needle) if needle else -1
@@ -89,6 +95,22 @@ def locate(text: str, find: str, wrap: bool = True, entities: bool = False, mark
         if got:
             return got, trimmed
     return [], False
+
+
+def recase(find: str, new: str, actual: str) -> str:
+    """`new` for a place that reads `actual` and was looked for as `find`: the words that stay keep the capitals the
+    place has ("the fee is 100" -> "the fee is 120" over "The fee is 100" is "The fee is 120")."""
+    import difflib
+    a, b, c = _tokens(find.strip()), _tokens(new), _tokens(actual.strip())
+    low = [canon(t)[0].lower() for t in a]
+    if len(a) != len(c) or low != [canon(t)[0].lower() for t in c] or [canon(t)[0] for t in a] == [canon(t)[0] for t in c]:
+        return new
+    out = list(b)
+    for x, y, n in difflib.SequenceMatcher(None, low, [canon(t)[0].lower() for t in b], autojunk=False).get_matching_blocks():
+        for k in range(n):
+            if a[x + k] == b[y + k]:                              # a word whose capitals the change itself sets stays as given
+                out[y + k] = c[x + k]
+    return "".join(out)
 
 
 def _tokens(s: str) -> list[str]:

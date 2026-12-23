@@ -210,6 +210,19 @@ def step(wb, ws, o: dict) -> tuple[str, str]:
 
 
 def _replace(wb, ws, o: dict) -> tuple[str, str]:
+    try:
+        return _replace_as(wb, ws, o, True)
+    except Miss:
+        if len(str(o.get("find") or "").strip()) < 4:
+            raise
+        try:
+            return _replace_as(wb, ws, o, False)                 # "stainless bottle" for "Stainless bottle"
+        except Miss:
+            pass
+        raise
+
+
+def _replace_as(wb, ws, o: dict, case: bool) -> tuple[str, str]:
     find, new = str(o.get("find") or ""), "" if o.get("replace") is None else str(o["replace"])
     if not find.strip():
         raise Miss("give `find`: the words to look for")
@@ -223,12 +236,12 @@ def _replace(wb, ws, o: dict) -> tuple[str, str]:
             if v is None or box and not (box[1] <= c.row <= box[3] and box[0] <= c.column <= box[2]):
                 continue
             if isinstance(v, str) and not v.startswith("="):
-                spans, _ = TM.locate(v, find)
+                spans, _ = TM.locate(v, find, case=case)
                 ok = [(a, b) for a, b in spans if part or not (
                     a and v[a - 1].isalnum() and v[a].isalnum() or b < len(v) and v[b - 1].isalnum() and v[b].isalnum())]
                 inside += len(spans) - len(ok)
                 for a, b in reversed(ok):
-                    v = v[:a] + new + v[b:]
+                    v = v[:a] + (new if case else TM.recase(find, new, v[a:b])) + v[b:]
                 if ok:
                     if len(ok) == 1 and v == new:
                         E.put(w, c, new)
@@ -361,7 +374,7 @@ def _add_rows(wb, ws, o: dict) -> tuple[str, str]:
 
 
 def added(ws, rows: list) -> str:
-    what = ["; ".join(show(v) for v in r if v not in (None, "")) for r in rows[:3]]
+    what = ["; ".join(show(v) for v in r if v not in (None, "") and not str(v).startswith("=")) for r in rows[:3]]
     return f"added to {ws.title}: {', then '.join(what)}" + (f" and {len(rows) - 3} more" if len(rows) > 3 else "")
 
 

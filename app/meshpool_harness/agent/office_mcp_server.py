@@ -141,6 +141,13 @@ def _same_name_in_project(p: Path) -> Path | None:
                 if q.is_file() and not any(part.startswith(".") for part in q.relative_to(root).parts[:-1])]
     except (OSError, ValueError):
         return None
+    if not hits:                                             # "prices.xlsx" for Prices.xlsx
+        try:
+            want = p.name.casefold()
+            hits = [q for pat in ("*", "*/*", "*/*/*") for q in root.glob(pat) if q.name.casefold() == want
+                    and q.is_file() and not any(part.startswith(".") for part in q.relative_to(root).parts[:-1])]
+        except (OSError, ValueError):
+            return None
     return hits[0] if len(hits) == 1 else None
 
 
