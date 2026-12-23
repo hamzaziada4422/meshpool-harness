@@ -39,7 +39,10 @@ _IRREG = {"paid": "pay", "sold": "sell", "bought": "buy", "sent": "send", "ran":
 
 def fold(text: str) -> str:
     """Lowercase, no accents or vowel marks, one form of alef, plain digits."""
-    t = unicodedata.normalize("NFKD", str(text or "").translate(_FOLD))
+    t = str(text or "")
+    if t.isascii():
+        return t.lower()
+    t = unicodedata.normalize("NFKD", t.translate(_FOLD))
     t = "".join(c for c in t if not unicodedata.combining(c)).translate(_FOLD)
     if not t.isascii():
         t = "".join(str(unicodedata.digit(c)) if c.isdigit() and not c.isascii() else c for c in t)

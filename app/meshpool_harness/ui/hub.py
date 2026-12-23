@@ -6,7 +6,6 @@ from __future__ import annotations
 import hashlib
 import mimetypes
 import platform
-import re
 import time
 from pathlib import Path
 
@@ -189,6 +188,9 @@ def _by_meaning(q: str, rows: list[dict], want: str) -> dict:
     else:
         for h in got.get("c", []):
             h["id"] = h["key"][2:]
+        if got["left"] > 20 and "c" in want:        # the first minutes after an update: older chats by their exact words, as before
+            ids, have = {r["id"] for r in rows}, {h["id"] for h in got["c"]}
+            got["c"] += [h for h in A.search(q) if h["id"] in ids and h["id"] not in have]
     return out | got
 
 
@@ -241,7 +243,7 @@ def search(q: str, tab: str = "all") -> dict:
             groups.append({"key": key, "label": label, "items": items})
 
     if not q:
-        I.later(1.0)                                # the window was opened: read what changed while the person types
+        I.later(1.0, every)                                # the window was opened: read what changed while the person types
         att = [r for r in rows if r.get("state") == "waiting" or r.get("unread")]
         att = [r for r in att if (tab == "all" or (tab == "code" and is_code_session(r)) or (tab == "sessions" and not is_code_session(r)))]
         add("attention", "Needs attention", [_thread_item(r) for r in att[:6]])
