@@ -44,6 +44,7 @@ def test_the_card_has_steps_with_pictures_and_a_link(page, cid):
 def test_the_redirect_address_is_copied_with_one_click(page):
     li = page.locator("#cnl > li[data-id='slack']")
     want = page.evaluate("() => location.origin + '/oauth/callback'")
+    li.locator("[data-setup]").click()                       # the guide opens on its card, one card at a time
     btn = li.locator("[data-copy]")
     assert btn.count() == 1, "the redirect address has to be selected by hand"
     btn.scroll_into_view_if_needed()

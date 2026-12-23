@@ -10,8 +10,10 @@ Authorization header, so one sign-in serves all of them. Standard library only. 
 connector: a pinned MCP server run on this computer, signed in with Microsoft's device code (ms365_start/ms365_poll).
 
 Everything happens between this computer and the app's own servers: Meshpool runs no server of its own and never sees
-a token. Apps that do not let other apps register themselves (Slack, HubSpot, Google and a few others) take a client ID
-the user creates in that app's developer settings, so that part also stays on the user's side.
+a token. Apps that do not let other apps register themselves (Slack, HubSpot, Google and a few others) sign in with
+meshpool's own client when the build has one, else with a client ID the user creates in that app's developer settings
+(connector_clients.py: both, and the guide on the card). Odoo and Shopify have one address per customer and are signed in
+to with a key: "site" connectors, run on this computer by site_apps.py.
 """
 from __future__ import annotations
 
@@ -33,17 +35,16 @@ from pathlib import Path
 
 from meshpool_harness import __version__ as _VERSION
 from meshpool_harness import config as C
+from meshpool_harness import connector_clients as CC
 from meshpool_harness import fsio
 
 # Every entry was checked against the live server: it answers, publishes how to sign in, and (for "oauth") lets other
 # apps register themselves, or (with "needs_client") takes the user's own client ID. testkit/connectors_live.py
 # re-checks them all. "category" groups them in the app.
-_G = ("Google needs your own sign-in client (free, two minutes): in console.cloud.google.com create a project, enable "
-      "the {api}, set up the OAuth consent screen (External, add yourself as a test user), then Credentials, Create "
-      "credentials, OAuth client ID, Desktop app. Paste its client ID and secret here.")
-_OWN = ("{name} only signs in apps it knows, so it needs your own client: create an app in {where} with the redirect "
-        "URL shown below, then paste its client ID and secret here.")
-_GOOGLE = {"auth_params": {"access_type": "offline", "prompt": "consent"}, "needs_client": True, "provider": "google"}
+# "client_key" names meshpool's own client in defaults/build.json for a service that signs in only apps it knows, and
+# "any_port" is a service that takes any port on this computer as the redirect address (a desktop client, RFC 8252).
+_GOOGLE = {"auth_params": {"access_type": "offline", "prompt": "consent"}, "needs_client": True, "client_key": "google",
+           "any_port": True}
 
 
 def _c(cid, name, url, desc, category, auth="oauth", **kw):
@@ -88,17 +89,14 @@ CATALOG = [
        "Hugging Face. No sign-in.", "Engineering", auth="none"),
     # Work and documents
     _c("google-gmail", "Gmail", "https://gmailmcp.googleapis.com/mcp/v1", "Search, read, label and draft email in "
-       "Gmail.", "Work and documents", scopes=["https://www.googleapis.com/auth/gmail.modify"],
-       client_help=_G.format(api="Gmail API"), **_GOOGLE),
+       "Gmail.", "Work and documents", scopes=["https://www.googleapis.com/auth/gmail.modify"], **_GOOGLE),
     _c("google-calendar", "Google Calendar", "https://calendarmcp.googleapis.com/mcp/v1", "Events, free time and "
        "invitations in Google Calendar.", "Work and documents", scopes=["https://www.googleapis.com/auth/calendar"],
-       client_help=_G.format(api="Google Calendar API"), **_GOOGLE),
+       **_GOOGLE),
     _c("google-drive", "Google Drive", "https://drivemcp.googleapis.com/mcp/v1", "Find, read, create and copy files "
-       "in Google Drive.", "Work and documents", scopes=["https://www.googleapis.com/auth/drive"],
-       client_help=_G.format(api="Google Drive API"), **_GOOGLE),
+       "in Google Drive.", "Work and documents", scopes=["https://www.googleapis.com/auth/drive"], **_GOOGLE),
     _c("slack", "Slack", "https://mcp.slack.com/mcp", "Search and read channels, threads and canvases, and post "
-       "messages in Slack.", "Work and documents", needs_client=True,
-       client_help=_OWN.format(name="Slack", where="api.slack.com/apps")),
+       "messages in Slack.", "Work and documents", needs_client=True, client_key="slack"),
     _c("notion", "Notion", "https://mcp.notion.com/mcp", "Search, read and write Notion pages and databases.",
        "Work and documents"),
     _c("asana", "Asana", "https://mcp.asana.com/sse", "Tasks, projects, goals and comments in Asana.",
@@ -112,8 +110,7 @@ CATALOG = [
     _c("dropbox", "Dropbox", "https://mcp.dropbox.com/mcp", "Find, read and share files in Dropbox.",
        "Work and documents"),
     _c("box", "Box", "https://mcp.box.com", "Search, read and organise files in Box.", "Work and documents",
-       needs_client=True, client_help=_OWN.format(name="Box", where="the Box developer console (Custom App, "
-                                                  "user authentication with OAuth 2.0)")),
+       needs_client=True, client_key="box"),
     _c("miro", "Miro", "https://mcp.miro.com/", "Read and create boards, sticky notes and diagrams in Miro.",
        "Work and documents"),
     _c("granola", "Granola", "https://mcp.granola.ai/mcp", "Your meeting notes and transcripts from Granola.",
@@ -125,8 +122,7 @@ CATALOG = [
     _c("tldv", "tl;dv", "https://mcp.tldv.io/mcp", "Meeting recordings, transcripts and notes from tl;dv.",
        "Work and documents"),
     _c("docusign", "Docusign", "https://mcp.docusign.com/mcp", "Agreements, envelopes and their status in Docusign.",
-       "Work and documents", needs_client=True,
-       client_help=_OWN.format(name="Docusign", where="Docusign Apps and Keys (an integration key)")),
+       "Work and documents", needs_client=True, client_key="docusign"),
     _c("zapier", "Zapier", "https://mcp.zapier.com/api/mcp/mcp", "Run the actions you set up in Zapier across "
        "thousands of apps.", "Work and documents"),
     _c("make", "Make", "https://mcp.make.com/mcp", "Run your Make scenarios as tools.", "Work and documents"),
@@ -134,8 +130,12 @@ CATALOG = [
        "Work and documents"),
     # Sales and marketing
     _c("hubspot", "HubSpot", "https://mcp.hubspot.com/", "Contacts, companies, deals, tickets and notes in your "
-       "HubSpot CRM.", "Sales and marketing", needs_client=True,
-       client_help=_OWN.format(name="HubSpot", where="HubSpot's developer portal (an MCP auth app)")),
+       "HubSpot CRM.", "Sales and marketing", needs_client=True, client_key="hubspot"),
+    # The address a published sales plugin uses; the one entry not checked against the live service yet
+    # (OWNER_ACTIONS.md, "Salesforce", says how)
+    _c("salesforce", "Salesforce", "https://api.salesforce.com/platform/mcp/v1/platform/headless-360", "Accounts, "
+       "contacts, opportunities, cases and reports in your Salesforce org.", "Sales and marketing", needs_client=True,
+       client_key="salesforce", scopes=["mcp_api", "refresh_token"]),
     _c("attio", "Attio", "https://mcp.attio.com/mcp", "People, companies, deals and notes in your Attio CRM.",
        "Sales and marketing"),
     _c("close", "Close", "https://mcp.close.com/mcp", "Leads, contacts, opportunities and activities in Close.",
@@ -150,8 +150,7 @@ CATALOG = [
     _c("intercom", "Intercom", "https://mcp.intercom.com/mcp", "Conversations, contacts and help articles in "
        "Intercom.", "Sales and marketing"),
     _c("mailchimp", "Mailchimp", "https://mcp.mailchimp.com/mcp", "Audiences, campaigns and reports in Mailchimp.",
-       "Sales and marketing", needs_client=True,
-       client_help=_OWN.format(name="Mailchimp", where="Mailchimp, Account, Extras, Registered apps")),
+       "Sales and marketing", needs_client=True, client_key="mailchimp"),
     _c("semrush", "Semrush", "https://mcp.semrush.com/v1/mcp", "Keyword, traffic and competitor research from "
        "Semrush.", "Sales and marketing"),
     _c("similarweb", "Similarweb", "https://mcp.similarweb.com/mcp", "Website traffic, engagement and market data "
@@ -171,8 +170,7 @@ CATALOG = [
     _c("square", "Square", "https://mcp.squareup.com/sse", "Payments, orders, customers and catalog in Square.",
        "Finance and data", type="sse"),
     _c("crunchbase", "Crunchbase", "https://mcp.crunchbase.com/mcp", "Companies, funding rounds and investors from "
-       "Crunchbase.", "Finance and data", needs_client=True,
-       client_help=_OWN.format(name="Crunchbase", where="your Crunchbase API settings")),
+       "Crunchbase.", "Finance and data", needs_client=True, client_key="crunchbase"),
     _c("morningstar", "Morningstar", "https://mcp.morningstar.com/mcp", "Fund, stock and market data from "
        "Morningstar.", "Finance and data"),
     _c("sp-global", "S&P Capital IQ", "https://kfinance.kensho.com/integrations/mcp", "Capital IQ financials, estimates, "
@@ -216,6 +214,8 @@ _GROUPS = {
     "otter": ("Chat and meetings", "meeting notes transcripts"),
     "tldv": ("Chat and meetings", "meeting recordings notes transcripts"),
     "hubspot": ("CRM and sales", "crm contacts deals pipeline"),
+    "salesforce": ("CRM and sales", "crm accounts contacts opportunities leads pipeline sales cloud"),
+    "odoo": ("CRM and sales", "erp crm invoices sales orders inventory accounting"),
     "attio": ("CRM and sales", "crm contacts deals"),
     "close": ("CRM and sales", "crm leads calls"),
     "apollo": ("CRM and sales", "prospecting leads enrichment contacts"),
@@ -225,6 +225,7 @@ _GROUPS = {
     "mailchimp": ("Marketing and web", "email marketing newsletters campaigns"),
     "semrush": ("Marketing and web", "seo keywords traffic"),
     "similarweb": ("Marketing and web", "traffic web analytics competitors"),
+    "shopify": ("Marketing and web", "store ecommerce orders products customers online shop"),
     "wix": ("Marketing and web", "website store cms"),
     "webflow": ("Marketing and web", "website cms"),
     "canva": ("Design and content", "design graphics presentations"),
@@ -280,11 +281,18 @@ LOCAL = [
 LOCAL.append(_c("bloomberg", "Bloomberg Terminal", "", "Prices, fundamentals, consensus estimates and peers from the "
                 "Bloomberg Terminal on this computer. The Terminal must be open and logged in.", "Finance and data",
                 auth="terminal"))
+LOCAL += [
+    _c("odoo", "Odoo", "", "Customers, sales orders, invoices, stock and any other record in your company's Odoo.",
+       "Sales and marketing", auth="site"),
+    _c("shopify", "Shopify", "", "Orders, products, customers and stock in your Shopify store.", "Sales and marketing",
+       auth="site"),
+]
 _group(CATALOG)
 _group(LOCAL)
 _LOCK = threading.Lock()
 _FLOWS: dict[str, dict] = {}            # state -> pending sign-in
 _CANCELLED: dict[str, str] = {}         # state -> connector, for sign-ins dropped by a disconnect (for a clear message)
+_FAILED: dict[str, str] = {}            # connector -> why its last sign-in did not finish, until the next one starts
 LAST_FINISHED = [""]                    # the connector whose sign-in finished last
 UA = {"User-Agent": f"Meshpool/{_VERSION}", "Accept": "application/json"}
 
@@ -503,33 +511,40 @@ def _own_client(client_id: str, client_secret: str = "") -> dict:
 
 
 def shipped_client(cid: str) -> dict | None:
-    """meshpool's own sign-in client for a provider that does not let apps register themselves (Google), set for a
-    release build in defaults/build.json (google_client_id, google_client_secret) or MESHPOOL_GOOGLE_CLIENT_ID. With it,
-    Gmail, Calendar and Drive are one click: the user creates nothing. A desktop client's secret is not a secret
-    (Google's own guidance for installed apps); PKCE protects the sign-in."""
+    """meshpool's own sign-in client for a service that does not let apps register themselves, or None while the build
+    has none (connector_clients.shared). With it that service is one click: the user creates nothing."""
+    key = get(cid).get("client_key")
+    return CC.shared(key) if key else None
+
+
+def _mine(client: dict | None) -> bool:
+    """The user's own client, not meshpool's (an older build saved meshpool's with own set as well)."""
+    return bool(client and client.get("own") and not client.get("shipped"))
+
+
+def _own_saved(store: dict, c: dict) -> dict | None:
+    """The user's own client for this connector. One client serves every service of the same provider, so the one
+    pasted for Gmail is used for Google Calendar and Google Drive too; the one pasted last wins."""
+    ids = [c["id"]] + ([x["id"] for x in CATALOG if x.get("client_key") == c["client_key"] and x["id"] != c["id"]]
+                       if c.get("client_key") else [])
+    found = [cl for cl in ((store.get(i) or {}).get("client") for i in ids) if _mine(cl)]
+    return max(found, key=lambda cl: float(cl.get("set") or 0)) if found else None
+
+
+def set_client(cid: str, client_id: str, client_secret: str = "", redirect: str = "") -> None:
+    """Use the user's own OAuth client for an app that does not let other apps register themselves. `redirect` is the
+    address they registered it with, when the page showed them one."""
     c = get(cid)
-    if c.get("provider") != "google":
-        return None
-    cid_v = (os.environ.get("MESHPOOL_GOOGLE_CLIENT_ID") or C.read().get("MESHPOOL_GOOGLE_CLIENT_ID") or "").strip()
-    sec = (os.environ.get("MESHPOOL_GOOGLE_CLIENT_SECRET") or C.read().get("MESHPOOL_GOOGLE_CLIENT_SECRET") or "").strip()
-    if not cid_v:
-        try:
-            b = json.loads((C.APP / "defaults" / "build.json").read_text(encoding="utf-8"))
-            cid_v, sec = str(b.get("google_client_id") or "").strip(), str(b.get("google_client_secret") or "").strip()
-        except (OSError, ValueError):
-            return None
-    return dict(_own_client(cid_v, sec), shipped=True) if cid_v else None
-
-
-def set_client(cid: str, client_id: str, client_secret: str = "") -> None:
-    """Use the user's own OAuth client for an app that does not let other apps register themselves."""
-    get(cid)
     if not client_id.strip():
         raise ValueError("Paste the client ID from the app's developer settings.")
+    cl = dict(_own_client(client_id, client_secret), set=time.time())
+    if CC.LOOPBACK.fullmatch(redirect or "") and not c.get("any_port"):
+        cl["redirect"] = redirect
+
     def go(store):
         e = store.get(cid) or {}
-        e["client"] = _own_client(client_id, client_secret)
-        for k in ("access_token", "refresh_token", "expired"):
+        e["client"] = cl
+        for k in ("access_token", "refresh_token", "expired", "redirect", "issuer"):
             e.pop(k, None)
         store[cid] = e
     _edit(_auth_file(), go)
@@ -634,7 +649,7 @@ class NeedsClient(ValueError):
         self.redirect = redirect
         super().__init__("This app does not let other apps register themselves. Create an OAuth app (client) in its "
                          f"developer settings with the redirect URL {redirect}, then paste its client ID (and secret, "
-                         "if it gives you one) under More options.")
+                         "if it gives you one) on its card in the Directory. Set up on that card shows the steps.")
 
 
 def _client_auth(client: dict, form: dict) -> tuple[dict, dict]:
@@ -644,8 +659,8 @@ def _client_auth(client: dict, form: dict) -> tuple[dict, dict]:
     secret = client.get("client_secret")
     if not secret:
         return form, {}
-    method = client.get("token_endpoint_auth_method") or ("client_secret_post" if client.get("own") else
-                                                         "client_secret_basic")
+    method = client.get("token_endpoint_auth_method") or ("client_secret_post" if client.get("own") or
+                                                         client.get("shipped") else "client_secret_basic")
     if method == "none":
         return form, {}
     if method == "client_secret_post":
@@ -654,6 +669,66 @@ def _client_auth(client: dict, form: dict) -> tuple[dict, dict]:
     basic = base64.b64encode(f"{q(client['client_id'], safe='')}:{q(secret, safe='')}".encode()).decode()
     form.pop("client_id", None)
     return form, {"Authorization": "Basic " + basic}
+
+
+def _secret_method(meta: dict) -> str:
+    """How a client the server did not register itself sends its secret: the way the server says it takes it, in the
+    form when it says nothing."""
+    takes = meta.get("token_endpoint_auth_methods_supported") or []
+    return next((m for m in ("client_secret_post", "client_secret_basic", "none") if m in takes), "client_secret_post")
+
+
+def _known_client(c: dict, client: dict, meta: dict, redirect: str, before: dict) -> tuple[dict, str]:
+    """A client this app did not register itself (meshpool's own, or the user's), ready for one sign-in, and the
+    redirect address to use: the one it is registered with. When the app is on another port, meshpool also listens on
+    that one until the browser comes back; if another program has it, the user is told before the browser opens."""
+    client = dict(client)
+    if client.get("client_secret"):
+        client["token_endpoint_auth_method"] = _secret_method(meta)
+    if c.get("any_port"):
+        return client, redirect
+    known = client.get("redirect") or (CC.shared_redirect(c["client_key"]) if client.get("shipped") else
+                                       before.get("redirect") if (before.get("client") or {}).get("client_id")
+                                       == client["client_id"] else "") or redirect
+    if CC.port(known) != CC.port(redirect):
+        from meshpool_harness import signin_port as SP
+        try:
+            SP.listen(CC.port(known), _came_back)
+        except SP.PortBusy:
+            fix = ("" if client.get("shipped") else f" Or add {redirect} to the redirect addresses of your client in "
+                   f"{c['name']} and paste its client ID again.")
+            raise ValueError(f"{c['name']} sends you back to {known}, but another program on this computer is using "
+                             f"port {CC.port(known)}. Close it (it can be a second meshpool window) and try again."
+                             + fix) from None
+    return dict(client, redirect=known), known
+
+
+def registered_port(cid: str) -> int:
+    """The port of the address this connector's client is registered with, 0 when any will do: the terminal's one-shot
+    page (connect_cli) listens there."""
+    c, store = get(cid), _read(_auth_file())
+    client = _own_saved(store, c) or (shipped_client(cid) if c.get("needs_client") else None)
+    if not client or c.get("any_port"):
+        return 0
+    where = client.get("redirect") or (CC.shared_redirect(c["client_key"]) if client.get("shipped") else
+                                       (store.get(cid) or {}).get("redirect"))
+    return CC.port(where) if where else 0
+
+
+def _came_back(q: dict) -> tuple[bool, bool, str]:
+    """The browser came back to the registered address (signin_port): (no sign-in waits there any more, it worked,
+    the words for the page)."""
+    state = q.get("state", "")
+    with _LOCK:
+        f = _FLOWS.get(state) or {}
+    try:
+        name = finish(state, q.get("code"), q.get("error"))
+        ok, msg = True, f"{name} is connected. You can close this tab and go back to meshpool."
+    except ValueError as e:
+        ok, msg = False, str(e)
+    with _LOCK:
+        waits = any(v["redirect"] == f.get("redirect") for v in _FLOWS.values())
+    return bool(f) and not waits, ok, msg
 
 
 def _register(meta: dict, redirect: str, scopes: list | None = None) -> dict:
@@ -689,24 +764,27 @@ def _register(meta: dict, redirect: str, scopes: list | None = None) -> dict:
 def begin(cid: str, redirect: str) -> str:
     """Start signing in to a connector; returns the URL to open in the browser."""
     c = get(cid)
-    if c["auth"] in ("device", "terminal"):
+    if c["auth"] in ("device", "terminal", "site"):
         raise ValueError(f"{c['name']} connects with its own Connect button.")
     if c["auth"] != "oauth":
         raise ValueError(f"{c['name']} uses a token. Paste it in the connector's settings.")
     store = _read(_auth_file())
     entry = store.get(cid) or {}
-    client = entry.get("client")
-    if c.get("needs_client") and not (client and client.get("own")):
-        client = shipped_client(cid)                   # meshpool's own client (Google), when the build has one
-        if not client:
-            raise NeedsClient(redirect)
+    client = _own_saved(store, c) or (shipped_client(cid) if c.get("needs_client") else None)
+    if c.get("needs_client") and not client:
+        raise NeedsClient(redirect)
+    _FAILED.pop(cid, None)
     d = _discover(c["url"])
     meta = d["as"]
     scopes = d["scopes"] or meta.get("scopes_supported") or []
-    if not (client and (client.get("own") or (entry.get("redirect") == redirect and
-                                              entry.get("issuer") == meta.get("issuer")))):
-        client = _register(meta, redirect, scopes)
-    redirect_used = client.get("redirect") or redirect     # the spelling the server accepted
+    if client:
+        client, redirect_used = _known_client(c, client, meta, redirect, entry)
+    else:
+        client = entry.get("client")
+        if not (client and not client.get("shipped") and entry.get("redirect") == redirect
+                and entry.get("issuer") == meta.get("issuer")):
+            client = _register(meta, redirect, scopes)
+        redirect_used = client.get("redirect") or redirect     # the spelling the server accepted
     verifier = secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     state = secrets.token_urlsafe(24)
@@ -752,6 +830,17 @@ def finish(state: str, code: str | None, error: str | None = None) -> str:
         name = get(f["cid"])["name"]
     except KeyError:
         raise ValueError("That app was removed while it was signing in. Add it again if you want it.") from None
+    try:
+        _exchange(f, name, code, error)
+    except ValueError as e:
+        _FAILED[f["cid"]] = str(e)                     # the app's window says it too: the tab may be closed by now
+        raise
+    _FAILED.pop(f["cid"], None)
+    return name
+
+
+def _exchange(f: dict, name: str, code: str | None, error: str | None) -> None:
+    """The second half of a sign-in: trade the code for tokens and save them."""
     refused = ValueError(f"{name} was disconnected while it was signing in. Connect it again if you want it.")
     if error or not code:
         raise ValueError(f"{name} did not finish signing in ({error or 'no code'}).")
@@ -777,7 +866,6 @@ def finish(state: str, code: str | None, error: str | None = None) -> str:
         st = _read_rw(_state_file())
         st.setdefault("enabled", {})[f["cid"]] = True
         _write(_state_file(), st)
-    return name
 
 
 REFUSED = (400, 401, 403)     # the server really turned the refresh token down; anything else may pass by itself
@@ -821,7 +909,11 @@ def _fresh_token(cid: str, force: bool = False, failed: str | None = None) -> st
         if usable(e):
             return usable(e)
         used = e.get("refresh_token")
-        form, hdr = _client_auth(e["client"], {"grant_type": "refresh_token", "refresh_token": used,
+        client = e["client"]
+        now = shipped_client(cid) if client.get("shipped") else None
+        if now and now["client_id"] == client["client_id"] and now.get("client_secret"):
+            client = dict(client, client_secret=now["client_secret"])       # the build's secret was replaced since
+        form, hdr = _client_auth(client, {"grant_type": "refresh_token", "refresh_token": used,
                                                "resource": e.get("resource", "")})
         s, _, tok = _http(e["token_endpoint"], form=form, headers=hdr)
         ok = s == 200 and bool(tok.get("access_token"))
@@ -897,17 +989,24 @@ def listing() -> list[dict]:
             connected = bool(_token_for(c))
         elif c["auth"] in ("device", "terminal"):
             connected = bool(_read(_state_file()).get("device", {}).get(c["id"]))
+        elif c["auth"] == "site":
+            where = str((_read(_state_file()).get("sites") or {}).get(c["id"]) or "")
+            connected = bool(where and (store.get(c["id"]) or {}).get("site_login"))
+            from meshpool_harness import site_apps as SA
+            c = dict(c, url=where, needs_site=not where, site_fields=SA.FIELDS[c["id"]], site_example=SA.EXAMPLE[c["id"]])
         else:
             e = store.get(c["id"]) or {}
             connected = bool(e.get("access_token")) and not e.get("expired")
         if c["id"] == "github":
             c = dict(c, can_detect=not connected, can_sign_in=bool(github_client_id()))   # detection runs on click only
         rows.append({**{k: c[k] for k in ("id", "name", "description", "auth", "url")}, "type": c.get("type", ""),
-                     **{k: c[k] for k in ("can_detect", "can_sign_in") if k in c},
+                     **{k: c[k] for k in ("can_detect", "can_sign_in", "needs_site", "site_fields", "site_example")
+                        if k in c},
                      "token_help": c.get("token_help", ""), "connected": connected, "custom": bool(c.get("custom")),
-                     "own_client": bool(((store.get(c["id"]) or {}).get("client") or {}).get("own")),
+                     "own_client": bool(_own_saved(store, c)),
                      "needs_client": bool(c.get("needs_client")) and not shipped_client(c["id"]),
-                     "client_help": c.get("client_help", ""),
+                     "guide": CC.guide(c["id"]) if c.get("needs_client") or c["auth"] == "site" or c.get("custom") else None,
+                     "signin_error": _FAILED.get(c["id"], ""),
                      "category": c.get("category", ""), "keywords": c.get("keywords", ""),
                      "enabled": connected and st.get(c["id"], True),
                      "read_only": bool(_read(_state_file()).get("read_only", {}).get(c["id"])),
@@ -930,8 +1029,25 @@ def _forget(cid: str, *, signed_in: bool) -> None:
         _write(_state_file(), st)
         if signed_in:
             store = _read_rw(_auth_file())
-            store.pop(cid, None)
+            gone = store.pop(cid, None) or {}
+            if _mine(gone.get("client")):          # not a sign-in: without it, connecting again means pasting it again
+                store[cid] = {"client": gone["client"]}
             _write(_auth_file(), store)
+    _FAILED.pop(cid, None)
+
+
+def forget_client(cid: str) -> None:
+    """Remove the user's own client (its ID and secret) from this computer: for this connector, and for the others of
+    the same provider that are not signed in with it."""
+    c = get(cid)
+    key = c.get("client_key")
+
+    def go(store):
+        for x in [c] + [x for x in CATALOG if key and x.get("client_key") == key and x["id"] != cid]:
+            e = store.get(x["id"]) or {}
+            if _mine(e.get("client")) and (x["id"] == cid or not e.get("access_token")):
+                store.pop(x["id"], None)
+    _edit(_auth_file(), go)
 
 
 def set_read_only(cid: str, on: bool):
@@ -978,6 +1094,51 @@ def set_token(cid: str, token: str):
     set_enabled(cid, True)
 
 
+# ---------- one address per customer (Odoo, Shopify): site_apps.py ----------------------------------------------------
+
+def _site_row(cid: str) -> dict:
+    c = get(cid)
+    if c["auth"] != "site":
+        raise ValueError(f"{c['name']} has one address for everyone.")
+    return c
+
+
+def site(cid: str) -> str:
+    """The customer's own address of this service, "" while there is none."""
+    _site_row(cid)
+    return str((_read(_state_file()).get("sites") or {}).get(cid) or "")
+
+
+def site_login(cid: str) -> dict:
+    """What they signed in with (site_apps.FIELDS), {} while not connected."""
+    return dict((_read(_auth_file()).get(cid) or {}).get("site_login") or {})
+
+
+def set_site(cid: str, address: str) -> str:
+    """Save the customer's own address. A key saved for another address is removed: it is never sent to a new one."""
+    from meshpool_harness import site_apps as SA
+    _site_row(cid)
+    base = SA.clean_address(cid, address)
+    with _locked(_state_file(), _auth_file()):
+        st = _read_rw(_state_file())
+        if (st.get("sites") or {}).get(cid) != base:
+            st.setdefault("sites", {})[cid] = base
+            _write(_state_file(), st)
+            store = _read_rw(_auth_file())
+            if store.pop(cid, None):
+                _write(_auth_file(), store)
+    return base
+
+
+def site_connect(cid: str, address: str, fields: dict) -> None:
+    """Sign in to the customer's own address: the key is tried against the service first and saved only if it works."""
+    from meshpool_harness import site_apps as SA
+    base = set_site(cid, address)
+    saved = SA.sign_in(cid, base, fields)
+    _edit(_auth_file(), lambda store: store.__setitem__(cid, {"site_login": saved, "connected": time.time()}))
+    set_enabled(cid, True)
+
+
 def servers() -> dict:
     """Connected, enabled connectors as MCP server specs with a fresh Authorization header. None while a machine-wide
     policy turns connectors off (connectors_enabled false, policy.py)."""
@@ -1011,6 +1172,11 @@ def spec_for(cid: str) -> dict | None:
         if not _read(_state_file()).get("device", {}).get(cid):
             return None
         return {"command": "python", "args": ["-m", "meshpool_harness.marketdata.bloomberg_mcp"]}
+    if c["auth"] == "site":
+        if not site(cid) or not site_login(cid):
+            return None
+        return {"command": "python", "args": ["-m", "meshpool_harness.site_apps", cid],
+                "env": {"MESHPOOL_HOME": str(C.home())}}
     tok = _token_for(c)
     if not tok:
         return None
