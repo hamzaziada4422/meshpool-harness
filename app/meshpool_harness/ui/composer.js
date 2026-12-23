@@ -103,6 +103,7 @@ function plusMenu(anchor) {
   const conns = (S.connCache || []).filter(x => x.connected && x.enabled).map(x => ({label: x.name, checked: true, fn: () => goPage("plugins")}));
   ctxMenu({type: "click", currentTarget: anchor}, [
     {label: T('composer.upload_or_add_files'), icon: ICON.clip, kbd: `${MOD}U`, fn: () => $("#fileIn").click()},
+    ...(noNetNow() ? [] : [{label: T("pic.menu"), icon: ICON.fimg, desc: T("pic.menu_text"), fn: picStart}]),
     {label: T('composer.plan_first'), icon: ICON.list, checked: !!c.plan, desc: T('composer.write_a_plan_and_wait'), fn: () => setPlan(!cfg().plan)},
     {label: T("composer.style"), icon: ICON.pencil, note: styleOf(styleId()).name, sub: styleMenuItems()},
     {label: T("composer.memory"), icon: ICON.brain, note: T(capOn("memory") ? "composer.on" : "composer.off"), sub: [

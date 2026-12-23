@@ -26,7 +26,9 @@ import time
 import uuid
 from pathlib import Path
 
+from meshpool_harness import chat_titles as CT
 from meshpool_harness import config as C
+from meshpool_harness import leftovers
 from meshpool_harness import session_store as SS
 from meshpool_harness.core import usage as USAGE
 from meshpool_harness.harnesses.acp import _kill_tree
@@ -481,6 +483,7 @@ class PiAgent:
         kw = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
         self._p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._err,
                                    cwd=str(self.root), env=env, **kw)
+        leftovers.note(self._p.pid)
         self._err.release()
         self._alive = True
         self._exited.clear()
@@ -900,7 +903,7 @@ class PiAgent:
         self._stop = False
         self.start_error = None                          # set when this turn's agent could not start (Session hands off)
         if not self.title:
-            self.title = text.strip().splitlines()[0][:80] if text.strip() else "Session"  # first line only
+            self.title = (CT.ask_lines(text) or ["Session"])[0][:80]  # first line only, links as their site
         shown = text.split("\n\n\u200b")[0]          # attached skill text and image OCR go to the agent only
         self._turn_at = len(self.events)                 # the chat before this turn (earlier_context)
         self._turn_t0, self._turn_text = time.time(), text                      # what this turn wrote (the office finish gate)

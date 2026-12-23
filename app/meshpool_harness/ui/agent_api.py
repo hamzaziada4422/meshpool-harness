@@ -14,8 +14,11 @@ import uuid
 from pathlib import Path
 
 from meshpool_harness import config as C
+from meshpool_harness import fsio
 from meshpool_harness import session_store as SS
 from meshpool_harness import incidents as INC
+from meshpool_harness import chat_titles as CT
+from meshpool_harness.errors import why as _why
 from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import mcp as M
 from meshpool_harness.agent.core import SESSIONS, Agent
@@ -24,6 +27,7 @@ from meshpool_harness import harnesses as HR
 from meshpool_harness.core import usage
 from meshpool_harness.harnesses.acp import ACPAgent
 from meshpool_harness.harnesses.pi_rpc import PiAgent
+from meshpool_harness.ui import waiting as WAIT
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -448,6 +452,8 @@ def read_meta(sid: str) -> dict:
         if hit and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
             return dict(hit[2])
         m = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(m, dict):                    # damaged: read as none, not an error in every list of the chats
+            return {}
         _METAS[sid] = (st.st_mtime_ns, st.st_size, m)
         return dict(m)
     except (OSError, ValueError):
@@ -496,8 +502,6 @@ _FILLER = re.compile(r"^(?:please|pls|can you|could you|would you|i want you to|
                      re.I)
 
 
-_GREETING = re.compile(r"^(?:hi|hello|hey|hiya|howdy|hallo|hej|hola|greetings|good\s+(?:morning|afternoon|evening|day))"
-                       r"(?:\s+(?:there|all|team|everyone|again)|\s+(?-i:[A-Z])[\w-]*(?=\s*[,!.]))?\s*[,.!?:;-]*\s*", re.I)
 _FILEISH = re.compile(r"\.[A-Za-z0-9]{1,5}$")
 
 
@@ -523,6 +527,7 @@ def _paths_to_names(t: str) -> str:
     return re.sub(r"(?<!\S)[^\s]*[/\\][^\s]*", one, t)
 
 
+_SKILL = re.compile(r"(?<!\S)[$/][\w-]+(?![\w/\\.-])")             # "$deck" or "/deck": a skill or a command
 _DELIVERABLE = (".pptx", ".xlsx", ".docx", ".pdf", ".html", ".csv", ".md")
 
 
@@ -536,27 +541,40 @@ _KIND = {".pptx": "deck", ".docx": "document", ".xlsx": "workbook", ".pdf": "PDF
          ".md": "notes"}
 
 
-def work_title(paths: list) -> str:
-    """A chat title from the deliverables it made, oldest first. One file: its name ("Ridgeway PdM Client Deck").
-    Several that share their first words: those words and what each one is ("Ridgeway PdM: deck and memo"). Several
-    that share nothing: the newest one's name."""
+def _file_title(path: str) -> str:
+    """deliverable_title without the mark a second copy gets: "Client deck (2).pptx" reads "Client deck"."""
+    return re.sub(r"\s*\((?:updated|edited|copy|\d+)\)$", "", deliverable_title(path), flags=re.I)
+
+
+def work_title(paths: list, ask: str = "", shown: str | None = None) -> str:
+    """A chat title from the files it made, oldest first, or "" when no name says more than the ask (chat_titles.says_more;
+    ask: the whole request, shown: the title it gives the chat). One file: its name ("Ridgeway PdM Client Deck"). Several
+    that share their first words: those words and what each one is ("Ridgeway PdM: deck and memo"). Several that share
+    nothing: the newest one's name, only when the ask names no subject, and then only of the kind it names
+    (chat_titles.files_for). A name that says nothing ("d", "index", "output", "deck") is never used."""
+    for_all = CT.clear_ask(ask, ask if shown is None else shown)
+    if CT.asks_for_a_kind(ask) and (mine := [p for p in CT.files_for(paths, ask)[0] if CT.about_ask(_file_title(p))]):
+        paths, ask, shown, for_all = mine, "", None, False            # "Make a pitch deck": the deck says whose it is
+    elif not CT.about_ask(ask):
+        paths, for_all = CT.files_for(paths, ask)
     names: list[tuple[str, str]] = []
     for p in paths:
-        t = re.sub(r"\s*\((?:updated|edited|copy|\d+)\)$", "", deliverable_title(p), flags=re.I)
-        if t and t.lower() not in [n.lower() for n, _ in names]:
+        t = _file_title(p)
+        if str(p).lower().endswith(_DELIVERABLE) and CT.names_something(t) and t.lower() not in [n.lower() for n, _ in names]:
             names.append((t, Path(str(p)).suffix.lower()))
-    if not names:
-        return ""
-    if len(names) == 1:
-        return names[0][0]
     words = [n.split() for n, _ in names]
     common = []
     for ws in zip(*words):
         if len({w.lower() for w in ws}) != 1:
             break
         common.append(ws[0])
-    if not common or len(" ".join(common)) < 3:
-        return names[-1][0]
+    together = len(names) > 1 and CT.says_more(" ".join(common), ask, shown)
+    if for_all:
+        # one of several files says what that file is, not what the chat is about: the name must hold for all of them
+        if len({_file_title(p).lower() for p in paths}) > len(names) or (len(names) > 1 and not together):
+            return ""
+    if not together:
+        return next((n for n, _ in reversed(names) if CT.says_more(n, ask, shown)), "")
     kinds = []
     for ws, (_, ext) in zip(words, names):
         rest = ws[len(common):]
@@ -569,11 +587,25 @@ def work_title(paths: list) -> str:
     return (" ".join(common) + ": " + tail)[:80]
 
 
-def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, asked: str = "") -> str:
-    """Title a chat after the work: once a turn makes a file, the chat is named for the newest deliverable, not for the
-    first sentence the user typed. Never over a name the user gave (rename), never from a message ("go ahead", a retry):
-    only a file's name is used. Returns the new title, or "" when nothing changed. `reset` (after Undo): with no
-    deliverable left, a title named after work goes back to the chat's first message."""
+def _carries_on(text: str) -> bool:
+    """A message that only goes on with the one before it: "Continue where you left off." (Try again, a resume), the
+    goal's next step, meshpool's own follow-ups (file_net, dcf_net), or a typed "resume" or "go on" (0.0.36 DCF: "resume"
+    lost the DCF note and the net)."""
+    from meshpool_harness import dcf_net as NET
+    from meshpool_harness import file_net as FN
+    t = str(text or "").strip()
+    return (t in (RESUME_NEXT, GOAL_NEXT) or bool(_TYPED_RESUME.fullmatch(t))
+            or t.startswith((FN.WRITE_NEXT[:40], FN.GO_ON[:40], NET.FILL_TAG)))
+
+
+def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, asked: str = "",
+                      opened: str = "") -> str:
+    """Title a chat after the work: once a turn makes a file whose name says more than the request (`asked`), the
+    chat takes that name: "Go ahead" becomes "Ridgeway PdM Client Deck", and "Build me a calculator app" is never
+    "index" or "User guide". Never over a name the user gave (rename). Returns the new title, or "" when nothing
+    changed. A title an older version took from a file with no real name goes back to the first message, and so does, on
+    `reset` (after Undo), any title whose file is gone. A chat that opened with only a hello (`opened`) is named from the
+    request that came after it: "Build me a calculator app", not "Hi"."""
     try:
         meta = read_meta(sid)
         if meta.get("renamed") or (meta.get("title") and not meta.get("auto_title")):
@@ -581,46 +613,56 @@ def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, ask
         files = []
         for o in made or []:
             p = str(o.get("path") or "")
-            if p.lower().endswith(_DELIVERABLE):
-                try:
-                    files.append(((root / p).stat().st_mtime, p))
-                except OSError:
-                    continue
-        files.sort()
+            try:
+                files.append(((root / p).stat().st_mtime, p))
+            except OSError:
+                continue
+        files = [p for _, p in sorted(files)]
         from meshpool_harness.office_intent import lacks_workbook
-        if lacks_workbook(asked, [p for _, p in files]):
-            return ""                                  # a DCF ask that made only a memo: the memo does not name the chat
-        title = work_title([p for _, p in files])
-        if title and title != meta.get("title"):
+        typed = CT.panel_ask(asked)[1]                 # never the block the Office panel puts before the words
+        if lacks_workbook(typed, [p for p in files if p.lower().endswith(_DELIVERABLE)]):
+            files = []                                 # a DCF ask that made only a memo: the memo does not name the chat
+        rt = meta.get("reply_title") or ""             # the title the first reply gave (_title_after_reply)
+        ask = _SKILL.sub("", _paths_to_names(CT.request_text(typed)))
+        shown = nice_title(typed)
+        shown = "" if shown == "New chat" else CT.request_text(shown, attached="Attached files (in " in typed)
+        title = work_title(files, ask, shown)
+        now = str(meta.get("title") or "")
+        back, later = rt, opened and opened != asked and not thin_message(asked)
+        if later and (CT.about_ask(ask) or not rt):
+            back = nice_title(typed)                   # what the chat is called when no file names it
+        if title and title != now:
             write_meta(sid, title=title, auto_title=True)
             return title
-        rt = meta.get("reply_title") or ""            # the title the first reply gave (_title_after_reply)
-        if not title and reset and meta.get("auto_title") and meta.get("title") and meta["title"] != rt:
-            # Maya, round 4: after Undo the chat was back on the invoice question but still read "Bouquet price list"
-            write_meta(sid, title=rt, auto_title=bool(rt))     # the view shows the first message or reply title again
+        stem = now.split(": ")[0].lower()              # "Ridgeway PdM: deck and memo" is named by both files
+        gone = reset and not any(_file_title(p).lower().startswith(stem) for p in files)
+        if title or now == back:
             return ""
+        if not now or meta.get("auto_title") and (gone or now == rt or not CT.about_something(now)):
+            # Maya, round 4: after Undo the chat was back on the invoice question but still read "Bouquet price list"
+            write_meta(sid, title=back, auto_title=bool(back))     # "": the view shows the first message again
+            return back if back != rt else ""
     except Exception as _e:  # noqa: BLE001 - a title is never worth breaking the turn
         swallowed(_e, "ui.agent_api.retitle_from_work")
     return ""
 
 
 def nice_title(text: str) -> str:
-    """A short thread title from the first message: the first sentence, without greetings, skill names, links,
-    or the hidden notes Meshpool adds, capitalised and cut at a word under 48 characters. A path is never cut: it
-    becomes its file name."""
+    """A short thread title from the first message: the first sentence, without greetings, skill names or the hidden
+    notes meshpool adds, capitalised and cut at a word under 48 characters. A path is never cut: it becomes its file
+    name, and a link becomes its site ("Download the logo from acme.com and save it")."""
     t = str(text or "").split("\n\n\u200b")[0].replace("\u200b", "").strip()   # notes start with this separator
     if not t or t in ("New thread", "New chat", "Session"):
         return "New chat" if t in ("", "New thread") else t
-    lines = [x.strip() for x in t.splitlines() if x.strip()]
-    t = lines[0]
-    g = _GREETING.match(t)
+    lines = CT.ask_lines(t)
+    t = lines[0] if lines else ""
+    g = CT.GREETING.match(t)
     if g and g.end() == len(t) and len(lines) > 1:        # "Hi!" on a line of its own, the request below it
         t = lines[1]
     elif g and len(t[g.end():].split()) >= 2:              # "Hi! The file ..." -> "The file ..."
         t = t[g.end():]
-    t = re.sub(r"https?://\S+", "", t)
     t = _paths_to_names(t)
-    t = re.sub(r"(?<!\S)[$/][\w-]+(?![\w/\\.-])", "", t)
+    t = _SKILL.sub("", t)
     t = re.split(r"(?<=[.!?])\s", t)[0].strip(" .!?:;,-")
     full = t
     for _ in range(3):
@@ -652,10 +694,10 @@ _REPLY_OPENER = re.compile(r"^(?:sure(?: thing)?|of course|okay|ok|got it|certai
 
 
 def thin_message(text: str) -> bool:
-    """A first message too short to name a chat ("Ok", "hi", "yes please"): fewer than three words once greetings and
-    skill names are out."""
+    """A first message too short to name a chat ("Ok", "hi", "yes please"), or only a link: fewer than three words once
+    greetings and skill names are out."""
     t = nice_title(text)
-    return t == "New chat" or len(_WORD.findall(t)) < 3
+    return t == "New chat" or CT.only_links(t) or len(_WORD.findall(t)) < 3
 
 
 def reply_title(first: str, reply: str) -> str:
@@ -930,6 +972,7 @@ class Session:
                     self._persist(running=False)
             try:                                     # an approval, question or step left open when the app closed
                 self._close_open_items(turns=bool(tr and tr.get("events")))
+                self._box().restore()     # messages it had taken but not started on
             except Exception as _e:  # noqa: BLE001 - never blocks reopening a chat
                 swallowed(_e, "ui.agent_api.Session.__init__")
         else:
@@ -1222,6 +1265,8 @@ class Session:
             ev = dict(ev, i=len(self.events), t=time.time())
             if t == "user" and ev.get("pre"):
                 self._pre_user_i = ev["i"]
+            if t == "user" and not ev.get("steer") and (ids := self._box().shown(ev["i"])):
+                ev["wid"] = ids                      # the messages that waited for this turn (ui/waiting.py)
             self.events.append(ev)
             if t == "text_delta":
                 if not isinstance(self._open_deltas, list):
@@ -1260,6 +1305,8 @@ class Session:
             self._persist()                          # moments a restart must not lose: write now
         elif ev.get("type") in _KEEP or ev.get("type") == "text_delta":   # a streaming reply: kept as partial.txt
             self._persist_soon()
+        if ev.get("save_error"):
+            self._save_again_soon()
         for fn in list(self.listeners):                  # outside the lock: a listener may call back into the Session
             try:
                 fn(ev)
@@ -1271,6 +1318,14 @@ class Session:
                 self.emit(after)
         if offer:                                    # the reply offered a folder: the app shows the button under it
             self.emit({"type": "offer", "action": "add_folder", "label": "Add a folder"})
+
+    def _box(self) -> WAIT.Box:
+        """The messages taken but not yet saved as part of the chat (ui/waiting.py)."""
+        with self.lock:
+            box = self.__dict__.get("_waiting")
+            if box is None:
+                box = self._waiting = WAIT.Box(self, SESSIONS / str(getattr(self, "id", "") or "-"))
+            return box
 
     def _pre_user(self, text: str, images: list) -> None:
         """Show the user's own message, with its attachment names, before the slow reading of the images starts. The
@@ -1334,6 +1389,8 @@ class Session:
                     _BG.scrub(str(fp), said, keep=keep)
             except Exception as _e:  # noqa: BLE001 - the guard never breaks a turn
                 swallowed(_e, "ui.agent_api.Session._deliver_files.brand_guard")
+            from meshpool_harness.agent import make_image as MI
+            MI.mark(good, getattr(self, "agent", None))
             if good:
                 DL.register([g for g in good if not g["inside"]])
             if good or bad or missing:
@@ -1448,7 +1505,7 @@ class Session:
         into the chat and the agent's history, marked as cut off. True when there was one."""
         pf = SESSIONS / str(getattr(self, "id", "")) / "partial.txt"
         try:
-            text = pf.read_text(encoding="utf-8").rstrip() if pf.exists() else ""
+            text = pf.read_text(encoding="utf-8", errors="ignore").rstrip() if pf.exists() else ""
             if pf.exists():
                 pf.unlink()
         except OSError as e:
@@ -1458,7 +1515,8 @@ class Session:
             return False
         kept = text + "\n\n(This reply was cut off when meshpool closed.)"
         msgs = getattr(self.agent, "messages", None)
-        if isinstance(msgs, list):
+        said = str((msgs or [None])[-1].get("content") or "") if msgs and isinstance(msgs[-1], dict) else ""
+        if isinstance(msgs, list) and not (msgs[-1:] and said.startswith(text[:200])):   # kept by the agent as it closed
             msgs.append({"role": "assistant", "content": kept})
             try:
                 self.agent.save()
@@ -1484,7 +1542,7 @@ class Session:
         if t:
             t.cancel()
         sid = getattr(self, "id", None)
-        if not sid or sid in DELETED or getattr(self.agent, "deleted", False):
+        if not sid or sid in DELETED or getattr(self.agent, "deleted", False) or getattr(self, "_quit_saved", False):
             return
         try:
             d = SESSIONS / sid
@@ -1511,11 +1569,13 @@ class Session:
                     log.rewrite(evs[-3000:], run)
                 else:
                     log.append(evs)
+                    self._tlog_n = total             # they are in the file now: a failure below must not add them twice
                     log.set_running(run)
                 self._tlog_n, self._tlog_epoch = total, epoch
+                self._box().saved(total)
                 pf = d / "partial.txt"
                 if partial.strip():
-                    pf.write_text(partial, encoding="utf-8")
+                    fsio.atomic_write_text(pf, partial, fsync=False)      # never half a letter (Arabic): see _restore_partial
                 elif pf.exists():
                     pf.unlink()
         except OSError as e:
@@ -1528,6 +1588,33 @@ class Session:
             if getattr(self, "_persist_err", None):
                 self._persist_err = None
                 self.emit({"type": "status", "text": "Saved again."})
+
+    SAVE_AGAIN_S = 10.0
+
+    def _save_again_soon(self):
+        """A save failed (a full disk). The next event used to be the only thing that tried again, so an answer that
+        ended a turn on a full disk stayed unsaved after the disk had room, and was gone at the next start."""
+        with self.lock:
+            if self.__dict__.get("_save_timer") or getattr(self, "_closed", False):
+                return
+            self._save_timer = t = threading.Timer(self.SAVE_AGAIN_S, self._save_again)
+            t.daemon = True
+            t.start()
+
+    def _save_again(self):
+        with self.lock:
+            self._save_timer = None
+        if getattr(self, "_closed", False) or getattr(self, "deleted", False):
+            return
+        try:
+            if getattr(self, "_persist_err", None):
+                self._persist()
+            if getattr(self.agent, "save_error", None) and self.state not in _BUSY:      # a running turn saves by itself
+                self.agent.save()
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.Session._save_again")
+        if getattr(self, "_persist_err", None) or getattr(self.agent, "save_error", None):
+            self._save_again_soon()
 
     @staticmethod
     def _acp_key(kind, title=""):
@@ -1841,7 +1928,7 @@ class Session:
         if images:
             self._last_images = [dict(im) for im in images if isinstance(im, dict)]     # Try again sends them again
         self.touched = time.time()
-        acp = self.harness.get("type") == "acp"
+        acp, noted = self.harness.get("type") == "acp", False
         if interrupt:
             tok = None
             with self.lock:
@@ -1852,6 +1939,9 @@ class Session:
                     if queued:                       # messages waiting in the queue go with the new one, not lost
                         text = "\n\n".join([*queued, text])
                         images = [*qimgs, *(images or [])] or None
+                    noted = True                     # one message now, the queued ones in it
+                    self._box().add(text, images, "after")
+                    self._box().drop("queue")
                     self._interrupting = tok          # set for this turn only: its end clears it
             if tok is not None:
                 if acp:
@@ -1892,12 +1982,15 @@ class Session:
                     text = text + self._STOPPED_NOTE
                 self._was_stopped = False
                 token = self._claim_turn_locked()
+                self._box().move("after", "start") if noted else self._box().add(text, images, "start")
             elif self._stop_req or interrupt:        # Stop was pressed: this message is its own turn, after it
                 if acp and not interrupt:
                     text = text + self._STOPPED_NOTE
                 if self._after_stop is None:
                     self._after_stop = []
                 self._after_stop.append((text, images))
+                if not noted:
+                    self._box().add(text, images, "after")
                 queued_as, n = "after", len(self._after_stop)
             elif hasattr(self.agent, "steer") and not acp and self._undo_token != self._turn_id:
                 self._attach_to_turn(getattr(self, "_turn_n", None))         # added to the running turn: its copies too
@@ -1908,6 +2001,7 @@ class Session:
                 return {"queued": False, "added": True}
             else:
                 self.queue.append((text, images))
+                self._box().add(text, images, "queue")
                 queued_as, n = "queue", len(self.queue)
         if queued_as == "after":
             self.emit({"type": "queued", "text": text, "n": n, "after_stop": True})
@@ -1935,6 +2029,7 @@ class Session:
         with self.lock:
             if self.queue:
                 text, _ = self.queue.pop()
+                self._box().drop("queue", last=True)
                 self.emit({"type": "queued", "text": self.queue[-1][0] if self.queue else "", "n": len(self.queue)})
                 return {"text": text}
         if hasattr(self.agent, "take_back"):
@@ -2025,7 +2120,7 @@ class Session:
                 box = self.attachments_dir()
                 box.mkdir(parents=True, exist_ok=True)
                 r = W.attach_to(box, name, data, reuse=True)
-                path = str(box / r["path"])
+                im["kept"] = path = str(box / r["path"])
             except (ValueError, TypeError, OSError):
                 data, path = b"", ""
             if path:
@@ -2065,12 +2160,13 @@ class Session:
         try:
             if self.harness.get("type") not in ("acp", "pi") or not self._auto_engine():
                 return
+            from meshpool_harness.agent import make_image as MI
             from meshpool_harness.office_intent import office_work
-            if not office_work(text):
+            if not office_work(text) and not MI.asks(text, code=self.kind == "code"):
                 return
             own = HR.builtin_for(self.kind) or "meshpool-code"
             if own != self.harness.get("id") and not self._at_office_agent(text):
-                self.handoff(own, "office work goes to meshpool's own agent", quiet=True)
+                self.handoff(own, "office work and pictures go to meshpool's own agent", quiet=True)
         except Exception as _e:  # noqa: BLE001 - the current agent still answers
             swallowed(_e, "ui.agent_api.Session._office_to_own")
 
@@ -2159,15 +2255,8 @@ class Session:
         goal's next step and meshpool's own follow-ups (file_net, dcf_net), the user's last real message, so the turn
         gets the same tools. The owner, 15 Dec 2026: a deck request failed on the account's credit, "Continue" started
         Codex without the office tools, and it spent 13 minutes looking for a way to build the slide."""
-        from meshpool_harness import file_net as FN
-        from meshpool_harness import dcf_net as NET
-        follow = (RESUME_NEXT, GOAL_NEXT)
-
-        def _follow(st: str) -> bool:                   # a typed "resume" or "go on" is a follow-up too (0.0.36 DCF:
-            return (st in follow or bool(_TYPED_RESUME.fullmatch(st))   # "resume" lost the DCF note and the net)
-                    or st.startswith((FN.WRITE_NEXT[:40], FN.GO_ON[:40], NET.FILL_TAG)))
         t0 = str(text or "").strip()
-        if not _follow(t0):
+        if not _carries_on(t0):
             return text
         with self.lock:
             evs = list(self.events)
@@ -2180,7 +2269,7 @@ class Session:
         for e in reversed(evs):
             s = str(e.get("text") or "") if e.get("type") == "user" else ""
             st = s.strip()
-            if st and not _follow(st):
+            if st and not _carries_on(st):
                 return s
         return text
 
@@ -2705,7 +2794,33 @@ class Session:
             if self._stop_req or self._turn_id != token or time.time() > end:
                 break
 
-    def _start_turn(self, text: str, images: list | None, token: int | None = None, cont: bool = False):
+    def _start_turn(self, text: str, images: list | None, token: int | None = None, cont: bool = False,
+                    taken: bool = False):
+        """_run_turn, for a turn taken with a token: when its thread cannot even start (the computer is out of threads
+        or memory, the folder's drive went away) the turn ends and the error reaches the sender. The chat used to stay
+        on "working" for good, and Stop could not end it. taken: a message accepted earlier (the queue): its sender is
+        gone, so the chat shows it and says why."""
+        try:
+            self._run_turn(text, images, token, cont)
+        except Exception as e:
+            with _ACTIVE_LOCK:
+                for folder in [k for k, users in _ACTIVE.items() if self in users]:
+                    _ACTIVE[folder].discard(self)
+                    if not _ACTIVE[folder]:
+                        del _ACTIVE[folder]
+            if taken and text not in (GOAL_NEXT, RESUME_NEXT):
+                try:
+                    self.emit({"type": "user", "text": text.split("\u200b")[0].strip(),
+                               "images": [str(i.get("name") or "image") for i in images or []]})
+                    self.emit({"type": "error", "text": f"This message could not run: {_why(e)}"})
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session._start_turn")
+            if token is not None:
+                self._end_turn(token, True)
+            if not taken:
+                raise
+
+    def _run_turn(self, text: str, images: list | None, token: int | None = None, cont: bool = False):
         """Run one turn (`cont`: a continuation - goal next turn, resume after an outage - keeps the usage task of the
         message that began the work, so the spending limit covers the whole goal). Run one turn on its own thread. `token` is the turn this message was given by _claim_turn (send, or
         _end_turn handing over to the next message); everything slow (key check, capability wait, MCP wait,
@@ -2985,6 +3100,8 @@ class Session:
         guard(self._turn_finish)
         with _ACTIVE_LOCK:
             _ACTIVE.get(root, set()).discard(self)
+            if not _ACTIVE.get(root):
+                _ACTIVE.pop(root, None)              # not every folder ever worked in
         if self.cp and cp_begun:
             guard(self._end_cp_turn)
         while (not getattr(self.agent, "_stop", False) and not self._stop_req and hasattr(self.agent, "has_steers")
@@ -3034,9 +3151,11 @@ class Session:
                         and agent.has_steers())
                 if not late:
                     if self._after_stop:             # sent after Stop: always runs, as its own turn
+                        self._box().move("after", "start")
                         items, self._after_stop = self._after_stop, []
                         item = ("\n\n".join(t for t, _ in items), [im for _, ims in items for im in (ims or [])])
                     elif getattr(self, "queue", None):   # Stop clears the queue: what is in it now was sent after Stop
+                        self._box().move("queue", "start")
                         items, self.queue = self.queue, []
                         item = ("\n\n".join(t for t, _ in items), [im for _, ims in items for im in (ims or [])])
                         if stopped and self.harness.get("type") == "acp":
@@ -3057,6 +3176,7 @@ class Session:
                     else:
                         took = time.time() - getattr(self, "t_turn", time.time())
                         self.state = "idle"
+                        self._box().drop("start")    # nothing starts any more
                     break
             try:
                 self._resume_steers()
@@ -3070,7 +3190,7 @@ class Session:
             try:
                 self.emit({"type": "queued", "text": "", "n": 0})
                 self._start_turn(item[0], item[1] or None, new,
-                                 cont=item[0] in (GOAL_NEXT, RESUME_NEXT))   # stays "working": straight into the next one
+                                 cont=item[0] in (GOAL_NEXT, RESUME_NEXT), taken=True)   # stays "working": straight into the next one
             except Exception:  # noqa: BLE001
                 self._end_turn(new, True)
         elif notice and not synthetic:
@@ -3360,9 +3480,9 @@ class Session:
                     FR.note_first_file()
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "ui.agent_api.Session._retitle")
-            first = next(iter(said), "")
+            own = said[:1] + [t for t in said[1:] if not _carries_on(t)]        # not what meshpool sent to go on
             return retitle_from_work(self.id, root, [o for k, o in made.items() if k not in attached], reset=reset,
-                                     asked=first)
+                                     asked=CT.first_request(own), opened=next(iter(own), ""))
         except Exception:  # noqa: BLE001
             return ""
 
@@ -4106,6 +4226,7 @@ class Session:
                 break                                # the user wrote meanwhile: go now, their message goes along
             with self.lock:
                 if getattr(self, "queue", None):     # ACP harnesses queue it instead: send it, not `then`
+                    self._box().move("queue", "start")
                     items, self.queue = self.queue, []
                     return ("\n\n".join(t for t, _ in items), [im for _, ims in items for im in (ims or [])])
             time.sleep(min(0.5, max(0.0, end - time.time())))
@@ -4422,6 +4543,8 @@ class Session:
                 self._was_stopped = True             # a request really was cut short
             had = bool(self.queue)
             self.queue = []
+            if had:
+                self._box().drop("queue")
             pend = list(self.pendings.values())
         if had:
             self.emit({"type": "queued", "text": "", "n": 0})
@@ -4497,6 +4620,13 @@ class Session:
         if self.agent:
             self.agent.quits = True
         OJ.mark_quit([self.id])
+        # The chat as it is now, with the last seconds of a reply still being written. Ending the turn from here on is
+        # not the user's Stop: it is not saved, so the next start says meshpool closed and offers Continue.
+        try:
+            self._persist()
+            self._quit_saved = getattr(self, "_quit_saved", False) or bool(getattr(self, "_turn_open", False))
+        except Exception as _e:  # noqa: BLE001 - closing never fails
+            swallowed(_e, "ui.agent_api.Session.quitting")
 
     def close(self, end_terminals: bool = True):
         """The chat is closed: it stops, and its MCP servers, its agent and the shells and commands it ran in the
@@ -4903,8 +5033,11 @@ def _start_reaper():
     def loop():
         while True:
             time.sleep(min(60.0, max(5.0, idle_s / 4)))
-            purge_due()
-            _reap_once(idle_s)
+            for step in (purge_due, lambda: _reap_once(idle_s)):
+                try:
+                    step()
+                except Exception as _e:  # noqa: BLE001 - one bad chat folder must not end the clean-up for good
+                    swallowed(_e, "ui.agent_api._start_reaper")
     th = threading.Thread(target=loop, daemon=True, name="meshpool-reaper")
     _REAPER.append(th)
     th.start()
@@ -4918,26 +5051,43 @@ def _live_file(sid: str) -> Path:
     return SESSIONS / sid / "live.json"
 
 
+_CLAIMS: dict = {}                  # chat id -> its open lock file (fsio.hold): free again when this process ends
+
+
 def _claim(sid: str, write: bool = True) -> None:
-    """Record that this process has the chat open. Another live process holding it refuses (ChatBusy); a dead one's
-    claim (a crash) is taken over."""
+    """Record that this process has the chat open. Another live process that has it refuses (ChatBusy); a dead one's
+    claim (a crash) is taken over, also when another program has its number now."""
     f = _live_file(sid)
     try:
         rec = json.loads(f.read_text(encoding="utf-8"))
+        rec = rec if isinstance(rec, dict) else {}
     except (OSError, ValueError):
         rec = {}
-    pid = rec.get("pid")
-    if isinstance(pid, int) and pid != os.getpid() and HR._pid_alive(pid):
+    pid, held = rec.get("pid"), None
+    other = isinstance(pid, int) and pid != os.getpid() and HR._pid_alive(pid)
+    if sid not in _CLAIMS and f.parent.is_dir():
+        try:
+            held = fsio.hold(f.with_name("live.lock"))
+            other = held is None or (other and not rec.get("held"))      # an older version holds no lock file
+        except OSError:                               # no locks here, or no room: its number alone says it
+            pass
+    if other:
+        if held is not None:
+            held.close()
         where = "the terminal" if rec.get("frontend") == "terminal" else "the meshpool app"
         raise ChatBusy(f"This chat is open in {where} (process {pid}). Close it there, or fork it: "
                        f"meshpool chats fork {sid}")
-    if not write or not f.parent.is_dir():
+    if not write:
+        if held is not None:
+            held.close()
+        return
+    if held is not None:
+        _CLAIMS[sid] = held
+    if not f.parent.is_dir():
         return
     try:
-        tmp = f.with_name("live.json.tmp")
-        tmp.write_text(json.dumps({"pid": os.getpid(), "frontend": os.environ.get("MESHPOOL_FRONTEND") or "app",
-                                   "t": time.time()}), encoding="utf-8")
-        C.replace_file(tmp, f)
+        fsio.atomic_write_json(f, {"pid": os.getpid(), "frontend": os.environ.get("MESHPOOL_FRONTEND") or "app",
+                                   "t": time.time(), "held": sid in _CLAIMS}, indent=None, fsync=False)
     except OSError:
         pass
 
@@ -4949,8 +5099,11 @@ def _release(sid: str) -> None:
     try:
         if json.loads(f.read_text(encoding="utf-8")).get("pid") == os.getpid():
             f.unlink()
-    except (OSError, ValueError):
+    except (OSError, ValueError, AttributeError):
         pass
+    held = _CLAIMS.pop(sid, None)
+    if held is not None:
+        held.close()
 
 
 def _stale(s: Session) -> bool:
@@ -5203,6 +5356,8 @@ def list_dirty() -> None:
 
 def _decorate(r: dict, m: dict, legacy: dict, live_pids: set) -> dict:
     r["title"] = m.get("title") or r["title"]
+    if r["title"] == "New chat":                  # killed before its first message was started: found by that message
+        r["title"] = nice_title((WAIT.read(SESSIONS / str(r.get("id") or "-")) or ["New chat"])[0])
     r["pinned"], r["archived"] = bool(m.get("pinned")), bool(m.get("archived"))
     r["renamed"] = bool(m.get("renamed"))         # a name the user gave: never given a "(2)" in the list
     r["unread"] = bool(m.get("unread")) and r.get("state") not in ("working", "waiting")
@@ -5575,7 +5730,10 @@ def search(q: str) -> list:
                             continue
                     except OSError:
                         continue
-                sd = SS.read(p.parent)
+                try:
+                    sd = SS.read(p.parent)
+                except OSError:
+                    continue
                 if not isinstance(sd, dict):
                     continue
                 raw = json.dumps(sd, ensure_ascii=False, default=str)
@@ -5709,7 +5867,17 @@ def mcp_test(body: dict) -> dict:
 
 
 def close_all():
-    try:                                          # M26-01: first, and whatever a chat's close() does: no command outlives the app
+    live = list(LIVE.values())
+    for s in live:                                # every chat first, saved as it is now: closing takes seconds, and no
+        try:                                      # chat may go on (or call the model) while the rest is taken down
+            if hasattr(s, "quitting"):
+                s.quitting()
+            if hasattr(getattr(s, "agent", None), "stop"):
+                s.agent.keep_builds = True        # as close() does: not the user's Stop, a build is ended as quit
+            s.stop()
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.close_all")
+    try:                                          # M26-01: whatever a chat's close() does, no command outlives the app
         from meshpool_harness.ui import workbench as W
         W.term_stop_all()
     except Exception as _e:  # noqa: BLE001
@@ -5725,14 +5893,16 @@ def close_all():
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "ui.agent_api.close_all")
     with LOCK:
-        for s in list(LIVE.values()):             # every chat first: closing one can take long
+        live = list(LIVE.values())                # with a chat opened since
+        ths = [threading.Thread(target=m.close, daemon=True) for m in (getattr(s, "mcp", None) for s in live) if m]
+        for th in ths:                            # their tools at once: a browser may take six seconds to end
+            th.start()
+        for th in ths:
+            th.join(15)
+        for s in live:
             try:
                 if hasattr(s, "quitting"):
                     s.quitting()
-            except Exception as _e:  # noqa: BLE001
-                swallowed(_e, "ui.agent_api.close_all")
-        for s in list(LIVE.values()):
-            try:
                 s.close()
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.agent_api.close_all")

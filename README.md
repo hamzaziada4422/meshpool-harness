@@ -84,7 +84,7 @@ The command line install is the terminal version: it cannot recalculate Excel fo
 | **Documents and decks** | It reads, edits and creates Word, PowerPoint and PDF files, built as real editable files and checked before you get them. Add your own slide templates and it uses them. |
 | **Spreadsheets** | Excel models with live formulas, recalculated and checked. |
 | **Data and research** | Answers and charts from CSV and Excel files, and web research with sources. |
-| **Any agent, any model** | meshpool's own agents, Hermes, Codex and OpenCode (Codex and OpenCode are installed on first use) ([providers](docs/PROVIDERS.md)), 58 connectors, any MCP server, skills, memory you can see and edit, goals, scheduled tasks and sub-agents. |
+| **Any agent, any model** | meshpool's own agents, Hermes, Codex and OpenCode (Codex and OpenCode are installed on first use) ([providers](docs/PROVIDERS.md)), 67 connectors, any MCP server, skills, memory you can see and edit, goals, scheduled tasks and sub-agents. |
 | **Other apps** | Zed, JetBrains and T3 Code through `meshpool acp` ([setup](docs/setup/acp.md)). |
 
 <p align="center">

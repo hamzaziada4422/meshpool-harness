@@ -107,7 +107,7 @@ def _fid() -> str:
 def _read_lines(p: Path) -> list[dict]:
     out = []
     try:
-        for line in p.read_text(encoding="utf-8").splitlines():
+        for line in p.read_text(encoding="utf-8", errors="replace").splitlines():      # a letter cut in half by a crash
             line = line.strip()
             if line:
                 with contextlib.suppress(ValueError):
@@ -124,7 +124,7 @@ def _load_rw() -> list[dict]:
     ensure()
     p = facts_path()
     try:
-        text = p.read_text(encoding="utf-8")
+        text = p.read_text(encoding="utf-8", errors="replace")
     except FileNotFoundError:
         return []
     out, bad = [], False
@@ -894,7 +894,7 @@ def given_for_chat(chat_id: str) -> list[dict]:
 
 def context_snapshot(chat_id: str) -> str:
     try:
-        return (mdir() / "ctx" / (re.sub(r"[^\w-]", "_", chat_id)[:80] + ".txt")).read_text(encoding="utf-8")
+        return (mdir() / "ctx" / (re.sub(r"[^\w-]", "_", chat_id)[:80] + ".txt")).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
 

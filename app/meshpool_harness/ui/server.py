@@ -10,6 +10,7 @@ import mimetypes
 import os
 import re
 import secrets
+import shutil
 import sys
 import threading
 import time
@@ -561,7 +562,11 @@ def save_upload(name: str, data: bytes) -> dict:
     d = UPLOADS / uuid.uuid4().hex[:8]
     d.mkdir(parents=True, exist_ok=True)
     p = d / safe
-    p.write_bytes(data)
+    try:
+        p.write_bytes(data)
+    except OSError:                                # half a file on a full disk is of no use and holds the last space
+        shutil.rmtree(d, ignore_errors=True)
+        raise
     return {"path": str(p), "name": safe, "size": len(data)}
 
 
@@ -975,7 +980,7 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/strings/(en|ar)\.json", u.path)
         if m:
             return self._send(200, (HERE / "strings" / f"{m.group(1)}.json").read_bytes(), "application/json; charset=utf-8", {"Cache-Control": "no-store"})
-        m = re.fullmatch(r"/ui/(app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|preview\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|goal\.js|home\.js|worktree\.js)", u.path)
+        m = re.fullmatch(r"/ui/(app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|preview\.js|pictures\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|goal\.js|home\.js|worktree\.js|connectors\.js)", u.path)
         if m:
             ctype = "text/javascript; charset=utf-8" if m.group(1).endswith(".js") else "text/css; charset=utf-8"
             return self._send(200, (HERE / m.group(1)).read_bytes(), ctype)
@@ -1003,7 +1008,7 @@ class Handler(BaseHTTPRequestHandler):
                 cid = CN.LAST_FINISHED[0]
                 r = CN.check(cid) if cid else {"ok": True, "tools": []}
                 if r["ok"]:
-                    msg = f"{name} is connected ({len(r['tools'])} tools). You can close this tab and go back to meshpool."
+                    msg = f"{name} is connected ({len(r['tools'])} tool{'' if len(r['tools']) == 1 else 's'}). You can close this tab and go back to meshpool."
                 else:
                     msg, ok = f"{name} signed in, but the connection test failed: {r['error']}", False
             except Exception as e:  # noqa: BLE001
@@ -1853,7 +1858,8 @@ class Handler(BaseHTTPRequestHandler):
                 redirect = f"http://127.0.0.1:{HTTPD[0].server_address[1]}/oauth/callback"
                 if act in ("connect", "client"):
                     if act == "client":                  # the user's own client, for apps that do not register others
-                        CN.set_client(cid, b.get("client_id", ""), b.get("client_secret", ""))
+                        CN.set_client(cid, b.get("client_id", ""), b.get("client_secret", ""),
+                                      redirect.replace("127.0.0.1", "localhost") if b.get("localhost") else redirect)
                     try:
                         url = CN.begin(cid, redirect)
                     except CN.NeedsClient as e:
@@ -1907,6 +1913,10 @@ class Handler(BaseHTTPRequestHandler):
                     CN.set_read_only(cid, bool(b.get("on")))
                 elif act == "disconnect":
                     CN.disconnect(cid)
+                elif act == "forget_client":             # the user's own client ID and secret
+                    CN.forget_client(cid)
+                elif act == "site":                      # Odoo and Shopify: the user's own address, and a key for it
+                    CN.site_connect(cid, b.get("address", ""), b.get("fields") if isinstance(b.get("fields"), dict) else {})
                 C.load_into_env(override=True)
                 return self._send(200, {"connectors": CN.listing()})
             if u.path == "/api/open-url":
@@ -2113,7 +2123,11 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "ui.server.serve")
     if not desktop:                                            # the desktop app has its own single-instance check
-        held = INST.claim()
+        try:
+            held = INST.claim()
+        except OSError as e:
+            print(INST.cannot_start_text(e))
+            return 1
         if held is not None:
             print(INST.already_running_text(held))
             return 1
@@ -2134,6 +2148,10 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         PS.migrate([r.get("workdir") for r in A.listing() if r.get("workdir")])
     except Exception as _e:  # noqa: BLE001 - a failed migration never keeps the app from opening
         swallowed(_e, "ui.server.serve")
+    from meshpool_harness import session_store as _SS
+    _SS.restore_all(A.SESSIONS)                    # chats a damaged file had hidden
+    from meshpool_harness import leftovers as _LO
+    threading.Thread(target=_LO.reap, daemon=True, name="meshpool-leftovers").start()   # commands a killed meshpool left running
     httpd = None
     for p in range(port, port + 20):
         try:
