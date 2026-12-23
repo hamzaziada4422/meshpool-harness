@@ -1,0 +1,365 @@
+"""Talking to meshpool and hearing it, in the page (swarm item G2). The server's half is test_speech_api.py.
+
+The design these tests hold to:
+
+- #micBtn in the message box. A click starts listening and a second click ends it; aria-pressed says which. Holding Ctrl+D
+  (Cmd+D on a Mac) does the same for as long as it is held, wherever the cursor is, and the keyboard sheet names it. The key
+  is known by its place (event.code), because on an Arabic keyboard D types another letter, and letting go of either key
+  ends it: WebKit on a Mac sends no keyup for a letter while Cmd is down. Not Ctrl+Shift, Ctrl+Space or Alt+Space: those
+  change the keyboard language or open the window's menu, and people who write Arabic use them all day.
+- The words go into the message box at the cursor, beside what was typed. Nothing is ever sent by itself. They belong to
+  the chat they were spoken in, also when another chat was opened meanwhile. Esc throws the recording away.
+- The microphone is open only while it listens.
+- When something is missing, one sentence says what: no model that hears (asked before the microphone is opened), no
+  microphone, permission refused, the service failed, nothing heard.
+- [data-ra="read"] under every reply reads it with the computer's own voices, in a voice of the reply's language, without
+  the Markdown signs. A second click stops it, and so does leaving the chat. No voice: one sentence.
+
+The microphone is Chromium's fake one (a real recorder, a beep every second). The voices are fakes that note what they are
+told to say, because a test computer has none."""
+from __future__ import annotations
+
+import json
+import shutil
+import socket
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+from f1_support import App, new_page, sync_api
+
+WORDS = "Send the board pack to Omar by 5."
+ARABIC = "أرسل ملف مجلس الإدارة إلى عمر"
+FAKE_MIC = ["--no-sandbox", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]
+
+FAKES = """(() => {
+  const w = window.__sp = {mics: [], said: [], cancels: 0, voices: [["Samantha", "en-US"], ["Majed", "ar-SA"]], micError: ""};
+  const md = navigator.mediaDevices, real = md.getUserMedia.bind(md);
+  md.getUserMedia = async c => { w.asked = (w.asked || 0) + 1; if (w.micError) throw new DOMException("x", w.micError); const s = await real(c); w.mics.push(s); return s; };
+  w.open = () => w.mics.flatMap(s => s.getTracks()).filter(t => t.readyState === "live").length;
+  class Say extends EventTarget { constructor(t) { super(); this.text = t || ""; this.lang = ""; this.voice = null; this.rate = this.pitch = this.volume = 1; } }
+  const tell = (u, n) => { const e = new Event(n); u["on" + n]?.(e); u.dispatchEvent(e); };
+  const syn = new EventTarget(); let q = [];
+  Object.assign(syn, {onvoiceschanged: null, paused: false,
+    getVoices: () => w.voices.map(([name, lang]) => ({name, lang, localService: true, default: false, voiceURI: name})),
+    speak: u => { q.push(u); w.said.push({text: u.text, lang: u.voice?.lang || u.lang}); setTimeout(() => tell(u, "start"), 0); },
+    cancel: () => { w.cancels++; const was = q; q = []; was.forEach(u => setTimeout(() => tell(u, "end"), 0)); }, pause() {}, resume() {}});
+  Object.defineProperty(syn, "speaking", {get: () => q.length > 0}); Object.defineProperty(syn, "pending", {get: () => q.length > 1});
+  w.done = () => { const was = q; q = []; was.forEach(u => tell(u, "end")); };
+  w.late = v => { w.voices = v; const e = new Event("voiceschanged"); syn.onvoiceschanged?.(e); syn.dispatchEvent(e); };
+  Object.defineProperty(window, "speechSynthesis", {configurable: true, get: () => w.noSpeech ? undefined : syn});
+  window.SpeechSynthesisUtterance = Say;
+})();"""
+
+
+def _port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture(scope="module")
+def app(tmp_path_factory):
+    a = App(tmp_path_factory.mktemp("speech"), _port(), _port())
+    yield a
+    a.stop()
+
+
+@pytest.fixture(scope="module")
+def browser(app):
+    with sync_api.sync_playwright() as pw:
+        launch = pw.chromium.launch                      # new_page picks the browser; it gets the fake microphone here
+        pw.chromium.launch = lambda **k: launch(**{**k, "args": FAKE_MIC})
+        b, first = new_page(pw, app)
+        first.close()
+        yield b
+        b.close()
+
+
+def _open(b, base: str):
+    pg = b.new_page(viewport={"width": 1280, "height": 860})
+    pg.add_init_script("try { localStorage.setItem('mp_onbDone', '1'); } catch (e) {}")
+    pg.add_init_script(FAKES)
+    pg.goto(base + "/")
+    pg.wait_for_selector("#newThread", timeout=30000)
+    pg.wait_for_timeout(600)
+    return pg
+
+
+@pytest.fixture
+def page(app, browser):
+    """A new page whose server hears WORDS. page.sent: the recordings it was given; page.heard and page.can change the answers."""
+    pg = _open(browser, app.base)
+    pg.sent, pg.held, pg.can, pg.heard, pg.hold = [], [], {"ok": True}, (200, {"text": WORDS}), False
+
+    def answer(route):
+        if "/transcribe" not in route.request.url:
+            return route.fulfill(json=pg.can)
+        pg.sent.append(route.request.post_data_buffer or b"")
+        if pg.hold:
+            return pg.held.append(route)
+        return route.fulfill(status=pg.heard[0], json=pg.heard[1])
+    pg.route("**/api/speech**", answer)
+    yield pg
+    pg.close()
+
+
+def _mic(pg):
+    if not pg.query_selector("#micBtn"):
+        pytest.fail("the message box has no microphone button: " + str(pg.evaluate("() => $$('#cbar button').map(b => b.id)")))
+    return pg.locator("#micBtn")
+
+
+def _listening(pg, on: bool):
+    pg.wait_for_function("on => ($('#micBtn')?.getAttribute('aria-pressed') === 'true') === on", arg=on, timeout=8000)
+
+
+def _talk(pg):
+    _mic(pg).click()
+    _listening(pg, True)
+    pg.wait_for_timeout(700)
+    _mic(pg).click()
+    _listening(pg, False)
+
+
+def _box(pg, text: str):
+    pg.wait_for_function("t => $('#input').value === t", arg=text, timeout=8000)
+
+
+def _says(pg, key: str):
+    """The sentence of this key is on the page, and it is a sentence: T() answers the key itself when there is none."""
+    said = pg.evaluate("k => T(k)", key)
+    assert said != key, f"no words for {key}"
+    pg.wait_for_function("s => document.body.innerText.includes(s)", arg=said.split("{")[0].strip(), timeout=8000)
+
+
+def _ask(pg, text: str):
+    pg.fill("#input", text)
+    pg.click("#sendBtn")
+    pg.wait_for_selector("[data-ra=copy]", state="attached", timeout=60000)
+    pg.wait_for_function("() => !cfg().busy", timeout=30000)
+
+
+def _reader(pg):
+    if not pg.query_selector("[data-ra=read]"):
+        pytest.fail("the reply has no button to read it aloud: " + str(pg.evaluate("() => $$('[data-ra]').map(b => b.dataset.ra)")))
+    return pg.locator("[data-ra=read]").last
+
+
+# ------------------------------------------------------------------------------------------------- talking
+def test_the_words_are_in_the_box_before_anything_is_sent(page):
+    _talk(page)
+    _box(page, WORDS)
+    assert len(page.sent) == 1 and len(page.sent[0]) > 1000, [len(x) for x in page.sent]
+    assert page.evaluate("() => $$('.msg-user').length") == 0, "it was sent by itself"
+    assert page.evaluate("() => __sp.open()") == 0, "the microphone is still open"
+    assert page.evaluate("() => sessionStorage.getItem(draftKey())") == WORDS      # kept like typed words
+
+
+def test_words_go_in_at_the_cursor_and_keep_what_was_typed(page):
+    page.fill("#input", "Dear team, thanks.")
+    page.evaluate("() => $('#input').setSelectionRange(11, 11)")
+    _talk(page)
+    _box(page, f"Dear team, {WORDS} thanks.")
+
+
+def test_arabic_words_stay_arabic_and_read_right_to_left(page):
+    page.heard = (200, {"text": ARABIC})
+    _talk(page)
+    _box(page, ARABIC)
+    assert page.evaluate("() => getComputedStyle($('#input')).direction") == "rtl"
+
+
+@pytest.mark.parametrize("key, first_up", [("d", "KeyD"), ("d", "Control"), ("ي", "KeyD")])
+def test_holding_the_key_listens_until_either_key_is_let_go(page, key, first_up):
+    """The Mac's WebKit never tells of the letter let go while Cmd is down; on an Arabic keyboard the D key says ي."""
+    _mic(page)
+    send = """([t, code, key, ctrl]) => ($('#input')).dispatchEvent(new KeyboardEvent(t, {code, key, ctrlKey: ctrl, bubbles: true, cancelable: true}))"""
+    page.focus("#input")
+    page.evaluate(send, ["keydown", "ControlLeft", "Control", True])
+    page.evaluate(send, ["keydown", "KeyD", key, True])
+    _listening(page, True)
+    page.evaluate(send, ["keydown", "KeyD", key, True])             # the keyboard repeats a held key
+    page.wait_for_timeout(700)
+    page.evaluate(send, ["keyup", *(("KeyD", key, True) if first_up == "KeyD" else ("ControlLeft", "Control", False))])
+    _listening(page, False)
+    _box(page, WORDS)
+    assert len(page.sent) == 1 and page.evaluate("() => __sp.asked") == 1
+
+
+def test_the_button_and_the_keyboard_sheet_name_the_key(page):
+    _mic(page)
+    hold = page.evaluate("() => T('speech.hold')")
+    assert hold != "speech.hold" and hold in page.evaluate("() => { const d = document.createElement('div'); d.innerHTML = keysHTML(); return d.textContent; }")
+    assert page.get_attribute("#micBtn", "data-kbd") == page.evaluate("() => MOD + 'D'")
+    assert page.get_attribute("#micBtn", "aria-label") == page.evaluate("() => T('speech.talk')") != "speech.talk"
+
+
+def test_esc_throws_the_recording_away(page):
+    page.fill("#input", "draft")
+    _mic(page).click()
+    _listening(page, True)
+    page.wait_for_timeout(500)
+    page.keyboard.press("Escape")
+    _listening(page, False)
+    page.wait_for_timeout(500)
+    assert page.sent == [] and page.input_value("#input") == "draft" and page.evaluate("() => __sp.open()") == 0
+
+
+def test_words_go_to_the_chat_they_were_spoken_in(page):
+    _ask(page, "first chat")
+    first = page.evaluate("() => S.cur.id")
+    page.hold = True
+    _talk(page)
+    page.wait_for_function("() => true")
+    for _ in range(40):
+        if page.held:
+            break
+        page.wait_for_timeout(100)
+    page.evaluate("() => { newThread(); }")
+    page.wait_for_function("() => !S.cur")
+    page.fill("#input", "something else")
+    page.held[0].fulfill(json={"text": WORDS})
+    page.wait_for_timeout(800)
+    assert page.input_value("#input") == "something else", "words of another chat went into this one"
+    page.evaluate("id => { openThread(id); }", first)
+    _box(page, WORDS)
+
+
+# ------------------------------------------------------------------------------------- what is missing is said
+@pytest.mark.parametrize("reason", ["no_model", "no_ffmpeg"])
+def test_no_speech_here_is_said_before_the_microphone_is_opened(page, reason):
+    page.can = {"ok": False, "reason": reason}
+    _mic(page).click()
+    _says(page, "speech." + reason)
+    assert not page.evaluate("() => __sp.asked") and page.sent == []
+
+
+@pytest.mark.parametrize("error, key", [("NotAllowedError", "speech.denied"), ("NotFoundError", "speech.no_mic")])
+def test_a_microphone_that_cannot_be_used_is_said(page, error, key):
+    _mic(page)
+    page.evaluate("e => { __sp.micError = e; }", error)
+    _mic(page).click()
+    _says(page, key)
+    _listening(page, False)
+
+
+def test_a_window_with_no_microphone_support_says_so(page):
+    _mic(page)
+    page.evaluate("() => Object.defineProperty(navigator, 'mediaDevices', {value: undefined, configurable: true})")
+    _mic(page).click()
+    _says(page, "speech.no_mic")
+
+
+@pytest.mark.parametrize("answer, key", [((502, {"error": "x"}), "speech.failed"), ((200, {"text": ""}), "speech.nothing_heard")])
+def test_no_words_is_said_and_the_draft_stays(page, answer, key):
+    page.heard = answer
+    page.fill("#input", "draft")
+    _talk(page)
+    _says(page, key)
+    assert page.input_value("#input") == "draft"
+
+
+# ------------------------------------------------------------------------------------------- reading aloud
+def test_a_reply_is_read_without_its_markdown_and_a_second_click_stops(page):
+    _ask(page, "markdown demo")
+    b = _reader(page)
+    assert b.get_attribute("aria-label") == page.evaluate("() => T('speech.read')") != "speech.read"
+    b.click()
+    page.wait_for_function("() => __sp.said.length")
+    said = page.evaluate("() => __sp.said")
+    text = " ".join(s["text"] for s in said)
+    assert "Revenue grew 12% to $4.2M" in text and "North" in text, text
+    assert not [m for m in ("**", "|", "###", "`", "---", "def growth") if m in text], text      # code is not read out
+    assert all(s["lang"].startswith("en") for s in said), said
+    assert b.get_attribute("aria-pressed") == "true"
+    was = page.evaluate("() => __sp.cancels")
+    b.click()
+    page.wait_for_function("n => __sp.cancels > n && $$('[data-ra=read]').pop().getAttribute('aria-pressed') !== 'true'", arg=was)
+
+
+def test_an_arabic_reply_gets_an_arabic_voice(page):
+    _ask(page, "arabic demo")
+    _reader(page).click()
+    page.wait_for_function("() => __sp.said.length")
+    said = page.evaluate("() => __sp.said")
+    assert all(s["lang"].startswith("ar") for s in said) and "الإيرادات زادت 12%" in " ".join(s["text"] for s in said), said
+
+
+def test_leaving_the_chat_stops_the_voice(page):
+    _ask(page, "markdown demo")
+    _reader(page).click()
+    page.wait_for_function("() => __sp.said.length")
+    page.evaluate("() => { newThread(); }")
+    page.wait_for_function("() => !speechSynthesis.speaking", timeout=5000)
+
+
+def test_the_button_goes_back_when_the_reading_ends(page):
+    _ask(page, "arabic demo")
+    _reader(page).click()
+    page.wait_for_function("() => __sp.said.length && $('[data-ra=read]').getAttribute('aria-pressed') === 'true'")
+    page.wait_for_function("() => { __sp.done(); return $('[data-ra=read]').getAttribute('aria-pressed') !== 'true'; }")
+
+
+@pytest.mark.parametrize("have", ["none", "english only", "no speech"])
+def test_a_computer_without_a_voice_for_the_reply_says_so(page, have):
+    _ask(page, "arabic demo")
+    b = _reader(page)
+    page.evaluate("h => { __sp.voices = h === 'none' ? [] : [['Samantha', 'en-US']]; __sp.noSpeech = h === 'no speech'; }", have)
+    b.click()
+    _says(page, "speech.no_voice")
+    assert b.get_attribute("aria-pressed") != "true"
+
+
+def test_voices_that_load_late_are_waited_for(page):
+    """Chromium and WebView2 answer an empty list first and fire voiceschanged when they have the voices."""
+    _ask(page, "arabic demo")
+    b = _reader(page)
+    page.evaluate("() => { __sp.voices = []; setTimeout(() => __sp.late([['Majed', 'ar-SA']]), 300); }")
+    b.click()
+    page.wait_for_function("() => __sp.said.length", timeout=5000)
+    assert page.evaluate("() => __sp.said[0].lang") == "ar-SA"
+
+
+# --------------------------------------------------------------------------------------------- the whole way
+class _Service(BaseHTTPRequestHandler):
+    """A model service with a speech model: what it is sent is kept in `got`."""
+    got: list = []
+
+    def log_message(self, *a):
+        pass
+
+    def _send(self, data: bytes, kind: str):
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        self._send(json.dumps({"object": "list", "data": [{"id": "whisper-1"}, {"id": "deepseek-v4-flash"}]}).encode(), "application/json")
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.got.append((self.path, body))
+        self._send(ARABIC.encode("utf-8") if self.path.endswith("/audio/transcriptions") else b"{}", "text/plain; charset=utf-8")
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg is not installed")
+def test_from_the_microphone_to_the_box_with_nothing_faked_between(tmp_path: Path, browser):
+    _Service.got.clear()
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _Service)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    app = App(tmp_path, _port(), None, base_url=f"http://127.0.0.1:{srv.server_address[1]}/v1")
+    try:
+        pg = _open(browser, app.base)
+        _talk(pg)
+        _box(pg, ARABIC)
+        sound = [b for p, b in _Service.got if p.endswith("/audio/transcriptions")]
+        assert len(sound) == 1 and b"piece.mp3" in sound[0] and len(sound[0]) > 1500
+        pg.close()
+    finally:
+        app.stop()
+        srv.shutdown()

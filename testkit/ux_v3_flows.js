@@ -31,7 +31,7 @@ const check = (name, ok, detail = "") => { results.push(ok); console.log((ok ? "
   const navs = await texts('#sideList .nav .nv');
   check("nav rows: New, Search, Projects, Artifacts, Scheduled, Plugins", navs.join("|") === "New|Search|Projects|Artifacts|Scheduled|Plugins", navs.join("|"));
   check("composer: plus, model, permission mode, send", !!(await p.$("#attBtn")) && !!(await p.$("#mPill")) && !!(await p.$("#aPill")) && !!(await p.$("#sendBtn")));
-  check("composer has no microphone or voice controls", (await p.$$eval("#composer button, #selrow button", e => e.filter(x => /voice|dictat|microphone/i.test(x.getAttribute("aria-label") || x.dataset.tip || "")).length)) === 0);
+  check("composer: a microphone button with a name", !!(await p.getAttribute("#micBtn", "aria-label", {timeout: 2000}).catch(() => "")));
   check("home greets without a folder prompt", !/folder/i.test(await p.textContent(".hero")));
   check("no Claude or Anthropic anywhere on screen", !/claude|anthropic/i.test(await p.evaluate(() => document.body.innerText)));
   await p.evaluate(() => { S.draft.mode = "auto"; renderBar(); });       // full access: no approval card stops the run
