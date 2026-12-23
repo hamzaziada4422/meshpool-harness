@@ -1526,6 +1526,23 @@ def CH_logo_reserve() -> float:
     return logo_reserve()
 
 
+SUB_SIZES = (16, 15, 14)      # the one-line subtitle steps down through these from T["sub"]
+
+
+def _sub_fits(text: str, size: float, w: float) -> bool:
+    """The subtitle on one line of a title `w` wide, with a margin: the renderer's face can set wider than measured."""
+    return _need([{"text": text, "size": size}], w * 0.86) <= size * 1.2 / 72 + 0.1
+
+
+def _subtitle_whole(text: str) -> bool:
+    """The subtitle is shown whole on a page with a section number (the narrowest title), so the answer is the same
+    while the deck is planned, before the sections are numbered, and when the slide is drawn."""
+    if CLF.frame():
+        return _need([{"text": text, "size": 12}], (RIGHT - LEFT) * 0.95) <= 12 * 1.2 / 72 + 0.1
+    w = min(span24(0, 21)[1], RIGHT - LEFT - max(CH_logo_reserve(), float(BRAND.get("head_reserve") or 0)))
+    return _sub_fits(text, SUB_SIZES[-1], w)
+
+
 def _header(ctx, s, sl, n, title_w=None):
     if CLF.frame():                                     # a client's template: its own title placeholder, type and place
         return CLF.header(ctx, s, sl, n, title_w)
@@ -1609,9 +1626,8 @@ def _header(ctx, s, sl, n, title_w=None):
     w = title_w or (RIGHT - LEFT)
     if s.get("subtitle"):                             # one line: 18 pt, stepping down to 14 pt
         sub_t = s["subtitle"]
-        one = lambda t, z: _need([{"text": t, "size": z}], w * 0.86) <= z * 1.2 / 72 + 0.1  # noqa: E731  margin:
-                                                       # the renderer's face can set a little wider than measured
-        ssz = next((z for z in (T["sub"], 16, 15, 14) if one(sub_t, z)), 14)
+        one = lambda t, z: _sub_fits(t, z, w)          # noqa: E731
+        ssz = next((z for z in (T["sub"], *SUB_SIZES) if one(sub_t, z)), 14)
         if not one(sub_t, ssz):                       # two lines would run up into the title: keep the head of the
             head = None                               # label (the unit): at a colon or dash first, then a comma
             for pat in (r"\.\s", r"\s*(?::|;|\s[–—-]\s)", r"\s*(?:(?<!\d),|,(?!\d)|\s\()"):   # sentence first;
@@ -1626,7 +1642,7 @@ def _header(ctx, s, sl, n, title_w=None):
             if head and len(head.split()) >= 2:
                 NT.qa(s, "subtitle shortened to one line; in full: " + sub_t)
                 sub_t = head
-                ssz = next((z for z in (T["sub"], 16, 15, 14) if one(sub_t, z)), 14)
+                ssz = next((z for z in (T["sub"], *SUB_SIZES) if one(sub_t, z)), 14)
         shown = sub_t
         if not band and "**" not in sub_t:          # the unit line names its measure in bold: "**Revenue**, EGP
             shown = re.sub(r"^([A-Za-z][^,(:*\d]{2,40}?)(,\s)", r"**\1**\2", sub_t, count=1)
@@ -5931,7 +5947,9 @@ def _table_chart(s: dict):
     c = _table_as_chart(t)
     if c and DENSITY["mode"] == "present" and len(c["series"]) > 1:
         return None                                        # presenting: one series per chart, else the table
-    return c
+    if c and (line := chart_subtitle(s, c)) != str(s.get("subtitle") or "").strip() and not _subtitle_whole(line):
+        return None                                        # what is measured and its unit would be cut off the line over
+    return c                                               # the chart: the table has room for all of it
 
 
 def _trim_to_fit(blocks, w, h, floor):

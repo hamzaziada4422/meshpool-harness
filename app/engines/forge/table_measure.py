@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-from .table_check import _MEASURE_HEAD, _VALUE_HEAD, is_total_label, parse, plain
+from .table_check import _VALUE_HEAD, is_total_label, parse, plain, rows_are_measures
 
 _WHEN = (r"\b(?:fy|cy|hy|q|h)\s?'?\d+(?:[aefpb]\b)?|\b[1-4][qh]\b|'?(?:19|20)\d{2}\s?[aefpb]\b|'?\d+(?:[.,/]\d+)*|\b(?:ltm|ntm|ttm|ytd|mtd|"
          r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|"
@@ -27,6 +27,20 @@ _SCENARIO = (r"\b(?:actuals?|plan(?:ned)?|budget(?:ed)?|forecasts?|estimated?|ex
 _NOT_MEASURE = re.compile(f"{_WHEN}|{_SCENARIO}", re.I)
 _BREAKS = re.compile(r"[\s()\[\]{},.:;'\"/\\_–—-]+")       # "%", "$" and "+" stay: they are part of the measure
 _RANK = re.compile(r"(?i)\brank(?:ing|ed)?\b|\bposition\b|\bpriority\b|^\s*(?:#|no\.?)\s*$|ترتيب|مرتبة")
+# a heading that dates the row: "Founded", "Year built", "Opening year", "In service since". Beside a noun the same word counts
+# or sizes things ("Homes built", "Built area", "Registered users"), and "Visitors a year" or "to date" is an amount.
+_DATED = re.compile(
+    r"(?i)^(?:(?:year|date|when|first|last|originally|newly|fully)\s+)*(?:re-?)?(?:founded|established|built|constructed|created|"
+    r"opened|opens|launched|completed|commissioned|inaugurated|incorporated|registered|chartered|renovated|refurbished|"
+    r"restored|converted|extended|listed|born|died|invented|discovered|patented|published|introduced|started|began|begun|formed|"
+    r"closed|closes|ended|ends|expires|acquired|joined|planted|settled|demolished|in service)"
+    r"(?=\s*(?:$|[(,:/]|(?:in|on|by|as|at|to|from|year|date)\b))|"
+    r"^(?:founding|foundation|opening|construction|completion|launch|birth|incorporation|start|end|closing|expiry|vintage)$|"
+    r"\bsince$|^date\b|(?<!to )(?<!to-)\bdate$|^year(?: of\b.*)?$|\(year\)$|"
+    r"\b(?:\w+ing|foundation|construction|completion|launch|birth|incorporation|start|end|expiry|build|model|target) year$|"
+    r"^(?:ال)?(?:سنة|عام|تاريخ)(?!\w)|\bمنذ$|"
+    r"^(?:تأسس|تأسست|(?:ال)?تأسيس|افتتح|افتتحت|(?:ال)?افتتاح|بني|بنيت|(?:ال)?بناء|(?:ال)?إنشاء|أنشئ|أنشئت|(?:ال)?إطلاق|أطلق|"
+    r"أطلقت)(?:\s+(?:في|عام|سنة).*)?$")
 _ALL = re.compile(r"(?i)\btotals?\b|^\s*(?:all|overall|sum)\b|إجمالي|اجمالي|مجموع|^\s*(?:جميع|كل)\b")
 _RATIO = re.compile(r"(?i)margin|cagr|\brate\b|yield|\bratio\b|\bmultiple\b|\bper (?:share|unit)\b|average|\bavg\b|\bmean\b|median|"
                     r"متوسط|هامش|نسبة|معدل")
@@ -60,16 +74,20 @@ def measure(heading) -> str:
     return _BREAKS.sub(" ", _NOT_MEASURE.sub(" ", plain(heading).lower())).strip()
 
 
-def _year(cell) -> bool:
-    """A cell written as a calendar year: four digits and nothing else ("2027", not "2,027" or "$2027")."""
-    c = plain(cell)
-    return len(c) == 4 and c.isdigit() and 1900 <= int(c) <= 2100
+def _years(heading: str, cells: list) -> bool:
+    """A column of calendar years: digits and nothing else ("2027", not "2,027" or "$2027"). 1900 to 2100 is a year under
+    any heading; an older or a later one ("1788", "859") is told by a heading that dates the row ("Founded")."""
+    c = [plain(v) for v in cells]
+    if not all(v.isdigit() and len(v) in (3, 4) for v in c):
+        return False
+    y = [int(v) for v in c]
+    return (1900 <= min(y) and max(y) <= 2100) or (1000 <= max(y) < 2200 and bool(_DATED.search(heading)))
 
 
 def _positions(heads: list, cells: list, columns: list) -> bool:
     """A column that places the row (the year an office opened, its rank) and is not an amount a bar can show. The year of
     a milestone is one under any heading, "Plan" and "Actual" too."""
-    if any(_RANK.search(h) for h in heads) or any(all(map(_year, c)) for c in cells):
+    if any(_RANK.search(h) for h in heads) or any(map(_years, heads, cells)):
         return True
     ranks = [len(c) > 2 and sorted(c) == list(range(1, len(c) + 1)) for c in columns]
     if len(columns) > 1 and all(ranks):                    # places in 2024 and in 2025
@@ -87,7 +105,7 @@ def _names_measure(heads: list, cells: list) -> bool:
 
 def _rows_differ(heads: list, labels: list, cells: list) -> bool:
     """Rows that are not all one kind: measures (Revenue, Staff, Margin under "Metric"), or items and their average."""
-    if heads[0] and _MEASURE_HEAD.match(heads[0]):
+    if heads[0] and rows_are_measures(heads[0]):
         return True
     units = {(m.group(1) or m.group(2)).lower() if (m := _ROW_UNIT.search(x)) else "" for x in labels}
     if len(units) > 1 and any(re.search(r"[%$€£]|^(?:x|pp|days?|hours?|k|m|bn|usd|eur|gbp)$", u) for u in units):

@@ -74,7 +74,21 @@ _PERIOD = re.compile(r"(?i)^\s*(?:(?:FY|CY)\s?'?\d{2}(?:\d{2})?(?:/\d{2})?|'?(?:
 # a table whose rows are measures, one value column (deal terms, a key-figures table): each row has its own unit
 _MEASURE_HEAD = re.compile(r"(?i)^\s*(?:metric|measure|kpi|indicator|item|line item|term|terms|parameter|assumption|"
                            r"key figures?|figure|)\s*$")
+# the same said in another form: one of these nouns anywhere in a short heading ("Key metrics", "KPIs (2025)", "Headline
+# figures", "مؤشر الأداء"). "Item" and "term" count only alone or beside "line", "key", "deal": menu items are one kind.
+_MEASURE_NOUN = re.compile(
+    r"(?i)\b(?:metrics?|measures?|kpis?|indicators?|statistics?|stats?|parameters?|assumptions?|figures|numbers|facts?)\b|"
+    r"\bat a glance\b|^(?:(?:key|main|line|headline|other|p&l|balance sheet|income statement|deal|financial)\s+)*(?:items|terms|item)$|"
+    r"(?<!\w)(?:ال)?(?:مؤشر|مؤشرات|مقياس|مقاييس|إحصائيات|احصائيات|إحصاءات|احصاءات|إحصائية|احصائية|أرقام|ارقام|حقائق|"
+    r"افتراض|افتراضات)(?!\w)|"
+    r"^(?:ال)?(?:بيان|بند|بنود)(?:\s+(?:ال)?(?:رئيسي|رئيسية|مالي|مالية))?$")
 _VALUE_HEAD = re.compile(r"(?i)^\s*(?:value|amount|figure|terms?|number|result|detail|details|)\s*$")
+
+
+def rows_are_measures(head: str) -> bool:
+    """The first heading of a table says that every row is a measure of its own (an empty one says it too)."""
+    short = re.sub(r"\s*[(\[][^()\[\]]*[)\]]\s*$|[:\s]+$", "", head)
+    return bool(_MEASURE_HEAD.match(short) or (len(short.split()) <= 5 and _MEASURE_NOUN.search(short.strip())))
 
 
 @lru_cache(maxsize=1)
@@ -269,9 +283,9 @@ def _lines(g: Grid):
     cols = [j for j in vals if j not in periods] if len(periods) >= 2 else vals
     by_row = periods if len(periods) >= 2 else []
     figs = [j for j in vals if any(parse(r[j]) for r in g.rows if j < len(r))]   # a "Source" column holds no figure
-    if len(figs) == 1 and (_VALUE_HEAD.match(g.header[figs[0]]) or _MEASURE_HEAD.match(g.header[0])):
+    if len(figs) == 1 and (_VALUE_HEAD.match(g.header[figs[0]]) or rows_are_measures(g.header[0])):
         cols = []                                          # deal terms, key figures: one measure per row
-    elif not by_row and _MEASURE_HEAD.match(g.header[0]) and len(vals) >= 2 and g.header[0] != "":
+    elif not by_row and rows_are_measures(g.header[0]) and len(vals) >= 2 and g.header[0] != "":
         by_row, cols = vals, []                            # "Metric | Gordon growth | Exit multiple"
     elif not by_row and g.header[0] == "" and len(vals) >= 2:
         # an unlabelled first column: the rows are measures when the columns disagree more often than the rows

@@ -240,3 +240,63 @@ def test_a_percent_heading_puts_the_sign_on_the_bars(tmp_path):
                [["Phone", "41", "66"], ["Laptop", "38", "24"], ["Agent", "21", "10"]], sub="Share of bookings")
     _, charts, _ = _drawn(s, tmp_path)
     assert "%" in charts[0].plots[0].series[0].data_labels.number_format
+
+
+LONG = [("Households with two or more children, survey of 1,200 homes, May 2025", "Average weekly spend on groceries (EGP hundred)"),
+        ("الأسر التي لديها طفلان أو أكثر في المدن الأربع، مسح شمل 1,200 منزل، مايو 2025، بالأسعار الثابتة",
+         "متوسط الإنفاق الأسبوعي على البقالة والمواد الغذائية المنزلية (مئة جنيه)")]
+
+
+@pytest.mark.parametrize("sub,heading", LONG, ids=["English", "Arabic"])
+def test_nothing_is_cut_off_to_say_the_heading_over_a_chart(sub, heading, tmp_path):
+    """The writer's subtitle, the heading and its unit are all on the slide. When one line cannot hold them the table
+    is kept, and the plan of the deck says the same."""
+    s = _slide("The first city spends the most", ["City", heading], [["Cairo", "61"], ["Alexandria", "49"], ["Giza", "41"]], sub=sub)
+    tables, charts, text = _drawn(s, tmp_path)
+    seen = " ".join([text] + [" ".join(r) for t in tables for r in t])
+    assert sub in seen and heading in seen and tables and not charts
+    assert R._chart_kind(s) is None
+
+
+def test_a_long_line_over_a_chart_is_shown_whole(tmp_path):
+    s = _slide("The first city sells the most", ["City", "Net sales per square metre (EGP thousand)"],
+               [["Cairo", "61"], ["Alexandria", "49"], ["Giza", "41"]], sub="Stores open at least twelve months in 2025")
+    _, charts, text = _drawn(s, tmp_path)
+    assert charts and all(x in text for x in ("Net sales per square metre", "Stores open at least twelve months in 2025", "EGP thousand"))
+
+
+@pytest.mark.parametrize("head", [
+    "Metric", "Metrics", "KPIs", "KPIs (2025)", "Measures", "Indicators", "Items", "Line items", "Key metric", "Key metrics",
+    "Key indicators", "Performance indicator", "Main performance indicators", "Headline figures", "Key facts", "Statistic",
+    "Key assumptions", "مؤشر الأداء", "المؤشر الرئيسي", "أهم المؤشرات", "البيان", "البنود الرئيسية"])
+def test_a_first_heading_that_names_measures_in_any_form_keeps_the_table(head):
+    rows = [["Pupils", "120", "310"], ["Tutors", "22", "41"], ["Schools", "14", "19"]]
+    assert R._table_as_chart({"columns": [head, "2024", "2025"], "rows": rows}) is None
+
+
+@pytest.mark.parametrize("head", ["Menu item", "Cost line", "Department", "Category", "بند التكلفة"])
+def test_a_first_heading_that_names_items_of_one_kind_is_no_measure(head):
+    rows = [["First", "120", "310"], ["Second", "60", "91"], ["Third", "34", "49"]]
+    assert R._table_as_chart({"columns": [head, "2024", "2025"], "rows": rows})
+
+
+@pytest.mark.parametrize("head,years", [
+    ("Founded", ["1788", "1846", "1978", "2009"]), ("Founded", ["859", "970", "1088"]), ("Built", ["1870", "1902", "1931"]),
+    ("Year", ["1846", "1978", "2009"]), ("Year built", ["1788", "1846", "1899"]), ("Opening year", ["1899", "1978", "2009"]),
+    ("Opens", ["2027", "2030", "2112"]), ("Established (year)", ["1575", "1614", "1632"]), ("سنة التأسيس", ["1850", "1908", "1957"])])
+def test_years_outside_this_century_are_not_amounts(head, years):
+    t = {"columns": ["Name", head], "rows": [[n, y] for n, y in zip(("Aldgate", "Marsh Lane", "Copper Yard", "Quayside"), years)]}
+    assert R._table_as_chart(t) is None
+
+
+@pytest.mark.parametrize("head", ["Homes built", "Accounts opened", "Visitors a year", "Orders to date", "Built area (sq m)", "Exports"])
+def test_an_amount_written_without_a_comma_is_no_year(head):
+    assert R._table_as_chart({"columns": ["Name", head], "rows": [["A", "1250"], ["B", "1480"], ["C", "1820"]]})
+
+
+def test_a_table_of_key_metrics_may_mix_units_down_its_column():
+    """The deck check reads the first heading with the same words, so it asks for one unit along a row, not down."""
+    from engines.forge import table_check as TC
+    g = {"archetype": "table_focus", "title": "t", "table": {"columns": ["Key metrics", "Halden", "Norvik"], "rows": [
+        ["Revenue", "$120m", "$140m"], ["Margin", "12%", "14%"], ["Debt / EBITDA", "2.1x", "3.4x"]]}}
+    assert not [m for _w, grid, _p in TC.slide_grids(g) for m in TC.formats(grid)]
