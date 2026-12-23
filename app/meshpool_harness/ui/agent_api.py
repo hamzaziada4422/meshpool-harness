@@ -3380,7 +3380,7 @@ class Session:
         wrote = self.cp.turn_written()
         if not wrote:
             return 0
-        from meshpool_harness import xl_values
+        from meshpool_harness import xl_keep, xl_values
         n = 0
         for rel in wrote[:200]:
             p = Path(self.cp.root) / rel
@@ -3391,7 +3391,10 @@ class Session:
                     xl_values.link_text_refs(p)
                 except Exception as _e:  # noqa: BLE001 - the fill still runs
                     swallowed(_e, "ui.agent_api.Session._finish_values.link")
-                n += xl_values.fill(p)
+                kept: list = []
+                n += xl_values.fill(p, before=xl_keep.before_turn(self.cp, p), notes=kept)
+            for text in kept:
+                self.emit({"type": "status", "text": text})
         return n
 
     def _end_cp_turn(self):

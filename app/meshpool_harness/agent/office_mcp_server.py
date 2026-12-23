@@ -2933,6 +2933,8 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     # edit leaves no half-made copy behind, and a failed in-place save never truncates the user's file.
     part = out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.part{ext}")
     done, errors, broken = [], list(misfits), []
+    kept: list = []                                          # results LibreOffice cannot calculate (xl_keep)
+    was = p.read_bytes() if ext in (".xlsx", ".xlsm") else None
     changes_ = []                                            # key assumptions set with their basis (assumption_log)
     words0 = _docx_words(p) if ext == ".docx" else None
     try:
@@ -3171,7 +3173,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         # DCF run, Dec 2026: the model read "Value per share [=dcf_per_share]" with no value and kept editing)
         try:
             from meshpool_harness import xl_values
-            xl_values.fill(out)
+            xl_values.fill(out, before=was, notes=kept)
         except Exception as _e:  # noqa: BLE001 - the turn's end fills them again; the edit itself stands
             swallowed(_e, "edit_office_file.fill")
         scan = _workbook_scan(out)                  # that was a recalculation: every error cell and broken formula
@@ -3203,6 +3205,8 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     if lost:
         msg += (f"\nThe copy lacks the original's {what} (openpyxl cannot keep them). Tell the user before the copy "
                 "replaces the original.")
+    for x in kept:
+        msg += f"\n{x} Tell the user that in one sentence; there is nothing to fix."
     if scan:
         msg += "\n" + scan
     return msg + (("\nNot done: " + "; ".join(errors)) if errors else ""), bool(errors) and not done
@@ -3219,7 +3223,7 @@ def _workbook_scan(path) -> str:
         vals = load_workbook(str(path), data_only=True)
         errs = XC.error_cells(vals)
         if errs:
-            out.insert(0, XC.error_report(errs))
+            out.insert(0, XC.error_report(errs, forms=forms))
         return "\n".join(x for x in out if x)
     except Exception as e:  # noqa: BLE001 - a note, never a failed edit
         swallowed(e, "agent.office_mcp_server._workbook_scan")
@@ -4533,7 +4537,7 @@ def _recalc_and_read(path: str, cells: list | str | None = None, sheet: str | No
                     "not checked." + (f"\n{note}" if note else "")), False
         vals = load_workbook(made, data_only=True)
     lines = [f"Recalculated by LibreOffice (the file itself is unchanged): {p.name}",
-             XC.error_report(XC.error_cells(vals))]        # first: an error cell makes every value it feeds wrong
+             XC.error_report(XC.error_cells(vals), forms=forms)]   # first: an error cell makes every value it feeds wrong
     note = XC.lint_report(lint)
     if note:
         lines.append(note)
