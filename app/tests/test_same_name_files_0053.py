@@ -190,3 +190,32 @@ def test_files_asked_for_by_name_stay_and_drafts_still_go(proj, tmp_path):
               ("convert_document", None, "")]
     os.utime(proj / "Memo final.docx", (time.time() + 5,) * 2)
     assert _tidied(proj, tmp_path, calls, [p.name for p in proj.iterdir()]) == ["Memo draft.docx"]
+
+
+# ---------- H9: long names keep their ending --------------------------------------------------------------------------
+LONG = "تقرير الإيجارات السنوي للوحدات السكنية والتجارية في محافظة القاهرة والجيزة والإسكندرية والمدن الجديدة لعام ألفين"
+
+
+@pytest.mark.parametrize("name", [LONG[:n].strip() + ".xlsx" for n in (60, 95, 97, 98, 110)]
+                         + ["a" * 300 + ".docx", "é" * 150 + "a.pdf", "報告" * 60 + ".xlsx", "😀" * 70 + ".pdf"])
+def test_a_long_attached_name_is_cut_before_its_ending(tmp_path, name):
+    from meshpool_harness.ui import workbench as W
+    for i in range(2):                                                      # the second one gets " (2)" and still fits
+        got = W.attach_to(tmp_path, name, b"x%d" % i)["path"]
+        stem, _, end = got.rpartition(".")
+        assert end == name.rsplit(".", 1)[1] and len(got.encode()) <= 210 and (tmp_path / got).is_file()
+        assert name.startswith(stem.removesuffix(" (2)")) and len(stem.encode()) > min(180, len(name.encode()) - 10)
+
+
+def test_a_long_name_with_no_ending_is_cut_too(tmp_path):
+    from meshpool_harness.ui import workbench as W
+    assert W.attach_to(tmp_path, "عقد" * 60, b"x")["path"] == ("عقد" * 60)[:100]
+    assert W.attach_to(tmp_path, "a. " + "b" * 230, b"x")["path"] == ("a. " + "b" * 230)[:200]
+
+
+def test_a_project_file_with_a_long_name_is_kept_with_its_ending(tmp_path, monkeypatch):
+    from meshpool_harness import project_store as PS
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    pid = PS.create("P")["id"]
+    got = PS.knowledge_add(pid, "報告" * 45 + ".txt", b"hello")["name"]     # 90 characters, 274 bytes: could not be saved
+    assert got.endswith(".txt") and len(got.encode()) <= 200

@@ -389,7 +389,7 @@ def _safe_name(name: str) -> str:
     if len(n) > 120:                                       # keep the extension, cut the middle
         stem, dot, ext = n.rpartition(".")
         n = (stem[:100] + dot + ext[:15]) if dot and len(ext) <= 15 and stem else n[:120]
-    return n or "file"
+    return fsio.cut_name(n or "file")
 
 
 def _index(d: Path) -> dict:

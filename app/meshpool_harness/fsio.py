@@ -162,6 +162,17 @@ def atomic_write_bytes(path, data: bytes, *, fsync: bool = True, mode: int | Non
         raise
 
 
+def cut_name(name: str, limit: int = 200) -> str:
+    """A file name of at most `limit` bytes (file systems take 255), cut before its ending and never in the middle of
+    a character: an Arabic letter is two bytes, and a name that lost its ".xlsx" was read as noise."""
+    if len(name.encode("utf-8", "ignore")) <= limit:
+        return name
+    stem, dot, end = name.rpartition(".")
+    end = dot + end if stem and len(end.encode("utf-8", "ignore")) <= 20 else ""
+    stem = name[:len(name) - len(end)].encode("utf-8", "ignore")[:limit - len(end.encode("utf-8", "ignore"))]
+    return stem.decode("utf-8", "ignore").rstrip(" .") + end
+
+
 def own_name(label: str, *what) -> str:
     """A name for a working copy that says what it is (label, cut at 150 bytes) and that nothing else shares: a hash
     of `what` (the source's whole path, the part, the text) follows. A name made from the source's own name alone let
