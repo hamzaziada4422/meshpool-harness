@@ -1,0 +1,121 @@
+"""F2: what a person sees of several files as one result: "Download all", one card for a folder or a website, a card for
+a zip. The contract is in test_bundle.py. Skipped when no Chromium can start here."""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from test_wf_ui018 import _fake_chat, app, page  # noqa: E402,F401
+
+UI = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui"
+
+DRAW = """([paths, extra]) => {
+    applyEv({type: "user", text: "Make them", i: 0});
+    const files = paths.filter(p => !/\\.(css|js)$/.test(p)).map(p => ({path: p, name: p.split("/").pop(), size: 9, inside: true, abs: "/x/" + p, new: true}));
+    const turns = [{n: 1, title: "Make them", changed: paths.map(p => ({path: p, status: "added", add: 1, del: 0}))}];
+    for (const e of [{type: "assistant", text: "Done.", i: 1}, {type: "files", files, broken: [], missing: [], i: 2, ...extra},
+                     {type: "turn_end", i: 3}, {type: "checkpoint", turns, i: 4}]) applyEv(e);
+}"""
+STUB = """(answer) => { window._calls = []; const old = window.fetch;
+    window.fetch = async (u, o) => { if (!String(u).startsWith("/api/bundle")) return old(u, o);
+        window._calls.push([String(u), JSON.parse(o.body)]); await new Promise(r => setTimeout(r, 300));
+        return new Response(JSON.stringify(answer), {status: answer.error ? 400 : 200, headers: {"Content-Type": "application/json"}}); }; }"""
+OK = {"ok": True, "name": "Bakery plan.zip", "path": "/d/Bakery plan.zip", "size": 9, "count": 2, "left_out": []}
+
+
+def _draw(page, cid, paths, **extra):  # noqa: F811
+    _fake_chat(page, cid, view={"workdir": page.app["work"]})
+    page.evaluate(DRAW, [paths, extra])
+    page.wait_for_selector("#col .pvcards .pvcard")
+
+
+def _shown(page):  # noqa: F811
+    return page.evaluate("() => [...document.querySelectorAll('#col .pvcards .pvcard .pvcm b')].map(b => b.title || b.textContent)")
+
+
+def test_download_all_on_a_reply_with_two_files_and_not_with_one(page):  # noqa: F811
+    _draw(page, "t-bd-one", ["a.docx"])
+    assert page.locator("#col [data-dlall]").count() == 0
+    _draw(page, "t-bd-two", ["a.docx", "b.pdf"])
+    assert page.locator("#col [data-dlall]").count() == 1, "two files and no way to save both at once"
+    page.evaluate(STUB, OK)
+    b = page.locator("#col [data-dlall]")
+    b.focus()
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")                                       # pressed twice: one zip
+    page.wait_for_selector("#toasts :text('Bakery plan.zip')")
+    assert page.evaluate("window._calls") == [["/api/bundle/save", {"chat": "t-bd-two", "turn": 1}]]
+    assert b.is_enabled() and page.evaluate("document.activeElement.matches('[data-dlall]')"), "the focus was lost"
+    assert page.errors == [], page.errors
+
+
+def test_one_document_in_two_formats_is_two_files(page):  # noqa: F811
+    _draw(page, "t-bd-alt", ["memo.docx", "memo.pdf"])
+    assert page.locator("#col [data-dlall]").count() == 1
+
+
+@pytest.mark.parametrize("answer,want", [
+    ({**OK, "left_out": [{"name": "Annual memo.docx", "why": "gone"}]}, "Annual memo.docx"),
+    ({"error": "Your disk is full, so the file could not be saved. Free some space and try again."}, "disk is full")])
+def test_what_could_not_be_saved_is_said(page, answer, want):  # noqa: F811
+    _draw(page, "t-bd-err", ["a.docx", "b.pdf"])
+    assert page.locator("#col [data-dlall]").count() == 1
+    page.evaluate(STUB, answer)
+    page.click("#col [data-dlall]")
+    page.wait_for_selector(f"#toasts :text('{want}')")
+    assert page.locator("#col [data-dlall]").is_enabled()
+
+
+def test_a_folder_and_a_website_are_one_card_each(page):  # noqa: F811
+    letters = [f"letters/{i}.docx" for i in range(12)]
+    _draw(page, "t-bd-dir", ["site/index.html", "site/css/a.css", "site/js/a.js", *letters, "memo.docx"])
+    got = _shown(page)
+    assert len(got) == 3 and page.locator("#col [data-bundle]").count() == 2, got
+    page.evaluate(STUB, OK)
+    for sel, want in (("letters", {"folder": "letters"}), ("site/index.html", {"page": "site/index.html"})):
+        page.evaluate("window._calls = []")
+        page.click(f"#col [data-bundle='{sel}'] [data-pvdl]")
+        page.wait_for_function("() => window._calls.length")
+        assert page.evaluate("window._calls[0][1]") == {"chat": "t-bd-dir", "turn": 1, **want}
+    assert page.errors == [], page.errors
+
+
+def test_a_page_at_the_top_of_the_folder_is_one_thing_and_two_letters_are_two(page):  # noqa: F811
+    _draw(page, "t-bd-top", ["index.html", "style.css", "letters/a.docx", "letters/b.docx"])
+    assert page.locator("#col [data-bundle='index.html']").count() == 1
+    assert sorted(_shown(page))[:2] == ["a.docx", "b.docx"]
+
+
+def test_a_zip_is_a_card_with_the_number_of_files(page):  # noqa: F811
+    _draw(page, "t-bd-zip", ["both.zip", "z.docx"], bundle={"path": "both.zip", "count": 2, "left_out": []})
+    assert "both.zip" in _shown(page), "the zip the person asked for has no card"
+    assert "2 files" in page.inner_text("#col .pvwrap:has([data-pv='both.zip'])")
+
+
+def test_the_artifacts_panel_has_download_all(page):  # noqa: F811
+    _draw(page, "t-bd-panel", ["a.docx", "b.pdf"])
+    page.evaluate("""() => { S.cur.view.turns = [{n: 1, changed: [{path: "a.docx", status: "added"}, {path: "b.pdf", status: "added"}]}];
+        const d = document.createElement("div"); d.id = "bdtest"; document.body.appendChild(d); panelOutputs(d); }""")
+    assert page.locator("#bdtest #oOpen").count() == 1                    # the panel is drawn
+    assert page.locator("#bdtest #oAll").count() == 1
+    page.evaluate(STUB, OK)
+    page.evaluate("document.querySelector('#bdtest #oAll').click()")
+    page.wait_for_function("() => window._calls.length")
+    assert page.evaluate("window._calls[0][1]") == {"chat": "t-bd-panel"}
+
+
+def test_a_project_has_download_all():
+    assert 'id="pjAll"' in (UI / "projects.js").read_text(encoding="utf-8")
+
+
+def test_the_words_are_there_in_both_languages():
+    en, ar = (json.loads((UI / "strings" / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "ar"))
+    keys = {k for k in en if k.startswith("bundle.")}
+    assert en.get("bundle.download_all") == "Download all"
+    assert keys == {k for k in ar if k.startswith("bundle.")}
+    assert not any("\u2014" in en[k] or "\u2014" in ar[k] or en[k] == ar[k] for k in keys)
