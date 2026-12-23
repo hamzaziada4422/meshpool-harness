@@ -1100,7 +1100,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pv-sheet .pv-at{outline:2px solid var(--pool);outline-offset:-2px}
 .pv-sheet td.unc::after{content:"?";color:var(--ink-3);font-size:var(--fs-xs);font-style:italic}
 .pv-sheet td.fx,.pv-sheet td{cursor:cell}
-.pv-fxbar{padding:4px 12px;border-bottom:1px solid var(--line-2);background:var(--fill);font:var(--fs-xs) ui-monospace,Menlo,Consolas,monospace;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.6em}
+.pv-fxbar{flex:none;padding:4px 12px;border-bottom:1px solid var(--line-2);background:var(--fill);font:var(--fs-xs)/17px ui-monospace,Menlo,Consolas,monospace;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:17px}   /* one height, hint or value: a click must not move the sheet */
 .pv-fxbar.idle{color:var(--ink-3);font-family:inherit}
 .pv-tools{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line-2);background:var(--surface)}
 .pv-filter{flex:0 1 240px;min-width:0;font:inherit;font-size:var(--fs-s);padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
