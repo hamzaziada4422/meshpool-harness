@@ -112,7 +112,7 @@ def _no_slot_files_in_real_temp():
                       "MH_SLOTS_DIR. (Slot files other processes create there are not this run's concern.)")
 
 
-_TURN_MODULES = ("meshpool_harness.ui.agent_api", "meshpool_harness.agent.core")
+_TURN_MODULES = ("meshpool_harness.ui.agent_api", "meshpool_harness.agent.core", "meshpool_harness.summaries")
 
 
 def _stop_live_chats(threads_before: set, wait_s: float = 3.0):
@@ -127,11 +127,14 @@ def _stop_live_chats(threads_before: set, wait_s: float = 3.0):
     for s in live:
         with contextlib.suppress(Exception):    # a chat half set up by a test that failed early
             s.close()
-    end = time.monotonic() + wait_s
-    for t in threading.enumerate():
-        if t.ident in threads_before or t is threading.current_thread():
-            continue
-        if getattr(getattr(t, "_target", None), "__module__", "") in _TURN_MODULES:
+    end, seen = time.monotonic() + wait_s, set(threads_before) | {threading.get_ident()}
+    while True:                                 # again after each round: a turn that ends starts the chat's summary
+        late = [t for t in threading.enumerate() if t.ident not in seen
+                and getattr(getattr(t, "_target", None), "__module__", "") in _TURN_MODULES]
+        if not late:
+            return
+        for t in late:
+            seen.add(t.ident)
             t.join(max(0.0, end - time.monotonic()))
 
 
