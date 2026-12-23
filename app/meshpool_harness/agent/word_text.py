@@ -91,8 +91,14 @@ class Finder:
         return out
 
 
+_FIGURE = re.compile(r"\d{1,3}(?:[,\u066c]\d{3})+(?!\d)")
+
+
 def cut_word(text: str, a: int, b: int) -> str:
-    """The longer word a match at [a, b) would cut, or ""."""
+    """The longer word or figure a match at [a, b) would cut ("5,000" in "15,000" or in "5,000,000"), or ""."""
+    for m in _FIGURE.finditer(text):
+        if (m.start() < a < m.end() and text[a].isdigit()) or (m.start() < b < m.end() and text[b - 1].isdigit()):
+            return m.group()
     if not ((text[a].isalnum() and a > 0 and text[a - 1].isalnum()) or
             (text[b - 1].isalnum() and b < len(text) and text[b].isalnum())):
         return ""

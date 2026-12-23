@@ -10,7 +10,7 @@ import html
 import re
 from dataclasses import dataclass, field, replace
 
-from meshpool_harness import mdlines as L
+from meshpool_harness.mdlines import wrapped
 from meshpool_harness.mdstars import is_pattern
 
 # ---------- inline text -------------------------------------------------------------------------------------------
@@ -379,9 +379,6 @@ _CLAUSE = re.compile(r"^(\(?)(\d{1,3}|[a-zA-Z]|[ivx]{2,5}|[IVX]{2,5})([.)])\s+(.
 # "1.1 The Landlord means", "2.3.1. Rent": a number of a clause inside clause 1 or 2.3
 _POINT = re.compile(r"^(?:\*\*|__)?(\d{1,3}(?:\.\d{1,3})+)[.)]?(?:\*\*|__)?\s+(?:\*\*|__|[\"\u201c\u00ab'])*(\S)")
 _NUMBERED = re.compile(r"^(?:#{1,6}\s+)?(?:\*\*|__)?(?:[^\W\d]+\s+)?(\d{1,3}(?:\.\d{1,3})*)(?=[.):\s*_]|$)")
-# other ways to begin a point, seen twice or more in a paragraph: "1- ", "(أ) ", "ب. ", a long dash, a box, "§ 4"
-_OTHER = re.compile(r"^(?:\d{1,3}[-\u2013/]\s+|\(?[\u0621-\u064a][).\-\u2013]\s+|\((?:\d{1,3}|[a-zA-Z]|[ivxIVX]{2,5})\)\s+"
-                    r"|[\u2013\u2014\u2610-\u2612\u2713-\u2718\u25ba\u25b6\u27a4\u2192\u00a7\u2460-\u2473]\s*)(?=\S)")
 _ROMAN = [""] + "i ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx".split()
 _DIVIDER = re.compile(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$")
 _RULE = re.compile(r"^(?:-\s*){3,}$|^(?:\*\s*){3,}$|^_{3}$|^_ _ _$")
@@ -390,7 +387,6 @@ _HEAD = re.compile(r"^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$")
 _TOC = re.compile(r"(?i)^(?:\[\[?_?toc_?\]?\]|\{:toc\}|\[table of contents\])$")
 _CONTENTS = re.compile(r"(?i)^(?:table of contents|contents|المحتويات|جدول المحتويات|الفهرس|فهرس المحتويات)$")
 _PAGE = re.compile(r"(?i)^(?:\\(?:newpage|pagebreak)|<div[^>]*page-break[^>]*>\s*(?:</div>)?|\[page ?break\])$")
-_LABEL = re.compile(r"^(?:\*\*[^*]{1,60}\*\*|__[^_]{1,60}__|[^\W\d][\w .()/&'\u2019-]{0,28}:(?=\s|$))")
 _CLOSER = re.compile(r"(?i)^(?:yours (?:sincerely|faithfully|truly)|sincerely(?: yours)?|(?:kind|best|warm|warmest)(?: \w+)?"
                      r" regards|regards|respectfully(?: yours)?|with (?:kind|best) \w+|وتفضلوا بقبول.*|مع (?:خالص|أطيب) .*)[,،.]?$")
 _ALERT = re.compile(r"^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$", re.I)
@@ -448,7 +444,7 @@ def _clause(s: str, mark: tuple) -> tuple[int, str] | None:
 
 def _clauses(lines: list[str], i: int) -> tuple:
     """The way a list counted with letters, Roman or bracketed figures counts, when one starts at line i; else (). The
-    next item must follow: "A. Smith" and "(1) see note" alone are text."""
+    next item must follow, or the one before stand above: "A. Smith" and "(1) see note" alone are text."""
     s = lines[i].lstrip(" ")
     m = _CLAUSE.match(s)
     if not m or (m.group(1) and m.group(3) != ")") or (m.group(2).isdigit() and not m.group(1)):
@@ -478,6 +474,12 @@ def _clauses(lines: list[str], i: int) -> tuple:
             if k < ind or (empty and k < ind + 2) or _HEAD.match(t):
                 break
             empty = 0
+        for ln in reversed(lines[max(0, i - 60):i]):       # the last one, with text of its own between it and the one before
+            t = ln.lstrip(" ")
+            if not t or _HEAD.match(t):
+                break
+            if abs(len(ln) - len(t) - ind) < 2 and (_clause(t, mark) or (0,))[0] == got[0] - 1 > 0:
+                return mark
     return ()
 
 
@@ -515,47 +517,12 @@ def _starts(lines: list[str], i: int, inside: bool = True) -> bool:
                 or _point(lines, i))
 
 
-def _tight(raw: list[str], width: int) -> list[int]:
-    """The lines whose first word had no room on the line above: that one may only have been wrapped."""
-    rows = [x.strip() for x in raw]
-    return [k for k in range(1, len(rows)) if len(rows[k - 1]) + 1 + len(rows[k].split(None, 1)[0] if rows[k] else "") > width - 12]
-
-
-def kept_lines(raw: list[str], join: bool = False) -> list[str]:
-    """The lines of a paragraph a reader wants apart: an address, "To: / Date:" lines, a signature. Text that was only
-    wrapped at a line length is joined again. join: a list item, whose next line often goes on in small letters; one that
-    starts anew under a short line ("1. Budget", "The budget was approved.") stays on its own."""
-    out: list[str] = []
-    apart: set[int] | None = None
-    width = max((len(x.strip()) for x in raw), default=0)
-    points = sum(bool(_OTHER.match(x.strip())) for x in raw) > 1
-    for k, ln in enumerate(raw):
-        s = ln.strip()
-        if not out:
-            out.append(s)
-            continue
-        prev = raw[k - 1]
-        hard = prev.endswith("  ") or (prev.rstrip().endswith("\\") and not _ends_in_path(prev.rstrip()))
-        p = prev.strip() if _ends_in_path(prev.rstrip()) else prev.strip().rstrip("\\").rstrip()
-        first = s.split(None, 1)[0] if s else ""
-        room = len(p) + 1 + len(first) <= width - 12       # the next word would have fitted: the line was ended on purpose
-        wrapped = (join or len(p) >= 40) and first[:1].islower()
-        new = hard or (points and _OTHER.match(s)) or (_LABEL.match(s) and not wrapped)
-        if not new and not wrapped:
-            new = room or width < (64 if join else 50)
-            if not new:
-                if apart is None:
-                    apart = L.on_purpose(raw, _tight(raw, width), width, join)
-                new = k in apart
-        if new:
-            if not _ends_in_path(out[-1]):
-                out[-1] = out[-1].rstrip("\\").rstrip()
-            out.append(s)
-        else:
-            out[-1] = f"{out[-1]} {s}"
-    if out and not _ends_in_path(out[-1]):
-        out[-1] = re.sub(r"(?<!\\)\\$", "", out[-1]).rstrip()
-    return out
+def kept_lines(raw: list[str]) -> list[str]:
+    """The lines of a paragraph: as typed, or one when the text was only wrapped at a line length."""
+    hard = [ln.endswith("  ") or (ln.rstrip().endswith("\\") and not _ends_in_path(ln.rstrip())) for ln in raw]
+    if not any(hard) and wrapped(raw):
+        return [" ".join(ln.strip() for ln in raw)]
+    return [s if _ends_in_path(s) else s.rstrip("\\").rstrip() for s in map(str.strip, raw)]
 
 
 def _dedent(line: str, n: int) -> str:
@@ -575,34 +542,6 @@ def _numbers(typed: list[int]) -> list[int]:
     return [typed[0] + k for k in range(len(typed))]
 
 
-def _titles(lines: list[str], i: int, base: int, above: str) -> tuple[set[int], int]:
-    """(the lines at the margin between the points from line i on that stand over the points after them, the longest line).
-    "Starters", a point, "Mains", two points: the list ends in a point, so a line between two points is a title. "Ann
-    Smith", "Director", "Bob Jones", "Manager": each point has a line of its own under it, the last one too."""
-    groups: list[list[int]] = []                           # the lines at the margin under each point
-    widest = 0
-    for q in range(i, len(lines)):
-        s = lines[q].strip()
-        if not s or _HEAD.match(s) or _RULE.match(s) or _FENCE.match(s):
-            break
-        widest = max(widest, len(s))
-        if len(lines[q]) - len(lines[q].lstrip(" ")) >= base + 2:
-            continue
-        if BULLET.match(s):
-            groups.append([])
-        elif groups and not L.small(s) and (L.is_title(s) or not L.goes_on(lines[q - 1])):
-            groups[-1].append(q)
-    if not above or len(groups) < 2:
-        return set(), widest
-    *between, last = groups
-    single = any(not g for g in between)                   # two points under each other
-    own = 0 if single else len(last)
-    out = {q for g in between for q in g[own:] if not L.ended(lines[q])}
-    if L.bare(above).endswith(":") and not single:         # "Team:" stands over the whole list
-        out = {q for q in out if L.alike(above, lines[q])}
-    return out, widest
-
-
 def _list(lines: list[str], i: int) -> tuple[Block, int]:
     """The list that starts at line i, with what belongs to each item (sub-points, paragraphs, code, pictures)."""
     s0 = lines[i].lstrip(" ")
@@ -617,55 +556,6 @@ def _list(lines: list[str], i: int) -> tuple[Block, int]:
         m = (NUMBER if ordered else BULLET).match(s)
         return ((int(m.group(1)) if ordered else 0), m.group(2)) if m else None
     typed: list[int] = []
-    above = next((x.strip() for x in reversed(lines[max(0, i - 2):i]) if x.strip()), "")
-    owns = False                                           # an item before this one had a line of its own under it
-    titles, widest = (set(), 0) if ordered else _titles(lines, i, base, above)
-
-    def next_item(j: int) -> tuple[int, int] | None:
-        """(line, number) of the next item of this list from line j on, past what may belong to the item above it."""
-        empty = 0
-        for q in range(j, min(len(lines), j + 60)):
-            s = lines[q].lstrip(" ")
-            if not s.strip():
-                empty += 1
-                if empty > 2:
-                    return None
-                continue
-            at_margin = len(lines[q]) - len(s) < base + 2
-            if at_margin and (got := item_of(s)) and not (mark and _roman_in_letters(s, mark) and got[0] != typed[-1] + 1):
-                return q, got[0]
-            if at_margin and (empty or _HEAD.match(s) or _RULE.match(s)):
-                return None
-            empty = 0
-        return None
-
-    def belongs(j: int) -> bool:
-        """Line j, typed at the margin right under an item, is part of it: its wrapped text, or a line on it. Else it
-        stands over the list that follows ("Tenant duties:", "**Day 2**") or after this one."""
-        nonlocal owns
-        s, p = lines[j].strip(), lines[j - 1].strip()
-        if L.small(s) or (L.goes_on(p) and not L.is_title(s)):
-            return True
-        nxt = next_item(j + 1)
-        right_under = nxt is not None and nxt[0] == j + 1
-        again = ordered and nxt is not None and nxt[1] <= typed[-1] and nxt[1] in (1, typed[0]) and (
-            len(typed) > 1 or right_under and bool(above) and not L.ended(s) or L.is_title(s))
-        title = L.is_title(s) and (right_under or not bool(L.bare(s).endswith(":")))
-        if again and (right_under and not (L.ended(s) and not title) or title):
-            return False
-        if title and not (owns and s.endswith(":")) and (above or len(typed) > 1):
-            return False
-        room = len(p) + 1 + len(s.split(None, 1)[0]) <= widest - 12     # a longer line in the list: this one was not wrapped
-        if j in titles and (room or s[:1].isupper()):
-            return False                                   # "Starters", a point, "Mains", two points
-        if len(kept_lines([p, s], join=True)) == 1:
-            return True
-        if again or (nxt is None and not owns):
-            return False
-        if j in titles:
-            return False
-        owns = True
-        return True
 
     def deeper(j: int) -> bool:
         """Line j, typed at the margin, belongs to a list inside the item that has just been read."""
@@ -694,8 +584,13 @@ def _list(lines: list[str], i: int) -> tuple[Block, int]:
         number, body = got
         typed.append(number)
         inner = ind + (len(s) - len(body))
-        part, inside = [body], False                       # inside: a list of its own has begun in this item
         i += 1
+        j = i
+        while j < len(lines) and lines[j].strip() and not _starts(lines, j):
+            j += 1
+        if wrapped(lines[i - 1:j]):                        # the item's text was wrapped, set in or at the margin
+            body, i = " ".join([body.strip(), *(x.strip() for x in lines[i:j])]), j
+        part, inside = [body], False                       # inside: a list of its own has begun in this item
         fence = _FENCE.match(body.strip())
         while i < len(lines):
             ln = lines[i]
@@ -736,15 +631,12 @@ def _list(lines: list[str], i: int) -> tuple[Block, int]:
                 part += ["", st]
                 i += 1
                 continue
-            if _starts(lines, i) or not lines[i - 1].strip() or (mark and item_of(st)) or not belongs(i):
-                break
-            part.append(st)                                # a wrapped line of the item, typed at the margin
-            i += 1
+            break                                          # typed at the margin: the next item, or text of its own
         item = Item()
         t = re.match(r"^\[([ xX])\]\s+(.*)$", part[0])
         if t:
             item.task, part[0] = t.group(1) != " ", t.group(2)
-        item.blocks = _blocks(part, item=True)
+        item.blocks = _blocks(part)
         b.items.append(item)
         j = i
         while j < len(lines) and not lines[j].strip():
@@ -763,7 +655,7 @@ def _list(lines: list[str], i: int) -> tuple[Block, int]:
     return b, i
 
 
-def _para(raw: list[str], item: bool) -> list[Block]:
+def _para(raw: list[str]) -> list[Block]:
     """A paragraph's blocks: its kept lines, and a picture typed inside a line set under it."""
     pics, rest = [], []
     for ln in raw:
@@ -773,11 +665,11 @@ def _para(raw: list[str], item: bool) -> list[Block]:
             rest.append(ln2 if ln2 == ln else re.sub(r"  +", " ", ln2))
     out = []
     if rest:
-        out.append(Block("para", lines=kept_lines(rest, join=item)))
+        out.append(Block("para", lines=kept_lines(rest)))
     return out + pics
 
 
-def _blocks(lines: list[str], item: bool = False) -> list[Block]:
+def _blocks(lines: list[str]) -> list[Block]:
     out: list[Block] = []
     i, empty = 0, 0
 
@@ -857,7 +749,7 @@ def _blocks(lines: list[str], item: bool = False) -> list[Block]:
                 raw.append(lines[i])
                 i += 1
             if raw:
-                for b in _para(raw, item):
+                for b in _para(raw):
                     add(b)
                     empty = 0
         empty = 0

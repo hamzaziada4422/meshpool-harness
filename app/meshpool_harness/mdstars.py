@@ -23,7 +23,8 @@ def _closed(s: str, i: int, j: int) -> bool:
         a, b = m.span()
         if s[a - 1].isspace() or b - a not in (j - i, 3) or _within(s, a, b) or s[b:b + 1].isalnum():
             continue
-        if _EXT.match(s, b) or (s[a - 1] == "/" and re.search(r"\s", s[j:a])):      # "*.log and app*.txt", "**/a and b/**"
+        if _EXT.match(s, b) or (s[a - 1] == "/" and (s[j:j + 1] == "/" or re.search(r"\s", s[j:a]))):
+            # "*.log and app*.txt", "**/a/**", "**/a and b/**"
             continue
         return True
     return False

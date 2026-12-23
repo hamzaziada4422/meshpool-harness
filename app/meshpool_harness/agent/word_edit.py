@@ -370,9 +370,9 @@ class Editor:
         at = None
         if op == "tracked_insert_after" and rest:
             at = self._anchor({"find": find})
-        n, mine = 0, set()
+        n, mine, cut = 0, set(), None if op == "tracked_insert_after" or o.get("whole_word") in FALSE else []
         if head or op != "tracked_insert_after":
-            while n < 1000 and tracked(ps, op, find, head, author, mine):     # every place, like replace_text
+            while n < 1000 and tracked(ps, op, find, head, author, mine, cut):     # every place, like replace_text
                 n += 1
                 if op == "tracked_insert_after":
                     break
@@ -381,13 +381,17 @@ class Editor:
             self._write(rest, at, model=self._body_like(at) if self._is_head(at) else at, like_list=at if item else None,
                         tracked=True, author=author)
             n = n or 1
+        if not n and cut:
+            raise NotDone(f"{op} {find[:30]!r} not run: it sits inside the longer word {cut[0]!r}. Use the whole word, or "
+                          "whole_word=false to change part of a word")
         if not n:
             raise NotDone(self._missing(find, "not found inside one piece of formatted text"))
         if op == "tracked_delete" or not new:
             for p in ps:
                 if not WT.text_of(p._p).strip() and next(p._p.iter(_tag("del")), None) is not None and not WT.holds(p._p):
                     _mark_para(p._p, "w:del", author)      # accepting it leaves no empty line
-        return f"{op} {find[:30]!r}: tracked change in {n} place(s)"
+        left = f" (left as it is inside {', '.join(map(repr, dict.fromkeys(cut)))})" if cut else ""
+        return f"{op} {find[:30]!r}: tracked change in {n} place(s){left}"
 
     def _op_tracked_replace(self, o):
         return self._tracked(o, "tracked_replace")
@@ -1097,13 +1101,15 @@ def _mark_new(el, author: str) -> None:
         _mark_para(p, "w:ins", author)
 
 
-def tracked(paragraphs, op: str, find: str, new: str, author: str, mine: set | None = None) -> bool:
+def tracked(paragraphs, op: str, find: str, new: str, author: str, mine: set | None = None,
+            cut: list | None = None) -> bool:
     """A real Word revision (w:del and w:ins), so Word shows it as a tracked change to accept or reject. The text may
     lie in plain runs, in a content control or link, and in runs of an earlier insertion (w:ins), across several runs:
     a policy with tracked changes already in it failed step after step ("not found inside one piece of formatted
     text"), as only plain runs were searched. Text inside an earlier insertion is deleted inside that insertion (w:ins
     > w:del, as Word writes it), so the earlier revision stays as it was; deleted text (w:del) is never matched.
-    `mine`: insertions this edit made, which later rounds of the same edit skip."""
+    `mine`: insertions this edit made, which later rounds of the same edit skip. `cut`: takes the longer words and figures
+    `find` stands inside, which are left alone; None: they are changed too."""
     from docx.oxml import OxmlElement
     if not find:
         return False
@@ -1151,6 +1157,9 @@ def tracked(paragraphs, op: str, find: str, new: str, author: str, mine: set | N
     hunt = WT.Finder(find, [t for _, t in every])
     for segs, whole in every:
         span = hunt.next(whole) if hunt else None
+        while span and cut is not None and (word := WT.cut_word(whole, *span)):
+            cut.append(word)
+            span = hunt.next(whole, span[1])
         if not span:
             continue
         s, e = span

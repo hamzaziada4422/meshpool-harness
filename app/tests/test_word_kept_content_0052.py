@@ -150,7 +150,8 @@ def test_points_begun_another_way_are_not_run_together(a, b):
 
 
 def test_a_wrapped_figure_is_no_clause():
-    text = "The income of the company over the whole of the last year rose to about\n3.5 million dollars, which is more than the board had asked for in May."
+    text = ("The income of the company over the whole of the last year rose to about\n3.5 million dollars, which is more than what the board had asked for at\n"
+            "its meeting in the spring, when the plan for the year was made and the\nfigures were not yet known.")
     assert outline(text) == [text.replace("\n", " ")]
 
 
