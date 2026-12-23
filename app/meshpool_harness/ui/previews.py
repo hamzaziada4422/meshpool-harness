@@ -582,9 +582,11 @@ def _words(p: Path, thumb: bool = False) -> dict:
     Parquet table, the list of what an archive holds), read only, else a note with what to save it as."""
     note = "There is no preview for this kind of file."
     ext = p.suffix.lower()
-    if thumb or ext == ".psd" or (p.stat().st_size > SHEET_MAX_BYTES and ext != ".zip"):
+    if thumb or (p.stat().st_size > SHEET_MAX_BYTES and ext != ".zip"):
         return {"note": note + " meshpool cannot show it here."}
     from meshpool_harness.docread import MORE
+    if ext == ".psd":                                       # the model reads it as a picture; the browser cannot draw it
+        return {"note": f"{note} {MORE.cannot(p)}"}
     try:
         text = MORE.read(p, 60_000)
     except Exception as e:  # noqa: BLE001 - a missing library, a file that went away

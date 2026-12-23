@@ -244,6 +244,8 @@ def test_the_preview_shows_the_words_or_says_what_to_export(proj):
     m = P.meta(str(proj), "plan.dwg")
     assert m["kind"] == "none" and "export it as PDF or DXF" in m["note"]
     assert "export it as PDF or DXF" in FA.read(str(proj), "plan.dwg")["note"]
+    (proj / "art.psd").write_bytes(b"8BPS\0\1" + b"\0" * 40)
+    assert "export it as PNG or PDF" in P.meta(str(proj), "art.psd")["note"]
 
 
 def test_the_preview_does_not_unpack_a_bomb(proj, monkeypatch):
