@@ -104,8 +104,9 @@
   },
   "bullets": [
    {
-    "text": "Nobody can return to Dock Street after 14 May",
+    "text": "The old office closes on 14 May",
     "prov": [
+     "F4",
      "F5"
     ]
    }
