@@ -31,7 +31,7 @@ THE CONTRACT, for the code that runs commands:
   It never raises, and gives (None, "", False) when there is nothing to do: the file was UTF-8 (or plain English) or not
   text, a translation, sorted rows in the same encoding, an emptied file, a zip or another program's output in its place,
   a log a program added to, git checkout and the like, a conversion to UTF-8 that was meant.
-  It costs about a tenth of a second for 1 MB, less when `before` is UTF-8. Of a file over BIG only the start is looked
+  It costs up to about a quarter of a second for 1 MB, nothing to speak of when `before` is UTF-8. Of a file over BIG only the start is looked
   at, and nothing is put in its place.
 
 How it decides. Only the bytes say what happened; the command says what was meant, and whether it can be run again.
