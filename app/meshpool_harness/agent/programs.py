@@ -10,8 +10,10 @@ import re
 
 _NOUN = re.compile(r"(?:\w*bot|tool|app|application|webapp|game|program|programme|software|utility|plug-?in|add-?on|extension|"
                    r"script|macro|scraper|crawler|converter|renamer|downloader|organi[sz]er|automation|simulator|cli|api|"
-                   r"server|code|calculator|system|generator|timer|reminder)s?")
+                   r"server|code|calculator|system|generator|timer|reminder|assistant|clone)s?")
 _OFTEN_A_FILE = re.compile(r"(?:calculator|system|generator|timer|reminder|code|program|programme)s?")     # "a calculator in Excel"
+_FILE_NOUN = re.compile(r"decks?|presentations?|slides?|reports?|memos?|plans?|documents?|proposals?|briefs?|contracts?|letters?")
+_AS_FILE = re.compile(r"\b(?:in|as|into) (?:a |an )?(?:ms |microsoft |google )?(?:word|excel|powerpoint|pdf|docx|xlsx|pptx|docs|sheets|slides|spreadsheet)\b")
 _ASKS = {"build", "make", "create", "write", "develop", "code", "program", "design", "need", "want", "give", "get", "set",
          "do", "generate", "put", "prepare", "produce", "craft", "implement", "send", "find", "building", "making",
          "creating", "writing", "love", "into", "turn"}
@@ -26,7 +28,8 @@ _TOKEN = re.compile(r"[^\W_][\w'+-]*|[.,;:!?()\n&]")
 
 _MAYBE_ASK = re.compile(
     r"\b(?:something|anything|sth|thing) (?:that|which)\b|\b(?:something|way) (?:i can use )?to\b|\bwhenever\b|\bautomatic\w*|"
-    r"\bautomat(?:e|es|ing|ion)\b|\b(?:by|build|run|update|write|send|do|does|works?)s? itself\b|\bby themselves\b|"
+    r"\bautomat(?:e|es|ing|ion)\b|\b(?:by|build|run|update|write|send|do|does|works?)s? itself\b|\bthemselves\b|\bauto-|\bone by one\b|"
+    r"\bbe able to\b|\bi can (?:run|play|launch|start)\b|\bruns? on (?:my|a|windows|mac|linux)\b|"
     r"\bby hand\b|\b(?:each|every) time\b|"
     # "every month" as how often it is to happen; "a column for every month" is only what the file holds
     r"(?<!\bfor )(?<!\bof )(?<!\bin )(?<!\bfrom )(?<!\bby )(?<!\bper )(?<!\bwith )\b(?:every|each) (?:single )?"
@@ -34,7 +37,7 @@ _MAYBE_ASK = re.compile(
 _MAYBE_REPLY = re.compile(
     r"\b(?:re-?)?(?:run|launch|execute|start|play|double[- ]click) (?:it|this|them)\b|\b(?:tried|tested|ran) it\b|\bit (?:works|runs)\b|"
     r"\bdouble[- ]click|\b(?:from|in|open) (?:a|the|your) (?:terminal|command (?:line|prompt)|console)\b|\barrow keys\b|"
-    r"\bpython3? \S|\bnode \S+\.js\b|\bre-?(?:build|create|generate|make|run|use) (?:it|them|the)\b|\bnext time\b|\bwhenever you\b|"
+    r"\bpython3? \S|\bnode \S+\.js\b|\bre-?(?:build|create|generate|make|run|use) (?:it|them|the)\b|\bnext time\b|\bsample\b|(?<!for )\b(?:an )?example\b|\bwhenever you\b|"
     r"(?<!\bfor )(?<!\bof )\b(?:every|each) (?:month|week|day|morning|time)\b")
 _REPLY_NOUN = re.compile(r"\b(?:the|this|your|my|a|an) (?:[\w-]+ ){0,2}?(script|program|tool|bot|app|game|macro|code)\b")
 
@@ -46,7 +49,7 @@ _AR_MAYBE_ASK = re.compile(
     r"(?<!\w)(?:شيئا?|شي|شئ|حاجه|طريقه)\s+[تيبا]\w+|(?<!في )(?<!عن )(?<!من )(?<!\w)كل\s+(?:شهر|يوم|اسبوع|مره|صباح|سنه|ما|ربع|ساعه|"
     r"(?:ال)?(?:احد|اثنين|ثلاثاء|اربعاء|خميس|جمعه|سبت))(?!\w)|تلقائي|اوتوماتيك|اتمت|لوحده|لحاله|بنفسه")
 _AR_MAYBE_REPLY = re.compile(
-    r"(?<!\w)[وف]?(?:شغل|جرب|اختبر)(?:ت|ه|ها|ته|تها)*(?!\w)|(?<!\w)[وف]?[يت]?(?:شتغل|عمل)\s*(?:الان|جيدا|كويس|تمام)|شغال|لتشغيل|تشغيل|"
+    r"(?<!\w)[وف]?(?:شغل|جرب|اختبر)(?:ت|ه|ها|ته|تها)*(?!\w)|(?<!\w)[وف]?[يت]?(?:شتغل|عمل)\s*(?:الان|جيدا|كويس|تمام)|شغال|لتشغيل|تشغيل|(?<!\w)(?:ك?مثال|عينه)(?!\w)|"
     r"(?<!\w)[وف]?ال(?:اداه|سكربت|سكريبت|بوت|لعبه|برنامج|تطبيق|كود|ماكرو)(?!\w)|كل (?:شهر|مره|اسبوع|يوم)")
 
 
@@ -62,20 +65,25 @@ def _is_object(tok: list[str], i: int) -> bool:
     "A deck about our app", "an app pitch deck", "we launched an app": no."""
     if i + 1 < len(tok) and tok[i + 1][0].isalnum() and tok[i + 1] not in _AFTER and not tok[i + 1].endswith("ing"):
         return False                                        # "game studio", "app pitch deck": it describes another thing
-    if any(re.fullmatch(r"decks?|presentations?|slides?|reports?|memos?|plans?|documents?", t) for t in tok[i + 1:i + 4]) \
+    if any(_FILE_NOUN.fullmatch(t) for t in tok[i + 1:i + 4]) \
             and i + 1 < len(tok) and tok[i + 1].endswith("ing"):
         return False                                        # "app marketing plan"
+    tok = tok[:i]
     for j in range(i - 1, max(-1, i - 9), -1):
         t = tok[j]
-        if t == "for" and (j and tok[j - 1] in _FOR_ASKS or tok[j + 1] in ("me", "us")) or t == "like" and j and tok[j - 1].endswith("'d"):
+        if t == "for" and (j and tok[j - 1] in _FOR_ASKS or tok[j + 1:j + 2] in (["me"], ["us"])) or t == "like" and j and tok[j - 1].endswith("'d"):
             return True
-        if t in _ASKS:
-            return True
+        if t in _ASKS:                                      # "a proposal to build an app" is a proposal
+            return not (j > 1 and tok[j - 1] == "to" and _FILE_NOUN.fullmatch(tok[j - 2]))
         if t in _ABOUT or t in _SUBJECT:
             return False
-        if not t[0].isalnum() or t in ("and", "plus", "also", "or", "then"):
-            return tok[j + 1] in ("a", "an", "some", "one", "another") or j + 1 == i
-    return not {"the", "this", "these", "my", "your"} & set(tok[max(0, i - 8):i])      # "snake game please", not "compare the tools"
+        if t in (",", "and", "plus", "also", "or", "then"):
+            if tok[j + 1:j + 2] and tok[j + 1] in ("a", "an", "some", "one", "another"):
+                return True
+        elif not t[0].isalnum():
+            tok = tok[j + 1:]                               # the sentence starts here
+            break
+    return not {"the", "this", "these", "my", "your"} & set(tok[-8:])      # "snake game please", not "compare the tools"
 
 
 def _asked(text: str) -> str:
@@ -85,7 +93,7 @@ def _asked(text: str) -> str:
         if _NOUN.fullmatch(w) and _is_object(tok, i):
             if not _OFTEN_A_FILE.fullmatch(w):
                 return "sure"
-            best = "maybe"
+            best = best if _AS_FILE.search(t) else "maybe"
     for m in _AR_SURE.finditer(t):
         if not _AR_ABOUT.search(t[:m.start()]):
             return "sure"

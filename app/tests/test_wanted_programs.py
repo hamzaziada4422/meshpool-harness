@@ -17,6 +17,9 @@ WANTS = [
     "I'd like a chatbot for my website", "I'm tired of typing invoices by hand", "Can I get a little utility which resizes pictures",
     "A Discord bot. It should greet new members.", "Build me an inventory system", "Make a loan calculator",
     "Sort my downloads automatically", "Every Monday, send my team the numbers",
+    "I want my invoices to file themselves", "Set up a whatsapp auto-reply", "Build me a personal expense tracker I can run on Windows",
+    "I want to be able to type a name and get a certificate", "Help me stop renaming photos one by one", "Code me a pong clone",
+    "كل ما يوصلني ملف من البنك أبيه يتحول إكسل", "صمم لعبة إكس أو", "أحتاج شيئًا يرسل التقرير يوميًا",
     "اعمل لي أداة تكتب خطابات العملاء كل شهر", "اعمل لي لعبة الثعبان", "أريد بوت يرد على أسئلة العملاء", "محتاج حاجة تكتبلي الخطابات",
     "أبي شي يحول الفواتير إلى إكسل", "ابني تطبيقًا لمتابعة المصاريف", "رتب ملفاتي تلقائيًا", "جهز لي تقرير المبيعات كل أسبوع",
 ]
@@ -26,6 +29,8 @@ NO_PROGRAM = [
     "Write a letter to the bot company", "Make a deck to pitch my app to a bank", "I run a game studio. Write a letter to our landlord",
     "Make a sell-side presentation (PowerPoint) about this model: whether Ferrari should acquire Pirelli or not and if there are other "
     "alternative options. Use CI capital colors", "Write a separate letter for each client on my list", "Compare the three tools in a table",
+    "Prepare a budget for the new website and app", "Write a proposal to build an app for the ministry", "Write a user guide for the tool",
+    "Make a training program for new staff in Word", "Write a report on the best project management tools", "Draft a contract with the app developer",
     "Make a report of the app downloads per month", "اعمل عرض تقديمي عن تطبيقنا", "اكتب تقرير عن لعبة جديدة", "جهز لي تقرير المبيعات",
     "اعمل جدول بالمبيعات في كل شهر",
 ]
@@ -67,10 +72,12 @@ def _moved(root, ask, files, ran, reply, typed=()):
     (WANTS[1], {"snake.py": "save('screenshot.png')", "screenshot.png": "x"}, ["snake.py"], "The game is ready. See screenshot.png."),
     (WANTS[2], {"chart_tool.py": "savefig('chart.png')", "chart.png": "x"}, ["chart_tool.py"], "Ready. chart.png is an example."),
     (WANTS[3], {"letters.py": "save('Sample letter.docx')", "Sample letter.docx": "x"}, ["letters.py"], "Ready: see Sample letter.docx."),
-    (WANTS[20], {"letters.py": "save('Sample letter.docx')", "Sample letter.docx": "x"}, ["letters.py"], "جاهزة."),
+    ("اعمل لي أداة تكتب خطابات العملاء كل شهر", {"letters.py": "save('Sample letter.docx')", "Sample letter.docx": "x"}, ["letters.py"], "جاهزة."),
     ("Take the invoices off my plate", {"inv.py": "save('Invoice 1.docx')", "Invoice 1.docx": "x"}, ["inv.py"],
      "All set. I tried it on March: Invoice 1.docx."),
     ("Take the invoices off my plate", {"inv.py": "save('Invoice 1.docx')", "Invoice 1.docx": "x"}, ["inv.py"], "All set."),
+    ("make tetris", {"tetris.py": "save('screenshot.png')", "screenshot.png": "x"}, ["tetris.py"], "Done: see screenshot.png."),
+    ("I need certificates for whoever I type in", {"cert.py": "save('Ali.pdf')", "Ali.pdf": "x"}, ["cert.py"], "Ready. Ali.pdf is a sample."),
 ])
 def test_the_program_stays_after_one_try(tmp_path, ask, files, ran, reply):
     assert _moved(tmp_path, ask, files, ran, reply) == set()

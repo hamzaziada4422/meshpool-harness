@@ -225,14 +225,15 @@ def scratch(root, before: set[str], new: list[str], steps: Steps | None, asked: 
     kept_by_name = {r for r in new if look.named(r) or Path(r).name.lower() in names or ext[r] in ARCHIVE}
     runs = {r: look.runs(r) for r in new if ext[r] in SCRIPT}
     ran = {r for r, lines in runs.items() if lines and r not in kept_by_name and ext[r] not in asked}
-    # what the turn was for: a document, or any other file a program wrote, that was asked for or that the reply names
-    goals = [r for r in new if ext[r] not in SCRIPT and r not in own and (ext[r] in asked or look.named(r))
-             and (ext[r] in DOCS or not look.typed(r))]
+    # what the turn was for: a document, or any other file a program wrote, that was asked for or that the reply names.
+    # A picture or data only the reply names may be what a finished program was tried on ("See screenshot.png").
+    heap = len(ran) >= HEAP
+    goals = [r for r in new if ext[r] not in SCRIPT and r not in own and (ext[r] in DOCS or not look.typed(r))
+             and (ext[r] in asked or (look.named(r) and (heap or ext[r] in DOCS)))]
     if not goals:
         return own - kept_by_name
     codes = {r: (look.text(r), runs[r]) for r in runs} | {f"\n{i}": (p, []) for i, p in enumerate(look.programs)}
     makers = look.makers(goals, codes)
-    heap = len(ran) >= HEAP
     # a page or an app written by hand: a script beside it is likely part of it (its server), unless it made the result
     product = any(ext[r] in PAGE and look.typed(r) for r in new)
     if product:
