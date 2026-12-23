@@ -290,6 +290,7 @@ def slide_dicts(path: Path) -> list[dict]:
     written for that path (consistency, synthesis, repeats, dates, arithmetic) run on a code-built deck too: they were
     bypassed by code mode (water9, Dec 2026)."""
     from pptx import Presentation
+    from .meaning import unmarked
     out = []
     for i, sl in enumerate(Presentation(str(path)).slides, 1):
         d: dict = {"archetype": "cover" if i == 1 else "content", "title": "", "points": [], "parts": []}
@@ -297,8 +298,8 @@ def slide_dicts(path: Path) -> list[dict]:
             if getattr(sh, "has_chart", False) and sh.has_chart:
                 try:
                     ch = sh.chart
-                    cats = [str(c) for c in ch.plots[0].categories]
-                    ser = [{"name": s_.name, "values": list(s_.values)} for s_ in ch.plots[0].series]
+                    cats = [unmarked(c) for c in ch.plots[0].categories]
+                    ser = [{"name": unmarked(s_.name), "values": list(s_.values)} for s_ in ch.plots[0].series]
                     d["parts"].append({"type": "chart", "chart": {"categories": cats, "series": ser, "title": ""}})
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "forge.codedeck.step167")

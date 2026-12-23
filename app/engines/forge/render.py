@@ -2826,9 +2826,10 @@ def _no_wrap(dl) -> None:
         pass
 
 
-def head_of(ctx, spec: dict) -> str:
-    """What the page says its chart or table measures: the part's own heading, then the subtitle and the title."""
-    return " ".join(str(t) for t in (spec.get("_head"), getattr(ctx, "slide_head", None)) if t)
+def head_of(ctx, spec: dict) -> tuple[str, str]:
+    """(what the page says its chart or table measures: the part's own heading and the subtitle, a line each; its title).
+    Apart, since a title is a sentence about many things: "water use fell while sales grew" measures no sales."""
+    return "\n".join(str(t) for t in (spec.get("_head"), getattr(ctx, "slide_head", None)) if t), getattr(ctx, "slide_title", None) or ""
 
 
 def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
@@ -2885,7 +2886,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     fmt = "#,##0" + ("." + "0" * dec if dec else "")
     u = str(c.get("unit", "")).strip()
     usfx = {"%": "%", "x": "x", "pp": " pp"}.get(u.lower(), "")
-    look = MG.read(dict(c, kind=kind), head_of(ctx, c), CF.THEME.get())   # status words, losses, actual and plan
+    look = MG.read(dict(c, kind=kind), *head_of(ctx, c), theme=CF.THEME.get())   # status words, losses, actual and plan
     if look.mark:                                              # a status mark beside each figure, where the bar holds it
         slot = w / len(cats) / (len(series) + 0.6) if kind == "column" else 9.0
         if kind == "line" or max([CF._txt_w(f"{v:,.{dec}f}{usfx} ●", T["label"]) for v in allv] or [0]) > slot:
@@ -2977,7 +2978,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     if kind == "waterfall":
         money = bool(re.match(r"\s*[$\u20ac\u00a3]", u))       # a cash or value bridge: falls in parentheses
         _waterfall_style(plot, vals, spans, dec, usfx, [j for j, cv in enumerate(cats) if str(cv) in hl], money,
-                         MG.bridge_falls(c, head_of(ctx, c)))
+                         MG.bridge_falls(c, head_of(ctx, c)[0]))
         want_delta = isinstance(c.get("delta"), dict) or bool(c.get("deltas")) or bool(c.get("brackets"))
         G = _wf_connectors(ch, sl, vals, spans, x, y, w, h, room=0.85 if want_delta else 0.3)
         if G is not None:
@@ -3725,7 +3726,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
     t = _drop_na_columns(t)
     groups = t.get("groups")
     cols, rows = t["columns"], t["rows"]
-    rows, marks = MG.mark_cells(cols, rows, head_of(ctx, t))   # a status, a rating or a trend: a coloured mark before its word
+    rows, marks = MG.mark_cells(cols, t["rows"], *head_of(ctx, t), known=t.get("_marks"))   # a status, a rating or a trend: a coloured mark before its word
     hdr = 2 if groups else 1
     nrows = hdr + len(rows)
     size_ = t.get("size") or T["cell"]
@@ -3805,7 +3806,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
         fit = min(max(3, fit), cap or len(rows))
         parts = -(-len(rows) // fit)                              # split evenly: never a stub continuation
         keep = max(3, -(-len(rows) // parts))
-        ctx.carry_rows = rows[keep:] if not dry else ["dry"]
+        ctx.carry_rows, ctx.carry_marks = MG.carried(t["rows"], marks, keep) if not dry else (["dry"], None)
         rows = rows[:keep]
         nrows = hdr + len(rows)
         t["total_row"] = False                                    # the total row travels with the last part
@@ -6192,7 +6193,7 @@ def a_table_focus(ctx, s, sl, n):
     gf = _table(ctx, sl, n, t, LEFT, y, RIGHT - LEFT, bottom - y)
     lead, bl = said(zt)
     if ctx.carry_rows:
-        ctx.carry = dict(s, table=dict(s["table"], rows=ctx.carry_rows, highlight_rows=[]), bullets=[],
+        ctx.carry = dict(s, table=dict(s["table"], rows=ctx.carry_rows, _marks=ctx.carry_marks, highlight_rows=[]), bullets=[],
                          title=_cont_title(s["title"]), _cont=True)
     ptop = min(bottom + 0.1, y + gf.rendered_h + 0.2)
     if lead or bl:                                      # what the grown panel leaves: a larger gap above it (capped)
@@ -7774,7 +7775,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         ctx.slide_prov = chart_.get("prov") or s.get("title_prov") or src_.get("prov")   # what derived figures
                                                                                           # drawn on the slide cite
         ctx.slide_words = _words_of({k: v for k, v in s.items() if k not in ("chart", "notes")})
-        ctx.slide_head = f"{_txt(s.get('subtitle'))} {_txt(s.get('title'))}".strip()   # what a chart or table measures
+        ctx.slide_head, ctx.slide_title = _txt(s.get("subtitle")).strip(), _txt(s.get("title")).strip()   # what is measured, what is said
         global BODY_B
         body_b0 = BODY_B
         if src_.get("text") and s.get("footnotes"):         # a note that only repeats the source line goes: slide 7

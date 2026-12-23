@@ -372,7 +372,7 @@ class Deck:
         if not first_prov and isinstance(tk, dict):
             first_prov = next((x for x in (tk.get("prov") or []) if x), None)
         self.ctx.slide_prov = [first_prov] if first_prov else None
-        self.ctx.slide_head = f"{_txt(s.get('subtitle'))} {_txt(s.get('title'))}".strip()
+        self.ctx.slide_head, self.ctx.slide_title = _txt(s.get("subtitle")).strip(), _txt(s.get("title")).strip()
         return s
 
     # -------------------------------------------------------------- choosing
@@ -649,7 +649,7 @@ class Deck:
         from . import chartextra as CX
         from . import chartforms as CF
         kind = c.get("kind") or "column"
-        c["_head"] = getattr(self.ctx, "slide_head", None)
+        c["_head"], c["_title"] = getattr(self.ctx, "slide_head", None), getattr(self.ctx, "slide_title", None)
         neg = self.rules.get("negative_accent")
         order = [a for a in ACCENTS if a != neg] if neg else ["accent1", "accent2", "accent3", "accent4", "accent5", "accent6"]
         c["_palette"] = [THEME[a] for a in order]
@@ -699,15 +699,15 @@ class Deck:
                 box_h = min(self.fit.height(paras_, st) + 0.3, 0.26 * slot.h)
                 if len(t.get("rows") or []) > 6:                 # a long table keeps its rows; the note takes what is left
                     box_h = min(box_h, 0.4)
-            gf, left = _add_table(bypos[slot.idx], slot, t, self.rules, self.cat.table_style, self.fit, rtl_para or info.rtl,
-                                  keep=slot.h - (box_h + 0.2 if note else 0.0), head=getattr(self.ctx, "slide_head", ""))
+            gf, left, marks = _add_table(bypos[slot.idx], slot, t, self.rules, self.cat.table_style, self.fit, rtl_para or info.rtl,
+                                  keep=slot.h - (box_h + 0.2 if note else 0.0), head=(getattr(self.ctx, "slide_head", ""), getattr(self.ctx, "slide_title", "")))
             gf._element.nvGraphicFramePr.cNvPr.set("descr", f"Table: {_clean(s.get('title'))}")
             used.add(slot.idx)
             if note:
                 self._note_below(s, sl, info, slot, gf.top / EMU + gf.height / EMU, note, n, rtl_para or info.rtl)
             if left and len(queue) < 40:
                 cont = dict(s, title=(_clean(s.get("title")) if "(continued)" in _clean(s.get("title")) else _clean(s.get("title")) + " (continued)"),
-                            table=dict(t, rows=left), notes="")
+                            table=dict(t, rows=left, _marks=marks), notes="")
                 queue.insert(0, cont)
                 self.errors.append(f"slide {n}: rows carried to a continuation slide (content longer than one slide)")
 
@@ -1060,7 +1060,7 @@ def _add_chart(shape, c: dict, rules: dict, fit: Fit):
     fmt = _num_format(c.get("unit") or "", allv)
     pie = kind in ("pie", "doughnut")
     stacked = "stacked" in kind
-    look = MG.read(c, str(c.get("_head") or ""))             # status words, losses, actual and plan
+    look = MG.read(c, str(c.get("_head") or ""), str(c.get("_title") or ""))             # status words, losses, actual and plan
     if not stacked:
         look.mark = {}
     cd = CategoryChartData(number_format=fmt)
@@ -1163,15 +1163,16 @@ def _fmt_cell(v: str, decimals: int | None) -> str:
     return f"{neg}{cur}{body}{suf or ''}{close}"
 
 
-def _add_table(shape, slot, t: dict, rules: dict, style: str | None, fit: Fit, rtl: bool, keep: float | None = None, head: str = ""):
+def _add_table(shape, slot, t: dict, rules: dict, style: str | None, fit: Fit, rtl: bool, keep: float | None = None,
+               head: tuple = ("", "")):
     cols = [_clean(x) for x in t.get("columns") or []]
-    rows, marks = MG.mark_cells(cols, [[_clean(x) for x in r] for r in t.get("rows") or []], head)
+    plain = [[_clean(x) for x in r] for r in t.get("rows") or []]
+    rows, marks = MG.mark_cells(cols, plain, *head, known=t.get("_marks"))
     ncols = len(cols)
     airy = len(rows) <= 6 and ncols <= 5                    # a short table is set larger, not squeezed into a strip
     row_h = (0.62 if len(rows) <= 4 else 0.52) if airy else max(0.3, 12 * 1.2 / 72 + 0.14)
     room = slot.h if keep is None else max(row_h * 2, keep)
     cap = max(1, int(room // row_h) - 1)
-    left = rows[cap:] if len(rows) > cap else []
     rows = rows[:cap]
     dec = rules.get("table_decimals")
     numeric = []
@@ -1208,7 +1209,7 @@ def _add_table(shape, slot, t: dict, rules: dict, style: str | None, fit: Fit, r
         heights.append(max(row_h, max(cell_lines + [1]) * size * 1.2 / 72 + 0.14))
     while len(heights) > 2 and sum(heights) > room and keep is not None:        # fewer rows rather than a table over the words
         heights.pop()
-        left = [rows.pop()] + left
+        rows.pop()
     if keep is not None and len(rows) >= 1 and sum(heights) < room:      # the table fills the area it is given
         extra = min((room - sum(heights)) / len(rows), 0.6)
         heights = [heights[0]] + [h_ + extra for h_ in heights[1:]]
@@ -1232,7 +1233,7 @@ def _add_table(shape, slot, t: dict, rules: dict, style: str | None, fit: Fit, r
             cell.vertical_anchor = 3                        # middle
     MG.paint_marks(tbl, marks)
     gf.height = Emu(sum(int(h_ * EMU) for h_ in heights[:len(rows) + 1]))
-    return gf, left
+    return gf, *MG.carried(plain, marks, len(rows))
 
 
 # ------------------------------------------------------------------------------------------------ entry point

@@ -1334,7 +1334,7 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     allv = [float(v) for se in series for v in se["values"] if _num(v) is not None]
     dec, usfx, u = _dec_usfx(c, allv)
     pal = palette(c)
-    look = MG.read(dict(c, kind=kind), R.head_of(ctx, c), THEME.get())    # status words, losses, actual and plan
+    look = MG.read(dict(c, kind=kind), *R.head_of(ctx, c), theme=THEME.get())    # status words, losses, actual and plan
     if kind == "line" or kind in AREAS:
         look.mark = {}
     horizontal = kind in HORIZONTAL
@@ -1802,7 +1802,7 @@ def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
     if c.get("legend", True) is not False and "%" in str(c.get("unit") or "") and abs(tot - 100) < 1.5:
         cats = [f"{cv} {v:g}%" if v / tot < SLIVER else cv for cv, v in zip(cats, vals)]   # a slice too thin for its label says
     #                                                                      its share in the legend, never nowhere
-    look = MG.read(c, R.head_of(ctx, c), THEME.get())
+    look = MG.read(c, *R.head_of(ctx, c), theme=THEME.get())
     cats = [look.cat(j, cv) for j, cv in enumerate(cats)]
     lsize = _label_size(c, 9.0, ["100%"]) if style_of(c) == "focus" else R.T["label"]
     legend = c.get("legend", True) is not False
@@ -2104,7 +2104,7 @@ def combo(ctx, sl, n, c, x, y, w, h, name="Chart"):
     _legend_at(ch, 0.0, 1 - leg_h / h, 1.0, (leg_h - 0.04) / h, lsize, [se.get("name", "") for se in bars + lines],
                w, key=DASH_KEY if any(MG.is_plan(se.get("name")) for se in lines) else 0.5)
     pal = palette(c)
-    look = MG.read(dict(c, kind="column", series=bars), R.head_of(ctx, c), THEME.get())
+    look = MG.read(dict(c, kind="column", series=bars), *R.head_of(ctx, c), theme=THEME.get())
     bar_cols = [look.fill.get(i) or look.positive or pal[(i + (0 if style_of(c) == "classic" else 1)) % len(pal)]
                 for i in range(len(bars))]
     for i, s in enumerate(ch.plots[0].series):
@@ -2178,7 +2178,7 @@ def mekko(ctx, sl, n, c, x, y, w, h, name="Mekko"):
                                                  else 0.0 for i in rest) for j in range(k)]}
         series = [series[i] for i in keep] + [other]
         vals = [[_num(se["values"][j]) or 0.0 if j < len(se["values"]) else 0.0 for se in series] for j in range(k)]
-    look = MG.read(dict(c, series=series), R.head_of(ctx, c), THEME.get())
+    look = MG.read(dict(c, series=series), *R.head_of(ctx, c), theme=THEME.get())
     cols_ = [look.fill.get(i) or pal[i % len(pal)] for i in range(len(series))]
     # frame: axis labels on the left, totals above, category names and the legend below
     ax_w = 0.55
