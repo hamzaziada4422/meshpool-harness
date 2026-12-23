@@ -76,6 +76,15 @@ MIXED = {
         "Online sells more but earns less than stores", ["Channel", "2024", "2025"],
         [["Stores", "41", "43"], ["Online", "38", "29"], ["Partners", "21", "35"]],
         groups=[{"label": "Share of sales", "span": 1}, {"label": "Gross margin", "span": 1}]),
+    "rows that are measures": _slide(
+        "Scores rose as more pupils were tutored", ["Metric", "2024", "2025"],
+        [["Pupils tutored", "120", "310"], ["Sessions a week", "1", "2"], ["Parents who signed up", "85", "240"]]),
+    "units in the row labels": _slide(
+        "Sales rose with fewer staff", ["", "2024", "2025"],
+        [["Revenue ($m)", "120", "140"], ["Staff", "420", "400"], ["Stores", "31", "33"]]),
+    "an average row": _slide(
+        "Cairo sells a third more per metre than the chain", ["City", "Sales per sq m"],
+        [["Cairo", "6,100"], ["Alexandria", "4,900"], ["Giza", "4,300"], ["Average", "4,600"]], italic_rows=[3]),
     "Arabic headings": _slide(
         "فروع الرياض الأكبر حجما والأقل رضا بين العملاء", ["المدينة", "عدد الفروع", "عدد الموظفين", "درجة الرضا"],
         [["الرياض", "14", "410", "3.6"], ["جدة", "9", "260", "4.2"], ["الدمام", "5", "120", "4.5"]],
@@ -140,6 +149,15 @@ SAME = {
     "one measure named in every heading": _slide(
         "Margins recovered in all three units", ["Unit", "Margin 2023", "Margin 2025"],
         [["Retail", "-4%", "6%"], ["Wholesale", "3%", "8%"], ["Online", "-9%", "4%"]]),
+    "the first of a ranking is half of it": _slide(    # 240 = 150 + 62 + 28: a large share, not a total row
+        "The harbour bridge takes half of the plan", ["Project", "Budget ($m)"],
+        [["Harbour bridge", "240"], ["Ring road", "150"], ["Tram depot", "62"], ["School roofs", "28"]]),
+    "actual year and forecast year": _slide("Every region is set to grow", ["Region", "FY24", "FY25E"],
+                                            [["West", "210", "262"], ["East", "180", "197"], ["North", "95", "104"]]),
+    "Arabic plan and actual": _slide(
+        "ثلاثة فروع تجاوزت الخطة هذا العام", ["الفرع", "الخطة", "الفعلي"],
+        [["العليا", "90", "104"], ["النخيل", "70", "76"], ["الورود", "55", "58"]],
+        sub="المبيعات، مليون ريال", bullets=("العليا في المقدمة", "الورود في النهاية")),
 }
 
 
@@ -149,3 +167,27 @@ def test_one_measure_is_still_drawn_as_a_chart(name, tmp_path):
     tables, charts, _ = _drawn(s, tmp_path)
     assert len(charts) == 1 and not tables
     assert [c for c in charts[0].plots[0].categories] == [r[0] for r in s["table"]["rows"]]
+
+
+@pytest.mark.parametrize("columns,rows,said", [
+    (["City", "Sales per sq m"], [["Cairo", "6,100"], ["Alexandria", "4,900"], ["Giza", "4,300"]], "Sales per sq m"),
+    (["Project", "Budget ($m)"], [["Bridge", "240"], ["Ring road", "150"], ["Depot", "62"]], "$m"),
+    (["Region", "2024", "2025"], [["West", "$12m", "$14m"], ["East", "$9m", "$9m"], ["North", "$4m", "$5m"]], "$m"),
+])
+def test_a_heading_or_unit_the_chart_has_no_place_for_is_said_over_it(columns, rows, said, tmp_path):
+    _, charts, text = _drawn(_slide("The first row leads by far", columns, rows, sub="Latest year"), tmp_path)
+    assert charts and said in text and "latest year" in text.lower()
+
+
+def test_a_heading_the_subtitle_already_says_is_not_said_twice(tmp_path):
+    s = _slide("The west leads", ["Region", "Revenue ($m)"], [["West", "12"], ["East", "9"], ["North", "4"]],
+               sub="Revenue by region, USD million")
+    _, charts, text = _drawn(s, tmp_path)
+    assert charts and text.count("Revenue") == 1 and "$m" not in text
+
+
+def test_a_percent_heading_puts_the_sign_on_the_bars(tmp_path):
+    s = _slide("Two thirds book by phone", ["Channel", "2023 (%)", "2025 (%)"],
+               [["Phone", "41", "66"], ["Laptop", "38", "24"], ["Agent", "21", "10"]], sub="Share of bookings")
+    _, charts, _ = _drawn(s, tmp_path)
+    assert "%" in charts[0].plots[0].series[0].data_labels.number_format
