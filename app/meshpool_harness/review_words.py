@@ -13,6 +13,7 @@ import re
 
 from lxml import etree
 
+from meshpool_harness import review_marks as MK
 from meshpool_harness.review_ooxml import (MC, Conflict, Package, align, canon, likeness, local, rels_name, remove, rtype,
                                            swap)
 
@@ -122,8 +123,8 @@ def _heading(b: Block) -> bool:
 class Flow:
     """The blocks of one place (the body, a header, one shape of a slide) before and after, and what changed."""
 
-    def __init__(self, name, a: list, b: list, old: Package, find, where):
-        self.name, self.a, self.b, self.old = name, a, b, old
+    def __init__(self, name, a: list, b: list, old: Package, new: Package, find, where):
+        self.name, self.a, self.b, self.old, self.new = name, a, b, old, new
         self.find = find                                          # find(now) -> (box, part): where this place is in it
         self.where = where                                        # where(blocks, index, "table"|"p") -> facts
         self.steps = align([x.key for x in a], [x.key for x in b], _like)
@@ -146,7 +147,7 @@ class Flow:
         for st in self.steps:
             if st[0] == "same":
                 a, b = self.a[st[1]], self.b[st[2]]
-                if not _same(a.el, b.el) and canon(a.el) != canon(b.el) and _runs(a.el) != _runs(b.el):
+                if self._redressed(a, b):
                     self.looks.append((st[2], st[1]))
             elif st[0] == "changed":
                 a, b = self.a[st[1]], self.b[st[2]]
@@ -171,12 +172,20 @@ class Flow:
                 out.append(Change(self.where(self.a, i, _what(run)), _join(run), "", self._put_in(st[2], run)))
         return out
 
+    def _redressed(self, a: Block, b: Block) -> bool:
+        """The same words, looking otherwise: fonts and spacing, a table's borders and colours, where a link leads."""
+        links = any(local(x) == "hyperlink" for x in b.el.iter())
+        if not links and (_same(a.el, b.el) or canon(a.el) == canon(b.el)):
+            return False
+        return _runs(a.el) != _runs(b.el) or MK.dress(a.el, self.old, a.part) != MK.dress(b.el, self.new, b.part)
+
     def _swap(self, j, a: Block):
         def back(now):
             got, _box, part, _cur = self.here(now)
             if got[j] is None:
                 raise Conflict()
             new = now.pkg.bring(self.old, a.part, a.el, part)
+            MK.carry(got[j], new)
             swap(got[j], new)
             got[j] = new
             now.pkg.touch(part)
@@ -232,8 +241,18 @@ class Flow:
         wide = {len(r.cells) for r in a.rows} | {len(r.cells) for r in b.rows}
         if len(wide) > 1 and {len(r.cells) for r in a.rows} != {len(r.cells) for r in b.rows}:
             return [Change(self.where(self.b, j, "table"), a.text, b.text, self._whole_table(j, a, b))]
-        out = []
-        for st in align([r.text for r in a.rows], [r.text for r in b.rows], _row_like):
+        out, twins = [], []
+        steps = align([r.text for r in a.rows], [r.text for r in b.rows], _row_like)
+        for st in steps:
+            if st[0] in ("same", "changed") and len(a.rows[st[1]].cells) == len(b.rows[st[2]].cells):
+                twins.append((st[2], a.rows[st[1]], b.rows[st[2]]))
+        if (_table_look(a.el), [_row_look(x) for _r, x, _y in twins]) != (_table_look(b.el), [_row_look(y) for _r, _x, y in twins]):
+            self.looks.append((self._dress_back(j, a, b, twins), "do"))
+        for r, x, y in twins:                                     # a cell with the same words, written in bold now
+            for c, (p, q) in enumerate(zip(x.cells, y.cells)):
+                if x.texts[c] == y.texts[c] and not _same(p, q) and [_runs(z) for z in p if local(z) == "p"] != [_runs(z) for z in q if local(z) == "p"]:
+                    self.looks.append((self._cell(j, r, c, x), "do"))
+        for st in steps:
             if st[0] == "same":
                 continue
             w = self.where(self.b, j, "table")
@@ -249,6 +268,21 @@ class Flow:
                 out.append(Change(w | {"row": st[2] + 1}, "\n".join(a.rows[r].text for r in st[1]), "",
                                   self._rows_in(j, st[2], [a.rows[r] for r in st[1]], a.part)))
         return out
+
+    def _dress_back(self, j, a, b, twins):
+        """Borders, colours and widths of a table whose words are changes of their own."""
+        def back(now):
+            rows, table, part = self._rows_now(now, j)
+            if _table_look(table) != _table_look(b.el) or any(rows[r] is not None and _row_look(rows[r]) != _row_look(y) for r, _x, y in twins):
+                raise Conflict()
+            _settings(table, a.el, ("tblPr", "tblGrid"))
+            for r, x, _y in twins:
+                if rows[r] is not None:
+                    _settings(rows[r].el, x.el, ("trPr", "tblPrEx"))
+                    for c, old in zip(rows[r].cells, x.cells):
+                        _settings(c, old, ("tcPr",))
+            now.pkg.touch(part)
+        return back
 
     def _rows_now(self, now, j) -> tuple:
         got, _box, part, _cur = self.here(now)
@@ -271,6 +305,7 @@ class Flow:
             if row is None or c >= len(row.cells) or row.texts[c] != want:
                 raise Conflict()
             tc, new = row.cells[c], now.pkg.bring(self.old, self.a[0].part, old_row.cells[c], part)
+            MK.carry(tc, new)
             for x in [x for x in tc if local(x) != "tcPr"]:
                 tc.remove(x)
             keep = [x for x in new if local(x) != "tcPr"]
@@ -323,12 +358,33 @@ class Flow:
 
     def looks_back(self, now) -> None:
         for j, i in self.looks:
-            if isinstance(j, int) and isinstance(i, int):
+            if i == "do":
+                j(now)
+            elif isinstance(j, int) and isinstance(i, int):
                 self._swap(j, self.a[i])(now)
             elif i is None:
                 self._take_out(j)(now)
             else:
                 self._put_in(j, [self.a[k] for k in i])(now)
+
+
+def _table_look(el) -> list:
+    return [canon(x, drop=("tblLook",)) for x in el if local(x) in ("tblPr", "tblGrid")]
+
+
+def _row_look(r: Row) -> list:
+    return [canon(x, drop=("cnfStyle",)) for x in r.el if local(x) in ("trPr", "tblPrEx") and len(x)] + \
+        [[canon(x, drop=("cnfStyle",)) for x in c if local(x) == "tcPr" and len(x)] for c in r.cells]
+
+
+def _settings(el, old, names) -> None:
+    """The settings of a table, row or cell as another version has them; they stand before the words, or in a slide after."""
+    last = names == ("tcPr",) and "drawingml" in el.tag
+    for x in [x for x in el if local(x) in names]:
+        el.remove(x)
+    new = [copy.deepcopy(x) for x in old if local(x) in names]
+    for x in new if last else reversed(new):
+        el.append(x) if last else el.insert(0, x)
 
 
 def _row_like(a: str, b: str) -> float:
@@ -376,10 +432,19 @@ class Document:
         for part, place in self._parts():
             a, b = (blocks(self._box(p, part), p, part) if p.has(part) else [] for p in (self.old, self.new))
             if a or b:
-                f = Flow(part, a, b, self.old, lambda now, part=part: (self._box(now.pkg, part) if now.pkg.has(part) else None, part),
+                f = Flow(part, a, b, self.old, self.new, lambda now, part=part: (self._box(now.pkg, part) if now.pkg.has(part) else None, part),
                          lambda bs, i, what, place=place: self._where(bs, i, what, place))
                 self.flows.append(f)
                 self.changes += f.changes()
+        self._comments()
+        main = self._main(self.new)
+        if MK.page(self.old.tree(self._main(self.old))) != MK.page(self.new.tree(main)):
+            x, y = MK.way(self.old.tree(self._main(self.old))), MK.way(self.new.tree(main))
+
+            def page(now):
+                MK.page_back(now.pkg.tree(self._main(now.pkg)), self.old.tree(self._main(self.old)), self.new.tree(main))
+                now.pkg.touch(self._main(now.pkg))
+            self.changes.append(Change({"type": "setting", "what": "page", "how": "changed"} | ({"was": x, "now": y} if x != y else {}), back=page))
         self.other = self._other_parts()
         if any(f.looks for f in self.flows) or self.other:
             self.changes.append(Change({"type": "look"}, back=self._look_back))
@@ -407,6 +472,49 @@ class Document:
         return Now(Package(data))
 
     @staticmethod
+    def finish(now) -> None:
+        main = (now.pkg.related("", "officeDocument") or ["word/document.xml"])[0]
+        if main in now.pkg.dirty:
+            MK.tidy(now.pkg, main)
+
+    def _comments(self) -> None:
+        a, b = MK.Comments(self.old, self._main(self.old)), MK.Comments(self.new, self._main(self.new))
+        if a.words == b.words:
+            return
+        were, are = a.about(), b.about()
+        for i in sorted(a.words.keys() | b.words.keys(), key=lambda i: int(i or 0)):
+            x, y = a.words.get(i, ""), b.words.get(i, "")
+            if x == y and (i in a.words) == (i in b.words):
+                continue
+            on = " ".join((are if i in b.words else were).get(i, "").split())[:80]
+            self.changes.append(Change({"type": "comment"} | ({"under": on} if on else {}), x, y, self._comment_back(i, a, b)))
+
+    def _comment_back(self, i, a, b):
+        def back(now):
+            here = MK.Comments(now.pkg, self._main(now.pkg))
+            if here.words.get(i) != b.words.get(i):
+                raise Conflict()
+            if i in a.words and i in b.words:
+                new = copy.deepcopy(a.els[i])
+                here.els[i].getparent().replace(here.els[i], new)
+                now.pkg.touch(here.part)
+            elif i in b.words:
+                here.take(i)
+            else:
+                here.give(i, a, self._about(now, i))
+        return back
+
+    def _about(self, now, i):
+        """The block the old comment i was on, in the file as it is now."""
+        for f in self.flows:
+            for st in f.steps:
+                if st[0] in ("same", "changed") and i in MK.marked(f.a[st[1]].el):
+                    here = f.here(now)[0][st[2]]
+                    if here is not None:
+                        return here
+        raise Conflict("linked")                                  # its paragraph is gone, and comes back first
+
+    @staticmethod
     def _where(bs, i, what, place) -> dict:
         kind = bs[i].kind
         n = sum(1 for x in bs[:i + 1] if x.kind == kind and (kind == "table" or x.text or x.pic))
@@ -426,7 +534,7 @@ class Document:
         for n in self.new.names():
             if n in mine or not n.startswith("word/") or not n.endswith(".xml") or not self.old.has(n):
                 continue
-            if n.rpartition("/")[2] in ("settings.xml", "webSettings.xml", "fontTable.xml"):
+            if n.rpartition("/")[2] in ("settings.xml", "webSettings.xml", "fontTable.xml", "people.xml") or n.startswith("word/comments"):
                 continue
             if self.old.read(n) != self.new.read(n) and canon(self.old.tree(n)) != canon(self.new.tree(n)):
                 out.append(n)
@@ -550,7 +658,7 @@ class Deck:
     def __init__(self, old: bytes, new: bytes):
         self.old, self.new = Package(old), Package(new)
         self.a, self.b = slides(self.old), slides(self.new)
-        self.changes, self.looks = [], []
+        self.changes, self.looks, self.loose = [], [], set()
         gone, added = [], []
         for st in align([s.key for s in self.a], [s.key for s in self.b], _slide_like, 0.3):
             if st[0] in ("same", "changed"):
@@ -575,6 +683,11 @@ class Deck:
         self.other = [n for n in self.new.names() if n.startswith("ppt/") and n.endswith(".xml") and self.old.has(n)
                       and n.split("/")[1] in ("slideMasters", "slideLayouts", "theme") and self.old.read(n) != self.new.read(n)
                       and canon(self.old.tree(n)) != canon(self.new.tree(n))]
+        size = [next((x for x in p.tree(self._main(p)) if local(x) == "sldSz"), None) for p in (self.old, self.new)]
+        if None not in size and [size[0].get(k) for k in ("cx", "cy")] != [size[1].get(k) for k in ("cx", "cy")]:
+            self.changes.append(Change({"type": "setting", "what": "size", "how": "changed"}, back=self._size_back(*size)))
+        if self.loose or _sections(self.old, self._main(self.old)) != _sections(self.new, self._main(self.new)):
+            self.changes.append(Change({"type": "setting", "what": "other", "how": "changed"} | ({"slides": sorted(self.loose)} if self.loose else {})))
         if self.looks or self.other:
             self.changes.append(Change({"type": "look"} | ({"slides": sorted({n for n, _ in self.looks})} if self.looks else {}),
                                        back=self._look_back))
@@ -651,6 +764,22 @@ class Deck:
         if not _same(a.root, b.root) and a.rest() != b.rest():
             self.looks.append((j + 1, self._rest_back(j, a)))
 
+        # what has no way back of its own is listed all the same, and goes back with the old deck (review_edits._build)
+        place = {id(x): k for k, x in enumerate(a.shapes)}
+        seats = [place[id(of[id(y)])] for y in b.shapes if id(y) in of]
+        if seats != sorted(seats) or _groups(a) != _groups(b) or _remarks(a) != _remarks(b):
+            self.loose.add(j + 1)
+
+    def _size_back(self, old, new):
+        def back(now):
+            main = self._main(now.pkg)
+            here = next((x for x in now.pkg.tree(main) if local(x) == "sldSz"), None)
+            if here is None or canon(here) != canon(new):
+                raise Conflict()
+            swap(here, copy.deepcopy(old))
+            now.pkg.touch(main)
+        return back
+
     def _notes_here(self, now, j) -> tuple:
         s = self._here(now)[j]
         if s is None or not s.notes:
@@ -668,7 +797,7 @@ class Deck:
         return back
 
     def _flow(self, name, a, b, where, find) -> None:
-        f = Flow(name, a, b, self.old, find, lambda bs, i, what: where)
+        f = Flow(name, a, b, self.old, self.new, find, lambda bs, i, what: where)
         self.changes += f.changes()
         if f.looks:
             self.looks.append((where["n"], f.looks_back))
@@ -853,6 +982,19 @@ class Deck:
             fn(now)
         for n in self.other:
             now.pkg.put(n, self.old.read(n))
+
+
+def _groups(s: Slide) -> list:
+    return [canon(x) for g in s._tree().iter() if local(g) == "grpSp" for x in g if local(x) == "grpSpPr"]
+
+
+def _remarks(s: Slide) -> list:
+    """The comments people see beside a slide."""
+    return ["".join(x.itertext()).strip() for kind in ("comments", "comment") for p in s.pkg.related(s.part, kind) for x in s.pkg.tree(p)]
+
+
+def _sections(pkg, main) -> list:
+    return [x.get("name") for x in pkg.tree(main).iter() if x.tag == f"{{{P14}}}section"]
 
 
 def _same(a, b) -> bool:

@@ -38,6 +38,8 @@ function rvWhere(w) {
   if (k === "rows" || k === "columns") return sheet + T("rv.sep") + T("rv." + k);
   if (k === "sheet") return w.was ? T("rv.sheet_name") : T("rv.sheet", {name: sheet});
   if (k === "chart" || k === "picture") return sheet + T("rv.sep") + T("rv.part_" + k);
+  if (k === "comment") return (sheet ? sheet + T("rv.sep") + ltr(w.ref) + T("rv.sep") : "") + T(sheet ? "rv.comment_on" : "rv.comment");
+  if (k === "setting") return (sheet ? sheet + T("rv.sep") : "") + T((sheet ? "rv.set_" : "rv.all_") + w.what);
   if (k === "lines") return w.to > w.from ? T("rv.lines", {a: w.from, b: w.to}) : T("rv.line", {n: w.from});
   return T("rv.look");
 }
@@ -62,6 +64,8 @@ function rvText(c, code) {
   const one = (k, html) => `<div class="rv-t ${k}${cls}"><span class="rv-l">${T(k === "old" ? "rv.before" : "rv.now")}</span><span class="rv-w" dir="${dir}">${html}</span></div>`;
   if (c.state === "put_back") return a && w.type !== "look" ? `<div class="rv-t same${cls}"><span class="rv-w" dir="${dir}">${esc(a)}</span></div>` : "";
   if (w.type === "look") return `<div class="rv-n">${T("rv.look_note")}</div>`;
+  if (w.how && w.was && w.now) return `<div class="rv-t short"><del>${T("rv.is_" + w.was)}</del><span class="rv-arrow" aria-hidden="true">→</span><span class="sr">${T("rv.now")}: </span><ins>${T("rv.is_" + w.now)}</ins></div>` + (a || b ? rvText({...c, where: {type: w.type}}, code) : "");
+  if (w.how && !a && !b) return `<div class="rv-n">${T("rv.how_" + w.how)}</div>`;
   if (w.was && w.type === "slide") return `<div class="rv-n">${T("rv.moved", {a: w.was, b: w.n})}</div>`;
   if (!a && !b) return `<div class="rv-n">${T("rv.no_words")}</div>`;
   if (a && b) {
@@ -77,7 +81,7 @@ function rvText(c, code) {
 const rvBtn = (act, label, name) => `<button class="btn rv-b" data-rv="${act}" aria-label="${esc(name)}">${esc(label)}</button>`;
 function rvChange(f, c, fixed) {
   const at = rvWhere(c.where), back = c.state === "put_back", nm = ltr(f.path.split("/").pop());
-  const under = c.where.under || c.title || "";
+  const spots = c.where.slides || c.where.sheets, under = c.where.under || c.title || (spots ? c.where.slides ? T(spots.length > 1 ? "rv.on_slides" : "rv.on_slide", {n: spots.join(T("rv.sep"))}) : spots.join(T("rv.sep")) : "");
   return `<li class="rv-change${back ? " back" : ""}" data-change="${esc(c.id)}"><div class="rv-h"><span class="rv-at"><span class="rv-where">${esc(at)}</span>${under ? `<span class="rv-under" dir="auto">${esc(under)}</span>` : ""}</span>${back ? `<span class="rv-done">${T("rv.is_back")}</span>` : ""}${fixed ? "" : back ? rvBtn("again", T("rv.undo"), T("rv.undo_named", {what: at, file: nm})) : rvBtn("back", T("rv.put_back"), T("rv.put_back_named", {what: at, file: nm}))}</div>${rvText(c, f.kind === "text")}<div class="rv-err"></div></li>`;
 }
 function rvFile(f, fixed) {

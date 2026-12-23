@@ -10,7 +10,9 @@ import re
 
 from lxml import etree
 
-from meshpool_harness.review_ooxml import Conflict, Package, align, canon, local, rels_name, remove, rtype
+from meshpool_harness import review_sheet as ST
+from meshpool_harness import review_shift as SH
+from meshpool_harness.review_ooxml import Conflict, Package, align, canon, local, rels_name, remove, rtype, swap
 from meshpool_harness.review_words import Change, Now, chart_words, pictures
 
 S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -18,10 +20,6 @@ RID = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
 REF = re.compile(r"\$?([A-Z]{1,3})\$?(\d{1,7})(?![\w(])")
 RANGE = re.compile(r"(?:('(?:[^']|'')+'|[\w.]+)!)?\$?([A-Z]{1,3})\$?(\d{1,7})(?::\$?([A-Z]{1,3})\$?(\d{1,7}))?(?![\w(])")
 MAX_FORMULAS = 5000
-AFTER_DATA = ("sheetCalcPr", "sheetProtection", "protectedRanges", "scenarios", "autoFilter", "sortState", "dataConsolidate",
-              "customSheetViews", "mergeCells", "phoneticPr", "conditionalFormatting", "dataValidations", "hyperlinks",
-              "printOptions", "pageMargins", "pageSetup", "headerFooter", "rowBreaks", "colBreaks", "customProperties",
-              "cellWatches", "ignoredErrors", "smartTags", "drawing")
 
 
 def col_n(c: str) -> int:
@@ -187,9 +185,10 @@ class Sheet:
         return next((x for x in self.root if local(x) == name), None)
 
     # ---- writing
-    def put(self, rc, src: "Sheet", old_rc, keep_style=False) -> None:
-        """Make this cell hold what the cell old_rc of another version of the sheet holds."""
-        old = src.cells.get(old_rc)
+    def put(self, rc, src: "Sheet", old_rc, keep_style=False, cell=None) -> None:
+        """Make this cell hold what the cell old_rc of another version of the sheet holds (cell: that, read through moved
+        rows)."""
+        old = cell or src.cells.get(old_rc)
         el = self._el(rc, make=old is not None)
         if el is None:
             return
@@ -462,52 +461,105 @@ class Workbook:
     def __init__(self, old: bytes, new: bytes):
         self.old, self.new = Book(old), Book(new)
         self.changes, self.looks = [], []
-        pairs, added = [], []
+        self.pairs: list = []                                     # (the sheet before, after), in the order of the new workbook
+        self.shifts, self.old_shifts = {}, {}                     # sheets whose rows or columns moved, by name now and before
+        self.rows_of, self.of_cell, self.sets = {}, {}, {}        # sheet: its rows change; (sheet, cell): change; (sheet, what): change
+        self.look, self.styled = None, {}
+        added = []
         for s in self.new.sheets:
             o = self.old.sheet(s.name)
-            if o is not None:
-                pairs.append((o, s))
-            else:
-                added.append(s)
+            self.pairs.append((o, s)) if o is not None else added.append(s)
         gone = [s for s in self.old.sheets if self.new.sheet(s.name) is None]
         for s in list(added):
             o = next((o for o in gone if _alike(o, s) >= 0.5), None)
             if o is not None:
                 gone.remove(o)
                 added.remove(s)
-                pairs.append((o, s))
+                self.pairs.append((o, s))
                 self.changes.append(Change({"type": "sheet", "sheet": s.name, "was": o.name}, o.name, s.name, self._rename(o, s)))
         order = {id(s): i for i, s in enumerate(self.new.sheets)}
-        for o, s in sorted(pairs, key=lambda p: order[id(p[1])]):
+        self.pairs.sort(key=lambda p: order[id(p[1])])
+        for o, s in self.pairs:
+            shift = next((x for x in (SH.find(_lines(o, axis), _lines(s, axis), axis, _line_like) for axis in (0, 1)) if x), None)
+            if shift:
+                self.shifts[s.name] = self.old_shifts[o.name] = shift
+        for o, s in self.pairs:
             self._sheet(o, s)
         for s in added:
             self.changes.append(Change({"type": "sheet", "sheet": s.name}, "", _peek(s) or s.name, self._sheet_out(s)))
         for s in gone:
             self.changes.append(Change({"type": "sheet", "sheet": s.name}, _peek(s) or s.name, "", self._sheet_in(s)))
+        self._whole_book()
         if self.looks:
-            self.changes.append(Change({"type": "look", "sheets": sorted({n for n, _ in self.looks})}, back=self._look_back))
+            self.look = Change({"type": "look", "sheets": sorted({n for n, _ in self.looks})}, back=self._look_back)
+            self.changes.append(self.look)
+
+    # ---- what a cell holds in between: some changes are back, and a formula reads the lines as they are then
+    def _gone(self, now, extra=None) -> dict:
+        """The sheets whose moved lines are back in their old places."""
+        out = {}
+        for name, c in self.rows_of.items():
+            if c in now.back or c in now.done or c is extra:
+                out[name] = self.shifts[name]
+        return out
+
+    def _was(self, o, p, gone=()) -> Cell | None:
+        """The old cell p, reading the lines that are still moved where they are now."""
+        c = o.cells.get(p) if p is not None else None
+        live = {o2.name: self.shifts[s2.name] for o2, s2 in self.pairs if s2.name in self.shifts and s2.name not in gone}
+        if c is None or c.kind != "f" or not live:
+            return c
+        text = SH.formula(c.val, o.name, live, back=True)
+        if text is None:
+            raise Conflict("linked")                              # it reads a row this reply took out, which is not back yet
+        return Cell("f", text, c.style, attrs=c.attrs)
+
+    def _is(self, o, p, s, rc, gone=()) -> Cell | None:
+        """The agent's cell rc, once the lines in `gone` are back in their old places."""
+        c, x = s.cells.get(rc), o.cells.get(p) if p is not None else None
+        if c is None or c.kind != "f" or not gone:
+            return c
+        if x is not None and x.kind == "f":
+            if x.val == c.val:
+                return c
+            if self._followed(o, x, s, c):
+                return self._was(o, p, gone)
+        text = SH.formula(c.val, s.name, gone)
+        if text is None:
+            raise Conflict("linked")                              # it reads the new row
+        return Cell("f", text, c.style, attrs=c.attrs)
+
+    def _followed(self, o, x, s, c) -> bool:
+        """This formula only moved along with the rows it reads."""
+        if not self.shifts:
+            return False
+        there = SH.formula(x.val, o.name, self.old_shifts, back=True)
+        return there is not None and SH.formula(there, s.name, self.shifts) == (SH.formula(c.val, s.name, self.shifts) or "#")
+
+    def _edited(self, o, p, s, rc) -> bool:
+        x, y = o.values.get(p), s.values.get(rc)
+        if (x.key if x else None) == (y.key if y else None):
+            return False
+        return not (x and y and x.kind == y.kind == "f" and self._followed(o, x, s, y))
 
     # ---- one sheet
     def _sheet(self, o: Sheet, s: Sheet) -> None:
-        moved = self._shifted(o, s)
-        if moved:
-            to_old, added, gone, way = moved
-            rows = Change({"type": way, "sheet": s.name, "added": added[:50], "removed": gone[:50]},
-                          "\n".join(_line(o, n, way) for n in gone[:50]), "\n".join(_line(s, n, way) for n in added[:50]))
-            rows.back = self._rebuild(o, s, to_old, rows)
+        shift = self.shifts.get(s.name)
+        pairs: dict = {}
+        if shift:
+            way = shift.kind
+            rows = Change({"type": way, "sheet": s.name, "added": shift.added[:50], "removed": shift.gone[:50]},
+                          "\n".join(_line(o, n, way) for n in shift.gone[:50]), "\n".join(_line(s, n, way) for n in shift.added[:50]))
+            rows.back = self._rebuild(o, s, shift, rows)
+            self.rows_of[s.name] = rows
             self.changes.append(rows)
-            for rc in sorted(s.values.keys() | {k for k in (_from(to_old, p) for p in o.values) if k}):
-                p = to_old(rc)
-                if p is None:
-                    continue
-                x, y = o.values.get(p), s.values.get(rc)
-                if (x.key if x else None) != (y.key if y else None) and "f" not in (x.kind if x else "", y.kind if y else ""):
-                    self.changes.append(self._cells("cell", o, s, [(rc, p)], {"ref": ref_of(rc)}, rows))
-            self._drawings(o, s)
-            return
-        diff = sorted(rc for rc in o.values.keys() | s.values.keys()
-                      if (o.values[rc].key if rc in o.values else None) != (s.values[rc].key if rc in s.values else None))
-        used = self._groups(o, s, diff)
+            for rc in sorted(s.cells.keys() | {k for k in (shift.cell(p, back=True) for p in o.cells) if k}):
+                if (p := shift.cell(rc)) is not None:
+                    pairs[rc] = p
+        else:
+            pairs = {rc: rc for rc in sorted(o.cells.keys() | s.cells.keys())}
+        diff = [rc for rc, p in pairs.items() if self._edited(o, p, s, rc)]
+        used = {} if shift else self._groups(o, s, diff)
         for rc in diff:
             if rc in used:
                 g = used[rc]
@@ -516,9 +568,14 @@ class Workbook:
                     for x in g[2]:
                         used[x] = None
             else:
-                self.changes.append(self._cells("cell", o, s, [(rc, rc)], {"ref": ref_of(rc)}))
-        self._sheet_looks(o, s, set(diff))
+                self.changes.append(self._cells("cell", o, s, [(rc, pairs[rc])], {"ref": ref_of(rc)}))
         self._drawings(o, s)
+        self._comments(o, s, shift)
+        for what in ST.VALUE:
+            if not ST.same(what, o, s, shift):
+                self._setting(what, o, s)
+        seen = set(diff)
+        self._sheet_looks(o, s, [(rc, p) for rc, p in pairs.items() if rc not in seen], shift)
 
     @staticmethod
     def _groups(o, s, diff) -> dict:
@@ -536,22 +593,29 @@ class Workbook:
                     out.update({rc: g for rc in cells})
         return out
 
-    def _cells(self, kind, o, s, pairs, where, rows=None) -> Change:
-        def text(sh, i):
-            return " | ".join(t for t in (sh.show(p[i]) for p in pairs[:40]) if t)
-        ch = Change({"type": kind, "sheet": s.name} | where, text(o, 1), text(s, 0))
+    def _cells(self, kind, o, s, pairs, where) -> Change:
+        def old(p):                                               # as it reads beside the moved rows: only the edit differs
+            c = o.values.get(p)
+            try:
+                return self.old.show(self._was(o, p)) if c is not None else ""
+            except Conflict:
+                return self.old.show(c)
+        ch = Change({"type": kind, "sheet": s.name} | where, " | ".join(t for t in (old(p) for _rc, p in pairs[:40]) if t),
+                    " | ".join(t for t in (s.show(rc) for rc, _p in pairs[:40]) if t))
         ch.cells = pairs                                          # (where it is now, where it was)
+        self.of_cell.update({(s.name, rc): ch for rc, _p in pairs})
 
         def back(now):
-            sh = self._here(now, o, s)
-            spots = [(p if rows is not None and rows in now.back else rc, rc, p) for rc, p in pairs]
-            for here, rc, _p in spots:
-                x, y = sh.values.get(here), s.values.get(rc)
-                if (x.key if x else None) != (y.key if y else None):
+            sh, gone = self._here(now, o, s), self._gone(now)
+            put = []
+            for rc, p in pairs:
+                here, want, x = p if s.name in gone else rc, self._is(o, p, s, rc, gone), sh.values.get(p if s.name in gone else rc)
+                if (x.key if x else None) != (want.key if want is not None and want.kind else None):
                     raise Conflict()
-            for here, rc, p in spots:
+                put.append((here, rc, p, self._was(o, p, gone)))
+            for here, rc, p, cell in put:
                 same = (o.cells[p].style, s.cells[rc].style) if p in o.cells and rc in s.cells else None
-                sh.put(here, o, p, keep_style=bool(same) and self.old.styles.look(same[0]) == self.new.styles.look(same[1]))
+                sh.put(here, o, p, keep_style=bool(same) and self.old.styles.look(same[0]) == self.new.styles.look(same[1]), cell=cell)
                 self._heading(now, sh, here, o.show(p), s.show(rc))
                 now.changed.setdefault(sh.name, set()).add(here)
         ch.back = back
@@ -577,93 +641,105 @@ class Workbook:
         return sh
 
     # ---- rows or columns put in or taken out in the middle: everything after them moved
-    @staticmethod
-    def _shifted(o: Sheet, s: Sheet):
-        for axis, kind in ((0, "rows"), (1, "columns")):
-            a, b = _lines(o, axis), _lines(s, axis)
-            ka, kb = sorted(a), sorted(b)
-            if not ka or not kb or ka == kb and all(a[k] == b[k] for k in ka):
-                continue
-            na, nb = max(ka), max(kb)
-            la, lb = ([x.get(i, "") for i in range(1, n + 1)] for x, n in ((a, na), (b, nb)))
-            if la[:min(na, nb)] == lb[:min(na, nb)]:
-                continue
-            steps = align(la, lb, _line_like, 0.5)
-            to = {}
-            for st in steps:
-                if st[0] in ("same", "changed"):
-                    to[st[2] + 1] = st[1] + 1
-            moved = [n for n, m in to.items() if n != m and lb[n - 1]]
-            stay = [n for n, m in to.items() if n == m and lb[n - 1]]
-            alike = sum(la[to[n] - 1] == lb[n - 1] for n in moved)
-            if not moved or not alike or (axis == 1 and not stay and alike < 2):
-                continue
-            # moving explains more than reading every line as edited in its place
-            if sum(la[m - 1] == lb[n - 1] for n, m in to.items()) <= sum(x == y and bool(x) for x, y in zip(la, lb)):
-                continue
-            added = [n for n in range(1, nb + 1) if n not in to and lb[n - 1]]
-            gone = [m for m in range(1, na + 1) if m not in set(to.values()) and la[m - 1]]
-
-            def to_old(rc, to=to, axis=axis, na=na, nb=nb):
-                n = to.get(rc[axis]) or (rc[axis] - nb + na if rc[axis] > nb else None)
-                return None if n is None else ((n, rc[1]) if axis == 0 else (rc[0], n))
-            to_old.back = {m: n for n, m in to.items()}
-            to_old.axis = axis
-            return to_old, added, gone, kind
-        return None
-
-    def _rebuild(self, o, s, to_old, rows):
+    def _rebuild(self, o, s, shift, rows):
         """Rows went in or out: the sheet as it was, with the other changes that are kept written into it again."""
         def back(now):
-            sh = self._here(now, o, s)
-            mine = [c for c in self.changes if getattr(c, "cells", None) and c.where["sheet"] == s.name]
-            want = {rc: c.key for rc, c in s.values.items()}
-            for c in mine:
-                if c in now.back or c in now.done:
-                    for rc, p in c.cells:
-                        want.pop(rc, None)
-                        if p in o.values:
-                            want[rc] = o.values[p].key
+            sh, pkg = self._here(now, o, s), now.book.pkg
+            before, after = self._gone(now), self._gone(now, rows)
+            isback = lambda c: c in now.back or c in now.done
+            want = {}
+            for rc in s.values.keys() | {rc for (n, rc) in self.of_cell if n == s.name}:
+                p, c = shift.cell(rc), self.of_cell.get((s.name, rc))
+                cell = self._was(o, p, before) if c is not None and isback(c) else self._is(o, p, s, rc, before)
+                if cell is not None and cell.kind:
+                    want[rc] = cell.key
             if want != {rc: c.key for rc, c in sh.values.items()}:
                 raise Conflict()
-            pkg = now.book.pkg
-            keep = [(p, rc) for c in mine if c not in now.back and c not in now.done and c not in now.todo for rc, p in c.cells]
+            keep = [(p, rc, self._is(o, p, s, rc, after)) for (n, rc), c in self.of_cell.items() if n == s.name and not isback(c)
+                    and c not in now.todo for p in [shift.cell(rc)]]
+            others = self._readers(now, s, before, after)
+            looks = self.look is not None and s.name in self.look.where["sheets"] and not isback(self.look) and self.look not in now.todo
+            notes = ST.Comments(sh)
+            if notes.els or ST.Comments(o).els:
+                self._notes_again(now, o, s, shift, notes, isback)
             for rc in sorted(sh.values.keys() | sh.cells.keys()):
                 if rc not in o.cells:
                     sh.put(rc, o, rc)
             for rc in o.cells:
-                sh.put(rc, o, rc)
-            for name in ("cols", "mergeCells", "conditionalFormatting"):
-                _swap_child(sh, o, name)
-            old_rows = self.old.rows_of(o)
-            for n, row in now.book.rows_of(sh).items():
-                for k in ("ht", "customHeight", "hidden"):
-                    row.attrib.pop(k, None)
-                    if n in old_rows and old_rows[n].get(k):
-                        row.set(k, old_rows[n].get(k))
-            for p, rc in keep:
-                sh.put(p, s, rc)
+                sh.put(rc, o, rc, cell=self._was(o, rc, after))
+            _swap_child(sh, s if looks and shift.axis == 0 else o, "cols")
+            _merges(sh, s if looks else o, ST.Refs(shift) if looks else ST.Refs())
+            _heights(sh, s if looks else o, (lambda n: shift.new(n)) if looks and shift.axis == 0 else (lambda n: n))
+            for what in ("rules", "lists", "filter", "links", "tables"):
+                c = self.sets.get((s.name, what))
+                kept = c is not None and not isback(c) and c not in now.todo
+                if ST.VALUE[what](sh, ST.Refs()) in (ST.VALUE[what](s, ST.Refs()), ST.VALUE[what](o, ST.Refs(shift, back=True)), ST.VALUE[what](o, ST.Refs())):
+                    ST.write(what, sh, s if kept else o, ST.Refs(shift) if kept else ST.Refs())
+            for p, rc, cell in keep:
+                sh.put(p, s, rc, cell=cell)
+            if looks:
+                for rc, p in self.styled.get(s.name, ()):
+                    if p in sh.cells:
+                        sh._el(p, make=True).set("s", str(now.book.styles.bring(self.new.styles, s.cells[rc].style)))
+            for sh2, at_, src, cell in others:
+                sh2.put(at_, src, at_, keep_style=True, cell=cell)
+            _rename_refs(now.book, self.old, self.new, s, o, shift, self.sets.get(("", "names")), isback, now)
             pkg.touch(sh.part)
             now.changed[None] = set()                             # everything moved: every result is calculated again
         return back
 
+    def _readers(self, now, s, before, after) -> list:
+        """The formulas of the other sheets that read this one: (sheet, cell, source, what it holds once the rows are back)."""
+        out = []
+        for o2, s2 in self.pairs:
+            if s2 is s:
+                continue
+            shift, sh = self.shifts.get(s2.name), None
+            for rc, c2 in s2.values.items():
+                if c2.kind != "f" or not (s.name in c2.val or s.name.replace("'", "''") in c2.val):
+                    continue
+                p, c = shift.cell(rc) if shift else rc, self.of_cell.get((s2.name, rc))
+                if c is not None and (c in now.back or c in now.done):
+                    x, y = self._was(o2, p, before), self._was(o2, p, after)
+                else:
+                    x, y = self._is(o2, p, s2, rc, before), self._is(o2, p, s2, rc, after)
+                if x is None or y is None or x.key == y.key:
+                    continue
+                sh = sh or self._here(now, o2, s2)
+                spot = p if s2.name in before else rc
+                have = sh.values.get(spot)
+                if have is None or have.key != x.key:
+                    raise Conflict()
+                out.append((sh, spot, s2, y))
+        return out
+
     # ---- looks
-    def _sheet_looks(self, o, s, diff) -> None:
+    def _sheet_looks(self, o, s, pairs, shift) -> None:
         sa, sb = self.old.styles, self.new.styles
-        cells = [rc for rc in o.cells.keys() & s.cells.keys() if rc not in diff and sa.look(o.cells[rc].style) != sb.look(s.cells[rc].style)]
-        parts = [n for n in ("cols", "mergeCells") if _norm(o.child(n), n) != _norm(s.child(n), n)]
+        cells = [(rc, p) for rc, p in pairs if p in o.cells and rc in s.cells and sa.look(o.cells[p].style) != sb.look(s.cells[rc].style)]
+        parts = [n for n, same in (("cols", _norm(o.child("cols")) == _norm(s.child("cols"))), ("mergeCells", _merged(o, s, shift)),
+                                   ("heights", _same_heights(self.old, o, self.new, s, shift))) if not same]
         if not cells and not parts:
             return
+        self.styled[s.name] = cells
+        rows = self.rows_of.get(s.name)
 
         def back(now):
-            sh = self._here(now, o, s)
-            for rc in cells:
-                if rc not in sh.cells or now.book.styles.look(sh.cells[rc].style) != sb.look(s.cells[rc].style):
+            if rows is not None and rows in now.done:
+                return                                            # the sheet has just been written as it was
+            sh, undone = self._here(now, o, s), rows is not None and rows in now.back
+            spots = [(p if undone else rc, rc, p) for rc, p in cells]
+            for here, rc, _p in spots:
+                if here not in sh.cells or now.book.styles.look(sh.cells[here].style) != sb.look(s.cells[rc].style):
                     raise Conflict()
-            for rc in cells:
-                sh._el(rc, make=True).set("s", str(now.book.styles.bring(sa, o.cells[rc].style)))
-            for n in parts:
-                _swap_child(sh, o, n)
+            for here, _rc, p in spots:
+                sh._el(here, make=True).set("s", str(now.book.styles.bring(sa, o.cells[p].style)))
+            if "cols" in parts:
+                _swap_child(sh, o, "cols")
+            if "mergeCells" in parts:
+                _merges(sh, o, ST.Refs() if undone or not shift else ST.Refs(shift, back=True))
+            if "heights" in parts:
+                _heights(sh, o, shift.old if shift and shift.axis == 0 and not undone else lambda n: n)
             now.book.pkg.touch(sh.part)
         self.looks.append((s.name, back))
 
@@ -671,16 +747,159 @@ class Workbook:
         for _n, fn in self.looks:
             fn(now)
 
+    # ---- comments, and the settings of a sheet (review_sheet.py)
+    def _comments(self, o, s, shift) -> None:
+        a, b = ST.Comments(o), ST.Comments(s)
+        at_ = lambda rc: shift.cell(rc) if shift else rc
+        olds = {(shift.cell(p, back=True) if shift else p): p for p in a.words}
+        for rc in sorted(k for k in b.words.keys() | olds.keys() if k is not None):
+            p = at_(rc)
+            x, y = a.words.get(p, "") if p is not None else "", b.words.get(rc, "")
+            if x == y or p is None:                               # one on a new row is part of that row
+                continue
+            ch = Change({"type": "comment", "sheet": s.name, "ref": ref_of(rc)}, x, y)
+            ch.note = rc
+
+            def back(now, rc=rc, p=p, y=y):
+                sh = self._here(now, o, s)
+                here, cur = p if s.name in self._gone(now) else rc, ST.Comments(sh)
+                if cur.words.get(here, "") != y:
+                    raise Conflict()
+                if p in a.words:
+                    cur.give(here, a, p)
+                else:
+                    cur.take(here)
+            ch.back = back
+            self.changes.append(ch)
+
+    def _notes_again(self, now, o, s, shift, notes, isback) -> None:
+        """The comments of a sheet whose rows go back to their places."""
+        a, b = ST.Comments(o), ST.Comments(s)
+        mine = {c.note: c for c in self.changes if getattr(c, "note", None) and c.where["sheet"] == s.name}
+        want = {p: (a, p) for p in a.words if shift.cell(p, back=True) not in mine}
+        for rc, c in mine.items():
+            p = shift.cell(rc)
+            if isback(c) or c in now.todo:
+                if p in a.words:
+                    want[p] = (a, p)
+            elif rc in b.words:
+                want[p] = (b, rc)
+        for rc in list(notes.els):
+            notes.take(rc)
+        for p, (src, q) in sorted(want.items()):
+            notes.give(p, src, q)
+
+    def _setting(self, what, o, s) -> None:
+        c = Change({"type": "setting", "sheet": s.name, "what": what} | ST.how(what, o, s))
+        self.sets[(s.name, what)] = c
+
+        def back(now):
+            sh, shift = self._here(now, o, s), self.shifts.get(s.name)
+            undone = s.name in self._gone(now)
+            if ST.VALUE[what](sh, ST.Refs()) != ST.VALUE[what](s, ST.Refs(shift) if undone else ST.Refs()):
+                raise Conflict()
+            ST.write(what, sh, o, ST.Refs() if undone or not shift else ST.Refs(shift, back=True))
+        c.back = back
+        self.changes.append(c)
+
+    def _whole_book(self) -> None:
+        """The order of the sheets, the names given to cells, and what only the old file can bring back."""
+        mine, theirs = [s.name for _o, s in self.pairs], {id(o): s.name for o, s in self.pairs}
+        old = [theirs[id(o)] for o in self.old.sheets if id(o) in theirs]
+        if mine != old:
+            def order(now):
+                box = next(x for x in now.pkg.tree(now.book.main) if local(x) == "sheets")
+                els = {x.get("name"): x for x in box}
+                here = [n for n in els if n in mine]
+                if here != [n for n in mine if n in els] or len(here) < len(mine):
+                    raise Conflict()
+                was = list(box)
+                spots = [i for i, x in enumerate(was) if x.get("name") in mine]
+                new = list(was)
+                for i, n in zip(spots, old):
+                    new[i] = els[n]
+                for x in new:
+                    box.append(x)
+                for n in now.pkg.tree(now.book.main).iter(f"{{{S}}}definedName"):
+                    if n.get("localSheetId"):
+                        n.set("localSheetId", str(new.index(was[int(n.get("localSheetId"))])))
+                now.book.sheets.sort(key=lambda x: new.index(x.el))
+                now.pkg.touch(now.book.main)
+            self.changes.append(Change({"type": "setting", "what": "order", "how": "changed"}, back=order))
+        a, b = _names(self.old, self.old_shifts, self.shifts), _names(self.new, {}, self.shifts)
+        raw = _names(self.old, {}, {}), _names(self.new, {}, {})
+        if a != b and raw[0] != raw[1]:
+            def names(now):
+                if _names(now.book, {}, self._live(now)) != b:
+                    raise Conflict()
+                _write_names(now.book, self.old, {o.name: self.shifts[s.name] for o, s in self.pairs if s.name in self._live(now)}, {o.name: s.name for o, s in self.pairs})
+            c = Change({"type": "setting", "what": "names", "how": "changed" if a and b else "added" if b else "removed"}, back=names)
+            self.sets[("", "names")] = c
+            self.changes.append(c)
+        if ST.rest(self.old) != ST.rest(self.new):
+            c = Change({"type": "setting", "what": "other", "how": "changed"})
+            c.rest = True
+            self.changes.append(c)
+
+    def _live(self, now) -> dict:
+        gone = self._gone(now)
+        return {n: x for n, x in self.shifts.items() if n not in gone}
+
     # ---- charts and pictures
     def _drawings(self, o, s) -> None:
         a, b = _anchors(self.old.pkg, o.part), _anchors(self.new.pkg, s.part)
-        for st in align([x[1] for x in a], [x[1] for x in b], pairs=False):
+
+        def like(x, y):                                           # a chart that draws other cells now is still that chart
+            return 0.5 if x.startswith("chart ") and y.startswith("chart ") else -9.0
+        for st in align([x[1] for x in a], [x[1] for x in b], like):
             if st[0] == "added":
                 for j in st[2]:
                     self.changes.append(Change({"type": b[j][2], "sheet": s.name}, "", b[j][3], self._anchor_out(o, s, b[j])))
             elif st[0] == "gone":
                 for i in st[1]:
                     self.changes.append(Change({"type": a[i][2], "sheet": s.name}, a[i][3], "", self._anchor_in(o, s, a[i])))
+            else:
+                self._anchor(o, s, a[st[1]], b[st[2]])
+
+    def _anchor(self, o, s, x, y) -> None:
+        if x[2] == "chart":
+            p, q = _chart(self.old.pkg, x), _chart(self.new.pkg, y)
+            if p != q or x[1] != y[1]:
+                w = {"type": "chart", "sheet": s.name, "how": "changed"}
+                if p["kind"] != q["kind"]:
+                    w |= {"was": p["kind"].split(" ")[0], "now": q["kind"].split(" ")[0]}
+                words = (p["title"], q["title"]) if p["title"] != q["title"] else (x[1][6:], y[1][6:]) if x[1] != y[1] else ("", "")
+                self.changes.append(Change(w, *words, self._anchor_swap(o, s, x, y, q), title=q["title"] if p["title"] == q["title"] else ""))
+                return
+        if ST.spot(x[0]) != ST.spot(y[0]):
+            def back(now):
+                sh = self._here(now, o, s)
+                hit = next((h for h in _anchors(now.book.pkg, sh.part) if h[1] in (x[1], y[1]) and ST.spot(h[0]) == ST.spot(y[0])), None)
+                if hit is None:
+                    raise Conflict()
+                size = ("from", "to", "ext", "pos")
+                for z in [z for z in hit[0] if local(z) in size]:
+                    hit[0].remove(z)
+                for z in reversed([z for z in x[0] if local(z) in size]):
+                    hit[0].insert(0, copy.deepcopy(z))
+                hit[0].tag = x[0].tag
+                now.book.pkg.touch(hit[4])
+            self.looks.append((s.name, back))
+
+    def _anchor_swap(self, o, s, x, y, q):
+        def back(now):
+            pkg, sh = now.book.pkg, self._here(now, o, s)
+            hit = next((h for h in _anchors(pkg, sh.part) if h[1] == y[1] and _chart(pkg, h) == q), None)
+            if hit is None:
+                raise Conflict()
+            old = next(c for c in hit[0].iter() if local(c) == "chart" and c.get(RID))
+            rel = pkg.rel(hit[4], old.get(RID))
+            swap(hit[0], pkg.bring(self.old.pkg, x[4], x[0], hit[4]))
+            rel.getparent().remove(rel)
+            pkg.touch(rels_name(hit[4]))
+            pkg.drop(pkg.target(hit[4], rel))
+            pkg.touch(hit[4])
+        return back
 
     def _anchor_out(self, o, s, mine):
         def back(now):
@@ -713,7 +932,7 @@ class Workbook:
                 uri = next(r.get("Type") for r in self.old.pkg.rels(o.part) if rtype(r) == "drawing")
                 el = etree.Element(f"{{{S}}}drawing")
                 el.set(RID, pkg.add_rel(sh.part, uri, part))
-                _insert(sh.root, el)
+                ST.insert(sh.root, el)
                 pkg.touch(sh.part)
             pkg.tree(part).append(pkg.bring(self.old.pkg, old[4], old[0], part))
             pkg.touch(part)
@@ -820,21 +1039,14 @@ def _line_like(a: str, b: str) -> float:
 
 def _line(s: Sheet, n: int, kind: str) -> str:
     axis = 0 if kind == "rows" else 1
-    return " | ".join(s.show(rc) for rc in sorted(s.values) if rc[axis] == n)
+    notes = ST.Comments(s).words                                  # a comment on a new row is part of it
+    return " | ".join([s.show(rc) for rc in sorted(s.values) if rc[axis] == n] + [notes[rc] for rc in sorted(notes) if rc[axis] == n])
 
 
-def _from(to_old, p):
-    n = to_old.back.get(p[to_old.axis])
-    return None if n is None else ((n, p[1]) if to_old.axis == 0 else (p[0], n))
-
-
-def _norm(el, name):
-    if el is None:
-        return []
-    if name == "mergeCells":
-        return sorted(x.get("ref") for x in el)
+def _norm(el) -> list:
+    """Column widths someone set, and hidden columns."""
     out = []
-    for x in el:
+    for x in el if el is not None else ():
         for n in range(int(x.get("min")), min(int(x.get("max")), int(x.get("min")) + 200) + 1):
             if x.get("customWidth") in ("1", "true") or x.get("hidden") in ("1", "true"):
                 out.append((n, round(float(x.get("width") or 0), 1), x.get("hidden") in ("1", "true")))
@@ -846,20 +1058,121 @@ def _swap_child(sh: Sheet, o: Sheet, name: str) -> None:
         remove(x)
     for x in [x for x in o.root if local(x) == name]:
         new = copy.deepcopy(x)
-        if name == "cols":
-            for c in new:
-                c.attrib.pop("style", None)
-            sh.data.addprevious(new)
-        else:
-            _insert(sh.root, new)
+        for c in new if name == "cols" else ():
+            c.attrib.pop("style", None)
+        ST.insert(sh.root, new)
     sh.book.pkg.touch(sh.part)
 
 
-def _insert(root, el) -> None:
-    """Put a child of a worksheet where the format's fixed order wants it."""
-    before = AFTER_DATA[:AFTER_DATA.index(local(el)) + 1]
-    prev = [x for x in root if local(x) == "sheetData" or local(x) in before]
-    prev[-1].addnext(el)
+def _merged(o, s, shift) -> bool:
+    def of(sh, r):
+        return sorted(r.cells(x.get("ref")) for x in sh.child("mergeCells") if isinstance(x.tag, str)) if sh.child("mergeCells") is not None else []
+    return of(o, ST.Refs()) == of(s, ST.Refs()) or bool(shift) and of(o, ST.Refs(shift, there_and_back=True)) == of(s, ST.Refs(shift))
+
+
+def _merges(sh, src, r) -> None:
+    _swap_child(sh, src, "mergeCells")
+    box = sh.child("mergeCells")
+    for x in list(box) if box is not None else ():
+        ref = r.cells(x.get("ref"))
+        x.set("ref", ref) if ref else box.remove(x)
+    if box is not None:
+        box.set("count", str(len(box)))
+        if not len(box):
+            remove(box)
+
+
+def _height(row) -> tuple:
+    if row is None:
+        return False, None
+    return row.get("hidden") in ("1", "true"), round(float(row.get("ht")), 1) if row.get("ht") and row.get("customHeight") in ("1", "true") else None
+
+
+def _same_heights(old, o, new, s, shift) -> bool:
+    """The rows are as high as they were and none was hidden. A height another program only wrote down is not a change."""
+    a, b = old.rows_of(o), new.rows_of(s)
+    for n in a.keys() | b.keys():
+        m = shift.old(n) if shift and shift.axis == 0 else n
+        if m is None:
+            continue
+        x, y = _height(a.get(m)), _height(b.get(n))
+        if x[0] != y[0] or x[1] != y[1] and not (y[1] and a.get(m) is not None and round(float(a[m].get("ht") or 0), 1) == y[1]):
+            if n in b or x != (False, None):
+                return False
+    return True
+
+
+def _heights(sh, src, line) -> None:
+    """Row heights and hidden rows as `src` has them. line(n): which row of src row n is."""
+    mine, theirs = sh.book.rows_of(sh), src.book.rows_of(src)
+    for n, row in mine.items():
+        old = theirs.get(line(n))
+        for k in ("ht", "customHeight", "hidden"):
+            row.attrib.pop(k, None)
+            if old is not None and old.get(k):
+                row.set(k, old.get(k))
+    sh.book.pkg.touch(sh.part)
+
+
+def _plain(text) -> str:
+    """'Prices'!A1 and Prices!A1 are the same cell."""
+    return re.sub(r"'([^\W\d][\w.]*)'!", r"\1!", text or "")
+
+
+def _names(book, there: dict, back: dict) -> list:
+    """The names given to cells: (name, the sheet it belongs to, what it reads). there, back: read through moved rows."""
+    out, sheets = [], [x.get("name") for x in book.pkg.tree(book.main).iter(f"{{{S}}}sheet")]
+    for x in book.pkg.tree(book.main).iter(f"{{{S}}}definedName"):
+        if (x.get("name") or "").startswith("_xlnm._Filter"):
+            continue
+        t, i = _plain(x.text), x.get("localSheetId")
+        t = SH.formula(t, "", there, back=True) or "#REF!" if there else t
+        out.append((x.get("name"), sheets[int(i)] if i and int(i) < len(sheets) else "", (SH.formula(t, "", back) or "#REF!") if back else t))
+    return sorted(out)
+
+
+def _write_names(book, src, shifts: dict, renamed: dict) -> None:
+    root, old = book.pkg.tree(book.main), src.pkg.tree(src.main)
+    sheets, was = [x.get("name") for x in root.iter(f"{{{S}}}sheet")], [x.get("name") for x in old.iter(f"{{{S}}}sheet")]
+    for x in [x for x in root if local(x) == "definedNames"]:
+        root.remove(x)
+    box = next((copy.deepcopy(x) for x in old if local(x) == "definedNames"), None)
+    for x in list(box) if box is not None else ():
+        i = x.get("localSheetId")
+        name = was[int(i)] if i and int(i) < len(was) else ""
+        home = next((n for n in (renamed.get(name, name), name) if n in sheets), None)
+        if name and home is None:
+            box.remove(x)
+            continue
+        if name:
+            x.set("localSheetId", str(sheets.index(home)))
+        x.text = SH.formula(x.text or "", "", shifts, back=True) or x.text
+    if box is not None and len(box):
+        [x for x in root if local(x) in ("sheets", "functionGroups", "externalReferences")][-1].addnext(box)
+    book.pkg.touch(book.main)
+
+
+def _rename_refs(book, old, new, s, o, shift, change, isback, now) -> None:
+    """Rows of one sheet are back in their places: the names that point at them follow."""
+    olds = {(n, sh): t for n, sh, t in _names(old, {}, {})}
+    news = {(n, sh): t for n, sh, t in _names(new, {}, {})}
+    sheets = [x.get("name") for x in book.pkg.tree(book.main).iter(f"{{{S}}}sheet")]
+    for x in book.pkg.tree(book.main).iter(f"{{{S}}}definedName"):
+        i = x.get("localSheetId")
+        key = (x.get("name"), sheets[int(i)] if i and int(i) < len(sheets) else "")
+        t, was = _plain(x.text), olds.get(key)
+        if news.get(key) == was:
+            continue                                              # it was never changed, so it says the old place already
+        got = SH.formula(t, "", {s.name: shift})
+        x.text = was if was is not None and SH.formula(was, "", {o.name: shift}, back=True) == t else got or t
+        book.pkg.touch(book.main)
+
+
+def _chart(pkg, anchor) -> dict:
+    c = next(c for c in anchor[0].iter() if local(c) == "chart" and c.get(RID))
+    rel = pkg.rel(anchor[4], c.get(RID))
+    t = pkg.target(anchor[4], rel) if rel is not None else ""
+    return ST.chart_facts(pkg.tree(t)) if pkg.has(t) else {"kind": "", "title": "", "look": []}
 
 
 def _anchors(pkg, part) -> list:

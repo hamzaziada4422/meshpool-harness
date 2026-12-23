@@ -11,7 +11,12 @@ The conversation is never touched, and nothing waits for an answer: the edits ar
 How a change goes back. As long as the file holds what the agent left, the result is worked out from the agent's own
 version and the list of changes put back so far, so the order never matters and the last one gives the old file byte
 for byte. When the person (or a later reply) has edited the file since, only this change is made in the file as it is
-now, and only if its spot still reads as the agent left it; otherwise it is kept and named.
+now, and only if its spot still reads as the agent left it; otherwise it is kept and named. Taking a put back back works
+the same way, with the two versions the other way round.
+
+Replies build on each other: what goes back in one goes back in the before and after of the later ones too (_remember),
+and before a file is worked out from a reply's own version, that version must still explain what is on disk (_explains).
+Without both, putting back a change of reply 2 would bring back one the person had put back in reply 1.
 
 Kept in the turn's record (turns.json): "left" {path: [before, after]} as the reply left it, and "back" {path: [ids]}.
 The turn's "post" follows what is on disk, so Undo of the reply does not take meshpool's own write for the person's."""
@@ -42,6 +47,9 @@ WHY = {
     "unsaved": "its earlier version was not saved, so it was left as it is",
     "shared": CP.AMBIGUOUS_NOTE,
     "locked": "it could not be written. Close it in other apps and try again",
+    "earlier": "an earlier change to the same place was put back too. Undo that one first",
+    "linked": "another change of this reply uses it. Put that one back first, or the whole file",
+    "whole": "this change can only go back with the whole file",
 }
 
 
@@ -157,9 +165,9 @@ def compare(path: str, a: bytes, b: bytes):
 
 
 def _undo(cmp, data: bytes, todo: list, back: set) -> tuple:
-    """`data` with the changes in `todo` put back -> (bytes, those that could not be). `back`: put back earlier."""
+    """`data` with the changes in `todo` put back -> (bytes, {those that could not be: why}). `back`: put back earlier."""
     rank = {"look": 2, "rows": 1, "columns": 1}
-    todo, failed = sorted(todo, key=lambda c: rank.get(c.where["type"], 0)), []
+    todo, failed = sorted(todo, key=lambda c: rank.get(c.where["type"], 0)), {}
     while True:
         now = cmp.open(data)
         now.back, now.done, now.todo = back, set(), set(todo) - set(failed)
@@ -169,12 +177,14 @@ def _undo(cmp, data: bytes, todo: list, back: set) -> tuple:
                 continue
             try:
                 if c.back is None:
-                    raise Conflict()
+                    raise Conflict("whole")
                 c.back(now)
                 now.done.add(c)
-            except Conflict:
-                failed.append(c)
-                if c.where["type"] in ("look", "rows", "columns"):         # many pieces: it may have stopped half way
+            except Exception as e:  # noqa: BLE001 - a piece that cannot be written is left alone and named
+                if not isinstance(e, Conflict):
+                    CP.swallowed(e, "review_edits._undo")
+                failed[c] = getattr(e, "why", "edited")
+                if c.where["type"] not in ("cell", "paragraph", "lines"):   # many pieces: it may have stopped half way
                     again = True
                     break
         if again:
@@ -184,6 +194,63 @@ def _undo(cmp, data: bytes, todo: list, back: set) -> tuple:
         if hasattr(cmp, "finish"):
             cmp.finish(now)
         return (now.save() if hasattr(now, "save") else now.pkg.save()), failed
+
+
+def _keys(cmp, turned=False) -> dict:
+    """The changes of a comparison by what they are, so the same ones are found in another comparison: of the same two
+    versions the other way round (turned), or of both after an earlier change was put back in them."""
+    names = {c.after: c.before for c in cmp.changes if c.where["type"] == "sheet" and c.where.get("was")}
+    out, seen = {}, {}
+    for c in cmp.changes:
+        w = c.where
+        moved = (w.get("was"), w.get("n")) if w["type"] == "slide" and w.get("was") else ()
+        sheet = w.get("sheet") if turned else names.get(w.get("sheet"), w.get("sheet"))
+        k = (w["type"], w.get("part"), w.get("what"), w.get("in"), "" if moved or w["type"] == "sheet" and w.get("was") else sheet,
+             *((c.after, c.before) if turned else (c.before, c.after)), moved[::-1] if turned else moved)
+        seen[k] = seen.get(k, 0) + 1
+        out[(k, seen[k])] = c
+    return out
+
+
+def _turned(p, da, db, cmp) -> tuple:
+    """The comparison the other way round, and which change of it takes each change of `cmp` back in."""
+    rev = compare(p, db, da)
+    there = _keys(rev, turned=True) if rev is not None else {}
+    return rev, {c: there[k] for k, c in _keys(cmp).items() if k in there}
+
+
+def _redo(p, da, db, cmp, data, todo, back) -> tuple:
+    """`data` with changes that were put back made again -> as _undo. `back`: all that is put back in it."""
+    rev, of = _turned(p, da, db, cmp)
+    lost = {c: "whole" for c in todo if c not in of}
+    if rev is None or len(lost) == len(todo):
+        return data, lost
+    new, failed = _undo(rev, data, [of[c] for c in todo if c in of], {of[c] for c in cmp.changes if c not in back and c in of})
+    return new, lost | {c: failed[of[c]] for c in todo if c in of and of[c] in failed}
+
+
+def _build(p, da, db, cmp, want: set) -> tuple:
+    """The file with the changes `want` (ids) put back and all others kept, worked out from the agent's version -> as
+    _undo. What cannot be taken out of that version on its own is left out from the start: the old file, with the changes
+    that are kept made in it."""
+    if want >= {c.id for c in cmp.changes}:
+        return da, {}
+    if not want:
+        return db, {}
+    data, failed = _undo(cmp, db, [c for c in cmp.changes if c.id in want], set())
+    if failed:
+        other, lost = _redo(p, da, db, cmp, da, [c for c in cmp.changes if c.id not in want], set(cmp.changes))
+        if not lost:
+            return other, {}
+    return data, failed
+
+
+def _alike(p, x: bytes, y: bytes) -> bool:
+    """Two files that say the same, however they were written."""
+    if x == y:
+        return True
+    cmp = compare(p, x, y)
+    return cmp is not None and len(cmp.changes) == 1 and cmp.changes[0].where["type"] == "look" and cmp.changes[0].back is None
 
 
 # ---- reading ----------------------------------------------------------------------------------------------------------------------
@@ -335,8 +402,9 @@ def _one(cp, t, p, change, again, out) -> tuple:
     if (b if again else a) is not None and (db if again else da) is None:
         return "unsaved", False
     back = set((t.get("back") or {}).get(p) or [])
-    mine = CP._same(cur, left)
     cmp = compare(p, da, db) if a is not None and b is not None and da is not None and db is not None and da != db else None
+    same = CP._same(cur, left)                                    # nobody edited it since, and what this reply left (less
+    mine = same and _explains(cp, p, a, b, da, db, cmp, back, left)     # what was put back) is what is there
     if cmp is None or (cmp.changes[0].where["type"] == "look" and len(cmp.changes) == 1 and cmp.changes[0].back is None):
         ids = {c.id for c in cmp.changes} if cmp else {"all"}
         if change is not None and change not in ids:
@@ -345,9 +413,9 @@ def _one(cp, t, p, change, again, out) -> tuple:
         if bool(back) != again:
             return "", True                                       # it is that way already
         if not mine:
-            return ("", _note_back(cp, t, p, ids, again, out)) if CP._same(cur, v) else ("edited", False)
-        _write(cp, p, goal if v is not None else None, v, cur, out, keep=False)
-        _remember(cp, t, p, set() if again else ids, v, cur)
+            return ("", _note_back(cp, t, p, ids, again, out)) if CP._same(cur, v) else ("earlier" if again and same else "edited", False)
+        now = _write(cp, p, goal if v is not None else None, v, cur, out, keep=False)
+        _remember(cp, t, p, set() if again else ids, now, cur)
         _said(out, p, cmp.changes if cmp else [], again)
         if a is None:
             out["done"][p] = {"all": "the new file is there again" if again else "the new file is gone again"}
@@ -360,45 +428,62 @@ def _one(cp, t, p, change, again, out) -> tuple:
         return "", True
     if mine:
         want = back - pick if again else back | pick
-        failed: list = []
-        if want == set(by):
-            data, v = da, a
-        elif not want:
-            data, v = db, b
-        else:
-            data, failed = _undo(cmp, db, [c for c in cmp.changes if c.id in want], set())
-            v = None
-            if failed and again:
-                return "edited", False
-        want -= {c.id for c in failed}
+        data, failed = _build(p, da, db, cmp, want)
+        if failed and again:
+            return "edited", False
+        v = a if want == set(by) else b if not want else None
+        whys, want = {c.id: w for c, w in failed.items()}, want - {c.id for c in failed}
         done = (pick & want) if not again else pick
         if not done:
-            return "edited", False
+            return next(iter(whys.values()), "edited"), False
+        if set(whys) - pick:                                      # one put back before cannot be kept back beside this one
+            return "linked", False
         now = _write(cp, p, data, v, cur, out, keep=False)
     else:
-        if again:
-            return "edited", False
+        if cur is None:
+            return "earlier" if again and same else "edited", False
         data = _bytes(cp, cur)
         if data is None:
             try:
-                data = (cp.root / p).read_bytes() if cur is not None else b""
+                data = (cp.root / p).read_bytes()
             except OSError:
                 return "unsaved", False
-        if cur is None:
-            return "edited", False
+        todo, was = [by[i] for i in by if i in pick], {by[i] for i in back if i in by}
         try:
-            data, failed = _undo(cmp, data, [by[i] for i in by if i in pick], {by[i] for i in back})
+            data, failed = _redo(p, da, db, cmp, data, todo, was) if again else _undo(cmp, data, todo, was)
         except Exception as e:  # noqa: BLE001 - the file as it is now cannot be read: it is left alone
             CP.swallowed(e, "review_edits._one")
             return "edited", False
-        done = pick - {c.id for c in failed}
+        whys = {c.id: "edited" if w == "whole" else w for c, w in failed.items()}
+        done = pick - set(whys)
         if not done:
-            return "edited", False
-        want = back | done
+            why = next(iter(whys.values()))
+            return "earlier" if again and same and why == "edited" else why, False
+        want = back - done if again else back | done
         now = _write(cp, p, data, None, cur, out, keep=True)
-    _remember(cp, t, p, want, now, cur, cmp=cmp, done=[by[i] for i in by if i in done], before={by[i] for i in back})
+    _remember(cp, t, p, want, now, cur, cmp=cmp, done=[by[i] for i in by if i in done], before={by[i] for i in back if i in by}, again=again)
     _said(out, p, [by[i] for i in by if i in done], again)
-    return ("edited" if failed else ""), True
+    return next(iter(whys.values()), ""), True
+
+
+def _explains(cp, p, a, b, da, db, cmp, back: set, left) -> bool:
+    """The reply's own version, less what was put back of it, is what it left behind. Not so when an earlier reply had a
+    change put back that could not be followed here: then nothing may be worked out from that version."""
+    if cmp is None:
+        return CP._same(left, a if back else b)
+    if CP._same(left, b if not back else a if len(back) == len(cmp.changes) else None):
+        return True
+    data = _bytes(cp, left) if left is not None else None
+    if data is None:
+        return False
+    new, failed = _build(p, da, db, cmp, back)
+    return not failed and _alike(p, new, data)
+
+
+SETTING = {"freeze": "the frozen rows and columns", "view": "the view", "rules": "the conditional formatting", "lists": "the lists to pick from",
+           "filter": "the filter", "links": "the links", "protect": "the protection", "print": "the print settings", "tab": "the tab color",
+           "hide": "the hidden state", "tables": "the tables", "names": "the named cells", "order": "the order of the sheets",
+           "page": "the page layout", "size": "the slide size"}
 
 
 def _said(out, p, changes, again) -> None:
@@ -411,7 +496,9 @@ def fact(c, again=False) -> str:
     at = {"cell": f"{w.get('sheet')} {w.get('ref')}", "row": f"{w.get('sheet')} row {w.get('n')}", "column": f"{w.get('sheet')} column {w.get('ref')}",
           "rows": f"rows of {w.get('sheet')}", "columns": f"columns of {w.get('sheet')}", "sheet": f"sheet {w.get('sheet')}",
           "chart": f"chart on {w.get('sheet')}", "picture": f"picture on {w.get('sheet')}", "slide": f"slide {w.get('n')}",
-          "paragraph": f"paragraph {w.get('n')}", "table": f"table {w.get('n')}", "lines": f"line {w.get('from')}", "look": "the look"}[w["type"]]
+          "paragraph": f"paragraph {w.get('n')}", "table": f"table {w.get('n')}", "lines": f"line {w.get('from')}", "look": "the look",
+          "comment": "comment" + (f" on {w.get('sheet')} {w.get('ref')}" if w.get("ref") else ""),
+          "setting": SETTING.get(w.get("what"), "something else") + (f" of {w['sheet']}" if w.get("sheet") else "")}[w["type"]]
     old, new = (c.after, c.before) if again else (c.before, c.after)
     return at + (f' is "{one(old)}" again, not "{one(new)}"' if old and new else f': "{one(new)}" is gone again' if new else f': "{one(old)}" is there again' if old else " is as it was")
 
@@ -468,9 +555,10 @@ def _set_back(t, p, ids) -> None:
         rec.pop(p, None)
 
 
-def _remember(cp, t, p, want, now, cur, cmp=None, done=(), before=frozenset()) -> None:
-    """Write down what was put back, here and in the later replies that built on this file: their Undo and their own
-    lists must start from the file without it."""
+def _remember(cp, t, p, want, now, cur, cmp=None, done=(), before=frozenset(), again=False) -> None:
+    """Write down what was put back (or, with again, came back), here and in the later replies that built on this file:
+    their Undo, their lists and what is worked out from them must all start from the file as it is without it."""
+    da, db = (_bytes(cp, v) for v in _shown(t, p))
     t.setdefault("left", {}).setdefault(p, _shown(t, p))
     _set_back(t, p, want)
     whole = cmp is None or (want and len(want) == len(cmp.changes))
@@ -479,30 +567,51 @@ def _remember(cp, t, p, want, now, cur, cmp=None, done=(), before=frozenset()) -
             c.pop("back", None)
             if want and whole:
                 c["back"] = True
+    known: dict = {}
 
     def follow(v):
+        """(the recorded version v with the same put back made in it, whether that worked)."""
         if CP._same(v, cur):
-            return now
-        data = _bytes(cp, v) if v is not None and cmp is not None and done else None
-        if data is None:
-            return v
-        with contextlib.suppress(Exception):
-            new, failed = _undo(cmp, data, list(done), set(before))
-            if not failed:
-                sha = hashlib.sha1(new).hexdigest()
-                cp._put(sha, new)
-                return sha + ":" + v.partition(":")[2]
-        return v
+            return now, True
+        if v is None or cmp is None or not done:
+            return v, False
+        if v not in known:
+            known[v] = v, False
+            data = _bytes(cp, v)
+            with contextlib.suppress(Exception):
+                new, failed = (_redo(p, da, db, cmp, data, list(done), set(before)) if again else _undo(cmp, data, list(done), set(before))) if data is not None else (None, True)
+                if not failed:
+                    sha = hashlib.sha1(new).hexdigest()
+                    cp._put(sha, new)
+                    known[v] = sha + ":" + v.partition(":")[2], True
+        return known[v]
     own = (t.get("post") or {}).get(p)
-    t["post"][p] = follow(own)
+    t["post"][p] = follow(own)[0]
     for x in cp._load()["turns"]:
         if x["n"] <= t["n"] or p not in (x.get("post") or {}) or not cp._done(x):
             continue
         a, b = (x.get("pre") or {}).get(p), x["post"][p]
-        na, nb = follow(a), follow(b)
+        shown = _shown(x, p)
+        na, nb = follow(a)[0], follow(b)[0]
         if (na, nb) != (a, b):
-            x.setdefault("left", {}).setdefault(p, _shown(x, p))
             x["pre"][p], x["post"][p] = na, nb
+            _follow_list(cp, x, p, shown, [follow(v) for v in shown] if cmp is not None else [])
+
+
+def _follow_list(cp, x, p, shown: list, moved: list) -> None:
+    """A later reply's list starts from the file an earlier change was put back in, with the same changes and the same
+    ones put back. When that cannot be told, it stays as the reply left it (and _explains keeps it from being used)."""
+    left, back = [v for v, _ok in moved], set((x.get("back") or {}).get(p) or [])
+    if moved and all(ok for _v, ok in moved) and None not in left + shown and left[0] != left[1]:
+        old, new = (compare(p, _bytes(cp, v[0]) or b"", _bytes(cp, v[1]) or b"") for v in (shown, left))
+        if old is not None and new is not None:
+            there = _keys(new)
+            of = {c.id: there[k].id for k, c in _keys(old).items() if k in there}
+            if back <= set(of):
+                x.setdefault("left", {})[p] = left
+                _set_back(x, p, {of[i] for i in back})
+                return
+    x.setdefault("left", {}).setdefault(p, shown)
 
 
 def _empty_folders(cp, t) -> None:
