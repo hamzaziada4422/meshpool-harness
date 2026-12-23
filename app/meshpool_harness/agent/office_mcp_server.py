@@ -3011,6 +3011,8 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     if not operations:
         return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(misfits), True
     out = p if in_place else (_resolve(output, find=False) if output else _free(p.with_name(f"{p.stem} (edited){ext}")))
+    if output and out.exists() and out.resolve() != p.resolve() and MINE.keeps(out, asked, _scope()):
+        out = _free(out)                             # the copy's name is taken by a file of the person, or by another copy
     lost, kept_original = [], False
     busy, lock = _open_in(out) if out.exists() else ("", "")
     if busy:                                           # the app holding it open would overwrite (or lose) this edit
@@ -3304,7 +3306,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         if out == p:
             shutil.copymode(p, part)                         # in place: the file keeps its permissions
         os.replace(part, out)
-        if ours:
+        if ours or out != p and _in_project(out):            # a copy is a file of this chat: the next change goes into it
             MINE.note(out, _scope())
         if changes_ and out == p:
             from engines.sheets import assumption_log as _AL2

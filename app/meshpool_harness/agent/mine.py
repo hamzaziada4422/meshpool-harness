@@ -221,6 +221,15 @@ def goes_in_place(path, output, asked: str, chat: str) -> bool:
     return not output or same_document(path, output) and not asked_by_name(path, output, asked)
 
 
+def keeps(path, asked: str, chat: str) -> bool:
+    """Whether the file that is there under the name of a copy must stay: the person did not name it, and it is not a
+    copy this chat made that is being changed now."""
+    asked = latest(asked)
+    if not asked or Path(path).name.casefold() in asked.casefold():
+        return False
+    return not (untouched(path, chat) and plainly(asked))
+
+
 def _arabic(text: str) -> float:
     letters = [c for c in text if c.isalpha()]
     return sum("\u0600" <= c <= "\u06ff" for c in letters) / max(1, len(letters))
@@ -257,7 +266,7 @@ def earlier(folder, name: str, chat: str, asked: str, about: str, title: str = "
         a = _words(x.get("about", ""))
         return round(len(a & b) / max(1, len(a | b)), 3), Path(x["path"]).name.casefold() == name.casefold(), x.get("at") or 0
     row = max(same, key=near)
-    if not _same_text(row.get("about", ""), about, asked):       # another subject, person or language
+    if not row.get("about") or not _same_text(row.get("about", ""), about, asked):       # another subject, person or language
         return None, ""
     if title and row.get("title") and _marks(row["title"]) != _marks(title) and not _CHANGE.search(asked):
         return None, ""                                         # the report of another year or quarter, under a plain name

@@ -48,6 +48,21 @@ def test_the_reply_that_says_yours_is_untouched_is_true(proj, chat, asked):  # n
     assert (proj / "Proposal.docx").read_bytes() == was and len(visible(proj)) == 2
 
 
+def test_the_next_change_goes_into_the_copy_and_no_other_file_is_written_over(proj):  # noqa: F811
+    proposal(proj)
+    was = (proj / "Proposal.docx").read_bytes()
+    ask("Change the sign-off to Omar, mine is signed")
+    O.edit_office_file("Proposal.docx", TO_OMAR, output="Proposal v2.docx")
+    ask("Change the sign-off to Mona")
+    to = [{"op": "replace_text", "find": "Regards, Omar", "replace": "Regards, Mona"}]
+    O.edit_office_file("Proposal v2.docx", to, output="Proposal v3.docx")
+    assert visible(proj) == ["Proposal v2.docx", "Proposal.docx"] and texts(proj / "Proposal v2.docx")[-1] == "Regards, Mona"
+    ask("One for Omar too, please")                                            # under the name of the copy that is there
+    O.edit_office_file("Proposal.docx", TO_OMAR, output="Proposal v2.docx")
+    assert len(visible(proj)) == 3 and texts(proj / "Proposal v2.docx")[-1] == "Regards, Mona"
+    assert (proj / "Proposal.docx").read_bytes() == was
+
+
 # ---- two documents, one name ---------------------------------------------------------------------------------------
 SARA = "# Offer letter\n\nDear Sara, we are glad to offer you the role of analyst."
 OMAR = "# Offer letter\n\nDear Omar, we are glad to offer you the role of designer."
