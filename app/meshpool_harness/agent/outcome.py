@@ -8,6 +8,7 @@ alone: it is an answer. What a reply says about figures and sources is rightchec
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import unicodedata
@@ -138,11 +139,34 @@ def asked_values(asked: str) -> list[str]:
     return list(dict.fromkeys(out))[:8]
 
 
+BOOK_CAP = 800_000                               # a larger workbook takes seconds to read: it is not judged
+
+
+_ONCE: dict = {}                                 # what was read of the last files, by their bytes: a turn asks several times
+
+
+def _once(kind: str, paths: tuple, make):
+    """make(), once for the same bytes."""
+    try:
+        key = (kind, *(hashlib.md5(Path(p).read_bytes(), usedforsecurity=False).digest() + Path(p).suffix.encode() for p in paths))
+    except OSError:
+        return make()
+    if key not in _ONCE:
+        while len(_ONCE) >= 24:
+            _ONCE.pop(next(iter(_ONCE)), None)
+        _ONCE[key] = make()
+    return _ONCE[key]
+
+
 def _text(p: Path) -> str | None:
     """Everything a person can read in the file, notes and formulas too; None when it cannot be read here."""
+    return _once("text", (p,), lambda: _read_text(p)) if p.suffix.lower() in (".xlsx", ".xlsm", ".docx", ".pptx", ".pdf") else _read_text(p)
+
+
+def _read_text(p: Path) -> str | None:
     try:
         ext = p.suffix.lower()
-        if p.stat().st_size > 8_000_000:
+        if p.stat().st_size > (BOOK_CAP if ext in (".xlsx", ".xlsm") else 8_000_000):
             return None
         if ext in (".xlsx", ".xlsm"):
             from openpyxl import load_workbook
@@ -398,7 +422,7 @@ _TOK = re.compile(r"\s+|\d+(?:[.,]\d{3})*(?:\.\d+)?%?|[^\W\d]+|[^\w\s]|\w")
 def _rows(p: Path) -> dict[str, tuple[str, str]] | None:
     """A workbook as cell -> (what the row is called, the value)."""
     from openpyxl import load_workbook
-    wb = load_workbook(p)
+    wb = load_workbook(p, read_only=True)
     try:
         out = {}
         for ws in wb.worksheets[:20]:
@@ -406,7 +430,7 @@ def _rows(p: Path) -> dict[str, tuple[str, str]] | None:
                 name = next((str(c.value) for c in r if isinstance(c.value, str) and not c.value.startswith("=")), "")
                 for c in r:
                     if c.value is not None:
-                        out[f"{ws.title}!{c.coordinate}"] = (name, str(c.value))
+                        out[f"{ws.title}!{c.row}.{c.column}"] = (name, str(c.value))
         return out
     finally:
         wb.close()
@@ -414,9 +438,15 @@ def _rows(p: Path) -> dict[str, tuple[str, str]] | None:
 
 def pieces(old: Path, new: Path) -> list[tuple[str, str, str]]:
     """(where, before, after) for each thing that differs between two versions of a file; [] when that cannot be told."""
+    return _once("pieces", (old, new), lambda: _pieces(old, new))
+
+
+def _pieces(old: Path, new: Path) -> list[tuple[str, str, str]]:
     import difflib
     try:
         if old.suffix.lower() in (".xlsx", ".xlsm"):
+            if max(old.stat().st_size, new.stat().st_size) > BOOK_CAP:
+                return []
             a, b = _rows(old), _rows(new)
             return [((b.get(k) or a[k])[0], a.get(k, ("", ""))[1], b.get(k, ("", ""))[1]) for k in dict.fromkeys([*a, *b]) if a.get(k, ("", ""))[1] != b.get(k, ("", ""))[1]]
         ta, tb = _text(old), _text(new)

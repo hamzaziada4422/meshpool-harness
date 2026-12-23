@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 CAP, FILES = 400_000, 60
-OFFICE, OFFICE_CAP = {".docx", ".xlsx", ".xlsm", ".pptx"}, 3_000_000
+OFFICE, OFFICE_CAP = {".docx", ".xlsx", ".xlsm", ".pptx"}, 800_000      # reading a larger workbook takes seconds
 NOTE = "\n[meshpool] "
 MARK = " (your version"                             # in the name of a saved copy; tidy.py and the checks leave it alone
 _GIT = re.compile(r"(?:^|[\s;&|(\"'])git\s+(?:-\S+\s+(?:\S+\s+)?)*(?:checkout|restore|reset|stash|revert|pull|merge|rebase|switch|apply|am|cherry-pick)\b")
