@@ -5,7 +5,7 @@ Three things turn it on, and any one is enough:
   * "No internet for this chat" in the message box menu (``no_internet`` in the chat's meta.json).
   * "No internet in this project" (a project setting that new chats inherit; the chat's own flag is set at creation).
 
-What it takes away: web search, reading web pages from a link, browser use, and every connected app or tool server that
+What it takes away: web search, reading web pages from a link, making pictures, browser use, and every connected app or tool server that
 reaches the internet. What stays: meshpool's own tools that run on this computer (files, office tools, memory, the
 calculator). The model still runs on meshpool.ai: that is where the message itself goes.
 
@@ -20,7 +20,7 @@ import re
 from meshpool_harness.core.swallowed import swallowed
 
 # The agent's own tools that reach the internet.
-WEB_TOOLS = frozenset({"web_search", "web_research", "fetch_url", "web_fetch"})
+WEB_TOOLS = frozenset({"web_search", "web_research", "fetch_url", "web_fetch", "make_image"})
 # Meshpool's own tool servers that reach the internet (module names, see agent/mcp._builtin).
 ONLINE_BUILTIN = frozenset({"web_mcp_server", "browser_mcp_server"})
 

@@ -1222,9 +1222,11 @@ class Reservation:
         self.close()
 
 
-def reserve(model: str, *, request_chars: int = 0, max_tokens: int = 0, base: str = "", task=None) -> Reservation:
+def reserve(model: str, *, request_chars: int = 0, max_tokens: int = 0, base: str = "", task=None,
+            usd: float | None = None) -> Reservation:
     """Refuse (BudgetExceeded) when what the task and its ancestors have spent, plus the calls in flight, plus this
-    call's own estimate would pass a limit; else hold the estimate for this call."""
+    call's own estimate would pass a limit; else hold the estimate for this call. `usd`: the price itself, for a call
+    that is not priced by tokens (a picture)."""
     if isinstance(task, str):
         task = get_task(task)
     if task is None:
@@ -1234,7 +1236,8 @@ def reserve(model: str, *, request_chars: int = 0, max_tokens: int = 0, base: st
     chain = [t for t in task.chain() if t.budget > 0]
     if not chain:
         return Reservation()
-    est = budget_cost(model, estimate(request_chars, min(max_tokens or 1024, 4096) * 3), base)
+    est = usd if usd is not None else \
+        budget_cost(model, estimate(request_chars, min(max_tokens or 1024, 4096) * 3), base)
     rid = uuid.uuid4().hex
     with _RES_LOCK:
         for t in chain:
