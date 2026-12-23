@@ -35,6 +35,7 @@ from . import render as R
 from . import spacing as SP  # noqa: E402
 from . import auto_icons as AI  # noqa: E402
 from . import house as HS  # noqa: E402
+from . import page_balance as PB  # noqa: E402
 
 GAP = 0.25                     # between regions
 POINTER_GAP = 0.5              # between evidence and the so-what under it: the pointer and its air
@@ -256,17 +257,18 @@ def _frame(ctx, sl, n, part, box, look, i, s):
     style = "rule" if L["heading"] == "tab" and card is None else L["heading"]   # no card: no band over nothing
     if head:
         if style == "tab":
-            tsz, tmin = R.bump(L.get("tab_size", 13)), L.get("tab_h", 0.36)
+            tsz, tmin = _head_size(L), L.get("tab_h", 0.36)
             bl = [{"text": head, "size": tsz, "bold": True, "numbers": False,
                    "color": (TC.ACCENT_1 if HS.consulting() else TC.TEXT_1) if OPEN_CARDS else TC.BACKGROUND_1}]
             bl, ok = R._fit(bl, w - 0.24, 0.62, 11)
-            th = max(tmin, R._need(bl, w - 0.24) + 0.1, float(part.get("_head_rule") or 0))
+            th = max(HEAD_ICON_D + 0.07 if part.get("_icon") else 0.0, R._need(bl, w - 0.24) + HEAD_AIR, float(part.get("_head_rule") or 0)) if _one_head() \
+                else max(tmin, R._need(bl, w - 0.24) + 0.1, float(part.get("_head_rule") or 0))
             tab = R._fill(sl, x, y, w, th, L["tab"], f"Tab{i}")
             if OPEN_CARDS:                                   # the heading over a rule, on white
                 tab.fill.background()
                 ins = _head_badge(sl, part, x, y, th, i)
                 # on the line of a plain heading beside it, and clear of the rule under it
-                _in_shape(tab, bl, ctx, n, (ins, 0.03, 0.12, 0.03) if ins else (0.0, 0.02, 0.12, 0.06 if part.get("_head_rule") else 0.0),
+                _in_shape(tab, bl, ctx, n, (ins, 0.03, 0.0, 0.03) if ins else (0.0, 0.02, 0.0, 0.06 if part.get("_head_rule") else 0.0),
                           MSO_ANCHOR.MIDDLE if ins else MSO_ANCHOR.BOTTOM if part.get("_head_rule") else MSO_ANCHOR.TOP)
                 _heading_rule(sl, x, y + th, w, bl, i, ins)
             else:
@@ -275,7 +277,7 @@ def _frame(ctx, sl, n, part, box, look, i, s):
                 ctx.miss(n, f"the heading of part {i}", 3)
             used = th
         else:
-            hsz = R.bump(L.get("tab_size", 13)) if HS.consulting() and style == "rule" and OPEN_CARDS else R.bump(14)
+            hsz = _head_size(L) if HS.consulting() and style == "rule" and OPEN_CARDS else R.bump(14)
             bl = [{"text": head, "size": hsz, "bold": True, "numbers": False,   # 0.0.42: one heading size a slide
                    **({"color": TC.ACCENT_1} if HS.consulting() and style == "rule" else {})}]
             ins = HEAD_ICON_D + 0.1 if part.get("_icon") and HS.consulting() else 0.0
@@ -307,17 +309,51 @@ def _frame(ctx, sl, n, part, box, look, i, s):
     return inner, card
 
 
-def _heading_rule(sl, x, y, w, bl, i, inset=0.0):
+HEAD_PT = 13           # a panel's heading before the deck's density: one size in every look and on every page
+HEAD_AIR = 0.05        # a panel's heading to its rule, the same whatever the panel holds
+
+
+def _one_head() -> bool:
+    """Every panel's heading stands the same way over its rule (consulting style, cards drawn open): a chart's rule was
+    0.05 in further from its words than a callout's on the same page."""
+    return HS.consulting() and OPEN_CARDS
+
+
+def _head_size(L) -> int:
+    return R.bump(HEAD_PT if _one_head() else L.get("tab_size", 13))
+
+
+def head_need(w, text) -> float:
+    """The height panel_head takes for this heading, the rule included."""
+    bl, _ok = R._fit([{"text": _plain(text), "size": _head_size({}) if _one_head() else R.bump(14), "bold": True}], w, 0.62, 11)
+    return R._need(bl, w) + HEAD_AIR
+
+
+def panel_head(sl, x, y, w, text, box_name, rule_name, i, h=None) -> float:
+    """A panel heading as _frame draws it, for pages with a frame of their own (the exhibit and its argument): the
+    words, their rule and the accent line. `h`: the height to its rule when a heading beside it is taller. Returns the
+    height used."""
+    size = _head_size({}) if _one_head() else R.bump(14)
+    bl = [{"text": _plain(text), "size": size, "bold": True, "numbers": False, "color": TC.ACCENT_1 if HS.consulting() else TC.TEXT_1}]
+    bl, _ok = R._fit(bl, w, 0.62, 11)
+    hh = max(head_need(w, text), h or 0.0)
+    hb = R._box(sl, x, y, w, hh, box_name, MSO_ANCHOR.BOTTOM if h else MSO_ANCHOR.TOP)
+    if h:
+        hb.text_frame.margin_bottom = Inches(0.06)
+    R._write(hb, bl)
+    _heading_rule(sl, x, y + hh, w, bl, i, rule=rule_name)
+    return hh
+
+
+def _heading_rule(sl, x, y, w, bl, i, inset=0.0, rule=None):
     """The rule under a panel heading. Consulting style (0.0.42): a hairline the panel's width with a short accent
     mark under the heading's words, the way a consulting exhibit marks its panels. Classic: one dark rule."""
     if not HS.consulting():
-        R._rule(sl, x, y, w, TC.TEXT_1, 0.75, f"HeadingRule{i}")
+        R._rule(sl, x, y, w, TC.TEXT_1, 0.75, rule or f"HeadingRule{i}")
         return
-    R._rule(sl, x, y, w, TC.TEXT_2, 0.5, f"HeadingRule{i}")
+    R._rule(sl, x, y, w, TC.TEXT_2, 0.5, rule or f"HeadingRule{i}")
     head = bl[0]["text"] if bl else ""
-    first = head.split("\n")[0]
-    mark = min(w, max(0.6, min((R._need_w(first, bl[0]["size"], bold=True) if head else 0.6) + inset,
-                                w * 0.45 + inset)))
+    mark = min(w, inset + (PB.mark_width(head, bl[0]["size"], w - inset) if head else 0.6))
     R._fill(sl, x, y - 0.03, mark, 0.03, TC.ACCENT_1, f"ov_HeadingMark{i}")   # a bar, not a heavy rule (P9)
 
 
@@ -542,7 +578,7 @@ def _stat_rest(it, size_label):
 STAT_UP_SIZES = (60, 54, 48, 44)   # figure sizes a thin slide's stats may step up to (6 pt per type step)
 
 
-def stats_plan(items, w, boxed, h=None, up=0) -> dict:
+def stats_plan(items, w, boxed, h=None, up=0, most=None) -> dict:
     """How k figures sit in a w-wide box: (cols, rows), 'stack' tiles (figure over its label) or 'row' tiles (figure
     left, label right, for wide boxes), the figure size, and the natural tile height. With `h`, the arrangement whose
     natural height uses h best without exceeding it; without, the best-proportioned one. `up` is the composition's
@@ -550,6 +586,7 @@ def stats_plan(items, w, boxed, h=None, up=0) -> dict:
     k = max(1, len(items))
     up = max(0, int(up or 0))
     sizes = tuple(z for z in STAT_UP_SIZES if z <= STAT_VALUE_SIZES[0] + 6 * up) + STAT_VALUE_SIZES
+    sizes = tuple(z for z in sizes if z <= (most or 999)) or sizes[-1:]      # `most`: one size with the panels beside it
     gap = 0.15 if boxed else 0.2
     pad = 0.12 if boxed else 0.06
     cands = []
@@ -581,6 +618,8 @@ def stats_plan(items, w, boxed, h=None, up=0) -> dict:
     fit = [c for c in cands if c["total"] <= h + 0.01]
     if not fit:
         return min(cands, key=lambda c: c["total"])
+    if w >= PB.WIDE * (R.RIGHT - R.LEFT) and k > 1 and any(c["cols"] > 1 for c in fit):     # one under another across the
+        fit = [c for c in fit if c["cols"] > 1]           # page, a figure and its label left two thirds of every row blank
     full = [c for c in fit if c["cols"] * c["rows"] == k]  # no empty cell when a full arrangement fits: three
     fit = full or fit                                     # figures in a 2x2 left a hole (blind review)
     return max(fit, key=lambda c: (min(h, c["total"] * STAT_GROW) - 0.15 * c["score"], -c["score"]))
@@ -604,6 +643,7 @@ def _visual_stats(part) -> str | None:
 
 RING_MAX = 1.9             # inches: a KPI ring's largest diameter
 PROGRESS_ROW = 0.66        # a progress bar's row: its label line, then the bar
+PROGRESS_OPEN = 1.8        # times its height such a row may open to end with the column beside it
 
 
 def stats_visual_h(part, w) -> float:
@@ -624,7 +664,7 @@ def _p_stats_visual(ctx, sl, n, part, box, i, s, style):
     k = len(items)
     lab_size = R.bump(12)
     if style == "progress":
-        rh = min(PROGRESS_ROW * 1.5, h / k)
+        rh = min(PROGRESS_ROW * PROGRESS_OPEN, h / k)
         y0 = y + max(0.0, (h - rh * k) / 2)
         for j, it in enumerate(items):
             ry = y0 + j * rh
@@ -721,7 +761,7 @@ def p_stats(ctx, sl, n, part, box, look, i, s, card):
         if _statement(ctx, sl, n, box, val, rest, f"Stat{i}_1", it.get("prov")):
             return
     boxed = False                                         # figures as type, hairlines between them: no tiles
-    P = stats_plan(items, w, boxed, h, up=int(part.get("_bump") or 0))
+    P = stats_plan(items, w, boxed, h, up=int(part.get("_bump") or 0), most=part.get("_figure_max"))
     cols, rows, gap, pad = P["cols"], P["rows"], P["gap"], P["pad"]
     th = min(P["th"] * (STAT_GROW if boxed else 3.0), max(P["th"], (h - gap * (rows - 1)) / rows))   # no card: the
                                                                                     # hairlined figures may spread
@@ -745,25 +785,26 @@ def p_stats(ctx, sl, n, part, box, look, i, s, card):
     for j, it in enumerate(items):
         r_, c_ = divmod(j, cols)
         tx, ty = x + c_ * (tw + gap), y + r_ * (th + gap)
+        lp = pad if boxed or c_ else 0.0                  # no tile drawn: the first figure stands on its heading's edge
         tile = _shape(sl, MSO_SHAPE.RECTANGLE, tx, ty, tw, th, f"ov_role_numeral_Stat{i}_{j + 1}",
                       fill=TC.BACKGROUND_1 if boxed else None)
         if with_icon:
-            R._icon(sl, str(it["icon"]), tx + pad - 0.05, ty + top_pad - ICON_D - 0.1, ICON_D, _txt(it.get("label")))
+            R._icon(sl, str(it["icon"]), tx + max(0.0, lp - 0.05), ty + top_pad - ICON_D - 0.1, ICON_D, _txt(it.get("label")))
         ip = ICON_D + 0.15 if side_icon else 0.0
         if side_icon:
-            R._icon(sl, str(it["icon"]), tx + pad - 0.05, ty + (th - ICON_D) / 2, ICON_D, _txt(it.get("label")))
+            R._icon(sl, str(it["icon"]), tx + max(0.0, lp - 0.05), ty + (th - ICON_D) / 2, ICON_D, _txt(it.get("label")))
         val = [{"text": _plain(it.get("value", "")), "size": P["vsize"], "bold": True, "heading": True, "numbers": False,
                 "color": TC.ACCENT_1, "line_spacing": 1.0, "prov": it.get("prov")}]
         rest = _stat_rest(it, P["label"])
         if P["style"] == "stack":
             iw = tw - 2 * pad
             rest, ok = R._fit(rest, iw, th - 0.1 - R._pitch(P["vsize"], 1.0) / 72, FLOOR)
-            _in_shape(tile, val + rest, ctx, n, (pad, top_pad, pad, 0.04), MSO_ANCHOR.TOP)
+            _in_shape(tile, val + rest, ctx, n, (lp, top_pad, pad, 0.04), MSO_ANCHOR.TOP)
         else:                                             # figure left, its label right, both centred on the row
-            _in_shape(tile, val, ctx, n, (pad + ip, 0.04, max(0.0, tw - pad - ip - P["vw"]), 0.04), MSO_ANCHOR.MIDDLE)
+            _in_shape(tile, val, ctx, n, (lp + ip, 0.04, max(0.0, tw - lp - ip - P["vw"]), 0.04), MSO_ANCHOR.MIDDLE)
             iw = tw - 2 * pad - P["vw"] - ip
             rest, ok = R._fit(rest, iw, th - 0.12, FLOOR)
-            R._write(R._box(sl, tx + pad + ip + P["vw"], ty + 0.04, iw, th - 0.08, f"ov_StatLabel{i}_{j + 1}",
+            R._write(R._box(sl, tx + lp + ip + P["vw"], ty + 0.04, iw, th - 0.08, f"ov_StatLabel{i}_{j + 1}",
                             MSO_ANCHOR.MIDDLE), rest, ctx, n)
         if not ok:
             ctx.miss(n, f"figure {j + 1} of part {i}", 3)
@@ -821,7 +862,7 @@ def p_text(ctx, sl, n, part, box, look, i, s, card):
     bullets = [b if isinstance(b, dict) else {"text": str(b)} for b in part.get("bullets") or []]
     if part.get("_bands") and _bands(ctx, sl, n, part, bullets, box, i):
         return
-    if (card is None and R.POINTS["on"] and not part.get("text") and 2 <= len(bullets) <= 4 and h >= 2.4
+    if (card is None and not (part.get("_set") and HS.consulting()) and R.POINTS["on"] and not part.get("text") and 2 <= len(bullets) <= 4 and h >= 2.4
             and not any(int(b.get("level", 0) or 0) for b in bullets)):
         lead = _txt(part.get("lead") or part.get("title") or "")   # a tall column of points: designed points (icon
         pts = [{"text": lead, "bullets": [dict(b, text=_txt(b)) for b in bullets], "prov": part.get("prov")}]
@@ -829,6 +870,13 @@ def p_text(ctx, sl, n, part, box, look, i, s, card):
                          card=TC.BACKGROUND_1 if part.get("_layout") == "stack" else TC.BACKGROUND_2,
                          layout=part.get("_layout") or "auto"):
             return
+    if HS.consulting():
+        across = PB.across_plan(part, w, h)
+        if across:                                       # few short points in a page-wide row: side by side across it
+            return PB.draw_across(ctx, sl, n, across, box, i)
+        rows = PB.rows_plan(part, w, h) if part.get("_row") or part.get("_rows") else None
+        if rows:                                         # few words beside a taller panel: rows the height of the column
+            return PB.draw_rows(ctx, sl, n, rows, box, i)
     room = max(0, MAX_BUMP.get(R.DENSITY["mode"], 3) - int(part.get("_bump") or 0))   # never past the mode's limit
     bl = _fit_trim(R._grow(bl, w, h, min(room, 6 if R.DENSITY["mode"] == "present" else 2)), w, h, s,
                    f"the text of part {i}", ctx, n)     # presenting: short text steps well up the scale
@@ -857,6 +905,15 @@ def p_callout(ctx, sl, n, part, box, look, i, s, card):
         return
     if part.get("_bar"):                                   # 0.0.41: the so-what of an exhibit set, across the page
         return _so_what_bar(ctx, sl, n, part, box, i, s)
+    if HS.consulting() and beside:
+        across = PB.across_plan(part, w, h)
+        if across:                                         # short points under a page-wide exhibit: cells across the page
+            return PB.draw_across(ctx, sl, n, across, box, i)
+        if part.get("_row") or part.get("_rows") or part.get("_tinted"):        # beside a taller panel: rows down the tinted column
+            foot = float(part.get("_row_foot") or 0)
+            rows = PB.rows_plan(part, w - 2 * PB.PANEL_PAD, h - foot)
+            if rows:
+                return PB.draw_rows(ctx, sl, n, rows, box, i, tint=True, foot=foot, middle=not part.get("_set"))
     if part.get("_tinted"):
         return _tinted_words(ctx, sl, n, part, box, i, s)
     if HS.consulting() and beside and w >= R.RIGHT - R.LEFT - 0.05 and h <= 1.2:   # 0.0.42: a takeaway across the
@@ -866,8 +923,9 @@ def p_callout(ctx, sl, n, part, box, look, i, s, card):
             bb = [{k: v for k, v in bb[0].items() if k != "bullet"}]
         return _banner(ctx, sl, n, bb, box, i)
     iw, ih = w - 0.5, h - 0.3
+    ruled = bool(part.get("heading")) and look != "minimal"   # the line under its own heading is over it already
     under = part.get("_under")                             # across the page under its table (_level_feet): larger, spread
-    bl = _fit_trim(R._grow(bl, iw, 0.8 * ih if under else ih, 4 if under else 0 if beside else 2), iw, ih, s,
+    bl = _fit_trim(R._grow(bl, iw, 0.8 * ih if under else ih, 4 if under else (0 if any(p_.get("type") == "table" for p_ in others) else 3) if beside else 2), iw, ih, s,
                    f"the callout of part {i}", ctx, n)
     if under and len(bl) > 1:                              # over its height: three small lines stood in the middle of a slab
         gap = min(0.2, max(0.0, 0.8 * (ih - R._need(bl, iw) * 1.05) / (len(bl) - 1))) * 72
@@ -877,7 +935,8 @@ def p_callout(ctx, sl, n, part, box, look, i, s, card):
         for b_ in bl:                                     # accent bar reads as a designed panel; a tall navy slab
             b_["color"] = TC.TEXT_1                       # around three lines reads as dead space
         shp = R._fill(sl, x, y, w, h, TC.BACKGROUND_2, f"Callout{i}")
-        R._rule(sl, x, y, w, TC.ACCENT_1, 1.5, f"ov_CalloutRule{i}")   # an accent rule across its top, never a
+        if not ruled:
+            R._rule(sl, x, y, w, TC.ACCENT_1, 1.5, f"ov_CalloutRule{i}")   # an accent rule across its top, never a
         R._shape_text(shp, bl, ctx, n, (x + 0.25, y + 0.15, iw, ih), MSO_ANCHOR.TOP)   # bar down its left (it read
         # as a stray small box: user review); from the top, level with
         return                                            # the exhibit's first line (centred, it floated: review)
@@ -885,7 +944,8 @@ def p_callout(ctx, sl, n, part, box, look, i, s, card):
         for b_ in bl:
             b_["color"] = TC.TEXT_1
         shp = R._fill(sl, x, y, w, h, TC.BACKGROUND_2, f"Callout{i}")
-        R._rule(sl, x, y, w, TC.ACCENT_1, 1.5, f"ov_CalloutRule{i}")
+        if not ruled:
+            R._rule(sl, x, y, w, TC.ACCENT_1, 1.5, f"ov_CalloutRule{i}")
         R._shape_text(shp, bl, ctx, n, (x + 0.25, y + 0.15, iw, ih),           # under its accent rule, from the top:
                       MSO_ANCHOR.TOP if beside else MSO_ANCHOR.MIDDLE)        # centred in a tall panel it floated
         return
@@ -905,7 +965,8 @@ def _tinted_words(ctx, sl, n, part, box, i, s):
         for b in bl[1:]:
             b["space_before"] = (b.get("space_before") or 0) + min(0.3, 0.8 * left / (len(bl) - 1)) * 72
     shp = R._fill(sl, x, y, w, h, TC.BACKGROUND_2, f"ov_Tint{i}")
-    R._rule(sl, x, y, w, TC.ACCENT_1, 1.5, f"ov_CalloutRule{i}")
+    if not part.get("heading"):                            # the line under its own heading is over it already
+        R._rule(sl, x, y, w, TC.ACCENT_1, 1.5, f"ov_CalloutRule{i}")
     R._shape_text(shp, bl, ctx, n, (x + 0.25, y + 0.2, iw, ih), MSO_ANCHOR.TOP)
 
 
@@ -970,6 +1031,7 @@ def _banner(ctx, sl, n, bl, box, i):
 
 
 PILLAR_ICON = 0.56
+OPEN_AIR = 26.0        # points between the points of an open column, at most
 PILLAR_LIFT = 0.5      # share of a card's spare room set above its words (centred: P20 read the space under the words as an empty block)                                      # a pillar's badge (larger than a point's: it heads a column)
 
 
@@ -1095,7 +1157,7 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
             fits = [q for q in (4, 2, 1, 0) if max(R._need(_pillar_blocks(u, q, (j + 1) if steps else None), tws[j]) for j, u in enumerate(units)) <= room]
             z = fits[0] if fits else 0
             need = max(R._need(_pillar_blocks(u, z, (j + 1) if steps else None), tws[j]) for j, u in enumerate(units))
-    boxed = least >= SP.HOLLOW * h or figs             # a column with far fewer words than its neighbours stands open: no
+    boxed = least >= SP.HOLLOW * h or bool(figs)       # a column with far fewer words than its neighbours stands open: no
     if figs:                                           # half-empty box round it (spacing S9); band heights: the tallest of each across the cards
         bls = [_pillar_blocks(u, z, (j + 1) if steps else None) for j, u in enumerate(units)]
         hn = max(R._need([b for b in bl if b.get("_part") == "head"], tws[j]) for j, bl in enumerate(bls)) + 0.04
@@ -1103,12 +1165,22 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
         need = hn + fn + max(R._need([b for b in bl if not b.get("_part")], tws[j]) for j, bl in enumerate(bls))
     one = min([1.0] + [f_["size"] / b_["size"] for j, u in enumerate(units) for bl in [_pillar_blocks(u, z, (j + 1) if steps else None)]
                        for b_, f_ in zip(bl, R._fit(bl, tws[j], room, FLOOR)[0]) if b_.get("size")]) if need > room else 1.0
-    off = max(0.0, room - need) * PILLAR_LIFT          # half the spare room above the words
-    if not boxed:
-        off = max(off, room - need - 0.08 * h)
-    y, room = y + off, room - off
     airy = max((len(u["bullets"]) for u in units), default=0)
-    airy = min(14.0, 0.8 * max(0.0, room - need) * 72 / airy) if boxed and not figs and airy > 1 else 0.0   # and a little of
+    if boxed:
+        off = max(0.0, room - need) * PILLAR_LIFT      # half the spare room above the words
+        y, room = y + off, room - off
+        airy = min(14.0, 0.8 * max(0.0, room - need) * 72 / airy) if not figs and airy > 1 else 0.0   # and a little of
+    elif HS.consulting() and PB.column_rows(ctx, sl, n, units, spans, box, [[b_ for b_ in _pillar_blocks(u, 0, (j + 1) if steps else None) if
+            b_.get("_part") == "head"] for j, u in enumerate(units)], icons if has_icon and all(icons) else None, name, hl):
+        return None                                    # few points, uneven in number: on rows the columns share
+    else:                                              # open columns: their words on the columns' own edges, from the top of
+        off, pad = 0.0, 0.0                            # the page, as large as the columns take and spread down them
+        top = (PILLAR_ICON + 0.2 if has_icon else 0.0) + 0.2
+        room, tws = h - top, [R.span24(a, b)[1] - 0.2 for a, b in spans]
+        tall = lambda q: max(R._need(_pillar_blocks(u, q, (j + 1) if steps else None), tws[j] * PB.LINE_ROOM) for j, u in enumerate(units))  # noqa: E731
+        z = next((q for q in (9, 6, 4, 3, 2, 1) if tall(q) <= room * 0.8), 0)
+        need, one = tall(z), 1.0 if tall(z) <= room else one
+        airy = min(OPEN_AIR, max(0.0, 0.92 * room - need) * 72 / airy) if airy else 0.0
     for j, u in enumerate(units):                          # the rest between the points, the same in every card
         a, b = spans[j]
         cx, cw = R.span24(a, b)
@@ -1117,13 +1189,14 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
         card = R._fill(sl, cx, y - off, cw, h, TC.BACKGROUND_2, f"{name}Card{j + 1}")
         if not boxed:
             card.fill.background()
-        R._rule(sl, cx, y - off if boxed else y, cw, TC.ACCENT_1 if (on or not steps) else TC.TEXT_2, 3.0 if on else 1.5,
-                f"ov_{name}Rule{j + 1}")
+        if on or not HS.consulting():                      # a line under the title's line marks the step that counts, only
+            R._rule(sl, cx, y - off, cw, TC.ACCENT_1 if (on or not steps) else TC.TEXT_2, 3.0 if on else 1.5, f"ov_{name}Rule{j + 1}")
         if has_icon and icons[j]:
             R.draw_icon(sl, icons[j], tx, y + pad, PILLAR_ICON, TC.ACCENT_1, u["head"],
                         f"ov_Icon_{icons[j]}_{name}{j + 1}")
-        R._fill(sl, tx, y + top - 0.12, min(0.5, tw), 0.04, TC.ACCENT_1, f"ov_{name}Bar{j + 1}")
         bl = _pillar_blocks(u, z, (j + 1) if steps else None)
+        mark = PB.mark_width(bl[0]["text"], _scaled(max(FLOOR, int(bl[0]["size"] * one))), tw, line=0) if HS.consulting() else min(0.5, tw)
+        R._fill(sl, tx, y + top - 0.12, mark, 0.04, TC.ACCENT_1, f"ov_{name}Bar{j + 1}")
         if airy >= 2:
             bl = [dict(b_, space_before=b_["space_before"] + airy) if not b_.get("_part") else b_ for b_ in bl]
         if not figs:
@@ -2785,8 +2858,9 @@ def _overhead(part, w, look) -> tuple[float, float]:
     style = "rule" if L["heading"] == "tab" and card is None else L["heading"]   # no card: no band over nothing
     if head:
         if style == "tab":
-            bl, _ = R._fit([{"text": head, "size": R.bump(L.get("tab_size", 13)), "bold": True}], ww - 0.24, 0.62, 11)
-            used = max(L.get("tab_h", 0.36), R._need(bl, ww - 0.24) + 0.1)
+            bl, _ = R._fit([{"text": head, "size": _head_size(L), "bold": True}], ww - 0.24, 0.62, 11)
+            used = max(HEAD_ICON_D + 0.07 if part.get("_icon") else 0.0, R._need(bl, ww - 0.24) + HEAD_AIR) if _one_head() \
+                else max(L.get("tab_h", 0.36), R._need(bl, ww - 0.24) + 0.1)
         else:
             bl, _ = R._fit([{"text": head, "size": R.bump(14), "bold": True}], ww, 0.62, 12)
             used = R._need(bl, ww) + 0.02 + (0.03 if L["heading"] == "rule" else 0)
@@ -2861,7 +2935,7 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
         return oh + MIN_H[t], oh + MIN_H[t] + 0.8, 99.0
     if t == "stats" and _visual_stats(part):
         nat = stats_visual_h(part, iw)
-        return oh + nat, oh + nat, oh + nat * 1.4
+        return oh + nat, oh + nat, oh + nat * (PROGRESS_OPEN if _visual_stats(part) == "progress" else 1.4)
     if t == "stats":
         P = stats_plan(_stat_items(part), iw, LOOKS[look]["card"], up=bump)
         ic = 0.0
@@ -2875,6 +2949,9 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
     mw = 0.94 if bump else 1.0                           # grown type is measured a little narrower: the renderer's
                                                          # face sets wider than measured, and large text wraps sooner
     if t == "text":
+        across = PB.across_plan(part, iw) if HS.consulting() else None
+        if across:
+            return tuple(oh + v for v in PB.across_range(across))
         need = R._need(_text_blocks(dict(part, _bump=bump)), iw * mw) * 1.08 + 0.06   # LibreOffice sets the house
         return oh + need, oh + need, oh + need                                    # face a little looser than measured
     if t == "callout" and part.get("_bar"):              # the exhibit set's so-what bar (_so_what_bar)
@@ -2882,6 +2959,9 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
         need = max(BAR_BADGE + 0.3, R._need(bl, tw) * 1.08 + 0.3)
         return need, need, need
     if t == "callout":
+        across = PB.across_plan(part, iw) if HS.consulting() else None
+        if across:
+            return tuple(oh + v for v in PB.across_range(across))
         need = R._need(_text_blocks(dict(part, _bump=bump), TC.BACKGROUND_1, R.bump(16), R.bump(13)),
                        (iw - 0.5) * mw) * 1.08 + 0.34
         return oh + need, oh + need, oh + need
@@ -3002,6 +3082,8 @@ def _compose_one(parts, lay, look, top, bottom):
             gap = GAP + min(slack / (len(slots) - 1), RHYTHM_MAX - GAP)
         left = H - (sum(hs.values()) + gap * (len(slots) - 1))
         push = 0.0
+        as_rows = lambda j: HS.consulting() and len(slots) > 1 and len(cols) > 1 and PB.under_rows(  # noqa: E731
+            parts[j], w, hs[j], left, _overhead(parts[j], w, look)[0])
         if len(slots) > 1 and left > 0.3 and parts[slots[-1]].get("type") == "callout" and len(cols) > 1:
             for j in slots[:-1]:                           # a column ending in a callout ends level with the column
                 top_ = ms[j][2]                            # beside it: the parts above take what they can use,
@@ -3012,13 +3094,16 @@ def _compose_one(parts, lay, look, top, bottom):
                 left -= add                                # (stretched, it became a tall navy box around one line)
             # 0.0.40 spacing S2: never further than SP.GAP_MAX under its evidence. Pushed to the foot under a table
             # or a figure that cannot grow, the so-what floated 1.5-2.5 in below what it explains
-            push = min(left, max(0.0, SP.GAP_MAX - 0.05 - gap))
+            push = 0.0 if as_rows(slots[-1]) else min(left, max(0.0, SP.GAP_MAX - 0.05 - gap))
             if 0.01 < left - push <= 0.6:                 # the last bit is the box's: its foot on the column's foot
                 hs[slots[-1]] += left - push
         elif len(slots) > 1 and left > 0.01 and parts[slots[-1]].get("type") == "callout" and len(cols) > 1:
             up_ = min(0.1, gap - GAP) if len(slots) == 2 else 0.0      # too little to move anything: the box takes it, and
             gap -= up_                                     # starts a little higher, near what it explains
             hs[slots[-1]] += left + up_
+        rows_ = as_rows(slots[-1])                         # a list ends with the column beside it, as rows
+        if rows_:
+            hs[slots[-1]] += left
         room = 0.0                                         # a so-what under its evidence: room for the pointer
         if len(slots) > 1 and parts[slots[-1]].get("type") == "callout" and \
                 parts[slots[-2]].get("type") in EVIDENCE_PARTS and gap + push < POINTER_GAP:
@@ -3031,7 +3116,16 @@ def _compose_one(parts, lay, look, top, bottom):
                 y += push + room
             out.append((j, (x, y, w, hs[j]), dict(parts[j], _bump=bumps[j]) if bumps[j] else parts[j]))
             y += hs[j] + gap
-        empty += max(0.0, H - (y - gap - top)) * w
+        if rows_:
+            out[-1] = (*out[-1][:2], dict(out[-1][2], _rows=True))
+        left_ = max(0.0, H - (y - gap - top)) * w
+        if len(slots) == 1 and len(cols) > 1 and HS.consulting() and PB.rows_plan(parts[slots[0]], w, H):
+            left_ *= ROWS_BLANK                            # drawn as rows the height of the column (page_balance)
+        empty += left_ + sum(PB.blank(p, b[2], b[3], len(cols) == 1) for j, b, p in out if j in slots)
+    if len(cols) == 2 and all(len(s_) == 2 for _sp, s_ in cols) and max((j for _sp, s_ in cols for j in s_), default=9) < len(parts):
+        nat = lambda e: measure(parts[e[0]], e[1][2], look, int(e[2].get("_bump") or 0))[1 if e[2].get("type") not in FLEX else 0]  # noqa: E731
+        grid = PB.level_grid([[next(e for e in out if e[0] == j) for j in s_] for _sp, s_ in cols], H, top, nat, GAP, RHYTHM_MAX - GAP)
+        out = grid or out                                  # two by two: each row of the dashboard on one line
     # side-by-side single parts share one height: their tops and feet align (a callout or a text column that stops
     # short of the exhibit beside it leaves a block of white; house style: blocks share the top and bottom edge)
     xs = {}
@@ -3052,6 +3146,7 @@ def _compose_one(parts, lay, look, top, bottom):
 # slivers and "Nort/h Africa", a half-width roadmap broke words. The composer gives them the full width when the
 # slide fits that way, and otherwise the widest column it can.
 WIDE_STEPS = 6
+ROWS_BLANK = 0.3          # of a column's free height still reads as free when its few words stand as rows down it
 WIDE_OVER = 0.6           # inches of words a wider exhibit may push to the notes rather than sit in a third column
 
 
@@ -3417,19 +3512,19 @@ def a_grid(ctx, s, sl, n):
     impacts = impact_items(s)
     if impacts:                                          # 0.0.42: the typical impacts, a strip across the foot
         bottom -= IMPACT_H + SP.GAP_BLOCK
-    placed = compose(parts, lay, look, R.BODY_Y, bottom, s)
-    placed = _level_feet(_share_lines(_apart(_align_heads(placed, look)), look), look, bottom)
+    level = lambda pl: PB.one_figure_size(_level_feet(_share_lines(_apart(_align_heads(pl, look)), look), look, bottom), look)  # noqa: E731
+    placed = level(compose(parts, lay, look, R.BODY_Y, bottom, s))
     if _chart_left(placed) and (ctx.last_side == n - 1 or s.get("_form") == "mirror"):
         alt = _mirrored(parts, lay)                       # the slide before (or after) has its chart on the left with
         if alt:                                           # a column beside it: this one puts its chart on the right
-            placed2 = compose(alt[1], alt[0], look, R.BODY_Y, bottom, s)
+            placed2 = level(compose(alt[1], alt[0], look, R.BODY_Y, bottom, s))
             if not _chart_left(placed2):
                 parts, placed = alt[1], placed2
     if _chart_left(placed):
         ctx.last_side = n
     tint = conclusion_index(placed) if HS.consulting() else None
     if len({round(b[1], 2) for _j, b, _p in placed}) == 1 and len(placed) >= 2:
-        placed = [(j, b, dict(p, _row=True)) for j, b, p in placed]   # parts side by side in one row
+        placed = [(j, b, dict(p, _row=True, **({"_set": True} if len(placed) > 2 else {}))) for j, b, p in placed]   # side by side in one row
         tall, body = max(b[3] for _j, b, _p in placed), bottom - R.BODY_Y
         if tall < 0.5 * body and not any(p.get("type") in FLEX + ("table",) for _j, _b, p in placed):   # a few words
             placed = [(j, (b[0], b[1], b[2], ROW_FILL * body), dict(p, _spread=True, _bump=4) if p.get("type") == "text"
@@ -3437,6 +3532,10 @@ def a_grid(ctx, s, sl, n):
         # the columns take most of the body, their points spread over it, instead of ending in its upper third
     if HS.consulting():
         placed = head_icons(placed)                      # 0.0.42: columns of an argument marked by meaning
+    if LOOKS[look]["card"] and any(p.get("type") in ("process", "text") for _j, _b, p in placed):
+        placed = [(j, b, dict(p, _row_foot=LOOKS[look]["pad"]) if p.get("_row") and p.get("type") == "callout" else p)
+                  for j, b, p in placed]                 # a panel that is no card keeps the cards' foot: rows on one line
+    drawn = len(sl.shapes)
     for j, box, p in placed:
         if j == tint and p.get("type") == "callout":     # the takeaway is the panel: no box inside a box
             p = dict(p, _tinted=True)
@@ -3447,6 +3546,7 @@ def a_grid(ctx, s, sl, n):
             if p.get("type") == "stats" and not bar and not impacts and len(_stat_items(p)) == 1:
                 box = (box[0], box[1], box[2], bottom - box[1])
         render_part(ctx, sl, n, p, box, look, j + 1, s)
+    PB.first_lines(sl, drawn)
     ends = [b[1] + b[3] for _, b, _p in placed]
     y = (max(ends) if ends else R.BODY_Y) + SP.GAP_BLOCK
     if foot is not None:
@@ -4146,6 +4246,9 @@ def _level_at(placed, look, bottom, stack=False):
         big = _text_blocks(ca, TC.TEXT_1, R.bump(13) + 2, R.bump(12) + 2)      # the panel takes the room its words fill at a
         full = R._need(big, w - 0.5) * 1.05 + 0.4 + 0.3 * (len(big) - 1)        # larger size, spread: a panel stretched round
         under = max(under, min(full, bottom - top - 0.2 + foot))               # three small lines stood two thirds empty
+        cells = PB.across_plan(dict(ca, _under=True), w) if HS.consulting() else None
+        if cells:                                          # side by side across the page: cells of their own height
+            under = max(under, min(_overhead(ca, w, look)[0] + PB.across_range(cells)[2], bottom - top - 0.2 + foot))
         return [(jt, (x, bt[1], w, top - bt[1]), dict(tb, _level=True)), (jc, (x, top + 0.2 - foot, w, under), dict(ca, _under=True))]
     if h > head + room + 0.01:
         return placed

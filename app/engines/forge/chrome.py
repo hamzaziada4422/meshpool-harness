@@ -720,6 +720,21 @@ def finish_agendas(ctx) -> None:
     ctx.agenda_slots = []
 
 
+def mirrored_insets(sh) -> None:
+    """On a mirrored (Arabic) slide the room at the start of a line and the room at its end change places too: the words of a
+    heading stood 0.12 in inside the line under them."""
+    if not sh.has_text_frame:
+        return
+    bp = sh.text_frame._txBody.bodyPr
+    left, right = bp.get("lIns"), bp.get("rIns")
+    if left == right:
+        return
+    for k, v in (("lIns", right), ("rIns", left)):
+        if v is None:
+            v = "91440"                                    # what a frame that does not say keeps
+        bp.set(k, v)
+
+
 def mirrored_align(sh) -> None:
     """On a mirrored (Arabic) slide the text of a shape drawn here keeps hugging the edge it hugged: l <-> r."""
     if not (sh.name or "").startswith(PREFIXES) or not sh.has_text_frame:

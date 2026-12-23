@@ -396,7 +396,7 @@ def _abreast(items) -> list[list]:
 
 
 def _compose(sl, top: float, bottom: float, larger: bool) -> bool:
-    if any((sh.name or "").startswith(("ov_GTopRule", "ov_StatementPanel")) for sh in sl.shapes):
+    if any((sh.name or "").startswith(("ov_GTopRule", "ov_StatementPanel", "ov_PillarLine")) for sh in sl.shapes):
         return False                                       # a plan's rows are one height: stretched by their words they
                                                            # are not; a statement panel runs beside the rows, not among them
     items = _items(sl, top)

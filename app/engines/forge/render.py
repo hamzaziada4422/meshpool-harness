@@ -5541,34 +5541,24 @@ def a_exhibit_argument(ctx, s, sl, n):
     tr = s.get("title_right", "")
     pt_y = BODY_Y + 0.08                                # where the argument starts in the panel
     ex = s.get("exhibit") or {}
-    if tr:                                              # the panel's heading inside the panel, level with the
-        hb_ = [{"text": tr, "size": ARGUMENT["exhibit"], "bold": True, "heading": True, "color": TC.ACCENT_1,
-                "numbers": False, "line_spacing": 1.0}]   # exhibit's heading opposite (BCG: one baseline per row)
-        hh_ = _need(hb_, rw) + 0.08
-        _write(_box(sl, rx, BODY_Y - 0.05, rw, hh_, "role_subtitle_Right"), hb_)
-        pt_y = BODY_Y - 0.05 + hh_ + 0.1
     y = BODY_Y - 0.05
-    if ex.get("title"):
-        tb_ = [{"text": ex["title"], "size": ARGUMENT["exhibit"], "bold": True, "numbers": False}]
-        if _need(tb_, lw * 0.88) > 0.4:                   # a long exhibit title steps down before it wraps
-            tb_[0]["size"] = ARGUMENT["exhibit"] - 2
-        th_ = max(0.32, _need(tb_, lw * 0.88) + 0.06)      # measured narrower: the renderer's face sets bold a little
-                                                           # wider, and the unit line under a wrapped title never runs
-                                                           # into it
-        _write(_box(sl, LEFT, y, lw, th_, "role_subtitle_ExhibitTitle"), tb_)
-        y += th_
-    if ex.get("unit"):
+    from . import parts as PT                          # both panels are headed as the panels of every other page: one size and
+    heads = [(LEFT, lw, ex["title"], "role_subtitle_ExhibitTitle", "SubtitleRule", 1)] if ex.get("title") else []   # colour, one
+    heads += [(rx, rw, tr, "role_subtitle_Right", "ov_ArgumentRule", 2)] if tr else []       # rule with its accent line
+    if heads:
+        took = [PT.head_need(w_, t_) for _x, w_, t_, *_r in heads]
+        for x_, w_, t_, box_, rule_, i_ in heads:      # a heading of one line stands on the last line of the longer one
+            PT.panel_head(sl, x_, y, w_, t_, box_, rule_, i_, max(took) if max(took) - min(took) > 0.05 else None)
+        pt_y = y + max(took) + 0.1 if tr else pt_y
+        y += max(took) + 0.06 if ex.get("title") else 0.0
+    if ex.get("unit"):                                 # what the exhibit measures: its first line, under the rule
         ub_ = [{"text": ex["unit"], "size": ARGUMENT["unit"], "numbers": False}]
         uh_ = max(0.26, _need(ub_, lw) + 0.02)
         _write(_box(sl, LEFT, y, lw, uh_, "role_subtitle_ExhibitUnit"), ub_)
         y += uh_ + 0.02
-    if ex.get("title") or ex.get("unit"):              # the exhibit's subtitle carries the line, not the titles
-        if tr and OPEN_LOOK:                           # both headings end on one rule: the right one hung in the air,
-            y = max(y, pt_y - 0.1)                     # its points starting at a height of their own (owner)
-            _rule(sl, rx, y, rw, TC.TEXT_1, 0.75, "ov_ArgumentRule")
-            pt_y = y + 0.1
-        _rule(sl, LEFT, y, lw, TC.TEXT_1, 0.75, "SubtitleRule")
-        y += 0.06
+        if not heads:
+            _rule(sl, LEFT, y, lw, TC.TEXT_1, 0.75, "SubtitleRule")
+            y += 0.06
     notes = s.get("footnotes") or []                   # the exhibit runs down to the footnotes' first line
     foot = BODY_B - (FOOT_RULE_Y - 0.08 - _notes_h(notes)) if notes else 0
     if notes:
@@ -5626,9 +5616,14 @@ def a_exhibit_argument(ctx, s, sl, n):
         _shape_text(panel, blocks, ctx, n, (rx, pt_y, rw, space - 0.13))   # the argument lives in the panel
     elif cb:                                           # the so-what starts under the last point and ends with the
         low = max((sh.top + sh.height) / 914400 for sh in sl.shapes if (sh.name or "").startswith(("ov_PointCard", "PointRule")))
-        up = max(0.0, cy - low - 0.4)                  # chart: points that end early left an inch between the two
+        up = max(0.0, cy - low - (0.4 if sowhat_dark(ctx) else 0.58))      # chart: points that end early left an inch between
         cy, ch = cy - min(up, ch), ch + min(up, ch)
     if cb:
+        for z_ in (16, 14):                            # the so-what in the largest type its box takes: two small lines stood
+            big_ = [dict(b, size=max(z_, b["size"])) for b in cb]                    # in the middle of an empty slab
+            if DENSITY["mode"] != "read" and _need(big_, (rw - 0.3) * 0.95) + 0.28 <= ch:
+                cb = big_
+                break
         aw_ = max(0.35, rx - split + 0.03)               # the arrow lives in the gutter: never over the chart's labels
         if sowhat_dark(ctx):
             arr = _fill(sl, rx - aw_ + 0.03, cy + ch / 2 - 0.3, aw_, 0.6, TC.TEXT_2, "ov_SoWhatArrow",
@@ -5640,8 +5635,8 @@ def a_exhibit_argument(ctx, s, sl, n):
                 b_["color"] = TC.TEXT_1                  # as one template; a white box with a bar on its left read
                 b_["bold"] = True                        # as a stray box: user review)
             _rule(sl, rx, cy, rw, TC.ACCENT_1, 1.5, "ov_SoWhatRule")
-            circled_chevron(sl, rx - 0.22, cy + ch / 2 + 0.02, 0.28, "ov_SoWhatPointer")   # into the conclusion
-            _write(_box(sl, rx, cy + 0.04, rw, ch - 0.04, "ov_SoWhat", MSO_ANCHOR.MIDDLE), cb, ctx, n)
+            circled_chevron(sl, rx - 0.22, cy + 0.14 + _need(cb, rw) / 2, 0.28, "ov_SoWhatPointer")   # into the conclusion
+            _write(_box(sl, rx, cy + 0.14, rw, ch - 0.14, "ov_SoWhat"), cb, ctx, n)
             return
         _shape_text(box, cb, ctx, n, (rx + 0.12, cy + 0.06, rw - 0.2, ch - 0.1), MSO_ANCHOR.MIDDLE)
 
@@ -7052,8 +7047,9 @@ def apply_rtl(prs) -> int:
                 if sh.left is not None and sh.width is not None:
                     sh.left = int(W - sh.left - sh.width)
                 geom = sh._element.find(f".//{A}prstGeom")
-                from .chrome import mirrored_align
+                from .chrome import mirrored_align, mirrored_insets
                 mirrored_align(sh)
+                mirrored_insets(sh)
                 if geom is not None and geom.get("prst") in DIRECTIONAL:     # arrows and chevrons point the other way
                     xfrm = sh._element.find(f".//{A}xfrm")
                     if xfrm is not None:

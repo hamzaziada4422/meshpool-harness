@@ -101,8 +101,12 @@ def name_units(s: dict) -> dict:
     """The slide with the unit of each chart in its heading: bars of 12, 14 and 19 with no "$M" anywhere say nothing."""
     if not isinstance(s, dict):
         return s
-    unit = _unnamed(s.get("chart"), s.get("subtitle"), s.get("exhibit"))
-    if unit:
+    ex = s.get("exhibit") if isinstance(s.get("exhibit"), dict) else {}
+    unit = _unnamed(s.get("chart"), s.get("subtitle"), ex or s.get("exhibit"))
+    if unit and str(ex.get("title") or "").strip():         # the exhibit has a heading of its own: its unit line names the
+        if not str(ex.get("unit") or "").strip():            # unit, once; a second name under the page's title said it twice
+            s = dict(s, exhibit=dict(ex, unit=unit))
+    elif unit:
         sub = str(s.get("subtitle") or "").strip()
         names = [str(se.get("name") or "").strip() for se in s["chart"]["series"] if isinstance(se, dict)]
         lead = sub or (f"**{names[0]}**" if len(names) == 1 and names[0] else "")
