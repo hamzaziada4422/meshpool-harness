@@ -2642,12 +2642,13 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
     return "\n".join(msg), False
 
 
-XLSX_OPS = ("add_sensitivity, set_cell, add_row, add_comment, clear_cell, set_range, delete_rows, add_sheet, delete_sheet, freeze_panes, "
-            "set_column_width")
+XLSX_OPS = ("add_sensitivity, set_cell, add_row, add_comment, clear_cell, set_range, set_format, insert_rows, delete_rows, "
+            "add_sheet, rename_sheet, delete_sheet, freeze_panes, set_column_width")
 # names models reach for (seen in office1-3 transcripts: set_formula 58x, delete_rows 34x, set_value 30x, clear_cell 28x)
 _XLSX_ALIASES = {"set_formula": "set_cell", "set_value": "set_cell", "write_cell": "set_cell", "delete_row": "delete_rows",
                  "remove_rows": "delete_rows", "clear": "clear_cell", "clear_range": "clear_cell", "remove_sheet": "delete_sheet",
                  "create_sheet": "add_sheet", "write_range": "set_range", "append_row": "add_row",
+                 "insert_row": "insert_rows", "number_format": "set_format", "set_number_format": "set_format", "format_cells": "set_format",
                  "column_width": "set_column_width", "set_width": "set_column_width", "widen_column": "set_column_width"}
 
 
@@ -2769,7 +2770,7 @@ _T, _I, _N, _V = {"type": "string"}, {"type": "integer"}, {"type": "number"}, {"
 # The fields of one edit_office_file step, by type. A step is a plain object in the tool's schema (every op's fields
 # spelled out there cost each request tokens), so its fields are checked here, all of them before the first step runs.
 _STEP = {**{k: _T for k in ("op find replace text author style sheet cell range name title new_sheet column col formula "
-                            "source reason basis fcf_sheet wacc growth shares per_share ev equity").split()},
+                            "format source reason basis fcf_sheet wacc growth shares per_share ev equity").split()},
          "start": _V, "value": _V, "row": _I, "count": _I, "amount": _I, "idx": _I, "slide": _I, "width": _N,
          "wacc_step": _N, "g_step": _N, "cells": {"type": "array", "items": _T}, "values": {"type": "array"}}
 _CELL = {"ref": _T, "value": _V, "role": _T, "format": _T}          # one of write_cells' cells
@@ -2838,7 +2839,7 @@ def _step_misses(op: str, o: dict) -> str:
         ref = str(at).split(":")[0].rsplit("!", 1)[-1].strip()
         if not _ONE_CELL.fullmatch(ref) and not (isinstance(at, str) and _xlsx_refs({"start": at})):
             return f"`start` must be the first cell, like B2, but it was {ref[:40]!r}"
-    if op == "delete_rows":
+    if op in ("delete_rows", "insert_rows"):
         try:
             nums = [int(o.get(k) or 0) for k in ("row", "start", "idx", "count", "amount")]
         except (TypeError, ValueError):
@@ -2898,7 +2899,8 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                 "tracked_replace{find,replace}, tracked_delete{find}, tracked_insert_after{find,text}, "
                 "append_paragraph{text}, add_comment{find,text}. Excel: set_cell{sheet,cell,value or =formula}, "
                 "add_row{values}, add_comment{sheet,cell,text}, clear_cell{sheet,cell or range}, set_range{sheet,start,values[[...]]}, "
-                "delete_rows{sheet,row,count}, add_sheet{name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
+                "insert_rows{sheet,row,count}, delete_rows{sheet,row,count}, set_format{sheet,range,format}, add_sheet{name}, "
+                "rename_sheet{sheet,name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
                 "set_column_width{sheet,column,width}. PowerPoint: replace_text{find,replace,whole_word?}, "
                 "set_notes{slide,text}."), True
     operations, misfits = _fit_steps(operations, _STEP, ext)
@@ -2970,7 +2972,10 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
             from openpyxl.comments import Comment
 
             from engines.sheets import assumption_log as _AL
-            wb = openpyxl.load_workbook(str(p))
+            from meshpool_harness import xl_edit as XE
+            from meshpool_harness import xl_refs as XR
+            wb, keep_rich = XE.open_book(p)              # bold words inside a cell stay bold
+            heads, fresh = XE.table_heads(wb), []        # fresh: sheets made here, whose columns fit what is written
             for o in operations:
                 op, ws = o.get("op"), None
                 bad = _xlsx_refs(o)          # "Inputs!B28" as the cell: its sheet taken out, the rest checked
@@ -2987,13 +2992,15 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     v = o.get("value", o.get("formula"))
                     if isinstance(v, str) and o.get("formula") is not None and not v.startswith("="):
                         v = "=" + v
-                    old = ws[o["cell"]].value
+                    cell, where = XE.one_cell(ws, o["cell"])      # a merged cell is one cell, whichever part is named
+                    o["cell"], old = cell.coordinate, cell.value
                     if _is_formula(old) and not _is_formula(v) and not o.get("replace_formula"):
                         errors.append(f"{ws.title}!{o['cell']} holds the formula {old} and was not overwritten with a "
                                       "typed value: that would freeze the model. Put a formula there, or pass "
                                       "replace_formula=true if the user wants the formula gone")
                         continue
-                    ws[o["cell"]] = v
+                    XE.put(ws, cell, v)
+                    v = cell.value                           # "75%" is .75 now, "2026-03-05" a date
                     key_ = _AL.key_at(p, ws.title, str(o["cell"])) if old != v else None
                     if key_:                                 # a key assumption of a built DCF: its basis goes with it
                         basis = str(o.get("source") or o.get("reason") or o.get("basis") or "").strip()
@@ -3010,33 +3017,42 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                                           "its basis is given (set_cell again with source= a dated source or the research "
                                           "finding it rests on), and the reply must state the change and its basis")
                     else:
-                        done.append(f"{ws.title}!{o['cell']} set")
+                        done.append(f"{ws.title}!{o['cell']} set{where}")
                 elif op == "clear_cell":
                     refs = [r for r in (o.get("cells") or [o.get("cell") or o.get("range")]) if r]
                     if not refs:
                         errors.append("clear_cell needs cell, range or cells")
                         continue
-                    held = [c.coordinate for ref in refs for c in _cells_in(ws, ref) if _is_formula(c.value)]
+                    held = [c.coordinate for ref in refs
+                            for c in ([XE.one_cell(ws, ref)[0]] if ":" not in str(ref) else _cells_in(ws, ref)) if _is_formula(c.value)]
                     if held and not o.get("replace_formula"):
                         errors.append(f"{ws.title}: {', '.join(held[:6])} hold formulas and were not cleared; pass "
                                       "replace_formula=true if the user wants them gone")
                         continue
                     for ref in refs:
-                        for cell in _cells_in(ws, ref):
-                            cell.value = None
+                        for cell in [XE.one_cell(ws, ref)[0]] if ":" not in str(ref) else _cells_in(ws, ref):
+                            if type(cell).__name__ != "MergedCell":
+                                cell.value = None
                     done.append(f"cleared {', '.join(map(str, refs))} on {ws.title}")
                 elif op == "set_range":
                     start = openpyxl.utils.cell.coordinate_from_string(str(
                         o.get("start") or o.get("cell") or o.get("range") or "A1").split(":")[0].replace("$", "").upper())
                     c0, r0 = openpyxl.utils.column_index_from_string(start[0]), start[1]
-                    kept = []
+                    kept, under = [], []
                     for i, vals in enumerate(o.get("values") or []):
                         for j, v in enumerate(vals if isinstance(vals, list) else [vals]):
                             cell = ws.cell(row=r0 + i, column=c0 + j)
+                            if type(cell).__name__ == "MergedCell":
+                                if v not in (None, ""):
+                                    under.append(f"{cell.coordinate} ({str(v)[:30]})")
+                                continue
                             if _is_formula(cell.value) and not _is_formula(v) and not o.get("replace_formula"):
                                 kept.append(cell.coordinate)
                                 continue
-                            cell.value = v
+                            XE.put(ws, cell, v)
+                    if under:
+                        errors.append(f"{ws.title}: {', '.join(under[:6])} not written: a merged cell covers it. Its text "
+                                      "belongs in the merged cell's first cell")
                     if kept:
                         errors.append(f"{ws.title}: {', '.join(kept[:6])} hold formulas and were left as they were; "
                                       "pass replace_formula=true if the user wants them gone")
@@ -3047,10 +3063,22 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     if first < 1:
                         errors.append("delete_rows needs row (1-based) and optional count")
                         continue
-                    ws.delete_rows(first, n)
-                    moved = _shift_refs_after_delete(wb, ws.title, first, n)
-                    done.append(f"deleted {n} row(s) from row {first} on {ws.title}"
-                                + (f"; {moved} formula(s) re-pointed to the rows' new places" if moved else ""))
+                    moved, said = XR.shift_rows(wb, ws, first, -n)
+                    done.append("; ".join([f"deleted {n} row(s) from row {first} on {ws.title}"]
+                                          + ([f"{moved} formula(s) re-pointed to the rows' new places"] if moved else []) + said))
+                elif op == "insert_rows":
+                    at = int(o.get("row") or o.get("start") or o.get("idx") or 0)
+                    n = int(o.get("count") or o.get("amount") or 1)
+                    if at < 1 or n > 100000:
+                        errors.append("insert_rows needs row (the new rows go above it) and optional count")
+                        continue
+                    moved, _said = XR.shift_rows(wb, ws, at, n)
+                    for c in range(1, ws.max_column + 1):         # they look like the row above, as in Excel
+                        up = ws._cells.get((at - 1, c))
+                        for k in range(at, at + n) if up is not None and up.has_style and at > 1 else ():
+                            XR.copy_style(up, ws.cell(k, c))
+                    done.append(f"inserted {n} empty row(s) above row {at} on {ws.title}"
+                                + (f"; {moved} formula(s) re-pointed" if moved else ""))
                 elif op == "add_sheet":
                     name = o.get("name") or o.get("title") or o.get("new_sheet")
                     if not name or name in wb.sheetnames:
@@ -3059,16 +3087,42 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     if _bad_sheet_name(name):
                         errors.append(f"add_sheet: {_bad_sheet_name(name)}")
                         continue
-                    wb.create_sheet(name)
+                    fresh.append(wb.create_sheet(name))
                     done.append(f"added sheet {name!r}")
                 elif op == "delete_sheet":
                     if len(wb.sheetnames) < 2:
                         errors.append("cannot delete the only sheet")
                         continue
-                    wb.remove(ws)
-                    done.append(f"deleted sheet {ws.title!r}")
+                    n, said = XR.remove_sheet(wb, ws)
+                    done.append("; ".join([f"deleted sheet {ws.title!r}"]
+                                          + ([f"{n} formula(s) that read it now show #REF!"] if n else []) + said))
+                elif op == "rename_sheet":
+                    name, was = str(o.get("name") or o.get("title") or o.get("new_sheet") or "").strip(), ws.title
+                    if not name or any(name.casefold() == s.casefold() for s in wb.sheetnames if s != was):
+                        errors.append(f"rename_sheet needs sheet and a new name (sheets are {wb.sheetnames})")
+                        continue
+                    if _bad_sheet_name(name):
+                        errors.append(f"rename_sheet: {_bad_sheet_name(name)}")
+                        continue
+                    n = XR.rename_sheet(wb, ws, name)
+                    done.append(f"renamed sheet {was!r} to {name!r}" + (f"; {n} formula(s) follow it" if n else ""))
+                elif op == "set_format":
+                    from engines.sheets.builder import fmt_code
+                    ref, fmt = o.get("range") or o.get("cell") or o.get("start"), o.get("format") or o.get("value") or o.get("style")
+                    try:
+                        code = fmt_code(fmt) if fmt else ""
+                    except ValueError as e:
+                        errors.append(f"set_format: {e}")
+                        continue
+                    if not ref or not code:
+                        errors.append("set_format needs range (B2:B20 or B:B) and format (usd, pct, date, or an Excel format such as #,##0.00)")
+                        continue
+                    for cell in _cells_in(ws, ref):
+                        cell.number_format = code
+                    done.append(f"{ws.title}!{ref} shown as {code}")
                 elif op == "freeze_panes":
-                    ws.freeze_panes = o.get("cell") or "A2"
+                    from engines.sheets.builder import freeze
+                    freeze(ws, o.get("cell") or "A2")
                     done.append(f"froze panes at {ws.freeze_panes} on {ws.title}")
                 elif op == "set_column_width":     # Lina, round 4: "widen the date column" had no op, so a script
                     col = str(o.get("column") or o.get("col") or "").strip().upper()     # rewrote the workbook
@@ -3087,14 +3141,19 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     except ValueError as e:
                         errors.append(f"add_sensitivity: {e}")
                 elif op == "add_row":
-                    ws.append(o.get("values") or [])
-                    done.append(f"row added to {ws.title}")
+                    said = XE.add_row(wb, ws, o.get("values") or [])
+                    (done if said else errors).append(said or "add_row needs values: one row's cells")
                 elif op == "add_comment":
-                    ws[o["cell"]].comment = Comment(o.get("text", ""), o.get("author") or "meshpool")
+                    XE.one_cell(ws, o["cell"])[0].comment = Comment(o.get("text", ""), o.get("author") or "meshpool")
                     done.append(f"comment on {ws.title}!{o['cell']}")
                 else:
                     errors.append(f"unknown op {op!r} ({XLSX_OPS})")
+            XE.full_names(wb)
+            done += XE.rename_columns(wb, heads)
+            for ws in fresh:
+                XE.refit(ws, None)
             broken = _broken_formulas(wb)
+            keep_rich()
             wb.save(str(part))
         else:
             from pptx import Presentation
@@ -3371,57 +3430,6 @@ def _add_sensitivity(wb, o: dict) -> str:
 
 def _is_formula(v) -> bool:
     return isinstance(v, str) and v.startswith("=") and len(v) > 1
-
-
-_A1 = re.compile(r"(?<![A-Za-z0-9_.!'\"])(?:(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!)?"
-                 r"(\$?)([A-Z]{1,3})(\$?)(\d+)(?::(\$?)([A-Z]{1,3})(\$?)(\d+))?(?![A-Za-z0-9_(])")
-
-
-def _shift_refs_after_delete(wb, sheet: str, first: int, n: int) -> int:
-    """Re-point every formula that reads rows of `sheet` after rows first..first+n-1 were deleted: references to a row
-    below move up, references into the deleted rows become #REF! (a range shrinks), as Excel does. openpyxl moves
-    the cells but leaves every formula as it was. Returns how many formulas changed."""
-    last = first + n - 1
-    changed = 0
-
-    def fix_row(r, end=False, single=True):
-        if r > last:
-            return r - n
-        if r < first:
-            return r
-        if single:
-            return None
-        return first - 1 if end else first      # range end / start inside the deleted block
-
-    for ws in wb.worksheets:
-        for row in ws.iter_rows():
-            for c in row:
-                v = c.value
-                if not _is_formula(v):
-                    continue
-
-                def sub(m, ws=ws):
-                    q = (m.group(1) or "").replace("''", "'") or m.group(2)
-                    if (q or ws.title) != sheet:
-                        return m.group(0)
-                    pre = m.group(0)[:m.start(3) - m.start(0)]
-                    r1 = int(m.group(6))
-                    if m.group(10):
-                        r2 = int(m.group(10))
-                        a, b = fix_row(r1, False, False), fix_row(r2, True, False)
-                        if a is None or b is None or b < a or (r1 >= first and r2 <= last):
-                            return pre + "#REF!"
-                        return f"{pre}{m.group(3)}{m.group(4)}{m.group(5)}{a}:{m.group(7)}{m.group(8)}{m.group(9)}{b}"
-                    a = fix_row(r1)
-                    if a is None:
-                        return pre + "#REF!"
-                    return f"{pre}{m.group(3)}{m.group(4)}{m.group(5)}{a}"
-                parts = re.split(r'("(?:[^"]|"")*")', v)            # leave text inside quotes alone
-                new = "".join(x if i % 2 else _A1.sub(sub, x) for i, x in enumerate(parts))
-                if new != v:
-                    c.value = new
-                    changed += 1
-    return changed
 
 
 def _broken_formulas(wb) -> list[str]:
@@ -4367,7 +4375,8 @@ def write_cells(path: str, sheet: str, cells: list):
         return head, True
     return (f"{head}\n{res['written']} cell(s) on {res['sheet']}: {res['input']} input (blue on yellow), "
             f"{res['formula']} formula (black), {res['link']} link (green), {res['label']} label. Formulas are "
-            "stored as formulas: call recalc_values for their results."), False
+            "stored as formulas: call recalc_values for their results."
+            + "".join(f"\n{n}." for n in res.get("notes") or [])), False
 
 
 def recalc_values(path: str, refs: list):
@@ -4618,7 +4627,7 @@ TOOLS = {
     "edit_office_file": (edit_office_file, "Edit a .docx, .xlsx or .pptx (in_place=false: a copy). operations: [{op,...}]. "
                          "Word: replace_text, tracked_replace, tracked_delete, tracked_insert_after, "
                          "add_comment. Excel: set_cell{sheet,cell,value; =formula}, set_range, clear_cell, "
-                         "add_row, delete_rows, add_sheet, delete_sheet, freeze_panes, "
+                         "add_row, insert_rows, delete_rows, set_format, add_sheet, rename_sheet, delete_sheet, freeze_panes, "
                          "set_column_width{column,width}, add_sensitivity{name}. replace_formula=true overwrites a formula.",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}}, "output": S,
                           "in_place": {"type": "boolean"}}, ["path", "operations"]),
