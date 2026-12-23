@@ -6,6 +6,7 @@ core.py unchanged, except that names core itself defines are read as _c.NAME at 
 core.NAME still reaches them."""
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -506,10 +507,12 @@ class GuardsMixin:
         # walks of up to 4,000 files per command. The guard's walk is handed to _run_tool and _run_tool's back.
         self.__dict__.pop("_sig_post", None)
         self._sig_pre = (id(c), sig) if sh else None
+        self._hand_before()
         try:
             out = self._run_tool(c, cut=cut)
         finally:
             self._sig_pre = None
+        out = self._hand_after(f, out)
         import hashlib
         h = hashlib.md5(str(out).encode("utf-8", "replace")).hexdigest()
         failed = bool(re.search(r"\[exit (?!0\b)\d+\]|Process exited with code (?!0\b)-?\d+|timed out|Traceback|Error|"
@@ -550,6 +553,31 @@ class GuardsMixin:
         runs.append((key, h, edits, failed, str(out)[:240], sig, oom))   # a failed call counts for the failure breaker; a read for the read breaker
         del runs[:-12]
         return out
+
+    def _hand_before(self) -> None:
+        """Files the person changed by hand since the model last saw them (agent/handmade.py)."""
+        try:
+            from meshpool_harness.agent import handmade as HM
+            st = self.__dict__.setdefault("_hand", HM.State())
+            bg = self.ws.__dict__.get("_bg") or {}
+            HM.before(st, busy=any(e["p"].poll() is None for e in list(bg.values())))
+        except Exception as e:  # noqa: BLE001 - never the reason a call does not run
+            swallowed(e, "agent.handmade.before")
+
+    def _hand_after(self, f: dict, out):
+        try:
+            from meshpool_harness.agent import handmade as HM
+            st = self.__dict__.setdefault("_hand", HM.State())
+            known = "\n".join(str(m.get("content") or "") for m in self.messages[-60:] if m.get("role") in ("tool", "user")) if st.hand else ""
+            asked = str(getattr(self, "_asked_text", "") or "").split("\u200b")[0]
+            cp = getattr(self, "checkpoint", None)
+            files = [str(p) for p in st.hand]
+            with (cp.own_write(files) if cp is not None and files and hasattr(cp, "own_write") else contextlib.nullcontext()):
+                note = HM.after(st, self.root, str(f.get("arguments", "")), str(out), getattr(self.ws, "turn_files", ()), known, asked)
+            return str(out) + note if note else out
+        except Exception as e:  # noqa: BLE001
+            swallowed(e, "agent.handmade.after")
+            return out
 
     @staticmethod
     def _tool_error(out: str) -> bool:
@@ -982,7 +1010,12 @@ class GuardsMixin:
         found = OC.problems(asked, final, self.root, t0, getattr(self.ws, "turn_files", ()), seen)
         g["outcome"] = found
         done = sorted({p.name for p in OC._changed(self.root, t0, getattr(self.ws, "turn_files", ())) if p.is_file()}) if found else []
-        return OC.closing(asked, final, found, done)
+        out = OC.closing(asked, final, found, done)
+        hand = self.__dict__.get("_hand")
+        if hand is not None and hand.kept:
+            from meshpool_harness.agent import handmade as HM
+            out = out.rstrip() + "\n\n" + HM.line(hand, OC._arabic(OC.own_words(asked)))
+        return out
 
     def _claims_gate(self, g: dict, final: str) -> str:
         """The last look at the reply (agent/claims.py): the one plain line about a figure the user gave, sentences that
