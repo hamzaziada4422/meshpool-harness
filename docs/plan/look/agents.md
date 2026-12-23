@@ -7,7 +7,7 @@ The brief is `MESHPOOL_LOOK_AND_QUALITY.md` in this folder. Read sections 1, 2 a
 - 4 cores, shared by up to 8 agents. Anything heavy (more than one test file, a render, the app) goes through `testkit/heavy.sh`. Split a long run into parts. Give long commands a timeout.
 - Code work: your own worktree, `/tmp/mp-swarm/wt/ID` on branch `design/ID` (`SWARM_BASE=design/integration /tmp/mp-swarm/bin/item new ID` makes it). First check: `git merge-base --is-ancestor 73fb768e HEAD`. Never edit or commit in `/home/user/meshpool-harness` itself, never touch another agent's worktree, never push.
 - In every shell that runs Python or the app: `cd` to your worktree, then `. testkit/swarm_env.sh`. It blocks paid model calls. This machine adds real keys to outgoing calls by itself, so never unset it and never call a real model.
-- Start the app with `testkit/dev_app.sh PORT HOME` on your own ports and stop it by process id. Never `pkill` by name.
+- Start the app with `testkit/dev_app.sh PORT HOME` on your own ports and stop it by process id. Never `pkill` by name or stop a process you found by matching its command line: only ids your own script saved (one agent stopped another's run that way).
 - Never: `git reset --hard`, `git checkout -- .`, `git clean`, `git stash`, force push, a change to `main`. Never delete, skip or loosen a test to get green. A test of behaviour that was changed on purpose is rewritten, and the commit says why.
 - Small commits, plain words, `[skip ci]` at the end of the subject, then the two trailer lines given in your prompt.
 - Temporary files and pictures go to `/tmp/mp-look/tmp/ID`. In the repository only pictures the brief asks for, small (PNG under 300 KB or WebP).
