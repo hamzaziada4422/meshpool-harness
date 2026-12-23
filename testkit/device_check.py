@@ -1,0 +1,477 @@
+"""The built app on a real computer, checked in its own window: what a person would do by hand on a Mac and on a
+Windows PC before a release (first launch, sign-in, a message, a file, every page and Settings tab, the composer's menus,
+a long chat, the window, the Mac menus, three chats at once, quitting).
+
+    Mac:      Meshpool.app/Contents/MacOS/Meshpool testkit/device_check.py APP_FOLDER OUT_DIR
+    Windows:  runtime\\python.exe testkit\\device_check.py APP_FOLDER OUT_DIR
+
+APP_FOLDER is meshpool.app, or the folder the installer made. On a Mac the checks run inside the app's own process and
+its WKWebView; on Windows Meshpool.exe is started and its WebView2 is reached over the debugging port. The model and the
+sign-in service are the mocks of this folder: no paid calls, and a data folder of its own.
+MINUTES sets how long the three chats work (10). Prints PASS or FAIL per check; exit code 1 when one failed."""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import traceback
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+APP_DIR, OUT = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+MAC, WIN = sys.platform == "darwin", os.name == "nt"
+MINUTES = float(os.environ.get("MINUTES", "10"))
+RES = APP_DIR / "Contents" / "Resources" if MAC else APP_DIR
+PY = RES / "python" / "bin" / "python3" if MAC else RES / "runtime" / "python.exe" if WIN else Path(sys.executable)
+LLM, SIGN, CDP, PORT = 8911, 8794, 9333, 8790
+RESULTS: list = []
+OUT.mkdir(parents=True, exist_ok=True)
+
+
+def check(name, ok, detail=""):
+    RESULTS.append((name, bool(ok), str(detail)[:600]))
+    print(("PASS " if ok else "FAIL ") + name + (f"  ({detail})" if str(detail) else ""), file=sys.__stdout__, flush=True)
+    return bool(ok)
+
+
+def until(fn, seconds, step=0.25):
+    end = time.time() + seconds
+    while time.time() < end:
+        try:
+            r = fn()
+            if r:
+                return r
+        except Exception:  # noqa: BLE001 - not there yet
+            pass
+        time.sleep(step)
+    return None
+
+
+def shot(name):
+    f = str(OUT / f"{name}.png")
+    try:
+        if MAC:
+            subprocess.run(["screencapture", "-x", f], timeout=20)
+        elif WIN:
+            ps = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$b=[System.Windows.Forms.SystemInformation]::VirtualScreen;"
+                  "$i=New-Object System.Drawing.Bitmap $b.Width,$b.Height;$g=[System.Drawing.Graphics]::FromImage($i);"
+                  f"$g.CopyFromScreen($b.Left,$b.Top,0,0,$i.Size);$i.Save('{f}')")
+            subprocess.run(["powershell", "-NoProfile", "-Command", ps], timeout=60)
+    except Exception as e:  # noqa: BLE001 - a picture for the reader, never a result
+        print("no screenshot:", e, file=sys.__stdout__)
+
+
+# ---- what runs in the page
+def audit_js():
+    src = (HERE / "scroll_audit.js").read_text(encoding="utf-8")
+    a = src.index("const MEASURE = "); b = src.index("(async () => {", a)
+    return src[a:b].replace("const MEASURE = ", "window.MEASURE = ").replace("const SCROLL_ALL = ", "window.SCROLL_ALL = ")
+
+
+HOOKS = """window.__errs = window.__errs || [];   // "ResizeObserver loop" is a browser's note that a size settles one frame later
+if (!window.__hooked) { window.__hooked = 1;
+  addEventListener("error", e => /ResizeObserver loop/.test(e.message || "") || window.__errs.push("error: " + (e.message || e.target?.src || "")));
+  addEventListener("unhandledrejection", e => window.__errs.push("rejection: " + (e.reason?.message || e.reason)));
+  const f = window.fetch; window.fetch = async (...a) => { const r = await f(...a); if (r.status >= 500) window.__errs.push("HTTP " + r.status + " " + (a[0]?.url || a[0])); return r; };
+  window.__gap = 0; let t = performance.now(); setInterval(() => { const n = performance.now(); window.__gap = Math.max(window.__gap, n - t); t = n; }, 20); }
+"""
+
+
+class Page:
+    """js(code): the value of an async function body run in the app's window."""
+    def __init__(self, evaluate):
+        self.evaluate, self.n = evaluate, 0
+
+    def js(self, body, wait=60):
+        self.n += 1
+        k = f"r{self.n}"
+        self.evaluate("window.__r = window.__r || {}; (async () => { " + body + " })().then(v => { window.__r." + k +
+                      " = JSON.stringify({v: v === undefined ? null : v}); }, e => { window.__r." + k +
+                      " = JSON.stringify({e: String(e && e.message || e)}); }); 0")
+        end = time.time() + wait
+        while time.time() < end:
+            r = self.evaluate(f"window.__r && window.__r.{k} || ''")
+            if r:
+                r = json.loads(r)
+                if "e" in r:
+                    raise RuntimeError(r["e"])
+                return r["v"]
+            time.sleep(0.03)
+        raise TimeoutError(f"no answer from the page in {wait} s: {body[:80]}")
+
+
+# ---- the checks, the same on every computer
+def run_checks(pg, proj, win):
+    js = pg.js
+    ok = until(lambda: js("return !!document.querySelector('.hero') && typeof S === 'object'", 5), 60)
+    if not check("the window shows the start screen", ok):
+        shot("start-failed")
+        return
+    js(HOOKS + audit_js())
+    js("localStorage.setItem('mp_permsAsked', '1')")
+    check("engine of the window", True, js("return navigator.userAgent"))
+    shot("start")
+
+    # sign-in: the real browser round trip, with the service played by mock_signin.py
+    r = js("return await post('/api/signin', {action: 'start'})")
+    page = urllib.request.urlopen(r["url"], timeout=20).read().decode()
+    back = re.search(r'id="ok" href="([^"]+)"', page).group(1).replace("&amp;", "&")
+    said = urllib.request.urlopen(back, timeout=20).read().decode()
+    st = until(lambda: (lambda s: s if s.get("status") != "pending" else None)(js("return await post('/api/signin', {action: 'status'})")), 40)
+    check("sign-in comes back to the app and is saved", st and st.get("status") in ("done", "ok", "signed_in"), st)
+    check("the page the browser shows after signing in never holds the key", "test-key" not in said)
+
+    # one message typed into the box, one file
+    def send(text, seconds=150):
+        js("const i = document.querySelector('#input'); i.focus(); i.value = " + json.dumps(text) +
+           "; i.dispatchEvent(new Event('input', {bubbles: true})); await new Promise(r => setTimeout(r, 200));"
+           "i.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}))")
+        time.sleep(1.5)
+        return until(lambda: js("if (!S.cur) return false; const v = await api('/api/agent/' + S.cur.id + '?since=0');"
+                                "return v.state === 'idle' && v.events.some(e => e.type === 'turn_end')"), seconds, 0.5)
+    js("newThread()")
+    idle = send("say hello and create hello.py")
+    text = js("return document.querySelector('#conv').innerText")
+    check("a message typed in the box is answered", idle and "hello.py" in text, text[-160:].replace("\n", " "))
+    js("newThread()")
+    idle = send("make a word doc of the spend")
+    made = js("return (await api('/api/agent/' + S.cur.id + '?since=0')).events.filter(e => e.type === 'tool_end').map(e => [e.name, e.ok, String(e.output).slice(0, 160)])")
+    made_ok = idle and any("make_document" in str(m[0]) and m[1] for m in made)
+    check("a file is made", made_ok, made)
+    shot("chat-with-file")
+
+    # every page and every Settings tab, at the size the window opened with and at its smallest
+    def look(where):
+        m, t0 = None, time.time()
+        while time.time() - t0 < 9:
+            time.sleep(0.6)
+            m = js("return MEASURE()")
+            if not m["loading"]:
+                break
+        bad = (["still Loading after 9 s"] if m["loading"] else []) + (["the page scrolls sideways"] if m["docX"] else []) + m["hover"]
+        return [f"{where}: {x}" for x in bad + js("return await SCROLL_ALL()", 90)]
+
+    def tour(size):
+        bad, seen = [], 0
+        for p in ("projects", "artifacts", "scheduled", "plugins", "memory", "work"):
+            js(f"goPage('{p}')")
+            bad += look(p)
+            seen += 1
+        for s in js("return SECTIONS.map(x => x[0])"):
+            js(f"openSettings('{s}')")
+            bad += look("settings " + s)
+            seen += 1
+            if s in ("permissions", "features", "general"):
+                shot(f"settings-{s}-{size}")
+            tabs = js("const t = [...document.querySelectorAll('.set-tabs button, .scrim .tabs button')]; return t.filter(x => x.getClientRects().length).length")
+            for i in range(tabs if tabs > 1 else 0):
+                js(f"[...document.querySelectorAll('.set-tabs button, .scrim .tabs button')].filter(x => x.getClientRects().length)[{i}].click()")
+                bad += look(f"settings {s} tab {i + 1}")
+                seen += 1
+        js("closeSettings()")
+        check(f"every page and Settings tab at {size}: no sideways scroll, no stuck Loading, every end reached", not bad,
+              f"{seen} looked at" if not bad else bad)
+    tour("opening-size")
+    js("closeSettings(); newThread()")
+    win["resize"](800, 600)
+    time.sleep(1.5)
+    check("the window takes its smallest size", True, js("return [innerWidth, innerHeight]"))
+    shot("small")
+    tour("smallest-size")
+    win["resize"](1380, 900)
+    time.sleep(1)
+
+    # issue 1: Permissions opened at once, without holding the window or making macOS ask
+    since = time.strftime("%Y-%m-%d %H:%M:%S")
+    js("newThread(); window.__gap = 0")
+    t0 = time.time()
+    js("openSettings('permissions'); while (!document.querySelector('#mbody')?.innerText.trim()) await new Promise(r => setTimeout(r, 20))")
+    took = time.time() - t0
+    time.sleep(6)
+    gap = js("return window.__gap")
+    check("Permissions opens at once and the window stays alive", took < 2 and gap < 1000, f"shown in {took:.2f} s, longest hold {gap:.0f} ms")
+    if MAC:
+        log = subprocess.run(["log", "show", "--style", "compact", "--start", since, "--predicate",
+                              'subsystem == "com.apple.TCC" AND eventMessage CONTAINS "PROMPT"'], capture_output=True, text=True, timeout=120).stdout
+        asked = [x[:200] for x in log.splitlines() if re.search(r"(Desktop|Documents|Downloads)Folder", x) and re.search("meshpool", x, re.I)]
+        check("opening Permissions makes macOS ask for no folder", not asked, asked)
+    js("closeSettings()")
+
+    # the composer's menus
+    for name, sel, where in (("attach", "#attBtn", "chat"), ("model picker", "#mPill", "chat"), ("permission mode", "#aPill", "code")):
+        js(f"setAppMode3('{where}'); newThread()")
+        time.sleep(1.2)
+        got = js(f"const b = document.querySelector('{sel}'); if (!b) return 'no {sel}'; b.click(); await new Promise(r => setTimeout(r, 700));"
+                 "const p = document.querySelector('#pop, .pop, #ctx, .ctx, .menu'); if (!p) return 'nothing opened'; const r = p.getBoundingClientRect();"
+                 "const res = [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom), innerWidth, innerHeight, p.innerText.trim().length];"
+                 "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); closePop?.(); closeCtx?.(); return res")
+        check(f"composer menu: {name} opens inside the window", isinstance(got, list) and got[0] >= 0 and got[1] >= 0 and
+              got[2] <= got[4] and got[3] <= got[5] and got[6] > 0, got)
+
+    js("setAppMode3('chat')")
+
+    # the long chat
+    t0 = time.time()
+    js("openThread('20261202-153914-0128'); while (!document.querySelector('#conv .msg-user')) await new Promise(r => setTimeout(r, 30))")
+    took = time.time() - t0
+    js("let l = -1, s = 0; for (let i = 0; i < 80 && s < 4; i++) { const h = document.querySelector('#conv').scrollHeight; s = h === l ? s + 1 : 0; l = h; await new Promise(r => setTimeout(r, 250)); }")
+    c = js("const c = document.querySelector('#conv'), end = () => c.scrollTop >= c.scrollHeight - c.clientHeight - 30, z = ms => new Promise(r => setTimeout(r, ms)); const o = {opened_at_end: end()};"
+           "c.scrollTop = Math.max(0, c.scrollTop - 1500); await z(700); const j = document.querySelector('.jumpdown'); o.jump = !!j && !j.hidden;"
+           "for (let i = 0; i < 40; i++) { c.scrollTop = 0; await z(120); } o.first = (c.querySelector('.msg-user')?.innerText || '').trim().slice(0, 12);"
+           "if (o.jump) { j.click(); await z(1500); o.back_at_end = end(); } return o", 90)
+    check("a very long chat opens at its latest message", c["opened_at_end"] and took < 8, f"{took:.1f} s")
+    check("its first message is reachable and Jump to latest works", c["jump"] and c.get("back_at_end") and c["first"].startswith("Step 0"), c)
+    wob = js("""const c = document.querySelector("#conv"), r = c.getBoundingClientRect(), raf = () => new Promise(f => requestAnimationFrame(() => f())), bad = [];
+      for (let k = 0; k < 60 && c.scrollTop > 500; k++) {
+        const was = [...document.querySelectorAll("#col .msg-ai, #col .msg-user, #col details.work")].map(e => [e, e.getBoundingClientRect()]).filter(([, b]) => b.height && b.top >= r.top && b.bottom <= r.bottom);
+        c.scrollTop -= 400; let worst = 0;
+        for (let i = 0; i < 5; i++) { await raf(); for (const [e, b] of was) worst = Math.max(worst, Math.abs(e.getBoundingClientRect().bottom - b.bottom - 400)); }
+        if (worst > 3) bad.push(Math.round(worst)); } return bad""", 120)
+    check("scrolling up a long chat never jumps", not wob, wob)
+    read = ("const c = document.querySelector('#conv'), r = c.getBoundingClientRect(); for (let y = r.top + 20; y < r.bottom; y += 10) {"
+            "const e = document.elementFromPoint(r.left + r.width / 2, y)?.closest('.msg-ai,.msg-user'); if (e) return [e.textContent.trim().slice(0, 60), Math.round(e.getBoundingClientRect().top)]; } return null")
+    was = js(read)
+    js("goPage('projects'); await new Promise(r => setTimeout(r, 900)); openThread('20261202-153914-0128'); await new Promise(r => setTimeout(r, 3000))")
+    now = js(read)
+    check("coming back to a chat keeps the place", was and now and was[0] == now[0] and abs(was[1] - now[1]) <= 10, [was, now])
+    shot("long-chat")
+
+    for name in ("minimise and restore", "zoom"):
+        if name in win:
+            win[name]()
+            check(f"window: {name}", js("return innerWidth > 300 && !!document.querySelector('#input')"), js("return [innerWidth, innerHeight]"))
+    if "menus" in win:
+        win["menus"](js)
+
+    # three chats at work at the same time
+    js("newThread()")
+    ids = [js("return (await post('/api/agent', " + json.dumps({"workdir": str(proj), "mode": "auto"}) + ")).id") for _ in range(3)]
+    js(f"openThread('{ids[0]}')")
+    end, sent, errors, worst = time.time() + 60 * MINUTES, 0, [], 0
+    js("window.__gap = 0")
+    asks = ["long task please", "say hello and create hello.py", "make a word doc of the spend", "count slowly"]
+    while time.time() < end:
+        for i in ids:
+            v = js(f"return await api('/api/agent/{i}?since=0')")
+            if v["state"] == "idle":
+                errors += [str(e.get("text"))[:160] for e in v["events"] if e["type"] == "error"]
+                js(f"await post('/api/agent/{i}/send', {{text: {json.dumps(asks[sent % 4])}}})")
+                sent += 1
+        worst = max(worst, js("const g = window.__gap; window.__gap = 0; return g"))
+        time.sleep(3)
+    check(f"three chats worked for {MINUTES:g} minutes, no error", sent >= 3 and not errors, f"{sent} messages, longest hold of the window {worst:.0f} ms" if not errors else errors)
+    for i in ids:
+        js(f"await post('/api/agent/{i}/stop', {{}}).catch(() => 0)")
+    shot("three-chats")
+    errs = js("return window.__errs")
+    check("no script error and no server error in the whole session", not errs, errs)
+
+
+# ---- how the window is reached
+def mac_menus(js):
+    import AppKit
+    from PyObjCTools import AppHelper
+    from meshpool_harness.ui import desktop as D
+
+    def on_main(fn):
+        box, done = [], threading.Event()
+
+        def go():
+            try:
+                box.append(fn())
+            except Exception as e:  # noqa: BLE001
+                box.append(e)
+            done.set()
+        AppHelper.callAfter(go)
+        done.wait(20)
+        return box[0] if box else None
+
+    def items():
+        bar = AppKit.NSApp.mainMenu()
+        out = {}
+        for i in range(bar.numberOfItems()):
+            m = bar.itemAtIndex_(i).submenu()
+            if m is not None:
+                out[str(m.title())] = [(str(x.title()), str(x.keyEquivalent()), m, k) for k, x in enumerate(m.itemArray())]
+        return out
+    menus = on_main(items)
+    flat = {t: (key, m, k) for rows in menus.values() for t, key, m, k in rows}
+    check("Mac menus: Undo, Redo, Settings, Reload, Minimize and Zoom are there", all(x in flat for x in ("Undo", "Redo", "Settings…", "Reload", "Minimize", "Zoom")),
+          {k: [r[0] for r in v] for k, v in menus.items()})
+    check("Settings has Cmd+comma, Undo has Cmd+Z", flat.get("Settings…", ("",))[0] == "," and flat.get("Undo", ("",))[0] == "z")
+
+    def press(title):
+        _, m, k = flat[title]
+        on_main(lambda: m.performActionForItemAtIndex_(k))
+        time.sleep(1.5)
+    press("Settings…")
+    check("the Settings menu item opens Settings", js("return !!document.querySelector('.modal')"))
+    js("closeSettings(); newThread(); const i = document.querySelector('#input'); i.value = ''; i.focus()")
+    time.sleep(0.5)
+    view = D.WINDOW[0]
+    on_main(lambda: (AppKit.NSApp.activateIgnoringOtherApps_(True), AppKit.NSApp.keyWindow() and AppKit.NSApp.keyWindow().firstResponder().insertText_("undo me")))
+    time.sleep(0.7)
+    typed = js("return document.querySelector('#input').value")
+    press("Undo")
+    after = js("return document.querySelector('#input').value")
+    check("Edit > Undo takes back what was typed in the message box", typed == "undo me" and after != typed, [typed, after])
+    js("document.querySelector('#input').value = ''")
+    about = next((t for t in flat if t.lower().startswith("about")), None)
+    if about:
+        press(about)
+        shot("about")
+        check("About opens", on_main(lambda: len([w for w in AppKit.NSApp.windows() if w.isVisible()])) >= 2)
+        on_main(lambda: [w.close() for w in AppKit.NSApp.windows() if w.isVisible() and w != getattr(view, "native", None) and "Panel" in w.className()])
+
+
+def mocks(tmp):
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
+    run = [str(PY)]
+    return [subprocess.Popen(run + [str(HERE / "mock_llm.py"), str(LLM), str(tmp / "mock.jsonl")], env=env, stdout=open(OUT / "mock.log", "w"), stderr=subprocess.STDOUT),
+            subprocess.Popen(run + [str(HERE / "mock_signin.py"), str(SIGN)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)]
+
+
+def settings(tmp):
+    home, proj = tmp / "home", tmp / "project"
+    home.mkdir(); proj.mkdir()
+    (home / "meshpool.config").write_text(f"MESHPOOL_BASE_URL=http://127.0.0.1:{LLM}/v1\nMESHPOOL_API_KEY=test-key-1234\n", encoding="utf-8")
+    subprocess.run([str(PY), str(HERE / "synth_long_session.py"), str(home)], check=True,
+                   env={k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")})
+    os.environ.update(MESHPOOL_HOME=str(home), MH_UI_PORT=str(PORT), MH_LEARN="0", MH_SIGNIN_CLIENT_ID="meshpool-desktop",
+                      MH_SIGNIN_AUTHORIZE_URL=f"http://127.0.0.1:{SIGN}/authorize", MH_SIGNIN_TOKEN_URL=f"http://127.0.0.1:{SIGN}/token")
+    if MAC:
+        os.environ["BROWSER"] = "true"          # "opening the browser" does nothing: the check opens the page itself
+    return home, proj
+
+
+def end(home, procs):
+    crash = home / "runs" / "crash.log"
+    said = crash.read_text(encoding="utf-8", errors="replace") if crash.is_file() else ""
+    check("the app wrote no crash", not re.search(r"Fatal|Segmentation|Windows fatal|Abort", said), said[-300:] if "Fatal" in said else "")
+    for p in procs:
+        p.kill()
+    for f in ("app.log", "window.log", "crash.log"):
+        src = home / "runs" / f
+        if src.is_file():
+            (OUT / f).write_text(src.read_text(encoding="utf-8", errors="replace"), encoding="utf-8")
+    bad = [r for r in RESULTS if not r[1]]
+    (OUT / "results.json").write_text(json.dumps(RESULTS, indent=1), encoding="utf-8")
+    print(f"\n{len(RESULTS) - len(bad)}/{len(RESULTS)} passed", file=sys.__stdout__, flush=True)
+    return 1 if bad else 0
+
+
+def mac_main():
+    tmp = Path(tempfile.mkdtemp())
+    procs = mocks(tmp)
+    home, proj = settings(tmp)
+    sys.path.insert(0, str(RES / "app"))
+    import webview
+    start = webview.start
+
+    def drive():
+        from meshpool_harness.ui import desktop as D
+        w = D.WINDOW[0]
+
+        def small():
+            w.minimize(); time.sleep(2); w.restore(); time.sleep(1.5)
+
+        def zoom():
+            D._mac_action("zoom"); time.sleep(2); D._mac_action("zoom"); time.sleep(2)
+        try:
+            run_checks(Page(w.evaluate_js), proj, {"resize": w.resize, "minimise and restore": small, "zoom": zoom, "menus": mac_menus})
+        except Exception:  # noqa: BLE001
+            check("the checks ran to their end", False, traceback.format_exc()[-600:])
+            shot("stopped")
+        t = threading.Timer(60, lambda: (check("the app quits", False, "still open after 60 s"), end(home, procs), os._exit(1)))
+        t.daemon = True
+        t.start()
+        w.destroy()
+    webview.start = lambda **kw: start(func=drive, **kw)
+    from meshpool_harness.ui import desktop as D
+    D.run()
+    check("the app quits when its window closes", True)
+    left = subprocess.run(["pgrep", "-fl", str(APP_DIR)], capture_output=True, text=True).stdout.splitlines()
+    left = [x for x in left if not re.search(r"device_check|mock_llm|mock_signin", x)]
+    time.sleep(3)
+    left = [x for x in left if subprocess.run(["ps", "-p", x.split()[0]], capture_output=True).returncode == 0]
+    check("nothing is left running", not left, left)
+    rc = end(home, procs)
+    sys.__stdout__.flush()
+    os._exit(rc)
+
+
+def cdp_main():
+    """Windows, and Linux for work on this file: the app is started as a person starts it and its page is reached over
+    the debugging port."""
+    from playwright.sync_api import sync_playwright
+    tmp = Path(tempfile.mkdtemp())
+    procs = mocks(tmp)
+    home, proj = settings(tmp)
+    if WIN:
+        os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"--remote-debugging-port={CDP}"
+        app = subprocess.Popen([str(APP_DIR / "Meshpool.exe")])
+    else:
+        os.environ["PYTHONPATH"] = str(APP_DIR)
+        app = subprocess.Popen([sys.executable, "-m", "meshpool_harness", "ui", "--no-browser", "--port", str(PORT)], cwd=APP_DIR, env=dict(os.environ, MH_UI_OPEN_PAGE="1"))
+    with sync_playwright() as pw:
+        if WIN:
+            def reach():
+                for c in pw.chromium.connect_over_cdp(f"http://127.0.0.1:{CDP}").contexts:
+                    for p in c.pages:
+                        if "127.0.0.1" in p.url:
+                            return p
+            p = until(reach, 120, 2)
+        else:
+            until(lambda: urllib.request.urlopen(f"http://127.0.0.1:{PORT}/healthz", timeout=2), 60)
+            p = pw.chromium.launch().new_page(viewport={"width": 1380, "height": 900})
+            p.goto(f"http://127.0.0.1:{PORT}/")
+        if check("the app opens its own window", p, p and p.url.split("?")[0]):
+            win = {"resize": lambda w, h: p.set_viewport_size({"width": w, "height": h})}
+            if WIN:
+                import ctypes
+                u = ctypes.windll.user32
+                h = u.FindWindowW(None, "meshpool")
+                check("the window is titled meshpool", h)
+
+                def small():
+                    u.ShowWindow(h, 6); time.sleep(2); u.ShowWindow(h, 9); time.sleep(1.5)
+
+                def zoom():
+                    u.ShowWindow(h, 3); time.sleep(2); shot("maximised"); u.ShowWindow(h, 9); time.sleep(1.5)
+                win = {"resize": lambda w, hh: u.SetWindowPos(h, 0, 20, 20, w, hh, 4), "minimise and restore": small, "zoom": zoom}
+            try:
+                run_checks(Page(p.evaluate), proj, win)
+            except Exception:  # noqa: BLE001
+                check("the checks ran to their end", False, traceback.format_exc()[-600:])
+                shot("stopped")
+            if WIN:
+                u.PostMessageW(h, 0x0010, 0, 0)                  # WM_CLOSE: the X of the window
+        if WIN:
+            gone = until(lambda: not port_open(PORT), 60)
+            check("the app quits when its window closes", gone)
+            time.sleep(4)
+            ps = "Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '" + str(APP_DIR) + "\\*' } | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }"
+            left = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout.splitlines()
+            left = [x[:200] for x in left if x.strip() and not re.search(r"device_check|mock_llm|mock_signin|playwright", x)]
+            check("nothing is left running", not left, left)
+        else:
+            app.terminate()
+    return end(home, procs)
+
+
+def port_open(port):
+    import socket
+    with socket.socket() as s:
+        s.settimeout(1)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+if __name__ == "__main__":
+    if MAC:
+        mac_main()
+    sys.exit(cdp_main())

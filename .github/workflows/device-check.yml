@@ -1,0 +1,62 @@
+# The built installers on GitHub's Mac and Windows computers, driven in their own window (testkit/device_check.py).
+# Runs only for a push to the release branch that changes this file or the check; publishes nothing.
+name: device-check
+on:
+  push:
+    branches: [claude/admiring-wozniak-qnod9a]
+    paths: [.github/workflows/device-check.yml, testkit/device_check.py]
+permissions:
+  contents: read
+  actions: read
+env:
+  WINDOWS_RUN: "51305572840"
+  MAC_RUN: "51305615374"
+  MINUTES: "10"
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 75
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: windows, path: out, run-id: "${{ env.WINDOWS_RUN }}", github-token: "${{ github.token }}"}
+      - name: Install it the way a user gets it
+        timeout-minutes: 20
+        run: |
+          MSYS2_ARG_CONV_EXCL="*" out/Meshpool-Setup.exe /S "/D=$(cygpath -w "$PWD/installed")"
+          ls installed; installed/runtime/python.exe -c "import sys; print(sys.version)"
+      - name: Drive its window
+        timeout-minutes: 50
+        run: installed/runtime/python.exe testkit/device_check.py installed "$RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: device-windows, path: "${{ runner.temp }}/shots"}
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: macos-26-intel, artifact: mac-x64-macos-26-intel, dmg: Meshpool-Intel}
+          - {runner: macos-26, artifact: mac-arm64-macos-26-intel, dmg: Meshpool}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: "${{ matrix.artifact }}", path: out, run-id: "${{ env.MAC_RUN }}", github-token: "${{ github.token }}"}
+      - name: Install it the way a user gets it
+        run: |
+          MNT=$(hdiutil attach -nobrowse -readonly "out/${{ matrix.dmg }}.dmg" | awk '/Volumes/{print substr($0, index($0,"/Volumes"))}')
+          ditto "$MNT/meshpool.app" "$HOME/Applications/meshpool.app"; hdiutil detach -quiet "$MNT"
+          codesign --verify --deep --strict "$HOME/Applications/meshpool.app" && echo "signature ok"
+      - name: Drive its window
+        timeout-minutes: 50
+        run: '"$HOME/Applications/meshpool.app/Contents/MacOS/Meshpool" testkit/device_check.py "$HOME/Applications/meshpool.app" "$RUNNER_TEMP/shots"'
+      - name: The Mac test of the release kit
+        if: always()
+        timeout-minutes: 25
+        run: DMG="$PWD/out/${{ matrix.dmg }}.dmg" MESHPOOL_WORK="$RUNNER_TEMP/v4" bash packaging/mac/test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "device-${{ matrix.runner }}", path: "${{ runner.temp }}/shots"}
