@@ -217,6 +217,16 @@ def test_a_plan_with_topic_titles_is_sent_back():
     assert "Regional overview" in notes or re.search(r"(?i)title", notes), notes or "no notes at all"
 
 
+@pytest.mark.parametrize("title", ["Three floor rules separate people from forklifts", "Green light bounces off the leaf",
+                                   "Nine of 14 incidents happened in the first month on the job", "Leila sat down next to Omar",
+                                   "Coffee crossed the Red Sea in the 15th century"])
+def test_a_sentence_about_everyday_things_is_not_called_a_topic_label(title):
+    """The verb list is a business one (accrete, divest, reprice): plain sentences were sent back as topic labels."""
+    from engines.forge.validate_pptx import _has_verb
+    assert _has_verb(title)
+    assert not _has_verb("Regional overview")
+
+
 def test_one_figure_does_not_carry_slide_after_slide():
     """The pitch written to these prompts showed "38 towns" on seven of nine slides, in new words each time: only a line
     that reads 80% the same counts as a repeat. A figure is new proof once; the summary and the closing may recall it."""
