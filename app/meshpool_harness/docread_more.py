@@ -365,7 +365,7 @@ def part_line(a: int, shown: int, n: int, most: int, person: bool, whole: str = 
     if shown >= n:
         return ""
     if not shown:
-        return f"This table has only {n:,} rows, so there is nothing to show from row {a:,} on.\n\n"
+        return f"This table has only {n:,} row{'' if n == 1 else 's'}, so there is nothing to show from row {a:,} on.\n\n"
     b = a + shown - 1
     out = f"Rows {a:,} to {b:,} of {n:,} are shown."
     if not person:

@@ -3,6 +3,7 @@ always in a file is no lost letter, and text with field separators is text."""
 from __future__ import annotations
 
 import random
+import time
 
 import pytest
 
@@ -110,3 +111,9 @@ def test_packed_bytes_are_still_not_text(ws, name):  # noqa: F811
     (ws.dir / name).write_bytes(bytes(range(1, 9)) * 40)
     with pytest.raises(T.ToolError, match="binary"):
         ws.read_file(name)
+
+
+def test_a_long_hex_string_does_not_hold_up_the_check_for_lost_letters():
+    t = time.perf_counter()
+    assert TG.lost_letters("é thé\n" + "ab" * 60000, "é th?\n" + "ab" * 60000 + "c") == (1, "thé")
+    assert time.perf_counter() - t < 5

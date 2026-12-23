@@ -208,11 +208,16 @@ def _odd_words(text: str) -> set[str]:
 
 
 _LETTER = re.compile(r"[^\x00-\x7f]")
-_LOST = re.compile(r"[\w?\ufffd]*[?\ufffd][\w?\ufffd]*")
+_RUN = re.compile(r"[\w?\ufffd]+")
 
 
 def _all_marks(word: str) -> bool:
     return not word.strip("?\ufffd")
+
+
+def _with_marks(text: str) -> list[str]:
+    """The words that hold a ? or \ufffd. Taken from whole runs, as one pattern for both takes minutes on a long hex string."""
+    return [w for w in _RUN.findall(text) if "?" in w or "\ufffd" in w]
 
 
 def lost_letters(before: str, text: str) -> tuple[int, str]:
@@ -229,11 +234,11 @@ def lost_letters(before: str, text: str) -> tuple[int, str]:
         was = lines.get(_LETTER.sub("?", ln)) if "?" in ln or "\ufffd" in ln else None
         if was:
             lost |= {m.group() for m in _WORD.finditer(was) if not m.group().isascii() and re.search("[?\ufffd]", ln[m.start():m.end()])}
-    marks = set(_LOST.findall(text))
+    marks = set(_with_marks(text))
     odd = {w for w in _odd_words(before) if len(w) > 1}
     seen = {w: m for w in odd for m in (_LETTER.sub("?", w), _LETTER.sub("\ufffd", w)) if m in marks}
     if seen:
-        m0, m1, w0, w1 = (Counter(rx.findall(t)) for rx in (_LOST, _WORD) for t in (before, text))
+        m0, m1, w0, w1 = (Counter(find(t)) for find in (_with_marks, _WORD.findall) for t in (before, text))
         gone = {w for w, m in seen.items() if w1[w] < w0[w] and m1[m] > m0[m]}
         bare = {w for w in gone if _all_marks(seen[w])}       # "??" says little: only when most words of the file are gone so
         lost |= gone if len(bare) > 1 and len(bare) * 2 >= len(odd) else gone - bare
