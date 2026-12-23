@@ -214,6 +214,19 @@ def test_the_headings_the_engine_adds_to_an_arabic_page_are_arabic(on, slide):
     assert [t for t in _said(on(None, slide)[0]) if re.search("[A-Za-z]{2}", t)] == []
 
 
+def test_the_closing_page_added_to_an_arabic_deck_is_arabic(on, tmp_path):
+    import shutil
+
+    from engines.forge import template_ends as TE
+    out = tmp_path / "deck.pptx"
+    shutil.copy(on("corvo", TABLE)[2], out)
+    done = TE.apply(str(out), str(MT.make("corvo", tmp_path)), TABLE["title"])
+    assert done["closing"]
+    last = list(Presentation(str(out)).slides)[-1]
+    words = [sh.text_frame.text for sh in last.shapes if sh.has_text_frame and sh.text_frame.text.strip()]
+    assert words and [t for t in words if not is_rtl(t)] == []
+
+
 def test_an_arrow_in_the_words_of_an_arabic_page_points_the_way_the_axis_runs(on):
     """The likelihood axis of a mirrored risk map runs to the left; its name still said it runs to the right."""
     assert [t for t in _said(on(None, RISKS)[0]) if "\u2192" in t] == []
