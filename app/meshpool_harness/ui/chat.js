@@ -70,14 +70,15 @@ async function xray010(anchor) {
 }
 
 /* ---------- the independent check under a big task's reply: one line, the requirements open on click ---------- */
-const REV_WORD = {met: "Met", not_met: "Not done", unverified: "Could not check"};
+const revWord = i => T({met: "chat.check_met", not_met: "chat.check_not_met"}[i.status] || "chat.check_unverified");
+const revRows = items => items.map(i => `<li class="${esc(i.status)}"><span class="rv-s">${esc(revWord(i))}</span> ${esc(i.requirement)}${i.evidence ? `<small>${esc(i.evidence)}</small>` : ""}</li>`).join("");
 window.reviewCard010 = function (ev, add) {
-  if (ev.forced) { checkLine010(ev.ask, ev); return null; }            // "Check this": the result goes under the answer it is about
+  if (ev.forced) { checkLine010(ev.ask, ev); return null; }
   const v = ev.verdict || "error", items = ev.items || [], open = items.filter(i => i.status !== "met").length;
   const acc = {accept: "The reviewer would accept this as it is.", accept_with_notes: "The reviewer would accept this, with notes.", would_send_back: "The reviewer would send this back."}[ev.acceptance] || "";
   const meta = ev.secs ? `${fmtDur(ev.secs)} · ${(((ev.tokens?.in || 0) + (ev.tokens?.out || 0)) / 1000).toFixed(1)}k tokens` : "";
   const head = esc(String(ev.text || "Independent check").split("\n")[0]);
-  const rows = items.map(i => `<li class="${esc(i.status)}"><span class="rv-s">${REV_WORD[i.status] || esc(i.status)}</span> ${esc(i.requirement)}${i.evidence ? `<small>${esc(i.evidence)}</small>` : ""}</li>`).join("");
+  const rows = revRows(items);
   const why = (ev.acceptance_reasons || []).map(r => `<p class="rv-why">${esc(r)}</p>`).join("");
   const fixBtn = !ev.rework && v !== "pass" && v !== "error" && open ? `<button class="btn sm" data-rv="fix">Ask the agent to fix these</button>` : "";
   const note = ev.rework ? `<p class="rv-why">Sending these back to the agent to fix.</p>` : v === "error" ? `<p class="rv-why">Nothing was blocked. This work was not independently checked.</p>` : "";
@@ -87,23 +88,21 @@ window.reviewCard010 = function (ev, add) {
   if (b) b.onclick = () => askFix010(ev, items.filter(i => i.status !== "met"));
   return el;
 };
-/* "Check this": one line under the answer it was pressed on. "Checking..." while the reviewer reads, then what came of it in
-   the same place, or why it could not be checked. The line is an event of the chat, so a reopened chat has it too. */
-const WHY010 = {time: "chat.check_why_time", budget: "chat.check_why_budget", unreadable: "chat.check_why_unreadable", model: "chat.check_why_model", stopped: "chat.check_why_stopped", nothing: "chat.check_why_nothing", agent: "chat.check_why_agent", busy: "chat.check_why_busy"};
+// "Check this": one line under its answer: "Checking...", then the result, or why there is none.
 function checkLine010(ask, ev) {
   const cur = S.cur; if (!cur) return;
   const feet = [...colEl().querySelectorAll(":scope > .turnfoot")], f = ask && feet.find(x => x.dataset.ask === String(ask)) || cur.lastFoot; if (!f) return;
   let d = f.parentElement?.querySelector(`:scope > .after010[data-for="${f.dataset.f010 || "-"}"] > .check010`);
   if (!d) { d = under010("", "check010", f); if (!d) return; d.setAttribute("role", "status"); }
-  cur.overAt = ev ? Date.now() : Date.now() + 9e5;                  // this line says what goes on: no second "Working" line at the end of the chat
+  cur.overAt = ev ? Date.now() : Date.now() + 9e5;                  // this line says it: no "Working" line too
   if (!ev) { d.innerHTML = `<span class="ck-l">${esc(T("chat.checking"))}</span>`; d.dataset.state = "running"; return; }
   const items = ev.items || [], bad = ev.verdict === "error" || !ev.verdict, all = !bad && ev.verdict === "pass";
-  const mark = {met: "chat.check_met", not_met: "chat.check_not_met"}, word = i => T(mark[i.status] || "chat.check_unverified"), open = items.filter(i => i.status !== "met");
-  const top = open.find(i => i.status === "not_met") || open[0], first = top ? `. ${word(top)}: ${top.requirement}` : "";      // what is open, without a click
-  const line = bad ? T("chat.check_failed", {why: WHY010[ev.why_not] ? T(WHY010[ev.why_not]) : String(ev.error || "").replace(/\.$/, "") || T("chat.check_why_model")})
+  const open = items.filter(i => i.status !== "met");
+  const top = open.find(i => i.status === "not_met") || open[0], first = top ? `. ${revWord(top)}: ${top.requirement}` : "";
+  const line = bad ? T("chat.check_failed", {why: ev.why_not ? T("chat.check_why_" + ev.why_not) : String(ev.error || "").replace(/\.$/, "") || T("chat.check_why_model")})
     : all ? T("chat.check_all", {n: ev.total}) : T("chat.check_some", {met: ev.met, n: ev.total}) + first;
   const icon = all ? ICON.check2 : ICON.warn;
-  const rows = items.map(i => `<li class="${esc(i.status)}"><span class="rv-s">${esc(word(i))}</span> ${esc(i.requirement)}${i.evidence ? `<small>${esc(i.evidence)}</small>` : ""}</li>`).join("");
+  const rows = revRows(items);
   const why = (ev.acceptance_reasons || []).map(r => `<p class="rv-why">${esc(r)}</p>`).join("");
   d.dataset.state = bad ? "error" : all ? "pass" : "open";
   d.innerHTML = rows ? `<details class="chkline"><summary class="ck-l">${icon}<span>${esc(line)}</span></summary><div class="rv-body">${why}<ul class="rv-list" aria-label="${esc(T("chat.check_list"))}">${rows}</ul>${!all && open.length ? `<button class="btn sm" data-rv="fix">${esc(T("chat.check_fix"))}</button>` : ""}</div></details>`
@@ -120,9 +119,9 @@ async function checkThis010(btn) {
   const cur = S.cur, ask = btn.closest(".turnfoot")?.dataset.ask || "";
   if (!cur || btn.getAttribute("aria-disabled") === "true") return;
   if (cur.busy || cfg().busy) return toast(T("chat.check_wait"));
-  btn.setAttribute("aria-disabled", "true"); checkLine010(ask, null);         // not disabled: that would drop the keyboard's place
+  btn.setAttribute("aria-disabled", "true"); checkLine010(ask, null);         // not disabled: the keyboard would lose its place
   try { await post(`/api/agent/${cur.id}/grade`, {ask: +ask || 0}); if (S.cur === cur) { clearTimeout(cur.pollT); poll(); } }
-  catch (e) { if (S.cur === cur) checkLine010(ask, {verdict: "error", error: e.message}); }
+  catch (e) { if (S.cur === cur) checkLine010(ask, {verdict: "error", why_not: /busy/.test(e.message) ? "busy" : "", error: e.message}); }
   btn.removeAttribute("aria-disabled");
 }
 
@@ -209,7 +208,7 @@ function ev010(ev) {
         local: () => { setPlan(true); store("tips_off", [...(store("tips_off") || []), "plan"]); }});
   }
 }
-// Next steps stand under the last answer only, and never under a turn that was stopped or failed.
+// Next steps: under the last answer only, never under a stopped or failed turn.
 function lastGood010(f) {
   if (f.dataset.turn && +f.dataset.turn !== S.cur.turn || S.cur.failedTurn) return false;
   for (let x = f.previousElementSibling; x && !(x.classList.contains("msg-user") && !x.classList.contains("steer")); x = x.previousElementSibling) if (x.matches(".note.bad, .note[data-stopped]")) return false;
@@ -227,7 +226,7 @@ function insightUnder010(c) {
       used.add(label); b.remove(); if (!$(".schip", row)) (row.closest(".after010 > .chips010") || row).remove();     // a used chip goes at once
       post("/api/insights/act", {id: c.id, event: "accepted"}).catch(() => {}); $("#input").value = c.action?.payload?.text || label; sendNow(false); };
     row.appendChild(b);
-    if (S.cur.ready && !S.cur.stage) post("/api/insights/act", {id: c.id, event: "shown"}).catch(() => {});     // a reopened chat draws it again: it was counted then
+    if (S.cur.ready && !S.cur.stage) post("/api/insights/act", {id: c.id, event: "shown"}).catch(() => {});     // not again when a chat is reopened
     return;
   }
   insightCard010(c);
