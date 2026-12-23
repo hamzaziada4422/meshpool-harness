@@ -7,12 +7,20 @@ from __future__ import annotations
 
 import codecs
 import re
+from collections import Counter
 
 _ARABIC_WORD = re.compile("[\u0620-\u064a]{2,}")
 _AL = re.compile("[\u0648\u0628\u0641\u0643]?\u0627\u0644")     # al-, wal-, bil-: no other encoding gives these letters
 _UTF8 = re.compile(rb"[\xc2-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2}|[\xf0-\xf4][\x80-\xbf]{3}")
 _WORD = re.compile(r"[^\W\d_]+")
 _CODING = re.compile(r"^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)")
+# A comment made to name the encoding, in the first two lines: the forms of Emacs, Vim, Python and Ruby, and nothing else
+# in it. A heading ("# Text encoding: Arabic, Greek", "# Encoding: ascii") is about encodings and names none.
+_NAME = r"([A-Za-z][\w.-]*)"
+_CODING_LINE = re.compile(r"[ \t\f]*#[ \t]*(?:-\*-(?:[^\n]*?[ \t;])?(?:en)?coding[:=][ \t]*" + _NAME + r"[ \t]*(?:;[^\n]*)?-\*-|"
+                          r"(?:vim?|ex):(?:[^\n]*?[ \t:])?(?:file)?encoding=" + _NAME + r"(?:[ \t:][^\n]*)?|"
+                          r"(?:This Python file uses the following )?(?:en)?coding[:=][ \t]*" + _NAME + r")[ \t]*")
+_WORD_NAMES = {"gbk", "sjis", "shift-jis", "ms-kanji", "euc-jp", "euc-kr", "euc-cn", "ascii", "us-ascii", "mac-roman", "mac-cyrillic"}
 _SAID = re.compile(r"""^\s*<\?xml[^>]{0,200}?encoding\s*=\s*["']([\w.:-]+)|<meta[^>]{0,200}?charset\s*=\s*["']?([\w.:-]+)|"""
                    r"""^\s*@charset\s+"([\w.:-]+)""", re.I)
 
@@ -79,10 +87,46 @@ def _western(text: str) -> bool:
     return any(len(w) > 1 for w in odd) or (all(w in alone for w in odd) and not signs)
 
 
+def coding_line(text: str) -> str | None:
+    """The encoding that a comment made for it names in the first two lines, or None."""
+    for ln in text[:2048].split("\n")[:2]:
+        m = _CODING_LINE.fullmatch(ln.rstrip("\r"))
+        said = next(g for g in m.groups() if g) if m else ""
+        if said and (re.search(r"\d", said) or said.lower().replace("_", "-") in _WORD_NAMES):     # not "Hebrew"
+            return said
+        if ln.strip() and not ln.lstrip().startswith("#"):
+            break
+    return None
+
+
+def fits(said: str, raw: bytes, at: int) -> str | None:
+    """The encoding a coding line names, when the bytes can be in it. at: the first byte that is not UTF-8.
+    None for ASCII, Latin-1 and Windows-1252: a file that has such bytes and says that is guessed like any other, which
+    finds the euro sign and curly quotes those files have on Windows."""
+    enc = codec(said, True)
+    if not enc or enc == "cp1252" or enc.startswith("utf") or enc in NOT_TEXT:
+        return None
+    try:
+        text = codecs.getincrementaldecoder(enc)().decode(raw)           # a letter cut at the end is not an error
+    except (UnicodeError, LookupError, AttributeError):
+        return None
+    text = text[max(0, at - 200_000):at + 200_000]
+    if re.search("[\x80-\x9f]", text):                                   # signs of Windows that ISO encodings do not have
+        return None
+    text = re.sub(r"\\[a-z]", " ", text)                                # "\nПривет" in a string
+    other = r"(?:[^\W\d_\x00-\u024f]|[\u2500-\u259f])+"                  # Cyrillic, Arabic, ... and the boxes of DOS
+    runs = len(re.findall(other + r"|[\u00c0-\u024f]+", text))
+    mixed = len(re.findall(rf"(?<=[A-Za-z]){other}|{other}(?=[A-Za-z])|(?<=[a-z])[\u00c0-\u00d6\u00d8-\u00de]", text))
+    return None if mixed * 2 >= max(runs, 1) else enc                    # "Thй", "OrlÚans": another encoding than it says
+
+
 def _said(text: str, name: str) -> str | None:
-    """The encoding the text names itself (a Python coding line, an XML or HTML head)."""
+    """The encoding the text names itself (a coding line, an XML or HTML head)."""
     if str(name).lower().endswith(_PY):
         return next((m.group(1) for ln in text[:4000].splitlines()[:2] if (m := _CODING.match(ln))), None)
+    line = coding_line(text)
+    if line:
+        return line
     m = _SAID.search(text[:2048])
     return next(g for g in m.groups() if g) if m else None
 
@@ -104,8 +148,8 @@ def means_utf8(text: str, name: str, enc: str) -> bool:
 
 
 def codec(said: str, page: bool) -> str | None:
-    """The name Python knows an encoding by, or None. page: said in an HTML page, where browsers read Latin-1 and ASCII as
-    Windows-1252 (its curly quotes, dashes and euro sign are nothing in the other two)."""
+    """The name Python knows an encoding by, or None. page: said in an HTML page or a coding line, where Latin-1 and ASCII
+    are read as Windows-1252, as browsers do (its curly quotes, dashes and euro sign are nothing in the other two)."""
     try:
         name = codecs.lookup(said).name
     except (LookupError, UnicodeError):
@@ -115,8 +159,8 @@ def codec(said: str, page: bool) -> str | None:
 
 def _old(text: str, name: str) -> str | None:
     """The encoding the text names itself, when it is one that is not Unicode."""
-    said = _said(text, name)
-    enc = codec(said, not str(name).lower().endswith(_PY) and not text[:2000].lstrip().startswith("<?xml")) if said else None
+    said = coding_line(text) if str(name).lower().endswith(_PY) else _said(text, name)       # as docread.encoding_of reads it
+    enc = codec(said, not text[:2000].lstrip().startswith("<?xml")) if said else None
     return None if not enc or enc.startswith("utf") or enc in NOT_TEXT else enc
 
 
@@ -167,13 +211,32 @@ _LETTER = re.compile(r"[^\x00-\x7f]")
 _LOST = re.compile(r"[\w?\ufffd]*[?\ufffd][\w?\ufffd]*")
 
 
+def _all_marks(word: str) -> bool:
+    return not word.strip("?\ufffd")
+
+
 def lost_letters(before: str, text: str) -> tuple[int, str]:
     """(how many words, one of them) that a whole text writes with ? or \ufffd where the file had a letter: a model that
-    could not write an accent sends "H?l?ne" back for "Hélène"."""
-    marks = set(_LOST.findall(text)) if "?" in text or "\ufffd" in text else set()
-    if not marks:
+    could not write an accent sends "H?l?ne" back for "Hélène". Marks the file had already, and "??" typed after a
+    question, are no lost letters: a word counts when it is gone from a line that is otherwise the same, or when it is
+    seen less often than before and its marked form more often."""
+    if "?" not in text and "\ufffd" not in text:
         return 0, ""
-    lost = [w for w in _odd_words(before) for m in ("?", "\ufffd") if len(w) > 1 and _LETTER.sub(m, w) in marks]
+    old, new = set(before.split("\n")), set(text.split("\n"))
+    lines = {_LETTER.sub("?", ln): ln for ln in old - new if not ln.isascii()}
+    lost: set[str] = set()
+    for ln in new - old:
+        was = lines.get(_LETTER.sub("?", ln)) if "?" in ln or "\ufffd" in ln else None
+        if was:
+            lost |= {m.group() for m in _WORD.finditer(was) if not m.group().isascii() and re.search("[?\ufffd]", ln[m.start():m.end()])}
+    marks = set(_LOST.findall(text))
+    odd = {w for w in _odd_words(before) if len(w) > 1}
+    seen = {w: m for w in odd for m in (_LETTER.sub("?", w), _LETTER.sub("\ufffd", w)) if m in marks}
+    if seen:
+        m0, m1, w0, w1 = (Counter(rx.findall(t)) for rx in (_LOST, _WORD) for t in (before, text))
+        gone = {w for w, m in seen.items() if w1[w] < w0[w] and m1[m] > m0[m]}
+        bare = {w for w in gone if _all_marks(seen[w])}       # "??" says little: only when most words of the file are gone so
+        lost |= gone if len(bare) > 1 and len(bare) * 2 >= len(odd) else gone - bare
     return len(lost), min(lost, default="", key=lambda w: (_LETTER.sub("", w) == "", w))
 
 
