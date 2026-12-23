@@ -1,0 +1,548 @@
+"""Seeing what a reply changed, in the words of the file, and putting back one change, one file or all of them.
+
+Built on the chat's Checkpoints (checkpoints.py), which already keep every file as it was before and after each reply.
+The conversation is never touched, and nothing waits for an answer: the edits are in the files, this is for looking.
+
+    review(cp, turn=None) -> {"files": [...], "note": ""}            turn None: everything the chat changed, to look at
+    put_back(cp, turn, path=None, change=None, again=False)
+        -> {"put_back": [paths], "kept": [paths], "notes": [sentences], "why": {path: code}}
+        change: that one; path: that file; neither: every file. again: take a put back back (the agent's change returns).
+
+How a change goes back. As long as the file holds what the agent left, the result is worked out from the agent's own
+version and the list of changes put back so far, so the order never matters and the last one gives the old file byte
+for byte. When the person (or a later reply) has edited the file since, only this change is made in the file as it is
+now, and only if its spot still reads as the agent left it; otherwise it is kept and named.
+
+Kept in the turn's record (turns.json): "left" {path: [before, after]} as the reply left it, and "back" {path: [ids]}.
+The turn's "post" follows what is on disk, so Undo of the reply does not take meshpool's own write for the person's."""
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import json
+import os
+import shutil
+import threading
+import time
+from collections import OrderedDict
+
+from meshpool_harness import checkpoints as CP
+from meshpool_harness import fsio
+from meshpool_harness.review_ooxml import Conflict, align
+from meshpool_harness.review_words import Change, Deck, Document
+
+SHOWN = 300                    # changes listed for one file; the rest are counted
+CLIP = 4000                    # letters of one side of a change
+MAX_LINES = 60_000
+KINDS = {".docx": "document", ".docm": "document", ".dotx": "document", ".xlsx": "workbook", ".xlsm": "workbook",
+         ".xltx": "workbook", ".pptx": "deck", ".pptm": "deck", ".potx": "deck"}
+WHY = {
+    "edited": "it was edited after this reply, so what is there now was left as it is",
+    "busy": "meshpool is working on it now. Try again when it has finished",
+    "unsaved": "its earlier version was not saved, so it was left as it is",
+    "shared": CP.AMBIGUOUS_NOTE,
+    "locked": "it could not be written. Close it in other apps and try again",
+}
+
+
+# ---- text --------------------------------------------------------------------------------------------------------------------
+class Text:
+    kind = "text"
+
+    def __init__(self, old: bytes, new: bytes):
+        self.a, self.b = self._lines(old), self._lines(new)
+        if len(self.a) + len(self.b) > MAX_LINES:
+            raise ValueError("too long to compare")
+        self.changes = []
+        for st in _runs(self.a, self.b):
+            i1, i2, j1, j2 = st
+            w = {"type": "lines", "from": j1 + 1, "to": max(j2, j1 + 1)} if j2 > j1 else {"type": "lines", "from": i1 + 1, "to": i2}
+            self.changes.append(Change(w, self._show(self.a[i1:i2]), self._show(self.b[j1:j2]), self._back(i1, i2, j1, j2)))
+
+    @staticmethod
+    def _lines(data: bytes) -> list:
+        return data.decode("utf-8", "surrogateescape").splitlines(keepends=True)
+
+    @staticmethod
+    def _show(lines) -> str:
+        return "".join(lines).rstrip("\r\n").encode("utf-8", "surrogateescape").decode("utf-8", "replace")
+
+    def _back(self, i1, i2, j1, j2):
+        def back(now):
+            if now.at is None:
+                now.at = [None] * len(self.b)
+                keys = [x[1] for x in now.lines]
+                for st in align(self.b, keys, pairs=False):
+                    if st[0] == "same":
+                        now.at[st[1]] = now.lines[st[2]]
+            mine = now.at[j1:j2]
+            if any(x is None for x in mine):
+                raise Conflict()
+            pos = {id(x): k for k, x in enumerate(now.lines)}
+            spots = [pos.get(id(x), -1) for x in mine]
+            if spots and (spots[0] < 0 or spots != list(range(spots[0], spots[0] + len(spots)))):
+                raise Conflict()                                  # something of the person's stands between these lines
+            if spots:
+                k = spots[0]
+            else:
+                before, after = (now.at[j1 - 1] if j1 else None), (now.at[j1] if j1 < len(self.b) else None)
+                if before is not None and id(before) in pos:
+                    k = pos[id(before)] + 1
+                elif after is not None and id(after) in pos:
+                    k = pos[id(after)]
+                elif not self.b and not now.lines:
+                    k = 0
+                else:
+                    raise Conflict()
+            now.lines[k:k + len(spots)] = [[0, x] for x in self.a[i1:i2]]
+        return back
+
+    def open(self, data: bytes):
+        now = _TextNow()
+        now.lines, now.at = [[0, x] for x in self._lines(data)], None
+        return now
+
+
+class _TextNow:
+    def save(self) -> bytes:
+        return "".join(x[1] for x in self.lines).encode("utf-8", "surrogateescape")
+
+
+def _runs(a, b) -> list:
+    import difflib
+    return [o[1:] for o in difflib.SequenceMatcher(None, a, b, autojunk=len(a) + len(b) > 5000).get_opcodes() if o[0] != "equal"]
+
+
+# ---- comparing two versions -----------------------------------------------------------------------------------------------------
+_CACHE: OrderedDict = OrderedDict()
+_LOCK = threading.RLock()
+
+
+def kind_of(path: str) -> str:
+    return KINDS.get(os.path.splitext(path)[1].lower(), "")
+
+
+def compare(path: str, a: bytes, b: bytes):
+    """The comparison of two versions of a file, or None when it can only be put back whole (a picture, a PDF, a
+    damaged document). Every change carries an id that stays the same while others are put back."""
+    kind = kind_of(path)
+    key = (kind, hashlib.sha1(a).hexdigest(), hashlib.sha1(b).hexdigest())
+    with _LOCK:
+        if key in _CACHE:
+            _CACHE.move_to_end(key)
+            return _CACHE[key]
+    try:
+        if kind == "workbook":
+            from meshpool_harness.review_cells import Workbook as Kind
+        elif kind:
+            Kind = Document if kind == "document" else Deck
+        elif b"\0" in a[:8000] or b"\0" in b[:8000]:
+            return None
+        else:
+            Kind = Text
+        got = Kind(a, b)
+    except Exception as e:  # noqa: BLE001 - a file that cannot be read is listed, and goes back whole
+        CP.swallowed(e, "review_edits.compare")
+        got = None
+    if got is not None:
+        if not got.changes:                                       # something changed, and none of it is words
+            got.changes = [Change({"type": "look"})]
+        for i, c in enumerate(got.changes):
+            c.id = f"{i + 1}-" + hashlib.sha1(json.dumps([c.where, c.before, c.after], sort_keys=True).encode("utf-8", "replace")).hexdigest()[:10]
+    with _LOCK:
+        _CACHE[key] = got
+        while len(_CACHE) > 12:
+            _CACHE.popitem(last=False)
+    return got
+
+
+def _undo(cmp, data: bytes, todo: list, back: set) -> tuple:
+    """`data` with the changes in `todo` put back -> (bytes, those that could not be). `back`: put back earlier."""
+    rank = {"look": 2, "rows": 1, "columns": 1}
+    todo, failed = sorted(todo, key=lambda c: rank.get(c.where["type"], 0)), []
+    while True:
+        now = cmp.open(data)
+        now.back, now.done, now.todo = back, set(), set(todo) - set(failed)
+        again = False
+        for c in todo:
+            if c in failed:
+                continue
+            try:
+                if c.back is None:
+                    raise Conflict()
+                c.back(now)
+                now.done.add(c)
+            except Conflict:
+                failed.append(c)
+                if c.where["type"] in ("look", "rows", "columns"):         # many pieces: it may have stopped half way
+                    again = True
+                    break
+        if again:
+            continue
+        if not now.done:
+            return data, failed
+        if hasattr(cmp, "finish"):
+            cmp.finish(now)
+        return (now.save() if hasattr(now, "save") else now.pkg.save()), failed
+
+
+# ---- reading ----------------------------------------------------------------------------------------------------------------------
+def _bytes(cp, v) -> bytes | None:
+    """The stored contents of a recorded value; None when they were never stored or are lost."""
+    if v is None:
+        return b""
+    try:
+        return cp._get(CP._sha(v)) if CP._stored(v) else None
+    except CP.MissingObject:
+        return None
+
+
+def _turn(cp, n) -> dict:
+    t = next((x for x in cp._load()["turns"] if x["n"] == int(n)), None)
+    if t is None:
+        raise ValueError("No such turn.")
+    return t
+
+
+def _shown(t: dict, p: str) -> list:
+    """[before, after] of a file as the reply left it, whatever was put back since."""
+    got = (t.get("left") or {}).get(p)
+    return list(got) if got else [(t.get("pre") or {}).get(p), (t.get("post") or {}).get(p)]
+
+
+def _entry(cp, path: str, a, b, back=(), ambiguous=False) -> dict:
+    out = {"path": path, "kind": kind_of(path) or "other", "status": CP._status(a, b), "changes": [], "more": 0}
+    if ambiguous:
+        out["shared"] = True
+    if not kind_of(path):
+        x = _bytes(cp, a if b is None else b)
+        if x is not None and b"\0" not in x[:8000]:
+            out["kind"] = "text"
+    if a is None or b is None:
+        out["state"] = "put_back" if back else "kept"
+        return out
+    da, db = _bytes(cp, a), _bytes(cp, b)
+    cmp = compare(path, da, db) if da is not None and db is not None and da != db else None
+    if cmp is None:
+        out["state"] = "put_back" if back else "kept"
+        return out
+    out["kind"] = cmp.kind
+    for c in cmp.changes[:SHOWN]:
+        e = {"id": c.id, "where": c.where, "before": c.before[:CLIP], "after": c.after[:CLIP],
+             "state": "put_back" if c.id in back else "kept"}
+        if len(c.before) > CLIP or len(c.after) > CLIP:
+            e["clipped"] = True
+        out["changes"].append(e | {k: v for k, v in c.facts.items() if v})
+    out["more"] = max(0, len(cmp.changes) - SHOWN)
+    out["state"] = "put_back" if all(c.id in back for c in cmp.changes) else "kept"
+    return out
+
+
+def review(cp, turn=None) -> dict:
+    """What a reply (or, with no number, the whole chat) changed, file by file. Writes nothing."""
+    turns = cp._load()["turns"]
+    if turn is not None:
+        t = _turn(cp, turn)
+        if t.get("pruned"):
+            return {"files": [{"path": c["path"], "kind": "other", "status": c.get("status") or "modified", "changes": [], "more": 0,
+                               "state": "kept"} for c in t.get("changed") or []], "note": "old"}
+        cp._pre_post(t)
+        if "before" in t:                                         # a record of an old version: looked at, not put back
+            pre, post = cp._pre_post(t)
+            return {"files": [_entry(cp, p, pre.get(p), post[p]) for p in sorted(post)], "note": "old"}
+        amb = {c["path"] for c in t.get("changed") or [] if c.get("ambiguous")}
+        back, files = t.get("back") or {}, []
+        for p in sorted(set(t.get("post") or {}) | set(t.get("left") or {})):
+            a, b = _shown(t, p)
+            if a != b:
+                files.append(_entry(cp, p, a, b, back.get(p) or (), p in amb))
+        return {"files": files, "note": ""}
+    a, b = {}, {}
+    for t in sorted(turns, key=lambda x: x["n"]):
+        if t.get("pruned"):
+            continue
+        try:
+            pre, post = cp._pre_post(t, live=True)
+        except ValueError:
+            continue
+        for p in post:
+            a.setdefault(p, pre.get(p))
+            b[p] = post[p]
+    return {"files": [_entry(cp, p, a[p], b[p]) for p in sorted(b) if a[p] != b[p]], "note": ""}
+
+
+# ---- putting back -------------------------------------------------------------------------------------------------------------------
+def put_back(cp, turn, path=None, change=None, again=False) -> dict:
+    out: dict = {"put_back": [], "kept": [], "notes": [], "why": {}, "deleted": [], "restored": [], "done": {}}
+    with cp._lk:
+        t = _turn(cp, turn)
+        if cp.disabled:
+            raise ValueError(cp.disabled)
+        if t.get("pruned") or "before" in t:
+            raise ValueError("This reply is too old to put its changes back.")
+        if not cp._done(t):
+            raise ValueError("This reply is still being written. Wait for it to finish.")
+        paths = [p for p in sorted(set(t.get("post") or {}) | set(t.get("left") or {})) if _shown(t, p)[0] != _shown(t, p)[1]]
+        if path is not None:
+            path = str(path).replace("\\", "/")
+            if path not in paths:
+                raise ValueError("This reply did not change that file.")
+            paths = [path]
+        elif change is not None:
+            raise ValueError("Say which file the change is in.")
+        cut = {c["path"] for c in t.get("changed") or [] if c.get("ambiguous")}
+        for p in paths:
+            try:
+                why, data = ("shared", None) if p in cut else _one(cp, t, p, change, again, out)
+            except OSError as e:
+                CP.swallowed(e, "review_edits.put_back")
+                why, data = "locked", None
+            if data:
+                out["put_back"].append(p)
+            if why:
+                out["kept"].append(p)
+                out["why"][p] = why
+                out["notes"].append(f"{p}: {WHY[why]}.")
+        if out["put_back"]:
+            if change is None and not again:
+                _empty_folders(cp, t)
+            cp._dirty = True
+            cp._flush()
+            cp._save_cache(True)
+    return out
+
+
+def _busy(cp, p: str, cur) -> bool:
+    """The reply being written now has changed this file, or is changing it."""
+    o = cp._open_turn()
+    if o is None:
+        return False
+    if p in (o.get("post") or {}) or p in cp.writing:
+        return True
+    return any(not (CP._same(CP._val(w["before"], p), cur) or CP._val(w["before"], p) == cur) for w in cp.windows if w.get("before") is not None)
+
+
+def _one(cp, t, p, change, again, out) -> tuple:
+    """Put back one file, or one change in it -> (why something was kept, whether anything went back)."""
+    a, b = _shown(t, p)
+    left = (t.get("post") or {}).get(p)                           # what is on disk if nobody else touched it
+    cur = cp._value_of(p, store=True)
+    if cur is not None and not CP._hashed(cur):
+        return "unsaved", False
+    if _busy(cp, p, cur):
+        return "busy", False
+    da, db = _bytes(cp, a), _bytes(cp, b)
+    if (b if again else a) is not None and (db if again else da) is None:
+        return "unsaved", False
+    back = set((t.get("back") or {}).get(p) or [])
+    mine = CP._same(cur, left)
+    cmp = compare(p, da, db) if a is not None and b is not None and da is not None and db is not None and da != db else None
+    if cmp is None or (cmp.changes[0].where["type"] == "look" and len(cmp.changes) == 1 and cmp.changes[0].back is None):
+        ids = {c.id for c in cmp.changes} if cmp else {"all"}
+        if change is not None and change not in ids:
+            raise ValueError("That change is not in this reply.")
+        goal, v = (db, b) if again else (da, a)
+        if bool(back) != again:
+            return "", True                                       # it is that way already
+        if not mine:
+            return ("", _note_back(cp, t, p, ids, again, out)) if CP._same(cur, v) else ("edited", False)
+        _write(cp, p, goal if v is not None else None, v, cur, out, keep=False)
+        _remember(cp, t, p, set() if again else ids, v, cur)
+        _said(out, p, cmp.changes if cmp else [], again)
+        return "", True
+    by = {c.id: c for c in cmp.changes}
+    if change is not None and change not in by:
+        raise ValueError("That change is not in this reply.")
+    pick = ({change} if change is not None else set(by)) & (back if again else set(by) - back)
+    if not pick:
+        return "", True
+    if mine:
+        want = back - pick if again else back | pick
+        failed: list = []
+        if want == set(by):
+            data, v = da, a
+        elif not want:
+            data, v = db, b
+        else:
+            data, failed = _undo(cmp, db, [c for c in cmp.changes if c.id in want], set())
+            v = None
+            if failed and again:
+                return "edited", False
+        want -= {c.id for c in failed}
+        done = (pick & want) if not again else pick
+        if not done:
+            return "edited", False
+        now = _write(cp, p, data, v, cur, out, keep=False)
+    else:
+        if again:
+            return "edited", False
+        data = _bytes(cp, cur)
+        if data is None:
+            try:
+                data = (cp.root / p).read_bytes() if cur is not None else b""
+            except OSError:
+                return "unsaved", False
+        if cur is None:
+            return "edited", False
+        try:
+            data, failed = _undo(cmp, data, [by[i] for i in by if i in pick], {by[i] for i in back})
+        except Exception as e:  # noqa: BLE001 - the file as it is now cannot be read: it is left alone
+            CP.swallowed(e, "review_edits._one")
+            return "edited", False
+        done = pick - {c.id for c in failed}
+        if not done:
+            return "edited", False
+        want = back | done
+        now = _write(cp, p, data, None, cur, out, keep=True)
+    _remember(cp, t, p, want, now, cur, cmp=cmp, done=[by[i] for i in by if i in done], before={by[i] for i in back})
+    _said(out, p, [by[i] for i in by if i in done], again)
+    return ("edited" if failed else ""), True
+
+
+def _said(out, p, changes, again) -> None:
+    out["done"][p] = {c.id: fact(c, again) for c in changes[:40]}
+
+
+def fact(c, again=False) -> str:
+    """One change in a few words, for the agent."""
+    w, one = c.where, lambda s: " ".join(s.split())[:120]
+    at = {"cell": f"{w.get('sheet')} {w.get('ref')}", "row": f"{w.get('sheet')} row {w.get('n')}", "column": f"{w.get('sheet')} column {w.get('ref')}",
+          "rows": f"rows of {w.get('sheet')}", "columns": f"columns of {w.get('sheet')}", "sheet": f"sheet {w.get('sheet')}",
+          "chart": f"chart on {w.get('sheet')}", "picture": f"picture on {w.get('sheet')}", "slide": f"slide {w.get('n')}",
+          "paragraph": f"paragraph {w.get('n')}", "table": f"table {w.get('n')}", "lines": f"line {w.get('from')}", "look": "the look"}[w["type"]]
+    old, new = (c.after, c.before) if again else (c.before, c.after)
+    return at + (f' is "{one(old)}" again, not "{one(new)}"' if old and new else f': "{one(new)}" is gone again' if new else f': "{one(old)}" is there again' if old else " is as it was")
+
+
+def _note_back(cp, t, p, ids, again, out) -> bool:
+    """The file already holds what was asked for (the person deleted a new file themselves): only the record changes."""
+    _set_back(t, p, set() if again else ids)
+    out["done"][p] = {}
+    return True
+
+
+def _write(cp, p, data, value, cur, out, keep: bool):
+    """Write (or, with None, delete) one file and return its recorded value. keep: what is there now is not in the
+    history, so a copy is put in the backup folder first."""
+    f = cp.root / p
+    if not cp._inside(f.parent) or f.is_symlink():
+        raise OSError("behind a link that points outside the project")
+    if keep and f.is_file():
+        dst = cp.store / "undone" / time.strftime("%Y%m%d-%H%M%S") / p
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(f, dst)
+        cp._trim_backups()
+    if data is None:
+        f.unlink(missing_ok=True)
+        out["deleted"].append(p)
+    else:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        fsio.atomic_write_bytes(f, data, fsync=False, mode=CP._mode(value) or CP._mode(cur), keep_links=True)
+        out["restored"].append(p)
+    return _adopt(cp, p)
+
+
+def _adopt(cp, p):
+    """The value of a file meshpool has just written for the person, booked to no reply: scans that are running take it
+    for what was there before they began."""
+    cp._load_cache().pop(p, None)
+    cp._cache_dirty = True
+    now = cp._value_of(p, store=True)
+    CP.note_foreign_write(cp.root, p, str(cp.store), shared=cp.shared)
+    for w in cp.windows:
+        if w.get("before") is not None:
+            if now is None:
+                w["before"].pop(p, None)
+            else:
+                w["before"][p] = now
+    return now
+
+
+def _set_back(t, p, ids) -> None:
+    rec = t.setdefault("back", {})
+    if ids:
+        rec[p] = sorted(ids)
+    else:
+        rec.pop(p, None)
+
+
+def _remember(cp, t, p, want, now, cur, cmp=None, done=(), before=frozenset()) -> None:
+    """Write down what was put back, here and in the later replies that built on this file: their Undo and their own
+    lists must start from the file without it."""
+    t.setdefault("left", {}).setdefault(p, _shown(t, p))
+    _set_back(t, p, want)
+    whole = cmp is None or (want and len(want) == len(cmp.changes))
+    for c in t.get("changed") or []:
+        if c["path"] == p:
+            c.pop("back", None)
+            if want and whole:
+                c["back"] = True
+
+    def follow(v):
+        if CP._same(v, cur):
+            return now
+        data = _bytes(cp, v) if v is not None and cmp is not None and done else None
+        if data is None:
+            return v
+        with contextlib.suppress(Exception):
+            new, failed = _undo(cmp, data, list(done), set(before))
+            if not failed:
+                sha = hashlib.sha1(new).hexdigest()
+                cp._put(sha, new)
+                return sha + ":" + v.partition(":")[2]
+        return v
+    own = (t.get("post") or {}).get(p)
+    t["post"][p] = follow(own)
+    for x in cp._load()["turns"]:
+        if x["n"] <= t["n"] or p not in (x.get("post") or {}) or not cp._done(x):
+            continue
+        a, b = (x.get("pre") or {}).get(p), x["post"][p]
+        na, nb = follow(a), follow(b)
+        if (na, nb) != (a, b):
+            x.setdefault("left", {}).setdefault(p, _shown(x, p))
+            x["pre"][p], x["post"][p] = na, nb
+
+
+def _empty_folders(cp, t) -> None:
+    """Folders the reply made go once nothing is in them."""
+    for d in sorted(t.get("dirs") or [], reverse=True):
+        f = cp.root / d
+        if f.is_dir() and not f.is_symlink() and cp._inside(f.parent):
+            with contextlib.suppress(OSError):
+                f.rmdir()
+
+
+# ---- totals after a put back ---------------------------------------------------------------------------------------------------------
+def fill_values(cp, turn, paths) -> list:
+    """A workbook that had a cell put back has no stored results in the formulas that depend on it. Calculate them on a
+    copy (LibreOffice, some seconds: call this in the background) and store them, unless the file changed meanwhile."""
+    from meshpool_harness import xl_values
+    done = []
+    for p in paths:
+        f = cp.root / p
+        if kind_of(p) != "workbook" or not f.is_file():
+            continue
+        was = cp._value_of(p, store=True)
+        tmp = cp.store / f"fill-{os.getpid()}-{time.time_ns()}{f.suffix}"
+        try:
+            shutil.copy2(f, tmp)
+            if not xl_values.fill(tmp):
+                continue
+            data = tmp.read_bytes()
+            with cp._lk:
+                if not CP._same(cp._value_of(p, store=True), was) or _busy(cp, p, was):
+                    continue
+                fsio.atomic_write_bytes(f, data, fsync=False, mode=CP._mode(was), keep_links=True)
+                now = _adopt(cp, p)
+                for x in cp._load()["turns"]:
+                    for side in ("pre", "post"):
+                        if CP._same((x.get(side) or {}).get(p), was) and (side == "post" or x["n"] > int(turn)):
+                            x[side][p] = now
+                cp._dirty = True
+                cp._flush()
+            done.append(p)
+        except OSError as e:
+            CP.swallowed(e, "review_edits.fill_values")
+        finally:
+            tmp.unlink(missing_ok=True)
+    return done
