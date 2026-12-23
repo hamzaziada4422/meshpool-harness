@@ -51,6 +51,8 @@ function crMath(n) {
     default: return null;
   }
 }
+// The number a step of a numbered list shows.
+const crNum = li => li.hasAttribute("value") ? li.value : li.parentNode.start + [...li.parentNode.children].filter(x => x.nodeName === "LI").indexOf(li);
 /* {box, plain}: the clean copy of `src`, and what the plain text says where it differs from the box (a formula's source).
    pics: the drawn picture for each <img> when `src` is itself a copy (a selection). */
 function crBuild(src, pics) {
@@ -62,6 +64,8 @@ function crBuild(src, pics) {
     const shown = pics ? pics.get(img) : img, at = crPicture(shown); if (!at) return null;
     return Object.assign(document.createElement("img"), {src: at, alt, width: Math.min(shown.naturalWidth, 620)});         // no wider than a page
   };
+  // A picture on a web site: its name (or the picture, once the person has loaded it) as a link to it. Its pixels cannot be read.
+  const webPicture = (n, at, inside) => { if (n.closest("a")) return inside; const a = document.createElement("a"); a.href = at; a.append(inside.nodeName === "IMG" || inside.textContent ? inside : at); return a; };
   function one(n) {
     if (n.nodeType === 3) return document.createTextNode(n.data);
     if (n.nodeType !== 1) return null;
@@ -73,9 +77,15 @@ function crBuild(src, pics) {
     if (n.matches(".mathsrc[data-tex]") && !n.firstChild) { try { return span(unb64(n.dataset.tex)); } catch (e) { return null; } }      // not drawn yet
     if (n.matches(".mermaid-box[data-mermaid]")) { const p = document.createElement("pre"); p.textContent = n.dataset.mermaid.replace(/\n+$/, ""); return p; }
     if (n.localName === "input") return n.type === "checkbox" ? document.createTextNode(n.checked || n.hasAttribute("checked") ? "\u2611 " : "\u2610 ") : null;
+    if (n.matches("button.fnref")) { const no = n.dataset.fn || n.textContent.trim(); return say(span(no), `[${no}]`); }                        // a note's number: 8% and note 1 is not 8%1
+    if (n.matches("button.mdweb")) return webPicture(n, n.dataset.src, span(n.querySelector("span")?.textContent.trim() || ""));             // not its "Load from" words
     if (n.matches(CR_SKIP)) return null;
     if (n.matches(".rimgb")) { const i = n.querySelector("img"), p = i && picture(i, baseName(n.dataset.open || "")); return p ? say(p, "") : null; }   // its name is in the button before it
     if (n.localName === "button") return span(n.textContent);                    // a file's name
+    if (n.localName === "img" && /^https?:/i.test(n.getAttribute("src") || "") && new URL(n.src).origin !== location.origin) {
+      const shown = pics ? pics.get(n) : n, alt = n.alt.trim();
+      return webPicture(n, n.src, shown?.naturalWidth ? Object.assign(document.createElement("img"), {src: n.src, alt, width: Math.min(shown.naturalWidth, 620)}) : span(alt));
+    }
     if (n.localName === "img") { const alt = n.alt || baseName(n.dataset.p || ""); return picture(n, alt) || span(alt); }
     if (n.localName === "a") {
       const href = n.getAttribute("href") || "", a = document.createElement(/^(https?|mailto|tel):/i.test(href) ? "a" : "span");
@@ -120,7 +130,7 @@ function crPlain({box, plain}) {
     const tag = n.nodeName, g = d ? 1 : 2;
     if (tag === "BR") { gap++; sp = false; return; }
     if (tag === "IMG") { if (n.alt) put(n.alt); return; }
-    if (tag === "A") { each(n, d); const t = n.textContent.trim(), h = n.getAttribute("href").replace(/^mailto:|^tel:/i, ""), bare = x => x.replace(/^https?:\/\/|\/$/gi, ""); if (bare(h) !== bare(t)) { sp = true; put(`(${h})`); } return; }
+    if (tag === "A") { each(n, d); const t = n.textContent.trim() || n.querySelector("img")?.alt, h = n.getAttribute("href").replace(/^mailto:|^tel:/i, ""), bare = x => x.replace(/^https?:\/\/|\/$/gi, ""); if (!t) put(h); else if (bare(h) !== bare(t)) { sp = true; put(`(${h})`); } return; }
     if (!CR_BLOCK.test(tag)) return each(n, d);
     if (tag === "TABLE") {
       const was = lead; lead = ""; brk(g);
@@ -129,8 +139,8 @@ function crPlain({box, plain}) {
     }
     if (tag === "PRE") { brk(g); const was = lead; if (!/\S/.test(lead)) lead = ""; put(n.textContent); lead = was.replace(/\S/g, " "); return brk(g); }
     if (tag === "LI") {
-      const was = lead, ol = n.parentNode?.nodeName === "OL" ? n.parentNode : null, sib = ol && [...ol.children].filter(x => x.nodeName === "LI");
-      brk(1); lead = was.replace(/\S/g, " ") + (ol ? `${n.hasAttribute("value") ? n.value : ol.start + sib.indexOf(n)}. ` : "\u2022 ");
+      const was = lead;
+      brk(1); lead = was.replace(/\S/g, " ") + (n.parentNode?.nodeName === "OL" ? `${crNum(n)}. ` : "\u2022 ");
       each(n, d + 1); lead = was.replace(/\S/g, " "); return brk(1);
     }
     const b = /^(UL|OL)$/.test(tag) ? g : /^(DT|DD)$/.test(tag) ? 1 : g;
@@ -169,8 +179,11 @@ document.addEventListener("copy", e => {
   if (!col || at.closest("pre") || !(at.closest(".msg-ai") || at.querySelector(".msg-ai"))) return;
   let part = document.createElement("div"); part.append(r.cloneContents());
   if (!part.querySelector("img, button, .codehd, .katex, .mathsrc, .mermaid-box")) return;
-  const real = $$("img", at).filter(i => r.intersectsNode(i)), pics = new Map($$("img", part).map((c, i) => [c, real[i]]));
-  for (let n = at; n && n !== col && /^(UL|OL|TABLE|THEAD|TBODY|TR)$/.test(n.nodeName); n = n.parentElement) { const w = n.cloneNode(false); w.append(...part.childNodes); part.append(w); }   // rows stay in a table
+  const real = tag => $$(tag, at).filter(i => r.intersectsNode(i)), drawn = real("img"), pics = new Map($$("img", part).map((c, i) => [c, drawn[i]]));
+  // a list cut at its top keeps its numbers: step 3 is not pasted as step 1
+  const count = (c, ol) => { const li = c && [...ol.children].find(x => x.nodeName === "LI" && r.intersectsNode(x)); if (li && crNum(li) !== c.start) c.start = crNum(li); }, lists = $$("ol", part);
+  real("ol").forEach((ol, i) => count(lists[i], ol));
+  for (let n = at; n && n !== col && /^(UL|OL|TABLE|THEAD|TBODY|TR)$/.test(n.nodeName); n = n.parentElement) { const w = n.cloneNode(false); w.append(...part.childNodes); part.append(w); if (n.nodeName === "OL") count(w, n); }   // rows stay in a table
   part = $("#col", part) || part;                                              // everything was selected: the chat, not the sidebar
   $$(".msg-user .b", part).forEach(b => { const p = document.createElement("div"); b.textContent.split("\n").forEach((x, i) => p.append(...(i ? [document.createElement("br")] : []), x)); b.replaceWith(p); });
   const b = crBuild(part, pics), text = crPlain(b); if (!text) return;
