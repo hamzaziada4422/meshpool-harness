@@ -2153,7 +2153,7 @@ class Workspace:
         if p.is_dir():
             raise ToolError(f"{path or '.'} is a directory; give a file path")
         fmt = ("\n", False)                           # a new file: plain \\n endings on every platform
-        same = filled = False
+        same, filled = False, ""
         if not append and p.is_file() and str(p) in self.seen:
             # MP-02: someone changed the file after the agent last read or wrote it (a human edit, or a chat recovered
             # after a crash that still holds the old text). A whole-file write would silently throw that edit away.
@@ -2171,14 +2171,7 @@ class Workspace:
                 self.original[str(p)] = self._hash(text)
             if not append:
                 from . import leftout
-                try:
-                    whole = leftout.fill(content, text)      # "// ... existing code ...": the file's own lines go there
-                except leftout.Unclear:
-                    raise ToolError(f"Nothing was written: the text leaves part of {path} out (a line says the rest is "
-                                    "unchanged) and where that part goes is not clear. Use edit with the old and the "
-                                    "new lines, or write the whole file.") from None
-                if whole is not None:
-                    content, filled = whole, True
+                content, filled = leftout.fill(content, text, p.name)     # "// ... existing code ...": the file's own lines go there
         p.parent.mkdir(parents=True, exist_ok=True)
         if append and p.exists():
             write_src(p, content, *fmt, append=True)
@@ -2193,7 +2186,7 @@ class Workspace:
                 self.turn_files.add(str(p))
         bad = self._syntax_error(p, after) if p.is_file() else None
         return f"wrote {path} ({len(content)} chars{', appended' if append else ''})" + (
-            "; the part you left out was kept as it was in the file" if filled else "") + (
+            filled) + (
             f"\nIt does not parse yet; fix it next:\n{bad}" if bad else "")
 
     should_stop = None          # set by the agent: a callable that says the user pressed Stop
