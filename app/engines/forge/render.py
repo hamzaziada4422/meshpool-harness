@@ -6458,14 +6458,15 @@ def a_executive_summary(ctx, s, sl, n):
         band = _fill(sl, LEFT, bottom - ah, RIGHT - LEFT, ah, TC.TEXT_2, "ov_Decision")
         _shape_text(band, ab, ctx, n, (LEFT + 0.3, bottom - ah + 0.05, RIGHT - LEFT - 0.6, ah - 0.1), MSO_ANCHOR.MIDDLE)
         bottom -= ah + 0.2
-    if mets and not SF.room(told, bottom - top):          # the points need the page: the figures are said, not shown
-        _cut_note(s, [f"{m['value']} {_txt(m.get('label'))}" for m in mets])
-        mets = []
-    if mets:                                              # what sizes the answer, large over its points
+    right = RIGHT
+    if mets and not SF.room(told, bottom - top):          # the points need the height of the page: what sizes the answer
+        SF.side(ctx, s, sl, n, mets, top, bottom - top)   # stands down the side, never in the notes only
+        right = colx24(SF.SIDE) - GUT
+    elif mets:                                            # what sizes the answer, large over its points
         top += SF.strip(ctx, s, sl, n, mets, top, len(told) if forms[:1] and forms[0] in ("columns", "story", "options") else 0) + 0.22
     if not told:
         return
-    if SF.draw(ctx, s, sl, n, told, ask, mets, (LEFT, top, RIGHT - LEFT, bottom - top), [f_ for f_ in forms if f_ != "answer"]):
+    if SF.draw(ctx, s, sl, n, told, ask, mets, (LEFT, top, right - LEFT, bottom - top), [f_ for f_ in forms if f_ != "answer"]):
         return
     pts = [{"lead": SF.whole(p), "bullets": p["proofs"], "prov": p["prov"]} for p in told]
     refs = [p["ref"] for p in told] if told[0]["ref"] else []
@@ -6474,9 +6475,11 @@ def a_executive_summary(ctx, s, sl, n):
     if ctx.variant:                                       # long evidence: a wider column for it, on fewer lines
         (lx, lw), (dx, dw) = span24(1, 7), span24(8, 23)
     rx, rw = span24(22, 23)                               # the page numbers take the last two columns of the grid
+    rx, dw = rx + right - RIGHT, dw + right - RIGHT
     if refs:
-        dw = colx24(21) + CW - dx
-    size = T["body"] + 2
+        dw = rx - GUT - dx
+    wide = (rx - GUT if refs else right) - lx             # 0.0.33: a point with no evidence (a closing line) runs across
+    size = T["body"] + 2                                  # both columns, not beside an empty one
     cellx = 0.12 if HS.consulting() else 0.0             # 0.0.42: each claim on a light cell, the evidence beside it
 
     def rows(z, more=0):
@@ -6487,7 +6490,7 @@ def a_executive_summary(ctx, s, sl, n):
             d = [{"text": b["text"] if isinstance(b, dict) else str(b), "size": z + more, "bullet": len(p.get("bullets") or []) > 1, "space_before": 3,
                   "prov": (b.get("prov") if isinstance(b, dict) else None) or p.get("prov")}
                  for b in (p.get("bullets") or [])[:3]]
-            out.append((a, d, max(_need(a, lw - 2 * cellx if p.get("bullets") else lw, 0.94), _need(d, dw, 0.94) if d else 0) + (0.06 if ctx.variant else 0.2)))   # ruled rows: a
+            out.append((a, d, max(_need(a, (lw if p.get("bullets") else wide) - 2 * cellx, 0.94), _need(d, dw, 0.94) if d else 0) + (0.06 if ctx.variant else 0.2)))   # ruled rows: a
             # line set 5% wider than measured wraps into the next row (live deck: "certainty" over row 04)
         return out
     laid = rows(size)
@@ -6515,7 +6518,7 @@ def a_executive_summary(ctx, s, sl, n):
     gap = max(0.0, (bottom - top - sum(h for *_, h in laid)) / max(1, len(laid) - 1))   # the air goes between
     # rows, the hairline in the middle of it: the last row ends on the band, no blank strip above it
     air = 0.0
-    if cellx and all(d for _, d, _h in laid):             # rows of cells: every row takes the same share of the air,
+    if cellx and any(d for _, d, _h in laid):             # rows of cells: every row takes the same share of the air,
         share, gap = (bottom - top) / max(1, len(laid)), 0.0   # above and below its words, which stand in its middle
         tall = max(h for *_, h in laid)
         if share - 0.08 >= SP.HOLLOW_MIN and min(_need(a, lw - 2 * cellx) for a, *_ in laid) < SP.HOLLOW * share:
@@ -6534,10 +6537,10 @@ def a_executive_summary(ctx, s, sl, n):
     tracker = len(pts) >= 2                               # the points are the deck's numbered sections
     for i, (a, d, h) in enumerate(laid):
         rh = h if len(laid) > 1 else h + gap
-        if cellx and d:                                   # the row's band less 0.04in each side: white gaps between
+        if cellx and any(q for _, q, _h in laid):         # the row's band less 0.04in each side: white gaps between
             c0 = y - gap / 2 + 0.04
             c1 = (y + rh + gap / 2 if i < len(laid) - 1 else y + rh) - 0.04
-            _fill(sl, LEFT, c0, lx + lw - LEFT, c1 - c0, TC.BACKGROUND_2, f"ov_ClaimCell{i + 1}")
+            _fill(sl, LEFT, c0, (lx + lw if d else right) - LEFT, c1 - c0, TC.BACKGROUND_2, f"ov_ClaimCell{i + 1}")
         mid = MSO_ANCHOR.MIDDLE if cellx else MSO_ANCHOR.TOP
         if icons[i] and not tracker:
             _icon(sl, icons[i], LEFT + cellx, y + 0.08, 0.42, re.sub(r"\*\*", "", pts[i].get("lead", ""))[:60])
@@ -6549,8 +6552,7 @@ def a_executive_summary(ctx, s, sl, n):
                    [{"text": f"{i + 1:02d}" if tracker else str(i + 1),
                      "size": _one_line_size("00", T["num"], min(0.42, lx - LEFT - cellx), 12), "bold": True,  # a wide face never breaks
                      "heading": True, "numbers": False, "color": TC.ACCENT_1}])       # "01" into "0" over "1"
-        # 0.0.33: a point with no evidence (a closing line) runs across both columns, not beside an empty one
-        cb = _box(sl, lx, y + 0.06, lw if d else dx + dw - lx, rh - 0.12, f"Claim{i + 1}", mid)
+        cb = _box(sl, lx, y + 0.06, lw if d else wide, rh - 0.12, f"Claim{i + 1}", mid)
         cb.text_frame.margin_left = cb.text_frame.margin_right = Inches(cellx)   # the words stand in from the cell's
         _write(cb, a, ctx, n)                                                       # edges, the box on the grid (P7)
         if d:
@@ -6562,8 +6564,8 @@ def a_executive_summary(ctx, s, sl, n):
                          "numbers": False, "color": TC.ACCENT_6, "align": PP_ALIGN.RIGHT}])
         if i < len(laid) - 1:
             r0 = dx if cellx and any(q for _, q, _h in laid) else LEFT      # beside the cells, the rule runs under the
-            _rule(sl, r0, y + rh + gap / 2, RIGHT - r0, TC.ACCENT_5, 0.5,
-                  f"SummaryRule{i + 1}")                 # evidence only
+            if not cellx or r0 == LEFT or d and laid[i + 1][1]:     # evidence only, and not against a cell the width of the page
+                _rule(sl, r0, y + rh + gap / 2, right - r0, TC.ACCENT_5, 0.5, f"SummaryRule{i + 1}")
         y += rh + gap
 
 

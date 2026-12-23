@@ -22,8 +22,10 @@ from .common import is_rtl
 SAYS = 45              # words of the longest statement set as one
 QA_ROWS, QA_MOST = 4, 8        # questions down one column, and on one page
 _QUESTION = re.compile(r"[?؟]\s*$")
-_THEN = (r"before|then|yesterday|today|now|as is|as-is|current(?:ly)?|old|from|past|قبل|سابقا|اليوم|الآن|الوضع الحالي",
-         r"after|now|today|tomorrow|to be|to-be|future|new|to|next|(?:from|by|in|since) .*(?:\d|june|july|january|march|may|spring|summer|autumn|winter)\w*|بعد|حاليا|غدا|لاحقا|المستقبل|الوضع المستقبلي")
+_WAY = r"(?: (?:way|process|model|system|setup|set-up|approach|method|rules?|plan|contract|structure|organi[sz]ation|routine))?$"
+# (an old and a new way of doing one thing; "Old town" and "New town" are two places)
+_THEN = (rf"before|then|yesterday|today|now|as is|as-is|current(?:ly)?|(?:the )?old{_WAY}|from|past|قبل|سابقا|اليوم|الآن|الوضع الحالي",
+         rf"after|now|today|tomorrow|to be|to-be|future|(?:the )?new{_WAY}|to|next|(?:from|by|in|since) .*(?:\d|june|july|january|march|may|spring|summer|autumn|winter)\w*|بعد|حاليا|غدا|لاحقا|المستقبل|الوضع المستقبلي")
 _MARKS = "\"“”„«»‟"
 
 
@@ -44,6 +46,7 @@ def is_change(a, b) -> bool:
 def questions(s: dict) -> list[dict] | None:
     """The page's questions as [{"q", "a", "prov"}] when it holds nothing else, or None."""
     parts = [p for p in s.get("parts") or [] if isinstance(p, dict)]
+    parts = [p for p in parts if p.get("type") != "callout"] if len(parts) > 1 else parts      # (its so-what: so_what())
     if s.get("archetype") == "grid":
         if len(parts) == 1 and parts[0].get("type") == "qa":
             return qa_items(parts[0])
@@ -55,7 +58,7 @@ def questions(s: dict) -> list[dict] | None:
             return None
     else:
         raw = [b for b in s.get("blocks") or [] if isinstance(b, dict)]
-    if len(raw) < 2 or (s.get("callout") or {}).get("bullets") or not all(
+    if len(raw) < 2 or any(b.get("figure") for b in parts) or not all(
             _QUESTION.search(SF.plain(b.get("text"))) and b.get("bullets") for b in raw):
         return None
     return [{"q": SF.plain(b["text"]), "a": " ".join(_sentence(R._txt(x)) for x in b["bullets"]), "prov": b.get("prov")} for b in raw]
@@ -85,41 +88,71 @@ def _says(text: str) -> bool:
     return _words(text) <= SAYS and (_words(text) > 5 or bool(text) and re.search(r"[.!\u06d4]\W*$", text) is not None)
 
 
+def so_what(s, parts) -> tuple[list[dict], dict | None] | None:
+    """(the page's parts without their so-what, that so-what as the bar under them or None): a callout beside other parts,
+    or the slide's own callout or takeaway. None when there are two of them, which one bar does not hold."""
+    calls = [p for p in parts if p.get("type") == "callout"] if len(parts) > 1 else []
+    own = [c if isinstance(c, dict) else {"text": str(c)} for c in (s.get("callout"), s.get("takeaway")) if c]
+    calls += [c for c in own if R._txt(c.get("text") or c.get("lead") or "").strip() or c.get("bullets")]
+    if not calls:
+        return parts, None
+    if len(calls) > 1:
+        return None
+    c = {k: v for k, v in calls[0].items() if k in ("lead", "title", "text", "bullets", "prov") and v}
+    bl = c.get("bullets") or []
+    if len(bl) == 1 and not (c.get("text") or c.get("lead")):       # one line is a sentence, not a list of one
+        c.update(text=R._txt(bl[0]), bullets=[], prov=c.get("prov") or (bl[0].get("prov") if isinstance(bl[0], dict) else None))
+    return [p for p in parts if p is not calls[0]], dict(c, type="callout", _bar=True)
+
+
+BAR_MOST = 1.3         # height of the tallest so-what under a page of words
+
+
 def draw(ctx, s, sl, n) -> bool:
+    from .parts import DEFAULT_LOOK, measure, render_part
+    from . import spacing as SP
     parts = [p for p in s.get("parts") or [] if isinstance(p, dict)] if s.get("archetype") == "grid" else []
     blocks = [b for b in s.get("blocks") or [] if isinstance(b, dict)] if not parts else []
-    if s.get("footnotes") or s.get("impacts") or s.get("_condensed"):
+    got = so_what(s, parts)
+    if s.get("footnotes") or s.get("impacts") or s.get("_condensed") or not got:
         return False
+    parts, bar = got
+    kinds = [p.get("type") for p in parts]
     y, foot = _top(s)
-    box = (R.LEFT, y, R.RIGHT - R.LEFT, foot - y)
+    x, w = R.LEFT, R.RIGHT - R.LEFT
+    bh = measure(bar, w, DEFAULT_LOOK)[1] if bar else 0.0
+    if bh > BAR_MOST:
+        return False
+    box = (x, y, w, foot - y - (bh + SP.GAP_BLOCK if bar else 0.0))
     job = None
     qa = questions(s)
     if qa:
         job = lambda: _qa(ctx, s, sl, n, qa, box)                                           # noqa: E731
-    elif len(parts) == 1 and parts[0].get("type") in ("statement", "callout") and not parts[0].get("bullets"):
+    elif kinds in (["statement"], ["callout"]) and not parts[0].get("bullets"):
         p = parts[0]
         said = R._txt(p.get("text") or p.get("lead"))
         extra = R._txt(p.get("detail") or (p.get("lead") if p.get("text") else "") or "")
         if said and _words(said) <= SAYS:
-            job = lambda: statement(ctx, sl, n, said, extra, box, p.get("prov"))            # noqa: E731
-    elif len(blocks) == 1 and s.get("archetype") == "argument_only" and not (s.get("callout") or {}).get("bullets") \
-            and len(blocks[0].get("bullets") or []) <= 1 and _says(R._txt(blocks[0].get("text"))):
+            job = lambda: statement(ctx, sl, n, said, extra, box, p.get("prov"), _head(p))  # noqa: E731
+    elif len(blocks) == 1 and s.get("archetype") == "argument_only" and len(blocks[0].get("bullets") or []) <= 1 \
+            and _says(R._txt(blocks[0].get("text"))):
         b = blocks[0]
         job = lambda: statement(ctx, sl, n, R._txt(b["text"]), R._txt((b.get("bullets") or [""])[0]), box, b.get("prov"))   # noqa: E731
-    elif parts and all(p.get("type") == "quote" for p in parts) and len(parts) <= 3:
+    elif parts and set(kinds) == {"quote"} and len(parts) <= 3:
         job = lambda: _quotes(ctx, sl, n, parts, box)                                       # noqa: E731
-    elif len(parts) == 2 and sorted(p.get("type") for p in parts) == ["quote", "text"]:
+    elif sorted(map(str, kinds)) == ["quote", "text"]:
         job = lambda: _quote_and_text(ctx, sl, n, parts, box)                               # noqa: E731
-    elif len(parts) == 1 and parts[0].get("type") == "shift" and not parts[0].get("heading") and not s.get("takeaway"):
+    elif kinds == ["shift"] and not parts[0].get("heading"):
         job = lambda: _shift(ctx, s, sl, n, parts[0], box)                                  # noqa: E731
-    elif 2 <= len(parts) <= 3 and sum(1 for p in parts if p.get("type") == "text") == 2 and \
-            all(p.get("type") in ("text", "callout") for p in parts):
+    elif kinds == ["text", "text"]:
         job = lambda: _two(ctx, s, sl, n, parts, box)                                       # noqa: E731
     if job is None:
         return False
     before = len(sl.shapes)
     R._header(ctx, s, sl, n)
     if job():
+        if bar:                                            # what follows from it, across the page under it
+            render_part(ctx, sl, n, bar, (x, foot - bh, w, bh), DEFAULT_LOOK, len(parts) + 1, s)
         ctx.composed = True
         return True
     for sh in list(sl.shapes)[before:]:                    # it does not fit: the page is drawn the other way
@@ -127,23 +160,36 @@ def draw(ctx, s, sl, n) -> bool:
     return False
 
 
+def _head(p) -> str:
+    return SF.plain(p.get("heading") or p.get("title") or "")
+
+
 # ------------------------------------------------------------------ one statement
-def statement(ctx, sl, n, text, detail, box, prov=None) -> bool:
-    """One sentence, as large as it goes on a dark field, and what stands behind it in one line under a rule."""
+def statement(ctx, sl, n, text, detail, box, prov=None, head="") -> bool:
+    """One sentence, as large as it goes on a dark field, and what stands behind it in one line under a rule. head: what
+    it is ("Finding from 1,204 interviews"), small at the top."""
     x, y, w, h = box
     tw = min(w - 1.4, 10.4)
     text = SF.plain(text)
     dz = 20 if h > 3 else 16
     db = [{"text": detail, "size": dz, "numbers": False, "color": TC.BACKGROUND_1, "prov": prov}] if detail else []
     dh = SF._need(db, tw) + 0.45 if db else 0.0
+    hb = [{"text": head, "size": 16, "bold": True, "numbers": False, "color": TC.BACKGROUND_1, "prov": prov}] if head else []
+    hh = SF._need(hb, tw) + 0.35 if hb else 0.0
+    if hh > 0.3 * h:
+        return False
+    fy, fh = box[1], h                                     # the field; the words stand in what the heading leaves
+    y, h = y + hh, h - hh
     bl = lambda z: [{"text": text, "size": z, "bold": True, "heading": True, "numbers": False, "color": TC.BACKGROUND_1, "prov": prov}]   # noqa: E731
     z = next((z for z in (96, 88, 80, 72, 66, 60, 54, 48, 44, 40, 36, 32, 28, 24, 20) if SF._whole([text], z, tw) and SF._need(bl(z), tw) <= min(0.66 * h, h - dh - 0.8)), None)
     if z is None:
         return False
-    R._fill(sl, x, y, w, h, TC.TEXT_2, "ov_StatementField")
+    R._fill(sl, x, fy, w, fh, TC.TEXT_2, "ov_StatementField")
     th = SF._need(bl(z), tw) + 0.05
     ty = y + (h - th - dh) / 2
-    R._fill(sl, x, y, 0.12, h, TC.ACCENT_1, "ov_StatementEdge")
+    R._fill(sl, x, fy, 0.12, fh, TC.ACCENT_1, "ov_StatementEdge")
+    if hb:
+        R._write(R._box(sl, x + 0.7, fy + 0.35, tw, hh - 0.33, "StatementHead1"), hb, ctx, n)
     R._write(R._box(sl, x + 0.7, ty, tw, th, "Statement1", MSO_ANCHOR.MIDDLE), bl(z), ctx, n)
     if db:
         R._rule(sl, x + 0.7, ty + th + 0.2, 1.2, TC.BACKGROUND_1, 1.5, "ov_StatementRule")
@@ -172,13 +218,20 @@ def quote_panel(ctx, sl, n, p, box, k=1, sizes=SAID, z=None, foot=False):
     az = 16 if w > 5 else 14
     ab = [{"text": by, "size": az, "bold": True, "numbers": False, "color": TC.TEXT_2}] if by else []
     ah = SF._need(ab, tw) + 0.32 if ab else 0.0
+    hb = [{"text": _head(p), "size": az, "bold": True, "numbers": False, "color": TC.ACCENT_1}] if _head(p) else []
+    fy, fh = y, h                                          # the field; a heading ("Ward 4, night shift") stands at its top
+    if hb:
+        hh = SF._need(hb, tw) + 0.1
+        y, h = y + hh, h - hh
     bl = lambda q: [{"text": text, "size": q, "heading": True, "numbers": False, "color": TC.TEXT_1, "prov": p.get("prov")}]    # noqa: E731
     fits = lambda q: SF._whole([text], q, tw, False) and SF._need(bl(q), tw) <= (1.0 if foot else 0.78) * (h - mh - ah - 2 * pad + 0.2)    # noqa: E731
     size = z or next((q for q in sizes if fits(q)), None)
     if sl is None or size is None:
         return size
     th = SF._need(bl(size), tw) + 0.05
-    R._fill(sl, x, y, w, h, TC.BACKGROUND_2, f"ov_QuoteField{k}")
+    R._fill(sl, x, fy, w, fh, TC.BACKGROUND_2, f"ov_QuoteField{k}")
+    if hb:
+        R._write(R._box(sl, x + pad, fy + pad - 0.15, tw, hh, f"QuoteHead{k}"), hb, ctx, n)
     top = y + max(pad - 0.1, (h - mh - th - ah - 0.1) / 2) if not foot else y + pad - 0.1
     mark = R._box(sl, x + pad - 0.04, top, R._need_w("“", mz, True) + 0.12, mh, f"ov_QuoteMark{k}")
     R._write(mark, [{"text": "”" if is_rtl(text) else "“", "size": mz, "bold": True, "heading": True, "numbers": False,
@@ -286,13 +339,9 @@ def _qa(ctx, s, sl, n, items, box) -> bool:
 
 # ------------------------------------------------------------------ two sides; before and after
 def _two(ctx, s, sl, n, parts, box) -> bool:
-    from .parts import DEFAULT_LOOK, measure, render_part
-    from . import compose as CO, spacing as SP
-    x, y, w, h = box
-    sides = [p for p in parts if p.get("type") == "text"]
-    call = next((p for p in parts if p.get("type") == "callout"), None)
+    from . import compose as CO
     units = []
-    for p in sides:
+    for p in parts:
         head = SF.plain(p.get("heading") or p.get("title") or p.get("lead"))
         lead = R._txt(p.get("lead")) if p.get("lead") and SF.plain(p["lead"]) != head else ""
         if not head or p.get("figure") or len(head) > 40 or CO.person(f"{head}: {SF.plain(lead)}") or \
@@ -303,21 +352,12 @@ def _two(ctx, s, sl, n, parts, box) -> bool:
                       [{"text": R._txt(b), "prov": (b.get("prov") if isinstance(b, dict) else None) or p.get("prov")} for b in rest]})
     if not all(u["proofs"] or u["claim"] for u in units):
         return False
-    bar = None
-    take = call or (s.get("takeaway") if isinstance(s.get("takeaway"), dict) else None)
-    if take and R._txt(take.get("text") or take.get("lead") or ""):
-        bar = {"type": "callout", "text": R._txt(take.get("text") or take.get("lead")), "_bar": True,
-               **({"prov": take["prov"]} if take.get("prov") else {})}
-        bh = measure(bar, w, DEFAULT_LOOK)[1]
-        h -= bh + SP.GAP_BLOCK
     change = is_change(units[0]["label"], units[1]["label"])
     first = 0 if SF._MERIT.match(units[0]["label"]) else None
     for k, u in enumerate(units):
         u["head"] = TC.ACCENT_1 if (change and k == 1) or k == first else TC.TEXT_2
-    if not SF.cards(ctx, sl, n, units, (x, y, w, h), mark="head", arrows=change, name="Change" if change else "Side"):
+    if not SF.cards(ctx, sl, n, units, box, mark="head", arrows=change, name="Change" if change else "Side"):
         return False
-    if bar:
-        render_part(ctx, sl, n, bar, (x, y + h + SP.GAP_BLOCK, w, bh), DEFAULT_LOOK, 3, s)
     return True
 
 

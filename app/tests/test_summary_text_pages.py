@@ -338,7 +338,9 @@ def test_a_word_for_a_colour_says_what_it_means():
     from engines.forge import summary_forms as SF
     assert SF.status_of({"lead": "Oven", "status": "Amber"}) == ("watch", "At risk")
     assert SF.status_of({"lead": "Oven", "status": "delayed"}) == ("bad", "Delayed")
-    assert SF.status_of({"lead": "Oven", "status": "lovely"}) is None
+    assert SF.status_of({"lead": "Oven", "status": "lovely"}) == ("own", "Lovely")      # its own word, in a mark of no side
+    assert SF.status_of({"lead": "Oven", "status": "\U0001f534 Late"}) == ("bad", "Late")
+    assert SF.status_of({"lead": "Oven", "status": " "}) is None and SF.status_of({"lead": "Oven", "status": "n/a"}) is None
 
 
 def test_the_same_title_with_a_new_figure_keeps_its_form():
@@ -426,3 +428,157 @@ def test_a_share_is_shown_with_the_figure_it_is_a_share_of():
     assert [m["value"] for m in SF.fresh(s, pts)] == ["$43M", "2.6%"]
     s["metrics"][1]["label"] = "average margin"
     assert [m["value"] for m in SF.fresh(s, pts)] == ["2.6%"]
+
+
+# ------------------------------------------------------------------ nothing the writer gave is lost without a word
+def P(lead, *proofs, **k):
+    return {"lead": lead, "bullets": list(proofs), **k}
+
+
+def everywhere(sl):
+    """Page and speaker notes."""
+    return words(sl), flat(sl.notes_slide.notes_text_frame.text) if sl.has_notes_slide else ""
+
+
+def test_a_proof_is_cut_only_when_its_claim_says_all_that_goes():
+    from engines.forge import summary_forms as SF
+    for proof, claim in (("Churn fell from 9% to 4% in the north region against 12% nationally", "Churn fell in the north region"),
+                         ("Late deliveries halved from 840 to 420 this year in 3 depots", "Late deliveries halved this year"),
+                         ("Customers wait 14 days too long for a refund at 3 sites", "Customers wait too long for a refund"),
+                         ("Rents rose after the new tram line in every district, by 6%", "Rents rose in every district"),
+                         ("Rents did not rise in every district, by 6%", "Rents rise in every district"),
+                         ("Rents rose in every district but the harbour", "Rents rose in every district")):
+        assert SF.adds(proof, claim) == proof
+    assert SF.adds("Tea sales grew faster than coffee sales in spring, at 9% against 4%", "Tea sales grew faster than coffee in spring") == "At 9% against 4%"
+    assert SF.adds("Churn fell in the north region", "Churn fell in the north region") == ""
+
+
+def test_every_figure_of_a_proof_reaches_the_page():
+    pts = [P("Churn fell in the north region", "Churn fell from 9% to 4% in the north region against 12% nationally"),
+           P("Late deliveries halved this year", "Late deliveries halved from 840 to 420 this year in 3 depots"),
+           P("Customers wait too long for a refund", "Customers wait 14 days too long for a refund at 3 sites")]
+    said = words(one(summary(pts, "Service got better where the new depots opened"))[0])
+    assert all(f in said for f in ("9%", "4%", "12%", "840", "420", "3 depots", "14 days", "3 sites"))
+
+
+@pytest.mark.parametrize("ask, want", [
+    ("Decision today: reject option A and fund a study of the other two", None), ("Decision today: rule out option C", None),
+    ("Decision today: drop Option A.", None), ("Decision today: choose any but option B", None), ("Do not approve option A", None),
+    ("Decide whether to fund option C", None), ("Approve option A or B", None), ("Approve closing option A", None),
+    ("Approve $2.4M for option B by June", "B"), ("Decision: option B", "B"), ("Reject option A and choose option B", "B"),
+    ("The board is asked to approve option C", "C"), ("Back option C, not option A", "C")])
+def test_only_the_option_the_decision_takes_is_recommended(ask, want):
+    from engines.forge import summary_forms as SF
+    pts = [P("Option A: Stay in the old building"), P("Option B: Move to the school hall"), P("Option C: Build new on Mill Road")]
+    got = [p["label"][-1] for p in SF.points(summary(pts, decision=ask)) if p["chosen"]]
+    assert got == ([want] if want else [])
+
+
+def test_an_option_the_board_is_to_reject_looks_like_the_others():
+    pts = [P("Option A: Stay in the old building", "Repairs cost $4.1M"), P("Option B: Move to the school hall", "Rent is $90K a year"),
+           P("Option C: Build new on Mill Road", "It opens in 2029")]
+    sl, _out = one(summary(pts, "The library should not stay where it is", decision="Decision today: reject option A and study the other two"))
+    assert "Recommended" not in words(sl)
+    assert len({fill_behind(sl, w) for w in ("Stay in the", "Move to", "Build new")}) == 1
+
+
+STATES = [["In progress", "On track", "On hold", "Done", "At risk"], ["In progress", "In progress", "On hold", "Overdue"],
+          ["With the city council", "Not yet started", "Cancelled"], ["On track", None, None, "Paused by the supplier in May", None]]
+
+
+@pytest.mark.parametrize("states", STATES)
+def test_every_status_is_on_the_page_in_its_own_words(states):
+    names = ("Building works", "Staff rota", "IT network", "Patient transfer", "Pharmacy licence")
+    sl, _out = one(summary([P(nm, "One line of proof", **({"status": st} if st else {})) for nm, st in zip(names, states)], "The hospital moves in June"))
+    said = words(sl).lower()
+    assert all(st.lower() in said for st in states if st), said
+
+
+def test_an_arabic_status_that_is_not_known_is_shown():
+    pts = [P("\u0627\u0644\u0628\u0646\u0627\u0621", "\u0633\u062a\u0629 \u0623\u062c\u0646\u062d\u0629", status="\u0642\u064a\u062f \u0627\u0644\u062a\u0646\u0641\u064a\u0630"),
+           P("\u0627\u0644\u062a\u0648\u0638\u064a\u0641", "410", status="\u0645\u0643\u062a\u0645\u0644"), P("\u0627\u0644\u0646\u0642\u0644", "2", status="\u0645\u062a\u0623\u062e\u0631")]
+    sl, _out = one(summary(pts, "\u0627\u0644\u0645\u0634\u0631\u0648\u0639 \u064a\u0633\u064a\u0631"))
+    assert len([sh for sh in body(sl) if "Status" in sh.name]) == 3 and "\u0642\u064a\u062f \u0627\u0644\u062a\u0646\u0641\u064a\u0630" in words(sl)
+
+
+def test_a_status_as_long_as_a_sentence_is_a_line_of_its_row():
+    long = "Waiting for the regulator to answer our second letter"
+    sl, _out = one(summary([P("Licence", "Filed in May", status=long), P("Works", "Six wards painted", status="On track"), P("Rota", "410 of 520", status="Done")]))
+    assert long in words(sl)
+
+
+PORT = [P("1869: The canal opened and ships stopped here for coal", "486 ships in the first year"), P("1956: The canal was nationalised", "The port worked again in five months"),
+        P("1975: It opened again after eight years closed"), P("2004: A container terminal", "2.5 million boxes a year by 2009", "The first private operator"),
+        P("2015: A second lane of 35 km", "It took one year"), P("2021: The Ever Given blocked it for six days", "Trade of $9.6B a day waited")]
+
+
+@pytest.mark.parametrize("pts", [PORT, PORT + [P("2023: A record year", "26,434 ships", "$10.3B in fees"), P("2025: Traffic halves", "Ships go round the Cape", "Fees of $4B")]])
+def test_six_to_eight_dates_with_two_proofs_are_still_a_history(pts):
+    sl, _out = one(summary(pts, "How the port grew in 150 years"))
+    assert len([sh for sh in body(sl) if sh.name.startswith("ov_HistoryDot")]) == len(pts)
+    said = words(sl)
+    assert all(b in said for p in pts for b in p["bullets"])
+    assert max(sum(box(sh)[1::2]) for sh in body(sl)) <= R.BODY_B + 0.01
+
+
+def test_the_cells_of_numbered_rows_are_one_set():
+    """The last cell ended on its own second line, and a claim without a proof had no cell."""
+    pts = [P("The canal opened and ships stopped here for coal", "486 ships in the first year"), P("It opened again after eight years closed"),
+           P("A container terminal", "2.5 million boxes a year by 2009", "The first private operator"), P("A second lane of 35 km was dug beside the first one", "It took one year"),
+           P("A ship as long as a tower is high blocked it for six days", "Trade of $9.6B a day waited")]
+    cells = [box(sh) for sh in body(one(summary(pts, "How the port grew", form="rows"))[0]) if sh.name.startswith("ov_ClaimCell")]
+    assert len(cells) == len(pts) and max(c[3] for c in cells) - min(c[3] for c in cells) <= 0.02, cells
+
+
+SO = "One record would free 40 minutes per shift"
+QUOTE = {"type": "quote", "text": "I write the same thing three times before I see the patient.", "attribution": "Head nurse, Ward 4"}
+SAY = {"type": "statement", "text": "Half of our patients work until five, and we close at four."}
+BEHIND = {"type": "text", "heading": "What stands behind it", "bullets": ["Three systems hold the same data", "None of them talks to the others"]}
+
+
+@pytest.mark.parametrize("density", ["read", "balanced", "present"])
+@pytest.mark.parametrize("parts, extra", [([QUOTE, {"type": "callout", "text": SO}], {}), ([QUOTE], {"takeaway": SO}), ([dict(QUOTE, heading="Ward 4, night shift")], {"takeaway": {"text": SO}}),
+                                          ([SAY], {"takeaway": SO}), ([dict(SAY, heading="From 1,204 interviews"), {"type": "callout", "text": SO}], {}),
+                                          ([QUOTE, BEHIND, {"type": "callout", "text": SO}], {}), ([QUOTE, dict(QUOTE, text="Nobody asked us.")], {"takeaway": SO})])
+def test_a_quote_or_a_statement_stays_large_over_its_so_what(parts, extra, density):
+    sl, _out = one({"archetype": "grid", "title": "Nurses want one record per patient", "parts": parts, **extra}, density=density)
+    said, p = words(sl), parts[0]
+    assert SO in said and all(p[k] in said for k in ("heading", "attribution") if p.get(k))
+    sh = holding(sl, p["text"])
+    assert size_of(sh, p["text"]) >= (28 if len(parts) == 1 or parts[1]["type"] == "callout" else 24)
+    assert not [b.name for b in body(sl) if re.match(r"ov_(Badge|Icon)\d", b.name or "")]
+    bar = holding(sl, SO)
+    assert box(bar)[1] >= box(sh)[1] + box(sh)[3] and sum(box(bar)[1::2]) <= R.BODY_B + 0.01
+
+
+@pytest.mark.parametrize("callout", [{"text": SO}, {"bullets": [SO]}])
+def test_the_callout_of_a_page_of_words_is_drawn_under_it(callout):
+    """A callout given as "text" was dropped under a statement and under questions, without a word."""
+    for blocks in ([{"text": SAY["text"]}], [{"text": "When does it start?", "bullets": ["At 8:15"]}, {"text": "Is there a late club?", "bullets": ["Yes, until 17:30"]}]):
+        sl, _out = one({"archetype": "argument_only", "title": "What changes for families", "blocks": blocks, "callout": callout})
+        assert SO in words(sl) and blocks[0]["text"] in words(sl)
+
+
+FULL = [P("Six providers today cost $3.2M a year and none of them reports in the same format or on the same day", "Finance spends 11 days a month on bringing the files together", "Two countries paid late in 2024, which cost $240K in fines"),
+        P("One provider covers all six countries, with local filing in each of them and one contract", "Quotes run from $1.9M to $2.3M a year", "References from three groups of our size are good"),
+        P("The move takes nine months and needs a parallel run of two months in every country", "Egypt and Jordan go first, the Gulf follows in autumn"),
+        P("The main risk is the quality of employee data, which must be cleaned before the move starts", "8% of records have a wrong bank code today")]
+
+
+@pytest.mark.parametrize("pages", [None, ["3-5", "6-8", "9", "10-12"]])
+def test_the_figures_that_size_a_decision_stay_on_a_full_summary(pages):
+    mets = [{"value": "$1.1M", "label": "saved every year from 2027"}, {"value": "5 months", "label": "to pay it back"}]
+    s = summary(FULL, "Moving payroll to one provider saves money and removes the risk of late pay in all six countries", metrics=mets,
+                decision="Decision today: approve $420K for the move and name one owner in Finance", **({"_pages": pages} if pages else {}))
+    sl, _out = one(s)
+    said, notes = everywhere(sl)
+    assert all(m["value"] in said and m["label"] in said for m in mets)
+    assert all(size_of(holding(sl, m["value"]), m["value"]) >= 20 for m in mets)
+    assert all(b in said or b in notes for p in FULL for b in p["bullets"]) and all(p["bullets"][0] in said for p in FULL)
+    figs, rest = [box(holding(sl, m["value"])) for m in mets], [box(sh) for sh in body(sl) if re.match(r"Evidence|Claim|PageRef|SummaryRule", sh.name)]
+    assert min(f[0] for f in figs) >= max(b[0] + b[2] for b in rest), "the figures stand on the points"
+
+
+def test_an_old_and_a_new_place_are_not_a_before_and_an_after():
+    from engines.forge import text_pages as TP
+    assert TP.is_change("Old process", "New process") and TP.is_change("Old", "New") and not TP.is_change("Old town", "New town")

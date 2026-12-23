@@ -51,13 +51,16 @@ _STORY = re.compile(r"(?i)^(?:situation|complication|resolution|question|answer|
                     r"challenge|approach|response|result|results|outcome|finding|findings|implication|recommendation|today|tomorrow|now|next|"
                     r"later|then|before|after|الوضع|التحدي|الحل|المشكلة|السبب|الأثر|النتيجة|التوصية|الآن|لاحقا)$")
 _MERIT = re.compile(r"(?i)^(?:for|pros?|benefits?|upside|advantages?|strengths?|مع|المزايا|الإيجابيات)$")
-STATUS = (("done", r"done|complete[d]?|finished|closed|تم|مكتمل"),
-          ("good", r"green|on[ -]?(?:track|plan|schedule|time|target)|good|ok|healthy|ahead|أخضر|على المسار"),
-          ("watch", r"amber|yellow|orange|at[ -]?risk|watch|caution|some risk|أصفر|معرض للخطر"),
-          ("bad", r"red|off[ -]?(?:track|plan|schedule|target)|late|delayed|behind|blocked|critical|missed|stopped|أحمر|متأخر"),
-          ("open", r"grey|gray|not started|planned|open|pending|to do|لم يبدأ|مخطط"))
+STATUS = (("done", r"done|complete[d]?|finished|closed|delivered|تم|مكتمل|منجز"),
+          ("good", r"green|on[ -]?(?:track|plan|schedule|time|target)|good|ok|healthy|ahead(?: of (?:plan|schedule))?|أخضر|على المسار|حسب الخطة"),
+          ("watch", r"amber|yellow|orange|at[ -]?risk|watch|caution|some risk|on[ -]?hold|paused|suspended|waiting|أصفر|معرض للخطر|معلق|موقوف مؤقتا"),
+          ("bad", r"red|off[ -]?(?:track|plan|schedule|target)|late|delayed|overdue|behind(?: (?:plan|schedule|target))?|blocked|critical|missed"
+                  r"|stopped|cancell?ed|failed|أحمر|متأخر(?: عن (?:الخطة|الجدول))?|متوقف|ملغى"),
+          ("open", r"grey|gray|not (?:yet )?started|planned|open|pending|to do|لم يبدأ(?: بعد)?|مخطط"))
 WORDS = {"done": ("Done", "مكتمل"), "good": ("On track", "على المسار"), "watch": ("At risk", "معرض للخطر"),
          "bad": ("Off track", "خارج المسار"), "open": ("Not started", "لم يبدأ")}
+_LIGHTS = {"\U0001f7e2": "green", "\U0001f7e1": "amber", "\U0001f7e0": "amber", "\U0001f534": "red", "\u26aa": "grey"}   # a coloured dot
+MARK_WORDS = 5         # words of the longest status set in a mark; a longer one is a line of the row
 _COLOUR = re.compile(r"(?i)^(?:green|amber|yellow|orange|red|gr[ea]y|ok|good|أخضر|أصفر|أحمر)$")
 
 
@@ -78,12 +81,17 @@ def label_of(lead: str) -> tuple[str, str]:
 
 
 def status_of(p: dict) -> tuple[str, str] | None:
-    """(kind, word) of a point's status, or None when it has none the reader would know."""
-    said = plain(p.get("status") or "")
+    """(kind, word) of a point's status; None when it has none. A status that is none of the known ones ("In progress",
+    "With the lawyers") is "own": it is shown in its own words, in a mark that takes no side."""
+    raw = p.get("status")
+    said = "" if raw is None or isinstance(raw, bool) else plain(raw)
+    said = _LIGHTS.get(said.replace("\ufe0f", ""), re.sub(r"^[^\w(]+", "", said)).strip()
+    if not said or re.fullmatch(r"(?i)n/?a|none|tbd|null", said):
+        return None
     for kind, pat in STATUS:
         if re.fullmatch(rf"(?i)\s*(?:{pat})\s*", said):
             return kind, WORDS[kind][is_rtl(plain(p.get("lead")))] if _COLOUR.match(said) else _cap(said)
-    return None
+    return "own", _cap(said)
 
 
 def _stem(w: str) -> str:
@@ -91,17 +99,45 @@ def _stem(w: str) -> str:
 
 
 def adds(proof: str, claim: str) -> str:
-    """What a proof says that the claim beside it does not: a proof in the claim's own words is cut to what follows them
-    ("at 9% against 4%"), and "" when nothing does."""
-    if not R.repeats(proof, claim, 0.99):
-        return proof
+    """What a proof says that the claim beside it does not: "Tea grew faster than coffee in spring, at 9% against 4%" under
+    "Tea grew faster than coffee in spring" is cut to its figures. Only words the claim says are ever cut: when anything
+    else stands among them ("fell from 9% to 4% in the north") the proof stays whole. "" when it adds nothing at all."""
     words = proof.split()
     known = {_stem(w) for w in claim.split()}
     last = max((i for i, w in enumerate(words) if _stem(w) in known), default=-1)
+    if not R.repeats(proof, claim, 0.99) or any(_stem(w) not in known and _stem(w) not in R._STOP for w in words[:last + 1] if _stem(w)):
+        return proof
     tail = " ".join(words[last + 1:]).strip(" ,;:-–")
-    if len(tail.split()) >= 2 and re.search(r"\d", tail):
-        return _cap(tail)
-    return "" if not (set(re.findall(r"\d[\d.,]*", proof)) - set(re.findall(r"\d[\d.,]*", claim))) else proof
+    if not tail:
+        return ""
+    return _cap(tail) if len(tail.split()) >= 2 and re.search(r"\d", tail) else proof
+
+
+# ------------------------------------------------------------------ the option the decision takes
+_TAKES = (r"(?:approve|choose|chose|select|adopt|take|pick|accept|back|support|endorse|confirm|fund|finance|sign|launch|start|begin|pursue"
+          r"|implement|recommend|prefer|(?:go|move|proceed|press|push) (?:ahead |forward )?with|go for|agree (?:to|on)|commit to|opt for|vote for|invest in)"
+          r"|الموافقة على|نوافق على|اعتماد|اختيار|تبني|قبول|تمويل|المضي في|البدء في")
+_AIM = r"(?:\s+(?:the|our|their|all of|full))*(?:\s+(?:[$€£]?\d[\d.,]*\s?(?:[kmb]n?|million|billion|thousand)?|[a-z]{3} ?\d[\d.,]*\s?[kmb]?)\s+(?:for|to|on|in))?(?:\s+the)?\s+"
+_NEVER = re.compile(r"(?i)\b(?:not|never|no|nor|neither|without|cannot|whether|if|unless|before|instead|rather|against|reject|refuse|decline|avoid|stop"
+                    r"|oppose|block|cancel|delay|postpone|veto|withdraw|reverse)\b|n['\u2019]t\b|رفض|عدم|استبعاد|إلغاء|تأجيل|بدلا|لا |هل ")
+
+
+def taken(ask: str, label: str, others=()) -> bool:
+    """Does the decision line take this option? Only when a verb that takes it stands right before its name, or the name is
+    all it says, and nothing in that part of the line turns it round: "reject option A", "choose any but option B", "decide
+    whether to fund option C" and "approve option A or B" recommend none of them."""
+    ask, name = re.sub(r"\s+", " ", ask).lower(), re.escape(label.lower())
+    more = "|".join(re.escape(o.split()[-1].lower()) for o in others if o.split())
+    for m in re.finditer(rf"\b(?:{_TAKES}){_AIM}{name}\b|\b(?:نوصي ب|التوصية ب){name}\b|(?:^|[:：]\s*){name}(?=\s*(?:$|[.,;]|(?:from|by|in|at|with|starting)\b))", ask):
+        clause = re.split(r"[.;:!?\u061f\u061b]|\b(?:but|then)\b", ask[:m.start()])[-1]
+        if not re.search(r"\b(?:not|never|no|nor|neither|cannot|whether|if|unless)\b|n['\u2019]t\b", clause):
+            clause = re.split(r"\band\b", clause)[-1]     # ("reject option A and choose option B")
+        after = ask[m.end():]
+        if _NEVER.search(clause) or re.match(r"\s*(?:only if|if|unless)\b", after) or \
+                more and re.match(rf"\s*(?:,|/|&|and\b|or\b|أو|و)\s*(?:\w+ )?(?:{more})\b", after):
+            continue
+        return True
+    return False
 
 
 def points(s: dict) -> list[dict]:
@@ -128,16 +164,19 @@ def points(s: dict) -> list[dict]:
                 NT.qa(s, "a proof left out: it repeats its claim: " + plain(t))
         if len(p.get("bullets") or []) > 3:
             NT.moved(s, [R._txt(b) for b in p["bullets"][3:]])
+        state = status_of(p)
+        if state and len(state[1].split()) > MARK_WORDS:   # a sentence about where it stands is no mark: it leads the proofs
+            proofs, state = [{"text": state[1], "prov": p.get("prov")}] + proofs, None
         chosen = _CHOSEN.search(plain(lead))
         bare = _CHOSEN.sub("", lead) if chosen else lead
         label, claim = label_of(bare)
-        out.append({"lead": bare, "proofs": proofs, "prov": p.get("prov"), "label": label, "claim": claim, "status": status_of(p),
+        out.append({"lead": bare, "proofs": proofs, "prov": p.get("prov"), "label": label, "claim": claim, "status": state,
                     "chosen": _cap(chosen.group(1)) if chosen else
                     ("موصى به" if is_rtl(plain(lead)) else "Recommended") if p.get("recommended") else "",
                     "ref": refs[k] if refs else ""})
-    if not any(p["chosen"] for p in out) and all(_OPTION.match(p["label"]) for p in out):      # the ask names the option
-        ask = plain(s.get("decision")).lower()
-        named = [p for p in out if re.search(rf"\b{re.escape(p['label'].lower())}\b", ask)]
+    if not any(p["chosen"] for p in out) and all(_OPTION.match(p["label"]) for p in out):      # the ask takes one of them
+        ask = plain(s.get("decision"))
+        named = [p for p in out if taken(ask, p["label"], [q["label"] for q in out if q is not p])]
         if len(named) == 1:
             named[0]["chosen"] = "موصى به" if is_rtl(ask) else "Recommended"
     return out
@@ -155,8 +194,9 @@ def kinds(s: dict, pts: list[dict], ask: str, mets: list) -> list[str]:
     if n < 2:
         return []
     many = max(len(p["proofs"]) for p in pts)
-    if sum(1 for p in pts if p["status"]) * 2 > n:
-        return ["status"]
+    states = sum(1 for p in pts if p["status"])
+    if states:                                             # a few of them: said in words after the claim (whole())
+        return ["status"] if states * 2 >= n else ["rows"]
     if n >= 3 and all(_DATE.match(x) for x in labels):
         return ["history"]
     if n <= 4 and (all(_OPTION.match(x) for x in labels) or sum(1 for p in pts if p["chosen"]) == 1):
@@ -334,11 +374,12 @@ def _row_type(pts, cols, h, claim_of, both=False):
     """(proof size, claim size) for rows of one height, or None. cols: the widths of the claim and of the proofs; both: the
     proofs stand under the claim in one column."""
     rh = h / len(pts)
+    air = 0.22 if len(pts) < 6 else 0.14 if len(pts) == 6 else 0.1
     for z, c in _pairs(20 if len(pts) <= 4 else 16):
         if not _whole([claim_of(p) for p in pts], c, cols[0]):
             continue
         need = [((_need([_claim_block(claim_of(p), c)], cols[0]), _need(_proof_blocks(p["proofs"], z), cols[1]))) for p in pts]
-        if max(sum(q) + 0.05 if both else max(q) for q in need) <= rh - 0.22:
+        if max(sum(q) + 0.05 if both else max(q) for q in need) <= rh - air:
             return z, c
     return None
 
@@ -352,22 +393,28 @@ def _status(ctx, s, sl, n, pts, box, ask) -> bool:
     dw = x + w - dx - (0.9 if refs else 0.0)
     pw = min(pw, 1.75)
     got = _row_type(pts, (cw, dw), h, lambda p: p["lead"])
-    if not got or max(R._need_w(p["status"][1], 14, True) for p in pts if p["status"]) > pw - 0.2:
+    if not got:
         return False
     z, c = got
     rh = h / len(pts)
-    look = {"done": (TC.BACKGROUND_2, TC.TEXT_1), "good": (TC.BACKGROUND_2, TC.TEXT_1), "open": (TC.BACKGROUND_1, TC.TEXT_1),
+    said = [p["status"][1] for p in pts if p["status"]]    # on one line, or a mark of two lines for all of them
+    mark = next(((sz, ph) for sz, ph in ((14, 0.4), (12, 0.4), (14, 0.6), (12, 0.6)) if ph <= rh - 0.1 and _whole(said, sz, pw - 0.15) and
+                 all(_need([{"text": t, "size": sz, "bold": True}], pw - 0.15) <= (0.3 if ph < 0.5 else 0.54) for t in said)), None)
+    if mark is None:
+        return False
+    sz, ph = mark
+    look = {"done": (TC.BACKGROUND_2, TC.TEXT_1), "good": (TC.BACKGROUND_2, TC.TEXT_1), "open": (TC.BACKGROUND_1, TC.TEXT_1), "own": (TC.BACKGROUND_1, TC.TEXT_1),
             "watch": (TC.ACCENT_1, TC.BACKGROUND_1), "bad": (TC.TEXT_2, TC.BACKGROUND_1)}
     for i, p in enumerate(pts, 1):
         ry = y + (i - 1) * rh
         R._write(R._box(sl, cx, ry + 0.06, cw, rh - 0.12, f"Claim{i}", MSO_ANCHOR.MIDDLE), [_claim_block(p["lead"], c, p["prov"])], ctx, n)
         if p["status"]:
             fill, ink = look[p["status"][0]]
-            pill = R._fill(sl, px, ry + rh / 2 - 0.2, pw, 0.4, fill, f"ov_Status{i}")
-            if p["status"][0] == "open":
+            pill = R._fill(sl, px, ry + (rh - ph) / 2, pw, ph, fill, f"ov_Status{i}")
+            if p["status"][0] in ("open", "own"):
                 pill.line.color.theme_color, pill.line.width = TC.ACCENT_6, R.Pt(1)
-            R._shape_text(pill, [{"text": p["status"][1], "size": 14, "bold": True, "numbers": False, "color": ink, "align": PP_ALIGN.CENTER}],
-                          ctx, n, (px + 0.05, ry + rh / 2 - 0.17, pw - 0.1, 0.34), MSO_ANCHOR.MIDDLE)
+            R._shape_text(pill, [{"text": p["status"][1], "size": sz, "bold": True, "numbers": False, "color": ink, "align": PP_ALIGN.CENTER}],
+                          ctx, n, (px + 0.05, ry + (rh - ph) / 2 + 0.03, pw - 0.1, ph - 0.06), MSO_ANCHOR.MIDDLE)
         if p["proofs"]:
             R._write(R._box(sl, dx, ry + 0.06, dw, rh - 0.12, f"Evidence{i}", MSO_ANCHOR.MIDDLE), _proof_blocks(p["proofs"], z), ctx, n)
         _ref(ctx, sl, n, p, i, x + w - 0.8, ry + 0.06, 0.8, rh - 0.12)
@@ -382,7 +429,16 @@ def _history(ctx, s, sl, n, pts, box, ask) -> bool:
     tx, _ = R.span24(6, 23)
     tw = x + w - tx - (0.9 if refs else 0.0)
     dw = R.span24(0, 4)[1]
-    got = _row_type(pts, (tw, tw), h, lambda p: p["claim"], both=True)
+    got, beside = _row_type(pts, (tw, tw), h, lambda p: p["claim"], both=True), None
+    if not got or got[0] < 14:                             # many dates: what stood under a claim stands beside it
+        ex = R.colx24(15)
+        beside = (ex, x + w - ex - (0.9 if refs else 0.0))
+        cw = R.span24(6, 14)[1] - 0.1
+        side = _row_type(pts, (cw, beside[1]), h, lambda p: p["claim"])
+        if side and (not got or side[0] > got[0]):
+            got, tw = side, cw
+        else:
+            beside = None
     if not got:
         return False
     z, c = got
@@ -402,6 +458,10 @@ def _history(ctx, s, sl, n, pts, box, ask) -> bool:
         dot = R._fill(sl, lx - 0.09, ry + rh / 2 - 0.09, 0.18, 0.18, TC.ACCENT_1, f"ov_HistoryDot{i}", MSO_SHAPE.OVAL)
         dot.line.color.theme_color, dot.line.width = TC.BACKGROUND_1, R.Pt(1.5)
         bl = _proof_blocks(p["proofs"], z)
+        if beside:
+            if bl:
+                R._write(R._box(sl, beside[0], ry + 0.06, beside[1], rh - 0.12, f"Evidence{i}", MSO_ANCHOR.MIDDLE), bl, ctx, n)
+            bl = []
         if bl:
             bl[0]["space_before"] = 3
         R._write(R._box(sl, tx, ry + 0.06, tw, rh - 0.12, f"Claim{i}", MSO_ANCHOR.MIDDLE), [_claim_block(p["claim"], c, p["prov"])] + bl, ctx, n)
@@ -519,6 +579,29 @@ def room(pts, h: float) -> bool:
     """Is there room for a strip of figures over these points at the smallest size of the rows?"""
     lw, dw = R.span24(1, 9)[1] - 0.24, R.span24(10, 23)[1]
     return sum(max(_need([_claim_block(whole(p), 15)], lw), _need(_proof_blocks(p["proofs"], 12), dw)) + 0.2 for p in pts) <= h - 1.35
+
+
+SIDE = 19              # the column of the grid the figures at the side start at
+
+
+def side(ctx, s, sl, n, mets, y, h) -> None:
+    """The figures down the right of a full page, one under the other between hairlines, each over its label: the points keep
+    the height, and give up width their short proofs do not use."""
+    x, w = R.span24(SIDE, 23)
+    k = len(mets)
+    vals = [R.MINUS.sub("\u2212", plain(m["value"])) for m in mets]
+    z = min(R._one_line_size(v, 32 if k < 4 else 28, w - 0.3, 16) for v in vals)
+    R._fill(sl, x, y, w, h, TC.BACKGROUND_2, "ov_MetricsPanel")
+    rh = h / k
+    for i, (m, v) in enumerate(zip(mets, vals), 1):
+        ry = y + (i - 1) * rh
+        ctx.track(n, v, m.get("prov") or s.get("title_prov"))
+        val = {"text": v, "size": z, "bold": True, "heading": True, "numbers": False, "color": TC.ACCENT_1, "line_spacing": 1.05}
+        lab = {"text": R._txt(m.get("label")), "size": next((q for q in (16, 14, 12) if _need([{"text": R._txt(m.get("label")), "size": q}], w - 0.3) <= rh - z * 1.2 / 72 - 0.25), 12),
+               "numbers": False, "prov": m.get("prov")}
+        R._write(R._box(sl, x + 0.2, ry + 0.06, w - 0.3, rh - 0.12, f"role_numeral_Metric{i}", MSO_ANCHOR.MIDDLE), [val, lab], ctx, n)
+        if i > 1:
+            R._rule(sl, x + 0.2, ry, w - 0.4, TC.ACCENT_5, 0.75, f"ov_MetricRule{i}")
 
 
 def whole(p: dict) -> str:
