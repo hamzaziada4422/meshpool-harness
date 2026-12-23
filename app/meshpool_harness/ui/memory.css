@@ -295,10 +295,6 @@
 .deckres010 .dr-det p,.deckres010 .dr-det ul{margin:4px 0 0}
 .deckres010 .dr-det ul{padding-left:20px}
 
-.pv-alts{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:48px;padding:8px 12px;border-top:1px solid var(--line-2);background:var(--surface);box-sizing:border-box}
-.pv-alts[hidden]{display:none}
-.pv-alts .pv-alt-l{font-size:var(--fs-xs);font-weight:500;color:var(--ink-3);margin-right:4px}
-
 /* ---------- the deck viewer: a deck's slides, large, one under the other, in the preview pane (deckview.js) ---------- */
 .pvp.dv-on .pv-stage{background:var(--fill)}
 .dv{flex:1;min-height:0;display:flex;container:dv/inline-size;--ar:1.7778;--z:1}
@@ -326,7 +322,7 @@
 .dv-fr:hover{border-color:var(--line-3)}.dv-s.on .dv-fr:hover{border-color:var(--pool)}
 .dv-retry{display:none;position:absolute;inset:0;width:100%;margin:0;border:0;background:var(--surface);color:var(--ink-3);font:inherit;font-size:var(--fs-s);cursor:pointer}
 .dv-fr.bad .dv-retry{display:block}
-.dv-fr.new::after{content:"Updated";position:absolute;top:8px;right:8px;padding:2px 8px;border-radius:10px;background:var(--pool);color:#fff;font-size:12px;line-height:16px;animation:dvnew 4s var(--ease) both}
+.dv-fr.new::after{content:attr(data-new);position:absolute;top:8px;right:8px;padding:2px 8px;border-radius:10px;background:var(--pool);color:#fff;font-size:12px;line-height:16px;animation:dvnew 4s var(--ease) both}
 .dv-fr.new,.dv-s.on .dv-fr.new{border-color:var(--pool);box-shadow:0 0 0 2px var(--pool)}
 .dv-jump{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);z-index:3;height:32px;padding:0 16px;border:0;border-radius:16px;background:var(--pool);color:#fff;font:inherit;font-size:var(--fs-s);font-weight:500;white-space:nowrap;box-shadow:var(--shadow);cursor:pointer;animation:mp-fade var(--t-menu) var(--ease) both}
 @keyframes dvnew{0%{opacity:0}5%,90%{opacity:1}100%{opacity:0}}
