@@ -827,7 +827,7 @@
  "again.message_to": "The message to {to} may have been sent already. Send it again?",
  "again.message": "The message may have been sent already. Send it again?",
  "again.app": "The step \"{what}\" in {app} may have gone through already. Do it again?",
- "again.command": "This command may have gone through already: {cmd}. Run it again?",
+ "again.command": "This command may already have sent or changed something outside this computer: {cmd}. Run it again?",
  "again.step": "The last step may have gone through already. Do it again?",
  "again.header": "Not sure",
  "again.no": "No, go on without it",

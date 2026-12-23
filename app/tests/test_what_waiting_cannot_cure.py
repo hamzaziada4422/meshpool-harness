@@ -59,7 +59,8 @@ def test_a_certificate_or_a_proxy_sign_in_ends_at_once_with_its_reason(agent, mo
     probe = "tls: " + raw if raw is CERT else raw
     err = fails(raw, probe)
     assert err["text"].startswith(first), err["text"]
-    assert err["again"] is True and err["resume"] is False and len(sent) == 1, (err, len(sent))
+    assert err["again"] is True and err["resume"] is False, err
+    assert len(sent) == (1 if raw is CERT else 4), len(sent)       # one 407 can be a hiccup: three short tries first
     assert not any(e.get("down") for e in said)                    # it did not wait for a service that is there
     assert not _resumes(err, monkeypatch) and not _resumes(err, monkeypatch, scheduled={"id": "t"})
 
@@ -102,7 +103,107 @@ def test_a_silent_model_ends_the_step_once(agent, monkeypatch):
     assert err["text"].startswith("The model is not answering: nothing came back for 6 min."), err["text"]
     assert "Couldn't reach" not in err["text"] and err["again"] is True and err["resume"] is False
     assert len(sent) == 3, len(sent)
-    assert not _resumes(err, monkeypatch) and not _resumes(err, monkeypatch, scheduled={"id": "t"})
+    assert not _resumes(err, monkeypatch) and err["silent"] is True
+
+
+HANDSHAKE = ["[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1010)",
+             "[SSL: SSLV3_ALERT_BAD_RECORD_MAC] sslv3 alert bad record mac (_ssl.c:2590)", "_ssl.c:989: The handshake operation timed out",
+             "[SSL] record layer failure (_ssl.c:1010)"]
+
+
+@pytest.mark.parametrize("why", HANDSHAKE)
+def test_a_line_that_drops_in_the_handshake_is_a_lost_line(agent, monkeypatch, why):
+    a, fails, sent, said = agent
+    monkeypatch.setenv("MH_RECOVER_INTERACTIVE_MIN", "0.01")
+    raw = f"HTTP 0: connection problem (<urlopen error {why}>)"
+    err = fails(raw, raw)
+    assert "certificate" not in err["text"] and err.get("resume") is not False, err
+    assert _resumes(err, monkeypatch) and _resumes(err, monkeypatch, scheduled={"id": "t"})
+
+
+@pytest.mark.parametrize("why", ["certificate verify failed: certificate has expired (_ssl.c:1000)", "Hostname mismatch, certificate is not valid for 'x'",
+                                 "certificate verify failed: unable to get local issuer certificate"])
+def test_a_certificate_that_fails_its_check_is_a_certificate(why):
+    from meshpool_harness.core import nocure as NC
+    assert NC.cause(f"HTTP 0: connection problem (<urlopen error {why}>)") == "cert"
+
+
+def _works_after(agent, raws, jump=None):
+    a, _, sent, said = agent
+
+    def post(base, key, body, stream):
+        sent.append(1)
+        if len(sent) <= len(raws):
+            if jump:
+                jump()
+            raise RuntimeError(raws[len(sent) - 1])
+        return {"choices": [{"message": {"role": "assistant", "content": "Here it is."}, "finish_reason": "stop"}], "usage": {}}, False
+    a._post, a._probe = post, lambda *x: "ok"
+    return a.send("write")
+
+
+@pytest.mark.parametrize("raw", [TUNNEL, PLAIN_407])
+@pytest.mark.parametrize("times", [1, 3])
+def test_a_proxy_that_hiccups_does_not_end_the_work(agent, raw, times):
+    assert _works_after(agent, [raw] * times) == "Here it is."
+
+
+def test_a_night_asleep_is_not_silence(agent, monkeypatch):
+    now, real = [0.0], time.time
+    monkeypatch.setattr("meshpool_harness.agent.core.time.time", lambda: real() + now[0])
+    quiet = "HTTP 0: connection problem (The read operation timed out)"
+    assert _works_after(agent, [quiet], jump=lambda: now.__setitem__(0, now[0] + 8 * 3600)) == "Here it is."
+
+
+SILENT = {"type": "error", "text": "The model is not answering: nothing came back for 6 min.", "again": True, "resume": False, "silent": True}
+
+
+def test_a_scheduled_run_tries_twice_more_after_a_silent_model_then_ends(monkeypatch):
+    from meshpool_harness.core import nocure as NC
+    assert NC.SILENT_WAITS_S == (300.0, 900.0)
+    s = _session()
+    s.scheduled, s.auto_resume, waited = {"id": "t"}, True, []
+    s._pause = lambda wait, then, keep=None: waited.append(wait) or (then, [])
+
+    def turn(*evs):
+        n = len(s.events)
+        s.events += [{"type": "user", "text": "go"}, *evs, {"type": "turn_end"}]
+        return s._resume_next(n)
+    assert [turn(SILENT) for _ in range(3)] == [(A.RESUME_NEXT, []), (A.RESUME_NEXT, []), None] and waited == [300.0, 900.0]
+    assert turn(SILENT) and not turn({"type": "assistant", "text": "done"}) and turn(SILENT)      # a good turn: a new count
+    assert waited[-2:] == [300.0, 300.0]
+
+
+def test_a_scheduled_task_stays_claimed_during_the_long_wait(monkeypatch):
+    from meshpool_harness import assistant as AS
+    s, beats = _session(), []
+    monkeypatch.setattr(AS, "renew", lambda *x: beats.append(x))
+    s._lease, s._lease_beat = ("task", "token"), 0
+    s._pause(0.6, "go")
+    time.sleep(0.2)
+    assert beats == [("task", "token")]
+
+
+def test_a_goal_tries_twice_more_then_pauses_with_the_reason(monkeypatch):
+    from meshpool_harness.agent import goal as GL
+    s = _session()
+    s.id, s.agent.budget_stopped, waited = "g", False, []
+    st = {"goal": "g", "status": "working", "turns": 1, "budgets": {}, "rubric": [], "findings": {}}
+    s.gs, s.goal, s._goal_turn, s._goal_idle, s._goal_net = st, "g", True, 0, 0
+    monkeypatch.setattr(s, "_goal_ensure", lambda: st)
+    monkeypatch.setattr(GL, "disk_changed", lambda *x: False)
+    for name in ("_goal_save", "_goal_ping"):
+        monkeypatch.setattr(s, name, lambda: None)
+    monkeypatch.setattr(s, "_goal_hold", lambda on: None)
+    monkeypatch.setattr(s, "_goal_spent", lambda: 0)
+    s._pause = lambda wait, then, keep=None: waited.append(wait) or (then, [])
+
+    def turn():
+        n = len(s.events)
+        s.events += [{"type": "user", "text": "go"}, SILENT, {"type": "turn_end"}]
+        return s._goal_next(n)
+    assert [turn() for _ in range(3)] == [(A.GOAL_NEXT, []), (A.GOAL_NEXT, []), None] and waited == [300.0, 900.0]
+    assert st["status"] == "paused" and st["reason"] == "the model is not answering", st
 
 
 def test_an_error_after_the_answer_does_not_take_the_answer_away(agent):
@@ -112,7 +213,7 @@ def test_an_error_after_the_answer_does_not_take_the_answer_away(agent):
     assert a.send("write") == "Half of it"
 
 
-def test_a_goal_pauses_too_and_does_not_pick_itself_up(agent):
+def test_an_error_nobody_can_wait_out_is_no_outage_for_a_goal():
     out = A._turn_outcome([{"type": "user", "text": "go"}, {"type": "error", "resume": False, "text": "Couldn't reach the model"}])
     assert out["error"] and out["net"] is False
 

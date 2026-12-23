@@ -47,8 +47,16 @@ _REFUSAL_WORD = re.compile(r"not supported|unsupported|unknown|unrecognized|not 
 _NOUN = r"(?:parameters?|arguments?|fields?|propert(?:y|ies)|keys?|names?)"
 
 
+# the certificate was checked and refused. A line that drops in the handshake (UNEXPECTED_EOF, BAD_RECORD_MAC, a
+# handshake that timed out) is a lost line like any other: it is waited for
+_CERT = re.compile(r"CERTIFICATE_VERIFY_FAILED|certificate verify failed|self[- ]signed certificate|certificate has expired|"
+                   r"hostname mismatch|unable to get (?:local )?issuer|HTTPS certificate of .* could not be verified|"
+                   r"certificate is not trusted", re.I)
+
+
 def is_tls_error(msg: str) -> bool:
-    return bool(_TLS.search(msg or ""))
+    """A certificate that failed its check: trying again cannot help."""
+    return bool(_CERT.search(msg or ""))
 
 
 def _json_part(msg: str):

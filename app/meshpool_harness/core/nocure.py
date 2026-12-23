@@ -1,11 +1,15 @@
 """What waiting cannot cure: a model that went silent, a certificate that is not trusted, a proxy that wants a sign-in.
 
-The service (or the proxy) was reached, so such a call ends its turn once, with its real reason, and no chat, goal or
-scheduled run starts it again by itself (the error event says "resume": False). Resuming by itself is for a service that
+The service (or the proxy) was reached, so such a call ends its turn, with its real reason, and no chat starts it again
+by itself (the error event says "resume": False). A goal and a scheduled run have nobody there: after a silent model they try
+again SILENT_WAITS_S later, and then end too. Resuming by itself is for a service that
 could not be reached. It read "Couldn't reach the model" for all of them, and the paid work was started up to 20 times."""
 from __future__ import annotations
 
 import re
+
+SILENT_WAITS_S = (300.0, 900.0)      # a goal or a scheduled run after a silent model: two more tries, no more
+PROXY_WAITS_S = (1.0, 2.0, 4.0)      # one 407 can be a proxy that hiccups: short tries before it counts
 
 _PROXY = re.compile(r"HTTP 407\b|tunnel connection failed: 407|407 proxy authentication required", re.I)
 

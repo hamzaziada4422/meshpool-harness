@@ -56,20 +56,13 @@ class Attempt:
         return bool(self.done or self.added or self.running)
 
     def unsure(self, session) -> list:
-        """The running calls that may have gone through, as [(name, args)]: no result came, and they may have left the
-        computer."""
+        """An outside agent's running steps that may have left the computer. meshpool's own agent has them in its history
+        (agent/outside.unsure), which also holds after Stop and after a crash."""
         from meshpool_harness.agent import outside as OUT
-        agent = getattr(session, "agent", None)
-        results = {str(m.get("tool_call_id")): str(m.get("content") or "") for m in getattr(agent, "messages", None) or []
-                   if isinstance(m, dict) and m.get("role") == "tool"}
-        out = []
-        for cid, (name, args, is_mcp) in self.running.items():
-            said = results.get(cid)
-            if said is not None and not said.startswith(OUT.STOPPED[:40]) and "[stopped by the user]" not in said:
-                continue                               # it came to its end while the turn was stopping
-            if OUT.leaves(name, args, session.workdir, getattr(session, "mcp", None), is_mcp):
-                out.append((name, args))
-        return out
+        if getattr(getattr(session, "agent", None), "_begun", None) is not None:
+            return []
+        return [(n, a) for n, a, is_mcp in self.running.values()
+                if OUT.leaves(n, a, session.workdir, getattr(session, "mcp", None), is_mcp)]
 
 
 def question(name: str, args: dict, root=None) -> str:
@@ -94,43 +87,37 @@ def question(name: str, args: dict, root=None) -> str:
     return _words("again.command", cmd=cmd[:120] + ("..." if len(cmd) > 120 else "")) if cmd else _words("again.step")
 
 
-def ask(session, unsure: list) -> str:
-    """Put the steps nobody is sure of to the person and wait. Returns the line for the model. No answer, or Stop, is a no:
-    nothing leaves the computer twice by itself."""
+def ask(session, unsure: list) -> tuple[str, str]:
+    """Put the steps nobody is sure of to the person and wait: (what they wrote themselves, the line for the model). No
+    answer, or Stop, is a no: nothing leaves the computer twice by itself."""
     agent = session.agent
+    names = ", ".join(n for n, _ in unsure)
+    if getattr(agent, "_ask", None) is None or not hasattr(agent, "reply") or session._unattended():
+        return "", (f"[meshpool] The last {names} call was stopped while it ran and may have gone through already. Do not do it "
+                    "again: say so, and ask the user first.")
+    from meshpool_harness.agent import ask as ASK
     yes, no = _words("again.yes"), _words("again.no")
     qs = [{"question": question(n, a, session.workdir), "header": _words("again.header") if len(unsure) == 1 else f"{i}", "multi": False,
            "options": [{"label": no, "description": "", "recommended": True}, {"label": yes, "description": "", "recommended": False}]}
           for i, (n, a) in enumerate(unsure[:4], 1)]
-    names = [n for n, _ in unsure]
-    raw, source = None, "headless"
-    if getattr(agent, "_ask", None) is not None and hasattr(agent, "reply"):
-        from meshpool_harness.agent import ask as ASK
-        p = {"id": "q-" + uuid.uuid4().hex[:10], "questions": qs, "ev": threading.Event(), "answers": None}
-        agent._question, end = p, time.time() + ASK.timeout_s()
-        session.emit({"type": "question", "id": p["id"], "questions": qs, "timeout_s": int(ASK.timeout_s())})
-        while not p["ev"].wait(0.2) and time.time() < end and not session._stop_req:
-            pass
-        agent._question = None
-        source = "user" if p["ev"].is_set() else "stopped" if session._stop_req else "timeout"
-        raw = p["answers"] if p["ev"].is_set() else None
-        answers = ASK.coerce(qs, raw) if not isinstance(raw, str) else ASK.recommended(qs)
-        shown = f'"{raw.strip()[:2000]}"' if isinstance(raw, str) else ASK.summary(qs, answers)
-        session.emit({"type": "question_done", "id": p["id"], "source": source, "answers": answers, "text": shown})
-        if isinstance(raw, str):
-            return (f"[meshpool] The last {', '.join(names)} call may have gone through already. Asked whether to do it again, the "
-                    f'user said: "{raw.strip()[:2000]}". Do not do it again unless that says so.')
-        lines = []
-        for (name, _), a in zip(unsure, answers):
-            if a.get("other"):
-                lines.append(f'{name}: the user said: "{a["other"]}". Do not do it again unless that says so.')
-            elif yes in a["selected"]:
-                lines.append(f"{name}: the user said to do it again. Do it once more, now.")
-            else:
-                lines.append(f"{name}: it may have gone through already. Do not do it again; go on with the rest.")
-        return "[meshpool] A step was stopped while it ran.\n" + "\n".join(lines)
-    return (f"[meshpool] The last {', '.join(names)} call was stopped while it ran and may have gone through already. Do not do it "
-            "again: say so, and ask the user first.")
+    p = {"id": "q-" + uuid.uuid4().hex[:10], "questions": qs, "ev": threading.Event(), "answers": None}
+    agent._question, end = p, time.time() + ASK.timeout_s()
+    session.emit({"type": "question", "id": p["id"], "questions": qs, "timeout_s": int(ASK.timeout_s())})
+    while not p["ev"].wait(0.2) and time.time() < end and not session._stop_req:
+        pass
+    agent._question = None
+    raw = p["answers"] if p["ev"].is_set() else None
+    source = "user" if p["ev"].is_set() else "stopped" if session._stop_req else "timeout"
+    answers = ASK.recommended(qs) if isinstance(raw, str) else ASK.coerce(qs, raw)
+    typed = raw.strip() if isinstance(raw, str) else "\n".join(a["other"] for a in answers if a.get("other"))
+    session.emit({"type": "question_done", "id": p["id"], "source": source, "answers": answers,
+                  "text": f'"{typed[:2000]}"' if isinstance(raw, str) else ASK.summary(qs, answers)})
+    lines = [f"{name}: " + ("the user said to do it again. Do it once more, now." if yes in a["selected"] else
+                            "do it again only if the user's message above says so." if typed else
+                            "it may have gone through already. Do not do it again; go on with the rest.")
+             for (name, _), a in zip(unsure, answers + [{"selected": []}] * len(unsure))]
+    return typed, ("[meshpool] A step was stopped while it ran and may have gone through already." + (
+        " The user was asked whether to do it again; the message above is their answer." if typed else "") + "\n" + "\n".join(lines))
 
 
 def go_on(session, was: Attempt) -> None:
@@ -145,7 +132,35 @@ def go_on(session, was: Attempt) -> None:
     session._start_turn(RESUME_NEXT, None, token, cont=True)
 
 
-def note(session) -> str:
-    """For the model, with the message that goes on: "" when nothing is unsure. Asks the person first."""
-    unsure = session.__dict__.pop("_unsure_steps", None)
-    return "\n\n\u200b" + ask(session, unsure) if unsure else ""
+def settle(session, text: str, token: int) -> tuple[str, str]:
+    """Before a turn that goes on with earlier work (Try again, Continue, "go on"): the person is asked about each step
+    nobody is sure of. Returns (the message, the hidden line for the model). What they type instead of picking an answer is
+    their message: it stands in the chat and is sent again by a later Try again, so it is never lost."""
+    from meshpool_harness.agent import outside as OUT
+    from meshpool_harness.ui.agent_api import _TYPED_RESUME, GOAL_NEXT, RESUME_NEXT
+    steps = session.__dict__.pop("_unsure_steps", None) or []
+    if text not in (RESUME_NEXT, GOAL_NEXT) and not _TYPED_RESUME.fullmatch(text.strip()):
+        return text, ""
+    agent = getattr(session, "agent", None)
+    if getattr(agent, "_begun", None) is not None and OUT.unsure(agent.messages, session.workdir):
+        session._wait_mcp(token)                       # the connectors say which of their tools only look
+        steps = OUT.unsure(agent.messages, session.workdir, getattr(session, "mcp", None))
+    if not steps:
+        return text, ""
+    typed, note = ask(session, steps)
+    return typed or text, "\n\n\u200b" + note
+
+
+SILENT_TRIES = 2
+
+
+def after_silence(session, n: int, then: str, keep=lambda: True):
+    """A goal or a scheduled run whose model went silent for the n-th time running: wait, then go on; (message, images) for
+    the next turn, or None when it ends here. The error already says why."""
+    from meshpool_harness.core import nocure as NC
+    if n > min(SILENT_TRIES, len(NC.SILENT_WAITS_S)):
+        return None
+    wait = NC.SILENT_WAITS_S[n - 1]
+    session.emit({"type": "status", "text": f"The model is not answering. Trying again in {max(1, round(wait / 60))} min "
+                                            f"({n} of {SILENT_TRIES}). Press Stop to end."})
+    return session._pause(wait, then, keep)

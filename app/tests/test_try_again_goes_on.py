@@ -169,6 +169,95 @@ def test_a_mail_that_may_have_gone_out_is_asked_about_first(chat, monkeypatch, m
     assert ("said to do it again" if again else "Do not do it again") in told, told
 
 
+def _hangs_in_the_mail(chat, monkeypatch, mailbox, mode="auto", later=lambda n, ms: {"role": "assistant", "content": "All right."}):
+    """A chat whose first step, a mail, is out and never answers."""
+    MB.DELAY[0] = 60.0
+    A, s, seen = _open(chat, monkeypatch, lambda n, ms: _call(SEND, {"to": "Ann"}) if n == 0 else later(n, ms), mode, mailbox)
+    s.send("Send the invoice to Ann")
+    assert _until(lambda: len(MB.SENT) == 1, 30)
+    MB.DELAY[0] = 0.0
+    return A, s, seen
+
+
+def _question(s, n=1):
+    assert _until(lambda: sum(e.get("type") == "question" for e in list(s.events)) == n, 20), [(e.get("type"), e.get("text")) for e in s.events[-8:]]
+    return [e for e in s.events if e.get("type") == "question"][-1]
+
+
+@pytest.mark.parametrize("mode", ["ask", "auto", "bypass"])
+@pytest.mark.parametrize("how", ["try again", "continue", "go on"])
+def test_after_stop_the_question_comes_before_the_work_goes_on(chat, monkeypatch, mailbox, mode, how):
+    A, s, seen = _hangs_in_the_mail(chat, monkeypatch, mailbox, mode)
+    s.stop()
+    _idle(s)
+    A.session_action(s.id, "retry", {}) if how == "try again" else s.send(A.RESUME_NEXT if how == "continue" else how)
+    q = _question(s)
+    assert q["questions"][0]["question"].startswith("The mail to Ann may have been sent already.") and len(seen) == 1
+    s.reply(q["id"], [{"selected": [q["questions"][0]["options"][0]["label"]], "other": ""}])
+    assert _until(lambda: len(seen) == 2, 20)
+    _idle(s)
+    assert len(MB.SENT) == 1 and "Do not do it again" in str(seen[1][-1]["content"])
+
+
+def test_after_a_crash_the_question_comes_too(tmp_path):
+    from meshpool_harness.agent import outside as OUT
+    call = _call(SEND, {"to": "Ann"})
+    lost = {"role": "tool", "tool_call_id": call["tool_calls"][0]["id"], "content": core.RESUMED_UNKNOWN}
+    ms = [{"role": "user", "content": "Send it"}, call, lost]
+    assert OUT.unsure(ms, tmp_path) == [(SEND, {"to": "Ann"})]
+    assert OUT.unsure([*ms, {"role": "user", "content": "[meshpool] a note"}], tmp_path)       # not the person's words
+    assert OUT.unsure([*ms, {"role": "user", "content": "Continue"}], tmp_path) == []            # asked and answered before
+    look = _call("mcp__mailbox__list_mail", {})
+    assert OUT.unsure([ms[0], look, {**lost, "tool_call_id": look["tool_calls"][0]["id"]}], tmp_path) == []
+
+
+def test_another_message_after_stop_gets_no_question(chat, monkeypatch, mailbox):
+    A, s, seen = _hangs_in_the_mail(chat, monkeypatch, mailbox)
+    s.stop()
+    _idle(s)
+    s.send("what is 2+2")
+    _idle(s)
+    assert not any(e.get("type") == "question" for e in s.events) and len(seen) == 2
+
+
+def test_try_again_while_the_question_is_open_leaves_it_open(chat, monkeypatch, mailbox):
+    A, s, seen = _hangs_in_the_mail(chat, monkeypatch, mailbox)
+    A.session_action(s.id, "retry", {})
+    q = _question(s)
+    assert A.session_action(s.id, "retry", {})["sent"] == {"retrying": False, "question": q["id"]}
+    time.sleep(1)
+    assert s.agent.pending_question()["id"] == q["id"] and s.state == "waiting" and len(seen) == 1
+    assert not any(e.get("type") == "question_done" for e in s.events)
+    s.stop()
+
+
+@pytest.mark.parametrize("where", ["message box", "card"])
+def test_what_is_typed_at_the_question_is_a_message_and_stays(chat, monkeypatch, mailbox, where):
+    A, s, seen = _hangs_in_the_mail(chat, monkeypatch, mailbox, later=lambda n, ms: None if n == 1 else {"role": "assistant", "content": "Done."})
+    A.session_action(s.id, "retry", {})
+    q = _question(s)
+    said = "no, and also write to Bob please"
+    s.send(said) if where == "message box" else s.reply(q["id"], [{"selected": [], "other": said}])
+    assert _until(lambda: len(seen) == 2, 20)
+    assert said in _users(s) and said in _said(seen[1][-1]) and A.RESUME_NEXT not in _users(s), _users(s)
+    A.session_action(s.id, "retry", {})                 # this reply hangs too
+    assert _until(lambda: len(seen) == 3, 20)
+    _idle(s)
+    assert said in _said(seen[2]) and said in _users(s) and len(MB.SENT) == 1
+
+
+def test_stop_at_the_question_shows_no_words_the_person_never_wrote(chat, monkeypatch, mailbox):
+    A, s, seen = _hangs_in_the_mail(chat, monkeypatch, mailbox)
+    A.session_action(s.id, "retry", {})
+    _question(s)
+    s.stop()
+    _idle(s)
+    assert _users(s) == ["Send the invoice to Ann"] and len(seen) == 1
+    A.session_action(s.id, "retry", {})                 # and it is asked again
+    _question(s, 2)
+    s.stop()
+
+
 def test_a_look_that_was_still_running_goes_on_without_a_question(chat, monkeypatch, mailbox):
     MB.DELAY[0] = 60.0
 
@@ -206,20 +295,33 @@ def test_after_stop_the_history_does_not_say_that_a_started_mail_was_not_sent(ch
     assert _until(lambda: len(MB.SENT) == 1, 30)
     s.stop()
     _idle(s)
-    s.send("go on")
+    s.send("what happened?")
     _idle(s)
     result = next(m for m in seen[-1] if m["role"] == "tool")["content"]
     assert "may or may not have gone through" in result and "Not run" not in result, result
 
 
-@pytest.mark.parametrize("cmd,left", [
-    ("ls -la", False), ("python3 build.py", False), ("cat notes.txt > copy.txt", False), ("zip -q a.zip notes.txt", False),
-    ("git commit -m 'send the mail via curl'", False), ("git fetch", False), ("pip install pandas", False),
-    ("curl -s https://example.com/data.csv -o data.csv", False),
-    ("curl -X POST https://example.com -d '{}'", True), ("git push", True), ("sendmail ann@example.com < m.txt", True),
-    ("python3 send.py", True), ("python3 gone.py", True), ("scp a.txt host:", True), ("aws s3 cp a.txt s3://b", True)])
+LOOKS = ["ls -la", "python3 build.py", "cat notes.txt > copy.txt", "zip -q a.zip notes.txt", "git commit -m 'send the mail via curl'",
+         "git fetch", "pip install pandas", "curl -s https://example.com/data.csv -o data.csv", "cargo build", "cargo test", "go build ./...",
+         "go test ./...", "gradle build", "./gradlew test", "mvn package", "mvn test", "dotnet build", "dotnet test", "docker build -t x .",
+         "npx tsc --noEmit", "uv sync", "gh pr view 3", "gh pr list", "aws s3 ls", "kubectl get pods", "curl -X POST http://localhost:3000/api -d '{}'",
+         "python -m pytest build.py", "npm run build", "make", "echo 'git push'"]
+LEAVES = ["curl -X POST https://example.com -d '{}'", "git push", "sendmail ann@example.com < m.txt", "python3 send.py", "python3 gone.py",
+          "scp a.txt host:", "aws s3 cp a.txt s3://b", "git -C sub push", "git -c user.name=x push", "/usr/bin/curl -X POST https://x.com",
+          "twine upload dist/*", "python -m twine upload dist/*", "npm run deploy", "make deploy", "wrangler deploy", "npx wrangler deploy",
+          "fly deploy", "supabase db push", "supabase functions deploy", "glab mr create", "cd sub && git push", "bash -c 'git push'",
+          "python3 - <<'X'\nimport requests\nrequests.post('https://x')\nX"]
+
+
+@pytest.mark.parametrize("cmd,left", [(c, False) for c in LOOKS] + [(c, True) for c in LEAVES])
 def test_which_commands_may_have_left_the_computer(tmp_path, cmd, left):
     from meshpool_harness.agent import outside as OUT
     (tmp_path / "build.py").write_text("print(1)\n")
     (tmp_path / "send.py").write_text("import smtplib\nsmtplib.SMTP('x').sendmail('a', 'b', 'c')\n")
     assert OUT.command_leaves(cmd, tmp_path) is left
+
+
+def test_a_command_is_said_to_maybe_have_sent_something():
+    from meshpool_harness.ui import carry_on as CARRY
+    said = CARRY.question("bash", {"command": "python3 gone.py"})
+    assert said == "This command may already have sent or changed something outside this computer: python3 gone.py. Run it again?"

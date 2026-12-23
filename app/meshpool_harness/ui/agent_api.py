@@ -150,7 +150,7 @@ def _turn_outcome(evs: list) -> dict:
             acted = True
         if t == "assistant":
             reply = e.get("text") or ""
-    return {"error": err, "interrupted": any(e.get("type") == "interrupted" for e in evs),
+    return {"error": err, "silent": bool(err and err.get("silent")), "interrupted": any(e.get("type") == "interrupted" for e in evs),
             # "resume": False: the service was reached, and only a person can go on (core/nocure.py)
             "net": bool(err and err.get("resume") is not False and _NET_RE.search(err.get("text") or "")), "acted": acted, "reply": reply}
 # A turn cut off by a rate limit or an outage (no goal set) in an unattended run (a scheduled task): the chat waits,
@@ -1279,14 +1279,7 @@ class Session:
             elif self._open_thoughts and t == "turn_end":
                 self._open_thoughts = []             # no saved copy came (a stop, or a harness that sends none): kept
             self.changed.notify_all()
-        lease = getattr(self, "_lease", None)
-        if lease and time.time() - getattr(self, "_lease_beat", 0) > 60:      # a working run keeps its task claimed
-            self._lease_beat = time.time()
-
-            def beat(tid=lease[0], tok=lease[1]):
-                from meshpool_harness import assistant as AS
-                AS.renew(tid, tok)
-            threading.Thread(target=beat, daemon=True).start()
+        self._keep_lease()
         if ev.get("type") == "user" and not ev.get("steer"):
             try:
                 from meshpool_harness.core import deliver as _DL
@@ -1312,6 +1305,17 @@ class Session:
                 self.emit(after)
         if offer:                                    # the reply offered a folder: the app shows the button under it
             self.emit({"type": "offer", "action": "add_folder", "label": "Add a folder"})
+
+    def _keep_lease(self) -> None:
+        """A run that works, or waits to go on, keeps its scheduled task claimed: another process must not start it too."""
+        lease = getattr(self, "_lease", None)
+        if lease and time.time() - getattr(self, "_lease_beat", 0) > 60:
+            self._lease_beat = time.time()
+
+            def beat(tid=lease[0], tok=lease[1]):
+                from meshpool_harness import assistant as AS
+                AS.renew(tid, tok)
+            threading.Thread(target=beat, daemon=True).start()
 
     def _pre_user(self, text: str, images: list) -> None:
         """Show the user's own message, with its attachment names, before the slow reading of the images starts. The
@@ -2774,12 +2778,16 @@ class Session:
         def stopped_before_start():                  # Stop pressed before the agent started: never start it
             if not self._stop_req:
                 return False
+            if text in (RESUME_NEXT, GOAL_NEXT):         # meshpool's own words to go on: the person never wrote them
+                self.emit({"type": "interrupted", "text": "Stopped. Send a message to continue."})
+                return True
             self.emit({"type": "user", "text": text.split("\u200b")[0].strip(), "images": []})
             self.emit({"type": "interrupted", "text": "Stopped before it started. Your message is kept "
                                                       "above; send it again to run it."})
             return True
 
         def go():
+            nonlocal text
             synthetic, cp_begun, nxt = False, False, None
             try:
                 try:
@@ -2792,6 +2800,7 @@ class Session:
                     self.emit({"type": "error", "text": bad})
                     synthetic = True
                     return
+                text, asked = CARRY.settle(self, text, token)     # a step nobody is sure of: the person is asked first
                 caps = self._capability_turn(text)
                 self._read_ahead(text)
                 self._wait_mcp(token)
@@ -2818,7 +2827,7 @@ class Session:
                         self.emit({"type": "status", "text": f"Could not record a checkpoint: {e}"})
                 if images:                              # reading a scan takes seconds: the message shows first (qa1-001)
                     self._pre_user(text, images)
-                body = self._body(text, images) + CARRY.note(self)     # Try again: a step nobody is sure of is asked about first
+                body = self._body(text, images) + asked
                 body += self._deck_followup(text)       # phase 2: "fix the funnel" on a built deck: revise_slides
                 codex_office = self._codex_office(text)   # Codex's own request: no Meshpool office notes on it
                 from meshpool_harness import dcf_agent as DCFA
@@ -3935,7 +3944,7 @@ class Session:
                 needs = tail[-400:]
         blocker = rest if word == GL.BLOCKED else ((out["error"] or {}).get("text") or "") if err == "other" else ""
         pending = str(getattr(getattr(self, "agent", None), "cap_pending", "") or "")
-        return {"interrupted": out["interrupted"], "error": err, "acted": out["acted"],
+        return {"interrupted": out["interrupted"], "silent": out["silent"], "error": err, "acted": out["acted"],
                 "ready": word == GL.READY and not err and not out["interrupted"], "needs": needs, "blocker": blocker,
                 "loop": loop, "changed": self._goal_files_changed(out["acted"]), "word": word,
                 "approval_pending": pending}
@@ -3998,6 +4007,18 @@ class Session:
                                                  f"{wait:.0f} s (try {n}). Press Stop or clear the goal to end it."})
             return self._pause(wait, GOAL_NEXT, lambda: bool(self.goal) and self.gs is st
                                and st.get("status") == "working")
+        if out["silent"] and not out["interrupted"] and not GL.exhausted(st) and not st.get("tampered"):
+            st["silent_n"] = int(st.get("silent_n") or 0) + 1      # kept with the goal: a restart does not start the count again
+            self._goal_save()
+            again = CARRY.after_silence(self, st["silent_n"], GOAL_NEXT, lambda: bool(self.goal) and self.gs is st
+                                        and st.get("status") == "working")
+            if again or st["silent_n"] <= CARRY.SILENT_TRIES or st.get("status") != "working":
+                return again
+            st.pop("silent_n", None)                 # Resume starts a new count; quiet turns are not "stuck"
+            st["idle"] = 0
+            return self._goal_apply({"action": "paused", "reason": "the model is not answering", "question": "", "findings": {}}, None)
+        elif not out["silent"]:
+            st.pop("silent_n", None)
         if not out["error"]:
             self._goal_net = 0
         check = None
@@ -4137,6 +4158,7 @@ class Session:
         when the wait runs out, or what the user wrote meanwhile; None when Stop is pressed or keep() turns false."""
         end = time.time() + wait
         while time.time() < end:
+            self._keep_lease()                       # a long wait (15 min after a silent model) outlives the claim
             if not keep() or getattr(self, "_stop_req", False) or getattr(self.agent, "_stop", False):
                 return None
             if hasattr(self.agent, "has_steers") and self.agent.has_steers():
@@ -4158,8 +4180,14 @@ class Session:
             evs = self.events[ev0:]
         out = _turn_outcome(evs)
         if out["interrupted"]:
-            self._resume_n = 0
+            self._resume_n = self._silent_n = 0
             return None
+        if out["silent"] and self._unattended():     # nobody is there to press Try again: twice more, then it ends
+            self._silent_n = getattr(self, "_silent_n", 0) + 1
+            again = CARRY.after_silence(self, self._silent_n, RESUME_NEXT)
+            self._silent_n = self._silent_n if again else 0
+            return again
+        self._silent_n = 0
         if not out["net"]:
             self._resume_n = 0                       # a good turn (or another kind of error): start the count again
             return None
@@ -4361,6 +4389,9 @@ class Session:
         A turn that is still running is waited for in the background: the request returns at once ({"retrying":
         True}) and the new attempt streams in like any turn; a failure shows as an error line in the chat. Otherwise
         returns what send returns."""
+        q = self.agent.pending_question() if hasattr(self.agent, "pending_question") else None
+        if q:                                          # it waits for the person's answer, not for the model
+            return {"retrying": False, "question": q["id"]}
         with self.lock:
             pos = next((i for i in range(len(self.events) - 1, -1, -1) if self.events[i].get("type") == "user"
                         and not self.events[i].get("steer") and str(self.events[i].get("text") or "").strip()), None)
