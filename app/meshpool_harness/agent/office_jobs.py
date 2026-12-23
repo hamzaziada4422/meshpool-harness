@@ -944,10 +944,10 @@ def _why_not_saved(e: OSError) -> str:
     import errno
     if e.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", -1)):
         return "the disk is full"
+    if getattr(e, "winerror", 0) in (32, 33):                 # first: Windows gives these the errno of "not allowed" too
+        return "another program is using the file"
     if e.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
         return "the folder does not allow saving there"
-    if getattr(e, "winerror", 0) in (32, 33):
-        return "another program is using the file"
     return "the copy into the folder failed"
 
 
@@ -957,7 +957,7 @@ def note_delivered(jid: str) -> None:
     j = JOBS.get(jid) or {}
     try:
         made = [str(p) for p in _made(j)]
-        (Path(j["out"]) / "delivered.json").write_text(json.dumps({"files": made}))
+        (Path(j["out"]) / "delivered.json").write_text(json.dumps({"files": made}), encoding="utf-8")
     except (OSError, KeyError, TypeError):
         return
     shas = j.setdefault("delivered_sha", {})   # the file under its new name (save_as) is the chat's own too: a
@@ -982,7 +982,7 @@ def engine_made(path: str | Path, scope: str = "", limit: int = 200) -> bool:
         found = list(scratch_root(scope).glob("*/delivered.json"))
         for d in sorted(found, key=lambda x: x.stat().st_mtime, reverse=True)[:limit]:
             try:
-                files = json.loads(d.read_text()).get("files") or []
+                files = json.loads(d.read_text(encoding="utf-8")).get("files") or []
             except (OSError, ValueError):
                 continue
             if any(str(Path(f).resolve()) == want for f in files):
@@ -1003,10 +1003,10 @@ def engine_built_since(path: str | Path, scope: str, since: float, engine: str =
             return False
         for d in scratch_root(scope).glob(f"*-{engine}-*/delivered.json"):
             try:
-                job = json.loads((d.parent / "job.json").read_text())
+                job = json.loads((d.parent / "job.json").read_text(encoding="utf-8"))
                 if float(job.get("started") or 0) < float(since or 0) - 1:
                     continue
-                files = json.loads(d.read_text()).get("files") or []
+                files = json.loads(d.read_text(encoding="utf-8")).get("files") or []
             except (OSError, ValueError, TypeError):
                 continue
             if any(str(Path(f).resolve()) == want for f in files):
@@ -1026,7 +1026,7 @@ def chat_deck(scope: str) -> str:
         for d in sorted((x for x in base.iterdir() if x.is_dir() and "-slides-" in x.name), key=lambda x: x.name,
                         reverse=True):
             try:
-                files = json.loads((d / "delivered.json").read_text()).get("files") or []
+                files = json.loads((d / "delivered.json").read_text(encoding="utf-8")).get("files") or []
             except (OSError, ValueError):
                 continue
             for f in files:
@@ -1352,7 +1352,7 @@ def _claim(out) -> bool:
     for _ in range(2):
         try:
             fd = os.open(str(f), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            with os.fdopen(fd, "w") as fh:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write(f"{os.getpid()} {_SELF_CTIME[0] or _self_ctime()}")
             return True
         except FileExistsError:
@@ -2037,7 +2037,7 @@ def previews(j: dict) -> list[str]:
         idx["why"] = "Slide pictures could not be made on this computer" if "office" in str(e).lower() or \
             isinstance(e, (FileNotFoundError, OSError)) else "Slide pictures could not be made"
         logging.getLogger("meshpool.office").info("slide preview failed: %s: %s", type(e).__name__, e)
-    (out / "index.json").write_text(json.dumps(idx))
+    (out / "index.json").write_text(json.dumps(idx), encoding="utf-8")
     return idx["images"]
 
 
@@ -2051,7 +2051,7 @@ def turn_previews(scope: str, since: float) -> list[dict]:
     for d in sorted((x for x in base.iterdir() if x.is_dir() and "-slides-" in x.name), key=lambda x: x.name,
                     reverse=True):
         try:
-            idx = json.loads((d / "preview" / "index.json").read_text())
+            idx = json.loads((d / "preview" / "index.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         if float(idx.get("t") or 0) < since:
@@ -2059,7 +2059,7 @@ def turn_previews(scope: str, since: float) -> list[dict]:
         deck = str(idx.get("deck") or "")
         if not Path(deck).is_file():                   # moved to the name the user asked for (save_as) since
             try:
-                deck = next((f for f in json.loads((d / "delivered.json").read_text()).get("files") or []
+                deck = next((f for f in json.loads((d / "delivered.json").read_text(encoding="utf-8")).get("files") or []
                              if str(f).lower().endswith(".pptx")), deck)
             except (OSError, ValueError):
                 pass

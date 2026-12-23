@@ -139,7 +139,7 @@ def _dir() -> Path:
 
 def _read(p: Path) -> str:
     try:
-        return p.read_text(encoding="utf-8")
+        return p.read_text(encoding="utf-8", errors="replace")     # a letter cut in half by a crash is not worth the file
     except OSError:
         return ""
 

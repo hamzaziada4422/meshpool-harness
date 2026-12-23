@@ -11,6 +11,7 @@ from pathlib import Path
 
 from meshpool_harness import config as C
 from meshpool_harness import fsio
+from meshpool_harness.core import wincmd as WC
 
 _SUBCMD = frozenset("git npm npx pnpm yarn bun cargo go docker kubectl make uv pip pip3 poetry dotnet gradle mvn gh "
                     "brew terraform helm".split())
@@ -18,7 +19,10 @@ _SUBCMD = frozenset("git npm npx pnpm yarn bun cargo go docker kubectl make uv p
 # ("Allow timeout" then covers `timeout 5 bash -c "rm -rf ~"`; "Allow find" covers `find . -exec rm -rf {} ;`).
 _NO_GRANT = frozenset("bash sh zsh dash fish eval exec env xargs sudo su doas ssh perl ruby php "
                       "timeout nice nohup command time stdbuf watch find awk gawk mawk sed parallel "
-                      "busybox chroot unshare nsenter setsid script strace ltrace".split())
+                      "busybox chroot unshare nsenter setsid script strace ltrace "
+                      # Windows: a shell, a script host, or a program that starts another one
+                      "cmd powershell pwsh wsl start call forfiles wscript cscript mshta rundll32 runas winpty "
+                      "start-process saps invoke-expression iex invoke-command icm".split())
 _RUNNERS = {"npm", "yarn", "pnpm"}
 # Runners that start whatever program follows them: a grant names that program too ("uv run pytest", "npx eslint"),
 # else "Allow uv run" covered `uv run bash -c "rm -rf ~"`. docker and kubectl run or exec a command in a container.
@@ -80,6 +84,75 @@ def _temp_roots() -> list[Path]:
     return out
 
 
+def _real(base, word: str) -> Path:
+    """A path word as the shell means it from `base`, links followed. Git Bash's /d/Data is D:\\Data: read as a folder
+    named "d" on the current drive it was "not there", and its delete ran unasked as one that loses nothing."""
+    return Path(os.path.realpath(os.path.join(str(base), _msys_path(word))))
+
+
+class _Folders:
+    """The folders a shell line may be in at each step (now). One while every cd is plain and its folder is there. After
+    pushd, popd, `cd -` or a closing bracket every folder the line has been in counts, the start included; after a cd
+    whose folder is not there, the one it stayed in too. A delete is looked up from each of them."""
+    MANY = 32
+
+    def __init__(self, start: Path):
+        self.now, self.seen, self._stay, self._made, self._or = [start], [start], [], set(), False
+        self._list, self._pipe, self._piped = [start], [start], False       # where this list, and this pipe, began
+
+    @property
+    def lost(self) -> bool:
+        return len(self.seen) > self.MANY
+
+    def _add(self, dirs) -> None:
+        self.seen += [d for d in dict.fromkeys(dirs) if d not in self.seen]
+
+    def separator(self, sep: str) -> None:
+        """What stands between two steps: ; && || | & a new line, brackets."""
+        if ")" in sep:
+            self.now = list(self.seen)
+        if set(sep) & set("<>"):
+            return                                                  # a redirect: the command goes on after its file
+        pipe, alone = sep.strip("()") in ("|", "|&"), re.search(r"(?<!&)&(?!&)", sep) is not None
+        if pipe or self._piped:                                     # each part of a pipe has a shell of its own, and so
+            self.now = list(dict.fromkeys(self.now + self._pipe))   # has a list in the background: the line itself stays
+        if alone and not pipe:
+            self.now = list(dict.fromkeys(self.now + self._list))
+        self._or = sep == "||"
+        if sep != "&&" and not self._or and set(sep) & set(";|&\n") and not set(sep) & set("<>"):
+            self.now, self._stay = list(dict.fromkeys(self.now + self._stay)), []
+        self._piped = pipe
+        if not pipe:
+            self._pipe = list(self.now)
+            if sep not in ("&&", "||"):
+                self._list = list(self.now)
+
+    def step(self, words: list, sep: str) -> bool:
+        """One command, and the separator after it. True when it changes the folder."""
+        if self._or:
+            self._stay = [] if words[0] in ("exit", "return") else self._stay        # cd x || exit 1
+            self.now, self._or = list(dict.fromkeys(self.now + self._stay)), False
+        if words[0] == "mkdir":
+            self._made.update(_real(h, a) for h in self.now for a in words[1:] if not a.startswith("-"))
+        if words[0] not in ("cd", "chdir", "pushd", "popd") or self.lost:
+            return False
+        if sep.startswith((">", "<")) and re.match(r"^\d$", words[-1]):
+            words = words[:-1]                                      # cd x 2>/dev/null
+        args = [a for a in words[1:] if a == "-" or not re.match(r"^-|^\+\d", a)]
+        dirs = [_real(h, os.path.expanduser(args[0] if args else "~")) for h in self.now] if args[:1] != ["-"] and \
+            (args or words[0] in ("cd", "chdir")) else []
+        self._add(dirs)
+        if words[0] in ("pushd", "popd") or not dirs or not args:
+            self.now = list(self.seen)
+        elif words[0] == "chdir":
+            self.now = list(dict.fromkeys(self.now + dirs))         # zsh knows it, bash does not and stays
+        else:
+            if not all(os.path.isdir(d) or d in self._made for d in dirs):
+                self._stay = list(self.now)
+            self.now = dirs
+        return True
+
+
 def _within(p: Path, base: Path, strict: bool) -> bool:
     return base in p.parents or (not strict and p == base)
 
@@ -111,22 +184,26 @@ def scratch_rm(cmd: str, root, workdir: str | None = None) -> bool:
         if t and set(t) <= set(";&|<>()\n"):
             if set(t) & set("<>()"):
                 return False                       # redirections, subshells: not judged here
-            segs.append(cur)
+            segs.append((cur, t))
             cur = []
         else:
             cur.append(t)
-    segs.append(cur)
+    segs.append((cur, ""))
     r = Path(os.path.realpath(str(root)))
     temps = _temp_roots()
-    cwd = Path(os.path.realpath(os.path.join(str(r), workdir))) if workdir else r
-    for w in segs:
+    at = _Folders(Path(os.path.realpath(os.path.join(str(r), workdir))) if workdir else r)
+    before = ""
+    for w, sep in segs:
+        at.separator(before)
+        before = sep
         if not w:
             continue
-        if w[0] == "cd":
-            if len(w) != 2 or any(ch in w[1] for ch in "*?[") or w[1] == "-":
-                return False
-            cwd = Path(os.path.realpath(os.path.join(str(cwd), w[1])))
+        if w[0] == "cd" and (len(w) != 2 or any(ch in w[1] for ch in "*?[") or w[1] == "-"):
+            return False
+        if at.step(w, sep):
             continue
+        if at.lost:
+            return False
         if not DESTRUCTIVE.search(shlex.join(w)):
             continue
         if os.path.basename(w[0]) != "rm":
@@ -152,14 +229,14 @@ def scratch_rm(cmd: str, root, workdir: str | None = None) -> bool:
                 return False                       # a wildcard (rm -f *.py): what it matches is not known here
             if ".git" in Path(t).parts or name == ".git":
                 return False                       # the repository's own history (rm -f .git/HEAD)
-            p = Path(os.path.realpath(os.path.join(str(cwd), t)))
-            if p == r or p in r.parents:
-                return False                       # the project or a folder holding it
-            if rec and not (_within(p, r, strict=True) and name in _CACHE_DIRS):
-                return False                       # a recursive delete: only a cache folder in the project (/tmp is
-            if not _within(p, r, strict=True) and \
-                    not any(_within(p, tb, strict=True) for tb in temps):   # shared: other projects live there)
-                return False                       # neither the project nor a temp folder
+            for p in [_real(h, t) for h in at.now]:
+                if p == r or p in r.parents:
+                    return False                   # the project or a folder holding it
+                if rec and not (_within(p, r, strict=True) and name in _CACHE_DIRS):
+                    return False                   # a recursive delete: only a cache folder in the project (/tmp is
+                if not _within(p, r, strict=True) and \
+                        not any(_within(p, tb, strict=True) for tb in temps):   # shared: other projects live there)
+                    return False                   # neither the project nor a temp folder
     return True
 
 
@@ -283,6 +360,10 @@ def irreversible(cmd: str, root, cwd=None, undo: bool = False, made=None) -> boo
     """
     if not cmd:
         return False
+    return any(_irreversible(c, root, cwd, undo, made) for c in (cmd, *WC.forms(cmd)))
+
+
+def _irreversible(cmd: str, root, cwd, undo: bool, made) -> bool:
     plain_rm = bool(re.search(r"(?:^|[\s;&|(])rm\s", cmd))
     if not DESTRUCTIVE.search(cmd) and not plain_rm:
         return False
@@ -421,7 +502,7 @@ def grant_patterns(cmd: str) -> list[str]:
     if not w:
         return []
     prog, rest = _prog_name(w[0]), w[1:]
-    if prog in _NO_GRANT:
+    if prog.lower() in _NO_GRANT:
         return []
     pos = [a for a in rest if not a.startswith("-")]
     if pos and (prog, pos[0]) in _NESTED:
@@ -467,7 +548,7 @@ def granted(cmd: str, patterns) -> bool:
     w = _tokens(c)
     while w and re.match(r"^[A-Za-z_]\w*=", w[0]):
         w = w[1:]
-    if not w or _prog_name(w[0]) in _NO_GRANT:
+    if not w or _prog_name(w[0]).lower() in _NO_GRANT:
         return False                    # a wrapper runs whatever follows it: never covered by a grant
     if any(c == p or c.startswith(p + " ") for p in patterns):
         return True
@@ -525,6 +606,38 @@ _CD_FIRST_NT = re.compile(
 _MSYS_DRIVE = re.compile(r"^/(?:cygdrive/)?([A-Za-z])(?:/(.*))?$", re.S)
 
 
+def _program_folders() -> list[str]:
+    """Windows: where programs live, and nothing of the user's."""
+    import sys
+    e = os.environ
+    return [x for x in (e.get("SystemRoot"), e.get("ProgramFiles"), e.get("ProgramFiles(x86)"), e.get("ProgramW6432"),
+                        sys.prefix, sys.base_prefix) if x]
+
+
+def other_drive(word: str, path: str, known, there=os.path.isdir) -> bool:
+    """Windows: `word` (`path` once resolved) is on a drive or a network share, in none of the `known` folders. Commands have
+    no sandbox there, so `cp report.xlsx D:/Shared/` or a read of \\\\server\\hr leaves the folder: it asks, as the
+    home folder does. (On Linux and Mac the sandbox keeps writes in the folder.) Git Bash's own /usr/bin, a
+    switch (/s), a search pattern (\\.csv) and a drive this computer does not have are not places."""
+    import ntpath
+    w = _msys_path(word)
+    if re.match(r"^\\[\w. -]{2,}\\[\w. -]", w):      # \Data\x is on this drive, when there is such a folder; \bfoo\b is a pattern
+        drive, tail = ntpath.splitdrive(ntpath.normpath(path))
+        if not there(drive + "\\" + tail.strip("\\").split("\\")[0]):
+            return False
+    elif re.match(r"^[\\/](?![\\/])", w) or (re.match(r"^[\\/]{2}", w) and not re.match(r"^[\\/]{2}[\w.?$-]+[\\/]+[\w$]", w)):
+        return False
+    full = ntpath.normcase(ntpath.normpath(path))
+    drive = ntpath.splitdrive(full)[0]
+    if not drive or full == "\\\\.\\nul" or (re.match(r"^[a-z]:$", drive) and not there(drive + "\\")):
+        return False
+    for k in known:
+        base = ntpath.normcase(ntpath.normpath(str(k))).rstrip("\\")
+        if full == base or full.startswith(base + "\\"):
+            return False
+    return True
+
+
 def _msys_path(p: str) -> str:
     """Git Bash writes a drive path as /c/Users/me (or /cygdrive/c/...): the Windows path it means. Other paths, and
     every path off Windows, come back as they are."""
@@ -566,6 +679,8 @@ def safe_read(cmd: str, root, cwd=None) -> bool:
     from meshpool_harness.core import tools as T
     if cwd is not None and not _inside(str(cwd), root):
         return False
+    if "\\" in cmd and WC.outer_shell() == "ps" and not safe_read(cmd.replace("\\", "/"), root, cwd):
+        return False                      # PowerShell keeps the backslashes bash drops: `type ..\Other\x` leaves the folder
     peeled = _peel_cd(cmd, root, cwd)
     if peeled:
         return safe_read(peeled[0], root, peeled[1])
@@ -625,6 +740,7 @@ _HOME_REF = re.compile(
     r"|%(?:USERPROFILE|HOMEPATH|HOMEDRIVE|APPDATA|LOCALAPPDATA)%|\$env:|\bexpanduser\b|\bPath\.home\b|\bgetpwuid\b"
     r"|\bos\.environ\b|\bgetenv\b|\bhomedir\b"
     r"|(?:^|[;&|(\n]\s*)(?:cd|pushd|chdir)(?=\s*$|\s*[;&|)\n]|\s+-(?:\s|$|[;&|)]))", re.I)
+_UNCPATH = re.compile(r"(?<![\w\\/:])\\\\[\w.?$-]+\\[^\s'\"|;&<>]*")
 _WINPATH = re.compile(r"(?<![\w])[A-Za-z]:[\\/][^\s'\"|;&<>]*")
 # Deletes never run unasked (review, 0.0.18): Undo skips ignored, large and very many files, often the data files.
 # rm of named scratch (temp files, caches, a named file in the project: scratch_rm) still runs.
@@ -674,14 +790,14 @@ def _git_shelves_unasked_ok(cmd: str, root, cwd=None, touched=None) -> bool:
         if w and w[0] in ("cd", "pushd"):               # release review: `cd sub && git restore u.txt` counts from sub
             if len(w) != 2 or w[1] == "-" or any(ch in w[1] for ch in "*?[$`~"):
                 return False
-            here = Path(os.path.realpath(os.path.join(str(here), w[1])))
+            here = _real(here, w[1])
             continue
         if len(w) < 2 or os.path.basename(w[0]) != "git":
             continue
         i, at = 1, here
         while i < len(w) and w[i].startswith("-"):                 # git -C dir, --no-pager
             if w[i] == "-C" and i + 1 < len(w):
-                at = Path(os.path.realpath(os.path.join(str(at), w[i + 1])))
+                at = _real(at, w[i + 1])
             i += 2 if w[i] in ("-C", "-c") else 1
         verb, rest = (w[i], w[i + 1:]) if i < len(w) else ("", [])
         if verb == "stash":
@@ -726,22 +842,25 @@ def _rm_targets(cmd: str, root: Path, cwd=None) -> list | None:
         toks = list(lex)
     except ValueError:
         return []
-    here = Path(os.path.realpath(str(cwd))) if cwd is not None else root
+    at = _Folders(Path(os.path.realpath(str(cwd))) if cwd is not None else root)
     out, seg = [], []
     for t in toks + [";"]:
         if t and set(t) <= set(";&|<>()\n"):
-            if seg and (seg[0] == "cd" or os.path.basename(seg[0]) == "rm" or "rm" in seg) \
+            if seg and (seg[0] in ("cd", "pushd") or os.path.basename(seg[0]) == "rm" or "rm" in seg) \
                     and any(re.search(r"[$`~]", a) for a in seg[1:]):
                 return None
-            if seg and seg[0] == "cd" and len(seg) == 2:
-                here = Path(os.path.realpath(os.path.join(str(here), seg[1])))
+            if seg and at.step(seg, t):
+                pass
             elif seg and os.path.basename(seg[0]) == "rm":
+                if at.lost:
+                    return None
                 opts = True
                 for a in seg[1:]:
                     if opts and a == "--":
                         opts = False
                     elif not (opts and a.startswith("-") and a != "-"):
-                        out.append(Path(os.path.realpath(os.path.join(str(here), a))))
+                        out += [_real(h, a) for h in at.now]
+            at.separator(t)
             seg = []
         else:
             seg.append(t)
@@ -854,6 +973,7 @@ def scratch_delete_ok(cmd: str, root, cwd=None, made=None) -> bool:
         return False
     r = Path(os.path.realpath(str(root)))
     here = Path(os.path.realpath(str(cwd))) if cwd is not None else r
+    at = _Folders(here)
     mine = {os.path.realpath(str(m)) for m in (made or ())}
     targets: list = []
     hits = [m.group(0).strip(" ;&|(`\n").lower() for m in DELETES.finditer(cmd)]
@@ -872,25 +992,28 @@ def scratch_delete_ok(cmd: str, root, cwd=None, made=None) -> bool:
             if tk and set(tk) <= set(";&|<>()\n"):
                 if seg:
                     prog = os.path.basename(seg[0])
-                    if prog == "cd" and len(seg) == 2:
-                        here = Path(os.path.realpath(os.path.join(str(here), seg[1])))
+                    if at.step(seg, tk):
+                        pass
+                    elif at.lost:
+                        return False
                     elif prog in ("rm", "rmdir", "unlink"):
                         for a in seg[1:]:
                             if not a.startswith("-"):
-                                targets.append(Path(os.path.realpath(os.path.join(str(here), a))))
+                                targets += [_real(h, a) for h in at.now]
                     elif prog == "find" and ("-delete" in seg or ("-exec" in seg and "rm" in seg)):
                         roots = [a for a in seg[1:] if not a.startswith("-") and not a.startswith("(")][:1]
                         if not roots:
                             return False
-                        targets.append(Path(os.path.realpath(os.path.join(str(here), roots[0]))))
+                        targets += [_real(h, roots[0]) for h in at.now]
                     elif prog in ("shred", "truncate", "srm"):
                         return False
+                at.separator(tk)
                 seg = []
             else:
                 seg.append(tk)
     for rx in (_PY_DELETE, _PATHLIB_DELETE):        # deletes inside a script (python -c, a heredoc)
         for m in rx.finditer(cmd):
-            targets.append(Path(os.path.realpath(os.path.join(str(here), m.group(2)))))
+            targets += [_real(h, m.group(2)) for h in at.now]
     script_deletes = len(re.findall(r"\bshutil\.rmtree\b|\bos\.(?:remove|unlink|rmdir|removedirs)\b|\.unlink\s*\(|"
                                     r"\.rmdir\s*\(|\bfs\.(?:rm|unlink|rmdir)|\.(?:rmSync|unlinkSync|rmdirSync)\s*\(", cmd))
     literal_script = len(_PY_DELETE.findall(cmd)) + len(_PATHLIB_DELETE.findall(cmd))
@@ -912,6 +1035,16 @@ def sandbox_auto_ok(cmd: str, root, cwd=None, made=None, touched=None) -> bool:
     chat made, which it may delete) and git's risky verbs (GIT_ASK). Compound commands are fine: the sandbox confines
     them all."""
     cmd = commit_message_inert(cmd)                    # a commit message is text, whatever paths or words it holds
+    return all(_sandbox_auto_ok(c, root, cwd, made, touched) for c in (cmd, *WC.forms(cmd))) and \
+        not any(destructive(c) for c in WC.forms(cmd))
+
+
+def destructive(cmd: str) -> bool:
+    """DESTRUCTIVE, read through the Windows shells and program names the command goes through (wincmd.py)."""
+    return any(DESTRUCTIVE.search(c) for c in (str(cmd or ""), *WC.forms(cmd)))
+
+
+def _sandbox_auto_ok(cmd: str, root, cwd, made, touched) -> bool:
     if not cmd or not cmd.strip() or NETWORK.search(cmd) or _HOME_REF.search(cmd) or GIT_ASK.search(cmd) or \
             url_argument(cmd):
         return False
@@ -928,7 +1061,7 @@ def sandbox_auto_ok(cmd: str, root, cwd=None, made=None, touched=None) -> bool:
     toks = _tokens(cmd.replace("&&", " ").replace("||", " ").replace("|", " ").replace(";", " ")) or []
     # a lone "/" found in the text is division in code (a / b), not the root folder; as a word (find /) it counts
     cands = [v for a in toks for v in _arg_paths(a)] + [v for v in _PATHLIKE.findall(cmd) if v != "/"]
-    cands += _WINPATH.findall(cmd)                    # C:\Users\me\.ssh (no sandbox there: Windows)
+    cands += _WINPATH.findall(cmd) + _UNCPATH.findall(cmd)      # C:\Users\me\.ssh (no sandbox there: Windows)
     home, _temps = _home(), _temp_roots()
     for v in cands:
         v = v.strip("'\"")
@@ -937,13 +1070,14 @@ def sandbox_auto_ok(cmd: str, root, cwd=None, made=None, touched=None) -> bool:
         if _inside(v, root, cwd):
             continue
         try:
-            rp = Path(os.path.realpath(os.path.expanduser(v) if os.path.isabs(os.path.expanduser(v))
-                                       else os.path.join(str(cwd or root), v)))
+            rp = _real(cwd or root, os.path.expanduser(v))
         except (OSError, ValueError):
             return False
         # the user's own files outside the project, or a folder above them (find /, ls /home). Checked before the
         # temp folders: a home folder can sit under one.
         if home is not None and (rp == home or home in rp.parents or rp in home.parents):
+            return False
+        if os.name == "nt" and other_drive(v, str(rp), _program_folders() + [str(t) for t in _temps]):
             return False
     return True
 
@@ -969,7 +1103,7 @@ def amend_pushed(root) -> bool:
     import subprocess
     try:
         r = subprocess.run(_look_git("-C", str(root), "branch", "-r", "--contains", "HEAD"), capture_output=True,
-                           text=True, timeout=10)
+                           text=True, encoding="utf-8", errors="replace", timeout=10)
     except (OSError, subprocess.SubprocessError):
         return True
     return r.returncode != 0 or bool(r.stdout.strip())
@@ -977,12 +1111,17 @@ def amend_pushed(root) -> bool:
 
 def _segments(cmd: str) -> list[str]:
     """The commands of a chain (&& || ; | and newlines), split where the shell splits, never inside quotes."""
+    return [s for s, _ in _steps(cmd)]
+
+
+def _steps(cmd: str) -> list[tuple]:
+    """[(command, the separator after it)] of a chain."""
     masked, out, at = _scan(cmd)[0], [], 0
     for m in re.finditer(r"&&|\|\||[;|\n]", masked):
-        out.append(cmd[at:m.start()])
+        out.append((cmd[at:m.start()].strip(), m.group(0)))
         at = m.end()
-    out.append(cmd[at:])
-    return [s.strip() for s in out if s.strip()]
+    out.append((cmd[at:].strip(), ""))
+    return [x for x in out if x[0]]
 
 
 _COMMIT_VALUE = {"-m", "--message", "-F", "--file", "-C", "-c", "--reuse-message", "--reedit-message", "--author",

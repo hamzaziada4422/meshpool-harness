@@ -209,6 +209,8 @@ def screen(command: str) -> str:
     """The plain refusal for a command that plainly goes online, "" for one that does not seem to. Only used where
     the system cannot take commands off the network, so it is a guess: it reads the command, not what it does."""
     text = str(command or "")
+    from meshpool_harness.core.wincmd import forms
+    text = "\n".join([text] + [f for f in forms(text) if "\n".join(f.split()) not in "\n".join(text.split())])
     runs_text = bool(_EXEC_CTX.search(text))
     body = text if runs_text else _PLAIN_LITERAL.sub('""', text)
     m = (_NET_PROGS_ANY if runs_text else _NET_PROGS_CMD).search(body)

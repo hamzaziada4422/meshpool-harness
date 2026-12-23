@@ -139,9 +139,9 @@ def _make_with_openssl(d: Path, days: int) -> dict:
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
         (t / "ca.ext").write_text("basicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign,cRLSign\n"
-                                  "nameConstraints=critical,permitted;DNS:localhost,permitted;IP:127.0.0.1/255.255.255.255\n")
+                                  "nameConstraints=critical,permitted;DNS:localhost,permitted;IP:127.0.0.1/255.255.255.255\n", encoding="utf-8")
         (t / "leaf.ext").write_text("basicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n"
-                                    "subjectAltName=DNS:localhost,IP:127.0.0.1\n")
+                                    "subjectAltName=DNS:localhost,IP:127.0.0.1\n", encoding="utf-8")
         run = lambda *a: subprocess.run(["openssl", *a], cwd=t, check=True, capture_output=True, timeout=60)  # noqa: E731
         run("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", "ca.key")
         run("req", "-new", "-key", "ca.key", "-subj", f"/CN={CA_NAME}", "-out", "ca.csr")
@@ -172,7 +172,7 @@ def days_left(cert: Path) -> int | None:
         return None
     for d in (0, 30):                                     # openssl can only say "expires within N seconds"
         r = subprocess.run(["openssl", "x509", "-checkend", str(d * 86400), "-noout", "-in", str(cert)],
-                           capture_output=True, text=True, timeout=30)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
         if r.returncode:
             return d - 1 if d else -1
     return 30
@@ -226,13 +226,13 @@ def addin_id() -> str:
     """A stable id for this install's add-in, kept next to the manifest."""
     p = folder() / "addin-id.txt"
     try:
-        v = p.read_text().strip()
+        v = p.read_text(encoding="utf-8").strip()
         uuid.UUID(v)
         return v
     except (OSError, ValueError):
         v = str(uuid.uuid4())
         folder().mkdir(parents=True, exist_ok=True)
-        p.write_text(v)
+        p.write_text(v, encoding="utf-8")
         return v
 
 
@@ -417,7 +417,7 @@ def status() -> dict:
 
 def _apps_installed() -> list[str]:
     try:
-        got = [a for a in (folder() / "apps.txt").read_text().split() if a in APPS]
+        got = [a for a in (folder() / "apps.txt").read_text(encoding="utf-8").split() if a in APPS]
         return got or list(APPS)
     except OSError:
         return list(APPS)
@@ -471,7 +471,7 @@ def install(apps: list[str] | None = None, confirm=lambda cmd: False) -> list[st
         elif confirm(cmd):
             r = _run(cmd)
             if r.returncode == 0:
-                (folder() / "trusted").write_text(_dt.datetime.now().isoformat())
+                (folder() / "trusted").write_text(_dt.datetime.now().isoformat(), encoding="utf-8")
                 out.append("Trusted the meshpool certificate.")
             else:
                 out.append(f"Trusting the certificate did not work: {(r.stderr or r.stdout).strip()[:300]}")
@@ -479,7 +479,7 @@ def install(apps: list[str] | None = None, confirm=lambda cmd: False) -> list[st
             out.append("Skipped trusting the certificate. Office will not load the panel until it is trusted; "
                        "run this again to trust it.")
     man = write_manifest(apps)
-    (folder() / "apps.txt").write_text(" ".join(apps))
+    (folder() / "apps.txt").write_text(" ".join(apps), encoding="utf-8")
     out.append(f"Wrote the add-in manifest: {man}")
     out += sideload(man, apps)
     out.append("Next: keep meshpool running (it serves the panel at " + base_url() + "/office/taskpane.html), "
@@ -492,7 +492,7 @@ def _run(cmd: list[str]):
     """A trust command. The system may show a dialog; two minutes is plenty, and a dialog hidden behind a window
     must not hang the app."""
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(cmd, 1, "", "no answer within two minutes (is a system dialog waiting?)")
     except OSError as e:

@@ -80,11 +80,13 @@ def view_of(res: dict) -> dict:
 
 def _engine_quality(p: Path):
     """The build's own quality field (qa.json "quality": {"ready", "slides": [{"n", "ok", "problems"}]}) when it is
-    at least as new as the deck; None otherwise (absent, or the deck was changed after it)."""
+    at least as new as the deck; None otherwise (absent, or the deck was changed after it). Only the build's own,
+    signed for this deck: a qa.json beside a deck may be the person's, or made up."""
+    from engines.forge import integrity as IG
     for d in _run_files(p):
         for name in ("qa.json", "quality.json"):
             f = d / name
-            if not f.is_file():
+            if not f.is_file() or not (IG.trusted(f, p)):
                 continue
             try:
                 q = json.loads(f.read_text(encoding="utf-8"))

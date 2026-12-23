@@ -29,6 +29,7 @@ from pathlib import Path
 from meshpool_harness import __version__ as _VERSION
 from meshpool_harness import chat_titles as CT
 from meshpool_harness import config as C
+from meshpool_harness import leftovers
 from meshpool_harness import session_store as SS
 from meshpool_harness.core import usage as USAGE
 
@@ -702,6 +703,7 @@ class ACPAgent:
         kw = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
         self._p = subprocess.Popen([exe, *[str(a) for a in m.get("args", [])]], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(self.root), env=env, **kw)
+        leftovers.note(self._p.pid)
         self._alive = True
         self._last_msg = time.time()
         self._err_thread = threading.Thread(target=self._pump_stderr, args=(self._p, self._err), daemon=True)
@@ -985,7 +987,7 @@ class ACPAgent:
         if tc.get("kind") in ("execute", "edit") and reject:
             from meshpool_harness.agent import check_guard as CG
             body = cmd + " " + (_diff_of(tc.get("content")) or _text_of(tc.get("content")) or json.dumps(raw or ""))
-            if CG.dcf_by_hand("bash", {"command": body}, getattr(self, "_asked_text", "")):
+            if CG.dcf_by_hand("bash", {"command": body}, getattr(self, "_asked_text", ""), self.root):
                 # a DCF workbook is built by the DCF kit, never written by hand with openpyxl or xlsxwriter
                 self._emit({"type": "status", "text": CG.NOT_RUN_DCF})
                 return {"outcome": "selected", "optionId": reject["optionId"]}

@@ -534,7 +534,7 @@ def runtime_changed(manifest: dict | None) -> bool:
 # ------------------------------------------------------------------ Mac: stage and verify
 
 def _run(cmd: list, timeout: int = 900) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
 
 
 def mac_bundle() -> Path | None:
@@ -715,8 +715,8 @@ $dir = {_ps(install_dir)}
 $exe = {_ps(exe)}
 $log = {_ps(log)}
 $result = {_ps(result)}
-function Say($m) {{ Add-Content -LiteralPath $log -Value ("{{0}} {{1}}" -f (Get-Date -Format s), $m) }}
-function Finish($ok, $msg) {{ Set-Content -LiteralPath $result -Value (ConvertTo-Json @{{ok = $ok; message = $msg}}) }}
+function Say($m) {{ Add-Content -Encoding UTF8 -LiteralPath $log -Value ("{{0}} {{1}}" -f (Get-Date -Format s), $m) }}
+function Finish($ok, $msg) {{ Set-Content -Encoding UTF8 -LiteralPath $result -Value (ConvertTo-Json @{{ok = $ok; message = $msg}}) }}
 try {{
   Say "waiting for meshpool (pid $appPid) to quit"
   $p = Get-Process -Id $appPid -ErrorAction SilentlyContinue

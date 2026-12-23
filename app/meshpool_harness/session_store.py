@@ -272,8 +272,8 @@ def move_ids_out(sessions) -> int:
             if not any(b'"uid"' in f.read_bytes() for f in (sj, sj.with_name("session.journal")) if f.is_file()):
                 continue
             with fsio.file_lock(sj):
-                data, primary = _read_snapshot(sj.parent, locked=True)
-                if data is None or not primary:
+                data = _load(sj)
+                if data is None:
                     continue
                 inside = lambda ms: any(isinstance(m, dict) and "uid" in m for m in ms or [])     # noqa: E731
                 ids = data.pop(IDS, None)
@@ -332,21 +332,22 @@ def _append_line(p: Path, line: str) -> None:
     """Append, whole or not at all: on a full disk what was half written is taken back, so the next try (the same events
     again) does not leave them in the file twice."""
     p.parent.mkdir(parents=True, exist_ok=True)
-    raw = line.encode("utf-8", "surrogatepass")
-    with open(p, "ab") as f:
-        if f.tell() > 0:
-            with open(p, "rb") as r:                 # a crash left a torn last line: start a new one
-                r.seek(-1, os.SEEK_END)
-                if r.read(1) != b"\n":
-                    raw = b"\n" + raw
-        size = f.tell()
-        try:
+    raw, size = line.encode("utf-8", "surrogatepass"), None
+    try:
+        with open(p, "ab") as f:
+            size = f.tell()
+            if size > 0:
+                with open(p, "rb") as r:             # a crash left a torn last line: start a new one
+                    r.seek(-1, os.SEEK_END)
+                    if r.read(1) != b"\n":
+                        raw = b"\n" + raw
             f.write(raw)
-            f.flush()
-        except OSError:
+            f.flush()                # no fsync per append: the full snapshot at turn end is the durable point
+    except OSError:                  # a full disk took part of it: all or nothing, because the caller appends it again
+        if size is not None:
             with contextlib.suppress(OSError):
-                os.ftruncate(f.fileno(), size)
-            raise                    # no fsync per append: the full snapshot at turn end is the durable point
+                os.truncate(p, size)
+        raise
 
 
 def append_journal(d, start: int, messages: list, meta: dict) -> None:
@@ -366,28 +367,65 @@ def append_journal(d, start: int, messages: list, meta: dict) -> None:
                 fsio.atomic_write_json(d / HEAD, h, indent=None, fsync=False, default=str, private=True)
 
 
-def _read_snapshot(d: Path, locked: bool = False):
-    sj, bak = d / "session.json", d / "session.json.bak"
-    data = None
-    try:
-        data = fsio.read_json(sj, None)
+def _load(p: Path):
+    """The snapshot in p, None when there is no file. A damaged one is set aside, after a second look under the lock
+    (another process may have saved a good one meanwhile). One that cannot be opened now (too many open files, a drive
+    that is away) is not damaged: OSError, and nothing is touched."""
+    def look():
+        try:
+            data = fsio.read_json(p, None)
+        except fsio.CorruptFile as e:
+            if isinstance(e.cause, OSError):
+                raise e.cause from None
+            raise
         if data is not None and not isinstance(data, dict):
-            raise fsio.CorruptFile(sj, ValueError("not an object"))
+            raise fsio.CorruptFile(p, ValueError("not an object"))
+        return data
+    try:
+        return look()
     except fsio.CorruptFile:
-        with contextlib.suppress(Exception), (contextlib.nullcontext() if locked else fsio.file_lock(sj, timeout=5)):
-            fsio.quarantine(sj)
-        data = None
+        try:
+            with fsio.file_lock(p.with_name("session.json"), timeout=5):
+                try:
+                    return look()
+                except fsio.CorruptFile:
+                    fsio.quarantine(p)
+        except TimeoutError:
+            pass
+        return None
+
+
+def _read_snapshot(d: Path):
+    data = _load(d / "session.json")
     if data is not None:
         return data, True
-    try:
-        data = fsio.read_json(bak, None)
-        if data is not None and not isinstance(data, dict):
-            raise fsio.CorruptFile(bak, ValueError("not an object"))
-    except fsio.CorruptFile:
-        with contextlib.suppress(Exception), (contextlib.nullcontext() if locked else fsio.file_lock(sj, timeout=5)):
-            fsio.quarantine(bak)
-        data = None
+    data = _load(d / "session.json.bak")
+    if data is not None:
+        _restore(d)
     return data, False
+
+
+def _restore(d: Path) -> bool:
+    """The backup becomes ``session.json`` again. Every list and every open looks for that name, so a chat whose
+    damaged snapshot was set aside could be read once and then never opened again ("Not found")."""
+    sj = d / "session.json"
+    try:
+        with fsio.file_lock(sj, timeout=5):
+            if not sj.exists():
+                fsio.atomic_write_bytes(sj, (d / "session.json.bak").read_bytes(), private=True)
+                return True
+    except (OSError, TimeoutError):
+        pass
+    return False
+
+
+def restore_all(root) -> int:
+    """At the app's start: chats a build without _restore left with only their backup."""
+    try:
+        return sum(_restore(b.parent) for b in Path(root).glob("*/session.json.bak")
+                   if not (b.parent / "session.json").exists() and _looks_complete(b))
+    except OSError:
+        return 0
 
 
 def _records(d: Path) -> list:

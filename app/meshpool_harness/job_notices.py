@@ -54,7 +54,7 @@ def pending(scope: str) -> list[dict]:
         return []
     got, seen = {}, set()
     try:
-        for ln in f.read_text(encoding="utf-8").splitlines()[-200:]:
+        for ln in f.read_text(encoding="utf-8", errors="replace").splitlines()[-200:]:
             try:
                 r = json.loads(ln)
             except ValueError:

@@ -87,13 +87,13 @@ def _job_for(chat: str, name: str) -> tuple[Path, Path] | None:
         return None
     for d in sorted((x for x in base.iterdir() if x.is_dir() and "-slides-" in x.name), key=lambda x: x.name, reverse=True):
         try:
-            idx = json.loads((d / "preview" / "index.json").read_text())
+            idx = json.loads((d / "preview" / "index.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         deck = Path(str(idx.get("deck") or ""))
         names = {deck.name}
         try:
-            names |= {Path(str(f)).name for f in json.loads((d / "delivered.json").read_text()).get("files") or []}
+            names |= {Path(str(f)).name for f in json.loads((d / "delivered.json").read_text(encoding="utf-8")).get("files") or []}
         except (OSError, ValueError):
             pass
         if name in names:
