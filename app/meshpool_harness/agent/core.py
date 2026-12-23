@@ -3706,6 +3706,10 @@ def _cache_hints_ok(base: str) -> bool:
         return False
 
 
+# Finish reasons that mean the provider declined: the same request again gets the same answer, and costs again.
+_DECLINED = {"content_filter", "refusal", "safety", "prohibited_content", "blocked", "blocklist", "sensitive", "recitation", "spii"}
+
+
 def _bad_reply(resp) -> str:
     """Why a successful HTTP reply is not a model reply (an error body, no choices, a null message, a content filter
     with nothing in it), or "" when it is one."""
@@ -5771,7 +5775,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             self.emit({"type": "stream_reset"})
                             streamed = False
                 cut_off = self._finish == "length"     # the reply hit the output limit (max_tokens)
-                refused = msg.get("refusal") or (self._finish in ("content_filter", "refusal") and not msg.get("tool_calls"))
+                refused = msg.get("refusal") or (str(self._finish or "").lower() in _DECLINED and not msg.get("tool_calls"))
                 if (refused and not tools_off and g.get("refusal_retry", 0) < 2
                         and any(m_.get("role") == "tool" for m_ in self.messages[self._last_user_index():])):
                     # 0.0.32 live run: DeepSeek's filter stopped one reply mid-way through "a DCF and an investment
@@ -5865,7 +5869,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         "[meshpool] Your last reply was empty. Carry on with the task from where you were: call the next tool, "
                         "or say in a sentence what is done and what is not.")})
                     continue
-                if not calls and not content.strip() and not said and not (cut_off or refused or tools_off or g.get("empty_first")):
+                if (not calls and not content.strip() and not said and self._finish in (None, "stop") and not tools_off and not g.get("empty_first")
+                        and self.messages[-1].get("role") == "user" and self._last_user_index() == len(self.messages) - 1):
                     g["empty_first"] = True             # the first reply of a turn: the same request once more, before the person has to
                     continue
                 if not calls and not content.strip() and not said:
@@ -8265,6 +8270,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self._first_scale = 1.0
         silent, silent_budget = 0.0, None                  # seconds spent on requests that ended in silence
         fixed: set = set()                                 # (action, field) refusals already fixed in this call
+        filtered = False                                   # a reply a content filter emptied is asked for once more, not nine times
         cut_resent = False                                 # a silently cut prompt is resent once per call (H-02)
         task = self._ensure_task()
         while True:
@@ -8358,6 +8364,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         self._sleep(wait)
                         continue
                     raise
+                if "blocked by a content filter" in msg:
+                    if filtered:
+                        raise
+                    filtered = True
                 if type(e).__name__ == "NotSignedIn":     # no sign-in: retrying cannot help
                     raise
                 kind = classify_error(msg)                 # the same reading as LiveClient.chat (core/client.py)
