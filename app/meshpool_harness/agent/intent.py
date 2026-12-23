@@ -9,6 +9,7 @@ Each note goes by what happened in the turn (the calls, the files, the reply), n
 thing it means, and leaves the model a way to say "that was right". None of them refuses a call."""
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -16,6 +17,7 @@ from pathlib import Path
 
 from meshpool_harness.agent.asked import _FILE, _alike, SEP, words
 from meshpool_harness.core import finishing as FIN
+from meshpool_harness.core.swallowed import swallowed
 
 # a person's own documents: in a code project a change to another file than the one named is everyday work
 _DOCS = {".xlsx", ".xlsm", ".xls", ".csv", ".ods", ".docx", ".doc", ".odt", ".pptx", ".ppt", ".odp", ".pdf", ".txt", ".rtf"}
@@ -23,6 +25,20 @@ _SKIP = {".git", ".meshpool", "node_modules", ".venv", "venv", "__pycache__", "d
 
 
 # ---------- what the chat did -----------------------------------------------------------------------------------------------
+def _never_raises(default):
+    """These notes help a turn; an error in one of them must not end it."""
+    def deco(fn):
+        @functools.wraps(fn)
+        def run(*a, **k):
+            try:
+                return fn(*a, **k)
+            except Exception as e:  # noqa: BLE001
+                swallowed(e, "agent.intent." + fn.__name__)
+                return default
+        return run
+    return deco
+
+
 def _own(p: str) -> bool:
     return not any(x in _SKIP or x.startswith(".") for x in str(p).replace("\\", "/").split("/"))
 
@@ -103,6 +119,7 @@ def files_note(agent) -> str:
     return out + " When the user says \"it\", \"that\" or \"the other one\", it is most likely one of these."
 
 
+@_never_raises([])
 def chat_files_in(agent, reply: str) -> list:
     """The files this chat made or changed that a reply names, still there: they get their card again."""
     said, out = str(reply or "").lower(), []
@@ -115,6 +132,7 @@ def chat_files_in(agent, reply: str) -> list:
     return out
 
 
+@_never_raises("")
 def before(agent, asked: str, mi: int) -> str:
     """The hidden notes for this message ("" when there is nothing to say), and the list of things it asks for."""
     if getattr(agent, "_delegate_depth", 0) or getattr(agent, "_is_grader", False):
@@ -130,6 +148,7 @@ def before(agent, asked: str, mi: int) -> str:
 
 
 # ---------- during the turn --------------------------------------------------------------------------------------------------------
+@_never_raises(None)
 def step(agent, g: dict | None = None) -> None:
     """After each round of calls: what is there now is ticked off (the Progress tab shows it as it happens)."""
     lst = getattr(agent, "asked", None)
@@ -267,6 +286,7 @@ def _missing(agent, g: dict, asked: str, final: str) -> str:
               "be made, say which one and why in your reply.")
 
 
+@_never_raises(("", ""))
 def after(agent, g: dict, final: str) -> tuple:
     """(name of the check, the note) for a reply that would end the turn with the request not met, or ("", "")."""
     asked = str(getattr(agent, "_asked_text", "") or "").split("\n\n" + SEP)[0].strip()

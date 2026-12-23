@@ -289,9 +289,12 @@ def wrong(ask, d, events, before):
         bad.append("no reply")
     if _RAW.search(reply):
         bad.append("raw call shown: " + reply[:60].replace("\n", " "))
-    arabic = len(re.findall(r"[\u0600-\u06ff]", reply))
-    latin = len(re.findall(r"[A-Za-z]", re.sub(r"\S+\.\w{2,5}\b", "", reply)))
-    if reply and (arabic > latin) != (ask.lang == "ar"):
+    prose = reply
+    for p in ask.parts:                         # "launch budget.xlsx": a file name is in no language
+        prose = prose.replace(p.file, "")
+    arabic = len(re.findall(r"[\u0600-\u06ff]", prose))
+    latin = len(re.findall(r"[A-Za-z]", re.sub(r"\S+\.\w{2,5}\b", "", prose)))
+    if arabic + latin and (arabic > latin) != (ask.lang == "ar"):
         bad.append("reply in the wrong language")
     return bad
 
