@@ -42,6 +42,40 @@ def _image(p: Path, name: str, roots: list[Path]) -> dict | None:
     return dict(im, name=name) if im else None
 
 
+def _sent(session, pos: int, ev: dict) -> tuple[str, list[str]]:
+    """The message at events[pos] as the model got it: its text with the notes, and its pictures as data URLs."""
+    parts, said = [], ""
+    try:
+        from meshpool_harness import chat_rewind as CR
+        msgs = getattr(session.agent, "messages", None) or []
+        mi = ev.get("mi") if not str(ev.get("text") or "").strip() else CR.message_for_event(session, pos)
+        content = msgs[mi].get("content") if isinstance(mi, int) and 0 < mi < len(msgs) else None
+        if isinstance(content, str):
+            return content, []
+        for part in content or []:
+            if part.get("type") == "text" and not parts and not said:
+                said = str(part.get("text") or "")
+            elif part.get("type") == "image_url":
+                parts.append(str((part.get("image_url") or {}).get("url") or ""))
+            else:
+                break                                # pages of a document follow with labels of their own: not the user's
+    except Exception:  # noqa: BLE001 - an agent without messages of its own, or a message it summarized away
+        return "", []
+    return said, parts
+
+
+def unseen_note(session, pos: int) -> str:
+    """The line naming the files, for a message saved without it: before 0.0.52 it stood after the mark that ends what
+    is shown when a picture went along, so the message never named its files. "" when there is none."""
+    with session.lock:
+        ev = dict(session.events[pos]) if 0 <= pos < len(session.events) else {}
+    if ev.get("type") != "user" or NOTE.search(str(ev.get("text") or "")):
+        return ""
+    hidden = _sent(session, pos, ev)[0].partition("\n\n\u200b")[2]
+    lines = [m.group(0).strip() for m in re.finditer(r"(?m)^Attached files \(in [^)\n]*\): ?[^\n]*$", hidden)]
+    return "".join("\n\n" + x for x in lines)
+
+
 def pictures(session, pos: int) -> list[dict]:
     """The pictures the message at events[pos] was sent with, in the order it shows them: {"name", "mime", "data"}, or
     {"name", "gone": True} for one the chat no longer has. The file kept with the chat comes first (the full picture),
@@ -51,21 +85,7 @@ def pictures(session, pos: int) -> list[dict]:
     shown = [str(n) for n in ev.get("images") or []]
     if ev.get("type") != "user" or not shown:
         return []
-    parts, said = [], ""
-    try:
-        from meshpool_harness import chat_rewind as CR
-        msgs = getattr(session.agent, "messages", None) or []
-        mi = ev.get("mi") if not str(ev.get("text") or "").strip() else CR.message_for_event(session, pos)
-        content = msgs[mi].get("content") if isinstance(mi, int) and 0 < mi < len(msgs) else None
-        for part in content if isinstance(content, list) else []:
-            if part.get("type") == "text" and not parts and not said:
-                said = str(part.get("text") or "")
-            elif part.get("type") == "image_url":
-                parts.append(str((part.get("image_url") or {}).get("url") or ""))
-            else:
-                break                                # pages of a document follow with labels of their own: not the user's
-    except Exception:  # noqa: BLE001 - an agent without messages of its own, or a message it summarized away
-        parts, said = [], ""
+    said, parts = _sent(session, pos, ev)
     box = session.attachments_dir()
     roots = [Path(r).resolve() for r in (box, session.workdir) if r]
     saved = [(n, Path(a or b)) for n, a, b in _SHOWN.findall(said)]      # where each picture was kept, in order

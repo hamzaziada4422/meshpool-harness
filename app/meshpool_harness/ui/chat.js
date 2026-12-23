@@ -427,6 +427,7 @@ async function again010(text, files, pics) {
   if (draft.trim()) { inp.value = left && left !== draft.trim() ? `${draft.trimEnd()}\n\n${left}` : draft; inp.dispatchEvent(new Event("input")); }
   if (atts.length) { S.attachments = [...atts, ...S.attachments]; renderAttach(); }
 }
+// r.note: files a message of an older chat was sent with and never showed. They go again too, and show from then on.
 const refs010 = sp => sp.files.map((f, k) => ({name: baseName(f), path: f, ref: true, where: sp.wheres[k]}));
 // The pictures of a message by name, each with its place in it. A photo attached as a file (HEIC, TIFF) is also there as
 // the picture made of it for the model: that one goes with its file and is not listed twice.
@@ -452,7 +453,7 @@ async function retry010(ei, n) {
   try {
     const r = await rewind010(ei), sp = splitAtt(ue.text || r.text || ""); feedback010("retry", n);
     const refs = refs010(sp), pics = pics010(ue.images, refs);
-    await again010(sp.text, refs, read010(r, pics, refs));
+    await again010(sp.text, [...refs, ...refs010(splitAtt(r.note))], read010(r, pics, refs));
   } catch (e) { toast(e.message); }
 }
 /* Your own message is edited where it stands (0.0.52): Cancel or Esc leaves everything as it was, and the old reply and
@@ -497,7 +498,7 @@ function editHere(mine, ei, later) {
     let r;
     try { r = await rewind010(ei); }
     catch (err) { ta.readOnly = false; fit(); return toast(err.message); }          // nothing was taken away: the words stay
-    await again010(ta.value.trim(), refs, read010(r, pics, refs));
+    await again010(ta.value.trim(), [...refs, ...refs010(splitAtt(r.note))], read010(r, pics, refs));
   };
   ta.oninput = fit;
   box.onkeydown = e => {

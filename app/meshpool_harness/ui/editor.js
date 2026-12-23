@@ -160,7 +160,7 @@ const ED_LANGS = {   // ext -> [label, kind, keywords, line comment, block comme
   css: ["CSS", "css"], scss: ["CSS", "css"], less: ["CSS", "css"],
   md: ["Markdown", "md"], markdown: ["Markdown", "md"],
 };
-const edLangOf = path => { const n = String(path).split("/").pop().toLowerCase(); const ext = n.includes(".") ? n.split(".").pop() : ""; return ED_LANGS[ext] || (n === "dockerfile" || n === "makefile" ? ["Text", "code", "sh", "#", false, "\"'"] : ["Plain text", "plain"]); };
+const edLangOf = path => { const n = String(path).split("/").pop().toLowerCase(); const ext = n.includes(".") ? n.split(".").pop() : ""; return ED_LANGS[ext] || (n === "dockerfile" || n === "makefile" ? ["Text", "code", "sh", "#", false, "\"'"] : [T("ed.plain"), "plain"]); };
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&");
 const ED_RE = {};
 function edTokenRe(lang) {
@@ -317,7 +317,7 @@ function edPaint() {
   edRaf = requestAnimationFrame(() => {
     const ta = $("#edTa"), hl = $("#edHl"); if (!ta || !hl || !EDX.f) return;
     const text = ta.value, big = text.length > EDX_BIG;
-    hl.innerHTML = edLines(text, big ? ["Plain text", "plain"] : EDX.f.lang);
+    hl.innerHTML = edLines(text, big ? [T("ed.plain"), "plain"] : EDX.f.lang);
     edWidth(); edSync();
   });
 }

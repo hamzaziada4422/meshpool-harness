@@ -217,6 +217,22 @@ def test_try_again_and_rewind_keep_the_picture(page, app):
     assert page.errors == [], page.errors
 
 
+def test_a_lost_picture_is_named_and_nothing_is_sent_without_it(page, app):
+    _start(page, app, "What is this?", _pic("till.png"))
+
+    def lost(route):
+        r = route.fetch()
+        route.fulfill(response=r, json=dict(r.json(), images=[{"name": "till.png", "gone": True}]))
+    page.route("**/rewind", lost)
+    _pencil(page)
+    page.fill(EDITING + " textarea", "What is that?")
+    page.press(EDITING + " textarea", "Enter")
+    page.wait_for_selector(".toast", timeout=30000)
+    assert "till.png" in page.inner_text("#toasts") and "nothing was sent" in page.inner_text("#toasts")
+    assert page.input_value("#input") == "What is that?" and page.locator("#col .msg-user").count() == 0
+    assert page.errors == [], page.errors
+
+
 def test_a_change_to_my_attached_file_is_saved(page, app):
     _start(page, app, "What are my sales?", _txt("sales.csv", "month,sales\nJan,120\n"))
     page.click("#col .msg-user .flink")

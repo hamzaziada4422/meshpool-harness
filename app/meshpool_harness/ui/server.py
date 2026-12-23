@@ -1968,7 +1968,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"id": s_.fork(int(b.get("event_index", -1)))})
                 r = s_.rewind(int(b.get("event_index", -1)), files=b.get("files") is not False)
                 return self._send(200, dict(s_.view(int(b.get("since", 10**9))), text=r.get("text", ""),
-                                            forked=r.get("forked"), undo=r.get("undo"), images=r.get("images") or []))
+                                            forked=r.get("forked"), undo=r.get("undo"), images=r.get("images") or [],
+                                            note=r.get("note") or ""))
             m = re.fullmatch(r"/api/agent/([\w-]+)/office", u.path)    # the Office panel ran a document step
             if m:
                 s, b = A.get(m.group(1)), self._json()

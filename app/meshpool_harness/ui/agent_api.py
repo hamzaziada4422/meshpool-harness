@@ -4341,14 +4341,15 @@ class Session:
 
     def rewind(self, event_index: int, files: bool = True) -> dict:
         """Go back to just before one of the user's messages (the event at `event_index`): the conversation, the
-        transcript and, with `files`, the file changes made from there on. Returns {text, undo[, forked][, images]}:
-        images are the pictures that message had (message_files.pictures), to be sent again with it. The chat says
+        transcript and, with `files`, the file changes made from there on. Returns {text, undo[, forked][, images][, note]}:
+        images are the pictures that message had (message_files.pictures), to be sent again with it, note names
+        files the message was sent with and never showed (message_files.unseen_note). The chat says
         something only when files went back, or could not."""
         from meshpool_harness import chat_rewind as CR
         token = self._hold_turn("Stop the agent before rewinding.")      # as revert(): a message sent meanwhile waits
         try:
             pos = int(event_index)
-            images = MF.pictures(self, pos)          # read first: the message leaves the chat
+            images, note = MF.pictures(self, pos), MF.unseen_note(self, pos)      # read first: the message leaves the chat
             ev = self.events[pos] if 0 <= pos < len(self.events) else {}
             # a picture sent without a word has no text to be found by: its place in the conversation names it
             wordless = ev.get("type") == "user" and not str(ev.get("text") or "").strip() and isinstance(ev.get("mi"), int)
@@ -4356,6 +4357,8 @@ class Session:
                           session=self, held=True)
             if images:
                 r["images"] = images
+            if note:
+                r["note"] = note
             u = r.get("undo") or {}
             if any(u.get(k) for k in ("restored", "deleted", "kept", "outside")):
                 msg, detail = undo_message(u)

@@ -122,6 +122,18 @@ def test_pictures_of_a_chat_saved_before_this_are_found(chat, monkeypatch):
     assert [x["data"] for x in r["images"]] == [_b64(a), _b64(b)]
 
 
+def test_files_a_saved_message_never_showed_are_sent_again(chat, monkeypatch):
+    # before this, the line naming the files stood after the picture's note, where the message is cut
+    line = "Attached files (in the project folder): costs.xlsx\n\nAttached files (in meshpool's attachments for this chat): /u/lease.txt"
+    said = "What is this?\n\n\u200b[The user attached an image]\n\n" + line + "\n\n\u200b[lease.txt says Attached files (in x): y]"
+    _turn(chat, ["shop.png"], [{"type": "text", "text": said}, _url(_png())])
+    assert MF.paths(MF.unseen_note(chat, 0)) == ["costs.xlsx", "/u/lease.txt"]
+    r, _ = _rewind(chat, 0, monkeypatch)
+    assert MF.names(r["note"]) == ["costs.xlsx", "lease.txt"]
+    _turn(chat, [], "Hi\n\n" + line, text="Hi\n\n" + line)           # one that shows its files names them itself
+    assert MF.unseen_note(chat, 2) == ""
+
+
 def test_a_picture_the_chat_lost_is_named_never_swapped(chat, monkeypatch):
     box = chat.attachments_dir()
     box.mkdir(parents=True)

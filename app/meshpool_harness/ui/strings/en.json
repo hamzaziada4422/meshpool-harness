@@ -1111,6 +1111,7 @@
  "ed.keep": "Keep editing",
  "ed.preview": "Preview",
  "ed.formatted": "Formatted",
+ "ed.plain": "Plain text",
  "ed.source": "Source",
  "ed.find": "Find",
  "ed.find_label": "Find in this file",
