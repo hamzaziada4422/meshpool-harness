@@ -13,7 +13,7 @@ import os
 import re
 from pathlib import Path
 
-from meshpool_harness.agent.things import FILE, PARTS, goes_back, goes_in, led, many, stands, thing, things
+from meshpool_harness.agent.things import FILE, MOSTLY_PARTS, goes_back, goes_in, led, many, stands, thing, things
 
 SEP = "\u200b"
 MAX_ITEMS, KEEP_FOR = 12, 3          # KEEP_FOR: messages after it that a list with open items stays on the model's mind
@@ -105,7 +105,7 @@ def _sentences(t: str) -> list:
         bare, adds = _POLITE.sub("", s), bool(_LEADS.match(s) or _ADDS.match(s))
         if got and (out or anchor and (thing(anchor) or FILE.search(anchor))):
             makes = _CREATES.match(bare) is not None
-            if not (adds or makes or wants and _WANTS.match(s)) or goes_in(bare) or not makes and all(thing(x) in PARTS for x in got):
+            if not (adds or makes or wants and _WANTS.match(s)) or goes_in(bare) or not makes and any(thing(x) in MOSTLY_PARTS for x in got):
                 names = {f.lower() for f in FILE.findall(" ".join(out + [anchor]))}
                 got = [x for x in got if any(f.lower() not in names for f in FILE.findall(x))]      # a job on a file of its own
                 adds = True
@@ -156,7 +156,7 @@ def _sentence(s: str) -> list:
         got, head = _cut(m.group(2))[0], _POLITE.sub("", m.group(1))
         own = sum(bool(thing(x) or stands(x)) for x in got)
         if len(got) > 1 and not any(goes_in(x) and not FILE.search(x) for x in got) and all(len(x.split()) <= 6 and not _WH.match(x) and not re.search(r"\bor\b", x) for x in got) \
-                and own and (_SEVERAL.search(m.group(1)) or own * 2 >= len(got) and (not thing(head) or many(head))):
+                and own and (not thing(head) or many(head) or thing(head) in ("folder", "zip", "archive")) and (_SEVERAL.search(m.group(1)) or own * 2 >= len(got) and (not thing(head) or many(head))):
             return got                                    # "Plan a trip to Luxor: itinerary, packing list and costs"
         return [s]                                        # "Columns: name, age and city", "Page one answers: buy or walk away, and why"
     pieces, seps, strong, pos = [], [], [], 0

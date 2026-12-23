@@ -57,7 +57,7 @@ _PREP = re.compile(r"(?<![\w-])(?:to|for|by|at|as|in|into|on|onto|about|of|from|
                    r"\w{3,}ing(?=\s+(?:an?|the|my|our|your|his|her|their|two|three|some)\b))(?![\w-])", re.I)
 _HAS = frozenset("with without including containing has have comparing between covering showing listing called named titled".split())
 # the last ones say what a thing holds: "خطة تشمل ميزانية" (a plan that includes a budget), "موقع بصفحة رئيسية" (with a home page)
-_AR_PREP = re.compile(r"(?:^|\s)(?:(إلى|الى|في|كملفات|كملف)(?=\s)|(عن|حول|من|بين|على|مع|فيه|فيها|عليه|عليها|بها|به|بدون|باسم|"
+_AR_PREP = re.compile(r"(?:^|\s)(?:(إلى|الى|في|كملفات|كملف)(?=\s)|(عن|حول|من|بين|على|مع|فيه|فيها|عليه|عليها|بها|به|ب|بـ|بدون|باسم|"
                       r"(?:شامل|متضمن)[ةا]?|(?:[يت](?:شمل|تضمن|ضم|حتوي|حوي|عرض|وضح|شرح|غطي|بين|ناقش|تناول|تكلم|تحدث|ركز|ذكر))(?:\s+على|\s+عن)?)(?=\s)|"
                       r"(?=(ب(?:ال)?)(?:صفح|صور|جدول|جداول|رسم|رسوم|خريط|ملخص|مقدم|قائم|نموذج|عنوان|شعار))|(لل|لـ|ل)(?=[" + _AR + r"]{2}))", re.I)
 # "Add a chart", "include a summary", "ضيف جدول": the verb of what goes INTO a thing. What it names is a part of that thing,
@@ -71,9 +71,12 @@ _IN_DOC = re.compile(r"\b(?:in|into|inside|on)\s+(?:the|my|our|your|this|that)\s
 _BOXES = frozenset("folder file zip archive directory desktop".split())
 _SHEETS = frozenset("poster flyer flier leaflet brochure card page slide sign banner label menu website site cover".split())
 # nouns that are mostly a part of something: they stand alone when they are asked for alone, not when they are added
-PARTS = frozenset("table chart graph diagram picture image photo map logo icon drawing illustration page slide title caption "
+PARTS = frozenset("table chart graph diagram picture image photo map logo icon drawing illustration page slide title "
                   "description key جدول رسم صورة خريطة شعار لوجو صفحة شريحة".split())
-_SAME = re.compile(r"^\W*(?:(?:an?|another|one|the|و)\s+)*cop(?:y|ies)\b(?!\s+of\b)|^\W*و?نسخة\s+(?:إلى|الى|ل)", re.I)       # "an email to Tom and a copy to Sara"
+MOSTLY_PARTS = PARTS | frozenset("summary sheet form agenda outline ملخص نموذج".split())      # in a sentence after the one that names the thing
+_WANTS_IT = re.compile(r"\b(?:who|which|that)\s+\w+\s+(?:an?|the|some)\b", re.I)            # "my boss, who wants a chart"
+_SAME = re.compile(r"^\W*(?:(?:an?|another|one|the|و)\s+)*cop(?:y|ies)\b(?!\s+of\b)|^\W*و?نسخة\s+(?:إلى|الى|ل)"
+                   r"|^\W*(?:one|two|three|four|five|\d+)[ -](?:pages?|slides?|sheets?|sides?)\W*$", re.I)       # "an email to Tom and a copy to Sara"
 _BACK = re.compile(r"\b(?:it|its|them|itself)\b|^\W*(?:that|this|these|those)\b(?!\s+\w)|\bones?\W*$|(?:^|\s)[" + _AR + r"]{3,}(?:ها|هم|هما)(?:\s|$)", re.I)
 _INSIDE = re.compile(r"\b(?:at|on) (?:the )?(?:top|bottom|end|start|beginning|side|back|front|cover|last page|first page)\b|\binside\b|^\W*save (?:as|to|in)\b", re.I)
 _MAKES = re.compile(r"^(?:\W*(?:please|also|then|and|now|next|finally|kindly)\b)*\W*(?:make|create|build|generate|produce|prepare|draft|write|"
@@ -167,7 +170,7 @@ class _Piece:
             self.prep = "" if not ms else ms[-1].group().lower()
             self.det = "" if not head or ms and head.start() > ms[0].start() else _det(text[head.start():])
             self.obj = _det(text[ms[-1].end():]) if ms else ""
-            if any(m.group().lower() in _HAS or m.group().lower().endswith("ing") for m in ms):
+            if any(m.group().lower() in _HAS or m.group().lower().endswith("ing") for m in ms) or _WANTS_IT.search(text):
                 self.prep = "with"
 
     def _head(self) -> str:
@@ -259,6 +262,9 @@ def things(pieces: list, seps: list, strong: tuple = ()) -> list:
     named = [bool(FILE.search(p)) and not re.sub(r"\W|^(?:the|both)\b", "", FILE.sub("", p, count=1), flags=re.I) for p in pieces]
     f0 = FILE.search(pieces[0])
     each = f0 is not None and _TO_EACH.search(pieces[0][:f0.start()]) is not None and not last.noun      # "add a total to a.xlsx and b.xlsx"
+    nouns = [thing(p) for p in pieces]
+    if making and nouns[0] and nouns[0] not in PARTS and all(n in PARTS and not _asks_new(p) for n, p in zip(nouns[1:], pieces[1:])):
+        return [_join(pieces, seps)]                      # "a menu for my cafe, a drinks page and a dessert page"
     works = _works(pieces[0])                             # the verb in charge: what follows "add" is added, whatever it is
     for i in range(1, len(pieces)):
         t = pieces[i]

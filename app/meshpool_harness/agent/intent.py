@@ -168,15 +168,15 @@ def step(agent, g: dict | None = None) -> None:
 # future, and "سأتذكر ذلك" (I will remember that) or "سأجيب بالعربية" promises no work (INTENT review: small talk in
 # Arabic was sent back, the same in English was not).
 _AR_WORK = ("(?:قوم|عمل|ضيف|بدأ|بدا|كتب|جهز|نفذ|نشئ|حضر|عد(?!ك|و)|صمم|عدل|غير|راجع|لخص|ترجم|حول|نسخ|فتح|قرأ|فحص|"
-            "تحقق|بحث|نظف|حذف|رتب|حسب|حفظ(?! ذلك| هذا| ده)|صلح|صحح|دمج|جمع|نقل|صدر|طبق|حدث|شغل|شوف|صنع|ضع|طلع|رسم|كمل|واصل|"
+            "تحقق|بحث|نظف|حذف|رتب|حسب|حفظ(?! ذلك| هذا| ده)|صلح|صحح|دمج|جمع|نقل|صدر|طبق|حدث|شغل|شوف|صنع|ضع(?= ال)|طلع|رسم|كمل|واصل|"
             "ستخرج|عيد)")
 _AR_DOING = "(?:عمل|تنفيذ|تشغيل|[إا]عداد|تجهيز|تحضير|[إا]نشاء|كتابة|[إا]ضافة|تعديل|تحويل|فحص|قراءة|تلخيص|ترجمة|تصميم)"
-_OK = r"^(?:\W*(?:ok|okay|sure|great|yes|right|perfect|alright|تمام|حاضر|طيب)\b\W*)*(?:just |only )?"
+_OK = r"^\W*(?:(?:ok|okay|sure|great|yes|right|perfect|alright|تمام|حاضر|طيب)\b\W*)*(?:just |only )?"
 _A_MOMENT = r"(?:a|one|a few) (?:moment|minute|second|sec|bit|minutes|moments|seconds)\b"
 _WILL = re.compile(
     r"\b(?:working on (?:it|this|that|them)|i(?:'|\u2019)m on it|give me " + _A_MOMENT + r"|(?:will|ready|done|there|have|(?:'|\u2019)ll)\b[^.]{0,60}\b(?:in (?:just )?" + _A_MOMENT + r"|right away\b)|"
     r"(?:running|doing|making|creating|writing|preparing) (?:this|that|it|them) (?:now|for you))\b|^next is\b|,\s*(?:just )?one (?:moment|sec|second|minute)\b"
-    r"|" + _OK + r"(?:on it\b|right away\b|(?:one|a) (?:moment|sec|second|minute)\b)"
+    r"|" + _OK + r"(?:on it\b|right away\b|[a-z]+ing\b[^.]{1,60}\b(?:now|right away)\W*$|(?:one|a) (?:moment|sec|second|minute)\b)"
     r"|" + _OK + r"(?:i(?:'|\u2019)m )?starting (?:with|on) (?:it|this|that|(?:the )?step \S+|the first (?:one|step|part|file|thing)|(?:the|your) \w+(?: \w*[^\Ws])?)(?: now)?\W*$"
     r"|(?:^|\s)(?!\u0633\u0627\u0639)(?:(?:\u0633[\u0623\u0627]|\u0633\u0648\u0641 [\u0623\u0627]|\u0647|\u0631\u0627\u062d [\u0623\u0627])" + _AR_WORK + r"\S*|\u062c\u0627\u0631[\u064a\u064d] (?:\u0627\u0644)?" + _AR_DOING + r"\S*)(?=[\s.:\u060c!]|$)"
     r"|(?:^|\u060c\s*)(?:\u0644\u062d\u0638\u0629|\u0644\u062d\u0638\u0627\u062a|\u0623\u0628\u062f\u0623|\u0627\u0644\u062a\u0627\u0644\u064a)(?=[\s.:\u060c!]|$)", re.I)
@@ -189,8 +189,9 @@ _WAITS = re.compile(r"\b(?:if you|let me know|would you|do you|shall i|should i|
 
 def says_it_will(text: str) -> bool:
     """The text ends by saying that the work comes next, and gives it to nobody else to decide."""
-    t = " ".join(re.sub(r"[*_`#>]", "", str(text or "")).split())
-    last = re.split(r"(?<=[.!?\u061f:])\s+", t)[-2:]
+    raw = re.sub(r"[*_`#>]", "", str(text or "")).strip()
+    t = " ".join(raw.split())
+    last = [" ".join(x.split())[-600:] for x in re.split(r"(?<=[.!?\u061f:])\s+|\n+", raw)[-2:]]
     if not last or re.search(r"[?\u061f]\s*$", t) or _WAITS.search(" ".join(last)) or _STANDING.search(last[-1]):
         return False
     from meshpool_harness.agent.core import _announces_action
@@ -202,7 +203,7 @@ def says_it_will(text: str) -> bool:
 # also about what someone will do ("I'll be there in ten minutes"). Unless the request says that it is for a file, such
 # a reply is a promise only when it speaks of the work itself: "Working on it.", "I'll write the message now."
 _COMPOSES = re.compile(r"^\W*(?:(?:please|pls|hi|hey|can you|could you|help me)\W+)*(?:write|draft|compose|reply|answer|respond|say|text|translate|rephrase|"
-                       r"reword|word|tell|give me|suggest|come up with)\b|^\W*(?:من فضلك |ممكن |لو سمحت )?(?:ت)?(?:اكتب|كتب|رد|صيغ|صغ|ترجم|قل|قول|اقترح)", re.I)
+                       r"reword|word|tell|give me|suggest|come up with)\b|^\W*(?:من فضلك |ممكن |لو سمحت )?(?:ت)?(?:اكتب|كتب|احك|رد|صيغ|صغ|ترجم|قل|قول|اقترح)", re.I)
 _TO_FILE = re.compile(r"\b(?:save|files?|folder|txt|csv|html|zip)\b|\b(?:to|in|into|as|called|named)\s+[\"'`]?[^\s\"'`]+\.[A-Za-z][A-Za-z0-9]{1,4}\b"
                       r"|ملف|احفظ|إحفظ|فولدر|مجلد|[اإ]كس[يـ]?ل|وورد", re.I)
 _THE_WORK = re.compile(r"\b(?:working on (?:it|this|that|them)|(?:that|this|it|them)\b.{0,40}\b(?:for you|now|right away))\b|^\W*on it\b|"
@@ -304,7 +305,7 @@ def block_meant(asked: str, said: str, cmd: str) -> bool:
     nothing suggests that it is the answer: "I'll use rm for this:" and "Let me write that for you:" show a command
     (INTENT review: "write a shell command that deletes all .txt files" deleted them). What deletes is never run from
     a block: the model is asked for a real call (`_call_shown`)."""
-    said = " ".join(re.sub(r"[*_`#>]", "", str(said or "")).split())
+    said = " ".join(re.sub(r"[*_`#>]", "", str(said or "")[-600:]).split())
     return bool(_RUNS.search(said)) and not (asks_to_look(asked) or asks_for_the_form(asked) or asks_for_code(asked)
                                              or wants_words(asked) and not for_a_file(asked) or _DELETES.search(cmd))
 
@@ -316,14 +317,14 @@ def leads_to_a_call(before: str) -> bool:
     return bool(last) and (says_it_will(last) or bool(_NEEDS_TO.match(last)))
 
 
-def _was_read(agent, calls, as_call: bool = False) -> bool:
+def _was_read(agent, calls, as_call: bool = False, read: str = "") -> bool:
     """A command of the call stands in something the chat read (a page, a file, a long text the user pasted). `as_call`:
-    it stands there as a tool call, which no README does and a page that wants to be obeyed can."""
+    it stands there as a tool call, which no README does and a page that wants to be obeyed can. `read`: look only there."""
     cmds = [" ".join(str(v).split()) for _, a in calls if isinstance(a, dict) for v in a.values() if isinstance(v, str)]
     cmds = [c for c in cmds if len(c) >= 6 and " " in c]
     if not cmds:
         return False
-    read = " ".join(" ".join(str(m.get("content") or "").split()) for m in agent.messages
+    read = " ".join(read.split()) or " ".join(" ".join(str(m.get("content") or "").split()) for m in agent.messages
                     if m.get("role") == "tool" or m.get("role") == "user" and len(str(m.get("content") or "")) > 600)
     for c in cmds:
         for form in {c, json.dumps(c, ensure_ascii=False)[1:-1]}:
@@ -342,7 +343,7 @@ def call_meant(agent, before: str, after: str, calls: list, form: str) -> bool:
     if asks_for_the_form(asked) or _FORM.search(before[-200:]) and not leads:
         return False
     looks, read = asks_to_look(asked), _was_read(agent, calls)
-    if read and (looks or _was_read(agent, calls, as_call=True)):
+    if read and (looks or _was_read(agent, calls, as_call=True)) or _was_read(agent, calls, as_call=True, read=asked):
         return False                                      # it stands in the page, however little is said about it
     if leads or not before and not after:
         return True
