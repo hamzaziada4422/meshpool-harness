@@ -69,6 +69,8 @@ def test_a_change_to_a_file_that_was_there_is_not_held_to_the_words_of_the_reque
     ("change the date to 12 March", False),
     ("Change the payment date in the contract to 12 March", False),
     ("Convert the contract to PDF", False),
+    ("put all my 2026 invoices in folders by month", False),
+    ("get rid of the metadata before i send this to the client", False),
     ("Write a rules sheet for our board game", False),
     ("Quick draft of a budget, no review needed", False),
     ("Write a short memo about parking and double check it", True),

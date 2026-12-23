@@ -62,7 +62,8 @@ _ASKED_PAGES = re.compile(r"\b(\d{1,3})[- ](?:to[- ]\d{1,3}[- ])?(?:page|slide)s
 # A change to a file that is there already: what changed is checked in code. Only a rewrite of a file that matters is read.
 _CHANGE = re.compile(
     r"^\W*(?:(?:please|now|ok(?:ay)?|and|also|then|can you|could you|just)\W+)*(?:change|fix|update|replace|move|rename|add|"
-    r"remove|delete|insert|correct|sort|filter|swap|make (?:it|the|this|that|them)|bold|highlight|merge|split|convert|"
+    r"remove|delete|insert|correct|sort|filter|swap|make (?:it|the|this|that|them)|bold|highlight|merge|split|convert|get rid of|"
+    r"straighten|crop|rotate|flip|compress|copy|zip|unzip|tidy|sign|put (?:all|these|them|my)|"
     r"export|save(?! money))\b(?!\s+(?:for|on|about|memo|plan|notice)\b)|^\W*(?:غيّ?ر|عدّ?ل|أضف|اضف|احذف|صحح|حوّ?ل)\b", re.I)
 _REWRITE = re.compile(r"\b(?:rewrite|re-?draft|redo|re-?structure|revise|rework|translate|expand|summari[sz]e|write)\b|"
                       r"أعد (?:كتابة|صياغة)|ترجم", re.I)
