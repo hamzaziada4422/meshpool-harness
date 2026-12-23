@@ -69,6 +69,13 @@ def test_word_the_pdf_and_every_edit_show_the_lines(proj, md):  # noqa: F811
         assert [x for p in Document(str(proj / "a.docx")).paragraphs for x in p.text.split("\n")] == ["To:", *want]
 
 
+def test_the_e_mail_and_phone_under_an_arabic_name_stand_on_the_right(proj):  # noqa: F811
+    msg, err = O.make_document("الدكتورة سارة محمد\nsara@marfa.com.eg\n+20 2 1234 5678\n\nann@acme.com", "m.docx")
+    assert not err, msg
+    ps = {p.text: p for p in Document(str(proj / "m.docx")).paragraphs if p.text}
+    assert ps["sara@marfa.com.eg"].alignment == ps["+20 2 1234 5678"].alignment == 2 and ps["ann@acme.com"].alignment is None
+
+
 PROSE = ("the board met in the spring and agreed that the rent of the hall would stay as it is until the end of the year, because the "
          "works on the roof were late and the tenants had been without heating for most of the winter. it asked for a report in may.")
 

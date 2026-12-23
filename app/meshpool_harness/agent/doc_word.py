@@ -376,6 +376,7 @@ class Writer:
     def _para(self, b, level: int, prev) -> None:
         from docx.enum.text import WD_ALIGN_PARAGRAPH
         from docx.shared import Pt, RGBColor
+        from meshpool_harness import rtl as RTL
         lines = b.lines
         made = []
         for k, ln in enumerate(lines):
@@ -390,6 +391,10 @@ class Writer:
                 p.alignment = WD_ALIGN_PARAGRAPH.CENTER if prev is not None and prev.kind == "image" else None
                 for r in p.runs:
                     r.font.size, r.font.color.rgb = Pt(9), RGBColor(0x44, 0x54, 0x6A)
+        if any(RTL.is_rtl(ln) for ln in lines):            # the e-mail or phone under an Arabic name stands under it, not on the far side
+            for p in made:
+                if len(p.text.split()) == 1 and not RTL.has_rtl(p.text) or not any(c.isalpha() for c in p.text):
+                    p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
         for p in made[:-1]:                                # an address, "To: / Date:" lines: one block, set tight
             if not p.style.name.startswith("Heading"):
                 p.paragraph_format.space_after = Pt(0)
