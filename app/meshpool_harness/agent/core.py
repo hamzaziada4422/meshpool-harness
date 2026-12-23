@@ -1082,13 +1082,13 @@ def _only_reads(s: str) -> list | None:
         if prog == "unzip" and not ("-l" in rest or "-p" in rest or "-Z" in rest or here_tmp or
                                     ("-d" in rest and rest.index("-d") + 1 < len(rest) and temp(rest[rest.index("-d") + 1]))):
             return None
-        if prog == "sed" and any(a.startswith("-i") or a.startswith("--in-place") for a in rest):
+        if prog == "sed" and not T._sed_reads(rest):
             return None
         if prog == "find" and any(a in ("-delete", "-exec", "-execdir", "-ok", "-fprint") for a in rest):
             return None
         if prog == "pdftotext" and len(pos) > 1 and not temp(pos[1]):
             return None
-        if prog == "awk" and re.search(r"system|>|\|", " ".join(rest)):
+        if prog == "awk" and (re.search(r">|\|", " ".join(rest)) or not T._awk_reads(rest)):
             return None
         if prog in ("cd", "mkdir", "echo", "true"):
             continue
@@ -1140,13 +1140,14 @@ _SHELL_C = re.compile(r"\b(?:ba|z|da|k)?sh\s+(?:-\w+\s+)*-\w*c\s+(['\"])(.*?)\1"
 def _plain_command_title(script: str, root=None) -> str:
     """The card's title (_command_title), with what is lost always named first: a chain that deletes files, or throws
     away work with git, and then reaches the network asked only about the network. `sh -c "..."` is read as its steps."""
-    title, s = _command_title(script, root), str(script or "")
+    s = PR.unwrap(script)
+    title = _command_title(s, root)
     if not title.startswith(_MILDER):
         return title
     s = _SHELL_C.sub(lambda m: "; " + m.group(2) + " ;", s)
     steps = [x for x in re.split(r"&&|\|\||[;|\n]", s) if x.strip()]
-    if PR.DELETES.search(s):
-        lost = "Delete " + (CW.deleted([x for x in steps if PR.DELETES.search(x)]) or "files")
+    if PR.deletes(s):
+        lost = "Delete " + (CW.deleted([x for x in steps if PR.deletes(x)]) or "files")
     else:
         lost = _git_discard_title(steps).rstrip("?")
     return f"{lost} and {title[0].lower()}{title[1:]}" if lost else title
@@ -1166,7 +1167,7 @@ def _command_title(script: str, root=None) -> str:
     sent = CW.send_title(_strip_heredocs(s)[0] if hd else s, root)
     if sent:                                          # a file that leaves the computer is said before anything else
         others = [x for x in CW.steps_of(_strip_heredocs(s)[0]) if _step_name(x) not in CW.SENDERS and not T.read_only(x)
-                  and not PR.DELETES.search(x)]           # a delete is named by _plain_command_title
+                  and not PR.deletes(x)]                  # a delete is named by _plain_command_title
         return sent + (" and run other steps?" if others else "?")
     if hd:
         beside = [x for x in CW.steps_of(_no_heredocs(s)) if not T.read_only(x) and _step_name(x) not in ("cat", "tee", "bash", "sh")
@@ -1191,10 +1192,10 @@ def _command_title(script: str, root=None) -> str:
     why = _git_discard_title(steps)
     if why:
         return why
-    if re.search(r"(?:^|[\s;&|(])(?:curl|wget)(?=\s|$)", s):   # a URL that is only text (an XML namespace in a
+    if re.search(r"(?:^|[\s;&|(\\/])(?:curl|wget)(?:\.exe)?(?=\s|$)", s):   # a URL that is only text (an XML namespace in a
         host = re.search(r"https?://([^/\s'\"]+)", s)         # script, a link in a commit message) is not the network
         return "Use the internet" + (f" ({host.group(1)})" if host else "") + "?"
-    left = "" if PR.DELETES.search(s) else CW.leave_title(s, root)
+    left = "" if PR.deletes(s) else CW.leave_title(s, root)
     if left:                                      # only a copy or a move on this computer (and looking), rsync too
         return left + "?"
     if PR.NETWORK.search(s):
@@ -1213,9 +1214,9 @@ def _command_title(script: str, root=None) -> str:
     if PR._HOME_REF.search(own) or re.search(r"(?:^|[\s'\"=(])~(?:/|\s|$)|/(?:home|Users)/|\b[A-Za-z]:\\Users\\", own):
         # release review: `cat $HOME/.ssh/id_rsa` asked under "Look at files in this folder?", which anyone would allow
         return "Use files outside this folder, in your home folder? (" + _cmd_brief(s) + ")"
-    if PR.DELETES.search(s):
+    if PR.deletes(s):
         # name only what the deleting steps remove: "sed -i … report.py && rm sample.csv" deletes sample.csv, not both
-        dsegs = [x for x in steps if PR.DELETES.search(x)] or [s]
+        dsegs = [x for x in steps if PR.deletes(x)] or [s]
         locks = list(dict.fromkeys(m.group(1) for x in dsegs for m in _OFFICE_LOCK.finditer(x)))
         rest = [_OFFICE_LOCK.sub(" ", x) for x in dsegs]
         gone = CW.deleted(rest)
@@ -2672,13 +2673,20 @@ def _rule_hit(rules: list, name: str, args: dict, deny: bool = False) -> str:
     return ""
 
 
-def _allow_hit(rules: list, name: str, args: dict, typed=None) -> str:
+def _runs_outside(args: dict, root) -> bool:
+    """The call names a folder to run in (workdir) that is not the chat's folder or one inside it."""
+    wd = str(args.get("workdir") or "")
+    return bool(wd) and root is not None and not PR._inside(wd, root)
+
+
+def _allow_hit(rules: list, name: str, args: dict, typed=None, root=None) -> str:
     """An allow rule that covers this call. A command rule covers one plain command only: never one chained or
     redirected (; && || | < > ( ) { } $ and backquotes), never one with a control or non-ASCII character (a carriage
     return separates statements in PowerShell), never one with a glob on a path. bash_many is allowed only when
     every command is covered on its own. The bare name of a command tool ("exec_command", "bash") covers nothing when it
     comes from a file: older versions saved it for one small edit. `typed`: the names given for this run on the command
-    line (--allowed-tools bash, which says there that it means every command)."""
+    line (--allowed-tools bash, which says there that it means every command). `root`: the folder the rules are for: a
+    command rule covers nothing that runs in a folder outside it ("cp a.csv b.csv" in Work docs is not the same in /etc)."""
     if typed is None:
         typed = tuple(x.strip() for x in os.environ.get("MH_ALLOW", "").split(","))
     rules = [r for r in rules if r in typed or not PR.bare_command_rule(r)]
@@ -2687,6 +2695,8 @@ def _allow_hit(rules: list, name: str, args: dict, typed=None) -> str:
         hits = [_allow_hit(rules, "bash", {"command": c}, typed) for c in cmds]
         return hits[0] if all(hits) else ""
     hit = _rule_hit(rules, name, args)
+    if hit.startswith("bash:") and _runs_outside(args, root):
+        return ""
     if hit.startswith("bash:"):
         for cmd in PR.commands_of(name, args) or [str(args.get("command") or args.get("cmd") or "")]:
             if (_CHAINED.search(cmd) and not _CHAINED.search(hit[5:])) or re.search(r"[^\x20-\x7e]", cmd) or \
@@ -9885,7 +9895,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return True, " ".join(n for n in notes if n)
         if hk["allow"] and not _destructive(args, self.root):
             return True, ""
-        if _allow_hit(rules["allow"], name, args) and not _destructive(args, self.root):
+        if _allow_hit(rules["allow"], name, args, root=self.root) and not _destructive(args, self.root):
             return True, ""
         risky = self._outside(name, args) if self.mode != "auto" else ""
         destr = self._mcp_destructive(name)       # the connector itself says this deletes or overwrites
@@ -9895,7 +9905,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         office_w = self._office_write(name) and self.mode != "auto"
         orisk = self._office_write_risk(name, args) if office_w and not risky else ""
         if self.mode == "auto" and self._irreversible(name, args):   # Full access asks only before a delete nothing
-            if _allow_hit([r for r in rules["allow"] if r.startswith("bash:")], name, args):   # can bring back ...
+            if _allow_hit([r for r in rules["allow"] if r.startswith("bash:")], name, args, root=self.root):   # can bring back ...
                 return True, ""          # ... unless the user allowlisted this command ("bash:rm -rf build*"; a bare
             risky = risky or "destructive"                    # "bash" or --allowed-tools bash allows the tool, not this)
         if name == "diagnostics" and self.mode != "auto" and not risky:
@@ -9964,7 +9974,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return True, ""                    # H-15: reads inside the project, one or a chain of them, need no question
         if group == "bash":
             pats = [x[5:] for x in self.always if x.startswith("bash:")]
-            if cmds and not _destructive(args, self.root) and \
+            if cmds and not _destructive(args, self.root) and not _runs_outside(args, self.root) and \
                     all(PR.granted(c, pats) and not PR.deletes(c) and not CW.takes_out(c, self.root) for c in cmds):
                 return True, ""                # the chat grant covers only the command patterns the user allowed
         elif group in self.always and risky != "destructive" and not _destructive(args, self.root) and not destr \
@@ -9996,6 +10006,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         elif name in ("shell", "exec_command"):
             kind, title, detail = "bash", _plain_command_title(_summary_of(name, args), self.root), \
                 _summary_of(name, args)
+            if _runs_outside(args, self.root) and re.match(r"Run (?!a step that can use )", title):
+                title = "Run a step that can use files outside this folder?"      # "Run cp a.csv b.csv?" did not say where
         elif name == "apply_patch":
             files = _patch_files(args.get("input"))
             kind, title, detail = "edit", "Apply a patch to " + (", ".join(files[:3]) + (" and more" if len(files) > 3
@@ -10044,9 +10056,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             EXN.run_hooks(self.root, "Notification", {"message": title, "kind": kind}, timeout=10)
         except Exception as _swx:  # noqa: BLE001 - a hook never blocks a question
             swallowed(_swx, "agent.core._permit")
-        # a delete, an upload, a file taken out of the folder, a scheduled task: this once only (a yes to one file or one
-        # task is not a yes to all)
-        gone = PR.deleting_tool(name) or name.endswith("__schedule_task") or any(PR.deletes(c) or CW.takes_out(c, self.root) for c in cmds)
+        # a delete, an upload, a file taken out of the folder, a step in another folder, a scheduled task: this once only
+        # (a yes to one file or one task is not a yes to all)
+        gone = PR.deleting_tool(name) or name.endswith("__schedule_task") or _runs_outside(args, self.root) or \
+            any(PR.deletes(c) or CW.takes_out(c, self.root) for c in cmds)
         pats = [p for c in cmds for p in PR.grant_patterns(c)] if group == "bash" and not gone and \
             not _destructive(args, self.root) else []
         pats = list(dict.fromkeys(pats))

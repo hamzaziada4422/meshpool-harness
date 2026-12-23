@@ -30,7 +30,7 @@ def _uniq(xs) -> list:
 def _split(text: str) -> list | None:
     """The words and separators of a command as the shell reads them, or None when its quotes do not close."""
     try:
-        lex = shlex.shlex(str(text or ""), posix=True, punctuation_chars=";&|<>()\n")
+        lex = shlex.shlex(PR.keep_backslashes(str(text or "")), posix=True, punctuation_chars=";&|<>()\n")
         lex.whitespace, lex.whitespace_split, lex.commenters = " \t\r", True, ""
         return list(lex)
     except ValueError:
@@ -105,18 +105,26 @@ _GONE = re.compile(r"\b(?:os\s*\.\s*(?:remove|unlink|rmdir)|shutil\s*\.\s*rmtree
 _PATH_GONE = re.compile(r"\bPath\(\s*[rRbBuU]{0,2}(?P<q>['\"])(?P<s>[^'\"\n]+)(?P=q)\s*\)\s*\.\s*(?:unlink|rmdir)\s*\(")
 
 
+_PS_VALUE = re.compile(r"-(?:ea|erroraction|filter|include|exclude|stream|credential)$", re.I)      # Remove-Item options with a value
+
+
 def deleted(steps: list) -> str:
     """What the deleting steps of a command delete, by name: "notes from Sam.txt, a.csv and more"; "" when no file can be
     named. A folder, a pattern or a computed name beside the named ones is said as "and more"."""
     names, more = [], False
     for step in steps:
-        w = PR._tokens(step)
-        while w and (_ENV.match(w[0]) or w[0] in ("sudo", "do", "then", "else", "(", "{")):
+        w = PR.words_of(step) or []
+        while w and (_ENV.match(w[0]) or w[0] in ("do", "then", "else", "(", "{")):
             w = w[1:]
-        if w and PR._prog_name(w[0]).lower() in ("rm", "unlink", "rmdir", "del", "erase", "trash", "trash-put", "shred"):
-            for a in w[1:]:
-                a = a.lstrip("\\")
-                if a.startswith("-") or re.fullmatch(r"\d?>.*|\|\||/[a-zA-Z]", a):
+        progs = [PR._prog_name(x.lstrip("({")).lower() for x in w]
+        if progs and progs[0] in PR.RUN_NEXT:                # sudo rm x, find ... | xargs rm
+            n = next((i for i, p in enumerate(progs) if p in PR.DELETE_PROGS), 0)
+            w, progs = w[n:], progs[n:]
+        if progs and progs[0] in PR.DELETE_PROGS:
+            skip = False
+            for a in (x for y in w[1:] for x in (y.split(",") if progs[0] in ("remove-item", "ri") else [y])):
+                if skip or a.startswith("-") or re.fullmatch(r"\d?>.*|\|\||/[a-zA-Z]", a):
+                    skip = bool(_PS_VALUE.match(a)) and not skip
                     continue
                 if _WHOLE.fullmatch(base(a)) and "$" not in a:
                     names.append(base(a))
@@ -165,7 +173,7 @@ def program(step: str) -> str:
     for w in str(step or "").split():
         if not _ENV.match(w):
             w = w.lstrip("({").strip("'\"")
-            return os.path.basename(w.rstrip("/\\")) or w
+            return PR._prog_name(w.rstrip("/\\")) or w
     return ""
 
 
@@ -192,6 +200,10 @@ _OTHER = re.compile(
     r"|(?<!Image)(?<!fitz)(?<!pdfplumber)(?<!io)(?<!codecs)(?<!gzip)(?<!bz2)(?<!lzma)(?<!tarfile)\.\s*open\s*\(\s*(?:mode\s*=\s*)?[A-Za-z_]")
 _ANY_WRITE = re.compile(r"\b(?:write|save|append|sink|unlink|remove|rename|delete|system|spawn|exec|copy|move|mkdir|touch|dump|"
                         r"File\.(?:write|open|new)|file)\w*(?:[.]\w+)?\s*(?:\(|<-)", re.I)
+# R: a plot or a table that goes to a file, output sent to one, and calls by a name that is worked out
+_R_WRITE = re.compile(r"\b(?:pdf|png|jpeg|tiff|bmp|svg|cairo_pdf|fwrite|write\w*|save\w*|sink|dput|do\.call|match\.fun|get|mget|source|unz|gzfile|bzfile|xzfile|url|"
+                      r"download\.file|file\.\w+|dir\.create|Sys\.\w+|system2?|shell)\b(?:\.\w+)?|\bfile\s*=|\.Internal|\.Primitive")
+_R_READ = re.compile(r"\b(?:read[\w.]*|fread|scan|readLines|readRDS|load|file\.(?:exists|info|size|path)|Sys\.(?:time|Date|getenv))\s*\([^()\n]*\)?")
 _STDOUT = re.compile(r"\b(?:sys\.)?std(?:out|err)(?:\.buffer)?\s*\.\s*(?:write|writelines)\s*\(|\bprocess\.stdout\.write\s*\(")
 
 
@@ -238,9 +250,48 @@ def _commas(args: str) -> list:
     return out + [cur] if cur.strip() else out
 
 
+# Perl and Ruby call without brackets (unlink "a.csv"), so the words alone count, wherever they stand; what only reads is named
+_PERL_RUBY = re.compile(
+    r"`|\b(?:qx|system|exec|spawn|fork|popen\w*|eval|send|require|load|open|sysopen|syswrite|write\w*|print\s+\{|unlink|rename|rmdir|mkdir\w*|truncate|"
+    r"link|symlink|chmod|chown|utime|copy|move|rm\w*|cp|mv|touch|remove\w*|delete_if_exists|save\w*|dump|inplace_mode)\b|%x\W|\bdo\s+['\"]"
+    r"|\b(?:FileUtils|Pathname|IO|Dir)\b|\bFile\s*(?:\.|::)\s*(?!(?:read|readlines|foreach|exists?\?|size|basename|extname|dirname|join)\b)\w+"
+    r"|\bCSV\s*\.\s*(?!(?:read|foreach|table|parse)\b)\w+|\buse\s+(?!strict\b|warnings\b|utf8\b|List::|POSIX\b|feature\b)\w+|\$\^I|/\w*e\w*\s*(?:;|$)")
+# JavaScript: only these parts of Node and these packages are known
+_JS_KNOWN = frozenset("fs fs/promises path util url readline assert events stream buffer string_decoder perf_hooks querystring zlib crypto os lodash "
+                      "moment dayjs date-fns papaparse csv-parse csv-parse/sync xlsx exceljs mathjs d3 simple-statistics iconv-lite".split())
+_JS_WRITERS = r"(?:writeFile|appendFile|copyFile|write|append|unlink|rename|truncate|symlink|link|chmod|chown|mkdir|mkdtemp|rmdir|rm|cp|open|utimes)(?:Sync)?|createWriteStream"
+
+
+def _js_hides(code: str) -> bool:
+    """A JavaScript program uses a part of Node or a package that is not known to only read, or a writing call under
+    another name ({writeFileSync: w} = require("fs"))."""
+    bare = _QUOTED.sub("''", code)
+    if re.search(r"\bprocess\s*\.\s*(?:binding|dlopen|mainModule|kill)|\bnew\s+Function\b|\bFunction\s*\(|\bimport\s*\(|\bglobalThis\b|\bDeno\b|\bBun\b"
+                 r"|\beval\b|\b(?:fs|fsp)\s*\[|\brequire\s*\([^()]*\)\s*\[|\]\s*\(|\{\s*\[[^\]]*\]\s*:", bare):
+        return True
+    used = re.findall(r"\brequire\b(\s*\(\s*['\"][^'\"]+['\"]\s*\))?", code) + re.findall(r"\bfrom\s*(['\"][^'\"]+['\"])|\bimport\s*(?=['\"])(['\"][^'\"]+['\"])", code)
+    for m in used:
+        name = re.sub(r"^[\s('\"]+|[\s)'\"]+$", "", "".join(m)).removeprefix("node:")
+        if name not in _JS_KNOWN:
+            return True
+    for names in re.findall(r"\{([^{}()]*)\}\s*=\s*require\s*\(\s*['\"](?:node:)?fs|\bimport\s*\{([^{}]*)\}\s*from\s*['\"](?:node:)?fs", code):
+        if any(re.search(r":|\bas\b", x) and re.match(_JS_WRITERS, x.strip()) for n in names for x in n.split(",")):
+            return True
+    return bool(re.search(r"\.\s*(?:writeFile|appendFile|copyFile|\w+Sync|createWriteStream)\b(?!\s*\()|"
+                          r"(?<!\w)(?:rm|cp|unlink|link|symlink|truncate|chmod|chown|utimes|rename|mkdtemp)(?:Sync)?\s*\(", bare))
+
+
 def written_files(code: str, lang: str = "Python") -> tuple:
     """(does it write?, [the paths it writes]) for the text of a program. The list is None when a sign of writing names no
-    path that can be read here: a computed name, a command it runs, a library that saves on its own."""
+    path that can be read here: a computed name, a command it runs, a library that saves on its own. Python is read from
+    its syntax (agent/script_words.py), the other languages from the words in them."""
+    if lang in ("", "Python"):
+        from meshpool_harness.agent import script_words as SW
+        got = SW.python_writes(code)
+        if got is not None:
+            return got[0], got[1]
+    elif lang in ("Perl", "Ruby"):
+        return (True, None) if _PERL_RUBY.search(re.sub(r"(?m)^\s*#.*$", "", str(code or ""))) else (False, [])
     c = _STDOUT.sub(" (", re.sub(r"(?m)^\s*(?:#|//).*$", "", str(code or "")))
     known: dict = {}
     for m in re.finditer(r"(?m)(?:^|[;\s])(?:const\s+|let\s+|var\s+)?([A-Za-z_]\w*)\s*=\s*(?:(?:pathlib\.)?Path\(\s*)?" + _LIT +
@@ -307,6 +358,8 @@ def written_files(code: str, lang: str = "Python") -> tuple:
     bare = _QUOTED.sub("''", left)
     if re.search(r"(?<![\w.])open\b(?!\s*[(=])|\b(?:__builtins__|builtins)\b|(?<![\w.])(?:getattr|globals|vars|compile)\s*\(", bare):
         opened, sure = True, False                     # open by another name: what it does with it is not followed
+    if lang == "JavaScript" and _js_hides(c) or lang == "R" and _R_WRITE.search(_R_READ.sub(" ", left)):
+        opened, sure = True, False
     if _OTHER.search(left) or (lang not in ("", "Python") and _ANY_WRITE.search(left)):
         opened, sure = True, False
     return opened, (_uniq(paths) if sure else None)
@@ -320,12 +373,46 @@ def runs_program(step: str) -> bool:
     return bool(_RUNS_CODE.match(program(step)))
 
 
+_LANG = {"python": "Python", "node": "JavaScript", "Rscript": "R", "R": "R", "ruby": "Ruby", "perl": "Perl"}
+_QUIET_MODULE = re.compile(r"-?(?:strict|warnings|utf8|open|feature|List::Util|POSIX|Data::Dumper|Text::CSV(?:_XS)?|csv|json|date|set|time)\b", re.I)
+
+
+def _perl_ruby(prog: str, rest: list) -> tuple:
+    """(program text or None, the other words, does it write over the files it is given?, does it load something unknown?) for
+    the options of a perl or ruby call: in -pi -e '...' a.csv the i writes the result back into a.csv."""
+    code, words, over, more, i = [], [], False, False, 0
+    while i < len(rest):
+        a = rest[i]
+        if a == "--" or not a.startswith("-") or a == "-":
+            words += rest[i + 1 if a == "--" else i:]
+            break
+        j = 1
+        while j < len(a):
+            ch, tail = a[j], a[j + 1:]
+            if ch == "e" or ch == "E" and prog == "perl":
+                i += 0 if tail else 1
+                code.append(tail or (rest[i] if i < len(rest) else ""))
+                break
+            if ch == "i":                                  # what follows it is the ending of a safety copy
+                over = True
+                break
+            if ch in "Mm" and prog == "perl" or ch in "rIC" and prog == "ruby" or ch == "I":
+                i += 0 if tail else 1
+                more = more or ch in "IC" or not _QUIET_MODULE.match(tail or (rest[i] if i < len(rest) else ""))
+                break
+            if ch in "FCDxVdKW" or a.startswith("--"):
+                break
+            j += 1
+        i += 1
+    return "\n".join(code) if code else None, words, over, more
+
+
 def _scripts(command: str, root) -> tuple:
-    """([program text], [paths its redirections write], folder it runs in, all of it seen?) for a command that runs a
-    program: `-c` code, a heredoc, or the script file when it is there. Not seen: a module (python -m x), a file that is
-    not there, and any other step that does more than read."""
+    """([(language, program text)], [paths it writes that the command itself tells], folder it runs in, all of it seen?, the
+    names it writes over in place) for a command that runs a program: `-c` code, a heredoc, or the script file when it is there. Not seen: a module (python -m
+    x), a file that is not there, and any other step that does more than read."""
     from meshpool_harness.core import tools as T
-    codes, wrote, seen, cwd, bodies, made = [], [], True, str(root or ""), [], {}
+    codes, wrote, seen, cwd, bodies, made, over = [], [], True, str(root or ""), [], {}, set()
     s, flat, at = str(command or ""), "", 0
     for m in re.finditer(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n", s):
         if m.start() < at:
@@ -338,7 +425,7 @@ def _scripts(command: str, root) -> tuple:
     for seg in PR._segments(flat):
         toks = _split(_LEADING.sub("", seg))
         if toks is None:
-            return codes, wrote, cwd, False
+            return codes, wrote, cwd, False, over
         w, i = [], 0
         while i < len(toks):                           # redirections out of the way, their files kept
             t = toks[i]
@@ -367,13 +454,27 @@ def _scripts(command: str, root) -> tuple:
             elif not T.read_only(shlex.join(w)):
                 seen = False
             continue
-        rest = w[1:]
-        code = next((k for k, a in enumerate(rest) if a in ("-c", "-e", "--eval") or re.fullmatch(r"-[A-Za-z]*c", a)), None)
+        rest, prog = w[1:], PR._prog_name(w[0])
+        lang = _LANG.get(prog, "Python")
+        if prog in ("perl", "ruby"):
+            text, rest, in_place, more = _perl_ruby(prog, rest)
+            seen = seen and not more
+            files = rest if text is not None else rest[1:]
+            if in_place:
+                over.update(base(f) for f in files)
+                seen = seen and bool(files) and not any(re.search(r"[*?\[{$`]", f) for f in files)
+                wrote += [os.path.join(cwd, os.path.expanduser(f)) for f in files]
+            if text is not None:
+                codes.append((lang, text))
+                continue
+        code = next((k for k, a in enumerate(rest) if a in ("-c", "-e", "--eval") or prog == "node" and a in ("-p", "-pe", "--print")
+                     or re.fullmatch(r"-[A-Za-z]*c", a)), None)
         pos = [a for a in rest if not a.startswith("-")]
         if "-m" in rest[:code]:
             seen = False
         elif code is not None and code + 1 < len(rest):
-            codes.append(rest[code + 1])
+            codes.append((lang, rest[code + 1]))
+            seen = seen and not any(a in ("-r", "--require", "--import") for a in rest[:code])
         elif pos and _LANG_FILE.search(pos[0]):
             f = os.path.normpath(os.path.join(cwd, pos[0]))
             try:
@@ -381,13 +482,13 @@ def _scripts(command: str, root) -> tuple:
                                        if root and os.path.isfile(f) and os.path.getsize(f) < 400_000 else "")
             except (OSError, ValueError):
                 text = ""
-            codes.append(text)
+            codes.append((lang, text))
             seen = seen and bool(text)
         elif body is not None:
-            codes.append(body)
+            codes.append((lang, body))
         elif not any(a in ("--version", "-V") for a in rest):
             seen = False
-    return codes, wrote, cwd, seen
+    return codes, wrote, cwd, seen, over
 
 
 CAN_CHANGE = "Run a step that can change files in this folder"
@@ -413,15 +514,16 @@ def script_line(command: str, lang: str, root=None, before: bool = True) -> tupl
     where one that is not there yet is made; ("unclear", "") when it cannot be told; ("reaches", the sentence) when the
     script goes online or into the person's other folders. `before`: the step has not run yet, so what is there now tells
     a changed file from a new one; otherwise, and without a folder, the word is "Save"."""
-    codes, paths, cwd, seen = _scripts(command, root)
-    text = "\n".join(codes)
-    if PR.NETWORK.search(text):
+    codes, paths, cwd, seen, over = _scripts(PR.unwrap(command), root)
+    text = "\n".join(c for _, c in codes)
+    from meshpool_harness.agent import script_words as SW
+    if PR.NETWORK.search(text) or any((SW.python_writes(c) or (0, 0, False))[2] for k, c in codes if k == "Python"):
         return "reaches", CAN_NET, text
     if root and _reaches_out(text, root):
         return "reaches", CAN_OUTSIDE, text
     if not codes or not seen:
         return "unclear", "", text
-    for code in codes:
+    for lang, code in codes:
         if any(os.path.isfile(os.path.join(cwd, m.group(1).replace(".", "/") + ".py")) or os.path.isdir(os.path.join(cwd, m.group(1).split(".")[0]))
                for m in re.finditer(r"(?m)^\s*(?:import|from)\s+([A-Za-z_][\w.]*)", code)):
             return "unclear", "", text                 # it runs the folder's own code too
@@ -430,12 +532,14 @@ def script_line(command: str, lang: str, root=None, before: bool = True) -> tupl
             return "unclear", "", text
         paths += [os.path.join(cwd, os.path.expanduser(x)) for x in p or []]
     if not paths:
-        return "reads", listed(_uniq([n for c in codes for n in script_names(c)] or
+        return "reads", listed(_uniq([n for _, c in codes for n in script_names(c)] or
                                      [n for n in file_names(command) if not _LANG_FILE.search(n)])), text
     names = _uniq(base(p) for p in paths)
     if root and any(not PR._inside(p, root) and not any(PR._within(Path(os.path.realpath(p)), t, strict=True) for t in PR._temp_roots())
            for p in paths):
         return "writes", f"Change {listed(names)}, outside the project folder", text
+    if set(names) <= over:
+        return "writes", "Change " + listed(names), text
     if not root or not before:
         return "writes", "Save " + listed(names), text
     there = _uniq(base(p) for p in paths if os.path.exists(p))
@@ -454,6 +558,62 @@ _CURL_SENDS = {"F": "form", "T": "file", "d": "data", "--form": "form", "--uploa
                "--post-file": "file", "--body-file": "file"}
 
 
+# long options of curl and wget that take the next word: it is no file and no address the command goes to
+_LONG_VALUE = frozenset("--" + x for x in
+    "header user-agent user proxy proxy-user referer cookie cookie-jar output output-dir request max-time connect-timeout retry retry-delay "
+    "retry-max-time limit-rate cacert capath cert cert-type key key-type pass ciphers resolve connect-to interface range write-out config "
+    "form-string data-raw max-redirs max-filesize noproxy preproxy socks5 socks5-hostname socks4 unix-socket netrc-file quote ftp-port "
+    "local-port oauth2-bearer aws-sigv4 trace trace-ascii stderr dump-header time-cond speed-limit speed-time tls-max doh-url variable "
+    "output-document output-file directory-prefix post-data body-data method password http-user http-password load-cookies save-cookies "
+    "ca-certificate certificate private-key tries timeout wait base input-file".split())
+_SCP_VALUE = set("cDFiJloPSX")
+_RSYNC_VALUE = set("efBMT@")
+_RSYNC_LONG = frozenset("--" + x for x in
+    "rsh exclude include exclude-from include-from files-from filter rsync-path block-size max-size min-size timeout contimeout port "
+    "password-file log-file log-file-format out-format bwlimit partial-dir temp-dir compare-dest copy-dest link-dest backup-dir suffix "
+    "chmod chown usermap groupmap compress-level compress-choice checksum-choice skip-compress modify-window remote-option address "
+    "sockopts info debug iconv max-delete stop-after stop-at early-input write-batch read-batch protocol".split())
+
+
+def _to_copy(words: list, short: set, long: frozenset) -> tuple:
+    """(what an scp or rsync call copies and where to, [(option, value)]): the value of an option (the SSH key after -i,
+    the port after -P, the command after -e) is no file that is sent."""
+    pos, opts, i, plain = [], [], 0, False
+    while i < len(words):
+        a = words[i]
+        if plain or not a.startswith("-") or a == "-":
+            pos.append(a)
+        elif a == "--":
+            plain = True
+        elif a.startswith("--"):
+            k, eq, v = a.partition("=")
+            if not eq and k in long:
+                i += 1
+                v = words[i] if i < len(words) else ""
+            opts.append((k, v))
+        else:
+            for j, ch in enumerate(a[1:], 1):
+                if ch in short:
+                    v = a[j + 1:]
+                    if not v:
+                        i += 1
+                        v = words[i] if i < len(words) else ""
+                    opts.append((ch, v))
+                    break
+                opts.append((ch, ""))
+        i += 1
+    return pos, opts
+
+
+def _starts_more(opts: list) -> bool:
+    """scp or rsync is told to start a program other than ssh, or to take the files away afterwards."""
+    for k, v in opts:
+        if k in ("e", "--rsh", "S") and v and PR._prog_name(v.split()[0]) != "ssh" or re.search(r"(?:Proxy|Local)Command", v, re.I) \
+                or k == "--remove-source-files":
+            return True
+    return False
+
+
 def _options(words: list, value: set) -> list:
     """(option, value) for each option of a curl-like call; option "" for a plain word."""
     out, i = [], 0
@@ -461,7 +621,7 @@ def _options(words: list, value: set) -> list:
         a = words[i]
         if a.startswith("--"):
             k, eq, v = a.partition("=")
-            if not eq and k in _CURL_SENDS and i + 1 < len(words):
+            if not eq and (k in _CURL_SENDS or k in _LONG_VALUE or k == "--url") and i + 1 < len(words):
                 i += 1
                 v = words[i]
             out.append((k, v))
@@ -488,7 +648,7 @@ def _host(w: str) -> str:
 def _shown(path: str, root) -> str:
     """A file's name; with where it is when that is not the chat's folder (an SSH key is not "a file here")."""
     p = os.path.expanduser(re.sub(r"^\$\{?HOME\}?(?=/)", "~", path))
-    out = p.startswith("/") or ".." in p.split("/")
+    out = p.startswith("/") or ".." in re.split(r"[/\\]", p) or bool(re.match(r"[A-Za-z]:[\\/]|\\\\", p))
     if out and root:
         out = not PR._inside(p, root)
     if not out:
@@ -499,10 +659,11 @@ def _shown(path: str, root) -> str:
 
 def send_title(script: str, root=None) -> str:
     """"Send budget_notes.txt to collect.example.net" for a command that uploads: curl -F, -T, -d @file, wget --post-file,
-    scp and rsync to another computer. "" when nothing in it sends a file."""
-    names, hosts, earlier = [], [], []
+    scp and rsync to another computer; with "and run other steps" when the sending step itself does more than send. ""
+    when nothing in it sends a file."""
+    names, hosts, earlier, more = [], [], [], False
     for seg in PR._segments(str(script or "")):
-        w = PR._tokens(seg)
+        w = PR.words_of(seg)
         if w is None:
             continue
         while w and (_ENV.match(w[0]) or w[0] in ("do", "then", "else", "time", "sudo", "(", "{")):
@@ -532,10 +693,12 @@ def send_title(script: str, root=None) -> str:
             if sent:
                 names += sent
                 far = [v for k, v in opts if (not k or k == "--url") and _host(v)]
-                hosts += [_host(v) for v in sorted(far, key=lambda v: (not _URL.match(v), bool(_WHOLE.fullmatch(v)), "." not in v))][:1]
+                far.sort(key=lambda v: (not _URL.match(v), bool(_WHOLE.fullmatch(v)), "." not in v))
+                hosts += [_host(v) for v in ([v for v in far if _URL.match(v)] or far[:1])]      # it goes to each address
         elif prog in ("scp", "rsync"):
-            pos = [a for a in w[1:] if not a.startswith("-")]
+            pos, opts = _to_copy(w[1:], *((_SCP_VALUE, frozenset()) if prog == "scp" else (_RSYNC_VALUE, _RSYNC_LONG)))
             if len(pos) > 1 and _FAR.match(pos[-1]):
+                more = more or _starts_more(opts)
                 near = [a for a in pos[:-1] if not _FAR.match(a)]
                 if near:
                     names += [_shown(a, root) if re.search(r"\w", a) else "files" for a in near]
@@ -543,7 +706,7 @@ def send_title(script: str, root=None) -> str:
         earlier = file_names(seg)
     if not names:
         return ""
-    return f"Send {listed(_uniq(names))} to {listed(_uniq(hosts), 2) or 'a website'}"
+    return f"Send {listed(_uniq(names))} to {listed(_uniq(hosts), 2) or 'a website'}" + (" and run other steps" if more else "")
 
 
 # ---------- leaving the folder ------------------------------------------------------------------------------------------
@@ -648,7 +811,8 @@ def leaving(script: str, root=None) -> tuple | None:
 
 def takes_out(script: str, root=None) -> bool:
     """The command sends a file to a website or another computer, or moves or copies one out of the folder."""
-    return bool(send_title(script, root) or leaving(script, root))
+    s = PR.unwrap(script)
+    return bool(send_title(s, root) or leaving(s, root))
 
 
 # ---------- a scheduled task --------------------------------------------------------------------------------------------

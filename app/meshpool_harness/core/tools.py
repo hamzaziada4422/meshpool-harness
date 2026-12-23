@@ -242,6 +242,33 @@ def _sed_reads(rest: list) -> bool:
     return True
 
 
+def _awk_reads(rest: list) -> bool:
+    """awk with its program written in the command, which only prints what it was given: no program from a file or from
+    the step before it (`echo 'BEGIN{system("rm a.csv")}' | awk -f -` ran with no question), no library or in-place
+    edit (-i, -l), and nothing in the program that runs a command, opens a file by a name it works out, or looks at
+    the settings of this computer."""
+    i = 0
+    while i < len(rest) and rest[i].startswith("-") and rest[i] != "-":
+        a = rest[i]
+        if a == "--":
+            i += 1
+            break
+        if a in ("-F", "-v", "--field-separator", "--assign"):
+            i += 1
+        elif not re.match(r"-[Fv].|--(?:field-separator|assign)=|--(?:version|posix|traditional|re-interval)$", a):
+            return False
+        i += 1
+    if i >= len(rest):
+        return "--version" in rest
+    return not re.search(r"system|getline|ARG[VC]|ENVIRON|PROCINFO|@", rest[i]) and not any(a.startswith("-") and a != "-" for a in rest[i + 1:])
+
+
+def _long(a: str, *names: str) -> bool:
+    """a is one of these long options, written out or shortened as GNU programs take them (--outp=x is --output=x)."""
+    k = a.split("=", 1)[0]
+    return len(k) > 3 and k.startswith("--") and any(n.startswith(k) for n in names)
+
+
 def read_only(cmd: str) -> bool:
     """Conservative check that a shell command only reads (safe to run beside others). Unknown means False."""
     import re
@@ -261,22 +288,24 @@ def read_only(cmd: str) -> bool:
         prog, rest = w[0].rsplit("/", 1)[-1], w[1:]
         if prog not in _RO_PROGS or "/" in w[0] and not re.match(r"/(?:usr/(?:local/)?|opt/homebrew/)?s?bin/", w[0]):
             return False                                   # ./ls is the folder's own program, whatever it is called
-        if prog == "awk" and ("system" in seg or "getline" in seg):
+        if prog == "awk" and not _awk_reads(rest):
             return False
-        if prog == "sort" and any(a == "-o" or a.startswith(("--output", "-o")) for a in rest):
-            return False
+        if prog == "sort" and any(re.match(r"-[A-Za-z]*o", a) or _long(a, "--output", "--compress-program") for a in rest):
+            return False                                   # it writes a file, or starts the program that is named
+        if prog == "jq" and any(re.match(r"-[A-Za-z]*[fL]", a) or _long(a, "--from-file", "--library-path") for a in rest):
+            return False                                   # its program is in a file, or comes from the step before it
         if prog == "find" and any(a in ("-fprint", "-fprint0", "-fprintf", "-fls") for a in rest):
             return False
         if prog == "sed" and not _sed_reads(rest):
             return False
-        if prog in ("rg", "grep", "egrep", "fgrep") and any(a in ("-z", "--search-zip", "--pre") or a.startswith("--pre=")
+        if prog in ("rg", "grep", "egrep", "fgrep") and any(a in ("-z", "--search-zip", "--pre", "--hostname-bin") or a.startswith(("--pre=", "--hostname-bin="))
                                                            for a in rest):
             return False
         if prog == "git":
             rest = _git_subcommand(rest)
             if not (rest and rest[0] in _RO_GIT):
                 return False
-            if any(a.startswith(("--output", "--ext-diff", "--textconv", "-O", "--open-files-in-pager")) for a in rest):
+            if any(a.startswith("-O") or a != "--text" and _long(a, "--output", "--ext-diff", "--textconv", "--open-files-in-pager") for a in rest):
                 return False
             if rest[0] in ("branch", "tag", "remote"):
                 pos = [a for a in rest[1:] if not a.startswith("-")]

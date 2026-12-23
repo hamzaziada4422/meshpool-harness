@@ -302,6 +302,7 @@ def irreversible(cmd: str, root, cwd=None, undo: bool = False, made=None) -> boo
     """
     if not cmd:
         return False
+    cmd = re.sub(r"(?:(?<=[\s;&|(])|^)" + _IN_BIN + r"rm(?:\.exe)?(?=\s)", "rm", cmd)
     plain_rm = bool(re.search(r"(?:^|[\s;&|(])rm\s", cmd))
     if not DESTRUCTIVE.search(cmd) and not plain_rm:
         return False
@@ -600,9 +601,10 @@ def safe_read(cmd: str, root, cwd=None) -> bool:
     if not w or re.match(r"^[A-Za-z_]\w*=", w[0]):
         return False
     prog, rest = os.path.basename(w[0]), w[1:]
-    if any(a.startswith(("--files0-from", "-files0-from")) for a in rest) or prog == "file" and any(
-            a.startswith("--files-from") or re.match(r"-[A-Za-z]*f", a) for a in rest) or \
-            prog == "date" and any(re.match(r"-[A-Za-z]*[sf]|--(?:set|file)", a) for a in rest) or \
+    if any(a.startswith("-files0-from") or T._long(a, "--files0-from") for a in rest) or prog == "file" and any(
+            T._long(a, "--files-from") or re.match(r"-[A-Za-z]*f", a) for a in rest) or \
+            prog == "date" and any(re.match(r"-[A-Za-z]*[sf]|[^-+]", a) or T._long(a, "--set", "--file") for a in rest) or \
+            prog == "hostname" and not all(re.fullmatch(r"-[sfdiIAy]|--(?:short|fqdn|long|domain|ip-address|all-ip-addresses)", a) for a in rest) or \
             prog.endswith("sum") and any(re.match(r"-[a-z]*c|--check", a) for a in rest):
         return False                      # the paths it opens are in a list it reads, not in the command
     if prog == "git" and not T.git_config_safe(root):
@@ -638,10 +640,12 @@ def safe_read_chain(cmd: str, root, cwd=None) -> bool:
     return len(segs) > 1 and all(safe_read(s, root, cwd) for s in segs)
 
 
+# A program written with its folder, or with the backslash that passes over an alias: /bin/rm and \rm are rm.
+_IN_BIN = r"(?:/(?:usr/(?:local/)?|opt/homebrew/)?s?bin/|\\)?"
 # Commands that reach the network or install software: they still ask, and run with the network when allowed.
 NETWORK = re.compile(
-    r"(?:^|[\s;&|(`])(?:curl|wget|ssh|scp|sftp|rsync|nc|ncat|netcat|telnet|ftp|http|https|aria2c|gh|brew|apt|apt-get|"
-    r"dnf|yum|snap|winget|choco|npx|bunx|pnpx|uvx|ollama)(?=$|[\s;&|)])"
+    r"(?:^|[\s;&|(`])" + _IN_BIN + r"(?:curl|wget|ssh|scp|sftp|rsync|nc|ncat|netcat|telnet|ftp|http|https|aria2c|gh|brew|apt|apt-get|"
+    r"dnf|yum|snap|winget|choco|npx|bunx|pnpx|uvx|ollama)(?:\.exe)?(?=$|[\s;&|)])"
     r"|\b(?:pip3?|python3?\s+-m\s+pip|uv\s+pip|conda|mamba|gem|cargo|go|composer|poetry|pipx)\s+(?:install|download|add|get|update|upgrade|publish)\b"
     r"|\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|ci|add|update|upgrade|publish|login|dlx|create|x|exec)\b"
     r"|\buv\s+(?:add|sync|lock|tool\s+install|run\s+--with)\b"
@@ -678,23 +682,118 @@ _WINPATH = re.compile(r"(?<![\w])[A-Za-z]:[\\/][^\s'\"|;&<>]*")
 # Deletes never run unasked (review, 0.0.18): Undo skips ignored, large and very many files, often the data files.
 # rm of named scratch (temp files, caches, a named file in the project: scratch_rm) still runs.
 DELETES = re.compile(
-    r"(?:^|[\s;&|(`])(?:rm|rmdir|unlink|shred|truncate|srm)(?=$|[\s;&|)])"
+    r"(?:^|[\s;&|(`])" + _IN_BIN + r"(?:rm|rmdir|unlink|shred|truncate|srm)(?:\.exe)?(?=$|[\s;&|)])"
     r"|\bfind\b[^;&|\n]*\s-(?:delete\b|exec(?:dir)?\s+(?:\S*/)?rm\b)"
     r"|\bshutil\.rmtree\b|\bos\.(?:remove|unlink|rmdir|removedirs)\b|\.unlink\s*\(|\.rmdir\s*\(|\bRemove-Item\b"
     r"|\bfs\.(?:rm|unlink|rmdir)\b|\.(?:rmSync|unlinkSync|rmdirSync)\s*\(|\bunlink\s*\(", re.I)
 
 
-_DELETE_PROGS = frozenset({"del", "erase", "rd", "trash", "trash-put", "gtrash", "rimraf"})
+DELETE_PROGS = frozenset("rm rmdir unlink shred srm del erase rd ri remove-item trash trash-put gtrash rimraf".split())
+# Programs that run the command that follows them: what they run is what counts.
+RUN_NEXT = frozenset("sudo doas env command builtin exec eval nohup nice ionice time timeout stdbuf setsid chronic caffeinate xargs "
+                      "busybox toybox".split())
+_SHELL_PROGS = frozenset("sh bash zsh dash ash ksh mksh fish".split())
+# a delete in code given on the command line, where Perl and Ruby need no brackets: perl -e 'unlink "a.csv"'
+_CODE_DELETES = re.compile(r"\b(?:unlink|rmtree|remove_tree|rmdir|rm_rf|rm_r|rm_f|os\.remove|(?:File|Dir|FileUtils)\.(?:rm\w*|delete|unlink|rmdir))\b")
+
+
+def _said(words: list) -> str:
+    return words[0] if len(words) == 1 else " ".join(f'"{x}"' if re.search(r"\s", x) else x for x in words)
+
+
+def inner_script(words: list) -> str | None:
+    """The command line that a shell started by these words runs (bash -c '...', cmd /c ..., powershell -Command ...);
+    None when they start no shell, or one whose command cannot be read here."""
+    if not words:
+        return None
+    prog, rest = _prog_name(words[0]).lower(), words[1:]
+    if prog in _SHELL_PROGS:
+        i = 0
+        while i < len(rest) and rest[i].startswith(("-", "+")):
+            if re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", rest[i]):
+                return next((x for x in rest[i + 1:] if not x.startswith("-")), None)
+            i += 2 if rest[i] in ("-o", "+o", "-O", "+O", "--rcfile", "--init-file") else 1
+        return None
+    if prog == "cmd":
+        at = next((i for i, a in enumerate(rest) if a.lower() in ("/c", "/k", "//c", "//k")), None)
+        return _said(rest[at + 1:]) if at is not None else None
+    if prog in ("powershell", "pwsh"):
+        at = next((i for i, a in enumerate(rest) if len(a) > 1 and "-command".startswith(a.lower())), None)
+        return _said(rest[at + 1:]) if at is not None else None
+    return None
+
+
 _DELETING_TOOL = re.compile(r"(?:^|_)(?:delete|remove|forget|trash|erase|wipe|purge|destroy|drop)(?:_|$)", re.I)
 
 
+def keep_backslashes(text: str) -> str:
+    """The text with the backslashes of unquoted Windows paths (C:\\Users\\me\\a.csv, \\\\server\\share) doubled, so that reading
+    it as the shell does leaves them in."""
+    masked, out, at = _scan(text)[0].ljust(len(text)), [], 0
+    for m in re.finditer(r"(?<!\S)(?:[A-Za-z]:|\\)\\[^\s;&|<>()\"']*", text):
+        if masked[m.start()] != " " or text[m.start()] == "\\":        # inside quotes they are kept anyway
+            out += [text[at:m.start()], m.group(0).replace("\\", "\\\\")]
+            at = m.end()
+    return "".join(out) + text[at:]
+
+
+def words_of(seg: str) -> list | None:
+    """The words of one command as _tokens reads them, with Windows paths whole."""
+    return _tokens(keep_backslashes(seg))
+
+
+def unwrap(script: str) -> str:
+    """The command with each shell it starts (bash -c '...', cmd /c ..., powershell -c "...") replaced by what that shell
+    runs: that is what the question is about. One whose output goes to a file, or that is fed text, stays as it is."""
+    s, out, at = str(script or ""), [], 0
+    if "<<" in s or not re.search(r"sh\b|\bcmd\b|powershell", s, re.I):
+        return s
+    for m in [*re.finditer(r"&&|\|\||[;|\n]", _scan(s)[0]), None]:
+        seg = s[at:m.start() if m else len(s)]
+        w = words_of(seg) or []
+        while len(w) > 1 and (re.match(r"[A-Za-z_]\w*\+?=", w[0]) or w[0] in ("sudo", "env", "time", "nohup", "command", "exec")):
+            w = w[1:]
+        inner = None if writes(seg) else inner_script(w)
+        out += [f" {unwrap(inner)} " if inner else seg, m.group(0) if m else ""]
+        at = m.end() if m else at
+    return "".join(out)
+
+
+def _shell_text(cmd: str) -> str:
+    """The command without the text it hands to a program (a heredoc's lines), unless that program is a shell: `del x`
+    in Python is no delete of a file."""
+    out, at = "", 0
+    for m in re.finditer(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n", cmd):
+        if m.start() < at or re.search(r"\b(?:ba|z|da|k)?sh\b[^\n;&|]*$", cmd[:m.start()]):
+            continue
+        end = re.search(r"^[ \t]*" + re.escape(m.group(2)) + r"[ \t]*$", cmd[m.end():], re.M)
+        out, at = out + cmd[at:m.end()], m.end() + end.end() if end else len(cmd)
+    return out + cmd[at:]
+
+
 def deletes(cmd: str) -> bool:
-    """Some step of the command deletes: its yes is for this once, never for a folder or a chat."""
+    """Some step of the command deletes, however it is written (/bin/rm, rm.exe, cmd /c del, bash -c 'rm x'): its yes is
+    for this once, never for a folder or a chat."""
     if DELETES.search(cmd or ""):
         return True
-    for seg in _segments(cmd or ""):
-        w = _tokens(seg) or seg.split()
-        if w and (_prog_name(w[0]).lower() in _DELETE_PROGS or [os.path.basename(w[0]), *w[1:2]] == ["gio", "trash"]):
+    for seg in _segments(_shell_text(cmd or "")):
+        w = words_of(seg) or seg.split()
+        while w and re.match(r"[A-Za-z_]\w*=|(?:do|then|else|if|while|until|!|\(|\{)$", w[0]):
+            w = w[1:]
+        if not w:
+            continue
+        progs = [_prog_name(x.lstrip("({")).lower() for x in w]
+        if "&" in w and deletes(" ".join(w[w.index("&") + 1:])):       # `dir & del a.csv`: & separates in cmd
+            return True
+        if progs[0] in DELETE_PROGS or progs[:2] == ["gio", "trash"] or progs[0] in RUN_NEXT and set(progs) & DELETE_PROGS:
+            return True
+        for i, p in enumerate(progs):
+            inner = inner_script(w[i:])
+            if inner and inner != cmd and deletes(inner):
+                return True
+            if p in ("powershell", "pwsh") and any(re.match(r"-e(?:nc?\w*|c)?$", a, re.I) for a in w[i + 1:]):
+                return True                       # -EncodedCommand: nobody can read what it does
+        if re.match(r"(?:python[\d.]*|perl|ruby|node|php)$", progs[0]) and _CODE_DELETES.search(" ".join(w[1:])):
             return True
     return False
 
@@ -711,7 +810,7 @@ def _deletes_unasked_ok(cmd: str, root, cwd=None, made=None) -> bool:
     before deleting"."""
     hits = [m.group(0).strip(" ;&|(`\n").lower() for m in DELETES.finditer(cmd)]
     if not hits:
-        return True
+        return not deletes(cmd)               # bash -c 'rm a.csv', cmd /c del a.csv: a delete this cannot follow
     if scratch_delete_ok(cmd, root, cwd, made):
         return True                           # only scratch: temp, this chat's own files and folders, caches
     if any(h != "rm" for h in hits) or re.search(r"(?<![\w-])rm\s+[^;&|\n]*[*?\[]", cmd):
@@ -985,6 +1084,9 @@ def sandbox_auto_ok(cmd: str, root, cwd=None, made=None, touched=None) -> bool:
             url_argument(cmd):
         return False
     if cwd is not None and not _inside(str(cwd), root):
+        return False
+    said = unwrap(cmd)                                 # bash -c 'scp a.csv me@host:': what the inner shell runs counts too
+    if said != cmd and not sandbox_auto_ok(said, root, cwd, made, touched):
         return False
     if re.search(_GIT + r"commit\b[^;&|\n]*--amend\b", cmd) and amend_pushed(root):
         return False
