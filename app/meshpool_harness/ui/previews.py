@@ -517,9 +517,12 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
     """What the viewer shows for a file. thumb=True (a file card's thumbnail): a workbook comes as pages, its first
     sheet drawn by LibreOffice like a deck or a document, instead of rows and columns (Sara: the .xlsx card had a
     generic icon next to the .pptx, .docx and .pdf thumbnails)."""
+    from meshpool_harness.ui import files_api as FA
     p = resolve(root, rel)
     st = p.stat()
     k = kind_of(p)
+    if k == "none" and p.suffix.lower() in IWORK and FA.plain_text(p):
+        k = "text"                                     # an answer key, or notes, with a Keynote or Pages name
     base = {"name": p.name, "path": rel, "ext": p.suffix.lower().lstrip("."), "size": st.st_size, "mtime": st.st_mtime,
             "kind": k}
     from meshpool_harness.docread import MORE, opens_as_text
@@ -579,10 +582,13 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
     return base | {"state": "ready", "text": decode_text(data).replace("\0", "")}
 
 
+NO_PREVIEW = "There is no preview for this kind of file."
+
+
 def _words(p: Path, thumb: bool = False) -> dict:
     """A file with no picture to show: its words when the app can read them (a Pages or Numbers document, a database, a
     Parquet table, the list of what an archive holds), read only, else a note with what to save it as."""
-    note = "There is no preview for this kind of file."
+    note = NO_PREVIEW
     ext = p.suffix.lower()
     if thumb or (p.stat().st_size > SHEET_MAX_BYTES and ext != ".zip"):
         return {"note": note + " meshpool cannot show it here."}
@@ -590,7 +596,7 @@ def _words(p: Path, thumb: bool = False) -> dict:
     if ext == ".psd":                                       # the model reads it as a picture; the browser cannot draw it
         return {"note": f"{note} {MORE.cannot(p)}"}
     try:
-        text = MORE.read(p, 60_000)
+        text = MORE.read(p, 60_000, person=True)
     except Exception as e:  # noqa: BLE001 - a missing library, a file that went away
         swallowed(e, "previews._words")
         text = None

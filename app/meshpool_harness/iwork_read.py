@@ -74,19 +74,25 @@ def _clean(s: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", s).strip()
 
 
-def _table(rows: dict[int, dict[int, str]], title: str) -> str:
+def _table(rows: dict[int, dict[int, str]], title: str, part: tuple = (None, False)) -> str:
     """{row: {column: text}} as a Markdown table under its name. Empty rows and columns around the values are left
-    out; an empty row between them stays, so the rows keep their order and distance."""
+    out; an empty row between them stays, so the rows keep their order and distance. part: the rows asked for of a long
+    table, and whether a person reads this (docread_more.read)."""
     from meshpool_harness.docread import _md_table
+    from meshpool_harness.docread_more import _window, part_line
     rows = {r: c for r, c in rows.items() if any(c.values())}
     if not rows:
         return ""
     lo, hi = min(rows), max(rows)
     cols = [c for r in rows.values() for c, v in r.items() if v]
     a, b = min(cols), max(cols)
-    shown = range(lo, min(hi + 1, lo + ROWS))
-    out = f"### Table: {title or 'Table'}\n" + _md_table([[rows.get(r, {}).get(c, "") for c in range(a, b + 1)] for r in shown])
-    return out + (f"\n[first {ROWS} of {hi - lo + 1} rows]" if hi - lo >= ROWS else "")
+    n = hi - lo + 1
+    first, many = _window(part[0], ROWS) if n > ROWS else (1, ROWS)         # a table that is shown whole is never cut
+    shown = range(lo + first - 1, min(hi + 1, lo + first - 1 + many))
+    if first > 1 and shown:                                                 # its headings stay above the later rows
+        shown = [lo, *shown]
+    out = f"### Table: {title or 'Table'}\n" + part_line(first, max(0, min(many, n - first + 1)), n, ROWS, part[1])
+    return out + (_md_table([[rows.get(r, {}).get(c, "") for c in range(a, b + 1)] for r in shown]) if shown else "")
 
 
 def _date(seconds: float) -> str:
@@ -155,7 +161,7 @@ def _cell09(c, ids: dict) -> str:
     return _paras(c)
 
 
-def _table09(m, ids: dict) -> str:
+def _table09(m, ids: dict, part: tuple) -> str:
     """One table. Cells come row by row; ct is the step to a cell's column from the one before it (a signed byte, 1
     when absent), and each grid row says how many cells it holds."""
     grid, data = m.find(_SF + "grid"), next(m.iter(_SF + "datasource"), None)
@@ -179,10 +185,10 @@ def _table09(m, ids: dict) -> str:
             step = step - 256 if step > 127 else step
             r, col = (r + 1, max(0, col + step)) if step <= 0 or r < 0 else (r, col + step)
         rows.setdefault(r, {})[col] = _cell09(c, ids).replace("\n", " ")
-    return _table(rows, m.get(_SF + "name") or "")
+    return _table(rows, m.get(_SF + "name") or "", part)
 
 
-def _read09(data: bytes) -> list[str]:
+def _read09(data: bytes, part: tuple) -> list[str]:
     from lxml import etree
     root = etree.fromstring(data, etree.XMLParser(resolve_entities=False, no_network=True, recover=True))
     if root is None:
@@ -190,7 +196,7 @@ def _read09(data: bytes) -> list[str]:
     ids = {e.get(_SFA + "ID"): e for e in root.iter(_SF + "t") if e.get(_SFA + "ID")}
 
     def tables(e) -> list[str]:
-        return [t for t in (_table09(m, ids) for m in e.iter(_SF + "tabular-model")) if t]
+        return [t for t in (_table09(m, ids, part) for m in e.iter(_SF + "tabular-model")) if t]
     slides = [s for li in root.iter() if _tag(li) == "slide-list" for s in li if _tag(s) == "slide"]
     out = []
     if slides:
@@ -409,7 +415,7 @@ def _entries(doc: _Iwa, ref) -> list[dict]:
     return [_fields(r) for r in rows]
 
 
-def _table13(doc: _Iwa, ref: int, used: set) -> str:
+def _table13(doc: _Iwa, ref: int, used: set, part: tuple) -> str:
     m = doc.get(ref, _MODEL)
     data = _fields((m.get(4) or [b""])[0])
     strings = {(e.get(1) or [0])[0]: _clean(_text((e.get(3) or [b""])[0])) for r in data.get(4) or [] for e in _entries(doc, r)}
@@ -442,15 +448,15 @@ def _table13(doc: _Iwa, ref: int, used: set) -> str:
         words = [s for _, s in sorted(strings.items()) if s]
         return (f"### Table: {name or 'Table'}\n[meshpool reads only the words of this table, because an older version of "
                 "the app saved it. Export the file as Excel or PDF to read its numbers.]\n" + "\n".join(f"- {w}" for w in words))
-    return _table(rows, name)
+    return _table(rows, name, part)
 
 
-def _read13(pkg: _Package) -> list[str]:
+def _read13(pkg: _Package, part: tuple) -> list[str]:
     doc = _Iwa(pkg)
     used: set = set()
 
     def tables(refs) -> list[str]:
-        return [t for t in (_table13(doc, r, used) for r in refs) if t]
+        return [t for t in (_table13(doc, r, used, part) for r in refs) if t]
 
     def words(refs) -> list[str]:
         return [t for t in (doc.storage(r) for r in refs if r not in used) if t]
@@ -522,7 +528,7 @@ def is_iwork(p: Path) -> bool:
         return False
 
 
-def read(p: Path) -> str:
+def read(p: Path, pages: str | None = None, person: bool = False) -> str:
     pkg = None
     try:
         pkg = _Package(p)
@@ -538,9 +544,9 @@ def read(p: Path) -> str:
                 data = d.decompress(data, LIMIT)
                 if d.unconsumed_tail:
                     raise NotReadable("it unpacks to far more than a document holds")
-            parts = _read09(data)
+            parts = _read09(data, (pages, person))
         else:
-            parts = _read13(pkg)
+            parts = _read13(pkg, (pages, person))
     except NotReadable:
         raise
     except (OSError, ValueError, IndexError, KeyError, ArithmeticError, struct.error, RuntimeError, RecursionError,
