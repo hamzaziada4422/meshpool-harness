@@ -213,6 +213,6 @@ def other_file_note(args: dict, asked: str) -> str:
     wanted = sorted({_KIND[e] for e in exts if e in _KIND})
     if not wanted or kind in wanted or _base(path) in names:
         return ""
-    return (f"\n\n[meshpool] The user's message asks for a {' and a '.join(wanted)}, and this changed {_base(path)}. If "
+    return (f"\n\n[meshpool] The user's message asks for a {' and a '.join(wanted)}, and this changed {os.path.basename(path)}. If "
             "they did not ask for that, make no more changes to it: go on with what they asked for, and say in your "
             "reply what you changed and why.")
