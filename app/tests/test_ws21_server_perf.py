@@ -173,15 +173,20 @@ def test_h14_usage_reads_the_head_not_every_chat(sessions, monkeypatch):
     assert "session.json" not in full, "a chat was read in full"
 
 
-def test_h14_search_skips_chats_that_cannot_match_without_parsing_them(sessions, monkeypatch):
+def test_h14_search_reads_a_chat_once_and_then_only_when_it_changed(sessions, monkeypatch):
+    # It used to skip the parse of a chat without the word, and so read every chat's file again on each search: 90 MB
+    # and half a second with 500 chats. What was said in a chat is now kept, so the next search reads nothing.
     for i in range(30):
         _chat(sessions, i)
     _chat(sessions, 99, text="needle-word")
     reads = []
     real = SS.read
     monkeypatch.setattr(SS, "read", lambda d: reads.append(d) or real(d))
-    hits = A.search("needle-word")
-    assert [h["id"] for h in hits] == ["c0099"] and len(reads) == 1
+    assert [h["id"] for h in A.search("needle-word")] == ["c0099"] and len(reads) == 31
+    reads.clear()
+    assert [h["id"] for h in A.search("needle-word")] == ["c0099"] and A.search("no such word") == [] and not reads
+    _chat(sessions, 5, text="needle-word again")
+    assert {h["id"] for h in A.search("needle-word")} == {"c0005", "c0099"} and len(reads) == 1
 
 
 def test_h14_resume_reads_only_the_chat_it_resumes(sessions, monkeypatch, tmp_path):

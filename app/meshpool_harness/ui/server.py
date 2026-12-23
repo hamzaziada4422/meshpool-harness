@@ -907,7 +907,7 @@ class Handler(BaseHTTPRequestHandler):
                              "events": [e for e in fresh if not e.get("gone")],     # a folded reply's (see view)
                              "turn_started": getattr(s, "t_turn", None) if state in ("working", "waiting") else None}
                     else:
-                        v = A.view(sid, cursor, rev)
+                        v = A.view(sid, cursor) if rev is None else A.view(sid, cursor, rev)
                         rev = v["turns_rev"] if "turns" in v and "turns_rev" in v else rev
                     cursor, last_state, beat = v["total"], state, time.time()
                     put("data: " + json.dumps(v, default=str) + "\n\n")

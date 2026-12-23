@@ -379,43 +379,25 @@ def stamp(d) -> tuple:
     return tuple(out)
 
 
-_SAID: dict[str, tuple] = {}                     # chat folder -> (stamps of its transcript files, what was said), newest last
-_SAID_KEEP = 24
-
-
 def said(d) -> list[str]:
     """Every message of the user and every reply of a chat, from its transcript, the archived part included. The saved
     conversation holds only what was said since the last compaction."""
-    d, files, key = Path(d), [], []
+    out = []
     for n in ("transcript.old.jsonl", "transcript.jsonl"):
         try:
-            st = (d / n).stat()
+            raw = (Path(d) / n).read_bytes()
         except OSError:
             continue
-        files.append(d / n)
-        key.append((n, st.st_mtime_ns, st.st_size))
-    hit = _SAID.pop(str(d), None)
-    if not hit or hit[0] != key:
-        out = []
-        for f in files:
+        for ln in raw.split(b"\n"):
+            if b'"type": "user"' not in ln and b'"type": "assistant"' not in ln:
+                continue                               # a step: not parsed
             try:
-                raw = f.read_bytes()
-            except OSError:
+                e = json.loads(ln.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
                 continue
-            for ln in raw.split(b"\n"):
-                if b'"type": "user"' not in ln and b'"type": "assistant"' not in ln:
-                    continue                           # a step: not parsed
-                try:
-                    e = json.loads(ln.decode("utf-8"))
-                except (ValueError, UnicodeDecodeError):
-                    continue
-                if isinstance(e, dict) and e.get("type") in ("user", "assistant") and isinstance(e.get("text"), str):
-                    out.append(e["text"])
-        hit = (key, out)
-    _SAID[str(d)] = hit
-    while len(_SAID) > _SAID_KEEP:
-        _SAID.pop(next(iter(_SAID)), None)
-    return hit[1]
+            if isinstance(e, dict) and e.get("type") in ("user", "assistant") and isinstance(e.get("text"), str):
+                out.append(e["text"])
+    return out
 
 
 class TranscriptLog:

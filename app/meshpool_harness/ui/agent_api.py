@@ -383,7 +383,7 @@ def events_from_messages(messages: list) -> list:
             c = m.get("content", "")
             if isinstance(c, list):
                 c = " ".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text")
-            if str(c).lstrip("\u200b ").startswith(("[meshpool]", "[Earlier steps of this task were summarized")):
+            if str(c).lstrip("\u200b ").startswith(("[meshpool]", _COMPACTED)):
                 continue                              # meshpool's own note to the model, not words of the user
             evs.append({"type": "user", "text": str(c).split("\n\n\u200b")[0]})
         elif r == "assistant":
@@ -5527,11 +5527,9 @@ def thread_action(sid: str, body: dict) -> dict:
     return {"ok": True}
 
 
-_RAW: dict = {}                      # session.json path -> ((mtime, size), text, lowercase text) for search
-_RAW_BYTES = [0]
+_RAW: dict = {}                      # session.json path -> (stamps, {id, title, workdir, updated}, what was said, the same in
+_RAW_BYTES = [0]                     # lower case): one search reads each chat once, the next ones only the changed chats
 _RAW_CAP = 48 * 1024 * 1024          # characters x 2 copies; beyond it a file is read each time
-
-
 _MD_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 _MD_MARKS = re.compile(r"(\*\*|__|~~|`+)")
 
@@ -5562,7 +5560,7 @@ def _plain_snippet(text: str, q: str, words: list) -> str:
     return ("…" if a > 0 else "") + plain[a:b].strip() + ("…" if b < len(plain) else "")
 
 
-_COMPACTED = "[earlier steps of this task were summarized"       # agent/compaction.MARK, in lower case
+_COMPACTED = "[Earlier steps of this task were summarized"       # agent/compaction.MARK
 
 
 def search(q: str) -> list:
@@ -5572,77 +5570,63 @@ def search(q: str) -> list:
     words = q.split()
     if not words:
         return []
-    hits = []
-    quick = all(32 <= ord(c) < 127 for c in q) and not any(c in q for c in '"\\')     # plain ASCII text is never escaped in the saved JSON
+    hits, seen = [], set()
     for p in SESSIONS.glob("*/session.json") if SESSIONS.exists() else []:
         if p.parent.name.startswith("sub-"):             # a sub-agent's session, not a chat
             continue
-        try:
-            key = SS.stamp(p.parent)
-            hit = _RAW.get(str(p))
-            if hit and hit[0] == key:
-                raw, low = hit[1], hit[2]
-            else:
-                if quick and not (p.parent / "session.journal").exists():
-                    # P-07: a chat that cannot contain the words is skipped from its raw text (no parse, no re-dump)
-                    try:
-                        low0 = p.read_text(encoding="utf-8", errors="replace").lower() + "\n" + \
-                            str(read_meta(p.parent.name).get("title") or "").lower()
-                        if _COMPACTED in low0:
-                            low0 += "\n" + "\n".join(SS.said(p.parent)).lower()
-                        if not all(w in low0 for w in words):
-                            continue
-                    except OSError:
-                        continue
-                sd = SS.read(p.parent)
-                if not isinstance(sd, dict):
-                    continue
-                raw = json.dumps(sd, ensure_ascii=False, default=str)
-                low = raw.lower()
-                if _RAW_BYTES[0] + 2 * len(raw) <= _RAW_CAP:      # keep the text of recent searches in memory, up to a cap
-                    old_hit = _RAW.get(str(p))
-                    _RAW_BYTES[0] += 2 * len(raw) - (2 * len(old_hit[1]) if old_hit else 0)
-                    _RAW[str(p)] = (key, raw, low)
-        except OSError:
+        got = _searchable(p)
+        if not got or got[0]["id"] in seen:
             continue
-        named = str(read_meta(p.parent.name).get("title") or "").lower()
-        # a compacted chat's saved conversation is only its last part: what was said before is in the transcript
-        before = SS.said(p.parent) if _COMPACTED in low else []
-        if before:
-            named += "\n" + "\n".join(before).lower()
-        if not all(w in low or w in named for w in words):
-            continue                                     # the name the person gave the chat counts too (F-07)
-        try:
-            d = json.loads(raw)
-        except ValueError:
+        head, said, low = got
+        meta = read_meta(head["id"])
+        title = meta.get("title") or head["title"]
+        named = title.lower()                            # the name the person gave the chat counts too (F-07)
+        if not all(w in low or w in named for w in words) or meta.get("deleted"):
             continue
-        if not isinstance(d, dict) or not isinstance(d.get("id"), str) or not d["id"]:
-            continue
-        if read_meta(d["id"]).get("deleted") or any(h["id"] == d["id"] for h in hits):
-            continue
-        title = read_meta(d["id"]).get("title") or nice_title(d.get("title") or "New chat")
-        # Search what the user reads (titles, messages, replies), not the saved JSON around it.
-        texts = [title, *before]
-        for m in d.get("messages") or []:
-            c = m.get("content") if isinstance(m, dict) else None
-            if isinstance(c, list):
-                c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
-            if isinstance(c, str) and m.get("role") in ("user", "assistant") and \
-                    not c.lstrip("\u200b").lower().startswith((_COMPACTED, "[meshpool]")):     # its own notes: not said by anyone
-                texts.append(c.split("\n\n\u200b")[0])
-        for e in d.get("events") or []:
-            if isinstance(e, dict) and e.get("type") in ("user", "assistant") and isinstance(e.get("text"), str):
-                texts.append(e["text"])
-        shown = "\n".join(texts).lower()
-        if not all(w in shown for w in words):
-            continue
-        body = texts[1:] or texts                         # the words in the messages, not just in the title, make the snippet
+        seen.add(head["id"])
+        body = said or [title]                           # the words in the messages, not just in the title, make the snippet
         hit = next((s for s in body if q in s.lower()), None) or \
             max(body, key=lambda s: sum(w in s.lower() for w in words))
-        snippet = _plain_snippet(hit, q, words)
-        hits.append({"id": d["id"], "title": title, "workdir": d.get("workdir"), "updated": d.get("updated", 0),
-                     "snippet": snippet})
+        hits.append({"id": head["id"], "title": title, "workdir": head["workdir"], "updated": head["updated"],
+                     "snippet": _plain_snippet(hit, q, words)})
     return sorted(hits, key=lambda r: -r["updated"])[:50]
+
+
+def _searchable(p: Path):
+    """What the user reads of one chat ({id, title, ...}, [messages and replies], the same in lower case), not the saved
+    JSON around it. Kept in memory up to _RAW_CAP: every search used to read every chat's file again."""
+    try:
+        key, hit = SS.stamp(p.parent), _RAW.get(str(p))
+        if hit and hit[0] == key:
+            return hit[1:]
+        d = SS.read(p.parent)
+    except OSError:
+        return None
+    if not isinstance(d, dict) or not isinstance(d.get("id"), str) or not d["id"]:
+        return None
+    said, compacted = [], False
+    for m in d.get("messages") or []:
+        c = m.get("content") if isinstance(m, dict) else None
+        if isinstance(c, list):
+            c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
+        if not isinstance(c, str) or m.get("role") not in ("user", "assistant"):
+            continue
+        t = c.lstrip("\u200b")
+        compacted = compacted or t.startswith(_COMPACTED)
+        if not t.startswith((_COMPACTED, "[meshpool]")):               # meshpool's own notes: not said by anyone
+            said.append(c.split("\n\n\u200b")[0])
+    said += [e["text"] for e in d.get("events") or [] if isinstance(e, dict) and e.get("type") in ("user", "assistant")
+             and isinstance(e.get("text"), str)]
+    if compacted:                    # the saved conversation is only its last part: what was said before is in the transcript
+        said = SS.said(p.parent) + said
+    head = {"id": d["id"], "title": nice_title(d.get("title") or "New chat"), "workdir": d.get("workdir"),
+            "updated": d.get("updated", 0)}
+    low = "\n".join(said).lower()
+    old = 2 * len(hit[3]) if hit else 0
+    if _RAW_BYTES[0] + 2 * len(low) - old <= _RAW_CAP:
+        _RAW_BYTES[0] += 2 * len(low) - old
+        _RAW[str(p)] = (key, head, said, low)
+    return head, said, low
 
 
 def mcp_info() -> dict:
