@@ -65,3 +65,19 @@ def test_the_looking_note_names_who_is_checking_it(page):
                         {"type": "turn_end", "turn": {}}])
     assert done["notes"] == [], done
     assert page.errors == [], page.errors
+
+
+def test_the_first_answer_is_folded_when_the_chat_is_opened_again(page):
+    """A chat being opened is built off the page and shown in one go: the wrong first answer stood there in full, above
+    the corrected one."""
+    _fake_chat(page)
+    evs = [{"type": "user", "text": "How much did North make?"}, _reply("North made EGP 210,500, about a third of all sales."),
+           {"type": "review_round", "right": True}, _reply("It made EGP 120,500 in January."), {"type": "turn_end", "turn": {}}]
+    got = page.evaluate("""evs => {
+        const cur = S.cur; cur.stage = document.createElement('div');
+        cur.q = evs.map((e, i) => Object.assign({i}, e)); drainQ(cur, true);
+        const all = q => [...cur.stage.querySelectorAll(q)].map(e => e.textContent.trim());
+        const got = {open: all(':scope > .msg-ai'), folded: all('details.notedet .msg-ai')};
+        cur.stage = null; return got; }""", evs)
+    assert got == {"open": ["It made EGP 120,500 in January."], "folded": ["North made EGP 210,500, about a third of all sales."]}, got
+    assert page.errors == [], page.errors

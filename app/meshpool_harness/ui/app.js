@@ -2512,7 +2512,7 @@ function safe(fn) { try { return fn(); } catch (e) { try { console.warn("meshpoo
 // does not; when the two are nearly the same words (same figures, same files), the first goes (qa1-006).
 function dropRepeatedFold(cur, finalText) {
   const d = cur.foldEl; cur.foldEl = null;
-  if (!d || !d.isConnected) return;
+  if (!inCol(d)) return;
   const words = t => new Set(String(t || "").toLowerCase().replace(/[^\p{L}\p{N}.%$]+/gu, " ").split(" ").filter(w => w.length > 1));
   const a = words(cur.foldText), b = words(finalText);
   if (!a.size || !b.size) return;
@@ -2522,15 +2522,15 @@ function dropRepeatedFold(cur, finalText) {
 /* A reply that is being checked stays on the screen until the next one begins (0.0.52). It went the moment a check was
    announced, and when no other reply came the turn ended without its answer. */
 function foldDraft(cur) {
-  const w = cur.draft; cur.draft = null; if (!w || !w.el.isConnected) return;
+  const w = cur.draft; cur.draft = null; if (!w || !inCol(w.el)) return;      // inCol: a chat being opened again is built off the page
   const d = document.createElement("details"); d.className = "notedet fold";
   d.innerHTML = `<summary>Draft before meshpool checked it</summary>`; w.el.replaceWith(d); d.appendChild(w.el);
   cur.foldEl = d; cur.foldText = w.text; cur.foldAi = w.el;
 }
 function keepDraft(cur) {                        // the turn is over, or its reply is being corrected: the draft is the answer
-  const w = cur.draft || (cur.foldEl?.isConnected && cur.foldAi ? {el: cur.foldAi, text: cur.foldText} : null);
-  if (cur.foldEl?.isConnected && cur.foldAi && !cur.draft) cur.foldEl.replaceWith(cur.foldAi);
-  cur.draft = cur.foldEl = cur.foldAi = null; if (!w || !w.el.isConnected) return;
+  const w = cur.draft || (inCol(cur.foldEl) && cur.foldAi ? {el: cur.foldAi, text: cur.foldText} : null);
+  if (inCol(cur.foldEl) && cur.foldAi && !cur.draft) cur.foldEl.replaceWith(cur.foldAi);
+  cur.draft = cur.foldEl = cur.foldAi = null; if (!w || !inCol(w.el)) return;
   cur.lastAi = w.el; cur.lastText = w.text;
   for (let i = cur.log.length - 1; i >= 0; i--) {
     const e = cur.log[i]; if (e.type === "user" && !e.steer) break;
@@ -2603,7 +2603,7 @@ function applyEvRaw(ev) {
     case "review_round": {                               // the reply above was written before the check: fold it away
       endLook(cur, "");                                  // this look is over: a second round writes its own line
       const el = cur.lastAi;
-      if (ev.malformed) { if (el && el.isConnected) el.remove(); cur.lastAi = null; cur.lastText = ""; break; }   // a command, not an answer: it goes
+      if (ev.malformed) { if (inCol(el)) el.remove(); cur.lastAi = null; cur.lastText = ""; break; }   // a command, not an answer: it goes
       if (el && inCol(el) && !el.closest("details")) { foldDraft(cur); cur.draft = {el, text: cur.lastText || el.textContent || ""}; }
       cur.lastAi = null; cur.lastText = ""; break; }
     case "tool_start": {
