@@ -10,14 +10,14 @@ Wave 2: every screen drawn in the chosen direction (`direction.md`), the live "b
 |---|---|---|---|
 | PROFILE, SHOTS | `testkit/look_profile.py`, `look_shots.js`, 445 pictures in `before/` | merged | 60ed1b5f |
 | LIVE | `testkit/live_run.py`, cap 10 USD | merged, "before" run going on | 5fe82637 |
-| MEASURE | `testkit/ask_budget.py` | merged, being checked by R0 | 4375f3a8 |
-| ASKSET | 300 asks | merging | |
+| MEASURE | `testkit/ask_budget.py`, checked by R0 and corrected | done | 8c766947 |
+| ASKSET | 120 of 300 asks, see decisions | finishing | |
 | DIR A, B, C | three directions | done | boards/dir-* |
 | PANEL | blind choice | work log chosen, 5 of 6 | `panel_directions.json` |
 | SYSTEM | merged direction, shared parts, tokens | drawing | |
 | V1 to V14 | all screens, drawn and reviewed | after SYSTEM | |
-| Q1 to Q3 | instructions, tools, reviews | after MEASURE | |
-| Q4 to Q8 | models, speed, writing, personal, odd asks | later | |
+| Q1, Q2, Q3 | instructions with Q6, tools with Q5, reviews | running | |
+| Q4, Q7, Q8 | models, personal, odd asks | later | |
 
 ## Canvases
 

@@ -9,3 +9,6 @@
 - The panel picks the direction, by the brief's rules, without waiting for the owner; the reasons go on the canvas and the owner can overrule it. The live set includes one cheap, weak model and one strong one, inside the same 10 USD.
 - The "before" side of the live runs stops at 4.00 USD (not 4.50), so that the "after" side is sure to fit.
 - Building order: tokens, type, icons and Arabic first, as no UX item touches them. A screen is rebuilt after its UX item has merged into swarm/integration.
+- The ask set has 120 of 300 asks. A safety filter stopped its writer after two kinds, with the order not to write the stopped content again. Nobody works around that: documents, workbooks, decks and odd asks come from the swarm's own ask bank when it is merged, and the report gives the real number.
+- The gateway's token counts leave out the tool list for deepseek-v4.1-flash and meshpool-max. The ledger counts the larger of the reported number and our own estimate, so the limit holds. "Fewer tokens" is claimed from our own count, not from theirs.
+- Live runs show far more calls than a perfect scripted model needs: memo 18 (7), letter 12 (3), workbook 26 (7), report 45 (10). Most are the app sending the model back. Q1 to Q3 are judged on these real numbers in the "after" run.
