@@ -137,13 +137,15 @@ def test_what_the_person_adds_while_it_works_is_done(chat):
     assert _stopped(chat, REVISE, CHECK) == [False, False]
 
 
-def test_a_fix_meshpool_itself_asks_for_is_not_refused(chat):
+def test_a_fix_meshpool_itself_asks_for_is_not_refused(chat, monkeypatch):
     """The finish check sends the reply back to repair the deck: the repair was refused as "do not revise it again"."""
+    monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")       # conftest turns it off
     assert _stopped(chat, CHECK, READ) == [False, False]
     chat.g["office_gate"] = SimpleNamespace(step=lambda: "[meshpool] tea.pptx: slide 2 runs past its box. Fix it.",
                                             rounds=1, note="")
     again, _ = chat.a._office_finish_gate(chat.g, "The deck is ready.")
-    assert again and _stopped(chat, REVISE) == [False]
+    assert again                                           # the reply went back to be repaired
+    assert _stopped(chat, REVISE) == [False]
 
 
 # ---------- looks counted by tool instead of by file --------------------------------------------------------------------
