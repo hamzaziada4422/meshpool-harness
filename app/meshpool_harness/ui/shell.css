@@ -140,7 +140,7 @@
 .setup2 .clogo.outlook{font-size:var(--fs-l)}
 .setup2 .sct b{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.setup2 .sct .linkbtn{padding:0;font-size:inherit;margin-block:-4px}.setup2 .btn{flex:none}
 .starters{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px;width:100%}
-.starters button{border:1px solid var(--line);background:none;border-radius:var(--r-m);padding:8px 12px;color:var(--ink-2);font-size:var(--fs-s);transition:background-color var(--t-hover) var(--ease),color var(--t-hover) var(--ease)}
+.starters button{border:1px solid var(--line-3);background:none;border-radius:var(--r-m);padding:8px 12px;color:var(--ink-2);font-size:var(--fs-s);transition:background-color var(--t-hover) var(--ease),color var(--t-hover) var(--ease)}
 .starters button:hover{background:var(--hover);color:var(--ink);transform:none;box-shadow:none}
 .hero.code .chome{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:100%}
 .hero.code h1{margin:0;font-size:var(--fs-2xl)}
@@ -567,7 +567,7 @@
 .srch-tabs{flex:none;overflow-x:auto;scrollbar-width:none}.srch-tabs button{flex:none}
 .gbar{min-width:0}.gtabs{min-width:0;overflow-x:auto;scrollbar-width:none}.gtabs button{flex:none;white-space:nowrap}
 .col .note.using{font-size:var(--fs-xs);color:var(--ink-3);margin:2px 0 4px}
-.pill.stylechip{color:var(--ink-2);padding:0 12px;height:28px;margin-inline-start:4px;border:1px solid var(--line);background:none}
+.pill.stylechip{color:var(--ink-2);padding:0 12px;height:28px;margin-inline-start:4px;border:1px solid var(--line-3);background:none}
 .pill.stylechip:hover{background:var(--hover);color:var(--ink)}
 
 /* phone width: the tab strip gets its own row so no tab is hidden off-screen */

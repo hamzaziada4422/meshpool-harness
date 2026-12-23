@@ -37,7 +37,7 @@ b,strong,th,h1,h2,h3,h4,h5,h6{font-weight:600}   /* never the 700 a browser give
 .brandrow .sp{flex:1}
 .beta{font-size:var(--fs-xs);font-weight:500;color:var(--ink-3);line-height:16px;border:1px solid var(--line);background:none;border-radius:var(--r-s);padding:2px 8px;cursor:pointer}
 .beta:hover{border-color:var(--line-3);color:var(--ink)}
-.newbtn{display:flex;align-items:center;gap:8px;width:100%;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-m);padding:8px 12px;font-weight:500;color:var(--ink);box-shadow:var(--shadow-s)}
+.newbtn{display:flex;align-items:center;gap:8px;width:100%;border:1px solid var(--line-3);background:var(--surface);border-radius:var(--r-m);padding:8px 12px;font-weight:500;color:var(--ink);box-shadow:var(--shadow-s)}
 .newbtn:hover{background:var(--hover)}
 .newbtn svg{color:var(--ink-2)}
 .kbd{margin-left:auto;font-size:var(--fs-xs);color:var(--ink-3)}
@@ -147,7 +147,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 
 /* approvals and questions */
 .appr{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-l);padding:12px 16px;margin:12px 0;box-shadow:var(--shadow-s)}
-.appr .btn.danger{border-color:var(--line);color:var(--ink-2);background:none}   /* Deny is a quiet choice, not an alarm */
+.appr .btn.danger{border-color:var(--line-3);color:var(--ink-2);background:none}   /* Deny is a quiet choice, not an alarm */
 .appr .btn.danger:hover{color:var(--del);background:var(--hover)}
 .appr b{display:block;margin-bottom:8px;font-weight:600}
 .appr pre{unicode-bidi:plaintext;text-align:start;background:var(--fill);border:0;border-radius:4px;padding:8px 12px;max-height:280px;overflow:auto;font:var(--fs-xs)/1.5 var(--mono);margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -188,7 +188,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .working .el{font-variant-numeric:tabular-nums;color:var(--ink-3)}
 .working.wtop{margin:8px 0 12px}
 .wk-mark{position:relative;flex:none;width:14px;height:14px;animation:spin 2.4s linear infinite}
-.wk-mark i{position:absolute;left:5px;top:0;width:4px;height:14px;border-radius:2px;background:var(--pool);opacity:.85;transform-origin:50% 50%}
+.wk-mark i{position:absolute;left:5px;top:0;width:4px;height:14px;border-radius:2px;background:var(--pool-text);opacity:.85;transform-origin:50% 50%}
 .wk-mark i:nth-child(2){transform:rotate(60deg);opacity:.6}.wk-mark i:nth-child(3){transform:rotate(120deg);opacity:.4}
 .working.wtop .wt{animation:mp-breathe 1.2s var(--ease) infinite alternate}
 @media (prefers-reduced-motion:reduce){.wk-mark,.working.wtop .wt{animation:none}.working.wtop .wt{color:var(--ink-2);background:none}}
@@ -255,7 +255,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .hero p.sub{color:var(--ink-2);margin:0 0 24px}
 .starters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:16px}
 .starters:empty{display:none}
-.starters button{text-align:start;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-m);padding:12px;color:var(--ink-2);font-size:var(--fs-s)}
+.starters button{text-align:start;border:1px solid var(--line-3);background:var(--surface);border-radius:var(--r-m);padding:12px;color:var(--ink-2);font-size:var(--fs-s)}
 .starters button:hover{background:var(--hover);color:var(--ink)}
 @media (max-width:760px){.starters{grid-template-columns:1fr}}
 
@@ -390,7 +390,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .goalturn{display:flex;align-items:center;gap:8px;color:var(--ink-3);font-size:var(--fs-s);margin:8px 0}
 #pframe{background:var(--surface)}
 .sugg{max-width:var(--colw,760px);margin:0 auto 4px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.schip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);border-radius:var(--r-m);padding:4px 8px;font-size:var(--fs-s);min-height:32px;transition:background-color var(--t-hover) var(--ease),border-color var(--t-hover) var(--ease),color var(--t-hover) var(--ease)}
+.schip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line-3);background:var(--surface);color:var(--ink-2);border-radius:var(--r-m);padding:4px 8px;font-size:var(--fs-s);min-height:32px;transition:background-color var(--t-hover) var(--ease),border-color var(--t-hover) var(--ease),color var(--t-hover) var(--ease)}
 .schip:hover{border-color:var(--line-3);background:var(--hover);color:var(--ink)}.schip svg{flex:none}
 .sugg .sx{margin-left:auto;opacity:.6}.sugg .sx:hover{opacity:1}
 .goalh{color:var(--ink-2)}.goalh b{font-weight:600;color:var(--ink)}.goalh .linkbtn{font-size:inherit}
@@ -414,7 +414,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .pi{flex:none;width:16px;height:16px;display:grid;place-items:center;color:var(--ink-3);margin-top:0}
 .pi svg{width:16px;height:16px} .pi.ok{color:var(--add)} .pi.bad{color:var(--del)}
 .outs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
-.outs button{width:100%;display:flex;align-items:center;gap:8px;text-align:start;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-m);padding:8px 12px}
+.outs button{width:100%;display:flex;align-items:center;gap:8px;text-align:start;border:1px solid var(--line-3);background:var(--surface);border-radius:var(--r-m);padding:8px 12px}
 .outs button:hover{background:var(--hover)}
 .outs .fi{display:inline-grid;color:var(--ink-3)}
 .fp{display:flex;flex-direction:column;min-width:0;font-size:var(--fs-s);font-weight:500}

@@ -40,7 +40,7 @@
 .mw-gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .mw-usage{margin:0 0 32px}.mw-usage>summary{cursor:pointer;font:600 var(--fs-l)/1.3 var(--body);margin:0 0 16px}
 .mw-file{text-align:left;font:inherit;color:inherit;cursor:pointer;display:block;width:100%;border:1px solid var(--line);border-radius:var(--r-m);padding:12px 12px;background:var(--bg);min-width:0}
-.mw-file b{display:block;font-weight:500;font-size:var(--fs-s);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mw-file b{display:block;font-weight:500;font-size:var(--fs-s);overflow-wrap:anywhere}
 .mw-file small{display:block;color:var(--ink-3);font-size:var(--fs-xs)}.mw-file:hover{background:var(--hover)}
 .mw-line{display:flex;gap:8px;padding:8px 0;border-bottom:1px solid var(--line-2);font-size:var(--fs-m)}
 .mw-line small{color:var(--ink-3);min-width:56px}

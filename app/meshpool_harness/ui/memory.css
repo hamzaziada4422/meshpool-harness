@@ -68,7 +68,7 @@
 
 /* In a chat: sources chip, X-ray, incognito */
 .mem-chipbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 0}
-.mem-srcchip{border:1px solid var(--line);background:none;color:var(--ink-3);border-radius:var(--r-m);padding:2px 12px;font-size:var(--fs-xs);display:inline-flex;gap:8px;align-items:center;cursor:pointer}
+.mem-srcchip{border:1px solid var(--line-3);background:none;color:var(--ink-3);border-radius:var(--r-m);padding:2px 12px;font-size:var(--fs-xs);display:inline-flex;gap:8px;align-items:center;cursor:pointer}
 .mem-srcchip:hover{background:var(--hover);color:var(--ink)}.mem-srcchip svg{width:16px;height:16px}
 .mem-pop{position:absolute;z-index:40;width:min(420px,92vw);max-height:60vh;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--shadow);padding:12px}
 .mem-pop h4{margin:0 0 4px;font:600 var(--fs-m)/1.3 var(--body)}

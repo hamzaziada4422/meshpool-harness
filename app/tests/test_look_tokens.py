@@ -79,5 +79,13 @@ def test_every_icon_is_its_own_drawing_and_every_call_finds_one():
     own = re.findall(r"^  (\w+): I\(", js, re.M)
     assert len(own) == len({icon[k] for k in own}) and len(own) >= 72
     calls = {m for p in UI.glob("*.js") for m in re.findall(r"\bICON\.(\w+)", p.read_text(encoding="utf-8"))} - {"name"}
+    # names given as text: the page buttons, the menus of pages and settings, the kinds of file, the theme buttons
+    text = {n: (UI / n).read_text(encoding="utf-8") for n in ("pages.js", "shell.js", "settings.js", "company.js")}
+    for m in re.findall(r'gBtn\("\w+", ([^,]+),', text["pages.js"]):
+        calls |= set(re.findall(r'"(\w+)"', re.sub(r'=== "\w+"', "", m)))
+    calls |= set(re.findall(r'"([\w]+)"\s*[,}]', re.search(r"const TYPE_IC = \{(.*?\})", text["pages.js"]).group(1)))
+    calls |= set(re.findall(r'\["\w+", T\("[\w.]+"\), "(\w+)"', text["shell.js"] + text["settings.js"] + text["company.js"]))
+    calls |= set(re.findall(r'\["(?:system|light|dark)", "([a-z]\w+)", "', text["settings.js"]))
+    assert len(calls) > 60
     assert not calls - set(icon)
     assert not [k for k, v in icon.items() if not str(v).startswith("<svg")]
