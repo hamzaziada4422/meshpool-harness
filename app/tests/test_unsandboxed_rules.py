@@ -62,7 +62,8 @@ def test_each_plain_step_runs_and_undo_takes_it_back(proj, tmp_path, cmd):
     with cp.tool("bash", {"command": cmd}):
         r = subprocess.run(["bash", "-c", cmd], cwd=proj, capture_output=True, text=True)
     cp.end_turn()
-    assert r.returncode == 0, r.stderr
+    # tar -czf all.tgz . sometimes notes that the folder changed: its own archive is made in it
+    assert r.returncode == 0 or r.stderr == "tar: .: file changed as we read it\n", r.stderr
     after = _state(proj)
     assert set(before) - set(after) == set() or cmd.startswith(("mv", "cd"))
     assert all(after[k] == before[k] for k in before if k in after)          # nothing of the user's was written over
