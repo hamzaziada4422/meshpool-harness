@@ -17,6 +17,7 @@ from meshpool_harness import config as C
 from meshpool_harness import fsio
 from meshpool_harness import session_store as SS
 from meshpool_harness import incidents as INC
+from meshpool_harness import chat_titles as CT
 from meshpool_harness import proctree as PTREE
 from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import mcp as M
@@ -501,8 +502,6 @@ _FILLER = re.compile(r"^(?:please|pls|can you|could you|would you|i want you to|
                      re.I)
 
 
-_GREETING = re.compile(r"^(?:hi|hello|hey|hiya|howdy|hallo|hej|hola|greetings|good\s+(?:morning|afternoon|evening|day))"
-                       r"(?:\s+(?:there|all|team|everyone|again)|\s+(?-i:[A-Z])[\w-]*(?=\s*[,!.]))?\s*[,.!?:;-]*\s*", re.I)
 _FILEISH = re.compile(r"\.[A-Za-z0-9]{1,5}$")
 
 
@@ -528,6 +527,7 @@ def _paths_to_names(t: str) -> str:
     return re.sub(r"(?<!\S)[^\s]*[/\\][^\s]*", one, t)
 
 
+_SKILL = re.compile(r"(?<!\S)[$/][\w-]+(?![\w/\\.-])")             # "$deck" or "/deck": a skill or a command
 _DELIVERABLE = (".pptx", ".xlsx", ".docx", ".pdf", ".html", ".csv", ".md")
 
 
@@ -541,27 +541,40 @@ _KIND = {".pptx": "deck", ".docx": "document", ".xlsx": "workbook", ".pdf": "PDF
          ".md": "notes"}
 
 
-def work_title(paths: list) -> str:
-    """A chat title from the deliverables it made, oldest first. One file: its name ("Ridgeway PdM Client Deck").
-    Several that share their first words: those words and what each one is ("Ridgeway PdM: deck and memo"). Several
-    that share nothing: the newest one's name."""
+def _file_title(path: str) -> str:
+    """deliverable_title without the mark a second copy gets: "Client deck (2).pptx" reads "Client deck"."""
+    return re.sub(r"\s*\((?:updated|edited|copy|\d+)\)$", "", deliverable_title(path), flags=re.I)
+
+
+def work_title(paths: list, ask: str = "", shown: str | None = None) -> str:
+    """A chat title from the files it made, oldest first, or "" when no name says more than the ask (chat_titles.says_more;
+    ask: the whole request, shown: the title it gives the chat). One file: its name ("Ridgeway PdM Client Deck"). Several
+    that share their first words: those words and what each one is ("Ridgeway PdM: deck and memo"). Several that share
+    nothing: the newest one's name, only when the ask names no subject, and then only of the kind it names
+    (chat_titles.files_for). A name that says nothing ("d", "index", "output", "deck") is never used."""
+    for_all = CT.clear_ask(ask, ask if shown is None else shown)
+    if CT.asks_for_a_kind(ask) and (mine := [p for p in CT.files_for(paths, ask)[0] if CT.about_ask(_file_title(p))]):
+        paths, ask, shown, for_all = mine, "", None, False            # "Make a pitch deck": the deck says whose it is
+    elif not CT.about_ask(ask):
+        paths, for_all = CT.files_for(paths, ask)
     names: list[tuple[str, str]] = []
     for p in paths:
-        t = re.sub(r"\s*\((?:updated|edited|copy|\d+)\)$", "", deliverable_title(p), flags=re.I)
-        if t and t.lower() not in [n.lower() for n, _ in names]:
+        t = _file_title(p)
+        if str(p).lower().endswith(_DELIVERABLE) and CT.names_something(t) and t.lower() not in [n.lower() for n, _ in names]:
             names.append((t, Path(str(p)).suffix.lower()))
-    if not names:
-        return ""
-    if len(names) == 1:
-        return names[0][0]
     words = [n.split() for n, _ in names]
     common = []
     for ws in zip(*words):
         if len({w.lower() for w in ws}) != 1:
             break
         common.append(ws[0])
-    if not common or len(" ".join(common)) < 3:
-        return names[-1][0]
+    together = len(names) > 1 and CT.says_more(" ".join(common), ask, shown)
+    if for_all:
+        # one of several files says what that file is, not what the chat is about: the name must hold for all of them
+        if len({_file_title(p).lower() for p in paths}) > len(names) or (len(names) > 1 and not together):
+            return ""
+    if not together:
+        return next((n for n, _ in reversed(names) if CT.says_more(n, ask, shown)), "")
     kinds = []
     for ws, (_, ext) in zip(words, names):
         rest = ws[len(common):]
@@ -574,11 +587,25 @@ def work_title(paths: list) -> str:
     return (" ".join(common) + ": " + tail)[:80]
 
 
-def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, asked: str = "") -> str:
-    """Title a chat after the work: once a turn makes a file, the chat is named for the newest deliverable, not for the
-    first sentence the user typed. Never over a name the user gave (rename), never from a message ("go ahead", a retry):
-    only a file's name is used. Returns the new title, or "" when nothing changed. `reset` (after Undo): with no
-    deliverable left, a title named after work goes back to the chat's first message."""
+def _carries_on(text: str) -> bool:
+    """A message that only goes on with the one before it: "Continue where you left off." (Try again, a resume), the
+    goal's next step, meshpool's own follow-ups (file_net, dcf_net), or a typed "resume" or "go on" (0.0.36 DCF: "resume"
+    lost the DCF note and the net)."""
+    from meshpool_harness import dcf_net as NET
+    from meshpool_harness import file_net as FN
+    t = str(text or "").strip()
+    return (t in (RESUME_NEXT, GOAL_NEXT) or bool(_TYPED_RESUME.fullmatch(t))
+            or t.startswith((FN.WRITE_NEXT[:40], FN.GO_ON[:40], NET.FILL_TAG)))
+
+
+def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, asked: str = "",
+                      opened: str = "") -> str:
+    """Title a chat after the work: once a turn makes a file whose name says more than the request (`asked`), the
+    chat takes that name: "Go ahead" becomes "Ridgeway PdM Client Deck", and "Build me a calculator app" is never
+    "index" or "User guide". Never over a name the user gave (rename). Returns the new title, or "" when nothing
+    changed. A title an older version took from a file with no real name goes back to the first message, and so does, on
+    `reset` (after Undo), any title whose file is gone. A chat that opened with only a hello (`opened`) is named from the
+    request that came after it: "Build me a calculator app", not "Hi"."""
     try:
         meta = read_meta(sid)
         if meta.get("renamed") or (meta.get("title") and not meta.get("auto_title")):
@@ -586,46 +613,56 @@ def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, ask
         files = []
         for o in made or []:
             p = str(o.get("path") or "")
-            if p.lower().endswith(_DELIVERABLE):
-                try:
-                    files.append(((root / p).stat().st_mtime, p))
-                except OSError:
-                    continue
-        files.sort()
+            try:
+                files.append(((root / p).stat().st_mtime, p))
+            except OSError:
+                continue
+        files = [p for _, p in sorted(files)]
         from meshpool_harness.office_intent import lacks_workbook
-        if lacks_workbook(asked, [p for _, p in files]):
-            return ""                                  # a DCF ask that made only a memo: the memo does not name the chat
-        title = work_title([p for _, p in files])
-        if title and title != meta.get("title"):
+        typed = CT.panel_ask(asked)[1]                 # never the block the Office panel puts before the words
+        if lacks_workbook(typed, [p for p in files if p.lower().endswith(_DELIVERABLE)]):
+            files = []                                 # a DCF ask that made only a memo: the memo does not name the chat
+        rt = meta.get("reply_title") or ""             # the title the first reply gave (_title_after_reply)
+        ask = _SKILL.sub("", _paths_to_names(CT.request_text(typed)))
+        shown = nice_title(typed)
+        shown = "" if shown == "New chat" else CT.request_text(shown, attached="Attached files (in " in typed)
+        title = work_title(files, ask, shown)
+        now = str(meta.get("title") or "")
+        back, later = rt, opened and opened != asked and not thin_message(asked)
+        if later and (CT.about_ask(ask) or not rt):
+            back = nice_title(typed)                   # what the chat is called when no file names it
+        if title and title != now:
             write_meta(sid, title=title, auto_title=True)
             return title
-        rt = meta.get("reply_title") or ""            # the title the first reply gave (_title_after_reply)
-        if not title and reset and meta.get("auto_title") and meta.get("title") and meta["title"] != rt:
-            # Maya, round 4: after Undo the chat was back on the invoice question but still read "Bouquet price list"
-            write_meta(sid, title=rt, auto_title=bool(rt))     # the view shows the first message or reply title again
+        stem = now.split(": ")[0].lower()              # "Ridgeway PdM: deck and memo" is named by both files
+        gone = reset and not any(_file_title(p).lower().startswith(stem) for p in files)
+        if title or now == back:
             return ""
+        if not now or meta.get("auto_title") and (gone or now == rt or not CT.about_something(now)):
+            # Maya, round 4: after Undo the chat was back on the invoice question but still read "Bouquet price list"
+            write_meta(sid, title=back, auto_title=bool(back))     # "": the view shows the first message again
+            return back if back != rt else ""
     except Exception as _e:  # noqa: BLE001 - a title is never worth breaking the turn
         swallowed(_e, "ui.agent_api.retitle_from_work")
     return ""
 
 
 def nice_title(text: str) -> str:
-    """A short thread title from the first message: the first sentence, without greetings, skill names, links,
-    or the hidden notes Meshpool adds, capitalised and cut at a word under 48 characters. A path is never cut: it
-    becomes its file name."""
+    """A short thread title from the first message: the first sentence, without greetings, skill names or the hidden
+    notes meshpool adds, capitalised and cut at a word under 48 characters. A path is never cut: it becomes its file
+    name, and a link becomes its site ("Download the logo from acme.com and save it")."""
     t = str(text or "").split("\n\n\u200b")[0].replace("\u200b", "").strip()   # notes start with this separator
     if not t or t in ("New thread", "New chat", "Session"):
         return "New chat" if t in ("", "New thread") else t
-    lines = [x.strip() for x in t.splitlines() if x.strip()]
-    t = lines[0]
-    g = _GREETING.match(t)
+    lines = CT.ask_lines(t)
+    t = lines[0] if lines else ""
+    g = CT.GREETING.match(t)
     if g and g.end() == len(t) and len(lines) > 1:        # "Hi!" on a line of its own, the request below it
         t = lines[1]
     elif g and len(t[g.end():].split()) >= 2:              # "Hi! The file ..." -> "The file ..."
         t = t[g.end():]
-    t = re.sub(r"https?://\S+", "", t)
     t = _paths_to_names(t)
-    t = re.sub(r"(?<!\S)[$/][\w-]+(?![\w/\\.-])", "", t)
+    t = _SKILL.sub("", t)
     t = re.split(r"(?<=[.!?])\s", t)[0].strip(" .!?:;,-")
     full = t
     for _ in range(3):
@@ -657,10 +694,10 @@ _REPLY_OPENER = re.compile(r"^(?:sure(?: thing)?|of course|okay|ok|got it|certai
 
 
 def thin_message(text: str) -> bool:
-    """A first message too short to name a chat ("Ok", "hi", "yes please"): fewer than three words once greetings and
-    skill names are out."""
+    """A first message too short to name a chat ("Ok", "hi", "yes please"), or only a link: fewer than three words once
+    greetings and skill names are out."""
     t = nice_title(text)
-    return t == "New chat" or len(_WORD.findall(t)) < 3
+    return t == "New chat" or CT.only_links(t) or len(_WORD.findall(t)) < 3
 
 
 def reply_title(first: str, reply: str) -> str:
@@ -1346,6 +1383,8 @@ class Session:
                     _BG.scrub(str(fp), said, keep=keep)
             except Exception as _e:  # noqa: BLE001 - the guard never breaks a turn
                 swallowed(_e, "ui.agent_api.Session._deliver_files.brand_guard")
+            from meshpool_harness.agent import make_image as MI
+            MI.mark(good, getattr(self, "agent", None))
             if good:
                 DL.register([g for g in good if not g["inside"]])
             if good or bad or missing:
@@ -2106,12 +2145,13 @@ class Session:
         try:
             if self.harness.get("type") not in ("acp", "pi") or not self._auto_engine():
                 return
+            from meshpool_harness.agent import make_image as MI
             from meshpool_harness.office_intent import office_work
-            if not office_work(text):
+            if not office_work(text) and not MI.asks(text, code=self.kind == "code"):
                 return
             own = HR.builtin_for(self.kind) or "meshpool-code"
             if own != self.harness.get("id") and not self._at_office_agent(text):
-                self.handoff(own, "office work goes to meshpool's own agent", quiet=True)
+                self.handoff(own, "office work and pictures go to meshpool's own agent", quiet=True)
         except Exception as _e:  # noqa: BLE001 - the current agent still answers
             swallowed(_e, "ui.agent_api.Session._office_to_own")
 
@@ -2200,15 +2240,8 @@ class Session:
         goal's next step and meshpool's own follow-ups (file_net, dcf_net), the user's last real message, so the turn
         gets the same tools. The owner, 15 Dec 2026: a deck request failed on the account's credit, "Continue" started
         Codex without the office tools, and it spent 13 minutes looking for a way to build the slide."""
-        from meshpool_harness import file_net as FN
-        from meshpool_harness import dcf_net as NET
-        follow = (RESUME_NEXT, GOAL_NEXT)
-
-        def _follow(st: str) -> bool:                   # a typed "resume" or "go on" is a follow-up too (0.0.36 DCF:
-            return (st in follow or bool(_TYPED_RESUME.fullmatch(st))   # "resume" lost the DCF note and the net)
-                    or st.startswith((FN.WRITE_NEXT[:40], FN.GO_ON[:40], NET.FILL_TAG)))
         t0 = str(text or "").strip()
-        if not _follow(t0):
+        if not _carries_on(t0):
             return text
         with self.lock:
             evs = list(self.events)
@@ -2221,7 +2254,7 @@ class Session:
         for e in reversed(evs):
             s = str(e.get("text") or "") if e.get("type") == "user" else ""
             st = s.strip()
-            if st and not _follow(st):
+            if st and not _carries_on(st):
                 return s
         return text
 
@@ -3423,9 +3456,9 @@ class Session:
                     FR.note_first_file()
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "ui.agent_api.Session._retitle")
-            first = next(iter(said), "")
+            own = said[:1] + [t for t in said[1:] if not _carries_on(t)]        # not what meshpool sent to go on
             return retitle_from_work(self.id, root, [o for k, o in made.items() if k not in attached], reset=reset,
-                                     asked=first)
+                                     asked=CT.first_request(own), opened=next(iter(own), ""))
         except Exception:  # noqa: BLE001
             return ""
 

@@ -380,11 +380,13 @@ def read_file(root: str, rel: str) -> dict:
         raise ValueError("Not a file.")
     size = p.stat().st_size
     from meshpool_harness import docread
-    if docread.is_document(p) and p.suffix.lower() not in (".html", ".htm", ".csv", ".tsv", ".ipynb"):
+    if docread.opens_as_text(p):
         if size > 60_000_000:
             return {"path": rel, "binary": True, "size": size, "text": "", "note": "File is larger than 60 MB."}
         try:
             text = docread.extract(p, max_chars=400_000)
+            if isinstance(text, docread.Unread) and not text.startswith("Could not read "):
+                return {"path": rel, "binary": True, "readonly": True, "size": size, "text": "", "note": str(text)}
             if text.startswith("Could not read "):         # docread reports a parser failure as text: "Could not read x: PackageNotFoundError ..."
                 raise ValueError(text)
         except Exception as e:  # noqa: BLE001 - B6: a damaged document is a plain sentence, not a parser traceback
@@ -400,12 +402,14 @@ def read_file(root: str, rel: str) -> dict:
         data = p.read_bytes()
     except PermissionError:
         raise ValueError(_perm_hint(p))
-    if b"\0" in data[:8000]:
-        return {"path": rel, "binary": True, "size": size, "text": ""}
+    if docread.MORE.is_binary(data[:8000], p.name):
+        return {"path": rel, "binary": True, "readonly": True, "size": size, "text": "", "note": str(docread.MORE.cannot(p))}
     try:
         text = data.decode("utf-8")
+        if "\0" in text[:8000]:                   # UTF-16 without its mark is valid UTF-8
+            raise UnicodeDecodeError("utf-8", data[:1], 0, 1, "UTF-16")
     except UnicodeDecodeError:                   # editing would rewrite every non-UTF-8 byte: show it read-only
-        return {"path": rel, "binary": False, "readonly": True, "size": size, "text": data.decode("utf-8", "replace"),
+        return {"path": rel, "binary": False, "readonly": True, "size": size, "text": docread.decode_text(data).replace("\0", ""),
                 "note": "Not UTF-8 text, so it is read-only here. Open it in your editor to change it."}
     return {"path": rel, "binary": False, "size": size, "text": text}
 

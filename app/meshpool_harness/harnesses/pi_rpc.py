@@ -26,6 +26,7 @@ import time
 import uuid
 from pathlib import Path
 
+from meshpool_harness import chat_titles as CT
 from meshpool_harness import config as C
 from meshpool_harness import leftovers
 from meshpool_harness import session_store as SS
@@ -902,7 +903,7 @@ class PiAgent:
         self._stop = False
         self.start_error = None                          # set when this turn's agent could not start (Session hands off)
         if not self.title:
-            self.title = text.strip().splitlines()[0][:80] if text.strip() else "Session"  # first line only
+            self.title = (CT.ask_lines(text) or ["Session"])[0][:80]  # first line only, links as their site
         shown = text.split("\n\n\u200b")[0]          # attached skill text and image OCR go to the agent only
         self._turn_at = len(self.events)                 # the chat before this turn (earlier_context)
         self._turn_t0, self._turn_text = time.time(), text                      # what this turn wrote (the office finish gate)

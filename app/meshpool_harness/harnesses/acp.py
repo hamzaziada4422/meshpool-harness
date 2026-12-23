@@ -27,6 +27,7 @@ import uuid
 from pathlib import Path
 
 from meshpool_harness import __version__ as _VERSION
+from meshpool_harness import chat_titles as CT
 from meshpool_harness import config as C
 from meshpool_harness import leftovers
 from meshpool_harness import session_store as SS
@@ -1590,7 +1591,7 @@ class ACPAgent:
         self.turn_failed = None                          # the engine's own error when the turn failed before any work
         self._before = None                              # taken once the process and its MCP servers run (below)
         if not self.title:
-            self.title = text.strip().splitlines()[0][:80] if text.strip() else "Session"  # first line only
+            self.title = (CT.ask_lines(text) or ["Session"])[0][:80]  # first line only, links as their site
         shown = text.split("\n\n\u200b")[0]          # attached skill text and image OCR go to the agent only
         self._asked_text, self._deck_turn = shown, "revise_slides" in text   # the slide guard reads them (_permission)
         try:                                             # the user's own words for the office server (asked_file)
