@@ -10044,8 +10044,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             EXN.run_hooks(self.root, "Notification", {"message": title, "kind": kind}, timeout=10)
         except Exception as _swx:  # noqa: BLE001 - a hook never blocks a question
             swallowed(_swx, "agent.core._permit")
-        # a delete, an upload, a file taken out of the folder: this once only (a yes to one file is not a yes to all)
-        gone = PR.deleting_tool(name) or any(PR.deletes(c) or CW.takes_out(c, self.root) for c in cmds)
+        # a delete, an upload, a file taken out of the folder, a scheduled task: this once only (a yes to one file or one
+        # task is not a yes to all)
+        gone = PR.deleting_tool(name) or name.endswith("__schedule_task") or any(PR.deletes(c) or CW.takes_out(c, self.root) for c in cmds)
         pats = [p for c in cmds for p in PR.grant_patterns(c)] if group == "bash" and not gone and \
             not _destructive(args, self.root) else []
         pats = list(dict.fromkeys(pats))
