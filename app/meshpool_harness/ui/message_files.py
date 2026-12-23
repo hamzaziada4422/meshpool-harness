@@ -20,6 +20,16 @@ def without_note(text: str) -> str:
     return _OWN.sub("", NOTE.sub("", str(text or "")))
 
 
+def words(text: str) -> str:
+    """What a list or a summary says for the message: the person's words, or the names of the files sent without any."""
+    return without_note(text).strip() or ", ".join(names(text))
+
+
+def without_cut_note(line: str) -> str:
+    """A stored line of a chat (summaries.py) without the note, also when the line ends in the middle of it."""
+    return re.sub(r"\s*\bAttached(?: files(?: \(in\b[^\n]*)?)?…$", "", without_note(line)).strip()
+
+
 def paths(text: str) -> list[str]:
     """The files a message names, as it names them."""
     return [p for line in NOTE.findall(str(text or "")) for p in (x.strip() for x in line.split(", ")) if p]
@@ -48,7 +58,7 @@ def _sent(session, pos: int, ev: dict) -> tuple[str, list[str]]:
     try:
         from meshpool_harness import chat_rewind as CR
         msgs = getattr(session.agent, "messages", None) or []
-        mi = ev.get("mi") if not str(ev.get("text") or "").strip() else CR.message_for_event(session, pos)
+        mi = CR.message_for_event(session, pos)
         content = msgs[mi].get("content") if isinstance(mi, int) and 0 < mi < len(msgs) else None
         if isinstance(content, str):
             return content, []

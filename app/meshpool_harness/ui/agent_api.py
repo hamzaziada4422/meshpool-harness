@@ -4350,11 +4350,8 @@ class Session:
         try:
             pos = int(event_index)
             images, note = MF.pictures(self, pos), MF.unseen_note(self, pos)      # read first: the message leaves the chat
-            ev = self.events[pos] if 0 <= pos < len(self.events) else {}
-            # a picture sent without a word has no text to be found by: its place in the conversation names it
-            wordless = ev.get("type") == "user" and not str(ev.get("text") or "").strip() and isinstance(ev.get("mi"), int)
-            r = CR.rewind(self.id, ev["mi"] if wordless else CR.message_for_event(self, pos), files=bool(files),
-                          session=self, held=True)
+            r = CR.rewind(self.id, CR.message_for_event(self, pos), files=bool(files), session=self, held=True,
+                          event_index=pos)
             if images:
                 r["images"] = images
             if note:
@@ -4380,7 +4377,8 @@ class Session:
         returns what send returns."""
         with self.lock:
             pos = next((i for i in range(len(self.events) - 1, -1, -1) if self.events[i].get("type") == "user"
-                        and not self.events[i].get("steer") and str(self.events[i].get("text") or "").strip()), None)
+                        and not self.events[i].get("steer")
+                        and (str(self.events[i].get("text") or "").strip() or self.events[i].get("images"))), None)
         if pos is None:
             raise ValueError("There is no message to send again.")
         if self._ended_on_outage(pos):                 # nothing wrong with the request: carry on, never start over
@@ -4456,7 +4454,7 @@ class Session:
             text = str(self.events[pos].get("text") or "")
         images = self._retry_images(pos)
         from meshpool_harness import chat_rewind as CR
-        r = CR.rewind(self.id, CR.message_for_event(self, pos), files=False, session=self)
+        r = CR.rewind(self.id, CR.message_for_event(self, pos), files=False, session=self, event_index=pos)
         if r.get("forked"):                           # an outside agent that cannot drop the attempt: send it as is
             text = r.get("text") or text
         self._was_stopped = False                    # the message itself runs again: no "I stopped" note with it
