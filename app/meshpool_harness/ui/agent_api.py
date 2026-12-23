@@ -383,6 +383,8 @@ def events_from_messages(messages: list) -> list:
             c = m.get("content", "")
             if isinstance(c, list):
                 c = " ".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text")
+            if str(c).lstrip("\u200b ").startswith(("[meshpool]", "[Earlier steps of this task were summarized")):
+                continue                              # meshpool's own note to the model, not words of the user
             evs.append({"type": "user", "text": str(c).split("\n\n\u200b")[0]})
         elif r == "assistant":
             if m.get("content") and m["content"] != "(no reply)":
@@ -4240,9 +4242,14 @@ class Session:
         r = self.cp.revert_to_before(int(turn))
         idx = r.get("message_index")
         built_in = self.harness["type"] not in ("acp", "pi")
-        if built_in and isinstance(idx, int) and 0 < idx <= len(self.agent.messages):
-            self.agent.messages = self.agent.messages[:idx]
-            self.agent.save()
+        if built_in and cut is not None:             # the turn's number is stale once compaction renumbered the messages
+            from meshpool_harness import chat_rewind as CR
+            kept = CR.conversation_before(self, cut)
+        else:
+            kept = self.agent.messages[:idx] if built_in and isinstance(idx, int) and 0 < idx <= len(self.agent.messages) else None
+        if kept is not None:
+            self.agent.messages = kept
+            self.agent.save(full=True)
             with self.lock:
                 self._open_deltas = []
                 self._open_thoughts = []
@@ -4302,8 +4309,7 @@ class Session:
         from meshpool_harness import chat_rewind as CR
         token = self._hold_turn("Stop the agent before rewinding.")      # as revert(): a message sent meanwhile waits
         try:
-            r = CR.rewind(self.id, CR.message_for_event(self, int(event_index)), files=bool(files), session=self,
-                          held=True)
+            r = CR.rewind_event(self, int(event_index), files=bool(files), held=True)
             if r.get("undo"):
                 msg, detail = undo_message(r["undo"])
                 u = r["undo"]
@@ -4401,7 +4407,7 @@ class Session:
             text = str(self.events[pos].get("text") or "")
         images = self._retry_images(pos)
         from meshpool_harness import chat_rewind as CR
-        r = CR.rewind(self.id, CR.message_for_event(self, pos), files=False, session=self)
+        r = CR.rewind_event(self, pos, files=False)
         if r.get("forked"):                           # an outside agent that cannot drop the attempt: send it as is
             text = r.get("text") or text
         self._was_stopped = False                    # the message itself runs again: no "I stopped" note with it
@@ -4410,7 +4416,7 @@ class Session:
     def fork(self, event_index: int) -> str:
         """A new chat with the conversation up to the end of the exchange that starts at this message."""
         from meshpool_harness import chat_rewind as CR
-        return CR.fork(self.id, CR.message_for_event(self, int(event_index)), session=self)
+        return CR.fork_event(self, int(event_index))
 
     def stop(self):
         gs = self.gs
