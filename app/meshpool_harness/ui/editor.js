@@ -12,7 +12,7 @@ async function edFetch(method, url, body) {         // like api(), but keeps the
   let r;
   try { r = await fetch(url, {method, headers: {"X-Meshpool-Token": MP.token, ...(body ? {"Content-Type": "application/json"} : {})}, body: body ? JSON.stringify(body) : undefined}); }
   catch (e) { throw new Error("meshpool isn't responding, so nothing was saved. Your text is still here: try again, and if it keeps happening, quit and reopen meshpool."); }
-  let j = {}; try { j = await r.json(); } catch (e) { /* not JSON */ }
+  let j = {}; try { j = SAID(await r.json()); } catch (e) { /* not JSON */ }
   return {ok: r.ok, status: r.status, json: j};
 }
 // The one place the app asks the system file manager for anything: a context-menu item a person picked on purpose.
