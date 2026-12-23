@@ -171,7 +171,8 @@ def test_fewer_parts_never_leave_a_region_empty(tmp_path):
          "parts": [dict(TEXT), dict(CALLOUT), {"type": "stats", "items": STATS3}]}
     r = render([s], str(out), fix_labels=False)
     names = [sh.name for sh in Presentation(str(out)).slides[0].shapes]
-    assert "Text1" in names and "Callout2" in names and any(n.startswith("ov_role_numeral_Stat3_") for n in names)
+    drawn = lambda *of: any(n.startswith(of) for n in names)  # noqa: E731  (a short list may stand as rows or cells of its own)
+    assert drawn("Text1", "ov_Said1") and drawn("Callout2", "ov_Tint2", "ov_TintCell2") and any(n.startswith("ov_role_numeral_Stat3_") for n in names)
     assert any("main_stack" in m for m in r["remarks"])                 # a remark, not a speaker note (0.0.19)
 
 

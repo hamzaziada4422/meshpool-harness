@@ -283,11 +283,12 @@ def _frame(ctx, sl, n, part, box, look, i, s):
             ins = HEAD_ICON_D + 0.1 if part.get("_icon") and HS.consulting() else 0.0
             bl, ok = R._fit(bl, w - ins, 0.62, 12)
             hh = R._need(bl, w - ins) + 0.02
+            low = 0.03 if style == "rule" else 0.0       # the words end this far over their rule
             if ins:                                      # 0.0.42: the badge beside the words, the line as tall as it
-                hh = max(hh, HEAD_ICON_D + 0.04)
-                ins = _head_badge(sl, part, x, y, hh, i)
-            hh = max(hh, float(part.get("_head_rule") or 0) - (0.03 if style == "rule" else 0.0))
-            hb = R._box(sl, x, y, w, hh, f"Heading{i}", MSO_ANCHOR.MIDDLE if ins else MSO_ANCHOR.BOTTOM if part.get("_head_rule") else MSO_ANCHOR.TOP)
+                hh = max(hh, HEAD_ICON_D + 0.04, float(part.get("_head_rule") or 0) - low)
+                ins = _head_badge(sl, part, x, y, hh + low, i)      # in the middle of the heading, as in a carded panel
+            hh = max(hh, float(part.get("_head_rule") or 0) - low)
+            hb = R._box(sl, x, y, w, hh + (low if ins else 0.0), f"Heading{i}", MSO_ANCHOR.MIDDLE if ins else MSO_ANCHOR.BOTTOM if part.get("_head_rule") else MSO_ANCHOR.TOP)
             hb.text_frame.margin_left = Inches(ins)
             if part.get("_head_rule") and not ins:
                 hb.text_frame.margin_bottom = Inches(0.03 if style == "rule" else 0.06)
@@ -1195,7 +1196,7 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
             R.draw_icon(sl, icons[j], tx, y + pad, PILLAR_ICON, TC.ACCENT_1, u["head"],
                         f"ov_Icon_{icons[j]}_{name}{j + 1}")
         bl = _pillar_blocks(u, z, (j + 1) if steps else None)
-        mark = PB.mark_width(bl[0]["text"], _scaled(max(FLOOR, int(bl[0]["size"] * one))), tw, line=0) if HS.consulting() else min(0.5, tw)
+        mark = PB.mark_width(bl[0]["text"], max(FLOOR, int(bl[0]["size"] * one)), tw, line=0) if HS.consulting() else min(0.5, tw)
         R._fill(sl, tx, y + top - 0.12, mark, 0.04, TC.ACCENT_1, f"ov_{name}Bar{j + 1}")
         if airy >= 2:
             bl = [dict(b_, space_before=b_["space_before"] + airy) if not b_.get("_part") else b_ for b_ in bl]
@@ -3081,7 +3082,7 @@ def _compose_one(parts, lay, look, top, bottom):
         if len(slots) > 1 and slack > 0.01:                # what is left: a larger, equal rhythm between the parts
             gap = GAP + min(slack / (len(slots) - 1), RHYTHM_MAX - GAP)
         left = H - (sum(hs.values()) + gap * (len(slots) - 1))
-        push = 0.0
+        push, rows_ = 0.0, False
         as_rows = lambda j: HS.consulting() and len(slots) > 1 and len(cols) > 1 and PB.under_rows(  # noqa: E731
             parts[j], w, hs[j], left, _overhead(parts[j], w, look)[0])
         if len(slots) > 1 and left > 0.3 and parts[slots[-1]].get("type") == "callout" and len(cols) > 1:
@@ -3094,16 +3095,19 @@ def _compose_one(parts, lay, look, top, bottom):
                 left -= add                                # (stretched, it became a tall navy box around one line)
             # 0.0.40 spacing S2: never further than SP.GAP_MAX under its evidence. Pushed to the foot under a table
             # or a figure that cannot grow, the so-what floated 1.5-2.5 in below what it explains
-            push = 0.0 if as_rows(slots[-1]) else min(left, max(0.0, SP.GAP_MAX - 0.05 - gap))
-            if 0.01 < left - push <= 0.6:                 # the last bit is the box's: its foot on the column's foot
+            rows_ = as_rows(slots[-1])
+            push = 0.0 if rows_ or left <= PB.BOX_TAKES else min(left, max(0.0, SP.GAP_MAX - 0.05 - gap))
+            if not rows_ and 0.01 < left - push <= 0.6:                 # the last bit is the box's: its foot on the column's foot
                 hs[slots[-1]] += left - push
         elif len(slots) > 1 and left > 0.01 and parts[slots[-1]].get("type") == "callout" and len(cols) > 1:
             up_ = min(0.1, gap - GAP) if len(slots) == 2 else 0.0      # too little to move anything: the box takes it, and
             gap -= up_                                     # starts a little higher, near what it explains
             hs[slots[-1]] += left + up_
-        rows_ = as_rows(slots[-1])                         # a list ends with the column beside it, as rows
+        if parts[slots[-1]].get("type") == "text":
+            rows_ = as_rows(slots[-1])                     # a list ends with the column beside it, as rows
         if rows_:
             hs[slots[-1]] += left
+            empty += ROWS_BLANK * left * w
         room = 0.0                                         # a so-what under its evidence: room for the pointer
         if len(slots) > 1 and parts[slots[-1]].get("type") == "callout" and \
                 parts[slots[-2]].get("type") in EVIDENCE_PARTS and gap + push < POINTER_GAP:
@@ -3125,7 +3129,9 @@ def _compose_one(parts, lay, look, top, bottom):
     if len(cols) == 2 and all(len(s_) == 2 for _sp, s_ in cols) and max((j for _sp, s_ in cols for j in s_), default=9) < len(parts):
         nat = lambda e: measure(parts[e[0]], e[1][2], look, int(e[2].get("_bump") or 0))[1 if e[2].get("type") not in FLEX else 0]  # noqa: E731
         grid = PB.level_grid([[next(e for e in out if e[0] == j) for j in s_] for _sp, s_ in cols], H, top, nat, GAP, RHYTHM_MAX - GAP)
-        out = grid or out                                  # two by two: each row of the dashboard on one line
+        if grid:                                           # two by two: each row of the dashboard on one line
+            out = grid
+            empty = min(empty, sum(max(0.0, bottom - max(b[1] + b[3] for _j, b, _p in grid)) * w for w in widths))
     # side-by-side single parts share one height: their tops and feet align (a callout or a text column that stops
     # short of the exhibit beside it leaves a block of white; house style: blocks share the top and bottom edge)
     xs = {}

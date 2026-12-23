@@ -30,6 +30,7 @@ CELL_PAD = 0.2                    # above and below the words of one tinted cell
 BODY_TOP = 16                     # pt: words beside an exhibit never outgrow it
 FEW_TOP = 20                      # two short points that are a column of their own
 ROW_AIR = 0.16                    # a row's line to its words, when no neighbour says otherwise
+BOX_TAKES = 0.6                   # inches a box round a takeaway may grow by itself to end with its column
 UNDER_ROW = 1.1                   # the tallest row of a list under other panels
 LEAD_PT = {12: 14, 14: 16, 16: 20, 20: 20}      # the panel's own claim over its points, one step up the scale
 LINE_ROOM = 0.93                  # large words wrap sooner in the house face than measured
@@ -51,6 +52,8 @@ def lines_of(text: str, size: float, w: float, safety: float = 0.97) -> list[str
 def mark_width(text: str, size: float, w: float, line: int = -1) -> float:
     """The width of an accent line: that of the words it stands against (the last line of a heading over it, the first
     of one under it), never a fixed length and never cut."""
+    from .respace import _scaled
+    size = _scaled(size)                                  # 13 pt is set down to 12 on the page (respace.on_scale)
     return max(0.1, min(w, R._need_w(lines_of(text, size, w)[line], size, True)))
 
 
@@ -146,7 +149,7 @@ def under_rows(part, w: float, h: float, more: float, head: float) -> bool:
     """A short list that ends its column early under other panels takes the column's last inches as rows, when they stay
     close enough to read as one list. `more`: the free height under it, `head`: what its heading takes."""
     pts = points(part)
-    return bool(pts) and more > 0.3 and (h + more - head) / len(pts) <= UNDER_ROW and rows_plan(part, w, h + more - head) is not None
+    return bool(pts) and more > (0.3 if part.get("type") == "text" else BOX_TAKES) and (h + more - head) / len(pts) <= UNDER_ROW and rows_plan(part, w, h + more - head) is not None
 
 
 # ------------------------------------------------------------------ columns across the page
@@ -171,7 +174,7 @@ def across_plan(part, w: float, h: float | None = None) -> dict | None:
     for z, most in ((16, 2), (14, 3), (12, 9)):
         if max(lines(p, z) for p in said) > most:
             continue
-        head = R._need([_block(p, z) for p in lead], w) + 0.08 if lead else 0.0
+        head = R._need([_block(p, z) for p in lead], w) + 0.14 if lead else 0.0
         body = max(R._need([_block(p, z)], iw * LINE_ROOM) for p in said) + (2 * CELL_PAD if tint else 0.08)
         if h is None or head + body <= h + 0.01:
             return {"lead": lead, "said": said, "size": z, "head": head, "body": body, "need": head + body,
