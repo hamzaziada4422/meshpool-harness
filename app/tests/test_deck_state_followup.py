@@ -8,9 +8,11 @@ a deck tool. A message that did match was told to call revise_slides, also when 
 
 Now the model gets the deck's state (its file, its slides by number and title) and the deck tools, and chooses. The
 model is a script here: what is checked is what it is sent. No network, no paid model."""
+import json
 import os
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -21,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from meshpool_harness.agent import core  # noqa: E402
 from meshpool_harness.office_intent import SEP  # noqa: E402
 from tests.test_look_review import Model, agent, text_of  # noqa: E402
-from tests.test_phase2_routes import OfficeMCP  # noqa: E402
+from tests.test_phase2_routes import ASK, FACTS, OfficeMCP, Writer, offline  # noqa: E402,F401
 
 TITLES = ["Kenyan tea exports to 2030", "Exports grew 8% a year since 2019", "Freight takes a third of the price",
           "Three buyers to sign by June"]
@@ -125,6 +127,47 @@ def test_outside_agents_get_the_state_and_the_tools(tmp_path, monkeypatch, ask):
     note = s._deck_followup(ask)
     assert "Tea.pptx" in note and TITLES[1] in note and "revise_slides" in note, f"{ask!r}: {note!r}"
     assert ready, "the office tools are on for this message"
+
+
+# ---------- a whole app chat -------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("ask", ["less text", "export it as a PDF", "صدّره بصيغة PDF", "turn this into a one pager"])
+def test_an_app_chat_opened_again_gets_the_state(proj, monkeypatch, ask):
+    """The app's own session, on a chat whose job folder says which deck was delivered. "Export it as a PDF" was sent
+    on Codex's one-tool request, with no word of the deck. Off that request, a new PDF's own note (capabilities.note,
+    "write this file yourself (reportlab)") must not come in its place."""
+    from meshpool_harness.agent import office_jobs as OJ
+    from meshpool_harness.ui import agent_api as A
+    deck = make_deck(proj / "Tea.pptx")
+    s = A.Session(workdir=str(proj), mode="auto", harness="meshpool-work", kind="cowork", no_mcp=True)
+    job = OJ.scratch_root(s.id) / "20261223-120000-slides-aaaa1111"
+    job.mkdir(parents=True)
+    (job / "delivered.json").write_text(json.dumps({"files": [str(deck)]}))
+    assert OJ.chat_deck(s.id) == str(deck)
+    m = Model(monkeypatch, ["Done."] * 6)
+    s.send(ask)
+    end = time.time() + 30
+    while time.time() < end and not (s.state == "idle" and any(e.get("type") == "turn_end" for e in s.events)):
+        time.sleep(0.02)
+    assert m.bodies, "the message reached the model"
+    said = "\n".join(text_of(x) for x in m.bodies[0]["messages"] if x.get("role") == "user")
+    assert TITLES[1] in said, f"{ask!r}: the model is not told about the deck: {said[:600]!r}"
+    assert "reportlab" not in said, "a PDF of the deck is an export of it, not a new file written by hand"
+
+
+# ---------- meshpool run: no model picks the tool, so the engine must not build another deck over the one named ---------
+@pytest.mark.parametrize("ask", ["The second slide of {d} is empty", "احذف النص الزائد في {d}"])
+def test_meshpool_run_does_not_build_a_new_deck_over_the_named_one(tmp_path, offline, monkeypatch, ask):  # noqa: F811
+    """`meshpool run "less text in deck.pptx"`: the words were not on the list, so a new deck was briefed and
+    saved over the person's deck."""
+    from engines.forge.engine import solve
+    out = tmp_path / "mh_out"
+    out.mkdir()
+    w = Writer()
+    deck = Path(solve(ASK + FACTS, workdir=str(out), task_id="t1", client=w, files=[])["artifacts"][0])
+    monkeypatch.setenv("MH_CHECKPOINT_ROOT", str(out))
+    got = solve(ask.format(d=deck.name), workdir=str(out), task_id="t2", client=w, files=[str(deck)])
+    assert "Built " not in got["answer"], got["answer"][:300]
+    assert len(Presentation(str(deck)).slides) == 1, "the person's one slide deck is still that deck"
 
 
 # ---------- which slide -------------------------------------------------------------------------------------------------
