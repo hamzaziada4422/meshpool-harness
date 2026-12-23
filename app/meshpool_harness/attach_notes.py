@@ -9,7 +9,7 @@ is, where it is and what to do with it, so the model never answers "I can't open
 - a small text file (100 KB or less) is included in the message; a larger one is named, to be read in parts;
 - a PDF, Office or other document is named with the tool that reads it (read_document), not pasted;
 - audio and video are named with read_document, which transcribes their speech (0.0.39); never ask the person to describe them;
-- anything else is named as a binary file to work on with the tools, never called unsupported.
+- anything else is named as a binary file with read_document, which reads it or says what to save it as.
 
 The notes are written fresh here (Hermes's wording, adapted to meshpool's tools); no Hermes code is used.
 """
@@ -23,7 +23,7 @@ INLINE_TEXT = 100 * 1024        # Hermes: text files up to 100 KB go in the mess
 SHOWN_IMAGES = 6                # images a message shows the model at once (agent/core.py _image_part list)
 
 NATIVE_IMAGE = {"image/png", "image/jpeg", "image/gif", "image/webp"}
-IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".heic", ".heif", ".avif", ".ico", ".jfif"}
+IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".heic", ".heif", ".avif", ".ico", ".jfif", ".psd"}
 AUDIO_EXT = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".oga", ".opus", ".wma", ".aif", ".aiff", ".amr", ".mid", ".midi"}
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm", ".wmv", ".flv", ".mpeg", ".mpg", ".3gp", ".mts", ".m2ts"}
 DOC_EXT = {".pdf", ".docx", ".docm", ".doc", ".dotx", ".rtf", ".odt", ".xlsx", ".xlsm", ".xls", ".xlsb", ".ods",
@@ -48,36 +48,28 @@ def kind(name: str, data: bytes = b"") -> str:
         return "document"
     if ext in TEXT_EXT:
         return "text"
-    head = data[:8192]
-    if head and b"\x00" not in head:
-        try:
-            head.decode("utf-8")
-            return "text"
-        except UnicodeDecodeError:
-            pass                         # a multi-byte character cut at the end of the sample is still text
-        try:
-            head[:-4].decode("utf-8")
-            return "text"
-        except UnicodeDecodeError:
-            return "binary"
-    return "binary"
+    from meshpool_harness.docread_more import is_binary
+    return "text" if data and not is_binary(data[:8192], name) else "binary"
 
 
 def _size(n: int) -> str:
     return f"{n / 1_048_576:.1f} MB" if n >= 1_048_576 else f"{max(1, n // 1024)} KB"
 
 
-def _text(data: bytes) -> str:
-    for enc in ("utf-8-sig", "utf-8"):
-        try:
-            return data.decode(enc)
-        except UnicodeDecodeError:
-            continue
-    return data.decode("latin-1")
+def _text(data: bytes, name: str = "") -> str:
+    """The file's words, whatever encoding it was saved in; a calendar's folded lines joined, a contact's encoded
+    name decoded."""
+    from meshpool_harness import docread, docread_more
+    if Path(name).suffix.lower() in (".ics", ".vcf"):
+        return docread_more.card_text(data)
+    return docread.decode_text(data).replace("\0", "")
 
 
 def note(name: str, path: str, data: bytes, shown: bool = False) -> str:
     """The bracketed note for one attached file. shown: an image the model sees in this message."""
+    if not data:
+        return (f"[The user sent a file: '{name}', saved at: {path}. It is empty (0 bytes): its download or copy may not have "
+                "finished, or it is still only in the cloud. Say so, and ask for it to be downloaded or copied again and attached.]")
     k, size = kind(name, data), _size(len(data))
     if k == "image":
         if shown:
@@ -100,14 +92,15 @@ def note(name: str, path: str, data: bytes, shown: bool = False) -> str:
                 "contents.]")
     if k == "text":
         if len(data) <= INLINE_TEXT:
-            body = _text(data).replace("```", "``​`")
+            body = _text(data, name).replace("```", "``​`")
             return (f"[The user sent a text file: '{name}'. Its content is included below. The file is also saved at: "
                     f"{path}]\n```\n{body.rstrip()}\n```")
         return (f"[The user sent a text file: '{name}' ({size}). It is saved at: {path}. Its content is not inlined here "
                 "because it is long. Read the parts you need yourself before answering when the request involves it.]")
     return (f"[The user sent a file: '{name}' ({size}). It is saved at: {path}. It is a binary file, not inlined as "
-            "text. Use your tools to work with it (read or convert it, extract its text, or view it as needed); do not "
-            "tell the user the file type is unsupported.]")
+            "text. Read it with read_document first: it reads databases, Parquet files, archives and more, and for a kind it "
+            "cannot read it says in one sentence what to save the file as. Or work on it with your other tools; do not "
+            "tell the user the file type is unsupported: give them what you read, or that sentence.]")
 
 
 def as_png(data: bytes) -> bytes | None:

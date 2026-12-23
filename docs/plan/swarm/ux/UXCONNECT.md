@@ -37,3 +37,12 @@ COMMON RULES. Code paths start at app/meshpool_harness/. P = /tmp/claude-0/s/608
 6. ARTIFACTS PAGE. The banner says 'Open one to see it in its own app.' but a preview opens inside meshpool. Picture P/ux1/55.png. Result: remove the sentence. (UXPREVIEW adds 'Open in Word' to the preview.) Each card's file name is a real button, so Space and Enter open it and a screen reader says it can be opened. Picture P/ux6/shots/92-Artifacts.png.
 
 7. NAMES OF BUTTONS. In the Directory give each Connect button the name of its row, 'Connect GitLab'. Picture P/ux6/shots/set-Connectors-0.png.
+
+## Added after G11 was merged (23 December, 20:46)
+
+G11 changed this page: `ui/connectors.js` and `connector_clients.py` are new. Read them first and build on them. Four small points it left belong here:
+
+- Tab from "Set up" skips the guide's fields, because they come before the button.
+- The focus is lost after Shopify connects.
+- Under 720 px the guide has no pictures.
+- In the Arabic interface the service descriptions and "Connect" are in English.

@@ -212,6 +212,7 @@ def test_a_dropped_model_call_is_retried_once(tmp_path):
 
 def test_a_failed_code_writer_falls_back_loudly(live, tmp_path, monkeypatch):
     monkeypatch.setenv("MH_DECK_MODE", "code")
+    monkeypatch.setenv("MH_DECK_OUTAGE_S", "0")         # "timed out" counts as an outage: not the minutes a build waits one out
 
     class Dead(FP.Stub):
         def chat(self, *, model, messages, **kw):

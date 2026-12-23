@@ -19,12 +19,13 @@ the chart area of the layout"). Each finding has `check` (1 to 13, the numbers b
 10 titles       a takeaway sentence: within the line limit, no full stop at the end, not in capitals
 11 tracker      the breadcrumb is filled on content slides and starts with the section divider's title
 12 render       (optional) the logo and tag look the same on every slide when drawn
-13 package      the file is valid Office XML
+13 package      the file is valid Office XML (a fault the template itself came with is not counted against the deck)
 """
 from __future__ import annotations
 
 import hashlib
 import re
+from pathlib import Path
 
 from lxml import etree
 
@@ -106,6 +107,21 @@ def _master_sig(m) -> str:
 
 def _theme_blob(master) -> bytes:
     return next(r.target_part for r in master.part.rels.values() if r.reltype.endswith("/theme")).blob
+
+
+def _fault(pr: dict) -> tuple:
+    """A package fault without its line number, which changes when the part is saved again."""
+    return pr.get("part"), pr.get("check"), re.sub(r"^line \d+: ", "", str(pr.get("detail", "")))
+
+
+def _template_faults(ooxml, template: str | None) -> set:
+    """The faults the client's own masters, layouts and themes came with. The deck keeps those parts as they are, so they
+    are not the deck's faults and nothing in the deck can put them right. A slide of the template never excuses a slide."""
+    if not template:
+        return set()
+    keep = ("ppt/slideMasters/", "ppt/slideLayouts/", "ppt/theme/")
+    return {_fault(p) for p in ooxml(template, _name=Path(template).name).get("problems", [])
+            if str(p.get("part", "")).startswith(keep)}
 
 
 # ----------------------------------------------------------------------------------------------- the checks
@@ -355,8 +371,8 @@ def check(deck_path: str, template: str | None = None, rules: dict | str | None 
     # ---- 13 package validity
     try:
         from .ooxml_check import check as ooxml
-        res = ooxml(deck_path)
-        for pr in res.get("problems", [])[:5]:
+        own = _template_faults(ooxml, template)
+        for pr in [p for p in ooxml(deck_path).get("problems", []) if _fault(p) not in own][:5]:
             _f(findings, 13, None, f"the file has a technical problem ({pr.get('detail', '')}) in {pr.get('part', 'the package')}.")
     except Exception as e:  # noqa: BLE001
         _f(findings, 13, None, f"the file could not be checked for validity ({type(e).__name__}).")

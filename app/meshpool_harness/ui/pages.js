@@ -190,7 +190,7 @@ const PLUGIN_SUB = {connector: "Connector", skill: "Skill", plugin: "Plugin"};
 // Names with capitals or spaces are the author's own and stay as written.
 const skillTitle = n => /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(n || "") ? (n.charAt(0).toUpperCase() + n.slice(1)).replace(/[-_]+/g, " ") : (n || "");
 // Connect goes straight to that service on the Connectors page: its sign-in starts when one click does it (Connect,
-// Turn on), otherwise the row is brought into view with its first field ready (a token, an app's client ID).
+// Turn on), its set-up guide opens when it needs one, otherwise the row is brought into view with its first field ready (a token).
 function connectApp(id) {
   openSettings("connectors"); let n = 0;
   const t = setInterval(() => {
@@ -198,8 +198,8 @@ function connectApp(id) {
     if (!li && ++n < 40) return;
     clearInterval(t); if (!li) return;
     li.scrollIntoView({block: "center"}); li.classList.add("flash"); setTimeout(() => li.classList.remove("flash"), 1600);
-    const go = li.querySelector("[data-go], [data-turnon], [data-msdev], [data-terminal], [data-ghdev]");
-    if (go) go.click(); else li.querySelector("input:not([type=checkbox])")?.focus({preventScroll: true});
+    const go = li.querySelector("[data-go], [data-turnon], [data-msdev], [data-terminal], [data-ghdev], [data-main][aria-expanded=false]");
+    if (go) { go.focus({preventScroll: true}); go.click(); } else li.querySelector("input:not([type=checkbox])")?.focus({preventScroll: true});
   }, 100);
 }
 async function pagePlugins() {
