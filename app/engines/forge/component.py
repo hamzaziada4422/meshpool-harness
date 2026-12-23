@@ -2567,6 +2567,11 @@ def a_library(ctx, s, sl, n):
         boxes = [(x0, y0, w0, h0 - band - P.GAP), (x0, y0 + h0 - band, w0, band)]
     else:
         boxes = P.regions("main_side" if side else "full", R.BODY_Y + 0.05, bottom)
+    if s.get("heading"):                                # what the exhibit is, over it, as the native page has it
+        from .library_pick import HEAD_H
+        x0, y0, w0, h0 = boxes[0]
+        P._frame(ctx, sl, n, {"type": "process", "heading": s["heading"]}, (x0, y0, w0, h0), "editorial", 1, s)
+        boxes = [(x0, y0 + HEAD_H, w0, h0 - HEAD_H)] + list(boxes[1:])
     ok = place(sl, item, boxes[0], s.get("slots"), s, ctx, n)
     if not ok:
         why = s.pop("_library_why", "the layout could not be drawn")

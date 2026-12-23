@@ -1692,9 +1692,9 @@ def p_process(ctx, sl, n, part, box, look, i, s, card):
     if part.get("_chain") and draw_chain(ctx, sl, n, part, box, i, s):
         return
     steps = [st if isinstance(st, dict) else {"title": str(st)} for st in part.get("steps") or []]
-    if len(steps) > 6:
-        _note(s, f"part {i}: process steps left out: " + "; ".join(_txt(v) for v in steps[6:]))
-        steps = steps[:6]
+    if len(steps) > 8:                                     # as many as the schema takes: rows hold eight
+        _note(s, f"part {i}: process steps left out: " + "; ".join(_txt(v) for v in steps[8:]))
+        steps = steps[:8]
     k = max(1, len(steps))
     hl = part.get("highlight")
     surf = _surface(look)
