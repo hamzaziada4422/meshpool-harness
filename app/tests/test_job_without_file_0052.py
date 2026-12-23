@@ -440,14 +440,13 @@ def test_the_chaos_run_fails_on_a_job_with_neither_file_nor_error():
 def test_the_chaos_run_sees_only_its_own_libreoffice(tmp_path, monkeypatch):
     EC = _chaos()
     exe = tmp_path / "soffice.bin"
-    exe.symlink_to("/bin/sleep")
-    if os.path.basename(os.path.realpath("/bin/sleep")) != "sleep":
-        pytest.skip("sleep is a multi-call program here")
+    exe.symlink_to(os.path.realpath(sys.executable))        # not sleep: on Ubuntu 26.04 it refuses to run under another name
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "mine"))
-    ps = [subprocess.Popen([str(exe), "60"], env=dict(os.environ, MESHPOOL_HOME=h))
+    ps = [subprocess.Popen([str(exe), "-S", "-E", "-c", "import time; time.sleep(60)"], env=dict(os.environ, MESHPOOL_HOME=h))
           for h in (str(tmp_path / "mine"), str(tmp_path / "another"))]
     try:
         time.sleep(0.5)
+        assert [p.poll() for p in ps] == [None, None], "the stand-ins run"
         assert [p.pid for p in ps if p.pid in EC.soffice()] == [ps[0].pid]
     finally:
         for p in ps:

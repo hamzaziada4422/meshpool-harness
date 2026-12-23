@@ -369,15 +369,16 @@ def _p26(n, sl, out, face):
     if t is None or not t.has_text_frame or not t.text_frame.text.strip():
         return
     sizes = [r.font.size.pt for p in t.text_frame.paragraphs for r in p.runs if r.font.size is not None]
-    size = max(sizes) if sizes else 25.0
     try:
+        from .client_frame import title_type
         from .render import METRIC
+        # no size of its own: the template's, not a guess of 25 pt (a 38 pt cover was told a word stands alone)
+        size = max(sizes) if sizes else title_type(sl.slide_layout)[0]
         said = [r.font.bold for p in t.text_frame.paragraphs for r in p.runs if r.font.bold is not None]
         if said:
             bold = any(said)
         else:                                             # a client's title in its own type: measured bold, a regular
-            from .client_frame import title_type          # serif seemed to leave a word alone that stands with four others
-            bold = title_type(sl.slide_layout)[1]
+            bold = title_type(sl.slide_layout)[1]         # serif seemed to leave a word alone that stands with four others
         path = font_file(face, bold, False, METRIC)[0]
     except Exception:  # noqa: BLE001
         return

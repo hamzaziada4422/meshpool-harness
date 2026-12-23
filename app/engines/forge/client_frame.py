@@ -540,6 +540,21 @@ def two_lines(text: str, w: float, size: float, bold: bool) -> tuple[str, str]:
     return best[1:] if best else (text, "")
 
 
+def no_lone_word(text: str, w: float, size: float, bold: bool) -> tuple[str, str]:
+    """two_lines, and the same care for the three lines a cover or a section page may take: with one word alone on the
+    last line, that line takes its neighbours too."""
+    first, second = two_lines(text, w, size, bold)
+    words = text.split()
+    n = _wraps(text, w, size, bold)
+    if second or n < 3 or _wraps(" ".join(words[:-1]), w, size, bold) == n:
+        return first, second
+    for k in (3, 2, 4):
+        one, two = " ".join(words[:-k]), " ".join(words[-k:])
+        if _wraps(one, w, size, bold) == n - 1 and _wraps(two, w * 0.97, size, bold) == 1:
+            return one, two
+    return text, ""
+
+
 def plan_titles(slides: list) -> None:
     """One title size for the whole deck: the template's, or the largest at which every title fits its place."""
     from . import render as R
@@ -693,7 +708,8 @@ def big_page(ctx, s, sl, n) -> None:
     if t is not None:
         b = _box(t)
         z = _fit_size(title, b, pt, bold, most=3 if b[3] - b[1] > 1.2 else 2)
-        _put(t, title, z if z < pt else None)
+        first, second = no_lone_word(title, b[2] - b[0] - _inset(t), z, bold)
+        _put(t, f"{first} \v{second}" if second else title, z if z < pt else None)
         ctx.track(n, title, s.get("title_prov"))
     if arch in ("section_divider", "appendix_divider"):
         no = str(s.get("_section") or "").split(" | ")[0]

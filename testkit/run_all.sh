@@ -40,7 +40,7 @@ done
 PIDS="$Q/run_all.pids"
 cwd_of() { if [ -d /proc/self ]; then readlink "/proc/$1/cwd" 2>/dev/null; else lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p'; fi; }
 kit_process() {  # pid: does its command line look like something this script starts, from this checkout?
-  local a; a="$(ps -p "$1" -o args= 2>/dev/null)" || return 1
+  local a; a="$(ps -ww -p "$1" -o args= 2>/dev/null)" || return 1    # -ww: whole, also where COLUMNS is set
   case "$(cwd_of "$1")" in
     "$R/app") echo "$a" | grep -qE 'meshpool_harness ui --port 879[0-9]( |$)' ;;
     "$R") echo "$a" | grep -qE 'testkit/(mock_llm|mock_llm_long|mock_mcp_http|mock_signin)\.py [0-9]+( |$)' ;;

@@ -165,9 +165,11 @@ def test_a_developers_own_app_is_never_taken_for_the_kits(tmp_path):
             procs.append(subprocess.Popen([sys.executable, "-m", "meshpool_harness", "ui", "--port", port], cwd=d,
                                           stdout=subprocess.PIPE))
             procs[-1].stdout.readline()
-        got = [subprocess.run(["bash", "-c", f'R="{tmp_path}"\n{fns}\nkit_process {p.pid}'], timeout=30).returncode == 0
-               for p in procs]
-        assert got == [True, False, False]
+        for wide in ({}, {"COLUMNS": "40"}):                       # ps cuts a command line at COLUMNS where it is set
+            got = [subprocess.run(["bash", "-c", f'R="{tmp_path}"\n{fns}\nkit_process {p.pid}'], timeout=30,
+                                  env={**{k: v for k, v in os.environ.items() if k != "COLUMNS"}, **wide}).returncode == 0
+                   for p in procs]
+            assert got == [True, False, False], wide
     finally:
         for p in procs:
             p.kill()

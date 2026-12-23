@@ -190,6 +190,58 @@ def test_a_long_title_and_a_cover_with_a_date_fit_the_clients_page(looks, name):
     assert not bad, bad
 
 
+def test_a_clients_title_is_checked_at_the_size_it_is_shown_at(looks, monkeypatch):
+    """A title in the template's own size was measured at 25 pt, whatever it was: a good cover was told that a word stands
+    alone on its last line, and the deck went back for repair."""
+    from engines.forge import visual_check as V
+    from engines.forge.client_frame import title_type
+    sl = Presentation(str(looks("bergmann")[2])).slides[0]
+    assert all(r.font.size is None for p in sl.shapes.title.text_frame.paragraphs for r in p.runs), "the cover keeps the template's size"
+    seen, real = [], V._lines
+    monkeypatch.setattr(V, "_lines", lambda text, w, size, path: seen.append(size) or real(text, w, size, path))
+    V._p26(1, sl, [], "Verdana")
+    assert seen == [title_type(sl.slide_layout)[0]] and seen[0] > 25
+
+
+@pytest.mark.parametrize("arch", ["cover", "section_divider"])
+@pytest.mark.parametrize("lines", [2, 3])
+def test_no_word_stands_alone_under_a_clients_cover_or_section_title(tmp_path, monkeypatch, arch, lines):
+    """A page's title was broken evenly and a cover's was not: in a wide face such as Verdana its last word stood alone
+    on a line of its own (seen on GitHub's computers, which have other fonts). The title is made to wrap that way here,
+    whatever fonts this computer has."""
+    import test_client_templates as T
+    from engines.forge import brand as B
+    from engines.forge import client_frame as CF
+    from engines.forge.render import render
+    prof = B.learn([str(T.MT.make("bergmann", tmp_path))], folder=str(tmp_path / "look"))
+    got, real = {}, CF._fit_size
+
+    def fit(text, box, size, bold, **k):
+        got.update(box=box, size=size, bold=bold, frame=CF.NOW["frame"])
+        return size if "made" in got else real(text, box, size, bold, **k)
+    monkeypatch.setattr(CF, "_fit_size", fit)
+
+    def draw(title):
+        sl = {"id": "0", "archetype": arch, "title": title, "date": "22 January 2026", "subtitle": "The board decides"}
+        render([sl], str(tmp_path / "a.pptx"), fix_labels=False, **B.render_kwargs(prof))
+        return Presentation(str(tmp_path / "a.pptx")).slides[0].shapes.title.text_frame.text.replace("\x0b", "\v")
+    draw("Approve three clinics in January now")
+    if lines == 3 and got["box"][3] - got["box"][1] <= 1.2:
+        pytest.skip("this page's title takes two lines at most")
+    words, more = "Approve three clinics".split(), ("on 22 January for the north and the west before the rent rises so that hiring is done by June and "
+                                                     "every patient is seen within nine days of asking for a visit at any clinic").split()
+    was, CF.NOW["frame"] = CF.NOW["frame"], got["frame"]              # measured in the template's own face
+    try:
+        while CF._wraps(" ".join(words), got["box"][2] - got["box"][0] - 0.2, got["size"], got["bold"]) < lines:
+            words.append(more.pop(0))
+    finally:
+        CF.NOW["frame"] = was
+    title, got["made"] = " ".join(words), True
+    said = draw(title)
+    assert " ".join(said.split()) == title
+    assert "\v" in said and len(said.split("\v")[-1].split()) >= 2, said
+
+
 def test_the_writer_is_told_how_long_a_title_may_be_on_a_narrow_title_box(looks):
     from engines.forge import build as FB, writer_rules as WR
     base = load_rules()
