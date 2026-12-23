@@ -150,3 +150,11 @@ def test_the_plus_menu_starts_a_picture(page):
 def test_the_price_is_in_the_chosen_language(page, title, ar):
     said = page.evaluate("t => t.startsWith('Making') ? plainStatus(t) : t.startsWith('Each') ? apLine(t) : apTitle(t)", title)
     assert ar in said and (page.lang == "en" or not re.search("[A-Za-z]", said)), said
+
+
+@pytest.mark.parametrize("stage,en,ar", [("Reading your request and planning the work", "Making a picture", "جارٍ إنشاء صورة"),
+                                         ("Making picture 2 of 4", "Making picture 2 of 4", "جارٍ إنشاء الصورة 2 من 4")])
+def test_the_working_line_says_a_picture_is_being_made(page, stage, en, ar):
+    """The turn's first line ("Reading your request ...") stayed in English for as long as the picture took."""
+    said = page.evaluate("s => jobWords({jobStageRaw: s, jobStage: s, activityTool: 'make_image'})", stage)
+    assert re.sub("[\u2066-\u2069]", "", said) == (en if page.lang == "en" else ar)
