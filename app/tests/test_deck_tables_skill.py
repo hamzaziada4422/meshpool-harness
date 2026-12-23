@@ -308,6 +308,17 @@ def test_p38_reads_subtotals_less_rows_shares_and_leaves_rates_and_averages_alon
     assert TC.totals(rounded) == []                        # within the rounding shown
 
 
+def test_p38_leaves_a_figure_of_the_whole_alone_beside_a_column_that_adds_up():
+    """The company has 7 layers, not 26: its managers add up, its layers are a maximum (brief item D2)."""
+    rows = [["Claims", "7", "214"], ["Distribution", "7", "176"], ["Underwriting", "6", "128"], ["Corporate", "6", "94"]]
+    s = {"archetype": "table_focus", "title": "t", "table": {"columns": ["Unit", "Layers", "Managers"], "total_row": True}}
+    found = lambda last: [m for _w, g, _p in TC.slide_grids(dict(s, table=dict(s["table"], rows=rows + [last])))  # noqa: E731
+                          for m in TC.totals(g)]
+    assert found(["Total", "7", "612"]) == []
+    assert len(found(["Total", "7", "640"])) == 2          # nothing adds up: both are questioned
+    assert len(found(["Total", "31", "612"])) == 1         # more than any row, and not the sum
+
+
 def test_p38_adds_the_rows_carried_from_the_slide_before_when_a_long_table_continues(tmp_path):
     rows = [[f"Store {i + 1:02d}", f"{10 + i}.0", f"{5 + i % 3}.0%"] for i in range(20)] + \
         [["Total", "390.0", "5.9%"]]

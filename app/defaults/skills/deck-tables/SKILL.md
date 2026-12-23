@@ -36,7 +36,7 @@ Each rule below is marked **Checked** (the deck check fails the deck and names t
 ## Totals
 
 - A total row is the last row, labelled "Total", "Subtotal" or "Grand total" (a qualifier is fine: "Total (three regions)", "Total, 2025"). On a slide JSON, also set `"total_row": true`. **Checked** (P38): the total must equal the sum of the rows it totals, within the rounding shown. A subtotal totals the rows since the previous subtotal. A total totals the subtotals and the rows after them.
-- What P38 leaves out: rows labelled average, median or benchmark, and italic rows (`italic_rows`); "Less:" rows are subtracted. It does not check rate, margin, growth, multiple or price columns, a share column unless its total is 100%, or a column where any figure is missing or in another unit. A label such as "Total revenue" is not read as a total (a summary table lists "Total assets" under lines it does not add), so use plain "Total" or `total_row` for a row that sums the rows above.
+- What P38 leaves out: rows labelled average, median or benchmark, and italic rows (`italic_rows`); "Less:" rows are subtracted. It does not check rate, margin, growth, multiple or price columns, a share column unless its total is 100%, a column where any figure is missing or in another unit, or, when another column does add up, a total that lies between the smallest and largest of its rows (7 layers for the whole company). A label such as "Total revenue" is not read as a total (a summary table lists "Total assets" under lines it does not add), so use plain "Total" or `total_row` for a row that sums the rows above.
 - A share column adds to 100% within rounding. **Checked** when the total shows 100%.
 
 ## Periods

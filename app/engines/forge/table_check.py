@@ -211,6 +211,7 @@ def totals(g: Grid) -> list[tuple[str, str]]:
     for i, kind, parts in _segments(g):
         if len(parts) < 2:
             continue
+        adds, inside = False, []                           # a column that adds up; totals no larger than a part
         for j in range(1, len(g.header)):
             tot = parse(g.rows[i][j]) if j < len(g.rows[i]) else None
             if not tot:
@@ -234,7 +235,10 @@ def totals(g: Grid) -> list[tuple[str, str]]:
             s = sum(sign * p["v"] if not (sign < 0 and p["v"] < 0) else p["v"] for _, p, sign in vals)
             tol = 0.5 * 10 ** -dec * (len(vals) + 1) + 1e-9
             if abs(s - tot["v"]) <= tol:
+                adds = True
                 continue
+            if min(p["v"] for _, p, _ in vals) <= tot["v"] <= max(p["v"] for _, p, _ in vals):
+                inside.append(len(out))
             what = "subtotal" if kind == "subtotal" else "total"
             carried = (f" (with {len(g.carried)} rows carried from slide {g.carried_from})"
                        if g.carried and g.carried_from else "")
@@ -244,6 +248,8 @@ def totals(g: Grid) -> list[tuple[str, str]]:
                         f"{_fmt(s, dec, tot['key'])}. Correct the {what} or the rows so the {what} is their sum "
                         f"within the rounding shown, or label a row that is not their sum something other than "
                         f"'{what.capitalize()}'"))
+        if adds:                                           # beside a column that does add up, a figure within its
+            out = [m for q, m in enumerate(out) if q not in inside]   # parts is the whole's own (7 layers, span 4.2)
     return out
 
 
