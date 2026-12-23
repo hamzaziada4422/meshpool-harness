@@ -362,6 +362,146 @@ def test_esc_hides_it_keeps_the_words_and_leaves_the_work_alone(ctx, app):
     assert _did(ctx) == ["hide"] and pg.stops == [], "Esc stopped the work"
 
 
+@pytest.fixture
+def lang(app):
+    """Chooses the language in the main window's Settings; put back afterwards."""
+    def choose(main, want):
+        main.evaluate("() => openSettings('appearance')")
+        main.wait_for_selector("#apLang")
+        main.select_option("#apLang", want)
+        _in(main, want)
+    yield choose
+    app.api("/api/settings", {"values": {"MH_UI_LANG": "en"}})
+
+
+def _in(pg, want):
+    pg.wait_for_function("w => window.MP_LANG === w && typeof S !== 'undefined' && S.booted", arg=want, timeout=40000)
+
+
+HELD = "() => [S.cur?.id || null, $('#input').value, S.attachments.map(a => a.text || a.name), $$('#attachRow .att-chip').length]"
+
+
+def _holds(pg, chat, words, files):
+    want, now = [chat, words, files, len(files)], None
+    for _ in range(40):
+        now = pg.evaluate(HELD)
+        if now == want:
+            return
+        pg.wait_for_timeout(200)
+    assert now == want
+
+
+@pytest.mark.parametrize("chat", [True, False])
+@pytest.mark.parametrize("how", ["language", "reload"])
+def test_nothing_unsent_is_lost_when_the_page_loads_again(ctx, app, lang, chat, how):
+    """Another language chosen in the main window loaded this one again as an empty new chat, without a word."""
+    main = _main(ctx, app)
+    _ask(main, "Say hello from the main window")
+    main.fill("#input", "main words")
+    was = main.evaluate("() => S.cur.id")
+    pg = _quick(ctx, app)
+    if chat:
+        _ask(pg, "Say hello")
+    mine = pg.evaluate("() => S.cur?.id || null")
+    pg.fill("#input", "typed and closed")
+    pg.click("#qPic")
+    pg.wait_for_selector("#attachRow .att-chip img")
+    pg.click("#qSel")
+    pg.wait_for_selector("#attachRow [data-paste]")
+    pg.keyboard.press("Escape")
+    if how == "language":
+        lang(main, "ar")
+    else:
+        pg.wait_for_timeout(300)
+        pg.reload()
+    _in(pg, "ar" if how == "language" else "en")
+    _holds(pg, mine, "typed and closed", ["Screenshot.png", SEL])
+    if chat:
+        pg.wait_for_selector("#col [data-ra=copy]", state="attached", timeout=8000)
+        assert pg.locator("#qOpen").is_visible()
+    main.wait_for_function("id => S.cur?.id === id && $('#input').value === 'main words'", arg=was, timeout=8000)
+    # it is sent once, and then there is nothing left to bring back
+    pg.click("#sendBtn")
+    pg.wait_for_function("n => S.cur && !cfg().busy && $$('#col .msg-user').length === n && $$('#col [data-ra=copy]').length === n", arg=2 if chat else 1, timeout=60000)
+    now = pg.evaluate("() => S.cur.id")
+    assert not chat or now == mine
+    pg.reload()
+    pg.wait_for_function("() => S.booted", timeout=40000)
+    pg.wait_for_timeout(500)
+    _holds(pg, now, "", [])
+    assert not pg.errors and not main.errors
+
+
+def test_another_language_waits_for_the_work_and_for_the_person(ctx, app, lang):
+    main = _main(ctx, app)
+    pg = _quick(ctx, app)
+    pg.fill("#input", "count slowly")
+    pg.keyboard.press("Enter")
+    pg.wait_for_function("() => cfg().busy", timeout=20000)
+    pg.fill("#input", "and then")
+    pg.evaluate("() => { window.stay = 1; S.cur.view.state = 'working'; clearTimeout(S.cur.pollT); }")
+    chat = pg.evaluate("() => S.cur.id")
+    lang(main, "ar")
+    pg.wait_for_function("() => !cfg().busy", timeout=60000)
+    pg.wait_for_timeout(4500)
+    assert pg.evaluate("() => window.stay") == 1, "it loaded again under the eyes of the person reading the answer"
+    _eyes(pg, False)
+    _in(pg, "ar")
+    _holds(pg, chat, "and then", [])
+    assert pg.stops == []
+
+
+def test_a_picture_that_cannot_be_put_by_is_not_given_up_for_a_language(ctx, app, lang):
+    main = _main(ctx, app)
+    pg = _quick(ctx, app)
+    pg.evaluate("() => { indexedDB.open = () => { throw new Error('no disk'); }; window.stay = 1; }")
+    pg.click("#qPic")
+    pg.wait_for_selector("#attachRow .att-chip img")
+    lang(main, "ar")
+    _eyes(pg, False)
+    pg.wait_for_timeout(5000)
+    assert pg.evaluate("() => [window.stay, S.attachments.length]") == [1, 1]
+    pg.click("#attachRow .att-chip button")                     # taken off: nothing is left to lose
+    _in(pg, "ar")
+
+
+def test_words_typed_while_it_loads_again_join_the_older_ones(ctx, app):
+    pg = _quick(ctx, app)
+    _ask(pg, "Say hello")
+    chat = pg.evaluate("() => S.cur.id")
+    pg.fill("#input", "older words")
+    held = []
+    ctx.route("**/api/settings", lambda r: held.append(r))
+    pg.reload(wait_until="commit")
+    pg.wait_for_selector("#input")
+    pg.fill("#input", "newer words")
+    pg.keyboard.press("Enter")
+    ctx.unroute("**/api/settings")
+    for r in held:
+        r.continue_()
+    pg.wait_for_function("() => S.booted", timeout=40000)
+    pg.wait_for_timeout(800)
+    _holds(pg, chat, "older words\nnewer words", [])
+    assert pg.locator("#col .msg-user").count() == 1, "words that came back were sent without a look at them"
+    pg.click("#qNew")
+    assert pg.input_value("#input") == ""
+
+
+def test_a_new_window_starts_clean(ctx, app):
+    pg = _quick(ctx, app)
+    pg.click("#qPic")
+    pg.wait_for_selector("#attachRow .att-chip img")
+    pg.wait_for_timeout(300)
+    pg.close()
+    pg = _quick(ctx, app)
+    pg.wait_for_timeout(500)
+    _holds(pg, None, "", [])
+    pg.reload()
+    pg.wait_for_function("() => S.booted", timeout=40000)
+    pg.wait_for_timeout(500)
+    _holds(pg, None, "", [])
+
+
 def test_esc_closes_an_open_menu_first(ctx, app):
     pg = _quick(ctx, app)
     pg.click("#attBtn")
