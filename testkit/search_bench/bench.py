@@ -182,11 +182,13 @@ def main() -> int:
             res = hub.search(s["q"])
             took.append(time.perf_counter() - t0)
             rows.append(score_one(s, res, data))
+        fresh = [score_one(s, hub.search(s["q"]), data) for s in data.get("fresh", [])]
         nothing = {q: [a["id"] for a in answers(hub.search(q), data)] for q in data["nothing"]}
         if "--json" in sys.argv:
             print(json.dumps({"rows": rows, "nothing": nothing}, ensure_ascii=False, indent=1))
             return 0
         print(table(rows))
+        print(f"\n30 fresh searches (see set.yaml): {sum(r['found'] for r in fresh)} found, {sum(r['shown'] for r in fresh)} shown")
         print(f"\nslowest search {max(took) * 1000:.0f} ms, middle {sorted(took)[len(took) // 2] * 1000:.0f} ms")
         print("searches with no answer that returned something:", {q: v for q, v in nothing.items() if v} or "none")
         print("\nmissed (or found without the passage):")

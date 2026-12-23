@@ -1,5 +1,5 @@
 # Words that mean the same thing, in English and Arabic (standard, Egyptian and Gulf), for search by meaning.
-# One meaning a line:  name = English words | Arabic words | related meanings
+# One meaning a line:  name = English words | Arabic words | related meanings | things inside it (places only)
 # Forms of a word (plurals, endings, "the", hamza, vowel marks) are handled in language.py; write a word once, plus the
 # plurals that change inside. "*" stands for any one word. A word may stand in several lines.
 # Written by subject, for what people keep in chats and files. Do not add a line only to make one test search pass.
@@ -170,7 +170,7 @@ election = election, vote, voting, poll, ballot | انتخابات, تصويت, 
 office = office, headquarters, workplace, premises, hq | مكتب, مكاتب, مقر, مقار | building
 building = building, tower, block, property, real estate, facility | مبنى, مباني, عماره, عمارات, برج, عقار, عقارات | home
 home = home, house, flat, apartment, villa, residence | منزل, منازل, بيت, بيوت, شقه, شقق, سكن, فيلا, دار | building
-rent = rent, rental, lease, tenancy, tenant, let | ايجار, ايجارات, تاجير, استئجار, مستاجر, اجره | landlord contract
+rent = rent, rental, lease, tenancy, tenant | ايجار, ايجارات, تاجير, استئجار, مستاجر, اجره | landlord contract
 landlord = landlord, landlady, building owner, property owner, lessor, owner | مالك, صاحب البيت, صاحب العقار, المؤجر, ملاك | rent
 move_house = move house, office move, relocate, relocation, movers | انتقال, نقل, نقل عفش, ترحيل | home
 construction = construction, build, building site, building work, contractor, concrete, site visit, civil works, renovation, refurbish | بناء, انشاء, انشاءات, مقاولات, مقاول, موقع البناء, خرسانه, تشطيب, ترميم | building
@@ -270,28 +270,30 @@ map = map, route, directions, location, address | خريطه, طريق, اتجا
 beach = beach, seaside, coast, sea, shore | شاطئ, بحر, ساحل, بلاج | travel
 museum = museum, temple, monument, old city, sightseeing, ruins | متحف, معبد, اثار, معالم, اثري | travel
 
-# ---- places
-egypt = egypt, egyptian, cairo, alexandria, giza, aswan, luxor, sharm el sheikh, hurghada | مصر, مصري, القاهره, اسكندريه, الجيزه, المعادي, الدقي, اسوان, الاقصر, شرم الشيخ, الغردقه |
-saudi = saudi arabia, saudi, ksa, riyadh, jeddah, mecca, medina, dammam, neom | السعوديه, سعودي, الرياض, جده, مكه, المدينه المنوره, الدمام, نيوم | gulf
-uae = uae, emirates, dubai, abu dhabi, sharjah | الامارات, اماراتي, دبي, ابوظبي, ابو ظبي, الشارقه | gulf
-gulf = gulf, gcc, qatar, doha, kuwait, bahrain, oman, muscat | الخليج, قطر, الدوحه, الكويت, البحرين, عمان, مسقط | saudi uae
-levant = jordan, amman, lebanon, beirut, syria, damascus, palestine, iraq, baghdad | الاردن, عمان, لبنان, بيروت, سوريا, دمشق, فلسطين, العراق, بغداد |
-maghreb = morocco, casablanca, marrakech, tunisia, tunis, algeria, algiers, libya | المغرب, الدار البيضاء, مراكش, تونس, الجزائر, ليبيا |
-turkey = turkey, turkish, istanbul, ankara, antalya, izmir | تركيا, تركي, اسطنبول, استانبول, انقره, انطاليا |
-portugal = portugal, portuguese, lisbon, porto, algarve | البرتغال, برتغالي, لشبونه, بورتو |
-spain = spain, spanish, madrid, barcelona, seville | اسبانيا, اسباني, مدريد, برشلونه |
-italy = italy, italian, rome, milan, venice, florence, naples | ايطاليا, ايطالي, روما, ميلانو, البندقيه, فلورنسا |
-france = france, french, paris, lyon | فرنسا, فرنسي, باريس, ليون |
-germany = germany, german, berlin, munich, frankfurt, hamburg | المانيا, الماني, برلين, ميونخ, فرانكفورت |
-uk = uk, united kingdom, britain, british, england, london, manchester, scotland | بريطانيا, بريطاني, انجلترا, لندن, المملكه المتحده |
-usa = usa, united states, america, american, new york, california, san francisco, chicago, texas | امريكا, امريكي, الولايات المتحده, نيويورك, كاليفورنيا |
-greece = greece, greek, athens, santorini | اليونان, يوناني, اثينا |
-netherlands = netherlands, dutch, amsterdam, holland | هولندا, هولندي, امستردام |
-india = india, indian, delhi, mumbai, bangalore | الهند, هندي, دلهي, مومباي |
-china = china, chinese, beijing, shanghai, shenzhen, hong kong | الصين, صيني, بكين, شنغهاي, هونج كونج |
-japan = japan, japanese, tokyo, kyoto, osaka | اليابان, ياباني, طوكيو |
+# ---- places: the country (or region), then | its cities, each with its names divided by /
+egypt = egypt, egyptian | مصر, مصري | | cairo/القاهره, alexandria/اسكندريه/الاسكندريه, giza/الجيزه, maadi/المعادي, dokki/الدقي, aswan/اسوان, luxor/الاقصر, sharm el sheikh/sharm/شرم الشيخ/شرم, hurghada/الغردقه, zamalek/الزمالك, new cairo/التجمع
+saudi = saudi arabia, saudi, ksa | السعوديه, سعودي | gulf | riyadh/الرياض, jeddah/جده, mecca/makkah/مكه, medina/المدينه المنوره, dammam/الدمام, neom/نيوم
+uae = uae, emirates | الامارات, اماراتي | gulf | dubai/دبي, abu dhabi/ابوظبي/ابو ظبي, sharjah/الشارقه
+gulf = gulf, gcc | الخليج, خليجي | saudi uae | qatar/doha/قطر/الدوحه, kuwait/الكويت, bahrain/manama/البحرين, oman/muscat/مسقط
+jordan = jordan, jordanian | الاردن, اردني | | amman/عمان
+lebanon = lebanon, lebanese | لبنان, لبناني | | beirut/بيروت
+levant = levant | الشام, بلاد الشام | jordan lebanon | syria/damascus/سوريا/دمشق, palestine/فلسطين, iraq/baghdad/العراق/بغداد
+maghreb = maghreb, north africa | المغرب العربي, شمال افريقيا | | morocco/المغرب, casablanca/الدار البيضاء, marrakech/marrakesh/مراكش, tunisia/tunis/تونس, algeria/algiers/الجزائر, libya/tripoli/ليبيا
+turkey = turkey, turkish | تركيا, تركي | | istanbul/اسطنبول/استانبول, ankara/انقره, antalya/انطاليا, izmir/ازمير, bodrum/بودروم
+portugal = portugal, portuguese | البرتغال, برتغالي | | lisbon/لشبونه, porto/بورتو
+spain = spain, spanish | اسبانيا, اسباني | | madrid/مدريد, barcelona/برشلونه, seville/اشبيليه
+italy = italy, italian | ايطاليا, ايطالي | | rome/روما, milan/ميلانو, venice/البندقيه, florence/فلورنسا, naples/نابولي
+france = france, french | فرنسا, فرنسي | | paris/باريس, lyon/ليون, marseille/مارسيليا
+germany = germany, german | المانيا, الماني | | berlin/برلين, munich/ميونخ, frankfurt/فرانكفورت, hamburg/هامبورغ
+uk = uk, united kingdom, britain, british, england | بريطانيا, بريطاني, انجلترا, المملكه المتحده | | london/لندن, manchester/مانشستر, scotland/edinburgh/اسكتلندا, liverpool/ليفربول
+usa = usa, united states, america, american | امريكا, امريكي, الولايات المتحده | | new york/نيويورك, california/كاليفورنيا, san francisco/سان فرانسيسكو, chicago/شيكاغو, texas/تكساس, washington/واشنطن
+greece = greece, greek | اليونان, يوناني | | athens/اثينا, santorini/سانتوريني
+netherlands = netherlands, dutch, holland | هولندا, هولندي | | amsterdam/امستردام, rotterdam/روتردام
+india = india, indian | الهند, هندي | | delhi/دلهي, mumbai/مومباي, bangalore/bengaluru/بنغالور
+china = china, chinese | الصين, صيني | | beijing/بكين, shanghai/شنغهاي, shenzhen/شنتشن, hong kong/هونج كونج
+japan = japan, japanese | اليابان, ياباني | | tokyo/طوكيو, kyoto/كيوتو, osaka/اوساكا
 europe = europe, european, eu | اوروبا, اوروبي | france germany italy spain
-africa = africa, african, kenya, nairobi, nigeria, lagos, south africa | افريقيا, افريقي, كينيا, نيروبي, نيجيريا |
+africa = africa, african | افريقيا, افريقي | | kenya/nairobi/كينيا/نيروبي, nigeria/lagos/نيجيريا, south africa/جنوب افريقيا
 
 # ---- health
 doctor = doctor, dr, physician, gp, specialist, surgeon | طبيب, دكتور, اطباء, دكاتره, حكيم | clinic

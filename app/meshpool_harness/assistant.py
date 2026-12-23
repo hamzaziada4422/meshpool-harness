@@ -1075,12 +1075,10 @@ def set_thread(tid: str, sid: str):
 
 # ---------- past chats ----------------------------------------------------------------------------------------------
 
-def search_chats(query, limit: int = 8, this_chat: str = "") -> str:
+def search_chats(query: str, limit: int = 8, this_chat: str = "") -> str:
     """The person's earlier chats that answer `query`, by meaning (finder/), for the assistant: the passage that
     matched and how the chat ended. The chat that asks is left out (its own question would match best), and so is
     every incognito chat."""
-    if isinstance(query, (list, tuple)):                       # a weak model sends the words as a list
-        query = " ".join(map(str, query))
     query = " ".join(str(query or "").split())[:400]
     if not re.search(r"\w", query):
         raise ValueError("Give a few words to search for, for example {\"query\": \"office rent\"}.")
