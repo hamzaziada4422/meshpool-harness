@@ -2537,9 +2537,10 @@ def below_band(lead: str, bullets: list, w: float, h: float) -> float:
 
 
 def _own(item: str) -> bool:
-    """A layout from the user's own or the firm's library: always kept, it is what they asked decks to look like."""
-    from .library import _in
-    return not _in(kb.builtin_root(), item)
+    """A layout from the user's own or the firm's library: always kept, it is what they asked decks to look like. The two
+    libraries that come with meshpool, in the installer and fetched, are not theirs."""
+    from .client_pages import is_own
+    return is_own(kb.item(item))
 
 
 def a_library(ctx, s, sl, n):

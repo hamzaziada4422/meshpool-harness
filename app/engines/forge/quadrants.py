@@ -9,10 +9,10 @@ from __future__ import annotations
 import re
 
 SWOT = tuple(re.compile(r, re.I) for r in (
-    r"^(?:strengths?|stärken?|forces?|fortalezas?|punti di forza|forças?|pontos fortes)\b|القوة",
-    r"^(?:weakness(?:es)?|schwächen?|faiblesses?|debilidades?|punti di debolezza|fraquezas?)\b|الضعف",
-    r"^(?:opportunit(?:y|ies)|chancen?|opportunités?|oportunidades?|opportunità)\b|الفرص",
-    r"^(?:threats?|risiken|bedrohungen|menaces?|amenazas?|minacce|ameaças?)\b|التهديدات|المخاطر"))
+    r"\b(?:strengths?|stärken?|forces?|fortalezas?|punti di forza|forças?|pontos fortes)\b|القوة",
+    r"\b(?:weakness(?:es)?|schwächen?|faiblesses?|debilidades?|punti di debolezza|fraquezas?)\b|الضعف",
+    r"\b(?:opportunit(?:y|ies)|chancen?|opportunités?|oportunidades?|opportunità)\b|الفرص",
+    r"\b(?:threats?|risiken|bedrohungen|menaces?|amenazas?|minacce|ameaças?)\b|التهديدات|المخاطر"))
 # the title says that four cells are crossed: "2x2", "quadrants". "matrix" alone does not: a skills matrix is a list
 CROSSED = re.compile(r"(?i)\b2\s?[x×]\s?2\b|\btwo[- ]by[- ]two\b|\bquadrants\b")
 MATRIX = re.compile(r"(?i)\bquadrant\b|\bmatrix\b|مصفوفة")
@@ -26,7 +26,7 @@ def _t(v) -> str:
 
 
 def is_swot(names: list) -> bool:
-    """The four names of a SWOT, each once, in any order."""
+    """The four names of a SWOT, each once, in any order, as people write them: "Internal strengths", "S: Strengths"."""
     hits = [next((i for i, rx in enumerate(SWOT) if rx.search(n)), None) for n in names]
     return sorted(-1 if h is None else h for h in hits) == [0, 1, 2, 3]
 

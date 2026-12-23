@@ -300,8 +300,8 @@ def _kinds(findings) -> dict:
     return out
 
 
-SETTLED = "the engine's own page draws this kind of content better than a built-in layout"
-FORMS = ("matrix",)     # what a built-in layout draws better than the engine: a SWOT or a 2x2 stands in quadrants on it and
+SETTLED = "the engine's own page draws this kind of content better than a library layout"
+FORMS = ("matrix",)     # what a layout of ours (built in or fetched) draws better than the engine: a SWOT or a 2x2 stands in quadrants on it and
 #                         in four columns natively. Every layout that fits was drawn beside the native page for texts,
 #                         summaries, processes, timelines, agendas, cycles, funnels, pyramids and Venn diagrams of 3 to 8
 #                         parts: the native page was the clearer one each time, also where a layout left less space open.
