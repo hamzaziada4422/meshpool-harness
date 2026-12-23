@@ -203,6 +203,20 @@ def test_a_calendar_line_folded_inside_a_letter_is_whole(proj):
     assert "SUMMARY:اجتماع" in OS_.read_document(str(proj / "a.ics"))[0]
 
 
+def test_a_file_that_may_not_be_read_is_an_error_not_an_empty_answer(proj, monkeypatch):
+    import builtins
+    (proj / "notes.txt").write_text("secret", encoding="utf-8")
+    real = builtins.open
+
+    def no(file, *a, **k):
+        if str(file).endswith("notes.txt"):
+            raise PermissionError(13, "Permission denied", str(file))
+        return real(file, *a, **k)
+    monkeypatch.setattr(builtins, "open", no)
+    with pytest.raises(PermissionError):
+        docread.extract(proj / "notes.txt")
+
+
 def test_a_log_with_a_stray_nul_is_still_text(proj):
     (proj / "app.log").write_bytes(b"started\nok\0\0\0\nstopped\n" * 50)
     assert "stopped" in OS_.read_document(str(proj / "app.log"))[0]

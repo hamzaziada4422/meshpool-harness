@@ -423,8 +423,9 @@ def svg_text(raw: bytes) -> str:
 
 
 # ---------- the way in -------------------------------------------------------------------------------------------------
-def read(p: Path, max_chars: int) -> str | None:
-    """The text of a file of a kind read here, the sentence for one nothing reads, or None for plain text."""
+def read(p: Path, max_chars: int, head: bytes | None = None) -> str | None:
+    """The text of a file of a kind read here, the sentence for one nothing reads, or None for plain text. head: its
+    first bytes, when the caller has them."""
     ext = p.suffix.lower()
     if ext in IWORK:
         from meshpool_harness import iwork_read as IW
@@ -435,7 +436,7 @@ def read(p: Path, max_chars: int) -> str | None:
                 return cannot(p, str(e))
     if p.is_dir():
         return None
-    head = head_of(p)
+    head = head_of(p) if head is None else head[:8192]
     try:
         if ext == ".zip":
             return read_zip(p)
