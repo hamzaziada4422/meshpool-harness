@@ -7,9 +7,9 @@
 // Navigation: [page, label, icon, [the sections it holds]]. A page with several sections gets tabs under the header.
 const SET_NAV = [
   [["account", T("set.account"), "user", ["profile", "general", "models", "billing", "usage"]],
-   ["appearance", T("set.appearance"), "palette", ["appearance", "notify"]],
+   ["appearance", T("set.appearance"), "theme", ["appearance", "notify"]],
    // The client's own decks have one home: the template decks are built on, and the slides they are built from.
-   ["company", T("set.company"), "stack", ["company", "library"]],
+   ["company", T("set.company"), "people", ["company", "library"]],
    ["personal", T("set.memory"), "brain", ["personal", "styles", "import"]],
    // One home for each (U-S5, U-N1): the sidebar's Plugins page shows what you have and can add, this page sets each
    // kind up.
@@ -148,7 +148,7 @@ function appearancePage(b, close) {
   b.innerHTML = `${close}<h3>${T("set.appearance")}</h3>
     ${setRow(T("lang.title"), T("lang.desc"), selOpts("apLang", LANGS, MP_LANG))}
     ${setRow("Theme", "", `<div class="seg" role="radiogroup" aria-label="Theme">${[["system", "monitor", "Match the system"], ["light", "sun", "Light"], ["dark", "moon", "Dark"]].map(([v, ic, l]) => `<button role="radio" aria-checked="${th === v}" data-th="${v}" data-tip="${l}" aria-label="${l}">${ICON[ic]}</button>`).join("")}</div>`)}
-    ${setRow("Interface font", "", selOpts("apFont", [["plex", "IBM Plex Sans"], ["system", "System font"]], store("font") || "plex"))}
+    ${setRow("Interface font", "", selOpts("apFont", [["archivo", "Archivo"], ["system", "System font"]], store("font") === "system" ? "system" : "archivo"))}
     ${setRow("Response font", "", selOpts("apRFont", [["match", "Match interface"], ["system", "System font"], ["serif", "Serif"]], store("rfont") || "match"))}
     ${setRow("Transcript width", "", selOpts("apWidth", [["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]], store("width") || "narrow"))}
     ${setRow("Text size", "", selOpts("apSize", [["small", "Small"], ["normal", "Normal"], ["large", "Large"]], store("size") || "normal"))}
@@ -556,7 +556,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
           ${setRow(T('settings.keep_chat_files_for'), "Chats not used for this long are deleted with their files, once a day. Pinned and open chats stay.", selOpts("dKeep", KEEP_DAYS.map(([v, l]) => [String(v), l]), String(KEEP_DAYS.some(k => k[0] === d.keep_days) ? d.keep_days : 0)))}
           ${setRow(T('settings.undo_history_limit'), "Past this size the oldest saved copies are deleted, and Undo can no longer take back those changes. Open chats keep theirs.", selOpts("dCpMax", CP_LIMITS.map(([v, l]) => [String(v), l]), String(CP_LIMITS.some(k => k[0] === d.checkpoint_max_mb) ? d.checkpoint_max_mb : 0)))}</div>
         <div class="card" style="max-width:560px;margin-top:12px" id="dSpace"><div class="chd"><span class="ci">${ICON.trash}</span><h3>${T('settings.free_up_space')}</h3></div><p class="muted">See what each part takes, then choose what to delete. Nothing is deleted until you confirm.</p><div class="row"><button class="btn" id="dFree">${T('settings.show_what_takes_space')}</button></div></div>
-        <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.upload}</span><h3>${T('settings.export')}</h3></div><p class="muted">A zip with your chats, memory and project settings. Project files you added are not included.</p><div class="row"><button class="btn" id="dExport">${T('settings.export_my_data')}</button></div></div>
+        <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.export}</span><h3>${T('settings.export')}</h3></div><p class="muted">A zip with your chats, memory and project settings. Project files you added are not included.</p><div class="row"><button class="btn" id="dExport">${T('settings.export_my_data')}</button></div></div>
         <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.trash}</span><h3>${T('settings.delete_chats')}</h3></div><p class="muted">Removes every chat and the files made in chats without a folder. Memory, projects and settings stay.</p><div class="row"><button class="btn danger" id="dClear">${T('settings.delete_all_chats')}</button></div></div><div class="res" id="dRes"></div>`;
       $("#dHow").onclick = () => openExternal(ACCOUNT_URL);
       $("#dOpen").onclick = () => openHomeFolder("");
@@ -620,7 +620,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
           d.key_cost != null ? `${money(d.key_cost)} on your account that day` : ""].filter(Boolean).join(" · ");
         const saved = days.reduce((a, d) => a + (Number(d.saved) || 0), 0), listed = days.reduce((a, d) => a + (Number(d.list_calls) || 0), 0);
         const cl = creditLeft(k);
-        const card = `<div class="card" style="max-width:560px;margin:0 0 16px"><div class="chd"><span class="ci">${ICON.bolt}</span><h3>Your meshpool account</h3></div>
+        const card = `<div class="card" style="max-width:560px;margin:0 0 16px"><div class="chd"><span class="ci">${ICON.person}</span><h3>Your meshpool account</h3></div>
           ${cl.unknown ? `<p id="spCredit" class="muted" style="margin:0 0 12px">Your credit is shown on meshpool.ai. <button class="linkbtn" id="spOpen" type="button" style="padding:0">Open my account</button></p>` : `<p id="spCredit" class="${cl.empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:0 0 8px">${esc(cl.line)}</p>`}
           ${k.available ? `<p style="font-size:var(--fs-xl);font-weight:600;margin:0 0 4px">${money(k.spent)}${k.budget ? ` <span class="muted" style="font-size:var(--fs-s);font-weight:400">of ${money(k.budget)}</span>` : ""}</p>${pct !== null ? `<div class="spbar ${pct >= 90 ? "bad" : pct >= 70 ? "warn" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><i style="width:${pct}%"></i></div>` : `<p class="muted">No spending limit is set on this key.</p>`}`
             : ""}

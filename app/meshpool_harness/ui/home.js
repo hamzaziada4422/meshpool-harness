@@ -26,7 +26,7 @@ async function setupCards(my) {
   if (mail && !off.includes("mail") && !rows.some(c => c.connected && c.auth !== "none"))
     out.push(["mail", mail.id === "microsoft-365" ? `<span class="clogo mono outlook" aria-hidden="true" style="background:#0f6cbd;color:#fff">O</span>` : connLogo(mail), T("home.connect_mail", {app: mail.id === "microsoft-365" ? "Outlook" : mail.name}), T("home.connect_mail_text"), T("onb.connect"), () => connectApp(mail.id)]);
   if (S.officeSt && !S.officeSt.manifest && !off.includes("office"))
-    out.push(["office", `<span class="clogo mono" aria-hidden="true">${ICON.deck || ICON.stack}</span>`, T("home.add_office"), T("home.add_office_text"), T("home.add"), () => openSettings("office")]);
+    out.push(["office", `<span class="clogo mono" aria-hidden="true">${ICON.office}</span>`, T("home.add_office"), T("home.add_office_text"), T("home.add"), () => openSettings("office")]);
   tips().forEach(x => out.length ? x.remove() : x.hidden = false);
   if (!out.length) return;
   const el = document.createElement("section"); el.className = "setup2"; el.setAttribute("aria-label", T("composer.first_cards_label"));

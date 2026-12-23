@@ -297,7 +297,7 @@ function thHTML(t, o = {}) {
   const st = stateOf(t), code = isCodeThread(t);
   const pj = t.project_id && S.pj.find(p => p.id === t.project_id);
   const icons = code ? `${t.pr ? `<span class="si pr" data-prtip="${esc(t.id)}" aria-label="Pull request #${t.pr.number}">${ICON.pr}</span>` : ""}${isMgd(t.workdir) ? `<span class="si" title="GitHub workspace">${ICON.cloud}</span>` : ""}` : "";   // waiting shows as the row's one amber dot, not a second warning icon
-  return `<li class="th ${S.view === "chat" && S.cur?.id === t.id ? "on" : ""}" data-id="${esc(t.id)}" data-nav tabindex="0" title="${esc(t.title + (pj ? " · " + pj.name : ""))}">${t.scheduled ? `<span class="pi bolt" title="Started by a scheduled task">${ICON.bolt}</span>` : ""}<span class="tt">${esc(t.title)}${false && pj ? `<small class="tf">${esc(pj.name)}</small>` : ""}</span><span class="end">${icons}<span class="dot ${st}"></span><button class="iconbtn more" data-tmenu="${esc(t.id)}" aria-label="Options for ${esc(t.title)}" aria-haspopup="menu">${ICON.more}</button></span></li>`;
+  return `<li class="th ${S.view === "chat" && S.cur?.id === t.id ? "on" : ""}" data-id="${esc(t.id)}" data-nav tabindex="0" title="${esc(t.title + (pj ? " · " + pj.name : ""))}">${t.scheduled ? `<span class="pi bolt" title="Started by a scheduled task">${ICON.scheduled}</span>` : ""}<span class="tt">${esc(t.title)}${false && pj ? `<small class="tf">${esc(pj.name)}</small>` : ""}</span><span class="end">${icons}<span class="dot ${st}"></span><button class="iconbtn more" data-tmenu="${esc(t.id)}" aria-label="Options for ${esc(t.title)}" aria-haspopup="menu">${ICON.more}</button></span></li>`;
 }
 
 /* Code sessions grouped by folder: the folder with the newest activity first, pinned sessions on top, each folder
@@ -457,7 +457,7 @@ function bindSide() {
   });
   el.addEventListener("mouseout", e => { if (e.target.closest("[data-prtip]")) { clearTimeout(tipT); closePrCard(); } });
 }
-const MORE_PAGES = {chat: [["scheduled", T("shell.scheduled"), "clock"], ["memory", T("shell.memory"), "brain"], ["work", T("shell.recap"), "star"], ["plugins", T("shell.plugins"), "plug"]],
+const MORE_PAGES = {chat: [["scheduled", T("shell.scheduled"), "clock"], ["memory", T("shell.memory"), "brain"], ["work", T("shell.recap"), "recap"], ["plugins", T("shell.plugins"), "plug"]],
   code: [["scheduled", T("shell.scheduled"), "clock"], ["projects", T("shell.projects"), "stack"]]};
 const moreMenu = anchor => ctxMenu({type: "click", currentTarget: anchor},
   MORE_PAGES[S.mode === "code" ? "code" : "chat"].map(([id, label, ic]) => ({label, icon: ICON[ic], note: id === "scheduled" && S.acct?.scheduled_unread ? "New" : undefined, fn: () => goPage(id)})));
@@ -695,7 +695,7 @@ function chatMenu(e) {
   ctxMenu(e, [
     {label: T("shell.rename"), icon: ICON.pencil, key: "r", kbd: "R", fn: renameTop},
     {label: T(t.pinned ? "shell.unpin" : "shell.pin"), icon: ICON.pin, key: "p", kbd: "P", fn: () => threadAct(v.id, t.pinned ? "unpin" : "pin")},
-    {label: T(inPj ? "shell.move_to_project" : "shell.add_to_project"), icon: ICON.stack, sub: projects},
+    {label: T(inPj ? "shell.move_to_project" : "shell.add_to_project"), icon: ICON.move, sub: projects},
     {label: T("shell.export_chat"), icon: ICON.share, fn: () => exportMenu({type: "click", currentTarget: $("#shareBtn") || $("#ttl")})},
     {label: T("shell.show_steps"), icon: ICON.list, checked: !!S.steps, kbd: `${MOD}E`, fn: toggleSteps},
     {sep: true},

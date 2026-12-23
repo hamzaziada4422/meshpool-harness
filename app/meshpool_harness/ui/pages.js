@@ -58,7 +58,7 @@ const MAKE = [
   ["Docs", "blue", "docx", "Write a Word document: "], ["Slides", "orange", "pptx", "Make a slide deck about "], ["Sheets", "green", "xlsx", "Build an Excel spreadsheet that "],
   ["PDF", "red", "pdf", "Make a PDF report on "], ["Data", "purple", "json", "Analyse the data I attach and "], ["Web page", "pink", "html", "Build a single web page that "],
 ];
-const TYPE_IC = {Docs: "fdoc", Slides: "fdeck", Sheets: "fsheet", PDF: "file", Data: "stack", Web: "globe2", "Web page": "globe2", Images: "fimg"};
+const TYPE_IC = {Docs: "fdoc", Slides: "fdeck", Sheets: "fsheet", PDF: "pdf", Data: "data", Web: "webpage", "Web page": "webpage", Images: "fimg"};
 async function pageArtifacts() {
   G.view = G.view || store("art_view") || "grid";
   if (!G.art) { shell0(`<header class="gh"><h1>${T('pages.artifacts')}</h1></header><div class="gskel">${Array(6).fill(`<div class="gcard sk"><div class="gth"></div><div class="gm"></div></div>`).join("")}</div>`); }
@@ -242,7 +242,7 @@ function plgDraw(top) {
     const more = q || G.plgMoreAll || tab === "connectors" ? moreAll : moreAll.filter(c => FIRST.test(c.name)).slice(0, 6);
     const hiddenMore = moreAll.length - more.length;
     const sks = skills.filter(s => hit(skillTitle(s.name), s.description, s.name)), skOn = skills.filter(s => s.enabled).length;
-    const card = x => `<li class="pbcard${x.on ? " on" : ""}" data-k="${x.kind}:${esc(x.id)}">${logo(x.name, ICON.stack)}<span class="pt"><b>${esc(x.name)}</b><small class="pdesc">${esc(clip(x.desc, 120))}</small><small>${esc(x.n)}${x.partly ? " · some on" : ""}</small></span>${sw(`data-${x.kind}="${esc(x.id)}"`, x.on, "Use " + x.name)}</li>`;
+    const card = x => `<li class="pbcard${x.on ? " on" : ""}" data-k="${x.kind}:${esc(x.id)}">${logo(x.name, ICON.bundles)}<span class="pt"><b>${esc(x.name)}</b><small class="pdesc">${esc(clip(x.desc, 120))}</small><small>${esc(x.n)}${x.partly ? " · some on" : ""}</small></span>${sw(`data-${x.kind}="${esc(x.id)}"`, x.on, "Use " + x.name)}</li>`;
     const crow = c => `<li class="prow" data-k="connector:${esc(c.id)}">${clogo(c)}<span class="pt"><b>${esc(c.name)}</b><small>${PLUGIN_SUB.connector} · ${esc(host(c))}</small></span>${sw(`data-con="${esc(c.id)}"`, c.enabled, "Use " + c.name)}<button class="iconbtn more" data-pm="connector:${esc(c.id)}" aria-label="Options for ${esc(c.name)}">${ICON.more}</button></li>`;
     const srow = s => `<li class="prow" data-k="skill:${esc(s.id)}">${logo(s.name, ICON.skill)}<span class="pt"><b>${esc(skillTitle(s.name))}</b><small>${esc(clip(s.description || "", 110))}</small></span>${sw(`data-sk="${esc(s.id)}"`, s.enabled, "Use " + skillTitle(s.name))}</li>`;
     const head = (t, extra = "") => `<div class="gline"><h2 class="gsub">${t}</h2>${extra}</div>`;
@@ -250,7 +250,7 @@ function plgDraw(top) {
     const parts = [];
     if (tab === "all" || tab === "bundles")
       parts.push(head("Bundles", `<button class="linkbtn" id="plInstall">Install a bundle ${ICON.chevR}</button>`) + (bundles.length ? `<ul class="pbgrid">${bundles.map(card).join("")}</ul>` : `<div class="gempty"><b>No bundles match.</b></div>`));
-    if (tab === "all" && S.officeSt && hit("PowerPoint Excel Word Office add-in")) parts.push(head(T("plugins.in_office")) + `<ul class="plist"><li class="prow sum" id="plOffice" data-k="office" tabindex="0" role="button">${logo("office", ICON.deck || ICON.stack)}<span class="pt"><b>PowerPoint, Excel and Word</b><small>${T(S.officeSt.manifest ? "plugins.office_added" : "home.add_office_text")}</small></span>${ICON.chevR}</li></ul>`);
+    if (tab === "all" && S.officeSt && hit("PowerPoint Excel Word Office add-in")) parts.push(head(T("plugins.in_office")) + `<ul class="plist"><li class="prow sum" id="plOffice" data-k="office" tabindex="0" role="button">${logo("office", ICON.office)}<span class="pt"><b>PowerPoint, Excel and Word</b><small>${T(S.officeSt.manifest ? "plugins.office_added" : "home.add_office_text")}</small></span>${ICON.chevR}</li></ul>`);
     if (tab === "all" || tab === "connectors") {
       parts.push(head("Connected") + (connected.length ? `<ul class="plist">${connected.map(crow).join("")}</ul>` : `<div class="gempty"><b>Nothing connected yet.</b><span>Pick a service below to sign in. It takes a few clicks.</span></div>`));
       if (more.length) parts.push(head("Available to connect") + `<ul class="pcols">${more.slice(0, tab === "connectors" ? 200 : 24).map(c => `<li class="pcard" data-conn="${esc(c.id)}" tabindex="0" role="button">${clogo(c)}<span class="pt"><b>${esc(c.name)}</b><small>${esc(clip(c.description || "", 90))}</small></span><span class="pgo">Connect</span></li>`).join("")}</ul>${hiddenMore > 0 ? `<button class="linkbtn" id="plMoreAll">${T("plugins.show_more").replace("{n}", hiddenMore)}</button>` : ""}`);

@@ -58,7 +58,7 @@ async function pvOpenInOffice(root, path, btn) {
 }
 // The icon of a kind of file (a spreadsheet looks like a sheet, a deck like a screen), not one page for everything.
 function pvIcon(ext) {
-  return /^html?$/.test(ext) ? ICON.globe : PV_GROUPS[2][0].test(ext) ? ICON.fsheet : PV_GROUPS[1][0].test(ext) ? ICON.fdoc
+  return /^html?$/.test(ext) ? ICON.webpage : PV_GROUPS[2][0].test(ext) ? ICON.fsheet : PV_GROUPS[1][0].test(ext) ? ICON.fdoc
     : PV_GROUPS[0][0].test(ext) ? ICON.fdeck : PV_GROUPS[6][0].test(ext) ? ICON.fimg : ICON.files;
 }
 // A long name is kept in two lines and ends in an ellipsis, with the end of the name and its extension still showing:

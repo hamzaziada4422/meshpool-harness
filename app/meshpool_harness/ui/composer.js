@@ -104,7 +104,7 @@ function plusMenu(anchor) {
   ctxMenu({type: "click", currentTarget: anchor}, [
     {label: T('composer.upload_or_add_files'), icon: ICON.clip, kbd: `${MOD}U`, fn: () => $("#fileIn").click()},
     ...(noNetNow() ? [] : [{label: T("pic.menu"), icon: ICON.fimg, desc: T("pic.menu_text"), fn: picStart}]),
-    {label: T('composer.plan_first'), icon: ICON.list, checked: !!c.plan, desc: T('composer.write_a_plan_and_wait'), fn: () => setPlan(!cfg().plan)},
+    {label: T('composer.plan_first'), icon: ICON.plan, checked: !!c.plan, desc: T('composer.write_a_plan_and_wait'), fn: () => setPlan(!cfg().plan)},
     {label: T("composer.style"), icon: ICON.pencil, note: styleOf(styleId()).name, sub: styleMenuItems()},
     {label: T("composer.memory"), icon: ICON.brain, note: T(capOn("memory") ? "composer.on" : "composer.off"), sub: [
       {label: "Use memory in new chats", checked: capOn("memory") ? true : undefined, fn: async () => { try { await post("/api/capabilities", {id: "memory", on: !capOn("memory")}); await loadCaps(); toast(capOn("memory") ? T('composer.memory_is_on_for_new') : T('composer.memory_is_off_for_new')); } catch (e) { toast(e.message); } }},
@@ -285,7 +285,7 @@ function renderBar() {
   $("#app").classList.toggle("planning", !!c.plan);
   const barHTML = `
     <button class="pill icon" id="attBtn" aria-haspopup="menu" data-tip="${T('composer.add_files_turn_on_plan')}" data-kbd="${MOD}U" data-tip-pos="above" aria-label="${T('composer.add_files_turn_on_plan')}">${ICON.plus}</button>
-    ${c.plan ? `<button class="pill planchip" id="planChip" data-tip="${T('composer.plan_first_is_on_click')}" aria-label="${T('composer.plan_first_is_on')}">${ICON.list}<span>${T('composer.plan_first')}</span></button>` : ""}
+    ${c.plan ? `<button class="pill planchip" id="planChip" data-tip="${T('composer.plan_first_is_on_click')}" aria-label="${T('composer.plan_first_is_on')}">${ICON.plan}<span>${T('composer.plan_first')}</span></button>` : ""}
     ${styleId() !== "normal" ? `<button class="pill stylechip" id="styleChip" aria-haspopup="menu" data-tip="Writing style: ${esc(styleOf(styleId()).name)}. Click to change." data-tip-pos="above" aria-label="Writing style: ${esc(styleOf(styleId()).name)}">${ICON.pencil}<span class="lbl">${esc(clip(styleOf(styleId()).name, 24))}</span></button>` : ""}
     ${window.cbar010 ? cbar010() : ""}
     <span class="sp"></span>
@@ -323,7 +323,7 @@ function projectSelector(anchor) {
     return [...(S.draft.pid ? [{label: "", items: [{label: "No project", icon: ICON.x, fn: () => { S.draft.pid = ""; renderBar(); renderTop(); renderHero(); }}]}] : []), ...(pins.length ? [{label: "Pinned", items: pins.map(it)}] : []), ...(rest.length ? [{label: pins.length ? "Recent" : "Projects", items: rest.map(it)}] : [])];
   };
   listPop({anchor, groups: draw, placeholder: T('composer.search_projects'), width: 300, empty: T('composer.no_projects_yet'),
-    tools: `<button class="iconbtn" id="lpPjAll" data-tip="${T('composer.all_projects')}" aria-label="${T('composer.all_projects')}">${ICON.grid}</button>`,
+    tools: `<button class="iconbtn" id="lpPjAll" data-tip="${T('composer.all_projects')}" aria-label="${T('composer.all_projects')}">${ICON.projects}</button>`,
     footer: [{label: T('composer.new_project'), icon: ICON.plus, always: true, fn: async () => { const pid = await newProjectFlow({stay: true}); if (pid) { S.draft.pid = pid; renderBar(); } }}]});
   $("#lpPjAll")?.addEventListener("click", () => { closePop(); goPage("projects"); });
 }
@@ -391,7 +391,7 @@ function renderHero() {
   const col = $("#col"); if (!col || S.view !== "chat" || S.cur) return;
   const dismissed = store("cards_off") || [];
   const card = CARDS().find(c => c.show && !dismissed.includes(c.id));
-  const cardHTML = card ? `<div class="setupcard" data-card="${card.id}"><span class="sci">${ICON.spark || ICON.bolt}</span><div class="sct"><b>${esc(card.title)}</b><span>${esc(card.text)}</span></div><button class="btn" id="cardGo">${esc(card.cta)}</button><button class="iconbtn" id="cardX" aria-label="${T('composer.dismiss')}">${ICON.x}</button></div>` : "";
+  const cardHTML = card ? `<div class="setupcard" data-card="${card.id}"><span class="sci">${ICON.info}</span><div class="sct"><b>${esc(card.title)}</b><span>${esc(card.text)}</span></div><button class="btn" id="cardGo">${esc(card.cta)}</button><button class="iconbtn" id="cardX" aria-label="${T('composer.dismiss')}">${ICON.x}</button></div>` : "";
   const f = S.draft.project, below = $("#homeBelow"); below.innerHTML = "";
   if (S.mode === "code") {
     const w = waitingList();   // no tip on a fresh page: the Plan tip comes after the first reply (chat.js)
