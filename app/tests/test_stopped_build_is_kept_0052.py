@@ -121,3 +121,66 @@ def test_the_record_of_a_draft_is_kept(job, tmp_path):
     O.office_job_status(jid)
     rec = json.loads((Path(OJ.JOBS[jid]["out"]) / "job.json").read_text())
     assert rec["delivered"] and not rec["stopped"] and rec["done"] <= time.time()
+
+
+FINISHED = ("import json, os, pathlib; from pptx import Presentation; p = Presentation(); "
+            "[p.slides.add_slide(p.slide_layouts[6]) for _ in range(5)]; f = str(pathlib.Path(%r) / 'deck.pptx'); p.save(f); "
+            "assert os.environ.get('MH_RESUME') == '1'; "
+            "print(json.dumps({'ok': True, 'steps': [{'ok': True, 'artifacts': [f], 'answer': 'Built'}]}))")
+
+
+@pytest.fixture
+def draft(job, tmp_path, monkeypatch):
+    """A draft in the user's folder, left by a build that ended on an error of its own; its engine then works again."""
+    monkeypatch.setattr(O, "SAVE_AS", {})
+    monkeypatch.setattr(O, "_project", lambda: tmp_path / "P")
+    monkeypatch.setattr(O._CALL, "asked", ASK, raising=False)
+    jid = job()
+    said = json.dumps({"ok": False, "steps": [{"ok": False, "reason": "The slides engine stopped on an error: x"}]})
+    OJ.JOBS[jid].update(asked=ASK, save_as="Water.pptx", cmd=[sys.executable, "-c", f"import sys; print({said!r}); sys.exit(1)"])
+    O.SAVE_AS[jid] = "Water.pptx"
+    O._run_job(jid, None)
+    O._report(jid)                                              # as the call that built it ends: the file gets its name
+    real = OJ.new_job
+
+    def new_job(*a, **kw):
+        n = real(*a, **kw)
+        OJ.JOBS[n]["cmd"] = [sys.executable, "-c", FINISHED % str(OJ.JOBS[n]["out"])]
+        return n
+    monkeypatch.setattr(OJ, "new_job", new_job)
+    return jid
+
+
+def test_an_error_is_not_called_a_stop_by_the_computer(draft):
+    text, _ = OJ.report(draft)
+    assert "ran into an error" in text and "by the computer" not in text
+
+
+@pytest.mark.parametrize("anew", [False, True])
+def test_finish_the_deck_goes_on_from_the_draft(draft, tmp_path, monkeypatch, anew):
+    (f,) = (tmp_path / "P").rglob("*.pptx")
+    assert f.name == "Water.pptx" and len(_deck(tmp_path).slides) == 2
+    if anew:
+        OJ.JOBS.clear()
+        O.SAVE_AS.clear()
+    monkeypatch.setattr(O._CALL, "asked", "Yes, finish the deck off.", raising=False)
+    text, failed = O.revise_slides(str(f), "finish the deck")
+    assert not failed and "finished the draft" in text
+    assert len(_deck(tmp_path).slides) == 5                     # one file still: the finished deck took the draft's place
+    assert OJ.draft_build("chat-w", "Another message") is None  # it is finished now: a change is a change
+
+
+def test_the_same_through_make_deck(draft, tmp_path, monkeypatch):
+    monkeypatch.setattr(O._CALL, "asked", "please continue", raising=False)
+    text, failed = O.make_deck("McKinsey style deck on the water cycle, 10 slides", brief_ok=True)
+    assert not failed and len(_deck(tmp_path).slides) == 5
+
+
+def test_the_agent_does_not_finish_a_draft_unasked(draft, tmp_path):
+    (f,) = (tmp_path / "P").rglob("*.pptx")
+    assert O._finish_draft(str(f)) is None                      # the same message that made it
+
+
+def test_a_file_name_never_says_latest_message(tmp_path):
+    j = {"scope": "chat-n", "asked": "Latest message:\nMake a deck about the water cycle please", "request": "x"}
+    assert "Latest message" not in OJ._described(j, tmp_path / "deck.pptx", tmp_path).name

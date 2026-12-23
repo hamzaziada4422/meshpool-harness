@@ -1216,7 +1216,7 @@ def _read_output(j: dict) -> None:
         j["result"] = {}
     j["stderr"] = (err or "")[-1500:]
     _r = j["result"] or {}
-    j["engine_said"] = "" if _r.get("ok") else str(_r.get("reason") or "")[:400]     # it ended by itself and said why
+    j["engine_said"] = "" if _r.get("ok") else (_said(dict(j, stderr="")).strip())[:400]     # it ended by itself and said why
 
 
 def _kill_pid_tree(pid: int) -> None:
@@ -2282,6 +2282,11 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "", as_is: bool =
         lines.append("DRAFT, NOT FINISHED: the file above is what the engine had saved when it stopped"
                      + (f" ({plain.rstrip('.')})" if plain else "") + ", and its later checks did not run. Give it to "
                      "the user as a draft and say in plain words why it is not finished; do not call it done.")
+    if res.get("partial") and made:                               # it read "finished; its quality checks did not all pass"
+        lines[0] = f"The {j['engine']} engine stopped before it finished. The file below is a DRAFT."
+        if j.get("engine") == "slides" and not j.get("stopped") and "[revise deck:" not in str(j.get("request") or ""):
+            lines.append("Its finished steps are kept: when the user asks to finish it, call revise_slides on this file and "
+                         "the build goes on from there. Offer that in one short sentence.")
     for m, empty, total in _hollow_made(j):
         lines[0] = f"The {j['engine']} engine stopped before it wrote the model."
         lines.append(f"EMPTY SHELL, NOT A MODEL: {show(m)} has {empty} of {total} tabs empty and no formulas at all. "
