@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import functools
 import os
 import re
 import shlex
@@ -69,7 +70,7 @@ _HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)(\w+)\1([^\n]*)\n(.*?)(?:\n[ \t]*\2[ \
 _HERESTRING = re.compile(r"@(['\"])[ \t]*\n.*?\n\1@", re.S)
 _SUBST = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
 _PY_SHELL = re.compile(r"\b(?:os\.(?:system|popen)|subprocess\.\w+|execSync|exec)\(\s*r?(\\?['\"])([^\n]*?)\1\s*[,)]")
-_PY_ARGV = re.compile(r"\b(?:subprocess\.\w+|Popen)\(\s*\[([^\]\n]*)\]")
+_PY_ARGV = re.compile(r"\b(?:subprocess\.\w+|Popen)\(\s*\[([^\]\n]{0,2000})\]")
 _PY_STR = re.compile(r"'([^']*)'|\"([^\"]*)\"")
 
 
@@ -89,13 +90,23 @@ def forms(cmd: str) -> tuple:
     text = str(cmd or "")
     if not text.strip():
         return ()
+    try:
+        return _forms(text, outer_shell())
+    except Exception as e:  # noqa: BLE001 - a line this cannot read is asked about, never waved through
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "core.wincmd.forms")
+        return ("rm -r " + UNNAMED,)
+
+
+@functools.lru_cache(maxsize=256)                       # one tool call is judged by several rules in a row
+def _forms(text: str, shell: str) -> tuple:
     out: list = []
     for m in _PY_SHELL.finditer(text):                              # os.system("del x") in a script
         _nested(m.group(2), "bash", [], out, 1)
     for m in _PY_ARGV.finditer(text):                               # subprocess.run(["cmd", "/c", "del x"])
         _nested(shlex.join(a or b for a, b in _PY_STR.findall(m.group(1))), "bash", [], out, 1)
-    _script(text, outer_shell(), [], out, 0)
-    return tuple(dict.fromkeys(f for f in out if f.strip() and f != cmd))
+    _script(text, shell, [], out, 0)
+    return tuple(dict.fromkeys(f for f in out if f.strip() and f != text))
 
 
 # ---------------------------------------------------------------- reading one line in each of the three languages

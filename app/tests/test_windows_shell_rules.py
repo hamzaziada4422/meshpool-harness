@@ -161,3 +161,19 @@ def test_another_drive_or_a_network_share_is_outside_the_folder():
                        (r"\.csv$", r"C:\.csv$"), ("//s", r"\\s"), ("/dev/null", r"C:\dev\null"), (r"a:\s*", r"a:\s*"),
                        (r"C:\PROGRAM FILES\x", r"C:\PROGRAM FILES\x")):
         assert not PR.other_drive(word, real, known, there), word
+
+
+def test_a_line_that_cannot_be_read_asks_and_a_very_long_one_is_quick(monkeypatch):
+    import time
+    t = time.monotonic()
+    for s in ("subprocess.run([" * 8000, "a << b " * 5000, "`a" * 20000, "cat > a.py <<'EOF'\n" + "x = f('a')\n" * 20000 + "EOF\npython a.py"):
+        WC.forms(s)
+    assert time.monotonic() - t < 5
+    monkeypatch.setattr(WC, "_script", lambda *a: 1 / 0)
+    assert WC.forms("never seen before 71") == ("rm -r $UNNAMED",)
+
+
+def test_with_no_git_bash_the_line_itself_is_read_as_powershell(monkeypatch, folder):
+    monkeypatch.setattr(WC, "outer_shell", lambda: "ps")
+    assert WC.forms("rm -r data") and asks(folder, "rm -Recurse -Force data", "auto")
+    assert asks(folder, "Get-ChildItem *.md | ri", "auto") and not asks(folder, "Get-ChildItem", "ask")
