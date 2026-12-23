@@ -379,6 +379,8 @@ def test_phase_arrows_and_a_callout_keep_their_shape_side_by_side(tmp_path):
     s.update(layout="halves_v", parts=[*s["parts"], {"type": "callout", "heading": "Main risk",
              "text": "24 critical roles hold knowledge of large claims. Secure their retention before any announcement."}])
     _, sl = _draw(tmp_path, s)
+    box, sign = (_in(_named(sl, p)[0]) for p in ("^Callout", "^ov_BannerIcon"))
+    assert abs(box[1] + box[3] / 2 - sign[1] - sign[3] / 2) < 0.03, (box, sign)
     marks = _named(sl, "^ov_RoadMark")
     assert len(marks) == 3 and all(sh.height / IN <= 0.65 for sh in marks)
     for sh in marks:
