@@ -889,8 +889,7 @@ def _xls(p: Path, sheet: str | None = None, rows: int = 200) -> str:
 
 _BOMS = ((b"\xef\xbb\xbf", "utf-8"), (b"\xff\xfe\x00\x00", "utf-32-le"), (b"\x00\x00\xfe\xff", "utf-32-be"),
          (b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be"))
-_DECLARED = re.compile(rb"""^\s*<\?xml[^>]{0,200}?encoding\s*=\s*["']([\w.:-]+)|<meta[^>]{0,200}?charset\s*=\s*["']?([\w.:-]+)|"""
-                       rb"""\A(?:[ \t\f]*(?:\#[^\n]*)?\r?\n)??[ \t\f]*\#[^\n]*?coding[:=][ \t]*([-\w.]+)""", re.I)      # a script's coding line
+_DECLARED = re.compile(rb"""^\s*<\?xml[^>]{0,200}?encoding\s*=\s*["']([\w.:-]+)|<meta[^>]{0,200}?charset\s*=\s*["']?([\w.:-]+)""", re.I)
 
 
 def encoding_of(raw: bytes, cut: bool = False) -> tuple[str, bytes]:
@@ -912,13 +911,20 @@ def encoding_of(raw: bytes, cut: bool = False) -> tuple[str, bytes]:
     try:
         raw.decode("utf-8")
         return "utf-8", b""
-    except UnicodeDecodeError as e:
+    except UnicodeDecodeError as err:
+        e = err
         if cut and e.start >= len(raw) - 3 and e.reason == "unexpected end of data":
             return "utf-8", b""
         near = raw[max(0, e.start - 200_000):e.start + 200_000]          # a long log is judged around its first bad byte
-    said = None if _utf8_mostly(near, 10) else _DECLARED.search(raw[:2048])     # a page can say one thing and be another
+    from meshpool_harness import text_guess as TG
+    mostly = _utf8_mostly(near, 10)                                      # a page can say one thing and be another
+    line = None if mostly else TG.coding_line(raw[:2048].decode("latin-1"))
+    if line:                                                             # a script names it in a comment: used where it fits
+        name = TG.fits(line, raw, e.start)
+        if name:
+            return name, b""
+    said = None if mostly or line else _DECLARED.search(raw[:2048])
     if said:
-        from meshpool_harness import text_guess as TG
         name = TG.codec(next(g for g in said.groups() if g).decode("ascii", "replace"), page=bool(said.group(2)))
         if name == "cp1252" and set(raw) & {0x81, 0x8D, 0x8F, 0x90, 0x9D}:        # bytes that encoding has no sign for
             name = "iso8859-1"

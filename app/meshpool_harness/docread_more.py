@@ -136,15 +136,16 @@ def is_binary(head: bytes, name: str = "") -> bool:
         valid = True
     except UnicodeDecodeError:
         valid = False
-    if Path(name).suffix.lower() in TEXT:
-        return not valid and odd * 20 > len(head)
+    text_name = Path(name).suffix.lower() in TEXT
     if b"\0" in head:
-        return True
-    # Field separators (a FIX log) and backspaces (a progress line) are how a program writes text
-    strange = sum(c < 32 and c not in b"\x01\x08\t\n\x0c\r\x1b\x1c\x1d\x1e\x1f" for c in head)
+        return not text_name or (not valid and odd * 20 > len(head))
+    # Field separators (a FIX log), the start and end of a record (a scanner), backspaces (a progress line) and the
+    # Ctrl-Z that ends an old DOS file are how a program writes text
+    strange = [c for c in head if c < 32 and c not in b"\x01\x02\x03\x04\x08\t\n\x0b\x0c\r\x1a\x1b\x1c\x1d\x1e\x1f"]
     if valid or sum(32 <= c < 127 or c in b"\t\n\r" for c in head) * 4 >= len(head) * 3:
-        return strange * 5 > len(head)
-    return odd * 50 > len(head)
+        return not text_name and (len(strange) * 5 > len(head) or odd * 3 > len(head) * 2)
+    # Not UTF-8 and little plain text: Russian in an old encoding, or packed bytes, which have control bytes of all kinds
+    return len(set(strange)) > 5 or (not text_name and len(strange) * 50 > len(head))
 
 
 def head_of(p: Path, n: int = 8192) -> bytes:
