@@ -3,8 +3,12 @@
 The checks of test_master_strict.py pass on most computers only because the Office schemas are not there: they are
 git-ignored and fetched by hand (engines/forge/ooxml_check.py). On a computer that has them the same decks fail, for
 two reasons: python-pptx numbers a chart's axes with negative ids where the format wants unsigned ones, and not every
-place that draws a chart puts that right; and the Harbor Ridge test master carries an attribute (show) that a slide
-layout cannot have. The same schemas ship with the Word skill, so these tests check on every computer."""
+place that drew a chart put that right; and the Harbor Ridge test master carries an attribute (show) that a slide layout
+cannot have, a fault of the template that was held against every deck made on it. The same schemas ship with the Word skill, so these tests check on every computer."""
+import os
+import subprocess
+import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -75,3 +79,68 @@ def test_a_deck_on_the_test_master_is_valid_where_the_office_schemas_are_install
     render_strict([_chart("column", TWO)], str(out), str(MASTERS / "hrc_master.potx"), RULES)
     said = MK.plain(MK.check(str(out), str(MASTERS / "hrc_master.potx"), RULES), 40)
     assert "technical problem" not in said and "could not be checked for validity" not in said, said
+
+
+def test_the_plain_chart_a_failed_annotation_falls_back_to_has_axis_ids_office_accepts(tmp_path, monkeypatch):
+    from engines.forge import chartforms as CF
+
+    def broken(*a, **k):
+        raise RuntimeError("no annotations today")
+    monkeypatch.setattr(CF, "draw", broken)
+    out = tmp_path / "deck.pptx"
+    render_strict([_chart("column", TWO)], str(out), str(MASTERS / "hrc_master.potx"), RULES)
+    ids = _axis_ids(out)
+    assert ids and not [i for i in ids if i[1].startswith("-")]
+
+
+def test_a_deck_script_gets_axis_ids_office_accepts_also_for_a_chart_it_draws_itself(tmp_path):
+    """As codedeck runs one: an isolated Python, the kit's folder on the path, the kit imported as plain `kit`."""
+    from engines.forge import kit as K
+    script = tmp_path / "deck.py"
+    script.write_text("""
+import os, sys
+sys.path.append(os.environ["KITDIR"])
+import kit as K
+from pptx.chart.data import CategoryChartData
+from pptx.enum.chart import XL_CHART_TYPE
+prs = K.new_prs()
+sl = prs.slides.add_slide(prs.slide_layouts[6])
+K.chart(sl, 1, 1, 4, 4, ["A", "B"], [("Sales", [1, 2])])
+cd = CategoryChartData(); cd.categories = ["A", "B"]; cd.add_series("Own", [1, 2])
+sl.shapes.add_chart(XL_CHART_TYPE.BAR_CLUSTERED, 0, 0, 3000000, 3000000, cd)
+K.finalize(prs)
+prs.save(os.environ["DECK_OUT"])
+""", encoding="utf-8")
+    out = tmp_path / "out.pptx"
+    r = subprocess.run([sys.executable, "-I", str(script)], cwd=tmp_path, capture_output=True, text=True, timeout=60,
+                       env={**os.environ, "KITDIR": str(Path(K.__file__).parent), "DECK_OUT": str(out)})
+    assert r.returncode == 0, r.stderr
+    ids = _axis_ids(out)
+    assert len({name for name, _ in ids}) == 2 and not [i for i in ids if i[1].startswith("-")]
+
+
+def _same_id_twice(src, dst, part: str):
+    """A copy of a file in which two shapes of `part` share one id, as many real company templates have it."""
+    import re
+    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
+        for n in zin.namelist():
+            data = zin.read(n)
+            if n == part:
+                ids = re.findall(rb'<p:cNvPr id="(\d+)"', data)
+                data = data.replace(b'<p:cNvPr id="%s"' % ids[-1], b'<p:cNvPr id="%s"' % ids[-2], 1)
+            zout.writestr(n, data)
+
+
+def test_a_fault_of_the_clients_template_is_not_held_against_the_deck_but_a_fault_of_the_deck_is(tmp_path, monkeypatch):
+    """No schemas needed: shape ids are checked on every computer, so this reached people with such a template."""
+    monkeypatch.setenv("FORGE_OOXML_SCHEMAS", str(tmp_path / "none"))
+    tpl, out, bad = tmp_path / "client.potx", tmp_path / "deck.pptx", tmp_path / "bad.pptx"
+    _same_id_twice(MASTERS / "hrc_master.potx", tpl, "ppt/slideLayouts/slideLayout4.xml")
+    render_strict([_chart("column", TWO)], str(out), str(tpl), RULES)
+    faults = [p for p in check(str(out))["problems"] if p["check"] == "duplicate_shape_id"]
+    assert [p["part"] for p in faults] == ["ppt/slideLayouts/slideLayout4.xml"]          # the deck carries the template's fault
+    assert MK.check(str(out), str(tpl), RULES)["by_check"][13] == []
+    assert MK.check(str(out), None, RULES)["by_check"][13]                                # no template given: said
+    _same_id_twice(out, bad, "ppt/slides/slide1.xml")
+    said = MK.check(str(bad), str(tpl), RULES)["by_check"][13]
+    assert len(said) == 1 and "ppt/slides/slide1.xml" in said[0]["message"]
