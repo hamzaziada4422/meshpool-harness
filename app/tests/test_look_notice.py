@@ -20,7 +20,7 @@ def test_a_template_that_did_not_reach_the_file_is_said(tmp_path):
     prs.save(str(t))
     o = tmp_path / "o.pptx"
     Presentation().save(str(o))
-    E.LOOK_PROBLEM["why"] = None
+    E.LOOK_PROBLEM["why"] = E.LOOK_PROBLEM["note"] = None      # as every request starts (brand_from)
     assert "NOT used" in E.look_notice({"template": str(t)}, str(o), True)
     assert E.look_notice({"template": str(t)}, str(t), True) == ""
     assert E.look_notice({}, str(o), False) == ""
