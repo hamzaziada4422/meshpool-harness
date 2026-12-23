@@ -635,7 +635,8 @@ def bookends(brief: str) -> dict:
     b = brief or ""
     named = OC.ending(b)                                  # "End with a toast" names the last slide: no next steps after it
     return {"opening": bool(_OPEN_RE.search(b)) and not _NO_OPEN_RE.search(b),
-            "closing": bool(_CLOSE_RE.search(b)) and not _NO_CLOSE_RE.search(b) and not named, "ending": named}
+            "closing": bool(_CLOSE_RE.search(b)) and not _NO_CLOSE_RE.search(b) and not named,
+            **({"ending": named} if named else {})}
 
 
 _OUTLINE_RE = re.compile(r"(?im)^[ \t]*(?:[-*][ \t]*)?slide[ \t]+(\d{1,2})[ \t]*[-\u2013\u2014:.)][ \t]*(.+)$")
@@ -5156,7 +5157,7 @@ built by the engine: do not write them.""",
                                           f"{task_id}-consistency", same_draw=True, wait=5).items():
             fails.setdefault(n, []).extend(f"[tie] {m}" for m in msgs)
         if gate_on(rules) and not insert:
-            for n, msgs in gate_checks(slides, pptx, rules, gate_tries, more=not plain_deck).items():
+            for n, msgs in gate_checks(slides, pptx, rules, gate_tries, **({"more": False} if plain_deck else {})).items():
                 if not is_fixed(n - 1):                        # computed pages are not rewritten; the result says so
                     fails.setdefault(n, []).extend(msgs)
         for e in r["errors"]:
