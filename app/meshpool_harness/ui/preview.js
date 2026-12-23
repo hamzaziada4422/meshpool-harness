@@ -680,7 +680,7 @@ function pvBigImages(row, root, paths, pics) {       // pics: the ones make_imag
   const big = new Set(imgs.filter(p => named.has(p)));                    // drawn large by the reply's own text
   if (!list.length) { if (old) old.remove(); return big; }
   list.forEach(p => big.add(p));
-  const k = list.join("|");
+  const k = list.map(p => p + (pics[p] ? "*" : "")).join("|");
   if (old && old.dataset.k === k) return big;                             // already drawn: leave the loaded pictures alone
   const box = old || document.createElement("div"); box.className = "pvbigs" + (made.length > 1 ? " many" : ""); box.dataset.root = root; box.dataset.k = k;
   box.innerHTML = list.map(p => `<div class="picbox"><button type="button" class="pvbig wait${pics[p]?.background ? " clear" : ""}" data-pvbig="${esc(p)}" title="Open ${esc(p.split("/").pop())}"><img alt="${esc(p.split("/").pop())}" loading="lazy" decoding="async" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}"></button>${pics[p] ? picActs(p) : ""}</div>`).join("");

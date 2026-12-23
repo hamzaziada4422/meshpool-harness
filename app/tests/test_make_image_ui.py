@@ -131,3 +131,22 @@ def test_the_step_has_a_plain_name(page, state):
     said = page.evaluate("() => $('#col .tn').textContent")
     assert not re.search(r"(?i)make[_ ]image", said), said
     assert re.search("picture" if page.lang == "en" else "صورة", said), said
+
+
+def test_the_plus_menu_starts_a_picture(page):
+    """Someone who does not know meshpool makes pictures finds it where files are added."""
+    _fake_chat(page, "t-mkimg-plus")
+    page.evaluate("() => { $('#input').value = ''; plusMenu($('#attBtn')); }")
+    said = "Make a picture" if page.lang == "en" else "إنشاء صورة"
+    page.get_by_role("menuitem", name=said).first.click(timeout=3000)
+    assert page.evaluate("() => $('#input').value").strip()
+    assert page.evaluate("() => document.activeElement.id") == "input"
+    page.evaluate("() => { $('#input').value = ''; }")
+    assert page.errors == [], page.errors
+
+
+@pytest.mark.parametrize("title,ar", [("Make 5 pictures for about $1.25?", "1.25"), ("Each picture costs about $0.25.", "0.25"),
+                                      ("Making 5 pictures for about $1.25.", "1.25")])
+def test_the_price_is_in_the_chosen_language(page, title, ar):
+    said = page.evaluate("t => t.startsWith('Making') ? plainStatus(t) : t.startsWith('Each') ? apLine(t) : apTitle(t)", title)
+    assert ar in said and (page.lang == "en" or not re.search("[A-Za-z]", said)), said

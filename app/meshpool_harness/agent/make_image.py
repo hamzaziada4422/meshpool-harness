@@ -429,14 +429,16 @@ def _batch(agent, job: dict, left: int) -> tuple[list[bytes], str]:
 
 # ------------------------------------------------------------------------------------------------ the files
 _LEAD = re.compile(r"(?i)^(?:please\s+)?(?:(?:make|create|draw|generate|design|paint)\s+)?(?:me\s+)?(?:(?:an?|the)\s+)?"
-                   r"(?:(?:\w+\s+)?(?:picture|image|photo|illustration|drawing)\s+of\s+)?(?:(?:an?|the)\s+)?")
+                   r"(?:(?:\w+\s+)?(?:picture|image|photo|illustration|drawing)\s+of\s+)?(?:(?:an?|the)\s+)?"
+                   r"(?:(?:ارسم|[أا]نشئ|صمم|اعمل)\s+)?(?:لي\s+)?(?:(?:\d+\s+)?صور[ةه]?\s+)?")
 
 
 def _stem(job: dict) -> str:
     """A name a person recognises: the one asked for, the changed picture's own, else the first words of the prompt."""
     s = re.sub(r"\.(?:png|jpe?g|webp|gif)$", "", job["name"], flags=re.I)
     if not s and job["src"]:
-        s = re.sub(r"(?: edited)?(?: \d+)?$", "", Path(job["src"]["name"]).stem) + " edited"
+        s = re.sub(r"(?: edited| معدلة)?(?: \d+)?$", "", Path(job["src"]["name"]).stem)
+        s += " معدلة" if re.search(r"[\u0600-\u06ff]", s) else " edited"
     if not s:
         s = _LEAD.sub("", re.split(r"[\n.;:,]", job["prompt"], maxsplit=1)[0]) or job["prompt"]
     s = " ".join(re.sub(r"[^\w\s-]", " ", s).split())

@@ -354,3 +354,39 @@ def test_what_the_pictures_cost_is_counted(turn):
     usage.flush()
     rows = [r for r in usage.read_records() if r["chat"] == turn.s.id and r["model"] == "gpt-image-2"]
     assert sum(r["cost"] or 0 for r in rows) == pytest.approx(2 * price_of("gpt-image-2")), rows
+
+
+# ------------------------------------------------------------------------------------------------ the rest of the turn
+def test_a_made_picture_is_not_sent_back_to_be_looked_at_or_tidied_away(turn, tmp_path):
+    """Found on the running app: the agent was sent back to "look at what you made" and paid for a second picture; one
+    made in that round was then moved out of the chat's folder as a work file."""
+    from meshpool_harness.agent import look
+    turn.run("Make me a picture of a red fox", {"prompt": "a red fox in the snow"})
+    assert not any(look._is_look(m) for b in turn.bodies for m in b["messages"])
+    pic = turn.pictures[0]
+    assert pic.exists() and pic.name == "red fox in the snow.png"
+
+    class Journal:
+        root = str(turn.proj)
+
+        def turns(self):
+            return [{"changed": [{"path": n, "status": "added"} for n in (pic.name, "chart.png")]}]
+    (turn.proj / "chart.png").write_bytes(_png(40, 40))
+    agent = turn.s.agent
+    agent.checkpoint = Journal()
+    assert [p.name for p in look._changed(agent, {})] == ["chart.png"] == [p.name for p in look._added(agent)]
+
+
+@pytest.mark.parametrize("text,plain", [
+    ("Draw me a cat", True), ("Create a logo for my shop", True), ("I need a picture of the sea", True),
+    ("صمم لي شعار لمخبز", True), ("What is in this picture?", False), ("Make the image column wider in app.css", False),
+    ("Write a letter to my landlord", False), ("Create an image gallery page in React", False)])
+def test_only_a_plain_ask_for_a_picture_moves_a_chat_to_meshpools_own_agent(text, plain):
+    from meshpool_harness.agent import make_image as MI
+    assert MI.asks(text) is plain
+
+
+def test_a_misspelled_ask_still_counts():
+    from meshpool_harness.agent import make_image as MI
+    assert MI.wanted("make an ilustration of my dog") and MI.wanted("a pciture of a boat")
+    assert not MI.wanted("Fix the failing test in parser.py")

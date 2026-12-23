@@ -217,7 +217,9 @@ def _changed(agent, g: dict) -> list[Path]:
                     seen.setdefault(str(q), q)
         except Exception as _e:  # noqa: BLE001 - a damaged journal: the file tools' own record still counts
             swallowed(_e, "agent.look._changed")
-    return [q for q in seen.values() if not _skipped(q, root)][:200]
+    made = getattr(agent, "_made_pictures", None) or {}    # make_image's: the person judges those (Try again, Edit); a
+    return [q for q in seen.values() if not _skipped(q, root)      # look sent the agent back to pay for another one
+            and not (made and str(q.resolve()) in made)][:200]
 
 
 def _root_for(agent, page: Path) -> Path | None:
@@ -1494,7 +1496,8 @@ def _added(agent) -> list[Path]:
                    if c.get("status") == "added" and not c.get("ambiguous")]
     except Exception:  # noqa: BLE001
         return []
-    return out
+    made = getattr(agent, "_made_pictures", None) or {}         # asked for and paid for: never work files to tidy away
+    return [p for p in out if str(p.resolve()) not in made]
 
 
 def _tidy_scratch(agent, final: str) -> list[Path]:
