@@ -13,4 +13,4 @@ def test_the_office_checks_line_uses_it(monkeypatch):
     monkeypatch.setattr(office_runtime, "find_soffice", lambda: None)
     report = {"files": [{"file": "a.xlsx", "unchecked": ["values"], "error": "", "fails": []}]}
     out = office_finish.answer_note(report)
-    assert "LibreOffice is needed" in out and "MH_" not in out and "checkout" not in out, out
+    assert out == ("I could not recalculate the figures in a.xlsx on this computer. Open it in Excel and look at the totals before you use it."), out

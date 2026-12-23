@@ -71,7 +71,7 @@ def test_an_unexplained_change_fails_the_check_by_cell_old_and_new(tmp_path, mon
     assert f"from {old:.4g} to 0.06" in bad[0]["message"]
     from engines.forge.tools import check_workbook
     text, _ = check_workbook(str(p))
-    assert "FAIL (content/error) assumptions changed after the build" in text and f"Inputs!{c}" in text
+    assert "Put right too: assumptions changed after the build" in text and f"Inputs!{c}" in text
     rep = OF.check_file(tmp_path, p.name, render=False, light=True)
     fails = [f for f in rep["fails"] if f["rule"] == OF.ASSUMPTION_RULE]
     assert fails and f"Inputs!{c}" in fails[0]["message"]

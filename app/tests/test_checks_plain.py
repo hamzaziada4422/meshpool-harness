@@ -78,7 +78,7 @@ def test_a_list_workbook_is_not_checked_against_model_rules(home):
 
 def test_the_engine_report_tells_the_agent_to_speak_plainly(home, tmp_path, monkeypatch):
     from meshpool_harness.agent import office_jobs as OJ
-    monkeypatch.setattr("engines.forge.tools.qa_summary", lambda files: "- a.xlsx: forge rules failing: X10")
+    monkeypatch.setattr("engines.forge.tools.qa_summary", lambda files: "- a.xlsx: still to put right: no number formats")
     jid = OJ.new_job("sheets", "a list", [], tmp_path / "proj", scope="chat-x")
     (tmp_path / "proj").mkdir()
     j = OJ.JOBS[jid]

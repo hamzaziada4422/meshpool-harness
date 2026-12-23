@@ -121,12 +121,12 @@ RUBRIC_DOC = (
     "2. Is anything cut off, overlapping, off the page or slide, or unreadable?\n"
     "3. Does it look finished: no placeholder text, no empty pages or slides, consistent fonts and spacing?")
 TAIL = ("The user's explicit choices win over these checks: if the request says something is a placeholder or does "
-        "nothing yet, leave it as it is. Fix what is wrong or missing in the files. meshpool shows the result of "
-        "this check to the user under your answer, so your answer needs no account of the review, the pictures or "
-        "the measurements. If you changed something, say what you changed in plain words, as part of your answer. "
-        "Do not start servers or open other programs for this: meshpool looks again "
-        "after your fix. End with your answer to the user as before, led by what you made and where it is; a "
-        "fix you could not make comes after that, in one line.")
+        "nothing yet, leave it as it is. Fix what is wrong or missing in the files. "
+        "Do not start servers or open other programs for this: meshpool looks again after your fix. Then write your whole "
+        "answer again, as the first one the user reads and in their language: what you made, what in it they should know, "
+        "and what they must fill in or decide. They do not know about this note: leave out the review, the pictures, the "
+        "measurements and what you repaired. A fix you could not make comes last, in one plain line, only when they need "
+        "to know it before they use the result.")
 # Sara, round 4: the reply to a fix round led with "I couldn't fix the ### problem" though the Q4 column, the SUM,
 # the chart and the lock file were all done. The answer leads with what the turn delivered.
 SCOPE_RULE = ("Change only what the user's request asked for in this turn. Anything else you notice, in this file or in "
@@ -1089,8 +1089,8 @@ def finding_lines(res: dict) -> list[str]:
     for f in res.get("findings") or []:
         views = f.get("views") or []
         where = "" if not views or set(views) >= {"desktop", "phone"} else f" (at {', '.join(views)} width)"
-        out.append(f"[{f['rule']}] {f['sel'] + ': ' if f.get('sel') else ''}{f['msg']}{where}")
-    out += [f"[use] {x}" for x in res.get("interact") or []]
+        out.append(f"{f['sel'] + ': ' if f.get('sel') else ''}{f['msg']}{where}")
+    out += [str(x) for x in res.get("interact") or []]
     return out
 
 
@@ -1217,10 +1217,10 @@ def not_looked_message(target: dict, error: str) -> str:
     what = target.get("label") or ", ".join(os.path.basename(str(f)) for f in target.get("files") or []) or "the result"
     err = str(error or "it could not").strip().rstrip(".")[:300]
     return (f"[meshpool] Before you finish, meshpool tried to look at {what}, and it {err}. So how it looks was not "
-            "checked. If the cause is in your work (a file that does not open, a wrong path), fix it "
+            "seen. If the cause is in your work (a file that does not open, a wrong path), fix it "
             "now; meshpool tries to look once more after this reply. Then end with your answer as before, and if it "
-            "still was not checked, say so in one plain sentence with the reason. Do not say it was checked, and do "
-            "not tell the user to ignore it.")
+            "still could not be seen, say so in one plain sentence with the reason (\"I could not look at the finished pages, so "
+            "look through them before you send it\"). Do not say it was checked, and do not tell the user to ignore it.")
 
 
 def _short(f: dict) -> str:

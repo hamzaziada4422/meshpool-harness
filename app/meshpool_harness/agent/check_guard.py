@@ -103,7 +103,7 @@ _REMOVES = re.compile(r"(?:delete_slide|remove_slide|drop_slide|sldIdLst\.remove
                       r"delete_rows|delete_cols|delete_sheet|remove_sheet|drop_sheet|del\s+\w*(?:wb|workbook)\w*\[|"
                       r"\.remove\(\s*\w*(?:ws|sheet)\w*\s*\)|\.delete_rows\(|\"op\"\s*:\s*\"(?:delete|remove)[\w_]*\")", re.I)
 _USER_REMOVES = re.compile(r"\b(?:delet|remov|drop|cut|take\s+out|get\s+rid|trim|shorten|fewer|merge|combine)", re.I)
-_CHECK_FAILED = re.compile(r"\b[PX]\d{1,2}=fail\b")
+_CHECK_FAILED = re.compile(r"(?m)^\d+ things? to put right\.|\b\d+ from the layout\.")          # findings.report
 
 
 def _texts(name: str, args: dict) -> list[str]:

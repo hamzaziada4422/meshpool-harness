@@ -77,7 +77,7 @@ def test_verifier_runs_even_though_check_deck_passed(tmp_path, monkeypatch):
     g = {"msg0": 0, "t0": time.time() - 100}
     a.ws.turn_files = {str(tmp_path / "out.pptx")}
     out = a._claims_gate(g, "All figures tie to the annual report. Deck is ready.")
-    assert "could not be traced" in out and "14.2x" in out
+    assert "is not in your files" in out and "14.2x" in out
     low = seen["user"].lower()
     assert "all figures tie" not in low and "deck is ready" not in low      # claim-blind: the reply is never sent
 
@@ -101,7 +101,7 @@ def test_out_of_credit_fails_soft_to_not_verified(tmp_path, monkeypatch):
     monkeypatch.setattr(H, "_chat", broke)
     a.ws.turn_files = {str(tmp_path / "out.pptx")}
     out = a._claims_gate({"msg0": 0, "t0": time.time() - 100}, "Done.")
-    assert out.startswith("Done.") and "not checked against your files" in out and "out of credit" in out
+    assert out.startswith("Done.") and "I could not compare the figures in" in out and "look at them before you use them" in out
 
 
 # ---------- 2. claim to trace ---------------------------------------------------------------------------------------

@@ -45,7 +45,7 @@ def test_a_stopped_analysis_delivers_its_charts_and_its_findings(tmp_path, engin
     OJ.run(jid, timeout=60)
     text, failed = OJ.report(jid, rel_to=project)
     assert not failed, text
-    assert "North orders grew 18%" in text and "did not all pass" in text
+    assert "North orders grew 18%" in text and "not everything in the file came out right" in text
     got = {p.name for p in project.iterdir()}
     assert {"orders_by_region.png", "evidence.csv"} <= got and "analysis.py" not in got, got
 

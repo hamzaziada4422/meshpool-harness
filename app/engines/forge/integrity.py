@@ -183,12 +183,13 @@ def sealing(fn):
 
 
 def _problems(fails: list, limit: int = 12) -> list[str]:
-    """Each failure in plain words with its rule and slide, the way the model is told to fix it."""
+    """Each failure in plain words with its slide, the way the model is told to fix it."""
+    from .findings import plain
     out = []
     for f in fails[:limit]:
-        msg = str(f.get("message", "")).strip()[:240]
+        msg = plain(str(f.get("message", "")), str(f.get("rule") or "")).strip()[:240]
         where = f"Slide {f['slide']}: " if f.get("slide") and not msg.lower().startswith("slide") else ""
-        out.append(f"{where}{msg} ({f.get('rule')})")
+        out.append(where + msg)
     return out
 
 
@@ -239,7 +240,7 @@ def final_gate(path: str | Path) -> dict:
                 return {"file": p.name, "status": "pass", "why": ""}
             return {"file": p.name, "status": "fail",
                     "why": f"{len(r['problems'])} problem(s) that could stop it opening cleanly",
-                    "problems": [str(x)[:200] for x in r["problems"][:12]]}
+                    "problems": [tools._problem_words(x)[:200] for x in r["problems"][:12]]}
         if ext == ".pptx":
             from .validate_pptx import validate
             res = validate(str(d), brief=tools._sidecar(d, "brief"), provenance=tools._sidecar(d, "provenance"),

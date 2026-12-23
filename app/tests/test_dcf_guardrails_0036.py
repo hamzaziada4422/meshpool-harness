@@ -154,11 +154,11 @@ def test_the_third_recalc_and_audit_of_one_file_says_stop_checking(tmp_path, mon
     monkeypatch.setattr(O, "_recalc_and_read", lambda *a, **k: ("Recalculated", False))
     monkeypatch.setattr(O, "_resolve", lambda x: Path(x))
     outs = [O.recalc_and_read(str(p))[0] for _ in range(3)]
-    assert "Stop checking now" not in outs[1] and "check 3 of this file" in outs[2]
+    assert "often enough" not in outs[1] and "often enough. Stop now and deliver it" in outs[2]
     monkeypatch.setattr(KT, "_run", lambda *a, **k: ("ERRORS       0\nAUDIT CLEAN", 0))
     outs = [KT.excel_audit(str(p)) for _ in range(3)]
     assert all(not bad for _t, bad in outs)                     # never refused
-    assert "Stop checking now" not in outs[1][0] and "Stop checking now" in outs[2][0]
+    assert "often enough" not in outs[1][0] and "often enough" in outs[2][0]
     assert FT._count_check(p) == 1                              # check_workbook keeps its own count
 
 

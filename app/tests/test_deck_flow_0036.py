@@ -310,6 +310,6 @@ def test_the_revision_allowance_matches_another_spelling_of_the_same_deck(tmp_pa
     monkeypatch.delenv("MH_REVISE_GUARD", raising=False)
     deck = _deck(tmp_path / "Board.pptx", ["Acme"])
     assert S._revise_unasked("Board.pptx").startswith("Not revised")
-    S._note_deck_check(deck, ("P1=pass P20=fail\n[P20/content] the title does not add up", False))
+    S._note_deck_check(deck, ("1 thing to put right.\nPut right, in this order:\n- the title does not add up", False))
     assert S._revise_unasked("Board.pptx") == ""
     assert S._revise_unasked("./Board.pptx") == ""

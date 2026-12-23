@@ -247,12 +247,12 @@ def test_steps_have_one_count_tokens_cost_full_bodies_and_turn_totals_add_up(tmp
 
 
 def test_check_results_name_their_cells_and_sit_on_their_step(tmp_path):
-    out = ("X0=not_run X1=pass X2=fail X3=pass X7=fail X12=fail\n[X12/content/error] 1 integrity checks are FALSE "
-           "in 'Checks'!F3.\n[X7/content/error] The value per share on 'DCF'!B49 is $15.70; recomputed it is $9.04.\n"
-           "[X2/content/error] Hardcoded number in cell B23 and in B45")
+    out = ("3 things to put right. 1 not looked at.\nPut right, in this order:\n- 1 integrity checks are FALSE "
+           "in 'Checks'!F3.\n- The value per share on 'DCF'!B49 is $15.70; recomputed it is $9.04.\n"
+           "- Hardcoded number in cell B23 and in B45")
     s = RT.check_summary(out)
-    assert s["passed"] == 2 and s["failed"] == 3
-    assert s["line"].startswith("2 passed, 3 failed: ") and "'DCF'!B49" in s["line"] and "B23" in s["line"]
+    assert s["failed"] == 3
+    assert s["line"].startswith("3 to put right: ") and "'DCF'!B49" in s["line"] and "B23" in s["line"]
     assert RT.check_summary("8 checks on the workbook passed, 4 checks on the workbook did not pass")["line"] == \
         "8 passed, 4 failed"
 

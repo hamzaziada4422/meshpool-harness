@@ -170,7 +170,7 @@ def review(client, model: str, path: str, request: str = "", brief: str = "", ki
 
 def fix_prompt(gate_fails: list[str], objections: list[dict], round_no: int) -> str:
     lines = [f"The MD sent this back (round {round_no}). Fix only these, keep everything else as it is, and say what you changed."]
-    lines += [f"- [check] {f}" for f in gate_fails]
+    lines += [f"- {f}" for f in gate_fails]
     lines += [f"- [{o['where'] or 'MD'}] {o['issue']} Fix: {o['fix']}" for o in objections if o["blocking"]]
     lines += [f"- (minor) [{o['where'] or 'MD'}] {o['issue']} Fix: {o['fix']}" for o in objections if not o["blocking"]]
     return "\n".join(lines)
@@ -184,7 +184,7 @@ def _gate(root, path: str) -> list[str]:
     except ValueError:
         root, rel = p.parent, p.name
     r = OF.check_file(root, rel, render=False)
-    return [f"[{x['rule']}] {x['message']}" for x in r["fails"] if x["scope"] == "content"]
+    return [x["message"] for x in r["fails"] if x["scope"] == "content"]
 
 
 # The graph: node -> (function name, next node by outcome). run() walks it; each node is a function of the state dict.

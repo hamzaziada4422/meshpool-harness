@@ -180,6 +180,13 @@ def test_a_long_answer_replaced_by_a_line_is_one_click_away(page):  # noqa: F811
     assert _both(page, [ASK, _reply(LONG), AGAIN, _reply(LONG.replace("adds", "brings")), END])[1:] == ["msg-ai: " + LONG.replace("adds", "brings")]
 
 
+def test_the_words_of_the_good_round_stand_once(page):  # noqa: F811
+    """Item QR: the last round only complained, so the reply before it is the answer again. No fold with the same words."""
+    evs = [ASK, _reply(LONG), AGAIN, _reply("One point is still open."), {"type": "reply_trim", "text": LONG, "settled": True}, END]
+    assert _both(page, evs) == ["msg-user: Now tell me about lakes", "msg-ai: " + LONG]
+    assert page.evaluate(OUT) == [LONG] and page.evaluate(COPY) == LONG
+
+
 # ------------------------------------------------------------------------------------------------ 6, 7, 8. the stop line
 def test_the_links_of_a_stopped_turn_go_with_the_next_message(page):  # noqa: F811
     cut = {"type": "interrupted", "restarted": True, "resend": "x", "text": "meshpool closed while this was running, so it "

@@ -159,7 +159,7 @@ def test_the_md_gate_stops_after_two_rounds(proj, monkeypatch):
     monkeypatch.setattr(O, "_MD_ROUNDS", {})
     notes = [O.make_document("# Memo\n\nSales grew 12%.\n", "memo.docx")[0] for _ in range(3)]
     assert "save again with make_document" in notes[0] and "save again with make_document" in notes[1]
-    assert "after 2 rounds" in notes[2] and "Do not save" in notes[2] and "save again with make_document" not in notes[2]
+    assert "still open after your fixes" in notes[2] and "Do not save" in notes[2] and "save again with make_document" not in notes[2]
     assert len(list(proj.glob("*.docx"))) == 1                  # each round replaced its own file
 
 
