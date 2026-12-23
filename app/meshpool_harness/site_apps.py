@@ -18,6 +18,7 @@ import threading
 import time
 import urllib.parse
 
+from meshpool_harness import graphql_ops as GQ
 from meshpool_harness.agent.mcp_stdio import Tool, ToolFailed, serve
 
 SHOPIFY_API = "2026-07"          # Shopify answers with the oldest version it still supports once this one is retired
@@ -348,20 +349,15 @@ def _shopify_list(what: str):
     return run
 
 
-def _changes(query: str) -> bool:
-    """Whether a GraphQL document holds a mutation, looked for outside its comments and strings."""
-    q = re.sub(r'"""(?:.|\n)*?"""|"(?:\\.|[^"\\\n])*"|#[^\n]*', " ", query or "")
-    return bool(re.search(r"(?:^|\})\s*mutation\b", q))
-
-
 def _shopify_query(s: Shopify, query: str, variables: dict | None = None):
-    if _changes(query):
-        raise ValueError("This tool only reads. Use shopify_change for a mutation.")
+    if not GQ.only_reads(query):
+        raise ValueError("This tool only reads. Use shopify_change for a mutation." if GQ.kinds(query) else
+                         "That is not a complete GraphQL query. Check its brackets and quotes. This tool only reads.")
     return s.graphql(query, variables)
 
 
 def _shopify_change(s: Shopify, mutation: str, variables: dict | None = None):
-    if not _changes(mutation):
+    if GQ.only_reads(mutation):
         raise ValueError("This tool runs a mutation. Use shopify_query to read.")
     return s.graphql(mutation, variables)
 
