@@ -466,7 +466,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .setwait{display:flex;flex-direction:column;gap:16px;max-width:760px;padding:4px 0}
 .mbody h3{font:600 var(--fs-xl)/1.25 var(--body);margin:0 0 4px;padding-right:40px}
 .mbody .lead{color:var(--ink-2);margin:0 0 24px;max-width:62ch}
-.iconbtn.mclose,.mclose{position:absolute;top:16px;right:16px}
+.iconbtn.mclose{position:absolute;top:16px;right:16px}
 .field{display:block;margin:0 0 16px;max-width:560px}
 .field>span{display:block;font-size:var(--fs-s);font-weight:500;color:var(--ink-2);margin-bottom:4px}
 .field input,.field select,.field textarea{width:100%;border:1px solid var(--line-3);border-radius:var(--r-s);padding:8px 12px;background:var(--surface)}
@@ -616,7 +616,7 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
   .scrim:not(.dlg-scrim){padding:0}.modal{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100%;border-radius:0;border:0}
   .mnav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:8px;gap:4px}
   .mnav h2,.mnav .sp{display:none}.mnav button{flex:none;white-space:nowrap}.mbody{padding:16px}
-  .iconbtn.mclose,.mclose{top:8px;right:8px;z-index:2}}
+  .iconbtn.mclose{top:8px;right:8px;z-index:2}}
 /* narrow main column (panel open, small window): icons only where space runs out */
 @container main (max-width:999px){.topbar .tbtn span{display:none}.topbar .tbtn{padding:8px}}
 /* The home header has one button, the problem report: its name stays beside the flag (CXO U-H3) until the column is narrow. */
@@ -1237,7 +1237,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 :root[data-codecolor="off"] [class^="tk-"],:root[data-codecolor="off"] [class*=" tk-"]{color:inherit;font-style:inherit}
 pre.live{max-height:180px;overflow:auto;opacity:.85}
 .dlgck{display:flex;align-items:center;gap:8px;margin:0 0 16px;font-size:var(--fs-s);color:var(--ink-2)}
-.dlg .dlgck input{width:auto;margin:0}
+.dlg .dlgck input{margin:0}
 /* Export (share.js): what goes in, and the kind of file */
 .shset{border:0;padding:0;margin:0 0 16px;display:grid;gap:4px;min-width:0}.shset.two{grid-template-columns:1fr 1fr}
 .shset legend{font-size:var(--fs-s);font-weight:500;color:var(--ink-2);padding:0;margin-bottom:4px}

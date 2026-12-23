@@ -2,7 +2,8 @@
 
     POST /api/share/save {chat, format: "pdf"|"docx"|"html", reply?, steps?, rich?}   -> {ok, path, name, size, not_inside}
          reply: the event number of the question whose answer is meant; without it the whole chat. steps: the plain names of
-         the steps too. rich: {"math": {tex: "<math>"}, "diagrams": {source: {"svg", "png"}}}, drawn by the page; not trusted.
+         the steps too. rich: {"math": {tex: "<math>"}, "diagrams": {source: {"svg", "png"}}, "formulas": [{tex, display, png, w}]
+         (for a PDF; w: its width with letters of 12 points)}, drawn by the page; not trusted.
     POST /api/share/page {root, path, format: "html"|"zip"}   -> {ok, path, name, size, missing: [addresses]}
 """
 from __future__ import annotations
@@ -35,21 +36,32 @@ def file_name(title: str, ext: str) -> str:
     return f"{s}.{ext}"
 
 
+def _png(url):
+    """A picture the page drew, read as a picture, or None."""
+    from meshpool_harness.share_read import picture
+    m = re.match(r"data:image/png;base64,([A-Za-z0-9+/=]+)$", url if isinstance(url, str) else "")
+    try:
+        return picture(base64.b64decode(m.group(1))) if m else None
+    except ValueError:
+        return None
+
+
 def _rich(raw) -> dict:
     """What the page drew, by its source. Every piece is taken apart later (share_svg.py); a picture is read here."""
-    from meshpool_harness.share_read import picture
     raw = raw if isinstance(raw, dict) else {}
     maths, drawn = raw.get("math"), raw.get("diagrams")
-    out = {"math": {str(k).strip(): v for k, v in maths.items() if isinstance(v, str)} if isinstance(maths, dict) else {}, "diagrams": {}}
+    out = {"math": {str(k).strip(): v for k, v in maths.items() if isinstance(v, str)} if isinstance(maths, dict) else {}, "diagrams": {}, "formulas": {}}
+    for f in raw["formulas"] if isinstance(raw.get("formulas"), list) else ():
+        try:
+            wide = max(1.0, min(float(f["w"]), 4000.0))
+            if pic := _png(f.get("png")):
+                out["formulas"][str(f["tex"]).strip(), bool(f.get("display"))] = (pic, wide)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
     for src, d in drawn.items() if isinstance(drawn, dict) else ():
         if not isinstance(d, dict):
             continue
-        m = re.match(r"data:image/png;base64,([A-Za-z0-9+/=]+)$", d.get("png") if isinstance(d.get("png"), str) else "")
-        try:
-            pic = picture(base64.b64decode(m.group(1))) if m else None
-        except ValueError:
-            pic = None
-        out["diagrams"][str(src).strip()] = {"svg": d.get("svg") if isinstance(d.get("svg"), str) else "", "picture": pic}
+        out["diagrams"][str(src).strip()] = {"svg": d.get("svg") if isinstance(d.get("svg"), str) else "", "picture": _png(d.get("png"))}
     return out
 
 

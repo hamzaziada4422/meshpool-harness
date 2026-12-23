@@ -192,3 +192,20 @@ def test_the_markdown_copy_has_no_folder_and_no_answer_that_was_taken_back(two):
     md = two.evaluate("chatMarkdown()")
     assert "What is it?" in md and "costs.csv" in md and "It is 10." in md
     assert "/home/sara" not in md and "The first try." not in md, md
+
+
+def test_a_closing_bracket_stands_where_it_belongs(two):
+    """Seen in the app: KaTeX calls a closing bracket "mclose", and so did the settings' close button, so the bracket of
+    f(x) in a chat, and in the picture of it for a PDF, stood in a corner of the formula."""
+    two.evaluate("() => { const d = document.createElement('div'); d.id = 'fx'; colEl().appendChild(d); mdRender(d, '\\\\(f(x)+1\\\\)'); }")
+    two.wait_for_selector("#fx .mclose")
+    a, b = two.evaluate("['.mclose', '.mbin'].map(x => document.querySelector('#fx ' + x).getBoundingClientRect().left)")
+    assert a < b and two.evaluate("getComputedStyle(document.querySelector('#fx .mclose')).position") == "static"
+
+
+def test_a_pdf_gets_its_formulas_as_pictures(two):
+    _top(two)
+    two.click("#shGo")
+    _gone(two)
+    f = {x["tex"]: x for x in two.sent[-1]["rich"]["formulas"]}
+    assert set(f) == {"q^3", "a^2"} and all(x["png"].startswith("data:image/png;base64,") and 5 < x["w"] < 80 for x in f.values())

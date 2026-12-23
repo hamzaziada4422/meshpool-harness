@@ -8,7 +8,7 @@ from html import escape
 from lxml import etree
 
 from meshpool_harness import share_md as MD
-from meshpool_harness.share_read import is_rtl
+from meshpool_harness.share_read import PHONE, is_rtl
 from meshpool_harness.share_svg import clean_math, clean_svg
 from meshpool_harness.share_words import NOT_INSIDE, WORDS
 
@@ -70,7 +70,8 @@ class _Page:
         for x in xs:
             k = x[0]
             if k == "text":
-                out.append(escape(x[1], quote=False))
+                s = escape(x[1], quote=False)
+                out.append(PHONE.sub(r'<bdi dir="ltr">\g<0></bdi>', s) if self.rtl else s)
             elif k == "br":
                 out.append("<br>\n")
             elif k == "code":

@@ -215,11 +215,13 @@ def _one(out, e):
         _row(out, _flat(e))
 
 
-def omml(math):
-    """An <m:oMath> element for a cleaned <math>, or None when nothing readable comes out."""
+def omml(math, display: bool = False):
+    """An <m:oMath> element for a cleaned <math>, or None when nothing readable comes out. display: it has a line of its own."""
     out = etree.Element(f"{{{M}}}oMath", nsmap={"m": M, "w": W})
     try:
         _row(out, _flat(math))
     except RecursionError:
         return None
+    for e in () if display else out.iter(f"{{{M}}}limLoc"):
+        e.set(f"{{{M}}}val", "subSup")
     return out if any((t.text or "").strip() for t in out.iter(f"{{{M}}}t")) else None

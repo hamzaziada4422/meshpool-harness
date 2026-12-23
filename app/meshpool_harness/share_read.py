@@ -41,7 +41,7 @@ def is_rtl(text: str, base: bool = False) -> bool:
 
 
 # ---------------------------------------------------------------------------------------------- what is taken out
-_NAME = (r"[A-Za-z0-9_.-]*(?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|passphrase|pwd|private[_-]?key|auth[_-]?key)s?"
+_NAME = (r"[A-Za-z0-9_.-]*(?:api[ _-]?key|access[ _-]?key|secret|token|passw(?:or)?d|passphrase|pwd|private[ _-]?key|auth[ _-]?key)s?"
          r"(?:_[A-Za-z0-9_]+|\d+)?")
 _ASSIGN = re.compile(r"(?i)(?<![A-Za-z0-9_.-])(" + _NAME + r")([\"'`*_]{0,3}\s*(=|:)\s*[\"'`*]{0,3})(?!(?:bearer|token|basic)\b)([^\s\"'`*,;|<>()]{6,})(.?)")
 _NOT_A_SECRET = re.compile(r"[$%{\[]|your|xxx|\.\.\.|\u2026|[A-Za-z_][\w.]*[(\[]", re.I)      # $TOKEN, YOUR_KEY, a placeholder, a call in code

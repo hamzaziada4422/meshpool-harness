@@ -17,7 +17,7 @@ from xml.sax.saxutils import escape, quoteattr
 from lxml import etree
 
 from meshpool_harness import share_md as MD
-from meshpool_harness.share_html import CHECK, shift
+from meshpool_harness.share_html import shift
 from meshpool_harness.share_omml import omml
 from meshpool_harness.share_read import _ARABIC, PHONE, is_rtl, svg_picture
 from meshpool_harness.share_svg import clean_math
@@ -28,6 +28,7 @@ _NS = (f'xmlns:w="{W}" xmlns:r="http://schemas.openxmlformats.org/officeDocument
        'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"')
 PAPER = {"A4": (11906, 16838), "Letter": (12240, 15840)}       # twentieths of a point
 MARGIN = 1304                                                  # 23 mm
+CHECK = ("\u2610", "\u2612")                                 # Word's own boxes; the one with a tick comes as a coloured picture
 STEP = 425                                                     # how far each list level moves in
 PDF_TIMEOUT_S = 240
 _AR = _ARABIC.pattern
@@ -71,7 +72,7 @@ def _styles() -> str:
             '<w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/>'
             '<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>'
             + _style("Title", "Title", more='<w:next w:val="Normal"/>' + q, ppr='<w:keepNext/><w:spacing w:after="200" w:line="240" w:lineRule="auto"/>', rpr=bold + _size(21)) + head
-            + _style("ListParagraph", "List Paragraph", ppr='<w:spacing w:after="40"/>', more=q)
+            + _style("ListParagraph", "List Paragraph", ppr='<w:spacing w:after="120"/><w:contextualSpacing/>', more=q)
             + _style("Quote", "Quote", rpr='<w:color w:val="5B5E66"/>', more=q)
             + _style("Code", "Code", ppr='<w:shd w:val="clear" w:color="auto" w:fill="F4F5F7"/><w:spacing w:before="60" w:after="160" w:line="250" w:lineRule="auto"/><w:jc w:val="left"/>',
                      rpr=_font("Consolas", "Courier New") + "<w:noProof/>" + _size(9.5), more=q)
@@ -85,11 +86,11 @@ def _styles() -> str:
             + "".join(line.format(x) for x in ("top", "left", "bottom", "right", "insideH", "insideV")) + "</w:tblBorders></w:tblPr></w:style></w:styles>")
 
 
-def _levels(num: bool) -> str:
+def _levels(num: bool, side: str = "left") -> str:
     out = []
     for i in range(9):
         fmt, text, font = ("decimal", f"%{i + 1}.", "") if num else ("bullet", "\u2022\u2013"[i % 2], f"<w:rPr>{_font('Arial')}</w:rPr>")
-        out.append(f'<w:lvl w:ilvl="{i}"><w:start w:val="1"/><w:numFmt w:val="{fmt}"/><w:lvlText w:val="{text}"/><w:lvlJc w:val="left"/>'
+        out.append(f'<w:lvl w:ilvl="{i}"><w:start w:val="1"/><w:numFmt w:val="{fmt}"/><w:lvlText w:val="{text}"/><w:lvlJc w:val="{side}"/>'
                    f'<w:pPr><w:ind w:left="{STEP * (i + 1)}" w:hanging="{STEP}"/></w:pPr>{font}</w:lvl>')
     return "".join(out)
 
@@ -138,7 +139,7 @@ class _Doc:
             elif k == "code":
                 out.append(self.text(x[1], '<w:rStyle w:val="InlineCode"/>' + ("<w:b/><w:bCs/>" if "b" in fmt else ""), False))
             elif k == "math":
-                out.append(self.math(x[1]))
+                out.append(self.math(x[1], x[2]))
             elif k == "img":
                 out.append(self.picture(x[1], x[2]))
             elif k == "a":
@@ -152,12 +153,18 @@ class _Doc:
                 out.append(self.ins(x[1], rtl, fmt | {k}, link))
         return "".join(out)
 
-    def math(self, tex: str) -> str:
-        if tex not in self.maths:
+    def math(self, tex: str, display: bool = False) -> str:
+        """Word's own formula. In the PDF a picture of it: the app's LibreOffice comes without its formula part, and a
+        formula it cannot draw would be a gap in the sentence. With neither, the source."""
+        if self.pdf:
+            if got := self.rich["formulas"].get((tex, display)):
+                return self.picture(got[0], tex, got[1] / got[0]["w"] * 11 / 12)       # drawn for 12 point letters
+            return self.text(tex, '<w:rStyle w:val="InlineCode"/>', False)
+        if (tex, display) not in self.maths:
             m = clean_math(self.rich["math"].get(tex))
-            o = omml(m) if m is not None else None
-            self.maths[tex] = etree.tostring(o, encoding="unicode") if o is not None else ""
-        return self.maths[tex] or self.text(tex, '<w:rStyle w:val="InlineCode"/>', False)
+            o = omml(m, display) if m is not None else None
+            self.maths[tex, display] = etree.tostring(o, encoding="unicode") if o is not None else ""
+        return self.maths[tex, display] or self.text(tex, '<w:rStyle w:val="InlineCode"/>', False)
 
     def picture(self, pic: dict, words: str, scale: float = 1.0) -> str:
         """A picture at its own size, or as wide as the text when it is wider."""
@@ -187,6 +194,8 @@ class _Doc:
         if not num and (ind or quote):
             ppr += f'<w:ind w:left="{ind + 260 * quote}"' + (f' w:hanging="{hang}"' if hang else "") + "/>"
         ppr += f'<w:jc w:val="{jc}"/>' if jc else ""
+        if self.pdf and "<w:drawing" in runs and "<w:t" in runs:      # a formula stands with its middle on the line, not on top of it
+            ppr += '<w:textAlignment w:val="center"/>'
         return f"<w:p>{f'<w:pPr>{ppr}</w:pPr>' if ppr else ''}{runs}</w:p>"
 
     def blocks(self, bl, up: int, depth=0, quote=0, first=None) -> str:
@@ -213,9 +222,9 @@ class _Doc:
             elif t == "code":
                 out.append(self.code(b["text"], ind, quote))
             elif t == "math":
-                self.math(b["tex"])
-                got = self.maths[b["tex"]]
-                out.append(self.p(f"<m:oMathPara>{got}</m:oMathPara>" if got else self.math(b["tex"]), jc="" if got else "center"))
+                got = self.math(b["tex"], True)
+                own = got.startswith("<m:")
+                out.append(self.p(f"<m:oMathPara>{got}</m:oMathPara>" if own else got, jc="" if own else "center"))
             elif t == "diagram":
                 out.append(self.diagram(b["src"], ind, quote))
             elif t == "quote":
@@ -334,6 +343,13 @@ class _Doc:
         sect.extend(keep + list(etree.fromstring(
             f'<w:sectPr {_NS}><w:pgSz w:w="{w}" w:h="{h}"/><w:pgMar w:top="{MARGIN}" w:right="{MARGIN}" w:bottom="{MARGIN}" w:left="{MARGIN}" w:header="700" w:footer="600" w:gutter="0"/>'
             f'<w:cols w:space="708"/>{"<w:bidi/>" if self.rtl else ""}</w:sectPr>')))
+        sets = self.d.settings.element
+        for e in [e for e in sets if e.tag == f"{{{W}}}compat"]:
+            sets.remove(e)
+        mode = etree.fromstring(f'<w:compat {_NS}><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>')
+        after = [e for e in sets if etree.QName(e).localname in ("docVars", "rsids", "mathPr", "attachedSchema", "themeFontLang", "clrSchemeMapping", "shapeDefaults",
+                                                                 "decimalSymbol", "listSeparator")]
+        after[0].addprevious(mode) if after else sets.append(mode)       # else Word opens it as a file of an old version
         for rid, rel in list(part.package.rels.items()):          # the picture of an empty page that the template carries
             if rel.reltype.endswith("/thumbnail"):
                 part.package.rels.pop(rid)
@@ -345,8 +361,9 @@ class _Doc:
     def _numbering(self) -> str:
         lists = [f'<w:num w:numId="{i + 2}"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="{lv}"><w:startOverride w:val="{start}"/></w:lvlOverride></w:num>'
                  for i, (start, lv) in enumerate(self.nums)]
-        return (f'<w:numbering {_NS}><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/>{_levels(False)}</w:abstractNum>'
-                f'<w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="multilevel"/>{_levels(True)}</w:abstractNum>'
+        side = "right" if self.pdf and self.rtl else "left"        # LibreOffice takes the side as it is, Word turns it with the line
+        return (f'<w:numbering {_NS}><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/>{_levels(False, side)}</w:abstractNum>'
+                f'<w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="multilevel"/>{_levels(True, side)}</w:abstractNum>'
                 '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>' + "".join(lists) + "</w:numbering>")
 
 

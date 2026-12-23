@@ -17,13 +17,60 @@
 
   /* ---------- formulas and diagrams ---------- */
   const xml = el => new XMLSerializer().serializeToString(el);
-  async function drawMath(tex) {
+  async function drawMath(tex) {                    // as one on a line of its own; inside a sentence the reader's program sets the limits of a sum beside it
     try {
       await script010("/ui/vendor/katex.min.js");
       const t = document.createElement("template");
-      t.innerHTML = window.katex.renderToString(tex, {throwOnError: true, trust: false, output: "mathml"});
+      t.innerHTML = window.katex.renderToString(tex, {throwOnError: true, trust: false, displayMode: true, output: "mathml"});
       const m = t.content.querySelector("math"); return m ? xml(m) : "";
     } catch (e) { return ""; }                       // not a formula KaTeX knows: its source is shown, as in the chat
+  }
+  // A PDF holds each formula as a picture (the app's office engine has no formulas of its own). KaTeX lays it out off the
+  // screen, and its letters, lines and brackets are drawn again on a canvas: a canvas may not take a piece of a page.
+  async function formulaPictures(list) {
+    const out = [], host = document.createElement("div"); if (!list.length) return out;
+    host.setAttribute("aria-hidden", "true"); host.style.cssText = "position:fixed;top:0;left:-20000px;font-size:13.223px;white-space:nowrap;direction:ltr;visibility:hidden";
+    try {
+      if (!$("link[href*=katex]")) await new Promise((ok, no) => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "/ui/vendor/katex.min.css"; l.onload = ok; l.onerror = no; document.head.appendChild(l); });
+      await script010("/ui/vendor/katex.min.js"); document.body.appendChild(host);
+      for (const f of list) {
+        const el = document.createElement("div"); el.style.cssText = "position:absolute;padding:2px"; host.appendChild(el);
+        try { window.katex.render((f.display ? "\\displaystyle " : "") + f.tex, el, {throwOnError: true, trust: false, output: "html"}); f.el = el; }
+        catch (e) { el.remove(); }
+      }
+      host.offsetWidth; await document.fonts.ready;
+      for (const f of list) if (f.el) { const p = paint(f.el); if (p) out.push({tex: f.tex, display: f.display, ...p}); }
+    } catch (e) { /* the source is shown */ } finally { host.remove(); }
+    return out;
+  }
+  function paint(el) {
+    const box = el.getBoundingClientRect(), k = 4, cv = document.createElement("canvas"); if (!box.width || box.width > 4000) return null;
+    cv.width = Math.ceil(box.width * k); cv.height = Math.ceil(box.height * k);
+    const g = cv.getContext("2d"); g.setTransform(k, 0, 0, k, -box.left * k, -box.top * k); g.fillStyle = "#1c1d20";
+    const range = document.createRange(), walk = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (n.nodeType === 3) {
+        const text = n.nodeValue.replace(/[\u200b\u2060]/g, ""); if (!text.trim()) continue;
+        range.selectNodeContents(n); const r = range.getClientRects()[0], cs = getComputedStyle(n.parentElement); if (!r) continue;
+        g.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        g.fillText(text, r.left, r.top + g.measureText(text).fontBoundingBoxAscent);
+      } else if (n.tagName === "svg") {
+        const v = n.viewBox.baseVal, r = n.getBoundingClientRect(), c = n.parentElement.getBoundingClientRect(), a = n.getAttribute("preserveAspectRatio") || "", slice = /slice/.test(a);
+        const s = v.width ? (slice ? Math.max : Math.min)(r.width / v.width, r.height / v.height) : 1, free = r.width - v.width * s;
+        g.save(); g.beginPath(); g.rect(Math.max(r.left, c.left), r.top, Math.min(r.width, c.width), r.height); g.clip();
+        g.translate(r.left + (/xMid/.test(a) || !a ? free / 2 : /xMax/.test(a) ? free : 0), r.top); g.scale(s, s); g.translate(-v.x, -v.y);
+        n.querySelectorAll("path").forEach(p => g.fill(new Path2D(p.getAttribute("d"))));
+        n.querySelectorAll("line").forEach(() => { g.restore(); g.save(); g.lineWidth = 1; g.beginPath(); g.moveTo(r.left, r.bottom); g.lineTo(r.right, r.top); g.stroke(); });
+        g.restore();
+      } else {
+        const cs = getComputedStyle(n), r = n.getBoundingClientRect();
+        for (const [side, x, y, w, h] of [["Bottom", r.left, r.bottom, r.width, 0], ["Top", r.left, r.top, r.width, 0], ["Left", r.left, r.top, 0, r.height], ["Right", r.right, r.top, 0, r.height]]) {
+          const t = parseFloat(cs[`border${side}Width`]); if (!(t > 0) || cs[`border${side}Style`] === "none") continue;
+          if (w) g.fillRect(x, side === "Bottom" ? y - t : y, w, t); else g.fillRect(side === "Right" ? x - t : x, y, t, h);
+        }
+      }
+    }
+    return {png: cv.toDataURL("image/png"), w: box.width};
   }
   // The words of a diagram are drawn as text, not as a web page inside it: a Word file and other browsers keep them.
   async function drawDiagrams(list, out) {
@@ -55,15 +102,16 @@
       return cv.toDataURL("image/png");
     } catch (e) { return ""; }
   }
-  async function draw(texts) {
-    const maths = new Set(), dias = new Set(), rich = {math: {}, diagrams: {}};
+  async function draw(texts, format) {
+    const maths = new Map(), dias = new Set(), rich = {math: {}, diagrams: {}};
     for (const t of texts) {
       if (!/\$\$|\\\(|\\\[|```\s*mermaid/i.test(t)) continue;
       const box = document.createElement("template"); box.innerHTML = md(stripGoal(t));      // read only: nothing in it loads or runs
-      box.content.querySelectorAll(".mathsrc").forEach(m => maths.add(unb64(m.dataset.tex).trim()));
+      box.content.querySelectorAll(".mathsrc").forEach(m => { const f = {tex: unb64(m.dataset.tex).trim(), display: m.dataset.display === "1"}; maths.set(f.tex + f.display, f); });
       box.content.querySelectorAll(".mermaid-box").forEach(m => dias.add(m.dataset.mermaid.trim()));
     }
-    for (const t of maths) { const m = await drawMath(t); if (m) rich.math[t] = m; }
+    for (const f of maths.values()) { const m = rich.math[f.tex] || await drawMath(f.tex); if (m) rich.math[f.tex] = m; }
+    if (format === "pdf") rich.formulas = await formulaPictures([...maths.values()].filter(f => rich.math[f.tex]));
     await drawDiagrams([...dias].filter(Boolean), rich.diagrams);
     return rich;
   }
@@ -94,7 +142,7 @@
       if ($("#shSteps", sc).checked) body.steps = true;
       err.textContent = ""; go.setAttribute("aria-busy", "true"); go.textContent = T("share.making");
       try {
-        body.rich = await draw(answersOf(one ? reply : null));
+        body.rich = await draw(answersOf(one ? reply : null), body.format);
         const r = await post("/api/share/save", body); close(); saved(r);
       } catch (x) {
         if (!open) toast(x.message, 8000); else err.textContent = x.message;       // closed meanwhile: it is said all the same
