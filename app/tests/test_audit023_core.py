@@ -315,7 +315,7 @@ def test_the_mac_menu_bar_gets_window_and_help_menus(monkeypatch):
     menu_mod = types.SimpleNamespace(Menu=Menu, MenuAction=MenuAction, MenuSeparator=MenuSeparator)
     fake = types.SimpleNamespace(settings={}, screens=[], menu=menu_mod,
                                  create_window=lambda *a, **k: types.SimpleNamespace(minimize=lambda: calls.append("min"),
-                                                                                    evaluate_js=calls.append),
+                                                                                    run_js=calls.append),
                                  start=lambda **kw: calls.append(("start", kw)))
     monkeypatch.setitem(sys.modules, "webview", fake)
     monkeypatch.setitem(sys.modules, "webview.menu", menu_mod)

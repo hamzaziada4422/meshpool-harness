@@ -322,12 +322,32 @@ def mac_menus(js):
     after = js("return document.querySelector('#input').value")
     check("Edit > Undo takes back what was typed in the message box", typed == "undo me" and after != typed, [typed, after])
     js("document.querySelector('#input').value = ''")
+    was = js("window.__mark = 1; return 1")
+    press("Reload")
+    check("the Reload menu item loads the page again", was and until(lambda: js("return !window.__mark && !!document.querySelector('#input')", 5), 30))
+    js(HOOKS + audit_js())
+    drop_check(js)
     about = next((t for t in flat if t.lower().startswith("about")), None)
     if about:
         press(about)
         shot("about")
         check("About opens", on_main(lambda: len([w for w in AppKit.NSApp.windows() if w.isVisible()])) >= 2)
         on_main(lambda: [w.close() for w in AppKit.NSApp.windows() if w.isVisible() and w != getattr(view, "native", None) and "Panel" in w.className()])
+
+
+def drop_check(js):
+    """A file dropped on the window keeps its own path. The drag itself cannot be made here: what the system's part leaves
+    (pywebview's list of paths) is set, then the page gets a drop with that file."""
+    try:
+        from webview.dom import _dnd_state
+        listening = _dnd_state["num_listeners"]
+        _dnd_state["paths"].append(("figures.xlsx", "/Users/somebody/figures.xlsx"))
+        js("const d = new DataTransfer(); d.items.add(new File(['x'], 'figures.xlsx')); document.querySelector('#input').dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: d}))")
+        got = until(lambda: js("return (S.dropPaths || {})['figures.xlsx']"), 10)
+        check("a dropped file keeps its own path", listening == 1 and got == "/Users/somebody/figures.xlsx", [listening, got])
+        js("S.attachments = []; renderAttach()")
+    except Exception as e:  # noqa: BLE001
+        check("a dropped file keeps its own path", False, repr(e))
 
 
 def mocks(tmp):
@@ -383,7 +403,7 @@ def mac_main():
         def zoom():
             D._mac_action("zoom"); time.sleep(2); D._mac_action("zoom"); time.sleep(2)
         try:
-            run_checks(Page(w.evaluate_js), proj, {"resize": w.resize, "minimise and restore": small, "zoom": zoom, "menus": mac_menus})
+            run_checks(Page(w.run_js), proj, {"resize": w.resize, "minimise and restore": small, "zoom": zoom, "menus": mac_menus})
         except Exception:  # noqa: BLE001
             check("the checks ran to their end", False, traceback.format_exc()[-600:])
             shot("stopped")
@@ -395,11 +415,6 @@ def mac_main():
     from meshpool_harness.ui import desktop as D
     D.run()
     check("the app quits when its window closes", True)
-    left = subprocess.run(["pgrep", "-fl", str(APP_DIR)], capture_output=True, text=True).stdout.splitlines()
-    left = [x for x in left if not re.search(r"device_check|mock_llm|mock_signin", x)]
-    time.sleep(3)
-    left = [x for x in left if subprocess.run(["ps", "-p", x.split()[0]], capture_output=True).returncode == 0]
-    check("nothing is left running", not left, left)
     rc = end(home, procs)
     sys.__stdout__.flush()
     os._exit(rc)

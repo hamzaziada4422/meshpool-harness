@@ -319,6 +319,13 @@ def _native_window(url: str) -> bool:
         return False
 
 
+def run_in_page(win, script: str):
+    """Run a script in the window's page. Never pywebview's evaluate_js: it wraps the script in eval(), which the page's
+    content security policy refuses, so the Mac's Settings, Reload and Report a problem did nothing and a dropped file
+    lost its path (found on a real Mac window, Dec 2026). run_js hands the script over as it is; its last value comes back."""
+    return win.run_js(script)
+
+
 def _drop_paths(win) -> None:
     """A file dropped on the window: the page gets its real path (pywebview's pywebviewFullPath), so the message names
     the user's own file, not only meshpool's copy. The owner, 15 Dec 2026: "the file should come with its path when
@@ -333,12 +340,13 @@ def _drop_paths(win) -> None:
             files = ((e or {}).get("dataTransfer") or {}).get("files") or []
             paths = [str(f.get("pywebviewFullPath")) for f in files if isinstance(f, dict) and f.get("pywebviewFullPath")]
             if paths:
-                win.evaluate_js("window.mhDropPaths && window.mhDropPaths(" + json.dumps(paths) + ")")
+                run_in_page(win, "window.mhDropPaths && window.mhDropPaths(" + json.dumps(paths) + ")")
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.desktop._drop_paths")
 
     def on_loaded():
         try:
+            win.evaluate_js = lambda script, callback=None: run_in_page(win, script)      # pywebview's own events use it
             win.dom.document.events.drop += DOMEventHandler(on_drop, False, False)
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.desktop._drop_paths.loaded")
@@ -380,11 +388,11 @@ def _mac_action(what: str) -> None:
                 target.performSelectorOnMainThread_withObject_waitUntilDone_(
                     "arrangeInFront:" if what == "front" else "performZoom:", None, False)
         elif what == "report" and win is not None:
-            win.evaluate_js("typeof reportProblem === 'function' && reportProblem()")
+            run_in_page(win, "typeof reportProblem === 'function' && reportProblem()")
         elif what == "settings" and win is not None:
-            win.evaluate_js("typeof openSettings === 'function' && openSettings()")
+            run_in_page(win, "typeof openSettings === 'function' && openSettings()")
         elif what == "reload" and win is not None:
-            win.evaluate_js(MAC_RELOAD)
+            run_in_page(win, MAC_RELOAD)
         elif what == "guide":
             import webbrowser
             webbrowser.open(SETUP_GUIDE)

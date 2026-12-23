@@ -130,7 +130,7 @@ def test_undo_redo_settings_and_reload_are_in_the_mac_menus(mac):
 
 def test_settings_and_reload_act_on_the_page(mac, monkeypatch):
     ran = []
-    monkeypatch.setattr(D, "WINDOW", [types.SimpleNamespace(evaluate_js=ran.append)])
+    monkeypatch.setattr(D, "WINDOW", [types.SimpleNamespace(run_js=ran.append)])
     D._mac_default_menus()
     app, _, view = (i.sub for i in mac.view()._recreate_menus(None).items)
     app.items[2].run()
@@ -138,6 +138,42 @@ def test_settings_and_reload_act_on_the_page(mac, monkeypatch):
     assert ran == ["typeof openSettings === 'function' && openSettings()", D.MAC_RELOAD]
     monkeypatch.setattr(D, "WINDOW", [None])                  # no window (it is closing): nothing happens
     app.items[2].run()
+
+
+def _refused(script, callback=None):
+    raise AssertionError("evaluate_js runs the script through eval(), which the page's security policy refuses")
+
+
+def test_no_menu_item_and_no_dropped_file_goes_through_eval(mac, monkeypatch):
+    """On a real Mac window Settings, Reload and Report a problem did nothing: the page refuses eval(), and pywebview's
+    evaluate_js is one. Its document events use the same call, so a dropped file came without its path."""
+    ran, handlers = [], []
+
+    class Win:
+        evaluate_js = staticmethod(_refused)
+        events = types.SimpleNamespace(loaded=[])
+
+        @staticmethod
+        def run_js(script):
+            ran.append(script)
+            return ["drop"] if script == "events" else None
+
+        @property
+        def dom(self):                                        # as pywebview: the events are read from the page, then set
+            on = types.SimpleNamespace(**{k: handlers for k in self.evaluate_js("events")})
+            return types.SimpleNamespace(document=types.SimpleNamespace(events=on))
+    win = Win()
+    Win.events.loaded = type("E", (list,), {"__iadd__": lambda me, f: me.append(f) or me})()
+    monkeypatch.setattr(D, "WINDOW", [win])
+    for what, call in (("settings", "openSettings()"), ("report", "reportProblem()"), ("reload", "location.reload()")):
+        D._mac_action(what)
+        assert call in ran[-1], what
+    monkeypatch.setitem(sys.modules, "webview.dom", types.SimpleNamespace(DOMEventHandler=lambda f, *a: [f]))
+    D._drop_paths(win)
+    win.events.loaded[0]()
+    assert len(handlers) == 1, "the page tells the app about a dropped file"
+    handlers[0]({"dataTransfer": {"files": [{"name": "a.xlsx", "pywebviewFullPath": "/Users/me/a.xlsx"}]}})
+    assert 'mhDropPaths(["/Users/me/a.xlsx"])' in ran[-1]
 
 
 def test_a_pywebview_that_changed_inside_keeps_its_own_menus(mac, monkeypatch):

@@ -12,6 +12,7 @@ env:
   WINDOWS_RUN: "51305572840"
   MAC_RUN: "51305615374"
   MINUTES: "10"
+  OVERLAY: "1"        # 1: this commit's app code goes into the installed app first; empty: the installer as it is
 jobs:
   windows:
     runs-on: windows-2025
@@ -25,6 +26,7 @@ jobs:
         timeout-minutes: 20
         run: |
           MSYS2_ARG_CONV_EXCL="*" out/Meshpool-Setup.exe /S "/D=$(cygpath -w "$PWD/installed")"
+          [ -z "$OVERLAY" ] || cp -R app/meshpool_harness app/engines installed/app/
           ls installed; installed/runtime/python.exe -c "import sys; print(sys.version)"
       - name: Drive its window
         timeout-minutes: 50
@@ -50,9 +52,13 @@ jobs:
           MNT=$(hdiutil attach -nobrowse -readonly "out/${{ matrix.dmg }}.dmg" | awk '/Volumes/{print substr($0, index($0,"/Volumes"))}')
           ditto "$MNT/meshpool.app" "$HOME/Applications/meshpool.app"; hdiutil detach -quiet "$MNT"
           codesign --verify --deep --strict "$HOME/Applications/meshpool.app" && echo "signature ok"
+          [ -z "$OVERLAY" ] || cp -R app/meshpool_harness app/engines "$HOME/Applications/meshpool.app/Contents/Resources/app/"
       - name: Drive its window
         timeout-minutes: 50
         run: '"$HOME/Applications/meshpool.app/Contents/MacOS/Meshpool" testkit/device_check.py "$HOME/Applications/meshpool.app" "$RUNNER_TEMP/shots"'
+      - name: Nothing of the app is left running
+        if: always()
+        run: 'sleep 20; if pgrep -fl "$HOME/Applications/meshpool.app"; then echo "still running"; exit 1; fi'
       - name: The Mac test of the release kit
         if: always()
         timeout-minutes: 25
