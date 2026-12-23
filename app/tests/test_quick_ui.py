@@ -502,6 +502,39 @@ def test_a_new_window_starts_clean(ctx, app):
     _holds(pg, None, "", [])
 
 
+def test_a_chat_deleted_meanwhile_leaves_its_unsent_words_in_a_new_one(ctx, app):
+    q = _quick(ctx, app)
+    _ask(q, "Say hello")
+    q.click("#qPic")
+    q.wait_for_selector("#attachRow .att-chip")
+    q.fill("#input", "still mine")
+    q.evaluate("() => post('/api/threads/' + S.cur.id, {action: 'delete'})")
+    q.reload()
+    q.wait_for_function("() => S.booted", timeout=40000)
+    _holds(q, None, "still mine", ["Screenshot.png"])
+    assert not q.errors
+
+
+@pytest.mark.parametrize("how", ["sent", "handed over"])
+def test_what_left_the_window_does_not_come_back(ctx, app, how):
+    _main(ctx, app)
+    q = _quick(ctx, app)
+    _ask(q, "Say hello")
+    chat = q.evaluate("() => S.cur.id")
+    q.click("#qPic")
+    q.wait_for_selector("#attachRow .att-chip")
+    if how == "sent":
+        _ask(q, "Look at this")
+    else:
+        q.fill("#input", "and this")
+        q.click("#qOpen")
+        q.wait_for_function("() => !S.cur")
+    q.reload()
+    q.wait_for_function("() => S.booted", timeout=40000)
+    q.wait_for_timeout(500)
+    _holds(q, chat if how == "sent" else None, "", [])
+
+
 def test_esc_closes_an_open_menu_first(ctx, app):
     pg = _quick(ctx, app)
     pg.click("#attBtn")
