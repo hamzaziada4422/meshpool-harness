@@ -254,3 +254,77 @@ def test_the_engines_own_redo_opens_no_new_round(chat):
         return inner(c, g, cut)
     chat.a._guarded_tool_inner = redraws
     assert _stopped(chat, CHECK, REVISE, READ, REVISE) == [False, False, True, True]
+
+
+# ---------- a part of the finished file ---------------------------------------------------------------------------------
+
+@pytest.fixture
+def model(chat):
+    """The same chat with an Excel model built as well: the memo quotes its figures."""
+    chat.says["make_spreadsheet"] = DECK.replace("tea.pptx", "model.xlsx")
+    chat.call(_office("make_spreadsheet", request="a model"))
+    return chat
+
+
+@pytest.mark.parametrize("looks", [
+    [_office("read_document", path="model.xlsx", sheet=s) for s in ("Revenue", "Costs", "Valuation", "Checks")],
+    [_office("read_document", path="model.xlsx", range=r) for r in ("Revenue!A1:B9", "Costs!A1:B9", "Costs!A10:B19")],
+    [_office("recalc_and_read", path="model.xlsx", cells=c) for c in (["Revenue!B4"], ["Costs!B4", "Costs!B5"], ["wacc"])],
+    [_office("recalc_values", path="model.xlsx", refs=[r]) for r in ("Revenue!B4", "Costs!B4", "Valuation!B4")],
+    [_office("read_document", path="tea.pptx", pages=p) for p in ("1", "2-3", "4")],
+    [CHECK, READ, _office("view_output", path="tea.pptx")],                                 # never drawn yet
+    [CHECK, CHECK, _office("read_document", path="model.xlsx", sheet="Revenue")],
+], ids=["sheets", "ranges", "cells", "refs", "slides", "drawn-after-two-checks", "sheet-after-two-checks"])
+def test_a_part_not_read_yet_is_not_a_repeat(model, looks):
+    """"Build a model, then a memo that quotes revenue, costs and valuation": the third sheet was refused."""
+    assert _stopped(model, *looks) == [False] * len(looks)
+
+
+@pytest.mark.parametrize("looks", [
+    [_office("read_document", path="model.xlsx", sheet=s) for s in ("Revenue", "revenue ", "Revenue")],
+    [_office("read_document", path="model.xlsx", range="'Revenue'!$A$1:B9"),
+     _office("read_document", path="model.xlsx", range="a1:b9", sheet="Revenue"),
+     _office("read_document", path="model.xlsx", sheet="Revenue!A1:B9")],
+    [_office("recalc_and_read", path="model.xlsx", cells=c) for c in (["Revenue!B4", "B5"], ["B5", "Revenue!B4"], "B5")],
+    [_office("view_output", path="tea.pptx", **k) for k in ({}, {"pages": "1-8"}, {"pages": [2, 3]})],
+    [_office("read_document", path="tea.pptx", sheet=s) for s in ("a", "b", "c")],          # a deck has no sheets
+    [_office("measure_office_file", path="tea.pptx", pages=p) for p in ("1", "2", "3")],    # measured whole each time
+    [_office("read_document", path="model.xlsx", language=lang) for lang in ("en", "ar", "fr")],
+], ids=["sheet", "range", "cells", "pages", "no-sheets", "no-pages", "other-arguments"])
+def test_the_same_part_again_still_stops(model, looks):
+    assert _stopped(model, *looks) == [False, False, True]
+
+
+def test_every_page_of_a_long_file_can_be_looked_at(chat, monkeypatch):
+    """view_output draws 8 pages at a time: pages 17 to 20 of a report were refused as "already ran 2 times"."""
+    monkeypatch.setattr(chat.a, "_office_direct", lambda: True)
+    report = chat.a.root / "report.pdf"
+    report.write_bytes(b"pdf")
+    chat.says["make_document"] = DECK.replace("tea.pptx", "report.pdf")
+    chat.call(_office("make_document", request="a report"))
+
+    def refused(*pages):
+        return ["Not run" in chat.call(_office("view_output", path="report.pdf", **({"pages": p} if p else {})))
+                for p in pages]
+    assert refused("", "9-16", "17-20") == [False] * 3
+    assert refused("1-20", "9-16", "17-20") == [False] * 3         # each page once more ("1-20" draws 1 to 8)
+    assert refused("1-20", "", "3", "9-16", "20") == [True] * 5
+    assert refused("20-21") == [False]                             # page 21 is new
+    report.write_bytes(b"pdf, rebuilt")
+    assert refused("17-20", "", "17-20") == [False] * 3            # a look at one part does not use up another's
+    assert refused("17-20") == [True]
+
+
+def test_redrawn_slides_are_looked_at_again(chat):
+    look = _office("view_output", path="tea.pptx")
+    assert _stopped(chat, look, look, look) == [False, False, True]
+    assert _stopped(chat, REVISE, look, look, look) == [False, False, False, True]
+    assert _stopped(chat, REVISE, look, REVISE) == [False, False, True]            # and the redoes themselves end
+
+
+@pytest.mark.parametrize("args", [{"pages": "9" * 5000}, {"pages": "1-999999999"}, {"pages": "all"}, {"pages": 3},
+                                  {"pages": {"a": 1}}, {"sheet": 4, "cells": {"a": 1}}, {"cells": [None, 7]}, {"range": "!"}])
+def test_odd_arguments_never_break_the_call(model, args):
+    for tool, path in (("view_output", "tea.pptx"), ("read_document", "model.xlsx"), ("read_document", "te\0a.pptx")):
+        look = _office(tool, path=path, **args)
+        assert _stopped(model, look) == [False]

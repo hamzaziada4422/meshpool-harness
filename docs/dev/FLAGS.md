@@ -377,7 +377,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_OFFICE_FINISH_GATE` | `1` | `agent/office_jobs.py`, `engines/review/maker_md.py`, `office_finish.py` | 0: no office finish gate. Default: at turn end every deck, workbook and document written in the turn is checked with meshpool's validators; failures go back... |
 | `MH_OFFICE_GATE_RENDER` | `1` | `office_finish.py` | 0: the office finish gate checks deck structure only, without rendering the deck. |
 | `MH_OFFICE_LIVE` | `1` | `agent/core.py`, `office/taskpane.js` | 0 turns off live editing in the Office panel: no document tools, and answers go back to Insert buttons. |
-| `MH_OFFICE_LOOK_CAP` | `2` | `agent/review_loop.py` | Times one kind of office check may run per request before further runs are refused (default 2). 0: no cap. |
+| `MH_OFFICE_LOOK_CAP` | `2` | `agent/review_loop.py` | Times one kind of office check may run on one file (view_output: on one page) per request before further runs are refused (default 2). 0: no cap. |
 | `MH_OFFICE_OP_TIMEOUT_S` | `600` | `agent/office_live.py` | Seconds the agent waits for the Office panel to run one document step before it gives up (at least 5). |
 | `MH_OFFICE_PORT` | empty | `office/__init__.py`, `ui/server.py` | Port of the local HTTPS listener for the Office panel (default 44317). |
 | `MH_OFFICE_TIMEOUT_S` | `0` | `agent/core.py` | Seconds an office engine job may run (default 1500). |
