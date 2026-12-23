@@ -260,3 +260,20 @@ def test_an_arabic_difference_arrow_points_at_its_bar(tmp_path):
     sl = drawn(s, tmp_path)
     ch = next(T.Chart(x) for x in sl.shapes if getattr(x, "has_chart", False) and x.has_chart)
     assert T.mark_ends(sl, ch, "Delta", "") == (0, 1)
+
+
+def test_a_target_above_every_bar_stays_inside_the_chart(tmp_path):
+    """The line at 8 over bars of up to 6.8 was drawn through the subtitle."""
+    sl = drawn(page("Spans in every function are below the target of 8", "column", "direct reports",
+                    ["Operations", "Sales", "IT", "Finance", "HR"], {"Span": [6.8, 4.9, 4.4, 4.1, 3.6]},
+                    take="HR has less than half the target span"), tmp_path)
+    gf = next(x for x in sl.shapes if getattr(x, "has_chart", False) and x.has_chart)
+    line = [sh for sh in sl.shapes if (sh.name or "").startswith("ov_ValueLine")]
+    assert line and all(gf.top <= sh.top <= gf.top + gf.height for sh in line)
+
+
+def test_two_bars_across_get_the_arrow_the_title_calls_for(tmp_path):
+    sl = drawn(page("Labour is 22 points above transport", "bar", "%",
+                    ["Labour", "Transport", "Rent", "Energy", "Marketing", "IT", "Travel"],
+                    {"Share": [34, 12, 30, 22, 20, 10, 8]}, take="Labour takes the largest share"), tmp_path)
+    assert "+22 pp" in marks(sl).values()

@@ -238,6 +238,12 @@ def _txt_w(text: str, size: float, bold: bool = False) -> float:
     return R._need_w(text, size, bold)
 
 
+def _pill_w(text: str, size: float) -> float:
+    """The width of the ellipse around a label: a long one needs more, the ellipse narrows towards its ends."""
+    tw = _txt_w(text, size, True)
+    return tw + max(PILL_PAD, 0.18 * tw)
+
+
 def _lh(size: float) -> float:
     return size * 1.2 / 72
 
@@ -276,7 +282,7 @@ def _line(sl, x0, y0, x1, y1, name, color=TC.TEXT_1, weight=1.0, dash=None):
 
 def _pill(ctx, sl, n, cx, cy, text, name, prov, size, oval=True, color=TC.TEXT_1):
     """think-cell's label: a white ellipse with a hairline outline, bold text centred in it."""
-    w = _txt_w(text, size, True) + PILL_PAD
+    w = _pill_w(text, size)
     shp = R._fill(sl, cx - w / 2, cy - PILL_H / 2, w, PILL_H, TC.BACKGROUND_1, name,
                   MSO_SHAPE.OVAL if oval else MSO_SHAPE.RECTANGLE)
     if oval:
@@ -905,7 +911,7 @@ def _plan_callout(P, G, obs, co, vl, size, prov, c):
 def _plan_cagr(P, G, obs, j0, j1, which, lab, st, size, prov):
     u0, u1 = G.end_u(j0, which), G.end_u(j1, which)       # on the series it is about, not in the middle of the group
     e0, e1 = G.end_v(j0, which), G.end_v(j1, which)
-    pw = _txt_w(lab, size, True) + PILL_PAD
+    pw = _pill_w(lab, size)
     if st == "elbow":
         u0, u1 = _nudge(P, j0, u0), _nudge(P, j1, u1)
         e0 = max(e0, G.span_top(u0 - 0.03, u0 + 0.03, obs))   # above the neighbour series' label too
@@ -977,7 +983,7 @@ def _plan_elbow(P, G, obs, j0, j1, which, lab, size, prov, dashed, arrow):
     if arrow:   # a leg stops above anything under it: the neighbour series' label too (the head sat on "2,010")
         ea = max(ea, G.span_top(ua - 0.03, ua + 0.03, obs))
         eb = max(eb, G.span_top(ub - 0.03, ub + 0.03, obs))
-    pw = _txt_w(lab, size, True) + PILL_PAD
+    pw = _pill_w(lab, size)
     du, dv = G.text_du_dv(pw, PILL_H)
     mid = (lo_u + hi_u) / 2
     top = G.span_top(lo_u - 0.02, hi_u + 0.02, obs)
@@ -997,7 +1003,7 @@ def _plan_elbow(P, G, obs, j0, j1, which, lab, size, prov, dashed, arrow):
 
 def _plan_level(P, G, obs, j0, j1, which, a, b, lab, size, prov):
     va, vb = G.v(a), G.v(b)
-    pw = _txt_w(lab, size, True) + PILL_PAD
+    pw = _pill_w(lab, size)
     P.right = max(P.right, 0.2 + pw + 0.05)
     P.ops.append(("level", (j0, j1, which, va, vb, lab, prov)))
 
@@ -1006,6 +1012,7 @@ def _plan_value_line(P, G, obs, val, lab, size, prov):
     tw = _txt_w(lab, size, True) + 0.1
     if not G.horizontal:
         P.right = max(P.right, 0.26 + min(tw, 1.6))
+        P.reach = max(P.reach, G.v(val) + 0.1)             # a target above every bar: the plot makes room for its line
     else:
         P.reach = max(P.reach, G.v(val))
     P.ops.append(("value_line", (val, lab, tw, prov)))
@@ -1126,7 +1133,7 @@ def _draw_plan(ctx, sl, n, c, G: Grid, P: Plan, size):
             x1, y1 = G.point(u1, v1)
             ex, ey = R.head_chevron(sl, x0, y0, x1, y1, TC.TEXT_1, size=0.2, name="ov_Head_Cagr")
             mx, my = (x0 + x1) / 2, (y0 + y1) / 2
-            pw = _txt_w(lab, size, True) + PILL_PAD
+            pw = _pill_w(lab, size)
             vx, vy = x1 - x0, y1 - y0
             L = math.hypot(vx, vy) or 1.0
             # the line stops at the pill's edge on either side (never runs through its text)
@@ -1238,7 +1245,7 @@ def _draw_level(ctx, sl, n, G, a, size):
             _line(sl, p, yy, q, yy, f"ov_LevelLine{j + 1}_{k_ + 1}", TC.TEXT_1, LEVEL_PT, "dash")
     ex, ey = R.head_chevron(sl, xr, ya, xr, yb, TC.TEXT_1, size=0.2, name="ov_Head_Level")
     _line(sl, xr, ya, ex, ey, "ov_ArrowLevel", TC.TEXT_1, CAGR_PT)
-    pw = _txt_w(lab, size, True) + PILL_PAD
+    pw = _pill_w(lab, size)
     _pill(ctx, sl, n, xr + 0.1 + pw / 2, (ya + yb) / 2, lab, "ov_LevelLabel", prov, size)
 
 
@@ -1283,6 +1290,8 @@ def _wants_grammar(c: dict, kind: str, nser: int) -> bool:
         return True
     if style_of(c) == "focus" and kind in ("column", "bar", "line"):
         return True
+    if kind == "bar" and isinstance(c.get("delta"), dict):
+        return True                                        # the plain bars have no difference arrow of their own
     return nser > 1 and kind in ("column", "bar", "line") and any(c.get(k) not in (None, False)
                                                                      for k in ("cagr", "delta", "target"))
 

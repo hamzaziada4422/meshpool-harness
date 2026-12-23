@@ -5,6 +5,8 @@ the side labels change side, so a total still stands over its own stack and an a
 """
 from __future__ import annotations
 
+import re
+
 from pptx.oxml.ns import qn
 
 DIRECTIONAL = {"homePlate", "chevron", "rightArrow", "leftArrow", "notchedRightArrow", "stripedRightArrow",
@@ -57,6 +59,9 @@ def turn_chart(chart) -> None:
         for e in cs.iter(qn(f"c:{tag}")):
             if e.get("val") in ("l", "r"):
                 e.set("val", _SIDE[e.get("val")])
+    for t in cs.iter(qn("a:t")):                           # "+32" on a bar of the bridge read "32+"
+        if re.match(r"[+\u2212-]\d", t.text or ""):
+            t.text = "\u200e" + t.text
 
 
 def turn(sh) -> None:

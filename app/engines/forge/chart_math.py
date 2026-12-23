@@ -207,7 +207,8 @@ def growth_label(g: Growth, style: str = "elbow", dec: int | None = None, who: s
     fig = f"{'+' if g.pct >= 0 else chr(0x2212)}{stated}%" if stated else signed(g.pct, dec)
     key = ("needed" if g.per == "year" else "needed_once") if g.needed and g.per in ("year", "") else \
         "cagr" if g.per == "year" and style != "arrow" else g.per
-    return (f"{who} " if who else "") + say(key, fig)
+    sep = ": " if key in ("cagr", "needed", "needed_once") and ARABIC.get() else " "
+    return (who + sep if who else "") + say(key, fig)
 
 
 def tidy_unit(text: str) -> str:
