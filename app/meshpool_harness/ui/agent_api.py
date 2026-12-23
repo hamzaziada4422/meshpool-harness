@@ -1922,6 +1922,8 @@ class Session:
             text = self._save_images(text, images)
         if files:                                    # saved first: if it fails, nothing was emitted or started
             text = self._save_files(text, files, shown_before=len(images or []))
+            if getattr(self, "state", "idle") in _BUSY and hasattr(self.agent, "fit_notes"):
+                text = self.agent.fit_notes(text)    # added to a running turn: its tools are known
             images = [*(images or []), *getattr(self, "_file_images", [])] or None   # BMP, TIFF, HEIC...: as PNG
             with contextlib.suppress(AttributeError):             # the run trace lists the attachments (core/runtrace.py)
                 self.agent._trace_files = [n.get("path") for n in (getattr(self, "_attached", None) or []) if n.get("path")]
@@ -5395,6 +5397,7 @@ def _disk_rows() -> tuple:
         if hit is not None and time.monotonic() - t < _LIST_TTL and _LIST_CACHE[2:] == [str(SESSIONS)]:
             return hit
         rows = {}
+        from meshpool_harness import project_store as PS
         if SESSIONS.exists():
             for p in SESSIONS.glob("*/session.json"):
                 if p.parent.name.startswith("sub-"):
@@ -5410,7 +5413,8 @@ def _disk_rows() -> tuple:
                     continue
                 if not isinstance(d, dict) or not isinstance(d.get("id"), str) or not d["id"]:
                     continue
-                row = {"id": d["id"], "title": nice_title(d.get("title") or "New chat"), "workdir": d.get("workdir"),
+                row = {"id": d["id"], "title": nice_title(d.get("title") or "New chat"),
+                       "workdir": PS.moved_home(d.get("workdir")) if d.get("workdir") else d.get("workdir"),
                        "updated": d.get("updated", 0), "created": d.get("created") or 0, "state": "saved",
                        "kind": d.get("kind") or "code",
                        "harness": HR.retired(d.get("harness") or "") or d.get("harness") or "meshpool-code",
@@ -6132,10 +6136,13 @@ def scheduler_loop():
 
 
 def _saved(sid: str) -> dict | None:
+    from meshpool_harness import project_store as PS
     try:
         d = SS.read(SESSIONS / sid)
         if d and isinstance(d.get("messages"), list):
             d["messages"] = repair_tool_pairs(d["messages"])[0]       # a saved chat never loads with an orphan
+        if d and d.get("workdir"):
+            d["workdir"] = PS.moved_home(d["workdir"])
         return d
     except OSError:
         return None

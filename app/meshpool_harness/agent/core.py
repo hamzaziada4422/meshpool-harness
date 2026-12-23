@@ -5434,6 +5434,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                      # Skip permissions: on every lane, and again once the user moves
                                                      # a chat into it (the system prompt's "ask before" rules stay
                                                      # byte-stable for the cache, so this note overrides them)
+        body = self.fit_notes(body)
         body += self._ci_note(text)
         body += self._repro_note(text)
         body += self._attempt_note()                 # failed attempts of earlier turns, before RESUME_NOTE
@@ -9627,6 +9628,18 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         except Exception:  # noqa: BLE001
             return ""
 
+    def fit_notes(self, text: str) -> str:
+        """The notes about attached files, without read_document in a turn that does not offer it (attach_notes.py)."""
+        if "read_document" not in text:
+            return text
+        full = getattr(self, "_tools_full", False)              # looking at the list decides nothing about it
+        offered = self._offered_tool("read_document")
+        self._tools_full = full
+        if offered or any(n.endswith("read_document") for n in getattr(self, "_lazy_hidden", None) or ()):
+            return text                                         # (hidden: found through the tool search)
+        from meshpool_harness import attach_notes as AN
+        return AN.without_reader(text)
+
     def _office_read_steer(self, name: str, args: dict) -> str:
         """Chat mode with read_document offered: a command that only reads a Word, Excel or PowerPoint file (unzip and
         cat its XML, or a script that loads it and prints) is not run; the reply points at read_document, which needs
@@ -11340,7 +11353,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if "messages" not in best:                       # only the chat that won is read in full
             best = SS.read(best_dir) or best
         kw.setdefault("profile", "work" if best.get("harness") == "meshpool-work" else "code")
-        a = cls(best["workdir"], session_id=best["id"], **kw)
+        from meshpool_harness.project_store import moved_home
+        a = cls(moved_home(best["workdir"]), session_id=best["id"], **kw)
         if isinstance(best.get("route"), dict):
             try:
                 from meshpool_harness.hrouter.route import Route
