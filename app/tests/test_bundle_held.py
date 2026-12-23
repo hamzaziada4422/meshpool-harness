@@ -159,3 +159,29 @@ def test_an_arabic_name_written_without_its_mark_is_read(tmp_path):
     i = zipfile.ZipInfo("خطاب.md")
     i.orig_filename, i.flag_bits = "خطاب.md".encode().decode("cp437"), 0
     assert BH.name_of(i) == "خطاب.md"
+
+
+def test_a_zip_of_a_stopped_reply_is_checked_too(A, down, tmp_path):  # noqa: F811
+    from test_ws09_turns import Turns, idle, wait_for
+    root = tmp_path / "Mine"
+    root.mkdir()
+    _put(root, OWN)
+    s = _chat(A, [("write them", MADE, "Done.")], folder=root)
+    t = Turns(s, hold=True, on_send=lambda n: _whole_folder(root))
+    s.send("zip these and write a long report")
+    wait_for(lambda: (root / "all.zip").exists(), what="the zip")
+    s.stop()
+    t.release()
+    idle(s)
+    z = _zips(s)[1]["bundle"]["zips"][0]
+    assert set(z["hidden"]) == {".env", ".ssh/id"} and set(z["other"]) == {"salaries.csv", "sub/old.md"}
+
+
+def test_a_zip_made_again_by_a_later_reply_is_checked_again(A, down, tmp_path):  # noqa: F811
+    root = tmp_path / "Mine"
+    root.mkdir()
+    _put(root, OWN)
+    s = _chat(A, [("write them", MADE, "Done."), ("zip the memo", _model_zip("all.zip", ["Annual memo.md"]), "It is in all.zip."),
+                  ("add the rest", _whole_folder, "Done.")], folder=root)
+    seen = [e["bundle"]["zips"][0] for e in s.view(0)["events"] if e.get("bundle")]
+    assert "hidden" not in seen[0] and set(seen[1]["hidden"]) == {".env", ".ssh/id"}
