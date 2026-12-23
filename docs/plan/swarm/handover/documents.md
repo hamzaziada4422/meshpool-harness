@@ -8,6 +8,7 @@ Session: https://claude.ai/code/session_01Pf4xaPWKHkrJKRX7FEi2Mv, branch `swarm/
 | WORD | being fixed | |
 | STORY | being fixed | |
 | LIBRARY | being fixed | |
+| DOCRULES | waiting: starts when WORD is merged (small) | |
 | MASTERS | waiting | |
 | O3 | waiting | |
 | DK11 | waiting | |
@@ -30,3 +31,8 @@ Session: https://claude.ai/code/session_01Pf4xaPWKHkrJKRX7FEi2Mv, branch `swarm/
 - 21:50 EXCEL: four review rounds left two wrong-number cases, so it runs once more from `open-EXCEL.json`. Where a list ends is now decided by its structure (what the total adds up), not by a list of words.
 - 21:50 FILECHECK compares the files themselves before and after the turn, whichever tool wrote them: a lean Work chat has no write tools and writes through the shell (see `../found.md`).
 - `../parity.md` exists: rows that name an item of this session are updated when that item merges.
+- 21:55 DOCRULES, from the lead and the look session's measurements ("Faults that cost calls today" in `docs/plan/look/baseline/numbers.md` on `design/integration`). Already on `swarm/WORD`, to be confirmed after its merge: table margins in the schema's order (3), "your name" in a sentence (half of 4), growth rates are not added up (5). Left for DOCRULES, failing test first:
+  - a letter or a CV is a document (`engines_wanted`, `styled_deliverable` in `office_intent.py`): `make_document` and the house style. Small change: B7 edits the same file.
+  - W2 "the answer does not come first" fails a memo that opens with "Harlow & Reed moves to Aldgate on Friday 19 March".
+  - `check_workbook` holds a household or office budget to a bank's model rules (X2 for the 0.01 in a check formula, X12 "no master check flag").
+  - Every rule is replayed on documents and workbooks that are right, English and Arabic: a check that is wrong on good work is worse than none. Real faults must still be found.
