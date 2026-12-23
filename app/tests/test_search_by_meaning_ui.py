@@ -134,6 +134,91 @@ def test_enter_opens_the_chat_with_the_name_that_was_typed(page):
     assert page.errors == [], page.errors
 
 
+SLOW = "() => { const real = api; api = async (u, ...a) => { if (u.includes('hub/search')) await new Promise(r => setTimeout(r, 400)); return real(u, ...a); }; }"
+
+
+def _type(page, first: str = "") -> None:
+    """The search window with its first list on the screen, and `first` typed and answered."""
+    page.evaluate("() => { S.mode = 'chat'; openSearch('all', ''); }")
+    if first:
+        page.keyboard.type(first)
+        page.wait_for_timeout(300)
+    page.wait_for_function("() => document.querySelector('#srchList .sres:not(.sk), #srchList .sempty') && document.querySelector('#srchSpin').hidden")
+
+
+def _opened(page, title: str) -> None:
+    page.wait_for_function("t => !document.querySelector('#srch') && S.cur && S.cur.view && S.cur.view.title === t", arg=title)
+    assert page.errors == [], page.errors
+
+
+@pytest.mark.parametrize("wait", [0, 90, 220], ids=["at once", "in the typing pause", "while it loads"])
+def test_enter_right_after_typing_opens_what_was_typed(page, wait):
+    """The rows on the screen were still those of the empty box, so Enter opened the newest chat."""
+    page.evaluate(SLOW)
+    _type(page)
+    page.keyboard.type("office move notes")
+    page.wait_for_timeout(wait)
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")                              # an impatient second Enter changes nothing
+    _opened(page, "Office move notes")
+
+
+def test_enter_after_typing_more_opens_nothing_from_the_list_before(page):
+    page.route("**/api/hub/search?*zeppelin*", lambda r: r.fulfill(json={"q": "x", "tab": "all", "groups": [], "left": 0, "cut": []}))
+    _type(page, "office move notes")
+    page.keyboard.type(" zeppelin")
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => document.querySelector('#srchList .sempty')")
+    page.wait_for_timeout(300)
+    assert page.evaluate("() => !!document.querySelector('#srch') && document.activeElement.id") == "srchIn"
+    page.fill("#srchIn", "handbook section")                  # and that Enter is not kept for the next words
+    page.wait_for_function("() => document.querySelector('#srchList .sres:not(.sk)')")
+    page.wait_for_timeout(300)
+    assert page.evaluate("() => !!document.querySelector('#srch')")
+    page.keyboard.type(" 4")
+    page.keyboard.press("Enter")
+    _opened(page, "Handbook section 4")
+
+
+def test_enter_after_a_letter_typed_and_taken_back(page):
+    page.evaluate(SLOW)
+    _type(page)
+    page.keyboard.type("office move notes")
+    page.wait_for_timeout(250)                                # this search is on its way
+    page.keyboard.type("x")
+    page.keyboard.press("Backspace")
+    page.keyboard.press("Enter")
+    _opened(page, "Office move notes")
+
+
+@pytest.mark.parametrize("then", ["type", "erase", "close"])
+def test_an_enter_that_waits_is_forgotten_when_the_person_goes_on(page, then):
+    page.evaluate(SLOW)
+    _type(page)
+    before = page.evaluate("() => S.cur && S.cur.id")
+    page.keyboard.type("office move notes")
+    page.keyboard.press("Enter")
+    if then == "close":
+        page.keyboard.press("Escape")
+        page.evaluate("() => openSearch('all', '')")          # opened again before the answer to the first one
+    else:
+        page.keyboard.press("Backspace" if then == "erase" else "x")
+    page.wait_for_timeout(1800)
+    assert page.evaluate("() => [!!document.querySelector('#srch'), S.cur && S.cur.id]") == [True, before]
+    assert page.errors == [], page.errors
+
+
+def test_enter_asks_again_after_a_search_that_failed(page):
+    _type(page)
+    page.route("**/api/hub/search?*", lambda r: r.fulfill(status=500, json={"error": "The search stopped."}))
+    page.keyboard.type("office move notes")
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => document.querySelector('#srchList .sempty')")
+    page.unroute("**/api/hub/search?*")
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => !document.querySelector('#srch') && S.cur && S.cur.view && S.cur.view.title === 'Office move notes'")
+
+
 def test_nothing_found_is_one_sentence_with_what_was_typed(page):
     assert _search(page, "<b>zeppelin</b> timetable & more") == []
     said = page.evaluate("() => document.querySelector('#srchList').innerText.trim()")
@@ -148,3 +233,15 @@ def test_a_file_that_is_too_long_is_named_under_nothing_found(page):
     _search(page, "zeppelin")
     said = page.evaluate("() => document.querySelector('#srchList').innerText")
     assert "Only the first part of these very long files is searched: a <i>.txt, b.csv" in said, said
+
+
+def test_the_long_file_is_named_when_the_reading_ends_with_the_window_open(page):
+    asked = []
+    def answer(r):
+        asked.append(1)
+        done = len(asked) > 2
+        r.fulfill(json={"q": "x", "tab": "all", "groups": [], "left": 0 if done else 1, "cut": ["huge.txt"] if done else []})
+    page.route("**/api/hub/search?*", answer)
+    _search(page, "zeppelin")
+    page.wait_for_function("() => document.querySelector('#srchList').innerText.includes('huge.txt')")
+    assert page.errors == [], page.errors
