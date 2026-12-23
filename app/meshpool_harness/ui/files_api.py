@@ -124,10 +124,10 @@ def safe(root_s: str, rel: str) -> tuple[Path, Path]:
     root = fs_root(root_s)
     rel = str(rel or "").replace("\\", "/").strip()
     if "\0" in rel or rel.startswith("/") or re.match(r"^[A-Za-z]:", rel):
-        raise ValueError("Path is outside the project.")
+        raise ValueError(say("read.off_project", "Path is outside the project."))
     p = (root / rel).resolve()
     if p != root and root not in p.parents:
-        raise ValueError("Path is outside the project.")
+        raise ValueError(say("read.off_project", "Path is outside the project."))
     if any(_hidden_name(root, part) for part in p.relative_to(root).parts):
         raise ValueError(say("read.private", "meshpool keeps that file private."))
     if p != root:
@@ -147,7 +147,7 @@ def _sha(data: bytes) -> str:
 def list_dir(root_s: str, rel: str = "") -> dict:
     root, d = safe(root_s, rel)
     if not d.is_dir():
-        raise ValueError("That is not a folder.")
+        raise ValueError(say("read.no_folder", "That is not a folder."))
     rows, total = [], 0
     try:
         with os.scandir(d) as it:
@@ -400,7 +400,7 @@ def _words(p: Path, base: dict) -> dict:
 def read(root_s: str, rel: str) -> dict:
     root, p = safe(root_s, rel)
     if not p.is_file():
-        raise ValueError("That file is gone.")
+        raise ValueError(say("read.gone", "That file is gone."))
     st = p.stat()
     ext = p.suffix.lower()
     base = {"path": _rel(root, p), "name": p.name, "ext": ext.lstrip("."), "size": st.st_size, "mtime_ns": st.st_mtime_ns}
@@ -552,14 +552,15 @@ def reveal(body: dict) -> dict:
     Explorer" from a context menu. It shows the folder (the file selected where the system can); it never opens the file."""
     p = _deliverable(body)
     if not p.exists():
-        raise ValueError("That file is gone.")
+        raise ValueError(say("read.gone", "That file is gone."))
     from meshpool_harness.ui.desktop import show_in_folder
     try:
         show_in_folder(p)
     except FileNotFoundError as e:           # no xdg-open (a server or a bare Linux): no error name, just where it is
-        raise ValueError(f"This computer has no file manager meshpool can open. The file is at: {p}") from e
+        raise ValueError(say("read.no_manager", f"This computer has no file manager meshpool can open. The file is at: {p}", path=p)) from e
     except OSError as e:
-        raise ValueError(f"The file manager did not open ({e.strerror or e}). The file is at: {p}") from e
+        why = e.strerror or e
+        raise ValueError(say("read.manager_failed", f"The file manager did not open ({why}). The file is at: {p}", why=why, path=p)) from e
     return {"ok": True}
 
 
@@ -577,7 +578,7 @@ def _deliverable(body: dict) -> Path:
     ab = str(body.get("abs") or "")
     if ab:
         if not DL.is_delivered(ab):
-            raise ValueError("That file is not one this chat made.")
+            raise ValueError(say("read.not_delivered", "That file is not one this chat made."))
         return Path(ab).resolve()
     return safe(body.get("root", ""), body.get("path", ""))[1]
 

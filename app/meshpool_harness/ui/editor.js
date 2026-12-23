@@ -374,7 +374,7 @@ async function edCheckDisk() {                        // the agent or another to
   const f = EDX.f; if (!f || EDX.saving || document.hidden) return;
   let s; try { s = await api(`/api/fs/stat?${edQ(f.root, f.path)}`); } catch (e) { return; }
   if (EDX.f !== f) return;
-  if (s.gone) { edWarn("This file is gone from the folder.", []); return; }
+  if (s.gone) { edWarn(T("read.gone_open"), []); return; }
   if (s.sha && s.sha !== f.sha) {
     if (!EDX.dirty) { await edReload(); toast("The file changed on disk, so meshpool reloaded it.", 3000); }
     else if ($("#edWarn")?.hidden) edConflict("This file changed on disk while you were editing it.");

@@ -146,14 +146,14 @@ def check_root(root: str) -> Path:
     if PS.is_scratch(str(p)) or PS.of_knowledge(str(p)):       # a chat's own private folder, a project's own files
         return p
     if not any(p == r.resolve() for r in known_roots()):
-        raise ValueError("That folder is not one of your projects.")
+        raise ValueError(say("read.not_project", "That folder is not one of your projects."))
     return p
 
 
 def _inside(root: Path, rel: str) -> Path:
     p = (root / rel).resolve()
     if p != root and root not in p.parents:
-        raise ValueError("Path is outside the project.")
+        raise ValueError(say("read.off_project", "Path is outside the project."))
     return p
 
 
@@ -342,7 +342,7 @@ def list_dir(root: str, rel: str = "") -> dict:
     r = check_root(root)
     d = _inside(r, rel)
     if not d.is_dir():
-        raise ValueError("Not a folder.")
+        raise ValueError(say("read.no_folder", "That is not a folder."))
     rows = []
     try:
         for p in sorted(d.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
@@ -375,7 +375,7 @@ def read_file(root: str, rel: str) -> dict:
     r = check_root(root)
     p = _inside(r, rel)
     if not p.is_file():
-        raise ValueError("Not a file.")
+        raise ValueError(say("read.gone", "That file is gone."))
     size = p.stat().st_size
     from meshpool_harness import docread
     if docread.opens_as_text(p):
