@@ -11,7 +11,7 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 | G1 pictures in chat | merged here; G1B (weak models, and the small points of the last review) still open; the lead was told | 1538f5f7 | By choice, a logo or icon asked for in a Code chat on Codex or Pi stays there |
 | G2 speech | merged, handed to the lead | 7824fd47 | Try with a real microphone on a Mac and on Windows |
 | G12 search by meaning | merged with G12B, handed to the lead | 3b238989, 4747c229 | Meaning covers English and Arabic only; archived chats can push others out |
-| G4 charts and widgets in a reply | waiting | | |
+| G4 charts and widgets in a reply | being built | | |
 | G3 quick window | being built | | |
 | G6 sharing and export | being built | | |
 | F2 bundles, Download all (G7) | four reviews passed Download all and the cards, and failed the guessing of which files a sentence means; that part is being taken out | | |
