@@ -40,3 +40,5 @@ COMMON RULES. Code paths start at app/meshpool_harness/. P = /tmp/claude-0/s/608
 7. RAGGED MENUS. Model menu, Style menu and Usage boxes: names left, descriptions right. Pictures P/ux4/shots/136-modelmenu.png, P/ux4/shots/135-submenu.png, P/ux4/shots/109-usage.png. Result: English lines inside an Arabic block align to the right like the rest. One rule beside the present [dir=rtl] block.
 
 8. ARROWS. Back arrows point left at the right edge; 'more' arrows at the left edge point right; closed step rows and 'Up one level' too. Pictures P/ux4/shots/135-submenu.png, P/ux4/shots/121-headmenu.png. Result: one CSS rule flips left and right chevron and arrow icons under [dir=rtl], except up, down, media and undo icons. The keys themselves belong to UXKEYS.
+
+9. FROM THE FEATURES SESSION, 23 December, read in the code and not reproduced. Point 3 may also hit tables in replies: `.msg-ai` in ui/app.css sets unicode-bidi: plaintext for p, li, h3 and blockquote, not for td and th. 'Jump to latest' and the empty chat list (ui/shell.js) are English in Arabic. The sentences about files from G8 are the features session's.

@@ -20,6 +20,8 @@ from pathlib import Path
 import yaml
 from meshpool_harness.core.swallowed import swallowed
 
+from .axis_ids import positive_axis_ids  # noqa: F401 - the chart writers take it from here
+
 HERE = Path(__file__).resolve().parent
 EMU_PER_IN = 914400
 
@@ -708,17 +710,6 @@ def wrap_lines(text: str, width_in: float, size_pt: float, path: str | None, saf
                 cur = word
         n += lines
     return n
-
-
-def positive_axis_ids(chart):
-    """python-pptx's chart templates use negative axis ids; the schema says unsignedInt. Map them to positive ids."""
-    C = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
-    cs = chart._chartSpace
-    seen = {}
-    for el in cs.iter(f"{C}axId", f"{C}crossAx"):
-        v = el.get("val")
-        if v and v.startswith("-"):
-            el.set("val", seen.setdefault(v, str(50000 + 1000 * len(seen) + abs(int(v)) % 1000)))
 
 
 # ------------------------------------------------------------------ PowerPoint templates
