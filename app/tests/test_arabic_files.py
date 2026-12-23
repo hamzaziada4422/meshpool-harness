@@ -16,7 +16,7 @@ from f1_support import App, new_page, sync_api
 from meshpool_harness import docread
 from meshpool_harness import docread_more as MORE
 from meshpool_harness import project_store as PS
-from meshpool_harness.said import Said, counted, fields, join, say, wire
+from meshpool_harness.said import Said, counted, error, fields, join, say, wire
 from meshpool_harness.ui import files_api as FA
 from meshpool_harness.ui import previews as P
 from meshpool_harness.ui import workbench as W
@@ -147,7 +147,7 @@ def test_counted_words_have_their_arabic_form(n, rows, size):
 def test_every_key_has_a_string_with_the_same_values_in_both_languages():
     src = "".join((HERE.parent / f).read_text(encoding="utf-8") for f in (
         "docread.py", "docread_more.py", "iwork_read.py", "project_store.py", "ui/previews.py", "ui/files_api.py", "ui/workbench.py",
-        "ui/preview.js", "ui/projects.js"))
+        "ui/desktop.py", "ui/preview.js", "ui/editor.js", "ui/projects.js"))
     used = {k for k in re.findall(r'"((?:read|save)\.[a-z0-9_.]*[a-z0-9_])"', src)}
     for what, way in [*MORE.SAY.values(), *MORE._OPEN_AS.values()]:
         used |= {MORE._what(what).bits[0][1], MORE._what(way).bits[0][1]}
@@ -179,6 +179,65 @@ def test_the_model_reads_the_same_english(folder, monkeypatch):
     assert top.endswith("## Table: orders (1,000 rows)\nRows 1 to 50 of 1,000 are shown. This is only a part: read the file again with start 51 and "
                         "end 100 (read_file) or pages \"51-100\" (read_document) for the next rows.\nAll 1,000 rows together: total: sum 497500, "
                         "average 497.5, lowest -2, highest 997. Use these for a total or an average, not the rows below.\n\n")
+
+
+def _refusals(d, monkeypatch, tmp_path) -> list:
+    """What each door to a file answers when there is no file, or none that may be shown: (key, the exception)."""
+    from meshpool_harness.ui import desktop as D
+
+    def no_manager(_p, why=FileNotFoundError(2, "No such file or directory")):
+        raise why
+    r, out = str(d), []
+    if not (d / "way out.txt").is_symlink():
+        (tmp_path / "secret.txt").write_text("x")
+        (d / "way out.txt").symlink_to(tmp_path / "secret.txt")
+    asks = [("read.gone", ask, (r, n)) for ask in (P.meta, FA.read, W.read_file) for n in ("gone.docx", "gone.txt", "gone.png", "gone.pdf")]
+    asks += [("read.gone", P.page_png, (r, "gone.pdf", 0)), ("read.gone", FA.reveal, ({"root": r, "path": "gone.txt"},)),
+             ("read.gone", FA.open_in_office, ({"root": r, "path": "gone.xlsx"},)), ("read.no_folder", FA.list_dir, (r, "gone")),
+             ("read.no_folder", W.list_dir, (r, "gone"))]
+    asks += [(k, ask, a) for ask in (P.meta, FA.read, W.read_file)
+             for k, a in (("read.off_project", (r, "../secret.txt")), ("read.off_project", (r, "way out.txt")), ("read.not_project", (str(tmp_path), "x.txt")))]
+    asks += [("read.not_delivered", FA.reveal, ({"abs": str(tmp_path / "secret.txt")},))]
+    for key, ask, args in asks:
+        with pytest.raises(ValueError) as e:
+            ask(*args)
+        out.append((key, e.value))
+    (tmp_path / "book.xlsx").write_bytes(b"x")
+    for key, why in (("read.no_manager", FileNotFoundError(2, "No such file or directory")), ("read.manager_failed", OSError(5, "I/O error"))):
+        monkeypatch.setattr(D, "show_in_folder", lambda p, why=why: no_manager(p, why))
+        monkeypatch.setattr(FA, "_deliverable", lambda _b: tmp_path / "book.xlsx")
+        with pytest.raises(ValueError) as e:
+            FA.reveal({})
+        out.append((key, e.value))
+    return out
+
+
+def test_a_file_that_is_gone_or_may_not_be_shown_says_so_in_arabic(folder, monkeypatch, tmp_path):
+    """Clicking a link to a file that was since deleted, moved or renamed said "That file is gone." in Arabic too."""
+    monkeypatch.setattr(W, "known_roots", lambda: [folder[0]])
+    try:
+        got = _refusals(folder[0], monkeypatch, tmp_path)
+    finally:
+        (folder[0] / "way out.txt").unlink(missing_ok=True)
+    for key, e in got:
+        r = error(e)
+        assert _keys(r.get("error_say")) == {key}, (key, r)
+        assert shown([r["error_say"]], "en") == [r["error"]]
+        ar = re.sub("[\u2066\u2068][^\u2069]*\u2069", "", shown([r["error_say"]], "ar")[0])
+        assert re.search("[\u0600-\u06ff]", ar) and not [w for w in re.findall("[A-Za-z]{2,}", ar) if w not in NAMES], ar
+
+
+def test_no_refusal_about_a_file_is_raised_as_bare_english():
+    """Every sentence these two modules refuse with has a key, so a new one cannot reach the Arabic page in English."""
+    import ast
+    # sent by the page's own code or asked for as a picture (<img>): no person reads these
+    unread = {"Choose a folder first.", "Nothing to save.", "Still converting. Try again in a moment.", "This file has no pages.", "No such page."}
+    for mod in (P, FA):
+        for n in ast.walk(ast.parse(Path(mod.__file__).read_text(encoding="utf-8"))):
+            if isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call) and n.exc.args:
+                a = n.exc.args[0]
+                bare = isinstance(a, ast.JoinedStr) or (isinstance(a, ast.Constant) and isinstance(a.value, str) and a.value not in unread)
+                assert not (bare and getattr(n.exc.func, "id", "") in ("ValueError", "Conflict")), f"{mod.__name__}:{n.lineno}"
 
 
 def test_a_text_and_its_parts_never_drift_apart():
@@ -238,6 +297,55 @@ def test_the_preview_the_file_view_and_the_project_page_speak_the_persons_langua
                 while ((n = w.nextNode())) for (const c of ['[', ']', 's']) { const i = n.data.indexOf(c); if (!n.data.includes('say 1') || i < 0) continue;
                     const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1); at[c] = r.getBoundingClientRect().left; }
                 return at['s'] < at[']'] && at[']'] < at['[']; }""")
+        assert pg.errors == []
+        b.close()
+
+
+def test_every_answer_of_the_file_routes_carries_its_key(app, folder):
+    """The file view, a save and "Show in Finder" are answered by another route than the preview, which dropped the key:
+    what they refused was in English whatever the language."""
+    import urllib.error
+    import urllib.parse
+    _, a, root, _ = app
+    q = urllib.parse.urlencode({"root": root, "path": "gone.txt"})
+    here = {"root": root, "path": "gone.txt"}
+    (folder[0] / "old.txt").write_bytes("Déjà vu".encode("latin-1"))
+    asks = [("read.gone", f"/api/{x}?{q}", None) for x in ("preview", "fs/read", "file")]
+    asks += [("read.gone", "/api/fs/reveal", here), ("save.gone", "/api/fs/save", here | {"text": "x"}),
+             ("save.not_utf8", "/api/fs/save", {"root": root, "path": "old.txt", "text": "x"}),
+             ("read.off_project", "/api/fs/read?" + urllib.parse.urlencode({"root": root, "path": "../x"}), None)]
+    try:
+        for key, url, body in asks:
+            with pytest.raises(urllib.error.HTTPError) as e:
+                a.api(url, body)
+            r = json.loads(e.value.read())
+            assert _keys(r.get("error_say")) == {key}, (url, r)
+    finally:
+        (folder[0] / "old.txt").unlink()
+
+
+def test_a_link_to_a_file_that_is_gone_says_so_in_the_persons_language(app, folder):
+    lang, a, root, _ = app
+    w = "لم يعد هذا الملف موجودًا" if lang == "ar" else "That file is gone."
+    with sync_api.sync_playwright() as pw:
+        b, pg = new_page(pw, a)
+        for n in ("gone.docx", "gone.png", "gone.txt", "gone.py"):
+            (folder[0] / n).write_text("x = 1\n", encoding="utf-8")
+            (folder[0] / n).unlink()
+            pg.evaluate("([r, p]) => openPreview(r, p)", [root, "letter.txt"])
+            pg.wait_for_function("() => document.querySelector('#edTa')?.value.includes('Déjà vu')")
+            pg.evaluate("([r, p]) => openPreview(r, p)", [root, n])
+            pg.wait_for_function("w => document.querySelector('#pvStage .pv-note')?.innerText.includes(w)", arg=w, timeout=30000)
+        pg.evaluate("([r, p]) => edReveal(r, p)", [root, "gone.docx"])
+        pg.wait_for_function("w => document.querySelector('#toasts')?.innerText.includes(w)", arg=w, timeout=30000)
+        # deleted while it is open: the line above the text
+        (folder[0] / "here.md").write_text("Total 4711\n", encoding="utf-8")
+        pg.evaluate("([r, p]) => openPreview(r, p)", [root, "here.md"])
+        pg.wait_for_function("() => document.querySelector('#edTa')?.value.includes('4711')")
+        (folder[0] / "here.md").unlink()
+        pg.evaluate("edCheckDisk()")
+        gone = "لم يعد هذا الملف موجودًا في المجلد" if lang == "ar" else "This file is gone from the folder."
+        pg.wait_for_function("w => document.querySelector('#edWarn')?.innerText.includes(w)", arg=gone, timeout=30000)
         assert pg.errors == []
         b.close()
 

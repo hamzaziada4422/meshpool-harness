@@ -110,7 +110,7 @@ def resolve(root: str, rel: str) -> Path:
     from meshpool_harness.ui import files_api as FA
     p = FA.safe(root, rel)[1]
     if not p.is_file():
-        raise ValueError("That file is gone.")
+        raise ValueError(say("read.gone", "That file is gone."))
     return p
 
 

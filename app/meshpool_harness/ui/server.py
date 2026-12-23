@@ -854,7 +854,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             return self._send(*RX.handle(self.command, u, self._body() if self.command == "POST" else b""))
         except (ValueError, KeyError, TypeError, AttributeError, zipfile.BadZipFile) as e:
-            return self._send(400, {"error": _client_error(e)})
+            return self._send(400, SD.fields("error", _client_error(e)))
         except (BrokenPipeError, ConnectionResetError):
             return None
         except Exception as e:  # noqa: BLE001 - keep the app alive, show the cause
