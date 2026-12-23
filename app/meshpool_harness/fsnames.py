@@ -55,6 +55,14 @@ def listed(folder, part: str) -> str:
     return part
 
 
+def _one_folder(typed, known) -> bool:
+    """Not two folders that differ only in case or form (a case-sensitive disk)."""
+    try:
+        return os.path.samefile(typed, known)
+    except OSError:                              # the typed one is not there: it can only mean the known one
+        return True
+
+
 _DATA = ("/", "System", "Volumes", "Data")        # macOS: the same folders again (/System/Volumes/Data/Users is /Users)
 
 
@@ -69,7 +77,8 @@ def spelled(path: Path, roots=()) -> Path:
     parts = path.parts
     for r in roots:                              # a folder already known keeps the spelling the app uses for it
         rp = Path(r).parts
-        if len(parts) >= len(rp) and [key(x) for x in parts[:len(rp)]] == [key(x) for x in rp]:
+        if len(parts) >= len(rp) and [key(x) for x in parts[:len(rp)]] == [key(x) for x in rp] and \
+                (parts[:len(rp)] == rp or _one_folder(Path(*parts[:len(rp)]), r)):
             cur, rest = Path(*rp), parts[len(rp):]
             break
     else:

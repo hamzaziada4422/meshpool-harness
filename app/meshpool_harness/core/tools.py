@@ -1362,11 +1362,6 @@ def _prune_scratch(tmp: str, max_age_s: float = 86400) -> None:
     except OSError:
         pass
 
-def docread_package(p: Path) -> str:
-    from meshpool_harness import docread
-    return docread.package_note(p)
-
-
 class Workspace:
     """Executes tools inside workdir, tracks reads/writes/commands for guards."""
 
@@ -1501,6 +1496,7 @@ class Workspace:
             s, e = max(1, start or 1), min(len(lines), end or len(lines))
             body = "\n".join(f"{i:>5}  {lines[i - 1]}" for i in range(s, e + 1))
             return self._cap(f"{path} lines {s}-{e} of {len(lines)}\n{body}", "read")
+        from meshpool_harness import docread
         p = self._path(path)
         self._fetch(p)
         if not p.exists():
@@ -1508,10 +1504,9 @@ class Workspace:
         if p.is_dir() and p.suffix.lower() == ".rtfd" and (p / "TXT.rtf").is_file():
             p = p / "TXT.rtf"                         # a Mac's rich text with pictures: a folder with the text in it
         if p.is_dir() and fsnames.package(p.name):
-            raise ToolError(docread_package(p))
+            raise ToolError(docread.package_note(p))
         if p.is_dir():
             raise ToolError(f"{path} is a directory; use glob")
-        from meshpool_harness import docread
         if docread.is_image(p):
             return self._cap(docread.extract(p), "read")
         if docread.is_document(p) and p.suffix.lower() not in (".html", ".htm", ".csv", ".tsv", ".ipynb"):

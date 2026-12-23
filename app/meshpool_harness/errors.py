@@ -78,7 +78,8 @@ def mac_blocked(name: str) -> str:
     """What to do when macOS itself refuses a file ("Operation not permitted": Desktop, Documents, Downloads, a cloud
     folder, another disk), whatever the file's own permissions say."""
     return (f"macOS did not let meshpool open {name}. Open System Settings, Privacy & Security, Files and Folders, turn "
-            "on the folder for meshpool (or turn on Full Disk Access for it), then try again.")
+            "on the folder for meshpool (or turn on Full Disk Access for it), then try again. If Finder's Get Info says the "
+            "file is locked, unlock it there.")
 
 
 def os_error(e: BaseException) -> str:
