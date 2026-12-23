@@ -304,8 +304,9 @@ def _heavy(job: tuple) -> bool:
 def refresh(rows: list[dict], sessions: Path, seconds: float = 0.8) -> int:
     """Bring the database up to date, for at most about `seconds`. Returns how many chats and files are still to be
     read; those go on in the background."""
-    end = time.monotonic() + (min(seconds, 0.15) if _BUSY.is_set() and _GO.is_set() else seconds)
     with database() as db:
+        if _BUSY.is_set() and _GO.is_set() and db.execute("SELECT count(*) FROM docs").fetchone()[0] > 100:
+            seconds *= 0.2                                              # the background is at it, and there is enough to show
         todo, gone = _todo(db, rows, sessions)
         if gone:
             with _LOCK:
@@ -314,9 +315,9 @@ def refresh(rows: list[dict], sessions: Path, seconds: float = 0.8) -> int:
                     for (doc,) in db.execute("SELECT id FROM docs WHERE key=?", (k,)).fetchall():
                         _drop(db, doc)
                 db.execute("COMMIT")
-        left = _work(db, todo, sessions, end)
+        left = _work(db, todo, sessions, time.monotonic() + seconds)
     if left:
-        later(0.5)
+        later(0.5, rows)
     return len(left)
 
 
@@ -347,9 +348,9 @@ def listing() -> list[dict]:
     return [r for r in A.listing() if not A.read_meta(r["id"]).get("incognito")]
 
 
-def later(wait: float = 0.0) -> None:
+def later(wait: float = 0.0, rows: list[dict] | None = None) -> None:
     """Read what is left, one chat or file at a time with a rest after each, so the app stays quick meanwhile. One
-    thread at most; a search does not wait for the one that starts late."""
+    thread at most; a search does not wait for the one that starts late. `rows`: the chat list, when the caller has it."""
     if _BUSY.is_set():
         if wait < 2:
             _GO.set()
@@ -357,10 +358,10 @@ def later(wait: float = 0.0) -> None:
     _BUSY.set()
     _GO.clear()
     from meshpool_harness.ui import agent_api as A
-    threading.Thread(target=_loop, args=(wait, A.SESSIONS), daemon=True, name="meshpool-search-index").start()
+    threading.Thread(target=_loop, args=(wait, A.SESSIONS, rows), daemon=True, name="meshpool-search-index").start()
 
 
-def _loop(wait: float, sessions: Path) -> None:
+def _loop(wait: float, sessions: Path, rows: list[dict] | None) -> None:
     try:
         _GO.wait(wait)
         _GO.set()                                                       # at work: a search leaves the reading to it
@@ -370,7 +371,7 @@ def _loop(wait: float, sessions: Path) -> None:
             if A.SESSIONS != sessions:                                  # another data folder meanwhile (tests)
                 return
             with database() as db:
-                todo, _ = _todo(db, listing(), sessions)
+                todo, _ = _todo(db, listing() if rows is None else rows, sessions)
                 while todo and A.SESSIONS == sessions:
                     job = todo.pop(0)
                     t0 = time.monotonic()
