@@ -1290,7 +1290,7 @@ def _wants_grammar(c: dict, kind: str, nser: int) -> bool:
         return True
     if style_of(c) == "focus" and kind in ("column", "bar", "line"):
         return True
-    if kind == "bar" and isinstance(c.get("delta"), dict):
+    if kind == "bar" and isinstance(c.get("delta"), dict) and not R._stands_up(kind, c.get("categories") or []):
         return True                                        # the plain bars have no difference arrow of their own
     return nser > 1 and kind in ("column", "bar", "line") and any(c.get(k) not in (None, False)
                                                                      for k in ("cagr", "delta", "target"))
