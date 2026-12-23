@@ -275,7 +275,7 @@ def test_the_risk_grids_ends_stand_clear_of_the_arrow_heads(tmp_path):
     R.render([_grid("Two risks could move the result this year", part)], str(tmp_path / "m.pptx"), fix_labels=False)
     by = {sh.name: sh for sh in Presentation(str(tmp_path / "m.pptx")).slides[0].shapes}
     heads = [sh for k, sh in by.items() if k.startswith("ov_Head_ov_M3")]
-    ends = [sh for k, sh in by.items() if k.startswith(("ov_M3XHigh", "ov_M3YEnd"))]
+    ends = [sh for k, sh in by.items() if k.startswith(("ov_M3XHigh", "ov_M3YHigh", "ov_M3YLow"))]
     assert len(heads) == 2 and len(ends) == 3
     for h in heads:
         for e in ends:

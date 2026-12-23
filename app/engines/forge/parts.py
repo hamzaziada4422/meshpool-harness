@@ -3014,7 +3014,8 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
             if wide_w(_compose_one(parts, lay, look, top, bottom)[0]) < full_w - 0.01:
                 _note(s, f"layout '{lay}' changed: the {parts[wi].get('type')} takes the full width")
             return placed
-    if any(p.get("type") == "image" or _round_part(p) and not _one_line(parts, p) for p in parts) and lay != "halves_v" and LAYOUTS[lay] <= k:   # a photo beside its words is the point of
+    if (any(p.get("type") == "image" or _round_part(p) and not _one_line(parts, p) for p in parts) and lay != "halves_v"
+            and LAYOUTS[lay] <= k and not (s or {}).get("_keep_layout")):      # a photo beside its words is the point of
         got = _compose_one(parts, lay, look, top, bottom)   # the page: a few words never stack it into a strip
         if got[1] <= 0.01:
             return [(j, b, dict(p, _spread=True, _bump=5, _bands=True)) if p.get("type") == "text"

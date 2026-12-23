@@ -147,7 +147,7 @@ class Axes:
         self.two = bool(xa[0]) and 2 * self.lw + R._need_w(xa[0], self.name, True) + 0.2 > iw     # the name under its ends
         self.lw = min(self.lw, iw / 2 - 0.05)
         self.lh = R._need([{"text": max(xa[1:], key=len), "size": self.size, "bold": True}], self.lw) if xa[0] else 0.0
-        self.bot = 0.14 + self.lh + (0.24 if self.two else 0.0) if xa[0] else 0.0
+        self.bot = 0.16 + self.lh + (0.24 if self.two else 0.0) if xa[0] else 0.0
         self.inner = (self.x + self.gw, self.y + self.top, iw, self.h - self.top - self.bot)
 
     def draw(self, sl, i, pre):
@@ -164,7 +164,7 @@ class Axes:
         if self.xa[0]:                                   # clear of the arrow's head, 0.15 in tall
             by = qy + qh + 0.07
             P._arrow(R._rule(sl, qx, by, qw, TC.TEXT_1, 0.75, f"ov_{pre}XAxis{i}"))
-            ty = by + 0.07
+            ty = by + 0.09
             R._write(R._box(sl, qx, ty, self.lw, self.lh, f"ov_{pre}XLow{i}"), [dict(end, text=self.xa[1])])
             R._write(R._box(sl, qx + qw - self.lw, ty, self.lw, self.lh, f"ov_{pre}XHigh{i}"),
                      [dict(end, text=self.xa[2], align=PP_ALIGN.RIGHT)])
