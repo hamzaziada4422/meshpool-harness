@@ -279,13 +279,19 @@ def test_the_card_says_what_the_command_deletes():
     "pushd data >/dev/null; ls; popd >/dev/null; rm notes.md", "(pushd data; ls); rm notes.md", "(cd data; ls); rm notes.md",
     "cd data; cd -; rm notes.md", "cd data && ls && cd .. && rm notes.md", "cd nothere; rm notes.md", "cd nothere 2>/dev/null; rm notes.md",
     "cd nothere && ls; rm notes.md", "cd data | cat; rm notes.md", "pushd data || true; pushd; rm notes.md", "pushd data && rm q.csv",
-    "pushd /tmp; popd; rm -rf data", "cd /tmp/nothere; rm notes.md"])
+    "pushd /tmp; popd; rm -rf data", "cd /tmp/nothere; rm notes.md",
+    # bash has no chdir; a list in the background and each part of a pipe run in a shell of their own
+    "chdir data; rm data/q.csv", "chdir data; rm q.csv", "chdir data; rm -rf data", "chdir data; rm -rf ../Other",
+    "cd data 2>/dev/null & rm -rf data", "cd data 2>/dev/null | rm -rf src", "cd data >/dev/null 2>&1 & rm notes.md",
+    "cd data & rm notes.md", "cd data && ls & rm notes.md", "ls | cd data; rm notes.md", "cd data 2>/dev/null |& cat; rm notes.md"])
 @pytest.mark.parametrize("mode", ["ask", "edits", "auto"])
 def test_a_delete_is_looked_up_from_every_folder_the_line_may_be_in(cmd, mode, folder, monkeypatch):
     """`popd` was not followed, so notes.md was looked for in data, was "not there", and went without a question."""
     monkeypatch.setattr(PR, "_temp_roots", lambda: [PR.Path("/tmp/nothere-at-all")])    # pytest's folder is a temp folder
     (folder.parent / "Other").mkdir()
     (folder.parent / "Other" / "x.md").write_text("x")
+    (folder / "src").mkdir()
+    (folder / "src" / "a.py").write_text("x")
     assert asks(folder, cmd, mode)
 
 
@@ -294,6 +300,7 @@ def test_a_plain_cd_is_still_one_folder(folder):
     where = lambda c: [str(p.relative_to(root)) for p in PR._rm_targets(c, root)]                  # noqa: E731
     assert where("cd data && rm q.csv") == ["data/q.csv"] and where("cd data; rm q.csv") == ["data/q.csv"]
     assert where("mkdir -p out && cd out; rm x") == ["out/x"] and where("cd out || exit 1; rm x") == ["out/x"]
+    assert where("cd data 2>/dev/null && rm x") == ["data/x"] and where("cd data && ls | cat; rm x") == ["data/x"]
     assert where("cd out && rm x") == ["out/x"] and sorted(where("cd out; rm x")) == ["out/x", "x"]
     assert sorted(where("pushd data; popd; rm x")) == ["data/x", "x"]
     assert PR._rm_targets("".join(f"pushd d{i}; " for i in range(60)) + "rm x", root) is None

@@ -98,6 +98,7 @@ class _Folders:
 
     def __init__(self, start: Path):
         self.now, self.seen, self._stay, self._made, self._or = [start], [start], [], set(), False
+        self._list, self._pipe, self._piped = [start], [start], False       # where this list, and this pipe, began
 
     @property
     def lost(self) -> bool:
@@ -110,9 +111,21 @@ class _Folders:
         """What stands between two steps: ; && || | & a new line, brackets."""
         if ")" in sep:
             self.now = list(self.seen)
+        if set(sep) & set("<>"):
+            return                                                  # a redirect: the command goes on after its file
+        pipe, alone = sep.strip("()") in ("|", "|&"), re.search(r"(?<!&)&(?!&)", sep) is not None
+        if pipe or self._piped:                                     # each part of a pipe has a shell of its own, and so
+            self.now = list(dict.fromkeys(self.now + self._pipe))   # has a list in the background: the line itself stays
+        if alone and not pipe:
+            self.now = list(dict.fromkeys(self.now + self._list))
         self._or = sep == "||"
         if sep != "&&" and not self._or and set(sep) & set(";|&\n") and not set(sep) & set("<>"):
             self.now, self._stay = list(dict.fromkeys(self.now + self._stay)), []
+        self._piped = pipe
+        if not pipe:
+            self._pipe = list(self.now)
+            if sep not in ("&&", "||"):
+                self._list = list(self.now)
 
     def step(self, words: list, sep: str) -> bool:
         """One command, and the separator after it. True when it changes the folder."""
@@ -131,8 +144,8 @@ class _Folders:
         self._add(dirs)
         if words[0] in ("pushd", "popd") or not dirs or not args:
             self.now = list(self.seen)
-        elif set(sep) in ({"|"}, {"&"}) and sep not in ("||", "&&"):
-            self.now = list(dict.fromkeys(self.now + dirs))         # in a pipe or in the background: the line itself stays
+        elif words[0] == "chdir":
+            self.now = list(dict.fromkeys(self.now + dirs))         # zsh knows it, bash does not and stays
         else:
             if not all(os.path.isdir(d) or d in self._made for d in dirs):
                 self._stay = list(self.now)

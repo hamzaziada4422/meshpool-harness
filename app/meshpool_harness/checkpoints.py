@@ -1391,6 +1391,10 @@ class Checkpoints:
             for x in sorted((x for x in idx.get("unfinished") or [] if x["n"] >= turn), key=lambda x: x["n"]):
                 newer = {c["path"] for y in later if y["n"] > x["n"] for c in y.get("changed") or []}
                 for p in x["post"]:
+                    after = next((y for y in later if y["n"] > x["n"] and any(c["path"] == p for c in y.get("changed") or [])),
+                                 None)
+                    if after is not None and not _same(self._pre_post(after)[0].get(p), x["post"][p]):
+                        continue                                # edited by the person since: that text is what goes back
                     if p not in newer:
                         agent_left[p] = x["post"][p]
                     if p not in {c["path"] for y in later if y["n"] < x["n"] for c in y.get("changed") or []}:

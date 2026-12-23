@@ -317,3 +317,34 @@ def test_a_new_message_makes_the_next_undo_say_it_again(tmp_path, monkeypatch):
     cp.end_turn()
     with pytest.raises(ValueError, match="Not undone: Budget.xlsx"):
         cp.revert_to_before(2)
+
+
+def _undo_twice_without_budget(cp, monkeypatch):
+    on = _refuse(monkeypatch, "Budget.xlsx")
+    with pytest.raises(ValueError):
+        cp.revert_to_before(2)
+    assert cp.revert_to_before(2)["kept"] == ["Budget.xlsx"]
+    on[0] = False
+
+
+def _agent_changes_budget(root, cp):
+    cp.begin_turn("3")
+    (root / "Budget.xlsx").write_text("turn three")
+    cp.end_turn()
+
+
+def test_undo_gives_back_the_persons_own_edit_made_after_an_undo_that_went_on_without_the_file(tmp_path, monkeypatch):
+    root, cp = _two_turns(tmp_path)
+    _undo_twice_without_budget(cp, monkeypatch)
+    (root / "Budget.xlsx").write_text("mine")
+    _agent_changes_budget(root, cp)
+    cp.revert_to_before(1)
+    assert (root / "Budget.xlsx").read_text() == "mine" and (root / "notes.md").read_text() == "orig"
+
+
+def test_with_no_edit_in_between_the_same_undo_goes_back_to_the_start(tmp_path, monkeypatch):
+    root, cp = _two_turns(tmp_path)
+    _undo_twice_without_budget(cp, monkeypatch)
+    _agent_changes_budget(root, cp)
+    cp.revert_to_before(1)
+    assert (root / "Budget.xlsx").read_text() == "orig" == (root / "notes.md").read_text()
