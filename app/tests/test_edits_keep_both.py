@@ -162,3 +162,13 @@ def test_a_file_of_the_chat_stays_too_when_the_message_may_ask_for_it(proj, aske
     mine.note(proj / "Memo.docx", "chat1")
     assert mine.goes_in_place(proj / "Memo.docx", None, "Change the sign-off to Omar", "chat1")
     assert not mine.goes_in_place(proj / "Memo.docx", None, asked, "chat1")
+
+
+def test_an_item_added_by_writing_the_page_again_leaves_the_others(proj, chat):  # noqa: F811
+    """A Work chat writes a text file with apply_patch: "existing items" in it was written as it stood, the items were gone."""
+    page = "<ul>\n  <li>Tea 20</li>\n  <li>Coffee 30</li>\n  <li>Water 10</li>\n</ul>\n"
+    (proj / "menu.html").write_text(page)
+    _said, tools = chat.turn("Add milk for 10 to the menu page", [("apply_patch", {"input": (
+        "*** Begin Patch\n*** Add File: menu.html\n+<ul>\n+  <!-- ... existing items ... -->\n+  <li>Milk 10</li>\n+</ul>\n*** End Patch")})],
+        "I added milk to the menu.")
+    assert (proj / "menu.html").read_text() == page.replace("</ul>", "  <li>Milk 10</li>\n</ul>"), tools

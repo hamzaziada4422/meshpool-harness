@@ -2994,6 +2994,12 @@ class Workspace:
             if h.kind == "add":
                 key, f = get(h.path)
                 f[2] = h.contents
+                if f[1] is not None:                  # a whole file written over: "... existing items ..." is the file's own lines
+                    from . import leftout
+                    text, filled = leftout.fill(h.contents, f[1].replace("\r\n", "\n"), os.path.basename(h.path))
+                    if filled:
+                        f[2] = text.replace("\n", "\r\n") if "\r\n" in f[1] else text
+                        notes.append(h.path + filled)
                 added.append(h.path)
             elif h.kind == "delete":
                 key, f = get(h.path)

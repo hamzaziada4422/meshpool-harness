@@ -146,3 +146,22 @@ def test_what_is_no_total_of_the_list_is_left_alone(book):
     assert [r[1] for r in got[1:]] == [1, 2, "=B2+B3", 5, 6, 3, "=B5+B6+B7", "=B4+B8"] and got[2][2] == "=SUM(B$2:B3)", (msg, got)
     msg, got, _ = book([HEAD, *AB, ["Total", "=B2+B3"]], {"op": "add_row", "values": ["c", "to be agreed"]})
     assert got[4][1] == "=B2+B3" and "NOT counted" not in msg                     # words added with "+" would show #VALUE!
+
+
+# ---- the tool a Work chat has for text files ------------------------------------------------------------------------
+@pytest.mark.parametrize("eol", ["\n", "\r\n"], ids=["lf", "crlf"])
+@pytest.mark.parametrize("first", ["", "*** Delete File: menu.html\n"], ids=["over", "deleted-first"])
+def test_a_patch_that_writes_the_whole_file_again_leaves_every_item(tmp_path, first, eol):
+    old, new = page("html-list", NAMES), page("html-list", [], [("Milk", 13)])
+    (tmp_path / "menu.html").write_bytes(old.replace("\n", eol).encode())
+    ws = Workspace(str(tmp_path), str(tmp_path / "out"))
+    said = ws.apply_patch("*** Begin Patch\n" + first + "*** Add File: menu.html\n"
+                          + "".join(f"+{x}\n" for x in new.rstrip("\n").split("\n")) + "*** End Patch")
+    want = page("html-list", NAMES, [("Milk", 13)]).rstrip("\n") + "\n"
+    assert (tmp_path / "menu.html").read_bytes().decode() == want.replace("\n", eol) and "kept as it was" in said, said
+
+
+def test_a_new_file_in_a_patch_is_written_as_given(tmp_path):
+    ws = Workspace(str(tmp_path), str(tmp_path / "out"))
+    ws.apply_patch("*** Begin Patch\n*** Add File: a.py\n+x = 1\n+# ... existing code ...\n*** End Patch")
+    assert (tmp_path / "a.py").read_text() == "x = 1\n# ... existing code ...\n"
