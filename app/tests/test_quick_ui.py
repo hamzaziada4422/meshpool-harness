@@ -1,0 +1,318 @@
+"""The quick window's page (swarm item G3). What is outside the page, and the whole contract: test_quick_window.py.
+
+The design these tests hold to. The window shows the app's own page at /#quick; ui/quick.js and a few lines of CSS make it
+small, and app.js only learns not to open the last chat:
+
+- html[data-quick] is set before the first paint. #qbar carries #qNew, #qOpen ("Open in meshpool", once there is a chat) and
+  #qClose. No sidebar, top bar, side panel or home cards. The cursor is in #input. #cbar is the ordinary one, so the
+  microphone of G2 comes with it; nothing is built for it here.
+- It starts with an empty chat and never writes mp_last_chat, so the main window keeps its own place.
+- #qPic and #qSel add a screenshot and the selected text. Nothing is taken before the click. What was taken is a chip in
+  #attachRow, to look at or throw away; nothing is sent. A missing permission is one sentence and [data-qneed], which opens
+  the right settings page through the existing POST /api/permissions {id}.
+- Esc closes what is open in the page, else hides the window. It never stops the work and never clears the box.
+- #qOpen hands over through localStorage mp_quick_open {id, text, at}: the main page reads it on "storage" and on focus,
+  opens the same chat with the words not yet sent, and forgets it. The small window starts a new chat.
+- Settings > Appearance > Keyboard shortcuts has #qkRow: #qkKeys (press it, then the new keys), #qkOn. The sheet of Ctrl+/ names the
+  key. [data-card=quick] on the home page explains it once, with Change and a cross.
+
+/api/quick is a fake here, one per page: this computer has no shortcut to give."""
+from __future__ import annotations
+
+import base64
+import io
+import json
+import socket
+
+import pytest
+
+from f1_support import App, new_page, sync_api
+
+SEL = "Revenue grew 12% in the third quarter."
+
+
+def _png() -> str:
+    from PIL import Image
+    f = io.BytesIO()
+    Image.new("RGB", (320, 200), "#3377cc").save(f, "PNG")
+    return base64.b64encode(f.getvalue()).decode()
+
+
+def _port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture(scope="module")
+def app(tmp_path_factory):
+    a = App(tmp_path_factory.mktemp("quick"), _port(), _port())
+    yield a
+    a.stop()
+
+
+@pytest.fixture(scope="module")
+def browser(app):
+    with sync_api.sync_playwright() as pw:
+        b, first = new_page(pw, app)
+        first.close()
+        yield b
+        b.close()
+
+
+@pytest.fixture
+def ctx(app, browser):
+    """Pages of one app: they share localStorage, as its two windows do."""
+    c = browser.new_context()
+    c.add_init_script("try { localStorage.setItem('mp_onbDone', '1'); } catch (e) {}")
+    c.asked, c.perms = [], []
+    c.state = {"can": True, "reason": "", "on": True, "keys": "Ctrl+Alt+M", "taken": False, "told": True}
+    c.answers = {"picture": {"name": "Screenshot.png", "mime": "image/png", "data": _png()}, "selection": {"text": SEL}}
+
+    def quick(route):
+        if route.request.method == "GET":
+            return route.fulfill(json=c.state)
+        body = route.request.post_data_json
+        c.asked.append(body)
+        act = body["action"]
+        if act == "set" and body["keys"] == "Ctrl+Alt+K":
+            return route.fulfill(json={**c.state, "error": "taken"})
+        if act == "set":
+            c.state["keys"] = body["keys"]
+        if act == "turn":
+            c.state["on"] = body["on"]
+        if act == "told":
+            c.state["told"] = True
+        return route.fulfill(json=c.answers.get(act) or (dict(c.state) if act in ("set", "turn") else {"ok": True}))
+    c.route("**/api/quick", quick)
+
+    def perms(route):
+        c.perms.append(route.request.post_data_json)
+        return route.fulfill(json={"platform": "darwin", "rows": [], "note": "", "asking": False})
+    c.route("**/api/permissions", perms)
+    yield c
+    c.close()
+
+
+def _page(c, app, where, w, h):
+    pg = c.new_page()
+    pg.set_viewport_size({"width": w, "height": h})
+    pg.errors, pg.stops = [], []
+    pg.on("pageerror", lambda e: pg.errors.append(str(e)))
+    pg.on("request", lambda r: pg.stops.append(r.url) if r.url.endswith("/stop") else None)
+    pg.goto(app.base + "/" + where)
+    pg.wait_for_function("() => S.booted", timeout=40000)
+    return pg
+
+
+def _main(c, app):
+    return _page(c, app, "", 1280, 800)
+
+
+def _quick(c, app, w=620, h=460):
+    pg = _page(c, app, "#quick", w, h)
+    if pg.evaluate("() => document.documentElement.dataset.quick === undefined"):
+        pytest.fail("/#quick opens the whole app, there is no quick window")
+    return pg
+
+
+def _did(c):
+    return [b["action"] for b in c.asked]
+
+
+def _ask(pg, text):
+    pg.fill("#input", text)
+    pg.keyboard.press("Enter")
+    pg.wait_for_selector("[data-ra=copy]", state="attached", timeout=60000)
+    pg.wait_for_function("() => !cfg().busy", timeout=30000)
+
+
+def _says(pg, key):
+    said = pg.evaluate("k => T(k)", key)
+    assert said != key, f"no words for {key}"
+    pg.wait_for_function("s => document.body.innerText.includes(s)", arg=said.split("{")[0].strip(), timeout=8000)
+
+
+FITS = """() => { const seen = e => e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+  const out = []; for (const e of document.querySelectorAll('#qbar button, #qPic, #qSel, #input, #sendBtn')) { if (!seen(e)) continue;
+    const r = e.getBoundingClientRect(); if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) out.push(e.id); }
+  return {out, wide: document.documentElement.scrollWidth - innerWidth, side: !!seen($('#side')), top: !!seen($('#topbar')), cards: !!seen($('.setupcard'))}; }"""
+
+
+@pytest.mark.parametrize("size", [(620, 460), (420, 320)])
+@pytest.mark.parametrize("lang,theme", [("en", "light"), ("ar", "dark")])
+def test_it_is_small_whole_and_ready_to_type(ctx, app, size, lang, theme):
+    app.api("/api/settings", {"values": {"MH_UI_LANG": lang}})
+    try:
+        ctx.add_init_script(f"localStorage.setItem('mp_theme', JSON.stringify('{theme}'))")
+        pg = _quick(ctx, app, *size)
+        assert pg.evaluate(FITS) == {"out": [], "wide": 0, "side": False, "top": False, "cards": False}
+        assert pg.evaluate("() => document.activeElement.id") == "input"
+        assert pg.evaluate("() => document.documentElement.dir") == ("rtl" if lang == "ar" else "ltr")
+        for b in ("#qPic", "#qSel", "#qClose", "#qNew"):
+            assert pg.locator(b).is_visible() and (pg.get_attribute(b, "aria-label") or pg.inner_text(b)).strip()
+        assert not pg.errors and _did(ctx) == [], "nothing is taken or asked by opening it"
+    finally:
+        app.api("/api/settings", {"values": {"MH_UI_LANG": "en"}})
+
+
+def test_the_answer_arrives_there_and_the_main_window_keeps_its_place(ctx, app):
+    main = _main(ctx, app)
+    _ask(main, "Say hello from the main window")
+    was = main.evaluate("() => S.cur.id")
+    pg = _quick(ctx, app)
+    assert pg.evaluate("() => S.cur") is None, "it starts with an empty chat, not the last one"
+    _ask(pg, "Say hello from the small one")
+    assert pg.evaluate("() => S.cur.id") != was
+    assert main.evaluate("() => [S.cur.id, store('last_chat')]") == [was, was]
+
+
+def test_open_in_meshpool_moves_the_same_chat_with_what_was_typed(ctx, app):
+    main = _main(ctx, app)
+    pg = _quick(ctx, app)
+    assert not pg.locator("#qOpen").is_visible(), "there is no chat to open yet"
+    _ask(pg, "Say hello")
+    chat = pg.evaluate("() => S.cur.id")
+    pg.fill("#input", "and then")
+    pg.click("#qOpen")
+    main.wait_for_function("id => S.cur?.id === id && $('#input').value === 'and then'", arg=chat, timeout=8000)
+    assert _did(ctx) == ["open"] and pg.evaluate("() => S.cur === null && $('#input').value === ''")
+    assert main.evaluate("() => localStorage.getItem('mp_quick_open')") is None
+
+
+def test_esc_hides_it_keeps_the_words_and_leaves_the_work_alone(ctx, app):
+    pg = _quick(ctx, app)
+    pg.fill("#input", "half a thought")
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(300)
+    assert _did(ctx) == ["hide"] and pg.input_value("#input") == "half a thought"
+    pg.reload()
+    pg.wait_for_function("() => S.booted", timeout=40000)
+    assert pg.input_value("#input") == "half a thought", "gone after the page was loaded again"
+    pg.fill("#input", "Slow research job")
+    pg.keyboard.press("Enter")
+    pg.wait_for_function("() => cfg().busy", timeout=20000)
+    ctx.asked.clear()
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(500)
+    assert _did(ctx) == ["hide"] and pg.stops == [], "Esc stopped the work"
+
+
+def test_esc_closes_an_open_menu_first(ctx, app):
+    pg = _quick(ctx, app)
+    pg.click("#attBtn")
+    pg.wait_for_selector("#pop")
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(400)
+    assert not pg.query_selector("#pop") and _did(ctx) == []
+
+
+def test_a_screenshot_is_shown_before_it_is_sent(ctx, app):
+    pg = _quick(ctx, app)
+    pg.fill("#input", "what is this?")
+    pg.click("#qPic")
+    pg.wait_for_selector("#attachRow .att-chip img", timeout=8000)
+    assert pg.evaluate("() => $('#attachRow img').getBoundingClientRect().width") >= 96, "too small to see what is on it"
+    assert pg.evaluate("() => S.cur") is None and pg.input_value("#input") == "what is this?"
+    pg.click("#attachRow .att-chip button")
+    assert pg.locator("#attachRow .att-chip").count() == 0
+
+
+def test_the_selected_text_is_shown_before_it_is_sent(ctx, app):
+    pg = _quick(ctx, app)
+    pg.click("#qSel")
+    pg.wait_for_selector("#attachRow [data-paste]", timeout=8000)
+    assert SEL[:20] in pg.inner_text("#attachRow") and pg.evaluate("() => S.cur") is None
+
+
+@pytest.mark.parametrize("btn,act,need", [("#qPic", "picture", "screen"), ("#qSel", "selection", "accessibility")])
+def test_a_missing_permission_is_one_sentence_and_the_way_there(ctx, app, btn, act, need):
+    ctx.answers[act] = {"need": need}
+    pg = _quick(ctx, app)
+    pg.click(btn)
+    _says(pg, "quick.need_" + need)
+    pg.click("[data-qneed]")
+    pg.wait_for_timeout(300)
+    assert ctx.perms[-1] == {"id": need} and pg.locator("#attachRow .att-chip").count() == 0
+
+
+@pytest.mark.parametrize("btn,act,answer,key", [("#qPic", "picture", {"error": "failed"}, "quick.failed"),
+                                                ("#qSel", "selection", {"text": ""}, "quick.nothing_selected"),
+                                                ("#qPic", "picture", {"cancelled": True}, "")])
+def test_nothing_to_add_is_said_and_a_cancel_is_quiet(ctx, app, btn, act, answer, key):
+    ctx.answers[act] = answer
+    pg = _quick(ctx, app)
+    pg.click(btn)
+    if key:
+        _says(pg, key)
+    else:
+        pg.wait_for_timeout(400)
+        assert not pg.query_selector(".toast")
+    assert pg.locator("#attachRow .att-chip").count() == 0 and pg.is_enabled(btn)
+
+
+@pytest.mark.parametrize("where", ["#quick", ""])
+def test_text_dropped_on_the_box_goes_into_it(ctx, app, where):
+    """Found on the way, in the main window too: the box takes the drop and looks only at its files, so words dragged from
+    another app are gone (app.js, the drop listener of #composer)."""
+    pg = _quick(ctx, app) if where else _main(ctx, app)
+    took = pg.evaluate("""s => { const d = new DataTransfer(); d.setData('text/plain', s);
+        const e = new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: d}); $('#input').dispatchEvent(e);
+        return {taken: e.defaultPrevented, box: $('#input').value}; }""", SEL)
+    assert SEL in took["box"] or not took["taken"], "the drop was taken and the words thrown away"
+
+
+def test_the_key_is_changed_and_switched_off_with_the_other_shortcuts(ctx, app):
+    pg = _main(ctx, app)
+    pg.evaluate("() => openSettings('appearance')")
+    if not pg.locator("#qkRow").count():
+        pg.wait_for_timeout(800)
+    assert pg.locator("#qkRow").count() == 1, "Keyboard shortcuts says nothing of the quick window"
+    assert "M" in pg.inner_text("#qkKeys")
+    pg.click("#qkKeys")
+    pg.keyboard.press("Control+Alt+k")
+    _says(pg, "quick.taken")
+    assert "M" in pg.inner_text("#qkKeys"), "the old key is still the one that works"
+    pg.click("#qkKeys")
+    pg.keyboard.press("Control+Alt+j")
+    pg.wait_for_function("() => $('#qkKeys').innerText.includes('J')", timeout=5000)
+    pg.click("#qkKeys")
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(300)
+    assert pg.locator("#qkRow").count() == 1 and "J" in pg.inner_text("#qkKeys"), "Esc ends the choosing, not Settings"
+    pg.click("#qkOn")
+    pg.wait_for_timeout(300)
+    assert [b for b in ctx.asked if b["action"] != "told"] == [{"action": "set", "keys": "Ctrl+Alt+K"}, {"action": "set", "keys": "Ctrl+Alt+J"}, {"action": "turn", "on": False}]
+
+
+def test_the_sheet_of_shortcuts_names_it(ctx, app):
+    pg = _main(ctx, app)
+    pg.evaluate("() => showKeys()")
+    _says(pg, "quick.row")
+
+
+def test_a_new_user_is_told_once(ctx, app):
+    ctx.state["told"] = False
+    pg = _main(ctx, app)
+    pg.evaluate("() => newThread()")
+    card = pg.locator("[data-card=quick]")
+    try:
+        card.wait_for(timeout=6000)
+    except sync_api.TimeoutError:
+        pytest.fail("the home page says nothing of the quick window")
+    assert "M" in card.inner_text()
+    card.locator("[data-x]").click()
+    pg.evaluate("() => newThread()")
+    pg.wait_for_timeout(600)
+    assert _did(ctx) == ["told"] and card.count() == 0
+
+
+def test_where_it_cannot_be_the_settings_say_why_and_home_is_quiet(ctx, app):
+    ctx.state.update(can=False, reason="linux", on=False, told=False)
+    pg = _main(ctx, app)
+    pg.evaluate("() => newThread()")
+    pg.wait_for_timeout(600)
+    assert pg.locator("[data-card=quick]").count() == 0
+    pg.evaluate("() => openSettings('appearance')")
+    _says(pg, "quick.not_linux")
+    assert pg.locator("#qkKeys, #qkOn").count() == 0
