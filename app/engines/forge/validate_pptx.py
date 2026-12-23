@@ -89,7 +89,68 @@ _AUX = {"is", "are", "was", "were", "be", "been", "has", "have", "had", "will", 
         "must", "may", "might", "does", "do", "did"}
 
 
+# Everyday verbs: the lists above are business ones, so "Nine of 14 incidents happened in the first month" was sent back as a
+# topic label. _EVERYDAY counts as written and with -s; _BY_FORM (as often a noun or an adjective in a label: "leave policy",
+# "wait times") only with -s; an -ed form only where it stands as a verb ("crossed the sea", never "fixed costs").
+_EVERYDAY = set("""happen occur bounce absorb breathe eat swim fly climb arrive depart hear speak tell say explain describe learn teach
+remember forget know believe understand wonder imagine enjoy laugh cry smile sing marry adopt celebrate thank invite gather
+join belong bring throw grab pour melt freeze boil evaporate condense dissolve bend grow glow reflect refract rotate attract repel
+collide erupt bake fix mend draw wear protect defend escape hide seek discover invent explore migrate evolve inherit
+infect heal prevent warn injure hurt kill die survive convert contain include connect follow begin finish continue hurry
+enter appear disappear vanish exist seem become let make allow want prefer try practise ask solve prove compare write send
+receive borrow lend save choose elect govern invade conquer surrender unite divide destroy propose""".split())
+_BY_FORM = set("""separate sleep wake walk travel visit listen wait push pull catch touch reach cross pass spill spin orbit pay love help live
+leave return cause need share store lead drink feed trap mix wash clean cook paint dress flood cure dance spread stretch rescue repair
+play work open close start end talk trade build attack vote release split call name plant carry use drop lift look watch turn
+measure count check answer read hope like welcome waste retire study""".split())
+_NOUN_S = {"needs", "causes", "stores", "answers", "checks", "visits", "travels", "returns", "releases", "measures", "attacks", "trades",
+           "votes", "shares", "cures", "repairs", "lives", "works", "calls", "names", "plants", "uses", "drops", "lifts", "looks", "turns",
+           "counts", "ends", "starts", "plays", "talks", "leaves", "leads", "drinks", "feeds", "traps", "dresses", "floods", "dances", "splits",
+           "hopes", "likes", "pays", "catches", "crosses", "passes", "spills", "builds", "studies", "watches", "reads", "waits", "walks"}
+_PAST = set("""sat sang swam flew spoke told said taught thought knew understood forgot heard slept woke ate drank wore wrote threw caught
+fought sought hid froze broke chose rode shone died fed sent lent dug hung tore swore wept shook stole struck stung strung
+swept married""".split())
+_ED = re.compile(r"(?i)(?<=\s)([a-z]{2,}ed)(?=\s+(?:the|a|an|in|on|at|to|from|by|with|our|their|his|her|its|my|your|into|over|when|after|before|"
+                 r"for|because|as|since|and|but|off|out|up|down|through|across|around|together|away|back|every|each|all|no|more|less|"
+                 r"\d[\d,.]*)\b|\s*[.,;:]?\s*$)")
+_SUBJECTED = re.compile(r"(?i)^(?:[\w'\u2019-]+\s+){1,6}?(?:separate|need|help|love|share|store|lead|drink|sleep|live|cause|return|feed|trap|leave|"
+                        r"play|work|open|use|carry|call|build|cross|wait|walk|look|mix|wash|count|release|split|pull|push|catch|touch|reach|"
+                        r"visit|clean|measure|needs|causes|leaves|leads|uses|works|carries|calls|builds|crosses|releases|splits|shares|stores|returns|"
+                        r"feeds|traps|counts|looks|turns|starts|ends)\s+(?:the|a|an|our|their|his|her|its|us|them|him|you|people|every|each|all|no|"
+                        r"more|less|back|together|away)\b")
+# words of other languages that settle it: no English verb list can judge "El mercado crece rapido"
+_FOREIGN = {"el", "los", "las", "una", "que", "para", "por", "der", "das", "und", "ist", "les", "des", "est", "une", "dans", "della", "il", "het",
+            "een", "og", "och", "ile", "dan", "yang"}
+
+
+def names_a_topic(title) -> bool:
+    """The title is a label ("Regional overview"), not a sentence. Only where it can be told: a title in Arabic, Chinese or
+    another language than the verb lists' is taken as written."""
+    t = str(title or "").strip()
+    words = re.findall(r"[^\W\d_]+", t)
+    latin = [w for w in words if re.fullmatch(r"[A-Za-z]+", w)]
+    if not words or len(latin) < len(words) or _FOREIGN & {w.lower() for w in words}:   # a letter outside plain English: not this list's to judge
+        return False
+    return not _has_verb(t)
+
+
+def _everyday(w: str) -> bool:
+    """An everyday verb as written or with -s ("needs" and the other plural nouns are left to _SUBJECTED)."""
+    if w in _EVERYDAY or w in _PAST:
+        return True
+    return w not in _NOUN_S and any(w.endswith(suf) and (w[: -len(suf)] + end in _EVERYDAY or w[: -len(suf)] + end in _BY_FORM)
+                                    for suf, end in (("s", ""), ("es", ""), ("ies", "y")))
+
+
 def _has_verb(title: str) -> bool:
+    if any(_everyday(w) for w in re.findall(r"[a-z]+(?:'[a-z]+)?", title.lower())):
+        return True
+    for m in _ED.finditer(title):
+        w = m.group(1).lower()
+        if any(w[:-n] + e in _EVERYDAY or w[:-n] + e in _BY_FORM for n, e in ((2, ""), (1, ""), (3, "y"), (3, ""))):
+            return True
+    if _SUBJECTED.search(title):                           # "Three rules separate people from forklifts"
+        return True
     for w in re.findall(r"[A-Za-z']+", title.lower()):
         if w in _AUX or w in _VERBS:
             return True
@@ -1279,7 +1340,7 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                 if s["title_words"] > T["max_words"]:
                     failures.append(F("P11", "title_words", f"Slide {n}: title has {s['title_words']} words; cut to "
                                       f"{T['max_words']}.", slide=n, measured=s["title_words"], limit=T["max_words"]))
-                if T["require_verb"] and not _has_verb(t):
+                if T["require_verb"] and names_a_topic(t):
                     failures.append(F("P11", "title_no_verb", f"Slide {n}: title \"{t[:80]}\" is a topic label. "
                                       "Rewrite it as a sentence that states the takeaway, with a verb.", slide=n))
                 if tsh and (tsh.get("overflow") or {}).get("lines", 0) > T["max_lines"] and not _statement_slide(s):
@@ -1313,7 +1374,7 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
             failures.append(F("P13", "gap_marker", f"Slide {n}: {gaps} blocked number(s) shown as gap markers; supply "
                               "a sourced value.", slide=n, measured=gaps))
         is_data = bool(s["charts"] or s["tables"] or nums)
-        if P["require_source_line"] and is_data and not is_title_exempt:
+        if P["require_source_line"] and is_data and not is_title_exempt and not (brief or {}).get("no_source_lines"):
             sl = s["source_line"]
             if not sl["present"]:
                 failures.append(F("P13", "no_source_line", f"Slide {n}: data slide without a source line. Add "

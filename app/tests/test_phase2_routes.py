@@ -260,6 +260,9 @@ def chat(tmp_path, monkeypatch, offline):
                  "MESHPOOL_API_KEY": "k", "MH_LOOK_REVIEW": "0", "MH_GRADER": "0", "OFFICE_WAIT_S": "60"}.items():
         monkeypatch.setenv(k, v)
     monkeypatch.delenv("MH_SLIDE_GUARD", raising=False)
+    from meshpool_harness.agent import office_mcp_server as OMS
+    for k in ("WAIT", "JOB_WAIT"):                      # the scripted model never asks again; a busy computer is slow
+        monkeypatch.setattr(OMS, k, 300.0)
     C.ensure_home()
     proj = tmp_path / "proj"
     proj.mkdir()

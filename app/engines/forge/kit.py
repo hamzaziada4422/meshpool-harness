@@ -11,6 +11,10 @@ from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.oxml.ns import qn
 from lxml import etree
+try:
+    from .axis_ids import positive_axis_ids
+except ImportError:          # a deck script imports this file as plain `kit`, with its folder on the path
+    from axis_ids import positive_axis_ids
 SKIPPED: list = []          # errors the kit carried on past, for a person reading a failed run
 import re
 
@@ -142,7 +146,11 @@ def _set_texts(sl, title, subtitle=None):
     return ttl
 
 def finalize(prs):
-    """At save: the kept closing slide, its text replaced, moves to the end of the deck."""
+    """At save: the kept closing slide, its text replaced, moves to the end of the deck. A chart the
+    script drew with python-pptx itself gets the axis ids Office accepts, as the kit's own charts do."""
+    for sl in prs.slides:
+        for sh in sl.shapes:
+            if getattr(sh,"has_chart",False): positive_axis_ids(sh.chart)
     cv=KEPT.get("cover")
     if cv is not None and not KEPT.get("cover_used"):         # nobody drew a cover: the template's own cover must not ship with its words
         try:
@@ -340,7 +348,7 @@ def _chart_impl(sl,x,y,w,h,cats,series,colors=None,fmt='0.0',stacked=False,horiz
     for n,v in series: cd.add_series(n,v)
     if horizontal: ct=XL_CHART_TYPE.BAR_STACKED if stacked else XL_CHART_TYPE.BAR_CLUSTERED
     else: ct=XL_CHART_TYPE.COLUMN_STACKED if stacked else XL_CHART_TYPE.COLUMN_CLUSTERED
-    gf=sl.shapes.add_chart(ct,Inches(x),Inches(y),Inches(w),Inches(h),cd); ch=gf.chart
+    gf=sl.shapes.add_chart(ct,Inches(x),Inches(y),Inches(w),Inches(h),cd); ch=gf.chart; positive_axis_ids(ch)
     ch.font.size=Pt(fsize); ch.font.name=FONT; ch.font.color.rgb=NAVY
     if title:
         ch.has_title=True; ch.chart_title.text_frame.text=title
@@ -429,7 +437,7 @@ def line_chart(sl, x, y, w, h, cats, series, colors=None, fmt='0.0', title=None,
     """Lines with markers; series = [(name, [values])]. Last point of each line is labelled."""
     cd = CategoryChartData(); cd.categories = cats
     for n, v in series: cd.add_series(n, v)
-    gf = sl.shapes.add_chart(XL_CHART_TYPE.LINE_MARKERS, Inches(x), Inches(y), Inches(w), Inches(h), cd); ch = gf.chart
+    gf = sl.shapes.add_chart(XL_CHART_TYPE.LINE_MARKERS, Inches(x), Inches(y), Inches(w), Inches(h), cd); ch = gf.chart; positive_axis_ids(ch)
     ch.font.size = Pt(fsize); ch.font.name = FONT; ch.font.color.rgb = NAVY
     ch.has_title = bool(title)
     if title:
@@ -474,7 +482,7 @@ def waterfall(sl, x, y, w, h, steps, fmt='0.0', fsize=12, up=None, down=None, to
             base.append(lo); pos.append(v if v >= 0 else 0); neg.append(-v if v < 0 else 0); tot.append(0); run += v
     cd = CategoryChartData(); cd.categories = cats
     for n, d in (('base', base), ('Total', tot), ('Increase', pos), ('Decrease', neg)): cd.add_series(n, d)
-    gf = sl.shapes.add_chart(XL_CHART_TYPE.COLUMN_STACKED, Inches(x), Inches(y), Inches(w), Inches(h), cd); ch = gf.chart
+    gf = sl.shapes.add_chart(XL_CHART_TYPE.COLUMN_STACKED, Inches(x), Inches(y), Inches(w), Inches(h), cd); ch = gf.chart; positive_axis_ids(ch)
     ch.font.size = Pt(fsize); ch.font.name = FONT; ch.font.color.rgb = NAVY; ch.has_title = False; ch.has_legend = False
     ch.value_axis.visible = False; ch.value_axis.has_major_gridlines = False; ch.value_axis.minimum_scale = 0
     ch.category_axis.tick_labels.font.size = Pt(fsize - 1); ch.category_axis.format.line.color.rgb = MG
@@ -502,7 +510,7 @@ def football_field(sl, x, y, w, h, rows, mark=None, fmt='$0', fsize=12):
     cats = [r[0] for r in rows][::-1]; lows = [r[1] for r in rows][::-1]; spans = [r[2] - r[1] for r in rows][::-1]
     cd = CategoryChartData(); cd.categories = cats
     cd.add_series('low', lows); cd.add_series('range', spans)
-    gf = sl.shapes.add_chart(XL_CHART_TYPE.BAR_STACKED, Inches(x), Inches(y), Inches(w), Inches(h), cd); ch = gf.chart
+    gf = sl.shapes.add_chart(XL_CHART_TYPE.BAR_STACKED, Inches(x), Inches(y), Inches(w), Inches(h), cd); ch = gf.chart; positive_axis_ids(ch)
     ch.font.size = Pt(fsize); ch.font.name = FONT; ch.font.color.rgb = NAVY; ch.has_legend = False; ch.has_title = False
     lo = min(r[1] for r in rows); hi = max(r[2] for r in rows); pad = (hi - lo) * 0.12
     va = ch.value_axis; va.minimum_scale = max(0, lo - pad); va.maximum_scale = hi + pad

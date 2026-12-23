@@ -247,3 +247,19 @@ _TOTAL = re.compile(r"(?i)^\W*(?:(?:grand|sub|net|overall)[ -]?)?(?:total|sum)s?
 def is_total(label) -> bool:
     """The first cell of a total row: "Total", "Grand total", "الإجمالي", "المجموع"."""
     return bool(_TOTAL.search(str(label or "")))
+
+
+def keep_endings(text: str, was: str) -> str:
+    """`text` (plain \\n) with the ending each line had in `was`, for a file that mixes the two; new lines take the
+    ending of the line before them."""
+    import difflib
+    old = was.split("\n")
+    a = [ln.removesuffix("\r") for ln in old]
+    b = text.replace("\r\n", "\n").split("\n")
+    crlf = [ln.endswith("\r") for ln in old]
+    out = [False] * len(b)
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        for k in range(j2 - j1):
+            i = i1 + k if tag != "insert" and i1 + k < i2 else max(0, min(i2, len(old)) - 1)
+            out[j1 + k] = crlf[i]
+    return "".join(ln + ("" if i == len(b) - 1 else "\r\n" if out[i] else "\n") for i, ln in enumerate(b))

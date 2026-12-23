@@ -261,14 +261,10 @@ def _copy_chart(part, pkg, pin, f: float = 1.0):
     """A chart part and its embedded workbook, copied into pkg under fresh names (so nothing collides)."""
     from lxml import etree
     from pptx.parts.chart import ChartPart
+    from .axis_ids import positive_ids
     root = etree.fromstring(part.blob)
     pin(root)
-    C = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
-    seen: dict[str, str] = {}                                  # negative axis ids (python-pptx) make Office repair
-    for el in root.iter(f"{C}axId", f"{C}crossAx"):
-        v = el.get("val")
-        if v and v.startswith("-"):
-            el.set("val", seen.setdefault(v, str(50000 + 1000 * len(seen) + abs(int(v)) % 1000)))
+    positive_ids(root)                                         # negative axis ids (python-pptx) make Office repair
     if abs(f - 1) > 0.002:                                       # the chart's own text, on a smaller slide
         for node in root.iter():
             if node.tag.rsplit("}", 1)[-1] in ("rPr", "defRPr", "endParaRPr") and "sz" in node.attrib:

@@ -99,7 +99,7 @@ def test_flag_on_work_keeps_its_office_and_web_tools(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_LEAN_WORK", "1")
     a = _work(tmp_path)
     assert _names(a) == CODEX3 + core.LEAN_WORK_TOOLS
-    assert a._tool_names() == CODEX3 + ["office_task", "web_research", "fetch_url"]
+    assert a._tool_names() == CODEX3 + ["office_task", "web_research", "fetch_url", "make_image"]
     a.mcp = _Mcp()
     assert not a.office_on
     names = _names(a)                         # the office server loads when a message asks for a file, as in Code
@@ -218,10 +218,10 @@ def test_office_direct_offers_the_engines_only_for_a_new_deck_report_or_model(tm
     monkeypatch.setenv("MH_OFFICE_DIRECT", "1")
     a = _work(tmp_path)
     a.mcp = _OfficeMcp()
-    assert a._tool_names() == CODEX3 + ["web_research", "fetch_url"]
+    assert a._tool_names() == CODEX3 + ["web_research", "fetch_url", "make_image"]
     edit = _send(a, "Sort score.xlsx descending by midterm1 into sorted_score.xlsx")
     assert a.office_on and not a.office_engines
-    assert edit == CODEX3 + ["web_research", "fetch_url", "mcp__demo__calculate",
+    assert edit == CODEX3 + ["web_research", "fetch_url", "make_image", "mcp__demo__calculate",
                              "mcp__meshpool_office__read_document"]       # office3: the editor duplicated openpyxl
     assert a._engine_only("shell", {"command": "python3 -c 'from openpyxl import Workbook; Workbook()'"}) == ""
     deck = _send(a, "Now make a 6-slide deck for the board from the sorted scores")

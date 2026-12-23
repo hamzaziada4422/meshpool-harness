@@ -4,37 +4,30 @@ name: device-check
 on:
   push:
     branches: [claude/admiring-wozniak-qnod9a]
-    paths: [.github/workflows/device-check.yml, testkit/device_check.py]
+    paths: [.github/workflows/device-check.yml, testkit/device_check.py, testkit/win_diag.py]
 permissions:
   contents: read
   actions: read
 env:
-  WINDOWS_RUN: "51371125608"
-  MAC_RUN: "51371157871"
+  WINDOWS_RUN: "51396089745"
+  MAC_RUN: "51396094372"
   MINUTES: "10"       # 10 for the check that counts
   QUICK: ""           # 1: a probe, for work on the check itself: a few minutes, never red; empty: the check that counts
-  OVERLAY: "1"        # 1: this commit's app code goes into the installed app first; empty: the installer as it is
+  OVERLAY: ""         # 1: this commit's app code goes into the installed app first; empty: the installer as it is
 jobs:
-  leftovers:                     # rehearsal: does what a Git Bash command started end with it? as it was, and as it is
+  why:                           # temporary: what is left running after Stop, with the installed app's own Git
     runs-on: windows-2025
-    continue-on-error: true
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults: {run: {shell: bash}}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.12"}
-      - run: pip install -q -r packaging/requirements-cli.txt pytest
-      - working-directory: app
-        run: |
-          python -c "import sys; sys.path.insert(0, 'tests'); import test_windows_ready as t; open('esc.py', 'w').write(t.ESCAPES); print(t.GIT_BASH)"
-          for i in 1 2 3; do for how in old new; do echo "== $how"; python esc.py . "C:\Program Files\Git\bin\bash.exe" $how; done; done
-      - working-directory: app
-        run: python -m pytest -q -p no:cacheprovider tests/test_windows_ready.py tests/test_stop_and_cancel.py
+      - uses: actions/download-artifact@v4
+        with: {name: windows, path: out, run-id: "${{ env.WINDOWS_RUN }}", github-token: "${{ github.token }}"}
+      - run: MSYS2_ARG_CONV_EXCL="*" out/Meshpool-Setup.exe /S "/D=$(cygpath -w "$PWD/installed")"
+      - run: installed/runtime/python.exe testkit/win_diag.py installed || true
   windows:
-    if: false                    # done in the run before this one
+    if: false                    # when the cause is known
     runs-on: windows-2025
-    continue-on-error: true      # rehearsal: reports, never red
     timeout-minutes: 75
     defaults: {run: {shell: bash}}
     steps:
@@ -57,14 +50,14 @@ jobs:
         if: always()
         with: {name: device-windows, path: "${{ runner.temp }}/shots"}
   mac:
+    if: false                    # when its build is ready
     strategy:
       fail-fast: false
       matrix:
         include:
-          # - {runner: macos-26-intel, artifact: mac-x64-macos-26-intel, dmg: Meshpool-Intel}
+          - {runner: macos-26-intel, artifact: mac-x64-macos-26-intel, dmg: Meshpool-Intel}
           - {runner: macos-26, artifact: mac-arm64-macos-26-intel, dmg: Meshpool}
     runs-on: ${{ matrix.runner }}
-    continue-on-error: true      # rehearsal: reports, never red
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4

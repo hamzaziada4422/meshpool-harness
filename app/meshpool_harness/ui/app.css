@@ -690,8 +690,6 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .cnchips .btn{min-height:0;height:28px;padding:0 12px;border-radius:999px;font-size:var(--fs-s);font-weight:500;line-height:26px}
 .cnchips .btn:not(.primary){background:var(--surface);color:var(--ink-2)}
 .cnchips .btn:not(.primary):hover{background:var(--hover);color:var(--ink)}
-.ownclient{display:flex;flex-direction:column;gap:4px;margin-top:8px}
-.ownclient .keyrow{flex-wrap:wrap}.ownclient .keyrow input{min-width:136px}
 
 /* Import chats and context: one card per way in */
 .ctx-steps{list-style:none;padding:0;margin:16px 0 0;display:flex;flex-direction:column;gap:12px}
@@ -1005,6 +1003,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .klist .ki{color:var(--ink-3);display:inline-grid}
 .klist .kn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .klist .kn small{display:block;color:var(--ink-3);font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis}
+.klist .kn .kwhy{white-space:normal;overflow-wrap:anywhere}
 .mem li{padding:4px 0 4px 12px;position:relative;color:var(--ink-2);line-height:1.45}
 .mem li::before{content:"";position:absolute;left:0;top:10px;width:4px;height:4px;border-radius:50%;background:var(--ink-3)}
 .col.drag{outline:2px dashed var(--pool);outline-offset:-8px;background:var(--pool-soft)}
@@ -1075,7 +1074,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pv-count{font-size:var(--fs-xs);color:var(--ink-3);white-space:nowrap;min-width:48px;text-align:right;padding-right:4px}
 .pv-frame{flex:1;width:100%;border:0;background:#fff;color-scheme:light}
 .pv-md{flex:1;overflow:auto;padding:20px 24px;font-size:var(--fs-m);line-height:1.6;color:var(--ink)}
-.pv-md h3{margin:1.2em 0 .5em}.pv-md table{border-collapse:collapse}.pv-md th,.pv-md td{border:1px solid var(--line);padding:4px 12px}
+.pv-md h3{margin:1.2em 0 .5em}.pv-md table{border-collapse:collapse}.pv-md th,.pv-md td{border:1px solid var(--line);padding:4px 12px;unicode-bidi:plaintext}
 .pv-md pre{background:var(--fill);border-radius:var(--r-m);padding:12px 16px;overflow:auto;font:var(--fs-s)/1.55 var(--mono)}
 .pv-code{flex:1;margin:0;overflow:auto;padding:16px;font:var(--fs-s)/1.55 var(--mono);color:var(--ink);background:var(--bg);white-space:pre;tab-size:2;outline:none}
 .pv-img{flex:1;min-height:0;overflow:auto;padding:16px;display:flex;justify-content:center;align-items:flex-start;background:var(--fill)}
@@ -1151,7 +1150,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 /* Preview button on html and svg code blocks */
 /* a header row above the code (language, Preview), so the button never sits on the code */
 .codewrap{margin:12px 0 8px;background:var(--fill);border-radius:var(--r-m);overflow:hidden}
-.codehd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 8px 0 16px;font:var(--fs-xs)/1.4 var(--mono);color:var(--ink-3)}
+.codehd{user-select:none;-webkit-user-select:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 8px 0 16px;font:var(--fs-xs)/1.4 var(--mono);color:var(--ink-3)}
 .msg-ai .codewrap pre{margin:0;border-radius:0}
 .msg-ai .codewrap:last-child{margin-bottom:0}
 .codeacts{display:flex;gap:8px}
@@ -1313,3 +1312,29 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 .acct-card .btn{flex:none}
 @media (max-width:560px){.acct-card{flex-wrap:wrap}.acct-card .btn{width:100%}}
 .field.field-narrow input{max-width:160px}
+#cnRes:not(:empty) { position: sticky; top: -20px; z-index: 2; margin-top: -8px; padding: 20px 0 8px; background: var(--bg); }   /* seen from any card in a long list */
+/* the set-up guide on a card in the Directory (connectors.js) */
+#cnl > li:has(.cguide:not([hidden])) { align-items: flex-start; }
+#cnl > li:has(.cguide:not([hidden])) > .btn { align-self: flex-start; }
+.cguide { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 12px; font-size: var(--fs-s); }
+.cguide[hidden] { display: none; }
+.cguide a.btn { text-decoration: none; }
+.cguide p { margin: 0; max-width: 62ch; color: var(--ink-2); }
+.cguide .res:empty { display: none; }
+.cguide ol { list-style: none; counter-reset: cg; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+#cnl .cguide li { counter-increment: cg; display: grid; grid-template-columns: 20px 176px minmax(0, 46ch); gap: 12px; align-items: center; padding: 0; border: 0; line-height: 1.5; }
+.cguide li::before { content: counter(cg); font-weight: 600; color: var(--ink-3); }
+.cgpic { display: block; font: 500 11px var(--body); }
+.cgpic text { fill: var(--ink-2); } .cgpic text.on { fill: var(--bg); }
+.cgpic .w, .cgpic .f { fill: var(--surface); stroke: var(--line-3); } .cgpic .b { stroke: var(--line-3); }
+.cgpic .l { fill: var(--line-2); } .cgpic .d { fill: var(--line-3); } .cgpic .h { fill: var(--ink); } .cgpic .k { fill: var(--bg); }
+.cgpic .c { fill: var(--focus); } .cgpic .p { fill: var(--surface); stroke: var(--ink-3); }
+.cgaddr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.cgaddr code { user-select: all; }
+.cgfields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.cgfields label { display: flex; flex-direction: column; gap: 4px; }
+.cgfields label > span { font-weight: 500; color: var(--ink-2); }
+.cgfields input { width: 232px; max-width: 100%; border: 1px solid var(--line-3); border-radius: var(--r-s); padding: 8px 12px; background: var(--surface); color: var(--ink); }
+.cgfields input:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px var(--pool-soft); }
+.cgfields input[aria-invalid] { border-color: var(--del); }
+@media (max-width: 720px) { #cnl .cguide li { grid-template-columns: 20px minmax(0, 1fr); } .cgpic { display: none; } }

@@ -11,7 +11,7 @@ import pytest
 pytest.importorskip("numpy")
 from PIL import Image, ImageDraw  # noqa: E402
 
-from engines.forge import refbar as RB  # noqa: E402
+from engines.forge import integrity, refbar as RB  # noqa: E402
 from engines.forge import review as RV  # noqa: E402
 
 W, H = 800, 450
@@ -246,6 +246,7 @@ def _deck(tmp_path, monkeypatch, quality=None):
     (out / "slides.json").write_text(json.dumps(SLIDES))
     if quality is not None:
         (out / "qa.json").write_text(json.dumps({"quality": quality}))
+        integrity.sign(out / "qa.json", deck)               # as every build signs its own (engines/forge/integrity.sealing)
     monkeypatch.setattr(PV, "resolve", lambda root, rel: deck)
     return deck
 
@@ -351,3 +352,21 @@ def test_reference_endpoints_add_list_and_remove(tmp_path, monkeypatch):
 def test_the_route_is_registered():
     from meshpool_harness.ui import routes_extra as RX, server as S
     assert ("/api/deckbar", "deckbar_api") in RX.AREAS and "/api/deckbar" in S.EXTRA_PREFIXES
+
+
+def test_the_deck_bar_finds_the_grade_of_a_real_build(tmp_path, monkeypatch):
+    """Only a grade signed by the build counts: a build whose qa.json was changed after signing would never show one."""
+    import shutil
+    from test_phase2_routes import ASK, FACTS, Writer
+    from engines.forge import engine as E
+    from meshpool_harness.ui import deckbar_api as DB
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("MH_ONLINE_LIBRARY", "0")
+    job = tmp_path / "job"
+    job.mkdir()
+    deck = Path(E.solve(ASK + FACTS, workdir=str(job), task_id="t", client=Writer(), files=[])["artifacts"][0])
+    q = json.loads((job / "qa.json").read_text())
+    assert "quality" in q and DB._engine_quality(deck) is not None
+    (job / "qa.json").write_text(json.dumps({"quality": {"ready": True, "slides": [{"n": 1, "ok": True}]}}))
+    assert DB._engine_quality(deck) is None
+    shutil.rmtree(job)

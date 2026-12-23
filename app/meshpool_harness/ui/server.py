@@ -975,7 +975,7 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/strings/(en|ar)\.json", u.path)
         if m:
             return self._send(200, (HERE / "strings" / f"{m.group(1)}.json").read_bytes(), "application/json; charset=utf-8", {"Cache-Control": "no-store"})
-        m = re.fullmatch(r"/ui/(app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|preview\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|goal\.js|home\.js|worktree\.js)", u.path)
+        m = re.fullmatch(r"/ui/(app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|preview\.js|pictures\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|copyreply\.js|goal\.js|home\.js|worktree\.js|connectors\.js)", u.path)
         if m:
             ctype = "text/javascript; charset=utf-8" if m.group(1).endswith(".js") else "text/css; charset=utf-8"
             return self._send(200, (HERE / m.group(1)).read_bytes(), ctype)
@@ -1003,7 +1003,7 @@ class Handler(BaseHTTPRequestHandler):
                 cid = CN.LAST_FINISHED[0]
                 r = CN.check(cid) if cid else {"ok": True, "tools": []}
                 if r["ok"]:
-                    msg = f"{name} is connected ({len(r['tools'])} tools). You can close this tab and go back to meshpool."
+                    msg = f"{name} is connected ({len(r['tools'])} tool{'' if len(r['tools']) == 1 else 's'}). You can close this tab and go back to meshpool."
                 else:
                     msg, ok = f"{name} signed in, but the connection test failed: {r['error']}", False
             except Exception as e:  # noqa: BLE001
@@ -1850,7 +1850,8 @@ class Handler(BaseHTTPRequestHandler):
                 redirect = f"http://127.0.0.1:{HTTPD[0].server_address[1]}/oauth/callback"
                 if act in ("connect", "client"):
                     if act == "client":                  # the user's own client, for apps that do not register others
-                        CN.set_client(cid, b.get("client_id", ""), b.get("client_secret", ""))
+                        CN.set_client(cid, b.get("client_id", ""), b.get("client_secret", ""),
+                                      redirect.replace("127.0.0.1", "localhost") if b.get("localhost") else redirect)
                     try:
                         url = CN.begin(cid, redirect)
                     except CN.NeedsClient as e:
@@ -1904,6 +1905,10 @@ class Handler(BaseHTTPRequestHandler):
                     CN.set_read_only(cid, bool(b.get("on")))
                 elif act == "disconnect":
                     CN.disconnect(cid)
+                elif act == "forget_client":             # the user's own client ID and secret
+                    CN.forget_client(cid)
+                elif act == "site":                      # Odoo and Shopify: the user's own address, and a key for it
+                    CN.site_connect(cid, b.get("address", ""), b.get("fields") if isinstance(b.get("fields"), dict) else {})
                 C.load_into_env(override=True)
                 return self._send(200, {"connectors": CN.listing()})
             if u.path == "/api/open-url":

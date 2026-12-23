@@ -209,14 +209,45 @@ def test_the_shell_starts_without_python_running_in_a_forked_child(folder, monke
 
 
 @posix
-@pytest.mark.parametrize("helper", ["python", "sh", "python, the app ignoring SIGINT"])
+@pytest.mark.parametrize("tools", ["env", "perl", "neither"])
+def test_the_sh_helper_puts_back_ignored_signals_with_what_the_computer_has(tmp_path, tools):
+    """GNU env on Linux, perl on a Mac (whose env has no --default-signal); with neither the shell still opens."""
+    import shutil
+    import signal
+    import subprocess
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "true").symlink_to(shutil.which("true"))
+    if tools == "env":
+        if subprocess.run(["env", "--default-signal", "true"], capture_output=True).returncode:
+            pytest.skip("this computer's env has no --default-signal")
+        (bin_ / "env").symlink_to(shutil.which("env"))
+    elif tools == "perl":
+        if not shutil.which("perl"):
+            pytest.skip("no perl here")
+        (bin_ / "perl").symlink_to(shutil.which("perl"))
+    out = tmp_path / "out"
+    out.touch()
+    show = "import signal; print(signal.getsignal(signal.SIGINT) == signal.SIG_IGN, 'a b')"
+    old = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        r = subprocess.run(["/bin/sh", "-c", PT._CTTY_SH, "sh", sys.executable, "-c", show], timeout=30,
+                           env={"PATH": str(bin_), "MP_PTY_SLAVE": str(out), "LC_ALL": "xx_XX.UTF-8"})
+    finally:
+        signal.signal(signal.SIGINT, old)
+    assert r.returncode == 0
+    assert out.read_text() == f"{tools == 'neither'} a b\n"          # and nothing else: perl says nothing of the locale
+
+
+@posix
+@pytest.mark.parametrize("helper", ["python", "sh", "python, the app ignoring SIGINT", "sh, the app ignoring SIGINT"])
 def test_ctrl_c_and_job_control_reach_the_program_in_front(folder, monkeypatch, helper):
     """The terminal is the shell's controlling terminal (set after exec by the Python helper, or by /bin/sh when no
     Python is there): Ctrl+C interrupts the foreground command and the shell carries on. An app that runs with SIGINT
     ignored (a GUI launch; here a test worker once an earlier test left it so) does not pass that on to the shell."""
     import signal
     _needs_pty()
-    if helper == "sh":
+    if helper.startswith("sh"):
         monkeypatch.setattr(PT, "_helper_python", lambda: "")
     old = signal.signal(signal.SIGINT, signal.SIG_IGN) if "ignoring" in helper else None
     try:
