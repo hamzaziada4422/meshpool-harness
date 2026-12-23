@@ -131,6 +131,11 @@ def test_the_assistant_finds_earlier_chats_by_meaning_too(scored):
     assert sum(got.values()) >= 29, f"{sum(got.values())} of {len(got)}. Missed: {[q for q, ok in got.items() if not ok]}"
 
 
+@pytest.mark.parametrize("q", ["coffe suplier", "Nestle suplier", "best suplier"])
+def test_a_misspelt_word_beside_one_nobody_wrote_is_still_the_word(seeded, q):
+    assert any(i["title"].startswith("suppliers") for i in _items(q)), q
+
+
 def test_the_assistant_is_not_told_about_an_incognito_chat(seeded):
     """The window says "meshpool does not remember anything from this chat", but search_chats gave its text to any
     other chat."""

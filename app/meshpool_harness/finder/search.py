@@ -93,7 +93,7 @@ def _query(q: str, db) -> list[_Word]:
         pool = [t for (t,) in db.execute("SELECT term FROM terms WHERE term>=? AND term<?", (first, first + "\uffff"))]
         right = L.near_spelling(w.forms[0], pool) or L.near_spelling(w.forms[0], lex.stems)
         if right:
-            w.add(right, 0.8)
+            w.add(right, ITSELF)                                        # a slip of the finger is the word itself
             w.unknown = False
             fs[i] = (*fs[i], right)
             slips = True
