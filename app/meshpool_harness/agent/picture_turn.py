@@ -234,7 +234,7 @@ def _attached(agent) -> list[str]:
 
 
 def _made_before(agent, g: dict) -> list[Path]:
-    """The pictures of the message right before this one. A message that only asked for a change to them is passed over:
+    """The pictures of the message right before this one. Thanks and praise are passed over, and so is a message that only asked for a change to them:
     "make it blue", which did nothing, and then "make it blue" again are about the same picture."""
     messages = getattr(agent, "messages", None) or []
     root, found = Path(agent.ws.root), []
@@ -246,7 +246,7 @@ def _made_before(agent, g: dict) -> list[Path]:
             if found:
                 return [p for p in found if p.is_file()]
             words = re.sub(r"\[The user (?:attached|sent)[^\]]*\]", " ", text.split("\u200b")[0])
-            if PA.intent(words, False, True)[0] != "change":
+            if PA.intent(words, False, True)[0] != "change" and not PF.praise(words):
                 return []
     return []
 

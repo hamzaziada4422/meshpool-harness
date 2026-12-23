@@ -126,6 +126,17 @@ def plain_new(text: str) -> bool:
 
 
 # ------------------------------------------------------------------------------------------------ a change to a picture
+_PRAISE = re.compile(
+    r"(?i)(?:(?:oh|wow|ok|okay|very|so|really|that(?:['’]s| is)|it(?:['’]s| is)|this is|what an?|i (?:really )?(?:like|love) (?:it|this|that)|thanks|thank you|thx|cool|nice|great|good|lovely|"
+    r"beautiful|perfect|awesome|amazing|excellent|wonderful|cute|pretty|a lot|so much|very much|job|work|style|colou?rs|sky|one|picture|image|photo|شكرا|شكرًا|جزيلا|جزيلًا|جميل[ةه]?|رائع[ةه]?|"
+    r"حلو[ةه]?|ممتاز[ةه]?|جدا|جدًا|سماء|صور[ةه]|ألوان|أحسنت)[\s,.!،]*){1,8}")
+
+
+def praise(text: str) -> bool:
+    """"Cool, thanks": the next message can still be about the picture before it."""
+    return bool(_PRAISE.fullmatch(text.strip()))
+
+
 PIC = r"(?:pictures?|photos?|photographs?|images?|logos?|icons?|pics?|drawings?|posters?|illustrations?|stickers?)"
 _DET = r"(?:(?:the|this|that|my|our|his|her|their|its|these|those|all|every)\s+)"
 _COLOUR = (r"(?:(?:light|dark|deep|pale|bright|navy|sky|more|less|a bit|a little|much|all|completely)\s+)*"

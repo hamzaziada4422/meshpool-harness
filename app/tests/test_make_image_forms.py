@@ -44,6 +44,17 @@ def test_the_app_never_pays_for_these_after_a_picture(text):
     assert not PA.intent(text, False, True)[1]
 
 
+@pytest.mark.parametrize("between,answer,ask,reply,paid", [
+    ("Cool, thanks", "Enjoy!", "Now make it blue", "Done! The fox is blue now.", 2), ("سماء جميلة", "شكرا!", "اجعله أزرق", "تم، تفضل الصورة.", 2),
+    ("Write a haiku", "Snow falls on red fur.", "make it darker", "I made it darker.", 1)])
+def test_thanks_in_between_does_not_lose_the_picture(weak, between, answer, ask, reply, paid):  # noqa: F811
+    t = weak("Make a picture of a fox", [_call({"prompt": "fox"})], "Here is the picture.", answer, reply)
+    for m in (between, ask):
+        t.s.send(m)
+        _idle(t.s)
+    assert _paid(t) == paid
+
+
 # ------------------------------------------------------------------------------------------------ another job with a picture attached
 @pytest.mark.parametrize("ask,reply", [
     ("Give some tips on the lighting", "I looked at the lighting. The photo is dark now; stand near a window."), ("Fix the sentence on the red sign", "I corrected it. It should say: No parking."),
