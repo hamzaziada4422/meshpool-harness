@@ -1,32 +1,40 @@
-"""Temporary: opens About in the installed app while macOS's icon service is frozen. argv: the .app. Prints one JSON line."""
-import json, os, subprocess, sys, threading, time
+"""Temporary: opens About in the installed app, with macOS's icon service running or frozen. argv: the .app, a picture's
+name, "frozen" or "running". Prints a line per step; its caller ends it and thaws the service."""
+import os, subprocess, sys, threading, time  # noqa: E401
 from pathlib import Path
-res = Path(sys.argv[1]) / "Contents/Resources"
-sys.path.insert(0, str(res / "app"))
+T0 = time.time()
+
+
+def say(*a):
+    print(f"{time.time() - T0:6.1f}", *a, flush=True)
+
+
+sys.path.insert(0, str(Path(sys.argv[1]) / "Contents/Resources/app"))
 import AppKit, webview  # noqa: E401,E402
 from PyObjCTools import AppHelper  # noqa: E402
 from meshpool_harness.ui import desktop as D  # noqa: E402
-out = {}
+say("loaded; own icon:", hasattr(D, "_mac_icon"))
 
 
-def on_main(fn, limit):
+def on_main(what, fn, limit=30):
     box, done = [], threading.Event()
+
     def go():
-        try: box.append(fn())
-        except Exception as e: box.append(repr(e))
+        try:
+            box.append(fn())
+        except Exception as e:  # noqa: BLE001
+            box.append(repr(e))
         done.set()
-    t = time.time(); AppHelper.callAfter(go)
-    return (box[0] if done.wait(limit) else "HELD"), round(time.time() - t, 2)
+    t = time.time()
+    AppHelper.callAfter(go)
+    ok = done.wait(limit)
+    say(what, "->", box[0] if ok else "WINDOW HELD", f"({time.time() - t:.2f} s)")
+    return ok
 
 
 def images(view):
-    got = [view.image()] if isinstance(view, AppKit.NSImageView) else []
+    got = [view.image()] if isinstance(view, AppKit.NSImageView) and view.image() else []
     return got + [i for v in view.subviews() for i in images(v)]
-
-
-def service(sig):
-    for n in ("iconservicesd", "iconservicesagent"):
-        subprocess.run(["sudo", "pkill", sig, "-x", n])
 
 
 def press():
@@ -38,27 +46,29 @@ def press():
 
 
 def look():
-    wins = [w for w in AppKit.NSApp.windows() if w.isVisible() and "Panel" in str(w.className())]
-    return [[str(w.className()), [[str(r.className()) for r in i.representations()][:3] for i in images(w.contentView()) if i]] for w in wins]
+    return [[str(w.className()), [sorted({str(r.className()) for r in i.representations()}) for i in images(w.contentView())]]
+            for w in AppKit.NSApp.windows() if w.isVisible()]
 
 
 def run():
     time.sleep(3)
-    service("-STOP")
-    out["service"] = subprocess.run("ps -axo stat,comm | grep -i iconserv", shell=True, capture_output=True, text=True).stdout.split("\n")
-    out["press"] = on_main(press, 40)
+    on_main("window is there", lambda: "yes")
+    if sys.argv[3] == "frozen":
+        for n in ("iconservicesd", "iconservicesagent"):
+            r = subprocess.run(["sudo", "-n", "pkill", "-STOP", "-x", n], capture_output=True, text=True, timeout=10)
+            say("freeze", n, r.returncode, r.stderr.strip())
+        say(subprocess.run("ps -axo stat,comm | grep -i iconserv | grep -v grep", shell=True, capture_output=True, text=True, timeout=10).stdout.split("\n"))
+    ok = on_main("press About", press)
     time.sleep(1.5)
-    out["window answers"] = on_main(lambda: "yes", 40)
-    if "HELD" not in (out["press"][0], out["window answers"][0]):
-        out["about"] = on_main(look, 40)
-        subprocess.run(["screencapture", "-x", sys.argv[2]])
-    service("-CONT")
-    print(json.dumps(out), flush=True)
+    if ok and on_main("window answers", lambda: "yes"):
+        on_main("windows", look)
+        if sys.argv[3] == "running":
+            subprocess.run(["screencapture", "-x", sys.argv[2]], timeout=20)
+    say("end")
     os._exit(0)
 
 
-w = D.WINDOW[0] = webview.create_window("meshpool", html="<p>hello")
+D.WINDOW[0] = webview.create_window("meshpool", html="<p>hello")
 D._mac_default_menus()
 threading.Thread(target=run, daemon=True).start()
-threading.Timer(200, lambda: os._exit(3)).start()
 webview.start()

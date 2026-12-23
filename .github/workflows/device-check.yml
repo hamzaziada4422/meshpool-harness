@@ -41,7 +41,7 @@ jobs:
         with: {name: device-windows, path: "${{ runner.temp }}/shots"}
   about:                         # About with macOS's icon service frozen: the installer as it is, then with this commit's code
     runs-on: macos-26-intel
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -49,14 +49,16 @@ jobs:
       - run: |
           MNT=$(hdiutil attach -nobrowse -readonly out/Meshpool-Intel.dmg | awk '/Volumes/{print substr($0, index($0,"/Volumes"))}')
           APP="$HOME/Applications/meshpool.app"; ditto "$MNT/meshpool.app" "$APP"
-          export PYTHONDONTWRITEBYTECODE=1
-          echo "== as installed"; "$APP/Contents/MacOS/Meshpool" testkit/mac_about.py "$APP" old.png || true
-          cp -R app/meshpool_harness "$APP/Contents/Resources/app/"
+      - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh installed frozen}
+      - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh installed running}
+      - run: |
+          APP="$HOME/Applications/meshpool.app"; cp -R app/meshpool_harness "$APP/Contents/Resources/app/"
           find "$APP/Contents/Resources/app" -name __pycache__ -type d -prune -exec rm -rf {} +
-          for i in 1 2 3; do echo "== this commit"; "$APP/Contents/MacOS/Meshpool" testkit/mac_about.py "$APP" new$i.png || true; done
+      - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh fixed frozen}
+      - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh fixed running}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: about, path: "*.png"}
+        with: {name: about, path: "*-*.*"}
   mac:
     if: false
     strategy:
