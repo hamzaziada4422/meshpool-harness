@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass, field, replace
 
 from meshpool_harness import mdlines as L
+from meshpool_harness.mdstars import is_pattern
 
 # ---------- inline text -------------------------------------------------------------------------------------------
 
@@ -256,7 +257,7 @@ def _tokens(s: str, refs: dict) -> list:
             elif c == "_":
                 usable = k <= 3                            # ____ is a line to write on
             else:
-                usable = k <= 3 and not _is_times(s, i, j, on[2], on[1])
+                usable = k <= 3 and not is_pattern(s, i, j) and not _is_times(s, i, j, on[2], on[1])
             if usable and (opens or closes):
                 if c == "*":
                     for w in (1, 2) if k == 3 else (k,):
@@ -544,7 +545,7 @@ def kept_lines(raw: list[str], join: bool = False) -> list[str]:
             new = room or width < (64 if join else 50)
             if not new:
                 if apart is None:
-                    apart = L.on_purpose(raw, _tight(raw, width), width)
+                    apart = L.on_purpose(raw, _tight(raw, width), width, join)
                 new = k in apart
         if new:
             if not _ends_in_path(out[-1]):
@@ -574,6 +575,34 @@ def _numbers(typed: list[int]) -> list[int]:
     return [typed[0] + k for k in range(len(typed))]
 
 
+def _titles(lines: list[str], i: int, base: int, above: str) -> tuple[set[int], int]:
+    """(the lines at the margin between the points from line i on that stand over the points after them, the longest line).
+    "Starters", a point, "Mains", two points: the list ends in a point, so a line between two points is a title. "Ann
+    Smith", "Director", "Bob Jones", "Manager": each point has a line of its own under it, the last one too."""
+    groups: list[list[int]] = []                           # the lines at the margin under each point
+    widest = 0
+    for q in range(i, len(lines)):
+        s = lines[q].strip()
+        if not s or _HEAD.match(s) or _RULE.match(s) or _FENCE.match(s):
+            break
+        widest = max(widest, len(s))
+        if len(lines[q]) - len(lines[q].lstrip(" ")) >= base + 2:
+            continue
+        if BULLET.match(s):
+            groups.append([])
+        elif groups and not L.small(s) and (L.is_title(s) or not L.goes_on(lines[q - 1])):
+            groups[-1].append(q)
+    if not above or len(groups) < 2:
+        return set(), widest
+    *between, last = groups
+    single = any(not g for g in between)                   # two points under each other
+    own = 0 if single else len(last)
+    out = {q for g in between for q in g[own:] if not L.ended(lines[q])}
+    if L.bare(above).endswith(":") and not single:         # "Team:" stands over the whole list
+        out = {q for q in out if L.alike(above, lines[q])}
+    return out, widest
+
+
 def _list(lines: list[str], i: int) -> tuple[Block, int]:
     """The list that starts at line i, with what belongs to each item (sub-points, paragraphs, code, pictures)."""
     s0 = lines[i].lstrip(" ")
@@ -590,6 +619,7 @@ def _list(lines: list[str], i: int) -> tuple[Block, int]:
     typed: list[int] = []
     above = next((x.strip() for x in reversed(lines[max(0, i - 2):i]) if x.strip()), "")
     owns = False                                           # an item before this one had a line of its own under it
+    titles, widest = (set(), 0) if ordered else _titles(lines, i, base, above)
 
     def next_item(j: int) -> tuple[int, int] | None:
         """(line, number) of the next item of this list from line j on, past what may belong to the item above it."""
@@ -625,12 +655,15 @@ def _list(lines: list[str], i: int) -> tuple[Block, int]:
             return False
         if title and not (owns and s.endswith(":")) and (above or len(typed) > 1):
             return False
+        room = len(p) + 1 + len(s.split(None, 1)[0]) <= widest - 12     # a longer line in the list: this one was not wrapped
+        if j in titles and (room or s[:1].isupper()):
+            return False                                   # "Starters", a point, "Mains", two points
         if len(kept_lines([p, s], join=True)) == 1:
             return True
         if again or (nxt is None and not owns):
             return False
-        if right_under and not ordered and above and not owns and not L.ended(s) and (len(typed) > 1 or L.alike(above, s)):
-            return False                                   # "Morning", two points, "Evening", two points
+        if j in titles:
+            return False
         owns = True
         return True
 
