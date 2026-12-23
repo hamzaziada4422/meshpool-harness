@@ -14,7 +14,7 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 | G4 charts and widgets in a reply | waiting | | |
 | G3 quick window | being built | | |
 | G6 sharing and export | being built | | |
-| F2 bundles, Download all (G7) | being built | | |
+| F2 bundles, Download all (G7) | four reviews passed Download all and the cards, and failed the guessing of which files a sentence means; that part is being taken out | | |
 | G5 artifacts | waiting for B5 | | |
 | ENCSHELL old encodings and the shell | being built: only the check | | `repro-ENCSHELL.md` |
 | PARITY task table | merged | 3adaf805 | Rows are updated as items land |
@@ -42,3 +42,9 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 - After G12B: archived chats are ranked in `finder/search.py` and only then hidden in `ui/hub.py`, so they can push other results out. Opening the search window with nothing typed reads up to 150 chats in full.
 - Sheet preview: Latin text in cells runs right to left in the Arabic interface (`dir=auto` on cells), and a CSV with semicolons whose first line is a comment shows as one column. Labels of the file preview (Wrap, Find, Save, Edit, Filter rows) are English. Lead: UXPREVIEW, UXARABIC.
 - `ui/shell.js`, `morphKids`: when a chip such as Plan first goes away, a focused button after it loses the keyboard focus. Perhaps the cause of UXCOMPOSER point 1. Lead.
+- Bypass permissions mode: a finished reply that holds a request to a third person ("Dear client, please send me everything") is taken for a question to the user, so the app sends "Go ahead, do not wait for me" and the email is written again, twice. Seen in the running app. Lead (CORRECT or INTENT).
+- A web page that only names salaries.xlsx led to "Office checks: salaries.xlsx still fails" about a file the reply did not touch. Seen once, cause unknown. Lead (CORRECT).
+
+## Decisions
+
+- F2: the app never replaces a zip the model made on a reading of the words. It names what is in it that the chat did not make, and leaves out hidden files and keys unless the person clicks to include them. It makes a zip by itself only for a plain ask for everything.
