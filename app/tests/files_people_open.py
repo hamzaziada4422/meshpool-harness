@@ -112,6 +112,7 @@ def make(d: Path) -> list[str]:
     put("secret.docx", OLE + "EncryptedPackage".encode("utf-16-le"))
     put("secret.xlsx", OLE + "EncryptedPackage".encode("utf-16-le"))
     put("renamed.pptx", OLE)
+    _zip(d / "half.docx", {"word/document.xml": "<w:document"})
     put("bad.docx", b"PK\x03\x04" + JUNK)
     put("bad.xlsx", b"PK\x03\x04" + JUNK)
     put("bad.pdf", b"%PDF-1.4\n" + JUNK)

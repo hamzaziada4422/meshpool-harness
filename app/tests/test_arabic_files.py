@@ -212,13 +212,17 @@ def test_the_preview_the_file_view_and_the_project_page_speak_the_persons_langua
     lang, a, root, pid = app
     want = {"plan.dwg": ("رسم AutoCAD", "AutoCAD drawing"), "bad.docx": ("مستند Word هذا", "This Word document is damaged"),
             "bomb.docx": ("120", "unpacks to 120 MB"), "long.sqlite": ("المعروض هنا هو الصفوف من 1 إلى 50", "Rows 1 to 50 of 1,000 are shown."),
+            # these pass the first look and fail when LibreOffice converts them: the answer comes later, as a state
+            "half.docx": ("لا يمكن معاينة مستند Word هذا هنا، لأنه تالف", "This Word document is damaged or is not what its name says"),
+            "old.doc": ("لا يمكن معاينة مستند Word هذا هنا، لأنه تالف", "This Word document is damaged or is not what its name says"),
+            "renamed.pptx": ("لأنه تالف", "This file is damaged or is not what its name says"),
             "unsafe.zip": ("تحذير", "Warning"), "slides.key": ("لا تظهر أثناء العرض", "skipped in the slide show")}
     with sync_api.sync_playwright() as pw:
         b, pg = new_page(pw, a)
         for name, words in want.items():
             pg.evaluate("([r, p]) => openPreview(r, p)", [root, name])
             w = words[lang == "en"]
-            pg.wait_for_function("w => document.querySelector('#pvStage').innerText.replace(/[\\u2066-\\u2069\\u200f]/g, '').includes(w)", arg=w, timeout=15000)
+            pg.wait_for_function("w => document.querySelector('#pvStage').innerText.replace(/[\\u2066-\\u2069\\u200f]/g, '').includes(w)", arg=w, timeout=60000)
         pg.evaluate("([r, p]) => openPreview(r, p)", [root, "letter.txt"])
         pg.wait_for_function("w => document.querySelector('#edSt')?.textContent.includes(w)", arg="للقراءة فقط" if lang == "ar" else "read only here")
         assert "Déjà vu" in pg.input_value("#edTa")
@@ -236,3 +240,72 @@ def test_the_preview_the_file_view_and_the_project_page_speak_the_persons_langua
                 return at['s'] < at[']'] && at[']'] < at['[']; }""")
         assert pg.errors == []
         b.close()
+
+
+def test_a_deck_that_breaks_while_it_is_open_says_why_and_comes_back_when_it_is_whole(app, folder):
+    """A turn that damages the open deck: the reason stands there instead of the old slides, and the slides are back once
+    the file is whole again."""
+    from pptx import Presentation
+    lang, a, root, _ = app
+    f = folder[0] / "talk.pptx"
+    deck = Presentation()
+    deck.slides.add_slide(deck.slide_layouts[0]).shapes.title.text = "Total 4711"
+    deck.save(f)
+    whole = f.read_bytes()
+    slide = "() => [...document.querySelectorAll('#pvStage .dv-s img.dv-img')].some(i => i.complete && i.naturalWidth)"
+    try:
+        with sync_api.sync_playwright() as pw:
+            b, pg = new_page(pw, a)
+            pg.evaluate("([r, p]) => openPreview(r, p)", [root, f.name])
+            pg.wait_for_function(slide, timeout=90000)
+            f.write_bytes((folder[0] / "half.docx").read_bytes())
+            pg.evaluate("([r, p]) => pvRefresh(r, [p])", [root, f.name])
+            w = "لأنه تالف" if lang == "ar" else "This file is damaged"
+            pg.wait_for_function("w => document.querySelector('#pvStage .pv-note')?.innerText.includes(w)", arg=w, timeout=60000)
+            assert not pg.evaluate("document.querySelector('#pvp').classList.contains('dv-on')") and pg.locator("#pvStrip").is_hidden()
+            assert not re.search(r"\d", pg.inner_text("#pvType"))                         # no number of slides beside it
+            f.write_bytes(whole)
+            pg.evaluate("([r, p]) => pvRefresh(r, [p])", [root, f.name])
+            pg.wait_for_function(slide, timeout=90000)
+            assert pg.errors == []
+            b.close()
+    finally:
+        f.unlink()
+
+
+@pytest.mark.parametrize("lang", ["ar", "en"])
+def test_without_the_converter_a_healthy_document_says_what_is_missing(lang, tmp_path):
+    from docx import Document
+    (tmp_path / "d").mkdir()
+    doc = Document()
+    doc.add_paragraph("Total 4711")
+    doc.save(tmp_path / "d" / "good.docx")
+    a = App(tmp_path, 20714, 20715, extra_env={"MH_UI_LANG": lang, "MH_SOFFICE": "", "MH_ALLOW_SYSTEM_SOFFICE": "0"})
+    try:
+        root = a.api("/api/projects", {"action": "add", "path": str(tmp_path / "d")})["projects"][0]["path"]
+        with sync_api.sync_playwright() as pw:
+            b, pg = new_page(pw, a)
+            pg.evaluate("([r, p]) => openPreview(r, p)", [root, "good.docx"])
+            pg.wait_for_selector("#pvStage .pv-note:not(.busy)")
+            said = re.sub("[\u2066-\u2069\u200f]", "", pg.inner_text("#pvStage"))
+            assert said.startswith("معاينة ملفات .docx تحتاج إلى LibreOffice" if lang == "ar" else "Previewing .docx files needs LibreOffice"), said
+            b.close()
+    finally:
+        a.stop()
+
+
+def test_a_conversion_that_takes_too_long_says_so(tmp_path, monkeypatch):
+    import engines.forge.common as C
+    from meshpool_harness import office_runtime
+
+    def slow(*_a, **k):
+        raise subprocess.TimeoutExpired("soffice", k["timeout"])
+    monkeypatch.setattr(C, "soffice_convert", slow)
+    monkeypatch.setattr(office_runtime, "find_soffice", lambda: "soffice")
+    monkeypatch.setattr(P, "_dir", lambda: tmp_path)
+    f = tmp_path / "talk.odp"
+    f.write_bytes(b"x")
+    P._convert_job(f, P._key(f))
+    got = P._office_state(f)
+    assert got["state"] == "error" and shown([got["error_say"]], "ar")[0].startswith("استغرق تحويل \u2066talk.odp\u2069 وقتًا أطول")
+    assert shown([got["error_say"]], "en") == [got["error"]]
