@@ -132,6 +132,32 @@ def test_no_next_steps_slide_is_added_after_the_ending_the_request_names(title):
     assert [x["title"] for x in B._enforce_bookends(plan, B.bookends(brief))][-1] == title
 
 
+def test_things_to_remember_are_not_headed_next_step(tmp_path, deck_env):  # noqa: F811
+    """The closing the planner asked for ("things to remember, as statements, no actions") was drawn under the headings
+    "Next step" and "What it involves": the last page of a wedding slideshow."""
+    from pptx import Presentation
+
+    class Couple(_Client):
+        def chat(self, *, model, messages, **kw):
+            sys_, user = messages[0]["content"], messages[1]["content"]
+            if model == "main" and "engagement manager" in sys_:
+                rows = [("0", "cover", "Leila and Omar"), ("1.1", "bar_takeaway", "Cairo became home in 2019"),
+                        ("1.2", "closing", "Leila and Omar found each other over clay")]
+                return {"choices": [{"message": {"content": json.dumps({"slides": [
+                    {"node": n, "archetype": a, "title": t, "section": "Us", "evidence": []} for n, a, t in rows]})}}]}
+            if model == "main" and "This slide: " in user and '"archetype": "closing"' in user.split("This slide: ", 1)[1].split("\n", 1)[0]:
+                return {"choices": [{"message": {"content": json.dumps({
+                    "node": "1.2", "archetype": "closing", "title": "Leila and Omar found each other over clay", "steps": [
+                        {"action": "A class became a life", "detail": "They met in Lisbon in 2016."},
+                        {"action": "Every move was made together", "detail": "Cairo came in 2019 and Biscuit in 2021."},
+                        {"action": "You all came", "detail": "140 guests travelled from 11 countries."}]})}}]}
+            return super().chat(model=model, messages=messages, **kw)
+    res = deck_env.build(WEDDING, str(tmp_path / "out"), 3, client=Couple(), task_id="t")
+    last = " | ".join(sh.text_frame.text for sh in list(Presentation(res["pptx"]).slides)[-1].shapes if sh.has_text_frame)
+    assert "A class became a life" in last, last
+    assert "Next step" not in last and "What it involves" not in last, last
+
+
 def test_a_deck_to_present_is_not_told_that_it_is_read(tmp_path, deck_env):  # noqa: F811
     text = _story(deck_env, tmp_path, CLASS, 8, "present")
     assert "will be PRESENTED live" in text
