@@ -54,7 +54,8 @@ def chat(tmp_path, monkeypatch):
 
 
 def _stopped(chat, *calls):
-    return [STOP in chat.call(c) for c in calls]
+    """Whether each call was refused: by this stop, or by the check budget that says the same of a file on disk."""
+    return ["[meshpool] Not run" in chat.call(c) for c in calls]
 
 
 # ---------- the whole turn, with the real shell -----------------------------------------------------------------------
@@ -96,12 +97,12 @@ def test_the_zip_of_a_deck_a_memo_and_a_tracker_is_made(tmp_path, monkeypatch):
 @pytest.mark.parametrize("calls", [
     (MEMO, TRACKER, ZIP),
     (_shell("printf a > a.csv"), _shell("printf b > b.csv"), _shell("printf c > c.csv"), _shell("printf d > d.csv")),
-    (CHECK, READ, ZIP),                                                                     # its two looks are spent
-    (CHECK, READ, MEMO),
-    (CHECK, READ, _office("convert_document", path="tea.pptx", to="pdf")),                  # "and a PDF of it"
-    (CHECK, READ, _office("make_pdf", markdown="# Handout", filename="handout.pdf")),
-    (CHECK, READ, _office("edit_office_file", path="budget.xlsx", operations=[], in_place=True)),   # another file
-    (CHECK, READ, _office("make_deck", request="a second deck, about coffee")),
+    (READ, READ, ZIP),                                                                      # its two reads are spent
+    (READ, READ, MEMO),
+    (READ, READ, _office("convert_document", path="tea.pptx", to="pdf")),                  # "and a PDF of it"
+    (READ, READ, _office("make_pdf", markdown="# Handout", filename="handout.pdf")),
+    (READ, READ, _office("edit_office_file", path="budget.xlsx", operations=[], in_place=True)),   # another file
+    (READ, READ, _office("make_deck", request="a second deck, about coffee")),
 ], ids=["memo-tracker-zip", "four-files", "zip", "memo", "pdf-of-the-deck", "handout", "edit-another-file", "second-deck"])
 def test_a_call_that_makes_something_else_runs(chat, calls):
     assert _stopped(chat, *calls) == [False] * len(calls)
@@ -132,7 +133,7 @@ def test_a_second_build_is_waited_for(chat):
 # ---------- a revision someone asked for --------------------------------------------------------------------------------
 
 def test_what_the_person_adds_while_it_works_is_done(chat):
-    assert _stopped(chat, CHECK, READ, CHECK) == [False, False, True]
+    assert _stopped(chat, CHECK, CHECK, CHECK) == [False, False, True]
     chat.a.steer("Shorten the titles, then check it once more")
     assert chat.a._take_inbox()
     assert _stopped(chat, REVISE, CHECK) == [False, False]
@@ -141,7 +142,7 @@ def test_what_the_person_adds_while_it_works_is_done(chat):
 def test_a_fix_meshpool_itself_asks_for_is_not_refused(chat, monkeypatch):
     """The finish check sends the reply back to repair the deck: the repair was refused as "do not revise it again"."""
     monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")       # conftest turns it off
-    assert _stopped(chat, CHECK, READ) == [False, False]
+    assert _stopped(chat, REVISE, REVISE, REVISE) == [False, False, True]
     chat.g["office_gate"] = SimpleNamespace(step=lambda: "[meshpool] tea.pptx: slide 2 runs past its box. Fix it.",
                                             rounds=1, note="")
     again, _ = chat.a._office_finish_gate(chat.g, "The deck is ready.")
@@ -160,14 +161,74 @@ def test_each_file_gets_its_own_looks(chat, monkeypatch):
 
 # ---------- what the stop is for stays ----------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("looks", [(CHECK, CHECK, CHECK), (READ, READ, READ), (CHECK, REVISE, READ)],
-                         ids=["check", "read", "check-revise-read"])
+@pytest.mark.parametrize("looks", [(CHECK, CHECK, CHECK), (READ, READ, READ), (REVISE, REVISE, REVISE),
+                                   (CHECK, REVISE, READ, READ, READ)],                      # the water cycle chat
+                         ids=["check", "read", "revise", "check-revise-reads"])
 def test_repeated_looks_at_the_same_finished_file_still_stop(chat, looks):
-    assert _stopped(chat, *looks) == [False, False, True]
+    assert _stopped(chat, *looks) == [False] * (len(looks) - 1) + [True]
+
+
+# ---------- each tool has its own count ---------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("calls", [
+    (_office("check_workbook", path="model.xlsx"), _office("recalc_and_read", path="model.xlsx"),
+     _office("read_document", path="model.xlsx")),
+    (CHECK, CHECK, READ),
+    (CHECK, READ, REVISE),
+    (CHECK, READ, CHECK, READ, REVISE, _office("view_output", path="tea.pptx")),
+], ids=["check-recalc-read", "read-after-two-checks", "repair-of-what-the-check-found", "each-tool-within-its-own"])
+def test_the_first_call_of_a_tool_is_never_a_repeat(model, calls):
+    """A model was checked and recalculated, and the read the memo needed was "Not run: the file is built, checked"."""
+    assert _stopped(model, *calls) == [False] * len(calls)
+
+
+def test_the_memo_gets_its_figures_after_the_model_was_checked(tmp_path, monkeypatch):
+    """The whole turn, with the real workbook tools: the first read of the model came back as a repeat, and the memo was
+    written without one figure in it."""
+    import openpyxl
+    from meshpool_harness.agent import office_mcp_server as OM
+    monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "0")       # the look at the finished files asks a model
+    monkeypatch.setattr(OM, "_project", lambda: tmp_path)
+    real, guarded, outs = A.Agent._guarded_tool_inner, A.Agent._guarded_tool, []
+
+    def inner(self, c, g, cut=False):
+        name = c["function"]["name"].rsplit("__", 1)[-1]
+        if name == "make_spreadsheet":
+            wb = openpyxl.Workbook()
+            wb.active.title = "Revenue"
+            wb.active.append(["Revenue 2025", 41])
+            for tab, v in (("Costs", 17), ("Valuation", 990)):
+                wb.create_sheet(tab).append([tab + " 2025", v])
+            wb.save(tmp_path / "model.xlsx")
+            return DECK.replace("tea.pptx", "model.xlsx")
+        if c["function"]["name"].startswith("mcp__"):
+            out = OM.TOOLS[name][0](**json.loads(c["function"]["arguments"]))
+            return str(out[0] if isinstance(out, tuple) else out)
+        return real(self, c, g, cut)
+
+    def seen(self, c, g, cut=False):
+        outs.append(guarded(self, c, g, cut))
+        return outs[-1]
+    calls = [_office("make_spreadsheet", request="a model"), _office("check_workbook", path="model.xlsx"),
+             _office("recalc_and_read", path="model.xlsx"), _office("read_document", path="model.xlsx"),
+             _shell("printf memo > memo.docx")]
+    replies = iter([{"role": "assistant", "content": "", "tool_calls": [dict(c, id=f"c{i}", type="function")]}
+                    for i, c in enumerate(calls)])
+
+    def fake_chat(self, turn):
+        turn["calls"] += 1
+        return next(replies, {"role": "assistant", "content": "The files are in your folder."}), False
+    monkeypatch.setattr(A.Agent, "_guarded_tool_inner", inner)
+    monkeypatch.setattr(A.Agent, "_guarded_tool", seen)
+    monkeypatch.setattr(A.Agent, "_chat", fake_chat)
+    run_task("Build an Excel model, then write a Word memo that quotes the revenue, cost and valuation figures from it",
+             workdir=str(tmp_path), engine="agent-work")
+    assert len(outs) == 5 and not [o for o in outs if "Not run" in o], outs
+    assert all(figure in outs[3] for figure in ("41", "17", "990")), outs[3]
 
 
 def test_the_same_file_by_its_full_path_still_stops(chat):
-    assert _stopped(chat, CHECK, _office("read_document", path=f"{chat.a.root}/tea.pptx"), CHECK) == [False, False, True]
+    assert _stopped(chat, READ, _office("read_document", path=f"{chat.a.root}/tea.pptx"), READ) == [False, False, True]
 
 
 def test_other_work_in_between_does_not_hide_the_repeats(chat):
@@ -198,7 +259,7 @@ def test_the_finished_files_are_read_from_the_engines_own_report(chat):
 
 def test_each_finished_file_has_its_own_count(chat):
     chat.says["make_deck"] = DECK.replace("tea.pptx", "coffee.pptx")
-    assert _stopped(chat, CHECK, READ, _office("make_deck", request="a second deck, about coffee")) == [False] * 3
+    assert _stopped(chat, CHECK, CHECK, _office("make_deck", request="a second deck, about coffee")) == [False] * 3
     coffee = _office("check_deck", path="coffee.pptx")
     assert _stopped(chat, coffee, coffee, coffee, CHECK) == [False, False, True, True]
 
@@ -207,17 +268,17 @@ def test_edits_of_the_finished_file_are_parts_of_the_request(chat):
     """"Make a deck, put our logo on it, add speaker notes and a footer": three edits, each a different part."""
     edits = [_office("edit_office_file", path="tea.pptx", operations=[{"op": o}]) for o in ("logo", "notes", "footer")]
     slides = _office("add_slides", deck="tea.pptx", request="two slides on prices", slides=2)
-    assert _stopped(chat, CHECK, *edits, slides) == [False] * 5
+    assert _stopped(chat, REVISE, REVISE, *edits, slides) == [False] * 6
 
 
 def test_a_draft_is_not_a_finished_file(chat):
     chat.says["office_job_status"] = WRAP % "Files:\n- tea.pptx\nDRAFT, NOT FINISHED: the engine stopped."
-    assert _stopped(chat, CHECK, READ, _office("office_job_status", job_id="afc85b05"), REVISE, CHECK, READ) == [False] * 6
+    assert _stopped(chat, CHECK, CHECK, _office("office_job_status", job_id="afc85b05"), *[CHECK] * 3) == [False] * 6
 
 
 def test_any_reply_sent_back_opens_the_file_again(chat):
     """Not only the office check: the look at the pictures, the figures and the grader send a reply back too."""
-    assert _stopped(chat, CHECK, READ, CHECK) == [False, False, True]
+    assert _stopped(chat, CHECK, CHECK, CHECK) == [False, False, True]
     chat.g["finals"] = 1                                   # the loop counts each final reply; a call after it is a repair
     assert _stopped(chat, REVISE, CHECK) == [False, False]
 
@@ -237,12 +298,14 @@ def test_the_finished_file_is_checked_again_after_an_edit(chat):
     deck = chat.a.root / "tea.pptx"
     deck.write_bytes(b"deck")
     chat.call(_office("make_deck", request="a deck about tea"))
-    assert _stopped(chat, CHECK, READ, READ) == [False, False, True]
+    assert _stopped(chat, CHECK, READ, READ, READ) == [False, False, False, True]
     deck.write_bytes(b"deck with notes")                   # edit_office_file, or a script
-    assert _stopped(chat, CHECK, READ, READ) == [False, False, True]
+    assert _stopped(chat, CHECK, READ, READ, READ) == [False, False, False, True]
 
 
-def test_the_engines_own_redo_opens_no_new_round(chat):
+@pytest.fixture
+def redrawn(chat):
+    """The same chat, where revise_slides really changes the deck."""
     deck = chat.a.root / "tea.pptx"
     deck.write_bytes(b"deck")
     chat.call(_office("make_deck", request="a deck about tea"))
@@ -253,7 +316,21 @@ def test_the_engines_own_redo_opens_no_new_round(chat):
             deck.write_bytes(deck.read_bytes() + b"+")
         return inner(c, g, cut)
     chat.a._guarded_tool_inner = redraws
-    assert _stopped(chat, CHECK, REVISE, READ, REVISE) == [False, False, True, True]
+    return chat
+
+
+def test_check_and_redo_in_turns_ends(redrawn):
+    """What a redo drew is checked anew, but the redoes count on: check, redo, check, redo never ended."""
+    assert _stopped(redrawn, *[CHECK, REVISE] * 3) == [False] * 5 + [True]
+    assert _stopped(redrawn, CHECK, READ, READ, READ) == [True, False, False, True]
+
+
+def test_a_redo_that_changed_nothing_opens_no_new_look(chat):
+    """The engine declines a revision nobody asked for: the deck is the one already read."""
+    (chat.a.root / "tea.pptx").write_bytes(b"deck")
+    chat.call(_office("make_deck", request="a deck about tea"))
+    chat.says["revise_slides"] = "Not revised: this deck was built for the request above a moment ago."
+    assert _stopped(chat, READ, READ, REVISE, READ) == [False, False, False, True]
 
 
 # ---------- a part of the finished file ---------------------------------------------------------------------------------
@@ -272,9 +349,8 @@ def model(chat):
     [_office("recalc_and_read", path="model.xlsx", cells=c) for c in (["Revenue!B4"], ["Costs!B4", "Costs!B5"], ["wacc"])],
     [_office("recalc_values", path="model.xlsx", refs=[r]) for r in ("Revenue!B4", "Costs!B4", "Valuation!B4")],
     [_office("read_document", path="tea.pptx", pages=p) for p in ("1", "2-3", "4")],
-    [CHECK, READ, _office("view_output", path="tea.pptx")],                                 # never drawn yet
-    [CHECK, CHECK, _office("read_document", path="model.xlsx", sheet="Revenue")],
-], ids=["sheets", "ranges", "cells", "refs", "slides", "drawn-after-two-checks", "sheet-after-two-checks"])
+    [*[_office("read_document", path="model.xlsx")] * 2, _office("read_document", path="model.xlsx", sheet="Costs")],
+], ids=["sheets", "ranges", "cells", "refs", "slides", "sheet-after-two-whole-reads"])
 def test_a_part_not_read_yet_is_not_a_repeat(model, looks):
     """"Build a model, then a memo that quotes revenue, costs and valuation": the third sheet was refused."""
     assert _stopped(model, *looks) == [False] * len(looks)
@@ -314,11 +390,11 @@ def test_every_page_of_a_long_file_can_be_looked_at(chat, monkeypatch):
     assert refused("17-20", "", "17-20", "") == [False, False, True, True]     # each page once per rebuild, whatever the order
 
 
-def test_redrawn_slides_are_looked_at_again(chat):
+def test_redrawn_slides_are_looked_at_again(redrawn):
     look = _office("view_output", path="tea.pptx")
-    assert _stopped(chat, look, look, look) == [False, False, True]
-    assert _stopped(chat, REVISE, look, look, look) == [False, False, False, True]
-    assert _stopped(chat, REVISE, look, REVISE) == [False, False, True]            # and the redoes themselves end
+    assert _stopped(redrawn, look, look, look) == [False, False, True]
+    assert _stopped(redrawn, REVISE, look, look) == [False, False, True]           # once for each redraw
+    assert _stopped(redrawn, REVISE, look, REVISE) == [False, False, True]         # and the redoes themselves end
 
 
 @pytest.mark.parametrize("args", [{"pages": "9" * 5000}, {"pages": "1-999999999"}, {"pages": "all"}, {"pages": 3},

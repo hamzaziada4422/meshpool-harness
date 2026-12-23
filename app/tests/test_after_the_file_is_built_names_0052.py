@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from tests.test_after_the_file_is_built_0052 import (  # noqa: F401 - chat is a fixture
-    CHECK, READ, STOP, WRAP, _office, _stopped, chat)
+    CHECK, STOP, WRAP, _office, _stopped, chat)
 from tests.test_fix_tokens_agent import _agent
 
 
@@ -28,5 +28,5 @@ def test_a_file_of_the_same_name_in_another_folder_is_another_file(chat):
 def test_another_chat_has_its_own_count(chat, tmp_path_factory, monkeypatch):
     other, g = _agent(tmp_path_factory.mktemp("other"), "work"), {}
     monkeypatch.setattr(other, "_guarded_tool_inner", lambda c, g, cut=False: "[exit 0]\nok")
-    assert _stopped(chat, CHECK, READ, CHECK) == [False, False, True]
+    assert _stopped(chat, CHECK, CHECK, CHECK) == [False, False, True]
     assert not [1 for _ in range(4) if STOP in other._guarded_tool(CHECK, g)]

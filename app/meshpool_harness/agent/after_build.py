@@ -1,16 +1,18 @@
 """After an office engine built a file: when the turn has looked at it enough and the reply is due.
 
 0.0.33 (the water cycle chat): the deck was built and saved at 14:39, then the agent checked it, asked for a revision that
-was refused, read it three times and never told the user the file was there. So the third look at, or redo of, the same
-finished file is not run, and the model is told to answer. Until 0.0.52 the count was one number for the whole turn and
-every call added to it, so "make a deck, a memo and an Excel tracker, then zip all three" ended without the zip (B3).
+was refused, read it three times and never told the user the file was there. So the third time one tool looks at, or
+redoes, the same finished file is not run, and the model is told to answer. Until 0.0.52 the count was one number for the
+whole turn and every call added to it, so "make a deck, a memo and an Excel tracker, then zip all three" ended without the
+zip (B3).
 
 Counted now: LOOKS and REDOES of that one file, matched by its path. Nothing else is: not a call that makes or changes
 something (a memo, a zip, a PDF of the deck, new slides, an edit), a look at another file, a source read, or the wait for
-a build. A look that names a part of the file (pages, a sheet, cells) is counted for that part alone: a memo that quotes
-three sheets reads three sheets, and a 20-page report is drawn eight pages at a time. A file that something else changed
-(an edit, a script) is looked at anew. The count of all files is dropped when the person adds a message or a reply is sent
-back to be repaired."""
+a build. Each tool has its own count: a model is checked, recalculated and then read for the memo that quotes it, and the
+repair of what a check found is not one more check. A look that names a part of the file (pages, a sheet, cells) is counted
+for that part alone: a memo that quotes three sheets reads three sheets, and a 20-page report is drawn eight pages at a
+time. A file that something else changed (an edit, a script) is looked at anew. The count of all files is dropped when the
+person adds a message or a reply is sent back to be repaired."""
 from __future__ import annotations
 
 import json
@@ -20,7 +22,7 @@ import re
 LOOKS = frozenset({"check_deck", "check_workbook", "check_document", "deck_check", "excel_audit", "view_output",
                    "measure_office_file", "read_document", "recalc_and_read", "recalc_values"})
 REDOES = frozenset({"revise_slides"})
-ALLOWED = 2                                      # looks and redoes of one finished file, looks at one part of it; then refused
+ALLOWED = 2                                      # calls of one tool on one finished file, or on one part of it; then refused
 _MANY = 5000                                     # pages of one call told apart
 # the files whose pages, sheets or cells a tool can show one by one; for any other file it shows the whole, whatever it is given
 _OFFICE = (".pdf", ".pptx", ".ppt", ".docx", ".doc", ".odt", ".odp", ".ods", ".xlsx", ".xls", ".rtf")
@@ -68,7 +70,8 @@ def _pages(spec) -> list[str]:
 
 
 def parts(short: str, c: dict) -> list[str]:
-    """The parts of the file a look is at: its pages, its sheet, its cells. [""] when it is at the whole file."""
+    """The parts of the file a look is at: its pages, its sheet, its cells. [""] when it is at the whole file,
+    as a redo always is."""
     a, name = _args(c), call_path(c).lower()
     pages = a.get("pages") if name.endswith(_PAGED.get(short, ())) else None
     if short == "view_output":                   # it draws the first few of the pages asked for, not all of them
@@ -142,10 +145,9 @@ def refusal(g: dict, short: str, c: dict, root, asks: tuple) -> str:
         return ""
     seen, before = counts[key]
     now = sig(key)
-    if short in LOOKS and now != before:
-        seen = {}                                # edited since: this look is not a repeat, and "checked" would be false
-    # looks at the whole file and redoes share one count (""); a part has its own, for each tool that shows it
-    at = [(short, p) if p else "" for p in parts(short, c)] if short in LOOKS else [""]
+    if now != before:
+        seen = {}                                # edited since: this call is not a repeat, and "checked" would be false
+    at = [(short, p) for p in parts(short, c)]   # each tool its own count, for the whole file ("") or each part of it
     if all(seen.get(p, 0) >= ALLOWED for p in at):
         return STOP
     counts[key] = ({**seen, **{p: seen.get(p, 0) + 1 for p in at}}, now)
@@ -161,10 +163,10 @@ def note(g: dict, short: str, c: dict, text: str, root, going: bool) -> None:
             if name or short in REDOES:
                 counts.pop(_finished(counts, root, name), None)
         return
-    if short in REDOES:                          # its own change opens no new round: check, redo, check, redo had no end
-        key = _finished(counts, root, call_path(c))
-        if key:
-            counts[key] = ({"": counts[key][0].get("", 0)}, sig(key))      # its pages are new ones, to be looked at
+    if short in REDOES:                          # what it drew anew is looked at anew; the redoes themselves still count,
+        key = _finished(counts, root, call_path(c))              # or check, redo, check, redo had no end
+        if key and sig(key) != counts[key][1]:
+            counts[key] = ({k: n for k, n in counts[key][0].items() if k[0] in REDOES}, sig(key))
         return
     if not _DONE.search(text):
         return
