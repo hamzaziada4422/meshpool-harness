@@ -4096,6 +4096,10 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         elif to not in ("png", "jpg", "jpeg", "svg"):
             return (f"A PDF can be converted to Word (docx, odt, rtf) or to a picture (png, jpg, svg), not to {to}. "
                     "Use read_document to read it, then build that file (make_deck for a deck, make_document for Word)."), True
+    is_csv = src.suffix.lower() in (".csv", ".tsv")
+    if is_csv:
+        from meshpool_harness import csv_shape
+        infilter = [f"--infilter={csv_shape.calc_filter(decode_text(src.read_bytes()))}"]
     from meshpool_harness import lo_run
     damaged = lo_run.bad_input(src)
     if damaged:          # LibreOffice would read it as text for minutes, or fail; running it again changes nothing
@@ -4116,8 +4120,8 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         # without one, a LibreOffice the user has open took the job over and then quit
         ends = time.monotonic() + CONVERT_TIMEOUT
         feed = _as_utf8(src, Path(tmp) / "utf8")
-        made = lo_session.convert(exe, str(feed), to, tmp, CONVERT_TIMEOUT,
-                                  infilter=infilter[0].split("=", 1)[1] if infilter else "")
+        made = None if is_csv else lo_session.convert(              # a CSV's options go with a run of its own
+            exe, str(feed), to, tmp, CONVERT_TIMEOUT, infilter=infilter[0].split("=", 1)[1] if infilter else "")
         if made is None:
             left = ends - time.monotonic()
             if left < min(CONVERT_MIN_TRY, CONVERT_TIMEOUT / 2):

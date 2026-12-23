@@ -494,6 +494,7 @@ def _xlsx_sheets(p: Path) -> list[dict]:
 
 
 def _csv_sheet(p: Path) -> list[dict]:
+    from meshpool_harness.csv_shape import without_sep_line
     from meshpool_harness.docread import decode_text, sniff_delimiter
     with open(p, "rb") as fh:
         raw = fh.read(SHEET_MAX_BYTES)
@@ -504,7 +505,7 @@ def _csv_sheet(p: Path) -> list[dict]:
     except (OverflowError, ValueError):
         pass
     rows, cols, more = [], 0, False
-    for i, row in enumerate(csv.reader(io.StringIO(text), delimiter=delim)):
+    for i, row in enumerate(csv.reader(io.StringIO(without_sep_line(text)), delimiter=delim)):
         if i >= MAX_ROWS:
             more = True
             break

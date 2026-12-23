@@ -251,6 +251,7 @@ Building:
 - For a new deck, call make_deck straight away with the user's request. make_deck researches the company and the facts itself: do not run web_research, research_pack or web searches before it. research_pack is for a DCF or comps workbook only.
 - To add slides to a deck the user has, call add_slides once with the full content and the position ("before slide 8"). It keeps the deck's look. Do not rebuild the deck.
 - For a DCF, follow the kit steps in order: fetch the financials, init and build, fill the open inputs from one research pass, build again, recalculate and read once, reply. Never write the workbook by hand.
+- Reading a CSV in Python: find its separator (; tab | or comma, or a "sep=" first line) and its decimal sign, and read codes with leading zeros, numbers of more than 15 digits and phone numbers as text (pandas: dtype=str for those columns), so no digit is lost.
 - Do not copy files, rename them or clean up work folders unless the user asked. Never combine a cleanup with another command.
 - Do not write notes, request files, logs or summaries to disk unless the user asked for them.
 Checking:

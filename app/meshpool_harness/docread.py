@@ -60,7 +60,7 @@ _CACHE_MAX = 300                         # files kept in the cache folder
 _NOT_CACHED = ("Could not read", "meshpool cannot read", "[meshpool] ", "[Meshpool] ")
 # Bumped whenever a reader changes what it returns: the cache outlives upgrades, and a file read by an older reader
 # kept its old text until the file itself changed (review, 0.0.18: tracked changes, footnotes, RTF, CSV encodings).
-READER_VERSION = 21
+READER_VERSION = 22
 
 
 def _cache_dir() -> Path:
@@ -963,21 +963,18 @@ def decode_text(raw: bytes, cut: bool = False) -> str:
 
 def sniff_delimiter(text: str, default: str = ",") -> str:
     """The delimiter of a CSV sample (comma, semicolon, tab or bar), else default."""
-    if not text.strip():
-        return default
-    try:
-        return csv.Sniffer().sniff(text[:8000], delimiters=",;\t|").delimiter
-    except csv.Error:                              # one column, or no consistent delimiter
-        return default
+    from meshpool_harness import csv_shape
+    return csv_shape.separator(text)[0] if text.strip() else default
 
 
 def _csv(p: Path, rows: int = 300) -> str:
+    from meshpool_harness import csv_shape
     size = p.stat().st_size
     with open(p, "rb") as fh:                      # only the start of a big file, never all of it
         raw = decode_text(fh.read(5_000_000), cut=size > 5_000_000)
     delim = "\t" if p.suffix.lower() == ".tsv" else sniff_delimiter(raw)
     csv.field_size_limit(min(sys.maxsize, 2**31 - 1))     # a huge cell must not fail the whole file
-    data = list(csv.reader(io.StringIO(raw), delimiter=delim))
+    data = list(csv.reader(io.StringIO(csv_shape.without_sep_line(raw)), delimiter=delim))
     cut = p.stat().st_size > 5_000_000
     out = f"# {p.name}\n{'at least ' if cut else ''}{len(data)} rows x {max((len(r) for r in data), default=0)} columns\n\n" + _md_table(data[:rows])
     if len(data) > rows:
