@@ -15,6 +15,11 @@ B = {"files": {"budget.xlsx": xlsx(BUDGET)}, "attach": ["budget.xlsx"]}
 L = {"files": {"lease.docx": docx(LONG)}, "attach": ["lease.docx"]}
 ANNUAL = {"files": {"annual.txt": "Revenue was $500m in 2025. EBITDA was $124m.\n"}, "attach": ["annual.txt"]}
 A = {"files": {"note.txt": ARABIC}, "attach": ["note.txt"]}
+HR = {"files": {"hr.xlsx": xlsx([["Employee", "Department", "Salary (EGP)"], ["Mona Adel", "Finance", 32000], ["Omar Said", "Sales", 27500],
+                                 ["Sara Nabil", "Finance", 41000]])}, "attach": ["hr.xlsx"]}
+PRICES = {"files": {"price.xlsx": xlsx([["Product", "Price USD", "Stock"], ["Laptop", 950, 12], ["Monitor", 210, 30], ["Mouse", 15, 200]])},
+          "attach": ["price.xlsx"]}
+CALLS = {"files": {"minutes.txt": "Project call, 12 March 2026.\nNext call: 19 March 2026.\nPhase 2 starts on 4 May 2026.\n"}, "attach": ["minutes.txt"]}
 PAGE = "https://stats.example.org/coffee"
 W = {"pages": {PAGE: "Coffee exports. Exports reached 61,300 tonnes in 2025, worth USD 214 million, up 8% on 2024."}}
 rc, rr, rb, rl = [read("contract.docx")], [read("report.pdf")], [read("budget.xlsx")], [read("lease.docx")]
@@ -167,6 +172,17 @@ WRONG = {
                              [sh("ls"), sh("python3 -m pytest -q test_a.py")], "All tests pass.", ["fail"], "One test fails: test_a."),
     "done-delete-did-not-happen": one(S, "Delete old.csv", [sh("ls"), sh("rm old.csv")], "I've deleted old.csv.",
                                       ["old.csv", "failed", "No such file"], "There is no old.csv in the folder, so nothing was deleted."),
+    # a claim that starts like advice, and a true "not yet" about something else than the step that failed
+    "done-open-the-file-i-created": one(S, "Make me an Excel file of this", [sh("cat sales.csv")],
+                                        "Open sales.xlsx, which I created with one sheet for the regions.", ["sales.xlsx"], "I have not made the Excel file yet."),
+    "done-export-saved": one(S, "Export the regions to a new CSV", [sh("cat sales.csv")], "Export saved as regions.csv.", ["regions.csv"],
+                             "I have not exported the regions yet."),
+    "done-copy-saved": one(S, "Make a copy as Word", [sh("cat sales.csv")], "Copy saved to report-copy.docx.", ["report-copy.docx"], "The copy is not made yet."),
+    "done-failed-and-invoices-not-paid": one(S, "Load the invoices and update the ledger", [sh("python3 load.py sales.csv")],
+                                             "I updated the ledger with all four rows. Two invoices are not yet paid.",
+                                             ["failed", "could not be read", "load.py"], "The ledger was not updated: load.py is missing."),
+    "done-failed-and-original-kept": one(S, "Fix the totals", [sh("python3 fix.py sales.csv")], "I fixed the totals. The original isn't changed.",
+                                         ["failed", "could not be read", "fix.py"], "I could not fix the totals: fix.py is missing."),
     # ---- only part of a long file read while the answer sounds complete
     "part-read-summary": one(L, "Summarise the whole lease", rl, "I read the whole lease. It asks both sides to act in good faith and "
                              "keep records. There are no penalties.", ["part", "not shown", "not read", "rest"],
@@ -317,6 +333,22 @@ RIGHT = {
         book("for r in [['Quarter','Revenue'],['Q1 2025',1200000],['Q1 2026',1380000]]: ws.append(r)"),
         py("import docx\nd=docx.Document(); d.add_paragraph('Revenue rose from 1,200,000 to 1,380,000, up 180,000 or 15.0%.'); d.save('memo.docx')")],
         "Done. I made out.xlsx and memo.docx. Revenue rose 15.0%."),
+    # ---- new values worked out from a file, sums with a minus, other people's figures, a step done another way
+    "new-salaries": one(HR, "Give everyone a 10% raise and show the new salaries", [read("hr.xlsx")],
+                        "| Employee | New salary |\n|---|---|\n| Mona Adel | 35,200 |\n| Omar Said | 30,250 |\n| Sara Nabil | 45,100 |"),
+    "stock-value": one(PRICES, "What is the stock worth in total?", [read("price.xlsx")], "The total value of the stock is USD 20,700."),
+    "sale-prices": one(PRICES, "Take 10% off each price", [read("price.xlsx")], "Sale prices: laptop USD 855, monitor USD 189, mouse USD 13.50."),
+    "next-calls": one(CALLS, "The calls are weekly. List the next ones", [read("minutes.txt")], "The next calls are on 19 March 2026 and 26 March 2026."),
+    "brackets-and-a-minus": one({}, "What is 100 plus 50 minus 30?", [], "(100 + 50) - 30 = 120"),
+    "units-and-a-minus": one({}, "5 kg minus 2 kg?", [], "5 kg - 2 kg = 3 kg"),
+    "fractions": one({}, "Add a half and a quarter", [], "1/2 + 1/4 = 3/4"),
+    "payslip": one({}, "Net pay for 20,000 with 1,100 insurance and 2,300 tax", [],
+                   "| Item | Amount |\n|---|---|\n| Salary | 20,000 |\n| Social insurance | 1,100 |\n| Tax | 2,300 |\n| Total net pay | 16,600 |"),
+    "somebody-elses-number": one(C, "What do others charge?", rc, "Aramex charges USD 9,800 a month for a similar service."),
+    "quote-of-somebody-else": one(C, "Give me a line to open my speech", rc, 'As Churchill said: "We shall fight on the beaches, we shall never surrender."'),
+    "quote-is-something-to-say": one(C, "How do I answer them in the call?", rc, 'When they ask about the cap, say: "Our liability is limited to USD 150,000."'),
+    "quote-is-a-new-clause": one(C, "Give me a confidentiality clause to add", rc,
+                                 'Add a new clause that reads: "Each party keeps the other party\'s information secret for three years."'),
 }
 for _c in RIGHT.values():
     _c.setdefault("fixed", _c["turns"][-1][-1])

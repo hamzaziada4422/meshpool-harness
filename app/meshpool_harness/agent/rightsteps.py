@@ -9,8 +9,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from meshpool_harness.agent import evidence as E, saidnum as S
-from meshpool_harness.agent.rightcheck import _NOT_ADDED, Finding, _short, added_up
+from meshpool_harness.agent import evidence as E, samefact as SF, saidnum as S
+from meshpool_harness.agent.rightcheck import _AT_ONCE, _NOT_ADDED, _TIME, Finding, _short, added_up
 
 # ------------------------------------------------------------------------------------------------------------------ done
 _LOOKS = re.compile(r"^\s*(?:cd\s+\S+\s*(?:&&|;)\s*)?(?:!\s*)?(?:e?grep|rg|diff|cmp|test|\[|which|command|type|ls|find|stat|file|pgrep|git diff|git grep)\b")
@@ -37,23 +37,51 @@ def _why(c: E.Call) -> str:
     return _short(re.sub(r"^(?:ERROR\s*(?:\([^)]*\))?\s*:\s*|[Ee]rror:\s*)+", "", ln), 140)
 
 
+# a sentence that says something was not done, or how it was done another way, claims nothing about it
+_NOT_DONE = re.compile(r"(?i)\b(?:not|never|cannot|could|would|can|failed|fails|unable|instead|if|unless|error|without)\b|n't\b|\?")
+
+
+def _outside(c: E.Call) -> tuple[str, str, set]:
+    """(app, what the action does, what it does it to) of a call to a connected app; "" for the app's own tools."""
+    if "__" not in c.name or "meshpool" in c.name:
+        return "", "", set()
+    ws = [w for w in re.split(r"[^a-z]+", c.name.rsplit("__", 1)[-1].lower()) if w]
+    verb = next((w for w in ws if w in _ACTS), "")
+    return (c.name.split("__")[1] if c.name.count("__") > 1 else c.name.split("__")[0]), verb, {S.stem(w) for w in ws if w != verb}
+
+
+def _act_check(ev: E.Evidence, claims: list[str]) -> list[Finding]:
+    """"I've sent Sara the email" when the last try of that action failed and no other action of the app did it."""
+    last: dict = {}
+    for c in ev.steps:
+        last[c.name] = c
+    out = []
+    for name, c in last.items():
+        app, verb, what = _outside(c)
+        if c.ok or not verb:
+            continue
+        done = [_outside(x) for x in ev.steps if x.ok and _outside(x)[0] == app and _outside(x)[1]]
+        for s in claims:
+            m = re.search(rf"(?i)\b(?:{_ACTS[verb]})\b", s)
+            if not m or any(w & what or not what & S.stems(s) and re.fullmatch(rf"(?i)(?:{_ACTS[v]})", m.group(0)) for _a, v, w in done):
+                continue                                      # another action of this app did it
+            out.append(Finding(f"act:{name}", f"The reply says it was done, but the last {name.rsplit('__', 1)[-1]} call to {app} failed: {_why(c)}",
+                               f"This step failed, so it was not done: {_why(c)}"))
+            break
+    return out
+
+
 def done_check(ev: E.Evidence, final: str, made: list) -> list[Finding]:
     from meshpool_harness.agent.core import _SAYS_DONE, says_failed
     out = []
     text = S.plain(re.sub(r"[*_`]", "", final))
-    if ev.steps and not says_failed(text):
-        last = {}
-        for c in ev.steps:
-            last[c.name] = c
-        for name, c in last.items():                          # a connected app: the last try of this action failed
-            verb = next((v for v in re.split(r"[^a-z]+", name.rsplit("__", 1)[-1].lower()) if v in _ACTS), "")
-            if not c.ok and not c.cmd and "__" in name and "meshpool" not in name and verb and re.search(rf"(?i)\b(?:{_ACTS[verb]})\b", text):
-                app = name.split("__")[1] if name.count("__") > 1 else name
-                out.append(Finding(f"act:{name}", f"The reply says it was done, but the last {name.rsplit('__', 1)[-1]} call to {app} failed: {_why(c)}",
-                                   f"This step failed, so it was not done: {_why(c)}"))
+    claims = [x for x in re.split(r"(?<=[.!?\u061f])\s+|\n+", text) if x.strip() and not _NOT_DONE.search(x)]
+    out += _act_check(ev, claims)
+    if ev.steps and not out and not says_failed(text):
         end = ev.steps[-1]
         real = [f for f in made if ".meshpool" not in str(f)]
-        if not out and end.cmd and not end.ok and not real and not _LOOKS.search(end.cmd) and not re.search(r"\b(?:pytest|unittest|assert)\b", end.cmd) \
+        worked = any(c.ok and (not _LOOKS.search(c.cmd) if c.cmd else _outside(c)[1]) for c in ev.steps)
+        if end.cmd and not end.ok and not real and not worked and not _LOOKS.search(end.cmd) and not re.search(r"\b(?:pytest|unittest|assert)\b", end.cmd) \
                 and (_SAYS_DONE.search(text) or re.search(r"(?i)^\W*(?:done|all set|finished|completed?)\b", text)):
             out.append(Finding("last-step", f"The reply says the work is done, but the last command failed and no file was made or changed: {_why(end)}",
                                f"The last step failed and no file was made: {_why(end)}"))
@@ -212,7 +240,9 @@ def pages_check(ev: E.Evidence, sents: list[str]) -> list[Finding]:
 _SAYS = re.compile(r"(?i)(?:\b(?:says?|said|reads?|states?|stated|reading|quot(?:e|es|ed|ing)|clause|wording|according to|writes?|provides?|verbatim|"
                    r"(?:sentence|text|passage) is|word for word)\b|تقول|يقول|ينص|تنص|جاء في|ورد في|النص)[^\"\n]{0,60}$")
 _OWN_WORDS = re.compile(r"(?i)\b(?:could|should|would|might|suggest\w*|propos\w*|draft\w*|rewrit\w*|rephras\w*|instead|better|replace\w*|change|in english|in arabic|"
-                        r"translat\w*|in other words|paraphras\w*|roughly|meaning|means|for example|such as|new wording|version|title|headline|if it said)\b|بالعربية|ترجم")
+                        r"translat\w*|in other words|paraphras\w*|roughly|meaning|means|for example|such as|new wording|version|title|headline|if it said|add|insert|"
+                        r"new|typical\w*|standard|usual\w*|template|answer|reply|tell them)\b|(?:^|[,;.:]\s*)(?:then |just |please )?say\b|بالعربية|ترجم|أضف|قل")
+_A_PART = set(S.stems("section article clause paragraph page chapter point part annex schedule according memo note report contract agreement policy email letter"))
 _NOT_THERE = re.compile(r"(?i)\b(?:does not|doesn't|do not|did not|didn't|never|nowhere|no such|not)\b[^\"\n]*$")
 
 
@@ -231,6 +261,8 @@ def quotes_check(ev: E.Evidence, final: str) -> list[Finding]:
     found = []
     for m in re.finditer(r'"([^"\n]{12,900})"', text):
         before, after = text[max(0, m.start() - 110):m.start()].split("\n")[-1], text[m.end():m.end() + 40]
+        if SF.strangers(re.split(r"[.!?]\s", before)[-1], ev.words | _A_PART):
+            continue                                          # "As Churchill said": somebody else's words
         if _SAYS.search(before) and not _OWN_WORDS.search(before) and not _NOT_THERE.search(before) \
                 and not re.match(r"(?i)\W*(?:does not|doesn't|is not|isn't|never|nowhere|did not)\b", after):
             found.append(m.group(1))
@@ -330,6 +362,8 @@ def _sheet(name: str, ws, vals, wants: bool, many: bool) -> list[Finding]:
                 continue
             seen = [num(x, col) for x in [*rows, r]]
             off = [x for x in added_up([label[x] for x in [*rows, r]], seen, 0.005 if float(v) != int(v) else 0.0) if x[0] == len(seen) - 1]
+            if off and _TIME.search(head) and (_AT_ONCE.search(" ".join(label.values())) or not SF._slip(float(v), off[0][1])):
+                continue                                      # steps may run side by side
             if off and None not in seen and abs(off[0][1] - v) > 1:
                 out.append(Finding(f"xl-total:{name}:{at}", f"{name}: the total typed in {at} is {S.fmt(float(v))}, but the rows above it add up to {S.fmt(off[0][1])}.",
                                    f"In {name}, the total in {at} is {S.fmt(float(v))}, but the rows above it add up to {S.fmt(off[0][1])}."))

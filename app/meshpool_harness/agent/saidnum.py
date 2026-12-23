@@ -148,6 +148,8 @@ def weekdays_off(text: str) -> list[tuple[str, dt.date]]:
         if not m:
             continue
         w = m.group(1).lower()
+        if re.search(r"(?i)\bnot\s+(?:on\s+)?(?:a\s+)?$", t[:s - len(a.group(0)) if a else s]) or a and "." in a.group(0) and w in _DAYS:
+            continue                                          # "Not Monday 14 May"; "It opens on Monday. 1 March ..."
         day = _DAYS.get(w, next((v for k, v in _DAYS.items() if k.isascii() and k.startswith(w)), None))
         if day is not None and ds[0].weekday() != day:
             out.append((t[s - (len(a.group(0)) if a else 0):e + (b.end() if b and not a else 0)].strip(" ,("), ds[0]))
@@ -177,7 +179,7 @@ _MASK = [re.compile(x) for x in (
     r"```.*?(?:```|\Z)", r"`[^`\n]*`", r"\]\([^)\s]*\)", r"https?://\S+", r"\b[\w.+-]+@[\w-]+\.\w+",
     r"(?i)[\w()./\\-]*[\w)]\." + _EXT + r"\b", DATE.pattern, MONTH_YEAR.pattern,
     r"(?i)\b\d{1,2}(?:st|nd|rd|th)?\s+" + _MON + r"(?!\s*\d{4})", r"(?i)\b" + _MON + r"\s+\d{1,2}(?:st|nd|rd|th)?\b(?![,.]?\d)",
-    r"\b\d{1,2}:\d{2}(?::\d{2})?\b", r"(?i)\b\d{1,2}\s?(?:am|pm)\b", r"(?m)^\s*(?:[-*>#]+\s+)*\d{1,3}[.)]\s",
+    r"\b(?!(?:" + "|".join(_CODES) + r")-)[A-Za-z]{1,6}-\d+\b", r"\b\d{1,2}:\d{2}(?::\d{2})?\b", r"(?i)\b\d{1,2}\s?(?:am|pm)\b", r"(?m)^\s*(?:[-*>#]+\s+)*\d{1,3}[.)]\s",
     r"(?i)\b(?:page|pages|p\.|pp\.|slide|section|sections|sec\.|clause|article|chapter|step|figure|fig\.|table|row|rows|"
     r"column|line|lines|note|item|week|phase|part|level|version|v|no\.|nr|option|question|q|fy|h|day|year|month|python|"
     r"windows|office|iphone|section §|§|#)\s?\d+(?:\.\d+)*\b(?!\s?%)", r"(?i)\b(?:q[1-4]|h[12])\s*[-/']?\s*\d{2,4}\b",
@@ -190,6 +192,7 @@ _NUM = re.compile(
     r"\d+,\d{1,2}(?![\d,])|\d+(?:\.\d+)?)"
     r"(?:(?P<k>[kKmM]|bn|mn|tn|[bB])(?![\w])|\s?(?P<sc>thousand|millions?|billions?|trillion|bn|mn|ألف|الف|مليون|مليار)(?!\w))?"
     rf"(?:\s?(?P<pct>%)|\s?(?P<post>{_POST})|\s?(?P<deg>°\s?[CF])(?!\w))?(?!\d)")
+_BEFORE_MINUS = re.compile(rf"(?:[\d%)]|\d\s?(?:{_POST}|[A-Za-z]{{1,3}}\b))\s*$")
 _WORD = re.compile(r"\s?-?\s?([^\W\d_]+)")
 
 
@@ -254,7 +257,9 @@ def numbers(text: str) -> tuple:
             unit = UNITS[re.sub(r"\s", "", m.group("deg")).lower()]
         elif not unit and not m.group("pct") and noun.lower() in UNITS and (len(noun) > 1 or noun in "tgml"):
             unit = UNITS[noun.lower()]
-        neg = bool(m.group("neg2")) or m.group("neg") == "-" and not t[:m.start()].rstrip().endswith(tuple("0123456789%"))
+        # "fell to -5" and "EGP -200" are below zero; "(100 + 50) - 30", "5 kg - 2 kg" and "- 30 people" are not
+        sign = m.start("neg2") if m.group("neg2") else m.start() if m.group("neg") == "-" else -1
+        neg = sign >= 0 and not t[sign + 1].isspace() and (bool(m.group("cur") and m.group("neg2")) or not _BEFORE_MINUS.search(t[max(0, sign - 24):sign]))
         s = -1.0 if neg else 1.0
         dec = len(raw.replace(",", ".").rsplit(".", 1)[1]) if step < 1 else 0
         out.append(Num(fine=(0.5 * 10.0 ** -dec if dec or scale != 1.0 else 0.0) * scale, raw=text[m.start():end].strip(" (") if len(text) == len(t) else m.group(0).strip(" ("),
@@ -274,7 +279,7 @@ def ranges(text: str) -> list[tuple[int, int]]:
 
 
 # ---------------------------------------------------------------------------------------------------------------- words
-_STOP = set("""a an the of in on at to for and or but with by from as is are was were be been being has have had do does did it
+_STOP = set("""a am an the of in on at to for and or but with by from as is are was were be been being has have had do does did it
 its this that these those they them their there here he she we you i our your my us not no yes so than then which who whom what when
 where how much many all any some each will can also just only very now per about around roughly approximately nearly almost
 exactly please file files data according shows show showed says say said states state stated given gives give reported report

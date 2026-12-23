@@ -11,7 +11,7 @@ import os
 import re
 import time
 from bisect import bisect_left
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from meshpool_harness.agent import saidnum as S
@@ -77,6 +77,16 @@ class Doc:
     lines: int = 0
     old: str = ""                                # what earlier turns were shown of it
     _sent: list | None = None
+    _words: set | None = None
+    memo: dict = field(default_factory=dict)     # what samefact.py works out from it, kept with the file
+
+    @property
+    def vocabulary(self) -> set:
+        """Every word of the document, cut to its stem, and every id in it ("inv 03")."""
+        if self._words is None:
+            seen = set(re.findall(r"\w[\w&'-]*", self.name + "\n" + S.plain(self.text)))
+            self._words = S.stems(" ".join(re.sub(r"[_\W]+", " ", w) for w in seen)) | {words(w) for w in seen if re.search(r"\d", w)}
+        return self._words
 
     @property
     def sentences(self) -> list[tuple[str, set]]:
@@ -105,7 +115,7 @@ def _cell(v):
     if hasattr(v, "strftime"):
         return v.strftime("%Y-%m-%d")
     t = S.plain(str(v)).strip()
-    if re.fullmatch(r"[-(]?\s?(?:[A-Z]{3}\s?|[$€£]\s?)?-?\d[\d,]*(?:\.\d+)?\)?\s?(?:[A-Z]{3}|[€£$])?", t) and not re.match(r"0\d", t):
+    if re.fullmatch(r"[-(]?\s?(?:(?:" + "|".join(S._CODES) + r"|LE)\s?|[$€£]\s?)?-?\d[\d,]*(?:\.\d+)?\)?\s?(?:[A-Z]{3}|[€£$])?", t) and not re.match(r"0\d", t):
         x = re.sub(r"[^\d.]", "", t)
         try:
             return -float(x) if t.startswith(("-", "(")) or re.search(r"[A-Z$€£]\s?-", t) else float(x)
@@ -150,7 +160,7 @@ def load(path) -> Doc | None:
                 _KEPT.pop(next(iter(_KEPT)))
             _KEPT[key] = _read(p, ext)
         d = _KEPT[key]
-        return Doc(d.name, d.path, d.text, d.pages, d.tables, cut=d.cut, lines=d.lines, _sent=[] if d.cut else d.sentences) if d and d.text.strip() else None
+        return replace(d, _sent=[] if d.cut else d.sentences, _words=set() if d.cut else d.vocabulary) if d and d.text.strip() else None
     except Exception:  # noqa: BLE001 - a file that cannot be read is simply nothing to check against
         return None
 
@@ -308,7 +318,11 @@ class Evidence:
         self.tool_text = outs
         self.now_text = "\n".join([self.user_words, outs, *(d.text for d in [*self.docs, *self.long])])
         self.all_text = "\n".join([self.now_text, *(text_of(m) for m in _stood(before)), *(json.dumps(c.args, ensure_ascii=False) for c in self.steps)])
-        self._known = self._old = None
+        self.until = time.time() + 4                          # a check that takes longer than this is not worth the wait
+        self._known = self._old = self._given = None
+        self.words = set().union(*(d.vocabulary for d in self.docs))
+        self._replies = "\n".join(text_of(m) for m in _stood(before) if m.get("role") == "assistant")
+        self._outs = [(c, c.out[:60_000]) for c in [*old, *self.steps]]
 
     def _files(self, before: list, now: list, old: list) -> None:
         """The files the chat is about, latest first: attached, read by a tool, named in a command or a message."""
@@ -390,6 +404,25 @@ class Evidence:
             extra = [abs(v) for d in self.docs for t in d.tables for r in t.rows for v in r if isinstance(v, float)]
             self._known = sorted({*self._pool(self.now_text), *extra})
         return self._in(self._known, n, loose, scaled)
+
+    @property
+    def late(self) -> bool:
+        return time.time() > self.until
+
+    def given(self, n: S.Num) -> bool:
+        """The number came from the person, from an answer this chat already gave, or from a result that is not a copy
+        of a file here (a script that worked it out)."""
+        if self._given is None:
+            files = {d.name for d in self.docs}
+            own = [out for c, out in self._outs if not (READ_TOOL.search(c.name) and Path(str(c.args.get("path") or c.args.get("file") or "")).name in files)
+                   and not (FETCH_TOOL.search(c.name) and c.ok)]
+            copied = {words(ln) for d in self.docs for ln in d.text.splitlines()} if own else set()
+            lines = [ln for out in own for ln in out.splitlines() if words(ln) and words(ln) not in copied]
+            self._given = [sorted({abs(v) for t in ts for m in S.numbers(t) for v in (m.value, m.value / m.scale, *m.alts)})
+                           for ts in ([self.user_words, "\n".join(lines[:4000])], [self._replies])]
+        forms = [n] if n.scale == 1.0 else [n, replace(n, value=n.value / n.scale, step=n.step / n.scale)]
+        now, before = (any(self._in(pool, x, scaled=False) for x in forms) for pool in self._given)
+        return now or before and not any(self.in_old(d, n) and not self._in(self._pool(d.text), n) for d in self.docs)      # the file changed since
 
     def in_old(self, d: Doc, n: S.Num) -> bool:
         """An earlier read of this file showed the number."""
