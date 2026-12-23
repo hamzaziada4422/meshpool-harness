@@ -4088,6 +4088,9 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
             if not res[1]:
                 _remember_conversion(key, dst)
         return res
+    from meshpool_harness import convert_notes
+    if locked := convert_notes.locked(src):
+        return f"Not converted: {locked}", True
     infilter: list[str] = []
     if src.suffix.lower() == ".pdf":
         # LibreOffice opens a PDF in Draw, which has no Word export ("no export filter"). Opened as a text document
@@ -4151,7 +4154,8 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         scan = _csv_scan(src, Path(dst))
         if scan:
             return _capped(f"Saved: {dst}\n{scan}", src, "convert"), False
-    return f"Saved: {dst}", False
+    lost = convert_notes.left_out(src, to)
+    return f"Saved: {dst}" + (f"\nTell the user: {lost}" if lost else ""), False
 
 
 # The file each conversion made, per (chat, source, format, name asked for): a conversion of the same source in the same chat replaces
