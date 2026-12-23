@@ -314,6 +314,14 @@ function pvBody() {
 }
 // A web page from a file: the server gives the frame the page's own folder (ui/preview_site.py), so its stylesheets,
 // scripts, pictures and links work. While it is open, the server is asked whether a file the page uses has changed.
+// Each page of the site says its address when it opens. Only the preview's own frame counts, not a frame inside its page, and
+// only an address of this site.
+addEventListener("message", e => {
+  const s = PVX.site, at = e.data && e.data.mpPage;
+  if (typeof at !== "string" || !pvSiteOn(s) || !at.startsWith(`/preview-frame/${s.key}/`) || e.source !== $("#pvStage .pv-frame")?.contentWindow) return;
+  const u = new URL(at, location.href);                         // not one that climbs out with ..
+  if (u.pathname + u.search === at) s.url = at;
+});
 const pvSiteOn = s => !!s && s.id === PVX.id && !!PVX.m && PVX.m.kind === "html";      // still the page on screen (Edit puts the editor there)
 async function pvSiteOpen(f) {
   const id = PVX.id;
@@ -328,9 +336,9 @@ async function pvSiteOpen(f) {
   } catch (e) { if (id === PVX.id && f.isConnected) pvNote(e.message); }
 }
 async function pvSiteCheck(s) {
-  let r; try { r = await api(`/api/preview/site?id=${encodeURIComponent(s.key)}`); } catch (e) { return; }
+  let r; try { r = await api(`/api/preview/site?id=${encodeURIComponent(s.key)}&page=${encodeURIComponent(s.url)}`); } catch (e) { return; }
   if (!pvSiteOn(s)) return;
-  s.url = r.url;                                                // the page of the site the person is on now
+  pvSiteKept(r.changed ? [] : r.kept);
   if (!r.changed) return;
   const f = $("#pvStage .pv-frame"); if (f) f.src = s.url;
   let m; try { m = await api(`/api/preview?${pvQuery(PVX.root, PVX.path)}&fresh=${Date.now()}`); } catch (e) { return; }
@@ -338,6 +346,14 @@ async function pvSiteCheck(s) {
   PVX.m = m;                                                    // the text under Code
   if (m.kind !== "html") return pvBody();
   const c = PVX.code && $("#pvStage .pv-code"); if (c && c.textContent !== m.text) c.textContent = m.text;
+}
+// Files with a password or a key inside do not reach the page: without a word the page only looked broken.
+function pvSiteKept(names) {
+  const f = $("#pvStage .pv-frame"), was = $("#pvStage .pv-more");
+  if (!f || !names.length) return was?.remove();
+  const el = was || f.parentNode.appendChild(Object.assign(document.createElement("div"), {className: "pv-more"}));
+  const text = T("preview.site_kept", {names: names.slice(0, 3).map(n => ltr(n)).join(", ") + (names.length > 3 ? " …" : "")});
+  if (el.textContent !== text) el.textContent = text;
 }
 function pvCode(text) {
   const pre = document.createElement("pre"); pre.className = "pv-code"; pre.tabIndex = 0; pre.textContent = text;

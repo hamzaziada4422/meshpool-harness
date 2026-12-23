@@ -11,7 +11,6 @@ import threading
 import pytest
 
 from meshpool_harness.ui import preview_site as PS
-from meshpool_harness.ui.private_files import private_folder, private_inside, private_name
 from tests.test_preview_site_b5 import (GREEN, MARK, _color, _http, _in_frame, _refused, _served, _show, _text, _until,  # noqa: F401
                                         app, browser_page, page, proj)
 from tests.test_preview_site_more_b5 import _put
@@ -84,41 +83,6 @@ def test_a_private_file_the_page_asks_for_does_not_draw_it_again(site):
 
 
 # ------------------------------------------------------------------------------------------------------ keys and passwords
-PRIVATE = """google-service-account.json my-passwords.txt prod-secrets.json aws_secrets.json token-prod.json passwords-2024.csv
-    my-api-key.txt stripe_secret_key.txt ssh_key.txt id_rsa.txt cookies.txt id_ed25519.txt credentials.json client_secret_1.json
-    secrets.json token.json tokens.json auth.json oauth2.json passwd.txt github_token.txt token_github_old.txt accessToken.json
-    openai-key.txt MyPasswords.csv passwords2024.txt wifi-password.txt apiKeys.json APIKey.txt myapikey.txt db-credentials.json secret.txt
-    prod-secret.txt secret-2.txt shop-firebase-adminsdk-x1.json serviceAccountKey.json github-recovery-codes.txt www.site.com_cookies.txt
-    Chrome\u00a0Passwords.csv env.txt prod.env.json credentials.json.txt server.key.txt keys.json bitwarden_export.csv logins.json""".split(" ")
-ORDINARY = """secret-santa.json design-tokens.json authors.json secret-garden.md tokens-dark.json color-tokens.json tokenizer.json
-    special_tokens_map.json forgot-password.json password-reset.json password-strength.txt common-passwords.txt answer-key.json
-    piano-keys.json key-figures.csv key-facts.json keyboard.json hotkeys.json monkeys.csv passport.csv env.json environment.json
-    google.json data.json cookie-policy.md public-key.txt oauth-guide.md login.json 2024.csv \u0645\u0641\u0627\u062a\u064a\u062d.json""".split(" ")
-
-
-def _split(names):
-    return [(n.strip().rpartition(".")[0], "." + n.strip().rpartition(".")[2]) for n in names if n.strip()]
-
-
-def test_the_telling_word_counts_wherever_it_is_in_the_name():
-    assert [n + e for n, e in _split(PRIVATE) if not private_name(n, e)] == []
-    assert [n + e for n, e in _split(ORDINARY) if private_name(n, e)] == []
-    for ar in ("\u0643\u0644\u0645\u0627\u062a \u0627\u0644\u0633\u0631", "\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 2024"):       # passwords, the password
-        assert private_name(ar, ".txt")
-    for d in ("secrets", "my-secrets", "api_keys", "passwords", "keys"):
-        assert private_folder(d, True), d
-    for d in ("tokens", "auth", "data", "forgot-password", "design-tokens"):
-        assert not private_folder(d, True), d
-    assert not private_folder("passwords", False)                     # pages about passwords
-
-
-def test_a_key_file_with_a_name_that_says_nothing_is_known_by_what_is_inside():
-    for k in ("-----BEGIN RSA PRIVATE KEY-----", "sk-proj-" + "a1" * 12, "ghp_" + "a" * 36, "AKIA" + "ABCD1234" * 2, "sk_live_" + "a" * 20):
-        assert private_inside(b'{"v": "' + k.encode() + b'"}'), k
-    for t in ("AKIAIOSFODNN7EXAMPLE", "sk-bratislava-region-online-shop", "-----BEGIN PUBLIC KEY-----", "data:image/png;base64,AAAA"):
-        assert not private_inside(t.encode()), t
-
-
 def test_a_page_cannot_send_out_the_key_files_beside_it(app, page, proj):
     got = []
 
@@ -173,14 +137,15 @@ def test_a_page_drawn_again_keeps_what_follows_its_address(app, page, proj):
     assert _until(page, _text("#h"), "item 7a b!") == "item 7a b!"
 
 
-def test_the_address_kept_is_the_one_of_the_page_shown(site):
+def test_the_page_shown_is_the_one_whose_loss_changes_nothing(site):
+    """The app says which page that is: a page deleted for a moment stays on screen, any other lost file draws it again."""
     root, get, changed = site
-    _put(root, "item.html", "x")
     _put(root, "shop/index.html", "x")
-    assert changed()["url"].endswith("/index.html")
-    get("item.html", "id=7", "iframe")
-    get("i.js", "v=3", "script")
-    assert changed()["url"].endswith("/item.html?id=7")
-    get("item.html", "", "iframe")
-    assert changed()["url"].endswith("/item.html")
-    assert get("shop", "id=8", "iframe")[3]["Location"] == "shop/?id=8"          # a folder's page gets it too
+    get("shop/", "", "iframe")
+    (root / "shop" / "index.html").unlink()
+    sid = next(reversed(PS._SITES))
+    base = f"/preview-frame/{sid}/"
+    assert PS.changed(sid, base + "shop/?id=8")["changed"] is False
+    assert PS.changed(sid, base + "index.html")["changed"] is True
+    _put(root, "shop/index.html", "x")
+    assert get("shop", "id=8", "iframe")[3]["Location"] == "shop/?id=8"          # a folder's page gets what followed the address

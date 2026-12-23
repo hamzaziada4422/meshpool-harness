@@ -961,5 +961,6 @@
  "home.add": "إضافة",
  "plugins.in_office": "داخل ملفاتك",
  "plugins.office_added": "تمت الإضافة. افتح ملفًا، ثم انقر Add-ins ثم meshpool.",
- "preview.site_missing": "لا يمكن لـ meshpool عرض هذا الملف هنا. تأكد من أنه في مجلد الصفحة التي فتحتها."
+ "preview.site_missing": "لا يمكن لـ meshpool عرض هذا الملف هنا. تأكد من أنه في مجلد الصفحة التي فتحتها.",
+ "preview.site_kept": "لم يحصل هذا الموقع على هذه الملفات لأنها قد تحتوي على كلمة مرور أو مفتاح: {names}"
 }

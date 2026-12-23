@@ -127,6 +127,11 @@ def _in_frame(page, js):
         return None
 
 
+def _inner(page, js):
+    """js run in each page that the frame's own page shows in a frame."""
+    return [f.evaluate(js) for f in page.query_selector("#pvStage .pv-frame").content_frame().child_frames]
+
+
 def _until(page, js, want, secs=8.0):
     """The value of js in the frame, as soon as it is `want`, or what it still is after `secs`."""
     end = time.time() + secs
@@ -280,7 +285,7 @@ def test_a_page_inside_the_page_is_not_taken_for_the_page(page, proj):
     page.wait_for_timeout(800)
     (proj / "site" / "css" / "style.css").write_text(f"h1 {{ color: {GREEN}; }}", encoding="utf-8")
     assert _until(page, _color("#h"), GREEN, 15) == GREEN
-    assert _in_frame(page, _text("#h")) == "Outer"
+    assert _in_frame(page, _text("#h")) == "Outer" and _inner(page, _text("#h")) == ["About us"]
 
 
 def test_a_file_the_page_was_missing_is_used_once_it_is_made(page, proj):
@@ -347,9 +352,11 @@ def test_every_file_of_the_site_is_sandboxed_like_the_page_and_keeps_its_type(ap
         assert h["content-type"].split(";")[0].strip() == want, (rel, h["content-type"])        # a wrong type and nosniff: not used
         assert h["x-content-type-options"] == "nosniff", rel
         csp = h.get("content-security-policy", "")
+        assert "frame-ancestors" not in csp, (rel, csp)                # with it a page of the site cannot show another in a frame
         assert csp.startswith("sandbox allow-scripts allow-forms;") and "allow-same-origin" not in csp, (rel, csp)
-        assert "object-src 'none'" in csp and "base-uri 'none'" in csp and "frame-ancestors 'self'" in csp, (rel, csp)
-    assert S.PREVIEW_FRAME_CSP.startswith("sandbox allow-scripts allow-forms;")
+        assert "object-src 'none'" in csp and "base-uri 'none'" in csp, (rel, csp)
+    assert S.PREVIEW_FRAME_CSP.startswith("sandbox allow-scripts allow-forms;") and S.PREVIEW_FRAME_CSP.endswith("; frame-ancestors 'self'")
+    assert "frame-ancestors 'none'" in _http(app, "/")[1]["content-security-policy"]              # and nothing frames the app
     sb = page.get_attribute("#pvStage .pv-frame", "sandbox")
     assert sorted(sb.split()) == ["allow-forms", "allow-scripts"]
     assert _in_frame(page, "() => { try { return String(parent.MP.token); } catch (e) { return 'blocked'; } }") == "blocked"

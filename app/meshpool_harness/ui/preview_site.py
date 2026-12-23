@@ -1,14 +1,24 @@
 """A web page made of several files, shown in the preview (server.py routes, preview.js pvSiteOpen).
 
 POST /api/preview/site {root, path}      {id, url}: keeps the page's folder under a long random id
-GET  /api/preview/site?id=               {changed, url}: whether a file the frame asked for has changed on disk since
+GET  /api/preview/site?id=&page=         {changed, kept}: whether a file the frame asked for has changed on disk since (page: the
+                                         address of the page it shows), and which files it did not get because of a key inside
 GET  /preview-frame/<id>/<path>          one file of that folder, for the sandboxed frame. The address is the secret.
 
 Read only. Every request goes through files_api.safe (the project, the meshpool home, another chat's files) and must
 then stay in the page's own folder with links followed. Only the kinds of file a web page is made of are served; hidden
 files and folders, files that hold keys or passwords (private_files.py), and lists of folders never are. The page runs in
-an origin of its own (server.PREVIEW_FRAME_CSP), so it can read these files only because each one says so
+an origin of its own (server.PREVIEW_SITE_CSP), so it can read these files only because each one says so
 (Access-Control-Allow-Origin).
+
+A page of the site may show another in a frame. The policy for these files therefore has no frame-ancestors: a page with no
+origin never counts as 'self', so with it every such frame stayed empty. The app's own pages keep theirs ('none'), and all that
+a stranger's page could frame is a sandboxed page whose address it cannot know.
+
+The server sees the same request for a page in the preview and for a page in a frame of that page. The page itself knows: _SAY,
+one line in front of it, tells the app its address, and the app listens only to the preview's own frame (preview.js). The same
+line makes a menu in a frame work: the sandbox lets no page change the frame beside it (<a target="main">), only its own
+frames, so the menu asks the page it is in.
 """
 from __future__ import annotations
 
@@ -25,7 +35,7 @@ from urllib.parse import quote, unquote
 
 from meshpool_harness import config as C
 from meshpool_harness.ui import files_api as FA
-from meshpool_harness.ui.private_files import private_folder, private_inside, private_name
+from meshpool_harness.ui.private_files import private_data, private_folder
 
 MAX_SITES = 24                 # pages kept at once; the one used longest ago goes first
 MAX_BYTES = 60_000_000         # one file, the same limit as /raw
@@ -47,20 +57,44 @@ _MEDIA = {".png": "image/png", ".apng": "image/apng", ".jpg": "image/jpeg", ".jp
 TYPES = {**_CODE, **_DATA, **_MEDIA}
 _PAGE = (".html", ".htm")
 
+# It goes right behind the doctype: ahead of a policy in the page that would stop it, and of anything left open. It takes itself
+# away before the page's own scripts run, and sends to the app's address only.
+_SAY = b"<script>" + re.sub(rb"\n *", b"", b"""
+    try { top.postMessage({mpPage: location.pathname + location.search}, location.origin) } catch (e) {}
+    (() => {
+        const mine = n => [...document.querySelectorAll("iframe,frame")].find(f => f.name === n);
+        addEventListener("click", e => {
+            const a = e.composedPath().find(x => x.localName === "a" && x.href), n = a && (a.target || document.querySelector("base[target]")?.target);
+            if (!n || parent === top || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || !/^https?:/.test(a.href)) return;
+            if (/^_(self|blank)$/i.test(n) || n === name || mine(n)) return;
+            e.preventDefault();
+            parent.postMessage({mpGo: [n, a.href]}, "*");
+        });
+        addEventListener("message", e => {
+            const go = e.data && e.data.mpGo;
+            if (!Array.isArray(go) || !/^https?:/.test(go[1]) || ![...Array(length).keys()].some(i => window[i] === e.source)) return;
+            e.stopImmediatePropagation();
+            const [n, u] = go, f = mine(n), last = parent === top;
+            if (n === name || /^_parent$/i.test(n) || last && /^_top$/i.test(n)) location.href = u;
+            else if (f) f.contentWindow.location.href = u;
+            else if (!last) parent.postMessage({mpGo: go}, "*");
+        });
+    })();
+    document.currentScript.remove()""") + b"</script>"
+_DOCTYPE = re.compile(rb"(?:\xef\xbb\xbf)?(?:(?:\s|<!--(?:(?!-->).)*-->|<\?[^>]*>)*<!doctype[^>]*>)?", re.I | re.S)
+
 _LOCK = threading.Lock()
 _SITES: "OrderedDict[str, _Site]" = OrderedDict()
 
 
 class _Site:
-    __slots__ = ("root", "dir", "name", "chat", "page", "query", "frames", "seen")
+    __slots__ = ("root", "dir", "name", "chat", "seen", "kept")
 
     def __init__(self, root: str, rel: str, chat: str):
         self.root, self.chat = root, chat
         self.dir, _, self.name = rel.rpartition("/")
-        self.page = self.name          # the page of the site the frame shows now
-        self.query = ""                # and what followed its address (item.html?id=7), so that the same item is drawn again
-        self.frames = False            # that page has frames of its own: their requests are not a move to another page
         self.seen: dict = {}           # what the frame asked for: path -> (file, time and size, sha1), or None for a miss
+        self.kept: dict = {}           # what it did not get because of what is inside: path -> (file, time and size)
 
 
 def _get(sid: str) -> "_Site | None":
@@ -69,10 +103,6 @@ def _get(sid: str) -> "_Site | None":
         if s is not None:
             _SITES.move_to_end(sid)
         return s
-
-
-def _url(sid: str, s: _Site) -> str:
-    return f"/preview-frame/{sid}/{quote(s.page)}" + (f"?{s.query}" if s.query else "")
 
 
 def open_site(root: str, rel: str) -> dict:
@@ -85,10 +115,10 @@ def open_site(root: str, rel: str) -> dict:
         raise ValueError("Only a web page opens this way.")
     sid = secrets.token_urlsafe(18)
     with _LOCK:
-        _SITES[sid] = s = _Site(str(root), rel, FA.CHAT.get())
+        _SITES[sid] = _Site(str(root), rel, FA.CHAT.get())
         while len(_SITES) > MAX_SITES:
             _SITES.popitem(last=False)
-    return {"id": sid, "url": _url(sid, s)}
+    return {"id": sid, "url": f"/preview-frame/{sid}/{quote(posixpath.basename(rel))}"}
 
 
 def _home_ok(folder: Path, p: Path, data: bool) -> bool:
@@ -126,7 +156,7 @@ def find(s: _Site, rel: str) -> "Path | None":
         data = ext in _DATA
         if any(x.startswith(".") for x in name) or any(private_folder(x, data) for x in name[:-1]):
             return None
-        if ext not in TYPES or (data and private_name(name[-1][:-len(ext)], ext)) or not _home_ok(folder, p, data):
+        if ext not in TYPES or not _home_ok(folder, p, data):
             return None
     return p
 
@@ -145,11 +175,21 @@ def _load(s: _Site, rel: str) -> "tuple | None":
         return None
     try:
         at = _state(p)
+        if s.kept.get(rel) == (p, at):                # looked at before, and the same since
+            return None
         data = p.read_bytes() if at[1] <= MAX_BYTES else None
     except OSError:                                   # deleted between the two steps, no permission, or locked by another program
         return None
-    if data is None or (posixpath.splitext(rel)[1].lower() in _DATA and private_inside(data)):
+    if data is None:
         return None
+    # what it is called here and where it leads: both names count, as in find
+    if any(posixpath.splitext(n)[1].lower() in _DATA and private_data(n, data) for n in {posixpath.basename(rel), p.name}):
+        with _LOCK:
+            if len(s.kept) < MAX_SEEN:
+                s.kept[rel] = (p, at)
+        return None
+    with _LOCK:
+        s.kept.pop(rel, None)
     return p, at, data
 
 
@@ -170,6 +210,14 @@ def _ctype(rel: str, data: bytes) -> str:
     return t
 
 
+def _says(data: bytes) -> bytes:
+    """A page with _SAY in it. Not in UTF-16, where those bytes are other letters: the preview does not follow a link to such a page."""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data
+    at = _DOCTYPE.match(data).end()
+    return data[:at] + _SAY + data[at:]
+
+
 def serve(sid: str, path: str, query: str, headers, csp: str, missing) -> tuple:
     """(status, body, type, headers) for one request of the frame. path: what follows the id, still percent-encoded;
     query: what follows the "?". missing(): the sentence shown when a link of the site leads to a file that is not there or not shown."""
@@ -185,8 +233,9 @@ def serve(sid: str, path: str, query: str, headers, csp: str, missing) -> tuple:
             p, at, data = got
             _note(s, rel, (p, at, hashlib.sha1(data).digest()))
             ctype = _ctype(rel, data)
-            if moves and ctype.startswith("text/html") and (not s.frames or headers.get("Sec-Fetch-User") == "?1"):
-                s.page, s.query, s.frames = rel, query, bool(re.search(rb"<i?frame\b", data, re.I))
+            # an older browser does not say what it is for; one that opens a page asks for text/html by name
+            if ctype.startswith("text/html") and moves and (dest or "text/html" in (headers.get("Accept") or "")):
+                data = _says(data)
             return 200, data, ctype, {"Content-Security-Policy": csp, "Access-Control-Allow-Origin": "null"}
         if find(s, rel + "/index.html"):
             return 302, b"", "text/plain", {"Location": quote(rel.rsplit("/", 1)[-1]) + "/" + (f"?{query}" if query else "")}
@@ -198,15 +247,16 @@ def serve(sid: str, path: str, query: str, headers, csp: str, missing) -> tuple:
     return 404, page.encode("utf-8"), "text/html; charset=utf-8", {"Content-Security-Policy": csp}
 
 
-def changed(sid: str) -> dict:
-    """Whether a file the frame asked for is different now, or one it missed is there. The frame then loads url again and
+def changed(sid: str, page: str = "") -> dict:
+    """Whether a file the frame asked for is different now, or one it missed is there. The frame then loads its page again and
     the list starts afresh, so a file the new page does not use is not watched. Only those files are looked at, never the
     whole folder: it can be a project with thousands of files."""
     s = _get(sid)
     if s is None:
         raise ValueError("That preview is closed.")
     with _LOCK:
-        seen = dict(s.seen)
+        seen, kept = dict(s.seen), sorted(s.kept)
+    shown = unquote(page.partition("?")[0]).removeprefix(f"/preview-frame/{sid}/") or s.name
     diff = False
     for rel, was in seen.items():
         if was is None:
@@ -221,10 +271,12 @@ def changed(sid: str) -> dict:
                 _note(s, rel, (p, now, sha))
                 continue
         except OSError:
-            if rel == s.page:                         # the page itself is gone (or being replaced): what is shown stays
-                return {"changed": False, "url": _url(sid, s)}
+            # the page itself is gone (or being replaced): what is shown stays
+            if rel == shown or shown.endswith("/") and rel == shown + "index.html":
+                return {"changed": False, "kept": kept}
         diff = True
     if diff:
         with _LOCK:
             s.seen.clear()
-    return {"changed": diff, "url": _url(sid, s)}
+            s.kept.clear()
+    return {"changed": diff, "kept": kept}
