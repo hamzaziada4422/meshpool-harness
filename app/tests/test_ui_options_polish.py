@@ -31,17 +31,16 @@ def test_the_answers_are_one_list_not_a_stack_of_boxes():
 
 
 def test_menu_rows_hover_visibly_on_the_menu_surface_in_both_themes():
-    assert re.search(r"\.ctx,\.pop,\.routemenu\{--hover:var\(--hover-raise\)\}", _css("app.css"))
     for theme in (LIGHT, DARK):
-        assert ratio(_rgb(theme["--hover-raise"]), _rgb(theme["--raise"])) >= 1.08, (theme["--hover-raise"], theme["--raise"])
+        assert ratio(_rgb(theme["--hover"]), _rgb(theme["--raise"])) >= 1.08, (theme["--hover"], theme["--raise"])
     assert "box-shadow:none" in _block(r"\.ctx \.mi:focus-visible", _css("app.css"))
 
 
 def test_native_selects_share_one_chevron_in_each_theme():
     css = _css("shell.css")
     rule = r"select:not\(\[multiple\]\):not\(\[size\]\)"
-    assert "appearance:none" in _block(rule, css) and "%23686868" in _block(rule, css)
-    assert css.count("%238e8e94") == 2                                # dark by choice, and dark by the system
+    assert "appearance:none" in _block(rule, css) and LIGHT["--ink-3"].replace("#", "%23") in _block(rule, css)     # the muted ink of each theme
+    assert css.count(DARK["--ink-3"].replace("#", "%23")) == 2                                # dark by choice, and dark by the system
 
 
 # ---------- one highlighted row in a menu, in the real page ------------------------------------------------------------

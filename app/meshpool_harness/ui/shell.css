@@ -169,7 +169,7 @@
 /* Reached with the keyboard (html.kbdnav, set on Tab in shell.js), the message box shows the same focus ring as the other
    fields: its border alone went from #E0E0E0 to #CBCBCB, a 1.2:1 change nobody can see (UX audit 0.0.18). A click
    into the box keeps the quiet border. */
-.kbdnav .composer:focus-within{border-color:var(--focus);box-shadow:0 0 0 3px var(--pool-soft),var(--shadow-s)}
+.kbdnav .composer:focus-within{border-color:var(--focus);box-shadow:0 0 0 1px var(--focus),0 0 0 4px var(--pool-soft)}
 .composer textarea{padding:16px 20px 4px;min-height:56px;font-size:var(--fs-m)}
 .cbar{padding:4px 12px 12px}
 .pill{border-radius:var(--r-m);color:var(--ink-2)}
@@ -395,7 +395,7 @@
 .mhead2 h2{font:500 var(--fs-l)/1 var(--body);margin:0}
 .mnav{background:var(--side);border-right:1px solid var(--line-2);padding:16px 12px;gap:0}
 .msearch{display:flex;align-items:center;gap:8px;border:1px solid var(--line-3);border-radius:var(--r-m);padding:0 12px;height:36px;color:var(--ink-3);margin-bottom:8px}
-.kbdnav .msearch:focus-within{border-color:var(--focus)}.msearch input{flex:1;min-width:0;border:0;background:none;outline:none;color:var(--ink);font-size:var(--fs-m)}
+.kbdnav .msearch:focus-within{border-color:var(--focus);box-shadow:0 0 0 1px var(--focus)}.msearch input{flex:1;min-width:0;border:0;background:none;outline:none;color:var(--ink);font-size:var(--fs-m)}
 .msearch svg{width:16px;height:16px}
 .mgrp{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid var(--line-2)}.mgrp:first-of-type{border-top:0;padding-top:2px}
 .mnav button{display:flex;align-items:center;gap:8px;height:32px;white-space:nowrap;padding:0 12px;border-radius:var(--r-m);color:var(--ink);font-size:var(--fs-m);font-weight:400;transition:background-color var(--t-hover) var(--ease)}
@@ -658,7 +658,7 @@ select:not([multiple]):not([size]){appearance:none;-webkit-appearance:none;curso
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) select:not([multiple]):not([size]){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23A9B4C0' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E")}}
 select:not([multiple]):not([size]):hover{border-color:var(--ink-3)}
 select:not([multiple]):not([size]):focus{outline:none;border-color:var(--focus)}
-.kbdnav select:not([multiple]):not([size]):focus{box-shadow:0 0 0 3px var(--pool-soft)}
+.kbdnav select:not([multiple]):not([size]):focus{box-shadow:0 0 0 1px var(--focus),0 0 0 4px var(--pool-soft)}
 select:not([multiple]):not([size]):disabled{cursor:default;opacity:.55}
 
 /* ---------- right to left (MH_UI_LANG=ar): the sidebar, composer and message bubbles. Not every page is mirrored yet. ---------- */
@@ -685,7 +685,7 @@ html[dir="rtl"] .composer textarea,html[dir="rtl"] .composer-wrap{text-align:sta
 [dir=rtl] #input:placeholder-shown{direction:rtl}          /* dir=auto calls an empty box left to right */
 /* Drawings and arrows with a direction turn round (icons.js marks them); a fold that is shut points to the left. */
 [dir=rtl] .flip{transform:scaleX(-1)}
-[dir=rtl] .ptabs #pnavl svg{transform:none}
+[dir=rtl] .ptabs #pnavl svg{transform:none}[dir=rtl] #pvPrev svg{transform:rotate(-90deg)}[dir=rtl] #pvNext svg{transform:rotate(90deg)}
 [dir=rtl] .work[open]>summary .chev,[dir=rtl] .ctx [data-back] .mi-i,[dir=rtl] .pv-back svg{transform:rotate(-90deg)}
 [dir=rtl] :is(.spsec:not([open])>summary .chev,.sec .sechd[aria-expanded="false"] .chev,.cg.shut .cghd .chev,.fsr:not(.open) .fsc svg){transform:rotate(90deg)}
 [dir=rtl] details:not([open])>summary::before{transform:rotate(135deg)}
@@ -694,7 +694,7 @@ html[dir="rtl"] .composer textarea,html[dir="rtl"] .composer-wrap{text-align:sta
 .onb-card>img.logo{flex:none;align-self:flex-start;width:auto;max-width:100%;margin-bottom:16px}.onb-card>img.logo+.onb-body .onb-steps{margin-top:0}
 
 /* Chat | Code: one labelled control under the wordmark, not two bare icons */
-.modesw{display:flex;margin:0 12px 8px;gap:2px;padding:2px;background:var(--fill);border-radius:var(--r-m)}
+.modesw{display:flex;margin:0 12px 8px;gap:2px;padding:2px;background:var(--track);border-radius:var(--r-m)}
 .modesw button{flex:1;width:auto;height:32px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:var(--fs-s);font-weight:500;line-height:20px}
 .modesw button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow-s)}
 :root[data-theme="dark"] .modesw button[aria-selected="true"]{background:var(--sel)}
@@ -703,7 +703,7 @@ html[dir="rtl"] .composer textarea,html[dir="rtl"] .composer-wrap{text-align:sta
 .wm .wmode{display:none}
 
 /* The app's own fold arrow and tick box, where the browser's showed. A fold that draws an arrow or icon keeps it. */
-summary{list-style:none}
+summary{list-style:none;min-height:24px}      /* a fold is easy to click: 24 px or more */
 summary::-webkit-details-marker{display:none}
 :where(details:not(.work,.tool,.chg,.prv-file,.spsec,.srchd,.madv,.chkline,.rev010,.rcfold,.notedet,.pvadv,.pvadv2,.note.receipt>*,.srow>*)>summary:not(.btn))::before{content:"";display:inline-block;width:6px;height:6px;margin-inline:2px 8px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform var(--t-fast) var(--ease);flex:none;vertical-align:middle}
 :where(details[open]:not(.work,.tool,.chg,.prv-file,.spsec,.srchd,.madv,.chkline,.rev010,.rcfold,.notedet,.pvadv,.pvadv2,.note.receipt>*,.srow>*)>summary:not(.btn))::before{transform:rotate(45deg)}
