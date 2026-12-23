@@ -273,6 +273,14 @@ def _is_user(m: dict) -> bool:
     return m.get("role") == "user" and not text_of(m).lstrip().startswith("[meshpool]")
 
 
+def _stood(messages: list) -> list:
+    """The messages without the drafts that were sent back, the notes that sent them back and the replies delivered
+    with a "Please check" line: a number the check did not accept is no evidence for itself the next time."""
+    notes = [m.get("role") == "user" and text_of(m).lstrip().startswith("[meshpool]") for m in messages]
+    return [m for i, m in enumerate(messages) if not notes[i] and not (
+        m.get("role") == "assistant" and (i + 1 < len(notes) and notes[i + 1] or re.search(r"(?m)^(?:Please check|يرجى التحقق): ", text_of(m))))]
+
+
 class Evidence:
     """Built once per turn's end: `docs` (files now, and pages fetched), `asked`, `steps` (this turn's calls)."""
 
@@ -299,7 +307,7 @@ class Evidence:
         outs = "\n".join(c.out[:60_000] for c in self.steps)
         self.tool_text = outs
         self.now_text = "\n".join([self.user_words, outs, *(d.text for d in [*self.docs, *self.long])])
-        self.all_text = "\n".join([self.now_text, *(text_of(m) for m in before), *(json.dumps(c.args, ensure_ascii=False) for c in self.steps)])
+        self.all_text = "\n".join([self.now_text, *(text_of(m) for m in _stood(before)), *(json.dumps(c.args, ensure_ascii=False) for c in self.steps)])
         self._known = self._old = None
 
     def _files(self, before: list, now: list, old: list) -> None:

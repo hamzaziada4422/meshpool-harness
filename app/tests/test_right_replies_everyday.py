@@ -481,11 +481,11 @@ def folder(tmp_path_factory):
     return root
 
 
-def look(root, files, ask, reply):
+def look(root, files, ask, reply, before=()):
     """The findings for a reply to a question about these files, each read with the tool in this turn."""
     from meshpool_harness import docread
 
-    msgs = [{"role": "user", "content": ask + " " + " ".join(files)}]
+    msgs = [*before, {"role": "user", "content": ask + " " + " ".join(files)}]
     for i, n in enumerate(files):
         out = (
             (root / n).read_text(encoding="utf-8")[:3000] if n.endswith((".csv", ".txt")) else docread.extract(root / n)
@@ -509,7 +509,7 @@ def look(root, files, ask, reply):
     agent = types.SimpleNamespace(
         root=root, messages=[*msgs, {"role": "assistant", "content": reply}], ws=types.SimpleNamespace(turn_files=set())
     )
-    return R.findings(agent, {"msg0": 0, "t0": time.time() + 5}, reply)
+    return R.findings(agent, {"msg0": len(before), "t0": time.time() + 5}, reply)
 
 
 @pytest.mark.parametrize("files,ask,reply", RIGHT, ids=range(len(RIGHT)))
@@ -538,6 +538,17 @@ def test_a_workbook_whose_formulas_were_never_counted_is_not_judged(tmp_path):
         wb.active.append(row)
     wb.save(tmp_path / "party.xlsx")
     assert look(tmp_path, ["party.xlsx"], "total?", "The total cost is 1,300.") == []
+
+
+@pytest.mark.parametrize("after", [
+    [{"role": "user", "content": "[meshpool] Before your answer goes to the user, it was compared ... not EGP 14,000."},
+     {"role": "assistant", "content": "Sara Nabil earns EGP 41,000 a month."}],
+    []])
+def test_a_wrong_number_is_no_evidence_for_itself_in_the_next_question(folder, after):
+    wrong = "Sara Nabil earns EGP 14,000 a month."
+    before = [{"role": "user", "content": "What does Sara earn?"},
+              {"role": "assistant", "content": wrong + ("" if after else "\n\nPlease check: hr.xlsx gives EGP 41,000.")}, *after]
+    assert look(folder, ["hr.xlsx"], "Again, please?", wrong, before)
 
 
 def test_the_plain_line_is_in_the_language_of_the_reply():
