@@ -373,7 +373,7 @@ function acts010(n, text, ei) {
   // A turn that ended in an error, with no reply: Try again is the one useful action (nothing to copy, check or rate).
   let bad = false; for (let x = f.previousElementSibling; x && !x.classList.contains("msg-user"); x = x.previousElementSibling) if (x.matches(".note.bad")) bad = true;
   if (bad && !text) w.innerHTML = `<button class="iconbtn" data-ra="retry" data-tip="${T("chat.try_again")}" data-tip-pos="above" aria-label="${T("chat.try_again")}">${ICON.refresh}</button>`;
-  else w.innerHTML = `<button class="iconbtn" data-ra="copy" data-tip="${T("chat.copy_reply")}" data-tip-pos="above" aria-label="${T("chat.copy_reply")}">${ICON.copy}</button><button class="iconbtn" data-ra="check" data-tip="${T("chat.check_this")}" data-tip-pos="above" aria-label="${T("chat.check_this_label")}">${ICON.check2}</button><button class="iconbtn" data-ra="retry" data-tip="${T("chat.try_again")}" data-tip-pos="above" aria-label="${T("chat.try_again")}">${ICON.refresh}</button><button class="iconbtn" data-ra="up" data-tip="${T("chat.good")}" data-tip-pos="above" aria-label="${T("chat.good")}" aria-pressed="false">${UP}</button><button class="iconbtn" data-ra="down" data-tip="${T("chat.not_good")}" data-tip-pos="above" aria-label="${T("chat.not_good")}" aria-pressed="false">${DOWN}</button><button class="iconbtn" data-ra="more" data-tip="${T("shell.more")}" data-tip-pos="above" aria-label="${T("shell.more")}" aria-haspopup="menu">${ICON.more}</button>`;
+  else w.innerHTML = `<button class="iconbtn" data-ra="copy" data-tip="${T("chat.copy_reply")}" data-tip-pos="above" aria-label="${T("chat.copy_reply")}">${ICON.copy}</button>${readHTML()}<button class="iconbtn" data-ra="check" data-tip="${T("chat.check_this")}" data-tip-pos="above" aria-label="${T("chat.check_this_label")}">${ICON.check2}</button><button class="iconbtn" data-ra="retry" data-tip="${T("chat.try_again")}" data-tip-pos="above" aria-label="${T("chat.try_again")}">${ICON.refresh}</button><button class="iconbtn" data-ra="up" data-tip="${T("chat.good")}" data-tip-pos="above" aria-label="${T("chat.good")}" aria-pressed="false">${UP}</button><button class="iconbtn" data-ra="down" data-tip="${T("chat.not_good")}" data-tip-pos="above" aria-label="${T("chat.not_good")}" aria-pressed="false">${DOWN}</button><button class="iconbtn" data-ra="more" data-tip="${T("shell.more")}" data-tip-pos="above" aria-label="${T("shell.more")}" aria-haspopup="menu">${ICON.more}</button>`;
   f.appendChild(w);
   const older = (S.cur?.view?.versions || {})[String(n)] || [];
   const body = S.cur?.lastAi;
@@ -390,6 +390,7 @@ function acts010(n, text, ei) {
   w.onclick = async e => {
     const b = e.target.closest("[data-ra]"); if (!b) return;
     if (b.dataset.ra === "copy") return copyReply(body, source());
+    if (b.dataset.ra === "read") return readAloud(b, text);
     if (b.dataset.ra === "more") return ctxMenu({type: "click", currentTarget: b}, [
       {label: T("chat.copy_reply"), icon: ICON.copy, fn: () => copyReply(body, source())},
       {label: T("shell.copy_markdown"), icon: ICON.codebr, fn: () => copyMarkdown(source())}]);

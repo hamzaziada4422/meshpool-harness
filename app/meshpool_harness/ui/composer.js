@@ -289,6 +289,7 @@ function renderBar() {
     ${styleId() !== "normal" ? `<button class="pill stylechip" id="styleChip" aria-haspopup="menu" data-tip="Writing style: ${esc(styleOf(styleId()).name)}. Click to change." data-tip-pos="above" aria-label="Writing style: ${esc(styleOf(styleId()).name)}">${ICON.pencil}<span class="lbl">${esc(clip(styleOf(styleId()).name, 24))}</span></button>` : ""}
     ${window.cbar010 ? cbar010() : ""}
     <span class="sp"></span>
+    ${window.micHTML ? micHTML() : ""}
     ${c.busy ? `<button class="send stop ${S.stopping ? "stopping" : ""}" id="stopBtn" data-tip="${T('composer.stop')}" data-kbd="Esc" aria-label="${T('composer.stop')}">${S.stopping ? `<span class="spbody"></span>` : ICON.stop}</button><button class="intr" id="intrBtn" data-tip="${T('composer.stop_what_it_is_doing')}" data-kbd="${MOD}Enter" ${S.stopping || !$("#input")?.value.trim() ? "disabled" : ""}>${T('composer.send_now')}</button>` : ""}
     <button class="send ${c.busy ? "add" : ""}" id="sendBtn" data-tip="${c.busy ? T('composer.add_to_the_task') : T('composer.send')}" data-kbd="Enter" aria-label="${c.busy ? T('composer.add_to_the_task') : T('composer.send')}">${ICON.send}</button>`;
   if (setHTML($("#cbar"), barHTML, true)) {       // rebuilt only when something in it changed; focus and hover survive a run

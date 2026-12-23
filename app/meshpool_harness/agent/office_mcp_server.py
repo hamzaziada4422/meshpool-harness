@@ -1641,7 +1641,7 @@ def _memo_put(key, out) -> None:
     text = out[0]
     if not text.strip() or text.startswith((STILL_READING, "Stop polling", "File not found", "Could not",
                                             "meshpool cannot read", "[meshpool] ", "[Meshpool] ")) \
-            or "OCR did not run" in text:             # a failure or a partial read is tried again, not kept
+            or "OCR did not run" in text or " It could not be transcribed: " in text[:500]:             # a failure or a partial read is tried again, not kept
         return
     with _MEMO_LOCK:
         if len(_MEMO) >= _MEMO_MAX:
@@ -1679,7 +1679,7 @@ def _read_document_now(path: str, sheet: str | None = None, pages: str | None = 
                        ocr: str | None = None):
     from meshpool_harness import docread
     p = Path(path)
-    text = docread.extract(p, sheet=sheet, pages=pages, lang=language or "auto", ocr=ocr or "auto")
+    text = docread.MORE.for_model(docread.extract(p, sheet=sheet, pages=pages, lang=language or "auto", ocr=ocr or "auto"))
     if sheet and len(text) > READ_CHARS and p.suffix.lower() in (".xlsx", ".xlsm"):
         try:                    # a long sheet: its file holds one formula a line, and the result names its sections
             whole, sections = docread.xlsx_sheet_ranges(p, sheet)

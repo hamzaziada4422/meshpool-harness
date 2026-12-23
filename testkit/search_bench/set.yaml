@@ -1,0 +1,335 @@
+# The search test set (G12): made-up chats and files, and 50 searches with their right answers.
+#
+# chats     id, title, then turns: the person's words and the reply, in turn. Several chats are near misses on purpose.
+# files     made in a chat (chat: id) or added to the project "Nile Homes" (project: true). `text` is a list of
+#           paragraphs, rows (a, b, c) for tables, or slides.
+# searches  q      what a person types
+#           lang   en or ar, the language of q
+#           kind   word      the words are in the answer (today's search must keep finding these)
+#                  form      another form of the same word (flood / flooded, plural, a prefix, a misspelling, hamza, vowel marks)
+#                  meaning   other words for the same thing
+#                  across    asked in one language, answered in the other
+#           want   the right answers; any one of them counts
+#           passage  words of the place that answers it; what the result shows must hold one of them
+#           split  tune: look at these while building. held: score them, do not write rules for them.
+# Nobody may add a rule or a word list entry only because a held search needs it. The held score is the honest one.
+
+chats:
+- id: c-leave
+  title: Handbook section 4
+  turns:
+  - Write section 4 of our staff handbook, plain and short.
+  - "## Section 4\n\nThis section covers time away from the office and who signs it off.\n\nStaff receive **24 days of paid annual leave** each year. Days not used by 31 March are lost.\n\nAsk your manager at least two weeks ahead."
+- id: c-parental
+  title: Handbook section 5
+  turns:
+  - Now section 5, for new parents.
+  - "## Section 5\n\nThis section is for people who are about to become parents.\n\nMothers get 16 weeks at full pay after the birth, and partners get two weeks.\n\nTell us the expected date three months ahead so we can plan cover."
+- id: c-probation
+  title: Handbook section 2
+  turns:
+  - Section 2 is about the first three months of a new joiner.
+  - "## Section 2\n\nThe first three months are a trial period. Either side can stop with one week's notice. The manager writes a short review at the end."
+- id: c-lease
+  title: Office move notes
+  turns:
+  - Notes from the call with the landlord, please tidy them.
+  - "Here are the notes, tidied.\n\n- We leave the old office on 30 June and paint the walls first.\n- The landlord returns the deposit 30 days after we hand back the keys.\n- The movers come on the 28th with two trucks."
+- id: c-rain
+  title: Site visit Thursday
+  turns:
+  - Write up my site visit for the client.
+  - "The visit covered the north block and the car park.\n\nHeavy rain stopped the concrete pour, so the crew lost two days. The north block now ends on 19 May.\n\nThe car park lines are painted."
+- id: c-churn
+  title: Q2 numbers for the board
+  turns:
+  - Turn these numbers into three paragraphs for the board.
+  - "Revenue reached $1.9m, up 6% on the first quarter.\n\n41 subscribers cancelled in June, mostly small shops who said the price was too high.\n\nCash covers eleven months."
+- id: c-omar
+  title: Talk with Omar
+  turns:
+  - Omar got two written warnings. Help me plan the talk on Sunday.
+  - "Keep it short and kind, and have a second person in the room.\n\nSay early that the company is letting him go and that his last working day is 14 November. He is paid one more month.\n\nGive him the letter before he leaves the room."
+- id: c-laptop
+  title: Ten minutes every morning
+  turns:
+  - My laptop takes ten minutes to start every morning.
+  - "Two things usually cause this.\n\nTurn off the programs that open by themselves: Task Manager, Startup tab. Then replace the old disk with an SSD, which cuts the start to under a minute."
+- id: c-dentist
+  title: Reminder for Monday
+  turns:
+  - Remind me on Monday, my tooth hurts.
+  - "I set it. You see the dentist on Monday at 4:30, on the second floor of the Maadi clinic. Bring the old x-ray."
+- id: c-istanbul
+  title: Trip to Istanbul
+  turns:
+  - Three days in Istanbul in March for two people.
+  - "Day one is the old city, day two the ferry, day three the markets.\n\nThe lowest fare leaves Cairo at 06:40 on Saturday and costs $212 return.\n\nThe small hotel near Galata has breakfast."
+- id: c-lisbon
+  title: Trip to Lisbon
+  turns:
+  - Four days in Lisbon in May, not expensive.
+  - "Walk the hills in the morning, when it is cool.\n\nThe guesthouse in Alfama is $78 a night and has a roof terrace.\n\nTake the tram early, it is full after ten."
+- id: c-hire
+  title: Interview plan
+  turns:
+  - Plan the interviews for the backend developer role.
+  - "Four candidates are on the short list. Each has one hour of talk and one hour of code.\n\nNadia wrote the clearest code in the first round, so see her first."
+- id: c-vat
+  title: VAT return
+  turns:
+  - What do I need for the VAT return?
+  - "You need the sales invoices, the purchase invoices and last month's return.\n\nFile it by the 28th. After that there is a fine of 2% a month.\n\nKeep copies for five years."
+- id: c-vans
+  title: Fleet costs
+  turns:
+  - Compare our six vans with electric ones.
+  - "The electric vans cost more to buy and less to run.\n\nSwitching the six vans to electric cuts the fuel bill by $9,400 a year.\n\nThe chargers take two weeks to fit."
+- id: c-lunch
+  title: Sunday lunch
+  turns:
+  - Lunch for nine on Sunday, something with rice.
+  - "Slow lamb over rice with a green salad works well for nine.\n\nLeave the nuts out: Sara is allergic to peanuts.\n\nPut the lamb in the oven at ten."
+- id: c-loan
+  title: Bank meeting
+  turns:
+  - Sum up the meeting at the bank.
+  - "The bank liked the plan and asked for two years of accounts.\n\nThey offered a loan of $250,000 over five years at 11.5% a year.\n\nWe answer by the end of the month."
+- id: c-colours
+  title: Look of the brand
+  turns:
+  - Suggest colours for a farm shop.
+  - "The shop should feel fresh and calm.\n\nUse dark green #0B5D3B with sand and a little orange.\n\nKeep the orange for buttons and prices."
+- id: c-delta
+  title: Email to Delta Supplies
+  turns:
+  - Write to Delta Supplies about Tuesday.
+  - "Dear Delta team,\n\nThe shipment came on Tuesday, three weeks late, and 40 boxes were damaged.\n\nPlease take 15% off the bill and collect the boxes this week."
+- id: c-run
+  title: Getting fit again
+  turns:
+  - I want to run 10 km in April without getting hurt.
+  - "Start slowly and rest between days.\n\nRun three times a week, and add one kilometre to the long run each Friday.\n\nStop if your knee hurts."
+- id: c-index
+  title: Report page takes forever
+  turns:
+  - The report page takes forever, here is the query.
+  - "The query reads every row of the orders table.\n\nThe orders table had no index on customer_id. With one, the page answers in 80 ms.\n\nI added the change as a migration."
+- id: c-wg
+  title: Server notes
+  turns:
+  - Keep these server notes for me.
+  - "Saved.\n\nThe WireGuard port is 51820 and the server name is falcon.\n\nBackups run at two in the morning."
+- id: c-inv
+  title: Invoice 1047
+  turns:
+  - Make the invoice for Mona Catering.
+  - "Invoice 1047 for Mona Catering is $3,150, due in 30 days.\n\nThe bank details are at the bottom."
+- id: c-hana
+  title: Meeting with Hana
+  turns:
+  - Tell Hana we need another day.
+  - "Hi Hana,\n\nCould our meeting be postponed to Tuesday 9 December at eleven? The figures are not ready yet.\n\nThank you."
+- id: c-flood
+  title: Water in the storage room
+  turns:
+  - What do I send to the insurance company?
+  - "Send photos, the plumber's bill and a list of what was lost.\n\nA burst pipe flooded the storage room, and the insurer pays for the stock after the first $1,000.\n\nSend it within ten days."
+- id: c-garden
+  title: Balcony plants
+  turns:
+  - Which plants live on a hot balcony?
+  - "Bougainvillea, rosemary and aloe like the sun.\n\nWater them in the evening, and not every day."
+- id: c-budget
+  title: Marketing plan for spring
+  turns:
+  - A plan for the spring, with the money split.
+  - "The plan has three parts: a street stand, two videos and an email each week.\n\nThe budget is $12,000, half of it for the videos."
+- id: c-names
+  title: Names for the cat
+  turns:
+  - Funny names for a grey cat.
+  - "Ash, Pebble, Smokey and Earl Grey. Earl Grey is the one people will ask about."
+- id: a-home
+  title: لائحة الشركة الجزء الثالث
+  turns:
+  - اكتب الجزء الثالث من لائحة الشركة.
+  - "هذا الجزء عن الدوام وأماكن العمل.\n\nيمكن للموظف أن يعمل من المنزل يومين في الأسبوع بعد موافقة المدير.\n\nيسجل الموظف ساعاته في نهاية اليوم."
+- id: a-rent
+  title: عقد المقر الجديد
+  turns:
+  - لخص لي عقد المقر الجديد.
+  - "العقد لمدة خمس سنوات ويبدأ في يناير.\n\nقيمة الإيجار الشهري 18 ألف جنيه، وترتفع بنسبة 10٪ كل سنة.\n\nالصيانة على المالك."
+- id: a-ramadan
+  title: خطة رمضان
+  turns:
+  - خطة تسويق لشهر رمضان لمحل حلويات.
+  - "الخطة أربعة أسابيع، ولكل أسبوع عرض.\n\nنخصص ٦٠٪ من الميزانية لإعلانات إنستغرام وفيسبوك.\n\nنوزع عينات بعد الإفطار."
+- id: a-refund
+  title: رد على زبون غاضب
+  turns:
+  - الطلب وصل متأخر خمسة أيام والزبون غاضب. اكتب ردًا.
+  - "نعتذر لك عن التأخير، فهذا ليس مستوانا.\n\nسنرد لك المبلغ كاملًا خلال ثلاثة أيام عمل.\n\nونرسل لك هدية صغيرة مع الطلب القادم."
+- id: a-pay
+  title: كشف نوفمبر
+  turns:
+  - راجع كشف شهر نوفمبر.
+  - "الكشف سليم ما عدا سطرًا واحدًا مكررًا.\n\nإجمالي الرواتب ٤١٢ ألف جنيه، وتُصرف يوم ٢٨.\n\nحذفت السطر المكرر."
+- id: a-eye
+  title: تذكير الأربعاء
+  turns:
+  - ذكرني يوم الأربعاء.
+  - "تم. موعد طبيب العيون يوم الأربعاء الساعة الخامسة في عيادة الدقي.\n\nخذ معك النظارة القديمة."
+- id: a-koshary
+  title: وصفة الكشري
+  turns:
+  - أريد وصفة الكشري لستة أشخاص.
+  - "تحتاج إلى أرز وعدس ومكرونة وحمص.\n\nاقلِ البصل حتى يصير ذهبيًا، ثم أضف الصلصة الحارة."
+- id: a-aswan
+  title: رحلة أسوان
+  turns:
+  - رحلة أربعة أيام في أسوان.
+  - "اليوم الأول للمعبد، والثاني للجزيرة.\n\nالفندق المطل على النيل بسعر 2,300 جنيه لليلة مع الإفطار.\n\nالقطار ينطلق في الثامنة مساءً."
+- id: a-company
+  title: أوراق السجل التجاري
+  turns:
+  - ما الأوراق المطلوبة للسجل التجاري؟
+  - "تحتاج إلى بطاقة الشركاء وعقد المقر.\n\nتأسيس الشركة يتم في ثلاثة أيام، ورأس المال المطلوب 50 ألف جنيه.\n\nثم تفتح حسابًا في البنك."
+- id: a-launch
+  title: ملخص الاجتماع
+  turns:
+  - لخص اجتماع اليوم.
+  - "حضر الاجتماع خمسة أشخاص.\n\nاتَّفَقْنا على إِطْلاقِ التَّطْبيقِ في مارس، بعد اختبار مع خمسين مستخدمًا.\n\nالاجتماع القادم يوم الأحد."
+- id: a-ac
+  title: رسالة إلى الفني
+  turns:
+  - اكتب رسالة لفني الصيانة.
+  - "مرحبًا،\n\nجهاز التكييف في غرفة الاجتماعات يسرب ماءً على الأرض منذ أمس.\n\nهل يمكنك الحضور غدًا صباحًا؟"
+- id: a-tender
+  title: مناقصة المدرسة
+  turns:
+  - لخص شروط مناقصة المدرسة.
+  - "المناقصة لتوريد ٣٠٠ مقعد وطاولة.\n\nآخر موعد لتقديم العروض 15 ديسمبر، مع تأمين ابتدائي 2٪.\n\nالتسليم خلال شهرين."
+- id: a-poem
+  title: قصيدة عن البحر
+  turns:
+  - اكتب أبياتًا قصيرة عن البحر.
+  - "يا بحر، خذ من قلبي التعب.\n\nوأعد إليّ صباحًا أزرق."
+# the chats the files below were made in
+- {id: f-a, title: Draft for the agency, turns: [Draft the agreement with the agency., The draft is in the folder.]}
+- {id: f-b, title: Year plan, turns: [Put the year in a workbook., The workbook is ready.]}
+- {id: f-c, title: Notes from Tuesday, turns: [Save my notes., Saved as a file.]}
+- {id: f-d, title: Slides for Riyadh, turns: [Six slides for the Riyadh talk., The slides are ready.]}
+- {id: f-e, title: Form answers, turns: [Put the form answers in one table., The table is ready.]}
+- {id: f-f, title: تقرير الربع الثالث, turns: [اكتب تقرير الربع الثالث في ملف., الملف جاهز.]}
+
+files:
+- {id: x-contract, name: draft-v3.docx, chat: f-a, text: ["Agreement between the client and the agency.", "The agency sends a plan each month and a report each quarter.", "Either side may end this agreement by giving sixty days written notice.", "The fee is paid at the start of the month."]}
+- {id: x-model, name: model.xlsx, chat: f-b, text: [[Line, "2027", Note], [Office rent, 120000, fixed], [Salaries, 840000, 14 people], [Advertising, 95000, mostly online], [Travel, 31000, two fairs]]}
+- {id: x-notes, name: notes-12.md, chat: f-c, text: ["# Tuesday", "Dr Salem says my blood pressure is high and I should cut down on salt.", "Walk for half an hour a day. See him again in six weeks."]}
+- {id: x-pack, name: list.md, chat: f-c, text: ["# Before we leave", "Passport, charger, adapter, rain jacket, headache pills.", "Give the spare key to Mariam."]}
+- {id: x-deck, name: deck-final.pptx, chat: f-d, text: ["Why Riyadh now", "Three rivals already sell in Riyadh, and none delivers in under an hour", "What we need from you"]}
+- {id: x-form, name: answers.csv, chat: f-e, text: [[Person, Comment], [Laila, The colours are nice], [Karim, The app crashes when I upload a photo], [Dina, Please add dark mode]]}
+- {id: x-returns, name: page-2.pdf, chat: f-a, text: ["Terms of sale", "Unopened goods can be sent back within 14 days for a full refund.", "Delivery takes three working days."]}
+- {id: x-beach, name: index.html, chat: f-d, text: ["Join us", "Volunteers clean the beach on the first Saturday of each month.", "Gloves and water are on us."]}
+- {id: x-letter, name: letter.docx, chat: f-c, text: ["Dear Mr Adel,", "Thank you for the time you gave us. We are sorry to tell you that we chose another applicant.", "We will keep your details for a year."]}
+- {id: x-q3, name: تقرير.docx, chat: f-f, text: ["تقرير الربع الثالث", "انخفضت المبيعات بنسبة 12٪ بسبب نقص المخزون في الفروع.", "نقترح طلبية أكبر في أكتوبر."]}
+- {id: k-pay, name: handover.docx, project: true, text: ["Welcome to Nile Homes.", "The buyer pays 10% when signing and the rest in quarterly parts over six years.", "The keys are handed over in the spring of 2029."]}
+- {id: k-fire, name: page-7.txt, project: true, text: ["If the alarm rings, leave by the stairs and gather in the car park.", "Do not use the lifts. The floor lead counts everyone."]}
+- {id: k-wifi, name: desk.txt, project: true, text: ["Visitors sign in at the front desk.", "The guest wifi password changes on the first of each month and is on the board behind the desk."]}
+- {id: k-suppliers, name: suppliers.xlsx, project: true, text: [[Item, Company, Person], [Cement, Suez Cement, Hossam Adel], [Paint, Jotun, Rania Fouad], [Steel, Ezz, Tarek Nabil]]}
+- {id: k-late, name: عقد المقاول.docx, project: true, text: ["عقد بين المالك والمقاول.", "يدفع المقاول غرامة ألفي جنيه عن كل يوم تأخير في التسليم.", "تُدفع المستخلصات كل شهر."]}
+- {id: k-hours, name: لوحة.txt, project: true, text: ["يفتح المكتب من التاسعة صباحًا حتى الخامسة مساءً ما عدا الجمعة.", "الزيارات بموعد سابق."]}
+
+searches:
+# English, 28
+- {q: wireguard port, lang: en, kind: word, want: [c-wg], passage: ["51820"], split: tune}
+- {q: invoice 1047, lang: en, kind: word, want: [c-inv], passage: ["Mona Catering"], split: held}
+- {q: allergic peanuts, lang: en, kind: word, want: [c-lunch], passage: [allergic to peanuts], split: held}
+- {q: suez cement, lang: en, kind: word, want: [k-suppliers], passage: [Suez Cement], split: tune}
+- {q: postponing the meeting with Hana, lang: en, kind: form, want: [c-hana], passage: [postponed to Tuesday], split: tune}
+- {q: flood in storage, lang: en, kind: word, want: [c-flood], passage: [flooded the storage], split: held}
+- {q: brand color, lang: en, kind: form, want: [c-colours], passage: ["0B5D3B", farm shop], split: tune}
+- {q: cancelled subscribers, lang: en, kind: word, want: [c-churn], passage: [subscribers cancelled], split: held}
+- {q: recieved damaged box, lang: en, kind: form, want: [c-delta], passage: [boxes were damaged], split: held}
+- {q: how many vacation days do employees get, lang: en, kind: meaning, want: [c-leave], passage: [24 days of paid annual leave], split: tune}
+- {q: maternity policy, lang: en, kind: meaning, want: [c-parental], passage: [16 weeks at full pay], split: held}
+- {q: getting our security money back from the building owner, lang: en, kind: meaning, want: [c-lease], passage: [returns the deposit], split: tune}
+- {q: construction delayed by bad weather, lang: en, kind: meaning, want: [c-rain], passage: [Heavy rain stopped], split: tune}
+- {q: why are clients leaving us, lang: en, kind: meaning, want: [c-churn], passage: [subscribers cancelled, price was too high], split: held}
+- {q: firing an employee, lang: en, kind: meaning, want: [c-omar], passage: [letting him go], split: tune}
+- {q: pc boots slowly, lang: en, kind: meaning, want: [c-laptop], passage: [ten minutes to start, open by themselves], split: held}
+- {q: cheap plane tickets to Turkey, lang: en, kind: meaning, want: [c-istanbul], passage: [lowest fare], split: tune}
+- {q: place to stay in Portugal, lang: en, kind: meaning, want: [c-lisbon], passage: [guesthouse in Alfama], split: held}
+- {q: interest rate the bank gave us, lang: en, kind: meaning, want: [c-loan], passage: ["11.5%"], split: tune}
+- {q: database performance problem, lang: en, kind: meaning, want: [c-index], passage: [no index, 80 ms], split: held}
+- {q: how to cancel the contract, lang: en, kind: meaning, want: [x-contract], passage: [sixty days], split: tune}
+- {q: marketing spend next year, lang: en, kind: meaning, want: [x-model], passage: ["95000", Advertising], split: held}
+- {q: hypertension advice, lang: en, kind: meaning, want: [x-notes], passage: [blood pressure is high], split: tune}
+- {q: competitors in Saudi Arabia, lang: en, kind: meaning, want: [x-deck], passage: [Three rivals], split: held}
+- {q: bugs users reported, lang: en, kind: meaning, want: [x-form], passage: [app crashes], split: tune}
+- {q: evacuation procedure, lang: en, kind: meaning, want: [k-fire], passage: [leave by the stairs], split: held}
+- {q: air conditioner leaking, lang: en, kind: across, want: [a-ac], passage: [يسرب ماء], split: tune}
+- {q: deadline for the school tender, lang: en, kind: across, want: [a-tender], passage: ["15 ديسمبر"], split: held}
+# Arabic, 22
+- {q: وصفة الكشري, lang: ar, kind: word, want: [a-koshary], passage: [عدس, الكشري], split: tune}
+- {q: مناقصة المدرسة, lang: ar, kind: word, want: [a-tender], passage: [المناقصة, مناقصة], split: held}
+- {q: الايجار الشهري, lang: ar, kind: form, want: [a-rent], passage: [الإيجار الشهري], split: tune}
+- {q: اطلاق التطبيق, lang: ar, kind: form, want: [a-launch], passage: [إطلاق التطبيق], split: tune}
+- {q: موعد الطبيب, lang: ar, kind: form, want: [a-eye], passage: [طبيب العيون], split: held}
+- {q: اعلان انستجرام, lang: ar, kind: form, want: [a-ramadan], passage: [لإعلانات إنستغرام], split: held}
+- {q: شركات تاسيس, lang: ar, kind: form, want: [a-company], passage: [تأسيس الشركة], split: tune}
+- {q: الشغل من البيت, lang: ar, kind: meaning, want: [a-home], passage: [يعمل من المنزل], split: tune}
+- {q: استرجاع الفلوس للعميل, lang: ar, kind: meaning, want: [a-refund], passage: [سنرد لك المبلغ], split: held}
+- {q: امتى المرتبات بتنزل, lang: ar, kind: meaning, want: [a-pay], passage: [إجمالي الرواتب], split: tune}
+- {q: ميعاد دكتور النظر, lang: ar, kind: meaning, want: [a-eye], passage: [طبيب العيون], split: held}
+- {q: اوتيل في اسوان, lang: ar, kind: meaning, want: [a-aswan], passage: [الفندق المطل], split: tune}
+- {q: المكيف بينقط مية, lang: ar, kind: meaning, want: [a-ac], passage: [يسرب ماء], split: held}
+- {q: سبب تراجع البيع, lang: ar, kind: meaning, want: [x-q3], passage: [انخفضت المبيعات], split: tune}
+- {q: عقوبة التأخر في التنفيذ, lang: ar, kind: meaning, want: [k-late], passage: [غرامة ألفي], split: held}
+- {q: ساعات العمل في المكتب, lang: ar, kind: meaning, want: [k-hours], passage: [من التاسعة], split: held}
+- {q: سياسة الإجازات, lang: ar, kind: across, want: [c-leave], passage: [annual leave], split: tune}
+- {q: قرض البنك, lang: ar, kind: across, want: [c-loan], passage: ["loan of $250,000"], split: held}
+- {q: تذاكر طيران اسطنبول, lang: ar, kind: across, want: [c-istanbul], passage: [lowest fare], split: tune}
+- {q: كلمة سر الواي فاي للضيوف, lang: ar, kind: across, want: [k-wifi], passage: [guest wifi password], split: held}
+- {q: خطاب رفض متقدم للوظيفة, lang: ar, kind: across, want: [x-letter], passage: [another applicant], split: tune}
+- {q: سياسة إرجاع البضاعة, lang: ar, kind: across, want: [x-returns], passage: [sent back within 14 days], split: held}
+
+# Searches with no answer anywhere: the result must hold no chat and no file (a search that always returns its
+# nearest guess is worse than one that says it found nothing).
+nothing: [guitar lessons, quantum physics homework, football transfer news, سباق الخيل, شهادة ميلاد, اخبار الزلازل]
+
+# 30 more searches, written after the word lists (finder/concepts.txt) were finished and scored once before anything
+# was changed because of them. The author of the lists had read the 50 above, "held" ones too, so this is the more
+# honest number. First score: 24 of 30 found, 21 with the passage shown. Do not write rules for them either.
+fresh:
+- {q: how much notice must a new hire give, lang: en, kind: meaning, want: [c-probation], passage: [one week's notice], split: fresh}
+- {q: what did the bank offer, lang: en, kind: meaning, want: [c-loan], passage: ["$250,000"], split: fresh}
+- {q: nut allergy, lang: en, kind: meaning, want: [c-lunch], passage: [allergic to peanuts], split: fresh}
+- {q: money owed by Mona Catering, lang: en, kind: meaning, want: [c-inv], passage: ["$3,150"], split: fresh}
+- {q: when is my teeth checkup, lang: en, kind: meaning, want: [c-dentist], passage: [dentist on Monday], split: fresh}
+- {q: jogging schedule, lang: en, kind: meaning, want: [c-run], passage: [three times a week], split: fresh}
+- {q: penalty for filing tax late, lang: en, kind: meaning, want: [c-vat], passage: [fine of 2%], split: fresh}
+- {q: savings from electric cars, lang: en, kind: meaning, want: [c-vans], passage: ["$9,400"], split: fresh}
+- {q: what should I water in summer, lang: en, kind: meaning, want: [c-garden], passage: [Water them, hot balcony], split: fresh}
+- {q: how will we divide the campaign money, lang: en, kind: meaning, want: [c-budget], passage: ["$12,000"], split: fresh}
+- {q: insurance claim for the burst pipe, lang: en, kind: meaning, want: [c-flood], passage: [insurer pays, plumber's bill], split: fresh}
+- {q: strongest developer applicant, lang: en, kind: meaning, want: [c-hire], passage: [clearest code], split: fresh}
+- {q: broken goods from the vendor, lang: en, kind: meaning, want: [c-delta], passage: [boxes were damaged], split: fresh}
+- {q: litter picking by the sea, lang: en, kind: meaning, want: [x-beach], passage: [clean the beach], split: fresh}
+- {q: guest internet access, lang: en, kind: meaning, want: [k-wifi], passage: [guest wifi], split: fresh}
+- {q: who do we buy paint from, lang: en, kind: meaning, want: [k-suppliers], passage: [Jotun], split: fresh}
+- {q: instalments for buying a flat, lang: en, kind: meaning, want: [k-pay], passage: [quarterly parts], split: fresh}
+- {q: angry customer reply, lang: en, kind: across, want: [a-refund], passage: [نعتذر لك, الزبون غاضب, سنرد لك], split: fresh}
+- {q: office rent increase, lang: en, kind: across, want: [a-rent], passage: [الإيجار], split: fresh}
+- {q: work from home rules, lang: en, kind: across, want: [a-home], passage: [من المنزل], split: fresh}
+- {q: مرض السكر والضغط, lang: ar, kind: across, want: [x-notes], passage: [blood pressure], split: fresh}
+- {q: حجز فندق في تركيا, lang: ar, kind: across, want: [c-istanbul], passage: [small hotel], split: fresh}
+- {q: اسماء قطط, lang: ar, kind: across, want: [c-names], passage: [names for a grey cat, Smokey], split: fresh}
+- {q: اللابتوب بطيء, lang: ar, kind: across, want: [c-laptop], passage: [ten minutes to start, Startup tab], split: fresh}
+- {q: عروض محل الحلويات, lang: ar, kind: meaning, want: [a-ramadan], passage: [محل حلويات, أسبوع عرض], split: fresh}
+- {q: كشف عند دكتور العيون امتى, lang: ar, kind: meaning, want: [a-eye], passage: [طبيب العيون], split: fresh}
+- {q: عايز افتح شركة محتاج كام, lang: ar, kind: meaning, want: [a-company], passage: [رأس المال, تأسيس الشركة], split: fresh}
+- {q: القطر بيتحرك الساعة كام, lang: ar, kind: meaning, want: [a-aswan], passage: [القطار ينطلق], split: fresh}
+- {q: كراسي المدرسة, lang: ar, kind: meaning, want: [a-tender], passage: [مقعد وطاولة, مناقصة المدرسة], split: fresh}
+- {q: مواعيد فتح المكتب يوم الجمعة, lang: ar, kind: meaning, want: [k-hours], passage: [ما عدا الجمعة], split: fresh}
