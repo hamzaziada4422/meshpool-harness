@@ -142,7 +142,7 @@ async function pvDownload(root, path, abs) {
 // Downloads or shows it in Finder. It cannot be previewed here; the file is where the reply said.
 function pvExternalCards(add, files) {
   for (const f of files) {
-    const el = add(`<span class="pvwrap"><span class="pvcard"><span class="pvth"><span class="pvi">${pvIcon(pvExt(f.name))}</span></span><span class="pvcm"><b title="${esc(f.abs)}">${esc(pvShortName(f.name))}</b><small>${esc(f.abs.replace(/[^\\/]*$/, ""))}</small></span></span><button class="pvalt" data-xshow="1">Show</button><button class="pvalt" data-xdl="1">Save to Downloads</button></span>`, "pvcards");
+    const el = add(`<span class="pvwrap"><span class="pvcard"><span class="pvth"><span class="pvi">${pvIcon(pvExt(f.name))}</span></span><span class="pvcm"><b title="${esc(f.abs)}">${esc(pvShortName(f.name))}</b><small>${esc(f.abs.replace(/[^\\/]*$/, ""))}</small></span></span><button class="pvalt" data-xshow="1">Show</button><button class="pvalt" data-xdl="1">Save to Downloads</button></span>` + bdZipNotes(S.cur?.bd?.zips, [f.abs]), "pvcards");
     const root = typeof curRoot === "function" ? curRoot() : "";
     $("[data-xshow]", el)?.addEventListener("click", () => post("/api/fs/reveal", {abs: f.abs}).catch(e => toast(e.message)));
     $("[data-xdl]", el)?.addEventListener("click", () => pvDownload(root, "", f.abs));
@@ -625,8 +625,8 @@ function pvTurnCards(cur, foot, turn) {
   foot._tp.forEach(add);
   const t = (cur.view?.turns || []).find(x => x.n === (turn ?? cur.turn));
   for (const c of t?.changed || []) if (c.status !== "deleted") add(c.path);
-  // Always the same order, live and after a reload: the document first, then pages and data, then pictures, each by name.
-  const rank = p => /\.(pptx?|docx?|xlsx?|pdf)$/i.test(p) ? 0 : /\.(png|jpe?g|gif|webp|svg)$/i.test(p) ? 2 : 1;
+  // Always the same order, live and after a reload: a zip (its card says what is in it), the document, then pages and data, then pictures, each by name.
+  const rank = p => /\.zip$/i.test(p) ? -1 : /\.(pptx?|docx?|xlsx?|pdf)$/i.test(p) ? 0 : /\.(png|jpe?g|gif|webp|svg)$/i.test(p) ? 2 : 1;
   const inOrder = [...seen].sort((a, z) => rank(a) - rank(z) || a.localeCompare(z, undefined, {numeric: true}));
   const pack = bdGroup(cur, foot, t, base, inOrder), {packs} = pack;         // a folder or a website is one card (bundle.js)
   const groups = pvGroupFormats(pack.rest), alts = new Map(groups.map(g => [g.main, g.alts]));
@@ -653,9 +653,9 @@ function pvTurnCards(cur, foot, turn) {
     const also = alts.get(p) || [], exts = [ty.ext, ...also.map(pvExt)].filter(Boolean);
     const where = own ? (att.has(p) || att.has(nm) ? T("file.copy_in_this_chat") : T("file.in_this_chat")) : "";
     return `<span class="pvwrap${app ? " office" : ""}"><button class="pvcard" data-pv="${esc(p)}" title="${esc(p)}"><span class="pvth${thumb ? " wait" : ""}"${app ? ` data-app="${app}"` : ""}>${img ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}">` : app ? `<span class="pvi">${pvOfficeLogo(app, 30)}</span>` : `<span class="pvi ${ty.ext && /^html?$/.test(ty.ext) ? "html" : ""}">${pvIcon(ty.ext)}</span>`}</span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b><small>${bdZipLabel(foot, p) || esc(ty.label) + (exts.length ? " · " + exts.map(x => "." + esc(x)).join(" and ") : "")}</small>${where ? `<small class="pvwhere">${esc(where)}</small>` : ""}</span></button>${bdDead(foot, p) ? "" : `<button class="iconbtn pvdl" data-pvdl="${esc(p)}" aria-label="${esc(T("file.download_named", {name: ltr(nm)}))}" data-tip="${T("file.download")}" data-tip-pos="above">${ICON.dl}</button>`}<button class="iconbtn pvshow" data-pvshow="${esc(p)}" aria-label="${esc(T("file.show_named", {name: ltr(nm)}))}" data-tip="${T("file.show_in_folder")}" data-tip-pos="above">${ICON.dir}</button>${also.map(a => `<button class="pvalt" data-pvdl="${esc(a)}" aria-label="Download ${esc(a.split("/").pop())}" data-tip="Download the ${esc(pvExt(a).toUpperCase())}" data-tip-pos="above">${esc(pvExt(a).toUpperCase())}</button>`).join("")}${app ? `<button type="button" class="pvnative" data-pvnative="${esc(p)}" aria-label="${esc(T("file.open_named_in", {name: ltr(nm), app: ltr(app)}))}">${pvOfficeLogo(app, 16)}<span>${T("file.open_in", {app: ltr(app)})}</span></button>` : ""}</span>`; });
-  cards.splice(shown.filter(p => rank(p) === 0).length, 0, ...packs.map(k => bdCard(k, own ? T("file.in_this_chat") : "")));      // after the documents
+  cards.splice(shown.filter(p => rank(p) <= 0).length, 0, ...packs.map(k => bdCard(k, own ? T("file.in_this_chat") : "")));      // after the documents
   row.innerHTML = cards.join("")
-    + (paths.length - bigs.size > shown.length ? `<span class="pvmore">+${paths.length - bigs.size - shown.length} more under Artifacts</span>` : "") + bdZipNotes(foot, shown) + pack.all;
+    + (paths.length - bigs.size > shown.length ? `<span class="pvmore">+${paths.length - bigs.size - shown.length} more under Artifacts</span>` : "") + bdZipNotes(foot._bd?.zips, shown) + pack.all;
   $$(".pvcard", row).forEach(b => {
     // opening is delegated (the click listener below), so a card whose handlers were lost in a rebuild still opens
     if (PV_THUMB_RX.test(b.dataset.pv)) pvThumb(root, b.dataset.pv, $(".pvth", b));

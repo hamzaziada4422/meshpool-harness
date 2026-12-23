@@ -74,8 +74,8 @@ function bdZipLabel(foot, p) {
 }
 const bdDead = (foot, p) => /^(broken|empty)$/.test((foot._bd?.zips || []).find(z => z.path === p)?.state || "");      // nothing to download
 // What the person should know before they send a zip on, under its card: facts from its list of contents.
-function bdZipNotes(foot, shown) {
-  const zips = (foot._bd?.zips || []).filter(z => shown.includes(z.path));
+function bdZipNotes(all, shown) {
+  const zips = (all || []).filter(z => shown.includes(z.path));
   return zips.map(z => {
     const say = [], names = (l, n, full) => bdNames(full ? l : l.map(bdBase), n);
     if (z.state === "broken" || z.state === "empty") say.push(T("bundle.zip_" + z.state) + " " + bdChatAll());

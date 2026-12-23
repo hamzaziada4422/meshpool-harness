@@ -192,6 +192,21 @@ def test_what_is_wrong_with_a_zip_stands_under_its_card(page, z, want):  # noqa:
     assert page.errors == [], page.errors
 
 
+def test_a_zip_is_never_behind_the_other_cards_nor_silent_on_the_desktop(page):  # noqa: F811
+    _draw(page, "t-bd-many", [*(f"{c}.docx" for c in "abcdefgh"), "all.zip"], bundle={"zips": [HELD]})
+    assert _shown(page)[0] == "all.zip" and "salaries.csv" in page.inner_text("#col .bdnotes")
+    _fake_chat(page, "t-bd-desk", view={"workdir": page.app["work"]})
+    page.evaluate("""z => { applyEv({type: "user", text: "zip it on my desktop", i: 0});
+        applyEv({type: "files", files: [{path: z.path, name: "all.zip", size: 9, inside: false, abs: z.path, new: true}], broken: [], missing: [], bundle: {zips: [z]}, i: 1}); }""",
+                  {**HELD, "path": "/home/me/Desktop/all.zip"})
+    assert "salaries.csv" in page.inner_text("#col .bdnotes")
+    page.evaluate(STUB, OK)
+    page.click("#col [data-xdl]")
+    page.wait_for_function("() => window._calls.length")
+    assert page.evaluate("window._calls[0][1]") == {"chat": "t-bd-desk", "zip": "/home/me/Desktop/all.zip"}
+    assert page.errors == [], page.errors
+
+
 def test_the_words_are_there_in_both_languages():
     en, ar = (json.loads((UI / "strings" / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "ar"))
     keys = {k for k in en if k.startswith("bundle.")}

@@ -53,6 +53,28 @@ def test_the_whole_folder_in_a_zip_is_named_and_no_key_is_handed_over(A, save, d
     assert st == 200 and set(_zip(r["path"])) == set(MADE) and r["left_out"] == [{"name": "all.zip", "why": "other"}]
 
 
+def test_a_zip_saved_outside_the_folder_is_checked_too(A, save, down, tmp_path):  # noqa: F811
+    from test_ws09_turns import Turns, idle, wait_for
+    root, desk = tmp_path / "Mine", tmp_path / "Desktop"
+    for d in (root, desk):
+        d.mkdir()
+    _put(root, OWN)
+    s = _chat(A, [("write them", MADE, "Done.")], folder=root)
+
+    def work(n):
+        _whole_folder(root)
+        (root / "all.zip").replace(desk / "all.zip")
+        s.emit({"type": "tool_end", "ok": True, "name": "shell", "output": f"Saved {desk / 'all.zip'}"})
+    t = Turns(s, hold=False, on_send=work, reply="It is on your desktop.")
+    s.send("zip these on my desktop")
+    wait_for(lambda: len(t.sent) == 1, what="the turn")
+    idle(s)
+    z = _zips(s)[1]["bundle"]["zips"][0]
+    assert z["path"] == str(desk / "all.zip") and set(z["other"]) == {"salaries.csv", "sub/old.md"} and set(z["hidden"]) == {".env", ".ssh/id"}
+    st, r = save(chat=s.id, zip=z["path"])
+    assert st == 200 and ".env" not in _zip(r["path"]) and (desk / "all.zip").exists()
+
+
 def test_only_a_zip_the_chat_made_is_handed_over(A, save, down, tmp_path):  # noqa: F811
     s, _, _ = _mine(A, tmp_path, "zip these", _whole_folder)
     _put(s.workdir, {"private.zip": "PK"})
