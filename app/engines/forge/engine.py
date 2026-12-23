@@ -675,7 +675,7 @@ def source_run(deck: str | Path, jobs: str | Path | None, skip_added: bool = Fal
             continue
         if skip_added and (d / ADDED_FILE).is_file():
             continue
-        if not as_written(d / "slides.json"):            # changed after the build: not this deck's plan
+        if not all(as_written(d / f"{n}.json") for n in ("slides", "facts", "storyline")):   # changed after the build: not this deck's plan
             continue
         try:
             named = _json.loads((d / "delivered.json").read_text()).get("files") or []
