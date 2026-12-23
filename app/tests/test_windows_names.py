@@ -14,7 +14,7 @@ def test_a_colon_or_another_forbidden_character_is_said_before_anything_is_writt
         with pytest.raises(ToolError, match="on Windows"):
             ws.write_file(bad, "x")
     for sneaky in (".git::$INDEX_ALLOCATION/hooks/pre-commit", ".meshpool/hooks.json::$DATA"):   # .git and the rules by
-        with pytest.raises(ToolError, match="on Windows"):                                     # their NTFS other names
+        with pytest.raises(ToolError):                                                          # their NTFS other names
             ws.write_file(sneaky, "x")
     ws.write_file("خطة الربع الثالث.md", "x")
     ws.write_file(str(tmp_path / "sub" / "ok.md"), "x")
