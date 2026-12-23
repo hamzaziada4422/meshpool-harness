@@ -30,3 +30,8 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 
 - The empty chat list says "Your chats show up here. Start one with New." in English in the Arabic interface (`ui/shell.js`, near line 363), and so does "Jump to latest". Lead: UXARABIC.
 - `testkit/swarm_env.sh` also blocks `git push`: push from a shell that has not sourced it.
+
+## Asked by the lead, to do when the running builder returns (it takes no messages)
+
+- G1B: check the folder before the paid call; if saving still fails after it, keep the picture in meshpool's own folder and say where. Test: Try again never pays twice for one press.
+- G8B: the sentences about files in Arabic too. A Work chat has no write_file or edit, so models write through the shell and the encoding protection does not apply: the agent ENCSHELL is trying it.
