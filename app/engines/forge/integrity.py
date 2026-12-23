@@ -208,6 +208,33 @@ def _dcf_fails(path) -> list:
             for it in g.get("items", []) if it["status"] == "fail" and it.get("severity") == "blocking"]
 
 
+def _record_gone(deck: Path) -> bool:
+    """An engine built this deck and its record of the figures (provenance) is not there, or is not the one that was
+    signed for it. A deck nobody signed anything for has no record to miss."""
+    s = sidecar_path(deck, "provenance")
+    if s is not None:
+        return not trusted(s, deck)
+    for d in (deck.parent, deck.parent.joinpath(*SIDECAR_DIR)):
+        for sig in d.glob("*.json.sig") if d.is_dir() else []:
+            try:
+                if sig.name.startswith((deck.stem + ".", *JOB_FILES)) and deck.name in json.loads(sig.read_text()).get("macs", {}):
+                    return True
+            except (OSError, ValueError, AttributeError):
+                continue
+    return False
+
+
+def plan_trusted(run: str | Path, decks=()) -> bool:
+    """The slides.json of a run is the one the engine left: signed for one of the run's decks. A run from before the plan
+    was signed has no signature for anything, and is believed as it was."""
+    d = Path(run)
+    s = d / "slides.json"
+    own = [*d.glob("*.pptx"), *(Path(x) for x in decks)]
+    if any(trusted(s, x) for x in own if x.is_file()):
+        return True
+    return not any(d.glob("*.json.sig"))
+
+
 def final_gate(path: str | Path) -> dict:
     """The harness's own check of a finished file: built-in rules only, on a copy in a private folder, with only the
     check files an engine signed (copied beside it under the same names, so the signatures still hold). Returns
@@ -265,6 +292,8 @@ def final_gate(path: str | Path) -> dict:
         return {"file": p.name, "status": "fail",
                 "why": f"{len(fails)} problem{'s' if len(fails) != 1 else ''}: {first[:160]}",
                 "problems": _problems(fails)}
+    if ext == ".pptx" and _record_gone(p):
+        return {"file": p.name, "status": "not_run", "why": "the record of where its figures come from is missing or was changed"}
     unchecked = [f for f in res.get("failures", []) if f.get("status") == "not_run" and f.get("unchecked")]
     if unchecked:
         return {"file": p.name, "status": "not_run", "why": str(unchecked[0].get("message", ""))[:160]}

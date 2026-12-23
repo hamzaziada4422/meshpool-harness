@@ -678,6 +678,9 @@ def source_run(deck: str | Path, jobs: str | Path | None, skip_added: bool = Fal
             named = _json.loads((d / "delivered.json").read_text()).get("files") or []
         except (OSError, ValueError):
             named = []
+        from engines.forge.integrity import plan_trusted
+        if (want in [str(Path(f).resolve()) for f in named] or sha) and not plan_trusted(d, named):
+            continue                                      # its plan was changed after the build: not this deck's plan
         if want in [str(Path(f).resolve()) for f in named]:
             return d
         if sha and any(_sha(f) == sha for f in d.glob("*.pptx")):
