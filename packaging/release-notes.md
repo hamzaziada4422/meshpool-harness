@@ -37,6 +37,7 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **More of the app is in Arabic.** Choose the language on the sign-in screen or in Settings, Appearance. Sign-in, the card that asks for your approval, the chat's main buttons and the usual error messages are now in Arabic.
 - **Costs are clearer.** Replies from Codex, OpenCode and the other agents show what they cost when the model's price is known, and Usage says why a call has no price. The total under the message box and the one in Usage now agree.
 - **Mac menus.** Edit has Undo and Redo, Cmd+comma opens Settings, and View has Reload. The tab items that did nothing are gone.
+- **Security: the office tools stay in your project folder.** A file name that started with a bracket skipped the check that keeps their output inside the folder. Every file name is checked now, and a file called "[Draft] plan.xlsx" is found as it should be.
 - **Smaller fixes.**
   - The sheet preview never cuts a number. Before, a narrow column could show "1,261,…".
   - Excel shows the axes of every chart meshpool makes. Links in Word documents are real links.

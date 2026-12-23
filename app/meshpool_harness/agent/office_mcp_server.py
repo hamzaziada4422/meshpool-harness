@@ -4829,7 +4829,7 @@ def _kit_tool(name):
             v = kw.get(k)
             if not isinstance(v, str) or not v:
                 continue
-            if v.lstrip().startswith(("{", "[")):          # a spec given inline as JSON, not a path
+            if k == "spec" and v.lstrip().startswith(("{", "[")):    # given inline as JSON, not a path
                 continue
             p = _resolve(v, find=k != "output")
             if k != "output" and not _readable(p):

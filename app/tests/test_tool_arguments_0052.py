@@ -240,3 +240,15 @@ def test_valid_fill_specs_are_read_as_before():
 
 def test_a_number_among_the_evidence_is_text():
     assert validate("finish", {"answer": "x", "evidence": ["pytest", 5, None]}, ["finish"])["evidence"] == ["pytest", "5"]
+
+
+def test_a_file_name_in_brackets_is_a_file_in_the_project(proj, tmp_path_factory, monkeypatch):
+    """Only `spec` may be JSON written inline. Any other path that began with a bracket was taken for JSON: it was not
+    looked for in the project, and an output was written to the folder the server runs in."""
+    monkeypatch.chdir(tmp_path_factory.mktemp("server"))
+    (proj / "b.xlsx").rename(proj / "[Draft] b.xlsx")
+    text, failed = call("excel_style", {"path": "[Draft] b.xlsx", "output": "[Draft] style.json"})
+    assert not failed, text
+    assert (proj / "[Draft] style.json").is_file()
+    text, failed = call("excel_style", {"path": "[Draft] b.xlsx", "output": "[x]/../../../out.json"})
+    assert failed and "outside the project" in text
