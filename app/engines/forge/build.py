@@ -993,7 +993,11 @@ def told_facts(text: str, head: bool = True) -> list[str]:
             continue
         plain = OC.sentences(line)
         said = set(OC.said(line)) if len(plain) > 1 else set()
-        out += [s for s in plain if (re.search(r"\d", s) or s in said) and not OC.asks_ending(s) and not OC.only_length(s)]
+        for s in plain:
+            if OC.asks_ending(s):                          # the ask it ends on ("another $6m by June 2027") is given too
+                s = OC.ending_fact(s)
+            if s and (re.search(r"\d", s) or s in said) and not OC.only_length(s):
+                out.append(s)
     return list(dict.fromkeys(out))                        # the user's words and the agent's request often say the same
 
 

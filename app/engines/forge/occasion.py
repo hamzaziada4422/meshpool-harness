@@ -106,16 +106,17 @@ def finance(kind: str, brief: str) -> bool:
 
 # ------------------------------------------------------------------------------------------------ how it ends
 _START = r"(?:^|[.;,!?:]\s*|\b(?:and|then|please|finally|it|deck|slides|show|slideshow|presentation|talk|session|lesson)\s+(?:should\s+)?)"
+_TILL = r"(?:[^.;\n]|\.(?=\d)){3,200}"                 # up to the full stop; the point of "$2.5m" is none
 _END = re.compile(
     _START + r"(?:end|ends|ending|close|finish|finishes|conclude|concludes|wrap up)(?: (?:it|things|(?:the|this) (?:deck|show|slideshow|"
-    r"slides|talk|session|lesson|presentation)))? (?:with|by|on(?= (?:a|an|the|one|our|my|three|two|some)\b))\s+(?P<e>[^.;\n]{3,110})",
+    r"slides|talk|session|lesson|presentation)))? (?:with|by|on(?= (?:a|an|the|one|our|my|three|two|some)\b))\s+(?P<e>" + _TILL + ")",
     re.I | re.M)
-_LAST = re.compile(r"(?i)\b(?:last|final|closing) (?:slide|page)\s*(?:is|should be|shows?|with|has|says|:|-)\s*(?P<e>[^.;\n]{3,110})")
+_LAST = re.compile(r"(?i)\b(?:last|final|closing) (?:slide|page)\s*(?:is|should be|shows?|with|has|says|:|-)\s*(?P<e>" + _TILL + r")")
 _END_OTHER = re.compile(
-    r"(?i)\b(?:termine[rz]?|finis(?:sez|sons)?|finir) (?:par|avec|sur)\s+(?P<a>[^.;\n]{3,90})|\b(?:termina|acaba|finaliza|cierra)r? con\s+"
-    r"(?P<b>[^.;\n]{3,90})|\b(?:beende|schlie\u00dfe|ende)\w*\s+(?:\w+\s+){0,3}?mit\s+(?P<c>[^.;\n]{3,90})"
+    r"(?i)\b(?:termine[rz]?|finis(?:sez|sons)?|finir) (?:par|avec|sur)\s+(?P<a>" + _TILL + r")|\b(?:termina|acaba|finaliza|cierra)r? con\s+"
+    r"(?P<b>" + _TILL + r")|\b(?:beende|schlie\u00dfe|ende)\w*\s+(?:\w+\s+){0,3}?mit\s+(?P<c>" + _TILL + ")"
     "|(?:\u0627\u062e\u062a\u0645|\u0627\u062e\u062a\u062a\u0645|\u0627\u062e\u062a\u0645\u064a|\u0623\u0646\u0647|\u0623\u0646\u0647\u064a|\u062a\u0646\u062a\u0647\u064a|\u064a\u0646\u062a\u0647\u064a)"
-    "[\u0647\u0627]{0,2}\\s+(?:\u0627\u0644\u0639\u0631\u0636\\s+)?\u0628\u0640?(?P<d>[^.\u060c;\n]{3,90})")
+    "[\u0647\u0627]{0,2}\\s+(?:\u0627\u0644\u0639\u0631\u0636\\s+)?\u0628\u0640?(?P<d>(?:[^.\u060c;\\n]|\\.(?=\\d)){3,200})")
 # endings the planner's own rules already cover: next steps, a recommendation, a takeaway
 _USUAL = re.compile(r"(?i)\bnext steps?\b|\bcall to action\b|\brecommend\w*|\baction plan\b|\btake-?aways?\b|\bconclusion\b|\bsummary\b|"
                     r"\bdecision\b|\bclosing (?:slide|page|message)\b|\bq ?& ?a\b|\bthank[- ]you (?:slide|page)\b|\bto (?:remember|do)\b")
@@ -128,7 +129,9 @@ def ending(brief: str) -> str:
         next(g for g in m.groups() if g) for m in _END_OTHER.finditer(t)]
     e = " ".join(got[-1].split()).strip(" ,.!?\"'") if got else ""
     e = re.split(r"(?i),? (?:no more than|at most|in (?:about )?\d+ slides)\b", e)[0].strip(" ,")
-    return "" if not e or _USUAL.search(e) or re.match(r"\W*\d+(?:[.,]\d+)?\s*(?:%|[a-z]{0,3}\b\s*(?:growth|margin))", e, re.I) else e[:110]
+    if not e or _USUAL.search(e) or re.match(r"\W*\d+(?:[.,]\d+)?\s*(?:%|[a-z]{0,3}\b\s*(?:growth|margin))", e, re.I):
+        return ""
+    return e if len(e) <= 110 else e[:110].rsplit(" ", 1)[0]
 
 
 _ENDS = {
@@ -174,9 +177,23 @@ _OWN = re.compile(r"(?i)\b(?:my|our|we)\b")
 _CLAUSE = re.compile(r"(?<=[.!?\u061f;])\s+|;\s+|\n+")
 
 
+_END_ASK = re.compile(r"(?i)\W*(?:(?:please|then|and|finally),?\s+){0,2}(?:end|close|finish|conclude|wrap up)\s+(?:\w+\s+){0,2}?(?:with|on|by)\b[\s:]*")
+# a figure that counts what the slide holds, no figure of the story
+_DECK_COUNT = re.compile(r"(?i)(?<![\w$\u20ac\u00a3.,])\d{1,2}[- ](?:[a-z'-]+ ){0,2}?(?:questions?|quiz(?:zes)?|slides?|pages?|(?:next )?steps?|take-?aways?|points?|"
+                         r"bullets?|lessons?|things|tips|rules|actions|messages|ideas|reasons|examples|exercises|quotes?|photos?|"
+                         r"pictures?|minutes?)\b")
+
+
 def asks_ending(sentence: str) -> bool:
-    """"End with 3 quiz questions" is an instruction, not a fact with a figure in it."""
-    return bool(re.match(r"(?i)\W*(?:please\s+)?(?:end|close|finish|conclude|wrap up)\s+(?:\w+\s+){0,2}?(?:with|on|by)\b", sentence or ""))
+    """ "End with 3 quiz questions" is an instruction, not a fact with a figure in it."""
+    return bool(_END_ASK.match(sentence or ""))
+
+
+def ending_fact(sentence: str) -> str:
+    """What the ending asked for tells of the story ("a request for another $6m by June 2027"): its figures are given like any
+    other, and a slide that shows them cites them. "" when its only figures count what the slide holds (3 quiz questions)."""
+    what = _END_ASK.sub("", sentence or "", count=1).strip()
+    return what if re.search(r"\d", _DECK_COUNT.sub("", what)) else ""
 
 
 def only_length(sentence: str) -> bool:
@@ -201,28 +218,39 @@ _WIDER = re.compile(r"(?i)\b(?:strateg\w+|plans?|markets?|competitors?|competiti
 # who will read it, when, and what they know: about the deck, no part of its story
 _ABOUT_DECK = re.compile(r"(?i)\b(?:audience|readers?|deadline|deck|slides?|presentation|present(?:ing)?|(?:for|to) (?:my|our) (?:boss|manager|board|"
                          r"team|teacher|professor|clients?))\b|\b(?:boss|manager|board|they|he|she) (?:will |wants? |needs? |likes? |knows? )")
-_FIGURE = re.compile(r"\d[\d.,]*")
-
-
-def _figures(text: str) -> int:
-    return len(_FIGURE.findall(_YEARED.sub("", text)))
+# asked for at length: the few figures the request gives are not all it wants
+_AT_LENGTH = re.compile(
+    r"(?i)(?<!not )(?<!not too )(?<!not very )(?<!nothing )(?<!less )\b(?:detailed|comprehensive|in[- ]depth|deep[- ]?dive|thorough|exhaustive|"
+    r"extensive|long(?:er)?(?=,? (?:and |but )?(?:[\w-]+,? ){0,2}?(?:decks?|slides|slideshow|presentation|version|paper|pre-?read)\b)|"
+    r"(?:full|complete|more|every|all the|lots of|plenty of|in) details?|(?:full|complete) (?:picture|story|overview|guide|walk-?through|deck|presentation)|"
+    r"everything|(?:go|going) deep)\b|\u0645\u0641\u0635\u0644|\u0634\u0627\u0645\u0644|\u0628\u0627\u0644\u062a\u0641\u0635\u064a\u0644")
+# who is speaking ("We are a logistics firm with 900 trucks", "Our team has 8 people"): the setting, no part of the story
+_SETTING = re.compile(
+    r"(?i)^\W*(?:(?:we|i)(?:'re|'m|\u2019re|\u2019m| (?:are|am|run|own|employ|operate|serve|manage|work)| have(?! \w+(?:ed|en)\b))\b|(?:my|our|the) (?:[\w-]+ ){0,2}?"
+    r"(?:compan(?:y|ies)|firm|business|team|group|bank|school|hospital|shop|chain|charity|department|organi[sz]ation|agency|factory|plant|city)"
+    r" (?:is|has|have|employs|operates|runs|serves|makes|sells)\b)")
+_FOR_OURS = re.compile(r"(?i)\b(?:for|to|with) (?:my|our) (?:[\w-]+ ?){1,3}?(?= (?:on|about|of|in|at|that|who|and|how|why)\b|\W*$|[.,:;])")
+_LISTS = re.compile(r"(?i)(?::|\b(?:cover(?:ing)?|includ(?:e|ing)|with))[^,]+,[^,]+(?:,| and )")
 
 
 def room_for(kind: str, request: str) -> int | None:
     """The slides the request has something to say for, when it gives no number and brings its own story (a family's, a
-    team's): the cover, the ending and one for each thing said, 5 or more. None when it only names its subject, or the
-    subject is a market, a plan or a study: "I need" and "our company" in the asking say nothing about how much there is."""
+    team's): the cover, the ending and one for each thing said, 8 or more for a deck at work. None, the usual length as a ceiling, whenever there may be
+    more to say than it tells: it asks for detail, lists what to cover, only says who is speaking, or its subject is a
+    market, a plan, a study or anything that is not its own. The planner may always stop earlier than the ceiling."""
+    t = head(request)
+    if _AT_LENGTH.search(t):
+        return None
     if kind == "occasion":
         return max(5, min(8, len(said(request)) + 3))
-    t = head(request)
-    if kind not in ("explainer", "update", "training") or _WIDER.search(t) or not _OWN.search(t):
+    if kind not in ("explainer", "update", "training") or _WIDER.search(t):
         return None
-    asking = sentences(t)[0]                                # it names the deck, unless it holds a figure of its own
-    told = [s for s in said(request) if not _ABOUT_DECK.search(s) and (s != asking or _figures(s))]
-    count = max(len(told), _figures(" ".join(told)))
-    if count < 2 or not _figures(" ".join(told)) and not _OWN.search(asking):    # one fact is the setting, not the story
+    every = sentences(t)
+    asking = [s for s in every if _ASK_LINE.search(s) and not asks_ending(s)] or every[:1]
+    if any(_LISTS.search(s) for s in asking) or not any(_OWN.search(_FOR_OURS.sub(" ", s)) for s in asking):
         return None
-    return max(5, count + 3)
+    told = [s for s in said(request) if s not in asking and not _ABOUT_DECK.search(s) and not _SETTING.search(s)]
+    return max(8, len(told) + 3) if told else None
 
 
 _YEARED = re.compile(r"\b(?:1[5-9]|20)\d\d\b")

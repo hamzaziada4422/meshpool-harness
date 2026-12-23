@@ -296,7 +296,62 @@ def test_a_team_with_little_to_tell_still_gets_a_short_deck():
     from engines.forge import brief as BR
     few = "Make a deck for the all-hands on our move. We moved the head office to Riyadh in May. 40 people moved. The lease is 5 years."
     many = few + " We kept 9 of 11 suppliers. Rent fell 18%. 3 teams share a floor. The canteen seats 60. Parking has 25 places."
-    assert BR.slide_count(BR.complete(few)) == 6 < BR.slide_count(BR.complete(many))
+    # 8 at most, not 6: it is a ceiling, and a business deck cut to 5 or 6 lost what the request did not think to tell
+    assert BR.slide_count(BR.complete(few)) == 8 < BR.slide_count(BR.complete(many)) and BR.ceiling(BR.complete(few))
+
+
+@pytest.mark.parametrize("brief", [
+    "Make a long, detailed deck about our city's water system. 38 towns, 2 plants.",
+    "I need a comprehensive deck on our supply chain resilience. We have 40 suppliers in 12 countries.",
+    "Deep dive on our customer service: 40 agents, 1,200 calls a day, 6 minutes wait. Full detail please.",
+    "Prepare a detailed board deck about our AI programme. Budget is $4m, 12 use cases, 3 live.",
+    "Make an in-depth deck on our office move. We moved in May. 40 people moved. The lease is 5 years.",
+    "We are a logistics firm with 900 trucks in 4 countries. Explain electric trucks to our leadership: costs, range, charging.",
+    "We are a bank with 200 branches. We employ 9,000 people. Explain open banking to our managers.",
+    "Our fleet drove 2m km. Fuel cost us $4m. We bought 3 vans. Explain electric trucks to our leadership.",
+    "Make a deck on our digital transformation. We have 3 plants and 400 staff.",
+    "Make a deck on our office move, covering the reasons, the cost and the new floor plan. We moved in May.",
+])
+def test_a_deck_asked_for_in_detail_or_on_a_wider_subject_is_not_cut(brief):
+    """Two figures about the firm ("38 towns, 2 plants") were read as all there is to say: a long deck got five slides."""
+    from engines.forge import brief as BR
+    assert BR.slide_count(BR.complete(brief)) == 12
+
+
+def test_not_too_long_is_no_request_for_a_long_deck():
+    from engines.forge import brief as BR
+    t = "Make a deck on our office move, not too detailed. We moved in May. How long it takes to settle is open. 40 people moved."
+    assert BR.slide_count(BR.complete(t)) == 8
+
+
+@pytest.mark.parametrize("brief,figure", [
+    ("Project update for the Aswan plant. Costs so far are $14m. 3 of 5 lines run. End with a request for another $6m to finish "
+     "lines 4 and 5 by June 2027. 4 slides.", "$6m"),
+    ("Board update for Nile Foods. Revenue was EGP 1,240m in 2025. Finish with the ask: approve EGP 45m for the Assiut line.", "EGP 45m"),
+    ("Slides on our donations drive. We raised $18,000 from 240 people. End with the target of $25,000 by December 2027.", "$25,000"),
+    ("Update on the clinic. 12 rooms are open. Close the deck with 3 next steps and the $2.5m we need.", "$2.5m"),
+])
+def test_a_figure_in_the_ending_asked_for_is_given(brief, figure):
+    """The ending was dropped from the facts with its figures, so the slide that carried it was told to write [GAP]."""
+    from engines.forge import build as B
+    facts = B.facts_from_brief(brief, brief)
+    holds = [f["id"] for f in facts if figure in f["text"]]
+    assert holds and not any(f["text"].lower().startswith(("end with", "finish with", "close the")) for f in facts), facts
+    slide = {"archetype": "grid", "title": f"We ask for {figure}", "title_prov": holds, "parts": [{"type": "text", "lead": figure, "prov": holds}]}
+    assert B.number_checks([slide], facts, B.load_rules()) == {}
+
+
+@pytest.mark.parametrize("end", ["End with 3 quiz questions", "Close with a 5-minute Q&A", "Finish with 2 slides of photos", "End with a toast"])
+def test_a_count_of_what_the_ending_holds_is_no_fact(end):
+    from engines.forge import build as B
+    texts = [f["text"] for f in B.facts_from_brief(f"Update on the clinic. 12 rooms are open. {end}.")]
+    assert texts == ["Update on the clinic.", "12 rooms are open."]
+
+
+def test_an_ending_keeps_its_decimals():
+    """ "End with a request for $2.5m" was planned as an ending on "a request for $2"."""
+    from engines.forge import occasion as OC
+    assert OC.ending("Update on the clinic. End with a request for $2.5m by June 2027. 4 slides.") == "a request for $2.5m by June 2027"
 
 
 def test_a_class_or_a_session_has_no_board_and_a_strategy_workshop_no_students():
