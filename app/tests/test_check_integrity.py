@@ -63,7 +63,7 @@ def _deck(path: Path) -> None:
 
 def _agent_stub(tmp_path, profile="work", messages=None, asked=""):
     stub = SimpleNamespace(profile=profile, root=tmp_path, messages=messages or [], _asked_text=asked,
-                           _slide_by_hand=lambda t: "", _lean=lambda: False, _HANDMADE=Agent._HANDMADE)
+                           _slide_by_hand=lambda t: "", _lean=lambda: False)
     stub._check_guard = lambda n, a: getattr(Agent, "_check_guard", lambda *x: "")(stub, n, a)
     return stub
 

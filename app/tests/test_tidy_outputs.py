@@ -75,20 +75,6 @@ def test_a_workbook_request_keeps_the_workbook_and_a_deal_deck_does_not_ask_for_
     assert ".xlsx" not in TD.asked(["make a deck about Model.xlsx"], existing=["Model.xlsx"])[0]
 
 
-def test_a_helper_script_in_the_users_folder_is_refused_with_the_private_folder(tmp_path, monkeypatch):
-    monkeypatch.setenv("MH_HELPER_WRITE_GUARD", "1")
-    scratch = tmp_path / "scratch"
-    scratch.mkdir()
-    why = TD.helper_refusal("fix_dcf.py", tmp_path, [FERRARI], str(scratch), existed=False)
-    assert why.startswith("[meshpool] Not run") and str(scratch / "fix_dcf.py") in why
-    assert TD.helper_refusal(str(scratch / "fix_dcf.py"), tmp_path, [FERRARI], str(scratch), False) == ""
-    assert TD.helper_refusal("fix_dcf.py", tmp_path, [FERRARI], str(scratch), existed=True) == ""
-    assert TD.helper_refusal("clean.py", tmp_path, ["write a python script that cleans the CSV"], "", False) == ""
-    assert TD.helper_refusal("Deck.pptx", tmp_path, [FERRARI], "", False) == ""
-    monkeypatch.delenv("MH_HELPER_WRITE_GUARD")          # off by default: the turn-end tidy puts the script away
-    assert TD.helper_refusal("fix_dcf.py", tmp_path, [FERRARI], str(scratch), existed=False) == ""
-
-
 class _Chat(types.SimpleNamespace):
     """A stand-in chat that can be referred to weakly, as the real one can."""
 
@@ -97,7 +83,7 @@ def _agent(tmp_path, said, profile="work"):
     ws = types.SimpleNamespace(turn_files=set(), turn_new=set(), root=tmp_path)
     ws._scratch = lambda env: env | {"TMPDIR": str(tmp_path / "scratch")}
     a = _Chat(profile=profile, root=tmp_path, ws=ws, _user_said=list(said), _asked_text=said[-1],
-                              _OFFICE_KIND=K.Agent._OFFICE_KIND, events=[])
+                              _FAILED=K.Agent._FAILED, events=[])
     a.emit = a.events.append
     return a
 
@@ -106,25 +92,18 @@ def _call(name, **args):
     return {"function": {"name": name, "arguments": json.dumps(args)}}
 
 
-def test_the_agent_refuses_to_repair_the_workbook_when_a_deck_was_asked(tmp_path):
-    a = _agent(tmp_path, [FERRARI])
-    why = K.Agent._scope_guard(a, "edit_office_file", _call("mcp__meshpool-office__edit_office_file",
-                                                            path="Pirelli and Ferrari Model.xlsx", operations=[]))
-    assert why.startswith("[meshpool] Not run") and "deck" in why
-    a = _agent(tmp_path, [FERRARI, "fix the broken formulas in the workbook first"])
-    assert K.Agent._scope_guard(a, "edit_office_file", _call("edit_office_file", path="Model.xlsx")) == ""
-    a = _agent(tmp_path, [FERRARI], profile="code")
-    assert K.Agent._scope_guard(a, "edit_office_file", _call("edit_office_file", path="Model.xlsx")) == ""
-
-
-def test_the_agent_refuses_an_add_file_patch_for_a_script_in_the_folder(tmp_path, monkeypatch):
-    monkeypatch.setenv("MH_HELPER_WRITE_GUARD", "1")
-    a = _agent(tmp_path, [FERRARI])
-    patch = "*** Begin Patch\n*** Add File: diag_names.py\n+print(1)\n*** End Patch"
-    why = K.Agent._helper_write_guard(a, "apply_patch", _call("apply_patch", input=patch))
-    assert why.startswith("[meshpool] Not run") and "scratch" in why
-    ok = f"*** Begin Patch\n*** Add File: {tmp_path / 'scratch' / 'diag.py'}\n+print(1)\n*** End Patch"
-    assert K.Agent._helper_write_guard(a, "apply_patch", _call("apply_patch", input=ok)) == ""
+def test_an_edit_of_the_workbook_when_a_deck_was_asked_is_made_and_the_reply_has_to_name_it(tmp_path):
+    """It was refused, judged by the last eight messages: "Set Q2 travel to 15 in the budget" after a memo was too (T2)."""
+    def note(said, path="Pirelli and Ferrari Model.xlsx", profile="work", g=None):
+        c = _call("edit_office_file", path=path, operations=[])
+        return K.Agent._file_note(_agent(tmp_path, said, profile), "edit_office_file", c, {} if g is None else g, "Changed B4.")
+    g = {}
+    why = note([FERRARI], g=g)
+    assert "asks for a deck" in why and "say in your reply what you changed" in why and "Not run" not in why
+    assert note([FERRARI], g=g) == "", "once a turn"
+    assert note([FERRARI, "fix the broken formulas in the workbook first"]) == ""
+    assert note([FERRARI, "set Q2 travel to 15 in the budget"], path="Budget.xlsx") == ""
+    assert note([FERRARI], profile="code") == ""
 
 
 def test_turn_end_puts_away_and_says_so(tmp_path):

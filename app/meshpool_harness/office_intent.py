@@ -530,38 +530,61 @@ def deck_note(deck: str, root=None) -> str:
             "changed and what the checks found.")
 
 
-# A command that draws a picture with code (PIL, matplotlib, cairo, an HTML-to-image tool) and saves it.
-PICTURE_DRAW = re.compile(r"\bImageDraw\b|\bfrom PIL\b|\bimport PIL\b|\bmatplotlib\b|\bplt\.\w+\(|savefig\(|"
-                          r"\bcairo\w*\b|\bhtml2image\b|\bimgkit\b|\bsvgwrite\b")
+# A command that draws with code: on a canvas of its own (PIL, cairo, an HTML-to-image tool), or a chart (matplotlib).
+_CANVAS = re.compile(r"\bImageDraw\b|\bcairo\w*\b|\bhtml2image\b|\bimgkit\b|\bsvgwrite\b")
+_PLOT = re.compile(r"\bmatplotlib\b|\bplt\.\w+\(|savefig\(")
 PICTURE_OUT = re.compile(r"\.(?:png|jpe?g|svg|webp|gif)\b|savefig\(|\.save\(", re.I)
 
 
 DECK_BY_HAND = re.compile(r"\bPresentation\(\s*\)|\.slides\.add_slide\(|pptxgenjs|PptxGenJS")
-_CODE_ASKED = re.compile(r"python-pptx|pptxgenjs|\bby hand\b|\bwith (?:a )?(?:python )?(?:script|code)\b", re.I)
+_NOT_SLIDES = r"(?:(?!(?:decks?|slides?|presentations?|power ?points?|pptx?|pitch|about|for|on|of|from)\b)[\w-]+,?\s+){0,4}?"
+_CODE_ASKED = re.compile(
+    r"python-pptx|pptxgenjs|\bby hand\b|\bwith (?:a )?(?:python )?(?:script|code)\b|"
+    # "write me a Python script that makes a slide for each row", "build a small web page where I ... download slides"
+    r"\b(?:write|build|make|create|code|develop|program|need|want|give)\s+(?:me\s+|us\s+)?(?:an?|the|some)\s+" + _NOT_SLIDES +
+    r"(?:scripts?|programs?|macros?|functions?|apps?|tools?|web ?(?:page|site|app)s?|websites?)\b"
+    r"(?!\s+(?:deck|slide|presentation|pitch|power ?point))", re.I)
+_BLANK_ASKED = re.compile(r"\b(?:empty|blank)\s+(?:[\w-]+\s+){0,2}?(?:decks?|slides?|presentations?|power ?points?|pptx?)\b", re.I)
+_PUTS_ON_SLIDE = re.compile(r"\.text\b|add_(?:textbox|picture|table|chart|shape)\(|\.add(?:Text|Image|Table|Chart|Shape)\(")
+_COPIES_SLIDES = re.compile(r"\bdeepcopy\(|\b_spTree\b")          # slides of a deck that is there, put in another place
 
 
 def builds_deck_by_hand(command: str, asked: str) -> bool:
     """True when a turn that asks for slides runs code that builds a deck itself (python-pptx Presentation(),
-    add_slide, pptxgenjs) instead of calling the slides engine, and the user did not ask for code (owner, Dec 2026:
-    "the slides are not using the engine"; outside the Work profile nothing stopped it)."""
+    add_slide, pptxgenjs) instead of calling the slides engine (owner, Dec 2026: "the slides are not using the engine";
+    outside the Work profile nothing stopped it). Not when the user asked for a script, a program or a site that makes
+    slides, or for an empty file to fill in, and not when slides that exist are copied (two decks merged into one)."""
+    asked, t = str(asked or ""), str(command or "")
     try:
         from meshpool_harness.agent import claims as CL
-        if not CL.asked_for_slides([asked]) or _CODE_ASKED.search(str(asked or "")):
+        if not CL.asked_for_slides([asked]) or _CODE_ASKED.search(asked):
             return False
     except Exception:  # noqa: BLE001
         return False
-    return bool(DECK_BY_HAND.search(str(command or "")))
+    if _COPIES_SLIDES.search(t) and re.search(r"\bPresentation\(\s*[^)\s]", t):
+        return False
+    if _BLANK_ASKED.search(asked) and not _PUTS_ON_SLIDE.search(t):
+        return False
+    return bool(DECK_BY_HAND.search(t))
 
 
 def draws_slide_picture(command: str, asked: str, followup: bool = False) -> bool:
     """True when a turn that asks for a slide or deck (or changes the chat's built deck) runs a command that draws the
     slide as a picture with code, and the user did not ask for an image (release report, Nov 2026: the TAM/SAM/SOM
-    slide was a PNG drawn with PIL)."""
+    slide was a PNG drawn with PIL). A photo that is there and is cropped, made smaller or put beside others is not
+    drawn, and a chart may be for the report or page that was asked for with the deck."""
+    t = str(command or "")
+    canvas = _CANVAS.search(t) and not ("Image.open(" in t and "Image.new(" not in t)
+    if not (canvas or _PLOT.search(t)) or not PICTURE_OUT.search(t):
+        return False
     try:
         from meshpool_harness.agent import claims as CL
         if not (followup or CL.asked_for_slides([asked])) or CL.asked_for_graphics([asked]):
             return False
+        if canvas:
+            return True
+        from meshpool_harness.agent import tidy as TD
+        kinds, names = TD.asked([asked])
+        return not (kinds & {".docx", ".html"}) - {"." + n.rsplit(".", 1)[-1] for n in names}
     except Exception:  # noqa: BLE001
         return False
-    t = str(command or "")
-    return bool(PICTURE_DRAW.search(t) and PICTURE_OUT.search(t))

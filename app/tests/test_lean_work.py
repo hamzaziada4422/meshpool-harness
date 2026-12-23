@@ -152,12 +152,12 @@ def test_first_message_is_lean_and_bash_is_an_unknown_tool(tmp_path, monkeypatch
 
 
 def test_hand_built_decks_are_refused_through_shell_too_and_workbooks_are_not(tmp_path, monkeypatch):
-    """The refusal is opt-in since 0.0.30 (MH_HAND_GUARD=1); by default a deck written in code is allowed."""
+    """A deck that was asked for is not written in code; one the user did not ask the engine for is allowed."""
     monkeypatch.setenv("MH_LEAN_WORK", "1")
     deck = ["python3", "-c", "from pptx import Presentation; p=Presentation(); p.slides.add_slide(l)"]
     assert _work(tmp_path)._engine_only("shell", {"command": deck}) == ""                     # default: free
-    monkeypatch.setenv("MH_HAND_GUARD", "1")
     a = _work(tmp_path)
+    a._asked_text = "Make a deck about water"
     assert "add_slides" in a._engine_only("shell", {"command": deck})
     assert a._engine_only("shell", {"command": "python3 -c 'from openpyxl import Workbook; Workbook()'"}) == ""   # workbooks: code
     assert a._engine_only("apply_patch", {"input": "*** Add File: m.py\n+wb = Workbook()\n"}) == ""
@@ -174,7 +174,6 @@ def test_work_section_file_keeps_the_attribution_comment():
 
 def test_office_direct_switch_allows_hand_built_files_and_says_so(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_LEAN_WORK", "1")
-    monkeypatch.setenv("MH_HAND_GUARD", "1")                     # the refusal itself is opt-in since 0.0.30
     a = _work(tmp_path)
     hand = {"command": ["bash", "-lc", "python3 -c 'from openpyxl import Workbook; wb = Workbook(); wb.save(\"b.xlsx\")'"]}
     assert a._engine_only("shell", hand) == ""                    # workbooks are written in code (no workbook engine)

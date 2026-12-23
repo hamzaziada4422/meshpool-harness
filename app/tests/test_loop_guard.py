@@ -46,10 +46,22 @@ def test_identical_call_refused_from_the_third_run(tmp_path):
 
 
 def test_numbers_only_sweep_refused_from_the_fifth(tmp_path):
-    sweep = [_bash(i, f"od -c m.py | sed -n '{i},{i + 1}p'") for i in range(6)]
+    sweep = [_bash(i, f"od -c m.py | sed -n '{i},{i + 1}p'") for i in range(1, 7)]
     a, tools = _run(tmp_path, sweep + [{"content": "done"}])
     assert all("Not run" not in t["content"] for t in tools[:4])
     assert tools[4]["content"].startswith("[meshpool] Not run") and tools[5]["content"].startswith("[meshpool] Not run")
+
+
+def test_a_sweep_that_shows_something_new_each_time_goes_on(tmp_path):
+    """Twelve chapters, then a long file forty lines at a time, in a chat that has only a shell for it: each look is the
+    next part. The tools are not turned off for it either."""
+    for i in range(1, 13):
+        (tmp_path / f"chapter_{i}.txt").write_text(f"It rained in part {i}.\n")
+    (tmp_path / "book.txt").write_text("\n".join(f"Line {i} of the book." for i in range(480)))
+    reads = [_bash(i, f"cat chapter_{i}.txt") for i in range(1, 13)] + \
+        [_bash(40 + i, f"sed -n '{i * 40 + 1},{i * 40 + 40}p' book.txt") for i in range(12)]
+    a, tools = _run(tmp_path, reads + [{"content": "done"}])
+    assert len(tools) == 24 and not any("Not run" in t["content"] or "Tools are off" in t["content"] for t in tools)
 
 
 def test_rerun_after_an_edit_is_never_refused(tmp_path):

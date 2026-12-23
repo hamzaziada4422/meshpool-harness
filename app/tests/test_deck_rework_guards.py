@@ -1,5 +1,5 @@
 """Edita, 0.0.29, the 51-minute deck turn: a partial-word replace corrupted 43 "EBITDA" and a turn reworked the same
-deck 28 times. A replace inside a longer word is refused; rework calls are capped per turn."""
+deck 28 times. A replace inside a longer word is refused; the rework of one deck is capped per turn."""
 import json
 
 import pytest
@@ -63,3 +63,30 @@ def test_a_deck_built_this_turn_is_reworked_at_most_twice(tmp_path, monkeypatch)
     outs = [run("revise_slides") for _ in range(4)]
     assert not any("already been reworked" in o for o in outs[:2])
     assert all("already been reworked" in o for o in outs[2:])
+
+
+def test_what_the_person_asked_for_in_many_files_is_not_rework(tmp_path, monkeypatch):
+    """0.0.52: the caps counted every file tool call of the turn, so letters 9 to 12 of twelve were not changed."""
+    from meshpool_harness.agent import call_rules as CR
+    tally = {}
+    for i in range(1, 13):
+        assert not CR.rework_refusal(tally, 1, "edit_office_file", {"path": f"Letter {i}.docx"})
+        assert not CR.rework_refusal(tally, 1, "make_deck", {"request": f"branch {i}", "save_as": f"Branch {i}.pptx"})
+        assert not CR.rework_refusal(tally, 1, "add_slides", {"deck": "Branch 1.pptx", "request": f"topic {i}"})
+    for deck in ("Old.pptx", "Older.pptx"):               # decks of the person's own, not the ones built in this turn
+        assert not any(CR.rework_refusal(tally, 1, "revise_slides", {"deck": deck}) for _ in range(8))
+        assert "already been reworked 8 times" in CR.rework_refusal(tally, 1, "revise_slides", {"deck": deck})
+    assert not any(CR.rework_refusal(tally, 1, t, {"deck": "Branch 1.pptx", "path": "Branch 1.pptx"})
+                   for t in ("revise_slides", "edit_office_file"))
+    assert "was built in this turn" in CR.rework_refusal(tally, 1, "revise_slides", {"deck": "Branch 1.pptx"})
+    assert not CR.rework_refusal(tally, 2, "revise_slides", {"deck": "Branch 1.pptx"}), "a new message starts again"
+
+
+def test_a_deck_saved_under_a_name_of_its_own_is_known_as_built(tmp_path):
+    from meshpool_harness.agent import call_rules as CR
+    tally = {}
+    CR.rework_refusal(tally, 1, "make_deck", {"request": "tea"})
+    CR.deck_built(tally, ["/x/Tea in 2026.pptx"])
+    assert not any(CR.rework_refusal(tally, 1, "revise_slides", {"deck": "Other.pptx"}) for _ in range(5))
+    outs = [CR.rework_refusal(tally, 1, "revise_slides", {"deck": "tea in 2026.pptx"}) for _ in range(3)]
+    assert outs[:2] == ["", ""] and "was built in this turn" in outs[2]

@@ -205,34 +205,43 @@ def _chat_agent(tmp_path, monkeypatch, names=("exec_command", "mcp__meshpool-off
     return a
 
 
-def test_chat_mode_reads_an_office_file_with_the_reader_not_unzip(tmp_path, monkeypatch):
-    """Maya: "cat; cp; unzip" on her price list asked "Run 5 steps: cat, cp, unzip?"."""
-    a = _chat_agent(tmp_path, monkeypatch)
-    steer = a._office_read_steer("exec_command", {"cmd": MAYA_READ})
-    assert steer.startswith("Not run:") and "mcp__meshpool-office__read_document" in steer and "no approval" in steer
+def _after(a, cmd, out="Chunk ID: a1\nWall time: 0.1 seconds\nProcess exited with code 0\nOutput:\nok"):
+    """Runs the rules on a command: it must not be stopped. The note the model gets with its result."""
+    assert a._engine_only("exec_command", {"cmd": cmd}) == ""
+    return a._file_note("exec_command", {"function": {"name": "exec_command", "arguments": json.dumps({"cmd": cmd})}}, {}, out)
+
+
+def test_chat_mode_names_the_reader_after_a_file_was_read_with_unzip(tmp_path, monkeypatch):
+    """Maya: "cat; cp; unzip" on her price list asked "Run 5 steps: cat, cp, unzip?". Refusing the command also refused
+    every sum worked out from a workbook (T2), so it runs, and the model is told once about the tool that never asks."""
+    said = _after(_chat_agent(tmp_path, monkeypatch), MAYA_READ)
+    assert "mcp__meshpool-office__read_document" in said and "no approval" in said and "Not run" not in said
     look = ("python3 -I -c \"import openpyxl;wb=openpyxl.load_workbook('Bouquet price list.xlsx');"
             "[print(r) for r in wb.active.iter_rows(values_only=True)]\"")
-    assert a._office_read_steer("exec_command", {"cmd": look})
+    a = _chat_agent(tmp_path, monkeypatch)
+    assert _after(a, look) and _after(a, look) == "", "once in a chat"
     chart = ("python3 -c \"import openpyxl, matplotlib; wb=openpyxl.load_workbook('Bouquet price list.xlsx'); "
              "plt.savefig('Bouquet price chart.png')\"")
-    assert a._office_read_steer("exec_command", {"cmd": chart}) == "", "a chart made from the workbook still runs"
-    assert a._office_read_steer("exec_command", {"cmd": "ls -la; cat index.html"}) == ""
-    a.chat_mode = False
-    assert a._office_read_steer("exec_command", {"cmd": MAYA_READ}) == "", "the Code tab is unchanged"
-
-
-def test_without_the_reader_the_command_runs(tmp_path, monkeypatch):
-    a = _chat_agent(tmp_path, monkeypatch, names=("exec_command",))
-    assert a._office_read_steer("exec_command", {"cmd": MAYA_READ}) == ""
-
-
-def test_chat_mode_changes_a_workbook_the_user_has_with_the_editor(tmp_path, monkeypatch):
-    """Lina: "freeze the top row" went to a hand-written openpyxl script that rewrote region_summary.xlsx."""
     a = _chat_agent(tmp_path, monkeypatch)
-    steer = a._office_read_steer("exec_command", {"cmd": LINA_EDIT})
-    assert "mcp__meshpool-office__edit_office_file" in steer and "set_column_width" in steer, steer
+    assert _after(a, chart) == "", "a chart made from the workbook"
+    assert _after(a, "ls -la; cat index.html") == ""
+    a.chat_mode = False
+    assert _after(a, MAYA_READ) == "", "the Code tab is unchanged"
+
+
+def test_without_the_reader_nothing_is_said(tmp_path, monkeypatch):
+    assert _after(_chat_agent(tmp_path, monkeypatch, names=("exec_command",)), MAYA_READ) == ""
+
+
+def test_chat_mode_names_the_editor_after_a_script_rewrote_the_users_workbook(tmp_path, monkeypatch):
+    """Lina: "freeze the top row" went to a hand-written openpyxl script that rewrote region_summary.xlsx. Refusing it
+    also refused what the editor has no step for (sorting, a chart), so it is a note now."""
+    said = _after(_chat_agent(tmp_path, monkeypatch), LINA_EDIT)
+    assert "mcp__meshpool-office__edit_office_file" in said and "column width" in said, said
     derived = LINA_EDIT.replace("wb.save(path)", "wb.save('region_summary_sorted.xlsx')")
-    assert a._office_read_steer("exec_command", {"cmd": derived}) == "", "a new file made from it still runs"
+    assert _after(_chat_agent(tmp_path, monkeypatch), derived) == "", "a new file made from it"
+    new = "wb = openpyxl.Workbook()\nwb.save('tasks.xlsx')\nprint(openpyxl.load_workbook('tasks.xlsx').active['A1'].value)"
+    assert "edit_office_file" not in _after(_chat_agent(tmp_path, monkeypatch), new), "a new file, opened to check it"
 
 
 def test_the_editor_sets_a_column_width(tmp_path, monkeypatch):

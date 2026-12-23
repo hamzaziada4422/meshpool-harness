@@ -1,7 +1,7 @@
 """Research that fits a DCF and memo turn (EGX real-model run, Dec 11: five deep web_research calls one after another,
 110-240 s each, took 14 of the turn's 25 minutes). Deep research works its sub-questions at the same time, returns what
-it has at its deadline, and a turn has one research budget: later calls get a shorter deadline, then a "use what you
-have" answer at once. No network, no model."""
+it has at its deadline, and a turn has one budget for it: later calls get a shorter deadline, then one short
+search. No network, no model."""
 import json
 import sys
 import threading
@@ -91,8 +91,9 @@ def _deep(cid, q):
         "name": "web_research", "arguments": json.dumps({"question": q, "deep": True, "subquestions": [q]})}}]}
 
 
-def test_a_turn_has_one_research_budget_and_later_calls_are_told_to_use_what_they_have(tmp_path, monkeypatch,
-                                                                                      agent_env):
+def test_a_turn_has_one_deep_research_budget_and_later_calls_are_one_short_search(tmp_path, monkeypatch,
+                                                                                 agent_env):
+    """A call past the budget was refused, so the last of six suppliers was never looked up (T2): it is a short search."""
     monkeypatch.setenv("MH_RESEARCH_TURN_S", "200")
     monkeypatch.delenv("MH_DEEP_S", raising=False)
     a = Agent(str(tmp_path), mode="auto")
@@ -104,6 +105,8 @@ def test_a_turn_has_one_research_budget_and_later_calls_are_told_to_use_what_the
         a._research_spent(budget_s)          # as if it ran to its deadline
         return f"Deep research on: {question}"
     monkeypatch.setattr(W, "deep_research", deep)
+    short = []
+    monkeypatch.setattr(W, "research", lambda q, *a, **k: short.append(q) or f"Found: {q}")
     seq = [_deep("c1", "revenue"), _deep("c2", "net debt"), _deep("c3", "beta"),
            {"role": "assistant", "content": "done"}, _deep("c4", "peers"), {"role": "assistant", "content": "again"}]
     a._post = lambda base, key, body, stream: ({"choices": [{"message": seq.pop(0), "finish_reason": "stop"}],
@@ -111,8 +114,8 @@ def test_a_turn_has_one_research_budget_and_later_calls_are_told_to_use_what_the
     assert a.send("make me a DCF and memo") == "done"
     outs = [m["content"] for m in a.messages if m["role"] == "tool"]
     assert [round(b) for b in budgets] == [120, 80]              # the second call gets what is left of the turn
-    assert "research time is used up" in outs[1]
-    assert outs[2].startswith("[meshpool] Not run") and "Use what you have" in outs[2]
+    assert "time for deep research is used up" in outs[1]
+    assert short == ["beta"] and "Found: beta" in outs[2] and "work from what you have" in outs[2]
     assert a.send("one more thing") == "again"                   # the next message starts a new budget
     assert [round(b) for b in budgets] == [120, 80, 120]
 

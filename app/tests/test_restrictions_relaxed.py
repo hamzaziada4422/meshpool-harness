@@ -23,12 +23,6 @@ def test_new_deck_written_in_code_goes_to_the_engine(monkeypatch):
     assert Agent._slide_by_hand(_agent("make a 5 slide deck on water"), code) == ""
 
 
-def test_hand_guard_can_be_turned_back_on(monkeypatch):
-    monkeypatch.setenv("MH_HAND_GUARD", "1")
-    code = "from pptx import Presentation\nprs = Presentation()\nprs.slides.add_slide(prs.slide_layouts[6])"
-    assert "Not run" in Agent._slide_by_hand(_agent("make a 5 slide deck on water"), code)
-
-
 def test_code_built_files_open_cleanly(tmp_path):
     from openpyxl import Workbook, load_workbook
     from pptx import Presentation

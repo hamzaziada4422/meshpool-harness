@@ -314,8 +314,6 @@ def _shell(cmd, cid):
 
 PNG = ("python3 - <<'EOF'\nfrom PIL import Image, ImageDraw\nim = Image.new('RGB', (800, 450), 'white')\n"
        "ImageDraw.Draw(im).text((40, 40), 'TAM USD 10.8 bn', fill=(107, 114, 128))\nim.save('tam_sam_som.png')\nEOF")
-SHAPES = ("python3 - <<'EOF'\nfrom pptx import Presentation\np = Presentation('egypt_sme_lending.pptx')\n"
-          "for sh in p.slides[0].shapes:\n    sh.left = sh.left + 10000\np.save('egypt_sme_lending.pptx')\nEOF")
 
 
 def _texts(a, role):
@@ -356,9 +354,8 @@ def test_an_image_asked_for_may_be_drawn(chat, monkeypatch):
 
 
 def test_two_turn_chat_revises_through_the_engine(chat, monkeypatch):
-    monkeypatch.setenv("MH_HAND_GUARD", "1")      # the old refusal, switched on
-    """Turn 1 builds the slide; turn 2, the user's follow-up: the note names revise_slides, a python-pptx edit of the
-    shapes is refused, revise_slides rebuilds the slide with the engine and saves the deck in place."""
+    """Turn 1 builds the slide; turn 2, the user's follow-up: the note names revise_slides, which rebuilds the slide
+    with the engine and saves the deck in place."""
     from meshpool_harness import chat_rules as CR
     from engines.forge import requested as RQ
     from tests.test_look_review import agent
@@ -367,7 +364,6 @@ def test_two_turn_chat_revises_through_the_engine(chat, monkeypatch):
         _call("mcp__meshpool_office__make_deck", {"request": ASK + FACTS, "slides": 1, "brief_ok": True,
                                                   "save_as": "egypt_sme_lending.pptx"}, "d1"),
         "Built egypt_sme_lending.pptx: one slide with the TAM, SAM and SOM.",
-        _shell(SHAPES, "s1"),
         _call("mcp__meshpool_office__revise_slides", {"deck": "egypt_sme_lending.pptx", "request": FOLLOW}, "r1"),
         "I rebuilt the slide with no gray text and a cleaner sizing diagram."])
     a, _ = agent(proj)
@@ -386,8 +382,6 @@ def test_two_turn_chat_revises_through_the_engine(chat, monkeypatch):
     assert "revise_slides" in users[-1] and "egypt_sme_lending.pptx" in users[-1]
     names = {t["function"]["name"] for t in m.bodies[2].get("tools") or []}
     assert "mcp__meshpool_office__revise_slides" in names, sorted(names)
-    outs = _texts(a, "tool")
-    assert any(o.startswith("Not run: the deck this chat built is changed with revise_slides") for o in outs), outs
     assert [c[0] for c in a.mcp.calls] == ["make_deck", "revise_slides"]
     assert chat["writer"].revisions and "gray" in chat["writer"].revisions[0]["ask"]
     assert deck.read_bytes() != before and sorted(p.name for p in proj.iterdir()) == [deck.name]
@@ -531,9 +525,8 @@ def test_the_office_job_gives_the_engine_the_users_own_deck(monkeypatch, tmp_pat
 
 
 def test_reading_a_built_deck_is_not_refused(tmp_path, monkeypatch):
-    monkeypatch.setenv("MH_HAND_GUARD", "1")      # the old refusal, switched on
     """Live run, turn 2: two read-only looks at the deck (its theme colours with unzip and grep, its XML with
-    ElementTree) were refused as shape edits. Only a command that saves the deck is."""
+    ElementTree) were refused as shape edits."""
     monkeypatch.setenv("MESHPOOL_API_KEY", "k")
     monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
     a = core.Agent(str(tmp_path), mode="auto", profile="work", emit=lambda e: None)
@@ -542,4 +535,4 @@ def test_reading_a_built_deck_is_not_refused(tmp_path, monkeypatch):
     parse = ("python3 - <<'PY'\nfrom xml.etree import ElementTree as ET\nimport zipfile\nz = zipfile.ZipFile('deck.pptx')\n"
              "x = ET.fromstring(z.read('ppt/slides/slide1.xml'))\nprint(len(x.findall('.//{*}srgbClr')))\nPY")
     assert a._slide_by_hand(read) == "" and a._slide_by_hand(parse) == ""
-    assert a._slide_by_hand(SHAPES).startswith("Not run: the deck this chat built")
+    assert a._slide_by_hand(PNG).startswith("Not run: a slide is a .pptx")

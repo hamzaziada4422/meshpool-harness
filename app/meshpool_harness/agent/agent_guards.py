@@ -367,14 +367,16 @@ class GuardsMixin:
             self._grade_gate(g, turn, final, force=True)
         return getattr(self, "last_review", None) or {}
 
-    def _tree_sig(self):
+    def _tree_sig(self, but: str = ""):
         """A fingerprint of the project's files except the ones the agent makes only to probe with (_probe.py, check_*.py,
-        scratch files): None for a very large tree. Equal fingerprints mean no task file changed in between."""
+        scratch files) and the folder `but`: None for a very large tree. Equal fingerprints mean no task file changed in between."""
         h, n = 0, 0
         skip = {".git", "node_modules", "__pycache__", ".run", ".meshpool", ".venv", "venv", ".pytest_cache", ".mypy_cache"}
         try:
             for dp, dn, fn in os.walk(self.root):
-                dn[:] = [d for d in dn if d not in skip]
+                dn[:] = [d for d in dn if d not in skip and os.path.join(dp, d) != but]
+                for d in dn:                          # a new empty folder is a change too
+                    h ^= hash(os.path.relpath(os.path.join(dp, d), self.root).replace("\\", "/"))
                 for f in fn:
                     rel = os.path.relpath(os.path.join(dp, f), self.root).replace("\\", "/")
                     if self._SCRATCH.search(rel):
@@ -607,6 +609,8 @@ class GuardsMixin:
         MH_SHAPE_NUDGE / MH_SHAPE_WRAP tune it (0 turns it off)."""
         f = c.get("function", {})
         if f.get("name") not in ("shell", "exec_command", "bash", "bash_many"):
+            return ""
+        if self._inspection(f["name"], str(f.get("arguments", ""))):    # the next chapter of a book is not one more try
             return ""
         if self._FAILED.match(str(out)):               # failing runs are the failure guard's: start over
             g.pop("shape_key", None)
