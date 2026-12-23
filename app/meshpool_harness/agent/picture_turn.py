@@ -39,7 +39,7 @@ _THINGS = (r"(?:pictures?|images?|photos?|photographs?|illustrations?|drawings?|
            r"avatars?|mascots?|wallpapers?|portraits?|cartoons?|sketch(?:es)?|banners?|pics?)\b")
 _KINDS = r"(?:versions?|variations?|variants?|options?|alternatives?|takes)\b"
 _HOW_MANY = re.compile(rf"(?i)(?<![\w.]){_NUM}\s+(?:[a-z'-]+,?\s+){{0,4}}?(?:{_KINDS}|{_THINGS})"
-                       rf"|(?<!\w){_NUM.replace('?P<n>', '?P<ar>')}\s+(?:صور|نسخ|شعارات|رسومات|رسوم|ملصقات|أيقونات)(?!\w)"
+                       rf"|(?<!\w){_NUM.replace('?P<n>', '?P<ar>')}\s+(?:صور[ةه]?|نسخ[ةه]?|شعار(?:ات|ا|ًا)?|رسومات|رسوم|رسمة|ملصق(?:ات|ا|ًا)?|أيقون(?:ات|ة))(?!\w)"
                        r"|(?P<two>(?:صورتين|صورتان|نسختين|نسختان|شعارين|رسمتين|ملصقين)(?!\w)|\b(?:a couple of|both) )")
 # More than one, or no telling: then nothing is held back.
 _SEVERAL = re.compile(
@@ -74,7 +74,7 @@ def asked(text: str) -> int | None:
             return 1
         m = many[0]
         return 2 if m["two"] else max(number(m["n"] or m["ar"]) or 1, 1)
-    if not MI.asks(text) or _SEVERAL.search(text):
+    if not MI.asks(text) or _SEVERAL.search(text) or re.search(rf"(?i)(?<!\w){_NUM}(?!\w)", text):    # a number not understood
         return None
     return 1
 
@@ -207,6 +207,12 @@ def _put(msg: dict, args: dict, words: str = "") -> bool:
     return True
 
 
+def drop_text(agent, calls: list, words: str) -> None:
+    """The reply that became a call goes from the page: it was a call in words, or said that a picture is there."""
+    if not words.strip() and any(str(c.get("id")).startswith("call_pic_") for c in calls):
+        agent.emit({"type": "review_round", "malformed": True})
+
+
 def receive(agent, g: dict, msg: dict) -> bool:
     """The model's message as it came in. True when its text became a call: what was streamed of it is dropped."""
     try:
@@ -259,7 +265,7 @@ def _receive(agent, g: dict, msg: dict) -> bool:
 
 
 # ------------------------------------------------------------------------------------------------ is it done
-_CLAIMS = re.compile(r"(?i)\bhere(?:'s|’s| is| are| you go| it is)\b|\b(?:done|finished|enjoy)\b|\b(?:changed|turned|drew|drawn|painted|edited|"
+_CLAIMS = re.compile(r"(?i)\bhere(?:'s|’s| is| are| you go| you are| it is| they are)\b|\bas (?:you )?(?:asked|requested)\b|\b(?:done|finished|enjoy)\b|\b(?:changed|turned|drew|drawn|painted|edited|"
                      r"designed|recolou?red)\b|تفضل|إليك|اليك|هذه|هاهي|ها هي|(?:^|\s)(?:تم|لقد|أنشأت|انشأت|رسمت|صممت|عدلت|عدّلت|غيرت|غيّرت|"
                      r"جاهزة|جاهز)(?=[\s.!،]|$)")
 _FAILED = re.compile(r"(?i)\b(?:sorry|won['’]t|can['’]t|couldn['’]t|not able|(?:was|were|is|are|has|have|did|do|does) not|(?:was|were|did|do|does)n['’]t|"
@@ -360,6 +366,8 @@ def _gate(agent, g: dict, final: str, tools_off: bool) -> tuple[str, str]:
         left = (c["asked"] or 0) - c["made"]
         agent.messages.append({"role": "user", "content": _NUDGE[due or "why"].format(
             asked=c["asked"], made=f"{c['made']} {'is' if c['made'] == 1 else 'are'}", left=left)})
+        if len(final.strip()) <= 280:                      # it says what is not true: not kept as a draft either
+            agent.emit({"type": "review_round", "malformed": True})
         return "again", final
     if c["made"]:
         n = _said_count(final)

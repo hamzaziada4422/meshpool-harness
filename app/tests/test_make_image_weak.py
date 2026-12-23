@@ -86,6 +86,9 @@ def test_one_picture_asked_for_is_one_picture_whatever_the_model_sends(weak, mes
     assert (len(t.pictures), _paid(t)) == (1, 1), t.s.events
     assert "make_image(" not in _said(t) and "will now" not in _said(t), _said(t)
     assert not t.events("error"), t.events("error")
+    first = next(i for i, e in enumerate(t.s.events) if e["type"] == "tool_start")      # a false reply before it is off the page
+    said = [i for i, e in enumerate(t.s.events[:first]) if e["type"] == "assistant" and e["text"]]
+    assert not said or any(e.get("malformed") for e in t.s.events[said[-1]:first]) or "I will make it now." in t.s.events[said[-1]]["text"]
 
 
 def test_the_users_own_words_in_arabic_make_it_too(weak):
@@ -160,7 +163,8 @@ def test_a_service_that_gives_too_few_is_said_plainly(weak, api):  # noqa: F811
     (FOX, 1), ("Draw me a cat", 1), ("Make 3 pictures of a fox", 3), ("Five versions of a fox logo", 5), ("Create two small red icons", 2),
     ("make a picture of three paintings on a wall", 1), ("Make some pictures of a fox", None), ("Make a picture of a fox and a logo", None),
     ("Draw a fox, then draw a cat", None), ("Make a few versions of my logo", None), ("make the sky purple", None),
-    ("ارسم لي ثعلب", 1), ("أنشئ 3 صور لقهوة", 3), ("أنشئ ثلاث صور لقطة", 3), ("اعمل لي صورتين لقطة", 2), ("اعمل لي صور لقطة", None),
+    ("ارسم لي ثعلب", 1), ("أنشئ 3 صور لقهوة", 3), ("أنشئ ثلاث صور لقطة", 3), ("اعمل لي صورتين لقطة", 2), ("اعمل لي صور لقطة", None), ("أنشئ 80 صورة لثعلب", 80), ("أنشئ ١٢ صورة لثعلب", 12),
+    ("Draw me a cat, 20 of them", None),
     ("Make another version of this picture: three boats, 5 pictures on a wall", 1)])
 def test_how_many_a_message_asks_for(text, n):
     assert PT.asked(text) == n
@@ -189,8 +193,9 @@ def test_a_refusal_by_the_service_is_said(weak, api):  # noqa: F811
     assert _said(t) == PT._strings("en")["pic.no_rules"]
 
 
-def test_no_to_the_price_is_not_called_done(weak):
-    t = weak("Make 6 pictures of a fox", [_call({"prompt": "a fox", "n": 6})], "Here are your six pictures.", wait=False)
+@pytest.mark.parametrize("reply", ["Here are your six pictures.", "Here they are."])
+def test_no_to_the_price_is_not_called_done(weak, reply):
+    t = weak("Make 6 pictures of a fox", [_call({"prompt": "a fox", "n": 6})], reply, wait=False)
     t.s.answer(_card(t)["id"], "no")
     _idle(t.s)
     assert _said(t) == PT._strings("en")["pic.no_agreed"] and _paid(t) == 0 and len(t.events("approval")) == 1

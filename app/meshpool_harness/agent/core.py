@@ -5875,6 +5875,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         keep["reasoning_content"] = msg["reasoning_content"]   # thinking models want it back in the turn
                 self.messages.append(keep)
                 self.emit({"type": "assistant", "text": content, "streamed": streamed, "has_tools": bool(calls)})
+                PT.drop_text(self, calls, content)
                 if calls and self._pace_wrapped:
                     done = self._refuse_wrapped_calls(calls, g)
                     if done:
