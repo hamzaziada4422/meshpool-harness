@@ -7,7 +7,7 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 |---|---|---|---|
 | G8 more file types | fix being finished, then review | | |
 | G11 connectors | merged | 3ad3aa35, and the commit after it | See below |
-| G1 pictures in chat | fix being finished, then review | | |
+| G1 pictures in chat | merged here; G1B (weak models, and the small points of the last review) runs before the lead gets it | 1538f5f7 | By choice, a logo or icon asked for in a Code chat on Codex or Pi stays there |
 | G2 speech | being built | | |
 | G12 search by meaning | being built | | |
 | G4 charts and widgets in a reply | waiting | | |
@@ -25,3 +25,8 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 ## G12, to check before it goes to the lead
 
 - Seen while making the parity table: when nothing matches, search lists the newest chats; and a chat whose title is exactly what was typed came second, so Enter opened the wrong one. Exact title first, and "nothing found" when nothing matches.
+
+## Found on the way, for others
+
+- The empty chat list says "Your chats show up here. Start one with New." in English in the Arabic interface (`ui/shell.js`, near line 363), and so does "Jump to latest". Lead: UXARABIC.
+- `testkit/swarm_env.sh` also blocks `git push`: push from a shell that has not sourced it.
