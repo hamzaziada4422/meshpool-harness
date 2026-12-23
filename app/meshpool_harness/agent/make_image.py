@@ -742,8 +742,6 @@ def run(agent, job: dict) -> str:
         if not why and time.time() > t_end:
             why = "The image service is very slow now, so the rest were left out. Try again later."
     c["prompts"].add(job["same"])
-    c["last"] = {"prompt": job["prompt"], **{k: job[k] for k in ("size", "background", "name") if job[k]},
-                 **({"image": job["src"]["path"]} if job["src"] else {})}
     if why:
         c["why"] = (job["key"], {})
     if not made:

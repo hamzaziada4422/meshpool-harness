@@ -297,28 +297,28 @@ def _want(agent, g: dict, c: dict) -> dict:
 def _says_so(agent, want: dict, final: str) -> bool:
     """The reply says that the picture is there. A message that plainly asks for one is taken at any claim; one that may have
     asked for something else ("make this shorter") only when the reply speaks of nothing but the picture."""
-    from meshpool_harness.agent.core import _announces_action
     if want["plain"]:
-        return PA.says_there(final) and (PA.only_claims(final) or bool(PA._PIC_DONE.search(final))) or _announces_action(final)     # or "I will now make it"
+        return PA.says_there(final) and (want["sure"] or PA.only_claims(final) or bool(PA._PIC_DONE.search(final))) or PA.promises(final)     # or "I will now make it"
     words = own(agent)
     bare = bool(re.search(MI._NOUN, words, re.I) or MI._SUBJECT.search(words) or PA._AR_NOUN.search(words)) if want["kind"] == "new" else PA.about_it(words)
-    return PA.says_picture(final, bare, words) or bare and _announces_action(final) and bool(re.search(rf"(?i)\b{PA._PIC_WORD}|صور[ةه]", final))
+    return PA.says_picture(final, bare, words) or bare and PA.promises(final) and bool(re.search(rf"(?i)\b{PA._PIC_WORD}|صور[ةه]", final))
 
 
 def _due(agent, g: dict, c: dict, final: str) -> str:
-    """What this message still needs from make_image, when its last reply is `final`: "new", "rest", "change" or ""."""
+    """What this message still needs from make_image, when its last reply is `final`: "new", "rest", "change" or "".
+    A reply that asks something first, or gives an answer and says of no picture that it is there, is left as it is."""
     from meshpool_harness.agent.core import READ_ONLY, _recent_files
-    if agent.plan or getattr(agent, "_is_grader", False) or getattr(agent, "_delegate_depth", 0) or c.get("no") or c.get("why") \
+    if agent.plan or getattr(agent, "mode", "") == "plan" or getattr(agent, "_is_grader", False) or getattr(agent, "_delegate_depth", 0) or c.get("no") or c.get("why") \
             or getattr(agent, "goal_active", False) or getattr(agent, "reports_to_agent", False) or not agent._turn_ask_is_own(g):
         return ""
     want = _want(agent, g, c)
     there = _says_so(agent, want, final)
-    if PA.fails(final) or "```" in final or "<svg" in final or final.rstrip(" *_)\"'\n").endswith(("?", "؟")) and not there:
+    if PA.fails(final) or "```" in final or "<svg" in final or PA.waits(final):
         return ""
     if c["made"]:
         return "rest" if c["asked"] and c["made"] < min(c["asked"], MI.MOST) else ""
     there = there or not final.strip() and (want["sure"] or PA.about_it(own(agent)))
-    if want["kind"] == "new" and (there or want["sure"] and len(final) <= 600):      # drawn with code instead: an answer too
+    if want["kind"] == "new" and there:      # drawn with code instead: an answer too
         return "" if _recent_files(agent.root, g.get("t0", 0), _PICTURE_LIKE) else "new"
     if want["kind"] == "change" and there and agent._turn_tools(g) <= set(READ_ONLY):
         return "change"
@@ -327,14 +327,12 @@ def _due(agent, g: dict, c: dict, final: str) -> str:
 
 def _own_call(agent, g: dict, c: dict, due: str, final: str) -> dict:
     """The call as the user's own words make it, or {}. It costs money, so only for words that plainly ask for it and a
-    reply that says it is done (or says nothing)."""
-    from meshpool_harness.agent.core import _announces_action
-    if due == "rest":                                      # more of the same; which others were meant is not guessed
-        return {**c["last"], "n": min(c["asked"], MI.MOST) - c["made"]} if len(c["prompts"]) == 1 else {}
-    if not due or final.strip() and not PA.says_there(final) and not _announces_action(final):
-        return {}
+    reply that says nothing else than that it is done, or is about to be (or says nothing). Never for the rest of several: the one that
+    is there may hold them all, so only the model is asked."""
     want = _want(agent, g, c)
-    if not want["sure"] or not PA.only_claims(final) and not _announces_action(final):      # an answer in it: maybe it was no picture
+    if due not in ("new", "change") or not want["sure"] or final.strip() and not PA.promises(final) and not (PA.says_there(final) and PA.only_claims(final)):
+        return {}
+    if due == "new" and not c["asked"] and PF.some(want["prompt"]) and not PF.all_in_one(want["prompt"]):      # several, but how many files?
         return {}
     out = {"prompt": want["prompt"]}
     if want["image"]:
@@ -351,7 +349,8 @@ _NUDGE = {
               "path in `image`. If they asked for something else, do that, or answer without saying that it is done.",
     "say": "[meshpool] No picture was made or changed in this turn, and your reply reads as if one was. Answer what the user asked, and do "
            "not say that a picture is there unless make_image made it.",
-    "rest": "[meshpool] The user asked for {asked} pictures and {made} made. Call make_image now for the other {left}.",
+    "rest": "[meshpool] The user asked for {asked} pictures and {made} made. If the picture that is there already shows them all, "
+            "say that it is one picture with all of them, and make no more. If not, call make_image now for the other {left}.",
     "why": "[meshpool] No picture was made: the make_image call failed (see its error above). Put the call right if you can, or "
            "tell the user plainly what went wrong. Do not say that a picture is there.",
     "count": "[meshpool] Your reply says there are {asked} pictures, and {made} made. If the user asked for more, call make_image now for "
@@ -374,8 +373,12 @@ def _gate(agent, g: dict, final: str, tools_off: bool) -> tuple[str, str]:
     c = MI._count(agent)
     offered = MI.NAME in agent._tool_names()
     together = PF.all_in_one(" ".join([*(p[0] for p in c["prompts"]), final]))       # "a sheet of 10 stickers": one picture is all of them
+    if not together and (c["asked"] or 1) > 1 and not PA.said_count(final) and not re.search(rf"(?i)\b{PF.MANY}", final):
+        together = any(PF.holds_them(p[0]) for p in c["prompts"]) or PF.named_whole(own(agent), final)
     if together and c["made"] and (c["asked"] or 1) > 1:
         c.update(asked=None, several=True)
+    if PA.waits(final) and not c["made"] and not c.get("why") and _want(agent, g, c)["kind"] and not agent._turn_tools(g):
+        return "end", final                                # a question to the person ends the turn, also with "I'll draw it once I know"
     due = _due(agent, g, c, final) if offered else ""
     wrong = bool(c.get("why")) and not c["made"] and PA.says_there(final)
     if (due or wrong) and not c.get("nudged") and not tools_off and not getattr(agent, "_pace_wrapped", False):
@@ -398,10 +401,15 @@ def _gate(agent, g: dict, final: str, tools_off: bool) -> tuple[str, str]:
                     agent.emit({"type": "review_round", "malformed": True})
                 return "again", final
             return _end(agent, final, say(agent, "pic.part", numn=c["made"], numm=n))
+        if PA.waits(final):
+            return "", final
         short = bool(c["asked"]) and c["made"] < c["asked"] and not PA.fails(final) and not re.search(rf"\b{c['made']}\b", final)
         from meshpool_harness.agent.core import _announces_action
         if short:
-            return _end(agent, final, say(agent, "pic.part", numn=c["made"], numm=c["asked"]))
+            one = re.match(r"(?i)\W*(?:here(?:['’]s| is)|this is|هذه|هذا)\b", final) and not PA.said_count(final)      # "Here is the comic." is true
+            return _end(agent, final, say(agent, "pic.part", numn=c["made"], numm=c["asked"]), keep=bool(one))
+        if c.get("no") and c["made"] == 1 and re.search(r"(?i)\b(?:here|these|there) are\b|\bboth\b", final):      # no to the others
+            return _end(agent, final, _shown(agent, c))
         if n and n != c["made"] or _announces_action(final):      # "I will now make it", when it is there
             return _end(agent, final, _shown(agent, c))
         return "", final

@@ -4,6 +4,8 @@
   intent(text, ...)    (kind, sure). kind: "new", "change" or "" for a message that wants neither. sure: the words alone
                        are plain enough for the app to make, and pay for, the picture when the model does not.
   says_there(reply)    the reply says that the picture is made or changed.
+  promises(reply)      the reply says that it is about to be, and nothing else.
+  waits(reply)         the reply asks the person for something first.
 
 What the app does by itself (pay, hold back, say that some are missing) rests on agent/picture_forms.py alone: the whole
 message has to be one plain sentence. The wider lists here only say what a message may be about; at most a reply that speaks
@@ -178,7 +180,7 @@ _CLAIMS = re.compile(
 _HERE = re.compile(
     r"(?i)\b(?:here(?:['’]s| is| are| you go| you are| it is| they are)|there you (?:go|are))\b(?!\s+(?:what|how|why|some ideas|a few|an? idea|(?:the|an?|my|your|its)\s+"
     r"(?:\w+\s+)?(?:description|translation|summary|prompt|price|cost|plan|list|text|answer|explanation|steps?|caption|table)))"
-    r"|تفضل|إليك|اليك|هذه|هاهي|ها هي")
+    r"|(?<!\w)و?(?:تفضلي?|تفضلوا|إليكم?|اليكم?|هذه|هاهي|ها هي)(?!\w)")
 _FAILED = re.compile(
     r"(?i)\b(?:sorry|won['’]t|can['’]t|couldn['’]t|not able|(?:was|were|is|are|has|have|did|do|does) not|(?:was|were|did|do|does)n['’]t|"
     r"no picture|no image|declined|nothing was)\b|لا (?:أستطيع|استطيع|يمكن|أقدر|توجد|يوجد)|لم |تعذر|تعذّر|فشل|للأسف|عذر|آسف|غير متاح")
@@ -190,19 +192,74 @@ def fails(final: str) -> bool:
     return bool(_FAILED.search(final) or _SAYS_FAILED.search(final))
 
 
+def _sentences(text: str) -> list[str]:
+    return [p for p in re.split(r"(?<=[.!?؟])\s+|\n+", text.strip()) if p.strip(" *_#-")]
+
+
+# "Tell me the name too", "I need the date first", "أخبرني": the person has to say something before it goes on
+_ASKS = re.compile(
+    r"(?i)[?؟][\W_]*$|\b(?:tell|send|give|show) (?:me|us)\b|\blet (?:me|us) know\b"
+    r"|^\W*(?:(?:sure|ok|okay|great|of course|also|and|first|then|but|so)[,.!]?\s+)*(?:please|kindly|choose|pick|describe|share|provide|reply|answer|confirm|upload|attach)\b"
+    r"|\b(?:I|we)(?:['’]ll| will|['’]d| would)?\s+(?:(?:still|just|first|also|only)\s+)*(?:need|like to know|have to know|require)\b|\bbefore I\b"
+    r"|(?:^|\s)و?(?:[أا]خبرني|[أا]خبريني|قل لي|قولي لي|[أا]رسل|ابعت|حدد|اختر|[أا]حتاج|نحتاج|[أا]ريد أن أعرف)(?=[\s:،.]|$)")
+# "I'll draw it once I know": what comes after such words is not there yet
+_LATER = re.compile(r"(?i)\b(?:I|we)(?:['’]ll| will| can|['’]m going to| am going to|['’]re going to)\b|\b(?:once|as soon as|until)\b|^\W*(?:when|after)\b|(?:^|\s)و?(?:س[أن]\w+|سوف)")
+
+
+# "Here are three styles. Which one do you like?": something to choose from
+_CHOICE = re.compile(r"(?i)\bhere(?:['’]s| is| are)\s+(?:[\w'-]+\s+){0,4}?(?:ideas?|options?|styles?|questions?|directions?|concepts?|suggestions?|choices?|examples?|colou?rs|details)\b")
+_AR_QUESTION = re.compile(r"[\u0621-\u064a].*؟[\W_]*$", re.S)      # there "تفضل" is "do you prefer", unless it comes first
+
+
+def _stated(final: str) -> str:
+    """What the reply says is so: without its questions, and without what it says it will do."""
+    out, parts = [], _sentences(final)
+    asks = any(_ASKS.search(p) for p in parts)
+    for p in parts:
+        here = _PIC_DONE.search(p) or _HERE.search(p)
+        if here and not (asks and _CHOICE.search(p)) and not (_AR_QUESTION.search(p) and p[:here.start()].strip()):      # "Here is your fox, do you like it?"
+            out.append(p)
+        elif _CHOICE.search(p) and asks:
+            continue
+        elif not _ASKS.search(p):
+            m = _LATER.search(p)
+            out.append(re.sub(r"(?i)\bas (?:you )?(?:asked|requested)\b", "", p[:m.start()]) if m else p)
+    return "\n".join(out)
+
+
 def says_there(final: str) -> bool:
     """The reply says that the picture is made or changed. "Here is the translation: good morning" gives what it speaks
     of in the reply itself, so nothing is missing."""
     from meshpool_harness.agent.core import claims_done
     if fails(final):
         return False
-    if claims_done(final) or _CLAIMS.search(final):
+    stated = _stated(final)
+    if claims_done(stated) or _CLAIMS.search(stated):
         return True
-    m = _HERE.search(final)
+    m = _HERE.search(final) if _HERE.search(stated) else None
     if not m:
         return False
     given = re.search(r"[:：]\s*(?=\S)(?!//)(.+)", final[m.end():], re.S)
     return not (given and _SHOWN.sub("", given.group(1)))
+
+
+def waits(final: str) -> bool:
+    """The reply asks the person for something ("What is the name? I'll draw it once I know.") and says of no picture that
+    it is there. The next word is theirs: nothing is made, paid for or added under it."""
+    return any(_ASKS.search(p) for p in _sentences(final)) and not says_there(final)
+
+
+_WILL_MAKE = re.compile(
+    r"(?i)\b(?:I(?:['’]ll| will|['’]m| am)|let me|now)\s+(?:(?:now|just|going to|go ahead and|start|be)\s+)*(?:mak|creat|draw|generat|design|paint|sketch|edit|chang|remov|add|turn)(?:e|ing)?\b"
+    r"|(?:^|\s)و?(?:سوف\s+|س)[أن](?:رسم|نشئ|صمم|عمل|صنع|جعل|غير|عدل|زيل|ضيف|قوم|بدأ)")
+_NOT_YET = re.compile(r"(?i)\b(?:once|when|after|if|as soon as|until|unless|first|next|then|later|need|tomorrow)\b|(?:^|\s)(?:بعد|بعدها|عندما|حين|إذا|اذا|لو|أولا|أولًا|أولاً|ثم|متى|لاحقا)(?=\s|[.،]|$)")
+
+
+def promises(final: str) -> bool:
+    """"I will now make the picture." and nothing else: a model that stopped halfway."""
+    parts = _sentences(final)
+    will = [p for p in parts if _WILL_MAKE.search(p) and not _NOT_YET.search(p) and not _ASKS.search(p)]
+    return bool(will) and all(p in will or _BARE.fullmatch(p) for p in parts)
 
 
 # "Done!", "Here you go.", "تم.": nothing but the claim
@@ -237,7 +294,7 @@ def _echoes(sentence: str, words: str) -> bool:
 def only_claims(final: str) -> bool:
     """Every sentence says that the picture is there, or tells of it. "Done! Your number is 7." has an answer in it as well."""
     said = re.sub(r"!?\[([^\]]*)\]\(([^)\s]*)\)", r" \2 ", final)
-    parts = [p.strip() for p in re.split(r"(?<=[.!?؟])\s+|\n+", said.strip()) if p.strip(" *_#-")]
+    parts = [p.strip() for p in _sentences(said)]
     return all(_BARE.fullmatch(p) or says_there(p) or _TELLS_OF_IT.fullmatch(p) for p in parts)
 
 
@@ -251,7 +308,7 @@ def says_picture(final: str, bare: bool = True, words: str = "") -> bool:
     given = re.search(r"[:：]\s+(\S.*)", said, re.S)
     if given and _SHOWN.sub("", given.group(1)):
         return False
-    parts = [p for p in re.split(r"(?<=[.!?؟])\s+|\n+", said.strip()) if p.strip(" *_#-")]
+    parts = _sentences(said)
     pic = [p for p in parts if _PIC_DONE.search(p) or _FILE.search(p) and says_there(p)]
     rest = [p for p in parts if p not in pic and not _BARE.fullmatch(p) and not (bare and words and _echoes(p, words))]
     return bool(pic or bare and parts and len(rest) < len(parts)) and all(pic and _TELLS_OF_IT.fullmatch(p.strip()) for p in rest)

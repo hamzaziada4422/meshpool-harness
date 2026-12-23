@@ -55,10 +55,10 @@ _SOME_AR = re.compile(rf"(?:(?:[إا]?رسم|[أإا]?نشئ|صمم|[إا]?عم�
                       rf"(?:{NUM}\s+{AR_PIC}|(?P<couple>صورتين|صورتان|نسختين|نسختان|شعارين|رسمتين|ملصقين))(?P<rest>|\s.*)")
 _A_NUMBER = re.compile(rf"(?i)(?<!\w){NUM}(?!\w)|\d")
 # One picture of three cats: a number right after "of" is what the picture shows.
-_SHOWS = re.compile(rf"(?i)\b{ONE_PIC}\s+(?:of|with|showing)\s+(?:\d+|{'|'.join(w for w in NUMBERS if w.isascii())})\s+(?!{MANY_KINDS}\b)[a-z-]+")
+_SHOWS = re.compile(rf"(?i)\b{ONE_PIC}\s+(?:of|with|showing)\s+(?:\d+|{'|'.join(w for w in NUMBERS if w.isascii())})\s+(?:[a-z-]+\s+)?(?:{MI._SUBJECT.pattern[4:].split('|(?:^|')[0]}|{ONE_PIC}s)")
 # Several things in one picture, or one ask for several pictures: the message does not say how many files are wanted.
 _ALL_IN_ONE = re.compile(r"(?i)\b(?:(?:sticker |contact |single )?sheets?|grids?|collages?|montages?|strips?|(?:one|a single|the same|(?:in|on|onto|into|for) an?) (?:\w+ )?"
-                         rf"(?:page|file|canvas|card|slide|background|{ONE_PIC})|together|side by side|next to each other|in a row|a4|storyboards?)\b"
+                         rf"(?:page|file|canvas|card|slide|background|{ONE_PIC})|triptychs?|diptychs?|comics?(?! (?:book )?(?:style|look))|tiled?|tiles|mosaics?|layouts?|panels?|together|side by side|next to each other|in a row|a4|storyboards?)\b"
                          r"|(?:^|\s)(?:كولاج|شبكة|ورقة|صفحة|معا|معًا|(?:في|على) (?:صورة|ملصق)|جنبا)(?=[\s.،]|$)")
 _JOINS = re.compile(r"(?i)[/&+,;]|\b(?:and|or|plus|vs|versus|each|every|both|per|all|then|also|too|as well|along|addition|twice|dozen|double|several|few|some|multiple|many|different|series|set|collection|pair|couple|"
                     rf"pack|batch|{MANY[:-2]})\b|\sو\S|(?:^|\s)(?:كل|ثم|أو|او|عدة|بعض|مختلفة|مجموعة|أيضا|أيضًا|صور|نسخ|شعارات|رسومات|ملصقات|أيقونات)(?=\s|$)")
@@ -68,6 +68,36 @@ _HARMLESS = re.compile(rf"(?i)\bblack and white\b|\bwith an?\s+(?:\w+\s+)?{_WEAR
 
 def all_in_one(text: str) -> bool:
     return bool(_ALL_IN_ONE.search(text or ""))
+
+
+# What follows "a picture": "of a small red fox in the snow", "for my cafe". Things and places only. A word that opens a
+# new thought ("from various angles", "through the seasons", "as a triptych", "step by step") may ask for several pictures, or for
+# several in one, so a sentence with one is not counted at all. An own form and not a list of such words: they never end.
+_CLOSED = (r"(?!(?:as|to|into|like|through|throughout|across|along|from|by|that|which|who|so|than|while|when|where|before|after|during|until|per|via|of|for|with|without|about|in|on|at|"
+           r"under|near|behind|over|beside|next|range|variety|sequence|progression|evolution|transformation|timeline|step)\b)")
+_ACTS = r"(?:called|named|wearing|holding|riding|playing|sitting|sleeping|eating|drinking|reading|flying|running|standing|swimming|jumping|dancing|looking|smiling)"
+_NP = rf"(?:(?:an?|the|my|our|your|his|her|their|its|this|that|these|two|three|four)\s+)?(?:{_CLOSED}[^\W\d_][\w'’.-]*\s+){{0,3}}?{_CLOSED}[^\W\d_][\w'’.-]*"
+_PLACE = (rf"(?:(?:of|with|without|showing|about|in|on|at|under|near|behind|over|next to|beside|by(?=\s+(?:the|an?|my)\b)|for|{_ACTS}(?:\s+(?:in|on|at|with))?)\s+{_NP}|{_ACTS})")
+_REST = re.compile(rf"(?i)(?:\s+(?:and\s+)?{_PLACE}(?:\s+and\s+(?=(?:an?|the|my|his|her)\s){_NP})?){{0,4}}")
+_JUST_ONE = re.compile(rf"(?i)(?:{_MAKE}(?:an?|one|another|my|our|the)\s+(?:{_CLOSED}[\w'-]+\s+){{0,5}}?{ONE_PIC}(?P<of>.*)"
+                       rf"|(?:draw|paint|sketch|illustrate)\s+(?:(?:me|us)\s+)?(?P<it>(?:an?|my|our|the|some)\s.*))")
+_JUST_ONE_AR = re.compile(rf"(?:[إا]?رسم|ترسم|[أإا]?نشئ|تنشئ|صمم|تصمم|[إا]?عمل|تعمل|ولد|سوي?|أريد|اريد|عايز|أعطني|بدي)\s+(?:(?:لي|لنا)\s+)?"
+                          rf"(?:صور[ةه](?:\s+\S+)?|(?:شعار|لوجو|لوغو|ملصق|بوستر|أيقونة)(?:\s+\S+){{0,2}}|(?:صور[ةه]\s+)?ل?{MI._SUBJECT.pattern[4:].split(r'|(?:^|\s)ل?')[1]}(?:\s+\S*[^\s])?)")
+_AR_OPEN = re.compile(r"(?:^|\s)(?:من|عبر|خلال|حسب|ب?خطو\S*|[وبلك]?ال?(?:فصول|زوايا|مراحل)|[لب]?مراحل|[لب]?فصول|[لب]?زوايا|ك\S+[ةه])(?=\s|$)")
+
+
+_AR_LETTER = re.compile(r"[\u0621-\u064a]")
+
+
+def _one_thing(said: str) -> bool:
+    """"a picture of a fox in the snow": one, and nothing in it that could be a row of them ("angles", "seasons")."""
+    if _AR_LETTER.search(said):
+        return bool(_JUST_ONE_AR.fullmatch(said)) and not _AR_OPEN.search(said)
+    m = _JUST_ONE.fullmatch(said)
+    if not m:
+        return False
+    rest = m["of"] if m["of"] is not None else " of " + m["it"]
+    return bool(_REST.fullmatch(rest)) and not re.search(rf"(?i)\b(?!(?:{_WEAR}|{_ACTS})\b)(?:\w{{2,}}(?<![suia'’])s|\w{{3,}}ing)\b", rest)
 
 
 def number_in(m) -> int:
@@ -88,14 +118,32 @@ def count(text: str) -> int | None:
         listed = rest.lstrip().startswith(":")             # "3 pictures: a fox, a cat and a dog"
         more = re.sub(r"(?i),|\band (?=(?:an?|the|his|her|my|our)\s)", " ", rest) if listed or m.re is _SOME else rest
         kinds = m.re is _SOME and re.fullmatch(MANY_KINDS, m["head"], re.I)     # "five versions of a fox logo"
-        if _A_NUMBER.search(rest) or all_in_one(rest) or _JOINS.search(more) or not kinds and re.search(rf"(?i)\b{ONE_PIC}s?\b|{AR_PIC}", rest):
+        plain = listed or (len(rest.split()) <= 2 if m.re is _SOME_AR else _REST.fullmatch(rest.rstrip()))
+        if not plain or _A_NUMBER.search(rest) or all_in_one(rest) or _JOINS.search(more) or not kinds and re.search(rf"(?i)\b{ONE_PIC}s?\b|{AR_PIC}", rest):
             return None
         return number_in(m) or None
     if not MI.asks(said):
         return None
-    one = _SHOWS.sub("of ", _HARMLESS.sub(" ", said))
+    one = " ".join(_SHOWS.sub("picture of it", _HARMLESS.sub(" ", said)).split())
     things = re.findall(rf"(?i)(?<!this )(?<!that )(?<!the )\b{ONE_PIC}\b", one)      # "a logo with a matching icon"
-    return None if _A_NUMBER.search(one) or _JOINS.search(one) or len(things) > 1 else 1
+    return None if _A_NUMBER.search(one) or _JOINS.search(one) or len(things) > 1 or not _one_thing(said if _AR_LETTER.search(said) else one) else 1
+
+
+def some(text: str) -> bool:
+    """The message asks for a number of pictures, also when it is not clear how many files that makes."""
+    said = core(text)
+    return bool(_SOME.fullmatch(said) or _SOME_AR.fullmatch(said))
+
+
+def named_whole(ask: str, final: str) -> bool:
+    """"Here is the frieze." after "4 pictures of a fox for a frieze": the one thing that the pictures were to be in is there."""
+    m = re.match(r"(?i)\W*(?:here(?:['’]s| is)|this is)\s+(?:the|your|an?)\s+(?:[\w'-]+\s+)?([\w-]+)\W*(?:\s(?:of|with|for)\s.*)?$", final.strip().split("\n")[0].split(". ")[0])
+    return bool(m) and bool(re.search(rf"(?i)\b(?:for|in|on|as|into|to form|like) (?:an?|one|the) (?:[\w-]+ ){{0,2}}?{re.escape(m[1])}\b", ask))
+
+
+def holds_them(prompt: str) -> bool:
+    """The picture asked of the image model has several in it: "a comic with 4 cartoons"."""
+    return all_in_one(prompt) or bool(re.search(rf"(?i)\b{MANY}", prompt) or _A_NUMBER.search(prompt))
 
 
 # ------------------------------------------------------------------------------------------------ a new picture

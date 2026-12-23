@@ -131,7 +131,8 @@ def test_a_second_picture_nobody_asked_for_is_a_question(weak, answer, made):
 
 
 def test_three_asked_for_and_one_made_becomes_three(weak):
-    t = weak("Make 3 pictures of a fox", [_call({"prompt": "a fox"})], "Here are your three pictures.")
+    """The model is asked for the others; the app does not buy them by itself (test_make_image_asks.py)."""
+    t = weak("Make 3 pictures of a fox", [_call({"prompt": "a fox"})], "Here are your three pictures.", [_call({"prompt": "a fox", "n": 2})], "Here are your three pictures.")
     assert (len(t.pictures), _paid(t)) == (3, 3)
 
 
