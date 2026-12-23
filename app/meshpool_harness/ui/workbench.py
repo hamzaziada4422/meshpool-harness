@@ -142,7 +142,7 @@ def check_root(root: str) -> Path:
         raise ValueError("Choose a folder first.")
     p = Path(root).expanduser().resolve()
     from meshpool_harness import project_store as PS
-    if PS.is_scratch(str(p)):                      # a chat's own private folder
+    if PS.is_scratch(str(p)) or PS.of_knowledge(str(p)):       # a chat's own private folder, a project's own files
         return p
     if not any(p == r.resolve() for r in known_roots()):
         raise ValueError("That folder is not one of your projects.")

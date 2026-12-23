@@ -1,0 +1,392 @@
+"""The passages the search reads, kept in one small database on this computer (<data folder>/cache/search.sqlite).
+
+What is in it: every chat (what the person wrote and the replies), the files chats made, and the files added to
+projects. What is not: incognito chats, deleted chats, sub-agents' own sessions, and the names or text of files an
+incognito chat made. A chat or file that changed is read again; one that is gone leaves the database at once
+(`forget_chat`, `forget_files`, called where it is deleted) and its bytes are overwritten.
+
+Reading happens in small steps: `refresh` takes at most `seconds` and does the newest first; the rest goes on in one
+slow background thread (`later`). Nothing here calls a model or the network."""
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import re
+import sqlite3
+import threading
+import time
+from pathlib import Path
+
+from meshpool_harness.finder import language as L
+
+VERSION = 1                                # a change in what is stored or how words are read: the database starts again
+PASSAGE = 260                              # characters of one passage, about
+MOST = 400                                 # passages of one chat or file; a longer one gets longer passages
+TEXT_MAX = 200_000                         # characters read of one file
+BIG_FILE = 400_000                         # bytes: a larger file, and every PDF over it, is read in the background only
+FILE_MAX = 40 * 1024 * 1024
+PLAIN = {".md", ".markdown", ".txt", ".csv", ".tsv", ".json", ".svg"}
+PICTURES = {".png", ".jpg", ".jpeg", ".gif", ".svg"}
+_LOCK = threading.RLock()                  # one writer in this process; sqlite's own lock keeps other processes out
+_BUSY = threading.Event()                  # the background thread is at work
+_GO = threading.Event()                    # its wait at the start is over
+
+
+def swallowed(exc, where):
+    from meshpool_harness.core.swallowed import swallowed as _note
+    _note(exc, where)
+
+
+def file() -> Path:
+    from meshpool_harness import config as C
+    return C.home() / "cache" / "search.sqlite"
+
+
+def _open() -> sqlite3.Connection:
+    p = file()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    if not p.exists():
+        with contextlib.suppress(OSError):
+            os.close(os.open(p, os.O_CREAT | os.O_RDWR, 0o600))         # private from its first byte
+    db = sqlite3.connect(str(p), timeout=10, isolation_level=None)
+    try:
+        db.execute("PRAGMA secure_delete=ON")                           # what is deleted is overwritten
+        db.execute("PRAGMA synchronous=NORMAL")
+        if db.execute("PRAGMA user_version").fetchone()[0] != VERSION:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("PRAGMA user_version").fetchone()[0] != VERSION:
+                for t in ("passages", "terms", "docs"):
+                    db.execute(f"DROP TABLE IF EXISTS {t}")
+                db.execute("CREATE TABLE docs(id INTEGER PRIMARY KEY, key TEXT UNIQUE, stamp TEXT, title TEXT, files TEXT)")
+                db.execute("CREATE VIRTUAL TABLE passages USING fts5(terms, text UNINDEXED, doc UNINDEXED, ord UNINDEXED,"
+                           " role UNINDEXED, tokenize='unicode61 remove_diacritics 0')")
+                db.execute("CREATE VIRTUAL TABLE terms USING fts5vocab(passages, 'row')")
+                with contextlib.suppress(sqlite3.DatabaseError):        # sqlite before 3.42 has no such option
+                    db.execute("INSERT INTO passages(passages, rank) VALUES('secure-delete', 1)")
+                db.execute(f"PRAGMA user_version={VERSION}")
+            db.execute("COMMIT")
+    except BaseException:
+        db.close()
+        raise
+    return db
+
+
+@contextlib.contextmanager
+def database():
+    """The open database. A damaged file is thrown away once and made again: it holds nothing that cannot be read again."""
+    try:
+        db = _open()
+        db.execute("SELECT count(*) FROM docs").fetchone()
+    except sqlite3.OperationalError:                                    # busy, a full disk, no fts5: the caller falls back
+        raise
+    except sqlite3.DatabaseError:
+        for end in ("", "-journal", "-wal", "-shm"):
+            Path(str(file()) + end).unlink(missing_ok=True)
+        db = _open()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+# ---------- cutting text into passages ---------------------------------------------------------------------------------
+def _lines(text: str):
+    """Plain reading lines of Markdown, tables and extracted files: no marks, one table row a line."""
+    from meshpool_harness.ui.agent_api import plain_markdown
+    for ln in str(text or "").splitlines():
+        ln = ln.strip()
+        if not ln or ln.startswith("```") or not re.search(r"\w", ln):
+            continue
+        if ln.startswith("|"):
+            ln = " · ".join(c.strip() for c in ln.strip("|").split("|") if c.strip())
+        ln = plain_markdown(ln)
+        if ln:
+            yield ln
+
+
+def cut(parts: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """[(role, text)] -> [(role, passage)]: whole lines together up to PASSAGE characters, never across two messages."""
+    parts = [(role, list(_lines(text))) for role, text in parts]
+    size = max(PASSAGE, sum(len(ln) + 1 for _, lns in parts for ln in lns) // MOST)
+    out = []
+    for role, lns in parts:
+        cur = ""
+        for ln in lns:
+            while len(ln) > 3 * size:                                   # one endless line
+                k = ln.rfind(" ", size, 2 * size)
+                k = k if k > 0 else 2 * size
+                out.append((role, (cur + "\n" + ln[:k]).strip()))
+                cur, ln = "", ln[k:].strip()
+            if cur and len(cur) + len(ln) > size:
+                out.append((role, cur))
+                cur = ""
+            cur = f"{cur}\n{ln}" if cur else ln
+        if cur:
+            out.append((role, cur))
+    return out[:4 * MOST]
+
+
+def _chat_parts(d: dict) -> list[tuple[str, str]]:
+    """What the person and the assistant said, in order, without the notes meshpool adds to a message."""
+    out = []
+    for m in d.get("messages") or []:
+        if not isinstance(m, dict) or m.get("role") not in ("user", "assistant"):
+            continue
+        c = m.get("content")
+        if isinstance(c, list):
+            c = "\n".join(str(x.get("text") or "") for x in c if isinstance(x, dict))
+        if isinstance(c, str) and c.strip() and c != "(no reply)":
+            out.append((m["role"], c.split("\n\n\u200b")[0]))
+    for e in d.get("events") or []:                                     # chats of other agents keep events, not messages
+        if isinstance(e, dict) and e.get("type") in ("user", "assistant") and isinstance(e.get("text"), str):
+            out.append((e["type"], e["text"].split("\n\n\u200b")[0]))
+    return out
+
+
+def _file_text(p: Path) -> str:
+    """The text of a file, without OCR and without leaving a copy in the reader's own cache."""
+    ext = p.suffix.lower()
+    if ext in PICTURES or p.stat().st_size > FILE_MAX:
+        return ""
+    from meshpool_harness import docread
+    if ext in PLAIN:
+        with open(p, "rb") as f:
+            text = docread.decode_text(f.read(4 * TEXT_MAX), cut=True)
+        return text[:TEXT_MAX].replace(",", ", ") if ext == ".csv" else text[:TEXT_MAX]
+    text = str(docread._extract(p, TEXT_MAX, None, None, "auto", "never") or "")
+    return "" if text.startswith(docread._NOT_CACHED) else text[:TEXT_MAX]     # "Could not read ..." is not its text
+
+
+# ---------- writing ------------------------------------------------------------------------------------------------------
+def _drop(db, doc: int) -> None:
+    db.execute("DELETE FROM passages WHERE rowid >= ? AND rowid < ?", (doc << 20, (doc + 1) << 20))
+    db.execute("DELETE FROM docs WHERE id=?", (doc,))
+
+
+def _put(db, key: str, stamp: str, title: str, parts: list[tuple[str, str]], files: list | None = None) -> None:
+    """Replace one chat or file. Passage rows are numbered inside their document, so dropping one is a range."""
+    ps = [("title", title), *cut(parts)]
+    rows = [(L.index_terms(re.sub(r"[_\-.]+", " ", t) + " " + t if r == "title" else t), t, r) for r, t in ps]    # before the write lock
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        old = db.execute("SELECT id FROM docs WHERE key=?", (key,)).fetchone()
+        if old:
+            _drop(db, old[0])
+        doc = db.execute("INSERT INTO docs(key, stamp, title, files) VALUES(?,?,?,?)",
+                         (key, stamp, title, json.dumps(files or [], ensure_ascii=False))).lastrowid
+        db.executemany("INSERT INTO passages(rowid, terms, text, doc, ord, role) VALUES(?,?,?,?,?,?)",
+                       [((doc << 20) + i, terms, t, doc, i, r) for i, (terms, t, r) in enumerate(rows)])
+        db.execute("COMMIT")
+    except BaseException:
+        db.execute("ROLLBACK")
+        raise
+
+
+def _forget(keys: list[str]) -> None:
+    if not file().exists():
+        return
+    try:
+        with _LOCK, database() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for k in keys:
+                for (doc,) in db.execute("SELECT id FROM docs WHERE key=?", (k,)).fetchall():
+                    _drop(db, doc)
+            db.execute("COMMIT")
+    except (sqlite3.Error, OSError) as e:
+        swallowed(e, "finder.forget")
+
+
+def forget_chat(sid: str) -> None:
+    """A chat was deleted for good: its words leave, and the files only it made (they are found again if they are still
+    someone's)."""
+    if not file().exists():
+        return
+    try:
+        with _LOCK, database() as db:
+            r = db.execute("SELECT files FROM docs WHERE key=?", ("c:" + sid,)).fetchone()
+        _forget(["c:" + sid] + [file_key(root, rel) for root, rel in (json.loads(r[0]) if r else [])])
+    except (sqlite3.Error, OSError, ValueError) as e:
+        swallowed(e, "finder.forget_chat")
+
+
+def forget_files(pid: str, names: list[str]) -> None:
+    """These files were taken out of a project, or the project was deleted."""
+    _forget([f"k:{pid}/{n}" for n in names])
+
+
+def file_key(root: str, rel: str) -> str:
+    return "f:" + os.path.normpath(os.path.join(str(root), str(rel)))
+
+
+# ---------- what there is to read ---------------------------------------------------------------------------------------
+def _chat_stamp(sessions: Path, sid: str, title: str) -> str:
+    from meshpool_harness import session_store as SS
+    turns = 0
+    with contextlib.suppress(OSError):                                  # an Undo changes the files, not the messages
+        turns = os.stat(sessions / sid / "checkpoints" / "turns.json").st_mtime_ns
+    return repr((SS.stamp(sessions / sid), turns, title))
+
+
+def _stat(p: str) -> str:
+    try:
+        st = os.stat(p)
+        return f"{st.st_mtime_ns}:{st.st_size}"
+    except OSError:
+        return ""
+
+
+def _todo(db, rows: list[dict], sessions: Path) -> tuple[list, list]:
+    """(what must be read, newest first; the keys that are gone). Only looks at dates and sizes."""
+    have = {k: (s, f) for k, s, f in db.execute("SELECT key, stamp, files FROM docs")}
+    todo, seen, files = [], set(), {}
+    for r in rows:                                                      # newest first already
+        k, st = "c:" + r["id"], _chat_stamp(sessions, r["id"], r["title"])
+        seen.add(k)
+        old = have.get(k)
+        if not old or old[0] != st:
+            todo.append(("chat", k, st, r))
+        for root, rel in json.loads(old[1]) if old else []:
+            files.setdefault(file_key(root, rel), rel)
+    from meshpool_harness import project_store as PS
+    for p in PS.list_projects():
+        d = PS.root() / p["id"]
+        for name in PS._index(d):
+            fp = str(d / "knowledge" / name)
+            st, k = _stat(fp), f"k:{p['id']}/{name}"
+            if st:
+                seen.add(k)
+                if k not in have or have[k][0] != st:
+                    todo.append(("file", k, st, fp))
+    for k, rel in files.items():
+        st = _stat(k[2:])
+        if st:
+            seen.add(k)
+            if k not in have or have[k][0] != st:
+                todo.append(("file", k, st, k[2:]))
+    return todo, [k for k in have if k not in seen]
+
+
+def _read_one(db, job: tuple, sessions: Path) -> list[tuple]:
+    """Read one chat or file into the database. A chat gives the files it made as further work."""
+    kind, key, st, what = job
+    if kind == "file":
+        try:
+            text = _file_text(Path(what))
+        except Exception as e:  # noqa: BLE001 - a file that cannot be read is still found by its name
+            swallowed(e, "finder.read_file")
+            text = ""
+        _put(db, key, st, Path(what).name, [("file", text)])
+        return []
+    from meshpool_harness import session_store as SS
+    from meshpool_harness.ui import hub
+    d = SS.read(sessions / what["id"])
+    if not isinstance(d, dict):
+        d = {}
+    made = [[what["workdir"], f["path"]] for f in hub._session_files(what)]
+    _put(db, key, st, what["title"], _chat_parts(d), made)
+    return [("file", file_key(*m), s, file_key(*m)[2:]) for m in made if (s := _stat(file_key(*m)[2:]))]
+
+
+def _heavy(job: tuple) -> bool:
+    return job[0] == "file" and int(job[2].rpartition(":")[2] or 0) > BIG_FILE
+
+
+def refresh(rows: list[dict], sessions: Path, seconds: float = 0.8) -> int:
+    """Bring the database up to date, for at most about `seconds`. Returns how many chats and files are still to be
+    read; those go on in the background."""
+    end = time.monotonic() + seconds
+    with _LOCK, database() as db:
+        todo, gone = _todo(db, rows, sessions)
+        if gone:
+            db.execute("BEGIN IMMEDIATE")
+            for k in gone:
+                _drop(db, db.execute("SELECT id FROM docs WHERE key=?", (k,)).fetchone()[0])
+            db.execute("COMMIT")
+        left = _work(db, todo, sessions, end)
+    if left:
+        later(0.5)
+    return len(left)
+
+
+def _work(db, todo: list, sessions: Path, end: float) -> list:
+    done, left, i = set(), [], 0
+    todo = list(todo)
+    while i < len(todo):
+        if time.monotonic() > end:
+            return left + todo[i:]
+        job = todo[i]
+        i += 1
+        if job[1] in done:
+            continue
+        if _heavy(job):
+            left.append(job)
+            continue
+        done.add(job[1])
+        more = [j for j in _read_one(db, job, sessions)
+                if (db.execute("SELECT stamp FROM docs WHERE key=?", (j[1],)).fetchone() or [""])[0] != j[2]]
+        todo[i:i] = more                                                # a chat's files right after it
+    return left
+
+
+# ---------- in the background ----------------------------------------------------------------------------------------------
+def listing() -> list[dict]:
+    """Every chat the search may read, newest first."""
+    from meshpool_harness.ui import agent_api as A
+    return [r for r in A.listing() if not A.read_meta(r["id"]).get("incognito")]
+
+
+def later(wait: float = 0.0) -> None:
+    """Read what is left, one chat or file at a time with a rest after each, so the app stays quick meanwhile. One
+    thread at most; a search does not wait for the one that starts late."""
+    if _BUSY.is_set():
+        if wait < 2:
+            _GO.set()
+        return
+    _BUSY.set()
+    _GO.clear()
+    from meshpool_harness.ui import agent_api as A
+    threading.Thread(target=_loop, args=(wait, A.SESSIONS), daemon=True, name="meshpool-search-index").start()
+
+
+def _loop(wait: float, sessions: Path) -> None:
+    try:
+        _GO.wait(wait)
+        from meshpool_harness import lowpri
+        from meshpool_harness.ui import agent_api as A
+        with lowpri.background():
+            if A.SESSIONS != sessions:                                  # another data folder meanwhile (tests)
+                return
+            with database() as db:
+                todo, _ = _todo(db, listing(), sessions)
+                while todo and A.SESSIONS == sessions:
+                    job = todo.pop(0)
+                    t0 = time.monotonic()
+                    with _LOCK:
+                        if job[0] == "chat" and not (sessions / job[3]["id"]).is_dir():
+                            continue                                    # deleted meanwhile
+                        more = _read_one(db, job, sessions)
+                    todo[:0] = [j for j in more
+                                if (db.execute("SELECT stamp FROM docs WHERE key=?", (j[1],)).fetchone() or [""])[0] != j[2]]
+                    time.sleep(min(1.0, 0.005 + 1.5 * (time.monotonic() - t0)))      # at most 40% of one core
+    except Exception as e:  # noqa: BLE001 - the next search goes on from here
+        swallowed(e, "finder.background")
+    finally:
+        _BUSY.clear()
+
+
+def last_reply(key: str) -> str:
+    """How a chat ended: its last message from the assistant, "" when there is none."""
+    with database() as db:
+        r = db.execute("SELECT id FROM docs WHERE key=?", (key,)).fetchone()
+        if not r:
+            return ""
+        rows = db.execute("SELECT role, text FROM passages WHERE rowid >= ? AND rowid < ? ORDER BY rowid DESC LIMIT 12",
+                          (r[0] << 20, (r[0] + 1) << 20)).fetchall()
+    out = []
+    for role, text in rows:                                             # the last run of passages one reply was cut into
+        if role == "assistant":
+            out.append(text)
+        elif out:
+            break
+    return "\n".join(reversed(out))

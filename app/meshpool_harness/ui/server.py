@@ -2168,6 +2168,8 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         from meshpool_harness import lo_shared as _LS
         threading.Thread(target=lambda: (_LS.reap(), _LS.reap_forever()), daemon=True, name="meshpool-lo-reap").start()
     threading.Thread(target=A.scheduler_loop, daemon=True).start()
+    from meshpool_harness.finder import index as FI
+    FI.later(20)                                    # what changed since the last run, for search, once the window is up
     try:
         from meshpool_harness.agent import mcp as _M
         _M.raise_file_limit()                       # 30 chats = hundreds of pipes; macOS allows 256 by default

@@ -298,3 +298,38 @@ searches:
 # Searches with no answer anywhere: the result must hold no chat and no file (a search that always returns its
 # nearest guess is worse than one that says it found nothing).
 nothing: [guitar lessons, quantum physics homework, football transfer news, سباق الخيل, شهادة ميلاد, اخبار الزلازل]
+
+# 30 more searches, written after the word lists (finder/concepts.txt) were finished and scored once before anything
+# was changed because of them. The author of the lists had read the 50 above, "held" ones too, so this is the more
+# honest number. First score: see testkit/search_bench/README.md. Do not write rules for them either.
+fresh:
+- {q: how much notice must a new hire give, lang: en, kind: meaning, want: [c-probation], passage: [one week's notice], split: fresh}
+- {q: what did the bank offer, lang: en, kind: meaning, want: [c-loan], passage: ["$250,000"], split: fresh}
+- {q: nut allergy, lang: en, kind: meaning, want: [c-lunch], passage: [allergic to peanuts], split: fresh}
+- {q: money owed by Mona Catering, lang: en, kind: meaning, want: [c-inv], passage: ["$3,150"], split: fresh}
+- {q: when is my teeth checkup, lang: en, kind: meaning, want: [c-dentist], passage: [dentist on Monday], split: fresh}
+- {q: jogging schedule, lang: en, kind: meaning, want: [c-run], passage: [three times a week], split: fresh}
+- {q: penalty for filing tax late, lang: en, kind: meaning, want: [c-vat], passage: [fine of 2%], split: fresh}
+- {q: savings from electric cars, lang: en, kind: meaning, want: [c-vans], passage: ["$9,400"], split: fresh}
+- {q: what should I water in summer, lang: en, kind: meaning, want: [c-garden], passage: [Water them, hot balcony], split: fresh}
+- {q: how will we divide the campaign money, lang: en, kind: meaning, want: [c-budget], passage: ["$12,000"], split: fresh}
+- {q: insurance claim for the burst pipe, lang: en, kind: meaning, want: [c-flood], passage: [insurer pays, plumber's bill], split: fresh}
+- {q: strongest developer applicant, lang: en, kind: meaning, want: [c-hire], passage: [clearest code], split: fresh}
+- {q: broken goods from the vendor, lang: en, kind: meaning, want: [c-delta], passage: [boxes were damaged], split: fresh}
+- {q: litter picking by the sea, lang: en, kind: meaning, want: [x-beach], passage: [clean the beach], split: fresh}
+- {q: guest internet access, lang: en, kind: meaning, want: [k-wifi], passage: [guest wifi], split: fresh}
+- {q: who do we buy paint from, lang: en, kind: meaning, want: [k-suppliers], passage: [Jotun], split: fresh}
+- {q: instalments for buying a flat, lang: en, kind: meaning, want: [k-pay], passage: [quarterly parts], split: fresh}
+- {q: angry customer reply, lang: en, kind: across, want: [a-refund], passage: [نعتذر لك, الزبون غاضب, سنرد لك], split: fresh}
+- {q: office rent increase, lang: en, kind: across, want: [a-rent], passage: [الإيجار], split: fresh}
+- {q: work from home rules, lang: en, kind: across, want: [a-home], passage: [من المنزل], split: fresh}
+- {q: مرض السكر والضغط, lang: ar, kind: across, want: [x-notes], passage: [blood pressure], split: fresh}
+- {q: حجز فندق في تركيا, lang: ar, kind: across, want: [c-istanbul], passage: [small hotel], split: fresh}
+- {q: اسماء قطط, lang: ar, kind: across, want: [c-names], passage: [names for a grey cat, Smokey], split: fresh}
+- {q: اللابتوب بطيء, lang: ar, kind: across, want: [c-laptop], passage: [ten minutes to start, Startup tab], split: fresh}
+- {q: عروض محل الحلويات, lang: ar, kind: meaning, want: [a-ramadan], passage: [محل حلويات, أسبوع عرض], split: fresh}
+- {q: كشف عند دكتور العيون امتى, lang: ar, kind: meaning, want: [a-eye], passage: [طبيب العيون], split: fresh}
+- {q: عايز افتح شركة محتاج كام, lang: ar, kind: meaning, want: [a-company], passage: [رأس المال, تأسيس الشركة], split: fresh}
+- {q: القطر بيتحرك الساعة كام, lang: ar, kind: meaning, want: [a-aswan], passage: [القطار ينطلق], split: fresh}
+- {q: كراسي المدرسة, lang: ar, kind: meaning, want: [a-tender], passage: [مقعد وطاولة, مناقصة المدرسة], split: fresh}
+- {q: مواعيد فتح المكتب يوم الجمعة, lang: ar, kind: meaning, want: [k-hours], passage: [ما عدا الجمعة], split: fresh}

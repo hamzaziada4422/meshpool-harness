@@ -1075,11 +1075,41 @@ def set_thread(tid: str, sid: str):
 
 # ---------- past chats ----------------------------------------------------------------------------------------------
 
-def search_chats(query: str, limit: int = 8) -> str:
+def search_chats(query, limit: int = 8, this_chat: str = "") -> str:
+    """The person's earlier chats that answer `query`, by meaning (finder/), for the assistant: the passage that
+    matched and how the chat ended. The chat that asks is left out (its own question would match best), and so is
+    every incognito chat."""
+    if isinstance(query, (list, tuple)):                       # a weak model sends the words as a list
+        query = " ".join(map(str, query))
+    query = " ".join(str(query or "").split())[:400]
+    if not re.search(r"\w", query):
+        raise ValueError("Give a few words to search for, for example {\"query\": \"office rent\"}.")
+    from meshpool_harness.agent import core
+    from meshpool_harness.ui import agent_api as A
+    got = None
+    if A.SESSIONS == core.SESSIONS:
+        from meshpool_harness.finder import index as FI
+        from meshpool_harness.finder import search as FS
+        rows = {r["id"]: r for r in FI.listing()}
+        got = FS.search(query, list(rows.values()), A.SESSIONS, "c", 3.0)
+    if got is None:                                            # the index cannot be used: word for word
+        return _search_words(query, limit, this_chat)
+    out = []
+    for i, h in enumerate([h for h in got["c"] if h["key"] != "c:" + this_chat][:limit], 1):
+        r = rows[h["key"][2:]]
+        when = datetime.fromtimestamp(r["updated"]).strftime("%d %b %Y") if r.get("updated") else ""
+        found = f"{'user' if h['role'] == 'user' else 'assistant'}: {h['snippet']}" if h["snippet"] else "(its title matched)"
+        last = re.sub(r"\s+", " ", FI.last_reply(h["key"])).strip()
+        if last and h["snippet"].strip("…") not in last[:600]:
+            found += "\n   last reply: " + (last if len(last) <= 600 else last[:600].rstrip() + "...")
+        out.append(f"{i}. {h['title']} ({when}, folder {r.get('workdir')})\n   {found}")
+    more = f"\n\n({got['left']} older chats are still being read, so a match may be missing.)" if got["left"] else ""
+    return ("\n\n".join(out) or "No earlier chats matched. Say so, or search once more with other words.") + more
+
+
+def _search_words(query: str, limit: int = 8, this_chat: str = "") -> str:
     from meshpool_harness.agent.core import SESSIONS
-    words = [w for w in re.findall(r"\w{3,}", (query or "").lower())]
-    if not words:
-        raise ValueError("Give a few words to search for.")
+    words = re.findall(r"\w{3,}", query.lower()) or [query.lower()]
     hits = []
     for p in SESSIONS.glob("*/session.json") if SESSIONS.exists() else []:
         if p.parent.name.startswith("sub-"):
@@ -1094,7 +1124,7 @@ def search_chats(query: str, limit: int = 8) -> str:
             meta = json.loads((p.parent / "meta.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass
-        if meta.get("deleted"):
+        if meta.get("deleted") or meta.get("incognito") or p.parent.name == this_chat:
             continue
         texts = []
         for m in d.get("messages") or []:

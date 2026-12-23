@@ -515,6 +515,8 @@ def save(body: dict) -> dict:
     try:
         from meshpool_harness.checkpoints import note_foreign_write
         note_foreign_write(str(root), str(p), "editor")
+        from meshpool_harness import project_store as PS
+        PS.knowledge_edited(str(root), p.name)
     except Exception as _e:
         swallowed(_e, "ui.files_api.save")
     st = p.stat()
