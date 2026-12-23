@@ -274,6 +274,11 @@ _LEFT = re.compile(r"\[(?:insert|name|company|date|client|your|address|amount|ph
 _STOPS = re.compile(r"(?:\b(?:and|or|the|of|to|a|an|with|for|in|that|which|because|from|by|is|are|will)|,)$", re.I)
 
 
+def is_template(request: str) -> bool:
+    """A template or a form keeps its placeholders."""
+    return bool(_TEMPLATE.search(str(request or "").split(SEP)[0]))
+
+
 def _unfinished(req: str, paras: list[str], tables: list[list[list[str]]]) -> list[dict]:
     out = []
     if not _TEMPLATE.search(req):

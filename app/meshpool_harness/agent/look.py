@@ -1755,7 +1755,7 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         if verdict is None and st["rounds"] >= rounds:
             st["measured_after"] = True                    # looked again after the last fix, with no reviewer call
         if st["rounds"] < rounds and not res.get("error") and (
-                verdict is not None or (wanted and st["rounds"] == 0) or found):
+                verdict is not None or (wanted and st["rounds"] == 0) or (found if kind == "web" else _plainly_wrong(res, target, req))):
             if kind == "doc":
                 st["keep"] = _keep(agent, g, st, target, len(found))
             msg = message(kind, target, res, req, _blind(agent), verdict)
@@ -1790,6 +1790,15 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
 OUT_EXT = {".pdf"} | IMG_EXT
 _MAGIC = {".pdf": (b"%PDF",), ".png": (b"\x89PNG",), ".jpg": (b"\xff\xd8",), ".jpeg": (b"\xff\xd8",),
           ".gif": (b"GIF8",), ".webp": (b"RIFF",), ".svg": (b"<", b"\xef\xbb\xbf<")}
+
+
+def _plainly_wrong(res: dict, target: dict, request: str) -> bool:
+    """Measured faults of a file that need no reader to be sure of. A page with no words may be a chart, and "TBD" may be a
+    status in a list: with no reader to judge them they are not sent back. A placeholder in an Office file is
+    asked_for's, at the office check; a PDF has only this one."""
+    from engines.review.asked_for import is_template
+    pdf = str(target.get("file") or "").lower().endswith(".pdf") and not is_template(request)
+    return any(f.get("rule") in HARD or (pdf and f.get("rule") == "placeholder") for f in res.get("findings") or [])
 
 
 def _checks_of(g: dict) -> dict:

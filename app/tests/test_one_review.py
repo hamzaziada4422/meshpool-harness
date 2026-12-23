@@ -313,6 +313,18 @@ def test_a_real_fault_in_a_small_change_still_reaches_the_model(tmp_path, monkey
     assert len(a.main) == 2 and not a.reads and "28 March" in ONE.text_of(a.proj / "letter.docx")
 
 
+@pytest.mark.parametrize("ask, rule, back", [
+    ("Write a letter to parents about the open day", "empty", False),          # a page that is a picture
+    ("Make a task list", "placeholder", False),                                # TBD as a status
+    ("Write a letter to parents about the open day", "layout", True)])
+def test_only_a_plain_fault_is_sent_back_when_nobody_reads_the_file(tmp_path, monkeypatch, ask, rule, back):
+    a = _Agent(tmp_path, monkeypatch, [(FF.docx("The open day is on Thursday."), "Done.")] * 2, _objects("x"))
+    monkeypatch.setattr(L, "render_doc", lambda *x, **k: {"findings": [{"rule": rule, "msg": "page 1", "sel": "", "views": []}],
+                                                          "shots": [], "text": ""})
+    a.agent.send(ask)
+    assert len(a.main) == (2 if back else 1) and not a.reads
+
+
 def test_what_is_sent_back_has_no_codes_and_asks_for_no_word_on_checks(tmp_path, monkeypatch):
     """11 of 12 finished live runs told the person about our checks: the messages had asked for it."""
     import re
