@@ -83,9 +83,9 @@ def test_oss03_prompt_goes_over_stdio_not_argv():
     acp = (APP / "harnesses" / "acp.py").read_text(encoding="utf-8")
     pi = (APP / "harnesses" / "pi_rpc.py").read_text(encoding="utf-8")
     assert '"session/prompt", {"sessionId": self.acp_session, "prompt": prompt}' in acp
-    spawn = re.search(r"subprocess\.Popen\(\[exe, \*\[str\(a\) for a in m\.get\(\"args\", \[\]\)\]\][^)]*\)", acp)
+    spawn = re.search(r"proctree\.popen_owned\(\[exe, \*\[str\(a\) for a in m\.get\(\"args\", \[\]\)\]\][^)]*\)", acp)
     assert spawn and "stdin=subprocess.PIPE" in spawn.group(0) and "prompt" not in spawn.group(0)
-    spawn = re.search(r"subprocess\.Popen\(args,[^)]*\)", pi)
+    spawn = re.search(r"proctree\.popen_owned\(args,[^)]*\)", pi)
     assert spawn and "stdin=subprocess.PIPE" in spawn.group(0) and "prompt" not in spawn.group(0)
     # the message that carries a multi-line prompt is one JSON line: newlines and quotes survive, %* is inert
     p = "line one\nline two %* \"quoted\" & more\r\nline three"
