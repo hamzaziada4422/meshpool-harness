@@ -55,6 +55,7 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
   - A message typed while the app is still starting is kept and sent. On a slow computer it could disappear.
   - A chat or page you open while the app is still starting stays open. Before, a new chat could take its place.
   - On Windows, Stop now ends everything a command started, and so does closing the app. Before, a program could run on by itself.
+  - On Windows, a file you open from meshpool in PowerPoint, Excel or Word stays open when you close meshpool. Before, closing meshpool could close that program too.
   - Many open chats take less memory: they share the tool lists they all use.
   - The preview of a file that has been open for hours no longer fails now and then.
   - Tall windows such as New task fit a small screen, with their buttons in view.

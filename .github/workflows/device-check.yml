@@ -4,7 +4,7 @@ name: device-check
 on:
   push:
     branches: [claude/admiring-wozniak-qnod9a]
-    paths: [.github/workflows/device-check.yml, testkit/device_check.py, testkit/win_diag.py, testkit/win_open.py]
+    paths: [.github/workflows/device-check.yml, testkit/device_check.py]
 permissions:
   contents: read
   actions: read
@@ -31,16 +31,6 @@ jobs:
           (cd old && python -m pytest -q -p no:cacheprovider tests/test_windows_ready.py -k "outside_engine or outlives or git_bash_command" 2>&1 | tail -40) || true
       - name: The new tests on the fixed code
         run: cd app && python -m pytest -q -p no:cacheprovider tests/test_windows_ready.py
-      - name: Programs a file opens in
-        if: always()
-        run: |
-          echo "== as it was"; python testkit/win_open.py old || true
-          echo "== fixed"; python testkit/win_open.py app || true
-      - name: Three chats in the installed app with the fixed code
-        if: always()
-        run: |
-          cp -R app/meshpool_harness app/engines installed/app/
-          installed/runtime/python.exe testkit/win_diag.py installed || true
   windows:
     if: false                    # when the cause is known
     runs-on: windows-2025

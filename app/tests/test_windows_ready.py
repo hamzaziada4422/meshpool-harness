@@ -24,6 +24,7 @@ APP = Path(__file__).resolve().parents[1] / "meshpool_harness"
 # ---------------------------------------------------------------- Job Objects
 class FakeK32:
     """kernel32 as far as winjob uses it: records the calls, hands out handles."""
+    inside = 0
 
     def __init__(self, assign_ok=True, set_ok=True):
         self.calls, self.assign_ok, self.set_ok, self.n = [], assign_ok, set_ok, 100
@@ -45,6 +46,10 @@ class FakeK32:
     def GetCurrentProcess(self):
         return -1
 
+    def IsProcessInJob(self, proc, job, out):
+        out._obj.value = self.inside
+        return 1
+
     def CloseHandle(self, h):
         self.calls.append(("close", h))
         return 1
@@ -55,7 +60,7 @@ def _fresh_job_state(monkeypatch):
     monkeypatch.delenv("MH_NO_JOB", raising=False)
     monkeypatch.delenv("MH_CMD_MEMORY_MB", raising=False)
     saved = dict(winjob._APP)
-    winjob._APP.update(job=None, tried=False, breakaway=False)
+    winjob._APP.update(job=None, tried=False, breakaway=False, nested=False)
     yield
     winjob._APP.update(saved)
 
@@ -152,6 +157,40 @@ def test_a_detached_program_leaves_the_apps_job_so_the_updater_survives_the_app(
     cls.fail_breakaway = False
     cls(["installer.exe"], creationflags=0x8)
     assert FakePopen.seen[-1] == 0x8                            # no app job: nothing added
+
+
+def test_a_program_the_user_opens_a_file_in_leaves_the_apps_job(monkeypatch):
+    k = FakeK32()
+    monkeypatch.setattr(winjob, "_kernel32", lambda: k)
+    assert winjob.adopt_app("nt", k)
+    k.calls.clear()
+    opened = []
+    start = winproc.outliving(lambda p, *a: opened.append((p, [c[3] for c in k.calls])))
+    start("C:\\a\\deck.pptx")
+    free = winjob.KILL_ON_JOB_CLOSE | winjob.BREAKAWAY_OK | winjob.SILENT_BREAKAWAY_OK
+    assert opened == [("C:\\a\\deck.pptx", [free])]
+    assert k.calls[-1][3] == winjob.KILL_ON_JOB_CLOSE           # closed again
+
+    def gone(p):
+        raise OSError("no app for this file")
+    with pytest.raises(OSError):
+        winproc.outliving(gone)("x.pptx")
+    assert k.calls[-1][3] == winjob.KILL_ON_JOB_CLOSE
+
+
+def test_a_helper_of_the_app_opens_files_through_file_explorer(monkeypatch, tmp_path):
+    k = FakeK32()
+    k.inside = 1
+    monkeypatch.setattr(winjob, "_kernel32", lambda: k)
+    assert winjob.adopt_app("nt", k) and winjob.nested()
+    ran, direct = [], []
+    monkeypatch.setattr(winproc.subprocess, "Popen", ran.append)
+    f = tmp_path / "a, b.xlsx"
+    f.write_text("x", encoding="utf-8")
+    start = winproc.outliving(lambda p, *a: direct.append(p))
+    start(str(f))
+    start("https://example.com/?a=1,2")
+    assert ran == [f'explorer.exe "{f}"'] and direct == ["https://example.com/?a=1,2"]
 
 
 # ---------------------------------------------------------------- the company proxy
@@ -573,6 +612,45 @@ app.stdout.readline(); time.sleep(1); app.kill(); app.wait()
 print("early", flag.exists()); time.sleep(12); print("finished", flag.exists())
 ''')
     assert "early False" in out and "finished True" in out, out
+
+
+@WIN_GIT
+@pytest.mark.parametrize("who", ["app", "helper"])
+def test_the_program_a_file_opens_in_outlives_the_app(tmp_path, who):
+    '''A deck opened in PowerPoint from the app: closing the app ended PowerPoint, and with it unsaved work.'''
+    out = _on_windows(tmp_path, "WHO = " + repr(who) + r'''
+import winreg
+ext = ".mp" + MARK
+prog, f = TMP / "viewer.py", TMP / ("a, b" + ext)
+prog.write_text("import sys,time\nfor i in range(60): open(sys.argv[1] + '.beat', 'a').write('x'); time.sleep(0.25)\n")
+f.write_text("x")
+def key(k, v):
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\" + k) as h:
+        winreg.SetValueEx(h, None, 0, winreg.REG_SZ, v)
+key(ext, MARK); key(MARK + "\\shell\\open\\command", '"%s" "%s" "%%1"' % (sys.executable, prog))
+def size():
+    b = Path(str(f) + ".beat")
+    return b.stat().st_size if b.exists() else 0
+HEAD = "import os,subprocess,sys,time; sys.path.insert(0, sys.argv[1]); import meshpool_harness; from meshpool_harness import winjob\n"
+code = HEAD + ("winjob._APP['nested'] = False\n" if WHO == "app" else "") + "os.startfile(sys.argv[2]); time.sleep(60)"
+if WHO == "helper":
+    code = HEAD + "subprocess.Popen([sys.executable, '-c', " + repr(code) + ", *sys.argv[1:]]); time.sleep(60)"
+try:
+    app = subprocess.Popen([sys.executable, "-c", code, sys.argv[1], str(f)])
+    end = time.time() + 30
+    while size() < 3 and time.time() < end:
+        time.sleep(0.1)
+    print("opened", size() > 0)
+    app.kill(); app.wait(); time.sleep(1); a = size(); time.sleep(2)
+    print("goes on", size() > a)
+finally:
+    for k in (ext, MARK + "\\shell\\open\\command", MARK + "\\shell\\open", MARK + "\\shell", MARK):
+        try:
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\" + k)
+        except OSError:
+            pass
+''')
+    assert "opened True" in out and "goes on True" in out, out
 
 
 ESCAPES = r'''

@@ -24,6 +24,7 @@ import threading
 
 KILL_ON_JOB_CLOSE = 0x00002000
 BREAKAWAY_OK = 0x00000800
+SILENT_BREAKAWAY_OK = 0x00001000
 JOB_MEMORY = 0x00000200
 EXTENDED_LIMIT_INFO = 9
 PROCESS_ID_LIST = 3
@@ -32,7 +33,7 @@ CREATE_SUSPENDED = 0x00000004
 
 _LOCK = threading.Lock()
 _DOOR = threading.RLock()
-_APP = {"job": None, "tried": False, "breakaway": False}
+_APP = {"job": None, "tried": False, "breakaway": False, "nested": False}
 _KEEP: list = []                       # per-command job handles stay open until the command's process is gone
 
 
@@ -60,6 +61,8 @@ def _kernel32():
     k.CreateJobObjectW.argtypes, k.CreateJobObjectW.restype = [ctypes.c_void_p, ctypes.c_wchar_p], ctypes.c_void_p
     k.SetInformationJobObject.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
     k.SetInformationJobObject.restype = ctypes.c_int
+    k.IsProcessInJob.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_int)]
+    k.IsProcessInJob.restype = ctypes.c_int
     k.QueryInformationJobObject.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p]
     k.QueryInformationJobObject.restype = ctypes.c_int
     k.AssignProcessToJobObject.argtypes, k.AssignProcessToJobObject.restype = [ctypes.c_void_p, ctypes.c_void_p], ctypes.c_int
@@ -102,6 +105,8 @@ def adopt_app(name: str | None = None, k=None) -> bool:
         try:
             k = k or _kernel32()
             job = _make_job(k, KILL_ON_JOB_CLOSE)
+            inside = ctypes.c_int(0)                    # one of the app's helpers is in the app's job already
+            _APP["nested"] = bool(k.IsProcessInJob(k.GetCurrentProcess(), None, ctypes.byref(inside)) and inside.value)
             if job and k.AssignProcessToJobObject(job, k.GetCurrentProcess()):
                 _APP["job"] = job                       # the handle is never closed: closing it (at exit) kills the tree
                 _APP["breakaway"] = True
@@ -114,16 +119,17 @@ def adopt_app(name: str | None = None, k=None) -> bool:
 
 
 @contextlib.contextmanager
-def door(k=None):
+def door(k=None, every: bool = False):
     """While this is open, a program started with CREATE_BREAKAWAY_FROM_JOB leaves the app's job: the updater's
-    installer must. Gives False when there is no app job to leave (or Windows refused), and then changes nothing."""
+    installer must. every=True: so does any program this process starts, for a start that cannot carry the flag
+    (os.startfile). A program with a job of its own keeps its children in it either way. Gives False when there is no app job to leave (or Windows refused), and then changes nothing."""
     with _DOOR:
         job = _APP["job"] if _APP["breakaway"] else None
         opened = False
         try:
             if job is not None:
                 k = k or _kernel32()
-                opened = _limits(k, job, KILL_ON_JOB_CLOSE | BREAKAWAY_OK)
+                opened = _limits(k, job, KILL_ON_JOB_CLOSE | BREAKAWAY_OK | (SILENT_BREAKAWAY_OK if every else 0))
         except (OSError, AttributeError, ValueError):
             opened = False
         try:
@@ -134,6 +140,11 @@ def door(k=None):
                     _limits(k, job, KILL_ON_JOB_CLOSE)
                 except (OSError, AttributeError, ValueError):
                     pass
+
+
+def nested() -> bool:
+    """This process was in a job before it made its own (a helper of the app is): what it starts cannot leave that."""
+    return bool(_APP["nested"])
 
 
 def members(proc, name: str | None = None, k=None) -> set:
