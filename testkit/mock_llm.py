@@ -650,6 +650,9 @@ def plan(messages, tools):
         return ("text", "Read: " + " || ".join(m["content"][:120].replace("\n", " ") for m in done))
     if "markdown demo" in u:                              # a rich reply streamed slowly: headings, lists, a table, code
         return ("text", MARKDOWN_DEMO)
+    if "chart demo" in u:                                 # a chart as data in the reply (G4)
+        return ("text", 'Here it is:\n\n```chart\n{"type": "column", "title": "Sales by city", "labels": ["Cairo", "Dubai", '
+                        '"Oman"], "values": [120, 95.5, 40]}\n```\n\nThat is the chart.')
     if "arabic demo" in u:                                # a reply in Arabic (read aloud picks an Arabic voice)
         return ("text", "الإيرادات زادت **12%** هذا الربع.")
     if "error demo" in u:                                 # the model fails half way through its reply
