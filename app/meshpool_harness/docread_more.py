@@ -73,6 +73,15 @@ def cannot(p: Path, why: str = "") -> Unread:
     return Unread(f"{p.name} is {what} meshpool cannot read: {way}, and attach that file.")
 
 
+def nothing(p: Path) -> Unread:
+    """The one sentence for a file with no bytes, or with no text in them."""
+    size = p.stat().st_size
+    if not size:
+        return Unread(f"{p.name} is empty (0 bytes): download or copy it again, as the last time may not have finished, or the "
+                      "file may still be only in the cloud.")
+    return Unread(f"{p.name} has no text in it ({size:,} bytes, all of them blank).")
+
+
 # Endings that always mean text: a stray NUL in a log does not make it a program.
 TEXT = {".txt", ".text", ".md", ".markdown", ".csv", ".tsv", ".json", ".jsonl", ".ndjson", ".geojson", ".yaml", ".yml", ".toml",
         ".ini", ".cfg", ".conf", ".xml", ".xsd", ".xsl", ".html", ".htm", ".css", ".log", ".sql", ".srt", ".vtt", ".svg", ".ics",
@@ -115,6 +124,8 @@ def is_document(p: Path) -> bool:
     """A file of the kinds read here, by its name and its first bytes: .key is also a text file or a private key, and
     .db is what many programs call their own files."""
     ext = p.suffix.lower()
+    if ext in IWORK | SQLITE | set(SAY) and p.is_file() and not p.stat().st_size:
+        return True                                              # nothing in it to edit as text: extract says it is empty
     if ext in IWORK:
         from meshpool_harness import iwork_read as IW
         return IW.is_iwork(p)
@@ -404,6 +415,7 @@ def svg_text(raw: bytes) -> str:
     from meshpool_harness.docread import decode_text
     src = decode_text(raw).replace("\0", "")
     words, size = [], ""
+    raw = re.sub(rb"(data:[\w/+.-]+;base64,)[A-Za-z0-9+/=\s]{200,}", rb"\1", raw)    # the parser stops at a picture over 10 MB
     try:
         from lxml import etree
         root = etree.fromstring(raw, etree.XMLParser(resolve_entities=False, no_network=True, recover=True, huge_tree=False))

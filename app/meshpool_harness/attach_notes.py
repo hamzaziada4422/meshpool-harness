@@ -67,6 +67,9 @@ def _text(data: bytes, name: str = "") -> str:
 
 def note(name: str, path: str, data: bytes, shown: bool = False) -> str:
     """The bracketed note for one attached file. shown: an image the model sees in this message."""
+    if not data:
+        return (f"[The user sent a file: '{name}', saved at: {path}. It is empty (0 bytes): its download or copy may not have "
+                "finished, or it is still only in the cloud. Say so, and ask for it to be downloaded or copied again and attached.]")
     k, size = kind(name, data), _size(len(data))
     if k == "image":
         if shown:

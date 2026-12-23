@@ -60,7 +60,7 @@ _CACHE_MAX = 300                         # files kept in the cache folder
 _NOT_CACHED = ("Could not read", "meshpool cannot read", "[meshpool] ", "[Meshpool] ")
 # Bumped whenever a reader changes what it returns: the cache outlives upgrades, and a file read by an older reader
 # kept its old text until the file itself changed (review, 0.0.18: tracked changes, footnotes, RTF, CSV encodings).
-READER_VERSION = 20
+READER_VERSION = 21
 
 
 def _cache_dir() -> Path:
@@ -117,6 +117,8 @@ def extract(path: str | Path, max_chars: int = MAX, sheet: str | None = None, pa
         return _extract(p, max_chars, sheet, pages, lang, ocr)      # says nothing about a change inside, so it is not kept
     if not p.is_file():
         raise FileNotFoundError(f"file not found: {path}")
+    if not p.stat().st_size:
+        return MORE.nothing(p)
     if os.environ.get("MH_DOC_CACHE", "1") == "0":
         return _extract(p, max_chars, sheet, pages, lang, ocr)
     try:
@@ -175,6 +177,11 @@ def _protected(p: Path) -> str | None:
 
 
 def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
+    out = _read(p, max_chars, sheet, pages, lang, ocr)
+    return out if out.strip() else MORE.nothing(p)          # only blank lines, or NUL bytes: said, never an empty answer
+
+
+def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
     ext = p.suffix.lower()
     locked = _protected(p) or MORE.bomb(p)
     if locked:
@@ -888,8 +895,9 @@ _DECLARED = re.compile(rb"""^\s*<\?xml[^>]{0,200}?encoding\s*=\s*["']([\w.:-]+)|
 def encoding_of(raw: bytes, cut: bool = False) -> tuple[str, bytes]:
     """(encoding, byte-order mark) of a text file, whatever program wrote it: a BOM names the encoding (Excel's
     "Unicode text" is UTF-16), else UTF-8, else UTF-16 without a BOM, else the one an XML or HTML file declares, else
-    Windows-1256 when the letters read as Arabic words, else Windows-1252 (Excel on Windows: euro sign, curly quotes,
-    accents)."""
+    Windows-1256 when the letters read as Arabic words, else UTF-8 again when only some bytes are damaged (_utf8_mostly),
+    else Windows-1252 (Excel on Windows: euro sign, curly quotes, accents). That last one is a guess: Russian, Czech or
+    Japanese text in an old encoding ends there too, so nothing may be rewritten on the strength of it."""
     for bom, enc in _BOMS:
         if raw.startswith(bom):
             return enc, bom
@@ -906,7 +914,8 @@ def encoding_of(raw: bytes, cut: bool = False) -> tuple[str, bytes]:
     except UnicodeDecodeError as e:
         if cut and e.start >= len(raw) - 3 and e.reason == "unexpected end of data":
             return "utf-8", b""
-    said = _DECLARED.search(raw[:2048])
+        near = raw[max(0, e.start - 200_000):e.start + 200_000]          # a long log is judged around its first bad byte
+    said = None if _utf8_mostly(near, 10) else _DECLARED.search(raw[:2048])     # a page can say one thing and be another
     if said:
         import codecs
         try:
@@ -916,17 +925,29 @@ def encoding_of(raw: bytes, cut: bool = False) -> tuple[str, bytes]:
                 return name, b""
         except (LookupError, UnicodeError):
             pass
-    return ("cp1256" if _arabic(raw[:40_000]) else "cp1252"), b""
+    return ("cp1256" if _arabic(near) else "utf-8" if _utf8_mostly(near) else "cp1252"), b""
+
+
+def _utf8_mostly(raw: bytes, times: int = 1) -> bool:
+    """UTF-8 text with some bytes that are not (a log cut in the middle of a letter, two programs writing to one file):
+    at least as many real UTF-8 letters as stray bytes (or so many times more). The ranges left out hold no everyday letters, but a capital
+    with an accent before a closing quote in Windows-1252 has the same bytes (the ß and the quote of "Spaß")."""
+    text = raw.decode("utf-8", errors="surrogateescape")
+    stray = len(re.findall("[\udc80-\udcff]", text))
+    letters = len(re.findall("[^\x00-\x7f\u0180-\u02ff\u0700-\u07ff\ud800-\udfff]", text))
+    return 0 < letters >= stray * times
 
 
 def _arabic(raw: bytes) -> bool:
     """Bytes that are Windows-1256: read that way, the letters that are not plain Latin are Arabic and stand next to
-    each other in words (an umlaut or an accent in a Western file stands alone)."""
+    each other in words (an umlaut or an accent in a Western file stands alone). Everyday letters such as lam, mim and
+    waw must be among them: Russian capitals, and Russian in KOI8, read as Arabic letters too, but never as those."""
     text = raw.decode("cp1256", errors="replace")
     odd = [c for c in text if ord(c) > 127 and c.isalpha()]
     arabic = sum("\u0600" <= c <= "\u06ff" for c in odd)
     paired = sum(len(m) for m in re.findall("[\u0620-\u064a]{2,}", text))
-    return arabic >= 4 and arabic >= 0.95 * len(odd) and paired >= 0.7 * arabic
+    common = sum(c in "\u0644\u0645\u0646\u0647\u0648\u0649\u064a" for c in odd)
+    return arabic >= 4 and arabic >= 0.95 * len(odd) and paired >= 0.7 * arabic and common >= 0.1 * arabic
 
 
 def decode_text(raw: bytes, cut: bool = False) -> str:

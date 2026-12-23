@@ -394,6 +394,8 @@ def read(root_s: str, rel: str) -> dict:
         raise ValueError(W._perm_hint(p))
     base["sha"] = _sha(data)
     from meshpool_harness import docread
+    if not data and docread.opens_as_text(p):
+        return base | {"kind": "binary", "note": str(docread.MORE.nothing(p))}
     if docread.MORE.is_binary(data[:8000], p.name):
         return base | {"kind": "binary", "note": str(docread.MORE.cannot(p))}
     eol = "crlf" if b"\r\n" in data[:65536] else "lf"

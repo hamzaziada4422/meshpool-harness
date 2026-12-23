@@ -522,8 +522,10 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
     k = kind_of(p)
     base = {"name": p.name, "path": rel, "ext": p.suffix.lower().lstrip("."), "size": st.st_size, "mtime": st.st_mtime,
             "kind": k}
+    from meshpool_harness.docread import MORE, opens_as_text
+    if not st.st_size and (k not in ("text", "md", "html") or opens_as_text(p)):
+        return base | {"kind": "none", "state": "ready", "note": str(MORE.nothing(p))}
     if k in ("office", "sheet"):
-        from meshpool_harness.docread import MORE
         bomb = MORE.bomb(p)
         if bomb:                                       # before LibreOffice or openpyxl unpacks it
             raise ValueError(str(bomb))
@@ -571,7 +573,7 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
     if st.st_size > MAX_TEXT:
         return base | {"kind": "none", "state": "ready", "note": "This file is larger than 2 MB. meshpool cannot show it here."}
     data = p.read_bytes()
-    from meshpool_harness.docread import MORE, decode_text
+    from meshpool_harness.docread import decode_text
     if MORE.is_binary(data[:8000], p.name):
         return base | {"kind": "none", "state": "ready"} | _words(p, thumb)
     return base | {"state": "ready", "text": decode_text(data).replace("\0", "")}

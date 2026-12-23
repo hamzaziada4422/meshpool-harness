@@ -411,7 +411,8 @@ def _words_of(p: Path) -> tuple[str, str]:
         if p.suffix.lower() in TEXT_EXT:
             with open(p, "rb") as fh:
                 raw = fh.read(1_600_004)
-            return docread.decode_text(raw, cut=len(raw) > 1_600_000).replace("\0", "")[:400_000], ""
+            text = docread.decode_text(raw, cut=len(raw) > 1_600_000).replace("\0", "")[:400_000]
+            return (text, "") if text.strip() else ("", str(docread.MORE.nothing(p)))
         if docread.is_document(p):
             text = docread.extract(p, max_chars=400_000)
             return ("", str(text)) if isinstance(text, docread.Unread) else (str(text or ""), "")
