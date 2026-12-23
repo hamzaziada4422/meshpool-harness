@@ -13,6 +13,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from meshpool_harness import checkpoints as CK  # noqa: E402
 from meshpool_harness.checkpoints import Checkpoints  # noqa: E402
+from meshpool_harness.core import outside as OUT  # noqa: E402
 from meshpool_harness.core import permrules as PR  # noqa: E402
 from meshpool_harness.core import unsandboxed as UNS  # noqa: E402
 
@@ -155,6 +156,7 @@ def nt(monkeypatch):
     monkeypatch.setattr(ntpath, "realpath", lambda p, **k: ntpath.normpath(p))
     monkeypatch.setattr(UNS, "os", fake)
     monkeypatch.setattr(PR, "os", fake)
+    monkeypatch.setattr(OUT, "os", fake)
     monkeypatch.setattr("meshpool_harness.config.find_bash", lambda: "bash.exe")
     f = UNS._Folder.__new__(UNS._Folder)
     f.ck, f.root, f.given, f.base, f.rules = CK, r"C:\Users\me\work", r"C:\Users\me\work", r"C:\Users\me\work", []
@@ -229,7 +231,8 @@ def test_a_link_out_of_the_folder_leaves_it(proj, tmp_path):
     (proj / "o.txt").symlink_to("/opt/not_there")
     (tmp_path / "home" / "tax.txt").write_text("private")
     (proj / "tax").symlink_to(tmp_path / "home" / "tax.txt")
-    for c in ("cp a.txt out/x", "cp a.txt out", "cp a.txt o.txt", "echo x > o.txt", "cat tax", "cp tax t.txt"):
+    for c in ("cp a.txt out/x", "cp a.txt out", "cp a.txt o.txt", "echo x > o.txt", "cat tax", "cp tax t.txt",
+              "D=out; cp a.txt $D/x", "for d in out; do cp a.txt $d/x; done", "touch {out,sub}/x", "echo out | xargs cp a.txt"):
         assert UNS.leaves_folder(c, proj), c
     assert not UNS.leaves_folder("ls out", proj)
 

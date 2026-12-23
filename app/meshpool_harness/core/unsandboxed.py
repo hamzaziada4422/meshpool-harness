@@ -5,9 +5,9 @@ Two checks, both used by agent/core.py _permit:
 - plain_step(cmd, root, cwd, undo): one zip, tar (create), mv, cp or mkdir that only touches files in the chat's folder,
   overwrites nothing and that Undo can take back. It runs unasked in a folder the user chose. "Zip these files" and
   "rename this file" asked every time there (swarm item T3).
-- leaves_folder(cmd, root, cwd): a command let through by permrules.sandbox_auto_ok (the chat's own folder, or the
-  user's one yes for the folder) names a place outside the folder that it may write to. sandbox_auto_ok was written for
-  commands the sandbox confines; here nothing does, so such a command asks.
+- leaves_folder(cmd, root, cwd), in core/outside.py: a command let through by permrules.sandbox_auto_ok (the chat's own
+  folder, or the user's one yes for the folder) names a place outside the folder that it may write to. sandbox_auto_ok
+  was written for commands the sandbox confines; here nothing does, so such a command asks.
 
 plain_step reads a command the way both bash and PowerShell would, and says no to anything it does not know: one
 command, words that are plain or wholly in quotes, no variables, substitution, redirects or chains, only the options
@@ -18,13 +18,12 @@ from __future__ import annotations
 import fnmatch
 import os
 import re
-import shlex
 import stat
-import sys
 import unicodedata
 from pathlib import Path
 
 from meshpool_harness.core import permrules as PR
+from meshpool_harness.core.outside import _windows, leaves_folder  # noqa: F401 - the second check
 
 # Every option a plain step may have. Left out on purpose: whatever deletes (zip -m, tar --remove-files), runs a program
 # (zip -TT, tar -I, --checkpoint-action), reads names from a file (zip -@, tar -T), leaves the folder (tar -C, cp -t),
@@ -37,10 +36,6 @@ _TAR_CREATE = re.compile(r"-?(?=[vzjJ]*c[vzjJ]*f)[cvzjJ]+f")
 _DEVICES = frozenset({"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"} |
                      {d + n for d in ("COM", "LPT") for n in "0123456789\u00b9\u00b2\u00b3"})
 _SMART = re.compile("[\u2013-\u2015\u2018-\u201f]")       # PowerShell reads these as quotes and dashes
-
-
-def _windows() -> bool:
-    return os.name == "nt" or sys.platform.startswith("win")
 
 
 # ---------- the words of one plain command -----------------------------------------------------------------------------
@@ -273,151 +268,3 @@ def _undo_ready(undo, f: _Folder, moved: list, more: int) -> bool:
     seen = undo._scan()
     return seen is not None and len(seen) + more <= f.ck.MAX_FILES and \
         all(f.ck._stored(v := seen.get(f.rel(p))) and undo._has(f.ck._sha(v)) for p in moved)
-
-
-# ---------- a command nothing confines, that names a place outside the folder -------------------------------------------
-_SHELLS = frozenset({"bash", "sh", "zsh", "dash", "ksh", "fish"})
-_WRAPPERS = frozenset({"env", "command", "builtin", "exec", "time", "nice", "nohup", "timeout", "stdbuf", "xargs", "sudo",
-                       "doas", "setsid", "ionice", "caffeinate"})
-_KEYWORDS = frozenset({"export", "set", "if", "elif", "while", "until", "then", "do", "else", "!", "{"})
-_READERS = frozenset("cat head tail less more ls dir tree stat file wc du df grep egrep fgrep rg ag ack diff cmp comm "
-                     "md5sum sha1sum sha256sum shasum md5 cksum xxd od hexdump strings readlink realpath basename dirname "
-                     "which type whereis test [ [[ echo printf pwd cut tr jq column nl tac fold date uname id fc-list "
-                     "fc-match pdfinfo pdffonts identify for case".split())
-_WRITERS = frozenset("cp mv ln install rsync mkdir touch tee dd truncate zip tar unzip gunzip gzip bzip2 xz 7z 7za split "
-                     "csplit chmod chown chgrp mktemp mkfifo mknod patch git".split())
-# Places a command only reads: programs, libraries, fonts, settings. Writing there takes an administrator.
-_SYSTEM = re.compile(r"/(?:usr|bin|sbin|lib|lib32|lib64|etc|proc|sys|dev|nix|System|Library)(?:/|$)"
-                     r"|/(?:cygdrive/)?c/(?:Windows|Program Files)|[Cc]:[\\/]+(?:Windows|Program Files)", re.I)
-_DEV = re.compile(r"/dev/(?:null|stdin|stdout|stderr|tty|zero|u?random|fd/\d+)$")
-_DRIVE = re.compile(r"[A-Za-z]:(?:[\\/]|$)|\\\\")
-_UNC = re.compile(r"(?<![\w\\])\\\\[\w.$-]+\\[\w.$-]+[^\s'\"|;&<>]*")
-_HEREDOC = re.compile(r"(?<!<)<<-?[ \t]*(['\"]?)([A-Za-z_]\w*)\1([^\n]*)\n(.*?\n)??[ \t]*\2[ \t]*(?=\n|$)", re.S)
-
-
-def _outside(v: str, root, base) -> bool:
-    """v is a path outside the folder, the temp folders and the null device."""
-    v = v.strip("'\"")
-    if not v or _DEV.match(v) or v.lower() == "nul":
-        return False
-    if _DRIVE.match(v) and os.name != "nt":
-        return _windows()                                      # elsewhere C:/x is a folder named "C:" in this one
-    if PR._inside(v, root, base):
-        return False
-    try:
-        v = PR._msys_path(os.path.expanduser(v))
-        p = Path(os.path.realpath(v if os.path.isabs(v) else os.path.join(str(base), v)))
-    except (OSError, ValueError):
-        return True
-    return _in_home(p) or not any(PR._within(p, t, strict=False) for t in PR._temp_roots())
-
-
-def _in_home(p: Path) -> bool:
-    home = PR._home()                                          # asked before the temp folders: a home can sit in one
-    return home is not None and (p == home or home in p.parents)
-
-
-def _real_place(v: str) -> bool:
-    """A path in code, or given to an unknown program, that may be a real place to write to: not the system's own, and
-    its first folder is there ("/p" or "/ppt/slides" in a script names no place on this computer)."""
-    if v == "/" or _SYSTEM.match(v):
-        return False
-    top = re.match(r"/[^/]+", v)
-    return not top or os.path.exists(top.group(0)) or bool(_DRIVE.match(PR._msys_path(v)))
-
-
-def _code_leaves(text: str, root, base) -> bool:
-    found = PR._PATHLIKE.findall(text) + (PR._WINPATH.findall(text) + _UNC.findall(text) if _windows() else [])
-    return any(_real_place(v) and _outside(v, root, base) for v in found)
-
-
-def leaves_folder(cmd: str, root, cwd=None, _depth: int = 0) -> bool:
-    """cmd may write outside the folder: it sends output there, copies, moves or unpacks to there, works from there, or
-    hands such a place to a program or a script that is not known to only read. Temp folders are fine. A place the text
-    does not name (inside a script file it runs) cannot be seen here."""
-    if _depth > 3:
-        return True
-    shell = PR.commit_message_inert(cmd or "")
-    base = os.path.realpath(str(cwd if cwd is not None else root))
-    at = 0
-    while m := _HEREDOC.search(shell, at):
-        at = m.start()
-        if PR._scan(shell[:at] + "<")[0][-1:] != "<":          # "<<" inside quotes
-            at += 2
-            continue
-        line, text = shell[shell.rfind("\n", 0, at) + 1:at] + m.group(3), m.group(4) or ""
-        shell = shell[:at] + " " + m.group(3) + "\n" + shell[m.end():]
-        fed = {PR._prog_name(w) for w in re.findall(r"[^\s;&|<>()'\"]+", line)}
-        if leaves_folder(text, root, base, _depth + 1) if fed & _SHELLS else \
-                not fed & {"cat", "tee"} and _code_leaves(text, root, base):          # for cat and tee it is only text
-            return True
-    if _windows() and any(not _SYSTEM.match(v) and _outside(v, root, base)
-                          for v in PR._WINPATH.findall(shell) + _UNC.findall(shell)):
-        return True                                            # read whole, before shlex drops the backslashes
-    try:
-        lex = shlex.shlex(shell, posix=True, punctuation_chars=";&|<>()\n")
-        lex.whitespace, lex.whitespace_split, lex.commenters = " \t\r", True, ""
-        toks = list(lex)
-    except ValueError:                                         # quotes that do not close: judged as one text
-        return _code_leaves(shell, root, base) or \
-            any(_outside(v, root, base) for v in re.findall(r">[>|&]?\s*(['\"]?[^\s;&|<>()]+)", shell))
-    seg, to = [], ""
-    for t in toks + [";"]:
-        if not (t and set(t) <= set(";&|<>()\n")):
-            if not to:
-                seg.append(t)
-            elif ">" in to and not t.isdigit() and _outside(t, root, base):
-                return True
-            to = ""
-        elif set(t) & set("<>") and "(" not in t:
-            to = t
-        else:
-            go = _step(seg, root, base, _depth)
-            if go is None:
-                return True
-            base, seg, to = go, [], ""
-    return False
-
-
-def _step(w: list, root, base: str, depth: int) -> str | None:
-    """None when this one command may write outside; else the folder the shell is in after it."""
-    wrapped = False
-    while w:
-        if re.match(r"[A-Za-z_]\w*=", w[0]):
-            v = w[0].split("=", 1)[1]
-            if not re.match(r"\w*PATH=", w[0]) and re.search(r"[/\\]", v) and _real_place(v) and _outside(v, root, base):
-                return None                                    # D=/opt; cp a.txt $D
-        elif PR._prog_name(w[0]) in _WRAPPERS:
-            wrapped = True
-        elif w[0] not in _KEYWORDS and not (wrapped and re.match(r"-|\d", w[0])):
-            break
-        w = w[1:]
-    if not w:
-        return base
-    prog, args = PR._prog_name(w[0]), w[1:]
-    links = [a for a in args if os.path.islink(os.path.join(base, a)) and not PR._inside(a, root, base)]
-    if any(_in_home(Path(os.path.realpath(os.path.join(base, a)))) for a in links):
-        return None                                            # a link to the user's own files, read or written
-    if prog in ("cd", "pushd", "chdir"):
-        to = PR._msys_path(args[0]) if args else base
-        return os.path.realpath(os.path.join(base, to))
-    if prog in _READERS or \
-            prog == "find" and not any(a.startswith(("-exec", "-ok", "-delete", "-fprint", "-fls")) for a in args) or \
-            prog == "sort" and not any(a.startswith(("-o", "--output")) for a in args) or \
-            prog in ("sed", "awk", "gawk") and not any(re.match(r"-\w*i|--in-place", a) or
-                                                       re.search(r">|\bsystem\b|(?:^|[\s;/])w\s", a) for a in args):
-        return base
-    if _outside(base, root, base):
-        return None                                            # it works from a folder outside, on names there
-    flag = next((i for i, a in enumerate(args) if re.fullmatch(r"-[a-z]*c", a)), None) if prog in _SHELLS else None
-    if flag is not None:
-        return None if leaves_folder(" ".join(args[flag + 1:flag + 2]), root, base, depth + 1) else base
-    if prog in ("cp", "install", "rsync") and not any(a.startswith(("-t", "--target")) for a in args):
-        args = [a for a in args if not a.startswith("-")][-1:]            # what it copies from is only read
-    named = [v for a in args for v in PR._arg_paths(a) + (a.split("=", 1)[1:] if a[:1] != "-" else [])
-             if re.search(r"[/\\]|^~|^\.\.$|^[A-Za-z]:", v)] + [a for a in links if a in args]
-    if prog in _WRITERS:
-        return None if any(_outside(v, root, base) for v in named) else base
-    if any(_real_place(v) and _outside(v, root, base) for v in named if not re.search(r"[\s()]", v)):
-        return None
-    return None if _code_leaves(" ".join(args), root, base) else base
