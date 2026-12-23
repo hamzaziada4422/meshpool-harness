@@ -4,7 +4,7 @@ name: device-check
 on:
   push:
     branches: [claude/admiring-wozniak-qnod9a]
-    paths: [.github/workflows/device-check.yml, testkit/device_check.py]
+    paths: [.github/workflows/device-check.yml, testkit/device_check.py, testkit/win_diag.py]
 permissions:
   contents: read
   actions: read
