@@ -4,7 +4,7 @@ Session: https://claude.ai/code/session_01Pf4xaPWKHkrJKRX7FEi2Mv, branch `swarm/
 
 | Item | State | Commit |
 |---|---|---|
-| EXCEL | in review | |
+| EXCEL | second run: two findings of the last review left (`open-EXCEL.json`) | |
 | WORD | being fixed | |
 | STORY | being fixed | |
 | LIBRARY | being fixed | |
@@ -19,7 +19,7 @@ Session: https://claude.ai/code/session_01Pf4xaPWKHkrJKRX7FEi2Mv, branch `swarm/
 - `testkit/swarm_env.sh` cuts the proxy, so `git push` fails in a shell that has sourced it. Push, and run `item merge`, in a clean shell.
 - The browser here is Chromium 1243: `~/.mp-swarm/bin/pip install playwright==1.63.0`, or the browser tests skip. This is for the test environment only; the app stays on 1.65.2.
 - `item new` makes a new branch when there is no local one: first `git branch swarm/ID origin/swarm/ID`.
-- One workflow per item: `documents-item.js`, with `args: {base, session, item: {id, n, owner, task, deck, known, fixed}}`. Three at a time.
+- One workflow per item: `documents-item.js`, with `args: {base, session, item: {id, n, owner, task, deck, known, fixed, open, extra}}`. `open` = findings of a review that still have to be fixed: the run starts there.
 - Item branches are pushed only by being merged into `swarm/cloud-docs`. The copies on GitHub are the first session's.
 
 ## Decisions

@@ -72,6 +72,12 @@ async function one(it, l) {
   let f = it.fixed || await fix(it, l, r) || await fix(it, l, r)
   if (!f) return { id: it.id, state: 'failed', why: 'the fixer died twice', r }
   const found = [...f.new_defects_found]; let a = null, prev = null
+  if (it.open) {
+    prev = it.open
+    const g = await fix(it, l, r, prev) || await fix(it, l, r, prev)
+    if (!g) return { id: it.id, state: 'failed', why: 'the fixer died twice', open: prev }
+    found.push(...g.new_defects_found); f = { ...g, tests: [...new Set([...f.tests, ...g.tests])] }
+  }
   for (let k = 0; k < 4; k++) {
     a = await attack(it, l, f, prev)
     if (!a) a = await attack(it, l, f, prev)
