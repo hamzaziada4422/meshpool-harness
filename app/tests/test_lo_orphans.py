@@ -112,10 +112,13 @@ def _own_slots(monkeypatch):
 
 
 def _caller(tmp_path: Path, body: str) -> subprocess.Popen:
-    """A Python process that runs a LibreOffice stand-in through lo_run, as the app, an engine or the office server do."""
+    """A Python process that runs a LibreOffice stand-in through lo_run, as the app, an engine or the office server do.
+    SIGINT and SIGHUP start at their default: a suite started by nohup or in the background passes them on ignored."""
     script = tmp_path / "caller.py"
     script.write_text(textwrap.dedent(f"""
-        import sys
+        import signal, sys
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+        signal.signal(signal.SIGHUP, signal.SIG_DFL)
         sys.path.insert(0, {str(APP)!r})
         from meshpool_harness import lo_run
         """) + textwrap.dedent(body))
