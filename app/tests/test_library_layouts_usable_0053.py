@@ -43,6 +43,7 @@ def offered(monkeypatch):
             seen.append(lib["item"])
             return ["set aside by the test"]
         monkeypatch.setattr(libcheck, "judged", judged)
+        monkeypatch.setattr(LP, "native_best", lambda s: False)    # as for a client's library: every fitting layout is offered
         LP.prefer([slide])
         return seen
     return ask

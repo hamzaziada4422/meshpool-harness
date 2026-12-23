@@ -1572,6 +1572,21 @@ def _off_sketch(s: dict, iid: str) -> bool:
         return False
 
 
+def native_best(s: dict) -> bool:
+    """Whether no layout is searched for: only the built-in library is there, and the engine's own page draws this kind of
+    content better than any layout in it (libcheck.settled). The search alone took a fifth of a deck's drawing."""
+    if any(origin != kb.BUILTIN for origin, _root in kb.roots()):
+        return False                                       # the client's own pages are always looked at
+    try:
+        got = units_of(s)
+    except Exception as _swx:                              # noqa: BLE001 - the search below says what it cannot read
+        swallowed(_swx, "forge.library_pick.native_best")
+        return False
+    from . import libcheck
+    return bool(got) and libcheck.settled({"form": got[0], "shares": [
+        u["share"] for u in got[1] if isinstance(u.get("share"), float)]}, own=False)
+
+
 def prefer(slides: list) -> list:
     """The planner step over a deck: each slide a library layout fits is drawn from it (its fallback is the slide as
     written), but only when the layout beats the engine's own drawing of the slide (libcheck.compare: every check
@@ -1595,8 +1610,12 @@ def prefer(slides: list) -> list:
         tried: set = set()
         native: dict = {}                                  # the slide's own drawing, measured once for all its trials
         TRIAL["tried"] = tried
-        for _ in range(TRIES if on() and isinstance(s, dict) and not s.get("fixed") and s.get("library") is not False
-                       else 0):                            # the best fitting layout, then the next, at most TRIES
+        look = on() and isinstance(s, dict) and not s.get("fixed") and s.get("library") is not False
+        if look and native_best(s):
+            from . import libcheck
+            LAST.append((str(s.get("title") or ""), "", [libcheck.SETTLED]))
+            look = False
+        for _ in range(TRIES if look else 0):                            # the best fitting layout, then the next, at most TRIES
             try:
                 lib = choose(s, used | tried)
             except Exception:                              # noqa: BLE001 - the planner never breaks a deck
