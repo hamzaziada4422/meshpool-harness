@@ -8,6 +8,9 @@ No administrator rights are needed (a Job Object is an ordinary user-level objec
   Programs that must outlive the app (the updater's installer) start with CREATE_BREAKAWAY_FROM_JOB, see winproc.py.
 * ``confine(proc)``: one shell command gets its own (nested) job with a memory ceiling, so a runaway script cannot
   freeze a laptop. Nested jobs need Windows 8 or later; on anything else, or when Windows refuses, nothing happens.
+  Start the command with ``held()`` in its creationflags: it then waits until confine() has put it in its job. The
+  shell of Git for Windows starts its programs outside a job that allows it, as the app's does for the updater: a
+  program started before the shell was in its own job got away for good, and neither Stop nor closing the app ended it.
 
 Everything here is a no-op off Windows, and never raises: a refusal just means the old behaviour (taskkill) stays.
 """
@@ -22,6 +25,7 @@ BREAKAWAY_OK = 0x00000800
 JOB_MEMORY = 0x00000200
 EXTENDED_LIMIT_INFO = 9
 CREATE_BREAKAWAY_FROM_JOB = 0x01000000
+CREATE_SUSPENDED = 0x00000004
 
 _LOCK = threading.Lock()
 _APP = {"job": None, "tried": False, "breakaway": False}
@@ -123,7 +127,37 @@ def memory_cap_bytes(total_bytes: int | None = None) -> int:
     return max(2 * gb, min(8 * gb, total_bytes // 2))
 
 
+def held(name: str | None = None) -> int:
+    """The creation flag for a command that confine() is called on next: it starts paused, and confine() lets it go."""
+    return CREATE_SUSPENDED if (name or os.name) == "nt" and not _off() else 0
+
+
+def _let_go(proc) -> None:
+    """Let a command started with held() run. Nothing happens to one that runs already."""
+    try:
+        nt = ctypes.WinDLL("ntdll")
+        nt.NtResumeProcess.argtypes, nt.NtResumeProcess.restype = [ctypes.c_void_p], ctypes.c_long
+        if nt.NtResumeProcess(int(proc._handle)) >= 0:
+            return
+    except (OSError, AttributeError, ValueError, TypeError):
+        pass
+    try:
+        import psutil
+        psutil.Process(proc.pid).resume()
+    except Exception:  # noqa: BLE001, S110 - it has ended, or was never paused
+        pass
+
+
 def confine(proc, name: str | None = None, k=None, cap: int | None = None) -> bool:
+    """_confine(), and then the command may run, whatever Windows said (see held())."""
+    try:
+        return _confine(proc, name, k, cap)
+    finally:
+        if (name or os.name) == "nt" and not _off():
+            _let_go(proc)
+
+
+def _confine(proc, name: str | None, k, cap: int | None) -> bool:
     """Give a just-started command a job with a memory ceiling (and kill-on-close, so it cannot outlive the app even
     if the app's own job could not be made). True when Windows accepted it. Never raises."""
     if (name or os.name) != "nt" or _off():

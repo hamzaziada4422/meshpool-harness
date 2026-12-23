@@ -125,6 +125,9 @@ def run(cmd, timeout: float | None = None, *, input=None, capture_output: bool =
         kw["stdin"] = subprocess.PIPE
     if capture_output:
         kw["stdout"] = kw["stderr"] = subprocess.PIPE
+    if confine and os.name == "nt":            # it starts paused; winjob.confine below lets it go once it is in its job
+        from meshpool_harness import winjob
+        kw["creationflags"] = kw.get("creationflags", 0) | winjob.held()
     p = subprocess.Popen(cmd, **kw)
     if confine and os.name == "nt":
         try:

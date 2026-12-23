@@ -385,6 +385,23 @@ def test_hard_time_limit_kills_the_browser(tmp_path, monkeypatch):
     assert _left_running() == []
 
 
+def test_a_browser_too_slow_to_start_is_not_a_page_without_faults(tmp_path, monkeypatch):
+    """On a busy computer the browser came up with no time left: nothing was looked at, and the empty answer read as a
+    page with nothing wrong (0.0.52)."""
+    start = RI.launch_browser
+
+    def slow(sp):
+        b = start(sp)
+        time.sleep(max(0.0, end - time.monotonic()))
+        return b
+    monkeypatch.setattr(RI, "launch_browser", slow)
+    page = _page(tmp_path, "<h1>Hi</h1>")
+    end = time.monotonic() + 9
+    res = RI.exercise(page, "", str(tmp_path / "shots"), timeout_s=10)
+    assert _has(res["findings"], "could not exercise the page: it did not finish within 10 s"), res
+    assert _left_running() == []
+
+
 def test_passed_in_browser_is_not_closed(tmp_path):
     from playwright.sync_api import sync_playwright
     page = _page(tmp_path, "<h1>Hi</h1><button class='cta' onclick=\"this.textContent='Done'\">Try it</button>", BTN)

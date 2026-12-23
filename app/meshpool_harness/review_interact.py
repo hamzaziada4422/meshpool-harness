@@ -638,6 +638,9 @@ def _driver_pids(before: set) -> list:
     return out
 
 
+OUT_OF_TIME = "skipped: out of time"
+
+
 class _Run:
     """One try-out of one page. Holds the result as it grows, so a run cut short still returns what it found."""
 
@@ -1362,7 +1365,7 @@ class _Run:
     def run(self, browser) -> None:
         for i, width in enumerate(self.widths):
             if self.left() < 2:
-                self.step(f"load at {width}px", False, "skipped: out of time")
+                self.step(f"load at {width}px", False, OUT_OF_TIME)
                 continue
             ctx = None
             try:
@@ -1607,6 +1610,8 @@ def _run_own(run: _Run, deadline: float) -> None:
         w.kill()
         run.find(f"could not exercise the page: it did not finish within {run.total:.0f} s "
                  "(the page or the browser stopped responding); the steps above are what was done")
+    elif w.error is None and not run.findings and all(OUT_OF_TIME in s["note"] for s in run.steps):      # nothing was looked at: not a clean page
+        run.find(f"could not exercise the page: it did not finish within {run.total:.0f} s (the browser was slow to start)")
     w.finish()
     if w.error is not None:
         raise w.error

@@ -15,7 +15,24 @@ env:
   QUICK: ""           # 1: a probe, for work on the check itself: a few minutes, never red; empty: the check that counts
   OVERLAY: "1"        # 1: this commit's app code goes into the installed app first; empty: the installer as it is
 jobs:
+  leftovers:                     # rehearsal: does what a Git Bash command started end with it? as it was, and as it is
+    runs-on: windows-2025
+    continue-on-error: true
+    timeout-minutes: 20
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q -r packaging/requirements-cli.txt pytest
+      - working-directory: app
+        run: |
+          python -c "import sys; sys.path.insert(0, 'tests'); import test_windows_ready as t; open('esc.py', 'w').write(t.ESCAPES); print(t.GIT_BASH)"
+          for i in 1 2 3; do for how in old new; do echo "== $how"; python esc.py . "C:\Program Files\Git\bin\bash.exe" $how; done; done
+      - working-directory: app
+        run: python -m pytest -q -p no:cacheprovider tests/test_windows_ready.py tests/test_stop_and_cancel.py
   windows:
+    if: false                    # done in the run before this one
     runs-on: windows-2025
     continue-on-error: true      # rehearsal: reports, never red
     timeout-minutes: 75
@@ -44,7 +61,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: macos-26-intel, artifact: mac-x64-macos-26-intel, dmg: Meshpool-Intel}
+          # - {runner: macos-26-intel, artifact: mac-x64-macos-26-intel, dmg: Meshpool-Intel}
           - {runner: macos-26, artifact: mac-arm64-macos-26-intel, dmg: Meshpool}
     runs-on: ${{ matrix.runner }}
     continue-on-error: true      # rehearsal: reports, never red

@@ -440,3 +440,79 @@ def test_the_internet_switch_still_stops_a_command_that_goes_online_when_nothing
                 "powershell -Command \"Invoke-WebRequest https://example.com\"", "winget install x"):
         assert OFF.screen(cmd), cmd
     assert not OFF.screen("python build_deck.py")
+
+
+# ---------------------------------------------------------------- a command never leaves its job (0.0.52)
+def test_a_command_waits_until_it_is_in_its_job(monkeypatch):
+    """It starts paused, joins its job, and only then runs; also when Windows refuses the job."""
+    order = []
+    k = FakeK32()
+    monkeypatch.setattr(k, "AssignProcessToJobObject", lambda *a: order.append("job") or 1)
+    monkeypatch.setattr(winjob, "_let_go", lambda p: order.append("go"))
+    p = subprocess.Popen([sys.executable, "-c", "pass"])
+    p.wait()
+    p._handle = 777
+    assert winjob.confine(p, "nt", k) is True and order == ["job", "go"]
+    order.clear()
+    assert winjob.confine(p, "nt", FakeK32(set_ok=False)) is False and order == ["go"]
+    assert winjob.held("nt") == 0x4 and winjob.held("posix") == 0
+    monkeypatch.setenv("MH_NO_JOB", "1")
+    assert winjob.held("nt") == 0
+
+
+def test_every_command_started_paused_is_let_go():
+    """A command started with held() and never given to confine() would hang for ever: each use has its confine."""
+    for f, n in (("core/tools.py", 2), ("proctree.py", 1)):
+        src = (APP / f).read_text(encoding="utf-8")
+        starts = [i for i in range(len(src)) if src.startswith("held()", i) and "def " not in src[max(0, i - 5):i]
+                  and "return" not in src[max(0, i - 20):i]]
+        assert len(starts) == n, (f, starts)
+        for i in starts:
+            assert re.search(r"subprocess\.Popen\((?:.|\n)*?confine\(p", src[i:i + 2600]), (f, i)
+
+
+GIT_BASH = next((p for p in (r"C:\Program Files\Git\bin\bash.exe", r"C:\Program Files\Git\usr\bin\bash.exe") if os.path.exists(p)), "")
+ESCAPES = r'''
+import subprocess, sys, time, psutil
+sys.path.insert(0, sys.argv[1])
+from meshpool_harness import winjob, winproc
+winproc.install()
+assert winjob.adopt_app()
+if sys.argv[3] == "old":                    # as it was: started, then put in its job a moment later
+    winjob.held = lambda *a: 0
+    late = 0.05
+else:
+    late = 0.05                             # the same busy computer
+ps = []
+for i in range(20):
+    p = subprocess.Popen([sys.argv[2], "-c", "sleep 97; echo slept"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=0x200 | 0x08000000 | winjob.held())
+    time.sleep(late * (i % 5))
+    assert winjob.confine(p)
+    ps.append(p)
+time.sleep(4)
+def sleeps():
+    out = 0
+    for q in psutil.process_iter(["cmdline"]):
+        c = " ".join(q.info["cmdline"] or [])
+        out += "sleep" in c and c.rstrip().endswith("97")
+    return out
+print("running", sleeps())
+for p in ps:
+    winjob.terminate(p)
+time.sleep(1)
+print("left", sleeps())
+for q in psutil.process_iter(["cmdline"]):
+    c = " ".join(q.info["cmdline"] or [])
+    if "sleep" in c and c.rstrip().endswith("97"):
+        q.kill()
+'''
+
+
+@pytest.mark.skipif(os.name != "nt" or not GIT_BASH, reason="needs Windows and Git for Windows")
+def test_stop_ends_what_a_git_bash_command_started_on_a_busy_computer(tmp_path):
+    """The device check of 23 December: a chat's "sleep 25" went on after Stop and after the app had closed."""
+    f = tmp_path / "escapes.py"
+    f.write_text(ESCAPES, encoding="utf-8")
+    r = subprocess.run([sys.executable, str(f), str(APP.parent), GIT_BASH, "new"], capture_output=True, text=True, timeout=120)
+    assert "running 20" in r.stdout and "left 0" in r.stdout, r.stdout + r.stderr
