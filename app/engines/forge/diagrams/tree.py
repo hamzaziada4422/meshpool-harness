@@ -15,18 +15,22 @@ Proportions taken from the golden library items (strategyu crimson s016 issue tr
 from __future__ import annotations
 
 import math
+import re
 
-from pptx.enum.dml import MSO_THEME_COLOR as TC
+from pptx.enum.dml import MSO_LINE, MSO_THEME_COLOR as TC
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.util import Pt
 
 from .. import parts as P
 from .. import render as R
+from ..judgement import tinted
 from . import register, txt
 
 FLOOR = P.FLOOR
 LINK = TC.ACCENT_5
 LINK_PT = 1.25
+HEAD_TONE = 0.75        # how light the accent is behind the heads of an org chart and the drivers of a tree
 
 
 # ------------------------------------------------------------------ shared by the tree-like diagrams (and the Gantt)
@@ -49,7 +53,7 @@ def node_blocks(label, sub, size, one, fg, sfg, align, k=None, with_sub=True):
     base = {"numbers": False, "align": align, "size": size}
     if sub and with_sub:
         if one:
-            return [dict(base, text=f"**{lab}**  {sub}", color=fg, _m=True)]
+            return [dict(base, text=f"**{lab}**  {sub}", color=fg, _m=True, accent=False)]
         return [dict(base, text=lab, bold=True, color=fg), dict(base, text=sub, color=sfg, space_before=1)]
     return [dict(base, text=lab, bold=True, color=fg)]
 
@@ -283,7 +287,8 @@ def p_issue_tree(ctx, sl, n, part, box, look, i, s, card):
         lf.row = float(r)
     for nd in reversed(nodes):
         if nd.kids:
-            nd.row = (nd.kids[0].row + nd.kids[-1].row) / 2
+            under = _leaves_of(nd)                        # the middle of its own leaves, where its box stands
+            nd.row = (under[0].row + under[-1].row) / 2
     # rows
     L = len(leaves)
     gy = max(0.05, min(0.2, 0.15 * h / L))
@@ -371,6 +376,7 @@ register("issue_tree", p_issue_tree, ("branches",), _it_check, min_h=3.0, archet
 OC_MAX_CHILDREN = 16
 OC_COLUMN = 0.14        # inches of the light column showing round the boxes of a team
 OC_MAX_ROW = 8
+OC_VACANT = re.compile(r"(?i)\b(?:vacant|vacancy|open (?:post|position|role)|to be (?:hired|appointed|confirmed|named)|tbc|tbd|tba)\b|شاغر")
 
 
 def _oc_check(p, i) -> list[str]:
@@ -457,10 +463,12 @@ def p_org_chart(ctx, sl, n, part, box, look, i, s, card):
                       if any(c.kids for c in rw_) and sk else 0.0) for rw_ in rows]
         return r0, cr, gh, v, band, r0 + v + sum(band) + (nrows - 1) * v
 
+    teams = nrows == 1 and k > 1 and any(c.kids for c in kids)     # a light column under every head that has a team
+    foot = OC_COLUMN if teams else 0.0                             # shows under the last box as it does beside it
     ts = (2.0, 1.8, 1.6, 1.5, 1.4, 1.3, 1.2, 1.1, 1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.0)
     sk = gk_cap
     while True:
-        t = next((t for t in ts if plan(t, sk)[5] <= h), None)
+        t = next((t for t in ts if plan(t, sk)[5] <= h - foot), None)
         if t is not None:
             break
         if sk > 0:
@@ -474,7 +482,7 @@ def p_org_chart(ctx, sl, n, part, box, look, i, s, card):
         for c in kids:
             c.kids = c.kids[:sk]
         _note_dropped(ctx, n, s, cut, f"the boxes under the second level in part {i}")
-    oy = y + 0.03 + max(0.0, h - total - 0.03) * 0.35
+    oy = y + 0.03 + max(0.0, h - foot - total - 0.03) * 0.35
     cx = x + w / 2
     # one type size and layout per level
     ihr, ihc, ihg = r0 - 0.06, cr - 0.06, gh - 0.06
@@ -493,7 +501,20 @@ def p_org_chart(ctx, sl, n, part, box, look, i, s, card):
             return TC.TEXT_2, TC.BACKGROUND_1, TC.BACKGROUND_1, None
         if base == 2:
             return TC.BACKGROUND_1, TC.TEXT_1, TC.TEXT_2, TC.ACCENT_5
-        return surf, TC.TEXT_1, TC.TEXT_2, None
+        return TC.ACCENT_1, TC.TEXT_1, TC.TEXT_1, None    # a head: a light tone of the accent, told apart from its team
+
+    def finish(shp, nd, head):
+        """The tone of a head, and a dashed outline round a post that nobody holds."""
+        if head and nd is not hl:
+            tinted(shp, TC.ACCENT_1, HEAD_TONE)
+        if OC_VACANT.search(f"{nd.label} {nd.sub}"):
+            shp.fill.solid()
+            shp.fill.fore_color.theme_color = TC.BACKGROUND_1
+            shp.line.color.theme_color = TC.TEXT_2
+            shp.line.width = Pt(1.25)
+            shp.line.dash_style = MSO_LINE.DASH
+            for r_ in (r_ for p in shp.text_frame.paragraphs for r_ in p.runs):
+                r_.font.color.theme_color = TC.TEXT_1
 
     # geometry
     rowleft = x + (w - (per * bw + (per - 1) * gx)) / 2
@@ -511,7 +532,8 @@ def p_org_chart(ctx, sl, n, part, box, look, i, s, card):
         nm[0] += 1
         return f"ov_OC{tag}{i}_{nm[0]}"
 
-    cxs = [[rowleft + j * (bw + gx) + bw / 2 for j in range(len(rw_))] for rw_ in rows]
+    lefts = [rowleft + (0.0 if r == 0 else (per - len(rw_)) * (bw + gx) / 2) for r, rw_ in enumerate(rows)]   # a short
+    cxs = [[lefts[r] + j * (bw + gx) + bw / 2 for j in range(len(rw_))] for r, rw_ in enumerate(rows)]      # row is centred
     bus = [top_r[r] - v / 2 for r in range(nrows)]
     if k == 1:
         P._vline(sl, cxs[0][0], root_b, top_r[0] - root_b, LINK, LINK_PT, nm_("Trunk"))
@@ -528,15 +550,17 @@ def p_org_chart(ctx, sl, n, part, box, look, i, s, card):
             for cxx in cxs[r]:
                 P._vline(sl, cxx, bus[r], top_r[r] - bus[r], LINK, LINK_PT, nm_("Drop"))
     ind = 0.2 if bw >= 1.7 else 0.16
-    if nrows == 1 and k > 1 and all(c.kids for c in kids):   # teams of different sizes under one row of heads: a light
-        for j in range(k):                                # column under every head, all ending level
+    if teams:                                             # teams of different sizes under one row of heads: a light
+        for j in range(k):                                # column under every head with a team, all ending level
+            if not kids[j].kids:
+                continue
             R._fill(sl, rowleft + j * (bw + gx), top_r[0], bw, h + y - top_r[0], TC.BACKGROUND_2,
                     f"ov_OCColumn{i}_{j + 1}")
     for r, rw_ in enumerate(rows):
         for j, c in enumerate(rw_):
             if not c.kids:
                 continue
-            bx = rowleft + j * (bw + gx)
+            bx = lefts[r] + j * (bw + gx)
             sx = bx + ind * 0.45
             y0 = top_r[r] + cr
             ycs = [y0 + 0.14 + g * (gh + 0.08) + gh / 2 for g in range(len(c.kids))]
@@ -549,16 +573,18 @@ def p_org_chart(ctx, sl, n, part, box, look, i, s, card):
              one0, f"{root.label!r} in part {i}", fill, fg, sfg, line, PP_ALIGN.CENTER, marg, prov=root.prov)
     for r, rw_ in enumerate(rows):
         for j, c in enumerate(rw_):
-            bx = rowleft + j * (bw + gx)
+            bx = lefts[r] + j * (bw + gx)
             fill, fg, sfg, line = style(c, 1)
-            draw_box(ctx, sl, n, s, MSO_SHAPE.RECTANGLE, bx, top_r[r], bw, cr, f"ov_OCBox{i}_{r + 1}_{j + 1}",
+            head = draw_box(ctx, sl, n, s, MSO_SHAPE.RECTANGLE, bx, top_r[r], bw, cr, f"ov_OCBox{i}_{r + 1}_{j + 1}",
                      c.label, c.sub, sz1, one1, f"{c.label!r} in part {i}", fill, fg, sfg, line, PP_ALIGN.CENTER, marg, prov=c.prov)
+            finish(head, c, True)
             for g, gn in enumerate(c.kids):
                 fill, fg, sfg, line = style(gn, 2)
-                draw_box(ctx, sl, n, s, MSO_SHAPE.RECTANGLE, bx + ind, top_r[r] + cr + 0.14 + g * (gh + 0.08),
+                sub = draw_box(ctx, sl, n, s, MSO_SHAPE.RECTANGLE, bx + ind, top_r[r] + cr + 0.14 + g * (gh + 0.08),
                          bw - ind - (OC_COLUMN if nrows == 1 and k > 1 else 0), gh, f"ov_OCSub{i}_{r + 1}_{j + 1}_{g + 1}", gn.label, gn.sub, sz2, one2,
                          f"{gn.label!r} in part {i}", fill, fg, sfg, line, PP_ALIGN.LEFT,
                          (0.08, 0.02, 0.06, 0.02), 0.75, prov=gn.prov)
+                finish(sub, gn, False)
 
 
 register("org_chart", p_org_chart, ("children",), _oc_check, min_h=3.0, archetypes=("org_chart",))

@@ -61,7 +61,7 @@ ARCH_CATEGORIES = {
     "gantt": ["gantt", "timeline_roadmap"], "gantt_plan": ["gantt", "timeline_roadmap"],
     "matrix_2x2": ["matrix_framework"], "risk_matrix": ["risk_matrix", "matrix_framework"],
     "matrix_3x3": ["matrix_framework", "risk_matrix"], "issue_tree": ["issue_tree", "hierarchy_org"],
-    "org_chart": ["hierarchy_org"], "cycle": ["cycle"], "hub_spoke": ["hub_spoke", "cycle"],
+    "org_chart": ["hierarchy_org"], "swot": ["matrix_framework"], "value_chain": ["process_flow"], "cycle": ["cycle"], "hub_spoke": ["hub_spoke", "cycle"],
     "pyramid": ["pyramid_funnel"], "funnel": ["pyramid_funnel"], "venn": ["venn_overlap"],
     "quote_voice": ["quote_callout"], "options_evaluation": ["comparison"], "grid": ["comparison", "kpi_metrics"],
 }

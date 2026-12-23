@@ -363,12 +363,23 @@ def _ch_plan(part, w, z, i=0, s=None):
     labs = [[{"text": P._txt(p_.get("label") or p_.get("title")), "size": R.bump(12) + z, "bold": True,
               "numbers": False, "color": WHITE}] for p_ in ph]
     ch = min(0.95, max(0.5, max(R._need(lb, tw) for lb in labs) + 0.18))
-    bul = [_body_blocks(p_, R.bump(11) + z) for p_ in ph]
+    bul = [([{"text": P._txt(p_["value"]), "size": R.bump(14) + z, "bold": True, "numbers": False, "color": TC.ACCENT_1}]
+            if P._txt(p_.get("value")) else []) + _body_blocks(p_, R.bump(11) + z) for p_ in ph]
     bh = max([R._need(b, colw - 0.2) for b in bul if b] or [0.0]) + 0.2
     return ph, dates, dh, labs, ch, bul, bh, (d, g, pitch, colw, tw)
 
 
+def _valued(part) -> bool:
+    """Phases that carry a figure and no date are the steps of a value chain (the figure was drawn nowhere)."""
+    from .diagrams import chain
+    ph = _ch_phases(part)
+    return len(ph) >= 2 and not any(P._txt(p_.get("date")) for p_ in ph) and sum(bool(chain.figure(p_)) for p_ in ph) >= len(ph) / 2
+
+
 def p_chevrons(ctx, sl, n, part, box, look, i, s, card):
+    if _valued(part):
+        from .diagrams import chain
+        return chain.p_value_chain(ctx, sl, n, part, box, look, i, s, card)
     x, y, w, h = box
     few = _ch_phases(part, i, s) if part.get("_alone") else []
     if 2 <= len(few) <= 5 and m_chevrons(part, w)[1] < 0.5 * h:   # phases of a few words on a page of their own:
@@ -415,6 +426,8 @@ def p_chevrons(ctx, sl, n, part, box, look, i, s, card):
 
 
 def m_chevrons(part, w, bump=0):
+    if _valued(part):
+        return 2.4, 3.2, 99.0
     pl = _ch_plan(part, w, 0)
     nat = pl[2] + pl[4] + 0.1 + pl[6]
     return nat * 0.9, nat, 99.0

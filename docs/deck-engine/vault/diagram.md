@@ -6,6 +6,8 @@ family: "diagram"
 
 - [[risk_matrix]]: these risks matter most
 - [[matrix_3x3]]: items fall into nine zones
+- [[swot]]: this is what helps and what hurts
+- [[value_chain]]: this step keeps most of the value
 - [[gantt]]: the plan runs in these workstreams
 - [[issue_tree]]: the metric breaks down into these drivers
 - [[org_chart]]: this is who owns what

@@ -82,7 +82,7 @@ pptx:
     min_dense_pt: 10            # dense archetypes: the reference sets matrix and heat-table body at 10 pt
     dense_archetypes: [challenge_matrix, text_matrix, table_focus, table_highlight, exhibit_argument, grid,
                        risk_matrix, matrix_3x3, gantt, issue_tree, org_chart, cycle, hub_spoke, pyramid, funnel,
-                       market_sizing, tam_sam_som, venn,
+                       swot, value_chain, market_sizing, tam_sam_som, venn,
                        library, layout, cases]
                                 # diagram archetypes draw a grid part (diagrams/): their labels take the grid's floor
     overflow_tolerance_in: 0.04
@@ -159,6 +159,8 @@ pptx:
       gantt: 110
       issue_tree: 110
       org_chart: 100
+      swot: 130                 # four lists, and no side column
+      value_chain: 110
       cycle: 100
       hub_spoke: 110
       pyramid: 100
@@ -208,6 +210,8 @@ pptx:
           gantt: 95
           issue_tree: 95
           org_chart: 85
+          swot: 115
+          value_chain: 95
           cycle: 85
           hub_spoke: 95
           pyramid: 85
@@ -256,6 +260,8 @@ pptx:
           gantt: 60
           issue_tree: 60
           org_chart: 55
+          swot: 70
+          value_chain: 60
           cycle: 55
           hub_spoke: 60
           pyramid: 55

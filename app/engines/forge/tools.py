@@ -285,6 +285,8 @@ def qa_summary(files: list[str], data_files=None, request: str | None = None) ->
 
 # What the title says -> the archetypes that prove it (the Zelazny comparison and the diagram triggers in build.py).
 LAYOUT_RULES = [
+    (r"\bswot\b|strengths? and weakness", "swot", "strengths, weaknesses, opportunities and threats"),
+    (r"value chain", "value_chain", "what each step of a chain adds, earns or costs"),
     (r"\brisk|likelihood|probability|exposure|threat", "risk_matrix", "risks ranked by likelihood and impact"),
     (r"priorit|value (?:vs|versus|and) effort|ease|quick win|impact (?:vs|and) effort", "matrix_3x3",
      "items placed on two criteria, three levels each"),

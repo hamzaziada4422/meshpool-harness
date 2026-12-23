@@ -283,9 +283,10 @@ def test_a_crowded_corner_of_a_risk_map_keeps_every_risk_at_one_size(tmp_path):
     r, sl = _draw(tmp_path, _risks(items, takeaway={"text": "Carry six spare days and a second radio"}))
     text = _text(sl)
     assert [n for n in CROWD if n not in text] == [], f"a top risk is cut from the map: {r['errors']}"
-    sizes = {run.font.size.pt for sh in _named(sl, "ov_M3Cell") for p in sh.text_frame.paragraphs for run in p.runs
-             if run.font.size}
-    assert len(sizes) == 1, f"the labels of one map are set in {sorted(sizes)} pt"
+    frames = [sh.text_frame for sh in _named(sl, "ov_M3Cell")]      # the names stand in the cells, or in the register
+    frames += [row.cells[1].text_frame for sh in sl.shapes if sh.has_table for row in list(sh.table.rows)[1:]]
+    sizes = {run.font.size.pt for tf in frames for p in tf.paragraphs for run in p.runs if run.font.size}
+    assert len(sizes) == 1 and min(sizes) >= 12, f"the labels of one map are set in {sorted(sizes)} pt"
 
 
 def test_the_shading_of_a_risk_map_has_a_key(tmp_path):
@@ -390,3 +391,41 @@ def test_the_upright_axis_of_an_arabic_2x2_still_points_up(tmp_path):
     # a chevron points right; turned by 270 degrees it points up, and flipped before the turn it points down
     turn = (int(xf.get("rot") or 0) // 60000 + (180 if xf.get("flipH") == "1" else 0)) % 360
     assert turn == 270, "the arrow head points down while High is at the top"
+
+
+# ------------------------------------------------------------------ which option the title names
+
+ABC = ["Option A: build in Suez", "Option B: lease in Sokhna", "Option C: buy in Damietta"]
+
+
+@pytest.mark.parametrize("title,labels,row", [
+    ("Option B balances cost and speed better than A or C", ABC, 1),
+    ("Options A and C could both work", ABC, None),
+    ("Leasing in Sokhna is the best option", ABC, 1),
+    ("Vendor B is the best fit", ["Vendor A", "Vendor B"], 1),
+    ("Discount control is the weakest capability today", ["Price setting", "Discount control"], None),
+    ("Riverside should be rejected", ["Riverside", "Station road"], None),
+    ("The three options were scored on five criteria", ABC, None),
+    ("الشراكة المحلية هي أفضل خيار للتوسع", ["شراكة محلية", "امتياز تجاري"], 0)])
+def test_a_row_is_marked_only_when_the_title_names_it_as_the_pick(title, labels, row):
+    from engines.forge.judgement import named_row
+    assert named_row(title, labels) == row
+
+
+def test_no_weighted_score_is_made_up_for_a_row_with_a_gap(tmp_path):
+    part = _harvey([{"label": "Lease", "scores": [4, None, 2]}, {"label": "Buy", "scores": [2, 3, 4]}],
+                   ["Cost", "Speed", "Risk"], weights=[50, 30, 20])
+    _, sl = _draw(tmp_path, _grid("Two ways to house the team compare on three criteria", part))
+    assert [sh.text_frame.text for sh in _named(sl, "ov_HvTotal")] == ["–", "2.7"]
+
+
+def test_an_exhibit_named_as_the_page_is_drawn_and_no_page_comes_out_empty(tmp_path):
+    base = {"id": "s1", "node": "n1", "source": {"text": "Team"}}
+    s = dict(base, archetype="harvey", title="Leasing is the better way to house the team", criteria=["Cost", "Speed"],
+             rows=[{"label": "Lease", "scores": [4, 3]}, {"label": "Buy", "scores": [1, 2]}])
+    r, sl = _draw(tmp_path, s)
+    assert r["errors"] == [] and _named(sl, "ov_HvCell")
+    odd = dict(base, archetype="fishbone_wheel", title="Three causes explain the delay",
+               items=[{"text": "Late drawings"}, {"text": "Two crane failures"}])
+    _, sl = _draw(tmp_path, odd)
+    assert "Late drawings" in _text(sl) and "Two crane failures" in _text(sl)

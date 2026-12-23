@@ -1016,7 +1016,7 @@ def step_units(steps) -> list[dict]:
         bl += [b if isinstance(b, dict) else {"text": str(b)} for b in st.get("bullets") or []]
         out.append({"head": _txt(st.get("title")).replace("**", "").strip() or f"Step {j + 1}", "bullets": bl[:4],
                     "icon": st.get("icon"), "prov": st.get("prov"), "when": _txt(st.get("when") or ""),
-                    "figure": _figure_of(st.get("figure"))})
+                    "figure": _figure_of(st.get("figure") or st.get("value"))})
     return out
 
 
@@ -2108,187 +2108,14 @@ def _dates_both_sides(ctx, sl, n, ms, hl, x, y, w, h, i, s):
                         MSO_ANCHOR.TOP if up else MSO_ANCHOR.BOTTOM), bl, ctx, n)
 
 
-def _axis(v):
-    if isinstance(v, dict):
-        return _txt(v.get("label")), _txt(v.get("low") or "Low"), _txt(v.get("high") or "High")
-    return _txt(v), "Low", "High"
+def p_matrix2x2(*a):
+    from . import judgement as J                         # it imports this module
+    return J.p_matrix2x2(*a)
 
 
-def p_matrix2x2(ctx, sl, n, part, box, look, i, s, card):
-    x, y, w, h = box
-    qs = [q if isinstance(q, dict) else {"title": str(q)} for q in (part.get("quadrants") or [])[:4]]
-    qs += [{"title": ""}] * (4 - len(qs))
-    xl, xlo, xhi = _axis(part.get("x_axis") or part.get("x") or "")
-    yl, ylo, yhi = _axis(part.get("y_axis") or part.get("y") or "")
-    hl = part.get("highlight")
-    az = R.bump(10, 0.5)                                 # 0.0.50: measured at the size drawn, plus the box's
-    gw = max(R._need_w(t, az, True) for t in (ylo, yhi)) + 0.5 if yl else 0.0   # insets: "High" broke to "Hig h"
-    top_h = 0.28 if yl else 0.0
-    bot_h = 0.36 if xl else 0.0
-    if yl:
-        R._write(R._box(sl, x + gw, y, w - gw, top_h - 0.04, f"ov_MxYLabel{i}", MSO_ANCHOR.BOTTOM),
-                 [{"text": yl, "size": R.bump(11, 0.5), "bold": True, "numbers": False}])
-    g = 0.08
-    qx, qy = x + gw, y + top_h
-    qw, qh = (w - gw - g) / 2, (h - top_h - bot_h - g) / 2
-    surf = _surface(look)
-    for j, q in enumerate(qs):
-        r_, c_ = divmod(j, 2)
-        on = hl == j or q.get("highlight")
-        fg = TC.BACKGROUND_1 if on else TC.TEXT_1
-        shp = _shape(sl, MSO_SHAPE.RECTANGLE, qx + c_ * (qw + g), qy + r_ * (qh + g), qw, qh, f"ov_Quadrant{i}_{j + 1}",
-                     fill=TC.TEXT_2 if on else surf)
-        bl = []
-        if q.get("title"):
-            bl.append({"text": _txt(q["title"]), "size": R.bump(12, 0.5), "bold": True, "numbers": False,
-                       "color": TC.BACKGROUND_1 if on else TC.TEXT_2})
-        for it in q.get("items") or []:
-            bl.append({"text": _txt(it), "size": R.bump(11, 0.5), "bullet": True, "space_before": 3, "color": fg})
-        if bl:
-            bl = _fit_trim(R._grow(bl, qw - 0.24, qh - 0.16, 1), qw - 0.24, qh - 0.16, s,
-                           f"quadrant {j + 1} of part {i}", ctx, n)
-            _in_shape(shp, bl, ctx, n, (0.12, 0.08, 0.12, 0.08), MSO_ANCHOR.TOP)
-    if yl:                                               # y axis: High at the top, Low at the bottom, an arrow up
-        _vline(sl, x + gw - 0.05, qy, 2 * qh + g, TC.TEXT_1, 0.75, f"ov_MxYAxis{i}", arrow=True)
-        R._write(R._box(sl, x, qy, gw - 0.24, 0.24, f"ov_MxYHigh{i}"),
-                 [{"text": yhi, "size": R.bump(10, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT}])
-        R._write(R._box(sl, x, qy + 2 * qh + g - 0.24, gw - 0.24, 0.24, f"ov_MxYLow{i}", MSO_ANCHOR.BOTTOM),
-                 [{"text": ylo, "size": R.bump(10, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT}])
-    if xl:                                               # x axis: Low left, the label centred, High right, all clear
-        by = qy + 2 * qh + g + 0.05                      # of the arrow's head ("High" was printed over it)
-        ax = R._rule(sl, qx, by, w - gw, TC.TEXT_1, 0.75, f"ov_MxXAxis{i}")
-        _arrow(ax)
-        lw = max(R._need_w(t, az, True) for t in (xlo, xhi)) + 0.3
-        R._write(R._box(sl, qx, by + 0.09, lw, 0.22, f"ov_MxXLow{i}"),
-                 [{"text": xlo, "size": R.bump(10, 0.5), "bold": True, "numbers": False}])
-        R._write(R._box(sl, qx + lw, by + 0.09, w - gw - 2 * lw, 0.22, f"ov_MxXLabel{i}"),
-                 [{"text": xl, "size": R.bump(11, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.CENTER}])
-        R._write(R._box(sl, x + w - lw, by + 0.09, lw, 0.22, f"ov_MxXHigh{i}"),
-                 [{"text": xhi, "size": R.bump(10, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT}])
-
-
-def _ball(sl, cx, cy, d, score, name, alt=None):
-    """Harvey ball: a ring and, for 25/50/75, a native pie wedge filled from 12 o'clock; 100 is a full disc."""
-    full = score >= 100
-    ring = _shape(sl, MSO_SHAPE.OVAL, cx - d / 2, cy - d / 2, d, d, f"ov_{name}",
-                  fill=TC.TEXT_2 if full else TC.BACKGROUND_1, line=TC.TEXT_2, weight=1.0)
-    R._alt(ring, alt or f"Harvey ball {score}%")
-    if 0 < score < 100:
-        pie = _shape(sl, MSO_SHAPE.PIE, cx - d / 2, cy - d / 2, d, d, f"ov_{name}_fill", fill=TC.TEXT_2)
-        start = 270.0
-        end = (start + 360.0 * score / 100) % 360
-        pie.adjustments[0] = start * 60000 / 100000
-        pie.adjustments[1] = end * 60000 / 100000
-
-
-def _num(v):
-    try:
-        return float(str(v).strip().rstrip("%"))
-    except (TypeError, ValueError):
-        return None
-
-
-def _score(v, quarters):
-    f = _num(v)
-    if f is None:                                       # blank, n/a: an empty ball
-        return 0
-    f = f * 25 if quarters and not str(v).strip().endswith("%") else f
-    return int(max(0, min(100, round(f / 25) * 25)))
-
-
-def p_harvey(ctx, sl, n, part, box, look, i, s, card):
-    x, y, w, h = box
-    if card is not None and OPEN_CARDS:                  # no card is seen: the rows end where the column beside them ends
-        h += LOOKS[look]["pad"]
-    crit = [_txt(c) for c in part.get("criteria") or part.get("columns") or []][:6]
-    rows = [r if isinstance(r, dict) else {"label": str(r[0]), "scores": list(r[1:])} for r in part.get("rows") or []]
-    m = max(1, len(crit))
-    lw = min(2.4, max(1.2, 0.34 * w))
-    cw = (w - lw) / m
-    words = [wd for c in crit for wd in c.split()]
-
-    def whole(sz, cw_):                                  # every column-head word on one line: "Certa / inty" never
-        return all(R._need_w(wd, sz, True) <= cw_ - 0.12 for wd in words)
-    top = R.bump(13, 0.5)
-    hz = next((z for z in range(int(top), 11, -1) if whole(z, cw)), None)
-    while hz is None and lw > 1.2:                       # the labels give room before the heads go under 12 pt
-        lw = max(1.2, lw - 0.1)
-        cw = (w - lw) / m
-        hz = next((z for z in range(int(top), 11, -1) if whole(z, cw)), None)
-    hz = hz or next((z for z in range(int(top), 9, -1) if whole(z, cw)), None)
-    while hz is None and lw > 0.95:                      # narrow panel: give the criteria room from the label column
-        lw = max(0.95, lw - 0.15)
-        cw = (w - lw) / m
-        hz = next((z for z in range(int(top), 9, -1) if whole(z, cw)), None)
-    hz = hz or 10
-    head = [[{"text": c, "size": hz, "bold": True, "numbers": False, "align": PP_ALIGN.CENTER}] for c in crit]
-    hh = max([R._need(b, cw - 0.08) for b in head] or [0.3]) + 0.04
-    if hh > 0.75 and hz > 10:
-        head = [[dict(b[0], size=hz - 1)] for b in head]
-        hh = min(0.9, max(R._need(b, cw - 0.08) for b in head) + 0.04)
-    for c_, b in enumerate(head):
-        R._write(R._box(sl, x + lw + c_ * cw + 0.04, y, cw - 0.08, hh, f"ov_HvHead{i}_{c_ + 1}", MSO_ANCHOR.BOTTOM), b)
-    R._rule(sl, x, y + hh + 0.04, w, TC.TEXT_1, 0.75, f"HvRule{i}")
-    body_y = y + hh + 0.08
-    # room for the scale under the matrix is taken before the rows share the rest: rows that filled the box left the
-    # reader to guess what a half ball means
-    key_h = 0.38 if HS.consulting() and part.get("legend", True) and (y + h - body_y - 0.38) / max(1, len(rows)) >= 0.42 else 0.0
-    rh = min(1.3, (y + h - body_y - key_h) / max(1, len(rows)))
-    keep = rows
-    while keep and rh < 0.3:
-        _note(s, f"part {i}: Harvey-ball row left out: {_txt(keep[-1].get('label'))}")
-        keep = keep[:-1]
-        rh = (y + h - body_y) / max(1, len(keep))
-    # 0-4 scale or percent, judged on the numeric scores only ("3" counts as 3; blanks, n/a and "75%" do not decide)
-    nums = [f for v in (v for r in keep for v in r.get("scores") or []) if not str(v).strip().endswith("%")
-            for f in [_num(v)] if f is not None]
-    quarters = bool(nums) and all(0 <= f <= 4 for f in nums) and any(f != 0 for f in nums)
-    d = min(0.34, rh * 0.62, cw * 0.6)
-    cells = HS.consulting()                              # 0.0.42: every row a light cell under its label and one
-    if cells:                                            # under its scores, white gaps between (a consulting matrix)
-        rh = min(rh, 1.0)
-        d = min(0.32, rh * 0.5, cw * 0.5)
-    for r_, r in enumerate(keep):
-        ry = body_y + r_ * rh
-        cell = None
-        if cells:
-            cell = _shape(sl, MSO_SHAPE.RECTANGLE, x, ry + 0.03, lw - 0.06, rh - 0.06, f"ov_HvCell{i}_{r_ + 1}",
-                          fill=TC.BACKGROUND_2)
-            _shape(sl, MSO_SHAPE.RECTANGLE, x + lw, ry + 0.03, w - lw, rh - 0.06, f"ov_HvScores{i}_{r_ + 1}",
-                   fill=TC.BACKGROUND_2)
-        elif rh > 0.75 and r_ % 2 == 0 and card is None:    # tall rows: alternate light bands keep the eye on the row
-            _shape(sl, MSO_SHAPE.RECTANGLE, x, ry, w, rh, f"ov_HvBand{i}_{r_ + 1}", fill=TC.BACKGROUND_2)
-        lb = [{"text": _txt(r.get("label")), "size": R.bump(13 if cells else 14), "numbers": False,
-               "bold": bool(r.get("highlight")) or cells}]
-        ix = 0.12 if cells else 0.0
-        lb = _fit_trim(lb, lw - 0.1 - ix, rh - 0.04, s, f"row {r_ + 1} of part {i}", ctx, n)
-        if cell is not None:                             # the label is the cell's own text: it moves and edits with it
-            tf = cell.text_frame
-            tf.word_wrap = True
-            tf.margin_left, tf.margin_right = Inches(ix), Inches(0.04)
-            tf.margin_top = tf.margin_bottom = Inches(0.02)
-            tf.vertical_anchor = MSO_ANCHOR.MIDDLE
-            R._write(cell, [dict(b, align=PP_ALIGN.LEFT) for b in lb])
-        else:
-            R._write(R._box(sl, x, ry, lw - 0.1, rh, f"ov_HvLabel{i}_{r_ + 1}", MSO_ANCHOR.MIDDLE), lb)
-        for c_ in range(m):
-            sc = (r.get("scores") or [])[c_] if c_ < len(r.get("scores") or []) else 0
-            _ball(sl, x + lw + (c_ + 0.5) * cw, ry + rh / 2, d, _score(sc, quarters), f"Hv{i}_{r_ + 1}_{c_ + 1}")
-        if r_ < len(keep) - 1 and not cells:
-            R._rule(sl, x, ry + rh, w, TC.ACCENT_5, 0.5, f"ov_HvRowRule{i}_{r_ + 1}")
-    if cells and len(keep) and part.get("legend", True):  # the scale under the matrix: what a full ball means
-        ly = body_y + len(keep) * rh + 0.08
-        if ly + 0.3 <= y + h:
-            lx = x + w
-            for k_, (sc, lab) in enumerate(reversed([(4, "Strong"), (2, "Partial"), (0, "Weak")])):
-                tw_ = R._need_w(lab, R.bump(10)) + 0.1
-                lx -= tw_
-                R._write(R._box(sl, lx, ly, tw_, 0.26, f"ov_HvKey{i}_{k_ + 1}", MSO_ANCHOR.MIDDLE),
-                         [{"text": lab, "size": R.bump(10), "numbers": False, "color": TC.TEXT_2}])
-                lx -= 0.24
-                _ball(sl, lx + 0.1, ly + 0.13, 0.18, _score(sc, True), f"HvKeyBall{i}_{k_ + 1}",
-                      f"Key: {lab} ({_score(sc, True)}%)")
-                lx -= 0.2
+def p_harvey(*a):
+    from . import judgement as J
+    return J.p_harvey(*a)
 
 
 def p_quote(ctx, sl, n, part, box, look, i, s, card):
@@ -2904,9 +2731,8 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
         more = min(SP.ROW_AIR_MAX * rows_, 0.35 * need) if rows_ <= SP.ROW_AIR_ROWS else 0.0
         return oh + need, oh + need, oh + need + more                              # wrapped cells generously
     if t == "harvey":
-        k = len(part.get("rows") or [])
-        nat = 0.5 + 0.5 * k
-        return oh + 0.4 + 0.32 * k, oh + nat, oh + 0.5 + 1.3 * k     # rows spread (banded) to fill the column
+        from . import judgement as J
+        return tuple(oh + v for v in J.harvey_h(part))       # rows spread to fill the column
     if t == "shift":
         nat = _shift_plan(part, iw, bump)["need"]
         return oh + nat, oh + nat, oh + nat * 1.8
@@ -3077,6 +2903,8 @@ def wide_part(p) -> bool:
         return True
     if t == "timeline":
         return len(p.get("milestones") or p.get("items") or []) >= 5
+    if t == "value_chain":
+        return len(p.get("steps") or p.get("phases") or []) >= 4
     if t == "chevrons":                                # four chevrons in a half column broke their words
         return len(p.get("phases") or p.get("steps") or []) >= 4
     if t == "chart":
@@ -3089,10 +2917,21 @@ def wide_part(p) -> bool:
     return False
 
 
+SQUARE = ("matrix2x2", "risk_matrix", "matrix3x3", "swot")
+
+
 def _round_part(p) -> bool:
-    """A pie or a doughnut: as wide as it is high, so it stands beside its words. Over them it came out small, in the
-    middle of a wide empty band."""
+    """A pie, a doughnut or a matrix: about as wide as it is high, so it stands beside its words. Over them a pie came
+    out small, in the middle of a wide empty band, and the boxes of a 2x2 came out as strips of 5.7 by 1.1 in."""
+    if isinstance(p, dict) and p.get("type") in SQUARE:
+        return True
     return isinstance(p, dict) and p.get("type") == "chart" and str(_chart_of(p).get("kind") or "").lower() in ("pie", "doughnut", "donut")
+
+
+def _one_line(parts, p) -> bool:
+    """A matrix whose only company is one line of so-what: the line is a band under it, never a tall empty panel."""
+    rest = [q for q in parts if q is not p]
+    return p.get("type") in SQUARE and len(rest) == 1 and rest[0].get("type") == "callout" and not rest[0].get("bullets")
 
 
 def _beside_bump(p, b, look) -> int:
@@ -3175,7 +3014,7 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
             if wide_w(_compose_one(parts, lay, look, top, bottom)[0]) < full_w - 0.01:
                 _note(s, f"layout '{lay}' changed: the {parts[wi].get('type')} takes the full width")
             return placed
-    if any(p.get("type") == "image" or _round_part(p) for p in parts) and lay != "halves_v" and LAYOUTS[lay] <= k:   # a photo beside its words is the point of
+    if any(p.get("type") == "image" or _round_part(p) and not _one_line(parts, p) for p in parts) and lay != "halves_v" and LAYOUTS[lay] <= k:   # a photo beside its words is the point of
         got = _compose_one(parts, lay, look, top, bottom)   # the page: a few words never stack it into a strip
         if got[1] <= 0.01:
             return [(j, b, dict(p, _spread=True, _bump=5, _bands=True)) if p.get("type") == "text"
@@ -4308,7 +4147,7 @@ def _mirrored(parts, lay):
 # ------------------------------------------------------------------ schema gate
 _NEEDS = {"chart": ("chart", "categories"), "table": ("table", "rows"), "stats": ("items",), "text": ("lead", "text", "bullets"),
           "callout": ("text", "bullets", "lead"), "process": ("steps",), "timeline": ("milestones", "items"),
-          "matrix2x2": ("quadrants",), "harvey": ("rows",), "quote": ("text", "quote"), "shift": ("rows",),
+          "matrix2x2": ("quadrants", "points"), "harvey": ("rows",), "quote": ("text", "quote"), "shift": ("rows",),
           "evidence": ("items",), "ring": ("items",), "focus": ("share",), "breakdown": ("rows",), "area": ("items",),
           "duo": ("rows",), "image": ("path", "image", "file")}
 
@@ -4337,7 +4176,7 @@ def part_errors(p, i) -> list[str]:
         w = len(tb.get("columns") or [])
         if not w or any(len(r) != w for r in tb.get("rows") or [] if isinstance(r, list)):
             errs.append(f"part {i} (table): every row needs {w} cells (one per column)")
-    if t == "matrix2x2" and len(p.get("quadrants") or []) != 4:
+    if t == "matrix2x2" and len(p.get("quadrants") or []) != 4 and (p.get("quadrants") or not p.get("points")):
         errs.append(f"part {i} (matrix2x2): needs exactly 4 quadrants (top-left, top-right, bottom-left, bottom-right)")
     if t == "harvey" and not p.get("criteria"):
         errs.append(f"part {i} (harvey): needs 'criteria' (the columns) and rows [{{label, scores}}]")

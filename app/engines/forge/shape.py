@@ -74,6 +74,8 @@ def _field(k: str, v, owner: dict):
         return _list("prov", v)
     if k == "text" and "slot" in owner and isinstance(v, list):      # a rewrite of a place with several paragraphs: one text each
         return [_words(e) or "" for e in v]
+    if k in ("x_axis", "y_axis") and isinstance(v, dict) and any(v.get(e) is not None for e in ("low", "high", "min", "max")):
+        return v                                         # an axis of a 2x2 that says its ends keeps them
     if k in TEXTS:
         return v if isinstance(v, str) else _words(v)
     if k in ONE_VALUE and isinstance(v, (list, dict)):

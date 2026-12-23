@@ -58,8 +58,11 @@ renderer applies a strict consulting design; you only fill fields.
   text {"lead", "bullets", "figure": optional {"value": the one number that sizes it, "label": <= 8 words}};
   callout {"text" or "bullets"}; process {"steps": [{"title", "text", "when": optional period such as "Q1 2027",
   "figure": optional {"value", "label"}, "bullets": optional 2-3 short actions}]};
-  timeline {"milestones": [{"date", "label", "text": 1-2 lines on what happens or is decided then}]}; matrix2x2 {"x_axis", "y_axis", "quadrants": 4 x {"title", "items"}};
-  harvey {"criteria": [...], "rows": [{"label", "scores": [0-4 per criterion]}]}; quote {"text", "attribution"};
+  timeline {"milestones": [{"date", "label", "text": 1-2 lines on what happens or is decided then}]}; matrix2x2 {"x_axis", "y_axis":
+  each {"label", "low", "high"}, "quadrants": 4 x {"title", "items"} (top left, top right, bottom left, bottom right), "points": when each
+  thing has two values, [{"label", "x", "y"}] in place of the items: they are plotted}; harvey {"criteria": [...], "rows": [{"label",
+  "scores": one per criterion, 0-4 or the scale you name in "scale" ("1-5"), null when not scored, "highlight": true on the option the
+  slide recommends}], "weights": optional, one share per criterion (the weighted score is computed)}; quote {"text", "attribution"};
   shift {"from_head", "to_head", "rows": 2-4 x {"label": 2-4 words, "from": {"text": how it is done today, <= 8
   words, "value": what it costs or takes, e.g. ">$100K/yr"}, "to": {"text", "value"}, "prov"}} - a change in how
   something is done, shown as from -> to with the size of the shift (cost, time, rate) on both sides;
@@ -157,14 +160,15 @@ __PANEL_DOC__  Panel headings read as ONE argument left to right (the BCG panel 
 - Diagrams (each also a grid part type of the same name, so it can fill a region beside a chart or text). Every one
   takes "subtitle" (what is shown), "takeaway" {"text"} and 3 "bullets" (12-18 words each, with numbers) for the
   side column, and "source":
-  risk_matrix: "items": [{"label", "x": likelihood 1-3 or low/medium/high, "y": impact 1-3, "prov"}] (<= 12; x_axis,
-  y_axis optional). matrix_3x3: the same with your own "x_axis"/"y_axis" ("Ease, low -> high") and optional "cells"
+  risk_matrix: "items": [{"label", "x": likelihood 1-3, 1-5 or low/medium/high, "y": impact on the same scale, "mitigation",
+  "owner", "prov"}] (<= 12; owner and mitigation are optional and make a register beside the map). matrix_3x3: the same with your own "x_axis"/"y_axis" ("Ease, low -> high") and optional "cells"
   (3 rows of 3 zone names, top row first). gantt: "periods" ["Q1 26", ...] and "rows" [{"label", "start", "end"
   (period index or name, inclusive), "group", "milestones": [{"at", "label"}], "highlight"}] (<= 14 rows).
   issue_tree: "root" (the question or metric) and "branches" [{"label", "value", "children": [...]}] (<= 3 levels,
   <= 12 leaves). org_chart: "root" {"label", "role"} and "children" [{"label", "role", "children"}] (<= 3 levels).
   cycle: "steps" [{"title", "text"}] (3-6) and an optional "center". hub_spoke: "hub" and "spokes" [{"title", "text"}]
-  (3-8). pyramid: "levels" [{"title", "text"}] (3-5, top first). funnel: "stages" [{"label", "value", "text"}]
+  (3-8). swot: "strengths", "weaknesses", "opportunities", "threats", each 2-3 short points. value_chain: "steps"
+  [{"title", "value", "text"}] (3-7) and "highlight" (the step's index). pyramid: "levels" [{"title", "text"}] (3-5, top first). funnel: "stages" [{"label", "value", "text"}]
   (3-6, widest first). market_sizing (also tam_sam_som): "tiers" [{"label": "TAM", "name": "Total addressable
   market", "value": number, "basis": one line on what the number counts (whose demand, where, which year), "prov"}]
   (2-4, largest first, each at most the one above), "unit" (e.g. "$bn", "EGP bn"), "highlight" (the tier the slide
@@ -174,7 +178,7 @@ __PANEL_DOC__  Panel headings read as ONE argument left to right (the BCG panel 
   "prov"}] (2-6; their logos are fetched and drawn as shapes, else the name is shown). Use a diagram only when its
   structure IS the message: risks to rank -> risk_matrix; a plan
   over time with workstreams -> gantt; a metric broken into drivers or a question into sub-questions -> issue_tree;
-  who reports to whom -> org_chart; a loop that feeds itself -> cycle; one centre with dependents -> hub_spoke; a
+  who reports to whom -> org_chart; which step of a chain earns or costs most -> value_chain; a loop that feeds itself -> cycle; one centre with dependents -> hub_spoke; a
   hierarchy of needs or layers -> pyramid; drop-off between stages -> funnel; a market sized from total to
   reachable (TAM, SAM, SOM) -> market_sizing; what two or three groups share -> venn; named companies that prove a point
   with one figure each -> cases.
@@ -1555,7 +1559,7 @@ def _present_checks(s, a) -> list[str]:
 
 
 DIAGRAM_FILL = {"risk_matrix": ("items", 3), "matrix_3x3": ("items", 3), "gantt": ("rows", 3),
-                "issue_tree": ("branches", 2), "org_chart": ("children", 2), "cycle": ("steps", 3),
+                "value_chain": ("steps", 3), "issue_tree": ("branches", 2), "org_chart": ("children", 2), "cycle": ("steps", 3),
                 "hub_spoke": ("spokes", 3), "pyramid": ("levels", 3), "funnel": ("stages", 3),
                 "market_sizing": ("tiers", 2), "tam_sam_som": ("tiers", 2), "venn": ("sets", 2)}
 

@@ -479,6 +479,15 @@
   },
   {
    "conf": 1.0,
+   "s": "form:swot",
+   "t": "form:swot",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
    "s": "form:table_heat",
    "t": "form:table_heat",
    "tag": "read",
@@ -508,6 +517,15 @@
    "conf": 1.0,
    "s": "form:twocol",
    "t": "form:twocol",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:value_chain",
+   "t": "form:value_chain",
    "tag": "read",
    "type": "conflicts",
    "w": 1.0,
@@ -3289,6 +3307,21 @@
    "role": null,
    "type": "form"
   },
+  "form:swot": {
+   "arch": "swot",
+   "dens": "mid",
+   "family": "diagram",
+   "grid": null,
+   "hero": false,
+   "id": "form:swot",
+   "kinds": null,
+   "label": "SWOT",
+   "needs": [],
+   "pattern": "diagram:swot",
+   "proven": false,
+   "role": null,
+   "type": "form"
+  },
   "form:table_heat": {
    "arch": "table_focus",
    "dens": "dense",
@@ -3349,6 +3382,21 @@
    "pattern": "text:two-column",
    "proven": true,
    "role": "twocol",
+   "type": "form"
+  },
+  "form:value_chain": {
+   "arch": "value_chain",
+   "dens": "mid",
+   "family": "diagram",
+   "grid": null,
+   "hero": false,
+   "id": "form:value_chain",
+   "kinds": null,
+   "label": "value chain",
+   "needs": [],
+   "pattern": "diagram:chain",
+   "proven": false,
+   "role": null,
    "type": "form"
   },
   "form:venn": {

@@ -26,7 +26,8 @@ JOB_OF = {"funnel": "pyramid", "pyramid": "pyramid", "cycle": "cycle", "process"
 CHART_ARCH = {"bar_takeaway", "column_trend", "line_trend", "waterfall_bridge", "stacked_composition", "football_field",
               "chart_takeaway", "exhibit_argument", "benchmark"}
 DIAGRAM_ARCH = {"risk_matrix": "matrix", "matrix_3x3": "matrix", "cycle": "cycle", "hub_spoke": "hub",
-                "pyramid": "pyramid", "funnel": "funnel", "issue_tree": "tree", "org_chart": "org", "gantt": "gantt",
+                "pyramid": "pyramid", "funnel": "funnel", "issue_tree": "tree", "org_chart": "org", "gantt": "gantt", "swot": "matrix",
+                "value_chain": "process",
                 "gantt_plan": "gantt", "market_sizing": "funnel", "tam_sam_som": "funnel", "venn": "venn",
                 "cases": "text", "agenda": "agenda", "challenge_matrix": "matrix", "table_focus": "table",
                 "table_highlight": "table", "executive_summary": "text", "argument_only": "text", "closing": "process",

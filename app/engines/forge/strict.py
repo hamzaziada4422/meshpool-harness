@@ -908,19 +908,24 @@ def _benchmark_charts(b: dict) -> list[dict]:
 
 
 def _harvey_table(p: dict) -> dict:
-    """A harvey grid (options against criteria, scored 0 to n) as a table: filled and empty discs, and the score."""
-    crit = [_clean(x) for x in p.get("criteria") or []]
-    rows = [r for r in p.get("rows") or [] if isinstance(r, dict)]
-    top = max([int(v) for r in rows for v in r.get("scores") or [] if isinstance(v, (int, float))] + [4])
+    """A harvey grid (options against criteria) as a table: discs filled as far as the score goes on its own scale, and the
+    score as it was given; the weights in the headings and the weighted score when there are weights."""
+    from . import judgement as J
+    pl = J.harvey_plan(p)
+    crit = [_clean(x) for x in pl["crit"]]
+    lo, hi, pct = pl["scale"]
+    top = int(hi) if not pct and hi <= 5 else 4
     out = []
-    for r in rows:
-        sc = [v for v in r.get("scores") or []]
-        cells = [_clean(r.get("label") or "")]
-        for j in range(len(crit)):
-            v = sc[j] if j < len(sc) and isinstance(sc[j], (int, float)) else None
-            cells.append("" if v is None else "\u25cf" * int(round(v)) + "\u25cb" * (top - int(round(v))) + f"  {int(round(v))}")
-        out.append(cells)
-    return {"columns": [""] + crit, "rows": out}
+    for k, r in enumerate(pl["rows"]):
+        cells = [_clean(_txt(r.get("label")))]
+        for v in ((r.get("scores") or []) + [None] * len(crit))[:len(crit)]:
+            full = J.fill_of(v, pl["scale"])
+            on = 0 if full is None else int(round(J._num(v))) if top == hi and not str(v).strip().endswith("%") else int(round(top * full / 100))
+            cells.append("\u2013" if full is None else "\u25cf" * on + "\u25cb" * (top - on) + f"  {J._given(v, pct)}")
+        out.append(cells + ([pl["totals"][k]] if pl["totals"] else []))
+    if pl["weights"]:
+        crit = [f"{c} ({w})" for c, w in zip(crit, J.weight_words(pl["weights"]))]
+    return {"columns": [""] + crit + ([pl["total_head"]] if pl["totals"] else []), "rows": out}
 
 
 def _matrix_table(s: dict) -> dict:

@@ -150,108 +150,19 @@ def fallback(s: dict) -> dict:
     return P.grid_fallback(as_grid(s))
 
 
-# ------------------------------------------------------------------ 3x3 and risk matrix
-
-LEVELS = {"low": 1, "l": 1, "1": 1, "medium": 2, "med": 2, "m": 2, "moderate": 2, "2": 2, "high": 3, "h": 3, "3": 3}
-
-
-def level(v) -> int | None:
-    """1, 2 or 3 from a number (1-3) or a word (low, medium, high)."""
-    if isinstance(v, (int, float)) and 1 <= v <= 3:
-        return int(round(v))
-    return LEVELS.get(str(v).strip().lower()) if v is not None else None
-
-
-def _matrix_check(p, i) -> list[str]:
-    items = p.get("items") or []
-    bad = [j + 1 for j, it in enumerate(items) if not isinstance(it, dict) or level(it.get("x")) is None
-           or level(it.get("y")) is None]
-    errs = []
-    if bad:
-        errs.append(f"items {bad}: each needs 'label', 'x' and 'y', each 1-3 or low/medium/high")
-    if len(items) > 12:
-        errs.append(f"{len(items)} items: at most 12 fit a 3x3 matrix; group or drop the minor ones")
-    return errs
-
-
-def _axis_words(v, default):
-    lab, lo, hi = P._axis(v or default)
-    return lab or default, lo or "Low", hi or "High"
-
-
-def p_matrix3(ctx, sl, n, part, box, look, i, s, card):
-    """A 3x3 grid (risk matrix: likelihood across, impact up). Cells are shaded by severity (x + y) with theme slots;
-    each item is a numbered marker in its cell with its label beside it, at one type size for the whole grid. Cell
-    labels (optional, `cells` 3x3, top row first) name the zones."""
-    x, y, w, h = box
-    risk = part.get("type") == "risk_matrix" or bool(part.get("risk"))
-    xl, xlo, xhi = _axis_words(part.get("x_axis"), "Likelihood" if risk else "")
-    yl, ylo, yhi = _axis_words(part.get("y_axis"), "Impact" if risk else "")
-    items = [it for it in part.get("items") or [] if isinstance(it, dict)][:12]
-    gw = max(R._need_w(t, R.bump(10, 0.5), True) for t in (ylo, yhi)) + 0.34   # the y axis column: Low and High only
-    top = 0.32 if yl else 0.0                                                  # the y axis name above the grid
-    bot = 0.44                                                                 # the x axis band
-    gap = 0.05
-    cw, ch = (w - gw - 2 * gap) / 3, (h - top - bot - 2 * gap) / 3
-    # severity (x + y, 2 to 6) in three bands: low 2-3 light, medium 4 mid, high 5-6 accent with knockout text
-    band = lambda sev: 0 if sev <= 3 else (1 if sev == 4 else 2)            # noqa: E731
-    fills = (TC.BACKGROUND_2, TC.ACCENT_5, TC.ACCENT_1) if risk else (TC.BACKGROUND_2,) * 3
-    cells = part.get("cells") or []
-    groups: dict = {}
-    for k, it in enumerate(items):
-        groups.setdefault((level(it.get("x")), level(it.get("y"))), []).append((k + 1, it))
-    size = R.bump(11, 0.5)
-    gy0 = y + top
-    if yl:
-        R._write(R._box(sl, x + gw, y, w - gw, top - 0.04, f"ov_M3YName{i}", MSO_ANCHOR.BOTTOM),
-                 [{"text": f"↑ {yl}", "size": R.bump(11, 0.5), "bold": True, "numbers": False}])
-    for cx_ in (1, 2, 3):
-        for cy_ in (1, 2, 3):
-            gx = x + gw + (cx_ - 1) * (cw + gap)
-            gy = gy0 + (3 - cy_) * (ch + gap)
-            hot = risk and band(cx_ + cy_) == 2
-            cell = P._shape(sl, MSO_SHAPE.RECTANGLE, gx, gy, cw, ch, f"ov_M3Cell{i}_{cx_}{cy_}",
-                            fill=fills[band(cx_ + cy_)])
-            fg = TC.BACKGROUND_1 if hot else TC.TEXT_1
-            bl = []
-            name = None
-            if len(cells) == 3 and isinstance(cells[3 - cy_], list) and len(cells[3 - cy_]) == 3:
-                name = cells[3 - cy_][cx_ - 1]
-            if name:
-                bl.append({"text": txt(name), "size": R.bump(10, 0.5), "bold": True, "numbers": False,
-                           "color": TC.BACKGROUND_1 if hot else TC.TEXT_2})
-            for num, it in groups.get((cx_, cy_), []):
-                bl.append({"text": f"**{num}** {txt(it.get('label'))}", "size": size, "numbers": False,
-                           "color": fg, "space_before": 3, "prov": it.get("prov")})
-            if bl:
-                label_box(ctx, sl, n, s, cell, bl, cw, ch, f"cell {cx_},{cy_} of part {i}", MSO_ANCHOR.TOP,
-                          (0.1, 0.08, 0.08, 0.06), grow=2)
-    # axes: an arrow up the left edge and along the bottom, Low and High at the ends, the x axis name centred
-    gh = 3 * ch + 2 * gap
-    P._vline(sl, x + gw - 0.06, gy0, gh, TC.TEXT_1, 0.75, f"ov_M3YAxis{i}", arrow=True)
-    for lab, yy, an, tag in ((yhi, gy0, MSO_ANCHOR.TOP, "High"), (ylo, gy0 + gh - 0.24, MSO_ANCHOR.BOTTOM, "Low")):
-        R._write(R._box(sl, x, yy, gw - 0.2, 0.24, f"ov_M3YEnd{i}_{tag}", an),
-                 [{"text": lab, "size": R.bump(10, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT}])
-    by = gy0 + gh + 0.06                                  # the names start under the arrow's head, 0.15in tall
-    ax = R._rule(sl, x + gw, by, w - gw, TC.TEXT_1, 0.75, f"ov_M3XAxis{i}")
-    P._arrow(ax)
-    lw = max(R._need_w(t, R.bump(10, 0.5), True) for t in (xlo, xhi)) + 0.1
-    R._write(R._box(sl, x + gw, by + 0.1, lw, 0.24, f"ov_M3XLow{i}"),
-             [{"text": xlo, "size": R.bump(10, 0.5), "bold": True, "numbers": False}])
-    if xl:
-        R._write(R._box(sl, x + gw + lw, by + 0.1, w - gw - 2 * lw, 0.24, f"ov_M3XName{i}"),
-                 [{"text": f"{xl} →", "size": R.bump(11, 0.5), "bold": True, "numbers": False,
-                   "align": PP_ALIGN.CENTER}])
-    R._write(R._box(sl, x + w - lw, by + 0.1, lw, 0.24, f"ov_M3XHigh{i}"),
-             [{"text": xhi, "size": R.bump(10, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT}])
-
-
-register("risk_matrix", p_matrix3, ("items",), _matrix_check, min_h=3.0, archetypes=("risk_matrix",))
-register("matrix3x3", p_matrix3, ("items", "cells"), _matrix_check, min_h=3.0, archetypes=("matrix_3x3",))
-
-
 # ------------------------------------------------------------------ the other diagram modules register themselves
-from . import layers, radial, tree, gantt, sizing  # noqa: E402,F401
+from . import riskmap, layers, radial, tree, gantt, sizing, chain  # noqa: E402,F401
+from .. import judgement as _J  # noqa: E402
+
+
+def _swot_check(p, i) -> list[str]:
+    n = sum(bool(p.get(k)) for k in _J.SWOT_KEYS)
+    if p.get("quadrants") and not n:
+        return [] if len(p["quadrants"]) == 4 else ["'quadrants' needs exactly 4 (strengths, weaknesses, opportunities, threats)"]
+    return [] if n >= 2 else ["needs 'strengths', 'weaknesses', 'opportunities' and 'threats', each a list of points"]
+
+
+register("swot", _J.p_swot, (*_J.SWOT_KEYS, "quadrants"), _swot_check, min_h=2.6, archetypes=("swot",))
 
 
 # ------------------------------------------------------------------ cases: logo, big figure, one line per company

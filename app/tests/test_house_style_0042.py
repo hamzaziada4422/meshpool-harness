@@ -156,7 +156,8 @@ def test_harvey_rows_are_cells_with_their_label_inside_and_a_key(tmp_path):
     cells = _named(sl, "ov_HvCell")
     assert [c.text_frame.text for c in cells] == ["List price +15%", "Usage-based tier", "Discount cap only"]
     assert not _named(sl, "ov_HvLabel")
-    assert len([sh for sh in _named(sl, "ov_HvKey") if not sh.name.startswith("ov_HvKeyBall")]) == 3
+    key = [sh.text_frame.text for sh in _named(sl, "ov_HvKey") if not sh.name.startswith("ov_HvKeyBall")]
+    assert key == ["0 Weak", "1", "2", "3", "4 Strong"]     # every level a ball can show, with the score it stands for
     alts = [sh._element.xpath("./*[1]/p:cNvPr/@descr") for sh in _named(sl, "ov_HvKeyBall") if not sh.name.endswith("_fill")]
     assert all(a and a[0].startswith("Key: ") for a in alts)
     v = VP.validate(path, VP.load_rules(), render=False, density="balanced")

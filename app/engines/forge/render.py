@@ -5171,13 +5171,18 @@ def a_cover(ctx, s, sl, n):
 def _as_columns(ctx, s, sl, n, items, mode):
     """Items drawn as columns under their markers (compose: numbered chevrons or icons), the body's full height."""
     from .compose import _columns
+    _x, y, _w, h = _columns_box(ctx, s)
+    _columns(ctx, s, sl, n, items, mode, y, h)
+
+
+def _columns_box(ctx, s) -> tuple[float, float, float, float]:
+    """The body for a page of columns: over the footnotes, when it has any."""
     notes = s.get("footnotes") or []
     notes_h = _notes_h(notes) if notes else 0
     bottom = FOOT_RULE_Y - 0.06 - notes_h if notes else BODY_B
     if notes:
         ctx.notes_top = FOOT_RULE_Y - 0.03 - notes_h
-    y = BODY_Y + 0.1
-    _columns(ctx, s, sl, n, items, mode, y, bottom - y)
+    return LEFT, BODY_Y + 0.1, RIGHT - LEFT, bottom - BODY_Y - 0.1
 
 
 def _closing_rows(ctx, s, sl, n, steps, ww_of) -> bool:
@@ -5401,24 +5406,26 @@ def a_challenge_matrix(ctx, s, sl, n):
     s = dict(s, rows=rows_)
     whole = all(len(c.get("bullets") or []) <= 1 for r in rows_ for c in (r.get("cells") or [])[:2] if isinstance(c, dict))
     if s.get("_form") == "columns" and 2 <= len(rows_) <= 4 and whole and not ctx.variant:   # a column takes one line
+        from .compose import item_icons
+        from .judgement import lens_columns
         heads = [h for h in (s.get("columns") or [])[1:3]] + ["", ""]
+        heads = [re.sub(r"^[A-Z]\s*[-–]\s*", "", str(h or "")).strip() for h in heads[:2]]
+        heads = [h if len(h.split()) <= 3 else "" for h in heads]        # "Today", "Action"; a long lens name goes
         items = []
         for r in rows_:
-            bl = []
-            for k, c in enumerate((r.get("cells") or [])[:2]):
+            cells = []
+            for c in (r.get("cells") or [])[:2]:
                 c = c if isinstance(c, dict) else {"lead": str(c)}
-                head = re.sub(r"^[A-Z]\s*[-–]\s*", "", str(heads[k] or "")).strip()
-                head = head if len(head.split()) <= 3 else ""        # "Today", "Action"; a long lens name goes
                 lead_ = str(c.get("lead") or "")
-                if lead_ and not repeats(lead_, r.get("label", ""), 0.7):   # a lead that repeats the label goes
-                    bl.append({"text": (f"**{head}:** " if head else "") + lead_, "prov": c.get("prov")})
-                for b in (c.get("bullets") or [])[:1]:
-                    b = b if isinstance(b, dict) else {"text": str(b)}
-                    if not repeats(b["text"], c.get("lead", ""), 0.7):     # a line that repeats its lead goes
-                        bl.append({"text": b["text"], "prov": b.get("prov")})
-            items.append({"lead": str(r.get("label", "")).replace("**", ""), "bullets": bl,
-                          "prov": r.get("prov")})
-        _as_columns(ctx, s, sl, n, items, "icons")
+                b = next(iter(c.get("bullets") or []), {})
+                b = b if isinstance(b, dict) else {"text": str(b)}
+                cells.append(["" if repeats(lead_, r.get("label", ""), 0.7) else lead_, c.get("prov"),     # a lead that
+                              "" if repeats(str(b.get("text") or ""), lead_, 0.7) else str(b.get("text") or ""), b.get("prov")])
+            items.append({"lead": str(r.get("label", "")).replace("**", ""), "label": str(r.get("label", "")).replace("**", ""),
+                          "icon": r.get("icon"), "cells": cells, "prov": r.get("prov")})    # repeats the label goes, and
+        icons_ = item_icons(items)                                                          # a line that repeats its lead
+        items = [dict(it, icon=ic if all(icons_) else None) for it, ic in zip(items, icons_)]
+        lens_columns(ctx, s, sl, n, items, heads, _columns_box(ctx, s))
         return
     lx, lw = span24(0, 5)
     ax, aw = span24(6, 14)
@@ -6961,6 +6968,35 @@ def _words_only(s: dict) -> dict:
             "blocks": [{"text": "", "bullets": lines or [{"text": title or " "}]}]}
 
 
+_SLIDE_KEYS = frozenset("archetype title subtitle source notes node id section density footnotes gaps tags title_prov layout look topic "
+                        "takeaway bullets callout parts alternatives section_no section_icon".split())
+
+
+def _part_page(s: dict) -> dict:
+    """A slide whose archetype is the name of a part ("harvey", "matrix2x2", "stats") as the grid page with that part; any
+    other slide as it is. The model asked for the exhibit, and an unknown page came out empty."""
+    from . import parts as PT
+    kind = s.get("archetype")
+    if kind in ARCHETYPES or s.get("parts"):
+        return s
+    PT._register_diagrams()
+    if kind not in PT.PART_TYPES:
+        return s
+    part = {k: v for k, v in s.items() if k not in _SLIDE_KEYS and not str(k).startswith("_")}
+    if kind in ("text", "callout", "insights"):
+        part.update({k: s[k] for k in ("bullets", "text", "lead") if s.get(k)})
+    part.update(type=kind, heading=s.get("exhibit_title") or part.get("heading") or s.get("subtitle") or "")
+    tk = s.get("takeaway")
+    tk = tk if isinstance(tk, dict) else {"text": str(tk)} if tk else {}
+    bl = [] if part.get("bullets") else s.get("bullets") or []
+    more = [{"type": "text", "lead": tk.get("text", ""), "prov": tk.get("prov"), "bullets": bl}] if bl else \
+        [{"type": "callout", "text": tk["text"], "prov": tk.get("prov")}] if tk.get("text") else []
+    if PT.part_errors(part, 1):
+        return s
+    return dict({k: v for k, v in s.items() if k in _SLIDE_KEYS and k not in ("takeaway", "bullets", "callout", "subtitle")},
+                archetype="grid", parts=[part] + more, layout=s.get("layout") or ("full" if not more else "main_side" if bl else "halves_v"))
+
+
 def agenda_sections(slides: list[dict]) -> list[dict]:
     """The deck's sections in order, from the slides' "section" / "section_no" (set from the storyline): name, the
     claim of the section's first slide, its first page and an icon meaning. Covers, agendas and dividers are skipped."""
@@ -7061,6 +7097,8 @@ def apply_rtl(prs) -> int:
                             del xfrm.attrib["flipH"]
                         else:
                             xfrm.set("flipH", "1")
+                        if int(xfrm.get("rot") or 0) % 21600000:   # the turn mirrors too: a head turned to point up
+                            xfrm.set("rot", str((-int(xfrm.get("rot"))) % 21600000))     # pointed down after the flip
             mark = sl.shapes[0] if len(sl.shapes) else None
             if mark is not None:
                 mark.name = "rtl:mirrored " + (mark.name or "")
@@ -7716,6 +7754,8 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         except Exception as _px:                           # noqa: BLE001 - a record never costs the slide
             swallowed(_px, "forge.render.plan_cells")
         ctx.carry = None
+        if s.get("archetype") not in ARCHETYPES and s.get("archetype") not in DIVIDERS:
+            s = _part_page(s)
         try:
             serr = ([f"missing or malformed field: {bad}"] if bad else []) or (
                 schema_errors(s) if s.get("archetype") not in DIVIDERS and not s.get("_cont") else [])
@@ -7736,7 +7776,9 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         fn = CLF.big_page if CLF.frame() and arch in DIVIDERS else ARCHETYPES.get(arch)
         if fn is None:
             errors.append(f"slide {n}: archetype '{arch}' is not in the library {sorted(ARCHETYPES)}")
-            fn = a_chart_takeaway if s.get("chart") else a_challenge_matrix
+            fn = a_chart_takeaway if s.get("chart") else a_challenge_matrix if s.get("rows") else a_argument_only
+            if fn is a_argument_only and not s.get("blocks"):      # its words, never an empty page under its title
+                s = dict(_words_only(s), source=s.get("source"), notes=s.get("notes"), footnotes=s.get("footnotes"))
         sl = prs.slides.add_slide(CLF.layout_for(prs, s) or layout(prs, "Title Slide" if arch in DIVIDERS else "Title Only"))
         try:                                               # chart labels read on the deck's own colours
             from . import chartforms as _CF, component as _CO

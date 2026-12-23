@@ -9,9 +9,9 @@ related: ["matrix_3x3", "challenge_matrix"]
 
 Use when the title says: these risks matter most.
 
-Built as: 3x3 heat grid, likelihood across, impact up.
+Built as: 3x3 or 5x5 heat grid, likelihood across, impact up, a register beside it when risks have owners.
 
-Fields: items [{label, x, y}], takeaway, bullets.
+Fields: items [{label, x, y, mitigation, owner}], takeaway, bullets.
 
 Body words (balanced): up to 95.
 

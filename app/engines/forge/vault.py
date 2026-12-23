@@ -50,10 +50,14 @@ ARCHETYPES = {
     "grid": ("parts", "the point needs two to four views", "parts on a grid: chart, table, stats, text, callout, "
              "process, timeline, matrix2x2, harvey, quote and every diagram", "layout, look, parts [{type, ...}]",
              ["exhibit_argument", "matrix_3x3", "funnel"]),
-    "risk_matrix": ("diagram", "these risks matter most", "3x3 heat grid, likelihood across, impact up",
-                    "items [{label, x, y}], takeaway, bullets", ["matrix_3x3", "challenge_matrix"]),
+    "risk_matrix": ("diagram", "these risks matter most", "3x3 or 5x5 heat grid, likelihood across, impact up, a register beside it "
+                    "when risks have owners", "items [{label, x, y, mitigation, owner}], takeaway, bullets", ["matrix_3x3", "challenge_matrix"]),
     "matrix_3x3": ("diagram", "items fall into nine zones", "3x3 grid on two named criteria, zone names",
                    "items [{label, x, y}], x_axis, y_axis, cells", ["risk_matrix", "grid"]),
+    "swot": ("diagram", "this is what helps and what hurts", "four boxes: inside and outside, helpful and harmful",
+             "strengths, weaknesses, opportunities, threats", ["matrix_3x3", "challenge_matrix"]),
+    "value_chain": ("diagram", "this step keeps most of the value", "chevrons in order, a bar with its figure over each",
+                    "steps [{title, value, text}], highlight", ["waterfall_bridge", "funnel"]),
     "gantt": ("diagram", "the plan runs in these workstreams", "label column, periods, bars, milestone diamonds",
               "periods, rows [{label, start, end, group, milestones}]", ["closing", "cycle"]),
     "issue_tree": ("diagram", "the metric breaks down into these drivers", "left-to-right tree, up to 3 levels",

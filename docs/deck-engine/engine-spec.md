@@ -71,7 +71,7 @@ stay.
 | 11 | `scatter_positioning` | X correlates with Y / outliers | scatter with labelled points | 60 |
 | 12 | `bubble_portfolio` | size, growth and share together | bubble chart | 60 |
 | 13 | `matrix_2x2` | items fall into four groups | 2x2 with axis labels, ≤12 items | 60 |
-| 14 | `harvey_ball_comparison` | options differ on criteria | Harvey-ball table, ≤6×6 | 60 |
+| 14 | `harvey_ball_comparison` | options differ on criteria | Harvey-ball table, ≤6×6, on the scale of the scores; weights, weighted score and the marked option when given | 60 |
 | 15 | `table_highlight` | one row/column stands out | native table ≤14 rows, highlight rows | 40 + table |
 | 16 | `text_matrix` | several items × several facets | numbered rows × 2–3 columns (McKinsey dense matrix) | 160 |
 | 17 | `kpi_tiles` | headline numbers | 2–4 KPIs, each with a comparison value | 50 |
@@ -86,11 +86,13 @@ stay.
 | 26 | `quote_voice` | stakeholders say … | ≤3 quotes with attribution | 60 |
 | 27 | `appendix_divider` | — | — | exempt |
 | 28 | `end` | — | contact / next steps | exempt |
-| 29 | `risk_matrix` | these risks matter most | 3x3 heat grid (likelihood x impact), numbered items in cells, three severity bands | 95 |
+| 29 | `risk_matrix` | these risks matter most | 3x3 or 5x5 heat grid (likelihood x impact), names in the cells while they fit at one size, else numbered dots and a register with owner and response; three severity bands and their key | 95 |
 | 30 | `matrix_3x3` | items fall into nine zones | 3x3 grid on two named criteria, optional zone names | 95 |
 | 31 | `gantt` (`gantt_plan`) | the plan runs in these workstreams | label column, period header, a bar per row, milestone diamonds, group rows | 95 |
 | 32 | `issue_tree` | the metric breaks down into these drivers | left-to-right tree, up to 3 levels and 12 leaves, elbow hairlines | 95 |
 | 33 | `org_chart` | this is who owns what | top-down tree, up to 3 levels, wide rows wrap under their parent | 85 |
+| 33a | `swot` | this is what helps and what hurts | four boxes: inside above, outside below; helpful in the accent, harmful in the dark colour | 115 |
+| 33b | `value_chain` | this step keeps most of the value | a row of chevrons, over each its figure (a bar when the figures compare), under each its line | 95 |
 | 34 | `cycle` | each step feeds the next | 3-6 nodes on an ellipse, glued arrows, optional centre label | 85 |
 | 35 | `hub_spoke` | everything depends on one centre | hub and 3-8 spokes with glued connectors | 95 |
 | 36 | `pyramid` | each layer builds on the one below | 3-5 stacked trapezoids, text beside each band | 85 |

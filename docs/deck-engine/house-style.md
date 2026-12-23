@@ -82,7 +82,7 @@ house_style="classic")` for one deck, draws the 0.0.41 look instead (`engines/fo
 | The closing column of an argument (`"conclusion": true`, or the stats beside text and process columns) sits on a light tint | `parts.conclusion_index`, `_tint` |
 | A case example is three columns: Context, Actions taken, Impact (tinted) | `parts.case_columns`; writer prompt |
 | A slide's `"impacts"` (2-4 figure and text pairs) are a strip under the exhibits | `parts.impact_items`, `draw_impacts` |
-| Harvey matrices are light cells per row with the label inside, and a Strong / Partial / Weak key | `parts.p_harvey` |
+| Harvey matrices are light cells per row with the label inside, and a key of five balls with the score each stands for; the option the slide recommends is marked | `judgement.p_harvey` |
 | The executive summary is numbered cells with the evidence beside them, no chevrons | `render.a_executive_summary` |
 | Stacked columns of years carry each segment's CAGR beside the last stack (`"segment_cagr"`), a row of figures under the axis (`"rows"`), and "120 (28%)" segment labels (`"shares"`) | `chartforms.segment_cagr`, `figure_rows`, `_series_labels` |
 | Two to four columns with short labelled headings carry one badge each by meaning (Context, Actions taken, Impact), all or none | `parts.heading_icon`, `head_icons`, `_head_badge` |

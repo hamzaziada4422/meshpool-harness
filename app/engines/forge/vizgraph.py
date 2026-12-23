@@ -235,12 +235,14 @@ FORMS = {
     "pyramid": _f("pyramid", "diagram:pyramid", "diagram", "mid", role=None, label="pyramid"),
     "venn": _f("venn", "diagram:venn", "diagram", "mid", role=None, label="venn diagram"),
     "org_chart": _f("org_chart", "diagram:org", "diagram", "mid", role=None, label="org chart"),
+    "swot": _f("swot", "diagram:swot", "diagram", "mid", role=None, label="SWOT"),
+    "value_chain": _f("value_chain", "diagram:chain", "diagram", "mid", role=None, label="value chain"),
 }
 # A picture the storyline names in "visual" is drawn as named; first match wins. Charts are not here: their kind follows
 # the data (a deck planned "cycle diagram" with the intent "structure" was drawn as a driver tree, Dec 2026).
 NAMED = (("cycle", r"\bcycles?\b(?!\s+(?:times?|counts?|lengths?))|\bflywheel|\bcircular (?:flow|diagram|process)|\b(?:feedback|closed) loops?\b|\bloop\b"),
          ("gantt", r"\bgantt(?: chart)?\b"), ("org_chart", r"\borg(?:ani[sz]ation(?:al)?)?[ -]chart\b"),
-         ("funnel", r"\bfunnel(?: chart)?\b"), ("pyramid", r"\bpyramid(?: chart)?\b"), ("venn", r"\bvenn\b"),
+         ("swot", r"\bswot\b"), ("value_chain", r"\bvalue chain\b"), ("funnel", r"\bfunnel(?: chart)?\b"), ("pyramid", r"\bpyramid(?: chart)?\b"), ("venn", r"\bvenn\b"),
          ("hub_spoke", r"\bhub[ -]and[ -]spokes?\b|\bhub[ -]spokes?\b"),
          ("issue_tree", r"\b(?:issue|driver|decision|logic) tree\b|\btree diagram\b"),
          ("risk_matrix", r"\brisk matrix\b"), ("matrix2x2", r"\b2 ?x ?2\b"),
@@ -309,7 +311,7 @@ KIND_FORM = {"chart_panel": 1.0, "chart_full": .75, "chart_numbers": .7, "chart_
 # an archetype the model plans that the selector keeps as it is (its data shape is specific)
 PROTECTED = {"cover", "section_divider", "appendix_divider", "agenda", "end", "closing", "next_steps", "executive_summary",
              "layout", "library", "cases", "football_field", "benchmark", "risk_matrix", "matrix_3x3", "gantt", "issue_tree",
-             "org_chart", "cycle", "hub_spoke", "pyramid", "funnel", "market_sizing", "tam_sam_som", "venn", "disclaimer"}
+             "org_chart", "cycle", "hub_spoke", "pyramid", "funnel", "market_sizing", "tam_sam_som", "venn", "swot", "value_chain", "disclaimer"}
 FIXED_PATTERN = {"cover": ("cover", "air", True), "section_divider": ("cover", "air", True), "executive_summary": ("summary", "mid", False),
                  "closing": ("closing", "mid", False), "next_steps": ("closing", "mid", False), "agenda": ("agenda", "air", False),
                  "end": ("cover", "air", True), "appendix_divider": ("cover", "air", True)}
