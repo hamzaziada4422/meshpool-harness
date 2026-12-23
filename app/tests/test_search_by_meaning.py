@@ -131,6 +131,14 @@ def test_the_assistant_finds_earlier_chats_by_meaning_too(scored):
     assert sum(got.values()) >= 29, f"{sum(got.values())} of {len(got)}. Missed: {[q for q, ok in got.items() if not ok]}"
 
 
+def test_the_assistant_is_not_told_about_an_incognito_chat(seeded):
+    """The window says "meshpool does not remember anything from this chat", but search_chats gave its text to any
+    other chat. The person's own search window may still list it."""
+    from meshpool_harness import assistant as AS
+    _chat("c-private", "Private", "A private note.", "The violet heron nests in Ashgrove lane.", incognito=True)
+    assert "heron nests" not in AS.search_chats("violet heron")
+
+
 # ---------- what the word search does well must stay (these pass today) ----------------------------------------------
 def test_the_exact_words_still_find_their_chat(scored):
     bad = [r["q"] for r in scored["rows"] if r["kind"] == "word" and r["want"][0].startswith(("c-", "a-")) and not r["shown"]]
