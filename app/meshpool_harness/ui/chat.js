@@ -410,6 +410,7 @@ async function rewind010(ei) {
   const cur = S.cur;
   const r = await post(`/api/agent/${cur.id}/rewind`, {event_index: ei, files: true, since: 1e9});
   if (r.forked) { await loadThreads(); openThread(r.forked); return r; }
+  S.pinned = true;                              // the chat ends here now
   renderBranch(true); clearTimeout(cur.pollT); resetChat(cur); await poll(); if (S.panel === "diff") renderPanel();
   return r;
 }
@@ -485,12 +486,19 @@ function editHere(mine, ei, later) {
       ($$("button", mf)[Math.min(i, all.length - 2)] || ta).focus({preventScroll: true});
     });
   };
-  const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, Math.round(innerHeight * .4)) + "px"; go.disabled = !ta.value.trim() && !refs.length && !pics.length; };
+  const fit = () => {
+    const y = c.scrollTop;            // measuring shortens the page
+    ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, Math.round(innerHeight * .4)) + "px"; c.scrollTop = y;
+    go.disabled = !ta.value.trim() && !refs.length && !pics.length;
+  };
   const end = () => { box.remove(); mine.classList.remove("editing"); mine._endEdit = null; };
+  // The box is taller than the message: a chat that follows its end would scroll the field away.
+  const followed = S.pinned, c = $("#conv"); S.pinned = false;
   mine._endEdit = end; mine.classList.add("editing"); mine.appendChild(box);
   drawFiles(); ta.value = was.text; fit(); ta.focus({preventScroll: true}); ta.setSelectionRange(ta.value.length, ta.value.length);
-  bringUp(box);
-  const cancel = () => { end(); $('[data-ma="edit"]', mine)?.focus({preventScroll: true}); };
+  bringUp(box); bringUp(ta);                    // all of it, and the field in any case
+  const at = c.scrollTop;
+  const cancel = () => { const back = followed && Math.abs(c.scrollTop - at) < 2; end(); if (back || convLen(c) - c.scrollTop < 8) scrollConv(true); $('[data-ma="edit"]', mine)?.focus({preventScroll: true}); };
   const send = async () => {
     if (go.disabled || S.cur !== cur) return;
     if (cur.busy) return toast(T("chat.wait_first"));

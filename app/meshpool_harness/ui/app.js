@@ -2139,7 +2139,7 @@ function setupScroll() {
     // line being read), when that leaves it far from the end, as before
     const drawn = S.view === "chat" && !!S.cur && (S.drew || convLen(conv) !== S.convLen);
     if (up && gap > 2 && (reader || gap >= 80 && !drawn)) away();
-    if (gap < 8) S.pinned = true;                       // at the very end: follow it
+    if (gap < 8 && !$(".msg-user.editing")) S.pinned = true;      // at the very end: follow it, unless a message is being changed
     else if (S.pinned && (!up || drawn)) conv.scrollTop = conv.scrollHeight;   // new text grew under a reader who follows the end
     S.convTop = conv.scrollTop; S.convLen = convLen(conv);
     const g = conv.scrollHeight - conv.scrollTop - conv.clientHeight;

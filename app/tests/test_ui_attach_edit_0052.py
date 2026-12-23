@@ -150,7 +150,7 @@ def _model_got(app, cid):
     """(text, pictures) of the last message as the model has it: the chat as it is saved."""
     from meshpool_harness import session_store as SS
     d = next(p.parent for p in app["mh"].rglob("session.json") if p.parent.name == cid)
-    m = [m for m in SS.read(d)["messages"] if m["role"] == "user"][-1]["content"]
+    m = [m for m in SS.read(d)["messages"] if m["role"] == "user" and "[meshpool]" not in str(m["content"])[:20]][-1]["content"]
     m = m if isinstance(m, list) else [{"type": "text", "text": m}]
     return " ".join(p.get("text", "") for p in m), sum(p.get("type") == "image_url" for p in m)
 
@@ -192,6 +192,53 @@ def test_everything_attached_shows_and_is_sent_again_when_edited(page, app):
     page.wait_for_function("() => { const t = document.querySelector('#col .msg-user .b')?.innerText || ''; return t && !t.includes('shop.png'); }", timeout=30000)
     _idle(page, app, 1)
     assert "costs.csv" in _msg(page) and "lease.csv" in _msg(page)
+    assert page.errors == [], page.errors
+
+
+FIELD = """() => { const f = document.querySelector('#col .msg-user.editing textarea').getBoundingClientRect(),
+  v = document.querySelector('#conv').getBoundingClientRect(); return [f.top - v.top, v.bottom - f.bottom]; }"""
+
+
+@pytest.mark.parametrize("size", [(1280, 800), (560, 560)])
+def test_the_field_stays_in_view_when_a_message_with_files_is_edited(page, app, size):
+    _start(page, app, "hi there")
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    files = [_pic("till.png"), _pic("p1.png"), _txt("costs.csv", "item,cost\nrent,1200\n"), _txt("lease.csv", "rent,900\n"), _txt("sales.csv", "a,b\n")]
+    for n in (2, 3):
+        _attach(page, *files)
+        _send(page, app, f"What does this cost, round {n}?", n)
+    top = "() => document.querySelectorAll('#col .msg-user')[2].getBoundingClientRect().top - document.querySelector('#conv').getBoundingClientRect().top"
+    for room in range(8, 120, 16):                               # the message stands just below the top edge, at the end of the chat
+        page.evaluate("() => { S.pinned = true; scrollConv(true); }")
+        page.evaluate("""([want, top]) => { const c = document.querySelector('#col'), f = [...c.children].find(x => x.dataset.fill) || c.appendChild(Object.assign(document.createElement('div'), {}));
+          f.dataset.fill = '1'; f.style.height = '0px'; scrollConv(true); const d = eval(top)() - want; f.style.height = Math.max(0, d) + 'px'; scrollConv(true); }""", [room, top])
+        page.wait_for_timeout(150)
+        was = page.evaluate("document.querySelector('#conv').scrollTop")
+        page.evaluate("document.querySelectorAll(\"#col .msg-user [data-ma='edit']\")[2].click()")
+        page.wait_for_selector(EDITING + " textarea", timeout=5000)
+        for typed in ("", " and", "\nmore\nlines"):
+            page.locator(EDITING + " textarea").evaluate("(t, x) => { t.value += x; t.dispatchEvent(new Event('input')); }", typed)
+            page.wait_for_timeout(120)
+            above, below = page.evaluate(FIELD)
+            assert above >= 0 and below >= 0, (room, typed, above, below)
+        assert page.evaluate("document.activeElement === document.querySelector('.msg-user.editing textarea')")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(120)
+        assert abs(page.evaluate("document.querySelector('#conv').scrollTop") - was) <= 1      # cancelled: as it was
+    assert page.errors == [], page.errors
+
+
+def test_a_picture_sent_without_a_word_can_be_edited_later(page, app):
+    _start(page, app, "hi there")
+    _attach(page, _pic("p1.png"))
+    _send(page, app, "", 2)
+    _pencil(page, 1)
+    page.fill(EDITING + " textarea", "What is this?")
+    page.press(EDITING + " textarea", "Enter")
+    page.wait_for_function("() => (document.querySelectorAll('#col .msg-user .b')[1]?.innerText || '').includes('What is this?')", timeout=30000)
+    _idle(page, app, 2)
+    text, pictures = _model_got(app, page.evaluate("S.cur.id"))
+    assert "What is this?" in text and pictures == 1 and "p1.png" in _msg(page, 1)
     assert page.errors == [], page.errors
 
 
