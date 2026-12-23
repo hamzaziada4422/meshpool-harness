@@ -150,17 +150,19 @@ def _chat_parts(d: dict) -> list[tuple[str, str]]:
 
 
 def _file_text(p: Path) -> str:
-    """The text of a file, without OCR and without leaving a copy in the reader's own cache."""
-    ext = p.suffix.lower()
-    if ext in PICTURES or p.stat().st_size > FILE_MAX:
-        return ""
+    """The text of a file, without OCR and without leaving a copy in the reader's own cache. Sound and video are found
+    by name only: their words would have to come from the model service."""
     from meshpool_harness import docread
+    from meshpool_harness.transcribe import MEDIA_EXT
+    ext = p.suffix.lower()
+    if ext in PICTURES | docread.IMAGE_EXT | MEDIA_EXT or p.stat().st_size > FILE_MAX:
+        return ""
     if ext in PLAIN:
         with open(p, "rb") as f:
             text = docread.decode_text(f.read(4 * TEXT_MAX), cut=True)
         return text[:TEXT_MAX].replace(",", ", ") if ext == ".csv" else text[:TEXT_MAX]
-    text = str(docread._extract(p, TEXT_MAX, None, None, "auto", "never") or "")
-    if text.startswith(docread._NOT_CACHED):                            # "Could not read ..." is not its text
+    text = docread._extract(p, TEXT_MAX, None, None, "auto", "never") or ""
+    if isinstance(text, docread.Unread) or text.startswith(docread._NOT_CACHED):      # "Could not read ..." is not its text
         return ""
     return _READER.sub(lambda m: (m.group(1) or "") + "\n", text.partition("\n")[2] if text.startswith("# ") else text)[:TEXT_MAX]
 

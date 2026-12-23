@@ -433,6 +433,20 @@ def test_a_file_is_found_by_a_word_inside_it(seeded):
             assert bench.plain(q.split()[0]) in bench.plain(hit.get("snippet")), hit
 
 
+def test_a_recording_is_never_sent_off_and_a_sentence_about_a_file_is_not_its_text(tmp_path, monkeypatch):
+    """The reader sends sound and video to the model service, and answers "save it as .docx" for a file it cannot read:
+    search asks for neither."""
+    from meshpool_harness import docread, transcribe
+    from meshpool_harness.finder import index as FI
+    asked, read = [], {}
+    monkeypatch.setattr(transcribe, "transcribe", lambda p, **k: asked.append(p.name) or "the words that were said")
+    for name in ("call.mp3", "meeting.mp4", "photo.webp", "old.doc"):
+        (tmp_path / name).write_bytes(b"\xd0\xcf\x11\xe0 not really one")
+        read[name] = FI._file_text(tmp_path / name)
+    assert not asked and not any(read.values()), (asked, read)
+    assert isinstance(docread._extract(tmp_path / "old.doc", 1000, None, None, "auto", "never"), docread.Unread)
+
+
 def test_a_changed_file_is_found_by_its_new_words(seeded):
     f = seeded / "work" / "f-c" / "list.md"
     HUB.search("passport")
