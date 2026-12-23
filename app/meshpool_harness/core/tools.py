@@ -1194,13 +1194,55 @@ def node_check_known(p: Path, node: str) -> bool:
         return key in _NODE_CHECKS
 
 
-def read_src(p: Path) -> tuple[str, str, bool]:
-    """(text, line ending, has BOM) of a text file, read as bytes so nothing is translated on any platform. When
+def _own_encoding(raw: bytes) -> tuple[str, bytes] | None:
+    """(encoding, byte-order mark) of a text file that is not UTF-8 (UTF-16 from Excel or Notepad, Windows-1256 or
+    Windows-1252 from an older program), when every byte of it comes back the same after reading and writing it that
+    way. None for UTF-8, and for bytes no encoding fits exactly."""
+    from meshpool_harness.docread import encoding_of
+    enc, bom = encoding_of(raw)
+    if enc == "utf-8":
+        return None
+    try:
+        body = raw[len(bom):]
+        return (enc, bom) if body.decode(enc).encode(enc) == body else None
+    except (UnicodeError, LookupError):
+        return None
+
+
+def _fit(text: str, bom, name: str) -> str:
+    """text as a file in its own encoding can hold it: in XML and HTML a character that encoding cannot write becomes
+    a numeric reference (&#1601;), which reads the same."""
+    if isinstance(bom, tuple) and str(name).lower().endswith((".xml", ".html", ".htm", ".xhtml", ".svg")):
+        try:
+            return text.encode(bom[0], "xmlcharrefreplace").decode(bom[0])
+        except UnicodeError:
+            pass
+    return text
+
+
+def _encode_as(text: str, enc: str, bom: bytes, name: str) -> bytes:
+    """text in a file's own encoding, its mark first. A character that encoding cannot write makes the whole file
+    UTF-8 (outside XML and HTML, see _fit), so nothing is lost."""
+    try:
+        return bom + _fit(text, (enc, bom), name).encode(enc)
+    except UnicodeEncodeError:
+        return text.encode("utf-8", "surrogateescape")
+
+
+def read_src(p: Path) -> tuple[str, str, "bool | tuple[str, bytes]"]:
+    """(text, line ending, BOM) of a text file, read as bytes so nothing is translated on any platform. When
     the file is mostly CRLF the text comes back with plain \\n (what the model reads and writes); write_src puts the
-    CRLF back. Undecodable bytes survive the round trip (surrogateescape)."""
+    CRLF back. BOM is True or False for UTF-8, and (encoding, its mark) for a file in another encoding, which
+    write_src keeps. Undecodable bytes survive the round trip (surrogateescape)."""
     raw = p.read_bytes()
     bom = raw.startswith(_BOM)
-    text = raw[3 if bom else 0:].decode("utf-8", "surrogateescape")
+    try:
+        text = raw[3 if bom else 0:].decode("utf-8")
+        own = _own_encoding(raw) if "\0" in text[:4000] else None         # UTF-16 without its mark is valid UTF-8
+    except UnicodeDecodeError:
+        text, own = raw[3 if bom else 0:].decode("utf-8", "surrogateescape"), _own_encoding(raw)
+    if own:
+        bom, text = own, raw[len(own[1]):].decode(own[0])
     crlf = text.count("\r\n")
     if crlf and crlf * 2 > text.count("\n"):
         return text.replace("\r\n", "\n"), "\r\n", bom
@@ -1247,12 +1289,15 @@ def _drop_pyc(p: Path) -> None:
             pass
 
 
-def write_src(p: Path, text: str, eol: str = "\n", bom: bool = False, append: bool = False) -> None:
-    """Write text with the file's own line ending and BOM, byte for byte (Python's text mode would turn every \\n
+def write_src(p: Path, text: str, eol: str = "\n", bom: "bool | tuple[str, bytes]" = False, append: bool = False) -> None:
+    """Write text with the file's own line ending, encoding and BOM (as read_src gave them), byte for byte (Python's text mode would turn every \\n
     into CRLF on Windows and drop a CRLF file's endings elsewhere)."""
     if eol == "\r\n":
         text = text.replace("\r\n", "\n").replace("\n", "\r\n")
-    data = text.encode("utf-8", "surrogateescape")
+    if isinstance(bom, tuple):
+        data, bom = _encode_as(text, bom[0], b"" if append else bom[1], p.name), b""
+    else:
+        data, bom = text.encode("utf-8", "surrogateescape"), _BOM if bom else b""
     if append:
         with p.open("ab") as f:
             f.write(data)
@@ -1264,7 +1309,7 @@ def write_src(p: Path, text: str, eol: str = "\n", bom: bool = False, append: bo
             mode = None
         # OSS-15: never a half-written file. A symlink (CLAUDE.md -> AGENTS.md) stays a link and a hard-linked file
         # stays one file: both are written through, not replaced by a new regular file.
-        fsio.atomic_write_bytes(p, (_BOM if bom else b"") + data, mode=mode, keep_links=True)
+        fsio.atomic_write_bytes(p, bom + data, mode=mode, keep_links=True)
     _drop_pyc(p)
 
 
@@ -1497,19 +1542,19 @@ class Workspace:
         p = self._path(path)
         if not p.exists():
             raise ToolError(f"file not found: {path}")
-        if p.is_dir():
-            raise ToolError(f"{path} is a directory; use glob")
         from meshpool_harness import docread
+        if p.is_dir() and not docread.is_document(p):       # a Pages or Keynote document can be a folder
+            raise ToolError(f"{path} is a directory; use glob")
         if docread.is_image(p):
             return self._cap(docread.extract(p), "read")
-        if docread.is_document(p) and p.suffix.lower() not in (".html", ".htm", ".csv", ".tsv", ".ipynb"):
+        if docread.opens_as_text(p):
             pages = f"{start or 1}-{end or ''}" if (start or end) else None
             return self._cap(docread.extract(p, pages=pages), "read")
         with p.open("rb") as _f:
             head = _f.read(8192)
-        if b"\0" in head and not head.startswith((b"\xff\xfe", b"\xfe\xff")):   # binary (UTF-16 text has a BOM)
-            raise ToolError(f"{path} is a binary file ({p.stat().st_size:,} bytes); read_file shows text only. Use a "
-                            "tool made for its format, or `file`, `xxd | head` or `strings | head` in the shell.")
+        if docread.MORE.is_binary(head, p.name) and (b"\0" in head or head.startswith(docread.MORE.MAGIC)):
+            raise ToolError(f"{path} is a binary file ({p.stat().st_size:,} bytes); read_file shows text only. "
+                            f"{docread.MORE.cannot(p)} If a tool here is made for its format, use that instead.")
         text = read_src(p)[0]
         self.seen[str(p)] = self._hash(text)
         self.original.setdefault(str(p), self.seen[str(p)])
@@ -2024,6 +2069,7 @@ class Workspace:
             if not unread and self.seen[key] != self._hash(text):
                 raise ToolError(f"{pth} changed since you last read it (stale edit). Read it again, then edit.")
             after, notes = self._plan_many(text, items, pth, unread)
+            after = _fit(after, fmt[1], pth)
             if p is not None:
                 bad = self._syntax_error(p, after) if not self._syntax_error(p, text) else None
                 if bad:
@@ -2135,7 +2181,7 @@ class Workspace:
                 self.original[str(p)] = self._hash(text)
         p.parent.mkdir(parents=True, exist_ok=True)
         if append and p.exists():
-            write_src(p, content, fmt[0], append=True)
+            write_src(p, content, *fmt, append=True)
         else:
             write_src(p, content.lstrip("\ufeff") if fmt[1] else content, *fmt)
         after = read_src(p)[0]
@@ -2930,6 +2976,7 @@ class Workspace:
         files: dict = {}                              # key -> [path object, text before or None, text after or None]
         order: list = []
         boms: set = set()                             # files that start with a UTF-8 BOM: matched without it, kept
+        encs: dict = {}                               # files in another encoding (UTF-16, Windows-1256): kept too
 
         def get(path: str):
             key, p = loc(path)
@@ -2938,7 +2985,11 @@ class Workspace:
                     r = self._cexec(["cat", key])
                     before = r.stdout if r.returncode == 0 else None
                 elif p.is_file():
-                    before = p.read_bytes().decode("utf-8", "surrogateescape")
+                    data = p.read_bytes()
+                    own = _own_encoding(data)
+                    if own:
+                        encs[key] = own
+                    before = data[len(own[1]):].decode(own[0]) if own else data.decode("utf-8", "surrogateescape")
                 else:
                     before = None
                 if before is not None and before.startswith("\ufeff"):
@@ -2987,6 +3038,8 @@ class Workspace:
                 raise ToolError(f"apply_patch rejected: it would make {shown[key]} stop parsing. Nothing was "
                                 f"written. Fix the patch at the marked place and retry.\n{bad}")
         def raw(key, text):
+            if key in encs:
+                return _encode_as(text, *encs[key], key)
             return (("\ufeff" if key in boms else "") + text).encode("utf-8", "surrogateescape")
 
         done: list = []                               # write, restoring everything if one write fails

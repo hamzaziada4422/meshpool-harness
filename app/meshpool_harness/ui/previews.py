@@ -4,6 +4,7 @@
   .pdf                                                 PNG pages straight from pypdfium2
   .xlsx .xlsm .csv .tsv                                rows and columns (a table per sheet; the page escapes them)
   .html .md .txt, code                                 the text
+  .pages .numbers .key .parquet .sqlite .zip ...       the words the app can read in it (docread_more), read only
   images and .svg                                      the page fetches the bytes from /raw
 
 Every file is read through the same root check as /api/file (W.check_root + W._inside), so nothing outside a project
@@ -521,6 +522,11 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
     k = kind_of(p)
     base = {"name": p.name, "path": rel, "ext": p.suffix.lower().lstrip("."), "size": st.st_size, "mtime": st.st_mtime,
             "kind": k}
+    if k in ("office", "sheet"):
+        from meshpool_harness.docread import MORE
+        bomb = MORE.bomb(p)
+        if bomb:                                       # before LibreOffice or openpyxl unpacks it
+            raise ValueError(str(bomb))
     if thumb and k == "sheet" and p.suffix.lower() in (".xlsx", ".xlsm") and st.st_size <= SHEET_MAX_BYTES:
         import zipfile
         if zipfile.is_zipfile(p):
@@ -561,13 +567,34 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
     if k in ("audio", "video"):
         return base | {"state": "ready"}
     if k == "none":
-        return base | {"state": "ready", "note": "There is no preview for this kind of file. meshpool cannot show it here."}
+        return base | {"state": "ready"} | _words(p, thumb)
     if st.st_size > MAX_TEXT:
         return base | {"kind": "none", "state": "ready", "note": "This file is larger than 2 MB. meshpool cannot show it here."}
     data = p.read_bytes()
-    if b"\0" in data[:8000]:
-        return base | {"kind": "none", "state": "ready", "note": "There is no preview for this kind of file. meshpool cannot show it here."}
-    return base | {"state": "ready", "text": data.decode("utf-8", errors="replace")}
+    from meshpool_harness.docread import MORE, decode_text
+    if MORE.is_binary(data[:8000], p.name):
+        return base | {"kind": "none", "state": "ready"} | _words(p, thumb)
+    return base | {"state": "ready", "text": decode_text(data).replace("\0", "")}
+
+
+def _words(p: Path, thumb: bool = False) -> dict:
+    """A file with no picture to show: its words when the app can read them (a Pages or Numbers document, a database, a
+    Parquet table, the list of what an archive holds), read only, else a note with what to save it as."""
+    note = "There is no preview for this kind of file."
+    ext = p.suffix.lower()
+    if thumb or ext == ".psd" or (p.stat().st_size > SHEET_MAX_BYTES and ext != ".zip"):
+        return {"note": note + " meshpool cannot show it here."}
+    from meshpool_harness.docread import MORE
+    try:
+        text = MORE.read(p, 60_000)
+    except Exception as e:  # noqa: BLE001 - a missing library, a file that went away
+        swallowed(e, "previews._words")
+        text = None
+    if not text:
+        return {"note": note + " meshpool cannot show it here."}
+    if isinstance(text, MORE.Unread):
+        return {"note": f"{note} {text}"}
+    return {"kind": "md", "read": True, "text": text[:60_000] + ("\n\n[the rest is not shown here]" if len(text) > 60_000 else "")}
 
 
 def _keep_page(f: Path, data: bytes) -> None:
