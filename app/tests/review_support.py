@@ -137,7 +137,8 @@ class App(f1_support.App):
         self.cases.write_text("{}")
         src = (REPO / "testkit" / "mock_llm.py").read_text()
         a, b = src.index("def _asked_tools"), src.index("def plan(messages, tools)")
-        (tmp / "mock.py").write_text(src[:a] + _OVER.replace("CASES", repr(str(self.cases))) + src[b:])
+        (tmp / "mock.py").write_text(src[:a] + _OVER.replace("CASES", repr(str(self.cases))) + src[b:].replace(
+            '"n_msgs":', '"asked": [m.get("content") for m in body.get("messages", []) if m["role"] == "user"][-2:], "n_msgs":', 1))
         super().__init__(tmp, port or free_port(), port + 1 if port else free_port(), mock_script=str(tmp / "mock.py"))
 
     def call(self, path: str, body=None):
