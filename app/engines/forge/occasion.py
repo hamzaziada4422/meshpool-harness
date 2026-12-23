@@ -5,7 +5,7 @@ Every request that was not a decision, a diagnosis, results or an update was pla
 firm's rules whatever the subject: a wedding had "How it works" and "The evidence", a class that asked "why" had a root
 cause with owners, and a pitch that raises money was told to ask for none. Read here once, in code:
 
-    kind_of(brief)          -> "pitch" | "sales" | "teaching" | "training" | "occasion" | "" (frame.kind_of asks first)
+    kind_of(brief)          -> "pitch" | "sales" | "teaching" | "training" | "occasion" | ""
     SHAPES / MORE / SHORT   -> the beats of each shape, more real ones for a longer deck, and which a short deck keeps
     ending(brief)           -> the ending the request names ("a toast"); "" when it names none, or the usual next steps
     ending_text / rule      -> how the deck ends and what it may ask for, for the planner
@@ -18,6 +18,8 @@ No model call, and nothing here names a slide's words."""
 from __future__ import annotations
 
 import re
+
+from .occasion_read import head, kind_of, reader  # noqa: F401 - read from what the request asks to be made
 
 ASKS = ("pitch", "sales")                       # the reader is asked for something
 PLAIN = ("teaching", "training", "occasion")    # nobody in the room is a business reader
@@ -79,71 +81,6 @@ MORE = {
 # the middle beats a short deck keeps, most needed first
 SHORT = {"pitch": [0, 2, 1, 4, 3], "sales": [0, 2, 1, 3], "teaching": [1, 0, 2, 3], "training": [1, 0, 2], "occasion": [1, 3, 0, 2]}
 
-# ------------------------------------------------------------------------------------------------ which occasion
-_PEOPLE = r"(?:my|our|his|her|their|the|a|an)"
-_OCCASION = re.compile(
-    r"(?i)\b(?:wedding|engagement party|(?:wedding |golden |silver )?anniversary|birthday|memorial|funeral|eulogy|celebration of "
-    r"life|baby shower|(?:bar|bat) mitzvah|christening|baptism|graduation (?:party|ceremony|day|slideshow)|graduation|retirement "
-    r"(?:party|do|dinner|send-off)|farewell (?:party|dinner)|family reunion|(?:hen|stag) (?:do|party)|quincea\u00f1era)\b"
-    # and in Arabic: wedding, engagement, graduation, memorial, birthday, anniversary
-    r"|\u0632\u0641\u0627\u0641|\u0639\u064f?\u0631\u0633|\u062e\u0637\u0648\u0628\u0629|\u062d\u0641\u0644 \u062a\u062e\u0631\u062c"
-    r"|\u062a\u0623\u0628\u064a\u0646|\u0639\u064a\u062f \u0645\u064a\u0644\u0627\u062f|\u0630\u0643\u0631\u0649 \u0632\u0648\u0627\u062c")
-# the trade round an occasion, not the occasion: "a wedding venue business", "the birthday cake market"
-_TRADE = re.compile(
-    r"(?i)\b(?:wedding|anniversary|birthday|memorial|funeral|graduation|party)s?\s+(?:venues?|planners?|planning|industry|markets?|"
-    r"business(?:es)?|services?|compan(?:y|ies)|start-?ups?|catering|photograph\w*|dress(?:es)?|brands?|insurance|halls?|homes?|"
-    r"funds?|cakes?|gifts?|rates?|sales|apps?|platforms?|hospital|cent(?:er|re)|hotels?)\b|\bcompany(?:'s)? (?:\w+ )?anniversary\b|"
-    r"\b(?:revenue|investors?|market share|ebitda|board of|business plan)\b"
-    r"|\u0642\u0627\u0639\u0627\u062a|\u0633\u0648\u0642 |\u0645\u0633\u062a\u062b\u0645\u0631|\u0625\u064a\u0631\u0627\u062f\u0627\u062a")
-_PITCH = re.compile(
-    r"(?i)\b(?:investor |start-?up |seed |fundraising )?pitch ?deck\b|\bpitch (?:to|for) (?:\w+ ){0,3}?(?:investors?|vcs?|angels?|funds?)\b|"
-    r"\b(?:we are|we're|we want to|to|is|are) rais(?:e|ing) (?:an? )?(?:[$\u20ac\u00a3]|usd|eur|gbp|egp|sar|aed|\d|seed|pre-seed|"
-    r"series|round|money|capital|funds)|\b(?:pre-)?seed round\b|\bseries [a-d] (?:round|deck|pitch)\b|\bfundrais\w+ deck\b"
-    r"|\u0639\u0631\u0636 (?:\u0644|\u0639\u0644\u0649 )?\u0644?\u0644\u0645\u0633\u062a\u062b\u0645\u0631\u064a\u0646"
-    r"|\u062c\u0648\u0644\u0629 (?:\u062a\u0645\u0648\u064a\u0644|\u0627\u0633\u062a\u062b\u0645\u0627\u0631)")
-_SALES = re.compile(
-    r"(?i)\bsales (?:deck|pitch)\b|\bpitch (?:to|for) (?:\w+ ){0,3}?(?:clients?|customers?|buyers?|prospects?)\b|\bwhy (?:to )?switch to "
-    r"(?:our|us)\b|\b(?:persuade|convince|win over) (?:\w+ ){0,3}?(?:customers?|clients?|buyers?|owners?)\b"
-    r"|\u0639\u0631\u0636 (?:\u0645\u0628\u064a\u0639\u0627\u062a|\u0628\u064a\u0639)")
-_LEARNERS = r"(?:class(?:es|room)?|students?|pupils?|learners|graders?|undergraduates|kids|children|sixth form(?:ers)?)"
-_TEACHING = re.compile(
-    rf"(?i)\bfor (?:{_PEOPLE} )?(?:(?!(?:asset|share|first|business|world|premium|luxury|investors?|board|committee|on|about)\b)"
-    rf"[\w'\u2019-]+ ){{0,4}}?{_LEARNERS}\b(?! (?:housing|action|lawsuit|loans?|market|recruitment|numbers|fees))|"
-    rf"\bteach (?:{_PEOPLE} )?(?:\w+ ){{0,3}}?{_LEARNERS}\b|\b(?:lesson|lecture) (?:on|about|slides|deck|for)\b|"
-    r"\bschool (?:project|presentation|report|assembly)\b|\bbook report\b|\b(?:year|grade) \d{1,2} (?:\w+ )?class\b"
-    r"|\u0644?\u0637\u0644\u0627\u0628|\u0644?\u0637\u0627\u0644\u0628\u0627\u062a|\u062f\u0631\u0633 (?:\u0639\u0646|\u0641\u064a)"
-    r"|\u062d\u0635\u0629 |\u0644\u0644\u0635\u0641 ")
-_TRAINING = re.compile(
-    r"(?i)\btraining (?:day|session|slides|deck|course|module|material|materials|presentation|pack)\b|\binduction (?:day|slides|"
-    r"deck|session|pack|for)\b|\bonboarding (?:day|slides|deck|session|pack|for new)\b|\bworkshop (?:slides|deck|for|on|about)\b|"
-    r"\b(?:to )?train (?:our|the|new|my|all) (?:\w+ ){0,2}?(?:staff|team|starters|hires|employees|drivers|volunteers|managers|crew)\b|"
-    r"\btoolbox talk\b|\bsafety (?:briefing|talk|training)\b"
-    r"|\u062f\u0648\u0631\u0629 \u062a\u062f\u0631\u064a\u0628\u064a\u0629|\u064a\u0648\u0645 \u062a\u062f\u0631\u064a\u0628|"
-    r"\u0648\u0631\u0634\u0629 \u0639\u0645\u0644|\u062a\u062f\u0631\u064a\u0628 (?:\u0627\u0644)?\u0645\u0648\u0638\u0641")
-# a reader who decides, or a question of whether to do it: that deck is a decision whatever its subject
-_DECIDING = re.compile(r"(?i)\b(?:board|leadership|steering|executive|committee|go/no-go|approv(?:e|al)|business case|recommend\w*|"
-                       r"whether (?:to|we)|should (?:we|the (?:company|school|board|group)))\b")
-
-
-def head(brief: str) -> str:
-    """The request itself: without the attached files' text and the line of settled answers under it."""
-    t = str(brief or "").split("\n--- ", 1)[0]
-    return re.split(r"\n\nBrief: ", t, maxsplit=1)[0]
-
-
-def kind_of(brief: str) -> str:
-    """The occasion the request is for; "" when it is a business deck like any other."""
-    t = head(brief)
-    if _OCCASION.search(t) and not _TRADE.search(t):
-        return "occasion"
-    if _DECIDING.search(t):
-        return ""
-    for kind, rx in (("pitch", _PITCH), ("sales", _SALES), ("teaching", _TEACHING), ("training", _TRAINING)):
-        if rx.search(t):
-            return kind
-    return ""
-
-
 def plain(kind: str) -> bool:
     return kind in PLAIN
 
@@ -165,29 +102,6 @@ def finance(kind: str, brief: str) -> bool:
     if plain(kind):
         return kind != "occasion" and bool(_FINANCE.search(head(brief)))
     return kind != "explainer" or bool(_MONEY.search(str(brief or "")))
-
-
-# ------------------------------------------------------------------------------------------------ who it is for
-_READER = re.compile(
-    rf"(?i)\bfor (?:the |a |an )?((?:(?!(?:the|a|an|about|on|and|with|to|of|in|at|from|next|this|last)\b)[\w'\u2019-]+ ){{0,5}}?"
-    r"(?:investors|vcs|angels|owners|class|students|pupils|graders|staff|starters|hires|employees|volunteers|managers|directors|"
-    r"customers|clients|buyers|partners|parents|teachers|nurses|doctors|engineers|drivers|farmers|residents|members|guests|donors|"
-    r"funders|regulators|suppliers|leaders|analysts|audience|colleagues|council|committee|families|patients|developers|"
-    r"journalists|visitors|tourists|founders))\b(?! (?:meeting|housing|service|services|satisfaction|relations|experience|base))")
-_READER_AR = re.compile("(?:^|\\s)(?:\u0625\u0644\u0649 |\u0644)(\u0644?(?:\u0645\u0633\u062a\u062b\u0645\u0631\u064a\u0646|\u0637\u0644\u0627\u0628|"
-                        "\u0645\u0648\u0638\u0641\u064a\u0646|\u0639\u0645\u0644\u0627\u0621|\u0645\u062f\u064a\u0631\u064a\u0646)[^.\u060c,:\n]{0,40}?)(?=\\s+(?:\u0639\u0646|\u062d\u0648\u0644|\u0641\u064a|\u0639\u0644\u0649)\\s|[.\u060c,:\n]|$)")
-
-
-def reader(brief: str) -> str:
-    """Who the request says the deck is for, in its own words; "" when it does not say."""
-    t = head(brief)
-    m = _READER.search(t)
-    if m:
-        return " ".join(m.group(1).split())
-    m = _READER_AR.search(t)
-    if m:
-        return re.sub("^\u0644", "\u0627\u0644", m.group(1).strip())
-    return "the family and their guests" if kind_of(brief) == "occasion" else ""
 
 
 # ------------------------------------------------------------------------------------------------ how it ends
@@ -263,6 +177,12 @@ _CLAUSE = re.compile(r"(?<=[.!?\u061f;])\s+|;\s+|\n+")
 def asks_ending(sentence: str) -> bool:
     """"End with 3 quiz questions" is an instruction, not a fact with a figure in it."""
     return bool(re.match(r"(?i)\W*(?:please\s+)?(?:end|close|finish|conclude|wrap up)\s+(?:\w+\s+){0,2}?(?:with|on|by)\b", sentence or ""))
+
+
+def only_length(sentence: str) -> bool:
+    """"8 slides." is how long the deck is, never a fact a slide can show."""
+    return bool(re.fullmatch(r"(?i)\W*(?:(?:in|about|around|up to|at most|max(?:imum)?|keep it (?:to|under)|make it) )*\d+ "
+                             r"(?:slides?|pages?|\u0634\u0631\u0627\u0626\u062d)(?: (?:please|max|only|at most))?\W*", sentence or ""))
 
 
 def said(brief: str) -> list[str]:

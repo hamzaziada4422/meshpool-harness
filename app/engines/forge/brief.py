@@ -46,7 +46,9 @@ _AUDIENCE_SAID = re.compile(r"(?i)\baudience\s*[:=]|\bfor (?:the|my|our|a|an) [\
                             r"\bpresent(?:ing|ed)? (?:it )?to\b|\bpurpose\s*[:=]|\bconference\b|\bstakeholders?\b|"
                             r"\bpartners?\b|\bregulators?\b|\bboss\b|\bmanager\b")
 _SLIDES = re.compile(r"(?i)(?<!\d)(\d{1,3})\s*[- ]?\s*(?:(?:slides?|pages?|folien|seiten|diapositiv\w*|p[aá]ginas?)\b|"
-                     "\u5e7b\u706f\u7247|\u9875|\u9801|\u30b9\u30e9\u30a4\u30c9|\uc7a5)|\\bslides?\\s*[:=]\\s*(\\d{1,3})\\b")
+                     "\u5e7b\u706f\u7247|\u9875|\u9801|\u30b9\u30e9\u30a4\u30c9|\uc7a5|"
+                     # Arabic: the word for slides is also the one for customer segments, so only where the phrase ends
+                     "\u0634\u0631(?:\u0627\u0626\u062d|\u064a\u062d\u0629)(?=\\s*(?:$|[.\u060c\u061b!\n]|\u0639\u0646 |\u062d\u0648\u0644 |\u0641\u0642\u0637)))|\\bslides?\\s*[:=]\\s*(\\d{1,3})\\b")
 # One slide asked for in words: "Make a slide that shows the TAM, SAM and SOM", "one slide on hiring", "a single title
 # slide". Release report, Nov 2026: that request was briefed as a 10-slide deck. Not when a deck, a presentation or
 # slides (plural) are asked for, and not "slide 3" or "a slide-in".

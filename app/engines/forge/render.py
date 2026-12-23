@@ -6513,7 +6513,7 @@ def a_executive_summary(ctx, s, sl, n):
             d = [{"text": b["text"] if isinstance(b, dict) else str(b), "size": z, "bullet": True, "space_before": 3,
                   "prov": (b.get("prov") if isinstance(b, dict) else None) or p.get("prov")}
                  for b in (p.get("bullets") or [])[:3]]
-            out.append((a, d, max(_need(a, lw - 2 * cellx if p.get("bullets") else lw, 0.94), _need(d, dw, 0.94) if d else 0) + (0.06 if ctx.variant else 0.2)))   # ruled rows: a
+            out.append((a, d, max(_need(a, (lw if d else dx + dw - lx) - 2 * cellx, 0.94), _need(d, dw, 0.94) if d else 0) + (0.06 if ctx.variant else 0.2)))   # ruled rows: a
             # line set 5% wider than measured wraps into the next row (live deck: "certainty" over row 04)
         return out
     laid = rows(size)
@@ -6536,7 +6536,7 @@ def a_executive_summary(ctx, s, sl, n):
     gap = max(0.0, (bottom - top - sum(h for *_, h in laid)) / max(1, len(laid) - 1))   # the air goes between
     # rows, the hairline in the middle of it: the last row ends on the band, no blank strip above it
     air = 0.0
-    if cellx and all(d for _, d, _h in laid):             # rows of cells: every row takes the same share of the air,
+    if cellx:                                             # rows of cells: every row takes the same share of the air,
         share, gap = (bottom - top) / max(1, len(laid)), 0.0   # above and below its words, which stand in its middle
         tall = max(h for *_, h in laid)
         if share - 0.08 >= SP.HOLLOW_MIN and min(_need(a, lw - 2 * cellx) for a, *_ in laid) < SP.HOLLOW * share:
@@ -6556,10 +6556,11 @@ def a_executive_summary(ctx, s, sl, n):
     tracker = len(pts) >= 2                               # the points are the deck's numbered sections
     for i, (a, d, h) in enumerate(laid):
         rh = h if len(laid) > 1 else h + gap
-        if cellx and d:                                   # the row's band less 0.04in each side: white gaps between
+        if cellx:                                         # the row's band less 0.04in each side: white gaps between; a
+            # claim with no evidence fills its row (one row without left the other cells' air to run over the title)
             c0 = y - gap / 2 + 0.04
             c1 = (y + rh + gap / 2 if i < len(laid) - 1 else y + rh) - 0.04
-            _fill(sl, LEFT, c0, lx + lw - LEFT, c1 - c0, TC.BACKGROUND_2, f"ov_ClaimCell{i + 1}")
+            _fill(sl, LEFT, c0, (lx + lw if d else dx + dw) - LEFT, c1 - c0, TC.BACKGROUND_2, f"ov_ClaimCell{i + 1}")
         mid = MSO_ANCHOR.MIDDLE if cellx else MSO_ANCHOR.TOP
         if icons[i] and not tracker:
             _icon(sl, icons[i], LEFT + cellx, y + 0.08, 0.42, re.sub(r"\*\*", "", pts[i].get("lead", ""))[:60])
@@ -6585,8 +6586,9 @@ def a_executive_summary(ctx, s, sl, n):
                          "numbers": False, "color": TC.ACCENT_6, "align": PP_ALIGN.RIGHT}])
         if i < len(laid) - 1:
             r0 = dx if cellx else LEFT                    # beside the cells, the rule runs under the evidence only
-            _rule(sl, r0, y + rh + gap / 2, (rx + rw if mets else RIGHT) - r0, TC.ACCENT_5, 0.5,
-                  f"SummaryRule{i + 1}")
+            if not cellx or d and laid[i + 1][1]:         # and none along a claim's own full cell: its edge is the line
+                _rule(sl, r0, y + rh + gap / 2, (rx + rw if mets else RIGHT) - r0, TC.ACCENT_5, 0.5,
+                      f"SummaryRule{i + 1}")
             bounds.append(y + rh + gap / 2)
         y += rh + gap
     if mets:

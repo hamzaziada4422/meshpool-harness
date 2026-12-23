@@ -108,8 +108,8 @@ def read(call, brief: str, kind_guess: str = "") -> dict:
         kind = "results"                                   # the Edita rule: only the user's words make results a decision
     if base["kind"] == "decision" and kind in ("explainer", "update"):
         kind = "decision"                                  # a deciding reader (a committee) keeps the decision frame
-    if base["kind"] in _OCCASIONS and kind not in _OCCASIONS:
-        kind = base["kind"]                                # the request names the occasion: a wedding never explains itself
+    if base["kind"] in _OCCASIONS and kind in ("explainer", "diagnosis", "update"):
+        kind = base["kind"]                                # a wedding never explains itself; a choice or results may be read
     must = [_clean(q, 200) for q in got.get("must_answer") or [] if str(q).strip()][:5]
     if kind == "explainer":             # "they know the water cycle, do not introduce it" on a deck asked to explain it
         got = dict(got, already_knows="")

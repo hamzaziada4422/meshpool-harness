@@ -103,9 +103,7 @@ def unlabel(brief: str) -> str:
 def kind_of(brief: str) -> str:
     occasion = OC.kind_of("\n".join(unlabel(x) for x in OC.head(brief).splitlines()))
     brief = unlabel(brief)
-    if occasion == "occasion":
-        return occasion
-    if _RESULTS.search(brief) and not _ASK.search(brief):
+    if _RESULTS.search(brief) and not _ASK.search(brief) and occasion != "occasion":
         return "results"
     if occasion:
         return occasion
