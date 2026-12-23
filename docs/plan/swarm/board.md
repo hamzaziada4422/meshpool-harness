@@ -40,6 +40,9 @@ Only the lead edits this page. Started 17:07 UTC on 23 December 2026, no fixed e
 | LIBRARY, STORY, MASTERS | DK12, DK14, DK16 | Slide library; story; templates and Arabic | wave 2, started early | |
 | EXCEL, WORD | O1, O2 | Excel; Word and PDF | wave 2, started early | |
 | G11 | A4 | Connector clients | wave 2, started early | |
+| INTENT | A1 | Understands what is meant with any model; list of things asked for (G9) | owner's priority, running | |
+| EDITS, REVIEWEDITS | E1, E2 | Edits done exactly as asked; see, keep or put back changes | owner's priority, running | |
+| CORRECT | Q1 | Replies and files are right, no false alarms | owner's priority, running | |
 | UX study | lead | The real app used by 8 kinds of people, screens looked at | running | |
 
 The run goes on until everything here is done (owner, 23 December); the user's experience comes first.

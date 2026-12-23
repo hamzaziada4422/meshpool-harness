@@ -6,3 +6,4 @@
 - 17:08. No Windows or Mac here. P2 can only check by reading and by faking the platform; the report says so.
 - 18:27 merged the other branch into swarm/integration (4 commits, up to b74b7cbe).
 - 18:45 the owner changed two things: the run goes on until everything in the brief is done (the 12 hour limit no longer holds), and other issues found on the way are fixed too. The user's experience is the most important thing: when two items compete, the one a user feels more goes first. The rules in section 2 of the brief still hold, and so does "do not merge to main, do not release".
+- 18:46 the owner added: accepting edits, understanding the intent whatever the model, and being correct. New items INTENT (with G9), EDITS, REVIEWEDITS and CORRECT. "Accept edits" can mean carrying out a change that is asked for or approving a change that was made; both are covered. Tested with deliberately weak scripted models, as live models are off.
