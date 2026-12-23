@@ -81,6 +81,14 @@ def test_a_call_in_words_that_was_not_run_is_said_to_the_model_once_when_work_wa
     assert (chat.d / "notes.txt").exists() and calls >= 2 and len(told) == 1
 
 
+@pytest.mark.parametrize("text,look", [
+    ("meeting minutes from my notes + action list", False), ("action list for Monday", False), ("do that again for the other file", False),
+    ("please check the letter", True), ("list the files in here", True), ("summarise the report", True), ("do I need a visa", True),
+    ("what is in the report?", True)])
+def test_a_request_for_words_is_told_from_a_request_for_work(text, look):
+    assert INT.asks_to_look(text) is look
+
+
 class _Chat:
     """What call_meant looks at: the request and what the chat read."""
 

@@ -16,7 +16,7 @@ import re
 from pathlib import Path
 
 from meshpool_harness.agent.things import FILE, thing
-from meshpool_harness.agent.asked import _alike, SEP, words
+from meshpool_harness.agent.asked import _alike, _POLITE, SEP, split, words
 from meshpool_harness import pace as PACE
 from meshpool_harness.core import finishing as FIN
 from meshpool_harness.core.swallowed import swallowed
@@ -242,6 +242,16 @@ def asks_for_the_form(asked: str) -> bool:
     return bool(_FORM.search(str(asked or "")))
 
 
+def asks_to_look(asked: str) -> bool:
+    """The request is for words: a question, or to look and tell ("check the letter", "list the files"). "Meeting minutes
+    and an action list" names things to make, though "list" can be a verb."""
+    asked = str(asked or "")
+    if FIN.is_question(asked):
+        return True
+    bare = _POLITE.sub("", asked.strip())
+    return PACE.report_only(asked) and not (split(asked) or thing(bare) and not PACE._LOOK.match(bare))
+
+
 def leads_to_a_call(before: str) -> bool:
     """The words right before a call say that it is being made: "I'll make it now:", "Let me look at the file."."""
     t = " ".join(re.sub(r"[*_`#>]", "", str(before or "")).split()).rstrip(" :.\u2026")
@@ -275,7 +285,7 @@ def call_meant(agent, before: str, after: str, calls: list, form: str) -> bool:
         return False
     if leads_to_a_call(before) or not before and not after:
         return not (before and _was_read(agent, calls, as_call=True))
-    looks = FIN.is_question(asked) or PACE.report_only(asked) or _was_read(agent, calls)
+    looks = asks_to_look(asked) or _was_read(agent, calls)
     if before:
         return form == "end" and not looks               # "Here you go." and the call: as it always ran
     return bool(_DOES.search(after)) and len(after) <= 400 and not looks      # the call, then what it does
@@ -284,7 +294,7 @@ def call_meant(agent, before: str, after: str, calls: list, form: str) -> bool:
 def _call_shown(agent, g: dict, asked: str, final: str) -> str:
     """The reply holds a call as text that was not run, and the request was for work."""
     from meshpool_harness.core import textcalls as TC
-    if g.get("shown_n") or FIN.is_question(asked) or asks_for_the_form(asked) or PACE.report_only(asked):
+    if g.get("shown_n") or asks_to_look(asked) or asks_for_the_form(asked):
         return ""
     probe = {"content": final}
     if not TC.recover(probe, [t["function"]["name"] for t in agent.tool_schemas()], lambda *a: True):

@@ -10654,7 +10654,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         tool = CF.name_of("bash", offered)
         asked = self._own_words()
         if not (cmd and tool and self._finish in CF.WHOLE and INT.leads_to_a_call(said)) or self.plan \
-                or _FIN.is_question(asked) or PACE.report_only(asked) or INT.asks_for_the_form(asked):
+                or INT.asks_to_look(asked) or INT.asks_for_the_form(asked):
             return False
         import uuid
         msg["content"] = said
