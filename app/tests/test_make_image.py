@@ -186,6 +186,19 @@ def test_a_chat_asked_for_a_picture_has_the_tool(turn, kind, ask):
     assert "make_image" in turn.offered, sorted(turn.offered)
 
 
+def test_the_tool_is_told_in_short_until_a_message_is_about_a_picture(tmp_path):
+    """The whole text of the tool went with every call of every Work chat (400 tokens); the chat still has the tool, for
+    the ask no word list knows ("make the sky purple")."""
+    from meshpool_harness.agent import core, make_image as MI
+    a = core.Agent(str(tmp_path), mode="auto", profile="work", sessions_dir=str(tmp_path / "s"))
+
+    def told():
+        return [t for t in a.tool_schemas() if t["function"]["name"] == "make_image"]
+    assert told() == [MI.SHORT] and set(MI.SHORT["function"]["parameters"]["properties"]) == {"prompt", "image"}
+    a.picture_on = True
+    assert told() == [MI.SCHEMA]
+
+
 def test_with_the_internet_off_the_tool_is_not_there_and_nothing_is_sent(turn):
     turn.run("Make me a picture of a fox", {"prompt": "a fox"}, no_internet=True)
     assert "make_image" not in turn.offered and turn.api.images == []

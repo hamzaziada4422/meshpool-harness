@@ -4567,6 +4567,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
 
     def tool_schemas(self) -> list:
         out = self._tool_schemas()
+        if not self.picture_on:              # every call carries the list: the picture tool in short until it is needed
+            out = [MI.SHORT if x["function"]["name"] == MI.NAME else x for x in out]
         if not self.plan and not self._codex() and not getattr(self, "_is_grader", False) and not getattr(self, "_delegate_depth", 0) \
                 and not any(x["function"]["name"] == "report_blocker" for x in out) \
                 and os.environ.get("MH_REPORT_BLOCKER", "1") != "0" and "report_blocker" in T.SCHEMAS \
@@ -7348,8 +7350,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             pass
         return self._repeat_guard(c, g, cut)
 
-    _POLL = re.compile(r"\b(gh\s+(run|pr|workflow)|curl|wget|kubectl\s+get|docker\s+(ps|logs)|systemctl\s+status|squeue|"
-                       r"tail\s+-f|sleep|ping|watch)\b")
+    _POLL = re.compile(r"\b(gh\s+(run|pr|workflow)|curl|wget|kubectl\s+\w+|docker\s+(ps|logs|inspect|compose\s+ps)|systemctl\s+"
+                       r"status|squeue|tail\s+-f|sleep|ping|watch|aws|gcloud|az|ssh|nslookup|dig|pgrep|ps|lsof|netstat|ss|"
+                       r"launchctl|vercel|netlify|flyctl)(?![\w./\-])")
     _SCRATCH = re.compile(r"(^|/)(_[^/]*|(check|probe|scratch|tmp|debug|repro|try)[\w.-]*)\.(py|js|ts|sh|txt|json)$", re.I)
 
     # OpenHands' stuck detector (openhands-sdk 1.21, conversation/stuck_detector.py, MIT), its three call patterns for
@@ -9490,7 +9493,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             held = CG.refuse(name, args, self.profile, self.root, read_only=name in READ_ONLY)
             if held:
                 return held
-            held = CG.dcf_by_hand(name, args, getattr(self, "_asked_text", ""))   # a DCF goes through dcf_kit.py
+            held = CG.dcf_by_hand(name, args, getattr(self, "_asked_text", ""), self.root)   # a DCF goes through dcf_kit.py
             if held:
                 return held
             why = CG.flag(name, args, self.messages, getattr(self, "_asked_text", ""))

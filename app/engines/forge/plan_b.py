@@ -84,8 +84,9 @@ def deck_name(brief: str) -> str:
     return t[:1].upper() + t[1:]
 
 
-def plan(brief: str, n: int, frame: dict | None, facts: list, cover: bool = True, closing: bool = False) -> dict:
-    """The storyline from the request alone: exactly n slides, each with its topic, the facts that belong to it and the
+def plan(brief: str, n: int, frame: dict | None, facts: list, cover: bool = True, closing: bool = False,
+         at_most: bool = False) -> dict:
+    """The storyline from the request alone: exactly n slides (at most n when nobody gave the number), each with its topic, the facts that belong to it and the
     order to its writer to turn the topic into a full-sentence conclusion."""
     named = topics(brief)
     beats = named or [str(b) for b in (frame or {}).get("skeleton") or []]
@@ -96,8 +97,11 @@ def plan(brief: str, n: int, frame: dict | None, facts: list, cover: bool = True
     room = max(1, n - (1 if cover else 0))
     if len(beats) > room:                                  # more than fit: the last one stays, the middle ones give way
         beats = beats[: room - 1] + beats[-1:]
-    while len(beats) < room:
-        beats.insert(max(1, len(beats) - 1), f"Further evidence, part {len(beats)}")
+    if len(beats) < room and not at_most:                  # each further slide has a fact of its own to state, and only when
+        told = [_sentence(f.get("text")) for f in facts if isinstance(f, dict) and not f.get("agent_asserted")]   # those run
+        spare = [t for t in dict.fromkeys(told) if len(t.split()) >= 4 and not any(t in b for b in beats)]        # out a part
+        while len(beats) < room:
+            beats.insert(max(1, len(beats) - 1), spare.pop(0) if spare else f"More on {deck_name(brief)}, part {len(beats)}")
     sub = head.split(":", 1)[1].strip(" .\"'\u201c\u201d") if ":" in head else ""
     slides, used = [], {}
     if cover:

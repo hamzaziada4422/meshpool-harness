@@ -315,7 +315,7 @@
   "MH_SESSION_ID": "Set by meshpool from --session-id: the id of the new session.",
   "MH_SESSION_NAME": "Set by meshpool from --name: the session's title.",
   "MH_SHAPE_NUDGE": "Runs in a row of the same command with only its numbers changed before a note (default 4). 0: off.",
-  "MH_SHAPE_WRAP": "Runs in a row of the same command with only its numbers changed before tools go off (default 8). 0: off.",
+  "MH_SHAPE_WRAP": "Runs in a row of the same command with only its numbers changed before tools go off (default 20), when all they report is a time. 0: off.",
   "MH_SHARED_LIBRARY": "A folder, or the https address of an exported slide library, that a company shares. meshpool library sync downloads it.",
   "MH_SHARED_LIBRARY_SHA256": "The SHA-256 of the archive in MH_SHARED_LIBRARY. Unset: the first word of <address>.sha256.",
   "MH_SHARED_SLOTS": "1 (default) shares model request slots across meshpool processes. Anything else keeps them per process.",

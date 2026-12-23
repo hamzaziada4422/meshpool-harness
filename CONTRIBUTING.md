@@ -10,7 +10,7 @@ skip when they are missing.
 ```bash
 git clone https://github.com/hamzaziada4422/meshpool-harness.git
 cd meshpool-harness/app
-pip install -r ../packaging/requirements-cli.txt pytest pytest-xdist jsonschema
+pip install -r ../packaging/requirements-cli.txt -r ../packaging/requirements-tests.txt
 python -m meshpool_harness ui
 ```
 

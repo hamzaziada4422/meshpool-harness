@@ -11,7 +11,7 @@ Only the lead edits this page. Started 17:07 UTC on 23 December 2026, no fixed e
 
 | Id | Owner | Item | State | Commit |
 |---|---|---|---|---|
-| B1B2 | F1 | Finished files hidden; files with no card | wave 1 | |
+| B1B2 | F1 | Finished files hidden; files with no card | third design running | first two broke in review: they guessed from words |
 | B3 | A1 | Next steps after a deck refused | merged 21:15 (e1ac5ee0) | |
 | T2A | A2 | Refusal rules in core.py | wave 1 | |
 | B4 | C5 | Chat titles | merged 21:02 (26decf2e) | |
@@ -20,7 +20,7 @@ Only the lead edits this page. Started 17:07 UTC on 23 December 2026, no fixed e
 | B9 | C2 | Copy gives raw Markdown | wave 1 | |
 | B5 | C4 | Website preview | wave 1 | |
 | B7, B6 | DK15 | Deck follow-ups; editing a user's own deck | wave 1 | |
-| T1 | M2 | Tests that fail before the run | wave 1 | |
+| T1 | M2 | Tests that fail before the run | merged | f5d848959, 21:58 |
 | BRIEFS, ASKBANK | M3 | 28 deck briefs; 300 asks | wave 1 | |
 | D1D3, RIGHTCHART | DK1, DK2 | Growth rates and automatic marks; the right chart | wave 1 | |
 | D2, TABLES | DK4 | Table turned into a wrong chart; tables | wave 1 | |
@@ -42,7 +42,10 @@ Only the lead edits this page. Started 17:07 UTC on 23 December 2026, no fixed e
 | G11 | A4 | Connector clients | merged 20:46 (c88d2a71), by the features session | nothing tried on a real service; the owner must register the clients (OWNER_ACTIONS.md) |
 | INTENT | A1 | Understands what is meant with any model; list of things asked for (G9) | owner's priority, running | |
 | EDITS, REVIEWEDITS | E1, E2 | Edits done exactly as asked; see, keep or put back changes | owner's priority, running | |
-| CORRECT | Q1 | Replies and files are right, no false alarms | owner's priority, running | |
+| CORRECT | Q1 | Replies and files are right, no false alarms | owner's priority, in review | swarm/CORRECT-YEAR (one commit, 377 tests pass) goes in right after it |
+| MADEUP | Q2 | No invented addresses, names, prices or attachments in new files | after CORRECT | |
+| DATESHIFT | E2 | Dates that depend on a changed date are moved or named | after EDITS | |
+| NEATFILE | D9 | New Word and Excel files are put in order without a model call | documents session, after WORD | |
 | UX study | lead | 162 reports, 155 stand, 14 items in `ux/` | done | |
 | UXALLOW | UX | One 'Always allow in this folder' on a small edit saves the bare tool exec_command and switches off nearly every later question (and 8 more) | running or queued | |
 | UXREPLY | UX | After Stop, the next answer is written into the stopped one and the old text is lost (and 9 more) | running or queued | |
