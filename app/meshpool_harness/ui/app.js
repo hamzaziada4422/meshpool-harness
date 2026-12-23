@@ -486,12 +486,13 @@ async function officePairs() {
 }
 
 /* ================================== state ================================== */
+const QUICK = document.documentElement.dataset.quick !== undefined;      // this page is the small window (quick.js): it leaves what the main one remembers alone
 const S = {
   settings: null, models: null, projects: [], pj: [], threads: [], skills: [], harnesses: [], defaults: {},
   cur: null,                         // the open chat: {id, total, view, epoch, ...}
   view: "chat",                      // "chat" (a chat or the new-chat home), "project" (a project's page) or "page" (a gallery)
   pjId: "",                          // the project page that is open
-  mode: store("appmode") === "code" ? "code" : "chat",   // the sidebar mode: Chat or Code
+  mode: !QUICK && store("appmode") === "code" ? "code" : "chat",   // the sidebar mode: Chat or Code
   page: "",                          // the open gallery page when view is "page" (projects, artifacts, scheduled, plugins)
   // draft: what the next new chat will use. project is a folder the user picked for this chat (usually none: a chat
   // gets its own private folder), pid a Meshpool project, harness "meshpool-auto" (Meshpool picks the agent).
@@ -803,7 +804,12 @@ function setupComposer() {
   const c = $("#composer");
   c.addEventListener("dragover", e => { e.preventDefault(); c.classList.add("drag"); });
   c.addEventListener("dragleave", () => c.classList.remove("drag"));
-  c.addEventListener("drop", e => { e.preventDefault(); c.classList.remove("drag"); addAttachments([...e.dataTransfer.files]); });
+  c.addEventListener("drop", e => { e.preventDefault(); c.classList.remove("drag");
+    const files = [...e.dataTransfer.files], text = files.length ? "" : e.dataTransfer.getData("text/plain");
+    if (!text) return addAttachments(files);
+    const at = inp.selectionEnd, gap = at && !/\s$/.test(inp.value.slice(0, at)) ? " " : "";     // words dragged from another app: into the box, at the cursor
+    inp.setRangeText(gap + text, at, at, "end"); inp.focus({preventScroll: true}); inp.dispatchEvent(new Event("input"));
+  });
   // The whole chat pane takes a dropped file the way the box does (same highlight, same chip). Elsewhere a dropped file
   // is ignored: the browser used to open it in place of the app. A project page has its own drop (projects.js).
   const pane = $("#conv"), hasFiles = e => [...(e.dataTransfer?.types || [])].includes("Files");
@@ -1633,13 +1639,13 @@ function openThread(id, fresh, find) {
   const from = S.view !== "chat" ? "page" : S.cur ? "chat" : "home";
   const seen = S.threads.find(t => t.id === id);
   if (seen?.unread) { seen.unread = false; post(`/api/threads/${id}`, {action: "seen"}).catch(() => {}); }
-  store("last_chat", id);
+  if (!QUICK) store("last_chat", id);
   S.view = "chat"; S.pjId = ""; S.draft.pid = "";
   $("#app").classList.remove("sideopen");
   leaveChat(S.cur);
   const back = !S.panel && S.panelWas; if (back) S.panel = back; S.panelWas = null;      // shut by a page or a project (panelAway)
   const known = S.threads.find(t => t.id === id);
-  if (known) { const m = isCodeThread(known) ? "code" : "chat"; if (S.mode !== m) { S.mode = m; store("appmode", m); syncMode(); } }
+  if (known) { const m = isCodeThread(known) ? "code" : "chat"; if (S.mode !== m) { S.mode = m; if (!QUICK) store("appmode", m); syncMode(); } }
   const hit = !fresh && CACHE.get(id);
   S.cur = {id, total: 0, view: fresh ? {id, state: "starting", harness: {id: S.draft.harness}, model: S.draft.model || S.models?.default, mode: S.draft.mode || defaultMode(), events: []} : null, epoch: -1, groups: null, live: null, tools: {}, pollT: null, turn: 0, log: [], q: [], find: find || ""};
   if (!fresh && known) S.cur.view = {id, title: known.title, state: known.state, kind: known.kind, workdir: known.workdir, scratch: known.scratch, project_id: known.project_id || "", pinned: known.pinned, harness: harness(known.harness), events: [], prefill: true};
@@ -5151,7 +5157,7 @@ async function restartApp(bootBefore) {
     // the sidebar says another one waits (shell.js waitRow).
     const waiting = S.threads.find(t => t.state === "waiting" && !t.archived);
     const at = store("last_chat"), last = S.threads.some(t => t.id === at && !t.archived) ? at : "";
-    if (here) booting = null;
+    if (here || QUICK) booting = null;
     else if (kept) booting = kept.pj ? openProject(kept.pj) : kept.chat ? openThread(kept.chat) : null;
     else if (waiting && !(reloaded && last)) booting = openThread(waiting.id);
     else if (last) booting = openThread(last);
@@ -5179,6 +5185,7 @@ async function restartApp(bootBefore) {
   document.addEventListener("visibilitychange", () => { if (document.hidden) return; S.spTick?.(); thT = Date.now(); Promise.resolve(loadThreads()).catch(() => {}); wakeFrame(); const c = S.cur; if (c && !c.stage) { clearTimeout(c.pollT); c.quiet = 0; poll(); } });
   loadToday();          // the running total under the message box (U-C3)
   S.booted = true;      // start-up is over: the first chat (or a new one) is open; the UI tests wait for this
+  window.quickTake?.();                                // a chat the small window handed over while this one started
   if (S.sendEarly) sendNow(false);
 })();
 

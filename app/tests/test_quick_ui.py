@@ -147,6 +147,7 @@ def test_it_is_small_whole_and_ready_to_type(ctx, app, size, lang, theme):
         ctx.add_init_script(f"localStorage.setItem('mp_theme', JSON.stringify('{theme}'))")
         pg = _quick(ctx, app, *size)
         assert pg.evaluate(FITS) == {"out": [], "wide": 0, "side": False, "top": False, "cards": False}
+        assert pg.evaluate("() => $('#composer').getBoundingClientRect().width / innerWidth") > .85, "the box is not as wide as the window"
         assert pg.evaluate("() => document.activeElement.id") == "input"
         assert pg.evaluate("() => document.documentElement.dir") == ("rtl" if lang == "ar" else "ltr")
         for b in ("#qPic", "#qSel", "#qClose", "#qNew"):
@@ -201,10 +202,10 @@ def test_esc_hides_it_keeps_the_words_and_leaves_the_work_alone(ctx, app):
 def test_esc_closes_an_open_menu_first(ctx, app):
     pg = _quick(ctx, app)
     pg.click("#attBtn")
-    pg.wait_for_selector("#pop")
+    pg.wait_for_selector("#ctx")
     pg.keyboard.press("Escape")
     pg.wait_for_timeout(400)
-    assert not pg.query_selector("#pop") and _did(ctx) == []
+    assert not pg.query_selector("#ctx") and _did(ctx) == []
 
 
 def test_a_screenshot_is_shown_before_it_is_sent(ctx, app):

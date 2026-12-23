@@ -1,0 +1,26 @@
+/* The quick window (quick.js): the app's page made small. Everything here is under html[data-quick], except the row in
+   Settings that names its shortcut. */
+html[data-quick] :is(#side,#topbar,#panel,.homebelow,#selrow .sl,.hl-hint){display:none}
+html[data-quick] .app{--sw:0px;display:block}html[data-quick] .main{height:100%}
+#qbar{flex:none;display:flex;align-items:center;gap:4px;padding:8px}
+#qbar .sp{flex:1}#qbar .btn{padding:6px 12px}
+html[data-quick] .composer-wrap{padding:0 12px 4px}
+html[data-quick] .selrow{justify-content:flex-end}
+html[data-quick] .hero h1{font-size:var(--fs-xl);margin:0}
+html[data-quick] .hintline:not(:has(.hl-status>*)){display:none}
+html[data-quick] #cbar .pill span{white-space:nowrap}
+@media (max-width:480px){html[data-quick] #cbar :is(#qPic,#qSel) span{display:none}}
+#qNote{display:flex;align-items:center;gap:12px;justify-content:space-between;max-width:var(--colw,656px);margin:0 auto 8px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--fill);font-size:var(--fs-s)}
+#qNote[hidden]{display:none}#qNote .btn{flex:none}
+html[data-quick] #attachRow{max-height:144px;overflow-y:auto}
+html[data-quick] .att-chip{max-width:100%}
+html[data-quick] .att-chip .qpic{width:auto;height:auto;padding:0;border-radius:var(--r-s);cursor:zoom-in}
+html[data-quick] .att-chip .qpic img{display:block;width:112px;height:70px;object-fit:cover;object-position:top}
+.qlook .dlg{width:min(900px,100%);display:flex;flex-direction:column;max-height:calc(100vh - 32px);padding:12px}
+.qlook .dlg p{margin:0 0 8px}.qlook .dlg .row{margin-top:8px}
+.qshot{position:relative;flex:1;min-height:0;display:flex;justify-content:center;align-items:center}
+.qshot img{max-width:100%;max-height:calc(100vh - 150px);cursor:crosshair;touch-action:none;user-select:none;-webkit-user-select:none}
+.qshot i{position:absolute;border:2px solid var(--pool);background:color-mix(in srgb,var(--pool) 14%,transparent);pointer-events:none}
+.qshot i[hidden]{display:none}
+.qkc{display:flex;align-items:center;gap:12px}.qkc kbd{font:inherit}
+.qksay{margin:8px 0;color:var(--ink-2);font-size:var(--fs-s)}.qksay:empty{display:none}
