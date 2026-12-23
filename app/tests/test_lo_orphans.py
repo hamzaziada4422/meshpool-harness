@@ -191,6 +191,36 @@ def test_sigint_still_raises_keyboardinterrupt(tmp_path):
     assert not _gone_within(runs, 5)
 
 
+@pytest.mark.parametrize("thread", ["the main thread", "another thread"])
+@pytest.mark.parametrize("sig", ["SIGHUP", "SIGTERM", "SIGINT"])
+def test_a_signal_while_libreoffice_is_being_started_ends_it_too(tmp_path, sig, thread):
+    """Popen returns a moment after the program began to run. A signal in that moment ended the app and left the
+    LibreOffice running; it was seen once on a busy computer, and here the moment is made a second long."""
+    exe = _stand_in(tmp_path)
+    p = _caller(tmp_path, f"""
+        import subprocess, threading, time
+        real = subprocess.Popen
+        def slow(cmd, *a, **k):
+            pr = real(cmd, *a, **k)
+            if cmd[0] == {str(exe)!r}:
+                time.sleep(1.5)
+            return pr
+        subprocess.Popen = slow
+        lo_run.install_signal_handlers()
+        if {thread == "the main thread"}:
+            lo_run._run_once([{str(exe)!r}], 120)
+        else:
+            threading.Thread(target=lo_run._run_once, args=([{str(exe)!r}], 120), daemon=True).start()
+            while True:
+                time.sleep(0.1)
+        """)
+    runs = _wait_pids(tmp_path / "pids")
+    assert runs
+    p.send_signal(getattr(signal, sig))
+    assert p.wait(30) != 0
+    assert not _gone_within(runs, 5)
+
+
 def test_the_signal_tests_do_not_depend_on_how_the_suite_was_started(tmp_path):
     """nohup and a shell's background job start the suite with SIGHUP and SIGINT ignored, and a program inherits that:
     the callers above then outlived the signals sent to them. A caller starts with both at their default."""

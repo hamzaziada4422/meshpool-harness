@@ -228,6 +228,8 @@ def quiet_tail(text: str, n: int = 600) -> str:
 
 # ---------------------------------------------------------------- one-off runs
 _LIVE: set = set()          # one-off runs in flight: killed with everything they started at exit (kill_live)
+_STARTING: list = []        # the threads that are starting one right now: it runs already, and is not in _LIVE yet
+_LATE: list = []            # signals that arrived during a start of the main thread: acted on once the run is in _LIVE
 _WARM: set = set()          # programs that started and finished once in this process
 _OK: set = set()            # programs that made a file at least once in this process: macOS let them run
 
@@ -256,6 +258,26 @@ def kill_tree(proc) -> None:
 def kill_live() -> None:
     for pr in list(_LIVE):
         kill_tree(pr)
+
+
+def _start(cmd, **kw) -> subprocess.Popen:
+    """Start a one-off run and list it in _LIVE. Popen returns a moment after the program began to run; a signal in that
+    moment found nothing to kill, this process ended, and the LibreOffice stayed (seen on a busy computer)."""
+    me = threading.get_ident()
+    _STARTING.append(me)
+    pr = None
+    try:
+        pr = subprocess.Popen(cmd, **kw)
+        _LIVE.add(pr)
+    finally:
+        _STARTING.remove(me)
+        while _LATE and threading.current_thread() is threading.main_thread():
+            try:
+                _on_signal(_LATE.pop(0), None)
+            except BaseException:              # KeyboardInterrupt or the app's own exit; the run was killed first
+                _LIVE.discard(pr)
+                raise
+    return pr
 
 
 def is_warm(exe: str) -> bool:
@@ -471,8 +493,7 @@ def watched_run(cmd, timeout: float | None = None, *, input=None, capture_output
             raise subprocess.CalledProcessError(1, cmd, "", short)
         return subprocess.CompletedProcess(cmd, 1, "" if capture_output else None, short if capture_output else None)
     guard()
-    pr = subprocess.Popen(cmd, **kw)
-    _LIVE.add(pr)
+    pr = _start(cmd, **kw)
     try:
         try:
             watch(pr)
@@ -517,7 +538,13 @@ def _kill_everything() -> None:
 
 
 def _on_signal(signum, frame):
+    if threading.get_ident() in _STARTING:     # inside _start on this thread: it calls back as soon as the run is listed
+        _LATE.append(signum)
+        return None
     try:
+        end = time.monotonic() + 2             # another thread's start: a moment, then its run is listed too
+        while _STARTING and time.monotonic() < end:
+            time.sleep(0.01)
         _kill_everything()
     except Exception:  # noqa: BLE001, S110 - the signal must take effect whatever happened here
         pass
@@ -620,9 +647,8 @@ def profile_in(cmdline) -> str:
 
 def _run_once(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     guard()                                    # up before the run starts: it hears of the run right after its start
-    pr = subprocess.Popen([str(c) for c in cmd], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, text=True, errors="replace", env=soffice_env(), **_group_kw())
-    _LIVE.add(pr)                              # first: a signal from here on finds it (install_signal_handlers)
+    pr = _start([str(c) for c in cmd], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, text=True, errors="replace", env=soffice_env(), **_group_kw())
     t0 = time.time()
     peak = None
     try:
