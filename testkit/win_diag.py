@@ -40,18 +40,29 @@ oterm = winjob.terminate
 def tspy(p, *a):
     r = oterm(p, *a); say("terminate", p.pid, "->", r); return r
 winjob.terminate = tspy
-# 1. the bundled bash by itself
 bash = C.find_bash()
 os.environ["PATH"] = str(Path(bash).parent) + os.pathsep + os.environ["PATH"]      # the app's own sleep, a script
-for i in range(3):
-    p = subprocess.Popen([bash, "-c", "sleep 25; echo slept"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x200 | 0x08000000 | winjob.held())
-    winjob.confine(p); time.sleep(3); show(f"plain {i} running"); winjob.terminate(p); time.sleep(1); show(f"plain {i} after terminate"); clean()
-# 2. the chat's command tool, stopped
-ws = T.Workspace(Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp()))
-for i in range(2):
-    t = time.time(); ws.should_stop = lambda: time.time() - t > 4
-    th = threading.Thread(target=lambda: say("tool said", str(ws.exec_command("sleep 25; echo slept"))[:200])); th.start(); time.sleep(3); show(f"tool {i} running"); th.join(); time.sleep(1); show(f"tool {i} after stop"); clean()
-ws.should_stop = None
+seen = {}
+def watch(tag, over, every=0.15):
+    """Every program of a command, looked at from its start: the first look, and any that is outside a job."""
+    while not over.is_set():
+        jobs = [j for j, _p in list(winjob._KEEP)]
+        for x in procs():
+            st = (injob(x[0], winjob._APP["job"]), bool([1 for j in jobs if injob(x[0], j) == 1]))
+            if seen.get(x[0], (None,))[0] != st:
+                seen[x[0]] = (st, x)
+                if st[0] == 0 or tag == "threads" and not st[1]: say("OUT", tag, x, "app job", st[0], "own", st[1])
+        time.sleep(every)
+# 2. three chats' command tools at once, in this process
+over = threading.Event(); w = threading.Thread(target=watch, args=("threads", over)); w.start()
+def busy(n):
+    ws = T.Workspace(tempfile.mkdtemp(), tempfile.mkdtemp())
+    for i in range(12):
+        t = time.time(); d = 0.3 + (i * 7 + n * 5) % 11 / 3
+        ws.should_stop = lambda: time.time() - t > d
+        ws.exec_command("for i in 1 2 3; do echo tick $i; sleep 1; done" if i % 3 == 1 else "sleep 25; echo slept")
+ts = [threading.Thread(target=busy, args=(n,)) for n in range(3)]
+[t.start() for t in ts]; [t.join() for t in ts]; time.sleep(2); show("threads: after all were stopped"); over.set(); w.join(); clean()
 # 3. the whole app: a chat stopped, then the app closed
 from ui_token import token
 mock = subprocess.Popen([sys.executable, str(HERE / "mock_llm.py"), "8911", str(Path(tempfile.mkdtemp()) / "m.jsonl")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -67,16 +78,18 @@ tok = token(B)
 def call(path, body=None):
     r = urllib.request.Request(B + path, data=None if body is None else json.dumps(body).encode(), headers={"X-Meshpool-Token": tok, "Content-Type": "application/json"})
     return json.loads(urllib.request.urlopen(r, timeout=60).read())
-for how in ("stop", "stop", "close"):
-    aid = call("/api/agent", {"workdir": proj, "mode": "auto"})["id"]
-    call(f"/api/agent/{aid}/send", {"text": "long task please"})
-    for _ in range(60):
-        if procs(): break
-        time.sleep(0.5)
-    time.sleep(2); show(f"app, {how}: running")
-    if how == "stop":
-        say("stop:", str(call(f"/api/agent/{aid}/stop", {}))[:200]); time.sleep(2); show("app: after stop")
-        v = call(f"/api/agent/{aid}?since=0"); say("state", v["state"], [str(e.get("text") or e.get("name") or e["type"])[:80] for e in v["events"]][-6:]); clean()
-    else:
-        app.kill(); time.sleep(2); show("app: after it was ended")
+over = threading.Event(); w = threading.Thread(target=watch, args=("app", over)); w.start()
+ids = [call("/api/agent", {"workdir": proj, "mode": "auto"})["id"] for _ in range(3)]
+asks = ["long task please", "say hello and create hello.py", "make a word doc of the spend", "count slowly"]
+end, sent = time.time() + 240, 0
+while time.time() < end:
+    for i in ids:
+        if call(f"/api/agent/{i}?since=0")["state"] == "idle":
+            say("send", ids.index(i), asks[sent % 4]); call(f"/api/agent/{i}/send", {"text": asks[sent % 4]}); sent += 1
+    time.sleep(3)
+show("app: before stop")
+for i in ids: say("stop", ids.index(i), call(f"/api/agent/{i}/stop", {}).get("state"))
+time.sleep(1.5); show("app: after stop"); time.sleep(3); show("app: later")
+for i in ids: say("state", ids.index(i), call(f"/api/agent/{i}?since=0")["state"])
+app.kill(); time.sleep(2); show("app: after it was ended"); over.set(); w.join()
 clean(); mock.kill()
