@@ -128,7 +128,7 @@ def main():
     a = ap.parse_args()
     out = Path(a.out)
     recs, past = [], []
-    for d in briefs(a.split):
+    for d in sorted(briefs(a.split), key=lambda d: d.name):          # by number, as they are looked at
         rec = run_one(d, out / d.name, a.style, not a.no_png, past)
         recs.append(rec)
         print(f"{rec['id']:<28} pass {rec['passed']:>2}  fail {','.join(rec['failed']) or '-':<24} "

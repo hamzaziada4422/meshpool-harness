@@ -215,25 +215,25 @@ def _dates(ctx, sl, n, steps, top, bottom) -> bool:
 
 
 def _owners(ctx, sl, n, steps, top, bottom) -> bool:
-    """Who, and by when under the name; what they do. Open rows between lines, the line heavy over each name."""
+    """Who, large in the open, and by when under the name; what they do on a light band beside it."""
     from . import render as R
     k = len(steps)
     if not 3 <= k <= 5:
         return False
-    rh = (bottom - top) / k
+    rh = min(SP.HOLLOW_MIN - 0.02, (bottom - top - GAP * (k - 1)) / k)       # as the dates
+    step = rh + (bottom - top - k * rh) / (k - 1)
     lw, x = R.span24(0, 6)[1], R.colx24(7)
+    w = R.RIGHT - x - 0.5
     got = _row_sizes(steps, lambda st, zl, zd: [_b(st.owner, zl, TC.ACCENT_1, True, st.prov, heading=True)] + (
-        [_b(st.timing, zd, TC.TEXT_2, prov=st.prov, before=3)] if st.timing else []), R.RIGHT - x, lw, rh - 0.1, (28, 20, 16))
+        [_b(st.timing, zd, TC.TEXT_2, prov=st.prov, before=3)] if st.timing else []), w, lw, rh, (28, 20, 16))
     if not got:
         return False
     heads, rows, _ends = got
     for j in range(k):
-        y = top + j * rh
-        if j:
-            R._rule(sl, R.LEFT + lw, y, R.RIGHT - R.LEFT - lw, TC.ACCENT_5, 0.75, f"StepRule{j}")
-            R._rule(sl, R.LEFT, y, lw, TC.ACCENT_1, 2.25, f"StepRuleOwner{j}")
+        y = top + j * step
+        R._fill(sl, x, y, R.RIGHT - x, rh, TC.BACKGROUND_2, f"ov_OwnerBand{j + 1}")
         _put(ctx, sl, n, R.LEFT, y, lw, rh, f"When{j + 1}", heads[j], MSO_ANCHOR.MIDDLE)
-        _put(ctx, sl, n, x, y, R.RIGHT - x, rh, f"Action{j + 1}", rows[j], MSO_ANCHOR.MIDDLE)
+        _put(ctx, sl, n, x + 0.25, y, w, rh, f"Action{j + 1}", rows[j], MSO_ANCHOR.MIDDLE)
     return True
 
 

@@ -420,6 +420,23 @@ def test_no_page_of_ours_has_the_bars_our_own_check_refuses(tmp_path):
     assert not findings(str(tmp_path / "d.pptx"))
 
 
+def test_every_closing_is_the_one_people_get(tmp_path):
+    """A page that breaks a spacing rule is drawn again as the plain rows, without a word: a closing that always did was never seen."""
+    mark = {"columns": "ov_StepHead1", "dates": "ov_StepBand1", "panel": "ov_StepPanel1", "owners": "ov_OwnerBand1"}
+    for steps in (STEPS[:3], STEPS):
+        for name, shape in mark.items():
+            sl = _render(tmp_path / "d.pptx", [{"archetype": "closing", "title": "Approve the plan and name the lead", "closing_style": name, "steps": steps}]).slides[0]
+            assert _named(sl, shape), f"{name} with {len(steps)} steps came out as {[sh.name for sh in sl.shapes][2:6]}"
+
+
+def test_a_step_written_the_schemas_way_keeps_its_words(tmp_path):
+    prs = _render(tmp_path / "d.pptx", [{"archetype": "closing", "title": "Approve the plan", "closing_style": c, "steps": [
+        {"title": s["action"], "text": s["detail"]} for s in STEPS]} for c in ("rows", "columns", "panel")])
+    for sl in prs.slides:
+        said = " ".join(_said(sh) for sh in sl.shapes if sh.has_text_frame)
+        assert all(s["action"] in said and s["detail"] in said for s in STEPS)
+
+
 @pytest.mark.parametrize("closing", ["rows", "columns", "dates", "panel", "owners"])
 def test_a_clean_deck_passes_the_final_check_with_every_closing(tmp_path, closing):
     from engines.forge.integrity import final_gate

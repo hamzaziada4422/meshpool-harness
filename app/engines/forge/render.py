@@ -5148,6 +5148,8 @@ def a_closing(ctx, s, sl, n):
     table-like slide (plan_forms), a numbered process: a chevron per step, its detail, then owner and timing."""
     _header(ctx, s, sl, n)
     steps = [st if isinstance(st, dict) else {"action": str(st)} for st in (s.get("steps") or [])][:6]
+    steps = [st if st.get("action") or not st.get("title") else {**st, "action": st["title"], "detail": st.get("detail") or st.get("text")}
+             for st in steps]                                  # the schema's other wording for a step: same words, same places
     from . import endings as EN
     style = s.get("closing_style") or ctx.look.get("closing") or "rows"
     if s.get("_form") == "columns" and style == "rows":       # next to a table: not another one
