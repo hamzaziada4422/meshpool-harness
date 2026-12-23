@@ -133,3 +133,17 @@ def test_a_note_from_meshpool_is_no_message_of_the_user(proj):
 def test_points_name_the_right_turn_after_a_compaction(proj):
     pts = CR.points(_chat(proj, SAID))
     assert pts[0]["turn"] == 1 and [p["turn"] for p in pts[1:]] == [17, 18, 19, 20, 21]
+
+
+def test_undo_and_rewind_keep_the_steps_when_a_message_never_reached_the_model(proj):
+    """No compaction: a message that failed before the model (no key) is in the page only."""
+    sid = _chat(proj, ["one job", "go on", "go on"], compact=False)
+    log = SS.TranscriptLog(A.SESSIONS / sid)
+    evs = log.read()["events"]
+    log.rewrite(evs[:8] + [{"type": "user", "text": "go on"}, {"type": "error", "text": "no key"}] + evs[8:], False)
+    s = A.get(sid)
+    s.agent.messages[3:3] = [{"role": "assistant", "content": "", "tool_calls": [{"id": "t1", "function": {"name": "x"}}]},
+                             {"role": "tool", "tool_call_id": "t1", "content": "the output"}]
+    assert CR.conversation_before(s, 8) == s.agent.messages[:-2]            # with its steps, not rebuilt from the text
+    s.revert(3)
+    assert s.agent.messages[-1]["content"] == "part 1 done" and any(m["role"] == "tool" for m in s.agent.messages)

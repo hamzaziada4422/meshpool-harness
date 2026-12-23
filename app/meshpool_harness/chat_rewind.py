@@ -179,31 +179,33 @@ class _State:
 
     def places(self) -> dict:
         """{message_index: event position} of the user's messages that are still in the conversation. Compaction takes a
-        run of messages out of the middle and renumbers the rest, so the two lists are walked together from the end,
-        up to the first one that differs, and the task at the start is matched on its own. A repeated "continue" is
-        then never taken for an earlier one that was summarized away."""
+        run of messages out of the middle and renumbers the rest, so what follows its note is matched from the end of both
+        lists and what stands before it from the start. A repeated "continue" is then never taken for an earlier one
+        that was summarized away."""
         got = self.__dict__.get("_places")
         if got is not None:
             return got
-        got = {}
+        got = self._places = {}
+        note = self.note_at()
         users = [(i, t) for i, t, steer in self.user_messages() if not steer]
         evs = [p for p, e in enumerate(self.events) if e.get("type") == "user" and not e.get("steer")]
         if any("mi" in self.events[p] for p in evs):         # one without it never reached the agent (no key, stopped)
             evs = [p for p in evs if "mi" in self.events[p]]
         shown = [self.events[p].get("text") for p in evs]
-        k = len(evs) - 1
-        for i, t in reversed(users):
-            if k < 0:
-                break
-            if _said(shown[k], t):
-                got[i] = evs[k]
-                k -= 1
-            elif any(_said(x, t) for x in shown[:k]):
-                break                                        # the summarized part starts here
-        if users and evs and users[0][0] not in got and evs[0] not in got.values() and _said(shown[0], users[0][1]):
-            got[users[0][0]] = evs[0]
-        self._places = got
+        lo, hi = 0, len(evs)                                 # events still free
+        for i, t in reversed([u for u in users if u[0] > note]):
+            k = next((k for k in range(hi - 1, -1, -1) if _said(shown[k], t)), None)
+            if k is not None:
+                got[i], hi = evs[k], k
+        for i, t in [u for u in users if u[0] < note]:
+            k = next((k for k in range(lo, hi) if _said(shown[k], t)), None)
+            if k is not None:
+                got[i], lo = evs[k], k + 1
         return got
+
+    def note_at(self) -> int:
+        """Where the note of the last compaction stands in the conversation; 0 when it was never compacted."""
+        return max((i for i, m in enumerate(self.messages) if m.get("role") == "user" and _is_summary(m)), default=0)
 
     def event_pos(self, message_index: int):
         """Position in the transcript of the user event that shows this message, or None."""
@@ -262,7 +264,10 @@ def conversation_before(session, pos: int) -> list:
     are still there. When compaction already replaced them, the words of both sides from the transcript up to there
     (the steps' outputs are gone, what was asked, decided and answered is not)."""
     st = _State(session.id, session)
-    mi = next((i for i, p in st.places().items() if p == pos), None)
+    places, note = st.places(), st.note_at()
+    mi = next((i for i, p in places.items() if p == pos), None)
+    if mi is None and (not note or any(p < pos for i, p in places.items() if i > note)):
+        mi = min((i for i, p in places.items() if p > pos), default=len(st.messages))      # it never reached the agent
     if mi is not None:
         return st.messages[:mi]
     return st.messages[:1] + _api()._messages_from_events(st.events[:pos])
