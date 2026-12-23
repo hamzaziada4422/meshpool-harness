@@ -505,6 +505,7 @@ def test_a_status_as_long_as_a_sentence_is_a_line_of_its_row():
     long = "Waiting for the regulator to answer our second letter"
     sl, _out = one(summary([P("Licence", "Filed in May", status=long), P("Works", "Six wards painted", status="On track"), P("Rota", "410 of 520", status="Done")]))
     assert long in words(sl)
+    assert sorted(sh.text_frame.text for sh in body(sl) if "Status" in sh.name) == ["Done", "On track", "Waiting"]      # its first word is the mark
 
 
 PORT = [P("1869: The canal opened and ships stopped here for coal", "486 ships in the first year"), P("1956: The canal was nationalised", "The port worked again in five months"),

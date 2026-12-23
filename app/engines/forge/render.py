@@ -6472,7 +6472,7 @@ def a_executive_summary(ctx, s, sl, n):
     refs = [p["ref"] for p in told] if told[0]["ref"] else []
     lx, lw = span24(1, 9)
     dx, dw = span24(10, 23)
-    if ctx.variant:                                       # long evidence: a wider column for it, on fewer lines
+    if ctx.variant and right == RIGHT:                    # long evidence: a wider column for it, on fewer lines
         (lx, lw), (dx, dw) = span24(1, 7), span24(8, 23)
     rx, rw = span24(22, 23)                               # the page numbers take the last two columns of the grid
     rx, dw = rx + right - RIGHT, dw + right - RIGHT
@@ -6554,7 +6554,7 @@ def a_executive_summary(ctx, s, sl, n):
         if cellx and any(q for _, q, _h in laid):         # the row's band less 0.04in each side: white gaps between
             c0 = y - gap / 2 + 0.04
             c1 = (y + rh + gap / 2 if i < len(laid) - 1 else y + rh) - 0.04
-            _fill(sl, LEFT, c0, (lx + lw if d else right) - LEFT, c1 - c0, TC.BACKGROUND_2, f"ov_ClaimCell{i + 1}")
+            _fill(sl, LEFT, c0, lx + (lw if d else wide) - LEFT, c1 - c0, TC.BACKGROUND_2, f"ov_ClaimCell{i + 1}")
         mid = MSO_ANCHOR.MIDDLE if cellx else MSO_ANCHOR.TOP
         if icons[i] and not tracker:
             _icon(sl, icons[i], LEFT + cellx, y + 0.08, 0.42, re.sub(r"\*\*", "", pts[i].get("lead", ""))[:60])

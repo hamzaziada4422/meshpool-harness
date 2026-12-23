@@ -60,6 +60,8 @@ STATUS = (("done", r"done|complete[d]?|finished|closed|delivered|تم|مكتمل
 WORDS = {"done": ("Done", "مكتمل"), "good": ("On track", "على المسار"), "watch": ("At risk", "معرض للخطر"),
          "bad": ("Off track", "خارج المسار"), "open": ("Not started", "لم يبدأ")}
 _LIGHTS = {"\U0001f7e2": "green", "\U0001f7e1": "amber", "\U0001f7e0": "amber", "\U0001f534": "red", "\u26aa": "grey"}   # a coloured dot
+_OPENS = re.compile(r"(?i)(?:in progress|ongoing|under way|underway|waiting|on hold|paused|blocked|delayed|overdue|behind schedule|not (?:yet )?started"
+                    r"|قيد التنفيذ|معلق|متأخر|لم يبدأ)\b")
 MARK_WORDS = 5         # words of the longest status set in a mark; a longer one is a line of the row
 _COLOUR = re.compile(r"(?i)^(?:green|amber|yellow|orange|red|gr[ea]y|ok|good|أخضر|أصفر|أحمر)$")
 
@@ -166,7 +168,9 @@ def points(s: dict) -> list[dict]:
             NT.moved(s, [R._txt(b) for b in p["bullets"][3:]])
         state = status_of(p)
         if state and len(state[1].split()) > MARK_WORDS:   # a sentence about where it stands is no mark: it leads the proofs
-            proofs, state = [{"text": state[1], "prov": p.get("prov")}] + proofs, None
+            opens = _OPENS.match(state[1])                 # ("On hold until the tender closes": its first words are one)
+            proofs = [{"text": state[1], "prov": p.get("prov")}] + proofs
+            state = status_of(dict(p, status=opens.group(0))) if opens else None
         chosen = _CHOSEN.search(plain(lead))
         bare = _CHOSEN.sub("", lead) if chosen else lead
         label, claim = label_of(bare)
@@ -331,7 +335,7 @@ def cards(ctx, sl, n, units, box, mark="number", arrows=False, name="Point", lea
             else:
                 ry -= 0.15
             rows_ = max(len(v["proofs"]) for v in units)
-            rh = min((y + h - 0.12 - ry) / rows_, 1.6)
+            rh = min((y + h - 0.12 - ry) / rows_, 1.8)
             for q, b in enumerate(u["proofs"]):
                 R._write(R._box(sl, cx + PAD, ry + q * rh + 0.05, tw, rh - 0.1, f"Evidence{i}_{q + 1}", MSO_ANCHOR.MIDDLE),
                          _proof_blocks([b], z, ink), ctx, n)
@@ -590,18 +594,17 @@ def side(ctx, s, sl, n, mets, y, h) -> None:
     x, w = R.span24(SIDE, 23)
     k = len(mets)
     vals = [R.MINUS.sub("\u2212", plain(m["value"])) for m in mets]
-    z = min(R._one_line_size(v, 32 if k < 4 else 28, w - 0.3, 16) for v in vals)
-    R._fill(sl, x, y, w, h, TC.BACKGROUND_2, "ov_MetricsPanel")
+    z = min(R._one_line_size(v, 32 if k < 4 else 28, w - 0.1, 16) for v in vals)
     rh = h / k
     for i, (m, v) in enumerate(zip(mets, vals), 1):
         ry = y + (i - 1) * rh
         ctx.track(n, v, m.get("prov") or s.get("title_prov"))
         val = {"text": v, "size": z, "bold": True, "heading": True, "numbers": False, "color": TC.ACCENT_1, "line_spacing": 1.05}
-        lab = {"text": R._txt(m.get("label")), "size": next((q for q in (16, 14, 12) if _need([{"text": R._txt(m.get("label")), "size": q}], w - 0.3) <= rh - z * 1.2 / 72 - 0.25), 12),
+        lab = {"text": R._txt(m.get("label")), "size": next((q for q in (16, 14, 12) if _need([{"text": R._txt(m.get("label")), "size": q}], w - 0.1) <= rh - z * 1.2 / 72 - 0.25), 12),
                "numbers": False, "prov": m.get("prov")}
-        R._write(R._box(sl, x + 0.2, ry + 0.06, w - 0.3, rh - 0.12, f"role_numeral_Metric{i}", MSO_ANCHOR.MIDDLE), [val, lab], ctx, n)
+        R._write(R._box(sl, x, ry + 0.06, w - 0.1, rh - 0.12, f"role_numeral_Metric{i}", MSO_ANCHOR.MIDDLE), [val, lab], ctx, n)
         if i > 1:
-            R._rule(sl, x + 0.2, ry, w - 0.4, TC.ACCENT_5, 0.75, f"ov_MetricRule{i}")
+            R._rule(sl, x, ry, w, TC.ACCENT_5, 0.75, f"ov_MetricRule{i}")
 
 
 def whole(p: dict) -> str:
