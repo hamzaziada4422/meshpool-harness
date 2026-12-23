@@ -37,6 +37,7 @@ from meshpool_harness.agent import ask as ASK
 from meshpool_harness.agent import outside as OUT
 from meshpool_harness import config as C
 from meshpool_harness.core import gateway as GW
+from meshpool_harness.core import nocure as NC
 from meshpool_harness.core import http as _mhttp
 from meshpool_harness.core import permrules as PR
 from meshpool_harness.core import tools as T
@@ -6517,10 +6518,13 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         except Exception as e:
             self._repair("Not run: the turn ended on an error before this call ran. Run it again if still needed.")
             self.unfinished = True                   # the next message picks the task up where it stopped
-            msg = raw = str(e)
+            msg = raw = str(e.args[0]) if isinstance(e, NC.Silent) else str(e)
             down_err = False
             quota = False
-            if "endpoint could not take this request" in msg:
+            final = NC.sentence(e, **self._error_where())
+            if final:                                # reached, and waiting cannot help: the reason, once (core/nocure.py)
+                msg = final
+            elif "endpoint could not take this request" in msg:
                 head = msg.split(" (HTTP", 1)[0]         # already says what to do; keep only the status
                 code = re.search(r"HTTP \d+", msg)
                 msg = raw = head + (f" ({code.group(0)})" if code else "")
@@ -6551,6 +6555,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 _h = "the model service" if (not _h or re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?|localhost(?::\d+)?|\[.*\](?::\d+)?|.*:\d+", _h)) else _h
                 msg = (f"Can't reach {_h}. It did not answer for {waited} min, so meshpool stopped waiting. Press Try again, "
                        "or check the connection in Settings.")
+                from meshpool_harness.core import errtext as _ETr
+                why = _ETr.reason(raw)
+                if "name could not be found" in why:     # "did not answer" was untrue: the address was never found
+                    msg = (f"Can't reach {_h}: {why}. meshpool tried for {waited} min, then stopped waiting. Press Try again, "
+                           "or check the connection in Settings.")
                 down_err = True
             elif re.search(r"HTTP 0|connection problem|timed out|urlopen error", msg, re.I) and \
                     "answers small requests" not in msg and self._recover_off():
@@ -6577,7 +6586,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 self.rotate_route()
             where = self._error_where()
             from meshpool_harness.core import errtext as ET
-            if quota or down_err:                      # short and plain; the service's words go under Details, scrubbed
+            if quota or down_err or final:             # short and plain; the service's words go under Details, scrubbed
                 pass
             elif msg == raw:                           # no plain sentence above: say what the reply itself said
                 msg = ET.explain(raw, **where)
@@ -6586,7 +6595,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             else:                                      # the detail, for support and the command line: the status,
                 msg += f" ({_clip(ET.detail(raw, **where), 220)})"   # where, and the service's words, never a raw body
             rid = getattr(self, "last_request_id", "")
-            if rid and rid not in msg and not quota:
+            if rid and rid not in msg and not quota and not final:
                 msg += f" Request id: {rid}."
             cut = getattr(self, "_partial_text", "") or ""
             if cut.strip():                            # what arrived before the connection dropped: kept, marked
@@ -6600,6 +6609,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             if quota:
                 self.emit({"type": "error", "text": msg, "again": True, "settings": "billing", "quota": True,
                            "detail": ET.scrub(ET.detail(raw[len("QUOTA: "):], **where), where.get("key", ""))})
+            elif final:
+                self.emit({"type": "error", "text": msg, "again": True, "resume": False, "host": self._endpoint_host(),
+                           **({} if isinstance(e, NC.Silent) else {"settings": True}),
+                           "detail": ET.scrub(ET.detail(raw, **where), where.get("key", ""))})
             elif msg.startswith("Your meshpool sign-in on this computer has ended"):
                 self.emit({"type": "error", "text": msg, "signin": True, "again": True})
             else:
@@ -8360,9 +8373,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     if silent_budget is None:
                         silent_budget = _silence_budget(base, body.get("model", ""))
                     if silent_budget and silent >= silent_budget:
-                        raise RuntimeError(f"HTTP 0: {PV.host(base) or 'the provider'} sent nothing back for "
-                                           f"{_dur(silent)} over {attempt} tries, so this step was stopped. Send "
-                                           "the message again, or pick another model. (" + msg[:120] + ")") from e
+                        raise NC.Silent(f"HTTP 0: {PV.host(base) or 'the provider'} sent nothing back for "
+                                        f"{_dur(silent)} over {attempt} tries, so this step was stopped. Send "
+                                        "the message again, or pick another model. (" + msg[:120] + ")", _dur(silent)) from e
                 if self._model_switched() and kind not in ("tls", "auth", "quota"):
                     # MP-00: the error belongs to the model the request went to, not to the one picked since. Nothing
                     # is learned about the new model (no window, no throttle) and nothing is shortened: the top of the
@@ -8384,6 +8397,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     #                                        a resend gets the same answer, so say it now
                 if kind == "tls":                          # an untrusted certificate: no probe, no waiting (S-11)
                     raise RuntimeError(self._tls_text(base, msg))
+                if NC.cause(msg) == "proxy":           # the proxy wants a sign-in: the same
+                    raise
                 fix = self._diagnose(kind, msg, body)
                 if fix:
                     if not self._apply_fix(fix, fixed, base, body):

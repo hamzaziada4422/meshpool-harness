@@ -150,7 +150,8 @@ def _turn_outcome(evs: list) -> dict:
         if t == "assistant":
             reply = e.get("text") or ""
     return {"error": err, "interrupted": any(e.get("type") == "interrupted" for e in evs),
-            "net": bool(err and _NET_RE.search(err.get("text") or "")), "acted": acted, "reply": reply}
+            # "resume": False: the service was reached, and only a person can go on (core/nocure.py)
+            "net": bool(err and err.get("resume") is not False and _NET_RE.search(err.get("text") or "")), "acted": acted, "reply": reply}
 # A turn cut off by a rate limit or an outage (no goal set) in an unattended run (a scheduled task): the chat waits,
 # then picks the task up by itself, up to RESUME_TRIES times in a row (30 s, 1, 2, 4, 5 min). Typing a message or
 # pressing Stop takes over at once. A chat someone is in stops at the error, which has Try again (audit 0.0.23, N2: the
