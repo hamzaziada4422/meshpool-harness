@@ -120,6 +120,8 @@ def os_error(e: BaseException) -> str:
         return "The disk is full. Free some space, then try again."
     if getattr(e, "errno", None) == _errno.EROFS:
         return f"{what} is on a read-only disk. Save it somewhere else."
+    if isinstance(e, TimeoutError) and name:
+        return f"The disk or network drive with {what} did not answer in time. Check that it is connected, then try again."
     if isinstance(e, TimeoutError):
         return "It took too long and was stopped. Try again in a moment."
     if getattr(e, "strerror", None):

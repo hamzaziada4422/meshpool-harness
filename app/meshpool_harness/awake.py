@@ -122,20 +122,29 @@ def release() -> None:
             _stop()
 
 
+def clock() -> float:
+    """Seconds the computer was awake, from some fixed point. A Mac's and Linux's time.monotonic stops in sleep;
+    Windows' goes on, so its unbiased interrupt time is read there."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            t = ctypes.c_ulonglong()
+            if ctypes.windll.kernel32.QueryUnbiasedInterruptTime(ctypes.byref(t)):   # type: ignore[attr-defined]
+                return t.value / 1e7
+        except (AttributeError, OSError):
+            pass
+    return time.monotonic()
+
+
 class Deadline:
     """A time limit in seconds the computer was awake. A limit read from the wall clock ended every command and tool
-    call that was running when a laptop's lid closed: at wake-up the clock was hours past it. For a loop that looks at
-    it at least every few seconds: a longer gap between two looks is sleep, and counts as `gap` (time.monotonic alone
-    stops in sleep on a Mac and on Linux, but not on Windows)."""
+    call that was running when a laptop's lid closed: at wake-up the clock was hours past it."""
 
-    def __init__(self, seconds: float, gap: float = 5.0):
-        self._left, self._gap, self._last = float(seconds), gap, time.time()
+    def __init__(self, seconds: float):
+        self._end = clock() + float(seconds)
 
     def left(self) -> float:
-        now = time.time()
-        self._left -= min(max(0.0, now - self._last), self._gap)
-        self._last = now
-        return self._left
+        return self._end - clock()
 
     def over(self) -> bool:
         return self.left() <= 0

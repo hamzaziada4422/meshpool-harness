@@ -88,7 +88,7 @@ def snapshot(root, cap: int = 20000) -> set[str] | None:
     root = str(root)
     try:
         for d, dirs, files in os.walk(root):
-            dirs[:] = [x for x in dirs if x.lower() not in _SKIP_DIRS and not x.startswith(".") and not fsnames.package(x)]
+            dirs[:] = [x for x in dirs if x.lower() not in _SKIP_DIRS and not x.startswith(".") and not fsnames.package(os.path.join(d, x))]
             for f in files:
                 out.add(os.path.relpath(os.path.join(d, f), root))
                 if len(out) > cap:

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import errno
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -17,6 +18,7 @@ from pathlib import Path
 from meshpool_harness import fsnames
 
 WAIT_S = 60.0                        # how long a read waits for the download
+AGAIN_S = 5.0                        # a thread that gave up on a file does not wait for it again within this time
 _BUSY: dict[str, dict] = {}          # path -> the download under way: asking again joins it
 _LOCK = threading.Lock()
 _CODES = {errno.EDEADLK, errno.ETIMEDOUT}
@@ -35,11 +37,28 @@ def sentence(name) -> str:
                         else "right-click it and choose \u201cAlways keep on this device\u201d")
 
 
-def failed(e: BaseException, reading: bool = False) -> bool:
-    """The error a read gives when a cloud file's contents could not be brought here. A timeout counts when it names a
-    file or the caller was `reading` one: a server that does not answer gives the same code."""
+_FOLDERS = re.compile(r"[/\\](?:Library/(?:Mobile Documents|CloudStorage)|(?:OneDrive|iCloud ?Drive|Dropbox|Google ?Drive)[^/\\]*)"
+                      r"(?:[/\\]|$)", re.I)
+
+
+def in_cloud(path) -> bool:
+    """The file is in a folder that a cloud service keeps in step, or is only in the cloud now."""
+    if not path:
+        return False
+    if _FOLDERS.search(str(path)) or missing(path):
+        return True
+    try:
+        return fsnames.online_only(os.stat(path))
+    except OSError:
+        return False
+
+
+def failed(e: BaseException, path=None) -> bool:
+    """The error a read gives when a cloud file's contents could not be brought here. `path`: the file that was read,
+    when the error does not name it. A timeout counts only for a file in a cloud folder: a network drive or a server
+    that does not answer gives the same code."""
     return isinstance(e, NotHere) or (isinstance(e, OSError) and getattr(e, "winerror", None) is None and (
-        e.errno == errno.EDEADLK or (e.errno in _CODES and (reading or bool(e.filename)))))
+        e.errno == errno.EDEADLK or (e.errno in _CODES and in_cloud(e.filename or path))))
 
 
 def _placeholder(p: Path) -> Path | None:
@@ -91,11 +110,15 @@ def fetch(path, wait_s: float | None = None, stop=None) -> None:
     with _LOCK:
         job = _BUSY.get(str(p))
         if job is None:
-            job = _BUSY[str(p)] = {"done": threading.Event(), "error": None}
+            job = _BUSY[str(p)] = {"done": threading.Event(), "error": None, "gave_up": {}}
             threading.Thread(target=_read, args=(p, job), name="cloud-file", daemon=True).start()
-    end = time.monotonic() + (WAIT_S if wait_s is None else wait_s)
+    me, now = threading.get_ident(), time.monotonic()
+    if not job["done"].is_set() and now - job["gave_up"].get(me, -99.0) < AGAIN_S:
+        raise NotHere(sentence(p))               # one step looks at a file up to four times (its diff, Undo, the edit)
+    end = now + (WAIT_S if wait_s is None else wait_s)
     while not job["done"].wait(0.2):
         if time.monotonic() > end or (stop and stop()):
+            job["gave_up"][me] = time.monotonic()
             raise NotHere(sentence(p))
     if job["error"] is not None:
         if isinstance(job["error"], PermissionError):

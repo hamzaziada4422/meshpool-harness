@@ -187,7 +187,7 @@ def run_due(failed: list | None = None) -> int:
         try:
             sid = A.run_scheduled(t)
             s = A.get(sid)
-            end = Deadline(3600, gap=30)    # awake time: a Mac that sleeps mid-task finishes it when it wakes
+            end = Deadline(3600)    # awake time: a Mac that sleeps mid-task finishes it when it wakes
             while s.state in ("working", "waiting", "starting") and not end.over():
                 time.sleep(2)
             n += 1

@@ -327,7 +327,7 @@ def irreversible(cmd: str, root, cwd=None, undo: bool = False, made=None) -> boo
         return True                                          # the project itself, or a folder holding it
     temps = _temp_roots()
 
-    mine = {fsnames.realpath(str(m)) for m in (made or ())}
+    mine = fsnames.made_paths(made)
 
     def ok(t: Path) -> bool:                                 # the project's own rules first: a project may live in /tmp
         if str(t) in mine and (t.is_file() or t.is_symlink()):
@@ -651,7 +651,7 @@ def _deletes_unasked_ok(cmd: str, root, cwd=None, made=None) -> bool:
                       None if cwd is None else os.path.relpath(str(cwd), str(root))):
         return False
     r = Path(fsnames.realpath(str(root)))
-    mine = {fsnames.realpath(str(m)) for m in (made or ())}
+    mine = fsnames.made_paths(made)
     for t in _rm_targets(cmd, r, cwd):
         if t.name in _CACHE_DIRS or not _within(t, r, strict=True):
             continue                          # a cache folder, or a temp file (scratch_rm checked where it is)
@@ -711,7 +711,7 @@ def _git_shelves_unasked_ok(cmd: str, root, cwd=None, touched=None) -> bool:
 
 def _only_touched(root, cwd, paths, touched) -> bool:
     """Every path is a file this chat changed."""
-    made = {fsnames.realpath(str(x)) for x in (touched or ())}
+    made = fsnames.made_paths(touched)
     base = str(cwd or root)
     return all(fsnames.realpath(os.path.join(base, p)) in made for p in paths)
 
@@ -854,7 +854,7 @@ def scratch_delete_ok(cmd: str, root, cwd=None, made=None) -> bool:
         return False
     r = Path(fsnames.realpath(str(root)))
     here = Path(fsnames.realpath(str(cwd))) if cwd is not None else r
-    mine = {fsnames.realpath(str(m)) for m in (made or ())}
+    mine = fsnames.made_paths(made)
     targets: list = []
     hits = [m.group(0).strip(" ;&|(`\n").lower() for m in DELETES.finditer(cmd)]
     if not hits:
@@ -1014,7 +1014,7 @@ def _git_unmade_changes(root, cwd, chat_made, untracked: bool) -> bool:
         return True
     top = subprocess.run(_look_git("-C", str(cwd or root), "rev-parse", "--show-toplevel"), capture_output=True,
                          timeout=10, stdin=subprocess.DEVNULL).stdout.decode("utf-8", "replace").strip()
-    made = {fsnames.realpath(str(x)) for x in (chat_made or ())}
+    made = fsnames.made_paths(chat_made)
     parts = r.stdout.decode("utf-8", "replace").split("\0")
     i = 0
     while i < len(parts):

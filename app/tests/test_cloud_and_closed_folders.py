@@ -14,6 +14,7 @@ from meshpool_harness import checkpoints as CP
 from meshpool_harness import cloudfile, docread, errors, fsnames
 from meshpool_harness import config as C
 from meshpool_harness.agent import core
+from meshpool_harness.agent import tidy as TD
 from meshpool_harness.core import toolerr
 from meshpool_harness.core.tools import ToolError, Workspace
 from meshpool_harness.ui import files_api as F
@@ -213,8 +214,10 @@ def test_the_words_for_a_cloud_file_and_for_macos_saying_no(monkeypatch):
     dead = OSError(errno.EDEADLK, "Resource deadlock avoided")
     assert "cloud folder" in errors.os_error(dead) and "cloud folder" in toolerr.describe(dead, "read_file")
     assert "cloud folder" in P.friendly_error(Path("a.docx"), dead)
-    slow = OSError(errno.ETIMEDOUT, "Operation timed out", "/x/a.docx")
-    assert "cloud folder" in errors.os_error(slow)
+    for p in ("/Users/o/Library/Mobile Documents/com~apple~CloudDocs/a.docx", "/Users/o/OneDrive - Acme/a.docx"):
+        assert "cloud folder" in errors.os_error(OSError(errno.ETIMEDOUT, "Operation timed out", p))
+    nas = errors.os_error(OSError(errno.ETIMEDOUT, "Operation timed out", "/Volumes/nas/q3.xlsx"))
+    assert "network drive" in nas and "cloud" not in nas
     assert "server" in errors.os_error(OSError(errno.ETIMEDOUT, "Operation timed out"))        # a connection, as before
     no = PermissionError(errno.EPERM, "Operation not permitted", "/Users/o/Desktop/a.docx")
     assert "Files and Folders" not in errors.os_error(no)
@@ -283,6 +286,7 @@ def test_documents_that_are_folders_and_apples_own_formats(proj, tmp_path):
     from meshpool_harness.core import deliver as DL
     (proj / "Notes.pages" / "Data").mkdir(parents=True)
     (proj / "Notes.pages" / "Data" / "img.png").write_text("x")
+    (proj / "Notes.pages" / "Index.zip").write_text("x")
     (proj / "Letter.rtfd").mkdir()
     (proj / "Letter.rtfd" / "TXT.rtf").write_text(r"{\rtf1\ansi Dear Sara}")
     import zipfile
@@ -297,6 +301,14 @@ def test_documents_that_are_folders_and_apples_own_formats(proj, tmp_path):
     with pytest.raises(ValueError, match="keeps as a folder"):
         F.read(str(proj), "Notes.pages")
     assert not any("Notes.pages" in p for p in DL.snapshot(proj))
+    before, listed = DL.snapshot(proj), TD.snapshot(proj)
+    for d in ("shop.app", "site.pages", "x.key"):                 # a person's folders that only have such a name
+        (proj / d).mkdir()
+        (proj / d / "report.pdf").write_text("x")
+    want = {"shop.app/report.pdf", "site.pages/report.pdf", "x.key/report.pdf"}
+    assert set(DL.changed_since(before, proj)) == want and TD.snapshot(proj) - listed == want
+    with pytest.raises(ToolError, match="use glob"):
+        w.read_file("shop.app")
 
 
 def test_a_write_that_fails_names_the_file_not_a_temporary_one(proj, tmp_path, monkeypatch):

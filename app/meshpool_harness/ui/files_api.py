@@ -404,7 +404,7 @@ def read(root_s: str, rel: str) -> dict:
     root, p = safe(root_s, rel)
     _fetch(p)
     if p.is_dir():
-        kind = fsnames.package(p.name)
+        kind = fsnames.package(p)
         raise ValueError(f"{p.name} is a {kind} that a Mac keeps as a folder. Open it in its own app." if kind else
                          "That is a folder.")
     if not p.is_file():

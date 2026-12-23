@@ -1395,6 +1395,10 @@ class Workspace:
         if write and (bad := reserved_name(p)):
             raise ToolError(f"'{bad}' is a reserved device name on Windows and cannot be used as a file name")
         q = fsnames.real(self.root / p, self.root, *getattr(self, "extra_roots", []))     # one name per file
+        typed = os.path.realpath(self.root / p)
+        if typed != str(q) and (typed in self.seen or typed in self.created or typed in self.written) and \
+                not os.path.lexists(typed):
+            q = Path(typed)                       # the chat's own file, gone since: not the look-alike beside it
         if not write and not q.exists() and _SPILL_NAME.fullmatch(q.name) and getattr(self, "run_dir", None):
             spill = Path(self.run_dir) / q.name      # a truncated output, named alone or with its long path mistyped
             if spill.is_file():
@@ -1503,7 +1507,7 @@ class Workspace:
             raise ToolError(f"file not found: {path}")
         if p.is_dir() and p.suffix.lower() == ".rtfd" and (p / "TXT.rtf").is_file():
             p = p / "TXT.rtf"                         # a Mac's rich text with pictures: a folder with the text in it
-        if p.is_dir() and fsnames.package(p.name):
+        if p.is_dir() and fsnames.package(p):
             raise ToolError(docread.package_note(p))
         if p.is_dir():
             raise ToolError(f"{path} is a directory; use glob")
@@ -1599,16 +1603,21 @@ class Workspace:
             out, _ = self._run(f"grep -rnE {case} {mode} {ctx} {inc} --exclude-dir=.git --exclude-dir=.jj --exclude-dir=.sl --exclude-dir=node_modules -e "
                                f"{json.dumps(pattern)} {json.dumps(path)} | head -{head}", 60, "grep", record=False)
             return out
-        try:
-            rx = re.compile(fsnames.same(pattern), (re.I if ignore_case else 0) | (re.M | re.S if multiline else 0))
-        except re.error as e:
-            raise ToolError(f"invalid regex: {e}")
+        # as typed on the text as saved, and both in one Unicode form: either may be the one that says what was meant
+        flags, looks, bad = (re.I if ignore_case else 0) | (re.M | re.S if multiline else 0), [], None
+        for pat, form in ((pattern, str), (fsnames.same(pattern), fsnames.same)):
+            try:
+                looks.append((re.compile(pat, flags), form))
+            except re.error as e:
+                bad = bad or e
+        if not looks:
+            raise ToolError(f"invalid regex: {bad}")
         base = self._path(path)
         if not base.exists():
             raise ToolError(f"path not found: {path}")
-        shut = self.__dict__["_shut"] = []
+        shut: list = []
         cloud = 0
-        files = [base] if base.is_file() else list(self._walk(base))
+        files = [base] if base.is_file() else list(self._walk(base, shut))
         if not base.is_file():                                   # files git ignores are left out, like ripgrep
             skip = self._ignored(files, base)
             files = [f for f in files if f not in skip]
@@ -1640,13 +1649,18 @@ class Workspace:
             if multiline:
                 if "\r\n" in text:                              # a Windows file: \n in the pattern means a line break
                     text = text.replace("\r\n", "\n")
-                for m in rx.finditer(text):
-                    hits.append(text.count("\n", 0, m.start()) + 1)
-                    if output_mode != "count" and len(hits) >= need:
-                        break
+                every: list[int] = []
+                for rx, form in looks[:1] if text.isascii() and pattern.isascii() else looks:
+                    t, mine = form(text), []
+                    for m in rx.finditer(t):
+                        mine.append(t.count("\n", 0, m.start()) + 1)
+                        if output_mode != "count" and len(mine) >= need:
+                            break
+                    every = mine if not every else every + [n for n in mine if n not in set(every)]
+                hits = sorted(every)
             else:
                 for i, line in enumerate(lines, 1):
-                    if rx.search(line if line.isascii() else fsnames.same(line)):
+                    if any(rx.search(form(line)) for rx, form in (looks[:1] if line.isascii() and pattern.isascii() else looks)):
                         hits.append(i)
                         if output_mode != "count" and len(hits) >= need:
                             break
@@ -1695,10 +1709,10 @@ class Workspace:
             return out
         if os.path.isabs(pattern) or re.match(r"^[A-Za-z]:", pattern) or ".." in Path(pattern).parts:
             raise ToolError("glob patterns are relative to the working directory (no absolute paths or '..')")
-        shut = self.__dict__["_shut"] = []
+        shut: list = []
         try:
             res = []
-            for p in self._glob_paths(pattern):
+            for p in self._glob_paths(pattern, shut):
                 if not inside_only or self._inside(p):
                     res.append(p.relative_to(self.root).as_posix())
             if not any(ch in pattern for ch in ("node_modules", "dist/", "build/")):   # unless asked for by name
@@ -1709,11 +1723,11 @@ class Workspace:
             raise ToolError(f"invalid glob pattern: {e}")
         return self._cap("\n".join(res[:2000]) or "no files", "glob") + self._not_seen(shut)
 
-    def _shut_out(self, e: OSError) -> None:
-        """os.walk's onerror: a folder that may not be opened. It was skipped in silence, so a search of a Documents
-        folder that macOS keeps closed answered "no files"."""
-        if isinstance(e, PermissionError):
-            self.__dict__.setdefault("_shut", []).append(e)
+    @staticmethod
+    def _shut_out(shut: list | None):
+        """os.walk's onerror: notes a folder that may not be opened. It was skipped in silence, so a search of a
+        Documents folder that macOS keeps closed answered "no files"."""
+        return lambda e: shut.append(e) if shut is not None and isinstance(e, PermissionError) else None
 
     @staticmethod
     def _not_seen(shut: list) -> str:
@@ -1733,7 +1747,7 @@ class Workspace:
             return Workspace._glob_hit(pat[1:], parts) or (bool(parts) and Workspace._glob_hit(pat, parts[1:]))
         return bool(parts) and fnmatch.fnmatch(parts[0], pat[0]) and Workspace._glob_hit(pat[1:], parts[1:])
 
-    def _glob_paths(self, pattern: str):
+    def _glob_paths(self, pattern: str, shut: list | None = None):
         """What root.glob(pattern) finds outside SKIP_DIRS, found without entering them (H-11: pathlib walked all of
         node_modules for **/*.py and the results were dropped afterwards, with no Stop check while it walked), and
         no deeper than the pattern can match."""
@@ -1761,7 +1775,7 @@ class Workspace:
         if not rest or all(x == "**" for x in rest):
             yield base                                        # "**" includes the folder itself, as pathlib does
         # a fixed depth follows symlinked folders as pathlib's * does; ** never enters them (no loops), as in pathlib
-        for dp, dns, fns in os.walk(base, followlinks=depth is not None, onerror=self._shut_out):
+        for dp, dns, fns in os.walk(base, followlinks=depth is not None, onerror=self._shut_out(shut)):
             if self.should_stop and self.should_stop():
                 raise ToolError("stopped by the user")
             rel = [fsnames.same(x) for x in Path(dp).relative_to(base).parts]
@@ -1779,9 +1793,9 @@ class Workspace:
             if depth is not None and len(rel) + 1 >= depth:
                 dns[:] = []                                   # deeper names cannot match the pattern
 
-    def _walk(self, base: Path):
+    def _walk(self, base: Path, shut: list | None = None):
         """H-11: files under base, never entering SKIP_DIRS, and checking the Stop flag as it walks."""
-        for dp, dns, fns in os.walk(base, onerror=self._shut_out):
+        for dp, dns, fns in os.walk(base, onerror=self._shut_out(shut)):
             if self.should_stop and self.should_stop():
                 raise ToolError("stopped by the user")
             dns[:] = [d for d in dns if d not in SKIP_DIRS]
@@ -2115,6 +2129,7 @@ class Workspace:
         if not path or cell is None:
             raise ToolError("notebook_edit needs `path` and `cell`")
         p = self._path(path, write=True)
+        self._fetch(p)
         if not p.is_file():
             raise ToolError(f"{path} does not exist")
         try:
@@ -2979,6 +2994,7 @@ class Workspace:
             if remote:
                 return self._cpath(full), None
             p = self._path(full, write=True)
+            self._fetch(p)
             return str(p), p
 
         files: dict = {}                              # key -> [path object, text before or None, text after or None]

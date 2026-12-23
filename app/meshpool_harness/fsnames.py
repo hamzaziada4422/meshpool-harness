@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 import unicodedata
 from pathlib import Path
 
@@ -32,26 +33,50 @@ def fold(name) -> str:
     return s.lower() if s.isascii() else unicodedata.normalize("NFC", unicodedata.normalize("NFC", s).casefold())
 
 
+_NAMES: dict = {}                    # folder -> (its stamp, may it have changed since in the same tick, names, keys)
+
+
+def _names(folder: str, fresh: bool = False) -> tuple | None:
+    """({names}, {name in one form: name}, {name in one form and case: name}) of a folder, kept while its modified time is the same. A path check on a Mac asks for each
+    folder on the way, and listing them all for every check made it 60 times slower."""
+    try:
+        st = os.stat(folder)
+        stamp = (st.st_mtime_ns, st.st_ino, st.st_dev)
+        hit = _NAMES.get(folder)
+        if hit and hit[0] == stamp and not (fresh and hit[1]):
+            return hit[2]
+        listing = os.listdir(folder)
+    except OSError:
+        return None
+    forms: dict = {}
+    folds: dict = {}
+    for n in listing:
+        forms.setdefault(same(n), n)
+        if CASELESS:
+            folds.setdefault(fold(n), n)
+    out = (frozenset(listing), forms, folds)
+    if len(_NAMES) > 256:
+        _NAMES.clear()
+    _NAMES[folder] = (stamp, time.time_ns() - st.st_mtime_ns < 2_500_000_000, out)
+    return out
+
+
 def listed(folder, part: str) -> str:
     """The name in this folder that `part` means; `part` itself when there is none."""
+    folder = str(folder)
     there = os.path.lexists(os.path.join(folder, part))
     if there if not CASELESS else (not there and part.isascii()):
         return part                              # found as typed, or nothing here can match it
-    try:
-        names = os.listdir(folder)
-    except OSError:
-        return part
-    if part in names:
-        return part
-    want = same(part)
-    for n in names:
-        if same(n) == want:
+    for fresh in (False, True):                  # a change in the same tick of the clock: looked up once more
+        got = _names(folder, fresh)
+        if got is None:
+            return part
+        names, forms, folds = got
+        if part in names:
+            return part
+        n = forms.get(same(part)) or (folds.get(fold(part)) if there else None)
+        if n is not None and os.path.lexists(os.path.join(folder, n)):
             return n
-    if there:                                    # the disk found it: only the case differs
-        want = fold(part)
-        for n in names:
-            if fold(n) == want:
-                return n
     return part
 
 
@@ -108,6 +133,12 @@ def realpath(path) -> str:
     return str(real(path))
 
 
+def made_paths(paths) -> set[str]:
+    """Where the files a chat made are, links followed, each under exactly the name it was made with. Never through
+    real(): a made file that is gone would then stand for the person's file with a look-alike name."""
+    return {os.path.realpath(str(p)) for p in paths or ()}
+
+
 _DATALESS = 0x40000000                           # macOS SF_DATALESS: iCloud Drive and other cloud folders
 _RECALL = 0x00400000 | 0x00040000 | 0x00001000   # Windows: recall on data access, recall on open, offline (OneDrive)
 
@@ -130,10 +161,16 @@ def mac_litter(name: str) -> bool:
 
 
 _PACKAGES = {".pages": "Pages document", ".numbers": "Numbers spreadsheet", ".key": "Keynote presentation",
-             ".rtfd": "rich text document", ".app": "Mac app", ".photoslibrary": "Photos library", ".fcpbundle": "Final Cut "
-             "library", ".band": "GarageBand project", ".logicx": "Logic project"}
+             ".rtfd": "rich text document", ".app": "Mac app", ".band": "GarageBand project", ".logicx": "Logic project"}
+_INSIDE = {".rtfd": ("TXT.rtf",), ".app": ("Contents/Info.plist",), ".band": ("projectData",),
+           ".logicx": ("Resources/ProjectInformation.plist",)}
+_IWORK = ("Index.zip", "Index", "index.xml", "index.xml.gz", "index.apxl", "index.apxl.gz")
 
 
-def package(name) -> str:
-    """What Finder calls a folder with this name, which it shows as one file ("Pages document"), else ""."""
-    return _PACKAGES.get(os.path.splitext(str(name))[1].lower(), "")
+def package(path) -> str:
+    """What Finder calls this folder, which it shows as one file ("Pages document"), else "". By what is in it: a web
+    shop someone keeps in "shop.app" is a folder like any other, and its files are theirs."""
+    ext = os.path.splitext(str(path))[1].lower()
+    if ext not in _PACKAGES or not any(os.path.exists(os.path.join(path, n)) for n in _INSIDE.get(ext, _IWORK)):
+        return ""
+    return _PACKAGES[ext]

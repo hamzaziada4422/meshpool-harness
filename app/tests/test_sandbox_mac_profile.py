@@ -2,6 +2,7 @@
 follows sandbox-exec's rules: a path is judged by its real name, the last rule that matches wins."""
 import os
 import re
+import shutil
 
 import pytest
 
@@ -90,16 +91,41 @@ def test_simulated_any_folder_name_is_writable_and_nothing_else(mac, name, offli
         assert not b.writes(p), p
 
 
-def test_simulated_linked_folders_are_named_by_where_they_are(mac, tmp_path):
-    disk = tmp_path / "Volumes" / "big" / "cache"
-    disk.mkdir(parents=True)
-    (mac / ".cache").rmdir()
-    os.symlink(disk, mac / ".cache")
+def test_simulated_a_linked_project_is_named_by_where_it_is(mac, tmp_path):
     root = mac / "Documents" / "p"
     root.mkdir()
     os.symlink(root, mac / "link")
     b = box(mac / "link")
-    assert b.writes(disk / "pip" / "x") and b.writes(root / "a")
+    assert b.writes(root / "a") and not b.writes(mac / "Documents" / "a")
+
+
+@pytest.mark.parametrize("offline", [False, True])
+@pytest.mark.parametrize("name", [".npm", ".cache", ".cargo", ".local"])
+@pytest.mark.parametrize("to", ["", "Documents", ".ssh", "/etc", "Library"])
+def test_simulated_a_cache_folder_replaced_by_a_link_opens_nothing(mac, offline, name, to):
+    """`rm -rf ~/.npm; ln -s ~ ~/.npm` in one command made the whole home folder writable for the next one."""
+    root = mac / "p"
+    root.mkdir()
+    (mac / name).mkdir(exist_ok=True)
+    assert not box(root, offline).moves(mac / name) or offline        # the folder itself cannot be taken away
+    shutil.rmtree(mac / name)
+    os.symlink(to if to.startswith("/") else mac / to, mac / name)
+    b = box(root, offline)
+    for p in (mac / ".zshrc", mac / "Documents/tax.pdf", mac / ".ssh/authorized_keys", mac / "Library/LaunchAgents/x.plist",
+              "/etc/hosts"):
+        assert not b.writes(p), p
+    assert b.writes(root / "a") and not b.moves(root)
+    w = SB.wrap(["x"], root, platform="linux", which=lambda n: "/usr/bin/" + n, mode="ask", offline=offline)
+    bound = str(mac / name) in [w[i + 1] for i, x in enumerate(w) if x == "--bind"]         # bubblewrap follows it too:
+    assert not bound or to == "/etc"            # out of home it may (a person's bigger disk; a command cannot make it there)
+
+
+def test_simulated_a_cache_linked_inside_the_cache_folder_stays_open(mac):
+    root = mac / "p"
+    root.mkdir()
+    (mac / ".cache" / "npm").mkdir()
+    os.symlink(mac / ".cache" / "npm", mac / ".npm")
+    assert box(root).writes(mac / ".cache/npm/x") and str(mac / ".npm") in SB._writable(root)
 
 
 def test_simulated_go_and_pip_caches_of_a_mac_are_writable_but_not_other_apps_caches(mac):

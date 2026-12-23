@@ -31,6 +31,7 @@ import uuid
 from pathlib import Path
 
 from meshpool_harness import fsnames
+from meshpool_harness.cloudfile import NotHere as _NotHere, fetch as _fetch_cloud
 from meshpool_harness import pace as PACE
 from meshpool_harness import session_store as SS
 from meshpool_harness.agent.history_repair import repair_tool_pairs
@@ -10524,6 +10525,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         endings, the final newline and bytes that are not UTF-8, so it alone cannot skip the prompt."""
         try:
             p = self.ws._path(str(args.get("path", "")), write=True)
+            self.ws._fetch(p)
             raw = p.read_bytes()
             if name == "write_file" and not args.get("append"):
                 return raw == str(args.get("content", "")).encode("utf-8")
@@ -10538,6 +10540,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return self._diff_text(name, args)
         except Exception:  # noqa: BLE001
             return ""
+
+    def _text_now(self, p: Path) -> str:
+        """The file's text for a diff. One that is only in the cloud is fetched first, within its time limit and Stop."""
+        _fetch_cloud(p, stop=self.ws.should_stop)
+        return p.read_text(encoding="utf-8", errors="replace") if p.exists() else ""
 
     def _diff_text(self, name: str, args: dict) -> str:
         """The diff the user approves (and the tool card shows). Several changes in one edit call (`edits` for one
@@ -10559,7 +10566,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             for path, items in groups.items():
                 try:
                     p = self.ws._path(path, write=True)
-                    before = p.read_text(encoding="utf-8", errors="replace") if p.exists() else ""
+                    before = self._text_now(p)
+                except _NotHere as e:
+                    return str(e)
                 except Exception:
                     before = ""
                 after = before
@@ -10573,7 +10582,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         path = str(args.get("path", ""))
         try:
             p = self.ws._path(path, write=True)
-            before = p.read_text(encoding="utf-8", errors="replace") if p.exists() else ""
+            before = self._text_now(p)
+        except _NotHere as e:
+            return str(e)
         except Exception:
             before = ""
         if name == "edit":
@@ -10739,6 +10750,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                    "diff": _rd(self._diff(name, args)) if name in ("edit", "write_file", "apply_patch") and not bad else ""})
         ok, denied, ci_note = True, False, ""
         cp = getattr(self, "checkpoint", None)          # the chat's checkpoints (journal mode); sub-agents have none
+        if cp is not None:
+            cp.should_stop = self.ws.should_stop        # its copy of a cloud file waits no longer than the step itself
         cp_ctx = cp.tool(name, args, read_only=name in READ_ONLY - WRITES_FILES or self._inspection(
             name, raw if isinstance(raw, str) else json.dumps(raw))) if cp else None
         cp_on = False                                    # opened only once the call may run: never across an approval wait

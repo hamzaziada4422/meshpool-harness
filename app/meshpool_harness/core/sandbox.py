@@ -238,6 +238,23 @@ def _git_dirs_run(root: Path) -> list[str] | None:
     return out
 
 
+def _in_place(path: str, elsewhere: bool = True) -> bool:
+    """A cache folder in the home folder is where its name says, or in another folder of ~/.cache or ~/Library/Caches.
+    `rm -rf ~/.npm; ln -s ~ ~/.npm` in one command opened the whole home folder to the next one: a sandbox follows the
+    link it is given. elsewhere: a cache linked to a folder outside home (a bigger disk) counts too. Not on a Mac, where
+    a command could make such a link itself: that cache is read-only there (MH_SANDBOX_WRITE names one to open)."""
+    home, there = fsnames.realpath(Path.home()), fsnames.realpath(path)
+    typed = os.path.abspath(path)
+    for h in (os.path.abspath(str(Path.home())), home):
+        if _under(typed, h):
+            typed = os.path.join(home, os.path.relpath(typed, h))
+            if elsewhere and not _under(there, home) and not _under(home, there):
+                return True
+            return there == typed or any(there != c and _under(there, c) for c in (
+                os.path.join(home, ".cache"), os.path.join(home, "Library", "Caches")))
+    return True
+
+
 def _writable(root: Path, offline: bool = False) -> list[str]:
     home = Path.home()
     if offline:
@@ -248,10 +265,11 @@ def _writable(root: Path, offline: bool = False) -> list[str]:
         cands = [str(root), "/tmp", "/var/tmp", str(home / ".cache"), str(home / ".npm"), str(home / ".cargo"),
                  str(home / ".local"), str(home / ".meshpool"), str(home / ".config" / "pip"),
                  str(home / ".pnpm-store")]
+    cands = cands[:1] + [c for c in cands[1:] if _in_place(c)]
     cands += _git_dirs(root)
     try:                    # where Python keeps bytecode for the agent's shell (macOS: ~/Library/Caches, not ~/.cache)
         from meshpool_harness import config as C
-        if C.packaged():
+        if C.packaged() and _in_place(str(C.pycache_dir())):
             cands.append(str(C.pycache_dir()))
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "core.sandbox._writable")
@@ -818,7 +836,7 @@ def _office_profile() -> str | None:
             d.mkdir(parents=True, exist_ok=True)
         except OSError:
             return None
-    return str(d)
+    return str(d) if _in_place(str(d)) else None
 
 
 _PROFILE_SWEPT = [0.0]
@@ -861,7 +879,7 @@ _MAC_DEVICES = ('(literal "/dev/null") (literal "/dev/dtracehelper") (literal "/
 def _seatbelt(root: Path, offline: bool, net: bool) -> tuple[str, str | None]:
     """(the Seatbelt profile for a command in root, the LibreOffice profile folder it may write). Seatbelt judges the
     real path of a file, links followed and spelled as the disk spells it, so every path here is that one: a rule for
-    a ~/.cache that is a link to another disk, or for /var/tmp, matched nothing. The last matching rule wins."""
+    /var/tmp, which is a link, matched nothing. The last matching rule wins."""
     def real(paths) -> list[str]:
         return list(dict.fromkeys(p for p in (fsnames.realpath(x) for x in paths) if p != "/"))
 
@@ -877,12 +895,15 @@ def _seatbelt(root: Path, offline: bool, net: bool) -> tuple[str, str | None]:
         return "(deny file-write* " + "".join(_sb("subpath", p) for p in paths) + ")" + \
             "(deny file-write-unlink " + "".join(_sb("literal", a) for a in above) + ")"
     home = fsnames.realpath(Path.home())
-    ws = real(_writable(root, True) if offline else _writable(root))
+    named = [os.path.abspath(x) for x in os.environ.get("MH_SANDBOX_WRITE", "").split(os.pathsep) if x]
+    ws = real(p for p in (_writable(root, True) if offline else _writable(root))
+              if p == str(root) or os.path.abspath(p) in named or _in_place(p, elsewhere=False))
     caches = os.path.join(home, "Library", "Caches")
     if os.path.isdir(caches):
         ws += [os.path.join(caches, n) for n in _MAC_CACHES]
     out = ["(version 1)(allow default)(deny file-write*)", "" if net else "(deny network*)",
            allow(ws + ["/private/tmp", "/private/var/folders"]), f"(allow file-write* {_MAC_DEVICES})"]
+    fixed = "(deny file-write-unlink " + "".join(_sb("literal", w) for w in ws) + ")"
     data = _data_folder()
     data = fsnames.realpath(data) if data else ""
     if offline and home not in ("/", ""):               # nothing in home, but the folder itself and the caches
@@ -893,14 +914,15 @@ def _seatbelt(root: Path, offline: bool, net: bool) -> tuple[str, str | None]:
         out += [deny([data]), allow([w for w in ws if _under(w, data) and (w != data or w == fsnames.realpath(root))])]
     prof = _office_profile()
     if prof:
-        out.append(allow(real([prof])))
+        out.append(allow(real([prof]) if _in_place(prof, elsewhere=False) else []))
     if offline:                                         # last, so nothing above undoes them
         hd, hf = _hidden(root)
         if hd or hf:
             out.append("(deny file-read* " + "".join(_sb("subpath", d) for d in hd) +
                        "".join(_sb("literal", f) for f in hf) + ")")
         out.append(deny(real(_locked(root))))
-    return "".join(out), prof
+    # the open folders themselves cannot be removed and replaced by a link to somewhere else (bubblewrap's mounts cannot)
+    return "".join(out) + fixed, prof
 
 
 def wrap(argv: list[str], root, platform: str | None = None, which=None, cwd=None, mode: str | None = None,

@@ -195,7 +195,7 @@ def friendly_error(p: Path, e: BaseException) -> str:
             ".odt": "document", ".rtf": "document", ".pdf": "PDF"}.get(p.suffix.lower(), "file")
     if isinstance(e, subprocess.TimeoutExpired):
         return f"Converting this {what} took too long. Try again in a moment."
-    if cloudfile.failed(e, reading=True):
+    if cloudfile.failed(e, p):
         return cloudfile.sentence(p)
     if isinstance(e, (OSError, MemoryError)) and not isinstance(e, (ValueError, RuntimeError)) and getattr(e, "errno", None) in (13, 1):
         return f"meshpool is not allowed to read this {what}."
@@ -534,7 +534,7 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
         try:
             n = _page_count(p, _key(p))
         except Exception as e:  # noqa: BLE001
-            if cloudfile.failed(e, reading=True):
+            if cloudfile.failed(e, p):
                 raise ValueError(cloudfile.sentence(p)) from None
             raise ValueError("This PDF is damaged or protected, so it cannot be previewed here. Open it in its app.") from None
         return base | {"kind": "pages", "state": "ready", "pages": min(n, MAX_PAGES), "total": n}

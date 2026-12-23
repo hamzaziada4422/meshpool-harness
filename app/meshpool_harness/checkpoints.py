@@ -58,7 +58,7 @@ import time
 import zlib
 from pathlib import Path
 
-from meshpool_harness import fsio, fsnames
+from meshpool_harness import cloudfile, fsio, fsnames
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -216,6 +216,7 @@ HASHED = "!sha:"
 
 UNSEEN = "!unreadable"              # a file, or with a "/" a folder, that is there and could not be read
 ONLINE = "!online"                  # a cloud folder's file whose contents are not on this computer
+MOVED = "!maybe-moved"              # new in a turn in which files that could not be seen left their place
 
 
 def _blind(manifest: dict, path: str) -> bool:
@@ -275,6 +276,8 @@ def _why_untracked(v) -> str:
         return "your .gitignore leaves it out, so Undo does not track it and left it as is"
     if v == "!link":
         return "it is a link, so Undo left it as is"
+    if v == ONLINE:
+        return "it is only in the cloud now, not on this computer, so it was left as is"
     if isinstance(v, str) and v.startswith("!big"):
         return f"it is over {MAX_HASH // 1_000_000} MB, too large for Undo to track, so it was left as is"
     return "Undo could not read it, so it was left as is"
@@ -288,6 +291,9 @@ def _why_unsaved(v) -> str:
         return "your .gitignore left it out, so Undo kept no earlier version and left it as is"
     if v == "!link":
         return "it was a link before, so Undo left it as is"
+    if v == MOVED:
+        return ("it may be one of your own files, moved or renamed: meshpool could not see all of them when the turn "
+                "began, so it was left as is")
     if v == ONLINE:
         return "its earlier version was only in the cloud, not on this computer, so it was left as is"
     return "its earlier version wasn't saved, so it was left as is"
@@ -598,6 +604,7 @@ class Checkpoints:
         self._win = None
         self._begin = None
         self._legacy: dict = {}
+        self.should_stop = None              # the agent's Stop, while one of its tools runs
 
     @property
     def seq(self) -> int:
@@ -777,7 +784,8 @@ class Checkpoints:
             return True
 
         shut: list = []                     # folders that could not be listed (macOS asks first for Documents and Desktop)
-        for dirpath, dirnames, filenames in os.walk(self.root, onerror=lambda e: shut.append(getattr(e, "filename", ""))):
+        for dirpath, dirnames, filenames in os.walk(self.root, onerror=lambda e: None if isinstance(
+                e, (FileNotFoundError, NotADirectoryError)) else shut.append(getattr(e, "filename", ""))):
             d = Path(dirpath)
             rel_d = "" if d == self.root else d.relative_to(self.root).as_posix()
             keep = []
@@ -802,7 +810,7 @@ class Checkpoints:
                 if n in SKIP_FILES:
                     continue
                 real = fsnames.placeholder_of(n)
-                if real:                     # ".Report.pages.icloud": the file is there, its contents are in iCloud
+                if real and real not in filenames:       # ".Report.pages.icloud": the file is there, its contents are in iCloud
                     if not note(f"{rel_d}/{real}" if rel_d else real, ONLINE):
                         return None
                     continue
@@ -889,6 +897,13 @@ class Checkpoints:
         mode = f":{stat.S_IMODE(st.st_mode):o}"
         cache = self._load_cache()
         prev = cache.get(rel)
+        if fsnames.online_only(st) and not (prev and prev[0] == st.st_size and prev[1] == st.st_mtime_ns):
+            if not store:                    # a look, for Undo or a list: not worth a download
+                return ONLINE
+            try:                             # its copy needs the download; Stop and the time limit hold here as well
+                cloudfile.fetch(p, stop=self.should_stop)
+            except OSError:
+                return ONLINE
         if prev and prev[0] == st.st_size and prev[1] == st.st_mtime_ns and (
                 not store or str(prev[2]).startswith(HASHED) or self._has(prev[2])):
             return prev[2] + mode
@@ -938,22 +953,47 @@ class Checkpoints:
         if after is None:
             return {}, {}, set(), set()
         before = w["before"]
-        made = set() if over or w.get("dirs") is None else {d for d in dirs - w["dirs"] if not _blind(before, d)}
+        left = self._unseen_left(before, after, w["start"])
+        made = set() if over or left or w.get("dirs") is None else {d for d in dirs - w["dirs"] if not _blind(before, d)}
         fw = _foreign_since(self.root, self.shared, w["start"])
         pre, post, amb = {}, {}, set()
         for path in sorted(set(before) | set(after)):
             if path.endswith("/") or before.get(path) == after.get(path):
                 continue
             va = _val(after, path)
-            if _blind(after, path) or (_blind(before, path) and not self._written_since(path, w["start"])):
-                continue                    # only seen or no longer seen, not changed: a folder the person allowed
+            gone = va is None and not _blind(after, path)
+            if _blind(before, path) and not gone and not self._written_since(path, w["start"]):
+                continue                    # only seen now, not changed: a folder the person allowed, a download
+            if after.get(path) in (ONLINE, UNSEEN) and not self._written_since(path, w["start"]):
+                continue                    # the same file, sent back to the cloud or closed
             if _explained(fw.get(path), va):
                 continue
             pre[path], post[path] = _val(before, path), va
+            if left and pre[path] is None:
+                pre[path] = MOVED           # not known to be the agent's: Undo keeps it and says so
             if over:
                 amb.add(path)
         made = {d for d in made if not any(p.startswith(d + "/") for p in fw)}   # Meshpool's own writes made them
         return pre, post, amb, made
+
+    def _unseen_left(self, before: dict, after: dict, start: float) -> bool:
+        """Something that could not be seen when the window began may be somewhere else now: a file that was only in the
+        cloud is gone from its place or was written over, or a closed folder is gone or something in it changed. Then a
+        new file can be the person's own under another name (Undo removed their only copy of "Plan.txt", renamed
+        "2026 Plan.txt")."""
+        for p, v in before.items():
+            if v not in (ONLINE, UNSEEN):
+                continue
+            if not p.endswith("/"):
+                if after.get(p) is None and not _unknown(p, after) or self._written_since(p, start):
+                    return True
+                continue
+            if not os.path.isdir(self.root / p) or self._written_since(p.rstrip("/"), start):
+                return True
+            for d, dirs, files in os.walk(self.root / p):
+                if any(self._written_since(os.path.relpath(os.path.join(d, n), self.root), start) for n in dirs + files):
+                    return True
+        return False
 
     def _written_since(self, rel: str, start: float) -> bool:
         """The file's modified time is later than `start` (its download or a changed permission leaves that alone)."""
@@ -987,7 +1027,7 @@ class Checkpoints:
             a, b = (t.get("pre") or {}).get(p), t["post"][p]
             if a == b:
                 continue
-            c = {"path": p, "status": _status(a, b)}
+            c = {"path": p, "status": _status(None if a == MOVED else a, b)}
             if p in old or p in amb:
                 c["ambiguous"] = True
             out.append(c)
@@ -1145,8 +1185,10 @@ class Checkpoints:
         out = []
         for p in raw:
             r = _rel_in_root(self.root, p)
-            if r and r not in out:
-                out.append(r)
+            typed = os.path.normpath(str(p)).replace(os.sep, "/")
+            for x in (r, typed if r and fsnames.same(r) == fsnames.same(typed) else None):    # a look-alike beside it, or
+                if x and x not in out:                                                        # the chat's own under that name
+                    out.append(x)
         return out
 
     @contextlib.contextmanager
@@ -1426,12 +1468,9 @@ class Checkpoints:
             if self._case_insensitive():
                 # a case-only rename (calc.py -> Calc.py): looked up by name, the old name finds the renamed file here,
                 # so it looked untouched; it is gone under its own name
+                names: dict = {}
                 for path in [p for p, v in now.items() if v is not None]:
-                    try:
-                        names = os.listdir((self.root / path).parent)
-                    except OSError:
-                        continue
-                    if path.rsplit("/", 1)[-1] not in names:
+                    if not self._own_name(path, names):
                         now[path] = None
             # 1. decide every action first, touching nothing
             unlinks, writes = [], []
@@ -1525,6 +1564,8 @@ class Checkpoints:
                     if not backup(path):
                         keep(path, "couldn't save a copy of it first, so it was left as is")
                         continue
+                    if self._case_insensitive():
+                        self._folder_names_back(path, made)
                     p.parent.mkdir(parents=True, exist_ok=True)
                     # atomic: a full disk or a crash mid-Undo leaves the file as it was, never cut short (a link was
                     # removed above, so this writes a file of its own, never through the link)
@@ -1599,6 +1640,35 @@ class Checkpoints:
             return
         for n in names[:-BACKUPS_KEEP]:
             shutil.rmtree(d / n, ignore_errors=True)
+
+    def _own_name(self, path: str, names: dict) -> bool:
+        """Every part of `path` is in its folder in exactly this case (`names`: the folders listed so far)."""
+        d = self.root
+        for part in path.split("/"):
+            if d not in names:
+                try:
+                    names[d] = set(os.listdir(d))
+                except OSError:
+                    return True                   # cannot tell: taken as it was
+            if part not in names[d]:
+                return False
+            d = d / part
+        return True
+
+    def _folder_names_back(self, path: str, made: set) -> None:
+        """A turn renamed Docs to docs, on a disk where both are one folder: it gets its name back before its files do."""
+        done = []
+        for part in path.split("/")[:-1]:
+            here = self.root.joinpath(*done)
+            try:
+                names = os.listdir(here)
+            except OSError:
+                return
+            other = next((n for n in names if n != part and fsnames.fold(n) == fsnames.fold(part)), None)
+            if part not in names and other and "/".join([*done, other]) in made:
+                with contextlib.suppress(OSError):
+                    os.rename(here / other, here / part)
+            done.append(part)
 
     def _case_twin(self, path: str) -> str | None:
         """Another file in the same folder whose name differs from `path` only in case."""

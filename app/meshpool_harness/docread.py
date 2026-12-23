@@ -110,7 +110,7 @@ def extract(path: str | Path, max_chars: int = MAX, sheet: str | None = None, pa
         return f"Could not read {p.name}: {errors.os_error(e) or e}"
     if p.is_dir() and p.suffix.lower() == ".rtfd" and (p / "TXT.rtf").is_file():
         p = p / "TXT.rtf"
-    if p.is_dir() and fsnames.package(p.name):
+    if p.is_dir() and fsnames.package(p):
         return package_note(p)
     if not p.is_file():
         raise FileNotFoundError(f"file not found: {path}")
@@ -231,7 +231,7 @@ def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
         return f"meshpool cannot read {ext} files in this install ({e})."
     except Exception as e:  # noqa: BLE001  damaged or unusual files
         from meshpool_harness import cloudfile, errors
-        if cloudfile.failed(e, reading=True):      # not a fault of the file: it is not on this computer
+        if cloudfile.failed(e, p):      # not a fault of the file: it is not on this computer
             return f"Could not read {p.name}: {cloudfile.sentence(p)}"
         if isinstance(e, PermissionError):
             return f"Could not read {p.name}: {errors.os_error(e) or e}"
@@ -1197,7 +1197,8 @@ def _msg(p: Path) -> str:
 
 def package_note(p: Path) -> str:
     """A document that is a folder (Finder shows it as one file), or an iWork file, that no reader here can open."""
-    kind, ext = fsnames.package(p.name), p.suffix.lower()
+    ext = p.suffix.lower()
+    kind = fsnames.package(p) or {".pages": "Pages document", ".numbers": "Numbers spreadsheet"}.get(ext, "Keynote presentation")
     to = {".pages": "Word or PDF", ".numbers": "Excel or PDF", ".key": "PowerPoint or PDF"}.get(ext, "")
     if not to:
         return f"{p.name} is a {kind}: a folder that a Mac shows as one file. There is no text in it to read."
