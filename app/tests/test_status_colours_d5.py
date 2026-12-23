@@ -431,3 +431,13 @@ def test_the_legend_has_room_for_a_dashed_key(tmp_path):
         cs = next(sh for sh in sl.shapes if sh.has_chart).chart._chartSpace
         wide.append(float(cs.find(".//" + qn("c:legend")).find(".//" + qn("c:w")).get("val")))
     assert wide[0] > wide[1] * 1.2
+
+
+def test_a_status_chart_keeps_the_bars_as_thick_as_any_other_chart(tmp_path):
+    """The gap came from another preset once the colours were set by the words, and five bars were drawn as slabs."""
+    gap = []
+    for names in (("Green", "Amber", "Red"), ("Doctors", "Nurses", "Managers")):
+        s = _chart("stacked_bar", [*REGIONS, "Head office"], list(zip(names, ([6, 4, 7, 4, 5], [2, 2, 2, 2, 1], [0, 1, 1, 2, 1]))))
+        _, sl, _ = _draw([s], tmp_path)
+        gap.append(next(sh for sh in sl.shapes if sh.has_chart).chart.plots[0].gap_width)
+    assert gap[0] == gap[1]

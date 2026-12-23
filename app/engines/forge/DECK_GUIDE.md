@@ -64,6 +64,8 @@ Write like a consulting partner (0.0.39):
 - Write "percentage points", "3.5 times" and "compared with" in sentences, not pp, 3.5x or vs.
 - Each chart has a unit line under the title: "**Metric**, unit, period".
 - Highlight only what the title names; red only for bad news; no dual axis unless asked.
+- Status words (green, amber, red; on track, at risk, delayed), losses, and actual against plan get their colours and
+  marks from the renderer: write the word, never a coloured dot.
 - Commentary beside an exhibit interprets it (bold lead-in, then the derived number); it never repeats the chart.
 - From a model: lead with the base value and the one input that moves it most, give that input's break-even, put
   the model's own problems in an appendix, and make the break-even a gate in the next steps.
