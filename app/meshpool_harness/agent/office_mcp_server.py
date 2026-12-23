@@ -3228,10 +3228,11 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     except ValueError as e:
                         errors.append(f"add_sensitivity: {e}")
                 elif op == "add_row":
-                    said = XE.add_row(wb, ws, o.get("values") or [])
+                    short = []
+                    said = XE.add_row(wb, ws, o.get("values") or [], missed=short)
                     (done if said else errors).append(said or "add_row needs values: one row's cells")
                     if said:
-                        told.append(kind.added(ws, [o.get("values") or []]))
+                        told.append(kind.added(ws, [o.get("values") or []], short))
                 elif op == "add_comment":
                     XE.one_cell(ws, o["cell"])[0].comment = Comment(o.get("text", ""), o.get("author") or "meshpool")
                     done.append(f"comment on {ws.title}!{o['cell']}")

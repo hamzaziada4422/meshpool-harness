@@ -12,6 +12,7 @@ import threading
 from meshpool_harness import textmatch as TM
 from meshpool_harness import xl_edit as E
 from meshpool_harness import xl_refs as R
+from meshpool_harness import xl_totals as T
 
 _T, _I, _V = {"type": "string"}, {"type": "integer"}, {"type": "value"}
 FIELDS = {**{k: _T for k in ("number_format", "by", "order", "color", "fill", "align")}, "size": {"type": "number"},
@@ -350,11 +351,12 @@ def _add_rows(wb, ws, o: dict) -> tuple[str, str]:
     wide = max((len(r) for r in rows), default=1)
     area = E._find_list(ws, filled, wide, False, max(at, 0)) if filled else None
     if rows and (at < 1 or not filled or at > max(filled) or area is not None and at > area.last):
+        short: list = []
         said, k = [], at if area is not None else 0              # at the end of the list: under its last line, over its total
         for r in rows:
-            said.append(E.add_row(wb, ws, list(r), k))
+            said.append(E.add_row(wb, ws, list(r), k, short))
             k += 1 if k else 0
-        return "; ".join(x for x in said if x), added(ws, rows)
+        return "; ".join(x for x in said if x), added(ws, rows, short)
     if at < 1:
         raise Miss("insert_rows needs row (the new rows go above it) and values or count")
     if n > 100000:
@@ -385,16 +387,29 @@ def _add_rows(wb, ws, o: dict) -> tuple[str, str]:
         lines = {r for r in range(area.first, area.last + 1) if r < at + n and r not in totals}
         for k in range(at - 1, at - 1 + n):
             grown = max(grown, R.grow_ranges(wb, ws, k, starts, (area.c0, area.c1), lines))
+    short = []
+    if listed:
+        now, news = range(area.c0, area.c1 + 1), range(at, at + n)
+
+        def total(r):
+            return E._is_total(ws, r, E._row_values(ws, r, now))
+        low = max((r for r in range(area.first, at) if total(r)), default=area.first - 1)
+        high = min((r for r in range(at + n, max(area.last, at + n) + 1) if total(r)), default=max(area.last, at + n - 1) + 1)
+        lines = {r for r in range(low + 1, high) if r not in news}
+        grown += T.count_in(wb, ws, (area.c0, area.c1), lines, news, total)
+        short = T.left_out(wb, ws, (area.c0, area.c1), lines, news, total) if rows else []
     said = f"inserted {n} {'' if rows else 'empty '}row(s) above row {at + n if rows else at} on {ws.title}" + (
         f"; {moved} formula(s) re-pointed" if moved else "") + (
         f"; {grown} range{'' if grown == 1 else 's'} over the list now include{'s' if grown == 1 else ''} "
-        f"{'it' if n == 1 else 'them'}" if grown else "")
-    return said, added(ws, rows) if rows else f"{n} empty row{'s' if n > 1 else ''} above row {at} on {ws.title}"
+        f"{'it' if n == 1 else 'them'}" if grown else "") + (f"; {T.words(short, n)}" if short else "")
+    return said, added(ws, rows, short) if rows else f"{n} empty row{'s' if n > 1 else ''} above row {at} on {ws.title}"
 
 
-def added(ws, rows: list) -> str:
+def added(ws, rows: list, short: list | None = None) -> str:
+    """The new rows in words, and which total does not count them yet."""
     what = ["; ".join(show(v) for v in r if v not in (None, "") and not str(v).startswith("=")) for r in rows[:3]]
-    return f"added to {ws.title}: {', then '.join(what)}" + (f" and {len(rows) - 3} more" if len(rows) > 3 else "")
+    return f"added to {ws.title}: {', then '.join(what)}" + (f" and {len(rows) - 3} more" if len(rows) > 3 else "") + (
+        f" (not counted in {', '.join(dict.fromkeys(x.partition(' (')[0].rpartition('!')[2] for x in short))})" if short else "")
 
 
 def _reach_up(wb, ws, area, at: int, n: int, last: int, totals: set) -> None:

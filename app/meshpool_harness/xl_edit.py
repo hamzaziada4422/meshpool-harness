@@ -7,6 +7,7 @@ import datetime as _dt
 import re
 
 from meshpool_harness import xl_refs as R
+from meshpool_harness import xl_totals as T
 
 # ------------------------------------------------------------------------------------------------ typed values
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٬٪", "01234567890123456789.,%")
@@ -369,7 +370,21 @@ def _is_total(ws, row: int, cells: dict) -> bool:
     label = next((v for _, v in sorted(cells.items()) if isinstance(v, str) and not v.startswith("=")), "")
     if _TOTAL.fullmatch(label.strip()):
         return True
-    return any(R._is_formula(getattr(v, "text", v)) and _own_column(v, ws, row, c, True) for c, v in cells.items())
+    return any(R._is_formula(getattr(v, "text", v)) and (
+        _own_column(v, ws, row, c, True) or _over_lines(v, ws, row, c)) for c, v in cells.items())
+
+
+def _over_lines(v, ws, row: int, col: int) -> bool:
+    """A total written above its lines, "=SUM(B3:B9)" in B1, or one that adds the lines over it one by one."""
+    from openpyxl.utils import get_column_letter
+    L, one = get_column_letter(col), set()
+    for sheet, c1, r1, c2, r2, _ in R.refs(getattr(v, "text", v) or ""):
+        if (sheet is None or sheet.casefold() == ws.title.casefold()) and c1 == L:
+            if r2 is not None and c2 == L and r2 > r1 > row:
+                return True
+            one |= {r1} if r2 is None else set()
+    return len(one) > 1 and "-" not in str(getattr(v, "text", v)) and (
+        one == set(range(min(one), row)) or one == set(range(row + 1, max(one) + 1)))
 
 
 def _under_total(ws, row: int, cells: dict) -> bool:
@@ -422,6 +437,9 @@ def _find_list(ws, filled: dict, given: int, lead_blank: bool, at: int = 0):
         top, end = run[0], run[-1]
         while run and wide and len(rows[run[0]]) == 1 and (on is None or run[0] < on) and any(len(rows[r]) > 1 for r in run):
             run = run[1:]                                 # a title right over the header
+        while len(run) > 2 and (on is None or run[0] < on) and _is_total(ws, run[0], rows[run[0]]) and not all(
+                _is_total(ws, r, rows[r]) for r in run):
+            run = run[1:]                                 # a total that stands over its list
         if on in run:
             run = run[run.index(on):]
         tail = next((r for i, r in enumerate(run) if i and _is_total(ws, r, rows[r])
@@ -468,10 +486,11 @@ def _table_for(ws, given: int, at: int = 0):
     return max(exact or fits, key=lambda x: x[0][3])
 
 
-def add_row(wb, ws, values: list, row: int = 0) -> str:
+def add_row(wb, ws, values: list, row: int = 0, missed: list | None = None) -> str:
     """Add one line to the list on the sheet, where a person would: under its last line and above its total, with the
     look of the lines above it and its formulas filled down, counted by every total, name, chart and filter over the
-    list. `row`: a row at the end of the list that is meant, when the sheet has several. Returns what was done, in words."""
+    list. `row`: a row at the end of the list that is meant, when the sheet has several. `missed` gets the totals that still do not count
+    the line. Returns what was done, in words."""
     from openpyxl.utils import get_column_letter
     from openpyxl.utils.cell import range_boundaries
     values = list(values)
@@ -547,13 +566,27 @@ def add_row(wb, ws, values: list, row: int = 0) -> str:
     if len(body):
         starts = {area.head or area.first, area.first} | {r + 1 for r in body if _is_total(ws, r, _row_values(ws, r, span))}
         grown = R.grow_ranges(wb, ws, area.last, starts, (area.c0, area.c1), set(body) | {at})
+        lines = _group(ws, area.first, area.last, at, span)
+        grown += T.count_in(wb, ws, (area.c0, area.c1), lines, [at], lambda r: _is_total(ws, r, _row_values(ws, r, span)))
     if tab and not in_table:
         b = range_boundaries(tab.ref)
         R.set_table_rows(tab, b[1], max(b[3], at + int(tab.totalsRowCount or 0)))
     text = f"row {at} added to {ws.title}" + (" above its total" if area.tail and not tab else "")
     if grown:
         text += f"; {grown} range{'' if grown == 1 else 's'} over the list now include{'s' if grown == 1 else ''} it"
+    short = T.left_out(wb, ws, (area.c0, area.c1), lines, [at], lambda r: _is_total(ws, r, _row_values(ws, r, span))) if len(body) else []
+    if short:
+        text += "; " + T.words(short)
+        if missed is not None:
+            missed += short
     return "; ".join([text] + said)
+
+
+def _group(ws, first: int, last: int, at: int, span) -> set:
+    """The lines of the list that a row at `at` stands among: from the total before it to the total after it."""
+    totals = [r for r in range(first, last + 1) if r != at and _is_total(ws, r, _row_values(ws, r, span))]
+    low, high = max((r for r in totals if r < at), default=first - 1), min((r for r in totals if r > at), default=last + 1)
+    return {r for r in range(low + 1, high) if r != at}
 
 
 def _row_values(ws, r: int, span) -> dict:
