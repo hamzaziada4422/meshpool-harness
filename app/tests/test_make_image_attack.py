@@ -6,6 +6,7 @@ import base64
 import io
 import json
 import time
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -183,6 +184,51 @@ def test_a_request_about_code_that_mentions_a_picture_is_not_one(text):
     assert not MI.asks(text)
 
 
+# A Code chat: these words mean the program far more often than a picture, so only a very plain ask moves the chat.
+CODE_CHAT = [
+    "Draw a circle at the mouse position", "Create an icon for the tray and show the unread count",
+    "Create an image and push it to ECR", "Create a banner for the cookie notice",
+    "Generate an avatar from the user's initials", "Create a favicon icon and link it",
+    "make an image and deploy it to kubernetes", "Draw a snake that moves with the arrow keys",
+    "Fix the header. We need an icon for the close action", "We need a banner that warns when the trial ends",
+    "ارسم المستخدمين في القائمة"]
+ALSO_CODE = [
+    "Create an image with the Dockerfile", "Build and create an image for arm64", "Create an AMI image for the workers",
+    "I need a logo in the footer", "Paint a gradient behind the header",
+    "Generate an image of the receipt and email it to the customer", "اعمل صورة دوكر للتطبيق",
+    "Create a logo", "Create an avatar for me", "draw a player", "Draw me a progress bar", "Draw me a login form",
+    "Draw me a circle", "Draw me a marker on the map", "Draw a picture of a snake that moves",
+    "Draw a picture of a cat at 10, 10", "Create a picture of a cat and upload it to S3", "Create a picture of the login page",
+    "Generate a photo of the user", "Make me an image of an ubuntu server", "Make a picture of a fox. Then deploy it.",
+    "Draw me an ER model of our tables", "Draw me a house with turtle graphics", "Sketch me a data model",
+    "Draw me an overview of our architecture", "Draw me a ball bouncing off walls", "Draw a picture of a sunset with shaders",
+    "Create a photo of a product with a zoom effect", "Generate a photo of a cat as a test fixture",
+    "Make me an image of a minimal alpine install", "Generate an image of a Raspberry Pi card", "ارسم لي هيكل قاعدة بيانات",
+    "ارسم لي دائرة عند المؤشر", "أنشئ صورة مصغرة لكل فيديو", "اعمل لي صورة لصفحة الدخول"]
+PLAIN = [
+    "Draw me a cat", "Can you draw me a cat, please?", "draw us a dragon in the snow", "Make a picture of a fox in the snow",
+    "Hi, could you please generate a photo of a mountain at night?", "Make 3 pictures of a red fox, watercolor style",
+    "Make me an image of a fox", "draw a picture of a cat and a dog", "ارسم لي قطة", "ممكن ترسم لي ثعلب",
+    "أنشئ لي صورة قطة نائمة", "أنشئ لي صورة مدينة قديمة", "Generate an image of a fox", "Make a picture of a robot in a forest", "اعمل لي صورة لقطة نايمة",
+    "Make another version of this picture: the sea at night, 3 boats. Calm water", "أنشئ نسخة أخرى من هذه الصورة: البحر ليلاً"]
+
+
+@pytest.mark.parametrize("text", CODE + CODE_CHAT + ALSO_CODE)
+def test_in_a_code_chat_a_request_that_may_be_about_the_program_is_not_an_ask_for_a_picture(text):
+    assert not MI.asks(text, code=True)
+
+
+@pytest.mark.parametrize("text", PLAIN)
+def test_in_a_code_chat_a_very_plain_ask_still_is_one(text):
+    assert MI.asks(text, code=True)
+
+
+@pytest.mark.parametrize("lang,thing", [("en", "a robot in a red coat"), ("ar", "روبوت بمعطف أحمر")])
+def test_what_make_a_picture_in_the_plus_menu_starts_is_a_plain_ask_in_a_code_chat(lang, thing):
+    said = json.loads((Path(MI.__file__).parents[1] / "ui" / "strings" / f"{lang}.json").read_text(encoding="utf-8"))
+    assert MI.asks(f"{said['pic.start']} {thing}", code=True)
+
+
 def test_only_what_the_user_wrote_is_read():
     assert not MI.asks("Fix the parser\n\n\u200bDraw me a cat")
 
@@ -207,7 +253,8 @@ def code_chat(chat, engine, monkeypatch):  # noqa: F811
 
 @pytest.mark.parametrize("ask", [
     "Create an icon for the delete button in Toolbar.tsx", "Make sure every user can upload an avatar with a crop tool",
-    "Fix the bug where users need a photo for the profile in profile.py", "Make the logo in the header bigger in header.css"])
+    "Fix the bug where users need a photo for the profile in profile.py", "Make the logo in the header bigger in header.css",
+    *CODE_CHAT])
 def test_a_code_chat_stays_with_the_outside_agent_that_does_the_work(code_chat, ask):
     for text in (ask, "now fix the parser again"):
         code_chat.send(text)
@@ -215,8 +262,9 @@ def test_a_code_chat_stays_with_the_outside_agent_that_does_the_work(code_chat, 
         assert code_chat.harness["id"] == "fakecodex", text
 
 
-def test_a_picture_asked_for_in_that_chat_still_goes_to_the_agent_that_can_make_it(code_chat):
-    code_chat.send("Draw me a picture of a fox")
+@pytest.mark.parametrize("ask", ["Draw me a picture of a fox", "Draw me a cat", "أنشئ لي صورة قطة نائمة"])
+def test_a_picture_asked_for_in_that_chat_still_goes_to_the_agent_that_can_make_it(code_chat, ask):
+    code_chat.send(ask)
     _idle(code_chat)
     assert code_chat.harness["id"] == "meshpool-code"
 
