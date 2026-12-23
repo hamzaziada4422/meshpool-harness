@@ -255,8 +255,8 @@ def _qa(ctx, s, sl, n, items, box) -> bool:
             ry = y + (i - 1) * (rh + gap)
             if gap:
                 R._fill(sl, x, ry, w, rh, TC.BACKGROUND_2, f"ov_QaBand{i}")
-            else:
-                R._rule(sl, x, ry, w, TC.ACCENT_1 if i == 1 else TC.ACCENT_5, 1.5 if i == 1 else 0.75, f"ov_QaRule{i}")
+            elif i > 1:                                    # (the first stands under the title's own rule)
+                R._rule(sl, x, ry, w, TC.ACCENT_5, 0.75, f"ov_QaRule{i}")
             R._write(R._box(sl, x + (0.3 if gap else 0), ry + 0.1, qw, rh - 0.2, f"Question{i}", MSO_ANCHOR.MIDDLE), q(it, c), ctx, n)
             R._write(R._box(sl, ax, ry + 0.1, aw, rh - 0.2, f"Answer{i}", MSO_ANCHOR.MIDDLE), a(it, z), ctx, n)
         return True
@@ -272,7 +272,8 @@ def _qa(ctx, s, sl, n, items, box) -> bool:
     for i, b in enumerate(bl):
         cx, cw = cols[i // rows]
         ry = y + i % rows * rh
-        R._rule(sl, cx, ry, cw, TC.ACCENT_1 if i % rows == 0 else TC.ACCENT_5, 1.5 if i % rows == 0 else 0.75, f"ov_QaRule{i + 1}")
+        if i % rows:
+            R._rule(sl, cx, ry, cw, TC.ACCENT_5, 0.75, f"ov_QaRule{i + 1}")
         R._write(R._box(sl, cx, ry + 0.14, cw - 0.1, rh - 0.2, f"Question{i + 1}"), b, ctx, n)
     return True
 

@@ -90,6 +90,13 @@ def gallery() -> list[dict]:
          "parts": [{"type": "stats", "heading": "Where we stand", "items": STATS3},
                    {"type": "process", "heading": "How we get there", "steps": STEPS},
                    dict(QUOTE, heading="What we heard")]},
+        {"archetype": "grid", "layout": "halves", "look": "boxed", "source": SRC,
+         "title": "Regional managers want rules they can explain to a customer",
+         "parts": [{"type": "statement", "heading": "What to remember", "text": "A discount nobody can explain is a price cut.",
+                    "detail": "From 40 interviews in two regions"},
+                   {"type": "qa", "heading": "What managers ask", "items": [
+                       {"q": "Who signs a larger discount?", "a": "The regional director, on the same day."},
+                       {"q": "What about old contracts?", "a": "They keep their price until they end."}]}]},
         {"archetype": "grid", "layout": "quarters", "look": "bold", "source": SRC,
          "title": "North leads on growth while discount control is the weakest capability",
          "parts": [{"type": "table", "heading": "Results by region, 2025", "table": TABLE},

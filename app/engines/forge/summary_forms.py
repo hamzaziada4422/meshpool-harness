@@ -206,7 +206,10 @@ def _pairs(most: int = 20):
 
 def _need(blocks, w) -> float:
     """The height of these words, on the safe side. Arabic is set in a face the measure does not know, and runs wider."""
-    return R._need(blocks, w, 0.84 if is_rtl(" ".join(str(b["text"]) for b in blocks)) else 0.94) if blocks else 0.0
+    if not blocks:
+        return 0.0
+    rtl = is_rtl(" ".join(str(b["text"]) for b in blocks))
+    return R._need(blocks, w, 0.94 if not rtl else 0.74 if any(b.get("bold") for b in blocks) else 0.84)
 
 
 def _ref(ctx, sl, n, p, i, x, y, w, h, colour=TC.ACCENT_6) -> None:
@@ -390,11 +393,12 @@ def _history(ctx, s, sl, n, pts, box, ask) -> bool:
             return False
     rh = h / len(pts)
     lx = R.colx24(5) + R.CW / 2
-    R._fill(sl, lx - 0.0125, y + rh / 2, 0.025, h - rh, TC.ACCENT_5, "ov_HistoryLine")
     for i, p in enumerate(pts, 1):
         ry = y + (i - 1) * rh
         db = R._box(sl, x, ry + 0.06, dw, rh - 0.12, f"role_numeral_Date{i}", MSO_ANCHOR.MIDDLE)
         R._write(db, [{"text": p["label"], "size": dz, "bold": True, "heading": True, "numbers": False, "color": TC.ACCENT_1, "prov": p["prov"]}], ctx, n)
+        if i > 1:                                          # from the dot above to this one
+            R._fill(sl, lx - 0.0125, ry - rh / 2 + 0.12, 0.025, rh - 0.24, TC.ACCENT_5, f"ov_HistoryLine{i - 1}")
         dot = R._fill(sl, lx - 0.09, ry + rh / 2 - 0.09, 0.18, 0.18, TC.ACCENT_1, f"ov_HistoryDot{i}", MSO_SHAPE.OVAL)
         dot.line.color.theme_color, dot.line.width = TC.BACKGROUND_1, R.Pt(1.5)
         bl = _proof_blocks(p["proofs"], z)
@@ -484,7 +488,8 @@ def _list(ctx, s, sl, n, pts, box, ask) -> bool:
         return False
     for i, p in enumerate(pts, 1):
         cx, cy = x + (i - 1) % cols * (cw + R.GUT), y + (i - 1) // cols * (rh + vg)
-        R._rule(sl, cx, cy, cw, TC.ACCENT_1, 1.5, f"ov_ListRule{i}")
+        if cy > y:                                         # (the first row stands under the title's own rule)
+            R._rule(sl, cx, cy, cw, TC.ACCENT_5, 0.75, f"ov_ListRule{i}")
         _numeral(sl, i, cx, cy + 0.16, 0.7, 0.45, size=28 if z >= 14 and num else R.T["num"])
         bl = _proof_blocks(p["proofs"], z)
         if bl:
