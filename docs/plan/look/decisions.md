@@ -5,3 +5,4 @@
 - This session can publish artifacts, so the canvases are real Claude Design canvases. Only the lead publishes. They are private to the owner until the owner shares them.
 - Artboards are kept in `docs/plan/look/boards/<canvas>/` as the source of what was published.
 - The account has no design system yet, so the drawings use our own.
+- 23 December. The owner approved, in this session, live model calls through llm.meshpool.ai up to 10 USD in total for the whole run. Only `testkit/live_run.py` may make them, one at a time, and it stops at 9.50. Every other shell keeps `swarm_env.sh` (blocked). Ledger: `live_calls.jsonl`. The first use is the "before" side of a small paired set on the code as it was at the start, so that "after" can be compared with it.
