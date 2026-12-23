@@ -104,6 +104,9 @@ def _list(k: str, v):
         return [_words(e) or "" for e in v]
     if k == "rows":
         return [e for e in v if isinstance(e, (dict, list, str))]
+    if k == "cells" and any(isinstance(e, list) for e in v):          # a 3x3's zone names: rows of words, not one line a row
+        return [[w if isinstance(w, (dict, str)) else _words(w) or "" for w in e] if isinstance(e, list) else e
+                for e in v if isinstance(e, (dict, list, str))]
     return [e if isinstance(e, (dict, str)) else _words(e) or "" for e in v if e is not None and not isinstance(e, bool)]
 
 

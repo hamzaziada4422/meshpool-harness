@@ -1000,7 +1000,7 @@ ICON_TWINS = {"phone": ("call", "phone"), "clipboard": ("content-paste", "assign
               "scissors": ("content-cut", "scissors"), "message-square": ("chat-bubble", "chat", "message"),
               "microscope": ("biotech", "microscope"), "bot": ("smart-toy", "robot"), "cloud-fog": ("foggy", "mist", "cloud-fog"),
               "milestone": ("signpost",), "award": ("military-tech", "medal", "award"),
-              "car": ("directions-car", "car"), "heart": ("favorite", "heart"), "circle-dollar-sign": ("paid", "currency-dollar"),
+              "car": ("directions-car", "car"), "heart": ("favorite", "heart"), "circle-dollar-sign": ("money", "paid", "currency-dollar"),
               "circle-check": ("check-circle", "circle-check"), "list-checks": ("checklist", "list-checks", "list-check"),
               "clipboard-check": ("assignment-turned-in", "clipboard-check"), "sparkles": ("auto-awesome", "sparkle", "sparkles")}
 

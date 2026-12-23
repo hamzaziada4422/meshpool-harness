@@ -149,3 +149,11 @@ def test_a_rewrite_of_several_paragraphs_keeps_them():
                                  "finish_reason": "stop"}], "usage": {}}
     got = F.rewrite("Sales rose, costs fell", plan, [{"slide": 1, "slot": "1.2", "why": "9% is not given"}], Model(), "m")
     assert got["slides"][0]["texts"]["1.2"] == ["Sales rose", "Costs fell"]
+
+
+def test_a_3x3_keeps_its_zone_names_and_evidence_is_a_list():
+    zones = [["Plan", "Do next", "Do first"], ["Park", "Plan", "Do next"], ["Drop", "Park", "Plan"]]
+    assert B._settled({"archetype": "matrix_3x3", "cells": zones})["cells"] == zones
+    assert B._settled({"cells": [["Plan", 4, None]]})["cells"] == [["Plan", "4", ""]]
+    # a storyline that gave a number where the ids of the facts belong ended the build
+    assert [B._settled({"evidence": v})["evidence"] for v in (3.5, True, "F2", ["F1", ["F2"]])] == [[], [], ["F2"], ["F1", "F2"]]
