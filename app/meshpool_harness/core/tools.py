@@ -691,6 +691,12 @@ def expand_path(p: str) -> str:
 _BG_ALL: set = set()
 
 
+def _held() -> int:
+    """Windows: the command starts paused and _confine lets it go, so nothing it starts is ever outside its job."""
+    from meshpool_harness import winjob
+    return winjob.held()
+
+
 def _confine(p) -> None:
     """Windows: put a just-started command in a Job Object with a memory ceiling (winjob.py). Nothing elsewhere."""
     if os.name == "nt":
@@ -2155,7 +2161,7 @@ class Workspace:
         detach (a dict about the call): at the timeout the command is not killed but handed back, still running, in a
         _Detached (exec_command's sessions). stdin_pipe: stdin is a pipe write_stdin can type into, not /dev/null."""
         import signal
-        kw = {"creationflags": 0x00000200 | 0x08000000} if os.name == "nt" else {"start_new_session": True}
+        kw = {"creationflags": 0x00000200 | 0x08000000 | _held()} if os.name == "nt" else {"start_new_session": True}
         p = subprocess.Popen(args, shell=shell, cwd=cwd or self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              stdin=subprocess.DEVNULL if not stdin_pipe else subprocess.PIPE, text=True, errors="replace",
                              encoding=encoding, **kw)
@@ -2470,7 +2476,7 @@ class Workspace:
             if refused:
                 raise ToolError(refused)
         bash = _bash()
-        kw = {"creationflags": 0x00000200 | 0x08000000} if os.name == "nt" else {"start_new_session": True}
+        kw = {"creationflags": 0x00000200 | 0x08000000 | _held()} if os.name == "nt" else {"start_new_session": True}
         if bash:
             args, shell = [bash, "-c", command], False
             if os.name != "nt":
