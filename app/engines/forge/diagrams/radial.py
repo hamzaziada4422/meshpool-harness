@@ -143,9 +143,14 @@ def _sites(kind, x, y, w, h):
     return [(cx + a * w / 2, cy + b * h / 2) for a, b in v], (cx, cy)
 
 
-def _glue(sl, a, ka, b, kb, name, color=TC.TEXT_2, weight=1.0, arrow=False):
+NORMALS = [(0, -1), (-1, 0), (0, 1), (1, 0)]     # out of a rectangle's top, left, bottom and right site
+
+
+def _glue(sl, a, ka, b, kb, name, color=TC.TEXT_2, weight=1.0, arrow=False, ring=None, at=None):
     """A straight connector glued to the sites of a and b that face each other (stCxn and endCxn set, ends placed on
-    the real site points so every renderer draws it the same)."""
+    the real site points so every renderer draws it the same). ring: the centre of the ring both stand on: wide nodes
+    are then joined at the edges the line meets most squarely, on the ring's outside. A steep line into the side of a
+    wide node had half its head hidden behind the node (0.0.52, the water cycle)."""
     pa, ca = _sites(ka, *_xywh(a))
     pb, cb = _sites(kb, *_xywh(b))
     dx, dy = cb[0] - ca[0], cb[1] - ca[1]
@@ -156,6 +161,17 @@ def _glue(sl, a, ka, b, kb, name, color=TC.TEXT_2, weight=1.0, arrow=False):
                    / (math.hypot(pts[j][0] - c[0], pts[j][1] - c[1]) or 1.0))
 
     ia, ib = best(pa, ca, dx / n, dy / n), best(pb, cb, -dx / n, -dy / n)
+    if at:                                                 # the caller knows the two sites
+        ia, ib = at
+    elif ring and ka != "oval" and kb != "oval":
+        def square(j, m):
+            (x0, y0), (x1, y1) = pa[j], pb[m]
+            d = math.hypot(x1 - x0, y1 - y0) or 1.0
+            ux, uy = (x1 - x0) / d, (y1 - y0) / d
+            na, nb = NORMALS[j], NORMALS[m]
+            return (round(min(na[0] * ux + na[1] * uy, -nb[0] * ux - nb[1] * uy), 1),
+                    math.hypot((x0 + x1) / 2 - ring[0], (y0 + y1) / 2 - ring[1]))
+        ia, ib = max(((j, m) for j in range(4) for m in range(4)), key=lambda q: square(*q))
     c = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, 0, 0, 1, 1)
     c._connect_begin_to(a, ia)
     c._connect_end_to(b, ib)
@@ -421,13 +437,17 @@ def _loop(ctx, sl, n, steps, titles, bodies, box, hl, center, surf, i, s) -> boo
     blks = [[{"text": t, "size": R.bump(14), "bold": True, "heading": True}]
             + ([{"text": b, "size": R.bump(12), "space_before": 5}] if b else []) for t, b in zip(titles, bodies)]
     room = ch - 0.36 - (ic + 0.12 if ic else 0)
+    side = 0.0                                             # the icon over the words; where that is too tall, beside them
     if _common_step(blks, iw, room):
-        return False
-    step = _grow_step(blks, iw, 0.8 * room, up=8)
+        if not ic or iw - ic - 0.18 < 2.1 or _common_step(blks, iw - ic - 0.18, ch - 0.36):
+            return False
+        side, room = ic + 0.18, ch - 0.36
+    over = ic + 0.12 if ic and not side else 0
+    step = _grow_step(blks, iw - side, (0.95 if side else 0.8) * room, up=8)
     boxes = {}
     for r_, row in enumerate(rows):
-        tall = max(R._need(_scaled(blks[j], step), cw[r_] - 0.56) for j in row)
-        lead = max(0.18, (ch - tall - (ic + 0.12 if ic else 0)) / 2)       # icons and names level along a row
+        tall = max(R._need(_scaled(blks[j], step), cw[r_] - 0.56 - side) for j in row)
+        lead = max(0.18, (ch - tall - over) / 2)       # icons and names level along a row
         for c, j in enumerate(row):
             on = hl == j
             bx, by = x + c * (cw[r_] + LOOP_GAP), y + r_ * (ch + LOOP_GAP)
@@ -438,7 +458,7 @@ def _loop(ctx, sl, n, steps, titles, bodies, box, hl, center, surf, i, s) -> boo
             if len(b2) > 1:
                 b2[1].update(color=TC.BACKGROUND_1 if on else TC.TEXT_1, prov=steps[j].get("prov"))
             fit_box(ctx, sl, n, s, shp, b2, cw[r_], ch, f"step {j + 1} of part {i}", MSO_ANCHOR.TOP,
-                    (0.28, lead + (ic + 0.12 if ic else 0), 0.28, 0.05))
+                    (0.28 + side, lead + over, 0.28, 0.05))
             if icons:
                 R.draw_icon(sl, icons[j], bx + 0.28, by + lead, ic, TC.BACKGROUND_1 if on else TC.ACCENT_1,
                             meaning=titles[j], shape_name=f"ov_CycleIcon{i}_{j + 1}")
@@ -455,9 +475,10 @@ def _loop(ctx, sl, n, steps, titles, bodies, box, hl, center, surf, i, s) -> boo
             down = y1 > y0
             ax = x + w - min(cw) / 2 if down else x + min(cw) / 2
             p0, p1 = (ax, y0 + ch if down else y0), (ax, y1 if down else y1 + ch)
+        at = ((3, 1) if x1 > x0 else (1, 3)) if y0 == y1 else (2, 0) if y1 > y0 else (0, 2)
         name = f"ov_CycleArrow{i}_{j + 1}"
         c = _glue(sl, nodes[f"ov_CycleNode{i}_{j + 1}"], "rect", nodes[f"ov_CycleNode{i}_{(j + 1) % k + 1}"], "rect", name,
-                  TC.ACCENT_1, 2.0)
+                  TC.ACCENT_1, 2.0, at=at)     # three cards: the line went from a card's side, across its words (0.0.52)
         if y0 != y1 and abs(w0 - w1) > 0.02:               # rows of unequal cards: glued by the middle of its side the
             nv = c._element.nvCxnSpPr.cNvCxnSpPr           # wider card pulls the arrow aslant, its head left behind:
             wide = nv.find(qn("a:stCxn" if w0 > w1 else "a:endCxn"))     # only the narrower one holds it
@@ -567,7 +588,7 @@ def p_cycle(ctx, sl, n, part, box, look, i, s, card):
                             sub_fg=TC.BACKGROUND_1 if on else TC.TEXT_1, prov=steps[j].get("prov")))
     for j in range(0 if ring_icons else k):
         _glue(sl, shapes[j], plan["kind"], shapes[(j + 1) % k], plan["kind"], f"ov_CycleArrow{i}_{j + 1}",
-              TC.TEXT_2, 1.0, arrow=True)
+              TC.TEXT_2, 1.25, arrow=True, ring=(sum(p_[0] for p_ in pts) / k, sum(p_[1] for p_ in pts) / k))
     if center:                                               # inside the ring, clear of the nodes and the arrows
         cx, cy = sum(p_[0] for p_ in pts) / k, sum(p_[1] for p_ in pts) / k
         box_ = _free_box(pts, plan["nw"], plan["nh"], cx, cy)

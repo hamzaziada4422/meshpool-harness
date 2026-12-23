@@ -268,3 +268,36 @@ def test_a_stage_name_stays_whole_in_a_ring_beside_a_side_panel(tmp_path):
         room = (h.width - t.margin_left - t.margin_right) / inch - 2 * round_
         size = t.paragraphs[0].runs[0].font.size.pt
         assert R._need_w(t.text, size, True) * 1.05 <= room, t.text
+
+
+@pytest.mark.parametrize("k", [3, 4, 5, 6])
+def test_a_loop_is_cards_and_no_arrow_crosses_one(tmp_path, k):
+    """Three stages: a line ran from the side of one card across the words of another. Five and six were a small ring."""
+    from pptx import Presentation
+    from engines.forge import render as R
+    names = (STAGES + ["Infiltration"])[:k]
+    s = {"archetype": "cycle", "title": "The same water runs one loop", "subtitle": "Flows", "takeaway": {"text": "The loop never stops"},
+         "steps": [{"title": t, "text": "Water moves on to the next stage; about 1,170 km3 a day"} for t in names]}
+    p = str(tmp_path / "d.pptx")
+    R.render([s], p, carry=False, density="read")
+    sh = list(Presentation(p).slides[0].shapes)
+    cards = {h.name: h for h in sh if h.name.startswith("ov_CycleNode")}
+    assert len(cards) == k and all("Water moves on" in h.text_frame.text for h in cards.values())
+    arrows = [h for h in sh if h.name.startswith("ov_CycleArrow")]
+    assert len(arrows) == k
+    for a in arrows:
+        assert a.begin_x == a.end_x or a.begin_y == a.end_y, a.name                       # square to its gap
+        mx, my = (a.begin_x + a.end_x) / 2, (a.begin_y + a.end_y) / 2
+        assert not any(h.left < mx < h.left + h.width and h.top < my < h.top + h.height for h in cards.values()), a.name
+        ends = a._element.nvCxnSpPr.cNvCxnSpPr
+        for tag in ("stCxn", "endCxn"):                                                   # glued where it is drawn, so that
+            c = ends.find("{http://schemas.openxmlformats.org/drawingml/2006/main}" + tag)     # moving a card keeps it there
+            if c is not None:
+                assert int(c.get("idx")) in ((0, 2) if a.begin_x == a.end_x else (1, 3)), (a.name, tag)
+
+
+def test_a_long_cycle_has_its_page_to_itself():
+    steps = [{"title": t, "text": "x"} for t in STAGES]
+    s = {"archetype": "cycle", "steps": steps, "takeaway": {"text": "t"}, "bullets": [{"text": "Oceans give 86% of the vapour"}]}
+    four = dict(copy.deepcopy(s), steps=steps[:4])
+    assert B.loop_alone([s, four]) and "bullets" not in s and "86%" in s["notes"] and four["bullets"]

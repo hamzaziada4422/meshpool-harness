@@ -1701,6 +1701,20 @@ def cyclify(slides, brief: str = "") -> list[str]:
     return [f"slide {best + 1}: drawn as a cycle of {len(steps)} stages (the deck is about a cycle)"]
 
 
+def loop_alone(slides) -> list[str]:
+    """A cycle of five or six explained stages has the page to itself: the lines beside it go to the notes. With them,
+    the page held the ring, a list of the same stages and a panel, all small (0.0.52)."""
+    from engines.forge import notes as NT_
+    out = []
+    for n, s in enumerate(slides if isinstance(slides, list) else [], 1):
+        steps = [x for x in s.get("steps") or [] if isinstance(x, dict)] if isinstance(s, dict) else []
+        if (isinstance(s, dict) and s.get("archetype") == "cycle" and len(steps) >= 5 and s.get("bullets") and s.get("takeaway")
+                and all(x.get("text") for x in steps)):
+            NT_.moved(s, [b.get("text") if isinstance(b, dict) else b for b in s.pop("bullets")])
+            out.append(f"slide {n}: the lines beside the cycle went to the notes, so its {len(steps)} stages have the page")
+    return out
+
+
 def _cycle_from_stages(slides, brief) -> list[str]:
     """No slide holds a process: the first that lists the stages the request names, in a tree, rows or cards, is drawn as
     the cycle. (The deck of Dec 2026 had them nowhere but in the request, on a slide written as a driver tree.)"""
@@ -5039,7 +5053,7 @@ built by the engine: do not write them.""",
             except Exception as _swx:  # noqa: BLE001 - no nouns: the nearest icon in the engine
                 swallowed(_swx, "forge.build.icons")
         try:                                  # repeats and a thin summary, fixed in code (never left to a rewrite)
-            grounded_log.extend(f"Fixed: {m_}" for m_ in ASK.plain(slides, asked_for) + cyclify(slides, brief)
+            grounded_log.extend(f"Fixed: {m_}" for m_ in ASK.plain(slides, asked_for) + cyclify(slides, brief) + loop_alone(slides)
                                 + trim_restated(slides) + fill_summary(slides))
         except Exception as _swx:  # noqa: BLE001 - a repair that cannot run changes nothing
             swallowed(_swx, "forge.build.trim")
