@@ -543,7 +543,8 @@ function openSearch(tab = "all", q0 = "") {
     items = [];
     if (S.mode !== "code") for (const g of r.groups || []) g.items = g.items.filter(it => it.id !== "new_session");     // Chat mode says "New chat" only
     list.innerHTML = (r.groups || []).filter(g => g.items.length).map(g => `<div class="sgrp">${esc(g.label)}</div>` + g.items.map(it => { const i = items.push(it) - 1; return `<div class="sres ${i === 0 ? "act" : ""}" role="option" data-i="${i}">${srchIcon(it)}${it.snippet ? `<span class="sbody"><span class="stt"><bdi>${esc(it.title)}</bdi>${it.updated || it.where ? `<span class="sdate"><bdi>${esc(it.where || srchDate(it.updated))}</bdi></span>` : ""}</span><span class="ssn" dir="auto">${srchMark(it.snippet, (it.marks || []).join(" ") || inp.value)}</span></span>` : `<span class="stt">${esc(it.title)}</span><span class="ssub">${esc(it.sub || "")}</span>`}${it.kind === "chat" || it.kind === "code" ? `<button class="iconbtn smore" aria-label="Actions" tabindex="-1">${ICON.more}</button>` : ""}<span class="sret">↵</span></div>`; }).join("")).join("")
-      || `<div class="sempty">${inp.value.trim() ? `Nothing matches “${esc(inp.value.trim())}”. Try fewer words, or another type.` : "Nothing here yet."}</div>`;
+      || `<div class="sempty">${inp.value.trim() ? `<bdi>${esc(T("search.none", {q: inp.value.trim()}))}</bdi>` : T("search.empty")}</div>`;
+    if (r.cut?.length) list.insertAdjacentHTML("beforeend", `<p class="sleft">${esc(T("search.cut", {names: r.cut.slice(0, 3).join(", ") + (r.cut.length > 3 ? " …" : "")}))}</p>`);
     if (r.left) list.insertAdjacentHTML("beforeend", `<p class="sleft" role="status">${T("search.left", {num: r.left})}</p>`);
     act = 0; shown = JSON.stringify(r.groups);
   };
@@ -557,7 +558,7 @@ function openSearch(tab = "all", q0 = "") {
       if (mine !== seq || !sc.isConnected) return;
       let r = null; try { r = await ask(); } catch (e) { /* the list on screen stays */ }
       if (mine !== seq || !sc.isConnected || !r) return;
-      const n = $(".sleft", list); if (n) { n.hidden = !r.left; n.textContent = T("search.left", {num: r.left || 0}); }
+      const n = $(".sleft[role]", list); if (n) { n.hidden = !r.left; n.textContent = T("search.left", {num: r.left || 0}); }
       if (!act && !list.scrollTop && !list.matches(":hover") && JSON.stringify(r.groups) !== shown) draw(r);
       if (r.left) again();
     }, 2500);

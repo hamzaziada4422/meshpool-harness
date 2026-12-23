@@ -162,7 +162,7 @@ licence = licence, license, permit, authorisation | رخصه, رخص, ترخيص
 documents = documents, paperwork, papers, forms, certificate | مستندات, اوراق, وثائق, مستند, شهاده, ورق | file
 passport = passport, id card, identity card, national id | جواز سفر, باسبور, جواز, بطاقه, هويه, رقم قومي | visa travel
 visa = visa, residency, immigration, work permit | تاشيره, فيزا, اقامه, هجره | travel passport
-inheritance = inheritance, will, estate, heir | ميراث, ورث, وصيه, تركه | family
+inheritance = inheritance, last will, testament, estate, heir | ميراث, ورث, وصيه, تركه | family
 government = government, ministry, municipality, authority, public sector | حكومه, وزاره, بلديه, هيئه, جهه حكوميه | law
 election = election, vote, voting, poll, ballot | انتخابات, تصويت, اقتراع |
 

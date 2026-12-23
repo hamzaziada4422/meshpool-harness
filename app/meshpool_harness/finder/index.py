@@ -21,7 +21,7 @@ from pathlib import Path
 from meshpool_harness.finder import files as F
 from meshpool_harness.finder import language as L
 
-VERSION = 3                                # a change in what is stored or how words are read: the database starts again
+VERSION = 4                                # a change in what is stored or how words are read: the database starts again
 PASSAGE = 260                              # characters of one passage, about
 MOST = 2000                                # passages of one chat or file, about; a longer one gets longer passages
 BIG_FILE = 400_000                         # bytes: a larger file is read in the background only

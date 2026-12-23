@@ -80,7 +80,16 @@ def find(q: str, want: list[str], db, order: dict, hide=frozenset()) -> dict[str
     from meshpool_harness.finder.search import shown
     pieces = list(dict.fromkeys(q.lower().split()))
     got: dict[int, list] = {}
-    for doc, role, text in db.execute("SELECT doc, role, text FROM passages") if pieces else ():
+    docs: set | None = None
+    for p in sorted(pieces, key=len, reverse=True):                      # the database looks for most pieces ten times quicker than a loop here
+        if p.isascii() or p.upper() == p:                                # it knows no capitals but A to Z
+            like = "%" + re.sub("([%_!])", r"!\1", p) + "%"
+            here = {d for (d,) in db.execute("SELECT DISTINCT doc FROM passages WHERE text LIKE ? ESCAPE '!'", (like,))}
+            docs = here if docs is None else docs & here
+            if not docs:
+                return {k: [] for k in want}
+    some = f" WHERE doc IN ({','.join(map(str, docs))})" if docs is not None and len(docs) < 500 else ""
+    for doc, role, text in db.execute("SELECT doc, role, text FROM passages" + some) if pieces else ():
         low = text.lower()
         if has := {p for p in pieces if p in low}:
             g = got.setdefault(doc, [set(), (-1, False), "", ""])

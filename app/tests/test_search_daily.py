@@ -362,3 +362,24 @@ def test_asking_what_was_decided_in_common_words_does_not_list_other_chats(home)
     _chat("c-1", "Handbook", "How do I ask for leave?", "Ask your manager at least two weeks ahead.")
     text = AS.search_chats("what did we decide about the zeppelin")
     assert text.startswith("No earlier chats matched."), text
+
+
+def test_a_small_word_is_not_the_meaning_of_a_word_with_its_stem(home):
+    """"not" is what is left of "notes", so every chat with "not" in it answered "minutes of the meeting"."""
+    _chat("c-1", "Lift", "x", "Do not use the lift, it will not stop.")
+    _chat("c-2", "Tuesday", "x", "Notes of the meeting: we start in May.")
+    assert [i["id"] for i in _items("meeting minutes")] == ["c-2"]
+    assert _items("inheritance") == []
+
+
+@pytest.mark.parametrize("q", ["zeppelin timetable", "origami workshop price", "kubernetes cluster upgrade"])
+def test_a_word_nobody_wrote_and_one_other_meaning_are_not_an_answer(home, q):
+    """"zeppelin timetable" listed the office hours, in Arabic."""
+    _chat("c-1", "لائحة", "x", "هذا الجزء عن الدوام وأماكن العمل. يفتح المكتب من التاسعة صباحا.")
+    _chat("c-2", "Trip", "x", "The lowest fare leaves Cairo at 06:40 and costs $212 return.")
+    assert _items(q) == []
+
+
+def test_nothing_in_an_empty_search_box_shows_recent_chats(home):
+    _chat("c-1", "Lift", "x", "Do not use the lift.")
+    assert "c-1" in [i["id"] for i in _items("")]

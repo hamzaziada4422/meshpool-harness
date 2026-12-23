@@ -123,3 +123,28 @@ def test_a_word_with_an_apostrophe_or_without_spaces_is_found_and_marked(page, q
     marks = page.evaluate("i => [...document.querySelectorAll(`#srchList .sres[data-i='${i}'] mark`)].map(m => m.textContent)", row["i"])
     assert any(m.startswith(marked) for m in marks), marks
     assert page.errors == [], page.errors
+
+
+def test_enter_opens_the_chat_with_the_name_that_was_typed(page):
+    """"Annual memo" was second, under a chat that says it more often, and Enter opened the wrong one."""
+    rows = _search(page, "office move notes")
+    assert rows[0]["title"] == "Office move notes", rows[:3]
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => !document.querySelector('#srch') && S.cur && S.cur.view && S.cur.view.title === 'Office move notes'")
+    assert page.errors == [], page.errors
+
+
+def test_nothing_found_is_one_sentence_with_what_was_typed(page):
+    assert _search(page, "<b>zeppelin</b> timetable & more") == []
+    said = page.evaluate("() => document.querySelector('#srchList').innerText.trim()")
+    assert said == "Nothing matches “<b>zeppelin</b> timetable & more”. Try fewer or other words.", said
+    page.keyboard.press("Enter")                              # there is nothing to open
+    assert page.evaluate("() => !!document.querySelector('#srch') && document.activeElement.id") == "srchIn"
+    assert page.errors == [], page.errors
+
+
+def test_a_file_that_is_too_long_is_named_under_nothing_found(page):
+    page.route("**/api/hub/search?*", lambda r: r.fulfill(json={"q": "x", "tab": "all", "groups": [], "left": 0, "cut": ["a <i>.txt", "b.csv"]}))
+    _search(page, "zeppelin")
+    said = page.evaluate("() => document.querySelector('#srchList').innerText")
+    assert "Only the first part of these very long files is searched: a <i>.txt, b.csv" in said, said

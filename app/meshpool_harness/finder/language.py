@@ -186,6 +186,7 @@ class Lexicon:
         self.near: dict[str, set] = {}
         self.first: dict[str, list] = {}                          # first stem of a term -> [(rest of the stems, meaning)]
         self.stems: set[str] = set()
+        self.alone: set[tuple] = set()                            # (small word, meaning) the list has as it is
         self.inside: dict[str, set] = {}                          # a country -> its cities
         rel = []
         for line in path.read_text(encoding="utf-8").splitlines():
@@ -212,12 +213,15 @@ class Lexicon:
         self.names.append(name)
         for term in terms:
             seq = [f for t in term.split() for f in (("*",) if t == "*" else [forms(w)[0] for w in words(t)])]
+            if small(term := fold(term.strip())):
+                self.alone.add((term, name))
             if seq:
                 self.first.setdefault(seq[0], []).append((tuple(seq[1:]), name))
                 self.stems.update(s for s in seq if s != "*" and len(s) > 3)
 
-    def read(self, fs: list[tuple]) -> list[tuple[int, int, str]]:
-        """(first word, one past the last, meaning) for every term in a run of words (each given as its forms). A word
+    def read(self, fs: list[tuple], ws: list[str]) -> list[tuple[int, int, str]]:
+        """(first word, one past the last, meaning) for every term in a run of words `ws` (`fs`: the forms of each). A
+        small word alone has a meaning only when the list has it as it is ("should"): "not" has the stem of "notes". A word
         inside a longer term is not read alone: "air conditioner" is not air, "plane ticket" is still a ticket when
         the list says so."""
         out, n = [], len(fs)
@@ -227,7 +231,7 @@ class Lexicon:
             for f in fs[i]:
                 for rest, name in self.first.get(f, ()):
                     k = len(rest) + 1
-                    if i + k > n or (k == 1 and i < covered):
+                    if i + k > n or (k == 1 and (i < covered or small(ws[i]) and (ws[i], name) not in self.alone)):
                         continue
                     if all(r == "*" or r in fs[i + 1 + j] for j, r in enumerate(rest)):
                         out.append((i, i + k, name))
@@ -249,7 +253,7 @@ def index_terms(text: str) -> str:
     fs = [forms(w) for w in ws]
     out = dict.fromkeys(f for w, ff in zip(ws, fs) if not small(w) for f in ff if f)
     out.update(dict.fromkeys(f for w in parts(text) for f in forms(w)))
-    out.update(dict.fromkeys(lex.code[c] for _, _, c in lex.read(fs)))
+    out.update(dict.fromkeys(lex.code[c] for _, _, c in lex.read(fs, ws)))
     return " ".join(out)
 
 

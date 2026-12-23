@@ -18,7 +18,8 @@ from meshpool_harness.finder import index as I
 from meshpool_harness.finder import language as L
 
 ENOUGH = 0.45                              # the least part of the search a result must meet
-OUTRIGHT = 0.6                             # one word at least is met by itself or by its meaning, not only by near ones
+OUTRIGHT = 0.6                             # one word at least is met by itself or by its meaning, not only by near ones,
+ITSELF = 0.9                               # and by itself, or two are met, when another word is one nobody ever wrote ("zeppelin")
 NEAR_BEST = 0.6                            # and at least this part of what the best result of its kind meets
 CONTEXT = 0.55                             # a word met elsewhere in the same chat or file, not in the passage
 UNKNOWN = 1.0                              # what an unknown word counts (a known rare one counts up to 1.25)
@@ -40,7 +41,7 @@ class _Word:
         self.unspaced = L.unspaced(text)
         start = text.removesuffix("'s").replace("'", "")                # as words are stored: "landlord's" is landlord
         self.start = start if len(start) >= 2 or self.unspaced else ""  # "invo" for invoice
-        self.weight = 1.0
+        self.weight, self.unknown = 1.0, False
 
     def add(self, term: str, how: float) -> None:
         if term and how > self.by.get(term, 0):
@@ -67,7 +68,7 @@ def _query(q: str, db) -> list[_Word]:
              if db.execute("SELECT 1 FROM terms WHERE term=?", (t,)).fetchone()}
 
     def meanings():
-        has = lex.read(fs)
+        has = lex.read(fs, ws)
         direct = {name for _, _, name in has}                           # said outright: not also counted as near something
         for a, b, name in has:
             for i in range(a, b):
@@ -106,7 +107,7 @@ def _query(q: str, db) -> list[_Word]:
         n = max((seen.get(t, 0) for t, how in w.by.items() if how >= 0.8), default=0)
         w.weight = 0.25 + min(1.0, math.log(1 + total / (1 + n)) / math.log(1 + total / 2 + 1))
         if not n and len(w.by) == len(w.forms):                         # nobody wrote it and it has no known meaning
-            w.weight = UNKNOWN
+            w.weight, w.unknown = UNKNOWN, True
     return list(out.values())
 
 
@@ -179,6 +180,7 @@ def passages(q: str, want: str, db, order: dict | None = None, limit: int = 40, 
     for doc, ps in said.items():
         have = {o for o, *_ in by.setdefault(doc, [])}
         by[doc] += [x for x in ps if x[0] not in have]
+    strange = any(w.unknown for w in words)
     out, rough, likely = [], [], []
     for doc, ps in by.items():
         r = db.execute("SELECT key, title FROM docs WHERE id=?", (doc,)).fetchone()
@@ -186,7 +188,8 @@ def passages(q: str, want: str, db, order: dict | None = None, limit: int = 40, 
         if not r or kind not in want:
             continue
         around = set().union(*(t for _, _, t, _ in ps))
-        if doc not in said and not any(w.met(around) >= OUTRIGHT for w in words):
+        met = [m for w in words if (m := w.met(around)) >= OUTRIGHT]
+        if doc not in said and (not met or strange and len(met) < 2 and met[0] < ITSELF):
             continue
         rough.append((max(_part(words, terms, around) for _, _, terms, _ in ps), -len(rough), kind, r, ps, said.get(doc)))
     for k in want:                                                      # the likely ones are read word by word
@@ -280,7 +283,7 @@ def _terms_at(line: str) -> tuple[list, list]:
     sp = L.spans(line)
     fs = [L.forms(w) for w, _, _ in sp]
     has = [set() if L.small(w) else {*f, *(g for p in L.parts(line[s:e]) for g in L.forms(p))} for (w, s, e), f in zip(sp, fs)]
-    for a, b, name in lex.read(fs):
+    for a, b, name in lex.read(fs, [w for w, _, _ in sp]):
         for i in range(a, b):
             has[i].add(lex.code[name])
     return sp, has
