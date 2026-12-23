@@ -4,10 +4,10 @@ Session: https://claude.ai/code/session_01Pf4xaPWKHkrJKRX7FEi2Mv, branch `swarm/
 
 | Item | State | Commit |
 |---|---|---|
-| EXCEL | fix done by the first session, in review | |
+| EXCEL | in review | |
 | WORD | being fixed | |
 | STORY | being fixed | |
-| LIBRARY | waiting | |
+| LIBRARY | being fixed | |
 | MASTERS | waiting | |
 | O3 | waiting | |
 | DK11 | waiting | |
