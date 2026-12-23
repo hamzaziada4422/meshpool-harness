@@ -100,8 +100,9 @@ def fitted(item: str, kind: str, units: list, box: tuple, lab: dict | None = Non
     from . import library_pick as LP
     from .component import _path, lib_floor
     p = _path(item)
-    if p is None:
-        return None
+    if p is None:                                          # not a file to adapt: as it is drawn, or not at all
+        f = LP.fit(item, units, box, kind == "matrix")
+        return (f, None) if f else None
     key = (str(p), p.stat().st_mtime_ns, kind, tuple((u.get("head"), u.get("value"), u.get("body")) for u in units), tuple(round(v, 3) for v in box),
            lib_floor())
     if key not in _FITS:

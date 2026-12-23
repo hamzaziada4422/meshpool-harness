@@ -90,9 +90,10 @@ def test_a_short_process_fills_the_page_as_numbered_step_cards(tmp_path):
 
 
 def test_the_library_does_not_replace_a_pillars_page():
-    from engines.forge.library_pick import _pillars
-    assert _pillars(THREE)
-    assert not _pillars(PROCESS)
+    """(It was a gate of its own; every kind the engine draws better is held back by the same rule now, 0.0.53.)"""
+    from engines.forge import library_pick as LP
+    assert LP.native_best(THREE)
+    assert LP.prefer([THREE])[0] is THREE
 
 
 # ------------------------------------------------------------------ templates
