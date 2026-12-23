@@ -231,9 +231,8 @@ def _owners(ctx, sl, n, steps, top, bottom) -> bool:
     heads, rows, _ends = got
     for j in range(k):
         y = top + j * step
-        R._fill(sl, x, y, R.RIGHT - x, rh, TC.BACKGROUND_2, f"ov_OwnerBand{j + 1}")
         _put(ctx, sl, n, R.LEFT, y, lw, rh, f"When{j + 1}", heads[j], MSO_ANCHOR.MIDDLE)
-        _put(ctx, sl, n, x + 0.25, y, w, rh, f"Action{j + 1}", rows[j], MSO_ANCHOR.MIDDLE)
+        _tile(ctx, sl, n, x, y, R.RIGHT - x, rh, TC.BACKGROUND_2, f"OwnerAction{j + 1}", rows[j])
     return True
 
 
@@ -255,7 +254,8 @@ def _panel(ctx, sl, n, steps, top, bottom) -> bool:
                 + ([] if tall else [dict(b, space_before=5) for b in line(st, zd)]) for j, st in enumerate(steps[1:])]
         low = zd / 72 * 1.35 + 0.3 if tall and any(line(st, zd) for st in steps[1:]) else 0
         if all(_fits(b, cw - 0.5) for b in rows) and max(R._need(b, cw - 0.5, 0.94) for b in rows) <= rh - low - (0.3 if tall else 0.12) \
-                and all(R._need_w(b["text"], zd, True) < 0.94 * (cw - 0.5) for st in steps[1:] for b in line(st, zd)):
+                and all(R._need_w(b["text"], zd, True) < 0.94 * (cw - 0.5) for st in steps[1:] for b in line(st, zd)) \
+                and (zd == SIZES[-1][1] or not _runs_on(_points(first, zd), w)):          # the dark panel sets the same size
             break
     else:
         return False
@@ -264,7 +264,7 @@ def _panel(ctx, sl, n, steps, top, bottom) -> bool:
         body = _points(first, max(zb, zd), TC.BACKGROUND_2)
         foot = end(first, max(zb, zd), TC.BACKGROUND_1)
         hh, bh, fh = R._need(head, w, 0.94), R._need(body, w, 0.94), R._need(foot, w, 0.94) + 0.2 if foot else 0
-        if _fits(head + body + foot, w) and 0.35 + 0.65 + hh + 0.2 + bh + 0.3 + fh + 0.25 <= high:
+        if _fits(head + body + foot, w) and (zb == 14 or not _runs_on(body, w)) and 0.35 + 0.65 + hh + 0.2 + bh + 0.3 + fh + 0.25 <= high:
             break
     else:
         return False

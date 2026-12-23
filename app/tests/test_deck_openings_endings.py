@@ -422,8 +422,10 @@ def test_no_page_of_ours_has_the_bars_our_own_check_refuses(tmp_path):
 
 def test_every_closing_is_the_one_people_get(tmp_path):
     """A page that breaks a spacing rule is drawn again as the plain rows, without a word: a closing that always did was never seen."""
-    mark = {"columns": "ov_StepHead1", "dates": "ov_StepBand1", "panel": "ov_StepPanel1", "owners": "ov_OwnerBand1"}
-    for steps in (STEPS[:3], STEPS):
+    mark = {"columns": "ov_StepHead1", "dates": "ov_StepBand1", "panel": "ov_StepPanel1", "owners": "OwnerAction1"}
+    long = [dict(s, detail="Set a floor and a ceiling by customer segment so that a deep discount needs a written reason.",
+                 milestones=["Signed off in December"]) for s in STEPS[:3]]
+    for steps in (STEPS[:3], STEPS, long):
         for name, shape in mark.items():
             sl = _render(tmp_path / "d.pptx", [{"archetype": "closing", "title": "Approve the plan and name the lead", "closing_style": name, "steps": steps}]).slides[0]
             assert _named(sl, shape), f"{name} with {len(steps)} steps came out as {[sh.name for sh in sl.shapes][2:6]}"
