@@ -118,9 +118,11 @@ def grouped(rows: list[dict], before, root) -> list[dict]:
             if d and "meshpool outputs" not in d.lower():
                 dirs.setdefault(d, []).append(p)
         for d, files in dirs.items():
-            if len(files) > 1 and (len(files) > BUNCH or any(PurePosixPath(f).suffix.lower() in PARTS for f in files)):
-                where[files[0]] = _row(root, d, sorted(files), _main(files), PurePosixPath(d).name)
-                for f in files:
+            docs = [f for f in files if PurePosixPath(f).suffix.lower() in DOCUMENTS]
+            parts = files if len(docs) > BUNCH else [f for f in files if f not in docs]      # a deck beside them has its own card
+            if len(parts) > 1 and (len(parts) > BUNCH or any(PurePosixPath(f).suffix.lower() in PARTS for f in parts)):
+                where[parts[0]] = _row(root, d, sorted(files), _main(parts), PurePosixPath(d).name)
+                for f in parts:
                     left.pop(f)
     starts = [p for p in left if p.lower().endswith((".html", ".htm")) or PurePosixPath(p).name.lower() == "manifest.json"]
     for p in sorted(starts, key=lambda x: (PurePosixPath(x).name.lower() != "index.html", x)):

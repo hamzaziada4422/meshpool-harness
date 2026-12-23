@@ -166,6 +166,11 @@ def built_for_others(scope: str, since: float) -> set[str]:
     return out
 
 
+def _typed(text) -> str:
+    """What the person wrote, without the notes only the model sees that follow it."""
+    return str(text or "").split("\n\n\u200b")[0]
+
+
 def asked(texts, existing=()) -> tuple[set[str], set[str]]:
     """(extensions the user's messages ask for, file names they name). A name of a file that already exists (the
     attachment, "about Model.xlsx") is the input, not a request for that kind."""
@@ -173,7 +178,7 @@ def asked(texts, existing=()) -> tuple[set[str], set[str]]:
     names: set[str] = set()
     have = {Path(p).name.lower() for p in existing or ()}
     for t in texts or ():
-        t = str(t or "").split("\n\n​")[0]                 # notes only the model sees follow this
+        t = _typed(t)
         for m in _FILE_WORD.finditer(t):
             nm = m.group(0).strip(".()-").lower()
             if nm and nm not in have:
@@ -213,7 +218,8 @@ def strays(root, before: set[str] | None, texts, since: float = 0.0, steps: WS.S
         except OSError:
             continue
         new.append(rel)
-    out = WS.scratch(root, before, new, steps, exts, names)
+    spoken = asked([steps.reply], before)[0] if steps else set()
+    out = WS.scratch(root, before, new, steps, exts, names, [_typed(t) for t in texts or ()], spoken)
     return [root / rel for rel in new if rel in out]
 
 

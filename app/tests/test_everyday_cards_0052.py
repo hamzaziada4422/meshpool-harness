@@ -117,6 +117,20 @@ def test_a_new_folder_is_one_card_when_it_is_one_thing(tmp_path):
     assert set(rows) == {"fx", "regions"} and rows["regions"]["main"] == "" and len(rows["regions"]["files"]) == 8
 
 
+def test_a_document_in_a_new_folder_keeps_its_own_card(tmp_path):
+    """One card for tea_deck with a deck and its build script: no preview, no "Open in PowerPoint"."""
+    before = DL.snapshot(tmp_path)
+    _write(tmp_path, tea_deck__build_dot_py="1", Launch__index_dot_html="<p>hi", Launch__app_dot_js="1", kit__a_dot_py="1", kit__b_dot_py="1")
+    for n in ("tea_deck/Tea.pptx", "Launch/Launch.pptx", "Launch/Memo.docx", *(f"letters/c{i}.docx" for i in range(8))):
+        (tmp_path / n).parent.mkdir(exist_ok=True)
+        with zipfile.ZipFile(tmp_path / n, "w") as z:
+            z.writestr("[Content_Types].xml", "<Types/>")
+    rows = {r["path"]: r for r in _event(tmp_path, before)}
+    assert set(rows) == {"tea_deck/Tea.pptx", "tea_deck/build.py", "Launch", "Launch/Launch.pptx", "Launch/Memo.docx", "kit", "letters"}
+    assert not rows["tea_deck/Tea.pptx"].get("files") and rows["Launch"]["main"] == "Launch/index.html"
+    assert len(rows["Launch"]["files"]) == 4 and len(rows["letters"]["files"]) == 8       # Download all takes the documents too
+
+
 def test_a_folder_the_person_had_is_never_one_card(tmp_path):
     _write(tmp_path, site__old_dot_html="x")
     before = DL.snapshot(tmp_path)

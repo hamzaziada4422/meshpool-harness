@@ -82,7 +82,7 @@ def test_files_the_user_asked_for_stay(tmp_path):
 def test_a_helper_that_made_nothing_stays_when_the_reply_names_no_result(tmp_path):
     before = TD.snapshot(tmp_path)
     for n in ("Summary.docx", "table.csv", "chart.png", "run.py", "batch.json", "build.log"):
-        _touch(tmp_path, n)
+        _touch(tmp_path, n, b"save('Summary.docx')")
     ask = ["look at these numbers and tell me what stands out"]
     assert _moved(tmp_path, before, ask, _ran("run.py", reply="Three things stand out.")) == set()
     assert _moved(tmp_path, before, ask, _ran("run.py", reply="It is all in Summary.docx.")) == {"run.py"}
@@ -114,7 +114,7 @@ def test_every_way_to_run_a_helper_counts(tmp_path, cmd):
     before = TD.snapshot(tmp_path)
     _touch(tmp_path, "tool.py", b"Report.docx")
     _touch(tmp_path, "Report.docx")
-    assert _moved(tmp_path, before, ["x"], WS.Steps("Done.", [cmd])) == {"tool.py"}
+    assert _moved(tmp_path, before, ["write the report"], WS.Steps("Done.", [cmd])) == {"tool.py"}
 
 
 def test_a_websites_own_server_stays_when_it_was_tried_out(tmp_path):
@@ -130,12 +130,13 @@ def test_a_file_a_kept_one_uses_and_part_of_a_new_folder_stay(tmp_path):
     _touch(tmp_path, "make_report.py", b"Report.docx")
     _touch(tmp_path, "Report.docx")
     readme = _touch(tmp_path, "README.md", b"Run make_report.py every Monday.")
-    assert _moved(tmp_path, before, ["x"], _ran("make_report.py", reply="Done.")) == set()
+    ask = ["write the report"]
+    assert _moved(tmp_path, before, ask, _ran("make_report.py", reply="Done.")) == set()
     readme.write_text("Hello")
-    assert _moved(tmp_path, before, ["x"], _ran("make_report.py", reply="Done.")) == {"make_report.py"}
+    assert _moved(tmp_path, before, ask, _ran("make_report.py", reply="Done.")) == {"make_report.py"}
     _touch(tmp_path, "kit/make.py", b"Report.docx")
     _touch(tmp_path, "kit/notes.txt")
-    assert _moved(tmp_path, before, ["x"], _ran("kit/make.py", reply="Done.")) == set()
+    assert _moved(tmp_path, before, ask, _ran("kit/make.py", reply="Done.")) == set()
 
 
 def test_what_a_helper_wrote_or_imports(tmp_path):
@@ -144,7 +145,7 @@ def test_what_a_helper_wrote_or_imports(tmp_path):
     _touch(tmp_path, "make_app.py", b"import brand_colours\nwrite('app.js'); write('popup.html')")
     for n in ("brand_colours.py", "app.js", "popup.html"):
         _touch(tmp_path, n)
-    assert _moved(tmp_path, before, ["x"], _ran("make_app.py", reply="Done.")) == {"make_app.py", "brand_colours.py"}
+    assert _moved(tmp_path, before, ["a web page for my shop"], _ran("make_app.py", reply="Done.")) == {"make_app.py", "brand_colours.py"}
 
 
 def test_one_file_for_each_region_from_one_script_stays(tmp_path):

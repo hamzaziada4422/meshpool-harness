@@ -1,0 +1,108 @@
+"""Did the person want something that runs (a bot, a game, "something that writes my letters every month")? Then the
+script the turn wrote is the result, not a helper (agent/worksteps.py).
+
+People ask for a program without the word script or code. `wanted` reads the request and the reply and answers "sure",
+"maybe" or "". It is only ever a reason to keep a script: a wrong "maybe" leaves one build script beside a workbook, a
+wrong "" would hide what was asked for. "sure" needs the program to be what is asked for: "a deck about our app" is not."""
+from __future__ import annotations
+
+import re
+
+_NOUN = re.compile(r"(?:\w*bot|tool|app|application|webapp|game|program|programme|software|utility|plug-?in|add-?on|extension|"
+                   r"script|macro|scraper|crawler|converter|renamer|downloader|organi[sz]er|automation|simulator|cli|api|"
+                   r"server|code|calculator|system|generator|timer|reminder)s?")
+_OFTEN_A_FILE = re.compile(r"(?:calculator|system|generator|timer|reminder|code|program|programme)s?")     # "a calculator in Excel"
+_ASKS = {"build", "make", "create", "write", "develop", "code", "program", "design", "need", "want", "give", "get", "set",
+         "do", "generate", "put", "prepare", "produce", "craft", "implement", "send", "find", "building", "making",
+         "creating", "writing", "love", "into", "turn"}
+_FOR_ASKS = {"looking", "asking", "hoping", "need", "want", "after"}
+_ABOUT = {"about", "for", "of", "on", "with", "from", "in", "to", "by", "at", "around", "regarding", "through", "as", "like",
+          "against", "behind", "that", "which", "who", "our"}
+_SUBJECT = {"i", "we", "they", "he", "she", "it", "you"}
+_AFTER = {"that", "which", "to", "for", "in", "with", "i", "we", "you", "so", "and", "or", "using", "where", "when", "called",
+          "named", "like", "on", "from", "by", "please", "too", "as", "but", "if", "who", "it", "of", "at", "my", "our", "the",
+          "about", "whenever", "every", "each", "also", "plus", "is", "can", "could", "would", "will", "must", "should", "a", "an"}
+_TOKEN = re.compile(r"[^\W_][\w'+-]*|[.,;:!?()\n&]")
+
+_MAYBE_ASK = re.compile(
+    r"\b(?:something|anything|sth|thing) (?:that|which)\b|\b(?:something|way) (?:i can use )?to\b|\bwhenever\b|\bautomatic\w*|"
+    r"\bautomat(?:e|es|ing|ion)\b|\b(?:by|build|run|update|write|send|do|does|works?)s? itself\b|\bby themselves\b|"
+    r"\bby hand\b|\b(?:each|every) time\b|"
+    # "every month" as how often it is to happen; "a column for every month" is only what the file holds
+    r"(?<!\bfor )(?<!\bof )(?<!\bin )(?<!\bfrom )(?<!\bby )(?<!\bper )(?<!\bwith )\b(?:every|each) (?:single )?"
+    r"(?:day|night|morning|evening|week|month|quarter|year|hour|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b")
+_MAYBE_REPLY = re.compile(
+    r"\b(?:re-?)?(?:run|launch|execute|start|play|double[- ]click) (?:it|this|them)\b|\b(?:tried|tested|ran) it\b|\bit (?:works|runs)\b|"
+    r"\bdouble[- ]click|\b(?:from|in|open) (?:a|the|your) (?:terminal|command (?:line|prompt)|console)\b|\barrow keys\b|"
+    r"\bpython3? \S|\bnode \S+\.js\b|\bre-?(?:build|create|generate|make|run|use) (?:it|them|the)\b|\bnext time\b|\bwhenever you\b|"
+    r"(?<!\bfor )(?<!\bof )\b(?:every|each) (?:month|week|day|morning|time)\b")
+_REPLY_NOUN = re.compile(r"\b(?:the|this|your|my|a|an) (?:[\w-]+ ){0,2}?(script|program|tool|bot|app|game|macro|code)\b")
+
+# Arabic is matched without its vowel signs and with one form of each letter (_plain).
+_AR_NOUN = r"(?:اداه|ادوات|تطبيق|بوت|لعبه|العاب|برنامج|سكربت|سكريبت|ماكرو|كود|(?:اله )?حاسبه|نظام|اضافه)"
+_AR_SURE = re.compile(r"(?<!\w)و?" + _AR_NOUN + r"ا?(?!\w)")
+_AR_ABOUT = re.compile(r"(?:(?<!\w)(?:عن|حول|بخصوص|في|من|علي|مع|الي)\s+)(?:\w+\s+)?$")
+_AR_MAYBE_ASK = re.compile(
+    r"(?<!\w)(?:شيئا?|شي|شئ|حاجه|طريقه)\s+[تيبا]\w+|(?<!في )(?<!عن )(?<!من )(?<!\w)كل\s+(?:شهر|يوم|اسبوع|مره|صباح|سنه|ما|ربع|ساعه|"
+    r"(?:ال)?(?:احد|اثنين|ثلاثاء|اربعاء|خميس|جمعه|سبت))(?!\w)|تلقائي|اوتوماتيك|اتمت|لوحده|لحاله|بنفسه")
+_AR_MAYBE_REPLY = re.compile(
+    r"(?<!\w)[وف]?(?:شغل|جرب|اختبر)(?:ت|ه|ها|ته|تها)*(?!\w)|(?<!\w)[وف]?[يت]?(?:شتغل|عمل)\s*(?:الان|جيدا|كويس|تمام)|شغال|لتشغيل|تشغيل|"
+    r"(?<!\w)[وف]?ال(?:اداه|سكربت|سكريبت|بوت|لعبه|برنامج|تطبيق|كود|ماكرو)(?!\w)|كل (?:شهر|مره|اسبوع|يوم)")
+
+
+def _plain(text: str) -> str:
+    """Lower case, one kind of space and quote; Arabic without vowel signs, one form of alef, yeh and teh marbuta."""
+    t = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", str(text or "").lower())
+    t = re.sub(r"[أإآٱ]", "ا", t).replace("ة", "ه").replace("ى", "ي").replace("\u2019", "'")
+    return re.sub(r"[*`_\"]+|[ \t]+", " ", t).replace("  ", " ")
+
+
+def _is_object(tok: list[str], i: int) -> bool:
+    """Is the program named at token i what is asked for? "Make a snake game I can play", "a deck and a bot": yes.
+    "A deck about our app", "an app pitch deck", "we launched an app": no."""
+    if i + 1 < len(tok) and tok[i + 1][0].isalnum() and tok[i + 1] not in _AFTER and not tok[i + 1].endswith("ing"):
+        return False                                        # "game studio", "app pitch deck": it describes another thing
+    if any(re.fullmatch(r"decks?|presentations?|slides?|reports?|memos?|plans?|documents?", t) for t in tok[i + 1:i + 4]) \
+            and i + 1 < len(tok) and tok[i + 1].endswith("ing"):
+        return False                                        # "app marketing plan"
+    for j in range(i - 1, max(-1, i - 9), -1):
+        t = tok[j]
+        if t == "for" and (j and tok[j - 1] in _FOR_ASKS or tok[j + 1] in ("me", "us")) or t == "like" and j and tok[j - 1].endswith("'d"):
+            return True
+        if t in _ASKS:
+            return True
+        if t in _ABOUT or t in _SUBJECT:
+            return False
+        if not t[0].isalnum() or t in ("and", "plus", "also", "or", "then"):
+            return tok[j + 1] in ("a", "an", "some", "one", "another") or j + 1 == i
+    return not {"the", "this", "these", "my", "your"} & set(tok[max(0, i - 8):i])      # "snake game please", not "compare the tools"
+
+
+def _asked(text: str) -> str:
+    t = _plain(text)
+    tok, best = _TOKEN.findall(t), ""
+    for i, w in enumerate(tok):
+        if _NOUN.fullmatch(w) and _is_object(tok, i):
+            if not _OFTEN_A_FILE.fullmatch(w):
+                return "sure"
+            best = "maybe"
+    for m in _AR_SURE.finditer(t):
+        if not _AR_ABOUT.search(t[:m.start()]):
+            return "sure"
+    return best or ("maybe" if _MAYBE_ASK.search(t) or _AR_MAYBE_ASK.search(t) else "")
+
+
+def _told(reply: str, asked: str) -> bool:
+    """Does the reply hand over something to run: how to start it, that it was tried, or the script itself?"""
+    r, a = _plain(reply), _plain(asked)
+    if _MAYBE_REPLY.search(r) or _AR_MAYBE_REPLY.search(r):
+        return True
+    # "the app" in the reply about a deck on the person's app says nothing
+    return any(not re.search(rf"\b{m.group(1)}s?\b", a) for m in _REPLY_NOUN.finditer(r))
+
+
+def wanted(texts, reply: str) -> str:
+    """"sure": the person asked for a program. "maybe": the request or the reply speaks of something that runs. ""."""
+    asks = [str(t or "") for t in texts or ()]
+    got = {_asked(t) for t in asks}
+    return "sure" if "sure" in got else "maybe" if "maybe" in got or _told(reply, "\n".join(asks)) else ""
