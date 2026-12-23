@@ -392,17 +392,17 @@ def _run_once(command, words):
 
 def _document(first, second, name, words):
     """Write it. When the document tool's rules send it back, save the corrected text. When the check at the end sends it
-    back, put right what it names and run the check again. What cannot be put right is said in the answer."""
+    back, put right what it names, and run the check again when it says so. What cannot be put right is said in the answer."""
     def go(t):
         makes = sum(n in ("make_document", "shell", "exec_command", "bash") for n in t.did)
         saved = re.search(r"([^/\\\n]+\.docx)\b", " ".join(t.results[::-1]))       # the app may have chosen another name
         mine = saved.group(1).strip() if saved else name
-        if not t.did or (makes == 1 and ("check of this document fails" in t.last or t.back)):
+        if not t.did or (makes == 1 and ("This document is not done yet" in t.last or t.back)):
             md = second if t.did else first
             return t.tool("make_document", {"markdown": md, "filename": name}) or t.sh(_DOCX % (md, name))
         if "tblCellMar" in t.back and "tables put right" not in " ".join(t.results):
             return t.sh(TABLES % mine)
-        if "tables put right" in t.last:
+        if "tables put right" in t.last and "run the check" in t.back:
             again = t.tool("check_document", {"path": mine})
             if again:
                 return again

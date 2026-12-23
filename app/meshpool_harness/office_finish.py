@@ -285,7 +285,7 @@ def fixable(report: dict, all_files: bool = False) -> list[dict]:
 def stage_of(fail: dict) -> str:
     from meshpool_harness.agent.review_loop import stage_of as _stage
     return _stage(fail.get("rule", ""), fail.get("message", ""),
-                  "substance" if str(fail.get("rule", "")).startswith(("read:", "asked:")) else "hygiene")
+                  "substance" if str(fail.get("rule", "")).startswith("asked:") else "hygiene")
 
 
 def by_stage(report: dict) -> dict:
@@ -299,23 +299,26 @@ def by_stage(report: dict) -> dict:
 
 
 def fix_message(report: dict) -> str:
-    """The fix instructions for the agent ("" when nothing it can fix fails): every finding, in review order."""
+    """The fix instructions for the agent ("" when nothing it can fix fails): every finding, in review order. No rule codes
+    and no word on a check to run or report: meshpool checks again by itself, and a model told of a check tells the
+    person of it (11 of 12 finished live runs, Dec 2026)."""
     from meshpool_harness.agent.review_loop import STAGES
     todo = fixable(report)
     if not todo:
         return ""
-    lines = ["[meshpool] Before you finish: meshpool checked the office files you "
-             "wrote or changed in this turn, and these checks fail. Fix each one in the file and save it under the same name, "
-             "then run the check named for that file once. The most important come first. Change nothing else. For a deck "
+    lines = ["[meshpool] Before you finish: these points in the office files you wrote or changed in this turn are not "
+             "right yet. Fix each one in the file and save it under the same name. The most important come first. Change "
+             "nothing else. For a deck "
              "the slides engine built in this chat, use revise_slides; "
-             "for a workbook or deck it built, call the engine again with the fix in the request. If one cannot be "
-             "fixed, say which and why in your answer."]
+             "for a workbook or deck it built, call the engine again with the fix in the request. Then "
+             "answer as you would have. If something the person needs cannot be put right, say what is missing in the file, "
+             "in one plain sentence."]
     for f in todo:
-        lines.append(f"{f['file']} ({f['tool']}):")
+        lines.append(f"{f['file']}:")
         fails = sorted(f["fails"], key=lambda x: STAGES.index(stage_of(x)))
-        lines += [f"- [{x['rule']}] {x['message']}" for x in fails[:PER_FILE]]
+        lines += [f"- {plain(x['message'], x['rule'])}" for x in fails[:PER_FILE]]
         if len(fails) > PER_FILE:
-            lines.append(f"- and {len(fails) - PER_FILE} more ({f['tool']} lists them all)")
+            lines.append(f"- and {len(fails) - PER_FILE} more")
     return "\n".join(lines)
 
 
@@ -390,12 +393,13 @@ class Gate:
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
                  before: set | None = None, scope: str = "", allow=None, read: bool = True,
-                 told=lambda name: False):
+                 told=lambda name: False, own=None):
         self.root, self.since, self.session_dir, self.render = Path(root), float(since or 0), session_dir, render
         self.request, self.before, self.scope = str(request or ""), before, str(scope or "")
         self.allow = allow       # allow(stage, lines, by_stage) -> bool: the agent's review order and polish budget
         self.read = read
         self.told = told         # told(name) -> bool: the document tool sent this file's text back already in this turn
+        self.own = own           # the chat's checkpoints.own_write: a version put back is this turn's work, for Undo
         self.rounds = 0
         self.report: dict | None = None
         self.checked = False     # the free checks had their round
@@ -410,7 +414,7 @@ class Gate:
         """Keep the files as they are now: a repair starts, asked for by the checks in the files of `must`."""
         from meshpool_harness.one_review import Kept
         now = {str(self.root / f["file"]): score(f) for f in self.report["files"]}
-        self.keep = Kept(now, lambda p: now[str(p)], [self.root / m for m in must])
+        self.keep = Kept(now, lambda p: now[str(p)], [self.root / m for m in must], self.own)
 
     def settle(self) -> list:
         """After a repair: check again, and put back each file it did not make better. Returns the files put back."""
@@ -459,10 +463,10 @@ class Gate:
                                   [f"[{x['rule']}] {x['message']}" for x in f["fails"]])
                 bad = [p for p in (v or {}).get("problems") or [] if p["severity"] in ("blocker", "major")]
                 if bad:
-                    lines.append(f"[meshpool] {f['file']} was read once as {r.who}. Fix these in the file and save it under "
-                                 "the same name. Change nothing else, and do not ask for another review. If one is wrong, "
-                                 "leave the file as it is there and say so in one line.")
-                    lines.extend(f"- [read:{p['severity']}] " + (f"{p['where']}: " if p["where"] else "") + p["what"] for p in bad)
+                    lines.append(f"[meshpool] This is what is wrong with {f['file']} for {r.who}. Fix it in the file and save "
+                                 "it under the same name. Change nothing else. If a point is mistaken, leave that part as it "
+                                 "is. Then answer as you would have.")
+                    lines.extend("- " + (f"{p['where']}: " if p["where"] else "") + p["what"] for p in bad)
             t = threading.Thread(target=work, daemon=True)
             t.start()
             t.join(READ_WAIT_S)                        # an unreachable model never holds the end of a turn longer

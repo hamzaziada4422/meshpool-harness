@@ -462,7 +462,7 @@ def test_a_docx_is_read_once_by_its_reader_with_no_action_requests(proj, tmp_pat
     assert n_images(both.r_bodies[0]) == 1
     t = text_of(reviews(a)[0])
     assert memo in t and "[major] the cache hit rate has no date" in t
-    assert len(both.r_bodies) == 1 and "It is read once" in t                 # one reader, one repair
+    assert len(both.r_bodies) == 1 and "looks again after" not in t            # one reader, one repair
     assert "Checked as a board member reading it before the meeting: changed 1 thing after the check" in final, final
 
 

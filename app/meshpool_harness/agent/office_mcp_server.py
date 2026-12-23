@@ -1277,11 +1277,12 @@ def _md_note(path, request: str = "") -> str:
             sys.path.insert(0, str(APP))
         from engines.review import asked_for, doc_md
         from engines.forge.units import latest_of                # the user's words decide the kind (memo, not agreement)
+        from meshpool_harness.office_finish import TOLD
         from meshpool_harness.one_review import Kept, is_change
         asked = latest_of(str(getattr(_CALL, "asked", None) or ""))
         res = doc_md.grade(str(path), request=asked)
         fails = [dict(x, fix="") for x in asked_for.check(str(path), asked)] if not is_change(asked, False) else []
-        fix = doc_md.fix_text(dict(res, fails=fails + list(res.get("fails") or [])))
+        fix = re.sub(r"(?m)^\[[\w:]+\] ", "- ", doc_md.fix_text(dict(res, fails=fails + list(res.get("fails") or []))))   # no codes
         count = (len(fails) + len(res.get("fails") or []),)
         key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip(), str(Path(path).resolve()))
         first = _MD_SENT.pop(key, None)
@@ -1290,17 +1291,16 @@ def _md_note(path, request: str = "") -> str:
         if first is not None:
             _MD_SENT[key] = first                                # sent back once: whatever comes later is not again
             if first.settle(lambda p: count):
-                return ("\nThis version fails more of the checks than the one before it, so the one before it was put back. "
-                        "Do not save the document again: it is done. Tell the user in one plain sentence what it still lacks.")
-            return ("\nThese points are still open after one round of fixes. Do not save "
-                    "the document again for them: it is done. Tell the user in one plain sentence which points remain:\n"
-                    + fix)
+                return ("\nThis version was not better than the one before it, so the one before it was put back. " + TOLD
+                        + ": it is done. Answer as usual. If a fact the user needs is missing from it, say which in one "
+                        "plain sentence.")
+            return ("\n" + TOLD + ": it is done. Answer as usual. If one of these is a fact the user needs and you do not "
+                    "have, say which in one plain sentence:\n" + fix)
         while len(_MD_SENT) > 50:
             _MD_SENT.pop(next(iter(_MD_SENT)))
         _MD_SENT[key] = Kept([path], lambda p: count)
-        return ("\nThe check of this document fails; fix each point in the text and save again with make_document, under the "
-                "same name, before you tell the user it is done (the user's own instructions override a point; say so if one "
-                "does):\n" + fix)
+        return ("\nThis document is not done yet: fix each point in the text and save again with make_document, under the "
+                "same name (the user's own instructions override a point):\n" + fix)
     except Exception as _e:  # noqa: BLE001 - advice only
         swallowed(_e, "agent.office_mcp_server._md_note")
         return ""

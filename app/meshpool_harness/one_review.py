@@ -12,6 +12,7 @@ end-of-turn office check (office_finish.py), the look at what was made (agent/lo
 Everything here is a rule on the request's words and the file's size, so it is the same with every model."""
 from __future__ import annotations
 
+import contextlib
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -72,32 +73,32 @@ _BANKING = re.compile(
     r"IC (?:memo|paper)|deal (?:paper|memo|team|teaser)|(?:trading|transaction) (?:comps|multiples)|comparable companies|"
     r"precedent transactions?|leveraged|private equity|information memorandum|term sheet|ipo|wacc|equity research)\b|"
     r"لجنة الاستثمار|استحواذ|اندماج", re.I)
-COMMITTEE = "a member of the investment committee who has to approve the deal"
-BANKER = "a managing director at an investment bank who has to sign this off"
+COMMITTEE = "a member of the investment committee"
+BANKER = "a managing director at an investment bank"
 _READERS = [
     (r"investment committee|\bIC (?:memo|paper)\b|deal (?:paper|memo)|لجنة الاستثمار", COMMITTEE),
     (r"\bparents?\b|\bpupils?\b|\bschool\b|أولياء الأمور|ولي الأمر|المدرسة", "a parent reading the school's letter at home"),
-    (r"\blandlords?\b|\brent\b|\blease\b|\btenancy\b|المالك|إيجار|ايجار", "the landlord it is written to"),
-    (r"\btenants?\b|المستأجر", "the tenant it is written to"),
+    (r"\blandlords?\b|\brent\b|\blease\b|\btenancy\b|المالك|إيجار|ايجار", "the landlord reading this letter"),
+    (r"\btenants?\b|المستأجر", "the tenant reading this letter"),
     (r"\bboard (?!games?\b)|\btrustees?\b|\bdirectors\b|\bboard\W*$|مجلس|للمجلس", "a board member reading it before the meeting"),
-    (r"\binvestors?\b|\bshareholders?\b|\bfundrais\w+|المستثمر|المساهم", "an investor deciding whether to put money in"),
-    (r"\bminist(?:er|ry)\b|\bcouncil\b|\bregulators?\b|الوزارة|الوزير", "the official who has to decide on it"),
-    (r"\bcourt\b|\btribunal\b|\bclaim\b|المحكمة", "the judge or official who reads the case"),
+    (r"\binvestors?\b|\bshareholders?\b|\bfundrais\w+|المستثمر|المساهم", "an investor deciding whether to invest"),
+    (r"\bminist(?:er|ry)\b|\bcouncil\b|\bregulators?\b|الوزارة|الوزير", "the official deciding the case"),
+    (r"\bcourt\b|\btribunal\b|\bclaim\b|المحكمة", "the judge reading the case"),
     (r"\btender\b|\brfp\b|\bbid\b|مناقصة|عطاء", "the buyer comparing this bid with others"),
     (r"\bclients?\b|\bproposal\b|\bpitch\b|\bcustomers?\b|عميل|العملاء", "the client deciding whether to say yes"),
-    (r"\bbank\b|\bloan\b|\bmortgage\b|البنك|قرض", "the bank's officer who decides on it"),
-    (r"\binvoices?\b|فاتورة", "the person who has to pay it"),
+    (r"\bbank\b|\bloan\b|\bmortgage\b|البنك|قرض", "the bank officer deciding the case"),
+    (r"\binvoices?\b|فاتورة", "the person paying this invoice"),
     (r"\bcv\b|\bresume\b|\bcover letter\b|\bjob application\b|سيرة ذاتية", "the manager who is hiring"),
-    (r"\bemployees?\b|\bstaff\b|\bteam\b|\bcolleagues?\b|الموظفين", "a colleague who has to act on it"),
-    (r"\bcontracts?\b|\bagreements?\b|\bnda\b|عقد|اتفاقية", "the other party, who has to sign it"),
-    (r"\bbudgets?\b|\bexpenses?\b|ميزانية|موازنة|تكاليف", "the person who has to keep to this budget"),
+    (r"\bemployees?\b|\bstaff\b|\bteam\b|\bcolleagues?\b|الموظفين", "a colleague reading it at work"),
+    (r"\bcontracts?\b|\bagreements?\b|\bnda\b|عقد|اتفاقية", "the other party before they sign"),
+    (r"\bbudgets?\b|\bexpenses?\b|ميزانية|موازنة|تكاليف", "the person keeping to this budget"),
     (r"\bpatients?\b", "a patient reading it at home"),
     (r"\bstudents?\b|\bclass\b|الطلاب", "a student in the class"),
-    (r"\breports?\b|\banalysis\b|تقرير", "the manager who has to act on it"),
+    (r"\breports?\b|\banalysis\b|تقرير", "the manager reading it before a decision"),
 ]
 _READERS = [(re.compile(p, re.I), who) for p, who in _READERS]
 _TO = re.compile(r"\b(?:to|for)\s+((?:[\w'&-]+\s*){1,5})|(?:إلى|الى|ل(?=ل|ـ|ولي|مجلس))\s*((?:\S+\s*){1,4})", re.I)
-SOMEONE = "the person it is meant for, opening it for the first time"
+SOMEONE = "someone opening it for the first time"
 
 
 def ask_of(request: str) -> str:
@@ -317,10 +318,11 @@ def _amount_of(p: Path) -> int:
 class Kept:
     """The files as they stood when a repair was asked for. settle() puts one back when the repair did not help: score(path)
     is what the checks say, lower is better. must: the files whose repair those checks asked for, which have to be better;
-    any other (a reader asked for it, or nobody did) only must not be worse."""
+    any other (a reader asked for it, or nobody did) only must not be worse. own: the chat's checkpoints.own_write, so that
+    Undo still knows the file as this turn's."""
 
-    def __init__(self, paths, score, must=()):
-        self.must, self.was = {str(p) for p in must}, {}
+    def __init__(self, paths, score, must=(), own=None):
+        self.must, self.was, self.own = {str(p) for p in must}, {}, own or (lambda p: contextlib.nullcontext())
         for p in map(Path, paths):
             try:
                 if p.stat().st_size > KEEP_BYTES:
@@ -346,9 +348,10 @@ class Kept:
                     better = after < before or (after == before and str(p) not in self.must)
                     if better and (had < 30 or _amount_of(p) >= LOST * had):
                         continue
-                atomic_write_bytes(p, data)
-                for q, d in side.items():
-                    atomic_write_bytes(q, d)
+                with self.own([p, *side]):
+                    atomic_write_bytes(p, data)
+                    for q, d in side.items():
+                        atomic_write_bytes(q, d)
                 back.append(p)
             except OSError:              # open in another program: it stays as it is, and the checks say what fails
                 continue
@@ -362,5 +365,5 @@ def glob_safe(name: str) -> str:
 def kept_line(paths) -> str:
     """What the person is told when a repair was not kept."""
     names = [Path(p).name for p in paths]
-    return (f"A later correction of {' and '.join(names)} did not make {'it' if len(names) == 1 else 'them'} better, so the "
-            f"version before it was kept.") if names else ""
+    return (f"The last correction did not make {' and '.join(names)} better, so it was undone. You have the version from "
+            "before it.") if names else ""

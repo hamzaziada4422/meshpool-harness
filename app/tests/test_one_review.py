@@ -97,10 +97,10 @@ def test_a_long_file_is_read_whatever_it_is_about(tmp_path):
     ("Write an email to my landlord about the rent", "the landlord"),
     ("Write a deal paper for the investment committee on buying Acme", "investment committee"),
     ("Write a paper for the board on the dispute with our landlord", "a board member"),
-    ("Write a letter to the bank asking for a loan", "the bank's officer"),
+    ("Write a letter to the bank asking for a loan", "the bank officer"),
     ("Build a DCF of Acme", "investment bank"),
-    ("Make an Excel budget for the office move", "keep to this budget"),
-    ("Make me something nice", "the person it is meant for"),
+    ("Make an Excel budget for the office move", "keeping to this budget"),
+    ("Make me something nice", "someone opening it"),
 ])
 def test_the_reader_is_the_person_who_will_read_it(ask, who):
     assert who in ONE.reader(ask)
@@ -152,7 +152,7 @@ def test_one_reader_once_and_one_repair(tmp_path, monkeypatch):
     sent, note = _run(tmp_path, LETTER, lambda n: better(p))
     assert len(c.requests) == 1 and len(sent) == 1 and note == ""
     system, user = (m["content"] for m in c.requests[0]["messages"])
-    assert "banking" not in system and "You are: the landlord it is written to" in user and "hand back the keys" in user
+    assert "banking" not in system and "You are: the landlord reading this letter" in user and "hand back the keys" in user
     assert "who hands back the keys" in sent[0] and "Tom Reed will hand you" in ONE.text_of(p)
 
 
@@ -185,7 +185,7 @@ def test_a_repair_that_makes_it_worse_is_put_back(tmp_path, monkeypatch, repair)
          "does not open": FF.broken}[repair](p)
     sent, note = _run(tmp_path, LETTER, fix)
     assert len(sent) == 1 and p.read_bytes() == first
-    assert "letter.docx" in note and "the version before it was kept" in note and "still fails" not in note
+    assert "letter.docx" in note and "so it was undone" in note and "still fails" not in note
 
 
 def test_a_repair_the_checks_asked_for_has_to_be_better(tmp_path, monkeypatch):
@@ -194,7 +194,7 @@ def test_a_repair_the_checks_asked_for_has_to_be_better(tmp_path, monkeypatch):
     FF.docx(FF.swap(FF.LETTER, "Porter", "Portar"))(p)
     first = p.read_bytes()
     sent, note = _run(tmp_path, LETTER, lambda n: FF.docx(FF.swap(FF.LETTER, "Porter", "Portur"))(p))
-    assert len(sent) == 1 and p.read_bytes() == first and "still fails 1" in note and "was kept" in note
+    assert len(sent) == 1 and p.read_bytes() == first and "still fails 1" in note and "undone" in note
     sent, note = _run(tmp_path, LETTER, lambda n: FF.docx(FF.LETTER)(p))
     assert len(sent) == 1 and p.read_bytes() != first and note == ""
 
@@ -286,4 +286,59 @@ def test_the_look_puts_the_first_version_back_and_says_so(tmp_path, monkeypatch)
                _objects("the tone is cold"))
     a.agent.send(LETTER)
     assert "hand back the keys" in ONE.text_of(a.proj / "letter.docx")
-    assert any(e.get("type") == "reply_trim" and "version before it was kept" in e["text"] for e in a.events)
+    assert any(e.get("type") == "reply_trim" and "so it was undone" in e["text"] for e in a.events)
+
+
+def test_each_reader_reads_whole_in_the_checked_line():
+    from meshpool_harness.agent.lookreview import short_persona
+    for who in [w for _, w in ONE._READERS] + [ONE.BANKER, ONE.SOMEONE]:
+        assert short_persona(who) == who.strip()
+
+
+def test_a_small_change_to_a_file_that_was_there_ends_with_the_reply(tmp_path, monkeypatch):
+    """Measured on "change one slide": six calls, three of them after the work was done."""
+    a = _Agent(tmp_path, monkeypatch, [(FF.docx(FF.swap(FF.LETTER, "31 March", "28 March")), "It now says 28 March.")], _objects("x"))
+    FF.docx(FF.LETTER)(a.proj / "letter.docx")
+    a.agent.send("Change the date in letter.docx to 28 March 2027")
+    assert len(a.main) == 1 and not a.reads
+
+
+def test_a_real_fault_in_a_small_change_still_reaches_the_model(tmp_path, monkeypatch):
+    good = FF.docx(FF.swap(FF.LETTER, "31 March", "28 March"))
+    a = _Agent(tmp_path, monkeypatch, [(FF.broken, "It now says 28 March."), (good, "It now says 28 March.")], _objects("x"))
+    FF.docx(FF.LETTER)(a.proj / "letter.docx")
+    a.agent.send("Change the date in letter.docx to 28 March 2027")
+    assert len(a.main) == 2 and not a.reads and "28 March" in ONE.text_of(a.proj / "letter.docx")
+
+
+def test_what_is_sent_back_has_no_codes_and_asks_for_no_word_on_checks(tmp_path, monkeypatch):
+    """11 of 12 finished live runs told the person about our checks: the messages had asked for it."""
+    import re
+    _reader(monkeypatch, _objects("it does not say who hands back the keys"))
+    p = tmp_path / "letter.docx"
+    FF.docx(FF.swap(FF.LETTER, "Porter", "Portar"))(p)
+    sent, _ = _run(tmp_path, LETTER, lambda n: FF.docx(FF.LETTER)(p))
+    assert len(sent) == 2
+    for m in sent:
+        assert not re.search(r"\[(?!meshpool)[\w:]+\]|\bcheck|\breview", m), m
+
+
+def test_undo_still_takes_back_a_file_whose_first_version_was_put_back(tmp_path, monkeypatch):
+    """Tried in the app: Undo kept the letter, "because it changed after the agent's edit", when the app itself had put
+    the first version back."""
+    from meshpool_harness.checkpoints import Checkpoints
+    a = _Agent(tmp_path, monkeypatch, [(None, "")], None)
+    cp = Checkpoints(str(a.proj), tmp_path / "cp", mode="journal")
+    p = a.proj / "letter.docx"
+    n = cp.begin_turn("a letter")["n"]
+
+    def write(make):
+        with cp.tool("write_file", {"path": str(p)}):
+            make(p)
+    write(FF.docx(FF.LETTER))
+    keep = ONE.Kept([p], lambda q: (0, 0), own=cp.own_write)
+    write(FF.docx(FF.LETTER[:2]))
+    assert keep.settle(lambda q: (0, 0)) == [p]
+    cp.end_turn()
+    cp.revert_to_before(n)
+    assert not p.exists()

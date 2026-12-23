@@ -66,7 +66,7 @@ def test_a_broken_document_fails_and_a_clean_one_passes(tmp_path):
     assert by["good.docx"]["fails"] == [] and by["good.docx"]["tool"] == "check_document"
     assert by["bad.docx"]["fails"] and all(x["scope"] == "content" for x in by["bad.docx"]["fails"])
     msg = OF.fix_message(rep)
-    assert msg.startswith("[meshpool] Before you finish: ") and "bad.docx (check_document):" in msg
+    assert msg.startswith("[meshpool] Before you finish: ") and "\nbad.docx:\n" in msg
     assert "good.docx" not in msg
 
 
@@ -114,7 +114,7 @@ def test_one_round_of_fix_instructions_then_the_answer_and_qa_json(tmp_path):
     _docx(proj / "bad.docx", broken=True)
     asked = []
     note = OF.run(proj, t0, asked.append, sess)
-    assert len(asked) == 1 and "once" in asked[0]                 # one repair, then the person is told
+    assert len(asked) == 1 # one repair, then the person is told
     assert note.startswith("Office checks: bad.docx still fails")
     qa = json.loads((sess / "qa.json").read_text())
     assert qa["office_gate"]["rounds"] == 1 and qa["office_gate"]["still_failing"] >= 1
@@ -167,7 +167,7 @@ def test_the_native_agent_is_sent_back_once_then_says_what_still_fails(tmp_path,
     final = a.send("Write a short report as report.docx")
     nudges = [m["content"] for m in a.messages if m.get("role") == "user"
               and str(m.get("content", "")).startswith("[meshpool] Before you finish")]
-    assert len(nudges) == 1 and "report.docx (check_document)" in nudges[0]
+    assert len(nudges) == 1 and "\nreport.docx:\n" in nudges[0]
     assert "Office checks: report.docx still fails" in final
     assert json.loads((a.dir / "qa.json").read_text())["office_gate"]["rounds"] == 1
 

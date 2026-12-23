@@ -1174,7 +1174,7 @@ def message(kind: str, target: dict, res: dict, request: str, blind: bool, verdi
             data += ["", "What the reviewer asked meshpool to try, and what happened:"] + LR.action_lines(verdict)
         data.append("")
     data.append("What meshpool measured:" if lines else "What meshpool measured: no problems found by the checks.")
-    data += ["- " + ln for ln in lines[:30]]
+    data += ["- " + (ln if kind == "web" else re.sub(r"^\[[\w-]+\] ", "", ln)) for ln in lines[:30]]
     if steps:
         data += ["", "What happened when meshpool used it:"]
         data += [f"- {'ok' if s.get('ok', True) else 'FAILED'}: {str(s.get('action', ''))[:120]}"
@@ -1193,8 +1193,7 @@ def message(kind: str, target: dict, res: dict, request: str, blind: bool, verdi
     if verdict:
         text += ["", "Fix the blockers first, then the major problems, then the minor ones if they are quick. "
                  + ("The same reviewer looks again after your fix." if kind == "web" else
-                    "Save the file under the same name. It is read once: do not ask for another review. If a point is "
-                    "wrong, leave the file as it is there and say so in one line.")]
+                    "Save the file under the same name. If a point is mistaken, leave that part as it is.")]
     else:
         text += ["", rubric]
     text += ["", SCOPE_RULE]
@@ -1632,7 +1631,7 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             st["done"] = True
             g["claims_done"] = True
             if st.get("keep") is not None:                # half a repair is kept only when it made nothing worse
-                _settle(agent, g, st, len(finding_lines(st.get("last") or {})))
+                _settle(g, st, len(finding_lines(st.get("last") or {})))
             if st.get("rounds"):
                 line = summary_line(kind, st)
             elif target.get("files"):
@@ -1721,13 +1720,13 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             return False, _close(agent, final, f"Checked: {res['error']}.")
         found = finding_lines(res)
         if st.get("keep") is not None:                    # the repair is over: kept only when it made nothing worse
-            back = _settle(agent, g, st, 99 if res.get("error") else len(found))
+            back = _settle(g, st, 99 if res.get("error") else len(found))
             if back:                                       # said in the reply: it tells of a correction that is not there
                 from meshpool_harness.one_review import kept_line
                 st["done"] = True
                 out = final.rstrip() + "\n\n" + kept_line(back)
                 agent._set_reply(final, out)
-                return False, _close(agent, out, "Checked: the version before the last correction was kept.")
+                return False, _close(agent, out, "Checked: the last correction did not help and was undone.")
         verdict = None
         if asking and not res.get("error"):
             from meshpool_harness.agent import lookreview as LR
@@ -1793,34 +1792,33 @@ _MAGIC = {".pdf": (b"%PDF",), ".png": (b"\x89PNG",), ".jpg": (b"\xff\xd8",), ".j
           ".gif": (b"GIF8",), ".webp": (b"RIFF",), ".svg": (b"<", b"\xef\xbb\xbf<")}
 
 
-def _checks_of(agent, g: dict, st: dict) -> dict:
+def _checks_of(g: dict) -> dict:
     """What the office checks say of each file of the turn now: {path: score}. {} when the gate did not run."""
     gate = g.get("office_gate")
     if gate is None or not getattr(gate, "report", None):
         return {}
     from meshpool_harness.office_finish import score
-    return {str(Path(gate.root) / f["file"]): score(f) for f in gate.report["files"]}
+    return {str((Path(gate.root) / f["file"]).resolve()): score(f) for f in gate.report["files"]}
 
 
 def _keep(agent, g: dict, st: dict, target: dict, found: int):
     """The file as it is before the repair the look asks for (one_review.Kept)."""
     from meshpool_harness.one_review import Kept
-    now = _checks_of(agent, g, st)
-    main = str(target["file"])
-    return Kept([main], lambda p: (*now.get(main, (0, 0)), found), [] if st.get("evals") else [main])
+    now, main = _checks_of(g), Path(target["file"]).resolve()
+    st["had"] = set(now)
+    return Kept([main], lambda p: (*now.get(str(p), (0, 0)), found), [] if st.get("evals") else [main],
+                getattr(getattr(agent, "checkpoint", None), "own_write", None))
 
 
-def _settle(agent, g: dict, st: dict, found: int) -> list:
+def _settle(g: dict, st: dict, found: int) -> list:
     """After that repair: the office checks again, and the version before it back when it is worse."""
-    keep = st.pop("keep")
-    gate = g.get("office_gate")
-    if gate is not None and getattr(gate, "report", None):
+    keep, gate = st.pop("keep"), g.get("office_gate")
+    checked = gate is not None and getattr(gate, "report", None)
+    if checked:
         gate.settle()
-    now = _checks_of(agent, g, st)
-    before = {str(p) for p in keep.was}
-    new = any(str(p) not in before for p in map(Path, now))
-    back = keep.settle(lambda p: (*now.get(str(p), (0, 0)), found), new)
-    if back and gate is not None and getattr(gate, "report", None):
+    now = _checks_of(g)
+    back = keep.settle(lambda p: (*now.get(str(p), (0, 0)), found), bool(set(now) - st["had"]))
+    if back and checked:
         gate.settle()
     return back
 

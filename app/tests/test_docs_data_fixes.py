@@ -160,7 +160,7 @@ def test_the_document_check_stops_after_one_round(proj, monkeypatch):
     notes = [O.make_document("# Memo\n\nSales grew 12%.\n", "memo.docx")[0] for _ in range(3)]
     assert "save again with make_document" in notes[0]
     for n in notes[1:]:
-        assert "after one round" in n and "Do not save" in n and "save again with make_document" not in n
+        assert "Do not save the document again" in n and "save again with make_document" not in n
     assert len(list(proj.glob("*.docx"))) == 1                  # each round replaced its own file
 
 
