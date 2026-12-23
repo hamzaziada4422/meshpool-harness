@@ -33,7 +33,8 @@ def glue(first: str, rest: str) -> str:
     """Two parts of one answer. A model that goes on after a cut often leaves out the space between two words."""
     if not first or not rest:
         return (first or "") + (rest or "")
-    word = first[-1].isalpha() or first[-1] in ",;:!?،؛؟" or first[-1] == "." and not first[-2:-1].isdigit()
-    if word and rest[0].isalpha() and first.count("```") % 2 == 0:
+    a, b = first[-1], rest[0]
+    word = a.isalpha() and a < "\u0e00" or a in ",;:!?،؛؟" or a == "." and not first[-2:-1].isdigit()
+    if word and b.isalpha() and b < "\u0e00" and first.count("```") % 2 == 0:      # past Thai and Chinese: no spaces between words
         return first + " " + rest
     return first + rest

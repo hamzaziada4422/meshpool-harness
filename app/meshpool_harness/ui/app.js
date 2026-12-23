@@ -2606,7 +2606,7 @@ function evReplyContinues(ev, cur) {
   cur.live = el; cur.liveText = cur.join = cur.lastText; delete el.dataset.done; if (!cur.stage) easeStart(el);
 }
 // The same rule as agent/sendback.glue: the space a model leaves out when it goes on after a cut.
-const cutGap = (a, b) => /(?:[\p{L},;:!?،؛؟]|(?:^|[^\p{N}])\.)$/u.test(a) && /^\p{L}/u.test(b) && a.split("```").length % 2 ? " " : "";
+const cutGap = (a, b) => /(?:[\p{L},;:!?،؛؟]|(?:^|[^\p{N}])\.)$/u.test(a) && /^\p{L}/u.test(b) && b[0] < "\u0e00" && !/[\u0e00-\uffff]$/.test(a) && a.split("```").length % 2 ? " " : "";
 // Continue, Put it back and Try again belong to the turn that stopped: pressed once, or once another message is sent, they go.
 const dropStopLinks = col => col.querySelectorAll(".note [data-cont], .note [data-resend], .note [data-again], .note [data-conthint]").forEach(x => x.remove());
 function evUser(ev, cur, add) {

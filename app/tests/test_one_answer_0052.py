@@ -108,10 +108,14 @@ COPY = "answerText(S.cur)"
 @pytest.mark.parametrize("one,rest,whole", [
     ("Rome was founded in 753 BC, and the senate", "led the city.", "Rome was founded in 753 BC, and the senate led the city."),
     ("تأسست روما وكان مجلس", "الشيوخ يقود المدينة.", "تأسست روما وكان مجلس الشيوخ يقود المدينة."),
+    ("罗马建于公元前", "七百五十三年。", "罗马建于公元前七百五十三年。"), ("```\nprint(to", "tal)\n```", "```\nprint(total)\n```"),
     ("The total is 12.", "5 million.", "The total is 12.5 million.")])
 def test_an_answer_cut_at_the_output_limit_goes_on_in_the_same_bubble(page, one, rest, whole):  # noqa: F811
     from meshpool_harness.agent import sendback as SB
     assert SB.glue(one, rest) == whole
+    assert page.evaluate("([a, b]) => a + cutGap(a, b) + b", [one, rest]) == whole
+    if one.startswith("```"):
+        return                                                                     # drawn as a code card
     evs = [ASK, _d(one), _reply(one), ON, _d(rest), _reply(whole, whole=True)]
     assert _live(page, evs[:5]) == ["msg-user: Now tell me about lakes", "msg-ai: " + whole]        # while it is written
     fixed = whole + " Checked."
