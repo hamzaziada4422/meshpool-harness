@@ -872,8 +872,11 @@ def p_callout(ctx, sl, n, part, box, look, i, s, card):
         return _banner(ctx, sl, n, bb, box, i)
     iw, ih = w - 0.5, h - 0.3
     under = part.get("_under")                             # across the page under its table (_level_feet): larger, spread
+    z0 = max(b["size"] for b in bl)
     bl = _fit_trim(R._grow(bl, iw, 0.8 * ih if under else ih, 4 if under else max(0, BESIDE_PT - R.bump(12)) if beside else 2), iw, ih, s,
                    f"the callout of part {i}", ctx, n)
+    if beside and not under:                               # its first line grows no further than the rest: it stays under
+        bl = [dict(b, size=min(b["size"], max(BESIDE_PT, z0))) for b in bl]        # the exhibit
     if under and len(bl) > 1:                              # over its height: three small lines stood in the middle of a slab
         gap = min(0.2, max(0.0, 0.8 * (ih - R._need(bl, iw) * 1.05) / (len(bl) - 1))) * 72
         bl = [dict(b, space_before=(b.get("space_before") or 0) + (gap if q else 0)) for q, b in enumerate(bl)]
