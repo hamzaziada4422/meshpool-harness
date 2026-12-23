@@ -752,7 +752,8 @@ def save_to_downloads(src, dest_dir=None) -> dict:
     except PermissionError as e:
         _drop(d)
         if sys.platform != "darwin":
-            raise SaveError(f"{errors.os_error(e) or 'The file could not be saved to Downloads.'}") from e
+            raise SaveError(f"{src.name} could not be saved to {d}: this account may not write there, or another program "
+                            "has the file open. Close it, or save it to another folder.") from e
         raise SaveError("macOS did not let meshpool write to your Downloads folder. Open System Settings, Privacy & "
                         "Security, Files and Folders, and turn on Downloads Folder for meshpool, then try again.") from e
     except OSError as e:

@@ -16,7 +16,10 @@ import threading
 import zipfile
 from pathlib import Path
 
+from meshpool_harness import docread_more as MORE
 from meshpool_harness import fsnames
+
+Unread = MORE.Unread                     # a sentence instead of the file's text: shown, never kept or stored as its text
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -28,15 +31,23 @@ def swallowed(exc, where):                 # one debug-log line for an error car
 
 
 DOC_EXT = {".msg", ".zip",".pdf", ".docx", ".docm", ".pptx", ".pptm", ".xlsx", ".xlsm", ".xls", ".csv", ".tsv", ".pbix", ".pbit",
-           ".odt", ".ods", ".odp", ".rtf", ".ipynb", ".eml", ".html", ".htm", ".epub", ".doc", ".ppt", ".pages", ".numbers"}
-IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".heic"}
+           ".odt", ".ods", ".odp", ".rtf", ".ipynb", ".eml", ".html", ".htm", ".epub", ".doc", ".ppt",
+           ".dotx", ".ppsx", ".potx", ".xltx"}
+IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".heic", ".psd"}
+# documents that are also text a person edits: read_file and the file view show these as their source
+SOURCE_EXT = {".html", ".htm", ".csv", ".tsv", ".ipynb"} | MORE.SOURCE
 MAX = 200_000
 SHEET_ROWS = 5000                        # rows of one named sheet (a whole workbook: 200 per sheet)
 
 
 def is_document(p: Path) -> bool:
-    ext = p.suffix.lower()
-    return ext in DOC_EXT or (ext == ".key" and p.is_file() and zipfile.is_zipfile(p))     # Keynote, not a private key
+    """A file read_document has a reader for, or a sentence about (MORE looks at the bytes: .key is also a text file)."""
+    return p.suffix.lower() in DOC_EXT or MORE.is_document(p)
+
+
+def opens_as_text(p: Path) -> bool:
+    """A document that read_file and the file view answer with its extracted text instead of its source."""
+    return p.suffix.lower() not in SOURCE_EXT and is_document(p)
 
 
 def is_image(p: Path) -> bool:
@@ -50,7 +61,7 @@ _CACHE_MAX = 300                         # files kept in the cache folder
 _NOT_CACHED = ("Could not read", "meshpool cannot read", "[meshpool] ", "[Meshpool] ")
 # Bumped whenever a reader changes what it returns: the cache outlives upgrades, and a file read by an older reader
 # kept its old text until the file itself changed (review, 0.0.18: tracked changes, footnotes, RTF, CSV encodings).
-READER_VERSION = 19
+READER_VERSION = 21
 
 
 def _cache_dir() -> Path:
@@ -76,7 +87,7 @@ def _cache_get(key: str) -> str | None:
 
 
 def _cache_put(key: str, text: str) -> None:
-    if not text or text.startswith(_NOT_CACHED) or "OCR did not run" in text:
+    if not text or isinstance(text, Unread) or text.startswith(_NOT_CACHED) or "OCR did not run" in text:
         return                             # a failure or a partial OCR must be tried again, not remembered
     try:
         d = _cache_dir()
@@ -107,13 +118,17 @@ def extract(path: str | Path, max_chars: int = MAX, sheet: str | None = None, pa
     try:
         cloudfile.fetch(p)                 # waited for here, not while holding one of the few reading places
     except OSError as e:
-        return f"Could not read {p.name}: {errors.os_error(e) or e}"
+        return Unread(f"Could not read {p.name}: {errors.os_error(e) or e}")
     if p.is_dir() and p.suffix.lower() == ".rtfd" and (p / "TXT.rtf").is_file():
         p = p / "TXT.rtf"
+    if p.is_dir() and MORE.is_document(p):         # a Pages, Keynote or Numbers document saved as a folder: its own time
+        return _extract(p, max_chars, sheet, pages, lang, ocr)      # says nothing about a change inside, so it is not kept
     if p.is_dir() and fsnames.package(p):
         return package_note(p)
     if not p.is_file():
         raise FileNotFoundError(f"file not found: {path}")
+    if not p.stat().st_size:
+        return MORE.nothing(p)
     if os.environ.get("MH_DOC_CACHE", "1") == "0":
         return _extract(p, max_chars, sheet, pages, lang, ocr)
     try:
@@ -163,34 +178,38 @@ def _protected(p: Path) -> str | None:
     """A plain sentence for a password-protected or misnamed Office file (the parsers said "Package not found")."""
     kind = ole_kind(p) if p.suffix.lower() in OOXML else ""
     if kind == "encrypted":
-        return (f"{p.name} is password-protected (encrypted), so its text cannot be read. Ask the user to remove the "
-                "password (in Office: File, Info, Protect) and save it again, or to share a copy without one.")
+        return Unread(f"{p.name} is password-protected (encrypted), so its text cannot be read. Ask the user to remove the "
+                      "password (in Office: File, Info, Protect) and save it again, or to share a copy without one.")
     if kind == "ole":
-        return (f"{p.name} is an old binary Office file saved with a {p.suffix} name. Open it in Office and save it as "
-                f"{p.suffix}, or convert it with LibreOffice, then read that.")
+        return Unread(f"{p.name} is an old binary Office file saved with a {p.suffix} name. Open it in Office and save it as "
+                      f"{p.suffix}, or convert it with LibreOffice, then read that.")
     return None
 
 
 def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
+    out = _read(p, max_chars, sheet, pages, lang, ocr)
+    return out if out.strip() else MORE.nothing(p)          # only blank lines, or NUL bytes: said, never an empty answer
+
+
+def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
     ext = p.suffix.lower()
-    locked = _protected(p)
+    locked = _protected(p) or MORE.bomb(p)
     if locked:
         return locked
     fn = {".pdf": _pdf, ".docx": _docx, ".docm": _docx, ".pptx": _pptx, ".pptm": _pptx, ".xlsx": _xlsx,
           ".xlsm": _xlsx, ".xls": _xls, ".csv": _csv, ".tsv": _csv, ".pbix": _pbix, ".pbit": _pbix,
           ".odt": _odf, ".ods": _odf, ".odp": _odf, ".rtf": _rtf, ".ipynb": _ipynb, ".eml": _eml,
-          ".html": _html, ".htm": _html, ".epub": _epub, ".msg": _msg, ".zip": _zip, ".pages": _iwork, ".numbers": _iwork, ".key": _iwork}.get(ext)
-    if ext == ".key" and not zipfile.is_zipfile(p):
-        fn = None                                  # a private key or a text file, not a Keynote deck
+          ".html": _html, ".htm": _html, ".epub": _epub, ".msg": _msg, ".zip": MORE.read_zip,
+          ".dotx": _docx, ".ppsx": _pptx, ".potx": _pptx, ".xltx": _xlsx}.get(ext)
     if ext in (".doc", ".ppt"):
-        return (f"{p.name} is an old binary Office file ({ext}). Save it as {ext}x in Word or PowerPoint, or convert it "
-                f"with LibreOffice (soffice --headless --convert-to {ext[1:]}x), then read that.")
+        return Unread(f"{p.name} is an old binary Office file ({ext}). Save it as {ext}x in Word or PowerPoint, or convert it "
+                      f"with LibreOffice (soffice --headless --convert-to {ext[1:]}x), then read that.")
     from meshpool_harness import transcribe as TX
     if ext in TX.MEDIA_EXT:                      # 0.0.39: speech to text is back, through the model service (transcribe.py)
         try:
             text = TX.transcribe(p, language=lang if lang and lang not in ("auto", "eng+ara") else "")
         except RuntimeError as e:
-            return f"{p.name} is an audio or video file ({p.stat().st_size // 1_000_000} MB). It could not be transcribed: {e}"
+            return Unread(f"{p.name} is an audio or video file ({p.stat().st_size // 1_000_000} MB). It could not be transcribed: {e}")
         if len(text) > max_chars:                  # the whole transcript is kept on disk: say where, never lose the rest
             saved = TX.saved_copy(p, text)
             text = (text[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(text):,}. The whole transcript "
@@ -205,12 +224,29 @@ def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
             with Image.open(p) as im:
                 size = f"{im.width}x{im.height} px, {size}"
         except Exception as _e:  # noqa: BLE001
+            if ext == ".psd":                      # saved without the flat picture other programs need
+                return MORE.cannot(p)
             swallowed(_e, "docread._extract")
         return f"# {p.name}\nImage, {size}.\n\n" + ocr.describe(p, p.name, lang)
+    raw = b""
+    if not fn:                                     # the start is read once: enough to know the kind, and to show plain text
+        if not p.is_dir():
+            with open(p, "rb") as fh:              # a file that may not be read raises here: never an empty answer
+                raw = fh.read(max_chars * 4 + 4)
+        if ext not in MORE.READS and raw.startswith(b"%PDF-"):        # an Illustrator file, a PDF without its ending
+            fn = _pdf
+    if not fn:
+        try:
+            out = MORE.read(p, max_chars, raw)
+        except ImportError as e:
+            return f"meshpool cannot read {ext} files in this install ({e})."
+        if out is not None:
+            if len(out) > max_chars + 500:
+                out = out[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(out)}.]"
+            return out
     if not fn:                                     # plain text: only what is shown is read (a 3 GB log is not loaded)
-        with open(p, "rb") as fh:
-            raw = fh.read(max_chars * 4 + 4)
-        text, size = raw.decode("utf-8", errors="replace"), p.stat().st_size
+        size = p.stat().st_size
+        text = decode_text(raw, cut=size > len(raw)).replace("\0", "")
         if size > len(raw) or len(text) > max_chars:
             text = text[:max_chars] + f"\n\n[... cut at {max_chars} characters of a {size:,}-byte file. Read it in parts.]"
         return text
@@ -239,7 +275,7 @@ def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
             return (f"meshpool's reader could not read part of {p.name} ({type(e).__name__}: {e}). The file itself "  # parse it")
                     "opens: this is a limit of the reader, not a damaged file. Do not tell the user the file is "
                     "broken; read it another way (python-pptx, python-docx or openpyxl in a command).")
-        return f"Could not read {p.name}: {type(e).__name__}: {e}"
+        return Unread(f"Could not read {p.name}: {type(e).__name__}: {e}")
     if len(out) > max_chars:
         out = out[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(out)}. Ask for specific pages or sheets.]"
     if ext in (".pdf", ".docx", ".pptx"):
@@ -538,9 +574,26 @@ def _docx_notes(p: Path) -> list[str]:
     return out
 
 
+def _main(p: Path):
+    """What python-docx and python-pptx open. They refuse a template (.dotx, .potx) and a slide show (.ppsx) by the type
+    written inside, though the parts are the same: those are opened from memory as the plain document."""
+    if p.suffix.lower() not in (".dotx", ".potx", ".ppsx"):
+        return str(p)
+    out = io.BytesIO()
+    with zipfile.ZipFile(p) as z, zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as new:
+        for i in z.infolist():
+            data = z.read(i)
+            if i.filename == "[Content_Types].xml":
+                data = re.sub(rb"(wordprocessingml\.)template(\.main)", rb"\1document\2", data)
+                data = re.sub(rb"(presentationml\.)(?:template|slideshow)(\.main)", rb"\1presentation\2", data)
+            new.writestr(i.filename, data)
+    out.seek(0)
+    return out
+
+
 def _docx(p: Path, ocr_mode: str = "auto") -> str:
     import docx
-    d = docx.Document(str(p))
+    d = docx.Document(_main(p))
     out = [f"# {p.name}"]
     _docx_blocks(d.element.body, d, out)
     revs = [sum(1 for e in d.element.body.iter(_W + t) if e.getparent().tag != _W + "rPr") for t in ("ins", "del")]
@@ -592,7 +645,7 @@ def _md_table(rows: list[list[str]]) -> str:
 
 def _pptx(p: Path, ocr_mode: str = "auto", pages: str | None = None) -> str:
     from pptx import Presentation
-    prs = Presentation(str(p))
+    prs = Presentation(_main(p))
     n_sl = len(prs.slides)
     want = set(_page_set(pages, n_sl)) if pages else None
     out = [f"# {p.name}\n{n_sl} slides" + (f" (showing slides {pages})" if want is not None else "")]
@@ -849,30 +902,78 @@ def _xls(p: Path, sheet: str | None = None, rows: int = 200) -> str:
     return "\n".join(out)
 
 
-def decode_text(raw: bytes, cut: bool = False) -> str:
-    """Bytes of a text file (CSV, TSV) as text, whatever program wrote it: a BOM names the encoding (Excel's
-    "Unicode text" is UTF-16), else UTF-8, else UTF-16 without a BOM, else Windows-1252 (Excel on Windows: euro sign,
-    curly quotes, accents). cut: raw is only the start of the file, so a character split at the end is dropped."""
-    for bom, enc in ((b"\xef\xbb\xbf", "utf-8"), (b"\xff\xfe\x00\x00", "utf-32-le"), (b"\x00\x00\xfe\xff", "utf-32-be"),
-                     (b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be")):
+_BOMS = ((b"\xef\xbb\xbf", "utf-8"), (b"\xff\xfe\x00\x00", "utf-32-le"), (b"\x00\x00\xfe\xff", "utf-32-be"),
+         (b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be"))
+_DECLARED = re.compile(rb"""^\s*<\?xml[^>]{0,200}?encoding\s*=\s*["']([\w.:-]+)|<meta[^>]{0,200}?charset\s*=\s*["']?([\w.:-]+)""", re.I)
+
+
+def encoding_of(raw: bytes, cut: bool = False) -> tuple[str, bytes]:
+    """(encoding, byte-order mark) of a text file, whatever program wrote it: a BOM names the encoding (Excel's
+    "Unicode text" is UTF-16), else UTF-8, else UTF-16 without a BOM, else the one an XML or HTML file declares, else
+    Windows-1256 when the letters read as Arabic words, else UTF-8 again when only some bytes are damaged (_utf8_mostly),
+    else Windows-1252 (Excel on Windows: euro sign, curly quotes, accents). That last one is a guess: Russian, Czech or
+    Japanese text in an old encoding ends there too, so nothing may be rewritten on the strength of it."""
+    for bom, enc in _BOMS:
         if raw.startswith(bom):
-            body = raw[len(bom):]
-            if cut and enc.startswith("utf-16"):
-                body = body[:len(body) - len(body) % 2]
-            return body.decode(enc, errors="replace")
+            return enc, bom
     # UTF-16 with no byte-order mark first: NUL bytes are valid UTF-8, so plain ASCII text saved as UTF-16 "decoded"
     # as UTF-8 with a NUL after every letter (review, 0.0.18)
     head = raw[:4000]
     if len(head) >= 4 and head[1::2].count(0) > len(head) // 4 and head[0::2].count(0) < len(head) // 20:
-        return raw[:len(raw) - len(raw) % 2].decode("utf-16-le", errors="replace")
+        return "utf-16-le", b""
     if len(head) >= 4 and head[0::2].count(0) > len(head) // 4 and head[1::2].count(0) < len(head) // 20:
-        return raw[:len(raw) - len(raw) % 2].decode("utf-16-be", errors="replace")
+        return "utf-16-be", b""
     try:
-        return raw.decode("utf-8")
+        raw.decode("utf-8")
+        return "utf-8", b""
     except UnicodeDecodeError as e:
         if cut and e.start >= len(raw) - 3 and e.reason == "unexpected end of data":
-            return raw[:e.start].decode("utf-8", errors="replace")
-    return raw.decode("cp1252", errors="replace")
+            return "utf-8", b""
+        near = raw[max(0, e.start - 200_000):e.start + 200_000]          # a long log is judged around its first bad byte
+    said = None if _utf8_mostly(near, 10) else _DECLARED.search(raw[:2048])     # a page can say one thing and be another
+    if said:
+        import codecs
+        try:
+            name = codecs.lookup((said.group(1) or said.group(2)).decode("ascii")).name
+            if not name.startswith(("utf", "base64", "hex", "rot", "quopri", "uu", "zlib", "bz2")):
+                raw[:200].decode(name, errors="replace")
+                return name, b""
+        except (LookupError, UnicodeError):
+            pass
+    return ("cp1256" if _arabic(near) else "utf-8" if _utf8_mostly(near) else "cp1252"), b""
+
+
+def _utf8_mostly(raw: bytes, times: int = 1) -> bool:
+    """UTF-8 text with some bytes that are not (a log cut in the middle of a letter, two programs writing to one file):
+    at least as many real UTF-8 letters as stray bytes (or so many times more). The ranges left out hold no everyday letters, but a capital
+    with an accent before a closing quote in Windows-1252 has the same bytes (the ß and the quote of "Spaß")."""
+    text = raw.decode("utf-8", errors="surrogateescape")
+    stray = len(re.findall("[\udc80-\udcff]", text))
+    letters = len(re.findall("[^\x00-\x7f\u0180-\u02ff\u0700-\u07ff\ud800-\udfff]", text))
+    return 0 < letters >= stray * times
+
+
+def _arabic(raw: bytes) -> bool:
+    """Bytes that are Windows-1256: read that way, the letters that are not plain Latin are Arabic and stand next to
+    each other in words (an umlaut or an accent in a Western file stands alone). Everyday letters such as lam, mim and
+    waw must be among them: Russian capitals, and Russian in KOI8, read as Arabic letters too, but never as those."""
+    text = raw.decode("cp1256", errors="replace")
+    odd = [c for c in text if ord(c) > 127 and c.isalpha()]
+    arabic = sum("\u0600" <= c <= "\u06ff" for c in odd)
+    paired = sum(len(m) for m in re.findall("[\u0620-\u064a]{2,}", text))
+    common = sum(c in "\u0644\u0645\u0646\u0647\u0648\u0649\u064a" for c in odd)
+    return arabic >= 4 and arabic >= 0.95 * len(odd) and paired >= 0.7 * arabic and common >= 0.1 * arabic
+
+
+def decode_text(raw: bytes, cut: bool = False) -> str:
+    """Bytes of a text file as text (encoding_of). cut: raw is only the start of the file, so a character split at the
+    end is dropped."""
+    enc, bom = encoding_of(raw, cut)
+    body = raw[len(bom):]
+    if enc.startswith("utf-16"):
+        body = body[:len(body) - len(body) % 2]
+    text = body.decode(enc, errors="replace")
+    return text.rstrip("\ufffd") if cut and enc == "utf-8" else text
 
 
 def sniff_delimiter(text: str, default: str = ",") -> str:
@@ -1149,7 +1250,7 @@ HTML_MAX = 20_000_000
 def _html(p: Path) -> str:
     with open(p, "rb") as fh:                      # a huge saved page or log: the start is read, not all of it
         raw = fh.read(HTML_MAX + 1)
-    text = _strip_html(raw[:HTML_MAX].decode("utf-8", errors="replace"))
+    text = _strip_html(decode_text(raw[:HTML_MAX], cut=len(raw) > HTML_MAX))
     if len(raw) > HTML_MAX:
         text += f"\n\n[only the first {HTML_MAX // 1_000_000} MB of this page were read]"
     return text
@@ -1196,40 +1297,7 @@ def _msg(p: Path) -> str:
 
 
 def package_note(p: Path) -> str:
-    """A document that is a folder (Finder shows it as one file), or an iWork file, that no reader here can open."""
-    ext = p.suffix.lower()
-    kind = fsnames.package(p) or {".pages": "Pages document", ".numbers": "Numbers spreadsheet"}.get(ext, "Keynote presentation")
-    to = {".pages": "Word or PDF", ".numbers": "Excel or PDF", ".key": "PowerPoint or PDF"}.get(ext, "")
-    if not to:
-        return f"{p.name} is a {kind}: a folder that a Mac shows as one file. There is no text in it to read."
-    return (f"{p.name} is a {kind}, which only Apple's own app opens. Ask the user to export it there (File, Export To, "
-            f"{to}) and attach that file.")
-
-
-def _iwork(p: Path) -> str:
-    """Pages, Numbers and Keynote keep a picture of the document as a PDF in some files: that text, else what to do."""
-    import tempfile
-    try:
-        with zipfile.ZipFile(p) as z:
-            pdf = next((n for n in z.namelist() if n.lower().endswith("quicklook/preview.pdf")), "")
-            data = z.read(pdf) if pdf else b""
-    except (OSError, zipfile.BadZipFile, RuntimeError):
-        data = b""
-    if data:
-        with tempfile.TemporaryDirectory() as d:
-            f = Path(d) / "Preview.pdf"
-            f.write_bytes(data)
-            text = _pdf(f)
-        return f"# {p.name}\n(the text of its built-in preview; pictures and notes are left out)\n\n{text}"
-    return package_note(p)
-
-
-def _zip(p: Path) -> str:
-    with zipfile.ZipFile(str(p)) as z:
-        rows = [i for i in z.infolist() if not i.is_dir()
-                and not any(fsnames.mac_litter(x) for x in i.filename.split("/"))]
-        out = [f"# {p.name}\n{len(rows)} files. Extract it (for example with bash: unzip) to read one."]
-        out += [f"- {i.filename} ({i.file_size:,} bytes)" for i in rows[:300]]
-        if len(rows) > 300:
-            out.append(f"... and {len(rows) - 300} more")
-    return "\n".join(out)
+    """A document that is a folder (Finder shows it as one file), and that no reader here can open."""
+    if p.suffix.lower() in MORE.IWORK:
+        return MORE.cannot(p)
+    return f"{p.name} is a {fsnames.package(p)}: a folder that a Mac shows as one file. There is no text in it to read."

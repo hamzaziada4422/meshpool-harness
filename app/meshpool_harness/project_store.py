@@ -370,7 +370,7 @@ def memory_clear(pid: str) -> None:
 # ---------- knowledge ------------------------------------------------------------------------------------------------
 TEXT_EXT = {".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".yaml", ".yml", ".xml", ".html", ".htm", ".py",
             ".js", ".ts", ".tsx", ".jsx", ".css", ".sql", ".sh", ".toml", ".ini", ".cfg", ".log", ".rst", ".tex", ".java",
-            ".c", ".h", ".cpp", ".go", ".rs", ".rb", ".php", ".swift", ".kt"}
+            ".c", ".h", ".cpp", ".go", ".rs", ".rb", ".php", ".swift", ".kt", ".srt", ".vtt", ".jsonl"}
 
 
 def _kdir(pid: str) -> Path:
@@ -389,7 +389,13 @@ def _safe_name(name: str) -> str:
     if len(n) > 120:                                       # keep the extension, cut the middle
         stem, dot, ext = n.rpartition(".")
         n = (stem[:100] + dot + ext[:15]) if dot and len(ext) <= 15 and stem else n[:120]
-    return n or "file"
+    return fsio.cut_name(n or "file")
+
+
+def _stored_name(idx: dict, name: str) -> str:
+    """The name a project file is kept under: the exact name when the project has it (an older version kept names of
+    up to 255 bytes), else the name a new file gets."""
+    return name if name in idx else _safe_name(name)
 
 
 def _index(d: Path) -> dict:
@@ -400,15 +406,30 @@ def _index(d: Path) -> dict:
 
 
 def _text_of(p: Path) -> str:
+    return _words_of(p)[0]
+
+
+def _words_of(p: Path) -> tuple[str, str]:
+    """(the words of a file, for recall; why there are none). An answer that says a file cannot be read (Unread) is
+    never stored as if the file said it."""
     try:
-        if p.suffix.lower() in TEXT_EXT:
-            return p.read_text(encoding="utf-8", errors="replace")[:400_000]
         from meshpool_harness import docread
+        if p.suffix.lower() in TEXT_EXT:
+            with open(p, "rb") as fh:
+                raw = fh.read(1_600_004)
+            text = docread.decode_text(raw, cut=len(raw) > 1_600_000).replace("\0", "")[:400_000]
+            return (text, "") if text.strip() else ("", str(docread.MORE.nothing(p)))
         if docread.is_document(p):
-            return str(docread.extract(p, max_chars=400_000) or "")
+            text = docread.extract(p, max_chars=400_000)
+            return ("", str(text)) if isinstance(text, docread.Unread) else (str(text or ""), "")
+        from meshpool_harness.transcribe import MEDIA_EXT
+        if docread.is_image(p) or p.suffix.lower() in MEDIA_EXT:
+            return "", ""
+        if docread.MORE.is_binary(docread.MORE.head_of(p), p.name):
+            return "", str(docread.MORE.cannot(p))
+        return str(docread.extract(p, max_chars=400_000) or ""), ""        # text with an ending nobody listed
     except Exception:  # noqa: BLE001 - a file that cannot be read is still kept, just without recall text
-        return ""
-    return ""
+        return "", ""
 
 
 def _chunks(text: str) -> list[str]:
@@ -434,7 +455,7 @@ def knowledge_list(pid: str) -> list[dict]:
     for name, e in sorted(idx.items(), key=lambda kv: kv[0].lower()):
         if (d / "knowledge" / name).is_file():
             rows.append({"name": name, "size": e.get("size", 0), "added": e.get("added", 0), "text_chars": e.get("chars", 0),
-                         "readable": bool(e.get("chars"))})
+                         "readable": bool(e.get("chars")), "why": e.get("why", "")})
     return rows
 
 
@@ -447,7 +468,7 @@ def knowledge_add(pid: str, name: str, data: bytes) -> dict:
         d = _exists(pid)
         k = d / "knowledge"
         idx = _index(d)
-        name = _safe_name(name)
+        name = _stored_name(idx, name)
         if name == ".index.json":
             name = "index.json"
         if name not in idx and len(idx) >= PROJECT_FILES_MAX:
@@ -455,9 +476,9 @@ def knowledge_add(pid: str, name: str, data: bytes) -> dict:
         k.mkdir(parents=True, exist_ok=True)
         p = k / name
         fsio.atomic_write_bytes(p, data, private=True)
-        text = _text_of(p)
+        text, why = _words_of(p)
         idx[name] = {"size": len(data), "hash": hashlib.sha1(data).hexdigest()[:16], "added": time.time(),
-                     "chars": len(text), "chunks": _chunks(text)[:200], "head": " ".join(text[:240].split())}
+                     "chars": len(text), "chunks": _chunks(text)[:200], "head": " ".join(text[:240].split()), **({"why": why} if why else {})}
         _write(k / ".index.json", json.dumps(idx))
         touch(pid)
         return {"name": name, "size": len(data), "readable": bool(text), "text_chars": len(text)}
@@ -467,7 +488,7 @@ def knowledge_remove(pid: str, name: str) -> None:
     with _LOCK:
         d = _exists(pid)
         idx = _index(d)
-        name = _safe_name(name)
+        name = _stored_name(idx, name)
         idx.pop(name, None)
         try:
             (d / "knowledge" / name).unlink()
@@ -479,7 +500,7 @@ def knowledge_remove(pid: str, name: str) -> None:
 
 
 def knowledge_path(pid: str, name: str) -> Path:
-    p = _kdir(pid) / _safe_name(name)
+    p = _kdir(pid) / _stored_name(_index(_exists(pid)), name)
     if not p.is_file():
         raise KeyError("That file is not in the project.")
     return p

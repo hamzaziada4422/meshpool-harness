@@ -181,7 +181,7 @@ class Mac:
             raise ToolFailed(f"Refused to open {name!r}: an app name cannot start with a dash.")
         else:
             args = ["open", "-a", name]
-        r = subprocess.run(args, capture_output=True, text=True, timeout=30)
+        r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
         if r.returncode != 0:
             raise ToolFailed(f"Could not open {name}: {(r.stderr or '').strip()}")
         return f"Opened {name}."

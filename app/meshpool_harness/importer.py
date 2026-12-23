@@ -535,9 +535,10 @@ def import_export(path: str, client=None, model: bool = True) -> dict:
                 text += "\n\nKnowledge files (in this skill's folder): " + ", ".join(d.get("filename", "doc") for d in docs)
             slug = _write_skill(f"project-{p.get('name', 'claude')}", p.get("description") or
                                 f"Instructions and knowledge from the Claude project '{p.get('name', '')}'.", text)
-            from meshpool_harness import skills as SK
+            from meshpool_harness import fsio, skills as SK
             for d in docs[:30]:
-                fn = re.sub(r"[^\w .-]", "_", d.get("filename") or "doc.txt")[:80]
+                fn = re.sub(r"[^\w .-]", "_", d.get("filename") or "doc.txt")
+                fn = fsio.cut_name(fn, 160)
                 if fn.upper() == "SKILL.MD" or fn.startswith("."):
                     fn = "knowledge-" + fn.lstrip(".")              # never the skill's own instructions
                 (SK.folder() / slug / fn).write_text(d.get("content") or "", encoding="utf-8")

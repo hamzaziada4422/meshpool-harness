@@ -405,7 +405,7 @@ def log_usage_line(tag: str, model: str, usage: dict) -> None:
     path = os.environ.get("MH_USAGE_LOG", "")       # opt-in; never a fixed machine path
     if not path or not os.path.exists(path):
         return
-    with open(path, "a") as f:
+    with open(path, "a", encoding="utf-8") as f:
         f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())},{tag},{model},{usage.get('prompt_tokens', 0)},"
                 f"{(usage.get('prompt_tokens_details') or {}).get('cached_tokens', 0)},{usage.get('completion_tokens', 0)}\n")
 

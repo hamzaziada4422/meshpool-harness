@@ -279,7 +279,7 @@ def test_a_macs_metadata_files_are_not_shown_as_documents(proj, tmp_path):
     with zipfile.ZipFile(proj / "m.zip", "w") as z:
         for n in ("Q3.docx", "__MACOSX/._Q3.docx", ".DS_Store"):
             z.writestr(n, "x")
-    assert "1 files" in docread.extract(proj / "m.zip")
+    assert "1 file," in docread.extract(proj / "m.zip")
 
 
 def test_documents_that_are_folders_and_apples_own_formats(proj, tmp_path):
@@ -294,10 +294,10 @@ def test_documents_that_are_folders_and_apples_own_formats(proj, tmp_path):
         z.writestr("Index/Document.iwa", b"\0\1")
     (proj / "server.key").write_text("-----BEGIN KEY-----\n")
     w = Workspace(str(proj), str(tmp_path / "run"))
-    with pytest.raises(ToolError, match="Pages document.*Word or PDF"):
-        w.read_file("Notes.pages")
+    said = w.read_file("Notes.pages")                            # a folder, read like the file (iwork_read.py)
+    assert "Pages document" in said and "PDF or Word" in said
     assert "Dear Sara" in w.read_file("Letter.rtfd")
-    assert "PowerPoint or PDF" in w.read_file("Plan.key") and "BEGIN KEY" in w.read_file("server.key")
+    assert "PDF or PowerPoint" in w.read_file("Plan.key") and "BEGIN KEY" in w.read_file("server.key")
     with pytest.raises(ValueError, match="keeps as a folder"):
         F.read(str(proj), "Notes.pages")
     assert not any("Notes.pages" in p for p in DL.snapshot(proj))

@@ -86,7 +86,7 @@ def load_playwright():
     if bundled.packaged():
         raise ToolFailed("Browser use is missing from this install. Reinstall meshpool.")
     r = subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-q", "playwright>=1.40"],
-                       capture_output=True, text=True, timeout=600)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
     importlib.invalidate_caches()
     try:
         from playwright.sync_api import sync_playwright
@@ -128,7 +128,7 @@ class ProfileLock:
     def acquire(self, who: str = "") -> str:
         """"" when held now, else a message for the person: who has the browser, and what to do."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        f = open(self.path, "a+")
+        f = open(self.path, "a+", encoding="utf-8")
         try:
             if os.name == "nt":
                 import msvcrt
@@ -304,7 +304,8 @@ class Browser:
             cmd.insert(4, "--with-deps")                    # a server or container: the system libraries too
         from meshpool_harness import proctree     # a stalled download is ended with the driver it started
         try:
-            r = proctree.run(cmd, capture_output=True, text=True, env=dict(os.environ), timeout=900,
+            r = proctree.run(cmd, capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", env=dict(os.environ), timeout=900,
                              stdin=subprocess.DEVNULL)
         except subprocess.TimeoutExpired:
             raise ToolFailed("Could not download the browser engine: it took longer than 15 minutes.") from None

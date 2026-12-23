@@ -22,4 +22,9 @@ def test_the_chat_keeps_its_name_when_only_a_memo_came_out(tmp_path, monkeypatch
     (root / "Edita_DCF.xlsx").write_bytes(b"x")
     assert A.retitle_from_work(sid, root, [{"path": "spend.docx"}], asked=ASK) == ""
     assert A.read_meta(sid).get("title") != "Spend"
-    assert A.retitle_from_work(sid, root, [{"path": "spend.docx"}, {"path": "Edita_DCF.xlsx"}], asked=ASK)
+    # with the workbook made its name still says less than this ask, so the ask names the chat (B4); a plain ask takes it
+    made = [{"path": "spend.docx"}, {"path": "Edita_DCF.xlsx"}]
+    assert A.retitle_from_work(sid, root, made, asked=ASK) == ""
+    (root / "Spend_By_Region.docx").write_bytes(b"x")
+    assert A.retitle_from_work(sid, root, [{"path": "Spend_By_Region.docx"}], asked="Build a DCF") == ""
+    assert A.retitle_from_work(sid, root, made, asked="Build me a financial model") == "Edita DCF"

@@ -259,7 +259,7 @@ def run(*a, **kw):
             if res is not None and os.environ.get("MH_TIMING_LOG"):   # opt-in: an embedding app gets no stray files
                 ctx = kw.get("ctx") or {}
                 path = Path(os.environ["MH_TIMING_LOG"])
-                with open(path, "a") as f:
+                with open(path, "a", encoding="utf-8") as f:
                     f.write(json.dumps({"task_id": ctx.get("task_id", ""), "turns": res.turns,
                                         "wall_s": round(time.time() - t0, 1),
                                         "model_s": round(res.usage.get("model_s", 0.0), 1),
@@ -272,7 +272,7 @@ def run(*a, **kw):
             if ws is not None and box.get("messages") is not None:
                 d = Path(ws.run_dir if hasattr(ws, "run_dir") else os.path.join(ws.root, ".run"))
                 d.mkdir(parents=True, exist_ok=True)
-                with open(d / f"transcript-{ctx.get('task_id', 'run')}.jsonl", "w") as f:
+                with open(d / f"transcript-{ctx.get('task_id', 'run')}.jsonl", "w", encoding="utf-8") as f:
                     for m in box["messages"]:   # each line whole JSON: a cut line read back as nothing (0.0.32 audit)
                         f.write(json.dumps(_short(m)) + "\n")
         except Exception as _e:

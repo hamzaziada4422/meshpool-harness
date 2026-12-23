@@ -32,14 +32,17 @@ from pathlib import Path
 
 from meshpool_harness import fsnames
 from meshpool_harness.cloudfile import NotHere as _NotHere, fetch as _fetch_cloud
+from meshpool_harness import chat_titles as CT
 from meshpool_harness import pace as PACE
 from meshpool_harness import session_store as SS
 from meshpool_harness.agent.history_repair import repair_tool_pairs
+from meshpool_harness.agent import after_build as AB
 from meshpool_harness.agent import ask as ASK
 from meshpool_harness import config as C
 from meshpool_harness.core import gateway as GW
 from meshpool_harness.core import http as _mhttp
 from meshpool_harness.core import permrules as PR
+from meshpool_harness.core import wincmd as WC
 from meshpool_harness.core import tools as T
 from meshpool_harness.core import usage
 from meshpool_harness.core.client import (_plain_notes, _replace_notes, _reply_chars, _trailing_notes,
@@ -57,7 +60,7 @@ SESSIONS = C.runs_dir() / "sessions"
 from meshpool_harness.providers import DEFAULT_MODEL  # noqa: E402  (the one place the default is named)
 
 READ_ONLY = {"bash_output", "bash_stop", "read_file", "grep", "glob", "fetch_url", "office_task", "web_search", "web_research", "todo_write", "use_skill",
-             "ask_user", "diagnostics", "find_skill", "update_plan", "mcp_find_tools",
+             "ask_user", "diagnostics", "find_skill", "update_plan", "mcp_find_tools", "make_image",
              "get_capability", "save_tool", "report_blocker"}     # these two ask the user with their own card (capability_get, tools_store)
 # MP-01/02: after a crash a call without a saved result may well have run (the file is on disk, only its result was
 # lost). Saying "Not run" made the model do it again; this says what is known.
@@ -69,7 +72,7 @@ HELD_FOR_STEER = ("Not run: the user added a message after you asked for this ac
                   "fits what they want now, ask for it again, otherwise follow the new message.")
 # Run without asking, yet they write files into the chat's folder: the turn's checkpoint books them (office_task's
 # engine saves the finished deck or workbook there), so Undo of the turn takes those files back.
-WRITES_FILES = {"office_task"}
+WRITES_FILES = {"office_task", "make_image"}
 # 0.0.35: the open document's tools (agent/office_live.py). Its reads are read-only; its writes change no file on disk
 # and never ask here (_permit): the panel asks before a delete or code, keeps every change in its list with Undo, and
 # refuses to overwrite cells unasked. They still count as changes (held for a steer, saved before they run).
@@ -174,7 +177,7 @@ OFFICE_DIRECT_RULE = ("- For an office-file job (edit or derive from an existing
                       "office_task is listed only when a request asks for a new deck, "
                       "report or financial model; use it then for that deliverable.")
 
-LEAN_WORK_TOOLS = ["office_task", "web_research", "fetch_url"]   # a lean Work chat's tools beyond Codex's three
+LEAN_WORK_TOOLS = ["office_task", "web_research", "fetch_url", "make_image"]   # a lean Work chat's tools beyond Codex's three
 # MH_OFFICE_DIRECT=1: the tools that run an office engine's own model loop (office_task, and the office server's
 # make_* / add_slides / analyze_data). Offered only once a message asks for a new styled deliverable
 # (office_intent.styled_deliverable), and then last in the list, so offering them appends and never reorders.
@@ -394,6 +397,9 @@ T.SCHEMAS.setdefault("use_skill", T._fn(
 # (Agent.capability_on), appended at the end of the tool list so the earlier tools never move. MH_GET_CAPABILITY=0
 # turns them off; =always offers them from the start.
 CAP_TOOLS = ["get_capability", "save_tool"]
+# G1: make_image, a picture made or changed in the chat (Agent._with_pictures says when it is offered).
+from meshpool_harness.agent import make_image as MI  # noqa: E402
+T.SCHEMAS.setdefault(MI.NAME, MI.SCHEMA)
 T.SCHEMAS.setdefault("get_capability", T._fn(
     "get_capability", "When the task needs a tool or skill you do not have: search for one. The search looks at what "
     "is already here, meshpool's curated MCP list, the official MCP Registry, then npm and PyPI, and returns ranked "
@@ -1144,6 +1150,11 @@ def _plain_command_title(script: str, root=None) -> str:
     """The card's title (_command_title), with what is lost always named first: a chain that deletes files, or throws
     away work with git, and then reaches the network asked only about the network. `sh -c "..."` is read as its steps."""
     title, s = _command_title(script, root), str(script or "")
+    if not title.startswith("Delete"):                # `cmd /c del notes.md` is "Delete notes.md?", as rm is
+        for form in WC.forms(s):
+            said = _plain_command_title(form, root)
+            if said.startswith("Delete") or said.startswith(_MILDER) and not title.startswith(_MILDER):
+                return said
     if not title.startswith(_MILDER):
         return title
     s = _SHELL_C.sub(lambda m: "; " + m.group(2) + " ;", s)
@@ -1533,6 +1544,9 @@ def _summary_of(name: str, args: dict) -> str:
         return args.get("query", "")
     if name == "web_research":
         return str(args.get("question", ""))[:160]
+    if name == MI.NAME:
+        what = " ".join(str(args.get("prompt") or "").split())[:160]
+        return f"{os.path.basename(str(args['image']))}: {what}" if args.get("image") else what
     if name == "use_skill":
         return args.get("name", "")
     if name == "ask_user":
@@ -2861,7 +2875,7 @@ def _command_parts(cmd: str, _depth: int = 0) -> list[str]:
                 if s and s not in out:
                     out.append(s)
     if _depth < 4:
-        for inner in _inner_scripts(text):
+        for inner in _inner_scripts(text) + (list(WC.forms(text)) if _depth == 0 else []):
             for s in _command_parts(inner, _depth + 1):
                 if s not in out:
                     out.append(s)
@@ -3644,6 +3658,7 @@ def _destructive(args: dict, root=None, made=None) -> bool:
     if isinstance(cmd, (list, tuple)):
         cmd = T.shell_script(cmd)
     parts = [str(cmd)] + [str(c) for c in args.get("commands") or []]
+    parts = [f for c in parts for f in (c, *WC.forms(c))]   # del, rd /s, Remove-Item, rm.exe ... as the rm they are
     hit = [c for c in parts if c and _DESTRUCTIVE.search(c)]
     if not hit:
         return False
@@ -3655,7 +3670,7 @@ def _destructive(args: dict, root=None, made=None) -> bool:
 
 
 _CHAT_TOOLS = frozenset({"read_file", "grep", "glob", "edit", "write_file", "bash", "web_search", "web_research",
-                         "fetch_url", "office_task"})
+                         "fetch_url", "office_task", "make_image"})
 
 
 def _elide_old_calls(msgs: list, keep: int = 3, limit: int = 500) -> list:
@@ -4142,6 +4157,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
     office_on = False      # a message in this chat asked for an office file: Codex style shows the office tools too
     browser_on = False     # a message in this chat is about a web page or app UI: Codex style shows the browser tools
     web_on = False         # a message in this chat looks something up online: a Codex-style Code chat gets web_research
+    picture_on = False     # a message in this chat asked for a picture or brought one: make_image joins (G1)
     capability_on = False  # a message or a goal check needs a missing capability: get_capability and save_tool join
     cap_pending = ""       # a get_capability card the user has not answered (the goal loop pauses on it)
     office_engines = False  # MH_OFFICE_DIRECT=1: a message asked for a new deck, report or model (engine tools shown)
@@ -4402,17 +4418,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         """The title of an Office panel chat: "Excel: " and the user's own words, after the panel's context block
         ("[I am in Excel, using the meshpool panel. ...]") and the selection. The chat list showed that block
         ("[I am in Excel, using the me..."). "" when the message is not from the panel."""
-        m = re.match(r"\s*\[I am in ([A-Za-z]+), using the meshpool panel\.[^\]]*\]\s*", str(text or ""))
-        if not m:
-            return ""
-        rest = re.sub(r"[^\n]*:\n<selection>.*?</selection>\s*", "", text[m.end():], count=1, flags=re.S)
-        rest = re.sub(r"<doc_context>.*?</doc_context>\s*", "", rest, count=1, flags=re.S)   # the document's outline
-        paras = [x.strip() for x in re.split(r"\n\s*\n", rest) if x.strip()]
-        if len(paras) > 1 and "\n" not in paras[0] and re.match(
-                r"(?:The active cell is|Nothing is selected|Selected |Selection )", paras[0]):
-            paras = paras[1:]                               # the context line when there was no selection text
-        ask = paras[0].splitlines()[0].strip() if paras else ""
-        return f"{m.group(1)}: {ask}" if ask else m.group(1)
+        app, ask = CT.panel_ask(text)
+        ask = ask.splitlines()[0].strip() if app and ask else ""
+        return f"{app}: {ask}" if ask else app
 
     def _office_panel_chat(self, own: str = "") -> bool:
         """A chat the Office add-in panel started (its first message says so). It answers about the selection in
@@ -4828,10 +4836,21 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             drop = self._dropped()
             names = names + [n for n in CAP_TOOLS if n not in names and n not in drop]
         names = self._with_goal_ask(names)
+        names = self._with_pictures(names)
         if self._net_off():                              # the web tools are not offered at all, on any route
             from meshpool_harness import offline as OFF
             names = [n for n in names if not OFF.web_tool(n)]
         return names
+
+    def _with_pictures(self, names: list) -> list:
+        """make_image: always there in Work and in Chat, where the model knows better than a word list that "make it
+        blue" is about the logo; in a Code chat, and beside Codex's own request for an office file, once a message is
+        about a picture. Not for a sub-agent or a checker: the pictures of one message are counted and priced together."""
+        if self.plan or getattr(self, "_is_grader", False) or getattr(self, "_delegate_depth", 0) > 0 or \
+                MI.NAME in self._dropped():
+            return [n for n in names if n != MI.NAME]
+        on = self.picture_on or getattr(self, "chat_mode", False) or self.profile == "work" and not self.office_c171
+        return names + [MI.NAME] if on and MI.NAME not in names else names
 
     def _with_goal_ask(self, names: list) -> list:
         """0.0.22: a goal turn someone can answer always carries ask_user, at the end of the list. The light chat set and
@@ -5171,6 +5190,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
 
     def steer(self, text: str, images: list | None = None):
         """Add to the request while the agent works. It reads this before its next step."""
+        self.picture_on = self.picture_on or bool(images) or MI.wanted(text.split("\u200b")[0])
         with self._inbox_lock:
             self._inbox.append((text, images or []))
         self.emit({"type": "user", "text": text.split("\n\n\u200b")[0],
@@ -5205,6 +5225,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         with self._inbox_lock:
             items, self._inbox = self._inbox, []
         if items:
+            self._added_n = getattr(self, "_added_n", 0) + len(items)     # more was asked for (agent/after_build.py)
             self.emit({"type": "steer_read", "n": len(items)})
         for text, images in items:
             if self.pace_deadline and PACE.classify(text, bool(images)) != "quick":
@@ -5374,6 +5395,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 self.web_on = True                          # news, a site, "look it up": web_research and fetch_url join
             if re.search(_CAP_ASK, own, re.I):              # "add a tool for X", "connect Y": the capability tools join
                 self.capability_on = True
+            if not self.picture_on and not getattr(self, "_is_grader", False):
+                self.picture_on = bool(images) or "attached an image" in text or MI.wanted(own) or \
+                    MI.in_chat(self.messages)
         except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         self.deck_followup = self.deck_followup_for(asked)   # a built deck's follow-up: revise_slides (phase 2)
@@ -5395,11 +5419,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             # the first line (with the next one when it is only "Hi!"), never cut inside a word: a path cut at 80
             # characters made the title name a different folder
             shown = str(text).split("\n\n\u200b")[0].replace("\u200b", "")   # never the hidden notes (date, [meshpool])
-            ln = [x.strip() for x in shown.strip().splitlines() if x.strip()]
+            # a link counts as its site's name: a long one filled the 80 characters and the request after it was lost
+            ln = CT.ask_lines(shown)
             hi = len(ln) > 1 and re.fullmatch(r"(?i)(?:hi|hello|hey|hiya|good (?:morning|afternoon|evening))\b"
                                               r"[\w ]{0,20}[!.,]*", ln[0])
             first = " ".join(ln[:2]) if hi else (ln[0] if ln else "")
-            first = self._panel_title(text) or first
+            first = CT.short_links(self._panel_title(text)) or first
             first = (first[:80] + re.match(r"\S*", first[80:]).group(0))[:240]
             self.title = os.environ.pop("MH_SESSION_NAME", "").strip()[:80] or first or "Session"
         body = text
@@ -6457,12 +6482,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     if mutating:                     # MP-01: the receipt is saved at once, so a resumed chat knows the
                         self._saved_at = time.time() # write happened and does not do it again
                         self.save()
+                    from meshpool_harness.agent.claims import note_result
                     for c, out in zip(batch, outs):
                         self._cap_signal(str(out), "tool", (c.get("function") or {}).get("name") or "")   # "command not found"
                         if _engine_tool((c.get("function") or {}).get("name") or ""):   # the file an office job made
                             made = _job_file(str(out), self.root)
                             if made:
                                 g["made"] = made
+                        note_result(self, c, out)    # a conversion of the person's own file is no draft
                         if (c.get("function") or {}).get("name") in ("apply_patch", "edit", "write_file", "edit_file") \
                                 and str(out).lstrip().startswith(("ERROR", "Error", "error:")):
                             edit_failed = True
@@ -6805,6 +6832,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                   allow=lambda st, lines, by: self._review_allows(g, st, lines, by))
             msg = gate.step()
             if msg:
+                g.pop("office_done", None)             # a finished file is open again: this asks for its repair
                 self.emit({"type": "review_round", "office_gate": gate.rounds})
                 self.messages.append({"role": "user", "content": msg})
                 return True, final
@@ -7245,17 +7273,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return ("Skipped: this is the same command you just ran. It already moved git history, and running it "
                     "again would move it a second time. Check `git log` and `git status`, then run something "
                     "different if you still need to.")
-        done_n = g.get("office_done")
-        if done_n is not None and os.environ.get("MH_DELIVER_AFTER", "2") != "0":
-            # 0.0.33 (the water cycle chat): the deck was built and saved at 14:39, then the agent checked it, asked
-            # for a revision that was refused, read it three times and ran a command that waited on a question, and
-            # never told the user the file was there (the user stopped it after 17 minutes). After the finished job,
-            # MH_DELIVER_AFTER (2) more calls run; the next one is refused and the model is told to answer now.
-            if done_n >= int(os.environ.get("MH_DELIVER_AFTER", "2") or 2):
-                return ("[meshpool] Not run: the file is built, checked and saved. Stop here and answer the user now: "
-                        "where the file is, what it contains, and what the checks flagged. Do not read, check or "
-                        "revise it again unless the user asks.")
-            g["office_done"] = done_n + 1
+        why = AB.refusal(g, short, c, self.root, (g.get("finals", 0), getattr(self, "_added_n", 0)))
+        if why:                                    # one look too many at a file that is finished (agent/after_build.py)
+            g["rseq"] = g.get("rseq", 0) + 1
+            return why
         out = self._guarded_tool_inner(c, g, cut)
         out = self._check_ran(short, c, g, out)        # the checker's result kept as it is, and the budget left
         if short in ("make_deck", "make_spreadsheet", "make_document", "analyze_data", "office_task", "office_job_status",
@@ -7267,17 +7288,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 g.pop("office_job", None)
             elif m:
                 g["office_job"] = m.group(1) or m.group(2)
-                if short == "revise_slides" and going:
-                    g.pop("office_done", None)     # 0.0.52: the one repair of a flagged deck is waited for. Its status call
-                                                   # was refused as "one call too many": the repair ran on unseen, and the
-                                                   # reply named the faults it was fixing
-            if not going and short != "revise_slides" and \
-                    re.search(r"(?m)^Files:|\bFiles: -|\bthe file is built\b|\bSaved as:", text) and \
-                    not re.search(r"EMPTY SHELL, NOT A MODEL|DRAFT, NOT FINISHED", text):
-                g["office_done"] = 0               # the file is done: a few more calls, then the answer
-            elif re.search(r"EMPTY SHELL, NOT A MODEL|DRAFT, NOT FINISHED", text):
-                g.pop("office_done", None)         # an unfinished file is not delivered: the rebuild must be allowed
-                                                   # (the owner's Edita DCF, 14 Dec: every repair was refused)
+            AB.note(g, short, c, text, self.root, bool(going))
         if hist and not str(out).lstrip().startswith(("ERROR", "Denied", "Not allowed", "Blocked")):
             g["hist_last"] = (hist, getattr(self.ws, "edits", 0))
         # consecutive refused calls (a model re-sending a call the guards just refused); any call that runs resets it
@@ -7358,8 +7369,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             pass
         return self._repeat_guard(c, g, cut)
 
-    _POLL = re.compile(r"\b(gh\s+(run|pr|workflow)|curl|wget|kubectl\s+get|docker\s+(ps|logs)|systemctl\s+status|squeue|"
-                       r"tail\s+-f|sleep|ping|watch)\b")
+    _POLL = re.compile(r"\b(gh\s+(run|pr|workflow)|curl|wget|kubectl\s+\w+|docker\s+(ps|logs|inspect|compose\s+ps)|systemctl\s+"
+                       r"status|squeue|tail\s+-f|sleep|ping|watch|aws|gcloud|az|ssh|nslookup|dig|pgrep|ps|lsof|netstat|ss|"
+                       r"launchctl|vercel|netlify|flyctl)(?![\w./\-])")
     _SCRATCH = re.compile(r"(^|/)(_[^/]*|(check|probe|scratch|tmp|debug|repro|try)[\w.-]*)\.(py|js|ts|sh|txt|json)$", re.I)
 
     # OpenHands' stuck detector (openhands-sdk 1.21, conversation/stuck_detector.py, MIT), its three call patterns for
@@ -7512,7 +7524,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             try:                                         # against HEAD (counts uncommitted work too)
                 r = subprocess.run(T.safe_git("diff", "--numstat", "--no-ext-diff", "--no-textconv", "HEAD", "--",
                                               *missing), cwd=self.root,
-                                   capture_output=True, text=True, timeout=10)
+                                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
                 for line in r.stdout.splitlines():
                     a, d, name = line.split("\t", 2)
                     stats.setdefault(name.replace("/", os.sep), f"+{a} -{d}")
@@ -9500,7 +9512,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             held = CG.refuse(name, args, self.profile, self.root, read_only=name in READ_ONLY)
             if held:
                 return held
-            held = CG.dcf_by_hand(name, args, getattr(self, "_asked_text", ""))   # a DCF goes through dcf_kit.py
+            held = CG.dcf_by_hand(name, args, getattr(self, "_asked_text", ""), self.root)   # a DCF goes through dcf_kit.py
             if held:
                 return held
             why = CG.flag(name, args, self.messages, getattr(self, "_asked_text", ""))
@@ -10476,6 +10488,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                              else args.get("command")) + list(args.get("commands") or [])
                             + [args.get("cmd") or ""])
             low = text.casefold().replace("\\", "/")
+            low += "".join("\n" + f.casefold() for f in WC.forms(text))       # inside an encoded or quoted command
+            low = re.sub(r"(?:^|(?<=[/\s'\"]))(?:meshpo|hooks|permis|mcp\w*|truste)~\d", ".meshpool", low)   # MESHPO~1
             # 0.0.33: the chat's own read cache (.meshpool/reads/<file>.md, written by read_document) holds no
             # rules; a `sed` reading it asked "Change .meshpool? It decides what runs without asking." with no
             # change to show, and the chat waited 9 minutes on it. Only that folder is left out, and not when the
@@ -10761,6 +10775,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             steer = self._engine_only(name, args) or (self._office_read_steer(name, args) if isinstance(args, dict)
                                                       else "")
             allowed, note = (False, "") if steer else self._permit(name, args)
+            if allowed and not steer and name == MI.NAME:   # what is wrong is said first; then the price, if it is asked
+                picture = MI.prepare(self, args)
+                allowed, note = MI.agree(self, picture, cid)
             if allowed and not steer and not bad:      # a push, PR, release or deploy: reviewed first (cicd.py)
                 steer, ci_note = self._ci_gate(name, args)
             if cp_ctx and allowed and not steer:
@@ -10868,6 +10885,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     raise ToolError(str(e))
             elif name == "office_task":
                 out, ok = self._office(args)
+            elif name == MI.NAME:
+                out = MI.run(self, picture)
             elif name == "web_search":
                 out = self._wait(self._search, args["query"], args.get("max_results", 8), args.get("recency", ""),
                                  args.get("site", ""))
@@ -11317,7 +11336,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             for p in SESSIONS.glob("*/session.json"):
                 if p.parent.name.startswith("sub-"):     # a sub-agent's, never the user's chat
                     continue
-                d = SS.read_head(p.parent) or SS.read(p.parent)      # the small head first: not every chat is read in full
+                try:
+                    d = SS.read_head(p.parent) or SS.read(p.parent)  # the small head first: not every chat is read in full
+                except OSError:                          # one that cannot be read now does not stop the others
+                    if p.parent.name == session_id:
+                        raise
+                    continue
                 if not d:
                     continue
                 if session_id and d.get("id") != session_id:

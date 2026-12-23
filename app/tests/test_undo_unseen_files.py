@@ -372,3 +372,60 @@ def test_moves_are_followed_after_a_crash_in_the_middle_of_a_turn(case, mode):
     case.c.end_turn()
     case.undo(1)
     assert tree(case.r) == before
+
+
+# ---------------------------------------------------------------- a moved file another program holds (Windows)
+def locked(monkeypatch, name):
+    real, on = os.rename, [True]
+
+    def rename(a, b, **k):
+        if on[0] and os.path.basename(a) == name:
+            raise PermissionError(13, "Permission denied", str(a))
+        return real(a, b, **k)
+    monkeypatch.setattr(os, "rename", rename)
+    return on
+
+
+@both
+def test_a_moved_file_that_is_held_goes_back_with_the_second_undo(case, mode, monkeypatch):
+    two(case)
+    case.seen("notes.md", "old")
+    before = tree(case.r)
+    case.turn(case.mv("plan.txt", "seen.txt", False), case.write("notes.md"))
+    on = locked(monkeypatch, "seen.txt")
+    with pytest.raises(ValueError, match="Not undone: seen.txt"):
+        case.c.revert_to_before(1)
+    assert (case.r / "seen.txt").read_text() == "THE PLAN" and (case.r / "notes.md").read_text() == "old"
+    on[0] = False
+    res = case.undo()
+    assert tree(case.r) == before and not res["kept"]
+
+
+@both
+def test_a_moved_file_that_stays_held_is_followed_by_the_undo_of_an_older_turn(case, mode, monkeypatch):
+    two(case)
+    before = tree(case.r)
+    case.turn(case.write("a.txt"))
+    case.turn(case.mv("plan.txt", "seen.txt", False))
+    on = locked(monkeypatch, "seen.txt")
+    with pytest.raises(ValueError):
+        case.c.revert_to_before(2)
+    res = case.c.revert_to_before(2)
+    assert res["kept"] == ["seen.txt"] and len(case.c.turns()) == 1
+    on[0] = False
+    case.undo(1)
+    assert tree(case.r) == before
+
+
+@both
+def test_an_undo_cut_short_puts_one_earlier_version_beside_a_file(case, mode, monkeypatch):
+    case.shut("c/f.txt", "CLOSED", True)
+    case.cloud("q.txt", "Q")
+    case.seen("seen.txt", "older")
+    case.turn(case.mv("q.txt", "r.txt", False), case.mv("c/f.txt", "seen.txt"))
+    on = locked(monkeypatch, "r.txt")
+    with pytest.raises(ValueError):
+        case.c.revert_to_before(1)
+    on[0] = False
+    case.undo()
+    assert tree(case.r) == {"q.txt": "Q", "seen.txt": "CLOSED", "seen (earlier version).txt": "older"}

@@ -114,7 +114,8 @@ def _git(root, *args, timeout: float = 10) -> tuple[int, str]:
     try:
         # never the repository's own programs (hooks, fsmonitor, a pager), and no optional index lock for a look
         safe = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", f"core.hooksPath={os.devnull}", "--no-pager"]
-        r = subprocess.run([exe, *safe, "-C", str(root), *args], capture_output=True, text=True, timeout=timeout,
+        r = subprocess.run([exe, *safe, "-C", str(root), *args], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=timeout,
                            stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return r.returncode, (r.stdout or "").strip()
     except (OSError, subprocess.SubprocessError, ValueError):
@@ -262,6 +263,18 @@ def _hashed(v) -> str | None:
 def _mode(v) -> int | None:
     m = v.partition(":")[2] if _stored(v) else v[len(HASHED):].partition(":")[2] if _hashed(v) else ""
     return int(m, 8) if m else None
+
+
+def _half_undone(restored: list, deleted: list, failed: list) -> str:
+    """What to tell someone whose Undo the system stopped part of the way: what went back, what did not, what to do."""
+    def names(paths):
+        return ", ".join(paths[:5]) + (f" and {len(paths) - 5} more" if len(paths) > 5 else "")
+    said = [f"Put back: {names(restored)}."] if restored else []
+    said += [f"Removed: {names(deleted)}."] if deleted else []
+    one = len(failed) == 1
+    return " ".join(["Undo is not finished." if said else "Undo changed nothing."] + said + [
+        f"Not undone: {names(failed)}. Another program may have {'it' if one else 'them'} open, or {'it' if one else 'they'} "
+        f"may not be changed. Close {'it' if one else 'them'} there, then undo again to finish."])
 
 
 def _same(x, y) -> bool:
@@ -649,7 +662,7 @@ class Checkpoints:
 
     def _read_seq_file(self) -> int:
         try:
-            return int(self.seq_path.read_text().strip() or 0)
+            return int(self.seq_path.read_text(encoding="utf-8").strip() or 0)
         except (OSError, ValueError):
             return 0
 
@@ -1144,6 +1157,7 @@ class Checkpoints:
                 prev["done"], prev["incomplete"] = True, True
             n = idx["seq"] + 1
             idx["seq"] = n
+            idx.pop("refused", None)                   # a new message: the next Undo says again what it cannot do
             t = {"n": n, "title": (title or "")[:120], "time": time.time(), "message_index": message_index,
                  "event_index": event_index, "pre": {}, "post": {}, "changed": [], "done": False, "mode": self.mode}
             head = _git_head(self.root)
@@ -1568,6 +1582,19 @@ class Checkpoints:
                     target.setdefault(p, pre.get(p))
                     if ch.get("ambiguous"):
                         amb.add(p)
+            # what the last Undo could not finish: files it already put back (meshpool's own writes, for older turns too)
+            back, tried = idx.get("back") or {}, idx.get("refused") or []
+            for x in sorted((x for x in idx.get("unfinished") or [] if x["n"] >= turn), key=lambda x: x["n"]):
+                newer = {c["path"] for y in later if y["n"] > x["n"] for c in y.get("changed") or []}
+                for p in x["post"]:
+                    after = next((y for y in later if y["n"] > x["n"] and any(c["path"] == p for c in y.get("changed") or [])),
+                                 None)
+                    if after is not None and not _same(self._pre_post(after)[0].get(p), x["post"][p]):
+                        continue                                # edited by the person since: that text is what goes back
+                    if p not in newer:
+                        agent_left[p] = x["post"][p]
+                    if p not in {c["path"] for y in later if y["n"] < x["n"] for c in y.get("changed") or []}:
+                        target[p] = x["pre"].get(p)
             restored, deleted, kept, notes = [], [], [], []
 
             def keep(path: str, why: str = ""):
@@ -1586,8 +1613,10 @@ class Checkpoints:
                         now[path] = None
             # 1. decide every action first, touching nothing
             unlinks, writes, beside, moves, maybe = [], [], [], {}, {}
-            if any(x.get("ids") or x.get("maybe") for x in later):
-                moves, maybe = self._moves_to_take_back(later, agent_left, target, now, amb, unlinks, beside, keep)
+            follow = [x for x in later if self._done(x)] + [x for x in idx.get("unfinished") or [] if x["n"] >= turn]
+            was = dict(agent_left)
+            if any(x.get("ids") or x.get("maybe") for x in follow):
+                moves, maybe = self._moves_to_take_back(follow, agent_left, target, now, amb, unlinks, beside, keep)
             for path, left in sorted(agent_left.items()):
                 cur, tgt = now[path], target.get(path)
                 if path in maybe and path not in amb and _same(cur, left):
@@ -1605,7 +1634,9 @@ class Checkpoints:
                     keep(path, AMBIGUOUS_NOTE)
                 elif cur is not None and not _hashed(cur):      # can't tell what it holds now
                     keep(path, _why_untracked(cur))
-                elif not _same(cur, left):                      # changed after the agent: not ours to undo
+                elif _same(cur, tgt):                           # back already: an Undo that a locked file cut short
+                    continue
+                elif not _same(cur, left) and not (path in back and _same(cur, back[path])):   # changed after the agent: not ours to undo
                     keep(path, CHANGED_AFTER)
                 elif tgt is not None and not _stored(tgt):      # its earlier state was never stored
                     keep(path, _why_unsaved(tgt))
@@ -1628,6 +1659,17 @@ class Checkpoints:
                 return {"restore": sorted({*writes, *moves.values()}),
                         "delete": sorted({*unlinks, *moves} - {*writes, *moves.values()}), "kept": list(kept), "notes": list(notes),
                         "outside": list(outside)}
+            # Windows: a file open in Word or Excel can be neither replaced nor deleted. Said before anything is touched:
+            # Undo used to put the others back, drop the turn from its list and leave this one for good, with no second try
+            from meshpool_harness import winlock
+            held = [p for p in sorted({*writes, *unlinks, *moves}) if winlock.held(self.root / p)]
+            if any(p not in tried for p in held):               # the second time it goes on without them
+                idx["refused"] = sorted({*tried, *held})
+                self._dirty = True
+                self._flush()
+                names = ", ".join(Path(p).name for p in held[:3]) + (" and more" if len(held) > 3 else "")
+                raise ValueError(f"{names} {'is' if len(held) == 1 else 'are'} open in another program (for example Word "
+                                 "or Excel). Close it there, then undo again. Nothing was changed.")
             # 2. apply: removals first (so a case-only rename or a file<->folder swap can be put back), then the person's
             # own files back under their names, then writes
             stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -1636,7 +1678,7 @@ class Checkpoints:
                 if not bdir.exists():
                     break
                 bdir = self.store / "undone" / f"{stamp}-{i}"
-            copied = []
+            copied, failed = [], []                             # failed: the system refused them, half way through
 
             def backup(path: str) -> bool:
                 p = self.root / path
@@ -1651,6 +1693,10 @@ class Checkpoints:
                 except OSError:
                     return False
 
+            for path in held:
+                keep(path, "it is still open in another program, so it was not undone")
+                failed.append(path)
+            unlinks, writes = [p for p in unlinks if p not in held], [p for p in writes if p not in held]
             for path in sorted(unlinks, reverse=True):
                 p = self.root / path
                 try:
@@ -1664,10 +1710,12 @@ class Checkpoints:
                     deleted.append(path)
                 except OSError as e:
                     keep(path, f"couldn't delete it ({e.strerror or e})")
+                    failed.append(path)
             deleted = [p for p in deleted if p not in moves.values()]
             for path, old, why in self._take_back(moves, made):
                 if why:
                     keep(path, f"it is your own {old}, and it couldn't be moved back ({why})")
+                    failed.append(path)
                     writes = [p for p in writes if p not in (path, old)]
                     continue
                 restored.append(old)
@@ -1675,12 +1723,14 @@ class Checkpoints:
                     deleted.append(path)
             for path, held in beside:
                 p = self.root / path
+                there = False                     # put there by the first try of an Undo that a locked file cut short
                 for i in itertools.count(1):
                     q = p.with_name(f"{p.stem} (earlier version{f' {i}' if i > 1 else ''}){p.suffix}")
-                    if not os.path.lexists(q):
+                    there = _plain_sha(self.root, q.relative_to(self.root).as_posix()) == _sha(held)
+                    if there or not os.path.lexists(q):
                         break
                 try:
-                    if self._inside(p.parent):
+                    if self._inside(p.parent) and not there:
                         p.parent.mkdir(parents=True, exist_ok=True)
                         fsio.atomic_write_bytes(q, self._get(_sha(held)), fsync=False, mode=_mode(held))
                         note_foreign_write(self.root, q, str(self.store), shared=self.shared)
@@ -1692,6 +1742,8 @@ class Checkpoints:
                 clash = blocked.get(path.lower())
                 if clash and clash != path:       # the other-case name could not be removed and is this same file here
                     keep(path, f"{clash} still has its name on this disk (names ignore case here), so it was left as is")
+                    if clash in failed:
+                        failed.append(path)
                     continue
                 try:
                     if not self._inside(p.parent):
@@ -1723,6 +1775,7 @@ class Checkpoints:
                         restored.append(path)
                 except OSError as e:
                     keep(path, f"couldn't put it back ({getattr(e, 'strerror', None) or e})")
+                    failed.append(path)
             # 2b. copies of files the user attached in those turns (OM-03), while they hold what was attached
             for a in [a for x in later for a in (x.get("attached") or []) if isinstance(a, dict)]:
                 path = str(a.get("path") or "")
@@ -1740,6 +1793,7 @@ class Checkpoints:
                     deleted.append(path)
                 except OSError as e:
                     keep(path, f"couldn't delete it ({e.strerror or e})")
+                    failed.append(path)
             # 3. the folders those turns made, deepest first, once empty; one with anything in it stays
             removed_dirs = []
             for d in sorted(made, reverse=True):
@@ -1763,6 +1817,33 @@ class Checkpoints:
                 cache.pop(path, None)
                 note_foreign_write(self.root, path, str(self.store), shared=self.shared)
             self._cache_dirty = True
+            if any(p not in tried for p in failed):             # the turn stays in the list, so Undo can finish it
+                idx["back"] = {**back, **{p: target.get(p) for p in restored}, **{p: None for p in deleted}}
+                idx["refused"] = sorted({*tried, *failed})
+                self._dirty = True
+                self._flush()
+                self._save_cache(True)
+                self._trim_backups()
+                raise ValueError(_half_undone(restored, deleted, failed))
+            # refused again: one file must not hold up the rest or the older turns. It is listed as not undone, an older
+            # turn's Undo tries it once more, and its earlier version is put with the copies Undo keeps
+            idx.pop("back", None)
+            idx["unfinished"] = [x for x in idx.get("unfinished") or [] if x["n"] < turn]
+            if failed:
+                failed = [p for p in dict.fromkeys(failed) if p in agent_left]
+                idx["unfinished"].append({"n": turn, "pre": {p: target.get(p) for p in failed},
+                                          "post": {p: was.get(p) for p in failed},
+                                          "ids": {o: m for x in reversed(follow) for o, m in (x.get("ids") or {}).items()
+                                                  if o in [moves.get(p) for p in failed]}})
+                for p in failed:
+                    with contextlib.suppress(MissingObject, OSError):
+                        if _stored(target.get(p)):
+                            f = bdir / "not put back" / p
+                            f.parent.mkdir(parents=True, exist_ok=True)
+                            f.write_bytes(self._get(_sha(target[p])))
+                            copied.append(p)
+            else:
+                idx.pop("refused", None)
             commits = _undo_commits(self.root, [x for x in later if self._done(x)], kept)
             idx["turns"] = [x for x in turns if x["n"] < turn]
             for m in [m for x in idx["turns"] for m in (x.get("ids") or {}).values() if m["at"] in restored]:
@@ -1823,7 +1904,7 @@ class Checkpoints:
         `agent_left` and `target` are changed here to what they are once every moved file is in its place again: where
         one sits now there is nothing, and what was there before the turns is what the name gets back."""
         ids, maybe = [], {}
-        for x in sorted((x for x in later if self._done(x)), key=lambda x: x["n"]):
+        for x in sorted(later, key=lambda x: x["n"]):
             for p, m in (x.get("ids") or {}).items():
                 known = next((k for k in ids if _is(k["id"], m["id"])), None)
                 if known is None:
@@ -1994,13 +2075,13 @@ class Checkpoints:
             else:
                 return None, []
             if isinstance(raw, dict):
-                raw = raw.get("turns")
+                raw = (raw.get("turns") or []) + (raw.get("unfinished") or [])
             add_turns([t for t in raw or [] if isinstance(t, dict)])
             with contextlib.suppress(Exception):
                 o = fsio.read_json(d / "open.json", None)
                 for v in ((o or {}).get("files") or {}).values():
                     add(v)
-        add_turns(self._load()["turns"])
+        add_turns(self._load()["turns"] + (self._load().get("unfinished") or []))
         for v in (self._begin or {}).values():
             add(v)
         try:

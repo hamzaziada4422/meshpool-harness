@@ -421,13 +421,18 @@ def read(root_s: str, rel: str) -> dict:
     except PermissionError:
         raise ValueError(W._perm_hint(p))
     base["sha"] = _sha(data)
-    if b"\0" in data[:8000]:
-        return base | {"kind": "binary", "note": "This is not a text file."}
+    from meshpool_harness import docread
+    if not data and docread.opens_as_text(p):
+        return base | {"kind": "binary", "note": str(docread.MORE.nothing(p))}
+    if docread.MORE.is_binary(data[:8000], p.name):
+        return base | {"kind": "binary", "note": str(docread.MORE.cannot(p))}
     eol = "crlf" if b"\r\n" in data[:65536] else "lf"
     try:
         text = data.decode("utf-8")
+        if "\0" in text[:8000]:                    # UTF-16 without its mark is valid UTF-8
+            raise UnicodeDecodeError("utf-8", data[:1], 0, 1, "UTF-16")
     except UnicodeDecodeError:
-        return base | {"kind": "text", "eol": eol, "readonly": True, "text": data.decode("utf-8", "replace").replace("\r\n", "\n"),
+        return base | {"kind": "text", "eol": eol, "readonly": True, "text": docread.decode_text(data).replace("\0", "").replace("\r\n", "\n"),
                        "note": "This file is not UTF-8, so it is read only here."}
     return base | {"kind": "text", "eol": eol, "readonly": False, "text": text.replace("\r\n", "\n")}
 

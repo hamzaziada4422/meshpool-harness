@@ -46,7 +46,7 @@ def _held(n, pool: list) -> bool:
 def read_text(path: Path, cap: int = 60000) -> str:
     try:
         if path.suffix.lower() in (".md", ".txt", ".csv"):
-            return path.read_text(errors="replace")[:cap]
+            return path.read_text(errors="replace", encoding="utf-8")[:cap]
         from meshpool_harness import docread
         return docread.extract(path, max_chars=cap)
     except Exception:  # noqa: BLE001 - an unreadable file is simply not a source

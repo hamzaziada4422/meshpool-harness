@@ -724,11 +724,12 @@ class Calc:
         raise Unsupported(name)
 
 
-def compute(path, need: dict) -> dict:
-    """{(sheet, cell): value} for the cells of `need` ({(sheet, cell): formula}) this calculator can work out. Runs on a
+def compute(path, need: dict, whole: bool = False) -> dict:
+    """{(sheet, cell): value} for the cells of `need` ({(sheet, cell): formula}) this calculator can work out. whole:
+    need holds every formula without a stored value, so the workbook is opened once, for its values. Runs on a
     thread with a deep stack: a solver laid out over forty rows (a reverse DCF's bisection) nests that many cells, each
     a few dozen Python frames, past the default recursion limit."""
-    return deep(lambda: _compute(path, need))
+    return deep(lambda: _compute(path, need, whole))
 
 
 def deep(fn):
@@ -760,13 +761,15 @@ def deep(fn):
     return box["out"]
 
 
-def _compute(path, need: dict) -> dict:
+def _compute(path, need: dict, whole: bool = False) -> dict:
     import openpyxl
-    wf = openpyxl.load_workbook(path)
     wv = openpyxl.load_workbook(path, data_only=True)
+    wf = wv if whole else openpyxl.load_workbook(path)
     out = {}
     try:
         calc = Calc(wf, wv)
+        if whole:
+            calc.over.update(need)
         for (sheet, addr), f in need.items():
             try:
                 v = calc.cell(sheet, addr)

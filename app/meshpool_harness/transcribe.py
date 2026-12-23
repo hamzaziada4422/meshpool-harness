@@ -93,7 +93,8 @@ def duration(path: Path, exe: str | None = None) -> float:
     if not exe:
         return 0.0
     try:
-        r = subprocess.run([exe, "-hide_banner", "-i", str(path)], capture_output=True, text=True, timeout=60,
+        r = subprocess.run([exe, "-hide_banner", "-i", str(path)], capture_output=True, text=True,
+                           encoding="utf-8", timeout=60,
                            errors="replace")
     except (OSError, subprocess.SubprocessError):
         return 0.0
@@ -104,7 +105,8 @@ def duration(path: Path, exe: str | None = None) -> float:
 def has_audio(path: Path, exe: str | None = None) -> bool:
     exe = exe or ffmpeg()
     try:
-        r = subprocess.run([exe, "-hide_banner", "-i", str(path)], capture_output=True, text=True, timeout=60,
+        r = subprocess.run([exe, "-hide_banner", "-i", str(path)], capture_output=True, text=True,
+                           encoding="utf-8", timeout=60,
                            errors="replace")
     except (OSError, subprocess.SubprocessError, TypeError):
         return True
@@ -119,7 +121,8 @@ def pieces(path: Path, out: Path, seconds: float, exe: str | None = None) -> lis
     if seconds > MAX_SECONDS:
         cmd += ["-t", str(MAX_SECONDS)]
     cmd += ["-f", "segment", "-segment_time", str(PIECE_SECONDS), "-reset_timestamps", "1", str(out / "p%04d.mp3")]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=max(600, int(seconds // 4)), errors="replace")
+    r = subprocess.run(cmd, capture_output=True, text=True,
+                       encoding="utf-8", timeout=max(600, int(seconds // 4)), errors="replace")
     got = sorted(out.glob("p*.mp3"))
     if r.returncode != 0 and not got:
         raise RuntimeError("ffmpeg could not read the sound in this file: " + (r.stderr or "").strip()[-300:])
@@ -138,11 +141,12 @@ def _headers(base: str, key: str) -> dict:
     return {k: v for k, v in h.items() if k.lower() != "content-type"}
 
 
-def endpoint_models(base: str, key: str) -> list[str]:
-    """The ids the endpoint lists at /models, kept for ten minutes. [] when it lists none or cannot be reached."""
+def endpoint_models(base: str, key: str, fresh: bool = False) -> list[str]:
+    """The ids the endpoint lists at /models, kept for ten minutes. [] when it lists none or cannot be reached.
+    fresh: ask again now, for a list that may be from before the account or the key changed."""
     with _LOCK:
         hit = _MODELS.get(base)
-        if hit and time.time() - hit[0] < 600:
+        if hit and not fresh and time.time() - hit[0] < 600:
             return hit[1]
     ids: list[str] = []
     try:
@@ -395,11 +399,11 @@ def transcribe(path, language: str = "", progress=None) -> str:
 
 def saved_copy(path, text: str) -> Path:
     """A copy of a transcript in meshpool's own folder (never the user's project), for a reader that was given part."""
-    from meshpool_harness import config as C
+    from meshpool_harness import config as C, fsio
     p = Path(str(path))
     d = C.home() / "transcripts"
     d.mkdir(parents=True, exist_ok=True)
-    dest = d / (re.sub(r"[^\w.-]+", "_", p.stem)[:80] + ".transcript.md")
+    dest = d / (fsio.own_name(p.stem, str(p.resolve()), text) + ".transcript.md")
     dest.write_text(text + "\n", encoding="utf-8")
     return dest
 
