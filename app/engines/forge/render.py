@@ -6462,7 +6462,7 @@ def a_executive_summary(ctx, s, sl, n):
         _cut_note(s, [f"{m['value']} {_txt(m.get('label'))}" for m in mets])
         mets = []
     if mets:                                              # what sizes the answer, large over its points
-        top += SF.strip(ctx, s, sl, n, mets, top) + 0.22
+        top += SF.strip(ctx, s, sl, n, mets, top, len(told) if forms[:1] and forms[0] in ("columns", "story", "options") else 0) + 0.22
     if not told:
         return
     if SF.draw(ctx, s, sl, n, told, ask, mets, (LEFT, top, RIGHT - LEFT, bottom - top), [f_ for f_ in forms if f_ != "answer"]):

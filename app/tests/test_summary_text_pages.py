@@ -1,8 +1,5 @@
 """Executive summaries and pages of words (swarm item SUMMARY, DK6). The 30 pages in fixtures/summary_text_pages were
-drawn and looked at one by one; each test pins a defect a program can see on them. No rule names a page's words.
-
-Two parts the writer cannot ask for yet are named here: "statement" {"text", "detail"} and "qa" {"items": [{"q", "a"}]}.
-"""
+drawn and looked at one by one; each test pins a defect a program can see on them. No rule names a page's words."""
 import functools
 import json
 import re
@@ -309,3 +306,91 @@ def test_the_writer_can_ask_for_a_statement_and_for_questions():
                                           {"q": "Is there parking?", "a": "60 spaces."}]}):
         assert P.part_errors(part, 1) == []
         assert re.search(rf"\b{part['type']} {{", B._ARCH), f"the prompt never offers {part['type']}"
+
+
+# ------------------------------------------------------------------ how the form is chosen, and what does not fit
+def one(s, **k):
+    """The page of one slide that is not in the fixture, and what the drawing said."""
+    with tempfile.TemporaryDirectory() as d:
+        out = R.render([json.loads(json.dumps(s))], f"{d}/p.pptx", carry=False, **k)
+        return Presentation(f"{d}/p.pptx").slides[0], out
+
+
+def summary(points, title="The bakery should open on Sundays", **k):
+    return {"archetype": "executive_summary", "title": title, "points": points, **k}
+
+
+def test_a_summary_of_ten_points_says_what_it_left_out():
+    pts = [{"lead": f"Reason {w} holds in every shop", "bullets": ["Seen in all nine"]} for w in "one two three four five six seven eight nine ten".split()]
+    sl, out = one(summary(pts))
+    said, notes = words(sl), sl.notes_slide.notes_text_frame.text
+    assert "Reason eight" in said and "Reason nine" not in said
+    assert "Reason nine" in notes and "Reason ten" in notes
+
+
+def test_the_decision_names_the_recommended_option():
+    from engines.forge import summary_forms as SF
+    s = summary([{"lead": "Option A: stay closed"}, {"lead": "Option B: open until noon"}], decision="Decision today: take option B from May.")
+    assert [bool(p["chosen"]) for p in SF.points(s)] == [False, True]
+
+
+def test_a_word_for_a_colour_says_what_it_means():
+    from engines.forge import summary_forms as SF
+    assert SF.status_of({"lead": "Oven", "status": "Amber"}) == ("watch", "At risk")
+    assert SF.status_of({"lead": "Oven", "status": "delayed"}) == ("bad", "Delayed")
+    assert SF.status_of({"lead": "Oven", "status": "lovely"}) is None
+
+
+def test_the_same_title_with_a_new_figure_keeps_its_form():
+    from engines.forge import summary_forms as SF
+    pts = [{"lead": f"Point {w}", "bullets": ["A short proof"]} for w in ("one", "two", "three")]
+    def forms(title):
+        s = summary(pts, title)
+        return SF.kinds(s, SF.points(s), "", [])
+    assert forms("Sales grew 9% in spring") == forms("Sales grew 11% in spring")
+    titles = ("Open on Sundays", "Close two depots", "Lease the vans", "Move the archive", "Plant more trees", "Hire six nurses")
+    assert len({forms(t)[0] for t in titles}) >= 2
+
+
+@pytest.mark.parametrize("points", [[], [None, "", {}], ["One line only"], [{"lead": None, "bullets": ["x"]}], [{"lead": "A: b"}, 7]])
+def test_odd_points_still_give_a_page(points):
+    sl, _out = one(summary(points))
+    assert "Sundays" in words(sl)
+
+
+@pytest.mark.parametrize("density", ["read", "balanced", "present"])
+def test_a_quote_is_never_shortened(density):
+    said = PAGES["quote_long"]["parts"][0]["text"]
+    sl, _out = one(PAGES["quote_long"], density=density)
+    assert flat(said) in words(sl)
+
+
+def test_a_question_beside_a_chart_keeps_its_answer():
+    s = {"archetype": "grid", "title": "Most members pay the full fee", "layout": "main_side", "parts": [
+        {"type": "chart", "heading": "Members", "chart": {"kind": "column", "categories": ["Full", "Half", "Free"], "series": [{"name": "Members", "values": [42, 19, 6]}]}},
+        {"type": "qa", "items": [{"q": "When does it start?", "a": "On 1 September."}, {"q": "Is there help?", "a": "The office answers until six."}]}]}
+    said = words(one(s)[0])
+    assert all(w in said for w in ("When does it start?", "On 1 September.", "Is there help?", "The office answers until six."))
+
+
+def test_two_heads_that_are_not_a_before_and_an_after_have_no_arrow():
+    from engines.forge import text_pages as TP
+    assert TP.is_change("Before", "After") and TP.is_change("2022", "2025") and TP.is_change("Today", "From 2027") and TP.is_change("قبل", "بعد")
+    assert not TP.is_change("Renting", "Buying") and not TP.is_change("2025", "2022") and not TP.is_change("Fromagerie", "Bakery")
+
+
+def test_lines_leave_a_long_list_from_its_end():
+    """The longest line went first, wherever it stood: "Average use is 58%, against 80% in the best region"."""
+    said = words(page("sum_dense"))
+    assert all(p["bullets"][0].split(",")[0] in said for p in PAGES["sum_dense"]["points"])
+
+
+def test_a_question_left_out_goes_to_the_notes_with_its_answer():
+    s = {"archetype": "argument_only", "title": "Ten things new tenants ask", "blocks": [
+        {"text": f"Who looks after the {w}?", "bullets": [f"The caretaker looks after the {w}, and is in from eight in the morning to four in the afternoon on every working day."]}
+        for w in "roof lift bins garden boiler keys gate bikes post cellar".split()]}
+    sl, _out = one(s)
+    said, notes = words(sl), flat(sl.notes_slide.notes_text_frame.text)
+    assert all(f"The caretaker looks after the {w}, and is in from eight in the morning to four in the afternoon on every working day." in said
+               for w in ("roof", "bikes"))
+    assert "Who looks after the cellar? The caretaker looks after the cellar" in notes

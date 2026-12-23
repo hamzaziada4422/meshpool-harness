@@ -17,6 +17,7 @@ from . import line_labels as LL
 from . import settle as ST
 from . import spacing as SP
 from . import whitespace as WS
+from .common import is_rtl
 from .whitespace import _CHROME, _visible_fill, _visible_line
 
 LOOSE = 0.60          # a gap between rows wider than this closes to GAP_ROW
@@ -721,7 +722,8 @@ def best_page(ctx, s: dict, sl, draw, top: float, bottom: float) -> None:
         if R.OPEN_LOOK:
             R._open_page(sl)
         if ctx.composed:                                   # measured and placed as a whole (summary_forms, text_pages)
-            LL.settle(sl)
+            if not is_rtl(str(s.get("title") or "")):      # (Arabic runs wider than it is measured)
+                LL.settle(sl)
             LG.settle(sl)
             return len(findings(sl))
         on_scale(sl)

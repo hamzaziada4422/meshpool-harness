@@ -35,7 +35,7 @@ from . import spacing as SP
 from .common import is_rtl
 
 MOST = 8               # points a page holds
-PAIRS = ((24, 28), (20, 24), (16, 20), (14, 16), (12, 14), (12, 12))      # type of the proofs and of the claims over them, largest first
+PAIRS = ((20, 24), (16, 20), (14, 16), (12, 14), (12, 12))      # type of the proofs and of the claims over them, largest first
 PAD = 0.25             # the words of a card stand this far in from its edges
 GAP = 0.08             # between the rows of one set
 
@@ -174,7 +174,7 @@ def kinds(s: dict, pts: list[dict], ask: str, mets: list) -> list[str]:
     if ask and not mets and many <= 2:
         free.append("answer")
     if short and n <= 4:
-        free.append("columns" if ask or n == 3 else "list")
+        free.append("columns")
     free.append("rows")
     asked = str(s.get("form") or "").strip().lower()
     if asked in ("answer", "columns", "rows"):
@@ -205,7 +205,8 @@ def _pairs(most: int = 20):
 
 
 def _need(blocks, w) -> float:
-    return R._need(blocks, w, 0.94) if blocks else 0.0
+    """The height of these words, on the safe side. Arabic is set in a face the measure does not know, and runs wider."""
+    return R._need(blocks, w, 0.84 if is_rtl(" ".join(str(b["text"]) for b in blocks)) else 0.94) if blocks else 0.0
 
 
 def _ref(ctx, sl, n, p, i, x, y, w, h, colour=TC.ACCENT_6) -> None:
@@ -234,12 +235,12 @@ def cards(ctx, sl, n, units, box, mark="number", arrows=False, name="Point", lea
     cw = (w - R.GUT * (k - 1)) / k
     tw = cw - 2 * PAD
     tags = any(u.get("tag") for u in units)
-    head = 0.52 if mark == "head" else 0.0
-    top = PAD + (0.5 if mark == "number" else 0.42 if tags else 0.0)
+    head = 0.52 if mark == "head" or tags else 0.0        # the chosen one stands over the others by its tag
+    top = PAD + (0.5 if mark == "number" else 0.0)
     foot = PAD + (0.3 if any(u.get("ref") for u in units) else 0.0)
     room = h - head - top - foot
     has = any(u["proofs"] for u in units)
-    for z, lead in _pairs(24 if k == 2 else 20 if k == 3 else 16):
+    for z, lead in _pairs(20 if k <= 3 else 16):
         if not _whole([u["claim"] for u in units], lead, tw) or not _whole([b["text"] for u in units for b in u["proofs"]], z, tw - 0.2, False):
             continue
         claim = max(_need([_claim_block(u["claim"], lead)] if u["claim"] else [], tw) for u in units)
@@ -252,18 +253,23 @@ def cards(ctx, sl, n, units, box, mark="number", arrows=False, name="Point", lea
     spare = room - claim - proof - line
     if spare > least_full * room:                          # a few words at the head of tall empty cards
         return False
-    if spare > 0.45 * h:                                   # a few words: the cards end where they hold them
-        cut = min(spare - 0.45 * h, 0.14 * h)
+    level = k == 2 and has and spare > 0.2 * room and not any(u.get("ref") for u in units)     # few words: a line each,
+    if spare > 0.4 * h and not level:                      # level across the two sides; more cards end a little higher
+        cut = min(spare - 0.4 * h, 0.4)
         h, spare = h - cut, spare - cut
     air = min(spare * 0.4, 0.5) if line else 0.0            # over and under the rule, the rest under the words
-    if mark == "head" and head:
+    if mark == "head":
         lw = max(R._need_w(plain(u["label"]), 20, True) for u in units)
         hz = 20 if lw <= cw - 0.8 else 16 if lw * 0.8 <= cw - 0.8 else 14
     for i, u in enumerate(units, 1):
         cx = x + (i - 1) * (cw + R.GUT)
         ink = TC.BACKGROUND_1 if u.get("dark") else TC.TEXT_1
         R._fill(sl, cx, y + head, cw, h - head, TC.TEXT_2 if u.get("dark") else TC.BACKGROUND_2, f"ov_{name}Pane{i}")
-        if head:
+        if u.get("tag"):
+            tg = R._fill(sl, cx, y, cw, head, TC.ACCENT_1, f"ov_{name}Tag{i}")
+            R._shape_text(tg, [{"text": u["tag"], "size": 16, "bold": True, "numbers": False, "color": TC.BACKGROUND_1}],
+                          ctx, n, (cx + PAD, y + 0.03, tw, head - 0.06), MSO_ANCHOR.MIDDLE)
+        if mark == "head":
             bar = R._fill(sl, cx, y, cw, head, u.get("head", TC.TEXT_2), f"ov_{name}Head{i}", MSO_SHAPE.PENTAGON if arrows else MSO_SHAPE.RECTANGLE)
             if arrows:
                 bar.adjustments[0] = min(0.5, 0.2 / head)
@@ -272,14 +278,23 @@ def cards(ctx, sl, n, units, box, mark="number", arrows=False, name="Point", lea
         ty = y + head + PAD
         if mark == "number":
             _numeral(sl, i, cx + PAD, ty, 0.9, 0.42, colour=TC.BACKGROUND_1 if u.get("dark") else TC.ACCENT_1)
-        if u.get("tag"):
-            tg = R._fill(sl, cx + PAD, ty, min(tw, R._need_w(u["tag"], 12, True) + 0.3), 0.3, TC.ACCENT_1, f"ov_{name}Tag{i}")
-            R._shape_text(tg, [{"text": u["tag"], "size": 12, "bold": True, "numbers": False, "color": TC.BACKGROUND_1, "align": PP_ALIGN.CENTER}],
-                          ctx, n, (cx + PAD + 0.04, ty + 0.02, tg.width / 914400 - 0.08, 0.26), MSO_ANCHOR.MIDDLE)
         ty = ry = y + head + top
         if u["claim"]:
             R._write(R._box(sl, cx + PAD, ty, tw, claim, f"Claim{i}"), [_claim_block(u["claim"], lead, u.get("prov"), ink)], ctx, n)
-        if u["proofs"] and not claim:
+        if u["proofs"] and level:
+            if claim:
+                ry = ty + claim + 0.15
+                R._rule(sl, cx + PAD, ry, tw, TC.ACCENT_5, 0.75, f"SummaryRule{i}")
+            else:
+                ry -= 0.15
+            rows_ = max(len(v["proofs"]) for v in units)
+            rh = min((y + h - 0.12 - ry) / rows_, 1.6)
+            for q, b in enumerate(u["proofs"]):
+                R._write(R._box(sl, cx + PAD, ry + q * rh + 0.05, tw, rh - 0.1, f"Evidence{i}_{q + 1}", MSO_ANCHOR.MIDDLE),
+                         _proof_blocks([b], z, ink), ctx, n)
+                if q:
+                    R._rule(sl, cx + PAD, ry + q * rh, tw, TC.ACCENT_5, 0.5, f"ov_{name}Rule{i}_{q}")
+        elif u["proofs"] and not claim:
             R._write(R._box(sl, cx + PAD, ty, tw, y + h - foot - ty, f"Evidence{i}"), _proof_blocks(u["proofs"], z, ink), ctx, n)
         elif u["proofs"]:
             ry = ty + claim + 0.12 + air / 2
@@ -396,7 +411,7 @@ def _lines(ctx, s, sl, n, pts, box, ask) -> bool:
     rh = min((h - GAP * (k - 1)) / k, SP.HOLLOW_MIN - 0.05)
     refs = any(p["ref"] for p in pts)
     tw = w - 1.15 - PAD - (0.9 if refs else 0.0)
-    z = next((z for z in (28, 24, 20, 16, 14, 12) if max(_need([_claim_block(p["lead"], z)], tw) for p in pts) <= rh - 0.2), None)
+    z = next((z for z in (24, 20, 16, 14, 12) if max(_need([_claim_block(p["lead"], z)], tw) for p in pts) <= rh - 0.2), None)
     if z is None:
         return False
     for i, p in enumerate(pts, 1):
@@ -449,7 +464,7 @@ def _answer(ctx, s, sl, n, pts, box, ask) -> bool:
 def _list(ctx, s, sl, n, pts, box, ask) -> bool:
     x, y, w, h = box
     k = len(pts)
-    cols = 2 if k == 4 else 3 if k <= 6 else 4
+    cols = 3 if k <= 6 else 4
     rows = -(-k // cols)
     cw = (w - R.GUT * (cols - 1)) / cols
     vg = 0.25
@@ -500,13 +515,14 @@ def whole(p: dict) -> str:
     return p["lead"] + (f" ({said})" if said else "")
 
 
-def strip(ctx, s, sl, n, mets, y) -> float:
-    """The figures large in one row across the page, each with its label right under it; one alone has it beside. Returns
-    the height they take."""
+def strip(ctx, s, sl, n, mets, y, cols=0) -> float:
+    """The figures large in one row across the page, each with its label right under it; one alone has it beside. cols:
+    the columns under them, whose edges they keep. Returns the height they take."""
     x, w = R.LEFT, R.RIGHT - R.LEFT
     k = len(mets)
     vals = [R.MINUS.sub("\u2212", plain(m["value"])) for m in mets]
-    cw = (w - R.GUT * (k - 1)) / k
+    cols = max(k, cols if cols <= 4 else 0)
+    cw = (w - R.GUT * (cols - 1)) / cols
     tw = cw - (0.2 if k > 1 else 0.0)
     z = min(R._one_line_size(v, 36, tw if k > 1 else 0.4 * w, 20) for v in vals)
     lz = 14 if R.T["body"] <= 14 else 16

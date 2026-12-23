@@ -325,7 +325,9 @@ def condense(s: dict, mode: str) -> dict:
             for b in s["blocks"]))                       # four one-line points: drawn as a 2x2 of boxes
         asks = a == "argument_only" and len(s["blocks"]) >= 2 and all(      # questions: each stays, with its answer
             isinstance(b, dict) and re.search(r"[?\u061f]\W*$", str(b.get("text") or "")) for b in s["blocks"])
-        blocks = _cap(s["blocks"], 2 if arg else 4 if four_short else 8 if asks else lim["blocks"], notes)
+        if asks:                                           # (text_pages.py says what a page cannot hold)
+            return s
+        blocks = _cap(s["blocks"], 2 if arg else 4 if four_short else lim["blocks"], notes)
         nb = lim["block_bullets"] if a == "exhibit_argument" else lim["bullets"]
         out = []
         for b in blocks:
@@ -438,9 +440,15 @@ def _word_budget(s: dict, mode: str, arch: str, notes: _Notes) -> None:
             continue
         bullet = isinstance(par, list) or not (set(par) - {"text", "prov", "bold"})   # a bare line, not a point
         holder, idx = _holder(s, par, k) if bullet else (None, None)
-        if isinstance(holder, list) and len(holder) > 1:   # no clean break: move the whole line off the page
-            notes.add(_plain(par[k]))
-            holder.pop(idx)
+        if isinstance(holder, list) and len(holder) > 1:   # no clean break: a whole line moves off the page, the last of
+            lists = {}                                     # the longest list. The longest line went, often the first
+            for par_, k_, tr in slots:                     # and strongest proof of its claim, with its comparison
+                h_, _i = _holder(s, par_, k_) if tr and (isinstance(par_, list) or not (set(par_) - {"text", "prov", "bold"})) else (None, None)
+                if isinstance(h_, list) and len(h_) > 1:
+                    lists[id(h_)] = h_
+            holder = max(lists.values(), key=len, default=holder)
+            gone = holder.pop()
+            notes.add(_plain(gone["text"] if isinstance(gone, dict) else gone))
         elif k in ("detail", "evidence") and isinstance(par, dict):
             notes.add(_plain(par.pop(k)))
         else:

@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 
 from pptx.enum.dml import MSO_THEME_COLOR as TC
+from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR
 
 from . import notes as NT
@@ -21,8 +22,8 @@ from .common import is_rtl
 SAYS = 45              # words of the longest statement set as one
 QA_ROWS, QA_MOST = 4, 8        # questions down one column, and on one page
 _QUESTION = re.compile(r"[?؟]\s*$")
-_THEN = (r"before|then|yesterday|today|now|as is|as-is|current(?:ly)?|old|from|past|was|قبل|سابقا|اليوم|الآن|الوضع الحالي",
-         r"after|now|today|tomorrow|to be|to-be|future|new|to|next|is|بعد|حاليا|غدا|لاحقا|المستقبل|الوضع المستقبلي")
+_THEN = (r"before|then|yesterday|today|now|as is|as-is|current(?:ly)?|old|from|past|قبل|سابقا|اليوم|الآن|الوضع الحالي",
+         r"after|now|today|tomorrow|to be|to-be|future|new|to|next|(?:from|by|in|since) .*(?:\d|june|july|january|march|may|spring|summer|autumn|winter)\w*|بعد|حاليا|غدا|لاحقا|المستقبل|الوضع المستقبلي")
 _MARKS = "\"“”„«»‟"
 
 
@@ -36,8 +37,8 @@ def is_change(a, b) -> bool:
     ya, yb = re.fullmatch(r"(?:in |fy ?)?((?:19|20)\d\d)", a), re.fullmatch(r"(?:in |fy ?)?((?:19|20)\d\d)", b)
     if ya and yb:
         return int(ya.group(1)) < int(yb.group(1))
-    return a != b and any(re.match(rf"(?:{p})\b", t) for p, t in [(_THEN[0], a)]) and bool(re.match(rf"(?:{_THEN[1]})\b", b)) \
-        and len(a.split()) <= 4 and len(b.split()) <= 4
+    return a != b and max(len(a.split()), len(b.split())) <= 4 and \
+        bool(re.match(rf"(?:{_THEN[0]})\b", a) and re.match(rf"(?:{_THEN[1]})\b", b))
 
 
 def questions(s: dict) -> list[dict] | None:
@@ -103,6 +104,8 @@ def draw(ctx, s, sl, n) -> bool:
         job = lambda: _quotes(ctx, sl, n, parts, box)                                       # noqa: E731
     elif len(parts) == 2 and sorted(p.get("type") for p in parts) == ["quote", "text"]:
         job = lambda: _quote_and_text(ctx, sl, n, parts, box)                               # noqa: E731
+    elif len(parts) == 1 and parts[0].get("type") == "shift" and not parts[0].get("heading") and not s.get("takeaway"):
+        job = lambda: _shift(ctx, s, sl, n, parts[0], box)                                  # noqa: E731
     elif 2 <= len(parts) <= 3 and sum(1 for p in parts if p.get("type") == "text") == 2 and \
             all(p.get("type") in ("text", "callout") for p in parts):
         job = lambda: _two(ctx, s, sl, n, parts, box)                                       # noqa: E731
@@ -126,13 +129,13 @@ def statement(ctx, sl, n, text, detail, box, prov=None) -> bool:
     text = SF.plain(text)
     dz = 20 if h > 3 else 16
     db = [{"text": detail, "size": dz, "numbers": False, "color": TC.BACKGROUND_1, "prov": prov}] if detail else []
-    dh = R._need(db, tw) + 0.45 if db else 0.0
+    dh = SF._need(db, tw) + 0.45 if db else 0.0
     bl = lambda z: [{"text": text, "size": z, "bold": True, "heading": True, "numbers": False, "color": TC.BACKGROUND_1, "prov": prov}]   # noqa: E731
-    z = next((z for z in (54, 48, 44, 40, 36, 32, 28, 24, 20) if SF._whole([text], z, tw) and R._need(bl(z), tw, 0.94) <= min(0.66 * h, h - dh - 0.8)), None)
+    z = next((z for z in (96, 88, 80, 72, 66, 60, 54, 48, 44, 40, 36, 32, 28, 24, 20) if SF._whole([text], z, tw) and SF._need(bl(z), tw) <= min(0.66 * h, h - dh - 0.8)), None)
     if z is None:
         return False
     R._fill(sl, x, y, w, h, TC.TEXT_2, "ov_StatementField")
-    th = R._need(bl(z), tw, 0.94) + 0.05
+    th = SF._need(bl(z), tw) + 0.05
     ty = y + (h - th - dh) / 2
     R._fill(sl, x, y, 0.12, h, TC.ACCENT_1, "ov_StatementEdge")
     R._write(R._box(sl, x + 0.7, ty, tw, th, "Statement1", MSO_ANCHOR.MIDDLE), bl(z), ctx, n)
@@ -148,7 +151,10 @@ def _said(p) -> tuple[str, str]:
     return text, SF.plain(p.get("attribution") or p.get("source") or "").lstrip("—–- ")
 
 
-def quote_panel(ctx, sl, n, p, box, k=1, sizes=(40, 36, 32, 28, 24, 22, 20, 18, 16, 14), z=None):
+SAID = (48, 44, 40, 36, 32, 28, 24, 22, 20, 18, 16, 14)       # sizes of a quote
+
+
+def quote_panel(ctx, sl, n, p, box, k=1, sizes=SAID, z=None, foot=False):
     """A quote on a light field: the mark large, the words, a short rule and who said it. Returns the size it is set in
     (dry when z is None and sl is None), or None when it does not fit."""
     x, y, w, h = box
@@ -159,22 +165,21 @@ def quote_panel(ctx, sl, n, p, box, k=1, sizes=(40, 36, 32, 28, 24, 22, 20, 18, 
     mh = 0.62 if w > 8 else 0.5
     az = 16 if w > 5 else 14
     ab = [{"text": by, "size": az, "bold": True, "numbers": False, "color": TC.TEXT_2}] if by else []
-    ah = R._need(ab, tw) + 0.32 if ab else 0.0
+    ah = SF._need(ab, tw) + 0.32 if ab else 0.0
     bl = lambda q: [{"text": text, "size": q, "heading": True, "numbers": False, "color": TC.TEXT_1, "prov": p.get("prov")}]    # noqa: E731
-    fits = lambda q: SF._whole([text], q, tw, False) and R._need(bl(q), tw, 0.94) <= (0.72 if w > 8 else 1.0) * (h - mh - ah - 2 * pad + 0.2)    # noqa: E731
+    fits = lambda q: SF._whole([text], q, tw, False) and SF._need(bl(q), tw) <= (1.0 if foot else 0.78) * (h - mh - ah - 2 * pad + 0.2)    # noqa: E731
     size = z or next((q for q in sizes if fits(q)), None)
     if sl is None or size is None:
         return size
-    th = R._need(bl(size), tw, 0.94) + 0.05
+    th = SF._need(bl(size), tw) + 0.05
     R._fill(sl, x, y, w, h, TC.BACKGROUND_2, f"ov_QuoteField{k}")
-    top = y + max(pad - 0.1, (h - mh - th - ah - 0.1) / 2) if w > 8 else y + pad - 0.1
-    mark = R._box(sl, x + pad - 0.04, top, 1.2, mh, f"ov_QuoteMark{k}")
-    mark.text_frame.word_wrap = False
+    top = y + max(pad - 0.1, (h - mh - th - ah - 0.1) / 2) if not foot else y + pad - 0.1
+    mark = R._box(sl, x + pad - 0.04, top, R._need_w("“", mz, True) + 0.12, mh, f"ov_QuoteMark{k}")
     R._write(mark, [{"text": "”" if is_rtl(text) else "“", "size": mz, "bold": True, "heading": True, "numbers": False,
                      "color": TC.ACCENT_1, "line_spacing": 0.9}])
     R._write(R._box(sl, x + pad, top + mh + 0.1, tw, th, f"Quote{k}"), bl(size), ctx, n)
     if ab:
-        ay = top + mh + 0.1 + th + 0.18 if w > 8 else y + h - pad - ah + 0.3
+        ay = top + mh + 0.1 + th + 0.18 if not foot else y + h - pad - ah + 0.3
         R._rule(sl, x + pad, ay, 0.6, TC.ACCENT_1, 2.25, f"ov_QuoteRule{k}")
         R._write(R._box(sl, x + pad, ay + 0.1, tw, ah - 0.2, f"QuoteBy{k}"), ab, ctx, n)
     return size
@@ -185,11 +190,11 @@ def _quotes(ctx, sl, n, parts, box) -> bool:
     k = len(parts)
     cw = (w - R.GUT * (k - 1)) / k
     boxes = [(x + j * (cw + R.GUT), y, cw, h) for j in range(k)]
-    sizes = [quote_panel(ctx, None, n, p, b) for p, b in zip(parts, boxes)]
+    sizes = [quote_panel(ctx, None, n, p, b, foot=k > 1, sizes=[q for q in SAID if q <= (48, 36, 28)[k - 1]]) for p, b in zip(parts, boxes)]     # beside each other: who said
     if any(z is None for z in sizes) or not all(_said(p)[0] for p in parts):
         return False
     for j, (p, b) in enumerate(zip(parts, boxes), 1):
-        quote_panel(ctx, sl, n, p, b, j, z=min(sizes))
+        quote_panel(ctx, sl, n, p, b, j, z=min(sizes), foot=k > 1)        # it on one line across them
     return True
 
 
@@ -209,12 +214,12 @@ def _quote_and_text(ctx, sl, n, parts, box) -> bool:
     for z in (20, 16, 14, 12):
         hb = [SF._claim_block(head, z + 4, t.get("prov"))] if head else []
         bl = [dict(b, space_before=10 if i else 0) for i, b in enumerate(SF._proof_blocks(rest, z))]
-        hh = R._need(hb, tw, 0.94) if hb else 0.0
-        if hh + 0.35 + (R._need(bl, tw, 0.94) if bl else 0.0) <= 0.86 * h:
+        hh = SF._need(hb, tw) if hb else 0.0
+        if hh + 0.35 + (SF._need(bl, tw) if bl else 0.0) <= 0.86 * h:
             break
     else:
         return False
-    if not _said(q)[0] or quote_panel(ctx, sl, n, q, (qx, y, qw, h), sizes=(32, 28, 24, 22, 20, 18, 16, 14)) is None:
+    if not _said(q)[0] or quote_panel(ctx, sl, n, q, (qx, y, qw, h), sizes=SAID[4:]) is None:
         return False
     if hb:
         R._write(R._box(sl, tx, y + 0.1, tw, hh, "TextHead1"), hb, ctx, n)
@@ -236,17 +241,23 @@ def _qa(ctx, s, sl, n, items, box) -> bool:
     a = lambda it, z: [{"text": it["a"], "size": z, "numbers": False, "prov": it["prov"]}]                  # noqa: E731
     if k <= QA_ROWS:                                       # the question on the left, its answer beside it
         (_x, qw), (ax, aw) = R.span24(0, 8), R.span24(9, 23)
-        rh = min(h / k, 1.75)
+        gap = 0.16 if k <= 3 else 0.0                      # few of them: each on a band of its own
+        rh = min((h - gap * (k - 1)) / k, 1.45 if gap else 9)
+        if gap:
+            qw, aw = qw - 0.3, aw - 0.3
         for z, c in SF.PAIRS[:-1]:
             if SF._whole([it["q"] for it in items], c, qw) and \
-                    max(max(R._need(q(it, c), qw, 0.94), R._need(a(it, z), aw, 0.94)) for it in items) <= rh - 0.3:
+                    max(max(SF._need(q(it, c), qw), SF._need(a(it, z), aw)) for it in items) <= rh - 0.3:
                 break
         else:
             return False
         for i, it in enumerate(items, 1):
-            ry = y + (i - 1) * rh
-            R._rule(sl, x, ry, w, TC.ACCENT_1 if i == 1 else TC.ACCENT_5, 1.5 if i == 1 else 0.75, f"ov_QaRule{i}")
-            R._write(R._box(sl, x, ry + 0.1, qw, rh - 0.2, f"Question{i}", MSO_ANCHOR.MIDDLE), q(it, c), ctx, n)
+            ry = y + (i - 1) * (rh + gap)
+            if gap:
+                R._fill(sl, x, ry, w, rh, TC.BACKGROUND_2, f"ov_QaBand{i}")
+            else:
+                R._rule(sl, x, ry, w, TC.ACCENT_1 if i == 1 else TC.ACCENT_5, 1.5 if i == 1 else 0.75, f"ov_QaRule{i}")
+            R._write(R._box(sl, x + (0.3 if gap else 0), ry + 0.1, qw, rh - 0.2, f"Question{i}", MSO_ANCHOR.MIDDLE), q(it, c), ctx, n)
             R._write(R._box(sl, ax, ry + 0.1, aw, rh - 0.2, f"Answer{i}", MSO_ANCHOR.MIDDLE), a(it, z), ctx, n)
         return True
     rows = -(-k // 2)                                      # read down the left column, then the right one
@@ -254,7 +265,7 @@ def _qa(ctx, s, sl, n, items, box) -> bool:
     rh = h / rows
     for z, c in SF._pairs(16):
         bl = [q(it, c) + [dict(a(it, z)[0], space_before=4)] for it in items]
-        if max(R._need(b, cols[0][1] - 0.1, 0.94) for b in bl) <= rh - 0.3:
+        if max(SF._need(b, cols[0][1] - 0.1) for b in bl) <= rh - 0.3:
             break
     else:
         return False
@@ -296,10 +307,70 @@ def _two(ctx, s, sl, n, parts, box) -> bool:
     first = 0 if SF._MERIT.match(units[0]["label"]) else None
     for k, u in enumerate(units):
         u["head"] = TC.ACCENT_1 if (change and k == 1) or k == first else TC.TEXT_2
-    if not SF.cards(ctx, sl, n, units, (x, y, w, h), mark="head", arrows=change, name="Change" if change else "Side", least_full=0.62):
+    if not SF.cards(ctx, sl, n, units, (x, y, w, h), mark="head", arrows=change, name="Change" if change else "Side"):
         return False
     if bar:
         render_part(ctx, sl, n, bar, (x, y + h + SP.GAP_BLOCK, w, bh), DEFAULT_LOOK, 3, s)
+    return True
+
+
+def _shift(ctx, s, sl, n, part, box) -> bool:
+    """A from-to table with the page to itself: what changes at the left, how it was, an arrow, how it is now on a light
+    column of its own, the figures large. (Beside something else it is parts.p_shift.)"""
+    from .parts import SHIFT_MOST, _side
+    x, y, w, h = box
+    rows = [r for r in part.get("rows") or [] if isinstance(r, dict)]
+    if not rows:
+        return False
+    if len(rows) > SHIFT_MOST:
+        NT.qa(s, f"{len(rows) - SHIFT_MOST} from-to rows left out: a page holds {SHIFT_MOST}")
+        NT.moved(s, [NT.prose(r) for r in rows[SHIFT_MOST:]])
+        rows = rows[:SHIFT_MOST]
+    k = len(rows)
+    heads = [SF.plain(part.get("from_head")), SF.plain(part.get("to_head"))]
+    (lx, lw), (fx, fw), (tx, tw) = R.span24(0, 4), R.span24(5, 13), R.span24(15, 23)
+    hh = 0.52 if any(heads) else 0.0
+    rh = min((h - hh) / k, 1.6)
+
+    def side(v, now, head, z, vz):
+        text, val = _side(v)
+        if val and text and head and set(re.findall(r"\w+", text.lower())) <= set(re.findall(r"\w+", head.lower())):
+            text = ""                                      # "Before" under the head "Before" says it twice
+        prov = v.get("prov") if isinstance(v, dict) else None
+        return ([{"text": val, "size": vz, "bold": True, "heading": True, "numbers": False, "prov": prov,
+                  "color": TC.ACCENT_1 if now else TC.TEXT_1}] if val else []) + \
+               ([{"text": text, "size": z, "numbers": False, "prov": prov, "color": TC.TEXT_1}] if text else [])
+
+    for z, vz in ((20, 32), (16, 28), (16, 24), (14, 20), (12, 16), (12, 12)):
+        lab = [[{"text": R._txt(r.get("label")), "size": min(z + 2, 20) if z > 14 else z, "bold": True, "numbers": False, "color": TC.TEXT_1}] for r in rows]
+        a = [side(r.get("from"), False, heads[0], z, vz) for r in rows]
+        b = [side(r.get("to"), True, heads[1], z, vz) for r in rows]
+        ok = all(SF._whole([q["text"] for q in bl], max(q["size"] for q in bl), cw) and SF._need(bl, cw) <= rh - 0.12
+                 for col, cw in ((lab, lw), (a, fw), (b, tw - 0.4)) for bl in col if bl)
+        if ok and all(R._need_w(bl[0]["text"], vz, True) <= tw - 0.5 for bl in a + b if len(bl) > 1):
+            break
+    else:
+        return False
+    top = y + hh
+    R._fill(sl, tx, top, tw, rh * k, TC.BACKGROUND_2, "ov_ShiftNow")
+    for q, (hx, hw, ht) in enumerate(((fx, fw, heads[0]), (tx, tw, heads[1])), 1):
+        if ht:
+            hd = R._fill(sl, hx, y, hw, hh, TC.ACCENT_1 if q == 2 else TC.TEXT_2, f"ov_ShiftHead1_{q}")
+            R._shape_text(hd, [{"text": ht, "size": 20, "bold": True, "numbers": False, "color": TC.BACKGROUND_1}], ctx, n,
+                          (hx + 0.2, y + 0.03, hw - 0.4, hh - 0.06), MSO_ANCHOR.MIDDLE)
+    aw = 0.36
+    ax = (fx + fw + tx - aw) / 2
+    for i, r in enumerate(rows, 1):
+        ry = top + (i - 1) * rh
+        for bl in (a[i - 1], b[i - 1]):
+            for q in bl:
+                q["prov"] = q["prov"] or r.get("prov")
+        R._write(R._box(sl, lx, ry + 0.05, lw, rh - 0.1, f"ov_ShiftTile1_{i}", MSO_ANCHOR.MIDDLE), lab[i - 1], ctx, n)
+        R._write(R._box(sl, fx + 0.2, ry + 0.05, fw - 0.2, rh - 0.1, f"ov_ShiftFrom1_{i}", MSO_ANCHOR.MIDDLE), a[i - 1], ctx, n)
+        R._fill(sl, ax, ry + rh / 2 - 0.13, aw, 0.26, TC.ACCENT_1, f"ov_ShiftArrow1_{i}", MSO_SHAPE.RIGHT_ARROW)
+        R._write(R._box(sl, tx + 0.2, ry + 0.05, tw - 0.4, rh - 0.1, f"ov_ShiftTo1_{i}", MSO_ANCHOR.MIDDLE), b[i - 1], ctx, n)
+        if i < k:
+            R._rule(sl, x, ry + rh, w, TC.ACCENT_5, 0.75, f"ov_ShiftRule1_{i}")
     return True
 
 
@@ -321,12 +392,12 @@ def _qa_blocks(part, z):
 def p_qa(ctx, sl, n, part, box, look, i, s, card) -> None:
     """Questions in a region beside something else: one under the other, each over its answer."""
     x, y, w, h = box
-    z = next((z for z in (16, 14, 12) if R._need(_qa_blocks(part, z), w, 0.94) <= h), 12)
+    z = next((z for z in (16, 14, 12) if SF._need(_qa_blocks(part, z), w) <= h), 12)
     from .parts import _fit_trim
     R._write(R._box(sl, x, y, w, h, f"Questions{i}"), _fit_trim(_qa_blocks(part, z), w, h, s, f"the questions of part {i}", ctx, n), ctx, n)
 
 
 def part_h(part, w) -> float:
     if part.get("type") == "qa":
-        return R._need(_qa_blocks(part, R.T["body"]), w, 0.94) + 0.1
+        return SF._need(_qa_blocks(part, R.T["body"]), w) + 0.1
     return 2.4

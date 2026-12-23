@@ -1041,6 +1041,8 @@ def _pillar_blocks(u, z, step=None):
         lead = bool(b.get("_lead"))                      # the block's own claim over its points, never the first of them
         bl.append({"text": _txt(b), "size": R.bump(12) + z, "bullet": len(u["bullets"]) > 1 and not lead, "bold": lead,
                    "space_before": 12 if k == 0 else 8, "color": TC.TEXT_1, "prov": b.get("prov")})
+    if u.get("foot"):                                    # who does it, last
+        bl.append({"text": u["foot"], "size": R.bump(12) + z, "bold": True, "numbers": False, "space_before": 10, "color": TC.TEXT_2})
     return bl
 
 
@@ -1174,12 +1176,12 @@ def step_rows_plan(units, w, h, foot=True, side=True) -> dict | None:
     many = max(nb)
     cols = many if side and 2 <= many <= 3 and max(R._need_w(_txt(b), 14) for u in units for b in u["bullets"]) \
         <= 2 * (tw / many - 0.3) else 1                    # points of a line each stand side by side, level down the page
-    one = rh < 0.9 and not any(u.get("when") for u in units)       # low rows: the number on the name's own line
+    one = rh < 0.9 and (k > 6 or not any(u.get("when") for u in units))       # low rows: the number on the name's own line
     tall = rh >= SP.HOLLOW_MIN and not any(u.get("when") for u in units)     # a tall block: its number in large type
     for z in (22, 20, 18, 16, 14) + ((12,) if k >= 6 else ()):
         head = min(z + 4, 24) if z > 14 else z + 2
         if any(R._need([{"text": u["when"] or "0", "size": 28 if tall else max(12, z - 4), "bold": True}] * (not one) +
-                       [{"text": ("00   " if one else "") + u["head"], "size": head, "bold": True}], lw - 0.5) > rh - 0.24 + 0.08 * one
+                       [{"text": (f"00  |  {u['when']}   " if one and u.get("when") else "00   " if one else "") + u["head"], "size": head, "bold": True}], lw - 0.5) > rh - 0.24 + 0.08 * one
                or any(R._need_w(wd, head, True) > lw - 0.55 for wd in u["head"].split()) for u in units):
             continue
         need = max((R._need(_row_points(u, z), tw) if cols == 1 else
@@ -1559,7 +1561,8 @@ def draw_phases(ctx, sl, n, s, units, box, hl=None, name="Phase"):
     def pts_bl(u, z):
         return [{"text": _txt(b), "size": R.bump(12) + z, "bullet": len(u["bullets"]) > 1,
                  "space_before": 8 if q else 0, "color": TC.TEXT_1, "prov": b.get("prov")}
-                for q, b in enumerate(u["bullets"])]
+                for q, b in enumerate(u["bullets"])] + ([{"text": u["foot"], "size": R.bump(12) + z, "bold": True, "numbers": False,
+                                                          "space_before": 8, "color": TC.TEXT_2}] if u.get("foot") else [])
     figs = any(u.get("figure") for u in units)
     cz = 1
     few = not figs and max(R._need(pts_bl(u, 4), cols[j][2]) for j, u in enumerate(units)) <= 0.42 * h
@@ -1779,6 +1782,8 @@ def p_process(ctx, sl, n, part, box, look, i, s, card):
                    "color": TC.BACKGROUND_1 if on else TC.TEXT_2}]
             if st.get("text"):
                 bl.append({"text": _txt(st["text"]), "size": R.bump(11), "space_before": 4, "color": fg, "prov": st.get("prov")})
+            if _who_when(st):
+                bl.append({"text": _who_when(st), "size": R.bump(11), "bold": True, "numbers": False, "space_before": 4, "color": fg})
             bl = _fit_trim(R._grow(bl, tw, ch - 0.25, bump), tw, ch - 0.25, s, f"step {j + 1} of part {i}", ctx, n)
             _in_shape(shp, bl, ctx, n, (0.07 if j else 0.12, 0.12, 0.07, 0.1), MSO_ANCHOR.TOP)
         return
@@ -1796,13 +1801,20 @@ def p_process(ctx, sl, n, part, box, look, i, s, card):
         bb = [{"text": _txt(st.get("title")), "size": R.bump(12), "bold": True, "numbers": False, "color": TC.BACKGROUND_1}]
         bb = _fit_trim(bb, bw - 0.3, rh - 0.08, s, f"step {j + 1} of part {i}", ctx, n)
         _in_shape(badge, bb, ctx, n, (0.1, 0.03, 0.06, 0.03), MSO_ANCHOR.MIDDLE)
-        if st.get("text"):
-            tb = [{"text": _txt(st["text"]), "size": R.bump(12), "prov": st.get("prov")}]
+        if st.get("text") or _who_when(st):
+            tb = [{"text": _txt(st["text"]), "size": R.bump(12), "prov": st.get("prov")}] if st.get("text") else []
+            if _who_when(st):
+                tb.append({"text": _who_when(st), "size": R.bump(12), "bold": True, "numbers": False, "color": TC.TEXT_2})
             tb = _fit_trim(tb, tw - 0.04, rh - 0.06, s, f"step {j + 1} of part {i}", ctx, n)
             body = _shape(sl, MSO_SHAPE.RECTANGLE, tx, ry, tw, rh, f"ov_StepText{i}_{j + 1}")
             _in_shape(body, tb, ctx, n, (0.02, 0.02, 0.02, 0.02), MSO_ANCHOR.MIDDLE)
         if j < k - 1:
             R._rule(sl, tx, ry + rh + g / 2, tw, TC.ACCENT_5, 0.5, f"ov_StepRule{i}_{j + 1}")
+
+
+def _who_when(st) -> str:
+    """Who does a step and when, for the forms that have no place of their own for them."""
+    return ", ".join(t for t in (_txt(st.get("owner") or st.get("who") or ""), _txt(st.get("when") or "")) if t)
 
 
 def _steps_plain(ctx, sl, n, steps, hl, x, y, w, h, i, s, bump):
@@ -1820,6 +1832,8 @@ def _steps_plain(ctx, sl, n, steps, hl, x, y, w, h, i, s, bump):
                 if _txt(b):
                     bl.append({"text": _txt(b), "size": R.bump(11) + z, "bullet": True, "space_before": 5,
                                "prov": b.get("prov") or st.get("prov")})
+        if _who_when(st):
+            bl.append({"text": _who_when(st), "size": R.bump(11) + z, "bold": True, "numbers": False, "space_before": 5, "color": TC.TEXT_2})
         return bl
     g = 0.25
     cw = (w - g * (k - 1)) / k
@@ -2470,6 +2484,9 @@ def p_shift(ctx, sl, n, part, box, look, i, s, card):
         y, h = y + P["hh"] + 0.08, h - P["hh"] - 0.08
     k = len(P["rows"])
     gap = 0.08
+    over = (sum(o[4] for o in P["rows"]) + gap * (k - 1) - h) / k      # many rows: the air in them goes first, never
+    if over > 0:                                                       # the last row over the foot of the page
+        P["rows"] = [(*o[:4], o[4] - min(over, 0.22)) for o in P["rows"]]
     extra = max(0.0, (h - sum(o[4] for o in P["rows"]) - gap * (k - 1)) / k)
     ry = y
     for j, (r, lab, fb, tb, need) in enumerate(P["rows"], 1):

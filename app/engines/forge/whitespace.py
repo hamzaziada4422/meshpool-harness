@@ -268,6 +268,9 @@ def _inside(inner, outer, tol=0.05) -> bool:
     return outer[0] - tol <= cx <= outer[0] + outer[2] + tol and outer[1] - tol <= cy <= outer[1] + outer[3] + tol
 
 
+_FIELD = re.compile(r"ov_(?:Statement|Quote)Field")      # the field one sentence stands on is the page's block, not its ground
+
+
 def slide_items(slide, cfg: dict, slide_w: float = 13.333) -> dict:
     """The body of one slide, sorted into what it holds: text blocks, containers (panels, tiles, header bands), charts,
     tables, pictures, flow shapes (chevrons, arrows) and decoration (icons). Chrome (title, source, footnotes, page
@@ -306,7 +309,7 @@ def slide_items(slide, cfg: dict, slide_w: float = 13.333) -> dict:
         if any(k in prst for k in _FLOW) and (not has_text or (w < 2.5 and h < 1.2)):
             out["flow"].append((sh, rect))
         framed = sh.shape_type == 1 and (_visible_fill(sh) or _visible_line(sh)) and w >= 1.0 and h >= 0.3 \
-            and not (w * h > 0.7 * body[2] * body[3])
+            and (not (w * h > 0.7 * body[2] * body[3]) or bool(_FIELD.match(sh.name or "")))
         if framed:
             out["containers"].append((sh, rect, has_text))
         if has_text:
