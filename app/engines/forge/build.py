@@ -3073,6 +3073,14 @@ def _slide_score(msgs) -> tuple[int, int]:
     return sum(1 for m in msgs if str(m).startswith(tags)) + (100 if blank else 0), len(msgs)
 
 
+def _slide_worse(after, before) -> bool:
+    """A rewrite left the slide worse: more blockers, or as many with a figure among them that has no source and was not
+    there before (a rival's invented "$999m" in exchange for a missing source line)."""
+    loose = lambda msgs: {raw for m in msgs if str(m).startswith("[P13]") and "without a source: " in str(m)      # noqa: E731
+                          for raw, _v, _u in _numbers(str(m).split("without a source: ", 1)[1], None)}
+    return _slide_score(after)[0] > _slide_score(before)[0] or bool(loose(after) - loose(before))
+
+
 @a_check(dict)
 def _content_failures(res: dict, facts=None) -> dict[int, list[str]]:
     out: dict[int, list[str]] = {}
@@ -5811,7 +5819,7 @@ slide JSON.
             fails = collect(r, res)
         same = len(slides) == len(pre_g[0]) and all(a.get("node") == b.get("node") for a, b in zip(slides, pre_g[0]))
         worse = [n for n in range(1, len(slides) + 1)
-                 if same and _slide_score(fails.get(n, []))[0] > _slide_score(pre_g[1].get(n, []))[0]]
+                 if same and _slide_worse(fails.get(n, []), pre_g[1].get(n, []))]
         if worse:                                            # a rework for the look never costs a page its facts:
             for n in worse:                                  # the live bank deck went from 18 failures to 30
                 slides[n - 1] = _cp.deepcopy(pre_g[0][n - 1])
@@ -5937,7 +5945,7 @@ slide JSON.
         fails2 = collect(r, res)
         if len(slides) == len(before):
             for n in range(1, len(slides) + 1):
-                if _slide_score(fails2.get(n, []))[0] > _slide_score(fails.get(n, []))[0]:
+                if _slide_worse(fails2.get(n, []), fails.get(n, [])):
                     slides[n - 1] = _copy.deepcopy(before[n - 1])
             r, res = draw()
             fails2 = collect(r, res)
