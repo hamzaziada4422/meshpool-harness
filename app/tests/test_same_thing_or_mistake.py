@@ -92,14 +92,14 @@ def _table(rows):
     return "\n".join([lines[0], "|" + "---|" * len(rows[0]), *lines[1:]])
 
 
-def _book(rows, root):
+def _book(rows, root, ask="Put this in a workbook"):
     from openpyxl import Workbook
 
     wb = Workbook()
     for r in rows:
         wb.active.append([None if c == "" else c for c in r])
     wb.save(root / "made.xlsx")
-    return RS.books_check(types.SimpleNamespace(asked="Put this in a workbook"), "Here it is.", ["made.xlsx"], root)
+    return RS.books_check(types.SimpleNamespace(asked=ask), "Here it is.", ["made.xlsx"], root)
 
 
 @pytest.mark.parametrize("name", TABLES_RIGHT)
@@ -112,6 +112,12 @@ def test_a_total_that_is_no_plain_sum_is_left_alone(folder, tmp_path, name):
 def test_a_total_that_does_not_add_up_is_named(folder, tmp_path, name):
     assert look(folder, [], "Show it as a table", _table(TABLES_WRONG[name]))
     assert _book(TABLES_WRONG[name], tmp_path)
+
+
+def test_a_question_about_a_formula_does_not_ask_for_one(tmp_path):
+    rows = TABLES_RIGHT["plain"]
+    assert _book(rows, tmp_path, "What formula did they use? Copy this table to Excel") == []
+    assert _book(rows, tmp_path, "Copy this table to Excel with a formula for the total")
 
 
 # ------------------------------------------------------------------------------------------------------------- steps

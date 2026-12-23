@@ -304,7 +304,7 @@ def books_check(ev: E.Evidence, final: str, made: list, root) -> list[Finding]:
     """The totals of a workbook this turn made: a typed number where a formula was asked for, a formula kept as text,
     a typed total that is not the sum, a SUM that leaves out a row beside it."""
     books = [Path(root) / f for f in made if str(f).lower().endswith((".xlsx", ".xlsm")) and not Path(str(f)).name.startswith("~$")]
-    wants = re.search(r"(?i)\bformulas?\b", ev.asked + " " + final) and not _PLAIN.search(ev.asked + " " + final)
+    wants = re.search(r"(?i)(?<!what )(?<!which )\bformulas?\b", ev.asked + " " + final) and not _PLAIN.search(ev.asked + " " + final)
     out = []
     for p in books[:3]:
         if not p.is_file() or p.stat().st_size > E.MAX_BOOK:
