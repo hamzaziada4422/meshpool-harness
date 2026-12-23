@@ -558,8 +558,8 @@ def filed_figures(name: str, ticker: str = "") -> dict | None:
         if f is None:
             return None
         import tempfile
-        path = FL.download(f.url, tempfile.mkdtemp(prefix="peer-"))
-        fin = SN.read_financials(path)
+        with tempfile.TemporaryDirectory(prefix="peer-", ignore_cleanup_errors=True) as d:
+            fin = SN.read_financials(FL.download(f.url, d))
         y = fin.years[-1]
         sc = fin.scale / 1e6
 

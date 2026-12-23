@@ -5508,6 +5508,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 from meshpool_harness.agent import tidy as TD
                 if TD.enabled():
                     self._tidy_before = TD.snapshot(self.root)
+                    TD.begin(self, self._tidy_before, self._tidy_t0)
             except Exception as _e:  # noqa: BLE001 - tidying never stops a turn
                 swallowed(_e, "agent.core.tidy_snapshot")
 
@@ -6917,15 +6918,18 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         """Work chats: the files this turn created in the user's folder that they did not ask for (scripts, JSON
         batches, CSV dumps, working copies of a workbook) are moved to .meshpool/work/<stamp>/ and the chat says so
         (agent/tidy.py; the Ferrari deck chat left about 70 such files and no deck)."""
-        before = getattr(self, "_tidy_before", None)
         self._tidy_before = None
-        if before is None:
-            return
         try:
             from meshpool_harness.agent import tidy as TD
-            texts = list(getattr(self, "_user_said", None) or []) or [getattr(self, "_asked_text", "") or ""]
-            TD.hide_sidecars(self.root, before, getattr(self, "_tidy_t0", 0.0))
-            files = TD.strays(self.root, before, texts, getattr(self, "_tidy_t0", 0.0))
+            turn = TD.end(self)
+            if turn is None:                               # another chat is still at work here: it tidies for both
+                return
+            before, texts, t0 = turn
+            TD.hide_sidecars(self.root, before, t0)
+            files = TD.strays(self.root, before, texts, t0)
+            if files:
+                other = TD.built_for_others(str(getattr(getattr(self, "mcp", None), "chat", "") or ""), t0)
+                files = [f for f in files if os.path.realpath(f) not in other]
             folder, moved = TD.put_away(self.root, files)
             if not moved:
                 return

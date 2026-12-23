@@ -87,17 +87,19 @@ JOBS = {
     "library": [["deck_search", {"text": "waterfall chart", "limit": 5}], ["find_icon", {"query": "growth"}], ["slide_layouts", {"message": "Sales grew 12% in three regions"}], ["house_template", {"slides": "1,4", "output": "house-{n}.pptx"}]],
     "slides engine": [["make_deck", {"request": "Three slides on sales by month from sales.csv", "files": ["sales.csv"], "slides": 3, "brief_ok": True, "save_as": "sales-{n}.pptx"}], ["office_job_status", {"job_id": "JOB"}]],
     "data engine": [["analyze_data", {"request": "Total sales by region", "files": ["sales.csv"]}], ["office_job_status", {"job_id": "JOB"}]],
-    "browser": [["browser_open", {"url": U}], ["browser_type", {"ref": "REF", "text": "10/23/2026"}], ["browser_scroll", {"direction": "down"}], ["browser_snapshot", {}], ["browser_screenshot", {}], ["browser_tabs", {}], ["browser_close", {}]],
+    "browser": [["browser_open", {"url": U}], ["browser_type", {"ref": "REF", "text": "10/23/2026"}], ["browser_scroll", {"direction": "down"}], ["browser_snapshot", {}], ["browser_tabs", {}], ["browser_screenshot", {}]],
     "page check": [["ui_smoke", {"url": U}], ["ui_audit", {"url": U}]],
     "code": [["shell", {"command": "python3 -c \"print(sum(range(10**6)))\"; ls"}], ["shell", {"command": "wc -l calc.py sales.csv"}]],
     "memory": [["memory_save", {"fact": "The user prefers short tables {n}."}], ["memory_view", {}], ["project_note", {"note": "Sales come from sales.csv {n}."}], ["search_chats", {"query": "sales"}], ["schedule_task", {"prompt": "Say hello", "when": "daily", "time": "09:00", "name": "t{n}"}], ["list_scheduled_tasks", {}], ["memory_forget", {"text": "short tables {n}"}]],
     "internet": [["fetch_url", {"url": "https://example.com/"}], ["web_research", {"query": "sales growth 2025"}], ["company_logo", {"company": "Siemens"}]],
 }
+JOBS = {k: v for k, v in JOBS.items() if k in os.environ.get("ONLY", k).split(",")}
 NET = {"fetch_url", "web_research", "company_logo"}
 ENGINE = {"make_deck", "analyze_data", "office_job_status"}      # built by a model: the stand-in's plan may be refused, in words
 
 env = dict(os.environ, MH_UI_OPEN_PAGE="1", MESHPOOL_HOME=str(home), MESHPOOL_PRINT_LAUNCH_URL="1", HOME=str(home / "user"),
-           MH_BROWSER_HEADLESS="1", MH_LEARN="0", MH_ALLOW_SYSTEM_SOFFICE="1")
+           MH_BROWSER_HEADLESS="1", MH_LEARN="0", MH_ALLOW_SYSTEM_SOFFICE="1", TMPDIR=str(home / "tmp"))
+(home / "tmp").mkdir()                                         # its own temporary folder: what is left in it after quitting is a leak
 (home / "user").mkdir()
 log = open(f"/tmp/all-tools-{PORT}.log", "w")
 app = subprocess.Popen([sys.executable, "-m", "meshpool_harness", "ui", "--port", str(PORT), "--no-browser"], cwd=str(APP), env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -167,6 +169,7 @@ def job(sid, name, limit=600):
             crash = re.search(r"Traceback \(most recent|Segmentation|internal error", text)
             if crash or e.get("ok") is False and tool not in NET | ENGINE:
                 t["failed"] += 1; t["said"] = f"[{name}, job {n}] {text[:400]}"
+                (Path(OUT).parent / f"job-{n}.json").write_text(json.dumps(evs, indent=1))
         if len(got) < len(calls) and not errs:
             bad.append(f"{name}: {len(got)} of {len(calls)} tools answered")
     return evs
@@ -251,7 +254,28 @@ while time.time() - t0 < SECS and app.poll() is None:
 died = app.poll()
 stop.set()
 for t in ts:
-    t.join(120)
+    t.join(180)
+
+
+def by_kind():
+    """Memory of the helpers still running, by program, in MB."""
+    out = {}
+    for k in ap.children(recursive=True):
+        try:
+            cmd = k.cmdline()
+            nm = next((c.split(".")[-1] for c in cmd if c.startswith("meshpool_harness.")), Path((cmd or ["?"])[0]).name)
+            out[nm] = out.get(nm, 0) + k.memory_full_info().pss / 2**20
+        except psutil.Error:
+            pass
+    return {k: round(v) for k, v in sorted(out.items(), key=lambda x: -x[1])}
+
+
+quiet = {}
+for s_ in (0, 100, 330) if died is None else ():                 # the work is over: what stays in use
+    time.sleep(s_ - max(quiet, default=0))
+    quiet[s_] = {"app": round(mem()[0]), **by_kind()}
+    print(json.dumps({"seconds_after": s_, **quiet[s_]}), flush=True)
+died = app.poll() if died is None else died
 kids = ap.children(recursive=True) if died is None else []
 app.terminate()
 try:
@@ -264,12 +288,18 @@ if died is not None:
 bad += [f"{k}: failed {v['failed']} of {v['calls']}: {v['said']}" for k, v in tools.items() if v["failed"]]
 if left:
     bad.append(f"left running after quit: {[p.pid for p in left]}")
+kinds = {}
+for d in (home / "tmp").iterdir():
+    if d.name.startswith("meshpool-shots"):                     # pictures for the user: kept for a day
+        continue
+    kinds.setdefault(re.sub(r"[-_.][A-Za-z0-9_]{6,}$", "", d.name), []).append(sum(f.stat().st_size for f in d.rglob("*") if f.is_file()) if d.is_dir() else 0)
+bad += [f"left in the temporary folder: {len(v)} of {k}, {sum(v) // 1024} KB" for k, v in kinds.items() if len(v) > 3 or sum(v) > 2**20]
 third = max(1, len(samples) // 3)
-res = {"alone": alone, "pdf_reader": readers, "tools": tools, "turns": turns, "failures": bad, "samples": samples,
+res = {"alone": alone, "pdf_reader": readers, "after": quiet, "tools": tools, "turns": turns, "failures": bad, "samples": samples, "left_in_temp": {k: len(v) for k, v in kinds.items()},
        "together": {"app_first_third": statistics.median(s["app_mb"] for s in samples[:third]), "app_last_third": statistics.median(s["app_mb"] for s in samples[-third:]),
                     "app_peak": max(s["app_mb"] for s in samples), "helpers_peak": max(s["helpers_mb"] for s in samples)} if samples else {}}
 json.dump(res, open(OUT, "w"), indent=1)
 mock.terminate(); web.shutdown()
 shutil.rmtree(home, ignore_errors=True); shutil.rmtree(proj, ignore_errors=True)
-print(json.dumps({k: res[k] for k in ("tools", "turns", "together", "failures")}, indent=1))
+print(json.dumps({k: res[k] for k in ("tools", "turns", "together", "after", "left_in_temp", "failures")}, indent=1))
 sys.exit(1 if bad else 0)

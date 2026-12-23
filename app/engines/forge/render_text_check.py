@@ -6,7 +6,6 @@ for whole in the render (a label that wrapped to 'Partici / pated'). Independent
 from __future__ import annotations
 
 import re
-import tempfile
 
 from meshpool_harness.core.swallowed import swallowed
 
@@ -16,7 +15,8 @@ def _pdf(pptx) -> str | None:
         from engines.forge.common import soffice_convert
     except Exception:  # noqa: BLE001
         from .common import soffice_convert
-    td = tempfile.mkdtemp(prefix="rtc_")
+    from meshpool_harness import tempdirs
+    td = tempdirs.short_lived("rtc_")                      # not left behind: 9,000 of these filled a test computer's disk
     return str(soffice_convert(str(pptx), "pdf", td))
 
 
