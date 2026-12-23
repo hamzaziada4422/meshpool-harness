@@ -11,7 +11,8 @@ One line per fault, a total per rule, exit code 1 when there is a fault. The rul
             between the body and the footer)
   artwork   nothing lies on the logo, the colour band, the footer or the page number
   fonts     text, charts and tables use the theme's fonts and no other
-  colours   the theme is the template's, and every colour is a theme colour
+  colours   the theme is the template's, and every colour is a theme colour or one of the few fixed ones that mean good,
+            warning or bad (engines/forge/meaning.py), which are the same on every template
   ends      the first page is the template's cover, the last one its closing page, a section page its section page
   leftover  no empty placeholder and no text of the template's sample pages
   footer    the page number and the footer text are the template's, where the template has them
@@ -127,6 +128,7 @@ def _roots(slide):
 
 
 def audit(deck, template) -> list[dict]:
+    from engines.forge.meaning import FIXED
     T = facts(template)
     prs = _open(deck)
     W, H = prs.slide_width / E, prs.slide_height / E
@@ -143,7 +145,7 @@ def audit(deck, template) -> list[dict]:
     if fonts != T["theme"][1]:
         f(0, "fonts", f"the theme's fonts were changed: {T['theme'][1]} to {fonts}")
     okf = {x.lower() for x in T["theme"][1].values()} | {"+mj-lt", "+mn-lt"}
-    okc = set(T["theme"][0].values()) | {"FFFFFF", "000000"} & set()
+    okc = set(T["theme"][0].values()) | FIXED
     slides = list(prs.slides)
     kinds = []
     has_cover = any(v["kind"] == "cover" for v in T["layouts"].values())
