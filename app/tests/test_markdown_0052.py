@@ -363,3 +363,28 @@ def test_an_arabic_line_is_on_the_right_in_either_page(page, src, ui):
         const rg = document.createRange(); rg.selectNodeContents(last); const r = [...rg.getClientRects()].reduce((m, c) => Math.max(m, c.right), 0);
         return {gap: Math.round(box.right - r), copy: pre && pre.querySelector('[data-copycode]').getBoundingClientRect().left > pre.getBoundingClientRect().left + 300}; }""")
     assert got["gap"] <= 26 and got["copy"] is not False, got
+
+
+def test_a_bracket_in_a_formula_stays_on_its_line(page):
+    """KaTeX calls a closing bracket .mclose, the name of the settings' close button: it was placed as that button is."""
+    page.evaluate("() => { window.mdNow = mdRest('b', 'The rate is $g = (b - a)/a$ here'); }")
+    _settle(page)
+    tops = page.evaluate("() => ['.mopen', '.mclose'].map(s => Math.round(mdNow.querySelector('.katex-html ' + s).getBoundingClientRect().top))")
+    assert tops[0] == tops[1], tops
+
+
+def test_a_file_named_in_a_sentence_sits_on_its_line(page):
+    got = page.evaluate("""() => { const root = window.curRoot; window.curRoot = () => '/w/proj'; let d; try { d = mdRest('f', 'See [the notes](out/notes.md) now'); } finally { window.curRoot = root; }
+        const b = d.querySelector('.flink'), rg = document.createRange(), at = n => { rg.selectNodeContents(n); return Math.round(rg.getBoundingClientRect().bottom); };
+        return [b.dataset.open, at(b.lastChild) - at(d.querySelector('p').firstChild)]; }""")
+    assert got[0] == "out/notes.md" and abs(got[1]) <= 1, got
+
+
+def test_a_md_file_is_drawn_like_a_reply(page):
+    """The file preview had no quote bar, wider lists and an empty gap where a formula or a diagram belongs."""
+    src = "- one\n\n> said\n\n$x^2$\n\n```mermaid\ngraph TD; A-->B\n```\n\n```py\nx = 1\n```"
+    got = page.evaluate("""src => { const h = document.querySelector('#mdhost'), a = mdRest('a', src), b = document.createElement('div'); b.className = 'pv-md md'; h.append(b); b.innerHTML = md(src); rich010(b);
+        const of = d => ['ul', 'blockquote', 'pre'].map(s => { const c = getComputedStyle(d.querySelector(s)); return [c.paddingLeft, c.borderLeftWidth, c.marginTop]; }); return [of(a), of(b)]; }""", src)
+    assert got[0] == got[1]
+    _settle(page)
+    assert page.evaluate("document.querySelectorAll('#mdhost .pv-md .katex, #mdhost .pv-md .mermaid-box svg').length") >= 2
