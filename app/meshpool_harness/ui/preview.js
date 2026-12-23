@@ -2,7 +2,7 @@
    Server side: ui/previews.py (GET /api/preview). Loaded before app.js (its helpers are only called later); uses app.js helpers ($, esc, md, api, post, toast, ICON).
    Page images and tables come from the server; HTML runs in a sandboxed frame (scripts and forms yes, same origin no);
    SVG is only ever an <img> from a blob, never markup in the page. */
-const PVX = {open: false, id: 0, root: "", path: "", m: null, page: 0, code: false, sheet: 0, urls: [], opener: null, snippet: null, poll: 0, back: null, backNext: null};
+const PVX = {open: false, id: 0, root: "", path: "", m: null, page: 0, code: false, sheet: 0, urls: [], opener: null, snippet: null, poll: 0, back: null, backNext: null, site: null};
 
 const PV_GROUPS = [
   [/^(pptx|ppt|pptm|ppsx|pps|potx|odp|key)$/, "Deck", "PowerPoint"],
@@ -221,10 +221,11 @@ async function openPreview(root, path, quiet, at) {
 // A file a turn changed while its preview is open: its pages are read again, on the same page (a deck that grew from
 // 6 to 7 slides kept "2 / 6" until it was reopened: Daniel, 0.0.19). app.js calls this with the turn's changed files.
 async function pvRefresh(root, paths) {
-  if (!PVX.open || PVX.snippet || !PVX.path || PVX.root !== root || !(paths || []).includes(PVX.path)) return;
-  if (!PVX.m) return;
+  if (!PVX.open || PVX.snippet || !PVX.path || PVX.root !== root) return;
+  if (pvSiteOn(PVX.site)) return pvSiteCheck(PVX.site);      // a web page: any file it uses may be the one that changed
+  if (!PVX.m || !(paths || []).includes(PVX.path)) return;
   const sheet = PVX.m.kind === "sheet" || !!PVX.m.sheets;
-  if (PVX.m.kind !== "pages" && !sheet && !["html", "md"].includes(PVX.m.kind)) return;
+  if (PVX.m.kind !== "pages" && !sheet && PVX.m.kind !== "md") return;
   const id = PVX.id, keep = PVX.page || 0, was = PVX.m.kind;
   const sc = $(".pv-sheet"), top = sc ? sc.scrollTop : 0, left = sc ? sc.scrollLeft : 0, tab = PVX.sheet;
   let m; try { m = await api(`/api/preview?${pvQuery(root, PVX.path)}&fresh=${Date.now()}`); } catch (e) { return; }
@@ -239,7 +240,7 @@ async function pvRefresh(root, paths) {
     const w = $(".pv-sheet"); if (w) { w.scrollTop = top; w.scrollLeft = left; }
     return;
   }
-  if (m.kind === was) { PVX.m = m; pvBody(); }                  // a page or a note: drawn again
+  if (m.kind === was) { PVX.m = m; pvBody(); }                  // a note: drawn again
 }
 // Code from a reply (no file): html or svg, shown the same way.
 async function openPreviewCode(lang, code) {
@@ -267,9 +268,10 @@ function pvBody() {
     const f = document.createElement("iframe");
     f.className = "pv-frame"; f.title = m.name || "HTML preview";
     f.setAttribute("sandbox", "allow-scripts allow-forms");   // scripts and forms work (a sign-up form can be tried); never allow-same-origin with scripts; no popups, no top navigation
+    st.appendChild(f);
+    if (!m.snippet) return pvSiteOpen(f);
     // The page keeps the HTML on the server and frames the address it gets back: a frame made from srcdoc would take
     // on this page's security policy, which allows no inline script, and the preview's own scripts would stop.
-    st.appendChild(f);
     post("/api/preview/frame", {html: m.text}).then(r => { if (id === PVX.id && f.isConnected) f.src = r.url; }, () => { f.srcdoc = m.text; });
     return;
   }
@@ -309,6 +311,33 @@ function pvBody() {
     wrap.appendChild(b); st.appendChild(wrap); return;
   }
   pvNote(m.note || "meshpool cannot show this kind of file yet.");
+}
+// A web page from a file: the server gives the frame the page's own folder (ui/preview_site.py), so its stylesheets,
+// scripts, pictures and links work. While it is open, the server is asked whether a file the page uses has changed.
+const pvSiteOn = s => !!s && s.id === PVX.id && !!PVX.m && PVX.m.kind === "html";      // still the page on screen (Edit puts the editor there)
+async function pvSiteOpen(f) {
+  const id = PVX.id;
+  try {
+    if (!PVX.site || PVX.site.id !== id) {
+      const r = await post("/api/preview/site", {root: PVX.root, path: PVX.path});
+      if (id !== PVX.id) return;
+      const s = PVX.site = {id, key: r.id, url: r.url};
+      s.timer = setInterval(() => { if (!pvSiteOn(s)) clearInterval(s.timer); else if (!document.hidden) pvSiteCheck(s); }, 2000);
+    }
+    if (f.isConnected) f.src = PVX.site.url;
+  } catch (e) { if (id === PVX.id && f.isConnected) pvNote(e.message); }
+}
+async function pvSiteCheck(s) {
+  let r; try { r = await api(`/api/preview/site?id=${encodeURIComponent(s.key)}`); } catch (e) { return; }
+  if (!pvSiteOn(s)) return;
+  s.url = r.url;                                                // the page of the site the person is on now
+  if (!r.changed) return;
+  const f = $("#pvStage .pv-frame"); if (f) f.src = s.url;
+  let m; try { m = await api(`/api/preview?${pvQuery(PVX.root, PVX.path)}&fresh=${Date.now()}`); } catch (e) { return; }
+  if (!pvSiteOn(s)) return;
+  PVX.m = m;                                                    // the text under Code
+  if (m.kind !== "html") return pvBody();
+  const c = PVX.code && $("#pvStage .pv-code"); if (c && c.textContent !== m.text) c.textContent = m.text;
 }
 function pvCode(text) {
   const pre = document.createElement("pre"); pre.className = "pv-code"; pre.tabIndex = 0; pre.textContent = text;

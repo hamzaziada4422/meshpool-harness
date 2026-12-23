@@ -959,5 +959,6 @@
  "home.add_office_text": "Ask for changes right inside your open file. Set up once, in about a minute.",
  "home.add": "Add",
  "plugins.in_office": "Inside your files",
- "plugins.office_added": "Added. Open a file, click Add-ins, then meshpool."
+ "plugins.office_added": "Added. Open a file, click Add-ins, then meshpool.",
+ "preview.site_missing": "meshpool cannot show this file here. Check that it is in the same folder as the page you opened."
 }

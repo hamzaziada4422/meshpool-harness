@@ -257,6 +257,83 @@ def test_a_file_saved_by_another_program_draws_the_page_again(page, proj, rel):
     assert _in_frame(page, "() => document.querySelector('#i').value") == "typed"
 
 
+def test_a_change_keeps_the_page_of_the_site_the_person_is_on(page, proj):
+    """The frame went back to the first page of the site each time the agent saved a file."""
+    _show(page, proj)
+    assert _until(page, _text("#h"), "Shop") == "Shop"
+    _in_frame(page, "() => { document.querySelector('#next').click(); }")
+    assert _until(page, _text("#h"), "About us") == "About us"
+    f = proj / "site" / "pages" / "about.html"
+    f.write_text(f.read_text(encoding="utf-8").replace("About us", "About them"), encoding="utf-8")
+    assert _until(page, _text("#h"), "About them", 15) == "About them"
+    # a file the first page used, and this one does not, changes nothing here
+    _in_frame(page, "() => { window.kept = 1; }")
+    (proj / "site" / "js" / "app.js").write_text("1", encoding="utf-8")
+    page.wait_for_timeout(5000)
+    assert _in_frame(page, "() => window.kept") == 1
+
+
+def test_a_page_inside_the_page_is_not_taken_for_the_page(page, proj):
+    (proj / "site" / "outer.html").write_text('<!doctype html><link rel="stylesheet" href="css/style.css"><h1 id="h">Outer</h1><iframe src="pages/about.html"></iframe>', encoding="utf-8")
+    _show(page, proj, "site/outer.html")
+    assert _until(page, _text("#h"), "Outer") == "Outer"
+    page.wait_for_timeout(800)
+    (proj / "site" / "css" / "style.css").write_text(f"h1 {{ color: {GREEN}; }}", encoding="utf-8")
+    assert _until(page, _color("#h"), GREEN, 15) == GREEN
+    assert _in_frame(page, _text("#h")) == "Outer"
+
+
+def test_a_file_the_page_was_missing_is_used_once_it_is_made(page, proj):
+    """The agent writes index.html first and its stylesheet a moment later."""
+    (proj / "site" / "early.html").write_text('<!doctype html><link rel="stylesheet" href="css/late.css"><h1 id="h">Early</h1>', encoding="utf-8")
+    _show(page, proj, "site/early.html")
+    assert _until(page, _text("#h"), "Early") == "Early"
+    page.wait_for_timeout(500)
+    (proj / "site" / "css" / "late.css").write_text(f"h1 {{ color: {GREEN}; }}", encoding="utf-8")
+    assert _until(page, _color("#h"), GREEN, 15) == GREEN
+
+
+def test_the_code_view_and_the_preview_both_show_the_saved_page(page, proj):
+    _show(page, proj)
+    assert _until(page, _text("#h"), "Shop") == "Shop"
+    page.click("#pvSeg [data-v=code]")
+    assert ">Shop<" in page.text_content("#pvStage .pv-code")
+    f = proj / "site" / "index.html"
+    f.write_text(f.read_text(encoding="utf-8").replace(">Shop<", ">Shop two<"), encoding="utf-8")
+    page.wait_for_function("() => document.querySelector('#pvStage .pv-code')?.textContent.includes('>Shop two<')", timeout=15000)
+    page.click("#pvSeg [data-v=view]")
+    assert _until(page, _text("#h"), "Shop two") == "Shop two"
+
+
+def test_a_change_on_disk_leaves_the_editor_open(page, proj):
+    """Edit puts the text editor in the same pane: the check of the page behind it must stop there."""
+    _show(page, proj)
+    assert _until(page, _text("#h"), "Shop") == "Shop"
+    page.click("#pvAlt")
+    page.wait_for_selector("#edTa", timeout=15000)
+    asked = []
+    page.on("request", lambda r: asked.append(r.url) if "/api/preview/site" in r.url else None)
+    (proj / "site" / "css" / "style.css").write_text(f"h1 {{ color: {GREEN}; }}", encoding="utf-8")
+    page.evaluate("async r => { await pvRefresh(r, ['site/css/style.css']); }", str(proj))
+    page.wait_for_timeout(4500)
+    assert page.query_selector("#edTa") and page.evaluate("() => PVX.m.kind") == "editor" and len(asked) <= 1
+
+
+def test_a_link_to_a_folder_opens_its_index_and_a_broken_link_says_so(app, page, proj):
+    (proj / "site" / "pages" / "index.html").write_text('<!doctype html><link rel="stylesheet" href="../css/style.css"><h1 id="h">Pages</h1>', encoding="utf-8")
+    (proj / "site" / "links.html").write_text('<!doctype html><h1 id="h">Links</h1><a id="a" href="pages">a</a><a id="b" href="gone.html">b</a>', encoding="utf-8")
+    base = _show(page, proj, "site/links.html")
+    assert _until(page, _text("#h"), "Links") == "Links"
+    assert _http(app, base + "pages")[:2][0] == 302 and _http(app, base + "pages/")[0] == 200
+    _in_frame(page, "() => { document.querySelector('#a').click(); }")
+    assert _until(page, _color("#h"), RED) == RED and _in_frame(page, _text("#h")) == "Pages"
+    _show(page, proj, "site/links.html")
+    assert _until(page, _text("#h"), "Links") == "Links"
+    _in_frame(page, "() => { document.querySelector('#b').click(); }")
+    want = "meshpool cannot show this file here. Check that it is in the same folder as the page you opened."
+    assert _until(page, "() => document.body?.innerText.trim()", want) == want
+
+
 # ------------------------------------------------------------------------------------------------------ what the frame may get
 def test_every_file_of_the_site_is_sandboxed_like_the_page_and_keeps_its_type(app, page, proj):
     from meshpool_harness.ui import server as S
@@ -313,8 +390,10 @@ def test_no_link_leads_out_of_the_page_folder(app, page, proj, tmp_path):
 def test_hidden_files_keys_and_passwords_are_never_served(app, page, proj):
     site = proj / "site"
     private = [".env", ".env.local", ".ENV", ".htpasswd", ".git/config", ".ssh/id_ed25519", "js/.hidden/x.js", "id_rsa", "server.pem",
-               "private.key", "credentials.json", "client_secret_1.json", "secrets.json", "prod.env"]
-    fine = ["css/design-tokens.css", "js/tokenizer.js", "js/keyboard.js", "js/secret-santa.js", "css/author.css"]      # ordinary names
+               "private.key", "credentials.json", "client_secret_1.json", "secrets.json", "prod.env", "token.json",
+               "aws-credentials.csv", "secrets/live.js", "config.php", "report.docx"]
+    fine = ["css/design-tokens.css", "js/tokenizer.js", "js/keyboard.js", "js/secret-santa.js", "css/author.css", "js/auth.js",
+            "design-tokens.json", "authors.json", "secret-santa.json"]      # ordinary names
     for rel in private + fine:
         (site / rel).parent.mkdir(parents=True, exist_ok=True)
         (site / rel).write_text(MARK if rel in private else "/* fine */", encoding="utf-8")
@@ -332,9 +411,13 @@ def test_a_page_in_the_meshpool_home_gets_no_key_and_no_file_of_another_chat(app
     up = mh / "runs" / "_uploads" / "chat-b5other"
     up.mkdir(parents=True, exist_ok=True)
     (up / "note.txt").write_text(MARK, encoding="utf-8")
+    (mh / "chats-b5.json").write_text(MARK, encoding="utf-8")
+    other = mh / "runs" / "b5run"
+    other.mkdir(parents=True)
+    (other / "app.js").write_text(MARK, encoding="utf-8")
     base = _show(page, mh, "page.html")
     _served(app, base, "page.css", b"h1 { color: red }")
-    _refused(app, base, ["meshpool.config", "runs/_uploads/chat-b5other/note.txt"])
+    _refused(app, base, ["meshpool.config", "runs/_uploads/chat-b5other/note.txt", "chats-b5.json", "runs/b5run/app.js"])
 
 
 def test_the_site_is_read_only_and_its_address_cannot_be_guessed(app, page, proj):
