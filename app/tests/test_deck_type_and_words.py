@@ -229,3 +229,11 @@ def test_words_held_on_one_line_are_found_as_a_person_types_them(tmp_path):
     assert "2026-28 plan" in docread.extract(str(out)) and "2026-28 plan" in json.dumps(measure(str(out)))
     assert OM._replace_in_paragraphs(list(Presentation(str(out)).slides[0].shapes[0].text_frame.paragraphs), "2026-28", "2027-29") == 1
     assert Deck(str(out)).replace_text(1, "2026-28 plan", "new plan") == 1
+
+
+def test_the_mark_under_a_heading_of_one_line_is_as_wide_as_its_words(tmp_path):
+    s = _grid("halves", "editorial", {**CHECKS, "heading": "Savings levers by effort and size"}, WHY)
+    sl = _draw(tmp_path, s, "balanced")
+    marks = {sh.name: sh.width / 914400 for sh in sl.shapes if sh.name.startswith("ov_HeadingMark")}
+    size = max(z for t, z in _sizes(sl) if "Savings levers" in t)
+    assert marks and max(marks.values()) >= 0.97 * R._need_w("Savings levers by effort and size", size, bold=True), marks

@@ -316,8 +316,8 @@ def _heading_rule(sl, x, y, w, bl, i, inset=0.0):
     R._rule(sl, x, y, w, TC.TEXT_2, 0.5, f"HeadingRule{i}")
     head = bl[0]["text"] if bl else ""
     first = head.split("\n")[0]
-    mark = min(w, max(0.6, min((R._need_w(first, bl[0]["size"], bold=True) if head else 0.6) + inset,
-                                w * 0.45 + inset)))
+    wide = (R._need_w(first, bl[0]["size"], bold=True) if head else 0.6) + inset
+    mark = min(w, max(0.6, wide if wide <= w else w * 0.45 + inset))   # a heading of one line is marked whole
     R._fill(sl, x, y - 0.03, mark, 0.03, TC.ACCENT_1, f"ov_HeadingMark{i}")   # a bar, not a heavy rule (P9)
 
 
