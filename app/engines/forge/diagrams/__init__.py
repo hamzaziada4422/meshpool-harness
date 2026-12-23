@@ -23,6 +23,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 
 from .. import parts as P
 from .. import render as R
+from ..matrix_axes import Axes
 
 DRAW: dict = {}          # part type -> draw(ctx, sl, n, part, box, look, i, s, card)
 NEEDS: dict = {}         # part type -> keys of which at least one must be non-empty
@@ -185,12 +186,15 @@ def p_matrix3(ctx, sl, n, part, box, look, i, s, card):
     labels (optional, `cells` 3x3, top row first) name the zones."""
     x, y, w, h = box
     risk = part.get("type") == "risk_matrix" or bool(part.get("risk"))
-    xl, xlo, xhi = _axis_words(part.get("x_axis"), "Likelihood" if risk else "")
-    yl, ylo, yhi = _axis_words(part.get("y_axis"), "Impact" if risk else "")
+    xl, *xe = _axis_words(part.get("x_axis"), "Likelihood" if risk else "")
+    yl, *ye = _axis_words(part.get("y_axis"), "Impact" if risk else "")
     items = [it for it in part.get("items") or [] if isinstance(it, dict)][:12]
-    gw = max(R._need_w(t, R.bump(10, 0.5), True) for t in (ylo, yhi)) + 0.34   # the y axis column: Low and High only
-    top = 0.32 if yl else 0.0                                                  # the y axis name above the grid
-    bot = 0.44                                                                 # the x axis band
+    az = R.bump(10, 0.5)
+    axes = Axes((f"{xl} →" if xl else "", *xe), (f"↑ {yl}" if yl else "", *ye), w, h, az, R.bump(11, 0.5), 0.34, 0.1,
+                0.24, 0.32)
+    axes.note(ctx, n, s, f"the axis text of part {i}")
+    gw, top = axes.left, axes.top                                              # the y axis column, and its name above
+    bot = axes.foot + 0.2                                                      # the x axis band
     gap = 0.05
     cw, ch = (w - gw - 2 * gap) / 3, (h - top - bot - 2 * gap) / 3
     # severity (x + y, 2 to 6) in three bands: low 2-3 light, medium 4 mid, high 5-6 accent with knockout text
@@ -202,9 +206,9 @@ def p_matrix3(ctx, sl, n, part, box, look, i, s, card):
         groups.setdefault((level(it.get("x")), level(it.get("y"))), []).append((k + 1, it))
     size = R.bump(11, 0.5)
     gy0 = y + top
-    if yl:
+    if axes.y_name:
         R._write(R._box(sl, x + gw, y, w - gw, top - 0.04, f"ov_M3YName{i}", MSO_ANCHOR.BOTTOM),
-                 [{"text": f"↑ {yl}", "size": R.bump(11, 0.5), "bold": True, "numbers": False}])
+                 [{"text": axes.y_name, "size": R.bump(11, 0.5), "bold": True, "numbers": False}])
     for cx_ in (1, 2, 3):
         for cy_ in (1, 2, 3):
             gx = x + gw + (cx_ - 1) * (cw + gap)
@@ -226,24 +230,17 @@ def p_matrix3(ctx, sl, n, part, box, look, i, s, card):
             if bl:
                 label_box(ctx, sl, n, s, cell, bl, cw, ch, f"cell {cx_},{cy_} of part {i}", MSO_ANCHOR.TOP,
                           (0.1, 0.08, 0.08, 0.06), grow=2)
-    # axes: an arrow up the left edge and along the bottom, Low and High at the ends, the x axis name centred
+    # axes: an arrow up the left edge and along the bottom, Low and High at the ends, the x axis name between them
     gh = 3 * ch + 2 * gap
     P._vline(sl, x + gw - 0.06, gy0, gh, TC.TEXT_1, 0.75, f"ov_M3YAxis{i}", arrow=True)
-    for lab, yy, an, tag in ((yhi, gy0, MSO_ANCHOR.TOP, "High"), (ylo, gy0 + gh - 0.24, MSO_ANCHOR.BOTTOM, "Low")):
-        R._write(R._box(sl, x, yy, gw - 0.2, 0.24, f"ov_M3YEnd{i}_{tag}", an),
-                 [{"text": lab, "size": R.bump(10, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT}])
+    for lab, yy, an, tag in ((axes.y_high, gy0, MSO_ANCHOR.TOP, "High"),
+                             (axes.y_low, gy0 + gh - axes.y_h, MSO_ANCHOR.BOTTOM, "Low")):
+        R._write(R._box(sl, x, yy, gw - 0.2, axes.y_h, f"ov_M3YEnd{i}_{tag}", an),
+                 [{"text": lab, "size": az, "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT}])
     by = gy0 + gh + 0.06                                  # the names start under the arrow's head, 0.15in tall
     ax = R._rule(sl, x + gw, by, w - gw, TC.TEXT_1, 0.75, f"ov_M3XAxis{i}")
     P._arrow(ax)
-    lw = max(R._need_w(t, R.bump(10, 0.5), True) for t in (xlo, xhi)) + 0.1
-    R._write(R._box(sl, x + gw, by + 0.1, lw, 0.24, f"ov_M3XLow{i}"),
-             [{"text": xlo, "size": R.bump(10, 0.5), "bold": True, "numbers": False}])
-    if xl:
-        R._write(R._box(sl, x + gw + lw, by + 0.1, w - gw - 2 * lw, 0.24, f"ov_M3XName{i}"),
-                 [{"text": f"{xl} →", "size": R.bump(11, 0.5), "bold": True, "numbers": False,
-                   "align": PP_ALIGN.CENTER}])
-    R._write(R._box(sl, x + w - lw, by + 0.1, lw, 0.24, f"ov_M3XHigh{i}"),
-             [{"text": xhi, "size": R.bump(10, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT}])
+    P.x_axis_words(sl, axes, x + gw, by + 0.1, "ov_M3X", i)
 
 
 register("risk_matrix", p_matrix3, ("items",), _matrix_check, min_h=3.0, archetypes=("risk_matrix",))

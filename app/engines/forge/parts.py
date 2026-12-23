@@ -35,6 +35,7 @@ from . import render as R
 from . import spacing as SP  # noqa: E402
 from . import auto_icons as AI  # noqa: E402
 from . import house as HS  # noqa: E402
+from .matrix_axes import Axes  # noqa: E402
 
 GAP = 0.25                     # between regions
 POINTER_GAP = 0.5              # between evidence and the so-what under it: the pointer and its air
@@ -2114,6 +2115,15 @@ def _axis(v):
     return _txt(v), "Low", "High"
 
 
+def x_axis_words(sl, axes, x, y, name, i, middle="Name"):
+    """The two ends of a matrix's x axis and its name, where matrix_axes.Axes placed them."""
+    side = {"Name": PP_ALIGN.CENTER, "High": PP_ALIGN.RIGHT}
+    for tag, text, dx, dy, w, h in axes.x_words:
+        b = {"text": text, "size": axes.name_size if tag == "Name" else axes.size, "bold": True, "numbers": False}
+        R._write(R._box(sl, x + dx, y + dy, w, h, f"{name}{middle if tag == 'Name' else tag}{i}"),
+                 [dict(b, align=side[tag]) if tag in side else b])
+
+
 def p_matrix2x2(ctx, sl, n, part, box, look, i, s, card):
     x, y, w, h = box
     qs = [q if isinstance(q, dict) else {"title": str(q)} for q in (part.get("quadrants") or [])[:4]]
@@ -2121,13 +2131,15 @@ def p_matrix2x2(ctx, sl, n, part, box, look, i, s, card):
     xl, xlo, xhi = _axis(part.get("x_axis") or part.get("x") or "")
     yl, ylo, yhi = _axis(part.get("y_axis") or part.get("y") or "")
     hl = part.get("highlight")
-    az = R.bump(10, 0.5)                                 # 0.0.50: measured at the size drawn, plus the box's
-    gw = max(R._need_w(t, az, True) for t in (ylo, yhi)) + 0.5 if yl else 0.0   # insets: "High" broke to "Hig h"
-    top_h = 0.28 if yl else 0.0
-    bot_h = 0.36 if xl else 0.0
-    if yl:
+    az = R.bump(10, 0.5)
+    axes = Axes((xl, xlo, xhi) if xl else ("", "", ""), (yl, ylo, yhi), w, h, az, R.bump(11, 0.5), 0.5, 0.3, 0.22,
+                0.28, bool(yl))
+    axes.note(ctx, n, s, f"the axis text of part {i}")
+    gw, top_h = axes.left, axes.top
+    bot_h = axes.foot + 0.14 if xl else 0.0
+    if axes.y_name:
         R._write(R._box(sl, x + gw, y, w - gw, top_h - 0.04, f"ov_MxYLabel{i}", MSO_ANCHOR.BOTTOM),
-                 [{"text": yl, "size": R.bump(11, 0.5), "bold": True, "numbers": False}])
+                 [{"text": axes.y_name, "size": axes.name_size, "bold": True, "numbers": False}])
     g = 0.08
     qx, qy = x + gw, y + top_h
     qw, qh = (w - gw - g) / 2, (h - top_h - bot_h - g) / 2
@@ -2150,21 +2162,16 @@ def p_matrix2x2(ctx, sl, n, part, box, look, i, s, card):
             _in_shape(shp, bl, ctx, n, (0.12, 0.08, 0.12, 0.08), MSO_ANCHOR.TOP)
     if yl:                                               # y axis: High at the top, Low at the bottom, an arrow up
         _vline(sl, x + gw - 0.05, qy, 2 * qh + g, TC.TEXT_1, 0.75, f"ov_MxYAxis{i}", arrow=True)
-        R._write(R._box(sl, x, qy, gw - 0.24, 0.24, f"ov_MxYHigh{i}"),
-                 [{"text": yhi, "size": R.bump(10, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT}])
-        R._write(R._box(sl, x, qy + 2 * qh + g - 0.24, gw - 0.24, 0.24, f"ov_MxYLow{i}", MSO_ANCHOR.BOTTOM),
-                 [{"text": ylo, "size": R.bump(10, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT}])
+        yh = max(0.24, axes.y_h)
+        R._write(R._box(sl, x, qy, gw - 0.24, yh, f"ov_MxYHigh{i}"),
+                 [{"text": axes.y_high, "size": az, "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT}])
+        R._write(R._box(sl, x, qy + 2 * qh + g - yh, gw - 0.24, yh, f"ov_MxYLow{i}", MSO_ANCHOR.BOTTOM),
+                 [{"text": axes.y_low, "size": az, "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT}])
     if xl:                                               # x axis: Low left, the label centred, High right, all clear
         by = qy + 2 * qh + g + 0.05                      # of the arrow's head ("High" was printed over it)
         ax = R._rule(sl, qx, by, w - gw, TC.TEXT_1, 0.75, f"ov_MxXAxis{i}")
         _arrow(ax)
-        lw = max(R._need_w(t, az, True) for t in (xlo, xhi)) + 0.3
-        R._write(R._box(sl, qx, by + 0.09, lw, 0.22, f"ov_MxXLow{i}"),
-                 [{"text": xlo, "size": R.bump(10, 0.5), "bold": True, "numbers": False}])
-        R._write(R._box(sl, qx + lw, by + 0.09, w - gw - 2 * lw, 0.22, f"ov_MxXLabel{i}"),
-                 [{"text": xl, "size": R.bump(11, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.CENTER}])
-        R._write(R._box(sl, x + w - lw, by + 0.09, lw, 0.22, f"ov_MxXHigh{i}"),
-                 [{"text": xhi, "size": R.bump(10, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT}])
+        x_axis_words(sl, axes, qx, by + 0.09, "ov_MxX", i, "Label")
 
 
 def _ball(sl, cx, cy, d, score, name, alt=None):
