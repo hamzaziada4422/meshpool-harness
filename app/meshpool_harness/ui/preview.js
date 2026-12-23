@@ -211,7 +211,7 @@ async function openPreview(root, path, quiet, at) {
       pvNote(tries > 3 ? "Preparing the pages. The first time takes a few seconds..." : "Loading the preview...", true);
       PVX.poll = setTimeout(load, 1000); return;
     }
-    if (m.kind === "text" || m.kind === "md") return edLoad(root, path, id);      // text and code open in the editor
+    if (m.kind === "text" || (m.kind === "md" && !m.read)) return edLoad(root, path, id);      // text and code open in the editor; words read from a document are only shown
     PVX.m = m; PVX.page = 0;
     if (m.sheets && Number.isInteger(m.active)) PVX.sheet = Math.min(m.active, m.sheets.length - 1);   // the tab Excel opens on
     pvBody();

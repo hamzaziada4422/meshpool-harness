@@ -41,7 +41,33 @@ def test_non_utf8_bytes_survive_an_edit(tmp_path):
     ws = _ws(tmp_path, "a.txt", b"caf\xe9\nx = 1\n")             # Latin-1, not UTF-8
     ws.edit("a.txt", "x = 1", "x = 2")
     assert (tmp_path / "a.txt").read_bytes() == b"caf\xe9\nx = 2\n"
-    assert "�" in ws.read_file("a.txt")                      # the model sees a replacement character
+    assert "café" in ws.read_file("a.txt")                   # the model sees the letter, and can edit the line it is on
+    ws.edit("a.txt", "café", "thé")
+    assert (tmp_path / "a.txt").read_bytes() == b"th\xe9\nx = 2\n"
+
+
+def test_a_file_in_another_encoding_is_read_edited_and_kept_in_it(tmp_path):
+    ar = "فاتورة رقم ١\r\nالإجمالي 4711\r\n"
+    for name, enc, mark in (("a.txt", "utf-16-le", b"\xff\xfe"), ("b.srt", "cp1256", b"")):
+        text = ar if enc != "cp1256" else ar.replace("١", "1")
+        ws = _ws(tmp_path, name, mark + text.encode(enc))
+        assert "الإجمالي 4711" in ws.read_file(name)
+        ws.edit(name, "الإجمالي 4711", "الإجمالي 5000")
+        assert (tmp_path / name).read_bytes() == mark + text.replace("4711", "5000").encode(enc)
+        ws.apply_patch(f"*** Begin Patch\n*** Update File: {name}\n@@\n-الإجمالي 5000\n+الإجمالي 6000\n*** End Patch")
+        assert (tmp_path / name).read_bytes() == mark + text.replace("4711", "6000").encode(enc)
+        ws.write_file(name, "سطر\n", append=True)
+        assert (tmp_path / name).read_bytes().endswith("سطر\r\n".encode(enc)) and (tmp_path / name).read_bytes().count(b"\xff\xfe") == len(mark) // 2
+
+
+def test_a_letter_the_files_encoding_cannot_write_is_never_lost(tmp_path):
+    ws = _ws(tmp_path, "a.xml", '<?xml version="1.0" encoding="windows-1252"?><a>caf\u00e9 x</a>'.encode("cp1252"))
+    ws.edit("a.xml", "café x", "café فاتورة")
+    from lxml import etree
+    assert etree.fromstring((tmp_path / "a.xml").read_bytes()).text == "café فاتورة"
+    ws = _ws(tmp_path, "b.txt", b"caf\xe9 x\n")
+    ws.edit("b.txt", "café x", "café فاتورة")
+    assert (tmp_path / "b.txt").read_text(encoding="utf-8") == "café فاتورة\n"
 
 
 def test_write_file_keeps_existing_crlf_and_new_files_are_lf(tmp_path):
