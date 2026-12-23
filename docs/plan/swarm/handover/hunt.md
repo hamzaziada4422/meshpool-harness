@@ -23,10 +23,10 @@ Each finding was seen twice by its finder. "Checked" says what a second tester f
 
 | Id | What a person sees | Cause | Checked |
 |---|---|---|---|
-| N1 | Stop does not end the request to the model; after two stops on a local model every new chat waits | `agent/core.py:8919` | |
-| N2 | "Try again" on a hanging reply does finished steps twice (a mail goes out twice) and loses a message added meanwhile | `ui/agent_api.py:4317` | |
-| N3 | A silent model is started again up to 20 times, with a false reason, each time paid | `agent/core.py:8357`, `agent_api.py:4130` | |
-| N4 | After a retry that worked, Stop saves the old words as the answer and drops the real ones; they can land in the next answer | `agent/core.py:5292`, `11199` | |
-| N5 | `{"command": 5}` from the model ends the whole job | `core/tools.py:538` | |
-| N6 | Proxy sign-in, unknown address and bad certificate are called "did not answer" and retried | `agent/core.py:6542`, `8380` | |
-| N7 | Two tidy-ups in one second overwrite each other's file | `agent/tidy.py:276` (belongs to B1) | |
+| N1 | Stop does not end the request to the model; after two stops on a local model every new chat waits | `agent/core.py:8919` | stands, smaller: only when the service sent its headers and then stays silent; two such stops on a local model block new chats |
+| N2 | "Try again" on a hanging reply does finished steps twice (a mail goes out twice) and loses a message added meanwhile | `ui/agent_api.py:4317` | stands, in Ask and Auto, whenever Try again is pressed on a hang after a finished step |
+| N3 | A silent model is started again up to 20 times, with a false reason, each time paid | `agent/core.py:8357`, `agent_api.py:4130` | stands, smaller: needs 6 to 7 minutes of silence; all 20 tries would be about 40 to 60 requests |
+| N4 | After a retry that worked, Stop saves the old words as the answer and drops the real ones; they can land in the next answer | `agent/core.py:5292`, `11199` | stands |
+| N5 | `{"command": 5}` from the model ends the whole job | `core/tools.py:538` | stands, narrow: only a number or true/false |
+| N6 | Proxy sign-in, unknown address and bad certificate are called "did not answer" and retried | `agent/core.py:6542`, `8380` | stands for certificate and proxy sign-in; for an unknown address only the wording |
+| N7 | Two tidy-ups in one second overwrite each other's file | `agent/tidy.py:276` (belongs to B1) | stands, negligible |
