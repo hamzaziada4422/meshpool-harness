@@ -76,7 +76,7 @@ def file_names(text: str) -> list:
 
 
 _LEAD = re.compile(
-    r"^(?:Use the office tool [a-z ]+? on |Make a (?:PDF of |new (?:PowerPoint deck|spreadsheet|Word document|data analysis|"
+    r"^(?:Use the office tool [^.:]+? on |Make a (?:PDF of |new (?:PowerPoint deck|spreadsheet|Word document|data analysis|"
     r"office file)(?:, | from )|(?:PDF|Word document|PowerPoint deck)(?:, | ))|Build a spreadsheet |Convert a file |Convert |"
     r"Add slides to |Fill in |Combine decks into |Analyse (?:data )?|Fix .+? in |(?:Change|Shorten) (?:section [\d.]+ of |"
     r"[“\"].*?[”\"] of )?|Shorten |Check |Read |Open |View |Work on )")
