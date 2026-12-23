@@ -144,6 +144,13 @@ def test_a_zip_opens_as_a_list_of_what_is_in_it(page):  # noqa: F811
     assert page.errors == [], page.errors
 
 
+@pytest.mark.parametrize("why,want", [("unclear", "Name them and ask again"), ("not_made", "made no file")])
+def test_a_zip_that_was_not_made_is_said_under_the_reply(page, why, want):  # noqa: F811
+    _draw(page, "t-bd-none", ["a.docx"], bundle={"path": "", "count": 0, "left_out": [], "why": why})
+    assert want in page.inner_text("#col .note.warn") and page.locator("#col [data-bundle]").count() == 0
+    assert page.errors == [], page.errors
+
+
 def test_the_words_are_there_in_both_languages():
     en, ar = (json.loads((UI / "strings" / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "ar"))
     keys = {k for k in en if k.startswith("bundle.")}

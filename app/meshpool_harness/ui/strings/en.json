@@ -818,6 +818,8 @@
  "bundle.failed": "The files could not be saved. Try again.",
  "bundle.left_out": "Not in it: {files}.",
  "bundle.not_in_zip": "Not in the zip: {files}.",
+ "bundle.none_not_made": "There is no zip: this reply made no file to put in it. Ask for the file again.",
+ "bundle.none_unclear": "There is no zip: meshpool could not tell which files you mean. Name them and ask again.",
  "bundle.why_gone": "no longer there",
  "bundle.why_locked": "could not be read, it may be open in another app",
  "bundle.why_link": "it is not a file of this chat",

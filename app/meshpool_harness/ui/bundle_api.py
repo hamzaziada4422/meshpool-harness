@@ -5,7 +5,6 @@ Which files belong to a chat is taken from its own record, never from the page: 
 contract, tests/test_bundle_chat.py what goes in."""
 from __future__ import annotations
 
-import html
 import json
 import os
 import posixpath
@@ -14,22 +13,16 @@ import threading
 import zipfile
 import zlib
 from pathlib import Path
-from urllib.parse import unquote
 
 from meshpool_harness import bundle as B
 from meshpool_harness.core import deliver as DL
+from meshpool_harness.ui.bundle_pages import PICTURE, _ext, own, page_files
 
 _SAVING = threading.Lock()                           # one at a time: two saves never take the same name
-_PICTURE = {"png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "avif", "bmp"}
 # What lies beside a web page only for the page (its own files, never a document)
-_WEB = _PICTURE | {"css", "js", "mjs", "cjs", "json", "webmanifest", "woff", "woff2", "ttf", "otf", "eot", "html", "htm", "wasm",
-                   "glb", "gltf", "vtt"}
-_LINKED = _WEB | (set(DL.DELIVERABLE) - {"zip"}) | {"webm", "ogv", "ogg", "m4a", "xml", "wasm"}
+_WEB = PICTURE | {"css", "js", "mjs", "cjs", "json", "webmanifest", "woff", "woff2", "ttf", "otf", "eot", "html", "htm", "wasm",
+                  "glb", "gltf", "vtt"}
 _PAGE = (".html", ".htm")
-
-
-def _ext(p) -> str:
-    return str(p).rsplit(".", 1)[-1].lower() if "." in str(p) else ""
 
 
 # ------------------------------------------------------------------------------------------------ what a chat made
@@ -42,14 +35,6 @@ def _steps(evs: list):
 
 def _row(src, name: str, root) -> dict:
     return {"src": Path(src), "name": name, "root": Path(root)}
-
-
-def _own(rel: str) -> bool:
-    """A file of the person's result: not hidden, not a tool's own folder, not an engine's build file."""
-    from meshpool_harness.ui import workbench as W
-    parts = rel.split("/")
-    return bool(rel) and not rel.endswith("/") and not any(p.startswith(".") or p in DL._SKIP_DIRS for p in parts) \
-        and not W.is_build_file(rel) and not DL._office_temp(rel)
 
 
 def _elsewhere(evs: list, root: Path) -> set[str]:
@@ -75,7 +60,7 @@ def _add(files: dict, rows: list, evs: list, root: Path) -> None:
             continue
         rel = str(f.get("path") or "")
         if f.get("inside"):
-            if _own(rel):
+            if own(rel):
                 files[rel] = _row(root / rel, rel, root)
             continue
         out = _elsewhere(evs, root) if out is None else out
@@ -124,7 +109,7 @@ def replies(evs: list, root) -> list[dict]:
                         if c.get("status") == "deleted":
                             r["dropped"].add(rel)
                             r["files"].pop(rel, None)
-                        elif _own(rel) and not c.get("ambiguous"):          # ambiguous: someone else wrote it meanwhile
+                        elif own(rel) and not c.get("ambiguous"):          # ambiguous: someone else wrote it meanwhile
                             r["files"].setdefault(rel, _row(root / rel, rel, root))
                 for rel in e.get("gone") or []:
                     r["files"].pop(str(rel), None)
@@ -148,65 +133,11 @@ def _together(rs: list[dict]) -> dict:
 
 
 # ------------------------------------------------------------------------------------------------ what a web page uses
-_ATTR = re.compile(r"(?:href|src|srcset|poster|data|content|data-[\w-]+)\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s\"'>]+))", re.I)
-_URL = re.compile(r"url\(\s*[\"']?([^\"')]+)[\"']?\s*\)|@import\s+[\"']([^\"']+)[\"']", re.I)
-_QUOTED = re.compile(r"([\"'`])((?:(?!\1)[^\n<>\\]){1,300}?)\1")
-
-
-def _refs(text: str, ext: str):
-    for m in _URL.finditer(text):
-        yield m.group(1) or m.group(2)
-    if ext in ("html", "htm", "svg"):
-        for m in _ATTR.finditer(text):
-            v = html.unescape(m.group(1) or m.group(2) or m.group(3) or "")
-            yield v
-            if "," in v or " " in v:                 # srcset="a.png 1x, b.png 2x"
-                yield from (x.split()[0] for x in v.split(",") if x.split())
-    if ext in ("html", "htm", "js", "mjs", "cjs", "json", "webmanifest"):
-        for m in _QUOTED.finditer(text):
-            yield m.group(2)
-
-
-def page_files(root, page: str) -> list[str]:
-    """The page and every file of the chat's folder it uses, and what those use: paths in the folder."""
-    root, out, todo = Path(root), [], [page]
-    top = posixpath.dirname(page)
-    while todo and len(out) < 2000:
-        rel = todo.pop(0)
-        if rel in out:
-            continue
-        out.append(rel)
-        ext = _ext(rel)
-        if ext not in ("html", "htm", "css", "js", "mjs", "cjs", "svg", "json", "webmanifest"):
-            continue
-        try:
-            if (root / rel).stat().st_size > 5_000_000:
-                continue
-            text = (root / rel).read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        for ref in dict.fromkeys(_refs(text, ext)):
-            ref = unquote(re.split(r"[?#]", ref.strip())[0])
-            if _ext(ref) not in _LINKED or re.match(r"[a-z][a-z0-9+.-]*:|//", ref, re.I) or "\0" in ref:
-                continue
-            for base in dict.fromkeys((posixpath.dirname(rel), top)):       # a script's paths are read from the page
-                p = posixpath.normpath(posixpath.join(base, ref.replace("\\", "/").lstrip("/")))
-                if p.startswith("..") or p in out or p in todo or not _own(p):
-                    continue
-                try:
-                    if (root / p).is_file() and not B._refused(root / p, root):
-                        todo.append(p)
-                        break
-                except OSError:
-                    continue
-    return out
-
-
 def _site(files: dict, root, page: str) -> list[str]:
     """A page as one thing: what it uses, and in a folder of its own the other web files the reply made there."""
     top = posixpath.dirname(page)
     beside = [p for p in files if top and p.startswith(top + "/") and _ext(p) in _WEB]
-    return list(dict.fromkeys(page_files(root, page) + beside))
+    return list(dict.fromkeys(page_files(root, page, files) + beside))
 
 
 def uses(files: dict, root) -> dict:
@@ -228,7 +159,7 @@ def _whole(files: dict, root) -> list[tuple]:
     """The files as items for the zip, each web page with what it uses."""
     names = dict.fromkeys(files)
     for p in [p for p in files if p.lower().endswith(_PAGE) and not Path(p).is_absolute()]:
-        names.update(dict.fromkeys(page_files(root, p)))
+        names.update(dict.fromkeys(page_files(root, p, files)))
     root = Path(root)
     return [(r["src"], r["name"], r["root"]) for r in (files.get(n) or _row(root / n, n, root) for n in names)]
 
@@ -352,18 +283,20 @@ def handle(method: str, u, body: bytes = b""):
 
 
 # ------------------------------------------------------------------------------------------------ "zip these"
-_MAKES = re.compile(r"\b(?:write|make|create|draft|build|generate|design|prepare|translate|convert|export|turn|produce|do|add|"
-                    r"redo|rewrite|update|change|fix|edit|split|rename|summari[sz]e)\b|(?<!\w)(?:و|ثم )?(?:اكتب|انشي|انشيء|"
-                    r"انشئ|اعمل|صمم|حضر|ترجم|حول|جهز|سوي?|عدل|غير|لخص)", re.I)
+_NEW = re.compile(rf"\b{B.MAKE_NEW}\b|(?<!\w)(?:و|ثم )?{B.AR_NEW}", re.I)
+_FROM = re.compile(rf"\b{B.MAKE_FROM}\b|(?<!\w)(?:و|ثم )?{B.AR_FROM}", re.I)
 _ZIPPING = re.compile(r"zip|archive|compress|bundle|pack|one (?:file|go)|ضغط|زيب|ارشيف|ملف واحد", re.I)
 _ATTACHED = re.compile(r"\b(?:attached|attachments?|uploaded)\b|مرفق|ارفقت", re.I)
-_KINDS = {"deck": "pptx ppt odp", "slide": "pptx ppt odp", "presentation": "pptx ppt odp", "powerpoint": "pptx ppt odp",
-          "excel": "xlsx xlsm xls ods csv", "spreadsheet": "xlsx xlsm xls ods csv", "workbook": "xlsx xlsm xls ods",
-          "word": "docx doc odt rtf", "pdf": "pdf", "picture": "png jpg jpeg gif webp svg", "image": "png jpg jpeg gif webp svg",
-          "website": "html htm", "site": "html htm"}
+_DECK, _SHEET, _IMAGE = "pptx ppt odp", "xlsx xlsm xls ods csv", "png jpg jpeg gif webp svg"
+_KINDS = {"deck": _DECK, "slide": _DECK, "presentation": _DECK, "powerpoint": _DECK, "excel": _SHEET, "spreadsheet": _SHEET,
+          "workbook": _SHEET, "sheet": _SHEET, "tracker": _SHEET, "word": "docx doc odt rtf", "pdf": "pdf", "picture": _IMAGE,
+          "image": _IMAGE, "photo": _IMAGE, "website": "html htm", "site": "html htm"}
 _STOP = set("the a an my your our all both of these those them em it this and with plus two three four five six seven eight "
             "nine ten file files document documents doc docs everything version versions result results output outputs together "
-            "up me for please also too now lot thing things model models".split())
+            "up me us for please also too now lot thing things only just nothing else alone simply single thanks thank you "
+            "new final finished latest last above created made generated ready complete whole entire ones "
+            "make create give send get want need have download export save prepare build put place zip archive one i d".split())
+_ONLY = re.compile(r"\b(?:only|just|nothing else|alone|no other)\b|(?<!\w)(?:فقط|بس|لا غير|وحد\w*)(?!\w)", re.I)
 _COUNT = {"two": 2, "both": 2, "three": 3, "four": 4, "five": 5, "six": 6}
 
 
@@ -371,71 +304,163 @@ def _key(s) -> str:
     return B._plain(str(s)).casefold()
 
 
-def _subject(text: str) -> list[str]:
-    """The words that say which files, in the part of the message that asks for the zip: "the deck and the memo"."""
-    for c in reversed(B._clauses(B._plain(text))):
-        if not B.asks(c):
-            continue
-        v = next((x for x in B._VERB.finditer(c) if B._object(c, x)), None)
-        noun = B._INTO_ZIP.search(c)
-        if v:
-            part = re.split(r"\b(?:so|for|in|into|as|then|that|and (?:send|e?mail|share|give|save|put))\b|:", c[v.end():])[0]
-        elif noun:
-            part = re.split(r"\b(?:put|place|give|send|have|get|save|want|need)\b", c[:noun.start()], flags=re.I)[-1]
-        else:
-            part = ""
-        return [w for w in re.findall(r"\w+", part.lower()) if w not in _STOP and not w.isdigit()]
-    return []
+def _phrases(part: str) -> list[list[str]]:
+    """The words that say which files, one list for each thing named: "the sales memo and the deck"."""
+    v = next((x for x in B._VERB.finditer(part) if B._object(part, x)), None)
+    noun = B._INTO_ZIP.search(part) or B._INTO_NAMED.search(part)
+    of = re.search(rf"{B._ZIPN} (?:of|with|containing|from) (.+)$", part, re.I)
+    if v:
+        said = part[v.end():]
+    elif noun:
+        said = re.split(r"\b(?:put|place|give|send|have|get|save|want|need)\b", part[:noun.start()], flags=re.I)[-1]
+    else:
+        said = of.group(1) if of else ""
+    said = re.split(r"\b(?:so|for|in|into|as|then|that|to|and (?:send|e?mail|share|give|save|put))\b|:", said)[0]
+    out = [[w for w in re.findall(r"\w+", x) if w not in _STOP and not w.isdigit()]
+           for x in re.split(r"\b(?:and|with|plus)\b|[,&+]", said.lower())
+           # "zip them tonight", "zip these real quick": no more than these
+           if not re.match(r"\W*(?:up )?(?:them|'em|it|this)\b", x) and (not re.match(r"\W*(?:up )?(?:these|those|both)\b", x)
+                                                                      or re.search(rf"\b{B._NOUN}\b", x))]
+    return [x for x in out if x]
 
 
-def _pick(rs: list[dict], now: dict, text: str, root: Path, theirs=None) -> tuple[dict, bool]:
-    """(the files the message means, is that certain). Nothing when it names a file that is not the chat's: the model's."""
-    mode, before = B.asks(text), [r for r in rs if r["files"]]
-    makes = bool(_MAKES.search(re.sub(B._A_ZIP, " ", B._plain(text))))
-    sent = _attached(text, root)
-    if sent or _ATTACHED.search(B._plain(text)):
-        sent = sent or next((r["attached"] for r in reversed(rs) if r["attached"]), [])
-        got = {str(r["src"]): r for r in sent}
-        return ({**got, **now["files"]} if makes else got), True
-    # a message that only asks for the zip means what was there before it, not the helper script the model wrote for it
-    told = [*before, now] if makes or not before else before
-    chat = _together(told)
+def _hits(word: str, pool: dict) -> set:
+    """The files a word stands for: by their kind ("the deck") or by a word of their name."""
+    one = word[:-1] if word.endswith("s") and len(word) > 3 else word
+    kind = _KINDS.get(one, "").split()
+    names = {p: _key(r["name"]) for p, r in pool.items()}
+    whole = {p for p, n in names.items() if len(one) > 2 and re.search(rf"(?<![^\W_]){re.escape(one)}", n)}
+    return {p for p in pool if _ext(p) in kind} | (whole or {p for p, n in names.items() if len(one) > 2 and one in n})
+
+
+def _best(words: list[str], pool: dict) -> tuple[dict, list]:
+    """(the files that fit a phrase best, its words that no file has)."""
+    got = {w: _hits(w, pool) for w in words}
+    score = {p: (sum(p in h for h in got.values()), max((i for i, w in enumerate(words) if p in got[w]), default=-1)) for p in pool}
+    top = max((x for x in score.values() if x[0]), default=None)
+    return {p: pool[p] for p, x in score.items() if x == top}, [w for w in words if not got[w]]
+
+
+def _by_name(text: str, pool: dict) -> tuple[dict, bool]:
+    """(the files a text names in full, does it name one that is not among them)."""
     said, named = _key(text), {}
-    known = {**{str(r["src"]): r for x in rs for r in x["attached"]}, **chat}
-    for p, r in sorted(known.items(), key=lambda kv: -len(kv[1]["name"])):
+    for p, r in sorted(pool.items(), key=lambda kv: -len(kv[1]["name"])):
         k = _key(posixpath.basename(r["name"]))
         if k in said:
             said, named[p] = said.replace(k, " "), r
-    if any(not m.group(0).lower().endswith(".zip") for m in B.FILE_RX.finditer(said)):
+    return named, any(not m.group(0).lower().endswith(".zip") for m in B.FILE_RX.finditer(said))
+
+
+def _makes(head: str) -> str:
+    """Does what comes before the zip ask for a file: "new" (write two letters), "from" (translate the memo), or ""."""
+    for rx, kind in ((_FROM, "from"), (_NEW, "new")):
+        for c in B._clauses(head):
+            if any(B._to_us(c, m.start()) or not c.isascii() for m in rx.finditer(c)):
+                return kind
+    return ""
+
+
+def _pick(rs: list[dict], now: dict, text: str, root: Path, theirs=None) -> tuple[dict, bool]:
+    """(the files the message means, is that certain). Nothing when that cannot be told: then the model does it."""
+    q = B.request(text)
+    if not q:
         return {}, False
-    if named:
-        return named, True
-    if mode == "all":
+    files, sure = _meant(q, rs, now, text, root, theirs)
+    add = re.match(r"\W*(?:(?:and|then|also|please)\W+)*(?:add|include)\b(.*)", q["next"], re.I | re.S)
+    if files and add:                                # "zip the memo and add the letter", "... and add a note about it"
+        old = _together(rs)
+        named = _by_name(add.group(1), old)[0]
+        for words in ([] if named else _phrases("zip " + add.group(1))):
+            got, left = _best(words, old)
+            named.update({} if left else got)
+        files = {**files, **named, **now["files"]}
+    return files, sure
+
+
+def _meant(q: dict, rs: list[dict], now: dict, text: str, root: Path, theirs) -> tuple[dict, bool]:
+    before, new, part = [r for r in rs if r["files"]], now["files"], q["part"]
+    head, makes, only = q["head"], _makes(q["head"]), bool(_ONLY.search(part))
+    sent = _attached(text, root)
+    if sent or _ATTACHED.search(head + " " + part):
+        sent = sent or next((r["attached"] for r in reversed(rs) if r["attached"]), [])
+        got = {str(r["src"]): r for r in sent}
+        for words in _phrases(part):
+            some, left = _best([w for w in words if not _ATTACHED.fullmatch(w)] or ["-"], got)
+            if some and not left:
+                return some, True
+            if only:
+                return {}, False
+        return ({**got, **new} if makes else got), True
+    if not before and not makes and re.match(rf"\W*(?:{B.MAKE_NEW}|{B.MAKE_FROM})\b", re.sub(r"^\W*(?:(?:and|then|also)\W+)+", "", q["next"]), re.I) \
+            and not re.match(r"\W*(?:and\W+)?(?:add|include)\b", q["next"], re.I):
+        return {}, False                             # "zip these, then write a summary", and there is nothing yet
+    # a message that only asks for the zip means what was there before it, not the helper script the model wrote for it
+    told = [*before, now] if makes or not before else before
+    chat = _together(told)
+    known = {**{str(r["src"]): r for x in rs for r in x["attached"]}, **chat}
+    named, strange = _by_name(part, known)
+    if strange or named:
+        return ({}, False) if strange else (named, True)
+    first, strange = _by_name(head, known)           # "write a.md and b.md and zip them": is each of them there
+    if strange:
+        return {}, False
+    if q["mode"] == "all":
         return chat, True
-    words, got = _subject(text), {}
-    for w in words:
-        one = w[:-1] if w.endswith("s") and len(w) > 3 else w
-        hit = {p: r for p, r in chat.items() if _ext(p) in _KINDS.get(one, "").split() or (len(one) > 2 and one in _key(p))}
-        if not hit:
-            if any(len(one) > 2 and one in _key(p) and p not in now["files"] for p in (theirs or {})):
-                return {}, False                     # "the workbook and my notes": the notes are the person's own file
-            got = {}
-            break
-        got.update(hit)
-    if words and got:
-        return got, True
-    if now["files"] and told[-1] is now:
-        return dict(now["files"]), not words
+    phrases = _phrases(part)
+    if phrases:
+        return _named_things(phrases, chat, new if makes else {}, only, theirs or {}, set(new))
+    if only and re.search("[\u0600-\u06ff]", part) and not re.search(r"هذ\w+|الملفات|المستندات|تلك", part):
+        return {}, False
+    plain = part.lower()
+    need = next((n for w, n in _COUNT.items() if re.search(rf"\b{w}\b", plain)),
+                1 if re.search(r"\b(?:zip|put|have|get|give|send)(?: up| me| us)? (?:it|this)\b", plain) else 2)
+    if first and len({**first, **(new if makes else {})}) >= need:
+        return {**first, **(new if makes else {})}, True
     if makes:
-        return {}, False                             # what it asked for was not made: an older file is not it
-    if words:
-        return chat, False                           # names it goes by that no file has: rather one too many than one missing
-    plain = B._plain(text).lower()
-    need = next((n for w, n in _COUNT.items() if re.search(rf"\b{w}\b", plain)), 1 if re.search(r"\bzip (?:it|this)\b", plain) else 2)
+        these = re.search(r"\b(?:these|those|both|files|documents)\b|هذ\w+|الملفات|تلك", plain)
+        if not new:
+            if not (before and these):
+                return {}, False                     # what it asked for was not made: an older file is not it
+            told = before                            # "write a short email to Sara and zip these"
+        elif len(new) >= need or not before or not re.search(r"\b(?:them|'em|these|those|both|files|documents|all)\b|[\u0600-\u06ff]", plain):
+            return dict(new), True
+        else:                                        # one new file and "them": which older one is the other
+            old, more = _together(before), {}
+            for w in dict.fromkeys(re.findall(r"\w{3,}", head.lower())):
+                more.update({} if w in _STOP or _NEW.fullmatch(w) or _FROM.fullmatch(w) else {p: old[p] for p in _hits(w, old)})
+            if len({**more, **new}) >= need:
+                return {**more, **new}, True
+            if not these and makes == "new":
+                return {}, False
     for k in range(len(told) - 1, -1, -1):           # "zip them" after two replies that made one file each: both
         got = _together(told[k:])
         if len(got) >= need or k == 0:
             return got, True
+    return {}, False
+
+
+def _named_things(phrases: list, chat: dict, new: dict, only: bool, theirs: dict, made: set) -> tuple[dict, bool]:
+    """"the deck and the memo": the files that go by these words. One that cannot be told is never guessed at: the person
+    may send the zip on, and a file they did not ask for would go with it."""
+    got, sure, lost = {}, True, []
+    for words in phrases:
+        hit, left = _best(words, new) if new else ({}, words)
+        if not hit or left:
+            hit, left = _best(words, chat)
+        # "the workbook and my notes": the notes are the person's own file
+        own_file = any(p not in chat and p not in made and _hits(w, {p: {"name": p}}) for w in left for p in theirs if len(w) > 2)
+        if own_file:
+            return {}, False
+        if not hit:
+            lost.append(words)
+        sure = sure and not (left and len(hit) > 1)
+        got.update(hit)
+    if not lost:
+        return got, sure
+    if not got and new:
+        return dict(new), False
+    if not got and not only and all(re.fullmatch(B._NOUN, w) and w.endswith("s") for x in lost for w in x):
+        return chat, False                           # "zip the reports", and no name says report
     return {}, False
 
 
@@ -505,7 +530,7 @@ def _this_reply(session, turn: list, good: list) -> dict:
     except Exception:  # noqa: BLE001 - Undo's record is a help here, not a need
         wrote = []
     for rel in wrote:
-        if _own(rel) and (root / rel).is_file():
+        if own(rel) and (root / rel).is_file():
             r["files"].setdefault(rel, _row(root / rel, rel, root))
     r["files"] = {p: x for p, x in r["files"].items() if not p.lower().endswith(".zip")}
     return r
@@ -537,7 +562,7 @@ def zip_for_reply(session, turn: list, good: list, missing: list, bad: list) -> 
     files, sure = _pick(rs, _this_reply(session, turn, good), text, root, session.__dict__.get("_fs_mark"))
     items = _whole(files, root)
     if not items:
-        return None
+        return _no_zip(text, said, good, missing)
     if len(items) == 1 and not _ZIPPING.search(B._plain(text)):       # "send me everything" and there is one file: that file
         r = next(iter(files.values()))
         _show(good, r["src"], root, new=False)
@@ -550,7 +575,8 @@ def zip_for_reply(session, turn: list, good: list, missing: list, bad: list) -> 
             if path in older:
                 _show(good, Path(path), root, new=False)
             return {"path": _rel(path, root), "count": n, "left_out": []}
-    want = _named(said) or _named(text) or _stem(_title(session.id)) + ".zip"
+    alone = Path(items[0][1]).stem if len(items) == 1 else ""         # one file: its own name, not the chat's
+    want = _named(said) or _named(text) or _stem(alone or _title(session.id)) + ".zip"
     dst = root / want
     try:
         if os.path.lexists(dst) and not (_is_new(session, dst) and not dst.is_symlink()):
@@ -605,16 +631,39 @@ def _show(good: list, p: Path, root: Path, new: bool) -> None:
             good.insert(0, dict(r, new=new))
 
 
+_SPEAKS = re.compile(r"\bzip(?:ped)?\b|\.zip\b|\barchive\b|مضغوط|ضغط", re.I)
+_DENIES = re.compile(r"\b(?:not|cannot|unable|no|never|which)\b|n't\b|[?؟]|(?<!\w)(?:لا|لم|لن|ليس|غير|لست)(?!\w)", re.I)
+
+
+def _no_zip(text: str, said: str, good: list, missing: list) -> dict | None:
+    """The app cannot tell which files are meant and the model made no zip. When the reply speaks as if there were one,
+    the person is told that there is none, and what to do."""
+    if any(str(x).lower().endswith(".zip") for x in [*missing, *(g["path"] for g in good if g.get("new"))]):
+        return None
+    talk = [c for c in B._clauses(B._plain(said)) if _SPEAKS.search(c)]
+    if not talk or any(_DENIES.search(c) for c in talk):
+        return None
+    makes = _makes((B.request(text) or {}).get("head", ""))
+    made = any(g.get("new") for g in good)
+    return {"path": "", "count": 0, "left_out": [], "why": "not_made" if makes and not made else "unclear"}
+
+
 NOTE = ("\n\n\u200b[meshpool] The app puts these files in one zip itself when your reply ends, and shows it as a card under "
-        "the reply. Do not make a zip and run no zip command. If files the message asks for are not made yet, make them "
-        "first. Then say in one short sentence that the zip is below, and give it no file name.")
+        "the reply. Do not make a zip and run no zip command. Then say in one short sentence that the zip is below, and "
+        "give it no file name.")
+NOTE_MAKE = ("\n\n\u200b[meshpool] First make the files this message asks for, and save them. The app then puts them in one "
+             "zip itself when your reply ends, and shows it as a card under the reply. Do not make a zip and run no zip "
+             "command. If you could not make the files, say so and do not speak of a zip. Else say in one short sentence "
+             "that the zip is below, and give it no file name.")
 
 
 def note(session, text: str) -> str:
-    """For the model, on a message whose zip the app will make. "" for any other message."""
+    """For the model, on a message whose zip the app will make. "" for any other message, and when the app cannot tell which
+    files are meant: then the model makes the zip."""
     try:
         said = str(text or "").split("\u200b")[0]
-        if not B.asks(said):
+        q = B.request(said)
+        if not q:
             return ""
         with session.lock:
             evs = list(session.events)
@@ -622,7 +671,7 @@ def note(session, text: str) -> str:
         if rs and str(evs[rs[-1]["at"][0]].get("text") or "").strip() == said.strip():
             rs = rs[:-1]                             # the message itself is on screen already
         nothing = {"files": {}, "dropped": set(), "zips": [], "attached": []}
-        makes = _MAKES.search(re.sub(B._A_ZIP, " ", B._plain(said)))
-        return NOTE if makes or _pick(rs, nothing, said, Path(session.workdir), DL.snapshot(session.workdir))[0] else ""
+        files, sure = _pick(rs, nothing, said, Path(session.workdir), DL.snapshot(session.workdir))
+        return NOTE if files and sure else NOTE_MAKE if _makes(q["head"]) else ""
     except Exception:  # noqa: BLE001 - a note must never stop a message
         return ""

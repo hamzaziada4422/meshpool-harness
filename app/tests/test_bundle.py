@@ -25,7 +25,8 @@ app/meshpool_harness/ui/bundle_api.py, one line in routes_extra.AREAS and one in
          that is there, and may be shown with /api/fs/reveal. 400 {error} in plain words, 404 for an unknown chat.
       The page never sends a list of files. The server takes them from its own record: the "files" events (new ones)
       and the checkpoint turns of that chat, without build files (workbench.is_build_file) and without what the chat
-      deleted, plus what a web page of that list uses (its css, scripts, pictures) inside the chat's folder.
+      deleted, plus what a web page of that list loads (its css, scripts, pictures) inside the chat's folder; a file whose name
+      only stands in the page's text, a comment or a sentence is not used by it (ui/bundle_pages.py).
       turn: only that reply (at: the same by the number of one of its events, before its checkpoint is there). folder: only what that reply made in that folder. page: a web page with what it uses.
       Names in the zip are the paths in the chat's folder; a file saved elsewhere (Desktop) is at the top.
       project: each chat's files in a folder named after the chat, the files added to the project in "Reference files".
@@ -37,6 +38,11 @@ app/meshpool_harness/ui/bundle_api.py, one line in routes_extra.AREAS and one in
       in the event as a file like any other and as "bundle": {path, count, left_out}, and Undo of the reply removes it.
       Which files: those named in the message, else for "these" the latest reply that made files (this one first), else
       all of the chat. A zip this reply made is not put in itself. No such files: nothing is done, the model answers.
+      A message has up to three parts (bundle.request): what comes before the zip ("write two letters and"), the zip, and the
+      next job ("then translate the memo"). "these" beside a next job are the files that were there. A name or a word that
+      no file goes by is never answered with more files than asked: the app stays out, the model makes the zip. When there
+      is then none and the reply speaks of one, the event's bundle is {path: "", why: "unclear" | "not_made"} and the page
+      says so with one next step.
   The event also says which files each web page uses ("uses"), for its one card.
   The model is told in a hidden note on such a message that the zip is made for it, so that it does not try commands.
 
@@ -202,3 +208,27 @@ def test_a_huge_result_does_not_fill_the_memory(tmp_path, B):
     ("كل شيء عن القاهرة", ""), ("فك ضغط الملف photos.zip", ""), ("", "")])
 def test_which_messages_ask_for_one_zip(text, want, B):
     assert B.asks(text) == want
+
+
+@pytest.mark.parametrize("text", [
+    "Write an email asking my client to send me everything", "My boss said send me everything",
+    'Reply to him: "I will zip these and send them tomorrow"', "Reply to him: I will zip these and send them tomorrow",
+    "Write a polite message asking them to zip the files", "Draft a reply to Sara that says I will zip the files tonight",
+    "compare the documents in archive.zip", "summarize the reports in archive.zip", "summarize the reports in the zip file",
+    "read these files in the zip I attached", "add these to the archive", "tell Sara to check the numbers and zip these",
+    "translate this email:\nHi, please zip these and send them back", "The client wrote:\nHello,\nsend me everything.\nBob",
+    'Translate "send me everything" into French', "Hi Sam, please zip these files.\nThanks, Bob\n\nWrite a reply",
+    "My assistant will zip these tomorrow", "I will zip these later", "قال مديري أرسل لي كل الملفات",
+    "اكتب رسالة لسارة: اضغط الملفات", "قارن المستندات في archive.zip", "اكتب رسالة أطلب منها فيها أن تضغط الملفات"])
+def test_what_is_said_to_someone_else_or_about_a_zip_is_no_request(text, B):
+    assert B.asks(text) == ""
+
+
+@pytest.mark.parametrize("text", [
+    "My boss asked for these, so please zip them", "Write an email to Sara and zip these", "Files look good, zip them",
+    "I need all of these as a zip", "put these in bakery.zip", "Could you now zip these for me?", "Great work. Zip them!",
+    "zip these, then turn the memo into a PDF", "zip these and translate the memo without changing the numbers",
+    "Write two emails: one to my bank, one to my landlord, and zip them", "I'd like you to zip these",
+    "zip these and write a script for the call", 'zip "Annual memo.docx" and "Plan.docx"', "اكتب رسالتين ثم اضغطهما"])
+def test_a_request_beside_other_words_is_still_one(text, B):
+    assert B.asks(text) == "these"

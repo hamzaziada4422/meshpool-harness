@@ -326,3 +326,130 @@ def test_a_website_says_which_files_belong_to_it(A, down):  # noqa: F811
     site = {"index.html": '<link rel=stylesheet href=style.css><img src="logo.svg">', "style.css": "b{}", "logo.svg": "<svg/>"}
     s = _chat(A, [("a site", {**site, "memo.md": "m"}, "Done.")])
     assert _last_files(s)["uses"] == {"index.html": ["style.css", "logo.svg"]}
+
+
+# ------------------------------------------------------------------------------------------ a second job in the message
+FIRST = ("write a memo and a letter", TWO, "Done.")
+
+
+def _asked(A, ask, made=None, reply="The zip is below.", first=FIRST):  # noqa: F811
+    s = _chat(A, [first, (ask, made or {}, reply)])
+    zips, ev = _zips(s)
+    return s, [set(_zip(z["abs"])) for z in zips], ev
+
+
+@pytest.mark.parametrize("ask,made", [
+    ("zip these and then write a summary of both", {"summary.md": "s"}),
+    ("zip these, then translate the memo into Arabic", {"memo ar.md": "m"}),
+    ("zip these, then translate Annual memo.md into Arabic", {"memo ar.md": "m"}),
+    ("zip these and write a short email to Sara", {}), ("write a short email to Sara and zip these", {}),
+    ("Zip the files and add a short note about what is in it", {}), ("zip these. Then summarize both as summary.md", {"summary.md": "s"}),
+    ("send me everything in a zip and write a short email to Sara", {}), ("اضغط هذه الملفات ثم ترجم المذكرة", {"memo ar.md": "m"})])
+def test_these_are_the_files_that_were_there_whatever_else_is_asked(A, down, ask, made):  # noqa: F811
+    s, zips, ev = _asked(A, ask, made)
+    assert zips == [set(TWO)], (zips, ev)
+    assert "zip" in s.bodies[-1].partition("\u200b")[2]
+
+
+@pytest.mark.parametrize("ask", ["zip them tonight please", "zip these real quick", "zip both and nothing else", "zip the new files",
+                                 "zip the final versions", "zip just these two", "put them all in one zip and email it to me"])
+def test_plain_ways_to_say_these(A, down, ask):  # noqa: F811
+    assert _asked(A, ask)[1] == [set(TWO)]
+
+
+def test_a_new_name_for_the_zip(A, down):  # noqa: F811
+    s, zips, ev = _asked(A, "zip these and change the name to Bakery.zip")
+    assert zips == [set(TWO)] and _zips(s)[0][0]["name"] == "Bakery.zip"
+
+
+@pytest.mark.parametrize("ask,made,want", [
+    ("zip the files and add a note about what is in it", {"note.md": "n"}, {*TWO, "note.md"}),
+    ("zip the memo and add the letter", {}, set(TWO)),
+    ("write a summary of the memo and zip both", {"summary.md": "s"}, {"Annual memo.md", "summary.md"}),
+    ("translate the memo into Arabic and zip them", {"memo ar.md": "m"}, {"Annual memo.md", "memo ar.md"}),
+    ("fix the date in the memo and zip these", {"Annual memo.md": "memo 2"}, set(TWO)),
+    ("write two letters to my bank and put them in a zip", {"bank 1.md": "1", "bank 2.md": "2"}, {"bank 1.md", "bank 2.md"}),
+    ("write a poster in a zip", {"poster.md": "1"}, {"poster.md"}), ("write a poster and zip it", {"poster.md": "1"}, {"poster.md"})])
+def test_the_new_file_goes_in_when_it_is_meant(A, down, ask, made, want):  # noqa: F811
+    assert _asked(A, ask, made)[1] == [want]
+
+
+def test_a_zip_that_is_not_there_is_never_promised_in_silence(A, down):  # noqa: F811
+    s, zips, ev = _asked(A, "write two invoices and zip them")
+    assert zips == [] and ev["bundle"]["why"] == "not_made", ev
+    assert "do not speak of a zip" in s.bodies[-1], "the model is told what to say when it made nothing"
+    s, zips, ev = _asked(A, "zip just the pricing sheet")
+    assert zips == [] and ev["bundle"]["why"] == "unclear", ev
+    assert "zip" not in s.bodies[-1].partition("\u200b")[2].lower(), "the model may make it when the app cannot tell"
+    s, zips, ev = _asked(A, "zip just the pricing sheet", reply="I do not see a pricing sheet, so I made no zip.")
+    assert zips == [] and "bundle" not in ev
+
+
+# ------------------------------------------------------------------------------------------ only what was asked for
+@pytest.mark.parametrize("ask,want", [
+    ("zip just the memo", "Annual memo.md"), ("zip the memo and nothing else", "Annual memo.md"), ("only zip the memo", "Annual memo.md"),
+    ("zip only the letter", "letters/خطاب.md"), ("zip the letter", "letters/خطاب.md"), ("put just the letter in a zip", "letters/خطاب.md"),
+    ("zip the memo alone please", "Annual memo.md"), ("make a zip with only the memo", "Annual memo.md"),
+    ("zip just the memo, then write an email to Sara", "Annual memo.md")])
+def test_only_one_file_is_only_that_file(A, down, ask, want):  # noqa: F811
+    s, zips, _ = _asked(A, ask)
+    assert zips == [{want}] and _zips(s)[0][0]["name"] == Path(want).stem + ".zip"
+
+
+def test_a_word_that_fits_two_files_takes_the_one_that_fits_best(A, down):  # noqa: F811
+    first = ("three", {"Sales memo.md": "m", "Sales data.csv": "1", "HR memo.md": "h"}, "Done.")
+    assert _asked(A, "zip the sales memo", first=first)[1] == [{"Sales memo.md"}]
+
+
+def test_a_name_no_file_goes_by_does_not_bring_the_others(A, down):  # noqa: F811
+    assert _asked(A, "zip the memo and the pricing sheet", reply="Ok.")[1] == []
+
+
+# ------------------------------------------------------------------------------------------ no zip nobody asked for
+@pytest.mark.parametrize("ask,reply", [
+    ("Write an email asking my client to send me everything", "Dear client, please send me everything."),
+    ("compare the documents in archive.zip", "I do not see archive.zip here."), ("My boss said send me everything", "Which files?"),
+    ('Reply to him: "I will zip these and send them tomorrow"', "Sure: I will zip these and send them tomorrow.")])
+def test_a_message_that_asks_for_no_zip_gets_none(A, down, ask, reply):  # noqa: F811
+    s, zips, ev = _asked(A, ask, reply=reply)
+    assert zips == [] and "bundle" not in ev and "[meshpool] The app puts" not in s.bodies[-1]
+    assert not list(A.PROJ.glob("*.zip"))
+
+
+# ------------------------------------------------------------------------------------------ what a web page uses
+PRIVATE = ["salaries.xlsx", "clients.csv", "passwords.txt", "passport.jpg", "plan.json"]
+SAYS = {"text": "<p>Not the ones in \"salaries.xlsx\", \"clients.csv\", 'passwords.txt', \"passport.jpg\" or \"plan.json\".</p>",
+        "attribute in text": "<p>src=\"passport.jpg\" href='salaries.xlsx' src=clients.csv</p>",
+        "comment": "<!-- <img src=\"passport.jpg\"> \"salaries.xlsx\" --><script>// not \"passport.jpg\"\n/* 'clients.csv' */</script>",
+        "script": "<script>const a = \"salaries.xlsx\", b = ['clients.csv', 'passwords.txt']; alert('not \"passport.jpg\"')</script>",
+        "markup in a script": "<script>x.innerHTML = `<p>not \"passport.jpg\" or 'clients.csv'</p>`</script>",
+        "title": "<p title=\"salaries.xlsx\" data-from=\"clients.csv\">a</p><meta name=description content=\"passport.jpg\">",
+        "data": "<script type=\"application/json\">{\"note\": \"salaries.xlsx\", \"from\": \"clients.csv\"}</script>"}
+
+
+@pytest.mark.parametrize("how", SAYS)
+def test_a_private_file_a_page_only_names_stays_out(A, save, down, how):  # noqa: F811
+    _put(A.PROJ, dict.fromkeys(PRIVATE, "PRIVATE"))
+    page = {"index.html": f"<html><link rel=stylesheet href=style.css>{SAYS[how]}</html>", "style.css": "b{} /* url(passport.jpg) */"}
+    s = _chat(A, [("a page", page, "Done."), ("zip these", {}, "Here.")])
+    for kw in ({}, {"turn": 1}, {"turn": 1, "page": "index.html"}):
+        st, r = save(chat=s.id, **kw)
+        assert st == 200 and set(_zip(r["path"])) == set(page), (kw, r)
+    assert set(_zip(_zips(s)[0][0]["abs"])) == set(page)
+
+
+def test_what_a_page_loads_is_in(A, save):  # noqa: F811
+    own = {n: "x" for n in ("price list.pdf", "a.csv", "b.csv", "c.json", "big.png", "bg.jpg", "pic.webp", "lib.js", "t.png", "share.png")}
+    _put(A.PROJ, {**own, "other.pdf": "PRIVATE"})
+    html = """<meta property="og:image" content="share.png"><a href="price%20list.pdf">Prices</a><img srcset="t.png 1x, big.png 2x">
+      <div style="background:url('bg.jpg')"></div><script>const f = 'b.csv'; fetch("a.csv"); d3.csv(f);
+      import("./lib.js"); fetch('https://x.org/y.json'); $.getJSON('c.json'); el.innerHTML = '<img src="pic.webp">';</script>"""
+    s = _chat(A, [("a page", {"index.html": html}, "Done.")])
+    st, r = save(chat=s.id, turn=1)
+    assert st == 200 and set(_zip(r["path"])) == {*own, "index.html"}, r
+
+
+def test_data_the_chat_made_for_its_page_is_part_of_it(A, save):  # noqa: F811
+    s = _chat(A, [("a page", {"index.html": "<script>const files = ['sales.csv']; files.forEach(load)</script>", "sales.csv": "1"}, "Done.")])
+    st, r = save(chat=s.id, turn=1, page="index.html")
+    assert st == 200 and set(_zip(r["path"])) == {"index.html", "sales.csv"}

@@ -13,6 +13,7 @@ function bdEvent(cur, ev, add) {
   cur.bd = {turn: cur.turn, at: ev.i, uses: ev.uses || null, zip: ev.bundle || null};
   const z = ev.bundle; if (!z) return;
   if (z.error) add(esc(z.error), "note warn");
+  else if (z.why) add(T(z.why === "not_made" ? "bundle.none_not_made" : "bundle.none_unclear"), "note warn");
   else if (z.left_out?.length) add(esc(T("bundle.not_in_zip", {files: bdLeft(z.left_out)})), "note warn");
 }
 function bdLeft(list) {
