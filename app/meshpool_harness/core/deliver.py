@@ -39,6 +39,8 @@ _NOT_MADE = re.compile(r"(?:\b(?:was|were|is|are|has|have|had|did|do|does)(?: no
                        r"[^,;.]{0,40}\b(?:creat|sav|writ|wrote|mak|made|buil|generat|export|produc|attach|ready|done|finish|exist|there)", re.I)
 _ADVICE = re.compile(r"^\W*(?:\d+[.)]\s*)?(?:(?:then|first|next|now|or|just|simply|to do this|in \w+)[, ]+)*(?:open|click|choose|select|go to|save|export|download|use|run|"
                      r"press|type|copy|pick|rename|start|right-click|double-click|create|make|name|call)\b(?!\s+(?:is|was|files?:))", re.I)
+# "Open sales.xlsx, which I created" and "Export saved as regions.csv" start like advice and claim a file all the same
+_ALREADY = re.compile(r"\b(?:created|saved|wrote|written|made|built|generated|exported|produced|rendered|converted|attached|done|ready|I(?:'ve)?)\b", re.I)
 _NAME_RX = re.compile(r"(?<![\w/:.@-])(?:[`'\"]([^`'\"\n]+?\.(?:" + _EXT + r"))[`'\"]|"
                       r"((?:~|[A-Za-z]:)?/?(?:[\w.()&+,'-]+[/\\])*[\w][\w.()&+,'-]*?\.(?:" + _EXT + r")))(?![\w]|\.\w)", re.I)
 _URL_RX = re.compile(r"https?://\S+")
@@ -665,7 +667,7 @@ def _claims(reply: str):
     for sent in re.split(r"(?<=[.!?:])\s+(?=[A-Z*\-\d])|\n+", text):
         if not _CLAIM_WORD.search(sent) or _NOT_A_CLAIM.search(sent):
             continue
-        if _ADVICE.search(sent):
+        if _ADVICE.search(sent) and not _ALREADY.search(sent):
             continue
         off = _NOT_MADE.search(sent)
         for m in _NAME_RX.finditer(sent):

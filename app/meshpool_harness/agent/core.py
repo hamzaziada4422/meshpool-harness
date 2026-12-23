@@ -2040,8 +2040,8 @@ _SAYS_DONE = re.compile(
 _SAYS_FAILED = re.compile(
     r"\b(?:could not|couldn't|can't|cannot|unable|didn't work|did not work|wasn't able|was not able|failed|fails|"
     r"error|errors|not available|unknown tool|went wrong|did not run|didn't run|"
-    r"(?:was|were|is|are|has|have) not (?:\w+ )?(?:sent|made|created|saved|done|installed|finished|deleted|changed)|"
-    r"(?:wasn't|weren't|isn't|aren't|not yet))\b", re.I)
+    r"(?:(?:was|were|has|have)(?: not|n't)|not yet)(?: been)? (?:sent|made|created|saved|done|installed|finished))\b", re.I)
+# Only what this turn was to do counts: "two invoices are not yet paid" and "the original isn't changed" admit nothing.
 # "with no errors", "0 failed", "I fixed the error": the word stands there, a failure is not admitted
 _NO_FAILURE = re.compile(r"\b(?:no|zero|0|without(?: any)?|free of)\s+(?:\w+\s+)?(?:errors?|failed|failures?)\b|"
                          r"\b(?:fixed|resolved|corrected|cleared|removed|handled)\s+(?:the |an |all |both |every )?(?:\w+\s+){0,2}errors?\b|"
