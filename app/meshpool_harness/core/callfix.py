@@ -2,6 +2,9 @@
 JSON, under other names or inside a wrapper. Weak, small and badly served models make these slips all day; a call with
 one plain meaning runs, and only a call that could mean two things goes back to the model.
 
+A backslash that escapes nothing ("C:\\Users", "\\alpha", "\\d+") says that the writer did not escape: when the same text
+also has \\n, \\t and the like, "\\new" is a folder as well as a line break, so that call goes back (`slashes`).
+
 Nothing here decides whether a call may run: the names and arguments are put right first, then every permission, guard
 and schema check sees the call that will really run. Text that stops part-way is never completed after a reply that hit
 its output limit (`finished` says that it ended by itself)."""
@@ -20,6 +23,18 @@ _WS = re.compile(r"(?:\s+|//[^\n]*|#[^\n]*|/\*.*?\*/)*", re.S)
 _KEY = re.compile(r"[A-Za-z_$][\w$-]*")
 _NUM = re.compile(r"[-+]?(?:\d[\d_]*\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 _ESC = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "0": "\0"}
+_SLASH = re.compile(r"\\(u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|.)", re.S)
+
+
+def slashes(text: str) -> tuple:
+    """(escapes nothing, unsure) of the backslashes in almost-JSON. Unsure: some escape nothing, so the writer did not
+    escape, and others would turn into a line break, a tab or another sign. C:\\Users\\new\\table is a path, not three lines (INTENT review:
+    write_file wrote it with a line break and a tab in it, and said that it was done)."""
+    seen = [m.group(1) for m in _SLASH.finditer(text)]
+    python = re.match(r"\s*[\[{]\s*'", text) is not None                # Python's own spelling has \x41 and \0
+    signs = [e for e in seen if e in "\\bfnrt0" or e[1:]]                 # \u0041 and \x41 have more than one letter
+    odd = [e for e in seen if e not in "\"'`/\n\\bfnrt" and not (e[0] == "u" and e[1:]) and not (python and e in signs)]
+    return bool(odd), bool(odd and signs)
 
 
 class _Loose:
@@ -112,9 +127,12 @@ def read(text: str, i: int = 0, close: bool = False):
     """(value, end) of the almost-JSON value that starts at text[i]; ValueError when it has no one reading."""
     r = _Loose(text, close)
     try:
-        return r.value(i)
+        v, end = r.value(i)
     except (RecursionError, OverflowError) as e:
         raise ValueError(str(e)) from None
+    if slashes(text[i:end])[1]:
+        raise ValueError("the backslashes have two readings")
+    return v, end
 
 
 def _read_all(text: str, close: bool = False):
@@ -203,7 +221,8 @@ def fit(args: dict, schema: dict) -> dict:
     aside = [k for k in left if _key(k) in _ASIDE or runs and _key(k) in _ASIDE_RUN or args[k] is None]
     rest = [k for k in left if k not in aside]
     gone = [q for q in schema.get("required") or () if q not in out]
-    if len(gone) == 1 and len(rest) == 1 and _fits(args[rest[0]], props[gone[0]]):
+    if len(gone) == 1 and len(rest) == 1 and _fits(args[rest[0]], props[gone[0]]) \
+            and not (rest[0] in _IN and re.match(r"\s*\{\s*[\"'\\]", str(args[rest[0]]))):       # a wrapper that did not read
         out[gone[0]] = args[rest.pop()]                       # one thing given, one thing missing: it is that one
     for k in rest + ([] if schema.get("additionalProperties") is False else aside):
         out[k] = args[k]
@@ -244,10 +263,11 @@ def _almost(text: str, finished: bool):
     t = text.strip()
     m = re.match(r"```[\w-]*\s*\n?(.*?)\n?```\s*\Z", t, re.S)
     t = m.group(1).strip() if m else t
-    if t[:1] not in "{[":
+    odd, unsure = slashes(t)
+    if t[:1] not in "{[" or unsure:
         return None
     try:
-        v = ast.literal_eval(t)                                  # Python's own spelling, its escapes included
+        v = None if odd else ast.literal_eval(t)                 # Python's own spelling, its escapes included
         if isinstance(v, (dict, list)):
             return v
     except (ValueError, SyntaxError, MemoryError, RecursionError):
