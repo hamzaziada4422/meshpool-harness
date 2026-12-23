@@ -972,16 +972,17 @@ def _mine_this_ask(p) -> bool:
 
 
 def _dest(filename: str | None, default: str, ext: str, named: bool | None = None, subject: str = "",
-          hint: str = "") -> Path:
+          hint: str = "", exact: bool = False) -> Path:
     """_dest_new, except that a second save under the same name for the same ask replaces the file this server wrote a
     moment ago: the memo the MD sent back to be fixed was saved as "Memo (2).docx" beside the first one (stress run
     "memo"), and the user got two memos for one ask. A file of the user's, or one from an earlier message, is never
-    replaced."""
+    replaced. exact (a conversion): the name is the source's or the one the call gave, never reworded, and always a
+    new file: 2026/Budget.docx is not a second save of 2025/Budget.docx."""
     key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip())
     mine = _WROTE.setdefault(key, set()) if key[1] else set()
     try:
         given = str(filename or "").strip()
-        if mine and given:
+        if mine and given and not exact:
             name = _safe_name(given, default, ext)
             proj = _project().resolve()
             rel = Path(given).expanduser()
@@ -991,7 +992,7 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
                 return p
     except (OSError, ValueError):
         pass
-    path = _dest_new(filename, default, ext, named, subject, hint)
+    path = _dest_new(filename, default, ext, named, subject, hint, exact)
     if key[1]:
         try:
             mine.add(str(Path(path).resolve()))
@@ -1003,7 +1004,7 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
 
 
 def _dest_new(filename: str | None, default: str, ext: str, named: bool | None = None, subject: str = "",
-              hint: str = "") -> Path:
+              hint: str = "", exact: bool = False) -> Path:
     """Where a file made for `filename` goes. A name the user gave (not the tool's default) is written exactly there
     when it is a plain name or a path inside the project folder, so "make report.pdf" gives ./report.pdf; with no
     name (or one outside the project) it goes to the top of the project folder under that name, never into a
@@ -1023,7 +1024,7 @@ def _dest_new(filename: str | None, default: str, ext: str, named: bool | None =
             if not (d == proj or proj in d.parents):
                 d = proj
             d.mkdir(parents=True, exist_ok=True)
-            path, _note = ON.choose(d, name, ext, subject or asked, hint)
+            path, _note = ON.choose(d, name, ext, subject or asked, hint, exact=exact)
             ON.remember(path)
             return path
         except OSError:
@@ -1377,7 +1378,8 @@ def _docx_image(doc, alt: str, src: str, max_w_mm: float, max_h_mm: float) -> st
 
 
 def make_document(markdown: str, filename: str = "document.docx", title: str | None = None, _clarity: bool = True,
-                  _named: bool | None = None, paper: str | None = None, brand: str | None = None):
+                  _named: bool | None = None, paper: str | None = None, brand: str | None = None,
+                  _path: Path | None = None):
     """brand: the colours, fonts and footer the user asked for, in their words ("navy #14304F, amber #E8A33D,
     Georgia headings, footer 'Ridgeway Advisory | Confidential'"); without it, this chat's deck request is read."""
     from docx import Document
@@ -1500,7 +1502,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
         except Exception as _e:  # noqa: BLE001 - the text is all there either way
             swallowed(_e, "agent.office_mcp_server.make_document.rtl")
         DS.finish(doc, title=title or DS.first_heading(markdown), footer=footer)
-    path = _dest(filename, "document.docx", ".docx", _named, subject=title or (DS.first_heading(markdown) if DS else "") or markdown[:160])
+    path = _path or _dest(filename, "document.docx", ".docx", _named, subject=title or (DS.first_heading(markdown) if DS else "") or markdown[:160])
     from meshpool_harness import fsio as _FS
     wanted = path
     path = _FS.save_office(doc, path, beside_if_locked=True)   # never a half-written file under the user's name
@@ -3867,7 +3869,7 @@ def _rtl_para_class():
 
 
 def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = None, _named: bool | None = None,
-             paper: str | None = None):
+             paper: str | None = None, _path: Path | None = None):
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_RIGHT
     from reportlab.lib.pagesizes import A4, LETTER
@@ -3987,7 +3989,7 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
     flow = compose()
     if isinstance(flow, tuple):
         return flow
-    path = _dest(filename, "document.pdf", ".pdf", _named, subject=title or markdown[:160])
+    path = _path or _dest(filename, "document.pdf", ".pdf", _named, subject=title or markdown[:160])
 
     def build(parts):
         SimpleDocTemplate(str(path), pagesize=page, leftMargin=2 * cm, rightMargin=2 * cm, topMargin=2 * cm,
@@ -4053,11 +4055,14 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
     to = to.lower().lstrip(".")
     if src.suffix.lower() in (".md", ".txt") and to in ("pdf", "docx"):
         text = src.read_text(encoding="utf-8", errors="replace")      # a conversion keeps the words as they are:
-        if to == "pdf":                                                # no clarity rewrite
-            return make_pdf(text, output, _named=True) if output else make_pdf(text, src.stem + ".pdf", _named=False)
-        if output:
-            return make_document(text, output, _clarity=False, _named=True, brand="")
-        return make_document(text, src.stem + ".docx", _clarity=False, _named=False, brand="")
+        key = _conversion_key(src, to, output)                         # no clarity rewrite
+        with _convert_lock(key):
+            dst = _own_conversion(key) or _dest(output, f"{src.stem}.{to}", "." + to, bool(output), exact=True)
+            res = (make_pdf(text, dst.name, _path=dst) if to == "pdf" else
+                   make_document(text, dst.name, _clarity=False, brand="", _path=dst))
+            if not res[1]:
+                _remember_conversion(key, dst)
+        return res
     infilter: list[str] = []
     if src.suffix.lower() == ".pdf":
         # LibreOffice opens a PDF in Draw, which has no Word export ("no export filter"). Opened as a text document
@@ -4106,9 +4111,9 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
                 from meshpool_harness import lo_run
                 why = lo_run.failure_reason(r.returncode, r.stderr or r.stdout or "", exe)
                 return f"LibreOffice could not convert {src.name}: {why}\nIt was not converted. {_CONVERT_NEXT}", True
-        key = (_scope(), str(src.resolve()), to)
+        key = _conversion_key(src, to, output)
         with _convert_lock(key):
-            dst = _own_conversion(key, output) or _dest(output, made.name, "." + to, bool(output))
+            dst = _own_conversion(key) or _dest(output, made.name, "." + to, bool(output), exact=True)
             shutil.move(str(made), str(dst))
             _remember_conversion(key, dst)
     if src.suffix.lower() in (".xlsx", ".xlsm") and to == "csv":
@@ -4118,7 +4123,7 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
     return f"Saved: {dst}", False
 
 
-# The file each conversion made, per (chat, source, format): a conversion of the same source in the same chat replaces
+# The file each conversion made, per (chat, source, format, name asked for): a conversion of the same source in the same chat replaces
 # its own earlier output instead of adding "name (2).pdf" (Sara: two identical calls made Board_Update_Q3.pdf and
 # Board_Update_Q3 (2).pdf). Only while that file still holds what the conversion wrote: one the user changed stays.
 CONVERTED: dict = {}
@@ -4146,6 +4151,10 @@ def _convert_lock(key):
                 del _CONVERT_LOCKS[key]
 
 
+def _conversion_key(src: Path, to: str, output: str | None) -> tuple:
+    return (_scope(), str(src.resolve()), to, str(_resolve(output or f"{src.stem}.{to}", find=False)))
+
+
 def _remember_conversion(key, dst: Path) -> None:
     sha = _sha_of(dst)
     with _CONVERT_GUARD:
@@ -4163,13 +4172,11 @@ def _sha_of(p: Path) -> str:
         return ""
 
 
-def _own_conversion(key, output: str | None) -> Path | None:
+def _own_conversion(key) -> Path | None:
     prev = CONVERTED.get(key)
     if not prev:
         return None
     old = Path(prev[0])
-    if output and Path(str(output)).name != old.name:
-        return None                                  # a different name was asked for: a file of its own
     if old.is_file() and _sha_of(old) == prev[1]:
         return old
     return None

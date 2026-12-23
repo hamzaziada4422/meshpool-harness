@@ -190,6 +190,35 @@ _VARIANT = re.compile(r"^(?P<base>.+?)(?:\s*\(updated(?:\s+\d+)?\)|[\s_\-]+(?:fi
 _RUN_DIR = re.compile(r"^mh_out", re.I)
 
 
+_SAVED = re.compile(r"\bSaved(?P<how> as| the PDF| the Word document)?: (?P<path>.+?\.(?:pptx|pptm|xlsx|xlsm|docx|pdf))"
+                    r"(?P<asked> \(the file the user asked for)?(?=\.?(?:\s|<|$)|;)", re.I)
+
+
+def note_result(agent, call: dict, out) -> None:
+    """Remember the file a tool call of this turn was made for: what a conversion wrote, and a document, PDF or deck
+    saved under the name the call gave. Such a file is a result, never a stray draft of another one: "Offer v1.docx"
+    and "Offer v2.docx" turned into PDFs left one PDF, the other was put away without a word."""
+    import json
+    fn = call.get("function") or {}
+    tool = str(fn.get("name") or "").rsplit("__", 1)[-1]
+    if tool not in ("convert_document", "make_document", "make_pdf", "make_deck", "office_task", "office_job_status"):
+        return
+    m = _SAVED.search(str(out or ""))
+    if not m:
+        return
+    p = Path(m["path"])
+    if tool in ("make_document", "make_pdf"):
+        try:
+            given = json.loads(fn.get("arguments") or "{}").get("filename")
+        except (ValueError, TypeError, AttributeError):
+            return
+        if not given or Path(str(given)).stem.lower() != p.stem.lower():
+            return                                       # a name meshpool chose: it may be a draft
+    elif tool != "convert_document" and not m["asked"]:
+        return
+    agent.__dict__.setdefault("_result_files", set()).add(str((Path(getattr(agent, "root", ".")) / p).resolve()))
+
+
 def stray_files(added, reply: str, root) -> list[Path]:
     """Files this turn added to the project folder that are not the deliverable: an earlier save of the same file
     under a variant name ("Board (updated).pptx" beside "Board-final.pptx") when the reply names another of them (else

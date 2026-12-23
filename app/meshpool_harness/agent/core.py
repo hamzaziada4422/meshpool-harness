@@ -6463,12 +6463,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     if mutating:                     # MP-01: the receipt is saved at once, so a resumed chat knows the
                         self._saved_at = time.time() # write happened and does not do it again
                         self.save()
+                    from meshpool_harness.agent.claims import note_result
                     for c, out in zip(batch, outs):
                         self._cap_signal(str(out), "tool", (c.get("function") or {}).get("name") or "")   # "command not found"
                         if _engine_tool((c.get("function") or {}).get("name") or ""):   # the file an office job made
                             made = _job_file(str(out), self.root)
                             if made:
                                 g["made"] = made
+                        note_result(self, c, out)    # a file a call was made for is never put away as a draft
                         if (c.get("function") or {}).get("name") in ("apply_patch", "edit", "write_file", "edit_file") \
                                 and str(out).lstrip().startswith(("ERROR", "Error", "error:")):
                             edit_failed = True

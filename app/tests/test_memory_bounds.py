@@ -63,7 +63,7 @@ def test_conversions_remembered_are_capped_and_their_locks_go_away(monkeypatch, 
         with OS._convert_lock(key):
             OS._remember_conversion(key, f)
     assert len(OS.CONVERTED) == 5 and ("chat", str(tmp_path / "r11.docx"), "pdf") in OS.CONVERTED
-    assert OS._own_conversion(("chat", str(tmp_path / "r11.docx"), "pdf"), None) == tmp_path / "r11.pdf"
+    assert OS._own_conversion(("chat", str(tmp_path / "r11.docx"), "pdf")) == tmp_path / "r11.pdf"
     assert OS._CONVERT_LOCKS == {}
 
 

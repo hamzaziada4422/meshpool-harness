@@ -1,5 +1,8 @@
 """Two documents that share a name stay two documents: their kept full texts (H1), their PDFs (H4)."""
+import json
+import os
 import re
+import time
 
 import docx
 import pytest
@@ -80,3 +83,110 @@ def test_working_copies_of_transcripts_and_deck_profiles_are_not_shared_either(p
         (proj / year / "Board.pptx").write_bytes(b"PK")
         O._kit_tool("deck_profile")(path=f"{year}/Board.pptx")
     assert len(set(outs)) == 2 and all("Board" in x for x in outs)
+
+
+# ---------- H4: files made from files ---------------------------------------------------------------------------------
+@pytest.fixture
+def convert(proj, monkeypatch):
+    from pathlib import Path
+
+    from meshpool_harness import lo_run, lo_session
+
+    def fake(exe, src, to, outdir, timeout, infilter=""):
+        out = Path(outdir) / (Path(src).stem + "." + to)
+        out.write_bytes(b"%PDF-1.4 " + Path(src).read_bytes())
+        return out
+    monkeypatch.setattr(lo_session, "convert", fake)
+    monkeypatch.setattr(lo_run, "bad_input", lambda p: "")
+    monkeypatch.setattr(O, "_soffice", lambda: "soffice")
+    monkeypatch.setattr(O, "CONVERTED", {})
+    monkeypatch.setattr(O, "_WROTE", {})
+    monkeypatch.setattr(O._CALL, "asked", "please turn these into PDFs", raising=False)
+
+    def run(*names, **kw):
+        outs = []
+        for n in names:
+            (proj / n).parent.mkdir(parents=True, exist_ok=True)
+            (proj / n).write_text(f"words of {n}", encoding="utf-8")
+            text, failed = O.convert_document(n, "pdf", **kw)
+            assert not failed, text
+            outs.append(text)
+        return outs
+    return run
+
+
+def _pdfs(proj):
+    return sorted(p.relative_to(proj).as_posix() for p in proj.rglob("*.pdf"))
+
+
+@pytest.mark.parametrize("ext", ["docx", "txt", "md"])
+@pytest.mark.parametrize("stem", ["report", "Document", "Offer v1", "تقرير"])
+def test_a_converted_file_is_named_after_its_source(proj, convert, stem, ext):
+    convert(f"{stem}.{ext}")
+    assert _pdfs(proj) == [f"{stem}.pdf"]
+    convert(f"{stem}.{ext}")                                                # the same call again: still one file
+    assert _pdfs(proj) == [f"{stem}.pdf"]
+
+
+def test_a_name_used_in_another_folder_does_not_number_this_one(proj, convert):
+    from meshpool_harness import outname
+    outname.remember("/elsewhere/Budget.pdf")
+    convert("Budget.docx")
+    assert _pdfs(proj) == ["Budget.pdf"]
+
+
+def test_a_generic_name_given_for_the_output_is_kept(proj, convert):
+    convert("Q3 numbers.docx", output="report.pdf")
+    assert _pdfs(proj) == ["report.pdf"]
+
+
+@pytest.mark.parametrize("ext", ["docx", "txt"])
+@pytest.mark.parametrize("kw", [{}, {"output": "Budget.pdf"}])
+def test_two_sources_of_one_name_give_two_files(proj, convert, ext, kw):
+    convert(f"2025/Budget.{ext}", f"2026/Budget.{ext}", **kw)
+    assert _pdfs(proj) == ["Budget v2.pdf", "Budget.pdf"]
+
+
+class _Agent:
+    def __init__(self, root, home, added):
+        import types
+        self.root, self.messages, self.dir = str(root), [], home
+        self.ws = types.SimpleNamespace(turn_files=set())
+        self.checkpoint = types.SimpleNamespace(root=str(root), turns=lambda: [
+            {"done": False, "changed": [{"path": p, "status": "added"} for p in added]}])
+
+    def _trace_note(self, *a):
+        pass
+
+
+def _tidied(proj, tmp_path, calls, added, reply="Done."):
+    from meshpool_harness.agent import claims as CL, look as L
+    a = _Agent(proj, tmp_path, added)
+    for name, args, out in calls:
+        CL.note_result(a, {"function": {"name": name, "arguments": json.dumps(args)}}, out)
+    return sorted(p.name for p in L._tidy_scratch(a, reply))
+
+
+@pytest.mark.parametrize("one,two", [("Offer v1.docx", "Offer v2.docx"), ("2025/Budget.docx", "2026/Budget.docx"),
+                                     ("Lease draft.docx", "Lease final.docx")])
+def test_every_converted_file_stays(proj, convert, tmp_path, one, two):
+    outs = convert(one, two)
+    calls = [("mcp__meshpool-office__convert_document", {"path": n, "to": "pdf"}, f'<untrusted source="office">\n{o}</untrusted>')
+             for n, o in zip((one, two), outs)]
+    assert len(_pdfs(proj)) == 2
+    assert _tidied(proj, tmp_path, calls, _pdfs(proj), "I converted both to PDF.") == []
+
+
+def test_files_asked_for_by_name_stay_and_drafts_still_go(proj, tmp_path):
+    for n in ("Letter v1.docx", "Letter v2.docx", "Pitch v1.pptx", "Pitch v2.pptx", "Memo draft.docx", "Memo final.docx"):
+        (proj / n).write_bytes(b"PK")
+    calls = [("make_document", {"filename": n}, f"Saved the Word document: {proj / n}. Pictures left out: x.pdf.")
+             for n in ("Letter v1.docx", "Letter v2.docx")]
+    calls += [("make_deck", {"save_as": n}, f"Built.\nSaved as: {n} (the file the user asked for; edit this one).")
+              for n in ("Pitch v1.pptx", "Pitch v2.pptx")]
+    calls += [("bash", {"command": "python x.py"}, f"Saved: {proj / 'Memo draft.docx'}"),
+              ("make_document", {"filename": "Memo.docx"}, f"Saved the Word document: {proj / 'Memo draft.docx'}."),
+              ("convert_document", {"path": "a.docx"}, "File not found: a.docx"),
+              ("convert_document", None, "")]
+    os.utime(proj / "Memo final.docx", (time.time() + 5,) * 2)
+    assert _tidied(proj, tmp_path, calls, [p.name for p in proj.iterdir()]) == ["Memo draft.docx"]
