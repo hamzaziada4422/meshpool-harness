@@ -966,6 +966,24 @@ class GuardsMixin:
             swallowed(e, "agent.core._claims_pre")
             return ""
 
+    def _outcome(self, g: dict, final: str) -> str:
+        """The reply with one plain line first when the turn did not do what was asked (agent/outcome.py)."""
+        if self.plan or getattr(self, "goal_active", False) or not self._turn_ask_is_own(g):
+            return final
+        from meshpool_harness.agent import outcome as OC
+        asked, t0 = getattr(self, "_asked_text", ""), g.get("t0", self.created)
+        kept = self.__dict__.get("_outcome_ask")
+        if kept and OC.goes_on(asked):                       # "try again", or the app's own "go ahead": the same request
+            asked, t0 = kept
+        else:
+            self._outcome_ask = (asked, t0)
+        seen = "\n".join(str(m.get("content") or "")[:4000] + json.dumps(m.get("tool_calls") or "", ensure_ascii=False)[:4000]
+                         for m in self.messages if m.get("role") in ("tool", "assistant") and (m.get("role") == "tool" or m.get("tool_calls")))
+        found = OC.problems(asked, final, self.root, t0, getattr(self.ws, "turn_files", ()), seen)
+        g["outcome"] = found
+        done = sorted({p.name for p in OC._changed(self.root, t0, getattr(self.ws, "turn_files", ())) if p.is_file()}) if found else []
+        return OC.closing(asked, final, found, done)
+
     def _claims_gate(self, g: dict, final: str) -> str:
         """The last look at the reply (agent/claims.py): the one plain line about a figure the user gave, sentences that
         say something was checked when no tool looked, and one sentence when a figure in a file made this turn could
@@ -977,7 +995,7 @@ class GuardsMixin:
                     or getattr(self, "_delegate_depth", 0) or not str(final or "").strip() or final.strip() == "(no reply)"):
                 return final
             msgs = self.messages[g.get("msg0", 0):]
-            out = final
+            out = self._outcome(g, final)
             bad = CL.unbacked_claims(out, msgs, self.root)
             if bad:
                 out = CL.rewrite_unbacked(out, bad)

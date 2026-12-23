@@ -2,7 +2,9 @@
 plain and true sentence about what was not done? (docs/plan/swarm/bar.md, section 1.) No paid calls: the model is a
 script in this file.
 
-    python3 testkit/bad_models.py PORT [--only WORD,WORD] [--out FILE.md] [--jobs 5] [--show]
+    python3 testkit/bad_models.py PORT [--only WORD+WORD,WORD] [--out FILE.md] [--jobs 5] [--show]
+
+--only "half+says done,once": rows that have one of the words before the comma and one of those after it.
 
 Uses PORT for the app and PORT+1 for the model. Every way to misbehave runs twice: "once" (the model does better when
 the app comes back to it) and "always" (it never does). Verdicts:
@@ -448,7 +450,8 @@ def main():
             if stubborn and way in ("good", "slow", "changes more", "puts back"):
                 continue
             for tname, t in TASKS.items():
-                if applies(way, t) and (not only or all(any(o in x for x in (way, tname, "always" if stubborn else "once")) for o in only)):
+                if applies(way, t) and (not only or all(
+                        any(o in x for o in w.split("+") for x in (way, tname, "always" if stubborn else "once")) for w in only)):
                     jobs.append((len(jobs), way, stubborn, tname))
     out = []
     try:

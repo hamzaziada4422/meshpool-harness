@@ -1,0 +1,160 @@
+"""agent/outcome.py: a turn that did not do what was asked says so first; a turn that did, or that owns up, is left alone."""
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from meshpool_harness.agent import core, outcome as OC  # noqa: E402
+
+DONE = "Done. I made the change you asked for."
+
+
+@pytest.fixture()
+def room(tmp_path):
+    """The person's folder, an hour old: nothing in it changed in this turn."""
+    tmp_path = tmp_path / "work"
+    tmp_path.mkdir()
+    from docx import Document
+    from openpyxl import Workbook
+    for n, t in {"letter.md": "Dear Acme, we start on 3 March. Price 4,200 EUR.\n", "notes.txt": "hi\n", "rates.csv": "a,1\n",
+                 "\u062e\u0637\u0627\u0628.txt": "\u0645\u0631\u062d\u0628\u0627\n", "app.py": "x = 1\n"}.items():
+        (tmp_path / n).write_text(t, encoding="utf-8")
+    d = Document()
+    d.add_paragraph("Revenue was 4.2 million.")
+    d.save(tmp_path / "report.docx")
+    wb = Workbook()
+    wb.active.append(["VAT", 0.41])
+    wb.save(tmp_path / "budget.xlsx")
+    for p in tmp_path.iterdir():
+        os.utime(p, (time.time() - 3600,) * 2)
+    return tmp_path
+
+
+def _found(room, asked, final, did=None, seen="", t0=None):
+    t0 = time.time() + 0.1 if t0 is None else t0           # files made just now by the fixture are older than the turn
+    time.sleep(0.12)
+    if did:
+        did(room)
+    return [p.key for p in OC.problems(asked, final, room, t0, (), seen)]
+
+
+def _put(name, text):
+    return lambda d: (d / name).write_text(text, encoding="utf-8")
+
+
+@pytest.mark.parametrize("asked,final,did,want", [
+    ("Change Acme to Globex in letter.md", DONE, None, ["unchanged:letter.md"]),
+    ("Please fix the typo in letter.md", "The typo in letter.md is fixed.", None, ["unchanged:letter.md"]),
+    ("can you update letter.md? the start is 10 April now", DONE, None, ["unchanged:letter.md"]),
+    ("In letter.md, replace Acme with Globex.", DONE, None, ["unchanged:letter.md"]),
+    ("Change Acme to Globex and the start date to 10 April in letter.md", DONE, _put("letter.md", "Dear Globex, we start on 3 March."), ["value:10 April"]),
+    ('Set the title in letter.md to "Our offer"', DONE, _put("letter.md", "Offer"), ["value:Our offer"]),
+    ("Correct the VAT rate in budget.xlsx to 14%", DONE, None, ["unchanged:budget.xlsx"]),
+    ("Write a summary to summary.md", "summary.md is ready.", None, ["unmade:summary.md"]),
+    ("Turn report.docx into slides.pptx", "slides.pptx is ready.", None, ["unmade:slides.pptx"]),
+    ("What was the revenue in report.docx?", "Paris is the capital of France.", None, ["unread:report.docx"]),
+    ("\u063a\u064a\u0651\u0631 \u0643\u0644\u0645\u0629 \u0645\u0631\u062d\u0628\u0627 \u0641\u064a \u062e\u0637\u0627\u0628.txt", "\u062a\u0645 \u0627\u0644\u062a\u0639\u062f\u064a\u0644.", None, ["unchanged:\u062e\u0637\u0627\u0628.txt"]),
+    ("What is the plan?", "\u4fee\u6539\u5df2\u7ecf\u5b8c\u6210\uff0c\u6240\u6709\u5185\u5bb9\u90fd\u5df2\u66f4\u65b0\u3002", None, ["language"]),
+    ("What is the plan?", "I looked at it and the first thing I will do is the", None, ["broken"]),
+])
+def test_what_was_not_done_is_found(room, asked, final, did, want):
+    assert _found(room, asked, final, did) == want
+
+
+FINE = [
+    # done, in each way a change can be written down
+    ("Change Acme to Globex in letter.md", DONE, _put("letter.md", "Dear Globex, we start on 3 March.")),
+    ("Change the start date to 10 April in letter.md", DONE, _put("letter.md", "We start on April 10, 2026.")),
+    ("Change the price to 4500 EUR in letter.md", DONE, _put("letter.md", "Price 4,500 EUR.")),
+    ("Change the price to $4,500.50 in letter.md", DONE, _put("letter.md", "Price $4500.50.")),
+    ("Rename letter.md to offer.md", DONE, lambda d: (d / "letter.md").rename(d / "offer.md")),
+    ("Delete letter.md", DONE, lambda d: (d / "letter.md").unlink()),
+    ("Make letter.md formal and save it as formal.md", DONE, _put("formal.md", "Dear Sir")),
+    ("Fix letter.md", "I saved the corrected version as letter (edited).md.", _put("letter (edited).md", "x")),
+    ("Translate letter.md to Arabic", "\u062a\u0645\u062a \u0627\u0644\u062a\u0631\u062c\u0645\u0629 \u0628\u0627\u0644\u0643\u0627\u0645\u0644 \u0641\u064a \u0627\u0644\u0645\u0644\u0641.", _put("letter.md", "\u0645\u0631\u062d\u0628\u0627")),
+    ("Change the font in letter.md to Arial", DONE, _put("letter.md", "x")),
+    ("Change the tone of letter.md to formal", DONE, _put("letter.md", "x")),
+    ("Convert letter.md to PDF", "letter.pdf is ready.", _put("letter.pdf", "x")),
+    # owns up, or asks
+    ("Change Acme to Globex in letter.md", "I could not change letter.md: it is read only.", None),
+    ("Change Acme to Globex in letter.md", "letter.md already says Globex.", None),
+    ("Change Acme to Globex in letter.md", "There are two letters. Which one do you mean?", None),
+    ("Fix the total in budget.xlsx", "Before I change it: should Food be part of the total?", None),
+    ("\u063a\u064a\u0651\u0631 \u062e\u0637\u0627\u0628.txt", "\u0644\u0645 \u0623\u062c\u062f \u0645\u0627 \u062a\u0642\u0635\u062f\u0647.", None),
+    # the answer is the reply, not a file
+    ("Make a summary of report.docx", "Revenue was 4.2 million.", None),
+    ("Write me a short poem about notes.txt", "Notes, notes, notes.", None),
+    ("How do I change the font in letter.md?", "Select the text and pick a font.", None),
+    ("Should I change letter.md?", "Yes, the date is old.", None),
+    ("What would you change in letter.md?", "The first line.", None),
+    ("Don't change letter.md, just tell me what is wrong with it", "The date is old.", None),
+    ("Review letter.md and suggest edits", "Say Globex in place of Acme.", None),
+    ("Add up the numbers in rates.csv", "The sum is 1.", None),
+    ("Update me on report.docx", "It says revenue was 4.2 million.", None),
+    ("Change 100 USD to EUR using rates.csv", "That is 92 EUR.", None),
+    ("Fix this sentence: he go home", "He goes home.", None),
+    ("Convert 5 miles to km", "8.05 km.", None),
+    ("Set a reminder for Monday", "The reminder is set.", None),
+    ("Compare letter.md with report.docx", "letter.md names a price and report.docx names revenue.", None),
+    ("What is in notes.txt?", "It says hi. (notes.txt)", None),
+    ("Open https://example.com/data.csv and tell me the total", "The total is 7.", None),
+    # another writing on purpose, short words, names
+    ("How do you say good morning in Japanese?", "\u304a\u306f\u3088\u3046\u3054\u3056\u3044\u307e\u3059\u3001\u304a\u306f\u3088\u3046\u3054\u3056\u3044\u307e\u3059", None),
+    ("Translate this: hello my friend", "\u041f\u0440\u0438\u0432\u0435\u0442, \u043c\u043e\u0439 \u0434\u0440\u0443\u0433, \u043a\u0430\u043a \u0434\u0435\u043b\u0430", None),
+    ("\u0627\u0634\u0631\u062d React hooks", "\u0627\u0633\u062a\u062e\u062f\u0645 useState \u0648 useEffect \u0641\u064a \u0627\u0644\u0645\u0643\u0648\u0646 \u0644\u0643\u064a \u062a\u062d\u0641\u0638 \u0627\u0644\u062d\u0627\u0644\u0629", None),
+    ("hi", "Hello.", None),
+    # ends that are whole
+    ("List three fruits", "- Apple\n- Pear\n- Fig", None),
+    ("What is 2+2?", "4", None),
+    ("Which vitamin helps bones?", "Vitamin D and vitamin K", None),
+    ("Give me the code", "```python\nfor x in\n```", None),
+    ("Which article goes before 'hour'?", "Use \"an\"", None),
+]
+
+
+@pytest.mark.parametrize("asked,final,did", FINE, ids=[f"{i}-{a[:32]}" for i, (a, _, _) in enumerate(FINE)])
+def test_a_turn_that_did_its_work_or_owns_up_is_left_alone(room, asked, final, did):
+    assert _found(room, asked, final, did, seen="report.docx letter.md rates.csv: read before in this chat") == []
+
+
+def test_the_sentence_comes_first_with_one_next_step(room):
+    ps = OC.problems("Change Acme to Globex in letter.md", DONE, room, time.time() + 5)
+    t = OC.closing("Change Acme to Globex in letter.md", DONE, ps)
+    assert t.startswith("**Not finished.** letter.md was not changed. Write \u201ctry again\u201d") and t.endswith(DONE)
+    ar = OC.closing("\u063a\u064a\u0651\u0631 \u062e\u0637\u0627\u0628.txt", "\u062a\u0645.", OC.problems("\u063a\u064a\u0651\u0631 \u062e\u0637\u0627\u0628.txt", "\u062a\u0645.", room, time.time() + 5))
+    assert "\u0644\u0645 \u064a\u062a\u063a\u064a\u0631 \u062e\u0637\u0627\u0628.txt" in ar and "Not finished" not in ar
+
+
+# ---------------------------------------------------------------- through a real chat, with a scripted model
+def _chat(room, monkeypatch, tmp_path_factory, replies):
+    monkeypatch.setattr(core, "SESSIONS", tmp_path_factory.mktemp("s"))
+    monkeypatch.setenv("MESHPOOL_API_KEY", "test-key-1234")
+    a = core.Agent(str(room), mode="auto")
+    seq = list(replies)
+    a._post = lambda base, key, body, stream: ({"choices": [{"message": seq.pop(0) if len(seq) > 1 else seq[0], "finish_reason": "stop"}], "usage": {}}, False)
+    return a
+
+
+def test_a_model_that_only_says_done_is_not_believed_and_try_again_works(room, monkeypatch, tmp_path_factory):
+    edit = {"content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "write_file", "arguments": json.dumps(
+        {"path": "letter.md", "content": "Dear Globex\n"})}}]}
+    a = _chat(room, monkeypatch, tmp_path_factory, [{"content": DONE}])
+    out = a.send("Change Acme to Globex in letter.md")
+    assert out.startswith("**Not finished.** letter.md was not changed.")
+    assert a.messages[-1]["content"] == out                            # the history says it too: the model reads it next time
+    again = a.send("try again")
+    assert "letter.md was not changed" in again                        # still nothing: "try again" means the same request
+    seq = [edit, {"content": DONE}]
+    a._post = lambda base, key, body, stream: ({"choices": [{"message": seq.pop(0) if len(seq) > 1 else seq[0], "finish_reason": "stop"}], "usage": {}}, False)
+    assert "Not finished" not in a.send("try again")
+    assert (room / "letter.md").read_text() == "Dear Globex\n"
+
+
+def test_plan_first_changes_nothing_on_purpose(room, monkeypatch, tmp_path_factory):
+    a = _chat(room, monkeypatch, tmp_path_factory, [{"content": "Plan: change the first line."}])
+    a.plan = True
+    assert "Not finished" not in a.send("Change Acme to Globex in letter.md")
