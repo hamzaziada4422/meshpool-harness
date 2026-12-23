@@ -102,6 +102,15 @@ class Meter:
         return out
 
 
+def run_call(body: dict, cmd: str, cid: str) -> dict:
+    """A reply that runs cmd with the command tool this chat offers (exec_command, shell or bash)."""
+    names = {(t.get("function") or {}).get("name") for t in body.get("tools") or []}
+    name, args = (("exec_command", {"cmd": cmd}) if "exec_command" in names else
+                  ("shell", {"command": ["bash", "-lc", cmd]}) if "shell" in names else ("bash", {"command": cmd}))
+    return {"content": "", "tool_calls": [{"id": cid, "type": "function", "function": {
+        "name": name, "arguments": json.dumps(args)}}]}
+
+
 def scripted(n: int = 6):
     """Replies of a turn with n tool calls, then a last answer."""
     k = [0]
@@ -113,8 +122,7 @@ def scripted(n: int = 6):
             k[0] = 0
             msg = {"content": "The new total is 42. I updated the price list."}
         else:
-            msg = {"content": "", "tool_calls": [{"id": f"new_{i}_{time.time_ns()}", "type": "function", "function": {
-                "name": "bash", "arguments": json.dumps({"command": f"echo step {i} {time.time_ns()}"})}}]}
+            msg = run_call(body, f"echo step {i} {time.time_ns()}", f"new_{i}_{time.time_ns()}")
         return {"choices": [{"message": msg, "finish_reason": "stop"}], "usage": {}}, False
     return post
 
