@@ -2551,6 +2551,79 @@ function endLook(cur, why) {
   if (!n) return;
   if (why) { n.textContent = "Could not finish the check: " + why; n.removeAttribute("data-look"); } else n.remove();   // settled: it stays as history
 }
+/* ---------- the reply of a turn: one function for each event that writes, replaces or ends it (called by applyEvRaw) ---------- */
+function evUnsteer(col) {                                    // a message added while working, taken back before it was read
+  const b = [...col.querySelectorAll(".msg-user.steer:not(.taken)")].pop();
+  if (b) { b.classList.add("taken"); const t = b.querySelector(".tag"); if (t) t.textContent = "Taken back"; b.querySelector("[data-takeback]")?.remove(); }
+}
+function evUser(ev, cur, add) {
+  const col = colEl();
+  if (!ev.steer) { cur.turnPlan = !!ev.plan; for (const x of col.querySelectorAll(".buildplan")) x.remove(); }   // the card belongs to a turn sent in plan mode
+  if (String(ev.text).trim() === RESUME_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Picking up where it left off</span>`, "goalturn"); return; }
+  if (String(ev.text).trim() === GOAL_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Continuing toward the goal</span>`, "goalturn"); return; }
+  if (ev.steer) { closeGroup(); add(`<div class="b"><span class="tag">Added while working</span> <button class="linkbtn" data-takeback title="Take it back before the agent reads it">Take back</button><br><span class="stx">${esc(ev.text)}</span></div>`, "msg-user steer"); $("#queuedChip")?.remove(); return; }
+  cur.officeEl?.remove(); cur.officeEl = null; cur.foldEl = cur.draft = null;   // "Starting the office tools..." was the wait before this message
+  closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; cur.tpaths = []; cur.xmade = []; cur.read = []; cur.lost = []; cur.ask = String(ev.text || ""); cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
+  { const mu = add(`<div class="macts" aria-hidden="false"><span class="mts">${cur.ready ? T("chat.just_now") : ""}</span><button class="iconbtn" data-ma="edit" data-tip="${T("chat.edit_resend")}" data-tip-pos="below" aria-label="${T("chat.edit_resend")}">${ICON.pencil}</button><button class="iconbtn" data-ma="copy" data-tip="${T("chat.copy")}" data-tip-pos="below" aria-label="${T("chat.copy")}">${ICON.copy}</button><button class="iconbtn" data-ma="rewind" data-tip="${T("chat.rewind")}" data-tip-pos="below" aria-label="${T("chat.rewind")}">${ICON.undo}</button><button class="iconbtn" data-ma="fork" data-tip="${T("chat.fork")}" data-tip-pos="below" aria-label="${T("chat.fork")}">${ICON.branch}</button></div><div class="b">${ev.plan ? `<span class="tag">Plan mode</span><br>` : ""}${userBody(ev.text)}${ev.images && ev.images.length ? `<span class="att">${ICON.clip} ${ev.images.map(esc).join(", ")}</span>` : ""}</div>`, "msg-user"); mu.dataset.ei = ev.i; mu._text = String(ev.text ?? ""); cur.turnEi = ev.i; cur.lastFoot = null; cur.lastStep = ""; }
+}
+function evTextDelta(ev, cur, add) {
+  if (!cur.live) { foldDraft(cur); closeGroup(); cur.live = add("", "msg-ai"); cur.liveText = ""; mdRoot(cur.live); if (!cur.stage) easeStart(cur.live); }
+  cur.liveText += ev.text; cur.liveDirty = true; cur.activity = "Writing"; cur.activityTool = "";
+}
+function evStreamReset(cur) { if (cur.live) { if (cur.held == null || cur.liveText.length > cur.held.length) cur.held = cur.liveText; cur.liveText = ""; cur.liveDirty = false; cur.live.classList.add("held"); } }
+function evAssistant(ev, cur, add) {
+  if (ev.look) endLook(cur, "");                  // the line under the reply says what the look saw: the wait is over
+  if (ev.append && cur.draft) { keepDraft(cur); ev.merged = true; }      // a line for the reply that was being checked
+  if (ev.append && ev.merged && cur.lastAi && inCol(cur.lastAi) && cur.lastText) {
+    const full = cur.lastText.replace(/\s+$/, "") + "\n\n" + stripGoal(ev.text); mdRender(cur.lastAi, full); cur.lastText = full;
+    cur.lookEl?.remove(); cur.lookEl = null;       // "Looking at the result..." is over: the line under the reply says what it saw
+    return; }
+  { const txt = stripGoal(ev.text); if (txt) { clearRetry(); foldDraft(cur); }
+  S.sendHold = 0;
+  if (cur.live) { cur.live.classList.remove("held"); if (txt) { mdRender(cur.live, txt); easeEnd(cur.live); cur.lastAi = cur.live; } else if (cur.held) { cur.lastAi = cur.live; } else cur.live.remove(); cur.live = null; cur.liveDirty = false; cur.held = null; }
+  else if (txt) { closeGroup(); cur.lastAi = add("", "msg-ai"); mdRender(cur.lastAi, txt); } }
+  cur.lastText = stripGoal(ev.text || "") || cur.lastText;
+  if (cur.foldEl && !ev.append && !ev.has_tools && stripGoal(ev.text || "")) { dropRepeatedFold(cur, stripGoal(ev.text)); }
+}
+function evReviewRound(ev, cur) {                               // the reply above was written before the check: fold it away
+  endLook(cur, "");                                  // this look is over: a second round writes its own line
+  const el = cur.lastAi;
+  if (ev.malformed) { if (el && el.isConnected) el.remove(); cur.lastAi = null; cur.lastText = ""; return; }   // a command, not an answer: it goes
+  if (el && inCol(el) && !el.closest("details")) { foldDraft(cur); cur.draft = {el, text: cur.lastText || el.textContent || ""}; }
+  cur.lastAi = null; cur.lastText = "";
+}
+function evInterrupted(ev, cur, add) {
+  clearBusy(); endLook(cur, "it was stopped");
+  cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
+  settleSteps("stopped"); closeGroup(); keepDraft(cur);
+  const n = add(esc(errWords(ev.text)) + (ev.restarted ? ` <button class="linkbtn" data-cont="1">${T("chat.continue")}</button>` : "") + (ev.resend ? ` <button class="linkbtn" data-resend="1">${T("chat.put_back")}</button>` : ""), "note warn");
+  $("[data-cont]", n)?.addEventListener("click", () => { if (cfg().busy) return; const inp = $("#input"); inp.value = RESUME_NEXT; inp.dispatchEvent(new Event("input")); sendNow(false); });
+  $("[data-resend]", n)?.addEventListener("click", () => { const inp = $("#input"); inp.value = ev.resend; inp.dispatchEvent(new Event("input")); inp.focus(); });
+}
+function evTurnEnd(ev, cur, add) {
+  const col = colEl();
+  S.sendHold = 0;                                 // the turn is over: "Writing" must not outlast the reply (motion audit)
+  endLook(cur, "");
+  if (/^Checking it as\b/i.test(String(cur.activity || ""))) cur.activity = ""; cur.activityTool = "";      // the check is over: the status line does not keep its words
+  cur.gateEl?.remove(); cur.gateEl = null; cur.jobStage = ""; cur.jobStageRaw = ""; cur.down = false; cur.downEl = null;
+  settleSteps("");
+  closeGroup(); keepDraft(cur); joinSteps();
+  // the reply is in: count the problems it reports, in the steps of this turn (all of the chat's, at every turn, was
+  // most of the time a long chat took to open)
+  for (let g = col.lastElementChild; g && !(g.classList.contains("msg-user") && !g.classList.contains("steer")); g = g.previousElementSibling) if (g.matches(".work[data-done]")) bumpGroup(g);
+  if (ev.synthetic) return;                  // a turn that never ran (or one cut short by a restart): no footer, no Build this plan
+  if (ev.session && cur.view) cur.view.usage = ev.session;          // the chat's running total (U-C3)
+  loadToday();
+  const u = ev.turn || {};
+  const foot = add("", "turnfoot"); if (u.calls) foot.title = `${u.calls} model call${u.calls === 1 ? "" : "s"} · ${fmt(u.in)} tokens in · ${fmt(u.out)} out`;
+  cur.lastFoot = foot;
+  safe(() => pvTurnCards(cur, foot, 0));                     // the files it changed arrive with its checkpoint event
+  if (cur.turnPlan && cur.lastText) {
+    const b = add(`<button class="btn primary">${T("chat.build_plan")}</button><button class="btn">${T("chat.keep_planning")}</button>`, "buildplan");
+    $$("button", b)[0].onclick = async () => { b.remove(); await setPlan(false); $("#input").value = "Go ahead and implement the plan above."; sendNow(); };
+    $$("button", b)[1].onclick = () => { b.remove(); $("#input").focus(); };
+  }
+}
 function applyEvRaw(ev) {
   const cur = S.cur, col = colEl();
   const add = (html, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; if (cls === "msg-ai" || cls === "msg-user") d.dir = "auto"; d.innerHTML = html; col.appendChild(d); return d; };
@@ -2561,51 +2634,20 @@ function applyEvRaw(ev) {
       const box = $("#attachRow"); $("#queuedChip")?.remove();
       if (ev.n) box.insertAdjacentHTML("afterbegin", `<span class="att-chip" id="queuedChip">${ICON.list}<span>${ev.after_stop ? "Runs after the stop: " : "Queued: "}${esc(ev.text.slice(0, 60))}${ev.n > 1 ? ` and ${ev.n - 1} more` : ""}</span><button class="linkbtn" data-takeback title="Put it back in the message box">Take back</button></span>`);
       break; }
-    case "unsteer": {                                    // a message added while working, taken back before it was read
-      const b = [...col.querySelectorAll(".msg-user.steer:not(.taken)")].pop();
-      if (b) { b.classList.add("taken"); const t = b.querySelector(".tag"); if (t) t.textContent = "Taken back"; b.querySelector("[data-takeback]")?.remove(); }
-      break; }
+    case "unsteer": evUnsteer(col); break;
     case "steer_read": { col.querySelectorAll(".msg-user.steer [data-takeback]").forEach(x => x.remove()); break; }
-    case "user": {
-      if (!ev.steer) { cur.turnPlan = !!ev.plan; for (const x of col.querySelectorAll(".buildplan")) x.remove(); }   // the card belongs to a turn sent in plan mode
-      if (String(ev.text).trim() === RESUME_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Picking up where it left off</span>`, "goalturn"); break; }
-      if (String(ev.text).trim() === GOAL_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Continuing toward the goal</span>`, "goalturn"); break; }
-      if (ev.steer) { closeGroup(); add(`<div class="b"><span class="tag">Added while working</span> <button class="linkbtn" data-takeback title="Take it back before the agent reads it">Take back</button><br><span class="stx">${esc(ev.text)}</span></div>`, "msg-user steer"); $("#queuedChip")?.remove(); break; }
-      cur.officeEl?.remove(); cur.officeEl = null; cur.foldEl = cur.draft = null;   // "Starting the office tools..." was the wait before this message
-      closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; cur.tpaths = []; cur.xmade = []; cur.read = []; cur.lost = []; cur.ask = String(ev.text || ""); cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
-      { const mu = add(`<div class="macts" aria-hidden="false"><span class="mts">${cur.ready ? T("chat.just_now") : ""}</span><button class="iconbtn" data-ma="edit" data-tip="${T("chat.edit_resend")}" data-tip-pos="below" aria-label="${T("chat.edit_resend")}">${ICON.pencil}</button><button class="iconbtn" data-ma="copy" data-tip="${T("chat.copy")}" data-tip-pos="below" aria-label="${T("chat.copy")}">${ICON.copy}</button><button class="iconbtn" data-ma="rewind" data-tip="${T("chat.rewind")}" data-tip-pos="below" aria-label="${T("chat.rewind")}">${ICON.undo}</button><button class="iconbtn" data-ma="fork" data-tip="${T("chat.fork")}" data-tip-pos="below" aria-label="${T("chat.fork")}">${ICON.branch}</button></div><div class="b">${ev.plan ? `<span class="tag">Plan mode</span><br>` : ""}${userBody(ev.text)}${ev.images && ev.images.length ? `<span class="att">${ICON.clip} ${ev.images.map(esc).join(", ")}</span>` : ""}</div>`, "msg-user"); mu.dataset.ei = ev.i; mu._text = String(ev.text ?? ""); cur.turnEi = ev.i; cur.lastFoot = null; cur.lastStep = ""; }
-      break; }
-    case "text_delta":
-      if (!cur.live) { foldDraft(cur); closeGroup(); cur.live = add("", "msg-ai"); cur.liveText = ""; mdRoot(cur.live); if (!cur.stage) easeStart(cur.live); }
-      cur.liveText += ev.text; cur.liveDirty = true; cur.activity = "Writing"; cur.activityTool = ""; break;
-    // The half reply of a call that failed stays on screen, dimmed, while the next attempt catches up with it.
-    case "stream_reset": if (cur.live) { if (cur.held == null || cur.liveText.length > cur.held.length) cur.held = cur.liveText; cur.liveText = ""; cur.liveDirty = false; cur.live.classList.add("held"); } break;
+    case "user": evUser(ev, cur, add); break;
+    case "text_delta": evTextDelta(ev, cur, add); break;
+      // The half reply of a call that failed stays on screen, dimmed, while the next attempt catches up with it.
+    case "stream_reset": evStreamReset(cur); break;
     case "retry_ok": if (cur.held == null) clearRetry(); break;   // a held reply keeps the line until the new attempt catches up: no jump between attempts
     case "offer": {                                   // a reply that offers a folder: the action is under it
       closeGroup();
       const n = add(`<button class="btn" data-addfolder="1">${esc(ev.label || "Add a folder")}</button>`, "note");
       $("[data-addfolder]", n)?.addEventListener("click", () => { if (typeof addFolderProject === "function") addFolderProject(); });
       break; }
-    case "assistant":
-      if (ev.look) endLook(cur, "");                  // the line under the reply says what the look saw: the wait is over
-      if (ev.append && cur.draft) { keepDraft(cur); ev.merged = true; }      // a line for the reply that was being checked
-      if (ev.append && ev.merged && cur.lastAi && inCol(cur.lastAi) && cur.lastText) {
-        const full = cur.lastText.replace(/\s+$/, "") + "\n\n" + stripGoal(ev.text); mdRender(cur.lastAi, full); cur.lastText = full;
-        cur.lookEl?.remove(); cur.lookEl = null;       // "Looking at the result..." is over: the line under the reply says what it saw
-        break; }
-      { const txt = stripGoal(ev.text); if (txt) { clearRetry(); foldDraft(cur); }
-      S.sendHold = 0;
-      if (cur.live) { cur.live.classList.remove("held"); if (txt) { mdRender(cur.live, txt); easeEnd(cur.live); cur.lastAi = cur.live; } else if (cur.held) { cur.lastAi = cur.live; } else cur.live.remove(); cur.live = null; cur.liveDirty = false; cur.held = null; }
-      else if (txt) { closeGroup(); cur.lastAi = add("", "msg-ai"); mdRender(cur.lastAi, txt); } }
-      cur.lastText = stripGoal(ev.text || "") || cur.lastText;
-      if (cur.foldEl && !ev.append && !ev.has_tools && stripGoal(ev.text || "")) { dropRepeatedFold(cur, stripGoal(ev.text)); }
-      break;
-    case "review_round": {                               // the reply above was written before the check: fold it away
-      endLook(cur, "");                                  // this look is over: a second round writes its own line
-      const el = cur.lastAi;
-      if (ev.malformed) { if (el && el.isConnected) el.remove(); cur.lastAi = null; cur.lastText = ""; break; }   // a command, not an answer: it goes
-      if (el && inCol(el) && !el.closest("details")) { foldDraft(cur); cur.draft = {el, text: cur.lastText || el.textContent || ""}; }
-      cur.lastAi = null; cur.lastText = ""; break; }
+    case "assistant": evAssistant(ev, cur, add); break;
+    case "review_round": evReviewRound(ev, cur); break;
     case "tool_start": {
       clearRetry();
       const g = workGroup();
@@ -2782,14 +2824,7 @@ function applyEvRaw(ev) {
       // ev.detail: the technical text (errors.friendly_error, errtext.outside), folded under Details, never the sentence.
       const [errSay, errMore] = splitErrText(ev.text), errDet = [plainDetail(ev.detail), errMore].filter(Boolean).join("\n");
       const n = add(esc(errWords(errSay)) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">${T("chat.try_again")}</button>` : "") + (ev.signin ? ` <button class="linkbtn" data-signin="1" type="button">${T('signin.again')}</button>` : ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">${T("chat.open_settings")}</button>` : "") + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-signin]", n)?.addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => t && toast(t, bad ? 8000 : 4000), n); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = T('signin.state_in'); b.disabled = true; } }); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
-    case "interrupted": {
-      clearBusy(); endLook(cur, "it was stopped");
-      cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
-      settleSteps("stopped"); closeGroup(); keepDraft(cur);
-      const n = add(esc(errWords(ev.text)) + (ev.restarted ? ` <button class="linkbtn" data-cont="1">${T("chat.continue")}</button>` : "") + (ev.resend ? ` <button class="linkbtn" data-resend="1">${T("chat.put_back")}</button>` : ""), "note warn");
-      $("[data-cont]", n)?.addEventListener("click", () => { if (cfg().busy) return; const inp = $("#input"); inp.value = RESUME_NEXT; inp.dispatchEvent(new Event("input")); sendNow(false); });
-      $("[data-resend]", n)?.addEventListener("click", () => { const inp = $("#input"); inp.value = ev.resend; inp.dispatchEvent(new Event("input")); inp.focus(); });
-      break; }
+    case "interrupted": evInterrupted(ev, cur, add); break;
     case "files": {                                      // the server checked these on disk (core/deliver.py): each gets a card
       for (const f of ev.files || []) { if (f.inside) { if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); if (f.new === false) (cur.read ||= []).push(f.path); } else { (cur.xfiles ||= []).push(f); if (f.new !== false) (cur.xmade ||= []).push(String(f.name || "")); } }
       cur.lost = [...(ev.broken || []).map(b => String(b.path)), ...(ev.missing || []).map(String)];
@@ -2814,29 +2849,7 @@ function applyEvRaw(ev) {
       $$(".work", col).forEach(g => bumpGroup(g));
       break; }
     case "steps_failed": { stepsFailed(cur, ev); break; }
-    case "turn_end": {
-      S.sendHold = 0;                                 // the turn is over: "Writing" must not outlast the reply (motion audit)
-      endLook(cur, "");
-      if (/^Checking it as\b/i.test(String(cur.activity || ""))) cur.activity = ""; cur.activityTool = "";      // the check is over: the status line does not keep its words
-      cur.gateEl?.remove(); cur.gateEl = null; cur.jobStage = ""; cur.jobStageRaw = ""; cur.down = false; cur.downEl = null;
-      settleSteps("");
-      closeGroup(); keepDraft(cur); joinSteps();
-      // the reply is in: count the problems it reports, in the steps of this turn (all of the chat's, at every turn, was
-      // most of the time a long chat took to open)
-      for (let g = col.lastElementChild; g && !(g.classList.contains("msg-user") && !g.classList.contains("steer")); g = g.previousElementSibling) if (g.matches(".work[data-done]")) bumpGroup(g);
-      if (ev.synthetic) break;                  // a turn that never ran (or one cut short by a restart): no footer, no Build this plan
-      if (ev.session && cur.view) cur.view.usage = ev.session;          // the chat's running total (U-C3)
-      loadToday();
-      const u = ev.turn || {};
-      const foot = add("", "turnfoot"); if (u.calls) foot.title = `${u.calls} model call${u.calls === 1 ? "" : "s"} · ${fmt(u.in)} tokens in · ${fmt(u.out)} out`;
-      cur.lastFoot = foot;
-      safe(() => pvTurnCards(cur, foot, 0));                     // the files it changed arrive with its checkpoint event
-      if (cur.turnPlan && cur.lastText) {
-        const b = add(`<button class="btn primary">${T("chat.build_plan")}</button><button class="btn">${T("chat.keep_planning")}</button>`, "buildplan");
-        $$("button", b)[0].onclick = async () => { b.remove(); await setPlan(false); $("#input").value = "Go ahead and implement the plan above."; sendNow(); };
-        $$("button", b)[1].onclick = () => { b.remove(); $("#input").focus(); };
-      }
-      break; }
+    case "turn_end": evTurnEnd(ev, cur, add); break;
   }
 }
 /* ---------- ask_user: questions with options ---------- */
