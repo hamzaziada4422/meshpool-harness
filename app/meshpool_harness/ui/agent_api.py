@@ -1312,7 +1312,7 @@ class Session:
             t0 = float(self.__dict__.get("_turn_t0") or 0)
             mark = self.__dict__.get("_fs_mark")
             good = DL.for_cards(good, reply, mark, getattr(self, "kind", "") == "code")
-            work = getattr(self.agent, "working_files", None) or {}  # the steps on the way (agent/tidy.py)
+            work = getattr(self.__dict__.get("agent"), "working_files", None) or {}  # the steps on the way (agent/tidy.py)
             away = {Path(f).name for f in work.get("moved") or []}   # put away, not lost
             bad = [b for b in bad if Path(str(b["path"])).name not in away]
             old = [f for e in evs[:start] if e.get("type") == "files" for f in FC.each(e.get("files"))]

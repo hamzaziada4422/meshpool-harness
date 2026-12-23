@@ -306,8 +306,8 @@ im.crop((0, 0, 400, 225)).save("check_crop.png")
 
 def test_a_drawn_png_for_a_slide_goes_back_with_the_wrong_kind_and_gray_text(tmp_path, monkeypatch):
     """The agent draws the slide as a PNG, looks at it itself, and says there is no gray text: the look still runs
-    (its own view is not a check), says the file is the wrong kind and where the gray text is, the check crop leaves
-    the project folder, and the claim is caught."""
+    (its own view is not a check), says the file is the wrong kind and where the gray text is, both pictures stay
+    where they were made, and the claim is caught."""
     from tests.test_look_review import Model, _env, agent, call, journal, reviews, say, text_of  # noqa: F401
     from meshpool_harness.agent import look as L
     for k, v in {"MESHPOOL_HOME": str(tmp_path / "home"), "MESHPOOL_MCP": str(tmp_path / "none.json"),
@@ -341,7 +341,7 @@ def test_a_drawn_png_for_a_slide_goes_back_with_the_wrong_kind_and_gray_text(tmp
     assert looks, "the look ran on the picture the turn drew"
     assert "A slide is a .pptx" in looks[0] and "make_deck" in looks[0]
     assert "text in gray" in looks[0]
-    assert not (proj / "check_crop.png").exists(), "the check crop left the user's folder"
+    assert (proj / "check_crop.png").exists(), "a picture is never taken away on a guess (agent/tidy.py)"
     assert (proj / "egypt_sme_lending_tam_sam_som.png").exists(), "the deliverable stays"
     tools = {t["function"]["name"] for t in m.bodies[0].get("tools") or []}
     assert "office_task" in tools or any(n.endswith("make_deck") for n in tools), sorted(tools)

@@ -25,7 +25,7 @@ OFFICE = ["template.potx", "macros.pptm"]
 def _make(root: Path, name: str) -> Path:
     p = root / name
     p.parent.mkdir(parents=True, exist_ok=True)
-    if p.suffix in (".potx", ".pptm", ".pptx", ".zip"):
+    if p.suffix in (".potx", ".pptm", ".pptx", ".docx", ".zip"):
         with zipfile.ZipFile(p, "w") as z:
             z.writestr("[Content_Types].xml", "<Types/>")
     else:
