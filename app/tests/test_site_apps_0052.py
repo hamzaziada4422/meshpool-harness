@@ -173,7 +173,8 @@ DELETE = 'mutation { productDelete(input: {id: "gid://shopify/Product/1"}) { del
 BLOCK = 'query($a: String = """\\""" """) { shop { name } } mutation X { a } query Z($b: String = """x""") { shop { name } }'
 HIDDEN = {
     "plain": DELETE, "comma": ", " + DELETE, "byte order mark": "\ufeff" + DELETE, "both": "\ufeff,\t,\r\n" + DELETE,
-    "comment ended by a carriage return": "# read\r" + DELETE, "after a comment with a quote": '# "\n' + DELETE + ' # "',
+    "comment ended by a carriage return": "# read\r" + DELETE,
+    "a query only if a lone carriage return ends a comment": '# \r """ \n' + DELETE + ' # \r """ \n # \r { shop { name } }', "after a comment with a quote": '# "\n' + DELETE + ' # "',
     "after a query": "query A { shop { name } }," + DELETE, "after a comment after a query": "{ a } #}\r" + DELETE,
     "after a fragment": "fragment F on X { id }\nmutation M($a: ID!) { a }", "escaped block quotes": BLOCK,
     "after a description": '"""reads"""' + DELETE, "subscription": "subscription { a }",

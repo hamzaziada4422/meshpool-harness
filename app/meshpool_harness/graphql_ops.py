@@ -44,5 +44,9 @@ def kinds(document: str) -> set[str] | None:
 
 
 def only_reads(document: str) -> bool:
-    """Every operation is known to be a query. Anything else, or a text that cannot be read, is not."""
+    """Every operation is known to be a query. Anything else, or a text that cannot be read, is not. A carriage return
+    on its own ends a comment by the specification, but some servers read on to the newline and would see another
+    document, so such a text is not known to read only."""
+    if isinstance(document, str) and re.search(r"\r(?!\n)", document):
+        return False
     return (kinds(document) or {"?"}) <= {"query", "fragment"}
