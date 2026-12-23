@@ -20,3 +20,10 @@
 - English in the Arabic interface: "Jump to latest", the empty chat list (ui/shell.js), G8's sentences about files. Goes to UXARABIC.
 - A made picture is paid for and then lost when the chat's folder was deleted (G1B).
 - EDITS and G8 both change core/tools.py, docread.py, office_mcp_server.py and test_line_endings.py. EDITS rebases onto G8 and must keep both: a file's own encoding (text_guess.py) and the smallest change. textenc.py from EDITS and text_guess.py do similar work: one of them goes.
+
+## Shell edits, 23 December, 21:45
+
+- A shell step can ruin a text file in an old encoding, and the reply says done (features session, 121 scripted Work sessions on Linux). Undo restores it only inside the chat's folder; a file on the Desktop is lost for good. Not tried on Windows or a Mac.
+- The changes view shows such a file's healthy "before" as question marks.
+- `sed` that matches nothing still gives a file card marked new. Cause not known.
+- Correction to the note of 21:32: a Work chat usually has apply_patch, which does check; only the shell goes around the guards.
