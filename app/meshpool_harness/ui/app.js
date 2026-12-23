@@ -2795,10 +2795,12 @@ function applyEvRaw(ev) {
       cur.lost = [...(ev.broken || []).map(b => String(b.path)), ...(ev.missing || []).map(String)];
       const bad = [...(ev.broken || []).map(b => `${String(b.path).split(/[\\/]/).pop()} (${b.why})`), ...(ev.missing || []).map(n => String(n).split(/[\\/]/).pop()).filter(n => !/^out_\d{3,}_[\w.-]+\.txt$/i.test(n)).map(n => `${n} (it does not exist)`)];   // the app's own saved tool results are never a file to deliver
       if (bad.length) add(esc(`I could not find a usable file for: ${bad.join(", ")}. Treat ${bad.length === 1 ? "it" : "them"} as not made, and ask me to make ${bad.length === 1 ? "it" : "them"} again.`), "note warn");
+      safe(() => bdEvent(cur, ev, add));
       if (cur.xfiles?.length) safe(() => pvExternalCards(add, cur.xfiles.splice(0)));
       break; }
     case "checkpoint": {
       const t = (ev.turns || [])[0];
+      if (t && cur.lastFoot) cur.lastFoot._cp = t;                 // this reply's own record, for its "Download all" (bundle.js)
       // files the turn saved and then deleted (a preview PDF): no card, no entry in the outputs list (Daniel, 0.0.18)
       if (ev.gone && ev.gone.length) { const g = new Set(ev.gone); ev.gone.forEach(p => (cur.gone ||= new Set()).add(p)); cur.tpaths = (cur.tpaths || []).filter(p => !g.has(p)); if (cur.lastFoot) safe(() => pvTurnCards(cur, cur.lastFoot, t ? t.n : 0)); }
       // the count is of the user's files: an engine's build and check files (qa.json, slides.json...) are not counted
@@ -3513,7 +3515,7 @@ function panelProgress(body) {
 function panelOutputs(body) {
   const outs = S.cur ? outputFiles() : [];
   const own = !!S.cur?.view?.scratch;
-  body.innerHTML = `<div class="pbar"><span class="chip" title="${esc(curRoot())}">${ICON.dir}${esc(rootLabel())}</span><span style="flex:1"></span><button class="btn" id="oOpen" aria-label="Show every file in the folder">${T("panel.browse")}</button></div>
+  body.innerHTML = `<div class="pbar"><span class="chip" title="${esc(curRoot())}">${ICON.dir}${esc(rootLabel())}</span><span style="flex:1"></span>${outs.length > 1 ? `<button class="btn" id="oAll" data-bd="{}"><span>${T("bundle.download_all")}</span></button>` : ""}<button class="btn" id="oOpen" aria-label="Show every file in the folder">${T("panel.browse")}</button></div>
     ${own && outs.length ? `<div class="pnote" id="oCopyNote">These files are in this chat's own folder. A file you attached is a copy here: your original is unchanged. Use Download to keep one.</div>` : ""}
     ${outs.length ? `<ul class="outs" style="padding:12px">${outs.map(o => `<li><button data-open="${esc(o.path)}"><span class="fi">${fileIcon(o.path)}</span><span class="fp">${esc(o.path.split("/").pop())}${o.path.includes("/") ? `<small>${esc(o.path)}</small>` : ""}</span></button></li>`).join("")}</ul>` : `<div class="pnote">Files this chat makes or changes show here. Click one to preview it.</div>`}
     <div style="border-top:1px solid var(--line-2);flex:1;min-height:160px;display:flex;flex-direction:column"><div class="pnote" style="padding:8px 12px 0">All files in the folder</div><div style="flex:1;overflow:auto" id="tree"></div></div></div>`;

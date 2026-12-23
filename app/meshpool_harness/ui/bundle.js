@@ -1,0 +1,96 @@
+/* Several files as one result: "Download all" under a reply, in the Artifacts panel and on a project's page, one card for
+   a folder of files or a website, and what is in a zip. The server decides which files belong (ui/bundle_api.py); the page
+   only says of what. Loaded before app.js; everything here runs when a card is drawn or clicked. */
+const BD_CODE = /\.(css|m?js|woff2?|ttf|otf|ico)$/i, BD_WEB = /\.(css|m?js|json|woff2?|ttf|otf|ico|png|jpe?g|gif|webp|svg|html?)$/i;
+const BD_DOC = /\.(pptx?|pptm|docx?|docm|xlsx?|xlsm|pdf|odt|ods|odp|rtf)$/i, BD_PAGE = /\.html?$/i;
+const bdDir = p => p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
+const bdBase = p => p.split("/").pop();
+const bdFiles = n => T(n === 1 ? "bundle.one_file" : n === 2 ? "bundle.two_files" : n < 11 ? "bundle.few_files" : "bundle.many_files", {n});
+const bdBody = b => esc(JSON.stringify(b));
+
+// The reply's "files" event: the zip it holds and which files a page uses, kept for its cards; what is not in the zip is said.
+function bdEvent(cur, ev, add) {
+  cur.bd = {turn: cur.turn, at: ev.i, uses: ev.uses || null, zip: ev.bundle || null};
+  const z = ev.bundle; if (!z) return;
+  if (z.error) add(esc(z.error), "note warn");
+  else if (z.left_out?.length) add(esc(T("bundle.not_in_zip", {files: bdLeft(z.left_out)})), "note warn");
+}
+function bdLeft(list) {
+  const why = {gone: "bundle.why_gone", locked: "bundle.why_locked", link: "bundle.why_link", hidden: "bundle.why_link"};
+  return list.slice(0, 3).map(x => `${ltr(bdBase(String(x.name)))} (${T(why[x.why] || why.locked)})`).join(T("bundle.comma")) + (list.length > 3 ? " " + T("bundle.and_more", {n: list.length - 3}) : "");
+}
+
+// A reply's files, as cards: {packs: [a website or a folder], rest: paths that keep a card of their own, all: the button}.
+function bdGroup(cur, foot, t, base, cards) {
+  const mine = foot._bd ||= cur.bd && cur.bd.turn === cur.turn ? {...cur.bd, read: [...(cur.read || [])], out: (cur.xmade || []).length} : {read: [], out: 0};
+  const raw = new Set(cards); t = foot._cp || t;
+  for (const x of [...(cur.tpaths || []), ...(t?.changed || []).filter(c => c.status !== "deleted").map(c => c.path)]) {
+    let p = String(x || "").replace(/\\/g, "/"); if (base.length > 1 && p.startsWith(base)) p = p.slice(base.length);
+    if (p && !pvBuildFile(p) && !/^(\/|[A-Za-z]:)/.test(p) && !p.split("/").some(s => s.startsWith("."))) raw.add(p);
+  }
+  const files = [...raw], zip = mine.zip?.path || "", done = new Set(), packs = [];
+  const at = t?.n ? {turn: t.n} : mine.at != null ? {at: mine.at} : null;
+  if (!at) return {packs, rest: cards, all: "", key: ""};            // no record to download from
+  const pages = cards.filter(p => BD_PAGE.test(p)).sort((a, z) => a.split("/").length - z.split("/").length || !/^index\./i.test(bdBase(a)) - !/^index\./i.test(bdBase(z)) || (a < z ? -1 : 1));
+  for (const p of pages) {
+    if (done.has(p)) continue;
+    const top = bdDir(p);
+    const with_ = (mine.uses?.[p] || files.filter(x => x !== p && !done.has(x) && (top ? x.startsWith(top + "/") && BD_WEB.test(x)
+      : BD_CODE.test(x) && !pages.some(q => bdDir(q) && x.startsWith(bdDir(q) + "/"))))).filter(x => x !== p);
+    if (!with_.length) continue;
+    [p, ...with_].forEach(x => { if (!BD_DOC.test(x)) done.add(x); });           // a document a page links to keeps its own card
+    packs.push({kind: "site", id: p, name: top ? bdBase(top) : bdBase(p), n: with_.length + 1, body: {...at, page: p}});
+  }
+  // A folder of letters is one thing; two files in a folder, or a report with its data and chart, stay what they are.
+  const dirs = new Map();
+  for (const p of cards) if (!done.has(p) && p !== zip && p.includes("/")) { const d = p.split("/")[0]; dirs.set(d, [...(dirs.get(d) || []), p]); }
+  for (const [d, list] of dirs) {
+    const kinds = {}; let most = 0;
+    for (const p of list) most = Math.max(most, kinds[pvExt(p)] = (kinds[pvExt(p)] || 0) + 1);
+    if (/^meshpool outputs$/i.test(d) || (list.length <= 6 && most < 3)) continue;
+    list.forEach(p => done.add(p));
+    packs.push({kind: "folder", id: d, name: d, n: files.filter(p => p.startsWith(d + "/")).length, body: {...at, folder: d}});
+  }
+  const rest = cards.filter(p => !done.has(p));
+  const own = files.filter(p => p !== zip && !mine.read.includes(p)).length + mine.out;
+  // One card that is everything, or a zip of these files, has its own Download.
+  const all = own > 1 && !zip && !(packs.length === 1 && !rest.length && !mine.out)
+    ? `<span class="bdall"><button type="button" class="linkbtn" data-dlall data-bd="${bdBody(at)}">${ICON.dl}<span>${T("bundle.download_all")}</span></button></span>` : "";
+  return {packs, rest, all, key: packs.map(k => k.id + k.n).join("|") + all + (mine.zip?.count || "")};
+}
+function bdCard(k, where) {
+  const nm = ltr(k.name), page = k.kind === "site";
+  return `<span class="pvwrap" data-bundle="${esc(k.id)}"><button class="pvcard" data-pv="${esc(k.id)}"${page ? "" : ` data-pvdir="1"`} title="${esc(k.id)}"><span class="pvth"><span class="pvi${page ? " html" : ""}">${page ? ICON.globe : ICON.folder}</span></span><span class="pvcm"><b title="${esc(k.name)}">${esc(pvShortName(k.name))}</b><small>${T(page ? "bundle.website" : "bundle.folder")} · ${bdFiles(k.n)}</small>${where ? `<small class="pvwhere">${esc(where)}</small>` : ""}</span></button><button class="iconbtn pvdl" data-pvdl="${esc(k.id)}" data-bd="${bdBody(k.body)}" aria-label="${esc(T("bundle.download_zip", {name: nm}))}" data-tip="${T("bundle.as_zip")}" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn pvshow" data-pvshow="${esc(k.id)}" aria-label="${esc(T("file.show_named", {name: nm}))}" data-tip="${T("file.show_in_folder")}" data-tip-pos="above">${ICON.dir}</button></span>`;
+}
+// "Zip · 2 files" on the card of a zip; "" for any other file.
+function bdZipLabel(foot, p) {
+  if (!/\.zip$/i.test(p)) return "";
+  const z = foot._bd?.zip;
+  return T("bundle.zip") + (z && z.path === p && z.count ? " · " + bdFiles(z.count) : "");
+}
+// The preview of a zip: what is in it.
+function bdZipList(m) {
+  const el = document.createElement("div"); el.className = "bdlist"; el.tabIndex = 0;
+  el.innerHTML = `<p>${bdFiles(m.total)}</p><ul>${m.files.map(f => `<li><span class="fi">${pvIcon(pvExt(f.name))}</span><bdi>${esc(f.name)}</bdi><small>${bdSize(f.size)}</small></li>`).join("")}</ul>${m.total > m.files.length ? `<p>${T("bundle.and_more", {n: m.total - m.files.length})}</p>` : ""}`;
+  $("#pvStage").replaceChildren(el);
+}
+const bdSize = n => ltr(n < 1024 ? n + " B" : n < 1048576 ? Math.round(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB");
+
+// One zip in Downloads. The button stays where it is and keeps the focus; a second press while it works does nothing.
+async function bdSave(b, body) {
+  if (b.getAttribute("aria-disabled") === "true") return;
+  const word = b.classList.contains("iconbtn") ? null : b.querySelector("span") || b, was = word?.textContent;
+  b.style.minWidth = b.offsetWidth + "px"; b.setAttribute("aria-disabled", "true"); b.setAttribute("aria-busy", "true");
+  const slow = setTimeout(() => { if (word) word.textContent = T("bundle.saving"); }, 250);      // a quick save does not flicker
+  try {
+    const r = await post("/api/bundle/save", body), left = r.left_out?.length ? " " + T("bundle.left_out", {files: bdLeft(r.left_out)}) : "";
+    toast(T("bundle.saved", {name: ltr(r.name)}) + left, left ? 12000 : 6000, {label: T("bundle.show"), fn: () => post("/api/fs/reveal", {abs: r.path}).catch(e => toast(e.message))});
+  } catch (e) { toast(errWords(e.message) || T("bundle.failed"), 9000); }
+  finally { clearTimeout(slow); if (word) word.textContent = was; b.style.minWidth = ""; b.removeAttribute("aria-disabled"); b.removeAttribute("aria-busy"); }
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest?.("[data-bd]"); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const body = JSON.parse(b.dataset.bd || "{}");
+  bdSave(b, body.project ? body : {chat: S.cur?.id || "", ...body});
+});
