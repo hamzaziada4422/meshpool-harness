@@ -1497,6 +1497,7 @@ class Workspace:
             body = "\n".join(f"{i:>5}  {lines[i - 1]}" for i in range(s, e + 1))
             return self._cap(f"{path} lines {s}-{e} of {len(lines)}\n{body}", "read")
         p = self._path(path)
+        self._fetch(p)
         if not p.exists():
             raise ToolError(f"file not found: {path}")
         if p.is_dir():
@@ -1601,6 +1602,8 @@ class Workspace:
         base = self._path(path)
         if not base.exists():
             raise ToolError(f"path not found: {path}")
+        shut = self.__dict__["_shut"] = []
+        cloud = 0
         files = [base] if base.is_file() else list(self._walk(base))
         if not base.is_file():                                   # files git ignores are left out, like ripgrep
             skip = self._ignored(files, base)
@@ -1615,8 +1618,12 @@ class Workspace:
             if inside_only and not self._inside(f, inside_only if isinstance(inside_only, (list, tuple)) else None):
                 continue
             try:
-                if f.stat().st_size > MAX_GREP_FILE:
+                st = f.stat()
+                if st.st_size > MAX_GREP_FILE:
                     continue                                       # H-11: a huge file is not source
+                if fsnames.online_only(st) and not base.is_file():
+                    cloud += 1                                     # reading it would download it, file after file
+                    continue
                 raw = f.read_bytes()
             except OSError:
                 continue
@@ -1669,7 +1676,11 @@ class Workspace:
                 break
         if truncated:
             out.append("... more results truncated; narrow the pattern or raise head_limit")
-        return self._cap("\n".join(out) or "no matches", "grep")
+        notes = self._not_seen(shut)
+        if cloud:
+            notes += (f"\n[{cloud} file{'s' if cloud != 1 else ''} here {'are' if cloud != 1 else 'is'} only in the cloud, "
+                      "not on this computer, and not searched. read_file downloads one.]")
+        return self._cap("\n".join(out) or "no matches", "grep") + notes
 
     def glob(self, pattern, inside_only=False):
         """inside_only: leave out what resolves outside the project (through a symlinked folder or file)."""
@@ -1680,6 +1691,7 @@ class Workspace:
             return out
         if os.path.isabs(pattern) or re.match(r"^[A-Za-z]:", pattern) or ".." in Path(pattern).parts:
             raise ToolError("glob patterns are relative to the working directory (no absolute paths or '..')")
+        shut = self.__dict__["_shut"] = []
         try:
             res = []
             for p in self._glob_paths(pattern):
@@ -1691,7 +1703,22 @@ class Workspace:
             res.sort()
         except (NotImplementedError, ValueError) as e:
             raise ToolError(f"invalid glob pattern: {e}")
-        return self._cap("\n".join(res[:2000]) or "no files", "glob")
+        return self._cap("\n".join(res[:2000]) or "no files", "glob") + self._not_seen(shut)
+
+    def _shut_out(self, e: OSError) -> None:
+        """os.walk's onerror: a folder that may not be opened. It was skipped in silence, so a search of a Documents
+        folder that macOS keeps closed answered "no files"."""
+        if isinstance(e, PermissionError):
+            self.__dict__.setdefault("_shut", []).append(e)
+
+    @staticmethod
+    def _not_seen(shut: list) -> str:
+        if not shut:
+            return ""
+        from meshpool_harness import errors
+        more = f" and {len(shut) - 1} more folder{'s' if len(shut) != 2 else ''}" if len(shut) > 1 else ""
+        return (f"\n[Not a full answer: {shut[0].filename}{more} could not be opened. {errors.os_error(shut[0])} "
+                "Tell the user this, do not say the folder is empty.]")
 
     @staticmethod
     def _glob_hit(pat: list, parts: list) -> bool:
@@ -1729,7 +1756,7 @@ class Workspace:
         if not rest or all(x == "**" for x in rest):
             yield base                                        # "**" includes the folder itself, as pathlib does
         # a fixed depth follows symlinked folders as pathlib's * does; ** never enters them (no loops), as in pathlib
-        for dp, dns, fns in os.walk(base, followlinks=depth is not None):
+        for dp, dns, fns in os.walk(base, followlinks=depth is not None, onerror=self._shut_out):
             if self.should_stop and self.should_stop():
                 raise ToolError("stopped by the user")
             rel = [fsnames.same(x) for x in Path(dp).relative_to(base).parts]
@@ -1748,7 +1775,7 @@ class Workspace:
 
     def _walk(self, base: Path):
         """H-11: files under base, never entering SKIP_DIRS, and checking the Stop flag as it walks."""
-        for dp, dns, fns in os.walk(base):
+        for dp, dns, fns in os.walk(base, onerror=self._shut_out):
             if self.should_stop and self.should_stop():
                 raise ToolError("stopped by the user")
             dns[:] = [d for d in dns if d not in SKIP_DIRS]
@@ -1991,11 +2018,21 @@ class Workspace:
             notes.append(note)
         return text, notes
 
+    def _fetch(self, p: Path) -> None:
+        """A file that is only in the cloud (iCloud Drive, OneDrive) is downloaded first, for a minute at most; Stop
+        ends the wait."""
+        from meshpool_harness import cloudfile
+        try:
+            cloudfile.fetch(p, stop=self.should_stop)
+        except cloudfile.NotHere as e:
+            raise ToolError(str(e)) from e
+
     def _load(self, path: str):
         """(key, text, path object|None, (eol, bom)) for a file about to be edited, host or container."""
         if self.container and not self.mounted:
             return self._cpath(path), self._cread(path), None, ("\n", False)
         p = self._path(path, write=True)
+        self._fetch(p)
         if not p.exists():
             raise ToolError(f"file not found: {path}")
         if p.is_dir():
@@ -2120,6 +2157,7 @@ class Workspace:
         p = self._path(path, write=True)
         if p.is_dir():
             raise ToolError(f"{path or '.'} is a directory; give a file path")
+        self._fetch(p)
         fmt = ("\n", False)                           # a new file: plain \\n endings on every platform
         same = False
         if not append and p.is_file() and str(p) in self.seen:
@@ -2237,7 +2275,8 @@ class Workspace:
         th = threading.Thread(target=pump, daemon=True)
         th.start()
         t0_proc = time.time()
-        end = t0_proc + timeout_s
+        from meshpool_harness.awake import Deadline
+        end = Deadline(timeout_s)                       # awake seconds: a lid that closes does not end the command
         why = None
         t_live = time.time() + 0.6                      # a quick command shows its output once, at the end
         while th.is_alive():
@@ -2253,7 +2292,7 @@ class Workspace:
                 t_live = time.time() + 0.4
             if th.is_alive() and self.should_stop and self.should_stop():
                 why = "stopped"
-            elif th.is_alive() and time.time() > end:
+            elif th.is_alive() and end.over():
                 why = "timeout"
                 if detach is not None:                  # still running at the end of the wait: keep it, as a session
                     box["detached"] = True
@@ -2445,6 +2484,11 @@ class Workspace:
     def _where(self, out, code, command) -> str:
         """MH_ERROR_CONTEXT: excerpts of the project code a failing command points to (core/errctx.py)."""
         from . import errctx
+        if sys.platform == "darwin" and code and "Operation not permitted" in str(out):
+            return ("\n[meshpool] macOS refused a file. If it lies in Desktop, Documents, Downloads, a cloud folder or on "
+                    "another disk, macOS keeps the folder closed to meshpool: tell the user to open System Settings, "
+                    "Privacy & Security, Files and Folders, and turn it on. If this step wrote outside the working "
+                    "folder, the command sandbox stopped it: write inside the folder instead.")
         on = errctx.enabled() or getattr(self, "error_context", False)   # the routed code harnesses turn it on
         return errctx.context(out, self, command) if code not in (0, 124) and on else ""
 

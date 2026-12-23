@@ -132,8 +132,8 @@ def note(kind: str, secs: float, pid) -> str:
     if kind == "hung":
         return (f"[meshpool] No output for {n} s while using a full CPU core: this looks hung (an infinite loop or a "
                 f"busy wait), not slow. Stop it (write_stdin cannot; run kill on its process, pid {pid}, or start "
-                f"again), then run the single failing test with a timeout and -x, e.g. timeout 60 python -m pytest "
-                f"-x <test>, and get a stack dump (python -X faulthandler, or py-spy dump --pid <pid> if installed).")
+                f"again), then run the single failing test with a short time limit on the call and -x, e.g. python -m "
+                f"pytest -x <test>, and get a stack dump (python -X faulthandler, or py-spy dump --pid <pid> if installed).")
     if kind == "idle":
         return (f"[meshpool] No output and no CPU use for {n} s (pid {pid}): it is waiting on something (input, a lock, "
                 f"a server or the network). Check what it waits for before waiting longer.")

@@ -20,7 +20,7 @@ import time
 import uuid
 from pathlib import Path
 
-from meshpool_harness import fsnames
+from meshpool_harness import cloudfile, errors, fsnames
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -334,6 +334,10 @@ def resolve_files(root: Path, files: list | None) -> tuple[list[str], str]:
     for f in files or []:
         p = Path(str(f)).expanduser()
         p = fsnames.spelled(p if p.is_absolute() else (Path(root) / p), (root,))
+        try:
+            cloudfile.fetch(p)              # only in iCloud or OneDrive: downloaded before the build starts
+        except OSError as e:
+            return [], f"{f} ({errors.os_error(e) or e})"
         if not p.exists():
             return [], str(f)
         paths.append(str(p.resolve()))

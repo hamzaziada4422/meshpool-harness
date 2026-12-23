@@ -29,6 +29,7 @@ from pathlib import Path
 from meshpool_harness import __version__ as _VERSION
 from meshpool_harness import config as C
 from meshpool_harness import fsio
+from meshpool_harness.awake import Deadline
 from meshpool_harness.core import http as _HTTP
 
 
@@ -771,7 +772,7 @@ class _Stdio:
 
     def request(self, rid: int, method: str, params: dict, timeout: float) -> dict:
         self._write({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
-        end = time.time() + timeout
+        end = Deadline(timeout)               # awake seconds (awake.py)
         with self.cv:
             while rid not in self.pending:
                 if rid in self.cancelled_ids:
@@ -780,7 +781,7 @@ class _Stdio:
                     if self.reader_error:
                         raise MCPError(f"meshpool stopped reading the server's replies ({self.reader_error})")
                     raise MCPError(self._exit_reason())
-                left = end - time.time()
+                left = end.left()
                 if left <= 0:
                     break
                 self.cv.wait(min(left, 0.5))
@@ -1045,12 +1046,12 @@ class _Sse:
         if not self.alive:                      # it died while idle: the caller connects again and resends
             raise _SessionLost("the server closed the event stream")
         self._send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
-        end = time.time() + timeout
+        end = Deadline(timeout)
         with self.cv:
             while rid not in self.pending:
                 if not self.alive:              # after sending: the request may have run, so do not resend it
                     raise MCPError("the server closed the event stream")
-                left = end - time.time()
+                left = end.left()
                 if left <= 0:
                     raise MCPError(f"no reply to {method} within {int(timeout)} s")
                 self.cv.wait(min(left, 0.5))

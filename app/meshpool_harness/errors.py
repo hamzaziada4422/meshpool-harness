@@ -4,6 +4,7 @@ from __future__ import annotations
 import errno as _errno
 import os
 import re
+import sys
 import urllib.error
 import zipfile
 
@@ -73,10 +74,20 @@ def network(e) -> str:
     return ""
 
 
+def mac_blocked(name: str) -> str:
+    """What to do when macOS itself refuses a file ("Operation not permitted": Desktop, Documents, Downloads, a cloud
+    folder, another disk), whatever the file's own permissions say."""
+    return (f"macOS did not let meshpool open {name}. Open System Settings, Privacy & Security, Files and Folders, turn "
+            "on the folder for meshpool (or turn on Full Disk Access for it), then try again.")
+
+
 def os_error(e: BaseException) -> str:
     """An OSError in plain words with what to do, or "" when it is not one this knows."""
     if not isinstance(e, OSError):
         return ""
+    from meshpool_harness import cloudfile
+    if cloudfile.failed(e):
+        return str(e) if isinstance(e, cloudfile.NotHere) else cloudfile.sentence(e.filename or "")
     if not getattr(e, "filename", None) or isinstance(e, urllib.error.HTTPError):
         said = network(e)
         if said:
@@ -97,6 +108,8 @@ def os_error(e: BaseException) -> str:
         return f"{what} is a folder, not a file. Pick a file inside it."
     if isinstance(e, NotADirectoryError):
         return f"{what} is a file, not a folder. Pick its folder instead."
+    if isinstance(e, PermissionError) and e.errno == _errno.EPERM and sys.platform == "darwin":
+        return mac_blocked(what)
     if isinstance(e, PermissionError):
         return (f"meshpool is not allowed to open {what}. Check its permissions, or close the program that has it "
                 "open, then try again.")
@@ -237,6 +250,11 @@ def tool_card(out: str) -> str:
             text = _PROTECT_TEXT.format(what=name)
         elif code in (32, 33) and "WinError" in msg:
             text = f"{name} is open in another program (for example Word or Excel). Close it there, then try again."
+        elif code == _errno.EPERM and sys.platform == "darwin":
+            text = mac_blocked(name)
+        elif code == _errno.EDEADLK:
+            from meshpool_harness import cloudfile
+            text = cloudfile.sentence(name)
         elif code == _errno.EACCES or code == _errno.EPERM or typ == "PermissionError":
             text = (f"meshpool is not allowed to open {name}. Check its permissions, or close the program that has it "
                     "open, then try again.")
@@ -247,6 +265,8 @@ def tool_card(out: str) -> str:
         else:
             text = f"{e.group(2).strip()} ({name})."
         return head + text + rest
+    if file and typ in ("NotHere", "PermissionError"):
+        return head + msg + rest
     if file:
         kind = {".docx": "Word document", ".doc": "Word document", ".xlsx": "Excel workbook", ".xlsm": "Excel workbook",
                 ".xls": "Excel workbook", ".pptx": "PowerPoint deck", ".ppt": "PowerPoint deck", ".pdf": "PDF"}.get(

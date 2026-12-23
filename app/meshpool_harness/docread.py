@@ -100,6 +100,11 @@ def extract(path: str | Path, max_chars: int = MAX, sheet: str | None = None, pa
     (mixed scans), "never" skips OCR. The text of a file is kept on disk keyed by its path, size and modified time,
     so reading it again (or in another chat) costs nothing."""
     p = Path(path)
+    from meshpool_harness import cloudfile, errors
+    try:
+        cloudfile.fetch(p)                 # waited for here, not while holding one of the few reading places
+    except OSError as e:
+        return f"Could not read {p.name}: {errors.os_error(e) or e}"
     if not p.is_file():
         raise FileNotFoundError(f"file not found: {path}")
     if os.environ.get("MH_DOC_CACHE", "1") == "0":
@@ -216,6 +221,11 @@ def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
     except ImportError as e:
         return f"meshpool cannot read {ext} files in this install ({e})."
     except Exception as e:  # noqa: BLE001  damaged or unusual files
+        from meshpool_harness import cloudfile, errors
+        if cloudfile.failed(e, reading=True):      # not a fault of the file: it is not on this computer
+            return f"Could not read {p.name}: {cloudfile.sentence(p)}"
+        if isinstance(e, PermissionError):
+            return f"Could not read {p.name}: {errors.os_error(e) or e}"
         if ext in OOXML and _opens(p):             # the reader's limit, not a broken file (Daniel, 0.0.18: "could not
             return (f"meshpool's reader could not read part of {p.name} ({type(e).__name__}: {e}). The file itself "  # parse it")
                     "opens: this is a limit of the reader, not a damaged file. Do not tell the user the file is "

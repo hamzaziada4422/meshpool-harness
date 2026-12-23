@@ -712,12 +712,13 @@ def _ask(agent, name: str, args: dict, host: str, stopped=lambda: False, blob: d
     agent.emit({"type": "office_op", "id": op_id, "tool": name, "host": host, "args": args,
                 "summary": summary(name, args), "write": name not in READS and name != "export_deck"})
     limit = timeout_s()
-    end = time.time() + limit
+    from meshpool_harness.awake import Deadline
+    end = Deadline(limit)
     try:
         while not p["ev"].wait(0.25):
             if stopped():
                 break
-            if time.time() > end:
+            if end.over():
                 break
     finally:
         with b.lock:

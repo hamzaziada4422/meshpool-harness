@@ -29,7 +29,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 from meshpool_harness import config as C
-from meshpool_harness import fsnames
+from meshpool_harness import cloudfile, fsnames
 from meshpool_harness.ui import workbench as W
 
 
@@ -73,6 +73,17 @@ def fs_root(root: str) -> Path:
     except OSError:
         pass
     return W.check_root(root)
+
+
+def _listable(root: Path) -> None:
+    """The folder itself can be opened: os.walk skips one that cannot, and the search showed an empty list."""
+    try:
+        with os.scandir(root):
+            pass
+    except PermissionError:
+        raise ValueError(W._perm_hint(root)) from None
+    except OSError:
+        pass
 
 
 def _is_home(root: Path) -> bool:
@@ -192,6 +203,7 @@ def search(root_s: str, q: str, content: bool = False) -> dict:
     q = fsnames.same((q or "").strip()).lower()
     if not q:
         return {"results": [], "truncated": False}
+    _listable(root)
     if content:
         names = search(root_s, q)
         return {"results": names["results"], "lines": _search_lines(root, q),
@@ -290,7 +302,8 @@ def _file_symbols(f: Path) -> tuple | None:
         st = f.lstat()
     except OSError:
         return None
-    if _stat.S_ISLNK(st.st_mode) or not _stat.S_ISREG(st.st_mode) or st.st_size > 1_000_000:
+    if _stat.S_ISLNK(st.st_mode) or not _stat.S_ISREG(st.st_mode) or st.st_size > 1_000_000 or \
+            fsnames.online_only(st):
         return None
     stamp = (st.st_mtime_ns, st.st_size, st.st_ino, st.st_ctime_ns)
     hit = _SYMS.get(str(f))
@@ -360,7 +373,8 @@ def _search_lines(root: Path, q: str) -> list:
                 continue
             f = base / name
             try:
-                if f.is_symlink() or f.stat().st_size > 2_000_000:
+                st = f.stat()
+                if f.is_symlink() or st.st_size > 2_000_000 or fsnames.online_only(st):
                     continue
                 raw = f.read_bytes()
             except OSError:
@@ -378,8 +392,17 @@ def _search_lines(root: Path, q: str) -> list:
 
 
 # ---------------------------------------------------------------------------------------------------- read
+def _fetch(p: Path) -> None:
+    """A file that is only in the cloud: downloaded, for 20 seconds at most, or a plain sentence that says so."""
+    try:
+        cloudfile.fetch(p, wait_s=20)
+    except cloudfile.NotHere as e:
+        raise ValueError(str(e)) from e
+
+
 def read(root_s: str, rel: str) -> dict:
     root, p = safe(root_s, rel)
+    _fetch(p)
     if not p.is_file():
         raise ValueError("That file is gone.")
     st = p.stat()

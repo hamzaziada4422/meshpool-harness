@@ -10,12 +10,13 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import sys
 import threading
 import zipfile
 from pathlib import Path
 from urllib.parse import unquote
 
-from meshpool_harness import fsnames
+from meshpool_harness import errors, fsnames
 
 DELIVERABLE = ("docx", "xlsx", "xlsm", "pptx", "pdf", "csv", "tsv", "md", "png", "jpg", "jpeg", "gif", "webp", "svg",
                "html", "htm", "txt", "json", "zip", "docm", "odt", "ods", "odp", "mp3", "wav", "mp4", "mov", "rtf", "epub")
@@ -750,6 +751,8 @@ def save_to_downloads(src, dest_dir=None) -> dict:
         os.replace(tmp, dst)
     except PermissionError as e:
         _drop(d)
+        if sys.platform != "darwin":
+            raise SaveError(f"{errors.os_error(e) or 'The file could not be saved to Downloads.'}") from e
         raise SaveError("macOS did not let meshpool write to your Downloads folder. Open System Settings, Privacy & "
                         "Security, Files and Folders, and turn on Downloads Folder for meshpool, then try again.") from e
     except OSError as e:

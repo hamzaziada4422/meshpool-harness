@@ -229,13 +229,14 @@ def run(agent, code: str, timeout=None, shown: list | None = None) -> tuple[str,
             lines.append(line)
         lines.append(None)
     threading.Thread(target=reader, daemon=True).start()
-    deadline = time.time() + secs
+    from meshpool_harness.awake import Deadline
+    deadline = Deadline(secs)
     try:
         while True:
             if getattr(agent, "_stop", False):
                 why = "stopped"
                 break
-            if time.time() > deadline:
+            if deadline.over():
                 why = f"stopped after {secs} s (timeout)"
                 break
             if not lines:

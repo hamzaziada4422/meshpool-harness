@@ -1223,6 +1223,14 @@ def user_path(path: str, env: dict | None = None) -> str:
     return os.pathsep.join(parts + [p for p in bundled_python_dirs() if p not in parts])
 
 
+def utf8_locale(env: dict) -> dict:
+    """A Mac app opened from Finder or the Dock has no LANG, so its commands ran in the C locale: an Arabic or accented
+    letter counted as several, and Ruby and Perl scripts stopped at it. Terminal sets the same value."""
+    if sys.platform == "darwin" and not any(env.get(k) for k in ("LC_ALL", "LC_CTYPE", "LANG")):
+        env["LANG"] = "en_US.UTF-8"
+    return env
+
+
 def user_env(base: dict | None = None) -> dict:
     """Environment for the user's own commands (the agent's shell, the terminal panel). Inside the app, drop the
     variables that point Python at Meshpool's bundled runtime, so the user's python3, pip and tools behave as in
@@ -1244,7 +1252,7 @@ def user_env(base: dict | None = None) -> dict:
         shim = python_shim_dir(env)
         if shim and env.get("MESHPOOL_PYTHON"):
             env["MESHPOOL_PYTHON"] = str(Path(shim) / "python3")
-    return env
+    return utf8_locale(env)
 
 
 def effective_mode(mode) -> str:

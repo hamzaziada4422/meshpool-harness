@@ -214,6 +214,19 @@ def _ignored(rel: str, is_dir: bool, rules) -> bool:
 HASHED = "!sha:"
 
 
+UNSEEN = "!unreadable"              # a file, or with a "/" a folder, that is there and could not be read
+ONLINE = "!online"                  # a cloud folder's file whose contents are not on this computer
+
+
+def _blind(manifest: dict, path: str) -> bool:
+    """The scan could not see what `path` held: it, or a folder above it, was not readable or only in the cloud.
+    A file that shows up later under it was there all along: Undo deleted the files of a folder that macOS let
+    meshpool read only in the middle of a turn, as if the agent had made them."""
+    parts = path.split("/")
+    return manifest.get(path) in (UNSEEN, ONLINE) or \
+        any(manifest.get("/".join(parts[:i]) + "/") == UNSEEN for i in range(1, len(parts)))
+
+
 def _stored(v) -> bool:
     return isinstance(v, str) and not v.startswith("!")
 
@@ -275,6 +288,8 @@ def _why_unsaved(v) -> str:
         return "your .gitignore left it out, so Undo kept no earlier version and left it as is"
     if v == "!link":
         return "it was a link before, so Undo left it as is"
+    if v == ONLINE:
+        return "its earlier version was only in the cloud, not on this computer, so it was left as is"
     return "its earlier version wasn't saved, so it was left as is"
 
 
@@ -761,7 +776,8 @@ class Checkpoints:
             files[rel] = marker
             return True
 
-        for dirpath, dirnames, filenames in os.walk(self.root):
+        shut: list = []                     # folders that could not be listed (macOS asks first for Documents and Desktop)
+        for dirpath, dirnames, filenames in os.walk(self.root, onerror=lambda e: shut.append(getattr(e, "filename", ""))):
             d = Path(dirpath)
             rel_d = "" if d == self.root else d.relative_to(self.root).as_posix()
             keep = []
@@ -785,6 +801,11 @@ class Checkpoints:
                 rel = f"{rel_d}/{n}" if rel_d else n
                 if n in SKIP_FILES:
                     continue
+                real = fsnames.placeholder_of(n)
+                if real:                     # ".Report.pages.icloud": the file is there, its contents are in iCloud
+                    if not note(f"{rel_d}/{real}" if rel_d else real, ONLINE):
+                        return None
+                    continue
                 p = d / n
                 try:
                     st = p.lstat()
@@ -805,6 +826,12 @@ class Checkpoints:
                     if not note(rel, prev[2] + mode):
                         return None
                     continue
+                if fsnames.online_only(st):  # reading it would download it: a whole cloud folder at the first message
+                    if prev:
+                        new_cache[rel] = prev
+                    if not note(rel, ONLINE):
+                        return None
+                    continue
                 try:
                     sha = self._file_sha(p, st.st_size, store)
                 except OSError:
@@ -814,6 +841,10 @@ class Checkpoints:
                 if sha and st.st_mtime_ns < racy:
                     new_cache[rel] = [st.st_size, st.st_mtime_ns, sha]
                 hashed = True
+        for bad in shut:
+            rel = os.path.relpath(bad or self.root, self.root).replace(os.sep, "/")
+            if rel == "." or not note(rel + "/", UNSEEN):
+                return None                  # the folder itself cannot be read: this turn is not tracked
         if persist:
             if hashed or len(new_cache) != len(cache):
                 self._cache_dirty = True
@@ -906,14 +937,16 @@ class Checkpoints:
         over = _win_close(w) if "id" in w else w.get("over", False)
         if after is None:
             return {}, {}, set(), set()
-        made = set() if over or w.get("dirs") is None else dirs - w["dirs"]
         before = w["before"]
+        made = set() if over or w.get("dirs") is None else {d for d in dirs - w["dirs"] if not _blind(before, d)}
         fw = _foreign_since(self.root, self.shared, w["start"])
         pre, post, amb = {}, {}, set()
         for path in sorted(set(before) | set(after)):
             if path.endswith("/") or before.get(path) == after.get(path):
                 continue
             va = _val(after, path)
+            if _blind(after, path) or (_blind(before, path) and not self._written_since(path, w["start"])):
+                continue                    # only seen or no longer seen, not changed: a folder the person allowed
             if _explained(fw.get(path), va):
                 continue
             pre[path], post[path] = _val(before, path), va
@@ -921,6 +954,13 @@ class Checkpoints:
                 amb.add(path)
         made = {d for d in made if not any(p.startswith(d + "/") for p in fw)}   # Meshpool's own writes made them
         return pre, post, amb, made
+
+    def _written_since(self, rel: str, start: float) -> bool:
+        """The file's modified time is later than `start` (its download or a changed permission leaves that alone)."""
+        try:
+            return (self.root / rel).lstat().st_mtime >= start - 1
+        except OSError:
+            return False
 
     def _book(self, t: dict, pre: dict, post: dict, amb=(), made=()) -> None:
         if made:
@@ -1177,7 +1217,8 @@ class Checkpoints:
         if after is None:
             return None
         return list(dict.fromkeys(out + [p for p, v in after.items()
-                                         if not p.endswith("/") and before.get(p) != v and not v.startswith("!")]))
+                                         if not p.endswith("/") and before.get(p) != v and not v.startswith("!")
+                                         and (not _blind(before, p) or self._written_since(p, t.get("time") or 0))]))
 
     @contextlib.contextmanager
     def own_write(self, paths):
@@ -1265,7 +1306,8 @@ class Checkpoints:
 
     @staticmethod
     def _paths_differing(a: dict, b: dict) -> list:
-        return [p for p in sorted(set(a) | set(b)) if not p.endswith("/") and a.get(p) != b.get(p)]
+        return [p for p in sorted(set(a) | set(b)) if not p.endswith("/") and a.get(p) != b.get(p)
+                and not _blind(a, p) and not _blind(b, p)]
 
     def _text(self, v, path: str):
         if not v:

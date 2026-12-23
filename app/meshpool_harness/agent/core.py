@@ -1544,6 +1544,16 @@ def _summary_of(name: str, args: dict) -> str:
     return s if len(s) < 300 else s[:300] + "..."
 
 
+def _os_name() -> str:
+    """The system for the prompt. A Mac's own command-line tools take other options than Linux's: `sed -i s/a/b/ f`,
+    `date -d`, `stat -c` and `timeout 60 ...` all fail there, and each cost the model a step."""
+    name = f"{platform.system()} {platform.release()}"
+    if platform.system() != "Darwin":
+        return name
+    return name + (" (macOS: BSD sed, date, stat, grep, find and xargs, and bash 3.2; sed -i needs '' after it; no timeout, "
+                   "setsid, nproc, date -d, stat -c, grep -P or find -printf. Use python3 where those are needed)")
+
+
 def _env_snapshot(root: Path) -> str:
     """Harness v3: a short look at the project and the tools on this computer, so the first steps are not spent
     finding them. Cross-platform, a few seconds at most."""
@@ -1558,8 +1568,7 @@ def _env_snapshot(root: Path) -> str:
         sh = C.find_bash()                      # Git Bash on Windows, MH_BASH when set, else PATH's bash
     except Exception:  # noqa: BLE001
         sh = None
-    import platform
-    lines.append(f"System: {platform.system()} {platform.release()}; shell: " + (
+    lines.append(f"System: {_os_name()}; shell: " + (
         "bash (use && and heredocs)" if sh else "PowerShell or cmd (no bash: use ; not &&, and PowerShell cmdlets)"))
     probes = []
     for tool, arg in (("python3", "--version"), ("python", "--version"), ("node", "--version"), ("git", "--version"),
@@ -4460,7 +4469,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         else:
             shell = "bash" if bash else "sh"
         text = (WORK_SYSTEM if self.profile == "work" else SYSTEM).format(
-            root=self.root, os_name=f"{platform.system()} {platform.release()}", shell=shell)
+            root=self.root, os_name=_os_name(), shell=shell)
         # Stable prefix: what differs from one chat to the next (the folder, the project's instructions, the skills
         # matched to this request, the route's method) goes after everything that is the same for every chat, so the
         # provider's prompt cache serves the long shared part to every new chat. With the folder at character ~290

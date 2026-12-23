@@ -281,13 +281,14 @@ class Browser:
         cancelled = cancel_check()
         box, done, skip = {}, threading.Event(), threading.Event()
         self.q.put((fn, box, done, skip))
-        end = time.time() + timeout
+        from meshpool_harness.awake import Deadline
+        end = Deadline(timeout)
         while not done.wait(0.1):
             if cancelled():
                 skip.set()
                 raise ToolFailed("Cancelled. The browser may already have started this step: check the page before "
                                  "repeating it.")
-            if time.time() > end:
+            if end.over():
                 skip.set()
                 raise ToolFailed("The browser did not respond in time.")
         if "e" in box:

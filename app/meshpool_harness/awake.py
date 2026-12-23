@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -119,6 +120,25 @@ def release() -> None:
         _count -= 1
         if _count == 0:
             _stop()
+
+
+class Deadline:
+    """A time limit in seconds the computer was awake. A limit read from the wall clock ended every command and tool
+    call that was running when a laptop's lid closed: at wake-up the clock was hours past it. For a loop that looks at
+    it at least every few seconds: a longer gap between two looks is sleep, and counts as `gap` (time.monotonic alone
+    stops in sleep on a Mac and on Linux, but not on Windows)."""
+
+    def __init__(self, seconds: float, gap: float = 5.0):
+        self._left, self._gap, self._last = float(seconds), gap, time.time()
+
+    def left(self) -> float:
+        now = time.time()
+        self._left -= min(max(0.0, now - self._last), self._gap)
+        self._last = now
+        return self._left
+
+    def over(self) -> bool:
+        return self.left() <= 0
 
 
 def held() -> bool:

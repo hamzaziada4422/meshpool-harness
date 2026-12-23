@@ -63,6 +63,12 @@ def describe(exc: BaseException, tool: str = "", prefix: str = "") -> str:
     msg = str(exc).strip()
     name = type(exc).__name__
     body = msg if (isinstance(exc, _PLAIN) and msg) else (f"{name}: {msg}" if msg else name)
+    try:                                     # a cloud file, or a folder macOS keeps closed: what the user can do
+        from meshpool_harness import cloudfile, errors
+        if cloudfile.failed(exc) or (isinstance(exc, PermissionError) and exc.errno == 1 and sys.platform == "darwin"):
+            return f"{prefix}{errors.os_error(exc) or body}"
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "core.toolerr.describe")
     pdf = _pdf_reason(name, msg)
     if pdf:                                  # a file problem the user can fix, not a fault to retry (0.0.30 Mac)
         return f"{prefix}{pdf}"
