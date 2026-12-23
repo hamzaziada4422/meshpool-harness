@@ -552,6 +552,8 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 .fblist{list-style:none;margin:0 0 12px;padding:0;height:300px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-m)}
 .fblist button{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:8px 12px;text-align:start;color:var(--ink);cursor:pointer}
 .fblist button.act{background:var(--sel)}
+#fbList button:hover:not(.act){background:var(--hover)}#fbList button:focus-visible{outline-offset:-2px}
+.fbgone{margin:0 0 8px;font-size:var(--fs-s);color:var(--ink)}
 .fblist svg{width:16px;height:16px;flex:none;color:var(--ink-3)}
 .fblist button[data-up] svg{transform:rotate(90deg)}
 .fbsel{margin-right:auto;font-size:var(--fs-xs);color:var(--ink-3);align-self:center}

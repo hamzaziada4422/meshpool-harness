@@ -550,21 +550,68 @@ function initTips() {
 }
 initTips();
 
+/* ---------- keys: what menus, lists and tabs share ---------- */
+// The letter or sign a key stands for in a shortcut. An Arabic keyboard sends its own letter (Ctrl+K arrives as "\u0646"), so
+// there the place of the key counts. With Alt the key writes a character of its own (AltGr+E on a Polish keyboard).
+function keyOf(e) {
+  const k = String(e.key || ""), own = /[^\x00-\x7f]/.test(k);
+  if (e.altKey || !(own || (k.length === 1 && !/[a-z0-9,./]/i.test(k)))) return k.toLowerCase();
+  const m = /^Key([A-Z])$/.exec(e.code || "") || (own && /^Digit(\d)$/.exec(e.code || ""));
+  return m ? m[1].toLowerCase() : (own && {Comma: ",", Period: ".", Slash: "/"}[e.code]) || k.toLowerCase();
+}
+const rtl = () => document.documentElement.dir === "rtl";
+// A list worked from a text box (Search, the / and @ lists): the focus stays in the box, and the box says which row is
+// marked, so a screen reader reads it. No list: the box is a plain text box again.
+function comboList(inp, list, rows = [], act = 0, name = "") {
+  if (!inp) return;
+  if (!list) { for (const a of ["role", "aria-autocomplete", "aria-expanded", "aria-controls", "aria-activedescendant"]) inp.removeAttribute(a); return; }
+  list.id ||= "popList"; list.setAttribute("role", "listbox"); if (name) list.setAttribute("aria-label", name);
+  rows.forEach((r, i) => { r.id = list.id + i; r.setAttribute("role", "option"); r.setAttribute("aria-selected", String(i === act)); });
+  for (const [a, v] of [["role", "combobox"], ["aria-autocomplete", "list"], ["aria-expanded", String(!!rows.length)], ["aria-controls", list.id]]) inp.setAttribute(a, v);
+  if (rows[act]) inp.setAttribute("aria-activedescendant", rows[act].id); else inp.removeAttribute("aria-activedescendant");
+}
+// Tabs and one-of-many choices: the arrow keys go to the next one and choose it. A choice of what meshpool may open
+// (.scope) is only gone to: Space or Enter chooses it. A question in a chat has its own keys (qKeys).
+document.addEventListener("keydown", e => {
+  const it = e.target.closest?.("[role=tab], [role=radio]"), box = it?.closest("[role=tablist], [role=radiogroup]");
+  if (!box || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || box.closest(".qcard")) return;
+  const role = it.getAttribute("role"), side = {ArrowRight: 1, ArrowLeft: -1}[e.key], d = side ? (rtl() ? -side : side) : role === "radio" ? {ArrowDown: 1, ArrowUp: -1}[e.key] : 0;
+  if (!d) return;
+  e.preventDefault();
+  const all = $$(`[role=${role}]`, box).filter(x => !x.disabled && x.getClientRects().length), n = all[(all.indexOf(it) + d + all.length) % all.length];
+  n.focus();
+  if (n === it || box.matches(".scope")) return;
+  // Choosing may draw the row again: the same tab in the new row takes the focus, unless the person has gone elsewhere.
+  const sign = x => x.id + JSON.stringify(x.dataset) + x.textContent, was = sign(n);
+  const stay = first => { const a = document.activeElement; if (!first && a && a !== document.body) return; const t = n.isConnected ? n : $$(`[role=${role}]`).find(x => sign(x) === was); if (t && t !== a) t.focus({preventScroll: true}); };
+  n.click(); stay(true); for (const ms of [30, 150, 500]) setTimeout(stay, ms);
+});
+
 /* ---------- menus: one component for every "more options" button and right-click ---------- */
 // items: {label, icon, kbd, danger, checked, sub: [items], fn} or {sep: true}. Arrow keys move, Enter picks, Right opens a
-// submenu, Left or Esc goes back, and focus returns to what opened the menu.
+// submenu and Left goes back to its row (the other way round in Arabic), Esc closes, Tab goes on from what opened the menu.
 function ctxMenu(e, items, opts = {}) {
   closeCtx();
-  const opener = document.activeElement;
   const m = document.createElement("div"); m.className = "ctx" + (opts.cls ? " " + opts.cls : ""); m.id = "ctx"; m.setAttribute("role", "menu");
   document.body.appendChild(m);
   const point = e.type === "contextmenu" ? {x: e.clientX, y: e.clientY} : null;
   const anchor = (e.currentTarget && e.currentTarget.getBoundingClientRect) ? e.currentTarget : e.target;
+  m._opener = document.activeElement && document.activeElement !== document.body ? document.activeElement : anchor;      // Safari: a clicked button has no focus
+  // The first list decides where the menu stands: under the button, or over it when there is more room. A sub-menu keeps
+  // that place, no taller than the first list (or 280px), and scrolls.
+  let at = null;
   const place = () => {
-    const r = anchor?.getBoundingClientRect?.() || {left: e.clientX || 0, bottom: e.clientY || 0, right: e.clientX || 0, top: e.clientY || 0};
-    const x = point ? point.x : r.left, y = point ? point.y : r.bottom + 4;
-    m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, x)) + "px";
-    m.style.top = Math.max(8, Math.min(innerHeight - m.offsetHeight - 8, (y + m.offsetHeight > innerHeight - 8 && !point) ? r.top - m.offsetHeight - 4 : y)) + "px";
+    m.style.maxHeight = ""; m.scrollTop = 0;
+    const h = m.offsetHeight;
+    if (!at) {
+      const r = anchor?.getBoundingClientRect?.() || {left: e.clientX || 0, bottom: e.clientY || 0, top: e.clientY || 0};
+      const up = !point && r.bottom + 4 + h > innerHeight - 8 && r.top > innerHeight - r.bottom;
+      at = {up, x: point ? point.x : r.left, y: point ? point.y : up ? r.top - 4 : r.bottom + 4, h: Math.max(h, 280)};
+    }
+    const max = Math.min(h, at.h, point ? innerHeight - 16 : at.up ? at.y - 8 : innerHeight - 8 - at.y);
+    m.style.maxHeight = max + "px";
+    m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, at.x)) + "px";
+    m.style.top = (at.up ? at.y - max : Math.max(8, Math.min(innerHeight - max - 8, at.y))) + "px";
   };
   const stack = []; let curList = items;
   const draw = (list, title) => {
@@ -574,27 +621,26 @@ function ctxMenu(e, items, opts = {}) {
     place();
     $$(".mi", m).forEach(b => {
       b.onclick = () => {
-        if (b.dataset.back) { const prev = stack.pop(); draw(prev.list, prev.title); $(".mi", m)?.focus(); return; }
+        if (b.dataset.back) { const prev = stack.pop(); draw(prev.list, prev.title); $(`.mi[data-i="${prev.i}"]`, m)?.focus(); return; }
         const it = list[+b.dataset.i];
-        if (it.sub) { stack.push({list, title}); draw(it.sub, it.label); $(".mi:not([data-back])", m)?.focus(); return; }
-        closeCtx(true); it.fn?.();
+        if (it.sub) { stack.push({list, title, i: b.dataset.i}); draw(it.sub, it.label); $(".mi:not([data-back])", m)?.focus(); return; }
+        closeCtx(); it.fn?.();
       };
       b.onmousemove = () => { if (document.activeElement !== b) b.focus({preventScroll: true}); };
     });
   };
   draw(items);
   m.addEventListener("keydown", ev => {
-    const bs = $$(".mi", m), i = bs.indexOf(document.activeElement);
+    const bs = $$(".mi", m), i = bs.indexOf(document.activeElement), into = rtl() ? "ArrowLeft" : "ArrowRight", back = rtl() ? "ArrowRight" : "ArrowLeft";
     if (ev.key === "ArrowDown") { ev.preventDefault(); bs[(i + 1) % bs.length].focus(); }
     else if (ev.key === "ArrowUp") { ev.preventDefault(); bs[(i - 1 + bs.length) % bs.length].focus(); }
     else if (ev.key === "Home") { ev.preventDefault(); bs[0].focus(); }
     else if (ev.key === "End") { ev.preventDefault(); bs[bs.length - 1].focus(); }
-    else if (ev.key === "ArrowRight") { const b = bs[i]; if (b && b.querySelector(".mi-s")) { ev.preventDefault(); b.click(); } }
-    else if (ev.key === "ArrowLeft" || ev.key === "Backspace") { if (stack.length) { ev.preventDefault(); $("[data-back]", m)?.click(); } else if (ev.key === "ArrowLeft") { closeCtx(); opener?.focus?.(); } }
-    else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); closeCtx(); opener?.focus?.({preventScroll: true}); }
-    else if (ev.key === "Tab") { closeCtx(); }
-    else if (!ev.metaKey && !ev.ctrlKey && !ev.altKey && ev.key.length === 1) {          // a single letter picks the item that names it (P, R, A, D; 1 to 4)
-      const hit = $$(".mi", m).find(b => { const it = curList[+b.dataset.i]; return it && it.key === ev.key.toLowerCase(); });
+    else if (ev.key === into) { const b = bs[i]; if (b && b.querySelector(".mi-s")) { ev.preventDefault(); b.click(); } }
+    else if (ev.key === back || ev.key === "Backspace") { if (stack.length) { ev.preventDefault(); $("[data-back]", m)?.click(); } else if (ev.key === back) closeCtx(); }
+    else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); closeCtx(); }
+    else if (!ev.metaKey && !ev.ctrlKey && !ev.altKey) {          // a single letter picks the item that names it (P, R, A, D; 1 to 4)
+      const k = keyOf(ev), hit = k.length === 1 && bs.find(b => curList[+b.dataset.i]?.key === k);
       if (hit) { ev.preventDefault(); hit.click(); }
     }
   });
@@ -603,7 +649,9 @@ function ctxMenu(e, items, opts = {}) {
   window.addEventListener("blur", closeCtx, {once: true});
 }
 function ctxAway(e) { if (!e.target.closest("#ctx")) closeCtx(); }
-function closeCtx() { $("#ctx")?.remove(); document.removeEventListener("mousedown", ctxAway); }
+// A menu that closes gives the keyboard back to what opened it.
+function shutMenu(m) { if (!m) return; const o = m.contains(document.activeElement) && m._opener; m.remove(); if (o && o.isConnected) o.focus?.({preventScroll: true}); }
+function closeCtx() { shutMenu($("#ctx")); document.removeEventListener("mousedown", ctxAway); }
 function threadMenu(e, id) {
   const t = S.threads.find(x => x.id === id) || (S.cur?.id === id ? {id, ...S.cur.view} : {});
   const inPj = t.project_id && S.pj.find(p => p.id === t.project_id);
@@ -703,28 +751,31 @@ async function renameThread(id) { startRename(id); }
 function browseFolder(start, opts = {}) {
   return new Promise(resolve => {
     const sc = document.createElement("div"); sc.className = "scrim dlg-scrim";
-    sc.innerHTML = `<div class="dlg fb" role="dialog" aria-modal="true" aria-label="Choose a folder"><h3>Choose a folder</h3>
+    sc.innerHTML = `<div class="dlg fb" role="dialog" aria-modal="true" aria-labelledby="fbH"><h3 id="fbH">${T("composer.choose_a_folder")}</h3>
       <div class="fbcrumbs" id="fbCrumbs"></div>
-      <input id="fbIn" spellcheck="false" aria-label="Folder path" placeholder="Or type a folder path and press Enter">
-      <ul class="fblist" id="fbList" role="listbox" tabindex="0"></ul>
-      <div class="row"><button class="btn" id="fbNew">New folder</button><span class="fbsel" id="fbSel"></span><input id="fbNewIn" placeholder="Folder name" aria-label="Name of the new folder" spellcheck="false" autocomplete="off" hidden><button class="btn" data-a="0">Cancel</button><button class="btn primary" data-a="1">Use this folder</button></div></div>`;
+      <input id="fbIn" spellcheck="false" aria-label="${T("folder.path")}" placeholder="${T("folder.type_path")}">
+      <p class="fbgone" id="fbGone" role="alert" hidden></p>
+      <ul class="fblist" id="fbList" role="listbox" aria-label="${T("folder.list")}" tabindex="0"></ul>
+      <div class="row"><button class="btn" id="fbNew">${T("folder.new")}</button><span class="fbsel" id="fbSel"></span><input id="fbNewIn" placeholder="${T("folder.name")}" aria-label="${T("folder.new_name")}" spellcheck="false" autocomplete="off" hidden><button class="btn" data-a="0">${T("common.cancel")}</button><button class="btn primary" data-a="1">${T("folder.use_this")}</button></div></div>`;
     document.body.appendChild(sc);
-    let cur = "", home = "", act = -1, chosen = "";
+    let cur = "", home = "", chosen = "";
     const done = v => { sc.remove(); document.removeEventListener("keydown", key, true); if (v) store("fb_last", v); resolve(v); };
     const items = () => $$("#fbList [data-p]", sc);
-    // The folder the button uses: one clicked in the list, else the folder shown. Arrow keys only move the highlight.
+    // The folder the button uses: the one marked in the list, else the folder shown.
     const target = () => chosen || cur;
     const label = () => {
-      const t = target(), isHome = t === home, nm = isHome ? "your whole home folder" : (t.split(/[\\/]/).filter(Boolean).pop() || t);
+      const t = target(), isHome = t === home, nm = isHome ? T("folder.home_name") : (t.split(/[\\/]/).filter(Boolean).pop() || t);
       const b = $("[data-a='1']", sc), off = !!opts.noHome && isHome;
-      $("#fbSel", sc).textContent = off ? "Click a folder to choose it" : `Selected: ${nm}`;
-      b.disabled = off; b.textContent = off ? "Choose a folder" : isHome ? "Use the whole home folder" : `Use ${nm}`;
+      $("#fbSel", sc).textContent = off ? T("folder.click_one") : T("folder.selected", {name: isHome ? nm : ltr(nm)});
+      b.disabled = off; b.textContent = off ? T("composer.choose_a_folder") : isHome ? T("folder.use_home") : T("folder.use", {name: ltr(nm)});
     };
-    const mark = (n, quiet) => { const it = items(); if (!it.length) return; act = Math.max(0, Math.min(it.length - 1, n)); it.forEach((b, k) => b.classList.toggle("act", k === act)); if (!quiet) it[act].scrollIntoView({block: "nearest"}); };
-    $("#fbList", sc)?.addEventListener("mousemove", e => { const b = e.target.closest("button"); const i = b ? items().indexOf(b) : -1; if (i >= 0 && i !== act) mark(i, true); });
+    // One place in the list: the row with the focus is the one marked, the one the button names and the one Enter opens.
+    const mark = b => { chosen = b.dataset.up ? "" : b.dataset.p; items().forEach(x => { x.classList.toggle("act", x === b); x.setAttribute("aria-selected", String(x === b)); x.tabIndex = x === b ? 0 : -1; }); $("#fbList", sc).tabIndex = -1; label(); };
+    $("#fbList", sc).addEventListener("focusin", e => { const b = e.target.closest("[data-p]"); if (b) mark(b); });
     // New folder: the name is typed in the row at the bottom (same size as before, so the dialog does not change shape);
     // Enter makes the folder in the folder shown and goes into it, Esc puts the row back.
-    const newMode = on => { $("#fbNewIn", sc).hidden = !on; $("#fbSel", sc).hidden = on; $("[data-a='1']", sc).hidden = on; $("#fbNew", sc).textContent = on ? "Create" : "New folder"; if (on) { $("#fbNewIn", sc).value = ""; $("#fbNewIn", sc).focus(); } else $("#fbList", sc).focus(); };
+    const newMode = on => { $("#fbNewIn", sc).hidden = !on; $("#fbSel", sc).hidden = on; $("[data-a='1']", sc).hidden = on; $("#fbNew", sc).textContent = on ? T("folder.create") : T("folder.new"); if (on) { $("#fbNewIn", sc).value = ""; $("#fbNewIn", sc).focus(); } else inList(); };
+    const inList = () => ($("#fbList .act", sc) || $("#fbList", sc)).focus();
     const make = async () => {
       const name = $("#fbNewIn", sc).value.trim(); if (!name) { $("#fbNewIn", sc).focus(); return; }
       try { const r = await post("/api/projects", {action: "mkdir", path: cur, name}); newMode(false); await go(r.path); }
@@ -737,38 +788,40 @@ function browseFolder(start, opts = {}) {
       if (e.target.id === "fbIn") { if (e.key === "Enter") { e.preventDefault(); go(e.target.value.trim()); } return; }
       // Enter on Cancel or "Use this folder" is that button's own click; the list's keys work only in the list.
       if (!e.target.closest?.("#fbList")) return;
-      if (e.key === "ArrowDown") { e.preventDefault(); mark(act + 1); }
-      else if (e.key === "ArrowUp") { e.preventDefault(); mark(act - 1); }
-      else if (e.key === "Enter" && act >= 0) { e.preventDefault(); go(items()[act].dataset.p); }
+      const it = items(), i = it.indexOf(document.activeElement), to = {ArrowDown: Math.min(it.length - 1, i + 1), ArrowUp: Math.max(0, i - 1), Home: 0, End: it.length - 1}[e.key];
+      if (to !== undefined) { e.preventDefault(); it[to]?.focus(); }
+      else if (e.key === "Enter") { e.preventDefault(); if (i >= 0) go(it[i].dataset.p); }
       else if (e.key === "Backspace") { e.preventDefault(); const up = $("#fbList [data-up]", sc); if (up) go(up.dataset.p); }
     };
     document.addEventListener("keydown", key, true);
     const go = async path => {
       try {
         const r = await post("/api/projects", {action: "dirs", path});
-        cur = r.path; home = r.home; act = -1; chosen = "";
+        cur = r.path; home = r.home; chosen = "";
+        $("#fbGone", sc).hidden = !r.missing; $("#fbGone", sc).textContent = r.missing ? T("folder.gone") : "";
         const sep = r.path.includes("\\") ? "\\" : "/";
         const parts = r.path.split(/[\\/]/).filter(Boolean);
         let acc = r.path.startsWith("/") ? "" : "";
         let crumbs = parts.map((p, k) => {
           acc = (k === 0 && !r.path.startsWith("/")) ? p + sep : acc + (acc.endsWith(sep) || acc === "" ? "" : sep) + p;
           const full = r.path.startsWith("/") ? "/" + parts.slice(0, k + 1).join("/") : acc;
-          return {full, label: full === home ? "Home" : p, here: k === parts.length - 1};
+          return {full, label: full === home ? T("folder.home") : p, here: k === parts.length - 1};
         });
         const hi = crumbs.findIndex(c => c.full === home);
         if (hi > 0) crumbs = crumbs.slice(hi);          // inside Home the trail starts at Home: no system folders before it
         // a long path shows its last three parts, with an ellipsis that goes up to the part before them
         const shownC = crumbs.length > 3 ? crumbs.slice(-3) : crumbs, up = crumbs.length > 3 ? crumbs[crumbs.length - 4] : null;
-        $("#fbCrumbs", sc).innerHTML = (up ? `<button data-c="${esc(up.full)}" class="more" title="${esc(up.full)}" aria-label="Up to ${esc(up.label)}">…</button><span class="sep">›</span>` : r.path.startsWith("/") && hi <= 0 ? `<button data-c="/">/</button>` : "")
+        $("#fbCrumbs", sc).innerHTML = (up ? `<button data-c="${esc(up.full)}" class="more" title="${esc(up.full)}" aria-label="${esc(T("folder.up_to", {name: ltr(up.label)}))}">…</button><span class="sep">›</span>` : r.path.startsWith("/") && hi <= 0 ? `<button data-c="/">/</button>` : "")
           + shownC.map(c => `<button data-c="${esc(c.full)}" class="${c.here ? "here" : ""}">${esc(c.label)}</button>`).join(`<span class="sep">›</span>`);
         $$("#fbCrumbs [data-c]", sc).forEach(b => b.onclick = () => go(b.dataset.c));
         $("#fbCrumbs", sc).scrollLeft = $("#fbCrumbs", sc).scrollWidth;       // one row: a long path scrolls, it does not wrap
         $("#fbIn", sc).value = "";
-        $("#fbList", sc).innerHTML = (r.parent ? `<li><button data-p="${esc(r.parent)}" data-up="1">${ICON.chev}<span>Up one level</span></button></li>` : "") +
-          (r.dirs.length ? r.dirs.map(d => `<li><button data-p="${esc(r.path.replace(/[\\/]$/, "") + sep + d)}">${ICON.dir}<span>${esc(d)}</span></button></li>`).join("") : `<li class="pnote">No folders inside.</li>`);
-        items().forEach((b, k) => { b.onclick = () => { mark(k); chosen = b.dataset.up ? "" : b.dataset.p; label(); }; b.ondblclick = () => go(b.dataset.p); });
+        const row = (p, name, up) => `<li role="presentation"><button role="option" aria-selected="false" tabindex="-1" data-p="${esc(p)}" ${up ? `data-up="1"` : ""}>${up ? ICON.chev : ICON.dir}<span>${esc(name)}</span></button></li>`;
+        $("#fbList", sc).innerHTML = (r.parent ? row(r.parent, T("folder.up"), true) : "") +
+          (r.dirs.length ? r.dirs.map(d => row(r.path.replace(/[\\/]$/, "") + sep + d, d)).join("") : `<li class="pnote" role="presentation">${T("folder.none")}</li>`);
+        items().forEach(b => { b.onclick = () => b.focus(); b.ondblclick = () => go(b.dataset.p); });
         label();
-        $("#fbList", sc).focus();
+        $("#fbList", sc).tabIndex = 0; $("#fbList", sc).focus();
       } catch (e) { toast(e.message); }
     };
     $$("[data-a]", sc).forEach(b => b.onclick = () => done(b.dataset.a === "1" ? target() : ""));
@@ -788,7 +841,6 @@ function setupComposer() {
     if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey &&
         !inp.value.slice(0, inp.selectionStart).includes("\n") && recallSent(inp, e.key === "ArrowUp" ? -1 : 1)) { e.preventDefault(); return; }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendNow((isMac ? e.metaKey : e.ctrlKey) && cfg().busy); }
-    if (e.key === "Escape" && !pop && cfg().busy && !$(".scrim") && store("escstop") !== "off") { e.preventDefault(); stopNow(); }
   });
   inp.addEventListener("paste", e => {
     const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); addAttachments(files); return; }
@@ -1151,7 +1203,7 @@ function mentionPop(inp, v, pos, q) {
     const syms = (s.results || []).slice(0, 5);          // functions and classes: @path:line (name)
     if (!hits.length && !syms.length) { if ($("#pop.inline")) closePop(); return; }
     inlinePop([...hits.map(h => ({label: "@" + h.path, desc: h.dir ? "folder" : "", fn: () => put("@" + h.path)})),
-      ...syms.map(x => ({label: `${x.name}`, desc: `${x.kind} · ${x.path}:${x.line}`, fn: () => put(`@${x.path}:${x.line} (${x.kind} ${x.name})`)}))]);
+      ...syms.map(x => ({label: `${x.name}`, desc: `${x.kind} · ${x.path}:${x.line}`, fn: () => put(`@${x.path}:${x.line} (${x.kind} ${x.name})`)}))], T("composer.files_list"));
   }, 120);
 }
 /* Up and Down in an empty composer walk back through the messages you sent (newest first), as in a terminal. */
@@ -1173,32 +1225,55 @@ function recallSent(inp, dir) {
   return true;
 }
 /* ================================== popovers ================================== */
-function closePop() { $("#pop")?.remove(); document.removeEventListener("mousedown", popAway); }
+function closePop() { const p = $("#pop"); if (p?.classList.contains("inline")) comboList($("#input"), null); shutMenu(p); document.removeEventListener("mousedown", popAway); }
+// Esc closes one thing, the top-most: a menu, search, a window, a sidebar over the chat, then the side panel.
+function escClose() {
+  if ($("#ctx")) return closeCtx(), true;
+  if ($("#pop")) return closePop(), true;
+  if ($("#srch")) return closeSearch(), true;
+  const sc = $(".scrim:not(.dlg-scrim)");
+  if ($("#onb:not([hidden]), .dlg-scrim")) return true;      // these close with keys of their own
+  if (sc) return byeScrim(sc), true;
+  if (narrow() && $("#app").classList.contains("sideopen")) return toggleSide(), true;
+  if (S.panel && !$("#panel").hidden && !$("#app").classList.contains("pvopen")) return togglePanel(S.panel), true;
+  return false;
+}
 function popAway(e) { if (!e.target.closest("#pop") && !e.target.closest(".pill") && !e.target.closest(".chip")) closePop(); }
 function openPop(anchor, html, {above = true, width} = {}) {
   closePop();
-  const p = document.createElement("div"); p.className = "pop"; p.id = "pop"; p.innerHTML = html; if (width) p.style.width = Math.min(width, innerWidth - 16) + "px";
+  const p = document.createElement("div"); p.className = "pop"; p.id = "pop"; p._opener = anchor; p.innerHTML = html; if (width) p.style.width = Math.min(width, innerWidth - 16) + "px";
   document.body.appendChild(p);
   // One highlighted row: the pointer moves the same .act the arrow keys move, so a hovered row and a keyboard row are
   // never shaded together.
   p.addEventListener("mousemove", e => {
     const b = e.target.closest(".opt"); if (!b || b.classList.contains("act") || b.disabled) return;
     $$(".opt.act", p).forEach(x => x.classList.toggle("act", false)); b.classList.add("act");
-    if (p.classList.contains("inline")) S.popAct = $$(".opt", p).indexOf(b);
+    if (p.classList.contains("inline")) { S.popAct = $$(".opt", p).indexOf(b); comboList($("#input"), $(".pl", p), $$(".opt", p), S.popAct); }
   });
+  // Over or under the anchor, never on it: the side it is on while it fits there, else the one with more room, and there it
+  // scrolls. The / and @ lists keep off the line being typed when a small window has no room beside the whole box.
   p._place = () => {
-    const r = anchor.getBoundingClientRect();
-    p.style.left = Math.max(8, Math.min(innerWidth - p.offsetWidth - 8, r.left)) + "px";
-    if (above && r.top > p.offsetHeight + 16) p.style.top = (r.top - p.offsetHeight - 6) + "px"; else p.style.top = Math.max(8, Math.min(innerHeight - p.offsetHeight - 8, r.bottom + 6)) + "px";
+    p.style.maxHeight = "";
+    let r = anchor.getBoundingClientRect(); const h = p.offsetHeight, x = r.left;
+    if (p.classList.contains("inline") && Math.max(r.top, innerHeight - r.bottom) < 174) r = $("#input").getBoundingClientRect();
+    const room = up => (up ? r.top : innerHeight - r.bottom) - 14;
+    if (p._up === undefined || h > room(p._up)) p._up = h <= room(above) ? above : h <= room(!above) ? !above : room(true) >= room(false);
+    const max = Math.max(72, Math.min(h, room(p._up)));
+    p.style.maxHeight = max + "px";
+    p.style.left = Math.max(8, Math.min(innerWidth - p.offsetWidth - 8, x)) + "px";
+    p.style.top = Math.max(8, p._up ? r.top - max - 6 : r.bottom + 6) + "px";
   };
   p._place();
   setTimeout(() => document.addEventListener("mousedown", popAway), 0);
   return p;
 }
-function inlinePop(items) {
-  const anchor = $("#composer");
-  const p = openPop(anchor, `<div class="pl">${items.map((it, i) => `<button class="opt ${i === 0 ? "act" : ""}" data-i="${i}"><span class="ol"><b>${esc(it.label)}</b><span class="od">${esc(it.desc || "")}</span></span></button>`).join("")}</div>`, {width: 420});
-  p.classList.add("inline"); S.popItems = items; S.popAct = 0;
+function inlinePop(items, name = T("composer.commands_list")) {
+  const rows = items.map((it, i) => `<button class="opt ${i === 0 ? "act" : ""}" data-i="${i}" tabindex="-1"><span class="ol"><b>${esc(it.label)}</b><span class="od">${esc(it.desc || "")}</span></span></button>`).join("");
+  let p = $("#pop.inline");      // while you type the open list only changes its rows
+  if (p) $(".pl", p).innerHTML = rows; else { p = openPop($("#composer"), `<div class="pl">${rows}</div>`, {width: 420}); p.classList.add("inline"); }
+  $(".pl", p).scrollTop = 0; p._place();
+  S.popItems = items; S.popAct = 0;
+  comboList($("#input"), $(".pl", p), $$(".opt", p), 0, name);
   $$(".opt", p).forEach(b => b.onmousedown = e => { e.preventDefault(); closePop(); items[+b.dataset.i].fn(); });
 }
 function popKey(k) {
@@ -1206,6 +1281,7 @@ function popKey(k) {
   if (k === "ArrowDown") S.popAct = (S.popAct + 1) % opts.length; else if (k === "ArrowUp") S.popAct = (S.popAct - 1 + opts.length) % opts.length;
   else { const it = S.popItems[S.popAct]; closePop(); it.fn(); return; }
   opts.forEach((o, i) => o.classList.toggle("act", i === S.popAct)); opts[S.popAct].scrollIntoView({block: "nearest"});
+  comboList($("#input"), $(".pl", p), opts, S.popAct);
 }
 // The Claude Code agent may run on the user's own Claude plan (docs/PROVIDERS.md). Said wherever that sign-in is offered.
 const CLAUDE_TERMS = "Only the Claude Code agent uses this sign-in, on this computer, for you alone. meshpool never reads it. Your own agreement with Anthropic applies to this usage; meshpool does not check it, and Anthropic has not confirmed that a Claude plan may be used this way and can limit an account. An Anthropic API key is the recommended way.";
@@ -3210,7 +3286,9 @@ function flipLayout(change) {
     }
   } finally { flipBusy = false; }
 }
-function togglePanel(name, force) {
+// auto: meshpool opens it, not the person: it does not take the keyboard.
+function togglePanel(name, force, auto) {
+  const from = document.activeElement, inTabs = !!from?.closest?.("#ptabs"), was = S.panel;
   // The preview and the side panel take the same place (app.css .app.pvopen>.panel hides the panel). Asking for the panel
   // while a file is open closes the file's preview: the first click used to mark the button and show nothing, because the
   // panel was open in the state but hidden under the preview. (A file with unsaved edits asks first, as it does on Close.)
@@ -3219,7 +3297,12 @@ function togglePanel(name, force) {
   if (S.panel === name && !force && curMode() === "cowork") store("cw_panel_closed", true);
   if (force) store("cw_panel_closed", false);
   S.panel = (S.panel === name && !force) ? null : name; store("panel", S.panel);
+  if (!S.panel) S.panelWas = null;      // closed by the person: the next chat does not bring it back
+  else { S.panelOver = !auto || !!(was && S.panelOver); if (!auto && from && from !== document.body && !from.closest("#panel")) S.panelFrom = from; }
   flipLayout(() => { renderPanel(); renderTop(); });
+  if (inTabs && S.panel) $(`#ptabs [data-t="${S.panel}"]`)?.focus({preventScroll: true});      // the row of tabs was drawn again
+  syncOver(!S.panel);
+  if (!S.panel && was === "browser" && typeof endSignIn === "function" && BRW.src === "signin") endSignIn();
 }
 /* ---------- pane widths: the sidebar, the side panel and the preview, each resized by a handle on its edge ----------
    paneSizes works out the widths and paneLayout puts them on the page. The drag, the arrow keys, a window resize and a
