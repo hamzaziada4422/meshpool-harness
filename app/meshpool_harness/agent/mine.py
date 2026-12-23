@@ -28,7 +28,8 @@ _CHANGE = re.compile(
     r"(?:chang|replac|fix|correct|updat|edit|renam|remov|delet|tak\w+ out|drop|add|insert|put(?!(?: \w+){0,2} together)|set(?! up)|shorten|cut|trim|expand|"
     r"rewrit|reword|rephras|mov|swap|sort|format|bold|highlight|increas|decreas|rais|lower|mak\w+ (?:it|them|this|that|these|those|the (?:\w+ ){0,2}(?:title|heading|table|text|font|intro|paragraph|sentence|section|row|column|"
     r"header|footer|logo|picture|total|tone|style|wording|language))|(?:use|say|write) \d|mention|includ|no, (?:the|it|that)|use (?:our|my|the) (?:\w+ )?(?:logo|font|colou?r|picture|photo))\w*\b|"
-    r"\b(?:is|are|looks?) (?:wrong|missing|incorrect|not right)\b|\bshould (?:be|say|read|mention|have|include|start|end|come|go)\b|\btypos?\b|"
+    r"\b(?:the|this|that|it|its|my|our|there)\b[^.!?\n]{0,40}\b(?:(?:is|are|looks?) (?:wrong|missing|incorrect|not right)|"
+    r"should (?:be|say|read|mention|include|start|end))\b|\b(?:is|are) wrong\b|\btypos?\b|"
     r"\b(?:it|this|that) needs? to\b|\b(?:changed|corrected|fixed|removed|replaced|shortened|reworded|moved) (?:to|from|with)\b|"
     r"\b(?:changes|edits|corrections|fixes|comments|feedback)\b[^\n]{0,40}:\s*$|\b(?:put|bring|go|change|switch)(?: \w+){0,3} back\b|"
     r"\btoo (?:long|short|formal|informal|big|small|wordy|detailed|technical|stiff|dry|vague|generic|complicated|complex|simple|soft|harsh|"
@@ -48,7 +49,7 @@ _DOUBT = re.compile(
     rf"each of|call it|so (?:that )?i (?:can|have)|for \w+['\u2019]s|rename (?:it|the (?:result|file|copy))|versions?(?! \d)|in one and|based on (?:it|this|that)|"
     rf"(?:the|my|an|your) (?:original|old|first|signed|current|existing) {_KIND}|(?:the|my) (?:original|old one|old|current one)(?=\W*$|[.,;!?]| (?:as|is|has|must|should|stays?)\b)|"
     rf"(?:is|are|was|already) signed|(?:{_KIND}|one|original|old|\d{{4}}) (?:has to |have to |must |should |needs? to )?(?:stays?|remains?)|"
-    rf"(?:an?|another|one|one more|second|third|new|separate|different|(?:19|20)\d\d) (?:\w+ ){{0,2}}?{_KIND}|(?:second|another|new) one|"
+    rf"(?:an?|another|one|one more|second|third|new|separate|different|(?:19|20)\d\d) (?:\w+ ){{0,2}}?{_KIND}|(?:second|another|new) one|(?:have|gets?|needs?|wants?|send(?: \w+)?) one|one (?:too|as well|also)|the same {_KIND}|"
     rf"(?:it|this|that|one|same|them|{_KIND}) for|turn (?:it|this|that|my|the {_KIND}) into|"
     rf"(?:in|to|into|it|this|that) {_LANGUAGE}|translat\w*)\b|"
     r"\bfor (?:the |this |every |each |next )?(?:week|month|quarter|year|q[1-4]|(?:19|20)\d\d|january|february|march|april|may|june|july|august|september|october|november|december)\b|"
@@ -65,7 +66,7 @@ _NEW = re.compile(
     r"(?:(?:write|create|draft|make|prepare|build|generate|compose|do|give|produce)\s+(?:me\s+|us\s+)?"
     r"(?:an?|another|one more|two|three|\d+)|another|one more|an? (?:second|third|new|separate|fresh))\s|"
     r"^\W*(?:\u0627\u0644\u0622\u0646 |\u062b\u0645 |\u0645\u0646 \u0641\u0636\u0644\u0643 )?(?:\u0627\u0643\u062a\u0628|\u0627\u0639\u0645\u0644|\u0623\u0646\u0634\u0626|\u0627\u0646\u0634\u0626|\u062c\u0647\u0632|\u062d\u0636\u0631|\u0635\u0645\u0645) (?:\u0644\u064a )?(?!\u0627\u0644)", re.I)
-_ADD = re.compile(r"\W*(?:(?:please|now|then|and|also|can you|could you)[\s,]+)*(?:add|insert|put|include)\b|\W*[\u0623\u0627]\u0636\u0641", re.I)
+_ADD = re.compile(r"\W*(?:(?:please|now|then|and|also|can you|could you)[\s,]+)*(?:add|insert|put(?! back)|include)\b|\W*[\u0623\u0627]\u0636\u0641", re.I)
 _TEMPLATE = re.compile(r"\btemplates?\b|\u0642\u0627\u0644\u0628|\u0646\u0645\u0648\u0630\u062c", re.I)       # filled in, it is another document
 # What names one more version of the same document. A number, a year, a quarter or a person's name is another document
 # ("Chapter 2", "Budget 2026", "Offer letter (Omar)").
@@ -119,7 +120,7 @@ def note(path, chat: str, subject: str = "", asked: str = "", title: str = "") -
             rows = [x for x in old if x["path"] != str(p)]
             sha = _sha(p)
             left = [x for x in was.get("shas") or [] if x != sha][-9:]       # Undo brings one of these back: still ours
-            rows.append({"path": str(p), "chat": chat, "shas": [*left, sha], "about": (subject or was.get("about") or "")[:300],
+            rows.append({"path": str(p), "chat": chat, "shas": [*left, sha], "about": (subject or was.get("about") or "")[:600],
                          "title": (title or was.get("title") or "")[:200], "ask": _ask(asked) or was.get("ask") or "",
                          "at": int(time.time())})
             f = _file()
@@ -240,7 +241,7 @@ def _same_text(old: str, new: str, asked: str) -> bool:
     of the old ones when something was only to be added."""
     a, b = _words(old), _words(new)
     if not a or not b:
-        return True
+        return a == b
     if abs(_arabic(old) - _arabic(new)) > 0.5:
         return False
     both = len(a & b)

@@ -1032,7 +1032,8 @@ def _own_earlier_file(filename, default: str, ext: str, subject: str) -> Path | 
             return None
         if Path(str(filename)).name.casefold() in _CALL.asked.casefold() and not (d / name).is_file():
             return None                              # a name the user typed for it
-        path, _CALL.dest_note = MINE.earlier(d, name, _scope(), _CALL.asked, subject, getattr(_CALL, "title", "") or "")
+        path, _CALL.dest_note = MINE.earlier(d, name, _scope(), _CALL.asked, getattr(_CALL, "text", "") or subject,
+                                              getattr(_CALL, "title", "") or "")
         if path is not None and getattr(_CALL, "gaps", ""):
             _CALL.dest_note = (f" The text had a line in place of a part left out ({_CALL.gaps!r}), so {path.name} was kept "
                                f"as it was and this is a second file. Make the change in {path.name} with "
@@ -1430,7 +1431,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     Georgia headings, footer 'Ridgeway Advisory | Confidential'"); without it, this chat's deck request is read."""
     from docx import Document
     from docx.shared import Mm, Pt
-    _CALL.gaps, _CALL.title = _gaps(markdown), _heading(title, markdown)
+    _CALL.gaps, _CALL.title, _CALL.text = _gaps(markdown), _heading(title, markdown), f"{title or ''} {str(markdown or '')[:600]}"
     markdown, title = _clean_md(markdown), _clean(title) or None
     if not markdown.strip():                               # golden flows: an empty call wrote a blank .docx and the chat called it done
         return ("Not made: the call had no text, so no document was written. Call make_document again with the whole "
@@ -3994,7 +3995,7 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
     from xml.sax.saxutils import escape
     from meshpool_harness import rtl as RTL
     name = _safe_name(filename, "document.pdf", ".pdf")
-    _CALL.gaps, _CALL.title = _gaps(markdown), _heading(title, markdown)
+    _CALL.gaps, _CALL.title, _CALL.text = _gaps(markdown), _heading(title, markdown), f"{title or ''} {str(markdown or '')[:600]}"
     markdown, title = _clean_md(markdown), _clean(title) or None
     if not markdown.strip():
         return ("Not made: the call had no text, so no PDF was written. Call make_pdf again with the whole text as "
@@ -4757,7 +4758,7 @@ TOOLS = {
     "research_pack": (research_pack, "Run before a DCF or comps workbook: filings, guidance, broker targets, news, each with "
                       "source and date. Returns anchors and what was not found. Not before make_deck: it researches itself.",
                       {"company": S, "ticker": S, "country": S, "currency": S, "industry": S}, ["company"]),
-    "edit_office_file": (edit_office_file, "Change a .docx, .xlsx, .pptx or .pdf (in_place=false: a copy, only when asked for). "
+    "edit_office_file": (edit_office_file, "Change a .docx, .xlsx, .pptx or .pdf (in_place=false: a copy, if asked for). "
                          "Word: replace_text, append_paragraph, insert_after, delete_paragraph, format_text, "
                          "set_table_cell, add_row, check_box, replace_picture, add_comment, tracked_replace. "
                          "Excel: set_cell, add_row, insert_rows, delete_rows, insert_columns, sort, replace_text, "
