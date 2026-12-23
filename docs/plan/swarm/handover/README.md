@@ -34,3 +34,10 @@ Branches `swarm/EXCEL WORD STORY LIBRARY MASTERS G8 G11 G1 G2 G12` hold work the
 ## Handing work back
 
 After each merged item: merge `origin/swarm/integration` into your branch (at least every two hours too), run the item's tests, push, and send the lead one short message with `send_message`: the item, the commit, what a user notices, the tests to run, what is open. The lead merges your branch into `swarm/integration`. Send only finished, reviewed items. No pull request, nothing to `main`, no release. Do not edit `../board.md`, `../decisions.md` or `../report.md`; keep your notes in `../handover/YOUR-SESSION.md`. If the lead does not answer, go on. When your list is done, say so and stop.
+
+## Sessions
+
+- documents and decks: session_01Pf4xaPWKHkrJKRX7FEi2Mv
+- features: session_01Pf4xaNpB3ikdhFzcFyeuVb
+- platform: session_01Pf4xaPTk1nrUvwaZ3FVLYd
+- look and quality: session_01Pf4xaLtZBPi2Sn4ibeimox
