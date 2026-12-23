@@ -22,6 +22,7 @@ from pptx.util import Inches, Pt
 
 from . import parts as P
 from . import render as R
+from . import spacing as SP
 from . import timescale as TS
 from .common import is_rtl
 
@@ -219,7 +220,7 @@ def _phases_row(ctx, sl, n, s, t, x, y, w, i, span=lambda a: a):
                                     s, f"phase {j + 1} of part {i}", ctx, n), ctx, n, (0.12, 0.02, 0.14, 0.02), MSO_ANCHOR.MIDDLE)
 
 
-def _band(sl, t, x, y, w, i, marks, down=False):
+def _band(sl, t, x, y, w, i, marks, down=False, thick=BAND):
     """The band of time, with a stroke and its words at each step of the scale that no mark covers."""
     if not t.ticks:
         a, b = marks[0], marks[-1]
@@ -231,19 +232,20 @@ def _band(sl, t, x, y, w, i, marks, down=False):
     if down:
         R._fill(sl, x + BAND / 2 - 0.06, y, 0.12, w, TC.TEXT_2, f"ov_RoadBand{i}")
         return
-    R._fill(sl, x, y, w, BAND, TC.TEXT_2, f"ov_RoadBand{i}")
+    size = 14 if thick >= 0.38 else 12
+    R._fill(sl, x, y, w, thick, TC.TEXT_2, f"ov_RoadBand{i}")
     left, pos = x, [x + MARK / 2 + a * (w - MARK) for a, _ in t.ticks] + [x + w]
     for j, (_, text) in enumerate(t.ticks):
         tx, to = pos[j], pos[j + 1] if t.clock == "cal" else pos[j] + 0.1
-        need = R._need_w(text, 12) + 0.1
+        need = R._need_w(text, size) + 0.1
         if x + 0.05 < tx < x + w - 0.05 and all(abs(tx - m) > MARK / 2 for m in marks):
-            _line(sl, tx, y, tx, y + BAND, f"ov_RoadTick{i}_{j + 1}", TC.BACKGROUND_1, 0.75)
+            _line(sl, tx, y, tx, y + thick, f"ov_RoadTick{i}_{j + 1}", TC.BACKGROUND_1, 0.75)
         at = max(tx + 0.05, left)                          # after its stroke, or the first place in its time no mark covers
         while at <= to and not all(m + MARK / 2 + 0.03 <= at or m - MARK / 2 - 0.03 >= at + need for m in marks):
             at += 0.04
         if at <= to and at + need <= (to if t.clock == "cal" else x + w):
-            R._write(R._box(sl, at, y, need, BAND, f"ov_RoadScale{i}_{j + 1}", MSO_ANCHOR.MIDDLE),
-                     [{"text": text, "size": 12, "numbers": False, "color": TC.BACKGROUND_1}])
+            R._write(R._box(sl, at, y, need, thick, f"ov_RoadScale{i}_{j + 1}", MSO_ANCHOR.MIDDLE),
+                     [{"text": text, "size": size, "numbers": False, "color": TC.BACKGROUND_1}])
             left = at + need
 
 
@@ -274,24 +276,27 @@ def _across(ctx, sl, n, t, hl, x, y, w, h, i, s):
     else:
         _c, z, sides, lx, ws, up, dn = best
     room = h - extra - up - dn
-    stem = min(1.15, room / 2) if up else min(0.6, max(0.3, room))
-    yb = y + head + (up + stem if up else 0.0) + max(0.0, room - stem * (2 if up else 1)) * (0.45 if up else 0.2)
+    stem = min(SP.GAP_MAX - 0.07, room / 2) if up else min(0.6, max(0.3, room))   # a name never comes loose from its band
+    spare = max(0.0, room - stem * (2 if up else 1))
+    thick = BAND + (min(0.15, spare / 4) if up and t.ticks else 0.0)      # a page of few words: a stronger band
+    spare -= thick - BAND
+    yb = y + head + (up + stem if up else 0.0) + (max(0.45 * spare, spare - 0.08 * h) if up else 0.2 * spare)   # midway between the title rule and the foot rule
     if t.phases:
         _phases_row(ctx, sl, n, s, t, x + MARK / 2, y, w - MARK, i)
     k = len(t.ms)
     busy, spot = [], []
     for j in range(k):
-        foot = yb - stem if sides[j] == 0 else yb + BAND + stem      # the line a name stands on, or hangs from
+        foot = yb - stem if sides[j] == 0 else yb + thick + stem      # the line a name stands on, or hangs from
         ex = min(max(marks[j], lx[j]), lx[j] + ws[j])
-        _line(sl, marks[j], yb + BAND / 2, ex, foot, f"ov_RoadStem{i}_{j + 1}")
+        _line(sl, marks[j], yb + thick / 2, ex, foot, f"ov_RoadStem{i}_{j + 1}")
         _line(sl, lx[j], foot, lx[j] + ws[j], foot, f"ov_RoadLine{i}_{j + 1}")
         busy.append((min(marks[j], ex), max(marks[j], ex), sides[j]))
         spot.append((foot, PP_ALIGN.RIGHT if marks[j] > lx[j] + 0.75 * ws[j] and j else PP_ALIGN.LEFT))
-    _band(sl, t, x, yb, w, i, marks)
+    _band(sl, t, x, yb, w, i, marks, thick=thick)
     if t.today is not None:
-        _today(sl, t, x + MARK / 2 + t.today * (w - MARK), yb, BAND, x, w, i, busy)
+        _today(sl, t, x + MARK / 2 + t.today * (w - MARK), yb, thick, x, w, i, busy)
     for j, m in enumerate(t.ms):
-        _mark(sl, marks[j], yb + BAND / 2, i, j, hl == j, f"{P._txt(m.get('date'))}: {P._txt(m.get('label') or m.get('title'))}")
+        _mark(sl, marks[j], yb + thick / 2, i, j, hl == j, f"{P._txt(m.get('date'))}: {P._txt(m.get('label') or m.get('title'))}")
         foot, al = spot[j]
         th = up if sides[j] == 0 else dn
         bl = words(m, z, t.lang, al)

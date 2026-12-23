@@ -419,14 +419,21 @@ def _marks_of(ctx, sl, n, s, i, r, bar, top, pitch, bh, dd, msz, at, x0, right, 
     xs = [min(max(at(v), x0 + dd / 2), right - dd / 2) for v, _ in r["ms"]]
     th = R._pitch(msz) / 72 + 0.06
     taken = []
+    loose = 1.15 if lang_of(*(v for _, v in r["ms"])) == "ar" else 1.03      # the Arabic face sets wider than it measures
+
+    def two(text):
+        """The words of a milestone on two lines of about the same length, and how wide they are."""
+        ws = text.split()
+        return min((max(R._need_w(" ".join(q), msz) for q in (ws[:c], ws[c:])) * loose + 0.12 for c in range(1, len(ws))), default=99.0)
 
     def put(text, zone, kind, y_=None, size=msz):
         a, b = zone
-        need = R._need_w(text, size) * 1.03 + 0.1
+        lines = 2 if kind == "two" else 1
+        need = two(text) if lines == 2 else R._need_w(text, size) * loose + 0.1
         near = b if kind in ("on-left", "left", "under") else a      # the edge next to the mark
         lx = near - need if near == b else near
-        white = kind.startswith("on-")
-        shp = P._shape(sl, MSO_SHAPE.RECTANGLE, lx, (y_ if y_ is not None else cy) - th / 2, need, th, nm("MLabel"),
+        white, tall = kind.startswith("on-"), th + (lines - 1) * R._pitch(size) / 72
+        shp = P._shape(sl, MSO_SHAPE.RECTANGLE, lx, (y_ if y_ is not None else cy) - tall / 2, need, tall, nm("MLabel"),
                        fill=None if white else TC.BACKGROUND_1)    # as high as its words: the lines of the row stay
         P._in_shape(shp, words(text, size, TC.BACKGROUND_1 if white else TC.TEXT_1, False, PP_ALIGN.RIGHT if near == b else PP_ALIGN.LEFT),
                     ctx, n, (0.03, 0.0, 0.03, 0.0), MSO_ANCHOR.MIDDLE)
@@ -441,6 +448,8 @@ def _marks_of(ctx, sl, n, s, i, r, bar, top, pitch, bh, dd, msz, at, x0, right, 
         zones = []
         if bar_l is None or mx > bar_r - dd:
             zones.append(("right", (hi, nxt)))
+            if pitch >= th + R._pitch(msz) / 72 + 0.06:      # two lines beside the mark, before it goes to the bar's other end,
+                zones.append(("two", (hi, nxt)))           # where the lines from the rows above come in
         if bar_l is not None and bar_l < mx <= bar_r + dd:
             if bh >= th - 0.05:
                 zones += [("on-left", (max(bar_l + 0.05, prv), min(lo, bar_r))), ("on-right", (hi, min(nxt, bar_r - 0.05)))]
@@ -452,12 +461,12 @@ def _marks_of(ctx, sl, n, s, i, r, bar, top, pitch, bh, dd, msz, at, x0, right, 
         if bar_l is not None and mx >= bar_l:
             zones.append(("left", (prv, bar_l - 0.05)))
             zones.append(("right", (max(hi, bar_r + 0.05), nxt)))
-        need = R._need_w(text, msz) * 1.03 + 0.1
-        kind, zone = next(((k, z) for k, z in zones if z[1] - z[0] >= need), (None, None))
+        need = R._need_w(text, msz) * loose + 0.1
+        kind, zone = next(((k, z) for k, z in zones if z[1] - z[0] >= (two(text) if k == "two" else need)), (None, None))
         if kind is None:                                   # no room for all of it: as many words as the widest place holds
-            kind, zone = max(zones, key=lambda q: q[1][1] - q[1][0])
+            kind, zone = max((q for q in zones if q[0] != "two"), key=lambda q: q[1][1] - q[1][0])
             keep = text.split()
-            while len(keep) > 1 and R._need_w(" ".join(keep) + "…", msz) * 1.03 + 0.1 > zone[1] - zone[0]:
+            while len(keep) > 1 and R._need_w(" ".join(keep) + "…", msz) * loose + 0.1 > zone[1] - zone[0]:
                 keep.pop()
             R._cut_note(s if s is not None else {}, [text])
             if ctx is not None:
