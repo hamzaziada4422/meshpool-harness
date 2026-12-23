@@ -1,0 +1,40 @@
+{
+ "kind": "finance",
+ "density": "balanced",
+ "slides_wanted": 7,
+ "has_data": true,
+ "wanted_diagrams": {
+  "s4": "driver tree of the WACC",
+  "s6": "heat table, base case marked"
+ },
+ "storyline": [
+  {
+   "archetype": "cover",
+   "message": "Tessaly Water Technology is worth about $20.55 a share"
+  },
+  {
+   "archetype": "executive_summary",
+   "message": "The DCF supports a first offer above today's price"
+  },
+  {
+   "archetype": "column_trend",
+   "message": "Free cash flow grows from $48M to $73M"
+  },
+  {
+   "archetype": "grid",
+   "message": "How the 9.0% discount rate is built"
+  },
+  {
+   "archetype": "waterfall_bridge",
+   "message": "$982M of enterprise value leaves $822M for shareholders"
+  },
+  {
+   "archetype": "table_focus",
+   "message": "The value moves more with WACC than with growth"
+  },
+  {
+   "archetype": "closing",
+   "message": "What to test before the offer"
+  }
+ ]
+}

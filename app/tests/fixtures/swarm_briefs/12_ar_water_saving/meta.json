@@ -1,0 +1,45 @@
+{
+ "kind": "arabic",
+ "density": "balanced",
+ "slides_wanted": 8,
+ "language": "ar",
+ "has_data": true,
+ "wanted_diagrams": {
+  "s5": "gantt mirrored, 2027 on the right",
+  "s6": "risk map"
+ },
+ "storyline": [
+  {
+   "archetype": "cover",
+   "message": "كل لتر محسوب: برنامج ترشيد المياه حتى 2030"
+  },
+  {
+   "archetype": "grid",
+   "message": "نستهلك 285 لترا للفرد يوميا والهدف 240"
+  },
+  {
+   "archetype": "stacked_composition",
+   "message": "المنازل تستهلك 61% من المياه"
+  },
+  {
+   "archetype": "bar_takeaway",
+   "message": "العدادات والشبكة تأخذان 400 من 480 مليون ريال"
+  },
+  {
+   "archetype": "gantt",
+   "message": "أربع مراحل من 2027 إلى 2030"
+  },
+  {
+   "archetype": "risk_matrix",
+   "message": "قبول السكان هو الخطر الأكبر"
+  },
+  {
+   "archetype": "grid",
+   "message": "البرنامج يوفر 69 مليون متر مكعب في السنة"
+  },
+  {
+   "archetype": "closing",
+   "message": "ما نحتاجه من المجلس اليوم"
+  }
+ ]
+}

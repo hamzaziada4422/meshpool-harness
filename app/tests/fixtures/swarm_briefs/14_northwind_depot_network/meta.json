@@ -1,0 +1,45 @@
+{
+ "kind": "client_template",
+ "density": "balanced",
+ "slides_wanted": 8,
+ "template": "northwind",
+ "has_data": true,
+ "wanted_diagrams": {
+  "s5": "weighted scores, winner marked",
+  "s6": "gantt with owners"
+ },
+ "storyline": [
+  {
+   "archetype": "cover",
+   "message": "Six depots, better service"
+  },
+  {
+   "archetype": "executive_summary",
+   "message": "Closing three depots saves $10.5M a year and helps service"
+  },
+  {
+   "archetype": "bar_takeaway",
+   "message": "Three depots are used at less than half of capacity"
+  },
+  {
+   "archetype": "waterfall_bridge",
+   "message": "Site and staff savings outweigh longer routes"
+  },
+  {
+   "archetype": "table_focus",
+   "message": "Six depots score best of the three options"
+  },
+  {
+   "archetype": "gantt",
+   "message": "One closure at a time, after the peak season"
+  },
+  {
+   "archetype": "challenge_matrix",
+   "message": "People, service and customers: what could go wrong"
+  },
+  {
+   "archetype": "closing",
+   "message": "Approve the staff consultation in January"
+  }
+ ]
+}

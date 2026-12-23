@@ -1,0 +1,40 @@
+{
+ "kind": "not_business",
+ "density": "balanced",
+ "slides_wanted": 7,
+ "has_data": true,
+ "wanted_diagrams": {
+  "s5": "timeline of the day to scale",
+  "s6": "gantt with four milestones"
+ },
+ "storyline": [
+  {
+   "archetype": "cover",
+   "message": "Salma and Adam, 12 June 2027"
+  },
+  {
+   "archetype": "grid",
+   "message": "140 people we love, and where they come from"
+  },
+  {
+   "archetype": "table_focus",
+   "message": "The Garden Hall fits everyone and costs $1,680 less"
+  },
+  {
+   "archetype": "bar_takeaway",
+   "message": "Half of the $28,000 goes on the venue and the food"
+  },
+  {
+   "archetype": "grid",
+   "message": "The day runs from 16:00 to 23:45"
+  },
+  {
+   "archetype": "gantt",
+   "message": "Four dates between January and May keep us on track"
+  },
+  {
+   "archetype": "closing",
+   "message": "Who does what, starting this week"
+  }
+ ]
+}

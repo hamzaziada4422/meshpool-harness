@@ -1,0 +1,44 @@
+{
+ "kind": "not_business",
+ "density": "balanced",
+ "slides_wanted": 8,
+ "has_data": true,
+ "wanted_diagrams": {
+  "s3": "four-step process",
+  "s6": "hub and spokes"
+ },
+ "storyline": [
+  {
+   "archetype": "cover",
+   "message": "The first three minutes are yours"
+  },
+  {
+   "archetype": "bar_takeaway",
+   "message": "Cuts and sprains were 24 of last season's 38 injuries"
+  },
+  {
+   "archetype": "grid",
+   "message": "Safe, check, call, care: always in this order"
+  },
+  {
+   "archetype": "grid",
+   "message": "Push hard and fast: 100 to 120 a minute"
+  },
+  {
+   "archetype": "text_matrix",
+   "message": "What to do, and what not to do, for burns, heat and allergy"
+  },
+  {
+   "archetype": "hub_spoke",
+   "message": "Three bags, one phone number, one person in charge"
+  },
+  {
+   "archetype": "table_focus",
+   "message": "The day from 09:00 to 16:00"
+  },
+  {
+   "archetype": "closing",
+   "message": "Before you leave: show your trainer these three things"
+  }
+ ]
+}

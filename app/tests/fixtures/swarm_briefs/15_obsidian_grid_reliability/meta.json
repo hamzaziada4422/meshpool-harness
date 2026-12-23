@@ -1,0 +1,40 @@
+{
+ "kind": "client_template",
+ "density": "balanced",
+ "slides_wanted": 7,
+ "template": "obsidian",
+ "has_data": true,
+ "wanted_diagrams": {
+  "s4": "bridge from 62 to 45"
+ },
+ "storyline": [
+  {
+   "archetype": "cover",
+   "message": "From 62 minutes to 45"
+  },
+  {
+   "archetype": "line_trend",
+   "message": "Customers lost 35.4% fewer minutes than two years ago"
+  },
+  {
+   "archetype": "bar_takeaway",
+   "message": "Trees and equipment cause 39 of the 62 minutes"
+  },
+  {
+   "archetype": "waterfall_bridge",
+   "message": "Three actions take us to 45 minutes"
+  },
+  {
+   "archetype": "grid",
+   "message": "Doing nothing costs $4.2M in 2028; the goal earns $6.0M"
+  },
+  {
+   "archetype": "grid",
+   "message": "$38M over two years, more than a third of it for sensors"
+  },
+  {
+   "archetype": "closing",
+   "message": "Release the money and order the last 180 switches"
+  }
+ ]
+}

@@ -1,0 +1,37 @@
+{
+ "kind": "client_template",
+ "density": "balanced",
+ "slides_wanted": 6,
+ "template": "halden",
+ "has_data": true,
+ "wanted_diagrams": {
+  "s3": "bridge",
+  "s4": "ranked bars, Halden marked"
+ },
+ "storyline": [
+  {
+   "archetype": "cover",
+   "message": "Water prices for 2027"
+  },
+  {
+   "archetype": "grid",
+   "message": "The average bill rises by $26 a year"
+  },
+  {
+   "archetype": "waterfall_bridge",
+   "message": "New pipes and energy explain most of the rise"
+  },
+  {
+   "archetype": "benchmark",
+   "message": "The new bill sits in the middle of our neighbours"
+  },
+  {
+   "archetype": "grid",
+   "message": "84,000 homes pay half"
+  },
+  {
+   "archetype": "closing",
+   "message": "What happens before 1 April"
+  }
+ ]
+}

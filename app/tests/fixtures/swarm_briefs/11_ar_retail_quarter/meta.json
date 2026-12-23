@@ -1,0 +1,41 @@
+{
+ "kind": "arabic",
+ "density": "balanced",
+ "slides_wanted": 7,
+ "language": "ar",
+ "has_data": true,
+ "wanted_diagrams": {
+  "s3": "bars, right to left",
+  "s4": "waterfall, right to left"
+ },
+ "storyline": [
+  {
+   "archetype": "cover",
+   "message": "نتائج الربع الثالث: نمو جيد ودون الخطة بقليل"
+  },
+  {
+   "archetype": "executive_summary",
+   "message": "المبيعات ارتفعت 9.9% وبقيت 2.9% تحت الخطة"
+  },
+  {
+   "archetype": "bar_takeaway",
+   "message": "الرياض وجدة تحققان 73% من المبيعات"
+  },
+  {
+   "archetype": "waterfall_bridge",
+   "message": "زيادة الكميات عوضت ارتفاع الأجور والإيجارات"
+  },
+  {
+   "archetype": "table_focus",
+   "message": "الدمام وحدها دون خطتها بفارق كبير"
+  },
+  {
+   "archetype": "grid",
+   "message": "المتجر الإلكتروني وصل إلى 18% من المبيعات"
+  },
+  {
+   "archetype": "closing",
+   "message": "ثلاثة قرارات قبل نهاية العام"
+  }
+ ]
+}

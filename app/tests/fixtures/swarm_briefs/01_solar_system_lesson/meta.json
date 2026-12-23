@@ -1,0 +1,44 @@
+{
+ "kind": "not_business",
+ "density": "balanced",
+ "slides_wanted": 8,
+ "has_data": true,
+ "wanted_diagrams": {
+  "s2": "ranked bars with the Earth marked",
+  "s6": "distances drawn to scale"
+ },
+ "storyline": [
+  {
+   "archetype": "cover",
+   "message": "Eight planets and a very large amount of empty space"
+  },
+  {
+   "archetype": "bar_takeaway",
+   "message": "Neptune is 30 times as far from the Sun as we are"
+  },
+  {
+   "archetype": "grid",
+   "message": "The four inner planets are rock, the four outer ones are giants"
+  },
+  {
+   "archetype": "bar_takeaway",
+   "message": "Jupiter is about 11 times as wide as the Earth"
+  },
+  {
+   "archetype": "table_focus",
+   "message": "The further out a planet is, the longer its year"
+  },
+  {
+   "archetype": "grid",
+   "message": "On our playground the Earth is a peppercorn 23.5 m from the Sun"
+  },
+  {
+   "archetype": "grid",
+   "message": "The lesson in 45 minutes: question, cards, walk, quiz"
+  },
+  {
+   "archetype": "closing",
+   "message": "Three things to remember and one to try at home"
+  }
+ ]
+}

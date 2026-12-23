@@ -1,0 +1,15 @@
+{
+ "kind": "single_slide",
+ "density": "balanced",
+ "slides_wanted": 1,
+ "has_data": true,
+ "wanted_diagrams": {
+  "s1": "bridge with both totals"
+ },
+ "storyline": [
+  {
+   "archetype": "waterfall_bridge",
+   "message": "Higher prices added more profit than lost volume took away"
+  }
+ ]
+}

@@ -1,0 +1,36 @@
+{
+ "kind": "arabic",
+ "density": "balanced",
+ "slides_wanted": 6,
+ "language": "ar",
+ "has_data": true,
+ "wanted_diagrams": {
+  "s3": "cycle of four steps"
+ },
+ "storyline": [
+  {
+   "archetype": "cover",
+   "message": "نادي الروبوت: ماذا سيتعلم أبناؤكم هذا الفصل"
+  },
+  {
+   "archetype": "grid",
+   "message": "36 طالبا في أربعة فرق، لكل فرق مهمة"
+  },
+  {
+   "archetype": "cycle",
+   "message": "صمم، ابن، جرب، حسن"
+  },
+  {
+   "archetype": "table_focus",
+   "message": "لقاءان في الأسبوع لمدة 12 أسبوعا"
+  },
+  {
+   "archetype": "bar_takeaway",
+   "message": "أكثر من نصف التكلفة للأجهزة التي تبقى في المدرسة"
+  },
+  {
+   "archetype": "closing",
+   "message": "كيف تساعدون من البيت"
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+{
+ "kind": "single_slide",
+ "density": "balanced",
+ "slides_wanted": 1,
+ "has_data": true,
+ "wanted_diagrams": {
+  "s1": "gantt to scale with owners and milestones"
+ },
+ "storyline": [
+  {
+   "archetype": "gantt",
+   "message": "Three groups move on three Fridays in April"
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+{
+ "kind": "single_slide",
+ "density": "balanced",
+ "slides_wanted": 1,
+ "has_data": false,
+ "wanted_diagrams": {
+  "s1": "four measures with target, change and better or worse"
+ },
+ "storyline": [
+  {
+   "archetype": "grid",
+   "message": "Evening waits push three of four measures off target"
+  }
+ ]
+}

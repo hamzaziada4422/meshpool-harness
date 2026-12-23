@@ -1,0 +1,25 @@
+{
+ "dev": [
+  "01_solar_system_lesson",
+  "02_wedding_plan",
+  "03_first_marathon",
+  "04_first_aid_training_day",
+  "05_family_trip_japan",
+  "06_community_garden",
+  "07_dcf_summary",
+  "08_ic_paper",
+  "09_credit_memo",
+  "10_fund_quarter_report",
+  "11_ar_retail_quarter",
+  "12_ar_water_saving",
+  "13_ar_school_robotics",
+  "14_northwind_depot_network",
+  "15_obsidian_grid_reliability",
+  "16_halden_tariff_proposal",
+  "17_one_slide_emergency_kpis",
+  "18_one_slide_profit_bridge",
+  "19_one_slide_office_move",
+  "20_one_slide_vendor_choice"
+ ],
+ "test": []
+}

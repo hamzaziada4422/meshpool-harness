@@ -1,0 +1,43 @@
+{
+ "kind": "not_business",
+ "density": "balanced",
+ "slides_wanted": 8,
+ "has_data": true,
+ "wanted_diagrams": {
+  "s2": "16 columns with the light weeks and race week marked"
+ },
+ "storyline": [
+  {
+   "archetype": "cover",
+   "message": "Your first marathon in 16 weeks"
+  },
+  {
+   "archetype": "column_trend",
+   "message": "The distance builds in steps and drops before the race"
+  },
+  {
+   "archetype": "grid",
+   "message": "Three hard weeks, then one light week"
+  },
+  {
+   "archetype": "table_focus",
+   "message": "A normal week has two rest days and one long run"
+  },
+  {
+   "archetype": "grid",
+   "message": "Run four fifths of it slowly enough to talk"
+  },
+  {
+   "archetype": "grid",
+   "message": "A 4 hour 30 finish needs 6.4 minutes a kilometre and 11 gels"
+  },
+  {
+   "archetype": "challenge_matrix",
+   "message": "Three warning signs mean stop, not push"
+  },
+  {
+   "archetype": "closing",
+   "message": "Decide by 4 January: April or autumn"
+  }
+ ]
+}

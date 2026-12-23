@@ -1,0 +1,40 @@
+{
+ "kind": "not_business",
+ "density": "balanced",
+ "slides_wanted": 7,
+ "has_data": true,
+ "wanted_diagrams": {
+  "s2": "one bar of 100%, not a pie",
+  "s6": "gantt, March to June"
+ },
+ "storyline": [
+  {
+   "archetype": "cover",
+   "message": "A garden on Mill Lane"
+  },
+  {
+   "archetype": "grid",
+   "message": "Seven in ten homes that answered want the garden"
+  },
+  {
+   "archetype": "grid",
+   "message": "48 beds, with room for the school and for wheelchairs"
+  },
+  {
+   "archetype": "table_focus",
+   "message": "The $18,600 is covered without raising the yearly fee"
+  },
+  {
+   "archetype": "challenge_matrix",
+   "message": "The three worries, and what we will do about each"
+  },
+  {
+   "archetype": "gantt",
+   "message": "From closed car park to open garden in four months"
+  },
+  {
+   "archetype": "closing",
+   "message": "Vote yes tonight and pick a job"
+  }
+ ]
+}

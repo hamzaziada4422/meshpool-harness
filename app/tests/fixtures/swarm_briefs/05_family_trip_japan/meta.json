@@ -1,0 +1,35 @@
+{
+ "kind": "not_business",
+ "density": "balanced",
+ "slides_wanted": 6,
+ "has_data": true,
+ "wanted_diagrams": {
+  "s2": "route with nights and train times"
+ },
+ "storyline": [
+  {
+   "archetype": "cover",
+   "message": "Ten days in Japan, 3 to 12 April 2027"
+  },
+  {
+   "archetype": "grid",
+   "message": "Four stops, nine nights, and never more than 130 minutes on a train"
+  },
+  {
+   "archetype": "table_focus",
+   "message": "Day by day: at most two plans, and two free afternoons"
+  },
+  {
+   "archetype": "grid",
+   "message": "One wish each for everyone in the family"
+  },
+  {
+   "archetype": "bar_takeaway",
+   "message": "Flights and hotels are two thirds of the $12,000"
+  },
+  {
+   "archetype": "closing",
+   "message": "Book the flights by 31 January"
+  }
+ ]
+}

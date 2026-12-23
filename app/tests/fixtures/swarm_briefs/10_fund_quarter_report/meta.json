@@ -1,0 +1,39 @@
+{
+ "kind": "finance",
+ "density": "balanced",
+ "slides_wanted": 7,
+ "has_data": true,
+ "wanted_diagrams": {
+  "s5": "status by company group"
+ },
+ "storyline": [
+  {
+   "archetype": "cover",
+   "message": "Fund III, third quarter 2026"
+  },
+  {
+   "archetype": "grid",
+   "message": "The fund is worth 1.49 times the money called"
+  },
+  {
+   "archetype": "waterfall_bridge",
+   "message": "A $17M gain drove the quarter"
+  },
+  {
+   "archetype": "grid",
+   "message": "Healthcare and software are two thirds of the value"
+  },
+  {
+   "archetype": "table_focus",
+   "message": "Six of nine companies are on plan; one is under review"
+  },
+  {
+   "archetype": "grid",
+   "message": "Two exits and $40M of calls are ahead"
+  },
+  {
+   "archetype": "closing",
+   "message": "Dates and contacts for investors"
+  }
+ ]
+}

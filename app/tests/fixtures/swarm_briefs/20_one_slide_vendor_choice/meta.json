@@ -1,0 +1,15 @@
+{
+ "kind": "single_slide",
+ "density": "balanced",
+ "slides_wanted": 1,
+ "has_data": true,
+ "wanted_diagrams": {
+  "s1": "weighted scoring with totals and a marked winner"
+ },
+ "storyline": [
+  {
+   "archetype": "table_focus",
+   "message": "Paylane scores best: good fit and the strongest support"
+  }
+ ]
+}

@@ -1,0 +1,47 @@
+{
+ "kind": "finance",
+ "density": "balanced",
+ "slides_wanted": 9,
+ "has_data": true,
+ "wanted_diagrams": {
+  "s8": "risk map, likelihood and impact"
+ },
+ "storyline": [
+  {
+   "archetype": "cover",
+   "message": "Harrow Dental Laboratories: final investment paper"
+  },
+  {
+   "archetype": "executive_summary",
+   "message": "Approve $180M: the base case clears both return hurdles"
+  },
+  {
+   "archetype": "grid",
+   "message": "What Harrow does and why practices stay"
+  },
+  {
+   "archetype": "benchmark",
+   "message": "9.0x is below the 9.6x median of recent deals"
+  },
+  {
+   "archetype": "table_focus",
+   "message": "Sources and uses: $96M of equity for a $186M cheque"
+  },
+  {
+   "archetype": "waterfall_bridge",
+   "message": "Growth in profit makes most of the return"
+  },
+  {
+   "archetype": "table_focus",
+   "message": "The downside returns the money but misses the hurdle"
+  },
+  {
+   "archetype": "risk_matrix",
+   "message": "The 2028 contract is the risk to price"
+  },
+  {
+   "archetype": "closing",
+   "message": "Three conditions before 29 January"
+  }
+ ]
+}

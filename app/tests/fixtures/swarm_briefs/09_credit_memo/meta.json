@@ -1,0 +1,43 @@
+{
+ "kind": "finance",
+ "density": "balanced",
+ "slides_wanted": 8,
+ "has_data": true,
+ "wanted_diagrams": {
+  "s6": "base and stress against covenant"
+ },
+ "storyline": [
+  {
+   "archetype": "cover",
+   "message": "Arden Cold Storage: $60M term loan"
+  },
+  {
+   "archetype": "executive_summary",
+   "message": "Approve: 3.0x debt, cover above the covenant, full security"
+  },
+  {
+   "archetype": "column_trend",
+   "message": "EBITDA has grown faster than revenue for two years"
+  },
+  {
+   "archetype": "waterfall_bridge",
+   "message": "From EBITDA to cash for debt service"
+  },
+  {
+   "archetype": "bar_takeaway",
+   "message": "Security covers the loan 1.19 times"
+  },
+  {
+   "archetype": "table_focus",
+   "message": "A 20% fall in EBITDA breaks both covenants"
+  },
+  {
+   "archetype": "text_matrix",
+   "message": "Strengths, weaknesses and how the terms deal with them"
+  },
+  {
+   "archetype": "closing",
+   "message": "Conditions before the first payment"
+  }
+ ]
+}
