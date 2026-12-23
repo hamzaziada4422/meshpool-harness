@@ -268,7 +268,8 @@ def put(p, a: int, b: int, new: str) -> None:
     """Write `new` over the characters [a, b), in the look of the first of them. **Bold** in it is made bold."""
     from meshpool_harness import mdblocks as M
     pos = 0
-    marked = [s for s in M.spans(new)] if re.search(r"\*\*[^\s*]", new) else []
+    # only stars ask for bold here: "x**2 and __init__" is written as given
+    marked = M.spans(new) if "**" in new and any(s.bold for s in M.spans(new.replace("_", "\ue000"))) else []
     for r in runs(p):                                      # inside one plain run: the run stays whole
         n = len(run_text(r))
         if not marked and new and pos <= a and b <= pos + n and all(ch.tag in _q("rPr", "t") for ch in r):

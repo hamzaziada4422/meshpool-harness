@@ -10,6 +10,8 @@ import html
 import re
 from dataclasses import dataclass, field, replace
 
+from meshpool_harness import mdlines as L
+
 # ---------- inline text -------------------------------------------------------------------------------------------
 
 
@@ -92,12 +94,40 @@ def _ends_in_path(s: str) -> bool:
     return s.endswith("\\") and any(m.end() == len(s) for m in _PATH.finditer(s))
 
 
+_EXPONENT = re.compile(r"[-\u2212+]?(?:\d|[(\[{]|[^\W\d_](?![^\W\d_]|\*\*))|[-\u2212+][^\W\d_]")
+
+
+def _is_power(s: str, i: int, j: int, bold: bool) -> bool:
+    """The two stars s[i:j] raise to a power: x**2, (1 + r)**n, 2**(n - 1), rate**years. They stand between a value and an
+    exponent, and the next pair does not close a bold text begun here, as in "(note)**important** text"."""
+    word = re.search(r"(?:[^\W_]+|[)\]}])$", s[max(0, i - 40):i])
+    if not word or not (s[j].isalnum() or s[j] in "([{-\u2212+"):
+        return False
+    w = word.group(0)
+    if not (_EXPONENT.match(s, j) or not w.isalpha() or (len(w) == 1 and w.isascii())):
+        return False                                       # "un**believ**able"
+    k = s.find("**", j)
+    while k >= 0:
+        end = k + 2
+        while s[end:end + 1] == "*":
+            end += 1
+        if s[k - 1].isspace():                             # a bold text begins there: this pair closes the one that is open
+            return not bold
+        after = s[end:end + 1]
+        if not (after.isalnum() or (after and after in "([{-\u2212+")):
+            return bold                                    # that pair closes: the text that is open, or one begun here
+        k = s.find("**", end)
+    return not bold
+
+
 def _is_times(s: str, i: int, j: int, bold: bool, italic: bool) -> bool:
     """The stars s[i:j] are a sign in a sum: 5*3, 2**3, (1 + g)*(1 - t), (100 + 20)*1.14. bold, italic: such a mark is
     open before it, so "*f*(x)" stays a slanted f."""
     prev, nxt, one = s[i - 1] if i else "", s[j] if j < len(s) else "", j - i == 1
     if not prev or not nxt:
         return False
+    if j - i == 2 and _is_power(s, i, j, bold):
+        return True
     if prev.isdigit() and nxt.isdigit() or (one and prev.isalnum() and nxt.isalnum()):
         return True
     if j - i > 2 or (bold if not one else italic):
@@ -106,8 +136,8 @@ def _is_times(s: str, i: int, j: int, bold: bool, italic: bool) -> bool:
         if nxt.isdigit() or (one and nxt in "([{$\u20ac\u00a3"):
             return True
         if one and nxt.isalpha():                          # "(CF)*rate*(1 - t)", but "(note) and (a)*slanted* text" is slanted
-            k = s.find("*", j)
-            return k < 0 or bool(re.match(r"\*[\w(\[{]", s[k:]))
+            m = re.search(r"(?<!\s)\*|\*(?!\s)", s[j:])    # "qty * price" is a sign too, and closes nothing
+            return not m or bool(re.match(r"\*[\w(\[{]", s[j + m.start():]))
         return False
     return nxt in "([{" and (prev.isalnum() if one else prev.isdigit())
 
@@ -484,11 +514,18 @@ def _starts(lines: list[str], i: int, inside: bool = True) -> bool:
                 or _point(lines, i))
 
 
+def _tight(raw: list[str], width: int) -> list[int]:
+    """The lines whose first word had no room on the line above: that one may only have been wrapped."""
+    rows = [x.strip() for x in raw]
+    return [k for k in range(1, len(rows)) if len(rows[k - 1]) + 1 + len(rows[k].split(None, 1)[0] if rows[k] else "") > width - 12]
+
+
 def kept_lines(raw: list[str], join: bool = False) -> list[str]:
     """The lines of a paragraph a reader wants apart: an address, "To: / Date:" lines, a signature. Text that was only
     wrapped at a line length is joined again. join: a list item, whose next line often goes on in small letters; one that
     starts anew under a short line ("1. Budget", "The budget was approved.") stays on its own."""
     out: list[str] = []
+    apart: set[int] | None = None
     width = max((len(x.strip()) for x in raw), default=0)
     points = sum(bool(_OTHER.match(x.strip())) for x in raw) > 1
     for k, ln in enumerate(raw):
@@ -502,7 +539,14 @@ def kept_lines(raw: list[str], join: bool = False) -> list[str]:
         first = s.split(None, 1)[0] if s else ""
         room = len(p) + 1 + len(first) <= width - 12       # the next word would have fitted: the line was ended on purpose
         wrapped = (join or len(p) >= 40) and first[:1].islower()
-        if hard or (points and _OTHER.match(s)) or (_LABEL.match(s) and not wrapped) or not (wrapped or (width >= (64 if join else 50) and not room)):
+        new = hard or (points and _OTHER.match(s)) or (_LABEL.match(s) and not wrapped)
+        if not new and not wrapped:
+            new = room or width < (64 if join else 50)
+            if not new:
+                if apart is None:
+                    apart = L.on_purpose(raw, _tight(raw, width), width)
+                new = k in apart
+        if new:
             if not _ends_in_path(out[-1]):
                 out[-1] = out[-1].rstrip("\\").rstrip()
             out.append(s)
@@ -544,6 +588,51 @@ def _list(lines: list[str], i: int) -> tuple[Block, int]:
         m = (NUMBER if ordered else BULLET).match(s)
         return ((int(m.group(1)) if ordered else 0), m.group(2)) if m else None
     typed: list[int] = []
+    above = next((x.strip() for x in reversed(lines[max(0, i - 2):i]) if x.strip()), "")
+    owns = False                                           # an item before this one had a line of its own under it
+
+    def next_item(j: int) -> tuple[int, int] | None:
+        """(line, number) of the next item of this list from line j on, past what may belong to the item above it."""
+        empty = 0
+        for q in range(j, min(len(lines), j + 60)):
+            s = lines[q].lstrip(" ")
+            if not s.strip():
+                empty += 1
+                if empty > 2:
+                    return None
+                continue
+            at_margin = len(lines[q]) - len(s) < base + 2
+            if at_margin and (got := item_of(s)) and not (mark and _roman_in_letters(s, mark) and got[0] != typed[-1] + 1):
+                return q, got[0]
+            if at_margin and (empty or _HEAD.match(s) or _RULE.match(s)):
+                return None
+            empty = 0
+        return None
+
+    def belongs(j: int) -> bool:
+        """Line j, typed at the margin right under an item, is part of it: its wrapped text, or a line on it. Else it
+        stands over the list that follows ("Tenant duties:", "**Day 2**") or after this one."""
+        nonlocal owns
+        s, p = lines[j].strip(), lines[j - 1].strip()
+        if L.small(s) or (L.goes_on(p) and not L.is_title(s)):
+            return True
+        nxt = next_item(j + 1)
+        right_under = nxt is not None and nxt[0] == j + 1
+        again = ordered and nxt is not None and nxt[1] <= typed[-1] and nxt[1] in (1, typed[0]) and (
+            len(typed) > 1 or right_under and bool(above) and not L.ended(s) or L.is_title(s))
+        title = L.is_title(s) and (right_under or not bool(L.bare(s).endswith(":")))
+        if again and (right_under and not (L.ended(s) and not title) or title):
+            return False
+        if title and not (owns and s.endswith(":")) and (above or len(typed) > 1):
+            return False
+        if len(kept_lines([p, s], join=True)) == 1:
+            return True
+        if again or (nxt is None and not owns):
+            return False
+        if right_under and not ordered and above and not owns and not L.ended(s) and (len(typed) > 1 or L.alike(above, s)):
+            return False                                   # "Morning", two points, "Evening", two points
+        owns = True
+        return True
 
     def deeper(j: int) -> bool:
         """Line j, typed at the margin, belongs to a list inside the item that has just been read."""
@@ -567,6 +656,8 @@ def _list(lines: list[str], i: int) -> tuple[Block, int]:
         got = item_of(s)
         if not got or ind >= base + 2 or (not ordered and _RULE.match(s)):
             break
+        if ordered and got[0] == 1 and len(set(typed)) > 1:
+            break                                          # counted from 1 again: the next list
         number, body = got
         typed.append(number)
         inner = ind + (len(s) - len(body))
@@ -612,7 +703,7 @@ def _list(lines: list[str], i: int) -> tuple[Block, int]:
                 part += ["", st]
                 i += 1
                 continue
-            if _starts(lines, i) or not lines[i - 1].strip() or (mark and item_of(st)):
+            if _starts(lines, i) or not lines[i - 1].strip() or (mark and item_of(st)) or not belongs(i):
                 break
             part.append(st)                                # a wrapped line of the item, typed at the margin
             i += 1
