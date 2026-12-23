@@ -137,7 +137,8 @@ def _under(p: Path, base: Path) -> bool:
 def _expand(arg: str, here: Path) -> str | None:
     """A path argument as the shell reads it: ~ and $HOME expanded; None when another variable or a substitution
     makes it unknowable."""
-    a = re.sub(r"^\$\{?HOME\}?(?=/|$)", str(_home()), arg)
+    from meshpool_harness.core.permrules import _msys_path
+    a = re.sub(r"^\$\{?HOME\}?(?=/|$)", lambda m: str(_home()), _msys_path(arg))    # /d/Data in Git Bash is D:\\Data
     if a == "~" or a.startswith("~/"):
         a = str(_home()) + a[1:]
     if re.search(r"[$`]|^~", a):
@@ -354,6 +355,13 @@ def command_reason(cmd: str, root=None, cwd=None, depth: int = 0) -> str:
     cmd = str(cmd or "")
     if not cmd.strip():
         return ""
+    if depth == 0:                                        # what it runs through cmd, PowerShell or rm.exe (wincmd.py)
+        from meshpool_harness.core import wincmd as WC
+        for form in WC.forms(cmd):
+            why = "It deletes from the Windows registry." if WC.REGISTRY.search(form) else \
+                command_reason(form, root, cwd, 1)
+            if why:
+                return why
     r = Path(os.path.realpath(str(root))) if root is not None else None
     here = Path(os.path.realpath(str(cwd))) if cwd is not None else (r or Path.cwd())
     if _DB_ALWAYS.search(cmd) or (_SQL.search(cmd) and _DB_CLIENT.search(cmd)):

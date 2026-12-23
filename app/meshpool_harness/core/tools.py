@@ -3059,8 +3059,10 @@ class Workspace:
                          r"shutdown|reboot|kill|pkill|chmod|chown)\b|\brm\s|git\s+(?:push|reset|clean|checkout)")
 
     def _recheckable(self, cmd: str) -> bool:
-        from .permrules import DESTRUCTIVE
-        if self._UNSAFE.search(cmd) or DESTRUCTIVE.search(cmd):
+        from .permrules import DELETES, destructive
+        from .wincmd import forms
+        if self._UNSAFE.search(cmd) or destructive(cmd) or any(self._UNSAFE.search(c) or DELETES.search(c)
+                                                               for c in forms(cmd)):
             return False
         scratch = str(self.__dict__.get("_scratch_dir") or "")              # the task's private $TMPDIR
         return bool(self._TEST_RUNNER.search(cmd)) or bool(scratch and len(scratch) > 4 and scratch in cmd)

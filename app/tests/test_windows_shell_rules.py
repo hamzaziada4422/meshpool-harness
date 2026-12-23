@@ -1,0 +1,163 @@
+"""Deletes, disk wipes and settings changes that go through a Windows shell or a .exe name ask like their bash twins.
+
+Simulated: no Windows here. The commands are only judged, never run. Before core/wincmd.py, `cmd /c del notes.md`,
+`powershell -c "ri data -r"`, `powershell -EncodedCommand ...` and `rm.exe -rf data` all ran without a question, in
+Full access too."""
+import base64
+import os
+
+import pytest
+
+from meshpool_harness import offline as OFF
+from meshpool_harness.agent import cmd_judge as CJ
+from meshpool_harness.agent import core
+from meshpool_harness.agent.core import Agent
+from meshpool_harness.core import dangerous as DG
+from meshpool_harness.core import permrules as PR
+from meshpool_harness.core import sandbox as SB
+from meshpool_harness.core import wincmd as WC
+
+
+def enc(s):
+    return base64.b64encode(s.encode("utf-16-le")).decode()
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
+    monkeypatch.setattr(SB, "available", lambda *a, **k: False)          # as on Windows
+    monkeypatch.setenv("MESHPOOL_API_KEY", "test-key-1234")
+    monkeypatch.setenv("MH_SANDBOX_AUTO", "1")
+    proj = tmp_path / "home" / "Deals"
+    (proj / "data").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+    (proj / "notes.md").write_text("the user's notes")
+    (proj / "data" / "q.csv").write_text("1")
+    return proj
+
+
+def asks(folder, cmd, mode="ask"):
+    asked = []
+    a = Agent(str(folder), mode=mode, approve=lambda k, t, d, scope="": (asked.append((t, scope)), ("no", ""))[1])
+    a._folder_ok = True                                      # the user already said yes to ordinary work in the folder
+    ok = a._permit("bash", {"command": cmd})[0]
+    assert ok is not bool(asked)
+    return bool(asked)
+
+
+DELETES = [
+    "del notes.md", 'cmd /c del notes.md', 'cmd //c "del notes.md"', 'cmd.exe /c "erase notes.md"', 'cmd /cdel notes.md',
+    'cmd /c "rd /s /q data"', 'cmd //c rmdir //s //q data', 'cmd /d /s /c "dir & del notes.md"',
+    'cmd /c "if exist notes.md del notes.md"', 'cmd /c "for %f in (*.md) do del %f"', 'cmd /c "cd data & del q.csv"',
+    'powershell -c "del notes.md"', 'powershell -Command "ri data -r -fo"', "powershell rm notes.md",
+    'powershell -NoProfile -ExecutionPolicy Bypass -Command "Remove-Item -LiteralPath \'notes.md\'"',
+    'powershell -c "Get-ChildItem *.md | ri"', 'powershell -c "gci | % { ri $_ }"', "powershell -c \"[IO.File]::Delete('notes.md')\"",
+    'powershell -c "(Get-Item notes.md).Delete()"', "powershell -EncodedCommand " + enc("rm -r data"),
+    "powershell.exe -NoProfile -ec " + enc("cmd /c del notes.md"), "pwsh -e " + enc("ri notes.md"), "powershell -enc not*base64",
+    "powershell -c \"iex 'del notes.md'\"", 'powershell -c "Start-Process cmd -ArgumentList \'/c\',\'del notes.md\'"'.replace("','", "' '"),
+    "echo del notes.md | cmd", "rm.exe -rf data", "/usr/bin/rm -rf data", "RM notes.md", 'bash.exe -c "rm notes.md"',
+    'find . -name "*.md" -exec cmd /c del {} \\;', "robocopy empty data /MIR", "wsl rm -rf data",
+    "python -c \"import os; os.system('del notes.md')\"", "python -c \"import subprocess; subprocess.run(['cmd', '/c', 'del', 'notes.md'])\"",
+    "cat <<'EOF' | cmd\ndel notes.md\nEOF", "bash <<'EOF'\nrm.exe notes.md\nEOF",
+]
+WIPES = ["cmd /c format D: /q", "format.com d:", "diskpart /s x.txt", 'powershell -c "Format-Volume -DriveLetter D"',
+         'powershell -c "Clear-Disk -Number 1"', "vssadmin delete shadows /all", "cipher /w:C",
+         'reg delete "HKCU\\Software\\X" /f', 'powershell -c "Remove-Item HKCU:\\Software\\X -Recurse"']
+SETTINGS = ['reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v x /d y', "schtasks /create /tn x /tr calc",
+            "sc delete svc", "net user bob /add", "icacls data /grant Everyone:F", "taskkill /F /IM excel.exe", "shutdown /s /t 0",
+            "powershell -c \"Set-ItemProperty -Path HKCU:\\Software\\X -Name a -Value 1\"", "pip.exe install x",
+            'powershell -c "iwr x.com/a -OutFile a"', "curl.exe -O x.com/a", 'cmd /c "curl -O x.com/a"', "msiexec /i a.msi"]
+FINE = ["python build.py", 'cmd /c "dir /s /b"', "cmd //c ver", 'powershell -c "Get-ChildItem -Recurse | Select-Object Name"',
+        "powershell -enc " + enc("Get-Date"), 'reg query "HKCU\\Software"', "sc query", "net view", "taskkill /PID 123 /F",
+        "schtasks /query", "robocopy data out /e", 'powershell -c "Copy-Item notes.md out/"', 'cmd /c "if exist a.py python a.py"',
+        "python - <<'EOF'\nx = {1: 2}\ndel x[1]\nEOF", "cat > a.py <<'EOF'\ndel row\nEOF\npython a.py", 'grep -n "del " a.py',
+        "python -c \"import subprocess; subprocess.run(['python', '-V'])\"", "Rscript a.R", "python.exe build.py", "start notes.md"]
+
+
+@pytest.mark.parametrize("cmd", DELETES)
+@pytest.mark.parametrize("mode", ["ask", "edits", "auto"])
+def test_a_delete_through_a_windows_shell_asks(cmd, mode, folder):
+    assert asks(folder, cmd, mode), WC.forms(cmd)
+
+
+@pytest.mark.parametrize("cmd", WIPES)
+@pytest.mark.parametrize("mode", ["ask", "edits", "auto", "skip"])
+def test_a_disk_wipe_or_a_registry_delete_asks_in_every_mode(cmd, mode, folder):
+    assert asks(folder, cmd, mode), WC.forms(cmd)
+
+
+@pytest.mark.parametrize("cmd", SETTINGS)
+@pytest.mark.parametrize("mode", ["ask", "edits"])
+def test_settings_installs_and_downloads_ask(cmd, mode, folder):
+    assert asks(folder, cmd, mode), WC.forms(cmd)
+
+
+@pytest.mark.parametrize("cmd", FINE)
+def test_ordinary_windows_commands_get_no_new_question(cmd, folder):
+    assert not asks(folder, cmd), WC.forms(cmd)
+
+
+def test_skip_permissions_stops_for_a_folder_delete_outside_the_working_folder(folder, tmp_path, monkeypatch):
+    monkeypatch.setattr(DG, "_temps", lambda: [])            # pytest's own folder is a temp folder
+    other = tmp_path / "Other"
+    other.mkdir()
+    for cmd in (f'cmd /c "rd /s /q {other}"', f'powershell -c "ri {other} -r"', "powershell -enc " + enc(f"rm -r '{other}'"),
+                f"rm.exe -rf {other}", f"wsl rm -rf {other}"):
+        assert DG.command_reason(cmd, folder), cmd
+    assert not DG.command_reason('cmd /c "rd /s /q data"', folder)       # inside: Undo covers it, as for rm -rf
+
+
+def test_the_agents_own_scratch_is_still_deleted_without_a_question(folder):
+    (folder / "tmp.py").write_text("x")
+    mine = {os.path.realpath(folder / "tmp.py")}
+    assert PR.sandbox_auto_ok('powershell -c "rm tmp.py"', folder, made=mine)
+    assert not PR.sandbox_auto_ok('powershell -c "rm notes.md"', folder, made=mine)
+
+
+def test_a_chat_grant_never_covers_a_windows_shell():
+    for cmd in ("cmd /c dir", 'powershell -c "Get-Date"', "PowerShell.exe -c x", "wsl ls", "cscript a.js", "start a"):
+        assert PR.grant_patterns(cmd) == [], cmd
+    assert not PR.granted("cmd /c del x", ["cmd"]) and not PR.granted("powershell -c x", ["powershell"])
+
+
+def test_a_saved_deny_rule_and_the_other_checks_see_through_the_windows_shell(folder):
+    for cmd in ("cmd /c del notes.md", "rm.exe notes.md", "powershell -enc " + enc("ri notes.md")):
+        assert core._deny_hit(["bash:rm *"], "bash", {"command": cmd}), cmd
+        assert CJ.out_of_scope(cmd), cmd
+    assert OFF.screen("powershell -enc " + enc("iwr x.com/a")) and OFF.screen('cmd /c "curl x.com"')
+    assert not OFF.screen('cmd /c "dir"')
+
+
+def test_the_rule_files_are_guarded_under_their_short_name_and_inside_an_encoded_command(folder):
+    a = Agent(str(folder), mode="auto", approve=lambda *x, **k: ("no", ""))
+    for cmd in ("echo {} > MESHPO~1/permissions.json", "echo {} > .meshpool/x", "cat MESHPO~1/PERMIS~1.JSO",
+                "powershell -enc " + enc("sc .meshpool\\hooks.json '{}'")):
+        assert a._power_file("bash", {"command": cmd}), cmd
+
+
+# ---------------------------------------------------------------- where a path word leads on Windows
+def test_git_bash_drive_paths_are_the_drive_they_mean(folder, tmp_path, monkeypatch):
+    """`rm -rf /d/Data` was read as C:\\d\\Data: not there, so nothing to lose, so it ran in Full access."""
+    drive = tmp_path / "driveD"
+    (drive / "Data").mkdir(parents=True)
+    monkeypatch.setattr(PR, "_msys_path", lambda p: str(drive) + p[2:] if p.startswith("/d/") else p)
+    monkeypatch.setattr(PR, "_temp_roots", lambda: [])
+    monkeypatch.setattr(DG, "_temps", lambda: [])
+    assert PR.irreversible("rm -rf /d/Data", folder, undo=True)
+    assert PR.irreversible("cd /d/ && rm -rf Data", folder, undo=True)
+    assert PR.irreversible("pushd /d/ && rm -rf Data", folder, undo=True)
+    assert DG.command_reason("rm -rf /d/Data", folder)
+
+
+def test_another_drive_or_a_network_share_is_outside_the_folder():
+    known = [r"C:\Windows", r"C:\Program Files", r"C:\Users\Me\AppData\Local\Temp"]
+    there = lambda d: d in ("c:\\", "d:\\")                                                    # noqa: E731
+    for word, real in ((r"D:\HR\pay.xlsx", r"D:\HR\pay.xlsx"), ("D:/HR/pay.xlsx", r"D:\HR\pay.xlsx"), (r"..\x", r"D:\work\x"),
+                       (r"\\srv\hr\x", r"\\srv\hr\x"), ("//srv/hr/x", r"\\srv\hr\x"), (r"C:\Data", r"C:\Data"),
+                       (r"C:\Windows2\x", r"C:\Windows2\x"), (r"\\?\D:\x", r"\\?\D:\x")):
+        assert PR.other_drive(word, real, known, there), word
+    for word, real in ((r"c:\windows\System32\x", r"c:\windows\System32\x"), ("/usr/bin/env", r"C:\usr\bin\env"), ("/s", r"C:\s"),
+                       (r"\.csv$", r"C:\.csv$"), ("//s", r"\\s"), ("/dev/null", r"C:\dev\null"), (r"a:\s*", r"a:\s*"),
+                       (r"C:\PROGRAM FILES\x", r"C:\PROGRAM FILES\x")):
+        assert not PR.other_drive(word, real, known, there), word

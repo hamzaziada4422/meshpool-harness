@@ -38,6 +38,7 @@ from meshpool_harness import config as C
 from meshpool_harness.core import gateway as GW
 from meshpool_harness.core import http as _mhttp
 from meshpool_harness.core import permrules as PR
+from meshpool_harness.core import wincmd as WC
 from meshpool_harness.core import tools as T
 from meshpool_harness.core import usage
 from meshpool_harness.core.client import (_plain_notes, _replace_notes, _reply_chars, _trailing_notes,
@@ -2849,7 +2850,7 @@ def _command_parts(cmd: str, _depth: int = 0) -> list[str]:
                 if s and s not in out:
                     out.append(s)
     if _depth < 4:
-        for inner in _inner_scripts(text):
+        for inner in _inner_scripts(text) + (list(WC.forms(text)) if _depth == 0 else []):
             for s in _command_parts(inner, _depth + 1):
                 if s not in out:
                     out.append(s)
@@ -3632,6 +3633,7 @@ def _destructive(args: dict, root=None, made=None) -> bool:
     if isinstance(cmd, (list, tuple)):
         cmd = T.shell_script(cmd)
     parts = [str(cmd)] + [str(c) for c in args.get("commands") or []]
+    parts = [f for c in parts for f in (c, *WC.forms(c))]   # del, rd /s, Remove-Item, rm.exe ... as the rm they are
     hit = [c for c in parts if c and _DESTRUCTIVE.search(c)]
     if not hit:
         return False
@@ -10464,6 +10466,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                              else args.get("command")) + list(args.get("commands") or [])
                             + [args.get("cmd") or ""])
             low = text.casefold().replace("\\", "/")
+            low += "".join("\n" + f.casefold() for f in WC.forms(text))       # inside an encoded or quoted command
+            low = re.sub(r"(?:^|(?<=[/\s'\"]))(?:meshpo|hooks|permis|mcp\w*|truste)~\d", ".meshpool", low)   # MESHPO~1
             # 0.0.33: the chat's own read cache (.meshpool/reads/<file>.md, written by read_document) holds no
             # rules; a `sed` reading it asked "Change .meshpool? It decides what runs without asking." with no
             # change to show, and the chat waited 9 minutes on it. Only that folder is left out, and not when the

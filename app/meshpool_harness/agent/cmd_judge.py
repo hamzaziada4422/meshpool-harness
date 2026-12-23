@@ -50,6 +50,8 @@ _NEVER = re.compile(
     r"gem|cargo|go|composer|"
     r"eval|exec|source|xargs|nohup|disown|setsid|osascript|open|start|"
     r"security|keychain|defaults|reg|regedit|setx|export|"
+    r"wsl|wscript|cscript|mshta|rundll32|regsvr32|msiexec|certutil|bitsadmin|robocopy|netsh|net|sc|wmic|cipher|"
+    r"vssadmin|diskpart|iex|"
     r"docker|podman|kubectl|terraform|aws|gcloud|az|gh"
     r")(?![\w.-])", re.I)
 _GIT_REMOTE = re.compile(r"\bgit\b[^;&|\n]*\b(push|pull|fetch|clone|remote|submodule|config|reset|clean|checkout|"
@@ -76,7 +78,15 @@ def enabled() -> bool:
 
 def out_of_scope(cmd: str) -> str:
     """Why `cmd` is never judged ("" when it may be). The user is asked for any of these."""
-    c = str(cmd or "")
+    from meshpool_harness.core.wincmd import forms
+    for c in (str(cmd or ""), *forms(cmd)):                 # as written, and as what it runs through a Windows shell
+        why = _out_of_scope(c)
+        if why:
+            return why
+    return ""
+
+
+def _out_of_scope(c: str) -> str:
     if not c.strip():
         return "empty"
     if len(c) > MAX_CHARS:
