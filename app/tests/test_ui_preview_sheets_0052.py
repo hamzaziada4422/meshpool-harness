@@ -87,10 +87,11 @@ def test_words_in_a_reply_table_get_room_and_figures_stay_narrow(page):  # noqa:
 def test_a_cards_two_parts_are_one_width_and_the_thumbnail_is_whole(page, app):  # noqa: F811
     _code_chat(page, app["work"])
     page.set_viewport_size({"width": 1000, "height": 700})
-    page.evaluate("""() => { const foot = document.createElement('div'); $('#col').appendChild(foot); S.cur.tpaths = ['Costs.xlsx']; pvTurnCards(S.cur, foot, 0); }""")
-    page.wait_for_selector(".pvwrap .pvnative")
-    got = page.evaluate("""['.pvwrap', '.pvcard', '.pvnative'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().width))""")
-    assert len(set(got)) == 1, got
+    # drawn and measured in one step: a late refresh of the chat may clear what a test put in it
+    got = page.evaluate("""() => { const w = document.createElement('div'), foot = document.createElement('div'); w.style.width = '584px'; w.append(foot); $('#col').append(w);   // the chat's width with the preview open: one card a row
+        S.cur.tpaths = ['Costs.xlsx']; pvTurnCards(S.cur, foot, 0);
+        return ['.pvwrap', '.pvcard', '.pvnative'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().width)); }""")
+    assert got == [584] * 3, got
     # the slide's own picture (16:9) in the card's and in the Artifacts page's box: all of it inside, nothing cut
     fit = page.evaluate("""async () => { const h = document.createElement('div'), src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"/>'); h.style.width = '290px';
         h.innerHTML = `<span class="pvth page wide"><img></span><div class="gcard art"><div class="gth page wide"><img></div></div>`; document.body.append(h);
