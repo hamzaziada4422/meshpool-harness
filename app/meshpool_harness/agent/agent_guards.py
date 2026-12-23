@@ -37,6 +37,15 @@ _DELIVERABLE_ANSWER = ("which files are made and where, what they show, what is 
                        "open points), and what the user should check or decide.")
 
 
+_WHY_NOT = (("out of time", "time"), ("token budget", "budget"), ("could not be read", "unreadable"),
+            ("review model failed", "model"))
+
+
+def why_not(error: str) -> str:
+    """The kind of reason a check did not run, for the app's own words in the reader's language ("": say the error)."""
+    return next((k for part, k in _WHY_NOT if part in str(error or "")), "")
+
+
 class GuardsMixin:
     """Mixed into agent.core.Agent: the methods read and write the agent's own state."""
 
@@ -230,7 +239,7 @@ class GuardsMixin:
 
     def _grade_info(self, g: dict, final: str) -> dict:
         from meshpool_harness.agent import grader as GR
-        msgs = self.messages
+        msgs = self.messages[:g.get("msg1")]           # msg1: an earlier answer is checked, not what came after it
         calls, research = GR.count_calls(msgs, g.get("msg0", 0))
         reqs = GR.requests(msgs, g.get("msg0", 0))
         route = getattr(self, "route", None)
@@ -299,27 +308,32 @@ class GuardsMixin:
             from meshpool_harness.agent import grader as GR
             if not force and getattr(self, "goal_active", False):
                 return False, final        # goal mode: the goal's own checks score the work (agent/goal.py)
-            if (getattr(self, "_is_grader", False) or getattr(self, "_delegate_depth", 0) or self.plan or self._lean()
-                    or self._bare_codex() or not final.strip() or final.strip() == "(no reply)" or (not force and not GR.enabled())):
+            if not force and (getattr(self, "_is_grader", False) or getattr(self, "_delegate_depth", 0) or self.plan
+                              or self._lean() or self._bare_codex() or not GR.enabled()
+                              or not final.strip() or final.strip() == "(no reply)"):
                 return False, final
             info = self._grade_info(g, final)
             why = "you asked for it" if force else GR.large(info)
             if not why:
                 return False, final
-            if os.environ.get("MH_GRADER_LOCAL", "1") != "0" and self._local_check_passed():
+            if not force and os.environ.get("MH_GRADER_LOCAL", "1") != "0" and self._local_check_passed():
                 return False, final        # check_deck / check_workbook / check_document passed on the last build
-            if why.startswith("files made") and os.environ.get("MH_GRADER_SMALL", "0") != "1" and (
+            if not force and why.startswith("files made") and os.environ.get("MH_GRADER_SMALL", "0") != "1" and (
                     self._small_code_verified() or self._small_job(info)):
                 return False, final        # a small job, or a code change whose own checks passed: no second model loop
             rounds = g.get("grade_rounds", 0)
-            self.emit({"type": "status", "text": "Independent check: a separate reviewer is checking the result"
-                       + (f" (round {rounds + 1})" if rounds else "") + "..."})
+            if not force:                     # asked for: the line under the answer says it (Session.grade)
+                self.emit({"type": "status", "text": "Independent check: a separate reviewer is checking the result"
+                           + (f" (round {rounds + 1})" if rounds else "") + "..."})
             res = GR.run(self, info, self._grade_commands(g))
             self._grade_usage(res, turn)
             rework = (not force and "error" not in res and GR.needs_rework(res) and rounds < GR.limits()["rounds"])
             text = GR.report(res, rounds)
             ev = GR.event(res, text=text, rounds=rounds, why=why, secs=res.get("secs", 0), usage=res.get("usage") or {},
                           forced=force, rework=rework, model=res.get("model", ""))
+            if res.get("error"):
+                why = why_not(res["error"])            # nothing came back at all: the service, not what it wrote
+                ev["why_not"] = "model" if why == "unreadable" and not (res.get("usage") or {}).get("out") else why
             self.last_review = dict(ev, turn=getattr(self, "_turn_no", 0))
             self.emit(ev)
             if rework:
@@ -339,26 +353,39 @@ class GuardsMixin:
                 from meshpool_harness.agent import grader as GR
                 res = {"error": f"it hit a problem: {str(e)[:80]}"}
                 text = GR.report(res)
-                self.emit(GR.event(res, text=text, rounds=g.get("grade_rounds", 0), why="", secs=0, usage={}, forced=force))
+                ev = GR.event(res, text=text, rounds=g.get("grade_rounds", 0), why="", secs=0, usage={}, forced=force)
+                if force:
+                    self.last_review = dict(ev, turn=getattr(self, "_turn_no", 0))
+                self.emit(ev)
+                if force:
+                    return False, final
                 return False, final + "\n\n" + text
             except Exception:  # noqa: BLE001
                 return False, final
 
-    def grade_now(self) -> dict:
-        """Check the last piece of work on demand (/grade, "Check this"): the same independent review, no rework round.
-        Returns the review event."""
+    def grade_now(self, at: int | None = None) -> dict:
+        """Check a piece of work on demand (/grade, "Check this"): the same independent review, no rework round. at: the
+        place of an earlier user message in the history, to check its answer; None is the last piece of work.
+        Returns the review event: every way out of a check asked for sends one."""
         self._stop = False
         turn = {"in": 0, "cached": 0, "out": 0, "calls": 0}
-        g = getattr(self, "_last_g", None)
-        final = getattr(self, "_last_final", "") or next(
-            (m.get("content") for m in reversed(self.messages) if m.get("role") == "assistant"
-             and isinstance(m.get("content"), str) and m["content"].strip()), "")
+
+        def own(m):                                  # the user's own message, not a note of meshpool's
+            return m.get("role") == "user" and not str(m.get("content") or "").startswith(("[meshpool]", "[Added by"))
+        g = getattr(self, "_last_g", None) if at is None else None
+        final = getattr(self, "_last_final", "") if g is not None else ""
         if g is None:
-            i = max((i for i, m in enumerate(self.messages) if m.get("role") == "user"), default=0)
-            g = {"msg0": i, "t0": self.created, "cmd0": 0, "after_plan": False, "grade_rounds": 0}
+            i = at if at is not None else max((i for i, m in enumerate(self.messages) if own(m)), default=0)
+            end = next((k for k in range(i + 1, len(self.messages)) if own(self.messages[k])), None)
+            g = {"msg0": i, "msg1": end, "t0": self.created, "cmd0": 0 if end is None else len(self.ws.commands),
+                 "after_plan": False, "grade_rounds": 0}
+        final = final or next((m["content"] for m in reversed(self.messages[g.get("msg0", 0):g.get("msg1")])
+                               if m.get("role") == "assistant" and isinstance(m.get("content"), str)
+                               and m["content"].strip() and m["content"].strip() != "(no reply)"), "")
         if not final.strip():
-            ev = {"type": "review", "verdict": "error", "error": "there is nothing to check yet", "text":
-                  "Independent check: there is nothing to check yet.", "items": [], "met": 0, "total": 0}
+            ev = {"type": "review", "verdict": "error", "error": "there is nothing to check yet", "why_not": "nothing",
+                  "forced": True, "text": "Independent check: there is nothing to check yet.", "items": [], "met": 0,
+                  "total": 0}
             self.emit(ev)
             return ev
         self.last_review = None

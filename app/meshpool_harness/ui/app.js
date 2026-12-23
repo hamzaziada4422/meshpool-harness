@@ -1936,12 +1936,12 @@ function frame() {
 const EASE = new Set();
 // With reduced motion asked for, the reply simply grows: no eased height, and no frames spent easing it (UX audit 0.0.18).
 const lessMotion = () => document.documentElement.dataset.motion === "reduce" || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-function easeStart(node) { wakeFrame(); if (!node || EASE.has(node) || lessMotion()) return; node.classList.add("rv"); if (!node.style.height) node.style.height = Math.round(node.firstElementChild?.offsetHeight || 0) + "px"; EASE.add(node); }
+function easeStart(node) { wakeFrame(); if (!node || EASE.has(node) || lessMotion()) return; node.classList.add("rv"); if (!node.style.height) node.style.height = Math.round($(":scope > .mdh", node)?.offsetHeight || 0) + "px"; EASE.add(node); }
 function easeEnd(node) { if (node) node.dataset.done = "1"; }
 function easeAll() {
   for (const n of EASE) {
     if (!n.isConnected) { EASE.delete(n); n.style.height = ""; n.classList.remove("rv"); continue; }
-    const inner = n.firstElementChild, target = inner ? inner.offsetHeight : 0, h = parseFloat(n.style.height) || 0, done = n.dataset.done === "1";
+    const inner = $(":scope > .mdh", n), target = inner ? inner.offsetHeight : 0, h = parseFloat(n.style.height) || 0, done = n.dataset.done === "1";
     if (target > h + 0.5) n.style.height = Math.min(target, h + Math.max(1, (target - h) * (target - h > 70 ? 0.25 : 0.11))).toFixed(1) + "px";
     else if (done) { n.style.height = ""; n.classList.remove("rv"); EASE.delete(n); }
   }
@@ -2213,7 +2213,7 @@ function mdBlocks(text) {
   if (cur.length) out.push(cur.join("\n"));
   return out;
 }
-function mdRoot(node) { let r = node.firstElementChild; if (!r || !r.classList.contains("mdh")) { r = document.createElement("div"); r.className = "mdh"; node.textContent = ""; node.appendChild(r); node._blocks = []; } return r; }
+function mdRoot(node) { let r = node.querySelector(":scope > .mdh"); if (!r) { const w = node.querySelector(":scope > .who"); r = document.createElement("div"); r.className = "mdh"; node.textContent = ""; if (w) node.appendChild(w); node.appendChild(r); node._blocks = []; } return r; }
 // The code of a fence that is still open (the reply is streaming it), when its language line is complete.
 function openFence(src) { const parts = src.split("```"); if (parts.length % 2) return null; const p = parts[parts.length - 1]; return /^[\w+.#-]*\n/.test(p) ? p : null; }
 const CODE_RECOLOUR_MS = 300;
@@ -2512,7 +2512,8 @@ function safe(fn) { try { return fn(); } catch (e) { try { console.warn("meshpoo
 // does not; when the two are nearly the same words (same figures, same files), the first goes (qa1-006).
 function dropRepeatedFold(cur, finalText) {
   const d = cur.foldEl; cur.foldEl = null;
-  if (!d || !d.isConnected) return;
+  if (!inCol(d)) return;
+  if (cur.foldGone) { dropReply(d); return; }
   const words = t => new Set(String(t || "").toLowerCase().replace(/[^\p{L}\p{N}.%$]+/gu, " ").split(" ").filter(w => w.length > 1));
   const a = words(cur.foldText), b = words(finalText);
   if (!a.size || !b.size) return;
@@ -2522,15 +2523,20 @@ function dropRepeatedFold(cur, finalText) {
 /* A reply that is being checked stays on the screen until the next one begins (0.0.52). It went the moment a check was
    announced, and when no other reply came the turn ended without its answer. */
 function foldDraft(cur) {
-  const w = cur.draft; cur.draft = null; if (!w || !w.el.isConnected) return;
+  const w = cur.draft; cur.draft = null; if (!w || !inCol(w.el)) return;
+  cur.foldAi = w.el; cur.foldText = w.text; cur.foldGone = !!w.gone;
+  if (w.gone) { hideReply(w.el, true); cur.foldEl = w.el; return; }      // sent back for another try: out of the way, not one more answer
   const d = document.createElement("details"); d.className = "notedet fold";
   d.innerHTML = `<summary>Draft before meshpool checked it</summary>`; w.el.replaceWith(d); d.appendChild(w.el);
-  cur.foldEl = d; cur.foldText = w.text; cur.foldAi = w.el;
+  cur.foldEl = d;
 }
+// The warning above an answer ("None of the steps worked") belongs to it: both go, both come back.
+function hideReply(el, on) { const w = el.previousElementSibling; el.hidden = on; if (w?.classList.contains("stepwarn")) w.hidden = on; }
+function dropReply(el) { const w = el.previousElementSibling; if (w?.classList.contains("stepwarn")) w.remove(); el.remove(); }
 function keepDraft(cur) {                        // the turn is over, or its reply is being corrected: the draft is the answer
-  const w = cur.draft || (cur.foldEl?.isConnected && cur.foldAi ? {el: cur.foldAi, text: cur.foldText} : null);
-  if (cur.foldEl?.isConnected && cur.foldAi && !cur.draft) cur.foldEl.replaceWith(cur.foldAi);
-  cur.draft = cur.foldEl = cur.foldAi = null; if (!w || !w.el.isConnected) return;
+  const w = cur.draft || (inCol(cur.foldEl) && cur.foldAi ? {el: cur.foldAi, text: cur.foldText} : null);
+  if (inCol(cur.foldEl) && cur.foldAi && !cur.draft) { if (cur.foldGone) hideReply(cur.foldEl, false); else cur.foldEl.replaceWith(cur.foldAi); }
+  cur.draft = cur.foldEl = cur.foldAi = null; if (!w || !inCol(w.el)) return;
   cur.lastAi = w.el; cur.lastText = w.text;
   for (let i = cur.log.length - 1; i >= 0; i--) {
     const e = cur.log[i]; if (e.type === "user" && !e.steer) break;
@@ -2556,8 +2562,30 @@ function evUnsteer(col) {                                    // a message added 
   const b = [...col.querySelectorAll(".msg-user.steer:not(.taken)")].pop();
   if (b) { b.classList.add("taken"); const t = b.querySelector(".tag"); if (t) t.textContent = "Taken back"; b.querySelector("[data-takeback]")?.remove(); }
 }
+// A screen reader jumps from message to message by these headings. The words come from the stylesheet (attr), so they
+// are never part of what is copied, searched or read back from the page.
+function whoSaid(cls) {
+  const h = document.createElement("div"); h.className = "sr who"; h.setAttribute("role", "heading"); h.setAttribute("aria-level", "2");
+  h.dataset.who = T(cls.startsWith("msg-user") ? "chat.you_said" : "chat.meshpool_said"); return h;
+}
+// The answer that was being written ends here. What is on the screen stays, and nothing that comes later is written
+// into it: after a Stop the next answer landed in the stopped one, and its own question stood there with none.
+function settleLive(cur) {
+  const el = cur.live, held = cur.held || "", now = cur.liveText || "";
+  cur.live = null; cur.liveText = ""; cur.held = null; cur.liveDirty = false;
+  if (!el) return;
+  const txt = stripGoal(now.length >= held.length ? now : held);
+  if (!txt.trim()) { el.remove(); return; }
+  el.classList.remove("held"); mdRender(el, txt); easeEnd(el); cur.lastAi = el; cur.lastText = txt;
+}
+// Continue, Put it back and Try again belong to the turn that stopped: pressed once, or once another message is sent, they go.
+const dropStopLinks = col => col.querySelectorAll(".note [data-cont], .note [data-resend], .note [data-again], .note [data-conthint]").forEach(x => x.remove());
 function evUser(ev, cur, add) {
   const col = colEl();
+  if (!ev.steer) {
+    settleLive(cur); keepDraft(cur); dropStopLinks(col); cur.askT = ev.t || 0;
+    for (const x of col.querySelectorAll(".after010 .chips010")) x.remove();      // next steps are for the last answer only
+  }
   if (!ev.steer) { cur.turnPlan = !!ev.plan; for (const x of col.querySelectorAll(".buildplan")) x.remove(); }   // the card belongs to a turn sent in plan mode
   if (String(ev.text).trim() === RESUME_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Picking up where it left off</span>`, "goalturn"); return; }
   if (String(ev.text).trim() === GOAL_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Continuing toward the goal</span>`, "goalturn"); return; }
@@ -2583,6 +2611,7 @@ function evAssistant(ev, cur, add) {
   if (cur.live) { cur.live.classList.remove("held"); if (txt) { mdRender(cur.live, txt); easeEnd(cur.live); cur.lastAi = cur.live; } else if (cur.held) { cur.lastAi = cur.live; } else cur.live.remove(); cur.live = null; cur.liveDirty = false; cur.held = null; }
   else if (txt) { closeGroup(); cur.lastAi = add("", "msg-ai"); mdRender(cur.lastAi, txt); } }
   cur.lastText = stripGoal(ev.text || "") || cur.lastText;
+  if (stripGoal(ev.text || "")) cur.lastTools = !!ev.has_tools;
   if (cur.foldEl && !ev.append && !ev.has_tools && stripGoal(ev.text || "")) { dropRepeatedFold(cur, stripGoal(ev.text)); }
 }
 function evReviewRound(ev, cur) {                               // the reply above was written before the check: fold it away
@@ -2592,13 +2621,47 @@ function evReviewRound(ev, cur) {                               // the reply abo
   if (el && inCol(el) && !el.closest("details")) { foldDraft(cur); cur.draft = {el, text: cur.lastText || el.textContent || ""}; }
   cur.lastAi = null; cur.lastText = "";
 }
+// The answer above was sent back for another try: the next one takes its place. Until that one begins it stays on the
+// screen, and when no other comes it is the answer (keepDraft).
+function evReplySuperseded(ev, cur) {
+  settleLive(cur);
+  if (cur.draft) { cur.draft.gone = true; return; }
+  const el = cur.lastAi; if (!inCol(el) || cur.lastTools || el.closest("details")) return;
+  foldDraft(cur); cur.draft = {el, text: cur.lastText || "", gone: true}; cur.lastAi = null; cur.lastText = "";
+  const e = lastAnswer(cur); if (e) e.folded = true;                         // Copy and Export read the one that stays
+}
+// The answer as it reads now (a line added, a promise taken out): the same bubble with the corrected words.
+function evReplyTrim(ev, cur) {
+  settleLive(cur);
+  const el = cur.draft ? cur.draft.el : cur.lastAi, txt = stripGoal(ev.text || ""); if (!txt || !inCol(el)) return;
+  mdRender(el, txt); if (cur.draft) cur.draft.text = txt; else cur.lastText = txt;
+  const e = lastAnswer(cur); if (e) e.text = txt;
+}
+function lastAnswer(cur) {                          // this turn's last answer in the log
+  for (let i = cur.log.length - 1; i >= 0; i--) {
+    const e = cur.log[i]; if (e.type === "user" && !e.steer) return null;
+    if (e.type === "assistant" && !e.has_tools && (e.text || "").trim()) return e;
+  }
+  return null;
+}
 function evInterrupted(ev, cur, add) {
-  clearBusy(); endLook(cur, "it was stopped");
+  settleLive(cur); clearBusy(); clearRetry(); endLook(cur, "it was stopped");
   cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
   settleSteps("stopped"); closeGroup(); keepDraft(cur);
-  const n = add(esc(errWords(ev.text)) + (ev.restarted ? ` <button class="linkbtn" data-cont="1">${T("chat.continue")}</button>` : "") + (ev.resend ? ` <button class="linkbtn" data-resend="1">${T("chat.put_back")}</button>` : ""), "note warn");
-  $("[data-cont]", n)?.addEventListener("click", () => { if (cfg().busy) return; const inp = $("#input"); inp.value = RESUME_NEXT; inp.dispatchEvent(new Event("input")); sendNow(false); });
-  $("[data-resend]", n)?.addEventListener("click", () => { const inp = $("#input"); inp.value = ev.resend; inp.dispatchEvent(new Event("input")); inp.focus(); });
+  if (inCol(cur.lastAi)) cur.lastAi.querySelector(":scope > .stopmark")?.remove();      // "Stopped." under it says it
+  const raw = String(ev.text || ""), next = /^Stopped the previous request/.test(raw), added = /What you added/.test(raw);
+  const words = /^Stopped(?: before it started)?\. (?:Send a message to continue\.|Your message is kept)/.test(raw) ? T("chat.stopped") : errWords(raw);
+  const closed = `${esc(T("chat.closed_working"))} ${/reply so far/.test(raw) ? esc(T("chat.reply_above")) + " " : ""}<span data-conthint>${esc(T("chat.closed_next"))}</span>`;
+  const btn = (k, t) => ` <button class="linkbtn" data-${k}="1">${T(t)}</button>`;
+  const n = add((ev.restarted ? closed : esc(words))
+    + (ev.restarted ? btn("cont", "chat.continue") : "") + (ev.resend ? btn("resend", "chat.put_back") : "")
+    + (ev.restarted || ev.resend || next || added ? "" : btn("again", "chat.try_again")), "note warn");
+  n.dataset.stopped = "1";
+  const on = (k, fn) => $(`[data-${k}]`, n)?.addEventListener("click", e => { if (!e.currentTarget.isConnected || k !== "resend" && cfg().busy) return; dropStopLinks(n); fn(); });
+  const fill = t => { const inp = $("#input"); inp.value = t; inp.dispatchEvent(new Event("input")); return inp; };
+  on("cont", () => { fill(RESUME_NEXT); sendNow(false); });
+  on("resend", () => fill(ev.resend).focus());
+  on("again", () => retryLast());
 }
 function evTurnEnd(ev, cur, add) {
   const col = colEl();
@@ -2606,7 +2669,7 @@ function evTurnEnd(ev, cur, add) {
   endLook(cur, "");
   if (/^Checking it as\b/i.test(String(cur.activity || ""))) cur.activity = ""; cur.activityTool = "";      // the check is over: the status line does not keep its words
   cur.gateEl?.remove(); cur.gateEl = null; cur.jobStage = ""; cur.jobStageRaw = ""; cur.down = false; cur.downEl = null;
-  settleSteps("");
+  settleSteps(""); settleLive(cur);
   closeGroup(); keepDraft(cur); joinSteps();
   // the reply is in: count the problems it reports, in the steps of this turn (all of the chat's, at every turn, was
   // most of the time a long chat took to open)
@@ -2616,7 +2679,7 @@ function evTurnEnd(ev, cur, add) {
   loadToday();
   const u = ev.turn || {};
   const foot = add("", "turnfoot"); if (u.calls) foot.title = `${u.calls} model call${u.calls === 1 ? "" : "s"} · ${fmt(u.in)} tokens in · ${fmt(u.out)} out`;
-  cur.lastFoot = foot;
+  cur.lastFoot = foot; foot.dataset.ask = cur.askT || ""; foot.dataset.turn = cur.turn;
   safe(() => pvTurnCards(cur, foot, 0));                     // the files it changed arrive with its checkpoint event
   if (cur.turnPlan && cur.lastText) {
     const b = add(`<button class="btn primary">${T("chat.build_plan")}</button><button class="btn">${T("chat.keep_planning")}</button>`, "buildplan");
@@ -2626,7 +2689,7 @@ function evTurnEnd(ev, cur, add) {
 }
 function applyEvRaw(ev) {
   const cur = S.cur, col = colEl();
-  const add = (html, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; if (cls === "msg-ai" || cls === "msg-user") d.dir = "auto"; d.innerHTML = html; col.appendChild(d); return d; };
+  const add = (html, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; if (cls === "msg-ai" || cls === "msg-user") d.dir = "auto"; d.innerHTML = html; if (/^msg-(ai|user)\b/.test(cls || "")) d.prepend(whoSaid(cls)); col.appendChild(d); return d; };
   if (ev.type === "turn_end") cur.overAt = Date.now(); else if (/^(user|text_delta|assistant|tool_start|thought|review_round|approval)$/.test(ev.type)) cur.overAt = 0;
   if (questionEv(ev, add)) return;
   switch (ev.type) {
@@ -2648,6 +2711,9 @@ function applyEvRaw(ev) {
       break; }
     case "assistant": evAssistant(ev, cur, add); break;
     case "review_round": evReviewRound(ev, cur); break;
+    case "reply_superseded": evReplySuperseded(ev, cur); break;
+    case "reply_trim": evReplyTrim(ev, cur); break;
+    case "review_start": window.checkStart010?.(ev.ask); break;       // "Check this" is running (chat.js)
     case "tool_start": {
       clearRetry();
       const g = workGroup();
