@@ -5,8 +5,9 @@ What it manages: meshpool's data folder (C.home()), and in it the chats' own fol
 without a folder of the user's works in). A folder the user linked is the user's: nothing in it is ever touched here.
 
     sweep()        one pass: idle temp files in chats' own folders, then meshpool's left-over system temp folders,
-                   then, when the data folder is over the limit, more of the same and the oldest Undo copies and the
-                   window cache until it is under. Returns what it did. Safe to call at any time; never raises.
+                   then the Undo copies of folders whose chats are all deleted, then, when the data folder is over the
+                   limit, more of the same, the oldest full step outputs, the oldest Undo copies and the window cache
+                   until it is under. Returns what it did. Safe to call at any time; never raises.
     maybe_sweep()  sweep() at most every EVERY seconds (the scheduler loop calls it).
     status()       {limit, auto, last} for Settings, Your data.
     is_temp(rel)   True for a path (relative to a chat's own folder) that is a temp file or inside a temp folder.
@@ -275,7 +276,7 @@ def _du(p: Path) -> int:
 def sweep(now: float | None = None) -> dict:
     """Clean temp, then keep the data folder under the limit. Never deletes outputs, chat history or attachments."""
     now = time.time() if now is None else now
-    out = {"t": now, "freed": 0, "temp_files": 0, "tempdirs": 0, "undo": 0, "cache": 0, "over": False}
+    out = {"t": now, "freed": 0, "temp_files": 0, "tempdirs": 0, "undo": 0, "steps": 0, "cache": 0, "over": False}
     if not _LOCK.acquire(blocking=False):
         return out                                        # a sweep is already running
     try:
@@ -286,6 +287,9 @@ def sweep(now: float | None = None) -> dict:
             r = clean_stale_tempdirs(now)
             out["freed"] += r["freed"]
             out["tempdirs"] += r["folders"]
+            got = clean_dead_undo(now)
+            out["freed"] += got
+            out["undo"] += got
         lim = limit_bytes()
         total = _du(C.home()) if lim else 0
         out["total"] = total
@@ -294,6 +298,7 @@ def sweep(now: float | None = None) -> dict:
             steps = []
             if auto_on():
                 steps.append(("temp_files", lambda n: clean_temp(IDLE_OVER, now, n)))
+                steps.append(("steps", lambda n: _trim_step_outputs(n, now)))
             steps += [("undo", _trim_undo), ("cache", _trim_window_cache)]
             for key, fn in steps:
                 if need <= 0:
@@ -322,6 +327,53 @@ def sweep(now: float | None = None) -> dict:
         return out
     finally:
         _LOCK.release()
+
+
+def clean_dead_undo(now: float) -> int:
+    """Undo copies of folders in which no chat is left (chats deleted before 0.0.52 left theirs behind), a day old."""
+    from meshpool_harness.ui import account_api as SV
+    root, freed = SV._checkpoints_root(), 0
+    for d in (list(root.iterdir()) if root.is_dir() else []):
+        try:
+            f = d / "chats.json"
+            reg = json.loads(f.read_text(encoding="utf-8"))
+            if not isinstance(reg, dict) or not reg or now - f.stat().st_mtime < 86400 or \
+                    any(Path(sp).is_dir() for sp in reg):
+                continue
+        except (OSError, ValueError):
+            continue                                  # no list, or unreadable: cannot tell, kept
+        n = _du(d)
+        shutil.rmtree(d, ignore_errors=True)
+        freed += n - (_du(d) if d.exists() else 0)
+    return freed
+
+
+def _trim_step_outputs(need: int, now: float) -> int:
+    """The full inputs and outputs of single steps (the run trace's blobs, tool-output/), oldest first, of chats that are
+    not running. The chat itself, its log and the part of each output the chat shows stay."""
+    from meshpool_harness import session_store as SS
+    from meshpool_harness.agent.core import SESSIONS
+    busy, cands = set(), []
+    with contextlib.suppress(Exception):
+        from meshpool_harness.ui import agent_api as A
+        busy = {sid for sid, s in list(A.LIVE.items()) if getattr(s, "state", "") in ("working", "waiting", "starting")}
+    for sub in ("blobs", "tool-output"):
+        for d in (SESSIONS.glob(f"*/{sub}") if SESSIONS.is_dir() else []):
+            if d.parent.name in busy or d.is_symlink():
+                continue
+            for e in os.scandir(d):
+                if e.is_file(follow_symlinks=False) and not SS.is_picture(e.name):     # a picture belongs to a message
+                    st = e.stat(follow_symlinks=False)
+                    if now - st.st_mtime >= IDLE_OVER:
+                        cands.append((st.st_mtime, st.st_size, e.path))
+    freed = 0
+    for _m, size, p in sorted(cands):
+        if freed >= need:
+            break
+        with contextlib.suppress(OSError):
+            os.unlink(p)
+            freed += size
+    return freed
 
 
 def _trim_undo(need: int) -> int:

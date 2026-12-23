@@ -5405,7 +5405,14 @@ def _purge(sid: str, force: bool = False) -> None:
             time.sleep(0.1)
     d = SESSIONS / sid
     if d.is_dir() and d.parent == SESSIONS:
+        root = (s.workdir if s else "") or (SS.read_head(d) or _saved(sid) or {}).get("workdir")
         shutil.rmtree(d, ignore_errors=True)
+        try:                                          # the saved copies of the files it changed (Undo) go with it
+            from meshpool_harness import checkpoints as CP
+            if root:
+                CP.forget_chat(d / "checkpoints", root)
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api._purge")
     att = C.runs_dir() / "_uploads" / f"chat-{sid}"   # the files dropped into it go with it
     if att.is_dir() and "/" not in sid and "\\" not in sid and sid not in ("", ".", ".."):
         shutil.rmtree(att, ignore_errors=True)

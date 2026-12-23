@@ -116,6 +116,11 @@ _NAME_RE = re.compile(r"^[0-9a-f]{64}\.[a-z]{3,4}$")
 HEAD = "session.head.json"
 
 
+def is_picture(name: str) -> bool:
+    """A file in a chat's blobs folder that is a picture of a message (the run trace keeps its steps' bodies there too)."""
+    return bool(_NAME_RE.match(name))
+
+
 def _store_blob(d: Path, url: str):
     """The ref for a data URL (the image written once, content-addressed), or None to leave it inline."""
     m = _DATA_RE.match(url)
@@ -208,7 +213,7 @@ def _gc_blobs(d: Path, snapshot_json: str) -> None:
     now = time.time()
     for p in bd.iterdir():
         try:
-            if p.name not in used and _NAME_RE.match(p.name) and now - p.stat().st_mtime > BLOB_GC_AGE:
+            if p.name not in used and is_picture(p.name) and now - p.stat().st_mtime > BLOB_GC_AGE:
                 p.unlink()
         except OSError:
             continue

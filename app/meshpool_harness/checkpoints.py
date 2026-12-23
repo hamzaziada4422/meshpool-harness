@@ -89,6 +89,29 @@ AMBIGUOUS_NOTE = "another chat was working in this folder at the same time, so i
 CHANGED_AFTER = "it changed after the agent's edit (by you or another app), so it was left as is"
 
 
+def forget_chat(store, root, shared=None) -> int:
+    """A chat was deleted (`store`: its checkpoints folder): its Undo copies go with it. The copies of one project
+    folder are shared by the chats that work in it, so they are deleted when no chat is left; otherwise the next
+    clean-up of that folder drops what only this chat needed. Returns the bytes freed."""
+    shared = Path(shared) if shared else default_shared_dir(root)
+    if not shared.is_dir():
+        return 0
+    try:
+        with fsio.file_lock(shared / "gc", timeout=5):
+            reg = fsio.read_json(shared / "chats.json", {}) or {}
+            if any(sp != str(store) and Path(sp).is_dir() for sp in reg):
+                fsio.update_json(shared / "chats.json", lambda d: d.pop(str(store), None), default={}, timeout=5,
+                                 private=True)
+                _LAST_GC.pop(str(shared), None)
+                return 0
+    except (OSError, TimeoutError, fsio.CorruptFile):
+        return 0                                     # cannot tell who else uses it: kept
+    from meshpool_harness.ui.account_api import _du
+    size = _du(shared)
+    shutil.rmtree(shared, ignore_errors=True)
+    return size
+
+
 class MissingObject(OSError):
     """A saved copy is missing or fails its checksum."""
 

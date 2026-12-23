@@ -202,3 +202,58 @@ def test_a_steps_full_output_is_kept_when_the_chat_is_saved(home):
         os.utime(f, (old, old))
     SS.write_snapshot(d, {"id": "b1", "messages": []})
     assert (d / ref).read_text() == "the whole output" and not pic.exists()      # an unused picture still goes
+
+
+# ---------- the data folder does not grow without a limit --------------------------------------------------------------
+def _chat_with_undo(root, sid):
+    from meshpool_harness.checkpoints import Checkpoints
+    root.mkdir(parents=True, exist_ok=True)
+    SS.write_snapshot(A.SESSIONS / sid, {"id": sid, "workdir": str(root), "messages": [{"role": "user", "content": "x"}]})
+    cp = Checkpoints(str(root), A.SESSIONS / sid / "checkpoints", mode="journal")
+    f = root / f"{sid}.txt"
+    f.write_text("before " + sid)
+    cp.begin_turn("t", 1, 0)
+    with cp.tool("write_file", {"path": f.name}):
+        f.write_text("after " + sid)
+    cp.end_turn()
+    return cp
+
+
+def test_deleting_a_chat_deletes_its_undo_copies_but_not_those_of_another_chat(home):
+    a, b = _chat_with_undo(home / "proj", "ca"), _chat_with_undo(home / "proj", "cb")
+    A._purge("ca", force=True)
+    assert b.shared.is_dir() and b.revert_to_before(1)["restored"] == ["cb.txt"]      # the other chat still can
+    A._purge("cb", force=True)
+    assert not a.shared.exists()
+
+
+def test_the_sweep_drops_undo_copies_no_chat_can_use(home, monkeypatch):
+    import shutil
+
+    from meshpool_harness import storage_keeper as SK
+    dead, alive = _chat_with_undo(home / "p1", "c1"), _chat_with_undo(home / "p2", "c2")
+    shutil.rmtree(A.SESSIONS / "c1")                         # as chats deleted by an earlier version
+    later = time.time() + 2 * 86400
+    out = SK.sweep(later)
+    assert not dead.shared.exists() and alive.shared.is_dir() and out["undo"] > 0
+
+
+def test_over_the_limit_the_oldest_step_outputs_go_and_the_chat_stays(home, monkeypatch):
+    from meshpool_harness import storage_keeper as SK
+    d = A.SESSIONS / "big"
+    SS.write_snapshot(d, {"id": "big", "workdir": str(home), "messages": [{"role": "user", "content": "keep me"}]})
+    (d / "blobs").mkdir()
+    (d / "tool-output").mkdir()
+    pic = d / "blobs" / ("a" * 64 + ".png")
+    pic.write_bytes(b"p" * 400_000)
+    old = time.time() - 9000
+    for k in range(10):
+        f = (d / "blobs" / f"{k}_output.txt") if k % 2 else (d / "tool-output" / f"out_{k:03d}_bash.txt")
+        f.write_text("o" * 100_000)
+        os.utime(f, (old + k, old + k))
+    os.utime(pic, (1, 1))
+    monkeypatch.setattr(SK, "limit_bytes", lambda: 1_000_000)
+    out = SK.sweep()
+    left = sorted(f.name for s in ("blobs", "tool-output") for f in (d / s).iterdir())
+    assert pic.exists() and "9_output.txt" in left and "out_000_bash.txt" not in left and out["steps"] > 0
+    assert not out["over"] and SS.read(d)["messages"][0]["content"] == "keep me"
