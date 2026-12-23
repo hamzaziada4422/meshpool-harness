@@ -273,6 +273,7 @@
 .sbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .ssn{color:var(--ink-3);font-size:var(--fs-s);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .sdate{margin-left:8px;color:var(--ink-3);font-size:var(--fs-xs);font-weight:400}
+.ssn[dir]{text-align:start}.sleft{margin:8px 16px;color:var(--ink-3);font-size:var(--fs-s)}
 .ssn mark{background:none;color:var(--ink);font-weight:500}
 .sempty{padding:36px 16px;text-align:center;color:var(--ink-3)}
 .sres.sk{cursor:default}.sk-dot{width:16px;height:16px;border-radius:4px;background:var(--hover);display:block}

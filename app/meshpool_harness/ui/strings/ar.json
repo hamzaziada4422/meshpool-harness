@@ -947,6 +947,8 @@
  "err.dur_s": "{num} ث",
  "err.dur_min": "{num} د",
  "err.dur_h": "{num} س",
+ "search.hint": "ابحث في المحادثات والملفات",
+ "search.left": "ما زالت قراءة {num} من المحادثات والملفات الأقدم جارية. قد تظهر نتائج أخرى بعد لحظات.",
  "shell.day_today": "اليوم",
  "shell.day_yesterday": "أمس",
  "shell.day_week": "آخر 7 أيام",

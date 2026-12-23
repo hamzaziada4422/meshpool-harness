@@ -105,7 +105,7 @@ def forms(w: str) -> tuple:
     for p in ("و", "ف", "ل", "ب", "ك", "س"):                       # and, so, for, with, as, will
         if w.startswith(p) and len(w) > 4:
             out.append(_ar_light(w[1:]))
-            if p in "بس" and w[1] in "يتن" and len(w) > 4:          # بينقط, ستصرف
+            if w[1] in "يتن" and len(w) > 4:                        # بينقط, ستصرف, وتصرف
                 out.append(_ar_light(w[2:]))
             break
     if w[0] in "يتن" and len(w) > 3:

@@ -531,26 +531,37 @@ function openSearch(tab = "all", q0 = "") {
   const dev = S.mode === "code" || (S.threads || []).some(isCodeThread);      // the Alt+Enter and Tab hints are for people who use Code
   const sc = document.createElement("div"); sc.className = "scrim srch-scrim"; sc.id = "srch";
   sc.innerHTML = `<div class="srch" role="dialog" aria-modal="true" aria-label="Search">
-    <div class="srch-top"><input id="srchIn" placeholder="Search" aria-label="Search" autocomplete="off" spellcheck="false" value="${esc(q0)}"><span class="spin" id="srchSpin" hidden></span><button class="iconbtn" id="srchX" aria-label="Close search">${ICON.x}</button></div>
+    <div class="srch-top"><input id="srchIn" placeholder="${T("search.hint")}" aria-label="${T("search.hint")}" autocomplete="off" spellcheck="false" value="${esc(q0)}"><span class="spin" id="srchSpin" hidden></span><button class="iconbtn" id="srchX" aria-label="Close search">${ICON.x}</button></div>
     <div class="srch-tabs" role="tablist">${SRCH_TABS.filter(([k]) => k !== "code" || (S.threads || []).some(isCodeThread) || tab === "code").map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${l}</button>`).join("")}</div>
     <div class="srch-list" id="srchList" role="listbox"></div>
     <div class="srch-keys"><span>Close <kbd>Esc</kbd></span><span>Change type <kbd>←</kbd><kbd>→</kbd></span><span>Open <kbd>↵</kbd></span>${dev ? `<span>Actions <kbd>${isMac ? "⌥" : "Alt+"}↵</kbd></span><span class="sp"></span><span>Compose <kbd>Tab</kbd></span>` : ""}</div></div>`;
   document.body.appendChild(sc);
   const inp = $("#srchIn", sc), list = $("#srchList", sc);
-  let items = [], act = 0, seq = 0, timer = null;
+  let items = [], act = 0, seq = 0, timer = null, shown = "";
   const mark = n => { const rows = $$(".sres", list); if (!rows.length) return; act = (n + rows.length) % rows.length; rows.forEach((r, i) => r.classList.toggle("act", i === act)); rows[act].scrollIntoView({block: "nearest"}); };
   const draw = r => {
     items = [];
     if (S.mode !== "code") for (const g of r.groups || []) g.items = g.items.filter(it => it.id !== "new_session");     // Chat mode says "New chat" only
-    list.innerHTML = (r.groups || []).filter(g => g.items.length).map(g => `<div class="sgrp">${esc(g.label)}</div>` + g.items.map(it => { const i = items.push(it) - 1; return `<div class="sres ${i === 0 ? "act" : ""}" role="option" data-i="${i}">${srchIcon(it)}${it.snippet ? `<span class="sbody"><span class="stt">${esc(it.title)}${it.updated ? `<span class="sdate">${esc(srchDate(it.updated))}</span>` : ""}</span><span class="ssn">${srchMark(it.snippet, inp.value)}</span></span>` : `<span class="stt">${esc(it.title)}</span><span class="ssub">${esc(it.sub || "")}</span>`}${it.kind === "chat" || it.kind === "code" ? `<button class="iconbtn smore" aria-label="Actions" tabindex="-1">${ICON.more}</button>` : ""}<span class="sret">↵</span></div>`; }).join("")).join("")
+    list.innerHTML = (r.groups || []).filter(g => g.items.length).map(g => `<div class="sgrp">${esc(g.label)}</div>` + g.items.map(it => { const i = items.push(it) - 1; return `<div class="sres ${i === 0 ? "act" : ""}" role="option" data-i="${i}">${srchIcon(it)}${it.snippet ? `<span class="sbody"><span class="stt">${esc(it.title)}${it.updated || it.where ? `<span class="sdate">${esc(it.where || srchDate(it.updated))}</span>` : ""}</span><span class="ssn" dir="auto">${srchMark(it.snippet, (it.marks || []).join(" ") || inp.value)}</span></span>` : `<span class="stt">${esc(it.title)}</span><span class="ssub">${esc(it.sub || "")}</span>`}${it.kind === "chat" || it.kind === "code" ? `<button class="iconbtn smore" aria-label="Actions" tabindex="-1">${ICON.more}</button>` : ""}<span class="sret">↵</span></div>`; }).join("")).join("")
       || `<div class="sempty">${inp.value.trim() ? `Nothing matches “${esc(inp.value.trim())}”. Try fewer words, or another type.` : "Nothing here yet."}</div>`;
-    act = 0;
+    if (r.left) list.insertAdjacentHTML("beforeend", `<p class="sleft" role="status">${T("search.left", {num: r.left})}</p>`);
+    act = 0; shown = JSON.stringify(r.groups);
   };
   const skeleton = () => { list.innerHTML = `<div class="sk-wrap" aria-hidden="true">${[62, 48, 71, 40, 55].map(w => `<div class="sres sk"><span class="sic"><i class="sk-dot"></i></span><span class="sk-bar" style="width:${w}%"></span></div>`).join("")}</div>`; };
   const load = async () => {
     const mine = ++seq, tb = $('[aria-selected="true"]', $(".srch-tabs", sc)).dataset.tab;
     $("#srchSpin", sc).hidden = false; skeleton();
-    try { const r = await api(`/api/hub/search?q=${encodeURIComponent(inp.value.trim())}&tab=${tb}`); if (mine === seq && $("#srch")) draw(r); }
+    const ask = () => api(`/api/hub/search?q=${encodeURIComponent(inp.value.trim())}&tab=${tb}`);
+    // Older chats are still being read (the first search after an update): look again quietly, and never move a list someone is going through.
+    const again = () => setTimeout(async () => {
+      if (mine !== seq || !sc.isConnected) return;
+      let r = null; try { r = await ask(); } catch (e) { /* the list on screen stays */ }
+      if (mine !== seq || !sc.isConnected || !r) return;
+      const n = $(".sleft", list); if (n) { n.hidden = !r.left; n.textContent = T("search.left", {num: r.left || 0}); }
+      if (!act && !list.scrollTop && !list.matches(":hover") && JSON.stringify(r.groups) !== shown) draw(r);
+      if (r.left) again();
+    }, 2500);
+    try { const r = await ask(); if (mine === seq && $("#srch")) { draw(r); if (r.left) again(); } }
     catch (e) { if (mine === seq) list.innerHTML = `<div class="sempty">${esc(e.message)}</div>`; }
     if (mine === seq) $("#srchSpin", sc).hidden = true;
   };
@@ -558,7 +569,7 @@ function openSearch(tab = "all", q0 = "") {
     if (!it) return;
     if (alt && (it.kind === "chat" || it.kind === "code")) { const row = $(`.sres[data-i="${items.indexOf(it)}"] .smore`, sc); return threadMenu({type: "click", currentTarget: row}, it.id); }
     closeSearch();
-    if (it.kind === "chat" || it.kind === "code") { S.mode = it.kind === "code" ? "code" : "chat"; store("appmode", S.mode); syncMode(); openThread(it.id, false, inp.value.trim()); }
+    if (it.kind === "chat" || it.kind === "code") { S.mode = it.kind === "code" ? "code" : "chat"; store("appmode", S.mode); syncMode(); openThread(it.id, false, it.find || inp.value.trim()); }
     else if (it.kind === "project") { S.mode = "chat"; syncMode(); openProject(it.id); }
     else if (it.kind === "artifact") openPreview(it.root, it.path);
     else if (it.kind === "scheduled") goPage("scheduled");
