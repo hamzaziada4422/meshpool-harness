@@ -33,7 +33,7 @@ def test_which_slides_are_named(ask, want):
     ("The deck on tea in deck.pptx is too long", "change"), ("اجعل deck.pptx أقصر", "change"),
     ("add a slide on pricing to deck.pptx", "add"), ("Export deck.pptx as a PDF", "pdf"),
     ("صدّر deck.pptx بصيغة PDF", "pdf"), ("Is slide 4 of deck.pptx right?", "read"),
-    ("هل الشريحة 4 في deck.pptx صحيحة؟", "read"), ("Make deck.pptx, 5 slides on tea", "new"),
+    ("هل الشريحة 4 في deck.pptx صحيحة؟", "read"), ("how many slides does board.pptx have", "read"), ("Make deck.pptx, 5 slides on tea", "new"),
     ("Use the numbers in deck.pptx for a new deck on pricing", "new"), ("5 slides on tea, same look as deck.pptx", "new"),
     # the deck is only the look or the source of another one
     ("اعمل عرض عن التوظيف بنفس شكل board.pptx", "new"), ("أنشئ عرضا تقديميا عن التوظيف باستخدام board.pptx", "new"),
@@ -41,7 +41,17 @@ def test_which_slides_are_named(ask, want):
     ("Q3 update for the board, in the look of board.pptx", "new"), ("one pager from board.pptx", "new"),
     ("Hiring plan based on board.pptx", "new"), ("خطة التوظيف بتصميم board.pptx", "new"),
     ("A shorter board version of deck.pptx", "new"), ("Turn board.pptx into a Word document", "new"),
+    ("استخدم board.pptx كقالب لعرض عن التوظيف", "new"), ("استخدم board.pptx قالبا لعرض عن المبيعات", "new"),
+    ("استعمل board.pptx مرجعا لعرض التوظيف", "new"), ("نفس board.pptx لكن عن التوظيف", "new"),
+    ("Take board.pptx as the starting point for a deck on hiring", "new"), ("start from board.pptx for a deck on hiring", "new"),
+    ("use board.pptx as inspiration, hiring plan", "new"), ("Do the same as board.pptx but for hiring", "new"),
+    ("same as board.pptx but about Uganda", "new"), ("repeat board.pptx for the Egypt market", "new"), ("Create the Q4 version of board.pptx", "new"),
+    ("Reply to board.pptx with a counter proposal deck", "new"),
     # and here it is the deck to change
+    ("from board.pptx remove the logo", "change"), ("can you work from board.pptx and tidy it", "change"),
+    ("Fix board.pptx for a presentation on Monday", "change"), ("Shorten board.pptx for a presentation to the board", "change"),
+    ("use slide 1 of board.pptx as the template for every slide", "change"), ("make all slides in board.pptx the same colour", "change"),
+    ("I need board.pptx ready for a presentation about tea", "change"), ("اختصر board.pptx لعرض عن الشاي", "change"),
     ("Improve the look of board.pptx", "change"), ("I hate the style of board.pptx", "change"),
     ("use bigger fonts in board.pptx", "change"), ("Remove the logo from board.pptx", "change"),
     ("احذف الشريحة الأخيرة من board.pptx", "change"), ("حسّن تصميم board.pptx", "change"),
@@ -105,7 +115,9 @@ def test_a_deck_named_as_the_output_is_made_there(deck, calls):
 
 
 @pytest.mark.parametrize("ask", ["اعمل عرض عن التوظيف بنفس شكل board.pptx", "Pitch for a tea brand, look of board.pptx",
-                                 "Q3 update for the board, in the look of board.pptx"])
+                                 "Q3 update for the board, in the look of board.pptx", "استخدم board.pptx كقالب لعرض عن التوظيف",
+                                 "Take board.pptx as the starting point for a deck on hiring", "Do the same as board.pptx but for hiring",
+                                 "Reply to board.pptx with a counter proposal deck"])
 def test_a_deck_in_the_look_of_a_built_one_is_a_new_deck(deck, calls, ask):
     """board.pptx was built here, so the engine could rework it: it is asked for its look only."""
     deck.rename(deck.parent / "board.pptx")

@@ -8,13 +8,16 @@ after "... the last slide should say which buyers to sign" is the whole deck.
     asked(task, n) -> Scope: the slides, or None when the request says nothing of which
 
 Each reference becomes one mark in the text (a slide, every slide, the rest), then the words around the marks say which
-are kept or only followed. What is not plainly one or the other is a slide to change."""
+are kept or only followed. What is not plainly one or the other is a slide to change. slide_praise.py reads what is said
+to be fine ("slide 3 looks good", never "make slide 3 look good") and what "except" turns round."""
 from __future__ import annotations
 
 import re
 from typing import NamedTuple
 
+from engines.forge import slide_praise as SP
 from engines.forge.named_deck import fold, slide_refs
+from engines.forge.slide_praise import AS_IS as _AS_IS, CHANGE as _CHANGE, CHANGE_AR as _CHANGE_AR, LIST as _LIST_, ONE as _T
 
 
 class Scope(NamedTuple):
@@ -41,17 +44,14 @@ _DECK = re.compile(
     r"(?<!\w)(و?(?:ترجم|اختصر|قصر|لخص|حسن|صمم|حول|بسط))(\s+)(?:العرض|الشرائح|السلايدات)(?!\w)", re.I)
 
 # The marks: \ue000<index>\ue001 a slide reference, \ue002 every slide, \ue003 the rest
-_T = "(?:\ue000\\d+\ue001|\ue002|\ue003)"
-_LIST_ = rf"((?:the\s+)?{_T}(?:(?:\s*,\s*(?:and\s+)?|\s+(?:and|or|plus)\s+|\s*&\s*|\s*(?:[,،]\s*)?و\s?)(?:the\s+)?{_T})*)"
 _LIST = _LIST_ + "(?!')"                                  # never "slide 3's title"
-_AS_IS = (r"(?:as\s+(?:is|it\s+is|they\s+are)|alone|unchanged|untouched|intact|the\s+same|like\s+that|(?:exactly\s+)?the\s+way\s+\w+\s+(?:is|are)|"
-          r"exactly\s+as\s+\w+\s+(?:is|are)|كما\s+(?:هي|هو)|زي\s*ما\s+(?:هي|هو)|مثلما\s+(?:هي|هو)|علي\s+حال\w+|(?:بدون|دون)\s+(?:تغيير|تعديل))")
-_ENDS = rf"(?=\s*(?:$|[.,;:!?)\n،؛؟\u2013-])|\s+(?:{_AS_IS}|and|but|then|while|or)\b|\s+(?:{_AS_IS}|لكن|بس|ثم|و\S))"
-_CHANGE = (r"(?:touch|chang|edit|alter|translat|modify|redo|rewrit|shorten|redraw|rebuild|includ|updat|restyl|recolou?r|mess\s+with)"
-           r"(?:e|ing|ying)?")
+# "and shorten", never the first letter of a word ("خلي الشريحة الثالثة واضحة": make it clear)
+_AND_AR = ("و(?:[\ue000\ue002\ue003]|(?:غير|اختصر|ترجم|حسن|عدل|صمم|لخص|قصر|بسط|صلح|احذف|اضف|ضيف|اجعل|خلي?|اعد|حول|قلل|زد|زود|اعمل|كبر|"
+           "صغر|لون|رتب|نسق|اكتب)\\w{0,3}(?!\\w))")
+_ENDS = rf"(?=\s*(?:$|[.,;:!?)\n،؛؟\u2013-])|\s+(?:{_AS_IS}|and|but|then|while|or)\b|\s+(?:{_AS_IS}|لكن|بس|ثم|{_AND_AR}))"
 _KEEP = [re.compile(p, re.I) for p in (
-    rf"\b(?:keep|leave|preserve|retain|skip|spare|ignore)\s+{_LIST}{_ENDS}",
-    rf"\b(?:do\s+not|don't|never|without|no\s+need\s+to)\s+{_CHANGE}\s+{_LIST}",
+    rf"(?<!not )(?<!n't )(?<!never )\b(?:keep|leave|preserve|retain|skip|spare|ignore)\s+(?:only\s+)?{_LIST}{_ENDS}",
+    rf"(?<!why )\b(?:do\s+not|don't|never|without|no\s+need\s+to)\s+{_CHANGE}\s+{_LIST}",
     rf"\bno\s+changes?\s+(?:to|on|in)\s+{_LIST}",
     rf"{_LIST}\s+(?:(?:should|must|can|has\s+to|have\s+to)\s+)?(?:stays?|remains?)\s*(?:{_AS_IS}|$|[.,;!\n])",
     rf"{_LIST}\s+(?:should|must)\s+not\s+(?:be\s+)?{_CHANGE}",
@@ -60,14 +60,13 @@ _KEEP = [re.compile(p, re.I) for p in (
     rf"(?:,|\band|\bbut)\s+not\s+(?:(?:for|on|in)\s+)?{_LIST}",
     rf"(?<!\w)(?:ما\s*عدا|عدا|باستثناء|الا)\s+(?:في\s+)?{_LIST}",
     rf"(?<!\w)و?(?:اترك|اتركي|اتركوا|ابق|ابقي|ابقوا|خل|خلي|سيب|سيبي|احتفظ|احتفظي|حافظ|حافظي)\s+(?:علي\s+|ب)?{_LIST}{_ENDS}",
-    rf"(?<!\w)و?(?:لا|ما|بدون|دون)\s+(?:تغير\w?|تلمس\w?|تعدل\w?|تمس|تترجم\w?|تختصر\w?|تغيير|تعديل|لمس|ترجمه)\s+{_LIST}")]
-_GOOD = [re.compile(p, re.I) for p in (                    # a slide that is fine, unless "but" says what is wrong with it
-    rf"{_LIST}\s+(?:is|are|looks?|seems?|reads?|works?)\s+(?:(?:already|now|really|very|pretty|quite|all|just|so|both|absolutely)\s+)*"
-    r"(?:fine|good|great|ok|okay|perfect|nice|excellent|done|finished|lovely|well)\b",
-    rf"\b(?:i|we)\s+(?:(?:really|quite|do|both)\s+)?(?:like|love)\s+{_LIST}", rf"\bhappy\s+with\s+{_LIST}",
-    rf"{_LIST}\s+(?:جيده?|ممتازه?|جميله?|رائعه?|تمام|كويسه?|حلوه?|مناسبه?|مثاليه?)(?!\w)",
-    rf"(?<!\w)(?<!لا )(?<!لم )(?<!ما )(?:تعجبني|يعجبني|عجبتني|عجبني|اعجبتني|اعجبني)\s+{_LIST}")]
-_KEEP_BUT = _KEEP[0]
+    rf"(?<!\w)و?(?:لا|ما|بدون|دون)\s+{_CHANGE_AR}\s+{_LIST}",
+    rf"(?<!\w)و?خلي?\s+(\ue003)\s+(?:ب|بال)?(?:ال)?(?:انجليزي|انكليزي|عربي|فرنسي)\w*")]
+_KEEP_BUT, _KEEP_STAYS = (_KEEP[0], _KEEP[9]), _KEEP[3]
+_BUT_PART = re.compile(r"\s*(?:,|،)?\s*(?:except(?:\s+(?:for|that))?|apart\s+from|other\s+than|aside\s+from|(?<!\w)(?:ما\s*عدا|عدا|الا|باستثناء))"
+                       r"\s+([^.!?؟\n]*)", re.I)         # "slide 3 is good except the title"
+_THEN = re.compile(rf"\s+{_AS_IS}", re.I)
+_AND = re.compile(r"\s+(?:(?:and|then|ثم)\s+|(?=و))([^.!?؟\n]*)", re.I)
 _BUT = re.compile(r"\s*(?:,|،)?\s*(?:but|just|only|though|however|لكن|بس)(?!\w)([^.!?؟\n]*)", re.I)
 _LOOK = (r"(?:look|style|styling|design|layout|format|formatting|colou?rs?|palette|fonts?|structure|size|spacing|tone|background)"
          r"(?:\s+(?:and|&)\s+\w+)?")
@@ -80,17 +79,28 @@ _LIKE = [re.compile(p, re.I) for p in (                    # a slide that is fol
     rf"()\b(?:use|copy|take|reuse|apply|borrow|with)\s+{_LIST_}(?=')",
     rf"()\b(?:use|copy|take|reuse|repeat)\b[^.;,\ue000-\ue003]{{0,40}}?\bfrom\s+{_LIST}",
     rf"()(?<!\w)و?(?:مثل|زي|تشبه|يشبه|شبه|تطابق|يطابق|علي\s+غرار|(?:ب|من\s+)?نفس\s+\S+(?:\s+\S+)?)\s+{_LIST}",
+    rf"()\b(?:different(?:ly)?\s+(?:from|to|than)|differs?\s+from|than(?:\s+(?:on|in))?)\s+{_LIST}",
     rf"()(?<!\w)ك{_LIST}")]
+_DROP = re.compile(rf"(?<!not )(?<!n't )\b(?:never\s+mind|forget(?:\s+about)?)\s+({_T})", re.I)       # "never mind slide 2, fix slide 3"
+# "only slide 2", "translate slide 2 only": what is said of the rest is not a thing to do
+_ONLY = re.compile(rf"\b(?:only|just)\s+(?:(?:fix|change|edit|redo|translate|shorten|update|improve|on|in|for)\s+){{0,2}}{_LIST}(?!\s+(?:is|are|has|have)\b)|"
+                   rf"{_LIST_}\s+(?:only|فقط|وحدها|لوحدها)(?=\s*(?:$|[.,;:!?)\n،؛؟\u2013-])|\s+(?:and|but|please)\b|\s+و)", re.I)
+_REST_NEEDS = re.compile("\ue003\\s+(?:needs?|should|must|has|have|is|are|looks?)\\b", re.I)
+_NTH_ALONE = re.compile(r"(\b(?:except(?:ing)?|apart\s+from|other\s+than|but|not|besides|excluding)\s+(?:for\s+)?the\s+(?:first|second|third|fourth|fifth|"
+                        r"sixth|seventh|eighth|ninth|tenth|\d{1,2}(?:st|nd|rd|th)|last|final))(?:\s+one)?(?=\s*(?:$|[.,;!?)\n])|\s+(?:is|are|looks?)\b)", re.I)
+_NTH_ALONE_AR = re.compile(r"((?<!\w)(?:ما\s*عدا|عدا|باستثناء|الا)\s+)(ال(?:اول|ثاني|ثالث|تالت|رابع|خامس|سادس|سابع|ثامن|تاسع|عاشر|اخير)[يه]?ه?)(?=\s*(?:$|[.,،؛!؟\n])|\s+\S{3,6}\s*(?:$|[.,،؛!؟\n]))")
 _LIKE_NOT = {"i", "we", "you", "they", "he", "she", "not", "don't", "doesn't", "didn't", "would", "i'd", "we'd", "really", "never",
              "do", "does", "also"}
 _OF_ALL = re.compile("(\ue000\\d+\ue001)\\s+(?:(?:of|in|from)|من|في)\\s+\ue002")              # "slide 3 of the whole deck"
 _ALL_ON = re.compile("\ue002\\s+(?:(?:on|in|of)|في|علي)\\s+(?:the\\s+)?(\ue000\\d+\ue001)", re.I)      # "everything on slide 3"
-_QUOTED = re.compile(r'"[^"\n]*"|\u201c[^\u201d\n]*\u201d|\u00ab[^\u00bb\n]*\u00bb')
+_ALL_OF_IT = re.compile("(\\b(?:on|in)\\s+\ue000\\d+\ue001\\s*,?\\s*(?:(?!and\\b|or\\b)[a-z]+\\s+){0,2})everything\\b", re.I)  # "on slide 6 change everything"
+_QUOTED = re.compile(r'"[^"\n]*"|\u201c[^\u201d\n]*\u201d|\u00ab[^\u00bb\n]*\u00bb|(?<!\w)\'[^\'\n]+\'(?!\w)')
 
 
 def read(text: str, n: int) -> Scope:
     """What one message asks of a deck of n slides."""
     t = _QUOTED.sub(" ", fold(text))                         # a new title may name a slide too
+    t = _NTH_ALONE_AR.sub(r"\1الشريحه \2", _NTH_ALONE.sub(r"\1 slide", t))         # "all slides except the third"
     refs: list[list[int]] = []
     parts, at = [], 0
     for a, b, nums in slide_refs(t, n):
@@ -99,6 +109,7 @@ def read(text: str, n: int) -> Scope:
             refs.append(nums)
             at = b
     t = "".join([*parts, t[at:]])
+    t = _ALL_OF_IT.sub(r"\1 it", t)
     t = _ALL.sub("\ue002", _REST.sub("\ue003", t))
     t = _DECK.sub(lambda m: (m.group(1) or m.group(3)) + (m.group(2) or m.group(4)) + "\ue002", t)
     t = _ALL_ON.sub(r"\1", _OF_ALL.sub(r"\1", t))
@@ -106,41 +117,77 @@ def read(text: str, n: int) -> Scope:
     def nums_of(marks: str) -> set[int]:
         return {k for i in re.findall("\ue000(\\d+)", marks) for k in refs[int(i)]}
     kept: set[int] = set()
+    fine: set[int] = set()                                   # said to be good: weaker than "leave it"
     like: set[int] = set()
 
     def drop(m, g: int) -> str:                              # the words stay, the marks go: they are not for changing
         return m.group(0)[:m.start(g) - m.start()] + "\ue004" + m.group(0)[m.end(g) - m.start():]
 
+    def still(m) -> bool:                                    # "slide 3 is good but too long", "keep slide 3 and shorten it"
+        but = _BUT.match(m.string, m.end()) or _BUT_PART.match(m.string, m.end())
+        if but:
+            return not re.search(_T, but.group(1))
+        then = _THEN.match(m.string, m.end())
+        but = _BUT.match(m.string, then.end()) if then else _AND.match(m.string, m.end())
+        return bool(but and not re.search(_T, but.group(1)) and SP.about_it(but.group(1)))
+
+    def praise(m) -> str:
+        nums = nums_of(m.group(1))
+        if still(m) or not SP.is_praise(m, nums | ({0, 1} if re.search("[\ue002\ue003]", m.group(1)) else set())):
+            return m.group(0)
+        fine.update(nums)
+        said.append((m.string[:m.start()], m.string[m.end():]))
+        return drop(m, 1)
+
     def keep(m) -> str:
-        but = _BUT.match(m.string, m.end())
-        if but and not re.search(_T, but.group(1)):          # "slide 3 is good but too long": slide 3
+        if (m.re in _KEEP_BUT and still(m)) or (m.re is _KEEP_STAYS and SP.asked_as_question(m.string, m.end(1))):
             return m.group(0)
         kept.update(nums_of(m.group(1)))
         return drop(m, 1)
+    said: list[tuple[str, str]] = []
+    t, good, wrong = SP.exceptions(_DROP.sub(lambda m: drop(m, 1), SP.split_clauses(t)))
+    fine.update(*map(nums_of, good))
+    fine.difference_update(*map(nums_of, wrong))
 
     def follow(m) -> str:
         if (m.group(1) or "").lower() in _LIKE_NOT:
             return m.group(0)
         like.update(nums_of(m.group(2)))
         return drop(m, 2)
-    for rx in _GOOD:                                         # before "like": "I like slide 1"
-        t = rx.sub(keep, t)
+    for rx in SP.PRAISE:                                     # before "like": "I like slide 1"
+        t = rx.sub(praise, t)
     for rx in _KEEP:
-        t = rx.sub(keep if rx is _KEEP_BUT else lambda m: kept.update(nums_of(m.group(1))) or drop(m, 1), t)
+        t = rx.sub(keep, t)
     for rx in _LIKE:
         t = rx.sub(follow, t)
-    want = nums_of(t) - kept
+    named = nums_of(t)
+    only = {k for m in _ONLY.finditer(t) for k in nums_of(m.group(1) or m.group(2))}
+    if only and "\ue002" not in t and not _REST_NEEDS.search(t):
+        t = t.replace("\ue003", " ")
+    kept |= fine - named                                     # "I like slide 3. Make slide 3 shorter"
+    want = named - kept or named
     everything = set(range(1, n + 1))
-    if "\ue002" in t or "\ue003" in t or (not want and (kept or like)):
-        want, kind = everything - kept - (like - nums_of(t)), "rest" if kept or like else "all"
-    else:
+    if "\ue002" in t or "\ue003" in t:
+        want, kind = everything - kept - (like - named), "rest" if kept or like else "all"
+    elif want or not (kept or like):
         kind = "named" if want else ""
+    elif said and kept == fine:                              # only praise: never "change all the others" by itself
+        if SP.about_it(said[-1][1]):
+            want, kept, kind = fine, set(), "named"
+        elif SP.beside(said[0][0], said[-1][1]):
+            want, kind = everything - fine, "rest"
+        else:
+            return Scope(kept=())
+    else:
+        want, kind = everything - kept - like, "rest"
     return Scope(tuple(sorted(want)), kind, tuple(sorted(kept))) if want else Scope(kept=tuple(sorted(kept)))
 
 
 def asked(task: str, n: int) -> Scope:
     """What the user's latest message and the model's request ask of a deck of n slides: never an earlier message. The
-    user's words decide; the request adds what they leave open, and the slides it names for "the rest" or "it"."""
+    user's words decide; the request adds what they leave open, and the slides it names for "the rest" or "it". When the
+    request names just the slides these patterns took for the ones to leave, the patterns misread: the model read the
+    whole message."""
     from engines.forge.units import now_of
     said, request = now_of(task)
     user, model = read(said, n), read(request, n)
@@ -149,6 +196,8 @@ def asked(task: str, n: int) -> Scope:
         return Scope(tuple(sorted(slides)) or None, model.kind if slides else "", tuple(sorted({*user.kept, *model.kept})))
     if model.kind != "named" or user.kind == "all":
         return user
+    if user.kind == "rest" and set(model.slides) <= set(user.kept):
+        return model
     both = set(user.slides) & set(model.slides)
     if user.kind == "named":
         return user if both else user._replace(slides=tuple(sorted({*user.slides, *model.slides})))

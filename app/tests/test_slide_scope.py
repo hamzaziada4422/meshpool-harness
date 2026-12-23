@@ -61,6 +61,63 @@ def test_the_slides_a_request_is_about(ask, want):
     assert E.revise_slides_asked(ask, N, SLIDES) == want
 
 
+@pytest.mark.parametrize("ask", [
+    "make {} look good", "please make {} look perfect", "make {} work well on a projector", "make sure {} reads well", "let {} look nice",
+    "get {} looking good", "have {} look great", "I want {} to look great", "I'd love it if {} looked good", "ensure {} is good",
+    "rework it so that {} looks good", "tell me when {} is good", "does {} look good? make it better", "{} is fine?", "Do you think {} looks good?",
+    "I like {}. Can you shorten its title?", "I like {}. Add a chart", "{} is great, make it blue", "{} is good except the title",
+    "{} is fine apart from the chart", "I'm not happy with {}", "keep {} and shorten it", "keep {} as is but fix the title", "don't leave {} as is",
+    "why don't we shorten {}?", "don't forget {}", "I like {}. Make {} shorter"])
+@pytest.mark.parametrize("slide,n", [("slide 3", 3), ("the last slide", 6)])
+def test_a_wish_or_a_question_is_not_praise(ask, slide, n):
+    """"Make slide 3 look good" rewrote every slide but slide 3 and said it was done."""
+    assert E.revise_slides_asked(ask.format(*[slide] * ask.count("{}")), N, SLIDES) == [n]
+
+
+@pytest.mark.parametrize("ask", [
+    "خلي الشريحة الثالثة جميلة", "اجعل الشريحة الثالثة ممتازة", "خلي السلايد الثالث حلو", "هل الشريحة الثالثة جيدة؟ حسنها", "خلي الشريحة الثالثة واضحة",
+    "ابغى الشريحة الثالثة جميلة", "أريد أن تكون الشريحة الثالثة ممتازة", "الشريحة الثالثة ممتازة، غيّر عنوانها", "الشريحة الثالثة جميلة لكن طويلة",
+    "خلي الشريحة الثالثة بس أقصر", "اترك الشريحة الثالثة وغير عنوانها"])
+def test_nor_is_one_in_arabic(ask):
+    assert E.revise_slides_asked(ask, N, SLIDES) == [3]
+
+
+@pytest.mark.parametrize("ask,want", [
+    # what is fine, except: the slide to change
+    ("everything looks good except slide 3", [3]), ("all slides are fine except slide 3", [3]), ("all good except slide 4", [4]),
+    ("everything is good apart from the second slide", [2]), ("the deck is great except the last slide, fix it", [6]),
+    ("I love everything except the last slide", [6]), ("I'm happy with everything except slide 3", [3]), ("love it, except slide 3", [3]),
+    ("everything looks good but slide 3", [3]), ("everything looks good, but not slide 3", [3]), ("all slides except the third are fine", [3]),
+    ("Except for slide 4, the deck is great", [4]), ("slides 1 to 5 are good except slide 3", [3]), ("no complaints except slide 4", [4]),
+    ("don't change anything except slide 3", [3]), ("leave everything as is except slide 3", [3]), ("no changes except slide 3", [3]),
+    ("كل شيء جيد ما عدا الشريحة الأخيرة", [6]), ("كل الشرائح ممتازة إلا الشريحة الثالثة", [3]), ("كله تمام إلا السلايد الثالث", [3]),
+    ("لا تغير إلا الشريحة الثالثة", [3]), ("اترك كل شيء كما هو ما عدا الشريحة الثالثة", [3]), ("ما عدا الشريحة 4 كل شيء ممتاز", [4]),
+    # what to do, except: the slide to leave
+    ("make everything look good except slide 3", but(3)), ("everything is too dense except slide 3", but(3)), ("clean slides except slide 3", but(3)),
+    ("the slides are not good except slide 3", but(3)), ("Everything is great. Translate all slides except slide 3", but(3)),
+    ("the text is good but shorten all slides except slide 1", but(1)), ("keep the text short except on slide 3", but(3)),
+    ("Except for slide 4, translate everything", but(4)), ("translate everything except the last", but(6)),
+    ("اجعل كل الشرائح جميلة ما عدا الشريحة الأولى", but(1)), ("كل الشرائح مش حلوة ما عدا الشريحة الأولى", but(1)),
+    ("ترجم العرض للإنجليزية ما عدا الغلاف", but(1))])
+def test_except_turns_round_what_is_said(ask, want):
+    """"Everything looks good except slide 3" rewrote every slide but the one complained about."""
+    assert E.revise_slides_asked(ask, N, SLIDES) == want
+
+
+@pytest.mark.parametrize("ask,want", [
+    ("less text on slides 3 and 4, slide 5 is fine", [3, 4]), ("less text on slide 3, slide 4 and slide 5 are fine", [3]),
+    ("shorten slide 3 and slide 4 is good", [3]), ("fix slides 3 and 4, slide 5 stays as is", [3, 4]), ("don't touch slide 1, slide 3 needs less text", [3]),
+    ("make slide 2, slide 3 and slide 4 look good", [2, 3, 4]), ("make sure slide 2, slide 3 and slide 4 are good", [2, 3, 4]),
+    ("اختصر الشريحتين 3 و4، الشريحة 5 جيدة", [3, 4]), ("less text, slide 5 is fine", but(5)), ("slide 5 is fine, less text", but(5)),
+    # the language a slide is in and stays in
+    ("translate slide 2 only, keep all other slides in English", [2]), ("translate slide 2 to Arabic and leave the rest in English", [2]),
+    ("Translate only slide 2. All other slides remain in English.", [2]), ("translate slide 2 only, the others in English", [2]),
+    ("Keep slide 1 in English and translate the rest", but(1)), ("translate the deck to Arabic, but leave the cover in English", but(1)),
+    ("ترجم الشريحة 2 فقط وخلي الباقي بالإنجليزي", [2])])
+def test_two_things_said_in_one_message(ask, want):
+    assert E.revise_slides_asked(ask, N, SLIDES) == want
+
+
 def led(*said, request=""):
     return lead_with_user_words(request or said[-1], latest_first(list(said)))
 
@@ -85,6 +142,15 @@ def test_the_latest_message_and_the_request_do():
                                      request="Shorten slide 2"), N, SLIDES) == [2]
 
 
+def test_a_request_that_names_the_slide_wins_over_a_misreading():
+    """Words no list has: the patterns keep slide 3, but the model read the message and asks for slide 3."""
+    odd = "everything looks splendiferous except slide 3"
+    assert SC.read(odd, N).slides == tuple(but(3))
+    assert E.revise_slides_asked(led("Make a deck", odd, request="Improve slide 3"), N, SLIDES) == [3]
+    assert E.revise_slides_asked(led("Make a deck", "I like slide 3. More colour", request="Add colour to slide 3"), N, SLIDES) == [3]
+    assert E.revise_slides_asked(led("Make a deck", "I like slide 3. More colour"), N, SLIDES) == ALL      # not "all the others"
+
+
 def test_the_brief_of_the_deck_is_no_follow_up():
     """The agent repairs the deck it just built: the only message is the request for that deck."""
     said = led("Make a 6 slide deck on tea. The last slide should say who buys.", request="Tighten the text")
@@ -107,7 +173,8 @@ def test_slides_added_to_a_deck():
 
 
 @pytest.mark.parametrize("said,want", [("less text", ALL), ("translate all slides except the last slide", but(6)),
-                                       ("the second slide is empty", [2])])
+                                       ("the second slide is empty", [2]), ("make slide 3 look good", [3]),
+                                       ("everything looks good except slide 3", [3])])
 def test_the_engine_rewrites_those_slides(tmp_path, monkeypatch, said, want):
     """revise_slides as the office server calls it: the last messages ride on the request, no slide numbers."""
     from engines.forge import build as B
@@ -139,7 +206,8 @@ def test_a_slide_the_deck_does_not_have_says_nothing():
     assert SC.read("slide 15 is empty", N) == SC.Scope()
 
 
-@pytest.mark.parametrize("ask", ["الشريحة الأولى والثانية و" * 200, "slide 1 and " * 300, "slides 2, 3, 4, " * 200, "use the look " * 400])
+@pytest.mark.parametrize("ask", ["الشريحة الأولى والثانية و" * 200, "slide 1 and " * 300, "slides 2, 3, 4, " * 200, "use the look " * 400,
+                                 "slide 3 is good, everything is good and nice " * 200 + "except slide 2", "very " * 1000 + "good except slide 3"])
 def test_a_long_request_is_read_at_once(ask):
     """One separator could match in two ways, and thirty slides in a row took minutes."""
     import time

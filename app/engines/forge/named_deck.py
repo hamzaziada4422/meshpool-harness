@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import re
 
+from engines.forge.asked import _LANGUAGE
+
 _CARD = ("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen "
          "eighteen nineteen twenty").split()
 _ORD = ("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth "
@@ -61,13 +63,14 @@ _AR_THE = re.compile(_AR_B + _AR_SLIDE + rf"\s+(?P<before>قبل\s+)?ال(?P<n>�
 _AR_PRE = re.compile(_AR_B + rf"(?P<n>اخر|{_AR_NTHS})\s+(?:شريحه|سلايده?|صفحه){_AR_E}")
 _AR_RUN = re.compile(_AR_B + rf"(?:(?P<end>اول|اخر)\s+(?:(?P<two>{_AR_TWO})|(?P<k>\d{{1,2}}|{_AR_CARDS})\s+(?:شرائح|سلايدات|صفحات))|"
                      rf"ال(?:(?P<two2>{_AR_TWO})|(?:شرائح|سلايدات|صفحات)\s+ال(?P<k2>\d{{1,2}}|{_AR_CARDS}))\s+ال(?P<end2>اولي\w*|اوليين|اخير\w*)){_AR_E}")
-_AR_COVER = re.compile(_AR_B + rf"(?:ال)?(?:شريحه|سلايده?|صفحه)\s+ال(?:غلاف|عنوان){_AR_E}")
+_AR_COVER = re.compile(_AR_B + rf"(?:(?:ال)?(?:شريحه|سلايده?|صفحه)\s+ال(?:غلاف|عنوان)|(?<=لل)غلاف|(?:ال)غلاف){_AR_E}")
 
 
+_LANGS = _LANGUAGE.pattern.removeprefix("(?i)").removesuffix(r"\b")          # "leave the cover in English" is this deck's
 # "page 12 of the annual report", "صفحه 12 من التقرير": a page of a source, not of the deck
-_ELSEWHERE = re.compile(r"\s+(?:(?:of|in|from)\s+(?!\s|(?:(?:the|this|my|our)\s+)?(?:deck|presentation|slides)\b)|"
+_ELSEWHERE = re.compile(rf"\s+(?:(?:of|in|from)\s+(?!\s|english\b|{_LANGS}\b|(?:(?:the|this|my|our)\s+)?(?:deck|presentation|slides)\b)|"
                         r"(?:من|في)\s+(?!\s|(?:ال)?(?:عرض|شرائح|deck)))", re.I)
-_PAGE = re.compile(r"\b(?:pages?|cover)\b|صفح", re.I)
+_PAGE = re.compile(r"\b(?:pages?|cover)\b|صفح|الغلاف", re.I)
 
 
 def _of_deck(m) -> bool:
@@ -183,7 +186,8 @@ _PDF = re.compile(r"\b(?:to|as|in|into|a)\s+(?:an?\s+)?pdf\b(?!\s+(?:i|we|you|th
                   r"(?:الي|الى|إلى|بصيغه|بصيغة|ملف|ك)\s*pdf", re.I)
 _EDIT = re.compile(r"\b(?:fix|improve|clean|tidy|adjust|update|change|correct|replace|add|insert|remove|delete|shorten|translate|rewrite|edit)\b", re.I)
 _ASK_ONLY = re.compile(r"^\W*(?:(?:what|why|how|where|when|who|which|is|are|does|do)\b|(?:هل|ما|ماذا|لماذا|كيف|أين|متى|كم)\s)[^!]*[?؟]\s*$|"
-                       r"^\W*(?:please\s+)?(?:summari[sz]e|explain|describe|review|check|read|tell me|لخص|اشرح|راجع)\b(?!.*(?:\b(?:and|then|fix|correct|update)\b|\sو))", re.I)
+                       r"^\W*(?:how\s+(?:many|long|much)|what(?:'s|\s+is|\s+are)|which|who|كم\s|ما\s+(?:هو|هي)\s)[^!.?\n]*[.\s]*$|"
+                       r"^\W*(?:please\s+)?(?:summari[sz]e|explain|describe|review|compare|check|read|tell me|لخص|اشرح|راجع)\b(?!.*(?:\b(?:and|then|fix|correct|update)\b|\sو))", re.I)
 
 # The deck as what a new one is made from: "in the look of board.pptx", "using the template board.pptx", "one pager from
 # board.pptx", "بنفس شكل board.pptx". \u25a1 is the deck's file name. "Improve the look of \u25a1" changes that deck.
@@ -195,9 +199,32 @@ _SOURCE = re.compile(
     rf"\b(?:using|based\s+on|modell?ed\s+on|like|from|out\s+of|use)\s+(?:the\s+|my\s+|our\s+)?(?:(?:\w+\s+)?{_LOOK_OF}\s+(?:(?:of|from)\s+)?|(?:template|style|look|design)\s+in\s+|deck\s+|file\s+)?\u25a1|"
     rf"(?:نفس|ذات)\s+(?:\S+\s+){{1,3}}\u25a1|(?:باستخدام|مستخدما|باستعمال|بناء\s+علي|اعتمادا\s+علي|بالاعتماد\s+علي|استنادا\s+الي|علي\s+غرار|مثل|زي|من)\s+"
     rf"(?:(?:قالب|ملف|عرض|شكل|تصميم)\s+)?\u25a1|(?<!\w)(?:ب|علي\s+)(?:قالب|شكل|تصميم|ستايل|اسلوب)\s+\u25a1", re.I)
+# What the named deck is used as ("take \u25a1 as the starting point for ...", "استخدم \u25a1 كقالب"), a deck like it on another
+# subject ("the same as \u25a1 but for hiring"), and a deck that answers it
+_ROLE = r"(?:template|starting\s+point|start|base|basis|reference|model|example|guide|source|inspiration|foundation|sample|blueprint|skeleton|pattern)"
+_AS_BASE = re.compile(
+    rf"(?<!\bof )(?<!\bin )(?<!\bon )(?<!\bsave )(?<!\bexport )\u25a1\s+(?:as|for)\s+(?:(?:the|an?|my|our|your)\s+)?(?:\w+\s+)?{_ROLE}\b(?!\s+(?:for|on|of)\s+(?:all|every|each|the\s+(?:other|rest|slides))\b)|"
+    r"(?<!في )(?<!من )\u25a1\s+(?:ك\s?(?:ال)?(?:قالب|نموذج|مرجع|اساس|مثال|قاعده|مصدر|نقطه|بدايه)|(?:قالبا|نموذجا|مرجعا|اساسا|مثالا|مصدرا|قاعده)(?!\w))|"
+    r"\bsame\s+(?:(?:thing|deck|presentation|slides|story|structure)\s+)?as\s+(?:(?:in|the|my|our)\s+)*\u25a1\s*,?\s*(?:but|only|just|except|for|about|on)\b|"
+    r"(?:\A|[.!?;]\s+)(?:(?:please|can\s+you|could\s+you)\s+)*(?:repeat|replicate|recreate|duplicate|clone|copy)\s+\u25a1\s+(?:for|but|about|on|with)\b|"
+    r"(?:\A|[.!?;]\s+)(?:(?:please|can\s+you|could\s+you)\s+)*(?:do|make|create|build|write|prepare|draft|produce|give\s+me|need)\s+(?:me\s+)?the\s+(?:[\w-]+\s+){1,3}(?:version|edition|variant)\s+of\s+\u25a1|"
+    r"\bbuild(?:ing)?\s+(?:up)?on\s+\u25a1|\b(?:reply|respond|response|answer|follow[- ]?up|sequel|counter)\s+(?:to|for|on)\s+\u25a1\s+(?:with|by|on|about|for|in)\b|"
+    r"(?:نفس|مثل|زي)\s+(?:\S+\s+)?\u25a1\s+(?:لكن|ولكن|بس)|(?<!\w)و?(?:كرر|انسخ|قلد)\w?\s+\u25a1\s+(?:ل\S+|عن|لكن|بس)", re.I)
+# "for a deck on hiring", "لعرض عن التوظيف": the thing to make, when nothing is to be changed in the named one
+_FOR_A_DECK = re.compile(
+    r"\b(?:for|into|as|towards?)\s+an?(?:other)?\s+(?:(?!to\b|on\b|in\b|for\b|of\b)[\w-]+\s+){0,3}(?:decks?|presentations?|pitch|slideshow|proposal)\s+(?:on|about|covering)\s+"
+    r"(?!(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|(?:the\s+)?\d|(?:january|february|march|april|may|june|july|august|september|october|november|december|tomorrow|stage|screen|zoom|teams)\b)|"
+    r"(?<!\w)ل(?:عرض|بريزنتيشن|شرائح)\s+(?:\S+\s+)?(?:عن|حول|بخصوص)(?!\w)", re.I)
+_CHANGES_IT = re.compile(
+    r"\b(?:fix|improve|clean|tidy|adjust|update|change|correct|replace|insert|remove|delete|shorten|translate|rewrite|edit|polish|restyle|redesign|simplify|"
+    r"trim|condense|tighten|cut|rework)\b[^.;\n]*\u25a1|(?:غير|اختصر|ترجم|حسن|عدل|صلح|احذف|لخص|بسط|حول)\w?\s[^.\n]*\u25a1", re.I)
 _SOURCE_LAST = re.compile(rf"[,;:\u2013-]\s*(?:the\s+)?{_LOOK_OF}\s+(?:of|as|from)\s+\u25a1", re.I)      # "a tea pitch, look of \u25a1"
-_ON_IT = re.compile(r"\bmake\s+\u25a1\s+(?:look|feel|read|less|more|easier|\w+er\b|an?\s(?!.*\b(?:on|about)\b))", re.I)
-_TAKES_OUT = re.compile(r"\b(?:remove|delete|drop|take|cut|strip|erase|clear|clean|trim)\b[^.;\n]*\bfrom\s+(?:(?:the|my|our)\s+)?\u25a1|"
+_ON_IT = re.compile(r"\bmake\s+\u25a1\s+(?:look|feel|read|less|more|easier|\w+er\b|an?\s(?!.*\b(?:on|about)\b))|"
+                    r"\bmake\s+(?:all|every|each)\s+(?:of\s+)?(?:the\s+)?slides?\s+(?:in|of)\s+\u25a1|"
+                    r"\b(?:need|want)\s+\u25a1\s+(?!as\b|but\b|for\s+an?\b)\w", re.I)
+_TAKES_OUT = re.compile(r"\b(?:from|on|with|use|take|open)\s+\u25a1\s*,?\s*(?:(?:and|then|please|to)\s+)*(?:remove|delete|drop|cut|strip|erase|take\s+out|tidy|clean|fix|"
+                        r"polish|improve|shorten|simplify|translate)\b|(?:من|في)\s+\u25a1\s*[,،]?\s*و?(?:احذف|ازل|امسح|شيل|انزع|اختصر|عدل)|"
+                        r"\b(?:remove|delete|drop|take|cut|strip|erase|clear|clean|trim)\b[^.;\n]*\bfrom\s+(?:(?:the|my|our)\s+)?\u25a1|"
                         r"(?:احذف|ازل|امسح|شيل|انزع)[^.\n]*\sمن\s+\u25a1|\buse\s+\u25a1\s*(?:,|and)\s+(?:to\s+)?(?:fix|update|change|shorten|translate|make)\b|"
                         r"\bkeep\w*\s[^.;\n]*\u25a1\s*,?\s*(?:but|and)\b", re.I)
 # "make a deck on hiring", "اعمل عرض عن التوظيف": one more deck, not the one named
@@ -218,6 +245,8 @@ def makes_another(text: str, name: str = "") -> bool:
     t = _mark(str(text or ""), name)
     if _ON_IT.search(t):
         return False
+    if _AS_BASE.search(t) or (_FOR_A_DECK.search(t) and not _CHANGES_IT.search(t)):
+        return True
     return bool(_MAKES.search(t) or (_SOURCE.search(t) and not _TAKES_OUT.search(t))
                 or (_SOURCE_LAST.search(t) and not _EDIT.search(t)))
 
@@ -230,10 +259,10 @@ def job(text: str, name: str = "") -> str:
     if adds_slides(t):
         return "add"
     if makes_another(t, name) or (not _ON_IT.search(_mark(t, name)) and (
-            styled_deliverable(t) or _NEW.search(_FILE.sub(" ", t)) or _NEW_AR.search(t))):
+            (styled_deliverable(t) and not _CHANGES_IT.search(_mark(t, name))) or _NEW.search(_FILE.sub(" ", t)) or _NEW_AR.search(t))):
         return "new"
     if _PDF.search(t) and not _EDIT.search(t):
         return "pdf"
     if _OTHER_KIND.search(t) and re.search(r"\b(?:turn|convert|export|change|transform)\b", t, re.I):
         return "new"
-    return "read" if _ASK_ONLY.search(t) else "change"
+    return "read" if _ASK_ONLY.search(_FILE.sub("deck", t)) else "change"
