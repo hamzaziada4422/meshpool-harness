@@ -116,9 +116,9 @@ def classify(slide: dict, planned: dict, arch: str, lost: list, chart_hits: list
     if isinstance(planned, dict) and planned.get("archetype") == "library" and arch == "library":
         return dict(rec, library=True, how="layout", item_hidden=True)
     if any(chart_hits):
-        return dict(rec, library=True, how="chart preset")
+        return dict(rec, library=False, preset="chart", why="a native chart in the colours of a library preset")
     if any(table_hits) and (is_table_slide(slide) or is_table_slide(planned)):
-        return dict(rec, library=True, how="table preset")
+        return dict(rec, library=False, preset="table", why="a native table in the style of a library preset")
     if isinstance(planned, dict) and planned.get("archetype") == "library" and arch != "library":
         return dict(rec, library=False, why="the layout was picked but could not be drawn")
     got = None

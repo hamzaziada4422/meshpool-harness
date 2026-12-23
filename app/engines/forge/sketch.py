@@ -72,7 +72,7 @@ def _exhibit(s: dict):
         return got
     a = str(s.get("archetype") or "")
     pts = [x for x in s.get("points") or [] if isinstance(x, dict)]
-    if a == "executive_summary" and pts:               # each point a part: its lead over its support
+    if a == "executive_summary" and pts:               # (claims drawn on chevrons by the engine) each point a part: its lead over its support
         return "summary", [{"head": LP._t(x.get("lead") or x.get("title")), "value": "", "prov": x.get("prov"),
                             "body": " ".join(LP._t(b) for b in x.get("bullets") or [] if LP._t(b)) or LP._t(x.get("text")),
                             "icon": x.get("icon") if isinstance(x.get("icon"), str) else None} for x in pts], \
@@ -95,17 +95,17 @@ def zones(kind: str, n: int, side: dict) -> list[dict]:
     from . import library_pick as LP
     from . import parts as P
     from . import render as R
-    tk, bl = side.get("takeaway"), side.get("bullets")
+    tk, bl, hd = side.get("takeaway"), side.get("bullets"), side.get("heading") or ""
     has_side = bool(LP._t(tk) or bl)
     full = P.regions("full", R.BODY_Y + 0.05, R.BODY_B)[0]
     wide = kind in ("process", "timeline", "next_steps") and n >= 5
     if not has_side:
-        return [{"name": "exhibit", "box": full}]
+        return [{"name": "exhibit", "box": LP._boxes(False, False, heading=hd)}]
     if wide:                                           # a long row reads across the page: the notes go under it
-        ex = LP._boxes(True, True, tk, bl)
+        ex = LP._boxes(True, True, tk, bl, hd)
         return [{"name": "exhibit", "box": ex},
-                {"name": "notes", "box": (full[0], ex[1] + ex[3] + P.GAP, full[2], full[3] - ex[3] - P.GAP)}]
-    ex = LP._boxes(True, False, tk, bl)
+                {"name": "notes", "box": (full[0], ex[1] + ex[3] + P.GAP, full[2], full[1] + full[3] - ex[1] - ex[3] - P.GAP)}]
+    ex = LP._boxes(True, False, tk, bl, hd)
     return [{"name": "exhibit", "box": ex},
             {"name": "notes", "box": (ex[0] + ex[2] + P.GAP, ex[1], full[0] + full[2] - ex[0] - ex[2] - P.GAP, ex[3])}]
 
@@ -134,11 +134,11 @@ def _score(lab: dict, kind: str, n: int, want_icons: bool, bodies: bool = True) 
     if lab.get("kind") not in kinds or not lab.get("usable"):
         return None
     c = lab.get("count") or 0
-    if c != n and os.environ.get("MH_SKETCH_EXACT", "1") != "0":
-        return None                                        # recounted layouts leave the template's spare shapes
-    lo, hi = (lab.get("count_range") or [c] * 2)[:2]
-    if not (lo <= n <= hi):
-        return None
+    if c != n:                                             # its parts are re-counted (library_fit.adapted): a row or a
+        from .library_fit import span_of                   # column within the range its label names
+        lo, hi = span_of(lab, c)
+        if c < 2 or lab.get("layout") not in ("horizontal", "vertical", "free", "stacked") or not lo <= n <= hi:
+            return None
     sc = 4.0 - 1.5 * kinds.index(lab["kind"])
     sc += 3.0 if c == n else 1.0
     roles = [x.get("role") for x in lab.get("shapes") or []]
@@ -146,9 +146,9 @@ def _score(lab: dict, kind: str, n: int, want_icons: bool, bodies: bool = True) 
         sc += 2.0 if lab.get("icons") or "icon" in roles else 0.0
         sc -= 1.0 if lab.get("numbered") else 0.0         # icons carry the order: no numbers as well
     loose = sum(1 for x in lab.get("shapes") or [] if x.get("role") == "decor" and x.get("unit") is None)
-    if roles.count("decor") > 3 * n + 2 or loose > n + 2:
+    if roles.count("decor") > 3 * max(n, c) + 2 or loose > max(n, c) + 2:
         return None                                        # more ornament than content (a band of dots, a scatter)
-    sc -= 0.4 * max(0, roles.count("decor") - n)           # plain first: lines and white space over filled shapes
+    sc -= 0.4 * max(0, roles.count("decor") - max(n, c))           # plain first: lines and white space over filled shapes
     unit_roles = [{r.get("role") for r in lab.get("shapes") or [] if r.get("unit") == i} for i in range(c)]
     if not all(u & {"label", "body", "number", "kpi_value"} for u in unit_roles):
         return None                                        # every part has its own words on the page
@@ -239,6 +239,7 @@ def search(kind: str, units: list, side: dict, box: tuple, want_icons: bool, use
     """Whole-slide layouts from every library that hold this exhibit, best first, each checked for fit with the
     slide's own words: [{"item", "kind", "count", "score", "fits", "origin"}]."""
     from . import kb
+    from . import library_fit as LF
     from . import library_pick as LP
     n = len(units)
     if not n:
@@ -260,12 +261,12 @@ def search(kind: str, units: list, side: dict, box: tuple, want_icons: bool, use
         found.append((sc, iid, lab))
     found.sort(key=lambda x: (-x[0], x[1]))
     out = []
-    for sc, iid, lab in found[:60]:
+    for sc, iid, lab in found[:90]:
         it = kb.item(iid)
-        if not it:
+        if LF.refused(it):
             continue
         try:
-            f = LP.fit(iid, units, box, kind == "matrix")
+            f = LF.fitted(iid, kind, units, box, lab)
         except Exception as e:  # noqa: BLE001
             swallowed(e, "forge.sketch.fit")
             f = None
