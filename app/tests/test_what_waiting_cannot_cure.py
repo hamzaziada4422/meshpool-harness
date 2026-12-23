@@ -1,6 +1,10 @@
 """A turn starts again by itself only when the service could not be reached. A model that goes silent ends the step once,
 a certificate that is not trusted and a proxy that wants a sign-in end it at once, each with its real reason first. They
 all read "Couldn't reach the model" or "did not answer", and the chat started the paid work again up to 20 times."""
+import json
+import socket
+import ssl
+import subprocess
 import threading
 import time
 
@@ -119,6 +123,81 @@ def test_a_line_that_drops_in_the_handshake_is_a_lost_line(agent, monkeypatch, w
     err = fails(raw, raw)
     assert "certificate" not in err["text"] and err.get("resume") is not False, err
     assert _resumes(err, monkeypatch) and _resumes(err, monkeypatch, scheduled={"id": "t"})
+
+
+@pytest.fixture
+def tls(tmp_path):
+    """A real HTTPS model server on this computer whose first two connections close in the handshake."""
+    cert, key = str(tmp_path / "c.pem"), str(tmp_path / "k.pem")
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert, "-days", "2",
+                    "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost"], check=True, capture_output=True)
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(cert, key)
+    srv = socket.create_server(("127.0.0.1", 0))
+    seen = {"dropped": 0, "served": 0, "cert": cert, "url": f"https://localhost:{srv.getsockname()[1]}/v1"}
+
+    def one(s):
+        try:
+            if seen["dropped"] < 2:
+                seen["dropped"] += 1
+                s.recv(2000)
+                s.close()
+                return
+            t = ctx.wrap_socket(s, server_side=True)
+            raw = b""
+            while b"\r\n\r\n" not in raw:
+                raw += t.recv(65536)
+            head, _, rest = raw.partition(b"\r\n\r\n")
+            size = next(int(x.split(b":")[1]) for x in head.split(b"\r\n") if x.lower().startswith(b"content-length")) \
+                if b"content-length" in head.lower() else 0
+            while len(rest) < size:
+                rest += t.recv(65536)
+            seen["served"] += 1
+            out = json.dumps({"id": "x", "choices": [{"index": 0, "message": {"role": "assistant", "content": "RECOVERED"},
+                              "finish_reason": "stop"}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}}).encode()
+            t.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "
+                      + str(len(out)).encode() + b"\r\n\r\n" + out)
+            t.close()
+        except (OSError, ValueError):
+            s.close()
+
+    def loop():
+        while True:
+            try:
+                s, _ = srv.accept()
+            except OSError:
+                return
+            threading.Thread(target=one, args=(s,), daemon=True).start()
+    threading.Thread(target=loop, daemon=True).start()
+    yield seen
+    srv.close()
+
+
+@pytest.mark.parametrize("trusted", [True, False])
+def test_a_real_handshake_that_drops_recovers_and_an_untrusted_certificate_does_not(tls, tmp_path, monkeypatch, trusted):
+    """Over a real TLS connection, with the real health check (conftest makes every check fail)."""
+    from meshpool_harness.agent import core as K
+    monkeypatch.setenv("MESHPOOL_API_KEY", "k")
+    monkeypatch.setenv("MESHPOOL_BASE_URL", tls["url"])
+    monkeypatch.setenv("MH_STREAM", "0")
+    monkeypatch.delenv("MH_RECOVER_MIN", raising=False)
+    monkeypatch.setattr(GW, "BACKOFF_S", 0.2)
+    monkeypatch.setattr(Agent, "_probe", lambda self, base, key, model: K._probe_once(base, key, model))
+    if trusted:
+        monkeypatch.setenv("SSL_CERT_FILE", tls["cert"])
+    else:
+        tls["dropped"] = 2                       # nothing drops: only the certificate is wrong
+    said = []
+    a = Agent(str(tmp_path), mode="auto", emit=said.append)
+    a.interactive = True
+    a.send("write a haiku")
+    errors = [e for e in said if e["type"] == "error"]
+    if trusted:
+        assert tls["dropped"] == 2 and not errors
+        assert any(e["type"] == "assistant" and "RECOVERED" in str(e.get("text")) for e in said)
+    else:
+        assert tls["served"] == 0 and errors[-1]["resume"] is False
+        assert "security certificate could not be checked" in errors[-1]["text"]
 
 
 @pytest.mark.parametrize("why", ["certificate verify failed: certificate has expired (_ssl.c:1000)", "Hostname mismatch, certificate is not valid for 'x'",
