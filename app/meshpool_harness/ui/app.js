@@ -389,12 +389,12 @@ function askList(list) {
   if (!seen.length) return "";
   return `<ul class="asklist" aria-label="Files">${seen.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("")}${seen.length > 8 ? `<li class="more">and ${seen.length - 8} more</li>` : ""}</ul>`;
 }
-function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = false, allowEmpty = false, check = "", list = [], required = ""}) {
+function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = false, allowEmpty = false, check = "", list = [], required = "", draw, onCancel}) {       // draw(el) fills the text's place; onCancel: only the button itself, not Esc or a click outside
   return new Promise(res => {
     const sc = document.createElement("div"); sc.className = "scrim dlg-scrim";
     const input = value !== undefined;
-    sc.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ""}${askList(list)}${input ? `<input id="dlgIn" value="${esc(value)}" spellcheck="false">` : ""}${check ? `<label class="dlgck"><input type="checkbox" id="dlgCk" checked> ${esc(check)}</label>` : ""}<div class="row"><button class="btn" data-a="0">${esc(cancel)}</button><button class="btn ${danger ? "danger" : "primary"}" data-a="1">${esc(ok)}</button></div></div>`;
-    document.body.appendChild(sc);
+    sc.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${draw ? `<div class="msg-ai" dir="auto"></div>` : text ? `<p>${esc(text)}</p>` : ""}${askList(list)}${input ? `<input id="dlgIn" value="${esc(value)}" spellcheck="false">` : ""}${check ? `<label class="dlgck"><input type="checkbox" id="dlgCk" checked> ${esc(check)}</label>` : ""}<div class="row"><button class="btn" data-a="0">${esc(cancel)}</button><button class="btn ${danger ? "danger" : "primary"}" data-a="1">${esc(ok)}</button></div></div>`;
+    document.body.appendChild(sc); draw?.($(".msg-ai", sc));
     const done = v => { sc.remove(); document.removeEventListener("keydown", key, true); res(v); };
     const val = () => check ? {checked: $("#dlgCk", sc).checked} : input ? ($("#dlgIn", sc).value.trim() || (allowEmpty ? "" : null)) : true;
     // required: an empty box says what is missing, inside the dialog, and the dialog stays (qa1-002)
@@ -406,10 +406,10 @@ function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = fa
       }
       done(v);
     };
-    const key = e => { if (e.key === "Escape") { e.stopPropagation(); done(input ? null : false); } if (e.key === "Enter") { e.preventDefault(); if (document.activeElement?.dataset?.a === "0") done(input ? null : false); else submit(); } };
+    const key = e => { if (e.key === "Escape") { e.stopPropagation(); done(input ? null : false); } if (e.key === "Enter") { e.preventDefault(); if (document.activeElement?.dataset?.a === "0") document.activeElement.click(); else submit(); } };
     document.addEventListener("keydown", key, true);
     sc.addEventListener("mousedown", e => { if (e.target === sc) done(input ? null : false); });
-    $$("[data-a]", sc).forEach(b => b.onclick = () => { if (b.dataset.a === "1") submit(); else done(input ? null : false); });
+    $$("[data-a]", sc).forEach(b => b.onclick = () => { if (b.dataset.a === "1") submit(); else { onCancel?.(); done(input ? null : false); } });
     const f = input ? $("#dlgIn", sc) : $("[data-a='1']", sc); f.focus(); if (input) f.select();
   });
 }
@@ -1013,7 +1013,7 @@ const SLASH = [
     if (!S.cur) return toast("Open a chat first.");
     if (!arg) return toast("Type your question after /btw.");
     toast("Asking on the side…", 2500);
-    try { const r = await post(`/api/agent/${S.cur.id}/btw`, {question: arg}); await ask({title: "By the way", text: r.answer, ok: "Close", cancel: "Copy"}) === false && navigator.clipboard?.writeText(r.answer); }
+    try { const r = await post(`/api/agent/${S.cur.id}/btw`, {question: arg}); let el; await ask({title: "By the way", draw: x => { el = x; mdRender(x, r.answer); }, ok: "Close", cancel: T("chat.copy"), onCancel: () => copyReply(el)}); }
     catch (e) { toast(e.message, 6000); }
   }],
   ["/compact", "Summarize the earlier steps to free up room (/compact what to keep in full)", async arg => {
@@ -5111,7 +5111,7 @@ async function restartApp(bootBefore) {
   document.addEventListener("click", e => {          // the buttons that appear on hover under a message of yours
     const ma = e.target.closest("[data-ma]"); if (!ma || !ma.closest(".msg-user")) return;   // the MCP library's Add button also has data-ma
     const text = userText(ma.closest(".msg-user"));
-    if (ma.dataset.ma === "copy") navigator.clipboard.writeText(splitAtt(text).text).then(() => toast("Copied"), () => toast("Could not copy."));   // your words, not the files note
+    if (ma.dataset.ma === "copy") copyMarkdown(splitAtt(text).text);   // your words, not the files note
     else if (ma.dataset.ma === "rewind" || ma.dataset.ma === "fork") rewindFork(ma.dataset.ma, ma.closest(".msg-user"));
     else { const i = $("#input"); i.value = text; i.focus(); i.dispatchEvent(new Event("input")); toast("Edit it and send to ask again.", 3500); }
   });

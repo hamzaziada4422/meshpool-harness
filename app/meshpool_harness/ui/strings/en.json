@@ -807,6 +807,8 @@
  "speech.nothing_heard": "No words were heard. Check that your microphone is on, then try again.",
  "speech.no_voice": "This computer has no voice for the language of this reply. Add one in its speech settings, then try again.",
  "chat.copy_reply": "Copy reply",
+ "chat.copied": "Copied",
+ "chat.not_copied": "Could not copy.",
  "chat.check_this": "Check this",
  "chat.check_this_label": "Check this: have an independent reviewer check the result",
  "chat.try_again": "Try again",
