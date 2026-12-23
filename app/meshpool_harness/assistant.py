@@ -56,15 +56,6 @@ ENGINES = ("Slides come from the meshpool office tools: make_deck for a deck, ad
            "written by a script with live formulas (skill excel-model) and checked with recalc_and_read. "
            "To change a file the user already has (.docx, .xlsx, .pptx), use edit_office_file: it keeps their "
            "formatting and formulas.")
-# Office direct (a lean Work chat, core._office_direct_on): the agent writes small office files itself, as Codex does.
-# office3 trace (xlsx_budget, 2 reps): told "never write a .xlsx by hand" while the hand-build guard was off and the
-# engines were not the way, one rep read Meshpool's own source for 27 calls looking for a way (59 calls); the rep that
-# wrote it with openpyxl took 7.
-ENGINES_DIRECT = ("Office files: write a new workbook, document, deck or PDF yourself with openpyxl, python-docx, "
-                  "python-pptx or reportlab, in the project folder under the name the user gave; formulas stay live "
-                  "formulas and charts stay native charts. To change a file the user already has (.docx, .xlsx, "
-                  ".pptx), open it with the same library and change only what was asked, keeping its sheets, styles "
-                  "and formulas.")
 
 import contextlib
 import difflib
@@ -525,10 +516,11 @@ def context_block(task: str = "", root: str = "", project_id: str = "", chat_id:
 
 
 def _notes(tools: str, office, mem_on: bool, incognito: bool) -> str:
-    """The "Notes from Meshpool" paragraph: only the tools the agent has are named. office: True (the engines'
-    rules), "direct" (the agent writes office files itself, ENGINES_DIRECT) or False."""
-    if office == "direct":
-        return _notes(tools, False, mem_on, incognito).rstrip() + " " + ENGINES_DIRECT
+    """The "Notes from Meshpool" paragraph: only the tools the agent has are named. office: it has the office
+    tools. tools "chat": meshpool's own Chat agent, whose instructions (chat_text.py) say the rest."""
+    if tools == "chat":
+        from meshpool_harness.chat_text import INCOGNITO
+        return INCOGNITO if incognito else ""
     if tools == "none":
         return "Notes from meshpool: cite sources with links." + ((" " + ENGINES) if office else "")
     if tools == "deferred":
@@ -557,8 +549,8 @@ def build_context(task: str = "", root: str = "", project_id: str = "", chat_id:
     """context_block with its parts: {text, facts: [ids given], sections: [{title, text, ids}]} for the X-ray.
     `rules`: add HONESTY and PLAIN (Meshpool's own agents carry them in their system prompt, so their first message
     leaves them out; Pi and Codex get them here, once). `tools`: which Meshpool tools the agent has, "all", "deferred"
-    (found through tool_search) or "none" (an outside agent started without Meshpool's servers); `office`: it has the
-    office tools."""
+    (found through tool_search), "none" (an outside agent started without Meshpool's servers) or "chat" (meshpool's own
+    agent in the Chat tab: its rules are its system prompt, chat_text.py); `office`: it has the office tools."""
     st = settings()
     mem_on = st["memory_on"] and not incognito
     MS = _MS()
@@ -581,7 +573,7 @@ def build_context(task: str = "", root: str = "", project_id: str = "", chat_id:
     if rules:                                  # meshpool's own agents have SCRATCH_RULE in their system prompt
         if not lean:                           # Pi's coding chats: the short rules only (the 450-character budget)
             parts.append(NO_SCRATCH_COPIES)
-    if chat:                                   # Chat mode, not the Code tab: outcomes, not implementation
+    if chat and tools != "chat":               # Chat mode, not the Code tab: outcomes, not implementation
         parts.append(CHAT_MODE)
         if office and tools == "all":          # the office reader is there: office files are read with it
             parts.append(CHAT_MODE_OFFICE)

@@ -332,8 +332,8 @@ def test_a_pdf_the_user_has_is_not_a_pdf_to_make_and_the_note_has_no_secrecy_lin
             "them and when do I have to pay by?")
     assert CAP.needs(maya) == []
     assert CAP.needs("turn this into a PDF") == ["pdf"] and CAP.needs("make a PDF of the price list") == ["pdf"]
-    for direct in (False, True):
-        note = CAP.note(["pdf"], direct=direct)          # round 3: a neutral note, no "do not mention" (Priya)
+    from meshpool_harness import chat_text as CHAT
+    for note in (CAP.note(["pdf"]), CHAT.file_note(["pdf"])):          # round 3: a neutral note, no "do not mention" (Priya)
         assert "ignore this note." in note and "mention" not in note.lower(), note
 
 

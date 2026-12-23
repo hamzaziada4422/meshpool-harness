@@ -351,7 +351,10 @@ def test_the_check_budget_allows_a_recheck_after_a_rebuild_only(tmp_path, monkey
     assert run().startswith("[meshpool] Not run")                 # and once only per rebuild
 
 
-def test_the_check_budget_is_told_at_the_start_of_a_deliverable_turn(tmp_path, monkeypatch):
+def test_the_check_budget_is_told_with_the_first_check_not_with_the_message(tmp_path, monkeypatch):
+    """Q1 (Dec 2026): the budget is for the model that runs a check, and the first check's result has it. What the note
+    was there for, a home-made Checks sheet reported as the check, is in the note for a workbook."""
+    from meshpool_harness import chat_text as CHAT
     monkeypatch.setenv("MH_OFFICE_LOOK_CAP", "2")
     a = Agent(str(tmp_path), mode="auto")
     monkeypatch.setattr(a, "_office_direct", lambda: True)
@@ -360,7 +363,8 @@ def test_the_check_budget_is_told_at_the_start_of_a_deliverable_turn(tmp_path, m
     a.send("Build a DCF of Edita")
     first_user = [m for m in a.bodies[0]["messages"] if m["role"] == "user"][-1]["content"]
     text = first_user if isinstance(first_user, str) else json.dumps(first_user)
-    assert "Check budget for this reply" in text and "up to 2 times" in text
+    assert "Check budget" not in text
+    assert "does not replace meshpool's check" in CHAT.file_note(["spreadsheet"], "Build a DCF of Edita")
 
 
 def test_a_hand_built_dcf_gets_the_substance_items_of_the_md_rubric(tmp_path, monkeypatch):

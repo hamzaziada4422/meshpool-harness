@@ -6,15 +6,9 @@ from pathlib import Path
 
 from meshpool_harness import assistant as AS
 from meshpool_harness import capabilities as CAP
+from meshpool_harness import chat_text as CHAT
 from meshpool_harness.agent import office_jobs as OJ
 from meshpool_harness.agent import office_mcp_server as S
-
-
-def test_direct_note_names_libraries_not_engine_tools():
-    n = CAP.note(["spreadsheet"], direct=True)
-    assert "openpyxl" in n and "make_spreadsheet" not in n and "office_task" not in n
-    n = CAP.note(["presentation", "pdf"], direct=True)
-    assert "python-pptx" in n and "reportlab" in n and "make_deck" not in n
 
 
 def test_engine_note_unchanged_and_mentions_save_as():
@@ -23,12 +17,10 @@ def test_engine_note_unchanged_and_mentions_save_as():
     assert "save_as" in CAP.note(["presentation"])
 
 
-def test_direct_notes_never_forbid_writing_by_hand():
-    t = AS._notes("all", "direct", True, False)
-    assert "Never write a .pptx by hand" not in t and "openpyxl" in t
-    assert "edit_office_file" not in t                      # not offered in office direct until an engine job
+def test_the_engine_notes_are_for_the_agents_that_have_the_engines():
     assert "Never write a .pptx by hand" in AS._notes("all", True, True, False)
     assert "make_spreadsheet" not in AS._notes("all", False, True, False)
+    assert AS._notes("chat", True, True, False) == ""            # meshpool's Chat agent: chat_text.py says it
 
 
 def test_save_as_copies_the_built_file_into_the_project(tmp_path, monkeypatch):
@@ -75,33 +67,7 @@ def test_schemas_offer_save_as():
         assert "save_as" in S.TOOLS[name][2]
 
 
-def test_session_notes_defer_to_the_engines_for_a_new_deliverable(monkeypatch):
-    """A message asking for a new deck, report or model gets the engine note (with save_as): Agent.send offers the
-    engines for it, so a "write it yourself" note would contradict the tools the turn has."""
-    from types import SimpleNamespace
-    from meshpool_harness.ui.agent_api import Session
-    monkeypatch.delenv("MH_OFFICE_DIRECT_NOTE", raising=False)
-    agent = SimpleNamespace(_office_direct=lambda: True, office_engines=False)
-    s = SimpleNamespace(harness={}, agent=agent)
-    f = Session._office_direct
-    assert f(s, "Sort data.xlsx by date") is True
-    assert f(s, "Make a 10-slide pitch deck for investors") is False
-    assert f(s, "Make deck.pptx, 4 to 6 slides presenting quarterly.csv") is False  # a deck: the engine, named or not
-    assert f(s, "Make budget.xlsx: a 12-month budget from assumptions.csv") is True   # named workbook: by hand
-    agent.office_engines = True                       # an earlier message brought the engines: they stay
-    assert f(s, "Sort data.xlsx by date") is False
-    agent.office_engines, agent._office_direct = False, (lambda: False)
-    assert f(s, "Sort data.xlsx by date") is False
-    agent._office_direct = lambda: True
-    monkeypatch.setenv("MH_OFFICE_DIRECT_NOTE", "0")
-    assert f(s, "Sort data.xlsx by date") is False
-
-
-def test_edit_note_in_office_direct_names_libraries_not_absent_tools():
-    n = CAP.note(["edit"], direct=True)
-    assert "openpyxl" in n and "make_spreadsheet" not in n
-    assert "For Word tracked changes or comments, use edit_office_file" in n   # offered only for those requests
-    assert "formula text" in n
+def test_edit_note_names_the_editor():
     assert "edit_office_file" in CAP.note(["edit"])                  # the engine lane keeps its note
 
 
@@ -191,7 +157,7 @@ def test_revision_requests_bring_the_office_editor(tmp_path, monkeypatch):
     assert wants_revisions("Make these changes as tracked changes so I can accept or reject them in Word.")
     assert wants_revisions("Add a comment on paragraph 2 of memo.docx")
     assert not wants_revisions("Make the dates in report.docx bold")
-    assert "tracked_replace" in CAP.note(["edit"], direct=True)
+    assert "Tracked changes and comments in Word: edit_office_file" in CHAT.file_note(["edit"])
 
 
 def test_template_formatting_check(tmp_path):
