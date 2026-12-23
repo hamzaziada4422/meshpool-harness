@@ -88,11 +88,13 @@ def _query(q: str, db) -> list[_Word]:
                        (w.start and db.execute("SELECT 1 FROM terms WHERE term>=? AND term<? LIMIT 1", (w.start, w.start + "\uffff")).fetchone()))
         if _inside(w, written, db) or len(w.by) > len(w.forms) or written:
             continue
+        w.unknown = True                                                # not the start of a word either
         first = w.forms[0][:1]
         pool = [t for (t,) in db.execute("SELECT term FROM terms WHERE term>=? AND term<?", (first, first + "\uffff"))]
         right = L.near_spelling(w.forms[0], pool) or L.near_spelling(w.forms[0], lex.stems)
         if right:
             w.add(right, 0.8)
+            w.unknown = False
             fs[i] = (*fs[i], right)
             slips = True
     if slips:
@@ -107,7 +109,7 @@ def _query(q: str, db) -> list[_Word]:
         n = max((seen.get(t, 0) for t, how in w.by.items() if how >= 0.8), default=0)
         w.weight = 0.25 + min(1.0, math.log(1 + total / (1 + n)) / math.log(1 + total / 2 + 1))
         if not n and len(w.by) == len(w.forms):                         # nobody wrote it and it has no known meaning
-            w.weight, w.unknown = UNKNOWN, True
+            w.weight = UNKNOWN
     return list(out.values())
 
 

@@ -383,3 +383,11 @@ def test_a_word_nobody_wrote_and_one_other_meaning_are_not_an_answer(home, q):
 def test_nothing_in_an_empty_search_box_shows_recent_chats(home):
     _chat("c-1", "Lift", "x", "Do not use the lift.")
     assert "c-1" in [i["id"] for i in _items("")]
+
+
+def test_a_word_that_is_still_being_typed_finds_its_passage(home):
+    """"invo" is nobody's word, but it is the start of one: not the same as a word nobody ever wrote."""
+    _chat("c-1", "Paper", "x", "We pay the plumber. " * 30 + "\n\nThe invoice of the plumber is late.")
+    for q in ("invo", "plumber invo"):
+        hit = _items(q)[0]
+        assert "invoice" in hit["marks"], (q, hit)
