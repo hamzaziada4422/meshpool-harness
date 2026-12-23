@@ -35,7 +35,7 @@ from . import render as R
 from . import spacing as SP  # noqa: E402
 from . import auto_icons as AI  # noqa: E402
 from . import house as HS  # noqa: E402
-from .matrix_axes import Axes  # noqa: E402
+from .matrix_axes import Axes, one_line  # noqa: E402
 
 GAP = 0.25                     # between regions
 POINTER_GAP = 0.5              # between evidence and the so-what under it: the pointer and its air
@@ -2110,9 +2110,10 @@ def _dates_both_sides(ctx, sl, n, ms, hl, x, y, w, h, i, s):
 
 
 def _axis(v):
-    if isinstance(v, dict):
-        return _txt(v.get("label")), _txt(v.get("low") or "Low"), _txt(v.get("high") or "High")
-    return _txt(v), "Low", "High"
+    """(name, low end, high end) of a matrix's axis, each on one line."""
+    d = v if isinstance(v, dict) else {"label": v}
+    name, low, high = (one_line(_txt(d.get(k))) for k in ("label", "low", "high"))
+    return name, low or "Low", high or "High"
 
 
 def x_axis_words(sl, axes, x, y, name, i, middle="Name"):

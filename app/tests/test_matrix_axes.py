@@ -6,7 +6,7 @@ from itertools import combinations, product
 import pytest
 from pptx import Presentation
 
-from engines.forge.matrix_axes import Axes
+from engines.forge.matrix_axes import Axes, one_line
 from engines.forge.ooxml_check import check
 from engines.forge.render import _need_w, render
 
@@ -114,3 +114,37 @@ def test_an_arrow_stays_on_the_line_of_its_name():
     a = Axes(("Likelihood\u00a0→", *PHRASE[0]), ("", "Low", "High"), 5.1, 3.9, 12, 12, 0.34, 0.1, 0.24, 0.32)
     name = next(t for t in a.x_words if t[0] == "Name")
     assert "\u00a0→" in name[1] and name[4] > _need_w("Likelihood →", 12, True)
+
+
+@pytest.mark.parametrize("density,ends,xname,yname", [
+    ("read", PHRASE, "Likelihood (per year)", "Impact ($M)"), ("balanced", PHRASE, "Likelihood (per year)", "Impact ($M)"),
+    ("present", PHRASE, "Likelihood (per year)", "Impact ($M)"),
+    ("balanced", ARABIC, "احتمال الحدوث (كل سنة)", "الأثر على المشروع")], ids=["read", "balanced", "present", "arabic"])
+def test_a_line_break_in_an_axis_name_or_end_keeps_the_matrix(density, ends, xname, yname, tmp_path):
+    """The font library cannot measure a line break: the whole matrix was replaced by numbered columns of text."""
+    cut = lambda t: "\n".join(t.split(" ", 1))                                                            # noqa: E731
+    slides = _slides([[cut(t) for t in pair] for pair in ends], cut(xname), cut(yname))[:2]
+    plain = [dict(slides[0], x_axis=cut(xname), y_axis=cut(yname))]                    # an axis given as its name alone
+    for deck in (slides, plain):
+        r, prs = _drawn(tmp_path, deck, density)
+        assert r["errors"] == []
+        for sl in prs.slides:
+            words = _words(sl)
+            assert sum(s.name.startswith("ov_M3Cell") for s in sl.shapes) == 9
+            assert ({"Low", "High"} if deck is plain else {*ends[0], *ends[1]}) <= words
+            assert any(xname in t for t in words) and any(yname in t for t in words)
+
+
+def test_an_axis_word_that_is_only_space_counts_as_not_given(tmp_path):
+    r, prs = _drawn(tmp_path, _slides((("\n", " "), ("\t", "\r\n")), "\n", " \n"))
+    assert r["errors"] == [] and {"Low", "High", "Likelihood\u00a0→"} <= _words(prs.slides[0])
+    assert not [t for t in _words(prs.slides[1]) if t.strip() in ("↑", "→")]
+
+
+def test_a_space_that_never_breaks_is_kept():
+    assert one_line(" Under\n5\u00a0% \t a year ") == "Under 5\u00a0% a year"
+
+
+@pytest.mark.parametrize("br", ["\n", "\r", "\r\n", "\v", "\x1c", "\x85", "\u2028", "\u2029"])
+def test_every_kind_of_line_break_can_be_measured(br):
+    assert one_line(f"Rare{br}once") == "Rare once" and _need_w(one_line(f"Rare{br}once"), 12, True) > 0

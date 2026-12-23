@@ -8,12 +8,20 @@ is printed over anything else.
 """
 from __future__ import annotations
 
+import re
+
 from . import render as R
 from .common import is_rtl
 
 GAP = 0.12                      # clear space between two texts of the x axis
 SAFE, SAFE_AR = 0.95, 0.85      # the renderer can set a line about 5% wider than measured, Arabic up to 15%
 ROOM = 0.03                     # past the text's own height, so that rounding never cuts a line
+
+
+def one_line(text) -> str:
+    """An axis word as typed, with line breaks, tabs and double spaces made one space: the plan breaks the lines itself,
+    and a line break cannot be measured as part of a line. A space that never breaks is kept."""
+    return re.sub(r"[^\S\u00a0\u202f]+", " ", text).strip()
 
 
 def _safe(text) -> float:
