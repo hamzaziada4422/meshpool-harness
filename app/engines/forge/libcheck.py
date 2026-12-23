@@ -24,6 +24,8 @@ import os
 import re
 import tempfile
 
+from meshpool_harness.core.swallowed import swallowed
+
 EMU = 914400
 # preset shapes that point, and where they point before rotation and flips: (dx, dy) with y down the page
 ARROWS = {"upArrow": (0, -1), "downArrow": (0, 1), "leftArrow": (-1, 0), "rightArrow": (1, 0),
@@ -108,6 +110,20 @@ def _inter(a_, b_) -> float:
     return max(0, x1 - x0) * max(0, y1 - y0)
 
 
+def _cut(s_: dict, later: list, faces: dict, ink_box: tuple) -> bool:
+    """Whether a filled shape drawn after a text runs through one of its lines (libcover: by its outline, not its box)."""
+    over = [o for o in later if o["fill"] and not o["text"] and not o["frame"] and _inter(ink_box, o["box"]) > 0]
+    if not over or s_["depth"]:
+        return False
+    from . import libcover as LC
+    try:
+        words = LC.lines(s_["sh"], faces)
+        return any(LC.under(words, g) for o in over if (g := LC.outline(o["el"], o["box"])))
+    except Exception as _swx:                            # noqa: BLE001 - words or a shape that cannot be measured
+        swallowed(_swx, "forge.libcheck.cut")
+        return False
+
+
 def measure(path: str, order_texts: list[str] | None = None) -> dict:
     """What a one-slide deck shows: {"findings", "arrows_against", "gray", "ghost", "gray_text", "hidden", "empty",
     "sizes", "order", "missing"}."""
@@ -157,7 +173,7 @@ def measure(path: str, order_texts: list[str] | None = None) -> dict:
                 pass
             area = max(1, ink_box[2] * ink_box[3])       # covered by an opaque shape drawn after it: not seen
             if any(o["fill"] and not o["text"] and _inter(ink_box, o["box"]) >= 0.5 * area
-                   for o in shapes[i + 1:]):
+                   for o in shapes[i + 1:]) or _cut(s_, shapes[i + 1:], faces, ink_box):
                 hidden += 1
             continue
         if s_["frame"] or (fill and contrast(fill, "FFFFFF") >= 1.3):

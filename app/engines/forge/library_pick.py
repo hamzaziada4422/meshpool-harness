@@ -30,6 +30,7 @@ import re
 import threading
 
 from . import kb
+from .quadrants import is_matrix
 from meshpool_harness.core.swallowed import swallowed
 
 EMU = 914400
@@ -86,21 +87,6 @@ SIZES = {"figures": (2, 6), "timeline": (3, 8), "matrix": (4, 4), "venn": (2, 4)
          "next_steps": (3, 6)}                     # two steps in a five-tier funnel left three tiers with nothing to say
 DATEY = re.compile(r"(?i)^\s*(?:(?:19|20)\d{2}\b|q[1-4]\b|h[12]\b|fy\s?\d{2,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b"
                    r"|(?:week|month|day|year)\s?\d+|(?:phase|stage|wave)\s?\d+\b)")
-MATRIX_WORDS = re.compile(r"(?i)\bswot\b|2\s?x\s?2|two[- ]by[- ]two|quadrants?|\bmatrix\b|سوات|مصفوفة")
-_SWOT = tuple(re.compile(r, re.I) for r in (r"^strengths?\b|القوة", r"^weakness(?:es)?\b|الضعف",
-                                            r"^opportunit(?:y|ies)\b|الفرص",
-                                            r"^threats?\b|التهديدات|المخاطر"))
-
-
-def is_matrix(s: dict, parts: list) -> bool:
-    """Four blocks that are the cells of a 2x2: the title says so, or their names do (a good title states the finding and
-    never says SWOT)."""
-    if len(parts) != 4:
-        return False
-    if MATRIX_WORDS.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle"))):
-        return True
-    names = [_t(p.get("heading") or p.get("lead") or p.get("title")).strip() for p in parts]
-    return all(rx.search(n) for rx, n in zip(_SWOT, names))
 CONTENT_KEYS = ("stages", "levels", "steps", "parts", "layout", "look", "center", "hub", "spokes", "chart", "table",
                 "blocks", "takeaway", "bullets", "sets", "overlap", "sections")
 _STRUCT: dict = {}
@@ -398,6 +384,8 @@ def units_of(s: dict):
                 cells.append({"head": head, "value": "",
                               "body": "\n".join(b for b in [lead] + bl if b) or _t(p_.get("text")), "prov": p_.get("prov"),
                               "icon": p_.get("icon") if isinstance(p_.get("icon"), str) else None})
+            if not _t(side["takeaway"]):                   # the so-what under its other name (render._grid_strays)
+                side = dict(side, takeaway=s.get("callout"))
             return "matrix", cells, side
     return None
 
@@ -976,7 +964,7 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False, st: dic
     for roles, inshape in options:                         # (own: each header keeps its place over its card)
         for joined in (False, True):                       # a name and its value on two lines, else on one
             out = _texts(units, roles, nums, joined, lead=inshape)
-            if _fits(out, scale):
+            if _fits(out, scale, QUAD_PT if grid and not own else 44.0):
                 break
             out = None
         if out is not None:
@@ -1039,7 +1027,11 @@ def _texts(units, roles, nums, joined: bool, lead: bool = False) -> dict:
     return out
 
 
-def _fits(out: dict, scale: float) -> bool:
+QUAD_PT = 14.0                          # a quadrant's points may be set this small: a template's 18 to 20 pt is more than the
+#                                         deck sets its words in, and held to it a SWOT of full sentences fitted no layout
+
+
+def _fits(out: dict, scale: float, most: float = 44.0) -> bool:
     """Every text fits its shape at the size the layout gets on the page, measured as component._fit_shape does
     (the shape's insets, tight on a small badge, the room inside its geometry): nothing would be cut."""
     from . import render as R
@@ -1054,7 +1046,7 @@ def _fits(out: dict, scale: float) -> bool:
             ins = [min(q, 18288) for q in ins]
         f = m.get("geom", 1.0)
         iw, ih = w * f - (ins[0] + ins[2]) / EMU, h * f - (ins[1] + ins[3]) / EMU
-        size = max(floor, min(44.0, m["size"] * scale))
+        size = max(floor, min(most, m["size"] * scale))
         lines = [ln for ln in v["text"].split("\n") if ln.strip()]
         room = ih + 0.04 if not m.get("grow") else max(ih + 0.04, 2.2 * ih, 0.45)   # a box that grows with its text
         need = R._need([{"text": ln, "size": size, "bold": False} for ln in lines], iw) if iw > 0.1 else 9e9
@@ -1286,6 +1278,17 @@ def choose(s: dict, used: set | None = None) -> dict | None:
         return None
 
 
+def _freeform(iid: str) -> bool:
+    """Whether a layout holds a shape drawn point by point. The page is mirrored for Arabic by moving its shapes, so the
+    segments of a ring change places without turning and the ring comes apart."""
+    from . import component as CP
+    try:
+        return any(e.find(f".//{CP.a('custGeom')}") is not None for _k, e in CP._prepare(iid)[2])
+    except Exception as _swx:                              # noqa: BLE001 - unreadable: fit() turns it down
+        swallowed(_swx, "forge.library_pick.freeform")
+        return False
+
+
 def _choose_index(s: dict, used: set | None = None) -> dict | None:
     """The shape index search (0.0.34): the library slide for s, or None."""
     if RTL.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle"))) and \
@@ -1295,6 +1298,7 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
         return None                                        # a cycle (glued arrows closing the ring) and a pyramid
                                                            # are drawn natively, fitted by measurement; their
                                                            # templates are opt-in (MH_LIBRARY_DIAGRAMS=1)
+    rtl = bool(RTL.search(str(s.get("title") or "")))
     sk_plan = None
     try:                                                   # the sketch (sketch.py): what the slide needs and the
         from . import sketch as SK                         # layouts from every library that hold it
@@ -1367,7 +1371,7 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
             continue                                       # a data grid may repeat: the same picture for the same
                                                            # kind of number (all water, then fresh water) reads as one
         seen.add(iid)
-        if LF.refused(it):
+        if LF.refused(it) or rtl and _freeform(iid):
             continue
         if sk_plan is not None and iid not in sk_rank and not (share_mode and iid in DATA_GRIDS):   # the sketch decides what the slide needs: a layout
             try:                                           # labelled as another structure (a pyramid for a
@@ -1392,7 +1396,9 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
             continue                                   # 0.0.34: a shape that means something else (a pyramid for a
                                                        # summary, team photos for figures) is never used
         modes = [(b_, False) for b_ in ((False, True) if has_side else (False,))]
-        nb = _narrow_box(iid) if has_side and not hd else None
+        if kind == "matrix" and has_side:
+            modes = [(True, False)]                        # four cells squeezed into the left half left the right half
+        nb = _narrow_box(iid) if has_side and not hd and kind != "matrix" else None     # empty but for one line
         if nb:
             modes.insert(0, ("split", False))              # a round or tall layout at its own width, words beside
         if hd:
@@ -1640,6 +1646,9 @@ def prefer(slides: list) -> list:
             LAST.append((str(s.get("title") or ""), "", [libcheck.SETTLED]))
             look = False
         again = look and _read(s)[0] == "matrix"           # our SWOT and theirs, cell against cell: the same layout twice
+        whole = s
+        if again:
+            s = _in_budget(s)
         for _ in range(TRIES if look else 0):              # the best fitting layout, then the next, at most TRIES
             try:
                 lib = choose(s, tried if again else used | tried)
@@ -1674,8 +1683,21 @@ def prefer(slides: list) -> list:
                 OWN.add(len(out) + 1)
             out.append(lib)
         else:
-            out.append(s)
+            out.append(whole)
     return out
+
+
+def _in_budget(s: dict) -> dict:
+    """The slide at its density mode's limits before its words go into a layout, as the native page gets it. Cut afterwards, a
+    quadrant was one long line to the budget and lost all its points but the first; uncut, the layout broke the cap."""
+    from . import render as R
+    from .density import DEFAULT, condense
+    from .density import normalize as mode
+    try:
+        return {**condense(s, mode(s.get("density") or R.DENSITY.get("deck")) or DEFAULT), "_in_budget": True}
+    except Exception as _swx:                              # noqa: BLE001 - as the writer gave it
+        swallowed(_swx, "forge.library_pick.in_budget")
+        return s
 
 
 CHOSEN: dict = {}                      # slide number -> library item, of the last deck prefer() planned

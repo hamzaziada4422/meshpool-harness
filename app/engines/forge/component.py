@@ -1654,6 +1654,9 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
         _scale_el(el, scale)
         _set_rect(el, r[0] * scale + dx, r[1] * scale + dy, r[2] * scale, r[3] * scale)
         placed.append((k, el))
+    if s.get("form") == "matrix" and not s.get("own"):
+        from . import library_finish as LFN
+        LFN.fill_box(placed, box)
     if s.get("even"):
         _even(placed, s.get("even"))
         if os.environ.get("MH_LIBRARY_EVEN_TWINS", "1") != "0":
@@ -1699,7 +1702,7 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
         _same_size(placed, _twins(placed, units_after))
     if not s.get("own"):
         LFN.grow(placed, s)
-    _fill_cards(placed)
+    _fill_cards(placed, s.get("form") == "matrix")
     for k, el in placed:                                    # the preparation mark never reaches the deck
         for bp in el.iter(a("bodyPr")):
             bp.attrib.pop(GROW, None)
@@ -2163,15 +2166,16 @@ def _set_fill_role(el, role):
         c.set("val", role)
 
 
-def _fill_cards(placed) -> None:
+def _fill_cards(placed, quadrants: bool = False) -> None:
     """Tall equal cards that hold a few words each: the words grow together, within the deck's scale, and stand in the
-    middle of their card. At the layout's own size two short lines sat at the top of a card three inches tall."""
+    middle of their card. At the layout's own size two short lines sat at the top of a card three inches tall.
+    quadrants: the two rows of a 2x2 are judged as one, else a fuller row starts at its top and the other in its middle."""
     from .libcheck import HOLLOW, scale
     by: dict[tuple, list] = {}
     for _k, el in placed:
         r = _rect(el)
         if r and local(el) == "sp" and _has_text(el) and r[3] >= 1.5 * EMU:
-            by.setdefault(tuple(round(v / EMU, 1) for v in r[1:]), []).append((el, r))
+            by.setdefault(tuple(round(v / EMU, 1) for v in r[2 if quadrants else 1:]), []).append((el, r))
     rects = [(el, _rect(el)) for _k, el in placed]
     cap = scale()["words"]
     for g in by.values():

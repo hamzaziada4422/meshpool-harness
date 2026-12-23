@@ -14,7 +14,6 @@ from lxml import etree
 
 from . import render as R
 
-HEAD_CAP, WORD_CAP = 24, 20             # the largest a name and a text grow to
 INK = "tx1"
 ICON_ROOM = 0.54                        # what an icon hung beside a name takes of its line (component._unit_icons)
 
@@ -125,6 +124,28 @@ def one_fill(placed: list, n: int) -> None:
                 c.remove(m)
 
 
+def fill_box(placed: list, box: tuple) -> None:
+    """The cells of a 2x2 reach the edges of the space they have: scaled as a picture is, a grid over its takeaway stood
+    in from the title and the takeaway on both sides. Only a grid of plain boxes and lines, which no stretch bends."""
+    from .component import EMU, _rect, _set_rect, a, local
+    rects = [(el, _rect(el)) for _k, el in placed]
+    for el, r in rects:
+        g = el.find(f".//{a('prstGeom')}")
+        xf = el.find(f".//{a('xfrm')}")
+        if r is None or local(el) not in ("sp", "cxnSp") or g is None or g.get("prst") not in ("rect", "roundRect", "line") \
+                or (xf is not None and int(xf.get("rot") or 0)):
+            return
+    if not rects:
+        return
+    x0, y0 = min(r[0] for _e, r in rects), min(r[1] for _e, r in rects)
+    w, h = max(r[0] + r[2] for _e, r in rects) - x0, max(r[1] + r[3] for _e, r in rects) - y0
+    kx, ky = box[2] * EMU / max(1, w), box[3] * EMU / max(1, h)
+    if min(kx, ky) < 0.99 or max(kx, ky) > 1.6:
+        return
+    for el, r in rects:
+        _set_rect(el, box[0] * EMU + (r[0] - x0) * kx, box[1] * EMU + (r[1] - y0) * ky, r[2] * kx, r[3] * ky)
+
+
 def _stretch(shapes: list, placed: list) -> None:
     """A text box that stands in a card reaches down to the card's foot, so its words may grow into the card."""
     from .component import EMU, _has_text, _rect, _set_rect
@@ -192,7 +213,9 @@ def grow(placed: list, s: dict) -> None:
     def step(r, d) -> None:
         for x in runs[r]:
             x.set("sz", str(int(x.get("sz")) + d))
-    for r, cap in (("body", WORD_CAP), ("head", HEAD_CAP)):
+    from .libcheck import scale
+    cap = scale()["words"]                                 # a fixed 20 pt was refused by the check on a page of 16 pt
+    for r in ("body", "head"):
         while runs[r] and int(runs[r][0].get("sz")) + 100 <= 100 * cap:
             if r == "body" and runs["head"] and int(runs["head"][0].get("sz")) < int(runs[r][0].get("sz")) + 100:
                 step("head", 100)                          # a name is never smaller than its text

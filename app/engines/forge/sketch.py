@@ -98,7 +98,7 @@ def zones(kind: str, n: int, side: dict) -> list[dict]:
     tk, bl, hd = side.get("takeaway"), side.get("bullets"), side.get("heading") or ""
     has_side = bool(LP._t(tk) or bl)
     full = P.regions("full", R.BODY_Y + 0.05, R.BODY_B)[0]
-    wide = kind in ("process", "timeline", "next_steps") and n >= 5
+    wide = kind in ("process", "timeline", "next_steps") and n >= 5 or kind == "matrix"   # (two cells side by side)
     if not has_side:
         return [{"name": "exhibit", "box": LP._boxes(False, False, heading=hd)}]
     if wide:                                           # a long row reads across the page: the notes go under it

@@ -81,7 +81,11 @@ def test_blocks_of_text_are_offered_library_layouts(offered, n):
 
 @pytest.mark.parametrize("title", ["SWOT of the night move", "A 2x2 matrix of effort and value for the night move"])
 def test_a_matrix_is_offered_library_layouts(offered, title):
-    assert offered(_blocks(4, title)), "a SWOT or 2x2 goes to the native pillars page and no layout is ever tried"
+    s = _blocks(4, title)
+    if "SWOT" in title:
+        for p, h in zip(s["parts"], ("Strengths", "Weaknesses", "Opportunities", "Threats")):
+            p["heading"] = h
+    assert offered(s), "a SWOT or 2x2 goes to the native pillars page and no layout is ever tried"
 
 
 def test_an_executive_summary_is_offered_library_layouts(offered):
