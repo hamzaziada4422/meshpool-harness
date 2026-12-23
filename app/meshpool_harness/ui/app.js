@@ -1984,7 +1984,7 @@ const STATUS_DECK = [[/research/i, "Researching"], [/what the facts mean/i, "Wor
 // slides) are never shown. STATUS_DECK stays for old callers but the working line no longer reads it.
 function jobWords(cur) {
   const raw = String(cur.jobStageRaw || cur.jobStage || ""), t = String(cur.activityTool || "");
-  if (t === "make_image") return TW("pic.", raw) || T("pic.making");           // "Making picture 2 of 4"
+  if (t === "make_image") return /^Making picture \d/.test(raw) && TW("pic.", raw) || T("pic.making");           // "Making picture 2 of 4"
   if (/(^|_)(add_slides|revise_slides)$/.test(t)) return "Updating your deck";
   if (/^deck\b|slide|storyline/i.test(raw) || /(^|_)make_deck$/.test(t)) return "Making your deck";
   if (/^(report|document)\b/i.test(raw) || /(^|_)(make_document|make_pdf)$/.test(t)) return "Writing the document";
