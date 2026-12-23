@@ -123,3 +123,17 @@ def test_the_row_fits_in_both_languages_and_a_small_window(page, lang, dark, wid
     finally:
         page.evaluate("() => post('/api/settings', {values: {MH_UI_LANG: 'en'}})")
     assert page.errors == [], page.errors
+
+
+def test_put_back_reaches_the_folder_through_the_running_app(page):
+    """The button's call, through the real server: it had no route of its own, and answered "not found"."""
+    work = Path(page.app["work"]) / "put-back"
+    away = work / ".meshpool" / "work" / "20261223-101500" / "steps"
+    away.mkdir(parents=True)
+    (away / "diag_1.py").write_text("print(1)")
+    got = page.evaluate("""async d => { await post('/api/projects', {action: 'add', path: d});
+        const s = await post('/api/agent', {workdir: d, harness: 'meshpool-work', kind: 'cowork'});
+        const v = await post(`/api/agent/${s.id}/put_back`, {away: '20261223-101500', since: 0});
+        return v.events.filter(e => e.type === 'put_back').map(e => [e.back, e.stay]); }""", str(work))
+    assert got == [[["steps/diag_1.py"], []]], got
+    assert (work / "steps" / "diag_1.py").read_text() == "print(1)" and not (work / ".meshpool" / "work" / "20261223-101500").exists()

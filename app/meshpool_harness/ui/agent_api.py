@@ -5078,7 +5078,7 @@ def get(sid: str, no_mcp: bool = False) -> Session:
 
 
 def session_action(sid: str, act: str, b: dict) -> dict:
-    """What the app's /api/agent/<id>/(send|stop|answer|mode|compact|grade|model|plan|goal|revert|route|harness|style|
+    """What the app's /api/agent/<id>/(send|stop|answer|mode|compact|grade|model|plan|goal|revert|put_back|route|harness|style|
     effort) routes do; the terminal's slash commands and `meshpool chats` call it too. Returns the chat's view."""
     s = get(sid)
     since = int(b.get("since", 10 ** 9))
