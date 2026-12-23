@@ -1,6 +1,6 @@
 """B5: a website made of several files works in the preview. The viewer sent the server only the page's text and framed that
 (POST /api/preview/frame), so every address relative to the page (style.css, app.js, pictures, the next page) went to
-/preview-frame/style.css and got 404: the person saw raw, unstyled text. The page's folder must reach the frame from its own
+/preview-frame/style.css and got 403: the person saw raw, unstyled text. The page's folder must reach the frame from its own
 path: read only, only that folder, the same sandbox, no hidden files, no keys or passwords, and drawn again when a file changes.
 
 The tests drive the real app in Chromium and take the address of the site from the frame itself, so they say nothing about how
