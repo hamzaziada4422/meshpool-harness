@@ -67,10 +67,13 @@ def test_a_letter_the_files_encoding_cannot_write_is_never_lost(tmp_path):
     assert etree.fromstring((tmp_path / "a.xml").read_bytes()).text == "café فاتورة"
     ws = _ws(tmp_path, "b.txt", b"caf\xe9 x\n")
     ws.edit("b.txt", "café x", "café فاتورة")
-    assert (tmp_path / "b.txt").read_text(encoding="utf-8") == "café فاتورة\n"
+    assert (tmp_path / "b.txt").read_bytes() == b"caf\xe9 " + "فاتورة\n".encode()      # Windows-1252 is a guess: its bytes stay
     ws = _ws(tmp_path, "c.txt", b"caf\xe9 x\r\n")
-    ws.write_file("c.txt", "فاتورة\n", append=True)            # not two encodings in one file
-    assert (tmp_path / "c.txt").read_bytes().decode("utf-8") == "café x\r\nفاتورة\r\n"
+    ws.write_file("c.txt", "فاتورة\n", append=True)
+    assert (tmp_path / "c.txt").read_bytes() == b"caf\xe9 x\r\n" + "فاتورة\r\n".encode()
+    ws = _ws(tmp_path, "d.txt", "فاتورة رقم 1\n".encode("cp1256"))         # clearly Arabic: one encoding for the whole file
+    ws.write_file("d.txt", "المجموع ≥ ٥\n", append=True)
+    assert (tmp_path / "d.txt").read_text(encoding="utf-8") == "فاتورة رقم 1\nالمجموع ≥ ٥\n"
 
 
 def test_write_file_keeps_existing_crlf_and_new_files_are_lf(tmp_path):

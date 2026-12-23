@@ -1,6 +1,7 @@
 """Core tools: strict schemas, validation with precise errors, sandboxed execution in the run's workdir."""
 from __future__ import annotations
 
+import codecs
 import fnmatch
 import hashlib
 import json
@@ -1220,12 +1221,24 @@ def _fit(text: str, bom, name: str) -> str:
     return text
 
 
-def _encode_as(text: str, enc: str, bom: bytes, name: str) -> bytes:
-    """text in a file's own encoding, its mark first. A character that encoding cannot write makes the whole file
-    UTF-8 (outside XML and HTML, see _fit), so nothing is lost."""
+def _as_utf8(e: UnicodeError):
+    return e.object[e.start:e.end].encode("utf-8", "surrogateescape"), e.end
+
+
+codecs.register_error("meshpool_as_utf8", _as_utf8)
+
+
+def _encode_as(text: str, enc: str, bom: bytes, name: str, before: str | None = None, keep: bool = False) -> bytes:
+    """text in a file's own encoding, its mark first. A character that encoding cannot write (outside XML and HTML, see
+    _fit) makes the whole file UTF-8, but only when the encoding is certain. Windows-1252 is a guess (encoding_of): the
+    file may be Russian, Czech or Japanese and read as nonsense, and rewriting it would destroy every letter. So its own
+    bytes stay as they are, and only what it cannot hold is added as UTF-8: for a change to part of the file (keep), and
+    for a whole text that still has lines of the file (before)."""
     try:
         return bom + _fit(text, (enc, bom), name).encode(enc)
     except UnicodeEncodeError:
+        if enc == "cp1252" and (keep or {ln for ln in (before or "").splitlines() if not ln.isascii()} & set(text.splitlines())):
+            return text.encode(enc, "meshpool_as_utf8")
         return text.encode("utf-8", "surrogateescape")
 
 
@@ -1234,7 +1247,10 @@ def read_src(p: Path) -> tuple[str, str, "bool | tuple[str, bytes]"]:
     the file is mostly CRLF the text comes back with plain \\n (what the model reads and writes); write_src puts the
     CRLF back. BOM is True or False for UTF-8, and (encoding, its mark) for a file in another encoding, which
     write_src keeps. Undecodable bytes survive the round trip (surrogateescape)."""
-    raw = p.read_bytes()
+    return _src_text(p.read_bytes())
+
+
+def _src_text(raw: bytes) -> tuple[str, str, "bool | tuple[str, bytes]"]:
     bom = raw.startswith(_BOM)
     try:
         text = raw[3 if bom else 0:].decode("utf-8")
@@ -1289,9 +1305,11 @@ def _drop_pyc(p: Path) -> None:
             pass
 
 
-def write_src(p: Path, text: str, eol: str = "\n", bom: "bool | tuple[str, bytes]" = False, append: bool = False) -> None:
+def write_src(p: Path, text: str, eol: str = "\n", bom: "bool | tuple[str, bytes]" = False, append: bool = False,
+              keep: bool = False) -> bytes:
     """Write text with the file's own line ending, encoding and BOM (as read_src gave them), byte for byte (Python's
-    text mode would turn every \\n into CRLF on Windows and drop a CRLF file's endings elsewhere)."""
+    text mode would turn every \\n into CRLF on Windows and drop a CRLF file's endings elsewhere). keep: the text is the
+    file's own with a part changed (_encode_as). Returns the bytes written."""
     if eol == "\r\n":
         text = text.replace("\r\n", "\n").replace("\n", "\r\n")
     if isinstance(bom, tuple):
@@ -1299,10 +1317,14 @@ def write_src(p: Path, text: str, eol: str = "\n", bom: "bool | tuple[str, bytes
         if append:
             try:
                 data = _fit(text, bom, p.name).encode(enc)
-            except UnicodeEncodeError:                      # never two encodings in one file: it is written whole
-                text, append = p.read_bytes()[len(mark):].decode(enc) + text, False
+            except UnicodeEncodeError:
+                if enc == "cp1252":                         # a guess: the file's bytes are not touched
+                    data = text.encode("utf-8", "surrogateescape")
+                else:                                       # never two encodings in one file: it is written whole
+                    text, append = p.read_bytes()[len(mark):].decode(enc) + text, False
         if not append:
-            data = _encode_as(text, enc, mark, p.name)
+            before = p.read_bytes()[len(mark):].decode(enc, "replace") if enc == "cp1252" and p.is_file() else None
+            data = _encode_as(text, enc, mark, p.name, before, keep)
         bom = b""
     else:
         data, bom = text.encode("utf-8", "surrogateescape"), _BOM if bom else b""
@@ -1317,8 +1339,10 @@ def write_src(p: Path, text: str, eol: str = "\n", bom: "bool | tuple[str, bytes
             mode = None
         # OSS-15: never a half-written file. A symlink (CLAUDE.md -> AGENTS.md) stays a link and a hard-linked file
         # stays one file: both are written through, not replaced by a new regular file.
-        fsio.atomic_write_bytes(p, bom + data, mode=mode, keep_links=True)
+        data = bom + data
+        fsio.atomic_write_bytes(p, data, mode=mode, keep_links=True)
     _drop_pyc(p)
+    return data
 
 
 def text_lines(text: str) -> list[str]:
@@ -1567,6 +1591,8 @@ class Workspace:
         self.seen[str(p)] = self._hash(text)
         self.original.setdefault(str(p), self.seen[str(p)])
         lines = text_lines(shown(text))
+        if not lines:
+            return f"{path} is empty ({p.stat().st_size} bytes)"
         s = max(1, start or 1)
         e = min(len(lines), end or len(lines))
         if s > len(lines) and lines:
@@ -2085,16 +2111,18 @@ class Workspace:
                                     f"{pth} is unchanged. Fix `new` at the marked place and retry.\n{bad}")
             plans.append((pth, key, p, text, after, notes, len(items), fmt))
         # write, restoring what was written if one write fails
-        done = []
+        done, read_as = [], {}
         try:
             for pth, key, p, before, after, _n, _c, fmt in plans:
                 done.append((pth, p, before, fmt))
                 if p is None:
                     self._cwrite(pth, after)
                 else:
-                    write_src(p, after, *fmt)
-                    if self._hash(read_src(p)[0]) != self._hash(after):      # OSS-14: success only if the file changed
+                    data = write_src(p, after, *fmt, keep=True)
+                    now = p.read_bytes()
+                    if now != data:                       # OSS-14: success only if the file changed
                         raise OSError(f"{pth} does not hold the new text after writing (another program changed it?)")
+                    read_as[key] = self._hash(_src_text(now)[0])         # a letter its encoding lacks reads another way
         except Exception as e:  # noqa: BLE001
             for pth, p, before, fmt in done:
                 try:
@@ -2103,7 +2131,7 @@ class Workspace:
                     swallowed(_e, "core.tools.Workspace.edit")
             raise ToolError(f"edit failed while writing ({e}); files already written were restored") from None
         for pth, key, p, before, after, _n, _c, _f in plans:
-            self.seen[key] = self._hash(after)
+            self.seen[key] = read_as.get(key) or self._hash(after)
             self.edits += 1
             self.written.add(key)
             self.turn_files.add(key)
@@ -2985,6 +3013,7 @@ class Workspace:
         order: list = []
         boms: set = set()                             # files that start with a UTF-8 BOM: matched without it, kept
         encs: dict = {}                               # files in another encoding (UTF-16, Windows-1256): kept too
+        changed: set = set()                          # files a part of was changed: the rest keeps its bytes
 
         def get(path: str):
             key, p = loc(path)
@@ -3033,9 +3062,14 @@ class Workspace:
                     f2[2], f[2] = new, None
                     if key in boms:
                         boms.add(k2)
+                    encs.pop(k2, None)                # the text moves with the encoding it was read in
+                    if key in encs:
+                        encs[k2] = encs[key]
+                    changed.add(k2)
                     modified.append(h.move)
                 else:
                     f[2] = new
+                    changed.add(key)
                     modified.append(h.path)
         for key in order:                             # a code file may not stop parsing because of the patch
             p, before, after = files[key]
@@ -3047,7 +3081,7 @@ class Workspace:
                                 f"written. Fix the patch at the marked place and retry.\n{bad}")
         def raw(key, text):
             if key in encs:
-                return _encode_as(text, *encs[key], key)
+                return _encode_as(text, *encs[key], key, files[key][1], key in changed)
             return (("\ufeff" if key in boms else "") + text).encode("utf-8", "surrogateescape")
 
         done: list = []                               # write, restoring everything if one write fails
@@ -3094,7 +3128,7 @@ class Workspace:
             if after is None:
                 self.seen.pop(key, None)
             else:
-                self.seen[key] = self._hash(after)
+                self.seen[key] = self._hash(after if p is None else read_src(p)[0])
                 self.written.add(key)
             if not self._in_scratch(p):               # a scratch file is not project progress (or a review receipt)
                 self.turn_files.add(key)
