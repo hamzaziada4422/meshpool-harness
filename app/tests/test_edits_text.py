@@ -30,7 +30,7 @@ def test_old_text_that_reads_the_same_is_found(tmp_path, name, text, old, new, w
     """apply_patch already takes the first four of these; `edit` takes none."""
     _ws(tmp_path, name, text).edit(name, old, new)
     got = (tmp_path / name).read_bytes().decode()
-    assert got != text and got.endswith("b\n") and (want is None or got == want), got
+    assert got != text and got.endswith(text.splitlines()[-1] + "\n") and (want is None or got == want), got
 
 
 @pytest.mark.parametrize("enc, row, old, new", [("cp1252", "café,1\n", ",1", ",é"), ("utf-16", "café,1\n", ",1", ",2"),

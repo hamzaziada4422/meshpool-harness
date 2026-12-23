@@ -41,7 +41,7 @@ def test_non_utf8_bytes_survive_an_edit(tmp_path):
     ws = _ws(tmp_path, "a.txt", b"caf\xe9\nx = 1\n")             # Latin-1, not UTF-8
     ws.edit("a.txt", "x = 1", "x = 2")
     assert (tmp_path / "a.txt").read_bytes() == b"caf\xe9\nx = 2\n"
-    assert "�" in ws.read_file("a.txt")                      # the model sees a replacement character
+    assert "café" in ws.read_file("a.txt")                   # read as Windows-1252, as the program that wrote it did
 
 
 def test_write_file_keeps_existing_crlf_and_new_files_are_lf(tmp_path):

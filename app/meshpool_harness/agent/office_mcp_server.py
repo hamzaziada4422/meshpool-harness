@@ -2872,6 +2872,9 @@ def _cells_in(ws, ref) -> list:
     return [c for row in ws.iter_rows(min_row=r0 or 1, max_row=last_r, min_col=c0 or 1, max_col=last_c) for c in row]
 
 
+SAID = "What changed, in words:"       # agent/said.py reads this line back for the reply
+
+
 def edit_office_file(path: str, operations: list, output: str | None = None, in_place: bool | None = None):
     """Change an existing .docx, .xlsx or .pptx without rebuilding it: styles, formulas and layout stay. Works without
     LibreOffice. A file in the project folder is changed itself (the chat's Undo puts it back), unless in_place=false
@@ -2901,7 +2904,10 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                 "delete_rows{sheet,row,count}, add_sheet{name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
                 "set_column_width{sheet,column,width}. PowerPoint: replace_text{find,replace,whole_word?}, "
                 "set_notes{slide,text}."), True
-    operations, misfits = _fit_steps(operations, _STEP, ext)
+    if ext == ".docx":
+        from meshpool_harness.agent import word_edit as WE
+        operations = [WE.names(o) if isinstance(o, dict) else o for o in operations]
+    operations, misfits = _fit_steps(operations, WE.FIELDS if ext == ".docx" else _STEP, ext)
     if not operations:
         return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(misfits), True
     out = p if in_place else (_resolve(output, find=False) if output else _free(p.with_name(f"{p.stem} (edited){ext}")))
@@ -2918,6 +2924,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     # edit leaves no half-made copy behind, and a failed in-place save never truncates the user's file.
     part = out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.part{ext}")
     done, errors, broken = [], list(misfits), []
+    said: list[str] = []                                     # each change in words for the person (_what_changed)
     changes_ = []                                            # key assumptions set with their basis (assumption_log)
     words0 = _docx_words(p) if ext == ".docx" else None
     try:
@@ -2926,44 +2933,12 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
             from docx import Document
             doc = Document(str(p))
             for o in operations:
-                op = {"replace": "replace_text", "find_replace": "replace_text"}.get(o.get("op"), o.get("op"))
-                if op == "replace_text" and o.get("tracked") in (True, "true", "yes", 1):
-                    op = "tracked_replace"                  # replace_text{tracked: true} asks for a tracked change
-                if op == "replace_text":
-                    cut = "" if o.get("whole_word") in (False, "false", 0) else _inside_words(_docx_paragraphs(doc), o.get("find", ""))
-                    if cut:
-                        errors.append(f"replace_text {o.get('find', '')[:30]!r} not run: it sits inside the longer word "
-                                      f"{cut!r}. Use the whole word, or whole_word=false to change part of a word")
-                        continue
-                    n = _replace_in_paragraphs(_docx_paragraphs(doc), o.get("find", ""), o.get("replace", ""))
-                    (done if n else errors).append(f"replace_text {o.get('find', '')[:30]!r}: {n} place(s)" if n else f"text not found: {o.get('find', '')[:40]!r}")
-                elif op in ("tracked_replace", "tracked_delete", "tracked_insert_after"):
-                    n, mine = 0, set()                      # every place, like replace_text (insert_after: the first)
-                    while n < 1000 and _tracked(_docx_paragraphs(doc), op, o.get("find", ""),
-                                                o.get("replace", o.get("text", "")), o.get("author") or "meshpool", mine):
-                        n += 1
-                        if op == "tracked_insert_after":
-                            break
-                    (done if n else errors).append(f"{op} {o.get('find', '')[:30]!r}: tracked change in {n} place(s)" if n else
-                                                   f"{op}: {o.get('find', '')[:40]!r} not found inside one piece of formatted text (use a shorter phrase)")
-                elif op == "append_paragraph":
-                    if o.get("style") and o["style"] not in [s.name for s in doc.styles if s.type == 1]:
-                        errors.append(f"append_paragraph: the document has no paragraph style {o['style'][:40]!r}; leave "
-                                      "style out or use one it has, e.g. "
-                                      + ", ".join([s.name for s in doc.styles if s.type == 1][:8]))
-                        continue
-                    doc.add_paragraph(o.get("text", ""), style=o.get("style") or None)
-                    done.append("appended a paragraph")
-                elif op == "add_comment":
-                    hit = next((pp for pp in _docx_paragraphs(doc) if o.get("find", "") in pp.text and pp.runs), None)
-                    if not hit:
-                        errors.append(f"comment anchor not found: {o.get('find', '')[:40]!r}")
-                        continue
-                    doc.add_comment(hit.runs, text=o.get("text", ""), author=o.get("author") or "meshpool")
-                    done.append("added a comment")
-                else:
-                    errors.append(f"unknown op {op!r} (replace_text, tracked_replace, tracked_delete, "
-                                  "tracked_insert_after, append_paragraph, add_comment)")
+                try:
+                    did, now = WE.step(doc, o, _resolve, _tracked)
+                    done.append(did)
+                    said.append(now)
+                except WE.Miss as e:
+                    errors.append(f"{o['op']} not run: {e}")
             doc.save(str(part))
         elif ext == ".xlsx":
             import openpyxl
@@ -3173,6 +3148,8 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         if out == p:                                 # no backup copy in a scratch folder the user cannot see (Sara)
             msg += "Undo in meshpool takes this change back; no backup copy is needed. "
     msg += "; ".join(done)
+    if said:
+        msg += f"\n{SAID} {'; '.join(said)}."
     if ext == ".xlsx" and broken:
         msg += (f"\nBroken formula after this edit: {', '.join(broken[:8])}"
                 + (f" and {len(broken) - 8} more" if len(broken) > 8 else "")
@@ -3457,13 +3434,13 @@ def _docx_words(path) -> int | None:
 _REV_ID = [0]
 
 
-def _tracked(paragraphs, op: str, find: str, new: str, author: str, mine: set | None = None) -> bool:
+def _tracked(paragraphs, op: str, find: str, new: str, author: str, mine: set | None = None, nth: int = 0) -> bool:
     """A real Word revision (w:del and w:ins), so Word shows it as a tracked change to accept or reject. The text may
     lie in plain runs and in runs of an earlier insertion (w:ins), across several runs: a policy with tracked changes
     already in it failed step after step ("not found inside one piece of formatted text"), as only plain runs were
     searched. Text inside an earlier insertion is deleted inside that insertion (w:ins > w:del, as Word writes it), so
     the earlier revision stays as it was; deleted text (w:del) is never matched. `mine`: insertions this edit made,
-    which later rounds of the same edit skip."""
+    which later rounds of the same edit skip. `nth`: how many earlier places with the same words to pass over."""
     import copy
     import datetime as _dt
 
@@ -3529,9 +3506,11 @@ def _tracked(paragraphs, op: str, find: str, new: str, author: str, mine: set | 
         for segs in groups(pp._p):
             texts = [Run(r, pp).text for r, _ in segs]
             whole = "".join(texts)
-            if find not in whole:
+            s = whole.find(find)
+            while s >= 0 and nth > 0:
+                nth, s = nth - 1, whole.find(find, s + 1)
+            if s < 0:
                 continue
-            s = whole.index(find)
             e = s + len(find)
             pos, hit = 0, []
             for (r, box), t in zip(segs, texts):

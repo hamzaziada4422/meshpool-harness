@@ -832,8 +832,8 @@ def _xls(p: Path, sheet: str | None = None, rows: int = 200) -> str:
 
 def decode_text(raw: bytes, cut: bool = False) -> str:
     """Bytes of a text file (CSV, TSV) as text, whatever program wrote it: a BOM names the encoding (Excel's
-    "Unicode text" is UTF-16), else UTF-8, else UTF-16 without a BOM, else Windows-1252 (Excel on Windows: euro sign,
-    curly quotes, accents). cut: raw is only the start of the file, so a character split at the end is dropped."""
+    "Unicode text" is UTF-16), else UTF-8, else UTF-16 without a BOM, else Windows-1256 (Arabic) or Windows-1252 (Excel
+    on Windows: euro sign, curly quotes, accents). cut: raw is only the start of the file, so a character split at the end is dropped."""
     for bom, enc in ((b"\xef\xbb\xbf", "utf-8"), (b"\xff\xfe\x00\x00", "utf-32-le"), (b"\x00\x00\xfe\xff", "utf-32-be"),
                      (b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be")):
         if raw.startswith(bom):
@@ -853,7 +853,8 @@ def decode_text(raw: bytes, cut: bool = False) -> str:
     except UnicodeDecodeError as e:
         if cut and e.start >= len(raw) - 3 and e.reason == "unexpected end of data":
             return raw[:e.start].decode("utf-8", errors="replace")
-    return raw.decode("cp1252", errors="replace")
+    from meshpool_harness import textenc
+    return raw.decode("cp1256" if textenc.detect(raw) == "cp1256" else "cp1252", errors="replace")
 
 
 def sniff_delimiter(text: str, default: str = ",") -> str:

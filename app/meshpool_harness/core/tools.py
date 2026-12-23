@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 from meshpool_harness import proctree as _proctree
+from meshpool_harness import textenc
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -1165,7 +1166,6 @@ _NODE_CHECKS: dict = {}            # (extension, node, sha1 of the text) -> its 
 _NODE_LOCK = threading.Lock()
 
 
-_BOM = b"\xef\xbb\xbf"
 
 
 def node_check_known(p: Path, node: str) -> bool:
@@ -1194,13 +1194,12 @@ def node_check_known(p: Path, node: str) -> bool:
         return key in _NODE_CHECKS
 
 
-def read_src(p: Path) -> tuple[str, str, bool]:
+def read_src(p: Path) -> tuple[str, str, bool | str]:
     """(text, line ending, has BOM) of a text file, read as bytes so nothing is translated on any platform. When
     the file is mostly CRLF the text comes back with plain \\n (what the model reads and writes); write_src puts the
-    CRLF back. Undecodable bytes survive the round trip (surrogateescape)."""
-    raw = p.read_bytes()
-    bom = raw.startswith(_BOM)
-    text = raw[3 if bom else 0:].decode("utf-8", "surrogateescape")
+    CRLF back. Undecodable bytes survive the round trip (surrogateescape). A file in another encoding (Excel's CSV on
+    Windows, UTF-16) has that encoding's name in place of the BOM flag (textenc.py)."""
+    text, bom = textenc.decode(p.read_bytes())
     crlf = text.count("\r\n")
     if crlf and crlf * 2 > text.count("\n"):
         return text.replace("\r\n", "\n"), "\r\n", bom
@@ -1247,12 +1246,20 @@ def _drop_pyc(p: Path) -> None:
             pass
 
 
-def write_src(p: Path, text: str, eol: str = "\n", bom: bool = False, append: bool = False) -> None:
-    """Write text with the file's own line ending and BOM, byte for byte (Python's text mode would turn every \\n
-    into CRLF on Windows and drop a CRLF file's endings elsewhere)."""
+def write_src(p: Path, text: str, eol: str = "\n", bom: bool | str = False, append: bool = False) -> None:
+    """Write text with the file's own line ending, encoding and BOM, byte for byte (Python's text mode would turn every
+    \\n into CRLF on Windows and drop a CRLF file's endings elsewhere). In a file that mixes line endings, the lines
+    that did not change keep theirs."""
     if eol == "\r\n":
-        text = text.replace("\r\n", "\n").replace("\n", "\r\n")
-    data = text.encode("utf-8", "surrogateescape")
+        was = "" if append or not p.is_file() else textenc.decode(p.read_bytes())[0]
+        if 0 < was.count("\r\n") < was.count("\n") and was.count("\n") <= 50000:
+            text = textenc.keep_endings(text, was)
+        else:
+            text = text.replace("\r\n", "\n").replace("\n", "\r\n")
+    try:
+        data = textenc.encode(text, bom, start=not append)
+    except UnicodeEncodeError:                     # added letters the file's old encoding does not have
+        return write_src(p, textenc.decode(p.read_bytes())[0] + text, bom=True)
     if append:
         with p.open("ab") as f:
             f.write(data)
@@ -1264,7 +1271,7 @@ def write_src(p: Path, text: str, eol: str = "\n", bom: bool = False, append: bo
             mode = None
         # OSS-15: never a half-written file. A symlink (CLAUDE.md -> AGENTS.md) stays a link and a hard-linked file
         # stays one file: both are written through, not replaced by a new regular file.
-        fsio.atomic_write_bytes(p, (_BOM if bom else b"") + data, mode=mode, keep_links=True)
+        fsio.atomic_write_bytes(p, data, mode=mode, keep_links=True)
     _drop_pyc(p)
 
 
@@ -1938,8 +1945,34 @@ class Workspace:
                 at = ", ".join(str(i + 1) for i, _ in hits[:10])
                 raise ToolError(f"`old` text matches {len(hits)} places in {path} after normalising whitespace, "
                                 f"starting at lines {at}; include more surrounding lines to make it unique")
+        found = cls._reads_the_same(text, old, new, path)
+        if found is not None:
+            return found, " (the text there is typed a little differently, with other quotes, dashes, spaces or line breaks)"
         raise ToolError(f"`old` text not found in {path}. Copy it exactly from read_file output "
                         f"(without the line-number prefix)." + cls._closest_region(lines, old))
+
+    _PROSE = (".md", ".markdown", ".txt", ".rst", ".tex", ".html", ".htm", ".rtf", ".org", ".adoc", ".srt")
+
+    @classmethod
+    def _reads_the_same(cls, text: str, old: str, new: str, path: str) -> str | None:
+        """The file text after replacing the one place that reads like `old` (textmatch.py), or None. In prose a line
+        break may stand elsewhere, and words that did not change keep the quotes and dashes the file has."""
+        from meshpool_harness import textmatch as TM
+        suf = Path(path).suffix.lower()
+        prose = suf in cls._PROSE
+        hits, trimmed = TM.locate(text, old, wrap=prose, entities=suf in (".html", ".htm", ".xml", ".xhtml", ".svg"), marks=False)
+        if len(hits) > 1:
+            at = ", ".join(str(text.count("\n", 0, a) + 1) for a, _b in hits[:10])
+            raise ToolError(f"`old` text reads the same as {len(hits)} places in {path}, starting at lines {at}; include "
+                            "more surrounding lines to make it unique")
+        if not hits:
+            return None
+        (a, b), new = hits[0], new.strip() if trimmed else new
+        if prose:
+            for x, y, s in reversed(TM.pieces(text[a:b], new)):
+                text = text[:a + x] + s + text[a + y:]
+            return text
+        return text[:a] + new + text[b:]
 
     @staticmethod
     def _edit_items(spec: dict, where: str) -> list[tuple[str, str]]:
@@ -2117,7 +2150,7 @@ class Workspace:
         if p.is_dir():
             raise ToolError(f"{path or '.'} is a directory; give a file path")
         fmt = ("\n", False)                           # a new file: plain \\n endings on every platform
-        same = False
+        same = filled = False
         if not append and p.is_file() and str(p) in self.seen:
             # MP-02: someone changed the file after the agent last read or wrote it (a human edit, or a chat recovered
             # after a crash that still holds the old text). A whole-file write would silently throw that edit away.
@@ -2133,9 +2166,19 @@ class Workspace:
             fmt = (eol, bom)
             if str(p) not in self.original:
                 self.original[str(p)] = self._hash(text)
+            if not append:
+                from . import leftout
+                try:
+                    whole = leftout.fill(content, text)      # "// ... existing code ...": the file's own lines go there
+                except leftout.Unclear:
+                    raise ToolError(f"Nothing was written: the text leaves part of {path} out (a line says the rest is "
+                                    "unchanged) and where that part goes is not clear. Use edit with the old and the "
+                                    "new lines, or write the whole file.") from None
+                if whole is not None:
+                    content, filled = whole, True
         p.parent.mkdir(parents=True, exist_ok=True)
         if append and p.exists():
-            write_src(p, content, fmt[0], append=True)
+            write_src(p, content, *fmt, append=True)
         else:
             write_src(p, content.lstrip("\ufeff") if fmt[1] else content, *fmt)
         after = read_src(p)[0]
@@ -2147,6 +2190,7 @@ class Workspace:
                 self.turn_files.add(str(p))
         bad = self._syntax_error(p, after) if p.is_file() else None
         return f"wrote {path} ({len(content)} chars{', appended' if append else ''})" + (
+            "; the part you left out was kept as it was in the file" if filled else "") + (
             f"\nIt does not parse yet; fix it next:\n{bad}" if bad else "")
 
     should_stop = None          # set by the agent: a callable that says the user pressed Stop
@@ -2929,7 +2973,8 @@ class Workspace:
 
         files: dict = {}                              # key -> [path object, text before or None, text after or None]
         order: list = []
-        boms: set = set()                             # files that start with a UTF-8 BOM: matched without it, kept
+        boms: dict = {}                               # the byte-order mark or encoding a file has: kept (textenc.py)
+        notes: list = []
 
         def get(path: str):
             key, p = loc(path)
@@ -2938,12 +2983,11 @@ class Workspace:
                     r = self._cexec(["cat", key])
                     before = r.stdout if r.returncode == 0 else None
                 elif p.is_file():
-                    before = p.read_bytes().decode("utf-8", "surrogateescape")
+                    before, boms[key] = textenc.decode(p.read_bytes())   # without the BOM: the first line matches
                 else:
                     before = None
-                if before is not None and before.startswith("\ufeff"):
-                    before = before[1:]               # else the first line never matches the patch's context
-                    boms.add(key)
+                if remote and before is not None and before.startswith("\ufeff"):
+                    before, boms[key] = before[1:], True
                 files[key] = [p, before, before]
                 order.append(key)
             shown.setdefault(key, path)
@@ -2966,14 +3010,13 @@ class Workspace:
                 if f[2] is None:
                     raise ToolError(f"Failed to read file to update {h.path}: no such file")
                 try:
-                    new = apply_update(f[2], h.path, h.chunks)
+                    new = apply_update(f[2], h.path, h.chunks, notes)
                 except PatchError as e:
                     raise ToolError(str(e)) from None
                 if h.move and h.move != h.path:
                     k2, f2 = get(h.move)
                     f2[2], f[2] = new, None
-                    if key in boms:
-                        boms.add(k2)
+                    boms[k2] = boms.get(key, False)
                     modified.append(h.move)
                 else:
                     f[2] = new
@@ -2987,7 +3030,7 @@ class Workspace:
                 raise ToolError(f"apply_patch rejected: it would make {shown[key]} stop parsing. Nothing was "
                                 f"written. Fix the patch at the marked place and retry.\n{bad}")
         def raw(key, text):
-            return (("\ufeff" if key in boms else "") + text).encode("utf-8", "surrogateescape")
+            return textenc.encode(text, boms.get(key, False))
 
         done: list = []                               # write, restoring everything if one write fails
         try:
@@ -3000,7 +3043,7 @@ class Workspace:
                     if after is None:
                         self._cexec(["rm", "-f", key])
                     else:
-                        self._cwrite(key, ("\ufeff" if key in boms else "") + after)
+                        self._cwrite(key, ("\ufeff" if boms.get(key) else "") + after)
                 elif after is None:
                     p.unlink()
                     _drop_pyc(p)
@@ -3013,7 +3056,7 @@ class Workspace:
                 p, before, after = files[key]
                 try:
                     if remote:
-                        self._cexec(["rm", "-f", key]) if before is None else self._cwrite(key, ("\ufeff" if key in boms else "") + before)
+                        self._cexec(["rm", "-f", key]) if before is None else self._cwrite(key, ("\ufeff" if boms.get(key) else "") + before)
                     elif before is None:
                         p.unlink(missing_ok=True)
                     else:
@@ -3040,7 +3083,7 @@ class Workspace:
                 self.edits += 1
         lines = ["Success. Updated the following files:"]
         lines += [f"A {x}" for x in added] + [f"M {x}" for x in modified] + [f"D {x}" for x in deleted]
-        return "\n".join(lines) + self._recheck(added + modified)
+        return "\n".join(lines + notes) + self._recheck(added + modified)
 
     # -- re-check on edit: after a successful patch to project code, the model's most recent check command is run again
     # and its result rides on the patch result. The edit-then-run-the-same-check loop is the largest remaining gap to
