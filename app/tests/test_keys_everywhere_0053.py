@@ -22,16 +22,21 @@ def _port() -> int:
 
 
 def _serve(tmp, lang):
-    app = App(tmp, _port(), _port(), extra_env={"MH_UI_LANG": lang})
+    mock = _port()       # conftest points every test at a dead address, and the environment wins over the settings file
+    app = App(tmp, _port(), mock, extra_env={"MH_UI_LANG": lang, "MESHPOOL_BASE_URL": f"http://127.0.0.1:{mock}/v1"})
     for n in ("Bakery", "Clients", "Photos"):
         (tmp / "home" / n).mkdir()
     for n in ("Lemon prices", "Orange prices"):
         cid = app.api("/api/agent", {"harness": "meshpool-work", "kind": "cowork", "mode": "auto", "task": n})["id"]
         app.api(f"/api/agent/{cid}/send", {"text": "What is two plus two?"})
-        for _ in range(120):
+        for _ in range(60):
             time.sleep(0.5)
-            if app.api(f"/api/agent/{cid}?since=0")["state"] not in ("starting", "working", "waiting"):
+            now = app.api(f"/api/agent/{cid}?since=0")
+            if now["state"] not in ("starting", "working", "waiting"):
                 break
+        else:
+            app.stop()
+            pytest.fail(f"the first answer never came: {n}, {now['state']}, {str(now.get('events'))[-600:]}")
         app.api(f"/api/threads/{cid}", {"action": "rename", "title": n})
     return app
 
