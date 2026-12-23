@@ -285,9 +285,7 @@ def compared(text: str, cats: list[str], row: list[float], unit: str, title: boo
     if not st.fits or must and st.how is None:
         return None
     # a figure the bars give is the sentence's proof, unless it speaks of a pace or of another measure by name
-    if st.figure and not ab.foreign(text, measures_only=True) or st.figure and not ab.known:
-        pass
-    else:
+    if not (st.figure and (not ab.known or not ab.foreign(text, measures_only=True))):
         part = ab.scope(text, lambda c: bool(_COMPARE.search(c) or _MOVED.search(c)), before)
         if part is None:
             return None
@@ -381,10 +379,10 @@ def _is_ours(text: str, m: re.Match, cats, row, unit: str, v: float, ab: About, 
     part = ab.scope(bare, lambda c: "\x02" in c, before)
     if part is None:
         return False
-    k = len(cats)
+    k, vdec = len(cats), CM.decimals_of(row)
     for f in figures(part):                                # the other figures of the sentence are the bars', or a count
-        if not (f.kind == "plain" and not CM.is_percent(unit) and f.dec == 0 and f.value <= k or f.kind == "plain" and f.value <= k
-                or any(_is(f, r, unit, CM.decimals_of(row)) or _is(f, abs(r - v), unit, CM.decimals_of(row)) for r in row)):
+        if not (f.kind == "plain" and f.dec == 0 and f.value <= k or any(
+                _is(f, r, unit, vdec) or _is(f, abs(r - v), unit, vdec) for r in row)):
             return False
     if _NOT.search(part):
         return False
@@ -392,4 +390,4 @@ def _is_ours(text: str, m: re.Match, cats, row, unit: str, v: float, ab: About, 
     who = [row[j] for _, _, j in at]
     if re.search(r"(?i)\b(?:every|all|each|both)\b|(?<!\w)(?:كل|جميع)(?!\w)", part) and not at:
         who = row
-    return not way or not who or all((r - v) * way >= 0 for r in who) or at and len(set(at)) > 1 and way is None
+    return not way or not who or all((r - v) * way >= 0 for r in who)

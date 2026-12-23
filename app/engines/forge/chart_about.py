@@ -121,7 +121,7 @@ _GOES_WITH = [(_set(a), _set(b), _set(hi), _set(lo)) for a, b, hi, lo in (
     ("emission carbon co2 انبعاثات", "emit emits", "dirtier", "cleaner"),
     ("output production volume إنتاج", "produce produces output production volume", "", ""),
     ("consumption usage use استهلاك", "use uses consume consumes تستهلك يستهلك", "", ""),
-    ("ev multiple valuation مضاعف", "trade trades traded value valued", "", ""),
+    ("ev multipl multiple valuation مضاعف", "trade trades traded value valued", "", ""),
     ("active adoption usage", "use uses adopt", "", ""),
     ("debt leverage دين ديون", "owe owes borrow", "", ""), ("age عمر", "", "old older oldest", "young younger youngest"),
     ("time duration wait delay length مدة وقت زمن", "take wait waits need needs",
@@ -177,8 +177,9 @@ class About:
         self.time = bool(_TIME.search(unit)) or bool(self.words & _GOES_WITH[-1][0])
         self.growth = any(_GROWTH.search(t) for t in said)
         self.higher, self.lower, extra = set(), set(), set()
+        multiple = bool(re.match(r"(?i)\s*x\b", unit))     # "trades above the peer average of 10.6x"
         for keys, same, hi, lo in _GOES_WITH:
-            if self.heads & keys or keys is _GOES_WITH[-1][0] and self.time:
+            if self.heads & keys or self.time and "wait" in keys or multiple and "multipl" in keys:
                 extra |= same | hi | lo
                 self.higher |= hi
                 self.lower |= lo
