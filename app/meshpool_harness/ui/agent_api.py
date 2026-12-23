@@ -1770,14 +1770,16 @@ class Session:
         """The agent writes office files itself (core.Agent._office_direct: a lean Work chat, MH_OFFICE_DIRECT on), so
         the notes name the libraries, not engine tools. Not once the engines are offered: a message asking for a new
         deck, report or model (office_intent.engines_wanted, the same test Agent.send makes for this message after
-        these notes are built), or an earlier one did, or the chat has a deck. MH_OFFICE_DIRECT_NOTE=0 keeps the engine notes."""
+        these notes are built), or an earlier one did, or the chat has a deck. MH_OFFICE_DIRECT_NOTE=0 keeps the engine
+        notes."""
         if os.environ.get("MH_OFFICE_DIRECT_NOTE", "1") == "0" or self.harness.get("type") in ("acp", "pi"):
             return False
         try:
             if not self.agent._office_direct() or getattr(self.agent, "office_engines", False):
                 return False
             from meshpool_harness.office_intent import engines_wanted
-            return not (self.agent.deck_in_chat() or (text and engines_wanted(text)))
+            deck = getattr(self.agent, "deck_in_chat", lambda: "")()
+            return not (deck or (text and engines_wanted(text)))
         except Exception:  # noqa: BLE001
             return False
 

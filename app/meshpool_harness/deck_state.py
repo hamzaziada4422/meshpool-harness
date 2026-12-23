@@ -104,7 +104,7 @@ def note(deck: str, root=None, asked: str = "") -> str:
             "with read_document first and keep its figures.\n"
             "Do not draw a picture of a slide with code. For a question about the deck, read it and answer without "
             "changing it. To take back a change, the user has Undo under that message. If this message is about "
-            "something else, ignore this note." + (f"\n{HINT}." if _hint(asked, deck) else ""))
+            "something else, ignore this note; about this deck, it counts over any other note here." + (f"\n{HINT}." if _hint(asked, deck) else ""))
 
 
 def _hint(asked: str, deck) -> bool:
