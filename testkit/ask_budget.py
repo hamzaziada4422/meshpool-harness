@@ -50,34 +50,33 @@ KEY = "test-key-1234"
 # notes: hidden text put on the person's message. all_fixed and all_sent: the fixed text, and everything, added up over
 # every call but the waiting ones. failing: errors the app's own last check of the file still finds, those it tells the
 # model to leave alone too. Lower a line when a change earns it. A text moved from one place to another shows in
-# all_sent. These are about 365 tokens a call over docs/plan/look/baseline/: make_image, which came with
+# all_sent. Lowered for Q1 (one set of instructions for Chat). The tool list is about 365 tokens a call over
+# docs/plan/look/baseline/: make_image, which came with
 # swarm/integration, is offered in every chat.
 LIMITS = {
-    "first ask": {"calls": 1, "after": 2, "fixed": 3736, "notes": 847,
-                  "all_fixed": 3820, "all_sent": 4777, "failing": 0},
-    "question": {"calls": 1, "after": 1, "fixed": 3736, "notes": 847,
-                 "all_fixed": 3778, "all_sent": 4765, "failing": 0},
-    "rewrite": {"calls": 1, "after": 1, "fixed": 3736, "notes": 740, "all_fixed": 3778, "all_sent": 4621, "failing": 0},
-    "translation": {"calls": 1, "after": 1, "fixed": 3736, "notes": 740,
-                    "all_fixed": 3778, "all_sent": 4593, "failing": 0},
-    "zip": {"calls": 2, "after": 1, "fixed": 3736, "notes": 780, "all_fixed": 7514, "all_sent": 9210, "failing": 0},
-    "rename": {"calls": 3, "after": 1, "fixed": 3736, "notes": 781, "all_fixed": 8388, "all_sent": 10498, "failing": 0},
-    "convert": {"calls": 3, "after": 1, "fixed": 6139, "notes": 875,
-                "all_fixed": 13194, "all_sent": 15734, "failing": 0},
-    "invite": {"calls": 2, "after": 1, "fixed": 3736, "notes": 740, "all_fixed": 7514, "all_sent": 9293, "failing": 0},
-    "chart": {"calls": 3, "after": 1, "fixed": 3736, "notes": 744, "all_fixed": 8388, "all_sent": 10631, "failing": 0},
-    "memo": {"calls": 7, "after": 1, "fixed": 9267, "notes": 1736, "all_fixed": 29353, "all_sent": 37398, "failing": 0},
-    "change": {"calls": 3, "after": 1, "fixed": 9267, "notes": 0, "all_fixed": 19450, "all_sent": 25611, "failing": 0},
-    "later question": {"calls": 1, "after": 1, "fixed": 9267, "notes": 107,
-                       "all_fixed": 9309, "all_sent": 12406, "failing": 0},
-    "letter": {"calls": 3, "after": 1, "fixed": 6139, "notes": 980,
-               "all_fixed": 13194, "all_sent": 16677, "failing": 0},
-    "workbook": {"calls": 7, "after": 1, "fixed": 9267, "notes": 1756,
-                 "all_fixed": 56518, "all_sent": 83321, "failing": 2},
-    "report": {"calls": 10, "after": 1, "fixed": 9267, "notes": 1736,
-               "all_fixed": 57154, "all_sent": 91779, "failing": 0},
-    "deck": {"calls": 28, "after": 1, "fixed": 9267, "notes": 1794,
-             "all_fixed": 264779, "all_sent": 296824, "failing": 3},
+    "first ask": {"calls": 1, "after": 2, "fixed": 3547, "notes": 209,
+                  "all_fixed": 3631, "all_sent": 3950, "failing": 0},
+    "question": {"calls": 1, "after": 1, "fixed": 3547, "notes": 209,
+                 "all_fixed": 3589, "all_sent": 3938, "failing": 0},
+    "rewrite": {"calls": 1, "after": 1, "fixed": 3547, "notes": 102, "all_fixed": 3589, "all_sent": 3794, "failing": 0},
+    "translation": {"calls": 1, "after": 1, "fixed": 3547, "notes": 102,
+                    "all_fixed": 3589, "all_sent": 3766, "failing": 0},
+    "zip": {"calls": 2, "after": 1, "fixed": 3547, "notes": 120, "all_fixed": 7136, "all_sent": 7511, "failing": 0},
+    "rename": {"calls": 3, "after": 1, "fixed": 3547, "notes": 120, "all_fixed": 8010, "all_sent": 8799, "failing": 0},
+    "convert": {"calls": 3, "after": 1, "fixed": 2880, "notes": 51, "all_fixed": 6676, "all_sent": 7568, "failing": 0},
+    "invite": {"calls": 2, "after": 1, "fixed": 3547, "notes": 102, "all_fixed": 7136, "all_sent": 7639, "failing": 0},
+    "chart": {"calls": 3, "after": 1, "fixed": 3547, "notes": 144, "all_fixed": 8010, "all_sent": 9055, "failing": 0},
+    "memo": {"calls": 7, "after": 1, "fixed": 9078, "notes": 125, "all_fixed": 28786, "all_sent": 32001, "failing": 0},
+    "change": {"calls": 3, "after": 1, "fixed": 9078, "notes": 0, "all_fixed": 19072, "all_sent": 22011, "failing": 0},
+    "later question": {"calls": 1, "after": 1, "fixed": 9078, "notes": 107,
+                       "all_fixed": 9120, "all_sent": 10606, "failing": 0},
+    "letter": {"calls": 3, "after": 1, "fixed": 2880, "notes": 79, "all_fixed": 6676, "all_sent": 8357, "failing": 0},
+    "workbook": {"calls": 7, "after": 1, "fixed": 9078, "notes": 181,
+                 "all_fixed": 55384, "all_sent": 72768, "failing": 2},
+    "report": {"calls": 10, "after": 1, "fixed": 9078, "notes": 125,
+               "all_fixed": 56020, "all_sent": 80994, "failing": 0},
+    "deck": {"calls": 28, "after": 1, "fixed": 9078, "notes": 213,
+             "all_fixed": 264401, "all_sent": 293286, "failing": 3},
 }
 SPARE = 1.02          # tool descriptions name counts of this install (layouts, icons), so a few characters may differ
 

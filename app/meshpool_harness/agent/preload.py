@@ -108,8 +108,9 @@ def is_large(root, budget: int | None = None) -> bool:
     return len(files) > MAX_LIST or sum(_size(p) for p in files) > 4 * budget
 
 
-def build(root, request: str = "", budget: int | None = None, seen=None) -> str:
-    """seen(path, text): called for every file whose full text goes into the block."""
+def build(root, request: str = "", budget: int | None = None, seen=None, code: bool = True) -> str:
+    """seen(path, text): called for every file whose full text goes into the block. code False: a chat of the Chat tab,
+    whose folder of letters is no codebase (three Word files got "find the tests that cover it")."""
     root = Path(root)
     budget = budget or int(os.environ.get("MH_PRELOAD_CHARS", "14000"))
     files = _files(root)
@@ -158,15 +159,16 @@ def build(root, request: str = "", budget: int | None = None, seen=None) -> str:
     # pushed the model to patch before it understood the code. broad2 (swe_sympy): core edited after ~6 turns and
     # looped patch -> check (4.8 edits, 9.3 checks), where Codex read for ~19 turns, edited once and checked once.
     large = len(files) > MAX_LIST or sum(_size(p) for p in files) > 4 * budget
-    env = [x for x in (_python(), _git(root)) if x]
-    out = ["<workspace>",
+    env = [x for x in (_python(), _git(root)) if x] if code else []
+    out = ["<workspace>", "The files in this folder now, with the full text of the ones shown below. Do not list or open "
+           "those again." if not code else
            "meshpool read the project for you before your first turn: its files, the git state and the full text of "
            "the files below. They are current; do not list or cat them again.",
            "Files:\n" + "\n".join(listing)]
     if env:
         out.append("Environment: " + "\n".join(env))
     out += shown
-    if large and os.environ.get("MH_LARGE_REPO_NOTE", "1") != "0":
+    if large and code and os.environ.get("MH_LARGE_REPO_NOTE", "1") != "0":
         out.append("This is a large codebase and most of it is not shown above. Before your first edit, find the code "
                    "involved and the tests that cover it (rg), read them, and understand the cause; then make one "
                    "complete fix and run the most relevant tests once.")

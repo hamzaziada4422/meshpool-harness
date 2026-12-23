@@ -107,6 +107,15 @@ def test_a_tool_is_named_only_when_it_is_there_or_with_a_way_without_it(talk, as
     assert not names & {"view_output", "ui_audit", "delegate_task", "run_subtasks"}, names
 
 
+def test_a_folder_of_documents_is_not_a_codebase(talk, home):  # noqa: F811
+    for n in ("Interview notes.docx", "Savings plan.docx"):
+        (home / "proj" / n).write_bytes(b"PK" + b"0" * 40000)
+    (home / "proj" / "Kit list.csv").write_text("item,count\nchair,40\n")
+    note = _hidden(talk.say(talk.start(), "Which file is the newest?"))
+    assert "Savings plan.docx" in note and "chair,40" in note
+    assert "codebase" not in note and "git" not in note and "Python" not in note
+
+
 def test_an_incognito_chat_is_told_so_and_no_other_chat_is():
     say = lambda x: AS.build_context("hi", incognito=x, tools="chat", chat=True, lookup=False)["text"]  # noqa: E731
     assert CHAT.INCOGNITO in say(True) and "memory_save" not in say(False)
