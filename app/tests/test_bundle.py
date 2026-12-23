@@ -46,6 +46,13 @@ app/meshpool_harness/ui/bundle_api.py, one line in routes_extra.AREAS and one in
   The app chooses only when every word is understood (bundle_clear.py): each word of the request for the zip is a plain one or
       a file's, and what stands beside it is a job of a known kind. Else the model's own zip stays as it is, the model gets
       no note, and the app makes one only of what this very reply made ("now a poster, and zip it") when there is none.
+      A word that chooses between versions (final, new, latest, old) is never filler (bundle_which.py): the app is certain
+      only when the names of the files answer it (Memo final beside Memo draft). So is one file ("the memo", "the file")
+      when there are more of them. Not certain: a zip the model made stays.
+  What the app is certain of is held against the model's zip entry by entry: another file of the chat may be in it when no
+      names were said, anything else means the zip is made again. In a zip whose choice is the model's, hidden files and the
+      person's own files that the message does not speak of are taken out and named (ui/bundle_held.py); "zip this folder"
+      is left alone.
   The event also says which files each web page uses ("uses"), for its one card.
   The model is told in a hidden note on such a message that the zip is made for it, so that it does not try commands.
 

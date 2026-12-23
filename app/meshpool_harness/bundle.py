@@ -189,7 +189,7 @@ FILE_RX = re.compile(r"[^\s,;:\"'`()<>\u201c\u201d]+\.(?:" + EXT + r")(?![\w]|\.
 _NOUN = (r"(?:files?|documents?|docs?|letters?|memos?|reports?|decks?|slides?|presentations?|spreadsheets?|workbooks?|sheets?|"
          r"excels?|excel (?:files?|models?|trackers?)|word (?:files?|documents?)|models?|trackers?|pictures?|images?|charts?|"
          r"pdfs?|invoices?|contracts?|notes?|plans?|budgets?|proposals?|agendas?|menus?|pages?|posters?|cards?|invites?|certificates?|cvs?|website|site|summar(?:y|ies)|"
-         r"versions?|results?|outputs?|lot)")
+         r"versions?|results?|outputs?|lot|drafts?|offers?|quotes?|terms|brochures?|flyers?|checklists?|guides?)")
 _NUM = r"(?:two|three|four|five|six|seven|eight|nine|ten|\d{1,3})"
 _ADJ = r"(?:[\w'-]+ ){0,2}?"
 _THESE = (rf"(?:(?:these|those)(?: {_NUM})?(?: {_ADJ}{_NOUN})?(?! \w+s\b)|(?:them|'?em)(?: all| both)?|(?:all )?the (?:rest|others|remaining \w+)|both(?: of (?:them|these|those))?"
@@ -199,11 +199,11 @@ _ALL = (r"(?:everything|the (?:whole )?lot|(?:all|the whole) of (?:it|them|this)
 _ZIPN = r"(?:zip(?:[- ]?(?:file|archive|folder))?|archive|compressed (?:file|folder))"
 _VERB = re.compile(r"(?<![\w.-])(?:zip(?: up)?|archive|compress|bundle(?: up)?|pack(?: up)?|package(?: up)?)(?= )(?! (?:through|past|by|along)\b)", re.I)
 # "in a zip", "as one archive", "as zip": a new one. "in the zip" and "in archive.zip" are a zip that is there already.
-_INTO_ZIP = re.compile(rf"\b(?:(?:in|into|as|to|inside) (?:(?:a|an|one|single) )+{_ZIPN}|(?:in|into|as) zip|to zip(?= (?:file|format|please)|\s*$))"
+_INTO_ZIP = re.compile(rf"\b(?:(?:in|into|as|to|inside) (?:(?:a|an|one|single|new) )+{_ZIPN}|(?:in|into|as) zip|to zip(?= (?:file|format|please)|\s*$))"
                        r"\b(?!\.\w)", re.I)
 _INTO_NAMED = re.compile(r"\b(?:in|into|as) (?:[^\s,;:\"'<>|]+)\.zip\b", re.I)
 _A_ZIP = re.compile(rf"\b(?:make|create|give|send|get|want|need|have|download|export|save|prepare|build|do)\b[^.?!]*?"
-                    rf"\b(?:a|one) (?:single )?{_ZIPN}\b(?!\.\w)", re.I)
+                    rf"\b(?:a|one) (?:single |new )?{_ZIPN}\b(?!\.\w)", re.I)
 _NOT_ZIP = re.compile(r"\bzip ?codes?\b|\bpostcodes?\b|\bzip(?:per|ped|s|ping)\b", re.I)
 _UNDO_ZIP = re.compile(r"\b(?:unzip|unpack|extract|decompress)\w*\b", re.I)
 _EXCEPT = re.compile(r"\b(?:except|excluding|excepting|other than|apart from|aside from|leave out|without|all but|everything but|"

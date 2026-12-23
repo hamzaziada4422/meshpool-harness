@@ -9,22 +9,23 @@ from __future__ import annotations
 import re
 
 from meshpool_harness import bundle as B
+from meshpool_harness import bundle_which as BW
 
 # What may stand in the request for the zip itself, beside the names of the files
 _PART = set((
     "the a an my your our all both of these those them em it this and with plus also too as well in into to for me us i we you up "
-    "zip archive compress bundle pack package file files folder document documents doc docs everything lot whole entire each other "
+    "zip archive compress bundle pack package file files folder document documents doc docs everything lot whole entire each "
     "put make create give send get want need have like download export save prepare build do turn convert place collect combine "
     "wrap group deliver share return store gather move hand let us let's design write "
     "one two three four five six seven eight nine ten single compressed format "
-    "version versions result results output outputs thing things ones new final finished latest above ready complete created made "
+    "version versions result results output outputs thing things ones above created made "
     "generated wrote written built did just only simply nothing else alone together now again please pls kindly thanks thank "
     "tonight today asap quick quickly real once go here back so far chat conversation from containing "
     "can could would will d ve attached attachment attachments uploaded "
     "هذه هذي هاي هذول هاذي تلك دي هذين هذا الملف الملفات الملفين المستند المستندات المستندين الوثائق الرسائل الرسالتين التقارير الاثنين "
     "كل جميع كلها كلهم كلا كليهما جميعها شيء شي شئ حاجه ملفاتي ملف ملفات واحد واحده مضغوط ارشيف مجلد زيب لي لنا لو سمحت من فضلك رجاء "
     "الان في داخل الي معا كلاهما المرفق المرفقه المرفقات ثم اريد احتاج فقط بس اضغط ضغط تضغط ازيب ارسل ارسلي ابعث ابعت اعطني اعطيني عطني هات "
-    "نزل حمل احفظ صدر ضع حط اجمع اعمل").split())
+    "نزل حمل احفظ صدر ضع حط اجمع اعمل نسخه النسخه النسخ النسختين نسخ الاصدار الاصدارات").split()) | BW.CHOICE
 _PLAIN = re.compile(rf"(?:{B._NOUN})", re.I)
 # Beside the zip: words that keep something back, or that state a thing about a file. Then the job is not just a job.
 _HOLD = re.compile(
@@ -34,6 +35,8 @@ _HOLD = re.compile(
     r"is|are|was|were|isn|aren|should\w*|must\w*|shall|has|have to|belongs?|sure|certain|careful|bar|save for|avoid\w*|forget)\b|n't\b|"
     r"(?<!\w)و?(?:لا|ولا|بلا|بدون|دون|سوي|عدا|الا|باستثناء|ليس|ليست|لم|لن|ما|فقط|بس|خاص\w*|سري\w*|سر|خل\w*|اترك\w*|استثن\w*|تجاهل\w*|احذف\w*|شيل\w*|"
     r"ابق\w*|يبقي|تبقي|ماعدا|(?:من|ب) ?غير|بغير|لكن|الباقي|باقي|لاحقا|يجب|مو|مش)(?!\w)", re.I)
+# Files by who made them or when, or by what they are like: that is a choice no name answers
+_BY = re.compile(r"\bi(?:'ve| have)?(?: just)? (?:made|wrote|created|built|did)\b|\bfrom to(?:day|night)\b|(?<!would )(?<!'d )(?<!also )(?<!really )\blike\b", re.I)
 _FINE = re.compile(r"\bwhat(?:'s| is| are)? (?:in|inside) (?:it|them|there|the (?:zip|files?))(?: is| are)?\b|"
                    r"\bwithout (?:changing|touching|altering|losing)\b|\bnothing else\b", re.I)
 _COURTESY = set(("hi hello hey ok okay great good nice perfect excellent super cool wow thanks thank you so much very lovely all fine done "
@@ -89,12 +92,14 @@ def _part_known(part: str, fits) -> bool:
     if m and not (m.group("whom") and _ALL_OF.search(t)) and not _HOLD.search(whom) and not any(
             fits(w) or _PLAIN.fullmatch(w) for w in _tokens(whom)):
         t = t[:m.start()]
-    if _HOLD.search(re.sub(r"\b(?:only|nothing else)\b|(?<!\w)(?:فقط|بس)(?!\w)", " ", t)):
+    if _BY.search(t) or _HOLD.search(re.sub(r"\b(?:only|nothing else)\b|(?<!\w)(?:فقط|بس)(?!\w)", " ", t)):
         return False
     if re.search(r"(?<!\w)[-\u2013\u2014~=<>^*/(\[](?=\s*\w)|\w[~=<>^*/]", t):
         return False                                 # "zip these - salary notes"
     for w in _tokens(t):
         bare = re.sub(r"^(?:و|ف|ب|ل|ك)(?=\w{3})", "", w)
+        if BW.bare(w) in BW.CHOICE:
+            continue
         stem = re.sub(r"(?:هما|هم|ها|هن)$", "", bare)
         if not (w.isdigit() or w in _PART or bare in _PART or stem in _PART or _PLAIN.fullmatch(w) or fits(w)):
             return False
