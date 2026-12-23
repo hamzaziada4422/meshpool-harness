@@ -5,48 +5,24 @@
                        are plain enough for the app to make, and pay for, the picture when the model does not.
   says_there(reply)    the reply says that the picture is made or changed.
 
-No word list knows every message, so what is not recognised costs nothing: not sure means that the app never pays by
-itself, and no kind means that the reply is left alone."""
+What the app does by itself (pay, hold back, say that some are missing) rests on agent/picture_forms.py alone: the whole
+message has to be one plain sentence. The wider lists here only say what a message may be about; at most a reply that speaks
+of nothing but a picture is sent back once for it."""
 from __future__ import annotations
 
 import re
 
 from meshpool_harness.agent import make_image as MI
+from meshpool_harness.agent import picture_forms as PF
 
 # ------------------------------------------------------------------------------------------------ how many
-_NUMBERS = {w: i for i, ws in enumerate(
-    (("one", "واحدة", "واحد"), ("two", "اثنين", "اثنتين"), ("three", "ثلاث", "ثلاثة"), ("four", "أربع", "اربع", "أربعة", "اربعة"),
-     ("five", "خمس", "خمسة"), ("six", "ست", "ستة"), ("seven", "سبع", "سبعة"), ("eight", "ثمان", "ثماني", "ثمانية"),
-     ("nine", "تسع", "تسعة"), ("ten", "عشر", "عشرة"), ("eleven",), ("twelve",)), 1) for w in ws}
-_NUM = r"(?P<n>\d{1,4}|" + "|".join(sorted(_NUMBERS, key=len, reverse=True)) + ")"
-_THINGS = (r"(?:pictures?|images?|photos?|photographs?|illustrations?|drawings?|paintings?|logos?|icons?|stickers?|posters?|"
-           r"avatars?|mascots?|wallpapers?|portraits?|cartoons?|sketch(?:es)?|banners?|pics?)\b")
-_MANY = (r"(?:pictures|images|photos|photographs|illustrations|drawings|paintings|logos|icons|stickers|posters|avatars|mascots|"
-         r"wallpapers|portraits|cartoons|sketches|banners|pics|versions|variations|variants|options|alternatives|takes)\b")
-# A word between the number and the pictures. Not one that starts another phrase ("3 slides with pictures"), and not a
-# measure ("4 color logos", "2 page posters", "1920 x 1080 images").
-_BETWEEN = (r"(?:(?!(?:of|in|on|at|by|for|from|with|and|or|the|my|our|your|his|her|their|this|that|these|those|x|colou?rs?|tones?|panels?|"
-            r"pages?|lines?|inch(?:es)?|year|years|day|months?|px|pixels?|minutes?|hours?|slides?|people|person|pieces?|sided|star|d|k|cm|mm)\b)"
-            r"[a-z'-]+,?\s+)")
-_COUNT = re.compile(
-    # the number is what is made: "make (me) 3 (small red) pictures", "3 pictures of a fox", "a logo, 3 versions"
-    rf"(?i)(?:(?:^|[.!?\n:;]\s*)(?:please\s+)?|\b(?:make|create|generate|design|draw|paint|sketch|do|give|get|want|need|like|see|have|show)\s+"
-    rf"(?:(?:me|us)\s+)?(?:exactly\s+|about\s+|another\s+|the\s+)?|[,;(]\s*(?:in\s+|and\s+)?|\bin\s+)"
-    rf"(?:{_NUM}|(?P<couple>a couple of))\s+{_BETWEEN}{{0,4}}?{_MANY}(?!\s+(?:into|together|side by side))"
-    rf"|(?:^|[.،؟!\n:]\s*|(?:ارسم|[أإا]?نشئ|أنشئ|صمم|[إا]عمل|تعمل|ولد|سو|سوي|أريد|اريد|عايز|أعطني|بدي)\w{{0,2}}\s+(?:(?:لي|لنا)\s+)?)"
-    rf"(?:{_NUM.replace('?P<n>', '?P<ar>')}\s+(?:صور[ةه]?|نسخ[ةه]?|شعار(?:ات|ا|ًا)?|رسومات|رسوم|رسمة|ملصق(?:ات|ا|ًا)?|أيقون(?:ات|ة))"
-    r"|(?P<two>صورتين|صورتان|نسختين|نسختان|شعارين|رسمتين|ملصقين))(?!\w)")
-_A_NUMBER = re.compile(rf"(?i)(?<!\w){_NUM}(?!\w)|\d")
+_THINGS = rf"(?:{PF.ONE_PIC}s?|sketches)\b"
 # More than one, or no telling: then nothing is held back.
 SEVERAL = re.compile(
-    rf"(?i)\b(?:{_MANY[:-2]}|several|few|some|multiple|many|different|each|every|both|all|series|set|collection|pair|couple|pack|batch|also|"
+    rf"(?i)\b(?:{PF.MANY[:-2]}|several|few|some|multiple|many|different|each|every|both|all|series|set|collection|pair|couple|pack|batch|also|"
     r"then)\b"
     r"|(?:^|\s)و?(?:صور|نسخ|عدة|بعض|كل|مختلفة|شعارات|رسومات|ملصقات|أيقونات|مجموعة|ثم|أيضا|أيضًا)(?=\s|$)|\sوصور"
     rf"|\band (?:an?|another|the) (?:[a-z'-]+ ){{0,3}}?(?:{_THINGS}|version\b)")
-_ONE_OF = re.compile(rf"(?i)\b(?:an?|another)\s+(?:[a-z'-]+\s+){{0,3}}?{_THINGS}\s+(?:of|with|showing)\b")
-_KINDS = re.compile(r"(?i)\b(?:versions|variations|variants|options|alternatives|takes)\b")
-_DRAW = re.compile(r"(?i)\b(?:draw|paint|sketch|illustrate)\s+(?:(?:me|us)\s+)?(?=(?:an?|my|our|the|some)\s)(?P<what>[^.!?;\n]*)")
-_DRAW_AR = re.compile(r"(?:^|[\s.،؟!])[إات]?رسم\s+(?P<what>[^.؟!\n]*)")
 
 
 def number(v) -> int | None:
@@ -56,55 +32,25 @@ def number(v) -> int | None:
     if isinstance(v, (int, float)):
         return int(v)
     m = re.search(r"\d+", str(v))
-    return int(m.group()) if m else next((_NUMBERS[w] for w in re.findall(r"\w+", str(v).lower()) if w in _NUMBERS), None)
-
-
-def _of(m) -> int:
-    n = 2 if m["two"] or m["couple"] else number(m["n"] or m["ar"]) or 1
-    return 0 if 1900 <= n <= 2100 else max(n, 1)           # "2025 posters": a year
-
-
-def _listed(text: str) -> bool:
-    """More than one thing to draw: "a cat, a dog and a horse", "قطة وكلب". One picture or three? It does not say."""
-    if len(list(MI._MAKE.finditer(text))) > 1:
-        return True
-    m = _DRAW.search(text)
-    if m:
-        head = re.split(r"(?i)\b(?:with|in|on|of|at|wearing|holding|under|near|and his|and her)\b", m["what"], maxsplit=1)[0]
-        art = r"(?:an?|another|one|my|our|the|some)\s"
-        return bool(re.search(rf"(?i)(?:,|\band)\s+{art}", head) or re.search(rf"(?i),\s*(?:and\s+)?{art}", m["what"]))
-    m = _DRAW_AR.search(text)
-    return bool(m and re.search(r"،|\sو(?!رد|رود|لد|جه|حيد|سط|اقف|اسع)\w", m["what"]))
+    return int(m.group()) if m else next((PF.NUMBERS[w] for w in re.findall(r"\w+", str(v).lower()) if w in PF.NUMBERS), None)
 
 
 def asked(text: str) -> int | None:
-    """How many pictures the message asks for: the number it asks to have made, 1 for one plain ask, None when it is not
-    clear. A number that says something else (a year, a size, "4 colors", "a collage of 4 photos") is never a count."""
-    text = str(text or "")[:2000]
-    if MI._AGAIN.match(text.strip()):                      # Try again: what follows is only the description
-        return 1
-    found = list(_COUNT.finditer(text))
-    if len(found) > 1:
-        return None
-    if _ONE_OF.search(text) and not _KINDS.search(text) and not found and MI.asks(text) and not _listed(text):
-        # "a picture of three paintings" is one picture
-        return None if re.search(rf"(?i)\band (?:an?|another|the) (?:[a-z'-]+ ){{0,3}}?{_THINGS}|\b(?:then|also)\b", text) else 1
-    if found:
-        return _of(found[0]) or None
-    if not MI.asks(text) or SEVERAL.search(text) or _A_NUMBER.search(text) or _listed(text):
-        return None
-    return 1
+    """How many pictures the message asks for, when it is one plain ask (picture_forms.count); None when it is not clear.
+    None holds nothing back and calls nothing missing."""
+    text = str(text or "")
+    return 1 if MI._AGAIN.match(text.strip()) else PF.count(text)      # Try again: what follows is only the description
 
 
 _SAID = re.compile(rf"(?i)\b(?:here (?:are|is)|there are|made|created|drew|generated|have|all|the|your|these)\s+(?:(?:you|all|the|your)\s+)*"
-                   rf"(?:{_NUM}(?:\s+{_BETWEEN}{{0,3}}?{_MANY}|\s*(?:[.!,]|$))|(?P<both>both)\b)")
+                   rf"(?:{PF.NUM}(?:\s+{PF._BETWEEN}{{0,3}}?{PF.MANY}|\s*(?:[.!,]|$))|(?P<both>both)\b)")
 
 
 def said_count(final: str) -> int | None:
     """How many pictures the reply says there are, when it is more than one."""
     if re.search(r"(?i)\b(?:in all|total|altogether|so far|earlier)\b", final):
         return None
-    m, ar = _SAID.search(final), re.search(rf"(?<!\w){_NUM}\s+صور(?!\w)|(?P<two>صورتين|صورتان|الصورتان)", final)
+    m, ar = _SAID.search(final), re.search(rf"(?<!\w){PF.NUM}\s+صور(?!\w)|(?P<two>صورتين|صورتان|الصورتان)", final)
     n = (2 if m["both"] else number(m["n"])) if m else (2 if ar["two"] else number(ar["n"])) if ar else None
     return n if n and 1 < n < 1900 else None
 
@@ -166,37 +112,20 @@ _EDIT = re.compile(
     r"|(?:recolou?r|crop|rotate|resize|flip|mirror|blur|sharpen|brighten|darken|lighten|colou?ri[sz]e|upscale|enhance|retouch|restyle|restore|straighten|zoom)\b)"
     rf"|(?:^|[.!؟\n]\s*|،\s*|\sثم\s+){_POLITE_AR}ت?(?:[إا]?جعل|خل|خلي|خلّي|غي[ّ]?ر|تغيير|حو[ّ]?ل|[أا]زل|إزالة|احذف|امسح|شيل|لو[ّ]?ن(?=ها|ه|\s+\S+(?:\s+\S+)?\s+(?:بال|إلى))|كب[ّ]?ر|صغ[ّ]?ر|[إا]قلب|دو[ّ]?ر|[أا]ضف|ضيف|بد[ّ]?ل|استبدل|"
     r"عد[ّ]?ل|حس[ّ]?ن|وض[ّ]?ح|نظ[ّ]?ف|فت[ّ]?ح|غم[ّ]?ق|قص)(?:ها|ه|هم|لي)?\s*(?:\s\S|$)")
-_COLOURS = (r"red|orange|yellow|green|blue|purple|violet|pink|brown|black|white|gr[ae]y|gold(?:en)?|silver|teal|turquoise|navy|beige|maroon|cyan|magenta|colou?r(?:s|ful|ed)?")
-# What only a picture has or can become: with a picture attached or named, these words alone say that it is to be changed.
-_VISUAL = re.compile(
-    rf"(?i)\b(?:{_COLOURS}|gr[ae]yscale|monochrome|sepia|bright(?:er)?|dark(?:er)?|light(?:er|ing)?|warm(?:er)?|cool(?:er)?|sharp(?:er)?|blur(?:ry|red|rier)?|"
-    r"vivid|contrast|saturat\w+|night(?:time)?|day(?:time|light)?|sunset|sunrise|dawn|dusk|snow\w*|rain\w*|winter|summer|autumn|spring|sky|background|foreground|bigger|smaller|"
-    r"larger|wider|taller|square|round(?:ed)?|circular|transparent|cartoon\w*|water ?colou?r|sketch|painting|anime|style|vintage|realistic|3d|pixel|"
-    r"watermark|shadows?|glasses|sunglasses|hats?|hair|beard|smil\w+|"
-    r"recolou?r|crop|rotate|resize|flip|mirror|sharpen|brighten|darken|lighten|colou?ri[sz]e|upscale|enhance|retouch|restore)\b"
-    r"|[أا]زرق|زرقاء|[أا]حمر|حمراء|[أا]خضر|خضراء|[أا]صفر|صفراء|[أا]سود|سوداء|[أا]بيض|بيضاء|بنفسجي|وردي|برتقالي|بني|رمادي|ذهبي|فضي|لون|ألوان|ليل|نهار|غروب|شروق|"
-    r"خلفي|سماء|ثلج|شتاء|[أا]كبر|[أا]صغر|[أا]وضح|[أا]فتح|[أا]غمق|كرتون|نظار|قبع|شفاف")
-# "edit this photo", "remove the text": what is changed is the picture itself, or something in it
-_DIRECT = re.compile(
-    rf"(?i)\b(?:change|edit|modify|adjust|fix|improve|clean(?: up)?|extend|expand)\s+{_THE}?{_PIC}\b"
-    r"|\b(?:remove|erase|cut out|take (?:out|away|off)|get rid of|hide)\s+(?:(?:the|this|that|these|those|all|every|a|an|my|his|her)\s+)?(?:[\w'-]+\s+){0,2}?"
-    r"(?:people|persons?|m[ae]n|wom[ae]n|guys?|girls?|boys?|kids?|child(?:ren)?|cars?|trees?|dogs?|cats?|text|writing|words?|letters|objects?|wires?|scratches|stains?|"
-    r"wrinkles|reflections?|borders?|frames?|crowds?)\b"
-    r"|\b(?:put|add|place)\s+(?:an?|some)\s+[\w' -]{1,30}\s(?:on|to|in|behind|next to)\s+(?:the|this|my|his|her)\b"
-    r"|(?:عد[ّ]?ل|حس[ّ]?ن|وض[ّ]?ح|كب[ّ]?ر|صغ[ّ]?ر|غي[ّ]?ر|نظ[ّ]?ف|[إا]قلب|دو[ّ]?ر)\s+(?:هذه\s+)?(?:ال)?(?:صور|شعار|لوجو|لوغو)")
-# "with a hat", "at night please", "bigger", "again but blue": right after a picture, a few words are a change to it
-_BIT = re.compile(
-    r"(?i)(?:(?:now|and|but|again|ok|okay|no|please|just|yes|same|the same|a bit|a little|even|much|slightly|this time|(?:make |draw |do )?(?:me )?(?:another|one more)(?: one)?|"
-    r"و?الآن|طيب|لكن|بس|نفسها|أكثر)[,\s]+)*(?P<what>(?:with(?:out)?\s+\S|\S).*)", re.S)
 _AR_NOUN = re.compile(r"صور[ةه]|شعار|لوجو|لوغو|ملصق|بوستر|أيقون|ايقون")
-# drawn up, not drawn
-_NO_DRAWING = re.compile(r"(?i)\b(?:draw|sketch)\s+(?:(?:me|us)\s+)?(?:up|out|attention|breath|blood|money|cards?|lots?|names?|comparisons?|parallels?)\b")
+# "a clear picture of our finances", "paint a picture of what the market looks like": told in words, not drawn
+_FIGURE = re.compile(
+    rf"(?i)\b(?:clear|clearer|full|fuller|complete|whole|overall|better|bigger|big|general|accurate|mental)\s+(?:picture|image)s?\b(?:\s+of\b|\s*[.!?]*$)"
+    r"|\b(?:picture|image|sketch)\s+(?:of|about)\s+(?:what|how|why|where|whether|when|life|(?:the|our|my|your|their)\s+(?:\w+\s+)?(?:situation|market|econom\w+|finances?|budget|"
+    r"state|status|progress|costs?|sales|future|problem|risks?|competition))\b")
 _THIS = re.compile(r"(?i)\b(?:it|this|that|these|those|me|him|her|them|us|my|attached|picture|photo|image)\b|هذ[اه]|هذه|الصور|صورتي|المرفق")
 
 
 def intent(text: str, picture: bool, before: bool = False, code: bool = False) -> tuple[str, bool]:
     """picture: one is attached to the message or named in it. before: the message comes right after a picture made in
-    this chat, so that "make it blue" is about that one. code: a Code chat, where "it" is as often the program."""
+    this chat, so that "make it blue" is about that one. code: a Code chat, where "it" is as often the program.
+
+    sure is only said of a message that fits a plain form as a whole (picture_forms.py)."""
     own = _FILE.sub("the picture", str(text or "")).strip()   # "make logo.png blue" asks for no logo
     if not own or len(own) > 2000:
         return "", False
@@ -205,24 +134,21 @@ def intent(text: str, picture: bool, before: bool = False, code: bool = False) -
         return "new", True
     if before and not picture and _ANOTHER.fullmatch(own):
         return "new", not held
-    if MI.asks(own, code=code) and not _NO_DRAWING.search(own) and (
-            re.search(MI._NOUN, own, re.I) or MI._SUBJECT.search(re.sub(r"[؟?!.،,]", " ", own)) or _AR_NOUN.search(own)
-            or (_DRAW.search(own) or _DRAW_AR.search(own)) and not other):
-        return "new", not (held or _OF_NOTHING.fullmatch(own))
-    if other or held or not (picture or before):
+    noun = bool(re.search(MI._NOUN, own, re.I) or _AR_NOUN.search(own))
+    if MI.asks(own, code=code) and not _FIGURE.search(own) and (noun or MI._SUBJECT.search(re.sub(r"[؟?!.،,]", " ", own)) or PF.plain_new(own)):
+        return "new", not (held or other or _OF_NOTHING.fullmatch(own)) and PF.plain_new(own)
+    if held or not (picture or before):
         return "", False
-    # "change my address to the one in this photo": what is seen there says nothing about the change
-    words = re.sub(rf"(?i)\b(?:in|from|on|like|of|as|to the one in)\s+{_THE}{_PIC}\b", " ", own)
-    looks = bool(_VISUAL.search(words) or _DIRECT.search(own))
-    if _EDIT.search(own):
-        return "change", (before and not picture or looks) and \
-            not (code and not before and not re.search(rf"(?i)\b{_PIC}\b|صور[ةه]", own))
-    m = _BIT.fullmatch(own)
-    if before and not picture and m and len(own.split()) <= 9 and not own.endswith(("?", "؟")) and (
-            re.match(r"(?i)with(?:out)?\s+(?:an?|the|some|his|her|more|less|no)\s", m["what"])
-            or looks and re.match(rf"(?i)(?:(?:in|at|on|more|less|too|with(?:out)?|a|the|في|مع)\s+)?(?:\w+\s+)?(?:ال)?(?:{_VISUAL.pattern[4:]})", m["what"])):
-        return "change", True
-    return "", False
+    after = before and not picture
+    if PF.plain_change(own, after) and not other:
+        return "change", after or not code or bool(re.search(rf"(?i)\b{_PIC}\b|صور[ةه]", own))
+    return ("change", False) if _EDIT.search(own) and not other else ("", False)
+
+
+def about_it(text: str) -> bool:
+    """The change is asked for of "it", "this", him or her, or a picture: a bare "Done!" is then about the picture. In "change my
+    password" and "add the numbers" it is not."""
+    return bool(re.search(rf"(?i)\b(?:it|this|that|him|her|them|(?:make|turn) me|{_PIC})\b|صور|شعار|ها(?=\s|$)|هذ[اه]", _FILE.sub("the picture", text)))
 
 
 YES = re.compile(r"(?i)\s*(?:(?:yes|yep|yeah|ok|okay|sure|go ahead|go on|do it|make it|please do|please|draw it|sounds good|fine)[\s,.!]*)+"
@@ -277,3 +203,55 @@ def says_there(final: str) -> bool:
         return False
     given = re.search(r"[:：]\s*(?=\S)(?!//)(.+)", final[m.end():], re.S)
     return not (given and _SHOWN.sub("", given.group(1)))
+
+
+# "Done!", "Here you go.", "تم.": nothing but the claim
+_BARE = re.compile(
+    r"(?i)[\W_]*(?:(?:all |it(?:['’]s| is) )?(?:done|finished|ready)|here (?:you (?:go|are)|(?:it|he|she) is|they are)|there you (?:go|are)|enjoy|as (?:you )?(?:asked|requested)|sure|ok(?:ay)?|of course|"
+    r"certainly|absolutely|great|no problem|(?:I|we)(?:['’]ve| have)?\s+(?:(?:just|now|also)\s+)?(?:did|done|made|changed|edited|updated|fixed|adjusted|created|drew|drawn) (?:it|that|this|them|him|her)(?: for you)?|"
+    r"تم|تفضلي?|تفضلوا|جاهز[ةه]?|تم التعديل|تم التغيير|حسنا|حسنًا|بالطبع|بكل سرور)[\W_]*")
+_PIC_WORD = (rf"(?:{_PIC}|paintings?|cartoons?|illustrations?|stickers?|avatars?|mascots?|wallpapers?|portraits?|sketch(?:es)?|banners?)\b"
+             r"(?!['’]s|\s+(?:plans?|captions?|descriptions?|titles?|text|prompts?|ideas?|lists?|details|sizes?|names?|concepts?|briefs?)\b)")
+_NP = r"(?:(?!(?:of|from|in|on|for|to|about|what|how|why|with|at|and)\b)[\w'’-]+\s+){0,5}?"
+_PIC_DONE = re.compile(
+    rf"(?i)\bhere(?:['’]s| is| are)\s+{_NP}{_PIC_WORD}"
+    rf"|\b(?:I|we)(?:['’]ve| have)?\s+(?:(?:just|now|also|already)\s+)?(?:made|created|drew|drawn|generated|designed|painted|sketched)\s+{_NP}{_PIC_WORD}"
+    rf"|\b(?:I|we)(?:['’]ve| have)?\s+(?:(?:just|now|also|already)\s+)?(?:edited|changed|updated|modified|adjusted|recolou?red|cropped|resized|turned|brightened|darkened|enhanced|retouched|improved)\s+"
+    rf"{_NP}(?:(?:in|of|from)\s+(?:the|your|this)\s+)?{_PIC_WORD}"
+    rf"|\b(?:the|your|this)\s+(?:new\s+|edited\s+)?{_PIC_WORD}\s+(?:(?:is|are|has been|have been|was)\s+(?:now\s+)?(?:ready|done|finished|updated|changed|edited|made|created|attached|below|above)|(?:is|are|has|looks?)\s+now)\b"
+    r"|(?:تم|تفضل|إليك|اليك|هذه|لقد|أنشأت|انشأت|رسمت|صممت|عدلت|عدّلت|غيرت|غيّرت|حولت|جعلت|أصبحت)[^.!؟\n]*(?:صور[ةه]|صورتك|شعار|رسم[ةه]|ملصق)")
+_TELLS_OF_IT = re.compile(rf"(?i)(?:it|he|she|they|i|we|you|let me|hope|would|want|if|(?:the|your|this)\s+(?:\w+\s+)?{_PIC_WORD})\b[^\d:]*")
+
+
+_SMALL = set("i we ve have has had been is are was it its this that the a an your you my me for to of in on as now just also and done made here him her he she they them "
+             "لقد تم الآن هذه هذا من في إلى الى لك".split())
+
+
+def _echoes(sentence: str, words: str) -> bool:
+    """"I made it blue" after "make it blue": it claims what was asked for and gives nothing."""
+    def of(t: str) -> set:
+        return {re.sub(r"^ال", "", w)[:4] for w in re.findall(r"[^\W_]+", t.lower()) if w not in _SMALL}
+    return says_there(sentence) and of(sentence) <= of(words)
+
+
+def only_claims(final: str) -> bool:
+    """Every sentence says that the picture is there, or tells of it. "Done! Your number is 7." has an answer in it as well."""
+    said = re.sub(r"!?\[([^\]]*)\]\(([^)\s]*)\)", r" \2 ", final)
+    parts = [p.strip() for p in re.split(r"(?<=[.!?؟])\s+|\n+", said.strip()) if p.strip(" *_#-")]
+    return all(_BARE.fullmatch(p) or says_there(p) or _TELLS_OF_IT.fullmatch(p) for p in parts)
+
+
+def says_picture(final: str, bare: bool = True, words: str = "") -> bool:
+    """The reply is about nothing else than a picture that it says is there: for a message that may have asked for something else.
+    An answer in it ("Done: Meet at five.", a link, a sum) makes it a reply that is left alone. bare: "Done!" counts too, and
+    so does saying back what was asked for (words)."""
+    if fails(final) or re.search(r"https?://", final):
+        return False
+    said = re.sub(r"!?\[([^\]]*)\]\(([^)\s]*)\)", r" \2 ", final)
+    given = re.search(r"[:：]\s+(\S.*)", said, re.S)
+    if given and _SHOWN.sub("", given.group(1)):
+        return False
+    parts = [p for p in re.split(r"(?<=[.!?؟])\s+|\n+", said.strip()) if p.strip(" *_#-")]
+    pic = [p for p in parts if _PIC_DONE.search(p) or _FILE.search(p) and says_there(p)]
+    rest = [p for p in parts if p not in pic and not _BARE.fullmatch(p) and not (bare and words and _echoes(p, words))]
+    return bool(pic or bare and parts and len(rest) < len(parts)) and all(pic and _TELLS_OF_IT.fullmatch(p.strip()) for p in rest)
