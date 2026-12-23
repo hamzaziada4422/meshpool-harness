@@ -22,7 +22,7 @@ COPY = re.compile(
 _NEW = re.compile(
     r"^\W*(?:(?:please|now|then|next|ok|okay|great|thanks|and|also|can you|could you|i need|i want|you to)[\s,]+)*"
     r"(?:(?:write|create|draft|make|prepare|build|generate|compose|do|give|produce)\s+(?:me\s+|us\s+)?"
-    r"(?:an?|another|one more|two|three|\d+)|another|one more)\s|"
+    r"(?:an?|another|one more|two|three|\d+)|another|one more|an? (?:second|third|new|separate|fresh))\s|"
     r"^\W*(?:\u0627\u0644\u0622\u0646 |\u062b\u0645 |\u0645\u0646 \u0641\u0636\u0644\u0643 )?(?:\u0627\u0643\u062a\u0628|\u0627\u0639\u0645\u0644|\u0623\u0646\u0634\u0626|\u0627\u0646\u0634\u0626|\u062c\u0647\u0632|\u062d\u0636\u0631|\u0635\u0645\u0645) (?:\u0644\u064a )?(?!\u0627\u0644)", re.I)
 _TEMPLATE = re.compile(r"\btemplates?\b|\u0642\u0627\u0644\u0628|\u0646\u0645\u0648\u0630\u062c", re.I)       # filled in, it is another document
 _SUFFIX = re.compile(r"(?:\s*\([^)]*\)|[\s_.-]*(?:v(?:er(?:sion)?)?[\s_.-]*\d+|\d+|final|new|updated?|revised?|edited|edit|fixed|"
@@ -104,7 +104,8 @@ def is_new(asked: str) -> bool:
     """The message asks for something new ("write a memo"), not for a change or a part of what is there ("make a small
     change", "add a table")."""
     m = _NEW.search(asked)
-    return bool(m) and not _PART.match(asked[m.start():], max(0, m.end() - m.start() - len(m.group().split()[-1]) - 1))
+    part = _PART.search(asked, m.start()) if m else None
+    return bool(m) and not (part and part.start() < m.end())
 
 
 def latest(words) -> str:

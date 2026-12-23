@@ -156,6 +156,13 @@ def test_copy_asked_two_messages_ago_is_about_another_change(proj):
     assert not mine.goes_in_place("Invoice template.docx", "Invoice.docx", "Fill in the invoice for Acme")
 
 
+def test_what_asks_for_a_new_document_and_what_for_a_change():
+    for new in ("Write a memo about coffee", "Now a second memo, about parking", "Another one for juice", "write a memo with a table"):
+        assert mine.is_new(new), new
+    for change in ("Now make it shorter", "make a small change to the memo", "a new title please", "Create a table of prices in the memo"):
+        assert not mine.is_new(change), change
+
+
 # ---- capitals ------------------------------------------------------------------------------------------------------
 def test_other_capitals_find_the_place_and_the_files_own_stay(proj):
     from docx import Document
