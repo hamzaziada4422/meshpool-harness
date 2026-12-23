@@ -2,6 +2,7 @@
 writes my letters" were moved to .meshpool/work after one try run, because no word like "script" was in the request."""
 import pytest
 
+from meshpool_harness.agent import asks as A
 from meshpool_harness.agent import programs as P
 from meshpool_harness.agent import tidy as TD
 from meshpool_harness.agent import worksteps as WS
@@ -138,3 +139,108 @@ def test_the_build_script_leaves_a_new_folder_made_only_for_the_deck(tmp_path):
     files = {"tea_deck/build_deck.py": "save('Tea.pptx')", "tea_deck/Tea.pptx": "x"}
     ask = "Make a small deck about tea\n\n\u200b[meshpool] A way to build it: write a script, never an app."      # a note for the model
     assert _moved(tmp_path, ask, files, ["tea_deck/build_deck.py"], "It is in tea_deck: Tea.pptx.") == {"tea_deck/build_deck.py"}
+
+
+# A thing that is no kind of document may be a program, whatever it is called: no list of words for programs is complete.
+NOT_A_DOCUMENT = [
+    ("Write a parser for my bank statements that gives me Excel", "Statement.xlsx is what it produced from your December statement."),
+    ("Create a small GUI where staff enter their hours and it saves to Excel", "Everything goes into Statement.xlsx."),
+    ("Write a function that calculates VAT on each invoice", "Statement.xlsx shows the result."), ("Set up a cron job that makes the sales report", "Statement.xlsx is what it makes."),
+    ("Build a pipeline that turns my receipts into an Excel sheet", "It read 14 receipts into Statement.xlsx."), ("Make an invoice maker for my shop", "Statement.xlsx is the first one."),
+    ("Make a wizard that fills in our template", "It asks six questions, then writes Statement.xlsx."), ("Make a Word mail merge I can reuse", "See Statement.xlsx."),
+    ("Build a dashboard in Streamlit from this workbook, with an Excel export", "Its export is Statement.xlsx."), ("Parser for bank statements", "See Statement.xlsx."),
+    ("We need a checker for duplicate invoices", "It found three: Statement.xlsx."), ("Can I have a filler for our invoice template?", "See Statement.xlsx."),
+    ("Schreib mir einen Parser für meine Kontoauszüge", "Fertig: Statement.xlsx."), ("帮我写一个解析银行对账单的脚本", "完成: Statement.xlsx"),
+    ("اكتب دالة تحسب الضريبة على الفواتير", "Statement.xlsx يوضح النتيجة."), ("عايز فورم أدخل فيه بيانات العميل ويطلع عقد وورد", "شوف Statement.xlsx."),
+    ("سوي لي مولد فواتير", "Statement.xlsx أول فاتورة."), ("اعمل محول من PDF إلى وورد", "Statement.xlsx هو ملفك."), ("صمم لي واجهة لإدخال ساعات العمل", "في Statement.xlsx."),
+    # the request says nothing, the reply does
+    ("Take the bank statements off my plate", "The importer is ready. Statement.xlsx has December."), ("ريحني من كشوف البنك", "المحول جاهز، وStatement.xlsx كشف ديسمبر."),
+]
+
+
+@pytest.mark.parametrize("ask, reply", NOT_A_DOCUMENT)
+def test_a_thing_that_is_no_document_stays_after_one_try(tmp_path, ask, reply):
+    assert _moved(tmp_path, ask, {"tool.py": "save('Statement.xlsx')", "Statement.xlsx": "x"}, ["tool.py"], reply) == set()
+
+
+DOCUMENTS = [
+    "Make me a budget workbook", "Create a sales and marketing plan for 2027", "Can you make an Excel tracker of my expenses?", "I need a cover letter for a job at Google",
+    "I want to send a letter to my landlord about the leak", "Clean up this CSV and remove duplicates", "Make the title bigger and the chart blue", "Convert this PDF to Word",
+    "yes go ahead", "Make a pitch deck for a robotics startup, 12 slides", "Create an invoice for Acme for 3 days of work", "Generate a QR code for my shop",
+    "Make a deck for the board that explains why we lost money in March", "جهز لي تقرير المبيعات", "أريد أن تكتب لي خطابا للبنك", "عايز عقد إيجار", "حول الملف إلى وورد",
+    "لو سمحت اعمل لي بروشور للمحل", "محتاج خطة عمل لمطعم",
+]
+
+
+@pytest.mark.parametrize("ask", DOCUMENTS)
+def test_the_build_script_of_a_document_still_goes(tmp_path, ask):
+    for n, reply in enumerate(("The file is ready: Plan.docx.", "Plan.docx is ready. All numbers are complete.", "الملف جاهز: Plan.docx")):
+        root = tmp_path / str(n)
+        root.mkdir()
+        assert _moved(root, ask, {"build.py": "save('Plan.docx')", "Plan.docx": "x"}, ["build.py"], reply) == {"build.py"}, reply
+
+
+@pytest.mark.parametrize("ask, side, reply", [
+    ("Make a deck about tea and a calendar invite for the meeting", "invite.ics", "and the invite is for Monday."), ("Make a deck about tea with subtitles", "Tea.srt", "with subtitles."),
+    ("Make a deck about tea and record the narration", "narration.mp3", "and the narration lasts four minutes."), ("Make a deck about tea", "Sara.vcf", "and her card opens in Contacts."),
+    ("Make a deck about tea and a QR I can print", "qr.svg", "It leads to your shop."), ("Make a deck about tea and a poster for the shop", "a3.png", "and the rest is A3."),
+    ("Make a deck about tea and an interactive map", "map.html", "and it opens in your browser."), ("Make a deck about tea and a budget I can edit", "Budget.xlsx", "and it adds up to 40,000."),
+    ("Make a deck about tea and a list of shops I can import into Shopify", "shops.csv", "and there are 40 shops."), ("Tea deck + poster", "a3.png", "The rest is A3."),
+    ("Prepare everything for Monday's tea meeting", "seats.csv", "Everything is there."), ("Make a deck about tea", "poster.png", "and the poster is A3."),
+    ("اعمل عرض عن الشاي وملصق للمحل", "poster.png", "والملصق مقاس A3."), ("اعمل عرض عن الشاي وميزانية أقدر أعدلها", "Budget.xlsx", "والميزانية 40 ألف."),
+    ("اعمل عرض عن الشاي وسجل التعليق الصوتي", "voice.mp3", "ومدته أربع دقائق."), ("اعمل عرض عن الشاي مع دعوة للاجتماع", "invite.ics", "والدعوة يوم الاثنين."),
+])
+def test_a_second_thing_asked_for_stays_after_a_heap_of_helpers(tmp_path, ask, side, reply):
+    files = {**HEAP, **DUMPS, "side.py": f"save('{side}')", side: "x", "b.py": "save('Tea.pptx')", "Tea.pptx": "x"}
+    assert _moved(tmp_path, ask, files, [*HEAP, "side.py", "b.py"], f"Tea.pptx is ready. {reply}") == set(files) - {side, "Tea.pptx"}
+
+
+def test_a_poster_for_each_branch_stays_beside_the_deck(tmp_path):
+    towns = ["Cairo", "Giza", "Luxor", "Aswan", "Minya", "Tanta"]
+    files = {f"b{i}.py": f"savefig('{t}.png')" for i, t in enumerate(towns)} | {f"{t}.png": "x" for t in towns} | {"b.py": "save('Tea.pptx')", "Tea.pptx": "x"}
+    got = _moved(tmp_path, "Make a deck about the branches and a poster for each", files, [f for f in files if f.endswith(".py")], "Tea.pptx is ready.")
+    assert got == {f for f in files if f.endswith(".py")}
+
+
+@pytest.mark.parametrize("ask, more", [
+    ("Make a deck about tea and coffee", False), ("Make a sell-side or M&A deck about this model: whether to buy or not and if there are other options.", False),
+    ("Make a deck about tea with 12 slides", False), ("اعمل عرض عن الشاي والقهوة", False), ("Deck and speaker notes", True), ("Make a deck. Then write a memo.", True),
+    ("Make a deck about tea. I also need the invite.", True), ("اعمل العرض والدليل", True), ("Sort it out", True)])
+def test_one_thing_or_more(ask, more):
+    assert A.more_than_one([ask]) is more
+
+
+@pytest.mark.parametrize("run", [
+    "/usr/bin/python3 {}", ".venv/bin/python {}", "C:\\Python312\\python.exe {}", '"$PYTHON" {}', '"C:\\Program Files\\Python 3\\python.exe" {}', "$(which python3) {}",
+    "/usr/bin/env python3 {}", "%PYTHON% {}", "$env:PYTHON {}", "${{PYTHON:-python3}} {}", "python3 -X utf8 {}", "timeout 60 /opt/venv/bin/python3.12 /w/{} 2>&1 | tail"])
+def test_a_heap_goes_however_python_is_called(tmp_path, run):
+    files = {**HEAP, **DUMPS, "b.py": "save('Deal.pptx')", "Deal.pptx": "x"}
+    before = TD.snapshot(tmp_path)
+    for n, text in files.items():
+        (tmp_path / n).write_text(text)
+    steps = WS.Steps("The deck is ready: Deal.pptx.", [run.format(n) for n in [*HEAP, "b.py"]])
+    assert {p.name for p in TD.strays(tmp_path, before, ["Make a deck about this model"], 0.0, steps)} == set(files) - {"Deal.pptx"}
+
+
+@pytest.mark.parametrize("loop", ["for i in $(seq 0 7); do python3 s$i.py; done", "for i in {0..7}; do python3 \"s${i}.py\"; done",
+                                  "for f in s*.py; do /usr/bin/python3 \"$f\"; done", "for i in 0 1 2 3 4 5 6 7\ndo\n  python3 s$i.py\ndone"])
+def test_a_heap_run_in_a_loop_goes_too(tmp_path, loop):
+    files = {**HEAP, **DUMPS, "b.py": "save('Deal.pptx')", "Deal.pptx": "x"}
+    before = TD.snapshot(tmp_path)
+    for n, text in files.items():
+        (tmp_path / n).write_text(text)
+    steps = WS.Steps("The deck is ready: Deal.pptx.", [loop, "python3 b.py"])
+    assert {p.name for p in TD.strays(tmp_path, before, ["Make a deck about this model"], 0.0, steps)} == set(files) - {"Deal.pptx"}
+
+
+@pytest.mark.parametrize("cmd", ["cat s1.py", "/usr/bin/python3 -m py_compile s1.py", 'cp "$SRC" s1.py', "ls /usr/lib/python3 && head s1.py", 'for f in s*.py; do cat "$f"; done'])
+def test_reading_or_checking_a_script_is_not_running_it(tmp_path, cmd):
+    assert WS._Look(tmp_path, ["s1.py"], WS.Steps("Done.", [cmd])).runs("s1.py") == []
+
+
+def test_a_document_pasted_into_the_request_does_not_slow_the_end_of_the_turn():
+    import time
+    t = time.monotonic()
+    P.wanted(["Summarise this. " + "the a make a and to build the b " * 20000], "Done. " + "the b " * 20000)
+    A.more_than_one(["make a deck, " * 20000])
+    assert time.monotonic() - t < 10                       # about a second; it was minutes when a pattern went wrong

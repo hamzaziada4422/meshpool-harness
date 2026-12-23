@@ -48,7 +48,7 @@ _KINDS = (
     ((".png", ".jpg", ".jpeg", ".svg"), r"\b(?:images?|pictures?|png|jpe?g|svg|charts?|graphs?|logos?|icons?|"
                                         r"diagrams?|infographics?|illustrations?|photos?)\b"),
     ((".py", ".sh", ".bash", ".zsh", ".ps1", ".bat", ".cmd", ".js", ".mjs", ".cjs", ".ts", ".vbs", ".bas", ".r",
-      ".sql"), r"\b(?:scripts?|python|code|macros?|vba|programs?|bash|powershell|javascript|sql|automat(?:e|es|ing))\b"),
+      ".sql"), r"\b(?:scripts?|python|(?<!qr )code|macros?|vba|programs?|bash|powershell|javascript|sql|automat(?:e|es|ing))\b"),
     ((".log",), r"\blogs?\b"),
 )
 # The same kinds asked for in Arabic (meshpool's users write in Arabic as often as in English).

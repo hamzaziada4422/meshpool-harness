@@ -20,7 +20,7 @@ PARTS = {".html", ".htm", ".css", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", 
 BUNCH = 6                       # more new files than this in one new folder: one card, whatever they are
 MOST = 1000                     # files one card lists
 _READS = {".html", ".htm", ".css", ".js", ".mjs", ".json", ".webmanifest", ".svg", ".jsx", ".tsx", ".ts"}
-_LINK = re.compile(r"""(?:["'(]|=)\s*((?!https?:|data:|mailto:|//)[^"'()<>\s?#][^"'()<>?#\n]*?\.[A-Za-z0-9]{1,8})(?=["')?#\s>])""")
+_LINK = re.compile(r"""(?:["'(]|=)\s*((?!https?:|data:|mailto:|//)[^"'()<>\s?#][^"'()<>?#\n]{0,300}?\.[A-Za-z0-9]{1,8})(?=["')?#\s>])""")
 _TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
 
 

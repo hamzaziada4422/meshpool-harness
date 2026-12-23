@@ -5,6 +5,7 @@ A file is moved to .meshpool/work only when the app knows it is scratch. A multi
 folder: a row of the "files" event that lists its files as {"files": [paths relative to the chat's folder], "main": ...}.
 """
 import json
+import sys
 
 import pytest
 
@@ -132,6 +133,8 @@ def script(name, body):
     ("Build me a Telegram bot that answers questions about my shop", "Your bot works.", "bot.py", "log.txt"),
     ("Make a snake game I can play on my laptop", "The game is ready. Use the arrow keys to steer.", "snake.py", "screenshot.png"),
     ("اعمل لي أداة تكتب خطابات العملاء كل شهر", "الأداة جاهزة.", "letters.py", "Sample.docx"),
+    ("Write a parser for my bank statements that gives me Excel", "The parser is ready. Statement.xlsx is from December.", "bank_parser.py", "Statement.xlsx"),
+    ("اكتب دالة تحسب الضريبة على الفواتير", "الدالة جاهزة، وVAT.xlsx يوضح النتيجة.", "vat.py", "VAT.xlsx"),
     ("جهز لي تقرير المبيعات", "أنشأت Report.docx وreport_tool.py لتشغيله.", "report_tool.py", "Report.docx"),
 ])
 def test_a_program_that_was_asked_for_or_named_stays_after_a_try_run(proj, model, ask, reply, name, makes):
@@ -147,6 +150,28 @@ def test_every_letter_stays_after_a_heap_of_helpers(proj, model):
     out = cowork(proj, model(*steps, Say("All three letters are ready, for example Acme.docx.")), "Write a separate letter for each client on my list")
     gets(out, *names)
     assert seen(out) == set(names)
+
+
+def save(name):
+    return f"{OFFICE}zipfile.ZipFile('{name}','w').writestr('[Content_Types].xml','<Types/>')"
+
+
+@pytest.mark.parametrize("ask, side, reply", [
+    ("Make a deck about tea and a calendar invite for the meeting", "invite.ics", "Tea.pptx is ready, and the invite is for Monday at 3 pm."),
+    ("اعمل عرض عن الشاي وملصق للمحل", "poster.png", "العرض جاهز في Tea.pptx، والملصق مقاس A3."),
+])
+def test_a_second_thing_asked_for_stays_after_a_heap_of_helpers(proj, model, ask, side, reply):
+    steps = [script(f"s{i}.py", f"open('d{i}.csv', 'w').write('a,b')") for i in range(6)]
+    out = cowork(proj, model(*steps, script("side.py", save(side)), script("b.py", save("Tea.pptx")), Say(reply)), ask)
+    gets(out, "Tea.pptx", side)
+    assert seen(out) == {"Tea.pptx", side}
+
+
+def test_a_heap_run_with_the_full_path_of_python_ends_tidy(proj, model):
+    steps = [run(f"cat > s{i}.py <<'PY'\nopen('d{i}.csv','w').write('a')\nPY\n{sys.executable} s{i}.py") for i in range(7)]
+    steps.append(run(f"cat > b.py <<'PY'\n{save('Deal.pptx')}\nPY\n{sys.executable} b.py"))
+    out = cowork(proj, model(*steps, Say("The deck is ready: Deal.pptx.")), "Make a sell-side presentation (PowerPoint) about this model")
+    assert seen(out) == {"Deal.pptx"} == covered(out)
 
 
 def test_a_deck_in_a_new_folder_has_its_own_card(proj, model):

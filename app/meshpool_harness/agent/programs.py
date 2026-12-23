@@ -2,11 +2,15 @@
 script the turn wrote is the result, not a helper (agent/worksteps.py).
 
 People ask for a program without the word script or code. `wanted` reads the request and the reply and answers "sure",
-"maybe" or "". It is only ever a reason to keep a script: a wrong "maybe" leaves one build script beside a workbook, a
+"maybe" or "": maybe also when what is asked for, or what the reply calls ready, is no kind of document (agent/asks.py).
+It is only ever a reason to keep a script: a wrong "maybe" leaves one build script beside a workbook, a
 wrong "" would hide what was asked for. "sure" needs the program to be what is asked for: "a deck about our app" is not."""
 from __future__ import annotations
 
 import re
+
+from meshpool_harness.agent import asks
+from meshpool_harness.agent.asks import plain as _plain
 
 _NOUN = re.compile(r"(?:\w*bot|tool|app|application|webapp|game|program|programme|software|utility|plug-?in|add-?on|extension|"
                    r"script|macro|scraper|crawler|converter|renamer|downloader|organi[sz]er|automation|simulator|cli|api|"
@@ -41,7 +45,7 @@ _MAYBE_REPLY = re.compile(
     r"(?<!\bfor )(?<!\bof )\b(?:every|each) (?:month|week|day|morning|time)\b")
 _REPLY_NOUN = re.compile(r"\b(?:the|this|your|my|a|an) (?:[\w-]+ ){0,2}?(script|program|tool|bot|app|game|macro|code)\b")
 
-# Arabic is matched without its vowel signs and with one form of each letter (_plain).
+# Arabic is matched without its vowel signs and with one form of each letter (asks.plain).
 _AR_NOUN = r"(?:اداه|ادوات|تطبيق|بوت|لعبه|العاب|برنامج|سكربت|سكريبت|ماكرو|كود|(?:اله )?حاسبه|نظام|اضافه)"
 _AR_SURE = re.compile(r"(?<!\w)و?" + _AR_NOUN + r"ا?(?!\w)")
 _AR_ABOUT = re.compile(r"(?:(?<!\w)(?:عن|حول|بخصوص|في|من|علي|مع|الي)\s+)(?:\w+\s+)?$")
@@ -53,13 +57,6 @@ _AR_MAYBE_REPLY = re.compile(
     r"(?<!\w)[وف]?ال(?:اداه|سكربت|سكريبت|بوت|لعبه|برنامج|تطبيق|كود|ماكرو)(?!\w)|كل (?:شهر|مره|اسبوع|يوم)")
 
 
-def _plain(text: str) -> str:
-    """Lower case, one kind of space and quote; Arabic without vowel signs, one form of alef, yeh and teh marbuta."""
-    t = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", str(text or "").lower())
-    t = re.sub(r"[أإآٱ]", "ا", t).replace("ة", "ه").replace("ى", "ي").replace("\u2019", "'")
-    return re.sub(r"[*`_\"]+|[ \t]+", " ", t).replace("  ", " ")
-
-
 def _is_object(tok: list[str], i: int) -> bool:
     """Is the program named at token i what is asked for? "Make a snake game I can play", "a deck and a bot": yes.
     "A deck about our app", "an app pitch deck", "we launched an app": no."""
@@ -68,6 +65,8 @@ def _is_object(tok: list[str], i: int) -> bool:
     if any(_FILE_NOUN.fullmatch(t) for t in tok[i + 1:i + 4]) \
             and i + 1 < len(tok) and tok[i + 1].endswith("ing"):
         return False                                        # "app marketing plan"
+    if tok[i] == "code" and i and tok[i - 1] in ("qr", "bar", "discount", "promo", "zip", "dress"):
+        return False
     tok = tok[:i]
     for j in range(i - 1, max(-1, i - 9), -1):
         t = tok[j]
@@ -109,8 +108,12 @@ def _told(reply: str, asked: str) -> bool:
     return any(not re.search(rf"\b{m.group(1)}s?\b", a) for m in _REPLY_NOUN.finditer(r))
 
 
-def wanted(texts, reply: str) -> str:
-    """"sure": the person asked for a program. "maybe": the request or the reply speaks of something that runs. ""."""
-    asks = [str(t or "") for t in texts or ()]
-    got = {_asked(t) for t in asks}
-    return "sure" if "sure" in got else "maybe" if "maybe" in got or _told(reply, "\n".join(asks)) else ""
+def wanted(texts, reply: str, made=()) -> str:
+    """"sure": the person asked for a program. "maybe": the request or the reply speaks of something that runs, or of a
+    thing that is no document. "". `made`: the file types the turn made."""
+    said = [str(t or "") for t in texts or ()]
+    got = {_asked(t) for t in said}
+    if "sure" in got:
+        return "sure"
+    return "maybe" if "maybe" in got or _told(reply, "\n".join(said)) or asks.handed_over(reply, made) \
+        or any(asks.other_than_documents(t, made) for t in said) else ""
