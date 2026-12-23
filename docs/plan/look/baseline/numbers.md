@@ -216,7 +216,7 @@ The merge of `swarm/integration` (`6649abfe`) brought `make_image` into the list
 | report | 8,902 | 9,267 | 89,581 | 91,779 |
 | deck | 8,902 | 9,267 | 296,090 | 296,824 |
 
-Line numbers that moved with it: in `agent/core.py` 160 is now 162, 175 is 177, 256 is 258, 266 is 268, 283 is 285, 322 is 324, 431 and 437 are 436 and 442, 2153 is 2161, 4327 is 4336, 4434 to 4682 are one more, 5355 is 5369, 5371 is 5388, 5431 and 5433 are 5449 and 5451, 5726 is 5744, 9594 to 9636 are two more. In `ui/agent_api.py` everything after 2189 is 33 more. `agent/look.py:1698` is 1701 and `agent/review_loop.py:666` is 655. All others are the same.
+Line numbers that moved with it: in `agent/core.py` 160 is now 162, 175 is 177, 256 is 258, 266 is 268, 283 is 285, 322 is 324, 431 and 437 are 436 and 442, 2153 is 2161, 4327 is 4336, 4434 to 4682 are one more, 5355 is 5369, 5371 is 5388, 5431 and 5433 are 5449 and 5451, 5726 is 5744, 9594 to 9636 are two more. In `ui/agent_api.py` everything from 2189 on is 33 more. `agent/look.py:1698` is 1701 and `agent/review_loop.py:666` is 655. All others are the same.
 
 ## Run it again
 
