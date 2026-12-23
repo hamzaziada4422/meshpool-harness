@@ -1572,19 +1572,23 @@ def _off_sketch(s: dict, iid: str) -> bool:
         return False
 
 
+def _read(s) -> tuple:
+    """units_of(), or ("", [], {}) for a slide that cannot be read: the planner never breaks a deck."""
+    try:
+        return units_of(s) or ("", [], {})
+    except Exception as _swx:                              # noqa: BLE001 - drawn natively, which reports what is wrong
+        swallowed(_swx, "forge.library_pick.read")
+        return "", [], {}
+
+
 def native_best(s: dict) -> bool:
     """Whether no layout is searched for: only the built-in library is there, and the engine's own page draws this kind of
     content better than any layout in it (libcheck.settled). The search alone took a fifth of a deck's drawing."""
     if any(origin != kb.BUILTIN for origin, _root in kb.roots()):
         return False                                       # the client's own pages are always looked at
-    try:
-        got = units_of(s)
-    except Exception as _swx:                              # noqa: BLE001 - the search below says what it cannot read
-        swallowed(_swx, "forge.library_pick.native_best")
-        return False
     from . import libcheck
-    return bool(got) and libcheck.settled({"form": got[0], "shares": [
-        u["share"] for u in got[1] if isinstance(u.get("share"), float)]}, own=False)
+    kind, units, _side = _read(s)
+    return libcheck.settled({"form": kind, "shares": [u["share"] for u in units if isinstance(u.get("share"), float)]}, own=False)
 
 
 def prefer(slides: list) -> list:
@@ -1615,9 +1619,10 @@ def prefer(slides: list) -> list:
             from . import libcheck
             LAST.append((str(s.get("title") or ""), "", [libcheck.SETTLED]))
             look = False
-        for _ in range(TRIES if look else 0):                            # the best fitting layout, then the next, at most TRIES
+        again = look and _read(s)[0] == "matrix"           # our SWOT and theirs, cell against cell: the same layout twice
+        for _ in range(TRIES if look else 0):              # the best fitting layout, then the next, at most TRIES
             try:
-                lib = choose(s, used | tried)
+                lib = choose(s, tried if again else used | tried)
             except Exception:                              # noqa: BLE001 - the planner never breaks a deck
                 lib = None
             if lib and drops(said(s), lib):                # the page has no room for all that the slide says: the next

@@ -1779,8 +1779,9 @@ def _unit_icons(sl, placed, s) -> int:
     items = s.get("icon_items") if isinstance(s, dict) else None
     if not items or os.environ.get("MH_LIBRARY_UNIT_ICONS", "1") == "0":
         return 0
-    if not 2 <= len(items) <= UNIT_ICONS_MAX:
-        return 0
+    if not 2 <= len(items) <= UNIT_ICONS_MAX or s.get("form") == "matrix" and not all(it[0] for it in items):
+        return 0                                           # a quadrant's name (Weaknesses, Low effort) has no picture: a
+                                                           # banknote and a wifi sign stood there. Only the writer's own
     tree = sl.shapes._spTree
     if any(str(c.get("descr") or "").startswith("icon:") or str(c.get("name") or "").startswith("ov_Icon")
            for c in tree.iter(pn("cNvPr"))):

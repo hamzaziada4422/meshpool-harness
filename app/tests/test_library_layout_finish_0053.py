@@ -59,8 +59,16 @@ def test_a_swot_is_drawn_in_quadrants_from_a_layout(tmp_path):
     sl = _drawn(tmp_path, SWOT)
     assert LP.CHOSEN, LP.LAST
     at = {p["heading"]: next(sh for sh in _words(sl) if sh.text_frame.text.startswith(p["heading"])) for p in SWOT["parts"]}
+    assert not [sh.name for sh in sl.shapes if sh.name.startswith("ov_Icon")], "a guessed icon says nothing about Weaknesses"
     s, w, o, t = (at[k] for k in ("Strengths", "Weaknesses", "Opportunities", "Threats"))
     assert s.top == w.top and o.top == t.top and s.left == o.left and w.left == t.left and s.top < o.top and s.left < w.left
+
+
+def test_two_swots_in_a_deck_are_drawn_alike(tmp_path):
+    """A layout is used once per deck, so the second SWOT fell back to four columns: ours and theirs could not be compared."""
+    theirs = json.loads(json.dumps({**SWOT, "title": "SWOT of the low-cost rival"}))
+    render([json.loads(json.dumps(SWOT)), theirs], str(tmp_path / "t.pptx"), carry=False)
+    assert len(LP.CHOSEN) == 2 and len(set(LP.CHOSEN.values())) == 1, LP.CHOSEN
 
 
 def test_the_parts_of_a_layout_look_alike(tmp_path):
