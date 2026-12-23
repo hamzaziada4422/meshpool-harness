@@ -113,7 +113,7 @@ def test_C_23_requirements_cover_imports():
     local = {p.stem for p in (APP / "meshpool_harness").iterdir()} | {p.stem for p in (APP / "engines").iterdir()}
     local |= {"helpers", "kitenv", "validators"}      # scripts of the office kits, imported from their own tools folders
     local |= {"meshpool_harness", "engines", "tests", "meshpool_recover", "sitecustomize",
-              "kit"}                                       # engines/forge/kit.py, put on sys.path by codedeck.lint_file
+              "kit", "axis_ids"}                           # engines/forge, put on sys.path by codedeck.lint_file
     declared, missing, eager = _declared(), set(), set()
     for d in ("meshpool_harness", "engines"):
         for p in (APP / d).rglob("*.py"):
