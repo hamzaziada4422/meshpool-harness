@@ -1809,18 +1809,18 @@ def pick_part(part: dict, box: tuple, s: dict | None):
         if kind in OFF_MEANING and OFF_MEANING[kind].search(blob.replace("_", " ")):
             continue
         try:
-            f = fit(iid, units, box, False)
+            f, adapt = LF.fitted(iid, kind, units, box) or (None, None)
         except Exception as _swx:                          # noqa: BLE001 - one unreadable layout: the next
             swallowed(_swx, "forge.library_pick.pick_part.fit")
-            f = None
+            f, adapt = None, None
         if not f or f.get("unused") or _small_figure(kind, f):
             continue                                       # a slot left empty reads as a gap in a small part
-        key = (not proven, f.get("loose") or 0, -len(title_w & _words(blob)), -(it.get("quality") or 0), iid)
+        key = (not proven, bool(adapt), f.get("loose") or 0, -len(title_w & _words(blob)), -(it.get("quality") or 0), iid)
         if best is None or key < best[0]:
-            best = (key, iid, f)
+            best = (key, iid, f, adapt)
     if best is None:
         return _part_registry(kind, units, box, title_w)
-    return best[1], best[2]["slots"], {"even": best[2]["even"], "nums": best[2]["nums"]}
+    return best[1], best[2]["slots"], {**({"adapt": best[3]} if best[3] else {"even": best[2]["even"]}), "nums": best[2]["nums"]}
 
 
 def _part_registry(kind: str, units: list, box: tuple, title_w: set):
