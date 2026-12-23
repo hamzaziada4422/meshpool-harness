@@ -2,13 +2,15 @@
 
 big_units(slide): a chart of values in the millions or more whose unit names no scale is drawn in millions or billions
 ("3.40" under "Net result, $bn", not "3,400,000,000" on every bar); the unit is said once, in the chart's own heading.
-name_units(slide): a chart whose unit is written nowhere on the page gets it in its heading.
+name_units(slide): a chart whose unit is written nowhere on the page, in no words (unit_words.names), gets it in its heading.
 one_style(prs, prov): "€7.8B" in a title and "€7.8bn" on the bar under it are one unit written two ways: the way the deck
 uses most is used everywhere (text, chart labels and the record the checks read).
 """
 from __future__ import annotations
 
 import re
+
+from . import unit_words as UW
 
 SCALES = ((1e9, "bn"), (1e6, "m"))
 BIG = 1e6              # the largest value from which a label is scaled
@@ -33,8 +35,10 @@ def _written(unit: str, short: str) -> str:
 def _says(text: str, unit: str, new: str) -> str | None:
     """The heading with the scaled unit in the place of the plain one, or None when it does not name the unit."""
     if unit:
-        out, k = re.subn(rf"(?<![\w$€£¥]){re.escape(unit)}(?![\w$€£¥])(?!\d)", new, text, count=1)
-        return out if k else None
+        for way in [re.escape(unit)] + UW.other_ways(unit):   # "Revenue, US dollars" for "$": said once, in the new way
+            out, k = re.subn(rf"(?i)(?<![\w$€£¥]){way}(?![\w$€£¥])(?!\d)", lambda _m: new, text, count=1)
+            if k:
+                return out
     return None
 
 
@@ -92,9 +96,9 @@ def _unnamed(c, *texts) -> str:
     unit = str(c.get("unit") or "").strip() if isinstance(c, dict) else ""
     if unit.lower() in _ON_LABEL or c.get("kind") in _KEEP + ("range",) or not _values(c):
         return ""
-    said = " ".join(str(x or "") for x in texts + (c.get("title"), c.get("subtitle"))).lower()
-    names = " ".join(str(se.get("name") or "") for se in c["series"] if isinstance(se, dict)).lower()
-    return "" if unit.lower() in said or unit.lower() in names else unit
+    said = [str(x or "") for x in texts + (c.get("title"), c.get("subtitle"))]
+    said += [str(se.get("name") or "") for se in c["series"] if isinstance(se, dict)]
+    return "" if any(UW.names(t, unit) for t in said) else unit
 
 
 def name_units(s: dict) -> dict:
