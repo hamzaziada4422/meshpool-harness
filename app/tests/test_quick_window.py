@@ -478,6 +478,191 @@ def test_a_file_dropped_on_either_window_brings_its_path(monkeypatch):
     assert a.ran and b.ran, f"main window heard {len(a.ran)}, quick window heard {len(b.ran)}"
 
 
+# ---------- the window on Windows and on a Mac, with a computer made of a list ----------------------------------------------
+
+class User32:
+    """The windows of a computer, the one on top first: {"h", "title", "ex"}. Hiding the active one makes Windows choose
+    meshpool's own main window, which is what must not happen."""
+    def __init__(self, rows, front):
+        self.rows, self.front, self.shown, self.pos = rows, front, {r["h"] for r in rows if not r.get("hidden")}, None
+
+    def FindWindowW(self, _, title):
+        return next((r["h"] for r in self.rows if r["title"] == title), None)
+
+    def GetTopWindow(self, _):
+        return self.rows[0]["h"]
+
+    def GetWindow(self, h, _):
+        i = [r["h"] for r in self.rows].index(h) + 1
+        return self.rows[i]["h"] if i < len(self.rows) else None
+
+    def _row(self, h):
+        return next(r for r in self.rows if r["h"] == h)
+
+    def GetWindowLongW(self, h, _):
+        return self._row(h).get("ex", 0)
+
+    def GetWindowTextLengthW(self, h):
+        return len(self._row(h)["title"])
+
+    def IsWindowVisible(self, h):
+        return h in self.shown
+
+    def IsIconic(self, h):
+        return False
+
+    def GetForegroundWindow(self):
+        return self.front
+
+    def SetForegroundWindow(self, h):
+        self.front = h
+
+    def SetWindowPos(self, h, after, x, y, w, hh, flags):
+        assert flags & 0x10, "it must not take the keyboard before it is shown"
+        self.pos = (x, y, w, hh)
+
+    def ShowWindow(self, h, how):
+        if how:
+            self.shown.add(h)
+        else:
+            self.shown.discard(h)
+            self.front = 1 if self.front == h else self.front
+
+
+@pytest.fixture
+def windows(monkeypatch):
+    import contextlib
+    W, TITLE = _mod("quick_win"), _mod("quick_window").TITLE
+    u = User32([{"h": 9, "title": TITLE, "ex": 8, "hidden": True}, {"h": 8, "title": "Taskbar", "ex": 8}, {"h": 7, "title": ""},
+                {"h": 5, "title": "Report - Word"}, {"h": 1, "title": "meshpool"}], front=5)
+    monkeypatch.setattr(W, "_user", lambda: u)
+    monkeypatch.setattr(W, "_pixels", lambda how: contextlib.nullcontext())
+    monkeypatch.setattr(W, "_cloaked", lambda h: False)
+    return W.Window(lambda: u.SetForegroundWindow(1)), u
+
+
+def test_windows_gives_the_keyboard_back_to_the_app_the_person_was_in(windows):
+    w, u = windows
+    assert not w.visible()
+    w.show(10, 20, 640, 480)
+    assert w.visible() and w.focused() and u.pos == (10, 20, 640, 480)
+    w.hide()
+    assert not w.visible() and u.front == 5
+    w.show(10, 20, 640, 480)
+    u.front = 5                                          # the person went on in Word: hiding it later changes nothing there
+    w.hide()
+    assert u.front == 5
+
+
+def test_windows_open_in_meshpool_brings_the_main_window(windows, tmp_path):
+    w, u = windows
+    q = _mod("quick").Quick(System(), w, tmp_path)
+    w.screens, w.pointer, w.rect = lambda: ONE, lambda: (1, 1), lambda: None
+    q.start()
+    q.press()
+    q.open()
+    assert u.front == 1 and not w.visible()
+
+
+def test_a_mac_gives_the_keyboard_back_to_the_app_the_person_was_in(monkeypatch):
+    M, log = _mod("quick_mac"), []
+    app = types.SimpleNamespace(isActive=lambda: app.active, activateIgnoringOtherApps_=lambda v: log.append("meshpool"), active=True)
+    kit = types.SimpleNamespace(NSApplication=types.SimpleNamespace(sharedApplication=lambda: app), NSMakeRect=lambda *a: a,
+                                NSWindowCollectionBehaviorMoveToActiveSpace=2, NSWindowCollectionBehaviorFullScreenAuxiliary=256,
+                                NSApplicationActivateIgnoringOtherApps=2)
+    monkeypatch.setitem(sys.modules, "AppKit", kit)
+    monkeypatch.setattr(M, "on_main", lambda fn, wait=5: fn())
+    monkeypatch.setattr(M, "front_app", lambda: types.SimpleNamespace(activateWithOptions_=lambda o: log.append("Pages")))
+    ns = types.SimpleNamespace(setCollectionBehavior_=lambda b: None, setFrame_display_=lambda f, d: log.append(f), contentView=lambda: None,
+                               makeKeyAndOrderFront_=lambda s: log.append("front"), makeFirstResponder_=lambda v: None, orderOut_=lambda s: log.append("out"))
+    w = M.Window(lambda: log.append("main"))
+    w.win = types.SimpleNamespace(native=ns)
+    w.show(1, 2, 3, 4)
+    assert log == [(1, 2, 3, 4), "front", "meshpool"]
+    log.clear()
+    w.hide()
+    assert log == ["out", "Pages"]
+    log.clear()
+    w.give_back = False                                  # Open in meshpool: no other app comes up in between
+    w.hide()
+    app.active = False                                   # the person is in another app already
+    w.hide()
+    assert log == ["out", "out"]
+
+
+def test_the_quick_window_ends_with_the_app_when_macos_asks_both():
+    """Cmd+Q asks every window. The small one hides when it is closed, which must not be a no to quitting."""
+    QW = _mod("quick_window")
+    main = View("meshpool", "")
+    w = QW.attach(types.SimpleNamespace(create_window=lambda t, u, **k: View(t, u, **k)), "x#quick", main)
+    assert main.events.closing.set() is False and w.events.closing.set() is False
+
+
+class Webview(types.ModuleType):
+    """pywebview's part in it: windows, and a loop that ends when the person closes the main one."""
+    def __init__(self, until):
+        super().__init__("webview")
+        self.settings, self.made, self.until = {}, [], until
+
+    def create_window(self, title, url, **kw):
+        import threading
+        w = View(title, url, **kw)
+        for name in ("loaded", "shown", "closed"):
+            e = getattr(w.events, name)
+            e.flag = threading.Event()
+            e.wait, e.is_set = e.flag.wait, e.flag.is_set
+        w.events.shown.flag.set(), w.events.loaded.flag.set()
+        self.made.append(w)
+        return w
+
+    def start(self, **kw):
+        import time
+        end = time.time() + 5
+        while time.time() < end and not self.until(self):
+            time.sleep(0.02)
+        self.made[0].events.closed.flag.set()
+
+
+def test_the_window_process_of_windows_makes_both(monkeypatch, tmp_path):
+    from meshpool_harness.ui import window as WN
+    web = Webview(lambda w: len(w.made) == 2)
+    monkeypatch.setitem(sys.modules, "webview", web)
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
+    monkeypatch.setenv("MESHPOOL_QUICK_URL", "http://127.0.0.1:1/?k=once#quick")
+    assert WN.main(["http://127.0.0.1:1/"]) == 0
+    assert [w.title for w in web.made] == ["meshpool", _mod("quick_window").TITLE] and web.made[1].url.endswith("#quick")
+    import os
+    assert "MESHPOOL_QUICK_URL" not in os.environ, "its one-time key would reach every process started from here"
+
+
+def test_the_mac_app_makes_it_and_takes_the_key(monkeypatch, tmp_path):
+    from meshpool_harness.ui import desktop as D
+    s, QS = System(), _mod("quick_system")
+    s.platform = "darwin"
+    monkeypatch.setattr(QS, "pick", lambda platform=None: s)
+    monkeypatch.setattr(D.C, "home", lambda: tmp_path)
+    monkeypatch.setattr(D, "QUICK_URL", ["http://x/#quick"])
+    monkeypatch.setattr(_mod("quick"), "CURRENT", [None])
+    web = Webview(None)
+    main = web.create_window("meshpool", "http://x/")
+    D._quick_window(web, main, True)
+    q = QS.until(lambda: _mod("quick").CURRENT[0], 3)
+    assert QS.until(lambda: q.window.win, 3) is web.made[1] and s.bound == KEYS and web.made[1].kw["background_color"] == "#141415"
+    main.events.closed.flag.set()
+
+
+def test_switched_off_it_costs_no_window(tmp_path):
+    import threading
+    QW, made = _mod("quick_window"), []
+    (tmp_path / "quick.json").write_text('{"on": false}', encoding="utf-8")
+    closed = threading.Event()
+    main = types.SimpleNamespace(events=types.SimpleNamespace(closed=closed))
+    QW.attach_when_wanted(types.SimpleNamespace(create_window=lambda *a, **k: made.append(a)), "x", main, tmp_path)
+    closed.wait(0.3)
+    closed.set()
+    assert made == []
+
+
 # ---------- the words ---------------------------------------------------------------------------------------------
 
 WORDS = ("title", "open", "new", "close", "picture", "selection", "selection_name", "need_screen", "need_accessibility",

@@ -317,3 +317,78 @@ def test_where_it_cannot_be_the_settings_say_why_and_home_is_quiet(ctx, app):
     pg.evaluate("() => openSettings('appearance')")
     _says(pg, "quick.not_linux")
     assert pg.locator("#qkKeys, #qkOn").count() == 0
+
+
+def test_what_is_attached_and_not_sent_goes_along(ctx, app):
+    main = _main(ctx, app)
+    pg = _quick(ctx, app)
+    _ask(pg, "Say hello")
+    pg.click("#qPic")
+    pg.wait_for_selector("#attachRow .att-chip img")
+    pg.click("#qOpen")
+    main.wait_for_function("() => S.attachments.length === 1 && S.attachments[0].image && $('#attachRow img')", timeout=8000)
+    assert pg.evaluate("() => S.attachments.length") == 0
+
+
+def test_only_a_part_of_the_picture_is_kept(ctx, app):
+    pg = _quick(ctx, app)
+    pg.click("#qPic")
+    pg.wait_for_selector(".qpic")
+    pg.focus(".qpic")
+    pg.keyboard.press("Enter")
+    pg.wait_for_timeout(500)                             # the window has stopped moving
+    r = pg.locator(".qshot img").bounding_box()
+    assert r["x"] >= 0 and r["y"] + r["height"] <= 460 and pg.is_disabled("[data-a=part]")
+    pg.mouse.move(r["x"] + 10, r["y"] + 10)
+    pg.mouse.down()
+    pg.mouse.move(r["x"] + 10 + r["width"] / 2, r["y"] + 10 + r["height"] / 2, steps=4)
+    pg.mouse.up()
+    pg.click("[data-a=part]")
+    pg.wait_for_function("() => { const i = $('.qpic img'); return i.complete && Math.abs(i.naturalWidth - 160) < 4 && Math.abs(i.naturalHeight - 100) < 4; }", timeout=5000)
+    pg.click(".qpic")
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(300)
+    assert _did(ctx) == ["picture"] and pg.locator(".qlook").count() == 0, "Esc closes the picture, not the window"
+
+
+def test_a_step_that_needs_a_yes_is_asked_there(ctx, app):
+    pg = _quick(ctx, app)
+    pg.fill("#input", "check the website")
+    pg.keyboard.press("Enter")
+    pg.wait_for_selector(".appr:not(.done) .btn.primary", timeout=30000)
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(300)
+    assert _did(ctx) == ["hide"] and pg.stops == [] and pg.locator(".appr:not(.done)").count() == 1
+    for _ in range(3):
+        if pg.query_selector(".appr:not(.done) .btn.primary"):
+            pg.locator(".appr:not(.done) .btn.primary").first.click()
+        pg.wait_for_timeout(1500)
+    pg.wait_for_function("() => !cfg().busy && $('#col').innerText.includes('Website check')", timeout=30000)
+
+
+@pytest.mark.parametrize("ask", ["error demo", 'TOOLS:[["no_such_tool", {}], ["no_such_tool", {}], ["read_document", {"path": 5}]]'])
+def test_a_weak_model_does_not_leave_it_hanging(ctx, app, ask):
+    pg = _quick(ctx, app)
+    pg.fill("#input", ask)
+    pg.keyboard.press("Enter")
+    pg.wait_for_function("() => cfg().busy", timeout=20000)
+    pg.wait_for_function("() => !cfg().busy", timeout=90000)
+    assert pg.is_visible("#sendBtn") and pg.is_visible("#qOpen") and not pg.locator("#stopBtn").count() and not pg.errors
+
+
+def test_what_belongs_to_the_main_window_opens_there(ctx, app):
+    main = _main(ctx, app)
+    pg = _quick(ctx, app)
+    pg.fill("#input", "still writing")
+    pg.evaluate("() => openSettings('appearance')")
+    main.wait_for_selector("#qkRow", timeout=8000)
+    assert _did(ctx) == ["open"] and pg.input_value("#input") == "still writing" and not pg.query_selector(".modal")
+
+
+def test_before_the_app_is_set_up_it_says_so(ctx, app):
+    pg = _quick(ctx, app)
+    pg.evaluate("() => { S.settings.ready = false; }")
+    pg.fill("#input", "hello")
+    pg.keyboard.press("Enter")
+    _says(pg, "quick.setup_first")
+    assert not pg.query_selector("#onb") and pg.input_value("#input") == "hello"
