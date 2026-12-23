@@ -48,7 +48,8 @@ const LIMIT = {first: 200, block: 200, gap: 250, shift: 0.1};
   await measure("open another chat", () => side(8).click());
   await measure("back to the first chat", () => side(3).click());
   const long = await page.evaluate(() => (S.threads.find(t => t.title === "HANDOFF") || S.threads[0]).id);
-  await measure("open the long chat", () => page.evaluate(id => openThread(id), long), 2500, false, 1000);
+  // until it is on screen: on a slow run its last step fell into the scroll measured next, which then moved the chat before it
+  await measure("open the long chat", async () => { await page.evaluate(id => openThread(id), long); await page.waitForFunction(id => S.cur && S.cur.id === id && S.cur.view && !S.cur.stage && !S.cur.slicing, long, {timeout: 60000}); }, 2500, false, 1000);
   // While the wheel turns, what is on screen must only move with it: a line that goes back by more than 3 px between two
   // painted frames is a jump. (Layout shift is no measure here: it also counts the moves that keep the reader's place.)
   const steady = (dir, act) => async () => {

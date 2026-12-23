@@ -78,6 +78,24 @@ def test_a_long_history_is_drawn_in_slices_and_whole(page, app):  # noqa: F811
     assert got["title"] == "Long one"
 
 
+def test_a_long_chat_has_no_work_left_for_the_moment_it_appears(page, app):  # noqa: F811
+    """The last slice was drawn after the history had been folded, so a second part of it was folded and measured in one
+    go as the chat appeared: over half a second on a slow computer. And every message searched the chat for old "trying
+    again" notes."""
+    sid, turns, steps = _long_chat(app["mh"], turns=50, sid="20261202-153914-0133")
+    _open(page, sid)
+    page.wait_for_timeout(1000)
+    got = page.evaluate("""async id => {
+        newThread(); CACHE.clear(); await new Promise(r => setTimeout(r, 300));
+        let blocks = -1, looks = 0; const fold = foldHistory, all = Element.prototype.querySelectorAll;
+        foldHistory = col => { const n = fold(col); if (blocks < 0) blocks = n; return n; };
+        Element.prototype.querySelectorAll = function (q) { if (q === '.note.retry') looks++; return all.call(this, q); };
+        try { openThread(id); for (let i = 0; i < 200 && (S.cur.stage || S.cur.slicing); i++) await new Promise(r => setTimeout(r, 50)); }
+        finally { foldHistory = fold; Element.prototype.querySelectorAll = all; }
+        unparkAll(); return {blocks, looks, users: $$('#col .msg-user').length, tools: $$('#col .tool').length}; }""", sid)
+    assert got == {"blocks": 0, "looks": 0, "users": turns, "tools": steps}, got
+
+
 def test_leaving_a_chat_while_it_is_drawn_leaves_nothing_behind(page, app):  # noqa: F811
     sid, turns, _ = _long_chat(app["mh"], turns=40, sid="20261202-153914-0130")
     _open(page, sid)

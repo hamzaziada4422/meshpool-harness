@@ -1707,13 +1707,14 @@ async function poll() {
   cur.pollT = setTimeout(poll, delay);
 }
 // A long history is drawn a slice at a time, off screen, with room for clicks and keys between the slices: 3,000 items in
-// one go held the window for 0.6 s, and for over 2 s on a slow computer. The rest is left to ingest, which shows the chat.
+// one go held the window for 0.6 s, and for over 2 s on a slow computer. The last item is left to ingest, which shows the
+// chat: with a whole slice left, ingest folded a second part of the history as the chat appeared.
 const SLICE = 150, breathe = () => new Promise(done => { const ch = new MessageChannel(); ch.port1.onmessage = done; ch.port2.postMessage(0); });
 async function drawSlices(cur, v, st) {
   const evs = v.events, was = cur.view, live = () => S.cur === cur && cur.stage === st;
   cur.view = Object.assign({}, was, v, {events: []});        // the events ask the chat for its folder, model and totals
   try {
-    while (evs.length > SLICE && live()) { takeEvents(cur, evs.splice(0, SLICE)); drainQ(cur, true); await breathe(); }
+    while (evs.length > 1 && live()) { takeEvents(cur, evs.splice(0, Math.min(SLICE, evs.length - 1))); drainQ(cur, true); await breathe(); }
     if (live()) await foldStage(st, live);
   } finally { if (cur.stage === st) cur.view = was; }
 }
@@ -2490,7 +2491,9 @@ function markStopped(cur) {
   const m = document.createElement("div"); m.className = "stopmark"; m.textContent = T("retry.stopped"); el.appendChild(m);
 }
 const clearBusy = () => $$(".note.retry[data-busy]", colEl()).forEach(n => n.remove());   // the turn ended: its error line says it was busy
-const clearRetry = () => $$(".note.retry", colEl()).forEach(n => n.remove());   // the call went through: the "trying again" notes are history
+// The call went through: the "trying again" notes are history. Looked for only when one was made: every message asks, and
+// a search through a long chat for each took a tenth of the time it needs to open.
+const clearRetry = () => { const cur = S.cur; if (!cur?.retried) return; cur.retried = false; $$(".note.retry", colEl()).forEach(n => n.remove()); };
 // OSS-12: one event that cannot be drawn must not break the page or the rest of a saved chat.
 function safe(fn) { try { return fn(); } catch (e) { try { console.warn("meshpool: could not draw part of this chat", e); } catch (_) {} } }
 // The checked answer is the one to read. The first answer stays under a fold only when it says something the final one
@@ -2740,7 +2743,7 @@ function applyEvRaw(ev) {
         if (ev.down) $("#waitNote")?.remove();
         const dw = downWords(ev);                         // one plain line, updated in place, with Stop while it is down
         if (cur.downEl) { setTxt($(".dn", cur.downEl), dw); if (!ev.down) { $(".dacts", cur.downEl)?.remove(); cur.downEl.className = cur.downEl.className.replace(" retry", ""); } }
-        else { cur.downEl = add(`<span class="dn">${esc(dw)}</span>${ev.down ? DOWN_ACTS : ""}`, ev.down ? "note retry" : "note"); bindDownActs(cur, cur.downEl); }
+        else { cur.downEl = add(`<span class="dn">${esc(dw)}</span>${ev.down ? DOWN_ACTS : ""}`, ev.down ? "note retry" : "note"); if (ev.down) cur.retried = true; bindDownActs(cur, cur.downEl); }
         cur.down = !!ev.down; if (!ev.down) cur.downEl = null;
         break; }
       if (ev.look) cur.activity = String(ev.text || "").replace(/\.+$/, "");   // the footer names the wait (agent/look.py)
@@ -2753,7 +2756,7 @@ function applyEvRaw(ev) {
         if (rl) { retryLine(rl, plainStatus(ev.text), ev); colEl().appendChild(rl); markStopped(cur); break; }
       }
       { const nn = add(esc(plainStatus(ev.text)) + (plainDetail(ev.detail) ? ` <details class="notedet"><summary>Details</summary><div>${esc(plainDetail(ev.detail)).replace(/\n/g, "<br>")}</div></details>` : ""), ev.retry || RETRY_RX.test(ev.text || "") ? "note retry" : "note");
-        if (ev.retry || RETRY_RX.test(ev.text || "")) { cur.retryEl = nn; retryLine(nn, plainStatus(ev.text), ev); markStopped(cur); } if (ev.undo && ev.undo.ids && ev.undo.ids.length) nn.dataset.undo = JSON.stringify(ev.undo.ids); if (ev.look) { endLook(cur, ""); cur.lookEl = nn; nn.dataset.look = "1"; } else if (/^Starting the office tools/.test(ev.text || "")) { cur.officeEl?.remove(); cur.officeEl = nn; } } break; }
+        if (ev.retry || RETRY_RX.test(ev.text || "")) { cur.retried = true; cur.retryEl = nn; retryLine(nn, plainStatus(ev.text), ev); markStopped(cur); } if (ev.undo && ev.undo.ids && ev.undo.ids.length) nn.dataset.undo = JSON.stringify(ev.undo.ids); if (ev.look) { endLook(cur, ""); cur.lookEl = nn; nn.dataset.look = "1"; } else if (/^Starting the office tools/.test(ev.text || "")) { cur.officeEl?.remove(); cur.officeEl = nn; } } break; }
     case "gate": {                                      // all model slots busy: say so while it waits, drop the line once it runs
       if (cur.gateEl && !inCol(cur.gateEl)) cur.gateEl = null;
       if (ev.state === "waiting") {
