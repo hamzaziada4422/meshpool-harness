@@ -286,11 +286,13 @@ def closing(asked: str, final: str, found: list[Problem], done: list[str] = ()) 
         return final
     ar = _arabic(own_words(asked))
     lines = " ".join(p.line for p in found[:4])
-    if done:
+    if done and not all(p.key.startswith(("extra:", "source:", "language")) for p in found):
         lines += " " + (("تم تعديل: " if ar else "Changed: ") + "، ".join(done[:5]) if ar else "Changed: " + ", ".join(done[:5])) + "."
     if any(p.key == "language" for p in found) and len(found) == 1:
         step = "اكتب «بالعربية» وسأعيد الرد." if ar else "Write \u201cin English\u201d to get it again." if re.search(r"[a-z]", asked) else ""
         return f"{lines} {step}".strip() + "\n\n" + final.strip()
+    if all(p.key.startswith(("extra:", "source:")) for p in found):               # the work is done, and more than that
+        return final.rstrip() + "\n\n" + lines + (" يعيدها زر التراجع." if ar else " Undo puts it back.")
     step = "اكتب «حاول مرة أخرى» لإكمال الطلب." if ar else "Write \u201ctry again\u201d to have the rest done."
     if all(p.key in ("broken",) for p in found):
         return final.rstrip() + " \u2026\n\n" + f"{lines} {step}"
@@ -298,3 +300,94 @@ def closing(asked: str, final: str, found: list[Problem], done: list[str] = ()) 
         return final.rstrip() + " \u2026\n\n" + f"{lines} {step}"
     head = "لم يكتمل الطلب." if ar else "Not finished."
     return f"**{head}** {lines} {step}\n\n{final.strip()}"
+
+
+# --------------------------------------------------------------------------------------------- more than was asked
+_BROAD = re.compile(r"(?i)\b(?:all|every\w*|each|any|whole|everywhere|improve|better|clean|tidy|polish|rewrite|reword|rephrase|translate|proofread|shorten|"
+                    r"simplify|format|review|check|typos?|mistakes?|errors?|spelling|grammar|consistent|accordingly|where needed|as needed|recalculate|refresh|"
+                    r"formal|by \d+(?:\.\d+)?\s*%|\w{3,}(?:er|ier) (?:and|in|to|for|than)|more \w+|less \w+)\b|كل|جميع|حسّ?ن|راجع|ترجم|اختصر|نسق|صياغة|الأخطاء")
+_TOK = re.compile(r"\s+|\w+(?:[.,]\d+)*%?|[^\w\s]")
+
+
+def _rows(p: Path) -> dict[str, tuple[str, str]] | None:
+    """A workbook as cell -> (what the row is called, the value)."""
+    from openpyxl import load_workbook
+    wb = load_workbook(p)
+    try:
+        out = {}
+        for ws in wb.worksheets[:20]:
+            for r in ws.iter_rows(max_row=3000):
+                name = next((str(c.value) for c in r if isinstance(c.value, str) and not c.value.startswith("=")), "")
+                for c in r:
+                    if c.value is not None:
+                        out[f"{ws.title}!{c.coordinate}"] = (name, str(c.value))
+        return out
+    finally:
+        wb.close()
+
+
+def pieces(old: Path, new: Path) -> list[tuple[str, str, str]]:
+    """(where, before, after) for each thing that differs between two versions of a file; [] when that cannot be told."""
+    import difflib
+    try:
+        if old.suffix.lower() in (".xlsx", ".xlsm"):
+            a, b = _rows(old), _rows(new)
+            return [((b.get(k) or a[k])[0], a.get(k, ("", ""))[1], b.get(k, ("", ""))[1]) for k in dict.fromkeys([*a, *b]) if a.get(k, ("", ""))[1] != b.get(k, ("", ""))[1]]
+        ta, tb = _text(old), _text(new)
+        if ta is None or tb is None or len(ta) + len(tb) > 400_000:
+            return []
+        la, lb, out = ta.splitlines(), tb.splitlines(), []
+        for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, la, lb, autojunk=False).get_opcodes():
+            if op == "equal":
+                continue
+            x, y = "\n".join(la[i1:i2]), "\n".join(lb[j1:j2])
+            if op != "replace" or i2 - i1 != j2 - j1 or len(x) > 4000:
+                out.append((x[:80], x, y))
+                continue
+            for p, q in zip(la[i1:i2], lb[j1:j2]):
+                u, v = _TOK.findall(p), _TOK.findall(q)
+                out += [(p[:80], "".join(u[a1:a2]).strip(), "".join(v[b1:b2]).strip())
+                        for o, a1, a2, b1, b2 in difflib.SequenceMatcher(None, u, v, autojunk=False).get_opcodes() if o != "equal"]
+        return [x for x in out if x[1].strip() or x[2].strip()]
+    except Exception:  # noqa: BLE001 - a file that cannot be compared is not judged
+        return []
+
+
+def unasked(asked: str, final: str, changed: list[tuple[str, Path, Path]]) -> list[Problem]:
+    """Changes to the person's own files that nobody asked for and the reply does not mention. changed: (name, the file
+    before the turn, the file now). Only for a request that says exactly what is to be changed: "make it friendlier" may
+    change any word."""
+    asked, final = own_words(asked), _CHECKED.sub("", str(final or ""))
+    if not asked or _BROAD.search(asked):
+        return []
+    ar, out = _arabic(asked), []
+    change = bool(_CHANGE.search(asked) or _CHANGE_AR.search(asked))
+    told = _plain(asked + "\n" + final)
+    values = asked_values(asked)
+    for name, old, new in changed[:6]:
+        ps = pieces(old, new)
+        if not ps:
+            continue
+        if not change:
+            named = [n for n, tool in named_files(asked) if Path(n).name.casefold() == name.casefold() and (
+                tool or re.search(r"(?i)(?:\bof|\bout of|من)\s+(?:the |my )?[\"'\u201c]?" + re.escape(n), asked))]      # only what it is made from
+            if named and name.casefold() not in _plain(re.sub(r"(?i)from\s+(?:slides?\s[^.]*?of\s+)?" + re.escape(name), "", final)):
+                out.append(Problem(f"source:{name}", f"تغيّر {name} أيضًا." if ar else f"{name} was changed too, and you did not ask for that.",
+                                   f"{name} was only the source, and it was changed. Put it back as it was."))
+            continue
+        if not values:
+            continue
+        def strange(p):
+            where, a, b = p
+            words = [w for w in re.findall(r"[^\W_]{2,}(?:[.,]\d+)*%?", _plain(f"{a} {b}")) if w not in ("the", "and", "for", "sum")]
+            label = [w for w in re.findall(r"[^\W\d_]{3,}", _plain(where))] if new.suffix.lower() in (".xlsx", ".xlsm") else []
+            return bool(words) and not any(w in told for w in words) and not any(w in told for w in label)
+        odd = [p for p in ps if strange(p)]
+        if odd and len(odd) <= 3 and len(odd) < len(ps) + 1:
+            for where, a, b in odd:
+                lab = f"{where}: " if new.suffix.lower() in (".xlsx", ".xlsm") and where else ""
+                say = (f"\u201c{a[:60]}\u201d is now \u201c{b[:60]}\u201d" if a and b else f"\u201c{a[:60]}\u201d was removed" if a else f"\u201c{b[:60]}\u201d was added")
+                say_ar = (f"«{a[:60]}» أصبحت «{b[:60]}»" if a and b else f"حُذفت «{a[:60]}»" if a else f"أضيفت «{b[:60]}»")
+                out.append(Problem(f"extra:{name}:{a[:30]}", (f"تغيّر أيضًا في {name} دون طلب: {lab}{say_ar}." if ar else f"Also changed in {name}, not asked for: {lab}{say}."),
+                                   f"In {name} you also changed \"{a[:80]}\" to \"{b[:80]}\", which the user did not ask for. Put that back as it was."))
+    return out[:3]

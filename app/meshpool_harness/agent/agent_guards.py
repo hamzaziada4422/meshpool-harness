@@ -12,6 +12,7 @@ import logging
 import os
 from pathlib import Path
 import re
+import tempfile
 import time
 
 from meshpool_harness.agent import mcp_assist as MA
@@ -994,21 +995,46 @@ class GuardsMixin:
             swallowed(e, "agent.core._claims_pre")
             return ""
 
-    def _outcome(self, g: dict, final: str) -> str:
-        """The reply with one plain line first when the turn did not do what was asked (agent/outcome.py)."""
-        if self.plan or getattr(self, "goal_active", False) or not self._turn_ask_is_own(g):
-            return final
+    def _outcome_found(self, g: dict, final: str) -> tuple[str, list]:
+        """(the request, what this turn did not do of it or did beyond it), from the files on the disk (agent/outcome.py)."""
+        if self.plan or getattr(self, "goal_active", False) or getattr(self, "_delegate_depth", 0) or not self._turn_ask_is_own(g):
+            return "", []
         from meshpool_harness.agent import outcome as OC
         asked, t0 = getattr(self, "_asked_text", ""), g.get("t0", self.created)
         kept = self.__dict__.get("_outcome_ask")
         if kept and OC.goes_on(asked):                       # "try again", or the app's own "go ahead": the same request
             asked, t0 = kept
-        else:
+        elif not kept or kept != (asked, t0):
             self._outcome_ask = (asked, t0)
         seen = "\n".join(str(m.get("content") or "")[:4000] + json.dumps(m.get("tool_calls") or "", ensure_ascii=False)[:4000]
-                         for m in self.messages if m.get("role") in ("tool", "assistant") and (m.get("role") == "tool" or m.get("tool_calls")))
+                         for m in self.messages if m.get("role") == "tool" or m.get("tool_calls"))
         found = OC.problems(asked, final, self.root, t0, getattr(self.ws, "turn_files", ()), seen)
-        g["outcome"] = found
+        if not found:
+            with tempfile.TemporaryDirectory(prefix="mp-before-") as tmp:
+                found = OC.unasked(asked, final, self._own_files_before(Path(tmp)))
+        return asked, found
+
+    def _own_files_before(self, tmp: Path) -> list:
+        """(name, the file as it was before this turn, the file now) for the person's files this turn changed."""
+        cp, out = getattr(self, "checkpoint", None), []
+        t = cp._open_turn() if cp is not None else None
+        if t is None or t.get("mode") != "journal":
+            return []
+        for i, (rel, v) in enumerate(sorted((t.get("pre") or {}).items())[:20]):
+            now = Path(self.root) / rel
+            if not v or str(v).startswith("!") or not now.is_file():
+                continue
+            old = tmp / f"{i}{now.suffix}"
+            old.write_bytes(cp._get(str(v).partition(":")[0]))
+            if old.read_bytes() != now.read_bytes():
+                out.append((now.name, old, now))
+        return out
+
+    def _outcome(self, g: dict, final: str) -> str:
+        """The reply with a plain line when the turn did not do what was asked, or did more (agent/outcome.py)."""
+        from meshpool_harness.agent import outcome as OC
+        asked, found = self._outcome_found(g, final)
+        t0 = (self.__dict__.get("_outcome_ask") or ("", 0))[1]
         done = sorted({p.name for p in OC._changed(self.root, t0, getattr(self.ws, "turn_files", ())) if p.is_file()}) if found else []
         out = OC.closing(asked, final, found, done)
         hand = self.__dict__.get("_hand")

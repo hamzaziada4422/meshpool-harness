@@ -307,5 +307,22 @@ def after(agent, g: dict, final: str) -> tuple:
         if note:
             g["file_checked"] = True              # once per turn; what the model then says is its answer
             return "finish", note
-    note = _missing(agent, g, asked, final)
+    note = _missing(agent, g, asked, final) or _not_so(agent, g, final)
     return ("finish", note) if note else ("", "")
+
+
+def _not_so(agent, g: dict, final: str) -> str:
+    """The files say something else than the reply (agent/outcome.py): told once each, twice in all. What stays is said
+    to the person by the same check at the end of the turn."""
+    if g.get("outcome_n", 0) >= 2:
+        return ""
+    _, found = agent._outcome_found(g, final)
+    told = g.setdefault("outcome_told", set())
+    new = [p for p in found if p.key not in told and p.key != "broken"]
+    if not new:
+        return ""
+    told |= {p.key for p in new}
+    g["outcome_n"] = g.get("outcome_n", 0) + 1
+    return ("[meshpool] What is on the disk does not match your reply:\n- " + "\n- ".join(p.told for p in new[:6])
+            + "\nThen reply again, in the user's language, with what is really done. If the user only wanted an answer and no "
+              "change, send your answer again as it was. If something cannot be done, say so and why.")

@@ -129,6 +129,55 @@ def test_the_sentence_comes_first_with_one_next_step(room):
     assert "\u0644\u0645 \u064a\u062a\u063a\u064a\u0631 \u062e\u0637\u0627\u0628.txt" in ar and "Not finished" not in ar
 
 
+# ---------------------------------------------------------------- more than was asked
+OLD = "Dear Mr Hill,\n\nWe start on 3 March.\nThe price is 4,200 EUR.\nCall 02 5550 100.\n"
+
+
+def _more(tmp_path, asked, final, new, old=OLD, name="letter.md"):
+    a, b = tmp_path / "old.md", tmp_path / name
+    a.write_text(old), b.write_text(new)
+    return [p.line for p in OC.unasked(asked, final, [(name, a, b)])]
+
+
+def test_a_change_nobody_asked_for_is_said(tmp_path):
+    got = _more(tmp_path, "Change the start to 10 April in letter.md", "Done.", OLD.replace("3 March", "10 April").replace("4,200", "3,900"))
+    assert got == ["Also changed in letter.md, not asked for: \u201c4,200\u201d is now \u201c3,900\u201d."]
+    ps = [OC.Problem("extra:x", got[0], "")]
+    assert OC.closing("Change it", "Done.", ps) == "Done.\n\n" + got[0] + " Undo puts it back."      # the work is done: no "not finished"
+
+
+@pytest.mark.parametrize("asked,final,new", [
+    ("Change the start to 10 April in letter.md", "Done.", OLD.replace("3 March", "10 April")),
+    ("Change the start to 10 April in letter.md", "Done. I also corrected the price to 3,900 EUR.", OLD.replace("3 March", "10 April").replace("4,200", "3,900")),
+    ("Make the greeting in letter.md friendlier", "Done.", OLD.replace("Dear", "Hello")),
+    ("Change every date in letter.md to 10 April", "Done.", OLD.replace("3 March", "10 April").replace("Dear", "Hi")),
+    ("Raise all prices by 10% in letter.md", "Done.", OLD.replace("4,200", "4,620")),
+    ("Translate letter.md to French and set the start to 10 April", "Fait.", "Cher Monsieur Hill, nous commencons le 10 April. Prix 4 200 EUR.\n"),
+    ("Fix the typos in letter.md and change the start to 10 April", "Done.", OLD.replace("3 March", "10 April").replace("Mr", "Mister")),
+    ("Add a line with our address to letter.md", "Done.", OLD + "12 Nile Street, Cairo\n"),
+    ("What is the price in letter.md?", "4,200 EUR", OLD),
+])
+def test_what_was_asked_for_or_told_is_not_an_extra(tmp_path, asked, final, new):
+    assert _more(tmp_path, asked, final, new) == []
+
+
+def test_a_cost_changed_beside_the_one_asked_for_is_named_by_its_row(tmp_path):
+    from openpyxl import Workbook
+    def book(p, rent, vat):
+        wb = Workbook()
+        for r in (["Item", "Cost"], ["Rent", rent], ["VAT rate", vat]):
+            wb.active.append(r)
+        wb.save(p)
+    book(tmp_path / "a.xlsx", 1200, 0.41), book(tmp_path / "budget.xlsx", 900, 0.14)
+    got = OC.unasked("Set the VAT rate to 14% in budget.xlsx", "Done.", [("budget.xlsx", tmp_path / "a.xlsx", tmp_path / "budget.xlsx")])
+    assert [p.line for p in got] == ["Also changed in budget.xlsx, not asked for: Rent: \u201c1200\u201d is now \u201c900\u201d."]
+
+
+def test_a_source_that_was_changed_is_said(tmp_path):
+    ask = "Make summary.md from letter.md"
+    assert _more(tmp_path, ask, "summary.md is ready.\n\nChecked: looked at letter.md; no problems found.", OLD.replace("4,200", "3,900"))
+
+
 # ---------------------------------------------------------------- through a real chat, with a scripted model
 def _chat(room, monkeypatch, tmp_path_factory, replies):
     monkeypatch.setattr(core, "SESSIONS", tmp_path_factory.mktemp("s"))
