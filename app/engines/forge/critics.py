@@ -241,9 +241,9 @@ def deck_material(pngs: list[tuple[int, Path]], slides: list[dict], batch: int, 
         cross += ("\n\nHOUSE LESSONS (learned from earlier MD reviews and the user's own comments; a page that breaks "
                   "one is an issue, at least major):\n" + lessons)
     if analysis:                                          # the synthesis the deck was planned from (synthesis.py)
-        cross += ("\n\nTHE ANALYSIS this deck was built to argue. Fail the deck (blocking) when it has no clear thesis "
-                  "or no recommendation, and fail any page that only restates data instead of proving an insight:\n"
-                  + analysis)
+        from engines.forge.synthesis import fail_without as _without
+        cross += ("\n\nTHE ANALYSIS this deck was built to argue. Fail the deck (blocking) when it has " + _without() +
+                  ", and fail any page that only restates data instead of proving an insight:\n" + analysis)
         try:
             from engines.forge import synthesis as _SY
             for n_, ms in _SY.deck_checks(slides).items():
