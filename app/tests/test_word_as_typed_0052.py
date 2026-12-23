@@ -133,3 +133,50 @@ def test_a_figure_only_inside_a_longer_one_is_not_changed(proj, op, text):  # no
     now, msg, _ = changed(proj, text, op=op, replace="6,000")
     assert now == text and text[5:] in msg
     assert changed(proj, text, op=op, replace="6,000", whole_word=False)[0] == text.replace("5,000", "6,000", 1)
+
+
+# a figure with a part after its point, a clause number, a time, thousands in twos or with blanks, English and Arabic:
+# only the figure that was named changes, by a tracked change and by a plain one, and the answer names the others
+FIGURES = [
+    ("Interest is 12.5% a year. The deposit is 5%.", "5%", "6%", "Interest is 12.5% a year. The deposit is 6%.", "12.5"),
+    ("The fee is 5,000.50 and the deposit 5,000.", "5,000", "6,000", "The fee is 5,000.50 and the deposit 6,000.", "5,000.50"),
+    ("Clause 5.2, 1.5 million, 3.5.1 and 5, then 5.", "5", "6", "Clause 5.2, 1.5 million, 3.5.1 and 6, then 6.", "3.5.1"),
+    ("As in clause 5.2. See clause 5.", "clause 5.", "clause 6.", "As in clause 5.2. See clause 6.", "5.2"),
+    ("Pay 1,50,000 and 50,000", "50,000", "60,000", "Pay 1,50,000 and 60,000", "1,50,000"),
+    ("USD 1.25 million and 25 million", "25 million", "30 million", "USD 1.25 million and 30 million", "1.25"),
+    ("Rent 5 000 000 and fee 5 000", "5 000", "6 000", "Rent 5 000 000 and fee 6 000", "5 000 000"),
+    ("At 10:30 there are 30 guests", "30", "40", "At 10:30 there are 40 guests", "10:30"),
+    ("A rise of .5% on 5%", "5%", "6%", "A rise of .5% on 6%", ".5"),
+    ("النسبة ٢٫٥٪ والتأمين ٥٪", "٥٪", "٦٪", "النسبة ٢٫٥٪ والتأمين ٦٪", "٢٫٥"),
+]
+
+
+@pytest.mark.parametrize("op", ["tracked_replace", "replace_text"])
+@pytest.mark.parametrize("text,find,new,want,left", FIGURES)
+def test_only_the_whole_figure_changes(proj, op, text, find, new, want, left):  # noqa: F811
+    now, msg, err = changed(proj, text, op=op, find=find, replace=new)
+    assert not err and now == want and repr(left) in msg
+
+
+@pytest.mark.parametrize("op", ["tracked_replace", "replace_text"])
+@pytest.mark.parametrize("text,find,new,want", [
+    ("The fee is 5,000. Pay 5,000, then (5,000); or 5,000: now", "5,000", "6,000", "The fee is 6,000. Pay 6,000, then (6,000); or 6,000: now"),
+    ("In 2024, 500 units; in 2024 300", "2024", "2025", "In 2025, 500 units; in 2025 300"),
+    ("Due 31/12/2024", "2024", "2025", "Due 31/12/2025"),
+    ("Total 5,000.00", ".00", "", "Total 5,000"),
+    ("A rate of 12,5", ",", ".", "A rate of 12.5"),
+    ("Interest is 12.5%", "12.5%", "13%", "Interest is 13%"),
+])
+def test_a_figure_or_mark_that_was_named_still_changes(proj, op, text, find, new, want):  # noqa: F811
+    now, _, err = changed(proj, text, op=op, find=find, replace=new)
+    assert not err and now == want
+
+
+def test_a_slide_figure_inside_a_longer_one_is_left_alone(proj):  # noqa: F811
+    from pptx import Presentation
+    prs = Presentation()
+    prs.slides.add_slide(prs.slide_layouts[5]).shapes.title.text = "Margin 12.5%, tax 5%"
+    prs.save(str(proj / "d.pptx"))
+    msg, err = O.edit_office_file("d.pptx", [{"op": "replace_text", "find": "5%", "replace": "6%"}], in_place=True)
+    assert not err and "'12.5'" in msg
+    assert Presentation(str(proj / "d.pptx")).slides[0].shapes.title.text == "Margin 12.5%, tax 6%"

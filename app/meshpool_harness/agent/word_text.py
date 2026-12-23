@@ -91,13 +91,23 @@ class Finder:
         return out
 
 
-_FIGURE = re.compile(r"\d{1,3}(?:[,\u066c]\d{3})+(?!\d)")
+# a whole figure as written: 5 000 000 with blanks between the thousands, else digits with a point, comma, colon or the like
+# between them (12.5, 5,000.50, 1,50,000, clause 5.2.1, 10:30, Arabic too), or .5; a point that ends a sentence is no part
+_FIGURE = re.compile(r"(?<!\d)\d{1,3}(?:[ \u00a0\u2009\u202f]\d{3})+(?!\d)(?:[.,\u066b]\d+)?|"
+                     r"(?:(?<![\w.,])[.\u066b])?\d+(?:[.,:'\u2019\u00b7\u060c\u066b\u066c]\d+)*")
+_JOINS = " \u00a0\u2009\u202f.,:'\u2019\u00b7\u060c\u066b\u066c"
 
 
 def cut_word(text: str, a: int, b: int) -> str:
-    """The longer word or figure a match at [a, b) would cut ("5,000" in "15,000" or in "5,000,000"), or ""."""
-    for m in _FIGURE.finditer(text):
-        if (m.start() < a < m.end() and text[a].isdigit()) or (m.start() < b < m.end() and text[b - 1].isdigit()):
+    """The longer word or figure a match at [a, b) would cut ("5,000" in "15,000", "5%" in "12.5%"), or ""."""
+    digits = any(ch.isdigit() for ch in text[a:b])
+    k = a                                                  # from where a figure around the match can begin
+    while k and (text[k - 1].isdigit() or text[k - 1] in _JOINS):
+        k -= 1
+    for m in _FIGURE.finditer(text, k):
+        if m.start() >= b:
+            break
+        if (m.start() < a < m.end() and text[a].isdigit()) or (m.start() < b < m.end() and digits):
             return m.group()
     if not ((text[a].isalnum() and a > 0 and text[a - 1].isalnum()) or
             (text[b - 1].isalnum() and b < len(text) and text[b].isalnum())):

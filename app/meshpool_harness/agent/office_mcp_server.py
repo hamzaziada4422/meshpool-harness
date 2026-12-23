@@ -2981,18 +2981,19 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
             done, errors = done + did, errors + not_did
         else:
             from pptx import Presentation
+
+            from meshpool_harness.agent import word_edit
             prs = Presentation(str(p))
             for o in operations:
                 op = {"replace": "replace_text", "find_replace": "replace_text"}.get(o.get("op"), o.get("op"))
                 if op == "replace_text":
                     paras = [pp for sl in prs.slides for pp in _pptx_paragraphs(sl.shapes)]
-                    cut = "" if o.get("whole_word") in (False, "false", 0) else _inside_words(paras, o.get("find", ""))
-                    if cut:
-                        errors.append(f"replace_text {o.get('find', '')[:30]!r} not run: it sits inside the longer word "
-                                      f"{cut!r}. Use the whole word, or whole_word=false to change part of a word")
+                    cut = None if o.get("whole_word") in word_edit.FALSE else []
+                    n = _replace_in_paragraphs(paras, o.get("find", ""), o.get("replace", ""), cut)
+                    if cut and not n:
+                        errors.append(word_edit.in_longer("replace_text", str(o.get("find", "")), cut))
                         continue
-                    n = _replace_in_paragraphs(paras, o.get("find", ""), o.get("replace", ""))
-                    (done if n else errors).append(f"replace_text {o.get('find', '')[:30]!r}: {n} place(s)" if n else f"text not found: {o.get('find', '')[:40]!r}")
+                    (done if n else errors).append(f"replace_text {o.get('find', '')[:30]!r}: {n} place(s){word_edit.left_alone(cut)}" if n else f"text not found: {o.get('find', '')[:40]!r}")
                 elif op == "set_notes":
                     i = int(o.get("slide", 1)) - 1
                     if not 0 <= i < len(prs.slides):
@@ -3382,14 +3383,9 @@ def _pptx_paragraphs(shapes) -> list:
     return out
 
 
-def _inside_words(paragraphs, find: str) -> str:
+def _replace_in_paragraphs(paragraphs, find: str, replace: str, cut: list | None = None) -> int:
     from meshpool_harness.agent import word_edit
-    return word_edit.inside_word(paragraphs, find)
-
-
-def _replace_in_paragraphs(paragraphs, find: str, replace: str) -> int:
-    from meshpool_harness.agent import word_edit
-    return word_edit.replace(paragraphs, find, replace)
+    return word_edit.replace(paragraphs, find, replace, cut)
 
 
 def _docstyle():

@@ -48,8 +48,10 @@ def _flag(o: dict, name: str) -> bool:
     return o.get(name) in TRUE
 
 
-def replace(paragraphs, find: str, new: str) -> int:
-    """Replace every place in Word or PowerPoint paragraphs, in the look of the text that was there."""
+def replace(paragraphs, find: str, new: str, cut: list | None = None) -> int:
+    """Replace every place in Word or PowerPoint paragraphs, in the look of the text that was there. `cut`: takes the
+    longer words and figures `find` stands inside ("EBITD" in "EBITDA", "5%" in "12.5%"), which are left alone (Edita,
+    0.0.29: 43 places were changed inside a word and cost a 15-minute rebuild); None: they are changed too."""
     find = str(find or "")
     word = [pp for pp in paragraphs if hasattr(pp, "_p") and pp._p.tag == _tag("p")]
     texts = [WT.text_of(pp._p) if word else "".join(r.text for r in pp.runs) for pp in paragraphs]
@@ -58,6 +60,9 @@ def replace(paragraphs, find: str, new: str) -> int:
         return 0
     for pp, text in zip(paragraphs, texts):
         for a, b in reversed(hunt.all(text)):
+            if cut is not None and (longer := WT.cut_word(text, a, b)):
+                cut.append(longer)
+                continue
             if word:
                 put = new
                 if not new and a and text[a - 1] == " " and (b == len(text) or text[b] in " .,;:!?)"):
@@ -70,6 +75,19 @@ def replace(paragraphs, find: str, new: str) -> int:
     return n
 
 
+def in_longer(op: str, find: str, cut: list) -> str:
+    """The answer when `find` stands only inside longer words or figures."""
+    return (f"{op} {find[:30]!r} not run: it sits inside the longer word {cut[0]!r}. Use the whole word, or "
+            "whole_word=false to change part of a word")
+
+
+def left_alone(cut: list | None) -> str:
+    """What is said about the longer words and figures an edit left alone; "" when there were none."""
+    names = list(dict.fromkeys(cut or ()))
+    more = f" and {len(names) - 8} more" if len(names) > 8 else ""
+    return f" (left as it is inside {', '.join(map(repr, names[:8]))}{more})" if names else ""
+
+
 def _slide_put(pp, a: int, b: int, new: str) -> None:
     pos, first = 0, True
     for r in list(pp.runs):
@@ -79,16 +97,6 @@ def _slide_put(pp, a: int, b: int, new: str) -> None:
             r.text = t[:i - pos] + (new if first else "") + t[j - pos:]
             first = False
         pos += len(t)
-
-
-def inside_word(paragraphs, find: str) -> str:
-    """Edita, 0.0.29: replace_text 'EBITD' -> 'EBITA' changed 'EBITDA' in 43 places and cost a 15-minute rebuild.
-    A find that starts or ends inside a longer word is refused unless the operation says whole_word=false: returns the
-    longer word it would cut, or ''."""
-    find = str(find or "")
-    texts = [WT.text_of(pp._p) if hasattr(pp, "_p") and pp._p.tag == _tag("p") else "".join(r.text for r in pp.runs) for pp in paragraphs]
-    hunt = WT.Finder(find, texts)
-    return next((w for t in texts for a, b in hunt.all(t) if (w := WT.cut_word(t, a, b))), "") if hunt else ""
 
 
 class Editor:
@@ -336,17 +344,16 @@ class Editor:
     def _op_replace_text(self, o: dict) -> str:
         find, new = str(o.get("find") or ""), str(o.get("replace", o.get("text", "")) or "")
         ps = self.paragraphs()
-        cut = "" if o.get("whole_word") in FALSE else inside_word(ps, find)
-        if cut:
-            raise NotDone(f"replace_text {find[:30]!r} not run: it sits inside the longer word {cut!r}. Use the whole word, or "
-                          "whole_word=false to change part of a word")
+        cut = None if o.get("whole_word") in FALSE else []
         texts = [WT.text_of(p._p) for p in ps]
         find, new = WT.without_lead(find, new, texts)
         hunt = WT.Finder(find, texts)
         if not hunt:
             raise NotDone(self._missing(find) if find else "it needs `find`")
         whole = [p for p, t in zip(ps, texts) if (h := hunt.next(t)) and not t[:h[0]].strip() and not t[h[1]:].strip()]
-        n = replace(ps, find, new)
+        n = replace(ps, find, new, cut)
+        if not n and cut:
+            raise NotDone(in_longer("replace_text", find, cut))
         kept: list[str] = []
         for p in whole:
             if not new.strip():
@@ -356,7 +363,7 @@ class Editor:
                     self._remove(p._p)                     # no empty bullet or line where the text was
         near = WT.Finder(WT.even(find)[0], [WT.even(t)[0] for t in texts]) if hunt.way == "exact" else None
         more = sum(len(near.all(WT.even(t)[0])) for t in texts) - sum(len(hunt.all(t)) for t in texts) if near else 0
-        return (f"replace_text {find[:30]!r}: {n} place(s)" + (f" (what stood beside the text was kept: {_count(kept)})" if kept else "") +
+        return (f"replace_text {find[:30]!r}: {n} place(s)" + left_alone(cut) + (f" (what stood beside the text was kept: {_count(kept)})" if kept else "") +
                 (f" ({more} more with other quote marks, dashes or spaces were left as they are)" if more > 0 else ""))
 
     def _tracked(self, o: dict, op: str) -> str:
@@ -382,16 +389,14 @@ class Editor:
                         tracked=True, author=author)
             n = n or 1
         if not n and cut:
-            raise NotDone(f"{op} {find[:30]!r} not run: it sits inside the longer word {cut[0]!r}. Use the whole word, or "
-                          "whole_word=false to change part of a word")
+            raise NotDone(in_longer(op, find, cut))
         if not n:
             raise NotDone(self._missing(find, "not found inside one piece of formatted text"))
         if op == "tracked_delete" or not new:
             for p in ps:
                 if not WT.text_of(p._p).strip() and next(p._p.iter(_tag("del")), None) is not None and not WT.holds(p._p):
                     _mark_para(p._p, "w:del", author)      # accepting it leaves no empty line
-        left = f" (left as it is inside {', '.join(map(repr, dict.fromkeys(cut)))})" if cut else ""
-        return f"{op} {find[:30]!r}: tracked change in {n} place(s){left}"
+        return f"{op} {find[:30]!r}: tracked change in {n} place(s){left_alone(cut)}"
 
     def _op_tracked_replace(self, o):
         return self._tracked(o, "tracked_replace")
