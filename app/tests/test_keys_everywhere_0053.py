@@ -134,6 +134,113 @@ def test_esc_in_a_small_window_closes_the_sidebar_or_panel_that_covers_the_chat(
     assert pg.errors == []
 
 
+MEM = """() => { api = (o => async (u, b) => String(u).startsWith('/api/xray') ? {note: 'Sent with your first message.', memory_on: true, excluded: [], sections: [{title: 'You', facts: [{id: 'f1', text: 'Works in Cairo', scope_label: 'Everywhere'}]}]} : o(u, b))(api); }"""
+
+
+def memory(pg):
+    """'What meshpool remembers', opened from the + menu as a person does."""
+    pg.click("#attBtn")
+    pg.click("#ctx .mi:has-text('Memory')")
+    pg.click("#ctx .mi:has-text('remembers')")
+    pg.wait_for_selector(".mem-pop")
+    pg.wait_for_timeout(100)
+
+
+def test_esc_closes_the_memory_popover_alone(browser):
+    pg = browser()
+    pg.evaluate(JOB)
+    pg.evaluate(MEM)
+    now = "() => [!!$('.mem-pop'), S.panel, window.stops]"
+    memory(pg)
+    press(pg, "Escape")
+    assert pg.evaluate(now) == [False, None, 0]                 # the job goes on
+    pg.click("#panelBtn")
+    memory(pg)
+    press(pg, "Escape")
+    assert pg.evaluate(now) == [False, "progress", 0]           # and the panel stays
+    memory(pg)
+    pg.click(".mem-pop [data-leave]")                           # a tick in it does not keep Esc from closing it
+    press(pg, "Escape")
+    assert pg.evaluate(now) == [False, "progress", 0] and pg.evaluate(FOCUS) == "attBtn"
+    # over a window or a menu opened after it: that one first
+    memory(pg)
+    press(pg, "Control+k", "Escape")
+    assert pg.evaluate("() => !$('#srch')") and pg.evaluate(now) == [True, "progress", 0]
+    press(pg, "Escape", "Escape")
+    assert pg.evaluate(now) == [False, None, 0]
+    # the two other popovers made by the same function
+    for show in ("whyPop010($('#attBtn'), {title: 'A', body: 'B'})", "popAt($('#attBtn'), '<h4>1 memory given</h4>', 'src')"):
+        pg.evaluate("() => { " + show + "; }")
+        pg.wait_for_timeout(50)
+        press(pg, "Escape")
+        assert pg.evaluate(now) == [False, None, 0], show
+    press(pg, "Escape")
+    assert pg.evaluate("() => window.stops") == 1
+    assert pg.errors == []
+
+
+def test_esc_closes_the_memory_popover_before_an_open_file(browser):
+    pg = browser()
+    pg.evaluate(MEM)
+    pg.evaluate("() => { openPreviewCode('html', '<p>hi</p>'); }")
+    pg.wait_for_function("() => PVX.open")
+    memory(pg)
+    press(pg, "Escape")
+    assert pg.evaluate("() => [!!$('.mem-pop'), PVX.open]") == [False, True]
+    press(pg, "Escape")
+    assert pg.evaluate("() => PVX.open") is False
+
+
+# ------------------------------------------------------------------------------------------------ half a screen
+@pytest.mark.parametrize("lang,width", [("en", 960), ("en", 800), ("ar", 900)])
+def test_in_half_a_screen_the_chat_beside_the_panel_stays_in_use(browser, lang, width):
+    pg = browser(lang, size={"width": width, "height": 700})
+    pg.click("#panelBtn")
+    pg.wait_for_timeout(300)
+    assert not pg.evaluate("() => $('#main').inert")
+    seen = "sel => { const p = $('#panel').getBoundingClientRect(); return [...document.querySelectorAll(sel)].map(e => { const r = e.getBoundingClientRect(), l = Math.max(r.left, 0), x = r.right <= p.left || r.left >= p.right ? (r.left + r.right) / 2 : r.left < p.left ? (l + p.left) / 2 : (p.right + r.right) / 2; return [x, r.top + 12]; })[0]; }"
+    x, y = pg.evaluate(seen, "#input")
+    pg.mouse.click(x, y)
+    pg.keyboard.type("abc")
+    assert pg.input_value("#input") == "abc" and pg.evaluate("() => S.panel") == "progress"
+    pg.fill("#input", "")
+    # a button in the chat is pressed with one press
+    pg.evaluate("() => { window.hit = 0; const b = document.createElement('button'); b.id = 'probe'; b.textContent = 'Allow just this'; b.style.cssText = 'display:block;width:100%'; b.onclick = () => { window.hit++; }; $('#col').append(b); b.scrollIntoView({block: 'center'}); }")
+    pg.mouse.click(*pg.evaluate(seen, "#probe"))
+    assert pg.evaluate("() => [window.hit, S.panel]") == [1, "progress"]
+    pg.focus("#input")
+    press(pg, "Escape")                                         # Esc still closes the panel
+    assert pg.evaluate("() => S.panel") is None and pg.evaluate(FOCUS) == "input"
+    # by keyboard: when the panel lies over the button that opened it, the keyboard goes on in the panel, and Esc gives it back
+    pg.focus("#panelBtn")
+    press(pg, "Enter")
+    assert pg.evaluate("() => { const a = document.activeElement, r = a.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('button') === a; }")
+    press(pg, "Escape")
+    assert pg.evaluate("() => S.panel") is None and pg.evaluate(FOCUS) == "panelBtn"
+    assert pg.errors == []
+
+
+def test_a_press_beside_a_panel_that_covers_the_chat_is_not_lost(browser):
+    pg = browser(size={"width": 700, "height": 700})
+    pg.click("#panelBtn")
+    pg.wait_for_timeout(300)
+    assert pg.evaluate("() => $('#main').inert && innerWidth - $('#panel').offsetWidth") == 240
+    box = pg.evaluate("() => { const r = $('#input').getBoundingClientRect(); return [r.left + 20, r.top + 10]; }")
+    pg.mouse.click(*box)
+    pg.wait_for_timeout(100)
+    pg.keyboard.type("abc")
+    assert pg.input_value("#input") == "abc" and pg.evaluate("() => S.panel") is None
+    pg.fill("#input", "")
+    pg.evaluate("() => { window.hit = 0; const b = document.createElement('button'); b.id = 'probe'; b.textContent = 'Allow just this'; b.style.cssText = 'display:block;width:100%'; b.onclick = () => { window.hit++; }; $('#col').append(b); b.scrollIntoView({block: 'center'}); }")
+    pg.click("#panelBtn")
+    pg.wait_for_timeout(300)
+    x, y = pg.evaluate("() => { const r = $('#probe').getBoundingClientRect(); return [r.left + 20, r.top + 10]; }")
+    pg.mouse.click(x, y)
+    pg.wait_for_timeout(100)
+    assert pg.evaluate("() => [window.hit, S.panel]") == [1, None]
+    assert pg.errors == []
+
+
 # ------------------------------------------------------------------------------------------------ over the chat
 def test_what_opens_over_the_chat_takes_the_keyboard(browser):
     pg = browser(size=SMALL)

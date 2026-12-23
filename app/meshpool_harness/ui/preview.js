@@ -730,7 +730,7 @@ document.addEventListener("click", e => {
   PVX.opener = b; openPreviewCode(b.dataset.pvcode, code);
 });
 window.addEventListener("keydown", e => {            // Esc closes the pane first, unless a menu or dialog is open over it
-  if (e.key !== "Escape" || !PVX.open || $("#pop, #ctx, .scrim, #srch, #onb, .app.sideopen") || e.target.closest?.("#edTa, #edFq, .fs-q")) return;
+  if (e.key !== "Escape" || !PVX.open || $("#pop, #ctx, .mem-pop, .scrim, #srch, #onb, .app.sideopen") || e.target.closest?.("#edTa, #edFq, .fs-q")) return;
   e.preventDefault(); e.stopPropagation(); closePreview();
 }, true);
 

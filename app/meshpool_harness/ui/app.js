@@ -1234,6 +1234,8 @@ function escClose() {
   const sc = $(".scrim:not(.dlg-scrim)");
   if ($("#onb:not([hidden]), .dlg-scrim")) return true;      // these close with keys of their own
   if (sc) return byeScrim(sc), true;
+  const mp = $(".mem-pop, .routemenu");                      // what a chat remembers, where a memory comes from, the kind of task
+  if (mp) return mp.close ? mp.close(true) : mp._close(), true;
   if (narrow() && $("#app").classList.contains("sideopen")) return toggleSide(), true;
   if (S.panel && !$("#panel").hidden && !$("#app").classList.contains("pvopen")) return togglePanel(S.panel), true;
   return false;
@@ -3300,6 +3302,7 @@ function togglePanel(name, force, auto) {
   if (!S.panel) S.panelWas = null;      // closed by the person: the next chat does not bring it back
   else { S.panelOver = !auto || !!(was && S.panelOver); if (!auto && from && from !== document.body && !from.closest("#panel")) S.panelFrom = from; }
   flipLayout(() => { renderPanel(); renderTop(); });
+  if (S.panel && !was && !auto) panelHides();
   if (inTabs && S.panel) $(`#ptabs [data-t="${S.panel}"]`)?.focus({preventScroll: true});      // the row of tabs was drawn again
   syncOver(!S.panel);
   if (!S.panel && was === "browser" && typeof endSignIn === "function" && BRW.src === "signin") endSignIn();

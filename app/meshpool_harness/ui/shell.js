@@ -90,8 +90,15 @@ function shell() {
   let wasNarrow = narrow();
   addEventListener("resize", () => { if (narrow() !== wasNarrow) { wasNarrow = narrow(); $("#app").classList.remove("sideopen"); renderTop(); } });
   document.addEventListener("mousedown", e => {                    // a press beside a sidebar or panel that lies over the chat closes it
-    if (e.target.closest(".side, #showSide, #ctx, #pop, .scrim")) return;
-    if ($("#app").classList.contains("sideopen")) toggleSide(); else if (overChat() && e.target.closest("#app") && !e.target.closest(".panel")) togglePanel(S.panel);
+    if (e.target.closest(".side, #showSide, #ctx, #pop, .mem-pop, .scrim")) return;
+    if ($("#app").classList.contains("sideopen")) return toggleSide();
+    if (!overChat() || !e.target.closest("#app") || e.target.closest(".panel")) return;
+    togglePanel(S.panel);
+    // The chat was inert, so the press did not find what is under it. What a person sees and presses there still gets it.
+    const at = ev => document.elementFromPoint(ev.clientX, ev.clientY)?.closest("textarea, input, button, a[href], summary, [contenteditable=true]"), it = !e.button && at(e);
+    if (!it || it.id === "panelBtn") return;      // that button closes the panel: done
+    e.preventDefault(); it.focus({preventScroll: true});
+    if (it.id !== "input") document.addEventListener("mouseup", ev => { if (at(ev) === it) it.click(); }, {once: true});
   });
   for (const [el, a] of [[$("#app"), "class"], [$("#panel"), "hidden"]]) new MutationObserver(() => syncOver()).observe(el, {attributes: true, attributeFilter: [a]});
 }
@@ -144,7 +151,7 @@ function globalKeys(e) {
   // one that something used already (the terminal, a field that went away), does neither.
   if (e.key === "Escape" && !e.repeat && !e.isComposing && !e.defaultPrevented && e.target.isConnected && !e.target.closest(".xterm")) {
     const f = e.target.closest("input, textarea, select, [contenteditable=true]"), other = f && f.id !== "input";
-    if (other && (f.value || f.isContentEditable) && !$("#ctx, #pop, #srch, .scrim")) return;      // what is typed there stays
+    if (other && (f.value || f.isContentEditable) && !$("#ctx, #pop, #srch, .scrim, .mem-pop, .routemenu")) return;      // what is typed there stays
     if (escClose()) e.preventDefault();
     else if (!other && cfg().busy && store("escstop") !== "off") { e.preventDefault(); stopNow(); }
   }
@@ -852,13 +859,21 @@ function curRoot() { return S.cur?.view?.workdir || S.draft.project || linkOf(S.
   // Where typing goes: the message box, or the page when there is none.
   const toBox = () => { const i = $("#input"); (seen(i) ? i : $("#conv"))?.focus({preventScroll: true}); };
   // A sidebar or side panel that lies over the chat (a small window) works like a window: the keyboard goes into it, the
-  // chat behind is inert, and closing it (back) gives the keyboard to what opened it. A panel that was open before the app
-  // started counts only where it covers the whole chat, and one meshpool opened itself (S.panelOver false) never does.
+  // chat behind is inert, and closing it (back) gives the keyboard to what opened it. A panel counts only where it leaves too
+  // little of the chat to work in (300px, which is what the usual panel leaves at 760px); in half a screen the chat beside it stays in use.
+  // One that meshpool opened itself (S.panelOver false) never counts.
   let was = null, from = null;
+  const beside = p => { const m = $("#main"), l = m.offsetLeft, r = p.offsetLeft; return Math.max(r - l, l + m.offsetWidth - r - p.offsetWidth); };     // how much of the chat it leaves
   window.overChat = () => {
     const a = $("#app"), p = $("#panel"); if (!a || !p) return null;
     if (narrow() && a.classList.contains("sideopen")) return $("#side");
-    return innerWidth <= (S.panelOver ? 980 : S.panelOver === false ? 0 : 760) && !p.hidden && !a.classList.contains("pvopen") ? p : null;
+    return S.panelOver !== false && innerWidth <= 980 && !p.hidden && !a.classList.contains("pvopen") && !(beside(p) > 300) ? p : null;
+  };
+  // Beside a chat still in use the panel can lie over the button that opened it: the keyboard goes on in the panel then.
+  window.panelHides = () => {
+    const p = $("#panel"), b = document.activeElement?.closest("#main button"); if (!b || innerWidth > 980 || overChat()) return;
+    let x = 0; for (let n = b; n; n = n.offsetParent) x += n.offsetLeft;      // where it will stand: the bar may still slide
+    const l = p.offsetLeft; if (x + b.offsetWidth > l && x < l + p.offsetWidth) $("[role=tab][aria-selected=true]", p)?.focus({preventScroll: true});
   };
   window.syncOver = back => {
     const el = overChat(), a = document.activeElement, lost = () => { const x = document.activeElement; return !x || x === document.body || !seen(x) || !!x.closest("[inert]"); };
