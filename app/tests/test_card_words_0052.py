@@ -46,6 +46,7 @@ WRITES = [
      "Change budget.csv"),
     (py("import pandas as pd\ndf = pd.read_csv('sales 2026.csv')\ndf.to_excel('Sales report.xlsx')"), "Make Sales report.xlsx"),
     (py("import pandas as pd\nout = 'Sales report.xlsx'\npd.read_csv('sales 2026.csv').to_excel(out)"), "Make Sales report.xlsx"),
+    (py("import pandas as pd\nwith pd.ExcelWriter('Sales report.xlsx', engine='openpyxl') as w:\n    pd.read_csv('sales 2026.csv').to_excel(w, sheet_name='a')"), "Make Sales report.xlsx"),
     (py("from docx import Document\nd = Document()\nd.save('Board memo.docx')"), "Make Board memo.docx"),
     (py("from pptx import Presentation\np = Presentation()\np.save('Q3 review.pptx')"), "Make Q3 review.pptx"),
     (py("from pathlib import Path\nPath('hello.py').write_text('print(1)')"), "Make hello.py"),
@@ -195,6 +196,7 @@ def _card(root, args):
 
 def test_a_scheduled_task_is_one_sentence(folder, monkeypatch):
     monkeypatch.setenv("MESHPOOL_HOME", str(folder.parent / "mp"))
+    assert core.plain_step("mcp__meshpool-assistant__schedule_task", "{}", True)["base"] == "Schedule a task"      # the row over the card
     kind, title, detail = _card(folder, {"prompt": "Summarise the sales file and tell me what changed", "name": "Morning sales summary",
                                          "time": "8:00", "when": "weekdays"})
     assert title == "Every weekday at 08:00 in Work docs: Summarise the sales file and tell me what changed?"

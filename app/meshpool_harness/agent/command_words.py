@@ -250,6 +250,8 @@ def written_files(code: str, lang: str = "Python") -> tuple:
         if len(re.findall(r"(?<![\w.])" + k + r"\s*(?:[-+*/%|&]|//)?=(?!=)|\bfor\s+[^:\n]*\b" + k + r"\b[^:\n]*\bin\b|\bas\s+" + k + r"\b", c)) > \
                 len(re.findall(r"(?<![\w.])" + k + r"\s*=\s*(?:(?:pathlib\.)?Path\(\s*)?[rRbBuU]{0,2}['\"]", c)):
             known[k] = None
+    for m in re.finditer(r"\bExcelWriter\(\s*" + _LIT + r"[^()\n]*\)\s+as\s+([A-Za-z_]\w*)", c):
+        known[m.group(3)] = m.group("s")               # with pd.ExcelWriter("Sales report.xlsx") as w: df.to_excel(w)
 
     def path_of(arg: str):
         a = arg.strip()

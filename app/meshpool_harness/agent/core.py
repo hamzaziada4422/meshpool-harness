@@ -1408,7 +1408,11 @@ def plain_step(name: str, summary: str, mcp: bool = False, root=None, before: bo
             return {"base": f"Read {f}", "run": f"Reading {f}", "done": f"Read {f}"}
         return {"base": "Look through the files", "run": "Looking through the files", "done": "Looked through the files"}
     if mcp or nm.startswith("mcp__"):
-        if short in ("web_search", "web_fetch", "web_research", "memory_save", "run_subtasks", "schedule_task") \
+        if short in ("schedule_task", "delete_scheduled_task"):
+            base, run, done = (("Schedule", "Scheduling", "Scheduled") if short == "schedule_task" else ("Delete", "Deleting", "Deleted"))
+            what = " a task" if short == "schedule_task" else " a scheduled task"
+            return {"base": base + what, "run": run + what, "done": done + what}
+        if short in ("web_search", "web_fetch", "web_research", "memory_save", "run_subtasks") \
                 or short.startswith("browser_"):
             return None
         return {"base": "Connector step", "run": "Using a connector", "done": "Used a connector"}
