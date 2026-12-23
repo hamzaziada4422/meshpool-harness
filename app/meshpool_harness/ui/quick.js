@@ -127,6 +127,35 @@ if (!QUICK) {
 
 /* ================================== the small window ================================== */
 function quickStart() {
+  /* The page can load again while something unsent is in it: another language, Reload. The chat, the words and what is
+     attached come back. sessionStorage mp_quick_at is the open chat ("" for none); the files are in the shelf. */
+  const at = sessionStorage.getItem("mp_quick_at"), fresh = sessionStorage.getItem("mp_draft_new") || "";
+  let back = false, kept = Promise.resolve(true), had = false;
+  const keepAt = () => { if (back) sessionStorage.setItem("mp_quick_at", S.cur?.id || ""); };
+  const keepFiles = () => {
+    const files = S.attachments.map(({url, ...a}) => a); if (!back || (!files.length && !had)) return;
+    had = !!files.length; kept = quickShelf("readwrite", s => had ? s.put(files, "kept") : s.delete("kept")).then(() => true, () => !files.length);
+  };
+  window.quickBack = async () => {                       // app.js calls it once at start
+    const inp = $("#input"), typed = inp.value !== fresh ? inp.value : "";       // typed while the page was starting
+    if (at !== null) {
+      let text = fresh;
+      if (at) {
+        if (typed) sessionStorage.setItem("mp_draft_new", fresh);
+        text = sessionStorage.getItem("mp_draft_" + at) || "";
+        if (S.threads.some(t => t.id === at) || S.threadsMore) openThread(at);       // else deleted meanwhile: its words go into a new chat
+      }
+      if (typed) { text = [text, typed].filter(Boolean).join("\n"); S.sendEarly = false; }      // older words came back with them: the person looks before it goes
+      if (inp.value !== text) { inp.value = text; inp.dispatchEvent(new Event("input")); }
+    }
+    let files = []; try { files = await quickShelf("readwrite", s => at === null ? s.delete("kept") : s.get("kept")) || []; } catch (e) { /* no shelf */ }      // a new window starts clean
+    back = had = true; keepAt();
+    if (files.length) S.attachments = [...files, ...S.attachments];
+    renderAttach();
+  };
+  let holds = 0;                                         // something is on its way: a message, a file being read
+  const hold = fn => async function () { holds++; try { return await fn.apply(this, arguments); } finally { holds--; } };
+
   const main = $("#main"), bar = document.createElement("header"); bar.id = "qbar";
   bar.innerHTML = `<button class="pill" id="qNew">${ICON.plus}<span>${T("quick.new")}</span></button><span class="sp"></span>
     <button class="btn" id="qOpen" hidden>${T("quick.open")}</button><button class="iconbtn" id="qClose" aria-label="${T("quick.close")}" data-tip="${T("quick.close")}" data-kbd="Esc" data-tip-pos="below">${ICON.x}</button>`;
@@ -189,10 +218,11 @@ function quickStart() {
     finally { taking = false; $("#input").focus({preventScroll: true}); }
   }
   window.cbar010bind = () => { was.bind?.(); $("#qPic").onclick = () => take("picture"); $("#qSel").onclick = () => take("selection"); };
-  const send = sendNow; sendNow = function () { say(""); return send.apply(this, arguments); };      // the sentence has been read: the answer needs the room
-  renderBar = function () { was.render.apply(this, arguments); $("#qOpen").hidden = !S.cur; $("#stopBtn")?.removeAttribute("data-kbd"); };
+  addAttachments = hold(addAttachments);
+  const send = hold(sendNow); sendNow = function () { say(""); return send.apply(this, arguments); };      // the sentence has been read: the answer needs the room
+  renderBar = function () { was.render.apply(this, arguments); $("#qOpen").hidden = !S.cur; $("#stopBtn")?.removeAttribute("data-kbd"); keepAt(); };
   renderAttach = function () {
-    was.attach.apply(this, arguments);
+    was.attach.apply(this, arguments); keepFiles();
     const chips = $$("#attachRow .att-chip");
     S.attachments.forEach((a, i) => {
       if (a.quote) { const s = $("span", chips[i]); s.textContent = clip(a.text.trim(), 160); s.dir = "auto"; }
@@ -225,8 +255,14 @@ function quickStart() {
     if (!ready && S.settings?.ready) { say(""); await loadModels(); }
     renderBar();
   });
+  // The words are drawn with the page, so another language loads it again: when nothing is under way in it, and later than
+  // the change itself only while nobody is at this window. What cannot be put by (no shelf) is not given up for it.
+  let lang = false;
+  const free = () => lang && !holds && !taking && !moving && !cfg().busy && !cfg().starting && !$(".scrim");
+  const follow = async () => { if (free() && await kept && free()) location.reload(); };
+  setInterval(() => { if (!quickHere()) follow(); }, 2000);
   addEventListener("storage", e => {
-    if (e.key === "mp_ui_lang" && e.newValue && JSON.parse(e.newValue) !== MP_LANG && !cfg().busy) location.reload();
+    if (e.key === "mp_ui_lang") { lang = !!e.newValue && JSON.parse(e.newValue) !== MP_LANG; follow(); }
     else if (/^mp_(theme|font|rfont|size|contrast|motion|density)$/.test(e.key || "")) applyAppearance();
   });
   renderBar(); renderHero();

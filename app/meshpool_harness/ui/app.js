@@ -5134,6 +5134,7 @@ async function restartApp(bootBefore) {
   if (!here) newThread();
   if (early && !here) { S.attachments = early; renderAttach(); }
   const kept = langKept() || (early ? {chat: ""} : null);        // the language was changed: back to the chat, or the new chat, that was open
+  if (QUICK) booting = quickBack();
   if (!S.settings.ready) showOnboarding();
   else {
     S.modelsP = loadModels().then(renderBar);
@@ -5144,7 +5145,8 @@ async function restartApp(bootBefore) {
     // the sidebar says another one waits (shell.js waitRow).
     const waiting = S.threads.find(t => t.state === "waiting" && !t.archived);
     const at = store("last_chat"), last = S.threads.some(t => t.id === at && !t.archived) ? at : "";
-    if (here || QUICK) booting = null;
+    if (QUICK) { /* its own chat, above */ }
+    else if (here) booting = null;
     else if (kept) booting = kept.pj ? openProject(kept.pj) : kept.chat ? openThread(kept.chat) : null;
     else if (waiting && !(reloaded && last)) booting = openThread(waiting.id);
     else if (last) booting = openThread(last);
