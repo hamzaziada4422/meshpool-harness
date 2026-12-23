@@ -196,6 +196,11 @@ def _read_rows(part, periods, spans, s, i):
     return rows
 
 
+def _loose(lang) -> float:
+    """How much wider words may set than they measure: the Arabic face on the page is wider than the one measured."""
+    return 1.09 if lang == "ar" else 1.03
+
+
 def _short_dates(a, b) -> str:
     """The two dates of a bar in few words: the year is in the heads of the periods."""
     a, b = (re.sub(r"[\s,]+(?:19|20)\d\d$", "", clean(v)) for v in (a, b))
@@ -258,7 +263,7 @@ def p_gantt(ctx, sl, n, part, box, look, i, s, card):
     if today is None and part.get("today") not in (None, ""):
         P._note(s, f"today ({part['today']}) is not marked: it is not inside the periods of the plan")
     key = clean(part.get("highlight_label")) if any(r["hl"] for r in rows) and part.get("highlight_label") else ""
-    wide = w >= WIDE
+    wide, loose = w >= WIDE, _loose(lang)
     grouped, owned = any(r["group"] for r in rows), any(r["owner"] for r in rows)
     foot = 0.3 if today is not None or key else 0.0
 
@@ -285,7 +290,7 @@ def p_gantt(ctx, sl, n, part, box, look, i, s, card):
     cap = (0.27 if grouped or owned else 0.33) * w if wide else 0.35 * w
     sz = size0
     while True:
-        nat = max([R._need_w(r["label"], sz, r["hl"]) * 1.03 + indent for r in rows]
+        nat = max([R._need_w(r["label"], sz, r["hl"]) * loose + indent for r in rows]
                   + [R._need_w(r["group"], sz, True) for r in rows if r["group"] and not wide] + [0.8]) + 0.26
         if nat <= cap or sz <= 12 or sz <= 14 and rough >= 2 * R._pitch(sz) / 72 + 0.1:   # a long name takes two lines
             break                                                                          # before it goes under 12 pt
@@ -293,11 +298,11 @@ def p_gantt(ctx, sl, n, part, box, look, i, s, card):
     lw = min(cap, nat)
     gw = ow = 0.0
     if wide and grouped:
-        word = max(R._need_w(v, sz, True) for r in rows for v in r["group"].split() or [""])
-        gw = max(word + 0.24, min(0.15 * w, max(R._need_w(r["group"], sz, True) for r in rows) * 1.03 + 0.24))
+        word = max(R._need_w(v, sz, True) for r in rows for v in r["group"].split() or [""]) * (loose if lang == "ar" else 1.0)
+        gw = max(word + 0.24, min(0.15 * w, max(R._need_w(r["group"], sz, True) for r in rows) * loose + 0.24))
     if wide and owned:
-        word = max(R._need_w(v, sz) for r in rows for v in [*r["owner"].split(), OWNER[lang]])
-        ow = max(word + 0.2, min(0.14 * w, max(R._need_w(v, sz, v == OWNER[lang]) for r in rows for v in (r["owner"], OWNER[lang])) * 1.03 + 0.2))
+        word = max(R._need_w(v, sz) for r in rows for v in [*r["owner"].split(), OWNER[lang]]) * (loose if lang == "ar" else 1.0)
+        ow = max(word + 0.2, min(0.14 * w, max(R._need_w(v, sz, v == OWNER[lang]) for r in rows for v in (r["owner"], OWNER[lang])) * loose + 0.2))
     lx, ox = x + gw, x + gw + lw
     x0 = ox + ow
     pw = (x + w - x0) / NP
@@ -433,7 +438,7 @@ def _marks_of(ctx, sl, n, s, i, r, bar, top, pitch, bh, dd, msz, at, x0, right, 
     xs = [min(max(at(v), x0 + dd / 2), right - dd / 2) for v, _ in r["ms"]]
     th = R._pitch(msz) / 72 + 0.06
     taken = []
-    loose = 1.09 if lang_of(*(v for _, v in r["ms"])) == "ar" else 1.03      # the Arabic face sets wider than it measures
+    loose = _loose(lang_of(*(v for _, v in r["ms"])))
 
     def two(text):
         """The words of a milestone on two lines of about the same length, and how wide they are."""

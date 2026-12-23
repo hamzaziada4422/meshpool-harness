@@ -414,3 +414,17 @@ def test_a_milestone_on_the_highlighted_bar_has_a_colour_of_its_own(tmp_path):
     bar = max(_named(sl, "^ov_GBar"), key=lambda sh: sh.top)
     mark = _named(sl, "^ov_GMilestone")[0]
     assert mark.fill.fore_color.theme_color != bar.fill.fore_color.theme_color
+
+
+def test_an_arabic_workstream_name_has_room_for_its_longest_word(tmp_path):
+    """The Arabic face sets wider than it measures: a name of one word broke in the middle of it."""
+    s = _gantt([f"الربع {k}" for k in (1, 2, 3, 4)], [
+        {"label": "اختيار المورد", "start": 0, "end": 0, "group": "الإعداد", "owner": "المشتريات"},
+        {"label": "التشغيل الكامل", "start": 3, "end": 3, "group": "التشغيل", "owner": "التقنية"}], title="ينتهي المشروع في الربع الرابع")
+    _, sl = _draw(tmp_path, s)
+    cells = _named(sl, "^ov_(GGroup|GOwner)")
+    assert len(cells) >= 4
+    for sh in cells:
+        f, r = sh.text_frame, sh.text_frame.paragraphs[0].runs[0]
+        room = (sh.width - f.margin_left - f.margin_right) / IN
+        assert max(R._need_w(v, r.font.size.pt, bool(r.font.bold)) for v in f.text.split()) * 1.06 <= room, f.text
