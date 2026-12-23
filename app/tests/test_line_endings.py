@@ -68,6 +68,9 @@ def test_a_letter_the_files_encoding_cannot_write_is_never_lost(tmp_path):
     ws = _ws(tmp_path, "b.txt", b"caf\xe9 x\n")
     ws.edit("b.txt", "café x", "café فاتورة")
     assert (tmp_path / "b.txt").read_text(encoding="utf-8") == "café فاتورة\n"
+    ws = _ws(tmp_path, "c.txt", b"caf\xe9 x\r\n")
+    ws.write_file("c.txt", "فاتورة\n", append=True)            # not two encodings in one file
+    assert (tmp_path / "c.txt").read_bytes().decode("utf-8") == "café x\r\nفاتورة\r\n"
 
 
 def test_write_file_keeps_existing_crlf_and_new_files_are_lf(tmp_path):
