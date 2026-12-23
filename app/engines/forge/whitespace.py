@@ -162,9 +162,12 @@ def _emu(v) -> float:
     return (v or 0) / 914400.0
 
 
+_GROUP = "{http://schemas.openxmlformats.org/presentationml/2006/main}grpSp"
+
+
 def _flatten(shapes):
     for sh in shapes:
-        if sh.shape_type == 6:                       # group
+        if sh._element.tag == _GROUP:                # not shape_type: it searches the shape's XML for a placeholder first
             yield from _flatten(sh.shapes)
         else:
             yield sh
@@ -293,19 +296,20 @@ def slide_items(slide, cfg: dict, slide_w: float = 13.333) -> dict:
         if getattr(sh, "has_table", False) and sh.has_table:
             out["tables"].append((sh, rect))
             continue
-        if sh.shape_type == 13:
+        typ = sh.shape_type
+        if typ == 13:
             out["pictures"].append((sh, rect))
             continue
-        if sh.shape_type == 9 or (h < 0.03 and w > 0.3) or (w < 0.03 and h > 0.3):      # a rule
+        if typ == 9 or (h < 0.03 and w > 0.3) or (w < 0.03 and h > 0.3):      # a rule
             continue
         has_text = bool(sh.has_text_frame and sh.text_frame.text.strip())
         prst = _prst(sh)
-        if sh.shape_type == 5 or (sh.name or "").startswith(("ov_Icon", "Icon")) or (w < 0.8 and h < 0.8 and not has_text):
+        if typ == 5 or (sh.name or "").startswith(("ov_Icon", "Icon")) or (w < 0.8 and h < 0.8 and not has_text):
             out["icons"].append((sh, rect))
             continue
         if any(k in prst for k in _FLOW) and (not has_text or (w < 2.5 and h < 1.2)):
             out["flow"].append((sh, rect))
-        framed = sh.shape_type == 1 and (_visible_fill(sh) or _visible_line(sh)) and w >= 1.0 and h >= 0.3 \
+        framed = typ == 1 and (_visible_fill(sh) or _visible_line(sh)) and w >= 1.0 and h >= 0.3 \
             and not (w * h > 0.7 * body[2] * body[3])
         if framed:
             out["containers"].append((sh, rect, has_text))

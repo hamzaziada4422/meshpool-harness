@@ -69,11 +69,11 @@ class _Item:
             self.b = self.y + min(self.h, ST._table_h(sh)) if ST._table_h(sh) else self.b
         elif getattr(sh, "has_chart", False) and sh.has_chart:
             self.kind = "chart"
-        elif self.w < 0.03 or self.h < 0.03 or sh.shape_type == 9:
+        elif self.w < 0.03 or self.h < 0.03 or (typ := sh.shape_type) == 9:
             self.kind = "line"
-        elif sh.shape_type in (6, 13, 5) or "Icon" in name or (self.w < 0.8 and self.h < 0.8 and not _has_text(sh)):
+        elif typ in (6, 13, 5) or "Icon" in name or (self.w < 0.8 and self.h < 0.8 and not _has_text(sh)):
             self.kind = "fix"
-        elif sh.shape_type == 1 and _round(sh):
+        elif typ == 1 and _round(sh):
             self.kind = "fix"
         elif ST._is_text(sh) and not _visible_fill(sh) and not _visible_line(sh):
             self.kind = "text"

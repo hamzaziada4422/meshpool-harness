@@ -144,8 +144,9 @@ def _indent(p) -> float:
     return (int(pr.get("marL") or 0) / 914400) if pr is not None else 0.0
 
 
-def blocks(slide):
-    """(shape, table cell or None, paragraphs as words with their indents, room in inches, is a title) of each text."""
+def blocks(slide, wanted=str.strip):
+    """(shape, table cell or None, paragraphs as words with their indents, room in inches, is a title) of each text that
+    `wanted` says yes to."""
     faces = _faces(slide)
     for sh in WS._flatten(slide.shapes):
         if _SKIP.match(sh.name or ""):
@@ -154,11 +155,11 @@ def blocks(slide):
             wide = [WS._emu(c.width) for c in sh.table.columns]
             for row in sh.table.rows:
                 for j, c in enumerate(row.cells):
-                    if not c.is_spanned and c.text_frame.text.strip():
+                    if not c.is_spanned and wanted(c.text_frame.text):
                         room = sum(wide[j:j + (c.span_width if c.is_merge_origin else 1)]) - WS._emu(c.margin_left) - WS._emu(c.margin_right)
                         yield sh, c, [(_words(p, faces, {}), _indent(p)) for p in c._tc.txBody.findall(qn("a:p"))], room, False
             continue
-        if not sh.has_text_frame or not sh.text_frame.text.strip() or sh.text_frame.word_wrap is False:
+        if not sh.has_text_frame or not wanted(sh.text_frame.text) or sh.text_frame.word_wrap is False:
             continue
         title = sh.is_placeholder and sh.placeholder_format.type in (1, 3)
         if sh.is_placeholder and not title:

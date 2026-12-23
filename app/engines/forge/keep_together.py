@@ -107,10 +107,10 @@ def _fits(sh, cell, paras: list, room: float, title: bool) -> bool:
 def settle(slide) -> int:
     """Hold together what a line of the slide may end inside. Returns the number of blocks changed."""
     from .common import ARABIC
-    k = 0
-    for sh, cell, paras, room, title in list(L.blocks(slide)):
+    k, faces = 0, L._faces(slide)
+    for sh, cell, paras, room, title in list(L.blocks(slide, UW.glued)):
         body = cell._tc.txBody if cell is not None else sh.text_frame._txBody
-        faces, base, changed = L._faces(slide), L._inherited(slide, sh) if title else {}, False
+        base, changed = L._inherited(slide, sh) if title else {}, False
         for j, p in enumerate(body.findall(qn("a:p"))):
             words, ind = paras[j]
             text, wide = _said(p), room - ind
