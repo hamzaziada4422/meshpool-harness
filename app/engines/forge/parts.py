@@ -863,13 +863,17 @@ def p_text(ctx, sl, n, part, box, look, i, s, card):
     bullets = [b if isinstance(b, dict) else {"text": str(b)} for b in part.get("bullets") or []]
     if part.get("_bands") and _bands(ctx, sl, n, part, bullets, box, i):
         return
+    if HS.consulting() and part.get("heading") and (part.get("_row") or part.get("_rows")) and len(bullets) == 2 and h >= 3.0:
+        rows = PB.rows_plan(part, w, h)                  # two points and their opening line down a tall column: three rows of
+        if rows:                                         # it, not two marks with a hole over and under them
+            return PB.draw_rows(ctx, sl, n, rows, box, i, middle=not part.get("_set"))
     if (card is None and not (part.get("_set") and HS.consulting()) and R.POINTS["on"] and not part.get("text") and 2 <= len(bullets) <= 4 and h >= 2.4
             and not any(int(b.get("level", 0) or 0) for b in bullets)):
         lead = _txt(part.get("lead") or part.get("title") or "")   # a tall column of points: designed points (icon
         pts = [{"text": lead, "bullets": [dict(b, text=_txt(b)) for b in bullets], "prov": part.get("prov")}]
         if R.draw_points(ctx, s, sl, n, x, y, w, h, pts,                        # cards), not a bullet list
                          card=TC.BACKGROUND_1 if part.get("_layout") == "stack" else TC.BACKGROUND_2,
-                         layout=part.get("_layout") or "auto"):
+                         layout=part.get("_layout") or "auto", level=HS.consulting() and bool(part.get("heading"))):
             return
     if HS.consulting():
         across = PB.across_plan(part, w, h)
@@ -877,7 +881,7 @@ def p_text(ctx, sl, n, part, box, look, i, s, card):
             return PB.draw_across(ctx, sl, n, across, box, i)
         rows = PB.rows_plan(part, w, h) if part.get("_row") or part.get("_rows") else None
         if rows:                                         # few words beside a taller panel: rows the height of the column
-            return PB.draw_rows(ctx, sl, n, rows, box, i)
+            return PB.draw_rows(ctx, sl, n, rows, box, i, middle=not part.get("_set"))
     room = max(0, MAX_BUMP.get(R.DENSITY["mode"], 3) - int(part.get("_bump") or 0))   # never past the mode's limit
     bl = _fit_trim(R._grow(bl, w, h, min(room, 6 if R.DENSITY["mode"] == "present" else 2)), w, h, s,
                    f"the text of part {i}", ctx, n)     # presenting: short text steps well up the scale

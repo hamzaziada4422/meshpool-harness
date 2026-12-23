@@ -5611,12 +5611,13 @@ def a_exhibit_argument(ctx, s, sl, n):
         cy = BODY_B - foot - ch
     if not ok:
         ctx.miss(n, "the argument column", max(5, int(sum(len(b["text"].split()) for b in blocks) * 0.15)))
+    dark = bool(cb) and sowhat_dark(ctx)               # asked once a page: the deck alternates by counting
     if not (POINTS["on"] and fits_points and
-            draw_points(ctx, s, sl, n, rx, pt_y, rw, cy - 0.15 - (pt_y), s.get("blocks"))):
+            draw_points(ctx, s, sl, n, rx, pt_y, rw, cy - 0.15 - (pt_y), s.get("blocks"), level=PT.HS.consulting() and bool(tr))):
         _shape_text(panel, blocks, ctx, n, (rx, pt_y, rw, space - 0.13))   # the argument lives in the panel
     elif cb:                                           # the so-what starts under the last point and ends with the
         low = max((sh.top + sh.height) / 914400 for sh in sl.shapes if (sh.name or "").startswith(("ov_PointCard", "PointRule")))
-        up = max(0.0, cy - low - (0.4 if sowhat_dark(ctx) else 0.58))      # chart: points that end early left an inch between
+        up = max(0.0, cy - low - (0.4 if dark else 0.38))      # chart: points that end early left an inch between
         cy, ch = cy - min(up, ch), ch + min(up, ch)
     if cb:
         for z_ in (16, 14):                            # the so-what in the largest type its box takes: two small lines stood
@@ -5625,7 +5626,7 @@ def a_exhibit_argument(ctx, s, sl, n):
                 cb = big_
                 break
         aw_ = max(0.35, rx - split + 0.03)               # the arrow lives in the gutter: never over the chart's labels
-        if sowhat_dark(ctx):
+        if dark:
             arr = _fill(sl, rx - aw_ + 0.03, cy + ch / 2 - 0.3, aw_, 0.6, TC.TEXT_2, "ov_SoWhatArrow",
                         MSO_SHAPE.PENTAGON)
             arr.rotation = 180
@@ -5722,7 +5723,7 @@ def _point_marker(ctx, sl, n, j, icon, x, y, d, meaning):
 
 
 def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=False, fill=True,
-                layout="auto") -> float:
+                layout="auto", level=False) -> float:
     """An argument column drawn as designed points, not a bullet list: 2-4 cards, each with an icon chosen by its
     meaning (numbered badges when not every point has one), a bold lead and its detail. Four short points make a 2x2
     of boxes; otherwise the cards stack and share the height. A one-block column's text is the intro line above them.
@@ -5861,9 +5862,14 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
     # all: two short points beside a full-height chart left a 2.5in hole that P20 failed (the release self-check)
     # judged on the gap the column would have opened: three points that fill it start level with the chart
     lift = left_ / 2 if left_ - max(0.0, wide_ - gap_) * (len(items) - 1) > POINT_LIFT_MIN else 0.0
+    drop = 0.0
+    if level and kind == "stack" and left_ > 0.45:         # under a panel's heading the points start at its rule and stand as
+        open_, lift = True, 0.0                            # open rows down to the foot of the exhibit beside them: set in the
+        more = min(left_ / len(items), max(0.0, POINT_ROW_MAX - max(hs) - grow))       # middle, their opening line hung in the air
+        grow, drop = grow + more, min(0.2, left_ - more * len(items)) if ib else 0.0
     if ib:
         _write(_box(sl, x, y + lift, w, ih, "ov_PointIntro"), ib, ctx, n)
-    cy = y0 + lift
+    cy = y0 + lift + drop
     for j, (it, hh) in enumerate(zip(items, hs)):
         hh += grow
         box = _fill(sl, x, cy, w, hh, card, f"ov_PointCard{j + 1}")
@@ -5879,6 +5885,7 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
     return cy - gap_ - y                                  # the lift counts: anything under it starts below
 
 
+POINT_ROW_MAX = 1.25     # inches: the tallest open row of a point under a panel's heading
 POINT_LIFT_MIN = 1.2     # inches left under a point stack beyond which it is centred in its column
 
 

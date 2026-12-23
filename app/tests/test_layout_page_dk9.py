@@ -123,6 +123,12 @@ BUSES = dict(copy.deepcopy(GYM), title="Night buses carry shift workers, not par
              blocks=[{"text": "Most riders are going to or from work", "bullets": ["Hospitals alone are a quarter"]},
                      {"text": "The first hour is the busiest", "bullets": ["11 pm carries more than 1 am"]}],
              callout={"bullets": ["**Keep** the late service", "**Move** two buses to the depot route"]})
+VINEYARD = _grid("The vineyard should replant the lower slope", "main_side", "boxed",
+                 {"type": "harvey", "heading": "Slopes compared", "criteria": ["Sun", "Drainage", "Access", "Age"],
+                  "rows": [{"label": "Upper", "scores": [4, 4, 1, 3]}, {"label": "Middle", "scores": [3, 3, 3, 3]},
+                           {"label": "Lower", "scores": [2, 1, 4, 0]}]},
+                 _text("What to plant", "Late grapes suit the cooler ground", "Rows run east to west",
+                       "Drains go in before the vines"))
 PAGES = {k: v for k, v in list(globals().items()) if k.isupper() and isinstance(v, dict)}
 
 
@@ -392,3 +398,32 @@ def test_the_name_of_the_exhibit_is_said_once(deck):
     sl = deck("BUSES")
     named = [b.sh.text_frame.text for b in _named(sl, "role_subtitle") if "Boardings by hour" in b.sh.text_frame.text]
     assert len(named) == 1, named
+
+
+# ------------------------------------------------------------------ found while fixing the pages above
+
+def test_a_side_column_starts_under_its_heading_and_uses_its_height(deck):
+    """Two points beside a tall exhibit were centred in their column: the opening line hung an inch under its heading."""
+    sl = deck("VINEYARD")
+    head = next(h for h in _panel_heads(sl) if h.sh.text_frame.text == "What to plant")
+    words = [b for b in _body(sl) if b is not head and b.x >= head.x - 0.02 and b.sh.text_frame.text != "What to plant"]
+    first = min(_words_foot(b) - _words_h(b) for b in words)
+    assert first - head.foot <= 0.8, round(first - head.foot, 2)       # in the middle of the first of three rows
+    assert max(_words_foot(b) for b in words) - head.foot >= 0.7 * (R.BODY_Y + 5.0 - head.foot)
+    lines = sorted(b.y for b in _rules(sl) if b.x >= head.x - 0.02 and b.y > head.foot + 0.1)
+    assert all(b - a > 0.6 for a, b in zip(lines, lines[1:])), [round(y, 2) for y in lines]      # no line drawn twice
+
+
+def test_an_argument_starts_under_its_heading(deck):
+    sl = deck("BUSES")
+    rule = _named(sl, "ov_ArgumentRule")[0]
+    first = min(b.y for b in _named(sl, "ov_PointCard", "PointCard"))
+    assert first - rule.y <= 0.4, round(first - rule.y, 2)
+
+
+def test_every_other_conclusion_box_is_dark(tmp_path):
+    """The so-what boxes of a deck take turns: dark, open, dark. Asking twice on one page made every one of them open."""
+    out = tmp_path / "turns.pptx"
+    R.render([copy.deepcopy(GYM), copy.deepcopy(BUSES), dict(copy.deepcopy(GYM), title="The same holds in winter")],
+             str(out), carry=False, density="balanced")
+    assert [bool(_named(sl, "ov_SoWhatArrow")) for sl in Presentation(str(out)).slides] == [True, False, True]

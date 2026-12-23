@@ -207,7 +207,8 @@ def audit_slide(slide, archetype: str | None = None, cfg: dict | None = None) ->
                         "message": "side-by-side columns end "
                                    f"{(max(ends) - min(ends)):.2f}in apart"})
     out += _type_findings(items)
-    out += _top_findings([c[1] for c in items["containers"] if not _DATA.search(c[0].name or "") and not _NODE.match(c[0].name or "")])
+    out += _top_findings([c[1] for c in items["containers"] if not _DATA.search(c[0].name or "") and not _NODE.match(c[0].name or "")
+                          and not (c[0].name or "").startswith("ov_Hv")])      # a scoring grid is a table: its column heads stand over its cells
     out += _node_findings(items)
     out += _set_findings(slide, items) + _hollow_findings(items) + _icon_findings(items) + _table_findings(items)
     out += _small_findings(slide, items) + _ink_findings(slide) + _label_findings(slide)
