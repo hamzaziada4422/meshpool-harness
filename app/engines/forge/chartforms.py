@@ -90,6 +90,7 @@ LEG_CLEAR = 0.12           # a leg (and its head) ends this far above the label 
 LABEL_CLEAR = 0.10         # a pill or a label keeps this far from any value label (visual_check.BRACKET_CLEAR)
 LEVEL_PT = 0.5             # level lines (dashed)
 VALUE_PT = 0.75            # value line (long dash)
+DASH_KEY = 0.95            # inches a dashed line's sample takes in a legend, its gaps included
 STACK_GAP = 80             # gap width of stacked columns and bars (think-cell's most common setting)
 
 CLASSIC = [TC.TEXT_2, TC.ACCENT_1, TC.ACCENT_5, TC.ACCENT_4]
@@ -312,11 +313,11 @@ def _manual_layout(parent, x, y, w, h, inner=True):
     return lay
 
 
-def _legend_at(ch, x, y, w, h, size, names=None, frame_w=None):
+def _legend_at(ch, x, y, w, h, size, names=None, frame_w=None, key=0.5):
     """A native legend at a fixed place (fractions of the chart frame), so annotations know where it is; given the
-    entry names and the frame width, one centred row as wide as its entries (think-cell's bottom legend)."""
+    entry names and the frame width, one centred row as wide as its entries (think-cell's bottom legend). `key`: a sample and its gaps."""
     if names and frame_w:
-        need = sum(_txt_w(str(nm), size) + 0.5 for nm in names) + 0.2
+        need = sum(_txt_w(str(nm), size) + key for nm in names) + 0.2
         if need < frame_w:
             w = need / frame_w
             x = (1 - w) / 2
@@ -1506,7 +1507,8 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
         va.minimum_scale, va.maximum_scale = (mn if mn < 0 else 0), M
     if show_legend:
         _legend_at(ch, 0.0, (0.02 / h) if leg_top else 1 - 0.34 / h, 1.0, 0.3 / h, lsize,
-                   [look.name(i, se.get("name", "")) for i, se in enumerate(series)], w)
+                   [look.name(i, se.get("name", "")) for i, se in enumerate(series)], w,
+                   key=DASH_KEY if look.dash and kind == "line" else 0.5)
     else:
         ch.has_legend = False
     # series colours and labels
@@ -2100,7 +2102,7 @@ def combo(ctx, sl, n, c, x, y, w, h, name="Chart"):
     leg_h = 0.34
     _manual_layout(pa, 0.01, 0.03, 0.98, 1 - 0.03 - (leg_h + _lh(lsize) + 0.16) / h)
     _legend_at(ch, 0.0, 1 - leg_h / h, 1.0, (leg_h - 0.04) / h, lsize, [se.get("name", "") for se in bars + lines],
-               w)
+               w, key=DASH_KEY if any(MG.is_plan(se.get("name")) for se in lines) else 0.5)
     pal = palette(c)
     look = MG.read(dict(c, kind="column", series=bars), R.head_of(ctx, c), THEME.get())
     bar_cols = [look.fill.get(i) or look.positive or pal[(i + (0 if style_of(c) == "classic" else 1)) % len(pal)]

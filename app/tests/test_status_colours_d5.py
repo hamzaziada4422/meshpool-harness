@@ -391,16 +391,43 @@ def company(tmp_path_factory):
     masters = Path(__file__).resolve().parents[2] / "testkit" / "masters"
     out = tmp_path_factory.mktemp("company") / "d.pptx"
     slides = [_chart("stacked_column", REGIONS, RAG),
-              _table(["Stream", "Owner", "Status"], [["Finance", "A", "Green"], ["Legal", "B", "Amber"], ["Sites", "C", "Red"]])]
+              _table(["Stream", "Owner", "Status"], [["Finance", "A", "Green"], ["Legal", "B", "Amber"], ["Sites", "C", "Red"]]),
+              _chart("stacked_bar", REGIONS, [("Complete", N3[0]), ("In progress", N3[1]), ("Delayed", N3[2])], title="Three packages are late"),
+              _chart("column", REGIONS, [("Plan", [40, 44, 48, 52]), ("Actual", [42, 47, 45, 55])], title="Sales passed the plan")]
     render_strict(slides, str(out), str(masters / "hrc_master.pptx"), (masters / "HRC_rules.md").read_text(encoding="utf-8"),
                   date="4 December 2026")
-    return [sl for sl in Presentation(str(out)).slides if any(sh.has_chart or sh.has_table for sh in sl.shapes)]
+    return out, [sl for sl in Presentation(str(out)).slides if any(sh.has_chart or sh.has_table for sh in sl.shapes)]
 
 
 def test_a_company_master_shows_the_status_in_charts_and_tables(company):
+    company = company[1]
     chart = next(sl for sl in company if any(sh.has_chart for sh in sl.shapes))
     table = next(sl for sl in company if any(sh.has_table for sh in sl.shapes))
     th = target_theme(chart)
     assert [_hue(_paint(_by_name(chart, w), th)) for w in ("Green", "Amber", "Red")] == ["green", "amber", "red"]
     assert [_cell_hue(table, th, r, 2) for r in range(1, 4)] == ["green", "amber", "red"]
     assert [row[2] for row in _body(table)[1:]] == ["● Green", "▲ Amber", "■ Red"]
+
+
+def test_a_company_master_keeps_its_loss_colour_for_losses_and_its_checker_accepts_the_status(company):
+    """The master's rules keep accent 5 (brick) for negative numbers: work in progress is drawn in its grey."""
+    from engines.forge import master_check as MK
+    out, slides = company
+    late = next(sl for sl in slides if any(sh.has_chart and "In progress" in str(_series(sl)) for sh in sl.shapes))
+    ser, th = _by_name(late, "In progress"), target_theme(late)
+    assert _hue(_paint(ser, th)) == "other"
+    assert _ratio(_first(ser.find(qn("c:dLbls")).find(qn("c:txPr")), th), _paint(ser, th)) >= 4.5      # its figures read on the grey
+    masters = Path(__file__).resolve().parents[2] / "testkit" / "masters"
+    said = MK.plain(MK.check(str(out), str(masters / "hrc_master.pptx"), (masters / "HRC_rules.md").read_text(encoding="utf-8")), 40)
+    assert not re.search(r"fixed colour|reserved colour|template's order", said), said
+
+
+def test_the_legend_has_room_for_a_dashed_key(tmp_path):
+    """The second name fell out of a legend sized for short keys."""
+    wide = []
+    for names in (("Actual", "Budget"), ("Europe", "Gulf")):
+        s = _chart("line", ["Q1", "Q2", "Q3", "Q4"], list(zip(names, ([42, 47, 45, 55], [40, 44, 48, 52]))), title="Sales grew all year")
+        _, sl, _ = _draw([s], tmp_path)
+        cs = next(sh for sh in sl.shapes if sh.has_chart).chart._chartSpace
+        wide.append(float(cs.find(".//" + qn("c:legend")).find(".//" + qn("c:w")).get("val")))
+    assert wide[0] > wide[1] * 1.2

@@ -438,6 +438,8 @@ class Deck:
         if rtl and not info.rtl:
             self.remarks.append(f"slide {n}: Arabic text, but the template has no right-to-left {role} layout")
         sl = self.prs.slides.add_slide(info.layout)
+        from . import chartforms as CF, component as CO
+        CF.THEME.set(CO.target_theme(sl))                 # chart labels read on the company's own colours
         arch = s.get("archetype") or role
         sl._element.find(qn("p:cSld")).set("name", f"arch:{arch} node:{s.get('node', '')} density:balanced strict:{role}")
         bypos = {}

@@ -160,13 +160,13 @@ def statuses(names: list, context: str = ""):
     return got if all(got) and _is_status(got, keep) else None
 
 
-def _shades(levels: list) -> list:
+def _shades(levels: list, quiet=QUIET) -> list:
     """The colour of each level: the strong shade first, a lighter one for the second word of the same kind."""
     out: list = [None] * len(levels)
     for k in {k for k, _ in levels}:
         at = sorted((i for i, lv in enumerate(levels) if lv[0] == k), key=lambda i: not levels[i][1])
         for q, i in enumerate(at):
-            out[i] = (COLOURS.get(k) or QUIET)[min(q, 1)]
+            out[i] = (COLOURS.get(k) or quiet)[min(q, 1)]
     return out
 
 
@@ -272,10 +272,12 @@ def read(c: dict, head: str = "", theme: dict | None = None) -> Look:
     names = [str(se.get("name") or "") for se in series]
     own = c.get("_palette")                                # a company template's accents, in its order
     strong = list(own) if own else [TC.TEXT_2, TC.ACCENT_1, TC.ACCENT_4]
+    grey = c.get("_context_color")                         # its own grey: accent 5 can be the colour it keeps for losses
+    quiet = QUIET if grey is None else (grey, calm([s for s in reversed(strong) if s != grey], theme))
     if len(series) > 1:
         got = statuses(names, head)
         if got:
-            look.fill = dict(enumerate(_shades(got)))
+            look.fill = dict(enumerate(_shades(got, quiet)))
             look.mark = {i: MARK[k] for i, (k, _) in enumerate(got)}
             return look
         loss = [i for i, nm in enumerate(names) if _LOSS.match(bare(nm))]
@@ -288,7 +290,7 @@ def read(c: dict, head: str = "", theme: dict | None = None) -> Look:
         return look
     got = statuses(cats, f"{names[0]} {head}")
     if got and c.get("kind") not in ("line", "area"):
-        look.point = {(0, j): col for j, col in enumerate(_shades(got))}
+        look.point = {(0, j): col for j, col in enumerate(_shades(got, quiet))}
         look.cat_mark = {j: MARK[k] for j, (k, _) in enumerate(got)}
         return look
     vals = [_num(v) for v in series[0].get("values") or []]
