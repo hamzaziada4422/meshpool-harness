@@ -119,6 +119,57 @@ def test_a_venn_of_three_sets_is_offered_library_layouts(offered):
     assert offered(s), LP.LAST
 
 
+@pytest.mark.parametrize("n", range(3, 7))
+def test_a_timeline_of_3_to_6_dates_is_offered_library_layouts(offered, n):
+    s = _grid("The night move starts in spring", {"type": "timeline", "milestones": [
+        {"date": f"Q{i % 4 + 1} {2026 + i // 4}", "label": WORDS[i]} for i in range(n)]})
+    assert offered(s), LP.LAST
+
+
+# ---------------------------------------------------------------- words the picker itself leaves behind
+def test_a_heading_over_a_part_does_not_rule_every_layout_out(offered):
+    """units_of() reads a part's steps and not its heading, then drops() refuses the layout for the missing heading."""
+    bare = _process(5)
+    headed = _process(5)
+    headed["parts"][0]["heading"] = "Moving night"
+    assert offered(bare) and offered(headed), LP.LAST
+
+
+def test_a_numbered_agenda_is_offered_library_layouts(offered):
+    """The section numbers the engine writes ("n": 2) are not words a layout has to hold: it numbers its own rows."""
+    s = {"archetype": "agenda", "title": "What we cover", "source": SRC,
+         "sections": [{"n": i + 1, "title": NAMES[i], "detail": WORDS[i]} for i in range(5)]}
+    bare = {**s, "sections": [{k: v for k, v in x.items() if k != "n"} for x in s["sections"]]}
+    assert offered(bare) and offered(s), LP.LAST
+
+
+def test_a_layout_with_no_room_for_the_words_is_followed_by_the_next(monkeypatch, offered):
+    """The first layout that leaves words out ended the search; the next ones may hold them."""
+    real, first = LP.drops, []
+
+    def drops(whole, drawn):
+        if isinstance(drawn, dict) and drawn.get("item"):
+            first.append(drawn["item"])
+            if drawn["item"] == first[0]:
+                return ["words"]
+        return real(whole, drawn)
+    monkeypatch.setattr(LP, "drops", drops)
+    seen = offered(_process(5))
+    assert first and seen and first[0] not in seen, first
+
+
+def test_the_sketch_only_finds_layouts_the_picker_takes():
+    """Five of five layouts found for a four-date timeline were ones the picker refuses (marked unusable in the
+    library, usable in the labels), so the search stopped with nothing."""
+    from engines.forge import kb
+    from engines.forge import sketch as SK
+    s = _grid("The night move starts in spring", {"type": "timeline", "milestones": [
+        {"date": f"Q{i + 1} 2026", "label": WORDS[i]} for i in range(4)]})
+    fits = [kb.item(c["item"]) for c in SK.plan(s)["found"] if c["fits"]]
+    refused = [it["id"] for it in fits if it.get("usable") == 0 or (it.get("quality") or 9) <= 2]
+    assert fits and not refused, refused
+
+
 # ---------------------------------------------------------------- one layout, content that grows or shrinks
 def _cards(n, height):
     """n cards in a row over the page's width, `height` inches tall."""
