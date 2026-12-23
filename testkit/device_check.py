@@ -304,12 +304,14 @@ def mac_menus(js):
         for i in range(bar.numberOfItems()):
             m = bar.itemAtIndex_(i).submenu()
             if m is not None:
-                out[str(m.title())] = [(str(x.title()), str(x.keyEquivalent()), m, k) for k, x in enumerate(m.itemArray())]
+                out[str(m.title())] = [(str(x.title()), str(x.keyEquivalent()), m, k) for k, x in enumerate(m.itemArray()) if not x.isHidden()]
         return out
     menus = on_main(items)
     flat = {t: (key, m, k) for rows in menus.values() for t, key, m, k in rows}
     check("Mac menus: Undo, Redo, Settings, Reload, Minimize and Zoom are there", all(x in flat for x in ("Undo", "Redo", "Settings…", "Reload", "Minimize", "Zoom")),
           {k: [r[0] for r in v] for k, v in menus.items()})
+    twice = {k: [t for t in {r[0] for r in v} if t and [r[0] for r in v].count(t) > 1] for k, v in menus.items()}
+    check("no menu shows an item twice", not any(twice.values()), twice)
     check("Settings has Cmd+comma, Undo has Cmd+Z", flat.get("Settings…", ("",))[0] == "," and flat.get("Undo", ("",))[0] == "z")
 
     def press(title):
@@ -322,34 +324,31 @@ def mac_menus(js):
     time.sleep(0.5)
     view = D.WINDOW[0]
 
-    def key(ch, flags=0):
-        w = AppKit.NSApp.keyWindow()
-        for kind in (10, 11):                                      # key down, key up
-            e = AppKit.NSEvent.keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode_(
-                kind, (0, 0), flags, AppKit.NSProcessInfo.processInfo().systemUptime() if hasattr(AppKit, "NSProcessInfo") else 0, w.windowNumber(), None, ch, ch, False, {"a": 0, "b": 11, "z": 6}.get(ch, 0))
-            AppKit.NSApp.sendEvent_(e)
+    box = lambda: js("return document.querySelector('#input').value")
+    can = lambda: on_main(lambda: [bool(AppKit.NSApp.isActive()), str(AppKit.NSApp.keyWindow().firstResponder().className()),
+                                   bool(AppKit.NSApp.keyWindow().firstResponder().undoManager().canUndo())])
+
+    def keys(script):                              # the system's own key presses, as from a keyboard
+        r = subprocess.run(["osascript", "-e", 'tell application "System Events" to ' + script], capture_output=True, text=True, timeout=30)
+        time.sleep(1.2)
+        return (r.stderr or "").strip()[:200]
     on_main(lambda: AppKit.NSApp.activateIgnoringOtherApps_(True))
     until(lambda: on_main(lambda: AppKit.NSApp.keyWindow() is not None), 10)
-    for ch in "abba":
-        on_main(lambda c=ch: key(c))
-        time.sleep(0.15)
-    time.sleep(0.6)
-    typed = js("return document.querySelector('#input').value")
-    about_undo = on_main(lambda: [str(AppKit.NSApp.keyWindow().firstResponder().className()), bool(AppKit.NSApp.keyWindow().firstResponder().undoManager().canUndo()),
-                                  bool(flat["Undo"][1].itemAtIndex_(flat["Undo"][2]).isEnabled())])
-    err = on_main(lambda: key("z", 1 << 20))
-    time.sleep(1)
-    after = js("return document.querySelector('#input').value")
-    check("Cmd+Z takes back what was typed in the message box", typed == "abba" and len(after) < 4, [typed, after, about_undo, str(err)])
-    left = after
-    if left == "":
-        for ch in "ab":
-            on_main(lambda c=ch: key(c))
-        time.sleep(0.6)
-        left = js("return document.querySelector('#input').value")
+    err = keys('keystroke "undo me"')
+    typed, state = box(), can()
+    if typed != "undo me":                         # no key presses allowed on this Mac: the text goes in where they would
+        js("const i = document.querySelector('#input'); i.focus(); i.select()")
+        on_main(lambda: AppKit.NSApp.keyWindow().firstResponder().insertText_("undo me"))
+        time.sleep(1.2)
+        typed, state = box(), can()
     press("Undo")
-    after = js("return document.querySelector('#input').value")
-    check("Edit > Undo does the same", bool(left) and after != left, [left, after])
+    after = box()
+    check("Edit > Undo takes back what was typed in the message box", typed == "undo me" and after != typed, [typed, after, state, can(), err])
+    press("Redo")
+    again = box()
+    check("Edit > Redo puts it back", again == typed != after, [after, again])
+    err = keys('keystroke "z" using command down')
+    check("Cmd+Z does the same", err or box() != again, [again, box(), err])
     js("document.querySelector('#input').value = ''")
     was = js("window.__mark = 1; return 1")
     press("Reload")

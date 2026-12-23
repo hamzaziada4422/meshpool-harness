@@ -68,6 +68,21 @@ def test_the_loop_trims_only_after_growth_and_survives_an_error(monkeypatch):
     assert len(trims) == 3
 
 
+def test_what_one_check_of_a_deck_takes_is_given_back_soon(monkeypatch):
+    """10 MB more and 15 seconds are enough. At 16 MB and a minute the app sat 40 MB higher through an hour's work."""
+    sizes, trims, waits = iter([150, 145, 155]), [], []
+
+    class Stop:
+        def wait(self, s):
+            waits.append(s)
+            return len(waits) > 3
+
+    monkeypatch.setattr(MT, "_rss", lambda: next(sizes) * 2**20)
+    monkeypatch.setattr(MT, "trim", lambda: trims.append(1) or True)
+    MT._loop(Stop())                                       # 150: trim, 145 after; 155: trim, and the sizes run out
+    assert len(trims) == 2 and max(waits) <= 15
+
+
 def test_start_is_once(monkeypatch):
     monkeypatch.setattr(MT, "_STARTED", [])
     monkeypatch.setattr(MT, "tune", lambda: True)

@@ -441,7 +441,7 @@ function editHere(mine, ei, later) {
   const end = () => { box.remove(); mine.classList.remove("editing"); mine._endEdit = null; };
   mine._endEdit = end; mine.classList.add("editing"); mine.appendChild(box);
   ta.value = was.text; fit(); ta.focus({preventScroll: true}); ta.setSelectionRange(ta.value.length, ta.value.length);
-  box.scrollIntoView({block: "nearest"});
+  bringUp(box);
   const cancel = () => { end(); $('[data-ma="edit"]', mine)?.focus({preventScroll: true}); };
   const send = async () => {
     if (go.disabled || S.cur !== cur) return;
@@ -723,7 +723,7 @@ document.addEventListener("click", async e => {
   if (b.dataset.dr === "steps") {
     const on = b.getAttribute("aria-expanded") !== "true"; b.setAttribute("aria-expanded", String(on));
     b.textContent = on ? T('file.hide_the_steps_meshpool_took') : T('file.show_the_steps_meshpool_took');
-    (box._hid || []).forEach(x => x.classList.toggle("deckshow", on)); if (on) box._hid?.[0]?.scrollIntoView({block: "nearest"});
+    (box._hid || []).forEach(x => x.classList.toggle("deckshow", on)); if (on) bringUp(box._hid?.[0]);
     return;
   }
   await openPreview(root, rel, false, b.dataset.slide != null ? +b.dataset.slide : undefined);

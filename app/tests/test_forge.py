@@ -154,6 +154,17 @@ def decks(tmp_path_factory):
     return good, bad, side
 
 
+def test_a_title_that_just_fits_its_line_leaves_no_word_alone(tmp_path):
+    from pptx import Presentation
+    from engines.forge import visual_check as V
+    prs = Presentation()
+    for text, alone in (("Pricing can fund the growth plan", False), ("Pricing can fund all the growth plan", True)):
+        sl, out = prs.slides.add_slide(prs.slide_layouts[0]), []        # 44 pt Calibri: 8.06 in of the line's 8.3, then more
+        sl.shapes.title.text = text
+        V._p26(1, sl, out, "Calibri")
+        assert bool(out) == alone, (text, out)
+
+
 def test_good_deck_passes_content_rules(decks):
     good, _, (brief, prov, story) = decks
     r = VP.validate(str(good), brief=brief, provenance=prov, storyline=story, render=HAS_LO)

@@ -1382,7 +1382,7 @@ function keepPlace(cur) {
   const conv = $("#conv"), col = $("#col"); if (cur.stage || !conv || !col) return;      // still being drawn: the place it has stands
   const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
   // the scroll event comes a frame later: a move up just made counts, text that just grew under a reader at the end does not
-  if (gap < 8 || S.pinned && !(gap >= 80 && conv.scrollTop < S.convTop - 2 && convLen(conv) === S.convLen)) { PLACE.set(cur.id, null); return; }
+  if (gap < 8 || S.pinned && !(gap >= 80 && conv.scrollTop < S.convTop - 2 && !S.drew && convLen(conv) === S.convLen)) { PLACE.set(cur.id, null); return; }
   const box = conv.getBoundingClientRect(), top = box.top;
   // What is drawn at the top edge, asked first: after a long drag of the scroll bar WebKit's layout can be some screens
   // away from what it shows. The layout answers when nothing is drawn there yet, or a dialog covers the chat.
@@ -2093,9 +2093,11 @@ function waitNote(secs, stuck, again, text) {
   const rb = $("[data-retry]", n); if (rb) rb.hidden = !(stuck || again);
 }
 // ---- scrolling: follow the end while the reader is at the end; never pull them back once they scroll up
-// How far the chat can scroll. A move up that comes with another length is the page drawing again (shorter for a moment,
-// then taller), not somebody going up; with the same length it is a move.
+// How far the chat can scroll. A move up that comes with another length, or right after the column was changed
+// (S.drew), is the page drawing again: shorter for a moment, then taller, at times to the very same length. It is not
+// somebody going up. Code that brings an earlier line into view says so: S.pinned = false.
 const convLen = c => c.scrollHeight - c.clientHeight;
+function bringUp(el) { const c = $("#conv"), was = c?.scrollTop; el?.scrollIntoView({block: "nearest"}); if (c && c.scrollTop < was - 2) S.pinned = false; }
 function scrollConv(force) { const c = $("#conv"); if (!c) return; if (force) { S.pinned = true; S.userScrollAt = 0; } if (S.pinned) { c.scrollTop = c.scrollHeight; S.convTop = c.scrollTop; S.convLen = convLen(c); $(".jumpdown")?.setAttribute("hidden", ""); } }
 // A card that needs an answer (an approval, a question): brought into view only for a reader at the end. Someone who
 // scrolled up to read is not pulled down (owner, Dec 2026: "I need to be able to swipe away without it constantly
@@ -2124,15 +2126,21 @@ function setupScroll() {
   conv.addEventListener("touchstart", e => { mine(); touchY = e.touches[0]?.clientY ?? null; }, {passive: true});
   conv.addEventListener("touchmove", e => { mine(); const y = e.touches[0]?.clientY; if (touchY !== null && y > touchY + 2) away(); }, {passive: true});
   conv.addEventListener("keydown", e => { if (["PageUp", "ArrowUp", "Home", "PageDown", "ArrowDown", "End", " "].includes(e.key)) mine(); if (["PageUp", "ArrowUp", "Home"].includes(e.key) || (e.key === " " && e.shiftKey)) away(); });
-  conv.addEventListener("mousedown", e => { if (e.target === conv) mine(); });   // the scroll bar
+  let held = false;                                                              // the scroll bar, for as long as it is held
+  conv.addEventListener("mousedown", e => { if (e.target === conv) { mine(); held = true; } });
+  for (const t of ["mouseup", "mousemove"]) document.addEventListener(t, e => { if (held && !(e.buttons & 1)) { held = false; mine(); } }, {passive: true, capture: true});
+  if (window.MutationObserver) {
+    let n = 0;
+    new MutationObserver(() => { const k = ++n; S.drew = true; requestAnimationFrame(() => setTimeout(() => { if (k === n) S.drew = false; }, 100)); }).observe(col, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "style", "hidden", "open"]});
+  }
   conv.addEventListener("scroll", () => {
     const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
     if (S.settling && S.pinned) { if (gap > 1) conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; S.convLen = convLen(conv); return; }   // a chat being drawn, not the reader
-    const reader = Date.now() - (S.userScrollAt || 0) < 1000;
+    const reader = held || Date.now() - (S.userScrollAt || 0) < 1000;
     const up = S.convTop !== undefined && conv.scrollTop < S.convTop - 2;
     // moved up: by the reader, any amount lets go; by the page (find, a card brought into view, a resize keeping the
     // line being read), when that leaves it far from the end, as before
-    const drawn = S.view === "chat" && !!S.cur && convLen(conv) !== S.convLen;
+    const drawn = S.view === "chat" && !!S.cur && (S.drew || convLen(conv) !== S.convLen);
     if (up && gap > 2 && (reader || gap >= 80 && !drawn)) away();
     if (gap < 8) S.pinned = true;                       // at the very end: follow it
     else if (S.pinned && (!up || drawn)) conv.scrollTop = conv.scrollHeight;   // new text grew under a reader who follows the end

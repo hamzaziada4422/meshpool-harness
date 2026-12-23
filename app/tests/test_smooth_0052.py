@@ -182,9 +182,17 @@ def test_a_reply_drawn_again_does_not_let_go_of_the_end(page, app):  # noqa: F81
         const was = box(300); col.append(was); await z(300); out.following = gap();
         was.remove(); c.scrollTop; col.append(box(500)); await z(500);
         out.after = gap(); out.pinned = S.pinned; out.jump = !document.querySelector('.jumpdown').hidden;
+        // drawn again to the very same length (an Intel Mac): the lengths say nothing then
+        const same = col.lastElementChild, len = c.scrollHeight;
+        same.remove(); c.scrollTop; col.append(box(500)); out.same_len = c.scrollHeight === len; await z(500);
+        out.same = gap(); out.same_pinned = S.pinned;
+        // a card of the chat brought into view by a click on it stays in view
+        bringUp(col.querySelector('.msg-user')); await z(400); out.card = gap(); $('.jumpdown').click(); await z(400);
         // the page itself bringing an earlier line into view still lets go
         S.userScrollAt = 0; c.scrollTop -= 700; await z(400); out.moved = gap(); out.let_go = !S.pinned;
         return out; }""")
     assert got["before"] < 8 and got["following"] < 8, got
     assert got["after"] < 8 and got["pinned"] and not got["jump"], got
+    assert got["same_len"] and got["same"] < 8 and got["same_pinned"], got
+    assert got["card"] > 600, got
     assert got["moved"] > 600 and got["let_go"], got

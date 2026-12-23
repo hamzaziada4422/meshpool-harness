@@ -83,10 +83,27 @@ def _worktree_tree(workdir: str) -> str | None:
             os.remove(tmp)
 
 
+def _index_tree(workdir: str):
+    """`git write-tree` on a copy of the index. A newer git (2.53) writes the index again as it answers, with a new
+    timestamp, and then trusts every entry in it: a same-size edit stamped in the same second went unseen."""
+    real = _git(workdir, "rev-parse", "--git-path", "index").stdout.decode().strip()
+    real_p = Path(workdir, real) if real else None
+    if not (real_p and real_p.is_file()):
+        return _git(workdir, "write-tree")
+    fd, tmp = tempfile.mkstemp(prefix="mh-index-")
+    os.close(fd)
+    try:
+        shutil.copy2(real_p, tmp)
+        return _git(workdir, "write-tree", env=dict(os.environ, GIT_INDEX_FILE=tmp))
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
 def snapshot(workdir: str) -> tuple[str, str] | None:
     """(working-tree tree id, index tree id), or None when the state cannot be captured (e.g. a merge in progress)."""
-    idx = _git(workdir, "write-tree")
     tree = _worktree_tree(workdir)
+    idx = _index_tree(workdir)
     if idx.returncode or not tree:
         return None
     return tree, idx.stdout.decode().strip()

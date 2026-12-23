@@ -346,14 +346,14 @@ def _p25(n, sl, out):
                      measured=len(bad), fix_scope="renderer"))
 
 
-def _lines(text: str, width: float, size: float, path) -> list[str]:
+def _lines(text: str, width: float, size: float, path, spare: float = 0.97) -> list[str]:
     from .common import text_width_in
     out = []
     for para in re.split(r"[\n\v\x0b]", text):
         cur = ""
         for word in para.split():
             trial = f"{cur} {word}".strip()
-            if not cur or text_width_in(trial, size, path) <= width * 0.97:
+            if not cur or text_width_in(trial, size, path) <= width * spare:
                 cur = trial
             else:
                 out.append(cur)
@@ -388,7 +388,8 @@ def _p26(n, sl, out, face):
     width = t.width / EMU - ml - mr
     text = "\n".join(p.text for p in tf.paragraphs)
     lines = _lines(text, width, size, path)
-    if len(lines) >= 2 and len(lines[-1].split()) == 1 and len(text.split()) >= 4:
+    # a title that fills 97 to 100% of its line stands on one line: it was told its last word stands alone
+    if len(lines) >= 2 and len(lines[-1].split()) == 1 and len(text.split()) >= 4 and len(_lines(text, width, size, path, 1.0)) >= 2:
         out.append(F("P26", "orphan_word", f"Slide {n}: the title wraps and leaves '{lines[-1]}' alone on its last "
                      "line. Rebalance the lines or shorten the title.", slide=n, fix_scope="renderer"))
 

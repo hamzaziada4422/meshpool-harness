@@ -76,6 +76,21 @@ def test_snapshot_restore_round_trip(tmp_path, monkeypatch):
     _user_state_kept(d)
 
 
+def test_a_snapshot_does_not_write_the_projects_index(tmp_path):
+    """git 2.53 writes the index again when asked for its tree; the snapshot then missed an edit (see below)."""
+    import os
+    import subprocess
+    from engines.code.engine import snapshot
+    for a in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "base"]):
+        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *a], cwd=tmp_path, check=True, capture_output=True)
+        (tmp_path / "a.txt").write_text("one\n") if a[0] == "init" else None
+    ix = tmp_path / ".git" / "index"
+    os.utime(ix, (1_700_000_000, 1_700_000_000))
+    was = ix.read_bytes()
+    assert snapshot(str(tmp_path))
+    assert ix.stat().st_mtime == 1_700_000_000 and ix.read_bytes() == was
+
+
 def test_snapshot_sees_a_same_size_edit_made_in_the_same_second(tmp_path):
     """The snapshot copies git's index for its stat cache. A fresh timestamp on the copy made git trust every cached
     entry, so "a - b" changed to "a * b" with the same size and mtime looked unchanged (the CI flake behind

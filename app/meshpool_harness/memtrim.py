@@ -9,7 +9,9 @@ page pictures drawn in them leave each heap at its largest size. Nothing leaked,
             picture) mapped on their own, so freeing one returns it at once. Linux only.
   trim()    hand back what is free now: malloc_trim on Linux, malloc_zone_pressure_relief on macOS. Windows returns
             freed blocks itself.
-  start()   tune(), then trim() every minute in a daemon thread, only when the process has grown since the last one.
+  start()   tune(), then trim() in a daemon thread, only when the process has grown since the last one. Every 15 seconds:
+            checking a changed deck or workbook takes 20 to 40 MB for a moment, and once a minute left the app holding
+            them most of the time (185 to 205 MB in a soak, 140 to 165 now). A trim takes 2 to 10 ms.
 """
 from __future__ import annotations
 
@@ -20,8 +22,8 @@ import threading
 
 from meshpool_harness.core.swallowed import swallowed
 
-EVERY_S = 60.0
-GREW = 16 * 1024 * 1024           # a smaller change is not worth a walk over the heaps
+EVERY_S = 15.0
+GREW = 8 * 1024 * 1024            # a smaller change is not worth a walk over the heaps
 M_MMAP_THRESHOLD, M_ARENA_MAX = -3, -8          # malloc.h
 ARENAS, MAPPED = 4, 1024 * 1024
 _STARTED: list = []
