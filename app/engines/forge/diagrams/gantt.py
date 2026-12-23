@@ -202,14 +202,15 @@ def _short_dates(a, b) -> str:
     return f"{a} - {b}"
 
 
-def _elbow(sl, a, b, name):
+def _elbow(sl, a, b, name, turn=0.1, above=False):
     """A connector from bar a down (or up) to bar b, held by both: into the left end of b when that is clear of a's
-    middle, else into its nearest side."""
+    middle (and no name stands there: above), else into its nearest side. turn: how far under a the line goes across, so
+    that it never runs along the rule between two rows."""
     E = 914400
     ax, bl, bm = (a.left + a.width / 2) / E, b.left / E, (b.left + b.width / 2) / E
     down = b.top >= a.top
     y0 = (a.top + (a.height if down else 0)) / E
-    side = bl >= ax + 0.1
+    side = bl >= ax + 0.1 and not above
     x1, y1 = (bl, (b.top + b.height / 2) / E) if side else (bm, (b.top + (0 if down else b.height)) / E)
     c = sl.shapes.add_connector(MSO_CONNECTOR.ELBOW, 0, 0, 1, 1)
     c.name = name
@@ -219,8 +220,16 @@ def _elbow(sl, a, b, name):
     c.end_connect(b, 1 if side else 0 if down else 2)
     geom = c._element.find(".//" + qn("a:prstGeom"))
     geom.set("prst", "bentConnector2" if side else "bentConnector3")
-    w, h = abs(x1 - ax), abs(y1 - y0)                      # drawn on its side, then turned: it leaves the bar downwards
-    xf = c._element.find(".//" + qn("a:xfrm"))
+    w, h = abs(x1 - ax), abs(y1 - y0)
+    if not side and h > 0:
+        av = geom.find(qn("a:avLst"))
+        if av is None:
+            av = geom.makeelement(qn("a:avLst"), {})
+            geom.append(av)
+        for old in list(av):
+            av.remove(old)
+        av.append(av.makeelement(qn("a:gd"), {"name": "adj1", "fmla": f"val {int(100000 * min(0.5, turn / h))}"}))
+    xf = c._element.find(".//" + qn("a:xfrm"))             # drawn on its side, then turned: it leaves the bar downwards
     for k in ("flipH", "flipV", "rot"):
         xf.attrib.pop(k, None)
     xf.set("rot", "16200000" if x1 >= ax else "5400000")
@@ -360,29 +369,13 @@ def p_gantt(ctx, sl, n, part, box, look, i, s, card):
         cell = P._shape(sl, MSO_SHAPE.RECTANGLE, cx0, oy, wcell, hh, nm("Head"))
         bl = P._fit_trim(words(lb, hs, TC.TEXT_2, True, al), wcell - 0.06, hh - 0.06, s, f"period {lb!r} of part {i}", ctx, n)
         P._in_shape(cell, bl, ctx, n, (0.03, 0.03, 0.03, 0.03), MSO_ANCHOR.MIDDLE)
-    # bars, then the lines between them, then the names and milestones
+    # bars, then the names and milestones
     bars = {}
     for k, (kind, r) in enumerate(ls):
         if kind == "row" and r["bar"]:
             a, b = at(r["bar"][0]) + 0.02, at(r["bar"][1]) - 0.02
             bars[k] = P._shape(sl, MSO_SHAPE.RECTANGLE, a, ry(k) + (pitch - bh) / 2, max(0.05, b - a), bh, nm("Bar"),
                                fill=TC.ACCENT_1 if r["hl"] else TC.TEXT_2)
-    of = {}
-    for k, (kind, r) in enumerate(ls):
-        if kind == "row":
-            of.setdefault(r["label"].casefold(), k)
-    missing = []
-    for k, (kind, r) in enumerate(ls):
-        for dep in r["after"] if kind == "row" else ():
-            p_ = of.get(dep.casefold())
-            if p_ is None or p_ not in bars or k not in bars or p_ == k:
-                missing.append(f"{r['label']} waits for {dep}")
-                continue
-            _elbow(sl, bars[p_], bars[k], nm("After"))
-            if r["bar"][0] < ls[p_][1]["bar"][1] - 1e-6:   # both dates are the writer's: drawn as given, and said
-                P._note(s, f"check the dates: {r['label']} waits for {dep} but starts before it ends")
-    if missing:
-        P._note(s, "not drawn as a line on the plan: " + "; ".join(missing))
     if today is not None:
         P._vline(sl, at(today), gy0, base - gy0 + 0.05, TC.TEXT_1, 2.0, nm("Today"))
         need = R._need_w(TODAY[lang], 12, True) + 0.14
@@ -393,7 +386,7 @@ def p_gantt(ctx, sl, n, part, box, look, i, s, card):
         room = (at(today) - 0.4 if today is not None else x + w) - lx - 0.36
         R._write(R._box(sl, lx + 0.36, base + 0.06, max(0.8, room), 0.24, nm("KeyText"), MSO_ANCHOR.MIDDLE),
                  P._fit_trim(words(key, 12), max(0.8, room), 0.24, s, f"the key of part {i}", ctx, n))
-    msz = 12 if pitch < 0.5 else 14
+    msz, full = 12 if pitch < 0.5 else 14, set()
     for k, (kind, r) in enumerate(ls):
         if kind == "group":
             continue
@@ -409,17 +402,38 @@ def p_gantt(ctx, sl, n, part, box, look, i, s, card):
         if ow and r["owner"]:
             cell = R._box(sl, ox, ry(k), ow, pitch, nm("Owner"), MSO_ANCHOR.MIDDLE)
             R._write(cell, P._fit_trim(words(r["owner"], sz, TC.TEXT_2), ow - 0.08, pitch - 0.02, s, f"the owner of row {k + 1}", ctx, n), ctx, n)
-        _marks_of(ctx, sl, n, s, i, r, bars.get(k), ry(k), pitch, bh, dd, msz, at, x0, x + w, nm, words)
+        if _marks_of(ctx, sl, n, s, i, r, bars.get(k), ry(k), pitch, bh, dd, msz, at, x0, x + w, nm, words):
+            full.add(k)
+    # the lines between the bars, once it is known which bars have a name at their left end
+    last = list(bars.values())[-1]._element if bars else None
+    of = {}
+    for k, (kind, r) in enumerate(ls):
+        if kind == "row":
+            of.setdefault(r["label"].casefold(), k)
+    missing = []
+    for k, (kind, r) in enumerate(ls):
+        for dep in r["after"] if kind == "row" else ():
+            p_ = of.get(dep.casefold())
+            if p_ is None or p_ not in bars or k not in bars or p_ == k:
+                missing.append(f"{r['label']} waits for {dep}")
+                continue
+            c = _elbow(sl, bars[p_], bars[k], nm("After"), 0.3 * (pitch - bh), k in full)
+            last.addnext(c._element)                       # over the bars, under the names
+            if r["bar"][0] < ls[p_][1]["bar"][1] - 1e-6:   # both dates are the writer's: drawn as given, and said
+                P._note(s, f"check the dates: {r['label']} waits for {dep} but starts before it ends")
+    if missing:
+        P._note(s, "not drawn as a line on the plan: " + "; ".join(missing))
 
 
 def _marks_of(ctx, sl, n, s, i, r, bar, top, pitch, bh, dd, msz, at, x0, right, nm, words):
-    """A row's milestones, each with its name beside it, and a dated bar's dates: in the row's free space, else on the bar."""
+    """A row's milestones, each with its name beside it, and a dated bar's dates: in the row's free space, else on the bar.
+    True when a name stands at the bar's left end."""
     cy = top + pitch / 2
     bar_l, bar_r = (bar.left / 914400, (bar.left + bar.width) / 914400) if bar is not None else (None, None)
     xs = [min(max(at(v), x0 + dd / 2), right - dd / 2) for v, _ in r["ms"]]
     th = R._pitch(msz) / 72 + 0.06
     taken = []
-    loose = 1.15 if lang_of(*(v for _, v in r["ms"])) == "ar" else 1.03      # the Arabic face sets wider than it measures
+    loose = 1.09 if lang_of(*(v for _, v in r["ms"])) == "ar" else 1.03      # the Arabic face sets wider than it measures
 
     def two(text):
         """The words of a milestone on two lines of about the same length, and how wide they are."""
@@ -480,6 +494,7 @@ def _marks_of(ctx, sl, n, s, i, r, bar, top, pitch, bh, dd, msz, at, x0, right, 
             P._in_shape(bar, words(r["dates"], msz, TC.BACKGROUND_1), ctx, n, (0.1, 0.0, 0.05, 0.0), MSO_ANCHOR.MIDDLE)
         elif not xs and bar_r + 0.06 + need <= right:
             put(r["dates"], (bar_r + 0.06, right), "right")
+    return bar_l is not None and any(bar_l - 0.12 <= b <= bar_l + 0.01 for _, b in taken)
 
 
 def as_table(p) -> dict | None:

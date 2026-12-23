@@ -1683,8 +1683,8 @@ def _look(s: dict) -> str | None:
             and sh.get("y") is not None and 1.3 < sh["y"] < 6.9]
     if any(sh["kind"] == "graphicFrame" and sh.get("role") != "chart" and sh["w"] > 10 for sh in body):
         return "rows"
-    exhibit = any(sh.get("role") == "chart" or sh["name"].startswith(("ov_TimelineAxis", "ov_TL", "ov_Quad", "ov_M3"))
-                  for sh in body)                          # a chart, roadmap or matrix is not rows of text
+    exhibit = any(sh.get("role") == "chart" or sh["name"].startswith(("ov_RoadMark", "ov_GBar", "ov_Quad", "ov_M3"))
+                  for sh in body)                          # a chart, roadmap, plan or matrix is not rows of text
     bands = [sh for sh in body if sh["w"] > 10 and (sh.get("h") or 0) < 1.6
              and not sh["name"].startswith(("Tab", "Heading"))
              and (sh.get("filled") or sh.get("role") == "line" or sh["kind"] == "cxnSp")]

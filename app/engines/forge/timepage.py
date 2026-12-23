@@ -280,7 +280,7 @@ def _across(ctx, sl, n, t, hl, x, y, w, h, i, s):
     spare = max(0.0, room - stem * (2 if up else 1))
     thick = BAND + (min(0.15, spare / 4) if up and t.ticks else 0.0)      # a page of few words: a stronger band
     spare -= thick - BAND
-    yb = y + head + (up + stem if up else 0.0) + (max(0.45 * spare, spare - 0.08 * h) if up else 0.2 * spare)   # midway between the title rule and the foot rule
+    yb = y + head + (up + stem if up else 0.0) + (max(0.45 * spare, spare - 0.07 * h) if up else 0.2 * spare)   # midway between the title rule and the foot rule
     if t.phases:
         _phases_row(ctx, sl, n, s, t, x + MARK / 2, y, w - MARK, i)
     k = len(t.ms)
