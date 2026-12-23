@@ -1,5 +1,16 @@
 # Today's numbers, before anything changes
 
+**Who fixes the faults below** (agreed with the lead of the first swarm, 23 December, 21:53; this goes before what an item text says)
+
+- Faults 2 and 9 and contradiction 3: T2A of the first swarm, which removes `_office_read_steer`. Leave the refusal code in `agent/core.py` alone until it is merged.
+- Fault 1 (letters and CVs as documents), and the rules behind 3, 4, 5 and 6 (table order in `docstyle.py`, `doc_md.py`, the workbook check): the documents session (WORD, EXCEL). `office_intent.py` is theirs and B7's. Q2 may offer the document tool for a letter from its own module, without editing that file. Q3 changes who reviews and how often, not those rules.
+- Fault 7 (`agent_guards.py`, the key cut at 600 characters): Q2, that one place only, failing test first.
+- Fault 8 (`outname.py`): Q2, after reading `agent/mine.py` on `origin/swarm/EDITS`, which decides when a chat's own file is written again. No second rule.
+- Faults 10 and 11 (deck engine): the first swarm.
+- The other nine contradictions: Q1.
+- Q2, conditions: a weak model still finds a tool that is not listed (a scripted weak model, and `testkit/bad_models.py` on `origin/swarm/cloud-platform`); going back from many tools to few never breaks an edit that follows later in the chat; nothing changes in which steps ask the person; "draw me a fox" and "make the sky purple" with a picture attached, in English and Arabic, reach `make_image` at the first try. The code lives in its own module with a few lines in `core.py`.
+- Q1, Q2 and Q3 are handed over one by one.
+
 Measured on 23 December 2026 on `6b88f993` with `testkit/ask_budget.py`: the real app, a new chat for each ask, a model scripted on this computer. Every call is in `ask_budget.json`. File and line numbers are for this commit; paths start at `app/meshpool_harness/` unless they start with `engines/` or `defaults/` (both in `app/`).
 
 **552 MH_ settings** (`docs/dev/FLAGS.md`: 65 in Settings, 487 for developers).
