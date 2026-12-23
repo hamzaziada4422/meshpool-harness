@@ -178,7 +178,7 @@ def _streams(path, writer) -> list[list[_Stream]]:
 
 def _find(st: _Stream, find: str, case: bool = True) -> list[tuple[int, int]]:
     """(first glyph, end glyph) of every place that reads as `find`. A PDF often has no spaces, only gaps, so spaces
-    are left out on both sides."""
+    are left out on both sides. `case` False: other capitals too, where they cannot be another word."""
     hay, at = [], []
     for i, g in enumerate(st.glyphs):
         for c in TM.canon(g.ch)[0]:
@@ -186,13 +186,16 @@ def _find(st: _Stream, find: str, case: bool = True) -> list[tuple[int, int]]:
                 hay.append(c)
                 at.append(i)
     out = []
-    for needle in dict.fromkeys(re.sub(r"\s", "", TM.canon(x)[0]) for x in (find, TM.unmark(find))):
-        s = "".join(hay)
+    for given in dict.fromkeys(TM.canon(x)[0].strip() for x in (find, TM.unmark(find))):
+        needle, s = re.sub(r"\s", "", given), "".join(hay)
+        seen = s
         if not case and len(s.lower()) == len(s):
             s, needle = s.lower(), needle.lower()
         k = s.find(needle) if needle else -1
         while k >= 0:
-            out.append((at[k], at[k + len(needle) - 1] + 1))
+            letters = iter(seen[k:k + len(needle)])
+            if case or TM.reads_as(given, "".join(" " if c.isspace() else next(letters) for c in given), seen[max(0, k - 6):k]):
+                out.append((at[k], at[k + len(needle) - 1] + 1))
             k = s.find(needle, k + len(needle))
         if out:
             break

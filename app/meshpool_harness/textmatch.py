@@ -67,20 +67,23 @@ def unmark(text: str) -> str:
 def locate(text: str, find: str, wrap: bool = True, entities: bool = False, marks: bool = True,
            case: bool = True) -> tuple[list, bool]:
     """([(start, end) of every place in `text` that reads as `find`], whether the space around `find` was left out).
-    `case` False: capital and small letters read the same."""
+    `case` False: other capitals are taken too, where they cannot be another word (reads_as)."""
     if not find:
         return [], False
-    hay, starts, ends = canon(text, wrap, entities)
+    seen, starts, ends = canon(text, wrap, entities)
+    hay = seen
     if not case:
         if len(hay.lower()) != len(hay):                         # a letter that changes length would shift every place
             return [], False
-        hay, find = hay.lower(), find.lower()
+        hay = hay.lower()
 
-    def hunt(needle: str) -> list:
+    def hunt(given: str) -> list:
+        needle = given if case else given.lower()
         out, at = [], hay.find(needle) if needle else -1
         while at >= 0:
             end = at + len(needle)
-            if not (end < len(hay) and unicodedata.combining(hay[end])):      # "cafe" is not the start of "café"
+            if not (end < len(hay) and unicodedata.combining(hay[end])) and (      # "cafe" is not the start of "café"
+                    case or reads_as(given, seen[at:end], text[max(0, starts[at] - 6):starts[at]])):
                 a, b = starts[at], ends[end - 1]
                 if not out or a >= out[-1][1]:
                     out.append((a, b))
@@ -95,6 +98,24 @@ def locate(text: str, find: str, wrap: bool = True, entities: bool = False, mark
         if got:
             return got, trimmed
     return [], False
+
+
+_STARTS = re.compile(r"(?:^|[.!?\u061f\n>\u2022]|(?:^|\n)[-*#]+|(?:^|\n)\d+[.)])[\s\"'(\u201c\u2018]*$")
+
+
+def reads_as(find: str, there: str, before: str = "") -> bool:
+    """Whether `there`, which differs from `find` in its capitals only, is the text that was meant. "Mark" is not the
+    "mark" of "please mark the date": a single word is taken only when a small letter was given for the one a sentence
+    begins with. Of several words, the file may have more capitals than were typed, or a small letter where the phrase
+    began with a capital, as long as another word is the same letter for letter."""
+    ws = list(re.finditer(r"[^\W\d_]{2,}", find))
+    if len(find) != len(there) or find == there:
+        return find == there
+    up = [i for i, (a, b) in enumerate(zip(find, there)) if a != b and a != a.lower()]        # a capital given, a small letter there
+    if len(ws) < 2:
+        only = [i for i, (a, b) in enumerate(zip(find, there)) if a != b]
+        return not up and only == [ws[0].start() if ws else 0] and bool(_STARTS.search(before))
+    return not up or up == [ws[0].start()] and any(find[m.start():m.end()] == there[m.start():m.end()] for m in ws[1:])
 
 
 def recase(find: str, new: str, actual: str) -> str:
