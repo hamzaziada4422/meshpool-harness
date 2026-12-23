@@ -20,7 +20,7 @@ _SERIF = re.compile(r"(?i)georgia|times|garamond|cambria|serif|palatino|baskervi
 
 def base_text(text: str) -> str:
     """The text that decides the document's font: one arrow or tick must not change the font of every page."""
-    return re.sub("\\s+", " ", _SYMBOLS.sub(lambda m: m.group(0) if m.group(0) in "\u2013\u2014\u2018\u2019\u201c\u201d\u2026" else " ", text))
+    return re.sub("\\s+", " ", _SYMBOLS.sub(lambda m: m.group(0) if ord(m.group(0)) in (*range(0x2013, 0x2015), 0x2018, 0x2019, 0x201c, 0x201d, 0x2026) else " ", text))
 
 
 def _draws(font: str, ch: str) -> bool:

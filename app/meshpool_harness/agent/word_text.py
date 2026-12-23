@@ -7,7 +7,7 @@ import copy
 import re
 
 _SAME = {**dict.fromkeys("\u2018\u2019\u201a\u201b\u2032\u02bc\u00b4`", "'"), **dict.fromkeys("\u201c\u201d\u201e\u201f\u2033\u00ab\u00bb", '"'),
-         **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-"), "\u2026": "..."}
+         **dict.fromkeys(map(chr, (*range(0x2010, 0x2016), 0x2212)), "-"), "\u2026": "..."}
 _NOTHING = re.compile("[\u00ad\u200b-\u200f\u2060\ufeff\u202a-\u202e\u2066-\u2069\u0640\u064b-\u0652\u0670]")
 
 
