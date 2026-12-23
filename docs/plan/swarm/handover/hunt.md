@@ -36,3 +36,15 @@ Each finding was seen twice by its finder. "Checked" says what a second tester f
 |---|---|---|---|
 | F4-1 | In Ask, a page or document that tells the model to fetch an address can take a short secret out in that address without a question (under 200 characters of query, a limit chosen on purpose so that ordinary pages do not ask) | `agent/core.py` `_outside`, fetch_url | seen in the code by a second reader; fixing on P-flow by where the text came from, the limit stays |
 | F4-2 | Text from a page or document can be saved as a memory without a question and reaches every later chat | `harnesses/safe_tools.py`, `assistant.context_block` | same |
+| X1 | "Turn this CSV into Excel" destroys long account numbers, leading zeros and phone numbers, and puts files with `;` or tabs in one column; the reply says "Saved" | `office_mcp_server.py` convert_document | being checked |
+| X2 | A workbook with a wrong stored size is read as one row, without a word | `docread.py:716`, `720`, `ui/previews.py:403`, `417`, `418`: no `reset_dimensions()` | being checked |
+| X3 | Changing one cell replaces right results elsewhere with #NAME? (add-in and company functions LibreOffice does not know) | `xl_values.py:443`, `218` | being checked |
+| X4 | Comments on Excel cells are never read and never mentioned; the shown form (00123, 15.5%, EGP 5,000) is lost | `docread.py:739` | being checked |
+| X5 | A workbook edit drops embedded files, Power Query, header pictures, spilling formulas, formatting inside a cell; write_cells drops macros | `office_mcp_server.py:2668`, `engines/forge/edits.py:246` | mostly fixed on EDITS; two gaps left there |
+| X6 | On a computer with another user name every chat without a folder is locked although its files are there | `ui/agent_api.py:898` | being checked |
+| X7 | "Strict Open XML" workbooks open as empty | `docread._xlsx`, `previews.py:516` | being checked |
+| X8 | .xls files that are really HTML, text or XML (banks, ERPs) cannot be read | `docread.py:874` | being checked |
+| X9 | Converting a file with a password gives a false reason | convert_document | being checked |
+| X10 | Conversions leave out macros, hidden slides, tracked changes, equations without a word | convert_document | being checked |
+
+Held up in round 2: upgrades from 0.0.40, 0.0.45, 0.0.47 and 0.0.51 and back to 0.0.51 (chats, projects, permissions, schedules, Undo), a goal through a crash, three days switched off, the local server against other web pages, path tricks, ten chats in ten folders, permission titles.
