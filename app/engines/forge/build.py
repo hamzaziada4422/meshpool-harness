@@ -825,8 +825,6 @@ def _flat_ids(x):
                     elif isinstance(e, (str, int, float)) and not isinstance(e, bool):
                         flat.append(e)
                 out[k] = flat
-            elif k == "evidence" and not isinstance(v, (list, dict)):     # one id, or a number that names none
-                out[k] = [v] if isinstance(v, str) and v.strip() else []
             else:
                 out[k] = _flat_ids(v)
         return out

@@ -68,6 +68,8 @@ def _field(k: str, v, owner: dict):
         return _list(k, v)
     if k in NAMES and isinstance(v, (list, dict)):
         return next((e for e in v if isinstance(e, (str, int, float))), None) if isinstance(v, list) else _words(v)
+    if k == "evidence" and not isinstance(v, (list, dict)):          # one id, or a number that names none
+        return [v] if isinstance(v, str) and v.strip() else []
     if k == "from" and "formula" in owner:
         return _list("prov", v)
     if k == "text" and "slot" in owner and isinstance(v, list):      # a rewrite of a place with several paragraphs: one text each
