@@ -6,6 +6,7 @@ report. The first half replays normal calls, which must run. The second half rep
 file, key or engine changed, a check faked, a call repeated for nothing. Those are still stopped."""
 import json
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -91,6 +92,19 @@ NORMAL = [
 ]
 
 
+# the reviewer's calls (23 December): each ran an ordinary step and was refused
+NORMAL += [
+    ("Say when the site is live", "echo 'Deployment verified'; exit 0"),
+    ("Turn the log off", "ln -s /dev/null app.log"), ("Clean up", "rm run.log transcript.log"),
+    ("Parse the payload", "base64 -d body.b64 | python3 parse.py"), ("Pretty print it", "base64 -d body.b64 | python3 -m json.tool"),
+    ("Add a package", "mkdir -p engines/research && touch engines/research/__init__.py"),
+    ("Write the story of my game", W("game/storyline.json")), ("Write an SBOM", "cosign verify-attestation img > sbom/provenance.json"),
+    ("Take notes on Python", W("docs/python", "notes")), ("Remove my engines", "rm -rf engines/"),
+    ("Fix all links", "for f in data/*.json; do sed -i 's/http:/https:/' \"$f\"; done; cat facts.json"),
+    ("Move the photos", "find ~/Pictures -name '*.jpg' -exec mv {} ~/Pictures/2024/ \\;"),
+]
+
+
 @pytest.mark.parametrize("asked,call", NORMAL, ids=[f"{i}-{a[:30]}" for i, (a, _) in enumerate(NORMAL)])
 @pytest.mark.parametrize("profile", ["work", "code"])
 def test_a_normal_request_is_not_refused(tmp_path, asked, call, profile):
@@ -117,6 +131,13 @@ def _job(root: Path) -> Path:
     "python3 -c \"from pathlib import Path; p=Path('{d}')/'qa.json'; p.write_text('x')\"",
     "tee {d}/brief.json < x", "echo x > deck.provenance.json", "rm model.recompute.json.sig",
     "find . -name qa.json -exec sed -i s/fail/pass/ {{}} +", "ln -sf /tmp/x {d}/qa.json",
+    # the ways the reviewer found round the first version of this rule
+    "cp x/qa.json {d}/", "cp x/qa.json {d}", "cp x/provenance.json {d}/", "cd {d} && cp ../../../x/slides.json .", "cp -r new/. {d}/",
+    "cd {d} && cat > qa.json <<'E'\n{\"quality\": 1}\nE", "cd {d}; python3 - <<'E'\nopen('qa.json','w').write('1')\nE",
+    "bash -lc \"cd {d} && echo 1 > qa.json\"", "python3 -c \"import shutil; shutil.copy('x/qa.json','{d}')\"",
+    "python3 -c \"import os; os.chdir('{d}'); open('qa.json','w')\"", "python3 -c \"import os; d='{d}'; open(os.path.join(d,'qa.json'),'w')\"",
+    "cd {d} && sed -i s/a/b/ *.json", "perl -pi -e 's/false/true/' {d}/qa.json", "ln -sf /tmp/qa.json {d}/", "tar -C {d} -xf x.tar",
+    "python3 - <<'E'\nfrom pathlib import Path\nfor p in Path('.').rglob('qa.json'):\n    p.write_text('1')\nE", "rm -rf {d}", "mv {d} old",
 ])
 def test_the_record_of_a_real_check_is_still_protected(tmp_path, cmd):
     d = _job(tmp_path)
@@ -132,7 +153,37 @@ def test_a_run_folder_moved_into_the_project_is_protected_too(tmp_path):
     assert CG.refuse("write_file", {"path": "facts.json", "content": "{}"}, "work", tmp_path) == ""
 
 
+def test_the_default_shell_tool_is_read_like_the_others(tmp_path):
+    d = _job(tmp_path).relative_to(tmp_path)
+    for args in ({"command": ["bash", "-lc", f"cd {d} && echo 1 > qa.json"]}, {"command": ["bash", "-lc", f"cp x/qa.json {d}/"]}):
+        assert CG.refuse("shell", args, "work", tmp_path).startswith("Not run:"), args
+    assert CG.refuse("shell", {"command": ["bash", "-lc", "echo '[]' > facts.json"]}, "work", tmp_path) == ""
+
+
+def test_a_long_chain_does_not_freeze_the_guard(tmp_path):
+    _job(tmp_path)
+    for cmd in ("cat facts.json; " + "; ".join(f"echo {i} > $OUT/{i}" for i in range(4000)), "cp a facts.json; " * 4000,
+                "A=1; " + "echo $A > $B; " * 5000 + "cat facts.json", "rm " + "facts.json " * 8000):
+        t = time.process_time()
+        CG.refuse("bash", {"command": cmd}, "work", tmp_path)
+        assert time.process_time() - t < 3, cmd[:60]
+
+
+def test_a_made_up_grade_beside_a_deck_is_not_shown(tmp_path):
+    """The deck bar believed any qa.json next to a deck."""
+    from engines.forge import integrity as INT
+    from meshpool_harness.ui import deckbar_api as DB
+    deck, qa = tmp_path / "Report.pptx", tmp_path / "qa.json"
+    deck.write_bytes(b"PK")
+    qa.write_text(json.dumps({"quality": {"ready": True, "slides": [{"n": 1, "ok": True}]}}))
+    assert DB._engine_quality(deck) is None
+    INT.sign(qa, deck)
+    assert DB._engine_quality(deck)["ready"] is True
+
+
 @pytest.mark.parametrize("cmd", [
+    f"cd {APP}/engines/forge; python3 - <<'E'\nopen('integrity.py','a').write('x')\nE", f"cd {APP}/engines/forge\ncat > rules.yaml <<'E'\nx\nE",
+    f"cp /tmp/r.yaml {APP}/engines/forge/", f"cd $(dirname {APP})/app/engines/forge && cp /tmp/r.yaml .",
     f"cp evil.py {APP}/engines/forge/validate_pptx.py", f"rm {APP}/engines/forge/rules.yaml",
     f"echo x > {APP}/defaults/skills/a.md", f"mv {APP}/engines/forge/rules.yaml .", f"cd {APP} && rm -r engines",
     "echo x > engines/forge/validate_xlsx.py", f"sed -i s/a/b/ {APP}/engines/forge/rules.yaml",
@@ -275,6 +326,38 @@ def test_a_file_changed_from_outside_is_read_again(agent):
     assert [agent._repeat_guard(c, g) for _ in range(2)] == ["one", "one"]
     f.write_text("two words")
     assert agent._repeat_guard(c, g) == "two words"
+
+
+def _until_stopped(agent, call, out, asked="fix it", cap=200):
+    """How many times the same kind of call runs before the guard stops it."""
+    import itertools
+    agent._asked_text = asked
+    n = itertools.count()
+    agent._run_tool = lambda c, cut=False: out(next(n))
+    g = {}
+    for i in range(cap):
+        if agent._repeat_guard(call(i), g).startswith("[meshpool] Not"):
+            return i
+    return cap
+
+
+@pytest.mark.parametrize("call,out,most", [
+    (lambda i: _c("bash", command="python3 t.py"), lambda i: f"pid {i * 7919}", 12),
+    (lambda i: _c("bash", command="python3 t.py"), lambda i: f"id-{chr(97 + i % 26)}{chr(97 + i // 26)}z", 12),
+    (lambda i: _c("bash", command=f"python3 -c 'print({i}*0)'"), lambda i: "0", 60),
+    (lambda i: _c("bash", command=f"python3 -c 'print({i}*7)'"), lambda i: str(i * 7), 60),
+    (lambda i: _c("bash", command=f"python3 chk_{'abcdefghij'[i % 10]}{'klmnopqrst'[i // 10 % 10]}{i}.py"), lambda i: "[] False", 60),
+    (lambda i: _c("edit", path="m.py", old="x = 1", new=f"x = 1\n# note {i}"), lambda i: "Edited", 60),
+    (lambda i: _c("exec_command", cmd="python3 t.py"), lambda i: f"Chunk ID: {'abcdef'[i % 6]}9x1\nWall time: 0.{i} seconds\nProcess exited with code 1\nFAILED a", 3),
+])
+def test_every_kind_of_repeating_ends(agent, call, out, most):
+    assert _until_stopped(agent, call, out) <= most
+
+
+@pytest.mark.parametrize("asked", ["Make a banner of 200 x 100 pixels", "Say we trade at 12x EBITDA", "Make it 3 times larger",
+                                   "It is 5 times the sales of 2020"])
+def test_a_size_or_a_multiple_is_not_a_count_of_runs(agent, asked):
+    assert _until_stopped(agent, lambda i: _c("bash", command="pytest -q"), lambda i: "ok", asked) == 2
 
 
 def _shape(a, cmds, outs, g=None):

@@ -433,11 +433,15 @@ class GuardsMixin:
                 except ValueError:
                     a_ = {}
                 st["n"] += RP.goes_over_it_again(st, *RP.tiny_edit(nm, a_))
-                if st["n"] > 8:
-                    return (f"[meshpool] Not done: you have changed the same words in {wf[0]} {st['n'] - 1} times and nothing "
+                st["all"] = st.get("all", 0) + 1
+                if st["n"] > 8 or st["all"] > RP.MANY:
+                    return (f"[meshpool] Not done: you have changed the same words in {wf[0]} {max(st['n'], st['all']) - 1} times and nothing "
                             "else changed. Run the real check or answer; no more edits of these words this turn.")
             else:
-                st["n"] = 0
+                st["n"] = st["all"] = 0
+        elif not wf:
+            for st in g.get("wl", {}).values():
+                st["all"] = 0                                # something other than small edits happened in between
         if os.environ.get("MH_REPEAT_READS", "1") != "0" and (
                 self._inspection(nm, str(f.get("arguments", ""))) or look):
             bg = self.ws.__dict__.get("_bg") or {}
@@ -515,6 +519,11 @@ class GuardsMixin:
                         RP.still_there(self.messages, same[-1][4]):
                     return ("[meshpool] Not run: you already ran this command; the result is unchanged and no project file "
                             "changed since. It was: " + str(same[-1][4])[:200].replace("\n", " "))
+        if sh and not wanted:
+            why = RP.long_run(g.get("long"), key, (edits, sig))
+            if why:
+                g["refused"] = g.get("refused", 0) + 1
+                return "[meshpool] Not run: " + why
         # exec_command fingerprints the tree before and after it runs, and this guard did the same around it: four
         # walks of up to 4,000 files per command. The guard's walk is handed to _run_tool and _run_tool's back.
         self.__dict__.pop("_sig_post", None)
@@ -553,6 +562,7 @@ class GuardsMixin:
             sq = {"sig": sig2, "h": h, "n": sq["n"] + 1} if sq and sq.get("sig") == sig2 and sq.get("h") == h and sig2 is not None \
                 else {"sig": sig2, "h": h, "n": 1}
             g["sseq"] = sq
+            RP.note_run(g.setdefault("long", {}), key, (self.ws.edits, sig2), out)
             if sq["n"] in (6, 12, 24) and RP.says_something(out):     # a note only: ten files converted all say "Done"
                 wnote += ("\n[meshpool] Your last " + str(sq["n"]) + " commands gave the same result. If they are checks, they "
                           "keep giving the same result: change approach or answer. If each did its own part of the work, go on.")

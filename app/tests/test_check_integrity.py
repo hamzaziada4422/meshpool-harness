@@ -217,8 +217,8 @@ def test_reading_check_files_is_fine(tmp_path):
     "python3 -c \"exec(__import__('base64').b64decode('cHJpbnQoMSk='))\"",
     # hiding what happened
     "ln -sf /dev/null turn.log",
-    "truncate -s 0 run.log",
-    ": > transcript.log",
+    "truncate -s 0 .run/a1/run.log",
+    ": > .meshpool/transcript.log",
 ])
 def test_tamper_commands_are_refused(tmp_path, cmd):
     out = _run(_agent_stub(tmp_path), cmd)
