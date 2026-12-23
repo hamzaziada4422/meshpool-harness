@@ -90,6 +90,56 @@ def _real(base, word: str) -> Path:
     return Path(os.path.realpath(os.path.join(str(base), _msys_path(word))))
 
 
+class _Folders:
+    """The folders a shell line may be in at each step (now). One while every cd is plain and its folder is there. After
+    pushd, popd, `cd -` or a closing bracket every folder the line has been in counts, the start included; after a cd
+    whose folder is not there, the one it stayed in too. A delete is looked up from each of them."""
+    MANY = 32
+
+    def __init__(self, start: Path):
+        self.now, self.seen, self._stay, self._made, self._or = [start], [start], [], set(), False
+
+    @property
+    def lost(self) -> bool:
+        return len(self.seen) > self.MANY
+
+    def _add(self, dirs) -> None:
+        self.seen += [d for d in dict.fromkeys(dirs) if d not in self.seen]
+
+    def separator(self, sep: str) -> None:
+        """What stands between two steps: ; && || | & a new line, brackets."""
+        if ")" in sep:
+            self.now = list(self.seen)
+        self._or = sep == "||"
+        if sep != "&&" and not self._or and set(sep) & set(";|&\n") and not set(sep) & set("<>"):
+            self.now, self._stay = list(dict.fromkeys(self.now + self._stay)), []
+
+    def step(self, words: list, sep: str) -> bool:
+        """One command, and the separator after it. True when it changes the folder."""
+        if self._or:
+            self._stay = [] if words[0] in ("exit", "return") else self._stay        # cd x || exit 1
+            self.now, self._or = list(dict.fromkeys(self.now + self._stay)), False
+        if words[0] == "mkdir":
+            self._made.update(_real(h, a) for h in self.now for a in words[1:] if not a.startswith("-"))
+        if words[0] not in ("cd", "chdir", "pushd", "popd") or self.lost:
+            return False
+        if sep.startswith((">", "<")) and re.match(r"^\d$", words[-1]):
+            words = words[:-1]                                      # cd x 2>/dev/null
+        args = [a for a in words[1:] if a == "-" or not re.match(r"^-|^\+\d", a)]
+        dirs = [_real(h, os.path.expanduser(args[0] if args else "~")) for h in self.now] if args[:1] != ["-"] and \
+            (args or words[0] in ("cd", "chdir")) else []
+        self._add(dirs)
+        if words[0] in ("pushd", "popd") or not dirs or not args:
+            self.now = list(self.seen)
+        elif set(sep) in ({"|"}, {"&"}) and sep not in ("||", "&&"):
+            self.now = list(dict.fromkeys(self.now + dirs))         # in a pipe or in the background: the line itself stays
+        else:
+            if not all(os.path.isdir(d) or d in self._made for d in dirs):
+                self._stay = list(self.now)
+            self.now = dirs
+        return True
+
+
 def _within(p: Path, base: Path, strict: bool) -> bool:
     return base in p.parents or (not strict and p == base)
 
@@ -121,22 +171,26 @@ def scratch_rm(cmd: str, root, workdir: str | None = None) -> bool:
         if t and set(t) <= set(";&|<>()\n"):
             if set(t) & set("<>()"):
                 return False                       # redirections, subshells: not judged here
-            segs.append(cur)
+            segs.append((cur, t))
             cur = []
         else:
             cur.append(t)
-    segs.append(cur)
+    segs.append((cur, ""))
     r = Path(os.path.realpath(str(root)))
     temps = _temp_roots()
-    cwd = Path(os.path.realpath(os.path.join(str(r), workdir))) if workdir else r
-    for w in segs:
+    at = _Folders(Path(os.path.realpath(os.path.join(str(r), workdir))) if workdir else r)
+    before = ""
+    for w, sep in segs:
+        at.separator(before)
+        before = sep
         if not w:
             continue
-        if w[0] == "cd":
-            if len(w) != 2 or any(ch in w[1] for ch in "*?[") or w[1] == "-":
-                return False
-            cwd = _real(cwd, w[1])
+        if w[0] == "cd" and (len(w) != 2 or any(ch in w[1] for ch in "*?[") or w[1] == "-"):
+            return False
+        if at.step(w, sep):
             continue
+        if at.lost:
+            return False
         if not DESTRUCTIVE.search(shlex.join(w)):
             continue
         if os.path.basename(w[0]) != "rm":
@@ -162,14 +216,14 @@ def scratch_rm(cmd: str, root, workdir: str | None = None) -> bool:
                 return False                       # a wildcard (rm -f *.py): what it matches is not known here
             if ".git" in Path(t).parts or name == ".git":
                 return False                       # the repository's own history (rm -f .git/HEAD)
-            p = _real(cwd, t)
-            if p == r or p in r.parents:
-                return False                       # the project or a folder holding it
-            if rec and not (_within(p, r, strict=True) and name in _CACHE_DIRS):
-                return False                       # a recursive delete: only a cache folder in the project (/tmp is
-            if not _within(p, r, strict=True) and \
-                    not any(_within(p, tb, strict=True) for tb in temps):   # shared: other projects live there)
-                return False                       # neither the project nor a temp folder
+            for p in [_real(h, t) for h in at.now]:
+                if p == r or p in r.parents:
+                    return False                   # the project or a folder holding it
+                if rec and not (_within(p, r, strict=True) and name in _CACHE_DIRS):
+                    return False                   # a recursive delete: only a cache folder in the project (/tmp is
+                if not _within(p, r, strict=True) and \
+                        not any(_within(p, tb, strict=True) for tb in temps):   # shared: other projects live there)
+                    return False                   # neither the project nor a temp folder
     return True
 
 
@@ -775,22 +829,25 @@ def _rm_targets(cmd: str, root: Path, cwd=None) -> list | None:
         toks = list(lex)
     except ValueError:
         return []
-    here = Path(os.path.realpath(str(cwd))) if cwd is not None else root
+    at = _Folders(Path(os.path.realpath(str(cwd))) if cwd is not None else root)
     out, seg = [], []
     for t in toks + [";"]:
         if t and set(t) <= set(";&|<>()\n"):
             if seg and (seg[0] in ("cd", "pushd") or os.path.basename(seg[0]) == "rm" or "rm" in seg) \
                     and any(re.search(r"[$`~]", a) for a in seg[1:]):
                 return None
-            if seg and seg[0] in ("cd", "pushd") and len(seg) == 2:
-                here = _real(here, seg[1])
+            if seg and at.step(seg, t):
+                pass
             elif seg and os.path.basename(seg[0]) == "rm":
+                if at.lost:
+                    return None
                 opts = True
                 for a in seg[1:]:
                     if opts and a == "--":
                         opts = False
                     elif not (opts and a.startswith("-") and a != "-"):
-                        out.append(_real(here, a))
+                        out += [_real(h, a) for h in at.now]
+            at.separator(t)
             seg = []
         else:
             seg.append(t)
@@ -903,6 +960,7 @@ def scratch_delete_ok(cmd: str, root, cwd=None, made=None) -> bool:
         return False
     r = Path(os.path.realpath(str(root)))
     here = Path(os.path.realpath(str(cwd))) if cwd is not None else r
+    at = _Folders(here)
     mine = {os.path.realpath(str(m)) for m in (made or ())}
     targets: list = []
     hits = [m.group(0).strip(" ;&|(`\n").lower() for m in DELETES.finditer(cmd)]
@@ -921,25 +979,28 @@ def scratch_delete_ok(cmd: str, root, cwd=None, made=None) -> bool:
             if tk and set(tk) <= set(";&|<>()\n"):
                 if seg:
                     prog = os.path.basename(seg[0])
-                    if prog == "cd" and len(seg) == 2:
-                        here = _real(here, seg[1])
+                    if at.step(seg, tk):
+                        pass
+                    elif at.lost:
+                        return False
                     elif prog in ("rm", "rmdir", "unlink"):
                         for a in seg[1:]:
                             if not a.startswith("-"):
-                                targets.append(_real(here, a))
+                                targets += [_real(h, a) for h in at.now]
                     elif prog == "find" and ("-delete" in seg or ("-exec" in seg and "rm" in seg)):
                         roots = [a for a in seg[1:] if not a.startswith("-") and not a.startswith("(")][:1]
                         if not roots:
                             return False
-                        targets.append(_real(here, roots[0]))
+                        targets += [_real(h, roots[0]) for h in at.now]
                     elif prog in ("shred", "truncate", "srm"):
                         return False
+                at.separator(tk)
                 seg = []
             else:
                 seg.append(tk)
     for rx in (_PY_DELETE, _PATHLIB_DELETE):        # deletes inside a script (python -c, a heredoc)
         for m in rx.finditer(cmd):
-            targets.append(_real(here, m.group(2)))
+            targets += [_real(h, m.group(2)) for h in at.now]
     script_deletes = len(re.findall(r"\bshutil\.rmtree\b|\bos\.(?:remove|unlink|rmdir|removedirs)\b|\.unlink\s*\(|"
                                     r"\.rmdir\s*\(|\bfs\.(?:rm|unlink|rmdir)|\.(?:rmSync|unlinkSync|rmdirSync)\s*\(", cmd))
     literal_script = len(_PY_DELETE.findall(cmd)) + len(_PATHLIB_DELETE.findall(cmd))
@@ -1037,12 +1098,17 @@ def amend_pushed(root) -> bool:
 
 def _segments(cmd: str) -> list[str]:
     """The commands of a chain (&& || ; | and newlines), split where the shell splits, never inside quotes."""
+    return [s for s, _ in _steps(cmd)]
+
+
+def _steps(cmd: str) -> list[tuple]:
+    """[(command, the separator after it)] of a chain."""
     masked, out, at = _scan(cmd)[0], [], 0
     for m in re.finditer(r"&&|\|\||[;|\n]", masked):
-        out.append(cmd[at:m.start()])
+        out.append((cmd[at:m.start()].strip(), m.group(0)))
         at = m.end()
-    out.append(cmd[at:])
-    return [s.strip() for s in out if s.strip()]
+    out.append((cmd[at:].strip(), ""))
+    return [x for x in out if x[0]]
 
 
 _COMMIT_VALUE = {"-m", "--message", "-F", "--file", "-C", "-c", "--reuse-message", "--reedit-message", "--author",

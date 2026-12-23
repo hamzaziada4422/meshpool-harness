@@ -44,7 +44,8 @@ _CODE = re.compile(r"^(?:py|pythonw?[\d.]*|pypy3?|node|nodejs|deno|bun|perl|ruby
 # words in front of a command that only say how or when it runs; {option: takes a value} where that matters
 _WRAP = {"sudo": "ugChprtUTD", "doas": "uC", "nohup": "", "time": "fo", "nice": "n", "ionice": "cnp", "command": "",
          "exec": "a", "builtin": "", "env": "uCS", "stdbuf": "ioe", "timeout": "sk", "winpty": "", "setsid": "",
-         "chronic": "", "caffeinate": "tw"}
+         "chronic": "", "caffeinate": "tw",
+         "watch": "n", "busybox": ""}
 _KEYWORDS = {"bash": {"then", "do", "else", "elif", "if", "while", "until", "!", "{", "}", "time", "coproc"},
              "cmd": {"do", "else", "call"},
              "ps": {"return", "throw", "else", "do", "try", "finally", "if", "while", "until"}}
@@ -55,7 +56,9 @@ _KNOWN = _DELETERS | {"find", "curl", "wget", "git", "ssh", "scp", "sftp", "rsyn
 _DEL_CMD = {"del", "erase"}
 _RD_CMD = {"rd", "rmdir"}
 _DEL_PS = {"remove-item", "ri", "rm", "rmdir", "del", "erase", "rd"}
-_CD = {"cd", "chdir", "pushd", "set-location", "sl", "push-location"}
+_CD = {"cd", "chdir", "set-location", "sl"}
+_PUSH = {"pushd", "push-location"}
+_MOVES = ("cd ", "pushd ", "popd")
 _GLUED = re.compile(r"^(@?(?:del|erase|rd|rmdir|cd|chdir|pushd|start|call|copy|move|ren|format))([/\\.].*)$", re.I | re.S)
 _NET = {"iwr", "irm", "invoke-webrequest", "invoke-restmethod", "start-bitstransfer", "bitsadmin"}
 _INSTALL = {"msiexec", "install-module", "install-package", "install-script", "install-psresource", "add-appxpackage",
@@ -172,7 +175,8 @@ class _Lexer:
     """The commands of a script (segs), the scripts inside its $(...) and backticks (subs), and its text without comments
     and here strings (code), read once from left to right."""
 
-    def __init__(self, text: str, lang: str):
+    def __init__(self, text: str, lang: str, deep: int = 0):
+        self.deep = deep
         if lang == "ps":
             text = text.translate({0x2018: "'", 0x2019: "'", 0x201c: '"', 0x201d: '"', 0x2013: "-", 0x2014: "-"})
         self.text, self.lang, self.n = text, lang, len(text)
@@ -240,6 +244,20 @@ class _Lexer:
             elif lang != "cmd" and t.startswith("$(", i) and not (lang == "bash" and t.startswith("$((", i)):
                 e = _close(t, i + 2, self.esc)
                 self.sub(t[i + 2:e])
+                self.i = e + 1
+            elif lang == "bash" and ch == "(" and self.cur and self.cur[-1] == "=" and not self.has:     # a=("rm" "x")
+                e = _close(t, i + 1, self.esc)
+                self.subs += _Lexer(t[i + 1:e], lang, self.deep + 1).subs if self.deep < _DEPTH else [t[i + 1:e]]
+                self.cur.append("()")
+                self.i = e + 1
+            elif lang == "ps" and at and t.startswith("@(", i) and self.words:
+                e = _close(t, i + 2, self.esc)                       # @("/c","del x"): its words are the command's
+                inner = _Lexer(t[i + 2:e], lang, self.deep + 1) if self.deep < _DEPTH else None
+                if inner is None or len(inner.segs) > 1 or inner.subs:
+                    self.sub(t[i + 2:e])
+                    self.word()
+                elif inner.segs:
+                    self.words += inner.segs[0].words
                 self.i = e + 1
             elif lang == "bash" and ch == "`":
                 self.backtick()
@@ -328,7 +346,8 @@ class _Lexer:
         if op.startswith("<<") and op != "<<<" and self.lang == "bash":
             d = re.compile(r"[ \t]*(?:'([^'\n]*)'|\"([^\"\n]*)\"|\\?([^\s;&|<>()]+))").match(t, self.i)
             if d:
-                self.docs.append((next(g for g in d.groups() if g is not None), op == "<<-", self.words, self.segs))
+                self.docs.append((next(g for g in d.groups() if g is not None), op == "<<-", self.words,
+                                  d.group(3) is not None and "\\" not in d.group(0)))
                 self.i = d.end()
             return
         if op.endswith("&"):
@@ -342,7 +361,7 @@ class _Lexer:
 
     def heredocs(self):
         """The texts of the << on the line that just ended. Each belongs to the command that reads it."""
-        for tag, dash, words, _ in self.docs:
+        for tag, dash, words, expands in self.docs:
             a = self.i
             while True:
                 e = self.text.find("\n", self.i)
@@ -355,6 +374,18 @@ class _Lexer:
                 if e < 0:
                     body = self.text[a:]
                     break
+            if expands:                                              # <<EOF without quotes: its $(...) and `...` run
+                k = 0
+                while True:
+                    m = re.compile(r"\\.|\$\((?!\()|`", re.S).search(body, k)
+                    if not m:
+                        break
+                    k = m.end()
+                    if not m.group(0).startswith("\\"):
+                        e = body.find("`", k) if m.group(0) == "`" else _close(body, k, "\\")
+                        e = len(body) if e < 0 else e
+                        self.subs.append(body[k:e])
+                        k = e + 1
             for s in reversed(self.segs):
                 if s.words is words:
                     s.stdin = body
@@ -420,14 +451,14 @@ def _reg(path: str) -> str:
 # ---------------------------------------------------------------- scripts
 _PS_NET = re.compile(r"\bNet\.(?:WebClient|Http|Sockets|WebRequest|FtpWebRequest)\b|\bHttpClient\b|\bWinHttp\b|"
                      r"\bMSXML2\.\w*XMLHTTP|\.Download(?:String|File|Data)\w*\s*\(", re.I)
-_PS_SETENV = re.compile(r"::\s*SetEnvironmentVariable\s*\([^)]*['\"](?:User|Machine)['\"]", re.I)
+_PS_SETENV = re.compile(r"::\s*SetEnvironmentVariable\s*\([^)]{0,300}['\"](?:User|Machine)['\"]", re.I)
 _PS_STATIC = re.compile(r"(?:::\s*['\"]?Delete\w*['\"]?|\.\s*Delete(?:File|Folder|Directory))\s*\(\s*"
                         r"(?:'([^']*)'|\"([^\"$`]*)\")?", re.I)
 _PS_REGKEY = re.compile(r"\.\s*Delete(?:SubKeyTree|SubKey|Value)\s*\(", re.I)
 _PS_HIDDEN = re.compile(r"\[scriptblock\]\s*::\s*Create\s*\(|\.\s*InvokeScript\s*\(|\.\s*GetMethod\s*\(", re.I)
 _PS_START = re.compile(r"\bProcess\]\s*::\s*Start\s*\(([^()]{0,2000})\)", re.I)
-_PS_FILES = r"(?:get-item|get-childitem|gi|gci|ls|dir|get-wmiobject|gwmi|get-ciminstance|gcim)\b|(?:File|Directory)Info\b"
-_PS_OBJECT = re.compile(r"(\$[\w:]+|\))\s*\.\s*Delete\s*\(\s*(?:\$?(?:true|false|0|1))?\s*\)", re.I)
+_PS_FILES = r"(?:get-item|get-childitem|gi|gci|ls|dir|get-wmiobject|gwmi|get-ciminstance|gcim)\b|(?:File|Directory)Info\b|\.\s*Get(?:File|Folder|Files|Directories|SpecialFolder)\s*\("
+_PS_OBJECT = re.compile(r"(\$[\w:]+|\))(?:\[[^\]\n]{0,40}\])?\s*\.\s*Delete\s*\(\s*(?:\$?(?:true|false|0|1))?\s*\)", re.I)
 
 
 class _Reader:
@@ -457,7 +488,7 @@ class _Reader:
             elif s.words:
                 changed = True
             lines += got
-            cds += [x for x in got if x.startswith("cd ")]
+            cds += [x for x in got if x.startswith(_MOVES)]
             prev = s
         if changed:
             self.out.append("\n".join(lines))
@@ -478,19 +509,36 @@ class _Reader:
         if depth > _DEPTH:
             self.out.append(UNREAD)
             return
+        from meshpool_harness.core import permrules as PR
         if self.windows:
-            self.out.append("\n".join(cds + [text]))
+            if PR.DELETES.search(text) and not any(self.deletes(s) for s in PR._segments(text)):
+                text = "\n".join(_line(s.words[0], s.words[1:], "bash") for s in _Lexer(text, "bash").segs if s.words)
+            self.out.append("\n".join(cds + [text]))               # (`which rm` names a program and deletes nothing)
         else:                                                       # off Windows only what it deletes
-            from meshpool_harness.core import permrules as PR
             steps = [s.strip(" (){}") for s in PR._segments(text)]
-            if any(PR.DELETES.search(s) or PR.DESTRUCTIVE.search(s) for s in steps):
-                self.out.append("\n".join(cds + [s for s in steps if s.startswith("cd ") or PR.DELETES.search(s)
-                                                 or PR.DESTRUCTIVE.search(s)]))
+            keep = [self.deletes(s) for s in steps]
+            if any(keep):
+                self.out.append("\n".join(cds + [s for s, k in zip(steps, keep) if k or s.startswith(_MOVES)]))
         self.script(text, "bash", cds, depth + 1)
+
+    def deletes(self, step: str) -> bool:
+        """The step runs something that deletes, not only names it (`which rm`, `echo rm`)."""
+        from meshpool_harness.core import permrules as PR
+        if PR.DESTRUCTIVE.search(step):
+            return True
+        if not PR.DELETES.search(step):
+            return False
+        for s in _Lexer(step, "bash").segs:
+            w, _ = self.strip(list(s.words), "bash")
+            n = _name(w[0]) if w else ""
+            if n in _DELETERS or n == "xargs" and any(_name(x) in _DELETERS for x in w[1:]) or n == "find" or \
+                    _CODE.match(n) or n in _BASHES:
+                return True
+        return False
 
     def target(self, word: str, lang: str) -> str:
         """One path a delete names, quoted for bash; UNNAMED when the line does not spell it out."""
-        w = _slashes(word, lang)
+        w = _slashes(word.strip('"') if lang == "cmd" else word, lang)      # del ^"a b.md^"
         if not w or "$" in w or "%" in w or "!" in w and lang == "cmd" or w.startswith("~") or \
                 (lang == "ps" and w.startswith("@")) or (not self.windows and re.match(r"^[A-Za-z]:", w)):
             return UNNAMED                                          # (a drive cannot be looked up off Windows)
@@ -503,8 +551,8 @@ class _Reader:
             return [UNREAD]
         words, called = self.strip(list(words), lang)
         if not words:
-            return [UNREAD] if called and seg.end == "(" else []    # & ('r'+'i') x
-        if lang == "ps" and not called and (words[0].startswith(("$", "[", "-", ".")) or
+            return [UNREAD] if called and seg.end == "(" else None if lang == "bash" else []    # & ('r'+'i') x
+        if lang == "ps" and not called and (re.match(r"[$\[-]|\.(?![\\/.])", words[0]) or
                                             (getattr(words[0], "quoted", False))):
             return [_line("true", words, lang)]                     # a value, not a program; its paths still count
         if lang != "ps" or not called:
@@ -520,6 +568,9 @@ class _Reader:
         if name in ("start", "start-process", "saps"):
             return self.start(name, words[1:], seg, lang, cds, depth)
         if name in _BASHES:
+            if lang == "cmd" and any(a.startswith("'") for a in args):      # Git's bash reads the quotes cmd leaves in
+                args = [str(x) for s in _Lexer(" ".join(args), "bash").segs for x in s.words]
+            args = [a for a in args if a != "--"]
             for k, a in enumerate(args[:-1]):
                 if re.match(r"^-[a-z]*c$", a):
                     self.nested(args[k + 1], cds, depth)
@@ -528,7 +579,10 @@ class _Reader:
                 self.nested(seg.stdin, cds, depth)
             return None
         if name in ("eval", "trap") and lang == "bash" and args:
-            self.nested(" ".join(args) if name == "eval" else args[0], cds, depth)
+            if name == "trap" and not self.windows:                 # its own scratch, almost always: trap 'rm -f "$tmp"' EXIT
+                self.script(args[0], "bash", cds, depth + 1)
+            else:
+                self.nested(" ".join(args) if name == "eval" else args[0], cds, depth)
             return None
         if name == "cmd":
             return self.cmd(words[1:], seg, cds, depth)
@@ -542,7 +596,8 @@ class _Reader:
             self.script(" ".join(code), "ps", cds, depth + 1)
             return []
         if _CODE.match(name):
-            code = next((args[k + 1] for k, a in enumerate(args[:-1]) if a in ("-c", "-e", "-ce", "--eval", "-p", "-pe")), None)
+            flag = re.compile(r"^-[A-Za-z]*c$" if name.startswith("py") else r"^-[A-Za-z0-9]*[ep]$|^--eval$")
+            code = next((args[k + 1] for k, a in enumerate(args[:-1]) if flag.match(a)), None)
             if code is None and (not args or args[0] == "-" or all(a.startswith("-") for a in args)):
                 code = seg.stdin
             got = self.code(code, name, cds, depth) if code else []
@@ -563,16 +618,21 @@ class _Reader:
                     self.script(args[k + 1].replace("@", "%"), "cmd", cds, depth + 1)
                     return []
             return None
-        if name == "xargs" and lang == "bash":
+        if name == "parallel" and lang == "bash":
+            args = args[:args.index(":::")] if ":::" in args else args
+        if name in ("xargs", "parallel") and lang == "bash":
             return self.xargs(args, seg, cds, depth)
         if name == "find" and lang == "bash":
             got = self.find(args, seg, cds, depth)
             return got if got is not None else self.verb(name, raw, args, seg, lang, cds)
-        if name in _CD and (lang != "bash" or name not in ("cd", "pushd")):
+        if name in ("popd", "pop-location"):
+            return ["popd"] if lang != "bash" else None
+        if name in _CD | _PUSH and (lang != "bash" or name not in ("cd", "pushd")):
             to = [a for a in args if not a.startswith("-") and not (lang == "cmd" and _is_switch(a))]
             if to and _REG_PATH.match(to[0]):
                 return ["cd " + _reg(to[0])]
-            return ["cd " + self.target(to[0], lang)] if to else []
+            go = "pushd " if name in _PUSH else "cd "
+            return [go + self.target(to[0], lang)] if to else [go.strip()] if name in _PUSH else []
         return self.verb(name, raw, args, seg, lang, cds)
 
     def strip(self, w: list, lang: str) -> tuple:
@@ -589,6 +649,13 @@ class _Reader:
                 if w[0] in ("&", "."):
                     called = True
                     w = w[1:]
+                    continue
+                if len(w) > 1 and w[1].startswith("$") and re.match(r"^\[[\w.\[\]]+\]$", w[0]):     # [string] $x = ...
+                    w = w[1:]
+                    continue
+                eq = next((k for k, x in enumerate(w[:8]) if not x.startswith("$")), 0)
+                if eq > 1 and w[eq] == "=":                          # $a,$b = ri y
+                    w = w[eq + 1:]
                     continue
                 m = re.match(r"^\$[\w:.{}]+\s*[-+*/]?=(.*)$", w[0], re.S)
                 if len(w) > 1 and w[0].startswith(("$", "[")) and re.match(r"^[-+*/]?=", w[1]):     # $x = ri y
@@ -685,7 +752,7 @@ class _Reader:
     def cmd(self, words: list, seg, cds: list, depth: int) -> list | None:
         """cmd [/d /s /v:on] /c LINE. Git Bash wants //c; `/cdel x` works too."""
         for k, a in enumerate(words):
-            m = re.match(r"^/{1,2}([ckCKrR])(.*)$", a, re.S)
+            m = re.match(r"^(?:/{1,2}[a-bd-jl-qs-zA-BD-JL-QS-Z](?::\w+)?)*/{1,2}([ckCKrR])(.*)$", a, re.S)
             if m:
                 rest = ([m.group(2)] if m.group(2) else []) + [str(x) for x in words[k + 1:]]
                 if len(rest) == 1 and _VARIABLE.match(rest[0]):     # cmd /c "$LINE"
@@ -755,6 +822,7 @@ class _Reader:
         w = args[k:]
         if not w or w[0] == "rm":                                   # the rules read a plain `xargs rm` themselves
             return None
+        mark = mark or ("{}" if any("{}" in x for x in w) else "")
         w = [x.replace(mark, UNNAMED) for x in w] if mark else w + [UNNAMED]
         return self.one([_Word(x) for x in w], _Seg([], False, None, False, ""), "bash", cds, depth + 1)
 
@@ -780,6 +848,8 @@ class _Reader:
         if lang == "ps" and name in _DEL_PS or name == "remove-item":
             return self.remove_item(args, [a.lower() for a in args], fed, lang, cds)
         if name in _DEL_CMD | _RD_CMD and (lang == "cmd" or name in ("del", "erase", "rd") or any(_is_switch(a) for a in args)):
+            if lang == "cmd":                                       # del notes.md/q
+                args = [x for a in args for x in (re.split(r"(?=(?:/[A-Za-z](?::\w+)?)+$)", a, maxsplit=1) if a[:1] != "/" else [a]) if x]
             args = _split_switches(args)
             paths = [a for a in args if not _is_switch(a)]
             deep = any(a.lstrip("/").lower() == "s" and a.startswith("/") for a in args)
@@ -819,8 +889,11 @@ class _Reader:
         if name in _NET - {"iwr", "irm"} or lang == "ps" and name in ("curl", "wget", "iwr", "irm") or \
                 name == "certutil" and any("urlcache" in a or "ping" in a for a in low):
             return [_line("curl", args, lang)]
-        if name in _INSTALL or _installer(raw) or name == "scoop" and low[:1] in (["install"], ["update"]):
+        if name in _INSTALL or _installer(raw) and (self.windows or not raw.lower().endswith(".exe") or
+                                                    any(a.startswith("/") for a in args)) or name == "scoop" and low[:1] in (["install"], ["update"]):
             return [_line("winget", ["install"] + args, lang)]
+        if name == "py" and args[:2] == ["-m", "pip"] or args[:1] == ["-mpip"] and (name == "py" or self.windows or _EXT.search(raw)):
+            return [_line("python3", ["-m", "pip"] + [a for a in args if a not in ("-mpip", "-m", "pip")], lang)]
         plain = _versionless(name) if self.windows or _EXT.search(raw) else name
         if lang != "bash" or _EXT.search(raw) or plain != name or \
                 raw != name and name in (_KNOWN if self.windows else _DELETERS):
@@ -892,13 +965,22 @@ class _Reader:
                 i -= 1
             if re.search(r"(?:File|Directory)Info\]\s*::\s*new\s*$", code[max(0, i - 60):i], re.I):
                 return True
+            if re.search(r"\.\s*Get(?:File|Folder|SpecialFolder)\s*$", code[max(0, i - 40):i], re.I):
+                return True                                         # $fs.GetFile("x"): Scripting.FileSystemObject
             if re.search(r"[\w)]$", code[max(0, i - 1):i]) and not re.search(r"\b(?:in|if)$", code[max(0, i - 3):i]):
                 return False                                        # .Rows(3): what a method gave back
             return bool(re.search(_PS_FILES, code[max(0, i):m.start()], re.I)) or "New-Object" not in code[max(0, i):m.start()]
         if who.lower() in ("$_", "$psitem"):
             return True
-        made = re.search(re.escape(who) + r"\s*(?:=|\bin\b)([^;\n]*)", code, re.I)
-        return made is None or bool(re.search(_PS_FILES, made.group(1), re.I))
+        for _ in range(6):                                          # foreach ($f in $files), where $files = gci
+            made = re.search(re.escape(who) + r"\b\s*(?:=|\bin\b)([^;\n]*)", code, re.I)
+            if made is None or re.search(_PS_FILES, made.group(1), re.I):
+                return True
+            other = re.match(r"\s*(?:@?\()?\s*(\$[\w:]+)(?!\s*\.)(?![\w:])", made.group(1))
+            if other is None or other.group(1).lower() == who.lower():
+                return False
+            who = other.group(1)
+        return True
 
     # -- programs written in the line itself
     def code(self, text: str, name: str, cds: list, depth: int) -> list:
@@ -996,9 +1078,9 @@ def _python_runs(text: str) -> tuple:
     return runs, reg
 
 
-_LOOSE_RUN = re.compile(r"(?:\bos\.(?:system|popen)|\bsubprocess\.\w+|(?<![\w.])(?:execSync|execFileSync|execFile|spawnSync|spawn)|"
+_LOOSE_RUN = re.compile(r"(?P<text>'{3}[\s\S]*?(?:'{3}|\Z)|\"{3}[\s\S]*?(?:\"{3}|\Z)|'(?:\\.|[^'\\\n])*'|\"(?:\\.|[^\"\\\n])*\")|(?:\bos\.(?:system|popen)|\bsubprocess\.\w+|(?<![\w.])(?:execSync|execFileSync|execFile|spawnSync|spawn)|"
                         r"(?:\)|\bcp|\bchild_?process)\.(?:exec|execSync|execFileSync|execFile|spawnSync|spawn)|"
-                        r"(?<![\w.])system)\s*\(?\s*(\\?['\"])((?:(?!\1)[^\n]){0,2000})\1((?:\s*,\s*\[[^\]\n]{0,2000}\])?)", re.I)
+                        r"(?<![\w.])system)\s*\(?\s*(\\?['\"])((?:(?!\2)[^\n]){0,2000})\2((?:\s*,\s*\[[^\]\n]{0,2000}\])?)", re.I)
 _STR = re.compile(r"'([^']*)'|\"([^\"]*)\"")
 
 
@@ -1006,4 +1088,5 @@ def _loose_runs(text: str) -> list:
     """The same for node, perl, ruby, and Python that does not parse: a text right after the call."""
     if not re.search(r"child_process|\bsystem\b|\bpopen\b|\bsubprocess\b", text):
         return []
-    return [" ".join([m.group(2)] + [shlex.quote(a or b) for a, b in _STR.findall(m.group(3))]) for m in _LOOSE_RUN.finditer(text)]
+    return [" ".join([m.group(3)] + [shlex.quote(a or b) for a, b in _STR.findall(m.group(4))])
+            for m in _LOOSE_RUN.finditer(text) if m.group("text") is None]            # (a text that quotes such a call is only text)

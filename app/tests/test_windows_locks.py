@@ -256,3 +256,64 @@ for f in ("ro", "rd/f", "other"):
         r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
         assert r.stdout.split("\n")[:3] == ["ro refused", "rd/f ok", "other ok"], r.stdout + r.stderr[-800:]
         assert (t / "other").stat().st_uid == 0 and (t / "ro").read_bytes() == b"one\ntwo\n"
+
+
+def _two_turns(tmp_path):
+    root = tmp_path / "proj"
+    root.mkdir()
+    for f in ("Budget.xlsx", "notes.md"):
+        (root / f).write_text("orig")
+    cp = CK.Checkpoints(str(root), tmp_path / "store")
+    cp.begin_turn("1")
+    (root / "notes.md").write_text("turn one")
+    cp.end_turn()
+    cp.begin_turn("2")
+    for f in ("Budget.xlsx", "notes.md"):
+        (root / f).write_text("turn two")
+    cp.end_turn()
+    return root, cp
+
+
+def test_after_an_undo_cut_short_an_older_turn_undoes_everything(tmp_path, monkeypatch):
+    """What the first Undo put back was taken for the user's own edit: notes.md stayed at turn one's text."""
+    root, cp = _two_turns(tmp_path)
+    on = _refuse(monkeypatch, "Budget.xlsx")
+    with pytest.raises(ValueError):
+        cp.revert_to_before(2)
+    assert (root / "notes.md").read_text() == "turn one"
+    on[0] = False
+    cp = CK.Checkpoints(str(root), tmp_path / "store")                            # the app was restarted
+    r = cp.revert_to_before(1)
+    assert sorted(r["restored"]) == ["Budget.xlsx", "notes.md"] and r["kept"] == []
+    assert {(root / f).read_text() for f in ("Budget.xlsx", "notes.md")} == {"orig"}
+
+
+@pytest.mark.parametrize("how", ["refused", "held"])
+def test_a_file_that_can_never_be_replaced_does_not_hold_up_the_rest(tmp_path, monkeypatch, how):
+    root, cp = _two_turns(tmp_path)
+    on = [True]
+    if how == "refused":
+        on = _refuse(monkeypatch, "Budget.xlsx")
+    else:
+        monkeypatch.setattr(winlock, "held", lambda p: on[0] and os.path.basename(p) == "Budget.xlsx")
+    with pytest.raises(ValueError):
+        cp.revert_to_before(2)
+    r = cp.revert_to_before(2)                                                    # the second time it goes on
+    assert r["kept"] == ["Budget.xlsx"] and any("Budget.xlsx" in n for n in r["notes"])
+    assert [t["n"] for t in cp.turns()] == [1] and (root / "notes.md").read_text() == "turn one"
+    assert (__import__("pathlib").Path(r["backup"]) / "not put back" / "Budget.xlsx").read_text() == "orig"
+    on[0] = False
+    assert sorted(cp.revert_to_before(1)["restored"]) == ["Budget.xlsx", "notes.md"]          # and is tried once more
+    assert (root / "Budget.xlsx").read_text() == "orig" == (root / "notes.md").read_text()
+
+
+def test_a_new_message_makes_the_next_undo_say_it_again(tmp_path, monkeypatch):
+    root, cp = _two_turns(tmp_path)
+    _refuse(monkeypatch, "Budget.xlsx")
+    with pytest.raises(ValueError):
+        cp.revert_to_before(2)
+    cp.begin_turn("3")
+    (root / "new.md").write_text("three")
+    cp.end_turn()
+    with pytest.raises(ValueError, match="Not undone: Budget.xlsx"):
+        cp.revert_to_before(2)

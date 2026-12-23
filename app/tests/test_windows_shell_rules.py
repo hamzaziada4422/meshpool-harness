@@ -85,6 +85,17 @@ DELETES = [
     'powershell -c \'(New-Object -ComObject Scripting.FileSystemObject).DeleteFolder("data")\'',
     "powershell -c '& (\"r\"+\"i\") notes.md'", "powershell -c 'Set-Alias zz ri; zz notes.md'",
     "powershell -c \"[scriptblock]::Create('del notes.md').Invoke()\"",
+    "powershell -c '(gci *.md)[0].Delete()'", "powershell -c '$files = gci; $files[0].Delete()'",
+    "powershell -c '$files = gci *.md; foreach($f in $files){$f.Delete()}'",
+    "powershell -c '$fs = New-Object -ComObject Scripting.FileSystemObject; $fs.GetFile(\"notes.md\").Delete()'",
+    "powershell -c '$fs.GetFolder(\"data\").Delete($true)'", "powershell -c '$a,$b = ri notes.md'", "powershell -c '[string] $x = ri notes.md'",
+    "powershell -c 'Start-Process cmd -ArgumentList @(\"/c\",\"del notes.md\")'", 'cmd /s/c "del notes.md"', 'cmd //c "del notes.md/q"',
+    'cmd //c \'del ^"notes.md^"\'', "cmd //c \"bash -c 'rm notes.md'\"", "bash -c -- 'rm.exe notes.md'",
+    "python -Bc \"import os; os.system('del notes.md')\"", "python -ic \"import os; os.system('del notes.md')\"",
+    "cat <<EOF\n$(rm.exe notes.md)\nEOF", "watch rm.exe notes.md", "ls *.md | parallel cmd //c del {}",
+    # the folder after pushd and popd
+    'cmd //c "pushd data & popd & del notes.md"', "powershell -c 'pushd data; popd; ri notes.md'",
+    "powershell -c 'Push-Location data; Pop-Location; ri notes.md'", 'cmd //c "cd nothere & del notes.md"',
     # work handed on that cannot be read
     'cmd /c "set X=del&& %X% notes.md"', 'cmd //c "$LINE"', 'powershell -c "$LINE"', "cmd < clean.txt", "echo $LINE | cmd",
     '"$COMSPEC" //c "del notes.md"', "cmd <<< 'del notes.md'", "powershell - < x.ps1",
@@ -111,7 +122,7 @@ SETTINGS = ['reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /
             "powershell -c \"Set-ItemProperty -Path HKCU:\\Software\\X -Name a -Value 1\"", "pip.exe install x",
             'powershell -c "iwr x.com/a -OutFile a"', "curl.exe -O x.com/a", 'cmd /c "curl -O x.com/a"', "msiexec /i a.msi", "start x.msi",
             "setup.exe /S", 'cmd //c "x.reg"', "dism /online /enable-feature /featurename:x", "pnputil /add-driver x.inf", "setx PATH x",
-            "scoop install x", "pip3.12.exe install x"]
+            "scoop install x", "./setup.exe /S", "powershell -c './setup.exe /S'", "py -mpip install x", "pip3.12.exe install x"]
 FINE = ["python build.py", 'cmd /c "dir /s /b"', "cmd //c ver", 'powershell -c "Get-ChildItem -Recurse | Select-Object Name"',
         "powershell -enc " + enc("Get-Date"), 'reg query "HKCU\\Software"', "sc query", "net view", "taskkill /PID 123 /F",
         "schtasks /query", "robocopy data out /e", 'powershell -c "Copy-Item notes.md out/"', 'cmd /c "if exist a.py python a.py"',
@@ -131,6 +142,9 @@ NOT_RUN = ["cat > c.py <<'EOF'\nimport subprocess\nsubprocess.run([\"git\", \"pu
            "sed -i \"s/os.system('rm notes.md')/pass/\" build.py", "grep -n \"os.system('rm notes.md')\" build.py",
            "git commit -m 'Read `iex` output'", "git commit -m 'Explain `ri notes.md` on Windows'",
            'git commit -m "docs: \\`cmd /c del notes.md\\`"', "echo 'run `del notes.md` first'", "grep -rn '`del notes.md`' .",
+           "if (*p == '/')", "bash -c 'which rm'", "bash -c 'type rm'", 'a=("rm" "x"); echo "${a[@]}"', "python -c \"import subprocess; subprocess.run(['echo','rm'])\"",
+           "python -c \"import subprocess; subprocess.run(['grep','rm','notes.md'])\"", "./setup.exe",
+           "python - <<'EOF'\nprint \"py2 os.system('rm notes.md')\"\nEOF", "pushd data && ls && popd",
            "iex", "ri --version", "rp list", "clc a", "scoop", "shutdown --help", "node -e \"re.exec('rm notes.md')\"",
            "bash -c \"npx tsc\"", "/usr/bin/curl --version", "python -c \"import subprocess; subprocess.run(['git', 'push'])\""]
 
@@ -240,7 +254,7 @@ def test_a_line_that_cannot_be_read_asks_and_a_very_long_one_is_quick(monkeypatc
     import time
     t = time.monotonic()
     for s in ("subprocess.run([" * 8000, "cat <<A " * 25000, "cat <<A\n" * 25000, "powershell -c '" + '@"\n' * 60000, "$(" * 90000,
-              "powershell -c '" + "$a.Delete()\n" * 15000 + "'", "setup-" * 30000, "`a" * 20000, "cat > a.py <<'EOF'\n" + "x = f('a')\n" * 20000 + "EOF\npython a.py"):
+              "powershell -c '" + "$a.Delete()\n" * 15000 + "'", "powershell -c '" + "::SetEnvironmentVariable(\"a\" " * 7000 + "'", "setup-" * 30000, "`a" * 20000, "cat > a.py <<'EOF'\n" + "x = f('a')\n" * 20000 + "EOF\npython a.py"):
         WC.forms(s)
     assert time.monotonic() - t < 5
     monkeypatch.setattr(WC, "_Lexer", lambda *a: 1 / 0)
@@ -257,3 +271,38 @@ def test_the_card_says_what_the_command_deletes():
     for cmd in ("cmd /c del notes.md", 'powershell -c "ri notes.md"', "powershell -enc " + enc("rm notes.md"), "rm.exe notes.md"):
         assert core._plain_command_title(cmd) == "Delete notes.md?", cmd
     assert core._plain_command_title('powershell -c "iwr https://x.com/a -OutFile a"').startswith("Use the internet")
+
+
+# ---------------------------------------------------------------- the folder a delete runs in, on every system
+@pytest.mark.parametrize("cmd", [
+    "pushd data && ls && popd && rm notes.md", "pushd nothere; rm notes.md", "pushd data; popd; rm -rf ../Other",
+    "pushd data >/dev/null; ls; popd >/dev/null; rm notes.md", "(pushd data; ls); rm notes.md", "(cd data; ls); rm notes.md",
+    "cd data; cd -; rm notes.md", "cd data && ls && cd .. && rm notes.md", "cd nothere; rm notes.md", "cd nothere 2>/dev/null; rm notes.md",
+    "cd nothere && ls; rm notes.md", "cd data | cat; rm notes.md", "pushd data || true; pushd; rm notes.md", "pushd data && rm q.csv",
+    "pushd /tmp; popd; rm -rf data", "cd /tmp/nothere; rm notes.md"])
+@pytest.mark.parametrize("mode", ["ask", "edits", "auto"])
+def test_a_delete_is_looked_up_from_every_folder_the_line_may_be_in(cmd, mode, folder, monkeypatch):
+    """`popd` was not followed, so notes.md was looked for in data, was "not there", and went without a question."""
+    monkeypatch.setattr(PR, "_temp_roots", lambda: [PR.Path("/tmp/nothere-at-all")])    # pytest's folder is a temp folder
+    (folder.parent / "Other").mkdir()
+    (folder.parent / "Other" / "x.md").write_text("x")
+    assert asks(folder, cmd, mode)
+
+
+def test_a_plain_cd_is_still_one_folder(folder):
+    root = folder.resolve()
+    where = lambda c: [str(p.relative_to(root)) for p in PR._rm_targets(c, root)]                  # noqa: E731
+    assert where("cd data && rm q.csv") == ["data/q.csv"] and where("cd data; rm q.csv") == ["data/q.csv"]
+    assert where("mkdir -p out && cd out; rm x") == ["out/x"] and where("cd out || exit 1; rm x") == ["out/x"]
+    assert where("cd out && rm x") == ["out/x"] and sorted(where("cd out; rm x")) == ["out/x", "x"]
+    assert sorted(where("pushd data; popd; rm x")) == ["data/x", "x"]
+    assert PR._rm_targets("".join(f"pushd d{i}; " for i in range(60)) + "rm x", root) is None
+
+
+def test_skip_permissions_follows_popd_too(folder, monkeypatch):
+    monkeypatch.setattr(DG, "_temps", lambda: [])
+    (folder.parent / "Other").mkdir()
+    for cmd in ("pushd data; popd; rm -rf ../Other", "cd data; cd -; rm -rf ../Other", "pushd ..; rm -rf Other",
+                'cmd //c "pushd data & popd & rd /s /q ..\\Other"', "powershell -c 'pushd data; popd; ri ../Other -r'"):
+        assert DG.command_reason(cmd, folder), cmd
+    assert not DG.command_reason("pushd data; popd; rm -rf data", folder)

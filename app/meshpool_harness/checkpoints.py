@@ -983,6 +983,7 @@ class Checkpoints:
                 prev["done"], prev["incomplete"] = True, True
             n = idx["seq"] + 1
             idx["seq"] = n
+            idx.pop("refused", None)                   # a new message: the next Undo says again what it cannot do
             t = {"n": n, "title": (title or "")[:120], "time": time.time(), "message_index": message_index,
                  "event_index": event_index, "pre": {}, "post": {}, "changed": [], "done": False, "mode": self.mode}
             head = _git_head(self.root)
@@ -1385,6 +1386,15 @@ class Checkpoints:
                     target.setdefault(p, pre.get(p))
                     if ch.get("ambiguous"):
                         amb.add(p)
+            # what the last Undo could not finish: files it already put back (meshpool's own writes, for older turns too)
+            back, tried = idx.get("back") or {}, idx.get("refused") or []
+            for x in sorted((x for x in idx.get("unfinished") or [] if x["n"] >= turn), key=lambda x: x["n"]):
+                newer = {c["path"] for y in later if y["n"] > x["n"] for c in y.get("changed") or []}
+                for p in x["post"]:
+                    if p not in newer:
+                        agent_left[p] = x["post"][p]
+                    if p not in {c["path"] for y in later if y["n"] < x["n"] for c in y.get("changed") or []}:
+                        target[p] = x["pre"].get(p)
             restored, deleted, kept, notes = [], [], [], []
 
             def keep(path: str, why: str = ""):
@@ -1414,7 +1424,7 @@ class Checkpoints:
                     keep(path, _why_untracked(cur))
                 elif _same(cur, tgt):                           # back already: an Undo that a locked file cut short
                     continue
-                elif not _same(cur, left):                      # changed after the agent: not ours to undo
+                elif not _same(cur, left) and not (path in back and _same(cur, back[path])):   # changed after the agent: not ours to undo
                     keep(path, CHANGED_AFTER)
                 elif tgt is not None and not _stored(tgt):      # its earlier state was never stored
                     keep(path, _why_unsaved(tgt))
@@ -1440,7 +1450,10 @@ class Checkpoints:
             # Undo used to put the others back, drop the turn from its list and leave this one for good, with no second try
             from meshpool_harness import winlock
             held = [p for p in sorted(writes + unlinks) if winlock.held(self.root / p)]
-            if held:
+            if any(p not in tried for p in held):               # the second time it goes on without them
+                idx["refused"] = sorted({*tried, *held})
+                self._dirty = True
+                self._flush()
                 names = ", ".join(Path(p).name for p in held[:3]) + (" and more" if len(held) > 3 else "")
                 raise ValueError(f"{names} {'is' if len(held) == 1 else 'are'} open in another program (for example Word "
                                  "or Excel). Close it there, then undo again. Nothing was changed.")
@@ -1466,6 +1479,10 @@ class Checkpoints:
                 except OSError:
                     return False
 
+            for path in held:
+                keep(path, "it is still open in another program, so it was not undone")
+                failed.append(path)
+            unlinks, writes = [p for p in unlinks if p not in held], [p for p in writes if p not in held]
             for path in sorted(unlinks, reverse=True):
                 p = self.root / path
                 try:
@@ -1556,10 +1573,31 @@ class Checkpoints:
                 cache.pop(path, None)
                 note_foreign_write(self.root, path, str(self.store), shared=self.shared)
             self._cache_dirty = True
-            if failed:                                          # the turn stays in the list, so Undo can finish it
+            if any(p not in tried for p in failed):             # the turn stays in the list, so Undo can finish it
+                idx["back"] = {**back, **{p: target.get(p) for p in restored}, **{p: None for p in deleted}}
+                idx["refused"] = sorted({*tried, *failed})
+                self._dirty = True
+                self._flush()
                 self._save_cache(True)
                 self._trim_backups()
                 raise ValueError(_half_undone(restored, deleted, failed))
+            # refused again: one file must not hold up the rest or the older turns. It is listed as not undone, an older
+            # turn's Undo tries it once more, and its earlier version is put with the copies Undo keeps
+            idx.pop("back", None)
+            idx["unfinished"] = [x for x in idx.get("unfinished") or [] if x["n"] < turn]
+            if failed:
+                failed = [p for p in dict.fromkeys(failed) if p in agent_left]
+                idx["unfinished"].append({"n": turn, "pre": {p: target.get(p) for p in failed},
+                                          "post": {p: agent_left[p] for p in failed}})
+                for p in failed:
+                    with contextlib.suppress(MissingObject, OSError):
+                        if _stored(target.get(p)):
+                            f = bdir / "not put back" / p
+                            f.parent.mkdir(parents=True, exist_ok=True)
+                            f.write_bytes(self._get(_sha(target[p])))
+                            copied.append(p)
+            else:
+                idx.pop("refused", None)
             commits = _undo_commits(self.root, [x for x in later if self._done(x)], kept)
             idx["turns"] = [x for x in turns if x["n"] < turn]
             self._legacy.clear()
@@ -1639,13 +1677,13 @@ class Checkpoints:
             else:
                 return None, []
             if isinstance(raw, dict):
-                raw = raw.get("turns")
+                raw = (raw.get("turns") or []) + (raw.get("unfinished") or [])
             add_turns([t for t in raw or [] if isinstance(t, dict)])
             with contextlib.suppress(Exception):
                 o = fsio.read_json(d / "open.json", None)
                 for v in ((o or {}).get("files") or {}).values():
                     add(v)
-        add_turns(self._load()["turns"])
+        add_turns(self._load()["turns"] + (self._load().get("unfinished") or []))
         for v in (self._begin or {}).values():
             add(v)
         try:
