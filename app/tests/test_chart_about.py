@@ -76,6 +76,63 @@ def test_the_same_in_arabic(said, label):
     assert (got.get("value_line") or {}).get("label") == label
 
 
+@pytest.mark.parametrize("said", [
+    "Our competitors sit at an average of 72%", "The other markets have an average of 74%", "The largest cities score an average of 82%",
+    "Small companies are at an average of 72%", "The rest of the group has an average of 72%", "The remaining markets sit at an average of 74%",
+    "Our rivals trail. Their average is 72%", {"lead": "Competitors", "text": "The average is 72%"}, "The average is 68%",
+    "Kenya has an average of 72%", "Customers of our rivals give an average of 72%"])
+def test_an_average_of_someone_else_is_not_drawn_as_that_of_the_bars(said):
+    assert not marks("Kenya has the happiest customers", said)    # was a plain "Average 72%" over bars whose mean is 76
+
+
+@pytest.mark.parametrize("said,label", [
+    ("The rival average is 72%", "Rival average 72%"), ("The competitor average is 72%", "Competitor average 72%"),
+    ("The lowest city average is 72%", "Lowest city average 72%"), ("Kenya beats our rivals' average of 72%", "Rivals' average 72%"),
+    ("The business unit target is 80%", "Business unit target 80%"), ("The overall average is 76%", "Overall average 76%"),
+    ("The five markets score an average of 76%", "Average 76%")])
+def test_the_label_says_whose_level_it_is(said, label):
+    assert marks("Kenya has the happiest customers", said)["value_line"]["label"] == label
+
+
+def test_arabic_words_for_someone_else_draw_no_plain_average():
+    for said in ("لدى المنافسين متوسط يبلغ 72%", "بقية الأسواق عند متوسط يبلغ 74%", "المدن الكبيرة تسجل متوسط 82% أعلى من غيرها"):
+        assert not marks("كينيا في المقدمة", said, name="رضا العملاء", cats=AR)
+
+
+REGIONS = {"name": "Sales", "unit": "$m", "vals": (20, 14, 9, 6), "cats": ("North", "South", "East", "West")}
+
+
+@pytest.mark.parametrize("said", [
+    "Overall, sales beat the target of $25M", "The overall target of $25M was beaten", "Total sales missed the target of $15M",
+    "Together the regions beat the target of $25M", "All regions together beat the target of $25M", "The group beat its sales target of $25M",
+    "The company target is $25M", "Sales beat the target of $25M", "The target is $15M", "The monthly target is $15M",
+    "Each month the region has a target of $15M", "North beat the quarterly target of $15M"])
+def test_a_target_for_the_sum_or_for_a_month_is_no_level_for_one_bar(said):
+    assert not marks("North sells the most", said, **REGIONS)    # "Target $25m" above every bar said they all missed
+
+
+@pytest.mark.parametrize("said,label", [
+    ("Only North beats the target of $15M", "Target $15M"), ("Every region beats the target of $5M", "Target $5M"),
+    ("Two of the four regions beat the target of $10M", "Target $10M"), ("No region reached the target of $25M", "Target $25M"),
+    ("West is $4M short of the target of $10M", "Target $10M"), ("The average is $12M", "Average $12M"),
+    ("Each region has a target of $10M", "Target $10M")])
+def test_a_target_that_single_bars_are_held_against_keeps_its_line(said, label):
+    assert marks("North sells the most", said, **REGIONS)["value_line"]["label"] == label
+
+
+@pytest.mark.parametrize("said", [
+    "Only Kenya meets the target of 75%", "No market meets the target of 75%", "Two of the five markets are above the average of 75%",
+    "Ghana misses the target of 75%", "Satisfaction beat the target of 82%", "Kenya must reach the target of 80%", "Two of six markets beat the target of 78%"])
+def test_a_line_that_shows_the_opposite_of_its_sentence_is_left_out(said):
+    assert not marks("Kenya has the happiest customers", said)
+
+
+def test_a_target_for_defects_is_met_from_below():
+    rate = {"name": "Defect rate", "unit": "%", "vals": (9, 7, 6, 4, 3)}
+    assert marks("Uganda has the fewest defects", "Only Uganda and Senegal meet the target of 5%", **rate)
+    assert not marks("Uganda has the fewest defects", "Kenya meets the target of 5%", **rate)
+
+
 # -------------------------------------------------------------------------------------------------- the difference arrow
 SALES = {"name": "Revenue", "unit": "$m", "vals": (90, 70, 42, 25, 20)}
 
@@ -110,6 +167,42 @@ def test_a_comparison_the_bars_show_keeps_its_arrow(title, ends):
     ("CO2 emissions", "kt", "Kenya emits more than Ghana"), ("Average span", "reports", "Kenya has wider spans than Ghana")])
 def test_the_words_that_go_with_a_measure_count_as_the_measure(name, unit, title):
     assert "delta" in marks(title, name=name, unit=unit)
+
+
+@pytest.mark.parametrize("title", [
+    "Kenya is above plan, Nigeria below", "Kenya is ahead of plan while Ghana is behind", "Kenya's gap to target is wider than Nigeria's",
+    "Kenya beats target, Uganda misses", "Kenya is above average, Uganda below", "Kenya is over quota, Uganda under", "Kenya is above water, Uganda below",
+    "Kenya's lead is wider than Nigeria's", "Kenya leads in revenue, Nigeria in margin", "Kenya is $20M above plan, Ghana is on plan",
+    "Kenya and Ghana together are ahead of budget"])
+def test_two_bars_held_against_a_plan_are_not_compared_with_each_other(title):
+    assert not marks(title, **SALES)                       # "2.1x" from Nigeria to Kenya
+
+
+def test_two_bars_held_against_a_plan_in_arabic():
+    for title in ("كينيا أعلى من الخطة وغانا دونها", "كينيا فوق المتوسط وأوغندا تحته"):
+        assert not marks(title, name="الإيرادات", unit="مليون", vals=SALES["vals"], cats=AR)
+
+
+@pytest.mark.parametrize("title", ["Kenya is $20M ahead of Ghana and beats the plan", "On average Kenya sells more than Ghana",
+                                   "Kenya's sales are more than twice those of Nigeria", "Kenya is ahead, Ghana is behind"])
+def test_a_plan_in_the_sentence_does_not_cost_a_true_comparison_its_arrow(title):
+    assert "delta" in marks(title, **SALES)
+
+
+def test_a_bar_called_budget_is_a_bar():
+    two = {"name": "EBITDA", "unit": "$m", "kind": "column", "cats": ("Budget", "Outlook"), "vals": (150, 132)}
+    assert marks("The outlook is below budget", **two)["delta"]["to"] == "Outlook"
+    assert not marks("The outlook is below last year's plan", **two)
+
+
+def test_ahead_on_waiting_time_does_not_point_at_the_longer_bar():
+    assert not marks("Kenya leads Uganda", name="Delivery time", unit="days", vals=(9, 7, 6, 4, 3))
+    assert "delta" in marks("Kenya is slower than Uganda", name="Delivery time", unit="days", vals=(9, 7, 6, 4, 3))
+
+
+@pytest.mark.parametrize("share", ["two thirds", "three quarters", "almost all", "most"])
+def test_a_share_of_the_total_gets_no_bracket(share):
+    assert not marks(f"Kenya and Ghana together account for {share} of revenue", **SALES)
 
 
 def test_a_sum_of_something_else_gets_no_bracket():
@@ -155,6 +248,40 @@ def test_a_bullet_can_deny_the_growth_too():
     "Revenue grows every year", "Steady growth in revenue", "Revenue grew 10% a year", "Revenue grew while headcount stayed flat",
     "Revenue rose as costs fell", "Revenue keeps growing, with no sign of slowing", "Lower prices lifted revenue", "New markets drive the business", "نمت الإيرادات كل عام"])
 def test_the_growth_arrow_stays_where_the_slide_agrees(title):
+    assert growth(title) == "CAGR +10.0%"
+
+
+@pytest.mark.parametrize("title", [
+    "Growth ended in 2023", "Growth paused in 2024", "Revenue has gone sideways since 2023", "Revenue growth has collapsed from 30% to 1%",
+    "Growth has dried up since 2023", "Growth has all but stopped", "All the growth came before 2023", "Revenue hit a ceiling in 2023",
+    "Revenue is treading water", "Growth tailed off", "Growth is over", "انتهى النمو في عام 2023", "Revenue grew at an average of 12% a year"])
+def test_growth_that_has_ended_by_its_title_gets_no_arrow(title):
+    assert growth(title) is None
+
+
+@pytest.mark.parametrize("vals", [(100, 130, 165, 166, 167), (100, 101, 100, 102, 103), (100, 101, 102, 140), (100, 120, 140, 138),
+                                  (200, 150, 120, 118, 117)])
+def test_bars_that_stopped_moving_get_no_single_rate_whatever_the_title(vals):
+    years = [str(2026 - len(vals) + j) for j in range(len(vals))]
+    assert CM.auto_growth(years, list(vals), "$m") is None
+    assert wanted_growth({"cagr": True}, years, [float(v) for v in vals], "$m")    # the writer may still ask for one
+
+
+@pytest.mark.parametrize("vals", [(100, 110, 121, 133), (50, 60, 70, 80, 90), (842, 801, 763, 700), (118, 131, 142)])
+def test_bars_that_keep_moving_keep_their_rate(vals):
+    assert CM.auto_growth([str(2026 - len(vals) + j) for j in range(len(vals))], list(vals), "$m")
+
+
+@pytest.mark.parametrize("bullet,arrow", [
+    ("Growth stalled in 2024", False), ("Flat since 2023", False), ("Revenue grew 4% a year", False), ("CAGR of 7%", False),
+    ("The market grew 12% a year", True), ("Prices were flat", True), ("The merger ended in 2023", True), ("Online revenue grew 20% a year", True)])
+def test_a_bullet_that_names_no_other_measure_counts(bullet, arrow):
+    assert bool(growth("A healthy business", bullet)) == arrow
+
+
+@pytest.mark.parametrize("title", ["Growth continues", "Growth comes from three regions", "Growth is driven by exports", "Growth has not slowed",
+                                   "Growth has more than doubled the business", "Revenue ended 2024 at $133M"])
+def test_growth_that_goes_on_keeps_its_arrow(title):
     assert growth(title) == "CAGR +10.0%"
 
 

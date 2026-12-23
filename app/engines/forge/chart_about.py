@@ -49,7 +49,7 @@ _NEUTRAL = _set("""
 a an the and or but nor yet so of on in at to by for from with within into onto over under above below between among across
 against than as versus vs per via while whereas although though both either neither not no none never nor
 is are was were be been being has have had do does did can could will would should must may might
-i we our us you your he she his her its their theirs whose what there here
+i we our us you your he she his her its their theirs whose what there here that those
 all every each any some most many few several only just even still already yet now today currently again also too
 one two three four five six seven eight nine ten first second third half twice double doubled triple tripled times
 more less fewer most least much far well slightly clearly comfortably narrowly easily nearly almost about around roughly
@@ -105,6 +105,10 @@ fee fees tariff loan loans deposit deposits claim claims fill backlog
 موظف موظفين موظفون عمالة وظائف رواتب أجور إنتاجية إنتاج طلب طلبات عملاء عميل مستخدمين أعضاء زوار زيارات ركاب متجر متاجر مصنع مصانع
 طاقة مخزون ديون نقد استثمار استثمارات نمو واردات صادرات انبعاثات جودة تسليم استجابة تحويل حضور سكان تضخم بطالة فائدة إيجار
 """)
+# measures of which less is better: "ahead" and "meets the target" then point to the shorter bar
+LESS_IS_BETTER = _set("""price cost costs spend expense fee time delay wait duration complaint defect error accident incident injury absence churn turnover
+attrition waste emission debt leverage vacancy unemployment inflation backlog risk downtime outage crime mortality
+سعر تكلفة تكاليف شكوى شكاوى أخطاء حوادث دوران ديون انبعاثات بطالة تضخم""")
 # the words that go with a measure: {"price", ...}: words that say it, those that say there is more of it, and less
 _GOES_WITH = [(_set(a), _set(b), _set(hi), _set(lo)) for a, b, hi, lo in (
     ("price fee tariff rent charge fare cost سعر أسعار تكلفة", "charge charges price priced cost costs pay pays تكلف يكلف",
@@ -133,13 +137,17 @@ _PACE = re.compile(r"(?i)\b(?:grow\w*|grew|outgr\w+|outpac\w*|fast|faster|fastes
 UP = re.compile(r"(?i)\b(?:gr[eo]w\w*|rise\w*|rose|rising|increas\w*|climb\w*|jump\w*|surg\w*|doubl\w*|tripl\w*|expand\w*|gain\w*|"
                 r"higher|soar\w*|lift\w*|up)\b|(?<!\w)[وف]?(?:[نت]نمو|نمت?|نما|ارتفعت?|[يت]رتفع|زادت?|[يت]زداد|تضاعفت?|[يت]تضاعف|صعدت?)(?!\w)")
 DOWN = re.compile(r"(?i)\b(?:fall\w*|fell|drop\w*|declin\w*|decreas\w*|shr[aiu]nk\w*|slid\w*|slump\w*|contract(?:ed|s|ing)|lost|los(?:es|ing)|"
-                  r"down|lower|halv\w*|cuts?|cutting|eas(?:ed|es|ing)|reduc\w*|tumbl\w*|plung\w*|sank|sinks?)\b|"
+                  r"down|lower|halv\w*|cuts?|cutting|eas(?:ed|es|ing)|reduc\w*|tumbl\w*|collaps\w*|plung\w*|sank|sinks?)\b|"
                   r"(?<!\w)[وف]?(?:انخفضت?|[يت]نخفض|تراجعت?|[يت]تراجع|هبطت?|[يت]هبط|تقلصت?|[يت]تقلص)(?!\w)")
 STUCK = re.compile(r"(?i)\b(?:flat\w*|stall\w*|stagna\w*|plateau\w*|unchanged|standstill|stuck|peaked|slow(?:ed|s|ing|down)|"
                    r"level(?:s|led|ed|ling|ing)? (?:off|out)|little changed|los(?:t|es|ing) momentum|(?:ran|run|runs|running) out of steam|"
+                   r"sideways|nowhere|tread(?:s|ing) water|(?:run|ran) (?:its|their) course|(?:hit|hits|reached|at|under) (?:a|the|its) ceiling|"
+                   r"(?:growth|momentum|spurt|boom|expansion)\b(?:\s+\w+)?\s+(?:(?:has|have|had|is|was|are|were|been|now)\s+)*(?:over(?!\s*\d)|gone|behind us|at an end|history|"
+                   r"negligible|came to (?:an end|a halt|a stop)|ground to a halt)|"
+                   r"(?:little|hardly any|barely any|scant) (?:growth|change|movement)|all (?:the|its|our) growth (?:came|happened|was) before|"
                    r"(?:no|zero|without|hardly|barely|scarcely|not|no longer|never|n't|stop(?:s|ped)?|ceased(?: to)?|halted)\s+(?:any\s+|been\s+|really\s+|more\s+)?"
                    r"(?:growth|gr[eo]w\w*|ris(?:e|en|ing)|rose|increas\w*|chang\w*|mov\w*|expand\w*|fall\w*|fell|declin\w*|dropp\w*))\b|"
-                   r"(?<!\w)[وف]?(?:ثابتة?|ثبتت?|ركود|راكدة?|جمود|توقفت?|[يت]توقف|تباطأت?|[يت]تباطأ|تباطؤ|لم\s+(?:[يت]نمو?|[يت]رتفع|[يت]زد|[يت]تغير))(?!\w)")
+                   r"(?<!\w)[وف]?(?:ثابتة?|ثبتت?|ركود|راكدة?|جمود|توقفت?|[يت]توقف|تباطأت?|[يت]تباطأ|تباطؤ|انتهى|انتهت|[يت]راوح مكانه[ا]?|فقد(?:ت)?\s+\S+\s+زخم\w*|(?:ال)?نمو قبل|لم\s+(?:[يت]نمو?|[يت]رتفع|[يت]زد|[يت]تغير|[يت]تحرك))(?!\w)")
 _STEADY = re.compile(r"(?i)\b(?:stable|steady)\b|(?<!\w)(?:مستقرة?|استقرت?)(?!\w)")    # "steady growth" is growth
 _GROWTH = re.compile(r"(?i)\b(?:growth|cagr|change|increase|yoy)\b|(?<!\w)(?:ال)?(?:نمو|تغير)(?!\w)")
 _VAGUE = _set("""value values series data figure figures amount number count total average mean median level score index rate
@@ -273,14 +281,30 @@ def _head(name: str) -> str:
 
 # ------------------------------------------------------------------------------------ does a growth arrow fit the slide?
 _BY_YEAR = re.compile(r"(?i)(\d+(?:\.\d+)?)\s*(?:%|٪|percent)\s*(?:compound(?:ed)?\s+)?(?:(?:a|per|each|every)\s+year|annual\w*|yearly|p\.a\.|cagr|"
-                      r"growth a year|سنوي\w*|في السنة)|\bcagr\s*(?:of|:|is|was)?\s*(\d+(?:\.\d+)?)\s*%")
+                      r"growth a year|سنوي\w*|في السنة)|\bcagr\s*(?:of|:|is|was)?\s*(\d+(?:\.\d+)?)\s*%|"
+                      r"\b(?:gr[eo]w\w*|rose|rising|increas\w*|fell|falling|declin\w*)\b[^.;]*?\baverage (?:rate )?of\s+(\d+(?:\.\d+)?)\s*%")
+# "growth has ...": what it has done decides, and only the words for growth that goes on let the arrow stand
+_GROWTH_DID = re.compile(r"(?i)\b(?:growth|momentum)\b(?:\s+(?:in|of|at)\s+\w+)?\s+(?P<aux>(?:has|have|had|is|was|are|were)\s+)?(?:(?:been|also|now|since|really|clearly|largely|"
+                         r"mostly|mainly|sharply|suddenly|finally)\s+)*(?P<did>[a-z]+)")
+_GOES_ON = _set("""continue continues continued continuing accelerate accelerated accelerates accelerating strong stronger strongest steady robust healthy solid
+broad resilient drive driven led lead came come comes coming reached reach averaged average doubled picked sped held hold holds holding remain remained remains
+stay stayed stays above ahead fast faster high higher highest rapid double tripled exceed exceeded beat outpaced outpace the a an at on in from to across by per with
+and or modest organic profitable sustained supported fuelled fueled powered based expected set likely about due up positive visible evident real concentrated
+spread funded key our every even consistent stable unbroken impressive good great well under rate rates story plan plans potential needed required projected
+forecast planned needs need topped added brought delivered lifted pushed helped raised widened more""")
+
+
+def _growth_ended(text: str) -> bool:
+    """"Growth has dried up", "growth tailed off": growth is what the clause speaks of, and it does not go on."""
+    return any(stem(m.group("did")) not in _GOES_ON and not re.match(r"over\s*\d", text[m.start("did"):]) and (m.group("aux") or m.group("did").endswith("ed")) for m in _GROWTH_DID.finditer(text))
 
 
 def says_moved(text: str) -> int | None:
     """What a clause says a value did: 1 up, -1 down, 0 nothing (flat, stalled, no longer growing); None: it does not say,
     or says both."""
     text = re.sub(r"(?i)\bno signs? of \w+", "", text)      # "growing, with no sign of slowing"
-    if STUCK.search(text):
+    text = re.sub(r"(?i)(?:\b(?:not|never|yet to)|n't)\s+(?:yet\s+)?(?:slow|stall|stop|paus|end|fad|level)\w*(?:\s+(?:down|off))?", "", text)
+    if STUCK.search(text) or _growth_ended(text):
         return 0
     up, down = bool(UP.search(text)), bool(DOWN.search(text))
     if up == down:
@@ -292,13 +316,33 @@ def says_moved(text: str) -> int | None:
 _NOT_AMOUNTS = _set("margin profit profitability profitable cost price share churn turnover satisfaction return هامش ربح ربحية تكلفة سعر حصة رضا")
 
 
+def _rates(texts: list[str]) -> list[float]:
+    """The yearly rates some sentences give."""
+    return [float(next(filter(None, hit))) for t in texts for hit in _BY_YEAR.findall(t.translate(CM._DIGITS))]
+
+
+_OTHERS = _set("market markets sector industry economy competitor competitors rival rivals peer peers other others rest country region "
+               "سوق قطاع اقتصاد منافسين منافسون")
+
+
+def _is_its_growth(ab: About, clause: str) -> bool:
+    """Is a clause about how the chart's own measure grew? It names the measure, or growth and no other measure
+    ("Growth stalled in 2024"), or nothing at all ("Flat since 2023")."""
+    if ab.names_it(clause):
+        return not ab.foreign(clause, True)
+    if {stem(w) for w in _WORD.findall(clause)} & _OTHERS - ab.words:
+        return False                                       # "The market grew 12% a year"
+    left = STUCK.sub(" ", clause) if not _GROWTH.search(clause) else _GROWTH.sub(" ", clause)
+    return not ab.foreign(left, measures_only=bool(_GROWTH.search(clause) and not re.search(r"(?i)\b(?:in|of|for|at)\s+[a-z]", clause)))
+
+
 def growth_fits(ab: About, said: list[tuple], pct: float, series: str = "", others=()) -> bool:
     """May the chart carry a growth arrow of `pct` a year beside what the slide says? Not when the title or the takeaway
     says it stood still, stalled or went the other way ("Revenue has been flat", "+13.9%" under "Growth has stalled"),
     gives another yearly rate, or, for the arrow of one series, is about another measure of it ("Online margin").
     `others`: the other series, which may well have done something else."""
     head = [t for where, t in said if where in ("title", "takeaway")]
-    rates = [float(a or b) for t in head for a, b in _BY_YEAR.findall(t.translate(CM._DIGITS))]
+    rates = _rates(head)
     if rates and not any(abs(r - abs(pct)) <= (0.5 if r.is_integer() else 0.15) + 1e-9 for r in rates):
         return False
     way, agree, against, owner = 1 if pct > 0 else -1, False, False, "ours"
@@ -325,5 +369,7 @@ def growth_fits(ab: About, said: list[tuple], pct: float, series: str = "", othe
                 against = against or move != way
     if against and not agree:
         return False
-    return not any(says_moved(c) == 0 and (ab.names_it(c) or series and names_in(c, [series])) and not ab.foreign(c, True)
-                   for where, t in said if where == "other" for c in _CUT.split(t))
+    rest = [c for where, t in said if where == "other" for c in _CUT.split(t)]
+    rest = [c for c in rest if series and names_in(c, [series]) and not ab.foreign(c, True) or _is_its_growth(ab, c)]
+    return not any(says_moved(c) == 0 for c in rest) and all(
+        any(abs(r - abs(pct)) <= (0.5 if r.is_integer() else 0.15) + 1e-9 for r in _rates([c])) for c in rest if _rates([c]) and not ab.foreign(_GROWTH.sub(" ", c)))

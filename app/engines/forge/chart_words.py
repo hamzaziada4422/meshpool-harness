@@ -12,7 +12,7 @@ import re
 from typing import NamedTuple
 
 from . import chart_math as CM
-from .chart_about import _WORD, ABOVE, DOWN, UP, About, stem
+from .chart_about import _WORD, ABOVE, DOWN, LESS_IS_BETTER, UP, About, _set, stem
 
 _COMPARE = re.compile(
     r"(?i)\b(?:vs\.?|versus|than|gap|above|below|behind|ahead|leads?|leading|led|lag\w*|trail\w*|beats?|outpac\w*|"
@@ -32,21 +32,24 @@ _ADDED = re.compile(
     r"(?:two|three|four|five) (?:largest|biggest)|total of)\b|(?<!\w)(?:معاً|معا|مجتمعة|مجتمعين)(?!\w)")
 _TOP = re.compile(r"(?i)\b(?:(?:top|largest|biggest) (two|three|four|five|[2-5])|(two|three|four|five|[2-5]) (?:largest|biggest))\b")
 _COUNT = {"two": 2, "three": 3, "four": 4, "five": 5}
-# the words for a level others are held against, and the few words before one that say whose level it is
-_WHOSE = r"(?:company|group|industry|sector|market|peer|national|regional|global|world|portfolio|network|class|league|country|" \
-         r"state|city|fleet|branch|OECD|EU|UK|US)"
-_LEVEL = r"(?:average|mean|median|benchmark|norm|target|goal|hurdle rate|hurdle|threshold|cost of capital|WACC)"
-_AR_LEVEL = r"(?:متوسط|المتوسط|وسيط|الوسيط|معيار|المعيار|المستهدف|مستهدف|الهدف|هدف)"
-_FIG = r"(?P<fig>[~]?(?:USD|EUR|GBP|SAR|AED|EGP)?\s?[$€£]?\s?\d[\d,]*(?:\.\d+)?\s?(?:%|٪|percent\b|pp\b|x\b|(?:bn|mn|million|billion|thousand|[mkbMKB])\b)?)"
-_WHOSE = rf"(?:(?:(?:19|20)\d\d|{_WHOSE})[\s-]+){{0,2}}"
-_FASTER = r"(?!\s*(?:\w+\s+){0,2}(?:of|out of|\w+er|more|less)\b)(?!\d|[.,]\d)"    # "an average of 12 days faster" is no level
-_REF = (re.compile(rf"(?P<name>{_WHOSE}{_LEVEL})\s*(?:\(|:|=|,?\s*\b(?:of|is|was|at|stands at|sits at|remains)\b)\s*{_FIG}{_FASTER}",
-                   re.I),
-        re.compile(rf"\b(?:the|a|an|its|our|their)\s+{_FIG}\s+(?P<name>{_WHOSE}{_LEVEL})\b", re.I),
-        re.compile(rf"(?<!\w)(?P<name>{_AR_LEVEL}(?:\s+(?!البالغ|هو|هي)\w+)?)\s+(?:البالغة?|هو|هي|عند|يبلغ|تبلغ)?\s*{_FIG}"))
-_HELD = re.compile(r"(?i)\b(?:above|below|under|over|than|against|versus|vs\.?|beats?|miss\w*|exceed\w*|meets?|reach\w*|short of|"
-                   r"at least|to|from|average (?:is|was|of)|median (?:is|was|of)|benchmark (?:is|was|of)|target (?:is|was|of))\b|"
-                   r"(?<!\w)(?:أعلى|أقل|من|فوق|تحت|دون|عن|يبلغ|البالغ|هو)(?!\w)")
+_SHARE = re.compile(r"(?i)\b(?:half|thirds?|quarters?|fifths?|most of|majority|bulk|share of|(?:almost|nearly|virtually|practically) all)\b|"
+                    r"(?<!\w)(?:نصف|ثلث|ثلثا|ثلثي|ربع|معظم)(?!\w)")
+# what a bar is held against when it is not another bar
+_YARDSTICK = re.compile(r"(?i)(?<!on )\baverage\b|\b(?:plans?|planned|targets?|goals?|budget(?:ed)?|mean|median|norm|benchmarks?|thresholds?|hurdle|forecasts?|"
+                        r"guidance|quotas?|expect(?:ed|ations?)|objectives?|ambitions?|outlook|break-?even|(?:last|previous|prior) year)\b|"
+                        r"(?<!\w)[وفبلك]?(?:ال|لل)?(?:خطة|مخطط|مستهدف|هدف|متوسط|وسيط|ميزانية|موازنة|معيار|توقعات|متوقع)(?!\w)")
+# a comparison of two bars runs straight from its word to the second bar: "above Ghana", "than those of Ghana"
+_AGAINST = re.compile(r"(?i)\b(?:than|above|below|behind|ahead(?: of)?|over|under|leads?|leading|led|lag\w*|trail\w*|beat(?:s|en)?|beating|outsell\w*|outsold|outpac\w*|outgr\w+|outperform\w*|outstrip\w*|outearn\w*|outspen\w*|outrank\w*|outweigh\w*|"
+                      r"exceed\w*|surpass\w*|overt\w+|undercut\w*|tops|topped|vs\.?|versus|twice|double|triple|half|times|\d+(?:\.\d+)?x|premium|discount|gap)(?!\w)|"
+                      r"(?<!\w)[وف]?(?:أعلى|أقل|أكثر|أكبر|أصغر|أدنى|أفضل|ضعف|ضعفي|أضعاف|نصف|مقارنة|مقابل|فوق|تحت|دون|[يت]تجاوز|[يت]فوق|[يت]تفوق|[يت]تقدم)(?!\w)")
+_GLUE = _set("""of to as the a that those what in at by much many is are was were does do on with just only even times size level levels
+من على عن في ما ب إلى مع تلك ذلك""")
+_LEADS = _set("""lead leads leading led ahead best highest most first strongest top tops while and but whereas is are clearly far well comfortably on in with the
+على في بينما""")
+_BEHIND = re.compile(r"(?i)\W*(?:(?:is|are|comes?|remains?|clearly|well|far)\s+){0,2}(?:lag\w*|trail\w*|(?:last|lowest|weakest|least)\b|behind\b)")
+_MARGIN = re.compile(r"(?i)\b(?:gap|lead|advantage|shortfall|deficit|distance|difference|variance)\b")
+_JUDGES = re.compile(r"(?i)\b(?:leads?|leading|led|ahead|behind|beats?|beating|better|best|stronger|weaker|outperform\w*|lag\w*|trail\w*|surpass\w*)\b|"
+                     r"(?<!\w)(?:أفضل|[يت]تفوق|[يت]تقدم|[يت]تصدر)(?!\w)")
 # words that head a bar but name nothing when a sentence uses them
 _COMMON = {"other", "others", "all", "total", "rest", "none", "average", "mean", "median", "target", "plan", "actual", "budget",
            "yes", "no", "now", "today", "before", "after", "new", "old", "current", "benchmark", "peers"}
@@ -177,7 +180,7 @@ _MULT = re.compile(r"(?i)(?P<how>\b(?:more than|over|at least|less than|under|be
                    r"(?<!\w)(?P<n>" + "|".join(sorted(_TIMES, key=len, reverse=True)) + r")(?!\w)")
 
 
-def _sign(text: str, ab: About) -> int | None:
+def sign(text: str, ab: About) -> int | None:
     """1: the subject stands above, -1: below, 0: no word says so, None: the words disagree."""
     text = _MULT.sub(lambda m: " half " if _TIMES[m.group("n").lower()] == 2 and m.group("n").lower()[:4] in ("half", "halv", "نصف")
                      else " twice ", text)                 # "more than half of" is below
@@ -237,6 +240,25 @@ def stated_change(text: str, a: float, b: float, unit: str) -> Stated:
     return Stated(True, how, fwd, figure)
 
 
+def _yardstick(text: str, ab: About) -> bool:
+    """Is something other than a bar what a sentence compares with? "Average" in front of the measure is part of it."""
+    return any(not (m.group(0).lower() in ("average", "mean", "median") and (w := _WORD.match(text, m.end() + 1)) and stem(w.group(0)) in ab.words)
+               for m in _YARDSTICK.finditer(text))
+
+
+def _joins(joined: str, after: str, ab: About) -> bool:
+    """Does the comparison run from one bar to the other? "Kenya is above Ghana" does, "Kenya is above plan, Ghana
+    below" does not; "Kenya leads while Ghana trails" does too."""
+    own = ab.words | ab.extra | ab.heads
+
+    def only(text, words):
+        text = _OVER.sub(" ", _UNDER.sub(" ", _FIGURE.sub(" ", text))) if words is _GLUE else text
+        return all(stem(w) in words or stem(w) in own or w.lower() in ("s", "'s") for w in _WORD.findall(text))
+    if any(not re.search(r"[,;:\u060c]", joined[m.end():]) and only(joined[m.end():], _GLUE) for m in _AGAINST.finditer(joined)):
+        return True
+    return bool(_POSITION.search(joined) or _OVER.search(joined)) and only(joined, _LEADS) and bool(_BEHIND.match(after))
+
+
 def compared(text: str, cats: list[str], row: list[float], unit: str, title: bool, ab: About | None = None,
              before: str = "") -> dict | None:
     """The difference arrow a sentence calls for: it measures one bar against one other, in the chart's own measure, and
@@ -247,18 +269,19 @@ def compared(text: str, cats: list[str], row: list[float], unit: str, title: boo
     js = list(dict.fromkeys(j for _, _, j in at))
     runs = CM.all_periods(cats)
     way: int | None = 0                                    # 1: the subject stands above the base
+    joined = after_2 = ""
     if len(js) == 2:
         end, start = next(e for _, e, j in at if j == js[0]), next(s for s, _, j in at if j == js[1])
         joined, before_1, after_2 = text[end:start], text[:next(s for s, _, j in at if j == js[0])], text[next(
             e for _, e, j in at if j == js[1]):]
-        way = _sign(joined, ab)
+        way = sign(joined, ab)
         if way == 0:                                       # "more people choose A than B"; "A is strong, B trails"
             trails = re.match(r"\W*(?:\w+\s+)?(?:lag\w*|trail\w*|leads?|led|is (?:behind|ahead))\b", after_2)
-            way = -(_sign(trails.group(0), ab) or 0) if trails else _sign(before_1 + " \n " + after_2, ab)
+            way = -(sign(trails.group(0), ab) or 0) if trails else sign(before_1 + " \n " + after_2, ab)
     if len(cats) == 2:
         base, subj = 0, 1
         if len(js) == 1:
-            way = _sign(text, ab)
+            way = sign(text, ab)
             way = -way if js[0] == 0 and way else way
         elif len(js) == 2 and js[0] == 0 and way:
             way = -way
@@ -284,13 +307,24 @@ def compared(text: str, cats: list[str], row: list[float], unit: str, title: boo
     st = stated_change(text, a, b, unit)
     if not st.fits or must and st.how is None:
         return None
+    def bare(part):                                        # a bar can be called "Budget", and on a chart over time so can last year
+        for c in sorted(cats, key=len, reverse=True):
+            part = re.sub(rf"(?i)(?<!\w){re.escape(c)}(?!\w)", "\x01", part)
+        return re.sub(r"(?i)\b(?:last|previous|prior) year\b", "\x01", part) if runs else part
+    blank = bare(text)
+    if _yardstick(bare(joined), ab) or not st.figure and (_yardstick(blank, ab) and not (runs and _MOVED.search(text)) or
+                                                 len(cats) > 2 and not _BETWEEN.search(text) and not _joins(joined, after_2, ab) or
+                                                 _MARGIN.search(joined) and re.search(r"(?i)\bthan\b", joined)):
+        return None                                        # held against the plan, not against each other
+    if (ab.words & LESS_IS_BETTER or ab.time) and _JUDGES.search(blank) and not st.figure:
+        return None                                        # "ahead" on waiting time: is that the longer bar?
     # a figure the bars give is the sentence's proof, unless it speaks of a pace or of another measure by name
     if not (st.figure and (not ab.known or not ab.foreign(text, measures_only=True))):
         part = ab.scope(text, lambda c: bool(_COMPARE.search(c) or _MOVED.search(c)), before)
         if part is None:
             return None
         if way is None:
-            way = _sign(part, ab)
+            way = sign(part, ab)
     if way is None and not st.figure or way and (b - a) * way < 0:
         return None                                        # the title puts the subject ahead and the bars put it behind
     if not st.forward:
@@ -322,72 +356,8 @@ def added_up(text: str, cats: list[str], row: list[float], unit: str, title: boo
         return None
     if any(_is(f, total, unit) for f in figs):
         return (js[0], js[-1]) if not ab.known or not ab.foreign(text, measures_only=True) else None
-    if not title or any(f.kind == "money" for f in figs) or _SHARE.search(text) or ab.scope(text, _ADDED.search, before) is None:
+    if not title or any(f.kind == "money" for f in figs) or _SHARE.search(text) or _yardstick(ab._blank(text), ab) or ab.scope(text, _ADDED.search, before) is None:
         return None
-    if re.search(r"(?i)\bmore\b.*\bthan\b.*\b(?:others?|rest|remaining)\b", text) and total <= sum(row) - total:
+    if re.search(r"(?i)\b(?:more|larger|bigger)\b.*\bthan\b.*\b(?:others?|rest|remaining)\b|\b(?:outsell|exceed|outweigh)\w*\b.*\b(?:others?|rest|remaining)\b", text) and total <= sum(row) - total:
         return None
     return js[0], js[-1]
-
-
-def reference(text: str, cats: list[str], row: list[float], unit: str, ab: About | None = None, before: str = "") -> dict | None:
-    """The line at the average, benchmark or target a sentence states, with the slide's own figure and words. The
-    sentence has to be about the chart's measure, about its year, and about every bar the line crosses."""
-    if not _HELD.search(text):
-        return None
-    ab = ab or About({"unit": unit}, None, cats)
-    text = text.translate(CM._DIGITS)
-    for rx in _REF:
-        for m in rx.finditer(text):
-            figs = figures(m.group("fig"))
-            if len(figs) != 1:
-                continue
-            f, u, pct, xs = figs[0], unit.strip().lower(), CM.is_percent(unit), bool(re.match(r"(?i)\s*x\b", unit))
-            if f.kind == "pct" and not pct or f.kind == "x" and not xs or f.kind == "pp" or (
-                    f.kind == "plain" and pct) or f.kind == "money" and (pct or xs):
-                continue                                   # a figure in another unit is about something else
-            spell = re.match(r"\s*(year|month|week|day|hour|minute)s?\b", text[m.end("fig"):], re.I)
-            if spell and spell.group(1).lower() not in u:
-                continue                                   # "an average of 4 years" beside headcounts
-            v = f.value * (f.scale / _unit_scale(unit) if f.scale else 1.0)
-            name = re.sub(r"\s+", " ", m.group("name")).strip()
-            word = name.lower().split()[-1]
-            if not 0.5 * min(row) <= v <= 1.3 * max(row) or any(word in str(c).lower() for c in cats):
-                continue                                   # off the chart's range, or a bar shows it already
-            if not _is_ours(text, m, cats, row, unit, v, ab, before):
-                continue
-            shown = f"{f.value:,.{f.dec}f}"
-            cur = re.match(r"\s*([$€£])", m.group("fig"))
-            tail = "%" if pct else "x" if xs else (re.search(r"(?i)(bn|mn|m|k|b)\s*$", m.group("fig")) or [""])[0]
-            return {"value": v, "label": f"{name[:1].upper()}{name[1:]} {cur.group(1) if cur else ''}{shown}{tail}"}
-    return None
-
-
-_SHARE = re.compile(r"(?i)\b(?:half|third|quarter|most of|majority|bulk|share of)\b|(?<!\w)(?:نصف|ثلث|ربع|معظم)(?!\w)")
-_OWN = re.compile(r"(?i)\b(?:its|their|own)\s+(?:own\s+)?(?:\S+\s+)?$")
-
-
-def _is_ours(text: str, m: re.Match, cats, row, unit: str, v: float, ab: About, before: str) -> bool:
-    """Is the level a sentence states one of the chart's own measure, for all its bars, and do the bars it names stand
-    where it says? The level's own words come out first: "the 9% cost of capital" is not about cost."""
-    a, b = m.start(), m.end()
-    bare = text[:a] + " \x02 " + text[b:]                  # the level, whose name may give a year that the label shows
-    at = names_in(text, cats)
-    if at and _OWN.search(text[:m.start("name")] if m.start("name") < m.start("fig") else text[:m.start("fig")]) or any(
-            re.fullmatch(r"\W*(?:'s|\u2019s)?\s*", text[e:a]) and re.match(r"['\u2019]s", text[e:]) for _, e, _ in at) or any(
-            re.fullmatch(r"\s+(?:for|in|at|of|في|ل)\s+", text[b:s]) for s, _, _ in at if s >= b):
-        return False                                       # the target of one bar is no line across the others
-    part = ab.scope(bare, lambda c: "\x02" in c, before)
-    if part is None:
-        return False
-    k, vdec = len(cats), CM.decimals_of(row)
-    for f in figures(part):                                # the other figures of the sentence are the bars', or a count
-        if not (f.kind == "plain" and f.dec == 0 and f.value <= k or any(
-                _is(f, r, unit, vdec) or _is(f, abs(r - v), unit, vdec) for r in row)):
-            return False
-    if _NOT.search(part):
-        return False
-    way = _sign(part[:part.index("\x02")], ab)
-    who = [row[j] for _, _, j in at]
-    if re.search(r"(?i)\b(?:every|all|each|both)\b|(?<!\w)(?:كل|جميع)(?!\w)", part) and not at:
-        who = row
-    return not way or not who or all((r - v) * way >= 0 for r in who)

@@ -5,7 +5,7 @@ import pytest
 
 from engines.forge import chart_auto as CA
 from engines.forge import chart_math as CM
-from engines.forge import chart_words as CW
+from engines.forge import chart_levels as CL
 
 
 @pytest.mark.parametrize("a,b,years", [
@@ -92,7 +92,7 @@ def test_one_comparing_mark_per_chart():
     ("Sales reached the target of 12 out of 15 shops", ""), ("Customers stay above the average of 12 years", "$m"),
     ("The programme is above its target of 48", "$m")])
 def test_a_figure_about_something_else_is_no_reference_line(text, unit):
-    assert CW.reference(text, list("abcd"), [10, 14, 15, 16], unit) is None
+    assert CL.reference(text, list("abcd"), [10, 14, 15, 16], unit) is None
 
 
 def test_a_bridge_highlights_the_step_the_title_names():

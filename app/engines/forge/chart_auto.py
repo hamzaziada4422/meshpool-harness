@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import re
 
+from . import chart_levels as CL
 from . import chart_math as CM
 from . import chart_words as CW
 from .chart_about import growth_fits
@@ -158,7 +159,7 @@ def _auto_annotate(chart: dict, slide: dict | None = None) -> dict:
                 out["brackets"] = [{"from": cats[run[0]], "to": cats[run[1]]}]
                 break
         if k >= 3 and (first or subject) and "value_line" not in chart and "target" not in chart:
-            line = CW.reference(text, cats, vals[0], unit, ab, before)
+            line = CL.reference(text, cats, vals[0], unit, ab, before)
             if line:
                 out["value_line"] = line
                 break

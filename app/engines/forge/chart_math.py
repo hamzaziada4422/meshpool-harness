@@ -7,11 +7,13 @@ chart_auto, build, vizgraph and the checker), so an arrow and the check on it ca
     growth(cats, a, b, j0, j1) -> the yearly rate over the time between the two labels; under two years the rate per
                             quarter or month, which says so; None when the labels carry no dates
     auto_growth(...)     -> the same, only when a growth arrow says something true about the run: nothing to a target,
-                            nothing across a peak or a trough, no growth rate of a percentage
+                            nothing across a peak or a trough or over growth that has stopped, no growth rate of
+                            a percentage
 """
 from __future__ import annotations
 
 import contextvars
+import math
 import re
 from typing import NamedTuple
 
@@ -170,6 +172,18 @@ def turns(vals) -> bool:
     return bool(mid) and (max(mid) > 1.05 * max(ends) or min(mid) < 0.95 * min(ends))
 
 
+def steady(cats, vals) -> bool:
+    """Does one rate from end to end describe the run? Not when it is about nil, when it has stopped or turned by the
+    end (30%, 27%, 1% and 1% are no "14% a year"), or when one step made nearly all of it."""
+    whole = math.log(vals[-1] / vals[0])
+    if abs(vals[-1] / vals[0] - 1) < 0.05 or min(vals) <= 0:
+        return False
+    at = [read(c).at for c in cats]
+    steps = [(math.log(q / p), t1 - t0) for p, q, t0, t1 in zip(vals, vals[1:], at, at[1:])]
+    last = steps[-1][0] / steps[-1][1] / (whole / (at[-1] - at[0]))
+    return last >= 0.25 and max(s / whole for s, _ in steps) <= 0.85
+
+
 def is_percent(unit) -> bool:
     """A percentage of anything: "%", "% of sales", "percent of revenue", "٪ من الإيرادات"."""
     return bool(_PERCENT.search(str(unit or ""))) and not re.match(r"\s*(?:[$€£]|(?:USD|EUR|GBP|SAR|AED|EGP)\b)", str(unit))
@@ -195,7 +209,8 @@ def auto_growth(cats, vals, unit="", names=()) -> Growth | None:
                 _RATE_NAME.search(str(n)) or _SCORE.search(str(n)) for n in names):
         return None
     g = growth(cats, vals[0], vals[-1], 0, len(vals) - 1)
-    if g is None or g.per != "year" or g.needed or turns(vals) or not 0.5 <= abs(g.pct) <= 50 or read(cats[0]).at < 1000:
+    if g is None or g.per != "year" or g.needed or turns(vals) or not 0.5 <= abs(g.pct) <= 50 or read(cats[0]).at < 1000 \
+            or not steady(cats, vals):
         return None                                        # over 50% a year, or from "Year 1": a ramp-up, not growth
     return g
 
