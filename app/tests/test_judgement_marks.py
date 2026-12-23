@@ -217,7 +217,8 @@ def test_no_word_in_a_chevron_is_broken(tmp_path, names):
         assert max(R._need_w(w, size, True) for w in tf.text.split()) <= room / 914400, tf.text
     bars = _named(sl, "ov_ChainBar")
     assert len(bars) == len(steps)
-    for bar, sh in zip(bars, steps):                       # a bar stands over the middle of its chevron, where the name is
+    left = lambda sh: sh.left                              # noqa: E731
+    for bar, sh in zip(sorted(bars, key=left), sorted(steps, key=left)):    # a bar stands over the middle of its chevron
         assert abs(bar.left + bar.width / 2 - sh.left - sh.width / 2) < 0.1 * 914400
 
 
