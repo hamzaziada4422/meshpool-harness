@@ -28,7 +28,7 @@ _ABOUT = re.compile(r"(?i)(?:\b(?:about|around|roughly|nearly|almost|some|close 
 _AGAINST = re.compile(
     r"(?i)\b(?:than|ahead|behind|gap|difference|between|from|versus|vs|against|compared|rose|rise\w*|grew|grow\w*|fell|fall\w*|up|down|by|"
     r"add(?:s|ed)?|lost|loses?|gain\w*|cut\w*|sav\w+|drop\w*|increase\w*|decrease\w*|declin\w*|climb\w*|jump\w*|change\w*|total\w*|sum|"
-    r"combined|together|premium|discount|both|all|each|every|times|double\w*|half|halv\w*|cumulative|more|less|fewer|higher|lower|extra|new|of the|per)\b")
+    r"combined|together|premium|discount|step\w*|uplift|improve\w*|growth|swing|spread|both|all|each|every|times|double\w*|half|halv\w*|cumulative|more|less|fewer|higher|lower|extra|new|of the|per|since|tripl\w*|quadrupl\w*)\b")
 _JOIN = {"in", "of", "a", "an", "at", "on", "by", "to", "is", "or", "as", "per", "last", "this"}
 _TOTAL = re.compile(r"(?i)\b(?:total\w*|overall|altogether|combined|in all|sum|adds? up|group)\b|(?:إجمالي|مجموع)")
 _GENERIC = {"other", "others", "total", "plan", "today", "now", "before", "after", "base", "target", "current", "average", "all", "start",
@@ -58,6 +58,8 @@ def _topic(*texts) -> set:
 def _kind(raw: str, u: str, before: str = "") -> str:
     if re.search(r"[$€£]\s?\d[\d.,]*\s?(?:[-–—]|to|and)\s?$", before) and u not in ("%", "pp", "x"):
         return "amount"                                    # the second end of "$10-25M"
+    if re.search(r"(?:\b(?:EGP|USD|EUR|GBP|SAR|AED|CHF|INR|CNY|JPY)|[$€£])\s?$", before) and u not in ("%", "pp", "x"):
+        return "amount"
     return "pct" if u in ("%", "pp") else "multiple" if u == "x" else "amount" if re.search(r"[$€£]", raw) else "plain"
 
 
@@ -75,19 +77,26 @@ def _kinds(c: dict, labels: str) -> set:
 
 
 def clauses(text: str) -> list[str]:
-    """The text in the pieces that say one thing: cut at a stop, and at a comma or a contrast when both sides hold a
-    figure of their own ("the bill falls by $61K, and heat pumps give $38K of it")."""
+    """The text in the pieces that say one thing: cut at a stop, at a comma, and at an "and" or a contrast with a figure
+    of its own on either side ("ice holds 68% and groundwater 30%"). A short opening stays with what it opens ("In 2025,
+    output reached ...")."""
     out = []
-    for s in re.split(r"(?<!\d)[.;:\n؛]|[.;:؛](?!\d)|\s[-–—]\s", re.sub(r"\*\*", "", text or "")):
+    for s in re.split(r"(?<!\d)[.;:\n؛]|[.;:؛](?!\d)|\s[-–—]\s|[()]", re.sub(r"\*\*", "", text or "")):
         cur = ""
-        for part in re.split(r"([,،]\s+(?:and |but |while )?|\s(?:while|whereas|but)\s)", s):
+        for part in re.split(r"[,،]\s+", s):
+            cur = f"{cur}, {part}" if cur and not _figs(cur) and len(cur.split()) <= 4 else part if not cur else (out.append(cur) or part)
+        out.append(cur)
+    cut = []
+    for c in out:
+        cur = ""
+        for part in re.split(r"(\s(?:and|while|whereas|but|plus|و)\s)", c):
             if cur and _figs(cur) and _figs(part):
-                out.append(cur)
+                cut.append(cur)
                 cur = part
             else:
                 cur += part
-        out.append(cur)
-    return [c.strip() for c in out if c.strip()]
+        cut.append(cur)
+    return [c.strip() for c in cut if c.strip()]
 
 
 def _figs(t: str) -> list:
@@ -155,14 +164,16 @@ def misquotes(charts: list, texts: list, ignore=None, agreement: dict | None = N
     for t, _ids in pairs:
         bench |= {q[0] for q in numbers(str(t or ""), ignore) if _benchmark(str(t), q[0])}
     for text, ids in pairs:
-        both = set(ids or ()) & chart_ids
-        cited = None if not ids or not chart_ids else False if not both else True if both == set(ids) else None
+        same = set(ids or ()) & chart_ids
+        cited = None if not ids or not chart_ids else False if not same else True if same == set(ids) else None
+        before = False
         for cl in clauses(str(text or "")):
             figs = numbers(cl, ignore)
             if not figs or cited is False:
                 continue
             words = _topic(cl)
-            shared = bool(words & topic)
+            shared = bool(words & topic) or before and len(_words(cl)) <= 3   # "the UAE has 150 companies and Egypt 130"
+            before = shared
             said = _measures(cl)
             if said and measures and not said & measures:
                 continue                                   # it names another measure: context, not a quote
@@ -171,6 +182,14 @@ def misquotes(charts: list, texts: list, ignore=None, agreement: dict | None = N
             series = [n for n in names if len(_words(n)) and " ".join(_words(n)) not in _GENERIC and
                       f" {' '.join(_words(n))} " in f" {' '.join(_words(cl))} "]
             one = len({str(c["categories"][i]) for c, i in hits}) == 1 and not (len(names) > 1 and len(set(series)) > 1)
+            plotted = [x for c in charts for se in c.get("series") or [] for x in se.get("values") or [] if isinstance(x, (int, float))]
+            bar = [x for c, i in hits for x in _of_bar(c, i)]
+            if hits and one and len(figs) > 1 and any(_agree(*q, bar, rel) for q in figs):
+                continue                                   # "EBITDA growth of $41M adds $328M": the bar's own value is there
+            both = []
+            if hits and re.search(r"(?i)\band\b|\bplus\b|&|\sو", cl):       # "rate and new hotels add $80M": two bars together
+                own = [x for c, i in hits for se in c["series"] for x in (se.get("values") or [])[i:i + 1] if isinstance(x, (int, float))]
+                both = [a + b for a in own for b in plotted]
             for raw, v, u in figs:
                 at = cl.find(raw)
                 k = _kind(raw, u, cl[:max(at, 0)])
@@ -180,15 +199,24 @@ def misquotes(charts: list, texts: list, ignore=None, agreement: dict | None = N
                     continue
                 loose = 0.1 if _ABOUT.search(cl[:max(at, 0)]) else rel
                 noun = {_stem(w) for w in _words(cl[at + len(raw):])[:1] if w not in _STOP and w not in _JOIN} if k == "plain" else set()
+                if k == "pct" and (topic - {"share"}) and _other_whole(cl[at + len(raw):], topic | labels):
+                    continue                               # "15% of ARR" beside a chart of retention
                 if noun and not noun & (topic | labels) and not u and not shared:
                     continue                               # "14 staff" beside a chart of visits
                 if hits and one and not (_AGAINST.search(_without(cl, hits))):
-                    if (cited or shared) and (shared or not dated or cited) and not _agree(raw, v, u, [x for c, i in hits for x in _of_bar(c, i)], loose):
+                    if (cited or shared) and (shared or not dated or cited) and not _agree(raw, v, u, bar + both, loose):
                         out.append((raw, v, u))
                 elif hits and (cited or shared) or not hits and shared and (_TOTAL.search(cl) or _trend(cl, derived, rel)) and _whole(cl, topic, charts):
-                    if not _agree(raw, v, u, derived, loose):
+                    if not _agree(raw, v, u, derived + both, loose):
                         out.append((raw, v, u))
     return list(dict.fromkeys(out))
+
+
+def _other_whole(after: str, topic: set) -> bool:
+    """The percentage is a part of something the chart does not name."""
+    m = re.match(r"\s*of\s+(?:the\s+|its\s+|our\s+|all\s+|their\s+)*([^\W\d_]\S*(?:\s+[^\W\d_]\S*)?)", after)
+    got = [_stem(w) for w in _words(m.group(1))] if m else []
+    return bool(got) and not set(got) & (topic | {"total", "whole", "all", "it", "them"})
 
 
 def _trend(cl: str, held: list, rel: float) -> bool:
@@ -237,7 +265,7 @@ def wrong_rates(charts: list, labels: list) -> list[tuple]:
         for c in charts:
             years = [_year(x) for x in c.get("categories") or []]
             rows = [se.get("values") or [] for se in c.get("series") or []]
-            rows = [r for r in rows if len(r) == len(years)]
+            rows = [[x if isinstance(x, (int, float)) else 0 for x in r] for r in rows if len(r) == len(years)]   # a gap is no end
             if len(years) < 2 or None in years or not rows:
                 continue
             for r in rows + ([[sum(x) for x in zip(*rows)]] if len(rows) > 1 else []):

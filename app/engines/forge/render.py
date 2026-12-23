@@ -5014,20 +5014,20 @@ def a_argument_only(ctx, s, sl, n):
     argument_layout(ctx, s, sl, n)
 
 
-def _two_on_last(title: str, w: float, most: float, size: float, f, lines: int) -> float:
-    """The width, w or the nearest to it, at which a cover title of 4 words or more ends on two words, on as many lines
-    and with every word whole, whether the program sets it as measured or a little wider or narrower (P26: "Harbour
-    Rovers stadium / assessment"). w when there is none."""
+def last_line_inset(title: str, w: float, size: float, f, lines: int) -> float:
+    """What a cover title box of width w gives up on its far side so that a title of 4 words or more ends on two words, on
+    as many lines and with every word whole, whether the program sets it as measured or a little wider or narrower (P26:
+    "Harbour Rovers stadium / assessment"). 0 when it already does, or when no width does it."""
     from .visual_check import _lines
     if lines < 2 or len(title.split()) < 4:
-        return w
-    for k in sorted(range(-12, 40), key=abs):              # 0.1 in a step, narrower or a little wider
-        cand = w - 0.1 * k
-        if 2.5 <= cand <= most:
-            laid = [_lines(title, cand, size, f, z) for z in (0.93, 0.97, 1.0)]
-            if all(len(ls) <= lines and len(ls[-1].split()) > 1 for ls in laid):
-                return cand
-    return w
+        return 0.0
+    for k in range(0, 60):                                 # a tenth of an inch at a time
+        if w - 0.1 * k < 2.5:
+            break
+        laid = [_lines(title, w - 0.1 * k, size, f, z) for z in (0.93, 0.97, 1.0)]
+        if all(len(ls) <= lines and len(ls[-1].split()) > 1 for ls in laid):
+            return 0.1 * k
+    return 0.0
 
 
 # ------------------------------------------------------------------ archetypes
@@ -5067,7 +5067,6 @@ def a_cover(ctx, s, sl, n):
             last = _wrap_last(clean(s["title"]), cand - 0.2, size, f)
             if len(last.split()) >= 3:
                 break
-        tw_ = _two_on_last(clean(s["title"]), tw_, w, size, f, lines)
     th = lines * _pitch(size, 1.05) / 72 + 0.3
     ty = (4.25 if COVER_DARK else 3.35) - th              # title block ends on a fixed line, whatever its length; on the
                                                            # dark cover the block sits at the optical middle of the page
@@ -5099,7 +5098,7 @@ def a_cover(ctx, s, sl, n):
     tf = t.text_frame
     tf.word_wrap = True
     tf.vertical_anchor = MSO_ANCHOR.TOP if secs else MSO_ANCHOR.BOTTOM
-    tf.margin_left, tf.margin_right = Inches(0), Inches(max(0.0, edge_ - x - tw_))     # the lines break where measured
+    tf.margin_left, tf.margin_right = Inches(0), Inches(last_line_inset(clean(s["title"]), edge_ - x, size, f, lines))
     if secs:
         tf.margin_top = tf.margin_bottom = Inches(0)
     tf.text = clean(s["title"])

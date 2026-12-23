@@ -99,6 +99,10 @@ class Sources:
         P = provenance or {}
         self.drawn = {str(n): self._set([str(e.get("text")).strip() for e in v or [] if e.get("prov")])
                       for n, v in (P.get("slides") or {}).items()}
+        self.untraced: dict = {}                           # what the trace looked for in the cited facts and did not find
+        for x in (P.get("trace") or {}).get("untraced") or []:
+            if isinstance(x, dict):
+                self.untraced.setdefault(str(x.get("slide")), set()).add(str(x.get("figure")).strip())
         self.said, self.cited, self.facts, self.bars = {}, {}, {}, {}
         for n, c in (P.get("cites") or {}).items():
             self.facts[str(n)] = (c.get("source") or [], c.get("chart") or [], c.get("said") or [])
@@ -133,6 +137,8 @@ class Sources:
 
     def has(self, n, raw: str, v: float, u: str) -> bool:
         n, none = str(n), (set(), [])
+        if raw in self.untraced.get(n, ()):
+            return False
         if any(_held(raw, v, u, *d.get(n, none)) for d in (self.drawn, self.cited)):
             return True
         return _held(raw, v, u, *self.said.get(n, none)) and any(

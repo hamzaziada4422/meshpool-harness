@@ -24,7 +24,8 @@ def run(tmp_path, monkeypatch, capsys):
         {"archetype": "closing", "title": "Two steps remain", "steps": [{"action": "Ask", "owner": "Ann", "timing": "May"},
                                                                          {"action": "Answer", "owner": "Bo", "timing": "June"}]}]))
     (fix / "split.json").write_text(json.dumps({"dev": ["01"], "test": []}))
-    monkeypatch.setattr(KIT, "FIX", fix)
+    monkeypatch.setattr(KIT, "FIX", fix, raising=False)      # the kit before it took a folder on its line
+    import engines.forge.build  # noqa: F401 - before the stand-in: a module loaded under it would keep it for later tests
     from engines.forge import validate_pptx as V
     monkeypatch.setattr(V, "validate", lambda *a, **k: {"rules": {"P1": "pass"}, "failures": [], "stats": {}})
 
@@ -33,7 +34,8 @@ def run(tmp_path, monkeypatch, capsys):
         monkeypatch.setattr(X, "check", ooxml(X.check))
         out = tmp_path / "out"
         shutil.rmtree(out, ignore_errors=True)
-        monkeypatch.setattr(sys, "argv", ["forge_kb_eval.py", str(out), "--no-png"])
+        monkeypatch.setattr(sys, "argv", ["forge_kb_eval.py", str(out), "--no-png",
+                                          *(["--fixtures", str(fix)] if hasattr(KIT, "fixtures") else [])])
         KIT.main()
         s = json.loads((out / "summary.json").read_text())
         return capsys.readouterr().out, s["decks"][0], s["aggregate"]

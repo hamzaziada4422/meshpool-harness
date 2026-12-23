@@ -94,7 +94,7 @@ def _has_verb(title: str) -> bool:
     said = TV.other_language(title)
     if said is not None:
         return said
-    if TV.sentence(re.findall(r"[a-z'-]+|[$€£+-]?\d[\d.,]*", title.lower())):
+    if TV.sentence(re.findall(r"[a-z'&-]+|[$€£+-]?\d[\d.,]*", title.lower())):
         return True
     words = re.findall(r"[A-Za-z']+", title.lower())
     for i, w in enumerate(words):
