@@ -1,0 +1,310 @@
+"""Executive summaries and pages of words (swarm item SUMMARY, DK6). The 30 pages in fixtures/summary_text_pages were
+drawn and looked at one by one; each test pins a defect a program can see on them. No rule names a page's words.
+
+Two parts the writer cannot ask for yet are named here: "statement" {"text", "detail"} and "qa" {"items": [{"q", "a"}]}.
+"""
+import functools
+import json
+import re
+import tempfile
+from pathlib import Path
+
+import pytest
+from pptx import Presentation
+
+from engines.forge import render as R
+
+PAGES = json.loads((Path(__file__).parent / "fixtures" / "summary_text_pages" / "slides.json").read_text())
+CHROME = re.compile(r"Title|TitleRule|Firm|Source|ov_Decision|rtl:mirrored")
+IN = 914400
+
+
+def _draw(spec, density="balanced"):
+    with tempfile.TemporaryDirectory() as d:
+        out = str(Path(d) / "d.pptx")
+        R.render([json.loads(json.dumps(spec))], out, carry=False, density=density)
+        return Presentation(out).slides[0]
+
+
+@functools.lru_cache(maxsize=None)
+def page(name):
+    return _draw(PAGES[name])
+
+
+def box(sh):
+    return tuple(round((v or 0) / IN, 2) for v in (sh.left, sh.top, sh.width, sh.height))
+
+
+def body(sl):
+    return [sh for sh in sl.shapes if not CHROME.match(sh.name or "")]
+
+
+def flat(t):
+    return re.sub(r"\s+", " ", re.sub(r"\*\*", "", str(t))).strip()
+
+
+def words(sl):
+    """The words on the page (never the speaker notes)."""
+    out = []
+    for sh in sl.shapes:
+        if sh.has_text_frame:
+            out.append(sh.text_frame.text)
+        elif getattr(sh, "has_table", False) and sh.has_table:
+            out += [c.text for r in sh.table.rows for c in r.cells]
+    return flat(" ".join(out))
+
+
+def holding(sl, text):
+    """The smallest body shape that carries `text`."""
+    hits = [sh for sh in body(sl) if sh.has_text_frame and flat(text) in flat(sh.text_frame.text)]
+    assert hits, f"not on the page: {text!r}"
+    return min(hits, key=lambda sh: len(sh.text_frame.text))
+
+
+def size_of(sh, text):
+    """The type size of the paragraph that carries `text`."""
+    for p in sh.text_frame.paragraphs:
+        if flat(text)[:12] in flat(p.text):
+            return max(r.font.size.pt for r in p.runs if r.font.size)
+    raise AssertionError(f"no paragraph of {sh.name} says {text!r}")
+
+
+def fill_behind(sl, text):
+    """The colour of the filled shape a text stands on, or None on the bare page."""
+    x, y, w, h = box(holding(sl, text))
+    cx, cy = x + min(w / 2, 0.6), y + h / 2
+    got = None
+    for sh in body(sl):                                    # drawn later is on top
+        bx, by, bw, bh = box(sh)
+        if bx <= cx <= bx + bw and by <= cy <= by + bh:
+            f = sh._element.spPr.find("{http://schemas.openxmlformats.org/drawingml/2006/main}solidFill") \
+                if hasattr(sh._element, "spPr") else None
+            if f is not None and len(f):
+                got = (f[0].tag.split("}")[1], f[0].get("val"))
+    return got
+
+
+def form(sl, s):
+    """What a reader sees as the page's design: how its claims are arranged, and the kinds of mark it is made of."""
+    at = [box(holding(sl, p["lead"])) for p in s["points"][:4] if flat(p["lead"]) in words(sl)]
+    where = (len({round(b[0], 1) for b in at}) > 1, len({round(b[1], 1) for b in at}) > 1)
+    return where, frozenset(re.sub(r"[\d_]+$", "", sh.name) for sh in body(sl))
+
+
+# ------------------------------------------------------------------ the summary's form follows its content
+KINDS = ["sum_decision_figures", "sum_results", "sum_situation", "sum_options", "sum_status", "sum_history",
+         "sum_two_sides", "sum_six_points"]
+
+
+def test_eight_kinds_of_summary_take_at_least_six_forms():
+    """A decision, a year's results, a situation, options, a status report, a history, for and against and a list of
+    six all came out as the same rows of light cells."""
+    forms = {}
+    for k in KINDS:
+        forms.setdefault(form(page(k), PAGES[k]), []).append(k)
+    assert len(forms) >= 6, f"{len(forms)} forms: {sorted(forms.values())}"
+
+
+@pytest.mark.parametrize("name", [k for k in PAGES if k.startswith("sum_") and k != "sum_same_proof"])
+def test_every_point_of_a_summary_is_on_the_page(name):
+    """The sixth point went nowhere: not on the page, not in the notes, no remark. Under "Six habits ..." stood five."""
+    said = words(page(name))
+    lost = [p["lead"] for p in PAGES[name]["points"]
+            if not all(w in said for w in flat(p["lead"]).replace(":", " ").replace("(", " ").replace(")", " ").split())]
+    assert not lost, lost
+
+
+def test_the_figures_of_a_summary_are_on_the_page_and_large():
+    sl, s = page("sum_results"), PAGES["sum_results"]
+    claim = max(size_of(holding(sl, p["lead"]), p["lead"]) for p in s["points"])
+    for m in s["metrics"]:
+        v = size_of(holding(sl, m["value"]), m["value"])
+        assert v >= 28 and v >= 1.3 * claim, f"{m['value']} is {v} pt beside claims of {claim} pt"
+
+
+def test_a_figure_and_its_label_read_as_one():
+    """0.3 in of air between "212,000" and "patients treated": the figure stood on the rule above it."""
+    sl = page("sum_results")
+    for m in PAGES["sum_results"]["metrics"]:
+        v, lb = holding(sl, m["value"]), holding(sl, m["label"])
+        if v.shape_id == lb.shape_id:
+            continue
+        foot = (v.top or 0) / IN + size_of(v, m["value"]) * 1.25 / 72
+        lx, ly, lw, lh = box(lb)
+        n_lines = max(1, R._need([{"text": m["label"], "size": size_of(lb, m["label"])}], lw))
+        top = ly if str(lb.text_frame.vertical_anchor or "").startswith(("TOP", "None")) else ly + (lh - n_lines) / 2
+        assert top - foot < 0.2, f"{m['value']}: {top - foot:.2f} in to its label"
+
+
+def test_figures_that_size_a_decision_are_shown():
+    """Three points with two proofs each: all three figures were moved to the notes, with half of the page free."""
+    said = words(page("sum_decision_figures"))
+    lost = [m["value"] for m in PAGES["sum_decision_figures"]["metrics"] if m["value"] not in said]
+    assert not lost, lost
+
+
+def test_one_new_figure_is_not_dropped_without_a_word():
+    """A panel needs two new figures; a single new one vanished, from the page and from the notes."""
+    s = json.loads(json.dumps(PAGES["sum_situation"]))
+    s["metrics"] = [{"value": "1791", "label": "the oldest map"}, {"value": "22 months", "label": "to finish"},
+                    {"value": "2.6B", "label": "pixels to store"}]
+    sl = _draw(s)
+    notes = sl.notes_slide.notes_text_frame.text if sl.has_notes_slide else ""
+    assert "2.6B" in words(sl) + notes
+
+
+def test_a_single_proof_has_no_bullet_dot():
+    sl = page("sum_history")
+    for p in PAGES["sum_history"]["points"]:
+        sh = holding(sl, p["bullets"][0])
+        assert not sh._element.xpath(".//a:buChar"), f"a dot before a single line: {p['bullets'][0]!r}"
+
+
+def test_a_proof_says_what_its_claim_does_not():
+    """Claim and proof side by side in the same words: what the proof adds is its figures."""
+    sl = page("sum_same_proof")
+    for p, fig in zip(PAGES["sum_same_proof"]["points"], ("9%", "12%", "7%")):
+        assert fig in words(sl)
+        claim = flat(p["lead"])
+        texts = [flat(sh.text_frame.text) for sh in body(sl) if sh.has_text_frame and fig in sh.text_frame.text]
+        assert not any(claim not in t and R.repeats(t, claim) for t in texts), texts
+
+
+def test_a_shortened_proof_keeps_its_comparison():
+    """ "Average use is 58%, against 80% in the best region" was cut to "Average use is 58%": the point was the gap."""
+    said = words(page("sum_dense"))
+    assert "58%" not in said or "80%" in said
+
+
+def test_two_points_use_the_page():
+    """For and against: the page stopped at two thirds, with nothing under it."""
+    foot = max(b[1] + b[3] for b in map(box, body(page("sum_two_sides"))))
+    assert foot >= R.BODY_B - 0.9, foot
+
+
+def test_short_points_have_no_rules_that_start_mid_page():
+    """Claims without proof: the hairlines kept the proof column's left edge and hung in the air."""
+    sl = page("sum_short")
+    left = min(box(holding(sl, p["lead"]))[0] for p in PAGES["sum_short"]["points"])
+    rules = [box(sh) for sh in body(sl) if (sh.height or 0) < 0.03 * IN and (sh.width or 0) > 2 * IN]
+    assert not [b for b in rules if b[0] > left + 0.3 and b[0] + b[2] > R.RIGHT - 0.1], rules
+
+
+def test_the_recommended_option_stands_out():
+    sl, s = page("sum_options"), PAGES["sum_options"]
+    a, b, c = (fill_behind(sl, p["lead"].split(" (")[0]) for p in s["points"])
+    assert a == c and a != b, (a, b, c)
+
+
+def test_a_status_report_shows_each_status():
+    """points[].status was ignored. A status is a mark and a word, never a colour alone."""
+    marks = [sh for sh in body(page("sum_status")) if "Status" in (sh.name or "")]
+    assert len(marks) >= 4, "no status mark"
+    assert len({sh.text_frame.text.strip() for sh in marks if sh.has_text_frame and sh.text_frame.text.strip()}) == 3
+
+
+def test_a_mirrored_summary_keeps_its_numbers_off_the_edge():
+    """Arabic: the box was mirrored, its inset was not, so 01 touched the edge of its cell."""
+    for sh in page("sum_ar").shapes:
+        if (sh.name or "").startswith("role_numeral"):
+            assert sh.text_frame.margin_right >= 0.1 * IN, (sh.name, sh.text_frame.margin_right)
+
+
+# ------------------------------------------------------------------ statement and quote
+@pytest.mark.parametrize("name", ["statement", "statement_blocks"])
+def test_a_big_statement_is_big(name):
+    """One sentence stood at 20 pt in a 3.5 in column of a 12 in box, with a "1" beside it."""
+    sl, s = page(name), PAGES[name]
+    text = (s.get("parts") or s["blocks"])[0]["text"]
+    sh = holding(sl, text[:20])
+    assert size_of(sh, text) >= 28
+    assert box(sh)[2] >= 0.6 * R.CW
+    assert not [b.name for b in body(sl) if (b.name or "").startswith("ov_Badge")], "a number on the only point"
+
+
+QUOTES = ["quote_short", "quote_long", "quote_beside_text", "quote_ar"]
+
+
+@pytest.mark.parametrize("name", QUOTES)
+def test_a_quote_keeps_who_said_it(name):
+    """The attribution was lost on every page of words: not on the page, not in the notes."""
+    q = PAGES[name]["parts"][0]
+    said = words(page(name))
+    assert flat(q["text"]) in said and flat(q["attribution"]) in said
+
+
+@pytest.mark.parametrize("name", QUOTES)
+def test_a_quote_looks_like_a_quote(name):
+    sl, q = page(name), PAGES[name]["parts"][0]
+    assert re.search("[“”«»]", words(sl)), "no quotation mark"
+    assert not [b.name for b in body(sl) if re.match(r"ov_(Badge|Icon)", b.name or "")], "a number or icon on a quote"
+    if len(PAGES[name]["parts"]) == 1:
+        sh = holding(sl, q["text"])
+        assert box(sh)[2] >= 0.6 * R.CW
+        assert size_of(sh, q["text"]) >= (28 if len(q["text"].split()) <= 20 else 22)
+
+
+# ------------------------------------------------------------------ comparison, before and after
+@pytest.mark.parametrize("name", ["comparison_two", "before_after_text"])
+def test_two_sides_are_not_numbered(name):
+    """ "01 Renting", "02 Buying": a number says there is an order."""
+    assert not [sh.text_frame.text for sh in body(page(name))
+                if sh.has_text_frame and re.match(r"0?[12]\b", sh.text_frame.text.strip())]
+
+
+def test_after_looks_different_from_before():
+    sl = page("before_after_text")
+    assert fill_behind(sl, "Before") != fill_behind(sl, "After")
+
+
+def test_every_row_of_a_before_and_after_is_shown():
+    """Eight rows under "Eight things changed": six were drawn, two went nowhere."""
+    said = words(page("before_after_many"))
+    lost = [r["label"] for r in PAGES["before_after_many"]["parts"][0]["rows"] if r["label"] not in said]
+    assert not lost, lost
+
+
+def test_the_heads_of_a_before_and_after_are_not_its_smallest_words():
+    sl = page("before_after")
+    head, row = holding(sl, "Before"), holding(sl, "By phone, 9 to 5")
+    assert size_of(head, "Before") >= size_of(row, "By phone, 9 to 5")
+
+
+def test_the_arrow_of_a_mirrored_before_and_after_points_to_after():
+    """Arabic reads right to left; the typed arrow still pointed right, from after to before."""
+    assert "\u2192" not in words(page("before_after_ar"))
+
+
+# ------------------------------------------------------------------ question and answer
+@pytest.mark.parametrize("name", ["qa_four", "qa_seven"])
+def test_every_question_and_its_answer_is_on_the_page(name):
+    """Every page of words was cut to three blocks: the fourth question went to the notes without its answer."""
+    said = words(page(name))
+    lost = [b["text"] for b in PAGES[name]["blocks"]
+            if flat(b["text"]) not in said or not all(flat(a) in said for a in b["bullets"])]
+    assert not lost, lost
+
+
+# ------------------------------------------------------------------ process with detail
+def test_a_process_names_who_does_each_step():
+    """steps[].owner was ignored: not drawn, not in the notes."""
+    said = words(page("process_detail"))
+    lost = sorted({st["owner"] for st in PAGES["process_detail"]["parts"][0]["steps"] if st["owner"] not in said})
+    assert not lost, lost
+
+
+def test_every_step_of_a_process_is_on_the_page():
+    """Under "Bread takes eight steps" stood six; the notes kept the other two's text without their names."""
+    said = words(page("process_eight"))
+    lost = [st["title"] for st in PAGES["process_eight"]["parts"][0]["steps"] if flat(st["text"]) not in said]
+    assert not lost, lost
+
+
+# ------------------------------------------------------------------ the writer can ask for them
+def test_the_writer_can_ask_for_a_statement_and_for_questions():
+    from engines.forge import build as B, parts as P
+    for part in ({"type": "statement", "text": "Most of the delay is waiting, not work."},
+                 {"type": "qa", "items": [{"q": "When do we move?", "a": "The weekend of 14 March."},
+                                          {"q": "Is there parking?", "a": "60 spaces."}]}):
+        assert P.part_errors(part, 1) == []
+        assert re.search(rf"\b{part['type']} {{", B._ARCH), f"the prompt never offers {part['type']}"

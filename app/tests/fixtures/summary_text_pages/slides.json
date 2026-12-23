@@ -1,0 +1,956 @@
+{
+ "sum_decision_figures": {
+  "archetype": "executive_summary",
+  "title": "Replace the northern water main now, before the 2028 dry season",
+  "points": [
+   {
+    "lead": "The main loses a third of what it carries",
+    "bullets": [
+     "34% of treated water never reaches a tap",
+     "Repairs rose from 41 to 118 a year since 2019"
+    ]
+   },
+   {
+    "lead": "Patching costs more than replacing",
+    "bullets": [
+     "Emergency work averages 2.9M a year",
+     "A new main pays back in nine years"
+    ]
+   },
+   {
+    "lead": "The works can be done without cutting supply",
+    "bullets": [
+     "Two parallel lines let one stay in service",
+     "Night connections limit outages to four hours"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve 26M for phase one, with work starting in March.",
+  "metrics": [
+   {
+    "value": "26M",
+    "label": "phase one budget"
+   },
+   {
+    "value": "9.4M",
+    "label": "litres a day recovered"
+   },
+   {
+    "value": "61,000",
+    "label": "homes on the line"
+   }
+  ]
+ },
+ "sum_results": {
+  "archetype": "executive_summary",
+  "title": "The hospital treated more patients in less time, and spent less on agency staff",
+  "points": [
+   {
+    "lead": "Waiting times fell in every department",
+    "bullets": [
+     "Emergency patients are seen in 38 minutes, down from 71"
+    ]
+   },
+   {
+    "lead": "Surgery volume grew without new theatres",
+    "bullets": [
+     "Weekend lists added 1,900 operations"
+    ]
+   },
+   {
+    "lead": "Permanent hiring replaced agency nurses",
+    "bullets": [
+     "Agency spend fell by 4.2M"
+    ]
+   }
+  ],
+  "metrics": [
+   {
+    "value": "212,000",
+    "label": "patients treated, up 9%"
+   },
+   {
+    "value": "91%",
+    "label": "would recommend us"
+   },
+   {
+    "value": "1.8M",
+    "label": "surplus for the year"
+   }
+  ]
+ },
+ "sum_situation": {
+  "archetype": "executive_summary",
+  "title": "Move the archive online by 2027 or lose a fifth of it to decay",
+  "points": [
+   {
+    "lead": "Situation: 1.4 million pages sit in one basement",
+    "bullets": [
+     "The oldest maps date from 1791",
+     "Only 6% has ever been photographed"
+    ]
+   },
+   {
+    "lead": "Complication: the paper is failing faster than expected",
+    "bullets": [
+     "Humidity passed 65% in four of the last five summers"
+    ]
+   },
+   {
+    "lead": "Resolution: scan the most fragile fifth first",
+    "bullets": [
+     "A team of six can finish it in 22 months",
+     "Universities will host the images free of charge"
+    ]
+   }
+  ],
+  "decision": "Decision today: release 740,000 for the scanning team."
+ },
+ "sum_options": {
+  "archetype": "executive_summary",
+  "title": "Lease electric vans for the city routes and keep diesel for long routes",
+  "points": [
+   {
+    "lead": "Option A: keep the diesel fleet",
+    "bullets": [
+     "No upfront cost, but city access charges reach 310,000 a year from 2027"
+    ]
+   },
+   {
+    "lead": "Option B: lease 40 electric vans (recommended)",
+    "bullets": [
+     "Saves 190,000 a year after charging and lease costs"
+    ]
+   },
+   {
+    "lead": "Option C: buy 40 electric vans",
+    "bullets": [
+     "Saves 240,000 a year but ties up 2.1M in vehicles"
+    ]
+   }
+  ],
+  "decision": "Decision today: sign the lease for option B by 30 June."
+ },
+ "sum_status": {
+  "archetype": "executive_summary",
+  "title": "The school opening is on schedule, with one risk in the kitchen",
+  "points": [
+   {
+    "lead": "Building works",
+    "bullets": [
+     "Roof and windows done; inspection passed on 4 May"
+    ],
+    "status": "green"
+   },
+   {
+    "lead": "Hiring",
+    "bullets": [
+     "31 of 36 teachers signed; two physics posts still open"
+    ],
+    "status": "amber"
+   },
+   {
+    "lead": "Kitchen",
+    "bullets": [
+     "The ovens arrive five weeks late; packed lunches cover September"
+    ],
+    "status": "red"
+   },
+   {
+    "lead": "Enrolment",
+    "bullets": [
+     "412 pupils registered against a plan of 400"
+    ],
+    "status": "green"
+   }
+  ]
+ },
+ "sum_history": {
+  "archetype": "executive_summary",
+  "title": "Coffee went from a Sufi night drink to the world's morning habit in 500 years",
+  "points": [
+   {
+    "lead": "1450s: Yemen",
+    "bullets": [
+     "Sufi monks brew it to stay awake for prayer"
+    ]
+   },
+   {
+    "lead": "1550s: Istanbul",
+    "bullets": [
+     "The first coffee houses open and become places to talk politics"
+    ]
+   },
+   {
+    "lead": "1650s: London and Vienna",
+    "bullets": [
+     "Merchants meet over coffee; Lloyd's begins at a table"
+    ]
+   },
+   {
+    "lead": "1970s onward: Seattle",
+    "bullets": [
+     "Espresso bars turn a commodity into a daily treat"
+    ]
+   }
+  ]
+ },
+ "sum_dense": {
+  "archetype": "executive_summary",
+  "title": "Close two of the seven depots and put the savings into next-day delivery",
+  "points": [
+   {
+    "lead": "Seven depots serve what five could",
+    "bullets": [
+     "Average use is 58%, against 80% in the best region",
+     "Two depots are within 40 km of each other",
+     "Rents rise by 11% in 2027"
+    ]
+   },
+   {
+    "lead": "Customers want speed more than nearness",
+    "bullets": [
+     "71% rank next-day delivery first in the spring survey",
+     "Only 12% have ever visited a depot",
+     "Late orders cause half of all complaints"
+    ]
+   },
+   {
+    "lead": "Closing two saves 6.8M a year",
+    "bullets": [
+     "Rent and staff account for 5.1M",
+     "Lower stock frees 9M of cash once",
+     "One-off costs are 4.4M"
+    ]
+   },
+   {
+    "lead": "The risk is service in the first quarter",
+    "bullets": [
+     "Parallel running for eight weeks protects large accounts",
+     "Temporary drivers cover the peak"
+    ]
+   },
+   {
+    "lead": "Staff can move to the remaining sites",
+    "bullets": [
+     "84 of 131 live within an hour of another depot",
+     "A retention bonus covers the critical roles"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve closing Leeds and Derby, with notice given on 1 September."
+ },
+ "sum_two_sides": {
+  "archetype": "executive_summary",
+  "title": "A four-day week is worth a six-month trial, not a permanent change yet",
+  "points": [
+   {
+    "lead": "For: people stay longer and take fewer sick days",
+    "bullets": [
+     "Trial firms saw resignations fall by 57%",
+     "Sick days fell by 65%"
+    ]
+   },
+   {
+    "lead": "Against: customer cover is thin on Fridays",
+    "bullets": [
+     "A third of our calls come on Friday",
+     "Two teams cannot swap shifts without new hires"
+    ]
+   }
+  ]
+ },
+ "sum_six_points": {
+  "archetype": "executive_summary",
+  "title": "Six habits explain why some villages kept their forests",
+  "points": [
+   {
+    "lead": "They own the land together",
+    "bullets": [
+     "Common title in 14 of 16 villages"
+    ]
+   },
+   {
+    "lead": "They count the trees every year",
+    "bullets": [
+     "Counts go back to 1962"
+    ]
+   },
+   {
+    "lead": "They fine cutting, and collect the fines",
+    "bullets": [
+     "Fines pay two forest guards"
+    ]
+   },
+   {
+    "lead": "They sell mushrooms, not timber",
+    "bullets": [
+     "Mushrooms bring in 220 a hectare"
+    ]
+   },
+   {
+    "lead": "They teach it in school",
+    "bullets": [
+     "Every pupil plants a tree at age nine"
+    ]
+   },
+   {
+    "lead": "They let the young leaders decide",
+    "bullets": [
+     "Half the council is under 35"
+    ]
+   }
+  ]
+ },
+ "sum_short": {
+  "archetype": "executive_summary",
+  "title": "The wedding is one day, two places and ninety guests",
+  "points": [
+   {
+    "lead": "Ceremony at noon in the old chapel",
+    "bullets": []
+   },
+   {
+    "lead": "Lunch in the orchard from two",
+    "bullets": []
+   },
+   {
+    "lead": "Dancing in the barn until midnight",
+    "bullets": []
+   },
+   {
+    "lead": "Buses home at half past twelve",
+    "bullets": []
+   }
+  ]
+ },
+ "sum_ar": {
+  "archetype": "executive_summary",
+  "title": "نوصي بفتح ثلاثة فروع في الرياض قبل نهاية 2027",
+  "points": [
+   {
+    "lead": "الطلب يفوق قدرة الفروع الحالية",
+    "bullets": [
+     "ينتظر العميل 34 دقيقة في أوقات الذروة"
+    ]
+   },
+   {
+    "lead": "المواقع المقترحة قريبة من عملائنا",
+    "bullets": [
+     "يسكن 62% من العملاء على بعد عشر دقائق منها"
+    ]
+   },
+   {
+    "lead": "العائد يغطي الاستثمار في ثلاث سنوات",
+    "bullets": [
+     "تكلفة الفروع 18 مليون ريال"
+    ]
+   }
+  ],
+  "decision": "القرار المطلوب اليوم: اعتماد ميزانية 18 مليون ريال."
+ },
+ "sum_ar_no_decision": {
+  "archetype": "executive_summary",
+  "title": "تحسنت نتائج المدرسة في ثلاث مواد خلال عام واحد",
+  "points": [
+   {
+    "lead": "الرياضيات",
+    "bullets": [
+     "ارتفع متوسط الدرجات من 61 إلى 74"
+    ]
+   },
+   {
+    "lead": "العلوم",
+    "bullets": [
+     "أضيف مختبر جديد وزادت ساعات التجارب"
+    ]
+   },
+   {
+    "lead": "القراءة",
+    "bullets": [
+     "يقرأ كل طالب كتابا في الشهر"
+    ]
+   }
+  ]
+ },
+ "sum_same_proof": {
+  "archetype": "executive_summary",
+  "title": "Tea sales grew faster than coffee sales in every season",
+  "points": [
+   {
+    "lead": "Tea sales grew faster than coffee in spring",
+    "bullets": [
+     "Tea sales grew faster than coffee sales in spring, at 9% against 4%"
+    ]
+   },
+   {
+    "lead": "Tea sales grew faster than coffee in summer",
+    "bullets": [
+     "Tea sales grew faster than coffee sales in summer, at 12% against 3%"
+    ]
+   },
+   {
+    "lead": "Tea sales grew faster than coffee in winter",
+    "bullets": [
+     "Tea sales grew faster than coffee sales in winter, at 7% against 5%"
+    ]
+   }
+  ],
+  "decision": "Decision today: give tea a third of the shelf from January."
+ },
+ "statement": {
+  "archetype": "grid",
+  "title": "One idea to remember",
+  "layout": "full",
+  "parts": [
+   {
+    "type": "callout",
+    "text": "Most of the delay is waiting, not work: a permit takes 11 hours of effort and 94 days of queueing."
+   }
+  ]
+ },
+ "statement_blocks": {
+  "archetype": "argument_only",
+  "title": "What this training is about",
+  "blocks": [
+   {
+    "text": "You do not need to know the answer. You need to know who to ask, and to ask within the hour."
+   }
+  ]
+ },
+ "quote_short": {
+  "archetype": "grid",
+  "title": "Nurses asked for time, not for more tools",
+  "layout": "full",
+  "parts": [
+   {
+    "type": "quote",
+    "text": "Give me ten quiet minutes at the start of a shift and I will catch most mistakes.",
+    "attribution": "Ward nurse, Leiden, 14 years in the job"
+   }
+  ]
+ },
+ "quote_long": {
+  "archetype": "grid",
+  "title": "The founder still answers the phone, and wants to stop",
+  "layout": "full",
+  "parts": [
+   {
+    "type": "quote",
+    "text": "For the first six years I knew every customer by name. Now I find out about a problem when it is on the front page of the local paper. I do not want to go back to a small company, but I do want to hear the bad news first, from us, and early enough to do something about it.",
+    "attribution": "Maren Aldous, founder"
+   }
+  ]
+ },
+ "quote_beside_text": {
+  "archetype": "grid",
+  "title": "Drivers leave because of the rota, not the pay",
+  "layout": "halves",
+  "parts": [
+   {
+    "type": "quote",
+    "text": "I can plan a holiday or I can keep this job. Last year I could not do both.",
+    "attribution": "Night driver, exit interview"
+   },
+   {
+    "type": "text",
+    "heading": "What the interviews say",
+    "bullets": [
+     "41 of 58 leavers named the rota first",
+     "Nine named pay",
+     "Rotas are published five days ahead; rivals give four weeks"
+    ]
+   }
+  ]
+ },
+ "quote_ar": {
+  "archetype": "grid",
+  "title": "المعلمون يريدون وقتا للتحضير",
+  "layout": "full",
+  "parts": [
+   {
+    "type": "quote",
+    "text": "أعطني ساعة هادئة قبل الدرس وسأعطيك درسا لا ينساه الطلاب.",
+    "attribution": "معلمة علوم، جدة"
+   }
+  ]
+ },
+ "comparison_two": {
+  "archetype": "grid",
+  "title": "Renting suits a short stay; buying pays after seven years",
+  "layout": "halves",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "Renting",
+    "bullets": [
+     "Move with two months' notice",
+     "The landlord pays for repairs",
+     "Rent rises with the market",
+     "Nothing to sell at the end"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Buying",
+    "bullets": [
+     "Costs 6% of the price to enter and leave",
+     "You pay for the roof and the boiler",
+     "The monthly payment is fixed for ten years",
+     "You own 38% of the home after ten years"
+    ]
+   }
+  ]
+ },
+ "comparison_three": {
+  "archetype": "grid",
+  "title": "Three ways to heat an old house differ most in upfront cost",
+  "layout": "thirds",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "Heat pump",
+    "bullets": [
+     "Costs 14,000 to install",
+     "Lowest running cost",
+     "Needs larger radiators"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Gas boiler",
+    "bullets": [
+     "Costs 3,500 to install",
+     "Fuel price moves every year"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Wood pellets",
+    "bullets": [
+     "Costs 11,000 to install",
+     "Needs a dry store of 8 square metres",
+     "Ash is emptied weekly",
+     "Two deliveries a year"
+    ]
+   }
+  ]
+ },
+ "before_after": {
+  "archetype": "grid",
+  "title": "Online booking turned a phone queue into a two-minute task",
+  "layout": "full",
+  "parts": [
+   {
+    "type": "shift",
+    "from_head": "Before",
+    "to_head": "After",
+    "rows": [
+     {
+      "label": "Booking",
+      "from": {
+       "text": "By phone, 9 to 5",
+       "value": "14 min"
+      },
+      "to": {
+       "text": "Online, any time",
+       "value": "2 min"
+      }
+     },
+     {
+      "label": "Missed visits",
+      "from": {
+       "text": "No reminder",
+       "value": "18%"
+      },
+      "to": {
+       "text": "Text the day before",
+       "value": "7%"
+      }
+     },
+     {
+      "label": "Reception",
+      "from": {
+       "text": "Three people on calls",
+       "value": "3"
+      },
+      "to": {
+       "text": "One person on calls",
+       "value": "1"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "before_after_many": {
+  "archetype": "grid",
+  "title": "Eight things changed when the library went self-service",
+  "layout": "full",
+  "parts": [
+   {
+    "type": "shift",
+    "from_head": "2022",
+    "to_head": "2025",
+    "rows": [
+     {
+      "label": "Lending",
+      "from": {
+       "text": "At the desk",
+       "value": ""
+      },
+      "to": {
+       "text": "At a kiosk",
+       "value": ""
+      }
+     },
+     {
+      "label": "Returns",
+      "from": {
+       "text": "In opening hours",
+       "value": ""
+      },
+      "to": {
+       "text": "Day and night",
+       "value": ""
+      }
+     },
+     {
+      "label": "Fines",
+      "from": {
+       "text": "Paid in cash",
+       "value": ""
+      },
+      "to": {
+       "text": "Abolished",
+       "value": ""
+      }
+     },
+     {
+      "label": "Hours",
+      "from": {
+       "text": "42 a week",
+       "value": ""
+      },
+      "to": {
+       "text": "74 a week",
+       "value": ""
+      }
+     },
+     {
+      "label": "Rooms",
+      "from": {
+       "text": "Booked by letter",
+       "value": ""
+      },
+      "to": {
+       "text": "Booked online",
+       "value": ""
+      }
+     },
+     {
+      "label": "Children",
+      "from": {
+       "text": "One corner",
+       "value": ""
+      },
+      "to": {
+       "text": "A whole floor",
+       "value": ""
+      }
+     },
+     {
+      "label": "Staff",
+      "from": {
+       "text": "Behind desks",
+       "value": ""
+      },
+      "to": {
+       "text": "Out on the floor",
+       "value": ""
+      }
+     },
+     {
+      "label": "Visits",
+      "from": {
+       "text": "310 a day",
+       "value": ""
+      },
+      "to": {
+       "text": "540 a day",
+       "value": ""
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "before_after_text": {
+  "archetype": "grid",
+  "title": "The street belongs to people again",
+  "layout": "halves",
+  "parts": [
+   {
+    "type": "text",
+    "heading": "Before",
+    "bullets": [
+     "Four lanes of traffic",
+     "Two crossings in 900 metres",
+     "Shops empty after six"
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "After",
+    "bullets": [
+     "One lane for buses and bikes",
+     "A crossing every 80 metres",
+     "Eleven new cafes with tables outside"
+    ]
+   }
+  ]
+ },
+ "before_after_ar": {
+  "archetype": "grid",
+  "title": "الحجز الإلكتروني اختصر وقت الانتظار",
+  "layout": "full",
+  "parts": [
+   {
+    "type": "shift",
+    "from_head": "قبل",
+    "to_head": "بعد",
+    "rows": [
+     {
+      "label": "الحجز",
+      "from": {
+       "text": "بالهاتف فقط",
+       "value": "14 دقيقة"
+      },
+      "to": {
+       "text": "عبر التطبيق",
+       "value": "دقيقتان"
+      }
+     },
+     {
+      "label": "التذكير",
+      "from": {
+       "text": "لا يوجد",
+       "value": "18%"
+      },
+      "to": {
+       "text": "رسالة قبل يوم",
+       "value": "7%"
+      }
+     },
+     {
+      "label": "الاستقبال",
+      "from": {
+       "text": "ثلاثة موظفين",
+       "value": "3"
+      },
+      "to": {
+       "text": "موظف واحد",
+       "value": "1"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "qa_four": {
+  "archetype": "argument_only",
+  "title": "Four questions parents ask before the school trip",
+  "blocks": [
+   {
+    "text": "Who goes with the children?",
+    "bullets": [
+     "Two teachers and three parents, one adult for every eight children."
+    ]
+   },
+   {
+    "text": "What does it cost?",
+    "bullets": [
+     "45 per child, which covers the bus, lunch and entry. Ask the office if that is hard."
+    ]
+   },
+   {
+    "text": "What if my child is ill on the day?",
+    "bullets": [
+     "Call before 7:30. We refund everything except the 12 bus seat."
+    ]
+   },
+   {
+    "text": "Can I reach my child?",
+    "bullets": [
+     "Yes. The group phone is on from 8:00 to 18:00."
+    ]
+   }
+  ]
+ },
+ "qa_seven": {
+  "archetype": "argument_only",
+  "title": "What staff ask about the new office",
+  "blocks": [
+   {
+    "text": "When do we move?",
+    "bullets": [
+     "The weekend of 14 March."
+    ]
+   },
+   {
+    "text": "Do I keep my desk?",
+    "bullets": [
+     "No. Teams share a zone and book desks by the day."
+    ]
+   },
+   {
+    "text": "Is there parking?",
+    "bullets": [
+     "60 spaces, first for people who cannot use the train."
+    ]
+   },
+   {
+    "text": "Can I bring my dog?",
+    "bullets": [
+     "On Fridays, on the ground floor."
+    ]
+   },
+   {
+    "text": "Where do I store my things?",
+    "bullets": [
+     "Everyone gets a locker."
+    ]
+   },
+   {
+    "text": "Will there be a canteen?",
+    "bullets": [
+     "Yes, from April, with a hot meal for 6."
+    ]
+   },
+   {
+    "text": "Who do I ask?",
+    "bullets": [
+     "The move team, on the third floor or by chat."
+    ]
+   }
+  ]
+ },
+ "process_detail": {
+  "archetype": "grid",
+  "title": "A complaint is closed in five steps and ten working days",
+  "layout": "full",
+  "parts": [
+   {
+    "type": "process",
+    "steps": [
+     {
+      "title": "Receive",
+      "text": "Log the complaint the same day and send a receipt with a name and a number",
+      "when": "Day 0",
+      "owner": "Front desk"
+     },
+     {
+      "title": "Sort",
+      "text": "Decide who owns it: billing, service or safety. Safety goes straight to the director",
+      "when": "Day 1",
+      "owner": "Team lead"
+     },
+     {
+      "title": "Investigate",
+      "text": "Pull the call record, talk to the people involved and write down what happened",
+      "when": "Days 2 to 6",
+      "owner": "Case handler"
+     },
+     {
+      "title": "Answer",
+      "text": "Say what went wrong, what we will do and by when. No standard letters",
+      "when": "Day 8",
+      "owner": "Case handler"
+     },
+     {
+      "title": "Learn",
+      "text": "Add the cause to the monthly list; three of a kind start a fix",
+      "when": "Day 10",
+      "owner": "Quality"
+     }
+    ]
+   }
+  ]
+ },
+ "process_eight": {
+  "archetype": "grid",
+  "title": "Bread takes eight steps and most of them are waiting",
+  "layout": "full",
+  "parts": [
+   {
+    "type": "process",
+    "steps": [
+     {
+      "title": "Feed",
+      "text": "Feed the starter the night before"
+     },
+     {
+      "title": "Mix",
+      "text": "Flour and water, no salt yet"
+     },
+     {
+      "title": "Rest",
+      "text": "40 minutes so the flour drinks"
+     },
+     {
+      "title": "Salt",
+      "text": "Fold it in by hand"
+     },
+     {
+      "title": "Fold",
+      "text": "Four folds, half an hour apart"
+     },
+     {
+      "title": "Shape",
+      "text": "Tight, seam side down"
+     },
+     {
+      "title": "Prove",
+      "text": "Overnight in the fridge"
+     },
+     {
+      "title": "Bake",
+      "text": "45 minutes, lid off for the last 20"
+     }
+    ]
+   }
+  ]
+ },
+ "process_ar": {
+  "archetype": "grid",
+  "title": "أربع خطوات لتسجيل طالب جديد",
+  "layout": "full",
+  "parts": [
+   {
+    "type": "process",
+    "steps": [
+     {
+      "title": "التقديم",
+      "text": "يملأ ولي الأمر النموذج عبر الموقع",
+      "when": "اليوم 1"
+     },
+     {
+      "title": "المقابلة",
+      "text": "لقاء قصير مع الطالب وأسرته",
+      "when": "اليوم 5"
+     },
+     {
+      "title": "القبول",
+      "text": "ترسل المدرسة القرار مع الرسوم",
+      "when": "اليوم 8"
+     },
+     {
+      "title": "البدء",
+      "text": "يستلم الطالب الكتب والجدول",
+      "when": "اليوم 15"
+     }
+    ]
+   }
+  ]
+ }
+}
