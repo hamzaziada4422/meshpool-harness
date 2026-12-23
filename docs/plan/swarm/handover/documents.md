@@ -9,6 +9,7 @@ Session: https://claude.ai/code/session_01Pf4xaPWKHkrJKRX7FEi2Mv, branch `swarm/
 | STORY | being fixed | |
 | LIBRARY | being fixed | |
 | DOCRULES | waiting: starts when WORD is merged (small) | |
+| NEATFILE | waiting: after WORD | |
 | MASTERS | waiting | |
 | O3 | waiting | |
 | DK11 | waiting | |
@@ -35,4 +36,13 @@ Session: https://claude.ai/code/session_01Pf4xaPWKHkrJKRX7FEi2Mv, branch `swarm/
   - a letter or a CV is a document (`engines_wanted`, `styled_deliverable` in `office_intent.py`): `make_document` and the house style. Small change: B7 edits the same file.
   - W2 "the answer does not come first" fails a memo that opens with "Harlow & Reed moves to Aldgate on Friday 19 March".
   - `check_workbook` holds a household or office budget to a bank's model rules (X2 for the 0.01 in a check formula, X12 "no master check flag").
+  - `make_document` puts a heading "Memorandum" right under the title "Memorandum: Office Move ..." (deepseek-v4.1-flash/move-memo): say it once.
+  - After WORD: tables from `make_document` open cleanly (the interim-report run gave up on tables and wrote bullets).
   - Every rule is replayed on documents and workbooks that are right, English and Arabic: a check that is wrong on good work is worse than none. Real faults must still be found.
+- 22:05 NEATFILE, from the lead: a new Word or Excel file of this turn is put in order by the app, without a model call, whatever wrote it (models write by hand with python-docx and openpyxl). Runs in `docs/plan/look/live/before` on `design/integration`; I rendered these:
+  - `meshpool-max/ar-memo`: wrong. Paragraphs have bidi and jc "right", which means left; both tables lack `bidiVisual`; bullets do not line up. `deepseek-v4.1-flash/ar-memo` has the same jc fault, its table is right.
+  - `meshpool-fast/ar-memo`: right already (bidi, no jc). It must come out unchanged.
+  - `meshpool-fast/move-budget`: no widths (labels cut off), no header look, no number formats, nothing frozen. The budgets of the two other models are formatted and must keep every choice.
+  - Rules: only what is missing; a chosen width, format or style stays; text, values and formulas never change; only files that are new in this turn; on any failure the file stays byte for byte as the model left it.
+  - Where: own module, one call at the end of a turn beside `_cache_formula_values` in `agent/core.py`, which already books its rewrite with `cp.own_write` so Undo works. Before the checks, the cards and the preview read the file. Files outside the chat's folder and files a person had before are left alone.
+  - Tests: before and after have the same text, values and formulas, the file opens in LibreOffice, and the pages are looked at. Also charts, pictures, macros, merged cells, protected sheets, mixed Arabic and English, and a file the person opened meanwhile.
