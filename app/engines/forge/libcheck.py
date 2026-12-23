@@ -46,6 +46,15 @@ _NUMLIKE = re.compile(r"(?i)^[\s(]*(?:step|phase|no\.?|#)?\s*[$\u20ac\u00a3\u00a
                       r"(?:%|x|bn|b|mn|m|k|tn|pp|pts?)?[\s.):]*$")
 
 
+_FIGURE = re.compile(r"\d[\d,.]*\d%?|\d%?")
+
+
+def _figures(texts: list[str]) -> set[str]:
+    """The figures a page shows, without its step numbers (1 to 12, "03")."""
+    got = {f.rstrip(".,") for t in texts for f in _FIGURE.findall(t)}
+    return {f for f in got if not (f.isdigit() and int(f) <= 12)}
+
+
 def _direction(el) -> tuple[float, float] | None:
     """Where a preset arrow shape points on the page, after its flips and rotation, or None."""
     from .component import a
@@ -197,7 +206,7 @@ def measure(path: str, order_texts: list[str] | None = None) -> dict:
         gtext = 0
     return {"findings": findings, "arrows_against": against, "gray": gray, "ghost": ghost, "gray_text": gtext,
             "hidden": hidden, "piled": piled, "empty": _empty_share(rects, W, top, bottom), "sizes": sorted(set(sizes)),
-            "order": order, "missing": len(order_texts or []) - found}
+            "order": order, "missing": len(order_texts or []) - found, "figures": sorted(_figures([t for t, _c in texts]))}
 
 
 def scale() -> dict:
@@ -290,6 +299,9 @@ def verdict(lib: dict, native: dict) -> list[str]:
         why.append("breaks a spacing rule the native slide keeps")
     if lib.get("missing", 0) > native.get("missing", 0):
         why.append("not every item of the slide shows on it")
+    lost = set(native.get("figures") or []) - set(lib.get("figures") or [])
+    if lost and not lib.get("own") and not lib.get("data_grid"):    # the share from stage to stage of a funnel
+        why.append("leaves out figures the native slide works out: " + ", ".join(sorted(lost)[:4]))
     if lib.get("hidden", 0) > native.get("hidden", 0):
         why.append(f"{lib['hidden']} text(s) covered by a shape drawn over them")
     if lib.get("piled", 0) > native.get("piled", 0):         # labels curved round a ring, drawn without the curve

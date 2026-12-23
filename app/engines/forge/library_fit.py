@@ -116,7 +116,7 @@ def adapted(item: str, kind: str, units: list, box: tuple, lab: dict | None = No
     """(fit, adapt) of a built-in layout re-counted and spread over the box for these units, or None."""
     from . import library_pick as LP
     from .assets import adapt as AD
-    if kind in ("matrix", "venn", "cycle", "funnel", "pyramid"):
+    if kind in ("matrix", "venn", "cycle", "pyramid"):
         return None                                        # their parts carry a place: quadrants, circles, levels
     try:
         got, orient = parts_of(item, int((lab or {}).get("count") or 0))
@@ -126,6 +126,10 @@ def adapted(item: str, kind: str, units: list, box: tuple, lab: dict | None = No
         lo, hi = span_of(lab, len(got))
         if not lo <= n <= hi:
             return None
+        if kind == "funnel":                               # its bands narrow from the first to the last: levels
+            if orient != "col":
+                return None
+            orient = "stack"
         adapt = {"units": got, "kind": orient, "n": n, "box_aspect": round(box[2] / max(0.1, box[3]), 3),
                  "keep": _keep(item, got, orient), "fill": True}
         pl = AD.plan(AD.rects_of(item), got, orient, n, adapt["box_aspect"], adapt["keep"], fill=True)

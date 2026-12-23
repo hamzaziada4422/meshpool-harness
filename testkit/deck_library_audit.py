@@ -2,10 +2,10 @@
 
 For each frozen brief (renderer only: the slide JSON is fixed, so there are no model calls, no tokens and no cost) it
 renders the deck, validates it (P0 to P21 with the LibreOffice render), and records per content slide whether it was
-drawn from a library asset (a library layout, a chart styled from a library chart preset, or a table styled from a
-library table preset) and, when not, the
-slide's signature and the reason each candidate failed. A library-side pass counts every library item the picker
-can never use and why.
+drawn from a library layout and, when not, the slide's signature and the reason each candidate failed. A native chart or
+table in the colours of a library preset is not a library slide (it is recorded as "preset"): nothing on it was drawn from a
+layout, and counting it made the share look good while no layout was used at all. A library-side pass counts every library
+item the picker can never use and why.
 
     cd app && MH_ALLOW_SYSTEM_SOFFICE=1 MH_FETCH_LOGOS=0 python ../testkit/deck_library_audit.py OUT \
         [--set forge_kb_briefs:dev] [--set deck_library_briefs:all] [--no-png] [--no-validate]
@@ -143,25 +143,36 @@ def classify(slide: dict, planned: dict, arch: str, lost: list, chart_hits: list
 
 
 def library_gaps() -> dict:
-    """Every library item the picker can never use, by reason."""
+    """Every library item the picker can never use, by the first gate that stops it: the gates of sketch.search and
+    library_pick._choose_index, in their order."""
     from engines.forge import kb
+    from engines.forge import library_fit as LF
     from engines.forge import library_pick as LP
-    cats = {c for v in LP.KINDS.values() for c in v[0]}
+    from engines.forge import sketch as SK
+    labels = SK._labels()
+    kinds = {k for v in SK.LABEL_KINDS.values() for k in v}
     reasons = collections.Counter()
     examples: dict = {}
     total = 0
     for it in kb.search(limit=100000):
         total += 1
         iid = it["id"]
+        lab = labels.get(iid)
         why = None
-        if it.get("scope") != "full_slide":
-            why = "a part (not a full slide): the picker reads full slides only"
-        elif it.get("category") not in cats:
-            why = f"category {it.get('category')} has no picker kind"
+        if iid in LP.DATA_GRIDS:
+            continue
+        if lab is None:
+            why = "no label: its structure is not known"
+        elif lab.get("kind") not in kinds:
+            why = f"kind {lab.get('kind')}: no slide asks for it"
+        elif not lab.get("usable"):
+            why = "labelled unusable (its label says why)"
         elif iid in LP.DENY:
             why = "on the deny list"
-        elif it.get("usable") == 0 or (it.get("quality") is not None and it["quality"] <= 2):
-            why = "quality 2 or lower, or labelled unusable"
+        elif LF.refused(it):
+            why = "quality 2 or lower in the library's record"
+        elif SK.pictorial(iid) >= 2:
+            why = "drawn as a picture (birds, a road, a 3-D block)"
         else:
             st = LP.structure(iid)
             if st is None:
