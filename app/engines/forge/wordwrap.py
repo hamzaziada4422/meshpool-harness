@@ -130,7 +130,8 @@ def _by_hand(text, words, space, w, wide, sizes, most, ok, few):
                         if width > w:
                             break
                         cost = cost0 + (width - target) ** 2 / target ** 2 + (1.4 if to < len(said) and _LOOSE.match(said[to - 1]) else 0) \
-                            + (2.0 if to == len(said) and to - used == 1 and count > 1 and not few else 0)
+                            + (2.0 if to == len(said) and to - used == 1 and count > 1 and not few else 0) \
+                            + (1.5 if ln == 0 and to == 1 < count and width < 0.5 * target else 0)      # one short word, alone on top
                         if (to, ln + 1) not in best or cost < best[to, ln + 1][0]:
                             best[to, ln + 1] = (cost, ends + (to,))
             got = best.get((len(said), count))
