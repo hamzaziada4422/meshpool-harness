@@ -169,9 +169,60 @@ def test_an_address_that_is_not_the_service_is_said(home, up):
         CN.site_connect("odoo", shop.base, ODOO)
 
 
-def test_a_mutation_is_found_and_a_word_in_a_string_is_not():
-    assert SA._changes("mutation { a }") and SA._changes("fragment F on X { id }\nmutation M($a: ID!) { a }")
-    assert not SA._changes('{ products(query: "mutation") { nodes { id } } }') and not SA._changes("# mutation\n{ shop { name } }")
+DELETE = 'mutation { productDelete(input: {id: "gid://shopify/Product/1"}) { deletedProductId } }'
+BLOCK = 'query($a: String = """\\""" """) { shop { name } } mutation X { a } query Z($b: String = """x""") { shop { name } }'
+HIDDEN = {
+    "plain": DELETE, "comma": ", " + DELETE, "byte order mark": "\ufeff" + DELETE, "both": "\ufeff,\t,\r\n" + DELETE,
+    "comment ended by a carriage return": "# read\r" + DELETE, "after a comment with a quote": '# "\n' + DELETE + ' # "',
+    "after a query": "query A { shop { name } }," + DELETE, "after a comment after a query": "{ a } #}\r" + DELETE,
+    "after a fragment": "fragment F on X { id }\nmutation M($a: ID!) { a }", "escaped block quotes": BLOCK,
+    "after a description": '"""reads"""' + DELETE, "subscription": "subscription { a }",
+    "a word that is no operation": "{ a } extend { b }", "not closed": "{ a", "closed twice": "{ a } } " + DELETE,
+    "wrong bracket": "{ a(b: 1} ) } " + DELETE, "quote left open": '{ a(b: "x) } ' + DELETE,
+    "an odd space": "\u00a0" + DELETE, "a zero byte": "\x00" + DELETE, "a zero byte in a comment": "{ a } # \x00\n" + DELETE, "four quotes": '{ a(b: """x"""") } ' + DELETE + ' "',
+    "nothing": "", "only a comment": "# x", "a list": [DELETE],
+}
+
+
+@pytest.mark.parametrize("how", HIDDEN)
+def test_the_read_tool_sends_only_what_is_sure_to_read(home, up, how):
+    """shopify_query runs without asking, also when Shopify is set to read only, so a change must not get through it
+    however the document is written."""
+    shop = up(Shop())
+    CN.site_connect("shopify", shop.base, {"client_id": Shop.ID, "client_secret": Shop.SECRET})
+    shop.calls.clear()
+    with pytest.raises(SA.ToolFailed, match="only reads"):
+        SA.SHOPIFY["shopify_query"].fn(query=HIDDEN[how])
+    assert not [c for c in shop.calls if c[0].endswith("graphql.json")]
+
+
+@pytest.mark.parametrize("query", [
+    "{ shop { name } }", "\ufeff# mutation { a }\r\n{ shop { name } }", 'query Q($n: Int = -1.5e3, $o: In = {a: [1, {b: 2}]}) '
+    '@x(y: "}") { shop { name ... on Shop @include(if: $n) { id } ...mutation } } fragment mutation on Shop { mutation: id }',
+    '{ products(query: "mutation { \\"a\\" \\u00e9 }") { id } shop { name } }', '{ a(b: """ } \\""" mutation {"x"} """, c: "") shop { name } }',
+    '{ products(query: "قميص # \u2028 ‏") { id } shop { name } }'])
+def test_a_query_is_still_read_whatever_words_it_holds(home, up, query):
+    shop = up(Shop())
+    CN.site_connect("shopify", shop.base, {"client_id": Shop.ID, "client_secret": Shop.SECRET})
+    SA.SHOPIFY["shopify_query"].fn(query=query)
+    assert shop.calls[-1][1]["query"] == query
+    with pytest.raises(SA.ToolFailed, match="Use shopify_query"):
+        SA.SHOPIFY["shopify_change"].fn(mutation=query)
+
+
+def test_a_store_set_to_read_only_is_not_changed_in_a_chat(home, up, tmp_path):
+    shop = up(Shop())
+    CN.site_connect("shopify", shop.base, {"client_id": Shop.ID, "client_secret": Shop.SECRET})
+    CN.set_read_only("shopify", True)
+    s = _server("shopify", tmp_path)
+    try:
+        assert "shopify_change" not in {t["name"] for t in read_only_tools(s.tools)}
+        shop.calls.clear()
+        out, err = _call(s, "shopify_query", query=", " + DELETE)
+        assert err and "only reads" in out and shop.calls == []
+        assert _call(s, "shopify_query", query=", { shop { name } }")[0]["data"]["shop"]["name"] == "Acme"
+    finally:
+        s.close()
 
 
 def test_the_terminal_asks_for_the_same_things(home, up, monkeypatch, capsys):
