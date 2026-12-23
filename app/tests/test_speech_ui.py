@@ -228,6 +228,73 @@ def test_words_go_to_the_chat_they_were_spoken_in(page):
     _box(page, WORDS)
 
 
+def test_send_while_it_listens_brings_the_words_first(page):
+    """Enter with the microphone open must not send half of the message, nor leave the microphone open behind it."""
+    page.fill("#input", "Hello.")
+    _mic(page).click()
+    _listening(page, True)
+    page.wait_for_timeout(600)
+    page.focus("#input")
+    page.keyboard.press("Enter")
+    _box(page, f"Hello. {WORDS}")
+    assert page.evaluate("() => $$('.msg-user').length") == 0 and page.evaluate("() => __sp.open()") == 0
+    assert page.evaluate("() => document.activeElement.id") == "input"      # Enter sends it now
+    page.keyboard.press("Control+z")
+    assert page.input_value("#input") == "Hello."
+
+
+def test_leaving_the_chat_closes_the_microphone_and_keeps_the_words(page):
+    _ask(page, "first chat")
+    first = page.evaluate("() => S.cur.id")
+    _mic(page).click()
+    _listening(page, True)
+    page.wait_for_timeout(600)
+    page.evaluate("() => { goPage('plugins'); }")
+    page.wait_for_function("() => __sp.open() === 0")
+    _says(page, "speech.kept")
+    page.locator("#toasts .tact").last.click()
+    _box(page, WORDS)
+    assert page.evaluate("() => S.cur.id") == first
+
+
+def test_a_failed_try_can_be_tried_again_without_speaking_again(page):
+    page.heard = (502, {"error": "x"})
+    _talk(page)
+    _says(page, "speech.failed")
+    page.heard = (200, {"text": WORDS})
+    page.locator("#toasts .tact").click()
+    _box(page, WORDS)
+    assert len(page.sent) == 2 and page.sent[0] == page.sent[1] and page.evaluate("() => __sp.asked") == 1
+
+
+def test_a_short_press_of_the_key_says_how_it_works(page):
+    page.focus("#input")
+    page.keyboard.press("Control+d")
+    page.wait_for_function("s => document.body.innerText.includes(s)", arg=page.evaluate("() => T('speech.hold_on', {key: MOD + 'D'})"))
+    page.wait_for_timeout(500)
+    assert page.sent == [] and page.evaluate("() => __sp.open()") == 0
+
+
+def test_where_the_voice_goes_is_said_once(page):
+    page.evaluate("() => localStorage.removeItem('mp_speech_told')")
+    _mic(page).click()
+    _says(page, "speech.where")
+    page.keyboard.press("Escape")
+    page.evaluate("() => $('#toasts').replaceChildren()")
+    _talk(page)
+    assert page.evaluate("() => T('speech.where')") not in page.inner_text("body")
+
+
+def test_the_bar_does_not_move_while_it_listens(page):
+    place = "() => ['#micBtn', '#sendBtn', '#attBtn', '#composer'].map(q => { const r = $(q).getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })"
+    was = page.evaluate(place)
+    _mic(page).click()
+    _listening(page, True)
+    page.wait_for_timeout(200)               # the button's own press effect is over
+    assert page.evaluate(place) == was
+    page.keyboard.press("Escape")
+
+
 # ------------------------------------------------------------------------------------- what is missing is said
 @pytest.mark.parametrize("reason", ["no_model", "no_ffmpeg"])
 def test_no_speech_here_is_said_before_the_microphone_is_opened(page, reason):
@@ -323,6 +390,15 @@ def test_voices_that_load_late_are_waited_for(page):
     assert page.evaluate("() => __sp.said[0].lang") == "ar-SA"
 
 
+def test_a_voice_of_a_web_service_is_not_used(page):
+    """A browser may list voices that send the text to their maker: a reply does not leave the computer to be read."""
+    _ask(page, "arabic demo")
+    page.evaluate("() => { const all = speechSynthesis.getVoices; speechSynthesis.getVoices = () => all().map(v => ({...v, localService: false})); }")
+    _reader(page).click()
+    _says(page, "speech.no_voice")
+    assert page.evaluate("() => __sp.said") == []
+
+
 # --------------------------------------------------------------------------------------------- the whole way
 class _Service(BaseHTTPRequestHandler):
     """A model service with a speech model: what it is sent is kept in `got`."""
@@ -352,7 +428,8 @@ def test_from_the_microphone_to_the_box_with_nothing_faked_between(tmp_path: Pat
     _Service.got.clear()
     srv = ThreadingHTTPServer(("127.0.0.1", 0), _Service)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    app = App(tmp_path, _port(), None, base_url=f"http://127.0.0.1:{srv.server_address[1]}/v1")
+    url = f"http://127.0.0.1:{srv.server_address[1]}/v1"
+    app = App(tmp_path, _port(), None, base_url=url, extra_env={"MESHPOOL_BASE_URL": url})   # conftest.py leaves a dead address in the environment
     try:
         pg = _open(browser, app.base)
         _talk(pg)
