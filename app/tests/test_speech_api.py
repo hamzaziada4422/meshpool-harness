@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 STRINGS = ROOT / "app" / "meshpool_harness" / "ui" / "strings"
 ARABIC = "أرسل ملف مجلس الإدارة إلى عمر قبل الساعة 5"
 KEYS = ("talk", "stop", "hold", "working", "read", "read_stop", "no_model", "no_ffmpeg", "no_mic", "denied", "failed",
-        "nothing_heard", "no_voice")
+        "nothing_heard", "no_voice", "hold_on", "listening", "where", "kept", "open", "only_code", "mic_busy")
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg is not installed")
 
 
@@ -86,7 +86,9 @@ def test_a_recording_comes_back_as_the_words_alone(tmp_path, kind, words):
 
 
 @needs_ffmpeg
-@pytest.mark.parametrize("answer, words", [("[no speech]", ""), ("", ""), ("Speaker 1: Book the room.", "Book the room.")])
+@pytest.mark.parametrize("answer, words", [("[no speech]", ""), ("", ""), ("Speaker 1: Book the room.", "Book the room."),
+                                           ("```\nBook the room.\n```", "Book the room."), ("(silence)", ""),
+                                           ("Silence is golden.", "Silence is golden.")])
 def test_what_a_chat_model_adds_for_files_is_not_put_in_the_message(tmp_path, answer, words):
     TX.set_transport(chat=lambda body: {"choices": [{"message": {"content": answer}}]})
     assert _call("POST", "/api/speech/transcribe", _clip(tmp_path)) == (200, {"text": words})
@@ -112,6 +114,23 @@ def test_a_service_that_fails_is_an_error_not_words(tmp_path):
         raise RuntimeError("the model service did not transcribe the audio (HTTPError 500)")
     TX.set_transport(stt=stt)
     st, d = _call("POST", "/api/speech/transcribe", _clip(tmp_path))
+    assert st >= 500 and d.get("error") and "text" not in d, (st, d)
+
+
+@needs_ffmpeg
+def test_silence_is_no_words_and_no_model_is_asked(tmp_path):
+    """Speech models write "Thank you for watching" for silence, and a muted microphone records nothing else."""
+    TX.set_transport(stt=lambda *a: pytest.fail("silence was sent to a model"))
+    out = tmp_path / "quiet.webm"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", "2", "-c:a", "libopus", str(out)],
+                   check=True)
+    assert _call("POST", "/api/speech/transcribe", out.read_bytes()) == (200, {"text": ""})
+
+
+@needs_ffmpeg
+def test_a_sound_that_cannot_be_read_is_an_error():
+    TX.set_transport(stt=lambda *a: "words nobody said")
+    st, d = _call("POST", "/api/speech/transcribe", b"not a recording" * 200)
     assert st >= 500 and d.get("error") and "text" not in d, (st, d)
 
 
