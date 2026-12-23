@@ -568,11 +568,11 @@ def work_title(paths: list, ask: str = "") -> str:
 
 
 def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, asked: str = "") -> str:
-    """Title a chat after the work: once a turn makes a file whose name says more than what the chat is called without
-    it (its first message `asked`, or the title its first reply gave), the chat takes that name: "Go ahead" becomes
-    "Ridgeway PdM Client Deck", and "Build me a calculator app" is never "index". Never over a name the user gave
-    (rename). Returns the new title, or "" when nothing changed. A title an older version took from a file with no real
-    name goes back to the first message, and so does, on `reset` (after Undo), any title whose file is gone."""
+    """Title a chat after the work: once a turn makes a file whose name says more than the first message (`asked`), the
+    chat takes that name: "Go ahead" becomes "Ridgeway PdM Client Deck", and "Build me a calculator app" is never
+    "index". Never over a name the user gave (rename). Returns the new title, or "" when nothing changed. A title an older
+    version took from a file with no real name goes back to the first message, and so does, on `reset` (after Undo), any
+    title whose file is gone."""
     try:
         meta = read_meta(sid)
         if meta.get("renamed") or (meta.get("title") and not meta.get("auto_title")):
@@ -590,7 +590,7 @@ def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, ask
         if lacks_workbook(asked, [p for _, p in files]):
             files = []                                 # a DCF ask that made only a memo: the memo does not name the chat
         rt = meta.get("reply_title") or ""             # the title the first reply gave (_title_after_reply)
-        ask = rt or (nice_title(asked) if asked else "")
+        ask = nice_title(asked) if asked else ""
         title = work_title([p for _, p in files], "" if ask == "New chat" else ask)
         if title and title != meta.get("title"):
             write_meta(sid, title=title, auto_title=True)

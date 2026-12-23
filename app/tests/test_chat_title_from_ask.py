@@ -74,6 +74,13 @@ def test_a_name_that_says_nothing_never_replaces_a_better_one(named):
         == "A price list for spring bouquets"
 
 
+def test_a_real_file_name_still_replaces_the_title_the_first_reply_gave(named):
+    """"Go ahead" was answered "The spring price list is ready to send" as the file landed: the file says it better."""
+    said = "The spring price list is ready to send"
+    assert named("Go ahead", ["Ridgeway_PdM_Client_Deck.pptx"], {"title": said, "auto_title": True, "reply_title": said}) \
+        == "Ridgeway PdM Client Deck"
+
+
 def test_the_newest_file_with_a_real_name_is_used_when_a_later_one_has_none(named):
     assert named("Go ahead", ["Ridgeway_PdM_Client_Deck.pptx", "output.xlsx"]) == "Ridgeway PdM Client Deck"
 
