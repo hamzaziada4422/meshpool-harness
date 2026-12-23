@@ -133,20 +133,19 @@ class Lexicon:
         self.near: dict[str, set] = {}
         self.first: dict[str, list] = {}                          # first stem of a term -> [(rest of the stems, meaning)]
         self.stems: set[str] = set()
+        self.inside: dict[str, set] = {}                          # a country -> its cities
         rel = []
         for line in path.read_text(encoding="utf-8").splitlines():
             if not line.strip() or line.startswith("#"):
                 continue
             name, _, rest = line.partition(" = ")
-            parts = [p.strip() for p in rest.split("|")] + ["", ""]
+            parts = [p.strip() for p in rest.split("|")] + ["", "", ""]
             name = name.strip()
-            self.names.append(name)
-            for term in (parts[0] + "," + parts[1]).split(","):
-                seq = [w if w == "*" else forms(w)[0] for w in re.findall(r"\*|[^\W_]+(?:'[^\W_]+)?", fold(term))]
-                if seq:
-                    self.first.setdefault(seq[0], []).append((tuple(seq[1:]), name))
-                    self.stems.update(s for s in seq if s != "*" and len(s) > 3)
+            self._add(name, (parts[0] + "," + parts[1]).split(","))
             rel.append((name, parts[2].split()))
+            for n, city in enumerate(c for c in parts[3].split(",") if c.strip()):
+                self._add(f"{name}.{n}", city.split("/"))
+                self.inside.setdefault(name, set()).add(f"{name}.{n}")
         self.code = {n: f"zz{i}" for i, n in enumerate(self.names)}
         for a, bs in rel:
             for b in bs:
@@ -155,6 +154,14 @@ class Lexicon:
                     self.near.setdefault(b, set()).add(a)
         for v in self.first.values():
             v.sort(key=lambda t: -len(t[0]))
+
+    def _add(self, name: str, terms: list[str]) -> None:
+        self.names.append(name)
+        for term in terms:
+            seq = [w if w == "*" else forms(w)[0] for w in re.findall(r"\*|[^\W_]+(?:'[^\W_]+)?", fold(term))]
+            if seq:
+                self.first.setdefault(seq[0], []).append((tuple(seq[1:]), name))
+                self.stems.update(s for s in seq if s != "*" and len(s) > 3)
 
     def read(self, fs: list[tuple]) -> list[tuple[int, int, str]]:
         """(first word, one past the last, meaning) for every term in a run of words (each given as its forms). A word

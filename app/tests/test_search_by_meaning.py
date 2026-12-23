@@ -107,14 +107,14 @@ def test_the_set_is_fair():
 # ---------- the score --------------------------------------------------------------------------------------------------
 # The least each part must reach, counted as "right answer in the first three of its group, with its passage shown".
 # They leave room for what a small local method cannot know. Raise them when it does better; never lower one.
-BARS = [("all", lambda s: True, 40),
+BARS = [("all", lambda s: True, 45),
         ("English", lambda s: s["lang"] == "en", 22),
         ("Arabic", lambda s: s["lang"] == "ar", 17),
         ("other forms and spellings", lambda s: s["kind"] == "form", 7),
         ("other words for the same thing", lambda s: s["kind"] == "meaning", 19),
         ("asked in one language, answered in the other", lambda s: s["kind"] == "across", 5),
         ("the answer is inside a file", lambda s: s["want"][0].startswith(("x-", "k-")), 10),
-        ("held back while building", lambda s: s["split"] == "held", 17)]
+        ("held back while building", lambda s: s["split"] == "held", 20)]
 
 
 @pytest.mark.parametrize("name,part,least", BARS, ids=[b[0] for b in BARS])
@@ -133,10 +133,66 @@ def test_the_assistant_finds_earlier_chats_by_meaning_too(scored):
 
 def test_the_assistant_is_not_told_about_an_incognito_chat(seeded):
     """The window says "meshpool does not remember anything from this chat", but search_chats gave its text to any
-    other chat. The person's own search window may still list it."""
+    other chat."""
     from meshpool_harness import assistant as AS
     _chat("c-private", "Private", "A private note.", "The violet heron nests in Ashgrove lane.", incognito=True)
     assert "heron nests" not in AS.search_chats("violet heron")
+
+
+def test_an_incognito_chat_is_never_found_by_the_person_either(seeded):
+    """Not by its words, its name, the files it made or the word for word search, and not listed under Recents."""
+    from meshpool_harness.finder import index as I
+    d = seeded / "work" / "c-private"
+    d.mkdir()
+    (d / "zeppelin.md").write_text("Marmalade for the aardvark.\n", encoding="utf-8")
+    _chat("c-private", "Zeppelin plans", "A private note.", "The violet heron nests in Ashgrove lane.", incognito=True)
+    f = A.SESSIONS / "c-private" / "session.json"
+    data = json.loads(f.read_text(encoding="utf-8")) | {"workdir": str(d)}
+    data["messages"][1:1] = [{"role": "assistant", "content": "", "tool_calls": [{"id": "w", "type": "function", "function":
+                              {"name": "write_file", "arguments": json.dumps({"path": "zeppelin.md"})}}]},
+                             {"role": "tool", "tool_call_id": "w", "content": "Saved"}]
+    f.write_text(json.dumps(data), encoding="utf-8")
+    A.list_dirty()
+    assert any(a["name"] == "zeppelin.md" for a in HUB.artifacts()["artifacts"])       # it does make a file
+    for q in ("violet heron", "zeppelin", "marmalade", "zep", ""):
+        assert not [i for i in _items(q) if "c-private" in (i["id"], i.get("session_id")) or i["title"] == "zeppelin.md"], q
+    assert A.search("violet heron") == []
+    assert b"heron" not in I.file().read_bytes()
+
+
+def test_the_chat_that_asks_is_not_its_own_answer(seeded):
+    """The question just typed is saved in the chat that asks, and matched itself better than any earlier chat."""
+    from meshpool_harness import assistant as AS
+    _chat("c-now", "What did we say about the office rent?", "What did we say about the office rent, the monthly rent of the office?")
+    assert "c-now" in [i["id"] for i in _items("monthly rent of the office")]
+    text = AS.search_chats("monthly rent of the office", this_chat="c-now")
+    assert "What did we say" not in text and "18 ألف" in text, text
+
+
+def test_a_weak_model_calls_the_tool_wrongly_and_still_gets_an_answer(seeded):
+    """The real tool process: the words under a wrong name, no words, the words as a list, the same call twice. Each is
+    answered with the chat or with one sentence that shows the right call, never with a crash."""
+    import subprocess
+    calls = [{"query": "office rent"}, {"q": "office rent"}, {}, {"query": ["office", "rent"]}, {"query": "office rent"}, {"query": "?"},
+             {"query": "guitar lessons"}]
+    ask = [{"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": "search_chats", "arguments": a}} for i, a in enumerate(calls)]
+    env = dict(__import__("os").environ, MH_RUNS_DIR=str(seeded), PYTHONPATH=str(Path(A.__file__).resolve().parents[2]))
+    with subprocess.Popen([sys.executable, "-m", "meshpool_harness.agent.assistant_mcp_server"], env=env, stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, text=True, encoding="utf-8") as p:
+        got = {}
+        for m in ask:
+            p.stdin.write(json.dumps(m) + "\n")
+            p.stdin.flush()
+            r = json.loads(p.stdout.readline())
+            got[r["id"]] = r["result"]
+        p.stdin.close()
+    said = [got[i]["content"][0]["text"] for i in range(len(calls))]
+    for i in (0, 4):
+        assert "Office move notes" in said[i] and not got[i].get("isError"), said[i]
+    for i in (1, 2, 5):
+        assert '{"query": "office rent"}' in said[i] and got[i]["isError"], said[i]
+    assert "must be text" in said[3] and got[3]["isError"], said[3]
+    assert said[6].startswith("No earlier chats matched."), said[6]
 
 
 # ---------- what the word search does well must stay (these pass today) ----------------------------------------------
@@ -171,6 +227,53 @@ def test_a_deleted_chat_and_a_removed_file_leave_no_text_behind(seeded):
         assert not [str(p) for p in kept if words in p.read_bytes()], words
 
 
+def test_a_deleted_project_takes_its_words_along(seeded):
+    from meshpool_harness import project_store as PS
+    from meshpool_harness.finder import index as I
+    assert _items("guest wifi password")
+    PS.delete(PS.list_projects()[0]["id"])
+    assert b"guest wifi password" not in I.file().read_bytes()
+    assert not [i for i in _items("guest wifi password") if i["title"] == "desk.txt"]
+
+
+def test_a_damaged_index_is_made_again(seeded):
+    from meshpool_harness.finder import index as I
+    assert _items("wireguard port")
+    I.file().write_bytes(b"not a database " * 4000)
+    assert [i["id"] for i in _items("wireguard port")][:1] == ["c-wg"]
+
+
+def test_without_an_index_the_search_goes_word_by_word(seeded, monkeypatch):
+    """A full or read only disk, or a Python without fts5."""
+    import sqlite3
+    from meshpool_harness import assistant as AS
+    from meshpool_harness.finder import index as I
+
+    def broken():
+        raise sqlite3.OperationalError("no such module: fts5")
+    monkeypatch.setattr(I, "_open", broken)
+    assert [i["id"] for i in _items("wireguard port")] == ["c-wg"]
+    assert "51820" in AS.search_chats("wireguard port")
+
+
+def test_a_first_search_over_many_chats_answers_soon_and_the_rest_follows(seeded):
+    """The first search after an update: the newest chats at once, how many are left, and the older ones in the
+    background."""
+    from meshpool_harness.finder import index as I
+    now = time.time()
+    for i in range(150):
+        _chat(f"c-many{i:03}", f"Diary {i}", "Write my diary.", ("We walked by the canal and fed the ducks. " * 30 + "\n\n") * 6, updated=now - 10 ** 6 - i)
+    _chat("c-old", "Old one", "Note this.", "The pelican statue stands in Mill Street.", updated=now - 10 ** 7)
+    I.listing()
+    t0 = time.monotonic()
+    left = I.refresh(I.listing(), A.SESSIONS, 0.05)
+    assert left > 0 and time.monotonic() - t0 < 3
+    end = time.monotonic() + 60
+    while HUB.search("pelican statue")["left"] and time.monotonic() < end:
+        time.sleep(0.2)
+    assert [i["id"] for i in _items("pelican statue")] == ["c-old"]
+
+
 # ---------- order and noise --------------------------------------------------------------------------------------------
 def test_a_small_word_in_a_summary_is_not_a_match(seeded):
     """"the landlord deposit" listed a dozen chats, newest first, because their one-line summaries hold "the"."""
@@ -192,6 +295,29 @@ def test_the_best_chat_comes_first_and_is_never_cut_by_newer_ones(seeded):
     assert got[:1] == ["c-boiler"], got
 
 
+def test_one_word_of_a_chat_does_not_answer_two_of_the_search(seeded):
+    """"why are clients leaving us" put every chat with the word client first, because "client" counted for both."""
+    got = [i["id"] for i in _items("why are clients leaving us") if i["kind"] == "chat"]
+    assert "c-churn" in got[:3] and "c-rain" not in got[:3], got
+
+
+def test_a_search_for_one_city_is_not_a_search_for_its_country(seeded):
+    chats = [i["id"] for i in _items("hotel in Aswan") if i["kind"] == "chat"]
+    assert chats[:1] == ["a-aswan"], chats
+    assert "c-istanbul" in [i["id"] for i in _items("hotel in Turkey")]
+
+
+def test_the_first_letters_already_find_a_name(seeded):
+    for q, sid in (("tr", "c-istanbul"), ("invo", "c-inv"), ("خط", "a-ramadan")):
+        assert sid in [i["id"] for i in _items(q)], q
+
+
+def test_thirty_fresh_searches(seeded):
+    """Written after the word lists were done (see set.yaml): the honest number. Raise it when it does better."""
+    rows = [bench.score_one(s, HUB.search(s["q"]), DATA) for s in DATA["fresh"]]
+    assert sum(r["shown"] for r in rows) >= 21, [r["q"] for r in rows if not r["shown"]]
+
+
 # ---------- files ------------------------------------------------------------------------------------------------------
 def test_a_file_is_found_by_a_word_inside_it(seeded):
     """Not even the exact words found a file: only its name was looked at, and a project's files not at all."""
@@ -210,3 +336,20 @@ def test_a_changed_file_is_found_by_its_new_words(seeded):
     f.write_text("# Before we leave\n\nSunscreen, swimsuit, snorkel.\n", encoding="utf-8")
     assert [i for i in _items("snorkel") if i["title"] == "list.md"]
     assert not [i for i in _items("adapter") if i["title"] == "list.md"]
+
+
+def test_a_project_file_opens_from_search_and_an_edit_reaches_the_project(seeded):
+    """Its folder was not one the page may open. Text opens in the editor, so what is saved there must also be what the
+    project's chats are given."""
+    from meshpool_harness import project_store as PS
+    from meshpool_harness.ui import files_api as FA
+    from meshpool_harness.ui import workbench as W
+    it = next(i for i in _items("guest wifi password") if i["title"] == "desk.txt")
+    assert it["where"] == "Nile Homes" and W.check_root(it["root"]).is_dir()
+    text = FA.read(it["root"], it["path"])
+    FA.save({"root": it["root"], "path": it["path"], "text": "The guest wifi password is on the blue card.", "sha": text["sha"]})
+    assert "blue card" in PS.knowledge_context(it["project_id"], "wifi")
+    assert [i for i in _items("blue card") if i["title"] == "desk.txt"]
+    for bad in (Path(it["root"]).parent, PS.root()):
+        with pytest.raises(ValueError):
+            W.check_root(str(bad))

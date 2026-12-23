@@ -301,7 +301,7 @@ nothing: [guitar lessons, quantum physics homework, football transfer news, سب
 
 # 30 more searches, written after the word lists (finder/concepts.txt) were finished and scored once before anything
 # was changed because of them. The author of the lists had read the 50 above, "held" ones too, so this is the more
-# honest number. First score: see testkit/search_bench/README.md. Do not write rules for them either.
+# honest number. First score: 24 of 30 found, 21 with the passage shown. Do not write rules for them either.
 fresh:
 - {q: how much notice must a new hire give, lang: en, kind: meaning, want: [c-probation], passage: [one week's notice], split: fresh}
 - {q: what did the bank offer, lang: en, kind: meaning, want: [c-loan], passage: ["$250,000"], split: fresh}

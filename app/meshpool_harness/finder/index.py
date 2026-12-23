@@ -28,9 +28,11 @@ BIG_FILE = 400_000                         # bytes: a larger file, and every PDF
 FILE_MAX = 40 * 1024 * 1024
 PLAIN = {".md", ".markdown", ".txt", ".csv", ".tsv", ".json", ".svg"}
 PICTURES = {".png", ".jpg", ".jpeg", ".gif", ".svg"}
+# the reader's own headings ("3 slides", "## Page 2", "## Slide 1: The title"): only the document's words are searched
+_READER = re.compile(r"(?m)^(?:\d+ (?:pages|slides)\b.*|Sheets: .*|## Page \d+.*|## Slide \d+:?[ \t]*(.*)|## Sheet: .* \(\d+ rows .*)\n?")
 _LOCK = threading.RLock()                  # one writer in this process; sqlite's own lock keeps other processes out
 _BUSY = threading.Event()                  # the background thread is at work
-_GO = threading.Event()                    # its wait at the start is over
+_GO = threading.Event()                    # its wait before that is over
 
 
 def swallowed(exc, where):
@@ -60,7 +62,7 @@ def _open() -> sqlite3.Connection:
                     db.execute(f"DROP TABLE IF EXISTS {t}")
                 db.execute("CREATE TABLE docs(id INTEGER PRIMARY KEY, key TEXT UNIQUE, stamp TEXT, title TEXT, files TEXT)")
                 db.execute("CREATE VIRTUAL TABLE passages USING fts5(terms, text UNINDEXED, doc UNINDEXED, ord UNINDEXED,"
-                           " role UNINDEXED, tokenize='unicode61 remove_diacritics 0')")
+                           " role UNINDEXED, tokenize='unicode61 remove_diacritics 0', detail=none)")
                 db.execute("CREATE VIRTUAL TABLE terms USING fts5vocab(passages, 'row')")
                 with contextlib.suppress(sqlite3.DatabaseError):        # sqlite before 3.42 has no such option
                     db.execute("INSERT INTO passages(passages, rank) VALUES('secure-delete', 1)")
@@ -155,7 +157,9 @@ def _file_text(p: Path) -> str:
             text = docread.decode_text(f.read(4 * TEXT_MAX), cut=True)
         return text[:TEXT_MAX].replace(",", ", ") if ext == ".csv" else text[:TEXT_MAX]
     text = str(docread._extract(p, TEXT_MAX, None, None, "auto", "never") or "")
-    return "" if text.startswith(docread._NOT_CACHED) else text[:TEXT_MAX]     # "Could not read ..." is not its text
+    if text.startswith(docread._NOT_CACHED):                            # "Could not read ..." is not its text
+        return ""
+    return _READER.sub(lambda m: (m.group(1) or "") + "\n", text.partition("\n")[2] if text.startswith("# ") else text)[:TEXT_MAX]
 
 
 # ---------- writing ------------------------------------------------------------------------------------------------------
@@ -164,10 +168,17 @@ def _drop(db, doc: int) -> None:
     db.execute("DELETE FROM docs WHERE id=?", (doc,))
 
 
-def _put(db, key: str, stamp: str, title: str, parts: list[tuple[str, str]], files: list | None = None) -> None:
-    """Replace one chat or file. Passage rows are numbered inside their document, so dropping one is a range."""
+def _put(db, key: str, stamp: str, title: str, parts: list[tuple[str, str]], there: str, files: list | None = None) -> None:
+    """Replace one chat or file. Passage rows are numbered inside their document, so dropping one is a range. `there`:
+    the folder or file it was read from; when that was deleted meanwhile, nothing is kept."""
     ps = [("title", title), *cut(parts)]
     rows = [(L.index_terms(re.sub(r"[_\-.]+", " ", t) + " " + t if r == "title" else t), t, r) for r, t in ps]    # before the write lock
+    with _LOCK:
+        if os.path.exists(there):
+            _write(db, key, stamp, title, rows, files)
+
+
+def _write(db, key: str, stamp: str, title: str, rows: list, files: list | None) -> None:
     db.execute("BEGIN IMMEDIATE")
     try:
         old = db.execute("SELECT id FROM docs WHERE key=?", (key,)).fetchone()
@@ -220,12 +231,10 @@ def file_key(root: str, rel: str) -> str:
 
 
 # ---------- what there is to read ---------------------------------------------------------------------------------------
-def _chat_stamp(sessions: Path, sid: str, title: str) -> str:
-    from meshpool_harness import session_store as SS
-    turns = 0
-    with contextlib.suppress(OSError):                                  # an Undo changes the files, not the messages
-        turns = os.stat(sessions / sid / "checkpoints" / "turns.json").st_mtime_ns
-    return repr((SS.stamp(sessions / sid), turns, title))
+def _chat_stamp(sessions: str, sid: str, title: str) -> str:
+    """Changes with the messages (session_store.stamp) and with what an Undo did to the files."""
+    d = f"{sessions}{os.sep}{sid}{os.sep}"
+    return "|".join((_stat(d + "session.json"), _stat(d + "session.journal"), _stat(f"{d}checkpoints{os.sep}turns.json"), title))
 
 
 def _stat(p: str) -> str:
@@ -241,7 +250,7 @@ def _todo(db, rows: list[dict], sessions: Path) -> tuple[list, list]:
     have = {k: (s, f) for k, s, f in db.execute("SELECT key, stamp, files FROM docs")}
     todo, seen, files = [], set(), {}
     for r in rows:                                                      # newest first already
-        k, st = "c:" + r["id"], _chat_stamp(sessions, r["id"], r["title"])
+        k, st = "c:" + r["id"], _chat_stamp(str(sessions), r["id"], r["title"])
         seen.add(k)
         old = have.get(k)
         if not old or old[0] != st:
@@ -276,7 +285,7 @@ def _read_one(db, job: tuple, sessions: Path) -> list[tuple]:
         except Exception as e:  # noqa: BLE001 - a file that cannot be read is still found by its name
             swallowed(e, "finder.read_file")
             text = ""
-        _put(db, key, st, Path(what).name, [("file", text)])
+        _put(db, key, st, Path(what).name, [("file", text)], what)
         return []
     from meshpool_harness import session_store as SS
     from meshpool_harness.ui import hub
@@ -284,7 +293,7 @@ def _read_one(db, job: tuple, sessions: Path) -> list[tuple]:
     if not isinstance(d, dict):
         d = {}
     made = [[what["workdir"], f["path"]] for f in hub._session_files(what)]
-    _put(db, key, st, what["title"], _chat_parts(d), made)
+    _put(db, key, st, what["title"], _chat_parts(d), str(sessions / what["id"]), made)
     return [("file", file_key(*m), s, file_key(*m)[2:]) for m in made if (s := _stat(file_key(*m)[2:]))]
 
 
@@ -295,14 +304,16 @@ def _heavy(job: tuple) -> bool:
 def refresh(rows: list[dict], sessions: Path, seconds: float = 0.8) -> int:
     """Bring the database up to date, for at most about `seconds`. Returns how many chats and files are still to be
     read; those go on in the background."""
-    end = time.monotonic() + seconds
-    with _LOCK, database() as db:
+    end = time.monotonic() + (min(seconds, 0.15) if _BUSY.is_set() and _GO.is_set() else seconds)
+    with database() as db:
         todo, gone = _todo(db, rows, sessions)
         if gone:
-            db.execute("BEGIN IMMEDIATE")
-            for k in gone:
-                _drop(db, db.execute("SELECT id FROM docs WHERE key=?", (k,)).fetchone()[0])
-            db.execute("COMMIT")
+            with _LOCK:
+                db.execute("BEGIN IMMEDIATE")
+                for k in gone:
+                    for (doc,) in db.execute("SELECT id FROM docs WHERE key=?", (k,)).fetchall():
+                        _drop(db, doc)
+                db.execute("COMMIT")
         left = _work(db, todo, sessions, end)
     if left:
         later(0.5)
@@ -352,6 +363,7 @@ def later(wait: float = 0.0) -> None:
 def _loop(wait: float, sessions: Path) -> None:
     try:
         _GO.wait(wait)
+        _GO.set()                                                       # at work: a search leaves the reading to it
         from meshpool_harness import lowpri
         from meshpool_harness.ui import agent_api as A
         with lowpri.background():
@@ -362,10 +374,7 @@ def _loop(wait: float, sessions: Path) -> None:
                 while todo and A.SESSIONS == sessions:
                     job = todo.pop(0)
                     t0 = time.monotonic()
-                    with _LOCK:
-                        if job[0] == "chat" and not (sessions / job[3]["id"]).is_dir():
-                            continue                                    # deleted meanwhile
-                        more = _read_one(db, job, sessions)
+                    more = _read_one(db, job, sessions)
                     todo[:0] = [j for j in more
                                 if (db.execute("SELECT stamp FROM docs WHERE key=?", (j[1],)).fetchone() or [""])[0] != j[2]]
                     time.sleep(min(1.0, 0.005 + 1.5 * (time.monotonic() - t0)))      # at most 40% of one core

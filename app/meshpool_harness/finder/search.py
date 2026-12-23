@@ -21,6 +21,7 @@ NEAR_BEST = 0.6                            # and at least this part of what the 
 CONTEXT = 0.55                             # a word met elsewhere in the same chat or file, not in the passage
 UNKNOWN = 1.0                              # what an unknown word counts (a known rare one counts up to 1.25)
 REPLY = 0.12                               # shown rather than the question before it, when both meet the search
+CLOSE = 40                                 # chats, and files, read word by word
 POOL = 500                                 # passages looked at closely
 SHOW = 220                                 # characters of a shown passage
 
@@ -31,18 +32,21 @@ class _Word:
     def __init__(self, text: str, fs: tuple):
         self.text, self.forms = text, fs
         self.by: dict[str, float] = {}
+        self.whole: set[str] = set()                                    # meanings of a longer term this word is part of
         for i, f in enumerate(fs):
             self.add(f, 1.0 if i == 0 else 0.9)
-        self.start = text if len(text) >= 3 else ""                     # "invo" for invoice
+        self.start = text if len(text) >= 2 else ""                     # "invo" for invoice
         self.weight = 1.0
 
     def add(self, term: str, how: float) -> None:
         if term and how > self.by.get(term, 0):
             self.by[term] = how
 
-    def met(self, terms) -> float:
-        best = max((how for t, how in self.by.items() if t in terms), default=0.0)
-        if best < 0.8 and self.start and any(t.startswith(self.start) for t in terms):
+    def met(self, terms, only=None) -> float:
+        best = max((how for t, how in self.by.items() if t in terms and (only is None or t in only)), default=0.0)
+        if only is not None:
+            return best
+        if best < 0.8 and self.start and any(t.startswith(self.start) and t[:2] != "zz" for t in terms):
             best = 0.8
         return best
 
@@ -59,13 +63,18 @@ def _query(q: str, db) -> list[_Word]:
 
     def meanings():
         has = lex.read(fs)
+        direct = {name for _, _, name in has}                           # said outright: not also counted as near something
         for a, b, name in has:
-            others = {n for x, y, n in has if y <= a or x >= b}         # one word of a passage does not answer two of the search
             for i in range(a, b):
                 if i in out:
                     out[i].add(lex.code[name], 0.85)
-                    for n in lex.near.get(name, set()) - others:
-                        out[i].add(lex.code[n], 0.5)
+                    for n in lex.inside.get(name, ()):                  # Turkey is met by Istanbul; Istanbul, less, by Turkey
+                        out[i].add(lex.code[n], 0.8)
+                    near = [lex.code[n] for n in (lex.near.get(name, set()) | {name.partition(".")[0]}) - direct]
+                    for n in near:
+                        out[i].add(n, 0.5)
+                    if b - a > 1:
+                        out[i].whole.update((lex.code[name], *near))
     meanings()
     slips = False
     for i, w in out.items():
@@ -95,8 +104,8 @@ def _query(q: str, db) -> list[_Word]:
     return list(out.values())
 
 
-def _match(words: list[_Word]) -> str:
-    terms = dict.fromkeys(f'"{t}"' for w in words for t in w.by)
+def _match(words: list[_Word], least: float) -> str:
+    terms = dict.fromkeys(f'"{t}"' for w in words for t, how in w.by.items() if how >= least)
     terms.update(dict.fromkeys(f'"{w.start}"*' for w in words if w.start))
     return " OR ".join(terms)
 
@@ -106,39 +115,58 @@ def _part(words: list[_Word], terms, around=frozenset()) -> float:
     return got / sum(w.weight for w in words)
 
 
-def passages(q: str, want: str, db, limit: int = 60) -> list[dict]:
-    """The chats ("c") or files ("f") that answer q, best first: {key, title, score, role, text, words}."""
+def passages(q: str, want: str, db, order: dict | None = None, limit: int = 24) -> dict[str, list[dict]]:
+    """The chats ("c") and files ("f") that answer q, best first: {key, title, score, role, snippet, find, marks}.
+    `order`: key -> place in the chat list, newest first, for those that answer equally well."""
     words = _query(q, db)
     if not words:
-        return []
-    ask = " ".join(L.words(q))
+        return {k: [] for k in want}
+    if len(ask := " ".join(L.words(q))) < 3:                            # the first letters: names, and that very word
+        words[0].start = ""
     by: dict[int, list] = {}
-    for doc, o, role, terms, text in db.execute(
-            "SELECT doc, ord, role, terms, text FROM passages WHERE passages MATCH ? ORDER BY rank LIMIT ?", (_match(words), POOL)):
-        by.setdefault(doc, []).append((o, role, set(terms.split()), text))
-    out = []
+    for least in (0.8, 0.5):                                            # near meanings are looked up only when little says it outright
+        by.clear()
+        for doc, o, role, terms, text in db.execute(
+                "SELECT doc, ord, role, terms, text FROM passages WHERE passages MATCH ? ORDER BY rank LIMIT ?", (_match(words, least), POOL)):
+            by.setdefault(doc, []).append((o, role, set(terms.split()), text))
+        if len(by) >= CLOSE:
+            break
+    out, rough, likely = [], [], []
     for doc, ps in by.items():
         r = db.execute("SELECT key, title FROM docs WHERE id=?", (doc,)).fetchone()
-        if not r or (r[0][0] == "c") != (want == "c"):
+        kind = "c" if r and r[0][0] == "c" else "f"
+        if not r or kind not in want:
             continue
         around = set().union(*(t for _, _, t, _ in ps))
+        rough.append((max(_part(words, terms, around) for _, _, terms, _ in ps), -len(rough), kind, r, ps))
+    for k in want:                                                      # the likely ones are read word by word
+        likely += sorted((x for x in rough if x[2] == k and x[0] >= ENOUGH), reverse=True)[:CLOSE]
+    for _, _, _, r, ps in likely:
+        ps = sorted(ps, key=lambda x: -_part(words, x[2]))
         best, scores = None, []
-        for o, role, terms, text in ps:
-            s = _part(words, terms, around)
+        for o, role, terms, text in ps[:4]:
+            s = _close(text, words, set().union(*(t for x, _, t, _ in ps if x != o)))
             if len(words) > 1 and ask in " ".join(L.words(text)):
                 s += 0.15                                               # the very words, together
             scores.append(s)
             rank = (s + {"assistant": REPLY, "title": -0.06}.get(role, 0), -o)
             if best is None or rank > best[0]:
                 best = (rank, role, text)
-        out.append({"key": r[0], "title": r[1], "score": max(scores), "role": best[1], "text": best[2]})
-    out.sort(key=lambda h: -h["score"])
-    if not out or out[0]["score"] < ENOUGH:
-        return []
-    out = [h for h in out if h["score"] >= max(ENOUGH, NEAR_BEST * out[0]["score"])][:limit]
-    for h in out:
-        h.update(_shown(h.pop("text"), words) if h["role"] != "title" else {"snippet": "", "find": "", "marks": []})
-    return out
+        named = max((_part(words, terms) for _, role, terms, _ in ps if role == "title"), default=0)
+        out.append({"key": r[0], "title": r[1], "score": max(scores), "named": named, "role": best[1], "text": best[2]})
+    if len(ask) < 3:
+        have = {h["key"] for h in out}
+        out += [{"key": k, "title": t, "score": 1.0, "named": 1.0, "role": "title", "text": ""}
+                for k, t in db.execute("SELECT key, title FROM docs") if k not in have and any(w.startswith(ask) for w in L.words(t))]
+    res = {}
+    for k in want:
+        hs = [h for h in out if (h["key"][0] == "c") == (k == "c") and h["score"] >= ENOUGH]
+        hs.sort(key=lambda h: (-round(h["score"] + 0.1 * h["named"], 2), (order or {}).get(h["key"], 0)))
+        top = max((h["score"] for h in hs), default=0)
+        res[k] = [h for h in hs if h["score"] >= NEAR_BEST * top][:limit]
+        for h in res[k]:
+            h.update(_shown(h.pop("text"), words) if h["role"] != "title" else {"snippet": "", "find": "", "marks": []})
+    return res
 
 
 def _shown(text: str, words: list[_Word]) -> dict:
@@ -168,8 +196,26 @@ def _shown(text: str, words: list[_Word]) -> dict:
     return {"snippet": snip, "find": find, "marks": list(dict.fromkeys(marks))[:12]}
 
 
-def _met_words(line: str, words: list[_Word]) -> tuple[list, list]:
-    """([(start, end, how well)] of the words of a line that meet the search, [how well each search word is met])."""
+def _close(text: str, words: list[_Word], around: set) -> float:
+    """How much of the search one passage meets when each of its words may answer one word of the search only: "paid"
+    is not both the salary and its payment. A longer term of the search ("plane ticket") is answered by one word."""
+    _, has = _terms_at(text)
+    used: dict[int, set] = {}
+    got = 0.0
+    for w in sorted(words, key=lambda w: -w.weight):
+        at, best = -1, 0.0
+        for i, h in enumerate(has):
+            m = w.met(h, w.whole if i in used and used[i] & w.whole else ()) if i in used else w.met(h)
+            if m > best:
+                at, best = i, m
+        if at >= 0:
+            used.setdefault(at, set()).update(w.whole)
+        got += w.weight * max(best, CONTEXT * w.met(around))
+    return got / sum(w.weight for w in words)
+
+
+def _terms_at(line: str) -> tuple[list, list]:
+    """The words of a line with their places, and for each the stems and meanings it has there."""
     lex = L.lexicon()
     sp = L._spans(line)
     fs = [L.forms(w) for w, _, _ in sp]
@@ -177,6 +223,12 @@ def _met_words(line: str, words: list[_Word]) -> tuple[list, list]:
     for a, b, name in lex.read(fs):
         for i in range(a, b):
             has[i].add(lex.code[name])
+    return sp, has
+
+
+def _met_words(line: str, words: list[_Word]) -> tuple[list, list]:
+    """([(start, end, how well)] of the words of a line that meet the search, [how well each search word is met])."""
+    sp, has = _terms_at(line)
     how = [[w.met(h) for h in has] for w in words]
     top = [max(row, default=0.0) for row in how]
     spots = []
@@ -197,7 +249,7 @@ def search(q: str, rows: list[dict], sessions: Path, want: str = "cf", seconds: 
         left = 0
     try:
         with I.database() as db:
-            out = {k: passages(q, k, db) for k in want}
+            out = passages(q, want, db, {"c:" + r["id"]: i for i, r in enumerate(rows)})
             if out.get("f"):
                 _whose(out["f"], [r["id"] for r in rows], db)
             return out | {"left": left}
