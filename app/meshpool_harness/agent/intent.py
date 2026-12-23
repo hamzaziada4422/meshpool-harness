@@ -97,6 +97,18 @@ def files_note(agent) -> str:
     return out + " When the user says \"it\", \"that\" or \"the other one\", it is most likely one of these."
 
 
+def chat_files_in(agent, reply: str) -> list:
+    """The files this chat made or changed that a reply names, still there: they get their card again."""
+    said, out = str(reply or "").lower(), []
+    for t in turns(agent):
+        for c in t["changed"]:
+            name = c["path"].rsplit("/", 1)[-1].lower()
+            if c["path"] not in out and re.search(r"(?<![\w.-])" + re.escape(name) + r"(?![\w-])", said) \
+                    and (Path(agent.root) / c["path"]).is_file():
+                out.append(c["path"])
+    return out
+
+
 def before(agent, asked: str, mi: int) -> str:
     """The hidden notes for this message ("" when there is nothing to say), and the list of things it asks for."""
     if getattr(agent, "_delegate_depth", 0) or getattr(agent, "_is_grader", False):
@@ -216,8 +228,9 @@ def _nothing_yet(agent, g: dict, asked: str, final: str) -> str:
             f"\"{what}\". Call a tool now and do it. Reply only when it is done. If it truly cannot be done, say why.")
 
 
-def _missing(agent, g: dict, final: str) -> str:
+def _missing(agent, g: dict, asked: str, final: str) -> str:
     """A part of the request is not there and the reply gives no reason."""
+    from meshpool_harness.file_net import wanted
     lst = getattr(agent, "asked", None)
     if lst is None or not lst.items:
         return ""
@@ -228,14 +241,15 @@ def _missing(agent, g: dict, final: str) -> str:
     if len(lst.files) == 1 or any(c["status"] == "modified" for t in turns(agent)[-1:] for c in t["changed"]):
         lst.did(args)                             # one file that holds several of them, or changes inside files
     again = g.get("asked_n", 0)
-    lst.heard(final, bool(lst.files), bool(again))
+    said = "\n".join([str(m.get("content") or "") for m in agent.messages[g.get("msg0", 0):] if m.get("role") == "assistant"] + [final])
+    lst.heard(said, not agent._tool_msgs_since(g.get("msg0", 0)) and not wanted(asked), bool(again))
     left = [i["text"] for i in lst.open() if not i["why"]]
     if not left or again >= 2 or again and len(lst.open()) >= g.get("asked_left", 99) \
             or lst.age and len(lst.open()) == before_n == g.get("asked_open0", before_n):
         return ""                                 # all there, told why, no headway after a note, or not this message's
     g["asked_n"], g["asked_left"] = again + 1, len(lst.open())
     done = [i["text"] for i in lst.items if i["done"]]
-    return ("[meshpool] The user asked for several things, and these are not there yet:\n- " + "\n- ".join(left)
+    return ("[meshpool] The user asked for several things, and there is no trace of these yet:\n- " + "\n- ".join(left)
             + (f"\nAlready there: {'; '.join(done)}." if done else "")
             + "\nMake what is missing now with your tools, then reply. If one of them is there under another name, or cannot "
               "be made, say which one and why in your reply.")
@@ -261,5 +275,5 @@ def after(agent, g: dict, final: str) -> tuple:
         if note:
             g["file_checked"] = True              # once per turn; what the model then says is its answer
             return "finish", note
-    note = _missing(agent, g, final)
+    note = _missing(agent, g, asked, final)
     return ("finish", note) if note else ("", "")

@@ -4,7 +4,7 @@ testkit/intent_bank.py."""
 import pytest
 
 from meshpool_harness import replytext
-from meshpool_harness.agent import core
+from meshpool_harness.agent import core, honesty
 from tests import weak_models as W
 
 LIST = next(a for a in W.BANK if a.text.startswith("make a shopping list"))
@@ -36,6 +36,10 @@ def chat(tmp_path, monkeypatch):
     W.folder(d)
     m = W.Model()
     monkeypatch.setattr(core.Agent, "_post", lambda self, base, key, body, stream: m.post(self, base, key, body, stream))
+
+    def offline(*a, **k):        # the figure check's own model: not there. Its real client would mark the chat's model
+        raise RuntimeError("offline")               # as down too, and the next message would only wait for it
+    monkeypatch.setattr(honesty, "_chat", offline)
 
     def play(ask, slip="clean"):
         bad, play.events, play.s = W.run(ask, slip, d, m, play.s)

@@ -256,7 +256,8 @@ class Asked:
         return {"items": self.items, "mi": self.mi, "age": self.age, "files": self.files[-200:]} if self.items else {}
 
     def public(self) -> list:
-        return [{"text": i["text"], "done": i["done"]} for i in self.items]
+        return [{"text": i["text"] if "." in i["text"].split(" ")[0] else i["text"][:1].upper() + i["text"][1:],
+                 "done": i["done"]} for i in self.items]
 
     def open(self) -> list:
         return [i for i in self.items if not i["done"]]
@@ -295,14 +296,17 @@ class Asked:
             if w and all(any(_alike(x, y) for y in have) for x in w):
                 it["done"] = True
 
-    def heard(self, reply: str, wrote: bool, asked_again: bool = False) -> None:
-        """The reply that would end the turn. Things to be told, not made, are done by saying them: with no file written
-        at all, or when the thing itself is a question. After it was asked about once, the model's word counts."""
+    def heard(self, reply: str, told: bool = False, asked_again: bool = False) -> None:
+        """What the model said in the turn. `told`: an answer in words, no tool was used: its text is the things. Else a
+        mention counts for a job ("renamed the loader") and for a question; not where the other things of the list are
+        files, for then this one should be too. After it was asked about once, the model's word counts."""
         from meshpool_harness.core.finishing import is_question
+        files = any(i["files"] for i in self.items)
+        told = told and len(str(reply)) > 60 * len(self.items)
         for it in self.open():
             v = says(reply, it["text"])
             it["why"] = v == "why"
-            if v == "yes" and (asked_again or is_question(it["text"]) or not wrote and len(str(reply)) > 60 * len(self.items)):
+            if told and v != "why" or v == "yes" and (asked_again or not files or is_question(it["text"])):
                 it["done"] = True
 
     def undone(self, root, mi: int | None = None) -> None:

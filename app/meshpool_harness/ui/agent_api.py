@@ -1302,6 +1302,9 @@ class Session:
             seen = DL.paths_in_events(turn, root) + DL.changed_since(self.__dict__.get("_fs_mark"), root)
             reply = "\n".join(e.get("text") or "" for e in turn if e.get("type") == "assistant" and not e.get("has_tools"))
             asked = "\n".join(str(e.get("text") or "") for e in turn if e.get("type") == "user")
+            if not seen:                         # "send me everything": the files this chat made that the reply names
+                from meshpool_harness.agent import intent as INT
+                seen = INT.chat_files_in(self.agent, reply)
             good, bad = DL.verified(seen + DL.shown(turn, reply, root, asked), root)   # a deck shown as pictures: the file too
             from meshpool_harness.ui import workbench as _WB
             good = [g for g in good if not (g["inside"] and _WB.is_build_file(g["path"]))]   # an engine's own build files are not output
