@@ -1311,12 +1311,13 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 .acct-card .btn{flex:none}
 @media (max-width:560px){.acct-card{flex-wrap:wrap}.acct-card .btn{width:100%}}
 .field.field-narrow input{max-width:160px}
-#cnRes:not(:empty) { position: sticky; top: 0; z-index: 2; padding: 8px 0; background: var(--bg); }   /* seen from any card in a long list */
+#cnRes:not(:empty) { position: sticky; top: -20px; z-index: 2; margin-top: -8px; padding: 20px 0 8px; background: var(--bg); }   /* seen from any card in a long list */
 /* the set-up guide on a card in the Directory (connectors.js) */
 #cnl > li:has(.cguide:not([hidden])) { align-items: flex-start; }
 #cnl > li:has(.cguide:not([hidden])) > .btn { align-self: flex-start; }
 .cguide { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 12px; font-size: var(--fs-s); }
 .cguide[hidden] { display: none; }
+.cguide a.btn { text-decoration: none; }
 .cguide p { margin: 0; max-width: 62ch; color: var(--ink-2); }
 .cguide .res:empty { display: none; }
 .cguide ol { list-style: none; counter-reset: cg; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
