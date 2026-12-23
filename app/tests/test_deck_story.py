@@ -404,3 +404,11 @@ def test_a_toast_is_said_large_and_not_numbered(tmp_path, words):
 def test_an_attached_example_of_a_ceiling_is_not_the_request():
     assert BR.ceiling("Deck on tea, up to 8 slides") and BR.ceiling(BR.complete(THIN))
     assert not BR.ceiling("Deck on tea, 8 slides") and not BR.ceiling("Tea, 8 slides\n--- a.txt ---\nup to 9 slides")
+
+
+def test_a_lesson_keeps_the_cover_title_its_writer_gave():
+    from engines.forge import asked as ASK
+    story = {"slides": [{"node": "0", "archetype": "cover", "title": "How plants make sugar out of light"},
+                        {"node": "1", "archetype": "grid", "title": "A plant makes its own food"}]}
+    ASK.cover_plan(story, ASK.wants(CLASS, IN.from_rules(CLASS, "teaching")))
+    assert story["slides"][0]["title"] == "How plants make sugar out of light"

@@ -114,7 +114,7 @@ def wants(brief: str, intent: dict | None) -> dict:
         form = "process"
     return {"subject": sub, "stages": st, "form": form, "takeaway": bool(_TAKEAWAY.search(req)),
             "topics": [t for t in _topics(brief) if t.lower() not in {x.lower() for x in st}],
-            "own_cover": bool(_TITLED.search(req) or _LANGUAGE.search(str(brief or "")))}
+            "own_cover": bool((intent or {}).get("kind") == "teaching" or _TITLED.search(req) or _LANGUAGE.search(str(brief or "")))}
 
 
 def _and(xs: list[str]) -> str:
