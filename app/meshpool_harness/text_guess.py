@@ -5,6 +5,7 @@ note in the tool's answer and never a letter.
 """
 from __future__ import annotations
 
+import codecs
 import re
 
 _ARABIC_WORD = re.compile("[\u0620-\u064a]{2,}")
@@ -14,6 +15,10 @@ _WORD = re.compile(r"[^\W\d_]+")
 _CODING = re.compile(r"^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)")
 _SAID = re.compile(r"""^\s*<\?xml[^>]{0,200}?encoding\s*=\s*["']([\w.:-]+)|<meta[^>]{0,200}?charset\s*=\s*["']?([\w.:-]+)|"""
                    r"""^\s*@charset\s+"([\w.:-]+)""", re.I)
+
+_PY = (".py", ".pyw")
+_UTF8_KINDS = (".xml", ".svg", ".xhtml", ".xsl", ".xslt", ".xsd", ".rss", ".atom", ".kml", ".gpx", ".plist", ".json", ".jsonl", ".ndjson",
+               ".geojson", ".ipynb", ".webmanifest", ".yaml", ".yml", ".toml")
 
 
 def certain(enc: str, text: str) -> bool:
@@ -66,13 +71,56 @@ def _western(text: str) -> bool:
     return any(len(w) > 1 for w in odd) or (all(w in alone for w in odd) and not signs)
 
 
+def _said(text: str, name: str) -> str | None:
+    """The encoding the text names itself (a Python coding line, an XML or HTML head)."""
+    if str(name).lower().endswith(_PY):
+        return next((m.group(1) for ln in text.splitlines()[:2] if (m := _CODING.match(ln))), None)
+    m = _SAID.search(text[:2048])
+    return next(g for g in m.groups() if g) if m else None
+
+
 def says_utf8(text: str, name: str) -> bool | None:
-    """The text names its own encoding (a Python coding line, an XML or HTML head): whether that is UTF-8. None when it
-    names none. Python reads a script without such a line as UTF-8."""
-    low = str(name).lower()
-    if low.endswith((".py", ".pyw")):
-        said = next((m.group(1) for ln in text.splitlines()[:2] if (m := _CODING.match(ln))), None)
-    else:
-        m = _SAID.search(text[:2048])
-        said = m and next(g for g in m.groups() if g)
+    """The text names its own encoding: whether that is UTF-8. None when it names none."""
+    said = _said(text, name)
     return None if not said else said.lower().replace("_", "-") in ("utf-8", "utf8", "utf-8-sig")
+
+
+def means_utf8(text: str, name: str, enc: str) -> bool:
+    """A program reads this text as UTF-8: it says so, or it says nothing and its format is UTF-8 then (Python, XML,
+    JSON and the like). A UTF-16 file is known by its mark, so only Python needs UTF-8 there."""
+    said = says_utf8(text, name)
+    if said is not None:
+        return said
+    low = str(name).lower()
+    return low.endswith(_PY) or (not enc.startswith(("utf-16", "utf-32")) and (low.endswith(_UTF8_KINDS) or text.lstrip().startswith("<?xml")))
+
+
+def _named(enc: str, text: str, name: str) -> bool:
+    try:
+        return codecs.lookup(_said(text, name) or "").name == codecs.lookup(enc).name
+    except LookupError:
+        return False
+
+
+def _plain(text: str) -> str:
+    return text.replace("\r\n", "\n").rstrip("\n")
+
+
+def to_utf8(enc: str, before: str, text: str, name: str, part: bool = False) -> bool:
+    """text, written over a file in enc that said before, is saved as UTF-8. part: a part of the file was changed.
+    A changed part converts the file only when it changes what the file says about its encoding. A whole text does when it
+    means UTF-8, and when it is the text the file already had (nothing else can be meant by that). Never when the text
+    names another encoding, or still holds words of a file that may have been read as nonsense."""
+    sure = certain(enc, before) or plausible(enc, before) or _named(enc, before, name)
+    means = means_utf8(text, name, enc)
+    if part:
+        return means and not means_utf8(before, name, enc) and sure
+    if not means and (says_utf8(text, name) is False or _plain(text) != _plain(before)):
+        return False
+    if sure or (enc != "cp1252" and says_utf8(text, name)):      # a few Arabic letters are never sure, the page's word is
+        return True
+    return not _odd_words(before) & _odd_words(text)
+
+
+def _odd_words(text: str) -> set[str]:
+    return {w for w in _WORD.findall(text) if not w.isascii()}

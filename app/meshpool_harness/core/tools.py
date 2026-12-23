@@ -1230,17 +1230,15 @@ codecs.register_error("meshpool_as_utf8", _as_utf8)
 
 def _encode_as(text: str, enc: str, bom: bytes, name: str, before: str | None = None, keep: bool = False) -> bytes:
     """text in a file's own encoding, its mark first. before: what the file said, read in that encoding.
-    A whole new text that says it is UTF-8 is saved as UTF-8. A character the old encoding cannot write (outside XML and
+    A text that means UTF-8 where the file did not is saved as UTF-8 (text_guess.to_utf8). A character the old encoding cannot write (outside XML and
     HTML, see _fit) makes the whole file UTF-8, unless the encoding is only a guess (text_guess): the file may be Russian
     or Japanese and read as nonsense, and rewriting it would destroy every letter. Then its own bytes stay as they are
     and only what it cannot hold is added as UTF-8: for a change to part of the file (keep), and for a whole text that
     still has lines of a file that reads as nonsense. _saved_as tells the model."""
     from meshpool_harness import text_guess as TG
     before = before or ""
-    if not keep and text != before:
-        said = TG.says_utf8(text, name)
-        if said or (said is None and str(name).lower().endswith((".py", ".pyw")) and TG.plausible(enc, before)):
-            return text.encode("utf-8", "surrogateescape")
+    if TG.to_utf8(enc, before, text, name, part=keep):
+        return text.encode("utf-8", "surrogateescape")
     try:
         return bom + _fit(text, (enc, bom), name).encode(enc)
     except UnicodeEncodeError:
@@ -1250,29 +1248,40 @@ def _encode_as(text: str, enc: str, bom: bytes, name: str, before: str | None = 
         return text.encode("utf-8", "surrogateescape")
 
 
-def _saved_as(p: Path, text: str, bom, before: str = "") -> str:
-    """What the model must know when a file in an old encoding could not keep it, or holds two now. text: what was
-    written; before: what was there; bom: the file's encoding then, as read_src gave it."""
+def _saved_as(p: Path, text: str, bom, before: str = "", whole: bool = False) -> str:
+    """What the model must know when a file in an old encoding could not keep it, holds two now, or kept it where UTF-8
+    may be meant. text: what was written (whole: all of the file); before: what was there; bom: the file's encoding
+    then, as read_src gave it."""
     if not isinstance(bom, tuple):
         return ""
     from meshpool_harness import text_guess as TG
-    old = {"cp1252": "Windows-1252", "cp1256": "Windows-1256"}.get(bom[0], bom[0].upper())
-    now = p.read_bytes()
+    old = {"cp1252": "Windows-1252", "cp1256": "Windows-1256"}.get(bom[0], bom[0].upper().replace("ISO8859", "ISO-8859"))
+    raw = p.read_bytes()
     try:
-        if now.isascii() or "\0" in now.decode("utf-8"):
-            return ""
-        return (f"\n{p.name} was in {old} and is saved as UTF-8 now. If it, or a program that reads it, names the old encoding, "
-                "change that to UTF-8.")
+        utf8 = "\0" not in raw.decode("utf-8")
     except UnicodeDecodeError:
-        pass
+        utf8 = False
+    if utf8:
+        if raw.isascii() and not bom[0].startswith("utf"):         # the same bytes in both
+            return ""
+        return f"\n{p.name} was in {old} and is saved as UTF-8 now." + ("" if TG.says_utf8(_src_text(raw)[0], p.name) else (
+            " If it, or a program that reads it, names the old encoding, change that to UTF-8."))
     try:
         _fit(text, bom, p.name).encode(bom[0])
-        return (f"\n{p.name} says it is UTF-8 but is still in {old}: write the whole file with write_file to convert it."
-                if TG.says_utf8(text, p.name) and not TG.says_utf8(before, p.name) else "")
     except UnicodeEncodeError:
         return (f"\nWarning: {p.name} holds two encodings now. It is in an old encoding (read here as {old}, which may be wrong), "
                 "which cannot hold some of the new characters, so those were added as UTF-8 and the old bytes were kept. Use "
                 "plain characters instead, or write the whole file, with every letter right, to make it UTF-8.")
+    now, _eol, own = _src_text(raw)                                 # as the next call reads it
+    enc = own[0] if isinstance(own, tuple) else bom[0]
+    if not whole and (not TG.means_utf8(now, p.name, enc) or TG.means_utf8(before, p.name, enc)):
+        return ""
+    if TG.says_utf8(now, p.name) is False:
+        return f"\n{p.name} is still in {old}. To make it UTF-8, change the encoding it names to UTF-8."
+    if TG.to_utf8(enc, now, now, p.name):
+        return f"\n{p.name} is still in {old}. To make it UTF-8, write the same text again with write_file."
+    return (f"\n{p.name} is still in its old encoding (read here as {old}, which may be wrong). To make it UTF-8, write it to a "
+            "new name, with every letter right.")
 
 
 def read_src(p: Path) -> tuple[str, str, "bool | tuple[str, bytes]"]:
@@ -2235,7 +2244,7 @@ class Workspace:
         if p.is_dir():
             raise ToolError(f"{path or '.'} is a directory; give a file path")
         fmt = ("\n", False)                           # a new file: plain \\n endings on every platform
-        same = False
+        same, text = False, ""
         if not append and p.is_file() and str(p) in self.seen:
             # MP-02: someone changed the file after the agent last read or wrote it (a human edit, or a chat recovered
             # after a crash that still holds the old text). A whole-file write would silently throw that edit away.
@@ -2249,6 +2258,7 @@ class Workspace:
             text, eol, bom = read_src(p)                # an existing file keeps its line endings and BOM
             same = not append and text == content.replace("\r\n", "\n")      # rewritten with the text it already had
             fmt = (eol, bom)
+            raw = p.read_bytes() if same else b""
             if str(p) not in self.original:
                 self.original[str(p)] = self._hash(text)
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -2257,6 +2267,7 @@ class Workspace:
         else:
             write_src(p, content.lstrip("\ufeff") if fmt[1] else content, *fmt)
         after = read_src(p)[0]
+        same = same and p.read_bytes() == raw         # the same words in another encoding are a change
         self.seen[str(p)] = self._hash(after)
         if not self._in_scratch(p):                   # a scratch file is not project progress (or a review receipt)
             self.edits += 1
@@ -2265,7 +2276,7 @@ class Workspace:
                 self.turn_files.add(str(p))
         bad = self._syntax_error(p, after) if p.is_file() else None
         return f"wrote {path} ({len(content)} chars{', appended' if append else ''})" + (
-            f"\nIt does not parse yet; fix it next:\n{bad}" if bad else "") + (_saved_as(p, content, fmt[1]) if p.is_file() else "")
+            f"\nIt does not parse yet; fix it next:\n{bad}" if bad else "") + (_saved_as(p, content, fmt[1], text, whole=not append) if p.is_file() else "")
 
     should_stop = None          # set by the agent: a callable that says the user pressed Stop
     on_output = None            # set by the agent: on_output(call id, text) while a command runs (live output)
@@ -3171,7 +3182,7 @@ class Workspace:
                 self.edits += 1
         lines = ["Success. Updated the following files:"]
         lines += [f"A {x}" for x in added] + [f"M {x}" for x in modified] + [f"D {x}" for x in deleted]
-        said = [_saved_as(files[k][0], files[k][2], encs[k], changed.get(k, "")) for k in done if k in encs and files[k][0] and files[k][2] is not None]
+        said = [_saved_as(files[k][0], files[k][2], encs[k], changed.get(k, ""), whole=k not in changed) for k in done if k in encs and files[k][0] and files[k][2] is not None]
         return "\n".join(lines) + "".join(said) + self._recheck(added + modified)
 
     # -- re-check on edit: after a successful patch to project code, the model's most recent check command is run again
