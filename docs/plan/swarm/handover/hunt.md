@@ -29,3 +29,10 @@ Each finding was seen twice by its finder. "Checked" says what a second tester f
 | N5 | `{"command": 5}` from the model ends the whole job | `core/tools.py:538` | stands, narrow: only a number or true/false |
 | N6 | Proxy sign-in, unknown address and bad certificate are called "did not answer" and retried | `agent/core.py:6542`, `8380` | stands for certificate and proxy sign-in; for an unknown address only the wording |
 | N7 | Two tidy-ups in one second overwrite each other's file | `agent/tidy.py:276` (belongs to B1) | stands, negligible |
+
+## Round 2
+
+| Id | What happens | Cause | State |
+|---|---|---|---|
+| F4-1 | In Ask, a page or document that tells the model to fetch an address can take a short secret out in that address without a question (under 200 characters of query, a limit chosen on purpose so that ordinary pages do not ask) | `agent/core.py` `_outside`, fetch_url | seen in the code by a second reader; fixing on P-flow by where the text came from, the limit stays |
+| F4-2 | Text from a page or document can be saved as a memory without a question and reaches every later chat | `harnesses/safe_tools.py`, `assistant.context_block` | same |
