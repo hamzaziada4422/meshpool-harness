@@ -306,7 +306,7 @@ def _clone(url: str, into: Path, ref: str = "") -> Path:
     cmd = [git, "clone", "--depth", "1", "--no-tags", "--template=", "-c", "core.hooksPath=" + os.devnull]
     cmd += (["--branch", ref] if ref else []) + ["--", url, str(into)]
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_LFS_SKIP_SMUDGE="1")
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=180, env=env)
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, env=env)
     if r.returncode != 0:
         raise ValueError(f"git could not clone {url}: {(r.stderr or r.stdout).strip()[-300:]}")
     return into
