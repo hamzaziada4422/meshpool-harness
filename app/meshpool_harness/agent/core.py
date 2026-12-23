@@ -7842,6 +7842,27 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 f = max(f, x.spent() / x.budget)
         return f
 
+    CLOSING = 400                                    # tokens the closing reply is priced with: a few sentences
+    _closing = False                                 # the next call is that reply
+
+    def _closing_fits(self, step: float) -> bool:
+        """Whether, after one more step like the last one (step: its share of the limit), the closing reply is still let
+        through by the spending limit. usage.reserve() prices every call before it goes out, and high: at $1 the limit
+        refused the very reply this rule exists for, and the turn ended on "Spending limit reached"."""
+        from meshpool_harness import providers as PV
+        prov, model = PV.split(self.current_model())
+        base = PV.endpoint(prov)[0] if prov != "chatgpt" else ""
+        chars, t = _context_size(self.messages), getattr(self, "_task", None)
+
+        def price(out: int) -> float:
+            return usage.budget_cost(model, usage.estimate(chars, out * 3), base)
+        for x in (t.chain() if t else []):
+            if x.budget > 0:
+                left = x.budget - x.spent()
+                if left < price(4096) or left - 1.3 * step * x.budget < price(self.CLOSING):
+                    return False
+        return True
+
     def _budget_wrap(self, g: dict) -> None:
         """A long build ran into the spending limit and stopped mid-file (0.0.36 gate: three DCFs out of four stopped at
         the $5 limit, on 0.0.35 too). At 80% of the limit the model is told to finish with what it has; at 93% the
@@ -7850,6 +7871,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if os.environ.get("MH_BUDGET_WRAP", "1") == "0":
             return
         stage = g.get("budget_wrap", 0)
+        self._closing = stage >= 2
         if stage >= 2:
             self._no_tools = True
             return
@@ -7859,8 +7881,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             swallowed(e, "agent.core._budget_wrap")
             return
         inc, g["budget_f"] = max(0.0, f - g.get("budget_f", f)), f     # what the last step cost, as a share
-        if f >= self.BUDGET_LAST or (f >= self.BUDGET_SOON and f + 2 * inc >= 1.0):   # the answer must still fit
-            g["budget_wrap"] = 2
+        if f >= self.BUDGET_LAST or (f >= self.BUDGET_SOON and f + 2 * inc >= 1.0) or f > 0 and not self._closing_fits(inc):
+            g["budget_wrap"], self._closing = 2, True
             self.messages.append({"role": "user", "content": (
                 "[meshpool] This task has almost reached its spending limit. Do not call more tools. Reply now: what "
                 "is done, where the file is, what is still open, and that sending \"carry on\" finishes it.")})
@@ -8279,7 +8301,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             try:
                 # the spending limit: refuse before the call; the call that crosses it is still used
                 res = usage.reserve(body["model"], request_chars=_context_size(body["messages"]),
-                                    max_tokens=body.get("max_tokens") or 0, base=base, task=task)
+                                    max_tokens=self.CLOSING if self._closing else body.get("max_tokens") or 0, base=base, task=task)
                 if wire == "chatgpt":                  # the user's ChatGPT sign-in (core/chatgpt.py)
                     from meshpool_harness.core import chatgpt as CG
                     from meshpool_harness.core.wire import from_responses
