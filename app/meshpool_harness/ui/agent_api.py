@@ -1302,9 +1302,6 @@ class Session:
             seen = DL.paths_in_events(turn, root) + DL.changed_since(self.__dict__.get("_fs_mark"), root)
             reply = "\n".join(e.get("text") or "" for e in turn if e.get("type") == "assistant" and not e.get("has_tools"))
             asked = "\n".join(str(e.get("text") or "") for e in turn if e.get("type") == "user")
-            if not seen:                         # "send me everything": the files this chat made that the reply names
-                from meshpool_harness.agent import intent as INT
-                seen = INT.chat_files_in(self.agent, reply)
             good, bad = DL.verified(seen + DL.shown(turn, reply, root, asked), root)   # a deck shown as pictures: the file too
             from meshpool_harness.ui import workbench as _WB
             good = [g for g in good if not (g["inside"] and _WB.is_build_file(g["path"]))]   # an engine's own build files are not output
@@ -1339,6 +1336,9 @@ class Session:
                 swallowed(_e, "ui.agent_api.Session._deliver_files.brand_guard")
             if good:
                 DL.register([g for g in good if not g["inside"]])
+            if not (good or bad or missing):         # "send me everything": the files this chat made that the reply names
+                from meshpool_harness.agent import intent as INT
+                good = DL.verified(INT.chat_files_in(getattr(self, "agent", None), reply), root)[0]
             if good or bad or missing:
                 self.emit({"type": "files", "files": good[:50], "broken": bad[:10], "missing": missing[:10]})
         except Exception as _e:  # noqa: BLE001 - a check must never break a turn

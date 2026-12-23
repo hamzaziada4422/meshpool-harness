@@ -44,7 +44,9 @@ def offered(agent) -> bool:
     if not usable(agent):
         return False
     try:                       # _undo_on: this turn was told to put a file back (agent/intent.py)
-        return bool(getattr(agent, "_undo_on", False) or _left(agent.checkpoint))
+        if not getattr(agent, "_undo_on", False) and _left(agent.checkpoint):
+            agent._undo_on = True                 # it stays from here on: a tool list that changes back costs a full read
+        return bool(getattr(agent, "_undo_on", False))
     except Exception:  # noqa: BLE001 - a history that cannot be read offers no undo
         return False
 
