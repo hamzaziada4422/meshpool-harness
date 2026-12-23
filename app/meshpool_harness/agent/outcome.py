@@ -423,6 +423,15 @@ def pieces(old: Path, new: Path) -> list[tuple[str, str, str]]:
         if ta is None or tb is None or len(ta) + len(tb) > 400_000:
             return []
         la, lb, out = ta.splitlines(), tb.splitlines(), []
+        k = 0
+        while k < min(len(la), len(lb)) and la[k] == lb[k]:
+            k += 1
+        la, lb, k = la[k:], lb[k:], 0
+        while k < min(len(la), len(lb)) and la[-1 - k] == lb[-1 - k]:
+            k += 1
+        la, lb = la[:len(la) - k], lb[:len(lb) - k]
+        if len(la) * len(lb) > 1_000_000 or sum(map(len, la)) > 60_000:       # too much to compare at the end of a turn
+            return []
         for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, la, lb, autojunk=False).get_opcodes():
             if op == "equal":
                 continue
@@ -473,7 +482,7 @@ def unasked(asked: str, final: str, changed: list[tuple[str, Path, Path]]) -> li
 
         def odd(p):
             where, a, b = p
-            words = [w for w in re.findall(r"\d+(?:[.,]\d+)*|[^\W\d_]{3,}", _plain(f"{a} {b}"))]
+            words = [w.lstrip("0") or "0" for w in re.findall(r"\d+(?:[.,]\d+)*|[^\W\d_]{3,}", _plain(f"{a} {b}"))]      # 09 and 9
             line = [w for w in re.findall(r"[^\W\d_]{3,}", _plain(where))]
             return bool(_FIGURE.search(a)) and not _FOLLOWS.search(where) and not any(re.search(r"(?<!\w)" + re.escape(w) + r"(?!\w)", told) for w in words) \
                 and not (sheet and any(w in told for w in line)) and not re.match(r"\s*\d+[.)]?\s", where[:6])

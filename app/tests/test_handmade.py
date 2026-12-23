@@ -13,19 +13,6 @@ from meshpool_harness.agent import core, handmade as HM  # noqa: E402
 BASE = "Dear Mr Hill,\n\nThe work starts on 3 March.\nThe price is 4,200 EUR.\n\nCall 02 5550 100.\n\nSara\n"
 
 
-@pytest.mark.parametrize("person,model,want", [
-    (("5550 100", "5550 999"), ("Dear", "Hello"), (("5550 100", "5550 999"), ("Dear", "Hello"))),
-    (("Mr", "Ms"), ("starts", "begins"), (("Mr", "Ms"), ("starts", "begins"))),
-    (("Sara\n", "Sara\nHead of sales\n"), ("3 March", "10 April"), (("Sara\n", "Sara\nHead of sales\n"), ("3 March", "10 April"))),
-    (("4,200 EUR", "4,300 EUR"), ("The price is", "Our price is"), (("4,200 EUR", "4,300 EUR"), ("The price is", "Our price is"))),
-    (("3 March", "5 March"), ("3 March", "10 April"), None),                      # the same words: never mixed
-])
-def test_the_outside_change_goes_back_in_only_when_it_is_plain(person, model, want):
-    old, new = BASE.replace(*person), BASE.replace(*model)
-    got = HM.put_in(BASE, old, new)
-    assert got == (None if want is None else BASE.replace(*want[0]).replace(*want[1]))
-
-
 @pytest.mark.parametrize("base,person,new", [
     # each edited from the file as it is now: nothing came back, nothing is touched
     ("a,taxi,20\nb,hotel,90\n", "a,taxi,20\na,taxi,20\nb,hotel,90\n", "a,taxi,20\na,taxi,20\nb,hotel,95\n"),
@@ -43,7 +30,6 @@ def test_ten_thousand_equal_rows_take_no_time():
     base = "yes,no,Paper\n" * 10_000
     t0 = time.time()
     assert HM.came_back(base, base + "no,no,Ink\n", "a,b,c\n" + base + "no,no,Ink\n") is None
-    HM.put_in(base, base + "no,no,Ink\n", "a,b,c\n" + base)
     assert time.time() - t0 < 2
 
 
@@ -65,13 +51,72 @@ def _rewrite(text):
     return f"cat > letter.md <<'E'\n{text}E"
 
 
-def test_a_command_with_the_old_text_does_not_lose_a_hand_edit(agent):
+def test_a_file_written_from_memory_is_told_and_the_outside_version_is_kept_beside_it(agent):
     f = Path(agent.root) / "letter.md"
     _call(agent, "bash", command="cat letter.md")
     f.write_text(BASE.replace("100", "999"))                       # the person, in their own editor
-    out = _call(agent, "bash", command=_rewrite(BASE.replace("Dear", "Hello")))
-    assert f.read_text() == BASE.replace("Dear", "Hello").replace("100", "999")
-    assert "had been changed outside this chat" in out and HM.line(agent._hand) == "What was changed in letter.md outside this chat was kept."
+    new = BASE.replace("Dear", "Hello")
+    out = _call(agent, "bash", command=_rewrite(new))
+    assert "changed outside this chat" in out and "999" in out and f.read_text() == new           # the app writes nothing into it
+    HM.finish(agent._hand)
+    assert (f.parent / "letter (your version).md").read_text() == BASE.replace("100", "999")
+    assert HM.line(agent._hand) == ("The new text in letter.md does not have what was changed in it outside this chat. "
+                                    "That version is saved as letter (your version).md.")
+
+
+def test_a_model_that_puts_it_right_leaves_no_copy(agent):
+    f = Path(agent.root) / "letter.md"
+    _call(agent, "bash", command="cat letter.md")
+    f.write_text(BASE.replace("100", "999"))
+    _call(agent, "bash", command=_rewrite(BASE.replace("Dear", "Hello")))
+    _call(agent, "bash", command="sed -i 's/5550 100/5550 999/' letter.md")
+    HM.finish(agent._hand)
+    assert f.read_text() == BASE.replace("Dear", "Hello").replace("100", "999") and len(list(f.parent.iterdir())) == 1
+
+
+CODE = "def a(x):\n    if x:\n        return None\n    return x\n\n\ndef b(x):\n    if x:\n        return None\n    return 1\n"
+JSON = '{\n  "a": {\n    "on": true\n  },\n  "b": {\n    "on": true\n  }\n}\n'
+
+
+@pytest.mark.parametrize("name,base,person,command", [
+    ("u.py", CODE, CODE.split("\n\n\ndef b")[0] + "\n", "printf '\\n\\ndef c(x):\\n    if x:\\n        return None\\n    return 2\\n' >> u.py"),
+    ("u.js", "const a = {\n  x: 1,\n};\n\nconst b = {\n  y: 2,\n};\n", "const a = {\n  x: 1,\n};\n", "printf '\\nconst c = {\\n  z: 2,\\n};\\n' >> u.js"),
+    ("l.md", BASE, BASE.replace("EUR.\n\n", "EUR.\n"), "printf '\\nPS: Parking is free.\\n' >> l.md"),
+    ("c.csv", "item,cost\nPaper,120\nInk,80\nInk,80\n", "item,cost\nPaper,120\nInk,80\n", "echo Ink,80 >> c.csv"),
+    ("s.json", JSON, JSON.replace('"b": {\n    "on": true', '"b": {\n    "on": false'), "python3 -c \"import json;d=json.load(open('s.json'));d['c']={'on':True};open('s.json','w').write(json.dumps(d,indent=2)+chr(10))\""),
+    ("n.md", "Name: Ali\nStatus: open\n", "Name: Ali\nStatus: closed\n", "sed -i 's/closed/open/' n.md"),
+    ("n1.md", "Name: Ali\nStatus: open\n", "Name: Ali\nStatus: closed\n", "sed -i 's/Status: closed/Status: open/' n1.md"),
+    ("t.md", "- [ ] rent\n- [ ] milk\n", "- [x] rent\n- [ ] milk\n", "sed -i 's/\\[x\\] rent/[ ] rent/' t.md"),
+])
+@pytest.mark.parametrize("looked", [False, True])
+def test_an_edit_in_place_is_what_was_asked_for(agent, name, base, person, command, looked):
+    f = Path(agent.root) / name
+    f.write_text(base)
+    _call(agent, "bash", command=f"cat {name}")
+    f.write_text(person)
+    if looked:
+        _call(agent, "bash", command=f"cat {name}")
+    out = _call(agent, "bash", command=command)
+    HM.finish(agent._hand)
+    assert f.read_text() != person and "outside this chat" not in out and not agent._hand.kept and not list(f.parent.glob("*your version*"))
+
+
+def test_a_function_deleted_outside_that_a_rewrite_brings_back_is_told(agent):
+    f = Path(agent.root) / "u.py"
+    f.write_text(CODE)
+    _call(agent, "bash", command="cat u.py")
+    f.write_text(CODE.split("\n\n\ndef b")[0] + "\n")
+    out = _call(agent, "bash", command=f"cat > u.py <<'E'\n{CODE}\n\ndef c():\n    pass\nE")
+    assert "brings the old text back" in out
+
+
+def test_the_old_text_in_a_later_message_is_still_seen(agent):
+    f = Path(agent.root) / "letter.md"
+    _call(agent, "bash", command="cat letter.md")
+    f.write_text(BASE.replace("100", "999"))
+    _call(agent, "bash", command="date")
+    HM.finish(agent._hand)                                         # an unrelated message in between
+    assert "brings the old text back" in _call(agent, "bash", command=_rewrite(BASE.replace("Dear", "Hello")))
 
 
 def test_a_model_that_read_the_new_text_may_write_what_it_wants(agent):
@@ -100,41 +145,18 @@ def test_the_models_own_steps_are_not_taken_for_the_persons(agent):
         assert "outside this chat" not in out and f.read_text() == BASE.replace("Dear Mr", new)
 
 
-def test_two_old_writes_in_one_turn_keep_it_both_times(agent):
-    f = Path(agent.root) / "letter.md"
-    _call(agent, "bash", command="cat letter.md")
-    f.write_text(BASE.replace("100", "999"))
-    _call(agent, "bash", command=_rewrite(BASE.replace("Dear", "Hello")))
-    _call(agent, "bash", command=_rewrite(BASE.replace("Dear", "Hello").replace("Sara", "Mona")))
-    assert f.read_text() == BASE.replace("Dear", "Hello").replace("Sara", "Mona").replace("100", "999")
-
-
-def test_a_second_outside_edit_between_two_old_writes_stays_too(agent):
+def test_two_old_writes_and_a_second_outside_edit(agent):
     f = Path(agent.root) / "letter.md"
     _call(agent, "bash", command="cat letter.md")
     f.write_text(BASE.replace("100", "999"))
     old = BASE.replace("Dear", "Hello")
     _call(agent, "bash", command=_rewrite(old))
-    f.write_text(f.read_text().replace("4,200", "4,350"))
+    f.write_text(old.replace("4,200", "4,350"))
     _call(agent, "bash", command=_rewrite(old.replace("Sara", "Mona")))
-    assert f.read_text() == old.replace("Sara", "Mona").replace("100", "999").replace("4,200", "4,350")
-
-
-def test_an_added_entry_like_the_others_that_is_written_away_is_told(agent):
-    base, person = "Ink 2\nPaper 1\n", "Ink 2\nPaper 1\nInk 2\n"
-    assert HM.came_back(base, person, "Ink 2\nPaper 1\nToner 3\n") and HM.came_back(base, person, base)
-    assert HM.came_back(base, base + "Card 40\n", base + "Card 45\n") is None
-
-
-def test_a_letter_written_anew_stays_new_and_the_outside_version_is_saved_beside_it(agent):
-    f = Path(agent.root) / "letter.md"
-    _call(agent, "bash", command="cat letter.md")
-    f.write_text(BASE.replace("3 March", "5 March"))
-    new = "To whom it may concern\n\nWe are pleased to offer our services.\nThe work starts on 3 March.\n"
-    _call(agent, "bash", command=_rewrite(new))
     HM.finish(agent._hand)
-    assert f.read_text() == new and (f.parent / "letter (your version).md").read_text() == BASE.replace("3 March", "5 March")
-    assert "saved as letter (your version).md" in HM.line(agent._hand)
+    assert (f.parent / "letter (your version).md").read_text() == BASE.replace("100", "999")
+    assert (f.parent / "letter (your version 2).md").read_text() == old.replace("4,200", "4,350")
+    assert "saved as letter (your version).md, letter (your version 2).md" in HM.line(agent._hand)
 
 
 @pytest.mark.parametrize("name,old,person,model", [
@@ -164,6 +186,14 @@ def test_git_puts_back_what_it_is_told_to(agent, command):
     assert f.read_text() == BASE and "outside" not in out and not agent._hand.kept
 
 
+def test_a_text_that_speaks_of_git_is_not_a_git_command(agent):
+    f = Path(agent.root) / "READ.md"
+    f.write_text("# App\n\nCall 100.\n")
+    _call(agent, "bash", command="cat READ.md")
+    f.write_text("# App\n\nCall 999.\n")
+    assert "brings the old" in _call(agent, "bash", command="cat > READ.md <<'E'\n# App\n\ngit pull x\n\nCall 100.\nE")
+
+
 def test_a_name_written_with_escapes_is_found(agent):
     f = Path(agent.root) / "\u062e\u0637\u0627\u0628.md"
     f.write_text(BASE)
@@ -181,17 +211,6 @@ def test_a_file_moved_or_deleted_or_binary_is_left_alone(agent):
     _call(agent, "bash", command="ls a.txt; echo b > a.txt")
     assert b.read_text() == "b\n"
 
-
-def test_line_endings_and_rights_stay(agent):
-    f = Path(agent.root) / "letter.md"
-    crlf = BASE.replace("\n", "\r\n")
-    f.write_bytes(crlf.encode())
-    f.chmod(0o640)
-    _call(agent, "bash", command="cat letter.md")
-    f.write_bytes(crlf.replace("100", "999").encode())
-    script = "python3 -c \"p='letter.md'; open(p,'wb').write(" + repr(crlf.replace("Dear", "Hello").encode()).replace('"', '\\"') + ")\""
-    _call(agent, "bash", command=script)
-    assert f.read_bytes() == crlf.replace("100", "999").replace("Dear", "Hello").encode() and f.stat().st_mode & 0o777 == 0o640
 
 
 def _docx(p, *lines):
@@ -229,7 +248,8 @@ def test_an_office_file_written_anew_from_old_text_leaves_the_outside_version_be
     _call(agent, "bash", command=f"ls {name}")
     make(f, *person)
     theirs = f.read_bytes()
-    out = _call(agent, "bash", command=f"cat '{new}' > {name}")
+    script = "import shutil; t = " + repr(model) + f"; shutil.copy({str(new)!r}, {name!r})"      # a script that has the whole text in it
+    out = _call(agent, "bash", command=f"python3 - <<'E'\n{script}\nE")
     assert "brings the old text back" in out and f.read_bytes() == new.read_bytes()        # never put together by the app
     HM.finish(agent._hand)
     copy = f.with_name(f"{f.stem} (your version){f.suffix}")
@@ -256,3 +276,26 @@ def test_a_write_of_the_app_itself_is_not_taken_for_the_persons(agent):
         f.write_text(BASE.replace("100", "999"))
     _call(agent, "bash", command=_rewrite(BASE))
     assert f.read_text() == BASE and not agent._hand.kept
+
+
+def test_undo_takes_the_saved_copy_away_and_the_tidy_leaves_it(agent, monkeypatch):
+    from meshpool_harness.agent import tidy
+    from meshpool_harness.checkpoints import Checkpoints
+    f = Path(agent.root) / "k.json"
+    f.write_text(JSON)
+    agent.checkpoint = Checkpoints(agent.root, f.parent.parent / "cp", mode="journal")
+    n = agent.checkpoint.begin_turn("x")
+    _call(agent, "bash", command="cat k.json")
+    f.write_text(JSON.replace("true", "false"))
+    theirs = f.read_bytes()
+    replies = [{"content": "", "tool_calls": [{"id": "c", "type": "function", "function": {"name": "bash", "arguments": json.dumps(
+        {"command": f"cat > k.json <<'E'\n{JSON.replace('}', '  }', 1)}E"})}}]}, {"content": "Done."}]
+    agent._post = lambda *a: ({"choices": [{"message": replies.pop(0) if len(replies) > 1 else replies[0], "finish_reason": "stop"}], "usage": {}}, False)
+    before = tidy.snapshot(agent.root)
+    out = agent.send("Indent k.json")
+    copy = f.parent / "k (your version).json"
+    assert copy.read_bytes() == theirs and "saved as k (your version).json" in out
+    assert not tidy.strays(agent.root, before, ["Indent k.json"])
+    agent.checkpoint.end_turn()
+    agent.checkpoint.revert_to_before(n if isinstance(n, int) else agent.checkpoint._load()["turns"][-1]["n"])
+    assert not copy.exists() and f.read_bytes() == theirs

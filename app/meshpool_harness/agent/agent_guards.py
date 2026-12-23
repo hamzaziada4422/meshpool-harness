@@ -571,10 +571,7 @@ class GuardsMixin:
             st = self.__dict__.setdefault("_hand", HM.State())
             known = "\n".join(str(m.get("content") or "") for m in self.messages[-60:] if m.get("role") in ("tool", "user")) if st.hand else ""
             asked = str(getattr(self, "_asked_text", "") or "").split("\u200b")[0]
-            cp = getattr(self, "checkpoint", None)
-            files = [str(p) for p in st.hand]
-            with (cp.own_write(files) if cp is not None and files and hasattr(cp, "own_write") else contextlib.nullcontext()):
-                note = HM.after(st, self.root, str(f.get("arguments", "")), str(out), getattr(self.ws, "turn_files", ()), known, asked)
+            note = HM.after(st, self.root, str(f.get("arguments", "")), str(out), getattr(self.ws, "turn_files", ()), known, asked)
             return str(out) + note if note else out
         except Exception as e:  # noqa: BLE001
             swallowed(e, "agent.handmade.after")
@@ -1042,7 +1039,9 @@ class GuardsMixin:
         hand = self.__dict__.get("_hand")
         if hand is not None:
             from meshpool_harness.agent import handmade as HM
-            HM.finish(hand)
+            where, cp = HM.copies(hand), getattr(self, "checkpoint", None)
+            with cp.own_write([c for _, _, c in where]) if where and cp is not None else contextlib.nullcontext():      # Undo takes the copy away too
+                HM.finish(hand, where)
         if hand is not None and hand.kept:
             out = out.rstrip() + "\n\n" + HM.line(hand, OC._arabic(OC.own_words(asked)))
         return out
@@ -1072,7 +1071,7 @@ class GuardsMixin:
             t0_ = g.get("t0", self.created)
             blind = [f for f in files if not (str(f).lower().endswith(".pptx") and self._engine_built(
                 Path(f) if os.path.isabs(str(f)) else Path(self.root) / str(f), t0_))]
-            res = CL.verify_turn(self.root, blind, msgs, out)
+            res = CL.verify_turn(self.root, [f for f in blind if " (your version" not in str(f)], msgs, out)      # a copy of the person's own file
             try:                                  # a deck with a figure nothing traces is not done, whatever the reply says
                 from engines.forge import trace as TR
                 nf = [TR.not_finished(TR.read_report(f if os.path.isabs(str(f)) else os.path.join(self.root, str(f))))

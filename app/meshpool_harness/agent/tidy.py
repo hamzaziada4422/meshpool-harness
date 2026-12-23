@@ -226,7 +226,7 @@ def strays(root, before: set[str] | None, texts, since: float = 0.0) -> list[Pat
         copy_ = ext in MAYBE and bool(_WORKING_COPY.search(p.stem))     # "scores_backup.xlsx", "deck copy.pptx"
         if not copy_ and (ext not in movable or ext in exts):
             continue
-        if p.name.startswith(("~$", ".~lock")):
+        if p.name.startswith(("~$", ".~lock")) or " (your version" in p.name:      # handmade.py: the person's own text
             continue
         try:
             if since and p.stat().st_mtime < since - 2:
