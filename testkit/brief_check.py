@@ -29,7 +29,8 @@ _RANGE = re.compile(r"\s?(?:-|–|to|إلى)\s?[\d.,]+\s?[%٪]")
 _CITED = re.compile(r"(?m)^(F\d+): (.*)$")
 _TOTAL = re.compile(r"(?i)^\W*(total|sum|المجموع|الإجمالي)\b")
 NOT_TEXT = {"id", "node", "archetype", "layout", "look", "kind", "type", "icon", "prov", "title_prov", "decimals", "size", "level",
-            "rating", "highlight", "highlight_rows", "x", "y", "no", "style", "form", "notes", "start", "end", "at"}
+            "rating", "highlight", "highlight_rows", "x", "y", "no", "style", "form", "notes", "start", "end", "at",
+            "base", "span"}
 OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Pow: operator.pow}
 PLAIN = {1.0, 2.0, 12.0, 100.0, 365.0, 1000.0, 1000000.0}        # constants a sum may use without a fact
 
@@ -92,6 +93,8 @@ def _said(o, cited: list, pct: bool = False, key: str = ""):
                 yield from _said(v, o["title_prov"], pct, k)
             elif k == "source":                                  # who says so and when, not a figure of the slide
                 yield from _said(v.get("text") if isinstance(v, dict) else v, [], pct, k)
+            elif k == "periods":                                 # the calendar of a plan: only its years can be wrong
+                yield from (x for x in _said(v, cited, pct, k) if re.fullmatch(r"(19|20)\d\d", x[0]))
             elif k not in NOT_TEXT:
                 yield from _said(v, cited, pct, k)
     elif isinstance(o, list):

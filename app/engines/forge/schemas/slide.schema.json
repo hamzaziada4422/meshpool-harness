@@ -816,6 +816,24 @@
         "label"
       ]
     },
+    "axis_ends": {
+      "type": "object",
+      "required": [
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "low": {
+          "type": "string"
+        },
+        "high": {
+          "type": "string"
+        }
+      }
+    },
     "cagr": {
       "type": "object",
       "properties": {
@@ -1083,10 +1101,24 @@
       }
     },
     "x_axis": {
-      "type": "string"
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/axis_ends"
+        }
+      ]
     },
     "y_axis": {
-      "type": "string"
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/axis_ends"
+        }
+      ]
     },
     "cells": {
       "type": "array",
