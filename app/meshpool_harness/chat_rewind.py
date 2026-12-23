@@ -19,7 +19,9 @@ in the conversation rebuilt from its events (``agent_api._messages_from_events``
 """
 from __future__ import annotations
 
+import contextlib
 import copy
+import shutil
 import time
 import uuid
 from pathlib import Path
@@ -550,6 +552,9 @@ def _write_fork(st: _State, msgs: list, events, message_index) -> str:
         snap.update({"model": a.current_model(), "model_choice": a.model, "plan": a.plan})
     SS.write_snapshot(d, snap)
     SS.TranscriptLog(d).rewrite([{k: v for k, v in e.items() if k != "i"} for e in events], False)
+    if events and events[0].get("older"):            # the part of a very long chat its thread no longer shows
+        with contextlib.suppress(OSError):
+            shutil.copyfile(SS.TranscriptLog(st.dir).old, SS.TranscriptLog(d).old)
     keep = {k: meta_old[k] for k in _META_KEEP if meta_old.get(k) not in (None, "") and
             not (st.outside and k in ("model", "route", "routed"))}
     A.write_meta(sid, title=title, scratch=False, forked_from={"sid": st.sid, "message_index": message_index},

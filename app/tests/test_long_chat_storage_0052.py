@@ -167,6 +167,8 @@ def test_the_export_holds_the_whole_chat(home):
     z = zipfile.ZipFile(io.BytesIO(SV.export_zip()))
     text = "".join(z.read(n).decode() for n in z.namelist() if f"/{sid}/transcript" in n)
     assert '"' + L.SAID[0].format(k=0) + '"' in text and L.SAID[0].format(k=1298) in text
+    from meshpool_harness import chat_rewind as CR
+    assert SS.said(A.SESSIONS / CR.fork(sid)) == SS.said(A.SESSIONS / sid)           # and so does a fork
 
 
 # ---------- files of a chat that is opened again -----------------------------------------------------------------------
