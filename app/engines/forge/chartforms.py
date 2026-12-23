@@ -637,7 +637,7 @@ def wanted_growth(c, cats, vals, unit) -> str | None:
     """The label of the growth arrow over one run of periods (a series, or the totals of its stacks): the one it gets by
     itself, or the one "cagr": true asks for. None: no arrow."""
     if c.get("cagr") is not True:
-        g = CM.auto_growth(cats, vals, unit)
+        g = CM.auto_growth(cats, vals, unit, [se.get("name") for se in c.get("series") or [] if isinstance(se, dict)])
         return CM.growth_label(g) if g else None
     if len(vals) < 2 or not all(isinstance(v, (int, float)) and v > 0 for v in vals) or CM.turns(vals):
         lab = None                                         # one rate over a peak or a trough hides what happened
@@ -676,7 +676,7 @@ def delta_label(a: float, b: float, fmt: str, dec: int, usfx: str, unit: str, wo
         return f"{'+' if p >= 0 else chr(0x2212)}{fine if exact else format(abs(p), '.0f') + '%'}"
     d = b - a
     fig = ("+" if d >= 0 else "−") + f"{abs(d):,.{dec}f}"
-    return CM.say("pp", fig) if unit.strip() == "%" else fig + usfx
+    return CM.say("pp", fig) if CM.is_percent(unit) else fig + usfx
 
 
 def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
@@ -768,7 +768,7 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
     run = [G.value_at(j, None) for j in range(G.k)]
     if cg is None and (style == "focus" and G.ns == 1 and G.kind == "column"      # a run of periods gets its growth
                        or G.stacked and G.totals_on and vert and G.ns >= 2 and G.kind not in AREAS + PCT):   # rate, and
-        cg = [{}] if CM.auto_growth(cats, run, unit) else None      # stacks that of their totals, where it is true
+        cg = [{}] if CM.auto_growth(cats, run, unit, [se.get("name") for se in G.series]) else None      # stacks that of their totals, where it is true
     if cg is True and not (None in run or min(run) <= 0) and CM.turns(run):
         P.notes.append("the growth arrow was left out: the chart peaks or dips between its ends, and one rate would "
                        "hide it")

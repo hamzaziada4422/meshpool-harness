@@ -2,7 +2,9 @@
 
 Every rule reads one sentence at a time: a comparison in the title and a name in a bullet are two statements, not one
 comparison. A sentence that gives a figure the chart does not have (a share of a total that is not on the chart, a
-growth rate from elsewhere) is about something the mark cannot show, so it gets none.
+growth rate from elsewhere) is about something the mark cannot show, so it gets none. The same holds for one about
+another measure or another year (chart_about), and for one the bars contradict: an arrow that says −53% under "Kenya is
+ahead of Nigeria" argues against its own title.
 """
 from __future__ import annotations
 
@@ -10,6 +12,7 @@ import re
 from typing import NamedTuple
 
 from . import chart_math as CM
+from .chart_about import _WORD, ABOVE, DOWN, UP, About, stem
 
 _COMPARE = re.compile(
     r"(?i)\b(?:vs\.?|versus|than|gap|above|below|behind|ahead|leads?|leading|led|lag\w*|trail\w*|beats?|outpac\w*|"
@@ -51,20 +54,31 @@ _COMMON = {"other", "others", "all", "total", "rest", "none", "average", "mean",
 
 def sentences(slide: dict | None) -> list[tuple[str, str]]:
     """[("title" | "takeaway" | "other", sentence)], the title first, then the takeaway, then the rest of the slide."""
-    out: list[tuple[str, str]] = []
+    return [(where, t) for where, t, _ in told(slide)]
 
-    def walk(v, where):
+
+def told(slide: dict | None) -> list[tuple[str, str, str]]:
+    """The same, each with what stands just before it: the bullet above, the lead of its own bullet and the sentences it
+    follows, which say what "The target of 75% was beaten" is about."""
+    out: list[tuple[str, str, str]] = []
+
+    def walk(v, where, before=""):
         if isinstance(v, str):
             for t in re.split(r"(?<=[.!?;؟؛])(?<!vs\.)\s+|\n", re.sub(r"\*\*|\^\w+", "", v)):
                 if t.strip():
-                    out.append((where, t.strip()))
+                    out.append((where, t.strip(), before))
+                    before = f"{before} {t.strip()}".strip()
         elif isinstance(v, list):
-            for x in v:
-                walk(x, where)
+            for i, x in enumerate(v):
+                above = v[i - 1] if i else ""
+                above = above.get("text") if isinstance(above, dict) else above
+                walk(x, where, f"{above}{ABOVE}{before}" if above and isinstance(above, str) else before)
         elif isinstance(v, dict):
             for key in ("lead", "label", "text", "bullets", "items", "points", "detail"):
                 if key in v:
-                    walk(v[key], where)
+                    walk(v[key], where, before)
+                    if key in ("lead", "label") and isinstance(v[key], str):
+                        before = f"{before} {v[key]}".strip()
     s = slide or {}
     walk(s.get("title"), "title")
     walk(s.get("takeaway"), "takeaway")
@@ -147,14 +161,59 @@ def _is(fig: Figure, true: float, unit: str, vdec: int = 0) -> bool:
     return abs(fig.value * k - true) <= 0.5 * 10 ** -fig.dec * k + 0.5 * 10 ** -vdec * (vdec > 0) + 1e-9
 
 
-def stated_change(text: str, a: float, b: float, unit: str) -> tuple[bool, str | None, bool]:
-    """(fits, format, forward) of a sentence about bars a and b: which way of saying their difference it uses (abs,
-    pct, multiple) and whether it runs from a to b. fits is False when it gives a figure the two bars do not."""
-    vdec, rate = CM.decimals_of([a, b]), CM.is_rate(unit)
-    how, fwd = None, True
+# which way a comparison runs: the first bar named stands above the other, or below it
+_OVER = re.compile(r"(?i)\b(?:above|over|more|higher|highest|larg(?:e|er|est)|bigg?(?:er|est)?|greater|greatest|wid(?:e|er|est)|deep(?:er|est)?|"
+                   r"strong(?:er|est)|better|best|most|ahead|leads?|leading|led|beats?|exceed\w*|outsell\w*|outperform\w*|outstrip\w*|surpass\w*|"
+                   r"tops|overt\w+|premium|twice|double|triple|times|longest|dearest|\d+(?:\.\d+)?x)\b|"
+                   r"(?<!\w)[وف]?(?:أعلى|أكثر|أكبر|أفضل|فوق|ضعف|ضعفا|أضعاف|[يت]تجاوز|[يت]فوق|[يت]تفوق|[يت]تقدم|[يت]تصدر)(?!\w)")
+_UNDER = re.compile(r"(?i)\b(?:below|under|less|fewer|lower|lowest|small(?:er|est)?|narrow(?:er|est)?|thinner|weaker|weakest|least|behind|lag\w*|"
+                    r"trail\w*|undercut\w*|discount|half|short of)\b|(?<!\w)[وف]?(?:أقل|أدنى|أصغر|تحت|دون|خلف|نصف|[يت]تأخر)(?!\w)")
+_WORSE = re.compile(r"(?i)\bwors[et]\b|(?<!\w)أسوأ(?!\w)")
+_NOT = re.compile(r"(?i)\b(?:not|no longer|never|without|neither|nor|cannot)\b|n't\b|(?<!\w)(?:ليست?|لم|لا|لن)(?!\w)")
+_TIMES = {"twice": 2, "double": 2, "doubled": 2, "doubles": 2, "two times": 2, "triple": 3, "tripled": 3, "triples": 3, "three times": 3,
+          "four times": 4, "five times": 5, "six times": 6, "seven times": 7, "eight times": 8, "nine times": 9, "ten times": 10,
+          "half": 2, "halved": 2, "halves": 2, "ضعف": 2, "ضعفي": 2, "نصف": 2, "ثلاثة أضعاف": 3, "أربعة أضعاف": 4}
+_MULT = re.compile(r"(?i)(?P<how>\b(?:more than|over|at least|less than|under|below|fewer than|nearly|almost|close to|up to)\s+|(?:أكثر|أقل) من\s+)?"
+                   r"(?<!\w)(?P<n>" + "|".join(sorted(_TIMES, key=len, reverse=True)) + r")(?!\w)")
+
+
+def _sign(text: str, ab: About) -> int | None:
+    """1: the subject stands above, -1: below, 0: no word says so, None: the words disagree."""
+    text = _MULT.sub(lambda m: " half " if _TIMES[m.group("n").lower()] == 2 and m.group("n").lower()[:4] in ("half", "halv", "نصف")
+                     else " twice ", text)                 # "more than half of" is below
+    ws = {stem(w) for w in _WORD.findall(text)}
+    up, down = bool(_OVER.search(text) or ws & ab.higher), bool(_UNDER.search(text) or ws & ab.lower)
+    return None if up and down or _WORSE.search(text) else up - down
+
+
+def _multiple(text: str, a: float, b: float) -> bool | None:
+    """Do the bars bear out "twice", "three times" or "half" in a sentence? None when it uses no such word."""
+    m = _MULT.search(text)
+    if not m:
+        return None
+    n, how, q = _TIMES[m.group("n").lower()], (m.group("how") or "").lower(), max(a, b) / min(a, b)
+    half = m.group("n").lower()[:4] in ("half", "halv", "نصف")
+    if re.match(r"(?i)more|over|at least|أكثر", how):
+        return 1 < q <= n + 0.05 if half else q >= n - 0.05 and q < n + 1
+    if re.match(r"(?i)less|under|below|fewer|أقل", how):
+        return q >= n - 0.05 if half else n - 1 < q <= n + 0.05
+    return (0.8 if how else 0.9) * n <= q <= 1.15 * n + 0.05
+
+
+class Stated(NamedTuple):
+    fits: bool             # no figure in the sentence that the two bars do not give
+    how: str | None        # the way it says their difference: abs, pct, multiple
+    forward: bool          # it runs from a to b
+    figure: bool           # it gives the difference as a figure in the chart's own unit
+
+
+def stated_change(text: str, a: float, b: float, unit: str) -> Stated:
+    """How a sentence about bars a and b says their difference, and whether its figures are what the bars give."""
+    vdec, rate, x_unit = CM.decimals_of([a, b]), CM.is_rate(unit), bool(re.match(r"(?i)\s*x\b", unit))
+    how, fwd, figure = None, True, False
     for f in figures(text):
         got = None
-        if f.kind in ("money", "plain", "pp") or f.kind == "pct" and rate or f.kind == "x" and unit.strip().lower() == "x":
+        if f.kind in ("money", "plain", "pp") or f.kind == "pct" and rate or f.kind == "x" and x_unit:
             if _is(f, abs(b - a), unit, vdec):
                 got = ("abs", True)
             elif _is(f, a, unit) or _is(f, b, unit):
@@ -167,61 +226,90 @@ def stated_change(text: str, a: float, b: float, unit: str) -> tuple[bool, str |
                 f.value, f.dec, lambda x, y: y / x, p, q, vdec)), None)
         if got:
             how, fwd = (how, fwd) if how else got
+            figure = figure or f.kind != "plain"
         elif f.kind != "plain":
-            return False, None, True
-    if how is None and not rate and a and b and max(a, b) / min(a, b) > 1:
-        q, said = max(a, b) / min(a, b), re.search(r"(?i)\b(twice|doubled?|tripled?)\b", text)
-        if said and round(q, 1) >= (3 if said.group(1).lower().startswith("trip") else 2):
-            how, fwd = "multiple", b > a
-    return True, how, fwd
+            return Stated(False, None, True, False)
+    said = _multiple(text, a, b)
+    if said is False:
+        return Stated(False, None, True, False)
+    if said and how is None and not rate and not re.search(r"(?i)\bhal[fv]|نصف", text):
+        how, fwd = "multiple", b > a
+    return Stated(True, how, fwd, figure)
 
 
-def compared(text: str, cats: list[str], row: list[float], unit: str, title: bool) -> dict | None:
-    """The difference arrow a sentence calls for: it measures one bar against one other. In a takeaway the difference
-    itself has to be stated; in the title the comparison is enough."""
+def compared(text: str, cats: list[str], row: list[float], unit: str, title: bool, ab: About | None = None,
+             before: str = "") -> dict | None:
+    """The difference arrow a sentence calls for: it measures one bar against one other, in the chart's own measure, and
+    the bars stand the way it says. In a takeaway the difference itself has to be stated; in the title the comparison is
+    enough."""
+    ab = ab or About({"unit": unit}, None, cats)
     at = names_in(text, cats)
     js = list(dict.fromkeys(j for _, _, j in at))
+    runs = CM.all_periods(cats)
+    way: int | None = 0                                    # 1: the subject stands above the base
+    if len(js) == 2:
+        end, start = next(e for _, e, j in at if j == js[0]), next(s for s, _, j in at if j == js[1])
+        joined, before_1, after_2 = text[end:start], text[:next(s for s, _, j in at if j == js[0])], text[next(
+            e for _, e, j in at if j == js[1]):]
+        way = _sign(joined, ab)
+        if way == 0:                                       # "more people choose A than B"; "A is strong, B trails"
+            trails = re.match(r"\W*(?:\w+\s+)?(?:lag\w*|trail\w*|leads?|led|is (?:behind|ahead))\b", after_2)
+            way = -(_sign(trails.group(0), ab) or 0) if trails else _sign(before_1 + " \n " + after_2, ab)
     if len(cats) == 2:
-        if not _COMPARE.search(text) and not (_MOVED.search(text) and CM.all_periods(cats)):
-            return _told(text, cats, row, unit, 0, 1, True)
         base, subj = 0, 1
+        if len(js) == 1:
+            way = _sign(text, ab)
+            way = -way if js[0] == 0 and way else way
+        elif len(js) == 2 and js[0] == 0 and way:
+            way = -way
+        if runs:                                           # over time the verb says it: "complaints fell to half"
+            up, down = bool(UP.search(text)), bool(DOWN.search(text))
+            way = up - down if up != down else None if up else way
+        must = not title or not _COMPARE.search(text) and not (_MOVED.search(text) and runs)
     else:
-        if len(js) != 2 or CM.all_periods(cats):
+        if len(js) != 2 or runs:
             return None
-        end = next(e for _, e, j in at if j == js[0])
-        start = next(s for s, _, j in at if j == js[1])
-        joined = text[end:start]
         if _LISTED.match(joined):                          # "Kenya and Ghana": a list, unless it is the gap between them
             if not _BETWEEN.search(text):
                 return None
-            base, subj = sorted(js)
+            (base, subj), way = sorted(js), 0
         elif _COMPARE.search(joined) or _POSITION.search(text):
             subj, base = js
         else:
             return None
-    return _told(text, cats, row, unit, base, subj, not title)
-
-
-def _told(text, cats, row, unit, base, subj, must_state) -> dict | None:
+        must = not title
     a, b = row[base], row[subj]
-    if a <= 0 or b <= 0 or a == b:
+    if a <= 0 or b <= 0 or a == b or _NOT.search(re.split(r"(?i),\s*(?=not\b)", text)[0]):
         return None
-    ok, how, fwd = stated_change(text, a, b, unit)
-    if not ok or must_state and how is None:
+    st = stated_change(text, a, b, unit)
+    if not st.fits or must and st.how is None:
         return None
-    if not fwd:
+    # a figure the bars give is the sentence's proof, unless it speaks of a pace or of another measure by name
+    if st.figure and not ab.foreign(text, measures_only=True) or st.figure and not ab.known:
+        pass
+    else:
+        part = ab.scope(text, lambda c: bool(_COMPARE.search(c) or _MOVED.search(c)), before)
+        if part is None:
+            return None
+        if way is None:
+            way = _sign(part, ab)
+    if way is None and not st.figure or way and (b - a) * way < 0:
+        return None                                        # the title puts the subject ahead and the bars put it behind
+    if not st.forward:
         base, subj = subj, base
     out = {"from": cats[base], "to": cats[subj]}
-    if how and not (how == "abs" and CM.is_rate(unit)):    # a rate's difference is in points as it is
-        out["format"] = how
+    if st.how and not (st.how == "abs" and CM.is_rate(unit)):    # a rate's difference is in points as it is
+        out["format"] = st.how
     return out
 
 
-def added_up(text: str, cats: list[str], row: list[float], unit: str, title: bool) -> tuple[int, int] | None:
+def added_up(text: str, cats: list[str], row: list[float], unit: str, title: bool, ab: About | None = None,
+             before: str = "") -> tuple[int, int] | None:
     """The run of neighbouring bars a sentence adds up: the ones it names, or "the top two" of a ranked chart. The sum
     has to be stated, or be the title's own point; a share of a total ("make up 41%") is not what a bracket shows."""
+    ab = ab or About({"unit": unit}, None, cats)
     k = len(cats)
-    if not _ADDED.search(text) or not 3 <= k <= 10 or CM.is_rate(unit) or any(v <= 0 for v in row):
+    if not _ADDED.search(text) or not 3 <= k <= 10 or CM.is_rate(unit) or any(v <= 0 for v in row) or _NOT.search(text):
         return None
     js = sorted({j for _, _, j in names_in(text, cats)})
     top = _TOP.search(text)
@@ -235,22 +323,29 @@ def added_up(text: str, cats: list[str], row: list[float], unit: str, title: boo
     if any(f.kind in ("pct", "pp", "x") for f in figs):
         return None
     if any(_is(f, total, unit) for f in figs):
-        return js[0], js[-1]
-    return (js[0], js[-1]) if title and not any(f.kind == "money" for f in figs) else None
+        return (js[0], js[-1]) if not ab.known or not ab.foreign(text, measures_only=True) else None
+    if not title or any(f.kind == "money" for f in figs) or _SHARE.search(text) or ab.scope(text, _ADDED.search, before) is None:
+        return None
+    if re.search(r"(?i)\bmore\b.*\bthan\b.*\b(?:others?|rest|remaining)\b", text) and total <= sum(row) - total:
+        return None
+    return js[0], js[-1]
 
 
-def reference(text: str, cats: list[str], row: list[float], unit: str) -> dict | None:
-    """The line at the average, benchmark or target a sentence states, with the slide's own figure and words."""
+def reference(text: str, cats: list[str], row: list[float], unit: str, ab: About | None = None, before: str = "") -> dict | None:
+    """The line at the average, benchmark or target a sentence states, with the slide's own figure and words. The
+    sentence has to be about the chart's measure, about its year, and about every bar the line crosses."""
     if not _HELD.search(text):
         return None
+    ab = ab or About({"unit": unit}, None, cats)
+    text = text.translate(CM._DIGITS)
     for rx in _REF:
-        for m in rx.finditer(text.translate(CM._DIGITS)):
+        for m in rx.finditer(text):
             figs = figures(m.group("fig"))
             if len(figs) != 1:
                 continue
-            f, u = figs[0], unit.strip().lower()
-            if f.kind == "pct" and not u.startswith("%") or f.kind == "x" and u != "x" or f.kind == "pp" or (
-                    f.kind == "plain" and u.startswith("%")) or f.kind == "money" and u[:1] in ("%", "x"):
+            f, u, pct, xs = figs[0], unit.strip().lower(), CM.is_percent(unit), bool(re.match(r"(?i)\s*x\b", unit))
+            if f.kind == "pct" and not pct or f.kind == "x" and not xs or f.kind == "pp" or (
+                    f.kind == "plain" and pct) or f.kind == "money" and (pct or xs):
                 continue                                   # a figure in another unit is about something else
             spell = re.match(r"\s*(year|month|week|day|hour|minute)s?\b", text[m.end("fig"):], re.I)
             if spell and spell.group(1).lower() not in u:
@@ -260,8 +355,41 @@ def reference(text: str, cats: list[str], row: list[float], unit: str) -> dict |
             word = name.lower().split()[-1]
             if not 0.5 * min(row) <= v <= 1.3 * max(row) or any(word in str(c).lower() for c in cats):
                 continue                                   # off the chart's range, or a bar shows it already
+            if not _is_ours(text, m, cats, row, unit, v, ab, before):
+                continue
             shown = f"{f.value:,.{f.dec}f}"
             cur = re.match(r"\s*([$€£])", m.group("fig"))
-            tail = {"%": "%", "x": "x"}.get(u) or (re.search(r"(?i)(bn|mn|m|k|b)\s*$", m.group("fig")) or [""])[0]
+            tail = "%" if pct else "x" if xs else (re.search(r"(?i)(bn|mn|m|k|b)\s*$", m.group("fig")) or [""])[0]
             return {"value": v, "label": f"{name[:1].upper()}{name[1:]} {cur.group(1) if cur else ''}{shown}{tail}"}
     return None
+
+
+_SHARE = re.compile(r"(?i)\b(?:half|third|quarter|most of|majority|bulk|share of)\b|(?<!\w)(?:نصف|ثلث|ربع|معظم)(?!\w)")
+_OWN = re.compile(r"(?i)\b(?:its|their|own)\s+(?:own\s+)?(?:\S+\s+)?$")
+
+
+def _is_ours(text: str, m: re.Match, cats, row, unit: str, v: float, ab: About, before: str) -> bool:
+    """Is the level a sentence states one of the chart's own measure, for all its bars, and do the bars it names stand
+    where it says? The level's own words come out first: "the 9% cost of capital" is not about cost."""
+    a, b = m.start(), m.end()
+    bare = text[:a] + " \x02 " + text[b:]                  # the level, whose name may give a year that the label shows
+    at = names_in(text, cats)
+    if at and _OWN.search(text[:m.start("name")] if m.start("name") < m.start("fig") else text[:m.start("fig")]) or any(
+            re.fullmatch(r"\W*(?:'s|\u2019s)?\s*", text[e:a]) and re.match(r"['\u2019]s", text[e:]) for _, e, _ in at) or any(
+            re.fullmatch(r"\s+(?:for|in|at|of|في|ل)\s+", text[b:s]) for s, _, _ in at if s >= b):
+        return False                                       # the target of one bar is no line across the others
+    part = ab.scope(bare, lambda c: "\x02" in c, before)
+    if part is None:
+        return False
+    k = len(cats)
+    for f in figures(part):                                # the other figures of the sentence are the bars', or a count
+        if not (f.kind == "plain" and not CM.is_percent(unit) and f.dec == 0 and f.value <= k or f.kind == "plain" and f.value <= k
+                or any(_is(f, r, unit, CM.decimals_of(row)) or _is(f, abs(r - v), unit, CM.decimals_of(row)) for r in row)):
+            return False
+    if _NOT.search(part):
+        return False
+    way = _sign(part[:part.index("\x02")], ab)
+    who = [row[j] for _, _, j in at]
+    if re.search(r"(?i)\b(?:every|all|each|both)\b|(?<!\w)(?:كل|جميع)(?!\w)", part) and not at:
+        who = row
+    return not way or not who or all((r - v) * way >= 0 for r in who) or at and len(set(at)) > 1 and way is None

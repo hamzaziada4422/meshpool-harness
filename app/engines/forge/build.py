@@ -1888,9 +1888,10 @@ def restated_figures(slides, most: int = 2) -> dict[int, list[str]]:
                         ser = [se for se in v.get("series") or [] if isinstance(se, dict)]
                         vals = (ser[0].get("values") or []) if ser else []
                         if v.get("cagr") is not False and len(ser) == 1 and v.get("kind", "column") == "column":
+                            from .chart_auto import growth_allowed
                             from .chartforms import wanted_growth      # the rate the arrow will really show
                             rate = wanted_growth(dict(v), [str(x) for x in v.get("categories") or []], vals, v.get("unit"))
-                            if rate:
+                            if rate and (v.get("cagr") or growth_allowed(v, s)):
                                 texts.append(("the CAGR arrow", rate))
                         continue
                     walk(v, "the title" if k == "title" and where == "slide" else where if where != "slide" else k)

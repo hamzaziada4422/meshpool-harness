@@ -3120,7 +3120,7 @@ def _delta_label(a: float, b: float, unit: str, dec, fmt: str = "") -> str:
     ("2.6x lower" is not arithmetic anyone can check), else the change in points or units. `fmt` (abs, pct, multiple):
     the way the slide's words put it."""
     from .chartforms import delta_label
-    r, rate = b / a, (unit or "").strip() == "%"          # a change of a rate is in points, not a % of a %
+    r, rate = b / a, CM.is_percent(unit)          # a change of a rate is in points, not a % of a %
     if rate:
         fmt = "abs"
     elif fmt not in ("abs", "pct", "multiple"):

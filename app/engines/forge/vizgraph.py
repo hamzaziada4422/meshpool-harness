@@ -1158,12 +1158,14 @@ def apply_to_slide(s: dict, v: dict | None = None) -> list[str]:
     cats = [str(x) for x in c.get("categories") or []]
     kind = c.get("kind") or "column"
     if "cagr" in (v.get("annotations") or []) and kind in ("column", "line", "stacked_column") and c.get("cagr") is None:
+        from .chart_auto import growth_allowed
         from .chart_math import auto_growth
         rows = [se.get("values") or [] for se in c.get("series") or [] if isinstance(se, dict)]
         whole = all(len(r) == len(cats) and all(isinstance(x, (int, float)) and x > 0 for x in r) for r in rows)
         if whole and rows and (len(rows) == 1 or kind == "stacked_column") \
-                and auto_growth(cats, [sum(col) for col in zip(*rows)], c.get("unit")):
-            c["cagr"] = True                               # a rate over real dates, to no target and across no peak
+                and auto_growth(cats, [sum(col) for col in zip(*rows)], c.get("unit"), [se.get("name") for se in c["series"]]) \
+                and growth_allowed(c, s):
+            c["cagr"] = True                               # over real dates, no target, no peak, nothing the title denies
             done.append("cagr")
     return done
 

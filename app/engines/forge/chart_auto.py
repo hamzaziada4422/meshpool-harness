@@ -6,8 +6,9 @@ without the writer having to ask for each one. It never overrides a key the writ
 chart alone when the data does not show the message (`"auto": false` turns it off for one chart).
 
 A mark is drawn only when it proves what the slide says. One sentence has to make the point: the title or the
-takeaway compares two bars, adds up a run of bars, or states the average. A figure that sentence gives has to be the
-figure the mark shows; when the chart does not give it, there is no mark. At most one such mark per chart.
+takeaway compares two bars, adds up a run of bars, or states the average. It has to be about the measure the chart
+shows, and the bars have to stand the way it says. A figure that sentence gives has to be the figure the mark shows;
+when the chart does not give it, there is no mark. At most one such mark per chart.
 
     growth over time, one series named in the title    -> CAGR arrow on that series, with its name
     two bars compared in one sentence                  -> difference arrow between them
@@ -24,6 +25,7 @@ import re
 
 from . import chart_math as CM
 from . import chart_words as CW
+from .chart_about import growth_fits
 
 
 def _num(v):
@@ -64,6 +66,24 @@ def auto_annotate(chart: dict, slide: dict | None = None) -> dict:
     return _same_precision(_auto_annotate(chart, slide), slide)
 
 
+def growth_allowed(chart: dict, slide: dict | None, ab=None, said=None) -> bool:
+    """May this chart (one series of columns, or a stack and its totals) get a growth arrow by itself, given what the
+    slide says? True too when there is no arrow to speak of."""
+    cats = [str(v) for v in chart.get("categories") or []]
+    series = [se for se in chart.get("series") or [] if isinstance(se, dict)]
+    rows = [[_num(v) for v in se.get("values") or []] for se in series]
+    if not rows or any(len(r) != len(cats) or None in r for r in rows):
+        return True
+    names, total = [str(se.get("name") or "") for se in series], [sum(col) for col in zip(*rows)]
+    g = CM.auto_growth(cats, total, CM.unit_of(chart), names)
+    if g is None:
+        return True
+    if CM.auto_growth(cats, total, chart.get("unit"), [str((slide or {}).get("subtitle") or "")]) is None:
+        return False                                       # no unit on the chart, "Gross margin, %" in the subtitle
+    return growth_fits(ab or CW.About(chart, slide, cats), said if said is not None else CW.sentences(slide), g.pct,
+                       others=names if len(names) > 1 else ())
+
+
 COMPARING = ("delta", "deltas", "brackets", "level_delta", "value_line", "target")    # one of these per chart
 
 
@@ -78,9 +98,11 @@ def _auto_annotate(chart: dict, slide: dict | None = None) -> dict:
     if any(len(v) != k for v in vals) or all(v is None for row in vals for v in row):
         return chart
     out = dict(chart)
-    said = CW.sentences(slide)
+    told = CW.told(slide)
+    said = [(where, t) for where, t, _ in told]
+    ab = CW.About(chart, slide, cats)
     head = [t for where, t in said if where == "title"], [t for where, t in said if where == "takeaway"]
-    unit = str(chart.get("unit") or "")
+    unit = CM.unit_of(chart)
     periods = CM.all_periods(cats)
 
     def named(texts):
@@ -106,33 +128,37 @@ def _auto_annotate(chart: dict, slide: dict | None = None) -> dict:
     # 3. growth over time: the arrow of the series the title is about, which it names (single-series columns and
     #    stacks get theirs from the renderer)
     if "cagr" not in chart and periods and 3 <= k <= 10 and kind in ("column", "line") and ns >= 2:
-        lead = CW.grows(head[0] + head[1], [str(se.get("name") or "") for se in series])
+        names = [str(se.get("name") or "") for se in series]
+        lead = CW.grows(head[0] + head[1], names)
         # over a line chart the arrow lands on the top line: it is drawn for that line only
         top = lead is not None and all(vals[lead][j] is not None and vals[lead][j] >= max(
             row[j] if row[j] is not None else 0 for row in vals) for j in (0, -1))
-        if lead is not None and (kind == "column" or top) and CM.auto_growth(cats, vals[lead], unit):
+        g = CM.auto_growth(cats, vals[lead], unit, names[lead:lead + 1]) if lead is not None and (kind == "column" or top) else None
+        if g and growth_fits(ab, said, g.pct, names[lead], names[:lead] + names[lead + 1:]):
             out["cagr"] = {"from": cats[0], "to": cats[-1], "series": series[lead].get("name") or lead, "style": "arrow"}
+    elif "cagr" not in chart and periods and not growth_allowed(chart, slide, ab, said):
+        out["cagr"] = False                                # the renderer would draw one, and the slide says otherwise
     # 4. one mark that proves the comparison the slide makes
     if ns != 1 or kind not in ("column", "bar") or any(chart.get(key) for key in COMPARING) or None in vals[0] or (
             periods and k > 2):
         return out
     subject = bool(out.get("highlight_categories"))
-    for source, text in said:
+    for source, text, before in told:
         first = source == "title"
         if source in ("title", "takeaway"):
-            d = None if "delta" in chart or "deltas" in chart else CW.compared(text, cats, vals[0], unit, first)
+            d = None if "delta" in chart or "deltas" in chart else CW.compared(text, cats, vals[0], unit, first, ab, before)
             if d:
                 look = {str(v) for v in out.get("highlight_categories") or [] if isinstance(v, str)}
                 if d["from"] in look and d["to"] not in look and d.get("format") in (None, "abs"):
                     d.update({"from": d["to"], "to": d["from"]})      # the arrow ends on the bar the slide looks at
                 out["delta"] = d
                 break
-            run = None if "brackets" in chart else CW.added_up(text, cats, vals[0], unit, first)
+            run = None if "brackets" in chart else CW.added_up(text, cats, vals[0], unit, first, ab, before)
             if run:
                 out["brackets"] = [{"from": cats[run[0]], "to": cats[run[1]]}]
                 break
         if k >= 3 and (first or subject) and "value_line" not in chart and "target" not in chart:
-            line = CW.reference(text, cats, vals[0], unit)
+            line = CW.reference(text, cats, vals[0], unit, ab, before)
             if line:
                 out["value_line"] = line
                 break
@@ -150,7 +176,8 @@ def annotate_slide(s: dict) -> dict:
         parts = []
         for p in s["parts"]:
             if isinstance(p, dict) and isinstance(p.get("chart"), dict):
-                p = dict(p, chart=auto_annotate(p["chart"], dict(s, takeaway=p.get("takeaway") or s.get("takeaway"))))
+                about = {"takeaway": p.get("takeaway") or s.get("takeaway"), "subtitle": p.get("heading") or s.get("subtitle")}
+                p = dict(p, chart=auto_annotate(p["chart"], dict(s, **about)))
             parts.append(p)
         s["parts"] = parts
     return s

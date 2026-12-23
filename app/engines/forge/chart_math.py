@@ -33,7 +33,12 @@ _STATUS = re.compile(r"(?i)\b(?:actuals?|act|estimated?|est|forecast|fcst|budget
 _PART = re.compile(r"(?i)\b(?:ytd|mtd|qtd|ltm|ttm|ntm|to date|(?:\d{1,2})m(?=\s*(?:fy|cy)?\s?'?\d\d))\b")
 _YEAR4 = r"(?:19|20)\d\d"
 SPAN = {"year": 1.0, "half": 0.5, "quarter": 0.25, "month": 1 / 12, "week": 7 / 365.25, "day": 1 / 365.25}
-RATE_UNITS = ("%", "x", "pp", "bp", "bps", "pts", "percent", "points", "٪")    # a growth rate of a rate is no figure
+# a growth rate of a rate is no figure ("% of sales", "pp", "x EBITDA"), nor is one of a score or a rank
+_PERCENT = re.compile(r"(?i)[%٪]|\bper ?cent(?:age)?\b|(?<!\w)(?:نسبة|ب?المئة|ب?المائة|بالمئة|بالمائة)(?!\w)")
+_RATE = re.compile(r"(?i)\b(?:ppts?|pp|pts?|points?|bps?)\b|^\s*x\b|^\s*times\b|\bmultiples?\b|\bratio\b|(?<!\w)(?:نقطة|نقاط|مرة|مضاعف)(?!\w)")
+_SCORE = re.compile(r"(?i)\b(?:scores?|ratings?|rank(?:ing)?s?|nps|out of|stars?|grades?)\b|^\s*/\s*\d|(?<!\w)(?:تقييم|درجة|ترتيب|من 5|من 10)(?!\w)")
+_RATE_NAME = re.compile(r"(?i)[%٪]|\b(?:margin|rate|share|ratio|yield|percentage|per ?cent|utili[sz]ation|occupancy|penetration)\b|"
+                        r"(?<!\w)(?:ال)?(?:نسبة|هامش|معدل|حصة)(?!\w)")
 
 
 class When(NamedTuple):
@@ -165,14 +170,29 @@ def turns(vals) -> bool:
     return bool(mid) and (max(mid) > 1.05 * max(ends) or min(mid) < 0.95 * min(ends))
 
 
+def is_percent(unit) -> bool:
+    """A percentage of anything: "%", "% of sales", "percent of revenue", "٪ من الإيرادات"."""
+    return bool(_PERCENT.search(str(unit or "")))
+
+
 def is_rate(unit) -> bool:
-    return str(unit or "").strip().lower() in RATE_UNITS
+    """A percentage, points or a multiple: two of them differ in points and their growth is no figure."""
+    return is_percent(unit) or bool(_RATE.search(str(unit or "")))
 
 
-def auto_growth(cats, vals, unit="") -> Growth | None:
-    """The growth arrow a run of periods gets without being asked, or None when it would be wrong or say nothing."""
+def unit_of(chart) -> str:
+    """The unit of a chart; one that gives it only in the name of its measure ("Gross margin, %") has it there."""
+    unit = str(chart.get("unit") or "")
+    names = [str(se.get("name") or "") for se in chart.get("series") or [] if isinstance(se, dict)]
+    return "%" if not unit.strip() and names and all(is_percent(n) for n in names) else unit
+
+
+def auto_growth(cats, vals, unit="", names=()) -> Growth | None:
+    """The growth arrow a run of periods gets without being asked, or None when it would be wrong or say nothing.
+    `names`: the series, which say what is measured when the unit does not ("Gross margin", with no unit)."""
     if len(vals) < 3 or len(vals) != len(cats) or any(not isinstance(v, (int, float)) for v in vals) or is_rate(unit) \
-            or not all_periods(cats):
+            or _SCORE.search(str(unit or "")) or not all_periods(cats) or not str(unit or "").strip() and any(
+                _RATE_NAME.search(str(n)) or _SCORE.search(str(n)) for n in names):
         return None
     g = growth(cats, vals[0], vals[-1], 0, len(vals) - 1)
     if g is None or g.per != "year" or g.needed or turns(vals) or not 0.5 <= abs(g.pct) <= 50 or read(cats[0]).at < 1000:
