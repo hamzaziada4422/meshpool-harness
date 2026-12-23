@@ -55,8 +55,9 @@ def cites_of(slide: dict) -> dict:
                              _ids(slide.get("subtitle_prov")) or _ids(slide.get("title_prov")) if k == "subtitle" else ids)
                          if node is slide else ids, k)
         elif isinstance(node, list):
-            for v in node:
-                walk(v, ids, key)
+            cited = any(isinstance(v, dict) and _ids(v.get("prov")) for v in node)
+            for v in node:                                 # a list that cites line by line: a line without a fact has none
+                walk(v, None if cited and isinstance(v, dict) and not _ids(v.get("prov")) else ids, key)
         elif isinstance(node, (str, int, float)) and not isinstance(node, bool):
             for raw, _v, _u in numbers(_MARKS.sub("", str(node))):
                 if [raw, ids] not in said:
@@ -108,7 +109,7 @@ class Sources:
             self.facts[str(n)] = (c.get("source") or [], c.get("chart") or [], c.get("said") or [])
             self.bars[str(n)] = c.get("bars") or []
             here = [str(r).strip() for r, _i in c.get("said") or []]
-            by = [str(r).strip() for r, i in c.get("said") or [] if i or c.get("source")]
+            by = [str(r).strip() for r, i in c.get("said") or [] if i or i is not None and c.get("source")]
             self.said[str(n)], self.cited[str(n)] = self._set(here), self._set(by)
 
     @staticmethod

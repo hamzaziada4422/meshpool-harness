@@ -56,3 +56,13 @@ def test_a_figure_the_trace_did_not_find_has_no_source_whatever_its_line_cites()
             "trace": {"untraced": [{"slide": 2, "figure": "$77M"}]}}
     assert not Sources(prov).has(2, "$77M", 77.0, "$M")
     assert Sources(dict(prov, trace={})).has(2, "$77M", 77.0, "$M")
+
+
+def test_a_line_that_cites_nothing_among_lines_that_do_has_no_source():
+    from engines.forge.sourced import cites_of
+    slide = {"title": "Revenue grew to $334m", "source": {"text": "Company accounts", "prov": ["F1"]},
+             "bullets": [{"text": "EBITDA reached $70.1m", "prov": ["F2"]}, {"text": "Margin of 21.5%"}]}
+    s = Sources({"cites": {"1": cites_of(slide)}})
+    assert s.has(1, "$334m", 334.0, "$m") and s.has(1, "$70.1m", 70.1, "$m") and not s.has(1, "21.5%", 21.5, "%")
+    plain = dict(slide, bullets=[{"text": "EBITDA reached $70.1m"}, {"text": "Margin of 21.5%"}])   # the source line covers all
+    assert Sources({"cites": {"1": cites_of(plain)}}).has(1, "21.5%", 21.5, "%")
