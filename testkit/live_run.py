@@ -10,7 +10,8 @@ swarm_env.sh, so this server is its only way out. Start this server itself in a 
 Every call: one at a time; the highest it can cost is worked out from the price table (app/defaults/prices.json) and
 written to the ledger before it is sent; the real token numbers replace that only when the reply was complete and said
 what it used. Failed, broken and silent replies, and a crash, stay at the highest cost. A call that could take the total
-past the cap (the budget, at most 10 USD, less 0.50) is refused with 402.
+past the cap (the budget, at most 10 USD, less 0.50) is refused with 402. After three failed calls in a row everything
+is refused until someone stops this server and starts it again: an app that keeps trying would spend the budget.
 
 The ledger is docs/plan/look/live_calls.jsonl in the main checkout, one for all worktrees, so nobody gets a second
 budget by starting from another folder. It holds no key and no text of any message. Tests use a model on this computer:
@@ -48,6 +49,8 @@ MAX_BUDGET, MARGIN = 10.0, 0.50
 DEFAULT_OUT = 8192                       # written into a request that names no output limit (the app's own default)
 IMAGE_TOKENS = 20_000                    # counted for a picture: above what any model in the table bills for one
 TIMEOUT = 600
+MAX_FAILS = 3                            # failed calls in a row, then nothing more until someone starts it again
+PROBE = 100                              # a reply limit under this is the app asking "are you there", not work
 TAG = re.compile(r"[A-Za-z0-9._-]{1,60}/[A-Za-z0-9._-]{1,40}")
 # Parts of a request that can be billed beyond its tokens at the table's price, or send it to another model.
 UNPRICED = ("fallbacks", "models", "route", "plugins", "web_search_options", "audio", "prediction", "best_of")
@@ -265,7 +268,7 @@ class Door(ThreadingHTTPServer):
     def __init__(self, port: int, upstream: str, key: str, cap: float, ledger: Ledger, tag: str):
         super().__init__(("127.0.0.1", port), Handler)
         self.upstream, self.key, self.cap, self.ledger, self.tag = upstream, key, cap, ledger, tag
-        self.one = threading.Lock()
+        self.one, self.fails = threading.Lock(), 0
         proxy = [urllib.request.ProxyHandler({})] if loopback(urlsplit(upstream).hostname or "") else []
         self.opener = urllib.request.build_opener(NoRedirect, *proxy)
 
@@ -297,7 +300,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(200, {"object": "list", "data": [{"id": m, "object": "model"} for m in sorted(ids)]})
         if self.path == "/status":
             try:
-                return self.answer(200, {"cap": s.cap, "spent": s.ledger.spent(), "tag": s.tag})
+                return self.answer(200, {"cap": s.cap, "spent": s.ledger.spent(), "tag": s.tag, "fails": s.fails})
             except Refused as e:
                 return self.refuse(e)
         self.answer(404, {"error": {"message": "live_run: not here"}})
@@ -340,6 +343,9 @@ class Handler(BaseHTTPRequestHandler):
         s = self.server
         if self.gone():
             return
+        if s.fails >= MAX_FAILS:
+            raise Refused(402, f"live_run: {MAX_FAILS} calls in a row failed, so nothing more is sent. Find out why, then "
+                               "stop live_run.py and start it again.")
         spent, most = s.ledger.spent(), usd(rows, most_in, most_out)
         if spent + most > s.cap + 1e-9:
             raise Refused(402, f"live_run: this call could cost up to {most:.4f} USD. {spent:.4f} of {s.cap:.2f} USD is "
@@ -356,7 +362,11 @@ class Handler(BaseHTTPRequestHandler):
         if tokens:
             i, o, c = tokens
             s.ledger.write(spent, **row, state="settled", tokens_in=i, tokens_out=o, cached=c, cost=usd(rows, i, o))
+            if most_out >= PROBE:                                  # a probe that works says nothing about the real calls
+                s.fails = 0
         else:
+            s.fails += 1
+            print(f"failed call {s.fails} in a row: {why}", file=sys.stderr, flush=True)
             s.ledger.write(spent, **row, state="kept at the highest", why=why, tokens_in=most_in, tokens_out=most_out,
                            cached=0, cost=most)
         if reply:

@@ -130,6 +130,24 @@ def test_failed_calls_stay_at_the_highest_cost(mock, door, fault, stream, code):
         assert last["total"] == pytest.approx(n * first["cost"])
 
 
+def test_three_failures_in_a_row_stop_everything(mock, door):
+    base, p = door(mock[0])
+    bad, good, probe = ask("FAULT:500"), ask(), ask(max_tokens=1)
+    for body in (bad, bad, good, bad, bad, probe):                         # a good call starts the count again
+        post(base, body)
+    assert post(base, good)[0] == 200                                      # two in a row is not three
+    for body in (bad, bad, probe, bad):                                    # a probe that works does not
+        post(base, body)
+    sent = mock[1]()
+    for body in (good, probe):
+        code, text = post(base, body)
+        assert code == 402 and "start it again" in text
+    assert mock[1]() == sent
+    p.kill()
+    p.wait()
+    assert post(door(mock[0])[0], good)[0] == 200
+
+
 class Odd(BaseHTTPRequestHandler):
     """Replies the mock cannot give: the class attribute `reply`, after `wait`."""
     reply: dict = {}
@@ -171,8 +189,8 @@ def test_no_usage_stays_at_the_highest_cost(odd, door):
     usage = {"prompt_tokens": 10, "completion_tokens": 5}
     for reply, state in (({"choices": []}, "kept at the highest"),
                          ({"usage": {"prompt_tokens": 0, "completion_tokens": 0}}, "kept at the highest"),
-                         ({"usage": usage, "model": "somebody-elses-model"}, "kept at the highest"),
-                         ({"usage": usage, "model": f"deepseek/{FLASH}"}, "settled")):
+                         ({"usage": usage, "model": f"deepseek/{FLASH}"}, "settled"),
+                         ({"usage": usage, "model": "somebody-elses-model"}, "kept at the highest")):
         kind.reply = reply
         assert post(base, ask())[0] == 200
         assert door.rows()[-1]["state"] == state, reply
