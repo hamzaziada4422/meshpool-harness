@@ -20,7 +20,8 @@ TABLE_EXT = {".csv", ".tsv", ".xlsx", ".xlsm"}
 TEXT_EXT = {".txt", ".md", ".log", ".json", ".html", ".htm", ".xml", ".yaml", ".yml", ".rst", ".srt", ".vtt"}
 DOC_EXT = {".pdf", ".docx", ".pptx", ".rtf", ".odt", ".eml", ".epub"}
 MAX_FILES, MAX_BYTES, MAX_CHARS, MAX_PAGES, MAX_ROWS = 8, 12_000_000, 600_000, 150, 20_000
-MAX_BOOK = 3_000_000                             # a larger workbook takes seconds to open
+CSV_CHARS = 2_000_000
+MAX_BOOK = 1_500_000                             # a larger workbook takes seconds to open
 TOTAL_ROW = re.compile(r"(?i)^\W*(?:grand |sub-?|net |overall )?totals?\b|^\W*sum\b|^\W*(?:ال)?[إا]جمالي|^\W*(?:ال)?مجموع")
 READ_TOOL = re.compile(r"(?i)(read_document|read_file|view_file|ocr|recalc_and_read)$")
 FETCH_TOOL = re.compile(r"(?i)(fetch_url|web_fetch|browser_open|open_page|scrape)$")
@@ -55,6 +56,10 @@ class Table:
         return [i for i in (range(len(self.rows)) if rows is None else rows)
                 if not any(isinstance(v, str) and TOTAL_ROW.search(v) for v in self.rows[i])]
 
+    def shown(self, name: str) -> str:
+        """A row's name as the file writes it."""
+        return next((str(v).strip() for v in self.rows[self.labels[name][0]] if isinstance(v, str) and words(v) == name), name)
+
     def values(self, col: int, rows=None) -> list[float]:
         return [self.rows[i][col] for i in self.data(rows) if isinstance(self.rows[i][col], float)]
 
@@ -68,6 +73,8 @@ class Doc:
     tables: list = field(default_factory=list)
     web: bool = False
     made: bool = False                           # this turn wrote it: not a source for the reply
+    cut: bool = False                            # too long to hold: only its start is here, so nothing is compared with it
+    lines: int = 0
     old: str = ""                                # what earlier turns were shown of it
     _sent: list | None = None
 
@@ -107,14 +114,21 @@ def _cell(v):
     return t
 
 
+def _years_only(r: list, none_too: bool = False) -> bool:
+    """The numbers in this header row are years ("EGP m, 2023, 2024"), and there are some (or none at all)."""
+    nums = [c for c in r if isinstance(c, float)]
+    return all(1900 <= c <= 2100 and c == int(c) for c in nums) and (bool(nums) or none_too)
+
+
 def table(where: str, rows: list) -> Table | None:
     """The table in these rows: its header is the first row with two or more words above a row with a number."""
     rows = [[_cell(c) for c in r] for r in rows[:MAX_ROWS]]
     for i, r in enumerate(rows[:15]):
-        if sum(isinstance(c, str) and bool(re.search(r"[^\W\d_]", c)) for c in r) >= 2 and not any(isinstance(c, float) for c in r):
+        if sum(isinstance(c, str) and bool(re.search(r"[^\W\d_]", c)) for c in r) >= 1 + (not _years_only(r)) \
+                and _years_only(r, True):
             body = [x for x in rows[i + 1:] if any(c not in (None, "") for c in x)]
             if body and any(isinstance(c, float) for x in body for c in x):
-                return Table(where, [str(c or "") for c in r], body)
+                return Table(where, [f"{c:.0f}" if isinstance(c, float) else str(c or "") for c in r], body)
     return None
 
 
@@ -136,9 +150,17 @@ def load(path) -> Doc | None:
                 _KEPT.pop(next(iter(_KEPT)))
             _KEPT[key] = _read(p, ext)
         d = _KEPT[key]
-        return Doc(d.name, d.path, d.text, d.pages, d.tables, _sent=d.sentences) if d and d.text.strip() else None
+        return Doc(d.name, d.path, d.text, d.pages, d.tables, cut=d.cut, lines=d.lines, _sent=[] if d.cut else d.sentences) if d and d.text.strip() else None
     except Exception:  # noqa: BLE001 - a file that cannot be read is simply nothing to check against
         return None
+
+
+def _uncounted(p: Path) -> bool:
+    """The workbook holds formulas whose results are not saved in it: a script wrote it and no program counted it yet."""
+    import zipfile
+    with zipfile.ZipFile(p) as z:
+        return any(re.search(rb"</f>\s*(?:<v\s*/>|<v>\s*</v>)?\s*</c>", z.read(n)) for n in z.namelist()
+                   if n.startswith("xl/worksheets/") and n.endswith(".xml"))
 
 
 def _read(p: Path, ext: str) -> Doc | None:
@@ -146,23 +168,29 @@ def _read(p: Path, ext: str) -> Doc | None:
     if ext in (".csv", ".tsv"):
         import csv
         from meshpool_harness import docread
-        d.text = docread.decode_text(p.read_bytes())[:MAX_CHARS]
+        whole = docread.decode_text(p.read_bytes())
+        d.text, d.lines = whole[:CSV_CHARS], len(whole.splitlines())
+        d.cut = len(whole) > CSV_CHARS or d.lines > MAX_ROWS
+        if d.cut:
+            return d
         rows = list(csv.reader(d.text.splitlines(), delimiter="\t" if ext == ".tsv" else docread.sniff_delimiter(d.text)))
         t = table(p.name, rows)
         d.tables = [t] if t else []
     elif ext in (".xlsx", ".xlsm"):
         from openpyxl import load_workbook
         wb = load_workbook(str(p), data_only=True, read_only=True)
+        d.cut = len(wb.worksheets) > 20 or _uncounted(p)
         try:
             for ws in wb.worksheets[:20]:
                 rows = []
                 for r in ws.iter_rows(values_only=True):
                     rows.append(list(r))
-                    if len(rows) >= MAX_ROWS:
+                    if len(rows) > MAX_ROWS:
+                        d.cut = True
                         break
                 t = table(p.name + (f" ({ws.title})" if len(wb.worksheets) > 1 else ""), rows)
                 d.tables += [t] if t else []
-                d.text += "\n".join(" | ".join(str(c) for c in r if c is not None) for r in rows)[:MAX_CHARS // 4] + "\n"
+                d.text += "\n".join(" | ".join(str(c) for c in r if c is not None) for r in rows)[:CSV_CHARS] + "\n"
         finally:
             wb.close()
     elif ext == ".pdf":
@@ -173,13 +201,16 @@ def _read(p: Path, ext: str) -> Doc | None:
             d.pages = [(pg.extract_text() or "") for pg in r.pages]
         if sum(len(x.strip()) for x in d.pages) < 20 * max(1, len(d.pages) // 2) and not any(x.strip() for x in d.pages[:3]):
             return None                                       # a scan: its words are not here to compare with
-        d.text = "\n".join(d.pages)[:MAX_CHARS]
+        whole = "\n".join(d.pages)
+        d.text, d.cut = whole[:MAX_CHARS], len(whole) > MAX_CHARS
     elif ext in TEXT_EXT:
         from meshpool_harness import docread
-        d.text = docread.decode_text(p.read_bytes())[:MAX_CHARS]
+        whole = docread.decode_text(p.read_bytes())
+        d.text, d.lines, d.cut = whole[:MAX_CHARS], len(whole.splitlines()), len(whole) > MAX_CHARS
     else:
         from meshpool_harness import docread
         d.text = docread.extract(p, max_chars=MAX_CHARS)
+        d.cut = len(d.text) >= MAX_CHARS
     if ext == ".docx":
         import docx
         for i, t in enumerate(docx.Document(str(p)).tables[:40]):
@@ -256,6 +287,7 @@ class Evidence:
         self.made = {str(Path(self.root / f).resolve()) for f in made}
         self._t0 = time.time()
         self.docs: list[Doc] = []
+        self.long: list[Doc] = []                             # known only by their start
         old = calls(before)
         self.old_docs: dict[str, str] = {}
         self.unread = 0                                       # files of the chat whose words are not here
@@ -266,7 +298,7 @@ class Evidence:
                 self.docs.append(Doc(re.sub(r"^https?://(?:www\.)?", "", url).split("/")[0], url, c.out[:200_000], web=True))
         outs = "\n".join(c.out[:60_000] for c in self.steps)
         self.tool_text = outs
-        self.now_text = "\n".join([self.user_words, outs, *(d.text for d in self.docs)])
+        self.now_text = "\n".join([self.user_words, outs, *(d.text for d in [*self.docs, *self.long])])
         self.all_text = "\n".join([self.now_text, *(text_of(m) for m in before), *(json.dumps(c.args, ensure_ascii=False) for c in self.steps)])
         self._known = self._old = None
 
@@ -305,7 +337,10 @@ class Evidence:
             if time.time() - self._t0 > 6:                    # never hold a reply up for reading
                 break
             d = load(path)
-            if d:
+            if d and d.cut:
+                self.long.append(d)
+                self.unread += 1
+            elif d:
                 d.made, d.old = path in self.made, self.old_docs.get(path, "")
                 self.docs.append(d)
             else:

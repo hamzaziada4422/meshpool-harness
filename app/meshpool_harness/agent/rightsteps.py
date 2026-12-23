@@ -106,7 +106,7 @@ def _read_so_far(ev: E.Evidence) -> dict[str, tuple[str, str]]:
             else:
                 part.pop(p, None)
         elif c.cmd:
-            for d in ev.docs:
+            for d in [*ev.docs, *ev.long]:
                 if d.web or d.name not in c.cmd and f"{Path(d.name).stem}.md" not in c.cmd:
                     continue
                 m = _FIRST.search(c.cmd)
@@ -114,7 +114,7 @@ def _read_so_far(ev: E.Evidence) -> dict[str, tuple[str, str]]:
                     part.pop(d.name, None)
                     continue
                 n = int(m.group(2) or 10) if m.group(1) else int(m.group(4)) - int(m.group(3)) + 1
-                lines = len(d.text.splitlines())
+                lines = d.lines or len(d.text.splitlines())
                 if lines > n + 1:
                     which = f"the {'last' if m.group(1) == 'tail' else 'first'} {n}" if m.group(1) else f"lines {m.group(3)} to {m.group(4)}"
                     part[d.name] = (f"the last look at {d.name} showed only {which} of its {lines:,} lines", c.out)
@@ -128,7 +128,7 @@ def read_check(ev: E.Evidence, final: str) -> list[Finding]:
     out = []
     text = S.plain(re.sub(r"[*_`]", "", final))
     for name, (what, shown) in part.items():
-        d = next((x for x in ev.docs if x.name == name), None)
+        d = next((x for x in [*ev.docs, *ev.long] if x.name == name), None)
         flat = re.sub(r"\s+", " ", shown)
         hidden = None
         for m in _ABSENT.finditer(text):

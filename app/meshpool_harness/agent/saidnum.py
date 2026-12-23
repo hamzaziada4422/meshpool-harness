@@ -329,5 +329,4 @@ def language(text: str) -> str:
 
 
 def fmt(v: float) -> str:
-    s = f"{v:,.2f}" if abs(v - round(v)) > 1e-6 else f"{v:,.0f}"
-    return s
+    return f"{v:,.2f}".rstrip("0").rstrip(".")
