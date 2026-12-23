@@ -425,6 +425,13 @@ def code_first(text: str) -> bool:
     return bool(_CODE_FUNCTION.search(t)) and not _SHEET_FUNCTION.search(t)
 
 
+def about_code(text: str, office_file: bool = False) -> bool:
+    """The request is about code: it names a code file or a thing only code has. office_file: it names an office file
+    too, so a word like "script" or "class" alone does not decide."""
+    t = str(text or "").split(SEP)[0]
+    return bool(_CODE_NAME.search(t) or (_CODE_ASK.search(t) and not office_file) or code_first(t))
+
+
 def office_work(text: str, files=()) -> bool:
     """The request's main input or output is an office file (xlsx, xls, docx, pptx, pdf, or a CSV made into one of
     them): meshpool Work is the engine for it. A request about code that only mentions such a file is not.
@@ -442,7 +449,7 @@ def office_work(text: str, files=()) -> bool:
         return False
     office_file = bool(_OFFICE_NAME.search(t)) or any(
         Path(str(f)).suffix.lower() in _OFFICE_SUFFIX for f in files or [])
-    if _CODE_NAME.search(t) or (_CODE_ASK.search(t) and not office_file) or code_first(t):
+    if about_code(t, office_file):
         return False
     if office_file or _OFFICE_ASK.search(t):
         return True

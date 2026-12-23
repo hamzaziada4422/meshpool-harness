@@ -668,11 +668,14 @@ def source_run(deck: str | Path, jobs: str | Path | None, skip_added: bool = Fal
     want = str(Path(deck).resolve())
     sha = _sha(Path(deck))
     import json as _json
+    from engines.forge.integrity import as_written
     kids = sorted((x for x in Path(jobs).iterdir() if x.is_dir()), key=lambda x: x.name, reverse=True)
     for d in kids + [Path(jobs)]:                    # `meshpool run --out X` builds into X itself, again and again
         if not ((d / "slides.json").is_file() and (d / "facts.json").is_file() and (d / "storyline.json").is_file()):
             continue
         if skip_added and (d / ADDED_FILE).is_file():
+            continue
+        if not all(as_written(d / f"{n}.json") for n in ("slides", "facts", "storyline")):   # changed after the build: not this deck's plan
             continue
         try:
             named = _json.loads((d / "delivered.json").read_text()).get("files") or []

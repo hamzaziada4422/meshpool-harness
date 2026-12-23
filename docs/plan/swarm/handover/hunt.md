@@ -6,19 +6,18 @@ Each finding was seen twice by its finder. "Checked" says what a second tester f
 
 | Id | What a person sees | Cause | Checked |
 |---|---|---|---|
-| H1 | Two long documents with the same name (or all-Arabic names) read in one chat: the saved full text of the first is overwritten by the second, and the answer is built on the wrong one | `agent/office_mcp_server.py:1689` names the copy from the file's stem only | |
-| H2 | Undo after a rename or move takes the person's file away and does not bring the old name back (over 500 MB, folders called build, dist, coverage, ignored files, files from outside) | `checkpoints.py:1410` decides each path alone | |
-| H3 | Undo deletes files that were there all along, in a folder that could not be read when the turn began | `checkpoints.py:764` (also fixed in P-mac) | |
-| H4 | 2025/Budget.docx and 2026/Budget.docx converted to PDF: one result is put away as a draft; a PDF is called "Latest message document.pdf" | `agent/claims.py:193`, `office_mcp_server.py:1026` | |
-| H5 | Undo while a USB or network folder is away uses up the Undo and gives a false reason | `checkpoints.py:1532` | |
-| H6 | An Office edit turns a link into a copy, changes a read-only file, and writes over the document named as output | `office_mcp_server.py:2907`, `3142` | |
-| H7 | Names that start or end with a space open and save another file | `ui/files_api.py:124`, `core/deliver.py:67` | |
-| H8 | "Budget, 2026.txt" attached shows two files, one of them the person's other file | `ui/app.js:2998`, `ui/agent_api.py:3356`, `docfigures.py:385`, `408` | |
-| H9 | A name of more than about 100 Arabic letters loses its ending when attached and is read as noise | `ui/workbench.py:467` | |
-| H10 | Arabic text from an Arabic Windows (code page 1256) is read as noise with no warning | `docread.py:856`, `office_mcp_server.py:4045`, `ui/previews.py:505` | |
-| H11 | No card for a finished file in a folder with more than 6,000 files | `core/deliver.py:232` | |
-| H12 | A 1.2 MB workbook that unpacks to 306 MB takes 1.4 GB and a minute to preview | `ui/previews.py:416` | |
-
+| H1 | Two long documents with the same name (or all-Arabic names) read in one chat: the saved full text of the first is overwritten by the second, and the answer is built on the wrong one | `agent/office_mcp_server.py:1689` names the copy from the file's stem only | stands, weekly for Arabic users; fixing on P-files |
+| H2 | Undo after a rename or move takes the person's file away and does not bring the old name back (over 500 MB, folders called build, dist, coverage, ignored files, files from outside) | `checkpoints.py:1410` decides each path alone | stands, larger: 280 photos of 4 MB renamed, 42 gone after Undo (a copy stays in meshpool's own data, no way to open it). After P-mac, P-win, P-long |
+| H3 | Undo deletes files that were there all along, in a folder that could not be read when the turn began | `checkpoints.py:764` (also fixed in P-mac) | stands, rare; P-mac fixes it |
+| H4 | 2025/Budget.docx and 2026/Budget.docx converted to PDF: one result is put away as a draft; a PDF is called "Latest message document.pdf" | `agent/claims.py:193`, `office_mcp_server.py:1026` | stands, wider: also `Offer v1.docx` and `Offer v2.docx` in one folder; fixing on P-files |
+| H5 | Undo while a USB or network folder is away uses up the Undo and gives a false reason | `checkpoints.py:1532` | stands, rare. After P-mac, P-win, P-long, with H2 |
+| H6 | An Office edit turns a link into a copy, changes a read-only file, and writes over the document named as output | `office_mcp_server.py:2907`, `3142` | stands, smaller, three things: link becomes a copy (rare), read-only changed without a word (rare), a taken output name is written over (monthly). After EDITS |
+| H7 | Names that start or end with a space open and save another file | `ui/files_api.py:124`, `core/deliver.py:67` | stands, rare; after P-mac |
+| H8 | "Budget, 2026.txt" attached shows two files, one of them the person's other file | `ui/app.js:2998`, `ui/agent_api.py:3356`, `docfigures.py:385`, `408` | stands, smaller: the model gets the right path, the screen does not. app.js: UXATTACH |
+| H9 | A name of more than about 100 Arabic letters loses its ending when attached and is read as noise | `ui/workbench.py:467` | stands, rare; fixing on P-files |
+| H10 | Arabic text from an Arabic Windows (code page 1256) is read as noise with no warning | `docread.py:856`, `office_mcp_server.py:4045`, `ui/previews.py:505` | mostly fixed by G8; left: convert_document of an old .txt; fixing on P-files |
+| H11 | No card for a finished file in a folder with more than 6,000 files | `core/deliver.py:232` | stands, monthly with a big folder; belongs with B2 (F1) |
+| H12 | A 1.2 MB workbook that unpacks to 306 MB takes 1.4 GB and a minute to preview | `ui/previews.py:416` | stands, weekly with exports: 60,000 honest rows take 47 s and 567 MB; cause `xl_values._uncached`; fixing on P-files |
 ## The network and the model go wrong (P-hunt1)
 
 | Id | What a person sees | Cause | Checked |
