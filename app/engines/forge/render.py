@@ -5155,7 +5155,7 @@ def a_cover(ctx, s, sl, n):
                    [{"text": clean(str(m.get("label") or "")), "size": 13, "numbers": False, "color": soft}])
     _rule(sl, LEFT, 6.55, RIGHT - LEFT, TC.ACCENT_1 if dark else TC.ACCENT_5, 0.5, "CoverRule")
     if s.get("date"):
-        _write(_box(sl, LEFT, 6.65, 6.0, 0.3, "Date"), [{"text": clean(s["date"]), "size": 11, "numbers": False,
+        _write(_box(sl, LEFT, 6.65, 6.0, 0.3, "Date"), [{"text": clean(s["date"]), "size": 12, "numbers": False,
                                                          "color": soft}])
     if not dark:                                           # a logo drawn for white paper stays off the dark field
         _logo(sl, RIGHT, 0.5, 0.55, 2.6, "ov_Logo", x_left=LEFT)
@@ -5467,13 +5467,12 @@ def a_challenge_matrix(ctx, s, sl, n):
     while sum(x[2] for x in laid) > avail and size > s.get("min_size", 10):
         size -= 1
         laid = fit_rows(rows, size)
-    grow_to = T["cell"] + (2 * DENSITY["bump"] if DENSITY["mode"] == "read" else max(4, 2 * DENSITY["bump"]))
+    grow_to = T["cell"] + (2 if DENSITY["mode"] == "read" else max(4, 2 * DENSITY["bump"]))
     level = lambda rs: max((x[2] for x in rs), default=0) * len(rs) <= avail  # noqa: E731
     while not level(laid) and size > max(12, s.get("min_size", 10)):
         size -= 1                                          # rows of one height before larger type
         laid = fit_rows(rows, size)
-    while size < grow_to:                                  # short content: larger type before larger gaps (a dense
-                                                           # send-ahead keeps its type scale)
+    while size < grow_to:                                  # short content: larger type before larger gaps
         bigger = fit_rows(rows, size + 1)
         if sum(x[2] for x in bigger) > avail * 0.97 or (level(laid) and not level(bigger)):
             break
@@ -5940,13 +5939,17 @@ def _cut_note(s, dropped):
 
 
 def _grow(blocks, w, h, max_bump=2):
-    """Short text steps up the type scale (at most two points) instead of leaving the column half empty."""
+    """Short text steps up the type scale (within max_bump points of its size) instead of leaving the column half empty.
+    Measured in the sizes the page is set in: one point more was judged too tall, or was won and then set down again."""
     import copy
+
+    from .respace import _scaled
     best = blocks
     for bump in range(1, max_bump + 1):
         trial = copy.deepcopy(blocks)
         for b in trial:
-            b["size"] = b.get("size", T["body"]) + bump
+            z = b.get("size", T["body"])
+            b["size"] = max(_scaled(z), _scaled(z + bump))
         if _need(trial, w) > h * 0.9:
             break
         best = trial
