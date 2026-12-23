@@ -246,7 +246,8 @@ class Model(BaseHTTPRequestHandler):
         case = at = None
         turn2 = False
         for i, m in enumerate(msgs):
-            if m["role"] == "user":
+            # a note of the app may quote the request: it is not the person asking again
+            if m["role"] == "user" and not text(m).lstrip().startswith(("[meshpool", "[Meshpool", "Go ahead, do not wait")):
                 for tag, c in self.cases.items():
                     if tag in text(m):
                         case, at, turn2 = c, i, "friendlier" in text(m)
