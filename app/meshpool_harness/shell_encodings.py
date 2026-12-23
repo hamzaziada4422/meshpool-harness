@@ -40,6 +40,9 @@ How it decides. Only the bytes say what happened; the command says what was mean
     the new letters differently, the file stays UTF-8 and only a sentence is given.
   - The words are what the old bytes give when they are read wrongly, or two encodings are in one file, or UTF-16 is
     broken: the earlier bytes, when the command names the file and it is not in a Git repository. Else only a sentence.
+  - ? stands where its letters were (encoding_traces.question_marks): the earlier bytes in the same way. When it is a few
+    lines only, a name may have been masked on purpose: only a sentence.
+  - New lines in UTF-8 in a file whose encoding is a guess: only a sentence, unless the command says those words itself.
   - The letters are simply not there any more: only a sentence. It may be what was asked for. A line that held nothing else
     is a blank now, or a comma: such lines are counted, and prove it only when nearly all of the old lines went that way.
   - UTF-16 starts with a mark. Its two bytes read in any other encoding give signs that no text starts with: they prove
@@ -59,7 +62,7 @@ from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
 
-from meshpool_harness import old_encodings as OE
+from meshpool_harness import encoding_traces as ET, old_encodings as OE
 
 MANY = 20_000                   # this many lines are enough to know what happened to the others
 BIG = 4_000_000                 # above this only the first megabyte is judged
@@ -77,7 +80,6 @@ NOTHING = Checked()
 _WORD = re.compile("[A-Za-z?\x80-\U0010ffff]+")
 _RUN = re.compile(rb"(?:[\xc2-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2}|[\xf0-\xf4][\x80-\xbf]{3}){2,}")
 _C1 = re.compile("[\x80-\x84\x86-\x9f]")
-_CJK = re.compile("[\u2e80-\u9fff\uac00-\ud7af]")
 _DROPS = re.compile(r"""['"]ignore['"]|//ignore\b|\biconv\b[^\n;|&]*\s-\w*c\b""", re.I)
 _NARROW = re.compile("(?:[\u2020-\u7e7e]+[\u0a20-\u0a7e\u0d0a\u0a0d]?)")        # two plain bytes as one letter, a line end last
 _GIT = re.compile(r"""(?:^|[\s;&|("'`])(?:git|hg|svn|jj)(?:\.exe)?(?:\s+-{1,2}[\w-]+(?:[= ](?!-)\S+)?)*?\s+(?:checkout|switch|restore|reset|"""
@@ -168,6 +170,9 @@ def _judge(f: _File, after: bytes) -> Checked:
     if after.startswith(docread_more.MAGIC):
         return NOTHING
     text, now = _unicode(after)
+    asked = _asked(f, after, text)
+    if asked:
+        return asked
     if f.wide:
         if _read_wrongly(f, after, text):
             return _lost(f, after, "read it in another encoding, which left text that no program can read right")
@@ -231,13 +236,23 @@ def _witness(f: _File, text: str, now: tuple, odd: set) -> Checked | None:
 
 
 # ---- what happened to the text ------------------------------------------------------------------------------------------
+def _asked(f: _File, after: bytes, text: str | None) -> Checked | None:
+    """? stands where its letters were. Letters that the new encoding has may still be there, so the bytes need not be
+    plain English: Russian written as Windows-1252 keeps its quotes."""
+    if b"?" not in after:
+        return None
+    much = ET.question_marks(f.text, after.decode("latin-1" if f.wide else f.enc, "replace") if text is None else text,
+                             "" if f.wide else f.raw.decode("utf-8", "replace"), f.cmd, () if f.sure else _east(f.raw, f.enc))
+    if not much:
+        return None
+    # A name in the place of which a script writes ???? may have been meant: then nothing is put back
+    return _lost(f, after, "wrote ? in the place of " + ("its letters" if much == "all" else "some of its letters"), much == "all")
+
+
 def _damage(f: _File, text: str, words: set, shared: int) -> str:
     """How the new text shows that the old bytes were read or written wrongly, or ""."""
     had = {ln.rstrip("\r") for ln in _odd_text(f.text).split("\n")}
     lines = {ln.rstrip("\r") for ln in text.split("\n")}
-    asked = {_with("?", w) for w in f.words}
-    if len({w for w in asked if len(w) > 1} & words) > max(shared, len(f.words) // 4):
-        return "wrote ? in the place of its letters"
     empty = text.count("\ufffd") > f.text.count("\ufffd")
     if not f.wide:
         for enc, errors in _WRONG:
@@ -312,6 +327,18 @@ def _gone(f: _File, text: str, odd: set) -> Checked:
                    f"plain English; if that was not asked for, get its earlier version back, then make the change again, {f.how()}.", True)
 
 
+def _east(raw: bytes, enc: str) -> list[str]:
+    """The text as each encoding of Chinese, Japanese and Korean reads it, where that is possible."""
+    out = []
+    for e in ("gb18030", "big5", "cp932", "cp949", "euc_jp"):
+        try:
+            if e != enc:
+                out.append(raw.decode(e))
+        except UnicodeDecodeError:
+            continue
+    return out
+
+
 def _known(ln: str) -> str:
     """A line as it is known again: without blanks around it, or nothing but its blanks."""
     return ln.strip() or ln.strip("\r\n")
@@ -342,13 +369,16 @@ def _mixed(f: _File, after: bytes) -> Checked:
     """UTF-8 letters written into a file whose own letters are still in an old encoding."""
     if after.startswith(f.raw) and re.search(r"\.log(?:\.\d+)?$", f.name, re.I):
         return NOTHING                                  # a log a program adds to
+    why = "wrote UTF-8 into it, so one file holds two encodings"
+    # Whole new lines are enough to say so. To put the earlier bytes back it takes more: the file's encoding is a guess
+    weak = _lost(f, after, why, False) if ET.utf8_lines(f.raw, after, f.enc in OE.WIDE_LETTERS) else NOTHING
     typed = any(after.count(w) > f.raw.count(w) for w in _typed(f.cmd))
     if f.sure and f.enc not in OE.WIDE_LETTERS:
         if _RUN.search(f.raw) or not typed and not _RUN.search(after):
-            return NOTHING                              # it was like this before
+            return weak                                 # it was like this before
     elif OE.utf8_words(f.raw) or not typed and not OE.utf8_words(after):
-        return NOTHING
-    return _lost(f, after, "wrote UTF-8 into it, so one file holds two encodings")
+        return weak
+    return _lost(f, after, why)
 
 
 def _typed(cmd: str) -> list[bytes]:
@@ -369,8 +399,10 @@ def _read_wrongly(f: _File, after: bytes, text: str | None) -> bool:
             start = body[:24].decode(enc, errors)[:3]
             if any(t.startswith(head) or head + start in t or head + start.replace("\0", "") in t for t in texts):
                 return True
-        if after.startswith(b"??") and b"\0" in after[:8]:
-            return True
+        if b"??" in after and b"\0" in after[:4000]:     # and what was no letter then was written as ?
+            lines = set(body[:1_000_000].decode("utf-8", "replace").encode("ascii", "replace").split(b"\n"))
+            if after.startswith(b"??") or any(b"??" in ln and ln in lines for ln in after.split(b"\n")):
+                return True
     if text is None:
         return False
     lines, had = {ln.strip("\r") for ln in text.split("\n")}, {ln.strip("\r") for ln in f.text.split("\n")}
@@ -395,7 +427,7 @@ def _without_mark(f: _File, after: bytes) -> str | None:
         text = after.decode(f.enc)
     except UnicodeError:
         return None
-    if _dropped_bytes(f, after) or _shifted(f, text) or _narrow(f, after):
+    if _dropped_bytes(f, after) or not _whole(f, after, text):
         return None
     old, new = ({ln.rstrip("\r") for ln in t.split("\n") if ln.strip()} for t in (f.text, text))
     if len(old & new) * 2 < min(len(old), len(new)) or not old & new:
@@ -435,11 +467,11 @@ def _shifted(f: _File, text: str) -> bool:
 def _broken_utf16(f: _File, after: bytes, text: str | None, now) -> bool:
     if after.startswith(f.raw):
         tail = after[len(f.raw):]
-        return len(tail) % 2 > 0 or _narrow(f, tail)
+        return len(tail) % 2 > 0 or ET.one_byte_tail(tail, _order(f)) or _narrow(f, tail)
     if (text is None and now or text is not None and now[0] != f.enc and "\0" not in text) and (now[1] or b"\0" not in after[:4000]):
         return False                                    # whole text in another encoding: judged by its words
     if text is not None and now == (f.enc, f.mark):     # it still opens as UTF-16
-        return _narrow(f, after) or _shifted(f, text)
+        return _narrow(f, after) or _shifted(f, text) or ET.bytes_swapped(f.text, text.replace("\r\n", "\n"), True)
     if after.startswith(f.mark or b"\0\0\0"):
         return True
     try:                                                # without its mark, and few plain letters now: its old lines tell
@@ -451,35 +483,51 @@ def _broken_utf16(f: _File, after: bytes, text: str | None, now) -> bool:
     if any(x in after for ln in lines for x in (ln, ln.decode("utf-8", "replace").encode(), ln.decode("utf-8", "ignore").encode(),
                                                 ln.decode("latin-1").encode())):
         return True
-    if not f.mark or b"\0" not in after[:4000] or now == (f.enc, b"") and not len(after) % 2 and not _shifted(f, text):
+    if not f.mark or b"\0" not in after[:4000]:
         return False
-    return len(f.words & _words(after.decode(f.enc, "ignore"))) * 4 > len(f.words)       # its own words, and the mark is gone
+    there = len(f.words & _words(after.decode(f.enc, "ignore")))
+    if now == (f.enc, b"") and not len(after) % 2 and there * 2 >= len(f.words) and _whole(f, after, text):
+        return False                                    # whole, only the mark is gone
+    return there * 4 > len(f.words) or ET.kin(f.raw[len(f.mark):], after)      # its own words, or what is left of them
 
 
 def _narrow(f: _File, part: bytes) -> bool:
     """Letters of one byte each stand in UTF-16. Two of them read as one Chinese letter, and some real Chinese letters are
-    two such bytes, so the stretch must be words the command says, or a line with its end, or most of what is new there."""
+    two such bytes, so the stretch must be words the command says, or far more likely as plain letters."""
     if any(part.count(w) > f.raw.count(w) for w in _typed(f.cmd)) or len(OE.utf8_words(part)) > len(OE.utf8_words(f.raw)):
         return True
-    text, had = part.decode(f.enc, "replace"), set(f.text.split("\n"))
-    new = "".join(ln + "\n" for ln in text.split("\n") if ln.rstrip("\r") not in had)
-    order = "big" if f.enc.endswith("be") else "little"
-    narrow = 0
+    text, had = part.decode(f.enc, "replace").removeprefix("\ufeff"), set(f.text.split("\n"))
+    lines = [ln for ln in text.split("\n") if ln.rstrip("\r") not in had]
+    if any(ET.one_byte_front(ln, f.enc, had) for ln in lines):
+        return True
+    new = "\n".join([*lines, ""])
     for m in _NARROW.finditer(new):
-        two = b"".join(ord(c).to_bytes(2, order) for c in m.group())
-        said = two.decode("latin-1")
-        if not re.fullmatch(r"[\t\r\n\x20-\x7e]+", said) or two in f.raw:
-            continue
-        words = sum(c.isalnum() or c == " " for c in said) * 5 >= len(said) * 4
-        if len(said) > 3 and (said.strip() in f.cmd or words and re.search(r"[A-Za-z0-9. ]\r?\n$", said)):
+        said = b"".join(ord(c).to_bytes(2, _order(f)) for c in m.group()).decode("latin-1")
+        if len(said) > 3 and re.fullmatch(r"[\t\r\n\x20-\x7e]+", said) and said.strip() in f.cmd and said.encode() not in f.raw:
             return True
-        narrow += len(two) // 2 if words else 0
-    return narrow > 5 and narrow * 5 >= len(_CJK.findall(new)) * 4
+    return ET.one_byte_letters(new, _order(f), set(f.text))
+
+
+def _whole(f: _File, after: bytes, text: str) -> bool:
+    """UTF-16 that lost its mark, and nothing in it is anything else. The command read it as something else, so any doubt counts."""
+    return not (_shifted(f, text) or _narrow(f, after) or _narrow_end(f, after)
+                or ET.bytes_swapped(f.text, text.replace("\r\n", "\n"), False))
+
+
+def _narrow_end(f: _File, after: bytes) -> bool:
+    """The last line may be one of one byte per letter. In a file that lost its mark any doubt is enough: it is wrong now."""
+    end = b"\n\0" if _order(f) == "little" else b"\0\n"
+    last = after[(after.rfind(end) + 2) if end in after else 0:]
+    return last not in f.raw and ET.one_byte_tail(last, _order(f), sure=False)
+
+
+def _order(f: _File) -> str:
+    return "big" if f.enc.endswith("be") else "little"
 
 
 # ---- what to do about it ------------------------------------------------------------------------------------------------
-def _lost(f: _File, after: bytes, why: str) -> Checked:
-    mine = f.mine
+def _lost(f: _File, after: bytes, why: str, put_back: bool = True) -> Checked:
+    mine = f.mine and put_back
     if mine and after.startswith(f.raw):                # what a program added is not thrown away: only what the command says itself
         tail = after[len(f.raw):].decode("utf-8", "replace")
         mine = any(w in f.cmd for w in re.findall(r"\w{2,}", tail))
@@ -528,10 +576,6 @@ def _says(text: str, name: str) -> str | None:
 
 
 # ---- small parts ---------------------------------------------------------------------------------------------------------
-def _with(sign: str, word: str) -> str:
-    return re.sub(r"[^\x00-\x7f]", sign, word)
-
-
 def _words(text: str, marks: bool = False) -> set[str]:
     """The different words with a letter outside plain English, of two letters or more. marks: those with a ? too."""
     some = "\n".join(w for w in set(text.split()) if not w.isascii() or (marks and "?" in w))
