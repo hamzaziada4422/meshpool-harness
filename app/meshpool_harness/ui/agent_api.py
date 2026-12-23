@@ -16,6 +16,7 @@ from pathlib import Path
 from meshpool_harness import config as C
 from meshpool_harness import session_store as SS
 from meshpool_harness import incidents as INC
+from meshpool_harness import proctree as PTREE
 from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import mcp as M
 from meshpool_harness.agent.core import SESSIONS, Agent
@@ -448,6 +449,8 @@ def read_meta(sid: str) -> dict:
         if hit and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
             return dict(hit[2])
         m = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(m, dict):                    # damaged: read as none, not an error in every list of the chats
+            return {}
         _METAS[sid] = (st.st_mtime_ns, st.st_size, m)
         return dict(m)
     except (OSError, ValueError):
@@ -1260,6 +1263,8 @@ class Session:
             self._persist()                          # moments a restart must not lose: write now
         elif ev.get("type") in _KEEP or ev.get("type") == "text_delta":   # a streaming reply: kept as partial.txt
             self._persist_soon()
+        if ev.get("save_error"):
+            self._save_again_soon()
         for fn in list(self.listeners):                  # outside the lock: a listener may call back into the Session
             try:
                 fn(ev)
@@ -1458,7 +1463,8 @@ class Session:
             return False
         kept = text + "\n\n(This reply was cut off when meshpool closed.)"
         msgs = getattr(self.agent, "messages", None)
-        if isinstance(msgs, list):
+        said = str((msgs or [None])[-1].get("content") or "") if msgs and isinstance(msgs[-1], dict) else ""
+        if isinstance(msgs, list) and not (msgs[-1:] and said.startswith(text[:200])):   # kept by the agent as it closed
             msgs.append({"role": "assistant", "content": kept})
             try:
                 self.agent.save()
@@ -1484,7 +1490,7 @@ class Session:
         if t:
             t.cancel()
         sid = getattr(self, "id", None)
-        if not sid or sid in DELETED or getattr(self.agent, "deleted", False):
+        if not sid or sid in DELETED or getattr(self.agent, "deleted", False) or getattr(self, "_quit_saved", False):
             return
         try:
             d = SESSIONS / sid
@@ -1511,6 +1517,7 @@ class Session:
                     log.rewrite(evs[-3000:], run)
                 else:
                     log.append(evs)
+                    self._tlog_n = total             # they are in the file now: a failure below must not add them twice
                     log.set_running(run)
                 self._tlog_n, self._tlog_epoch = total, epoch
                 pf = d / "partial.txt"
@@ -1528,6 +1535,33 @@ class Session:
             if getattr(self, "_persist_err", None):
                 self._persist_err = None
                 self.emit({"type": "status", "text": "Saved again."})
+
+    SAVE_AGAIN_S = 10.0
+
+    def _save_again_soon(self):
+        """A save failed (a full disk). The next event used to be the only thing that tried again, so an answer that
+        ended a turn on a full disk stayed unsaved after the disk had room, and was gone at the next start."""
+        with self.lock:
+            if self.__dict__.get("_save_timer") or getattr(self, "_closed", False):
+                return
+            self._save_timer = t = threading.Timer(self.SAVE_AGAIN_S, self._save_again)
+            t.daemon = True
+            t.start()
+
+    def _save_again(self):
+        with self.lock:
+            self._save_timer = None
+        if getattr(self, "_closed", False) or getattr(self, "deleted", False):
+            return
+        try:
+            if getattr(self, "_persist_err", None):
+                self._persist()
+            if getattr(self.agent, "save_error", None) and self.state not in _BUSY:      # a running turn saves by itself
+                self.agent.save()
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.Session._save_again")
+        if getattr(self, "_persist_err", None) or getattr(self.agent, "save_error", None):
+            self._save_again_soon()
 
     @staticmethod
     def _acp_key(kind, title=""):
@@ -2706,6 +2740,22 @@ class Session:
                 break
 
     def _start_turn(self, text: str, images: list | None, token: int | None = None, cont: bool = False):
+        """_run_turn, for a turn taken with a token: when its thread cannot even start (the computer is out of threads
+        or memory, the folder's drive went away) the turn ends and the error reaches the sender. The chat used to stay
+        on "working" for good, and Stop could not end it."""
+        try:
+            self._run_turn(text, images, token, cont)
+        except Exception:
+            with _ACTIVE_LOCK:
+                for folder in [k for k, users in _ACTIVE.items() if self in users]:
+                    _ACTIVE[folder].discard(self)
+                    if not _ACTIVE[folder]:
+                        del _ACTIVE[folder]
+            if token is not None:
+                self._end_turn(token, True)
+            raise
+
+    def _run_turn(self, text: str, images: list | None, token: int | None = None, cont: bool = False):
         """Run one turn (`cont`: a continuation - goal next turn, resume after an outage - keeps the usage task of the
         message that began the work, so the spending limit covers the whole goal). Run one turn on its own thread. `token` is the turn this message was given by _claim_turn (send, or
         _end_turn handing over to the next message); everything slow (key check, capability wait, MCP wait,
@@ -2985,6 +3035,8 @@ class Session:
         guard(self._turn_finish)
         with _ACTIVE_LOCK:
             _ACTIVE.get(root, set()).discard(self)
+            if not _ACTIVE.get(root):
+                _ACTIVE.pop(root, None)              # not every folder ever worked in
         if self.cp and cp_begun:
             guard(self._end_cp_turn)
         while (not getattr(self.agent, "_stop", False) and not self._stop_req and hasattr(self.agent, "has_steers")
@@ -4497,6 +4549,13 @@ class Session:
         if self.agent:
             self.agent.quits = True
         OJ.mark_quit([self.id])
+        # The chat as it is now, with the last seconds of a reply still being written. Ending the turn from here on is
+        # not the user's Stop: it is not saved, so the next start says meshpool closed and offers Continue.
+        try:
+            self._persist()
+            self._quit_saved = getattr(self, "_quit_saved", False) or bool(getattr(self, "_turn_open", False))
+        except Exception as _e:  # noqa: BLE001 - closing never fails
+            swallowed(_e, "ui.agent_api.Session.quitting")
 
     def close(self, end_terminals: bool = True):
         """The chat is closed: it stops, and its MCP servers, its agent and the shells and commands it ran in the
@@ -4903,8 +4962,11 @@ def _start_reaper():
     def loop():
         while True:
             time.sleep(min(60.0, max(5.0, idle_s / 4)))
-            purge_due()
-            _reap_once(idle_s)
+            for step in (purge_due, lambda: _reap_once(idle_s)):
+                try:
+                    step()
+                except Exception as _e:  # noqa: BLE001 - one bad chat folder must not end the clean-up for good
+                    swallowed(_e, "ui.agent_api._start_reaper")
     th = threading.Thread(target=loop, daemon=True, name="meshpool-reaper")
     _REAPER.append(th)
     th.start()
@@ -4927,7 +4989,7 @@ def _claim(sid: str, write: bool = True) -> None:
     except (OSError, ValueError):
         rec = {}
     pid = rec.get("pid")
-    if isinstance(pid, int) and pid != os.getpid() and HR._pid_alive(pid):
+    if isinstance(pid, int) and pid != os.getpid() and HR._pid_alive(pid) and not PTREE.newer_than(pid, rec.get("t")):
         where = "the terminal" if rec.get("frontend") == "terminal" else "the meshpool app"
         raise ChatBusy(f"This chat is open in {where} (process {pid}). Close it there, or fork it: "
                        f"meshpool chats fork {sid}")
@@ -5709,7 +5771,17 @@ def mcp_test(body: dict) -> dict:
 
 
 def close_all():
-    try:                                          # M26-01: first, and whatever a chat's close() does: no command outlives the app
+    live = list(LIVE.values())
+    for s in live:                                # every chat first, saved as it is now: closing takes seconds, and no
+        try:                                      # chat may go on (or call the model) while the rest is taken down
+            if hasattr(s, "quitting"):
+                s.quitting()
+            if hasattr(getattr(s, "agent", None), "stop"):
+                s.agent.keep_builds = True        # as close() does: not the user's Stop, a build is ended as quit
+            s.stop()
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.close_all")
+    try:                                          # M26-01: whatever a chat's close() does, no command outlives the app
         from meshpool_harness.ui import workbench as W
         W.term_stop_all()
     except Exception as _e:  # noqa: BLE001
@@ -5725,14 +5797,16 @@ def close_all():
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "ui.agent_api.close_all")
     with LOCK:
-        for s in list(LIVE.values()):             # every chat first: closing one can take long
+        live = list(LIVE.values())                # with a chat opened since
+        ths = [threading.Thread(target=m.close, daemon=True) for m in (getattr(s, "mcp", None) for s in live) if m]
+        for th in ths:                            # their tools at once: a browser may take six seconds to end
+            th.start()
+        for th in ths:
+            th.join(15)
+        for s in live:
             try:
                 if hasattr(s, "quitting"):
                     s.quitting()
-            except Exception as _e:  # noqa: BLE001
-                swallowed(_e, "ui.agent_api.close_all")
-        for s in list(LIVE.values()):
-            try:
                 s.close()
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.agent_api.close_all")

@@ -337,7 +337,11 @@ def _kill_pids(pids, st: dict | None = None) -> None:
             p.kill()
         except Exception:  # noqa: BLE001, S110
             pass
-    psutil.wait_procs(procs, timeout=10)
+    end = time.monotonic() + 10
+    while procs and time.monotonic() < end:                    # one that ended but was not collected yet (a slow init,
+        procs = [p for p in procs if _alive(p.pid) and p.is_running()]        # a container) is gone too: psutil's own
+        if procs:                                              # wait took the full ten seconds of closing for it
+            time.sleep(0.05)
 
 
 def _group_kw() -> dict:

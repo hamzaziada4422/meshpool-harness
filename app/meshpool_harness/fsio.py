@@ -23,10 +23,12 @@ import stat
 import tempfile
 import threading
 import time
+import weakref
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-_THREAD_LOCKS: dict[str, threading.RLock] = {}
+# weak: a lock goes once nobody holds or waits for it (one was kept for every turn's and every chat's files for good)
+_THREAD_LOCKS: "weakref.WeakValueDictionary[str, threading.RLock]" = weakref.WeakValueDictionary()
 _THREAD_LOCKS_GUARD = threading.Lock()
 
 

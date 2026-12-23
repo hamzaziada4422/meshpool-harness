@@ -263,15 +263,22 @@ def journal_size(d) -> int:
 
 def _append_line(p: Path, line: str) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
-    raw = line.encode("utf-8", "surrogatepass")
-    with open(p, "ab") as f:
-        if f.tell() > 0:
-            with open(p, "rb") as r:                 # a crash left a torn last line: start a new one
-                r.seek(-1, os.SEEK_END)
-                if r.read(1) != b"\n":
-                    raw = b"\n" + raw
-        f.write(raw)
-        f.flush()                    # no fsync per append: the full snapshot at turn end is the durable point
+    raw, size = line.encode("utf-8", "surrogatepass"), None
+    try:
+        with open(p, "ab") as f:
+            size = f.tell()
+            if size > 0:
+                with open(p, "rb") as r:             # a crash left a torn last line: start a new one
+                    r.seek(-1, os.SEEK_END)
+                    if r.read(1) != b"\n":
+                        raw = b"\n" + raw
+            f.write(raw)
+            f.flush()                # no fsync per append: the full snapshot at turn end is the durable point
+    except OSError:                  # a full disk took part of it: all or nothing, because the caller appends it again
+        if size is not None:
+            with contextlib.suppress(OSError):
+                os.truncate(p, size)
+        raise
 
 
 def append_journal(d, start: int, messages: list, meta: dict) -> None:
@@ -311,7 +318,32 @@ def _read_snapshot(d: Path):
         with contextlib.suppress(Exception), fsio.file_lock(sj, timeout=5):
             fsio.quarantine(bak)
         data = None
+    if data is not None:
+        _restore(d)
     return data, False
+
+
+def _restore(d: Path) -> bool:
+    """The backup becomes ``session.json`` again. Every list and every open looks for that name, so a chat whose
+    damaged snapshot was set aside could be read once and then never opened again ("Not found")."""
+    sj = d / "session.json"
+    try:
+        with fsio.file_lock(sj, timeout=5):
+            if not sj.exists():
+                fsio.atomic_write_bytes(sj, (d / "session.json.bak").read_bytes(), private=True)
+                return True
+    except (OSError, TimeoutError):
+        pass
+    return False
+
+
+def restore_all(root) -> int:
+    """At the app's start: chats a build without _restore left with only their backup."""
+    try:
+        return sum(_restore(b.parent) for b in Path(root).glob("*/session.json.bak")
+                   if not (b.parent / "session.json").exists() and _looks_complete(b))
+    except OSError:
+        return 0
 
 
 def _replay(d: Path, data: dict) -> dict:

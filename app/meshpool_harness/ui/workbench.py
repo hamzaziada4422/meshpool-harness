@@ -18,6 +18,7 @@ import uuid
 from pathlib import Path
 
 from meshpool_harness import config as C
+from meshpool_harness import leftovers as LEFT
 from meshpool_harness.core import http as _mhttp
 from meshpool_harness.errors import why as _why
 
@@ -930,10 +931,16 @@ def term_run(root: str, command: str, shell: str = "", owner: str = "") -> dict:
     argv = _shell_cmd(command, shell)
     if argv[0] == os.environ.get("MH_BASH"):    # Git Bash on Windows (config.msys_lang)
         C.msys_lang(env)
-    p = subprocess.Popen(argv, cwd=str(r), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                         stdin=subprocess.DEVNULL, env=env, creationflags=NO_WINDOW,
-                         **({} if os.name == "nt" else {"start_new_session": True}))
+    try:
+        p = subprocess.Popen(argv, cwd=str(r), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             stdin=subprocess.DEVNULL, env=env, creationflags=NO_WINDOW,
+                             **({} if os.name == "nt" else {"start_new_session": True}))
+    except BaseException:
+        with _TERMS_LOCK:                        # never started: listed as running, it kept its chat open for good
+            TERMS.pop(tid, None)
+        raise
     t["p"] = p
+    LEFT.note(p.pid)
 
     def pump():
         for line in iter(p.stdout.readline, b""):
@@ -942,7 +949,9 @@ def term_run(root: str, command: str, shell: str = "", owner: str = "") -> dict:
                 if len(t["out"]) > 5000:             # keep the last lines; "base" keeps every line's number stable
                     del t["out"][:1000]
                     t["base"] += 1000
+        p.stdout.close()                         # the last 20 finished commands are kept: not their pipes
         rc = p.wait()
+        LEFT.done(p.pid)
         with t["lock"]:
             t["rc"] = rc
     threading.Thread(target=pump, daemon=True).start()

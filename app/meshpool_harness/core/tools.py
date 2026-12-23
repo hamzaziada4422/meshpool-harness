@@ -14,6 +14,7 @@ import threading
 import time
 from pathlib import Path
 
+from meshpool_harness import leftovers as _leftovers
 from meshpool_harness import proctree as _proctree
 
 
@@ -688,7 +689,7 @@ def expand_path(p: str) -> str:
     return os.path.normpath(s) if os.name == "nt" and s != given else s
 
 
-_BG_ALL: set = set()
+_BG_ALL: set = _leftovers.Running()     # the commands running now; also on disk, so a start after a kill ends them
 
 
 def _held() -> int:
@@ -2514,6 +2515,13 @@ class Workspace:
                     while entry["size"] > self.BG_KEEP and len(entry["text"]) > 1:      # keep the newest output
                         entry["size"] -= len(entry["text"].pop(0))
                         entry["read"] = max(0, entry["read"] - 1)
+            try:                                 # it ended, or was stopped: off the list, unless it left others behind
+                p.stdout.close()
+                p.wait(10)
+                if not _proctree._group_alive(p.pid):
+                    _BG_ALL.discard(p)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
         threading.Thread(target=pump, daemon=True).start()
         time.sleep(0.4)                                            # a command that fails at once says so now
         return (f"started {bid}{' (' + entry['name'] + ')' if entry['name'] else ''}, pid {p.pid}. "

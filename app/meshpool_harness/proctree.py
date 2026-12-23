@@ -111,6 +111,47 @@ def kill_tree(p, grace: float = 0.0) -> None:
         pass
 
 
+def started(pid) -> float:
+    """When process pid started (seconds since 1970), or 0 when it is gone or cannot be read."""
+    try:
+        pid = int(pid)
+        return round(_psutil.Process(pid).create_time(), 2) if _psutil is not None and pid > 1 else 0.0
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def same_process(pid, start) -> bool:
+    """Process pid runs and is the one that started at `start`, not a later one the system gave the same number."""
+    now = started(pid)
+    return bool(now and start) and abs(now - float(start)) < 2.0
+
+
+def newer_than(pid, t, slack: float = 30.0) -> bool:
+    """Process pid certainly started after time t, so it cannot have written something at t. After a crash or a restart
+    of the computer the numbers of old processes go to other programs. False when it cannot be known."""
+    now = started(pid)
+    try:
+        return bool(now and t) and now > float(t) + slack
+    except (TypeError, ValueError):
+        return False
+
+
+def kill_group(pid: int, grace: float = 0.5) -> None:
+    """End a process group and what its leader started, by the leader's pid alone (no Popen object: another meshpool
+    process started it). POSIX only: SIGTERM, then SIGKILL after `grace` seconds."""
+    kids = _descendants(pid)
+    if _killpg(pid, signal.SIGTERM):
+        end = time.monotonic() + grace
+        while time.monotonic() < end and _group_alive(pid):
+            time.sleep(0.05)
+        _killpg(pid, signal.SIGKILL)
+    for k in kids:
+        try:
+            k.kill()
+        except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
+            pass
+
+
 def run(cmd, timeout: float | None = None, *, input=None, capture_output: bool = False, check: bool = False,
         confine: bool = False, **kw) -> subprocess.CompletedProcess:
     """subprocess.run with the process in its own group and the whole tree killed on a timeout (or on any error,

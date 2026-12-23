@@ -2243,7 +2243,13 @@ class Manager:
     def close(self):
         """Close every server, including ones whose start has not returned yet: they stop what they started."""
         self.closed = True
-        for s in list(self.servers.values()):
+        ths = [threading.Thread(target=s.close, daemon=True) for s in list(self.servers.values()) if s.t is not None
+               or s._entry is not None]            # at once: each may take seconds to end, and closing waits for all
+        for th in ths:
+            th.start()
+        for th in ths:
+            th.join(15)
+        for s in list(self.servers.values()):      # those that held nothing, or did not end in time
             s.close()
         for th in list(self._threads):
             if th is not threading.current_thread():
