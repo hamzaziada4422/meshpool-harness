@@ -27,7 +27,7 @@ from pptx.util import Emu, Inches, Pt
 from . import chart_auto as CA
 from . import master_catalog as MC
 from . import notes as NT
-from .common import font_file, is_rtl, open_pptx, wrap_lines
+from .common import font_file, is_rtl, open_pptx, positive_axis_ids, wrap_lines
 from .common import numbers as number_tokens
 
 EMU = 914400.0
@@ -977,6 +977,7 @@ def _waterfall(ph, c: dict, rules: dict, ctx, n: int):
     cd.add_series("Value", above)
     cd.add_series("Value below zero", below)
     gf = ph.insert_chart(XL_CHART_TYPE.COLUMN_STACKED, cd)
+    positive_axis_ids(gf.chart)
     ch = gf.chart
     ch.has_title = False
     ch.has_legend = False
@@ -1059,6 +1060,7 @@ def _add_chart(shape, c: dict, rules: dict, fit: Fit):
         vals = [None if v is None else float(v) for v in x.get("values") or []]
         cd.add_series(_clean(x.get("name") or ""), vals)
     gf = shape.insert_chart(ct, cd)
+    positive_axis_ids(gf.chart)
     ch = gf.chart
     ch.has_title = False
     ch.font.size = Pt(max(12, float(rules.get("min_font") or 12)))

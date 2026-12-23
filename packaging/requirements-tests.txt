@@ -1,0 +1,8 @@
+# What the tests need on top of requirements-cli.txt (CONTRIBUTING.md). Never shipped: no installer or build reads this
+# file, and pymupdf (AGPL) and formulas (EUPL) must stay out of the app. app/tests/test_suite_setup.py holds the tests'
+# imports, this file and the workflows together.
+pytest>=8.0
+pytest-xdist
+jsonschema>=4.0
+pymupdf
+formulas                  # recalculates a workbook without LibreOffice (test_crp_fade.py)

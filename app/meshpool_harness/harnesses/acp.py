@@ -985,7 +985,7 @@ class ACPAgent:
         if tc.get("kind") in ("execute", "edit") and reject:
             from meshpool_harness.agent import check_guard as CG
             body = cmd + " " + (_diff_of(tc.get("content")) or _text_of(tc.get("content")) or json.dumps(raw or ""))
-            if CG.dcf_by_hand("bash", {"command": body}, getattr(self, "_asked_text", "")):
+            if CG.dcf_by_hand("bash", {"command": body}, getattr(self, "_asked_text", ""), self.root):
                 # a DCF workbook is built by the DCF kit, never written by hand with openpyxl or xlsxwriter
                 self._emit({"type": "status", "text": CG.NOT_RUN_DCF})
                 return {"outcome": "selected", "optionId": reject["optionId"]}

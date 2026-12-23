@@ -90,6 +90,21 @@ def _mac(sidecar: Path, deliverable: Path) -> str:
     return hmac.new(_key(), msg, hashlib.sha256).hexdigest()
 
 
+def _own_mac(sidecar: Path) -> str:
+    return hmac.new(_key(), b"\0".join([b"meshpool-own-v1", sidecar.name.encode(), sidecar.read_bytes()]), hashlib.sha256).hexdigest()
+
+
+def as_written(sidecar: str | Path) -> bool:
+    """False only when an engine signed this file and it was changed since. Unlike trusted() it says nothing about the
+    deck, which a person may edit. A file with no signature of its own (an older run, a build that was cut off) is believed."""
+    s = Path(sidecar)
+    try:
+        own = json.loads(_sig_path(s).read_text()).get("own")
+        return not own or hmac.compare_digest(str(own), _own_mac(s))
+    except (OSError, ValueError, AttributeError):
+        return s.is_file()
+
+
 def _sig_path(sidecar: Path) -> Path:
     return sidecar.with_name(sidecar.name + ".sig")
 
@@ -106,7 +121,7 @@ def sign(sidecar: str | Path, deliverable: str | Path) -> bool:
         except (OSError, ValueError, AttributeError):
             macs = {}
         macs[d.name] = _mac(s, d)
-        sp.write_text(json.dumps({"v": 1, "macs": macs}))
+        sp.write_text(json.dumps({"v": 1, "macs": macs, "own": _own_mac(s)}))
         return True
     except OSError:
         return False
@@ -175,6 +190,10 @@ def sealing(fn):
             for f in (res or {}).get("artifacts") or []:
                 if str(f).lower().endswith((".pptx", ".xlsx", ".xlsm", ".docx")):
                     seal(f)
+                    here = Path(kw.get("workdir") or Path(f).parent)
+                    if here.resolve() != Path(f).resolve().parent:      # a revision is saved over the person's deck: its plan stays here
+                        for name in JOB_FILES:
+                            sign(here / f"{name}.json", f)
         except Exception as e:  # noqa: BLE001 - signing never changes an engine's result
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "forge.integrity.seal")
@@ -206,6 +225,22 @@ def _dcf_fails(path) -> list:
     return [{"rule": f"DCF {it['id']}", "status": "fail", "severity": "error", "fix_scope": "content",
              "message": f"{it['key']}: {it['detail']}" + (f" ({it['where']})" if it.get("where") else "")}
             for it in g.get("items", []) if it["status"] == "fail" and it.get("severity") == "blocking"]
+
+
+def _record_gone(deck: Path) -> bool:
+    """An engine built this deck and its record of the figures (provenance) is not there, or is not the one that was
+    signed for it. A deck nobody signed anything for has no record to miss."""
+    s = sidecar_path(deck, "provenance")
+    if s is not None:
+        return not trusted(s, deck) and not as_written(s)
+    for d in (deck.parent, deck.parent.joinpath(*SIDECAR_DIR)):
+        for sig in d.glob("*.json.sig") if d.is_dir() else []:
+            try:
+                if sig.name.startswith((deck.stem + ".", *JOB_FILES)) and deck.name in json.loads(sig.read_text()).get("macs", {}):
+                    return True
+            except (OSError, ValueError, AttributeError):
+                continue
+    return False
 
 
 def final_gate(path: str | Path) -> dict:
@@ -265,6 +300,8 @@ def final_gate(path: str | Path) -> dict:
         return {"file": p.name, "status": "fail",
                 "why": f"{len(fails)} problem{'s' if len(fails) != 1 else ''}: {first[:160]}",
                 "problems": _problems(fails)}
+    if ext == ".pptx" and _record_gone(p):
+        return {"file": p.name, "status": "not_run", "why": "the record of where its figures come from is missing or was changed"}
     unchecked = [f for f in res.get("failures", []) if f.get("status") == "not_run" and f.get("unchecked")]
     if unchecked:
         return {"file": p.name, "status": "not_run", "why": str(unchecked[0].get("message", ""))[:160]}

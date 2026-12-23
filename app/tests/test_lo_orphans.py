@@ -112,10 +112,13 @@ def _own_slots(monkeypatch):
 
 
 def _caller(tmp_path: Path, body: str) -> subprocess.Popen:
-    """A Python process that runs a LibreOffice stand-in through lo_run, as the app, an engine or the office server do."""
+    """A Python process that runs a LibreOffice stand-in through lo_run, as the app, an engine or the office server do.
+    SIGINT and SIGHUP start at their default: a suite started by nohup or in the background passes them on ignored."""
     script = tmp_path / "caller.py"
     script.write_text(textwrap.dedent(f"""
-        import sys
+        import signal, sys
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+        signal.signal(signal.SIGHUP, signal.SIG_DFL)
         sys.path.insert(0, {str(APP)!r})
         from meshpool_harness import lo_run
         """) + textwrap.dedent(body))
@@ -186,6 +189,86 @@ def test_sigint_still_raises_keyboardinterrupt(tmp_path):
     out, _ = p.communicate(timeout=10)
     assert "interrupted" in out
     assert not _gone_within(runs, 5)
+
+
+_SLOW_START = """
+        import subprocess, threading, time
+        real = subprocess.Popen
+        def slow(cmd, *a, **k):
+            pr = real(cmd, *a, **k)
+            if cmd[0] == {exe!r}:
+                time.sleep(1.5)
+            return pr
+        subprocess.Popen = slow
+"""
+_STARTS = {
+    # the first LibreOffice run of a process that never installed the handlers itself
+    "the first run": "lo_run._run_once([{exe!r}], 120)",
+    "a kit's own run": "lo_run.watched_run([{exe!r}], 120)",
+    "handlers already there": "lo_run.install_signal_handlers()\n        lo_run._run_once([{exe!r}], 120)",
+    "another thread": """lo_run.install_signal_handlers()
+        threading.Thread(target=lo_run._run_once, args=([{exe!r}], 120), daemon=True).start()
+        while True:
+            time.sleep(0.1)""",
+    "the kept session": """import tempfile
+        tempfile.tempdir = {home!r}
+        from meshpool_harness import lo_session
+        lo_session.Session({exe!r}, sys.executable)._start_once(60)""",
+    "the shared LibreOffice": """from meshpool_harness import lo_shared
+        lo_shared._own({exe!r}, {home!r})""",
+}
+
+
+@pytest.mark.parametrize("start", list(_STARTS))
+@pytest.mark.parametrize("sig", ["SIGHUP", "SIGTERM", "SIGINT"])
+def test_a_signal_while_libreoffice_is_being_started_ends_it_too(tmp_path, sig, start):
+    """Popen returns a moment after the program began to run. A signal in that moment ended the app and left the
+    LibreOffice running; it was seen now and then on a busy computer, and here the moment is made a second long."""
+    exe = _stand_in(tmp_path)
+    home = tmp_path / "shared"
+    home.mkdir()
+    p = _caller(tmp_path, (_SLOW_START + "        " + _STARTS[start] + "\n").format(exe=str(exe), home=str(home)))
+    runs = _wait_pids(tmp_path / "pids")
+    assert runs, p.communicate(timeout=30)[1]
+    p.send_signal(getattr(signal, sig))
+    assert p.wait(30) == -getattr(signal, sig)
+    assert not _gone_within(runs, 5)
+
+
+def test_two_signals_during_one_start_both_take_effect_and_none_is_left_for_the_next(tmp_path):
+    """Ctrl+C pressed twice: the second one must not wait and end the next conversion, minutes later."""
+    exe = _stand_in(tmp_path)
+    p = _caller(tmp_path, _SLOW_START.format(exe=str(exe)) + f"""
+        try:
+            lo_run._run_once([{str(exe)!r}], 120)
+        except KeyboardInterrupt:
+            print("interrupted", len(lo_run._LATE), len(lo_run._LIVE), len(lo_run._GROUPS))
+        print(lo_run._run_once(["echo", "fine"], 30).stdout)
+        """)
+    runs = _wait_pids(tmp_path / "pids")
+    assert runs
+    p.send_signal(signal.SIGINT)
+    time.sleep(0.3)
+    p.send_signal(signal.SIGINT)
+    out, err = p.communicate(timeout=30)
+    assert out.split() == ["interrupted", "0", "0", "0", "fine"], err
+    assert not _gone_within(runs, 5)
+
+
+def test_the_signal_tests_do_not_depend_on_how_the_suite_was_started(tmp_path):
+    """nohup and a shell's background job start the suite with SIGHUP and SIGINT ignored, and a program inherits that:
+    the callers above then outlived the signals sent to them. A caller starts with both at their default."""
+    old = {s: signal.signal(s, signal.SIG_IGN) for s in (signal.SIGINT, signal.SIGHUP)}
+    try:
+        p = _caller(tmp_path, """
+            import signal
+            print([signal.getsignal(s) == signal.SIG_IGN for s in (signal.SIGINT, signal.SIGHUP)])
+            """)
+    finally:
+        for s, h in old.items():
+            signal.signal(s, h)
+    out, err = p.communicate(timeout=30)
+    assert out.strip() == "[False, False]", err
 
 
 def test_an_ignored_signal_stays_ignored(monkeypatch):

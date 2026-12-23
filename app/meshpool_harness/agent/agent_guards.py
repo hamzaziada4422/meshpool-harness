@@ -16,6 +16,7 @@ import tempfile
 import time
 
 from meshpool_harness.agent import mcp_assist as MA
+from meshpool_harness.agent import repeats as RP
 from meshpool_harness.core import usage
 from meshpool_harness.core.loop import _sanitize_calls
 from meshpool_harness.core.swallowed import swallowed
@@ -419,27 +420,40 @@ class GuardsMixin:
         runs = g.setdefault("same", [])
         edits = self.ws.edits
         nm = str(f.get("name", ""))
+        count = g.setdefault("ran", {})
+        wanted = count.get(key, 0) < min(RP.asked_runs(getattr(self, "_asked_text", "")), 200)   # "run it 5 times"
+        look = nm.startswith("mcp__") and MA.read_like(nm) and not RP.changes(nm)
+        seen0 = self._read_state(nm, str(f.get("arguments", "")))
         wf = self._write_target(nm, str(f.get("arguments", "")))
         if wf and os.environ.get("MH_REPEAT_WRITES", "1") != "0":
             st = g.setdefault("wl", {}).setdefault(wf[0], {"n": 0, "mark": g.get("wprog", 0)})
             if st["mark"] != g.get("wprog", 0):
                 st["n"], st["mark"] = 0, g.get("wprog", 0)     # something else changed since the last edit: not a loop
             if wf[1]:
-                st["n"] += 1
-                if st["n"] > 8:
-                    return (f"[meshpool] Not done: you have edited {wf[0]} {st['n'] - 1} times with tiny changes and nothing "
-                            "else changed. Run the real check or answer; no more edits to this file this turn.")
+                try:
+                    a_ = json.loads(str(f.get("arguments", "")) or "{}")
+                except ValueError:
+                    a_ = {}
+                st["n"] += RP.goes_over_it_again(st, *RP.tiny_edit(nm, a_))
+                st["all"] = st.get("all", 0) + 1
+                if st["n"] > 8 or st["all"] > RP.MANY:
+                    return (f"[meshpool] Not done: you have changed the same words in {wf[0]} {max(st['n'], st['all']) - 1} times and nothing "
+                            "else changed. Run the real check or answer; no more edits of these words this turn.")
             else:
-                st["n"] = 0
+                st["n"] = st["all"] = 0
         if os.environ.get("MH_REPEAT_READS", "1") != "0" and (
-                self._inspection(nm, str(f.get("arguments", ""))) or (nm.startswith("mcp__") and MA.read_like(nm))):
+                self._inspection(nm, str(f.get("arguments", ""))) or look):
             bg = self.ws.__dict__.get("_bg") or {}
             prev = [r for r in runs if r[0] == key and r[2] == edits]
-            if not any(e["p"].poll() is None for e in list(bg.values())) and len(prev) >= 2 and \
+            if len(prev) >= 2 and nm in ("bash", "bash_many", "shell", "exec_command"):
+                seen0 = self._tree_sig()
+            news = (look and len(prev) < 10 and time.time() - prev[-1][7] > RP.LATER_S if prev else False) or \
+                any(r[5] is not None and r[5] != seen0 for r in prev[-2:])     # changed by the person or by time
+            if not news and not wanted and (not prev or RP.still_there(self.messages, prev[-1][4])) and not any(e["p"].poll() is None for e in list(bg.values())) and len(prev) >= 2 and \
                     len({r[1] for r in prev}) == 1:
                 # the same look, nothing changed since, the same result twice already: a third run says nothing new
                 g["refused"] = g.get("refused", 0) + 1
-                runs.append((key, prev[-1][1], edits, False, prev[-1][4], None))      # counts toward the 5th ask
+                runs.append((key, prev[-1][1], edits, False, prev[-1][4], seen0, False, prev[-1][7]))   # counts toward the 5th ask
                 del runs[:-12]
                 more = (" You have asked this " + str(len(prev) + 1) + " times. Change your approach: edit, run the "
                         "tests, or answer with what you have." if len(prev) >= 4 else "")
@@ -447,7 +461,8 @@ class GuardsMixin:
                         "It was: " + str(prev[-1][4])[:200].replace("\n", " ") + more)
         if nm in ("shell", "exec_command", "bash", "bash_many") and os.environ.get("MH_REPEAT_SHELL", "1") != "0" \
                 and not self._POLL.search(str(f.get("arguments", ""))):
-            # the same command three times in a row with no file changed between them, whatever it printed, or a
+            # the same command three times in a row with no file changed between them and the same answer but for its
+            # times (a git command that moves state: whatever it printed), or a
             # pair of commands taking turns (git stash, git stash pop, five times: Omar's run): the fourth is refused.
             # For other commands, "no file changed" also covers a change made outside the edit tools (a script that
             # writes, a fixed input): the three runs must each have left the tree as it is now. A git
@@ -460,6 +475,8 @@ class GuardsMixin:
             n3 = len(ks) >= 3 and ks[-1] == ks[-2] == ks[-3] == key
             if n3 and sig0 is not None:
                 n3 = all(len(r) <= 5 or r[5] is None or r[5] == sig0 for r in tail[-3:])
+            if n3 and not gitcmd:
+                n3 = len({r[8] for r in tail[-3:]}) == 1 and not wanted
             bg = self.ws.__dict__.get("_bg") or {}
             if not any(e["p"].poll() is None for e in list(bg.values())) and (
                     n3 or
@@ -468,7 +485,7 @@ class GuardsMixin:
                 return ("[meshpool] Not run: you are repeating yourself. This command (or this pair of commands) "
                         "has just run again and again, and no file changed in between. Running it once more changes "
                         "nothing. Do something different, or answer with what you have.")
-        cycle = self._stuck_cycle(nm, key, runs, edits)
+        cycle = "" if wanted else self._stuck_cycle(nm, key, runs, edits)
         if cycle:
             g["refused"] = g.get("refused", 0) + 1
             return cycle
@@ -478,7 +495,7 @@ class GuardsMixin:
         else:
             stuck = (len(runs) >= 3 and all(r[0] == key and r[3] for r in runs[-3:])
                  and len({r[1] for r in runs[-3:]}) == 1)
-        if stuck:
+        if stuck and not wanted:
             g["refused"] = g.get("refused", 0) + 1
             return ("[meshpool] Not run: this exact call has run three times with the same result. Running it again "
                     "changes nothing. Change the command or the files first, or finish and tell the user what is "
@@ -496,18 +513,21 @@ class GuardsMixin:
                         "or time). Running it again will not change that. Use a smaller input, a shorter timeout, or "
                         "another approach.")
             same = [r for r in runs if r[0] == key and len(r) > 5 and r[5] == sig]
-            sq = g.get("sseq") or {}
             if not any(e["p"].poll() is None for e in list(bg.values())):
-                if len(same) >= 2 and len({r[1] for r in same}) == 1:
+                if len(same) >= 2 and len({r[1] for r in same}) == 1 and not wanted and \
+                        RP.still_there(self.messages, same[-1][4]):
                     return ("[meshpool] Not run: you already ran this command; the result is unchanged and no project file "
                             "changed since. It was: " + str(same[-1][4])[:200].replace("\n", " "))
-                if sq.get("sig") == sig and sq.get("n", 0) >= 10:
-                    return ("[meshpool] Shell checks stopped for this turn: ten runs in a row gave the same result and no "
-                            "project file changed. Give your best answer from what you have, and say what is unresolved.")
+        if sh and not wanted:
+            why = RP.long_run(g.get("long"), key, (edits, sig))
+            if why:
+                g["refused"] = g.get("refused", 0) + 1
+                return "[meshpool] Not run: " + why
         # exec_command fingerprints the tree before and after it runs, and this guard did the same around it: four
         # walks of up to 4,000 files per command. The guard's walk is handed to _run_tool and _run_tool's back.
         self.__dict__.pop("_sig_post", None)
         self._sig_pre = (id(c), sig) if sh else None
+        count[key] = count.get(key, 0) + 1
         self._hand_before()
         try:
             out = self._run_tool(c, cut=cut)
@@ -536,6 +556,9 @@ class GuardsMixin:
             last = [r for r in runs if r[0] == key]
             if not last or last[-1][3] != failed:
                 g["wprog"] = g.get("wprog", 0) + 1
+                if not self._inspection(nm, str(f.get("arguments", ""))):
+                    for st in g.get("wl", {}).values():
+                        st["all"] = 0                    # a new command, or a check that changed its mind: the edits lead somewhere
         if sh:
             post = self.__dict__.pop("_sig_post", None)
             sig2 = post[1] if post and post[0] == id(c) and post[1] is not None else self._tree_sig()
@@ -543,15 +566,17 @@ class GuardsMixin:
             sq = {"sig": sig2, "h": h, "n": sq["n"] + 1} if sq and sq.get("sig") == sig2 and sq.get("h") == h and sig2 is not None \
                 else {"sig": sig2, "h": h, "n": 1}
             g["sseq"] = sq
-            if sq["n"] >= 6:
-                wnote += "\n[meshpool] Your checks keep giving the same result; change approach or answer."
+            RP.note_run(g.setdefault("long", {}), key, (self.ws.edits, sig2), out)
+            if sq["n"] in (6, 12, 24) and RP.says_something(out):     # a note only: ten files converted all say "Done"
+                wnote += ("\n[meshpool] Your last " + str(sq["n"]) + " commands gave the same result. If they are checks, they "
+                          "keep giving the same result: change approach or answer. If each did its own part of the work, go on.")
             sig = sig2
         out = str(out) + wnote if wnote else out
         # a kill by memory or time: the exit code, bash's "1234 Killed" line or the tool's own timeout note; not the
         # words "timed out" or "Killed" anywhere in a log (a passing test_request_timed_out)
         oom = bool(re.search(r"\[exit (137|124)\]|\brc=(137|124)\b|exit(?:ed with)? code (137|124)\b|"
                              r"(?m:^|\d\s+)Killed\b|\[timed out after \d+s\]", str(out)))
-        runs.append((key, h, edits, failed, str(out)[:240], sig, oom))   # a failed call counts for the failure breaker; a read for the read breaker
+        runs.append((key, h, edits, failed, str(out)[:240], sig if sh else seen0, oom, time.time(), RP.same_but_for_time(out)))   # a failed call counts for the failure breaker; a read for the read breaker
         del runs[:-12]
         return out
 
@@ -577,6 +602,16 @@ class GuardsMixin:
             swallowed(e, "agent.handmade.after")
             return out
 
+    def _read_state(self, name: str, args: str):
+        """What a file tool is about to look at, so a change made outside the chat counts as new; None when unknown."""
+        if name not in ("read_file", "grep", "glob"):
+            return None
+        try:
+            path = json.loads(args or "{}").get("path")
+        except (ValueError, AttributeError):
+            return None
+        return RP.file_state(self.root, path) if name == "read_file" and path else self._tree_sig()
+
     @staticmethod
     def _tool_error(out: str) -> bool:
         return bool(re.match(r"\s*(?:ERROR\b|Error\b|\[exit [1-9]\d*\]|Tool error|Failed\b)", str(out or "")))
@@ -593,7 +628,11 @@ class GuardsMixin:
             tail.insert(0, r)
         same = [r for r in tail[-3:] if r[0] == key]
         if len(tail) >= 3 and len(same) == 3:
-            if len({r[1] for r in same}) == 1:
+            # pressing the same key or adding the same row does something each time, and says "ok" each time; an
+            # outside service asked again later may have news
+            fresh = RP.acts(name) and not any(self._tool_error(r[4]) for r in same) or (
+                name.startswith("mcp__") and len(same[-1]) > 7 and time.time() - same[-1][7] > RP.LATER_S)
+            if len({r[1] for r in same}) == 1 and not fresh:
                 return ("[meshpool] Not run: this exact call has run three times in a row and returned the same "
                         "thing each time. A fourth run will not change it. Use what you have, change the request, "
                         "or finish and say what is blocking you.")
@@ -627,9 +666,9 @@ class GuardsMixin:
 
     def _shape_run_note(self, c: dict, g: dict, out: str = "") -> str:
         """The same shell command again and again with only its numbers changed and no file edited in between, each
-        run succeeding (eval 283eced2, perf-dag-paths: the fix was done at 28 s, then 50 timing runs of one python -c
+        run succeeding and only reporting how long it took (eval 283eced2, perf-dag-paths: the fix was done at 28 s, then 50 timing runs of one python -c
         with the input size bumped 44, 50, 56 ... 320, to 352 s; no failure, no refusal, so no other guard saw it).
-        Inspection commands already have a refusal for this; this covers runs. 4th in a row: a note; 8th: tools off.
+        Inspection commands already have a refusal for this; this covers runs. 4th in a row: a note; 20th: tools off.
         MH_SHAPE_NUDGE / MH_SHAPE_WRAP tune it (0 turns it off)."""
         f = c.get("function", {})
         if f.get("name") not in ("shell", "exec_command", "bash", "bash_many"):
@@ -639,9 +678,12 @@ class GuardsMixin:
             return ""
         try:
             nudge = int(os.environ.get("MH_SHAPE_NUDGE", "4") or 0)
-            wrap = int(os.environ.get("MH_SHAPE_WRAP", "8") or 0)
+            wrap = int(os.environ.get("MH_SHAPE_WRAP", "20") or 0)
         except ValueError:
-            nudge, wrap = 4, 8
+            nudge, wrap = 4, 20
+        if not RP.is_timing(out):                      # page 9 of a report, or the figures of 2019: each run is new work
+            g.pop("shape_key", None)
+            return ""
         shape = re.sub(r"\d+", "#", str(f.get("arguments", ""))[:2000])
         key = (shape, getattr(self.ws, "edits", 0))
         if g.get("shape_key") == key:
