@@ -237,6 +237,18 @@ def _mode(v) -> int | None:
     return int(m, 8) if m else None
 
 
+def _half_undone(restored: list, deleted: list, failed: list) -> str:
+    """What to tell someone whose Undo the system stopped part of the way: what went back, what did not, what to do."""
+    def names(paths):
+        return ", ".join(paths[:5]) + (f" and {len(paths) - 5} more" if len(paths) > 5 else "")
+    said = [f"Put back: {names(restored)}."] if restored else []
+    said += [f"Removed: {names(deleted)}."] if deleted else []
+    one = len(failed) == 1
+    return " ".join(["Undo is not finished." if said else "Undo changed nothing."] + said + [
+        f"Not undone: {names(failed)}. Another program may have {'it' if one else 'them'} open, or {'it' if one else 'they'} "
+        f"may not be changed. Close {'it' if one else 'them'} there, then undo again to finish."])
+
+
 def _same(x, y) -> bool:
     """Same recorded state. Unknown contents are never "the same" as anything; a hash is enough to compare."""
     if x is None or y is None:
@@ -1400,6 +1412,8 @@ class Checkpoints:
                     keep(path, AMBIGUOUS_NOTE)
                 elif cur is not None and not _hashed(cur):      # can't tell what it holds now
                     keep(path, _why_untracked(cur))
+                elif _same(cur, tgt):                           # back already: an Undo that a locked file cut short
+                    continue
                 elif not _same(cur, left):                      # changed after the agent: not ours to undo
                     keep(path, CHANGED_AFTER)
                 elif tgt is not None and not _stored(tgt):      # its earlier state was never stored
@@ -1437,7 +1451,7 @@ class Checkpoints:
                 if not bdir.exists():
                     break
                 bdir = self.store / "undone" / f"{stamp}-{i}"
-            copied = []
+            copied, failed = [], []                             # failed: the system refused them, half way through
 
             def backup(path: str) -> bool:
                 p = self.root / path
@@ -1465,12 +1479,15 @@ class Checkpoints:
                     deleted.append(path)
                 except OSError as e:
                     keep(path, f"couldn't delete it ({e.strerror or e})")
+                    failed.append(path)
             blocked = {k.lower(): k for k in kept} if self._case_insensitive() else {}
             for path in writes:
                 p = self.root / path
                 clash = blocked.get(path.lower())
                 if clash and clash != path:       # the other-case name could not be removed and is this same file here
                     keep(path, f"{clash} still has its name on this disk (names ignore case here), so it was left as is")
+                    if clash in failed:
+                        failed.append(path)
                     continue
                 try:
                     if not self._inside(p.parent):
@@ -1499,6 +1516,7 @@ class Checkpoints:
                     restored.append(path)
                 except OSError as e:
                     keep(path, f"couldn't put it back ({getattr(e, 'strerror', None) or e})")
+                    failed.append(path)
             # 2b. copies of files the user attached in those turns (OM-03), while they hold what was attached
             for a in [a for x in later for a in (x.get("attached") or []) if isinstance(a, dict)]:
                 path = str(a.get("path") or "")
@@ -1516,6 +1534,7 @@ class Checkpoints:
                     deleted.append(path)
                 except OSError as e:
                     keep(path, f"couldn't delete it ({e.strerror or e})")
+                    failed.append(path)
             # 3. the folders those turns made, deepest first, once empty; one with anything in it stays
             removed_dirs = []
             for d in sorted(made, reverse=True):
@@ -1537,6 +1556,10 @@ class Checkpoints:
                 cache.pop(path, None)
                 note_foreign_write(self.root, path, str(self.store), shared=self.shared)
             self._cache_dirty = True
+            if failed:                                          # the turn stays in the list, so Undo can finish it
+                self._save_cache(True)
+                self._trim_backups()
+                raise ValueError(_half_undone(restored, deleted, failed))
             commits = _undo_commits(self.root, [x for x in later if self._done(x)], kept)
             idx["turns"] = [x for x in turns if x["n"] < turn]
             self._legacy.clear()

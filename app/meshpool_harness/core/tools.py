@@ -28,6 +28,7 @@ def swallowed(exc, where):                 # one debug-log line for an error car
 OUTPUT_HEAD, OUTPUT_TAIL, OUTPUT_KILL_CHARS = 200_000, 200_000, 64_000_000
 SKIP_DIRS = frozenset({".git", ".jj", ".sl", ".hg", "node_modules", "__pycache__", ".venv", "venv", "build", "dist", "target"})   # H-11
 MAX_GREP_FILE = 5_000_000                       # H-11: bytes read per file by grep
+_WINDOWS = os.name == "nt"
 _WIN_RESERVED = frozenset({"con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
                            "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"})
 
@@ -3017,8 +3018,12 @@ class Workspace:
                     p.unlink()
                     _drop_pyc(p)
                 else:
-                    from meshpool_harness import fsio      # as write_src: whole or not at all, and a scan is waited out
-                    fsio.atomic_write_bytes(p, raw(key, after), keep_links=True)
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    if _WINDOWS:                          # whole or not at all, and a virus scan is waited out
+                        from meshpool_harness import fsio
+                        fsio.atomic_write_bytes(p, raw(key, after), keep_links=True)
+                    else:                                 # in place: a read-only file is refused, a folder that takes no
+                        p.write_bytes(raw(key, after))    # new files is no trouble, and the file keeps its owner
                     _drop_pyc(p)
         except Exception as e:  # noqa: BLE001
             for key in done:

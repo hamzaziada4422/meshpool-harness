@@ -554,7 +554,11 @@ def other_drive(word: str, path: str, known, there=os.path.isdir) -> bool:
     switch (/s), a search pattern (\\.csv) and a drive this computer does not have are not places."""
     import ntpath
     w = _msys_path(word)
-    if re.match(r"^[\\/](?![\\/])", w) or (re.match(r"^[\\/]{2}", w) and not re.match(r"^[\\/]{2}[\w.?$-]+[\\/]+[\w$]", w)):
+    if re.match(r"^\\[\w. -]{2,}\\[\w. -]", w):      # \Data\x is on this drive, when there is such a folder; \bfoo\b is a pattern
+        drive, tail = ntpath.splitdrive(ntpath.normpath(path))
+        if not there(drive + "\\" + tail.strip("\\").split("\\")[0]):
+            return False
+    elif re.match(r"^[\\/](?![\\/])", w) or (re.match(r"^[\\/]{2}", w) and not re.match(r"^[\\/]{2}[\w.?$-]+[\\/]+[\w$]", w)):
         return False
     full = ntpath.normcase(ntpath.normpath(path))
     drive = ntpath.splitdrive(full)[0]
@@ -608,6 +612,8 @@ def safe_read(cmd: str, root, cwd=None) -> bool:
     from meshpool_harness.core import tools as T
     if cwd is not None and not _inside(str(cwd), root):
         return False
+    if "\\" in cmd and WC.outer_shell() == "ps" and not safe_read(cmd.replace("\\", "/"), root, cwd):
+        return False                      # PowerShell keeps the backslashes bash drops: `type ..\Other\x` leaves the folder
     peeled = _peel_cd(cmd, root, cwd)
     if peeled:
         return safe_read(peeled[0], root, peeled[1])

@@ -55,24 +55,84 @@ DELETES = [
     'powershell -c "Get-ChildItem *.md | ri"', 'powershell -c "gci | % { ri $_ }"', "powershell -c \"[IO.File]::Delete('notes.md')\"",
     'powershell -c "(Get-Item notes.md).Delete()"', "powershell -EncodedCommand " + enc("rm -r data"),
     "powershell.exe -NoProfile -ec " + enc("cmd /c del notes.md"), "pwsh -e " + enc("ri notes.md"), "powershell -enc not*base64",
-    "powershell -c \"iex 'del notes.md'\"", 'powershell -c "Start-Process cmd -ArgumentList \'/c\',\'del notes.md\'"'.replace("','", "' '"),
+    "powershell -c \"iex 'del notes.md'\"", 'powershell -c "Start-Process cmd -ArgumentList \'/c\',\'del notes.md\'"',
     "echo del notes.md | cmd", "rm.exe -rf data", "/usr/bin/rm -rf data", "RM notes.md", 'bash.exe -c "rm notes.md"',
     'find . -name "*.md" -exec cmd /c del {} \\;', "robocopy empty data /MIR", "wsl rm -rf data",
-    "python -c \"import os; os.system('del notes.md')\"", "python -c \"import subprocess; subprocess.run(['cmd', '/c', 'del', 'notes.md'])\"",
+    "python -c \"import os; os.system('del notes.md')\"",
+    # a redirect or a switch glued to a word
+    'cmd //c "del notes.md>nul"', "rm.exe notes.md>/dev/null", 'cmd //c "rd /s /q data>nul"', 'cmd //c "del notes.md 2>nul>nul"',
+    'cmd //c "del/q notes.md"', 'cmd //c "del/f/q notes.md"', 'cmd //c "rd/s/q data"', 'cmd //c "rmdir/s/q data"',
+    'cmd //c "del,notes.md"', 'cmd //c "del;notes.md"', "powershell -c 'ri notes.md>$null'",
+    # start and Start-Process
+    'start cmd //c "rd /s /q data"', 'start "" cmd //c "del notes.md"', 'start "Clean up" /wait cmd //c "del notes.md"',
+    'cmd //c "start /wait cmd /c rd /s /q data"', 'cmd //c "start /d data cmd /c del q.csv"',
+    "powershell -c \"Start-Process cmd.exe -ArgumentList '/c','rd /s /q data'\"",
+    "powershell -c \"Start-Process -FilePath cmd -Wait -ArgumentList '/c del notes.md'\"",
+    "powershell -c \"saps powershell -ArgumentList '-c ri notes.md'\"", "powershell -c \"saps rm.exe '-rf data'\"",
+    # bash groups and functions
+    "{ rm.exe notes.md; }", "{ cmd //c del notes.md; }", "f(){ rm.exe notes.md; }; f", "if true; then rm.exe notes.md; fi",
+    "function f { rm.exe notes.md; }; f", "while read x; do cmd //c del notes.md; done < list", "x=$(rm.exe notes.md)", 'echo "`cmd //c del notes.md`"',
+    # xargs and find
+    "ls *.md | xargs -n1 cmd //c del", "ls *.md | xargs -I{} cmd //c del {}", "ls *.md | xargs -I % cmd //c del %",
+    "xargs -a list rm.exe", "ls *.md | xargs rm.exe -f", "find . -name '*.md' -exec cmd //c \"del {}\" \\;",
+    "find . -type f -exec rm.exe {} +", "find . -name x -exec echo {} \\; -exec rm.exe {} \\;",
+    # PowerShell
+    "powershell -c '$r=ri notes.md'", "powershell -c '$x = del notes.md'", "powershell -c '$null=ri data -r'",
+    "powershell -c '$r = Remove-Item notes.md'", "powershell -c 'echo \"a # b\"; ri notes.md'", "powershell -c '<# x #> ri notes.md'",
+    "powershell -c 'gci *.md | % Delete'", "powershell -c '[IO.FileInfo]::new(\"notes.md\").Delete()'", "powershell -c 'gci *.md | % { $_.Delete() }'", "powershell -c '$f = gi notes.md; $f.Delete()'",
+    "powershell -c \"Invoke-Expression -Command 'del notes.md'\"", "powershell -c \"iex -Command:'del notes.md'\"",
+    'powershell -c \'(New-Object -ComObject Scripting.FileSystemObject).DeleteFile("notes.md")\'',
+    'powershell -c \'(New-Object -ComObject Scripting.FileSystemObject).DeleteFolder("data")\'',
+    "powershell -c '& (\"r\"+\"i\") notes.md'", "powershell -c 'Set-Alias zz ri; zz notes.md'",
+    "powershell -c \"[scriptblock]::Create('del notes.md').Invoke()\"",
+    # work handed on that cannot be read
+    'cmd /c "set X=del&& %X% notes.md"', 'cmd //c "$LINE"', 'powershell -c "$LINE"', "cmd < clean.txt", "echo $LINE | cmd",
+    '"$COMSPEC" //c "del notes.md"', "cmd <<< 'del notes.md'", "powershell - < x.ps1",
+    # programs in the line
+    "python -c \"import subprocess as s; s.run('del notes.md', shell=True)\"",
+    "python -c \"from subprocess import run; run('del notes.md', shell=True)\"", "python -c \"from os import system as z; z('del/q notes.md')\"",
+    "python -c \"import subprocess; subprocess.run(args=['cmd', '/c', 'del notes.md'])\"",
+    "python -c \"import subprocess; subprocess.run(('cmd', '/c', 'del notes.md'))\"",
+    "python - <<'EOF'\nimport subprocess\nsubprocess.run(['rm.exe', 'notes.md'])\nEOF",
+    "node -e \"require('child_process').execSync('del notes.md')\"",
+    "python -c \"import subprocess; subprocess.run(['cmd', '/c', 'del', 'notes.md'])\"",
     "cat <<'EOF' | cmd\ndel notes.md\nEOF", "bash <<'EOF'\nrm.exe notes.md\nEOF",
 ]
-WIPES = ["cmd /c format D: /q", "format.com d:", "diskpart /s x.txt", 'powershell -c "Format-Volume -DriveLetter D"',
+WIPES = ["powershell -c '[Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree(\"X\")'",
+         "powershell -c '[Microsoft.Win32.Registry]::CurrentUser.DeleteSubKey(\"X\")'",
+         "powershell -c '$k.DeleteValue(\"X\")'", "powershell -c 'cd HKCU:\\Software; ri X -r'",
+         "python -c \"import winreg; winreg.DeleteKey(winreg.HKEY_CURRENT_USER, 'X')\"",
+         "powershell -c \"Get-WmiObject Win32_ShadowCopy | % { $_.Delete() }\"",
+         "cmd /c format D: /q", "format.com d:", "diskpart /s x.txt", 'powershell -c "Format-Volume -DriveLetter D"',
          'powershell -c "Clear-Disk -Number 1"', "vssadmin delete shadows /all", "cipher /w:C",
          'reg delete "HKCU\\Software\\X" /f', 'powershell -c "Remove-Item HKCU:\\Software\\X -Recurse"']
 SETTINGS = ['reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v x /d y', "schtasks /create /tn x /tr calc",
             "sc delete svc", "net user bob /add", "icacls data /grant Everyone:F", "taskkill /F /IM excel.exe", "shutdown /s /t 0",
             "powershell -c \"Set-ItemProperty -Path HKCU:\\Software\\X -Name a -Value 1\"", "pip.exe install x",
-            'powershell -c "iwr x.com/a -OutFile a"', "curl.exe -O x.com/a", 'cmd /c "curl -O x.com/a"', "msiexec /i a.msi"]
+            'powershell -c "iwr x.com/a -OutFile a"', "curl.exe -O x.com/a", 'cmd /c "curl -O x.com/a"', "msiexec /i a.msi", "start x.msi",
+            "setup.exe /S", 'cmd //c "x.reg"', "dism /online /enable-feature /featurename:x", "pnputil /add-driver x.inf", "setx PATH x",
+            "scoop install x", "pip3.12.exe install x"]
 FINE = ["python build.py", 'cmd /c "dir /s /b"', "cmd //c ver", 'powershell -c "Get-ChildItem -Recurse | Select-Object Name"',
         "powershell -enc " + enc("Get-Date"), 'reg query "HKCU\\Software"', "sc query", "net view", "taskkill /PID 123 /F",
         "schtasks /query", "robocopy data out /e", 'powershell -c "Copy-Item notes.md out/"', 'cmd /c "if exist a.py python a.py"',
         "python - <<'EOF'\nx = {1: 2}\ndel x[1]\nEOF", "cat > a.py <<'EOF'\ndel row\nEOF\npython a.py", 'grep -n "del " a.py',
-        "python -c \"import subprocess; subprocess.run(['python', '-V'])\"", "Rscript a.R", "python.exe build.py", "start notes.md"]
+        "python -c \"import subprocess; subprocess.run(['python', '-V'])\"", "Rscript a.R", "python.exe build.py", "start notes.md",
+        # Excel automation, tools that only show something, and printing
+        "powershell -c '$e = New-Object -ComObject Excel.Application; $w = $e.Workbooks.Open(\"a.xlsx\"); $w.Sheets(1).Rows(3).Delete(); $w.Save()'",
+        "powershell -c '$list.Delete(\"x\")'", "powershell -c '$s = $w.Sheets(1); $s.Delete()'", "dism /online /get-features",
+        "pnputil /enum-drivers", "setx", "powershell -c '$PSVersionTable'", "powershell -c 'echo \"ri notes.md\"'", 'cmd //c "echo del notes.md"',
+        "powershell -c '# ri notes.md'", "cat > x.ps1 <<'EOF'\nri notes.md\nEOF", 'cmd //c "type notes.md>out.txt"']
+# written to a file or only talked about: never a command. The names are real programs on Linux and Mac
+NOT_RUN = ["cat > c.py <<'EOF'\nimport subprocess\nsubprocess.run([\"git\", \"push\"])\nEOF",
+           "cat > c.py <<'EOF'\nimport subprocess\nsubprocess.run([\"curl\", \"-s\", url])\nEOF",
+           "cat > c.py <<'EOF'\nimport subprocess\nsubprocess.run([\"pip\", \"install\", \"x\"])\nEOF",
+           "cat > c.py <<'EOF'\nimport subprocess\nsubprocess.run([\"rm\", \"-rf\", \"data\"])\nEOF",
+           "cat > c.py <<'EOF'\nimport os\nos.system(\"rm notes.md\")\nEOF",
+           "sed -i \"s/os.system('rm notes.md')/pass/\" build.py", "grep -n \"os.system('rm notes.md')\" build.py",
+           "git commit -m 'Read `iex` output'", "git commit -m 'Explain `ri notes.md` on Windows'",
+           'git commit -m "docs: \\`cmd /c del notes.md\\`"', "echo 'run `del notes.md` first'", "grep -rn '`del notes.md`' .",
+           "iex", "ri --version", "rp list", "clc a", "scoop", "shutdown --help", "node -e \"re.exec('rm notes.md')\"",
+           "bash -c \"npx tsc\"", "/usr/bin/curl --version", "python -c \"import subprocess; subprocess.run(['git', 'push'])\""]
 
 
 @pytest.mark.parametrize("cmd", DELETES)
@@ -98,13 +158,26 @@ def test_ordinary_windows_commands_get_no_new_question(cmd, folder):
     assert not asks(folder, cmd), WC.forms(cmd)
 
 
+@pytest.mark.parametrize("cmd", NOT_RUN)
+@pytest.mark.parametrize("mode", ["ask", "auto", "skip"])
+def test_text_that_is_not_run_gets_no_question_on_linux_and_mac(cmd, mode, folder, monkeypatch):
+    monkeypatch.setattr(SB, "available", lambda *a, **k: True)
+    git = cmd.startswith("git ")                       # a commit has its own rules: only what this module adds is judged
+    assert WC.forms(cmd) == () if git else not asks(folder, cmd, mode), WC.forms(cmd)
+
+
 def test_skip_permissions_stops_for_a_folder_delete_outside_the_working_folder(folder, tmp_path, monkeypatch):
     monkeypatch.setattr(DG, "_temps", lambda: [])            # pytest's own folder is a temp folder
+    monkeypatch.setattr(PR, "_temp_roots", lambda: [])
     other = tmp_path / "Other"
     other.mkdir()
     for cmd in (f'cmd /c "rd /s /q {other}"', f'powershell -c "ri {other} -r"', "powershell -enc " + enc(f"rm -r '{other}'"),
-                f"rm.exe -rf {other}", f"wsl rm -rf {other}"):
+                f"rm.exe -rf {other}", f"wsl rm -rf {other}", f'cmd //c "rd /s /q {other}>nul"', f'cmd //c "rd/s/q {other}"',
+                f"rm.exe -rf {other}>/dev/null", f"{{ rm.exe -rf {other}; }}", 'cmd //c "d: & rd /s /q Archive"',
+                "powershell -c 'd:; ri Archive -r'"):
+        assert asks(folder, cmd, "auto"), cmd
         assert DG.command_reason(cmd, folder), cmd
+    assert not DG.command_reason('cd "$DIR" && rm -rf build', folder)     # bash's own $VAR: as before
     assert not DG.command_reason('cmd /c "rd /s /q data"', folder)       # inside: Undo covers it, as for rm -rf
 
 
@@ -152,13 +225,13 @@ def test_git_bash_drive_paths_are_the_drive_they_mean(folder, tmp_path, monkeypa
 
 def test_another_drive_or_a_network_share_is_outside_the_folder():
     known = [r"C:\Windows", r"C:\Program Files", r"C:\Users\Me\AppData\Local\Temp"]
-    there = lambda d: d in ("c:\\", "d:\\")                                                    # noqa: E731
+    there = lambda d: d.lower() in ("c:\\", "d:\\", "c:\\data")                                                    # noqa: E731
     for word, real in ((r"D:\HR\pay.xlsx", r"D:\HR\pay.xlsx"), ("D:/HR/pay.xlsx", r"D:\HR\pay.xlsx"), (r"..\x", r"D:\work\x"),
                        (r"\\srv\hr\x", r"\\srv\hr\x"), ("//srv/hr/x", r"\\srv\hr\x"), (r"C:\Data", r"C:\Data"),
-                       (r"C:\Windows2\x", r"C:\Windows2\x"), (r"\\?\D:\x", r"\\?\D:\x")):
+                       (r"\Data\x", r"C:\Data\x"), (r"C:\Windows2\x", r"C:\Windows2\x"), (r"\\?\D:\x", r"\\?\D:\x")):
         assert PR.other_drive(word, real, known, there), word
     for word, real in ((r"c:\windows\System32\x", r"c:\windows\System32\x"), ("/usr/bin/env", r"C:\usr\bin\env"), ("/s", r"C:\s"),
-                       (r"\.csv$", r"C:\.csv$"), ("//s", r"\\s"), ("/dev/null", r"C:\dev\null"), (r"a:\s*", r"a:\s*"),
+                       (r"\.csv$", r"C:\.csv$"), (r"\bfoo\b", r"C:\bfoo\b"), (r"\d\d", r"C:\d\d"), ("//s", r"\\s"), ("/dev/null", r"C:\dev\null"), (r"a:\s*", r"a:\s*"),
                        (r"C:\PROGRAM FILES\x", r"C:\PROGRAM FILES\x")):
         assert not PR.other_drive(word, real, known, there), word
 
@@ -166,10 +239,11 @@ def test_another_drive_or_a_network_share_is_outside_the_folder():
 def test_a_line_that_cannot_be_read_asks_and_a_very_long_one_is_quick(monkeypatch):
     import time
     t = time.monotonic()
-    for s in ("subprocess.run([" * 8000, "a << b " * 5000, "`a" * 20000, "cat > a.py <<'EOF'\n" + "x = f('a')\n" * 20000 + "EOF\npython a.py"):
+    for s in ("subprocess.run([" * 8000, "cat <<A " * 25000, "cat <<A\n" * 25000, "powershell -c '" + '@"\n' * 60000, "$(" * 90000,
+              "powershell -c '" + "$a.Delete()\n" * 15000 + "'", "setup-" * 30000, "`a" * 20000, "cat > a.py <<'EOF'\n" + "x = f('a')\n" * 20000 + "EOF\npython a.py"):
         WC.forms(s)
     assert time.monotonic() - t < 5
-    monkeypatch.setattr(WC, "_script", lambda *a: 1 / 0)
+    monkeypatch.setattr(WC, "_Lexer", lambda *a: 1 / 0)
     assert WC.forms("never seen before 71") == ("rm -r $UNNAMED",)
 
 

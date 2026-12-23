@@ -48,20 +48,44 @@ def install(name: str | None = None, mod=os) -> bool:
     return True
 
 
-def held(path, name: str | None = None, opener=os.open, tries: int = 6) -> bool:
-    """Another program has the file open so that it cannot be written or removed (Word and Excel do this). Asked by
-    opening it for writing without changing it; a scan that lets go within a moment does not count. Never on Mac or
-    Linux, where an open file can be replaced."""
+def _open_to_delete(path: str, _flags: int = 0) -> int:
+    """Windows: open the file asking for the right to delete it, which is what replacing and deleting need, and close it.
+    A program that lets others write but not delete refuses this (Python's own open() asks only to read or write and
+    would get through); a read-only file does not. Raises PermissionError with the Windows code."""
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateFileW.restype = wintypes.HANDLE
+    k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                              wintypes.DWORD, wintypes.HANDLE]
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    # DELETE; share read, write and delete; OPEN_EXISTING; FILE_FLAG_BACKUP_SEMANTICS and _OPEN_REPARSE_POINT
+    h = k.CreateFileW(path, 0x00010000, 7, None, 3, 0x02200000, None)
+    if h in (None, wintypes.HANDLE(-1).value, -1):
+        code = ctypes.get_last_error()
+        e = PermissionError(errno.EACCES, "in use") if code in _BUSY else OSError(errno.EIO, f"error {code}")
+        e.winerror = code
+        raise e
+    k.CloseHandle(h)
+    return -1
+
+
+def held(path, name: str | None = None, opener=None, tries: int = 6) -> bool:
+    """Another program has the file open so that it cannot be replaced or removed (Word and Excel do this). Asked without
+    changing it; a scan that lets go within a moment does not count. Never on Mac or Linux, where an open file can be
+    replaced."""
     if (name or os.name) != "nt" or os.path.isdir(path) or os.path.islink(path):
         return False
+    opener = opener or _open_to_delete
     for i in range(tries):
         try:
-            os.close(opener(os.fspath(path), os.O_RDWR | getattr(os, "O_BINARY", 0)))
+            fd = opener(os.fspath(path), os.O_RDWR | getattr(os, "O_BINARY", 0))
+            if fd >= 0:
+                os.close(fd)
             return False
         except PermissionError as e:
-            if getattr(e, "winerror", None) not in (32, 33):       # Python's open reports a sharing violation as EACCES
-                if getattr(e, "winerror", None) is not None or e.errno != errno.EACCES or not os.access(path, os.W_OK):
-                    return False                                    # read-only, or not ours: said where it is written
+            if getattr(e, "winerror", None) not in (32, 33, None):
+                return False                                        # not ours to change: said where it is written
         except OSError:
             return False
         if i < tries - 1:

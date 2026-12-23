@@ -375,14 +375,18 @@ def command_reason(cmd: str, root=None, cwd=None, depth: int = 0) -> str:
     for m in _PY_REMOVE.finditer(cmd):
         if _DB_FILE.search(m.group(2)) and re.search(r"\.(?:remove|unlink)\(", cmd[m.start():m.end() + 40]):
             return "It deletes a database file."
+    lost = False
     for seg in _segments(cmd):
         cd = re.match(r"^\s*cd\s+(\S+)\s*$", seg)
         if cd:
             full = _expand(cd.group(1).strip("'\""), here)
+            lost = "$UNNAMED" in seg                      # another drive (d:) or %VAR% (wincmd.py): where it is now is not known
             if full:
                 here = Path(os.path.realpath(full))
             continue
         why = _segment_reason(seg, r, here, depth)
+        if not why and lost and _segment_reason(seg, None, here, depth):
+            why = "It deletes a folder in a place the command does not name plainly."
         if why:
             return why
     return ""
