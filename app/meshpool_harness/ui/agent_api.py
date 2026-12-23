@@ -3466,14 +3466,14 @@ class Session:
         busy = "meshpool is busy with another message"
         if self.state in _BUSY:
             raise ValueError(busy)
+        token = self._claim_turn()
+        if token is None:
+            raise ValueError(busy)
         with self.lock:
             asks = [i for i, e in enumerate(self.events) if e.get("type") == "user" and not e.get("steer")]
             pos = next((i for i in asks if ask and abs(float(self.events[i].get("t") or 0) - float(ask)) < 1e-3),
                        asks[-1] if asks else None)
             ask = self.events[pos].get("t") or 0 if pos is not None else 0
-        token = self._claim_turn()
-        if token is None:
-            raise ValueError(busy)
 
         def fail(why: str, error: str = ""):
             self.emit({"type": "review", "verdict": "error", "forced": True, "ask": ask, "why_not": why,
