@@ -801,6 +801,7 @@
    }
   ],
   "notes": [
+   "The runner refused the app's read of the attached file (its own mistake: the path held the word home), so the model added up the figures without a script. The same rule is still in live_set.py, so that after is treated the same way.",
    "approval, refused: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step?\", \"detail\": \"cd /home/runs/_uploads/chat-20261223-211504-faef && python3 -c \\\"\\nimport csv, collections\\nrows=list(csv.DictReader(open('Supplier spend by category.csv')))\\nt=collections.OrderedDict()\\n"
   ],
   "harness": "meshpool-work",
@@ -841,6 +842,7 @@
    }
   ],
   "notes": [
+   "The runner refused the app's read of the attached file (its own mistake: the path held the word home), so the model added up the figures without a script. The same rule is still in live_set.py, so that after is treated the same way.",
    "approval, refused: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on category.csv?\", \"detail\": \"python3 - <<'EOF'\\nimport csv, collections\\np='/home/runs/_uploads/chat-20261223-211524-c3d3/Supplier spend by category.csv'\\nrows=list(csv.DictReader(open(p, newline='', e",
    "approval, refused: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on category.csv?\", \"detail\": \"python3 -c 'import csv,collections;rows=list(csv.DictReader(open('\\\"'\\\"'/home/runs/_uploads/chat-20261223-211524-c3d3/Supplier spend by category.csv'\\\"'\\\"',newline='\\\"'\\\"''"
   ],
@@ -1146,6 +1148,7 @@
    }
   ],
   "notes": [
+   "The runner refused the app's read of the attached file (its own mistake: the path held the word home), so the model added up the figures without a script. The same rule is still in live_set.py, so that after is treated the same way.",
    "approval, refused: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on category.csv?\", \"detail\": \"cd /Work && python - <<'PY'\\nimport csv, sys, pathlib\\npath = pathlib.Path('/home/runs/_uploads/chat-20261223-213535-58b7/Supplier spend by"
   ],
   "harness": "meshpool-work",
@@ -1401,6 +1404,7 @@
    }
   ],
   "notes": [
+   "The runner refused the app's read of the attached file (its own mistake: the path held the word home), so the model added up the figures without a script. The same rule is still in live_set.py, so that after is treated the same way.",
    "approval, refused: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on category.csv?\", \"detail\": \"python3 -c \\\"\\nimport csv\\nfrom collections import defaultdict\\np='/home/runs/_uploads/chat-20261223-214137-4a02/Supplier spend by category.csv'\\nrows=list(csv.DictReader(o"
   ],
   "harness": "meshpool-work",
