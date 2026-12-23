@@ -2,7 +2,8 @@
 
 The design these tests hold to:
 
-GET  /api/speech                           {"ok": true}, or {"ok": false, "reason": "no_model" | "no_ffmpeg"}. The page says
+GET  /api/speech                           {"ok": true}, or {"ok": false, "reason": "no_model" | "no_ffmpeg" |
+                                           "no_answer" | "bad_key"}. The page says
                                            T("speech." + reason).
 POST /api/speech/transcribe?language=ar    the recording as it is in the body; `language` is optional. Answers {"text": words}:
                                            the words alone, "" when nothing was said. A failure is a 4xx or 5xx answer with
@@ -17,6 +18,8 @@ import plistlib
 import shutil
 import subprocess
 import tempfile
+import urllib.error
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -28,7 +31,8 @@ ROOT = Path(__file__).resolve().parents[2]
 STRINGS = ROOT / "app" / "meshpool_harness" / "ui" / "strings"
 ARABIC = "أرسل ملف مجلس الإدارة إلى عمر قبل الساعة 5"
 KEYS = ("talk", "stop", "hold", "working", "read", "read_stop", "no_model", "no_ffmpeg", "no_mic", "denied", "failed",
-        "nothing_heard", "no_voice", "hold_on", "listening", "where", "kept", "open", "only_code", "mic_busy")
+        "nothing_heard", "no_voice", "hold_on", "listening", "where", "kept", "open", "only_code", "mic_busy",
+        "no_answer", "bad_key")
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg is not installed")
 
 
@@ -68,6 +72,87 @@ def test_the_app_says_whether_speech_can_be_used_here(monkeypatch):
     monkeypatch.setattr(TX, "ffmpeg", lambda: None)
     st, d = _call("GET", "/api/speech")
     assert st == 200 and d["ok"] is False and d["reason"] == "no_ffmpeg", d
+
+
+@pytest.fixture
+def service(monkeypatch):
+    """A model service at an address of its own. service["says"]: the body of its model list, or what asking for it raises."""
+    from meshpool_harness.core import endpoint as EP
+    sv = {"says": {"data": [{"id": "whisper-1"}]}, "key": "sk-1", "asked": 0, "base": "https://api.example.com/v1"}
+
+    def urlopen(req, timeout=0, **k):
+        sv["asked"] += 1
+        if isinstance(sv["says"], Exception):
+            raise sv["says"]
+        return BytesIO(json.dumps(sv["says"]).encode() if not isinstance(sv["says"], bytes) else sv["says"])
+    monkeypatch.setattr(EP, "urlopen", urlopen)
+    monkeypatch.setattr(TX, "_endpoint", lambda: (sv["base"], sv["key"]))
+    monkeypatch.setattr(TX, "_local_ok", lambda: False)
+    monkeypatch.setattr(TX, "ffmpeg", lambda: "/usr/bin/ffmpeg")
+    return sv
+
+
+def _http(code: int):
+    return urllib.error.HTTPError("https://api.example.com/v1/models", code, "x", {}, None)
+
+
+@pytest.mark.parametrize("fault, reason", [(_http(503), "no_answer"), (_http(429), "no_answer"), (_http(500), "no_answer"),
+                                           (urllib.error.URLError("offline"), "no_answer"), (TimeoutError(), "no_answer"),
+                                           (b"<html>Sign in to the hotel's Wi-Fi</html>", "no_answer"),
+                                           ({"error": {"message": "overloaded"}}, "no_answer"),
+                                           (_http(401), "bad_key"), (_http(403), "bad_key")])
+def test_a_list_that_could_not_be_read_is_not_a_service_without_speech(service, fault, reason):
+    """One failure used to be kept for ten minutes as "this service has no speech model"."""
+    good, service["says"] = service["says"], fault
+    assert _call("GET", "/api/speech") == (200, {"ok": False, "reason": reason})
+    assert not TX.usable()[0] and "lists no model" not in TX.usable()[1]
+    service["says"] = good
+    assert _call("GET", "/api/speech") == (200, {"ok": True}), "the failure was kept"
+
+
+def test_a_corrected_key_is_asked_with_at_once(service):
+    """The list belongs to the key it was asked with: another key can reach other models at the same address."""
+    good, service["says"] = service["says"], {"data": [{"id": "gpt-6"}]}
+    assert _call("GET", "/api/speech")[1]["reason"] == "no_model"
+    service.update(says=good, key="sk-2")
+    assert _call("GET", "/api/speech") == (200, {"ok": True})
+
+
+@pytest.mark.parametrize("says", [{"data": [{"id": "gpt-6"}]}, _http(404)])
+def test_a_service_that_answers_without_a_speech_model_is_said_to_have_none(service, says):
+    service["says"] = says
+    for _ in range(3):
+        assert _call("GET", "/api/speech")[1] == {"ok": False, "reason": "no_model"}
+    assert service["asked"] == 1, "an answer is kept for ten minutes"
+
+
+def test_a_list_without_a_wrapper_is_a_list(service):
+    service["says"] = [{"id": "whisper-1"}]
+    assert _call("GET", "/api/speech") == (200, {"ok": True})
+
+
+def test_the_other_ways_to_hear_still_work_when_the_list_cannot_be_read(service, monkeypatch):
+    service["says"] = _http(503)
+    monkeypatch.setattr(TX, "_local_ok", lambda: True)
+    assert _call("GET", "/api/speech") == (200, {"ok": True, "local": True})
+    monkeypatch.setattr(TX, "_local_ok", lambda: False)
+    service["base"] = "https://api.meshpool.example/v1"
+    assert TX.route() == ("chat", TX.CHAT_AUDIO[0])
+
+
+def test_a_sound_file_that_could_not_be_read_once_is_read_when_asked_again(service, monkeypatch, tmp_path):
+    """The same failure behind the agent's file reader: it says to try again, so the same call must really try again."""
+    from meshpool_harness.agent import office_mcp_server as OM
+    monkeypatch.setattr(OM, "_project", lambda: tmp_path)
+    (tmp_path / ".meshpool" / "reads").mkdir(parents=True)
+    f = tmp_path / "call.mp3"
+    f.write_bytes(b"x" * 2000)
+    service["says"] = _http(503)
+    text = OM._read_document_now(str(f))[0]
+    assert "did not answer" in text and "lists no" not in text, text
+    key = OM._memo_key("read_document", f)
+    OM._memo_put(key, (text, False))
+    assert key is not None and OM._memo_get(key) is None, "the failure was kept as the file's text"
 
 
 def test_the_routes_are_behind_the_apps_token():

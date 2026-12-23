@@ -25,7 +25,7 @@ async function micStart(held) {
   let can;                                   // asked first: nobody is asked for a microphone that would be of no use
   try { can = await api("/api/speech"); } catch (e) { return no("failed"); }
   if (MIC.run !== r) return;
-  if (!can.ok) return no(can.reason === "no_ffmpeg" ? "no_ffmpeg" : "no_model", can.reason === "no_ffmpeg" ? undefined : {label: T("chat.open_settings"), fn: () => openSettings("models")});
+  if (!can.ok) return no(can.reason, can.reason === "no_ffmpeg" ? undefined : can.reason === "no_answer" ? {label: T("chat.try_again"), fn: () => micStart(false)} : {label: T("chat.open_settings"), fn: () => openSettings("models")});
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return no("no_mic");
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); }

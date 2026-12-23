@@ -10,8 +10,8 @@ The design these tests hold to:
 - The words go into the message box at the cursor, beside what was typed. Nothing is ever sent by itself. They belong to
   the chat they were spoken in, also when another chat was opened meanwhile. Esc throws the recording away.
 - The microphone is open only while it listens.
-- When something is missing, one sentence says what: no model that hears (asked before the microphone is opened), no
-  microphone, permission refused, the service failed, nothing heard.
+- When something is missing, one sentence says what: no model that hears (asked before the microphone is opened), a service
+  that does not answer or refuses the key, no microphone, permission refused, the service failed, nothing heard.
 - [data-ra="read"] under every reply reads it with the computer's own voices, in a voice of the reply's language, without
   the Markdown signs. A second click stops it, and so does leaving the chat. No voice: one sentence.
 
@@ -317,7 +317,7 @@ def test_the_bar_does_not_move_while_it_listens(page):
 
 
 # ------------------------------------------------------------------------------------- what is missing is said
-@pytest.mark.parametrize("reason", ["no_model", "no_ffmpeg"])
+@pytest.mark.parametrize("reason", ["no_model", "no_ffmpeg", "no_answer", "bad_key"])
 def test_no_speech_here_is_said_before_the_microphone_is_opened(page, reason):
     page.can = {"ok": False, "reason": reason}
     _mic(page).click()
@@ -424,12 +424,13 @@ def test_a_voice_of_a_web_service_is_not_used(page):
 class _Service(BaseHTTPRequestHandler):
     """A model service with a speech model: what it is sent is kept in `got`."""
     got: list = []
+    models = 200                             # the status its model list is answered with
 
     def log_message(self, *a):
         pass
 
     def _send(self, data: bytes, kind: str):
-        self.send_response(200)
+        self.send_response(self.models if self.command == "GET" else 200)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
@@ -444,8 +445,9 @@ class _Service(BaseHTTPRequestHandler):
         self._send(ARABIC.encode("utf-8") if self.path.endswith("/audio/transcriptions") else b"{}", "text/plain; charset=utf-8")
 
 
-@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg is not installed")
-def test_from_the_microphone_to_the_box_with_nothing_faked_between(tmp_path: Path, browser):
+@pytest.fixture
+def whole(tmp_path: Path, browser):
+    """A page of an app whose model service is _Service, with nothing faked between."""
     _Service.got.clear()
     srv = ThreadingHTTPServer(("127.0.0.1", 0), _Service)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -453,11 +455,32 @@ def test_from_the_microphone_to_the_box_with_nothing_faked_between(tmp_path: Pat
     app = App(tmp_path, _port(), None, base_url=url, extra_env={"MESHPOOL_BASE_URL": url})   # conftest.py leaves a dead address in the environment
     try:
         pg = _open(browser, app.base)
-        _talk(pg)
-        _box(pg, ARABIC)
-        sound = [b for p, b in _Service.got if p.endswith("/audio/transcriptions")]
-        assert len(sound) == 1 and b"piece.mp3" in sound[0] and len(sound[0]) > 1500
+        yield pg
         pg.close()
     finally:
+        _Service.models = 200
         app.stop()
         srv.shutdown()
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg is not installed")
+def test_from_the_microphone_to_the_box_with_nothing_faked_between(whole):
+    _talk(whole)
+    _box(whole, ARABIC)
+    sound = [b for p, b in _Service.got if p.endswith("/audio/transcriptions")]
+    assert len(sound) == 1 and b"piece.mp3" in sound[0] and len(sound[0]) > 1500
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg is not installed")
+def test_a_service_that_was_down_for_a_moment_hears_at_the_next_try(whole):
+    """It was said to have no speech model, and for ten minutes the microphone went on saying so."""
+    _Service.models = 503
+    _mic(whole).click()
+    _says(whole, "speech.no_answer")
+    assert not whole.evaluate("() => __sp.asked"), "the microphone was opened for nothing"
+    _Service.models = 200
+    whole.locator("#toasts .tact").click()
+    _listening(whole, True)
+    whole.wait_for_timeout(700)
+    _mic(whole).click()
+    _box(whole, ARABIC)

@@ -797,6 +797,8 @@
  "speech.read_stop": "Stop reading",
  "speech.only_code": "There is nothing to read aloud in this reply.",
  "speech.no_model": "Your model service cannot turn speech into words. Choose another one in Settings, or type your message.",
+ "speech.no_answer": "Your model service did not answer. Try again in a moment, or type your message.",
+ "speech.bad_key": "Your model service refused your key. Check the key in Settings, or type your message.",
  "speech.no_ffmpeg": "The part of meshpool that reads sound is missing. Install meshpool again, or type your message.",
  "speech.no_mic": "No microphone was found. Connect one, then try again.",
  "speech.denied": "meshpool may not use the microphone. Allow it in your computer's privacy settings, then try again.",

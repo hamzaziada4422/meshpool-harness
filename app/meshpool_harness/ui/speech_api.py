@@ -2,7 +2,7 @@
 recording here to get the words back. The work is in transcribe.py. Nothing of a recording is kept.
 
 GET  /api/speech                           {"ok": true} (with "local": true when the sound stays on this computer), or
-                                           {"ok": false, "reason": "no_model" | "no_ffmpeg"}
+                                           {"ok": false, "reason": "no_model" | "no_ffmpeg" | "no_answer" | "bad_key"}
 POST /api/speech/transcribe?language=ar    the recording as it is; answers {"text": words}, or a status of 400 or more"""
 from __future__ import annotations
 
@@ -16,7 +16,10 @@ def handle(method: str, u, body: bytes = b""):
     if method == "GET" and u.path == "/api/speech":
         if not TX.ffmpeg():
             return 200, {"ok": False, "reason": "no_ffmpeg"}
-        how = TX.route()[0]
+        try:
+            how = TX.route()[0]
+        except TX.NoList as e:
+            return 200, {"ok": False, "reason": "bad_key" if e.bad_key else "no_answer"}
         if not how:
             return 200, {"ok": False, "reason": "no_model"}
         return 200, {"ok": True, **({"local": True} if how == "local" else {})}
