@@ -17,8 +17,10 @@ through here:
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
+import re
 import stat
 import tempfile
 import threading
@@ -158,6 +160,14 @@ def atomic_write_bytes(path, data: bytes, *, fsync: bool = True, mode: int | Non
         with contextlib.suppress(OSError):
             os.unlink(tmp)
         raise
+
+
+def own_name(label: str, *what) -> str:
+    """A name for a working copy that says what it is (label, cut at 150 bytes) and that nothing else shares: a hash
+    of `what` (the source's whole path, the part, the text) follows. A name made from the source's own name alone let
+    2025/report.docx and 2026/report.docx write over each other's copy."""
+    tag = re.sub(r"[^\w.-]+", "_", label).encode("utf-8", "ignore")[:150].decode("utf-8", "ignore").strip("_.")
+    return f"{tag or 'file'}-{hashlib.sha1(repr(what).encode('utf-8', 'replace')).hexdigest()[:8]}"
 
 
 def staged_names(paths, into=None) -> list[str]:

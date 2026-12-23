@@ -396,11 +396,11 @@ def transcribe(path, language: str = "", progress=None) -> str:
 
 def saved_copy(path, text: str) -> Path:
     """A copy of a transcript in meshpool's own folder (never the user's project), for a reader that was given part."""
-    from meshpool_harness import config as C
+    from meshpool_harness import config as C, fsio
     p = Path(str(path))
     d = C.home() / "transcripts"
     d.mkdir(parents=True, exist_ok=True)
-    dest = d / (re.sub(r"[^\w.-]+", "_", p.stem)[:80] + ".transcript.md")
+    dest = d / (fsio.own_name(p.stem, str(p.resolve()), text) + ".transcript.md")
     dest.write_text(text + "\n", encoding="utf-8")
     return dest
 

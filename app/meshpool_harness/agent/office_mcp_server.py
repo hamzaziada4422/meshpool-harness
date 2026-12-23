@@ -1597,12 +1597,14 @@ def _memo_file(key) -> Path | None:
     return reads / "_same" / f"{key[0]}-{h}.txt"
 
 
+_OWN_COPY = re.compile(r"-[0-9a-f]{8}\.md$")         # the end of a name _overflow_file gives
+
+
 def _memo_valid(text: str) -> bool:
-    """A kept read that points at its whole text in the read cache is good only while that file is still there."""
-    for f in re.findall(r"in this chat's folder \(([^()\n]+?\.md)\)", text):
-        if not Path(f).exists():
-            return False
-    return True
+    """A kept read that points at its whole text in the read cache is good only while that file is still there, under
+    a name no other read shares: a copy from before 0.0.53 (report.md) may hold another document of that name."""
+    return all(_OWN_COPY.search(f) and Path(f).exists()
+               for f in re.findall(r"in this chat's folder \((.+?\.md)\)", text))
 
 
 def _memo_get(key) -> str | None:
@@ -1686,11 +1688,15 @@ def _read_document_now(path: str, sheet: str | None = None, pages: str | None = 
 READ_CHARS = int(os.environ.get("MH_READ_CHARS", "7000") or 7000)   # under the agent's own cut (8000 a tool result)
 
 
-def _overflow_file(src: Path, what: str) -> Path:
+def _overflow_file(src: Path, what: str, text: str) -> Path:
     """Where the whole text of a long read goes: .meshpool/reads/ inside this chat's folder, which the agent reads
     with read_file. The app's own tool-output folder is outside the agent's folder: in the Edita run the agent was
-    pointed there and could not open it."""
-    tag = re.sub(r"[^A-Za-z0-9._-]+", "_", f"{src.stem} {what}".strip())[:80].strip("_") or "read"
+    pointed there and could not open it. The name says which document it is (its folder and name), and a hash of the
+    whole path, the part and the text keeps it this read's own: 2025/report.docx and 2026/report.docx, two Arabic
+    names, or one scan read in two ways each wrote over the other's copy."""
+    from meshpool_harness.fsio import own_name
+    folder = src.parent.name if src.parent != _project() else ""
+    tag = own_name(f"{folder} {src.stem} {what}".strip(), str(src), what, text)
     d = _project() / ".meshpool" / "reads"
     d.mkdir(parents=True, exist_ok=True)
     return d / f"{tag}.md"
@@ -1703,7 +1709,7 @@ def _capped(text: str, src: Path, what: str = "", guide: str = "") -> str:
     if len(text) <= READ_CHARS:
         return text
     try:
-        f = _overflow_file(src, what)
+        f = _overflow_file(src, what, text)
         f.write_text(text, encoding="utf-8")
     except (OSError, ValueError) as e:
         swallowed(e, "agent.office_mcp_server._capped")
@@ -4851,7 +4857,8 @@ def _kit_tool(name):
             if src and ext:            # a working file the agent reads (a profile, an id map): kept out of the user's
                 d = _project() / ".meshpool" / "kits"      # folder (0.0.36 client run left "..._profile.json" beside the deck)
                 d.mkdir(parents=True, exist_ok=True)
-                kw["output"] = str(d / (Path(src).stem + "_" + name.split("_", 1)[1] + ext))
+                from meshpool_harness import fsio as FS
+                kw["output"] = str(d / (FS.own_name(Path(src).stem, str(src)) + "_" + name.split("_", 1)[1] + ext))
             elif src and _project().resolve() not in Path(src).resolve().parents:   # an attachment: write in the project
                 kw["output"] = str(_project() / (Path(src).stem + "_" + name.split("_", 1)[1] + Path(src).suffix))
         text, failed = fn(**kw)
