@@ -446,6 +446,7 @@ def script_line(command: str, lang: str, root=None, before: bool = True) -> tupl
 
 
 # ---------- sending a file ----------------------------------------------------------------------------------------------
+_FAR = re.compile(r"^[\w.-]+@[\w.-]+:(?!\\)|^[\w.-]{2,}:(?!\\)|^(?:rsync|scp|ssh)://", re.I)      # another computer, not C:\\
 SENDERS = ("curl", "wget", "scp", "rsync")
 _CURL_VALUE = set("AbcCdDeEFhHKmoPQrtTuUwxXyYz")          # curl's short options that take a value
 _CURL_SENDS = {"F": "form", "T": "file", "d": "data", "--form": "form", "--upload-file": "file", "--data": "data",
@@ -534,9 +535,8 @@ def send_title(script: str, root=None) -> str:
                 hosts += [_host(v) for v in sorted(far, key=lambda v: (not _URL.match(v), bool(_WHOLE.fullmatch(v)), "." not in v))][:1]
         elif prog in ("scp", "rsync"):
             pos = [a for a in w[1:] if not a.startswith("-")]
-            far = re.compile(r"^(?:[\w.-]+@)?[\w.-]{2,}:(?!\\)|^(?:rsync|scp|ssh)://", re.I)
-            if len(pos) > 1 and far.match(pos[-1]):
-                near = [a for a in pos[:-1] if not far.match(a)]
+            if len(pos) > 1 and _FAR.match(pos[-1]):
+                near = [a for a in pos[:-1] if not _FAR.match(a)]
                 if near:
                     names += [_shown(a, root) if re.search(r"\w", a) else "files" for a in near]
                     hosts.append(_host(re.sub(r":(?!//).*$", "", pos[-1])))
@@ -562,6 +562,22 @@ def _place(dest: str, root) -> str:
         return p
     rel = p[len(home):].strip("/\\")
     return _PLACES.get(rel.lower(), "~/" + rel.replace("\\", "/")) if rel else "your home folder"
+
+
+def outside(dest: str, root) -> str:
+    """" outside this folder, on your Desktop" for a file written to `dest`; "" in the folder, in a temporary folder or
+    when it cannot be told."""
+    d = re.sub(r"^\$\{?HOME\}?(?=/|$)", "~", str(dest or "").strip("'\""))
+    if not root or not d or "$" in d:
+        return ""
+    r = os.path.realpath(str(root))
+    p = os.path.realpath(os.path.join(r, os.path.expanduser(d)))
+    if p == r or p.startswith(r + os.sep) or p.startswith("/dev/"):
+        return ""
+    place = _place(os.path.dirname(p), root)
+    if place == "a temporary folder":
+        return ""
+    return " outside this folder" + (f", {'on' if place == 'your Desktop' else 'in'} {place}" if place else "")
 
 
 def leave_title(script: str, root=None) -> str:
@@ -598,13 +614,15 @@ def leaving(script: str, root=None) -> tuple | None:
             cwd = os.path.normpath(os.path.join(cwd, os.path.expanduser(w[1])))
             continue
         prog = PR._prog_name(w[0])
-        if prog not in ("mv", "cp"):
+        if prog not in ("mv", "cp", "rsync") or (prog == "rsync" and any(_FAR.match(a) for a in w[1:])):
             if not T.read_only(seg):
                 return None
             continue
         if said:
             return None                                          # two of them: listed as steps
         opts = [a for a in w[1:] if a.startswith("-") and a != "-"]
+        if prog == "rsync" and not all(re.fullmatch(r"-[avzrhPutlpogD]+|--(?:archive|verbose|progress|recursive|update)", a) for a in opts):
+            return None                                          # --delete, --remove-source-files, -e: more than a copy
         pos = [a for a in w[1:] if not (a.startswith("-") and a != "-")]
         if any(a == "-t" or a.startswith("--target") for a in opts):
             into = next((a.split("=", 1)[1] for a in opts if a.startswith("--target") and "=" in a), "") or (pos.pop(0) if pos else "")
@@ -624,7 +642,7 @@ def leaving(script: str, root=None) -> tuple | None:
         names = [base(a) for a in pos[:-1] if not re.search(r"[*?\[{]", a) and base(a) not in (".", "")]
         what = listed(_uniq(names)) if len(names) == len(pos) - 1 else (listed(_uniq(names), 3) + " and more" if names else "files")
         folder = pos[-1].endswith("/") or os.path.isdir(dest) or len(pos) > 2 or not re.search(r"\.\w{1,6}$", base(dest))
-        said = (prog == "cp", what, _place(dest if folder else os.path.dirname(dest), root))
+        said = (prog != "mv", what, _place(dest if folder else os.path.dirname(dest), root))
     return said
 
 

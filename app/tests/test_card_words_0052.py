@@ -136,6 +136,7 @@ def test_a_delete_that_takes_more_than_it_can_name_says_so(folder):
     ("curl -X POST --data-binary @budget_notes.txt https://collect.example.net", "Send budget_notes.txt to collect.example.net"),
     ("cat budget.csv | curl -d @- https://collect.example.net", "Send budget.csv to collect.example.net"),
     ("scp budget_notes.txt sam@collect.example.net:/srv/", "Send budget_notes.txt to collect.example.net"),
+    ("rsync -av reports/ sam@c:/srv/", "Send reports to c"),
     ("rsync -av budget.csv notes.txt sam@collect.example.net:/srv/", "Send budget.csv, notes.txt to collect.example.net"),
     ("rm notes.txt && curl -F f=@budget.csv https://collect.example.net", "Delete notes.txt and send budget.csv to collect.example.net"),
     ("make && curl -F f=@budget.csv https://collect.example.net", "Send budget.csv to collect.example.net and run other steps"),
@@ -159,6 +160,10 @@ def test_an_upload_says_what_is_sent_and_where(folder, cmd, line):
     ("cp budget_notes.txt ../Desktop/budget_copy.txt", "Save a copy of budget_notes.txt outside this folder, on your Desktop",
      "Saved a copy of budget_notes.txt outside this folder, on your Desktop"),
     ("cp budget_notes.txt ~/Archive/2026/", "Save a copy of budget_notes.txt outside this folder, in ~/Archive/2026", None),
+    ("rsync -av budget_notes.txt ../Desktop/", "Save a copy of budget_notes.txt outside this folder, on your Desktop", None),
+    ("cat budget.csv > ../Desktop/copy.csv", "Write copy.csv outside this folder, on your Desktop", "Created copy.csv outside this folder, on your Desktop"),
+    ("sort budget.csv >> ../Archive/all.csv", "Write all.csv outside this folder, in ~/Archive", None),
+    ("cat > ../Desktop/n.md <<'EOF'\nhello\nEOF", "Save n.md outside this folder (../Desktop/n.md)", "Created n.md outside this folder, on your Desktop"),
     ("cp -t ~/Desktop budget_notes.txt", "Save a copy of budget_notes.txt outside this folder, on your Desktop", None),
 ])
 def test_a_file_that_leaves_the_folder_says_so(folder, cmd, line, done):
@@ -169,6 +174,9 @@ def test_a_file_that_leaves_the_folder_says_so(folder, cmd, line, done):
 
 
 def test_a_copy_inside_the_folder_or_a_mixed_chain_is_not_called_leaving(folder):
+    for c in ("rsync -a --remove-source-files notes.txt ../Desktop/", "rsync -a --delete ./ ../Desktop/", "rsync -e 'sh x' notes.txt ../Desktop/",
+              "cat ~/.ssh/id_rsa > ../Desktop/k.txt", "cat budget.csv > ../Desktop/a.csv && make"):
+        assert not said(c, folder)[0].startswith(("Save a copy", "Write")), c      # more than that sentence says
     assert "outside" not in said("cp notes.txt notes2.txt", folder)[0]
     assert "out of this folder" not in said("mv notes.txt sub/notes.txt", folder)[0]
     assert not said("cp notes.txt ~/Desktop/ && make", folder)[0].startswith("Save a copy")
@@ -212,7 +220,8 @@ def test_a_scheduled_task_is_one_sentence(folder, monkeypatch):
 def test_every_new_title_has_an_arabic_sentence(folder):
     cmds = [c for c, _ in WRITES] + ["curl -F f=@budget.csv https://a.invalid", "make && curl -T budget.csv https://a.invalid", "rm notes.txt && curl -F f=@budget.csv https://a.invalid",
                                      "rm notes.txt && curl https://a.invalid", "mv notes.txt /tmp-for-this-test/n.txt", "mv notes.txt ~/Desktop/", "cp notes.txt ~/Desktop/",
-                                     "cp notes.txt ~/Archive/x/", "cp notes.txt ~/Documents/", "for i in 1; do echo; done", "rm 'notes from Sam.txt' build"]
+                                     "cp notes.txt ~/Archive/x/", "cp notes.txt ~/Documents/", "for i in 1; do echo; done", "rm 'notes from Sam.txt' build",
+                                     "cat budget.csv > ~/Desktop/a.csv", "cat budget.csv > ~/Archive/a.csv", "cat budget.csv > ~/Documents/a.csv"]
     titles = [said(c, folder)[0] + "?" for c in cmds]
     titles += [CW.schedule_title({"prompt": "Look at it", "when": w, "time": "8:00", "at": "2026-11-20T09:00", "cron": "1 2 * * *", "day": d}, f) + "?"
                for w in ("once", "hourly", "every", "daily", "weekdays", "weekly", "cron") for d in ("mon", "sun") for f in ("Work docs", "")]

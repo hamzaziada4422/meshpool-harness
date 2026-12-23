@@ -989,7 +989,7 @@ _HEREDOC_TARGET = re.compile(r"(?:\bcat|\btee(?:\s+-a)?)\s*(?:>>?\s*)?(?P<f>" + 
                              + _QWORD + r")\s*<<")
 
 
-def _heredoc_title(s: str) -> str:
+def _heredoc_title(s: str, root=None) -> str:
     """Title for a script with a heredoc (`cat > chart.py <<'EOF' ... EOF` then `python chart.py`, or `python - <<'EOF'`):
     from what it does, not from the lines of the program text (Lina, 0.0.19: "Run 27 steps: cat, import, ...")."""
     if "<<" not in s:
@@ -1010,7 +1010,8 @@ def _heredoc_title(s: str) -> str:
     step = f"a {lang} step{on}" if lang else f"a step{on}"
     if written:
         ran = bool(re.search(r"(?:python[\d.]*|node|Rscript|ruby|perl|bash|sh)\s+\S*" + re.escape(written), head))
-        return f"Write {written} and run it ({step})?" if ran else f"Write {written}?"
+        away = "" if re.search(r"(?:^|[;&|\n])\s*cd\s", head) else CW.outside(w.group("f") or w.group("g"), root)
+        return f"Write {written} and run it ({step})?" if ran else f"Write {written}{away}?"
     return f"Run {step}?"
 
 
@@ -1161,7 +1162,7 @@ def _command_title(script: str, root=None) -> str:
     conv = _office_title(s)                           # Sara: "Convert Board_Update_Q3.pptx to PDF", not the soffice line
     if conv:
         return conv + "?"
-    hd = _heredoc_title(s)                            # a heredoc's lines are text for a program, never steps
+    hd = _heredoc_title(s, root)                            # a heredoc's lines are text for a program, never steps
     sent = CW.send_title(_strip_heredocs(s)[0] if hd else s, root)
     if sent:                                          # a file that leaves the computer is said before anything else
         others = [x for x in CW.steps_of(_strip_heredocs(s)[0]) if _step_name(x) not in CW.SENDERS and not T.read_only(x)
@@ -1193,11 +1194,21 @@ def _command_title(script: str, root=None) -> str:
     if re.search(r"(?:^|[\s;&|(])(?:curl|wget)(?=\s|$)", s):   # a URL that is only text (an XML namespace in a
         host = re.search(r"https?://([^/\s'\"]+)", s)         # script, a link in a commit message) is not the network
         return "Use the internet" + (f" ({host.group(1)})" if host else "") + "?"
+    left = "" if PR.DELETES.search(s) else CW.leave_title(s, root)
+    if left:                                      # only a copy or a move on this computer (and looking), rsync too
+        return left + "?"
     if PR.NETWORK.search(s):
         return "Use the internet? (" + _cmd_brief(s) + ")"
-    left = "" if PR.DELETES.search(s) else CW.leave_title(s, root)
-    if left:
-        return left + "?"
+    # a redirection the shell makes, not a ">" inside a quoted program (first-hour run: awk 'NR>1{n++ ...}' asked
+    # "Write 1{n++?"): found where quotes are blanked out, then the file name read from the command itself
+    mk = PR._OKREDIR.sub(lambda m: " " * len(m.group(0)), PR._scan(s)[0])
+    red = re.search(r"(?<![0-9&])>>?", mk)
+    dest = re.match(r"\s*(" + _QWORD + ")", s[red.end():]) if red else None
+    if dest and root and not more and not PR.compound(s[:red.start()]) and not s[red.end() + dest.end():].strip() and \
+            PR.safe_read(s[:red.start()].strip(), root):
+        away = CW.outside(dest.group(1), root)
+        if away:
+            return f"Write {CW.base(dest.group(1).strip(chr(39) + chr(34)))}{away}?"
     own = _in_root(s, root)
     if PR._HOME_REF.search(own) or re.search(r"(?:^|[\s'\"=(])~(?:/|\s|$)|/(?:home|Users)/|\b[A-Za-z]:\\Users\\", own):
         # release review: `cat $HOME/.ssh/id_rsa` asked under "Look at files in this folder?", which anyone would allow
@@ -1230,11 +1241,6 @@ def _command_title(script: str, root=None) -> str:
         return ("Read " + CW.listed(files) + "?") if files else "Look at files in this folder?"
     if re.search(r"\bsed\s+(?:-\w*\s+)*-i", s) and files and not more:
         return "Change " + CW.listed(files) + "?"
-    # a redirection the shell makes, not a ">" inside a quoted program (first-hour run: awk 'NR>1{n++ ...}' asked
-    # "Write 1{n++?"): found where quotes are blanked out, then the file name read from the command itself
-    mk = PR._OKREDIR.sub(lambda m: " " * len(m.group(0)), PR._scan(s)[0])
-    red = re.search(r"(?<![0-9&])>>?", mk)
-    dest = re.match(r"\s*(" + _QWORD + ")", s[red.end():]) if red else None
     if dest and not more:
         return f"Write {os.path.basename(dest.group(1).strip(chr(39) + chr(34)))}?"
     # the first real step (not cd, export or VAR=...), up to three words before an option or a quoted argument
