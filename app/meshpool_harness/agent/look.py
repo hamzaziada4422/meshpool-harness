@@ -1515,7 +1515,9 @@ def _tidy_scratch(agent, final: str) -> list[Path]:
     moved = []
     dest = out_dir(agent) / "scratch"
     stamp = int(time.time())
-    picked = list(dict.fromkeys(CL.scratch_pictures(added, final, changed) + CL.stray_files(added, final, root)))
+    asked = "\n".join(CL.user_texts(getattr(agent, "messages", [])))
+    picked = list(dict.fromkeys(CL.scratch_pictures(added, final, changed, asked)
+                                + CL.stray_files(added, final, root, asked)))
     for p in picked:
         try:
             rel = Path(p).resolve().relative_to(root.resolve())

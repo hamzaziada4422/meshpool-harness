@@ -602,9 +602,8 @@ def _with_attached_template(files: list | None) -> list | None:
 
 def _memo_not_deck() -> str:
     """A refusal when the user's latest messages ask for a Word document (a memo, an investment memorandum, a report)
-    and no slides. 0.0.33 live run: "a DCF and an investment memorandum for Autodesk" was built as a deck, which the
-    end-of-turn tidy then put away as a kind nobody asked for, so the user got the workbook and no memo. Off with the
-    tidy (MH_TIDY_OUTPUTS=0), which is what would hide the deck."""
+    and no slides. 0.0.33 live run: "a DCF and an investment memorandum for Autodesk" was built as a deck, so the
+    user got the workbook and no memo. Off with the tidy (MH_TIDY_OUTPUTS=0)."""
     try:
         from meshpool_harness.agent import tidy
         t = str(getattr(_CALL, "asked", "") or "")

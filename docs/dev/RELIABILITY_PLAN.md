@@ -220,12 +220,11 @@ Small laptops (8 GB and 4 GB)
   the turn.
 
 The user gets one file when they ask for one (Ferrari / Pirelli)
-- In work chats, a script, JSON batch or CSV dump that a file tool writes into the user's folder is refused, with the
-  task's private $TMPDIR to use instead.
-- At the end of every turn, files the turn created that the user did not ask for are moved to .meshpool/work/<stamp>/
-  in the folder. Nothing is deleted, and inputs and files that were there before the turn are never touched. The chat
-  says what was moved. A kind counts as asked when it is named in words in English or Arabic ("a deck", "an Excel
-  model", "عرض تقديمي") or by a new file name. MH_TIDY_OUTPUTS=0 turns this off.
+- At the end of every turn in a work chat, the new files the app knows are working material are moved to
+  .meshpool/work/<stamp>/ in the folder: a script the model wrote and ran that the reply does not name, and, when it
+  ran six or more of them, what they left behind beside the files the reply names. Everything else stays and gets a
+  card (agent/worksteps.py, core/filecards.py). Nothing is deleted, and the chat says what was moved.
+  The words of the request are only a reason to keep a file. MH_TIDY_OUTPUTS=0 turns this off.
 - edit_office_file on the attached workbook is refused when the user asked for a deck, until they ask for the workbook
   to be fixed. The refusal tells the agent to build from what is sound and name the bad figures in its reply. The
   Ferrari chat spent two hours repairing the workbook instead of making the deck.

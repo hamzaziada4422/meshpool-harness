@@ -160,24 +160,36 @@ def nudge(pairs: list[tuple[str, str]]) -> str:
 _SCRATCH_NAME = re.compile(r"(?:^|[_\-. ])(?:check|checks|crop|cropped|zoom|zoomed|preview|debug|test|tmp|temp|scratch|"
                            r"half|left|right|top|bottom|detail|closeup|close-up|inspect|verify|look|review|reviewed|"
                            r"render|rendered|snapshot|qa)(?:[_\-. \d]|$)", re.I)
+_PREVIEW = re.compile(r"crop|preview|snapshot|render", re.I)
 OFFICE = {".pptx", ".pptm", ".xlsx", ".xlsm", ".docx", ".pdf"}
 
 
-def scratch_pictures(added, reply: str, changed=()) -> list[Path]:
+def _in_request(words: re.Pattern, stem: str, asked: str) -> bool:
+    """Is the word that makes this name look like working material one the person used ("a preview", "v1 and v2")?"""
+    return any(re.search(r"(?<!\w)" + re.escape(w.lower()) + r"(?!\w)", asked.lower()) for w in words.findall(stem))
+
+
+def scratch_pictures(added, reply: str, changed=(), asked: str = "") -> list[Path]:
     """Pictures this turn added to the project folder only to check its own work: not named in the reply, while
     another file made this turn is (that one is the deliverable), or the turn made or changed a deck, workbook or
     document (changed: the turn's other files), and named as a check (crop, zoom, preview, check, review, render,
     left, right ...). Release report, Nov 2026: crops of the slide were left in the user's folder; 0.0.36: review
-    pictures of an added slide were left next to the deck."""
+    pictures of an added slide were left next to the deck. Never when the person asked for a picture or a
+    preview (`asked`: their messages), or a page made this turn shows it."""
+    from meshpool_harness.agent import tidy as TD
+    if ".png" in TD.asked([asked])[0]:
+        return []
     pics = [Path(f) for f in added or [] if Path(f).suffix.lower() in IMG and Path(f).is_file()]
     if not pics:
         return []
     text = str(reply or "")
     named = {Path(f).name for f in added or [] if Path(f).name in text}
     office = {Path(f).name for f in list(added or []) + list(changed or []) if Path(f).suffix.lower() in OFFICE}
+    pages = "\n".join(Path(f).read_text(encoding="utf-8", errors="ignore") for f in added or []
+                      if Path(f).suffix.lower() in (".html", ".htm", ".css", ".md") and Path(f).is_file())
     out = []
     for p in pics:
-        if p.name in text:
+        if p.name in text or p.name in pages or _in_request(_PREVIEW, p.stem, asked):
             continue
         if ((named - {p.name}) or office) and _SCRATCH_NAME.search(p.stem):
             out.append(p)
@@ -187,14 +199,15 @@ def scratch_pictures(added, reply: str, changed=()) -> list[Path]:
 # A deck, workbook or document saved again under a variant of its own name: "Board (updated).pptx", "Board-final.pptx"
 _VARIANT = re.compile(r"^(?P<base>.+?)(?:\s*\(updated(?:\s+\d+)?\)|[\s_\-]+(?:final|draft|tmp|temp|v\d+)"
                       r"(?:[\s_\-]*\d+)?)+$", re.I)
+_VARIANT_WORD = re.compile(r"updated|final|draft|v\d+", re.I)
 _RUN_DIR = re.compile(r"^mh_out", re.I)
 
 
-def stray_files(added, reply: str, root) -> list[Path]:
+def stray_files(added, reply: str, root, asked: str = "") -> list[Path]:
     """Files this turn added to the project folder that are not the deliverable: an earlier save of the same file
-    under a variant name ("Board (updated).pptx" beside "Board-final.pptx") when the reply names another of them (else
-    the newest is the deliverable), and what `meshpool run` left in mh_out*/ . The user's own files (not added this
-    turn) are never in the list. 0.0.36: "1 slide added to my deck" left "(updated)", "-final" and mh_out files."""
+    under a variant name ("Board (updated).pptx" beside "Board-final.pptx") when the reply names another of them and
+    the person did not ask for versions in those words ("a v1 and a v2": `asked`, their messages), and what
+    `meshpool run` left in mh_out*/ . The user's own files (not added this turn) are never in the list. 0.0.36: "1 slide added to my deck" left "(updated)", "-final" and mh_out files."""
     root = Path(root)
     text = str(reply or "")
     files = [Path(f) for f in added or [] if Path(f).is_file()]
@@ -222,11 +235,8 @@ def stray_files(added, reply: str, root) -> list[Path]:
         if len(family) < 2:
             continue
         said = [f for f in family if f.name in text]
-        try:
-            keep = said or [max(family, key=lambda x: x.stat().st_mtime)]
-        except OSError:
-            continue
-        out += [f for f in made if f not in keep]
+        if said:                                               # it names none: they may both be what was asked for
+            out += [f for f in made if f not in said and not _in_request(_VARIANT_WORD, f.stem, asked)]
     return out
 
 

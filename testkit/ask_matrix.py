@@ -1,10 +1,10 @@
 """Everyday asks and the files a good model makes for them: what the end-of-turn tidy hides, and what gets no file card.
 Run from the repository root: python3 testkit/ask_matrix.py   (exit 1 while any ask loses a file)"""
-import os, sys, tempfile
+import os, sys, tempfile, zipfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
-from meshpool_harness.agent import tidy
-from meshpool_harness.core import deliver
+from meshpool_harness.agent import tidy, worksteps
+from meshpool_harness.core import deliver, filecards
 CASES = [
     ("Make me a zip of these three files", ["files.zip"]),
     ("Bundle the deck and the Excel model together so I can email them", ["deck.pptx", "model.xlsx", "bundle.zip"]),
@@ -38,15 +38,31 @@ CASES = [
     ("Build a slide deck template", ["template.potx"]),
     ("Create a LaTeX paper", ["paper.tex", "paper.pdf"]),
 ]
+
+
+def make(p):
+    """A small file that opens as its kind."""
+    if p.suffix in deliver._ZIPPED:
+        with zipfile.ZipFile(p, "w") as z:
+            z.writestr("[Content_Types].xml", "<Types/>")
+    else:
+        p.write_bytes(b"%PDF-1.4 " + b"x" * 50)
+
+
 bad = 0
 for ask, files in CASES:
     d = Path(tempfile.mkdtemp())
-    before = tidy.snapshot(d)
+    before, held = tidy.snapshot(d), deliver.snapshot(d)
     for f in files:
         (d / f).parent.mkdir(parents=True, exist_ok=True)
-        (d / f).write_bytes(b"x" * 50)
-    hidden = [os.path.relpath(p, d) for p in tidy.strays(d, before, [ask])]
-    no_card = [f for f in files if Path(f).suffix.lower().lstrip(".") not in deliver.DELIVERABLE]
+        make(d / f)
+    (d / "build_it.py").write_text(f"make({files!r})")                     # as a model does it: one script, run once
+    steps = worksteps.Steps("Done.", ["python3 build_it.py"], [])
+    hidden = [f for p in tidy.strays(d, before, [ask], 0.0, steps) if (f := os.path.relpath(p, d)) != "build_it.py"]
+    rows, _ = deliver.verified(deliver.changed_since(held, d), d)          # what the "files" event is made of
+    deliver.mark_new(rows, held, None)
+    cards = {r["path"] for r in filecards.each(filecards.grouped(deliver.for_cards(rows), held, d))}
+    no_card = [f for f in files if f not in cards]
     if hidden or no_card:
         bad += 1
         print(f"FAIL {ask}\n     hidden: {hidden}\n     no card: {no_card}")

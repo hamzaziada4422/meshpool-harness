@@ -34,6 +34,7 @@ from meshpool_harness import pace as PACE
 from meshpool_harness import session_store as SS
 from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import ask as ASK
+from meshpool_harness.agent import worksteps as WST
 from meshpool_harness import config as C
 from meshpool_harness.core import gateway as GW
 from meshpool_harness.core import http as _mhttp
@@ -6915,8 +6916,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 "again until the job finishes; the file lands in the user's folder by itself.")
 
     def _tidy_outputs(self) -> None:
-        """Work chats: the files this turn created in the user's folder that they did not ask for (scripts, JSON
-        batches, CSV dumps, working copies of a workbook) are moved to .meshpool/work/<stamp>/ and the chat says so
+        """Work chats: the working files this turn left in the user's folder (helper scripts it ran, and what a heap of
+        them dumped on the way to the result) are moved to .meshpool/work/<stamp>/ and the chat says so
         (agent/tidy.py; the Ferrari deck chat left about 70 such files and no deck)."""
         self._tidy_before = None
         try:
@@ -6924,9 +6925,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             turn = TD.end(self)
             if turn is None:                               # another chat is still at work here: it tidies for both
                 return
-            before, texts, t0 = turn
+            before, texts, t0, steps = turn
             TD.hide_sidecars(self.root, before, t0)
-            files = TD.strays(self.root, before, texts, t0)
+            files = TD.strays(self.root, before, texts, t0, steps)
             if files:
                 other = TD.built_for_others(str(getattr(getattr(self, "mcp", None), "chat", "") or ""), t0)
                 files = [f for f in files if os.path.realpath(f) not in other]
@@ -7178,41 +7179,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             swallowed(_e, "agent.core._scope_guard")
         return ""
 
-    def _helper_write_guard(self, short: str, c: dict) -> str:
-        """Work chats: a file tool creating a helper file (a script, JSON, a CSV dump) in the user's folder is refused,
-        with the task's private $TMPDIR to use instead (agent/tidy.py)."""
-        if getattr(self, "profile", "") != "work" or short not in ("apply_patch", "write_file", "create_file"):
-            return ""
-        try:
-            from meshpool_harness.agent import tidy as TD
-            if not TD.enabled():
-                return ""
-            a = json.loads((c.get("function") or {}).get("arguments") or "{}")
-            a = a if isinstance(a, dict) else {"input": str(a)}
-            if short == "apply_patch":
-                body = str(a.get("input") or a.get("patch") or "")
-                paths = re.findall(r"(?m)^\*\*\* Add File: (.+?)\s*$", body)
-            else:
-                paths = [str(a.get("path") or a.get("file_path") or "")]
-            env = self.ws._scratch({}) if hasattr(self.ws, "_scratch") else {}
-            scratch = str(env.get("TMPDIR") or "")
-            texts = list(getattr(self, "_user_said", None) or []) or [getattr(self, "_asked_text", "") or ""]
-            for p in paths:
-                q = Path(p) if os.path.isabs(p) else Path(self.root) / p
-                why = TD.helper_refusal(p, self.root, texts, scratch, q.exists())
-                if why:
-                    return why
-        except Exception as _e:  # noqa: BLE001 - a guard never breaks a call
-            swallowed(_e, "agent.core._helper_write_guard")
-        return ""
-
     def _guarded_tool(self, c: dict, g: dict, cut: bool = False) -> str:
         name = (c.get("function") or {}).get("name") or ""
         short = name.rsplit("__", 1)[-1]
+        WST.note(self, c)                              # the end-of-turn tidy reads what the turn wrote and ran
         why = self._office_wait_guard(short, c, g) or self._late_guard(short, g)
         if why:
             return why
-        why = self._helper_write_guard(short, c) or self._scope_guard(short, c)
+        why = self._scope_guard(short, c)
         if why:
             g["rseq"] = g.get("rseq", 0) + 1
             return why
