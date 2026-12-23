@@ -16,9 +16,11 @@ from __future__ import annotations
 
 import base64
 import difflib
+import hashlib
 import io
 import json
 import re
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -29,6 +31,17 @@ from meshpool_harness.core import tools as T
 from meshpool_harness.core.tools import ToolError
 
 NAME = "make_image"
+
+
+class NoPicture(ToolError):
+    """Why no picture was made: words for the model, and `key`, the sentence for the person (ui/strings), which
+    agent/picture_turn.py gives them when the model says something else."""
+
+    def __init__(self, text: str, key: str, **kw):
+        super().__init__(text)
+        self.key, self.kw = key, kw
+
+
 FREE = 4                     # pictures one message may make before the price is asked about
 MOST = 50                    # in one call; an image API takes at most PER_CALL at once
 PER_CALL = 10
@@ -124,16 +137,15 @@ _FOR_WHOM = re.compile(r"(?i)\bfor (?:my|our|the) (?:[\w'-]+ ){0,3}?(?:app|appli
 # In a Code chat a picture word nearly always belongs to the program: "create a banner for the cookie notice", "draw a
 # circle at the mouse position", "create an image and push it to ECR". No list of such requests is ever complete, so there
 # the whole message has to be one plain ask, for the person or by the word for a picture: "draw me a cat", "make a picture
-# of a fox in the snow". Without a word for a picture ("draw me a ..."), or with "image", which is also a Docker one, it has
-# to be of something no program is made of (_SUBJECT). A logo, icon, banner or avatar is not enough. An ask that is missed
-# leaves the chat with the agent it has; one that is wrongly taken moves the person's code work.
+# of a fox in the snow". It has to be of something no program is made of (_SUBJECT), and nothing may say what it is drawn
+# with or when ("in OpenGL", "with paper.js", "on click"): a word right after in, on, with or by is that, unless it is one of
+# a few (_BARE). A logo, icon, banner or avatar is not enough. An ask that is missed leaves the chat with the agent it has;
+# one that is wrongly taken moves the person's code work.
 _ONE = r"(?:an?|two|three|four|five|six|some|\d)"
 _PLAIN = re.compile(
     rf"(?i)(?:(?:hi|hello|hey|ok|okay|also|now)[,\s]+)?{_CAN}(?:"
     rf"(?:make|create|generate|draw|paint|sketch|do)\s+(?:(?:me|us)\s+)?{_ONE}\s+(?:{_NOT_ADJ}[a-z'-]+,?\s+){{0,3}}"
-    r"(?:picture|photo|photograph|illustration|painting|drawing|portrait|cartoon|watercolou?r)s?\s+of"
-    rf"|(?P<image>(?:make|create|generate|draw|paint|sketch)\s+(?:(?:me|us)\s+)?{_ONE}\s+(?:{_NOT_ADJ}[a-z'-]+,?\s+){{0,3}}"
-    r"images?\s+of)"
+    r"(?:picture|image|photo|photograph|illustration|painting|drawing|portrait|cartoon|watercolou?r)s?\s+of"
     r"|(?P<short>(?:draw|paint|sketch|illustrate)\s+(?:me|us))"
     rf")\s+(?P<what>(?:{_ONE}|my)\s+[^\W\d_][^\d_.:;!?\n(){{}}<>=/\\`\"#@*|\[\]]*?)(?:,?\s*please)?\s*[.!?]*\s*")
 _PLAIN_AR = re.compile(
@@ -146,10 +158,16 @@ _SUBJECT = re.compile(
     r"deer|whales?|dolphins?|sharks?|fish|octopus|turtles?|butterfl(?:y|ies)|dragons?|unicorns?|dinosaurs?|mermaids?|"
     r"astronauts?|knights?|pirates?|wizards?|witch(?:es)?|princess(?:es)?|superhero(?:es)?|flowers?|roses?|sunflowers?|forests?|"
     r"mountains?|beach(?:es)?|islands?|waterfalls?|sunsets?|sunrises?|rainbows?|lighthouses?|castles?|villages?|cottages?|"
-    r"house|cake|pizza|coffee|teapots?|bicycles?|sailboats?)\b"
+    r"house|cake|pizza|coffee|teapots?|bicycles?|sailboats?|robots?|city|sea|ocean|moon|garden|woman|man|child|children)\b"
     r"|(?:^|\s)ل?(?:قط[ةه]?|قطط|كلب|كلاب|ثعلب|حصان|خيل|أسد|اسد|نمر|دب|ذئب|أرنب|ارنب|عصفور|طائر|بومة|نسر|بطة|فيل|زرافة|قرد|جمل|"
     r"بقرة|خروف|غزال|حوت|دلفين|سمكة|سلحفاة|فراشة|تنين|ديناصور|أميرة|اميرة|فارس|وردة|ورود|زهرة|زهور|غابة|جبل|جبال|شاطئ|جزيرة|"
-    r"شلال|غروب|قلعة|قرية|بيت|فنجان|قهوة|كعكة|منارة)(?=\s|$)")
+    r"شلال|غروب|قلعة|قرية|بيت|فنجان|قهوة|كعكة|منارة|روبوت|مدينة|بحر|قمر|حديقة|امرأة|رجل|طفل|طفلة|أطفال)(?=\s|$)")
+# "in the snow", "with a hat", "in winter": the picture. "in Unity", "on click", "في بايثون": the program.
+_BARE = re.compile(
+    r"(?i)\b(?:in|on|with|by|through) (?!(?:an?|the|two|three|four|some|his|her|their|my|no|love|space|flight|bed|snow|rain|winter|"
+    r"spring|summer|autumn|watercolou?r|oils?|pencil|ink|black|colou?r|clear|transparent)\b)"
+    r"|(?:^|\s)(?:باستخدام|بواسطة|بلغة|بمكتبة|عبر)(?=\s)|(?:^|\s)(?:في|على|مع)\s+(?!(?:غابة|جبل|شاطئ|جزيرة|حديقة|مدينة|قرية|بحر|بيت|"
+    r"قلعة|طفل|طفلة|قطة|كلب)(?=\s|$))")
 # What says the thing is part of something else, or that more is asked than the picture.
 _MORE = re.compile(
     r"(?i)\b(?:that|which|when\w*|while|where|then|so|if|each|every|it|its|this|these|those|them|to|from|"
@@ -180,7 +198,7 @@ def _plain(own: str) -> bool:
     m = _PLAIN.fullmatch(own) or _PLAIN_AR.fullmatch(own)
     if not m or _MORE.search(m["what"]) or _IN_CODE.search(own) or _DATA.search(own) or OI.about_code(own):
         return False
-    if (m["short"] or m.re is _PLAIN and m["image"]) and not _SUBJECT.search(m["what"]):
+    if not _SUBJECT.search(m["what"]) or _BARE.search(m["what"]):
         return False
     return len(m["what"].split()) <= (6 if m.re is _PLAIN_AR or m["short"] else 16)
 
@@ -243,14 +261,24 @@ def price_of(model: str) -> float:
 def _size(v) -> str:
     """The size to ask for: as given, or a word for a shape, or "" (the image model's own choice)."""
     s = str(v or "").strip().lower().replace("×", "x").replace(" ", "")
-    if re.fullmatch(r"\d{2,4}x\d{2,4}", s):
-        return s
+    m = re.fullmatch(r"(\d{2,5})x(\d{2,5})", s)
+    if m:
+        w, h = int(m.group(1)), int(m.group(2))
+        return f"{w}x{h}" if w >= 64 and h >= 64 else ""   # "00x00": the image model's own choice
     m = re.fullmatch(r"(\d{1,2}):(\d{1,2})", s)
     if m:
         a, b = int(m.group(1)), int(m.group(2))
-        return SIZES[0] if a == b else SIZES[1] if a > b else SIZES[2]
+        return "" if not a or not b else SIZES[0] if a == b else SIZES[1] if a > b else SIZES[2]
     return next((z for w, z in (("square", SIZES[0]), ("land", SIZES[1]), ("wide", SIZES[1]), ("horiz", SIZES[1]),
                                 ("port", SIZES[2]), ("tall", SIZES[2]), ("vert", SIZES[2])) if w in s), "")
+
+
+def _clear(v) -> str:
+    """"transparent" when a clear background is asked for, not when the words say there must be none."""
+    s = str(v or "").strip().lower()
+    if re.search(r"transp|clear|alpha", s):
+        return "" if re.search(r"\b(?:not?|non|without|never|isn'?t|opaque|solid)\b", s) else "transparent"
+    return "transparent" if s in ("none", "no", "no background", "without background") else ""
 
 
 def _nearest(size: str) -> str:
@@ -275,22 +303,36 @@ def _source(agent, name: str) -> dict:
     else:                                                  # a bare name can be more than one picture: _named says which
         tries = [r / x for x in said if "/" in x for r in own + kept]
     found = next((p for p in tries if p.is_file()), None) or (_named(agent, base, own, kept) if base else None)
+    if found is None and (now := _attached(agent)) and len(now) == 1:      # one picture came with this message: it is meant
+        found = now[0]
     if found is None:
-        raise ToolError(f"The picture {base or raw} was not found in this chat's folder or its attachments. Ask the "
-                        "user to attach it, or give its exact name.")
+        have = sorted({p.name for r in own if r.is_dir() for p in r.iterdir() if p.suffix.lower() in _ENDINGS})
+        raise NoPicture(f"The picture {base or raw} was not found in this chat's folder or its attachments, so nothing was "
+                        "sent. " + (f"Pictures in the folder: {', '.join(have[:8])}. " if have else "") +
+                        "Ask the user to attach it, or give its exact name.", "pic.no_file", name=base or raw)
     real = found.resolve()
     inside = any(real == r or r in real.parents for r in (x.resolve() for x in own + kept))
     if not inside and not getattr(ws, "anywhere", False):  # Bypass permissions: no folder limit
-        raise ToolError(f"{base} is not in this chat's folder or its attachments, so it was not sent. Ask the user to "
-                        "attach it to a message.")
+        raise NoPicture(f"{base} is not in this chat's folder or its attachments, so it was not sent. Ask the user to "
+                        "attach it to a message.", "pic.no_file", name=base)
     data = real.read_bytes()
     kind = _kind(data)
+    if kind == TOO_LARGE:
+        raise NoPicture(f"{base} is too large to change here (more than {MOST_PIXELS // 1_000_000} million pixels), so it was "
+                        "not sent. Tell the user, and ask for a smaller copy.", "pic.no_large", name=base)
     if kind not in ("png", "jpeg", "webp") or len(data) > MAX_BYTES:
         data = _smaller(AN.as_png(data) or b"")
         kind = _kind(data)
     if not data:
-        raise ToolError(f"{base} is not a picture that can be opened, so it was not sent.")
-    return {"name": found.name, "data": data, "mime": "image/" + kind}
+        raise NoPicture(f"{base} is not a picture that can be opened, so it was not sent.", "pic.no_open", name=base)
+    return {"name": found.name, "path": str(real), "data": data, "mime": "image/" + kind}
+
+
+def _attached(agent) -> list[Path]:
+    """The pictures attached to this message."""
+    said = str((getattr(agent, "_user_said", None) or [""])[-1])
+    return [p for p in (Path(agent.ws.root) / x for x in re.findall(r"saved at: (.+?)(?:\]|\. It(?:s| is)\b)", said))
+            if p.suffix.lower() in _ENDINGS and p.is_file()]
 
 
 def _named(agent, base: str, own: list[Path], kept: list[Path]) -> Path | None:
@@ -313,24 +355,30 @@ def _named(agent, base: str, own: list[Path], kept: list[Path]) -> Path | None:
         return []
     mine = [r for r in kept if r.name.startswith("chat-") and r.is_dir()]
     found = [p for r in mine for p in sorted(r.iterdir()) if named(p)] + first(own)
-    said = str((getattr(agent, "_user_said", None) or [""])[-1])
-    now = {(Path(agent.ws.root) / p).resolve() for p in re.findall(r"saved at: (.+?)(?:\]|\. It(?:s| is)\b)", said)}
+    now = {p.resolve() for p in _attached(agent)}
     found = [p for p in found if p.resolve() in now] or found
     if len(found) > 1:                                     # the same picture kept twice is one picture
         found = list({p.read_bytes(): p for p in reversed(found)}.values())[::-1]
     if len(found) > 1:
-        raise ToolError(f"{len(found)} pictures here are called {base}, so nothing was sent: " + "; ".join(map(str, found))
+        raise NoPicture(f"{len(found)} pictures here are called {base}, so nothing was sent: " + "; ".join(map(str, found))
                         + ". Call make_image again with the full path of the one the user means. Ask them only if the chat "
-                          "does not make it clear.")
+                          "does not make it clear.", "pic.no_which", name=base)
     return found[0] if found else next(iter(first([r for r in kept if r not in mine])), None)
 
 
+TOO_LARGE = "too large"
+MOST_PIXELS = 178_000_000    # Pillow opens no picture above this
+_ENDINGS = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".heic", ".heif", ".avif", ".ico")
+
+
 def _kind(data: bytes) -> str:
-    """png, jpeg, webp, gif or another picture format; "" for a file that is not a picture."""
+    """png, jpeg, webp, gif or another picture format; TOO_LARGE; "" for a file that is not a picture."""
     from PIL import Image
     try:
         with Image.open(io.BytesIO(data)) as im:
             return str(im.format or "").lower()
+    except Image.DecompressionBombError:
+        return TOO_LARGE
     except Exception:  # noqa: BLE001 - not a picture
         return ""
 
@@ -346,34 +394,71 @@ def _smaller(png: bytes) -> bytes:
         return out.getvalue()
 
 
+def _can_save(root: Path) -> None:
+    """The pictures are paid for once they are made, so that they can be kept is known before anything is sent."""
+    try:
+        with tempfile.TemporaryFile(dir=root) as f:
+            f.write(b"x")
+    except OSError:
+        raise NoPicture("The chat's folder is gone or files cannot be saved in it, so nothing was sent and nothing was paid. Tell the "
+                        "user, and that another folder can be chosen for this chat.", "pic.no_folder") from None
+
+
 def prepare(agent, args: dict) -> dict:
     """The job, or a ToolError in plain words. Nothing is sent and nothing is asked here."""
+    c = _count(agent)
+    try:
+        job = _prepare(agent, args, c)
+    except NoPicture as e:
+        c["why"] = (e.key, e.kw)
+        raise
+    c.pop("why", None)
+    return job
+
+
+def _prepare(agent, args: dict, c: dict) -> dict:
     from meshpool_harness import transcribe as TR
     prompt = str(args.get("prompt") or "").strip()
     if not prompt:
         raise ToolError("make_image needs a prompt: what the picture shows.")
+    _can_save(Path(agent.ws.root))
     src = _source(agent, args["image"]) if str(args.get("image") or "").strip() else None
     base, key = TR._endpoint()
+    size, clear = _size(args.get("size")), _clear(args.get("background"))
+    want = max(1, int(args.get("n") or 1))
+    n, left = min(want, MOST), max((c["asked"] or MOST) - c["made"], 1)
+    n = min(n, left)                                       # never more than the message asks for, when it says how many
+    same = (" ".join(prompt.lower().split()), hashlib.sha256(src["data"]).hexdigest() if src else "", size, clear)
+    have = [p for p in c["sent"].get(same, []) if p.is_file()]
+    if have and c["made"] >= (c["asked"] or 1) and not (c["several"] and c["asked"] is None):
+        return {"have": have, "n": 0}
     if not base:
-        raise ToolError(NO_MODEL)
+        raise NoPicture(NO_MODEL, "pic.no_model")
     found = models(agent._wait(TR.endpoint_models, base, key), edit=bool(src)) or \
         models(agent._wait(TR.endpoint_models, base, key, True), edit=bool(src))      # a new key or plan since the last look
     if not found:
-        raise ToolError(NO_MODEL)
-    bg = str(args.get("background") or "").strip().lower()
+        raise NoPicture(NO_MODEL, "pic.no_model")
     return {"prompt": prompt[:30000], "src": src, "models": found, "base": base.rstrip("/"), "key": key,
-            "n": max(1, min(int(args.get("n") or 1), MOST)), "size": _size(args.get("size")),
-            "background": "transparent" if re.search(r"transp|clear|none|alpha", bg) else "",
+            "n": n, "size": size, "same": same, "too_many": max(want, c["asked"] or 0) if n == MOST else 0, "want": want,
+            "background": _clear(args.get("background")),
             "name": str(args.get("name") or "")}
 
 
 # ------------------------------------------------------------------------------------------------ the price
 def _count(agent) -> dict:
-    """The pictures of this message so far: {"made", "agreed"}; starts again with each message."""
+    """The pictures of this message so far; starts again with each message. asked: how many it plainly asks for, or None
+    (`several`: it wants more than one, or does not say). agreed: how many may be made with no question. sent: what was made
+    for which request."""
+    from meshpool_harness.agent import picture_turn as PT
     c = agent.__dict__.setdefault("_pictures", {})
     if c.get("turn") != getattr(agent, "_turn_no", 0):
         c.clear()
-        c.update(turn=getattr(agent, "_turn_no", 0), made=0, agreed=FREE)
+        words = PT.own(agent)
+        n = PT.asked(words)
+        c.update(turn=getattr(agent, "_turn_no", 0), made=0, asked=n, agreed=min(n or FREE, FREE), sent={}, prompts=set(),
+                 several=bool(PT._SEVERAL.search(words)))
+    if c["asked"] and PT.steered(agent):
+        c.update(asked=None, several=True, agreed=max(c["agreed"], FREE))
     return c
 
 
@@ -401,7 +486,12 @@ def agree(agent, job: dict, call_id: str = "") -> tuple[bool, str]:
     from meshpool_harness.agent.core import _sandbox_auto_on
     from meshpool_harness.core import permrules as PR
     c = _count(agent)
-    n = _coming(agent, call_id, job["n"])
+    if job.get("have"):                                    # it is there already: nothing to pay
+        return True, ""
+    if c.get("no"):
+        return False, ""                                   # one no is enough for one message
+    # What the message plainly asks for is made; a call beyond it (the model asks again in other words) is a question.
+    n = job["n"] if c["asked"] and c["asked"] <= FREE else min(_coming(agent, call_id, job["n"]), MOST)
     each = price_of(job["models"][0])
     over = c["made"] + n > c["agreed"]
     skip = agent.mode in C.SKIP_MODES
@@ -419,9 +509,12 @@ def agree(agent, job: dict, call_id: str = "") -> tuple[bool, str]:
     lines = [f"Each picture costs about ${each:.2f}."]
     if c["made"]:
         lines.append(f"{c['made']} already made for this message.")
+    if job["too_many"] > MOST:
+        lines.append(f"{MOST} is the most for one message, not {job['too_many']}.")
     decision, note = PR.approve_with_scope(agent.approve, "mcp", f"Make {what} for about {cost}?",
                                            "\n".join(lines) + "\n\nDetails:\n" + job["prompt"][:3000], "once")
     if decision not in ("yes", "always", "save"):
+        c["no"] = not note                                 # with a note the model may put it right and ask again
         return False, note or ""
     c["agreed"] = max(c["agreed"], c["made"] + n)
     return True, note or ""
@@ -509,6 +602,20 @@ def _missing(st: int, d: dict) -> bool:
     return st in (404, 405) or st in (400, 403) and bool(_NO_SUCH.search(f"{code} {_message(d)}"))
 
 
+def _why_key(st: int, d: dict) -> str:
+    """The sentence for the person that goes with _why."""
+    low = (_message(d) + " " + json.dumps(d.get("error") or "")).lower()
+    if _RULES.search(low):
+        return "pic.no_rules"
+    if st in (401, 402) or _CREDIT.search(low):
+        return "pic.no_account"
+    return "pic.no_busy" if st == 429 else "pic.no_answer" if st == 0 else "pic.no_service"
+
+
+_RULES = re.compile(r"safety|moderation|content.?policy|content filter")
+_CREDIT = re.compile(r"insufficient_quota|out of credit|budget.{0,20}exceed|billing")
+
+
 def _why(st: int, d: dict, base: str) -> str:
     """One plain sentence for a call that failed: no codes, no JSON."""
     from urllib.parse import urlparse
@@ -516,10 +623,10 @@ def _why(st: int, d: dict, base: str) -> str:
     from meshpool_harness.core import errtext as ET
     said, host = _message(d), urlparse(base).hostname or ""
     low = (said + " " + json.dumps(d.get("error") or "")).lower()
-    if re.search(r"safety|moderation|content.?policy|content filter", low):
+    if _RULES.search(low):
         return ("The image service did not make this picture: its safety rules do not allow this request. Tell the "
                 "user, and offer a version that leaves out what was refused.")
-    if st == 402 or re.search(r"insufficient_quota|out of credit|budget.{0,20}exceed|billing", low):
+    if st == 402 or _CREDIT.search(low):
         return ET.out_of_credit(host).replace(", then press Try again", ", then ask again")
     if st == 429:
         return "The image service is busy or this account's limit for pictures was reached. Try again in a minute."
@@ -537,10 +644,11 @@ def _why(st: int, d: dict, base: str) -> str:
 
 
 def _batch(agent, job: dict, left: int) -> tuple[list[bytes], str]:
-    """One successful call's pictures, or ([], the plain reason). What a model does not take (a size, several at once, a
+    """One successful call's pictures, or ([], the plain reason; job["key"] is its sentence for the person). What a model does not take (a size, several at once, a
     clear background) is asked for the way it does, and the next of the account's image models is tried when one cannot."""
     job.setdefault("per", PER_CALL)
     why, clear = NO_MODEL, False
+    job["key"] = "pic.no_model"
     while job["models"]:
         model = job["models"][0]
         f = {"model": model, "prompt": job["prompt"], "n": min(left, job["per"])}
@@ -566,8 +674,10 @@ def _batch(agent, job: dict, left: int) -> tuple[list[bytes], str]:
             job["per"] = 1
             continue
         else:
+            job["key"] = _why_key(st, d)
             return [], _why(st, d, job["base"])
         job["models"] = job["models"][1:]
+    job["key"] = "pic.no_clear" if clear else job["key"]
     return [], ("The image model on this account cannot make a clear background, so nothing was made. Ask the user if a "
                 "plain white one will do." if clear else why)
 
@@ -608,6 +718,9 @@ def run(agent, job: dict) -> str:
     """Make the pictures and say what was saved. Those made before a failure are kept and said."""
     from PIL import Image
     c, root = _count(agent), Path(agent.ws.root)
+    if job.get("have"):
+        return ("Already made for this message: " + ", ".join(p.name for p in job["have"]) + ". It was not made or paid for again. "
+                "The user sees it in the chat. Answer in one short sentence.")
     made, why, stem = [], "", _stem(job)
     ask = {"prompt": job["prompt"], **{k: job[k] for k in ("size", "background") if job[k]},
            **({"from": job["src"]["name"]} if job["src"] else {})}
@@ -623,9 +736,15 @@ def run(agent, job: dict) -> str:
                 raise ToolError(f"The picture could not be saved in this folder: {e.strerror or 'it did not work'}.")
             made.append((p, data))
             c["made"] += 1
+            c["sent"].setdefault(job["same"], []).append(p)
             agent.__dict__.setdefault("_made_pictures", {})[str(p.resolve())] = ask
         if not why and time.time() > t_end:
             why = "The image service is very slow now, so the rest were left out. Try again later."
+    c["prompts"].add(job["same"])
+    c["last"] = {"prompt": job["prompt"], **{k: job[k] for k in ("size", "background", "name") if job[k]},
+                 **({"image": job["src"]["path"]} if job["src"] else {})}
+    if why:
+        c["why"] = (job["key"], {})
     if not made:
         raise ToolError(why)
     lines, filled = [], False
@@ -637,6 +756,10 @@ def run(agent, job: dict) -> str:
         lines.append("The image model did not give a clear background. Tell the user so.")
     if len(made) < job["n"]:
         lines.append(f"Only {len(made)} of {job['n']} were made. {why}")
+    if job["too_many"] > MOST:
+        lines.append(f"{MOST} is the most for one message, so {MOST} were made, not {job['too_many']}. Tell the user so.")
+    elif job["want"] > job["n"]:
+        lines.append(f"The user asked for {c['asked']}, so no more than that were made.")
     lines.append("The user already sees every picture in the chat, with Download, Edit and Try again under it. Answer in "
                  "one short sentence; do not show, link or describe the pictures again.")
     return "\n".join(lines)

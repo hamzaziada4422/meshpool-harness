@@ -396,6 +396,7 @@ T.SCHEMAS.setdefault("use_skill", T._fn(
 CAP_TOOLS = ["get_capability", "save_tool"]
 # G1: make_image, a picture made or changed in the chat (Agent._with_pictures says when it is offered).
 from meshpool_harness.agent import make_image as MI  # noqa: E402
+from meshpool_harness.agent import picture_turn as PT  # noqa: E402
 T.SCHEMAS.setdefault(MI.NAME, MI.SCHEMA)
 T.SCHEMAS.setdefault("get_capability", T._fn(
     "get_capability", "When the task needs a tool or skill you do not have: search for one. The search looks at what "
@@ -5752,10 +5753,13 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         offered = [t["function"]["name"] for t in self.tool_schemas()]
                     except Exception:  # noqa: BLE001
                         offered = []
-                    if _TC.recover(msg, offered) and streamed:
+                    found = _TC.recover(msg, offered)
+                    if (PT.receive(self, g, msg) or found) and streamed:
                         self.emit({"type": "stream_reset"})   # the raw call text was shown as it streamed: drop it
                         streamed = False
-                elif tools_off and isinstance(msg.get("content"), str):
+                elif not tools_off:
+                    PT.receive(self, g, msg)            # a picture call with a wrong name or arguments is put right (G1)
+                elif isinstance(msg.get("content"), str):
                     from meshpool_harness.core import textcalls as _TC
                     _plain = _TC.strip_markup(msg["content"])   # calls written as text cannot run now: not for the user
                     if _plain != msg["content"]:
@@ -5912,6 +5916,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         self.emit({"type": "assistant", "text": note, "streamed": False, "has_tools": False})
                     if self.has_steers():           # the user added something while this reply was written
                         continue
+                    again, final = PT.gate(self, g, final, tools_off)   # the picture that was asked for is there (G1)
+                    if again == "again":
+                        continue
+                    if again:
+                        break
                     if os.environ.get("MH_FILE_CLAIM_CHECK", "1") != "0" and not tools_off and content.strip():  # 0 lets a reply name a file that is not on disk
                         # A reply may call a file made only if it is on disk (core/deliver.py). Twice the model is sent
                         # back to make it or correct itself; after that the reply gets a plain note instead.
