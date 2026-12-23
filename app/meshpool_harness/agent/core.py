@@ -2036,16 +2036,27 @@ _SAYS_DONE = re.compile(
     r"\bI(?:'ve| have)?\s+(?:now\s+|just\s+)?(?:created|made|wrote|written|added|updated|fixed|ran|built|saved|"
     r"installed|changed|edited|completed|finished|set up|generated|deleted|removed|renamed|moved)\b"
     r"|\b(?:is|are|has been|have been|was|were)\s+(?:now\s+)?(?:created|done|ready|saved|updated|fixed|completed|"
-    r"written|added|installed|in place)\b|\bsuccessfully\b|\ball done\b|^\s*done[.!]", re.I | re.M)
+    r"written|added|installed|in place)\b|\bsuccessfully\b|\ball done\b|^\s*done[.,!]", re.I | re.M)
 _SAYS_FAILED = re.compile(
     r"\b(?:could not|couldn't|can't|cannot|unable|didn't work|did not work|wasn't able|was not able|failed|fails|"
-    r"error|errors|not available|unknown tool|went wrong|did not run|didn't run)\b", re.I)
+    r"error|errors|not available|unknown tool|went wrong|did not run|didn't run|"
+    r"(?:was|were|is|are|has|have) not (?:\w+ )?(?:sent|made|created|saved|done|installed|finished|deleted|changed)|"
+    r"(?:wasn't|weren't|isn't|aren't|not yet))\b", re.I)
+# "with no errors", "0 failed", "I fixed the error": the word stands there, a failure is not admitted
+_NO_FAILURE = re.compile(r"\b(?:no|zero|0|without(?: any)?|free of)\s+(?:\w+\s+)?(?:errors?|failed|failures?)\b|"
+                         r"\b(?:fixed|resolved|corrected|cleared|removed|handled)\s+(?:the |an |all |both |every )?(?:\w+\s+){0,2}errors?\b|"
+                         r"\berrors?\s+(?:is|are|was|were|has been|have been)\s+(?:now\s+)?(?:fixed|resolved|gone)\b|\berror[- ]free\b", re.I)
+
+
+def says_failed(final: str) -> bool:
+    """The reply owns up to something that did not work."""
+    return bool(_SAYS_FAILED.search(_NO_FAILURE.sub(" ", str(final or "").replace("\u2019", "'"))))
 
 
 def claims_done(final: str) -> bool:
     """True when a reply says work was done ("I created hello.py and ran it") and does not say that something failed."""
     t = re.sub(r"[*_`]", "", str(final or ""))
-    return bool(_SAYS_DONE.search(t)) and not _SAYS_FAILED.search(t)
+    return bool(_SAYS_DONE.search(t)) and not says_failed(t)
 
 
 # 0.0.23 (a Mac): LibreOffice failed during office work, and the answers kept telling the user to ignore that it failed.
@@ -3481,7 +3492,7 @@ def _record_unread(paths: list) -> None:
         swallowed(_swx, "agent.core._record_unread")
 
 
-def _check_figures(root, since: float, cp=None) -> list:
+def _check_figures(root, since: float, cp=None, given: str = "") -> list:
     """MP-04: a turn that wrote a workbook and a memo, report or deck from it: the documents' figures are compared with
     the workbook's values (figures_match.py) and the result goes into the turn's checks, so the line under the reply
     never says the work was checked while a memo total no longer matches the workbook. [] when there is nothing to
@@ -3512,7 +3523,7 @@ def _check_figures(root, since: float, cp=None) -> list:
                         sources.append(f)
                 if len(sources) >= 10:
                     break
-        return FM.record(books, docs, sources[:10])
+        return FM.record(books, docs, sources[:10], given)
     except Exception as _swx:  # noqa: BLE001
         swallowed(_swx, "agent.core._check_figures")
         return []
@@ -5910,6 +5921,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                 + " made, but no such file exists on disk (checked). Do not say a file exists until you "
                                 "have checked it. Make it now with the right tool and check that it exists and is not "
                                 "empty, or say plainly that it was not made and why.")})
+                            self.emit({"type": "review_round", "file_claim": True})   # the page folds the first answer
                             continue
                         if gone:
                             note = ("\n\n(I could not confirm that " + ", ".join(gone[:5]) + (" exists" if len(gone) == 1 else " exist")
@@ -5947,7 +5959,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         _cache_formula_values(self.root, g.get("t0", 0), getattr(self, "checkpoint", None))
                     if os.environ.get("MH_FIGURES_CHECK", "1") != "0" and not g.get("figures_checked"):
                         g["figures_checked"] = True       # once per turn, after the workbook's values are stored
-                        off = [r for r in _check_figures(self.root, g.get("t0", 0), getattr(self, "checkpoint", None))
+                        off = [r for r in _check_figures(self.root, g.get("t0", 0), getattr(self, "checkpoint", None),
+                                                         "\n".join(map(str, self._user_texts())))
                                if r["off"]]
                         if off and not g.get("figures_nudged") and self._nudge_ok(g, "figures"):
                             g["figures_nudged"] = True    # the model hears it once and may fix it or say so
@@ -5964,6 +5977,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                 "[meshpool] " + said + "Check which is right and fix the document or the workbook. "
                                 "If they are meant to differ, say so in one plain sentence. Do not say the figures "
                                 "were checked or verified while they disagree.")})
+                            self.emit({"type": "review_round", "figures": True})
                             continue
                     # 0 stops sending back a memo that does not name its workbook's open points when it is not ready
                     if os.environ.get("MH_MEMO_OPEN_POINTS", "1") != "0" and not g.get("memo_points_checked"):
@@ -5988,6 +6002,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         if rep:
                             self._nudged(g, "sourced")
                             self.messages.append({"role": "user", "content": "[meshpool] " + rep})
+                            self.emit({"type": "review_round", "sourced": True})
                             continue
                     unread = list(getattr(self, "_turn_unread", None) or [])
                     if unread and not g.get("unread_checked"):
@@ -5999,6 +6014,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                 "[meshpool] These sources could not be read: " + ", ".join(unread[:8]) + ". Say so "
                                 "plainly in your answer, name each one, and do not present the work as complete or "
                                 "checked where it depends on them.")})
+                            self.emit({"type": "review_round", "unread": True})
                             continue
                     if self._office_direct() and not g.get("office_check_nudged") \
                             and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0":
@@ -6021,6 +6037,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                 "[meshpool] Your own check failed and no check has passed "
                                 "since. The job is not done: change the file so it does what the request asks, save "
                                 "it and check again. If the request really cannot be met, say exactly why in one line.")})
+                            self.emit({"type": "review_round", "failed_check": True})
                             continue
                     if not self._office_direct() and os.environ.get("MH_XLSX_ERROR_SCAN", "1") != "0" \
                             and g.get("xl_scan", 0) < 3:
@@ -6329,6 +6346,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         self._nudged(g, "fail")
                         g["fail_nudged"] = len(self.messages)  # once per turn; the page flags a claim that stays
                         self.messages.append({"role": "user", "content": FAILED_STEPS_NUDGE})
+                        self.emit({"type": "review_round", "failed_steps": True})
                         continue
                     if (not g.get("unchecked_nudged") and not g.get("fail_nudged") and not self.plan and not tools_off
                             and not self._pace_wrapped and not getattr(self, "_is_grader", False)
@@ -6379,6 +6397,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             self.emit({"type": "review_round", "round": g["look"]["rounds"]})
                         if again:
                             continue
+                    # numbers, sums, dates, quotes, links and "done" against the files and results (agent/rightcheck.py)
+                    again, final = self._right_gate(g, final, tools_off)
+                    if again:
+                        continue
                     n0 = len(self.messages)
                     again, final = self._grade_gate(g, turn, final)   # independent check of a big task (agent/grader.py)
                     if again and not self._held_back(g, "", n0, "substance"):

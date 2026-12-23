@@ -1,0 +1,867 @@
+"""Is the reply right? One look at the finished reply before the person sees it, whichever model wrote it.
+
+A program can see some mistakes without judging: a number that is not the one the file gives for that name, a table
+whose total is not the sum of its rows, "Monday" beside a Thursday, a quotation that is not in the document, "sent"
+after the mail failed, "I read all of it" after a cut read. Each check needs the same thing named on both sides and a
+plain difference; anything it cannot decide (a comparison, a plan, an estimate, a number of the model's own) it leaves
+alone and says nothing.
+
+What it finds goes back to the model once, together, with what the source says. A reply that keeps the mistake is
+delivered with a plain line under it. No tool call is ever refused here, no model is asked, and a reply with nothing
+to correct is not touched or delayed. The parts: saidnum.py reads numbers, dates and words; evidence.py reads the files
+and pages as they are now; rightsteps.py checks what the reply says was done, read and quoted.
+"""
+from __future__ import annotations
+
+import ast
+import operator
+import os
+import re
+import time
+from dataclasses import dataclass
+
+from meshpool_harness.agent import evidence as E, saidnum as S
+
+
+@dataclass
+class Finding:
+    key: str                     # the same mistake has the same key, so it is sent back only once
+    told: str                    # to the model: what the reply says and what the source says
+    line: str                    # to the person, when the reply keeps it
+
+
+# ---- words that make a number something else than what the file says ---------------------------------------------------
+HYPO = re.compile(r"(?i)\b(?:would|could|should|might|may(?! \d)|if|unless|suppos\w*|assum\w*|target\w*|aim\w*|goals?|plan\w*|propos\w*|"
+                  r"suggest\w*|recommend\w*|estimat\w*|forecast\w*|project(?:ed|ions?)|predict\w*|expect\w*|scenario\w*|examples?|e\.g\.|"
+                  r"for instance|imagin\w*|illustrat\w*|negotiat\w*|ideally|let'?s|you can|try|will|typically|usually|generally|"
+                  r"industry|benchmark\w*|competitors?)\b|لو |إذا|سوف|نقترح|أقترح|المتوقع|تقريب|هدف")
+PAST = re.compile(r"(?i)\b(?:before|previous\w*|earlier|old(?:er)?|originally|formerly|used to|last (?:year|month|quarter|week)|"
+                  r"next (?:year|month|quarter|week)|a year ago|prior|was .{0,30}\bnow|up from|down from|instead of|rather than|not)\b"
+                  r"|السابق|القديم|قبل|ليس")
+COMPARE = re.compile(r"(?i)\b(?:more|less|fewer|than|ahead|behind|differ\w*|gap|versus|vs|compar\w*|grew|grow\w*|increas\w*|decreas\w*|"
+                     r"rose|rise\w*|fell|fall\w*|drop\w*|higher|lower|times|per|each|every|average|mean|median|ratio|half|third|quarter of|"
+                     r"doubl\w*|twice|triple|shares?|remain\w*|left|over|under|above|below|between|range\w*|at least|at most|up to|"
+                     r"exceed\w*|short of|both|together|combined|totals?|sum|net of|after|by|convert\w*|equals?|rounded|up|down|"
+                     r"extra|additional|plus|minus|leaving|from|change\w*|respectively|out of|variance|increment\w*|cut|raise\w*|"
+                     r"all|overall|altogether|adds?|cumulative|excluding|including|without|except|only|part|top)\b"
+                     r"|[=×÷≈→]|\d\s*[x*/+]\s*\d|أكثر|أقل|متوسط|مجموع|إجمالي|اجمالي|زيادة|فرق|بنسبة|من أصل")
+ABOUT = re.compile(r"(?i)\b(?:about|around|roughly|approx\w*|nearly|almost|some|circa|ca\.|just (?:over|under)|over|under|close to)\s*$|[~≈]\s*$|حوالي|نحو")
+_ORDINARY = set("""yes no ok other others all none new open closed item items name type status date note notes value amount high
+low medium active done pending the and for with in out on off up down true false male female""".split())
+
+
+_LINKED = re.compile(r"\s*\(\s*\[[^\]]*\]\([^)]*\)\s*\)|(?<=\])\([^)\s]*\)|https?://[^\s)]+")
+
+
+def _claim(text: str) -> bool:
+    """A plain statement of what is, not a plan, a comparison or something from before."""
+    return not (HYPO.search(text) or PAST.search(text) or COMPARE.search(text) or "?" in text or "؟" in text)
+
+
+def _loose(text: str, n: S.Num) -> float:
+    return 0.1 if ABOUT.search(S.plain(text)[max(0, n.start - len(n.raw) - 16):n.start - (len(n.raw) - len(n.raw.lstrip("$€£ABCDEFGHIJKLMNOPQRSTUVWXYZ ")))]) else 0.0
+
+
+def parts(reply: str) -> tuple[list[str], list[list[list[str]]]]:
+    """(sentences, tables) of a reply in Markdown, code left out."""
+    text = re.sub(r"```.*?(?:```|\Z)", "\n", str(reply or ""), flags=re.S)
+    sents, tables, rows = [], [], []
+    for line in [*text.splitlines(), ""]:
+        t = line.strip()
+        if t.startswith("|") and t.count("|") >= 2:
+            cells = [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", t.strip("|"))]
+            if not all(re.fullmatch(r":?-{2,}:?|", c) for c in cells):
+                rows.append([re.sub(r"\*\*|__|`", "", c).strip() for c in cells])
+            continue
+        if rows:
+            tables.append(rows)
+            rows = []
+        t = re.sub(r"^(?:[-*>•]+|\d{1,3}[.)])\s+", "", t)
+        if t:
+            sents += [s for s in re.split(r"(?<=[.!?؟;])\s+(?=[^\W\d_a-z]|\d|[\"'*(\[«“\u0600-\u06ff])", t) if s.strip()]
+    return sents, tables
+
+
+def _clauses(sentence: str) -> list[str]:
+    """The sentence in its parts: "North 120.5k, South 98.2k and East 143.8k" are three."""
+    return [c for c in re.split(r"(?:,(?!\d{3}\b|\d{1,2}\b(?!\d))|;|\s[-–—]\s|\band\b|\bwhile\b|\bbut\b|(?<=\s)و(?=ال))\s*", sentence) if c.strip()]
+
+
+def _short(t: str, n: int = 160) -> str:
+    t = re.sub(r"\s+", " ", re.sub(r"\*\*|`", "", str(t))).strip()
+    return t if len(t) <= n else t[:n - 3].rsplit(" ", 1)[0] + "..."
+
+
+# ------------------------------------------------------------------------------------------------ a number from a table
+_MONTH_WORDS = {S.stem(m) for m in S._MONTHS}
+_PLAIN_VERBS = {S.stem(w) for w in """make sell earn generate book record bring take list contain include have total sum region file sheet
+table month year quarter period sale report column row together four three five six whole entire full overall comes amounts""".split()}
+
+
+def _named_rows(t: E.Table, text: str) -> tuple[list[str], list[int]]:
+    """(the names of rows this text uses, the rows they all point at)."""
+    ws = E.words(text).split()
+    names, sets = [], []
+    i = 0
+    while i < len(ws):
+        for k in range(min(7, len(ws) - i), 0, -1):
+            w = " ".join(ws[i:i + k])
+            if w in t.labels and not (k == 1 and (w in _ORDINARY or len(w) < 3 and not w.isdigit()) or w.isdigit()):
+                names.append(w)
+                sets.append(set(t.labels[w]))
+                i += k - 1
+                break
+        i += 1
+    if not sets:
+        return [], []
+    return list(dict.fromkeys(names)), sorted(set.intersection(*sets))
+
+
+def _head_stems(h: str) -> set[str]:
+    return S.stems(re.sub(r"[_.\-/()]+", " ", h)) - {S.stem(c) for c in S._CODES}
+
+
+def _head_cur(h: str) -> frozenset:
+    for w in re.findall(r"[A-Za-z]+|[$€£]", h):
+        c = S._CUR.get(w.lower()) if w in "$€£" or w.lower() not in ("le",) else None
+        if c:
+            return frozenset(c)
+    return frozenset()
+
+
+def _column(t: E.Table, text: str, asked: str, n: S.Num | None) -> int | None:
+    """The column of amounts a number is about: by the word after it, its currency, the words around it, the question."""
+    cols = t.numeric
+    if n is not None and n.noun:
+        hit = [c for c in cols if S.stem(n.noun) in _head_stems(t.head[c])]
+        if len(hit) == 1:
+            return hit[0]
+    if n is not None and n.cur:
+        money = [c for c in cols if _head_cur(t.head[c])]
+        if len(money) == 1:
+            return money[0]
+        cols = money or cols
+    for words in (S.stems(text), S.stems(text) | S.stems(asked)):
+        score = {c: len(_head_stems(t.head[c]) & words) for c in cols}
+        best = max(score.values(), default=0)
+        hit = [c for c in cols if score[c] == best]
+        if best and len(hit) == 1:
+            return hit[0]
+    return cols[0] if len(cols) == 1 else None
+
+
+def _sums(vals: list[float]) -> set[float]:
+    """Every sum of some of these values, when they are few."""
+    if len(vals) > 12:
+        return {sum(vals)}
+    out = {0.0}
+    for v in vals:
+        out |= {x + v for x in out}
+    return out - {0.0}
+
+
+def _groups(t: E.Table, col: int) -> list[list[float]]:
+    """The column's values by each word of the other columns, and by month and year."""
+    by: dict = {}
+    for i in t.data():
+        v = t.rows[i][col]
+        if not isinstance(v, float):
+            continue
+        for c, x in enumerate(t.rows[i]):
+            if isinstance(x, str) and c != col:
+                by.setdefault((c, x.strip().lower()), []).append(v)
+                if re.match(r"\d{4}-\d{2}", x):
+                    by.setdefault((c, x[:7]), []).append(v)
+                    by.setdefault((c, x[:4]), []).append(v)
+    return list(by.values())
+
+
+def _months_of(t: E.Table) -> set[str]:
+    return {m.group(0) for r in t.rows for x in r if isinstance(x, str) for m in [re.match(r"\d{4}-\d{2}", x)] if m}
+
+
+def _narrowed(t: E.Table, text: str, col: int, names=()) -> bool:
+    """The text holds a word that may pick some of the rows only ("in Q2", "to new customers")."""
+    left = S.stems(S.mask(text)) - _head_stems(t.head[col]) - _PLAIN_VERBS - {S.stem(w) for n in names for w in n.split()}
+    left -= {s for h in t.head for s in _head_stems(h)} | S.stems(re.sub(r"[_.\-]", " ", t.where)) | {S.stem(c) for c in S._CUR}
+    if len(_months_of(t)) <= 1:
+        left -= _MONTH_WORDS
+    return bool(left - {S.stem(w) for w in "altogether average mean add up down approximately data checked against sum answer".split()})
+
+
+def _cell_says(t: E.Table, col: int) -> str:
+    h = " ".join(w for w in re.split(r"[\s_]+", t.head[col]) if w.upper() not in S._CODES).strip()
+    return h or "the amount"
+
+
+def _agrees(n: S.Num, values, loose: float = 0.0) -> bool:
+    return any(n.is_(abs(v) if n.value > 0 else v, loose) or n.scale == 1.0 and v and any(n.is_(abs(v) / k, loose) for k in (1e3, 1e6) if abs(v) >= k)
+               or n.is_(abs(v) * 1e3, loose) or n.is_(abs(v) * 1e6, loose) for v in values if v is not None)
+
+
+def rows_check(ev: E.Evidence, sents: list[str], tables: list) -> list[Finding]:
+    """"North made 102,500" when the file gives 120,500 for North."""
+    src = [(d, t) for d in ev.docs if not d.made for t in d.tables]
+    if not src:
+        return []
+    out = []
+    for s in sents:
+        if not _claim(s):
+            continue
+        for c in _clauses(s):
+            for n in S.numbers(c):
+                if not n.pct:
+                    out += _row_value(ev, src, c, c, n)
+    for rows in tables:
+        head = rows[0]
+        for r in rows[1:]:
+            if not r or E.TOTAL_ROW.search(r[0]):
+                continue
+            for j in range(1, min(len(r), len(head))):
+                ns = S.numbers(r[j])
+                if len(ns) == 1 and not ns[0].pct and "%" not in head[j] and _claim(head[j]) and _claim(r[0]):
+                    out += _row_value(ev, src, r[0], head[j], ns[0], table=True)
+    return out
+
+
+def _row_value(ev, src, label_text: str, about: str, n: S.Num, table: bool = False) -> list[Finding]:
+    miss = None
+    for d, t in src:
+        names, rows = _named_rows(t, label_text)
+        rows = t.data(rows)
+        if not rows:
+            continue
+        everything = [v for i in rows for v in t.rows[i] if isinstance(v, float)]
+        if _agrees(n, everything, _loose(about, n)):
+            return []                                         # another table, or another column of the row, says it
+        col = _column(t, about, "" if table else ev.asked, n)
+        if col is None or table and not (_head_stems(t.head[col]) & S.stems(about) or _head_cur(t.head[col]) & (_head_cur(about) or n.cur)):
+            continue
+        vals = t.values(col, rows)
+        if not vals or n.cur and _head_cur(t.head[col]) and not n.cur & _head_cur(t.head[col]) and not table:
+            continue                                          # another currency: a conversion, or the unit check's to say
+        if n.unit and not _head_stems(t.head[col]) & S.stems(n.unit[1]):
+            continue
+        if len(rows) > 1:
+            pool = _sums(vals) | {sum(vals) / len(vals)}
+            if _narrowed(t, label_text if table else about, col, names) or len(vals) > 12 or _agrees(n, pool, _loose(about, n)):
+                return []
+        if not table and _narrowed(t, about, col, names) and not (n.cur or S.stem(n.noun or "-") in _head_stems(t.head[col])
+                                                                  or _head_stems(t.head[col]) & S.stems(about)):
+            continue
+        near = [ln for ln in ev.tool_text.splitlines() if any(x in E.words(ln) for x in names)]
+        if any(_agrees(n, [m.value for m in S.numbers(ln)]) for ln in near[:200]) and not any(
+                _agrees(n, [t.rows[i][col] for i in t.data() if i not in rows and isinstance(t.rows[i][col], float)]) for _ in (0,)):
+            return []                                         # this turn worked it out for that name
+        miss = miss or (d, t, names, col, sum(vals))
+    if not miss:
+        return []
+    d, t, names, col, v = miss
+    if ev.said_before(n) and not (d.old and ev.in_old(d, n)) \
+            and not _agrees(n, [x for x in t.values(col)]):
+        return []                                             # said in this chat from somewhere else
+    name = " ".join(w.capitalize() for w in names[0].split())
+    now = " now" if d.old and ev.in_old(d, n) else ""
+    cur = _head_cur(t.head[col])
+    amount = (next(iter(cur)) + " " if len(cur) == 1 else "") + S.fmt(v)
+    changed = f" ({d.name} changed since it was read)" if now else ""
+    return [Finding(f"row:{names[0]}:{n.value}", f'"{_short(about if not table else label_text + ": " + n.raw)}": {t.where}{now} gives {amount} for {name} '
+                    f"({_cell_says(t, col)}), not {n.raw}{changed}.",
+                    f"{t.where}{now} gives {amount} for {name}, not {n.raw}{changed}.")]
+
+
+# ----------------------------------------------------------------------------- totals, averages, shares, growth, counts
+_TOTAL = re.compile(r"(?i)\b(?:totals?|totall?ed|altogether|in all|overall|combined|together|sum|adds? up to|sums? to)\b|إجمالي|اجمالي|مجموع")
+_AVG = re.compile(r"(?i)\b(?:average|mean)\b|متوسط")
+_SHARE = re.compile(r"(?i)\b(?:of (?:the |all )?total|shares?|makes? up|accounts? for|of all)\b")
+_GROW = re.compile(r"(?i)\b(?:grew|grow(?:n|th|s)?|rose|risen|increas\w+|up|fell|fallen|declin\w+|decreas\w+|dropp?\w*|down)\b")
+_COUNT = re.compile(r"(?i)\b(?:lists?|has|have|contains?|there (?:are|is)|includes?|covers?|shows?)\s+(?:only |just |exactly |data (?:for|on) |a total of )*"
+                    r"(\d{1,6}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:different |distinct |unique |separate )?([a-z]+)\b([^.;]*)")
+_SMALL = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve".split())}
+
+
+def totals_check(ev: E.Evidence, sents: list[str]) -> list[Finding]:
+    src = [(d, t) for d in ev.docs if not d.made for t in d.tables]
+    out = []
+    for s in sents:
+        if HYPO.search(s) or PAST.search(s) or not src:
+            continue
+        ns = S.numbers(s)
+        for n in ns:
+            avg, share, grow = _AVG.search(s), _SHARE.search(s), _GROW.search(re.sub(r"(?i)\bmak\w+ up\b|\badds? up\b", "", s))
+            if n.pct:
+                f = _share(src, ev, s, n) if share and not grow else _growth(src, ev, s, n) if grow and not share else None
+            elif len(ns) == 1 and avg and not grow:
+                f = _over_rows(src, ev, s, n, "average")
+            elif len(ns) == 1 and _TOTAL.search(s) and not grow and not re.search(
+                    r"(?i)\b(?:more|less|than|ahead|per|each|times|share|difference|minus|excluding|without|except|target|budget)\b", s):
+                f = _over_rows(src, ev, s, n, "total")
+            else:
+                f = None
+            out += [f] if f else []
+        out += _count(src, s)
+    return out
+
+
+def _over_rows(src, ev, s: str, n: S.Num, what: str) -> Finding | None:
+    miss = None
+    for d, t in src:
+        col = _column(t, s, ev.asked, n)
+        names, rows = _named_rows(t, s)
+        for c in t.numeric:                                   # right for any column, group or stored cell: right
+            vals = t.values(c)
+            groups = [vals, *_groups(t, c)]
+            pool = {v for g in groups for v in (sum(g), sum(g) / len(g)) if g} | _sums(vals if len(vals) <= 12 else vals[:1])
+            pool |= {r[c] for r in t.rows if isinstance(r[c], float)}
+            if _agrees(n, pool, _loose(s, n)):
+                return None
+        if col is None or n.cur and _head_cur(t.head[col]) and not n.cur & _head_cur(t.head[col]):
+            continue
+        if n.unit and not _head_stems(t.head[col]) & S.stems(n.unit[1]):
+            continue
+        both = [i for i in t.data() if any(i in t.labels[x] for x in names)] if names else None
+        vals = t.values(col, both)
+        if len(vals) < 2 or _narrowed(t, s, col, names):
+            continue
+        miss = miss or (t, col, sum(vals) / (len(vals) if what == "average" else 1))
+    if not miss or any(_agrees(n, [m.value for m in S.numbers(c.out[:4000])]) for c in ev.steps if len(c.out) < 4000):
+        return None                                           # worked out by a script this turn
+    t, col, v = miss
+    if ev.said_before(n) and not ev.known(n) and not any(d.old for d, _ in src):
+        return None
+    return Finding(f"{what}:{n.value}", f'"{_short(s)}": the {what} of {_cell_says(t, col)} in {t.where} is {S.fmt(v)}, not {n.raw}.',
+                   f"The {what} of {_cell_says(t, col)} in {t.where} is {S.fmt(v)}, not {n.raw}.")
+
+
+def _pct_right(n: S.Num, vals) -> bool:
+    slack = max(n.step / 2, 0.05) * 1.02
+    return any(abs(abs(n.value) - abs(v)) <= slack for v in vals)
+
+
+def _share(src, ev, s: str, n: S.Num) -> Finding | None:
+    miss = None
+    for _d, t in src:
+        names, rows = _named_rows(t, s)
+        rows = t.data(rows)
+        if len(names) != 1 or not rows:
+            continue
+        col = _column(t, s, ev.asked, None)
+        got = {}
+        for c in t.numeric:
+            for g in [t.values(c), *_groups(t, c)]:
+                if sum(g):
+                    got.setdefault(c, []).append(100 * sum(t.values(c, rows)) / sum(g))
+        if _pct_right(n, [v for x in got.values() for v in x]) or ev.known(n):
+            return None
+        if col in got and not _narrowed(t, s, col, [*names, "share make up account of total"]):
+            miss = miss or (t, names[0], col, got[col][0])
+    if not miss:
+        return None
+    t, name, col, v = miss
+    return Finding(f"share:{n.value}", f'"{_short(s)}": {name.capitalize()} is {v:.1f}% of {_cell_says(t, col)} in {t.where}, not {n.raw}.',
+                   f"{name.capitalize()} is {v:.1f}% of {_cell_says(t, col)} in {t.where}, not {n.raw}.")
+
+
+def _growth(src, ev, s: str, n: S.Num) -> Finding | None:
+    """"Revenue grew 18% from Q1 2025 to Q1 2026", by the two rows it names."""
+    m = re.search(r"(?i)\b(?:from|between)\s+(.{2,40}?)\s+(?:to|and)\s+(.{2,40}?)(?:[.,;]|$)", s)
+    if not m or re.search(r"(?i)\b(?:cagr|a year|per year|annual|each|average|points?)\b", s) or sum(x.pct for x in S.numbers(s)) != 1:
+        return None
+    for _d, t in src:
+        a, b = (t.data(_named_rows(t, x)[1]) for x in m.groups())
+        col = _column(t, s, ev.asked, None)
+        if not a or not b or a == b or col is None:
+            continue
+        rates = {c: 100 * (sum(t.values(c, b)) / sum(t.values(c, a)) - 1) for c in t.numeric if sum(t.values(c, a))}
+        if _pct_right(n, rates.values()) or col not in rates or ev.known(n):
+            return None
+        return Finding(f"growth:{n.value}", f'"{_short(s)}": from {m.group(1)} to {m.group(2)}, {_cell_says(t, col)} in {t.where} changed by '
+                       f"{rates[col]:.1f}%, not {n.raw}.", f"By {t.where} the change is {rates[col]:.1f}%, not {n.raw}.")
+    return None
+
+
+def _count(src, s: str) -> list[Finding]:
+    m = _COUNT.search(s)
+    if not m or len(src) != 1:
+        return []
+    said = int(m.group(1)) if m.group(1).isdigit() else _SMALL[m.group(1).lower()]
+    noun, rest = m.group(2), S.stems(m.group(3)) - {"file", "data", "sheet", "tabl"}
+    t = src[0][1]
+    data = t.data()
+    n_rows = {len(data), len(t.rows), len(t.rows) + 1}
+    if rest or re.search(r"(?i)\b(?:top|with|where|whose|above|below|of which|new|other|more|missing)\b", s):
+        return []
+    if noun.lower().rstrip("s") in ("row", "record", "entrie", "entry", "line"):
+        have, right = len(data), n_rows
+    else:
+        cols = [c for c, h in enumerate(t.head) if S.stem(noun) in _head_stems(h) and c not in t.numeric]
+        if not cols:
+            return []
+        have = len({str(t.rows[i][cols[0]]).strip().lower() for i in data if t.rows[i][cols[0]] not in (None, "")})
+        right = {have, have + 1} if len(data) != len(t.rows) else {have}
+        if len(data) != have:
+            right |= {len(data)}
+    if said in right:
+        return []
+    word = noun if have != 1 else noun.rstrip("s")
+    return [Finding(f"count:{said}{noun}", f'"{_short(s)}": {t.where} has {have} {word}, not {said}.', f"{t.where} has {have} {word}, not {said}.")]
+
+
+# ------------------------------------------------------------------------------------------- a number from a sentence
+_QUALIFY = {S.stem(w) for w in """total net gross average minimum maximum monthly yearly weekly daily quarterly operating adjusted previous
+new first second third fourth half initial final late early domestic foreign north south east west before after cash
+basic diluted current estimated""".split()} | {"monat"}
+
+
+def _same_kind(a: S.Num, b: S.Num) -> bool:
+    if a.pct or b.pct:
+        return a.pct and b.pct and (not a.period or not b.period or a.period == b.period)
+    if a.cur or b.cur:
+        return bool(a.cur & b.cur)
+    if a.unit or b.unit:
+        return bool(a.unit and b.unit and a.unit[0] == b.unit[0])
+    return not (a.noun and b.noun) or S.stem(a.noun) == S.stem(b.noun)
+
+
+def _years(t: str) -> set[str]:
+    return set(re.findall(r"(?<!\d)(?:19|20)\d\d(?!\d)", S.plain(t))) | {q.lower() for q in re.findall(r"(?i)\b[qh][1-4]\b", t)}
+
+
+def _derived(n: S.Num, pool: list[float]) -> bool:
+    """The number is simple arithmetic on two of these."""
+    pool = pool[:60]
+    for i, a in enumerate(pool):
+        for b in pool[i + 1:]:
+            if any(n.is_(v) for v in (a + b, abs(a - b), a * b, a / b if b else 0, b / a if a else 0, a * b / 100,
+                                      a * (1 + b / 100), a * (1 - b / 100), b * (1 + a / 100), b * (1 - a / 100))):
+                return True
+    return any(n.is_(a * k) for a in pool for k in (12, 4, 52, 365, 1 / 12, 1 / 4, 100, 0.01)) if n.value > 12 else False
+
+
+def text_check(ev: E.Evidence, sents: list[str]) -> list[Finding]:
+    """"The monthly fee is USD 15,200" when the contract's one sentence about the monthly fee says 12,500."""
+    docs = [d for d in ev.docs if not d.made and d.text and not (d.tables and d.path.lower().endswith((".csv", ".tsv", ".xlsx", ".xlsm")))]
+    out = []
+    for s in sents if docs else ():
+        if not _claim(re.sub(r"(?i)\bat year end\b", "", s)) or '"' in s or "“" in s or "«" in s:
+            continue
+        spans = S.ranges(s)
+        for c in _clauses(s):
+            words = S.stems(S.mask(c)) - {S.stem(x) for x in S._CUR} - set(S._SCALE)
+            for n in S.numbers(c):
+                if len(words) < 2 or spans or ev.known(n, _loose(c, n)) or n.pct and not n.period and abs(n.value) in (0, 100):
+                    continue
+                f = _sentence(ev, docs, c, words, n)
+                out += [f] if f else []
+    return out
+
+
+def _sentence(ev, docs, c: str, words: set, n: S.Num) -> Finding | None:
+    best = None
+    for d in docs:
+        for text, have in d.sentences:
+            both = words & have
+            if len(both) < 2 or len(both) < 0.6 * len(words) or (words & _QUALIFY) - have:
+                continue
+            nums = [m for m in S.numbers(text) if _same_kind(n, m)]
+            if not nums or not _years(c) <= _years(text) and _years(text):
+                continue
+            score = len(both) / len(words) - 0.01 * len(have - words)
+            if best is None or score > best[0]:
+                best = (score, d, text, nums)
+    if not best:
+        return None
+    _, d, text, nums = best
+    if any(n.is_(m.value) or n.unit and m.unit and n.unit[0] == m.unit[0] and n.unit[0] != "temperature"
+           and abs(n.value * n.unit[2] - m.value * m.unit[2]) <= max(0.02 * m.value * m.unit[2], n.slack * n.unit[2]) for m in nums):
+        return None
+    if ev.said_before(n) and not (d.old and ev.in_old(d, n)):
+        return None
+    near = [m.value for m in S.numbers(text)] + [m.value for m in S.numbers(ev.asked)] + [m.value for m in S.numbers(c) if m is not n]
+    if _derived(n, near):
+        return None
+    now = " now" if d.old and ev.in_old(d, n) else ""
+    changed = f" ({d.name} changed since it was read)" if now else ""
+    return Finding(f"text:{n.value}", f'"{_short(c)}": {d.name}{now} says "{_short(text)}"{changed}, not {n.raw}.',
+                   f'{d.name}{now} says "{_short(text)}", not {n.raw}.')
+
+
+# ------------------------------------------------------------------- the right digits with another currency, unit or scale
+def units_check(ev: E.Evidence, sents: list[str], tables: list) -> list[Finding]:
+    out = []
+    for s in sents:
+        if HYPO.search(s) and not re.search(r"(?i)\bmaximum|minimum\b", s) or re.search(r"(?i)\b(?:convert\w*|equals?|equivalent|at \d+[^.]* per|instead of|not)\b|[=≈]", s):
+            continue
+        words = S.stems(S.mask(s))
+        for n in S.numbers(s):
+            if not (n.cur or n.unit or n.scale != 1.0 or n.period):
+                continue
+            f = _unit(ev, s, words, n)
+            out += [f] if f else []
+    return out
+
+
+def _unit(ev, s: str, words: set, n: S.Num) -> Finding | None:
+    if n.cur and any(_head_cur(x) & n.cur for x in [ev.user_words]):
+        return None                                           # the person named that currency
+    tables = [] if not n.cur else [(d, t, c) for d in ev.docs if not d.made for t in d.tables for c in t.numeric if _head_cur(t.head[c])]
+    same = [(d, t, c) for d, t, c in tables if any(isinstance(r[c], float) and n.is_(r[c]) for r in t.rows)]
+    if same and not any(_head_cur(t.head[c]) & n.cur for _d, t, c in same) and n.value >= 10:
+        others = [m for d in ev.docs if not d.tables for x, _w in d.sentences for m in S.numbers(x) if m.is_(n.value) and m.cur & n.cur]
+        if not others and _named_rows(same[0][1], s)[0]:
+            d, t, c = same[0]
+            cur = "/".join(sorted(_head_cur(t.head[c])))
+            return Finding(f"cur:{n.value}", f'"{_short(s)}": {t.where} gives {_cell_says(t, c)} in {cur} ("{t.head[c]}"), not {n.raw}.',
+                           f"{t.where} gives this amount in {cur}, not as {n.raw}.")
+    seen = []                                                 # (doc, sentence, number) for each place with the same digits
+    digits = n.value / n.scale
+    for d in ev.docs:
+        if d.made:
+            continue
+        for text, have in d.sentences:
+            if not words & have:
+                continue
+            for m in S.numbers(text):
+                if abs(m.value / m.scale - digits) < 1e-9 and m.pct == n.pct:
+                    seen.append((d, text, m, len(words & have)))
+    if not seen:
+        return None
+    for d, text, m, _k in seen:                               # one place that agrees is enough
+        if _fits(n, m, text, s):
+            return None
+    d, text, m, _k = max(seen, key=lambda x: x[3])
+    if n.scale != m.scale and ev.known(n, scaled=False):
+        return None
+    return Finding(f"unit:{n.raw}", f'"{_short(s)}": {d.name} says "{_short(text)}", so {n.raw}{_tail(n)} has the wrong '
+                   f"{_what(n, m)}.", f'{d.name} says "{_short(text)}", not {n.raw}{_tail(n)}.')
+
+
+def _tail(n: S.Num) -> str:
+    return f" {n.unit[1]}" if n.unit and n.unit[1][0] != "°" else f" per {n.period}" if n.period else ""
+
+
+def _what(n, m) -> str:
+    return ("currency" if n.cur and m.cur and not n.cur & m.cur else "size" if n.scale != m.scale else
+            "unit" if n.unit and m.unit and n.unit[1] != m.unit[1] else "period")
+
+
+def _fits(n: S.Num, m: S.Num, text: str, s: str) -> bool:
+    """The two carry nothing that contradicts: the same currency, unit, scale and period, or one of them says none."""
+    if n.cur and m.cur and not n.cur & m.cur:
+        return False
+    if n.scale != m.scale:
+        return not (n.scale != 1.0 and m.scale != 1.0)
+    if n.unit and m.unit and n.unit[0] == m.unit[0] and n.unit[1] != m.unit[1]:
+        return False
+    return not (n.period and m.period and n.period != m.period)
+
+
+# ---------------------------------------------------------------------------------------------------------------- dates
+def dates_check(ev: E.Evidence, reply: str, sents: list[str]) -> list[Finding]:
+    out = []
+    source = S.plain(ev.now_text)
+    for said, d in S.weekdays_off(reply):
+        if said not in source:
+            day = d.strftime("%A")
+            out.append(Finding(f"weekday:{d}", f'"{said}": {S.says_date(d)} is a {day}.', f"{S.says_date(d)} is a {day}."))
+    in_docs = [(d, text, x, have) for d in ev.docs if not d.made for text, have in d.sentences for _s, _e, ds in S.dates(text) for x in ds]
+    known = {x for _s, _e, ds in S.dates(ev.now_text) for x in ds}
+    for s in sents:
+        out += _span(s)
+        if HYPO.search(s) or PAST.search(s) or not in_docs:
+            continue
+        for _s, _e, ds in S.dates(s):
+            if any(x in known for x in ds) or len(ds) != 1:
+                continue
+            x = ds[0]
+            words = S.stems(S.mask(s))
+            for d, text, y, have in in_docs:
+                swapped = (x.day, x.month, x.year) == (y.month, y.day, y.year)
+                near = (x.day == y.day) + (x.month == y.month) + (x.year == y.year) == 2 and words & have
+                if (swapped or near) and not _shift_of(x, y, ev, s):
+                    out.append(Finding(f"date:{x}", f'"{_short(s)}": {d.name} says "{_short(text)}" The date there is {S.says_date(y)}, not {S.says_date(x)}.',
+                                       f"{d.name} says {S.says_date(y)}, not {S.says_date(x)}."))
+                    break
+    return out
+
+
+def _shift_of(x, y, ev, s: str) -> bool:
+    """x is y plus a number of days, weeks, months or years that the document or the person gave."""
+    if not re.search(r"(?i)\b(?:after|before|later|within|days?|weeks?|months|years|notice|deadline|expir\w*|ends?|due|until|renew\w*)\b|بعد|قبل|ينتهي", s + " " + ev.asked):
+        return False
+    ks = {(int(n.value), n.unit[1]) for t in [ev.user_words, *(d.text[:100_000] for d in ev.docs)] for n in S.numbers(t)
+          if n.unit and n.unit[0] == "time" and n.value == int(n.value) and abs(n.value) < 5000}
+    return any(S.shifted(y, k * sign, u) == x for k, u in ks for sign in (1, -1))
+
+
+_SPAN = re.compile(r"(?i)\b(\d{1,4})[ -](day|week|month|year)s?\b[^.\d]{0,20}?\b(from|after|before)\s+")
+
+
+def _span(s: str) -> list[Finding]:
+    """"24 months from 3 April 2026 ends in April 2029"."""
+    m = _SPAN.search(S.plain(s))
+    if not m or re.search(r"(?i)\b(?:working|business|banking)\b", s):
+        return []
+    ds = S.dates(s)
+    a = next((x for x in ds if x[0] == m.end() or x[0] - m.end() in range(0, 5)), None)
+    if not a or len(a[2]) != 1:
+        return []
+    rest = S.plain(s)[a[1]:]
+    if not re.match(r"(?i)[^.\d]{0,25}\b(?:is|ends?|expires?|falls?|on|in|=)\b", rest) and "=" not in rest[:6]:
+        return []
+    n = int(m.group(1)) * (-1 if m.group(3).lower() == "before" else 1)
+    want = S.shifted(a[2][0], n, m.group(2).lower() + "s")
+    b = next((x for x in ds if x[0] > a[0]), None)
+    if want is None:
+        return []
+    if b:
+        right = any(abs((x - want).days) <= 1 for x in b[2])
+        got, said = S.says_date(want), S.plain(s)[b[0]:b[1]]
+    else:
+        my = S.MONTH_YEAR.search(rest)
+        if not my:
+            return []
+        import datetime as dt
+        ok = {(want + dt.timedelta(days=k)).strftime("%Y-%m") for k in (-1, 0)}
+        right = f"{my.group(2)}-{S._MONTHS[my.group(1).lower()]:02d}" in ok
+        got, said = f"{S.says_date(want)}", my.group(0)
+    return [] if right else [Finding(f"span:{said}", f'"{_short(s)}": that comes to {got}, not {said}.', f"That comes to {got}, not {said}.")]
+
+
+# ----------------------------------------------------------------------------------------------- arithmetic in the reply
+_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+
+
+def _value(expr: str, by: dict) -> tuple[float, float] | None:
+    """(value, how far rounding of what is written can move it) of "n0+n1*n2"."""
+    try:
+        tree = ast.parse(expr, mode="eval").body
+    except (SyntaxError, ValueError):
+        return None
+
+    def go(t):
+        if isinstance(t, ast.Name):
+            return by[t.id]
+        if isinstance(t, ast.UnaryOp) and isinstance(t.op, ast.USub):
+            v, e = go(t.operand)
+            return -v, e
+        a, ea = go(t.left)
+        b, eb = go(t.right)
+        op = _OPS[type(t.op)]
+        if isinstance(t.op, (ast.Add, ast.Sub)):
+            return op(a, b), ea + eb
+        v = op(a, b)
+        return v, abs(v) * ((ea / abs(a) if a else 0) + (eb / abs(b) if b else 0))
+    try:
+        return go(tree)
+    except (KeyError, TypeError, ZeroDivisionError, AttributeError):
+        return None
+
+
+def sums_check(reply: str) -> list[Finding]:
+    """"48 × 37 = 1,796": every line that writes a calculation out."""
+    out = []
+    text = re.sub(r"```.*?(?:```|\Z)", lambda m: re.sub(r"[^\n]", " ", m.group(0)), str(reply or ""), flags=re.S)
+    for line in re.split(r"\n|(?<=[.;!])\s+(?=[^\W\d_])", text):
+        t = line.strip().strip("|")
+        if "=" not in t or len(t) > 400 or re.search(r"[\\^√∑{}<>√²³]|==|!=|\w\(|=\s*[A-Z]+\(|https?:|\|", t):
+            continue
+        ns = S.numbers(t)
+        m = S.mask(t)
+        for i, ch in enumerate(m):
+            if ch != "=":
+                continue
+            left = [n for n in ns if n.end <= i]
+            right = [n for n in ns if n.start > i]
+            if len(left) < 2 or not right or re.search(r"[^\W\d_]", m[i + 1:right[0].start].replace(right[0].raw[:3].strip(), "")) and not right[0].cur:
+                continue
+            start = max([m.rfind(c, 0, i) for c in ("=", ":", ";")] + [-1])
+            left = [n for n in left if n.start > start]
+            expr, by, pos = "", {}, left[0].start if left else 0
+            good = len(left) >= 2
+            for k, n in enumerate(left):
+                if k:
+                    gap = re.sub(r"(?:[^\W\d_]|['’])+|[$€£%°*]{2,}|[$€£%,]", " ", re.sub(r"(?i)(?<=\s)x(?=\s)|×|·|(?<=\s)times(?=\s)|\*", "×", m[pos:n.start]))
+                    gap = gap.replace("÷", "/").replace("–", "-").replace("×", "*")
+                    ops = re.sub(r"\s+", "", gap)
+                    good = good and bool(re.fullmatch(r"\)*[-+*/]\(*", ops))
+                    expr += ops
+                else:
+                    expr += "(" * len(re.findall(r"\(", m[start + 1:n.start]))
+                by[f"n{k}"] = (n.value / (100.0 if n.pct and len(left) > 1 and not all(x.pct for x in left) else 1.0), n.fine / (100.0 if n.pct else 1.0))
+                expr += f"n{k}"
+                pos = n.end
+            expr += ")" * max(0, expr.count("(") - expr.count(")"))
+            if not good or re.search(r"[^\W\d_]{2,}\s*$", m[pos:i]) and re.search(r"[-+*/]", m[pos:i]):
+                continue
+            tail = m[pos:i]
+            if re.search(r"[-+*/×÷]", tail):
+                continue
+            got = _value(expr, by)
+            r = right[0]
+            if got is None:
+                continue
+            want, err = got
+            said = [r.value, r.value / 100] if r.pct else [r.value]
+            tol = err + max(r.fine, r.slack if re.search(r"[≈~]|\b(?:about|approx)", t) else 0) / (100 if r.pct else 1) + 1e-6 * max(1, abs(want))
+            if any(abs(want - v) <= tol for v in (*said, *r.alts)) or any(abs(want * k - r.value) <= tol * k for k in (1e-3, 1e-6)):
+                continue
+            if len({n.unit[:1] for n in (*left, r) if n.unit}) > 1 or any(n.unit and r.unit and n.unit[0] == r.unit[0] and n.unit[1] != r.unit[1] for n in left):
+                continue                                      # 90 min + 30 min = 2 hours
+            if abs(want - r.value) <= r.slack and r.value >= 1000 and r.step >= 1000:
+                continue                                      # a rounded result: 12,345 + 1 = 12,000 or so
+            shown = S.fmt(want * 100) + "%" if r.pct else S.fmt(want)
+            out.append(Finding(f"sum:{r.value}:{want:.2f}", f'"{_short(t)}": that comes to {shown}, not {r.raw}.', f"{_short(t[:t.find('=', max(0, i - 1))].strip(), 90)} is {shown}, not {r.raw}."))
+    for s in parts(reply)[0]:
+        out += _from_to(s)
+    return out
+
+
+def _from_to(s: str) -> list[Finding]:
+    """"grew from 450 to 500, about 15%"."""
+    if not _GROW.search(s) or re.search(r"(?i)\b(?:cagr|a year|per year|annual\w*|each|average|points?|margin|respectively)\b", s):
+        return []
+    ns = S.numbers(s)
+    pcts = [n for n in ns if n.pct]
+    amounts = [n for n in ns if not n.pct]
+    if len(pcts) != 1 or len(amounts) < 2:
+        return []
+    a, b = amounts[0], amounts[1]
+    between, head = S.plain(s)[a.end:b.start], S.plain(s)[:a.start]
+    if not re.search(r"(?i)\bfrom\s+(?:[A-Z]{3}\s?|[$€£])?$", head[-12:]) or not re.fullmatch(r"(?i)\s*(?:[a-z ]{0,14})?\s*to\s+(?:[A-Z]{3}\s?|[$€£])?", between) or a.value <= 0:
+        return []
+    n = pcts[0]
+    if b.scale != a.scale and 1.0 in (a.scale, b.scale) or a.cur and b.cur and not a.cur & b.cur:
+        return []
+    rate = 100 * (b.value / a.value - 1)
+    err = 100 * (a.fine + b.fine + 1e-9) / a.value * (1 + b.value / a.value)
+    if abs(abs(n.value) - abs(rate)) <= n.step / 2 + err + 0.01:
+        return []
+    return [Finding(f"rate:{n.value}", f'"{_short(s)}": from {a.raw} to {b.raw} is {rate:+.1f}%, not {n.raw}.', f"From {a.raw} to {b.raw} is {rate:+.1f}%, not {n.raw}.")]
+
+
+_NOT_ADDED = re.compile(r"(?i)\b(?:price|rate|avg|average|mean|per|growth|margin|ratio|unit|year|score|index|rank|change|temperature|age|"
+                        r"yield|cagr|multiple|probability|id|no|date|cumulative|running|balance|median|min|max|target|variance)\b|#|\bvs\b")
+_LESS = re.compile(r"(?i)\b(?:less|minus|discount|refund\w*|deduct\w*|returns|credit|rebate|expense\w*|costs?|tax withheld)\b|^\s*[-(]")
+_PICKED = re.compile(r"(?i)\b(?:top|largest|biggest|main|major|selected|sample|excerpt|first \w+|key|examples?|some|remaining|others?|rest|of which|including)\b")
+
+
+def added_up(labels: list[str], vals: list, slack: float) -> list[tuple[int, float]]:
+    """(row, what it should be) for each total row that is not the sum of the rows above it. vals: a number or None."""
+    off, block, done, all_rows = [], [], [], []
+    for i, (lab, v) in enumerate(zip(labels, vals)):
+        if v is None:
+            continue
+        if not E.TOTAL_ROW.search(lab):
+            block.append(v if not (_LESS.search(lab) and v > 0) else (v,))
+            all_rows.append(block[-1])
+            continue
+
+        def sums(xs):                                         # "less discount 50" may be written as 50 or as -50
+            flat = [x if isinstance(x, float) else x[0] for x in xs]
+            minus = [x if isinstance(x, float) else -x[0] for x in xs]
+            return {sum(flat), sum(minus)}
+        options = sums(block) if block else set()
+        options |= sums(all_rows) | ({sum(done)} if done else set())
+        if done:
+            options |= {done[-1] + x for x in sums(block)} | {sum(done) + x for x in sums(block)}
+        n = max(len(all_rows), 2)
+        if len(all_rows) >= 2 and not any(abs(v - x) <= slack * (n + 1) + 1e-6 for x in options):
+            off.append((i, max(options, key=lambda x: -abs(x - v))))
+        done.append(v)
+        block = []
+    return off
+
+
+def table_sums_check(ev: E.Evidence, reply: str, tables: list) -> list[Finding]:
+    """A Markdown table whose total row is not the sum of its rows."""
+    out = []
+    sents = " ".join(parts(reply)[0])
+    for rows in tables:
+        head, body = rows[0], rows[1:]
+        if len(body) < 3 or not any(E.TOTAL_ROW.search(r[0]) for r in body if r):
+            continue
+        labels = [r[0] if r else "" for r in body]
+        if _PICKED.search(" ".join([*head, *labels])) or _PICKED.search(sents[:300]):
+            continue
+        for j in range(1, len(head)):
+            cells = [S.numbers(r[j]) if j < len(r) else [] for r in body]
+            if any(len(c) > 1 for c in cells) or _NOT_ADDED.search(head[j]):
+                continue
+            nums = [c[0] if c else None for c in cells]
+            have = [n for n in nums if n]
+            pct = [n.pct for n in have]
+            if len(have) < 3 or len({n.cur for n in have if n.cur}) > 1 or any(pct) != all(pct) or any(n.unit for n in have):
+                continue
+            if any(pct) or "%" in head[j]:
+                if not re.search(r"(?i)share|of total|mix|split|%", head[j]) or not any(n and E.TOTAL_ROW.search(lab) and abs(n.value - 100) < 1e-6
+                                                                                        for n, lab in zip(nums, labels)):
+                    continue
+            slack = max(max(n.fine for n in have), 0.0)
+            for i, want in added_up(labels, [n.value if n else None for n in nums], slack):
+                n = nums[i]
+                if any(_agrees(n, [sum(t.values(c))]) for d in ev.docs for t in d.tables for c in t.numeric):
+                    continue                                  # the file's own total, under some of its rows
+                out.append(Finding(f"table:{n.value}", f'The table\'s "{labels[i]}" row says {n.raw}, but the rows above it add up to {S.fmt(want)}.',
+                                   f"The rows of the table add up to {S.fmt(want)}, not {n.raw}."))
+    return out
+
+
+# ----------------------------------------------------------------------------------------------------------------- all
+def findings(agent, g: dict, final: str) -> list[Finding]:
+    """What is wrong with this reply, worst first. [] when nothing is."""
+    from meshpool_harness.agent import grader as GR, rightsteps as RS
+    start = g.get("msg0", 0)
+    made = GR.files_changed(agent.root, g.get("t0", 0) + 1, getattr(agent.ws, "turn_files", ()) or ())
+    ev = E.Evidence(agent.root, agent.messages[:-1] if agent.messages and agent.messages[-1].get("role") == "assistant" else agent.messages,
+                    start, made)
+    sents, tables = parts(final)
+    sents = [_LINKED.sub("", s) for s in sents]               # a link's words are not the reply's
+    lang = S.language(" ".join(sents))
+    out: list[Finding] = []
+    checks = [lambda: RS.done_check(ev, final, made), lambda: RS.read_check(ev, final), lambda: RS.books_check(ev, final, made, agent.root),
+              lambda: RS.links_check(ev, final), lambda: RS.pages_check(ev, sents), lambda: RS.quotes_check(ev, final),
+              lambda: sums_check(final), lambda: table_sums_check(ev, final, tables), lambda: dates_check(ev, final, sents)]
+    if lang in ("", "en", "ar") and ev.docs:                  # the words that make a number a plan or a comparison are
+        checks += [lambda: rows_check(ev, sents, tables), lambda: totals_check(ev, sents),       # known in these languages
+                   lambda: units_check(ev, sents, tables), lambda: text_check(ev, sents)]
+    for c in checks:
+        try:
+            out += c()
+        except Exception as e:  # noqa: BLE001 - one check that fails leaves the others and the reply alone
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "agent.rightcheck")
+    seen, res = set(), []
+    for f in out:
+        if f.key not in seen:
+            seen.add(f.key)
+            res.append(f)
+    return res
+
+
+NOTE = ("[meshpool] Before your answer goes to the user, it was compared with the files, pages and tool results of this "
+        "chat. These points do not agree:\n- {points}\nLook at each one. Correct what is wrong (read the file or do the step "
+        "again if you need to), and if something could not be done or is not certain, say so plainly. Where you are sure "
+        "you are right, keep it and say in a few words what it rests on. Then give the whole answer again, without "
+        "mentioning this message.")
+
+
+def gate(agent, g: dict, final: str, may_send: bool = True) -> tuple[str, str]:
+    """(note for the model, reply): a note sends the reply back; else the reply, with a plain line when it keeps a
+    mistake it was told about. MH_CLAIMS=0 turns it off with the other checks of what a reply claims."""
+    if (os.environ.get("MH_CLAIMS", "1") == "0" or agent.profile == "code" or getattr(agent, "_is_grader", False)
+            or getattr(agent, "_delegate_depth", 0) or getattr(agent, "reports_to_agent", False) or not str(final or "").strip()):
+        return "", final
+    t0 = time.time()
+    bad = findings(agent, g, final)
+    g["right_s"] = round(time.time() - t0, 3)
+    if not bad:
+        return "", final
+    told = g.setdefault("right_told", set())
+    new = [f for f in bad if f.key not in told]
+    if new and may_send and g.get("right_n", 0) < 2:
+        g["right_n"] = g.get("right_n", 0) + 1
+        told |= {f.key for f in bad}
+        return NOTE.format(points="\n- ".join(f.told for f in bad[:8])), final
+    lead = "يرجى التحقق: " if S.language(final) == "ar" else "Please check: "
+    return "", final.rstrip() + "\n\n" + lead + " ".join(f.line for f in bad[:4])
