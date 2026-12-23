@@ -15,7 +15,9 @@ import os
 import re
 from pathlib import Path
 
-from meshpool_harness.agent.asked import _FILE, _alike, SEP, words
+from meshpool_harness.agent.things import FILE, thing
+from meshpool_harness.agent.asked import _alike, SEP, words
+from meshpool_harness import pace as PACE
 from meshpool_harness.core import finishing as FIN
 from meshpool_harness.core.swallowed import swallowed
 
@@ -180,6 +182,110 @@ def says_it_will(text: str) -> bool:
     return any(_WILL.search(x) for x in last) or _announces_action(t)
 
 
+# ---------- the reply is the work, or speaks of it? -------------------------------------------------------------------------
+# "Write a caption", "reply to Sara", "اكتب رسالة": the words are what the person wants, and they can be about anything,
+# also about what someone will do ("I'll be there in ten minutes"). Unless the request says that it is for a file, such
+# a reply is a promise only when it speaks of the work itself: "Working on it.", "I'll write the message now."
+_COMPOSES = re.compile(r"^\W*(?:(?:please|pls|hi|hey|can you|could you|help me)\W+)*(?:write|draft|compose|reply|answer|respond|say|text|translate|rephrase|"
+                       r"reword|word|tell|give me|suggest|come up with)\b|^\W*(?:من فضلك |ممكن |لو سمحت )?(?:ت)?(?:اكتب|كتب|رد|صيغ|صغ|ترجم|قل|قول|اقترح)", re.I)
+_TO_FILE = re.compile(r"\b(?:save|files?|folder|txt|csv|html|zip)\b|\b(?:to|in|into|as|called|named)\s+[\"'`]?[^\s\"'`]+\.[A-Za-z][A-Za-z0-9]{1,4}\b"
+                      r"|ملف|احفظ|إحفظ|فولدر|مجلد|[اإ]كس[يـ]?ل|وورد", re.I)
+_THE_WORK = re.compile(r"\b(?:working on (?:it|this|that|them)|(?:that|this|it|them)\b.{0,40}\b(?:for you|now|right away))\b|^\W*on it\b|"
+                       r"(?:ذلك|هذا|\w{3,}ه)\s+(?:لك|الآن|حالا|فورا)|جاري\s+(?:العمل|التنفيذ|الإعداد)", re.I)
+_FIRST_STEP = re.compile(r"\bstart(?:ing)? with (?:the first|step)\b|بالخطوة الأولى", re.I)
+
+
+def for_a_file(asked: str) -> bool:
+    """The request says that its result is a file, or a change in one."""
+    from meshpool_harness import capabilities as CAP
+    asked = str(asked or "")
+    return bool(_TO_FILE.search(asked) or any(rx and rx.search(asked) for rx in CAP._STRONG_RX.values())
+                or FILE.search(asked) and not _COMPOSES.search(asked))
+
+
+def _claims(sentence: str) -> bool:
+    from meshpool_harness.agent.core import claims_done
+    return bool(claims_done(sentence))
+
+
+def _of_the_work(asked: str, sentence: str) -> bool:
+    noun = thing(re.split(r"(?<=[.!?\u061f])\s|\n", asked.strip())[0])
+    return bool(_THE_WORK.search(sentence) or noun and any(_alike(w, noun) for w in words(sentence)))
+
+
+def is_the_text(asked: str, final: str) -> bool:
+    """The request was for words, and the reply is those words: what they promise is not the app's to carry out."""
+    if for_a_file(asked) or not _COMPOSES.search(asked):
+        return False
+    says = [x for x in re.split(r"(?<=[.!?\u061f\u2026])\s+|\n+", re.sub(r"[*_`#>]", "", str(final or "")).strip()) if x.strip()]
+    if says and _FIRST_STEP.search(says[-1]):
+        return False
+    if any(_of_the_work(asked, x) and _claims(x) for x in says):
+        return False                                      # "The report is ready." is no report
+    rest = [x for x in says if len(x.split()) > 3 and not says_it_will(x)]          # "Sure!" is no text of its own
+    return bool(rest) or any(says_it_will(x) and not _of_the_work(asked, x) for x in says)
+
+
+# ---------- a call written as text: made, or only shown? ---------------------------------------------------------------------
+_CALLISH = r"(?:calls?|commands?|json|snippets?|agents?|tools?|\u0623\u0645\u0631|\u0623\u062f\u0627\u0629|\u0627\u0633\u062a\u062f\u0639\u0627\u0621)"
+_SHAPE = r"(?:examples?|samples?|syntax|formats?|looks? like|(?:how|what) (?:do|does|would|can|should|to)\b|\u0645\u062b\u0627\u0644|\u0635\u064a\u063a\u0629|\u0634\u0643\u0644)"
+_FORM = re.compile(rf"\b(?:tool|function)[ -]calls?\b|{_SHAPE}[^.\n]{{0,60}}\b{_CALLISH}\b|\b{_CALLISH}\b[^.\n]{{0,60}}{_SHAPE}", re.I)
+_NEEDS_TO = re.compile(r"^(?:(?:first|so|now|then|ok|okay|sure)\W+)*(?:i|we)(?:\s+(?:first|now|also))?\s+(?:need|have|want) to\b", re.I)
+_DOES = re.compile(r"\bwill\b|\b(?:this|it|that) (?!is\b|was\b|has\b|says\b|shows\b|tells\b|means\b|looks\b)\w+s\b|\u0633\u0648\u0641", re.I)
+
+
+def asks_for_the_form(asked: str) -> bool:
+    """The request is about what a call or a command looks like, so a call in the reply is the answer."""
+    return bool(_FORM.search(str(asked or "")))
+
+
+def leads_to_a_call(before: str) -> bool:
+    """The words right before a call say that it is being made: "I'll make it now:", "Let me look at the file."."""
+    t = " ".join(re.sub(r"[*_`#>]", "", str(before or "")).split()).rstrip(" :.\u2026")
+    last = re.split(r"(?<=[.!?\u061f:])\s+", t)[-1]
+    return bool(last) and (says_it_will(last) or bool(_NEEDS_TO.match(last)))
+
+
+def _was_read(agent, calls) -> bool:
+    """A command of the call stands in something the chat read (a page, a file, a long text the user pasted)."""
+    cmds = [" ".join(str(v).split()) for _, a in calls if isinstance(a, dict) for v in a.values() if isinstance(v, str)]
+    cmds = [c for c in cmds if len(c) >= 6 and " " in c]
+    if not cmds:
+        return False
+    read = " ".join(" ".join(str(m.get("content") or "").split()) for m in agent.messages
+                    if m.get("role") == "tool" or m.get("role") == "user" and len(str(m.get("content") or "")) > 600)
+    return any(c in read or json.dumps(c, ensure_ascii=False)[1:-1] in read for c in cmds)
+
+
+def call_meant(agent, before: str, after: str, calls: list, form: str) -> bool:
+    """A call that a reply holds as text is made, not shown (textcalls.recover). Words that lead to it, or no words at
+    all, make it; an example, an answer about calls, or a page that is quoted shows it, and what is shown never runs.
+    In doubt it is not run: the model is told so before the turn ends (`_call_shown`)."""
+    asked = str(getattr(agent, "_asked_text", "") or "").split("\n\n" + SEP)[0]
+    if asks_for_the_form(asked) or _FORM.search(before[-200:]) and not leads_to_a_call(before):
+        return False
+    if leads_to_a_call(before) or not before and not after:
+        return True
+    looks = FIN.is_question(asked) or PACE.report_only(asked) or _was_read(agent, calls)
+    if before:
+        return form == "end" and not looks               # "Here you go." and the call: as it always ran
+    return bool(_DOES.search(after)) and len(after) <= 400 and not looks      # the call, then what it does
+
+
+def _call_shown(agent, g: dict, asked: str, final: str) -> str:
+    """The reply holds a call as text that was not run, and the request was for work."""
+    from meshpool_harness.core import textcalls as TC
+    if g.get("shown_n") or FIN.is_question(asked) or asks_for_the_form(asked) or PACE.report_only(asked):
+        return ""
+    probe = {"content": final}
+    if not TC.recover(probe, [t["function"]["name"] for t in agent.tool_schemas()], lambda *a: True):
+        return ""
+    g["shown_n"] = 1
+    return ("[meshpool] Your reply holds a tool call written as text, and it was not run: it can as well be an example or "
+            "something you read. If the user's request needs it, call the tool now. If you only quoted it, say in words what "
+            "it is, then finish.")
+
+
 def _calls(messages) -> list:
     return [(str((c.get("function") or {}).get("name") or ""), str((c.get("function") or {}).get("arguments") or ""))
             for m in messages if m.get("role") == "assistant" for c in m.get("tool_calls") or []]
@@ -187,7 +293,7 @@ def _calls(messages) -> list:
 
 def _named(asked: str, files: list) -> list:
     """The files a request names: by name ("sales.xlsx"), or by every word of the name ("the sales thing")."""
-    says = {f.rsplit("/", 1)[-1].lower() for f in _FILE.findall(asked)}
+    says = {f.rsplit("/", 1)[-1].lower() for f in FILE.findall(asked)}
     have = words(asked)
     out = []
     for f in files:
@@ -245,12 +351,13 @@ def _nothing_yet(agent, g: dict, asked: str, final: str) -> str:
     if g.get("empty_n", 0) >= 2 or agent._tool_msgs_since(g.get("msg0", 0)) or len(final) > 1200 \
             or re.search(r"[?\u061f]\s*$", final.strip()) or wrote(agent):
         return ""
-    will = says_it_will(final) and not says_it_will(asked)      # "text mum that I'll do it": the promise is the text
+    # "text mum that I'll do it": the promise is the text
+    will = says_it_will(final) and not says_it_will(asked) and not is_the_text(asked, final)
     if not will:
         from meshpool_harness.agent.core import claims_done
         from meshpool_harness.file_net import wanted
         lst = getattr(agent, "asked", None)
-        if len(final) > 400 or not claims_done(final) or not (wanted(asked) or lst is not None and lst.open() and not lst.age
+        if len(final) > 400 or not claims_done(final) or is_the_text(asked, final) or not (wanted(asked) or lst is not None and lst.open() and not lst.age
                                                               or _named(asked, here(agent.root))):
             return ""
     g["empty_n"] = g.get("empty_n", 0) + 1
@@ -267,10 +374,10 @@ def _missing(agent, g: dict, asked: str, final: str) -> str:
         return ""
     before_n = len(lst.open())
     now = wrote(agent, g)
-    lst.saw(now)
-    args = "\n".join(a for _, a in _calls(agent.messages[g.get("msg0", 0):]))
-    if len(lst.files) == 1 or any(c["status"] == "modified" for t in turns(agent)[-1:] for c in t["changed"]):
-        lst.did(args)                             # one file that holds several of them, or changes inside files
+    lst.saw(now + [c["path"] for t in turns(agent)[-1:] for c in t["changed"] if c["status"] == "deleted"])
+    if now:
+        lst.inside(agent.root)
+        lst.did("\n".join(a for _, a in _calls(agent.messages[g.get("msg0", 0):])))
     again = g.get("asked_n", 0)
     said = "\n".join([str(m.get("content") or "") for m in agent.messages[g.get("msg0", 0):] if m.get("role") == "assistant"] + [final])
     lst.heard(said, not agent._tool_msgs_since(g.get("msg0", 0)) and not wanted(asked), bool(again))
@@ -296,7 +403,7 @@ def after(agent, g: dict, final: str) -> tuple:
     if asks_back(final):
         return "", ""                             # it waits for the person's answer
     if not FIN.is_question(asked) and agent._tools_offered():
-        note = _nothing_yet(agent, g, asked, final)
+        note = _call_shown(agent, g, asked, final) or _nothing_yet(agent, g, asked, final)
         if note:
             return "act", note
     if not g.get("file_checked"):

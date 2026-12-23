@@ -5750,7 +5750,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         offered = [t["function"]["name"] for t in self.tool_schemas()]
                     except Exception:  # noqa: BLE001
                         offered = []
-                    if (_TC.recover(msg, offered) or self._command_meant(msg, offered)) and streamed:
+                    if (_TC.recover(msg, offered, functools.partial(INT.call_meant, self)) or self._command_meant(msg, offered)) and streamed:
                         self.emit({"type": "stream_reset"})   # the raw call text was shown as it streamed: drop it
                         streamed = False
                 elif tools_off and isinstance(msg.get("content"), str):
@@ -6307,6 +6307,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         continue
                     if (not self.plan and not tools_off and not self._pace_wrapped and not pushed
                             and _announces_action(_prose_before_call(final)) and self._tools_offered()
+                            and not (INT.is_the_text(self._own_words(), final) and not self._tool_msgs_since(g["msg0"]))
                             and self._nudge_ok(g, "act")):
                         # the same in every wire style (Codex too) and before any tool ran: "I'll check the folder
                         # and read the current deck..." after a malformed call ended the turn (Daniel, 0.0.18)
@@ -10641,15 +10642,19 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         RT.tool(self, f.get("name", ""), a, out, t0)
         return out
 
+    def _own_words(self) -> str:
+        """What the user wrote, without the notes that follow it."""
+        return str(getattr(self, "_asked_text", "") or "").split("\n\n\u200b")[0]
+
     def _command_meant(self, msg: dict, offered: list) -> bool:
         """"Running this now:" and a shell block, with no call: the block is the call. Never when the request was for
         words (a question, "show me the command"), or when the reply only shows a command."""
         from meshpool_harness.core import textcalls as TC
         said, cmd = TC.command_at_end(msg.get("content"))
         tool = CF.name_of("bash", offered)
-        asked = str(getattr(self, "_asked_text", "") or "").split("\n\n\u200b")[0]
-        if not (cmd and tool and self._finish in CF.WHOLE and INT.says_it_will(said)) or self.plan \
-                or _FIN.is_question(asked) or PACE.report_only(asked):
+        asked = self._own_words()
+        if not (cmd and tool and self._finish in CF.WHOLE and INT.leads_to_a_call(said)) or self.plan \
+                or _FIN.is_question(asked) or PACE.report_only(asked) or INT.asks_for_the_form(asked):
             return False
         import uuid
         msg["content"] = said

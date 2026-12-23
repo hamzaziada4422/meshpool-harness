@@ -394,15 +394,16 @@ def _trailing_json(text: str, names, need_args: bool = False):
 _ACTION = re.compile(r"(?:\A|\n)[ \t]*\**Action:?\**:?[ \t]*`?([\w.:/-]+)`?[ \t]*\n+[ \t]*\**Action[ _]Input:?\**:?[ \t]*", re.I)
 _TAG = re.compile(r"(?:\A|\n)[ \t]*<([A-Za-z_][\w.-]*)>\s*((?:<([A-Za-z_][\w.-]*)>.*?</\3>\s*)+)</\1>", re.S)
 _TAG_ARG = re.compile(r"<([A-Za-z_][\w.-]*)>(.*?)</\1>\s*", re.S)
+_THOUGHT = re.compile(r"(?im)^\s*\**Thought:?\**:?[^\n]*\n?")
 _FENCED = re.compile(r"(?:\A|\n)[ \t]*```([\w-]*)[ \t]*\n(.*?)\n[ \t]*```", re.S)
 _PY_CALL = re.compile(r"(?:\A|\n)[ \t]*([A-Za-z_][\w.]*)\(")
-_WORDS_AFTER = 400              # words after a call that say what it does; more than that is an answer that shows one
 
 
 def _plain_call(text: str, names):
-    """(calls, the words around them) for one call written as `<tool><arg>x</arg></tool>`, "Action: tool" with "Action
+    """(calls, the words before it, the words after it) for one call written as `<tool><arg>x</arg></tool>`, "Action: tool" with "Action
     Input: {...}", `tool(arg="x")`, or a JSON call with a few words after it; None when the reply holds none. Only the
-    names of offered tools count, so page source and code in an answer are never taken for one."""
+    names of offered tools count. A call with words around it can as well be an example or a quotation: that is for `meant`
+    to say (recover)."""
     def named(n):                                     # a tag or a function "shell" is not a call of exec_command
         return any(callfix._key(n) == callfix._key(x) for x in names.names)
     m = _ACTION.search(text)
@@ -414,18 +415,18 @@ def _plain_call(text: str, names):
         if args is None and rest.strip() and rest[:1] != "{":
             args = {"input": re.sub(r"\A```\w*\n|\n?```\s*\Z", "", rest.strip()).strip("`")}
         if args is not None:
-            return [(m.group(1), args)], re.sub(r"(?im)^\s*\**Thought:?\**:?\s*", "", text[:m.start()]).strip()
+            return [(m.group(1), args)], _THOUGHT.sub("", text[:m.start()]).strip(), ""
     m = _TAG.search(text)
     if m and named(m.group(1)):
         args = {k: v.strip("\n") if "\n" in v else v for k, v in _TAG_ARG.findall(m.group(2))}
-        return [(m.group(1), args)], _around(text, m.start(), m.end())
+        return [(m.group(1), args)], text[:m.start()].strip(), text[m.end():].strip()
     for m in _FENCED.finditer(text):
         body = m.group(2).strip()
-        if body[:1] == "{" and len(text[m.end():].strip()) <= _WORDS_AFTER:
+        if body[:1] == "{":
             d = _decode_at(body, 0)
             c = _call_from_obj(d[0], names, need_args=True) if d and not body[d[1]:].strip() else None
             if c and named(c[0]):
-                return [c], text[:m.start()].strip()  # the words after a call that had not run yet are a guess
+                return [c], text[:m.start()].strip(), text[m.end():].strip()
     bare = _FENCED.sub(lambda f: "\n" + f.group(2) if f.group(1) in ("", "python", "py", "tool_code") else "", text)
     for m in _PY_CALL.finditer(bare):
         if not named(m.group(1)) or len(bare) > 200_000:
@@ -443,12 +444,8 @@ def _plain_call(text: str, names):
         except (ValueError, SyntaxError):
             continue
         if "" not in args:
-            return [(m.group(1), args)], bare[:m.start()].strip()
+            return [(m.group(1), args)], bare[:m.start()].strip(), ""
     return None
-
-
-def _around(text: str, a: int, b: int) -> str:
-    return "\n\n".join(x for x in (text[:a].strip(), text[b:].strip()) if x)
 
 
 _RUN_FENCE = re.compile(r"```(?:bash|sh|shell|zsh|console)[ \t]*\n(.*?)\n?[ \t]*```\s*\Z", re.S | re.I)
@@ -465,8 +462,13 @@ def command_at_end(text: str) -> tuple:
     return t[:m.start()].strip(), cmd
 
 
-def recover(msg: dict, tool_names) -> bool:
-    """Convert tool calls written as text in msg["content"] into msg["tool_calls"]. True when it did."""
+def recover(msg: dict, tool_names, meant=None) -> bool:
+    """Convert tool calls written as text in msg["content"] into msg["tool_calls"]. True when it did.
+
+    `meant(words before, words after, calls, form)` says whether the reply makes the call or only shows it (an example, a
+    page that is quoted): what is shown must never run (INTENT review: "The page shows this block: ..." ran an rm). It
+    is asked for every form but a model's own call markup outside a code block; without it, `tool(x)`, <tool><x> and a
+    call followed by words are calls only when they are the whole reply."""
     try:
         if not isinstance(msg, dict) or msg.get("tool_calls"):
             return False
@@ -484,6 +486,10 @@ def recover(msg: dict, tool_names) -> bool:
         if tagged:
             calls, spans = tagged
             spans.sort()
+            a, b = spans[0][0], spans[-1][1]
+            if meant and content[:a].count("```") % 2 and not meant(re.sub(r"```\w*\s*\Z", "", content[:a]).strip(),
+                                                                   content[b:].strip().lstrip("`").strip(), calls, "tag"):
+                return False
             rest, pos = [], 0
             for a, b in spans:
                 rest.append(content[pos:a])
@@ -493,12 +499,18 @@ def recover(msg: dict, tool_names) -> bool:
         else:
             body = masked if "<think>" in content.lower() and masked.strip() else content
             calls = _whole_json(body, names)
-            prose = ""
+            prose, after, form = "", "", "whole"
             if not calls:
-                tj = _trailing_json(body, names) or _plain_call(body, names)
-                if not tj:
-                    return False
-                calls, prose = tj
+                tj = _trailing_json(body, names)
+                if tj:
+                    (calls, prose), form = tj, "end"
+                else:
+                    tj = _plain_call(body, names)
+                    if not tj:
+                        return False
+                    (calls, prose, after), form = tj, "plain" if tj[1] or tj[2] else "whole"
+            if not (meant(prose, after, calls, form) if meant else form != "plain"):
+                return False                          # the words after a call that did not run yet are a guess: dropped
         msg["tool_calls"] = _make(calls, names)
         msg["content"] = prose or None
         return True

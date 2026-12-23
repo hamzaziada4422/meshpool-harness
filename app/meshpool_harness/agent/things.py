@@ -1,0 +1,256 @@
+"""How many things does a request ask for? "Write a letter to the bank, a budget and a checklist" asks for three,
+"Write a letter to my mom, my dad and my sister" for one. Commas and "and" look the same in both, so they decide
+nothing alone (agent/asked.py read every list as a list of things at first, and told the model that "my dad" was still
+missing). What does, for any subject and in both languages:
+
+- a piece is a thing of its own only when it names something a person is handed (`thing`: the noun it is about, "a
+  cover letter" -> letter, says so) or a file, or is a job on a file;
+- what follows a preposition belongs to it: "a report on the costs and the profit", "a flyer with a photo and a map".
+  A piece leaves that reach only when it is built like the first thing and not like what follows the preposition:
+  "a letter to THE bank, A budget";
+- a job done to "it" or "them" goes on with the thing before.
+
+In doubt there is no list: a list that is wrong costs a needless round and a wrong Progress tab."""
+from __future__ import annotations
+
+import re
+
+FILE = re.compile(r"[^\s\"'`<>|:*?,;()\[\]]+\.[A-Za-z][A-Za-z0-9]{1,4}(?![\w.])")
+_AR = "\u0621-\u064a"
+
+# ---------- what a person can be handed --------------------------------------------------------------------------------
+# The nouns that name a piece of work on their own, whatever it is about. Not a list of requests: the subject, the verb
+# and the wording do not matter, and a noun that is missing here only means that no list is kept.
+_EN = frozenset("""
+letter memo memorandum report paper brief briefing proposal plan budget forecast estimate quote quotation invoice receipt
+bill contract agreement nda lease policy waiver certificate license cv resume résumé bio profile portfolio reference
+checklist list agenda minutes schedule timetable calendar itinerary rota roster timeline roadmap tracker log register
+inventory catalog catalogue directory menu recipe summary outline overview analysis swot review survey questionnaire quiz
+exam test form worksheet template sheet spreadsheet workbook table chart graph diagram dashboard infographic model
+calculator presentation deck slideshow slides slide poster flyer flier leaflet brochure pamphlet banner sign label card
+invitation invite invoice logo icon illustration drawing picture image map video draft email mail message text sms reminder announcement
+newsletter post caption tweet ad advert advertisement article essay blog story poem song speech toast script program app
+website webpage page site faq guide guidebook handbook manual tutorial readme document doc file pdf csv zip archive folder
+backup copy version translation transcript note notes key description statement application petition complaint apology
+okrs kpis questions ics vcard booklet ebook book workbook syllabus curriculum lesson scorecard
+""".split())
+_AR_THING = frozenset("""
+خطاب رسالة جواب ميزانية موازنة قائمة لستة ليستة جدول خطة دليل كتيب استمارة نموذج عقد اتفاقية فاتورة إيصال ايصال وصل سند سيرة
+تقرير ملخص عرض مذكرة دعوة بطاقة كارت كرت شهادة إعلان اعلان بوستر ملصق منشور بوست إيميل ايميل بريد مقال مقالة كشف سياسة محضر
+اختبار امتحان كويز أسئلة اسئلة استبيان وصفة منيو برنامج موقع صفحة تطبيق شعار لوجو رسم مخطط ملف مستند وثيقة ورقة نسخة ترجمة
+كلمة خطبة قصيدة بيان تذكير ميثاق سجل حاسبة شريحة شرائح برزنتيشن بروشور فلاير لافتة إقرار توصية جواب شيت ميمو أجندة اجندة
+تلخيص تحليل فولدر مجلد
+""".split())
+_AR_THING = _AR_THING | {re.sub("[أإآ]", "ا", w) for w in _AR_THING}
+# "a budget tracker", "a profit and loss sheet": the word before them says what they hold, so "a budget and expense
+# tracker" can be one thing
+_HOLDS = frozenset("tracker template form sheet log page folder file table calculator model planner".split())
+_WORD = re.compile(r"[^\W\d_][\w'\u2019-]*")
+
+_INDEF = r"(?:an?|another|some|one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2}|several|new)"
+_POSS = r"(?:my|our|your|his|her|their|its)"
+_DEF = r"(?:the|this|that|these|those|both|all|each|every)"
+_DETS = re.compile(rf"\b(?:({_INDEF})|({_POSS})|({_DEF}))\b", re.I)
+_PREP = re.compile(r"(?<![\w-])(?:to|for|by|at|as|in|into|on|onto|about|of|from|with|without|between|like|per|using|including|containing|"
+                   r"comparing|covering|showing|listing|saying|telling|asking|explaining|called|named|titled|that|which|who|whose|"
+                   r"where|when|while|because|so|has|have|based|over|under|after|before|during|against|via|through|"
+                   r"\w{3,}ing(?=\s+(?:an?|the|my|our|your|his|her|their|two|three|some)\b))(?![\w-])", re.I)
+_HAS = frozenset("with without including containing has have comparing between covering showing listing called named titled".split())
+_AR_PREP = re.compile(r"(?:^|\s)(?:(إلى|الى|في|كملفات|كملف)(?=\s)|(عن|حول|من|بين|على|مع|فيه|فيها|يحتوي|تحتوي|بها|به|بدون|باسم)(?=\s)|(لل|لـ|ل)(?=[" + _AR + r"]{2}))", re.I)
+_BACK = re.compile(r"\b(?:it|its|them|itself)\b|^\W*(?:that|this|these|those)\b(?!\s+\w)|\bones?\W*$|(?:^|\s)[" + _AR + r"]{3,}(?:ها|هم|هما)(?:\s|$)", re.I)
+_INSIDE = re.compile(r"\b(?:at|on) (?:the )?(?:top|bottom|end|start|beginning|side|back|front|cover|last page|first page)\b|\binside\b|^\W*save (?:as|to|in)\b", re.I)
+_MAKES = re.compile(r"^(?:\W*(?:please|also|then|and|now|next|finally|kindly)\b)*\W*(?:make|create|build|generate|produce|prepare|draft|write|"
+                    r"design|do|need|want|get|give|put together|draw up|we need|i need)\b"
+                    r"|^\W*(?:و)?(?:اعمل|اعملي|اعملوا|إعمل|اصنع|جهز|جهزي|حضر|حضري|أنشئ|انشئ|سوي|اكتب|اكتبي|صمم|صممي|أريد|اريد|عايز|عايزة|عاوز|"
+                    r"عاوزة|محتاج|محتاجة|أحتاج|احتاج|أبغى|ابغى|ابي)(?:لي)?(?:\s+(?:لي|لنا|ليا))?\s+", re.I)
+_READS = re.compile(r"^\W*(?:read|open|look at|check|use|using|take|load|go through|see|افتح|اقرأ|اقرا|شوف|راجع)\s", re.I)
+_TO_EACH = re.compile(r"\b(?:to|both|each of|each|every one of)\s*$|\b(?:create|make|write|save|generate|produce)(?: me)?\s*$|(?:إلى|الى|كلا من|كل من)\s*$", re.I)
+
+
+def _bare(w: str) -> str:
+    w = re.sub("[\u064b-\u0652\u0640]", "", w.lower().replace("\u2019", "'"))
+    return re.sub(r"'s$", "", w)
+
+
+def _one(w: str) -> str:
+    """The singular of an English noun."""
+    if w in _EN:
+        return w
+    for end, new in (("ies", "y"), ("es", ""), ("s", "")):
+        if w.endswith(end) and w[:-len(end)] + new in _EN:
+            return w[:-len(end)] + new
+    return ""
+
+
+def _arabic(w: str) -> str:
+    n = re.sub("[أإآ]", "ا", _bare(w))
+    n = re.sub("^و?(?:بال|كال|لل|ال)(?=...)", "", n)
+    for x in (n, re.sub("^و(?=....)", "", n), re.sub("(?:ين|ان|ات|ي|ك|نا)$", "", n), re.sub("(?:تين|تان|ين|ان|ات|تي|تك|تنا)$", "ة", n)):
+        if x in _AR_THING:
+            return x
+    return ""
+
+
+def thing(piece: str) -> str:
+    """The noun of the thing a piece names ("a cover letter to the bank" -> "letter", "للميزانية الجديدة" -> "ميزانية"), or
+    "" when it names nothing a person can be handed."""
+    t = piece.strip(" .,;:!\u060c\u061b\"'()")
+    t = re.sub(r"(?:\W+(?:pls|plz|please|thanks|thx|asap|now|today|too|made|done|ready|من فضلك|لو سمحت))+\W*$", "", t, flags=re.I)
+    m = _MAKES.match(t)
+    if m and re.search("[" + _AR + "]", m.group()):
+        t = t[m.end():]
+    m = _PREP.search(t)
+    run = t[:m.start()] if m and m.start() else t
+    en = re.match(r"[^" + _AR + r"]*", run).group()             # "checklist \u0644\u0644\u0640 launch": the English noun ends where Arabic starts
+    toks = _WORD.findall(en)
+    if toks and re.search("[a-z]", toks[-1], re.I):
+        return _one(_bare(toks[-1]).split("-")[-1])
+    ar = re.findall("[" + _AR + "\u064b-\u0652\u0640]+", run)
+    if not ar:
+        return ""
+    return _arabic(ar[0])
+
+
+def many(piece: str) -> bool:
+    """The thing a piece names is more than one ("3 letters", "these files")."""
+    t = piece.strip(" .,;:!\"'()")
+    m = _PREP.search(t)
+    toks = _WORD.findall(t[:m.start()] if m and m.start() else t)
+    last = _bare(toks[-1]) if toks else ""
+    return bool(re.match("[a-z]", last)) and _one(last) != last or bool(re.search("[" + _AR + "](?:ات|ين)(?:\\s|$)", t))
+
+
+def goes_back(piece: str) -> bool:
+    """The piece is about the thing before it: "send it to me", "at the top"."""
+    return bool(_BACK.search(piece) or _INSIDE.search(piece))
+
+
+def _det(piece: str) -> str:
+    """How a piece points: "a" (new), "my", "the", or "" (says nothing)."""
+    m = _DETS.match(piece.strip())
+    return "" if not m else "a" if m.group(1) else "my" if m.group(2) else "the"
+
+
+class _Piece:
+    """The thing at the head of a piece, and what its last preposition is about."""
+
+    def __init__(self, text: str):
+        self.text = text
+        self.noun = thing(text)
+        self.arabic = bool(re.match("[^A-Za-z]*[" + _AR + "]", text))
+        if self.arabic:
+            ms = list(_AR_PREP.finditer(text))
+            self.prep = "" if not ms else "has" if ms[-1].group(2) else "to"
+            after = text[ms[-1].end():] if ms else ""
+            self.det = "the" if re.match(r"\s*(?:ال|لل)", self._head()) else "a"
+            self.obj = "the" if after.startswith("ال") or ms and ms[-1].group(3) == "لل" else "a"
+        else:
+            head = next(iter(_DETS.finditer(text)), None)
+            ms = [m for m in _PREP.finditer(text) if m.start()]
+            self.prep = "" if not ms else ms[-1].group().lower()
+            self.det = "" if not head or ms and head.start() > ms[0].start() else _det(text[head.start():])
+            self.obj = _det(text[ms[-1].end():]) if ms else ""
+            if any(m.group().lower() in _HAS or m.group().lower().endswith("ing") for m in ms):
+                self.prep = "with"
+
+    def _head(self) -> str:
+        toks = self.text.split()
+        return toks[1] if len(toks) > 1 and _MAKES.match(self.text) else toks[0] if toks else ""
+
+
+def _own(last: _Piece, p: _Piece, making: bool) -> bool:
+    """`p` stands next to the thing `last` names, not next to what `last` says about it."""
+    if not p.noun or led(p.text) or _INSIDE.search(p.text) or p.det != "a" and goes_back(p.text):
+        return False                                      # "a tweet to promote it" is a thing, "send it to me" is not
+    if p.prep and p.prep == last.prep != "with" and last.noun and not p.arabic:
+        return True                                       # "the contract as text and the letter as text"
+    if p.arabic and last.arabic:
+        if not last.prep:
+            return last.noun != "" and (p.det == "a" or last.det == "the" and making)
+        return p.det == "a" and (last.prep == "to" or last.obj == "the")
+    if not last.prep:
+        if p.det == "a":
+            return bool(last.noun or not led(last.text) or making or FILE.search(last.text))     # not "add a flag, a test"
+        return bool(last.noun) and (making if p.det else True) and (not p.det or p.det == last.det)
+    if last.prep == "with":
+        return False
+    if p.det == "a":
+        return last.obj != "a" or last.prep == "to"
+    # "a letter to the bank, budget and checklist" is a list in a hurry; "a guide to the invoices and contracts" is not
+    return not p.det and bool(last.noun) and last.prep in ("to", "for") and not many(p.text)
+
+
+def _job(piece: str) -> bool:
+    """A job on a file of its own: "add a total to sales.xlsx", "zip both"."""
+    m = FILE.search(piece)
+    return bool(m and not _INSIDE.search(piece) and piece[:m.start()].strip() and not _PREP.match(piece.strip()) and not _BACK.search(piece[:m.start()])
+                and not _det(piece)) or bool(re.match(r"\w+ (?:both|all)(?: of them)?$", piece.strip(), re.I))
+
+
+def _asks_new(piece: str) -> bool:
+    """"make a budget", "write me the letter": a making verb with a thing of its own."""
+    m = _MAKES.match(piece)
+    rest = re.sub(r"^\s*(?:me|us)\s+", "", piece[m.end():]) if m else ""
+    return bool(m and thing(rest or piece) and (_det(rest) == "a" or re.match("[" + _AR + "]", piece.strip())
+                                                and not goes_back(piece)) and not _INSIDE.search(piece))
+
+
+def led(piece: str) -> bool:
+    """The piece starts with a verb: "check the spelling", "tell me the total". No name of a thing has "the" second."""
+    return bool(re.match(rf"\s*(?!(?:{_INDEF}|{_POSS}|{_DEF})\b)[a-z'-]+ (?:me |us |up |out )?(?:{_INDEF}|{_POSS}|{_DEF})\s", piece, re.I))
+
+
+def stands(piece: str) -> bool:
+    """A sentence, a line or a row that asks for one thing of its own."""
+    return bool(_asks_new(piece) or thing(piece) and _det(piece) == "a" and not _INSIDE.search(piece))
+
+
+def things(pieces: list, seps: list, strong: tuple = ()) -> list:
+    """The things among the pieces of one sentence, each with what belongs to it. `seps[i]` stood before `pieces[i]`;
+    `strong`: the indexes that come after "and also", "then" or ";", which can hold any other job too."""
+    if len(pieces) < 2:
+        return pieces
+    if any(re.search(r"\bor\b|(?:^|\s)(?:أو|او)\s", p, re.I) for p in pieces[1:]):
+        return [_join(pieces, seps)]
+    making = bool(_MAKES.match(pieces[0]))
+    out, last = [[0]], _Piece(pieces[0])
+    named = [bool(FILE.search(p)) and not re.sub(r"\W|^(?:the|both)\b", "", FILE.sub("", p, count=1), flags=re.I) for p in pieces]
+    f0 = FILE.search(pieces[0])
+    each = f0 is not None and _TO_EACH.search(pieces[0][:f0.start()]) is not None and not last.noun      # "add a total to a.xlsx and b.xlsx"
+    for i in range(1, len(pieces)):
+        t = pieces[i]
+        p = _Piece(t)
+        if named[i]:
+            new = each
+        elif i in strong:
+            new = _own(last, p, making) or _asks_new(t) or not goes_back(t) and (
+                last.prep != "with" and (bool(p.noun) or p.det == "a") or
+                led(t) or bool(FILE.search(t))
+                or re.match("[" + _AR + "]", t) is not None and len(t.split()) > 1)
+        else:
+            unknown = len(pieces) > 2 and making and last.noun and not last.prep and p.det == "a" == _det(t) and not goes_back(t)
+            new = _own(last, p, making) or unknown or _asks_new(t) or _job(t) and (len(out) > 1 or not t.lower().endswith(("both", "all")))
+        if new:
+            out.append([i])
+            last = p
+        else:
+            out[-1].append(i)
+            if not p.noun and _PREP.match(t):
+                last = _Piece(_join([pieces[x] for x in out[-1]], [seps[x] for x in out[-1]]))
+    if any(_Piece(pieces[g[0]]).det in ("the", "my") for g in out[1:]) \
+            and any(not _PREP.match(pieces[x]) for g in out for x in g[1:]):
+        return [_join(pieces, seps)]                      # "make the letter, the budget and the checklist shorter": one job on three
+    got = [_join([pieces[x] for x in g], [seps[x] for x in g]) for g in out]
+    if len(got) == 2 and len(pieces) == 2 and not strong and not named[1]:
+        a, b = _Piece(got[0]), _Piece(got[1])                # "a budget and expense tracker": one determiner, one thing or two
+        if not b.det and not a.arabic and not a.prep and b.noun in _HOLDS:
+            return [got[0] + seps[1] + got[1]]
+    keep, reading = [], False                             # "use a photo, a map and a logo": all of it is what goes in
+    for g, x in zip(out, got):
+        reading = bool(_READS.match(x)) or reading and not (_asks_new(x) or _job(x) or led(x) or g[0] in strong)
+        keep += [] if reading else [x]
+    return keep
+
+
+def _join(pieces: list, seps: list) -> str:
+    return pieces[0] + "".join(s + p for s, p in zip(seps[1:], pieces[1:]))

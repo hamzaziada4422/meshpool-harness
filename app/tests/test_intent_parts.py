@@ -61,7 +61,7 @@ def test_the_list_ticks_what_is_there_and_opens_again_when_it_is_taken_back(tmp_
     a = A.Asked.load(json.loads(json.dumps(a.dump())))
     assert "Done: a budget" in a.hear("go on", 5) and len(a.open()) == 2
     a.heard("I left the letter out because I do not know which bank. Checklist done.", asked_again=True)
-    assert [i["why"] for i in a.open()] == [True]
+    assert [i["why"] for i in a.open()] == [True, True]          # both have an answer, and a word is no checklist
     (tmp_path / "budget.txt").unlink()
     a.undone(tmp_path)
     assert not a.public()[1]["done"]

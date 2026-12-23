@@ -1,6 +1,6 @@
 """The things a request asks for, as a list that is ticked off (G9 of the swarm brief). "Write a letter to the bank, a
 budget and a checklist" is three things; a weak model makes two and says "Done". The list is read from the request with
-the grammar of a list (numbers, commas, "and", "و"), never with a list of subjects; what the chat really made ticks it.
+the grammar of a list and what a document is (agent/things.py), whatever it is about; what the chat really made ticks it.
 
 - The person sees it in the Progress tab, with a tick for each thing that is there.
 - The model is told once when something is missing and the reply gives no reason (agent/intent.py).
@@ -11,6 +11,9 @@ from __future__ import annotations
 
 import os
 import re
+from pathlib import Path
+
+from meshpool_harness.agent.things import FILE, goes_back, led, many, stands, thing, things
 
 SEP = "\u200b"
 MAX_ITEMS, KEEP_FOR = 12, 3          # KEEP_FOR: messages after it that a list with open items stays on the model's mind
@@ -18,7 +21,6 @@ MAX_ITEMS, KEEP_FOR = 12, 3          # KEEP_FOR: messages after it that a list w
 _FENCE = re.compile(r"```.*?(?:```|$)", re.S)
 _DIGITS = "0-9\u0660-\u0669\u06f0-\u06f9"
 _ITEM = re.compile(rf"^[ \t]*(?:\(?[{_DIGITS}]{{1,2}}[.)\-:\u060c]|[-*\u2022])[ \t]+(\S.*?)[ \t]*$", re.M)
-_FILE = re.compile(r"[^\s\"'`<>|:*?,;()\[\]]+\.[A-Za-z][A-Za-z0-9]{1,4}(?![\w.])")
 _ASKS = re.compile(r"[?\uff1f\u061f]\s*$")
 _WH = re.compile(r"^\s*(?:what|whats|which|who|whose|why|how|hows|when|where|is|are|was|were|does|did|has|am|"
                  r"(?:do|have)(?=\s+(?:i|you|we|they|the|these|those)\b))\b"
@@ -26,13 +28,12 @@ _WH = re.compile(r"^\s*(?:what|whats|which|who|whose|why|how|hows|when|where|is|
 # a sentence that tells something ("I went to the shop, the bank and ...") asks for nothing; "I need", "I want" do
 _TELLS = re.compile(r"^\s*(?:(?:i|we)\s+(?!need\b|want\b|would\b|also\b|just\b|have to\b|wanna\b|gotta\b|must\b)|(?:i'm|i've|we're|we've|he|she|it|"
                     r"they|there|this|that|these|those|thanks|thank)\b)", re.I)
+_EXPLAIN = re.compile(r"\s*(?:explain|describe|compare|define|tell me (?:what|how|why|if|which|about))\b"
+                      r"|\s*(?:\u0627\u0634\u0631\u062d|\u0642\u0627\u0631\u0646)", re.I)
 _POLITE = re.compile(r"^\s*(?:(?:please|pls|plz|hi|hello|hey|ok|okay|so|now|and|also|then|next|finally|plus|first|"
                      r"(?:can|could|would|will) (?:you|u)|(?:i|we) (?:also |just )?(?:need|want|would like)(?: you)?(?: to)?|\u0645\u0646 \u0641\u0636\u0644\u0643|"
-                     r"\u0644\u0648 \u0633\u0645\u062d\u062a|\u0645\u062d\u062a\u0627\u062c|\u0639\u0627\u064a\u0632|\u0639\u0627\u0648\u0632|\u0623\u0631\u064a\u062f|\u0627\u0631\u064a\u062f|\u0643\u0645\u0627\u0646|\u062b\u0645)\b[,:]?\s*)+", re.I)
-_DET = r"(?:an?|the|my|our|your|his|her|their|another|two|three|some)"
-_STARTS_NEW = re.compile(rf"^(?:{_DET})\s", re.I)
+                     r"\u0644\u0648 \u0633\u0645\u062d\u062a|\u0645\u062d\u062a\u0627\u062c|\u0639\u0627\u064a\u0632|\u0639\u0627\u0648\u0632|\u0623\u0631\u064a\u062f|\u0627\u0631\u064a\u062f|\u0648?\u0643\u0645\u0627\u0646|\u062b\u0645)\b[,:]?\s*)+", re.I)
 # words that go on with what came before: "..., as text files", "..., for the move", "..., keep it short"
-_WHOLE = re.compile(rf"\b(?:{_DET}|both)\b", re.I)
 _GOES_ON = re.compile(r"^(?:\d[\d.,]*|one|as|in|into|on|at|for|from|with|without|to|by|per|of|or|but|not|no|each|all|both of|which|that|who|"
                       r"where|when|while|if|because|since|so|using|based|including|like|such|e\.?g|i\.?e|etc|about|under|over|"
                       r"keep|leave|only|don't|dont|do not|never|make sure|it|them|please|pls|thanks|thank you|"
@@ -42,15 +43,13 @@ _AFTER_COLON_NOT = re.compile(r"\b(?:this|these|that|following|below|error|text|
 _SEVERAL = re.compile(r"\b(?:files|documents|docs|things|items|pieces|jobs|tasks|two|three|four|five|six|[2-9])\b|[\u0662-\u0669]"
                       r"|\u0645\u0644\u0641\u0627\u062a|\u0645\u0633\u062a\u0646\u062f\u0627\u062a|\u062d\u0627\u062c\u0627\u062a|\u0623\u0634\u064a\u0627\u0621"
                       r"|^\s*(?:\S+\s+){0,3}(?:need|want|make|create|write|prepare|do|\u0645\u062d\u062a\u0627\u062c|\u0639\u0627\u064a\u0632|\u0627\u0643\u062a\u0628|\u062c\u0647\u0632|\u0623\u0631\u064a\u062f)(?: me| us)?\s*$", re.I)
+_COUNTED = re.compile(r"\b(?:these|following|files|documents|docs|things|items|jobs|tasks|two|three|four|five|six|[2-9])\b|[\u0662-\u0669]|\u0645\u0644\u0641\u0627\u062a|\u062d\u0627\u062c\u0627\u062a|\u0645\u0647\u0627\u0645", re.I)
+_LEADS = re.compile(r"\s*(?:also|then|next|finally|plus|and)\b|\s*(?:\u0648?\u0643\u0645\u0627\u0646|\u062b\u0645)\s", re.I)
 _ALSO = re.compile(r"\s*(?:[;\u061b]|,?\s+(?:and then|and also|as well as|then|also|plus)\s|\s\+\s|\s\u062b\u0645\s|\s\u0648\u0643\u0645\u0627\u0646\s|\s\u0643\u0645\u0627\u0646\s|\s\u0648\u0623\u064a\u0636\u0627\s)\s*", re.I)
 _SOFT = re.compile(r"\s*[,\u060c]\s*(?:and\s+|&\s*|\u0648(?=\s))?|\s+(?:and|&|\u0648)\s+|\s+(?=\u0648[\u0621-\u064a]{3})", re.I)
-# Arabic writes "and" onto the next word; these words begin with the letter themselves, or carry an object ("and send it")
-_WAW = re.compile(r"^\u0648(?:\u0648\u0631\u062f|\u0631\u062f|\u062f\u064a\S*|\u0631\u0634\u0629|\u0638\u0627\u0626\u0641|\u062c\u0628\u0629|\u0627\u062c\u0628|\u0627\u062c\u0647\u0629|\u0635\u0648\u0644|\u0643\u0627\u0644\u0629|\u062d\u062f\u0629|\u0632\u0627\u0631\u0629|\u062f\u0627\u0639|\u0633\u0627\u0626\u0644|\u0637\u0646\S*|\u0627\u062d\u062f\u0629?|\u0631\u0642\u0629?|\u0631\u0627\u0642|\u0635\u0641\u0629?|\u0635\u0641\u0627\u062a|\u0635\u0641|\u0638\u064a\u0641\u0629?|\u062b\u064a\u0642\u0629?|\u062b\u0627\u0626\u0642|\u0642\u062a|\u0632\u0646|\u0636\u0639|\u0644\u062f|\u0633\u0637|\u0627\u0644|\u0633\u064a\u0628|\u062e\u0644\u064a|\u0627\u062a\u0631\u0643|\u0627\u062d\u062a\u0641\u0638)(?:\s|$)"
-                  r"|^\u0648\S*(?:\u0647\u0627|\u0647\u0645|\u0644\u064a|\u0644\u0646\u0627)(?:\s|$)|^\u0648\u0627\u0644")
 _OWN_FILE = re.compile(r"^(.{3,}?)\s+with\s+(an?\s.{3,}?\s+(?:in|as)\s+(?:a|an|its|their)\s+(?:separate|own|second|different)\b.*)$", re.I | re.S)
-_TIGHT = r"with|between|of|both|comparing|has|have"
-_PREP_LIST = re.compile(rf"\b(?:{_TIGHT}|about|from)\s+(?:{_DET}\s)?(?:[\w'-]+\s?){{1,4}}$", re.I)
-_PREP_TIGHT = re.compile(rf"\b(?:{_TIGHT})\s+(?:{_DET}\s)?(?:[\w'-]+\s?){{1,4}}$", re.I)
+# "two letters, one formal and one friendly"
+_ONE_AND_ONE = re.compile(r"^(.{3,}?\s(?:one|\u0648\u0627\u062d\u062f\u0629?)\s[^,]{2,40}?),?\s+(?:and\s+|\u0648\s?)((?:one|\u0648\u0627\u062d\u062f\u0629?)\s.{2,40})$", re.I | re.S)
 
 
 def split(text: str) -> list:
@@ -59,97 +58,131 @@ def split(text: str) -> list:
     t = _FENCE.sub(" ", str(text or "").split("\n\n" + SEP)[0].replace(SEP, ""))[:6000].strip()
     if not t or re.search(r"^(?:diff --git|@@ |From: |>)", t, re.M):
         return []
+    if "\n" not in t and re.match(r"(?:.*\s)?\(?1[.)]\s", t):            # "I need 1) a letter 2) a budget"
+        t = re.sub(r"(?:^|\s+)(?=\(?[1-9][.)]\s+\S)", "\n", t).strip()
     rows = [m.group(1) for m in _ITEM.finditer(t)]
-    if len(rows) >= 2:
-        first = next(_ITEM.finditer(t))
-        head, tail = t[:first.start()].strip(), t[list(_ITEM.finditer(t))[-1].end():].strip()
-        # a list under words of its own, or with an instruction after it, can be the material and not the work
-        if head and (len(head) > 200 or _ASKS.search(head)) or len(tail) > 160 or len(rows) > MAX_ITEMS \
-                or any(len(r) > 300 for r in rows):
-            return []
-        return [_tidy(r) for r in rows if not _ASKS.search(r)][:MAX_ITEMS] if sum(not _ASKS.search(r) for r in rows) > 1 else []
-    if len(t) > 1200:
-        return []
-    out = []
-    for i, s in enumerate(x for x in re.split(r"(?<=[.!?\u061f])\s+|\n+", t) if x.strip()):
-        got = _sentence(s.strip())
-        if len(got) > 1 or got and (not i or re.match(r"\s*(?:also|then|next|finally|plus|and)\b|\s*(?:\u0648?\u0643\u0645\u0627\u0646|\u062b\u0645)\s", s, re.I)):
-            out += got
+    out = _rows(t, rows) if len(rows) >= 2 else _sentences(t) if len(t) <= 1200 else []
+    out = list(dict.fromkeys(x for x in map(_tidy, out) if x))
     return out if 2 <= len(out) <= MAX_ITEMS else []
+
+
+def _rows(t: str, rows: list) -> list:
+    """The rows of a list that are things asked for: not the material, and not what one thing is to be like or to hold
+    ("Write a letter to the bank\n- keep it short\n- formal tone")."""
+    ms = list(_ITEM.finditer(t))
+    head, tail = t[:ms[0].start()].strip(), t[ms[-1].end():].strip()
+    if head and (len(head) > 200 or _ASKS.search(head)) or len(tail) > 160 or len(rows) > MAX_ITEMS or any(len(r) > 300 for r in rows):
+        return []
+    if head:
+        said = [_POLITE.sub("", x).strip() for x in re.split(r"(?<=[.!?\u061f:])\s+|\n+", head) if x.strip()]
+        if any((n := thing(x)) and n not in ("folder", "zip", "archive") and not many(x) and not _TELLS.match(x) for x in said):
+            return []                                     # one thing is asked for, and the rows are about it
+        own = sum(bool(thing(r) or stands(r) or FILE.search(r)) for r in rows)
+        if own * 2 < len(rows) and not (own or sum(map(led, rows)) * 2 >= len(rows)) and not _SEVERAL.search(said[-1].rstrip(": ") if said else ""):
+            return []
+        if not own and not any(map(led, rows)) and not _COUNTED.search(head):
+            return []                                     # "I need:\n- milk\n- eggs"
+    return [r for r in rows if not _ASKS.search(r)]
+
+
+def _sentences(t: str) -> list:
+    out, seen, anchor = [], [], ""
+    sents = [x.strip() for x in re.split(r"(?<=[.!?\u061f])\s+|\n+", t) if x.strip()]
+    for s in sents:
+        got = _sentence(s)
+        if len(got) == 1:
+            x, n = got[0], thing(got[0])
+            if _LEADS.match(s) and (out or anchor) and (n or led(x) or FILE.search(x)) and not goes_back(x):
+                got = [anchor, x] if anchor else [x]      # "I need a letter. Also a budget."
+            elif stands(x) and (n not in seen or re.search(r"\s(?:to|for|about|on|of)\s", x)):
+                got = [x]                                 # not "Write a letter to Sam. I want a polite letter."
+            else:
+                anchor = anchor or ("" if out else x)
+                continue
+        if got:
+            out += got
+            seen += [thing(x) for x in got]
+            anchor = ""
+    if len(out) < 2 and len(sents) > 1 and len(sents) == t.count("\n") + 1:                   # one thing a line, nothing else
+        flat = [_tidy(x) for x in sents]
+        if all(thing(x) and len(x.split()) <= 6 and not goes_back(x) for x in flat):
+            return flat
+    return out
 
 
 def _tidy(s: str) -> str:
     s = _POLITE.sub("", s.strip()).strip(" \t.,;:\u060c\u061b!")
+    if s[:1] == "\u0648" and thing(s) and thing(s)[0] != "\u0648":      # "and a receipt", in one word
+        s = s[1:]
     return re.sub(r"\s+", " ", re.sub(r"\bboth (?=\S+\.\w)", "", s))[:140]
 
 
 def _sentence(s: str) -> list:
     """The things one sentence asks for: [] for a question or a statement, one, or more."""
     bare = _POLITE.sub("", s)
-    if _ASKS.search(s) and not re.match(r"\s*(?:can|could|would|will)\s", s, re.I) or _WH.match(bare) or _TELLS.match(s) \
-            or _GOES_ON.match(bare) and not (":" in bare and _SEVERAL.search(bare.split(":")[0])):
+    if _ASKS.search(s) and not re.match(r"\s*(?:can|could|would|will)\s", s, re.I) or _WH.match(bare) or _EXPLAIN.match(bare) or _TELLS.match(s) \
+            or _GOES_ON.match(bare) and not _counts(bare) and not (":" in bare and _SEVERAL.search(bare.split(":")[0])):
         return []
     s = re.sub(r"[?\u061f.!]+\s*$", "", s)
-    strong = [x for x in _ALSO.split(s) if x and x.strip()]
-    out = []
-    for part in strong:
-        out += _parts(part.strip(), len(strong) > 1)
-    # what goes on with the thing before it belongs to that thing, or to all of them ("all in txt")
-    return [x for x in (_tidy(p) for p in out) if x and not _GOES_ON.match(x)]
-
-
-def _parts(s: str, listed: bool = False) -> list:
-    """`listed`: the sentence is a list already ("... and also ..."), so "a memo about prices and a price list" is two."""
-    m = _OWN_FILE.match(s)
-    if m:
+    m = _OWN_FILE.match(s) or _ONE_AND_ONE.match(s)
+    if m and any(map(thing, re.split(r"[,\u060c]|\s(?:one|\u0648\u0627\u062d\u062f\u0629?)\s", m.group(1)))):
         return [m.group(1), m.group(2)]
     m = re.match(r"^(.{3,80}?):\s*(\S.*)$", s, re.S)
-    if m and not _FILE.search(m.group(1)) and not _AFTER_COLON_NOT.search(m.group(1)):
-        got = _cut(m.group(2))
+    if m and not FILE.search(m.group(1)) and not _AFTER_COLON_NOT.search(m.group(1)):
+        got, head = _cut(m.group(2))[0], _POLITE.sub("", m.group(1))
+        own = sum(bool(thing(x) or stands(x)) for x in got)
         if len(got) > 1 and all(len(x.split()) <= 6 and not _WH.match(x) and not re.search(r"\bor\b", x) for x in got) \
-                and (_SEVERAL.search(m.group(1)) or _WHOLE.search(m.group(1)) and len(m.group(1).split()) > 2):
-            return got                                # "Plan a trip to Luxor: itinerary, packing list and costs"
-        return [s]                                    # "Columns: name, age and city", "Page one answers: buy or walk away, and why"
-    got = _cut(s)
-    if len(got) < 2:
+                and own and (_SEVERAL.search(m.group(1)) or own * 2 >= len(got) and (not thing(head) or many(head))):
+            return got                                    # "Plan a trip to Luxor: itinerary, packing list and costs"
+        return [s]                                        # "Columns: name, age and city", "Page one answers: buy or walk away, and why"
+    pieces, seps, strong, pos = [], [], [], 0
+    for m in [*_ALSO.finditer(s), None]:                  # at "and also", "then", ";" first, then at the commas in between
+        part = s[pos:m.start() if m else len(s)]
+        if part.strip() and not (_GOES_ON.match(part.strip()) and pieces):
+            ps, ss = _cut(part)
+            if pieces and ps:
+                strong.append(len(pieces))
+                ss[0] = sep
+            pieces, seps = pieces + ps, seps + ss
+        if m:
+            sep, pos = m.group(), m.end()
+    if any(len(x.split()) > 25 for x in pieces):
         return [s]
-    later = got[1:]
-    arabic = bool(re.search(r"[\u0621-\u064a]", s))
-    files = [_FILE.search(x) for x in got]
-    if all(files[1:]) and got[-1][files[-1].end():].strip(" .)\"'"):
-        return [s]                                    # "put a.xlsx and b.xlsx in one workbook": what goes in, not what comes out
-    if len(got) == 2 and "," not in s and "\u060c" not in s and not all(files):
-        # "a table with a name and an age", "a report about cats and dogs": the second belongs to the first
-        if not arabic and ((_PREP_TIGHT if listed else _PREP_LIST).search(got[0]) or not (_STARTS_NEW.match(later[0]) or _FILE.search(later[0]))):
-            return [s]
-    elif not arabic and (not any(_STARTS_NEW.match(x) or _FILE.search(x) for x in later)
-                         or 2 * sum(bool(_WHOLE.search(x) or _FILE.search(x)) for x in got) <= len(got)):
-        return [s]                  # "make it short, clear and friendly", "remove duplicates, sort and save as x.csv"
-    if any(len(x.split()) > 25 for x in got):
-        return [s]
-    return got
+    pieces = [_POLITE.sub("", x, count=1) or x if i in strong or not i else x for i, x in enumerate(pieces)]
+    return [x for x in (_tidy(p) for p in things(pieces, seps, tuple(strong))) if x]
 
 
-def _cut(s: str) -> list:
-    """`s` at its commas and its "and"s; a piece that only goes on with the one before stays with it."""
-    out, pos = [], 0
+def _counts(s: str) -> bool:
+    """"2 receipts", "one invoice": a number that counts things, not "10, 20 and 30"."""
+    return bool(re.match(r"\s*(?:\d{1,2}|one)\s", s, re.I) and thing(re.split(r"[,\u060c]|\s(?:and|&)\s", s)[0]))
+
+
+def _cut(s: str) -> tuple:
+    """(pieces, what stood before each) of `s` at its commas and its "and"s; a piece that only goes on with the one
+    before ("for the move") stays with it."""
+    out, seps, pos, sep = [], [], 0, ""
+
+    def add(x):
+        if x.strip():
+            out.append(x.strip())
+            seps.append(sep if out[1:] else "")
     for m in _SOFT.finditer(s):
         nxt = s[m.end():]
         glued = re.match(r"\u0648[\u0621-\u064a]", nxt) is not None and m.group().isspace()
-        if glued and _WAW.match(nxt):
-            continue
         if m.start() < pos:
             continue
-        if not glued and _GOES_ON.match(nxt):
+        if not glued and _GOES_ON.match(nxt) and not _counts(nxt):
             if re.match(r"\s*[,\u060c]", m.group()):          # ", as text files": said of everything, part of nothing
-                out.append(s[pos:m.start()])
+                add(s[pos:m.start()])
                 end = re.search(r"[,\u060c]", nxt)
                 pos = m.end() + (end.start() if end else len(nxt))
+                sep = " "
             continue
-        out.append(s[pos:m.start()])                          # an empty piece is dropped below
+        add(s[pos:m.start()])
+        sep = m.group() + ("\u0648" if glued else "")
         pos = m.end() + (1 if glued else 0)
-    out.append(s[pos:])
-    return [x.strip() for x in out if x and x.strip()]
+    add(s[pos:])
+    return out, seps
 
 
 # ---------- what is there -------------------------------------------------------------------------------------------------
@@ -199,7 +232,7 @@ def _score(item: str, name: str) -> int:
 
 def _named(item: str, name: str) -> bool:
     base = name.replace("\\", "/").rsplit("/", 1)[-1].lower()
-    return any(f.replace("\\", "/").rsplit("/", 1)[-1].lower() == base for f in _FILE.findall(item))
+    return any(f.replace("\\", "/").rsplit("/", 1)[-1].lower() == base for f in FILE.findall(item))
 
 
 def match(items: list, files: list) -> dict:
@@ -220,10 +253,65 @@ def match(items: list, files: list) -> dict:
     kinds = {i: {e for ws, es in _KINDS for e in es if set(ws) & {_norm(w) for w in re.findall(r"[^\W_]+", items[i]["text"])}}
              for i in left if i not in out}
     take([(1, i, f) for i, k in kinds.items() for f in free if os.path.splitext(f)[1].lower() in k])
-    rest = [i for i in left if i not in out]
-    if rest and len(free) >= len(rest):
-        out.update(zip(rest, free))
+    for i in left:                                            # "budget and checklist.txt" is both
+        if i not in out:
+            w = words(items[i]["text"])
+            out.update({i: f for f in files if w and _score(items[i]["text"], f) == len(w)})
+    rest, other = [i for i in left if i not in out], [f for f in free if not any(_score(it["text"], f) for it in items)]
+    if rest and len(other) >= len(rest):                      # not a second try at a thing that is ticked
+        out.update(zip(rest, other))
     return out
+
+
+# ---------- a thing inside a file, or in the reply ------------------------------------------------------------------------
+def texts(root, files: list) -> list:
+    """What the files say, to look for parts in them: a document's lines, a workbook's sheets by name."""
+    out = []
+    for f in files[-12:]:
+        p = Path(root) / f
+        try:
+            if p.suffix.lower() in (".xlsx", ".xlsm"):
+                import zipfile
+                with zipfile.ZipFile(p) as z:
+                    names = re.findall(r"<sheet [^>]*?name=\"([^\"]+)\"", z.read("xl/workbook.xml").decode("utf-8", "replace"))
+                out += [n + "\n" + "." * 80 for n in names]
+            elif p.is_file() and p.stat().st_size < 3_000_000 and p.suffix.lower() in _READ:
+                from meshpool_harness.figures_match import text_of
+                t = text_of(p)
+                if p.suffix.lower() in (".html", ".htm"):
+                    t = re.sub(r"<(?:style|script)\b.*?</(?:style|script)>", " ", t, flags=re.S | re.I)
+                    t = re.sub(r"<[^>]+>", " ", re.sub(r"</?(?:h\d|p|div|li|br|tr|section|title)\b[^>]*>", "\n", t, flags=re.I))
+                out.append(t[:200_000])
+        except Exception:  # noqa: BLE001 - a file that cannot be read shows nothing
+            continue
+    return out
+
+
+_READ = (".txt", ".md", ".html", ".htm", ".rtf", ".docx", ".pptx", ".pdf")
+
+
+def has_part(text: str, item: str, others: list, least: int = 40) -> bool:
+    """The text holds the thing itself: a line of its own that names it, like a title, with something under it. A
+    sentence that only mentions it ("I attach my budget and the checklist") does not, nor does a line in a list."""
+    kind, w = thing(item), words(item)
+    if not w:
+        return False
+    lines = [x.strip() for x in text.splitlines() if x.strip()]
+
+    def names(line, kind, w):
+        bare = re.sub(r"[*_#`|=]+", " ", line).strip()
+        if re.match(r"(?:[-\u2022]|\*(?!\*))\s", line) or re.search(r"[.!?\u061f;,\u060c]$|[:,\u060c]\s*\S", bare):
+            return False
+        n = len(bare.split())
+        if not n or n > (10 if bare.endswith(":") else 6):
+            return False
+        have = words(bare)
+        return any(thing(x) == kind for x in bare.strip(":").split()) if kind else all(any(_alike(a, b) for b in have) for a in w)
+    for i, line in enumerate(lines[:-1]):
+        if names(line, kind, w) and not any(names(lines[i + 1], thing(o), words(o)) for o in others) \
+                and sum(map(len, lines[i + 1:])) >= least:
+            return True
+    return False
 
 
 _NOT = re.compile(r"\b(?:not|no|nothing|none|cannot|without|unable|missing|skipped|instead|because|unless|\w+n[\u2019']t)\b"
@@ -242,6 +330,12 @@ def says(reply: str, item: str) -> str:
                 return "why"
             best = "yes"
     return best
+
+
+def _in_one(reply: str, item: str, file: str) -> bool:
+    """One sentence speaks of the thing and names the file."""
+    name = file.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    return any(name in s.lower() and says(s, item) == "yes" for s in re.split(r"(?<=[.!?\u061f])\s+|\n+", reply))
 
 
 # ---------- the list of one chat ----------------------------------------------------------------------------------------------
@@ -296,26 +390,44 @@ class Asked:
             self.items[i].update(done=True, files=[f], why=False)
         return bool(got)
 
+    def inside(self, root) -> None:
+        """Several of the things in one file, each under its own title or on its own sheet."""
+        got = texts(root, self.files) if self.open() else []
+        for it in self.open():
+            others = [i["text"] for i in self.items if i is not it]
+            if any(has_part(t, it["text"], others) for t in got):
+                it.update(done=True, why=False)
+
     def did(self, args: str) -> None:
-        """Changes inside files that were there: what the turn's own edits wrote speaks of the thing in every word."""
+        """Jobs on files that were there ("fix the typo"): what the turn's own edits wrote speaks of the job in every
+        word. Not for a thing that is to be made: a letter that mentions the budget is no budget."""
         have = words(args[:60_000])
         for it in self.open():
             w = words(it["text"])
-            if w and all(any(_alike(x, y) for y in have) for x in w):
+            if w and not thing(it["text"]) and all(any(_alike(x, y) for y in have) for x in w):
                 it["done"] = True
 
     def heard(self, reply: str, told: bool = False, asked_again: bool = False) -> None:
-        """What the model said in the turn. `told`: an answer in words, no tool was used: its text is the things. Else a
-        mention counts for a job ("renamed the loader") and for a question; not where the other things of the list are
-        files, for then this one should be too. After it was asked about once, the model's word counts."""
+        """What the model said in the turn. A thing is there when the reply holds it; `told`: an answer in words, no tool
+        was used, so its text is the things. A mention is enough for a job ("renamed the loader") and for a question,
+        never for a thing: "the budget is done" makes no budget. After it was asked about once, the model's word ends
+        the asking, and the thing stays open in the list unless the word names a file that is there."""
         from meshpool_harness.core.finishing import is_question
+        reply = str(reply or "")
         files = any(i["files"] for i in self.items)
-        told = told and len(str(reply)) > 60 * len(self.items)
-        for it in self.open():
+        there = [has_part(reply, i["text"], [o["text"] for o in self.items if o is not i], 80) for i in self.items]
+        told = told and len(reply) > 60 * len(self.items) and not any(there)      # titles for some of them: only those
+        for it, here in zip(self.items, there):
+            if it["done"]:
+                continue
             v = says(reply, it["text"])
             it["why"] = v == "why"
-            if told and v != "why" or v == "yes" and (asked_again or not files or is_question(it["text"])):
+            job = not thing(it["text"]) and not FILE.search(it["text"])
+            if here or told and v != "why" or v == "yes" and (job or not files and not thing(it["text"]) or is_question(it["text"])):
                 it["done"] = True
+            elif v == "yes" and asked_again:
+                f = [f for f in self.files if _in_one(reply, it["text"], f)]
+                it.update(done=bool(f), why=not f, files=f[:1])
 
     def undone(self, root, mi: int | None = None) -> None:
         """Changes were taken back: a thing whose file is gone is open again; a list whose message went goes too."""
