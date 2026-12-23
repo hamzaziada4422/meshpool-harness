@@ -429,3 +429,13 @@ def test_an_exhibit_named_as_the_page_is_drawn_and_no_page_comes_out_empty(tmp_p
                items=[{"text": "Late drawings"}, {"text": "Two crane failures"}])
     _, sl = _draw(tmp_path, odd)
     assert "Late drawings" in _text(sl) and "Two crane failures" in _text(sl)
+
+
+def test_a_full_score_on_a_scale_of_shares_reads_100_percent(tmp_path):
+    from engines.forge.strict import _harvey_table
+    part = _harvey([{"label": "Lease", "scores": [1, 0.85]}, {"label": "Buy", "scores": [0.5, 0]}], ["Cost", "Speed"], weights=[50, 50])
+    _, sl = _draw(tmp_path, _grid("Two ways to house the team compare on two criteria", part))
+    said = _text(sl)
+    assert "100%" in said and "85%" in said and "1%" not in said.split()
+    assert [r[1:] for r in _harvey_table(part)["rows"]] == [["\u25cf" * 4 + "  100%", "\u25cf" * 3 + "\u25cb  85%", "93%"],
+                                                            ["\u25cf" * 2 + "\u25cb" * 2 + "  50%", "\u25cb" * 4 + "  0%", "25%"]]

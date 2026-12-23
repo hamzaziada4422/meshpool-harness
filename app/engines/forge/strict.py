@@ -921,7 +921,7 @@ def _harvey_table(p: dict) -> dict:
         for v in ((r.get("scores") or []) + [None] * len(crit))[:len(crit)]:
             full = J.fill_of(v, pl["scale"])
             on = 0 if full is None else int(round(J._num(v))) if top == hi and not str(v).strip().endswith("%") else int(round(top * full / 100))
-            cells.append("\u2013" if full is None else "\u25cf" * on + "\u25cb" * (top - on) + f"  {J._given(v, pct)}")
+            cells.append("\u2013" if full is None else "\u25cf" * on + "\u25cb" * (top - on) + f"  {J._given(v, pl['scale'])}")
         out.append(cells + ([pl["totals"][k]] if pl["totals"] else []))
     if pl["weights"]:
         crit = [f"{c} ({w})" for c, w in zip(crit, J.weight_words(pl["weights"]))]

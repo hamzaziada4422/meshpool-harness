@@ -181,6 +181,10 @@ def _key(sl, i, x, y, w, yname, ax, s):
     hw = R._need_w(head, z) + 0.18
     need = sum(lens) + 3 * 0.22 + 2 * 0.14
     room = w - (R._need_w(yname, ax.name, True) + 0.3 if yname else 0)
+    gap, step = 0.14, 0.22
+    if need > room:                                        # a narrow map: the three shades closer together
+        gap, step = 0.1, 0.2
+        need = sum(lens) + 3 * step + 2 * gap
     if need > room:
         return
     show = need + hw <= room
@@ -194,9 +198,9 @@ def _key(sl, i, x, y, w, yname, ax, s):
                       line=TC.ACCENT_5, weight=0.5)
         _shade(sw, k)
         R._alt(sw, f"Key: {t}")
-        R._write(R._box(sl, cx + 0.22, y, tw, 0.26, f"ov_M3Key{i}_{k + 1}_word", MSO_ANCHOR.MIDDLE),
+        R._write(R._box(sl, cx + step, y, tw, 0.26, f"ov_M3Key{i}_{k + 1}_word", MSO_ANCHOR.MIDDLE),
                  [{"text": t, "size": z, "numbers": False, "color": TC.TEXT_2}])
-        cx += 0.22 + tw + 0.14
+        cx += step + tw + gap
 
 
 def _dots(ctx, sl, n, i, items, at, cells, zones, size, risk):
@@ -242,27 +246,36 @@ def _register(items, s, risk) -> dict:
     rows = []
     for k, it in enumerate(items):
         rows.append([str(k + 1), {"text": txt(it.get("label")), "prov": it.get("prov")} if it.get("prov") else txt(it.get("label"))]
-                    + ([txt(_raw(it, RESPONSE))] if resp else []) + ([txt(it.get("owner"))] if own else []))
-    word = max([R._need_w(wd, 14, True) for r in rows for wd in txt(r[-1]).split()] or [0.8]) if own else 0
-    widths = [0.09, 0.3 if resp else 0.91] + ([0.42] if resp else []) + ([0.19] if own else [])
-    return {"columns": cols, "rows": rows, "_widths": widths, "_owner": word}
+                    + ([txt(_raw(it, RESPONSE)) or "–"] if resp else []) + ([txt(it.get("owner")) or "–"] if own else []))
+    return {"columns": cols, "rows": rows}
+
+
+def _widths(reg, rw) -> list[float]:
+    """The register's columns as shares of its width: the number as narrow as it can be, each other as wide as its words
+    ask for, so a name breaks only when the whole line is short of room."""
+    first = 0.5
+    rest = rw - first
+    cols = list(zip(reg["columns"], *reg["rows"]))[1:]
+    line = [max(R._need_w(txt(c), 14, True) for c in col) + 0.3 for col in cols]           # every cell on one line
+    word = [max([R._need_w(wd, 14, True) for c in col for wd in txt(c).split()] or [0.5]) + 0.3 for col in cols]
+    if sum(line) <= rest:
+        w = [v * rest / sum(line) for v in line]
+    else:                                                  # short of room: whole words first, the rest by what is asked
+        spare, ask = max(0.0, rest - sum(word)), [max(0.01, v - m) for v, m in zip(line, word)]
+        w = [m + spare * a / sum(ask) for m, a in zip(word, ask)]
+        w = [v * rest / sum(w) for v in w]
+    return [first / rw] + [v / rw for v in w]
 
 
 def _with_register(ctx, sl, n, part, items, at, size, zones, box, xa, ya, look, i, s, risk):
     x, y, w, h = box
     reg = _register(items, s, risk)
     wide = len(reg["columns"])
-    share = {2: 0.58, 3: 0.48, 4: 0.44}[wide]
+    share = {2: 0.58, 3: 0.48, 4: 0.46}[wide]
     mw = min(max(share * w, 3.4), 1.45 * h + 0.6)
     gap = 0.35
     rw = w - mw - gap
-    first = 0.6
-    cw = [first / rw] + [f / sum(reg["_widths"][1:]) * (rw - first) / rw for f in reg["_widths"][1:]]
-    if reg["_owner"] and cw[-1] * rw < reg["_owner"] + 0.34:      # an owner's longest word on one line
-        add = (reg["_owner"] + 0.34) / rw - cw[-1]
-        cw[-1] += add
-        cw[-2] -= add
-    table = {"columns": reg["columns"], "rows": reg["rows"], "col_widths": cw}
+    table = {"columns": reg["columns"], "rows": reg["rows"], "col_widths": _widths(reg, rw)}
     cells = _grid(sl, i, size, (x, y, mw, h), xa, ya, risk, s)
     _dots(ctx, sl, n, i, items, at, cells, zones, size, risk)
     table.update(size=15, _fixed_size=True)               # the largest type up to 15 pt that lets every row stand whole

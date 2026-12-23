@@ -844,7 +844,7 @@ def weighting_table(bk: Book) -> dict | None:
     lead = max(rows, key=lambda r: _num(ws.cell(row=r, column=12).value) or 0)
     prov = [bk.fact(f"Weighted value per share {fmt_value(wv, '$')}", "weighted_value_per_share")]
     short = lambda r: str(ws.cell(row=r, column=1).value).split(" (")[0]  # noqa: E731
-    harvey = [{"label": short(r), "scores": [round((_num(ws.cell(row=r, column=c).value) or 0) * 4, 2)
+    harvey = [{"label": short(r), "scores": [round(_num(ws.cell(row=r, column=c).value) or 0, 2)
                                              for c in range(5, 10)]} for r in rows]
     weights = [round((_num(ws.cell(row=r, column=12).value) or 0) * 100, 1) for r in rows]
     return {"archetype": "grid", "fixed": True, "layout": "halves",
@@ -852,12 +852,12 @@ def weighting_table(bk: Book) -> dict | None:
             "title_prov": prov,
             "parts": [{"type": "harvey", "heading": "How well each method fits (full ball = strong)",
                        "criteria": ["Data quality", "Peer fit", "Terminal value", "Stage", "Deal context"],
-                       "rows": harvey},
+                       "scale": {"min": 0, "max": 1}, "rows": harvey},
                       {"type": "chart", "heading": "Weight used (%)",
                        "chart": {"kind": "bar", "categories": [short(r) for r in rows], "unit": "%", "decimals": 0,
                                  "series": [{"name": "Weight used (%)", "values": weights}],
                                  "highlight_categories": [short(lead)]}}],
-            "footnotes": ["Scores 0-1 per factor (quarter balls); weight = normalised product, rounded to 5%; "
+            "footnotes": ["Fit scored 0-100% per factor; weight = normalised product, rounded to 5%; "
                           "the reason for each score is in the model"] + [x["text"] for x in _not_used(ws, hr)],
             "source": {"text": f"{bk.src} ({ws.title} tab)", "prov": prov}}
 

@@ -218,7 +218,7 @@ def score_scale(part: dict, scores: list) -> tuple[float, float, bool]:
         hi = float(m.group(1))
     if hi is not None and hi > max(lo or 0.0, 0.0) and max(nums) <= hi and min(nums) >= (lo or 0.0):
         lo = lo if lo is not None else 1.0 if hi == 5 and min(nums) >= 1 else 0.0
-        return lo, hi, hi == 100
+        return lo, hi, hi in (1, 100)
     top = max(nums)
     if top <= 1 and any(f != int(f) for f in nums):
         return 0.0, 1.0, True
@@ -255,12 +255,13 @@ def _wedge(sl, cx, cy, d, pct, name, alt):
         pie.adjustments[1] = (270.0 + 360.0 * pct / 100) % 360 * 60000 / 100000
 
 
-def _given(v, pct: bool) -> str:
-    """A score as the writer gave it, for the words beside its ball."""
+def _given(v, scale) -> str:
+    """A score as the writer gave it, for the words beside its ball: a share of 1 reads as a percentage."""
     t, f = str(v).strip(), _num(v)
-    if t.endswith("%") or not pct:
-        return t if t.endswith("%") else f"{f:g}"
-    return f"{f * 100:.0f}%" if f <= 1 and f != int(f) else f"{f:g}%"
+    if t.endswith("%"):
+        return t
+    _lo, hi, pct = scale
+    return f"{f:g}" if not pct else f"{f * 100:.0f}%" if hi <= 1 else f"{f:g}%"
 
 
 def _weights(part, crit_raw, m) -> list[float] | None:
@@ -442,7 +443,7 @@ def p_harvey(ctx, sl, n, part, box, look, i, s, card):
                 continue
             v = r["scores"][c_]
             if figures:
-                t = _given(v, scale[2])
+                t = _given(v, scale)
                 fw = R._need_w(t, 12) + 0.08
                 cx -= (fw + 0.06) / 2
                 R._write(R._box(sl, cx + d / 2 + 0.06, cy - 0.13, fw, 0.26, f"ov_HvFig{tag}", MSO_ANCHOR.MIDDLE),
