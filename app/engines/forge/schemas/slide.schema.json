@@ -142,9 +142,10 @@
             "diverging_bar",
             "histogram",
             "dot_plot",
-            "box_summary"
+            "box_summary",
+            "range"
           ],
-          "description": "gantt, harvey_balls and matrix_2x2 are diagrams, not charts: the renderer rejects them here and names the archetype or part to use"
+          "description": "gantt, harvey_balls and matrix_2x2 are diagrams, not charts: the renderer rejects them here and names the archetype or part to use; range is the football field: two series, low and high"
         },
         "categories": {
           "type": "array",
@@ -605,6 +606,42 @@
         },
         "median_callout": {
           "type": "boolean"
+        },
+        "segment_cagr": {
+          "type": "boolean",
+          "description": "stacked columns of years: the yearly growth of each segment"
+        },
+        "shares": {
+          "type": "boolean",
+          "description": "stacked columns: each segment reads '120 (28%)'"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "label",
+              "values"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "number",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "maxItems": 2,
+          "description": "figures under the axis that the bars do not show"
         }
       },
       "allOf": [
@@ -675,6 +712,75 @@
         },
         "unit": {
           "type": "string"
+        },
+        "size": {
+          "type": "number",
+          "minimum": 8,
+          "maximum": 20,
+          "description": "text size in points"
+        },
+        "total_row": {
+          "type": "boolean",
+          "description": "the last row is the total"
+        },
+        "italic_rows": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "average or benchmark rows"
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "label",
+              "span"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "span": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "description": "headings over several columns"
+        },
+        "heat": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "description": "column index -> its values, for shading"
+        },
+        "heat_grid": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "center": {
+              "type": "number"
+            },
+            "base": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "description": "value grids: shade each cell by its distance from the base case"
         }
       }
     },
@@ -747,6 +853,56 @@
           "maxLength": 30
         }
       }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "milestones": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3
+        },
+        "owner": {
+          "type": "string"
+        },
+        "timing": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "prov": {
+          "$ref": "#/$defs/prov"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "title"
+          ]
+        },
+        {
+          "required": [
+            "action"
+          ]
+        }
+      ],
+      "description": "cycle: title, text. closing: action, detail, milestones, owner, timing"
     }
   },
   "properties": {
@@ -981,24 +1137,7 @@
     "steps": {
       "type": "array",
       "items": {
-        "type": "object",
-        "properties": {
-          "title": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          },
-          "prov": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "title"
-        ]
+        "$ref": "#/$defs/step"
       },
       "description": "cycle (3-6); closing steps"
     },
@@ -1195,6 +1334,379 @@
           "$ref": "#/$defs/prov"
         }
       }
+    },
+    "date": {
+      "type": "string",
+      "description": "cover: the month and year, or the occasion"
+    },
+    "topic": {
+      "type": "string",
+      "description": "one to four words naming the subject, drawn before the title"
+    },
+    "points": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "lead"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lead": {
+            "type": "string"
+          },
+          "bullets": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/$defs/bullet"
+                }
+              ]
+            }
+          },
+          "icon": {
+            "type": "string"
+          },
+          "prov": {
+            "$ref": "#/$defs/prov"
+          }
+        }
+      },
+      "maxItems": 5,
+      "description": "executive_summary: one per part of the argument"
+    },
+    "decision": {
+      "type": "string",
+      "description": "executive_summary: the decision asked for, in one line"
+    },
+    "metrics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "value",
+          "label"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "delta": {
+            "type": "string"
+          },
+          "prov": {
+            "$ref": "#/$defs/prov"
+          }
+        }
+      },
+      "maxItems": 3,
+      "description": "executive_summary, chart pages: the figures that size the answer"
+    },
+    "insights": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "lead"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lead": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "prov": {
+            "$ref": "#/$defs/prov"
+          }
+        }
+      },
+      "maxItems": 4,
+      "description": "chart pages: numbered findings beside the chart"
+    },
+    "impacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "figure",
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "figure": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "prov": {
+            "$ref": "#/$defs/prov"
+          }
+        }
+      },
+      "maxItems": 4,
+      "description": "grid: a strip of typical impacts under the parts"
+    },
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "no": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "maxItems": 7,
+      "description": "agenda"
+    },
+    "columns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 2,
+      "maxItems": 4,
+      "description": "challenge_matrix, text_matrix: the head of the row names, then one per lens"
+    },
+    "title_right": {
+      "type": "string",
+      "description": "exhibit_argument: the heading of the argument"
+    },
+    "exhibit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        }
+      },
+      "description": "exhibit_argument: what the chart shows, and its measure and period"
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "bullets": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/$defs/bullet"
+                }
+              ]
+            }
+          },
+          "icon": {
+            "type": "string"
+          },
+          "prov": {
+            "$ref": "#/$defs/prov"
+          }
+        }
+      },
+      "maxItems": 4,
+      "description": "exhibit_argument, argument_only: the points of the argument"
+    },
+    "benchmark": {
+      "type": "object",
+      "required": [
+        "companies",
+        "panels"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "companies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2
+        },
+        "panels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "title",
+              "values"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "unit": {
+                "type": "string"
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "median": {
+                "type": "number"
+              },
+              "p25": {
+                "type": "number"
+              },
+              "p75": {
+                "type": "number"
+              },
+              "decimals": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3
+              },
+              "prov": {
+                "$ref": "#/$defs/prov"
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 3
+        },
+        "highlight": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            }
+          ]
+        },
+        "logos": {
+          "type": "object"
+        },
+        "prov": {
+          "$ref": "#/$defs/prov"
+        }
+      },
+      "description": "benchmark: companies or deals compared on one to three measures"
+    },
+    "footnotes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "short notes at the foot of the page"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "a stamp such as Preliminary, only when the brief asks for one"
+    },
+    "calcs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "value",
+          "formula"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "formula": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/$defs/prov"
+          }
+        }
+      },
+      "description": "figures worked out from the facts; the engine does the sum again"
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "value"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "prov": {
+            "$ref": "#/$defs/prov"
+          }
+        }
+      },
+      "description": "choices put to the reader that are not facts"
     }
   }
 }

@@ -39,6 +39,8 @@ python -m engines.forge.kb search "process flow 5 steps" --limit 5    # library 
 python -m engines.forge.kb priors risk_matrix                          # what strong slides of a kind measure
 python -m engines.forge.kb ingest ~/new-templates                      # add template packs to the library
 python ../testkit/forge_kb_eval.py OUT --split dev                     # renderer-only A/B on the frozen briefs
+python ../testkit/forge_kb_eval.py OUT --fixtures swarm_briefs --split all   # the same on another folder of briefs (a name or a path)
+python ../testkit/brief_check.py tests/fixtures/swarm_briefs             # are the briefs themselves valid and consistent
 ```
 
 Thresholds: `app/engines/forge/rules.yaml`. Pass a client override with `--rules client.yaml`.

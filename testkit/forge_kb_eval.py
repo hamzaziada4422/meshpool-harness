@@ -1,9 +1,14 @@
-"""Renderer-only evaluation of Forge on the frozen forge_kb briefs (app/tests/fixtures/forge_kb_briefs).
+"""Renderer-only evaluation of Forge on a folder of frozen briefs (app/tests/fixtures/forge_kb_briefs by default).
 
 The slide JSON of each brief is fixed, so two runs on different engine versions differ only by the renderer, the
 rules and the style pack, never by the content model. No model calls, no network.
 
-    cd app && python ../testkit/forge_kb_eval.py OUT_DIR [--split dev|test|all] [--style NAME] [--no-png]
+    cd app && python ../testkit/forge_kb_eval.py OUT_DIR [--fixtures NAME_OR_FOLDER] [--split dev|test|all]
+                                                 [--style NAME] [--no-png]
+
+--fixtures: a folder under app/tests/fixtures (forge_kb_briefs, deck_library_briefs, swarm_briefs) or the path of any
+folder of briefs. --split all takes every brief, with or without a split.json. A brief whose meta.json names a client
+"template" (testkit/masters/make_client_templates.py) is drawn on that template.
 
 For every brief: render -> validate (P0-P20 with the LibreOffice render) -> ooxml_check -> page PNGs and a contact
 sheet. Writes OUT_DIR/summary.json and prints one line per deck. Decks, PNGs and contact sheets stay in OUT_DIR,
@@ -20,14 +25,38 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1] / "app"
 sys.path.insert(0, str(APP))
-FIX = APP / "tests" / "fixtures" / "forge_kb_briefs"
+FIXTURES = APP / "tests" / "fixtures"
 PLACEHOLDER = re.compile(r"(?i)lorem ipsum|click to (add|edit)|\[(insert|tbd|xx)\b|\bxx+\b|\bTBD\b")
 
 
-def briefs(split: str) -> list[Path]:
-    sp = json.loads((FIX / "split.json").read_text())
-    ids = sp["dev"] + sp["test"] if split == "all" else sp[split]
-    return [d for i in ids for d in FIX.iterdir() if d.is_dir() and d.name.split("_")[0] == str(i).split("_")[0]]
+def fixtures(name: str) -> Path:
+    """The folder of briefs with this name under app/tests/fixtures, or at this path."""
+    for d in (FIXTURES / name, Path(name)):
+        if d.is_dir():
+            return d
+    sets = sorted(d.name for d in FIXTURES.iterdir() if d.is_dir() and d.name.endswith("_briefs"))
+    raise SystemExit(f"no folder of briefs called {name!r}; give a path or one of: {', '.join(sets)}")
+
+
+def briefs(split: str, fix: Path) -> list[Path]:
+    dirs = sorted(d for d in fix.iterdir() if d.is_dir())
+    f = fix / "split.json"
+    if split == "all":
+        return dirs
+    sp = json.loads(f.read_text()) if f.exists() else {}
+    if split not in sp:
+        raise SystemExit(f"{fix.name} has no {split!r} split; use --split all")
+    nos = {str(i).split("_")[0] for i in sp[split]}
+    return [d for d in dirs if d.name.split("_")[0] in nos]
+
+
+def client_look(template: str, folder: Path) -> dict:
+    """What render() needs to draw on this made-up client's template."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "masters"))
+    import make_client_templates as MT
+    from engines.forge import brand
+    folder.mkdir(parents=True, exist_ok=True)
+    return brand.render_kwargs(brand.learn([str(MT.make(template, folder))], folder=str(folder / "look")))
 
 
 def pngs(pptx: Path, out: Path) -> list[Path]:
@@ -70,9 +99,9 @@ def run_one(d: Path, out: Path, style: str | None, png: bool) -> dict:
     from engines.forge.ooxml_check import check as ooxml
     from engines.forge.render import render
     from engines.forge.validate_pptx import load_rules, validate
-    slides = json.loads((d / "slides.json").read_text())
-    meta = json.loads((d / "meta.json").read_text()) if (d / "meta.json").exists() else {}
-    brief = (d / "brief.md").read_text()
+    slides = json.loads((d / "slides.json").read_text(encoding="utf-8"))
+    meta = json.loads((d / "meta.json").read_text(encoding="utf-8")) if (d / "meta.json").exists() else {}
+    brief = (d / "brief.md").read_text(encoding="utf-8")
     density = meta.get("density", "balanced")
     out.mkdir(parents=True, exist_ok=True)
     pptx = out / "deck.pptx"
@@ -80,6 +109,8 @@ def run_one(d: Path, out: Path, style: str | None, png: bool) -> dict:
     if style:
         from engines.forge import styles
         kw = styles.render_kwargs(style)
+    if meta.get("template"):
+        kw = client_look(meta["template"], out / "template")
     t0 = time.time()
     r = render(json.loads(json.dumps(slides)), str(pptx), carry=False, density=density, **kw)
     t_render = time.time() - t0
@@ -117,20 +148,21 @@ def run_one(d: Path, out: Path, style: str | None, png: bool) -> dict:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
+    ap.add_argument("--fixtures", default="forge_kb_briefs", metavar="NAME_OR_FOLDER")
     ap.add_argument("--split", default="dev", choices=["dev", "test", "all"])
     ap.add_argument("--style")
     ap.add_argument("--no-png", action="store_true")
     a = ap.parse_args()
-    out = Path(a.out)
+    fix, out = fixtures(a.fixtures), Path(a.out)
     recs = []
-    for d in briefs(a.split):
+    for d in briefs(a.split, fix):
         rec = run_one(d, out / d.name, a.style, not a.no_png)
         recs.append(rec)
         print(f"{rec['id']:<28} pass {rec['passed']:>2}  fail {','.join(rec['failed']) or '-':<24} "
               f"P20 max {rec['p20_empty_share_max']}  overflow {rec['overflow_failures']}  ooxml {rec['ooxml_clean']}",
               flush=True)
     n = len(recs)
-    agg = {"decks": n, "split": a.split, "style": a.style,
+    agg = {"decks": n, "fixtures": fix.name, "split": a.split, "style": a.style,
            "all_rules_pass_first_time": sum(1 for r in recs if not r["failed"]),
            "fail_counts": {}, "p20_max_median": None, "overflow_total": sum(r["overflow_failures"] for r in recs),
            "placeholders_total": sum(len(r["placeholders"]) for r in recs),

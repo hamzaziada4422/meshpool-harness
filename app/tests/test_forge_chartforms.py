@@ -81,12 +81,15 @@ SAMPLE = {
                                                             {"name": "Peers", "values": [5, 6, 7, 8]}]},
     "box_summary": {"categories": ["A", "B"], "stats": [{"min": 1, "q1": 2, "median": 3, "q3": 5, "max": 8},
                                                        {"min": 2, "q1": 3, "median": 4, "q3": 6, "max": 9}]},
+    "range": {"categories": ["DCF", "Comparables", "Precedents"], "series": [{"name": "Low", "values": [17, 16, 19]},
+                                                                             {"name": "High", "values": [23, 21, 25]}]},
 }
 NATIVE_TAG = {"bar": "barChart", "column": "barChart", "stacked_column": "barChart", "stacked_bar": "barChart",
               "pct_stacked_column": "barChart", "pct_stacked_bar": "barChart", "line": "lineChart",
               "area": "areaChart", "stacked_area": "areaChart", "pct_stacked_area": "areaChart",
               "combo": "barChart", "waterfall": "barChart", "scatter": "scatterChart", "bubble": "bubbleChart", "tornado": "barChart",
-              "pie": "pieChart", "doughnut": "doughnutChart", "diverging_bar": "barChart", "histogram": "barChart"}
+              "pie": "pieChart", "doughnut": "doughnutChart", "diverging_bar": "barChart", "histogram": "barChart",
+              "range": "barChart"}
 GROUPING = {"stacked_column": "stacked", "stacked_bar": "stacked", "pct_stacked_column": "percentStacked",
             "pct_stacked_bar": "percentStacked", "stacked_area": "stacked", "pct_stacked_area": "percentStacked",
             "column": "clustered", "bar": "clustered"}
@@ -97,7 +100,7 @@ def test_every_schema_kind_draws_as_itself_or_is_a_clear_content_error(kind, tmp
     data = SAMPLE.get(kind)
     c = dict(data or {"categories": ["A", "B", "C"], "series": [{"name": "x", "values": [1, 2, 3]}]}, kind=kind,
              unit="$m")
-    s = _slide(c)
+    s = _slide(c, arch="football_field" if kind == "range" else "column_trend")
     errs = R.schema_errors(s)
     if data is None:                                      # gantt, harvey balls, 2x2: diagrams, said so
         assert errs and any("not a chart kind" in e for e in errs), errs
