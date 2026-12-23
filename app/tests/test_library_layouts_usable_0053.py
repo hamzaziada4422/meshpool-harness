@@ -209,6 +209,22 @@ def test_a_low_wide_row_grows_to_the_body(tmp_path, monkeypatch, offered):
     assert offered(_process(4)), LP.WHY
 
 
+@pytest.mark.parametrize("n", [6, 7, 8])
+def test_the_native_page_draws_every_step(n):
+    """The page a layout is measured against shows all its steps: the seventh and eighth are cut, and only a build remark says so."""
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import parts as P, render as R
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    slide = _process(n)
+    part = slide["parts"][0]
+    P.p_process(R.Ctx({}), sl, 1, part, (R.LEFT, R.BODY_Y, R.RIGHT - R.LEFT, R.BODY_B - R.BODY_Y), "editorial", 1, slide, None)
+    shown = " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame)
+    assert [st["title"] for st in part["steps"] if st["title"] not in shown] == []
+
+
 # ---------------------------------------------------------------- what counts as a library slide
 def test_a_styled_chart_or_table_is_not_a_library_slide():
     import deck_library_audit as A
