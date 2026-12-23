@@ -998,6 +998,12 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
     return path
 
 
+def _gaps(markdown) -> str:
+    """The first line that says a part was left out ("[rest of the memo unchanged]"), or ""."""
+    from meshpool_harness.core.leftout import is_gap
+    return next((ln.strip()[:80] for ln in str(markdown or "").splitlines() if is_gap(ln)), "")
+
+
 def _own_earlier_file(filename, default: str, ext: str, subject: str) -> Path | None:
     """The memo this chat wrote, when a later message asks for it shorter and the model writes it again as "Memo v2.docx":
     one memo, under its name (agent/mine.py). None for a new file; _CALL.dest_note then says why, if there is a why."""
@@ -1014,6 +1020,11 @@ def _own_earlier_file(filename, default: str, ext: str, subject: str) -> Path | 
         if Path(str(filename)).name.casefold() in _CALL.asked.casefold() and not (d / name).is_file():
             return None                              # a name the user typed for it
         path, _CALL.dest_note = MINE.earlier(d, name, _scope(), _CALL.asked, subject)
+        if path is not None and getattr(_CALL, "gaps", ""):
+            _CALL.dest_note = (f" The text had a line in place of a part left out ({_CALL.gaps!r}), so {path.name} was kept "
+                               f"as it was and this is a second file. Make the change in {path.name} with "
+                               "edit_office_file, or write the whole text again.")
+            return None
         return path
     except (OSError, ValueError):
         return None
@@ -1406,6 +1417,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     Georgia headings, footer 'Ridgeway Advisory | Confidential'"); without it, this chat's deck request is read."""
     from docx import Document
     from docx.shared import Mm, Pt
+    _CALL.gaps = _gaps(markdown)
     markdown, title = _clean_md(markdown), _clean(title) or None
     if not markdown.strip():                               # golden flows: an empty call wrote a blank .docx and the chat called it done
         return ("Not made: the call had no text, so no document was written. Call make_document again with the whole "
@@ -1537,8 +1549,10 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
 
 
 def read_document(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,
-                  ocr: str | None = None, range: str | None = None):  # noqa: A002 - the argument the model sends
+                  ocr: str | None = None, range: str | None = None, version=None):  # noqa: A002 - the model's argument
     from meshpool_harness import docread
+    if version not in (None, "", 0, "0"):                # agent/earlier.py answers it where the chat's Undo is
+        return "Earlier versions of a file can only be read in a meshpool chat with Undo on.", True
     p = _resolve(path)
     if not p.exists():
         return f"File not found: {p}", True
@@ -2953,7 +2967,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     asked = str(getattr(_CALL, "asked", "") or "")
     if not in_place and _in_project(p) and MINE.goes_in_place(p, output, asked):
         in_place = True                              # "Change the sign-off" gave "Proposal final v3.docx" beside it
-    if not in_place and _mine_this_ask(p) and not MINE.COPY.search(asked):
+    if not in_place and _mine_this_ask(p) and not MINE.COPY.search(MINE.latest(asked)):
         # a fix to the file this server wrote for this same ask goes into it: "Tesla_Credit_Memo_fixed.docx" beside
         # "Tesla_Credit_Memo.docx" gave the user two memos for one ask (stress run "credit-memo", Dec 2026)
         in_place = True
@@ -3946,6 +3960,7 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
     from xml.sax.saxutils import escape
     from meshpool_harness import rtl as RTL
     name = _safe_name(filename, "document.pdf", ".pdf")
+    _CALL.gaps = _gaps(markdown)
     markdown, title = _clean_md(markdown), _clean(title) or None
     if not markdown.strip():
         return ("Not made: the call had no text, so no PDF was written. Call make_pdf again with the whole text as "
@@ -4685,8 +4700,8 @@ TOOLS = {
                      {"request": S, "files": FILES}, ["request", "files"]),
     "make_document": (make_document, "Save Markdown as a .docx (`filename`). `brand`: the colours, fonts and footer the user asked for, in their words; the footer goes in the page footer.",
                       {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
-    "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, email, HTML or image file as text (OCR for scans), or transcribe the speech in an audio or video file (mp3, m4a, wav, mp4, mov and more; timed, with speakers). Optional: `sheet`, `pages` (\"1-3,7\"), `range` (\"'Sheet'!A17:F24\": values and formulas), `language`, `ocr`.",
-                      {"path": S, "sheet": S, "pages": S, "range": S, "language": S, "ocr": S}, ["path"]),
+    "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, email, HTML or image file as text (OCR for scans), or transcribe the speech in an audio or video file (mp3, m4a, wav, mp4, mov and more; timed, with speakers). Optional: `sheet`, `pages` (\"1-3,7\"), `range` (\"'Sheet'!A17:F24\": values and formulas), `language`, `ocr`, `version` (1: before your last change to it).",
+                      {"path": S, "version": {"type": "integer"}, "sheet": S, "pages": S, "range": S, "language": S, "ocr": S}, ["path"]),
     "recalc_and_read": (recalc_and_read, "Recalculate an .xlsx in LibreOffice (file unchanged) and return computed "
                         "values of `cells` (\"'Sheet'!B4\", ranges, names), a `sheet`, or the key outputs; lists every "
                         "error cell and broken formula. save=true stores the values.",

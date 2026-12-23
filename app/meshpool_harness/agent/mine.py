@@ -95,10 +95,20 @@ def same_document(a, b) -> bool:
     return Path(a).suffix.lower() == Path(b).suffix.lower() and _stem(str(a)) == _stem(str(b))
 
 
+def latest(words) -> str:
+    """The message a call is for, out of the last ones (engines/forge/units.latest_first): "make a copy" said two
+    messages ago is about another change. A bare "yes" is read with the message before it."""
+    from engines.forge.units import latest_of
+    w = str(words or "")
+    now = latest_of(w).strip()
+    rest = w.split("\n\nEarlier messages:\n", 1)[1:]
+    return now if len(now.split()) > 3 or not rest else now + "\n" + rest[0].split("\n\n", 1)[0]
+
+
 def goes_in_place(path, output, asked: str) -> bool:
     """Whether an edit the model wanted in a copy belongs in the file itself: the person asked for a change and for no
     copy, and the copy is only the same document under a version's name."""
-    asked = str(asked or "")
+    asked = latest(asked)
     if not asked.strip() or COPY.search(asked) or _TEMPLATE.search(f"{Path(path).stem} {asked}"):
         return False
     if output and Path(str(output)).name.casefold() in asked.casefold():      # the name the person gave
@@ -108,7 +118,7 @@ def goes_in_place(path, output, asked: str) -> bool:
 
 def earlier(folder, name: str, chat: str, asked: str, about: str) -> tuple[Path | None, str]:
     """(the file of this chat that a new version of `name` replaces, "") or (None, why a second file is made)."""
-    asked = str(asked or "").strip()
+    asked = latest(asked)
     if not asked or COPY.search(asked) or _NEW.search(asked):
         return None, ""
     folder, ext = Path(folder), Path(name).suffix.lower()

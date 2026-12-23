@@ -48,6 +48,8 @@ from meshpool_harness.core import stream as ST
 from meshpool_harness.core.wire import sse_to_chat
 from meshpool_harness.harnesses.safe_tools import SAFE_MCP
 from meshpool_harness.agent import mcp_assist as MA
+from meshpool_harness.agent import said as SD
+from meshpool_harness.agent import earlier as EV
 from meshpool_harness.core.swallowed import swallowed
 from meshpool_harness.core.runtrace import observe as _RT_OBSERVE
 
@@ -5502,6 +5504,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self._ci_fails_turn = 0                      # failed CI rounds in a row in this turn (each request starts again)
         self._stuck_model = ""                       # MH_ESCALATE_MODEL's pick for the rest of one turn
         self._flake_seen, self._flake_n = set(), 0   # agent/flaky.py: failure signatures seen, re-runs done this turn
+        self._said = {}                              # agent/said.py: what each edit of this turn changed, in words
         self._tidy_before, self._tidy_t0 = None, time.time()   # agent/tidy.py: what the user's folder held at the start
         if getattr(self, "profile", "") == "work":
             try:
@@ -6631,6 +6634,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 pass
             self._end_usage()
             self._tidy_outputs()
+            self._say_changes(final)
             self._not_ready_notice()
             try:
                 rec = self.receipt()
@@ -7112,6 +7116,16 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             swallowed(_e, "agent.core._memo_open_points_note")
         return ""
 
+    def _say_changes(self, final) -> None:
+        """The reply names each file this turn edited and what changed in it, when the model only said "Done."."""
+        try:
+            more = SD.lines(self, str(final or ""))
+            if more:
+                self.emit({"type": "assistant", "text": more, "append": True, "merged": True, "has_tools": False,
+                           "streamed": False})
+        except Exception as _e:  # noqa: BLE001 - a line for the reply never breaks a turn
+            swallowed(_e, "agent.core._say_changes")
+
     def _not_ready_notice(self) -> None:
         """A workbook this turn made whose Cover says it is not ready to send: the reply says so and lists each open
         point, whatever the model wrote (the owner, 10 Dec 2026: a DCF below the bar does not go out, and the chat says
@@ -7214,6 +7228,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         "revise it again unless the user asks.")
             g["office_done"] = done_n + 1
         out = self._guarded_tool_inner(c, g, cut)
+        SD.note(self, short, c, out)                   # what changed, in words, for the reply
         out = self._check_ran(short, c, g, out)        # the checker's result kept as it is, and the budget left
         if short in ("make_deck", "make_spreadsheet", "make_document", "analyze_data", "office_task", "office_job_status",
                      "revise_slides", "add_slides"):
@@ -10766,7 +10781,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     words = latest_first(self._user_texts()[-3:])
                     if words:
                         args = {**args, "_asked": words}
-                out, err = self._wait(self.mcp.call, name, args, on_stop=getattr(self.mcp, "abort_calls", None))
+                old = EV.read(getattr(self, "checkpoint", None), args) if name.endswith("__read_document") else None
+                out, err = (old, False) if old is not None else \
+                    self._wait(self.mcp.call, name, args, on_stop=getattr(self.mcp, "abort_calls", None))
                 paged = self.__dict__.setdefault("_paged", set())
                 pre, post, ok = MA.classify(str(out), bool(err), name in paged)
                 self._saved_tool_result(name, ok, str(out))
