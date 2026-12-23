@@ -803,7 +803,7 @@
  "speech.no_mic": "No microphone was found. Connect one, then try again.",
  "speech.denied": "meshpool may not use the microphone. Allow it in your computer's privacy settings, then try again.",
  "speech.mic_busy": "The microphone could not be opened. Close other apps that use it, then try again.",
- "speech.failed": "Your words could not be written down. Try again.",
+ "speech.failed": "Your words could not be written down.",
  "speech.nothing_heard": "No words were heard. Check that your microphone is on, then try again.",
  "speech.no_voice": "This computer has no voice for the language of this reply. Add one in its speech settings, then try again.",
  "chat.copy_reply": "Copy reply",
