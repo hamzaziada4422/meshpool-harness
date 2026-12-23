@@ -149,12 +149,14 @@ def run_one(turns: int) -> list:
     def turn():
         s.send("Step again: tell me the new total.")
         wait_idle(s)
-    frames = [0, 0]
+    frames, rev = [0, 0], [None]
 
-    def frame(ev):
+    def frame(ev):                                                     # as the page's open stream asks (server._event_stream)
         if ev.get("type") in ("tool_start", "tool_end"):
+            v = s.view(len(s.events) - 1, rev[0])
+            rev[0] = v["turns_rev"] if "turns" in v else rev[0]
             frames[0] += 1
-            frames[1] += size(s.view(len(s.events) - 1))
+            frames[1] += size(v)
     s.listeners.append(frame)
     m("one turn, 6 tools", turn)
     s.listeners.remove(frame)

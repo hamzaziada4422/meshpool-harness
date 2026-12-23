@@ -57,6 +57,7 @@ _SKIP = {".git", "node_modules", "__pycache__", ".venv", ".meshpool"}
 _VERDICT = re.compile(r"^(check_|review_)")
 CAP_TEXT = 4000
 CAP_FILES = 400
+LOG_EVERY_TURN = 256_000         # bytes of trace up to which log.md is written at the end of every turn
 STEP_ROWS = ("llm", "tool", "step")
 
 
@@ -360,6 +361,10 @@ def run_start(agent, text, images=None, files=None, initiated_by: str | None = N
         st.update({"turn_steps": [], "msgs": [], "flags": {}, "review_n": 0, "review_seen": 0, "model_step": 0,
                    "turn_t0": agent._trace_t0, "initiated_by": who, "turn_open": True,
                    "msg_seen": len(getattr(agent, "messages", None) or [])})
+    try:
+        st["at"] = (Path(agent.dir) / NAME).stat().st_size          # where this turn's rows begin in the trace
+    except (OSError, TypeError):
+        st["at"] = 0
     tid = st["turn"]
     ref = _blob(agent, f"turn{tid}_input.txt", text) if len(str(text or "")) > CAP_TEXT else ""
     _write(agent, {"ev": "run", "turn_id": tid, "initiated_by": who, "input": _clip(text),
@@ -587,7 +592,7 @@ def run_end(agent, reply="", exc: BaseException | None = None) -> None:
                            "result_summary": "model calls of checks and helpers after the last step: " + ", ".join(
                                sorted((left.get("helpers") or {"chat": 1}).keys())), **left, "duration_ms": 0})
         why, detail = stop_reason(agent, exc)
-        mine = [r for r in rows(agent.dir) if r.get("ev") in STEP_ROWS and r.get("turn_id") == st["turn"]] \
+        mine = [r for r in rows(agent.dir, int(st.get("at") or 0)) if r.get("ev") in STEP_ROWS and r.get("turn_id") == st["turn"]] \
             if _persist(agent) else []
         tot = _sum(mine)
         tot.update({"steps": len(mine), "model_steps": sum(r.get("kind") == "model" for r in mine),
@@ -626,17 +631,28 @@ def run_end(agent, reply="", exc: BaseException | None = None) -> None:
     st["turn_open"] = False
     if _persist(agent) and os.environ.get("MH_RUN_LOG", "1") != "0":
         try:
-            (Path(agent.dir) / LOG_NAME).write_text(render_log(agent.dir), encoding="utf-8")
+            p = Path(agent.dir) / LOG_NAME
+            size, was = (Path(agent.dir) / NAME).stat().st_size, int(st.get("log_at") or 0)
+            # The log is the whole chat, written anew. In a long chat it is brought up to date when the trace grew by a
+            # tenth, so all the writing together stays in proportion to the chat; whoever asks for the log (/log, the
+            # menu, a report, log_note) gets it made at that moment.
+            if size < LOG_EVERY_TURN or size >= was * 1.1 or not p.exists():
+                p.write_text(render_log(agent.dir), encoding="utf-8")
+                st["log_at"] = size
         except Exception as e:  # noqa: BLE001
             _swallow(e, "runtrace.run_end.log")
 
 
-def rows(session_dir) -> list[dict]:
+def rows(session_dir, start: int = 0) -> list[dict]:
+    """The trace's rows; start: the byte to read from (a turn's own rows, without reading the whole chat's)."""
     p = Path(session_dir) / NAME
     if not p.exists():
         return []
     out = []
-    for ln in p.read_text(encoding="utf-8", errors="replace").splitlines():
+    with open(p, "rb") as f:
+        f.seek(start if 0 < start <= p.stat().st_size else 0)
+        text = f.read().decode("utf-8", "replace")
+    for ln in text.split("\n"):
         try:
             out.append(json.loads(ln))
         except ValueError:

@@ -9,6 +9,8 @@ Layout of one chat folder:
 - ``session.json.bak``   the snapshot before that (hard link), used when ``session.json`` is damaged
 - ``session.journal``    JSON lines appended after the snapshot: ``{"from": n, "messages": [...], "meta": {...}}``
 - ``transcript.jsonl``   what the thread shows, one event per line, append-only
+- ``transcript.old.jsonl`` the oldest events of a very long chat, moved out of transcript.jsonl so the thread still opens
+                         fast; never shown in the thread, read by search and the export
 - ``transcript.state.json``  ``{"running": bool}``
 - ``transcript.json``    legacy single-file transcript, still read
 
@@ -33,6 +35,8 @@ from meshpool_harness import fsio
 JOURNAL_MAX_BYTES = 2 * 1024 * 1024
 TRANSCRIPT_MAX_LINES = 6000
 TRANSCRIPT_KEEP_LINES = 3000
+OLDER = ("The oldest messages of this chat are no longer shown here, so it still opens fast. Search finds them, and /log "
+         "saves the whole chat as a file.")
 
 _GENS: dict[str, tuple] = {}                     # chat folder -> (stat of session.json, its generation)
 _GENS_GUARD = threading.Lock()
@@ -195,7 +199,7 @@ def _gc_blobs(d: Path, snapshot_json: str) -> None:
     bd = d / "blobs"
     if not bd.is_dir():
         return
-    used = set(_REF_RE.findall(snapshot_json))
+    used = set(_REF_RE.findall(snapshot_json))                    # only pictures: the run trace keeps its steps' full
     try:
         jr = (d / "session.journal").read_text("utf-8", "ignore")
         used |= set(_REF_RE.findall(jr))
@@ -204,7 +208,7 @@ def _gc_blobs(d: Path, snapshot_json: str) -> None:
     now = time.time()
     for p in bd.iterdir():
         try:
-            if p.name not in used and not p.name.startswith(".") and now - p.stat().st_mtime > BLOB_GC_AGE:
+            if p.name not in used and _NAME_RE.match(p.name) and now - p.stat().st_mtime > BLOB_GC_AGE:
                 p.unlink()
         except OSError:
             continue
@@ -375,6 +379,45 @@ def stamp(d) -> tuple:
     return tuple(out)
 
 
+_SAID: dict[str, tuple] = {}                     # chat folder -> (stamps of its transcript files, what was said), newest last
+_SAID_KEEP = 24
+
+
+def said(d) -> list[str]:
+    """Every message of the user and every reply of a chat, from its transcript, the archived part included. The saved
+    conversation holds only what was said since the last compaction."""
+    d, files, key = Path(d), [], []
+    for n in ("transcript.old.jsonl", "transcript.jsonl"):
+        try:
+            st = (d / n).stat()
+        except OSError:
+            continue
+        files.append(d / n)
+        key.append((n, st.st_mtime_ns, st.st_size))
+    hit = _SAID.pop(str(d), None)
+    if not hit or hit[0] != key:
+        out = []
+        for f in files:
+            try:
+                raw = f.read_bytes()
+            except OSError:
+                continue
+            for ln in raw.split(b"\n"):
+                if b'"type": "user"' not in ln and b'"type": "assistant"' not in ln:
+                    continue                           # a step: not parsed
+                try:
+                    e = json.loads(ln.decode("utf-8"))
+                except (ValueError, UnicodeDecodeError):
+                    continue
+                if isinstance(e, dict) and e.get("type") in ("user", "assistant") and isinstance(e.get("text"), str):
+                    out.append(e["text"])
+        hit = (key, out)
+    _SAID[str(d)] = hit
+    while len(_SAID) > _SAID_KEEP:
+        _SAID.pop(next(iter(_SAID)), None)
+    return hit[1]
+
+
 class TranscriptLog:
     """What a thread shows, saved as one JSON event per line so a save appends instead of rewriting everything."""
 
@@ -383,6 +426,7 @@ class TranscriptLog:
         self.path = self.dir / "transcript.jsonl"
         self.state = self.dir / "transcript.state.json"
         self.legacy = self.dir / "transcript.json"
+        self.old = self.dir / "transcript.old.jsonl"
         self._lines: int | None = None
         self._running: bool | None = None
         self._guard = threading.RLock()
@@ -412,9 +456,18 @@ class TranscriptLog:
             _append_line(self.path, self._enc(events).decode("utf-8", "surrogatepass"))
             self._lines += len(events)
             if self._lines > TRANSCRIPT_MAX_LINES:
-                evs = self._read_events()[-TRANSCRIPT_KEEP_LINES:]
-                fsio.atomic_write_bytes(self.path, self._enc(evs), private=True)
-                self._lines = len(evs)
+                self._archive()
+
+    def _archive(self) -> None:
+        """Move the oldest events to transcript.old.jsonl. They used to be deleted: the first days of a chat used for
+        weeks were gone from the thread, the search and the export. The cut is made at a message of the user's."""
+        evs = [e for e in self._read_events() if not e.get("older")]
+        cut = len(evs) - TRANSCRIPT_KEEP_LINES
+        cut = next((i for i in range(cut, len(evs)) if evs[i].get("type") == "user"), cut)
+        _append_line(self.old, self._enc(evs[:cut]).decode("utf-8", "surrogatepass"))
+        evs = [{"type": "status", "text": OLDER, "older": True}, *evs[cut:]]
+        fsio.atomic_write_bytes(self.path, self._enc(evs), private=True)
+        self._lines = len(evs)
 
     def rewrite(self, events: list, running: bool) -> None:
         with self._guard, fsio.file_lock(self.path):

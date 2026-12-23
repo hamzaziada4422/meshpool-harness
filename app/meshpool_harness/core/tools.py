@@ -70,6 +70,17 @@ def _quiet_close(f) -> None:
         swallowed(_e, "core.tools._quiet_close")
 
 
+_OUT_NAME = re.compile(r"out_(\d{3,})_")
+CMD_LOG_MAX = 20_000_000         # bytes of commands.log; past it the older half goes (a chat used for weeks)
+
+
+def _names(d) -> list:
+    try:
+        return os.listdir(d)
+    except OSError:
+        return []
+
+
 _SPILL_NAME = re.compile(r"out_\d{3,}_[\w-]+\.txt")   # a truncated tool output saved in the run folder
 
 class _Capped:
@@ -1448,6 +1459,8 @@ class Workspace:
         more = {"read": " Read the rest with read_file start/end.", "grep": " Narrow the pattern or the path.",
                 "glob": " Use a narrower pattern."}.get(label, "") if cap < MAX_TOOL_CHARS else ""
         with _CAP_LOCK:                          # bash_many may run commands in threads (MH_PARALLEL_MANY)
+            if not self._n:                      # a chat opened again: its messages name the files of the last time
+                self._n = max((int(m.group(1)) for m in map(_OUT_NAME.match, _names(self.run_dir)) if m), default=0)
             self._n += 1
             n = self._n
         f = self.run_dir / f"out_{n:03d}_{label}.txt"
@@ -2435,6 +2448,14 @@ class Workspace:
             self.run_dir.mkdir(parents=True, exist_ok=True)   # deleted .run (git clean), so recreate it
             with (self.run_dir / "commands.log").open("a", encoding="utf-8", errors="replace") as f:
                 f.write(f"\n$ {_C.redact_secrets(command.strip())}\n[exit {code}]\n{out[:200000]}\n")
+                big = f.tell() > CMD_LOG_MAX
+            if big:
+                p = self.run_dir / "commands.log"
+                with p.open("rb") as r:
+                    r.seek(-CMD_LOG_MAX // 2, os.SEEK_END)
+                    tail = r.read()
+                from meshpool_harness import fsio
+                fsio.atomic_write_bytes(p, tail[tail.find(b"\n$ ") + 1:], fsync=False, private=True)
         except OSError:
             pass
 

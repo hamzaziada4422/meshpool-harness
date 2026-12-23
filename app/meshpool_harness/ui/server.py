@@ -879,7 +879,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.close_connection = True
         busy = ("starting", "working", "waiting")
-        cursor, last_state, beat, idle_since = since, None, time.time(), None
+        cursor, last_state, beat, idle_since, rev = since, None, time.time(), None, None
 
         def put(text: str):
             self.wfile.write(text.encode("utf-8"))
@@ -907,7 +907,8 @@ class Handler(BaseHTTPRequestHandler):
                              "events": [e for e in fresh if not e.get("gone")],     # a folded reply's (see view)
                              "turn_started": getattr(s, "t_turn", None) if state in ("working", "waiting") else None}
                     else:
-                        v = A.view(sid, cursor)
+                        v = A.view(sid, cursor, rev)
+                        rev = v["turns_rev"] if "turns" in v and "turns_rev" in v else rev
                     cursor, last_state, beat = v["total"], state, time.time()
                     put("data: " + json.dumps(v, default=str) + "\n\n")
                     idle_since = None if state in busy else (idle_since or time.time())

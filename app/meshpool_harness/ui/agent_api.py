@@ -922,6 +922,9 @@ class Session:
             if tr and tr.get("events"):
                 with self.lock:
                     self.events = [dict(e, i=i) for i, e in enumerate(tr["events"])]
+                    self._tlog = SS.TranscriptLog(SESSIONS / self.id)        # the file holds these: the next save
+                    self._tlog_n = len(self.events) if self._tlog.path.exists() else None      # adds to it
+                    self._tlog_epoch = self.epoch
                 if tr.get("running"):
                     last = next((e.get("text") for e in reversed(tr["events"]) if e.get("type") == "user"), "")
                     kept = self._restore_partial()
@@ -1510,7 +1513,7 @@ class Session:
                            and not e.get("gone")
                            and not (e.get("type") == "subagent" and e.get("kind") == "tool")]   # live only
                 if replace:
-                    log.rewrite(evs[-3000:], run)
+                    log.rewrite(evs[-SS.TRANSCRIPT_MAX_LINES:], run)      # never fewer than the file holds
                 else:
                     log.append(evs)
                     log.set_running(run)
@@ -4450,8 +4453,12 @@ class Session:
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.agent_api.Session.set_mode")
 
-    def view(self, since: int) -> dict:
+    def view(self, since: int, turns_rev: int | None = None) -> dict:
+        """What the page shows, from event `since` on. `turns` (every turn with its files: 0.6 MB after 2,000 turns) is
+        left out when the page has it: nothing is new, or turns_rev is the list's revision its stream sent last. The page
+        lays each view over the one before, so a field left out keeps its value."""
         self.touched = time.time()
+        rev = self.cp.rev if self.cp else 0
         with self.lock:
             n = len(self.events)
             raw = self.events[since:]
@@ -4469,6 +4476,7 @@ class Session:
             ops = a.office_open_ops() if hasattr(a, "office_open_ops") else []
         except Exception:  # noqa: BLE001
             ops = []
+        known = 0 < since == n or (since and turns_rev is not None and turns_rev == rev)
         return {"id": self.id, "workdir": self.workdir, "state": self.state, "mode": C.effective_mode(a.mode),
                 "open": {"approvals": open_ids, "question": oq, "office_ops": ops},
                 "turn_started": getattr(self, "t_turn", None) if self.state in ("working", "waiting") else None,
@@ -4490,7 +4498,7 @@ class Session:
                 "style": self.style_id() or _default_style(), "incognito": bool(self.incognito),
                 "no_internet": bool(self.no_internet), "internet_off": self.internet_off(),
                 "worktree": meta.get("worktree") or None, "versions": meta.get("versions") or {},
-                "epoch": self.epoch, "turns": _own_turns(self.cp),
+                "epoch": self.epoch, **({} if known else {"turns": _own_turns(self.cp)}), "turns_rev": rev,
                 "checkpoints_note": self.cp.disabled if self.cp else "",
                 "events": evs, "total": since + len(raw) if since <= n else n,
                 "mcp": self.mcp.status() if self.mcp else None, "trust": _trust_note(self.workdir)}
@@ -5142,10 +5150,10 @@ def session_action(sid: str, act: str, b: dict) -> dict:
     return s.view(since)
 
 
-def view(sid: str, since: int) -> dict:
+def view(sid: str, since: int, turns_rev: int | None = None) -> dict:
     """A chat for the page. A chat whose project folder is gone still shows its history, read-only."""
     try:
-        return get(sid).view(since)
+        return get(sid).view(since) if turns_rev is None else get(sid).view(since, turns_rev)
     except ProjectMissing as e:
         tr = _transcript(sid) or {}
         evs = tr.get("events") or events_from_messages(saved_messages(sid))
@@ -5554,6 +5562,9 @@ def _plain_snippet(text: str, q: str, words: list) -> str:
     return ("…" if a > 0 else "") + plain[a:b].strip() + ("…" if b < len(plain) else "")
 
 
+_COMPACTED = "[earlier steps of this task were summarized"       # agent/compaction.MARK, in lower case
+
+
 def search(q: str) -> list:
     """Chats that hold every word of q, in any order and anywhere in the chat ("dropped rows" finds "rows were
     dropped"), newest first, with a snippet around the first place a word appears."""
@@ -5577,6 +5588,8 @@ def search(q: str) -> list:
                     try:
                         low0 = p.read_text(encoding="utf-8", errors="replace").lower() + "\n" + \
                             str(read_meta(p.parent.name).get("title") or "").lower()
+                        if _COMPACTED in low0:
+                            low0 += "\n" + "\n".join(SS.said(p.parent)).lower()
                         if not all(w in low0 for w in words):
                             continue
                     except OSError:
@@ -5593,6 +5606,10 @@ def search(q: str) -> list:
         except OSError:
             continue
         named = str(read_meta(p.parent.name).get("title") or "").lower()
+        # a compacted chat's saved conversation is only its last part: what was said before is in the transcript
+        before = SS.said(p.parent) if _COMPACTED in low else []
+        if before:
+            named += "\n" + "\n".join(before).lower()
         if not all(w in low or w in named for w in words):
             continue                                     # the name the person gave the chat counts too (F-07)
         try:
@@ -5605,12 +5622,13 @@ def search(q: str) -> list:
             continue
         title = read_meta(d["id"]).get("title") or nice_title(d.get("title") or "New chat")
         # Search what the user reads (titles, messages, replies), not the saved JSON around it.
-        texts = [title]
+        texts = [title, *before]
         for m in d.get("messages") or []:
             c = m.get("content") if isinstance(m, dict) else None
             if isinstance(c, list):
                 c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
-            if isinstance(c, str) and m.get("role") in ("user", "assistant"):
+            if isinstance(c, str) and m.get("role") in ("user", "assistant") and \
+                    not c.lstrip("\u200b").lower().startswith((_COMPACTED, "[meshpool]")):     # its own notes: not said by anyone
                 texts.append(c.split("\n\n\u200b")[0])
         for e in d.get("events") or []:
             if isinstance(e, dict) and e.get("type") in ("user", "assistant") and isinstance(e.get("text"), str):

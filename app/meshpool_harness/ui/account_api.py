@@ -401,9 +401,11 @@ def export_zip() -> bytes:
         for p in SESSIONS.glob("*/session.json") if SESSIONS.exists() else []:
             if not p.parent.name.startswith("sub-"):
                 z.write(p, f"chats/{p.parent.name}/session.json")
-                m = p.parent / "meta.json"
-                if m.is_file():
-                    z.write(m, f"chats/{p.parent.name}/meta.json")
+                # the transcript as well: session.json holds only what was said since the chat's last compaction
+                for n in ("meta.json", "session.journal", "transcript.old.jsonl", "transcript.jsonl"):
+                    m = p.parent / n
+                    if m.is_file():
+                        z.write(m, f"chats/{p.parent.name}/{n}")
         for name in ("memory/memory.md", "memory/instructions.md", "memory/profile.json"):
             f = C.home() / name
             if f.is_file():

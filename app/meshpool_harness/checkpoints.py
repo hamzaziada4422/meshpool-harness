@@ -574,6 +574,7 @@ class Checkpoints:
         self._lk = threading.RLock()
         self._idx: dict | None = None
         self._dirty = False
+        self.rev = 0                             # goes up with every change of the turn list: a page that has it needs no copy
         self._cache: dict | None = None
         self._cache_dirty = False
         self._cache_saved = 0.0
@@ -642,6 +643,7 @@ class Checkpoints:
         with self._lk:
             if self._idx is None or not self._dirty:
                 return True
+            self.rev += 1
             try:
                 self.store.mkdir(parents=True, exist_ok=True)
                 with fsio.file_lock(self.index_path, timeout=10):
