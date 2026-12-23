@@ -18,7 +18,8 @@ from engines.forge import named_deck as ND  # noqa: E402
     ("the second and third slides", [2, 3]), ("the second to last slide", [11]), ("slide 2, 3 bullets at most", [2]),
     ("change the title on slide 2 to 5% growth", [2]), ("the title slide needs our name", [1]),
     ("cut the slides to 5", []), ("10 slides on tea", []), ("make the slides 16:9", []), ("every second slide", []),
-    ("slide titles are too long", []), ("no slide numbers", []), ("less text", []),
+    ("use the figures on page 12 of the annual report", []), ("page 3 of deck.pptx is wrong", [3]),
+    ("استخدم الأرقام في صفحة 12 من التقرير", []), ("slide titles are too long", []), ("no slide numbers", []), ("less text", []),
     ("احذف آخر شريحة", [12]), ("الشريحة قبل الأخيرة", [11]), ("الشرائح ٢ و٣ و٥", [2, 3, 5]), ("الشريحتين 2 و3", [2, 3]),
     ("الشريحة الثانية والثالثة", [2, 3]), ("الشرائح 2 إلى 4", [2, 3, 4]), ("السلايد التاني", [2]),
     ("الشريحة الثانية عشرة", [12]), ("حوّله إلى صفحة واحدة", []), ("اجعلها 5 شرائح", []), ("أضف شريحة عن التسعير", [])])

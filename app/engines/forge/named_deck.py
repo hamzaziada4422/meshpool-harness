@@ -52,6 +52,16 @@ _AR_THE = re.compile(_AR_B + _AR_SLIDE + rf"\s+(قبل\s+)?ال(اخيره?|(?:{
 _AR_PRE = re.compile(_AR_B + rf"(اخر|{_AR_NTHS})\s+(?:شريحه|سلايد|صفحه){_AR_E}")
 
 
+# "page 12 of the annual report", "صفحه 12 من التقرير": a page of a source, not of the deck
+_ELSEWHERE = re.compile(r"\s+(?:(?:of|in|from)\s+(?!\s|(?:(?:the|this|my|our)\s+)?(?:deck|presentation|slides)\b)|"
+                        r"(?:من|في)\s+(?!\s|(?:ال)?(?:عرض|شرائح|deck)))", re.I)
+_PAGE = re.compile(r"pages?\b|صفح", re.I)
+
+
+def _of_deck(m) -> bool:
+    return not (_PAGE.search(m.group(0)) and _ELSEWHERE.match(m.string, m.end()))
+
+
 def _spread(text: str, value) -> list[int]:
     """The numbers of "2, 3 and 5" or "2 to 4", in the words of either language."""
     parts = re.split(r"\s*(-|\u2013|\bto\b|\bthrough\b|الي|حتي)\s*", text, flags=re.I)
@@ -67,7 +77,7 @@ def _spread(text: str, value) -> list[int]:
 
 def named_slides(text: str, n: int) -> list[int]:
     """The slides of a deck of n that the text names, in either language; empty when it names none of them."""
-    t = _FILE.sub(" ", str(text or ""))                              # "slide 4.pptx" is a file
+    t = _FILE.sub(" deck ", str(text or ""))                          # "slide 4.pptx" is a file
     got: list[int] = []
 
     def card(w: str) -> int:
@@ -78,13 +88,13 @@ def named_slides(text: str, n: int) -> list[int]:
         w = w.lower()
         return n if w in ("last", "final") else int(re.match(r"\d+", w).group(0)) if w[0].isdigit() else _NTH.get(w, 0)
     for rx in (_EN_ONE, _EN_MANY):
-        for m in rx.finditer(t):
+        for m in filter(_of_deck, rx.finditer(t)):
             got += _spread(m.group(1), card)
     before = _EN_BEFORE_LAST.search(t)
     if before:
         got.append(n - 1)
         t = _EN_BEFORE_LAST.sub(" ", t)
-    for m in _EN_NTH.finditer(t):
+    for m in filter(_of_deck, _EN_NTH.finditer(t)):
         got += [nth(w) for w in re.findall(r"\d{1,2}(?:st|nd|rd|th)|[a-z]+", m.group(1), re.I) if w.lower() not in ("and", "or", "the")]
     for m in _EN_RUN.finditer(t):
         k = min(card(m.group(2)), n)
@@ -92,11 +102,11 @@ def named_slides(text: str, n: int) -> list[int]:
     got += [1] if _EN_COVER.search(t) else []
     got += [n] if _EN_CLOSE.search(t) else []
     a = t.translate(_AR_FOLD)
-    for m in _AR_ONE.finditer(a):
+    for m in filter(_of_deck, _AR_ONE.finditer(a)):
         got.append(int(m.group(1)) if m.group(1).isdigit() else _AR_CARD[m.group(1)])
     for m in _AR_MANY.finditer(a):
         got += _spread(m.group(1), lambda w: int(w) if w.isdigit() else 0)
-    for m in _AR_THE.finditer(a):
+    for m in filter(_of_deck, _AR_THE.finditer(a)):
         w = m.group(2).split()
         k = n if w[0].startswith("اخير") else _AR_TEEN[w[0]] if len(w) > 1 else _AR_NTH[w[0]]
         got.append(k - 1 if m.group(1) else k)
