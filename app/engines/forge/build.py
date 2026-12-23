@@ -3848,7 +3848,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             # research sized to the deck: one slide spent 6 of its 12 minutes here (live run, Dec 2026), a 12-slide
             # deck 330 s of a 20-minute build (release gate, 0.0.36). The stage is named, so the user sees it.
             _few = slides_wanted <= 2
-            _stage("researching the company")
+            _stage("researching the subject")
             dossier = build_dossier(brief, facts, client=client,
                                     models=_CR.text_models(_CR.settings(rules)) or [MODEL], out_dir=str(out),
                                     rules=rules, task_id=f"{task_id}-dossier",
