@@ -108,14 +108,15 @@ def rows_plan(part, w: float, h: float) -> dict | None:
 
 def draw_rows(ctx, sl, n, plan, box, i, tint=False, foot=0.0, middle=False) -> None:
     """The points as rows with a hairline between them, on the lines of a list of steps beside them; on a tinted panel
-    when they are the page's conclusion. `foot`: air kept under the last row inside the panel. The words hang from the
+    when they are the page's conclusion. `foot`: how far over the box's foot the rows beside it end. The words hang from the
     line over them (first_lines then levels them with the columns beside), or stand in the `middle` of their rows when
     nothing beside them is read line by line with them."""
     from .parts import STEP_GAP, _in_shape
     x, y, w, h = box
     if tint:
+        h -= foot
         R._fill(sl, x, y, w, h, TC.BACKGROUND_2, f"ov_Tint{i}")
-        x, w, h = x + PANEL_PAD, w - 2 * PANEL_PAD, h - foot
+        x, w = x + PANEL_PAD, w - 2 * PANEL_PAD
     k = len(plan["points"])
     rh = (h - STEP_GAP * (k - 1)) / k
     for j, p in enumerate(plan["points"]):

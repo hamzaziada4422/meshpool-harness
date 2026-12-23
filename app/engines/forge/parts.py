@@ -261,7 +261,7 @@ def _frame(ctx, sl, n, part, box, look, i, s):
             bl = [{"text": head, "size": tsz, "bold": True, "numbers": False,
                    "color": (TC.ACCENT_1 if HS.consulting() else TC.TEXT_1) if OPEN_CARDS else TC.BACKGROUND_1}]
             bl, ok = R._fit(bl, w - 0.24, 0.62, 11)
-            th = max(HEAD_ICON_D + 0.07 if part.get("_icon") else 0.0, R._need(bl, w - 0.24) + HEAD_AIR, float(part.get("_head_rule") or 0)) if _one_head() \
+            th = max(HEAD_ICON_D + 0.11 if part.get("_icon") else 0.0, R._need(bl, w - 0.24) + HEAD_AIR, float(part.get("_head_rule") or 0)) if _one_head() \
                 else max(tmin, R._need(bl, w - 0.24) + 0.1, float(part.get("_head_rule") or 0))
             tab = R._fill(sl, x, y, w, th, L["tab"], f"Tab{i}")
             if OPEN_CARDS:                                   # the heading over a rule, on white
@@ -285,7 +285,7 @@ def _frame(ctx, sl, n, part, box, look, i, s):
             hh = R._need(bl, w - ins) + 0.02
             low = 0.03 if style == "rule" else 0.0       # the words end this far over their rule
             if ins:                                      # 0.0.42: the badge beside the words, the line as tall as it
-                hh = max(hh, HEAD_ICON_D + 0.04, float(part.get("_head_rule") or 0) - low)
+                hh = max(hh, HEAD_ICON_D + 0.11 - low, float(part.get("_head_rule") or 0) - low)
                 ins = _head_badge(sl, part, x, y, hh + low, i)      # in the middle of the heading, as in a carded panel
             hh = max(hh, float(part.get("_head_rule") or 0) - low)
             hb = R._box(sl, x, y, w, hh + (low if ins else 0.0), f"Heading{i}", MSO_ANCHOR.MIDDLE if ins else MSO_ANCHOR.BOTTOM if part.get("_head_rule") else MSO_ANCHOR.TOP)
@@ -2860,10 +2860,10 @@ def _overhead(part, w, look) -> tuple[float, float]:
     if head:
         if style == "tab":
             bl, _ = R._fit([{"text": head, "size": _head_size(L), "bold": True}], ww - 0.24, 0.62, 11)
-            used = max(HEAD_ICON_D + 0.07 if part.get("_icon") else 0.0, R._need(bl, ww - 0.24) + HEAD_AIR) if _one_head() \
+            used = max(HEAD_ICON_D + 0.11 if part.get("_icon") else 0.0, R._need(bl, ww - 0.24) + HEAD_AIR) if _one_head() \
                 else max(L.get("tab_h", 0.36), R._need(bl, ww - 0.24) + 0.1)
         else:
-            bl, _ = R._fit([{"text": head, "size": R.bump(14), "bold": True}], ww, 0.62, 12)
+            bl, _ = R._fit([{"text": head, "size": _head_size(L) if _one_head() and style == "rule" else R.bump(14), "bold": True}], ww, 0.62, 12)
             used = R._need(bl, ww) + 0.02 + (0.03 if L["heading"] == "rule" else 0)
         used += L["after"]
     used = max(used, float(part.get("_head_used") or 0))
