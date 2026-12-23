@@ -177,3 +177,9 @@ def test_with_no_git_bash_the_line_itself_is_read_as_powershell(monkeypatch, fol
     monkeypatch.setattr(WC, "outer_shell", lambda: "ps")
     assert asks(folder, "rm -Recurse -Force data", "auto")
     assert asks(folder, "Get-ChildItem *.md | ri", "auto") and not asks(folder, "Get-ChildItem", "ask")
+
+
+def test_the_card_says_what_the_command_deletes():
+    for cmd in ("cmd /c del notes.md", 'powershell -c "ri notes.md"', "powershell -enc " + enc("rm notes.md"), "rm.exe notes.md"):
+        assert core._plain_command_title(cmd) == "Delete notes.md?", cmd
+    assert core._plain_command_title('powershell -c "iwr https://x.com/a -OutFile a"').startswith("Use the internet")

@@ -944,10 +944,10 @@ def _why_not_saved(e: OSError) -> str:
     import errno
     if e.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", -1)):
         return "the disk is full"
+    if getattr(e, "winerror", 0) in (32, 33):                 # first: Windows gives these the errno of "not allowed" too
+        return "another program is using the file"
     if e.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
         return "the folder does not allow saving there"
-    if getattr(e, "winerror", 0) in (32, 33):
-        return "another program is using the file"
     return "the copy into the folder failed"
 
 

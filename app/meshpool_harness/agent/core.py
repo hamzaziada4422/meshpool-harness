@@ -1143,6 +1143,11 @@ def _plain_command_title(script: str, root=None) -> str:
     """The card's title (_command_title), with what is lost always named first: a chain that deletes files, or throws
     away work with git, and then reaches the network asked only about the network. `sh -c "..."` is read as its steps."""
     title, s = _command_title(script, root), str(script or "")
+    if not title.startswith("Delete"):                # `cmd /c del notes.md` is "Delete notes.md?", as rm is
+        for form in WC.forms(s):
+            said = _plain_command_title(form, root)
+            if said.startswith("Delete") or said.startswith(_MILDER) and not title.startswith(_MILDER):
+                return said
     if not title.startswith(_MILDER):
         return title
     s = _SHELL_C.sub(lambda m: "; " + m.group(2) + " ;", s)

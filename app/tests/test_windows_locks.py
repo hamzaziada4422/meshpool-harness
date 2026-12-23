@@ -127,3 +127,12 @@ def test_a_file_that_cannot_be_saved_to_downloads_does_not_talk_about_macos(tmp_
     with pytest.raises(deliver.SaveError) as e:
         deliver.save_to_downloads(f, tmp_path / "Downloads")
     assert "macOS" not in str(e.value) and "deck.csv" in str(e.value)
+
+
+def test_a_deck_open_in_powerpoint_is_not_called_a_folder_problem():
+    """Windows gives a sharing violation the errno of "not allowed", so the report blamed the folder."""
+    from meshpool_harness.agent import office_jobs as OJ
+    e = PermissionError(13, "The process cannot access the file")
+    assert OJ._why_not_saved(e) == "the folder does not allow saving there"
+    e.winerror = 32
+    assert OJ._why_not_saved(e) == "another program is using the file"
