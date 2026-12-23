@@ -26,6 +26,8 @@ import json
 import re
 from dataclasses import dataclass
 
+from engines.forge.common import a_check
+
 # ------------------------------------------------------------------ amounts
 _CUR_WORDS = {
     "us$": "USD", "usd": "USD", "$": "USD", "dollars": "USD", "us dollars": "USD",
@@ -626,6 +628,7 @@ def slide_issues(sl: dict, sizing_asked: bool = False, deck_fx: dict | None = No
     return tier_issues(tiers, fx, sizing_asked) + basis_issues(tiers, texts) + text_issues(texts, named, fx)
 
 
+@a_check(dict)
 def slide_checks(slides: list, sizing_asked: bool = False, bands: bool = False) -> dict[int, list[str]]:
     """{slide no: messages} for every slide of the spec: bands that do not nest and arithmetic that does not hold.
     bands: the request names TAM, SAM and SOM, so a deck that shows no bands goes back too (a live build drew a

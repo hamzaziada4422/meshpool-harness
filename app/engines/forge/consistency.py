@@ -19,6 +19,8 @@ import os
 import re
 import statistics as st
 
+from engines.forge.common import a_check
+
 TAG = "[consistency]"
 NUM = re.compile(r"(?<![\w.])(\()?([−\-+])?\$?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\)?\s?(%|x|bn|m|k)?(?![\w])")
 GENERIC = {"ev", "ltm", "ntm", "fy", "the", "of", "and", "a", "in", "per", "to", "x", "bn", "m", "k", "share", "value",
@@ -325,6 +327,7 @@ def headline_vs_headline(slides: list[dict]) -> dict[int, list[str]]:
     return out
 
 
+@a_check(dict)
 def check(slides: list[dict]) -> dict[int, list[str]]:
     """All findings, by slide number (1-based). {} when off."""
     if not on():

@@ -879,7 +879,8 @@ def _described(j: dict, f: Path, home: Path) -> Path:
             return pp
     # the user's own words name the file, not the brief the agent expanded them into (0.0.36 gate: "An investment
     # committee deck answering one.pptx" for "Deck on Autodesk for our investment committee: should we own the stock?")
-    said = str(j.get("asked") or "").strip()
+    from engines.forge.units import latest_of
+    said = latest_of(str(j.get("asked") or "")).strip()      # "Latest message deck.pptx" (0.0.52)
     path, _note = outname.choose(home, f.name, f.suffix, said if outname.subject_of(said) else str(j.get("request") or ""))
     outname.remember(path)
     return path
@@ -1214,6 +1215,8 @@ def _read_output(j: dict) -> None:
     except ValueError:
         j["result"] = {}
     j["stderr"] = (err or "")[-1500:]
+    _r = j["result"] or {}
+    j["engine_said"] = "" if _r.get("ok") else str(_r.get("reason") or "")[:400]     # it ended by itself and said why
 
 
 def _kill_pid_tree(pid: int) -> None:
@@ -1434,6 +1437,37 @@ def _carry_on(old: dict, jid: str) -> None:
             new["carry"] = True
     except OSError as _e:
         swallowed(_e, "agent.office_jobs.carry_on")
+
+
+def draft_build(scope: str, asked: str, deck: Path | None = None) -> dict | None:
+    """The record of the build that left a draft of this deck (of the chat's newest deck when none is named), when its
+    finished steps are kept and the user has written again since. None once a later build finished that deck: "finish
+    the deck off" was answered with "the full rebuild was not possible", over a build that had only its last steps to
+    go (0.0.52, the first real build of the water cycle deck)."""
+    from meshpool_harness import checkpoint as CP
+    for r in sorted(_records(scope), key=lambda r: -float(r.get("started") or 0)):
+        made = [Path(x) for x in r.get("delivered") or []]
+        try:                                    # the name it was moved to since (save_as)
+            made += [Path(x) for x in json.loads((Path(r["out"]) / "delivered.json").read_text(encoding="utf-8"))["files"]]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        if r.get("engine") != "slides" or not r.get("done") or not made or "[revise deck:" in str(r.get("request") or ""):
+            continue
+        if deck is not None and Path(deck).resolve() not in [m.resolve() for m in made]:
+            continue
+        ok = (r.get("outcome") or {}).get("partial") and CP.has_journal(r["out"]) and str(r.get("asked") or "") != asked
+        return r if ok else None
+    return None
+
+
+def go_on(rec: dict, model: str | None = None) -> str:
+    """A new job that takes a draft's build up from its last finished step; its deck replaces the draft."""
+    jid = new_job("slides", rec["request"], [str(x) for x in rec.get("paths") or []], Path(rec["root"]),
+                  str(rec.get("scope") or ""), model=model)
+    if rec.get("save_as"):
+        JOBS[jid]["save_as"] = rec["save_as"]
+    _carry_on({"out": rec["out"]}, jid)
+    return jid
 
 
 def _resume_dead(rec: dict, restart: bool = False, settle: bool = False) -> str:
@@ -1724,6 +1758,8 @@ def _stop_cause(j: dict) -> str:
         return "The build ran past its time limit and was stopped"
     if why == "app_gone":
         return "The build stopped because meshpool was closed"
+    if j.get("engine_said"):
+        return "The build ran into an error partway through"
     if _killed(j):
         return "The engine was stopped partway through by the computer"
     if j.get("returncode") == 0:
@@ -1740,6 +1776,8 @@ def _killed(j: dict) -> bool:
         return False
     if j.get("hung"):
         return True
+    if j.get("engine_said"):
+        return False                    # an error of its own, told in its result (0.0.52: read as "by the computer")
     if j.get("exit_why") in ("deadline", "app_gone"):
         return False                    # its own guard ended it: out of time, or no app to deliver to
     err = str(j.get("stderr") or "")

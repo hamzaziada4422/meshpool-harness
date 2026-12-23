@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import functools
 import hashlib
 import os
 import re
@@ -21,6 +22,29 @@ from meshpool_harness.core.swallowed import swallowed
 
 HERE = Path(__file__).resolve().parent
 EMU_PER_IN = 914400
+
+CHECKS_RAISE = False                # the test suite sets it: a fault in a check is an error there, never hidden
+
+
+def a_check(empty):
+    """A check reads the deck and says what is wrong with it. One that fails says nothing, and the build goes on: a
+    chart written in an odd shape once stopped a finished deck in the reading of its figures (0.0.52, the first real
+    build of the water cycle deck). What failed is in the log and in timeline.json."""
+    def deco(fn):
+        @functools.wraps(fn)
+        def run(*a, **kw):
+            try:
+                return fn(*a, **kw)
+            except Exception as e:  # noqa: BLE001 - see above
+                if CHECKS_RAISE:
+                    raise
+                swallowed(e, f"forge.check.{fn.__name__}")
+                print(f"CHECK {fn.__name__}: skipped ({type(e).__name__}: {str(e)[:200]})", file=sys.stderr)
+                from engines.forge import timeline as _TL
+                _TL.fallback(f"check {fn.__name__}", f"{type(e).__name__}: {e}")
+                return empty()
+        return run
+    return deco
 
 
 # ------------------------------------------------------------------ config

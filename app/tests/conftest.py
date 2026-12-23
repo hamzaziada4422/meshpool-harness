@@ -256,3 +256,6 @@ def _offline_gateway(monkeypatch, tmp_path):
     MCAPS.reset()
     _forget_learned()
     _forget_chats()
+
+from engines.forge import common as _forge_common  # noqa: E402
+_forge_common.CHECKS_RAISE = True                 # a deck check that breaks is skipped in the app, and an error here

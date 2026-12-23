@@ -36,6 +36,7 @@ from pptx.util import Emu, Inches, Pt
 from .common import numbers as number_tokens, open_pptx, positive_axis_ids, replace_file
 from . import client_frame as CLF
 from .density import condense
+from .shape import settle_in_place
 from . import house as HS
 from . import notes as NT
 from .template import default_template, layout
@@ -4883,7 +4884,7 @@ def fallback(s: dict) -> dict:
         s["blocks"] = [{"text": f"**{_txt(r.get('label'))}**", "bullets": [
             b for cell in r.get("cells") or []
             for b in ([{"text": cell.get("lead", ""), "prov": cell.get("prov") or r.get("prov")}] if cell.get("lead") else [])
-            + list(cell.get("bullets") or [])]} for r in s["rows"]]
+            + list(cell.get("bullets") or []) if isinstance(cell, dict)]} for r in s["rows"] if isinstance(r, dict)]
         s["archetype"] = "argument_only"
         return s
     if s.get("chart") and (s["chart"].get("categories") or s["chart"].get("points")):
@@ -4892,7 +4893,7 @@ def fallback(s: dict) -> dict:
             s["bullets"] = [b for blk in s.get("blocks") or [] for b in (blk.get("bullets") or [])][:4]
         return s
     bullets = [b for blk in s.get("blocks") or [] for b in (blk.get("bullets") or [])] + list(s.get("bullets") or [])
-    bullets += [b for b in (s.get("callout") or {}).get("bullets", [])]
+    bullets += list(s["callout"].get("bullets") or []) if isinstance(s.get("callout"), dict) else []
     s["archetype"] = "argument_only"
     s["blocks"] = s.get("blocks") or [{"text": "", "bullets": bullets}]
     return s
@@ -6814,6 +6815,45 @@ def a_agenda(ctx, s, sl, n):
             _rule(sl, LEFT, y + rh, RIGHT - LEFT, TC.ACCENT_5, 0.5, f"AgendaRule{i + 1}")
 
 
+def _named(s: dict) -> None:
+    """A slide with no title takes its topic's or section's words, and one with no form the form its content has: left
+    out, either cost the slide its whole layout."""
+    if not s.get("title"):
+        s["title"] = next((str(s[k]) for k in ("topic", "section", "heading", "subtitle") if s.get(k)), "")
+    if not s.get("archetype"):
+        s["archetype"] = ("bar_takeaway" if s.get("chart") else "grid" if s.get("parts") else "table_focus" if s.get("table")
+                          else "argument_only")
+
+
+def _wipe(sl) -> None:
+    """Take what was drawn on this slide off again; its placeholders stay."""
+    for shp in list(sl.shapes):
+        if not shp.is_placeholder:
+            shp._element.getparent().remove(shp._element)
+
+
+def _words_only(s: dict) -> dict:
+    """A slide as its title and its lines, whatever its spec looks like: what is drawn when nothing else could be."""
+    lines, seen = [], set()
+
+    def walk(v, key=""):
+        if isinstance(v, dict):
+            for k, e in v.items():
+                walk(e, str(k))
+        elif isinstance(v, list):
+            for e in v:
+                walk(e, key)
+        elif isinstance(v, str) and key in ("text", "lead", "action", "detail", "bullets", "heading", "label", "items"):
+            t = v.strip()
+            if t and t not in seen and len(lines) < 6:
+                seen.add(t)
+                lines.append({"text": t[:220]})
+    walk({k: v for k, v in s.items() if k not in ("title", "source", "footnotes", "notes", "chart", "table")})
+    title = next((str(s[k]) for k in ("title", "topic", "section", "subtitle") if s.get(k)), "")
+    return {"archetype": "argument_only", "title": title, "node": s.get("node", ""),
+            "blocks": [{"text": "", "bullets": lines or [{"text": title or " "}]}]}
+
+
 def agenda_sections(slides: list[dict]) -> list[dict]:
     """The deck's sections in order, from the slides' "section" / "section_no" (set from the storyline): name, the
     claim of the section's first slide, its first page and an icon meaning. Covers, agendas and dividers are skipped."""
@@ -7006,6 +7046,10 @@ def render(slides: list[dict], out_path: str, template: str | None = None, fix_l
            carry: bool = True, theme=None, density: str | None = None, brand: dict | None = None,
            icon_set: str | None = None, notes_words: int | None = None, strict: bool = False,
            house_rules: str | None = None, notes: bool = True, house_style: str | None = None) -> dict:
+    settle_in_place(slides)                                 # each field in its shape, whoever wrote the slide
+    for s_ in slides or []:
+        if isinstance(s_, dict):
+            _named(s_)
     HS.set_style(house_style)                               # 0.0.42: the consulting grammar unless "classic"
     for s_ in slides or []:                                 # a slide's "topic" heads its title: "Topic | message"
         if isinstance(s_, dict) and s_.get("topic") and s_.get("title"):
@@ -7623,22 +7667,27 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
                 if notes_ and BODY_B < body_b0 and getattr(ctx, "notes_top", None) is None:
                     ctx.notes_top = FOOT_RULE_Y - 0.03 - _notes_h(notes_)
                 _footer(ctx, s, sl, n)
-        except (KeyError, TypeError, IndexError, ValueError, AttributeError, ZeroDivisionError) as e:
+        except Exception as e:                             # noqa: BLE001 - one slide never costs the deck
             errors.append(f"slide {n} ({arch}): missing or malformed field: {type(e).__name__}: {e}")
-            for shp in list(sl.shapes):                     # never leave a half-drawn slide: redraw it simply
-                if not shp.is_placeholder:
-                    shp._element.getparent().remove(shp._element)
-            fb = fallback(dict(s, chart=None) if s.get("chart") else s)
-            if fb.get("archetype") == arch:
-                bl = [b for blk in s.get("blocks") or [] for b in [{"text": blk.get("text", "")}] + list(blk.get("bullets") or [])]
-                fb = dict(s, archetype="argument_only", chart=None,
-                          blocks=[{"text": "", "bullets": bl + list(s.get("bullets") or [])}])
+            _wipe(sl)                                       # never leave a half-drawn slide: redraw it simply
             try:
+                fb = fallback(dict(s, chart=None) if s.get("chart") else s)
+                if fb.get("archetype") == arch:
+                    bl = [b for blk in s.get("blocks") or [] for b in [{"text": blk.get("text", "")}] + list(blk.get("bullets") or [])]
+                    fb = dict(s, archetype="argument_only", chart=None,
+                              blocks=[{"text": "", "bullets": bl + list(s.get("bullets") or [])}])
                 sl._element.find(qn("p:cSld")).set("name", f"arch:{fb['archetype']} node:{s.get('node', '')} density:{mode}")
                 ARCHETYPES[fb["archetype"]](ctx, fb, sl, n)
                 _footer(ctx, fb, sl, n)
             except Exception as e2:
                 errors.append(f"slide {n}: fallback layout failed too: {type(e2).__name__}: {e2}")
+                _wipe(sl)
+                try:                                       # its words alone, which nothing in the spec can break
+                    fb = _words_only(s)
+                    ARCHETYPES["argument_only"](ctx, fb, sl, n)
+                    _footer(ctx, fb, sl, n)
+                except Exception as e3:                    # noqa: BLE001
+                    errors.append(f"slide {n}: its words could not be set either: {type(e3).__name__}: {e3}")
         finally:
             BODY_B = body_b0
         if ctx.carry and not carry:                         # fixed slide count: never an extra slide; the rows

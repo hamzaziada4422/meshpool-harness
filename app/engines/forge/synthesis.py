@@ -34,6 +34,8 @@ import os
 import re
 import time
 
+from engines.forge.common import a_check
+
 TAG = "[synthesis]"
 
 # Archetypes that are not argued pages: they carry no headline insight of their own.
@@ -232,6 +234,7 @@ def _argued(s: dict) -> bool:
         and bool(str(s.get("title") or "").strip())
 
 
+@a_check(dict)
 def deck_checks(slides: list[dict]) -> dict[int, list[str]]:
     """{slide number: [message]} for pages that restate data instead of arguing, and for a deck without a thesis up
     front or a recommendation at the end. Only on decks of 4 or more slides (a one-page answer is its own thesis)."""

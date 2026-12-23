@@ -21,7 +21,7 @@ from meshpool_harness.core.swallowed import swallowed
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from engines.forge.common import load_rules  # noqa: E402
+from engines.forge.common import a_check, load_rules  # noqa: E402
 from engines.forge.density import DEFAULT as DEFAULT_DENSITY, FILL, STORY, WRITE, normalize as _density  # noqa: E402
 from engines.forge.render import _PERIOD, ARCHETYPES, firm_mode, render  # noqa: E402
 from engines.forge.common import numbers as _numbers  # noqa: E402
@@ -660,7 +660,7 @@ def _call(client, model, system, user, task_id, max_tokens=12000) -> dict:
     if "{" not in txt:                  # a reasoning model can spend the whole budget thinking: say so, never "{}"
         raise RuntimeError(f"{model} returned no JSON (finish_reason {ch.get('finish_reason')!r}, "
                            f"{len(txt)} chars of content)")
-    return _flat_ids(loads_lenient(txt[txt.find("{"): txt.rfind("}") + 1]))
+    return _settled(loads_lenient(txt[txt.find("{"): txt.rfind("}") + 1]))
 
 
 _wait = time.sleep                     # tests make the outage waits instant
@@ -788,6 +788,12 @@ def loads_lenient(txt: str):
 
 
 ID_LISTS = ("prov", "title_prov", "evidence", "from", "highlight_categories", "highlight_rows")
+
+
+def _settled(x):
+    """A model's reply as every later step expects it: each field in its shape (shape.py), ids flat."""
+    from engines.forge.shape import settle
+    return _flat_ids(settle(x))
 
 
 def _flat_ids(x):
@@ -1002,6 +1008,7 @@ def _same_number(raw: str, v: float, u: str, fv: float, fu: str) -> bool:
     return ok(v * s, fv * fs, half * s)                         # the same amount in another scale
 
 
+@a_check(dict)
 def number_checks(slides, facts, rules) -> dict[int, list[str]]:
     """Pre-render: every number in a text element must be one of the cited facts' values (P13 honesty)."""
     ignore = re.compile(rules["pptx"]["provenance"]["ignore_numbers"])
@@ -1200,6 +1207,7 @@ _WHEN = re.compile(r"(?i)\b(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[
 _PLANS = ("closing", "next_steps", "gantt", "gantt_plan")
 
 
+@a_check(dict)
 def date_checks(slides, today=None) -> dict[int, list[str]]:
     """A plan never schedules work in the past: a month, quarter or half that ended before today goes back."""
     today = today or _today()
@@ -1304,6 +1312,7 @@ def drop_repeats(slides) -> int:
     return dropped
 
 
+@a_check(dict)
 def tracker_checks(slides) -> dict[int, list[str]]:
     """The executive summary's numbered points are the deck's sections, in order (the section number on each later
     slide refers back to its point): a summary whose point count differs from the number of sections goes back."""
@@ -1320,6 +1329,7 @@ def tracker_checks(slides) -> dict[int, list[str]]:
     return {}
 
 
+@a_check(dict)
 def repeat_checks(slides) -> dict[int, list[str]]:
     """A point made once is not made again: a line on a slide that repeats a line of an earlier slide goes back to
     the writer (the executive summary sums up the deck by design, so it is neither checked nor checked against)."""
@@ -1370,6 +1380,7 @@ def _lists(s) -> list[list]:
     return [x for x in out if isinstance(x, list)]
 
 
+@a_check(dict)
 def fill_checks(slides, density: str = "read", facts=None) -> dict[int, list[str]]:
     """Pre-render: does the slide carry what its density mode needs? In 'read' (dense send-ahead) a thin slide is
     sent back for more evidence (or a merge), never stretched by the renderer to look full. 'balanced' asks for less;
@@ -1548,7 +1559,7 @@ def _fill_targets(s, a, density) -> list[str]:
     msgs = []
     if a == "challenge_matrix":
         need = 1 if light else 2
-        thin = [i + 1 for i, r in enumerate(s.get("rows") or [])
+        thin = [i + 1 for i, r in enumerate(s.get("rows") or []) if isinstance(r, dict)
                 for c in (r.get("cells") or []) if isinstance(c, dict) and len(c.get("bullets") or []) < need]
         if thin:
             msgs.append(f"rows {sorted(set(thin))}: each cell needs a lead and "
@@ -1805,6 +1816,7 @@ def fill_summary(slides) -> list[str]:
     return out
 
 
+@a_check(dict)
 def restated_figures(slides, most: int = 2) -> dict[int, list[str]]:
     """A figure stated more than `most` times on one slide (title, takeaway, callout, CAGR arrow, bullets, tiles): the
     reader is told 8% four times. Once in the title or the exhibit and once in the commentary is enough."""
@@ -1832,7 +1844,7 @@ def restated_figures(slides, most: int = 2) -> dict[int, list[str]]:
                         ser = [se for se in v.get("series") or [] if isinstance(se, dict)]
                         vals = (ser[0].get("values") or []) if ser else []
                         periods = len(cats) >= 3 and all(re.match(r"^(?:FY|CY)?\s?'?\d{2,4}[A-Z]?$", c) for c in cats)
-                        if v.get("cagr") is not False and periods and len(ser) == 1 and v.get("kind", "column") in (
+                        if v.get("cagr") is not False and periods and len(ser) == 1 and len(vals) > 1 and v.get("kind", "column") in (
                                 "column", "line") and all(isinstance(x, (int, float)) and x > 0 for x in (vals[0], vals[-1])):
                             g = (vals[-1] / vals[0]) ** (1 / (len(vals) - 1)) - 1
                             texts.append(("the CAGR arrow", f"{g * 100:.1f}%"))
@@ -1877,6 +1889,7 @@ def restated_figures(slides, most: int = 2) -> dict[int, list[str]]:
     return out
 
 
+@a_check(dict)
 def lone_exhibits(slides) -> dict[int, list[str]]:
     """A content slide whose body is one chart and nothing else: the reference decks pair every exhibit with its
     argument (what to read off it, why it matters), so the reader is never left to work out the point alone."""
@@ -1899,6 +1912,7 @@ def lone_exhibits(slides) -> dict[int, list[str]]:
     return out
 
 
+@a_check(dict)
 def chart_checks(slides) -> dict[int, list[str]]:
     """Pre-render chart sanity: one measure in one unit per chart, enough points for the chart kind."""
     out: dict[int, list[str]] = {}
@@ -2038,6 +2052,7 @@ def _safe_eval(formula: str):
     return ev(tree), lits
 
 
+@a_check(lambda: ({}, {}))
 def verify_calcs(slides, facts, rules) -> tuple[dict[int, list[dict]], dict[int, list[str]]]:
     """Each slide's "calcs" are recomputed: every literal must be a number in the facts it cites (or a small
     constant), and the stated value must match the result as rounded. Verified calcs become facts the slide can cite
@@ -2256,6 +2271,7 @@ def _consistency_prompt() -> str:
     return head + CONSISTENCY_RECOMPUTE + sep + tail
 
 
+@a_check(dict)
 def consistency_checks(slides, client, models: list[str], task_id: str = "consistency", same_draw=False,
                        wait: float | None = None) -> dict[int, list[str]]:
     """One metric, one value, across lines, footnotes and charts: a cheap model reads the whole deck once (cached on
@@ -2335,6 +2351,8 @@ def _consistency_text(slides) -> str:
         for c in [sl.get("chart")] + [p.get("chart") for p in sl.get("parts") or [] if isinstance(p, dict)]:
             if isinstance(c, dict):
                 for se in c.get("series") or []:
+                    if not isinstance(se, dict):
+                        continue
                     lines_.append("chart " + str(se.get("name", "")) + ": " + ", ".join(
                         f"{k} = {v}" for k, v in zip(c.get("categories") or [], se.get("values") or [])))
         if lines_:
@@ -2390,6 +2408,7 @@ def _amount(t: str):
     return v * {"m": 1e-3, "million": 1e-3, "k": 1e-6}.get(u, 1.0), "$"
 
 
+@a_check(dict)
 def arith_checks(slides) -> dict[int, list[str]]:
     """Arithmetic stated in prose must hold: "$15.82B funds $7.5B capex and leaves $6B" is wrong ($8.32B) and a
     reviewing MD circles it first. A less/minus/funds/covers B leaves C, and A plus B is C, are checked to the
@@ -2428,6 +2447,7 @@ _WORTH = re.compile(rf"({_MONEY})[^.;:$]{{0,40}}?,?\s+(?:worth|valued at|a value
                     rf"at\s+(?:the\s+|a\s+)?(?:[\w-]+\s+){{0,3}}?(\d+(?:\.\d+)?)\s?x\b", re.I)
 
 
+@a_check(dict)
 def multiple_checks(slides) -> dict[int, list[str]]:
     """A multiple applied in prose must hold: "$97M of EBITDA times the 11.4x median is about $97M" (the Meridian deck)
     and "worth $97M at the 11.4x median" are wrong ($1,106M). Checked to 5%; the slide fails with the right figure."""
@@ -2474,6 +2494,7 @@ def _cell_amount(cell, head: str) -> float | None:
     return q[0] if scaled else q[0] * _head_scale(head)
 
 
+@a_check(dict)
 def table_multiple_checks(slides) -> dict[int, list[str]]:
     """A table column headed "Equity value at 11.4x ($M)" must be its base column times 11.4 on every row: the
     Meridian downside row showed $88M of EBITDA and the plan's $1,106M beside it (88 x 11.4 is $1,003M). The base
@@ -2567,6 +2588,7 @@ def _shown_tol(num: str, unit: str | None) -> float:
     return 0.5 * 10 ** -dec * _RANGE_SCALE.get((unit or "").lower(), 1)
 
 
+@a_check(dict)
 def range_checks(slides, facts) -> dict[int, list[str]]:
     """A money range shown under a method's name must be that method's range in the facts. The Meridian deck showed
     '$1.2B to $1.4B' under discounted cash flow and under trading comparables, both copied from the precedent range
@@ -2643,6 +2665,7 @@ def range_checks(slides, facts) -> dict[int, list[str]]:
     return out
 
 
+@a_check(dict)
 def tile_checks(slides) -> dict[int, list[str]]:
     """Each tile in a row of figures carries its own number. The Meridian summary showed '$97M 2026 plan EBITDA' beside
     '$97M 2026 EBITDA at the precedent median' (that tile should have been the value, about $1,106M): one figure twice
@@ -2684,6 +2707,7 @@ def _qty(cell) -> tuple[float, str] | None:
     return float(m.group(2)) * mult, "$" if m.group(1) else "n"
 
 
+@a_check(dict)
 def table_checks(slides) -> dict[int, list[str]]:
     """Option tables must be internally consistent: where a table has an amount column ($) and a shares column, every
     row implies one share price (amount / shares). '$3.0B retires 2.7M shares' beside '$4.0B retires 3.6M' is the
@@ -2725,6 +2749,7 @@ def table_checks(slides) -> dict[int, list[str]]:
     return out
 
 
+@a_check(dict)
 def tie_checks(slides) -> dict[int, list[str]]:
     """One metric, one value across the deck: '22.2% return on capital' on one slide and '21.8% return on capital' on
     another is the first thing a reviewing MD circles. Only rate metrics (returns, yields, margins, rates, costs of
@@ -2780,6 +2805,7 @@ def tie_checks(slides) -> dict[int, list[str]]:
     return out
 
 
+@a_check(dict)
 def prose_checks(slides) -> dict[int, list[str]]:
     """Sentences as the reader will see them (after gap removal): a phrase said twice in one title, unbalanced bold
     markers, a sentence ending on 'but'/'and', stacked punctuation, left-over placeholders."""
@@ -2824,11 +2850,12 @@ def _form(s: dict) -> str:
     if a in ("bar_takeaway", "column_trend", "line_trend", "stacked_composition", "waterfall_bridge") and VG.enabled():
         return "chart_panel"                      # one composition whatever the kind: the chart beside its takeaway
     if a == "grid":
-        kinds = sorted({p.get("type") for p in s.get("parts") or [] if isinstance(p, dict)})
+        kinds = sorted({str(p.get("type") or "text") for p in s.get("parts") or [] if isinstance(p, dict)})
         return "argument_only" if kinds and set(kinds) <= {"text", "callout", "quote"} else "grid:" + "+".join(kinds)
     return a
 
 
+@a_check(dict)
 def variety_checks(slides) -> dict[int, list[str]]:
     """What a partner sends back first: pages that all look the same. Two content slides in a row with the same
     form, or more than a third of the content slides led by words, each go back to the writer with the forms to
@@ -2896,6 +2923,7 @@ def _chart_unit(c: dict) -> str:
     return ""
 
 
+@a_check(dict)
 def chart_fact_checks(slides, facts, rules) -> dict[int, list[str]]:
     """Every plotted value must be a figure in the facts (or the midpoint of a range the facts give): a chart is
     evidence, so a number drawn as a bar needs the same source as a number in a sentence. Catches invented
@@ -2979,6 +3007,7 @@ def _slide_score(msgs) -> tuple[int, int]:
     return sum(1 for m in msgs if str(m).startswith(tags)) + (100 if blank else 0), len(msgs)
 
 
+@a_check(dict)
 def _content_failures(res: dict, facts=None) -> dict[int, list[str]]:
     out: dict[int, list[str]] = {}
     for f in res["failures"]:
@@ -3069,6 +3098,7 @@ def gate_on(rules: dict | None = None) -> bool:
     return bool(g.get("enabled", True))
 
 
+@a_check(dict)
 def gate_checks(slides, pptx_path, rules=None, attempts: dict | None = None) -> dict[int, list[str]]:
     """Q1, after a render: the slides the quality gate fails (dead space, thin evidence, words only, unframed), each
     with a specific rework instruction (critics.gate_instruction): {slide number: ["[quality] ..."]}."""
@@ -4674,7 +4704,7 @@ built by the engine: do not write them.""",
         if prechecked:                                   # what the pre-check found and fixed before the first draw
             (out / "precheck.json").write_text(json.dumps({"stats": WR.stats(), "slides": prechecked}, indent=1,
                                                           default=str))
-    slides = [s for s in content.get("slides", []) if isinstance(s, dict)]
+    slides = [_settled(s) for s in content.get("slides", []) if isinstance(s, dict)]     # also those kept by an older build
     for _s in slides:                    # a grid whose parts sit inside a "grid" object came out blank on the page
         _g = _s.get("grid")
         if _s.get("archetype") == "grid" and isinstance(_g, dict) and not _s.get("parts") and _g.get("parts"):

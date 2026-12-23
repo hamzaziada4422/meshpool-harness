@@ -1841,6 +1841,40 @@ def _dropped(e: BaseException) -> bool:
     return isinstance(e, (ConnectionError, TimeoutError, _sp.TimeoutExpired)) and not isinstance(e, PermissionError)
 
 
+def _steady(run, workdir: str):
+    """run(), and when it stops on an error of its own, twice more from its journal: first without its last few steps,
+    then without anything written since the plan. What broke it is nearly always one reply of the model, and the same
+    question asked again gets another (0.0.52: one stray number in one chart ended a deck ten minutes into its build)."""
+    from engines.forge.research import NeedFacts
+    from meshpool_harness import checkpoint as CP
+    was = os.environ.get("MH_RESUME")
+    try:
+        for go in range(3):
+            try:
+                return run()
+            except NeedFacts:
+                raise
+            except Exception as e:  # noqa: BLE001 - see above
+                cp = CP.Checkpoint(workdir, read=True)
+                steps = cp.steps()
+                if go == 2 or _dropped(e) or not steps:
+                    raise
+                at = max(0, len(steps) - 4)
+                if go:                          # back to the plan: the replies the first slide was written from go too
+                    at = next((i for i, s in enumerate(steps) if s.startswith(("slide:", "code"))), len(steps) // 2)
+                    while at and steps[at - 1].startswith("call:"):
+                        at -= 1
+                n = cp.forget_from(steps[at])
+                swallowed(e, "forge.engine.steady")
+                print(f"BUILD: {type(e).__name__}: {str(e)[:200]}; {n} steps are done again", file=sys.stderr)
+                os.environ["MH_RESUME"] = "1"
+    finally:
+        if was is None:
+            os.environ.pop("MH_RESUME", None)
+        else:
+            os.environ["MH_RESUME"] = was
+
+
 def facts_question(e: BaseException) -> dict:
     """Strict mode (MH_DECK_STRICT_FACTS=1) stops a deck that has too few sourced figures to stand on (NeedFacts).
     That is not a crash: the user is asked for the sources, through the job's "needs an answer" step (0.0.32 audit,
@@ -2048,7 +2082,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         if SEL.wanted() > 1:                                   # best of N builds, graded (MH_BEST_OF; off by default)
             res = SEL.best_of(brief_text, workdir, SEL.wanted(), build, client=client, slides_wanted=wanted, **kw_)
         else:
-            res = build(brief_text, workdir, wanted, client=client, task_id=task_id, **kw_)
+            res = _steady(lambda: build(brief_text, workdir, wanted, client=client, task_id=task_id, **kw_), workdir)
     except NeedFacts as e:
         return facts_question(e)
     except Exception as e:  # noqa: BLE001 - a drawn deck is a draft with the reason; anything else goes up

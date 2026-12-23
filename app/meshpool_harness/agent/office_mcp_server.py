@@ -394,16 +394,46 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
     if reused == "running":                      # a retry of a build that still runs: wait on it, never a second one
         _wait_job(OJ.JOBS[jid])
         return _report(jid)
+    out = _run_and_report(jid)
+    if lost_note and isinstance(out, tuple):
+        return lost_note + str(out[0]), out[1]
+    return out
+
+
+def _run_and_report(jid: str):
     from meshpool_harness.agent.mcp_stdio import stop_check
     # The job runs on after this call returns. Only the user's Stop ends it: a client that gave up waiting has not
     # asked for that, and killing the job made the agent build the same workbook again (Lina).
     t = threading.Thread(target=_run_job, args=(jid, stop_check()), daemon=True)
     t.start()
     _wait_job(OJ.JOBS[jid])                      # set once the file is delivered and checked: the report is quick
-    out = _report(jid)
-    if lost_note and isinstance(out, tuple):
-        return lost_note + str(out[0]), out[1]
-    return out
+    return _report(jid)
+
+
+_FINISH = re.compile(r"(?i)\b(?:finish|complete|continue|carry on|go on|keep going|resume|rebuild|try again|again|retry|"
+                     r"the rest|yes|yep|yeah|sure|please do|do it|go ahead|ok(?:ay)?)\b")
+
+
+def _finish_draft(deck: str = "", only_when_asked: bool = False):
+    """The deck in question is a draft of a build that ended early: that build goes on from its last finished step and
+    its deck replaces the draft. None when it is not one, or when the user has not written since the draft."""
+    asked = str(getattr(_CALL, "asked", None) or "").strip() or _asked_file().strip()
+    if not asked or (only_when_asked and not (len(asked) < 300 and _FINISH.search(asked))):
+        return None
+    try:
+        rec = OJ.draft_build(_scope(), asked, _resolve(deck) if deck else None)
+        if rec is None:
+            return None
+        jid = OJ.go_on(rec, model=getattr(_CALL, "model", None) or None)
+    except Exception as e:  # noqa: BLE001 - the call goes its usual way
+        swallowed(e, "office_mcp_server.finish_draft")
+        return None
+    OJ.JOBS[jid].update(asked=asked, finished_draft=True)
+    if rec.get("save_as"):
+        SAVE_AS[jid] = rec["save_as"]
+    out = _run_and_report(jid)
+    return (str(out[0]) + "\nThis finished the draft from where its build had ended. If the user's message also asks for "
+            "a change that this deck does not have yet, call revise_slides once with that change.", out[1])
 
 
 _ASSUMED = re.compile(r"(?i)\b(?:illustrative|hypothetical|placeholder|dummy|made[- ]up|for illustration|"
@@ -502,6 +532,9 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
     memo = _memo_not_deck()
     if memo:
         return memo, True
+    done = _finish_draft(only_when_asked=True) if not files else None
+    if done:
+        return done
     why = OJ.check_request("slides", request)
     if why:                                        # no deliverable described: refused before any brief questions
         return f"Refused, nothing was built: {why}", True
@@ -675,7 +708,7 @@ def _revise_unasked(deck: str) -> str:
         return ""
     scope = _scope()
     jobs = [j for j in list(OJ.JOBS.values()) if j.get("scope", "") == scope and j.get("engine") == "slides"
-            and j.get("asked") == asked]
+            and j.get("asked") == asked and not j.get("finished_draft")]
     revised = any("[revise deck:" in str(j.get("request", "")) for j in jobs)
     try:                                         # check_deck failed this deck in this turn: one revision fixes it
         key = (scope, asked, _deck_key(_resolve(deck)))  # (0.0.36 gate: refused four times, so the agent rebuilt it)
@@ -740,6 +773,9 @@ def revise_slides(deck: str, request: str, slides: list | None = None, files: li
     wrong = _not_a_deck(deck, "revise_slides")
     if wrong:
         return wrong, True
+    done = _finish_draft(deck)
+    if done:
+        return done
     again = _revise_unasked(deck)
     if again:
         return again, False

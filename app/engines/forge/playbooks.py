@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 import re
 
+from engines.forge.common import a_check
+
 PLAYBOOKS = [
     (re.compile(r"(?i)\b(capital allocation|buy ?backs?|repurchase|special dividend|dividend|return (more )?cash|"
                 r"excess cash|cash return|balance sheet|leverage|recapitali[sz]ation)\b"),
@@ -48,6 +50,7 @@ _EY = re.compile(r"(?i)\b(earnings yield|buy ?backs? (earns?|yields?|returns?)|r
 _CASH = re.compile(r"(?i)\b(t-?bills?|treasury|cash yield|cash earns|interest on cash|risk-free)\b")
 
 
+@a_check(dict)
 def playbook_checks(slides: list[dict], brief: str) -> dict[int, list[str]]:
     """What the playbook forbids, caught in code (the writer reads the playbook, and still uses the easy argument):
     a capital-allocation slide that sets a buyback's earnings yield against a cash or Treasury yield."""

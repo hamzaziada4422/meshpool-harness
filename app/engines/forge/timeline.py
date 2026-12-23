@@ -75,7 +75,7 @@ def mark(text: str) -> None:
 
 def fallback(what: str, why: str) -> None:
     """A path that did not work and was replaced by another one: always recorded (timeline.json 'fallbacks'), never silent."""
-    if _T is not None:
+    if _T:                                    # {} before a build begins: nowhere to keep it
         _T.setdefault("fallbacks", []).append({"what": what, "why": str(why)[:300], "at": round(elapsed(), 1) if _T else 0.0})
         _persist()
 
