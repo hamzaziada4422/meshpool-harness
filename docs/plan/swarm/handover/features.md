@@ -9,11 +9,11 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 | ARFILES sentences about files in Arabic | being built | | Asked by the lead |
 | G11 connectors | merged | 3ad3aa35, and the commit after it | See below |
 | G1 pictures in chat | merged here; G1B (weak models, and the small points of the last review) still open; the lead was told | 1538f5f7 | By choice, a logo or icon asked for in a Code chat on Codex or Pi stays there |
-| G2 speech | being built | | |
+| G2 speech | merged here, goes to the lead with G12B | 7824fd47 | Try with a real microphone on a Mac and on Windows |
 | G12 search by meaning | merged here; G12B (rows 61 and 65, lost newest messages, a second look at the merge fix) before it goes to the lead | 3b238989 | Meaning covers English and Arabic only |
 | G4 charts and widgets in a reply | waiting | | |
 | G3 quick window | being built | | |
-| G6 sharing and export | waiting | | |
+| G6 sharing and export | being built | | |
 | F2 bundles, Download all (G7) | being built | | |
 | G5 artifacts | waiting for B5 | | |
 | ENCSHELL old encodings and the shell | being built: only the check | | `repro-ENCSHELL.md` |
@@ -41,3 +41,4 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 - Deleting a chat or a project file leaves the text of its Word, PDF and Excel files in the reader's cache (`cache/docread`) until newer files push it out. Older than this run. For the security review (P3).
 - After G12B: archived chats are ranked in `finder/search.py` and only then hidden in `ui/hub.py`, so they can push other results out. Opening the search window with nothing typed reads up to 150 chats in full.
 - Sheet preview: Latin text in cells runs right to left in the Arabic interface (`dir=auto` on cells), and a CSV with semicolons whose first line is a comment shows as one column. Labels of the file preview (Wrap, Find, Save, Edit, Filter rows) are English. Lead: UXPREVIEW, UXARABIC.
+- `ui/shell.js`, `morphKids`: when a chip such as Plan first goes away, a focused button after it loses the keyboard focus. Perhaps the cause of UXCOMPOSER point 1. Lead.
