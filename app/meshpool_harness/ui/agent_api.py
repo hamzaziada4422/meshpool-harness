@@ -1334,6 +1334,8 @@ class Session:
                     _BG.scrub(str(fp), said, keep=keep)
             except Exception as _e:  # noqa: BLE001 - the guard never breaks a turn
                 swallowed(_e, "ui.agent_api.Session._deliver_files.brand_guard")
+            from meshpool_harness.agent import make_image as MI
+            MI.mark(good, getattr(self, "agent", None))
             if good:
                 DL.register([g for g in good if not g["inside"]])
             if good or bad or missing:
@@ -2065,12 +2067,13 @@ class Session:
         try:
             if self.harness.get("type") not in ("acp", "pi") or not self._auto_engine():
                 return
+            from meshpool_harness.agent import make_image as MI
             from meshpool_harness.office_intent import office_work
-            if not office_work(text):
+            if not office_work(text) and not MI.asks(text):
                 return
             own = HR.builtin_for(self.kind) or "meshpool-code"
             if own != self.harness.get("id") and not self._at_office_agent(text):
-                self.handoff(own, "office work goes to meshpool's own agent", quiet=True)
+                self.handoff(own, "office work and pictures go to meshpool's own agent", quiet=True)
         except Exception as _e:  # noqa: BLE001 - the current agent still answers
             swallowed(_e, "ui.agent_api.Session._office_to_own")
 
