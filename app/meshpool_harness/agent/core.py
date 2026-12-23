@@ -1276,6 +1276,7 @@ _STEP_FORMS = [
     (r"Make (.+)", r"Make \1", r"Making \1", r"Made \1"),
     (r"Change (.+?) and make (.+)", r"Change \1 and make \2", r"Changing \1 and making \2", r"Changed \1 and made \2"),
     (r"Change (.+)", r"Change \1", r"Changing \1", r"Changed \1"),
+    (r"Convert (.+) to (\w+)", r"Convert \1 to \2", r"Converting \1 to \2", r"Converted \1 to \2"),
     (r"Write (.+)", r"Create \1", r"Creating \1", r"Created \1"),
     (r"Delete (.+)", r"Delete \1", r"Deleting \1", r"Deleted \1"),
     (r"Run an? (\w+) step(?: on (.+?))?(?: \(.*)?", None, None, None),

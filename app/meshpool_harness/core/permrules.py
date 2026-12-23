@@ -714,6 +714,8 @@ def inner_script(words: list) -> str | None:
                 return next((x for x in rest[i + 1:] if not x.startswith("-")), None)
             i += 2 if rest[i] in ("-o", "+o", "-O", "+O", "--rcfile", "--init-file") else 1
         return None
+    if prog == "eval":
+        return " ".join(rest) or None
     if prog == "cmd":
         at = next((i for i, a in enumerate(rest) if a.lower() in ("/c", "/k", "//c", "//k")), None)
         return _said(rest[at + 1:]) if at is not None else None
@@ -744,16 +746,22 @@ def words_of(seg: str) -> list | None:
 
 def unwrap(script: str) -> str:
     """The command with each shell it starts (bash -c '...', cmd /c ..., powershell -c "...") replaced by what that shell
-    runs: that is what the question is about. One whose output goes to a file, or that is fed text, stays as it is."""
+    runs: that is what the question is about. Several steps whose output goes to one file, and a shell that is fed text, stay as they are."""
     s, out, at = str(script or ""), [], 0
-    if "<<" in s or not re.search(r"sh\b|\bcmd\b|powershell", s, re.I):
+    if "<<" in s or not re.search(r"sh\b|\beval\b|\bcmd\b|powershell", s, re.I):
         return s
     for m in [*re.finditer(r"&&|\|\||[;|\n]", _scan(s)[0]), None]:
         seg = s[at:m.start() if m else len(s)]
         w = words_of(seg) or []
         while len(w) > 1 and (re.match(r"[A-Za-z_]\w*\+?=", w[0]) or w[0] in ("sudo", "env", "time", "nohup", "command", "exec")):
             w = w[1:]
-        inner = None if writes(seg) else inner_script(w)
+        inner = inner_script(w)
+        if inner and writes(seg):                          # one step whose output goes to a file keeps that part
+            to = re.search(r"\s(?:\d|&)?>", _scan(seg)[0])
+            inner = f"{unwrap(inner)} {seg[to.start():]}" if to and len(_segments(inner)) == 1 else None
+            out += [f" {inner} " if inner else seg, m.group(0) if m else ""]
+            at = m.end() if m else at
+            continue
         out += [f" {unwrap(inner)} " if inner else seg, m.group(0) if m else ""]
         at = m.end() if m else at
     return "".join(out)

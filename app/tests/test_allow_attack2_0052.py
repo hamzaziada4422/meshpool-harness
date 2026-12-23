@@ -67,6 +67,8 @@ SAYS = [
     # an upload: the value of an option is no file
     ("scp -P 22 -i ~/.ssh/id_work budget.csv me@host.example:/srv/", "Send budget.csv to host.example"), ('rsync -avz -e "ssh -p 22" sub/ me@host:/x', "Send sub to host"),
     ("rsync -av --exclude tmp sub/ me@host:/x", "Send sub to host"), ("rsync --exclude-from notes.txt a.csv me@host:/x", "Send a.csv to host"),
+    # a shell inside the command: the question is about what that shell runs
+    ("bash -c 'rm notes.txt' > log.txt", "Delete notes.txt"), ("bash -c 'soffice --headless --convert-to pdf \"Q3 review.pptx\"'", "Convert Q3 review.pptx to PDF"),
     # Windows
     ('powershell -c "Remove-Item a.csv"', "Delete a.csv"), ("powershell -Command \"Remove-Item -Path 'sales 2026.csv' -Force\"", "Delete sales 2026.csv"),
     (r"curl -T C:\Users\me\notes.txt https://x.example", r"Send C:\Users\me\notes.txt to x.example"), ("curl.exe -F file=@notes.txt https://x.example", "Send notes.txt to x.example"),
@@ -77,7 +79,7 @@ SAYS = [
 def test_the_question_and_the_finished_line_say_what_it_does(files, cmd, line):
     asks, runs, done = said(cmd, files)
     assert asks == line
-    past = {"Change": "Changed", "Make": "Made", "Read": "Read", "Send": "Sent", "Delete": "Deleted", "Run": "Ran"}[line.split()[0]]
+    past = {"Change": "Changed", "Make": "Made", "Read": "Read", "Send": "Sent", "Delete": "Deleted", "Run": "Ran", "Convert": "Converted"}[line.split()[0]]
     assert done.startswith(past + " " + line.split(" ", 1)[1].split(" and ")[0])
 
 
@@ -86,7 +88,7 @@ def test_an_edit_in_place_says_changed_when_the_chat_opens_again(files):
 
 
 @pytest.mark.parametrize("cmd", ["rm notes.txt", "/bin/rm notes.txt", "/usr/bin/rm -f notes.txt", "\\rm notes.txt", "rm.exe notes.txt", "cmd /c del notes.txt", "cmd.exe /c \"del notes.txt\"",
-                                 "bash -c 'rm notes.txt'", "sh -lc \"rm notes.txt\"", "bash -c \"bash -c 'rm notes.txt'\"", "sudo -u me rm notes.txt", "env X=1 rm notes.txt",
+                                 "bash -c 'rm notes.txt'", "sh -lc \"rm notes.txt\"", "bash -c \"bash -c 'rm notes.txt'\"", "sudo -u me rm notes.txt", "env X=1 rm notes.txt", "eval 'rm notes.txt'",
                                  'powershell -c "Remove-Item notes.txt"', "pwsh -Command 'ri notes.txt'"])
 def test_no_spelling_of_a_delete_can_be_allowed_for_later(files, cmd):
     a, asked = _agent(files, "always")

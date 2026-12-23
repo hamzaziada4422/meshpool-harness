@@ -123,8 +123,8 @@ def deleted(steps: list) -> str:
         if progs and progs[0] in PR.DELETE_PROGS:
             skip = False
             for a in (x for y in w[1:] for x in (y.split(",") if progs[0] in ("remove-item", "ri") else [y])):
-                if skip or a.startswith("-") or re.fullmatch(r"\d?>.*|\|\||/[a-zA-Z]", a):
-                    skip = bool(_PS_VALUE.match(a)) and not skip
+                if skip or a.startswith("-") or re.fullmatch(r"[\d&]?>.*|\|\||/[a-zA-Z]", a):
+                    skip = bool(_PS_VALUE.match(a) or re.fullmatch(r"[\d&]?>+", a)) and not skip      # rm a.csv > log.txt
                     continue
                 if _WHOLE.fullmatch(base(a)) and "$" not in a:
                     names.append(base(a))
