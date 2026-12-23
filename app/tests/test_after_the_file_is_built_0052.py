@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import zipfile
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -172,3 +173,60 @@ def test_the_same_file_by_its_full_path_still_stops(chat):
 def test_other_work_in_between_does_not_hide_the_repeats(chat):
     assert _stopped(chat, CHECK, _shell("printf a > a.csv"), CHECK, _shell("printf b > b.csv"), CHECK) == \
         [False, False, False, False, True]
+
+
+# ---------- which file is finished --------------------------------------------------------------------------------------
+
+def test_the_finished_files_are_read_from_the_engines_own_report(chat):
+    """The real report names the files by their full path; the model then names them as it likes."""
+    from meshpool_harness.agent import after_build as AB, office_jobs as OJ
+    made = [str(chat.a.root / n) for n in ("Tea market.pptx", "Tea model.xlsx")]
+    for p in made:
+        Path(p).write_bytes(b"x")
+    OJ.JOBS["b3b3b3b3"] = {"engine": "slides", "done": True, "request": "a deck about tea", "out": chat.a.root,
+                           "delivered": made, "result": {"ok": True, "steps": []}}
+    try:
+        text, failed = OJ.report("b3b3b3b3")
+    finally:
+        OJ.JOBS.pop("b3b3b3b3")
+    assert not failed and sorted(AB.made(WRAP % text)) == made, text
+    chat.says["make_deck"] = WRAP % text
+    chat.call(_office("make_deck", request="the tea market"))
+    look = _office("read_document", path="Tea market.pptx")
+    assert _stopped(chat, look, look, look) == [False, False, True]
+
+
+def test_each_finished_file_has_its_own_count(chat):
+    chat.says["make_deck"] = DECK.replace("tea.pptx", "coffee.pptx")
+    assert _stopped(chat, CHECK, READ, _office("make_deck", request="a second deck, about coffee")) == [False] * 3
+    coffee = _office("check_deck", path="coffee.pptx")
+    assert _stopped(chat, coffee, coffee, coffee, CHECK) == [False, False, True, True]
+
+
+def test_edits_of_the_finished_file_are_parts_of_the_request(chat):
+    """"Make a deck, put our logo on it, add speaker notes and a footer": three edits, each a different part."""
+    edits = [_office("edit_office_file", path="tea.pptx", operations=[{"op": o}]) for o in ("logo", "notes", "footer")]
+    slides = _office("add_slides", deck="tea.pptx", request="two slides on prices", slides=2)
+    assert _stopped(chat, CHECK, *edits, slides) == [False] * 5
+
+
+def test_a_draft_is_not_a_finished_file(chat):
+    chat.says["office_job_status"] = WRAP % "Files:\n- tea.pptx\nDRAFT, NOT FINISHED: the engine stopped."
+    assert _stopped(chat, CHECK, READ, _office("office_job_status", job_id="afc85b05"), REVISE, CHECK, READ) == [False] * 6
+
+
+def test_any_reply_sent_back_opens_the_file_again(chat):
+    """Not only the office check: the look at the pictures, the figures and the grader send a reply back too."""
+    assert _stopped(chat, CHECK, READ, CHECK) == [False, False, True]
+    chat.g["finals"] = 1                                   # the loop counts each final reply; a call after it is a repair
+    assert _stopped(chat, REVISE, CHECK) == [False, False]
+
+
+def test_a_look_after_the_file_changed_is_not_a_repeat(chat, monkeypatch):
+    monkeypatch.setattr(chat.a, "_office_direct", lambda: True)
+    memo = chat.a.root / "memo.docx"
+    look = _office("view_output", path="memo.docx")
+    memo.write_bytes(b"one")
+    assert ["Not run" in chat.call(look) for _ in range(3)] == [False, False, True]
+    memo.write_bytes(b"rebuilt, longer")
+    assert ["Not run" in chat.call(look) for _ in range(2)] == [False, True]
