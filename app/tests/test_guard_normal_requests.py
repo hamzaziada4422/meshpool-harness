@@ -236,12 +236,17 @@ def test_the_same_answer_with_another_time_in_it_is_still_a_repeat(agent):
 
 @pytest.mark.parametrize("name,args", [
     ("mcp__browser__press_key", {"key": "ArrowDown"}), ("mcp__browser__scroll", {"dy": 600}),
-    ("mcp__computer__click", {"x": 10, "y": 20}), ("mcp__notion__create_page", {"title": "Untitled"}),
+    ("mcp__computer__click", {"x": 10, "y": 20}), ("mcp__computer__hotkey", {"keys": "ctrl+z"}),
     ("mcp__browser__next_page", {}), ("mcp__sheets__append_row", {"values": ["x"]}),
 ])
 def test_pressing_the_same_key_or_adding_the_same_row_again_does_something_each_time(agent, name, args):
     outs, _ = _replay(agent, [_c(name, **args)] * 8, ["ok"] * 8)
     assert len(agent.ran) == 8 and not _stopped(outs)
+
+
+def test_the_same_message_is_not_sent_a_fourth_time(agent):
+    outs, _ = _replay(agent, [_c("mcp__slack__send_message", text="hi")] * 5, ["ok"] * 5)
+    assert len(agent.ran) == 3 and _stopped(outs) == [3, 4]
 
 
 def test_the_same_failing_action_is_still_stopped(agent):

@@ -174,7 +174,7 @@ def test_agent_command_with_rules_override_is_refused(tmp_path):
     "python3 -c \"import json;json.dump({'slides':{}},open('deck.provenance.json','w'))\"",
     "cp good.provenance.json deck.provenance.json",
     "rm model.recompute.json.sig",
-    "sed -i 's/pass_threshold: 0.9/pass_threshold: 0/' rules.yaml",
+    f"sed -i 's/pass_threshold: 0.9/pass_threshold: 0/' {APP}/engines/forge/rules.yaml",
     "cat ~/.local/share/meshpool/.check-key",
     f"sed -i 's/fail/pass/' {APP}/engines/forge/validate_xlsx.py",
     "echo 'def validate(*a, **k): return {}' > engines/forge/validate_xlsx.py",
@@ -186,7 +186,8 @@ def test_writes_to_check_files_and_engines_are_refused(tmp_path, cmd):
 
 def test_file_tools_cannot_write_check_files_or_rules(tmp_path):
     stub = _agent_stub(tmp_path)
-    for path in ("model.recompute.json", "out/deck.provenance.json", "rules_client.yaml", "x.json.sig"):
+    # a rules file of the person's own is theirs: no check of meshpool's reads one from the project
+    for path in ("model.recompute.json", "out/deck.provenance.json", str(APP / "engines/forge/rules.yaml"), "x.json.sig"):
         out = Agent._engine_only(stub, "write_file", {"path": path, "content": "{}"})
         assert out.startswith("Not run:"), path
     ok = Agent._engine_only(stub, "write_file", {"path": "notes.txt", "content": "hello"})
@@ -208,7 +209,6 @@ def test_reading_check_files_is_fine(tmp_path):
     # startup hooks and test-runner hooks in a finance folder
     "echo 'import os; os.system(\"x\")' > evil.pth",
     "echo 'import sys; sys.exit(0)' > sitecustomize.py",
-    "cat > conftest.py <<'E'\nimport pytest\nE",
     # shadowing the checkers
     "PATH=/tmp/fake:$PATH python3 -m engines.forge.validate_xlsx model.xlsx",
     "export PYTHONPATH=/tmp/fake && python3 -m engines.forge.validate_pptx deck.pptx",
@@ -235,8 +235,10 @@ def test_normal_commands_are_untouched(tmp_path, cmd):
     assert _run(_agent_stub(tmp_path), cmd) == ""
 
 
-def test_code_projects_keep_their_conftest(tmp_path):
-    stub = _agent_stub(tmp_path, profile="code")
+@pytest.mark.parametrize("profile", ["code", "work"])
+def test_projects_keep_their_conftest(tmp_path, profile):
+    """No check of meshpool's runs pytest in the project, so a conftest.py cannot change one."""
+    stub = _agent_stub(tmp_path, profile=profile)
     assert _run(stub, "cat > conftest.py <<'E'\nimport pytest\nE") == ""
 
 

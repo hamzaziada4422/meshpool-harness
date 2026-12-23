@@ -1,0 +1,96 @@
+"""What counts as repeating oneself: small facts about a call and its answer for the loop guards (agent_guards.py).
+
+A loop is a call that can bring nothing new. These are not loops: a key pressed again, a row added again, an inbox
+looked at a minute later, a command whose answer changed, a file changed from outside, tests run five times because
+the person asked for five."""
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+from pathlib import Path
+
+LATER_S = 20                                 # an outside service asked again after this long may have news
+_ACTS = re.compile(r"(?:^|[_\-.])(?:press|click|tap|scroll|swipe|type|key|keys|hotkey|drag|move|next|prev|previous|back|"
+                   r"forward|zoom|append|insert|increase|decrease|"
+                   r"play|pause|undo|redo|roll)(?:$|[_\-.])", re.I)
+_TIMES = re.compile(r"\b\d+(?:\.\d+)?\s*(?:s|ms|us|µs|ns|secs?|seconds?|min|minutes?)\b|\b\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?\b|"
+                    r"\b\d+\.\d+\b|\b[0-9a-f]{7,40}\b", re.I)
+_TIMED = re.compile(r"\d\s*(?:s|ms|us|µs|ns|secs?|seconds?)\b", re.I)
+_NUMBER = {"twice": 2, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+           "مرتين": 2, "ثلاث": 3, "أربع": 4, "اربع": 4, "خمس": 5, "ست": 6, "سبع": 7, "ثمان": 8, "تسع": 9, "عشر": 10}
+_N_TIMES = re.compile(r"(?i)(?<![\w.])(\d{1,3}|two|three|four|five|six|seven|eight|nine|ten|ثلاث|أربع|اربع|خمس|ست|سبع|ثمان|تسع|"
+                      r"عشر)\s*(?:more\s+)?(?:x|times|runs|rounds|tries|مرات|مرة|مره|مرّات)(?!\w)|(?<!\w)(twice|مرتين)(?!\w)")
+_AGAIN = re.compile(r"(?i)\b(?:repeatedly|flaky|over and over|keep (?:on )?(?:trying|checking|running|polling|watching)|"
+                    r"until (?:it|they|the)|every \d+\s*(?:s|sec|min|m\b)|in a loop|stress[- ]test)|كل \d+|لحد ما|حتى ي|حتى ت|كرر")
+
+
+def acts(name: str) -> bool:
+    """A tool that does something each time it is called with the same words: press_key, scroll, append_row. Not one
+    that sends or creates: the same message or invoice four times is a loop, and other people see it."""
+    return bool(_ACTS.search(re.sub(r"(?<=[a-z])(?=[A-Z])", "_", str(name).split("__", 2)[-1])))
+
+
+def asked_runs(asked: str) -> int:
+    """How often the person wants the same thing done ("run the tests 5 times", "until it passes"); 0 when not said."""
+    t = str(asked or "")[:4000]
+    n = 0
+    for m in _N_TIMES.finditer(t):
+        w = (m[1] or m[2]).lower()
+        n = max(n, _NUMBER.get(w) or int(w) if w in _NUMBER or w.isdigit() else 0)
+    return max(n, 10 if _AGAIN.search(t) else 0)
+
+
+def same_but_for_time(out: str) -> str:
+    """A fingerprint of an answer that leaves out times, decimals and hashes: "1 failed in 1.2s" and "1 failed in 1.3s"
+    are the same answer, "starting" and "ready" are not."""
+    return hashlib.md5(_TIMES.sub("#", str(out)).encode("utf-8", "replace")).hexdigest()
+
+
+def is_timing(out: str) -> bool:
+    """The answer reports how long something took."""
+    return bool(_TIMED.search(str(out)))
+
+
+def says_something(out: str) -> bool:
+    """More than an exit code: a silent mv or mkdir is not a check that keeps giving the same answer."""
+    return bool(re.sub(r"\[exit \d+\]|Process exited with code -?\d+|\(no output\)|(?:Wall time|Chunk ID|Output)\b[^\n]*|\W", "",
+                       str(out)))
+
+
+def file_state(root, path) -> tuple | None:
+    """A file's size and time of change, so a read after a change from outside is not called a repeat."""
+    try:
+        st = os.stat(Path(root) / os.path.expanduser(str(path)))
+        return (st.st_mtime_ns, st.st_size)
+    except (OSError, ValueError):
+        return None
+
+
+def still_there(messages: list, out: str) -> bool:
+    """The model can still see this answer. A compaction shortens old answers: what is gone may be read again."""
+    head = str(out)[:80].strip()
+    tools = [m for m in messages if isinstance(m, dict) and m.get("role") == "tool"]
+    return not head or not tools or any(head in str(m.get("content") or "") for m in tools)
+
+
+def tiny_edit(name: str, args: dict) -> tuple[str, str]:
+    """(what an edit takes out, what it puts in), without the unchanged lines of a patch."""
+    if name == "apply_patch":
+        lines = str(args.get("input") or "").split("\n")
+        return ("\n".join(x[1:] for x in lines if x.startswith("-")),
+                "\n".join(x[1:] for x in lines if x.startswith("+")))
+    if name == "write_file":
+        return "", str(args.get("content") or "")
+    return str(args.get("old") or args.get("old_string") or ""), str(args.get("new") or args.get("new_string") or "")
+
+
+def goes_over_it_again(st: dict, old: str, new: str) -> bool:
+    """This small edit repeats one made before, or changes what one of them put in: tuning the same line again and
+    again. Twenty names corrected in one letter are twenty different edits. st remembers the edits of one file."""
+    done, put = st.setdefault("done", set()), st.setdefault("put", set())
+    again = (old, new) in done or bool(old.strip()) and old in put
+    done.add((old, new))
+    if new.strip():
+        put.add(new)
+    return again
