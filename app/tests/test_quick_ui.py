@@ -392,3 +392,18 @@ def test_before_the_app_is_set_up_it_says_so(ctx, app):
     pg.keyboard.press("Enter")
     _says(pg, "quick.setup_first")
     assert not pg.query_selector("#onb") and pg.input_value("#input") == "hello"
+
+
+def test_a_chat_handed_over_while_it_works_goes_on_there_and_the_next_one_is_its_own(ctx, app):
+    main = _main(ctx, app)
+    pg = _quick(ctx, app)
+    pg.fill("#input", "count slowly")
+    pg.keyboard.press("Enter")
+    pg.wait_for_function("() => S.cur && cfg().busy", timeout=20000)
+    first = pg.evaluate("() => S.cur.id")
+    pg.fill("#input", "\u0648\u0628\u0639\u062f \u0630\u0644\u0643")
+    pg.click("#qOpen")
+    _ask(pg, "Say hello, second chat")
+    main.wait_for_function("id => S.cur?.id === id && !cfg().busy && $('#col [data-ra=copy]')", arg=first, timeout=60000)
+    assert main.input_value("#input") == "\u0648\u0628\u0639\u062f \u0630\u0644\u0643" and pg.evaluate("() => S.cur.id") != first
+    assert pg.stops == [] and "second chat" not in main.inner_text("#col") and not main.errors and not pg.errors
