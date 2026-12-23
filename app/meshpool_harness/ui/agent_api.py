@@ -14,6 +14,7 @@ import uuid
 from pathlib import Path
 
 from meshpool_harness import config as C
+from meshpool_harness import fsio
 from meshpool_harness import session_store as SS
 from meshpool_harness import incidents as INC
 from meshpool_harness import proctree as PTREE
@@ -1453,7 +1454,7 @@ class Session:
         into the chat and the agent's history, marked as cut off. True when there was one."""
         pf = SESSIONS / str(getattr(self, "id", "")) / "partial.txt"
         try:
-            text = pf.read_text(encoding="utf-8").rstrip() if pf.exists() else ""
+            text = pf.read_text(encoding="utf-8", errors="ignore").rstrip() if pf.exists() else ""
             if pf.exists():
                 pf.unlink()
         except OSError as e:
@@ -1522,7 +1523,7 @@ class Session:
                 self._tlog_n, self._tlog_epoch = total, epoch
                 pf = d / "partial.txt"
                 if partial.strip():
-                    pf.write_text(partial, encoding="utf-8")
+                    fsio.atomic_write_text(pf, partial, fsync=False)      # never half a letter (Arabic): see _restore_partial
                 elif pf.exists():
                     pf.unlink()
         except OSError as e:

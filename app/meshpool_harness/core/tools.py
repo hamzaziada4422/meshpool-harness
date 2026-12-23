@@ -14,6 +14,7 @@ import threading
 import time
 from pathlib import Path
 
+from meshpool_harness import fsio
 from meshpool_harness import leftovers as _leftovers
 from meshpool_harness import proctree as _proctree
 
@@ -1258,7 +1259,6 @@ def write_src(p: Path, text: str, eol: str = "\n", bom: bool = False, append: bo
         with p.open("ab") as f:
             f.write(data)
     else:
-        from meshpool_harness import fsio
         try:
             mode = p.stat().st_mode & 0o7777
         except OSError:
@@ -3014,7 +3014,7 @@ class Workspace:
                     _drop_pyc(p)
                 else:
                     p.parent.mkdir(parents=True, exist_ok=True)
-                    p.write_bytes(raw(key, after))
+                    fsio.atomic_write_bytes(p, raw(key, after), keep_links=True)
                     _drop_pyc(p)
         except Exception as e:  # noqa: BLE001
             for key in done:
@@ -3026,7 +3026,7 @@ class Workspace:
                         p.unlink(missing_ok=True)
                     else:
                         p.parent.mkdir(parents=True, exist_ok=True)
-                        p.write_bytes(raw(key, before))
+                        fsio.atomic_write_bytes(p, raw(key, before), keep_links=True)
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "core.tools.Workspace.apply_patch")
             raise ToolError(f"apply_patch failed while writing ({e}); the files written so far were restored") from None

@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import errno
 import json
+import os
+import subprocess
+import sys
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -220,3 +224,74 @@ def test_a_turn_that_cannot_start_leaves_the_chat_usable(A, monkeypatch, what):
         s.send("hello again")
         idle(s)
         assert len(t.sent) == 1 and not A._ACTIVE
+
+
+# ---------------------------------------------------------------- the user's files, and a letter cut in half
+_SMALL = """
+import resource, signal, sys
+from pathlib import Path
+from meshpool_harness.core.tools import ToolError, Workspace
+from meshpool_harness.ui import server as S, workbench as W
+here = Path(sys.argv[1])
+ws = Workspace(str(here), str(here.parent / "run"))
+ws.read_file("notes.txt")
+W.known_roots = lambda: [here]
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+resource.setrlimit(resource.RLIMIT_FSIZE, (3000, 3000))              # a write past 3000 bytes stops there, like a full disk
+new = "new line\\n" * 900
+for go in (lambda: W.write_file(str(here), "notes.txt", new),
+           lambda: W.attach_to(here, "big.csv", new.encode()),
+           lambda: S.save_upload("big.csv", new.encode()),
+           lambda: ws.apply_patch("*** Begin Patch\\n*** Update File: notes.txt\\n@@\\n-note 0\\n"
+                                  + "".join("+" + x + "\\n" for x in new.splitlines()) + "*** End Patch\\n")):
+    try:
+        go()
+        print("wrote")
+    except (OSError, ValueError, ToolError) as e:
+        print(type(e).__name__, e, file=sys.stderr)
+        print("wrote" if "NameError" in str(e) or "not defined" in str(e) else "full" if "large" in str(e) else e)
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the limit on a file's size is POSIX")
+def test_the_users_file_is_whole_when_a_save_runs_out_of_space(tmp_path):
+    here = tmp_path / "p"
+    here.mkdir()
+    old = "".join(f"note {n}\n" for n in range(200))
+    (here / "notes.txt").write_text(old)
+    app = Path(__file__).resolve().parents[1]
+    r = subprocess.run([sys.executable, "-c", _SMALL.replace("\\\\", "\\"), str(here)], capture_output=True, text=True,
+                       env=dict(os.environ, MESHPOOL_HOME=str(tmp_path / "home"), PYTHONPATH=str(app)), timeout=60)
+    assert r.stdout.split() == ["full"] * 4, r.stdout + r.stderr
+    assert (here / "notes.txt").read_text() == old
+    assert [f.name for f in here.iterdir() if f.is_file()] == ["notes.txt"]
+    assert not list((tmp_path / "home").rglob("big*"))
+
+
+def test_a_reply_cut_inside_a_letter_does_not_lock_the_chat(A):
+    s = mk(A)
+    s.emit({"type": "user", "text": "hello"})
+    (s.agent.dir / "partial.txt").write_bytes("هذه هي الخطة".encode()[:-1])
+    s2 = A.Session(resume_id=s.id)                               # failed at every try: UnicodeDecodeError
+    assert any(str(e.get("text")).startswith("هذه هي الخط") for e in s2.events if e.get("type") == "assistant")
+
+
+def test_lists_with_a_letter_cut_in_half_are_still_read(tmp_path, monkeypatch):
+    from meshpool_harness import artifacts_registry, checks, insights, job_notices, memstore
+    from meshpool_harness.hrouter import outcomes
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
+    good, torn = json.dumps({"id": "m1", "text": "good", "chat": "c", "jid": "j"}).encode() + b"\n", '{"text": "خ'.encode()[:-1]
+    f = tmp_path / "x.jsonl"
+    f.write_bytes(good + torn + b"\n" + good)
+    assert len(memstore._read_lines(f)) == 2
+    monkeypatch.setattr(checks, "_file", lambda r: f)
+    assert len(checks._rows("r")) == 2
+    monkeypatch.setattr(artifacts_registry, "path", lambda: f)
+    assert len(artifacts_registry._rows()) == 2
+    monkeypatch.setattr(job_notices, "_file", lambda s: f)
+    assert [n["jid"] for n in job_notices.pending("c")] == ["j"]
+    monkeypatch.setattr(outcomes, "path", lambda: f)
+    assert isinstance(outcomes.refit(), dict)
+    monkeypatch.setattr(insights, "folder", lambda: tmp_path)
+    (tmp_path / "log.jsonl").write_bytes(f.read_bytes())
+    assert len(insights._log_rows()) == 2

@@ -2,6 +2,7 @@
 browser, Git, a terminal, and usage totals. server.py exposes them as /api/... routes."""
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -18,6 +19,7 @@ import uuid
 from pathlib import Path
 
 from meshpool_harness import config as C
+from meshpool_harness import fsio
 from meshpool_harness import leftovers as LEFT
 from meshpool_harness.core import http as _mhttp
 from meshpool_harness.errors import why as _why
@@ -420,7 +422,7 @@ def write_file(root: str, rel: str, text: str) -> dict:
             text = text.replace("\n", "\r\n")
     except OSError:
         pass
-    p.write_bytes(text.encode("utf-8"))
+    fsio.atomic_write_bytes(p, text.encode("utf-8"), keep_links=True)    # a full disk left the user's file cut or empty
     try:
         from meshpool_harness.checkpoints import note_foreign_write
         note_foreign_write(root, str(p), "workbench")
@@ -474,7 +476,7 @@ def attach_to(r: Path, name: str, data: bytes, reuse: bool = False) -> dict:
         if same:
             return {"path": same, "reused": True}
     sub = ""                                     # at the folder's root, so an edit in place lands where the file is
-    base = r / sub if sub else r
+    base, made = r / sub if sub else r, None
     try:
         base.mkdir(exist_ok=True)
         p = base / name
@@ -483,10 +485,14 @@ def attach_to(r: Path, name: str, data: bytes, reuse: bool = False) -> dict:
             p = base / f"{stem} ({i}){suf}"
             i += 1
         with open(p, "xb") as f:                 # x: never through a link or over a file made meanwhile
+            made = p
             f.write(data)
     except PermissionError:
         raise ValueError(f"meshpool can't save files in {r}: it is read-only. Choose another folder or change its permissions.")
     except OSError as e:
+        if made:                                 # half a file on a full disk: no use, and it holds the last space
+            with contextlib.suppress(OSError):
+                made.unlink()
         raise ValueError(f"Couldn't save {name}: {e.strerror or e}")
     try:
         from meshpool_harness.checkpoints import note_foreign_write

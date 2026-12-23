@@ -289,7 +289,7 @@ def _detail(kind: str, subject: str, lines: list) -> None:
 def _rows(run_id: str) -> list[dict]:
     out = []
     try:
-        for line in _file(run_id).read_text(encoding="utf-8").splitlines():
+        for line in _file(run_id).read_text(encoding="utf-8", errors="replace").splitlines():
             if line.strip():
                 try:
                     out.append(json.loads(line))
