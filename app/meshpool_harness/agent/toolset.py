@@ -73,7 +73,7 @@ _RX = {k: [re.compile(rf"(?<![\w./\\-])(?:{x})(?![\w])(?![./\\]\w)(?!\s*#?\d)", 
 # The same in Arabic, after _plain() has made the letters one form. A noun may carry "the", "and", "for", "with".
 _AR = {
     "document": (r"خطاب|رساله|رسالة|سيره ذاتيه|سيرتي الذاتيه|سي ?في|مذكره|مقترح|بيان صحفي|(?:ملف|مستند) وورد|وورد|خطبه",
-                 r"تقرير|كلمه(?= (?:ل|عن|في|ب|ترحيب|شكر|افتتاح|تخرج))|خطه|عقد|اتفاقيه|محضر|جدول اعمال|سياسه|دليل|شهاده|توصيه|"
+                 r"تقرير|كلمه(?= (?:ل|عن |في |بمناسب|ترحيب|شكر|افتتاح|تخرج))|خطه|عقد|اتفاقيه|محضر|جدول اعمال|سياسه|دليل|شهاده|توصيه|"
                  r"وثيقه|مستند|انذار|اقرار|طلب(?= (?:اجازه|استقاله|نقل|وظيفه|توظيف|سلفه))|استقاله|جواب|نشره|برنامج|فاتوره|عرض سعر|"
                  r"نموذج|مقال|اعلان"),
     "deck": (r"عرض (?:ال)?(?:تقديمي|بوربوينت|باوربوينت)|بوربوينت|باوربوينت|برزنتيشن|بريزنتيشن", r"شرائح|شريحه|سلايد\w*"),
@@ -87,9 +87,9 @@ _AR_EDIT = re.compile(r"(?<!\w)[وف]?(?:غير|عدل|صحح|صلح|احذف|ا
 _MORE_EDIT = re.compile(r"\b(?:make (?:it|this|that|them|these|the)|short(?:er|en)|longer|bigger|smaller|move|put|use|undo|instead|redo|"
                         r"rename|colou?r|bold|merge|split|also|again|chnage|cahnge|chagne|updte|delte|edt|fx)\b", re.I)
 _VERB_TYPOS = re.compile(r"\b(?:wri?te?|wirte|wrtie|rite|mke|maek|mak|creat|craete|crate|prepair|prepar|drft|darft|genrate|desing|bild)\b", re.I)
-_CONVERT = re.compile(r"\b(?:convert|export|save (?:it |this |that |them |the \w+ )?(?:as|to)|(?:turn|change|make) .{1,60}?\b(?:in)?to)\b|"
-                      r"\b(?:to|as|into) (?:an? )?(?:pdf|word|docx|excel|xlsx|csv|powerpoint|pptx)\b|"
+_CONVERT = re.compile(r"\b(?:convert|export|save (?:it |this |that |them |the \w+ )?(?:as|to)|turn .{1,60}?\b(?:in)?to|(?:change|make) .{1,60}?\binto)\b|"
                       r"(?<!\w)(?:حول|تحويل|صدر|بصيغه)(?:ه|ها|لي)?(?!\w)", re.I)
+_TO_FORMAT = re.compile(r"\b(?:to|as|into) (?:an? )?(?:\w+ )?(?:pdf|word|docx|excel|xlsx|powerpoint|pptx)\b", re.I)
 _PDF = re.compile(r"(?<!\w)(?:\.?pdfs?|(?:ال)?(?:بي دي اف|بدف))(?!\w)", re.I)
 _FINANCE = re.compile(r"\b(?:dcf|lbo|comps|comparable compan\w+|three[- ]statement|3[- ]statement|valuation)\b", re.I)
 _STUDY = re.compile(r"\b(?:audit|trace|precedents?|dependents?|what[- ]?if|sensitivit\w+|compare|differences?|diff|broken|errors?|"
@@ -170,6 +170,8 @@ def kinds(text: str) -> set:
     """The jobs this message names: "document", "deck edit", "convert" ... Empty when it names none."""
     from meshpool_harness import office_intent as OI
     own = str(text or "").split(SEP)[0]
+    if _PASTED.search(_plain(own)):                         # the text it is about says nothing about the job
+        own = re.split(r"[:\n]", own.strip(), maxsplit=1)[0]
     t, out = _plain(own), set()
     if OI.valuation_job(own) or OI.statements_job(own):
         out.add("finance")
@@ -184,14 +186,14 @@ def kinds(text: str) -> set:
     make, edit = _acts(t)
     named = {_BY_EXT[m.group(1).lower()] for m in _EXT.finditer(own)}      # a file by its name
     bare = OI._FILE.sub(" ", t)
-    said = {k for k in _RX if _RX[k][0].search(bare) or _AR_RX[k][0].search(bare)
-            or (make or edit) and (_RX[k][1].search(bare) or _AR_RX[k][1].search(bare))}
+    acting = " \n ".join(x for x in re.split(r"[.!?؟;\n]+", bare) if any(_acts(x)))    # not every word of a pasted brief
+    said = {k for k in _RX if _RX[k][0].search(bare) or _AR_RX[k][0].search(bare) or _RX[k][1].search(acting) or _AR_RX[k][1].search(acting)}
     if not named and not said and (make or edit or len(t.split()) <= 12):
         said = {x for x in [_typo(bare)] if x}
-    convert = bool(_CONVERT.search(t)) and bool(named or said or _PDF.search(t))
-    if convert:
+    convert = bool(_CONVERT.search(t)) and bool(named or said or _PDF.search(t)) or bool(_TO_FORMAT.search(t))
+    if convert or _PDF.search(bare):
         out.add("convert")
-    elif _PDF.search(bare) and make:
+    if _PDF.search(bare) and make and (said or not convert):
         out.add("pdf")
     new = make or not edit
     for k in named | said:
