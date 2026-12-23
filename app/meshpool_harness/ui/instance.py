@@ -62,10 +62,10 @@ def claim(wait_s: float = 5.0) -> dict | None:
     held = fsio.hold(p.with_name("ui.held"))
     cur = _read(p)
     if held is not None:
-        # a server of an older version holds no lock file: its number and its port say whether it runs
+        # A server of an older version holds no lock file, and some disks only pretend to lock: one whose process runs
+        # and whose port answers is there, whatever the lock says.
         pid, port = cur.get("pid"), cur.get("port")
-        if cur.get("held") or not isinstance(pid, int) or pid == os.getpid() or not _pid_alive(pid) \
-                or (port and not _answers(port)):
+        if not isinstance(pid, int) or pid == os.getpid() or not _pid_alive(pid) or (not _answers(port) if port else cur.get("held")):
             _HELD.append(held)
             _write(0)
             return None
@@ -99,8 +99,12 @@ def already_running_text(held: dict) -> str:
 
 def cannot_start_text(e: OSError) -> str:
     if isinstance(e, TimeoutError):
-        return "meshpool is already starting or closing. Wait a moment, then open it again."
+        return ("meshpool is already starting or closing. Wait a moment, then open it again. If that does not help, end meshpool "
+                "in the system's list of running programs first.")
     if e.errno == errno.ENOSPC:
         return "The disk is full, so meshpool cannot start. Free some space, then open it again."
+    if e.errno in (errno.ENOLCK, errno.ENOSYS, errno.EOPNOTSUPP):
+        return (f"The disk with meshpool's data folder, {C.home()}, cannot lock files (some network folders cannot). Set MESHPOOL_HOME "
+                "to a folder on this computer, then open it again.")
     return (f"meshpool cannot write to its data folder, {C.home()} ({e.strerror or e}). Make the folder writable, or set "
             "MESHPOOL_HOME to another folder, then open it again.")

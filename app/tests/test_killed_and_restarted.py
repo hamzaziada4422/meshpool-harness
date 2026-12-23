@@ -643,3 +643,24 @@ def test_a_queued_message_whose_turn_cannot_start_is_shown_with_the_reason(A, mo
     wait_for(lambda: "second" in _users(s) and s.state == "idle", what="the message in the chat")
     assert [e["text"] for e in s.events if e["type"] == "error"][-1].startswith("This message could not run: ")
     assert not A.WAIT.read(s.agent.dir)
+
+
+def test_a_server_that_answers_is_there_whatever_the_lock_says(tmp_path, monkeypatch):
+    """A disk that only pretends to lock, or a lock file somebody deleted, does not give two apps on the same chats."""
+    import errno
+    import socket
+
+    from meshpool_harness.ui import instance as I
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
+    monkeypatch.setattr(I, "_HELD", [])
+    s = socket.create_server(("127.0.0.1", 0))
+    port, other = s.getsockname()[1], subprocess.Popen(["sleep", "60"])
+    try:
+        (tmp_path / "ui.lock").write_text(json.dumps({"pid": other.pid, "port": port, "held": True}))
+        assert I.claim(0) == {"pid": other.pid, "port": port, "held": True}
+        s.close()
+        assert I.claim(0) is None                                   # nobody answers there: left over from a crash
+    finally:
+        s.close(), other.kill(), other.wait()
+        I.release()
+    assert "cannot lock files" in I.cannot_start_text(OSError(errno.ENOLCK, "No locks available"))
