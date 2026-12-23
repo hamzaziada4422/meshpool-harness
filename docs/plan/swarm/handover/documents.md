@@ -11,7 +11,7 @@ Session: https://claude.ai/code/session_01Pf4xaPWKHkrJKRX7FEi2Mv, branch `swarm/
 | DOCRULES | being fixed (notes of 21:55 below) | |
 | NEATFILE | being fixed (notes of 22:05 below) | |
 | MASTERS | being fixed | |
-| STORY2 | waiting: after NEATFILE (small) | |
+| STORY2 | waiting: next, right after EXCEL and DOCRULES | |
 | O3 | waiting | |
 | DK11 | waiting | |
 | FILECHECK | waiting: after WORD and EXCEL | |
@@ -52,3 +52,4 @@ Session: https://claude.ai/code/session_01Pf4xaPWKHkrJKRX7FEi2Mv, branch `swarm/
 - 23:00 WORD: four rounds, and each found another line glued to the one above it (addresses, signatures, questions between bullets). The default is turned around: lines stay as typed, and are joined only when the whole block is plainly wrapped text. A wrong join changes the document, a line end too many only looks loose. The same test decides about a line after a bullet.
 - 23:40 WORD merged (`7a8edb159`), open points in `done-WORD.json`. 617 tests pass with `swarm/integration` merged in. The merge left out one red test, `test_small_bench.py::test_offline_all_lane_budgets_hold`: it is red without WORD too, on `swarm/integration` as well (2,732 tokens in each call, limit 2,410). It broke with `058aede95` (G1: `make_image` in every chat's tools); its parent passes. For G1's owner; the limit was not touched.
 - 23:50 EXCEL: the two cases of the second run are solved, one is left: `=C3` in a total row over a TRUE/FALSE or date column becomes `=C3+C4`. The default is turned around as for WORD: a single reference is never made a sum, unless the list has one line, the cell surely holds a plain number and the row is named a total.
+- 23:52 STORY2 moves up (the lead): right after EXCEL and DOCRULES. What an Arabic request wants is decided by what is asked, not by a longer word list. The red budget test is fixed by the lead and arrives with the next train.
