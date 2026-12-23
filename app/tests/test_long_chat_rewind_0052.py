@@ -301,6 +301,7 @@ def test_a_very_long_chat_is_rebuilt_from_its_whole_transcript_or_not_at_all(pro
     # an older version deleted the start of the transcript: the task and what followed cannot be had back
     sid2 = _chat(proj, ["build the report", *[f"job number {k}" for k in range(19)]])
     log = SS.TranscriptLog(A.SESSIONS / sid2)
+    log.hidden = 0
     log.rewrite(log.parse(log.path.read_bytes())[20:], False)
     s2 = A.get(sid2)
     before = (_words(s2), len(s2.events))
@@ -323,3 +324,61 @@ def test_undo_of_the_turn_that_answered_a_late_addition_takes_only_that_turn(pro
     c.s.revert(8)
     assert c.words()[-1] == "reply 7" and "and one more thing" not in " ".join(c.words())
     assert [e["type"] for e in c.s.events if e["type"] in ("user", "checkpoint")] == ["user", "checkpoint"] * 7
+
+
+@pytest.mark.parametrize("turn", [15, 10, 3])
+def test_undo_of_a_turn_above_what_the_thread_shows_goes_back_to_that_turn(proj, monkeypatch, turn):
+    """From the Changes panel. After two compactions many "continue" share a number: title and number are no guide."""
+    monkeypatch.setattr(SS, "TRANSCRIPT_MAX_LINES", 40)
+    monkeypatch.setattr(SS, "TRANSCRIPT_KEEP_LINES", 10)
+    c = _Live(proj)
+    for n in (9, 6, 3):
+        for _ in range(n):
+            c.send("continue")
+        if n > 3:
+            c.s.agent.compact_now()
+    c.reopen()
+    s = c.s
+    assert s.events[0]["older"] and turn < min(t["n"] for e in s.events if e["type"] == "checkpoint" for t in e["turns"])
+    s.revert(turn)
+    s._persist(running=False)
+    said = SS.said(A.SESSIONS / s.id)
+    assert said == [w for k in range(1, turn) for w in ("continue", f"reply {k}")] and c.words()[-1] == f"reply {turn - 1}"
+
+
+def test_undo_of_a_turn_whose_record_is_gone_is_refused(proj, monkeypatch):
+    monkeypatch.setattr(SS, "TRANSCRIPT_MAX_LINES", 40)
+    monkeypatch.setattr(SS, "TRANSCRIPT_KEEP_LINES", 10)
+    c = _Live(proj)
+    for _ in range(12):
+        c.send("continue")
+    d = A.SESSIONS / c.s.id
+    c.s._persist(running=False)
+    log = SS.TranscriptLog(d)
+    whole = [e for e in log.parse(log.path.read_bytes())
+             if not (e["type"] == "checkpoint" and e["turns"][0]["n"] == 3)]
+    log.hidden = 0
+    log.rewrite(whole, False)
+    c.s._tlog_n = len(c.s.events)
+    c.reopen()
+    was = log.path.read_bytes()
+    with pytest.raises(ValueError, match="Pick a later message"):
+        c.s.revert(3)
+    c.s._persist(running=False)
+    assert log.path.read_bytes() == was and len([m for m in c.s.agent.messages if m["role"] == "assistant"]) == 12
+
+
+def test_a_chat_that_an_older_version_saved_meanwhile_still_finds_its_messages(proj):
+    """0.0.51 writes the messages without the ids; the page's lines keep them."""
+    c = _Live(proj)
+    c.send("make the list")
+    for _ in range(4):
+        c.send("continue")
+    d = A.SESSIONS / c.s.id
+    raw = json.loads((d / "session.json").read_text())
+    raw.pop(SS.IDS)
+    (d / "session.json").write_text(json.dumps(raw))
+    c.reopen()
+    c.send("continue")
+    c.s.rewind(_pos(c.s, 3))
+    assert c.words()[-1] == "reply 3" and len(c.words()) == 6

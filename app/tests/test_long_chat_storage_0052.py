@@ -356,3 +356,76 @@ def test_a_chat_that_starts_while_the_last_one_is_deleted_keeps_its_undo(home, m
     th.join(20)
     cp = CP.Checkpoints(str(home / "proj"), A.SESSIONS / "cb" / "checkpoints", mode="journal")
     assert cp.revert_to_before(1)["restored"] == ["cb.txt"] and first.shared == cp.shared
+
+
+# ---------- going back to an older version -----------------------------------------------------------------------------
+def _saved_keys(d):
+    """Every field inside a saved message, in the snapshot and in the journal, as the files hold them."""
+    data = json.loads((d / "session.json").read_text())
+    msgs = list(data["messages"])
+    if (d / "session.journal").exists():
+        msgs += [m for ln in (d / "session.journal").read_text().splitlines() for m in json.loads(ln)["messages"]]
+    return {k for m in msgs for k in m}
+
+
+def test_the_saved_messages_hold_only_what_a_model_service_knows(home):
+    """0.0.51 sends them as they are, and a strict service refuses a message with any other field."""
+    from test_long_chat_rewind_0052 import PNG, _Live
+    (home / "p").mkdir()
+    c = _Live(home / "p")
+    c.send("the first job")
+    c.send("look", images=[{"name": "a.png", "mime": "image/png", "data": PNG}])
+    c.send("more", add="and this")
+    d = A.SESSIONS / c.s.id
+    known = {"role", "content", "tool_calls", "tool_call_id", "name", "reasoning_content", "refusal"}
+    assert _saved_keys(d) <= known
+    c.s.agent.save()
+    c.s.agent.messages.append({"role": "user", "content": "x", "uid": "id-x"})
+    c.s.agent.save()                                         # a journal line
+    assert _saved_keys(d) <= known and (d / "session.journal").exists()
+    back = SS.read(d)
+    assert [m.get("uid") for m in back["messages"]] == [m.get("uid") for m in c.s.agent.messages[1:]]
+    assert SS.IDS not in back
+    ids = [m["uid"] for m in SS.read(A.SESSIONS / c.s.fork(0 if c.s.events[0]["type"] == "user" else 1))["messages"] if m.get("uid")]
+    assert ids and _saved_keys(d) <= known
+
+
+def test_chats_with_the_ids_inside_are_moved_once(home, monkeypatch):
+    d = A.SESSIONS / "in"
+    d.mkdir()
+    m = [{"role": "user", "content": "one", "uid": "a1"}, {"role": "assistant", "content": "ok"}]
+    (d / "session.json").write_text(json.dumps({"id": "in", "messages": m, "_jgen": "g"}))
+    (d / "session.journal").write_text(json.dumps(
+        {"from": 2, "gen": "g", "meta": {"title": "T"}, "messages": [{"role": "user", "content": "two", "uid": "b2"}]}) + "\n")
+    other = A.SESSIONS / "ok"
+    SS.write_snapshot(other, {"id": "ok", "messages": m})
+    was = (other / "session.json").stat().st_mtime_ns
+    A._move_ids_once()
+    assert _saved_keys(d) == {"role", "content"} and (other / "session.json").stat().st_mtime_ns == was
+    assert '"uid"' not in (d / "session.json.bak").read_text()
+    got = SS.read(d)
+    assert [x.get("uid") for x in got["messages"]] == ["a1", None, "b2"] and got["title"] == "T"
+    monkeypatch.setattr(SS, "move_ids_out", lambda p: pytest.fail("twice"))
+    A._move_ids_once()
+
+
+# ---------- the part the thread does not show --------------------------------------------------------------------------
+def test_a_save_never_drops_the_part_the_thread_does_not_show(home, monkeypatch):
+    monkeypatch.setattr(SS, "TRANSCRIPT_MAX_LINES", 20)
+    monkeypatch.setattr(SS, "TRANSCRIPT_KEEP_LINES", 7)
+    log = SS.TranscriptLog(A.SESSIONS / "h")
+    evs = [{"type": t, "text": f"{t} {k}"} for k in range(12) for t in ("user", "assistant")]
+    evs.insert(19, {"type": "user", "text": "added", "steer": True})          # the limit falls on this one
+    log.append(evs)
+    shown = log.read()["events"]
+    assert shown[1]["type"] == "user" and not shown[1].get("steer")
+    texts = lambda: [json.loads(x)["text"] for x in log.path.read_text().splitlines()]   # noqa: E731
+    hidden = texts()[: len(evs) - len(shown) + 1]
+    fresh = SS.TranscriptLog(log.dir)
+    fresh.rewrite(shown[1:3], False)                          # the line that says so was lost on the way
+    assert texts() == hidden + [e["text"] for e in shown[1:3]]
+    fresh.rewrite([], False)
+    assert texts() == hidden
+    fresh.hidden = 0                                          # the whole chat, on purpose
+    fresh.rewrite(evs[:2], False)
+    assert texts() == ["user 0", "assistant 0"]

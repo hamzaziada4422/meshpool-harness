@@ -81,10 +81,11 @@ def _first_line(text) -> str:
     return (t[0] if t else "Images").strip()[:120]
 
 
-def turn_event_pos(events: list, turn: dict):
+def turn_event_pos(events: list, turn: dict, strict: bool = False):
     """Position of the user event a checkpoint turn began at, or None. The turn's own checkpoint event comes first: the
     user event before it. A turn without one (still running, a crash, an old chat) is found by its title and its place;
-    compaction renumbers messages, so of several with the same words the last one counts."""
+    compaction renumbers messages, so of several with the same words the last one
+    counts. strict: only the checkpoint event is believed."""
     title, last_cp = str(turn.get("title") or "").strip(), -1
     starts = lambda e: e.get("type") == "user" and not e.get("steer")                      # noqa: E731
     for p, e in enumerate(events):
@@ -93,6 +94,9 @@ def turn_event_pos(events: list, turn: dict):
         if any(t.get("n") == turn.get("n") for t in e.get("turns") or []):
             return next((q for q in range(p - 1, last_cp, -1) if starts(events[q])), None)
         last_cp = p
+    if strict or events and events[0].get("older") and int(turn.get("n") or 0) <= max(
+            (int(t.get("n") or 0) for e in events if e.get("type") == "checkpoint" for t in e.get("turns") or []), default=0):
+        return None                                      # above what the thread shows (before_turn reads the whole file)
     mi, ei = turn.get("message_index"), turn.get("event_index")
     cands = [p for p, e in enumerate(events) if starts(e) and _first_line(e.get("text")) == title
              and (p == ei or (mi is not None and e.get("mi") == mi))]
@@ -169,7 +173,7 @@ class _State:
         for i, m in enumerate(self.messages):
             if not i or m.get("role") != "user" or _is_summary(m) or _is_own_note(m) or (ids and not m.get("uid")):
                 continue
-            ids = ids or (bool(m.get("uid")) and i > self.note_at())
+            ids = ids or bool(m.get("uid"))
             t = _text(m.get("content"))
             prev = self.messages[i - 1]
             if prev.get("role") == "user" and out and out[-1][0] == i - 1 and out[-1][1] == t:
@@ -189,7 +193,10 @@ class _State:
         note, evs = self.note_at(), [p for p, e in enumerate(self.events) if e.get("type") == "user" and not e.get("steer")]
         by_id = {self.events[p]["uid"]: k for k, p in enumerate(evs) if self.events[p].get("uid")}
         numbered = any("mi" in self.events[p] for p in evs)
-        old = [k for k, p in enumerate(evs) if not self.events[p].get("uid") and (not numbered or self._reached(p))]
+        # an event whose id no message has: compacted away, or 0.0.51 saved the chat meanwhile and dropped the ids
+        mine = {m.get("uid") for m in self.messages}
+        old = [k for k, p in enumerate(evs) if (self.events[p].get("uid") or "") not in mine - {None}
+               and (not numbered or self._reached(p))]
         users = [(i, t, self.messages[i].get("uid")) for i, t, steer in self.user_messages() if not steer]
         lo, hi = 0, len(evs)                                 # events still free
 
@@ -206,7 +213,7 @@ class _State:
         return got
 
     def _reached(self, p: int) -> bool:
-        """The user event at p (of an older version, without an id) is of a message the agent got. It has a number, or
+        """The user event at p (whose id no message has) is of a message the agent got. It has a number, or
         it came with pictures (saved before it had one) and something was done about it. One that failed before the
         agent (no key, stopped) has neither."""
         if "mi" in self.events[p]:
@@ -355,25 +362,44 @@ def before_turn(session, turn: int, pos) -> tuple:
     if pos is not None:
         return _before(st, pos)
     t = next((x for x in st.turns() if x.get("n") == turn), {})
-    p = next((p for p, e in enumerate(st.events) if e.get("type") == "checkpoint"
-              and any(x.get("n") == turn for x in e.get("turns") or [])), None)
-    if p is not None:                                # it answered a message added as the turn before it ended: no start of
-        prev = max((q for q in range(p) if st.events[q].get("type") == "checkpoint"), default=-1)          # its own
-        late = {e["uid"]: q for q, e in enumerate(st.events[:p]) if e.get("steer") and e.get("uid")}
-        first = t.get("message_index") if not st.note_at() else None
-        mine = [i for i, m in enumerate(st.messages) if m.get("uid") in late and (first is None or i >= first)]
-        if first is None:
-            mine = mine[-1:]
-        if mine:
-            gone = {late[st.messages[i]["uid"]] for i in mine}
-            return st.messages[:mine[0]], [e for q, e in enumerate(st.events[:prev + 1]) if q not in gone]
+    if st.events and st.events[0].get("older"):      # a turn above what the thread shows: from the whole transcript
+        log = SS.TranscriptLog(st.dir)
+        st.events, st._places = log.parse(log.head(st.events)) + st.events[1:], None
+        pos = turn_event_pos(st.events, t, strict=True)
+        kept = _before(st, pos) if pos is not None else _late_turn(st, turn, t)
+        if kept is None:
+            raise ValueError(TOO_FAR)
+        if getattr(session, "_tlog", None) is not None:
+            session._tlog.hidden = 0                 # what is kept is the whole chat, nothing is hidden any more
+        return kept
+    late = _late_turn(st, turn, t)
+    if late is not None:
+        return late
     mi = t.get("message_index")
     if not st.note_at() and isinstance(mi, int) and 0 < mi < len(st.messages) and st.messages[mi].get("role") == "user" \
-            and (_is_steer(st.messages[mi])
-                 or _first_line(_text(st.messages[mi].get("content"))) == str(t.get("title") or "").strip()):
-        return st.messages[:mi], (st.events[:prev + 1] if p is not None and prev >= 0
-                                  else _api().events_from_messages(st.messages[1:mi]))
+            and _first_line(_text(st.messages[mi].get("content"))) == str(t.get("title") or "").strip():
+        return st.messages[:mi], _api().events_from_messages(st.messages[1:mi])
     raise ValueError(TOO_FAR)
+
+
+def _late_turn(st: _State, turn: int, t: dict):
+    """before_turn for a turn that has no start of its own: it answered a message added as the turn before it ended."""
+    p = next((p for p, e in enumerate(st.events) if e.get("type") == "checkpoint"
+              and any(x.get("n") == turn for x in e.get("turns") or [])), None)
+    prev = max((q for q in range(p or 0) if st.events[q].get("type") == "checkpoint"), default=-1)
+    if p is None or prev < 0:                        # no turn before it: its start is missing, it is not a late one
+        return None
+    late = {e["uid"]: q for q, e in enumerate(st.events[:p]) if e.get("steer") and e.get("uid")}
+    first = t.get("message_index") if not st.note_at() else None
+    mine = [i for i, m in enumerate(st.messages) if m.get("uid") in late and (first is None or i >= first)]
+    if first is None:
+        mine = mine[-1:]
+    if mine:
+        gone = {late[st.messages[i]["uid"]] for i in mine}
+        return st.messages[:mine[0]], [e for q, e in enumerate(st.events[:prev + 1]) if q not in gone]
+    if isinstance(first, int) and 0 < first < len(st.messages) and _is_steer(st.messages[first]):
+        return st.messages[:first], st.events[:prev + 1]
+    return None
 
 
 def _renumber(events: list) -> list:
@@ -456,6 +482,8 @@ def _rewind(sid: str, message_index: int, files: bool, session) -> dict:
         raise ValueError("That message is not in this chat.")
     text = found[1]
     pos = st.event_pos(mi)
+    if pos is None and st.events and st.events[0].get("older"):
+        raise ValueError(TOO_FAR)                        # not in what the thread shows: no guess about the rest
     undo = None
     turn = st.turn_from(mi, pos)
     if files and turn and st.cp:

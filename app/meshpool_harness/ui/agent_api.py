@@ -962,6 +962,7 @@ class Session:
                     self._tlog = SS.TranscriptLog(SESSIONS / self.id)        # the file holds these: the next save
                     self._tlog_n = len(self.events) if self._tlog.path.exists() else None      # adds to it
                     self._tlog_epoch = self.epoch
+                    self._tlog.hidden = int(tr["events"][0].get("older") or 0)
                 if tr.get("running"):
                     last = next((e.get("text") for e in reversed(tr["events"]) if e.get("type") == "user"), "")
                     kept = self._restore_partial()
@@ -5980,8 +5981,22 @@ def prune_old_chats(days: float | None = None, now: float | None = None) -> list
     return gone
 
 
+def _move_ids_once() -> None:
+    """session_store.move_ids_out, one time per data folder."""
+    done = C.home() / "message-ids-moved"
+    if done.exists():
+        return
+    SS.move_ids_out(SESSIONS)
+    done.parent.mkdir(parents=True, exist_ok=True)
+    done.write_text("1", encoding="utf-8")
+
+
 def scheduler_loop():
     from meshpool_harness import assistant as AS
+    try:
+        _move_ids_once()
+    except Exception as _e:  # noqa: BLE001 - the next start tries again
+        swallowed(_e, "ui.agent_api.scheduler_loop")
     last_prune = 0.0
     while True:
         if time.time() - last_prune > 86400:          # Keep chats for N days: at start, then once a day

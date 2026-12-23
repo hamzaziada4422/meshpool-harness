@@ -238,28 +238,87 @@ def read_head(d) -> dict | None:
     return h if isinstance(h, dict) and isinstance(h.get("id"), str) and h["id"] else None
 
 
+# Each message of the user's has an id in memory (m["uid"], agent/core.py). In the files the ids stand beside the
+# messages, [[position, id], ...] under IDS: an older version sends the saved messages as they are, and a strict service
+# refuses a request with a field it does not know.
+IDS = "message_ids"
+
+
+def _ids_beside(messages: list) -> tuple[list, list]:
+    """(messages without ids, [[position, id], ...]); the input is never changed."""
+    ids = [[i, m["uid"]] for i, m in enumerate(messages) if isinstance(m, dict) and m.get("uid")]
+    if not any(isinstance(m, dict) and "uid" in m for m in messages):
+        return messages, ids
+    return [{k: v for k, v in m.items() if k != "uid"} if isinstance(m, dict) and "uid" in m else m
+            for m in messages], ids
+
+
+def _ids_back(messages: list, ids) -> list:
+    """The inverse. A position that holds no message of the user's is passed over."""
+    for x in ids if isinstance(ids, list) else ():
+        if isinstance(x, list) and len(x) == 2 and isinstance(x[0], int) and 0 <= x[0] < len(messages) \
+                and isinstance(messages[x[0]], dict) and messages[x[0]].get("role") == "user" and x[1]:
+            messages[x[0]]["uid"] = str(x[1])
+    return messages
+
+
+def move_ids_out(sessions) -> int:
+    """Chats saved by a test build of 0.0.52, with the ids inside their messages, are written anew once. -> how many."""
+    n = 0
+    for sj in Path(sessions).glob("*/session.json"):
+        try:
+            if sj.stat().st_mtime < 1797897600:           # 22 Dec 2026: before the first build with ids
+                continue
+            if not any(b'"uid"' in f.read_bytes() for f in (sj, sj.with_name("session.journal")) if f.is_file()):
+                continue
+            with fsio.file_lock(sj):
+                data, primary = _read_snapshot(sj.parent, locked=True)
+                if data is None or not primary:
+                    continue
+                inside = lambda ms: any(isinstance(m, dict) and "uid" in m for m in ms or [])     # noqa: E731
+                ids = data.pop(IDS, None)
+                old = inside(data.get("messages")) or any(inside(r.get("messages")) for r in _records(sj.parent))
+                if old and isinstance(data.get("messages"), list):
+                    data["messages"] = _ids_back(data["messages"], ids)
+                    data = _replay(sj.parent, data)
+                    data.pop("_jgen", None)
+                    _write_locked(sj.parent, data)
+                    _write_locked(sj.parent, data)       # and again: the copy kept as session.json.bak as well
+                    n += 1
+        except (OSError, TimeoutError):
+            continue
+    return n
+
+
 def write_snapshot(d, data: dict) -> None:
     """Write the whole chat. The previous snapshot is kept as ``session.json.bak``; the journal it superseded goes."""
     d = Path(d)
     d.mkdir(parents=True, exist_ok=True)
+    with fsio.file_lock(d / "session.json"):
+        _write_locked(d, data)
+
+
+def _write_locked(d: Path, data: dict) -> None:
     sj = d / "session.json"
     gen = uuid.uuid4().hex[:12]
-    with fsio.file_lock(sj):
-        msgs = data.get("messages")
-        slim = dict(data, messages=externalize(d, msgs)) if isinstance(msgs, list) else data
-        if sj.exists():
-            _backup(sj, d / "session.json.bak")
-        fsio.atomic_write_json(sj, dict(slim, _jgen=gen), indent=None, default=str, private=True)
-        with contextlib.suppress(OSError):
-            fsio.atomic_write_json(d / HEAD, _head_of(data, len(msgs) if isinstance(msgs, list) else 0),
-                                   indent=None, fsync=False, default=str, private=True)
-        with _GENS_GUARD:
-            _GENS[str(d)] = (_sj_stat(d), gen)
-        with contextlib.suppress(OSError):
-            os.unlink(d / "session.journal")
-        with contextlib.suppress(Exception):
-            if (d / "blobs").is_dir():
-                _gc_blobs(d, json.dumps(slim.get("messages"), ensure_ascii=False, default=str))
+    msgs = data.get("messages")
+    slim = data
+    if isinstance(msgs, list):
+        clean, ids = _ids_beside(externalize(d, msgs))
+        slim = dict(data, messages=clean, **{IDS: ids})
+    if sj.exists():
+        _backup(sj, d / "session.json.bak")
+    fsio.atomic_write_json(sj, dict(slim, _jgen=gen), indent=None, default=str, private=True)
+    with contextlib.suppress(OSError):
+        fsio.atomic_write_json(d / HEAD, _head_of(data, len(msgs) if isinstance(msgs, list) else 0),
+                               indent=None, fsync=False, default=str, private=True)
+    with _GENS_GUARD:
+        _GENS[str(d)] = (_sj_stat(d), gen)
+    with contextlib.suppress(OSError):
+        os.unlink(d / "session.journal")
+    with contextlib.suppress(Exception):
+        if (d / "blobs").is_dir():
+            _gc_blobs(d, json.dumps(slim.get("messages"), ensure_ascii=False, default=str))
 
 
 def journal_size(d) -> int:
@@ -293,7 +352,8 @@ def _append_line(p: Path, line: str) -> None:
 def append_journal(d, start: int, messages: list, meta: dict) -> None:
     d = Path(d)
     with fsio.file_lock(d / "session.json"):
-        rec = {"from": start, "messages": externalize(d, messages), "meta": meta}
+        clean, ids = _ids_beside(externalize(d, messages))
+        rec = {"from": start, "messages": clean, "meta": meta, **({IDS: ids} if ids else {})}
         gen = _gen_of(d)
         if gen:
             rec["gen"] = gen
@@ -306,7 +366,7 @@ def append_journal(d, start: int, messages: list, meta: dict) -> None:
                 fsio.atomic_write_json(d / HEAD, h, indent=None, fsync=False, default=str, private=True)
 
 
-def _read_snapshot(d: Path):
+def _read_snapshot(d: Path, locked: bool = False):
     sj, bak = d / "session.json", d / "session.json.bak"
     data = None
     try:
@@ -314,7 +374,7 @@ def _read_snapshot(d: Path):
         if data is not None and not isinstance(data, dict):
             raise fsio.CorruptFile(sj, ValueError("not an object"))
     except fsio.CorruptFile:
-        with contextlib.suppress(Exception), fsio.file_lock(sj, timeout=5):
+        with contextlib.suppress(Exception), (contextlib.nullcontext() if locked else fsio.file_lock(sj, timeout=5)):
             fsio.quarantine(sj)
         data = None
     if data is not None:
@@ -324,35 +384,42 @@ def _read_snapshot(d: Path):
         if data is not None and not isinstance(data, dict):
             raise fsio.CorruptFile(bak, ValueError("not an object"))
     except fsio.CorruptFile:
-        with contextlib.suppress(Exception), fsio.file_lock(sj, timeout=5):
+        with contextlib.suppress(Exception), (contextlib.nullcontext() if locked else fsio.file_lock(sj, timeout=5)):
             fsio.quarantine(bak)
         data = None
     return data, False
 
 
-def _replay(d: Path, data: dict) -> dict:
-    jp = d / "session.journal"
+def _records(d: Path) -> list:
+    """The journal's records, a torn line (a crash mid-append) left out."""
     try:
-        lines = jp.read_bytes().split(b"\n")
+        lines = (d / "session.journal").read_bytes().split(b"\n")
     except OSError:
-        return data
+        return []
+    out = []
+    for raw in lines:
+        if raw.strip():
+            try:
+                rec = json.loads(raw.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                continue
+            if isinstance(rec, dict):
+                out.append(rec)
+    return out
+
+
+def _replay(d: Path, data: dict) -> dict:
     gen = data.get("_jgen")
     msgs = data.get("messages")
     if not isinstance(msgs, list):
         return data
-    for raw in lines:
-        if not raw.strip():
-            continue
-        try:
-            rec = json.loads(raw.decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
-            continue                                  # a torn line (crash mid-append)
-        if not isinstance(rec, dict) or rec.get("gen") != gen:
+    for rec in _records(d):
+        if rec.get("gen") != gen:
             continue                                  # belongs to another snapshot
         start, new = rec.get("from"), rec.get("messages")
         if not isinstance(start, int) or not isinstance(new, list) or not (0 <= start <= len(msgs)):
             continue
-        msgs = msgs[:start] + new
+        msgs = msgs[:start] + _ids_back(new, rec.get(IDS))
         if isinstance(rec.get("meta"), dict):
             data.update(rec["meta"])
     data["messages"] = msgs
@@ -367,6 +434,9 @@ def read(d, resolve_blobs: bool = False) -> dict | None:
     data, primary = _read_snapshot(d)
     if data is None:
         return None
+    ids = data.pop(IDS, None)
+    if isinstance(data.get("messages"), list):
+        data["messages"] = _ids_back(data["messages"], ids)
     data = _replay(d, data)
     data.pop("_jgen", None)
     if resolve_blobs and isinstance(data.get("messages"), list):
@@ -420,6 +490,7 @@ class TranscriptLog:
         self.state = self.dir / "transcript.state.json"
         self.legacy = self.dir / "transcript.json"
         self._running: bool | None = None
+        self.hidden: int | None = None               # bytes at the file's start the thread does not show; None: not known
         self._guard = threading.RLock()
 
     # -- writing
@@ -439,12 +510,28 @@ class TranscriptLog:
 
     def rewrite(self, events: list, running: bool, head: bytes | None = None) -> None:
         """Replace what the thread shows (Undo, rewind). A thread that shows only the last part of its chat starts with
-        the OLDER line: the part before it stays in the file as it is (head: that part, for a fork's new file)."""
+        the OLDER line: the part before it stays in the file as it is (head: that part, for a fork's new file). A list
+        that lost the line keeps that part too: nothing a person cannot see is ever deleted by a save."""
         with self._guard, fsio.file_lock(self.path):
             if head is None:
-                head = self.head(events)
+                head = self.head(events) or self._not_shown(events)
+                self.hidden = len(head)
             fsio.atomic_write_bytes(self.path, head + self._enc(e for e in events if not e.get("older")), private=True)
             self._write_state(running)
+
+    def _not_shown(self, events: list) -> bytes:
+        """The hidden part for a list without the OLDER line: b"" when the list is the whole chat (it begins as the file
+        does, or `hidden` says the thread shows it all)."""
+        if self.hidden == 0 or (not events and self.hidden is None):
+            return b""
+        try:
+            raw = self.path.read_bytes()
+        except OSError:
+            return b""
+        first, e = (self.parse(raw[:raw.find(b"\n") + 1]) or [{}])[0], events[0] if events else {}
+        same = first.get("uid") == e.get("uid") if first.get("uid") and e.get("uid") else \
+            all(first.get(k) == e.get(k) for k in ("type", "text", "t", "id"))
+        return b"" if e and same else raw[:self.hidden if self.hidden is not None else self._cut(raw)]
 
     def head(self, events: list) -> bytes:
         """The part of the file the thread does not show: up to the place its OLDER line names."""
@@ -482,21 +569,36 @@ class TranscriptLog:
             raw = self.path.read_bytes()
         except OSError:
             return []
-        if raw.count(b"\n") <= TRANSCRIPT_MAX_LINES:
+        at = self._cut(raw)
+        if not at:
             return self.parse(raw)
+        return [{"type": "status", "text": OLDER, "older": at}, *self.parse(raw[at:])]
+
+    @staticmethod
+    def _cut(raw: bytes) -> int:
+        """Where the part the thread shows begins: a message that started a turn, never one added while it worked."""
+        if raw.count(b"\n") <= TRANSCRIPT_MAX_LINES:
+            return 0
         at = len(raw)
         for _ in range(TRANSCRIPT_KEEP_LINES + 1):
             at = raw.rfind(b"\n", 0, at)
-        at += 1
-        first = at
+        first = at = at + 1
+
+        def starts(a: int, b: int) -> bool:
+            return b'"type": "user"' in raw[a:b] and b'"steer": true' not in raw[a:b]
         while at < len(raw):
             end = raw.find(b"\n", at)
             end = len(raw) if end < 0 else end
-            if b'"type": "user"' in raw[at:end]:
-                break
+            if starts(at, end):
+                return at
             at = end + 1
-        at = at if at < len(raw) else first
-        return [{"type": "status", "text": OLDER, "older": at}, *self.parse(raw[at:])]
+        end = first - 1                                      # one turn longer than all that: from its message on
+        while end > 0:
+            at = raw.rfind(b"\n", 0, end) + 1
+            if starts(at, end):
+                return at
+            end = at - 1
+        return first
 
     @staticmethod
     def parse(raw: bytes) -> list:
