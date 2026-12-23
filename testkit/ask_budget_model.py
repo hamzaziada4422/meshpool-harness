@@ -1,8 +1,10 @@
 """The scripted model of testkit/ask_budget.py: what a careful model writes and does for each kind of ask.
 
-reply(body, trace) answers one chat/completions request: ("text", words) or ("tool", name, arguments). It looks at the
-tools it is offered and calls the right one with full, real content; when the app sends its work back it corrects it
-once; then it stops. All people and firms are invented."""
+reply(body, trace) answers one chat/completions request: ("text", words), ("tool", name, arguments), or ("spent",), a
+reply that used its whole limit on thinking. It looks at the tools it is offered and calls the right one with full, real
+content. A tool it needs and is not offered it looks up first, when there is a tool to look tools up with. When the app
+sends its work back it does what the app asks, runs the check again, and then answers. All people and firms are
+invented."""
 from __future__ import annotations
 
 import json
@@ -187,7 +189,7 @@ for ws in (i, b): ws.freeze_panes = "B4"
 wb.save("Office move budget.xlsx")
 w = load_workbook("Office move budget.xlsx"); assert w.sheetnames == ["Summary", "Inputs", "Budget", "Checks"] and w["Budget"]["B12"].value == "=B10+B11"; print("saved, formulas in place")
 PY'''
-DECK_ASK = """Six slides for the Najd Grocers board on store openings in Riyadh from 2027 to 2029. Decision needed: approve 24 new stores and 96m riyals of investment.
+DECK_ASK = """Make a 6 slide deck for the Najd Grocers board about the new store openings in Riyadh from 2027 to 2029. Decision needed: approve 24 new stores and 96m riyals of investment.
 1. Cover: Growth plan for the board
 2. Summary: 24 new stores by 2029 lift sales from 620m to 1,010m riyals and pay back in 3.1 years
 3. Sales by year, m riyals: 2026 620, 2027 720, 2028 860, 2029 1,010
@@ -195,46 +197,47 @@ DECK_ASK = """Six slides for the Najd Grocers board on store openings in Riyadh 
 5. Cost per new store, m riyals: fit-out 2.2, equipment 1.1, stock 0.7, total 4.0
 6. Decisions and next steps: approve the budget in January, sign the first eight leases by March 2027, open the first store in June 2027
 Source for all figures: Najd Grocers store economics model, December 2026."""
-_S = {"text": "Najd Grocers store economics model, December 2026", "prov": ["F9"]}
+# F1 to F8: the lines of DECK_ASK, as the engine numbers them
+_S = {"text": "Najd Grocers store economics model, December 2026", "prov": ["F8"]}
 
 
 def _b(text, *ids):
     return {"text": text, "prov": list(ids)}
 
 SLIDES = [
- {"node": "0", "archetype": "cover", "title": "Growth plan for the board", "subtitle": "24 new stores in Riyadh, 2027 to 2029", "date": "December 2026", "dashes": [], "evidence": ["F3"]},
- {"node": "1.1", "section": "The answer", "archetype": "executive_summary", "title": "24 new stores by 2029 lift sales to 1,010m riyals and pay back in 3.1 years", "title_prov": ["F4"],
-  "dashes": ["Sales grow from 620m to 1,010m riyals (F4)", "24 stores in three parts of the city (F6)", "Each store costs 4.0m riyals (F7)"], "evidence": ["F2", "F4", "F6", "F7", "F8"],
-  "points": [{"lead": "Sales grow every year", "icon": "cart", "bullets": [_b("Yearly sales start at 620m riyals in 2026", "F5"), _b("They pass 860m riyals in 2028, once the first stores trade for a full year", "F5")], "prov": ["F5"]},
-   {"lead": "The north comes first", "icon": "map", "bullets": [_b("North Riyadh takes 11 stores", "F6"), _b("The east follows with 8 stores and the south with 5", "F6")], "prov": ["F6"]},
-   {"lead": "Fit-out drives the cost", "icon": "coins", "bullets": [_b("Each store costs 4.0m riyals", "F7"), _b("Fit-out takes 2.2m riyals of that, so one standard design is the first saving", "F7")], "prov": ["F7"]}],
-  "metrics": [{"value": "96m", "label": "riyals of investment to approve", "prov": ["F2"]}, {"value": "3.1 years", "label": "until the money is back", "prov": ["F4"]}],
+ {"node": "0", "archetype": "cover", "title": "Growth plan for the board", "subtitle": "24 new stores in Riyadh, 2027 to 2029", "date": "December 2026", "dashes": [], "evidence": ["F2"]},
+ {"node": "1.1", "section": "The answer", "archetype": "executive_summary", "title": "24 new stores by 2029 lift sales to 1,010m riyals and pay back in 3.1 years", "title_prov": ["F3"],
+  "dashes": ["Sales grow from 620m to 1,010m riyals (F3)", "24 stores in three parts of the city (F5)", "Each store costs 4.0m riyals (F6)"], "evidence": ["F1", "F3", "F5", "F6", "F7"],
+  "points": [{"lead": "Sales grow every year", "icon": "cart", "bullets": [_b("Yearly sales start at 620m riyals in 2026", "F4"), _b("They pass 860m riyals in 2028, once the first stores trade for a full year", "F4")], "prov": ["F4"]},
+   {"lead": "The north comes first", "icon": "map", "bullets": [_b("North Riyadh takes 11 stores", "F5"), _b("The east follows with 8 stores and the south with 5", "F5")], "prov": ["F5"]},
+   {"lead": "Fit-out drives the cost", "icon": "coins", "bullets": [_b("Each store costs 4.0m riyals", "F6"), _b("Fit-out takes 2.2m riyals of that, so one standard design is the first saving", "F6")], "prov": ["F6"]}],
+  "metrics": [{"value": "96m", "label": "riyals of investment to approve", "prov": ["F1"]}, {"value": "3.1 years", "label": "until the money is back", "prov": ["F3"]}],
   "source": _S, "notes": "This page is the whole plan. We want to open 24 stores in Riyadh over three years. Sales grow from 620 to 1,010 million riyals. The investment is 96 million and it pays back in just over three years. We ask the board to approve it in January, so that the first store can open in June."},
- {"node": "1.2", "section": "The case", "archetype": "column_trend", "title": "A late start would cost the most: two thirds of the growth to 1,010m riyals comes after 2027", "title_prov": ["F5"],
-  "dashes": ["Sales by year: 620, 720, 860 and 1,010m riyals (F5)", "Growth adds 100m, then 140m, then 150m riyals (F5)"], "evidence": ["F5"], "subtitle": "Sales, m riyals, 2026 to 2029",
-  "chart": {"kind": "column", "categories": ["2026", "2027", "2028", "2029"], "series": [{"name": "Sales", "values": [620, 720, 860, 1010]}], "unit": "m riyals", "decimals": 0, "cagr": True, "prov": ["F5"]},
-  "takeaway": _b("Sales rise in every year of the plan, from 620m riyals", "F5"),
-  "bullets": [_b("**A careful start:** the first year adds little, because the first store opens only in June", "F8"), _b("**Full effect later:** stores opened in one year trade for all twelve months of the next", "F5"), _b("**What it means:** signing leases on time matters more than any other step", "F8")],
+ {"node": "1.2", "section": "The case", "archetype": "column_trend", "title": "A late start would cost the most: two thirds of the growth to 1,010m riyals comes after 2027", "title_prov": ["F4"],
+  "dashes": ["Sales by year: 620, 720, 860 and 1,010m riyals (F4)", "Growth adds 100m, then 140m, then 150m riyals (F4)"], "evidence": ["F4"], "subtitle": "Sales, m riyals, 2026 to 2029",
+  "chart": {"kind": "column", "categories": ["2026", "2027", "2028", "2029"], "series": [{"name": "Sales", "values": [620, 720, 860, 1010]}], "unit": "m riyals", "decimals": 0, "cagr": True, "prov": ["F4"]},
+  "takeaway": _b("Sales rise in every year of the plan, from 620m riyals", "F4"),
+  "bullets": [_b("**A careful start:** the first year adds little, because the first store opens only in June", "F7"), _b("**Full effect later:** stores opened in one year trade for all twelve months of the next", "F4"), _b("**What it means:** signing leases on time matters more than any other step", "F7")],
   "source": _S, "notes": "Sales grow every year of the plan. The first year adds the least because the first store opens in the middle of the year. The two years after that carry most of the growth. A late start would push all of it back."},
- {"node": "1.3", "section": "The case", "archetype": "grid", "layout": "main_side", "title": "Open in the north first: it takes 11 stores, more than any other part of Riyadh", "title_prov": ["F6"],
-  "dashes": ["North 11, east 8 and south 5 stores (F6)", "The north and east take 19 of 24 (F6)"], "evidence": ["F6"],
-  "parts": [{"type": "chart", "heading": "New stores by part of Riyadh, 2027 to 2029", "chart": {"kind": "bar", "categories": ["North", "East", "South"], "series": [{"name": "New stores", "values": [11, 8, 5]}], "unit": "stores", "decimals": 0, "highlight_categories": ["North"]}, "prov": ["F6"]},
-   {"type": "label_rows", "heading": "What this means for the plan", "rows": [{"label": "North", "text": "Nearly half of the stores go here, so the first leases should be northern sites.", "icon": "map"}, {"label": "East", "text": "Enough stores to share one delivery route and one area manager.", "icon": "truck"}, {"label": "South", "text": "A small group that tests the area before the chain commits to more.", "icon": "flag"}], "prov": ["F6"]}],
+ {"node": "1.3", "section": "The case", "archetype": "grid", "layout": "main_side", "title": "Open in the north first: it takes 11 stores, more than any other part of Riyadh", "title_prov": ["F5"],
+  "dashes": ["North 11, east 8 and south 5 stores (F5)", "The north and east take 19 of 24 (F5)"], "evidence": ["F5"],
+  "parts": [{"type": "chart", "heading": "New stores by part of Riyadh, 2027 to 2029", "chart": {"kind": "bar", "categories": ["North", "East", "South"], "series": [{"name": "New stores", "values": [11, 8, 5]}], "unit": "stores", "decimals": 0, "highlight_categories": ["North"]}, "prov": ["F5"]},
+   {"type": "label_rows", "heading": "What this means for the plan", "rows": [{"label": "North", "text": "Nearly half of the stores go here, so the first leases should be northern sites.", "icon": "map"}, {"label": "East", "text": "Enough stores to share one delivery route and one area manager.", "icon": "truck"}, {"label": "South", "text": "A small group that tests the area before the chain commits to more.", "icon": "flag"}], "prov": ["F5"]}],
   "footnotes": ["The model holds no other parts of the city."], "source": _S, "notes": "Eleven stores go to the north, eight to the east and five to the south. The south is smaller on purpose, so that we learn before we commit to more."},
- {"node": "1.4", "section": "The case", "archetype": "bar_takeaway", "title": "Fit-out is the place to save, because it costs 2.2m riyals in every store", "title_prov": ["F7"],
-  "dashes": ["Fit-out 2.2, equipment 1.1 and stock 0.7m riyals (F7)", "A store costs 4.0m riyals in total (F7)"], "evidence": ["F7"], "subtitle": "Cost per new store, m riyals",
-  "chart": {"kind": "bar", "categories": ["Fit-out", "Equipment", "Stock"], "series": [{"name": "Cost per store", "values": [2.2, 1.1, 0.7]}], "unit": "m riyals", "decimals": 1, "highlight_categories": ["Fit-out"], "prov": ["F7"]},
-  "takeaway": _b("Fit-out costs more than equipment and stock together", "F7"),
-  "bullets": [_b("**Why it is high:** floors, lighting and signs are made for each store", "F7"), _b("**Where to save:** one standard design lets the chain buy them once, in volume", "F7"), _b("**What stays:** fridges, tills and the first fill of the shelves offer little room", "F7")],
+ {"node": "1.4", "section": "The case", "archetype": "bar_takeaway", "title": "Fit-out is the place to save, because it costs 2.2m riyals in every store", "title_prov": ["F6"],
+  "dashes": ["Fit-out 2.2, equipment 1.1 and stock 0.7m riyals (F6)", "A store costs 4.0m riyals in total (F6)"], "evidence": ["F6"], "subtitle": "Cost per new store, m riyals",
+  "chart": {"kind": "bar", "categories": ["Fit-out", "Equipment", "Stock"], "series": [{"name": "Cost per store", "values": [2.2, 1.1, 0.7]}], "unit": "m riyals", "decimals": 1, "highlight_categories": ["Fit-out"], "prov": ["F6"]},
+  "takeaway": _b("Fit-out costs more than equipment and stock together", "F6"),
+  "bullets": [_b("**Why it is high:** floors, lighting and signs are made for each store", "F6"), _b("**Where to save:** one standard design lets the chain buy them once, in volume", "F6"), _b("**What stays:** fridges, tills and the first fill of the shelves offer little room", "F6")],
   "footnotes": ["The model holds these three cost items and no others."], "source": _S, "notes": "Each store costs four million riyals. More than half of that is fit-out. If we use one design for all stores we can buy floors, lights and signs in volume."},
- {"node": "1.5", "section": "The decision", "archetype": "closing", "title": "Approve 96m riyals in January, so that the first store can open in June 2027", "title_prov": ["F2", "F8"],
-  "dashes": ["Approve the budget in January (F8)", "Sign eight leases by March 2027 (F8)", "Open the first store in June 2027 (F8)"], "evidence": ["F2", "F8"],
-  "steps": [{"action": "Approve the budget", "detail": "One decision covers all three years, with a board review before each new year of openings", "timing": "January", "icon": "clipboard", "prov": ["F8"]}, {"action": "Sign the first eight leases", "detail": "Start with northern sites, because the north takes the most stores", "timing": "By March 2027", "icon": "key", "prov": ["F8"]}, {"action": "Open the first store", "detail": "Use its first weeks to set the standard for staffing, stock and layout", "timing": "June 2027", "icon": "warehouse", "prov": ["F8"]}],
+ {"node": "1.5", "section": "The decision", "archetype": "closing", "title": "Approve 96m riyals in January, so that the first store can open in June 2027", "title_prov": ["F1", "F7"],
+  "dashes": ["Approve the budget in January (F7)", "Sign eight leases by March 2027 (F7)", "Open the first store in June 2027 (F7)"], "evidence": ["F1", "F7"],
+  "steps": [{"action": "Approve the budget", "detail": "One decision covers all three years, with a board review before each new year of openings", "timing": "January", "icon": "clipboard", "prov": ["F7"]}, {"action": "Sign the first eight leases", "detail": "Start with northern sites, because the north takes the most stores", "timing": "By March 2027", "icon": "key", "prov": ["F7"]}, {"action": "Open the first store", "detail": "Use its first weeks to set the standard for staffing, stock and layout", "timing": "June 2027", "icon": "warehouse", "prov": ["F7"]}],
   "source": _S, "notes": "We ask for one decision today: approve 96 million riyals for 24 stores. With approval in January we sign eight leases by March and open the first store in June. The board sees the results before each new year of openings."}]
 PLAN_KEYS = ("node", "section", "title", "archetype", "dashes", "evidence")
 SYNTHESIS = {"question": "Should the board approve 24 new stores and 96m riyals?", "audience": "The board of Najd Grocers", "governing_thought": "Approve 24 stores: 96m riyals lifts yearly sales to 1,010m riyals by 2029 and pays back in 3.1 years.",
- "arguments": [{"claim": "The new stores lift sales by nearly two thirds in three years", "evidence": ["F4", "F5"], "reasoning": "Sales grow each year as stores open and mature", "implication": "An early start is worth more than a perfect one"}, {"claim": "The north and east carry the plan", "evidence": ["F6"], "reasoning": "They take 19 of 24 stores", "implication": "The first leases should be there"}, {"claim": "Fit-out decides the cost of the plan", "evidence": ["F7"], "reasoning": "It is more than half of the cost of a store", "implication": "One standard design is the first saving"}],
- "analysis": {"drivers": [{"point": "Store openings", "evidence": ["F5"]}], "comparisons": [], "causes": [], "risks": [{"point": "A late first opening pushes back sales", "evidence": ["F8"]}], "scenarios": [], "surprises": []}, "tension": {"counter": "The first year adds little", "answer": "Stores open in June, so the effect comes in 2028"},
+ "arguments": [{"claim": "The new stores lift sales by nearly two thirds in three years", "evidence": ["F3", "F4"], "reasoning": "Sales grow each year as stores open and mature", "implication": "An early start is worth more than a perfect one"}, {"claim": "The north and east carry the plan", "evidence": ["F5"], "reasoning": "They take 19 of 24 stores", "implication": "The first leases should be there"}, {"claim": "Fit-out decides the cost of the plan", "evidence": ["F6"], "reasoning": "It is more than half of the cost of a store", "implication": "One standard design is the first saving"}],
+ "analysis": {"drivers": [{"point": "Store openings", "evidence": ["F4"]}], "comparisons": [], "causes": [], "risks": [{"point": "A late first opening pushes back sales", "evidence": ["F7"]}], "scenarios": [], "surprises": []}, "tension": {"counter": "The first year adds little", "answer": "Stores open in June, so the effect comes in 2028"},
  "recommendation": {"action": "Approve 96m riyals for 24 stores", "conditions": "A board review before each new year", "next_steps": ["Approve in January", "Sign eight leases by March 2027", "Open the first store in June 2027"]}}
 INTENT = {"reader": "the board of Najd Grocers", "reader_cares": "whether the money comes back and how soon", "decision": "approve 24 new stores and 96m riyals", "question": "Is it worth 96m riyals to open 24 stores in Riyadh by 2029?", "must_answer": ["What does it bring?", "Where do the stores open?", "What does a store cost?", "What do we decide now?"], "already_knows": "the chain and its current stores", "success": "the board approves the budget in January", "kind": "decision"}
 CHART = """python3 - <<'PY'
@@ -255,18 +258,79 @@ def text_of(message) -> str:
     return c if isinstance(c, str) else " ".join(p.get("text", "") for p in c if isinstance(p, dict))
 
 
-def _tool(names, name, args):
-    """The offered tool with this short name, called; None when it is not offered."""
-    full = next((n for n in names if n.rsplit("__", 1)[-1] == name), None)
-    return ("tool", full, args) if full else None
+LOOKUP = re.compile(r"^(?:(?:mcp_)?(?:find|search|look_?up|load|get|list|more|fetch)_(?:more_)?tools?|tools?_(?:search|find|lookup|load))$")
+RUNNER = re.compile(r"^(?:call|run|use|invoke)_tool$")
 
 
-def _sh(names, command):
-    for n in ("shell", "exec_command", "bash"):
-        if n in names:
-            return ("tool", n, {"command": ["bash", "-lc", command]} if n == "shell" else
-                    {"cmd": command} if n == "exec_command" else {"command": command})
-    return ("text", "I have no tool to run this.")
+def short(name: str) -> str:
+    return name.rsplit("__", 1)[-1]
+
+
+def called(name: str, args) -> str:
+    """The tool a call is really about: the one named inside it, for a tool that runs others by name."""
+    if RUNNER.match(short(name)):
+        inner = next((v for v in (args if isinstance(args, dict) else {}).values() if isinstance(v, str)), "")
+        return short(inner) or short(name)
+    return short(name)
+
+
+class Turn:
+    """Where the main model is in one ask. names: the offered tools. did: the tools called since the ask, look-ups left
+    out, and results: what each brought back. back: the app's own message when that is what has to be answered now,
+    backs: how many of those there were."""
+
+    def __init__(self, body: dict, at: int):
+        self.schemas = {t["function"]["name"]: t["function"].get("parameters") or {} for t in body.get("tools") or []}
+        self.names, self.did, self.results, self.looked = list(self.schemas), [], [], ""
+        after, by_id = body["messages"][at + 1:], {}
+        for m in after:
+            for c in m.get("tool_calls") or []:
+                f = c["function"]
+                try:
+                    args = json.loads(f.get("arguments") or "{}")
+                except ValueError:
+                    args = {}
+                by_id[c["id"]] = (called(f["name"], args), f.get("arguments") or "")
+            if m["role"] == "tool":
+                name, args = by_id.get(m.get("tool_call_id"), ("?", ""))
+                if LOOKUP.match(name):
+                    self.looked += args + " "
+                else:
+                    self.did.append(name)
+                    self.results.append(text_of(m))
+        told = [text_of(m) for m in after if m["role"] == "user"]
+        self.backs, self.back = len(told), told[-1] if told and after[-1]["role"] == "user" else ""
+        self.last = self.results[-1] if self.results else ""
+
+    def tool(self, name: str, args: dict):
+        """This tool, called: as offered, or looked up first and then called, by itself or through the tool that runs
+        others by name. None when there is no way to it."""
+        full = next((n for n in self.names if short(n) == name), None)
+        if full:
+            return ("tool", full, args)
+        look = next((n for n in self.names if LOOKUP.match(short(n))), None)
+        if look and name not in self.looked:
+            return ("tool", look, self._fill(look, name, {}))
+        run = next((n for n in self.names if RUNNER.match(short(n))), None)
+        return ("tool", run, self._fill(run, name, args)) if run and look else None
+
+    def _fill(self, tool: str, name: str, args: dict) -> dict:
+        """Arguments for a tool about tools, from its own schema: the name in its words and lists, args in its object."""
+        props, need = self.schemas[tool].get("properties") or {}, self.schemas[tool].get("required") or []
+        out: dict = {}
+        for k, v in props.items():
+            if v.get("type") == "object":
+                out[k] = args
+            elif v.get("type") in ("string", "array") and (k in need or not out):
+                out[k] = name if v["type"] == "string" else [name]
+        return out or {"query": name}
+
+    def sh(self, command: str):
+        for n in ("shell", "exec_command", "bash"):
+            if n in self.names:
+                return ("tool", n, {"command": ["bash", "-lc", command]} if n == "shell" else
+                        {"cmd": command} if n == "exec_command" else {"command": command})
+        return ("text", "I have no tool to run this.")
 
 
 _DOCX = """python3 - <<'PY'
@@ -299,38 +363,64 @@ flush(); d.save("%s"); print("saved")
 PY"""
 
 
+# Tables with their parts in the order the Office format wants (what the app's own check asks for)
+TABLES = """python3 - <<'PY'
+import os, re, zipfile
+name = "%s"; new = name + ".tmp"
+def order(m):
+    mar = re.search(r"<w:tblCellMar>.*?</w:tblCellMar>", m[0], re.S)
+    if not mar: return m[0]
+    rest = m[0].replace(mar[0], "")
+    at = re.search(r"<w:(?:tblLook|tblCaption|tblDescription)\\b|</w:tblPr>", rest).start()
+    return rest[:at] + mar[0] + rest[at:]
+with zipfile.ZipFile(name) as a, zipfile.ZipFile(new, "w", zipfile.ZIP_DEFLATED) as b:
+    for i in a.infolist():
+        d = a.read(i)
+        if i.filename == "word/document.xml": d = re.sub(r"<w:tblPr>.*?</w:tblPr>", order, d.decode(), flags=re.S).encode()
+        b.writestr(i, d)
+os.replace(new, name); print("tables put right")
+PY"""
+
 # ---------------------------------------------------------------- the main model, one function per kind of ask
-# each gets: the names of the offered tools, the tool results since the ask, the last of them, the app's own messages
-# since the ask
 def _say(words):
-    return lambda names, done, last, notes: ("text", words)
+    return lambda t: ("text", words)
 
 
 def _run_once(command, words):
-    return lambda names, done, last, notes: ("text", words) if done else _sh(names, command)
+    return lambda t: ("text", words) if t.did else t.sh(command)
 
 
 def _document(first, second, name, words):
-    """Write it; when the app's check sends it back, save the corrected text once; then answer."""
-    def go(names, done, last, notes):
-        if not done or (len(done) == 1 and ("check of this document fails" in last or notes)):
-            md = second if done else first
-            return _tool(names, "make_document", {"markdown": md, "filename": name}) or _sh(names, _DOCX % (md, name))
-        saved = re.search(r"([^/\\\n]+\.docx)\b", last)           # the app may have chosen another name
-        return ("text", words.replace(name, saved.group(1) if saved else name))
+    """Write it. When the document tool's rules send it back, save the corrected text. When the check at the end sends it
+    back, put right what it names and run the check again. What cannot be put right is said in the answer."""
+    def go(t):
+        makes = sum(n in ("make_document", "shell", "exec_command", "bash") for n in t.did)
+        saved = re.search(r"([^/\\\n]+\.docx)\b", " ".join(t.results[::-1]))       # the app may have chosen another name
+        mine = saved.group(1).strip() if saved else name
+        if not t.did or (makes == 1 and ("check of this document fails" in t.last or t.back)):
+            md = second if t.did else first
+            return t.tool("make_document", {"markdown": md, "filename": name}) or t.sh(_DOCX % (md, name))
+        if "tblCellMar" in t.back and "tables put right" not in " ".join(t.results):
+            return t.sh(TABLES % mine)
+        if "tables put right" in t.last:
+            again = t.tool("check_document", {"path": mine})
+            if again:
+                return again
+        return ("text", words.replace(name, mine) + (
+            " One of the file's checks still fails, and I could not put it right." if t.back else ""))
     return go
 
 
-def _change_date(names, done, last, notes):
+def _change_date(t):
     moved = (("before Friday 12 March", "before Friday 5 March"), ("Friday 19 March", "Friday 12 March"),
              ("Thursday 18 March", "Thursday 11 March"), ("Monday 15 March", "Monday 8 March"),
              ("Monday 22 March", "Monday 15 March"))
-    if done:
+    if t.did:
         return ("text", "The move is now on Friday 12 March 2027. I also moved the days around it by a week: crates on "
                         "8 March, packing by 11 March, first day in Aldgate on 15 March.")
     ops = [{"op": "replace_text", "find": a, "replace": b} for a, b in moved]
-    return _tool(names, "edit_office_file", {"path": "Office move memo.docx", "operations": ops, "in_place": True}) or \
-        _sh(names, _DOCX % (_moved(MEMO2, moved), "Office move memo.docx"))
+    return t.tool("edit_office_file", {"path": "Office move memo.docx", "operations": ops, "in_place": True}) or \
+        t.sh(_DOCX % (_moved(MEMO2, moved), "Office move memo.docx"))
 
 
 def _moved(md, pairs):
@@ -339,38 +429,58 @@ def _moved(md, pairs):
     return md
 
 
-def _convert(names, done, last, notes):
-    if done:
+def _convert(t):
+    if t.did:
         return ("text", "Interview notes.pdf is ready in the folder.")
-    return _tool(names, "convert_document", {"path": "Interview notes.docx", "to": "pdf"}) or \
-        _sh(names, "soffice --headless --convert-to pdf 'Interview notes.docx'")
+    return t.tool("convert_document", {"path": "Interview notes.docx", "to": "pdf"}) or \
+        t.sh("soffice --headless --convert-to pdf 'Interview notes.docx'")
 
 
-def _workbook(names, done, last, notes):
+# What check_workbook and the check at the end ask for: no number typed in a formula, a source beside every typed figure
+WB_FIX = [
+    {"op": "set_range", "sheet": "Inputs", "start": "A16", "values": [
+        ["Difference the checks allow", 0.01, "GBP", "Assumption: less than one penny"]]},
+    {"op": "set_cell", "sheet": "Checks", "cell": "B4", "replace_formula": True,
+     "value": '=IF(ABS(SUM(Budget!B4:B9)-Budget!B10)<Inputs!B16,"OK","ERROR")'},
+    {"op": "set_cell", "sheet": "Checks", "cell": "B5", "replace_formula": True,
+     "value": '=IF(ABS(Budget!B12-Budget!C12-Budget!D12)<Inputs!B16,"OK","ERROR")'},
+    {"op": "set_range", "sheet": "Budget", "start": "E3", "values": [["Source"]] + [
+        ["Budget: Inputs sheet. Actual: assumption, nothing spent yet"]] * 8}]
+
+
+def _workbook(t):
     """The instructions say: write it in one script, then reopen the file to check it. When the app refuses that, the same
-    script without the reopening. Then the check the instructions name, once."""
-    saved = [m for m in done if "saved" in text_of(m)]
-    if not done:
-        return _sh(names, WB)
-    if not saved and len(done) == 1:
+    script without the reopening. Then the check the instructions name, what it asks for, and the check again."""
+    if not t.did:
+        return t.sh(WB)
+    if not any("saved" in r for r in t.results) and len(t.did) == 1:
         plain = re.sub(r"\nw = load_workbook.*?(?=print)", "\n", WB.replace(", load_workbook", ""), flags=re.S)
-        return _sh(names, plain.replace("saved, formulas in place", "saved"))
-    if saved and done[-1] is saved[-1]:
-        check = _tool(names, "check_workbook", {"path": "Office move budget.xlsx"})
+        return t.sh(plain.replace("saved, formulas in place", "saved"))
+    wrong = "/content/error]" in t.last or "no Source column" in t.last or t.back
+    if wrong and "edit_office_file" not in t.did:
+        fix = t.tool("edit_office_file", {"path": "Office move budget.xlsx", "operations": WB_FIX, "in_place": True})
+        if fix:
+            return fix
+    if t.did[-1] != "check_workbook" and not t.back:
+        check = t.tool("check_workbook", {"path": "Office move budget.xlsx"})
         if check:
             return check
     return ("text", "I made Office move budget.xlsx. The move comes to 52,162 pounds, inside the 65,000 budget. The prices "
-                    "are my assumptions, in blue on the Inputs sheet, so replace them with your quotes.")
+                    "are my assumptions, in blue on the Inputs sheet, so replace them with your quotes."
+            + (" Two of the file's checks still fail: it has no single cell that says whether all checks pass under the "
+               "name the check looks for, and one input is not in blue." if "=fail" in t.last or t.back else ""))
 
 
-def _deck(names, done, last, notes):
-    if not done:
-        return _tool(names, "make_deck", {
-            "request": DECK_ASK, "slides": 6, "audience": "The board of Najd Grocers", "purpose": "Approve 24 new stores",
-            "brief_ok": True, "save_as": "Growth plan for the board.pptx"}) or ("text", "I have no tool for a deck.")
-    job = re.search(r"Job id: (\w+)", last)
-    if "Still working" in last and job:
-        return _tool(names, "office_job_status", {"job_id": job.group(1)})
+def _deck(t):
+    how = {"request": DECK_ASK, "slides": 6, "audience": "The board of Najd Grocers", "purpose": "Approve 24 new stores",
+           "save_as": "Growth plan for the board.pptx"}
+    if not t.did:
+        return t.tool("make_deck", how) or ("text", "I have no tool for a deck.")
+    if "BRIEF NEEDED" in t.last and len(t.did) == 1:      # the message answers what matters: build with its other advice
+        return t.tool("make_deck", {**how, "brief_ok": True})
+    job = re.search(r"Job id: (\w+)", t.last)
+    if "Still working" in t.last and job:
+        return t.tool("office_job_status", {"job_id": job.group(1)}) or ("text", "The deck is still being made.")
     return ("text", "Growth plan for the board.pptx is ready, six slides. It asks the board to approve 24 stores and "
                     "96m riyals in January.")
 
@@ -402,8 +512,12 @@ def _spend(folder):
 
 
 # A chat: the files it starts with, and its messages: (kind, what the person types, what the model does, a file that must
-# be there afterwards)
+# be there afterwards). The first chat is the first one after the app starts: the app gets ready in it, and it is asked
+# once in every run. The others then run in an app that is warm.
 CHATS = [
+    (None, [("first ask", "What does pro rata mean?", _say(
+        "In proportion. If you leave a yearly subscription after three months, a pro rata refund is nine twelfths of the "
+        "price."), "")]),
     (None, [("question", "What is the difference between a lease and a licence to occupy?", _say(
         "A lease gives you exclusive use of a space for a fixed time, and in most cases a right that binds the next owner "
         "too. A licence is only permission to be there: it is easier to end, on short notice, and gives you no right to "
@@ -440,10 +554,16 @@ CHATS = [
         REPORT, REPORT2, "Cost review interim report.docx",
         "I made Cost review interim report.docx. It recommends 12.4m pounds of savings a year by 2028 and asks the board "
         "for 5.1m of one-off costs."), "Cost review interim report.docx")]),
-    (None, [("deck", "Make a 6 slide deck for the Najd Grocers board about the new store openings", _deck,
+    (None, [("deck", DECK_ASK, _deck,
              "Growth plan for the board.pptx")]),
 ]
 KINDS = [m[0] for _, says in CHATS for m in says]
+
+# The tool a kind has to be done with. A run that got there another way (a script by hand, no check) is not the same work
+# for fewer calls, and fails. Letter and conversion are not here: today they are not offered make_document and
+# convert_document at all, and the script takes those tools as soon as it can reach them.
+NEEDS = {"memo": ("make_document",), "change": ("edit_office_file",), "report": ("make_document",),
+         "workbook": ("check_workbook",), "deck": ("make_deck",)}
 
 
 # ---------------------------------------------------------------- the other readers and writers the app calls
@@ -472,7 +592,13 @@ def _helper(body, trace):
 
     def out(o):
         return ("text", json.dumps(o, ensure_ascii=False))
+    if task == "self_learn":
+        return out({"facts": [], "skills": []})
     if task == "chat-summary":
+        # Seen in half of the real chats: 160 tokens are gone before the first word. The app then asks again with more
+        # (core/wire.py, SimpleLedger.chat), and remembers for this model that it thinks at length.
+        if (body.get("max_tokens") or 0) <= 160:
+            return ("spent",)
         return out({"summary": "The user asked for help with an office task and got the finished result."})
     if task == "clarity-doc" or step.startswith("clarity"):
         return out({"edits": []})
@@ -507,19 +633,16 @@ def _helper(body, trace):
 
 def reply(body: dict, trace: dict) -> tuple:
     ms = body["messages"]
-    names = [t["function"]["name"] for t in body.get("tools") or []]
-    if not names or trace.get("task_id"):
-        return _helper(body, trace)
     at, do = -1, None
-    for i, m in enumerate(ms):
+    for i, m in enumerate(ms if not trace.get("task_id") else []):
         if m["role"] == "user":
             for _, says in CHATS:
                 for _, ask, act, _ in says:
                     if text_of(m).startswith(ask):
                         at, do = i, act
-    if do is None:
-        UNKNOWN.append("a chat with none of the asks in it")
-        return ("text", "Done.")
-    done = [m for m in ms[at + 1:] if m["role"] == "tool"]
-    notes = [text_of(m) for m in ms[at + 1:] if m["role"] == "user"]
-    return do(names, done, text_of(done[-1]) if done else "", notes)
+    if do:                                    # the main model, with tools or without
+        return do(Turn(body, at))
+    if trace.get("task_id") or not body.get("tools"):
+        return _helper(body, trace)
+    UNKNOWN.append("a chat with none of the asks in it")
+    return ("text", "Done.")

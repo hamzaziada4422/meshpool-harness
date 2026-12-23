@@ -8,10 +8,14 @@ computer.
     python3 testkit/ask_budget.py memo workbook        only these kinds
     python3 testkit/ask_budget.py memo --dump DIR      also write every request the app sent, to read
 
-The scripted model does what a careful model does with the tools it is given: it calls the right one with full, real
-content (ask_budget_model.py), corrects what the app asks it to correct once, and stops. Rounds on top of that are the app's. The brief is
-docs/plan/look/MESHPOOL_LOOK_AND_QUALITY.md, section 4.2; the numbers before the work are in
-docs/plan/look/baseline/."""
+The scripted model does what a careful model does with the tools it is given (ask_budget_model.py): it calls the right
+one with full, real content, does what the app asks when its work is sent back, and stops when the app is content.
+
+What it is good for: the same ask gives the same calls every time, so a change that adds a call, a tool or a text shows
+at once, and so does one that takes them away. What it is not: what an ask really costs. A real model looks things up,
+tries, and repairs: 2 to 4 times as many calls on most asks (the column Real, read from the ledger of testkit/live_run.py
+when there is one). "Cheaper" and "faster" are claims for real runs, before and after. The brief is
+docs/plan/look/MESHPOOL_LOOK_AND_QUALITY.md, section 4.2; the numbers before the work are in docs/plan/look/baseline/."""
 from __future__ import annotations
 
 import argparse
@@ -40,28 +44,41 @@ import ask_budget_model as M  # noqa: E402
 
 KEY = "test-key-1234"
 
-# What a kind may cost. calls: every model call until the answer is done, reviewers included. after: calls once the
-# answer is there (the chat's one-line summary). fixed: tokens of instructions plus tool list, the largest of the main
-# model's calls. all_fixed: the same added up over every call of the ask. Lower a line when a change earns it.
+# What a kind may cost. calls: every model call until the answer is done, reviewers included, without the calls that only
+# wait for a long build (their number is the build's time, not the app's design). after: calls once the answer is there
+# (the chat's one-line summary). fixed: tokens of instructions plus tool list, the largest of the main model's calls.
+# notes: hidden text put on the person's message. all_fixed and all_sent: the fixed text, and everything, added up over
+# every call but the waiting ones. failing: errors the app's own last check of the file still finds, those it tells the
+# model to leave alone too. Lower a line when a
+# change earns it. A text moved from one place to another shows in all_sent.
 LIMITS = {
-    "question": {"calls": 1, "after": 1, "fixed": 3371, "all_fixed": 3413},
-    "rewrite": {"calls": 1, "after": 1, "fixed": 3371, "all_fixed": 3413},
-    "translation": {"calls": 1, "after": 1, "fixed": 3371, "all_fixed": 3413},
-    "zip": {"calls": 2, "after": 1, "fixed": 3371, "all_fixed": 6784},
-    "rename": {"calls": 3, "after": 1, "fixed": 3371, "all_fixed": 7658},
-    "convert": {"calls": 3, "after": 1, "fixed": 5788, "all_fixed": 12492},
-    "invite": {"calls": 2, "after": 1, "fixed": 3371, "all_fixed": 6784},
-    "chart": {"calls": 3, "after": 1, "fixed": 3371, "all_fixed": 7658},
-    "memo": {"calls": 7, "after": 1, "fixed": 8902, "all_fixed": 28258},
-    "change": {"calls": 3, "after": 1, "fixed": 8902, "all_fixed": 18720},
-    "later question": {"calls": 1, "after": 1, "fixed": 8902, "all_fixed": 8944},
-    "letter": {"calls": 3, "after": 1, "fixed": 5788, "all_fixed": 12492},
-    "workbook": {"calls": 6, "after": 1, "fixed": 8902, "all_fixed": 45426},
-    "report": {"calls": 8, "after": 1, "fixed": 8902, "all_fixed": 45666},
-    "deck": {"calls": 29, "after": 1, "fixed": 8902, "all_fixed": 272951},
+    "first ask": {"calls": 1, "after": 2, "fixed": 3371, "notes": 847,
+                  "all_fixed": 3455, "all_sent": 4412, "failing": 0},
+    "question": {"calls": 1, "after": 1, "fixed": 3371, "notes": 847,
+                 "all_fixed": 3413, "all_sent": 4400, "failing": 0},
+    "rewrite": {"calls": 1, "after": 1, "fixed": 3371, "notes": 740, "all_fixed": 3413, "all_sent": 4255, "failing": 0},
+    "translation": {"calls": 1, "after": 1, "fixed": 3371, "notes": 740,
+                    "all_fixed": 3413, "all_sent": 4227, "failing": 0},
+    "zip": {"calls": 2, "after": 1, "fixed": 3371, "notes": 780, "all_fixed": 6784, "all_sent": 8479, "failing": 0},
+    "rename": {"calls": 3, "after": 1, "fixed": 3371, "notes": 781, "all_fixed": 7658, "all_sent": 9767, "failing": 0},
+    "convert": {"calls": 3, "after": 1, "fixed": 5788, "notes": 875,
+                "all_fixed": 12492, "all_sent": 15032, "failing": 0},
+    "invite": {"calls": 2, "after": 1, "fixed": 3371, "notes": 740, "all_fixed": 6784, "all_sent": 8563, "failing": 0},
+    "chart": {"calls": 3, "after": 1, "fixed": 3371, "notes": 744, "all_fixed": 7658, "all_sent": 9900, "failing": 0},
+    "memo": {"calls": 7, "after": 1, "fixed": 8902, "notes": 1734, "all_fixed": 28258, "all_sent": 36299, "failing": 0},
+    "change": {"calls": 3, "after": 1, "fixed": 8902, "notes": 0, "all_fixed": 18720, "all_sent": 24877, "failing": 0},
+    "later question": {"calls": 1, "after": 1, "fixed": 8902, "notes": 107,
+                       "all_fixed": 8944, "all_sent": 12039, "failing": 0},
+    "letter": {"calls": 3, "after": 1, "fixed": 5788, "notes": 980,
+               "all_fixed": 12492, "all_sent": 15975, "failing": 0},
+    "workbook": {"calls": 7, "after": 1, "fixed": 8902, "notes": 1755,
+                 "all_fixed": 54328, "all_sent": 81119, "failing": 2},
+    "report": {"calls": 10, "after": 1, "fixed": 8902, "notes": 1734,
+               "all_fixed": 54964, "all_sent": 89581, "failing": 0},
+    "deck": {"calls": 28, "after": 1, "fixed": 8902, "notes": 1792,
+             "all_fixed": 264049, "all_sent": 296090, "failing": 3},
 }
 SPARE = 1.02          # tool descriptions name counts of this install (layouts, icons), so a few characters may differ
-
 
 
 # ---------------------------------------------------------------- who started a call
@@ -165,7 +182,8 @@ def _role(trace: dict, tools: int) -> str:
     if "slides-" in task:
         return "deck " + re.sub(r"[-\d.]+.*$", "", re.sub(r"^c[\d.]+(-tidy)?$", lambda m: "tidy" if m[1] else "slide",
                                                                task.split("slides-")[-1]))
-    known = {"clarity-doc": "proofreader", "md-review": "banker", "chat-summary": "chat summary"}
+    known = {"clarity-doc": "proofreader", "md-review": "banker", "chat-summary": "chat summary",
+             "self_learn": "self-learning"}
     if task:
         return known.get(task, task)
     if any(f.endswith("lookreview.py") for f in files):
@@ -211,20 +229,23 @@ class Model:
                 except Exception as e:  # noqa: BLE001 - said in the table, never a hung run
                     M.UNKNOWN.append(f"{trace.get('task_id') or 'main'}: the script failed, {type(e).__name__}: {e}")
                     kind, rest = "text", ["Done."]
-                c["does"] = rest[0].rsplit("__", 1)[-1] if kind == "tool" else "answers"
+                c["does"] = M.called(*rest) if kind == "tool" else \
+                    "answers" if kind == "text" else "spends its whole limit thinking, no answer"
                 self._answer(body, kind, rest)
                 c["end"] = time.time()
 
             def _answer(self, body, kind, rest):
                 args = json.dumps(rest[1], ensure_ascii=False) if kind == "tool" else ""
                 call = {"id": f"call_{time.time_ns()}", "type": "function",
-                        "function": {"name": rest[0], "arguments": args}}
+                        "function": {"name": rest[0] if rest else "", "arguments": args}}
                 msg = {"role": "assistant", "content": None, "tool_calls": [call]} if kind == "tool" else \
-                    {"role": "assistant", "content": rest[0]}
+                    {"role": "assistant", "content": rest[0] if rest else ""}
                 sent = int(len(json.dumps([body.get("messages"), body.get("tools") or []])) / 3.5)
                 usage = {"prompt_tokens": sent, "completion_tokens": len(json.dumps(msg)) // 4,
                          "prompt_tokens_details": {"cached_tokens": 0}}
-                end = "tool_calls" if kind == "tool" else "stop"
+                end = {"tool": "tool_calls", "spent": "length"}.get(kind, "stop")
+                if kind == "spent":
+                    usage["completion_tokens"] = body.get("max_tokens") or 0
                 if not body.get("stream"):
                     return self._json({"id": "x", "model": body["model"], "usage": usage, "choices": [
                         {"index": 0, "message": msg, "finish_reason": end}]})
@@ -243,7 +264,7 @@ class Model:
                     for k in range(0, len(args), 60):
                         ev({"tool_calls": [{"index": 0, "function": {"arguments": args[k:k + 60]}}]})
                 else:
-                    for w in re.findall(r"\S+\s*", rest[0]):
+                    for w in re.findall(r"\S+\s*", rest[0] if rest else ""):
                         ev({"content": w})
                 ev({}, finish_reason=end)
                 ev(usage=usage)
@@ -343,11 +364,26 @@ class App:
             if n == len(self.model.calls) and all(c["end"] for c in self.model.calls):
                 break
         return {"events": events, "calls": self.model.calls[n0:], "t0": t0, "idle": idle or time.time(), "state": state,
-                "approvals": asked}
+                "approvals": asked, "file_check": self.file_check(chat, t0)}
+
+    def file_check(self, chat: str, since: float) -> dict | None:
+        """What the app's own check of the turn's office files found last (office_finish.record). None: it made none."""
+        for p in self.home.glob(f"**/{chat}*/qa.json"):
+            if p.stat().st_mtime >= since:
+                gate = json.loads(p.read_text(encoding="utf-8")).get("office_gate")
+                if gate:
+                    return {"failing": sum(len(f["fails"]) for f in gate["files"]), "to_fix": gate["still_failing"], "rounds": gate["rounds"], "files": [
+                        {"file": f["file"], "fails": [f"{x['rule']}: {x['message']}"[:200] for x in f["fails"]],
+                         "not_checked": f["unchecked"], "error": f.get("error", "")} for f in gate["files"]]}
+        return None
 
 
 def _tokens(chars: int) -> int:
     return round(chars / 4)
+
+
+AFTER = ("chat summary", "self-learning")       # these belong to the time after the answer, whenever they start
+WAITING = "the build is still running"
 
 
 def _union(spans) -> float:
@@ -373,7 +409,8 @@ def measure(got: dict, ask: str, before: dict) -> dict:
         users = [i for i, m in enumerate(ms) if m["role"] == "user"]
         first = main and ms[-1]["role"] == "user" and M.text_of(ms[-1]).startswith(ask)
         rows.append({
-            "role": role, "model": c["body"].get("model"), "after_answer": c["t"] > got["idle"] or role == "chat summary",
+            "role": role, "model": c["body"].get("model"), "after_answer": c["t"] > got["idle"] or role in AFTER,
+            "asked_again": old is not None and old[1] == ms,
             "system_chars": len(system), "system_tokens": _tokens(len(system)),
             "tools": len(tools), "tools_chars": len(listing), "tools_tokens": _tokens(len(listing)),
             "tool_names": [x["function"]["name"].replace("mcp__meshpool-", "") for x in tools],
@@ -393,19 +430,24 @@ def measure(got: dict, ask: str, before: dict) -> dict:
         return next((round(e["t"] - t0, 3) for e in ev if e.get("type") in types and e.get("t", 0) >= t0
                      and not str(e.get("text") or "").startswith("context ")), None)
     asked = [r for r in rows if not r["after_answer"]]
+    waits = [r for r in rows if r["why"].startswith(WAITING)]
     main = [r for r in rows if r["role"].startswith("main")]
     total = got["idle"] - t0
     model_s = _union((c["t"], c["end"]) for c in got["calls"] if c["t"] < got["idle"])
     return {
-        "calls": len(asked), "after": len(rows) - len(asked), "main_calls": len(main),
+        "calls": len(asked) - len(waits), "waits": len(waits), "after": len(rows) - len(asked),
+        "main_calls": len(main) - len(waits), "asked_again": sum(r["asked_again"] for r in rows),
         "tools": max((r["tools"] for r in main), default=0),
         "system_tokens": max((r["system_tokens"] for r in main), default=0),
         "tools_tokens": max((r["tools_tokens"] for r in main), default=0),
         "fixed": max((r["system_tokens"] + r["tools_tokens"] for r in main), default=0),
-        "note_tokens": max((r["note_tokens"] for r in rows), default=0),
-        "all_fixed": sum(r["system_tokens"] + r["tools_tokens"] for r in rows),
-        "all_sent": sum(r["all_tokens"] for r in rows),
-        "cache_holds": all(r["same_fixed_text_as_before"] is not False and r["carries_on_from_before"] is not False
+        "notes": max((r["note_tokens"] for r in rows), default=0),
+        "all_fixed": sum(r["system_tokens"] + r["tools_tokens"] for r in rows if r not in waits),
+        "all_sent": sum(r["all_tokens"] for r in rows if r not in waits),
+        "waits_sent": sum(r["all_tokens"] for r in waits), "pictures": sum(r["pictures"] for r in rows),
+        "failing": (got["file_check"] or {}).get("failing", 0), "file_check": got["file_check"],
+        "used": sorted({r["does"] for r in main} - {"answers"}),
+        "same_text": all(r["same_fixed_text_as_before"] is not False and r["carries_on_from_before"] is not False
                            for r in main),
         "before_first_call_s": rows[0]["at"] if rows else None,
         "first_sign_s": first_at("job_stage", "status", "text_delta", "tool_start", "approval", "assistant"),
@@ -431,7 +473,7 @@ def run_chat(app: App, files, says, kinds, dump: Path | None = None) -> dict:
         got = app.ask(v["id"], ask)
         m = measure(got, ask, before)
         m.update(kind=kind, ask=ask, agent=v["harness"]["id"], make_chat_s=made if i == 0 else 0.0,
-                 file_ok=not wanted or (where / wanted).is_file())
+                 wanted=wanted, file_ok=not wanted or (where / wanted).is_file())
         if dump:
             for n, c in enumerate(got["calls"], 1):
                 p = dump / kind.replace(" ", "-") / f"{n:02d}-{m['rows'][n - 1]['role'].replace(' ', '-')}.json"
@@ -445,15 +487,20 @@ def run_chat(app: App, files, says, kinds, dump: Path | None = None) -> dict:
 def run_all(kinds: list[str], times: int, dump: Path | None = None) -> dict:
     """{kind: [numbers of each time]}. The deck has an app of its own beside the others: it is mostly LibreOffice."""
     work, got, lock, errors = Path(tempfile.mkdtemp(prefix="ask-budget-")), {k: [] for k in kinds}, threading.Lock(), []
-    chats = [(f, s) for f, s in M.CHATS if any(x[0] in kinds for x in s)]
+    chats = [(f, s) for f, s in M.CHATS[1:] if any(x[0] in kinds for x in s)]
     lanes = [[c for c in chats if c[1][0][0] != "deck"], [c for c in chats if c[1][0][0] == "deck"]]
+    lanes = [x for x in lanes if x] or [[]]
+    cold = M.CHATS[0][1][0][0]
 
     def lane(name, mine):
         try:
             for n in range(times):            # an app of its own each time: a name used before is saved as "... v2"
                 app = App(work / f"{name}-{n}")
                 try:
-                    run_chat(app, *M.CHATS[1], [M.CHATS[1][1][0][0]])    # the app's first chat starts things up: not counted
+                    r = run_chat(app, *M.CHATS[0], [cold], dump if n == 0 and cold in kinds and mine is lanes[0] else None)
+                    if cold in kinds and mine is lanes[0]:      # the app's first chat starts things up: a kind of its own
+                        with lock:
+                            got[cold].append(r[cold])
                     for files, says in mine:
                         r = run_chat(app, files, says, kinds, dump if n == 0 else None)
                         with lock:
@@ -463,7 +510,7 @@ def run_all(kinds: list[str], times: int, dump: Path | None = None) -> dict:
                     app.close()
         except BaseException as e:  # noqa: BLE001 - told by the caller
             errors.append(f"{name}: {type(e).__name__}: {e}")
-    ts = [threading.Thread(target=lane, args=(f"app{i}", mine)) for i, mine in enumerate(lanes) if mine]
+    ts = [threading.Thread(target=lane, args=(f"app{i}", mine)) for i, mine in enumerate(lanes)]
     for t in ts:
         t.start()
     for t in ts:
@@ -485,24 +532,68 @@ def middle(runs: list[dict]) -> dict:
         m[k] = round(statistics.median(v), 3) if v else None
     m["calls_each_time"] = [r["calls"] for r in runs]
     m["total_s_each_time"] = [r["total_s"] for r in runs]
+    m["app_s_each_time"] = [r["app_s"] for r in runs]
     return m
 
 
-def table(res: dict) -> str:
-    head = ("Kind", "Calls", "Main", "Others", "After", "Tools", "Instr.", "Tool list", "Fixed", "Notes", "All fixed",
-            "All sent", "Same", "1st call s", "1st sign s", "1st step s", "App s", "Asks")
-    rows = [head, ("---",) + ("---:",) * 17]
+# The asks of the real runs (testkit/asks/live_set.json) that are the same kind of work, and which message of the chat.
+REAL = {"question": (("lease-question", 1), ("vat-typos", 1)), "rewrite": (("friendlier", 1),),
+        "translation": (("ar-translate", 1),), "zip": (("zip-files", 1),), "memo": (("move-memo", 1), ("ar-memo", 1)),
+        "change": (("move-memo", 2),), "letter": (("landlord-letter", 1),), "workbook": (("move-budget", 1),)}
+
+
+def real(ledger: Path, model: str = "deepseek-v4.1-flash") -> dict:
+    """{kind: calls until the answer, one number for each run}, from the ledger of the real runs before the work,
+    with the model the app uses when nobody chooses one. The
+    ledger names no roles. The chat's summary is told by its limit (160, or that with room to think) on a small request,
+    and it closes a message; the self-learning call by its limit too. A run that has not finished is left out."""
+    calls: dict[str, dict] = {}
+    for x in (json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines()):
+        if x["tag"].endswith("/before") and x["model"] == model:
+            calls.setdefault(x["tag"], {}).setdefault(x["id"], {"limit": x["tokens_out"]}).update(sent=x["tokens_in"])
+    turns: dict[tuple, list] = {}
+    for tag, rows in calls.items():
+        n, open_, closed = 0, 0, []
+        for r in rows.values():
+            if r["limit"] in (2500, 26500, 7500):
+                continue
+            if r["limit"] in (160, 480, 24160):
+                if open_:
+                    closed.append(open_)
+                open_ = 0
+            else:
+                open_ += 1
+        for n, c in enumerate(closed, 1):
+            turns.setdefault((tag.rsplit("-", 1)[0], n), []).append(c)
+    return {k: v for k, asks in REAL.items() if (v := [c for a in asks for c in turns.get(a, [])])}
+
+
+def _ledger() -> Path | None:
+    try:
+        import live_run
+        p = live_run.main_ledger()
+        return p if p.is_file() else None
+    except Exception:  # noqa: BLE001 - no real runs here
+        return None
+
+
+def table(res: dict, seen: dict) -> str:
+    head = ("Kind", "Calls", "Real", "Main", "Others", "Waits", "After", "Tools", "Instr.", "Tool list", "Fixed", "Notes",
+            "All fixed", "All sent", "Pictures", "Failing", "1st call s", "1st sign s", "1st step s", "App s", "from", "to")
+    rows = [head, ("---",) + ("---:",) * (len(head) - 1)]
     for k, m in res.items():
         others: dict[str, int] = {}
         for r in m["rows"]:
             if not r["role"].startswith("main") and not r["after_answer"]:
                 n = "deck steps" if r["role"].startswith("deck") else r["role"]
                 others[n] = others.get(n, 0) + 1
-        rows.append((k, m["calls"], m["main_calls"], ", ".join(f"{n} {v}" for n, v in others.items()) or "-", m["after"],
-                     m["tools"], m["system_tokens"], m["tools_tokens"], m["fixed"], m["note_tokens"], m["all_fixed"],
-                     m["all_sent"], "yes" if m["cache_holds"] else "no", f"{m['before_first_call_s']:.2f}",
-                     f"{m['first_sign_s'] or 0:.2f}", f"{m['first_word_or_step_s'] or 0:.2f}", f"{m['app_s']:.2f}",
-                     m["approvals"]))
+        rows.append((k, m["calls"], ", ".join(map(str, seen.get(k, []))) or "-", m["main_calls"],
+                     ", ".join(f"{n} {v}" for n, v in others.items()) or "-", m["waits"], m["after"],
+                     m["tools"], m["system_tokens"], m["tools_tokens"], m["fixed"], m["notes"], m["all_fixed"],
+                     m["all_sent"], m["pictures"], m["failing"] if m["file_check"] else "-",
+                     f"{m['before_first_call_s']:.2f}", f"{m['first_sign_s'] or 0:.2f}",
+                     f"{m['first_word_or_step_s'] or 0:.2f}", f"{m['app_s']:.2f}",
+                     f"{min(m['app_s_each_time']):.2f}", f"{max(m['app_s_each_time']):.2f}"))
     w = [max(len(str(r[i])) for r in rows) for i in range(len(head))]
     return "\n".join("| " + " | ".join(str(c).ljust(w[i]) for i, c in enumerate(r)) + " |" for r in rows)
 
@@ -510,26 +601,36 @@ def table(res: dict) -> str:
 def causes(res: dict) -> str:
     out = []
     for k, m in res.items():
-        out.append(f"\n{k}: \"{m['ask']}\"")
+        out.append(f"\n{k}: \"{m['ask'].splitlines()[0]}\"")
         for n, r in enumerate(m["rows"], 1):
             why = f"{r['why']}; then {r['does']}" if r["why"] else r["does"]
-            out.append(f"  {n:>2}. {r['at']:7.2f} s  {r['role']}: {why}\n        {r['started_by']}"
+            out.append(f"  {n:>2}. {r['at']:7.2f} s  {r['role']}{' asked again' if r['asked_again'] else ''}: {why}\n        {r['started_by']}"
                        + (f"  < {r['led_by']}" if r["led_by"] else ""))
     return "\n".join(out)
+
+
+LIMITED = ("calls", "after", "fixed", "notes", "all_fixed", "all_sent", "failing")
 
 
 def over(k: str, m: dict) -> list[str]:
     lim = LIMITS.get(k)
     if not lim:
         return [f"{k}: no limit in LIMITS"]
-    bad = [f"{k}: {name} {m[name]}, the limit is {lim[name]}" for name in ("calls", "after", "fixed", "all_fixed")
-           if m[name] > lim[name] * (1 if name in ("calls", "after") else SPARE)]
-    return bad
+    return [f"{k}: {name} {m[name]}, the limit is {lim[name]}" for name in LIMITED
+            if m[name] > lim[name] * (1 if name in ("calls", "after", "failing") else SPARE)]
 
 
 def broken(k: str, m: dict) -> list[str]:
-    return ([f"{k}: the file is not there"] if not m["file_ok"] else []) + \
-        ([f"{k}: the chat ended as {m['state'] or 'nothing'}"] if m["state"] != "idle" else [])
+    """What makes a run no measurement at all: no file, no finished turn, another way than the tool made for the job, or
+    an office file the app did not check."""
+    bad = [f"{k}: the file is not there"] if not m["file_ok"] else []
+    if m["state"] != "idle":
+        bad.append(f"{k}: the chat ended as {m['state'] or 'nothing'}")
+    bad += [f"{k}: done without {x} (used: {', '.join(m['used']) or 'no tool'})" for x in M.NEEDS.get(k, ())
+            if x not in m["used"]]
+    if m["wanted"].endswith((".docx", ".xlsx", ".pptx")) and not m["file_check"]:
+        bad.append(f"{k}: the app did not check the file")
+    return bad
 
 
 def main() -> int:
@@ -548,33 +649,35 @@ def main() -> int:
     kinds, t = [k for k in M.KINDS if not a.kinds or k in a.kinds], time.time()
     runs = run_all(kinds, a.times or (1 if a.check else 3), Path(a.dump) if a.dump else None)
     res = {k: middle(runs[k]) for k in kinds}
-    bad = [x for k in kinds for x in broken(k, res[k])]
+    bad = list(dict.fromkeys(x for k in kinds for m in runs[k] for x in broken(k, m)))
     if a.check:                                   # a deck can take a call more or less: over once is run twice more
         again = [k for k in kinds if over(k, res[k])]
         if again and all(k in LIMITS for k in again):
             more = run_all(again, 2)
             res.update({k: middle(runs[k] + more[k]) for k in again})
         bad += [x for k in kinds for x in over(k, res[k])]
-    print(table(res))
+    ledger = _ledger()
+    seen = real(ledger) if ledger else {}
+    print(table(res, seen))
     if a.causes:
         print(causes(res))
     if a.limits:
         print("LIMITS = {")
         for k in kinds:
-            print(f"    {k!r}: " + json.dumps({n: max(r[n] for r in runs[k]) for n in (
-                "calls", "after", "fixed", "all_fixed")}) + ",")
+            print(f"    {k!r}: " + json.dumps({n: max(r[n] for r in runs[k]) for n in LIMITED}) + ",")
         print("}")
     if a.json:
-        seen = None                                # 51 names once, not on every call
+        last = None                                # 51 names once, not on every call
         for r in (r for m in res.values() for r in m["rows"] if r["tools"]):
-            seen, r["tool_names"] = r["tool_names"], "as in the call above" if r["tool_names"] == seen else r["tool_names"]
+            last, r["tool_names"] = r["tool_names"], "as in the call above" if r["tool_names"] == last else r["tool_names"]
         Path(a.json).write_text(json.dumps({"measured": time.strftime("%Y-%m-%d"), "times": len(next(iter(runs.values()))),
-                                            "tokens_are": "characters / 4", "kinds": res}, indent=1, ensure_ascii=False) + "\n",
+                                            "tokens_are": "characters / 4", "calls_of_a_real_model": seen,
+                                            "kinds": res}, indent=1, ensure_ascii=False) + "\n",
                                 encoding="utf-8")
     for x in sorted(set(M.UNKNOWN)):
         print("The script had no answer for a call:", x)
     for x in bad:
-        print("OVER " if "limit" in x else "FAIL ", x)
+        print("OVER " if "the limit is" in x else "FAIL ", x)
     print(f"{len(kinds)} kinds in {time.time() - t:.0f} s" + (", all inside their limits" if a.check and not bad else ""))
     return 1 if bad or M.UNKNOWN else 0
 
