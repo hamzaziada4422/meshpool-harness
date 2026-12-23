@@ -467,19 +467,9 @@ def attach_to(r: Path, name: str, data: bytes, reuse: bool = False) -> dict:
     name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", Path(name or "file").name).strip().rstrip(". ") or "file"
     if name.strip(".") == "":
         name = "file"
-<<<<<<< HEAD
     from meshpool_harness.fsio import cut_name
-    name = cut_name(name)
-=======
     from meshpool_harness.winpath import usable_name
-    name = usable_name(name)
-    stem, dot, suf = name.rpartition(".")
-    if dot and stem and len(suf) <= 20 and len(name) > 200:    # keep the extension, cut the rest (255-byte limit)
-        name = stem[:200 - len(suf) - 1] + "." + suf
-    name = name[:200]
-    while len(name.encode("utf-8")) > 200:
-        name = name[:-1]
->>>>>>> swarm/cloud-platform
+    name = cut_name(usable_name(name))
     if len(data) > 150 * 1024 * 1024:
         raise ValueError("Attachments can be up to 150 MB. Put bigger files in the project folder instead.")
     if reuse:
