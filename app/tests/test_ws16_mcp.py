@@ -417,11 +417,11 @@ def test_thirty_chats_share_bounded_helpers(home):
     for m in ms:
         name = next(n for n in m.map if n.endswith("echo"))
         assert m.call(name, {}) == ("ok", False)
-    assert len(_procs_with(SERVER)) <= 2           # one shared helper, not thirty
+    assert 1 <= len(_procs_with(str(home))) <= 2   # one shared helper, not thirty (this test's own: others run beside it)
     base = _fds()
     for m in ms:
         m.close()
-    assert _wait(lambda: not _procs_with(SERVER), 8)
+    assert _wait(lambda: not _procs_with(str(home)), 8)
     assert _fds() <= base
 
 
