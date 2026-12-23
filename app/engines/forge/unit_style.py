@@ -97,15 +97,27 @@ def _unnamed(c, *texts) -> str:
     return "" if unit.lower() in said or unit.lower() in names else unit
 
 
+_WORDS = {"thousand": "k", "thousands": "k", "mn": "m", "mm": "m", "million": "m", "millions": "m", "b": "bn", "billion": "bn",
+          "billions": "bn", "trillion": "tn", "trillions": "tn", "usd": "$", "us$": "$", "eur": "€", "gbp": "£",
+          "tonne": "t", "tonnes": "t", "ton": "t", "tons": "t", "hour": "h", "hours": "h", "percent": "%"}
+
+
+def _means(text: str, unit: str) -> bool:
+    """Whether the text says the unit, in whatever way it writes it: "EGP million" is "EGP M", "Thousand minutes" "k min"."""
+    said, want = ([_WORDS.get(w, w) for w in re.findall(r"us\$|[$€£¥%]|[^\W\d_]+", str(t).lower())] for t in (text, unit))
+    return bool(want) and all(any(w == v or len(w) > 2 and v.startswith(w) for v in said) for w in want)
+
+
 def name_units(s: dict) -> dict:
     """The slide with the unit of each chart in its heading: bars of 12, 14 and 19 with no "$M" anywhere say nothing."""
     if not isinstance(s, dict):
         return s
     ex = s.get("exhibit") if isinstance(s.get("exhibit"), dict) else {}
-    unit = _unnamed(s.get("chart"), s.get("subtitle"), ex or s.get("exhibit"))
+    unit = _unnamed(s.get("chart"), s.get("subtitle"), "" if str(ex.get("title") or "").strip() else ex or s.get("exhibit"))
     if unit and str(ex.get("title") or "").strip():         # the exhibit has a heading of its own: its unit line names the
-        if not str(ex.get("unit") or "").strip():            # unit, once; a second name under the page's title said it twice
-            s = dict(s, exhibit=dict(ex, unit=unit))
+        line = str(ex.get("unit") or "").strip().rstrip(".,;")   # unit, once; a second name under the page's title said it twice
+        if not _means(f"{ex['title']} {line}", unit):        # a line that only says when ("Full year 2026") gets the unit too
+            s = dict(s, exhibit=dict(ex, unit=f"{line}, {unit}" if line else unit))
     elif unit:
         sub = str(s.get("subtitle") or "").strip()
         names = [str(se.get("name") or "").strip() for se in s["chart"]["series"] if isinstance(se, dict)]

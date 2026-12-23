@@ -427,3 +427,113 @@ def test_every_other_conclusion_box_is_dark(tmp_path):
     R.render([copy.deepcopy(GYM), copy.deepcopy(BUSES), dict(copy.deepcopy(GYM), title="The same holds in winter")],
              str(out), carry=False, density="balanced")
     assert [bool(_named(sl, "ov_SoWhatArrow")) for sl in Presentation(str(out)).slides] == [True, False, True]
+
+
+# ------------------------------------------------------------------ found by the reviewer of the first fix
+def _argument(title, exhibit, unit, cats, vals, name):
+    return dict(copy.deepcopy(GYM), title=title, exhibit=exhibit, title_right="What it means",
+                chart={"kind": "column", "categories": cats, "unit": unit, "decimals": 0,
+                       "series": [{"name": name, "values": vals}]})
+
+
+def _drawn(page, tmp_path, *more):
+    out = tmp_path / "page.pptx"
+    R.render([copy.deepcopy(p) for p in (page, *more)], str(out), carry=False, density="balanced")
+    return Presentation(str(out)).slides[0]
+
+
+@pytest.mark.parametrize("line, unit, want", [
+    ("Full year 2026", "EGP M", "Full year 2026, EGP M"), ("Average of three years", "t", "Average of three years, t"),
+    ("", "ML", "ML"), ("EGP million, 2026", "EGP M", "EGP million, 2026"), ("Thousand minutes, 2026", "k min", "Thousand minutes, 2026"),
+    ("Thousand tonnes a year", "k", "Thousand tonnes a year")])
+def test_an_exhibits_line_names_the_unit_of_its_chart(line, unit, want):
+    """A line that only says when ("Full year 2026") left bars of 560 and 410 with no unit anywhere on the page."""
+    from engines.forge.unit_style import name_units
+    page = _argument("Steel leads the order book", {"title": "Orders by product line", "unit": line}, unit,
+                     ["Steel", "Cement"], [560, 410], "Orders")
+    got = name_units(page)
+    assert got["exhibit"]["unit"] == want and not got.get("subtitle")
+
+
+def test_the_unit_is_on_the_page(tmp_path):
+    sl = _drawn(_argument("Steel leads the order book", {"title": "Orders by product line", "unit": "Full year 2026"}, "EGP M",
+                          ["Steel", "Cement", "Glass", "Paint"], [560, 410, 120, 95], "Orders"), tmp_path)
+    assert sum("EGP M" in s.text_frame.text for s in sl.shapes if s.has_text_frame) == 1
+
+
+LONG_WORDS = {
+    "english": ("quarters", ["Internationalisation", "Telecommunications", "Disintermediation", "Decarbonisation"], [1, 3, 2, 1]),
+    "german": ("quarters", ["Kundenzufriedenheit", "Digitalisierung", "Geschäftsführung", "Einkauf"], [2, 1, 3, 2]),
+    "even": ("quarters", ["Rechtsschutzversicherung", "Bezirksverwaltung", "Verkehrsinfrastruktur", "Finanzen"], [1, 1, 1, 1]),
+    "longest": ("quarters", ["Krankenversicherungsbeiträge", "Betriebskostenabrechnung", "Datenschutzgrundverordnung", "Nahverkehr"], [1, 2, 3, 1]),
+    "in the points": ("quarters", ["Tax", "Trade", "Labour", "Health"], [3, 1, 2, 2]),
+}
+
+
+@pytest.mark.parametrize("case", LONG_WORDS)
+def test_no_word_of_a_column_is_broken(tmp_path, case):
+    """A word wider than its column counts as one line however wide it is: "Telecommunic|ations", its end over the rule."""
+    layout, heads, many = LONG_WORDS[case]
+    said = ["Internationalisation" if case == "in the points" else "New rules from May", "One owner for each", "Monthly review"]
+    sl = _drawn(_grid("Four forces reshape the operator", layout, "boxed", *(_text(h, None, *said[:k]) for h, k in zip(heads, many))), tmp_path)
+    bad = []
+    for b in _body(sl):
+        for p in _pars(b.sh):
+            for word in p.text.split():
+                need = text_width_in(word, _size(p), R._font("body", any(r.font.bold for r in p.runs)))
+                if need > _inner(b)[1] + 0.01:
+                    bad.append((b.sh.name, word, _size(p), round(need, 2), round(_inner(b)[1], 2)))
+    assert not bad, bad
+
+
+def _three(title, layout, first, second, chart):
+    return _grid(title, layout, "boxed", _text(*first), _text(*second), _chart(chart, ["Q1", "Q2", "Q3"], [21, 25, 31]))
+
+
+@pytest.mark.parametrize("page", [
+    _three("Port calls grow while the cranes wait", "main_stack", ("Cranes", "Two of nine are down", "Parts take eight weeks"),
+           ("Trucks", "Arrivals bunch at noon", "No slot system", "Gate opens late"), "Ship calls per week"),
+    _three("Parcel volumes outgrow the two depots", "quarters", ("Depots", "Both run at 94%", "The lease ends in May"),
+           ("Vans", "Eleven are leased", "Four need repair"), "Parcels per hour"),
+    _three("المبيعات تنمو أسرع من المخزون", "main_stack", ("المخزون", "يكفي عشرين يوما", "التوريد يتأخر أسبوعا"),
+           ("الفروع", "ثلاثة فروع جديدة", "فرع واحد مغلق"), "المبيعات")], ids=["port", "parcels", "arabic"])
+def test_two_short_texts_stand_beside_a_full_height_chart(tmp_path, page):
+    """One text alone at the head of a blank half page, with the chart squeezed under the other: the lone text was scored
+    as if it ran down its column in rows, and it is only drawn so when every column holds one part."""
+    sl = _drawn(page, tmp_path)
+    chart = _box(next(s for s in sl.shapes if s.has_chart))
+    assert chart.h >= 3.8, round(chart.h, 2)
+    texts = [h for h in _panel_heads(sl) if h.sh.text_frame.text in {p["heading"] for p in page["parts"] if p["type"] == "text"}]
+    assert len(texts) == 2 and abs(texts[0].x - texts[1].x) < 0.02, "the two texts share a column"
+
+
+MARKED = {
+    "chart": _grid("Staff costs are the whole overrun", "main_side", "boxed",
+                   _chart("Overrun by line, $M", ["Staff", "Rent", "Fuel"], [14, 2, 1], "$M"),
+                   {"type": "callout", "heading": "So what", "text": "Freeze hiring in the two back offices until the new roster is agreed with the union."}),
+    "three figures": _grid("Three clinics carry the waiting list", "main_side", "boxed",
+                           _stats("Patients waiting by clinic", ("420", "North"), ("310", "South"), ("95", "West")),
+                           {"type": "callout", "heading": "Our advice", "text": "Move two surgeons from West to North until the list is shorter than six weeks."}),
+    "two figures": _grid("The museum lives on two halls", "main_side", "boxed",
+                         _stats("Visitors per day", ("1,900", "Main hall"), ("700", "Garden")),
+                         {"type": "callout", "heading": "Decision", "text": "Open the main hall one hour earlier in July and August."}),
+    "arabic": _grid("العيادة تحتاج إلى طبيبين", "main_side", "boxed", _stats("المرضى في اليوم", ("420", "الصباح"), ("310", "المساء")),
+                    {"type": "callout", "heading": "القرار", "text": "تعيين طبيبين قبل الصيف."}),
+}
+
+
+@pytest.mark.parametrize("name", MARKED)
+def test_the_accent_line_follows_a_heading_that_was_set_larger(tmp_path, name):
+    """The spacing pass raised the heading from 14 to 16 or 20 pt after its line was drawn: the line stopped before "$M"."""
+    sl = _drawn(MARKED[name], tmp_path)
+    marks, heads, bad = _named(sl, "ov_HeadingMark"), _panel_heads(sl), []
+    assert len(heads) == len(marks) == 2
+    for h in heads:
+        p, m = _pars(h.sh)[0], _pair(marks, h)
+        x, w = _inner(h)
+        ends = (m.x, x + w - _width(p)) if name == "arabic" else (m.right, x + _width(p))      # Arabic starts at the right
+        if abs(ends[0] - ends[1]) > 0.06:
+            bad.append((p.text, _size(p), "line ends", round(ends[0], 2), "words end", round(ends[1], 2)))
+        if name == "arabic":
+            assert abs(m.right - (x + w)) < 0.03, "the line starts where the words start"
+    assert not bad, bad

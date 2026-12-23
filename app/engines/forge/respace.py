@@ -671,6 +671,8 @@ def finish(path: str) -> int:
     prs = Presentation(path)
     sizes = {SP._run_size(sh) for sl in prs.slides for sh in sl.shapes if _has_text(sh)} - {None}
     k = sum(even_type(sl, sizes) for i, sl in enumerate(prs.slides) if i)
+    from .page_balance import fit_marks
+    k += sum(fit_marks(sl) for sl in prs.slides)           # every size is final: the accent lines follow their words
     from .last_line import settle as last_lines
     k += sum(last_lines(sl) for sl in prs.slides)          # no block ends on one short word (spacing S16)
     if k:

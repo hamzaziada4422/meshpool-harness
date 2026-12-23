@@ -21,6 +21,7 @@ from . import spacing as SP
 
 EMU = 914400
 ROW_MIN, ROW_MAX = 2, 5           # rows a column of words may stand as
+ROWS_BLANK = 0.3                  # of a column's free height still reads as free when its words stand as rows down it
 ROW_SHORT = 0.6                   # words that fill less than this share of their column are set as rows
 ACROSS_MAX = 4                    # columns of words under a page-wide exhibit
 ACROSS_SHORT = 0.6                # the longest line, as a share of the width: from here on a plain list uses the page
@@ -33,6 +34,8 @@ ROW_AIR = 0.16                    # a row's line to its words, when no neighbour
 BOX_TAKES = 0.6                   # inches a box round a takeaway may grow by itself to end with its column
 UNDER_ROW = 1.1                   # the tallest row of a list under other panels
 LEAD_PT = {12: 14, 14: 16, 16: 20, 20: 20}      # the panel's own claim over its points, one step up the scale
+_MARK = re.compile(r"ov_(?:HeadingMark(\d+)|([A-Z][A-Za-z]*?)Bar(\d+))$")      # an accent line, and whose it is
+ARGUMENT_HEADS = {"1": "role_subtitle_ExhibitTitle", "2": "role_subtitle_Right"}
 LINE_ROOM = 0.93                  # large words wrap sooner in the house face than measured
 
 
@@ -53,8 +56,57 @@ def mark_width(text: str, size: float, w: float, line: int = -1) -> float:
     """The width of an accent line: that of the words it stands against (the last line of a heading over it, the first
     of one under it), never a fixed length and never cut."""
     from .respace import _scaled
-    size = _scaled(size)                                  # 13 pt is set down to 12 on the page (respace.on_scale)
+    return _ends(text, _scaled(size), w, line)            # 13 pt is set down to 12 on the page (respace.on_scale)
+
+
+def _ends(text: str, size: float, w: float, line: int) -> float:
     return max(0.1, min(w, R._need_w(lines_of(text, size, w)[line], size, True)))
+
+
+def fit_marks(sl) -> int:
+    """Each accent line as wide as its words are now: the spacing pass and the deck's type scale set headings larger or
+    smaller after the line was drawn, and it stopped under the middle of them. Returns how many changed."""
+    named = {sh.name: sh for sh in sl.shapes if sh.name}
+    turned = any(name.startswith("rtl:mirrored") for name in named)      # an Arabic page: lines start at the right
+    k = 0
+    for name, mark in named.items():
+        m = _MARK.match(name)
+        if not m:
+            continue
+        i = m.group(1) or m.group(3)
+        heads = [f"Heading{i}", f"Tab{i}", ARGUMENT_HEADS.get(i)] if m.group(1) else [f"{m.group(2)}Card{i}"]
+        head = next((named[h] for h in heads if h in named and named[h].has_text_frame), None)
+        par = next((p for p in head.text_frame.paragraphs if p.text.strip()), None) if head is not None else None
+        size = next((r.font.size.pt for r in par.runs if r.font.size), None) if par is not None else None
+        if not size:
+            continue
+        tf = head.text_frame
+        before, after = (tf.margin_right, tf.margin_left) if turned else (tf.margin_left, tf.margin_right)
+        inset = before / EMU if m.group(1) else 0.0       # a line under a heading runs from the panel's edge, badge and all
+        room = (head.width - before - after) / EMU
+        w = int((inset + _ends(par.text, size, room, -1 if m.group(1) else 0)) * EMU)
+        if abs(w - mark.width) > 0.01 * EMU:
+            if turned:
+                mark.left += mark.width - w
+            mark.width = w
+            k += 1
+    return k
+
+
+def whole(text: str, size: float, w: float, bold: bool = False) -> bool:
+    """No word of the text is wider than its place: a word on its own counts as one line however wide it is, and the
+    program breaks it in the middle."""
+    return all(R._need_w(word, size, bold) <= w for word in str(text or "").split())
+
+
+def whole_blocks(blocks, w: float, sized=lambda z: z) -> bool:
+    return all(whole(b["text"], sized(b["size"]), w - (0.2 if b.get("bullet") else 0.0), bool(b.get("bold"))) for b in blocks)
+
+
+def word_scale(blocks, w: float) -> float:
+    """How far these blocks must be set down for their widest word to fit its line; 1.0 when every word does."""
+    return min([1.0] + [(w - (0.2 if b.get("bullet") else 0.0)) / max(0.01, R._need_w(word, b["size"], bool(b.get("bold"))))
+                        for b in blocks for word in str(b["text"] or "").split()])
 
 
 # ------------------------------------------------------------------ what a panel says
@@ -102,8 +154,14 @@ def rows_plan(part, w: float, h: float, by_table: bool = False) -> dict | None:
     from .parts import STEP_GAP
     rh = (h - STEP_GAP * (len(pts) - 1)) / len(pts)
     z = next((z for z in _sizes((12 if pts[0]["lead"] else 14) if by_table else FEW_TOP if len(pts) == 2 else BODY_TOP)
-              if all(R._need([_block(p, z)], w * LINE_ROOM) <= 0.8 * rh for p in pts)), None)
+              if all(R._need([_block(p, z)], w * LINE_ROOM) <= 0.8 * rh and whole_blocks([_block(p, z)], w * LINE_ROOM) for p in pts)), None)
     return {"points": pts, "size": z, "rh": rh} if z and (z >= 14 or by_table) else None      # smaller than a list would set it: a list
+
+
+def rows_blank(part, w: float, h: float) -> float:
+    """The share of a lone column's free height that still reads as free: three points or more stand as rows down it, two
+    are a line at its head and a line at its middle, with the page blank under each."""
+    return ROWS_BLANK if len(points(part) or ()) > 2 and rows_plan(part, w, h) else 1.0
 
 
 def draw_rows(ctx, sl, n, plan, box, i, tint=False, foot=0.0, middle=False) -> None:
@@ -173,7 +231,7 @@ def across_plan(part, w: float, h: float | None = None) -> dict | None:
     if part.get("_under") and max(lines(p, BODY_TOP) for p in said) > 2:
         return None                                       # what is to be read in full stays one panel under its table
     for z, most in ((16, 2), (14, 3), (12, 9)):
-        if max(lines(p, z) for p in said) > most:
+        if max(lines(p, z) for p in said) > most or not whole_blocks([_block(p, z) for p in said], iw * LINE_ROOM):
             continue
         head = R._need([_block(p, z) for p in lead], w) + 0.14 if lead else 0.0
         body = max(R._need([_block(p, z)], iw * LINE_ROOM) for p in said) + (2 * CELL_PAD if tint else 0.08)
@@ -227,13 +285,16 @@ def column_rows(ctx, sl, n, units, spans, box, heads, icons=None, name="Pillar",
     up = PILLAR_ICON + 0.24 if icons else 0.0
     words = [[{"text": _txt(b), "bold": bool(b.get("_lead")), "prov": b.get("prov")} for b in u["bullets"]] for u in units]
     plan = None
-    for z, most in ((20, 2), (16, 2), (14, 3)):
+    long_ = not all(whole(bl[-1]["text"], 14, tw * LINE_ROOM, True) for bl, tw in zip(heads, tws))      # only a name too long
+    for z, most in ((20, 2), (16, 2), (14, 3), *(((12, 3),) if long_ else ())):                         # for 14 pt takes 12
         tall = max(R._need([dict(c, size=z)], tw * LINE_ROOM) for cs, tw in zip(words, tws) for c in cs)
         if max(_lines(c["text"], tw * LINE_ROOM, z) for cs, tw in zip(words, tws) for c in cs) > most:
             continue
-        hz = next((q for q in HEAD_TOPS if (q <= 20 or k <= 3) and all(_lines(b["text"], tw * LINE_ROOM, q) == 1
-                                                                       for bl, tw in zip(heads, tws) for b in bl)), 16)
-        hz = max(hz, z)
+        fits = lambda q, one: all(whole(b["text"], q, tw * LINE_ROOM, True) and (not one or _lines(b["text"], tw * LINE_ROOM, q) == 1)  # noqa: E731, B023
+                                  for bl, tw in zip(heads, tws) for b in bl[-1:])
+        hz = next((q for q in HEAD_TOPS if (q <= 20 or k <= 3) and q >= z and fits(q, True)), z if z < 16 and not fits(16, False) else max(16, z))
+        if not fits(hz, False) or not all(whole_blocks([dict(c, size=z)], tw * LINE_ROOM) for cs, tw in zip(words, tws) for c in cs):
+            continue                                      # a heading never stands smaller than its points, and no word is broken
         hb = [[dict(b, size=hz if q == len(bl) - 1 else R.bump(12)) for q, b in enumerate(bl)] for bl in heads]
         hh = 0.14 + max(R._need(bl, tw) for bl, tw in zip(hb, tws)) + 0.12
         if up + hh + k * (tall + 0.2) <= h:
@@ -267,10 +328,10 @@ def blank(part, w: float, h: float, alone: bool) -> float:
     short lines counted as full, so three words at the left of an empty page won over the columns asked for."""
     if part.get("type") not in ("text", "callout", "quote") or w < 0.6 * (R.RIGHT - R.LEFT) or across_plan(part, w):
         return 0.0
-    from .parts import _text_blocks
+    from .parts import GAP, _text_blocks
     bl = _text_blocks(part)
     used = max((R._need_w(b["text"], b["size"], bool(b.get("bold"))) + (0.2 if b.get("bullet") else 0) for b in bl), default=w)
-    return max(0.0, 1 - used / w - (1 - ACROSS_SHORT)) * w * h if len(bl) > 1 else 0.0
+    return (1 - used / w) * w * (h + GAP) if len(bl) > 1 and used < ACROSS_SHORT * w else 0.0      # the gap under it is as blank
 
 
 # ------------------------------------------------------------------ a dashboard's rows and figures

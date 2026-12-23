@@ -1142,9 +1142,10 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
     room = h - top - pad
     tws = [R.span24(a, b)[1] - 2 * pad for a, b in spans]
     from .respace import _scaled                          # judged in the sizes the page is set in: 18 pt went down to 16
+    said = lambda q: [_pillar_blocks(u, q, (j + 1) if steps else None) for j, u in enumerate(units)]  # noqa: E731
+    unbroken = lambda q: all(PB.whole_blocks(bl, tw * PB.LINE_ROOM, _scaled) for bl, tw in zip(said(q), tws))  # noqa: E731
     z = next((z for z in (9, 6, 4, 3, 2, 1) if max(R._need(  # afterwards, and the lower half of every card stayed empty
-        [dict(b_, size=_scaled(b_["size"])) for b_ in _pillar_blocks(u, z, (j + 1) if steps else None)], tws[j])
-        for j, u in enumerate(units)) <= room * 0.8), 0)
+        [dict(b_, size=_scaled(b_["size"])) for b_ in bl], tw) for bl, tw in zip(said(z), tws)) <= room * 0.8 and unbroken(z)), 0)
     need = max(R._need(_pillar_blocks(u, z, (j + 1) if steps else None), tws[j]) for j, u in enumerate(units))
     figs = any(u.get("figure") for u in units)
     head_ = PILLAR_ICON + 0.36 if has_icon else 0.1
@@ -1159,7 +1160,7 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
         if least < SP.HOLLOW * h and not figs:         # no box: the words start under the end of their rule, at the
             pad, top = 0.0, 0.3                        # largest size that fits the wider column
             room, tws = h - top, [R.span24(a, b)[1] - 0.15 for a, b in spans]
-            fits = [q for q in (4, 2, 1, 0) if max(R._need(_pillar_blocks(u, q, (j + 1) if steps else None), tws[j]) for j, u in enumerate(units)) <= room]
+            fits = [q for q in (4, 2, 1, 0) if max(R._need(_pillar_blocks(u, q, (j + 1) if steps else None), tws[j]) for j, u in enumerate(units)) <= room and unbroken(q)]
             z = fits[0] if fits else 0
             need = max(R._need(_pillar_blocks(u, z, (j + 1) if steps else None), tws[j]) for j, u in enumerate(units))
     boxed = least >= SP.HOLLOW * h or bool(figs)       # a column with far fewer words than its neighbours stands open: no
@@ -1183,9 +1184,11 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
         top = (PILLAR_ICON + 0.2 if has_icon else 0.0) + 0.2
         room, tws = h - top, [R.span24(a, b)[1] - 0.2 for a, b in spans]
         tall = lambda q: max(R._need(_pillar_blocks(u, q, (j + 1) if steps else None), tws[j] * PB.LINE_ROOM) for j, u in enumerate(units))  # noqa: E731
-        z = next((q for q in (9, 6, 4, 3, 2, 1) if tall(q) <= room * 0.8), 0)
+        z = next((q for q in (9, 6, 4, 3, 2, 1) if tall(q) <= room * 0.8 and unbroken(q)), 0)
         need, one = tall(z), 1.0 if tall(z) <= room else one
         airy = min(OPEN_AIR, max(0.0, 0.92 * room - need) * 72 / airy) if airy else 0.0
+    if not z:                                              # a word too long for its column at the smallest step: the set goes
+        one = min([one] + [PB.word_scale(bl, tw) for bl, tw in zip(said(0), tws)])                 # down with it, to FLOOR
     for j, u in enumerate(units):                          # the rest between the points, the same in every card
         a, b = spans[j]
         cx, cw = R.span24(a, b)
@@ -3026,7 +3029,8 @@ def _compose_one(parts, lay, look, top, bottom):
                 - measure(parts[extra], widths[c], look)[1] - GAP for c in range(len(cols))]
         cols[max(range(len(cols)), key=lambda c: room[c])][1].append(extra)
     out, over_all, empty = [], 0.0, 0.0
-    for (sp, slots), w in zip(cols, widths):
+    abreast = len(cols) > 1 and all(len(sl_) == 1 for _sp, sl_ in cols)      # one part a column: only then does a_grid set
+    for (sp, slots), w in zip(cols, widths):                                 # a short list as rows down its column (_row)
         x = R.span24(*sp)[0]
         slots = [j for j in slots if j < len(parts)]
         if not slots:
@@ -3112,7 +3116,7 @@ def _compose_one(parts, lay, look, top, bottom):
             rows_ = as_rows(slots[-1])                     # a list ends with the column beside it, as rows
         if rows_:
             hs[slots[-1]] += left
-            empty += ROWS_BLANK * left * w
+            empty += PB.ROWS_BLANK * left * w
         room = 0.0                                         # a so-what under its evidence: room for the pointer
         if len(slots) > 1 and parts[slots[-1]].get("type") == "callout" and \
                 parts[slots[-2]].get("type") in EVIDENCE_PARTS and gap + push < POINTER_GAP:
@@ -3128,8 +3132,8 @@ def _compose_one(parts, lay, look, top, bottom):
         if rows_:
             out[-1] = (*out[-1][:2], dict(out[-1][2], _rows=True))
         left_ = max(0.0, H - (y - gap - top)) * w
-        if len(slots) == 1 and len(cols) > 1 and HS.consulting() and PB.rows_plan(parts[slots[0]], w, H):
-            left_ *= ROWS_BLANK                            # drawn as rows the height of the column (page_balance)
+        if abreast and HS.consulting():
+            left_ *= PB.rows_blank(parts[slots[0]], w, H - _overhead(parts[slots[0]], w, look)[0])
         empty += left_ + sum(PB.blank(p, b[2], b[3], len(cols) == 1) for j, b, p in out if j in slots)
     if len(cols) == 2 and all(len(s_) == 2 for _sp, s_ in cols) and max((j for _sp, s_ in cols for j in s_), default=9) < len(parts):
         nat = lambda e: measure(parts[e[0]], e[1][2], look, int(e[2].get("_bump") or 0))[1 if e[2].get("type") not in FLEX else 0]  # noqa: E731
@@ -3157,7 +3161,6 @@ def _compose_one(parts, lay, look, top, bottom):
 # slivers and "Nort/h Africa", a half-width roadmap broke words. The composer gives them the full width when the
 # slide fits that way, and otherwise the widest column it can.
 WIDE_STEPS = 6
-ROWS_BLANK = 0.3          # of a column's free height still reads as free when its few words stand as rows down it
 WIDE_OVER = 0.6           # inches of words a wider exhibit may push to the notes rather than sit in a third column
 
 
