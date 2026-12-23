@@ -49,6 +49,11 @@ BRIDGE = {"archetype": "waterfall_bridge", "title": "الرعاية المنزل
           "chart": {"kind": "waterfall", "categories": ["إيرادات 2025", "المستشفيات", "الرعاية المنزلية", "إيرادات 2028"],
                     "series": [{"name": "الإيرادات", "values": [640, 48, 148, 836]}], "unit": "مليون ريال", "decimals": 0},
           "takeaway": _t("الرعاية المنزلية تضيف 148 مليون ريال"), "bullets": [_t("المستشفيات تضيف 48 مليون ريال")], "source": _t("نموذج النمو")}
+STACK = {"archetype": "stacked_composition", "title": "الخدمات الرقمية ترتفع إلى خُمس الإيرادات", "subtitle": "الإيرادات حسب القطاع، مليون ريال",
+         "chart": {"kind": "stacked_column", "categories": ["2026", "2027", "2028", "2029"], "unit": "مليون ريال", "decimals": 0,
+                   "series": [{"name": "المستشفيات", "values": [420, 440, 455, 470]}, {"name": "الرعاية المنزلية", "values": [180, 230, 280, 330]},
+                              {"name": "الخدمات الرقمية", "values": [60, 110, 155, 200]}]},
+         "takeaway": _t("ينمو الإجمالي من 660 إلى 1,000 مليون ريال"), "bullets": [_t("الخدمات الرقمية تضيف 140 مليون ريال")], "source": _t("الخطة المالية")}
 TABLE = {"archetype": "table_focus", "title": "الرياض تجمع أسرع نمو وأعلى هامش", "subtitle": "مقارنة المدن، 2025",
          "table": {"columns": ["المدينة", "الإيرادات", "الحالة", "الهامش (%)"], "size": 12, "highlight_rows": [0],
                    "rows": [["الرياض", "240", "جاهز", "19.5"], ["جدة", "180", "جاهز", "13.8"], ["الدمام", "110", "قيد الدراسة", "12.1"]]},
@@ -90,7 +95,7 @@ def on(tmp_path_factory):
     MT.FILES.update({k: f"{k}.pptx" for k in ODD})
 
     def get(name, *slides):
-        key = (name, *[s["title"] for s in slides])
+        key = (name, repr(slides))
         if key not in seen:
             out, prof = d / f"{len(seen)}.pptx", {}
             if name:
@@ -158,6 +163,40 @@ def test_the_lines_of_a_bridge_join_the_bars_they_belong_to(on):
     lines = sorted(_drawn(sl, "ov_BridgeLine"), key=lambda s: s.top)
     assert len(lines) == 3
     assert (lines[0].left < lines[-1].left) == _turned(_chart(sl).chart, "catAx")
+
+
+def test_the_total_over_a_stack_is_that_stacks_total(on):
+    """660, 780, 890 and 1,000 rise from 2026 to 2029: the first total stands over the first column, wherever that is."""
+    sl = on(None, STACK)[0].slides[0]
+    totals = {sh.text_frame.text: sh.left for sh in _drawn(sl, "ov_StackTotal")}
+    assert set(totals) == {"660", "780", "890", "1,000"}
+    assert (totals["660"] > totals["1,000"]) == _turned(_chart(sl).chart, "catAx")
+
+
+def _words(sh):
+    """The room a shape leaves for its words: its box less its own left and right margins."""
+    tf, (x0, y0, x1, y1) = sh.text_frame, _box(sh)
+    return x0 + tf.margin_left / EMU, y0, x1 - tf.margin_right / EMU, y1
+
+
+def _over(a, b) -> bool:
+    return min(a[2], b[2]) - max(a[0], b[0]) > 0.05 and min(a[3], b[3]) - max(a[1], b[1]) > 0.05
+
+
+def test_the_number_of_a_point_stands_beside_its_words(on):
+    """The card keeps a wide margin for its number; turned round, the number moved to the right and the margin stayed left."""
+    sl = on(None, dict(COLUMN, bullets=[*COLUMN["bullets"], _t("المستشفيات ما زالت أكبر قناة")]))[0].slides[0]
+    cards, badges = _drawn(sl, "ov_PointCard"), _drawn(sl, "ov_PointBadge")
+    assert cards and badges
+    assert [(c.name, b.name) for c in cards for b in badges if _over(_words(c), _box(b))] == []
+
+
+def test_what_a_step_involves_stays_clear_of_who_does_it(on):
+    """On a dark master the closing page is a row of blocks; the middle words keep a margin for the owner's column."""
+    sl = on("obsidian", COVER, STEPS)[0].slides[1]
+    detail, when = _drawn(sl, "Detail"), _drawn(sl, "When")
+    assert len(detail) == len(when) == 3
+    assert [(d.name, w.name) for d in detail for w in when if _over(_words(d), _words(w))] == []
 
 
 def _said(prs) -> list:
