@@ -9,6 +9,7 @@ import re
 import struct
 import zipfile
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -254,12 +255,25 @@ def test_the_preview_shows_the_words_or_says_what_to_export(proj):
     (proj / "a.zip").write_bytes(pack({"notes/readme.txt": "hi"}))
     m = P.meta(str(proj), "budget.numbers")
     assert m["kind"] == "md" and m["read"] and "1234567.89" in m["text"]
+    assert m["text"].startswith("## Sheet: Sales")                  # the pane already shows the file's name
     assert "notes/readme.txt" in P.meta(str(proj), "a.zip")["text"]
     m = P.meta(str(proj), "plan.dwg")
     assert m["kind"] == "none" and "export it as PDF or DXF" in m["note"]
     assert "export it as PDF or DXF" in FA.read(str(proj), "plan.dwg")["note"]
     (proj / "art.psd").write_bytes(b"8BPS\0\1" + b"\0" * 40)
     assert "export it as PNG or PDF" in P.meta(str(proj), "art.psd")["note"]
+
+
+def test_a_negative_number_in_a_previewed_table_keeps_its_sign_in_front_in_arabic():
+    css = (Path(P.__file__).parent / "app.css").read_text(encoding="utf-8")
+    rule = re.search(r"\.pv-md td\{([^}]*)\}", css).group(1)
+    assert "unicode-bidi:plaintext" in rule                       # without it -0.5 is drawn as 0.5- in a right-to-left page
+
+
+def test_the_project_page_shows_the_whole_sentence_about_a_file_it_cannot_read():
+    ui = Path(P.__file__).parent                                  # on one line, the half that says what to export was cut off
+    assert '<small class="kwhy">${esc(k.why)}' in (ui / "projects.js").read_text(encoding="utf-8")
+    assert re.search(r"\.kwhy\{[^}]*white-space:normal", (ui / "app.css").read_text(encoding="utf-8"))
 
 
 def test_the_preview_does_not_unpack_a_bomb(proj, monkeypatch):

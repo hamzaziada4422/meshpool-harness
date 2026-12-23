@@ -227,7 +227,7 @@ def read_zip(p: Path) -> str:
             name = _zip_name(i)
             if len(rows) < LISTED or _outside(name, link):
                 rows.append((name, i.file_size, link))
-    return _listing(p, rows, total, count, "To read one of them, extract it first (for example with unzip).",
+    return _listing(p, rows, total, count, "To read one of them, extract it first.",
                     ["It is protected with a password: ask the user for it, or for the files themselves."] if locked else [])
 
 
@@ -250,7 +250,7 @@ def read_tar(p: Path) -> str:
             if count >= COUNTED or time.monotonic() > until or total > 20_000_000_000:
                 notes = ["[This is a very large archive: only its first part is listed.]"]
                 break
-    return _listing(p, rows, total, count, "To read one of them, extract it first (for example with tar -xf).", notes)
+    return _listing(p, rows, total, count, "To read one of them, extract it first.", notes)
 
 
 def read_packed(p: Path, max_chars: int) -> str:
