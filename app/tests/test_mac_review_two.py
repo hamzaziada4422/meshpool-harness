@@ -310,7 +310,7 @@ class CaselessDisk:
         import builtins
         import io
         self.real = {"listdir": os.listdir}
-        for n in ("stat", "lstat", "open", "listdir", "scandir", "unlink", "rmdir", "mkdir", "chmod", "access"):
+        for n in ("stat", "lstat", "open", "listdir", "scandir", "unlink", "rmdir", "mkdir", "chmod", "access", "utime"):
             f = getattr(os, n)
             mp.setattr(os, n, lambda p=".", *a, _f=f, **k: _f(self.at(p), *a, **k))
         for n in ("rename", "replace"):

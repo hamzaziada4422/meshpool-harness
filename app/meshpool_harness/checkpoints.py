@@ -216,8 +216,8 @@ HASHED = "!sha:"
 
 UNSEEN = "!unreadable"              # a file, or with a "/" a folder, that is there and could not be read
 ONLINE = "!online"                  # a cloud folder's file whose contents are not on this computer
-MOVED = "!maybe-moved"              # new in a turn, and it may be a file that could not be seen when the turn began
-OVER = "!maybe-over:"               # the same, on the name of a file that was there: what that held follows the colon
+MAYBE_NOTE = ("it may be one of your own files, moved or renamed: meshpool could not see all of them when the turn began, so "
+              "it was left as is")
 
 
 def _blind(manifest: dict, path: str) -> bool:
@@ -229,9 +229,17 @@ def _blind(manifest: dict, path: str) -> bool:
         any(manifest.get("/".join(parts[:i]) + "/") == UNSEEN for i in range(1, len(parts)))
 
 
-def _under_mark(v):
-    """What a name held before a file that could not be seen may have been moved onto it (None for a new name)."""
-    return (v[len(OVER):] or None) if isinstance(v, str) and v.startswith(OVER) else None if v == MOVED else v
+def _identity(path, st) -> list:
+    """What tells a file from every other, whatever its name: [device, inode, when it was made, size, modified time]."""
+    return [st.st_dev, st.st_ino, fsnames.born(path), st.st_size, st.st_mtime_ns]
+
+
+def _is(one: list, two: list) -> bool:
+    """Both are the same file. An inode is given to a new file once its file is gone, so the time it was made must be
+    the same too, or where the disk does not keep that, its size and modified time."""
+    if one[:2] != two[:2]:
+        return False
+    return one[2] == two[2] if one[2] is not None and two[2] is not None else one[3:] == two[3:]
 
 
 def _stored(v) -> bool:
@@ -297,12 +305,6 @@ def _why_unsaved(v) -> str:
         return "your .gitignore left it out, so Undo kept no earlier version and left it as is"
     if v == "!link":
         return "it was a link before, so Undo left it as is"
-    if isinstance(v, str) and v.startswith(OVER):
-        return ("it may hold one of your own files now, moved onto this name: meshpool could not see all of them when the "
-                "turn began, so it was left as is")
-    if v == MOVED:
-        return ("it may be one of your own files, moved or renamed: meshpool could not see all of them when the turn "
-                "began, so it was left as is")
     if v == ONLINE:
         return "its earlier version was only in the cloud, not on this computer, so it was left as is"
     return "its earlier version wasn't saved, so it was left as is"
@@ -739,7 +741,7 @@ class Checkpoints:
     def _touch_objects(self, values) -> None:
         now = time.time()
         for v in values:
-            s = _sha(_under_mark(v))
+            s = _sha(v)
             if not s:
                 continue
             p = self.objects / s[:2] / s[2:]
@@ -774,8 +776,8 @@ class Checkpoints:
     # ---------- reading the folder -----------------------------------------------------------------------------------
     def _scan(self, store: bool = True, persist: bool = True, dirs: set | None = None, look: dict | None = None) -> dict | None:
         """Walk the folder (stat only; hash just the files whose size or mtime changed). -> manifest or None.
-        `dirs`, when given, collects the folders walked (so a window can tell which ones a turn made). `look`: every
-        file's inode ("inodes"), and inode, size and time of what could not be seen ("unseen")."""
+        `dirs`, when given, collects the folders walked (so a window can tell which ones a turn made). `look`: the
+        inode of every file by its exact name ("ino"), and of what could not be seen what identifies it ("unseen")."""
         if self.disabled:
             return None
         cache = self._load_cache()
@@ -832,7 +834,7 @@ class Checkpoints:
                         return None
                     continue
                 if look is not None:
-                    look["inodes"].add(st.st_ino)
+                    look["ino"][rel] = st.st_ino
                 marker = ("!link" if stat.S_ISLNK(st.st_mode) else "!special" if not stat.S_ISREG(st.st_mode)
                           else "!ignored" if _ignored(rel, False, rules) else _big(st) if st.st_size > MAX_HASH else "")
                 if marker:
@@ -850,7 +852,7 @@ class Checkpoints:
                     if prev:
                         new_cache[rel] = prev
                     if look is not None:
-                        look["unseen"][rel] = (st.st_ino, st.st_size, st.st_mtime_ns)
+                        look["unseen"][rel] = _identity(p, st)
                     if not note(rel, ONLINE):
                         return None
                     continue
@@ -859,7 +861,7 @@ class Checkpoints:
                 except OSError:
                     sha = ""
                     if look is not None:
-                        look["unseen"][rel] = (st.st_ino, st.st_size, st.st_mtime_ns)
+                        look["unseen"][rel] = _identity(p, st)
                 if not note(rel, sha + mode if sha else "!unreadable"):
                     return None
                 if sha and st.st_mtime_ns < racy:
@@ -872,7 +874,7 @@ class Checkpoints:
             if look is not None:
                 with contextlib.suppress(OSError):
                     st = os.lstat(self.root / rel)
-                    look["unseen"][rel + "/"] = (st.st_ino, 0, st.st_mtime_ns)
+                    look["unseen"][rel + "/"] = _identity(self.root / rel, st)
         if persist:
             if hashed or len(new_cache) != len(cache):
                 self._cache_dirty = True
@@ -955,7 +957,7 @@ class Checkpoints:
     # ---------- windows (scan-mode turns, journal opaque tools) -----------------------------------------------------
     def _begin_window(self) -> dict | None:
         w = _win_open(str(self.root), str(self.store.resolve()), self.shared)
-        w["dirs"], w["look"] = set(), {"inodes": set(), "unseen": {}}
+        w["dirs"], w["look"] = set(), {"ino": {}, "unseen": {}}
         w["before"] = self._scan(dirs=w["dirs"], look=w["look"])
         if w["before"] is None:
             _win_close(w)
@@ -963,118 +965,120 @@ class Checkpoints:
         return w
 
     def _end_window(self, w) -> tuple:
-        """-> (pre, post, ambiguous paths, folders made, moves) for what changed since the window began. Folders are
-        only booked when no other chat worked in the folder at the same time (it may have made them). moves: see
-        _moved_here."""
+        """-> (pre, post, ambiguous paths, folders made, unseen) for what changed since the window began. Folders are
+        only booked when no other chat worked in the folder at the same time (it may have made them). unseen: see
+        _unseen_now; None unless something could not be seen when the window began."""
         if not w:
-            return {}, {}, set(), set(), {}
-        dirs = set()
-        after = self._scan(dirs=dirs)
+            return {}, {}, set(), set(), None
+        dirs, look = set(), {"ino": {}, "unseen": {}}
+        after = self._scan(dirs=dirs, look=look)
         over = _win_close(w) if "id" in w else w.get("over", False)
         if after is None:
-            return {}, {}, set(), set(), {}
+            return {}, {}, set(), set(), None
         before = w["before"]
         changed = [p for p in sorted(set(before) | set(after)) if not p.endswith("/") and before.get(p) != after.get(p)]
-        new_dirs = set() if over or w.get("dirs") is None else {d for d in dirs - w["dirs"] if not _blind(before, d)}
-        moves, not_made = self._moved_here(w, after, changed, new_dirs)
-        came_from = {m["from"] for m in moves.values()}
+        made = set() if over or w.get("dirs") is None else {d for d in dirs - w["dirs"] if not _blind(before, d)}
         fw = _foreign_since(self.root, self.shared, w["start"])
+        moved, unseen = set(), None
+        if any(v in (ONLINE, UNSEEN) for v in before.values()):
+            unseen, not_made = self._unseen_now(w, after, look["ino"], [p for p in changed if p not in fw], made)
+            made -= not_made
+            moved = {p for b, m in unseen["ids"].items() for p in (b, m["at"])}
+            changed = sorted({*changed, *moved})
         pre, post, amb = {}, {}, set()
         for path in changed:
             va = _val(after, path)
             gone = va is None and not _blind(after, path)
-            if _blind(before, path) and not gone and not self._written_since(path, w["start"]):
-                continue                    # only seen now, not changed: a folder the person allowed, a download
-            if after.get(path) in (ONLINE, UNSEEN) and not self._written_since(path, w["start"]):
-                continue                    # the same file, sent back to the cloud or closed
-            if path in came_from:
-                continue                    # it goes back there from its new name
+            if path not in moved:
+                if _blind(before, path) and not gone and not self._written_since(path, w["start"]):
+                    continue                # only seen now, not changed: a folder the person allowed, a download
+                if after.get(path) in (ONLINE, UNSEEN) and not self._written_since(path, w["start"]):
+                    continue                # the same file, sent back to the cloud or closed
             if _explained(fw.get(path), va):
-                moves.pop(path, None)
                 continue
             pre[path], post[path] = _val(before, path), va
-            if path in moves:               # not known to be the agent's: never removed or written over by Undo
-                pre[path] = MOVED if pre[path] is None else OVER + pre[path]
-                moves[path]["val"] = va
             if over:
                 amb.add(path)
-        # Meshpool's own writes made a folder: not the turn's
-        made = {d for d in new_dirs - not_made if not any(p.startswith(d + "/") for p in fw)}
-        return pre, post, amb, made, moves
+        made = {d for d in made if not any(p.startswith(d + "/") for p in fw)}   # Meshpool's own writes made them
+        return pre, post, amb, made, unseen
 
-    def _moved_here(self, w: dict, after: dict, changed: list, new_dirs: set) -> tuple:
-        """({path: {"from": path}}, folders not to call made): the changed paths that may hold a file which could not be
-        seen when the window began (only in the cloud, closed), under another name now. Undo removed the person's only
-        copy of "Plan.txt" when it was renamed "2026 Plan.txt" or moved over another file. "from" is its old name when
-        the file is known for certain (the same inode, size and time) and that name is free, else "".
+    def _unseen_now(self, w: dict, after: dict, ino: dict, changed: list, new_dirs: set) -> tuple:
+        """({"ids": {old name: {"id": identity, "at": name now, "val": value}}, "maybe": {path: value}}, folders not to
+        call made). Where the files are now that could not be seen when the window began (only in the cloud, or closed).
 
-        An unseen file that is still in its place and was only written to (a log, a database's folder) says nothing
-        about the turn's other files: of those, only one that is older than the turn can have come from there. When an
-        unseen file is gone and not found again, it may have been copied: then every new file may be it."""
+        One rule: a file is its identity, not its name. The same file in another place was moved, whatever else happened
+        to either name, and Undo takes it back ("ids"; "val" when its text could be read since and is still the old one).
+        What cannot be followed so is only suspected ("maybe"), and Undo leaves it: a file out of a closed folder, or a
+        copy. Of an unseen file that is still in its place and was written to (a log, a database's folder) nothing
+        follows for the turn's other files, except for one that is older than the turn or has that file's size or time.
+        When one is gone and not found, every new file may be a copy of it."""
         before, start, look = w["before"], w["start"], w.get("look")
-        blind = [p for p, v in before.items() if v in (ONLINE, UNSEEN)]
-        if not blind:
-            return {}, set()
-        unseen = (look or {}).get("unseen", {})
-        now: dict = {}                           # changed file or new folder -> its stat
-        for p in [*(p for p in changed if after.get(p) is not None and p not in blind), *new_dirs]:
-            with contextlib.suppress(OSError):
-                now[p] = os.lstat(self.root / p)
-        at: dict = {}
-        for p, st in now.items():
-            at.setdefault(st.st_ino, []).append(p)
-        moves: dict = {}
+        ids, maybe, by_ino = {}, {}, {}
+        for p, n in ino.items():
+            by_ino.setdefault(n, []).append(p)
         left, gone, sizes, times, moved_dirs = False, look is None, set(), set(), set()
-        for p in blind:
-            info = unseen.get(p)
+
+        def here(p, want) -> bool:
             try:
-                st = os.lstat(self.root / p)
+                return _is(want, _identity(self.root / p, os.lstat(self.root / p)))
             except OSError:
-                st = None
+                return False
+        for p in [p for p, v in before.items() if v in (ONLINE, UNSEEN)]:
+            want = (look or {}).get("unseen", {}).get(p)
             if p.endswith("/"):
-                if st is not None and stat.S_ISDIR(st.st_mode) and (info is None or st.st_ino == info[0]):
-                    left = left or self._written_since(p.rstrip("/"), start) or any(
-                        self._written_since(os.path.relpath(os.path.join(d, n), self.root), start)
-                        for d, dirs, files in os.walk(self.root / p) for n in dirs + files)
+                d = p.rstrip("/")
+                if (self.root / d).is_dir() and (want is None or here(d, want)):
+                    left = left or self._written_since(d, start) or any(
+                        self._written_since(os.path.relpath(os.path.join(x, n), self.root), start)
+                        for x, dirs, files in os.walk(self.root / d) for n in dirs + files)
                     continue
-                hits = [q for q in at.get(info[0], []) if q in new_dirs] if info else []
+                hits = [q for q in new_dirs if want and here(q, want)]
                 moved_dirs.update(hits)
                 left, gone = True, gone or not hits
                 continue
-            if st is None and _unknown(p, after):
-                continue                         # its folder is closed now
-            if st is None:
-                exact = [q for q in at.get(info[0], []) if q not in new_dirs
-                         and (now[q].st_size, now[q].st_mtime_ns) == info[1:]] if info else []
-                if exact and _stored(after.get(exact[0])) or exact and _hashed(after.get(exact[0])):
-                    moves[exact[0]] = {"from": p}
+            at = [q for q in by_ino.get(want[1], []) if here(q, want)] if want else []
+            if p in at:
+                if not self._written_since(p, start):
                     continue
-                if after.get(p) is not None:
-                    continue                     # ".name.icloud": sent back to the cloud
-                gone = True
-            elif not self._written_since(p, start):
+            elif at:
+                q = min(at, key=lambda q: (before.get(q) is not None, q))
+                st = os.lstat(self.root / q)
+                same = [st.st_size, st.st_mtime_ns] == want[3:]
+                ids[p] = {"id": want, "at": q, "val": after[q] if same and _stored(after.get(q)) else None}
                 continue
+            elif _blind(after, p) or p in after and want is None:
+                continue                         # in a folder that is closed now, or back in the cloud (.name.icloud)
+            elif p not in after:
+                gone = True
             left = True
-            if info and info[1]:
-                sizes.add(info[1])
-                times.add(info[2])
+            if want and want[3]:
+                sizes.add(want[3])
+                times.add(want[4])
+        taken = {m["at"] for m in ids.values()}
         if left or gone:
-            seen = (look or {}).get("inodes", set())
-            for p, st in now.items():
-                if p in moves or p in new_dirs:
+            seen = set((look or {}).get("ino", {}).values())
+            for p in changed:
+                if p in taken or after.get(p) is None or _blind(before, p):
                     continue
-                new = before.get(p) is None
-                if not (any(p.startswith(d + "/") for d in moved_dirs) or gone and new
+                try:
+                    st = os.lstat(self.root / p)
+                except OSError:
+                    continue
+                if not (any(p.startswith(d + "/") for d in moved_dirs) or gone and before.get(p) is None
                         or st.st_size in sizes or st.st_mtime_ns in times):
                     if st.st_ino in seen:        # a file that was seen, under another name or edited in place
                         continue
                     birth = fsnames.born(self.root / p)
                     if st.st_mtime >= start - 1 and (birth is None or birth >= start - 0.05):
                         continue
-                moves[p] = {"from": ""}
-        not_made = {d for d in new_dirs if d in moved_dirs or gone or left and d in now and
-                    (now[d].st_mtime < start - 1 or (fsnames.born(self.root / d) or start) < start - 0.05)}
-        return moves, not_made
+                maybe[p] = after[p]
+        not_made = set()
+        for d in new_dirs if left or gone else ():
+            with contextlib.suppress(OSError):
+                if gone or d in moved_dirs or os.lstat(self.root / d).st_mtime < start - 1 or \
+                        (fsnames.born(self.root / d) or start) < start - 0.05:
+                    not_made.add(d)
+        return {"ids": ids, "maybe": maybe}, not_made
 
     def _written_since(self, rel: str, start: float) -> bool:
         """The file's modified time is later than `start` (its download or a changed permission leaves that alone)."""
@@ -1083,7 +1087,7 @@ class Checkpoints:
         except OSError:
             return False
 
-    def _book(self, t: dict, pre: dict, post: dict, amb=(), made=(), moves=None) -> None:
+    def _book(self, t: dict, pre: dict, post: dict, amb=(), made=(), unseen=None) -> None:
         if made:
             with self._lk:
                 t["dirs"] = sorted(set(t.get("dirs") or []) | set(made))
@@ -1097,8 +1101,14 @@ class Checkpoints:
             for p, v in pre.items():
                 t["pre"].setdefault(p, v)
             t["post"].update(post)
-            for p, m in (moves or {}).items():
-                t.setdefault("moves", {}).setdefault(p, m)
+            for p, m in ((unseen or {}).get("ids") or {}).items():
+                known = next((x for x in (t.get("ids") or {}).values() if _is(x["id"], m["id"])), None)
+                if known is None:
+                    t.setdefault("ids", {}).setdefault(p, m)
+                else:                                   # moved on by a later step of the turn
+                    known.update(at=m["at"], val=known["val"] or m["val"])
+            for p, v in ((unseen or {}).get("maybe") or {}).items():
+                t.setdefault("maybe", {}).setdefault(p, v)
             t["changed"] = self._changed(t, set(amb))
             self._dirty = True
 
@@ -1106,11 +1116,12 @@ class Checkpoints:
     def _changed(t: dict, amb=()) -> list:
         old = {c["path"] for c in t.get("changed") or [] if c.get("ambiguous")}
         out = []
+        moved = {p for b, m in (t.get("ids") or {}).items() for p in (b, m["at"])}      # two unread files that swapped names
         for p in sorted(t.get("post") or {}):
             a, b = (t.get("pre") or {}).get(p), t["post"][p]
-            if a == b:
+            if a == b and (a is None or p not in moved):
                 continue
-            c = {"path": p, "status": _status(None if a == MOVED else a, b)}
+            c = {"path": p, "status": _status(a, b)}
             if p in old or p in amb:
                 c["ambiguous"] = True
             out.append(c)
@@ -1144,7 +1155,8 @@ class Checkpoints:
             self._flush()
             if self.mode == "scan":
                 with contextlib.suppress(OSError):
-                    fsio.atomic_write_json(self.store / "open.json", {"n": n, "time": t["time"], "files": self._begin},
+                    fsio.atomic_write_json(self.store / "open.json", {"n": n, "time": t["time"], "files": self._begin,
+                                                                       "unseen": self._win["look"]["unseen"]},
                                            indent=None, fsync=False, separators=(",", ":"), private=True)
             self._save_cache(True)
             return dict(t)
@@ -1158,7 +1170,8 @@ class Checkpoints:
                 w = self._win
                 if w is None:
                     before = self._begin_manifest(t)
-                    w = {"before": before, "start": t["time"], "over": False} if before is not None else None
+                    w = {"before": before, "start": t["time"], "over": False, "look": self._begin_look()} \
+                        if before is not None else None
                 self._win = self._begin = None
                 self._book(t, *self._end_window(w))
                 with contextlib.suppress(OSError):
@@ -1199,6 +1212,13 @@ class Checkpoints:
                 self._dirty = True
                 self._flush()
 
+    def _begin_look(self) -> dict | None:
+        try:
+            raw = fsio.read_json(self.store / "open.json", None)
+        except fsio.CorruptFile:
+            return None
+        return {"ino": {}, "unseen": raw["unseen"]} if isinstance(raw, dict) and isinstance(raw.get("unseen"), dict) else None
+
     def _begin_manifest(self, t: dict):
         if self._begin is not None:
             return self._begin
@@ -1214,7 +1234,7 @@ class Checkpoints:
         turns = self._load()["turns"]
         live = [t for t in turns if not t.get("pruned") and self._done(t)]
         for t in live[:max(0, len(live) - undo_turns())]:
-            for k in ("pre", "post", "before", "after", "dirs", "moves"):
+            for k in ("pre", "post", "before", "after", "dirs", "ids", "maybe"):
                 t.pop(k, None)
             t["pruned"] = True
             t["done"] = True
@@ -1310,6 +1330,12 @@ class Checkpoints:
             except Exception:
                 return "!unreadable"
         pre = {r: val(r, True) for r in rels if r not in (t.get("pre") or {})}
+        for m in (t.get("ids") or {}).values():      # a file that was moved here unread: its text, before it is written over
+            if m["at"] in rels and not m["val"]:
+                with contextlib.suppress(OSError):
+                    v, st = val(m["at"], True), os.lstat(self.root / m["at"])
+                    if _stored(v) and [st.st_size, st.st_mtime_ns] == m["id"][3:]:
+                        m["val"] = v
         missing = {d for r in rels for d in self._missing_parents(r)}     # folders the write may make
         try:
             yield
@@ -1558,13 +1584,23 @@ class Checkpoints:
                 for path in [p for p, v in now.items() if v is not None]:
                     if not self._own_name(path, names):
                         now[path] = None
-            back = self._moves_back(later, agent_left, target, now, amb)
             # 1. decide every action first, touching nothing
-            unlinks, writes, beside = [], [], []
+            unlinks, writes, beside, moves, maybe = [], [], [], {}, {}
+            if any(x.get("ids") or x.get("maybe") for x in later):
+                moves, maybe = self._moves_to_take_back(later, agent_left, target, now, amb, unlinks, beside, keep)
             for path, left in sorted(agent_left.items()):
                 cur, tgt = now[path], target.get(path)
-                if path in back:
-                    continue
+                if path in maybe and path not in amb and _same(cur, left):
+                    held = maybe[path]                          # it may be the person's: it stays, with what was there
+                    if cur is not None and (_hashed(cur) == _hashed(held) or not _hashed(held)):       # before beside it
+                        if _stored(tgt):
+                            beside.append((path, tgt))
+                        keep(path, MAYBE_NOTE + ("; its earlier version is put beside it" if _stored(tgt) else ""))
+                        continue
+                    if _stored(held) and _stored(tgt):          # written over or moved on by a later step: its text comes back
+                        beside.append((path, held))
+                    elif _stored(held):
+                        tgt = target[path] = held
                 if path in amb:
                     keep(path, AMBIGUOUS_NOTE)
                 elif cur is not None and not _hashed(cur):      # can't tell what it holds now
@@ -1572,16 +1608,14 @@ class Checkpoints:
                 elif not _same(cur, left):                      # changed after the agent: not ours to undo
                     keep(path, CHANGED_AFTER)
                 elif tgt is not None and not _stored(tgt):      # its earlier state was never stored
-                    if _stored(_under_mark(tgt)):
-                        beside.append(path)
-                    keep(path, _why_unsaved(tgt) + ("; its earlier version is put beside it" if path in beside else ""))
+                    keep(path, _why_unsaved(tgt))
                 elif tgt is not None:
                     if not _same(cur, tgt):
                         writes.append(path)
                 elif cur is not None:
                     unlinks.append(path)
             if writes and self._case_insensitive():
-                gone = {p.lower() for p in unlinks}
+                gone = {p.lower() for p in [*unlinks, *moves]}
                 for path in list(writes):
                     other = self._case_twin(path)
                     if other and path.lower() not in gone:
@@ -1591,11 +1625,11 @@ class Checkpoints:
             if dry:
                 # QA report: the dialog before Undo listed every file as one that would change, then Undo kept the
                 # ones edited since. The same decisions, made without touching anything, for the dialog to show.
-                over = [p for p in back if _stored(target.get(p))]
-                return {"restore": sorted([*writes, *back.values(), *over]),
-                        "delete": sorted([*unlinks, *(p for p in back if p not in over)]), "kept": list(kept), "notes": list(notes),
+                return {"restore": sorted({*writes, *moves.values()}),
+                        "delete": sorted({*unlinks, *moves} - {*writes, *moves.values()}), "kept": list(kept), "notes": list(notes),
                         "outside": list(outside)}
-            # 2. apply: removals first (so a case-only rename or a file<->folder swap can be put back), then writes
+            # 2. apply: removals first (so a case-only rename or a file<->folder swap can be put back), then the person's
+            # own files back under their names, then writes
             stamp = time.strftime("%Y%m%d-%H%M%S")
             bdir = self.store / "undone" / stamp
             for i in itertools.count(2):
@@ -1617,33 +1651,6 @@ class Checkpoints:
                 except OSError:
                     return False
 
-            for path, old in sorted(back.items()):          # one of the person's own files, back under its own name
-                src, dst = self.root / path, self.root / old
-                try:
-                    if not self._inside(src.parent) or not self._inside(dst.parent) or os.path.lexists(dst):
-                        raise OSError(f"{old} is not free")
-                    dst.parent.mkdir(parents=True, exist_ok=True)
-                    os.rename(src, dst)
-                except OSError as e:
-                    keep(path, f"it is your own {old}, and it couldn't be moved back ({e.strerror or e})")
-                    continue
-                restored.append(old)
-                if _stored(target.get(path)):
-                    writes.append(path)
-                else:
-                    deleted.append(path)
-            for path in beside:
-                p, held = self.root / path, _under_mark(target[path])
-                for i in itertools.count(1):
-                    q = p.with_name(f"{p.stem} (earlier version{f' {i}' if i > 1 else ''}){p.suffix}")
-                    if not os.path.lexists(q):
-                        break
-                try:
-                    if self._inside(p.parent):
-                        fsio.atomic_write_bytes(q, self._get(_sha(held)), fsync=False, mode=_mode(held))
-                        note_foreign_write(self.root, q, str(self.store), shared=self.shared)
-                except OSError as e:
-                    notes.append(f"{path}: its earlier version couldn't be put beside it ({e.strerror or e})")
             for path in sorted(unlinks, reverse=True):
                 p = self.root / path
                 try:
@@ -1657,6 +1664,28 @@ class Checkpoints:
                     deleted.append(path)
                 except OSError as e:
                     keep(path, f"couldn't delete it ({e.strerror or e})")
+            deleted = [p for p in deleted if p not in moves.values()]
+            for path, old, why in self._take_back(moves, made):
+                if why:
+                    keep(path, f"it is your own {old}, and it couldn't be moved back ({why})")
+                    writes = [p for p in writes if p not in (path, old)]
+                    continue
+                restored.append(old)
+                if path not in writes and path not in moves.values():
+                    deleted.append(path)
+            for path, held in beside:
+                p = self.root / path
+                for i in itertools.count(1):
+                    q = p.with_name(f"{p.stem} (earlier version{f' {i}' if i > 1 else ''}){p.suffix}")
+                    if not os.path.lexists(q):
+                        break
+                try:
+                    if self._inside(p.parent):
+                        p.parent.mkdir(parents=True, exist_ok=True)
+                        fsio.atomic_write_bytes(q, self._get(_sha(held)), fsync=False, mode=_mode(held))
+                        note_foreign_write(self.root, q, str(self.store), shared=self.shared)
+                except OSError as e:
+                    notes.append(f"{path}: its earlier version couldn't be put beside it ({e.strerror or e})")
             blocked = {k.lower(): k for k in kept} if self._case_insensitive() else {}
             for path in writes:
                 p = self.root / path
@@ -1690,7 +1719,8 @@ class Checkpoints:
                     # atomic: a full disk or a crash mid-Undo leaves the file as it was, never cut short (a link was
                     # removed above, so this writes a file of its own, never through the link)
                     fsio.atomic_write_bytes(p, data, fsync=False, mode=_mode(target[path]), keep_links=True)
-                    restored.append(path)
+                    if path not in restored:
+                        restored.append(path)
                 except OSError as e:
                     keep(path, f"couldn't put it back ({getattr(e, 'strerror', None) or e})")
             # 2b. copies of files the user attached in those turns (OM-03), while they hold what was attached
@@ -1735,6 +1765,10 @@ class Checkpoints:
             self._cache_dirty = True
             commits = _undo_commits(self.root, [x for x in later if self._done(x)], kept)
             idx["turns"] = [x for x in turns if x["n"] < turn]
+            for m in [m for x in idx["turns"] for m in (x.get("ids") or {}).values() if m["at"] in restored]:
+                with contextlib.suppress(OSError):        # written anew: an earlier turn follows this file from now on
+                    p = self.root / m["at"]
+                    m["id"] = _identity(p, os.lstat(p))
             self._legacy.clear()
             self._dirty = True
             self._prune()
@@ -1763,30 +1797,122 @@ class Checkpoints:
         for n in names[:-BACKUPS_KEEP]:
             shutil.rmtree(d / n, ignore_errors=True)
 
-    def _moves_back(self, later: list, agent_left: dict, target: dict, now: dict, amb: set) -> dict:
-        """{path now: its old name} for the person's files that those turns moved and that go back; also settles what
-        `target` says of the marked paths (MOVED, OVER) that hold nothing of theirs any more."""
-        moves: dict = {}
+    def _where(self, ids: list) -> dict:
+        """{n: exact paths} of the files with these identities, by the names their folders list."""
+        inodes: dict = {}
+        for n, m in enumerate(ids):
+            inodes.setdefault(m["id"][1], []).append(n)
+        out: dict = {}
+        for d, dirs, files in os.walk(self.root):
+            dirs[:] = [x for x in dirs if x not in SKIP_DIRS and not x.startswith(".meshpool")]
+            for f in files:
+                p = os.path.join(d, f)
+                with contextlib.suppress(OSError):
+                    st = os.lstat(p)
+                    if st.st_ino in inodes:
+                        who = _identity(p, st)
+                        for n in inodes[st.st_ino]:
+                            if _is(ids[n]["id"], who):
+                                out.setdefault(n, []).append(os.path.relpath(p, self.root).replace(os.sep, "/"))
+        return out
+
+    def _moves_to_take_back(self, later: list, agent_left: dict, target: dict, now: dict, amb: set, unlinks: list,
+                            beside: list, keep) -> tuple:
+        """({name now: name before}, {path: value} of the suspected files) for what those turns did to files that could not
+        be seen (_unseen_now). The moves are taken back first; so that the usual restore of texts can follow, `now`,
+        `agent_left` and `target` are changed here to what they are once every moved file is in its place again: where
+        one sits now there is nothing, and what was there before the turns is what the name gets back."""
+        ids, maybe = [], {}
         for x in sorted((x for x in later if self._done(x)), key=lambda x: x["n"]):
-            for p, m in (x.get("moves") or {}).items():
-                moves.setdefault(p, m)
-        back = {}
-        for p, m in moves.items():
-            if p not in agent_left or target.get(p) != MOVED and not str(target.get(p)).startswith(OVER):
+            for p, m in (x.get("ids") or {}).items():
+                known = next((k for k in ids if _is(k["id"], m["id"])), None)
+                if known is None:
+                    ids.append({**m, "from": p})
+                else:
+                    known["val"] = known["val"] or m["val"]
+            for p, v in (x.get("maybe") or {}).items():
+                maybe.setdefault(p, v)
+        where = self._where(ids)
+        going: dict = {}                               # name now -> its record
+        for n, m in enumerate(ids):
+            old, at = m["from"], where.get(n, [])
+            if old in at or old in amb or any(p in amb for p in at):
+                if old in at and agent_left.get(old, target) is not target and self._as_it_was(old, m):
+                    agent_left.pop(old, None)          # away and back again, or never left
                 continue
-            at, sha = p, _hashed(m.get("val"))
-            if now.get(p) is None:                     # moved on, by a later step
-                target[p] = _under_mark(target[p])
-                at = next((q for q in agent_left if q != p and target.get(q) is None and sha and _hashed(now.get(q)) == sha), None)
-                if at is None:
+            here = next((p for p in at if p in agent_left), None)
+            if here is not None:
+                going[here] = m
+            elif at:
+                agent_left.pop(old, None)
+                keep(old, f"you moved or renamed it after that (it is {at[0]} now), so it was left as is")
+            elif _stored(m["val"]) and not _stored(target.get(old)):
+                target[old] = m["val"]                 # the file itself is gone, its text is known
+        # a name the person took in the meantime: the file stays where it is, and so does one that wanted its place
+        while True:
+            stuck = [p for p, m in going.items() if m["from"] not in going and now.get(m["from"], self._there(m["from"])) is not None
+                     and not (m["from"] in agent_left and _same(now.get(m["from"]), agent_left[m["from"]]))]
+            if not stuck:
+                break
+            for p in stuck:
+                old, tgt = going.pop(p)["from"], target.get(p)
+                agent_left.pop(p)
+                if _stored(tgt):
+                    beside.append((p, tgt))
+                keep(p, f"it is your own {old}, and that name is taken now, so it was left as is"
+                     + ("; its earlier version is put beside it" if _stored(tgt) else ""))
+        held = {p: (now.get(p), agent_left[p], self._as_it_was(p, m)) for p, m in going.items()}
+        for p in going:
+            now[p] = agent_left[p] = None
+        for p, m in going.items():
+            old, (cur, left, as_was) = m["from"], held[p]
+            if now.get(old) is not None:               # the turn's own file has the name now
+                unlinks.append(old)
+            known = m["val"] or target.get(old)
+            if as_was or _stored(known) and _same(cur, known):
+                agent_left.pop(old, None)
+            else:                                      # it was changed as well: its text goes back where it is known
+                now[old], agent_left[old], target[old] = cur, left, known or UNSEEN
+        return {p: m["from"] for p, m in going.items()}, {p: v for p, v in maybe.items() if p not in held}
+
+    def _as_it_was(self, path: str, m: dict) -> bool:
+        """The followed file at `path` still has the size and modified time it had before the turn."""
+        try:
+            st = os.lstat(self.root / path)
+        except OSError:
+            return False
+        return [st.st_size, st.st_mtime_ns] == m["id"][3:]
+
+    def _there(self, path: str):
+        """Something has exactly this name (a value like the ones in `now`), or None."""
+        return UNSEEN if os.path.lexists(self.root / path) and self._own_name(path, {}) else None
+
+    def _take_back(self, moves: dict, made: set) -> list:
+        """Rename each {name now: name before}: [(name now, name before, why not or "")]. One whose old name is still
+        held by another of them, or by itself in another case, goes through a temporary name."""
+        out, todo, at = [], dict(moves), {p: self.root / p for p in moves}
+        while todo:
+            free = [p for p, old in todo.items() if not os.path.lexists(self.root / old)]
+            p = (free or sorted(todo))[0]
+            src, dst = at[p], self.root / todo[p]
+            try:
+                if not self._inside(src.parent) or not self._inside(dst.parent):
+                    raise OSError("it is behind a link that points outside the project")
+                if not free:
+                    if src != self.root / p:           # freed already, and its old name is still held: by someone else
+                        os.rename(src, self.root / p)
+                        raise OSError("that name is taken")
+                    at[p] = src.with_name(f".{src.name[:80]}.undo-{os.urandom(4).hex()}.tmp")
+                    os.rename(src, at[p])
                     continue
-                target[at] = MOVED                     # still the person's file, never the turn's
-            old = m.get("from")
-            if old and at not in amb and sha and _hashed(now.get(at)) == sha and _same(now[at], agent_left[at]) \
-                    and old not in agent_left and not os.path.lexists(self.root / old):
-                back[at] = old
-                target[at] = _under_mark(target[at])
-        return back
+                if self._case_insensitive():
+                    self._folder_names_back(todo[p], made)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                os.rename(src, dst)
+                out.append((p, todo.pop(p), ""))
+            except OSError as e:
+                out.append((p, todo.pop(p), str(e.strerror or e)))
+        return out
 
     def _own_name(self, path: str, names: dict) -> bool:
         """Every part of `path` is in its folder in exactly this case (`names`: the folders listed so far)."""
@@ -1834,15 +1960,17 @@ class Checkpoints:
         marks: set = set()
 
         def add(v):
-            s = _sha(_under_mark(v))
+            s = _sha(v)
             if s:
                 marks.add(s)
 
         def add_turns(turns):
             for t in turns:
-                for k in ("pre", "post"):
+                for k in ("pre", "post", "maybe"):
                     for v in (t.get(k) or {}).values():
                         add(v)
+                for m in (t.get("ids") or {}).values():
+                    add(m.get("val"))
 
         try:
             reg = fsio.read_json(self.shared / "chats.json", {}) or {}
