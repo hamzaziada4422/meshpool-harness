@@ -71,9 +71,12 @@ def test_a_letter_the_files_encoding_cannot_write_is_never_lost(tmp_path):
     ws = _ws(tmp_path, "c.txt", b"caf\xe9 x\r\n")
     ws.write_file("c.txt", "فاتورة\n", append=True)
     assert (tmp_path / "c.txt").read_bytes() == b"caf\xe9 x\r\n" + "فاتورة\r\n".encode()
-    ws = _ws(tmp_path, "d.txt", "فاتورة رقم 1\n".encode("cp1256"))         # clearly Arabic: one encoding for the whole file
+    ws = _ws(tmp_path, "d.txt", "فاتورة المبيعات رقم 1 للعميل محمد في القاهرة\n".encode("cp1256"))         # clearly Arabic: one encoding for the whole file
     ws.write_file("d.txt", "المجموع ≥ ٥\n", append=True)
-    assert (tmp_path / "d.txt").read_text(encoding="utf-8") == "فاتورة رقم 1\nالمجموع ≥ ٥\n"
+    assert (tmp_path / "d.txt").read_text(encoding="utf-8") == "فاتورة المبيعات رقم 1 للعميل محمد في القاهرة\nالمجموع ≥ ٥\n"
+    ws = _ws(tmp_path, "e.txt", "فاتورة رقم 1\n".encode("cp1256"))         # a few letters could be Russian: the bytes stay
+    assert "two encodings" in ws.write_file("e.txt", "المجموع ≥ ٥\n", append=True)
+    assert (tmp_path / "e.txt").read_bytes() == "فاتورة رقم 1\n".encode("cp1256") + "المجموع ≥ ٥\n".encode()
 
 
 def test_write_file_keeps_existing_crlf_and_new_files_are_lf(tmp_path):

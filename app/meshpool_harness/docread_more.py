@@ -7,6 +7,7 @@ folder is called out before anyone unpacks it.
 """
 from __future__ import annotations
 
+import codecs
 import re
 import time
 import zipfile
@@ -103,13 +104,20 @@ def is_binary(head: bytes, name: str = "") -> bool:
     text = decode_text(head, cut=True)
     if b"\0" in head and "\0" not in text and sum(32 <= ord(c) < 127 or c in "\r\n\t" for c in text) * 5 > len(text) * 4:
         return False                                            # UTF-16 without its mark
+    try:
+        codecs.getincrementaldecoder("utf-8")().decode(head)     # a letter cut at the end is not an error
+        valid = True
+    except UnicodeDecodeError:
+        valid = False
     if Path(name).suffix.lower() in TEXT:
-        try:
-            head[:-3].decode("utf-8")
-            return False
-        except UnicodeDecodeError:
-            return odd * 20 > len(head)
-    return b"\0" in head or odd * 50 > len(head)
+        return not valid and odd * 20 > len(head)
+    if b"\0" in head:
+        return True
+    # Field separators (a FIX log) and backspaces (a progress line) are how a program writes text
+    strange = sum(c < 32 and c not in b"\x01\x08\t\n\x0c\r\x1b\x1c\x1d\x1e\x1f" for c in head)
+    if valid or sum(32 <= c < 127 or c in b"\t\n\r" for c in head) * 4 >= len(head) * 3:
+        return strange * 5 > len(head)
+    return odd * 50 > len(head)
 
 
 def head_of(p: Path, n: int = 8192) -> bytes:

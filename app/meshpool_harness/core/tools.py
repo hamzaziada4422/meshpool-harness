@@ -1229,17 +1229,50 @@ codecs.register_error("meshpool_as_utf8", _as_utf8)
 
 
 def _encode_as(text: str, enc: str, bom: bytes, name: str, before: str | None = None, keep: bool = False) -> bytes:
-    """text in a file's own encoding, its mark first. A character that encoding cannot write (outside XML and HTML, see
-    _fit) makes the whole file UTF-8, but only when the encoding is certain. Windows-1252 is a guess (encoding_of): the
-    file may be Russian, Czech or Japanese and read as nonsense, and rewriting it would destroy every letter. So its own
-    bytes stay as they are, and only what it cannot hold is added as UTF-8: for a change to part of the file (keep), and
-    for a whole text that still has lines of the file (before)."""
+    """text in a file's own encoding, its mark first. before: what the file said, read in that encoding.
+    A whole new text that says it is UTF-8 is saved as UTF-8. A character the old encoding cannot write (outside XML and
+    HTML, see _fit) makes the whole file UTF-8, unless the encoding is only a guess (text_guess): the file may be Russian
+    or Japanese and read as nonsense, and rewriting it would destroy every letter. Then its own bytes stay as they are
+    and only what it cannot hold is added as UTF-8: for a change to part of the file (keep), and for a whole text that
+    still has lines of a file that reads as nonsense. _saved_as tells the model."""
+    from meshpool_harness import text_guess as TG
+    before = before or ""
+    if not keep and text != before:
+        said = TG.says_utf8(text, name)
+        if said or (said is None and str(name).lower().endswith((".py", ".pyw")) and TG.plausible(enc, before)):
+            return text.encode("utf-8", "surrogateescape")
     try:
         return bom + _fit(text, (enc, bom), name).encode(enc)
     except UnicodeEncodeError:
-        if enc == "cp1252" and (keep or {ln for ln in (before or "").splitlines() if not ln.isascii()} & set(text.splitlines())):
+        if not TG.certain(enc, before) and (keep or (not TG.plausible(enc, before) and {
+                ln for ln in before.splitlines() if not ln.isascii()} & set(text.splitlines()))):
             return text.encode(enc, "meshpool_as_utf8")
         return text.encode("utf-8", "surrogateescape")
+
+
+def _saved_as(p: Path, text: str, bom, before: str = "") -> str:
+    """What the model must know when a file in an old encoding could not keep it, or holds two now. text: what was
+    written; before: what was there; bom: the file's encoding then, as read_src gave it."""
+    if not isinstance(bom, tuple):
+        return ""
+    from meshpool_harness import text_guess as TG
+    old = {"cp1252": "Windows-1252", "cp1256": "Windows-1256"}.get(bom[0], bom[0].upper())
+    now = p.read_bytes()
+    try:
+        if now.isascii() or "\0" in now.decode("utf-8"):
+            return ""
+        return (f"\n{p.name} was in {old} and is saved as UTF-8 now. If it, or a program that reads it, names the old encoding, "
+                "change that to UTF-8.")
+    except UnicodeDecodeError:
+        pass
+    try:
+        _fit(text, bom, p.name).encode(bom[0])
+        return (f"\n{p.name} says it is UTF-8 but is still in {old}: write the whole file with write_file to convert it."
+                if TG.says_utf8(text, p.name) and not TG.says_utf8(before, p.name) else "")
+    except UnicodeEncodeError:
+        return (f"\nWarning: {p.name} holds two encodings now. It is in an old encoding (read here as {old}, which may be wrong), "
+                "which cannot hold some of the new characters, so those were added as UTF-8 and the old bytes were kept. Use "
+                "plain characters instead, or write the whole file, with every letter right, to make it UTF-8.")
 
 
 def read_src(p: Path) -> tuple[str, str, "bool | tuple[str, bytes]"]:
@@ -1318,12 +1351,14 @@ def write_src(p: Path, text: str, eol: str = "\n", bom: "bool | tuple[str, bytes
             try:
                 data = _fit(text, bom, p.name).encode(enc)
             except UnicodeEncodeError:
-                if enc == "cp1252":                         # a guess: the file's bytes are not touched
+                from meshpool_harness import text_guess as TG
+                old = p.read_bytes()[len(mark):].decode(enc)
+                if TG.certain(enc, old):                    # never two encodings in one file: it is written whole
+                    text, append, keep = old + text, False, True
+                else:                                       # a guess: the file's bytes are not touched
                     data = text.encode("utf-8", "surrogateescape")
-                else:                                       # never two encodings in one file: it is written whole
-                    text, append = p.read_bytes()[len(mark):].decode(enc) + text, False
         if not append:
-            before = p.read_bytes()[len(mark):].decode(enc, "replace") if enc == "cp1252" and p.is_file() else None
+            before = p.read_bytes()[len(mark):].decode(enc, "replace") if p.is_file() else None
             data = _encode_as(text, enc, mark, p.name, before, keep)
         bom = b""
     else:
@@ -2111,7 +2146,7 @@ class Workspace:
                                     f"{pth} is unchanged. Fix `new` at the marked place and retry.\n{bad}")
             plans.append((pth, key, p, text, after, notes, len(items), fmt))
         # write, restoring what was written if one write fails
-        done, read_as = [], {}
+        done, read_as, saved = [], {}, {}
         try:
             for pth, key, p, before, after, _n, _c, fmt in plans:
                 done.append((pth, p, before, fmt))
@@ -2123,10 +2158,11 @@ class Workspace:
                     if now != data:                       # OSS-14: success only if the file changed
                         raise OSError(f"{pth} does not hold the new text after writing (another program changed it?)")
                     read_as[key] = self._hash(_src_text(now)[0])         # a letter its encoding lacks reads another way
+                    saved[pth] = _saved_as(p, after, fmt[1], before)
         except Exception as e:  # noqa: BLE001
             for pth, p, before, fmt in done:
                 try:
-                    self._cwrite(pth, before) if p is None else write_src(p, before, *fmt)
+                    self._cwrite(pth, before) if p is None else write_src(p, before, *fmt, keep=True)
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "core.tools.Workspace.edit")
             raise ToolError(f"edit failed while writing ({e}); files already written were restored") from None
@@ -2138,13 +2174,13 @@ class Workspace:
         if len(plans) == 1:
             pth, _k, _p, _b, _a, notes, count, _f = plans[0]
             if count == 1 and edits is None:
-                return f"edited {pth}{notes[0]}"
+                return f"edited {pth}{notes[0]}{saved.get(pth, '')}"
             fuzzy = sum(1 for x in notes if x)
-            return f"edited {pth}: {count} edits applied" + (f" ({fuzzy} matched after normalising whitespace)" if fuzzy else "")
+            return f"edited {pth}: {count} edits applied" + (f" ({fuzzy} matched after normalising whitespace)" if fuzzy else "") + saved.get(pth, "")
         total = sum(pl[6] for pl in plans)
         lines = [f"edited {len(plans)} files: {total} edits applied"]
         lines += [f"- {pl[0]}: {pl[6]} edit{'s' if pl[6] != 1 else ''}" for pl in plans]
-        return "\n".join(lines)
+        return "\n".join(lines) + "".join(saved.values())
 
     def notebook_edit(self, path=None, cell=None, source="", mode="replace", cell_type="code"):
         if not path or cell is None:
@@ -2229,7 +2265,7 @@ class Workspace:
                 self.turn_files.add(str(p))
         bad = self._syntax_error(p, after) if p.is_file() else None
         return f"wrote {path} ({len(content)} chars{', appended' if append else ''})" + (
-            f"\nIt does not parse yet; fix it next:\n{bad}" if bad else "")
+            f"\nIt does not parse yet; fix it next:\n{bad}" if bad else "") + (_saved_as(p, content, fmt[1]) if p.is_file() else "")
 
     should_stop = None          # set by the agent: a callable that says the user pressed Stop
     on_output = None            # set by the agent: on_output(call id, text) while a command runs (live output)
@@ -3013,7 +3049,7 @@ class Workspace:
         order: list = []
         boms: set = set()                             # files that start with a UTF-8 BOM: matched without it, kept
         encs: dict = {}                               # files in another encoding (UTF-16, Windows-1256): kept too
-        changed: set = set()                          # files a part of was changed: the rest keeps its bytes
+        changed: dict = {}                            # files a part of was changed, and what they said: they keep their bytes
 
         def get(path: str):
             key, p = loc(path)
@@ -3065,11 +3101,11 @@ class Workspace:
                     encs.pop(k2, None)                # the text moves with the encoding it was read in
                     if key in encs:
                         encs[k2] = encs[key]
-                    changed.add(k2)
+                    changed[k2] = f[1]
                     modified.append(h.move)
                 else:
                     f[2] = new
-                    changed.add(key)
+                    changed.setdefault(key, f[1])
                     modified.append(h.path)
         for key in order:                             # a code file may not stop parsing because of the patch
             p, before, after = files[key]
@@ -3081,7 +3117,7 @@ class Workspace:
                                 f"written. Fix the patch at the marked place and retry.\n{bad}")
         def raw(key, text):
             if key in encs:
-                return _encode_as(text, *encs[key], key, files[key][1], key in changed)
+                return _encode_as(text, *encs[key], key, changed.get(key, files[key][1]), key in changed or text == files[key][1])
             return (("\ufeff" if key in boms else "") + text).encode("utf-8", "surrogateescape")
 
         done: list = []                               # write, restoring everything if one write fails
@@ -3135,7 +3171,8 @@ class Workspace:
                 self.edits += 1
         lines = ["Success. Updated the following files:"]
         lines += [f"A {x}" for x in added] + [f"M {x}" for x in modified] + [f"D {x}" for x in deleted]
-        return "\n".join(lines) + self._recheck(added + modified)
+        said = [_saved_as(files[k][0], files[k][2], encs[k], changed.get(k, "")) for k in done if k in encs and files[k][0] and files[k][2] is not None]
+        return "\n".join(lines) + "".join(said) + self._recheck(added + modified)
 
     # -- re-check on edit: after a successful patch to project code, the model's most recent check command is run again
     # and its result rides on the patch result. The edit-then-run-the-same-check loop is the largest remaining gap to
