@@ -6,7 +6,8 @@ a long chat, the window, the Mac menus, three chats at once, quitting).
     Windows:  runtime\\python.exe testkit\\device_check.py APP_FOLDER OUT_DIR
 
 APP_FOLDER is meshpool.app, or the folder the installer made. On a Mac the checks run inside the app's own process and
-its WKWebView; on Windows Meshpool.exe is started and its WebView2 is reached over the debugging port. The model and the
+its WKWebView. On Windows Meshpool.exe is started, its window is looked for and closed; then the same app code runs with
+its window process told to open WebView2's debugging port, and the checks go through that. The model and the
 sign-in service are the mocks of this folder: no paid calls, and a data folder of its own.
 MINUTES sets how long the three chats work (10). Prints PASS or FAIL per check; exit code 1 when one failed."""
 import json
@@ -330,6 +331,7 @@ def mac_menus(js):
 
 
 def mocks(tmp):
+    """The mock model and the mock sign-in service."""
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
     run = [str(PY)]
     return [subprocess.Popen(run + [str(HERE / "mock_llm.py"), str(LLM), str(tmp / "mock.jsonl")], env=env, stdout=open(OUT / "mock.log", "w"), stderr=subprocess.STDOUT),
@@ -355,10 +357,8 @@ def end(home, procs):
     check("the app wrote no crash", not re.search(r"Fatal|Segmentation|Windows fatal|Abort", said), said[-300:] if "Fatal" in said else "")
     for p in procs:
         p.kill()
-    for f in ("app.log", "window.log", "crash.log"):
-        src = home / "runs" / f
-        if src.is_file():
-            (OUT / f).write_text(src.read_text(encoding="utf-8", errors="replace"), encoding="utf-8")
+    for src in (home / "runs").glob("*.log"):
+        (OUT / f"app-{src.name}").write_text(src.read_text(encoding="utf-8", errors="replace"), encoding="utf-8")
     bad = [r for r in RESULTS if not r[1]]
     (OUT / "results.json").write_text(json.dumps(RESULTS, indent=1), encoding="utf-8")
     print(f"\n{len(RESULTS) - len(bad)}/{len(RESULTS)} passed", file=sys.__stdout__, flush=True)
@@ -405,62 +405,124 @@ def mac_main():
     os._exit(rc)
 
 
-def cdp_main():
-    """Windows, and Linux for work on this file: the app is started as a person starts it and its page is reached over
-    the debugging port."""
+def find_window():
+    import ctypes
+    return ctypes.windll.user32.FindWindowW(None, "meshpool")
+
+
+def win_left():
+    ps = "Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '" + str(APP_DIR) + "\\*' } | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }"
+    left = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout.splitlines()
+    return [x[:200] for x in left if x.strip() and not re.search(r"device_check|mock_llm|mock_signin|playwright", x)]
+
+
+def win_main():
+    import ctypes
+    tmp = Path(tempfile.mkdtemp())
+    procs = mocks(tmp)
+    home, proj = settings(tmp)
+    u = ctypes.windll.user32
+    # as a person starts it: the program in the Start menu
+    subprocess.Popen([str(APP_DIR / "Meshpool.exe")])
+    h = until(find_window, 120, 1)
+    check("Meshpool.exe opens a window titled meshpool", h)
+    time.sleep(12)
+    shot("meshpool-exe")
+    if h:
+        u.PostMessageW(h, 0x0010, 0, 0)                      # WM_CLOSE: the X of the window
+    check("the app quits when its window closes", until(lambda: not port_open(PORT), 60))
+    time.sleep(5)
+    left = win_left()
+    check("nothing is left running", not left, left)
+
+    # the same app, its window reachable
+    sys.path.insert(0, str(RES / "app"))
+    from meshpool_harness.ui import desktop as D
+    child: dict = {}
+
+    def window(url):
+        child["p"] = subprocess.Popen([sys.executable, str(HERE / "device_check.py"), str(APP_DIR), str(OUT), "--window", url, str(APP_DIR / "Meshpool.ico")],
+                                      env=dict(os.environ, MESHPOOL_WEBVIEW_DATA=str(home / "runs" / "webview"), MESHPOOL_WINDOW_LOG=str(OUT / "window.log")))
+        D.CHILD[0] = child["p"]
+        child["rc"] = child["p"].wait()
+        D.CHILD[0] = None
+        return "closed"
+    D._window_process = window
+
+    def drive():
+        from playwright.sync_api import sync_playwright
+        why = {}
+        try:
+            with sync_playwright() as pw:
+                def reach():
+                    try:
+                        for c in pw.chromium.connect_over_cdp(f"http://127.0.0.1:{CDP}").contexts:
+                            for p in c.pages:
+                                if "127.0.0.1" in p.url:
+                                    return p
+                            why["pages"] = [p.url for p in c.pages]
+                    except Exception as e:  # noqa: BLE001
+                        why["error"] = str(e)[:300]
+                    return None
+                p = until(reach, 120, 2)
+                if not check("the page in the window is reached", p, why if not p else ""):
+                    shot("not-reached")
+                else:
+                    w = find_window()
+
+                    def small():
+                        u.ShowWindow(w, 6); time.sleep(2); u.ShowWindow(w, 9); time.sleep(1.5)
+
+                    def zoom():
+                        u.ShowWindow(w, 3); time.sleep(2); shot("maximised"); u.ShowWindow(w, 9); time.sleep(1.5)
+                    run_checks(Page(p.evaluate), proj, {"resize": lambda ww, hh: u.SetWindowPos(w, 0, 10, 10, ww, hh, 4),
+                                                        "minimise and restore": small, "zoom": zoom})
+        except Exception:  # noqa: BLE001
+            check("the checks ran to their end", False, traceback.format_exc()[-600:])
+            shot("stopped")
+        w = find_window()
+        if w:
+            u.PostMessageW(w, 0x0010, 0, 0)
+        time.sleep(60)
+        check("the app closes after the session", False, "still open after 60 s")
+        end(home, procs)
+        os._exit(1)
+    threading.Thread(target=drive, daemon=True).start()
+    D.run()
+    check("the app closes after the session", child.get("rc") == 0, f"window exit code {child.get('rc')}")
+    time.sleep(5)
+    left = [x for x in win_left() if str(os.getpid()) != x.split()[0]]
+    check("nothing is left running after the session", not left, left)
+    rc = end(home, procs)
+    os._exit(rc)
+
+
+def win_window(argv):
+    """The app's own window process, with the debugging port on."""
+    sys.path.insert(0, str(RES / "app"))
+    import webview
+    from meshpool_harness.ui import window as W
+    webview.settings["REMOTE_DEBUGGING_PORT"] = CDP
+    return W.main(argv)
+
+
+def linux_main():
+    """For work on this file: a headless browser takes the window's place."""
     from playwright.sync_api import sync_playwright
     tmp = Path(tempfile.mkdtemp())
     procs = mocks(tmp)
     home, proj = settings(tmp)
-    if WIN:
-        os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"--remote-debugging-port={CDP}"
-        app = subprocess.Popen([str(APP_DIR / "Meshpool.exe")])
-    else:
-        os.environ["PYTHONPATH"] = str(APP_DIR)
-        app = subprocess.Popen([sys.executable, "-m", "meshpool_harness", "ui", "--no-browser", "--port", str(PORT)], cwd=APP_DIR, env=dict(os.environ, MH_UI_OPEN_PAGE="1"))
+    os.environ["PYTHONPATH"] = str(APP_DIR)
+    app = subprocess.Popen([sys.executable, "-m", "meshpool_harness", "ui", "--no-browser", "--port", str(PORT)], cwd=APP_DIR, env=dict(os.environ, MH_UI_OPEN_PAGE="1"))
     with sync_playwright() as pw:
-        if WIN:
-            def reach():
-                for c in pw.chromium.connect_over_cdp(f"http://127.0.0.1:{CDP}").contexts:
-                    for p in c.pages:
-                        if "127.0.0.1" in p.url:
-                            return p
-            p = until(reach, 120, 2)
-        else:
-            until(lambda: urllib.request.urlopen(f"http://127.0.0.1:{PORT}/healthz", timeout=2), 60)
-            p = pw.chromium.launch().new_page(viewport={"width": 1380, "height": 900})
-            p.goto(f"http://127.0.0.1:{PORT}/")
-        if check("the app opens its own window", p, p and p.url.split("?")[0]):
-            win = {"resize": lambda w, h: p.set_viewport_size({"width": w, "height": h})}
-            if WIN:
-                import ctypes
-                u = ctypes.windll.user32
-                h = u.FindWindowW(None, "meshpool")
-                check("the window is titled meshpool", h)
-
-                def small():
-                    u.ShowWindow(h, 6); time.sleep(2); u.ShowWindow(h, 9); time.sleep(1.5)
-
-                def zoom():
-                    u.ShowWindow(h, 3); time.sleep(2); shot("maximised"); u.ShowWindow(h, 9); time.sleep(1.5)
-                win = {"resize": lambda w, hh: u.SetWindowPos(h, 0, 20, 20, w, hh, 4), "minimise and restore": small, "zoom": zoom}
-            try:
-                run_checks(Page(p.evaluate), proj, win)
-            except Exception:  # noqa: BLE001
-                check("the checks ran to their end", False, traceback.format_exc()[-600:])
-                shot("stopped")
-            if WIN:
-                u.PostMessageW(h, 0x0010, 0, 0)                  # WM_CLOSE: the X of the window
-        if WIN:
-            gone = until(lambda: not port_open(PORT), 60)
-            check("the app quits when its window closes", gone)
-            time.sleep(4)
-            ps = "Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '" + str(APP_DIR) + "\\*' } | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }"
-            left = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout.splitlines()
-            left = [x[:200] for x in left if x.strip() and not re.search(r"device_check|mock_llm|mock_signin|playwright", x)]
-            check("nothing is left running", not left, left)
-        else:
-            app.terminate()
+        until(lambda: urllib.request.urlopen(f"http://127.0.0.1:{PORT}/healthz", timeout=2), 60)
+        p = pw.chromium.launch().new_page(viewport={"width": 1380, "height": 900})
+        p.goto(f"http://127.0.0.1:{PORT}/")
+        try:
+            run_checks(Page(p.evaluate), proj, {"resize": lambda w, h: p.set_viewport_size({"width": w, "height": h})})
+        except Exception:  # noqa: BLE001
+            check("the checks ran to their end", False, traceback.format_exc()[-600:])
+        app.terminate()
     return end(home, procs)
 
 
@@ -472,6 +534,10 @@ def port_open(port):
 
 
 if __name__ == "__main__":
+    if "--window" in sys.argv:
+        sys.exit(win_window(sys.argv[sys.argv.index("--window") + 1:]))
     if MAC:
         mac_main()
-    sys.exit(cdp_main())
+    if WIN:
+        win_main()
+    sys.exit(linux_main())
