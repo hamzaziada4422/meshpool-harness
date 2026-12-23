@@ -202,6 +202,20 @@ def _deck_type_scale_guard():
 
 
 @pytest.fixture(autouse=True)
+def _deck_clock_guard():
+    """A deck build starts its clock (timeline.begin) and the module keeps it until the next build. A test that built
+    a deck left it running, and six minutes later a test on the same worker that calls one step of a build by itself
+    (figure tracing) was told the time was spent. The app starts the clock anew with every build."""
+    import sys
+    for when in ("before", "after"):
+        TL = sys.modules.get("engines.forge.timeline")
+        if TL is not None:
+            TL._T.clear()
+        if when == "before":
+            yield
+
+
+@pytest.fixture(autouse=True)
 def _offline_gateway(monkeypatch, tmp_path):
     """No test probes the real endpoint, and no endpoint state leaks between tests."""
     from meshpool_harness.agent.core import Agent
