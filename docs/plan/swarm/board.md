@@ -17,7 +17,7 @@ Only the lead edits this page. Started 17:07 UTC on 23 December 2026, no fixed e
 | B4 | C5 | Chat titles | merged 21:02 (26decf2e) | |
 | T3 | P2 | Safe commands ask each time without a sandbox | wave 1 | |
 | B8 | C1 | Text in the chat drawn wrong | wave 1 | |
-| B9 | C2 | Copy gives raw Markdown | wave 1 | |
+| B9 | C2 | Copy gives raw Markdown | merged 712297136 | |
 | B5 | C4 | Website preview | wave 1 | |
 | B7, B6 | DK15 | Deck follow-ups; editing a user's own deck | wave 1 | |
 | T1 | M2 | Tests that fail before the run | merged | f5d848959, 21:58 |
@@ -46,6 +46,13 @@ Only the lead edits this page. Started 17:07 UTC on 23 December 2026, no fixed e
 | MADEUP | Q2 | No invented addresses, names, prices or attachments in new files | after CORRECT | |
 | DATESHIFT | E2 | Dates that depend on a changed date are moved or named | after EDITS | |
 | NEATFILE | D9 | New Word and Excel files are put in order without a model call | documents session, after WORD | |
+| T2 second half | A2 | Checks that refused good commands and files | merged d9088fcc4 | platform session |
+| STORY | D1 | A wedding, a class or a training deck is planned as what it is | merged d9088fcc4 | documents session; STORY2 (Arabic) open |
+| P1, P2, P-files | F4, F5 | Kill and restart, Windows, documents of the same name | train 2, in test | platform session; Windows only simulated |
+| G2, G8B, G12 | C2, C5 | Speak and read aloud; files opened the wrong way; search by meaning | train 2, in test | features session; no real microphone tried |
+| WORD | D9 | Letters, contracts and forms keep their lines and numbers | ready, train 3 | documents session; only LibreOffice |
+| INTENT2 | A1 | In Bypass permissions a finished email with "please send me everything" is taken for a question and written twice more; a two-part question answered by half | after INTENT | |
+| EDITS2 | E1 | write_cells loses formatting inside a cell and stored numbers that come from another workbook; add_comment loses an embedded file | after EDITS | X5 in handover/hunt.md |
 | UX study | lead | 162 reports, 155 stand, 14 items in `ux/` | done | |
 | UXALLOW | UX | One 'Always allow in this folder' on a small edit saves the bare tool exec_command and switches off nearly every later question (and 8 more) | running or queued | |
 | UXREPLY | UX | After Stop, the next answer is written into the stopped one and the old text is lost (and 9 more) | running or queued | |
