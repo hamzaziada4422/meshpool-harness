@@ -188,12 +188,12 @@ def _listing(p: Path, rows: list[tuple[str, int, str | None]], total: int, count
     if not bad and not huge:
         out.append(how)
     out += notes
-    out += [f"- {_plain(n)}" + (f" -> {_plain(k)}" if k is not None else f" ({s:,} bytes)") for n, s, k in good[:LISTED]]
+    out += [f"- {_plain(n)}" + (f" -> {_plain(k)}" if k is not None else f" ({s:,} byte{'' if s == 1 else 's'})") for n, s, k in good[:LISTED]]
     if count - len(bad) > LISTED:
         out.append(f"... and {count - len(bad) - LISTED:,} more")
     if bad:
         out.append("Outside the folder:")
-        out += [f"- {_plain(n)}" + (f" -> {_plain(k)}" if k is not None else f" ({s:,} bytes)") for n, s, k in bad[:50]]
+        out += [f"- {_plain(n)}" + (f" -> {_plain(k)}" if k is not None else f" ({s:,} byte{'' if s == 1 else 's'})") for n, s, k in bad[:50]]
     return "\n".join(out)
 
 

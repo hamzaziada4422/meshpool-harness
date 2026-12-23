@@ -254,7 +254,7 @@ function pvBody() {
   const m = PVX.m, st = $("#pvStage"), id = PVX.id;
   if (!m) return;
   $("#pvTabs").hidden = true; $("#pvStrip").hidden = true; $("#pvAlts").hidden = true;
-  const textual = m.kind === "html" || m.kind === "md" || (m.kind === "image" && m.snippet);
+  const textual = m.kind === "html" || (m.kind === "md" && !m.read) || (m.kind === "image" && m.snippet);
   $("#pvSeg").hidden = !textual;
   const alt = $("#pvAlt"), editable = !m.snippet && /^(html?|svg|csv|tsv)$/.test(m.ext || "");   // these open as a preview; Edit shows their text
   alt.hidden = !editable; alt.textContent = "Edit"; alt.onclick = () => edLoad(PVX.root, PVX.path, PVX.id, "src");
@@ -274,7 +274,7 @@ function pvBody() {
     return;
   }
   if (m.kind === "md") {
-    if (PVX.code) return pvCode(m.text);
+    if (PVX.code && !m.read) return pvCode(m.text);
     st.innerHTML = `<div class="pv-md md"></div>`; $(".pv-md", st).innerHTML = md(m.text); return;
   }
   if (m.kind === "image") {
