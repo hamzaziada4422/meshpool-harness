@@ -200,8 +200,17 @@ _CTTY_HELPER = ("import fcntl, os, signal, sys, termios\n"
                 "    pass\n"
                 "os.execvp(sys.argv[1], sys.argv[1:])\n")
 # Without a usable Python: /bin/sh opens the terminal again by name. A session leader that opens a terminal without
-# O_NOCTTY makes it its controlling terminal; then sh becomes the shell.
-_CTTY_SH = 'exec "$@" <"$MP_PTY_SLAVE" >"$MP_PTY_SLAVE" 2>&1'
+# O_NOCTTY makes it its controlling terminal; then sh becomes the shell. sh cannot put back a signal it was started with
+# ignored (POSIX), so GNU env does that (Linux), else perl (every Mac has it); with neither the shell opens as it is.
+_CTTY_SH = """exec <"$MP_PTY_SLAVE" >"$MP_PTY_SLAVE" 2>&1
+if env --default-signal true 2>/dev/null; then exec env --default-signal "$@"; fi
+if command -v perl >/dev/null 2>&1; then
+  PERL_BADLANG=0; export PERL_BADLANG
+  exec perl -e 'delete $ENV{PERL_BADLANG}; $SIG{$_} = "DEFAULT" for qw(HUP INT QUIT PIPE TERM TSTP TTIN TTOU);
+    exec { $ARGV[0] } @ARGV; exit 127' "$@"
+fi
+exec "$@"
+"""
 
 
 def _helper_python() -> str:
