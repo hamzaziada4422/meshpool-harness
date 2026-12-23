@@ -1,0 +1,479 @@
+/* How Markdown is drawn: replies (live and in history), .md previews and review cards. Loaded before app.js.
+   markdown-it (vendor/) reads the text. Raw HTML is off: a tag shows as text, except <br> and <details>, which are read
+   here. What comes out passes DOMPurify with the short list of elements and attributes this file writes, then goes on
+   the page. The rules below add what models write and CommonMark does not have: maths, files of the chat's folder, bold
+   with no space after it, and lists and tables that are a little off. */
+
+/* ---------- reading ---------- */
+// A line that opens or closes a code block, after any quote and list marks. f is the open block's fence ("" for none);
+// the answer is the fence that is open after the line.
+const MD_FENCE_RX = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*(`{3,}|~{3,})(.*)$/;
+function mdFence(line, f) {
+  const m = MD_FENCE_RX.exec(line); if (!m) return f;
+  if (f) return m[1][0] === f[0] && m[1].length >= f.length && !m[2].trim() ? "" : f;
+  return m[1][0] === "`" && m[2].includes("`") ? "" : m[1];
+}
+const MD_ROWS_RX = /^[ \t>]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;      // MD_ROWS_RX: the |---|---| line
+const mdBars = s => s.replace(/\\\|/g, "\u0002\u0002");          // "\|" is a sign in a cell, not its edge (same length; no lookbehind: Safari before 16.4 cannot read it)
+const mdCells = line => mdBars(line).replace(/^[ \t>]*/, "").trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
+const mdIsRows = line => line.includes("-") && line.includes("|") && MD_ROWS_RX.test(line);
+// The |---|---| line for a table heading: the columns already written, the rest plain.
+const mdRowsFor = (head, typed) => { const t = typed ? mdCells(typed) : []; return "|" + mdCells(head).map((_, i) => /^\s*:?-+:?\s*$/.test(t[i] || "") ? t[i].trim() : "---").join("|") + "|"; };
+// Two things models get a little wrong, put right before the text is read (the lines keep their numbers):
+// bullets or a code block under "1." or "10." indented by less than the number's width, which would end the numbered list, and a
+// |---| line with more or fewer columns than its heading.
+function mdLoosen(state) {
+  const L = state.src.split("\n"); let f = "", num = null;
+  for (let i = 0; i < L.length; i++) {
+    const s = L[i], ind = s.search(/\S/), was = f; f = mdFence(s, f);
+    if (ind < 0) continue;
+    if (num && !was) {
+      if (ind <= num.at) num = null;
+      else if (!num.add && ind < num.to && /^(?:[-*+]\s|```|~~~)/.test(s.slice(ind))) num.add = num.to - ind;
+    }
+    if (num?.add) L[i] = " ".repeat(num.add) + s;
+    else if (!num && !was) { const m = /^( {0,3})\d{1,9}[.)] +(?=\S)/.exec(s); if (m) num = {at: m[1].length, to: m[0].length}; }
+    if (!was && !f && i + 1 < L.length && s.includes("|") && mdIsRows(L[i + 1]) && !mdIsRows(s) && mdCells(L[i + 1]).length !== mdCells(s).length)
+      L[i + 1] = /^[ \t>]*/.exec(L[i + 1])[0] + mdRowsFor(s, L[i + 1]);
+  }
+  state.src = L.join("\n");
+}
+// Whether a run of n marks at i may open or close bold, italic or struck text: CommonMark's rule, but "**Total:**12" is
+// bold, "2*3*4", "2**3", "src/*.py" and "src/**/x" are not, nor is a name such as __init__.py or a/__tests__/b.
+function mdFlank(s, i, n, end = s.length) {
+  const c = s[i], a = i > 0 ? s[i - 1] : " ", b = i + n < end ? s[i + n] : " ", b2 = i + n + 1 < end ? s[i + n + 1] : " ";
+  const ws = x => /\s/.test(x), pu = x => /[\p{P}\p{S}]/u.test(x), word = x => /[\p{L}\p{N}]/u.test(x);
+  if (c === "_") {
+    const left = !ws(b) && (!pu(b) || ws(a) || pu(a)), right = !ws(a) && (!pu(a) || ws(b) || pu(b));
+    return {open: left && (!right || pu(a)) && !/[\/\\]/.test(a), close: right && (!left || pu(b)) && !/[\/\\(]/.test(b) && !(b === "." && word(b2))};
+  }
+  if (c === "*") {
+    if (n === 1 && (word(a) && word(b) || a === "/" || b === "/" || b === "." && word(b2))) return {open: false, close: false};
+    if (n === 2 && (/\d/.test(a) && /\d/.test(b) || a === "/" && /[\/\s]/.test(b) || b === "/" && ws(a))) return {open: false, close: a === "/" && ws(b)};
+  }
+  return {open: !ws(b), close: !ws(a)};
+}
+// Maths that starts at i: {tex, end, display}, {open: true} when its end is not there, or null. A price is not maths:
+// "$5 and $6", "US$5", "$20-$30", "costs $$5 and $$10".
+function mdMath(s, i, max = s.length) {
+  if (s[i] === "\\") {
+    const c = s[i + 1]; if (c !== "(" && c !== "[") return null;
+    const cap = s.slice(i + 2, Math.min(max, i + (c === "(" ? 600 : 6000))), q = cap.indexOf(c === "(" ? "\\)" : "\\]");
+    if (q < 0) return {open: true};
+    const tex = cap.slice(0, q); return !tex.trim() || c === "(" && tex.includes("\n") ? null : {tex, end: i + q + 4, display: c === "["};
+  }
+  if (s[i] !== "$") return null;
+  if (s[i + 1] === "$") {
+    const cap = s.slice(i + 2, Math.min(max, i + 6000)), q = cap.indexOf("$$");
+    if (q < 0) return {open: true};
+    const tex = cap.slice(0, q), first = !s.slice(0, i).replace(/^[\s\S]*\n/, "").trim();
+    return !tex.trim() || /\d/.test(s[i + q + 4] || "") || !first && /^\s|\s$/.test(tex) ? null : {tex, end: i + q + 4, display: true};
+  }
+  if (/[A-Za-z0-9$\\]/.test(s[i - 1] || " ") || /\s/.test(s[i + 1] || " ")) return null;
+  let q = i + 1; const stop = Math.min(max, i + 600);
+  while (q < stop && s[q] !== "$" && s[q] !== "\n") q += s[q] === "\\" ? 2 : 1;
+  if (q >= stop || s[q] !== "$") return {open: true};
+  const tex = s.slice(i + 1, q);
+  if (/\s$/.test(tex) || /[A-Za-z0-9]/.test(s[q + 1] || " ") || /^[\d.,]+[kKmMbB]?\s+\D/.test(tex) && !/[\\^_=+*<>{}|\/]/.test(tex)) return null;
+  return {tex, end: q + 1, display: false};
+}
+// The path, inside the chat's folder, of a file a reply names in ![..](..) or [..](..); "" for anything else. An address
+// written as file:///... or with %20 for a space is read as the file's path.
+function mdPath(src) {
+  const root = typeof curRoot === "function" ? curRoot() : "";
+  let p = String(src).trim().replace(/^file:\/\/(localhost)?(?=\/)/i, "");
+  if (/%[0-9a-f]{2}/i.test(p)) { try { p = decodeURIComponent(p); } catch (e) { /* not an encoded address: kept as written */ } }
+  p = p.replace(/\\/g, "/").replace(/^\/([A-Za-z]:\/)/, "$1").replace(/^\.\//, "");
+  if (!root) return "";
+  const r = root.replace(/\\/g, "/").replace(/\/$/, "");
+  if (p.startsWith(r + "/") || (/^[A-Za-z]:\//.test(r) && p.toLowerCase().startsWith(r.toLowerCase() + "/"))) p = p.slice(r.length + 1);
+  if (!/\.\w{1,6}$/.test(p) || /^[a-z][\w+.-]*:/i.test(p) || p.startsWith("/") || p.split("/").some(x => x === ".." || x.startsWith("."))) return "";
+  return p;
+}
+// ![alt](<a name with spaces.png>), ![alt](a name with spaces.png) and [name](report.docx "title")
+const MD_FILE_RX = /!?\[([^\]\n]{0,500})\]\((?:<([^\n>]{1,500})>|((?:[^()\n]|\([^()\n]{0,200}\)){1,500}?))(?:\s+"[^\n]{0,500}?")?\)/y;
+
+let MDI = null;
+// The parser, made at first use; null when its files did not load (md() then shows the text as it is).
+function mdIt() {
+  if (MDI || !window.markdownit || !window.DOMPurify) return MDI;
+  const m = window.markdownit({html: false, breaks: true, linkify: true});
+  m.validateLink = u => /^(?:https?:\/\/|mailto:)/i.test(u.trim());
+  for (const x of ["ftp:", "mailto:", "//"]) m.linkify.add(x, null);          // in plain text only http(s) addresses are links
+  if (window.markdownitFootnote) m.use(window.markdownitFootnote).inline.ruler.disable("footnote_inline");
+  m.inline.State = class extends m.inline.State {
+    scanDelims(start) { let n = 1; while (start + n < this.posMax && this.src[start + n] === this.src[start]) n++; const r = mdFlank(this.src, start, n, this.posMax); return {can_open: r.open, can_close: r.close, length: n}; }
+  };
+  m.core.ruler.after("normalize", "loosen", mdLoosen);
+  m.inline.ruler.before("escape", "maths", (st, quiet) => {
+    const r = mdMath(st.src, st.pos, st.posMax); if (!r || r.open) return false;
+    if (!quiet) st.push("maths", "", 0).meta = r;
+    st.pos = r.end; return true;
+  });
+  m.inline.ruler.before("link", "file", (st, quiet) => {
+    if (st.src[st.pos] !== "[" && st.src[st.pos] !== "!") return false;
+    MD_FILE_RX.lastIndex = st.pos; const r = MD_FILE_RX.exec(st.src), pic = st.src[st.pos] === "!"; if (!r || st.pos + r[0].length > st.posMax) return false;
+    const p = mdPath(r[2] || r[3]); if (!p || pic && !IMG_EXT_RX.test(p)) return false;
+    if (!quiet && pic) st.push("file_pic", "", 0).meta = {p, alt: r[1]};
+    else if (!quiet) {
+      const max = st.posMax, end = st.pos + r[0].length;
+      st.push("file_open", "", 1).meta = {p}; st.posMax = st.pos + 1 + r[1].length; st.pos++; st.md.inline.tokenize(st); st.push("file_close", "", -1);
+      st.pos = end; st.posMax = max; return true;
+    }
+    st.pos += r[0].length; return true;
+  });
+  m.inline.ruler.before("autolink", "br", (st, quiet) => {
+    const r = /^<br ?\/?>/i.exec(st.src.slice(st.pos, st.pos + 6)); if (!r) return false;
+    if (!quiet) st.push("hardbreak", "br", 0);
+    st.pos += r[0].length; return true;
+  });
+  // While a reply arrives, [^1] is a note's number before the note itself has come.
+  m.inline.ruler.push("note_soon", (st, quiet) => {
+    const r = st.env.live && /^\[\^[^\]\s]+\]/.exec(st.src.slice(st.pos, st.pos + 40)); if (!r) return false;
+    if (!quiet) { const w = st.env.soon ||= []; let k = w.indexOf(r[0]); if (k < 0) k = w.push(r[0]) - 1; st.push("footnote_ref", "", 0).meta = {id: (st.env.footnotes?.list?.length || 0) + k}; }
+    st.pos += r[0].length; return true;
+  });
+  const alt = ["paragraph", "reference", "blockquote", "list"], line = (st, n) => st.src.slice(st.bMarks[n] + st.tShift[n], st.eMarks[n]);
+  const fence = m.block.ruler.__rules__.find(r => r.name === "fence").fn;
+  m.block.ruler.at("fence", (st, a, z, quiet) => {
+    if (!fence(st, a, z, quiet)) return false;
+    if (!quiet) { const t = st.tokens[st.tokens.length - 1]; t.meta = {open: st.line - 1 === a || mdFence(line(st, st.line - 1), t.markup) !== ""}; }
+    return true;
+  }, {alt});
+  m.block.ruler.before("fence", "maths", (st, a, z, quiet) => {
+    const head = line(st, a), o = head.slice(0, 2); if (o !== "$$" && o !== "\\[" || st.sCount[a] - st.blkIndent >= 4) return false;
+    let n = a, tex = head.slice(2); const c = o === "$$" ? "$$" : "\\]";
+    while (!tex.includes(c)) { if (++n >= z || st.isEmpty(n) || st.sCount[n] < st.blkIndent || tex.length > 6000) return false; tex += "\n" + line(st, n); }
+    const q = tex.indexOf(c); if (!tex.slice(0, q).trim() || tex.slice(q + 2).trim()) return false;      // words after it: a paragraph with maths in it
+    if (quiet) return true;
+    const t = st.push("maths_block", "", 0); t.meta = {tex: tex.slice(0, q), display: true}; t.map = [a, st.line = n + 1]; return true;
+  }, {alt});
+  // <details>, with its <summary> on the same line or the next one. Only the bare tags: with any attribute they are text.
+  m.block.ruler.before("heading", "details", (st, a, z, quiet) => {
+    const r = /^<details( open)?>(.*)$/i.exec(line(st, a).trim()); if (!r || st.sCount[a] - st.blkIndent >= 4 || (st.env.deep || 0) > 12) return false;
+    if (quiet) return true;
+    let deep = 1, n = a, f = "", body = [r[2]];
+    for (;;) {
+      const s = body[body.length - 1], was = f; f = mdFence(s, f);
+      if (!was && !f) { if (n > a && /^\s*<details(?: open)?>/i.test(s)) deep++; for (const _ of s.match(/<\/details>/gi) || []) deep--; }
+      if (deep <= 0) { body[body.length - 1] = s.replace(/<\/details>\s*$/i, ""); break; }
+      if (n + 1 >= z || !st.isEmpty(n + 1) && st.sCount[n + 1] < st.blkIndent) break;
+      body.push(st.getLines(++n, n + 1, st.blkIndent, false));
+    }
+    let text = body.join("\n"), sum = "";
+    const s = /^\s*<summary>([^\n]*?)(?:<\/summary>|(?=\n)|$)/i.exec(text); if (s) { sum = s[1].trim(); text = text.slice(s[0].length); }
+    const t = st.push("details_open", "details", 1); t.block = true; t.map = [a, n + 1]; if (r[1]) t.attrSet("open", "");
+    st.push("summary_open", "summary", 1);
+    const i = st.push("inline", "", 0); i.content = sum || T("chat.details"); i.children = [];
+    st.push("summary_close", "summary", -1).block = true;
+    st.env.deep = (st.env.deep || 0) + 1; st.md.block.parse(text, st.md, st.env, st.tokens); st.env.deep--;
+    st.push("details_close", "details", -1).block = true; st.line = n + 1; return true;
+  }, {alt});
+  m.core.ruler.push("finish", mdFinish);
+  mdRules(m.renderer.rules, m);
+  DOMPurify.addHook("uponSanitizeAttribute", (n, e) => { if (e.attrName === "data-mermaid" || e.attrName === "data-open") e.forceKeepAttr = true; });     // kept to the letter
+  return MDI = m;
+}
+// After the text is read: "- [x]" boxes, and the side each list, quote, table and fold reads from, by its first letter
+// outside code and maths. The bullets and the words of an Arabic list in an English reply are then on one side.
+const MD_RTL_RX = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+function mdFinish(state) {
+  const T0 = state.tokens, open = [];
+  for (let i = 0; i < T0.length; i++) {
+    const t = T0[i];
+    if (/^(?:bullet_list|ordered_list|blockquote|table|details|footnote_block)_/.test(t.type)) { if (t.nesting > 0) open.push(t); else open.pop(); continue; }
+    if (t.type !== "inline") continue;
+    const kids = t.children || [], c = kids[0];
+    const box = c?.type === "text" && T0[i - 1]?.type === "paragraph_open" && T0[i - 2]?.type === "list_item_open" && /^\[([ xX])\](?:\s+|$)/.exec(c.content);
+    if (box) { c.content = c.content.slice(box[0].length); const b = new state.Token("task_box", "", 0); b.meta = {on: box[1] !== " "}; kids.unshift(b); T0[i - 2].attrJoin("class", "task"); }
+    if (!open.some(o => !o.attrGet("dir"))) continue;
+    const letter = /\p{L}/u.exec(kids.map(k => k.type === "text" ? k.content : " ").join(""))?.[0];
+    if (letter) for (const o of open) if (!o.attrGet("dir")) o.attrSet("dir", MD_RTL_RX.test(letter) ? "rtl" : "ltr");
+  }
+}
+
+/* ---------- writing ---------- */
+const MD_PURE = {ALLOWED_TAGS: ["#text", "p", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "blockquote", "strong", "em", "s", "code", "pre", "span", "div", "i", "small",
+  "table", "thead", "tbody", "tr", "th", "td", "a", "img", "button", "input", "details", "summary", "sup", "section"],
+  ALLOWED_ATTR: ["class", "href", "target", "rel", "title", "start", "src", "alt", "loading", "referrerpolicy", "type", "checked", "disabled", "open", "dir", "aria-label"],
+  ADD_URI_SAFE_ATTR: ["target", "rel", "start", "loading", "referrerpolicy", "type", "checked", "disabled", "open", "dir"], ALLOWED_URI_REGEXP: /^(?:https?:\/\/|mailto:|\/raw\?)/i,
+  SAFE_FOR_XML: false};                // it drops any attribute holding "-->", as a diagram's source does; no element here holds raw text
+const MD_ICONS = /<i data-ic="(\w+)"><\/i>/g;           // icons are put in last: no drawing passes the sanitizer
+const mdMathHTML = (r, tag) => `<${tag} class="mathsrc" data-display="${r.display ? 1 : 0}" data-tex="${b64utf8(r.tex)}"></${tag}>`;
+function mdRules(R, m) {
+  const plain = (tk, i, o, env, self) => self.renderToken(tk, i, o), cls = t => { const a = /text-align:(\w+)/.exec(t.attrGet("style") || ""); if (a) t.attrs = [["class", "a-" + a[1]]]; };
+  R.link_open = (tk, i, o, env, self) => { tk[i].attrSet("target", "_blank"); tk[i].attrSet("rel", "noopener"); return self.renderToken(tk, i, o); };
+  R.code_inline = (tk, i) => { const c = tk[i].content; return `<code${c.length <= 32 && !/\s/.test(c) ? ' class="nw"' : ""}>${esc(c)}</code>`; };
+  R.fence = (tk, i) => mdCode(tk[i].content, (/^[\w+.#-]+/.exec(tk[i].info.trim()) || [""])[0].toLowerCase(), tk[i].meta?.open);
+  R.code_block = (tk, i) => mdCode(tk[i].content, "", false);
+  R.maths = (tk, i) => mdMathHTML(tk[i].meta, "span");
+  R.maths_block = (tk, i) => mdMathHTML(tk[i].meta, "div");
+  R.image = (tk, i, o, env, self) => mdWebPic(self.renderInlineAsText(tk[i].children || [], o, env), tk[i].attrGet("src"));
+  R.file_pic = (tk, i) => mdFilePic(tk[i].meta.alt, tk[i].meta.p);
+  R.file_open = (tk, i) => { const p = esc(tk[i].meta.p); return `<button type="button" class="flink" data-open="${p}" title="${esc(T("chat.open_file", {name: tk[i].meta.p}))}"><i data-ic="files"></i>`; };
+  R.file_close = () => "</button>";
+  R.task_box = (tk, i) => `<input type="checkbox" disabled${tk[i].meta.on ? " checked" : ""}>`;
+  R.table_open = (tk, i, o, env, self) => { const d = tk[i].attrGet("dir"); return `<div class="tblw"${d ? ` dir="${d}"` : ""}>${self.renderToken(tk, i, o)}`; };
+  R.table_close = () => "</table></div>";
+  R.th_open = R.td_open = (tk, i, o, env, self) => { cls(tk[i]); return plain(tk, i, o, env, self); };
+  R.footnote_ref = (tk, i) => { const n = tk[i].meta.id + 1; return `<sup><button type="button" class="fnref" data-fn="${n}" aria-label="${esc(T("chat.note_n", {n}))}">${n}</button></sup>`; };
+  R.footnote_block_open = (tk, i) => { const d = tk[i].attrGet("dir"); return `<section class="fnotes"><ol${d ? ` dir="${d}"` : ""}>`; };
+  R.footnote_block_close = () => "</ol></section>";
+  R.footnote_open = (tk, i) => `<li data-fnote="${tk[i].meta.id + 1}">`;
+  R.footnote_close = () => "</li>";
+  R.footnote_anchor = () => "";
+}
+// A picture of a file in the chat's folder (a chart the agent saved) shows as the picture, through the same
+// token-checked /raw route as the file cards under a reply.
+function mdFilePic(alt, p) {
+  const url = rawImgSrc(curRoot(), p);
+  if (REPLY_IMG_BAD.has(url)) return `<span class="mdimgx">${esc(alt || p)}</span>`;     // not there: its name, not a broken icon
+  return `<img class="mdimg" alt="${esc(alt)}" data-p="${esc(p)}" loading="lazy" src="${esc(url)}">`;
+}
+// A picture on a web site is not fetched by itself: the site would learn that the reply was opened, and an address the
+// model was talked into could carry the chat's words out. Its name and its site show, and a click loads it.
+const MD_PICS = new Set();
+function mdWebPic(alt, url) {
+  let site = ""; try { site = new URL(url).hostname; } catch (e) { return esc(alt || url); }
+  if (REPLY_IMG_BAD.has(url)) return `<span class="mdimgx">${esc(alt || site)}</span>`;
+  if (MD_PICS.has(url)) return `<img class="mdimg" alt="${esc(alt)}" referrerpolicy="no-referrer" src="${esc(url)}">`;
+  return `<button type="button" class="mdweb" data-src="${esc(url)}" title="${esc(T("chat.picture_tip", {site}))}"><i data-ic="fimg"></i><span>${esc(alt || T("chat.picture"))}</span><small>${esc(T("chat.picture_load", {site}))}</small></button>`;
+}
+document.addEventListener("click", e => {
+  const w = e.target.closest?.("button.mdweb"), n = e.target.closest?.("button.fnref");
+  if (w) {
+    e.preventDefault(); e.stopPropagation(); MD_PICS.add(w.dataset.src);
+    const t = document.createElement("template"); t.innerHTML = mdWebPic(w.querySelector("span").textContent, w.dataset.src); w.replaceWith(t.content);
+  } else if (n) {
+    const li = n.closest(".mdh, .md")?.querySelector(`[data-fnote="${n.dataset.fn}"]`); if (!li) return;
+    li.scrollIntoView({block: "center", behavior: lessMotion() ? "auto" : "smooth"}); li.classList.add("on"); setTimeout(() => li.classList.remove("on"), 1600);
+  }
+}, true);
+
+// Base64 of a string's UTF-8 bytes (decoded by unb64 in chat.js). A lone surrogate (half of an emoji cut by the model,
+// or typed in maths) is not valid UTF-16: encodeURIComponent threw URIError on it and the live reply stopped drawing.
+// It becomes U+FFFD instead.
+function b64utf8(t) {
+  let s = String(t || "").trim();
+  s = s.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, m => m.length > 1 ? m : "\uFFFD");
+  const u = new TextEncoder().encode(s); let bin = "";
+  for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+// Code blocks: coloured with the editor's tokenizer (editor.js), with a Copy button.
+const CODE_EXT = {python: "py", py: "py", javascript: "js", js: "js", jsx: "js", typescript: "ts", ts: "ts", tsx: "ts", json: "json",
+  bash: "sh", sh: "sh", shell: "sh", zsh: "sh", console: "sh", powershell: "ps1", ps1: "ps1", sql: "sql", html: "html", xml: "xml",
+  svg: "svg", css: "css", scss: "css", yaml: "yaml", yml: "yaml", toml: "toml", ini: "ini", go: "go", golang: "go", rust: "rs", rs: "rs",
+  ruby: "rb", rb: "rb", php: "php", java: "java", kotlin: "kt", kt: "kt", swift: "swift", c: "c", h: "c", cpp: "cpp", "c++": "cpp",
+  cs: "cs", csharp: "cs", "c#": "cs", markdown: "md", md: "md", vue: "vue", dockerfile: "dockerfile", makefile: "makefile"};
+const CODE_LABEL = {py: "python", js: "javascript", ts: "typescript", sh: "shell", rs: "rust", rb: "ruby", md: "markdown"};
+function codeHTML(text, lang) {
+  const ext = CODE_EXT[lang];
+  if (!ext || typeof edTokens !== "function" || typeof edLangOf !== "function" || text.length > 60000) return esc(text);
+  try {
+    const L = edLangOf(ext === "dockerfile" || ext === "makefile" ? ext : "x." + ext);
+    return edTokens(text, L).map(([c, s]) => c ? `<span class="tk-${c}">${esc(s)}</span>` : esc(s)).join("");
+  } catch (e) { return esc(text); }
+}
+// The code of a block that is still open grows by a few characters a frame: colouring all of it again each time cost a
+// tokenizer pass (CPU audit). What was coloured last is kept for CODE_RECOLOUR_MS and the new text added as plain text;
+// the block is coloured in full once it closes or the reply ends.
+const CODE_RECOLOUR_MS = 300;
+let mdLastCode = {text: "\u0000", lang: "", html: "", at: 0};
+function mdColour(text, lang, open) {
+  if (!open) return codeHTML(text, lang);
+  const c = mdLastCode;
+  if (c.lang === lang && text.startsWith(c.text) && Date.now() - c.at < CODE_RECOLOUR_MS) return c.html + esc(text.slice(c.text.length));
+  mdLastCode = {text, lang, html: codeHTML(text, lang), at: Date.now()}; return mdLastCode.html;
+}
+function mdCode(text, lang, open) {
+  if (lang === "mermaid" && !open) return `<div class="mermaid-box" data-mermaid="${esc(text)}"><pre><code>${esc(text)}</code></pre></div>`;
+  const tip = T("chat.copy_code"), see = (lang === "html" || lang === "svg") && !open;          // a closed block only: not while it streams
+  const prev = see ? `<button class="pvbtn" type="button" data-pvcode="${lang}" title="${esc(T("chat.preview_code", {lang: lang.toUpperCase()}))}">${esc(T("panel.preview"))}</button>` : "";
+  return `<div class="codewrap"><div class="codehd"><span>${esc(CODE_LABEL[lang] || lang || T("chat.code_text"))}</span><span class="codeacts">${prev}<button class="pvbtn" type="button" data-copycode="1" title="${esc(tip)}" aria-label="${esc(tip)}">${esc(T("chat.copy"))}</button></span></div><pre><code>${mdColour(text, lang, open)}</code></pre></div>`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest?.("[data-copycode]"); if (!b) return;
+  const code = b.closest(".codewrap")?.querySelector("pre code")?.textContent || "";
+  navigator.clipboard.writeText(code).then(() => { b.textContent = T("chat.copied"); setTimeout(() => { b.textContent = T("chat.copy"); }, 1500); }, () => toast(T("chat.no_copy")));
+});
+
+/* ---------- drawing ---------- */
+// The text as its outer blocks (a paragraph, a list, a table...), each with where it starts and how to write its HTML.
+// `note` changes when something outside a block can change how it is drawn: a link's address or a note further down.
+function mdParse(src, live) {
+  const m = mdIt();
+  if (!m) return {note: "", blocks: src.trim() ? [{at: 0, end: src.length, html: () => `<p>${esc(src).replace(/\n/g, "<br>")}</p>`}] : []};
+  const env = {live}, toks = m.parse(src, env), at = [0], blocks = [];
+  for (let i = src.indexOf("\n"); i >= 0; i = src.indexOf("\n", i + 1)) at.push(i + 1);
+  for (let i = 0, from = 0, deep = 0; i < toks.length; i++) {
+    if (!deep) from = i;
+    deep += toks[i].nesting; if (deep) continue;
+    const part = toks.slice(from, i + 1), t = part[0];
+    blocks.push({at: t.map ? at[t.map[0]] : src.length, code: t.type === "fence" && t.meta.open ? {text: t.content, info: t.info} : null,
+      html: () => DOMPurify.sanitize(m.renderer.render(part, m.options, env), MD_PURE).replace(MD_ICONS, (x, k) => ICON[k] || "")});
+  }
+  blocks.forEach((b, i) => { b.end = blocks[i + 1]?.at ?? src.length; });
+  const refs = Object.entries(env.references || {}).map(([k, v]) => k + " " + v.href + " " + v.title);
+  return {note: refs.concat(Object.keys(env.footnotes?.refs || {}), env.soon ? ["soon"] : []).join("\n"), blocks};
+}
+const mdText = t => String(t || "").replace(/\r\n?/g, "\n");
+function md(src) { return mdParse(mdText(src)).blocks.map(b => b.html()).join(""); }
+function mdRoot(node) { let r = node.firstElementChild; if (!r || !r.classList.contains("mdh")) { r = document.createElement("div"); r.className = "mdh"; node.textContent = ""; node.appendChild(r); node._md = null; } return r; }
+// A link's address ([1]: https://...) or a note ([^1]: ...) can come after the words that use it: such a text is always
+// read whole. Any other is read again only from its last two blocks: what stands before them can no longer change.
+const MD_WHOLE_RX = /\[\^[^\]\s]+\]|^[ \t>]*\[[^\]\n]+\]:/m;
+// One renderer for the live reply and for history. Blocks that did not change are never touched, so the finished reply is
+// what was on screen while it streamed. A block that grows keeps its elements and is patched where it differs (shell.js
+// morphNode), so a selection in it survives and the line being written does not flash (UX audit 0.0.18: 840 elements
+// replaced while one long reply streamed).
+function mdRender(node, text, live) {
+  const root = mdRoot(node), src = mdText(text), was = node._md || {src: "", note: "", whole: false, blocks: []}, prev = was.blocks, whole = MD_WHOLE_RX.test(src);
+  let keep = 0;
+  if (!whole && !was.whole) for (let k = prev.length - 1; k >= 2; k--) if (src.startsWith(was.src.slice(0, prev[k].at))) { keep = k - 1; break; }
+  const from = keep ? prev[keep].at : 0, now = mdParse(from ? src.slice(from) : src, !!live);
+  node._md = {src, note: now.note, whole, blocks: prev};
+  for (let j = 0; j < now.blocks.length; j++) {
+    const b = now.blocks[j], i = keep + j, pv = prev[i], a = b.at + from, z = b.end + from;
+    if (pv && now.note === was.note && !(pv.pale && !live) && z > a && src.slice(a, z) === was.src.slice(pv.at, pv.end)) { pv.at = a; pv.end = z; continue; }
+    if (pv?.code && b.code && pv.code.info === b.code.info && b.code.text.startsWith(pv.code.text) && Date.now() - pv.hl < CODE_RECOLOUR_MS) {
+      const box = pv.nodes[0], code = pv.nodes.length === 1 && box.classList?.contains("codewrap") ? box.querySelector("pre > code") : null, add = b.code.text.slice(pv.code.text.length);
+      if (code) { if (add) { code.appendChild(document.createTextNode(add)); pv.pale = true; } pv.at = a; pv.end = z; pv.code = b.code; continue; }
+    }
+    const t = document.createElement("template"); t.innerHTML = linkFiles(b.html());
+    const old = pv?.nodes || []; mdKeep(old, t.content);
+    const fresh = [...t.content.childNodes], nodes = [];
+    let first = old.length ? old[0] : (prev[i + 1]?.nodes[0] || null); if (first && first.parentNode !== root) first = null;
+    let k = 0;
+    for (; k < fresh.length; k++) {
+      const o = old[k], n = fresh[k], on = o && o.parentNode === root;
+      if (on && o.nodeName === n.nodeName && (o.nodeType !== 1 || o.className === n.className)) { morphNode(o, n); nodes.push(o); continue; }
+      const next = nodes.length ? nodes[nodes.length - 1].nextSibling : (on ? o : first);
+      root.insertBefore(n, next); nodes.push(n); if (on) o.remove();
+    }
+    for (; k < old.length; k++) old[k].remove();
+    prev[i] = {at: a, end: z, nodes, code: b.code, hl: Date.now(), pale: false};
+  }
+  while (prev.length > keep + now.blocks.length) { for (const n of prev.pop().nodes) n.remove(); }
+  dedupeReplyImages(root);
+  return node;
+}
+// A block drawn again keeps what the page did to it: maths and diagrams already drawn (chat.js rich010), and a fold the
+// person opened. Without this a formula in a growing list was drawn again at every frame.
+function mdKeep(old, fresh) {
+  const all = sel => old.flatMap(o => o.nodeType === 1 ? [...(o.matches(sel) ? [o] : []), ...o.querySelectorAll(sel)] : []);
+  const maths = ".mathsrc, .mermaid-box", key = n => n.dataset.mermaid != null ? "d" + n.dataset.mermaid : n.nodeName + n.dataset.display + n.dataset.tex;
+  const want = fresh.querySelectorAll(maths);
+  if (want.length) {
+    const done = new Map(all(maths).filter(n => n.dataset.done && n.firstChild).map(n => [key(n), n]));
+    want.forEach(n => { const d = done.get(key(n)); if (d) n.replaceWith(d.cloneNode(true)); });
+  }
+  const folds = fresh.querySelectorAll("details");
+  if (folds.length) { const o = all("details"); folds.forEach((d, i) => { if (o[i]) d.open = o[i].open; }); }
+}
+// One picture once in a reply: ![chart](chart.png) and the bare path of the same file each drew it (the chart twice).
+// The Markdown picture stays; a repeat keeps only its file button.
+function dedupeReplyImages(root) {
+  const seen = new Set([...root.querySelectorAll("img.mdimg")].map(i => i.dataset.p));
+  for (const b of root.querySelectorAll(".rimgb")) { const k = b.dataset.open; b.hidden = seen.has(k); seen.add(k); }
+}
+
+/* ---------- a reply that is still arriving ---------- */
+// Marks that have only half arrived showed as raw signs for a moment and then jumped into place. What cannot be told yet
+// (half a link's address, "$x", the first dash of a line) waits for the next words; open bold, italic, struck text and
+// code are closed for now, so the words show styled as they come; a table is a table from its first cell. Only the text on
+// the screen changes: the reply itself is untouched, and once it is whole mdRender draws it as it is.
+function mdLive(text) {
+  const L = mdText(text).split("\n"); let n = L.length - 1, f = "", shut = -1;                 // shut: the line that closed the last code block
+  for (let i = 0; i < n; i++) { const was = f; f = mdFence(L[i], f); if (was && !f) shut = i; }
+  const done = () => L.slice(0, n + 1).join("\n").replace(/(^|\n)[ \t>]*<details(?: open)?>\s*$/i, "$1"), wait = () => { n--; return done(); };
+  if (f) { const m = /^[ \t>]*([`~]+)[ \t]*$/.exec(L[n]); return m && m[1][0] === f[0] && m[1].length < f.length ? wait() : done(); }          // in a code block: only its closing marks wait
+  const quote = s => /^[ \t>]*/.exec(s)[0], row = s => /^[ \t>]*\|/.test(s), up = n - 1 > shut ? L[n - 1] : "";
+  // a table: the line being written is a row of it, its |---| line, or its heading
+  let h = n - 1; while (h > shut + 1 && L[h].trim() && !(mdIsRows(L[h]) && L[h - 1].includes("|"))) h--;
+  if (h > shut + 1 && L[h].trim()) { if (/^[ \t>]*\|?[ \t]*$/.test(L[n])) return wait(); L[n] = mdRow(L[n]); return done(); }
+  if (up.includes("|") && !mdIsRows(up) && /^[ \t>]*[|:-]?[ \t|:-]*$/.test(L[n]) && (row(up) || /--|\|/.test(L[n]))) { L[n] = quote(up) + mdRowsFor(up, L[n].trim().replace(/[^|]*$/, "")); return done(); }
+  if (row(L[n])) { if (!/\|[ \t]*[^\s|]/.test(L[n])) return wait(); const r = mdRow(L[n]); L[n] = r + "\n" + quote(r) + mdRowsFor(r); return done(); }
+  const ended = !L[n].trim(); if (ended && !up.trim()) return done();
+  if (ended) n--;                                             // the line before is whole, its paragraph is not
+  if (!ended && (mdFence(L[n], "") || /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*(?:`{1,2}|~{1,2})$/.test(L[n]))) return wait();          // ``` and its language
+  const lead = s => /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*(?:\[[ xX]\][ \t]+)?(?:#{1,6}[ \t]+)?/.exec(s)[0], rest = L[n].slice(lead(L[n]).length);
+  if (!rest.trim() || /^(?:[-_*=][ \t]*)+$/.test(rest) || /^\[\^[^\]]*\]?:?[ \t]*$/.test(rest) || /^\[[^\]^][^\]]*\]:[ \t]*\S*(?:[ \t]+["'(][^"')]*["')]?)?[ \t]*$/.test(rest)
+      || !ended && /^(?:#{1,6}|\d{1,3}[.)]?|\+|\[[ xX]?\]?)[ \t]*$/.test(rest)) return ended ? done() : wait();
+  // the paragraph the words belong to: marks may have opened on an earlier line of it
+  let a = n; const head = s => /^[ \t>]*#{1,6}[ \t]/.test(s), starts = s => head(s) || /^[ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]/.test(s);
+  while (a > shut + 1 && !starts(L[a]) && L[a - 1].trim() && !head(L[a - 1])) a--;
+  const pre = lead(L[a]); let body = L.slice(a, n + 1).join("\n").slice(pre.length); if (head(pre + "x")) body = body.replace(/[ \t]+#+[ \t]*$/, "");
+  body = mdTail(body); L.length = a; n = a - 1;
+  if (body.trim()) { L.push(pre + body); n++; }
+  return done();
+}
+// A table row that is being written: its last cell is closed.
+function mdRow(s) {
+  const b = mdBars(s); if (/\|[ \t]*$/.test(b)) return s;
+  const i = b.lastIndexOf("|") + 1, cell = mdTail(s.slice(i));
+  return s.slice(0, i) + cell + (cell.trim() || i === 0 ? " |" : "");
+}
+// The end of a paragraph with its open marks closed and its undecided ones left out.
+function mdTail(s) {
+  const st = []; let i = 0;
+  const cut = () => { s = s.slice(0, i); };
+  while (i < s.length) {
+    const c = s[i], r = c === "\\" || c === "$" ? mdMath(s, i) : null, rest = s.slice(i + 1);
+    if (r && !r.open) { i = r.end; continue; }
+    if (r?.open) {
+      const two = c === "\\" || rest[0] === "$", soon = two ? rest.length < (rest[0] === "(" ? 300 : 3000) && !/^\$\d[\d.,]*(?:\s|$)/.test(rest)
+        : rest.length < 160 && (/[\\^_={}]/.test(rest) || /^[^\s\d]\S*$/.test(rest) || /^[^\s\d]\S?\s.{0,40}$/.test(rest));
+      if (soon) { cut(); break; }
+      i += two ? 2 : 1; continue;
+    }
+    if (c === "\\" || c === "$" && !rest) { if (!rest) { cut(); break; } i += 2; continue; }
+    if (c === "`") {
+      const n = /^`+/.exec(s.slice(i))[0].length; let q = i + n, end = -1;
+      while (q < s.length) { if (s[q] !== "`") { q++; continue; } const k = /^`+/.exec(s.slice(q))[0].length; if (k === n) { end = q + n; break; } q += k; }
+      if (end >= 0) { i = end; continue; }
+      const code = s.slice(i + n).replace(/[\s`]+$/, ""); if (!code) { cut(); break; }
+      s = s.slice(0, i + n) + code + "`".repeat(n); i = s.length; break;
+    }
+    if (c === "[" || c === "!" && s[i + 1] === "[") {
+      const pic = c === "!", o = pic ? i + 1 : i, e = mdBracket(s, o);
+      if (pic && e < 0 || s[o + 1] === "^" && !/^\[\^[^\]\s]+\]/.test(s.slice(o))) { cut(); break; }
+      if (e < 0) { s = s.slice(0, i) + s.slice(i + 1); continue; }           // a link's words show before its address is there
+      if (e + 1 === s.length && pic) { cut(); break; }
+      if (e + 1 === s.length && s[o + 1] !== "^") { s = s.slice(0, i) + s.slice(i + 1, e); continue; }
+      if (s[e + 1] === "(") {
+        const z = mdBracket(s, e + 1), to = s.slice(e + 2);
+        if (z >= 0) { i = z + 1; continue; }
+        if (pic && to.length < 400) { cut(); break; }
+        if (!pic && !/^\S+\s+[^\s"'(]/.test(to)) { s = s.slice(0, i) + s.slice(i + 1, e); continue; }
+      } else if (s[e + 1] === "[" && mdBracket(s, e + 1) < 0) { s = s.slice(0, i) + s.slice(i + 1, e); continue; }
+      i = pic ? e + 1 : i + 1; continue;
+    }
+    if (c === "<" && /^(?:\/?[a-z]{0,10}(?: ?\/?| open)|https?:?[^\s>]*)$/i.test(rest) || c === "&" && /^#?\w{0,8}$/.test(rest)) { cut(); break; }
+    if (c === "*" || c === "_" || c === "~") {
+      let n = 1; while (s[i + n] === c) n++;
+      if (i + n === s.length) { cut(); break; }                 // at the very end: it closes what is open, or opens what is to come
+      const w = mdFlank(s, i, n); let left = c === "~" ? n - n % 2 : n;
+      if (w.close) while (left) { const k = st.findLastIndex(x => x.c === c); if (k < 0) break; const use = Math.min(st[k].n, left); st[k].n -= use; left -= use; if (!st[k].n) st.length = k; else st.length = k + 1; }
+      if (left && w.open) st.push({c, n: left});
+      i += n; continue;
+    }
+    i++;
+  }
+  if (!st.length) return s;
+  s = s.trimEnd();
+  for (const x of st.reverse()) s += x.c.repeat(x.n);
+  return s;
+}
+// Where the bracket at i closes (its own kind counted, code and "\]" passed over); -1 when it does not yet.
+function mdBracket(s, i) {
+  const o = s[i], c = o === "[" ? "]" : ")"; let deep = 0;
+  for (let q = i, z = Math.min(s.length, i + 3000); q < z; q++) {
+    if (s[q] === "\\") q++;
+    else if (s[q] === "`" && o === "[") { const n = /^`+/.exec(s.slice(q))[0], e = s.indexOf(n, q + n.length); if (e < 0) return -1; q = e + n.length - 1; }
+    else if (s[q] === '"' && o === "(" && /\s/.test(s[q - 1])) { const e = s.indexOf('"', q + 1); if (e < 0) return -1; q = e; }
+    else if (s[q] === o) deep++;
+    else if (s[q] === c && !--deep) return q;
+  }
+  return -1;
+}

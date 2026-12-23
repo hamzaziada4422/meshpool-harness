@@ -106,7 +106,6 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .msg-ai{margin:8px 0 12px;line-height:1.65;word-break:break-word}
 .msg-ai.held{opacity:.55;transition:opacity var(--t-med) var(--ease)}
 .msg-ai p{margin:0 0 12px}
-.msg-ai h1,.msg-ai h2,.msg-ai h3{font:600 var(--fs-l)/1.4 var(--body);margin:16px 0 8px}
 .msg-ai ul,.msg-ai ol{margin:0 0 12px;padding-inline-start:24px}
 .msg-ai li{margin:2px 0}
 .msg-ai code{font-size:.9em;background:var(--fill);padding:2px 4px;border-radius:4px}
@@ -122,7 +121,36 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .msg-ai th,.msg-ai td{border:1px solid var(--line);padding:8px 12px;text-align:start;vertical-align:top;word-break:normal;overflow-wrap:normal;min-width:4.5em}   /* break between words only: .msg-ai's break-word let auto layout squeeze a column to one letter */
 .msg-ai td:not(:first-child){min-width:7em}
 .msg-ai td a,.msg-ai td code:not(.nw){overflow-wrap:anywhere;word-break:break-all}   /* a long link or path breaks; words never do */
-.msg-ai blockquote{margin:8px 0;padding-inline-start:12px;border-inline-start:2px solid var(--line);color:var(--ink-2)}
+.msg-ai blockquote{margin:8px 0 12px;padding-inline-start:12px;border-inline-start:2px solid var(--line);color:var(--ink-2)}
+/* What markdown.js writes: .mdh in a reply; .md in a file preview, a document step and a review card. Sizes follow the
+   text around them. A list, quote, table or fold has the side of its own words (dir); code and maths read left to right. */
+:is(.mdh,.md) :is(h1,h2,h3,h4,h5,h6){font:600 1em/1.4 var(--body);margin:16px 0 8px;unicode-bidi:plaintext;text-align:start}
+:is(.mdh,.md) h1{font-size:1.43em}:is(.mdh,.md) h2{font-size:1.29em}:is(.mdh,.md) h3{font-size:1.14em}:is(.mdh,.md) :is(h5,h6){color:var(--ink-2)}
+:is(.mdh,.md)>:first-child{margin-top:0}
+:is(.mdh,.md) hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+:is(.mdh,.md) li>:is(ul,ol){margin:2px 0 4px}
+:is(.mdh,.md) li>p{margin:0 0 8px}:is(.mdh,.md) li>p:last-child{margin-bottom:4px}
+:is(.mdh,.md) blockquote>:last-child{margin-bottom:0}
+:is(.mdh,.md) :is(ul,ol)[dir=ltr]>li,:is(.mdh,.md) :is(ul,ol)[dir=ltr]>li>p{text-align:left}
+:is(.mdh,.md) :is(ul,ol)[dir=rtl]>li,:is(.mdh,.md) :is(ul,ol)[dir=rtl]>li>p{text-align:right}
+:is(.mdh,.md) :is(ul,ol):not([dir])>li,:is(.mdh,.md) :is(ul,ol):not([dir])>li>p{unicode-bidi:isolate}      /* only numbers or code: the side of the bullets */
+:is(.mdh,.md) :is(code,pre,.mathsrc,.mermaid-box){direction:ltr;unicode-bidi:isolate}
+:is(.mdh,.md) pre{text-align:left}
+:is(.mdh,.md) .a-left{text-align:left}:is(.mdh,.md) .a-center{text-align:center}:is(.mdh,.md) .a-right{text-align:right}
+:is(.mdh,.md) li.task{list-style:none}
+:is(.mdh,.md) li.task input{width:14px;height:14px;margin:0;margin-inline:-20px 6px;vertical-align:-2px;accent-color:var(--pool)}
+:is(.mdh,.md) details{margin:0 0 12px}:is(.mdh,.md) details>:last-child{margin-bottom:0}
+:is(.mdh,.md) summary{display:flex;align-items:center;gap:8px;width:fit-content;list-style:none;cursor:pointer;font-weight:500;color:var(--ink-2)}
+:is(.mdh,.md) summary:hover{color:var(--ink)}:is(.mdh,.md) details[open]>summary{margin-bottom:8px;color:var(--ink)}
+:is(.mdh,.md) summary::-webkit-details-marker{display:none}
+:is(.mdh,.md) summary::before{content:"";width:6px;height:6px;border-inline-end:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);flex:none;transition:transform var(--t-fast) var(--ease)}
+:is(.mdh,.md) [dir=rtl]>summary::before{transform:rotate(45deg)}:is(.mdh,.md) details[open]>summary::before{transform:rotate(45deg)}:is(.mdh,.md) details[open][dir=rtl]>summary::before{transform:rotate(-45deg)}
+:is(.mdh,.md) sup{line-height:0}
+.fnref{border:0;background:none;padding:0 2px;font:inherit;color:var(--pool-text);cursor:pointer}.fnref:hover{text-decoration:underline}
+.fnotes{border-top:1px solid var(--line);margin-top:16px;padding-top:8px;font-size:var(--fs-s);color:var(--ink-2)}
+.fnotes li{border-radius:var(--r-s);transition:background-color var(--t-med) var(--ease)}.fnotes li.on{background:var(--fill)}
+.mdweb{display:inline-flex;align-items:center;gap:8px;max-width:100%;border:1px solid var(--line-3);border-radius:var(--r-m);background:var(--surface);color:var(--ink);padding:8px 12px;font:var(--fs-s)/1.4 var(--body);text-align:start;cursor:pointer}
+.mdweb:hover{background:var(--hover)}.mdweb svg{width:16px;height:16px;flex:none;color:var(--ink-2)}.mdweb small{color:var(--ink-3);font-size:var(--fs-xs)}
 
 /* steps: a quiet list under a one-line summary, no box */
 .work{margin:4px 0 8px}
@@ -247,7 +275,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 @media (prefers-reduced-motion:reduce){.qopt,.qopt .qind,.qcard{transition:none}}
 .docprev{border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface);padding:12px 16px;max-height:260px;overflow:auto;font-size:var(--fs-s);margin:8px 0}
 .appr .docprev{border:0;border-radius:4px;background:var(--fill);margin:0 0 12px}
-.docprev h1{font-size:var(--fs-l);margin:4px 0}.docprev h2{font-size:var(--fs-m);margin:8px 0}.docprev table{border-collapse:collapse}.docprev td,.docprev th{border:1px solid var(--line);padding:4px 8px}
+.docprev table{border-collapse:collapse}.docprev td,.docprev th{border:1px solid var(--line);padding:4px 8px}
 .tech summary{font-size:var(--fs-xs);color:var(--ink-3);cursor:pointer;margin-top:4px}.tech code{display:block;margin-top:4px}
 
 /* empty state */
@@ -1075,7 +1103,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pv-count{font-size:var(--fs-xs);color:var(--ink-3);white-space:nowrap;min-width:48px;text-align:right;padding-right:4px}
 .pv-frame{flex:1;width:100%;border:0;background:#fff;color-scheme:light}
 .pv-md{flex:1;overflow:auto;padding:20px 24px;font-size:var(--fs-m);line-height:1.6;color:var(--ink)}
-.pv-md h3{margin:1.2em 0 .5em}.pv-md table{border-collapse:collapse}.pv-md th,.pv-md td{border:1px solid var(--line);padding:4px 12px}
+.pv-md table{border-collapse:collapse}.pv-md th,.pv-md td{border:1px solid var(--line);padding:4px 12px}
 .pv-md pre{background:var(--fill);border-radius:var(--r-m);padding:12px 16px;overflow:auto;font:var(--fs-s)/1.55 var(--mono)}
 .pv-code{flex:1;margin:0;overflow:auto;padding:16px;font:var(--fs-s)/1.55 var(--mono);color:var(--ink);background:var(--bg);white-space:pre;tab-size:2;outline:none}
 .pv-img{flex:1;min-height:0;overflow:auto;padding:16px;display:flex;justify-content:center;align-items:flex-start;background:var(--fill)}
@@ -1151,7 +1179,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 /* Preview button on html and svg code blocks */
 /* a header row above the code (language, Preview), so the button never sits on the code */
 .codewrap{margin:12px 0 8px;background:var(--fill);border-radius:var(--r-m);overflow:hidden}
-.codehd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 8px 0 16px;font:var(--fs-xs)/1.4 var(--mono);color:var(--ink-3)}
+.codehd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-block:8px 0;padding-inline:16px 8px;font:var(--fs-xs)/1.4 var(--mono);color:var(--ink-3)}
 .msg-ai .codewrap pre{margin:0;border-radius:0}
 .msg-ai .codewrap:last-child{margin-bottom:0}
 .codeacts{display:flex;gap:8px}
@@ -1178,7 +1206,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
    nothing: without it the margins inside no longer collapsed through the item and the text moved by 27 px (CLS 0.04 on every open). */
 #col.settle > :nth-last-child(-n+12), #col .near { content-visibility: visible; contain: layout style paint; }
 .hist > :last-child { margin-bottom:0; }
-.msg-ai p, .msg-ai li, .msg-ai h3, .msg-ai blockquote, .msg-user .b, .sidelist .tt, .tt { unicode-bidi: plaintext; text-align: start; }
+.msg-ai p, .msg-ai li, .msg-ai summary, .msg-ai blockquote, .msg-user .b, .sidelist .tt, .tt { unicode-bidi: plaintext; text-align: start; }
 /* In-app files: the folder tree and the editor (editor.js). Colours come from the theme tokens, so both themes work. */
 .fs-search{padding:8px 12px;border-bottom:1px solid var(--line-2);background:var(--surface);position:sticky;top:0;z-index:1}
 .fs-q{width:100%;box-sizing:border-box;border:1px solid var(--line-3);border-radius:var(--r-s);background:var(--bg);color:var(--ink);padding:8px 12px;font:var(--fs-s) var(--body)}
