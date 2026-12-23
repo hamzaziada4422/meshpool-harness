@@ -4059,7 +4059,8 @@ def _as_utf8(src: Path, into: Path) -> Path:
     """src, or for a text or CSV file in an older encoding (Arabic Windows, Excel's "Unicode text") a copy of it in
     UTF-8 under the same name: LibreOffice reads every text file as UTF-8, and the letters came out as noise."""
     from meshpool_harness.docread import decode_text, encoding_of
-    if src.suffix.lower() not in (".txt", ".md", ".csv", ".tsv"):
+    from meshpool_harness.odd_sheets import kind
+    if src.suffix.lower() not in (".txt", ".md", ".csv", ".tsv") and kind(src) != "text":
         return src
     with open(src, "rb") as fh:
         head = fh.read(1_000_000)
@@ -4096,7 +4097,8 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         elif to not in ("png", "jpg", "jpeg", "svg"):
             return (f"A PDF can be converted to Word (docx, odt, rtf) or to a picture (png, jpg, svg), not to {to}. "
                     "Use read_document to read it, then build that file (make_deck for a deck, make_document for Word)."), True
-    is_csv = src.suffix.lower() in (".csv", ".tsv")
+    from meshpool_harness import odd_sheets
+    is_csv = src.suffix.lower() in (".csv", ".tsv") or odd_sheets.kind(src) == "text"     # an export named .xls
     if is_csv:
         from meshpool_harness import csv_shape
         infilter = [f"--infilter={csv_shape.calc_filter(decode_text(src.read_bytes()))}"]

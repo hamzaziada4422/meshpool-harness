@@ -712,8 +712,15 @@ def _shape_text1(sh, title: str) -> list[str]:
 # ---------- Excel and CSV -----------------------------------------------------------------------------------------
 
 def _xlsx(p: Path, sheet: str | None = None, rows: int = 200) -> str:
-    from meshpool_harness import xl_open
+    from meshpool_harness import odd_sheets, xl_open
+    if what := odd_sheets.kind(p):
+        return odd_sheets.read(p, what, rows)
     vals = xl_open.open_rows(p, data_only=True)
+    if not vals.sheetnames:                        # "Strict Open XML": openpyxl finds no sheet, and it is not empty
+        vals.close()
+        with odd_sheets.through_libreoffice(p) as made:
+            text = _xlsx(made, sheet, rows)
+        return f"# {p.name}\n{NOT_EMPTY}\n{text.partition(chr(10))[2]}"
     forms = None
     try:
         try:
@@ -729,6 +736,10 @@ def _xlsx(p: Path, sheet: str | None = None, rows: int = 200) -> str:
                     wb.close()
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "docread._xlsx")
+
+
+NOT_EMPTY = ("[This workbook is in a form meshpool's reader does not know (Strict Open XML), so it was read through "
+             "LibreOffice.]")
 
 
 def _sheet_state(ws) -> str:
@@ -799,6 +810,10 @@ def xlsx_range(p: Path, ref: str, sheet: str | None = None) -> str:
     import openpyxl
     from meshpool_harness import xl_cells as XC
     forms = openpyxl.load_workbook(str(p), data_only=False)
+    if not forms.sheetnames:
+        from meshpool_harness import odd_sheets
+        with odd_sheets.through_libreoffice(p) as made:
+            return xlsx_range(made, ref, sheet)
     vals = openpyxl.load_workbook(str(p), data_only=True)
     try:
         out = [f"# {p.name}"]
@@ -872,6 +887,16 @@ def xlsx_sheet_ranges(p: Path, sheet: str) -> tuple[str, str]:
 
 
 def _xls(p: Path, sheet: str | None = None, rows: int = 200) -> str:
+    from meshpool_harness import odd_sheets
+    what = odd_sheets.kind(p)
+    if what == "zip":
+        import shutil
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="meshpool-sheets-") as tmp:
+            text = _xlsx(Path(shutil.copy(p, Path(tmp) / (p.stem + ".xlsx"))), sheet, rows)
+        return f"# {p.name}\n[This .xls file is really {odd_sheets.WORDS[what]}.]\n{text.partition(chr(10))[2]}"
+    if what:
+        return odd_sheets.read(p, what, rows)
     import xlrd
     wb = xlrd.open_workbook(str(p))
     hidden = {s.name: {1: "hidden", 2: "very hidden"}.get(s.visibility, "") for s in wb.sheets()}
