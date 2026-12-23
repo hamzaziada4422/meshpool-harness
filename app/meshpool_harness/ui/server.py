@@ -1020,10 +1020,11 @@ class Handler(BaseHTTPRequestHandler):
             if page is None:
                 return self._send(404, {"error": "not found"})
             return self._send(200, page, "text/html; charset=utf-8", {"Content-Security-Policy": PREVIEW_FRAME_CSP})
-        m = re.fullmatch(r"/preview-frame/([\w-]{20,64})/(.*)", self.path.split("?")[0].split("#")[0])
+        path, _, query = self.path.split("#")[0].partition("?")
+        m = re.fullmatch(r"/preview-frame/([\w-]{20,64})/(.*)", path)
         if m:                                         # one file of the folder a previewed page is in: the same secret address
             from meshpool_harness.ui import preview_site as PSITE
-            return self._send(*PSITE.serve(m.group(1), m.group(2), self.headers, PREVIEW_FRAME_CSP,
+            return self._send(*PSITE.serve(m.group(1), m.group(2), query, self.headers, PREVIEW_FRAME_CSP,
                                            lambda: _strings(ui_lang())["preview.site_missing"]))
         if u.path == "/healthz":
             return self._send(200, {"ok": True, "app": "meshpool", "pid": os.getpid(), "boot": BOOT})
