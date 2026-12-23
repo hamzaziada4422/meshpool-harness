@@ -133,13 +133,16 @@ def _taken(folder: Path, recent_names: set, stem: str, ext: str) -> bool:
     return (folder / (stem + ext)).exists() or (stem + ext).lower() in recent_names
 
 
-def choose(folder, wanted: str, ext: str, subject: str = "", hint: str = "", edit_existing: bool = False) -> tuple:
+def choose(folder, wanted: str, ext: str, subject: str = "", hint: str = "", edit_existing: bool = False,
+           exact: bool = False) -> tuple:
     """(path, note): where to save a new file. `wanted` is the name the model or tool asked for (may be generic).
-    note is "" when the name is as asked, else one plain sentence saying the name that was chosen and why."""
+    note is "" when the name is as asked, else one plain sentence saying the name that was chosen and why.
+    exact: `wanted` is a real name (a converted file's source), kept even when it is a word such as "report" or was
+    used in another folder; only a file already in this folder gives it a number."""
     folder = Path(folder)
     ext = ext if ext.startswith(".") else "." + ext
     stem = Path(wanted or "").stem
-    asked_generic = (not stem) or is_generic(stem)
+    asked_generic = (not stem) or (not exact and is_generic(stem))
     conv = convention(folder)
     note = ""
     if asked_generic:
@@ -152,7 +155,7 @@ def choose(folder, wanted: str, ext: str, subject: str = "", hint: str = "", edi
         base = stem
     if base.strip().lower() == folder.name.strip().lower():                 # a file named like its own folder
         base = f"{base}{'_' if conv['sep'] == '_' else ' '}{ {'.xlsx': 'workbook', '.pptx': 'deck'}.get(ext.lower(), 'file') }"
-    recent_names = {Path(p).name.lower() for p in _recent()}
+    recent_names = set() if exact else {Path(p).name.lower() for p in _recent()}
     first = base
     n = 1
     while _taken(folder, recent_names, base, ext):

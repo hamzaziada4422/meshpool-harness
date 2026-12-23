@@ -10,6 +10,7 @@ import mimetypes
 import os
 import re
 import secrets
+import shutil
 import sys
 import threading
 import time
@@ -561,7 +562,11 @@ def save_upload(name: str, data: bytes) -> dict:
     d = UPLOADS / uuid.uuid4().hex[:8]
     d.mkdir(parents=True, exist_ok=True)
     p = d / safe
-    p.write_bytes(data)
+    try:
+        p.write_bytes(data)
+    except OSError:                                # half a file on a full disk is of no use and holds the last space
+        shutil.rmtree(d, ignore_errors=True)
+        raise
     return {"path": str(p), "name": safe, "size": len(data)}
 
 
@@ -1798,6 +1803,9 @@ class Handler(BaseHTTPRequestHandler):
                     name = str(b.get("name") or "").strip()
                     if not name or name in (".", "..") or len(name) > 120 or re.search(r"[\\/\x00-\x1f]", name):
                         raise ValueError("Type a name for the new folder. It can't have a slash in it.")
+                    from meshpool_harness.winpath import name_problem, usable_name
+                    if name_problem(name) or (os.name == "nt" and usable_name(name) != name):
+                        raise ValueError((name_problem(name) or f"Windows keeps the name '{name}' for itself") + ".")
                     try:
                         parent = Path(b.get("path") or Path.home()).expanduser().resolve()
                         if not parent.is_dir():
@@ -2115,7 +2123,11 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "ui.server.serve")
     if not desktop:                                            # the desktop app has its own single-instance check
-        held = INST.claim()
+        try:
+            held = INST.claim()
+        except OSError as e:
+            print(INST.cannot_start_text(e))
+            return 1
         if held is not None:
             print(INST.already_running_text(held))
             return 1
@@ -2136,6 +2148,10 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         PS.migrate([r.get("workdir") for r in A.listing() if r.get("workdir")])
     except Exception as _e:  # noqa: BLE001 - a failed migration never keeps the app from opening
         swallowed(_e, "ui.server.serve")
+    from meshpool_harness import session_store as _SS
+    _SS.restore_all(A.SESSIONS)                    # chats a damaged file had hidden
+    from meshpool_harness import leftovers as _LO
+    threading.Thread(target=_LO.reap, daemon=True, name="meshpool-leftovers").start()   # commands a killed meshpool left running
     httpd = None
     for p in range(port, port + 20):
         try:

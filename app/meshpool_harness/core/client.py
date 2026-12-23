@@ -775,7 +775,7 @@ class MockClient:
     def __init__(self, script: list[dict] | str, usage: dict | list | None = None):
         """usage: the usage dict of every reply, or a list with one per reply (the last one repeats)."""
         if isinstance(script, str):
-            script = [json.loads(l) for l in Path(script).read_text().splitlines() if l.strip()]
+            script = [json.loads(l) for l in Path(script).read_text(encoding="utf-8").splitlines() if l.strip()]
         self.script = list(script)
         self.requests: list[dict] = []
         self._usage = usage if usage is not None else {"prompt_tokens": 100, "completion_tokens": 20}

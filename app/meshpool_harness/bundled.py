@@ -345,14 +345,15 @@ def _program_version(exe: str, arg: str, key: tuple) -> str:
         import subprocess
         dk, saved = _disk_key(exe, arg), {}
         try:
-            saved = json.loads(_disk_cache().read_text()) if dk else {}
+            saved = json.loads(_disk_cache().read_text(encoding="utf-8")) if dk else {}
         except (OSError, ValueError):
             saved = {}
         if dk and isinstance(saved.get(dk), str) and saved[dk]:
             _VERSIONS[key] = saved[dk]
             return _VERSIONS[key]
         try:
-            r = subprocess.run([exe, arg], capture_output=True, text=True, timeout=8, errors="replace",
+            r = subprocess.run([exe, arg], capture_output=True, text=True,
+                               encoding="utf-8", timeout=8, errors="replace",
                                stdin=subprocess.DEVNULL)
             lines = (r.stdout or r.stderr).strip().splitlines()
             _VERSIONS[key] = (lines[0].strip() if r.returncode == 0 and lines else "")[:120]
@@ -364,7 +365,7 @@ def _program_version(exe: str, arg: str, key: tuple) -> str:
                 saved[dk] = _VERSIONS[key]
                 _disk_cache().parent.mkdir(parents=True, exist_ok=True)
                 part = _disk_cache().with_suffix(f".{os.getpid()}.tmp")
-                part.write_text(json.dumps(saved))
+                part.write_text(json.dumps(saved), encoding="utf-8")
                 os.replace(part, _disk_cache())
             except OSError:
                 pass

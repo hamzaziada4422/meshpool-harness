@@ -177,11 +177,13 @@ def tls(tmp_path):
 def test_a_real_handshake_that_drops_recovers_and_an_untrusted_certificate_does_not(tls, tmp_path, monkeypatch, trusted):
     """Over a real TLS connection, with the real health check (conftest makes every check fail)."""
     from meshpool_harness.agent import core as K
+    from meshpool_harness.core import http
     monkeypatch.setenv("MESHPOOL_API_KEY", "k")
     monkeypatch.setenv("MESHPOOL_BASE_URL", tls["url"])
     monkeypatch.setenv("MH_STREAM", "0")
     monkeypatch.delenv("MH_RECOVER_MIN", raising=False)
     monkeypatch.setattr(GW, "BACKOFF_S", 0.2)
+    monkeypatch.setattr(http, "_CTX", None)      # the trust is read once per process: another test may have loaded it
     monkeypatch.setattr(Agent, "_probe", lambda self, base, key, model: K._probe_once(base, key, model))
     if trusted:
         monkeypatch.setenv("SSL_CERT_FILE", tls["cert"])

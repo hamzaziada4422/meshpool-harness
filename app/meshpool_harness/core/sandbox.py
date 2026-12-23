@@ -84,7 +84,8 @@ def bwrap_starts(path: str) -> tuple[bool, str]:
     if hit is None:
         try:
             r = subprocess.run([path, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-pid",
-                                "--unshare-net", "--die-with-parent", "--", "true"], capture_output=True, text=True, timeout=15,
+                                "--unshare-net", "--die-with-parent", "--", "true"], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=15,
                                stdin=subprocess.DEVNULL)
             hit = (r.returncode == 0, " ".join((r.stderr or "").split())[:300])
         except (OSError, subprocess.SubprocessError) as e:
@@ -222,7 +223,8 @@ def _git_dirs_run(root: Path) -> list[str] | None:
     from meshpool_harness import bundled
     try:
         r = subprocess.run([bundled.git_exe() or "git", "-C", str(root), "rev-parse", "--git-common-dir", "--git-dir"],
-                           capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
+                           capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=10, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return None
     if r.returncode:

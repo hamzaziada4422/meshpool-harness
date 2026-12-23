@@ -42,6 +42,7 @@ from meshpool_harness.core import gateway as GW
 from meshpool_harness.core import nocure as NC
 from meshpool_harness.core import http as _mhttp
 from meshpool_harness.core import permrules as PR
+from meshpool_harness.core import wincmd as WC
 from meshpool_harness.core import tools as T
 from meshpool_harness.core import usage
 from meshpool_harness.core.client import (_plain_notes, _replace_notes, _reply_chars, _trailing_notes,
@@ -1150,6 +1151,11 @@ def _plain_command_title(script: str, root=None) -> str:
     """The card's title (_command_title), with what is lost always named first: a chain that deletes files, or throws
     away work with git, and then reaches the network asked only about the network. `sh -c "..."` is read as its steps."""
     title, s = _command_title(script, root), str(script or "")
+    if not title.startswith("Delete"):                # `cmd /c del notes.md` is "Delete notes.md?", as rm is
+        for form in WC.forms(s):
+            said = _plain_command_title(form, root)
+            if said.startswith("Delete") or said.startswith(_MILDER) and not title.startswith(_MILDER):
+                return said
     if not title.startswith(_MILDER):
         return title
     s = _SHELL_C.sub(lambda m: "; " + m.group(2) + " ;", s)
@@ -2860,7 +2866,7 @@ def _command_parts(cmd: str, _depth: int = 0) -> list[str]:
                 if s and s not in out:
                     out.append(s)
     if _depth < 4:
-        for inner in _inner_scripts(text):
+        for inner in _inner_scripts(text) + (list(WC.forms(text)) if _depth == 0 else []):
             for s in _command_parts(inner, _depth + 1):
                 if s not in out:
                     out.append(s)
@@ -3643,6 +3649,7 @@ def _destructive(args: dict, root=None, made=None) -> bool:
     if isinstance(cmd, (list, tuple)):
         cmd = T.shell_script(cmd)
     parts = [str(cmd)] + [str(c) for c in args.get("commands") or []]
+    parts = [f for c in parts for f in (c, *WC.forms(c))]   # del, rd /s, Remove-Item, rm.exe ... as the rm they are
     hit = [c for c in parts if c and _DESTRUCTIVE.search(c)]
     if not hit:
         return False
@@ -6467,12 +6474,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     if mutating:                     # MP-01: the receipt is saved at once, so a resumed chat knows the
                         self._saved_at = time.time() # write happened and does not do it again
                         self.save()
+                    from meshpool_harness.agent.claims import note_result
                     for c, out in zip(batch, outs):
                         self._cap_signal(str(out), "tool", (c.get("function") or {}).get("name") or "")   # "command not found"
                         if _engine_tool((c.get("function") or {}).get("name") or ""):   # the file an office job made
                             made = _job_file(str(out), self.root)
                             if made:
                                 g["made"] = made
+                        note_result(self, c, out)    # a conversion of the person's own file is no draft
                         if (c.get("function") or {}).get("name") in ("apply_patch", "edit", "write_file", "edit_file") \
                                 and str(out).lstrip().startswith(("ERROR", "Error", "error:")):
                             edit_failed = True
@@ -7521,7 +7530,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             try:                                         # against HEAD (counts uncommitted work too)
                 r = subprocess.run(T.safe_git("diff", "--numstat", "--no-ext-diff", "--no-textconv", "HEAD", "--",
                                               *missing), cwd=self.root,
-                                   capture_output=True, text=True, timeout=10)
+                                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
                 for line in r.stdout.splitlines():
                     a, d, name = line.split("\t", 2)
                     stats.setdefault(name.replace("/", os.sep), f"+{a} -{d}")
@@ -9111,6 +9120,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         """How long one try may be quiet: (before its first byte, between two bytes), in seconds."""
         from meshpool_harness import providers as PV
         from meshpool_harness.core import modelcaps as MC
+        # Two clocks: a large context can take minutes before the first byte (prefill, a queue upstream), while a
+        # stream that goes quiet mid-reply is stuck. Waiting only 120 s for the first byte failed every retry of a
+        # long task the same way ("The read operation timed out").
         idle = float(os.environ.get("MH_AGENT_IDLE_S", "120"))
         first = max(idle, float(os.environ.get("MH_AGENT_FIRST_BYTE_S", "120"))) * getattr(self, "_first_scale", 1.0)
         first = MC.first_byte_timeout(base, PV.split(model or "")[1], first)     # a local server loads the model first (H-06)
@@ -9151,9 +9163,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         hdrs = {**hdrs, "Content-Type": "application/json", **({"Accept": "text/event-stream"} if stream else {})}
         req = urllib.request.Request(url, data=ST.encode_body(b), method="POST",
                                      headers={**hdrs, "X-Harness-Task-Id": self.route_id(), "session_id": self.route_id()})
-        # Two clocks: a large context can take minutes before the first byte (prefill, a queue upstream), while a
-        # stream that goes quiet mid-reply is stuck. Waiting only 120 s for the first byte failed every retry of a
-        # long task the same way ("The read operation timed out").
         _bare = _PV.split(b.get("model", ""))[1]
         first, idle = self._quiet_limits(base, _bare)
         t_sent = time.time()
@@ -10519,6 +10528,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                              else args.get("command")) + list(args.get("commands") or [])
                             + [args.get("cmd") or ""])
             low = text.casefold().replace("\\", "/")
+            low += "".join("\n" + f.casefold() for f in WC.forms(text))       # inside an encoded or quoted command
+            low = re.sub(r"(?:^|(?<=[/\s'\"]))(?:meshpo|hooks|permis|mcp\w*|truste)~\d", ".meshpool", low)   # MESHPO~1
             # 0.0.33: the chat's own read cache (.meshpool/reads/<file>.md, written by read_document) holds no
             # rules; a `sed` reading it asked "Change .meshpool? It decides what runs without asking." with no
             # change to show, and the chat waited 9 minutes on it. Only that folder is left out, and not when the
@@ -11356,7 +11367,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             for p in SESSIONS.glob("*/session.json"):
                 if p.parent.name.startswith("sub-"):     # a sub-agent's, never the user's chat
                     continue
-                d = SS.read_head(p.parent) or SS.read(p.parent)      # the small head first: not every chat is read in full
+                try:
+                    d = SS.read_head(p.parent) or SS.read(p.parent)  # the small head first: not every chat is read in full
+                except OSError:                          # one that cannot be read now does not stop the others
+                    if p.parent.name == session_id:
+                        raise
+                    continue
                 if not d:
                     continue
                 if session_id and d.get("id") != session_id:
