@@ -15,6 +15,7 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 | G6 sharing and export | waiting | | |
 | F2 bundles, Download all (G7) | being built | | |
 | G5 artifacts | waiting for B5 | | |
+| ENCSHELL old encodings and the shell | reproduced, waits for G8B | | `repro-ENCSHELL.md` |
 | PARITY task table | merged | 3adaf805 | Rows are updated as items land |
 
 ## G11, open
@@ -34,4 +35,4 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 ## Asked by the lead, to do when the running builder returns (it takes no messages)
 
 - G1B: check the folder before the paid call; if saving still fails after it, keep the picture in meshpool's own folder and say where. Test: Try again never pays twice for one press.
-- G8B: the sentences about files in Arabic too. A Work chat has no write_file or edit, so models write through the shell and the encoding protection does not apply: the agent ENCSHELL is trying it.
+- G8B: the sentences about files in Arabic too. A Work chat has no write_file or edit, so models write through the shell and the encoding protection does not apply: tried, see `repro-ENCSHELL.md`. It is built as item ENCSHELL after G8B, as both change the same code.
