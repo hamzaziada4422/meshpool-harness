@@ -15,10 +15,13 @@ import zipfile
 from pathlib import Path
 from urllib.parse import unquote
 
+# The kinds of file a reply is held to when it names one as made (claims_missing), and that a turn's card is about even
+# when a step only read the file. Any other kind counts too when it is there: a card is never left out for its type.
 DELIVERABLE = ("docx", "xlsx", "xlsm", "pptx", "pdf", "csv", "tsv", "md", "png", "jpg", "jpeg", "gif", "webp", "svg",
                "html", "htm", "txt", "json", "zip", "docm", "odt", "ods", "odp", "mp3", "wav", "mp4", "mov", "rtf", "epub")
 _EXT = "|".join(DELIVERABLE)
-_ZIPPED = {".docx", ".xlsx", ".xlsm", ".pptx", ".docm", ".odt", ".ods", ".odp", ".zip", ".epub"}
+_ZIPPED = {".docx", ".xlsx", ".xlsm", ".pptx", ".pptm", ".potx", ".ppsx", ".dotx", ".xltx", ".docm", ".odt", ".ods",
+           ".odp", ".zip", ".epub"}
 _SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".mypy_cache", ".pytest_cache", ".next"}
 
 # "Saved to /x/y.xlsx", "Wrote y.pdf", "Created: y.docx", "saved the deck as y.pptx", "output: y.csv"
@@ -26,6 +29,8 @@ OUT_RX = re.compile(
     r"(?:\b(?:[Ss]aved|[Ww]rote|[Cc]reated|[Ee]xported|[Gg]enerated|[Bb]uilt|[Ww]ritten|[Oo]utput|[Ff]ile)\b"
     r"(?:\s+(?:the\s+)?[\w -]{0,30}?)?(?:\s+(?:to|as|at|in|into)\b)?\s*[:=]?\s*)"
     r"[\"'`]?((?:[A-Za-z]:)?(?:~|/)?[^\n\"'`<>():|*?]+?\.(?:" + _EXT + r"))(?![\w]|\.\w)", re.I)
+# The same for any other kind of file ("Saved /x/Downloads/invite.ics"): looser, so only a file that is there counts.
+_OUT_ANY = re.compile(OUT_RX.pattern.replace(_EXT, r"[A-Za-z][A-Za-z0-9]{0,9}|7z|3mf"), re.I)
 
 # A reply says it made the file: a creation word and a file name in the same sentence.
 _CLAIM_WORD = re.compile(r"\b(?:creat|sav|wrote|writ|made|mak|built|build|generat|export|produc|attach|ready|done|"
@@ -107,8 +112,9 @@ def paths_in_events(evs, root) -> list[str]:
             if s:
                 out.append(s)
         elif t == "tool_end" and e.get("ok") and e.get("output"):
-            out += [_best(m.group(1).strip(), Path(root)) for m in OUT_RX.finditer(str(e["output"]))
-                    if not _prose(m.group(1))]
+            for rx in (OUT_RX, _OUT_ANY):
+                out += [_best(m.group(1).strip(), Path(root)) for m in rx.finditer(str(e["output"]))
+                        if not _prose(m.group(1))]
     return list(dict.fromkeys(out))
 
 
@@ -135,19 +141,47 @@ def _written_names(evs) -> set[str]:
 _TEMP_RX = re.compile(r"^(?:~\$|\.~lock\.|~WRL\d|\._)|\.tmp$|#$", re.I)
 
 
+CODE_CARDS = 3                  # a Code chat that made this many files of its own shows them; a larger change is a diff
+
+
+def _known(p: Path) -> bool:
+    return p.suffix.lower().lstrip(".") in DELIVERABLE
+
+
 def _office_temp(name: str) -> bool:
     return bool(_TEMP_RX.search(Path(str(name).replace("\\", "/")).name))
+
+
+def _temp_file(p: Path) -> bool:
+    """A file of the task's private temporary folder ($TMPDIR, core/tools.py _scratch), or a program's own leftover."""
+    return p.suffix.lower() in (".pyc", ".pyo") or any(x.startswith("meshpool-scratch-") for x in p.parts)
+
+
+def for_cards(rows: list[dict], reply: str = "", before=None, code: bool = False) -> list[dict]:
+    """The rows that get a card (after mark_new). Any file this turn made does. Of the kinds a turn is not usually about
+    (code, settings), not one a step only read, nor one it left in a temporary folder without a word about it, nor, in
+    a Code chat, a source file that was edited or one of many new ones: those are under "files changed"."""
+    from meshpool_harness.core import permrules as PR
+    temps = [str(t) + os.sep for t in PR._temp_roots()]
+    other = [r for r in rows if not _known(Path(r["path"]))]
+    drop = {r["path"] for r in other if not r.get("new") or (
+        not r.get("inside") and r["name"] not in (reply or "") and str(r["abs"]).startswith(tuple(temps)))}
+    if code:
+        made = [r["path"] for r in other if r["path"] not in (before or {}) and r["path"] not in drop]
+        drop |= {r["path"] for r in other} - (set(made) if len(made) <= CODE_CARDS else set())
+    return [r for r in rows if r["path"] not in drop]
 
 
 def verified(raw_paths, root, since: float = 0.0) -> tuple[list[dict], list[dict]]:
     """Split paths into (good, bad). good rows: {path (relative to root when inside it), abs, name, size, inside}.
     bad rows: {path, why}. `since`: a file older than this and not written by this turn is still listed (a tool may
-    have saved an unchanged copy), so only existence and shape are judged."""
+    have saved an unchanged copy), so only existence and shape are judged. A name of a kind nobody promised (code, an
+    __init__.py left empty) is a file when it is there, and is never reported as bad when it is not."""
     root = Path(root)
     good, bad, seen = [], [], set()
     for raw in raw_paths:
         p = _resolve(raw, root)
-        if p is None or not p.suffix or p.suffix.lower().lstrip(".") not in DELIVERABLE:
+        if p is None or (not _known(p) and (not p.is_file() or _temp_file(p))):
             continue
         try:
             rp = p.resolve()
@@ -162,7 +196,7 @@ def verified(raw_paths, root, since: float = 0.0) -> tuple[list[dict], list[dict
             continue
         r = check_file(rp)
         if not r["ok"]:
-            if not rp.exists() and not str(raw).strip():
+            if not _known(rp) or (not rp.exists() and not str(raw).strip()):
                 continue
             bad.append({"path": str(raw), "why": r["why"]})
             continue
@@ -233,7 +267,7 @@ SNAP_CAP = 6000
 
 
 def snapshot(root) -> dict | None:
-    """{relative path: (mtime_ns, size)} of the folder's deliverable-type files, or None when the folder is too big to
+    """{relative path: (mtime_ns, size)} of the folder's files, or None when the folder is too big to
     walk cheaply (a home folder): then only what the tools said counts."""
     root = Path(root)
     out: dict = {}
@@ -245,7 +279,7 @@ def snapshot(root) -> dict | None:
                 n += 1
                 if n > SNAP_CAP:
                     return None
-                if f.startswith(".") or f.rsplit(".", 1)[-1].lower() not in DELIVERABLE:
+                if f.startswith(".") or f.endswith((".pyc", ".pyo")) or _office_temp(f):
                     continue
                 p = Path(dp) / f
                 try:
@@ -259,7 +293,7 @@ def snapshot(root) -> dict | None:
 
 
 def changed_since(before: dict | None, root) -> list[str]:
-    """Relative paths of deliverable files that are new or changed since the snapshot (none without one)."""
+    """Relative paths of files that are new or changed since the snapshot (none without one)."""
     if before is None:
         return []
     now = snapshot(root)
@@ -730,6 +764,16 @@ def _drop(d: Path) -> None:
         pass
 
 
+def _refused(d: Path, e: OSError) -> SaveError:
+    """Why the system did not take a copy into this folder, in a sentence a person can act on."""
+    if isinstance(e, PermissionError):
+        return SaveError("macOS did not let meshpool write to your Downloads folder. Open System Settings, Privacy & "
+                         "Security, Files and Folders, and turn on Downloads Folder for meshpool, then try again.")
+    if e.errno == 28:
+        return SaveError("Your disk is full, so the file could not be saved. Free some space and try again.")
+    return SaveError(f"The file could not be saved to {d}: {e.strerror or e}.")
+
+
 def save_to_downloads(src, dest_dir=None) -> dict:
     """Copy a file into Downloads and prove the copy: exists, same size. Returns {path, name, size}. Raises SaveError
     with a plain sentence for a missing folder, a macOS privacy block, a full disk or a locked file."""
@@ -744,15 +788,9 @@ def save_to_downloads(src, dest_dir=None) -> dict:
         tmp = d / (".meshpool-" + dst.name + ".part")
         shutil.copyfile(src, tmp)
         os.replace(tmp, dst)
-    except PermissionError as e:
-        _drop(d)
-        raise SaveError("macOS did not let meshpool write to your Downloads folder. Open System Settings, Privacy & "
-                        "Security, Files and Folders, and turn on Downloads Folder for meshpool, then try again.") from e
     except OSError as e:
         _drop(d)
-        if getattr(e, "errno", None) == 28:
-            raise SaveError("Your disk is full, so the file could not be saved. Free some space and try again.") from e
-        raise SaveError(f"The file could not be saved to {d}: {e.strerror or e}.") from e
+        raise _refused(d, e) from e
     try:
         if dst.stat().st_size != chk["size"]:
             dst.unlink(missing_ok=True)
@@ -760,3 +798,31 @@ def save_to_downloads(src, dest_dir=None) -> dict:
     except OSError as e:
         raise SaveError(f"The saved copy could not be checked: {e.strerror or e}.") from e
     return {"path": str(dst), "name": dst.name, "size": chk["size"]}
+
+
+def save_folder_to_downloads(root, files, name: str, dest_dir=None) -> dict:
+    """Copy these files of the chat's folder into Downloads as one folder, so a page opens there with its pictures and
+    scripts beside it. They keep their places below the folder they share. Returns {path, name, size, files}."""
+    root = Path(root).resolve()
+    src = [Path(f).resolve() for f in files]
+    src = [f for f in src if f.is_file() and root in f.parents]
+    if not src:
+        raise SaveError("Those files are gone.")
+    top = Path(os.path.commonpath([str(f.parent) for f in src]))
+    d = Path(dest_dir) if dest_dir else downloads_dir()
+    name = re.sub(r"[\\/:*?\"<>|\x00-\x1f]+", " ", name).strip(" .")[:80] or top.name
+    tmp = d / (".meshpool-" + name + ".part")
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        shutil.rmtree(tmp, ignore_errors=True)
+        for f in src:
+            to = tmp / f.relative_to(top)
+            to.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(f, to)
+        dst = _unique(d, name)
+        os.replace(tmp, dst)
+        size = sum((dst / f.relative_to(top)).stat().st_size for f in src)
+    except OSError as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise _refused(d, e) from e
+    return {"path": str(dst), "name": dst.name, "size": size, "files": len(src)}

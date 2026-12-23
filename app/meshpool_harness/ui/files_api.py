@@ -557,6 +557,15 @@ def save_downloads(body: dict) -> dict:
     """Copy a produced file into the person's Downloads folder, prove the copy and say where it went. A refusal (a
     macOS privacy block, a full disk, a missing file) is one plain sentence; the page then offers the browser save."""
     from meshpool_harness.core import deliver as DL
+    if body.get("files"):                            # "Download all": a website, an app or a folder, as one folder
+        root = safe(body.get("root", ""), "")[0]
+        try:
+            r = DL.save_folder_to_downloads(root, [safe(str(root), str(f))[1] for f in list(body["files"])[:1000]],
+                                            str(body.get("folder") or ""))
+        except DL.SaveError as e:
+            raise ValueError(str(e)) from e
+        DL.register([{"abs": str(Path(r["path"]).resolve())}])
+        return {"ok": True, **r}
     p = _deliverable(body)
     try:
         r = DL.save_to_downloads(p)

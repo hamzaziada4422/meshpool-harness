@@ -43,6 +43,8 @@ for _ in range(120):
         urllib.request.urlopen(B + "/", timeout=2); break
     except Exception:
         time.sleep(0.5)
+sys.path.insert(0, str(R / "app"))
+from meshpool_harness.core.filecards import each   # one card for a website stands for every file of it
 from ui_token import token
 TOK = token(B)
 
@@ -64,7 +66,7 @@ def run(ask, calls, limit=200):
             break
         time.sleep(0.4)
     files = [p.relative_to(d) for p in d.rglob("*") if p.is_file() and p.name not in ("notes.txt", "data.csv")]
-    cards = [f.get("path") or f.get("name") for e in v["events"] if e["type"] == "files" for f in e.get("files", [])]
+    cards = [f.get("path") or f.get("name") for e in v["events"] if e["type"] == "files" for f in each(e.get("files"))]
     return {"state": v["state"], "visible": sorted(str(p) for p in files if ".meshpool" not in p.parts),
             "hidden": sorted(p.name for p in files if "work" in p.parts), "cards": sorted(cards)}
 

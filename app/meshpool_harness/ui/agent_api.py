@@ -1290,10 +1290,11 @@ class Session:
 
     def _deliver_files(self) -> None:
         """Before a turn ends: check on disk every file this turn's tools said they made. Those that pass are sent
-        as one "files" event (the page draws a card for each, in Chat and in Work); a file the reply names as made
-        that is nowhere on disk is sent as `missing`, so the page says so under the reply. Never raises."""
+        as one "files" event (the page draws a card for each, or one for all the parts of a website:
+        core/filecards.py); a file the reply names as made that is nowhere on disk is sent as `missing`, so the page
+        says so under the reply. Never raises."""
         try:
-            from meshpool_harness.core import deliver as DL
+            from meshpool_harness.core import deliver as DL, filecards as FC
             with self.lock:
                 evs = list(self.events)
             start = max((i for i, e in enumerate(evs) if e.get("type") == "user" and not e.get("steer")), default=0)
@@ -1307,7 +1308,12 @@ class Session:
             good = [g for g in good if not (g["inside"] and _WB.is_build_file(g["path"]))]   # an engine's own build files are not output
             DL.mark_new(good, self.__dict__.get("_fs_mark"), self.__dict__.get("_turn_t0"), self.attachments_dir())
             t0 = float(self.__dict__.get("_turn_t0") or 0)
-            old = [f for e in evs[:start] if e.get("type") == "files" for f in e.get("files") or []]
+            mark = self.__dict__.get("_fs_mark")
+            good = DL.for_cards(good, reply, mark, getattr(self, "kind", "") == "code")
+            from meshpool_harness.agent import tidy as TD
+            away = TD.put_away_since(root, t0) if bad else set()     # working files the tidy moved are not lost
+            bad = [b for b in bad if Path(str(b["path"])).name not in away]
+            old = [f for e in evs[:start] if e.get("type") == "files" for f in FC.each(e.get("files"))]
             before = {str(f.get("name") or "").lower() for f in old}
             from meshpool_harness import file_net as FN     # the kinds of file this turn was to make: an earlier one is not it
             due = {x for k in (FN.KINDS if asked.startswith(FN.WRITE_NEXT) else FN.wanted(asked)) for x in FN.KINDS[k]}
@@ -1319,17 +1325,16 @@ class Session:
                 from engines.forge import brand_guard as _BG     # every deck and Word file, from any agent
                 said = "\n".join(str(e.get("text") or "") for e in evs if e.get("type") == "user")
                 t0 = self.__dict__.get("_turn_t0")
-                mark = self.__dict__.get("_fs_mark") or {}
                 keep = None
                 for g in good:                   # only files this turn wrote: a deck the user brought keeps its own logo
                     fp = Path(str(g.get("abs") or (root / g["path"])))
                     if t0 is None or not fp.is_file() or fp.stat().st_mtime < t0 - 1:
                         continue
-                    if g.get("inside") and str(g["path"]) in mark and not _BG.made_by_us(fp):
+                    if g.get("inside") and str(g["path"]) in (mark or {}) and not _BG.made_by_us(fp):
                         continue                 # the user's own file, edited in place: its firm and logo are theirs
                     if keep is None:             # what the user's own files carry (their template's logo) stays
                         src = [x for x in self.attachments_dir().glob("*") if x.is_file()][:40]
-                        src += [root / r for r in list(mark)[:400] if r.lower().endswith((".pptx", ".docx"))][:40]
+                        src += [root / r for r in mark or () if r.lower().endswith((".pptx", ".docx"))][:40]
                         keep = _BG.marks(src)
                     _BG.scrub(str(fp), said, keep=keep)
             except Exception as _e:  # noqa: BLE001 - the guard never breaks a turn
@@ -1337,7 +1342,8 @@ class Session:
             if good:
                 DL.register([g for g in good if not g["inside"]])
             if good or bad or missing:
-                self.emit({"type": "files", "files": good[:50], "broken": bad[:10], "missing": missing[:10]})
+                self.emit({"type": "files", "files": FC.grouped(good, mark, root)[:50], "broken": bad[:10],
+                           "missing": missing[:10]})
         except Exception as _e:  # noqa: BLE001 - a check must never break a turn
             swallowed(_e, "ui.agent_api.Session._deliver_files")
 
@@ -3172,8 +3178,9 @@ class Session:
         out = _turn_outcome(evs)
         if out["interrupted"] or out["error"] or FN.asks_back(out["reply"]):
             return
+        from meshpool_harness.core import filecards as FC
         got = {Path(str(f.get("name") or f.get("path") or "")).suffix.lower()
-               for e in evs if e.get("type") == "files" for f in e.get("files") or [] if f.get("new", True)}
+               for e in evs if e.get("type") == "files" for f in FC.each(e.get("files")) if f.get("new", True)}
         got |= {Path(w).suffix.lower() for w in (self.cp.turn_written() if self.cp else None) or []}
         rows = [r for r in self._failed_jobs() if not got & set(FN.KINDS.get(self._JOB_KIND.get(r["engine"], ""), ()))]
         last = {r["engine"]: r for r in rows}             # one line per kind of file: the last try
