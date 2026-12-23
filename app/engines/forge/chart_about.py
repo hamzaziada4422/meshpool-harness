@@ -37,7 +37,7 @@ def stem(word: str) -> str:
         if len(w) >= len(end) + 4 and w.endswith(end):
             w = re.sub(r"([bdgmnprt])\1$", r"\1", w[:-len(end)])
             break
-    return w[:-1] if len(w) > 3 and w.endswith("e") else w
+    return w[:-1] if len(w) > 5 and w.endswith("e") else w   # "outage"; a short word keeps it: "site" is not "sit"
 
 
 def _set(text: str) -> frozenset[str]:
@@ -90,7 +90,7 @@ _THINGS = re.compile(r"(?i)\b(?:more|fewer|less|most|fewest|many|twice|double|ha
                      r"teams|companies|places|departments|items|lines)\b")   # "more teams than": here it is what is counted
 # nouns that are a measure in themselves: in a sentence about another chart they are never decoration
 MEASURES = _set("""
-margin margins profit profits profitability profitable revenue revenues sale sales cost costs price prices spend spending expense
+margin margins profit profits profitability profitable revenue revenues sale sales cost costs costing price prices pricing priced spend spending expense
 ebitda ebit income earnings return returns yield share shares turnover churn retention satisfaction nps loyalty complaint
 complaints defect defects error errors accident accidents incident incidents injury injuries absence headcount staff employee
 employees employ employs worker workers workforce job jobs hire hires vacancy vacancies salary salaries wage wages pay
@@ -135,16 +135,17 @@ UP = re.compile(r"(?i)\b(?:gr[eo]w\w*|rise\w*|rose|rising|increas\w*|climb\w*|ju
 DOWN = re.compile(r"(?i)\b(?:fall\w*|fell|drop\w*|declin\w*|decreas\w*|shr[aiu]nk\w*|slid\w*|slump\w*|contract(?:ed|s|ing)|lost|los(?:es|ing)|"
                   r"down|lower|halv\w*|cuts?|cutting|eas(?:ed|es|ing)|reduc\w*|tumbl\w*|plung\w*|sank|sinks?)\b|"
                   r"(?<!\w)[وف]?(?:انخفضت?|[يت]نخفض|تراجعت?|[يت]تراجع|هبطت?|[يت]هبط|تقلصت?|[يت]تقلص)(?!\w)")
-STUCK = re.compile(r"(?i)\b(?:flat\w*|stall\w*|stagna\w*|plateau\w*|unchanged|standstill|stuck|slow(?:ed|s|ing|down)|"
+STUCK = re.compile(r"(?i)\b(?:flat\w*|stall\w*|stagna\w*|plateau\w*|unchanged|standstill|stuck|peaked|slow(?:ed|s|ing|down)|"
                    r"level(?:s|led|ed|ling|ing)? (?:off|out)|little changed|los(?:t|es|ing) momentum|(?:ran|run|runs|running) out of steam|"
-                   r"(?:no|zero|without|hardly|barely|scarcely|not|never|n't|stop(?:s|ped)?|ceased(?: to)?|halted)\s+(?:any\s+|been\s+|really\s+|more\s+)?"
+                   r"(?:no|zero|without|hardly|barely|scarcely|not|no longer|never|n't|stop(?:s|ped)?|ceased(?: to)?|halted)\s+(?:any\s+|been\s+|really\s+|more\s+)?"
                    r"(?:growth|gr[eo]w\w*|ris(?:e|en|ing)|rose|increas\w*|chang\w*|mov\w*|expand\w*|fall\w*|fell|declin\w*|dropp\w*))\b|"
                    r"(?<!\w)[وف]?(?:ثابتة?|ثبتت?|ركود|راكدة?|جمود|توقفت?|[يت]توقف|تباطأت?|[يت]تباطأ|تباطؤ|لم\s+(?:[يت]نمو?|[يت]رتفع|[يت]زد|[يت]تغير))(?!\w)")
 _STEADY = re.compile(r"(?i)\b(?:stable|steady)\b|(?<!\w)(?:مستقرة?|استقرت?)(?!\w)")    # "steady growth" is growth
 _GROWTH = re.compile(r"(?i)\b(?:growth|cagr|change|increase|yoy)\b|(?<!\w)(?:ال)?(?:نمو|تغير)(?!\w)")
 _VAGUE = _set("""value values series data figure figures amount number count total average mean median level score index rate
 net gross annual yearly monthly quarterly customer staff company group market main actual قيمة عدد إجمالي متوسط""")
-_NO_NAME = _set("value values series data figure figures amount number count total actual column bar قيمة عدد إجمالي")
+_NO_NAME = _set("value values series data figure figures amount number count total actual column bar m k b mn bn x pp usd us eur gbp sar aed egp "
+                "million billion thousand percent قيمة عدد إجمالي مليون مليار ألف ريال درهم جنيه دولار")    # a subtitle of "$m" names nothing
 _YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)")
 _FIG = re.compile(r"(?i)(?:\b(?:USD|EUR|GBP|SAR|AED|EGP)\s?|[$€£])?\s?\d[\d,]*(?:\.\d+)?\s?(?:%|٪|(?:percentage points?|points?|pts?|pp|x|times|percent|"
                   r"bn|billion|mn|million|m|k|thousand|b|نقاط|نقطة|ألف|مليون|مليار)(?![A-Za-z\u0600-\u06ff]))?")
@@ -277,12 +278,17 @@ _BY_YEAR = re.compile(r"(?i)(\d+(?:\.\d+)?)\s*(?:%|٪|percent)\s*(?:compound(?:e
 def says_moved(text: str) -> int | None:
     """What a clause says a value did: 1 up, -1 down, 0 nothing (flat, stalled, no longer growing); None: it does not say,
     or says both."""
+    text = re.sub(r"(?i)\bno signs? of \w+", "", text)      # "growing, with no sign of slowing"
     if STUCK.search(text):
         return 0
     up, down = bool(UP.search(text)), bool(DOWN.search(text))
     if up == down:
         return 0 if not up and _STEADY.search(text) else None
     return 1 if up else -1
+
+
+# under a chart that nowhere says what it measures, "sales" may well be the measure; these are not
+_NOT_AMOUNTS = _set("margin profit profitability profitable cost price share churn turnover satisfaction return هامش ربح ربحية تكلفة سعر حصة رضا")
 
 
 def growth_fits(ab: About, said: list[tuple], pct: float, series: str = "", others=()) -> bool:
@@ -302,7 +308,7 @@ def growth_fits(ab: About, said: list[tuple], pct: float, series: str = "", othe
             mine = bool(series and names_in(c, [series]))
             if ab.names_it(c) or mine:
                 owner = "ours"
-                if mine and any(stem(w) in MEASURES and stem(w) not in ab.words | ab.extra | {stem(x) for x in _WORD.findall(series)}
+                if mine and any(stem(w) in (MEASURES if ab.known else _NOT_AMOUNTS) and stem(w) not in ab.words | ab.extra | {stem(x) for x in _WORD.findall(series)}
                                 for w in _WORD.findall(c)):
                     return False
             elif names_in(c, list(others)) or any(stem(w) in MEASURES - ab.extra for w in _WORD.findall(c)):

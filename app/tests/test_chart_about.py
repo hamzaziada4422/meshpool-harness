@@ -139,7 +139,7 @@ def growth(title, *bullets, vals=(100, 110, 121, 133), name="Revenue", unit="$m"
 
 @pytest.mark.parametrize("title", [
     "Revenue has been flat for three years", "Growth has stalled since 2023", "Revenue barely grew", "Revenue has not grown since 2021",
-    "Growth is slowing", "Revenue grew to 2023 and has stalled since", "Revenue fell every year", "Costs fell every year",
+    "Growth is slowing", "Revenue is no longer growing", "Revenue grew to 2023 and has stalled since", "Revenue fell every year", "Costs fell every year",
     "Revenue grew 4% a year", "تباطأ النمو منذ 2023", "لم تنمو الإيرادات منذ 2022"])
 def test_no_growth_arrow_beside_a_slide_that_says_otherwise(title):
     assert growth(title) is None
@@ -153,7 +153,7 @@ def test_a_bullet_can_deny_the_growth_too():
 
 @pytest.mark.parametrize("title", [
     "Revenue grows every year", "Steady growth in revenue", "Revenue grew 10% a year", "Revenue grew while headcount stayed flat",
-    "Revenue rose as costs fell", "Lower prices lifted revenue", "New markets drive the business", "نمت الإيرادات كل عام"])
+    "Revenue rose as costs fell", "Revenue keeps growing, with no sign of slowing", "Lower prices lifted revenue", "New markets drive the business", "نمت الإيرادات كل عام"])
 def test_the_growth_arrow_stays_where_the_slide_agrees(title):
     assert growth(title) == "CAGR +10.0%"
 
@@ -199,3 +199,17 @@ def test_the_chart_planner_and_the_repeat_check_follow_the_same_rule():
         assert any("the CAGR arrow" in m for m in restated_figures([s]).get(1, [])) == arrow
         apply_to_slide(s, {"annotations": ["cagr"]})
         assert bool(s["chart"].get("cagr")) == arrow
+
+
+def test_a_subtitle_that_is_only_the_unit_names_no_measure():
+    c = {"kind": "column", "unit": "$m", "categories": YEARS, "series": [
+        {"name": "Direct", "values": [20, 38, 61, 95]}, {"name": "Partner", "values": [50, 55, 58, 60]}]}
+    c["series"][0]["values"] = [40, 50, 61, 75]
+    assert auto_annotate(c, {"title": "Direct sales have overtaken partner sales", "subtitle": "$m"})["cagr"]["series"] == "Direct"
+
+
+def test_a_measure_and_a_plain_word_never_share_a_form():
+    """"sits" was read as "site", which made "Claims sits below the average" a sentence about sites."""
+    from engines.forge import chart_about as A
+    assert not A.MEASURES & A._NEUTRAL
+    assert marks("Spans run below target", take="Kenya sits below the company average of 90", name="Average span", unit="reports")
