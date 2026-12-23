@@ -33,6 +33,8 @@ _AS_PDF, _AS_CSV, _AS_PNG = "export it as PDF", "export it as CSV or Excel", "ex
 _UNPACK = "extract it into a folder and attach the files inside, or save it as a zip file"
 SAY = {
     ".rar": ("a RAR archive", _UNPACK), ".7z": ("a 7-Zip archive", _UNPACK),
+    ".zst": ("a file packed with Zstandard", _UNPACK), ".tzst": ("an archive packed with Zstandard", _UNPACK),
+    ".lz4": ("a file packed with LZ4", _UNPACK),
     ".dwg": ("an AutoCAD drawing", "export it as PDF or DXF"), ".dwf": ("an AutoCAD drawing", _AS_PDF),
     ".psd": ("a Photoshop image", _AS_PNG), ".psb": ("a Photoshop image", _AS_PNG), ".ai": ("an Illustrator drawing", _AS_PDF),
     ".indd": ("an InDesign document", _AS_PDF), ".sketch": ("a Sketch design", _AS_PDF), ".fig": ("a Figma design", _AS_PDF),
@@ -57,9 +59,34 @@ _OPEN_AS = {".pages": ("a Pages document", "export it as PDF or Word"), ".key": 
             ".numbers": ("a Numbers spreadsheet", "export it as Excel or CSV")}
 
 
+# One part of an archive split into several files: .7z.001, .zip.002, .z01, .r00, .part2.rar
+_PART = re.compile(r"\.(?:7z|zip|rar|tar|gz|tgz|bz2|xz|zst)\.\d{3}$|\.[zr]\d\d$|\.part\d+\.rar$", re.I)
+
+
+def is_part(p: Path) -> bool:
+    return bool(_PART.search(p.name)) and is_binary(head_of(p), p.name)
+
+
+def _part(p: Path) -> Unread:
+    return Unread(f"{p.name} is one part of a split archive, which meshpool cannot read on its own: put all its parts in one folder, open "
+                  "the first part (a zip in parts: the .zip file) to extract it, and attach the files inside.")
+
+
+def for_model(text: str) -> str:
+    """An answer of a reading tool as the model gets it. A file that was not read is said once more in plain words: a weak
+    model goes on from the sentence for the person to made-up contents."""
+    if not isinstance(text, Unread):
+        return text
+    unpack = ("If 7z, unrar, tar or zstd is installed here, unpack it into a new folder and read the files there. Otherwise tell"
+              if "archive" in text or " packed " in text else "Tell")
+    return Unread(f"{text}\nNothing in this file was read. {unpack} the user what this says, and do not guess what is in the file.")
+
+
 def cannot(p: Path, why: str = "") -> Unread:
     """The one sentence for a file nothing here reads."""
     ext = p.suffix.lower()
+    if is_part(p):
+        return _part(p)
     if ext in _OPEN_AS:
         what, way = _OPEN_AS[ext]
         return Unread(f"{p.name} is {what} that meshpool could not read{', because ' + why if why else ''}: open it in its app, "
@@ -88,7 +115,7 @@ TEXT = {".txt", ".text", ".md", ".markdown", ".csv", ".tsv", ".json", ".jsonl", 
         ".ini", ".cfg", ".conf", ".xml", ".xsd", ".xsl", ".html", ".htm", ".css", ".log", ".sql", ".srt", ".vtt", ".svg", ".ics",
         ".vcf", ".tex", ".rst", ".dxf", ".py", ".js", ".ts", ".java", ".c", ".h", ".cpp", ".cs", ".go", ".rs", ".rb", ".php", ".sh"}
 MAGIC = (b"PK\x03\x04", b"\x1f\x8b", b"7z\xbc\xaf", b"Rar!", b"BZh", b"\xfd7zXZ", b"%PDF-", b"8BPS", b"SQLite format 3\x00", b"PAR1",
-          b"\xd0\xcf\x11\xe0", b"\x7fELF", b"\x89PNG", b"\xff\xd8\xff", b"GIF8")
+          b"\xd0\xcf\x11\xe0", b"\x28\xb5\x2f\xfd", b"\x7fELF", b"\x89PNG", b"\xff\xd8\xff", b"GIF8")
 
 
 def is_binary(head: bytes, name: str = "") -> bool:
@@ -139,6 +166,8 @@ def is_document(p: Path) -> bool:
         return IW.is_iwork(p)
     if ext in SQLITE:
         return is_binary(head_of(p), p.name)
+    if is_part(p):
+        return True
     return ext in READS or (ext in SAY and ext != ".psd" and is_binary(head_of(p), p.name))
 
 
@@ -194,6 +223,8 @@ def _plain(name: str) -> str:
 
 def _listing(p: Path, rows: list[tuple[str, int, str | None]], total: int, count: int, how: str, notes: list[str]) -> str:
     """rows: (name, size, link target or None) of the members kept, the unsafe ones always among them."""
+    if not count:
+        return f"# {p.name}\nThis archive is empty: there are no files in it."
     bad = [r for r in rows if _outside(r[0], r[2])]
     good = [r for r in rows if r not in bad]
     huge = total > 200_000_000 and total > RATIO * max(1, p.stat().st_size)
@@ -231,7 +262,18 @@ def _zip_name(i: zipfile.ZipInfo) -> str:
         return t if re.search("[\u0600-\u06ff]", t) else i.filename
 
 
+def _last_part(p: Path) -> bool:
+    """A .zip that is the last file of a split one: its end record counts the parts before it."""
+    with open(p, "rb") as fh:
+        fh.seek(max(0, p.stat().st_size - 66_000))
+        end = fh.read()
+    i = end.rfind(b"PK\x05\x06")
+    return i >= 0 and end[i + 4:i + 6] not in (b"\0\0", b"\xff\xff", b"")
+
+
 def read_zip(p: Path) -> str:
+    if _last_part(p):
+        return _part(p)
     rows, total, count, locked = [], 0, 0, False
     with zipfile.ZipFile(p) as z:
         for i in z.infolist():
@@ -306,7 +348,45 @@ def _value(v) -> str:
     return s if len(s) <= 500 else s[:500] + "..."
 
 
-def read_parquet(p: Path, rows: int = 200) -> str:
+def _window(pages: str | None, most: int) -> tuple[int, int]:
+    """(first row, how many) of a table to show: "201-400" as read_file's start and end or read_document's pages give it,
+    else its first `most` rows. One number ("3") is a page, which a table has none of."""
+    m = re.fullmatch(r"\s*(\d+)\s*-\s*(\d*)\s*", str(pages or ""))
+    if not m:
+        return 1, most
+    a = max(1, int(m.group(1)))
+    return a, max(1, min(int(m.group(2)) - a + 1, 1000)) if m.group(2) else most
+
+
+def part_line(a: int, shown: int, n: int, most: int, person: bool, whole: str = "") -> str:
+    """What stands above a table that is not shown whole, so a part is never taken for all of it. whole: the figures of
+    all its rows."""
+    if shown >= n:
+        return ""
+    if not shown:
+        return f"This table has only {n:,} rows, so there is nothing to show from row {a:,} on.\n\n"
+    b = a + shown - 1
+    out = f"Rows {a:,} to {b:,} of {n:,} are shown."
+    if not person:
+        c = b + 1 if b < n else 1
+        out += (f" This is only a part: read the file again with start {c} and end {min(n, c + most - 1)} (read_file) or pages "
+                f"\"{c}-{min(n, c + most - 1)}\" (read_document) for {'the next rows' if b < n else 'the first rows'}.")
+    if whole:
+        out += f"\nAll {n:,} rows together: {whole}." + ("" if person else " Use these for a total or an average, not the rows below.")
+    return out + "\n\n"
+
+
+def _figures(cols: list[str], row) -> str:
+    """"total: sum 10, average 2.5, lowest 1, highest 4; ..." of (sum, average, lowest, highest) for each column in turn."""
+    out = []
+    for i, k in enumerate(cols):
+        v = row[4 * i:4 * i + 4]
+        if v[0] is not None:
+            out.append(f"{_value(k)}: sum {_value(v[0])}, average {_value(float(v[1]))}, lowest {_value(v[2])}, highest {_value(v[3])}")
+    return "; ".join(out)
+
+
+def read_parquet(p: Path, rows: int = 200, pages: str | None = None, person: bool = False) -> str:
     import duckdb
     from meshpool_harness.docread import _md_table
     c = duckdb.connect(":memory:", config={"autoinstall_known_extensions": "false", "threads": 2, "memory_limit": "1GB"})
@@ -314,17 +394,38 @@ def read_parquet(p: Path, rows: int = 200) -> str:
         name = str(p).replace("'", "''")                         # a path with * or ? in it is a pattern to DuckDB
         name = re.sub(r"([*?\[])", r"[\1]", name)
         n = c.execute(f"select count(*) from read_parquet('{name}')").fetchone()[0]
-        cur = c.execute(f"select * from read_parquet('{name}') limit {rows}")
+        a, many = _window(pages, rows)
+        cur = c.execute(f"select * from read_parquet('{name}') limit {many} offset {a - 1}")
         cols = [(d[0], str(d[1])) for d in cur.description]
         data = cur.fetchall()
+        nums = [k for k, t in cols if re.match(r"(TINY|SMALL|BIG|HUGE|U\w*)?INT(EGER)?$|DOUBLE$|FLOAT$|DECIMAL", t)][:30]
+        whole = ""
+        if nums and len(data) < n:
+            q = ", ".join(f"{fn}({k})" for k in ('"' + x.replace('"', '""') + '"' for x in nums) for fn in ("sum", "avg", "min", "max"))
+            try:
+                whole = _figures(nums, c.execute(f"select {q} from read_parquet('{name}')").fetchone())
+            except (duckdb.Error, ValueError, OverflowError):    # the rows are shown without them
+                whole = ""
     finally:
         c.close()
     out = (f"# {p.name}\n{n:,} row{'' if n == 1 else 's'} x {len(cols)} columns\nColumns: " + ", ".join(f"{a} ({b})" for a, b in cols) + "\n\n"
-           + _md_table([[a for a, _ in cols]] + [[_value(v) for v in r] for r in data]))
-    return out + (f"\n[first {rows} of {n:,} rows; export it as CSV or query it in Python for the rest]" if n > rows else "")
+           + part_line(a, len(data), n, rows, person, whole))
+    return out + (_md_table([[a for a, _ in cols]] + [[_value(v) for v in r] for r in data]) if data or not n else "")
 
 
-def read_sqlite(p: Path, rows: int = 50) -> str:
+def _totals(c, table: str, cols: list[str], q) -> str:
+    """The figures of the columns of a table that hold only numbers, over all of its rows."""
+    import sqlite3
+    try:
+        kinds = c.execute("select " + ", ".join(f"max(typeof({q(k)}) in ('text', 'blob'))" for k in cols) + f" from {table}").fetchone()
+        nums = [k for k, other in zip(cols, kinds) if not other][:30]
+        return _figures(nums, c.execute("select " + ", ".join(f"{fn}({q(k)})" for k in nums for fn in ("sum", "avg", "min", "max"))
+                                        + f" from {table}").fetchone()) if nums else ""
+    except (sqlite3.Error, ValueError, OverflowError):           # too long, or a sum too large: the rows are shown without them
+        return ""
+
+
+def read_sqlite(p: Path, rows: int = 50, pages: str | None = None, person: bool = False) -> str:
     """The tables of a SQLite database. It is opened as a file that never changes: no lock, no journal beside it, and
     only plain tables are read, so nothing stored in the database is run."""
     import sqlite3
@@ -344,7 +445,9 @@ def read_sqlite(p: Path, rows: int = 50) -> str:
                           "'sqlite!_%' escape '!' order by rowid").fetchall()
         tables = [n for n, t, sql in names if t == "table" and not str(sql or "").lower().lstrip().startswith("create virtual")]
         other = [n for n, _, _ in names if n not in tables]
-        out = [f"# {p.name}\nSQLite database, {len(tables)} table{'' if len(tables) == 1 else 's'}: " + ", ".join(tables[:200])]
+        out = [f"# {p.name}\nSQLite database, {len(tables)} table{'' if len(tables) == 1 else 's'}: " + ", ".join(tables[:200]) if tables
+               else f"# {p.name}\nThis SQLite database is empty: there are no tables in it."]
+        first, many = _window(pages, rows)
         if other:
             out.append("Views and search indexes, not shown: " + ", ".join(other[:100]))
         wal = p.with_name(p.name + "-wal")
@@ -358,18 +461,21 @@ def read_sqlite(p: Path, rows: int = 50) -> str:
             cols = [r[1] for r in c.execute(f"pragma table_info({q(t)})")]
             pick = ", ".join(f"case typeof({q(k)}) when 'blob' then '[' || length({q(k)}) || ' bytes]' when 'text' then "
                              f"substr({q(k)}, 1, 501) else {q(k)} end" for k in cols) or "1"
+            line = ""
             try:
-                data = c.execute(f"select {pick} from {q(t)} limit {rows}").fetchall()
-                n = f"{len(data):,}" if len(data) < rows else f"{c.execute(f'select count(*) from {q(t)}').fetchone()[0]:,}"
+                data = c.execute(f"select {pick} from {q(t)} limit {many} offset {first - 1}").fetchall()
+                n = f"{len(data):,}"
+                if len(data) >= many or first > 1:
+                    count = c.execute(f"select count(*) from {q(t)}").fetchone()[0]
+                    n = f"{count:,}"
+                    line = part_line(first, len(data), count, rows, person, _totals(c, q(t), cols, q) if len(data) < count else "")
             except sqlite3.OperationalError as e:
                 if "interrupt" not in str(e):
                     out.append(f"\n## Table: {t}\n(could not be read: {e})")
                     continue
                 n = "many"
                 data = []
-            out.append(f"\n## Table: {t} ({n} row{'' if n == '1' else 's'})\n" + _md_table([cols] + [[_value(v) for v in r] for r in data]))
-            if len(data) == rows and n != str(rows):
-                out.append(f"[first {rows} of {n} rows; query it in Python (sqlite3) for the rest]")
+            out.append(f"\n## Table: {t} ({n} row{'' if n == '1' else 's'})\n" + line + (_md_table([cols] + [[_value(v) for v in r] for r in data]) if data or not line else ""))
     finally:
         c.close()
     return "\n".join(out)
@@ -443,20 +549,23 @@ def svg_text(raw: bytes) -> str:
 
 
 # ---------- the way in -------------------------------------------------------------------------------------------------
-def read(p: Path, max_chars: int, head: bytes | None = None) -> str | None:
+def read(p: Path, max_chars: int, head: bytes | None = None, pages: str | None = None, person: bool = False) -> str | None:
     """The text of a file of a kind read here, the sentence for one nothing reads, or None for plain text. head: its
-    first bytes, when the caller has them."""
+    first bytes, when the caller has them. pages: the rows to show of a long table ("201-400"). person: shown in the app
+    and not to the model, so no word on how to call for more."""
     ext = p.suffix.lower()
     if ext in IWORK:
         from meshpool_harness import iwork_read as IW
         if IW.is_iwork(p):
             try:
-                return f"# {p.name}\n" + IW.read(p)
+                return f"# {p.name}\n" + IW.read(p, pages, person)
             except IW.NotReadable as e:
                 return cannot(p, str(e))
     if p.is_dir():
         return None
     head = head_of(p) if head is None else head[:8192]
+    if is_part(p):
+        return _part(p)
     try:
         if ext == ".zip":
             return read_zip(p)
@@ -471,9 +580,9 @@ def read(p: Path, max_chars: int, head: bytes | None = None) -> str | None:
         if not is_binary(head, p.name):
             return None
         if head.startswith(b"PAR1"):
-            return read_parquet(p)
+            return read_parquet(p, pages=pages, person=person)
         if head.startswith(b"SQLite format 3\0") or ext in (SQLITE - {".db"}):
-            return read_sqlite(p)
+            return read_sqlite(p, pages=pages, person=person)
         if ext in TAR or (head[257:262] == b"ustar" and ext not in SAY):
             return read_tar(p)
         if ext in PACKED:
@@ -483,5 +592,5 @@ def read(p: Path, max_chars: int, head: bytes | None = None) -> str | None:
     except Exception as e:  # noqa: BLE001 - a damaged file of a known kind
         from meshpool_harness.docread import swallowed
         swallowed(e, "docread_more.read")
-        return Unread(f"Could not read {p.name}: it is damaged, or is not what its name says ({type(e).__name__}).")
+        return Unread(f"Could not read {p.name}: it is damaged, or is not what its name says. Get a fresh copy of it, and attach that.")
     return cannot(p)
