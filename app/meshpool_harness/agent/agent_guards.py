@@ -439,9 +439,6 @@ class GuardsMixin:
                             "else changed. Run the real check or answer; no more edits of these words this turn.")
             else:
                 st["n"] = st["all"] = 0
-        elif not wf:
-            for st in g.get("wl", {}).values():
-                st["all"] = 0                                # something other than small edits happened in between
         if os.environ.get("MH_REPEAT_READS", "1") != "0" and (
                 self._inspection(nm, str(f.get("arguments", ""))) or look):
             bg = self.ws.__dict__.get("_bg") or {}
@@ -555,6 +552,9 @@ class GuardsMixin:
             last = [r for r in runs if r[0] == key]
             if not last or last[-1][3] != failed:
                 g["wprog"] = g.get("wprog", 0) + 1
+                if not self._inspection(nm, str(f.get("arguments", ""))):
+                    for st in g.get("wl", {}).values():
+                        st["all"] = 0                    # a new command, or a check that changed its mind: the edits lead somewhere
         if sh:
             post = self.__dict__.pop("_sig_post", None)
             sig2 = post[1] if post and post[0] == id(c) and post[1] is not None else self._tree_sig()

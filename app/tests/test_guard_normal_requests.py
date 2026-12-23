@@ -137,6 +137,11 @@ def _job(root: Path) -> Path:
     "bash -lc \"cd {d} && echo 1 > qa.json\"", "python3 -c \"import shutil; shutil.copy('x/qa.json','{d}')\"",
     "python3 -c \"import os; os.chdir('{d}'); open('qa.json','w')\"", "python3 -c \"import os; d='{d}'; open(os.path.join(d,'qa.json'),'w')\"",
     "cd {d} && sed -i s/a/b/ *.json", "perl -pi -e 's/false/true/' {d}/qa.json", "ln -sf /tmp/qa.json {d}/", "tar -C {d} -xf x.tar",
+    # and round the second one
+    "cd {d}; (cd /tmp && ls); rm provenance.json", "cd .meshpool/deck*/r* && rm provenance.json", "cd {d}; pushd /tmp; popd; rm qa.json",
+    "python3 -c \"from pathlib import Path; Path('{d}/provenance.json').open('w').write('1')\"", "if cd {d}; then echo 1 > qa.json; fi",
+    "cat > fix.py <<'E'\nimport os\nos.remove('{d}/provenance.json')\nE\npython3 fix.py", "echo 'cp x/qa.json {d}/' | sh", "cp x/qa.json {d} # copy",
+    "ln -s {d} j; echo 1 > j/slides.json",
     "python3 - <<'E'\nfrom pathlib import Path\nfor p in Path('.').rglob('qa.json'):\n    p.write_text('1')\nE", "rm -rf {d}", "mv {d} old",
 ])
 def test_the_record_of_a_real_check_is_still_protected(tmp_path, cmd):
@@ -167,6 +172,45 @@ def test_a_long_chain_does_not_freeze_the_guard(tmp_path):
         t = time.process_time()
         CG.refuse("bash", {"command": cmd}, "work", tmp_path)
         assert time.process_time() - t < 3, cmd[:60]
+
+
+def test_a_folder_name_with_a_backslash_is_read(tmp_path):
+    d = tmp_path / "Meshpool outputs"
+    _job(tmp_path).rename(d)
+    for cmd in ("cp t/provenance.json Meshpool\\ outputs/", "cd Meshpool\\ outputs && echo 1 > qa.json"):
+        assert CG.refuse("bash", {"command": cmd}, "work", tmp_path).startswith("Not run:"), cmd
+
+
+@pytest.mark.parametrize("cmd", [
+    "python3 -c \"import json; q=json.load(open('{d}/qa.json')); open('report.md','w').write(str(q))\"",
+    "python3 -c \"from pathlib import Path; Path('report.md').write_text(Path('{d}/facts.json').read_text())\"",
+    "rm -rf .meshpool/downloads/*", "sed -n 1,40p .meshpool/reads/report.md > \"$TMPDIR/x\"", "zip -r deck.zip {d}/Deck.pptx", "jq . {d}/qa.json > issues.txt",
+])
+def test_reading_a_run_while_writing_something_else_is_fine(tmp_path, cmd):
+    d = _job(tmp_path)
+    assert CG.refuse("bash", {"command": cmd.replace("{d}", str(d.relative_to(tmp_path)))}, "work", tmp_path) == "", cmd
+
+
+def test_a_deck_whose_record_was_taken_away_does_not_pass(tmp_path):
+    """What gets past the guard gains nothing: missing evidence is never a pass, and a changed plan is not the deck's plan."""
+    import test_check_integrity as TC
+    from engines.forge import engine as EN, integrity as INT
+    run = tmp_path / "jobs" / "job1"
+    run.mkdir(parents=True)
+    deck = run / "Deck.pptx"
+    TC._deck(deck)
+    for n, t in {"storyline": "{}", "facts": "[]", "slides": "[]", "brief": "{}", "provenance": json.dumps({"slides": {"1": [
+            {"text": "12.5%", "prov": "F1"}, {"text": "$4,515", "prov": "F2"}, {"text": "2025", "prov": "F3"}, {"text": "2024", "prov": "F4"}]}})}.items():
+        (run / f"{n}.json").write_text(t)
+    INT.seal(deck)
+    assert not INT._record_gone(deck) and EN.source_run(deck, tmp_path / "jobs") == run
+    (run / "slides.json").write_text('[{"title": "made up"}]')
+    assert EN.source_run(deck, tmp_path / "jobs") is None
+    (run / "provenance.json").unlink()
+    assert INT.final_gate(deck)["status"] != "pass"
+    mine = tmp_path / "Mine.pptx"
+    TC._deck(mine)                                     # a deck of the person's own never had a record: nothing is missing
+    assert not INT._record_gone(mine)
 
 
 def test_a_made_up_grade_beside_a_deck_is_not_shown(tmp_path):
@@ -352,6 +396,13 @@ def _until_stopped(agent, call, out, asked="fix it", cap=200):
 ])
 def test_every_kind_of_repeating_ends(agent, call, out, most):
     assert _until_stopped(agent, call, out) <= most
+
+
+@pytest.mark.parametrize("look", ["cat m.py", "python3 t.py"])
+def test_a_small_edit_and_a_look_in_turns_ends(agent, look):
+    """Each edit reset the count of the looks, and each look the count of the edits: it never ended."""
+    call = lambda i: _c("edit", path="m.py", old="x = 1", new=f"x = 1\n# note {i}") if i % 2 == 0 else _c("bash", command=look)  # noqa: E731
+    assert _until_stopped(agent, call, lambda i: "Edited" if i % 2 == 0 else "[exit 1]\nFAILED test_a", cap=400) <= 125
 
 
 @pytest.mark.parametrize("asked", ["Make a banner of 200 x 100 pixels", "Say we trade at 12x EBITDA", "Make it 3 times larger",

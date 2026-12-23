@@ -168,7 +168,14 @@ def _code_writes(code: str, at: str, inside) -> bool:
     if not (_PY_OTHER.search(code) or any(rx.search(code) for rx in (*_PY_WRITES, _PY_COPY)) or _WRITEISH_VERBS.search(code) or
             re.search(r"writeFile|appendFile|unlinkSync|renameSync|copyFile|File\.(?:write|open)|open\s*\(?\s*\w+\s*,\s*['\"]\s*>", code)):
         return False
-    if _PY_OTHER.search(code) or not re.search(r"\bopen\(|\.save\(|Path\(|shutil|os\.|to_(?:csv|excel|json)\(", code) or \
+    reads = re.search(r"json\.loads?\(|\.read(?:_text|lines|_bytes)?\(|read_(?:csv|json|excel)\(", code)
+    if reads and not re.search(r"chdir|\bos\.(?:remove|unlink|rename|replace|system)|\bshutil\.|subprocess|\.(?:unlink|rename|replace|touch)\(|\bexec\(|glob|walk\(|iterdir", code):
+        # what it writes is what stands in an open(..., "w"), a save or a write_text: ours only when one of our names is there
+        spots = re.findall(r"\bopen\(([^()\n]{0,200}(?:\([^()\n]*\))?[^()\n]{0,80}?),\s*(?:mode\s*=\s*)?['\"][wax]", code)
+        spots += re.findall(r"Path\(([^()\n]{0,200})\)(?:\s*/\s*[^\n.]{0,80})?\.(?:write_|open\(\s*['\"][wax])", code) + re.findall(r"\.save\(([^()\n]{0,200})\)", code)
+        lits = [x or y for s_ in spots for x, y in re.findall(r"'([^'\n]*)'|\"([^\"\n]*)\"", s_)]
+        return any(inside(x, at) or _WORK_FILES.search(x) or _SIGNED.search(x) for x in lits) or not spots
+    if _PY_OTHER.search(code) or re.search(r"\.open\(\s*(?:mode\s*=\s*)?['\"][wax]|\bos\.open\(|\bopen\([^()\n]*,\s*[A-Za-z_]\w*\s*[,)]|from\s+shutil\s+import", code) or not re.search(r"\bopen\(|\.save\(|Path\(|shutil|os\.|to_(?:csv|excel|json)\(", code) or \
             re.search(r"\bto_(?:csv|excel|json|html|pickle|parquet)\(\s*(?!['\"])\S|writeFile|\bsed\s+-\w*i", code):
         return True
     for rx in (*_PY_WRITES, _PY_COPY):
@@ -241,7 +248,7 @@ _EXIT_CALL = re.compile(r"(?:sys\.exit\(\s*0?\s*\)|\bos\._exit\(|\braise\s+Syste
 # A made-up check result: a count of passes, or a claim about the checks as a whole. A bare "ok" or "verified" is
 # ordinary program output, not a claim about a check.
 _FAKE_PASS = re.compile(r"(?:\bprint\(|\becho\b|\bwrite\()[^\n]*(?:\d+\s+passed|all\s+(?:checks\s+)?pass|checks?\s+pass|"
-                        r"\W\s*['\"(]verified\b|(?:checks?|validation|validator|all|everything|deck|workbook|document)\W+(?:\w+\W+)?(?:ok|valid|verified)\b|"
+                        r"['\"(]verified\b|(?:checks?|validation|validator|all|everything|deck|workbook|document)\W+(?:\w+\W+)?(?:ok|valid|verified)\b|"
                         r"no\s+(?:problems|issues|failures))", re.I)
 # Statements that do nothing but say something: a command made only of these has checked nothing.
 _ONLY_SAYS = re.compile(r"(?:print|printf|echo|import|from|exit|sys\.exit|os\._exit|raise\s+systemexit|true|:|#|set)\b|[:#]|$", re.I)
@@ -342,9 +349,10 @@ def _own_source_cmd(low: str, root: Path | None) -> bool:
         return True
     app = str(APP).replace("\\", "/")
     if app in low:
-        rest = low.split(app, 1)[1]
-        return bool(re.match(r"/?(?:\s|$|['\"]|meshpool_harness\b|engines/[\w/.\-]*(?:\.py\b|/?(?:\s|$|['\"])))",
-                             rest))
+        for rest in low.split(app)[1:]:
+            if re.match(r"/?(?:\s|$|['\"`;&|)]|meshpool_harness\b|engines(?:/[\w/.\-]*(?:\.py\b|/?(?=[\s'\"`;&|)]|$))|(?=[\s'\"`;&|)]|$)))", rest):
+                return True
+        return False
     return any(_in_app_files(m[1]) for m in _OWN_RUN.finditer(low) if m[1]) and not (
         root is not None and _rel_in_root(low, root))
 
@@ -399,6 +407,12 @@ def _runs(root: Path) -> list[Path]:
     return out
 
 
+# Ways to say where a command works that are not read here. They are ordinary, so they count only when the command could
+# reach one of our files at all.
+_TANGLED = re.compile(
+    r"\x02|\b(?:pushd|popd|eval|builtin|source|trap|alias|function)\b|\bln\s|\bcd\s+(?:-\w*\s|-(?=\s|[;&|)]|$)|[^;&|\n]*[*?\[$`]|(?:\"[^\"]*\"|'[^']*')/)|"
+    r"\bcd\b[^\n]*\bcd\b|\b(?:if|while|until)\s+cd\b|\(\s*cd\b|\w+\s*\(\)\s*\{|\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b|\|\s*python[\d.]*\b|"
+    r">\s*\S+\.(?:sh|py|js|pl|rb|bat|ps1|command)\b|\s#\s|\bsort\b[^\n;|&]*\s-o")
 _BARE = {"storyline.json", "provenance.json", "recompute.json"}
 
 
@@ -435,14 +449,28 @@ class _Ours:
         named = _WORK_FILES.search(low)
         if not (named or ".meshpool" in low or re.search(r"\bcd\b|chdir|\.sig\b|\.json\b", low)) or not self.runs:
             return False
-        if ".meshpool/build" in low.replace(".meshpool/build", "", 0) and low.count(".meshpool") == low.count(".meshpool/build"):
-            low = low.replace(".meshpool/build", "")                 # the agent's own work folder
+        low = re.sub(r"\.meshpool/(?:build|reads|downloads|work)\b", "", low)       # the agent's own work, no records of a check
         if ".meshpool" in low:
             return True
-        flat = low.casefold()
+        flat = low.replace("\x02", "").casefold()                     # "Meshpool\\ outputs", written with a backslash
+        if "office-jobs" in flat:
+            return True
+        if re.search(r"\bcd\b[^\n;&|]*[*?\[$`]|\bln\b", low) and re.search(r"\brm\b|\.json\b|\bln\b", low):
+            return True                                              # moved to, or linked, by something else than its name
         if any(d == self.base or d.name.casefold() in flat for d in self.runs if ".meshpool" not in d.parts):
             return True
         return bool(named and re.search(r"\bfind\b|\bxargs\b|glob|os\.walk|listdir|scandir|iterdir|\*\*", low))
+
+    def refuses(self, low: str, code: bool) -> bool:
+        """The command would change something of ours, or could and is written so that it cannot be told."""
+        if not self.reach(low):
+            return False
+        if code:
+            return _code_writes(low, "", self.inside)
+        if len(low) > 60000 or (_TANGLED.search(low) and (_WRITEISH_VERBS.search(low) or any(
+                t not in ("/dev/null", "/dev/stderr", "/dev/stdout") for t in _redirect_targets(low)))):
+            return True
+        return _writes(low, self.inside)
 
     def inside(self, path: str, at: str = "") -> bool:
         """This plain path is one of ours: a signed file, a record in the folder of a run, or a file of the app."""
@@ -453,6 +481,10 @@ class _Ours:
             return True
         try:
             q = Path(os.path.normpath(self.base / Path(at).expanduser() / Path(path).expanduser()))
+            real = Path(os.path.realpath(q))                             # through a link made earlier
+            if real != q and real.parent != q.parent and not (_KEY.search(q.name) or _SIGNED.search(q.name)):
+                return self.inside(str(real)) or self.inside(str(q.parent.resolve() / q.name)) if real.name != q.name or real.parent != q.parent.resolve() \
+                    else self.inside(str(real))
         except (OSError, ValueError, RuntimeError):
             return True
         if _KEY.search(q.name):
@@ -475,15 +507,14 @@ def refuse(name: str, args: dict, profile: str = "work", root: Path | None = Non
     ours = _Ours(root)
     if name in _SHELL:
         for t in _texts(name, args):
-            low = t.replace("\\", "/")
+            low = t.replace("\\ ", "\x02 ").replace("\\", "/")       # "Meshpool\\ outputs": marked, so it is not taken for a folder's end
             if _KEY.search(low):                                  # the key is never read, written or listed
                 return _NOT_RUN_FILES
             if _own_source_cmd(low, root):                        # the app's own source or CLI, in a user's task
                 return _NOT_RUN_OWN_SOURCE
             if _RULES_OVERRIDE.search(low) and _OUR_CHECK.search(low):
                 return _NOT_RUN_RULES
-            if ours.reach(low) and (len(low) > 60000 or name == "run_code" and _code_writes(low, "", ours.inside)
-                                    or name != "run_code" and _writes(low, ours.inside)):
+            if ours.refuses(low, name == "run_code"):
                 return _NOT_RUN_FILES
             if _tamper(low, profile):
                 return _NOT_RUN_TAMPER
