@@ -321,7 +321,7 @@ function pvPages(m) {
   if (!n) return pvNote("This file has no pages to show.");
   const deck = /^(pptx|ppt|pptm|ppsx|pps|potx|odp|key)$/.test(m.ext);
   if (deck && typeof dvOpen === "function") { $("#pvType").textContent = `Deck, ${n} slide${n === 1 ? "" : "s"}`; return dvOpen(m); }   // the slides, one under the other (deckview.js)
-  st.innerHTML = `<div class="pv-pagewrap"><img class="pv-pg" alt=""></div>${m.total > n ? `<div class="pv-more">Showing the first ${n} of ${m.total} pages.</div>` : ""}`;
+  st.innerHTML = `<div class="pv-pagewrap"><img class="pv-pg" alt=""></div>${m.total > n ? `<div class="pv-more">${esc(T("read.first_pages", {n, total: m.total}))}</div>` : ""}`;
   const img = $(".pv-pg", st);
   img.onload = () => img.classList.remove("loading");
   img.onerror = () => { img.classList.remove("loading"); };
@@ -407,6 +407,7 @@ function pvAlts(i) {
 function pvSheets(m) {
   const sheets = m.sheets || [], st = $("#pvStage"), tabs = $("#pvTabs");
   if (!sheets.length) return pvNote("This file is empty.");
+  sheets.forEach(SAID);
   tabs.hidden = sheets.length < 2;
   if (sheets.length > 1) {
     tabs.innerHTML = "";
@@ -502,8 +503,8 @@ function pvSheets(m) {
   draw();
   t.appendChild(tb); wrap.appendChild(t); st.appendChild(bar); st.appendChild(fbar); st.appendChild(wrap);
   pvFitCols(wrap, t, s.cols, V);
-  const notes = [s.more ? `Showing the first ${s.rows.length} rows.` : "", s.wide ? "Showing the first 50 columns." : ""].filter(Boolean).join(" ");
-  if (notes) st.insertAdjacentHTML("beforeend", `<div class="pv-more">${esc(notes)} Use Open to see the rest.</div>`);
+  const notes = [s.more && SAY([["read.first_rows", {n: s.rows.length}]]), s.wide && T("read.first_columns", {n: 50})].filter(Boolean).join(" ");
+  if (notes) st.insertAdjacentHTML("beforeend", `<div class="pv-more">${esc(notes)} ${esc(T("read.see_rest"))}</div>`);
 }
 
 // Column widths: each column is as wide as its content (up to 280 px) while the sheet fits the pane; a sheet too wide for
