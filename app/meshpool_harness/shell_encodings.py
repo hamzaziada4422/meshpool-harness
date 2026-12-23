@@ -31,16 +31,20 @@ THE CONTRACT, for the code that runs commands:
   It never raises, and gives (None, "", False) when there is nothing to do: the file was UTF-8 (or plain English) or not
   text, a translation, sorted rows in the same encoding, an emptied file, a zip or another program's output in its place,
   a log a program added to, git checkout and the like, a conversion to UTF-8 that was meant.
-  It costs up to about a quarter of a second for 1 MB, nothing to speak of when `before` is UTF-8. Of a file over BIG only the start is looked
-  at, and nothing is put in its place.
+  It costs up to about half a second for 1 MB, nothing to speak of when `before` is UTF-8. Of a file over BIG only the
+  start is looked at, and nothing is put in its place.
 
 How it decides. Only the bytes say what happened; the command says what was meant, and whether it can be run again.
-  - The words are right and the file is UTF-8 now: the same text in the old encoding.
+  - The words are right and the file is UTF-8 now: the same text in the old encoding. Which one that was, the new text
+    shows (old_encodings): the lines nobody touched must come out letter for letter. When two encodings fit and would write
+    the new letters differently, the file stays UTF-8 and only a sentence is given.
   - The words are what the old bytes give when they are read wrongly, or two encodings are in one file, or UTF-16 is
     broken: the earlier bytes, when the command names the file and it is not in a Git repository. Else only a sentence.
   - The letters are simply not there any more: only a sentence. It may be what was asked for.
-An encoding that is only a guess (text_guess) is not enough to replace bytes. Something else must say the same: the new
-text has the very words those bytes give, or signs that are wrong in every encoding (U+FFFD, ? in the place of letters).
+An encoding that is only a guess (text_guess), or that a page names while its words say otherwise, is not enough to replace
+bytes. Something else must say the same: the new text has the very words those bytes give, or signs that are wrong in every
+encoding (U+FFFD, ? in the place of letters). Bytes that only look like UTF-8 or like plain letters prove nothing in a
+Chinese, Japanese, Korean or Thai file, or in UTF-16: right edits have them by chance.
 """
 from __future__ import annotations
 
@@ -50,6 +54,8 @@ import re
 import unicodedata
 from pathlib import Path
 from typing import NamedTuple
+
+from meshpool_harness import old_encodings as OE
 
 BIG = 4_000_000                 # above this only the first megabyte is judged
 SAMPLE = 100_000                # this much of the lines with letters outside plain English is enough to know a reading
@@ -65,9 +71,9 @@ NOTHING = Checked()
 
 _WORD = re.compile("[A-Za-z?\x80-\U0010ffff]+")
 _RUN = re.compile(rb"(?:[\xc2-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2}|[\xf0-\xf4][\x80-\xbf]{3}){2,}")
-_ASCII_RUN = re.compile(rb"[\t\x20-\x7e]{4,}")
 _C1 = re.compile("[\x80-\x84\x86-\x9f]")
 _CJK = re.compile("[\u2e80-\u9fff\uac00-\ud7af]")
+_NARROW = re.compile("(?:[\u2020-\u7e7e]+[\u0a20-\u0a7e\u0d0a\u0a0d]?)")        # two plain bytes as one letter, a line end last
 _GIT = re.compile(r"""(?:^|[\s;&|("'`])(?:git|hg|svn|jj)(?:\.exe)?(?:\s+-{1,2}[\w-]+(?:[= ](?!-)\S+)?)*?\s+(?:checkout|switch|restore|reset|"""
                   r"""pull|merge|rebase|stash|apply|am|cherry-pick|revert|clone|worktree|submodule|bisect|update|up|clean)\b""", re.M)
 _MEANT = re.compile(r"\b(?:iconv|recode|uconv|enconv|nkf|transcod\w*)\b|re-?encod\w*|utf[-_]?8[-_]?(?:sig|bom)\b|"
@@ -76,9 +82,6 @@ _MEANT = re.compile(r"\b(?:iconv|recode|uconv|enconv|nkf|transcod\w*)\b|re-?enco
 _WRONG = (("utf-8", "replace"), ("ascii", "replace"), ("latin-1", "strict"), ("cp1252", "replace"), ("cp1256", "replace"),
           ("utf-8", "backslashreplace"), ("cp1251", "replace"), ("cp1250", "replace"), ("cp437", "strict"), ("cp850", "strict"),
           ("cp720", "strict"), ("iso8859-6", "replace"), ("mac-roman", "strict"))
-# What a file may be in when the guess says Windows-1252 or Windows-1256 and its words do not fit.
-_OTHERS = ("cp1251", "koi8-r", "cp866", "cp1250", "iso8859-2", "cp1253", "cp1254", "cp1255", "cp1256", "cp1257", "cp1258", "cp874",
-           "cp932", "gb18030", "big5", "cp949", "euc_jp", "iso8859-5", "iso8859-6", "iso8859-8", "mac-cyrillic")
 
 
 def check(path, before: bytes | None, after: bytes | None, command, in_git: bool | None = None) -> Checked:
@@ -114,7 +117,7 @@ class _File:
     """The file before the command: its encoding, its text, and how far that encoding can be trusted."""
 
     def __init__(self, name: str, raw: bytes, cmd: str):
-        from meshpool_harness import docread_more, text_guess as TG
+        from meshpool_harness import docread, docread_more, text_guess as TG
         from meshpool_harness.core import tools as T
         self.name, self.raw, self.cmd, self.enc, self.mine = name, raw, cmd, None, False
         wide = raw.startswith((b"\xff\xfe", b"\xfe\xff"))
@@ -122,14 +125,26 @@ class _File:
             return
         self.text, self.eol, own = T._src_text(raw)
         if not isinstance(own, tuple):
-            return
+            if own or b"\0" in raw or docread.encoding_of(raw)[0] == "utf-8":
+                return                                  # UTF-8 with some bad bytes in it, or not text
+            own = "latin-1", b""                        # text in an encoding nobody can guess: this reading keeps every byte
+            self.text = raw.decode("latin-1").replace("\r\n", "\n") if self.eol == "\r\n" else raw.decode("latin-1")
         self.enc, self.mark = own
         self.wide = self.enc.startswith(("utf-16", "utf-32"))
         self.odd = _odd_bytes(raw) if not self.wide else b""
         self.words = _words(self.odd.decode(self.enc)) if not self.wide else _words(_odd_text(self.text))
         # Certain, or an Arabic word with its "al-" in it: no other encoding gives those letters. Never true for Windows-1252.
-        self.sure = TG.certain(self.enc, self.text) or (self.enc == "cp1256" and TG.plausible(self.enc, self.text))
-        self.fits = self.sure or TG.plausible(self.enc, self.text)
+        self.certain = self.wide or self.enc == "cp1256" and (TG.certain(self.enc, self.text) or TG.plausible(self.enc, self.text))
+        self.sure = self.certain or self.enc != "latin-1" and TG.certain(self.enc, self.text) and self._as_it_says(TG)
+        self.fits = self.sure or self.enc in ("cp1252", "cp1256") and TG.plausible(self.enc, self.text) and (
+            not self.words or OE.real_words(self.odd.decode(self.enc)))
+
+    def _as_it_says(self, TG) -> bool:
+        """A page can name an encoding it is not in: its words show it."""
+        text = self.odd.decode(self.enc)
+        if not self.words:
+            return True
+        return TG.plausible("cp1252", text) if self.enc in ("iso8859-1", "iso8859-15", "iso8859-9") else OE.real_words(text)
 
     def called(self) -> str:
         return called(self.enc) if self.sure else f"what looks like {called(self.enc)}" if self.fits else "an old encoding"
@@ -163,18 +178,44 @@ def _judge(f: _File, after: bytes) -> Checked:
     why = _damage(f, text, words, shared)
     if why:
         return _lost(f, after, why)
-    if f.words and shared and shared * 2 >= min(len(f.words), len(odd)) or not f.words and f.wide and _same_lines(f.text, text):
-        return _right(f, text, now)
-    if not f.sure and odd:                              # the words are right in another encoding: that is the file's own
-        for enc in _OTHERS:
-            try:
-                there = _words(f.odd.decode(enc))
-                if there and len(there & odd) * 2 >= min(len(there), len(odd)) and f.raw.decode(enc).encode(enc) == f.raw:
-                    f.enc, f.sure, f.fits, f.text = enc, True, True, f.raw.decode(enc)
-                    return _right(f, text, now)
-            except UnicodeError:
-                continue
+    if f.wide or f.certain:
+        if f.words and shared and shared * 2 >= min(len(f.words), len(odd)) or not f.words and f.wide and _same_lines(f.text, text):
+            return _right(f, text, now)
+    elif not text.isascii():                     # the new text is the witness of what the file was in
+        got = _witness(f, text, now, odd)
+        if got is not None:
+            return got
     return _gone(f, text) if len(odd) * 2 <= len(f.words) else NOTHING
+
+
+def _witness(f: _File, text: str, now: tuple, odd: set) -> Checked | None:
+    """The new text has the file's words in the encoding they were in: that one, and no other, may be written again."""
+    pairs = OE.Pairs(f.raw, text)
+    encs, fits = OE.fitting(pairs, f.enc)
+    there = _words("\n".join(a.decode(encs[0]) for a, _ in pairs.some)) if encs else f.words
+    if encs and there and len(there & odd) * 2 < min(len(there), len(odd)):
+        return None                                     # other content, with a word or two in common
+    if not encs:
+        shared = len(f.words & odd)
+        if not shared or shared * 2 < min(len(f.words), len(odd)):
+            return None
+    one = [f.enc] if f.sure and f.enc in encs else OE.one_of(encs, text, f.cmd) if encs else []
+    enc = one[0] if len(one) == 1 else ""
+    if not enc or not (fits or f.sure) or not f.sure and pairs.read(enc, everything=True)[2]:
+        if _MEANT.search(f.cmd) or _says(text, f.name) not in (None, _says(f.text, f.name)):
+            return NOTHING
+        which = " or ".join(map(called, one[:3])) if fits else "which one is not known for sure"
+        return Checked(None, f"{f.name} is {called(now[0])} now, but it was in an old encoding ({which}), which the program it is for may "
+                       "need; if that change was not asked for, write the same text in the encoding the file had.", True)
+    if enc != f.enc:
+        f.enc, f.text = enc, f.raw.decode(enc)
+        f.eol = "\r\n" if f.text.count("\r\n") * 2 > f.text.count("\n") else "\n"
+        f.text = f.text.replace("\r\n", "\n") if f.eol == "\r\n" else f.text
+        f.sure = f.fits = False
+    if not f.fits and enc not in ("cp1252", "latin-1"):    # those two read anything: it takes more than its words to believe them
+        f.fits = OE.real_words("\n".join(a.decode(enc) for a, _ in pairs.some))
+        f.sure = f.fits and len(encs) == 1
+    return _right(f, text, now)
 
 
 # ---- what happened to the text ------------------------------------------------------------------------------------------
@@ -193,7 +234,7 @@ def _damage(f: _File, text: str, words: set, shared: int) -> str:
             wrong = f.odd.decode(enc, errors)
             hits = (_words(wrong) & words) - f.words
             same = {ln.rstrip("\r") for ln in wrong.split("\n") if len(ln) > 3} & lines - had
-            if max(len(hits), len(same)) > shared and not _reads(enc, wrong):
+            if max(len(hits), len(same)) > shared and not _reads(f, enc, wrong, text):
                 return ("turned its letters into the empty sign U+FFFD" if "\ufffd" in wrong and empty else
                         f"read it as {called(enc)}, which turned its words into nonsense")
     kin = shared or _same_lines(f.text, text)
@@ -204,11 +245,17 @@ def _damage(f: _File, text: str, words: set, shared: int) -> str:
     return ""
 
 
-def _reads(enc: str, text: str) -> bool:
-    """This reading gives real words too, so it cannot be called wrong (a page can name an encoding it is not in)."""
+def _reads(f: _File, enc: str, wrong: str, text: str) -> bool:
+    """This reading gives real words too, so it cannot be called wrong: a page can name an encoding it is not in, and this
+    command may be the repair."""
     from meshpool_harness import text_guess as TG
     enc = "cp1252" if enc == "latin-1" else enc
-    return enc in ("cp1252", "cp1256") and TG.plausible(enc, text)
+    if enc in ("utf-8", "ascii") or f.certain:
+        return False
+    if enc in ("cp1252", "cp1256"):
+        return TG.plausible(enc, wrong)
+    meant = _MEANT.search(f.cmd) or enc in OE.named_in(f.cmd) or _says(text, f.name) != _says(f.text, f.name)
+    return bool(meant) and OE.real_words(wrong)
 
 
 def _gone(f: _File, text: str) -> Checked:
@@ -245,29 +292,60 @@ def _one_edit(a: str, b: str) -> bool:
 
 def _mixed(f: _File, after: bytes) -> Checked:
     """UTF-8 letters written into a file whose own letters are still in an old encoding."""
-    if after.startswith(f.raw) and re.search(r"\.log(?:\.\d+)?$", f.name, re.I) or _RUN.search(f.raw):
-        return NOTHING                                  # a log a program adds to, or a file that was like this before
-    typed = [w.encode("utf-8") for w in _words(f.cmd)]
-    if not _RUN.search(after) and not any(after.count(w) > f.raw.count(w) for w in typed):
+    if after.startswith(f.raw) and re.search(r"\.log(?:\.\d+)?$", f.name, re.I):
+        return NOTHING                                  # a log a program adds to
+    typed = any(after.count(w) > f.raw.count(w) for w in _typed(f.cmd))
+    if f.sure and f.enc not in OE.WIDE_LETTERS:
+        if _RUN.search(f.raw) or not typed and not _RUN.search(after):
+            return NOTHING                              # it was like this before
+    elif OE.utf8_words(f.raw) or not typed and not OE.utf8_words(after):
         return NOTHING
     return _lost(f, after, "wrote UTF-8 into it, so one file holds two encodings")
+
+
+def _typed(cmd: str) -> list[bytes]:
+    return [w.encode("utf-8") for w in _words(cmd)]
 
 
 def _broken_utf16(f: _File, after: bytes, text: str | None, now) -> bool:
     if after.startswith(f.raw):
         tail = after[len(f.raw):]
-        return bool(_ASCII_RUN.search(tail) or _RUN.search(tail) or len(tail) % 2)
+        return len(tail) % 2 > 0 or _narrow(f, tail)
     if text is None and now or text is not None and now[0] != f.enc and "\0" not in text:
         return False                                    # whole text in another encoding: judged by its words
     if text is not None and now[0] == f.enc:            # it still opens as UTF-16
-        if _CJK.search(f.text):
-            return False
-        return any(r.search(after) and not r.search(f.raw) for r in (_ASCII_RUN, _RUN))
+        return _narrow(f, after)
     if after.startswith(f.mark or b"\0\0\0"):
         return True
+    try:                                                # without its mark, and few plain letters now: its old lines tell
+        if not f.mark and set(after.decode(f.enc).split("\n")) & {ln for ln in f.raw.decode(f.enc).split("\n") if len(ln) > 3}:
+            return _narrow(f, after)
+    except UnicodeError:
+        pass
     lines = [ln for ln in f.raw[len(f.mark):].split(b"\n")[:200] if len(ln.strip(b"\0\r ")) > 7]
     return any(x in after for ln in lines for x in (ln, ln.decode("utf-8", "replace").encode(), ln.decode("utf-8", "ignore").encode(),
                                                     ln.decode("latin-1").encode()))
+
+
+def _narrow(f: _File, part: bytes) -> bool:
+    """Letters of one byte each stand in UTF-16. Two of them read as one Chinese letter, and some real Chinese letters are
+    two such bytes, so the stretch must be words the command says, or a line with its end, or most of what is new there."""
+    if any(part.count(w) > f.raw.count(w) for w in _typed(f.cmd)) or len(OE.utf8_words(part)) > len(OE.utf8_words(f.raw)):
+        return True
+    text, had = part.decode(f.enc, "replace"), set(f.text.split("\n"))
+    new = "".join(ln + "\n" for ln in text.split("\n") if ln.rstrip("\r") not in had)
+    order = "big" if f.enc.endswith("be") else "little"
+    narrow = 0
+    for m in _NARROW.finditer(new):
+        two = b"".join(ord(c).to_bytes(2, order) for c in m.group())
+        said = two.decode("latin-1")
+        if not re.fullmatch(r"[\t\r\n\x20-\x7e]+", said) or two in f.raw:
+            continue
+        words = sum(c.isalnum() or c == " " for c in said) * 5 >= len(said) * 4
+        if len(said) > 3 and (said.strip() in f.cmd or words and re.search(r"[A-Za-z0-9. ]\r?\n$", said)):
+            return True
+        narrow += len(two) // 2 if words else 0
+    return narrow > 5 and narrow * 5 >= len(_CJK.findall(new)) * 4
 
 
 # ---- what to do about it ------------------------------------------------------------------------------------------------
