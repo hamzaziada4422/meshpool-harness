@@ -77,7 +77,10 @@ def closing_slide(prs):
 def _own_cover(prs):
     """The cover the engine drew itself, which the template's cover replaces; None when the deck opens on another page."""
     first = next(iter(prs.slides), None)
-    return first if first is not None and any(sh.name == "CoverRule" for sh in first.shapes) else None
+    if first is None:
+        return None
+    ours = str(first._element.cSld.get("name") or "").startswith("arch:cover ")      # whatever its design draws (openings.py)
+    return first if ours or any(sh.name == "CoverRule" for sh in first.shapes) else None
 
 
 def _drawings(slide) -> int:
