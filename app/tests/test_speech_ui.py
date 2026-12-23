@@ -280,6 +280,112 @@ def test_a_failed_try_can_be_tried_again_without_speaking_again(page):
     assert len(page.sent) == 2 and page.sent[0] == page.sent[1] and page.evaluate("() => __sp.asked") == 1
 
 
+def _each_its_own(pg):
+    """The service is down until pg.up; then every recording has words of its own: "recording 1", "recording 2"."""
+    pg.up, got = False, []
+
+    def answer(route):
+        if "/transcribe" not in route.request.url:
+            return route.fulfill(json=pg.can)
+        sound = route.request.post_data_buffer
+        if sound not in got:
+            got.append(sound)
+        return route.fulfill(json={"text": f"recording {got.index(sound) + 1}"}) if pg.up else route.fulfill(status=502, json={"error": "x"})
+    pg.route("**/api/speech**", answer)
+
+
+def _failed(pg, n: int):
+    """The one note is there and holds n recordings."""
+    pg.wait_for_function("([s, n]) => { const t = $$('#toasts .toast').filter(x => x.innerText.includes(s)); return t.length === 1 && t[0]._mic?.length === n; }",
+                         arg=[pg.evaluate("() => T('speech.failed')"), n], timeout=8000)
+
+
+def test_two_recordings_that_fail_are_both_brought_back_in_order(page):
+    """The second one was thrown away: a toast with the words of one still showing is not shown, and it had the recording."""
+    _each_its_own(page)
+    _talk(page)
+    _failed(page, 1)
+    _talk(page)
+    _failed(page, 2)
+    page.locator("#toasts .tact").click()           # still down: both are kept
+    _failed(page, 2)
+    page.up = True
+    page.locator("#toasts .tact").click()
+    _box(page, "recording 1 recording 2")
+    assert page.locator("#toasts .tact").count() == 0 and page.evaluate("() => __sp.asked") == 2
+
+
+def test_two_recordings_that_fail_in_two_chats_go_each_to_its_own(page):
+    _each_its_own(page)
+    _ask(page, "first chat")
+    first = page.evaluate("() => S.cur.id")
+    _talk(page)
+    _failed(page, 1)
+    page.evaluate("() => { newThread(); }")
+    page.wait_for_function("() => !S.cur")
+    _talk(page)
+    _failed(page, 2)
+    page.up = True
+    page.locator("#toasts .tact").click()
+    _box(page, "recording 2")
+    _says(page, "speech.kept")
+    page.locator("#toasts .tact").click()
+    page.wait_for_function("id => S.cur?.id === id", arg=first)
+    _box(page, "recording 1")
+
+
+def test_words_waiting_in_two_other_chats_can_both_be_opened(page):
+    """The note about waiting words had the same fault: only the first chat could be opened from it."""
+    _each_its_own(page)
+    ids = []
+    for n in (1, 2):
+        page.evaluate("() => { newThread(); }")
+        page.wait_for_function("() => !S.cur")
+        _ask(page, f"chat {n}")
+        ids.append(page.evaluate("() => S.cur.id"))
+        _talk(page)
+        _failed(page, n)
+    page.evaluate("() => { newThread(); }")
+    page.wait_for_function("() => !S.cur")
+    page.up = True
+    page.locator("#toasts .tact").click()
+    page.wait_for_function("() => $$('#toasts .toast').some(t => t._mic?.length === 2)")
+    for n in (2, 1):
+        page.locator("#toasts .tact").click()
+        page.wait_for_function("id => S.cur?.id === id", arg=ids[n - 1])
+        _box(page, f"recording {n}")
+    assert page.locator("#toasts .tact").count() == 0
+
+
+def test_a_recording_is_kept_when_the_same_sentence_was_showing_without_one(page):
+    """The app itself did not answer when the microphone was clicked: the same words, with nothing to try again."""
+    _each_its_own(page)
+    _mic(page)
+    page.evaluate("() => { toast(T('speech.failed'), 9000); }")
+    _talk(page)
+    _failed(page, 1)
+    page.up = True
+    page.locator("#toasts .tact").click()
+    _box(page, "recording 1")
+
+
+def test_esc_ends_every_recording_that_is_tried_again(page):
+    _each_its_own(page)
+    _talk(page)
+    _failed(page, 1)
+    _talk(page)
+    _failed(page, 2)
+    asked = []
+    page.route("**/api/speech/transcribe", lambda route: asked.append(route))        # it does not answer
+    page.locator("#toasts .tact").click()
+    page.wait_for_function("() => MIC.run?.state === 'working'")
+    page.wait_for_timeout(300)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(500)
+    assert len(asked) == 1 and page.evaluate("() => MIC.run") is None and page.input_value("#input") == ""
+    assert page.locator("#toasts .tact").count() == 0
+
+
 def test_a_short_press_of_the_key_says_how_it_works(page):
     page.focus("#input")
     page.keyboard.press("Control+d")
