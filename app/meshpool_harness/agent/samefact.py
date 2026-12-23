@@ -149,6 +149,9 @@ def derived(n: S.Num, source: list, around: list, close: bool = False) -> bool:
         or len(pool) > 2 and n.is_(sum(a for a, _p, _n in pool))
 
 
+_FILE = re.compile(r"(?i)[^\s\"']+\.(?:docx?|pdf|xls[xm]?|csv|tsv|txt|md|pptx?)\b")      # "offer.docx" asks for no offer
+
+
 def amount(v: float, pct: bool = False) -> S.Num:
     """A cell as a number."""
     return S.Num(str(v), 0, 0, v, 1.0, pct=pct)
@@ -167,6 +170,7 @@ class Claim:
     around: list = field(default_factory=list)                # the other numbers of the sentence, and the question's
 
     def __post_init__(self):
+        self.asked = _FILE.sub(" ", self.asked)
         self.words = {w for w in content(self.said)} or content(self.sentence)
         if not self.words - _NEUTRAL:                         # "It is USD 15."
             self.words = self.words | content(self.asked)
@@ -179,7 +183,7 @@ class Claim:
             return False
         if look == BEFORE and content(self.said) & have and not missing(content(self.said), have):
             return True                                       # the file changed since: whatever was asked, this is old
-        off, told = missing(self.words, have), self.words - _NEUTRAL
+        off, told = missing(self.words, have), self.words - _NEUTRAL - _GOES_ON
         if look >= SWAP:
             return len(off) <= len(told) / 2 and (bool(told) or not missing(content(self.asked), everything))
         if off or _says(CHANGES, self.asked, have):
@@ -203,7 +207,7 @@ def row_words(t: E.Table, rows: list[int]) -> set[str]:
 
 
 # ---- a sentence of a document ----------------------------------------------------------------------------------------
-_CUT = re.compile(r"(?:,(?!\d{3}\b|\d{1,2}\b(?!\d))|[;،:]|\s[-–—]\s|\band\b|\bwhile\b|\bbut\b|(?<=\s)و(?=ال))\s*")
+_CUT = re.compile(r"(?:,(?!\d{3}\b|\d{1,2}\b(?!\d))|[;،]|:(?!\s*(?:[A-Z]{3}\s?|[$€£]\s?)?\d)|\s[-–—]\s|\band\b|\bwhile\b|\bbut\b|(?<=\s)و(?=ال))\s*")
 
 
 # "Gross margin was 38.5%, against 36.9% a year earlier": the second part has no subject of its own
@@ -272,7 +276,7 @@ def years(t: str) -> set[str]:
 def in_text(docs: list[E.Doc], c: Claim, everything: set[str], old, unless: re.Pattern) -> tuple[E.Doc, Fact] | None:
     """The fact of these documents that the claim gets wrong. old(doc) says the number is the one from before.
     unless: words that make the claim a plan or a guess, where the document does not use them too."""
-    ws = c.words - _NEUTRAL or c.words
+    ws = c.words - _NEUTRAL - _GOES_ON or c.words
     wide = _wide(ws)
     if not any(w in facts(d)[1] for d in docs for w in wide):
         wide = _wide(c.words)                                 # "The monthly fee is": plain words, and the source has them

@@ -33,11 +33,7 @@ def test_a_right_answer_is_left_alone(folder, files, ask, reply):
 
 @pytest.mark.parametrize("files,ask,reply", WRONG, ids=range(len(WRONG)))
 def test_a_wrong_answer_is_named(folder, files, ask, reply):
-    found = look(folder, files, ask, reply)
-    if reply == "Karim used 331 litres of fuel.":             # known: one digit off, in words the file does not use
-        assert not found
-        return
-    assert found, reply
+    assert look(folder, files, ask, reply), reply
 
 
 def test_an_answer_about_one_file_is_not_held_against_another(folder):

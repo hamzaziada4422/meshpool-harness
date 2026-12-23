@@ -284,7 +284,7 @@ its this that these those they them their there here he she we you i our your my
 where how much many all any some each will can also just only very now per about around roughly approximately nearly almost
 exactly please file files data according shows show showed says say said states state stated given gives give reported report
 your was made make makes total amount amounts figure figures number numbers value values came come stood stands reached reach
-ended end company one two both left right first second""".split())
+company one two both left right first second""".split())
 _AR_STOP = set("في من على إلى الى عن مع هذا هذه ذلك التي الذي كان كانت هو هي ما كم تم قد و أو او ثم".split())
 _NORM = {"yearly": "year", "annual": "year", "annually": "year", "annum": "year", "monthly": "month", "weekly": "week",
          "daily": "day", "quarterly": "quarter", "revenues": "revenue", "people": "person", "staff": "person"}

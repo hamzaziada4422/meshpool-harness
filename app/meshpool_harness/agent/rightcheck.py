@@ -271,6 +271,7 @@ def _row_value(ev, src, label_text: str, about: str, c: SF.Claim, table: bool = 
         if n.period:                                          # a month's pay said by the year
             everything += [v * k for v in cells for k in (12, 4, 52, 365, 1 / 12, 1 / 4, 1 / 52, 1 / 365)]
         source += cells[:40]
+        everything += [x * y for i in rows[:200] for r in [[v for v in t.rows[i] if isinstance(v, float)][:8]] for k, x in enumerate(r) for y in r[k + 1:]]      # users times price
         if _agrees(n, everything, c.loose):
             return []                                         # another table, or another column of the row, says it
         col = _column(t, c.said, "" if table else ev.asked, n)
@@ -494,12 +495,12 @@ def text_check(ev: E.Evidence, sents: list[str]) -> list[Finding]:
             continue
         for c in _clauses(s):
             for n in S.numbers(c):
-                if ev.late or ev.given(n) or n.pct and (not n.period and abs(n.value) in (0, 100) or re.match(r"\s*of\b", n.after)) \
+                if ev.late or ev.given(n) or n.pct and not n.period and abs(n.value) in (0, 100) \
                         or re.search(r"%\s+of\s+(?:[A-Z]{3}\s?|[$€£])?$", S.plain(c)[:n.start]):
-                    continue                                  # "6.4% of revenue": worked out from two figures
-                hit = SF.in_text(docs, SF.Claim(n, c, plain, ev.asked, _loose(c, n), len(ev.docs) < 2), ev.words, lambda d, n=n: bool(d.old) and ev.in_old(d, n), HYPO)
-                if not hit:
                     continue
+                hit = SF.in_text(docs, SF.Claim(n, c, plain, ev.asked, _loose(c, n), len(ev.docs) < 2), ev.words, lambda d, n=n: bool(d.old) and ev.in_old(d, n), HYPO)
+                if not hit or n.pct and re.match(r"\s*of\b", n.after) and SF.slip(n, hit[1].n.value) < SF.SWAP:
+                    continue                                  # "6.4% of revenue": worked out from two figures
                 d, text = hit[0], hit[1].text
                 now = " now" if d.old and ev.in_old(d, n) else ""
                 changed = f" ({d.name} changed since it was read)" if now else ""
@@ -626,7 +627,10 @@ def _dated(ev: E.Evidence) -> list:
                     for _s, _e, ds in S.dates(v) if isinstance(v, str) else ():
                         out += [(d, line, ds[0], S.stems(re.sub(r"[_|]", " ", line + " " + h)))] if len(ds) == 1 else []
         if not d.tables or d.path.lower().endswith(".docx"):
-            out += [(d, text, x, have) for text, have in d.sentences for _s, _e, ds in S.dates(text) for x in ds]
+            for text, have in d.sentences:                    # "valid from 10 June 2026 to 9 June 2027": a start and an end
+                for s, _e, ds in S.dates(text):
+                    m = re.search(r"(?i)\b(from|to|until|till|through)\s*(?:the )?$", S.plain(text)[:s])
+                    out += [(d, text, x, have | ({"start" if m.group(1).lower() == "from" else "end"} if m else set())) for x in ds]
     return out
 
 
