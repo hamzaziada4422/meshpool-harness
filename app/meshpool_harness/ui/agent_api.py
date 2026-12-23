@@ -545,8 +545,13 @@ def work_title(paths: list, ask: str = "", shown: str | None = None) -> str:
     """A chat title from the files it made, oldest first, or "" when no name says more than the ask (chat_titles.says_more;
     ask: the whole request, shown: the title it gives the chat). One file: its name ("Ridgeway PdM Client Deck"). Several
     that share their first words: those words and what each one is ("Ridgeway PdM: deck and memo"). Several that share
-    nothing: the newest one's name, only when the ask names no subject. A name that says nothing ("d", "index", "output",
-    "deck") is never used."""
+    nothing: the newest one's name, only when the ask names no subject, and then only of the kind it names
+    (chat_titles.files_for). A name that says nothing ("d", "index", "output", "deck") is never used."""
+    for_all = CT.clear_ask(ask, ask if shown is None else shown)
+    if CT.asks_for_a_kind(ask) and (mine := [p for p in CT.files_for(paths, ask)[0] if CT.about_ask(_file_title(p))]):
+        paths, ask, shown, for_all = mine, "", None, False            # "Make a pitch deck": the deck says whose it is
+    elif not CT.about_ask(ask):
+        paths, for_all = CT.files_for(paths, ask)
     names: list[tuple[str, str]] = []
     for p in paths:
         t = _file_title(p)
@@ -559,7 +564,7 @@ def work_title(paths: list, ask: str = "", shown: str | None = None) -> str:
             break
         common.append(ws[0])
     together = len(names) > 1 and CT.says_more(" ".join(common), ask, shown)
-    if CT.clear_ask(ask, ask if shown is None else shown):
+    if for_all:
         # one of several files says what that file is, not what the chat is about: the name must hold for all of them
         if len({_file_title(p).lower() for p in paths}) > len(names) or (len(names) > 1 and not together):
             return ""
@@ -577,12 +582,25 @@ def work_title(paths: list, ask: str = "", shown: str | None = None) -> str:
     return (" ".join(common) + ": " + tail)[:80]
 
 
-def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, asked: str = "") -> str:
-    """Title a chat after the work: once a turn makes a file whose name says more than the first message (`asked`), the
+def _carries_on(text: str) -> bool:
+    """A message that only goes on with the one before it: "Continue where you left off." (Try again, a resume), the
+    goal's next step, meshpool's own follow-ups (file_net, dcf_net), or a typed "resume" or "go on" (0.0.36 DCF: "resume"
+    lost the DCF note and the net)."""
+    from meshpool_harness import dcf_net as NET
+    from meshpool_harness import file_net as FN
+    t = str(text or "").strip()
+    return (t in (RESUME_NEXT, GOAL_NEXT) or bool(_TYPED_RESUME.fullmatch(t))
+            or t.startswith((FN.WRITE_NEXT[:40], FN.GO_ON[:40], NET.FILL_TAG)))
+
+
+def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, asked: str = "",
+                      opened: str = "") -> str:
+    """Title a chat after the work: once a turn makes a file whose name says more than the request (`asked`), the
     chat takes that name: "Go ahead" becomes "Ridgeway PdM Client Deck", and "Build me a calculator app" is never
     "index" or "User guide". Never over a name the user gave (rename). Returns the new title, or "" when nothing
     changed. A title an older version took from a file with no real name goes back to the first message, and so does, on
-    `reset` (after Undo), any title whose file is gone."""
+    `reset` (after Undo), any title whose file is gone. A chat that opened with only a hello (`opened`) is named from the
+    request that came after it: "Build me a calculator app", not "Hi"."""
     try:
         meta = read_meta(sid)
         if meta.get("renamed") or (meta.get("title") and not meta.get("auto_title")):
@@ -605,15 +623,20 @@ def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, ask
         shown = "" if shown == "New chat" else CT.request_text(shown, attached="Attached files (in " in typed)
         title = work_title(files, ask, shown)
         now = str(meta.get("title") or "")
+        back, later = rt, opened and opened != asked and not thin_message(asked)
+        if later and (CT.about_ask(ask) or not rt):
+            back = nice_title(typed)                   # what the chat is called when no file names it
         if title and title != now:
             write_meta(sid, title=title, auto_title=True)
             return title
         stem = now.split(": ")[0].lower()              # "Ridgeway PdM: deck and memo" is named by both files
         gone = reset and not any(_file_title(p).lower().startswith(stem) for p in files)
-        if not title and meta.get("auto_title") and now and now != rt and (gone or not CT.about_something(now)):
-            # Maya, round 4: after Undo the chat was back on the invoice question but still read "Bouquet price list"
-            write_meta(sid, title=rt, auto_title=bool(rt))     # the view shows the first message or reply title again
+        if title or now == back:
             return ""
+        if not now or meta.get("auto_title") and (gone or now == rt or not CT.about_something(now)):
+            # Maya, round 4: after Undo the chat was back on the invoice question but still read "Bouquet price list"
+            write_meta(sid, title=back, auto_title=bool(back))     # "": the view shows the first message again
+            return back if back != rt else ""
     except Exception as _e:  # noqa: BLE001 - a title is never worth breaking the turn
         swallowed(_e, "ui.agent_api.retitle_from_work")
     return ""
@@ -2173,15 +2196,8 @@ class Session:
         goal's next step and meshpool's own follow-ups (file_net, dcf_net), the user's last real message, so the turn
         gets the same tools. The owner, 15 Dec 2026: a deck request failed on the account's credit, "Continue" started
         Codex without the office tools, and it spent 13 minutes looking for a way to build the slide."""
-        from meshpool_harness import file_net as FN
-        from meshpool_harness import dcf_net as NET
-        follow = (RESUME_NEXT, GOAL_NEXT)
-
-        def _follow(st: str) -> bool:                   # a typed "resume" or "go on" is a follow-up too (0.0.36 DCF:
-            return (st in follow or bool(_TYPED_RESUME.fullmatch(st))   # "resume" lost the DCF note and the net)
-                    or st.startswith((FN.WRITE_NEXT[:40], FN.GO_ON[:40], NET.FILL_TAG)))
         t0 = str(text or "").strip()
-        if not _follow(t0):
+        if not _carries_on(t0):
             return text
         with self.lock:
             evs = list(self.events)
@@ -2194,7 +2210,7 @@ class Session:
         for e in reversed(evs):
             s = str(e.get("text") or "") if e.get("type") == "user" else ""
             st = s.strip()
-            if st and not _follow(st):
+            if st and not _carries_on(st):
                 return s
         return text
 
@@ -3374,9 +3390,9 @@ class Session:
                     FR.note_first_file()
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "ui.agent_api.Session._retitle")
-            first = next(iter(said), "")
+            own = said[:1] + [t for t in said[1:] if not _carries_on(t)]        # not what meshpool sent to go on
             return retitle_from_work(self.id, root, [o for k, o in made.items() if k not in attached], reset=reset,
-                                     asked=first)
+                                     asked=CT.first_request(own), opened=next(iter(own), ""))
         except Exception:  # noqa: BLE001
             return ""
 

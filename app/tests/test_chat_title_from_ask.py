@@ -161,6 +161,111 @@ def test_undo_of_a_later_file_keeps_the_name_of_the_file_that_is_still_there(nam
     assert named(ask, ["Egypt_Tea_Exports_2026.pptx", "chart.csv"], was, reset=True) == "Egypt Tea Exports 2026"
 
 
+RIDGEWAY = "Ridgeway_Client_Deck.pptx"
+ATTACHED = "\n\nAttached files (in the project folder): notes.docx"
+NO_SUBJECT = [
+    "Make me a powerpoint", "Make me a PowerPoint", "Make me a Power Point", "Turn this into a PowerPoint",
+    "Please create a PowerPoint presentation from the attached file" + ATTACHED, "Make slides from the attached file",
+    "I attached my data, make a deck", "Put it together for me", "Execute the plan", "Resume the task", "Follow the brief",
+    "Follow the instructions in the file", "Use the attached", "As discussed", "Finish what we started", "See attached",
+    "Create a professional presentation", "Based on this, prepare the board deck", "Redo it in Arabic", "Perfect, build it",
+    "Make a deck for my client", "نفذ المهمة الآن", "حول الملف إلى عرض", "اعمل العرض", "ابدأ العمل", "نعم، تفضل",
+    "Make a pitch deck", "Make me an executive presentation", "Build the deck we talked about", "I need a deck by Monday",
+    "Prepare a presentation for the board meeting", "اعمل لي عرض من الملف ده", "عايز عرض تقديمي", "كمل الشغل",
+    "اعملي بريزنتيشن", "أنشئ عرضًا تقديميًا من الملف المرفق",
+]
+
+
+@pytest.mark.parametrize("ask", NO_SUBJECT)
+def test_an_ask_with_no_subject_takes_the_name_of_the_file_it_made(named, ask):
+    assert named(ask, [RIDGEWAY]) == "Ridgeway Client Deck"
+
+
+@pytest.mark.parametrize("ask,files,want", [
+    # the kind of thing asked for is the only thing that can name the chat
+    ("Build me a website", ["index.html", "privacy_policy.html"], None),
+    ("Build me a website", ["home.html", "privacy_policy.html"], None),
+    ("Build me a web app", ["index.html", "USER_GUIDE.md"], None),
+    ("Build me a web app", ["app.py", "USER_GUIDE.md"], None),
+    ("Create a web page", ["index.html", "IMPLEMENTATION_PLAN.md"], None),
+    ("اعمل موقع", ["index.html", "privacy_policy.html"], None),
+    ("Make me a deck", ["deck.pptx", "speaker_script.docx"], None),
+    ("Make me a spreadsheet", ["sheet.xlsx", "change_log.md"], None),
+    ("Go ahead", ["index.html", "USER_GUIDE.md"], None),
+    ("Build me a website", ["Bakery_Lisbon.html", "style.css"], "Bakery Lisbon"),
+    ("Build me a website", ["Rosa_Bakery_Home.html", "Rosa_Bakery_Menu.html"], "Rosa Bakery: home and menu"),
+    ("Build a dashboard", ["index.html", "data_dictionary.html"], None),
+    ("Make a pitch deck", ["deck.pptx", "speaker_script.docx"], None),
+    ("Make a pitch deck", ["Client_Presentation.pptx"], None),                    # says no more than the ask
+    ("Make a Tesla deck", ["Market_Outlook_2026.pptx"], None),                    # a name in the ask is its subject
+    ("Make an ESG deck", ["Market_Outlook_2026.pptx"], None),
+    ("Make a deck about tea", ["Market_Outlook_2026.pptx"], None),
+    ("Fix the budget spreadsheet", ["Formula_Audit.xlsx"], None),
+    ("Write an executive summary", ["Ridgeway_Plant_Summary.docx", "chart_data.csv"], "Ridgeway Plant Summary"),
+    ("Make me a deck", [RIDGEWAY, "speaker_script.docx"], "Ridgeway Client Deck"),
+    ("Make me a deck", ["Ridgeway_PdM_Memo.docx"], "Ridgeway PdM Memo"),          # no deck yet: the memo says it best
+    ("Make me a one page summary", ["Ridgeway_Plant_Summary.docx"], "Ridgeway Plant Summary"),
+])
+def test_an_ask_that_names_only_a_kind_of_thing_takes_a_name_of_that_kind(named, ask, files, want):
+    assert named(ask, files) == (want or A.nice_title(ask))
+
+
+@pytest.mark.parametrize("said,want", [
+    (["hi", "Compare our rents by city"], 1), (["Hello, can you help me?", "Compare our rents by city"], 1),
+    (["Hi! I'm Dana from sales", "how are you?", "Make me a deck"], 2), (["السلام عليكم", "اعمل عرض عن الشاي"], 1),
+    (["Go ahead", "Make the font bigger"], 0), (["Make me a deck", "Tea exports"], 0), (["hi", "thanks, hi"], 1),
+    (["Can you help me with this?" + ATTACHED, "Make the font bigger"], 0), (["Help me write a letter", "To Rosa"], 0),
+    (["hi"], 0),
+])
+def test_the_message_a_chat_is_named_from_is_the_first_that_is_more_than_a_hello(said, want):
+    assert CT.first_request(said) == said[want]
+    assert CT.first_request([]) == ""
+
+
+@pytest.mark.parametrize("line,want", [
+    ("Highlight the top rows in green", "Highlight the top rows in green"),              # was "Ghlight the top rows..."
+    ("History of tea in Egypt", "History of tea in Egypt"), ("Hi Dana, compare rents", "Compare rents"),
+])
+def test_only_a_whole_word_is_a_greeting(line, want):
+    assert A.nice_title(line) == want
+
+
+def _turn(files, reply="It is ready."):
+    write = "; ".join(f"echo {i} > {f}; sleep 0.02" for i, f in enumerate(files))
+    call = {"id": "c1", "type": "function", "function": {"name": "shell", "arguments": json.dumps({"command": write})}}
+    return ([{"role": "assistant", "content": "", "tool_calls": [call]}] if files else []) + [
+        {"role": "assistant", "content": reply}]
+
+
+@pytest.mark.parametrize("turns,want", [
+    ([("hi", []), ("Build me a simple calculator app", ["index.html", "USER_GUIDE.md"])], "Build me a simple calculator app"),
+    ([("hi", []), ("Build me a simple calculator app", ["index.html"])], "Build me a simple calculator app"),
+    ([("Hello, can you help me?", []), ("Compare our rents by city", ["raw_data_export.csv"])], "Compare our rents by city"),
+    ([("hi", []), ("Make me a PowerPoint", [RIDGEWAY])], "Ridgeway Client Deck"),
+    # a later message is about the work under way, not a new name
+    ([("Go ahead", [RIDGEWAY]), ("Make the fonts bigger and add a memo", ["Ridgeway_Client_Memo.docx"])],
+     "Ridgeway Client: deck and memo"),
+    ([("Make me a PowerPoint", [RIDGEWAY])], "Ridgeway Client Deck"),
+    ([("Build me a website", ["index.html", "privacy_policy.html"])], "Build me a website"),
+])
+def test_the_name_the_app_shows_after_each_of_these_chats(chat, monkeypatch, turns, want):  # noqa: F811
+    S, proj, made = chat
+    v = S.create({"kind": "cowork", "harness": "meshpool-work", "workdir": str(proj), "mode": "bypass"})
+    made.append(v["id"])
+    s = S.LIVE[v["id"]]
+    for ask, files in turns:
+        _model(monkeypatch, _turn(files, "Hello! What would you like to make?" if not files else "It is ready."))
+        s.send(ask)
+        _idle(s)
+        assert all((proj / f).is_file() for f in files)
+    assert s.view(0)["title"] == want
+
+
+def test_undo_of_the_only_request_gives_the_hello_its_name_back(named):
+    was = {"title": "Build me a simple calculator app", "auto_title": True}
+    assert named("hi", [], was, reset=True) == "Hi"
+
+
 @pytest.mark.parametrize("ask,files,want", [
     ("Build me a simple calculator app", ["index.html", "app.js", "style.css"], "Build me a simple calculator app"),
     ("Build me a simple calculator app", ["index.html", "USER_GUIDE.md"], "Build me a simple calculator app"),
