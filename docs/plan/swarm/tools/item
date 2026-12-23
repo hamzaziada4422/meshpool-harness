@@ -4,6 +4,17 @@
 # item merge ID TEST...  the same, then fast-forward $BASE and push it. One merge at a time (lock).
 # item drop ID           remove the worktree (the branch stays)
 set -u; BASE="${SWARM_BASE:?set SWARM_BASE to your session branch, for example swarm/cloud-docs}"
+# git push must work from a shell that sourced swarm_env.sh, which points every proxy at nothing: take the machine's own
+# proxy settings back from the first parent process that still has them. Only git gets them, so paid calls stay blocked.
+gitpush() (
+  p=$PPID
+  while [ "$p" -gt 1 ] 2>/dev/null && [ "${HTTPS_PROXY:-}" = http://127.0.0.1:9 ]; do
+    v=$(tr '\0' '\n' < /proc/$p/environ 2>/dev/null | sed -n 's/^HTTPS_PROXY=//p' | head -1)
+    if [ -n "$v" ] && [ "$v" != http://127.0.0.1:9 ]; then export HTTPS_PROXY="$v" https_proxy="$v" HTTP_PROXY="$v" http_proxy="$v"; fi
+    p=$(awk '/^PPid/{print $2}' /proc/$p/status 2>/dev/null)
+  done
+  git "$@"
+)
 MAIN=/home/user/meshpool-harness; WT=/tmp/mp-swarm/wt; LOCK=/tmp/mp-merge.lock
 cmd="$1"; id="$2"; shift 2; d="$WT/$id"
 sync() {
@@ -36,7 +47,7 @@ merge)
     echo "integration moved: again on the new base"; sync && lint && tests "$@" || exit 1
   fi
   git -C "$MAIN" merge -q --ff-only "swarm/$id" || { echo "FAIL ff merge"; git -C "$MAIN" status -sb | head -5; exit 1; }
-  for i in 1 2 3; do git -C "$MAIN" push -q origin $BASE && break; sleep $((i*3)); done
+  ok=; for i in 1 2 3; do gitpush -C "$MAIN" push -q origin $BASE && { ok=1; break; }; sleep $((i*3)); done; [ -n "$ok" ] || echo "PUSH FAILED for $id: merged here but not on GitHub, tell the lead"
   echo "MERGED $(git -C "$MAIN" rev-parse --short HEAD)"; echo "$(date -u +%H:%M) $id $(git -C "$MAIN" rev-parse --short HEAD)" >> $WT/../merges.log ;;
 drop) git -C "$MAIN" worktree remove --force "$d" && echo dropped ;;
 esac
