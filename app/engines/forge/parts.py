@@ -912,7 +912,7 @@ def p_callout(ctx, sl, n, part, box, look, i, s, card):
             return PB.draw_across(ctx, sl, n, across, box, i)
         if part.get("_row") or part.get("_rows") or part.get("_tinted"):        # beside a taller panel: rows down the tinted column
             foot = float(part.get("_row_foot") or 0)
-            rows = PB.rows_plan(part, w - 2 * PB.PANEL_PAD, h - foot)
+            rows = PB.rows_plan(part, w - 2 * PB.PANEL_PAD, h - foot, any(p_.get("type") == "table" for p_ in others))
             if rows:
                 return PB.draw_rows(ctx, sl, n, rows, box, i, tint=True, foot=foot, middle=not part.get("_set"))
     if part.get("_tinted"):
@@ -3083,7 +3083,8 @@ def _compose_one(parts, lay, look, top, bottom):
             gap = GAP + min(slack / (len(slots) - 1), RHYTHM_MAX - GAP)
         left = H - (sum(hs.values()) + gap * (len(slots) - 1))
         push, rows_ = 0.0, False
-        as_rows = lambda j: HS.consulting() and len(slots) > 1 and len(cols) > 1 and PB.under_rows(  # noqa: E731
+        lists_ = sum(PB.points(p) is not None for p in parts)      # two lists on a page are set the same way
+        as_rows = lambda j: HS.consulting() and len(slots) > 1 and len(cols) > 1 and lists_ == 1 and PB.under_rows(  # noqa: E731
             parts[j], w, hs[j], left, _overhead(parts[j], w, look)[0])
         if len(slots) > 1 and left > 0.3 and parts[slots[-1]].get("type") == "callout" and len(cols) > 1:
             for j in slots[:-1]:                           # a column ending in a callout ends level with the column

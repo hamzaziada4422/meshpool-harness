@@ -90,9 +90,9 @@ def _sizes(most=BODY_TOP) -> list[int]:
 
 
 # ------------------------------------------------------------------ rows down a column
-def rows_plan(part, w: float, h: float) -> dict | None:
+def rows_plan(part, w: float, h: float, by_table: bool = False) -> dict | None:
     """{"points", "size"} for a panel whose words fill too little of a column h tall, or None: the words fill it, or
-    they are no list."""
+    they are no list. `by_table`: words beside a table stay near its type."""
     pts = points(part)
     if not pts or h < 1.6:
         return None
@@ -101,9 +101,9 @@ def rows_plan(part, w: float, h: float) -> dict | None:
         return None
     from .parts import STEP_GAP
     rh = (h - STEP_GAP * (len(pts) - 1)) / len(pts)
-    z = next((z for z in _sizes(FEW_TOP if len(pts) == 2 else BODY_TOP)
+    z = next((z for z in _sizes((12 if pts[0]["lead"] else 14) if by_table else FEW_TOP if len(pts) == 2 else BODY_TOP)
               if all(R._need([_block(p, z)], w * LINE_ROOM) <= 0.8 * rh for p in pts)), None)
-    return {"points": pts, "size": z, "rh": rh} if z else None
+    return {"points": pts, "size": z, "rh": rh} if z and (z >= 14 or by_table) else None      # smaller than a list would set it: a list
 
 
 def draw_rows(ctx, sl, n, plan, box, i, tint=False, foot=0.0, middle=False) -> None:
@@ -290,7 +290,10 @@ def level_grid(cols, H: float, top: float, need, gap: float, stretch: float) -> 
         if any(need(c[r]) > rows[r] + 0.01 for c in cols for r in (0, 1)):
             return None
     else:
-        gap += min(max(0.0, spare), stretch)
+        wider = min(max(0.0, spare), stretch)
+        gap += wider
+        if any(c[1][2].get("type") not in ("text", "callout", "quote") for c in cols):
+            rows[1] += max(0.0, spare - wider)            # figures or an exhibit in the last row run down to the foot
     at = [top, top + rows[0] + gap]
     return [(c[r][0], (c[r][1][0], at[r], c[r][1][2], rows[r]), c[r][2]) for c in cols for r in (0, 1)]
 

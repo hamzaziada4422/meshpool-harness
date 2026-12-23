@@ -139,9 +139,9 @@ def test_a_callout_beside_an_exhibit_keeps_to_the_argument_sizes(tmp_path):
                    {"type": "callout", "lead": "Traction is real but unquantified",
                     "bullets": [{"text": "No contract value, ARR or TCV is given", "prov": ["F1"]}]}]}
     prs, _ = _render(tmp_path, [s])
-    co = _shape(prs.slides[0], "Callout")
+    co = _shape(prs.slides[0], "Callout") or _shape(prs.slides[0], "ov_Said")      # one box, or a row for each of its points
     assert co
-    top = max(r.font.size.pt for c in co for p in c.text_frame.paragraphs for r in p.runs if r.font.size)
+    top = max(r.font.size.pt for c in co if c.has_text_frame for p in c.text_frame.paragraphs for r in p.runs if r.font.size)
     assert top <= R.bump(13) + 1                               # 16-17 pt beside a 12 pt table before
 
 
