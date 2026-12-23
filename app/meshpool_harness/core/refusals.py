@@ -147,7 +147,7 @@ def _drop_field(msg: str, body: dict | None) -> dict | None:
 
 def diagnose(msg: str, body: dict | None = None) -> dict | None:
     m = msg or ""
-    if is_tls_error(m):
+    if _TLS.search(m) or is_tls_error(m):          # advice only: whether to try again is is_tls_error's question
         return {"action": "tls", "learn": {},
                 "note": "The endpoint's TLS certificate is not trusted; for a local server use http://, otherwise add "
                         "its CA to the system trust store or point SSL_CERT_FILE at a CA bundle."}
