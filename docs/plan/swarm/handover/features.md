@@ -45,3 +45,4 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 ## Decisions
 
 - F2: the app never replaces a zip the model made on a reading of the words. It names what is in it that the chat did not make, and leaves out hidden files and keys unless the person clicks to include them. It makes a zip by itself only for a plain ask for everything.
+- With every new or changed tool, run `tests/test_small_bench.py` and `tests/test_fix_tokens_agent.py` (the size of the calls). The lead gave make_image a short form until a message is about a picture: G1B has to keep it when it merges. Check F2, G3, G4 and G6 for this before the handover.
