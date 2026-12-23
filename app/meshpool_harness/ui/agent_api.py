@@ -1808,15 +1808,15 @@ class Session:
     def _office_direct(self, text: str = "") -> bool:
         """The agent writes office files itself (core.Agent._office_direct: a lean Work chat, MH_OFFICE_DIRECT on), so
         the notes name the libraries, not engine tools. Not once the engines are offered: a message asking for a new
-        deck, report or model (office_intent.engines_wanted, the same test Agent.send makes for this message after
+        deck, report, letter or model (toolset.engines, the same test Agent.send makes for this message after
         these notes are built), or an earlier one did. MH_OFFICE_DIRECT_NOTE=0 keeps the engine notes."""
         if os.environ.get("MH_OFFICE_DIRECT_NOTE", "1") == "0" or self.harness.get("type") in ("acp", "pi"):
             return False
         try:
             if not self.agent._office_direct() or getattr(self.agent, "office_engines", False):
                 return False
-            from meshpool_harness.office_intent import engines_wanted
-            return not (text and engines_wanted(text))
+            from meshpool_harness.agent.toolset import engines
+            return not (text and engines(text))
         except Exception:  # noqa: BLE001
             return False
 
@@ -2814,18 +2814,24 @@ class Session:
                         self.emit({"type": "status", "text": f"Could not record a checkpoint: {e}"})
                 if images:                              # reading a scan takes seconds: the message shows first (qa1-001)
                     self._pre_user(text, images)
+                try:                                 # Chat mode, not the Code tab: the agent reads office files with
+                    self.agent.chat_mode = read_meta(self.id).get("code_mode") is not True   # read_document
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 body = self._body(text, images)
                 body += self._deck_followup(text)       # phase 2: "fix the funnel" on a built deck: revise_slides
                 codex_office = self._codex_office(text)   # Codex's own request: no Meshpool office notes on it
                 from meshpool_harness import dcf_agent as DCFA
                 asked_for = self._ask_behind(text)      # "resume" keeps the request's own notes
                 agent_own = self.harness.get("id") == DCFA.agent() and DCFA.wants(asked_for, caps or [])
+                from meshpool_harness.agent import toolset as TS
+                convert = "" if codex_office or agent_own else TS.note(text)      # another format of a file that is there
                 if caps and not codex_office and not agent_own:   # a file the agent can make: say so, with the tools
                     from meshpool_harness import capabilities as CAP
-                    body += CAP.note(caps, self.harness, direct=self._office_direct(text), asked=text)
+                    body += convert or CAP.note(caps, self.harness, direct=self._office_direct(text), asked=text)
                 if agent_own:                           # hidden: the DCF, deck, Word or Excel checklist for Hermes
                     body += "\n\n\u200b" + DCFA.hidden_note(asked_for, caps or []).strip()
-                if caps:                                # every agent, every office turn: the owner's working rules
+                if caps and not convert:                # every agent, every office turn: the owner's working rules
                     from meshpool_harness import capabilities as CAP
                     body += CAP.WORK_RULES
                 from meshpool_harness import pace as PACE
@@ -2860,10 +2866,6 @@ class Session:
                 elif hasattr(self.agent, "pace_deadline"):
                     self.agent.pace_deadline = 0
                 commits: list = []                   # what this turn used up: spent only once it really starts (M20-03)
-                try:                                 # Chat mode, not the Code tab: the agent reads office files with
-                    self.agent.chat_mode = read_meta(self.id).get("code_mode") is not True   # read_document
-                except Exception as _e:  # noqa: BLE001
-                    swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 if self.ctx_pending:
                     try:
                         from meshpool_harness import assistant as AS

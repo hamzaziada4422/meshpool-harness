@@ -50,6 +50,7 @@ from meshpool_harness.core import stream as ST
 from meshpool_harness.core.wire import sse_to_chat
 from meshpool_harness.harnesses.safe_tools import SAFE_MCP
 from meshpool_harness.agent import mcp_assist as MA
+from meshpool_harness.agent import toolset as TS
 from meshpool_harness.core.swallowed import swallowed
 from meshpool_harness.core.runtrace import observe as _RT_OBSERVE
 
@@ -4343,11 +4344,15 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             if not (self._office_direct_raw() and os.environ.get("MH_WORK_OFFICE_STYLE", "c171") == "c171"):
                 return False
             from meshpool_harness import capabilities as CAP
-            from meshpool_harness.office_intent import engines_wanted, statements_job, wants_revisions
+            from meshpool_harness.office_intent import statements_job, wants_revisions
             own = str(asked or "").split(CAP.SEP)[0]
+            if getattr(self, "chat_mode", False):
+                # A person in the app: the Work route has the editor, the reader and the converter. On Codex's request a
+                # letter took 9 commands and a client's spend workbook 39 and 59 (real runs, docs/plan/look/live/before).
+                return False
             if statements_job(own):
                 return False                         # fetch_financials and read_financials read the statements
-            if self.office_engines or engines_wanted(own) or wants_revisions(own) or self.deck_followup_for(own):
+            if self.office_engines or TS.engines(own) or wants_revisions(own) or self.deck_followup_for(own):
                 return False                         # a built deck's follow-up goes through revise_slides (phase 2)
             if self._office_panel_chat(own):
                 return False
@@ -4653,6 +4658,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             except Exception:  # noqa: BLE001
                 own_browser = set()
 
+            if self._office_direct() and not self._c171():      # a Work chat: the tools for this job (agent/toolset.py)
+                return TS.offer(self, T.schemas(self._tool_names()), self.mcp.schemas() if self.mcp else [], own_browser)
+
             def keep(name: str) -> bool:
                 n = name.replace("-", "_")
                 if n.startswith("mcp__meshpool_office__"):      # not on Codex's request for a Work office edit:
@@ -4668,26 +4676,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     return bool(getattr(self, "browser_on", False))   # the office tools (5k tokens on every call)
                 return not n.startswith("mcp__meshpool_") and not name.endswith("run_subtasks")
             mcp = [x for x in self.mcp.schemas() if keep(x["function"]["name"])] if self.mcp else []
-            if self._c171():                       # Codex 0.171: exec_command, then the user's MCP tools
-                return T.schemas(self._tool_names()) + mcp
-            if not self._office_direct():
-                return T.schemas(self._tool_names()) + mcp
-            # MH_OFFICE_DIRECT=1: the engine tools come last and only once a message asked for a deck, report or
-            # model, so the list a turn starts with only ever grows at its end (the cached prefix stays)
-            # office3 trace (SpreadsheetBench): the office server's inspector and editor duplicated an openpyxl dump
-            # and failed on formulas, 3 of 7 extra calls; with the libraries at hand they stay out until an engine job
-            dup = ("measure_office_file", "edit_office_file")
-            is_dup = lambda x: x["function"]["name"].rsplit("__", 1)[-1] in dup   # noqa: E731
-            head = T.schemas([n for n in self._tool_names() if not _engine_tool(n)]) + \
-                [x for x in mcp if not _engine_tool(x["function"]["name"]) and not is_dup(x)]
-            if self.office_engines:                                      # appended, never reordered
-                return head + T.schemas(["office_task"]) + [x for x in mcp if _engine_tool(x["function"]["name"])] \
-                    + [x for x in mcp if is_dup(x)]
-            if getattr(self, "office_revisions", False) or getattr(self, "chat_mode", False):
-                # tracked changes or comments: the editor writes real Word revisions. Chat mode (Lina, round 4): a
-                # change to a file the user has goes through the editor, which keeps it whole and shows a plain card
-                return head + [x for x in mcp if is_dup(x)]
-            return head
+            return T.schemas(self._tool_names()) + mcp      # Codex 0.171 (_c171): exec_command, then the user's own
         names = self._tool_names()
         if getattr(self, "lane", "task") == "chat" and not getattr(self, "_tools_full", False) \
                 and os.environ.get("MH_LITE_CHAT_TOOLS", "1") != "0":
@@ -5217,6 +5206,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         "[meshpool] The user added a request, so this is no longer a quick question: the time limit "
                         "and the rule against creating or changing files no longer apply. Do what they asked.")})
             body = "[Added by the user while you were working] " + text
+            TS.add(self, text)
             if images:
                 parts = [{"type": "text", "text": body}] + [_image_part(im) for im in images[:6]]
                 self.messages.append({"role": "user", "content": parts})
@@ -5383,13 +5373,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             pass
         self.deck_followup = self.deck_followup_for(asked)   # a built deck's follow-up: revise_slides (phase 2)
         if self._office_direct_raw() and not self.office_engines:   # decided here, before the turn: fixed for the turn
-            from meshpool_harness.office_intent import adds_slides, engines_wanted, wants_revisions
-            if engines_wanted(asked) or self.deck_followup or adds_slides(asked):  # a new deck, report or model: the engines join, and stay
+            from meshpool_harness.office_intent import adds_slides, wants_revisions
+            if TS.engines(asked) or self.deck_followup or adds_slides(asked):  # a new deck, report or model: the engines join, and stay
                 self.office_engines = self.office_on = True
             else:                                            # Word tracked changes or comments: edit_office_file joins
                 self.office_revisions = wants_revisions(asked)   # for this message only
                 if self.office_revisions:
                     self.office_on = True
+        TS.start(self, asked)                                # this message's tools: fixed for the turn, they only grow
         if self._office_direct_raw() and os.environ.get("MH_WORK_OFFICE_STYLE", "c171") == "c171":
             want = self.office_c171_for(asked)
             if want != bool(self.office_c171):
@@ -5749,7 +5740,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 if not tools_off and not msg.get("tool_calls"):
                     from meshpool_harness.core import textcalls as _TC
                     try:
-                        offered = [t["function"]["name"] for t in self.tool_schemas()]
+                        offered = [t["function"]["name"] for t in self.tool_schemas()] + TS.known(self)
                     except Exception:  # noqa: BLE001
                         offered = []
                     if _TC.recover(msg, offered) and streamed:
@@ -5763,6 +5754,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         if streamed:
                             self.emit({"type": "stream_reset"})
                             streamed = False
+                TS.resolve(self, msg)                  # a tool that is there but not listed: called by its short name
                 cut_off = self._finish == "length"     # the reply hit the output limit (max_tokens)
                 refused = msg.get("refusal") or (self._finish in ("content_filter", "refusal") and not msg.get("tool_calls"))
                 if (refused and not tools_off and g.get("refusal_retry", 0) < 2
@@ -10697,7 +10689,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 bad = e
         elif not is_mcp:
             try:
-                args = validate(name, raw, self._tool_names() + (
+                args = validate(name, raw, self._tool_names() + TS.also(self) + (
                     ["delegate_task"] if name == "delegate_task" and getattr(self, "_delegate_depth", 0) == 0
                     and not self.plan and _subagents_on() else []) + (
                     ["report_blocker"] if name == "report_blocker" and not self.plan
