@@ -39,7 +39,7 @@ Only the lead edits this page. Started 17:07 UTC on 23 December 2026, no fixed e
 | G8 | F3 | More file types read | moved to the features session | |
 | LIBRARY, STORY, MASTERS | DK12, DK14, DK16 | Slide library; story; templates and Arabic | moved to the documents session | |
 | EXCEL, WORD | O1, O2 | Excel; Word and PDF | moved to the documents session | |
-| G11 | A4 | Connector clients | moved to the features session | |
+| G11 | A4 | Connector clients | merged 20:46 (c88d2a71), by the features session | nothing tried on a real service; the owner must register the clients (OWNER_ACTIONS.md) |
 | INTENT | A1 | Understands what is meant with any model; list of things asked for (G9) | owner's priority, running | |
 | EDITS, REVIEWEDITS | E1, E2 | Edits done exactly as asked; see, keep or put back changes | owner's priority, running | |
 | CORRECT | Q1 | Replies and files are right, no false alarms | owner's priority, running | |
