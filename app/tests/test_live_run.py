@@ -200,18 +200,36 @@ def test_no_usage_stays_at_the_highest_cost(odd, door):
     assert door.rows()[-1]["cost"] == pytest.approx((door.rows()[-1]["counted_in"] * 8 + 5 * 20) / 1e6)
 
 
-def test_a_reply_that_leaves_the_tools_out_is_counted_with_them(odd, door):
+def test_what_a_reply_leaves_out_is_counted(odd, door):
     kind, up = odd
-    kind.reply = {"usage": {"prompt_tokens": 100, "completion_tokens": 5}}
     base, _ = door(up)
-    tools = [{"type": "function", "function": {"name": "t", "description": "x" * 30_000}}]
-    post(base, ask(tools=tools))
+    usage = {"prompt_tokens": 100, "completion_tokens": 5}
+    kind.reply = {"usage": usage}
+    post(base, ask(tools=[{"type": "function", "function": {"name": "t", "description": "x" * 30_000}}]))
     first, last = door.rows()
-    assert last["tokens_in"] == 100 and 9000 < last["counted_in"] < first["tokens_in"]
-    assert last["counted_in"] == LR.counted(100, first["tokens_in"])
+    assert last["tokens_in"] == 100 and 16_000 < last["counted_in"] == LR.counted(100, first["tokens_in"]) < first["tokens_in"]
     assert last["cost"] == pytest.approx((last["counted_in"] * 0.30 + 5 * 1.20) / 1e6, abs=1e-6)
+    for msg, end, out in (({"content": "ok", "reasoning_content": "\u0645" * 1000}, "stop", 601), ({"content": "ok"}, "length", 1000),
+                          ({"tool_calls": [{"function": {"arguments": "x" * 100}}]}, "stop", 30), ({"content": "ok"}, "stop", 5)):
+        kind.reply = {"usage": usage, "choices": [{"message": msg, "finish_reason": end}]}
+        post(base, ask())
+        assert (door.rows()[-1]["tokens_out"], door.rows()[-1]["counted_out"]) == (5, out)
     for size, reported in ((94, 72), (732, 224), (934, 246), (41702, 7927), (53875, 10985)):   # seen on meshpool-fast
         assert LR.counted(0, size) >= reported
+
+
+def test_a_correcting_line_counts_after_a_restart(mock, door):
+    base, p = door(mock[0])
+    post(base, ask())
+    before = door.rows()[-1]["total"]
+    p.kill()
+    p.wait()
+    LR.Ledger(door.path).write(before, id="correction-1", tag="all/before", model="all", state="corrected", cost=9.4)
+    base, _ = door(mock[0])
+    with OPEN.open(base + "/status", timeout=5) as r:
+        assert json.loads(r.read())["spent"] == pytest.approx(before + 9.4)
+    assert post(base, ask(max_tokens=90_000))[0] == 402
+    assert post(base, ask(max_tokens=50))[0] == 200 and door.rows()[-1]["total"] > before + 9.4
 
 
 def test_redirects_are_not_followed(odd, door):

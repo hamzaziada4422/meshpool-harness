@@ -160,6 +160,7 @@ def run(a, ask: dict, n: int) -> dict:
     calls = ledger_calls(a.ledger, first_line)
     out.update(calls=len(calls), tokens_in=sum(c["tokens_in"] for c in calls),
                counted_in=sum(c.get("counted_in", c["tokens_in"]) for c in calls), tokens_out=sum(c["tokens_out"] for c in calls),
+               counted_out=sum(c.get("counted_out", c["tokens_out"]) for c in calls),
                cached=sum(c["cached"] for c in calls), cost=round(sum(c["cost"] for c in calls), 6),
                not_settled=sum(c["state"] != "settled" for c in calls), stopped=stopped,
                finished=not stopped and all(t["state"] == "idle" and not t["errors"] and t["reply_chars"] for t in out["turns"]))
@@ -201,9 +202,10 @@ def main():
     ap.add_argument("--ledger", type=Path, help="default: the one ledger")
     ap.add_argument("--asks", default="")
     ap.add_argument("--repeats", type=int, default=1)
-    ap.add_argument("--stop-at", type=float, default=4.00, help="start no ask once the ledger's total is here")
+    ap.add_argument("--stop-at", type=float, help="start no ask once the ledger's total is here: 4.00 for before, 9.50 for after")
     ap.add_argument("--keep-home", action="store_true")
     a = ap.parse_args()
+    a.stop_at = a.stop_at or {"before": 4.00, "after": 9.50}[a.arm]
     if a.ledger is None:
         from live_run import main_ledger
         a.ledger = main_ledger()

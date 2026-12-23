@@ -10,6 +10,8 @@
 - The other nine contradictions: Q1.
 - Q2, conditions: a weak model still finds a tool that is not listed (a scripted weak model, and `testkit/bad_models.py` on `origin/swarm/cloud-platform`); going back from many tools to few never breaks an edit that follows later in the chat; nothing changes in which steps ask the person; "draw me a fox" and "make the sky purple" with a picture attached, in English and Arabic, reach `make_image` at the first try. The code lives in its own module with a few lines in `core.py`.
 - Q1, Q2 and Q3 are handed over one by one.
+- Q3, measured by the platform session on "change one slide" with a model that does everything right: 6 calls, 3 of them after the work (two separate reviewers with pictures, then the main model again only to "look at what you made", with the same reply). To prove at review: when the reviewers find nothing, that last call is not made and the reply stands; a small change to an existing file gets one reviewer, if the 25 faulty files show it catches the same; a real fault still reaches the model.
+- What a reply may say about checks (codes, counts, reviewers, tool names, "Shall I keep polishing") is item QR, on top of `swarm/UXREPLY`. Q3 leaves `answer_note` and `_review_closing` to it, and only makes sure its own tool results and send-back messages carry no codes and never ask the model to report a check.
 
 Measured on 23 December 2026 on `6b88f993` with `testkit/ask_budget.py`: the real app, a new chat for each ask, a model scripted on this computer. Every call is in `ask_budget.json`. File and line numbers are for this commit; paths start at `app/meshpool_harness/` unless they start with `engines/` or `defaults/` (both in `app/`).
 

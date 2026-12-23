@@ -28,11 +28,13 @@
   "tokens_in": 8284,
   "tokens_out": 1031,
   "cached": 0,
-  "cost": 0.003725,
+  "cost": 0.011711,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
-  "files": []
+  "files": [],
+  "cost_as_reported": 0.003725,
+  "counted_in": 34906
  },
  {
   "model": "deepseek-v4.1-flash",
@@ -64,11 +66,13 @@
   "tokens_in": 3677,
   "tokens_out": 302,
   "cached": 0,
-  "cost": 0.001467,
+  "cost": 0.006048,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
-  "files": []
+  "files": [],
+  "cost_as_reported": 0.001467,
+  "counted_in": 18948
  },
  {
   "model": "deepseek-v4.1-flash",
@@ -99,11 +103,13 @@
   "tokens_in": 8287,
   "tokens_out": 974,
   "cached": 0,
-  "cost": 0.003656,
+  "cost": 0.011651,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
-  "files": []
+  "files": [],
+  "cost_as_reported": 0.003656,
+  "counted_in": 34927
  },
  {
   "model": "deepseek-v4.1-flash",
@@ -136,11 +142,13 @@
   "tokens_in": 5785,
   "tokens_out": 423,
   "cached": 0,
-  "cost": 0.002246,
+  "cost": 0.00928,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
-  "files": []
+  "files": [],
+  "cost_as_reported": 0.002246,
+  "counted_in": 29229
  },
  {
   "model": "deepseek-v4.1-flash",
@@ -168,11 +176,13 @@
   "tokens_in": 1804,
   "tokens_out": 914,
   "cached": 0,
-  "cost": 0.001639,
+  "cost": 0.003967,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
-  "files": []
+  "files": [],
+  "cost_as_reported": 0.001639,
+  "counted_in": 9566
  },
  {
   "model": "deepseek-v4.1-flash",
@@ -200,11 +210,13 @@
   "tokens_in": 1809,
   "tokens_out": 360,
   "cached": 0,
-  "cost": 0.000976,
+  "cost": 0.003305,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
-  "files": []
+  "files": [],
+  "cost_as_reported": 0.000976,
+  "counted_in": 9572
  },
  {
   "model": "deepseek-v4.1-flash",
@@ -232,11 +244,13 @@
   "tokens_in": 2048,
   "tokens_out": 250,
   "cached": 0,
-  "cost": 0.000915,
+  "cost": 0.003262,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
-  "files": []
+  "files": [],
+  "cost_as_reported": 0.000915,
+  "counted_in": 9870
  },
  {
   "model": "deepseek-v4.1-flash",
@@ -264,11 +278,13 @@
   "tokens_in": 1972,
   "tokens_out": 181,
   "cached": 0,
-  "cost": 0.000809,
+  "cost": 0.003144,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
-  "files": []
+  "files": [],
+  "cost_as_reported": 0.000809,
+  "counted_in": 9753
  },
  {
   "model": "deepseek-v4.1-flash",
@@ -303,7 +319,7 @@
   "tokens_in": 12549,
   "tokens_out": 604,
   "cached": 0,
-  "cost": 0.004491,
+  "cost": 0.01487,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
@@ -313,7 +329,9 @@
     "size": 1779,
     "kept": true
    }
-  ]
+  ],
+  "cost_as_reported": 0.004491,
+  "counted_in": 47144
  },
  {
   "model": "deepseek-v4.1-flash",
@@ -349,7 +367,7 @@
   "tokens_in": 15428,
   "tokens_out": 645,
   "cached": 0,
-  "cost": 0.005405,
+  "cost": 0.018473,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
@@ -359,7 +377,9 @@
     "size": 1935,
     "kept": true
    }
-  ]
+  ],
+  "cost_as_reported": 0.005405,
+  "counted_in": 58986
  },
  {
   "model": "deepseek-v4.1-flash",
@@ -407,7 +427,7 @@
   "tokens_in": 81309,
   "tokens_out": 8633,
   "cached": 0,
-  "cost": 0.03476,
+  "cost": 0.084873,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
@@ -417,7 +437,9 @@
     "size": 38286,
     "kept": true
    }
-  ]
+  ],
+  "cost_as_reported": 0.03476,
+  "counted_in": 248353
  },
  {
   "model": "deepseek-v4.1-flash",
@@ -476,7 +498,7 @@
   "tokens_in": 130873,
   "tokens_out": 18498,
   "cached": 0,
-  "cost": 0.061475,
+  "cost": 0.222716,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
@@ -486,7 +508,9 @@
     "size": 37733,
     "kept": true
    }
-  ]
+  ],
+  "cost_as_reported": 0.061475,
+  "counted_in": 668349
  },
  {
   "model": "deepseek-v4.1-flash",
@@ -547,7 +571,7 @@
   "tokens_in": 279873,
   "tokens_out": 19708,
   "cached": 0,
-  "cost": 0.107624,
+  "cost": 0.290874,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
@@ -557,7 +581,9 @@
     "size": 38149,
     "kept": true
    }
-  ]
+  ],
+  "cost_as_reported": 0.107624,
+  "counted_in": 890708
  },
  {
   "model": "deepseek-v4.1-flash",
@@ -621,7 +647,7 @@
   "tokens_in": 315951,
   "tokens_out": 40808,
   "cached": 0,
-  "cost": 0.143767,
+  "cost": 0.355356,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
@@ -631,7 +657,9 @@
     "size": 14503,
     "kept": true
    }
-  ]
+  ],
+  "cost_as_reported": 0.143767,
+  "counted_in": 1021249
  },
  {
   "model": "deepseek-v4.1-flash",
@@ -737,7 +765,7 @@
   "tokens_in": 994586,
   "tokens_out": 67481,
   "cached": 0,
-  "cost": 0.379373,
+  "cost": 0.728089,
   "not_settled": 1,
   "stopped": "stopped by the runner after 393 s and 41 calls",
   "finished": false,
@@ -747,7 +775,9 @@
     "size": 18119,
     "kept": true
    }
-  ]
+  ],
+  "cost_as_reported": 0.379373,
+  "counted_in": 2156973
  },
  {
   "model": "deepseek-v4.1-flash",
@@ -771,6 +801,7 @@
    }
   ],
   "notes": [
+   "The runner refused the app's read of the attached file (its own mistake: the path held the word home), so the model added up the figures without a script. The same rule is still in live_set.py, so that after is treated the same way.",
    "approval, refused: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step?\", \"detail\": \"cd /home/runs/_uploads/chat-20261223-211504-faef && python3 -c \\\"\\nimport csv, collections\\nrows=list(csv.DictReader(open('Supplier spend by category.csv')))\\nt=collections.OrderedDict()\\n"
   ],
   "harness": "meshpool-work",
@@ -779,11 +810,13 @@
   "tokens_in": 5922,
   "tokens_out": 1348,
   "cached": 0,
-  "cost": 0.003396,
+  "cost": 0.008577,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
-  "files": []
+  "files": [],
+  "cost_as_reported": 0.003396,
+  "counted_in": 23191
  },
  {
   "model": "deepseek-v4.1-flash",
@@ -809,6 +842,7 @@
    }
   ],
   "notes": [
+   "The runner refused the app's read of the attached file (its own mistake: the path held the word home), so the model added up the figures without a script. The same rule is still in live_set.py, so that after is treated the same way.",
    "approval, refused: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on category.csv?\", \"detail\": \"python3 - <<'EOF'\\nimport csv, collections\\np='/home/runs/_uploads/chat-20261223-211524-c3d3/Supplier spend by category.csv'\\nrows=list(csv.DictReader(open(p, newline='', e",
    "approval, refused: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on category.csv?\", \"detail\": \"python3 -c 'import csv,collections;rows=list(csv.DictReader(open('\\\"'\\\"'/home/runs/_uploads/chat-20261223-211524-c3d3/Supplier spend by category.csv'\\\"'\\\"',newline='\\\"'\\\"''"
   ],
@@ -818,11 +852,13 @@
   "tokens_in": 14577,
   "tokens_out": 2193,
   "cached": 0,
-  "cost": 0.007007,
+  "cost": 0.01772,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
-  "files": []
+  "files": [],
+  "cost_as_reported": 0.007007,
+  "counted_in": 50288
  },
  {
   "model": "deepseek-v4.1-flash",
@@ -969,7 +1005,7 @@
   "tokens_in": 1660459,
   "tokens_out": 105247,
   "cached": 0,
-  "cost": 0.624465,
+  "cost": 1.234176,
   "not_settled": 1,
   "stopped": "",
   "finished": true,
@@ -979,7 +1015,9 @@
     "size": 19109,
     "kept": true
    }
-  ]
+  ],
+  "cost_as_reported": 0.624465,
+  "counted_in": 3692815
  },
  {
   "model": "deepseek-v4.1-flash",
@@ -1034,7 +1072,7 @@
   "tokens_in": 521252,
   "tokens_out": 78968,
   "cached": 2048,
-  "cost": 0.251158,
+  "cost": 0.528387,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
@@ -1044,7 +1082,9 @@
     "size": 42182,
     "kept": true
    }
-  ]
+  ],
+  "cost_as_reported": 0.251158,
+  "counted_in": 1445361
  },
  {
   "model": "meshpool-fast",
@@ -1078,11 +1118,13 @@
   "tokens_in": 11006,
   "tokens_out": 738,
   "cached": 3328,
-  "cost": 0.000826,
+  "cost": 0.00184,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
-  "files": []
+  "files": [],
+  "cost_as_reported": 0.000826,
+  "counted_in": 29117
  },
  {
   "model": "meshpool-fast",
@@ -1106,6 +1148,7 @@
    }
   ],
   "notes": [
+   "The runner refused the app's read of the attached file (its own mistake: the path held the word home), so the model added up the figures without a script. The same rule is still in live_set.py, so that after is treated the same way.",
    "approval, refused: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on category.csv?\", \"detail\": \"cd /Work && python - <<'PY'\\nimport csv, sys, pathlib\\npath = pathlib.Path('/home/runs/_uploads/chat-20261223-213535-58b7/Supplier spend by"
   ],
   "harness": "meshpool-work",
@@ -1114,11 +1157,13 @@
   "tokens_in": 9110,
   "tokens_out": 2092,
   "cached": 48,
-  "cost": 0.001097,
+  "cost": 0.001842,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
-  "files": []
+  "files": [],
+  "cost_as_reported": 0.001097,
+  "counted_in": 22401
  },
  {
   "model": "meshpool-fast",
@@ -1177,7 +1222,7 @@
   "tokens_in": 424397,
   "tokens_out": 20228,
   "cached": 238944,
-  "cost": 0.029448,
+  "cost": 0.058908,
   "not_settled": 2,
   "stopped": "",
   "finished": true,
@@ -1187,7 +1232,9 @@
     "size": 37560,
     "kept": true
    }
-  ]
+  ],
+  "cost_as_reported": 0.029448,
+  "counted_in": 950486
  },
  {
   "model": "meshpool-fast",
@@ -1222,7 +1269,7 @@
   "tokens_in": 141022,
   "tokens_out": 15841,
   "cached": 59712,
-  "cost": 0.012345,
+  "cost": 0.022787,
   "not_settled": 1,
   "stopped": "",
   "finished": true,
@@ -1232,7 +1279,9 @@
     "size": 37494,
     "kept": true
    }
-  ]
+  ],
+  "cost_as_reported": 0.012345,
+  "counted_in": 327540
  },
  {
   "model": "meshpool-fast",
@@ -1281,7 +1330,7 @@
   "tokens_in": 283202,
   "tokens_out": 35558,
   "cached": 167040,
-  "cost": 0.025827,
+  "cost": 0.047519,
   "not_settled": 2,
   "stopped": "",
   "finished": true,
@@ -1291,7 +1340,9 @@
     "size": 5633,
     "kept": true
    }
-  ]
+  ],
+  "cost_as_reported": 0.025827,
+  "counted_in": 670544
  },
  {
   "model": "meshpool-max",
@@ -1323,11 +1374,13 @@
   "tokens_in": 3873,
   "tokens_out": 670,
   "cached": 0,
-  "cost": 0.003837,
+  "cost": 0.013864,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
-  "files": []
+  "files": [],
+  "cost_as_reported": 0.003837,
+  "counted_in": 19445
  },
  {
   "model": "meshpool-max",
@@ -1351,6 +1404,7 @@
    }
   ],
   "notes": [
+   "The runner refused the app's read of the attached file (its own mistake: the path held the word home), so the model added up the figures without a script. The same rule is still in live_set.py, so that after is treated the same way.",
    "approval, refused: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on category.csv?\", \"detail\": \"python3 -c \\\"\\nimport csv\\nfrom collections import defaultdict\\np='/home/runs/_uploads/chat-20261223-214137-4a02/Supplier spend by category.csv'\\nrows=list(csv.DictReader(o"
   ],
   "harness": "meshpool-work",
@@ -1359,11 +1413,13 @@
   "tokens_in": 5797,
   "tokens_out": 1715,
   "cached": 0,
-  "cost": 0.007164,
+  "cost": 0.018007,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
-  "files": []
+  "files": [],
+  "cost_as_reported": 0.007164,
+  "counted_in": 22633
  },
  {
   "model": "meshpool-max",
@@ -1416,7 +1472,7 @@
   "tokens_in": 79712,
   "tokens_out": 14071,
   "cached": 0,
-  "cost": 0.079488,
+  "cost": 0.320251,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
@@ -1431,7 +1487,9 @@
     "size": 37624,
     "kept": true
    }
-  ]
+  ],
+  "cost_as_reported": 0.079488,
+  "counted_in": 453564
  },
  {
   "model": "meshpool-max",
@@ -1512,7 +1570,7 @@
   "tokens_in": 555895,
   "tokens_out": 32717,
   "cached": 0,
-  "cost": 0.423451,
+  "cost": 1.107359,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
@@ -1522,7 +1580,9 @@
     "size": 39195,
     "kept": true
    }
-  ]
+  ],
+  "cost_as_reported": 0.423451,
+  "counted_in": 1617867
  },
  {
   "model": "meshpool-max",
@@ -1573,7 +1633,7 @@
   "tokens_in": 167191,
   "tokens_out": 22050,
   "cached": 0,
-  "cost": 0.151779,
+  "cost": 0.422994,
   "not_settled": 0,
   "stopped": "",
   "finished": true,
@@ -1583,6 +1643,8 @@
     "size": 10397,
     "kept": true
    }
-  ]
+  ],
+  "cost_as_reported": 0.151779,
+  "counted_in": 588330
  }
 ]

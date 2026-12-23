@@ -9,7 +9,7 @@ swarm_env.sh, so this server is its only way out. Start this server itself in a 
 
 Every call: one at a time; the highest it can cost is worked out from the price table (app/defaults/prices.json) and
 written to the ledger before it is sent; the real token numbers replace that only when the reply was complete and said
-what it used (tokens_in is what the reply said, counted_in what is charged: some models leave the tools out). Failed, broken and silent replies, and a crash, stay at the highest cost. A call that could take the total
+what it used (tokens_in and tokens_out are what the reply said, counted_in and counted_out what is charged, never less). Failed, broken and silent replies, and a crash, stay at the highest cost. A call that could take the total
 past the cap (the budget, at most 10 USD, less 0.50) is refused with 402. After three failed calls in a row everything
 is refused until someone stops this server and starts it again: an app that keeps trying would spend the budget.
 
@@ -48,10 +48,11 @@ UPSTREAM = f"https://{GATEWAY}/v1"
 MAX_BUDGET, MARGIN = 10.0, 0.50
 DEFAULT_OUT = 8192                       # written into a request that names no output limit (the app's own default)
 IMAGE_TOKENS = 20_000                    # counted for a picture: above what any model in the table bills for one
-# Tokens per byte of a whole request, tools included, and a few for a very small one. Measured on 81 calls to
-# meshpool-fast (23 December 2026): at most 0.26 per byte. The other models report 2,500 tokens for a request that
-# meshpool-fast reports as 8,100, so they leave the tool list out; a call counts the larger of the two.
-PER_BYTE, PER_CALL = 0.30, 64
+# The least a finished call is charged for, in tokens per byte of the whole request, tools included, and a few more for a
+# very small one. Some models leave the tool list out of the input they report (2,500 tokens for a request that
+# meshpool-fast reports as 8,100). Twice the most seen on 81 calls to meshpool-fast, Arabic too (0.26, 23 Dec 2026).
+PER_BYTE, PER_CALL = 0.55, 64
+OUT_PER_BYTE = 0.30                      # the same for the reply, thinking included, when it is sent but not reported
 TIMEOUT = 600
 MAX_FAILS = 3                            # failed calls in a row, then nothing more until someone starts it again
 PROBE = 100                              # a reply limit under this is the app asking "are you there", not work
@@ -190,6 +191,18 @@ def counted(reported: int, most_in: int) -> int:
     return max(reported, math.ceil(most_in * PER_BYTE) + PER_CALL)
 
 
+def reply_size(choices) -> tuple[int, bool]:
+    """(bytes of text, thinking and tool calls in these choices, whether one ended at the output limit)."""
+    size, full = 0, False
+    for c in choices if isinstance(choices, list) else []:
+        m = c.get("delta") or c.get("message") or {}
+        for v in (m.get("content"), m.get("reasoning_content") or m.get("reasoning"), *(m.get("tool_calls") or [])):
+            v = (v.get("function") or {}).get("arguments") if isinstance(v, dict) else v
+            size += len(v.encode("utf-8", "surrogatepass")) if isinstance(v, str) else 0
+        full = full or c.get("finish_reason") == "length"
+    return size, full
+
+
 def used(u) -> tuple[int, int, int] | None:
     """(in, out, cached) tokens from a reply's usage; None when it does not say. Thinking that a provider reports
     outside the completion tokens is counted as output."""
@@ -215,7 +228,7 @@ def main_ledger() -> Path:
 
 class Ledger:
     """Two lines per call with the same id: "reserved" at the highest cost before it is sent, then "settled" or
-    "kept at the highest". The last line of an id counts."""
+    "kept at the highest". The last line of an id counts. A "corrected" line is an amount of its own, added to the rest."""
 
     def __init__(self, path: Path):
         self.path = path
@@ -361,7 +374,7 @@ class Handler(BaseHTTPRequestHandler):
                                "spent, so it is refused and nothing was sent.")
         row = {"id": uuid.uuid4().hex[:12], "tag": s.tag, "model": U._candidates(model)[0]}
         s.ledger.write(spent, **row, state="reserved", tokens_in=most_in, tokens_out=most_out, cached=0, cost=most)
-        tokens, served, why, reply = self.send(body)
+        tokens, served, why, reply, (size, full) = self.send(body)
         if tokens and served and model != served and not model.startswith("meshpool-"):    # a router's own price holds
             other = prices(served)
             if other:
@@ -370,9 +383,9 @@ class Handler(BaseHTTPRequestHandler):
                 tokens, why = None, "answered by a model with no price"
         if tokens:
             i, o, c = tokens
-            count = counted(i, most_in)
-            s.ledger.write(spent, **row, state="settled", tokens_in=i, counted_in=count, tokens_out=o, cached=c,
-                           cost=usd(rows, count, o))
+            count_in, count_out = counted(i, most_in), max(o, most_out if full else math.ceil(size * OUT_PER_BYTE))
+            s.ledger.write(spent, **row, state="settled", tokens_in=i, counted_in=count_in, tokens_out=o,
+                           counted_out=count_out, cached=c, cost=usd(rows, count_in, count_out))
             if most_out >= PROBE:                                  # a probe that works says nothing about the real calls
                 s.fails = 0
         else:
@@ -386,8 +399,8 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
 
     def send(self, body: dict) -> tuple:
-        """(tokens or None, the model that answered, why there are no tokens, the reply still to give). A stream is
-        passed on as it comes, so it leaves no reply to give."""
+        """(tokens or None, the model that answered, why there are no tokens, the reply still to give, reply_size). A
+        stream is passed on as it comes, so it leaves no reply to give."""
         s = self.server
         req = urllib.request.Request(s.upstream + "/chat/completions", json.dumps(body).encode(), {
             "Content-Type": "application/json", "Authorization": f"Bearer {s.key}", "User-Agent": "meshpool"})
@@ -401,12 +414,13 @@ class Handler(BaseHTTPRequestHandler):
                 if "event-stream" not in kind:
                     raw = r.read()
                     doc = json.loads(raw)
-                    return used(doc.get("usage")), str(doc.get("model") or ""), "no usage", (r.status, kind, raw)
+                    return used(doc.get("usage")), str(doc.get("model") or ""), "no usage", (
+                        r.status, kind, raw), reply_size(doc.get("choices"))
                 started = True
                 self.send_response(200)
                 self.send_header("Content-Type", kind)
                 self.end_headers()
-                tokens, served, done = None, "", False
+                tokens, served, done, size, full = None, "", False, 0, False
                 for line in r:
                     self.wfile.write(line)
                     self.wfile.flush()
@@ -416,16 +430,18 @@ class Handler(BaseHTTPRequestHandler):
                     elif data:
                         doc = json.loads(data)
                         tokens, served = used(doc.get("usage")) or tokens, str(doc.get("model") or served)
-                return (tokens, served, "no usage", None) if done else (None, served, "broken stream", None)
+                        more, end = reply_size(doc.get("choices"))
+                        size, full = size + more, full or end
+                return tokens if done else None, served, "no usage" if done else "broken stream", None, (size, full)
         except urllib.error.HTTPError as e:                        # the provider said no; a redirect is not followed
             with e:
                 raw = e.read()
             print(f"the gateway said: {raw[:400]!r}", file=sys.stderr, flush=True)
-            return None, "", f"HTTP {e.code}", (e.code if e.code >= 400 else 502, "application/json", raw)
+            return None, "", f"HTTP {e.code}", (e.code if e.code >= 400 else 502, "application/json", raw), (0, False)
         except (OSError, http.client.HTTPException, ValueError, AttributeError) as e:
             error = {"error": {"message": "live_run: the model did not answer properly.", "type": "live_run"}}
             return None, "", f"broken: {type(e).__name__}", None if started else (
-                502, "application/json", json.dumps(error).encode())
+                502, "application/json", json.dumps(error).encode()), (0, False)
 
 
 # ---------------------------------------------------------------- the command
