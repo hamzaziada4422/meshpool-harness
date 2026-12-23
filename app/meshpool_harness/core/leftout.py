@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import difflib
 import re
+from collections import Counter
 from pathlib import Path
 
 _SAME = (r"(?:unchanged|(?:stays?|remains?|is|are|keep)(?: \w+)? (?:the )?(?:same|as[ -]is|unchanged|as before)|"
@@ -75,15 +76,18 @@ def said_in(markdown: str) -> str:
 
 
 _NAMED = re.compile(r"\s*(?:(?:export|default|async|public|private|protected|static|final|def|class|function|fn|func|const|let|"
-                    r"var|import|from|interface|type|struct|enum)\s+)+[\w.$]+|\s*(?:#{2,6}\s+)\S+")
+                    r"var|import|from|interface|type|struct|enum)\s+)+[\w.$]+|\s*(?:#{2,6}\s+)\S+|"
+                    r"\s*<\w+\b[^>]*?\s(?:id|name)\s*=\s*[\"'][^\"']*")
+_HEAD = re.compile(r"\s*(?:#+ |<h\d\b|(?:chapter|section|part|step|week|day)\b)", re.I)
+_ONLY_ONE = re.compile(r"\s*(?:# \S|<(?:h1|title)\b)", re.I)          # the title: a file has one
 
 
 def _alike(a: str, b: str) -> bool:
     """The line `a` is the old line `b`, changed: it starts with the same word, and a function, an import or a section
     has the same name."""
     a, b = a.strip().casefold(), b.strip().casefold()
-    if re.match(r"# \S", a) and re.match(r"# \S", b):              # the title
-        return True
+    if _ONLY_ONE.match(a) and _ONLY_ONE.match(b):
+        return a[:3] == b[:3]
     na, nb = _NAMED.match(a), _NAMED.match(b)
     if (na or nb) and (na and na.group()) != (nb and nb.group()):
         return False
@@ -91,13 +95,89 @@ def _alike(a: str, b: str) -> bool:
     return (wa and wa.group()) == (wb and wb.group()) and difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.6
 
 
+def _shape(line: str) -> str:
+    """The line without what it says: "- Buy bread" and "- Call Omar" are both a point of a list."""
+    s = re.sub(r"<(/?\w+)[^>]*>", r"<\1>", line.strip().casefold())
+    s = re.sub(r">[^<]*[^<\s][^<]*<", ">w<", s)
+    s = re.sub(r"\"[^\"]*\"|'[^']*'|`[^`]*`", "s", s).rstrip(",;")
+    m = re.match(r"(?:[-*+\u2022]|\d+[.)])\s", s)
+    if m:
+        return "- "
+    head = re.match(r"[^\W\d][\w-]*", s)                           # code keeps its first word: path(...), return ...
+    n = head.end() if head else 0
+    return s[:n] + re.sub(r"(?:<w>|[\s.])*<w>(?:[\s.]*<w>)*", "w", re.sub(r"(?<![<\w/])[\w$%-]+(?![\w>])", "<w>", s[n:]))
+
+
+def _tells(line: str) -> bool:
+    """The line says what it is about: more than a number and the name of its field."""
+    return bool(_NAMED.match(line) or _HEAD.match(line) or _said([_NAME.sub("", line, count=1)]))
+
+
+def _said(rows: list) -> set:
+    """The words of some lines, without their tags and their numbers."""
+    text = re.sub(r"<[^>]*>", " ", "\n".join(rows).casefold())
+    return set(re.findall(r"[^\W\d_][\w']*", text))
+
+
+def _another(cur: list, old: list, new: list) -> bool:
+    """The lines `new` are one more of what stands at the rows `old` of the file, not those lines changed: they are one of
+    several alike there (points of a list, rows, entries), and what they say is something else."""
+    old, n = sorted(old), len(old)
+    rows = [i for i, x in enumerate(cur) if x.strip()]
+    at = rows.index(old[0])
+    beside = [b for b in (rows[max(0, at - n):at], rows[at + n:at + 2 * n]) if len(b) == n]
+    form = [_shape(cur[i]) for i in old]
+    alike = [b for b in beside if [_shape(cur[i]) for i in b] == form]
+    if not alike:
+        return False
+    common = set.intersection(*(_said([cur[i] for i in b]) for b in alike))
+    return _differ([cur[i] for i in old], new, common)
+
+
+_NAME = re.compile(r"\s*(?:(return|yield|raise)\b|[\"']?([\w.#$@-][^{}:=()\"'<>]*?)[\"']?\s*[{:=])")
+
+
+def _changed(pairs: list) -> bool:
+    """The old lines are these new ones, changed: they say mostly the same, or it is one line under the same name."""
+    pairs = [(a, b) for a, b in pairs if a.strip() != b.strip()]
+    if any(_ONLY_ONE.match(a) and _ONLY_ONE.match(b) for a, b in pairs):
+        return True
+    old, new = [a for a, _ in pairs], [b for _, b in pairs]
+    if len(pairs) == 1:
+        a, b = _NAME.match(old[0]), _NAME.match(new[0])
+        if a and b and a.groups() == b.groups():
+            return True
+    return not _said(old) and not _said(new) or not _differ(old, new)
+
+
+def _differ(old: list, new: list, common: set = frozenset()) -> bool:
+    """The two say something else: at most half of their words are the same."""
+    a, b = _said(old) - common, _said(new) - common
+    return not a or not b or len(a & b) * 2 <= len(a | b)
+
+
+def _whole(rows: list) -> bool:
+    """The lines close every tag and bracket they open, and no other."""
+    text = "\n".join(rows)
+    tags = [t.casefold() for t in re.findall(r"<(/?[A-Za-z][\w-]*)(?:\s[^<>]*)?(?<!/)>", text)]
+    if any(tags.count(t.lstrip("/")) != tags.count("/" + t.lstrip("/")) for t in tags
+           if t.lstrip("/") not in ("br", "hr", "img", "input", "meta", "link", "p", "li")):
+        return False
+    return all(text.count(a) == text.count(b) for a, b in ("{}", "[]", "()"))
+
+
+def _indent(line: str) -> int:
+    return len(line.expandtabs(4)) - len(line.expandtabs(4).lstrip())
+
+
 class _Part:
     """One written stretch between left-out parts: which lines of the file it stands for (lo to hi), and whether that is
     exact on each side."""
 
-    def __init__(self, new: list, cur: list, at: int, first: bool, last: bool):
+    def __init__(self, new: list, cur: list, at: int, first: bool, last: bool, more: bool = False):
         self.new, self.lo, self.hi, self.sure_lo, self.sure_hi, self.ok = new, 0, len(cur), first, last, True
         self.new_lo = self.new_hi = False                          # lines there that are neither in the file nor like one of it
+        self.more = more                                           # its lines are more of the same, never old ones changed
         self.taken: list = []                                      # old lines that a changed one stands for
         rows = [i for i, x in enumerate(new) if x.strip()]
         if not rows:
@@ -105,15 +185,26 @@ class _Part:
             self.sure_lo = self.sure_hi = first or last
             self.ok = first or last
             return
-        count: dict = {}
-        for i, x in enumerate(cur):
-            count.setdefault(x.strip(), []).append(i)
-        pins, low = [], at - 1
-        for i in rows:
-            hit = count.get(new[i].strip(), ())
-            if len(hit) == 1 and hit[0] > low:
-                pins.append((i, hit[0]))
-                low = hit[0]
+
+        def sure(good):
+            """The lines that stand once in the file and once here, in the order they have there."""
+            count, once = {}, Counter(x.strip() for x in new)
+            for i, x in enumerate(cur):
+                count.setdefault(x.strip(), []).append(i)
+            out, low = [], at - 1
+            for i in rows:
+                hit = count.get(new[i].strip(), ())
+                if len(hit) == 1 and once[new[i].strip()] == 1 and hit[0] > low and good(new[i]):
+                    out.append((i, hit[0]))
+                    low = hit[0]
+            return out
+        # "<td>13</td>" and "price: 13," stand there once, and yet are the price of something else that costs 13 too
+        pins = sure(_tells) or sure(lambda x: not re.search(r"\w", re.sub(r"<[^>]*>", "", x))) or (
+            not (first or last) and sure(bool)) or []
+        edge = (rows[0], next((i for i, x in enumerate(cur) if x.strip()), 0)) if first else (
+            rows[-1], max((i for i, x in enumerate(cur) if x.strip()), default=0))
+        if more and (first or last) and new[edge[0]].strip() == cur[edge[1]].strip():
+            pins = [edge]                                           # one line in the middle may be the same by chance: from the edge on
         if not pins and not first and not last:
             self.ok = False
             return
@@ -130,35 +221,69 @@ class _Part:
     def _walk(self, cur: list, i: int, k: int, by: int) -> tuple[int, bool, bool]:
         """From a line that is in the file to the end of the stretch: (where the left-out part begins, whether every line
         up to it is one of the file, whether some are new). Changed lines are passed in the file too, all of them or none."""
-        def step(rows, x):
+        def step(rows, x, by=by):
             x += by
             while 0 <= x < len(rows) and not rows[x].strip():
                 x += by
             return x if 0 <= x < len(rows) else None
+        met = [(i, k)]                                              # the lines that are in both, from behind the sure one on
+        a, b = step(self.new, i, -by), step(cur, k, -by)
+        while a is not None and b is not None and cur[b].strip() == self.new[a].strip():
+            met.insert(0, (a, b))
+            a, b = step(self.new, a, -by), step(cur, b, -by)
+        if a is b is None and 0 <= k < len(cur):                    # up to the end of both: also there it may go in
+            met.insert(0, (len(self.new), len(cur)) if by < 0 else (-1, -1))
         x, n = step(self.new, i), step(cur, k)
         while x is not None and n is not None and cur[n].strip() == self.new[x].strip():
             i, k = x, n
+            met.append((i, k))
             x, n = step(self.new, x), step(cur, n)
         if x is None:
             return (k + 1 if by > 0 else k), True, False
-        pairs = []
+        pairs, wrote = [], []
         while x is not None and n is not None and (cur[n].strip() == self.new[x].strip() or _alike(self.new[x], cur[n])):
             pairs.append(n)
+            wrote.append(self.new[x])
             x, n = step(self.new, x), step(cur, n)
-        if x is not None:                                           # a new line among them: they go in beside the old ones
-            return (k + 1 if by > 0 else k), False, True
+        both = [(i, k) for i, k in met if 0 <= k < len(cur)]
+        if x is not None or self.more or not _changed([(cur[n], w) for n, w in zip(pairs, wrote)]) or any(_another(cur, [k for _, k in both[n:]] + pairs, [self.new[i] for i, _ in both[n:]] + wrote)
+                                             for n in range(len(both) + 1)):   # a new line among them: they go in beside the old ones
+            return self._beside(cur, met, by), False, True
         self.taken += [cur[y].strip() for y in pairs if cur[y].strip() not in {z.strip() for z in self.new}]
         return (pairs[-1] + 1 if by > 0 else pairs[-1]), False, False
 
+    def _beside(self, cur: list, met: list, by: int) -> int:
+        """Where in the file new lines go in. The lines next to them that are in both may be theirs and not the file's: a
+        new section ends with "</section>" as the one before it does. So they go in where they are whole, and not into
+        the middle of what is indented deeper."""
+        for i, k in reversed(met):
+            mine = [x for x in (self.new[i + 1:] if by > 0 else self.new[:i]) if x.strip()]
+            at = k + 1 if by > 0 else k
+            after = next((x for x in cur[at:] if x.strip()), "")
+            if mine and _whole(mine) and _indent(after) <= _indent(mine[0]):
+                return at
+        return met[-1][1] + 1 if by > 0 else met[-1][1]
 
-def _filled(new: list, cur: list, gaps: list) -> tuple[str, bool, list] | int:
+
+def _with_comma(old: list, new: list, name: str) -> list:
+    """`old` with a comma after its last entry, when entries of the same list follow it now."""
+    last, first = next((x.strip() for x in reversed(old) if x.strip()), ""), next((x for x in new if x.strip()), "")
+    if not last or not first.strip() or last[-1] in ",;:([{" or re.match(r"\s*[\])}]", first):
+        return old
+    if name != ".json" and not any(x.strip().endswith(",") and _shape(x) == _shape(last) for x in old):
+        return old
+    i = max(i for i, x in enumerate(old) if x.strip())
+    return [*old[:i], old[i].rstrip() + ",", *old[i + 1:]]
+
+
+def _filled(new: list, cur: list, gaps: list, ext: str = "", more: bool = False) -> tuple[str, bool, list] | int:
     """(the text with the file's lines at each gap, whether new lines were put in beside them, the old lines that changed
     ones stand for); or the number of a gap whose place is not clear, from 0 on; or one where nothing is missing, from
     -1 down."""
     cuts = [-1, *(i for i, _ in gaps), len(new)]
     parts, at = [], 0
     for n in range(len(cuts) - 1):
-        p = _Part(new[cuts[n] + 1:cuts[n + 1]], cur, at, n == 0, n == len(cuts) - 2)
+        p = _Part(new[cuts[n] + 1:cuts[n + 1]], cur, at, n == 0, n == len(cuts) - 2, more)
         if not p.ok:
             return max(0, n - 1)
         parts.append(p)
@@ -172,8 +297,13 @@ def _filled(new: list, cur: list, gaps: list) -> tuple[str, bool, list] | int:
         beside = [p.new_hi if p is a else p.new_lo for p in (a, b) if any(x.strip() for x in p.new)]
         if level == 2 and beside and all(beside):                    # new text on every side: a remark in a rewritten one
             return n
-        if level < 3 and not any(x.strip() for x in old):
-            return -n - 1
+        if not any(x.strip() for x in old):
+            lost = [x for x in cur if x.strip() and x.strip() not in {y.strip() for y in new}]
+            own = [x for m, x in enumerate(new) if m != i and x.strip() and x.strip() not in {y.strip() for y in cur}]
+            if level == 3 and not more and lost and own and _differ(lost, own):       # nothing left for it to stand for
+                return _filled(new, cur, gaps, ext, True)
+            if level < 3:
+                return -n - 1
         body = list(a.new)
         while body and not body[-1].strip():
             body.pop()
@@ -183,7 +313,11 @@ def _filled(new: list, cur: list, gaps: list) -> tuple[str, bool, list] | int:
         if b.lo == len(cur) and any(x.strip() for x in b.new):      # what follows is new and goes under everything
             while old and not old[-1].strip():
                 old.pop()
-        out += _join(out, old)
+        first = next((x for x in b.new if x.strip()), "")
+        if b.new_lo and b.new[0].strip() and _shape(first) == _shape(next((x for x in reversed(old) if x.strip()), "")):
+            while not old[-1].strip():                              # the next point of a list stands right under the last one
+                old.pop()
+        out += _join(out, _with_comma(old, b.new, ext) if b.new_lo and ext not in _PROSE else old)
     tail = parts[-1].new
     if any(x.strip() for x in tail):
         out += _join(out, tail)
@@ -207,7 +341,7 @@ def fill(content: str, current: str, name: str = "") -> tuple[str, str]:
     gaps = [(i, n) for i, n in found if shorter or n == 3 and not prose]
     unclear = ""
     while gaps:
-        got = _filled(new, cur, gaps)
+        got = _filled(new, cur, gaps, Path(name).suffix.lower())
         if isinstance(got, tuple):
             text, put, taken = got
             if text == "\n".join(new):
