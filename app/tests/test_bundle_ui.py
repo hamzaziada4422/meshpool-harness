@@ -92,7 +92,7 @@ def test_a_page_at_the_top_of_the_folder_is_one_thing_and_two_letters_are_two(pa
 
 
 def test_a_zip_is_a_card_with_the_number_of_files(page):  # noqa: F811
-    _draw(page, "t-bd-zip", ["both.zip", "z.docx"], bundle={"path": "both.zip", "count": 2, "left_out": []})
+    _draw(page, "t-bd-zip", ["both.zip", "z.docx"], bundle={"zips": [{"path": "both.zip", "count": 2}]})
     assert "both.zip" in _shown(page), "the zip the person asked for has no card"
     assert "2 files" in page.inner_text("#col .pvwrap:has([data-pv='both.zip'])")
 
@@ -114,14 +114,14 @@ def test_a_row_drawn_again_keeps_its_own_replys_files(page):  # noqa: F811
     _draw(page, "t-bd-again", ["a.docx", "b.pdf"])
     page.evaluate("""() => { const f = S.cur.lastFoot;
         applyEv({type: "user", text: "zip these", i: 5});
-        applyEv({type: "files", files: [{path: "both.zip", name: "both.zip", size: 9, inside: true, abs: "/x/both.zip", new: true}], broken: [], missing: [], bundle: {path: "both.zip", count: 2, left_out: []}, i: 6});
+        applyEv({type: "files", files: [{path: "both.zip", name: "both.zip", size: 9, inside: true, abs: "/x/both.zip", new: true}], broken: [], missing: [], bundle: {zips: [{path: "both.zip", count: 2}]}, i: 6});
         pvTurnCards(S.cur, f, 1); applyEv({type: "turn_end", i: 7}); pvTurnCards(S.cur, f, 1); }""")
     assert _shown(page) == ["a.docx", "b.pdf", "both.zip"]
     assert page.locator("#col [data-dlall]").count() == 1
 
 
 def test_what_the_zip_lacks_stands_in_the_chat(page):  # noqa: F811
-    _draw(page, "t-bd-lack", ["both.zip"], bundle={"path": "both.zip", "count": 1, "left_out": [{"name": "letters/a.docx", "why": "gone"}]})
+    _draw(page, "t-bd-lack", ["both.zip"], bundle={"zips": [{"path": "both.zip", "count": 1}], "left_out": [{"name": "letters/a.docx", "why": "gone"}]})
     assert "a.docx (no longer there)" in page.inner_text("#col .note.warn")
 
 
@@ -144,10 +144,51 @@ def test_a_zip_opens_as_a_list_of_what_is_in_it(page):  # noqa: F811
     assert page.errors == [], page.errors
 
 
-@pytest.mark.parametrize("why,want", [("unclear", "Name the files that should be in it and ask again"), ("not_made", "made no file")])
-def test_a_zip_that_was_not_made_is_said_under_the_reply(page, why, want):  # noqa: F811
-    _draw(page, "t-bd-none", ["a.docx"], bundle={"path": "", "count": 0, "left_out": [], "why": why})
-    assert want in page.inner_text("#col .note.warn") and page.locator("#col [data-bundle]").count() == 0
+def test_a_zip_that_was_not_made_is_said_with_one_button(page):  # noqa: F811
+    _draw(page, "t-bd-none", ["a.docx"], bundle={"none": 3})
+    assert "There is no zip in this reply." in page.inner_text("#col .bdnone")
+    page.evaluate(STUB, OK)
+    page.focus("#col .bdnone button")
+    page.keyboard.press("Enter")
+    page.wait_for_selector("#toasts :text('Bakery plan.zip')")
+    assert page.evaluate("window._calls") == [["/api/bundle/save", {"chat": "t-bd-none"}]]
+    _draw(page, "t-bd-none0", ["a.docx"], bundle={"none": 0})
+    assert "not made any files yet" in page.inner_text("#col .bdnone") and page.locator("#col .bdnone button").count() == 0
+    assert page.errors == [], page.errors
+
+
+HELD = {"path": "all.zip", "count": 6, "other": ["salaries.csv", "sub/old.md"], "others": 2, "known": True, "hidden": [".env", ".ssh/id"], "hiddens": 2}
+
+
+def test_the_card_of_a_zip_names_what_is_not_the_chats_and_keeps_keys_back(page):  # noqa: F811
+    _draw(page, "t-bd-held", ["all.zip"], bundle={"zips": [HELD]})
+    said = page.inner_text("#col .bdnotes")
+    assert "Also holds 2 files this chat did not make: salaries.csv, old.md." in said and ".env, .ssh/id" in said
+    assert "4 files" in page.inner_text("#col .pvwrap:has([data-pv='all.zip'])"), "the number is not what Download gives"
+    page.evaluate(STUB, {**OK, "left_out": [{"name": ".env", "why": "hidden"}]})
+    page.click("#col [data-pvdl='all.zip']")
+    page.wait_for_selector("#toasts :text('.env')")
+    page.focus("#col .bdnotes button")
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => window._calls.length == 2")
+    page.evaluate("pvDownload('/x', 'all.zip')")                       # the preview, a menu: the same rule
+    page.wait_for_function("() => window._calls.length == 3")
+    zip_ = {"chat": "t-bd-held", "zip": "all.zip"}
+    assert [c[1] for c in page.evaluate("window._calls")] == [zip_, {**zip_, "whole": True}, zip_]
+    assert page.errors == [], page.errors
+
+
+@pytest.mark.parametrize("z,want", [
+    ({"count": 0, "state": "broken"}, "damaged"), ({"count": 0, "state": "empty"}, "This zip is empty."),
+    ({"count": 1, "lacks": ["letters/b.pdf"]}, "Not in the zip: b.pdf."), ({"count": 3, "differs": ["a.docx"]}, "Not the same in the zip as in this chat: a.docx."),
+    ({"count": 2, "other": ["Read me.txt"], "others": 1}, "not among this chat's files: Read me.txt.")])
+def test_what_is_wrong_with_a_zip_stands_under_its_card(page, z, want):  # noqa: F811
+    _draw(page, "t-bd-wrong", ["both.zip", "a.docx", "b.pdf"], bundle={"zips": [{"path": "both.zip", **z}]})
+    assert want in page.inner_text("#col .bdnotes")
+    dead = "state" in z
+    assert page.locator("#col [data-pvdl='both.zip']").count() == (0 if dead else 1), "a zip that does not open is not handed over"
+    if z["count"] < 2 or "differs" in z:
+        assert page.locator("#col [data-dlall]").count() == 1, "the zip is not whole and nothing else saves both files"
     assert page.errors == [], page.errors
 
 

@@ -15,9 +15,9 @@ app/meshpool_harness/bundle.py (no model, no network, no server):
       - A file that is not there: why "gone". One that cannot be opened or read to its end: why "locked"; nothing half
         written stays in the zip. When no file could go in: deliver.SaveError with one plain sentence, and no zip.
       - The move is os.replace. A full disk or a folder that may not be written: deliver.SaveError, no ".part" left.
-  asks(text) -> "" | "all" | "these": does the message ask for the chat's files in one go ("send me everything",
-      "zip these", the same in Arabic). A question about zip files, unpacking one, "everything you know about X", or a
-      message with an exception ("all but the draft") is "": the model does those.
+  plain_ask(text) -> bool: is the WHOLE message a plain ask for every file ("send me everything", "zip these", the same in
+      Arabic)? One word more ("the final files", "for Sara", an attached file) and it is not.
+  wants_zip(text) -> bool: only for the sentence "There is no zip in this reply". It never changes a file.
 
 app/meshpool_harness/ui/bundle_api.py, one line in routes_extra.AREAS and one in server.EXTRA_PREFIXES:
   POST /api/bundle/save  {chat, turn?, folder? | page?}  or  {project}
@@ -32,30 +32,20 @@ app/meshpool_harness/ui/bundle_api.py, one line in routes_extra.AREAS and one in
       project: each chat's files in a folder named after the chat, the files added to the project in "Reference files".
       The linked folder itself is not copied: it is on the person's computer already.
       The zip is named after the chat, the folder or the project.
-  zip_for_reply(session, turn events, good, missing, bad) -> called (by for_event) once in Session._deliver_files before the "files" event:
-      when asks() says so and the turn has no zip that opens and holds every file meant, the app makes it in the chat's
-      folder, named as the reply claimed ("Both are in both.zip"), else as the person asked, else after the chat. It is
-      in the event as a file like any other and as "bundle": {path, count, left_out}, and Undo of the reply removes it.
-      Which files: those named in the message, else for "these" the latest reply that made files (this one first), else
-      all of the chat. A zip this reply made is not put in itself. No such files: nothing is done, the model answers.
-      A message has up to three parts (bundle.request): what comes before the zip ("write two letters and"), the zip, and the
-      next job ("then translate the memo"). "these" beside a next job are the files that were there. A name or a word that
-      no file goes by is never answered with more files than asked: the app stays out, the model makes the zip. When there
-      is then none and the reply speaks of one, the event's bundle is {path: "", why: "unclear" | "not_made"} and the page
-      says so with one next step.
-  The app chooses only when every word is understood (bundle_clear.py): each word of the request for the zip is a plain one or
-      a file's, and what stands beside it is a job of a known kind. Else the model's own zip stays as it is, the model gets
-      no note, and the app makes one only of what this very reply made ("now a poster, and zip it") when there is none.
-      A word that chooses between versions (final, new, latest, old) is never filler (bundle_which.py): the app is certain
-      only when the names of the files answer it (Memo final beside Memo draft). So is one file ("the memo", "the file")
-      when there are more of them. Not certain: a zip the model made stays.
-  What the app is certain of is held against the model's zip entry by entry: another file of the chat may be in it when no
-      names were said, anything else means the zip is made again. In a zip whose choice is the model's, hidden files and the
-      person's own files that the message does not speak of are taken out and named (ui/bundle_held.py); "zip this folder"
-      is left alone.
+  THE RULE FOR ZIPS (the session lead's, after four reviews each found a new sentence that was read wrongly):
+  1. The app never replaces, remakes or changes a zip the model made.
+  2. The app makes a zip by itself only when the reply has none and plain_ask() is true. It holds every file the chat made.
+     Only then does the model get a hidden note. In every other case the app makes none and does not guess: "Download all"
+     and one plain sentence are the answer.
+  3. Every zip the model made is held against the files of the chat (ui/bundle_held.py: size and checksum), never against
+     the words of the message. The card names what the chat did not make and was not given. Hidden files and files that
+     hold keys stay out of what the card's Download gives ({chat, zip: path}); they are named, with one click to have them
+     too ({..., whole: true}). The zip on disk is not changed.
+  4. A file that a sentence of the reply says is in the zip and is not, a zip that is empty, one that does not open: the
+     card says so, from the list of contents.
+  In the event: "bundle": {zips: [{path, count, state?, other?, others?, known?, differs?, hidden?, hiddens?, lacks?}],
+  left_out?, error?, none?}. none: no zip where one was wanted, with the number of files the chat has.
   The event also says which files each web page uses ("uses"), for its one card.
-  The model is told in a hidden note on such a message that the zip is made for it, so that it does not try commands.
-
 app/meshpool_harness/ui/bundle.js, small calls from preview.js (pvTurnCards), app.js (panelOutputs), projects.js:
   "Download all" ([data-dlall]) in the card row of a reply with two or more files; #oAll in the Artifacts panel; #pjAll
   on a project's Files card. While it works the button says "Saving..." and cannot be pressed twice.
@@ -205,43 +195,51 @@ def test_a_huge_result_does_not_fill_the_memory(tmp_path, B):
         assert z.getinfo("video.mp4").file_size == 150_000_000
 
 
+@pytest.mark.parametrize("text", [
+    "send me everything", "Can you give me all the files in one zip?", "zip everything please", "download all of it as one file",
+    "zip these", "Zip these files.", "zip all the files", "zip them up for me", "Great work. Zip them!", "Could you now zip these for me?",
+    "put them all in one zip", "I need all of these as a zip", "I want everything as one download", "can you zip all this for me",
+    "bundle these into one zip", "zip these as Bakery.zip", "make a zip of everything you made", "send me all the files in this chat",
+    "أرسل لي كل الملفات", "أرسل لي كل شيء في ملف مضغوط", "اضغط هذه الملفات", "اضغطها", "ضع كل الملفات في ملف zip", "اضغط كل الملفات من فضلك"])
+def test_a_plain_ask_for_everything(text, B):
+    assert B.plain_ask(text)
+
+
+OUT = """zip these but skip the salary notes|zip everything, don't include the salary notes|zip these minus the notes|zip these, no notes please|
+zip these, leave the notes out|zip all files, ignoring Salary notes.md|zip these files, the notes are private so keep them out|
+zip all the files. Do not include the notes.|Do not include the notes. Zip the rest.|zip these, salary notes stay here|zip these - salary notes|
+zip everything bar the salary notes|zip these save for the salary notes|zip these sans salary notes|zip these (not the salary notes)|
+The salary notes are just for me. Zip everything|zip these and send the salary notes separately|zip these. I'll send the salary notes myself|
+zip these and make sure the salary notes stay home|zip these, then remove the salary notes from it|zip these, salary notes|zip both|
+zip these. The salary notes can wait|zip everything Sara may see|zip everything except the salary notes|
+اضغط كل الملفات من غير Salary notes.md|اضغط الملفات دون الملاحظات|اضغط كل الملفات ولا تضف Salary notes.md|اضغط الملفات ما عدا الملاحظات|
+اضغط هذه الملفات بلا الملاحظات|اضغط هذه الملفات واترك الملاحظات|اضغط هذه الملفات، الملاحظات لي فقط""".replace("\n", "").split("|")
+
+
+# Every message of the four reviews in which something narrows, or that is about another zip, or said to someone else.
+@pytest.mark.parametrize("text", [
+    *OUT, "zip the final memo and the final plan", "zip the latest versions", "zip the new files", "zip the marketing plan", "zip the market report",
+    "zip the client offer and the terms", "zip everything for the client", "zip the letters for Sara", "zip the docs and the sheet",
+    "zip the attached files", "zip my files", "zip the project files", "zip this folder", "zip it", "zip the memo as pdf", "zip the documents",
+    "zip Annual memo.docx and Annual memo.pdf", "Write two letters to my landlord and zip them", "zip these, then turn the memo into a PDF",
+    "zip these\n\nAttached files (in the project folder): list.csv", "send me everything you know about Cairo", "what is in data.zip?",
+    "unzip photos.zip", "how do I zip a folder on a Mac?", "what is my zip code", "tell me everything", "don't zip them", "zip code for these",
+    "Write an email asking my client to send me everything", "My boss said send me everything", "compress these", "archive these", "save everything",
+    'Reply to him: "I will zip these and send them tomorrow"', "add these to the archive", 'Translate "send me everything" into French',
+    "On the site, let visitors download everything as a zip", "build a page where clients get everything in one zip",
+    "add a zip code column to clients.xlsx", "fix the function that zips the logs", "send me everything.\n> the salaries stay here",
+    "كل شيء عن القاهرة", "فك ضغط الملف photos.zip", "قال مديري أرسل لي كل الملفات", "اضغط الملفات النهائية", "اضغط الملفات المرفقة",
+    "اضغط الرسائل", "اضغط المذكرة والخطة", "اكتب رسالتين ثم اضغطهما", ""])
+def test_anything_more_is_no_plain_ask(text, B):
+    assert not B.plain_ask(text)
+
+
 @pytest.mark.parametrize("text,want", [
-    ("send me everything", "all"), ("Can you give me all the files in one zip?", "all"), ("zip everything please", "all"),
-    ("download all of it as one file", "all"), ("أرسل لي كل الملفات", "all"), ("أرسل لي كل شيء في ملف مضغوط", "all"),
-    ("zip these", "these"), ("Put both of them in a zip", "these"), ("zip them up for me", "these"),
-    ("Write two letters to my landlord and zip them", "these"), ("zip Annual memo.docx and Annual memo.pdf", "these"),
-    ("اضغط هذه الملفات", "these"), ("ضع الملفين في ملف zip", "these"),
-    ("send me everything you know about Cairo", ""), ("what is in data.zip?", ""), ("unzip photos.zip", ""),
-    ("how do I zip a folder on a Mac?", ""), ("what is my zip code", ""), ("add a zip code column to clients.xlsx", ""),
-    ("fix the function that zips the logs", ""), ("the zipper on my bag broke, write a complaint", ""),
-    ("zip everything except the draft", ""), ("tell me everything", ""), ("don't zip them", ""),
-    ("كل شيء عن القاهرة", ""), ("فك ضغط الملف photos.zip", ""), ("", "")])
-def test_which_messages_ask_for_one_zip(text, want, B):
-    assert B.asks(text) == want
-
-
-@pytest.mark.parametrize("text", [
-    "Write an email asking my client to send me everything", "My boss said send me everything",
-    'Reply to him: "I will zip these and send them tomorrow"', "Reply to him: I will zip these and send them tomorrow",
-    "Write a polite message asking them to zip the files", "Draft a reply to Sara that says I will zip the files tonight",
-    "compare the documents in archive.zip", "summarize the reports in archive.zip", "summarize the reports in the zip file",
-    "read these files in the zip I attached", "add these to the archive", "tell Sara to check the numbers and zip these",
-    "translate this email:\nHi, please zip these and send them back", "The client wrote:\nHello,\nsend me everything.\nBob",
-    'Translate "send me everything" into French', "Hi Sam, please zip these files.\nThanks, Bob\n\nWrite a reply",
-    "My assistant will zip these tomorrow", "I will zip these later", "قال مديري أرسل لي كل الملفات",
-    "اكتب رسالة لسارة: اضغط الملفات", "قارن المستندات في archive.zip", "اكتب رسالة أطلب منها فيها أن تضغط الملفات",
-    "On the site, let visitors download everything as a zip", "add a download link to the page so people get all files in a zip",
-    "We need to send everything in a zip to the auditor by Friday. Write a plan for that.",
-    "Write a FAQ answer on how customers can download all files as a zip", "build a page where clients get everything in one zip"])
-def test_what_is_said_to_someone_else_or_about_a_zip_is_no_request(text, B):
-    assert B.asks(text) == ""
-
-
-@pytest.mark.parametrize("text", [
-    "My boss asked for these, so please zip them", "Write an email to Sara and zip these", "Files look good, zip them",
-    "I need all of these as a zip", "put these in bakery.zip", "Could you now zip these for me?", "Great work. Zip them!",
-    "zip these, then turn the memo into a PDF", "zip these and translate the memo without changing the numbers",
-    "Write two emails: one to my bank, one to my landlord, and zip them", "I'd like you to zip these",
-    "zip these and write a script for the call", 'zip "Annual memo.docx" and "Plan.docx"', "اكتب رسالتين ثم اضغطهما"])
-def test_a_request_beside_other_words_is_still_one(text, B):
-    assert B.asks(text) == "these"
+    ("zip the memo and the plan", True), ("write two invoices and zip them", True), ("put both of them in a zip", True),
+    ("give me the letters as a zip", True), ("اضغط المذكرة والخطة", True), ("ضع الرسالتين في ملف مضغوط", True),
+    ("what is my zip code?", False), ("add a zip code column to clients.xlsx", False), ("how do I zip a folder on a Mac?", False),
+    ("unzip photos.zip", False), ("compare the documents in archive.zip", False), ("fix the function that zips the logs", False),
+    ("Write an email asking my client to zip the files", False), ("My boss said zip these", False), ("كيف أضغط ملفا", False),
+    ("Reply to him: I will zip these and send them tomorrow", False), ("On the site, let visitors download everything as a zip", False)])
+def test_which_messages_are_told_that_there_is_no_zip(text, want, B):
+    assert B.wants_zip(text) is want

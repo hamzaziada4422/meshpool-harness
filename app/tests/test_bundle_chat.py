@@ -1,5 +1,4 @@
-"""F2: which files go in the zip of a reply, a chat and a project, and that "zip these" ends with a zip whatever the
-model does. The contract is in test_bundle.py. Real Sessions; the model is a script (test_ws09_turns.Turns)."""
+"""F2: which files go in the zip of a reply, a chat and a project, and what is said of the zip of a reply. The contract is in test_bundle.py. Real Sessions; the model is a script (test_ws09_turns.Turns)."""
 from __future__ import annotations
 
 import json
@@ -179,7 +178,7 @@ def test_a_project_is_one_zip_with_a_folder_for_each_chat(A, save):  # noqa: F81
     assert st == 400 and r["error"].endswith("."), r
 
 
-# ------------------------------------------------------------------------------------------ "zip these"
+# ------------------------------------------------------------------------------------------ the zip of a reply
 def _last_files(s):
     evs = s.view(0)["events"]
     start = max(i for i, e in enumerate(evs) if e["type"] == "user")
@@ -191,63 +190,76 @@ def _zips(s):
     return [f for f in ev["files"] if f["name"].endswith(".zip") and f.get("new")], ev
 
 
-def _half(root):
-    with zipfile.ZipFile(root / "both.zip", "w") as z:
-        z.write(root / "Annual memo.md", "Annual memo.md")
+def _model_zip(name, names, more=None):
+    def work(root):
+        _put(root, more or {})
+        with zipfile.ZipFile(root / name, "w") as z:
+            for n in names:
+                z.write(root / n, n)
+    return work
 
 
-@pytest.mark.parametrize("ask", ["zip these", "send me everything", "اضغط هذه الملفات"])
-@pytest.mark.parametrize("model", ["claims it", "says it cannot", "half", "broken"])
-def test_the_person_gets_the_zip_whatever_the_model_does(A, down, ask, model):  # noqa: F811
-    work = {"half": _half, "broken": lambda r: (r / "both.zip").write_bytes(b"PK not a zip")}.get(model, {})
-    reply = "I am not able to make zip files." if model == "says it cannot" else "Both are in both.zip."
-    s = _chat(A, [("write a memo and a letter", TWO, "Done."), (ask, work, reply)])
+FIRST = ("write a memo and a letter", TWO, "Done.")
+
+
+def _asked(A, ask, made=None, reply="The zip is below.", first=FIRST, folder=None):  # noqa: F811
+    """(the chat, what each new zip of the last reply holds, its event)."""
+    s = _chat(A, [first, (ask, made or {}, reply)], folder=folder)
     zips, ev = _zips(s)
-    assert len(zips) == 1, f"the person asked for a zip and got {[f['name'] for f in ev['files']]}"
-    assert _zip(zips[0]["abs"]) == TWO
-    assert ev["bundle"]["count"] == 2 and ev["bundle"]["path"] == zips[0]["path"]
-    assert not ev["missing"] and not ev["broken"]
-    if model != "says it cannot":
-        assert zips[0]["name"] == "both.zip", "the reply names a file that is not there"
+    whole = [z for z in zips if not any(x["path"] == z["path"] and x.get("state") for x in (ev.get("bundle") or {}).get("zips") or [])]
+    return s, [set(_zip(z["abs"])) for z in whole], ev
+
+
+def _told(s):
+    return "[meshpool] The app puts" in s.bodies[-1]
+
+
+# 2. no zip and a plain ask for everything: the app makes it
+@pytest.mark.parametrize("ask", ["zip these", "send me everything", "اضغط هذه الملفات"])
+@pytest.mark.parametrize("reply", ["Both are in both.zip.", "I am not able to make zip files."])
+def test_a_plain_ask_ends_with_a_zip_of_everything(A, down, ask, reply):  # noqa: F811
+    s = _chat(A, [FIRST, ("and a list", {"list.csv": "a"}, "Done."), (ask, {}, reply)])
+    zips, ev = _zips(s)
+    assert len(zips) == 1 and _zip(zips[0]["abs"]) == {**TWO, "list.csv": "a"}
+    assert ev["bundle"] == {"zips": [{"path": zips[0]["path"], "count": 3}], "left_out": []} and not ev["missing"] and not ev["broken"]
+    assert zips[0]["name"] == ("both.zip" if "both.zip" in reply else "Bakery plan.zip"), "the reply names a file that is not there"
     assert any(c["path"] == zips[0]["path"] for c in s.view(0)["turns"][-1]["changed"]), "Undo leaves the zip behind"
+    assert _told(s)
 
 
-def test_files_made_and_zipped_in_one_message(A, down):  # noqa: F811
-    s = _chat(A, [("a note", {"old note.md": "old"}, "Done."), ("write a memo and a letter and zip them", TWO, "Done.")])
-    zips, _ = _zips(s)
-    assert len(zips) == 1 and _zip(zips[0]["abs"]) == TWO
+def test_asked_twice_it_is_the_same_zip_and_a_later_file_makes_a_new_one(A, down):  # noqa: F811
+    s = _chat(A, [FIRST, ("zip these", {}, "Ok."), ("zip these", {}, "Ok."), ("a list", {"list.csv": "a"}, "Done."), ("zip these", {}, "Ok.")])
+    evs = [e for e in s.view(0)["events"] if e["type"] == "files"]
+    assert [e["bundle"]["zips"][0]["path"] for e in evs if e.get("bundle")] == ["Bakery plan.zip", "Bakery plan.zip", "Bakery plan (2).zip"]
+    assert set(_zip(_zips(s)[0][0]["abs"])) == {*TWO, "list.csv"}, "a zip in the zip, or a file is missing"
 
 
-def test_only_the_files_the_person_named(A, down):  # noqa: F811
-    s = _chat(A, [("three files", {**TWO, "list.csv": "a"}, "Done."), ("zip Annual memo.md and list.csv", {}, "Done.")])
-    zips, _ = _zips(s)
-    assert len(zips) == 1 and set(_zip(zips[0]["abs"])) == {"Annual memo.md", "list.csv"}
-
-
-def test_a_good_zip_of_the_models_own_is_left_alone(A, down):  # noqa: F811
-    def good(root):
-        for name in ("both.zip", "both again.zip"):                       # and a model that does it twice
-            with zipfile.ZipFile(root / name, "w") as z:
-                for n in TWO:
-                    z.write(root / n, n)
-    s = _chat(A, [("write a memo and a letter", TWO, "Done."), ("zip these", good, "Both are in both.zip.")])
-    zips, _ = _zips(s)
-    assert {f["name"] for f in zips} == {"both.zip", "both again.zip"}, "a zip of the app's own on top"
+def test_what_the_model_did_to_pack_them_is_not_in_it(A, down):  # noqa: F811
+    made = {"pack.py": "import zipfile", "package/Annual memo.md": "memo"}
+    s, zips, _ = _asked(A, "zip these", made, "I could not run it.")
+    assert zips == [set(TWO)]
 
 
 def test_a_zip_the_person_had_is_never_written_over(A, down):  # noqa: F811
     _put(A.PROJ, {"both.zip": "mine", "Bakery plan.zip": "mine"})
-    s = _chat(A, [("write a memo and a letter", TWO, "Done."), ("zip these", {}, "Both are in both.zip.")])
-    zips, _ = _zips(s)
-    assert len(zips) == 1 and _zip(zips[0]["abs"]) == TWO
+    s, zips, _ = _asked(A, "zip these", reply="Both are in both.zip.")
+    assert zips == [set(TWO)]
     assert (A.PROJ / "both.zip").read_text() == "mine" and (A.PROJ / "Bakery plan.zip").read_text() == "mine"
 
 
-def test_the_model_is_told_and_other_messages_are_left_alone(A, down):  # noqa: F811
-    s = _chat(A, [("write a memo and a letter", TWO, "Done."), ("zip these", {}, "Here."), ("what is my zip code?", {}, "?")])
-    assert "zip" in s.bodies[1].partition("\u200b")[2].lower(), "the model tries commands for a zip the app makes"
-    assert "zip" not in s.bodies[2].partition("\u200b")[2].lower()
-    assert _zips(s)[0] == []
+def test_one_file_and_everything_is_that_file(A, down):  # noqa: F811
+    s = _chat(A, [("a memo", {"memo.md": "m"}, "Done."), ("send me everything", {}, "Here.")])
+    assert [f["name"] for f in _last_files(s)["files"]] == ["memo.md"] and not _told(s)
+
+
+def test_a_full_disk_is_said_and_the_reply_still_ends(A, down, monkeypatch):  # noqa: F811
+    from meshpool_harness import bundle as B
+
+    def full(*a, **k):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(B, "_write", full)
+    s, zips, ev = _asked(A, "zip these", reply="Both are in both.zip.")
+    assert zips == [] and "disk is full" in ev["bundle"]["error"]
 
 
 @pytest.mark.skipif(os.name == "nt", reason="links need rights on Windows")
@@ -263,244 +275,113 @@ def test_a_link_to_someone_elses_new_file_stays_out(A, save, tmp_path):  # noqa:
     assert _zip(_zips(s)[0][0]["abs"]) == TWO
 
 
-def test_two_replies_with_one_file_each_are_both_meant(A, down):  # noqa: F811
-    s = _chat(A, [("a memo", {"memo.md": "m"}, "Done."), ("a letter", {"letter.md": "l"}, "Done."), ("zip them", {}, "Ok.")])
-    assert set(_zip(_zips(s)[0][0]["abs"])) == {"memo.md", "letter.md"}
+# 2. in every other case it makes none, says so, and does not guess
+@pytest.mark.parametrize("ask,made", [
+    ("zip just the memo", {}), ("zip these but skip the letter", {}), ("zip the final versions", {}), ("write two invoices and zip them", {}),
+    ("zip these, then translate the memo into Arabic", {"memo ar.md": "m"}), ("write a poster and zip it", {"poster.md": "p"}),
+    ("zip the attached files", {}), ("zip the memo and the pricing sheet", {}), ("اضغط المذكرة", {})])
+@pytest.mark.parametrize("reply", ["The zip is below.", "Both are in both.zip."])
+def test_no_zip_is_said_and_none_is_guessed(A, down, ask, made, reply):  # noqa: F811
+    s, zips, ev = _asked(A, ask, made, reply)
+    assert zips == [] and ev["bundle"] == {"none": 2 + len(made)} and not ev["missing"] and not _told(s)
+    assert not list(A.PROJ.glob("*.zip"))
 
 
-def test_the_files_go_by_what_they_are(A, down):  # noqa: F811
-    s = _chat(A, [("three", {"Sales memo.md": "m", "data.csv": "1", "notes.md": "n"}, "Done."),
-                  ("bundle the memo and the spreadsheet together", {}, "Ok.")])
-    assert set(_zip(_zips(s)[0][0]["abs"])) == {"Sales memo.md", "data.csv"}
+@pytest.mark.parametrize("ask,reply", [
+    ("Write an email asking my client to send me everything", "Dear client, please send me everything."),
+    ("compare the documents in archive.zip", "I do not see archive.zip here."), ("My boss said send me everything", "Which files?"),
+    ('Reply to him: "I will zip these and send them tomorrow"', "Sure: I will zip these and send them tomorrow."),
+    ("what is my zip code?", "Which address?"), ("We need to send everything in a zip to the auditor by Friday. Write a plan for that.", "The plan is ready.")])
+def test_a_message_that_asks_for_no_zip_hears_nothing_of_one(A, down, ask, reply):  # noqa: F811
+    s, zips, ev = _asked(A, ask, reply=reply)
+    assert zips == [] and "bundle" not in ev and not _told(s) and not list(A.PROJ.glob("*.zip"))
 
 
-def test_attached_files_are_what_these_means(A, down):  # noqa: F811
-    s = _chat(A, [("a memo", {"memo.md": "m"}, "Done.")])
-    box = s.attachments_dir()
-    _put(box, {"a, b.txt": "1", "c.txt": "2"})
-    _put(A.PROJ, {"list.csv": "3"})
-    t = Turns(s, hold=False, reply="Ok.")
-    s.send(f"zip these\n\nAttached files (in the project folder): list.csv\n\n"
-           f"Attached files (in meshpool's attachments for this chat): {box / 'a, b.txt'}, {box / 'c.txt'}")
-    wait_for(lambda: len(t.sent) == 1, what="the turn")
-    idle(s)
-    assert _zip(_zips(s)[0][0]["abs"]) == {"a, b.txt": "1", "c.txt": "2", "list.csv": "3"}
+# 1. a zip the model made stays what it is. Each line is a case of a review in which a right zip was written over.
+A3, A4 = {"Annual memo.md": "memo", "Plan.md": "plan", "Salary notes.md": "SALARY"}, {"Memo draft.md": "d", "Memo final.md": "f", "Plan draft.md": "pd", "Plan final.md": "pf"}
+RIGHT = [
+    ({"Marketing strategy.md": "m", "Layoff plan.md": "SECRET"}, "zip the marketing plan", ["Marketing strategy.md"]),
+    ({"Market study.md": "m", "Salary report.md": "SECRET"}, "zip the market report", ["Market study.md"]),
+    ({"Client proposal.md": "m", "Internal offer.md": "SECRET", "Terms.md": "t"}, "zip the client offer and the terms", ["Client proposal.md", "Terms.md"]),
+    ({"Sales figures.csv": "m", "HR salary report.md": "SECRET"}, "zip the sales report", ["Sales figures.csv"]),
+    ({"Client memo.md": "m", "Client plan.md": "p", "Salaries.csv": "SECRET"}, "zip everything for the client", ["Client memo.md", "Client plan.md"]),
+    ({"Letter Sara.md": "m", "Letter Omar.md": "SECRET"}, "zip the letters for Sara", ["Letter Sara.md"]),
+    ({"Letter Sara.md": "m", "Letter Omar.md": "p", "Letterhead costs.csv": "SECRET"}, "zip the letters", ["Letter Sara.md", "Letter Omar.md"]),
+    ({"Memo.md": "m", "Plan.md": "p", "Costs.csv": "c"}, "zip the docs and the sheet", ["Memo.md", "Plan.md", "Costs.csv"]),
+    ({"Memo.md": "m", "Memo.html": "p"}, "zip the memo as a web page", ["Memo.html"]),
+    (A4, "zip the final memo and the final plan", ["Memo final.md", "Plan final.md"]), (A4, "zip the latest versions", ["Memo final.md", "Plan final.md"]),
+    (A4, "zip the memo", ["Memo final.md"]), ({"Report old.md": "o", "Report new.md": "n", "Budget.csv": "b"}, "zip the new report and the budget", ["Report new.md", "Budget.csv"]),
+    ({"Offer v1.md": "1", "Offer v2.md": "2", "Terms.md": "t"}, "zip the new version", ["Offer v2.md"]), (A3, "zip one file only", ["Plan.md"]),
+    (A3, "zip these but skip the salary notes", ["Annual memo.md", "Plan.md"]), (A3, "zip all the files. Do not include the notes.", ["Annual memo.md", "Plan.md"]),
+    ({"المذكرة مسودة.md": "1", "المذكرة النهائية.md": "2", "الرواتب.md": "3"}, "اضغط الملفات النهائية", ["المذكرة النهائية.md"])]
 
 
-def test_a_file_the_chat_did_not_make_is_left_to_the_model(A, down):  # noqa: F811
-    """Half of what was asked for is never delivered as if it were all of it."""
-    _put(A.PROJ, {"budget.csv": "mine"})
-    s = _chat(A, [("a memo", {"memo.md": "m"}, "Done."), ("zip memo.md and budget.csv", {}, "Ok."),
-                  ("write a.md and b.md and zip them", {"a.md": "a"}, "Done.")])
-    assert _zips(s)[0] == [] and "zip" not in s.bodies[1].partition("\u200b")[2].lower()
+@pytest.mark.parametrize("files,ask,names", RIGHT)
+def test_the_models_right_zip_is_never_made_again(A, down, files, ask, names):  # noqa: F811
+    s, zips, ev = _asked(A, ask, _model_zip("all.zip", names), "It is in all.zip. The others are not in it.", ("write them", files, "Done."))
+    assert zips == [set(names)] and ev["bundle"] == {"zips": [{"path": "all.zip", "count": len(names)}]}, ev
+    assert [p.name for p in A.PROJ.glob("*.zip")] == ["all.zip"] and not _told(s)
 
 
-def test_the_persons_own_file_by_its_name_is_left_to_the_model(A, down):  # noqa: F811
-    _put(A.PROJ, {"notes.txt": "mine"})
-    s = _chat(A, [("a sheet", {"model.csv": "m", "plan.md": "p"}, "Done."),
-                  ("bundle the spreadsheet and my notes together so I can email them", {}, "Ok.")])
-    assert _zips(s)[0] == []
+NEW2 = {"Invoice 1.md": "1", "Invoice 2.md": "2"}
 
 
-def test_one_file_and_everything_is_that_file(A, down):  # noqa: F811
-    s = _chat(A, [("a memo", {"memo.md": "m"}, "Done."), ("send me everything", {}, "Here.")])
-    assert [f["name"] for f in _last_files(s)["files"]] == ["memo.md"]
+@pytest.mark.parametrize("ask,names", [
+    ("write two invoices and zip them", list(NEW2)), ("I need two invoices and zip these", list(TWO)), ("zip these", [*TWO, *NEW2]),
+    ("make the page offer all files in a zip", ["Invoice 1.md"])])
+def test_new_files_or_older_ones_the_models_zip_decides(A, down, ask, names):  # noqa: F811
+    s, zips, ev = _asked(A, ask, _model_zip("New.zip", names, NEW2), "All of it is in New.zip.")
+    assert zips == [set(names)] and ev["bundle"] == {"zips": [{"path": "New.zip", "count": len(names)}]}
 
 
-def test_a_full_disk_is_said_and_the_reply_still_ends(A, down, monkeypatch):  # noqa: F811
-    from meshpool_harness import bundle as B
-    s = _chat(A, [("write a memo and a letter", TWO, "Done.")])
+def test_two_zips_of_the_model_both_stay(A, down):  # noqa: F811
+    def twice(root):
+        for n in ("both.zip", "both again.zip"):
+            _model_zip(n, list(TWO))(root)
+    s, zips, ev = _asked(A, "zip these", twice, "Both are in both.zip.")
+    assert zips == [set(TWO)] * 2 and {z["path"] for z in ev["bundle"]["zips"]} == {"both.zip", "both again.zip"}
 
-    def full(*a, **k):
-        raise OSError(28, "No space left on device")
-    monkeypatch.setattr(B, "_write", full)
-    t = Turns(s, hold=False, reply="Both are in both.zip.")
-    s.send("zip these")
-    wait_for(lambda: len(t.sent) == 1, what="the turn")
-    idle(s)
-    zips, ev = _zips(s)
-    assert zips == [] and "disk is full" in ev["bundle"]["error"]
+
+# 4. what the reply says is in it, and is not; a zip that is empty or does not open
+@pytest.mark.parametrize("ask,reply,lacks", [
+    ("zip the memo and Costs.csv", "Annual memo.md and Costs.csv are in both.zip.", ["Costs.csv"]),
+    ("zip the memo and the letter", "`Annual memo.md` and **خطاب.md** are in both.zip.", ["خطاب.md"]),
+    ("zip the memo and the letter", "both.zip contains:\n\n- Annual memo.md\n- خطاب.md\n\nThe list.csv is still open.", ["خطاب.md"]),
+    ("zip the memo and the plan", "I put the files Annual memo.md and Board plan.docx in the zip.", ["Board plan.docx"]),
+    ("zip the memo", "Annual memo.md is in both.zip. خطاب.md is not in the zip.", None), ("zip the memo", "It is in both.zip, made with Node.js.", None),
+    ("zip the memo", "I wrote خطاب.md before. The zip is below.", None), ("zip these", "Both are in both.zip.", ["letters/خطاب.md"])])
+def test_a_file_the_reply_names_and_the_zip_lacks_is_named(A, down, ask, reply, lacks):  # noqa: F811
+    s, zips, ev = _asked(A, ask, _model_zip("both.zip", ["Annual memo.md"]), reply)
+    assert zips == [{"Annual memo.md"}] and ev["bundle"]["zips"][0].get("lacks") == lacks, ev
+
+
+def _cut(root):
+    with zipfile.ZipFile(root / "both.zip", "w") as z:
+        z.writestr("Annual memo.md", "memo " * 50)
+    raw = (root / "both.zip").read_bytes()
+    (root / "both.zip").write_bytes(raw.replace(b"memo memo", b"XXXX XXXX"))
+
+
+@pytest.mark.parametrize("work,state", [
+    (lambda r: (r / "both.zip").write_bytes(b"PK not a zip"), "broken"), (_cut, "broken"), (lambda r: (r / "both.zip").write_bytes(b""), "empty"),
+    (lambda r: zipfile.ZipFile(r / "both.zip", "w").close(), "empty")])
+@pytest.mark.parametrize("ask", ["zip the memo and the letter", "zip these"])
+def test_an_empty_or_broken_zip_is_a_card_that_says_so(A, down, ask, work, state):  # noqa: F811
+    s, _, ev = _asked(A, ask, work, "Both are in both.zip.")
+    assert [f["name"] for f in ev["files"]] == ["both.zip"] and not ev["broken"] and not ev["missing"]
+    assert ev["bundle"] == {"zips": [{"path": "both.zip", "count": 0, "state": state}]}
+
+
+def test_a_broken_zip_of_the_persons_own_is_not_the_replys(A, down):  # noqa: F811
+    _put(A.PROJ, {"data.zip": "PK mine"})
+    s, zips, ev = _asked(A, "what is in data.zip?", reply="data.zip does not open.")
+    assert zips == [] and "bundle" not in ev
 
 
 def test_a_website_says_which_files_belong_to_it(A, down):  # noqa: F811
     site = {"index.html": '<link rel=stylesheet href=style.css><img src="logo.svg">', "style.css": "b{}", "logo.svg": "<svg/>"}
     s = _chat(A, [("a site", {**site, "memo.md": "m"}, "Done.")])
     assert _last_files(s)["uses"] == {"index.html": ["style.css", "logo.svg"]}
-
-
-# ------------------------------------------------------------------------------------------ a second job in the message
-FIRST = ("write a memo and a letter", TWO, "Done.")
-
-
-def _asked(A, ask, made=None, reply="The zip is below.", first=FIRST):  # noqa: F811
-    s = _chat(A, [first, (ask, made or {}, reply)])
-    zips, ev = _zips(s)
-    return s, [set(_zip(z["abs"])) for z in zips], ev
-
-
-@pytest.mark.parametrize("ask,made", [
-    ("zip these and then write a summary of both", {"summary.md": "s"}),
-    ("zip these, then translate the memo into Arabic", {"memo ar.md": "m"}),
-    ("zip these, then translate Annual memo.md into Arabic", {"memo ar.md": "m"}),
-    ("zip these and write a short email to Sara", {}), ("write a short email to Sara and zip these", {}),
-    ("Zip the files and add a short note about what is in it", {}), ("zip these. Then summarize both as summary.md", {"summary.md": "s"}),
-    ("send me everything in a zip and write a short email to Sara", {}), ("اضغط هذه الملفات ثم ترجم المذكرة", {"memo ar.md": "m"})])
-def test_these_are_the_files_that_were_there_whatever_else_is_asked(A, down, ask, made):  # noqa: F811
-    s, zips, ev = _asked(A, ask, made)
-    assert zips == [set(TWO)], (zips, ev)
-    assert "zip" in s.bodies[-1].partition("\u200b")[2]
-
-
-@pytest.mark.parametrize("ask", ["zip them tonight please", "zip these real quick", "zip both and nothing else", "zip the new files",
-                                 "zip the final versions", "zip just these two", "put them all in one zip and email it to me"])
-def test_plain_ways_to_say_these(A, down, ask):  # noqa: F811
-    assert _asked(A, ask)[1] == [set(TWO)]
-
-
-def test_a_new_name_for_the_zip(A, down):  # noqa: F811
-    s, zips, ev = _asked(A, "zip these and change the name to Bakery.zip")
-    assert zips == [set(TWO)] and _zips(s)[0][0]["name"] == "Bakery.zip"
-
-
-@pytest.mark.parametrize("ask,made,want", [
-    ("zip the files and add a note about what is in it", {"note.md": "n"}, {*TWO, "note.md"}),
-    ("zip the memo and add the letter", {}, set(TWO)),
-    ("write a summary of the memo and zip both", {"summary.md": "s"}, {"Annual memo.md", "summary.md"}),
-    ("translate the memo into Arabic and zip them", {"memo ar.md": "m"}, {"Annual memo.md", "memo ar.md"}),
-    ("fix the date in the memo and zip these", {"Annual memo.md": "memo 2"}, set(TWO)),
-    ("write two letters to my bank and put them in a zip", {"bank 1.md": "1", "bank 2.md": "2"}, {"bank 1.md", "bank 2.md"}),
-    ("write a poster in a zip", {"poster.md": "1"}, {"poster.md"}), ("write a poster and zip it", {"poster.md": "1"}, {"poster.md"})])
-def test_the_new_file_goes_in_when_it_is_meant(A, down, ask, made, want):  # noqa: F811
-    assert _asked(A, ask, made)[1] == [want]
-
-
-def test_a_zip_that_is_not_there_is_never_promised_in_silence(A, down):  # noqa: F811
-    s, zips, ev = _asked(A, "write two invoices and zip them")
-    assert zips == [] and ev["bundle"]["why"] == "not_made", ev
-    assert "do not speak of a zip" in s.bodies[-1], "the model is told what to say when it made nothing"
-    s, zips, ev = _asked(A, "zip just the pricing sheet")
-    assert zips == [] and ev["bundle"]["why"] == "unclear", ev
-    assert "zip" not in s.bodies[-1].partition("\u200b")[2].lower(), "the model may make it when the app cannot tell"
-    s, zips, ev = _asked(A, "zip just the pricing sheet", reply="I do not see a pricing sheet, so I made no zip.")
-    assert zips == [] and "bundle" not in ev
-
-
-# ------------------------------------------------------------------------------------------ only what was asked for
-@pytest.mark.parametrize("ask,want", [
-    ("zip just the memo", "Annual memo.md"), ("zip the memo and nothing else", "Annual memo.md"), ("only zip the memo", "Annual memo.md"),
-    ("zip only the letter", "letters/خطاب.md"), ("zip the letter", "letters/خطاب.md"), ("put just the letter in a zip", "letters/خطاب.md"),
-    ("zip the memo alone please", "Annual memo.md"), ("make a zip with only the memo", "Annual memo.md"),
-    ("zip just the memo, then write an email to Sara", "Annual memo.md")])
-def test_only_one_file_is_only_that_file(A, down, ask, want):  # noqa: F811
-    s, zips, _ = _asked(A, ask)
-    assert zips == [{want}] and _zips(s)[0][0]["name"] == Path(want).stem + ".zip"
-
-
-def test_a_word_that_fits_two_files_takes_the_one_that_fits_best(A, down):  # noqa: F811
-    first = ("three", {"Sales memo.md": "m", "Sales data.csv": "1", "HR memo.md": "h"}, "Done.")
-    assert _asked(A, "zip the sales memo", first=first)[1] == [{"Sales memo.md"}]
-
-
-def test_a_name_no_file_goes_by_does_not_bring_the_others(A, down):  # noqa: F811
-    assert _asked(A, "zip the memo and the pricing sheet", reply="Ok.")[1] == []
-
-
-# ------------------------------------------------------------------------------------------ a file that is to stay out
-THREE = {"Annual memo.md": "memo", "Plan.md": "plan", "Salary notes.md": "SALARY"}
-OUT = """zip these but skip the salary notes|zip everything, don't include the salary notes|zip these minus the notes|zip these, no notes please|
-zip these, leave the notes out|zip all files, ignoring Salary notes.md|zip these files, the notes are private so keep them out|
-zip all the files. Do not include the notes.|Do not include the notes. Zip the rest.|zip these, salary notes stay here|zip these - salary notes|
-zip everything bar the salary notes|zip these save for the salary notes|zip these sans salary notes|zip these (not the salary notes)|
-The salary notes are just for me. Zip everything|zip these and send the salary notes separately|zip these. I'll send the salary notes myself|
-zip these and make sure the salary notes stay home|zip these, then remove the salary notes from it|zip these, salary notes|zip both|
-zip these. The salary notes can wait|zip everything Sara may see|zip everything except the salary notes|
-اضغط كل الملفات من غير Salary notes.md|اضغط الملفات دون الملاحظات|اضغط كل الملفات ولا تضف Salary notes.md|اضغط الملفات ما عدا الملاحظات|
-اضغط هذه الملفات بلا الملاحظات|اضغط هذه الملفات واترك الملاحظات|اضغط هذه الملفات، الملاحظات لي فقط""".replace("\n", "").split("|")
-
-
-def _model_zip(name, names, more=None):
-    def work(root):
-        _put(root, more or {})
-        with zipfile.ZipFile(root / name, "w") as z:
-            for n in names:
-                z.write(root / n, n)
-    return work
-
-
-@pytest.mark.parametrize("ask", OUT)
-def test_a_file_that_is_to_stay_out_never_gets_in(ask):
-    """Whatever the words: the app picks no files, so it writes no zip and tells the model nothing about one."""
-    from meshpool_harness.ui import bundle_api as BA
-    root = Path("/chat")
-    none = {"files": {}, "dropped": set(), "zips": [], "attached": []}
-    rs = [{**none, "files": {n: BA._row(root / n, n, root) for n in THREE}}]
-    assert BA._pick(rs, none, ask, root, {}) == ({}, False)
-
-
-@pytest.mark.parametrize("ask", [OUT[0], OUT[1], OUT[7], OUT[25]])
-def test_the_models_zip_without_that_file_is_left_as_it_is(A, down, ask):  # noqa: F811
-    first = ("three", THREE, "Done.")
-    s, zips, ev = _asked(A, ask, _model_zip("all.zip", ["Annual memo.md", "Plan.md"]), "The two are in all.zip.", first)
-    assert zips == [{"Annual memo.md", "Plan.md"}] and ev["bundle"] == {"path": "all.zip", "count": 2, "left_out": []}
-    assert [p.name for p in A.PROJ.glob("*.zip")] == ["all.zip"] and "[meshpool] The app puts" not in s.bodies[-1]
-    s, zips, ev = _asked(A, ask, None, "The zip is below, without the salary notes.", first)      # and it did nothing
-    assert zips == [] and ev["bundle"]["why"] == "unclear"
-
-
-def test_a_zip_with_more_than_the_named_files_is_made_again(A, down):  # noqa: F811
-    s, zips, _ = _asked(A, "zip just the memo", _model_zip("all.zip", list(THREE)), "It is in all.zip.", ("three", THREE, "Done."))
-    assert zips == [{"Annual memo.md"}]
-
-
-def test_a_zip_is_not_named_after_a_file_that_is_not_in_it(A, down):  # noqa: F811
-    s = _chat(A, [("three", THREE, "Done."), ("zip Annual memo.md and Plan.md", {}, "The zip is below.")], title="Salary notes")
-    assert _zips(s)[0][0]["name"] == "Files.zip"
-
-
-# ------------------------------------------------------------------------------------------ new files, in any words
-NEW2 = {"Invoice 1.md": "1", "Invoice 2.md": "2"}
-
-
-@pytest.mark.parametrize("own", [True, False])
-@pytest.mark.parametrize("ask,made", [
-    ("I need two invoices for my clients. Zip them.", NEW2), ("same letter for Ahmed and Mona, then zip them", NEW2),
-    ("My clients want invoices. Zip them.", NEW2), ("احتاج فاتورتين لعملائي. اضغطهم", NEW2),
-    ("merge the memo and the letter into one document and zip it", {"Merged.md": "m"}),
-    ("combine them into one document and zip it", {"Merged.md": "m"}), ("finish the report and zip it", {"report.md": "r"}),
-    ("redesign the memo as a poster and zip it", {"poster.md": "p"}), ("now a poster for the shop please, and zip it", {"poster.md": "p"})])
-def test_new_files_are_what_is_zipped_however_they_were_asked_for(A, down, ask, made, own):  # noqa: F811
-    s, zips, ev = _asked(A, ask, _model_zip("New.zip", list(made), made) if own else made, "All of it is in New.zip.")
-    assert zips == [set(made)] and ev["bundle"]["count"] == len(made), ev
-    assert _zips(s)[0][0]["name"] == "New.zip"
-
-
-@pytest.mark.parametrize("ask", ["now a poster for the shop please, and zip it", "I need two invoices for my clients. Zip them.",
-                                 "merge the memo and the letter into one document and zip it"])
-def test_older_files_never_stand_in_for_new_ones(A, down, ask):  # noqa: F811
-    s, zips, ev = _asked(A, ask)
-    assert zips == [] and ev["bundle"]["why"] in ("not_made", "unclear")
-
-
-def test_these_beside_new_files_can_be_either_and_the_models_zip_decides(A, down):  # noqa: F811
-    ask = "I need two invoices and zip these"
-    assert _asked(A, ask, _model_zip("old.zip", list(TWO), NEW2), "In old.zip.")[1] == [set(TWO)]
-    assert _asked(A, ask, NEW2)[1] == [set(NEW2)]
-
-
-def test_the_script_that_made_the_files_is_not_in_the_zip(A, down):  # noqa: F811
-    s, zips, _ = _asked(A, "write two invoices and zip them", _model_zip("New.zip", list(NEW2), {**NEW2, "make.py": "x"}), "In New.zip.")
-    assert zips == [set(NEW2)]
-
-
-# ------------------------------------------------------------------------------------------ no zip nobody asked for
-@pytest.mark.parametrize("ask,reply", [
-    ("Write an email asking my client to send me everything", "Dear client, please send me everything."),
-    ("compare the documents in archive.zip", "I do not see archive.zip here."), ("My boss said send me everything", "Which files?"),
-    ('Reply to him: "I will zip these and send them tomorrow"', "Sure: I will zip these and send them tomorrow.")])
-def test_a_message_that_asks_for_no_zip_gets_none(A, down, ask, reply):  # noqa: F811
-    s, zips, ev = _asked(A, ask, reply=reply)
-    assert zips == [] and "bundle" not in ev and "[meshpool] The app puts" not in s.bodies[-1]
-    assert not list(A.PROJ.glob("*.zip"))
 
 
 # ------------------------------------------------------------------------------------------ what a web page uses
@@ -552,11 +433,4 @@ def test_a_zip_a_website_offers_is_the_websites(A, down, ask):  # noqa: F811
     work = _model_zip("files.zip", ["price.md", "menu.md"], {"index.html": "<a href=files.zip>Everything</a>"})
     s, zips, _ = _asked(A, ask, work, "The page links to files.zip.", ("a site", SITE, "Done."))
     assert set(_zip(A.PROJ / "files.zip")) == {"price.md", "menu.md"} and len(list(A.PROJ.glob("*.zip"))) == 1
-    assert "[meshpool] The app puts" not in s.bodies[-1] and "Do not make a zip" not in s.bodies[-1]
-
-
-@pytest.mark.parametrize("ask", ["We need to send everything in a zip to the auditor by Friday. Write a plan for that.",
-                                 "I have to send everything in a zip by Friday. Write a plan for that."])
-def test_a_plan_about_a_zip_is_a_plan(A, down, ask):  # noqa: F811
-    s, zips, ev = _asked(A, ask, {"plan.md": "p"}, "The plan is ready. It says who sends the zip.")
-    assert zips == [] and "bundle" not in ev and not list(A.PROJ.glob("*.zip"))
+    assert not _told(s)

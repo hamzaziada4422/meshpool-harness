@@ -1,8 +1,11 @@
-"""What a zip the model made really holds, and what in it is not the chat's: a hidden file (a key in .env), or a file that
-was in the person's folder before. A weak model asked to "zip these" often packs the whole folder, and the person sends
-that on. bundle_api.py says which files are meant; tests/test_bundle_versions.py holds the rules."""
+"""What a zip really holds, held against the files of its chat: facts for its card, never a change to the zip itself.
+
+A weak model asked to "zip these" often packs the whole folder, and the person sends that on. So the card names what the
+chat did not make, and what is hidden or can hold a key stays out of what the card hands over. Which files are the
+chat's is bundle_api.py's; the rules are in tests/test_bundle.py."""
 from __future__ import annotations
 
+import io
 import os
 import re
 import zipfile
@@ -10,27 +13,72 @@ import zlib
 from pathlib import Path
 
 from meshpool_harness import bundle as B
-from meshpool_harness.core import deliver as DL
 
-_CAP = 20_000
-_FOLDER = re.compile(r"\b(?:folder|directory|project|repo(?:sitory)?|codebase|backup)\b|مجلد(?! مضغوط)|المشروع", re.I)
+_NAMED = 300                                         # names of one kind that a card gets, at most
+_BIG = 2_000_000_000                                 # more than this is not read through to see whether it is whole
+_KEYS = re.compile(r"\.(?:pem|p12|pfx|ppk|jks|keystore|kdbx|env)$|^id_(?:rsa|dsa|ecdsa|ed25519)$|^kubeconfig$|"
+                   r"^credentials$|^(?:credentials|secrets?|service[-_]?account[\w-]*)\.(?:json|ya?ml|toml|ini)$", re.I)
+_KEY_TEXT = re.compile(rb"-----BEGIN [A-Z0-9 ]*PRIVATE KEY")
 
 
-def rows(path) -> list | None:
-    """What a zip holds: [(name, size, crc)], or None when it does not open or is not whole."""
+def name_of(i: zipfile.ZipInfo) -> str:
+    """The name of an entry. Some tools write an Arabic name without saying that it is UTF-8."""
+    if not i.flag_bits & 0x800 and not i.orig_filename.isascii():
+        try:
+            return i.orig_filename.encode("cp437").decode("utf-8").replace("\\", "/")
+        except UnicodeError:
+            pass
+    return i.filename
+
+
+def base(name: str) -> str:
+    return B.fold(re.split(r"[\\/]", str(name))[-1])
+
+
+def _private(z: zipfile.ZipFile, i: zipfile.ZipInfo, deep: int = 0) -> bool:
+    """Hidden, or a file that holds a key: by its name, by its first lines, or in a zip inside the zip."""
+    parts = [p for p in re.split(r"[\\/]", name_of(i)) if p not in ("", ".", "..")]
+    if any(p.startswith(".") or p == "__MACOSX" for p in parts) or (parts and _KEYS.search(parts[-1])):
+        return True
+    if i.flag_bits & 1:                              # under a password: only its name can be read
+        return parts[-1].lower().endswith(".key") if parts else False
     try:
+        with z.open(i) as f:
+            head = f.read(4096)
+        if parts and parts[-1].lower().endswith(".key"):
+            return not head.startswith(b"PK")        # a Keynote file is a zip, a key is not
+        if _KEY_TEXT.search(head):
+            return True
+        if head.startswith(b"PK") and i.filename.lower().endswith(".zip") and i.file_size < 100_000_000 and deep < 3:
+            with zipfile.ZipFile(io.BytesIO(z.read(i))) as inner:
+                return any(_private(inner, x, deep + 1) for x in inner.infolist() if not x.is_dir())
+    except (OSError, ValueError, RuntimeError, NotImplementedError, EOFError, zipfile.BadZipFile, zlib.error):
+        pass
+    return False
+
+
+def look(path) -> dict:
+    """{state: "" | "empty" | "broken" | "unread", rows: [(name, size, crc, under a password, private)]}."""
+    try:
+        if not Path(path).stat().st_size:
+            return {"state": "empty", "rows": []}
         with zipfile.ZipFile(path) as z:
             got = [i for i in z.infolist() if not i.is_dir()]
-            if sum(i.file_size for i in got) > 2_000_000_000 or z.testzip() is not None:
-                return None
-            if any(not i.flag_bits & 0x800 and not i.orig_filename.isascii() for i in got):
-                return None                          # names that arrive as noise on Windows
-            return [(i.filename, i.file_size, i.CRC) for i in got]
-    except (OSError, ValueError, RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib.error):
-        return None
+            if not got:
+                return {"state": "empty", "rows": []}
+            try:
+                if not any(i.flag_bits & 1 for i in got) and sum(i.file_size for i in got) < _BIG and z.testzip() is not None:
+                    return {"state": "broken", "rows": []}
+            except NotImplementedError:              # packed in a way Python cannot open; other programs can
+                pass
+            return {"state": "", "rows": [(name_of(i), i.file_size, i.CRC, bool(i.flag_bits & 1), _private(z, i)) for i in got]}
+    except (zipfile.BadZipFile, zlib.error, EOFError, ValueError, RuntimeError):
+        return {"state": "broken", "rows": []}
+    except OSError:
+        return {"state": "unread", "rows": []}
 
 
-def crc(p: Path) -> int:
+def _crc(p: Path) -> int:
     n = 0
     with open(p, "rb") as f:
         while data := f.read(1 << 20):
@@ -38,104 +86,69 @@ def crc(p: Path) -> int:
     return n
 
 
-def hidden(name: str) -> bool:
-    parts = [p for p in re.split(r"[\\/]", name) if p not in ("", ".", "..")]
-    return any(p.startswith(".") or p == "__MACOSX" for p in parts)
-
-
-def _marks(files) -> set:
-    """(size, crc) of each file that can be read."""
-    out = set()
-    for p in files:
+def check(path, ours, before=()) -> dict:
+    """What the card of a zip says: {count, state, other, differs, hidden, known}. ours: (source, name) of every file the
+    chat made or was given. before: the names of the files in the folder when the reply began.
+    other: what is none of ours. known: all of those were in the folder before, so this chat did not make them.
+    differs: a file of ours under its own name, with other contents (made again after it was packed)."""
+    got = look(path)
+    out = {"count": len(got["rows"]), "state": got["state"], "other": [], "differs": [], "hidden": [], "known": False}
+    sizes, marks, names = {r[1] for r in got["rows"]}, set(), {}
+    for src, name in ours:
+        key = base(name)
+        names.setdefault(key, False)
         try:
-            if Path(p).is_file():
-                out.add((Path(p).stat().st_size, crc(Path(p))))
+            size = Path(src).stat().st_size if Path(src).is_file() else -1
+            names[key] = names[key] or size >= 0
+            if size in sizes:
+                marks.add((size, _crc(Path(src))))
         except OSError:
             continue
+    mine = {B.fold(name) for _, name in ours}
+    theirs = {B.fold(n) for n in before} - mine
+    for name, size, crc, locked, private in got["rows"]:
+        if private:
+            out["hidden"].append(name)
+        elif (size, crc) in marks or (locked and base(name) in names):
+            continue
+        elif base(name) in names and B.fold(name) not in theirs and base(name) != base(path):
+            if names[base(name)]:                    # a file that is no longer there cannot be compared
+                out["differs"].append(name)
+        else:
+            out["other"].append(name)
+    out["known"] = bool(out["other"]) and {base(n) for n in out["other"]} <= {base(n) for n in theirs}
     return out
 
 
-def holds(path, items: list, also) -> int:
-    """How many files a zip has when it is just what was asked for: every one of the items is in it, byte for byte, and
-    beside them only what may be there too (also: other files of the chat). Else 0."""
-    got = rows(path)
-    if not got or any(hidden(n) for n, _, _ in got):
-        return 0
-    have = [(s, c) for _, s, c in got]
-    try:
-        for src, _, _ in items:
-            size = Path(src).stat().st_size
-            if size not in {s for s, _ in have} or (x := (size, crc(Path(src)))) not in have:
-                return 0
-            have.remove(x)
-    except OSError:
-        return 0
-    return len(got) if not have or set(have) <= _marks(also) | _marks(i[0] for i in items) else 0
+def for_card(c: dict) -> dict:
+    """The check without what is empty, and with no more names than a card can use."""
+    out = {k: v[:_NAMED] if isinstance(v, list) else v for k, v in c.items() if v or k == "count"}
+    return {**out, **({"others": len(c["other"])} if c["other"] else {}), **({"hiddens": len(c["hidden"])} if c["hidden"] else {})}
 
 
-def _in_folder(root: Path, sizes: set) -> tuple[dict, set]:
-    """({(size, crc): path} of the files in the folder that have one of these sizes, the names at its top)."""
-    out, top, n = {}, set(), 0
-    for dp, dn, fn in os.walk(root):
-        dn[:] = [d for d in dn if d not in DL._SKIP_DIRS and not d.startswith(".")]
-        for f in fn:
-            n += 1
-            if n > _CAP:
-                return out, top
-            p = Path(dp) / f
-            try:
-                size = p.lstat().st_size
-                if Path(dp) == root and not f.startswith("."):
-                    top.add((f, size))
-                if size in sizes and p.is_file():
-                    out.setdefault((size, crc(p)), p.relative_to(root).as_posix())
-            except OSError:
-                continue
-    return out, top
-
-
-def private(path, ours, root: Path, text: str, understood: bool, meant) -> list[str]:
-    """The entries of a zip the model made that are not the chat's and that the message does not speak of. ours: every file
-    the chat made or was given. meant(name): does a word of the message fit this file? Only for a zip that holds files of
-    the chat: any other is one the person asked for out of their own files."""
-    got = rows(path) or []
-    known = _marks(ours)
-    if not any((s, c) in known for _, s, c in got) or _FOLDER.search(B._INTO_ZIP.sub(" ", B._plain(text))):
-        return []
-    said = B._plain(text).casefold()
-    out = [n for n, _, _ in got if hidden(n) and B._plain(os.path.basename(n)).casefold() not in said]
-    rest = [(n, s, c) for n, s, c in got if (s, c) not in known and n not in out]
-    if not rest:
-        return out
-    disk, top = _in_folder(root, {s for _, s, _ in rest})
-    theirs = [n for n, s, c in rest if (s, c) in disk and not meant(os.path.basename(disk[(s, c)]))]
-    if not understood:
-        # a word nobody could place may stand for one of these files. Not when all of the folder went in
-        have, skip = {(re.split(r"[\\/]", n)[-1], s) for n, s, _ in got}, os.path.basename(str(path))
-        if any(x not in have for x in top if x[0] != skip):
-            theirs = []
-    return out + theirs
-
-
-def without(src, dst, drop) -> dict:
-    """The zip again without these entries. Returns {path, count}; raises OSError."""
+def without(src, dst) -> dict:
+    """The zip again, without what is hidden or holds a key. Returns {count, left_out}. The zip itself stays as it is."""
     dst = Path(dst)
-    tmp, n, drop = dst.parent / f".meshpool-{dst.name}.part", 0, set(drop)
+    tmp, n, left = dst.parent / f".meshpool-{dst.name}.part", 0, []
     try:
         with zipfile.ZipFile(src) as a, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as z:
             for i in a.infolist():
-                if i.filename in drop or i.is_dir():
+                if i.is_dir():
                     continue
-                new = zipfile.ZipInfo(i.filename, i.date_time)
+                if _private(a, i):
+                    left.append({"name": name_of(i), "why": "hidden"})
+                    continue
+                new = zipfile.ZipInfo(name_of(i), i.date_time)
                 new.compress_type, new.external_attr = i.compress_type, i.external_attr
                 with a.open(i) as f, z.open(new, "w", force_zip64=i.file_size > 1 << 30) as out:
                     while data := f.read(1 << 20):
                         out.write(data)
                 n += 1
-        os.replace(tmp, dst)
+        if n:
+            os.replace(tmp, dst)
     finally:
         try:
             tmp.unlink(missing_ok=True)
         except OSError:
             pass
-    return {"path": str(dst), "count": n}
+    return {"count": n, "left_out": left}
