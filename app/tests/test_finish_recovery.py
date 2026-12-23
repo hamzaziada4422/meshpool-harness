@@ -45,6 +45,11 @@ def _say(text):
     return {"role": "assistant", "content": text}
 
 
+def _work(text):
+    """A reply after a call: a reply that says the work is done with no call behind it is its own case (agent/intent.py)."""
+    return [{"role": "assistant", "content": "", "tool_calls": [_call(9, "bash", {"command": "echo ok"})]}, _say(text)]
+
+
 def _nudges(a, mark="[meshpool]"):
     return [m["content"] for m in a.messages if m.get("role") == "user" and str(m.get("content", "")).startswith(mark)]
 
@@ -113,18 +118,26 @@ ASK3 = "1. Rename the config loader\n2. Update the changelog\n3. Bump the versio
 
 
 def test_a_list_item_left_out_gets_one_push_and_the_next_reply_ends_the_turn(tmp_path):
-    a, seen, _, _ = _agent(tmp_path, [_say("Renamed the config loader and updated the changelog."),
-                                      _say("Bumped the version number to 1.2.")])
+    a, seen, _, _ = _agent(tmp_path, _work("Renamed the config loader and updated the changelog.")
+                           + [_say("Bumped the version number to 1.2.")])
     a.send(ASK3)
-    assert len(seen) == 2
+    assert len(seen) == 3
     (n,) = [x for x in _nudges(a) if "no trace" in x]
+    n = n.split("Already there")[0]
     assert "Bump the version number" in n and "Rename" not in n
 
 
 def test_a_fully_answered_list_is_not_pushed(tmp_path):
-    a, seen, _, _ = _agent(tmp_path, [_say("Renamed the config loader, updated the changelog, bumped the version.")])
+    a, seen, _, _ = _agent(tmp_path, _work("Renamed the config loader, updated the changelog, bumped the version."))
     a.send(ASK3)
-    assert len(seen) == 1
+    assert len(seen) == 2
+
+
+def test_work_that_is_only_claimed_is_asked_for(tmp_path):
+    a, seen, _, _ = _agent(tmp_path, [_say("Done. I renamed the config loader, updated the changelog and bumped the version.")]
+                           + _work("Renamed the config loader, updated the changelog, bumped the version."))
+    a.send(ASK3)
+    assert len(seen) == 3 and any("no tool was called" in x for x in _nudges(a))
 
 
 def test_a_short_question_is_not_pushed(tmp_path):
@@ -134,9 +147,10 @@ def test_a_short_question_is_not_pushed(tmp_path):
 
 
 def test_the_push_is_capped_at_one_per_turn(tmp_path):
-    a, seen, _, _ = _agent(tmp_path, [_say("Renamed the config loader and updated the changelog.")] * 3)
+    a, seen, _, _ = _agent(tmp_path, _work("Renamed the config loader and updated the changelog.")
+                           + [_say("Renamed the config loader and updated the changelog.")] * 2)
     a.send(ASK3)
-    assert len(seen) == 2
+    assert len(seen) == 3
 
 
 def test_a_missing_file_gets_a_push(tmp_path):
@@ -225,12 +239,12 @@ def test_no_second_push_after_get_capability_already_ran(tmp_path):
 def test_a_steer_after_the_list_is_not_judged_against_the_old_list(tmp_path):
     """Second review: "thanks, now run the tests" after a finished list got "Part of the request has no trace" for the
     list again, because the check read the first message of the chat, not the steer."""
-    a, seen, _, _ = _agent(tmp_path, [_say("Renamed the config loader, updated the changelog, bumped the version."),
-                                      _say("All 40 tests pass."), _say("ok")])
+    a, seen, _, _ = _agent(tmp_path, _work("Renamed the config loader, updated the changelog, bumped the version.")
+                           + _work("All 40 tests pass.") + [_say("ok")])
     a.send(ASK3)
     a.steer("thanks, now run the tests")
     a.resume_steers()
-    assert len(seen) == 2 and not [x for x in _nudges(a) if "no trace" in x]
+    assert len(seen) == 4 and not [x for x in _nudges(a) if "no trace" in x]
 
 
 def test_a_big_file_written_last_does_not_hide_the_earlier_work(tmp_path):

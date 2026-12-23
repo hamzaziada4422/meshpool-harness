@@ -1336,6 +1336,9 @@ class Session:
                 swallowed(_e, "ui.agent_api.Session._deliver_files.brand_guard")
             if good:
                 DL.register([g for g in good if not g["inside"]])
+            if not (good or bad or missing):         # "send me everything": the files this chat made that the reply names
+                from meshpool_harness.agent import intent as INT
+                good = DL.verified(INT.chat_files_in(getattr(self, "agent", None), reply), root)[0]
             if good or bad or missing:
                 self.emit({"type": "files", "files": good[:50], "broken": bad[:10], "missing": missing[:10]})
         except Exception as _e:  # noqa: BLE001 - a check must never break a turn
@@ -4242,6 +4245,8 @@ class Session:
         built_in = self.harness["type"] not in ("acp", "pi")
         if built_in and isinstance(idx, int) and 0 < idx <= len(self.agent.messages):
             self.agent.messages = self.agent.messages[:idx]
+            if getattr(self.agent, "asked", None) is not None:
+                self.agent.asked.undone(self.workdir, idx)
             self.agent.save()
             with self.lock:
                 self._open_deltas = []
@@ -4484,6 +4489,7 @@ class Session:
                 "style": self.style_id() or _default_style(), "incognito": bool(self.incognito),
                 "no_internet": bool(self.no_internet), "internet_off": self.internet_off(),
                 "worktree": meta.get("worktree") or None, "versions": meta.get("versions") or {},
+                "asked": a.asked.public() if getattr(a, "asked", None) is not None else [],     # agent/asked.py
                 "epoch": self.epoch, "turns": _own_turns(self.cp),
                 "checkpoints_note": self.cp.disabled if self.cp else "",
                 "events": evs, "total": since + len(raw) if since <= n else n,

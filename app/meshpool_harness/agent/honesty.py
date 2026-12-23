@@ -245,6 +245,15 @@ _SOURCING = re.compile(r"(?i)\b(all|every|each)\b[^.\n]{0,40}\b(figures?|numbers
 def compare_reply(res: dict, final: str, deliverable: str = "") -> str:
     """Pass 2. One plain sentence when a figure could not be traced (and what the reply said about it), or when the
     check could not run; "" when all is well."""
+    from meshpool_harness.replytext import scripts
+    sc = scripts(final or "")
+    arabic = bool(sc) and max(sc, key=sc.get) == "arabic"      # the line goes under an Arabic reply: it is Arabic too
+    if arabic and res.get("status") == "not_verified" and res.get("todo"):
+        return f"لم تتم مراجعة الأرقام في {deliverable or 'الملف'} على ملفاتك، فراجعها قبل استخدامها."
+    if arabic and res.get("unsupported"):
+        b = res["unsupported"]
+        return (f"لم أجد في ملفاتك مصدرا لبعض الأرقام في {b[0]['file']} (العدد: {len(b)})، مثل: "
+                + "؛ ".join(f"\"{x['line'][:70]}\"" for x in b[:2]) + ". راجعها قبل استخدامها.")
     if res.get("status") == "not_verified" and res.get("todo"):
         return (f"The figures in {deliverable or 'the file'} were not checked against your files ({res.get('why')}), "
                 "so check them before you use them.")

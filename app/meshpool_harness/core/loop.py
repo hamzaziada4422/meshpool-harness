@@ -125,13 +125,16 @@ def _keep_reasoning(ledger, model: str) -> bool:
 _HALF_CHAR = re.compile("[\ud800-\udfff]|\\\\u[dD][89a-fA-F]")       # half a character, as it is or escaped
 
 
-def _sanitize_calls(calls: list, bad: list | None = None) -> list:
+def _sanitize_calls(calls: list, bad: list | None = None, tools: dict | None = None, finished: bool = False) -> list:
     """A tool call with invalid JSON arguments (e.g. truncated output, or two calls merged by a stream) makes the next
     request invalid (gateway HTTP 400). Arguments that are complete but not strict JSON (a raw newline in a string, a
     trailing comma) are repaired and the call runs. Otherwise the call is kept with arguments the API accepts that say
     what went wrong: {"__truncated__": true} when the text stops part-way, {"__invalid_json__": "<why>"} when it is
     complete but unreadable; tools.bad_args_error turns either into the tool result, for built-in and MCP tools alike.
-    `bad`, when given, gets one dict per replaced call: id, name, the raw text, kind and why (for the run's trace)."""
+    `bad`, when given, gets one dict per replaced call: id, name, the raw text, kind and why (for the run's trace).
+    `tools` ({name: parameters} of what was offered) puts right the tool's name and the arguments' names as well, and
+    `finished` says that the reply ended by itself (core/callfix.py)."""
+    from . import callfix
     from .wire import arguments_problem, repair_arguments
     out = []
     for i, c in enumerate(calls):
@@ -146,6 +149,9 @@ def _sanitize_calls(calls: list, bad: list | None = None) -> list:
         a = f.get("arguments")                       # validate() answers this one with the tools there are
         if isinstance(a, dict):                      # some OpenAI-compatible servers send an object
             f["arguments"] = json.dumps(a)
+            a = f["arguments"]
+        if tools and a:
+            f["name"], f["arguments"] = callfix.understand(f["name"], a, tools, finished)
             a = f["arguments"]
         if not a:                                    # none given: null, "" or false
             f["arguments"] = a = "{}"
@@ -433,7 +439,9 @@ def _run_loop(task_text: str, *, client, model: str, profile, ws: Workspace, ctx
         if msg.get("reasoning_content") and _keep_reasoning(_led, model):   # DeepSeek/Kimi thinking: sent back in the turn
             keep["reasoning_content"] = msg["reasoning_content"]
         if calls and os.environ.get("MH_SANITIZE_CALLS", "1") == "1":
-            calls = _sanitize_calls(calls)
+            from . import callfix as _CF
+            _why = str(((resp.get("choices") or [{}])[0] or {}).get("finish_reason") or "")
+            calls = _sanitize_calls(calls, tools=_CF.params_of(tools), finished=_why in _CF.WHOLE)
         # an accepted finish/need_context returns at once, so they must run after every other call in the reply
         _orig = calls
         calls = [c for c in calls if (c.get("function") or {}).get("name") not in ("finish", "need_context")] + \

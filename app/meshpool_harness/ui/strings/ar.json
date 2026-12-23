@@ -834,6 +834,8 @@
  "panel.worktree": "نسخة معزولة",
  "panel.close": "إغلاق اللوحة",
  "panel.done": "تم",
+ "panel.asked": "ما طلبته",
+ "panel.asked_n": "{i} من {n} جاهز",
  "panel.working": "يعمل",
  "panel.waiting": "في انتظارك",
  "panel.stopped": "متوقف",

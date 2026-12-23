@@ -42,6 +42,10 @@ from meshpool_harness.core import tools as T
 from meshpool_harness.core import usage
 from meshpool_harness.core.client import (_plain_notes, _replace_notes, _reply_chars, _trailing_notes,
                                           _withhold_latest_output, classify_error, rate_limit_wait, stated_wait)
+from meshpool_harness.agent import asked as ASKED
+from meshpool_harness.agent import intent as INT
+from meshpool_harness.agent import undo_tool as UNDO
+from meshpool_harness.core import callfix as CF
 from meshpool_harness.core.loop import _compact, _sanitize_calls
 from meshpool_harness.core.tools import ToolError, Workspace, clean, validate
 from meshpool_harness.core import stream as ST
@@ -1533,6 +1537,8 @@ def _summary_of(name: str, args: dict) -> str:
         return str(args.get("question", ""))[:160]
     if name == "use_skill":
         return args.get("name", "")
+    if name == UNDO.NAME:
+        return args.get("path", "")
     if name == "ask_user":
         qs = args.get("questions") if isinstance(args.get("questions"), list) else []
         return " / ".join(str(q.get("question", "")) for q in qs if isinstance(q, dict))[:300]
@@ -1927,7 +1933,7 @@ _ACT_OFFER = re.compile(r"\b(?:if you|would you|do you want|want me to|let me kn
                         r"if that|if needed|if it helps|happy to)\b", re.I)
 
 
-def malformed_fallback(root, since: float, made: str | None = None) -> str:
+def malformed_fallback(root, since: float, made: str | None = None, asked: str = "") -> str:
     """The answer when the model's last reply was a command, markup or a path twice over: what the turn made, from
     the file itself ("Made rooms-summary.xlsx, 1 sheet."), else a plain line that asks the user to ask."""
     path = made or ""
@@ -1942,7 +1948,12 @@ def malformed_fallback(root, since: float, made: str | None = None) -> str:
         return done
     if path:
         return f"Made {Path(path).name}."
-    return "The work is done, but my last message came out as a command instead of an answer. Ask me what changed."
+    from meshpool_harness.replytext import scripts     # nothing shows that the work was done, so it is not said (INTENT)
+    if (sc := scripts(asked)) and max(sc, key=sc.get) == "arabic":
+        return ("\u062e\u0631\u062c\u062a \u0631\u0633\u0627\u0644\u062a\u064a \u0627\u0644\u0623\u062e\u064a\u0631\u0629 \u0643\u0623\u0645\u0631 \u0628\u062f\u0644\u0627 \u0645\u0646 \u0625\u062c\u0627\u0628\u0629\u060c "
+                "\u0648\u0644\u0627 \u0623\u0633\u062a\u0637\u064a\u0639 \u062a\u0623\u0643\u064a\u062f \u0623\u0646 \u0627\u0644\u0639\u0645\u0644 \u0627\u0643\u062a\u0645\u0644. \u0627\u0633\u0623\u0644\u0646\u064a \u0639\u0645\u0627 \u062a\u063a\u064a\u0631\u060c \u0623\u0648 \u0623\u0631\u0633\u0644 \u0637\u0644\u0628\u0643 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649.")
+    return ("My last message came out as a command instead of an answer, so I cannot say that the work is finished. Ask me "
+            "what changed, or send your request again.")
 
 
 def _announces_action(final: str, offers_wait: bool = True) -> bool:
@@ -4212,6 +4223,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self._effort_noted = ""
         self.lane = "task"                     # per message: chat (answer fast, fast model if set), task, deep
         self._own_prompt = os.environ.pop("MH_SYSTEM_PROMPT", "")    # --system-prompt: this run's agent only
+        self.asked = ASKED.Asked()                     # the things the person asked for, ticked off (agent/asked.py)
         self.messages = [{"role": "system", "content": self.system_prompt()}]
         self.title = ""
 
@@ -4693,7 +4705,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             # A quick question carries the tools it can need (look, change, run, search), not the 19 of a long job:
             # 2k tokens less on every call. Once a message asks for more, the whole set stays for the chat, so the
             # prompt prefix does not flip back and forth.
-            names = [n for n in names if n in _CHAT_TOOLS or n in CAP_TOOLS]
+            names = [n for n in names if n in _CHAT_TOOLS or n in CAP_TOOLS or n == UNDO.NAME]
         elif self.profile == "work" and os.environ.get("MH_LITE_WORK_TOOLS", "0") == "1":
             # MH_LITE_WORK_TOOLS=1 (off by default, unmeasured): a Work chat carries the 14 tools a document or data job
             # uses, not the 20 of a long coding job (background shells, notebooks, sub-agents): 1.5k tokens a call.
@@ -4816,6 +4828,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             drop = self._dropped()
             names = names + [n for n in CAP_TOOLS if n not in names and n not in drop]
         names = self._with_goal_ask(names)
+        if UNDO.NAME not in names and UNDO.offered(self):    # last: the list only ever grows at its end
+            names = names + [UNDO.NAME]
         if self._net_off():                              # the web tools are not offered at all, on any route
             from meshpool_harness import offline as OFF
             names = [n for n in names if not OFF.web_tool(n)]
@@ -5217,6 +5231,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self.created = time.time()
         self.usage = {"in": 0, "cached": 0, "out": 0, "calls": 0}
         self._todos = []
+        self.asked = ASKED.Asked()
         self.unfinished = False
         self.messages = [{"role": "system", "content": self.system_prompt()}]
         self.ws = Workspace(str(self.root), str(self.dir / "tool-output"))
@@ -5407,6 +5422,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                      # byte-stable for the cache, so this note overrides them)
         body += self._ci_note(text)
         body += self._repro_note(text)
+        body += INT.before(self, str(asked or "").split("\n\n\u200b")[0], len(self.messages))   # this chat's files, what is still open
         body += self._attempt_note()                 # failed attempts of earlier turns, before RESUME_NOTE
         if getattr(self, "unfinished", False):
             self.unfinished = False
@@ -5734,7 +5750,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         offered = [t["function"]["name"] for t in self.tool_schemas()]
                     except Exception:  # noqa: BLE001
                         offered = []
-                    if _TC.recover(msg, offered) and streamed:
+                    if (_TC.recover(msg, offered) or self._command_meant(msg, offered)) and streamed:
                         self.emit({"type": "stream_reset"})   # the raw call text was shown as it streamed: drop it
                         streamed = False
                 elif tools_off and isinstance(msg.get("content"), str):
@@ -5779,7 +5795,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 cut = {i for i, c in enumerate(msg.get("tool_calls") or [])
                        if cut_off and (not native or not _args_ok(c))}
                 bad_args: list = []
-                calls = _sanitize_calls(msg.get("tool_calls") or [], bad_args)
+                calls = _sanitize_calls(msg.get("tool_calls") or [], bad_args,          # what the call means, however
+                                        self._offered_params(msg["tool_calls"]) if msg.get("tool_calls") else None,   # it was written
+                                        self._finish in CF.WHOLE and not cut)
                 cut = {calls[i]["id"] for i in cut}
                 if bad_args:                           # what the model really sent, so the next one is diagnosable
                     from meshpool_harness.core import runtrace as _RT
@@ -6303,6 +6321,15 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             self.emit({"type": "assistant", "text": done, "streamed": False, "has_tools": False})
                             final = done
                             break
+                    if (not self.plan and not tools_off and not self._pace_wrapped and not getattr(self, "goal_active", False)
+                            and not getattr(self, "_delegate_depth", 0) and not getattr(self, "reports_to_agent", False)
+                            and not getattr(self, "_is_grader", False) and os.environ.get("MH_FINISH_CHECK", "1") != "0"):
+                        name, note = INT.after(self, g, final)    # nothing done yet, another file than the one named,
+                        if note:                                  # a part of the request missing: in every wire style
+                            g[name + "_nudged"] = len(self.messages)
+                            self._nudged(g, name)
+                            self.messages.append({"role": "user", "content": note})
+                            continue
                     if (not self.plan and not tools_off and not cx and not self._pace_wrapped
                             and not getattr(self, "goal_active", False) and not getattr(self, "_delegate_depth", 0)
                             and not any(g.get(k) for k in ("finish_nudged", "todo_nudged", "tools_nudged", "act_nudged",
@@ -6357,7 +6384,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             g["malformed_nudged"] = len(self.messages)
                             self.messages.append({"role": "user", "content": _TCM.MALFORMED_NUDGE})
                             continue
-                        done = malformed_fallback(self.root, g.get("t0", 0), g.get("made"))
+                        done = malformed_fallback(self.root, g.get("t0", 0), g.get("made"),
+                                                  str(getattr(self, "_asked_text", "") or ""))
                         self.messages.append({"role": "assistant", "content": done})
                         self.emit({"type": "assistant", "text": done, "streamed": False, "has_tools": False})
                         final = done
@@ -6467,6 +6495,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     pages = sum(1 for _, im in shots if im.get("label"))
                     self._attach_images(shots, lim=max(2, min(pages, int(os.environ.get("MH_MAX_IMAGES", "4") or 4))))
                 self._track_progress(calls, step_out, g)
+                INT.step(self, g)                       # the things asked for that are there now are ticked off
                 self._watch_rebuilds(calls, g)          # EDITA_RUN_PLAN 1.1: rebuilds that change nothing stop the build
                 step_note = self._step_budget(g)        # counts every step, so it runs even when another guard speaks
                 note = self._refusal_escalation(g) or self._budget_escalation(g, turn) or step_note
@@ -9861,6 +9890,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                           else str(args.get("cmd") if name == "exec_command" else args.get("command") or ""))
                 self.ws.__dict__.setdefault("sbx_offline", set()).add(script.strip())
             return True, ""                    # local git writes in the project repo (add, commit, stash...)
+        if name == UNDO.NAME and not risky and (self.mode == "edits" or self.mode == "ask" and _sandbox_auto_on()):
+            return True, ""                    # puts kept copies back, in the folder, and can itself be undone
         if office_w and not risky and not orisk and not destr and (
                 self.mode == "edits" or self.mode == "ask" and _sandbox_auto_on()):   # no shell: the tool writes in the folder itself
             return True, ""                    # a new office file, or an undoable change to one, in the folder
@@ -9962,7 +9993,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     # first-hour run, 0.0.18: "Use schedule task (meshpool-assistant)?" named the server, not the act
                     "schedule_task": "Schedule a task", "delete_scheduled_task": "Delete a scheduled task",
                     "memory_save": "Remember this", "memory_forget": "Forget a saved memory",
-                    "project_note": "Save a note for this project"}.get(tool) or ("Use " + tool.replace("_", " ") + " ("
+                    "project_note": "Save a note for this project",
+                    UNDO.NAME: "Take back the last change" + (" to" if target else "")}.get(tool) or ("Use " + tool.replace("_", " ") + " ("
                                                               + (name.split('__')[1] if '__' in name else name).replace("_", " ") + ")")
             if tool == "schedule_task" and str(args.get("name") or "").strip():
                 target = '"' + str(args.get("name")).strip()[:60] + '"'
@@ -10609,11 +10641,44 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         RT.tool(self, f.get("name", ""), a, out, t0)
         return out
 
+    def _command_meant(self, msg: dict, offered: list) -> bool:
+        """"Running this now:" and a shell block, with no call: the block is the call. Never when the request was for
+        words (a question, "show me the command"), or when the reply only shows a command."""
+        from meshpool_harness.core import textcalls as TC
+        said, cmd = TC.command_at_end(msg.get("content"))
+        tool = CF.name_of("bash", offered)
+        asked = str(getattr(self, "_asked_text", "") or "").split("\n\n\u200b")[0]
+        if not (cmd and tool and self._finish in CF.WHOLE and INT.says_it_will(said)) or self.plan \
+                or _FIN.is_question(asked) or PACE.report_only(asked):
+            return False
+        import uuid
+        msg["content"] = said
+        msg["tool_calls"] = [{"id": f"call_{uuid.uuid4().hex[:12]}", "type": "function", "function": {
+            "name": tool, "arguments": json.dumps({"cmd" if tool == "exec_command" else "command": cmd}, ensure_ascii=False)}}]
+        return True
+
+    def _offered_params(self, calls=()) -> dict:
+        """{tool: its parameters} of what this request offers the model (core/callfix.py). A connector's tool that is
+        there but not on the list keeps its name when `calls` has it: it is not taken for another one."""
+        try:
+            out = CF.params_of(self.tool_schemas())
+            for c in calls if isinstance(calls, list) and self.mcp else []:
+                n = (c.get("function") or {}).get("name") if isinstance(c, dict) else None
+                if isinstance(n, str) and n not in out and self.mcp.has(n):
+                    out[n] = {}
+            return out
+        except Exception as _e:  # noqa: BLE001 - a list that cannot be built leaves the call as it was sent
+            swallowed(_e, "agent.core._offered_params")
+            return {}
+
     def _run_tool_raw(self, c: dict, cut: bool = False) -> str:
         t0 = time.time()
         f = c.get("function") or {}
         name, raw = f.get("name", ""), f.get("arguments") or "{}"
         cid = c.get("id", "")
+        offered = self._offered_params([c])
+        if not cut:
+            name, raw = CF.understand(name, raw, offered)     # a call that did not come through the turn's loop
         try:
             args = json.loads(raw) if isinstance(raw, str) else dict(raw)
             if not isinstance(args, dict):
@@ -10693,6 +10758,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 args = OL.parse(name, raw, self._office_live_host())
             except ToolError as e:
                 bad = e
+        elif not is_mcp and name not in offered and name not in T.SCHEMAS:
+            bad = ToolError(CF.unknown_tool(name, offered) if offered else f"unknown tool '{name}'")
         elif not is_mcp:
             try:
                 args = validate(name, raw, self._tool_names() + (
@@ -10774,6 +10841,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             elif name == "delegate_task":
                 from meshpool_harness.agent import delegate as DL
                 out, ok = DL.run_tool(self, args)      # not _wait: on Stop it returns the finished reports
+            elif name == UNDO.NAME:
+                out = UNDO.run(self, args)
             elif name == "run_code":
                 from meshpool_harness.agent import codemode as CM
                 out, ok = CM.run(self, args.get("code"), args.get("timeout"), getattr(self, "_run_code_tools", None))
@@ -11249,7 +11318,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         "plan": self.plan, "title": self.title, "usage": self.usage,
                         "unfinished": bool(getattr(self, "unfinished", False) or getattr(self, "_running", False)),
                         "route": self.route.to_dict() if getattr(self, "route", None) is not None else None,
-                        "route_text": getattr(self, "_route_text", "")}
+                        "route_text": getattr(self, "_route_text", ""), "asked": self.asked.dump() if getattr(self, "asked", None) is not None else {}}
                 pn, pfp = getattr(self, "_persist_n", None), getattr(self, "_persist_fp", None)
                 if getattr(self, "_persist_dir", None) != str(self.dir):     # /clear gave the chat a new id: start over
                     pn = None
@@ -11266,7 +11335,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         "updated": meta["updated"], "model": meta["model"], "model_choice": self.model,
                         "plan": self.plan, "harness": "meshpool-work" if self.profile == "work" else "meshpool-code",
                         "kind": "cowork" if self.profile == "work" else "code", "usage": self.usage,
-                        "unfinished": meta["unfinished"], "route": meta["route"], "route_text": meta["route_text"],
+                        "unfinished": meta["unfinished"], "route": meta["route"], "route_text": meta["route_text"], "asked": meta["asked"],
                         "extra_roots": [str(x) for x in getattr(self.ws, "extra_roots", [])],
                         "messages": msgs})
                 else:
@@ -11328,6 +11397,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         a.plan = bool(best.get("plan"))
         a.effort = effort_choice(best.get("effort") or a.effort)
         a.unfinished = bool(best.get("unfinished"))
+        a.asked = ASKED.Asked.load(best.get("asked"))
         extra = []                                    # /add-dir folders, checked again: the rules may have changed
         for x in best.get("extra_roots") or []:
             try:

@@ -1,0 +1,311 @@
+"""The person gets what they meant, whichever model runs (INTENT). What a strong model knows by itself, the app knows and
+says to any model, once, in words it can act on:
+
+- before the turn: which files this chat made and changed, and what is still open from an earlier list (`before`);
+- before the reply: that nothing was done yet, that another file was changed than the one named, that the last change was
+  only made again, that a part of the request is missing (`after`).
+
+Each note goes by what happened in the turn (the calls, the files, the reply), not by words of the request, names the
+thing it means, and leaves the model a way to say "that was right". None of them refuses a call."""
+from __future__ import annotations
+
+import functools
+import json
+import os
+import re
+from pathlib import Path
+
+from meshpool_harness.agent.asked import _FILE, _alike, SEP, words
+from meshpool_harness.core import finishing as FIN
+from meshpool_harness.core.swallowed import swallowed
+
+# a person's own documents: in a code project a change to another file than the one named is everyday work
+_DOCS = {".xlsx", ".xlsm", ".xls", ".csv", ".ods", ".docx", ".doc", ".odt", ".pptx", ".ppt", ".odp", ".pdf", ".txt", ".rtf"}
+_SKIP = {".git", ".meshpool", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", "target"}
+
+
+# ---------- what the chat did -----------------------------------------------------------------------------------------------
+def _never_raises(default):
+    """These notes help a turn; an error in one of them must not end it."""
+    def deco(fn):
+        @functools.wraps(fn)
+        def run(*a, **k):
+            try:
+                return fn(*a, **k)
+            except Exception as e:  # noqa: BLE001
+                swallowed(e, "agent.intent." + fn.__name__)
+                return default
+        return run
+    return deco
+
+
+def _own(p: str) -> bool:
+    return not any(x in _SKIP or x.startswith(".") for x in str(p).replace("\\", "/").split("/"))
+
+
+def turns(agent) -> list:
+    """The chat's turns with the files each changed ({"changed": [{"path", "status"}], "done", "title"}), oldest first."""
+    cp = getattr(agent, "checkpoint", None)
+    try:
+        return [dict(t, changed=[c for c in t.get("changed") or [] if _own(c["path"])]) for t in cp.turns()] if cp else []
+    except Exception:  # noqa: BLE001 - no history: the checks that need one stay quiet
+        return []
+
+
+def wrote(agent, g: dict | None = None) -> list:
+    """The files this turn has written so far, relative to the folder."""
+    cp = getattr(agent, "checkpoint", None)
+    try:
+        got = cp.turn_written() if cp else None
+        if got is None and g is not None:                      # Undo is off: by the time on the files
+            from meshpool_harness.file_net import written_since
+            got = written_since(Path(agent.root), g.get("t0", 0) + 1)
+        return [p for p in got or [] if _own(p)]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def here(root, cap: int = 400) -> list:
+    """The files in the folder, two folders deep."""
+    out, base = [], str(root)
+    try:
+        for d, dirs, files in os.walk(base):
+            rel = os.path.relpath(d, base).replace("\\", "/")
+            deep = 0 if rel == "." else rel.count("/") + 1
+            dirs[:] = sorted(x for x in dirs if x not in _SKIP and not x.startswith(".") and deep < 2)
+            out += [f if rel == "." else f"{rel}/{f}" for f in sorted(files) if not f.startswith((".", "~$"))]
+            if len(out) >= cap:
+                break
+    except OSError:
+        return []
+    return out[:cap]
+
+
+def _ext(p: str) -> str:
+    return os.path.splitext(str(p))[1].lower()
+
+
+def _same_kind(root, like: list, but: set) -> list:
+    kinds = {os.path.splitext(p)[1].lower() for p in like} - {""}
+    return [f for f in here(root) if os.path.splitext(f)[1].lower() in kinds and f not in but]
+
+
+def _list(files, n: int = 8) -> str:
+    files = list(files)
+    return ", ".join(files[:n]) + (f" and {len(files) - n} more" if len(files) > n else "")
+
+
+# ---------- before the turn ---------------------------------------------------------------------------------------------------
+def files_note(agent) -> str:
+    """The files this chat made and changed, for "make it shorter", "the other one", "send me everything": the messages
+    that made them may be long gone from the model's view."""
+    done = [t for t in turns(agent) if t.get("done") and t["changed"]]
+    if not done:
+        return ""
+    root = Path(agent.root)
+    files: list = []
+    for t in reversed(done):
+        files += [c["path"] for c in t["changed"] if c["path"] not in files and (root / c["path"]).exists()]
+    last = done[-1]
+    now = [c["path"] + (" (deleted)" if c["status"] == "deleted" else "") for c in last["changed"]]
+    out = f"[meshpool] The last change in this chat was to {_list(now, 4)}"
+    title = " ".join(str(last.get("title") or "").split())[:80]
+    out += f", for \"{title}\"." if title else "."
+    if files:
+        out += f" Files this chat made or changed, newest first: {_list(files, 20)}."
+    other = _same_kind(root, [c["path"] for c in last["changed"]], set(files))
+    if other:
+        out += f" Other files here of the same kind: {_list(other)}."
+    return out + " When the user says \"it\", \"that\" or \"the other one\", it is most likely one of these."
+
+
+@_never_raises([])
+def chat_files_in(agent, reply: str) -> list:
+    """The files this chat made or changed that a reply names, still there: they get their card again."""
+    said, out = str(reply or "").lower(), []
+    for t in turns(agent):
+        for c in t["changed"]:
+            name = c["path"].rsplit("/", 1)[-1].lower()
+            if c["path"] not in out and re.search(r"(?<![\w.-])" + re.escape(name) + r"(?![\w-])", said) \
+                    and (Path(agent.root) / c["path"]).is_file():
+                out.append(c["path"])
+    return out
+
+
+@_never_raises("")
+def before(agent, asked: str, mi: int) -> str:
+    """The hidden notes for this message ("" when there is nothing to say), and the list of things it asks for."""
+    if getattr(agent, "_delegate_depth", 0) or getattr(agent, "_is_grader", False):
+        return ""
+    out = []
+    lst = getattr(agent, "asked", None)
+    if lst is not None:
+        out.append(lst.hear(asked, mi))
+    note = files_note(agent)
+    if note and not any(note in str(m.get("content") or "") for m in agent.messages if m.get("role") == "user"):
+        out.append(note)
+    return "".join("\n\n" + SEP + x for x in out if x)
+
+
+# ---------- during the turn --------------------------------------------------------------------------------------------------------
+@_never_raises(None)
+def step(agent, g: dict | None = None) -> None:
+    """After each round of calls: what is there now is ticked off (the Progress tab shows it as it happens)."""
+    lst = getattr(agent, "asked", None)
+    if lst is not None and lst.open():
+        lst.saw(wrote(agent, g))
+
+
+# ---------- before the reply ---------------------------------------------------------------------------------------------------------
+# What the loop's own reader of promises (core._announces_action: "I'll check ...", "Writing it now.") does not know: work
+# said to be under way with no verb, a wait, and Arabic, where the future sits on the verb. These are forms of the
+# model's own reply. Words that only look like them (\u0633\u0646\u0629 "year", \u0633\u0627\u0639\u0629 "hour", \u0647\u062f\u0641 "goal") are not promises.
+_WILL = re.compile(
+    r"\b(?:working on (?:it|this|that|them)|on it|(?:give me|in|just|only) (?:a|one|a few) (?:moment|minute|second|sec|bit|minutes|moments|seconds)|"
+    r"one (?:moment|sec|second|minute)|right away|starting (?:with|on)|"
+    r"(?:running|doing|making|creating|writing|preparing) (?:this|that|it|them) (?:now|for you))\b|^next is\b"
+    r"|(?:^|\s)(?:\u0633\u0623(?!\u0644)\S{2,}|\u0633\u0627(?:\u0642\u0648\u0645|\u0639\u0645\u0644|\u0636\u064a\u0641|\u0628\u062f\u0623|\u0628\u062f\u0627|\u0643\u062a\u0628|\u062c\u0647\u0632|\u0646\u0641\u0630|\u0646\u0634\u0626|\u062d\u0636\u0631)\S*|\u0633\u0648\u0641 \u0623\S+|\u062c\u0627\u0631\u064a|\u062c\u0627\u0631\u064d|\u0644\u062d\u0638\u0629|\u0644\u062d\u0638\u0627\u062a|\u0623\u0628\u062f\u0623|\u0627\u0628\u062f\u0623|\u0627\u0644\u062a\u0627\u0644\u064a"
+    r"|\u0647(?:\u0639\u0645\u0644|\u0636\u064a\u0641|\u0628\u062f\u0623|\u0628\u062f\u0627|\u062c\u0647\u0632|\u0643\u062a\u0628|\u063a\u064a\u0631|\u0639\u062f\u0644|\u0634\u0648\u0641|\u0631\u0627\u062c\u0639|\u062d\u0636\u0631|\u0646\u0641\u0630|\u0642\u0648\u0645|\u0637\u0644\u0639)\S*)(?=[\s.:\u060c!]|$)", re.I)
+_WAITS = re.compile(r"\b(?:if you|let me know|would you|do you|shall i|should i|once you|when you|unless you|i(?:'|\u2019)ll need|i will need|"
+                    r"can(?:'|\u2019)t|cannot|unable)\b|(?:^|\s)(?:\u0625\u0630\u0627|\u0627\u0630\u0627|\u0644\u0648|\u0647\u0644|\u0644\u0627 \u0623\u0633\u062a\u0637\u064a\u0639|\u0644\u0627 \u064a\u0645\u0643\u0646\u0646\u064a)\s", re.I)
+
+
+def says_it_will(text: str) -> bool:
+    """The text ends by saying that the work comes next, and gives it to nobody else to decide."""
+    t = " ".join(re.sub(r"[*_`#>]", "", str(text or "")).split())
+    last = re.split(r"(?<=[.!?\u061f:])\s+", t)[-2:]
+    if not last or re.search(r"[?\u061f]\s*$", t) or _WAITS.search(" ".join(last)):
+        return False
+    from meshpool_harness.agent.core import _announces_action
+    return any(_WILL.search(x) for x in last) or _announces_action(t)
+
+
+def _calls(messages) -> list:
+    return [(str((c.get("function") or {}).get("name") or ""), str((c.get("function") or {}).get("arguments") or ""))
+            for m in messages if m.get("role") == "assistant" for c in m.get("tool_calls") or []]
+
+
+def _named(asked: str, files: list) -> list:
+    """The files a request names: by name ("sales.xlsx"), or by every word of the name ("the sales thing")."""
+    says = {f.rsplit("/", 1)[-1].lower() for f in _FILE.findall(asked)}
+    have = words(asked)
+    out = []
+    for f in files:
+        stem = words(os.path.splitext(f.rsplit("/", 1)[-1])[0].replace("_", " ").replace("-", " "))
+        if f.rsplit("/", 1)[-1].lower() in says or stem and all(any(_alike(w, x) for x in have) for w in stem):
+            out.append(f)
+    return out
+
+
+def _put_back(agent, path: str) -> str:
+    from meshpool_harness.agent import undo_tool as UT
+    if not UT.usable(agent):
+        return f"put {path} back as it was"
+    agent._undo_on = True                         # offered from here on, in this turn too
+    return f"put {path} back with {UT.NAME} " + json.dumps({"path": path}, ensure_ascii=False)
+
+
+def _other_file(agent, g: dict, asked: str, now: list, made: list) -> str:
+    """The turn changed a file that was there, and none that the request names."""
+    if not now or made:
+        return ""
+    # a file of the same kind, that no call of the turn has touched: one it read is where the content came from
+    used = "\n".join(a for _, a in _calls(agent.messages[g.get("msg0", 0):])).lower()
+    want = [f for f in _named(asked, here(agent.root)) if f not in now and _ext(f) in _DOCS and _ext(f) in map(_ext, now)
+            and f.rsplit("/", 1)[-1].lower() not in used]
+    if not want or any(f in now for f in _named(asked, now)):
+        return ""
+    return (f"[meshpool] The user's message names {_list(want, 4)}, but you changed {_list(now, 4)} and not "
+            f"{'that file' if len(want) == 1 else 'those files'}. If that was a mistake, {_put_back(agent, now[0])}, then make "
+            f"the change in {want[0]}. If it was right, keep it and say in your reply why it is in {now[0]}.")
+
+
+def _made_again(agent, g: dict, now: list) -> str:
+    """The turn only repeated the change of the turn before, to the same file ("do that again for the other file")."""
+    past = [t for t in turns(agent) if t.get("done") and t["changed"]]
+    if not now or not all(_ext(f) in _DOCS for f in now) or not past or not set(now) <= {c["path"] for c in past[-1]["changed"]}:
+        return ""
+    i = g.get("msg0", 0)
+    prev = i - 1
+    while prev > 0 and agent.messages[prev].get("role") != "user":
+        prev -= 1
+    mine = _calls(agent.messages[i:])
+    if not mine or not set(mine) <= set(_calls(agent.messages[max(prev, 0):i])):
+        return ""
+    other = _same_kind(agent.root, now, set(now))
+    if not other:
+        return ""
+    return (f"[meshpool] You made exactly the change of the message before again, in the same file, {now[0]}. If the user meant "
+            f"another file ({_list(other, 5)}), {_put_back(agent, now[0])}, then make the change there. If they did mean "
+            f"{now[0]} again, say so in your reply.")
+
+
+def _nothing_yet(agent, g: dict, asked: str, final: str) -> str:
+    """The reply would end the turn, no tool ran, and it says that the work comes next, or that it is done."""
+    if g.get("empty_n", 0) >= 2 or agent._tool_msgs_since(g.get("msg0", 0)) or len(final) > 1200 \
+            or re.search(r"[?\u061f]\s*$", final.strip()) or wrote(agent):
+        return ""
+    will = says_it_will(final) and not says_it_will(asked)      # "text mum that I'll do it": the promise is the text
+    if not will:
+        from meshpool_harness.agent.core import claims_done
+        from meshpool_harness.file_net import wanted
+        lst = getattr(agent, "asked", None)
+        if len(final) > 400 or not claims_done(final) or not (wanted(asked) or lst is not None and lst.open() and not lst.age
+                                                              or _named(asked, here(agent.root))):
+            return ""
+    g["empty_n"] = g.get("empty_n", 0) + 1
+    what = " ".join(asked.split())[:300]
+    return (f"[meshpool] Nothing has been done yet: no tool was called, so there is no work behind your reply. The user asked: "
+            f"\"{what}\". Call a tool now and do it. Reply only when it is done. If it truly cannot be done, say why.")
+
+
+def _missing(agent, g: dict, asked: str, final: str) -> str:
+    """A part of the request is not there and the reply gives no reason."""
+    from meshpool_harness.file_net import wanted
+    lst = getattr(agent, "asked", None)
+    if lst is None or not lst.items:
+        return ""
+    before_n = len(lst.open())
+    now = wrote(agent, g)
+    lst.saw(now)
+    args = "\n".join(a for _, a in _calls(agent.messages[g.get("msg0", 0):]))
+    if len(lst.files) == 1 or any(c["status"] == "modified" for t in turns(agent)[-1:] for c in t["changed"]):
+        lst.did(args)                             # one file that holds several of them, or changes inside files
+    again = g.get("asked_n", 0)
+    said = "\n".join([str(m.get("content") or "") for m in agent.messages[g.get("msg0", 0):] if m.get("role") == "assistant"] + [final])
+    lst.heard(said, not agent._tool_msgs_since(g.get("msg0", 0)) and not wanted(asked), bool(again))
+    left = [i["text"] for i in lst.open() if not i["why"]]
+    if not left or again >= 2 or again and len(lst.open()) >= g.get("asked_left", 99) \
+            or lst.age and len(lst.open()) == before_n == g.get("asked_open0", before_n):
+        return ""                                 # all there, told why, no headway after a note, or not this message's
+    g["asked_n"], g["asked_left"] = again + 1, len(lst.open())
+    done = [i["text"] for i in lst.items if i["done"]]
+    return ("[meshpool] The user asked for several things, and there is no trace of these yet:\n- " + "\n- ".join(left)
+            + (f"\nAlready there: {'; '.join(done)}." if done else "")
+            + "\nMake what is missing now with your tools, then reply. If one of them is there under another name, or cannot "
+              "be made, say which one and why in your reply.")
+
+
+@_never_raises(("", ""))
+def after(agent, g: dict, final: str) -> tuple:
+    """(name of the check, the note) for a reply that would end the turn with the request not met, or ("", "")."""
+    asked = str(getattr(agent, "_asked_text", "") or "").split("\n\n" + SEP)[0].strip()
+    if not asked or not agent._turn_ask_is_own(g):
+        return "", ""
+    from meshpool_harness.file_net import asks_back
+    if asks_back(final):
+        return "", ""                             # it waits for the person's answer
+    if not FIN.is_question(asked) and agent._tools_offered():
+        note = _nothing_yet(agent, g, asked, final)
+        if note:
+            return "act", note
+    if not g.get("file_checked"):
+        last = turns(agent)[-1:]
+        ch = [c for t in last if not t.get("done") for c in t["changed"]]
+        now, made = [c["path"] for c in ch if c["status"] == "modified"], [c["path"] for c in ch if c["status"] == "added"]
+        note = _other_file(agent, g, asked, now, made) or _made_again(agent, g, now if not made else [])
+        if note:
+            g["file_checked"] = True              # once per turn; what the model then says is its answer
+            return "finish", note
+    note = _missing(agent, g, asked, final)
+    return ("finish", note) if note else ("", "")

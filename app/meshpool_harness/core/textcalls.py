@@ -5,10 +5,13 @@ Claude-style `<invoke name="..."><parameter name="...">` XML).
 request; prose around tagged calls stays as content. Never raises."""
 from __future__ import annotations
 
+import ast
 import itertools
 import json
 import re
 import uuid
+
+from . import callfix
 
 _counter = itertools.count(1)
 _THINK = re.compile(r"<think>.*?(?:</think>|\Z)", re.S | re.I)
@@ -52,7 +55,10 @@ def _decode_at(text: str, i: int):
     try:
         return json.JSONDecoder(strict=False).raw_decode(text, i)    # a raw newline inside a string is still the call
     except ValueError:
-        return None
+        try:
+            return callfix.read(text, i)                             # {'name': 'x'}, a comment, a bare key
+        except ValueError:
+            return None
 
 
 def _as_args(v):
@@ -61,10 +67,7 @@ def _as_args(v):
     if isinstance(v, str):
         if not v.strip():
             return {}
-        try:
-            v = json.loads(v)
-        except ValueError:
-            return None
+        return callfix.arguments(v)
     return v if isinstance(v, dict) else None
 
 
@@ -117,9 +120,10 @@ def _calls_from_value(v, names, need_args: bool = False):
     return out
 
 
-def _make(calls):
+def _make(calls, names):
     out = []
     for name, args in calls:
+        name = names.real(name)
         out.append({"id": f"call_txt_{next(_counter)}_{uuid.uuid4().hex[:6]}", "type": "function",
                     "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=False)}})
     return out
@@ -325,7 +329,10 @@ def _whole_json(text: str, names, need_args: bool = False):
     try:
         v = json.loads(s, strict=False)
     except ValueError:
-        return None
+        d = _decode_at(s, 0) if len(s) < 200_000 else None
+        if not d or s[d[1]:].strip():
+            return None
+        v = d[0]
     return _calls_from_value(v, names, need_args)
 
 
@@ -383,6 +390,81 @@ def _trailing_json(text: str, names, need_args: bool = False):
     return None
 
 
+# ---------- calls written the way people write them -------------------------------------------------------------------
+_ACTION = re.compile(r"(?:\A|\n)[ \t]*\**Action:?\**:?[ \t]*`?([\w.:/-]+)`?[ \t]*\n+[ \t]*\**Action[ _]Input:?\**:?[ \t]*", re.I)
+_TAG = re.compile(r"(?:\A|\n)[ \t]*<([A-Za-z_][\w.-]*)>\s*((?:<([A-Za-z_][\w.-]*)>.*?</\3>\s*)+)</\1>", re.S)
+_TAG_ARG = re.compile(r"<([A-Za-z_][\w.-]*)>(.*?)</\1>\s*", re.S)
+_FENCED = re.compile(r"(?:\A|\n)[ \t]*```([\w-]*)[ \t]*\n(.*?)\n[ \t]*```", re.S)
+_PY_CALL = re.compile(r"(?:\A|\n)[ \t]*([A-Za-z_][\w.]*)\(")
+_WORDS_AFTER = 400              # words after a call that say what it does; more than that is an answer that shows one
+
+
+def _plain_call(text: str, names):
+    """(calls, the words around them) for one call written as `<tool><arg>x</arg></tool>`, "Action: tool" with "Action
+    Input: {...}", `tool(arg="x")`, or a JSON call with a few words after it; None when the reply holds none. Only the
+    names of offered tools count, so page source and code in an answer are never taken for one."""
+    def named(n):                                     # a tag or a function "shell" is not a call of exec_command
+        return any(callfix._key(n) == callfix._key(x) for x in names.names)
+    m = _ACTION.search(text)
+    if m and m.group(1) in names:
+        rest = text[m.end():]
+        rest = re.split(r"\n[ \t]*\**Observation:", rest)[0]
+        d = _decode_at(rest, 0) if rest[:1] == "{" else None
+        args = d[0] if d and isinstance(d[0], dict) else None
+        if args is None and rest.strip() and rest[:1] != "{":
+            args = {"input": re.sub(r"\A```\w*\n|\n?```\s*\Z", "", rest.strip()).strip("`")}
+        if args is not None:
+            return [(m.group(1), args)], re.sub(r"(?im)^\s*\**Thought:?\**:?\s*", "", text[:m.start()]).strip()
+    m = _TAG.search(text)
+    if m and named(m.group(1)):
+        args = {k: v.strip("\n") if "\n" in v else v for k, v in _TAG_ARG.findall(m.group(2))}
+        return [(m.group(1), args)], _around(text, m.start(), m.end())
+    for m in _FENCED.finditer(text):
+        body = m.group(2).strip()
+        if body[:1] == "{" and len(text[m.end():].strip()) <= _WORDS_AFTER:
+            d = _decode_at(body, 0)
+            c = _call_from_obj(d[0], names, need_args=True) if d and not body[d[1]:].strip() else None
+            if c and named(c[0]):
+                return [c], text[:m.start()].strip()  # the words after a call that had not run yet are a guess
+    bare = _FENCED.sub(lambda f: "\n" + f.group(2) if f.group(1) in ("", "python", "py", "tool_code") else "", text)
+    for m in _PY_CALL.finditer(bare):
+        if not named(m.group(1)) or len(bare) > 200_000:
+            continue
+        try:
+            node = ast.parse(bare[m.start():].strip(), mode="eval").body
+        except (SyntaxError, ValueError, MemoryError, RecursionError):
+            continue
+        if not isinstance(node, ast.Call) or len(node.args) + len(node.keywords) == 0 or len(node.args) > 1:
+            continue
+        try:
+            args = {k.arg or "": ast.literal_eval(k.value) for k in node.keywords}
+            if node.args:
+                args["input"] = ast.literal_eval(node.args[0])
+        except (ValueError, SyntaxError):
+            continue
+        if "" not in args:
+            return [(m.group(1), args)], bare[:m.start()].strip()
+    return None
+
+
+def _around(text: str, a: int, b: int) -> str:
+    return "\n\n".join(x for x in (text[:a].strip(), text[b:].strip()) if x)
+
+
+_RUN_FENCE = re.compile(r"```(?:bash|sh|shell|zsh|console)[ \t]*\n(.*?)\n?[ \t]*```\s*\Z", re.S | re.I)
+
+
+def command_at_end(text: str) -> tuple:
+    """(the words before it, the command) of a reply that ends with its only code block, a shell command; ("", "")
+    otherwise. Whether it was meant to run is for the caller to say: it can as well be the answer."""
+    t = str(text or "")
+    m = _RUN_FENCE.search(t)
+    if not m or t.count("```") != 2:
+        return "", ""
+    cmd = re.sub(r"(?m)^\$ ", "", m.group(1)).strip()
+    return t[:m.start()].strip(), cmd
+
+
 def recover(msg: dict, tool_names) -> bool:
     """Convert tool calls written as text in msg["content"] into msg["tool_calls"]. True when it did."""
     try:
@@ -391,7 +473,7 @@ def recover(msg: dict, tool_names) -> bool:
         content = msg.get("content")
         if not isinstance(content, str) or not content.strip():
             return False
-        names = set(tool_names or ())
+        names = callfix.Names(tool_names)
         if not names:
             return False
         masked = _mask_think(content)
@@ -413,11 +495,11 @@ def recover(msg: dict, tool_names) -> bool:
             calls = _whole_json(body, names)
             prose = ""
             if not calls:
-                tj = _trailing_json(body, names)
+                tj = _trailing_json(body, names) or _plain_call(body, names)
                 if not tj:
                     return False
                 calls, prose = tj
-        msg["tool_calls"] = _make(calls)
+        msg["tool_calls"] = _make(calls, names)
         msg["content"] = prose or None
         return True
     except Exception:
@@ -529,6 +611,10 @@ def malformed_reply(text: str) -> bool:
     body = re.sub(r"```[\w-]*\n?|```", "", t)
     lines = [x for x in body.splitlines() if x.strip()]
     machine = [x for x in lines if _CMD_LINE.match(x) or _SHELLISH.search(x) or _PATH_LINE.match(x) or _BARE.match(x)]
+    outside = [x for x in re.sub(r"```.*?(?:```|\Z)", "\n", t, flags=re.S).splitlines()
+               if len(re.findall(r"[^\W\d_]{2,}", x)) >= 2 and not _CMD_LINE.match(x) and not _SHELLISH.search(x)]
+    if "```" in t and outside:                 # "This lists the files:" over a code block shows a command; it is an answer
+        return False
     words = [x for x in lines if x not in machine and _PROSE.search(re.sub(r"`[^`]*`|\S*/\S*", " ", x))]
     strong = [x for x in machine if _CMD_LINE.match(x) or _SHELLISH.search(x) or _PATH_LINE.match(x)]   # "49995" alone can be an answer
     return bool(strong) and len(machine) * 2 >= len(lines) and not words
