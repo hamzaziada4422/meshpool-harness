@@ -18,7 +18,7 @@ from . import chart_claims as CC
 from .common import SCALE, numbers
 
 _NOT_A_QUOTE = re.compile(
-    r"(?i)\b(?:limit|ceiling|floor|threshold|minimum|maximum|would|could|should|may|might|aim\w*|target\w*|goal|plan(?:s|ned)?|budget\w*|"
+    r"(?i)\b(?:limit|ceiling|floor|threshold|minimum|maximum|would|could|should|(?-i:may)|might|aim\w*|target\w*|goal|plan(?:s|ned)?|budget\w*|"
     r"forecast\w*|project(?:s|ed|ion|ions)|expect\w*|estimate\w*|alternative|assum\w*|if|unless|until|benchmark\w*|median|average|typical|"
     r"peers?|rivals?|competitors?|industry|survey\w*)\b|(?:هدف|نتوقع)")
 # a figure said as a bound: "over $500M", "more than 40%"
@@ -110,6 +110,7 @@ def _named(cats: list, clause: str) -> list[int]:
     full = lambda t: [_DAYS[w[:3]] if w in (w[:3], _DAYS.get(w[:3])) and w[:3] in _DAYS else _stem(w) if "\u0600" <= w[0] <= "\u06ff" else w    # noqa: E731
                       for w in _words(t)]
     low, hits = f" {' '.join(full(clause))} ", []
+    stems = {_stem(q) for q in _words(clause) if q.endswith(("ing", "s"))}
     heads = [(_words(c) or [""])[0] for c in cats]
     years = [_year(c) if _DATED.match(str(c).strip()) else None for c in cats]
     for i, c in enumerate(cats):
@@ -123,7 +124,9 @@ def _named(cats: list, clause: str) -> list[int]:
             if raw.isupper() and re.search(rf"(?<!\w){re.escape(raw)}(?!\w)", clause):
                 hits.append((i, name))
             continue
-        if f" {name} " in low or f" {name}s " in low or years[i] and years.count(years[i]) == 1 and f" {years[i]} " in low or \
+        if len(w) == 1 and len(name) > 3 and name.isalpha() and _stem(name) in stems and not dated:      # "cycling", beside a bar "Cycle"
+            hits.append((i, name))
+        elif f" {name} " in low or f" {name}s " in low or years[i] and years.count(years[i]) == 1 and f" {years[i]} " in low or \
                 dated and re.fullmatch(r"[qh][1-4]?", heads[i]) and re.search(rf"\b{re.escape(raw.split()[0].lower())}\b", clause.lower()) and \
                 sum(str(x).lower().startswith(raw.split()[0].lower()) for x in cats) == 1:
             hits.append((i, name))
@@ -218,12 +221,15 @@ class _Page:
         if not figs or other:
             return []
         out, at = [], 0
+        units = {w for c in self.charts for w in _words(c.get("unit"))}
         for q in figs:
             at = max(plain.find(q[0], at), 0)
             noun = [_stem(w) for w in _until_stop(cl[at + len(q[0]):])]
             if foreign and not (set(noun) & self.topic and not re.match(r"\s*of\b", cl[at + len(q[0]):]) and shared):
                 continue
-            held = self.allowed(C, cl, q, at, hits, noun, shared, cited, figs)
+            unit = q[2] not in ("", "%", "pp", "x", "k", "m", "mn", "mm", "b", "bn") and _stem(q[2]) in self.labels or \
+                q[2] == "mm" and "mm" in units              # "790 mm of rain": the chart's own unit ties it to the chart
+            held = self.allowed(C, cl, q, at, hits, noun, shared or unit, cited, figs)
             if held is not None and not self.agree(q, cl, at, held):
                 out.append(q)
         return out
@@ -315,7 +321,8 @@ class _Page:
         part = [x for r in rows for x in CC.some(cl, r)]
         if part:
             return part + [sum(x for x in r if x is not None) for r in rows]
-        if CC._ALL.search(cl) or C.group or dated and C.main and C.main[-1] in ("year", "quarter", "month", "week"):
+        there = C.main == ["there"] and not dated and set(noun) & (self.topic | self.labels)       # "there are 1,720 patients on the list"
+        if there or CC._ALL.search(cl) or C.group or C.main and C.main[-1] in ("year", "quarter", "month", "week") and (dated or C.main[0] == "the" and len(C.main) == 2):
             return [sum(x for x in r if x is not None) for r in rows] + sums + [sum(flat)] if _whole(cl, self.topic, self.charts) else None
         if CC._MOST.search(cl) and shared:
             return flat + sums

@@ -250,3 +250,97 @@ HELD4 = [
     (C("مساحة الأراضي المزروعة", ["قمح", "ذرة", "قطن"], [320, 210, 90], "ألف فدان"), [
         "يغطي القمح 320 ألف فدان", "يحتاج القطن إلى 14 رية", "ارتفع سعر الأسمدة 22%"], ["يغطي القمح 390 ألف فدان"]),
 ]
+
+HELD5 = [
+    (C("Ferry passengers", ["Island A", "Island B", "Island C", "Mainland"], [92, 61, 38, 140], "K"), [
+        "The mainland route carries 140K passengers", "Island A and Island B together carry 153K", "Ferry fuel costs rose 23% this winter",
+        "Island C has 1,900 residents", "The mainland carries 42% of all passengers"], [
+        "The mainland route carries 170K passengers", "Island A and Island B together carry 181K", "Island C carries 49K passengers",
+        "The mainland carries 55% of all passengers", "The four routes carry 390K passengers"]),
+    (C("Insurance claims", ["2021", "2022", "2023", "2024"], [1840, 2010, 2480, 2230], "", "column"), [
+        "Claims fell 10% in 2024", "Claims peaked at 2,480 in 2023", "The average payout is $5,300", "Claims are up 21% since 2021", "We hired 36 adjusters in 2023"], [
+        "Claims fell 18% in 2024", "Claims peaked at 2,940 in 2023", "Claims are up 34% since 2021", "Claims rose by 790 in 2023", "There were 2,310 claims in 2022"]),
+    (C("Delivery cost", ["Road", "Rail", "Air", "Sea"], [120, 70, 480, 35], "$ per tonne"), [
+        "Air costs $480 per tonne", "Air costs four times as much as road", "Rail takes 5 days longer than road", "Sea freight is 71% cheaper than road", "A lorry carries 24 tonnes"], [
+        "Air costs $560 per tonne", "Air costs 6x as much as road", "Sea freight is 84% cheaper than road", "Rail costs $95 per tonne"]),
+    (C("Seats filled", ["Economy", "Premium", "Business", "First"], [88, 74, 63, 41], "%"), [
+        "Economy fills 88% of its seats", "First class fills only 41% of its seats", "Business fares rose 12%", "Economy is 25 points fuller than business", "Fuel is 31% of our costs"], [
+        "Economy fills 96% of its seats", "First class fills only 33% of its seats", "Economy is 37 points fuller than business", "Premium fills 81% of its seats"]),
+    (C("Research grants", ["Physics", "Biology", "History", "Law"], [14.2, 21.6, 2.3, 1.9], "$M"), [
+        "Biology won $21.6M in grants", "Physics and biology bring in 90% of grants", "A lab costs $3.4M to equip", "Grants total $40M", "History has 48 staff"], [
+        "Biology won $26.1M in grants", "Physics and biology bring in 79% of grants", "Grants total $52M", "Law won $3.1M in grants"]),
+    (C("Active users", ["Jan", "Feb", "Mar", "Apr", "May"], [2.1, 2.4, 2.9, 3.3, 3.8], "M", "line"), [
+        "Active users reached 3.8M in May", "Active users grew 81% since January", "The app costs $4 a month", "Users open the app 6 times a day", "Active users rose 15% in May"], [
+        "Active users reached 4.6M in May", "Active users grew 112% since January", "Active users rose 27% in May", "We had 2.1M active users in March"]),
+    (C("Food waste", ["Bread", "Fruit", "Meat", "Dairy"], {"2023": [310, 260, 90, 120], "2024": [240, 250, 80, 90]}, "tonnes"), [
+        "Bread waste fell 23% to 240 tonnes", "Fruit is now the largest source of waste at 250 tonnes", "Shops gave 60 tonnes to charities", "Total waste fell from 780 to 660 tonnes", "New fridges cost $210K"], [
+        "Bread waste fell 41% to 240 tonnes", "Fruit is now the largest source of waste at 290 tonnes", "Total waste fell from 780 to 590 tonnes", "Dairy waste fell to 70 tonnes"]),
+    (C("Rainfall", ["Spring", "Summer", "Autumn", "Winter"], [160, 45, 210, 260], "mm"), [
+        "Winter brings 260 mm of rain", "Summer gets only 7% of the rain", "Crops need 400 mm a year", "Winter is almost six times as wet as summer", "Prices rose 9% after the dry summer"], [
+        "Winter brings 310 mm of rain", "Summer gets only 15% of the rain", "The year brings 790 mm of rain", "Autumn brings 240 mm of rain"]),
+    (C("Staff who left", ["Kitchen", "Service", "Office"], [34, 27, 9], "% of staff"), [
+        "The kitchen lost 34% of its staff", "Service lost 27% of its staff", "Kitchen pay is 11% below the market", "The office loses 25 points less than the kitchen", "Training a cook takes 9 weeks"], [
+        "The kitchen lost 43% of its staff", "Service lost 36% of its staff", "The office lost 14% of its staff"]),
+    (C("أرباح الفروع", ["القاهرة", "الإسكندرية", "أسوان"], [48, 31, 12], "مليون جنيه"), [
+        "حققت القاهرة 48 مليون جنيه", "تمثل القاهرة 53% من الأرباح", "يعمل في أسوان 85 موظفا", "ارتفع الإيجار 16% هذا العام"], [
+        "حققت القاهرة 61 مليون جنيه", "تمثل القاهرة 67% من الأرباح", "حققت أسوان 19 مليون جنيه"]),
+]
+
+HELD6 = [
+    (C("Tyres sold", ["Car", "Truck", "Tractor", "Bicycle"], [560, 180, 70, 240], "K"), [
+        "Car tyres sell 560K a year", "Trucks need new tyres every 90,000 km", "Bicycle tyres outsell tractor tyres by 170K", "Rubber costs climbed 14% in March",
+        "Cars take 53% of tyres sold", "A tractor tyre weighs 160 kg"], [
+        "We sold 640K car tyres", "Bicycle tyres outsell tractor tyres by 230K", "Cars take 64% of tyres sold", "We sold 1,240K tyres in total", "Truck tyres reached 210K"]),
+    (C("Museum income", ["2020", "2021", "2022", "2023", "2024"], [3.1, 4.4, 6.8, 7.9, 9.2], "$M", "column"), [
+        "Museum income tripled to $9.2M in 2024", "Income grew 16% in 2024", "The new wing cost $24M", "Ticket prices rose 5% in 2024", "Income was $4.4M in 2021"], [
+        "Museum income rose to $10.4M in 2024", "Income grew 29% in 2024", "Income was $5.7M in 2021", "Income grew $2.6M in 2024", "Museum income is 4.2x its 2020 level"]),
+    (C("Waiting list", ["Hip", "Knee", "Eye", "Heart"], [420, 390, 760, 150], "patients"), [
+        "The eye clinic has 760 patients waiting", "Hip and knee together make up 47% of the list", "An eye operation takes 25 minutes", "Heart patients wait 11 weeks", "1,720 patients are on the list"], [
+        "The eye clinic has 840 patients waiting", "Hip and knee together make up 61% of the list", "There are 1,980 patients on the list", "The heart list holds 210 patients"]),
+    (C("Share of trips", ["Walk", "Cycle", "Bus", "Car"], {"2015": [22, 6, 19, 53], "2025": [25, 13, 21, 41]}, "%"), [
+        "Cycling more than doubled to 13% of trips", "The car fell from 53% to 41% of trips", "The city built 84 km of lanes", "Bus fares went up 8%", "Car use dropped 12 points"], [
+        "Cycling more than doubled to 18% of trips", "The car fell from 53% to 34% of trips", "Car use dropped 21 points", "Walking makes up 32% of trips"]),
+    (C("Average order value", ["App", "Website", "Phone", "Shop"], [34, 47, 62, 29], "$"), [
+        "Phone orders average $62", "Phone orders are worth twice as much as shop orders", "The app took 21,000 orders", "App users save 10% on delivery", "Website orders are $13 larger than app orders"], [
+        "Phone orders average $74", "Website orders are $21 larger than app orders", "Phone orders are worth 3.4x as much as shop orders", "Shop orders average $38"]),
+    (C("Oil output", ["Field North", "Field South", "Field West"], [310, 220, 95], "thousand barrels a day"), [
+        "Field North produces half of the output", "Field South produces 220 thousand barrels a day", "Drilling a well takes 70 days", "The three fields produce 625 thousand barrels a day", "Field West has 14 wells"], [
+        "Field South produces 270 thousand barrels a day", "The three fields produce 710 thousand barrels a day", "Field West produces 125 thousand barrels a day"]),
+    (C("Late flights", ["Apr", "May", "Jun", "Jul"], [18, 21, 26, 33], "% of flights", "line"), [
+        "Late flights reached 33% in July", "Late flights are up 15 points since April", "Storms closed the runway for 9 hours in July", "The airline paid $2.7M to passengers", "One in five flights was late in May"], [
+        "Late flights reached 41% in July", "Late flights are up 24 points since April", "In May 29% of flights were late", "Late flights rose 12 points in July"]),
+    (C("Pupils by school", ["Oak Lane", "Riverside", "St Mary", "Hillview"], [640, 910, 380, 520], ""), [
+        "Riverside has 910 pupils", "Riverside teaches 37% of the pupils", "St Mary spends $7,400 on each pupil", "Hillview opened 12 new classrooms", "The four schools teach 2,450 pupils", "Riverside is 42% larger than Oak Lane"], [
+        "Riverside has 990 pupils", "Riverside teaches 46% of the pupils", "The four schools teach 2,780 pupils", "Riverside is 66% larger than Oak Lane", "St Mary has 440 pupils"]),
+    (C("عدد الطلاب", ["2022", "2023", "2024"], [1400, 1750, 2100], "", "column"), [
+        "بلغ عدد الطلاب 2,100 في 2024", "ارتفع عدد الطلاب 20% في 2024", "بنت المدرسة 18 فصلا جديدا", "تبلغ الرسوم 3,500 جنيه"], [
+        "بلغ عدد الطلاب 2,600 في 2024", "ارتفع عدد الطلاب 34% في 2024", "زاد عدد الطلاب 1,100 منذ 2022"]),
+]
+
+HELD7 = [
+    (C("Bread sold", ["White", "Brown", "Seeded", "Rolls"], [820, 540, 310, 690], "loaves a day"), [
+        "White bread sells 820 loaves a day", "Rolls outsell seeded bread by 380 loaves", "Flour went up 13% in May", "White and brown make up 58% of bread sold",
+        "The oven holds 96 loaves", "Seeded bread earns $1.90 a loaf"], [
+        "White bread sells 930 loaves a day", "Rolls outsell seeded bread by 460 loaves", "White and brown make up 71% of bread sold", "Brown bread sells 610 loaves a day"]),
+    (C("Net promoter score", ["2021", "2022", "2023", "2024"], [18, 24, 31, 43], "", "line"), [
+        "Our score rose to 43 in 2024", "The score gained 12 points in 2024", "We surveyed 5,200 clients", "The score is 25 points higher than in 2021", "Call times fell 30% in 2024"], [
+        "Our score rose to 52 in 2024", "The score gained 19 points in 2024", "The score is 34 points higher than in 2021", "The score was 29 in 2022"]),
+    (C("Power by source", ["Solar", "Wind", "Gas", "Nuclear"], [140, 260, 410, 190], "GWh"), [
+        "Gas makes 41% of our power", "Solar and wind make 400 GWh", "Solar panels fell 28% in price", "Gas makes 2.9x as much power as solar", "The country needs 1,300 GWh by 2030"], [
+        "Gas makes 53% of our power", "Solar and wind make 470 GWh", "Gas makes 4.1x as much power as solar", "Wind made 310 GWh", "Total power came to 1,150 GWh"]),
+    (C("Time lost to breakdowns", ["Press", "Oven", "Packing", "Conveyor"], [64, 38, 21, 17], "hours"), [
+        "The press lost 64 hours", "The press and the oven account for 73% of lost time", "A new press costs $380K", "Packing stood still for 21 hours", "We trained 12 mechanics"], [
+        "The press lost 79 hours", "The press and the oven account for 84% of lost time", "The oven stood still for 47 hours", "Breakdowns cost 180 hours in total"]),
+    (C("Rent per square metre", ["Centre", "Harbour", "Suburbs"], {"2020": [38, 29, 16], "2025": [47, 41, 19]}, "$"), [
+        "Harbour rent rose 41% to $41", "Centre rent is $47 per square metre", "Rent in the suburbs is up $3", "Our lease ends in 2028", "The harbour office has 340 desks", "Moving costs $90K"], [
+        "Harbour rent rose 58% to $41", "Centre rent is $56 per square metre", "Rent in the suburbs is up $8", "Suburbs rent is $24"]),
+    (C("Donations by month", ["Sep", "Oct", "Nov", "Dec"], [120, 135, 210, 390], "$K", "column"), [
+        "Donations reached $390K in December", "Donations rose 86% in December", "The four months brought in $855K", "Our gala cost $45K", "4,100 people gave in December"], [
+        "Donations reached $460K in December", "Donations rose 112% in December", "The four months brought in $970K", "Donations were $160K in October"]),
+    (C("Apps on staff phones", ["Mail", "Maps", "Chat", "Games"], [97, 71, 88, 23], "% of staff"), [
+        "Mail is on 97% of staff phones", "Chat is on 88% of phones", "Chat beats maps by 17 points", "Phones cost us $310 each", "Only 23% of staff have games"], [
+        "Mail is on 89% of staff phones", "Chat beats maps by 26 points", "Only 14% of staff have games", "Maps are on 62% of phones"]),
+    (C("المبيعات حسب المنتج", ["شاي", "قهوة", "عصير"], [340, 510, 150], "ألف علبة"), [
+        "باعت القهوة 510 ألف علبة", "تمثل القهوة 51% من المبيعات", "ارتفع سعر السكر 19%", "يصل الشاي في 45 يوما"], [
+        "باعت القهوة 640 ألف علبة", "تمثل القهوة 66% من المبيعات", "باع العصير 210 ألف علبة"]),
+]

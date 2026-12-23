@@ -52,7 +52,7 @@ said say says that's here one two three four five six seven eight nine ten eleve
 together combined jointly alike highest smallest lowest best worst third quarter strongest weakest value figure number share part""".split())
 # the thing a bar stands for, said again: "the Harbour shop", "Oslo visitors", "the night shift"
 _SELF = set("""shop shops store stores site sites plant plants region regions area areas team teams branch branches office depot depots market markets
-segment segments unit units division divisions shift shifts group groups class classes country countries city cities town towns line lines route routes
+use usage segment segments unit units division divisions shift shifts group groups class classes country countries city cities town towns line lines route routes
 customers visitors people homes households families department departments ward wards product products company companies field fields list world league
 firm firms category categories source sources type types channel channels business businesses state states district districts farm farms school schools""".split())
 _NEUTRAL_OBJECT = _SELF | set("table chart way pack field scale list world".split())
@@ -61,7 +61,7 @@ needed require requires required want wants wanted hire hires hired employ emplo
 asks asked request requests win wins won sign signs signed donate donates donated burn burns burned plan plans planned house houses weigh weighs weighed""".split())
 _OUTLAY = {"cost", "costs", "spend", "spends", "spent"}
 _OUTLAYS = {"cost", "costs", "spend", "spending", "budget", "capex", "expense", "expenses", "price", "outlay"}
-_VERBISH = set("""grew fell rose won lost made drove led took gave held paid spent sold built brought came went cut hit beat split set kept left met drew sank
+_VERBISH = set("""outsell outsells outsold outnumber outperform outpace outearn grew fell rose won lost made drove led took gave held paid spent sold built brought came went cut hit beat split set kept left met drew sank
 shrank swung stood began became saw found got ran is are was were has have had will would can could may might must should does did do score scores scored""".split())
 
 
@@ -165,7 +165,7 @@ def _pairs(n: int, hits: list[int], dated: bool, cl: str, year) -> list[tuple[in
         every = [(a, b) for a in range(n) for b in range(a + 1, n)]
         if hits:
             h = hits[0]
-            if not _SPAN.search(cl) and re.search(r"(?i)(?:\b(?:in|during)|في)\s+(?:the\s+)?(?:\w+\s+of\s+)?(?:[QH][1-4]\s*)?(?:(?:19|20)\d\d)?\W*$", cl) and h:
+            if not _SPAN.search(cl) and re.search(r"(?i)(?:\b(?:in|during)|في)\s+(?:the\s+)?(?:\w+\s+of\s+)?(?:(?:[QH][1-4]\s*)?(?:(?:19|20)\d\d)?|[^\W\d_]+)\W*$", cl) and h:
                 return [(h - 1, h)]                        # "grew 24% in 2024": on the year before
             since = _SINCE.search(cl[:next((m.start() for m in re.finditer(r"\b(?:19|20)\d\d\b|\b[QH][1-4]\b", cl)), 0)])
             return [(h, n - 1)] if since and h < n - 1 else [(a, b) for a, b in every if b == h] if h else every
@@ -216,12 +216,15 @@ def read(c: dict, C: Clause, fig: tuple, at: int, hits: list[int], named: list[i
         col = [[r[i] for r in table if i < len(r) and r[i] is not None] for i in range(max(map(len, table)))]
         table_ = table + ([[sum(x) if x else None for x in col]] if len(table) > 1 else [])
     points = u == "pp" or bool(_POINTS.match(after))
-    lead = bool(re.search(r"(?i)\b(?:leads?|led|trails?|beats?|tops?)\b.*\bby\s+(?:\w+\s+)?$", before))   # "we lead them by 4 points"
+    lead = bool(re.search(r"(?i)\b(?:leads?|led|trails?|beats?|tops?|out(?:sells?|sold|numbers?|numbered|performs?|performed|pac(?:es?|ed)|earns?|earned))\b.*\bby\s+(?:\w+\s+)?$", before))   # "we lead them by 4 points"
     times = u == "x" and chart_kind != "multiple" or not u and bool(_TIMES.match(after))
     more = bool(_MORE.match(after))
     changed = _CHANGED.search(before)
     moved = bool(_BY.search(before) or changed and not re.search(r"(?i)\b(?:to|at|from|reached|of)\b", changed.group(1))
                  or lead or C.arabic and _AR_BY.search(before) and not _AR_TO.search(before))
+    if kind == chart_kind == "pct" and _OF.match(after) or changed and C.verb and C.stem(C.verb) in C.topic and not _BY.search(before):
+        # "lost 34% of its staff" is a part; "the press lost 64 hours", on a chart of hours lost, is its bar
+        moved = False
     gap = bool(_GAP.search(before))
     compare = more or gap or times or lead or bool(_THAN.search(after))
     two = lambda: _two(c, table_, hits, dated, C.text, year, compare)                     # noqa: E731
