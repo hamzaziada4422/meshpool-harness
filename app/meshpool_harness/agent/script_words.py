@@ -32,9 +32,9 @@ _MAKERS = frozenset("xlsxwriter.Workbook xlsxwriter.workbook.Workbook pandas.Exc
 _COPY = frozenset({"shutil.copy", "shutil.copy2", "shutil.copyfile"})
 _TEXT_BACK = re.compile(r"to_(?:csv|json|html|markdown|xml|string|latex|parquet|orc|yaml)$|write_(?:csv|json|ndjson)$")      # with no file: the text
 _NO_FILE = re.compile(r"to_(?:numpy|dict|dicts|list|lists|datetime|timedelta|numeric|records|frame|period|timestamp|series|flat_index|"
-                      r"pydatetime|pytimedelta|julian_date|pandas|polars|arrow|array|period|offset|coo|dense|bytes|rgb|rgba|hex|"
+                      r"pydatetime|pytimedelta|julian_date|pandas|polars|arrow|array|offset|coo|dense|bytes|rgb|rgba|hex|"
                       r"tuple|tuples|numpy_array|pandas_edgelist|adjacency|dict_of_lists|graph|graph_objs|eng_string|integral|"
-                      r"integral_value|struct|physical|uppercase|lowercase|titlecase|image|plotly_json|physical|dummies|datetime64|"
+                      r"integral_value|struct|physical|uppercase|lowercase|titlecase|image|plotly_json|dummies|datetime64|"
                       r"clipboard)$")
 _WRITES = re.compile(r"(?:save|write|export|sink|dump|to_)\w*$|(?:imwrite|imsave|output|tofile|touch|mkdir|replace)$")
 _LOSES = frozenset("truncate unlink symlink_to hardlink_to rmdir rename extract extractall chmod memmap".split())      # no one file to name
@@ -61,7 +61,9 @@ class _Reader:
         self.handles: set = set()                   # names of open files and what writes into them
         self.later: list = []                       # out.write(x) where `out` is not known: judged once every open is seen
         self.folders = False
-        self.defs = {n.name for n in self.nodes if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}      # judged by what is in them
+        self.classes = {n.name for n in self.nodes if isinstance(n, ast.ClassDef) and not n.bases}
+        self.defs = {f.name for n in self.nodes if isinstance(n, ast.ClassDef) and not n.bases for f in n.body
+                     if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))}
         bound: dict = {}
 
         def bind(target, value):
@@ -131,6 +133,13 @@ class _Reader:
             if n in _MAKERS:
                 return self.text(e.args[0] if e.args else _key(e, *_TO_KEYS), deep + 1)
         return None
+
+    def is_own(self, f: ast.Attribute) -> bool:
+        """A method of a class this program defines, called on self or on one it made: judged by what is in the method."""
+        e = f.value
+        e = self.values.get(e.id, e) if isinstance(e, ast.Name) else e
+        return f.attr in self.defs and (isinstance(e, ast.Name) and e.id == "self" or isinstance(e, ast.Call) and
+                                        isinstance(e.func, ast.Name) and e.func.id in self.classes)
 
     def is_path(self, e, deep: int = 0) -> bool:
         if isinstance(e, ast.Name) and deep < 8:
@@ -222,7 +231,7 @@ class _Reader:
         if not isinstance(c.func, ast.Attribute):
             return
         attr = c.func.attr
-        if attr in self.defs:
+        if self.is_own(c.func):
             return
         if attr in ("execute", "executemany", "executescript", "sql", "query") and (name.startswith("duckdb.") or attr != "query"):
             said = self.text(first)
@@ -297,7 +306,7 @@ class _Reader:
                         n.attr in ("os", "sys", "shutil", "subprocess", "builtins", "importlib"):      # glob.os.remove
                     self.unknown()
                 elif id(n) not in called and isinstance(n.ctx, ast.Load) and (full in _OPENERS or full in _MAKERS or full in _COPY or (
-                        _ALIASED.match(n.attr) and n.attr not in self.defs)) and id(n) not in inside:
+                        _ALIASED.match(n.attr) and not self.is_own(n))) and id(n) not in inside:
                     self.unknown()                  # save = wb.save: used under another name
             elif isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load):
                 full = self.names.get(n.id, n.id)
