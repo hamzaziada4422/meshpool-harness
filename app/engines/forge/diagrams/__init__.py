@@ -190,7 +190,7 @@ def p_matrix3(ctx, sl, n, part, box, look, i, s, card):
     yl, *ye = _axis_words(part.get("y_axis"), "Impact" if risk else "")
     items = [it for it in part.get("items") or [] if isinstance(it, dict)][:12]
     az = R.bump(10, 0.5)
-    axes = Axes((f"{xl} →" if xl else "", *xe), (f"↑ {yl}" if yl else "", *ye), w, h, az, R.bump(11, 0.5), 0.34, 0.1,
+    axes = Axes((f"{xl}\u00a0→" if xl else "", *xe), (f"↑\u00a0{yl}" if yl else "", *ye), w, h, az, R.bump(11, 0.5), 0.34, 0.1,
                 0.24, 0.32)
     axes.note(ctx, n, s, f"the axis text of part {i}")
     gw, top = axes.left, axes.top                                              # the y axis column, and its name above

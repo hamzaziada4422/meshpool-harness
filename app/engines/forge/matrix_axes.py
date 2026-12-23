@@ -12,16 +12,34 @@ from . import render as R
 from .common import is_rtl
 
 GAP = 0.12                      # clear space between two texts of the x axis
-SAFE = 0.95                     # the renderer can set a line about 5% wider than measured
+SAFE, SAFE_AR = 0.95, 0.85      # the renderer can set a line about 5% wider than measured, Arabic up to 15%
 ROOM = 0.03                     # past the text's own height, so that rounding never cuts a line
 
 
+def _safe(text) -> float:
+    return SAFE_AR if is_rtl(text) else SAFE
+
+
+def _glued(text) -> str:
+    """For measuring: a space that never breaks (before a name's arrow) counts as part of the word."""
+    return text.replace("\u00a0", "-")
+
+
+def _line_w(text, size) -> float:
+    return R._need_w(_glued(text), size, True) / _safe(text)
+
+
+def _end_w(text, size) -> float:
+    """One line of an end: the column's own margin covers what a Latin line is set wider than measured."""
+    return _line_w(text, size) if is_rtl(text) else R._need_w(text, size, True)
+
+
 def _word_w(text, size) -> float:
-    return max((R._need_w(t, size, True) for t in text.split()), default=0.0) / SAFE + 0.01
+    return max((_line_w(t, size) for t in _glued(text).split()), default=0.0) + 0.01
 
 
 def _tall(text, size, w) -> float:
-    return R._need([{"text": text, "size": size, "bold": True}], w, SAFE) + ROOM if text else 0.0
+    return R._need([{"text": _glued(text), "size": size, "bold": True}], w, _safe(text)) + ROOM if text else 0.0
 
 
 def _steps(a, b, step=0.05):
@@ -48,7 +66,7 @@ class Axes:
         self.top = 0.0
         if self.y_name:
             need = _tall(self.y_name, name_size, room)
-            if R._need_w(self.y_name, name_size, True) <= SAFE * room:
+            if _line_w(self.y_name, name_size) <= room:
                 self.top = top_h
             elif need <= 0.14 * h and _word_w(self.y_name, name_size) <= room:
                 self.top = max(top_h, need + 0.04)
@@ -59,12 +77,13 @@ class Axes:
 
     def _plain(self, name, ends):
         """The two ends as one short word each, in the language of the words they stand for."""
-        self.lost.append(f"{name.strip('↑→ ')}: {ends[0]} / {ends[1]}" if name else f"{ends[0]} / {ends[1]}")
+        name = name.strip("↑→ \u00a0")
+        self.lost.append(f"{name}: {ends[0]} / {ends[1]}" if name else f"{ends[0]} / {ends[1]}")
         return ("منخفض", "مرتفع") if is_rtl(" ".join(ends)) else ("Low", "High")
 
     def _y(self, w, h, pad):
         ends = (self.y_low, self.y_high)
-        one, word = max(R._need_w(t, self.size, True) for t in ends), max(_word_w(t, self.size) for t in ends)
+        one, word = max(_end_w(t, self.size) for t in ends), max(_word_w(t, self.size) for t in ends)
         cap, most = max(min(one, 0.6), 0.25 * w - pad, min(word, 0.35 * w)), 0.24 * h
         wide = one
         if one > cap:                                    # phrases: the narrowest column that holds them in 3 lines
@@ -73,7 +92,7 @@ class Axes:
             wide = next((c for c in _steps(word, cap) if tall(c) <= three), cap) if word <= cap else None
             if wide is None or tall(wide) > most:
                 self.y_low, self.y_high = ends = self._plain(self.y_name, ends)
-                wide = max(R._need_w(t, self.size, True) for t in ends)
+                wide = max(_end_w(t, self.size) for t in ends)
             wide += 0.02
         self.left, self.y_w = wide + pad, wide
         self.y_h = max(self.line_h, max(_tall(t, self.size, wide) for t in ends) if one > cap else 0.0)
@@ -93,25 +112,26 @@ class Axes:
 
     def _row(self, ends, name, room, clear):
         """Everything on one line, the name centred between two equal ends."""
-        side = max(R._need_w(t, self.size, True) for t in ends) + clear
-        if 2 * side + (R._need_w(name, self.name_size, True) / SAFE if name else 0.0) > room:
+        side = max(_end_w(t, self.size) for t in ends) + clear
+        if 2 * side + (_line_w(name, self.name_size) if name else 0.0) > room:
             return None
         return [("Low", ends[0], 0.0, 0.0, side, self.line_h)] + (
             [("Name", name, side, 0.0, room - 2 * side, self.line_h)] if name else []) + [
             ("High", ends[1], room - side, 0.0, side, self.line_h)]
 
     def _wrapped(self, ends, name, room, most):
-        """Three columns, or the ends in two halves with the name under them: whichever is lower."""
+        """Three columns, the name in as few lines as the lowest band allows, or the ends in two halves with the name
+        under them where that is lower."""
         word = max(_word_w(t, self.size) for t in ends)
         best = None
         if name:
-            full = R._need_w(name, self.name_size, True) / SAFE + 0.02
+            full = _line_w(name, self.name_size) + 0.02
             for nw in _steps(min(_word_w(name, self.name_size), full), full):
                 side = (room - nw - 2 * GAP) / 2
                 if side < word:
                     break
                 tall = max(_tall(name, self.name_size, nw), *(_tall(t, self.size, side) for t in ends))
-                if best is None or tall < best[0] - 0.01:
+                if best is None or tall < best[0] + 0.01:
                     best = (tall, [("Low", ends[0], 0.0, 0.0, side, tall), ("Name", name, side + GAP, 0.0, nw, tall),
                                    ("High", ends[1], room - side, 0.0, side, tall)])
         half = (room - GAP) / 2

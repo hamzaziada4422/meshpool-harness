@@ -2117,11 +2117,11 @@ def _axis(v):
 
 def x_axis_words(sl, axes, x, y, name, i, middle="Name"):
     """The two ends of a matrix's x axis and its name, where matrix_axes.Axes placed them."""
-    side = {"Name": PP_ALIGN.CENTER, "High": PP_ALIGN.RIGHT}
+    side = {"Low": PP_ALIGN.LEFT, "Name": PP_ALIGN.CENTER, "High": PP_ALIGN.RIGHT}
     for tag, text, dx, dy, w, h in axes.x_words:
         b = {"text": text, "size": axes.name_size if tag == "Name" else axes.size, "bold": True, "numbers": False}
         R._write(R._box(sl, x + dx, y + dy, w, h, f"{name}{middle if tag == 'Name' else tag}{i}"),
-                 [dict(b, align=side[tag]) if tag in side else b])
+                 [dict(b, align=side[tag])])
 
 
 def p_matrix2x2(ctx, sl, n, part, box, look, i, s, card):

@@ -90,7 +90,7 @@ def test_long_axis_names_wrap_too(tmp_path):
 
 
 def test_short_ends_keep_one_line():
-    a = Axes(("Likelihood →", "Hard", "Easy"), ("↑ Impact", "Low", "High"), 5.0, 4.0, 12, 12, 0.34, 0.1, 0.24, 0.32)
+    a = Axes(("Likelihood\u00a0→", "Hard", "Easy"), ("↑\u00a0Impact", "Low", "High"), 5.0, 4.0, 12, 12, 0.34, 0.1, 0.24, 0.32)
     assert a.lost == [] and a.top == 0.32 and a.foot == a.y_h == 0.24
     assert a.left == pytest.approx(max(_need_w(t, 12, True) for t in ("Low", "High")) + 0.34)
     assert [t[0] for t in a.x_words] == ["Low", "Name", "High"] and {t[3] for t in a.x_words} == {0.0}
@@ -99,11 +99,18 @@ def test_short_ends_keep_one_line():
 @pytest.mark.parametrize("size", [12, 14, 16])
 def test_every_word_is_drawn_or_noted_at_any_size_of_box(size):
     for ends, w, h in product((WORD, PHRASE, ARABIC, LONG, ONE_WORD), (2.4, 3.0, 4.2, 6.0, 12.0), (2.0, 3.0, 5.0)):
-        a = Axes(("Likelihood →", *ends[0]), ("↑ Impact", *ends[1]), w, h, size, size, 0.34, 0.1, 0.24, 0.32)
+        a = Axes(("Likelihood\u00a0→", *ends[0]), ("↑\u00a0Impact", *ends[1]), w, h, size, size, 0.34, 0.1, 0.24, 0.32)
         room, where = w - a.left, (ends[0][0], size, w, h)
-        assert room > 0.5 * w and a.top + a.foot + 0.2 < 0.6 * h, where
+        assert room > 0.45 * w and a.top + a.foot + 0.2 < 0.6 * h, where
         assert 2 * a.y_h <= h - a.top - a.foot - 0.2, where
         assert all(ww > 0 and dx >= -1e-9 and dx + ww <= room + 1e-9 for _t, _s, dx, _dy, ww, _h in a.x_words), where
-        given = {"Likelihood →", "↑ Impact", *ends[0], *ends[1]}
+        given = {"Likelihood\u00a0→", "↑\u00a0Impact", *ends[0], *ends[1]}
         seen = " | ".join([*(t[1] for t in a.x_words), a.y_low, a.y_high, a.y_name, *a.lost])
         assert all(t in seen for t in given), where
+
+
+def test_an_arrow_stays_on_the_line_of_its_name():
+    """In half a slide the arrow stood alone under "Likelihood"."""
+    a = Axes(("Likelihood\u00a0→", *PHRASE[0]), ("", "Low", "High"), 5.1, 3.9, 12, 12, 0.34, 0.1, 0.24, 0.32)
+    name = next(t for t in a.x_words if t[0] == "Name")
+    assert "\u00a0→" in name[1] and name[4] > _need_w("Likelihood →", 12, True)
