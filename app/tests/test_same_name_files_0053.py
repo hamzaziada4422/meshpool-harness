@@ -219,3 +219,38 @@ def test_a_project_file_with_a_long_name_is_kept_with_its_ending(tmp_path, monke
     pid = PS.create("P")["id"]
     got = PS.knowledge_add(pid, "報告" * 45 + ".txt", b"hello")["name"]     # 90 characters, 274 bytes: could not be saved
     assert got.endswith(".txt") and len(got.encode()) <= 200
+
+
+# ---------- H10: old text files are converted in their own encoding ---------------------------------------------------
+ARABIC = "المدينة,الإيجار\nالقاهرة,5000\nالإسكندرية,4200\n"
+
+
+@pytest.mark.parametrize("enc", ["cp1256", "utf-16", "utf-8", "utf-8-sig"])
+def test_an_old_arabic_text_file_becomes_word_with_its_letters(proj, enc):
+    (proj / "notes.txt").write_bytes(ARABIC.encode(enc))
+    text, failed = O.convert_document("notes.txt", "docx")
+    assert not failed, text
+    assert "".join(p.text for p in docx.Document(proj / "notes.docx").paragraphs).startswith("المدينة,الإيجار")
+
+
+@pytest.mark.parametrize("enc,copied", [("cp1256", True), ("utf-16", True), ("utf-8", False), ("utf-8-sig", False)])
+@pytest.mark.parametrize("name", ["rents.csv", "rents.txt"])
+def test_libreoffice_gets_an_old_text_file_as_utf8(proj, convert, monkeypatch, enc, copied, name):
+    from pathlib import Path
+
+    from meshpool_harness import lo_session
+    fed, real = [], lo_session.convert
+    monkeypatch.setattr(lo_session, "convert", lambda exe, src, *a, **k: fed.append((src, Path(src).read_bytes()))
+                        or real(exe, src, *a, **k))
+    raw = ARABIC.encode(enc)
+    (proj / name).write_bytes(raw)
+    text, failed = O.convert_document(name, "ods")
+    assert not failed and (proj / "rents.ods").is_file(), text
+    assert fed[0][1].decode("utf-8-sig") == ARABIC and (fed[0][0] != str(proj / name)) == copied
+    assert (proj / name).read_bytes() == raw                                # the person's own file is not rewritten
+
+
+def test_figures_are_matched_in_an_old_arabic_csv(tmp_path):
+    from meshpool_harness import figures_match as FM
+    (tmp_path / "rents.csv").write_bytes(ARABIC.encode("cp1256"))
+    assert FM._tables(tmp_path / "rents.csv")[0][1][0] == "المدينة"

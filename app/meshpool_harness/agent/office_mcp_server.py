@@ -4048,14 +4048,31 @@ _CONVERT_NEXT = ("Run convert_document once more: LibreOffice is often slow the 
                  "the user plainly that the file was not converted and why.")
 
 
+def _as_utf8(src: Path, into: Path) -> Path:
+    """src, or for a text or CSV file in an older encoding (Arabic Windows, Excel's "Unicode text") a copy of it in
+    UTF-8 under the same name: LibreOffice reads every text file as UTF-8, and the letters came out as noise."""
+    from meshpool_harness.docread import decode_text, encoding_of
+    if src.suffix.lower() not in (".txt", ".md", ".csv", ".tsv"):
+        return src
+    with open(src, "rb") as fh:
+        head = fh.read(1_000_000)
+        if encoding_of(head, cut=len(head) == 1_000_000)[0] == "utf-8":
+            return src
+        text = decode_text(head + fh.read())
+    into.mkdir()
+    (into / src.name).write_text(text, encoding="utf-8-sig", newline="")
+    return into / src.name
+
+
 def convert_document(path: str, to: str = "pdf", output: str | None = None):
     src = _resolve(path)
     if not src.exists():
         return f"File not found: {src}", True
     to = to.lower().lstrip(".")
+    from meshpool_harness.docread import decode_text
     if src.suffix.lower() in (".md", ".txt") and to in ("pdf", "docx"):
-        text = src.read_text(encoding="utf-8", errors="replace")      # a conversion keeps the words as they are:
-        key = _conversion_key(src, to, output)                         # no clarity rewrite
+        text = decode_text(src.read_bytes()).replace("\r\n", "\n").replace("\r", "\n")
+        key = _conversion_key(src, to, output)         # a conversion keeps the words as they are: no clarity rewrite
         with _convert_lock(key):
             dst = _own_conversion(key) or _dest(output, f"{src.stem}.{to}", "." + to, bool(output), exact=True)
             res = (make_pdf(text, dst.name, _path=dst) if to == "pdf" else
@@ -4091,7 +4108,8 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         # the kept LibreOffice first (no new process); a one-off run with its own profile when it is not available:
         # without one, a LibreOffice the user has open took the job over and then quit
         ends = time.monotonic() + CONVERT_TIMEOUT
-        made = lo_session.convert(exe, str(src), to, tmp, CONVERT_TIMEOUT,
+        feed = _as_utf8(src, Path(tmp) / "utf8")
+        made = lo_session.convert(exe, str(feed), to, tmp, CONVERT_TIMEOUT,
                                   infilter=infilter[0].split("=", 1)[1] if infilter else "")
         if made is None:
             left = ends - time.monotonic()
@@ -4100,7 +4118,7 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
                         f"not converted. {_CONVERT_NEXT}"), True
             try:
                 r = _run_soffice([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", *infilter,
-                                  "--convert-to", to, "--outdir", tmp, str(src)], left)
+                                  "--convert-to", to, "--outdir", tmp, str(feed)], left)
             except subprocess.TimeoutExpired:
                 # LibreOffice that hangs (a slow first start, a Mac) is as likely as a damaged file: neither is
                 # guessed, and the agent is told what to do next, never that it can be ignored (0.0.23)
