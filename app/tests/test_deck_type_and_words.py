@@ -339,37 +339,41 @@ def test_a_held_hyphen_is_part_of_its_line_and_text_on_text_is_still_found(tmp_p
                     if f["check"] == "render_collision"]
     assert "\u2011" in Presentation(str(out)).slides[0].shapes.title.text and not hits(), hits()
     prs = Presentation(str(out))
-    title = prs.slides[0].shapes.title
-    for words, dx in (("Over the title", 0.3), ("-", 1.0)):
-        box = prs.slides[0].shapes.add_textbox(title.left + Inches(dx), title.top + title.height // 3, Inches(4), Inches(0.6))
+    for sl, words, dx in ((prs.slides[0], "Over the title", 0.3), (prs.slides[1], "%", 1.0)):       # words, and a lone sign, on the letters
+        title = sl.shapes.title
+        box = sl.shapes.add_textbox(title.left + Inches(dx), title.top + title.height // 3, Inches(4), Inches(0.6))
         r = box.text_frame.paragraphs[0].add_run()
         r.text, r.font.size = words, Pt(30)
     prs.save(str(out))
-    assert len(hits()) == 1 and "Over the title" in hits()[0]
+    assert [h.split(":")[0] for h in hits()] == ["Slide 1", "Slide 2"], hits()
 
 
 def test_a_line_is_not_held_where_it_does_not_end_if_that_costs_a_line_or_leaves_a_word(tmp_path):
-    """"Data platform, self-service app, chatbot, leak analytics, field / mobile": three even lines with "self-service" whole
-    became four, "mobile" alone on the last, for a break that only a narrower program would make."""
+    """"Data platform, self-service / app, chatbot, leak / analytics, field mobile" became four lines, "mobile" alone on the
+    last: its first line measured 0.3% too wide and was drawn whole."""
     from engines.forge import keep_together as K
     from engines.forge import last_line as L
     from engines.forge import unit_words as UW
     from pptx.util import Inches, Pt
-    text, held = "Data platform, self-service app, chatbot, leak analytics, field mobile and 24-hour repair in 3 towns", 0
+    held = left = 0
     prs = Presentation()
-    for k in range(60):
-        sl = prs.slides.add_slide(prs.slide_layouts[6])
-        box = sl.shapes.add_textbox(Inches(1), Inches(1), Inches(1.6 + 0.05 * k), Inches(3))
-        box.text_frame.word_wrap = True
-        r = box.text_frame.paragraphs[0].add_run()
-        r.text, r.font.size, r.font.name = text, Pt(14), "Arial"
-        read = lambda: next(iter(L.blocks(sl)))                                                                    # noqa: E731
-        _s, _c, was, room, _t = read()
-        words = was[0][0]
-        cut = any(e in UW.glued(text) for x in K.HERE for e in K._ends(words, room * x))
-        held += K.settle(sl)
-        now = read()[2][0][0]
-        if not cut:
-            a, b = L._lines(words, room), L._lines(now, room)
-            assert len(b) <= len(a) and (L._left_over(a, room, False) or not L._left_over(b, room, False)), (box.width / 914400, b)
-    assert held                                              # and the lines that do end there are held
+    for text in ("Data platform, self-service app, chatbot, leak analytics, field mobile", "Close 24-hour desks and cut night cover by 30-35% in all 12 towns"):
+        for k in range(160):
+            sl = prs.slides.add_slide(prs.slide_layouts[6])
+            box = sl.shapes.add_textbox(Inches(1), Inches(1), Inches(1.6 + 0.01 * k), Inches(3))
+            box.text_frame.word_wrap = True
+            r = box.text_frame.paragraphs[0].add_run()
+            r.text, r.font.size, r.font.name = text, Pt(14), "Arial"
+            _s, _c, was, room, _t = next(iter(L.blocks(sl)))
+            old, glue = was[0][0], UW.glued(text)
+            sure = [e for e in K._ends(old, room) if e in glue and e in K._ends(old, room * 1.01)]
+            held += K.settle(sl)
+            new = next(iter(L.blocks(sl)))[2][0][0]
+            if sure:                                         # a line that does end there is held
+                assert not [e for e in K._ends(new, room) if e in glue], (box.width / 914400, L._lines(new, room))
+                continue
+            for x in (1.0, 1.01):
+                a, b = L._lines(old, room * x), L._lines(new, room * x)
+                assert len(b) <= len(a) and (len(b[-1][0]) > 1 or len(a[-1][0]) == 1 or b[-1][1] >= L.SHORT * room), (box.width / 914400, b)
+            left += any(e in glue for e in K._ends(new, room))
+    assert held and left                                     # both kinds were met

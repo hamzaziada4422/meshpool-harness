@@ -3,7 +3,8 @@
 
 last_line.settle moves such a break by the inset of the block where that costs nothing. Where it cannot, the space or the
 hyphen at the end of that line, and no other on the page, becomes the one that does not break: the words read, print and
-edit as before, and the line breaks in front of them in every program. Nothing is joined that would not fit its box."""
+edit as before, and the line breaks in front of them in every program. Nothing is joined that would not fit its box, and
+where a line may well not end there, not at the price of a line or of one short word alone on the last."""
 from __future__ import annotations
 
 from pptx.oxml.ns import qn
@@ -15,7 +16,7 @@ from . import whitespace as WS
 NO_BREAK = {" ": "\u00a0", "-": "\u2011", "\u2010": "\u2011"}
 WIDE = 0.75            # of its line: words joined to more than this are left to break
 EDGE = (1.04, 1.02, 1.0, 0.98, 0.96, 0.93)           # as last_line.EDGE, a little wider: a join costs nothing when not needed
-HERE = (1.0, 0.98)     # the width a line is measured at: a break here is one the reader sees
+HERE = (1.0, 1.01)     # of the width as measured: a line that ends there in both does so on the page
 EDGE_AR = EDGE + (1.1, 0.88)                         # Arabic is drawn in the reader's own face
 
 
@@ -105,12 +106,14 @@ def _fits(sh, cell, paras: list, room: float, title: bool) -> bool:
     return lines * pitch + WS._emu(box.margin_top) + WS._emu(box.margin_bottom) <= tall + 0.02
 
 
-def _worse(old: list, new: list, wide: float, title: bool) -> bool:
-    """Would these words, held, take a line more, or end on one short word where they did not? For a break that only another
-    program may make: "Mobile banking and / self-service go / live" stays in its three lines, "self-service" whole."""
-    for x in EDGE:
+def _worse(old: list, new: list, wide: float) -> bool:
+    """Would these words, held, take a line more on the page, or end on one short word where they did not? Asked for a break
+    that is only nearly there: "Data platform, self-service" measures a hair wider than its line and is drawn on it, so its
+    three even lines stay three, no word alone on a fourth."""
+    alone = lambda n, x: len(n) > 1 and len(n[-1][0]) == 1 and n[-1][1] < L.SHORT * wide * x             # noqa: E731
+    for x in HERE:
         a, b = L._lines(old, wide * x), L._lines(new, wide * x)
-        if len(b) > len(a) or L._left_over(b, wide, title) and not L._left_over(a, wide, title):
+        if len(b) > len(a) or alone(b, x) and not alone(a, x):
             return True
     return False
 
@@ -130,7 +133,7 @@ def settle(slide) -> int:
                 continue
             for _try in range(8):                            # a join moves the lines after it: look again
                 edges = EDGE_AR if ARABIC.search(text) else EDGE
-                here = {e for x in HERE for e in _ends(words, wide * x) if e in glue}
+                here = set.intersection(*(set(_ends(words, wide * x)) for x in HERE)) & set(glue)
                 may = {e for x in edges for e in _ends(words, wide * x) if e in glue} - here
                 done = False
                 for ends, sure in ((here, True), *(({e}, False) for e in sorted(may))):
@@ -144,7 +147,7 @@ def settle(slide) -> int:
                     new = (L._words(p, faces, base), ind)
                     now = paras[:j] + [new] + paras[j + 1:]
                     before, after = (sum(len(L._lines(w, (room - i_) * 0.97)) for w, i_ in q) for q in (paras, now))
-                    if after > before and not _fits(sh, cell, now, room, title) if sure else _worse(words, new[0], wide, title):
+                    if after > before and not _fits(sh, cell, now, room, title) if sure else _worse(words, new[0], wide):
                         for t, old in was:
                             t.text = old
                         continue
