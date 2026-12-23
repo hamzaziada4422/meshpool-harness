@@ -4,7 +4,7 @@ name: device-check
 on:
   push:
     branches: [claude/admiring-wozniak-qnod9a]
-    paths: [.github/workflows/device-check.yml, testkit/device_check.py, testkit/win_diag.py]
+    paths: [.github/workflows/device-check.yml, testkit/device_check.py, testkit/win_diag.py, testkit/win_open.py]
 permissions:
   contents: read
   actions: read
@@ -24,7 +24,23 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: windows, path: out, run-id: "${{ env.WINDOWS_RUN }}", github-token: "${{ github.token }}"}
       - run: MSYS2_ARG_CONV_EXCL="*" out/Meshpool-Setup.exe /S "/D=$(cygpath -w "$PWD/installed")"
-      - run: installed/runtime/python.exe testkit/win_diag.py installed || true
+      - run: python -m pip install -q -r packaging/requirements-cli.txt pytest
+      - name: The new tests on the code as it was (they must fail)
+        run: |
+          mkdir -p old; cp -R installed/app/. old/; rm -rf old/tests; cp -R app/tests old/tests; cp app/pyproject.toml old/
+          (cd old && python -m pytest -q -p no:cacheprovider tests/test_windows_ready.py -k "outside_engine or outlives or git_bash_command" 2>&1 | tail -40) || true
+      - name: The new tests on the fixed code
+        run: cd app && python -m pytest -q -p no:cacheprovider tests/test_windows_ready.py
+      - name: Programs a file opens in
+        if: always()
+        run: |
+          echo "== as it was"; python testkit/win_open.py old || true
+          echo "== fixed"; python testkit/win_open.py app || true
+      - name: Three chats in the installed app with the fixed code
+        if: always()
+        run: |
+          cp -R app/meshpool_harness app/engines installed/app/
+          installed/runtime/python.exe testkit/win_diag.py installed || true
   windows:
     if: false                    # when the cause is known
     runs-on: windows-2025

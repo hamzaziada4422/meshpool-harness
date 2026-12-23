@@ -35,11 +35,12 @@ def install(popen=None, name: str | None = None) -> bool:
             kw["creationflags"] = LP.popen_flags(fl | CREATE_NO_WINDOW)
         elif fl & _DETACHED_PROCESS:                    # meant to outlive the app (the updater's installer): leave its job
             from meshpool_harness import winjob
-            if winjob.breakaway_ok() and not fl & winjob.CREATE_BREAKAWAY_FROM_JOB:
-                try:
-                    return orig(self, *a, **{**kw, "creationflags": fl | winjob.CREATE_BREAKAWAY_FROM_JOB})
-                except OSError:                         # the job may not allow it after all: start it inside the job
-                    pass
+            with winjob.door() as opened:
+                if opened:
+                    try:
+                        return orig(self, *a, **{**kw, "creationflags": fl | winjob.CREATE_BREAKAWAY_FROM_JOB})
+                    except OSError:                     # the job may not allow it after all: start it inside the job
+                        pass
         orig(self, *a, **kw)
 
     init._mh_nowindow = True
