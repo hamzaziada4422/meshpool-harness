@@ -1912,7 +1912,7 @@ function flushLive(cur) {
   cur.liveDirty = false;                          // cleared first: a reply that cannot be drawn must not be retried every frame
   // After a failed call the next attempt writes from the start: what was already shown stays until the new text is as
   // long, so a retry never erases a reply and types it again (motion audit, 6 Dec 2026)
-  if (cur.held != null) { if (cur.liveText.length < cur.held.length) return; cur.held = null; cur.live.classList.remove("held"); clearRetry(); }
+  if (cur.held != null) { if (cur.liveText.length < cur.held.length) return; cur.held = null; cur.live.classList.remove("held"); clearRetry(); unmarkStopped(cur); }
   try { mdRender(cur.live, mdLive(hideCtx(cur.liveText))); }
   catch (e) { console.warn("meshpool: could not draw the reply", e); try { cur.live.textContent = cur.liveText; } catch (_) {} }
 }
@@ -2501,8 +2501,9 @@ function retryLine(el, text, ev) {
 function markStopped(cur) {
   const el = cur.live && inCol(cur.live) ? cur.live : cur.lastAi && inCol(cur.lastAi) ? cur.lastAi : null;
   if (!el || !(cur.liveText || cur.held || el.textContent.trim()) || el.querySelector(":scope > .stopmark")) return;
-  const m = document.createElement("div"); m.className = "stopmark"; m.textContent = T("retry.stopped"); el.appendChild(m);
+  const m = document.createElement("div"); m.className = "stopmark"; m.textContent = T("retry.stopped"); el.appendChild(m); cur.stopEl = m;
 }
+const unmarkStopped = cur => { cur.stopEl?.remove(); cur.stopEl = null; };      // the new try came: the answer did not stop there
 const clearBusy = () => $$(".note.retry[data-busy]", colEl()).forEach(n => n.remove());   // the turn ended: its error line says it was busy
 // The call went through: the "trying again" notes are history. Looked for only when one was made: every message asks, and
 // a search through a long chat for each took a tenth of the time it needs to open.
@@ -2638,7 +2639,7 @@ function evAssistant(ev, cur, add) {
     return; }
   if (cur.join != null && !ev.whole) { const t = cur.join; cur.liveText = t; cur.held = null; settleLive(cur); cur.lastText = t; }   // not the rest after all: a new answer
   cur.join = null;
-  { const txt = stripGoal(ev.text); if (txt) { clearRetry(); foldDraft(cur); }
+  { const txt = stripGoal(ev.text); if (txt) { clearRetry(); if (!ev.partial) unmarkStopped(cur); foldDraft(cur); }
   S.sendHold = 0;
   if (cur.live) { cur.live.classList.remove("held"); if (txt) { mdRender(cur.live, txt); easeEnd(cur.live); cur.lastAi = cur.live; } else if (cur.held) { cur.lastAi = cur.live; } else cur.live.remove(); cur.live = null; cur.liveDirty = false; cur.held = null; }
   else if (txt) { closeGroup(); cur.lastAi = add("", "msg-ai"); mdRender(cur.lastAi, txt); } }

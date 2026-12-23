@@ -149,6 +149,15 @@ def test_a_finished_answer_is_not_replaced_by_a_piece(page, sent, end):  # noqa:
     assert page.evaluate(OUT) == [FULL] and page.evaluate(COPY) == FULL
 
 
+def test_an_answer_that_came_whole_after_a_failed_try_does_not_say_it_stopped(page):  # noqa: F811
+    lost = {"type": "status", "text": "Can't reach the model right now. Trying again (1 of 5)…", "retry": True}
+    begin = [ASK, _d("The lakes are"), {"type": "stream_reset"}, lost]
+    assert "stopped here" in _live(page, begin)[1]
+    assert _live(page, [*begin, _d("The lakes are deep.")])[1] == "msg-ai: The lakes are deep."
+    for x in (_reply("The lakes are deep."), _reply("The lakes")):
+        assert [y for y in _both(page, [*begin, x, END]) if y.startswith("msg-ai")] == ["msg-ai: " + x["text"]]
+
+
 def test_the_finished_answer_comes_back_when_no_copy_of_the_piece_came(page):  # noqa: F811
     got = _live(page, [ASK, _reply(FULL), AGAIN, _d(PIECE), STOP, END])
     assert got[1:3] == ["msg-ai: " + FULL, "msg-ai: " + PIECE], got
