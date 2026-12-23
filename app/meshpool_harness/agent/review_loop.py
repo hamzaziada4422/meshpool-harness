@@ -379,14 +379,7 @@ _WRITERS = frozenset({"shell", "bash", "bash_many", "exec_command", "run_code", 
                       "add_slides", "office_task", "office_job_status", "convert_document", "write_stdin"})
 
 
-def _sig(p) -> tuple | None:
-    try:
-        st = os.stat(p)
-        return (st.st_mtime_ns, st.st_size)
-    except OSError:
-        return None
-
-
+_sig = AB.sig
 _ASK_POLISH = "Shall I keep polishing these?"
 
 

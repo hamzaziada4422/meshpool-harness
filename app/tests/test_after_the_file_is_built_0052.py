@@ -230,3 +230,27 @@ def test_a_look_after_the_file_changed_is_not_a_repeat(chat, monkeypatch):
     assert ["Not run" in chat.call(look) for _ in range(3)] == [False, False, True]
     memo.write_bytes(b"rebuilt, longer")
     assert ["Not run" in chat.call(look) for _ in range(2)] == [False, True]
+
+
+def test_the_finished_file_is_checked_again_after_an_edit(chat):
+    """"Not run: the file is built, checked and saved" was the answer to the check of a deck edited since its last one."""
+    deck = chat.a.root / "tea.pptx"
+    deck.write_bytes(b"deck")
+    chat.call(_office("make_deck", request="a deck about tea"))
+    assert _stopped(chat, CHECK, READ, READ) == [False, False, True]
+    deck.write_bytes(b"deck with notes")                   # edit_office_file, or a script
+    assert _stopped(chat, CHECK, READ, READ) == [False, False, True]
+
+
+def test_the_engines_own_redo_opens_no_new_round(chat):
+    deck = chat.a.root / "tea.pptx"
+    deck.write_bytes(b"deck")
+    chat.call(_office("make_deck", request="a deck about tea"))
+    inner = chat.a._guarded_tool_inner
+
+    def redraws(c, g, cut=False):
+        if c["function"]["name"].endswith("revise_slides"):
+            deck.write_bytes(deck.read_bytes() + b"+")
+        return inner(c, g, cut)
+    chat.a._guarded_tool_inner = redraws
+    assert _stopped(chat, CHECK, REVISE, READ, REVISE) == [False, False, True, True]

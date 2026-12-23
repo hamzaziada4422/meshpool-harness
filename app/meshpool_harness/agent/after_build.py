@@ -7,7 +7,8 @@ every call added to it, so "make a deck, a memo and an Excel tracker, then zip a
 
 Counted now: LOOKS and REDOES of that one file, matched by its path. Nothing else is: not a call that makes or changes
 something (a memo, a zip, a PDF of the deck, new slides, an edit), a look at another file, a source read, or the wait for
-a build. The count of all files is dropped when the person adds a message or a reply is sent back to be repaired."""
+a build. A file that something else changed (an edit, a script) is looked at anew. The count of all files is dropped when
+the person adds a message or a reply is sent back to be repaired."""
 from __future__ import annotations
 
 import json
@@ -39,6 +40,15 @@ def call_path(c: dict) -> str:
         return ""
     a = a if isinstance(a, dict) else {}
     return str(a.get("path") or a.get("file") or a.get("file_path") or a.get("deck") or "")
+
+
+def sig(p) -> tuple | None:
+    """What tells whether a file changed: its time and size, None when it is not there."""
+    try:
+        st = os.stat(p)
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
 
 
 def _abs(root, path: str) -> str:
@@ -77,9 +87,13 @@ def refusal(g: dict, short: str, c: dict, root, asks: tuple) -> str:
     key = _finished(counts, root, call_path(c))
     if not key:
         return ""
-    if counts[key] >= ALLOWED:
+    n, before = counts[key]
+    now = sig(key)
+    if short in LOOKS and now != before:
+        n = 0                                    # edited since: this look is not a repeat, and "checked" would be false
+    if n >= ALLOWED:
         return STOP
-    counts[key] += 1
+    counts[key] = (n + 1, now)
     return ""
 
 
@@ -92,9 +106,14 @@ def note(g: dict, short: str, c: dict, text: str, root, going: bool) -> None:
             if name or short in REDOES:
                 counts.pop(_finished(counts, root, name), None)
         return
-    if short in REDOES or not _DONE.search(text):
+    if short in REDOES:                          # its own change opens no new round: check, redo, check, redo had no end
+        key = _finished(counts, root, call_path(c))
+        if key:
+            counts[key] = (counts[key][0], sig(key))
+        return
+    if not _DONE.search(text):
         return
     for name in made(text):
         key = _abs(root, name)
         counts.pop(key, None)                    # last in the order: what a look without a path means
-        counts[key] = 0
+        counts[key] = (0, sig(key))
