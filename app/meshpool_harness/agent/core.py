@@ -5865,6 +5865,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         "[meshpool] Your last reply was empty. Carry on with the task from where you were: call the next tool, "
                         "or say in a sentence what is done and what is not.")})
                     continue
+                if not calls and not content.strip() and not said and not (cut_off or refused or tools_off or g.get("empty_first")):
+                    g["empty_first"] = True             # the first reply of a turn: the same request once more, before the person has to
+                    continue
                 if not calls and not content.strip() and not said:
                     # nothing said and nothing asked for: not a reply to keep in the history
                     self.emit({"type": "assistant", "text": "", "streamed": streamed, "has_tools": False})
