@@ -154,6 +154,54 @@ def kill_tree(p, grace: float = 0.0) -> None:
         p.wait(timeout=5)
     except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
         pass
+    from meshpool_harness import leftovers     # here: it imports this module
+    leftovers.done(pid)
+
+
+def identity(pid) -> str:
+    """What names the process that runs as pid now, and no other one that had or gets the number: "" when it is gone or
+    this cannot be read. Never the time of day: that moves when the clock is set, and with it every start time read
+    from it (Linux counts from the start of the computer instead)."""
+    try:
+        pid = int(pid)
+        if pid <= 1:
+            return ""
+        if os.path.exists("/proc/self/stat"):
+            with open(f"/proc/{pid}/stat", "rb") as f:
+                ticks = f.read().rsplit(b")", 1)[1].split()[19].decode()
+            with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as f:
+                return f"{f.read().strip()}:{ticks}"
+        return repr(_psutil.Process(pid).create_time()) if _psutil is not None else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def group_members(pgid: int) -> list[int]:
+    """The processes of a group (POSIX), also when its leader has ended."""
+    out = []
+    for p in _psutil.pids() if _psutil is not None else []:
+        try:
+            if os.getpgid(p) == pgid:
+                out.append(p)
+        except OSError:
+            continue
+    return out
+
+
+def kill_group(pid: int, grace: float = 0.5) -> None:
+    """End a process group and what its leader started, by the leader's pid alone (no Popen object: another meshpool
+    process started it). POSIX only: SIGTERM, then SIGKILL after `grace` seconds."""
+    kids = _descendants(pid)
+    if _killpg(pid, signal.SIGTERM):
+        end = time.monotonic() + grace
+        while time.monotonic() < end and _group_alive(pid):
+            time.sleep(0.05)
+        _killpg(pid, signal.SIGKILL)
+    for k in kids:
+        try:
+            k.kill()
+        except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
+            pass
 
 
 def run(cmd, timeout: float | None = None, *, input=None, capture_output: bool = False, check: bool = False,

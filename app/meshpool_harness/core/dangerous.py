@@ -137,7 +137,8 @@ def _under(p: Path, base: Path) -> bool:
 def _expand(arg: str, here: Path) -> str | None:
     """A path argument as the shell reads it: ~ and $HOME expanded; None when another variable or a substitution
     makes it unknowable."""
-    a = re.sub(r"^\$\{?HOME\}?(?=/|$)", str(_home()), arg)
+    from meshpool_harness.core.permrules import _msys_path
+    a = re.sub(r"^\$\{?HOME\}?(?=/|$)", lambda m: str(_home()), _msys_path(arg))    # /d/Data in Git Bash is D:\\Data
     if a == "~" or a.startswith("~/"):
         a = str(_home()) + a[1:]
     if re.search(r"[$`]|^~", a):
@@ -354,6 +355,13 @@ def command_reason(cmd: str, root=None, cwd=None, depth: int = 0) -> str:
     cmd = str(cmd or "")
     if not cmd.strip():
         return ""
+    if depth == 0:                                        # what it runs through cmd, PowerShell or rm.exe (wincmd.py)
+        from meshpool_harness.core import wincmd as WC
+        for form in WC.forms(cmd):
+            why = "It deletes from the Windows registry." if WC.REGISTRY.search(form) else \
+                command_reason(form, root, cwd, 1)
+            if why:
+                return why
     r = Path(os.path.realpath(str(root))) if root is not None else None
     here = Path(os.path.realpath(str(cwd))) if cwd is not None else (r or Path.cwd())
     if _DB_ALWAYS.search(cmd) or (_SQL.search(cmd) and _DB_CLIENT.search(cmd)):
@@ -367,14 +375,26 @@ def command_reason(cmd: str, root=None, cwd=None, depth: int = 0) -> str:
     for m in _PY_REMOVE.finditer(cmd):
         if _DB_FILE.search(m.group(2)) and re.search(r"\.(?:remove|unlink)\(", cmd[m.start():m.end() + 40]):
             return "It deletes a database file."
-    for seg in _segments(cmd):
-        cd = re.match(r"^\s*cd\s+(\S+)\s*$", seg)
-        if cd:
-            full = _expand(cd.group(1).strip("'\""), here)
-            if full:
-                here = Path(os.path.realpath(full))
+    from meshpool_harness.core import permrules as PR
+    lost, at = False, PR._Folders(here)
+    try:
+        steps = PR._steps(cmd)
+    except Exception:  # noqa: BLE001 - a command the splitter cannot read is judged whole
+        steps = [(cmd, "")]
+    for seg, sep in steps:
+        words = [t for t in _tokens(seg) or seg.split() if t not in ("(", ")", "{", "}")]
+        if words and words[0] in ("cd", "chdir", "pushd", "popd"):
+            words = [words[0]] + [_expand(a, Path(".")) if re.match(r"^\$\{?HOME", a) else a for a in words[1:]]
+            lost = "$UNNAMED" in seg                      # another drive (d:) or %VAR% (wincmd.py): where it is now is not known
+            if any(a is None or re.search(r"[$`]", a) for a in words[1:]):
+                continue                                  # a folder in a variable: judged from where the line was
+        if words and at.step(words, sep):
+            at.separator((")" if ")" in PR._scan(seg)[0] else "") or sep)
             continue
-        why = _segment_reason(seg, r, here, depth)
+        why = next((w for w in (_segment_reason(seg, r, h, depth) for h in at.now[:PR._Folders.MANY]) if w), "")
+        at.separator((")" if ")" in PR._scan(seg)[0] else "") or sep)
+        if not why and lost and _segment_reason(seg, None, here, depth):
+            why = "It deletes a folder in a place the command does not name plainly."
         if why:
             return why
     return ""
