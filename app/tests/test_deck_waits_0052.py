@@ -41,3 +41,27 @@ def test_the_library_is_read_before_the_first_slide_is_drawn(monkeypatch):
     assert built == [1] and LX.warm() is None
     monkeypatch.setattr(LX, "_signature", lambda: 1 / 0)
     assert LX.warm() is None                                    # never stops a build
+
+
+def test_the_library_index_reads_no_giant_slide_and_keeps_none(tmp_path, monkeypatch):
+    """Three hand-drawn slides of 22 to 30 MB took 250 to 800 MB each to read, and were then not used; every other
+    slide stayed in memory to the end. On each new computer that was a process of 1.7 GB."""
+    import zipfile
+    from engines.forge import component as CP, library_index as LI, library_pick as LP
+    files = {}
+    for iid, size in (("small", 1000), ("giant", LI.HUGE + 1)):
+        files[iid] = tmp_path / f"{iid}.pptx"
+        with zipfile.ZipFile(files[iid], "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("ppt/slides/slide1.xml", " " * size)
+    monkeypatch.setattr(LI.kb, "search", lambda **k: [{"id": "giant"}, {"id": "small"}])
+    monkeypatch.setattr(CP, "_path", files.get)
+    monkeypatch.setattr(LP, "_STRUCT", {"in use": 1})
+    read = []
+
+    def structure(iid):
+        read.append(iid)
+        LP._STRUCT[iid] = {"series": [{"orient": "row", "members": [1, 2, 3]}]}
+        return LP._STRUCT[iid]
+    monkeypatch.setattr(LP, "structure", structure)
+    assert LI.build()["by"] == {"row|3": ["small"]}
+    assert read == ["small"] and LP._STRUCT == {"in use": 1}

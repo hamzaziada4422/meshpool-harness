@@ -148,6 +148,7 @@ def test_a_second_browser_server_on_the_profile_is_refused_with_that_message(tmp
     from meshpool_harness.agent import browser_mcp_server as S
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
     monkeypatch.setenv("MH_CHAT_ID", "mine")
+    monkeypatch.setattr(S, "WAIT_FOR_IT_S", 1.0)
     held = S.ProfileLock(tmp_path / "browser-profile" / "chromium.lock")
     assert held.acquire("other-chat") == ""
     b = S.Browser()
@@ -161,6 +162,34 @@ def test_a_second_browser_server_on_the_profile_is_refused_with_that_message(tmp
     with pytest.raises(S.ToolFailed, match="another chat"):
         b._launch(tmp_path / "browser-profile" / "chromium", headless=True)
     held.release()
+
+
+@needs_browser
+def test_a_chat_that_is_done_with_the_browser_gives_it_to_the_next(tmp_path, monkeypatch):
+    """Two chats at work: the second was told "in use by another chat" at once, for the five minutes the first one's
+    browser stayed open unused (testkit/all_tools.py, six chats)."""
+    from meshpool_harness import ui_audit as UA
+    from meshpool_harness.agent import browser_mcp_server as S
+    base = _serve_pages({"/a": "<title>A</title><h1>Page A</h1>", "/b": "<title>B</title><h1>Page B</h1>"})
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("MH_BROWSER_HEADLESS", "1")
+    monkeypatch.setattr(S, "HAND_OVER_S", 2.0)
+    monkeypatch.setattr(S, "WAIT_FOR_IT_S", 30.0)
+    monkeypatch.setattr(S, "_refuse_url", lambda u: "")
+    one, two = S.Browser(), S.Browser()
+
+    def look(b, path=""):
+        monkeypatch.setattr(S, "B", b)
+        return S.browser_open(base + path) if path else S.browser_snapshot()
+    try:
+        assert "Page A" in look(one, "/a")
+        one.run(lambda: one.render_browser(UA.launcher(one.pw)))      # a page check keeps its own browser for a while
+        assert "Page B" in look(two, "/b")                   # waits until the first has not used it for a moment
+        assert one.ctx is None and one.render is None and one.resume_url.endswith("/a")
+        assert "Page A" in look(one)                         # the first one's next step: back on its page
+    finally:
+        for b in (one, two):
+            b.run(b.shutdown)
 
 
 # ---------- M32-05: a popup is followed ----------

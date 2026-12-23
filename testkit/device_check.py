@@ -295,7 +295,10 @@ def mac_menus(js):
                 box.append(e)
             done.set()
         AppHelper.callAfter(go)
-        done.wait(20)
+        if not done.wait(20):                          # the window is held: what by?
+            k = len(list(OUT.glob("held-*.txt"))) + 1
+            subprocess.run(["/usr/bin/sample", str(os.getpid()), "3", "-file", str(OUT / f"held-{k}.txt")], capture_output=True, timeout=60)
+            done.wait(120)
         return box[0] if box else None
 
     def items():
