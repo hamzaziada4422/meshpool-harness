@@ -286,3 +286,121 @@ def test_the_plan_costs_no_more_than_a_tenth_above_before(tmp_path, deck_env, wh
     """The planner's prompt was about 85,200 characters at 82657018 for either deck; the guard passes before the fix too."""
     s, u = _prompts(deck_env, tmp_path, ALL[which], n)[0]
     assert len(s) + len(u) <= most
+
+
+# ------------------------------------------------------------------------------- 7. the finished slides are judged the same way
+def _said_page(**k):
+    return {"archetype": "grid", "layout": "full", "title": "Cairo became home", "parts": [{"type": "text", "lead": "We moved", "bullets": ["In 2019"]}], **k}
+
+
+@pytest.mark.parametrize("density", ["read", "present"])
+def test_a_wedding_page_is_not_sent_back_for_a_chart_or_more_words(density):
+    slides = [_said_page(), {"archetype": "closing", "title": "To Leila and Omar", "steps": [{"action": "Thank you"}]},
+              {"archetype": "column_trend", "title": "You came from far", "chart": {"kind": "column", "categories": ["a", "b"],
+                                                                                    "series": [{"name": "x", "values": [1, 2]}]}}]
+    notes = [m for ms in (B.fill_checks(slides, density, [], more=False), B.variety_checks(slides, charts=False)) for x in ms.values() for m in x]
+    assert not [m for m in notes if re.search(r"(?i)chart|thin|detail|evidence|milestone", m)], notes
+    assert B.fill_checks(slides, "read", [])                 # a business deck is still asked for its proof
+
+
+def test_only_what_is_unfinished_goes_back_on_a_deck_with_few_words():
+    from engines.forge import occasion as OC
+    thin = "[P20] Slide 4: 30% of the body is one empty block. Fill it with substance the slide is missing (more evidence)."
+    name = "[P29] Slide 3: the name 'ATP' are in neither the sources nor the request."
+    long_ = "[P5] text 'x' does not fit: shorten it by about 4 words"
+    assert OC.wanted([thin, name, long_], "teaching") == [long_]
+    assert OC.wanted([thin, name, long_], "occasion") == [name, long_]
+
+
+def test_dates_that_look_back_are_not_a_plan_in_the_past():
+    import datetime
+    today = datetime.date(2026, 12, 23)
+    recall = {"archetype": "closing", "title": "To Leila and Omar", "recalls": True, "steps": [
+        {"action": "Mount Sinai", "detail": "One question in March 2025"}]}
+    story = _said_page(parts=[{"type": "timeline", "milestones": [{"date": "March 2025", "label": "Engaged"}]}])
+    assert B.date_checks([recall, story], today) == {}
+    plan = dict(recall, recalls=False, steps=[{"action": "Sign", "timing": "March 2025"}])
+    assert "in the past" in B.date_checks([plan], today)[1][0]
+    roadmap = dict(story, title="The roadmap starts with the pilot")
+    assert "in the past" in B.date_checks([roadmap], today)[1][0]
+
+
+def test_the_family_is_not_the_source_of_its_own_wedding(tmp_path, deck_env):  # noqa: F811
+    _, (sys_, _u) = _prompts(deck_env, tmp_path, WEDDING, 5)[0], _prompts(deck_env, tmp_path / "w", WEDDING, 5)[-1]
+    assert "Every data slide has a source" not in sys_ and 'Leave "source" out' in sys_
+    from engines.forge import occasion as OC
+    slides = [_said_page(source={"text": "Leila and Omar"})]
+    assert not OC.names_source(WEDDING) and OC.drop_sources(slides) == 1 and "source" not in slides[0]
+    assert OC.names_source("Slides for my class on bees, from the book The Buzz") and OC.names_source("x\n--- log.csv ---\n1")
+
+
+@pytest.mark.parametrize("brief,who", [(PITCH, "seed investors"), (CLASS, "my year 8 biology class"), (SALES, "hotel owners"),
+                                       (TRAINING, "new warehouse staff"), (WEDDING, "the family and their guests")])
+def test_the_reader_is_read_from_ordinary_wording(brief, who):
+    assert IN.from_rules(brief, FR.kind_of(brief))["reader"] == who
+    assert _frame(brief, 7)["audience"] == who
+
+
+# ------------------------------------------------------------------------------------- 8. which occasion, and which is none
+@pytest.mark.parametrize("brief,kind", [
+    ("Market study of the wedding venue business in Egypt", "explainer"),
+    ("Should we fund a training programme for new staff?", "decision"),
+    ("Deck for the board to approve raising $5m", "decision"),
+    ("Deck on Autodesk for our investment committee", "decision"),
+    ("A deck on the asset class for clients", "explainer"),
+    ("Q3 2025 results deck for investors", "results"),
+    ("\u0627\u0639\u0645\u0644 \u0639\u0631\u0636\u0627 \u0644\u062d\u0641\u0644 \u0632\u0641\u0627\u0641 \u0633\u0627\u0631\u0629", "occasion"),
+    ("\u062f\u0631\u0633 \u0639\u0646 \u0627\u0644\u0628\u0646\u0627\u0621 \u0627\u0644\u0636\u0648\u0626\u064a", "teaching")])
+def test_an_occasion_is_told_from_the_business_around_it(brief, kind):
+    assert FR.kind_of(brief) == kind
+
+
+@pytest.mark.parametrize("brief,end", [
+    (WEDDING, "a toast"), (CLASS, "3 quiz questions"), (BOARD, ""), ("Results deck. Close with next steps.", ""),
+    ("Update for the team. The contract ends with a penalty of 5%.", ""),
+    ("\u062f\u0631\u0633 \u0639\u0646 \u0627\u0644\u0645\u0627\u0621. \u0627\u062e\u062a\u0645 \u0628\u062b\u0644\u0627\u062b\u0629 \u0623\u0633\u0626\u0644\u0629",
+     "\u062b\u0644\u0627\u062b\u0629 \u0623\u0633\u0626\u0644\u0629")])
+def test_the_ending_is_only_one_the_request_names(brief, end):
+    from engines.forge import occasion as OC
+    assert OC.ending(brief) == end
+
+
+def test_the_lines_taken_out_of_a_plain_prompt_are_still_in_the_prompts():
+    """occasion.without() names lines of the house style, the deck guide and the archetypes: reworded, they would stay in."""
+    from engines.forge import occasion as OC
+    from engines.forge import writer_rules as WR
+    text = "\n\n".join([B.CONSULTING_BASE, B.arch_help("read"), WR.block("read", deck=True), B.SLIDE_SHAPE_BASE])
+    assert not [rx for rx in OC._OUT if not re.search(rx, text)]
+    assert not [a for a, _ in OC._SWAPS if a not in text] and OC._SOURCE_LINE in text
+
+
+def test_the_next_deck_gets_the_business_rules_back(tmp_path, deck_env):  # noqa: F811
+    _prompts(deck_env, tmp_path / "a", WEDDING, 5)
+    text = _story(deck_env, tmp_path / "b", BOARD, 8)
+    assert "A money decision shows its economics" in text and "this one is not for business" not in text
+
+
+@pytest.mark.parametrize("which,n,most", [("board", 8, 83_500), ("wedding", 7, 40_000)])
+def test_a_slide_writer_costs_no_more_than_a_tenth_above_before(tmp_path, deck_env, which, n, most):  # noqa: F811
+    """About 76,000 characters a slide at 82657018, for either deck."""
+    s, u = _prompts(deck_env, tmp_path, ALL[which], n)[-1]
+    assert "This slide: " in u and len(s) + len(u) <= most
+
+
+@pytest.mark.parametrize("words", ["To clay on our hands, a dog on the sofa and all of you around us",
+                                   "\u0627\u0644\u0644\u0647\u0645 \u0627\u062c\u0639\u0644 \u0639\u0644\u0645\u0647\u0627 \u0646\u0627\u0641\u0639\u0627"])
+def test_a_toast_is_said_large_and_not_numbered(tmp_path, words):
+    from pptx import Presentation
+    from engines.forge.render import render
+    out = tmp_path / "d.pptx"
+    render([{"archetype": "cover", "title": "Leila and Omar"}, {"archetype": "grid", "layout": "full", "title": "Please raise your glasses",
+                                                                 "parts": [{"type": "quote", "text": words}]}], str(out))
+    page = [x for x in Presentation(str(out)).slides[1].shapes if x.has_text_frame]
+    sh = [x for x in page if words[:12] in x.text_frame.text]
+    assert sh and max(r.font.size.pt for r in sh[0].text_frame.paragraphs[0].runs) >= 24
+    assert "1" not in [x.text_frame.text.strip() for x in page]
+
+
+def test_an_attached_example_of_a_ceiling_is_not_the_request():
+    assert BR.ceiling("Deck on tea, up to 8 slides") and BR.ceiling(BR.complete(THIN))
+    assert not BR.ceiling("Deck on tea, 8 slides") and not BR.ceiling("Tea, 8 slides\n--- a.txt ---\nup to 9 slides")

@@ -5179,6 +5179,8 @@ built by the engine: do not write them.""",
         for i in range(len(slides)):                         # computed pages are not rewritten by a model
             if is_fixed(i):
                 fails.pop(i + 1, None)
+        if plain_deck:
+            fails = {n: kept_ for n, m in fails.items() if (kept_ := OC.wanted(m, deck_kind))}
         return fails
 
     rounds = []
@@ -5225,6 +5227,8 @@ built by the engine: do not write them.""",
         OC.mark_closing(slides, deck_kind, bool(_NEXT_ASKED.search(OC.head(brief))), named_end)
         if plain_deck and not OC.names_source(brief, facts):
             OC.drop_sources(slides)
+        if deck_kind == "occasion":
+            OC.unnumbered(slides)
         try:
             grounded_log[:] = GR.ground(slides, GR.sources(brief, facts), GR.request_of(brief), _today())
         except Exception as e:  # noqa: BLE001 - the check after rendering still reports what is left
@@ -5376,7 +5380,7 @@ built by the engine: do not write them.""",
             if any(m.startswith(("[P20]", "[fill]", "[schema]", "[review]", "[variety]", "[sizing]", "[P34]", "[quality]"))
                    for m in msgs):
                 rel = facts                                  # a thin slide needs the whole evidence base to fill
-            if any(m.startswith(THIN_TAGS) for m in msgs):   # ... and to know which of it is still unused
+            if not plain_deck and any(m.startswith(THIN_TAGS) for m in msgs):   # ... and to know which of it is still unused
                 msgs = list(msgs) + [substance_hint(slides, facts)]
             sys_ = f"""Fix this one {one_slide}. Change only words, numbers, archetype
 choice or the number of items; never layout. Keep node and keep the point of the title. Return the full slide JSON.

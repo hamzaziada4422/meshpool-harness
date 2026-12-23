@@ -1203,7 +1203,9 @@ def refresh_p13(res: dict, pptx: str | Path, rules: dict, rep: dict) -> dict:
         prov = tools._sidecar(Path(pptx), "provenance")
         v = validate(str(pptx), rules, provenance=prov, render=False)
         keep = [f for f in res.get("failures") or [] if f.get("rule") != "P13"]
-        new = [f for f in v.get("failures") or [] if f.get("rule") == "P13"]
+        said = {f.get("check") for f in res.get("failures") or [] if f.get("rule") == "P13"}
+        new = [f for f in v.get("failures") or [] if f.get("rule") == "P13" and (      # this reading has no brief: a deck whose
+            f.get("check") != "no_source_line" or "no_source_line" in said)]           # request names no source needs no line
         for x in rep.get("missing") or []:
             new.append(F("P13", "untraced_figure", f"Not finished: {missing_phrase([x])}.",
                          slide=x["slide"], measured=1, limit=0))

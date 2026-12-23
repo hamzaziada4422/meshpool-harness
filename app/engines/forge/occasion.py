@@ -313,7 +313,7 @@ STYLE = """House style (always):
 - One message per slide. If a title needs "and" to join two ideas, it is two slides.
 - Fewer slides when there is less to say: a slide with nothing new on it is left out, never filled.
 - Something to look at on every slide, chosen for its message: moments in order (a timeline), a sequence (process steps), a
-  loop (a cycle), one big number with what it counts, two things side by side, a quote the request gives, a few cards with
+  loop (a cycle), one big number with what it counts (never a year or a date), two things side by side, a quote the request gives, a few cards with
   an icon each. A chart only when three or more figures of one kind ARE the message; never a chart of years, ages or a few
   counts that have nothing to do with each other. No scores, no matrix of options, no summary page.
 - New on every slide: each fact, figure and moment is shown once in the deck. Only the last slide may recall one.
@@ -437,6 +437,24 @@ def drop_sources(slides) -> int:
             if isinstance(p, dict) and p.pop("source", None):
                 n += 1
     return n
+
+
+_FILL_MORE = re.compile(r"^\[P20\].*(?:Fill it with substance|the slide is thin|Put the short part|Never pad)|^\[P15\].*pick the archetype")
+_NAMES_MORE = re.compile(r"^\[P29\][^\"]*?: the name '")
+
+
+def wanted(msgs: list[str], kind: str) -> list[str]:
+    """The notes worth a rewrite on a deck with no business reader: not "add evidence" where all there is to say is said, and
+    in a lesson not "ATP is in neither the sources nor the request": the lesson is what the request did not know."""
+    return [m for m in msgs if not _FILL_MORE.search(m) and not (kind == "teaching" and _NAMES_MORE.search(m))]
+
+
+def unnumbered(slides) -> None:
+    """A family's story has no numbered sections and no contents list on its cover."""
+    for s in slides or []:
+        if isinstance(s, dict):
+            for k in ("section", "section_no", "section_icon", "tracker"):
+                s.pop(k, None)
 
 
 def mark_closing(slides, kind: str, asked_steps: bool, named: str = "") -> None:
