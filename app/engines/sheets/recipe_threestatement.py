@@ -159,6 +159,9 @@ def build(company: str, ticker: str, out_path: str, years: int = 5, cache_dir=No
     sb.add("Share buybacks per year ($m)", 0.0, None, None, "usd", "buyback", "Assumption: none", "Add the programme if any")
     if dcf:
         from . import market as MK
+        if not str(dcf.get("industry") or "").strip():       # no industry, no beta: the valuation cannot be written
+            return {"question": f"Which industry in Damodaran's US table is {company or 'the company'} in? The valuation "
+                                "takes its beta from it."}
         try:
             mk = MK.add_wacc_inputs(sb, industry=str(dcf.get("industry") or ""))
         except (KeyError, ValueError, OSError) as e:

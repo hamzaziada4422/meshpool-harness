@@ -201,12 +201,17 @@ SPEC_HELP = ('{"slides": [{"slide": 2, "text": {"<shape id>": "new text"}, "tabl
              "Shape ids come from deck_profile or deck_idmap.")
 
 
+_SLIDE = {"type": "object", "properties": {"slide": {"type": "integer"}, "delete": {"type": "array"},
+                                           **{k: {"type": "object"} for k in ("text", "table", "chart", "image")}}}
+
+
 def normalize_spec(spec):
     """Accept the shapes a model writes for a fill spec: a list of slides, "index" for "slide", and "shapes":
     [{"id": 5, "text": "..."}] for "text": {"5": "..."}."""
+    from meshpool_harness.core.toolargs import fit_value
     slides = spec if isinstance(spec, list) else spec.get("slides", [])
     out = []
-    for sl in slides:
+    for sl in fit_value(slides, {"type": "array", "items": {"type": "object"}}, "slides"):
         sl = dict(sl)
         if "slide" not in sl:
             sl["slide"] = sl.pop("index", sl.pop("number", sl.pop("n", 1)))
@@ -214,12 +219,12 @@ def normalize_spec(spec):
             sl["shapes"] = list(sl.pop("text")) + list(sl.get("shapes") or [])
         shapes = sl.pop("shapes", None)
         if isinstance(shapes, list):
-            text = dict(sl.get("text") or {})
+            text = dict(fit_value(sl.get("text") or {}, {"type": "object"}, "text"))
             for sh in shapes:
                 if isinstance(sh, dict) and "id" in sh and "text" in sh:
                     text[str(sh["id"])] = sh["text"]
             sl["text"] = text
-        out.append(sl)
+        out.append(fit_value(sl, _SLIDE, "slide entry"))
     return {"slides": out}
 
 
@@ -289,10 +294,14 @@ def deck_fill(path: str, spec: str, output: str | None = None) -> tuple[str, boo
         sp = spec
         if spec.lstrip().startswith(("{", "[")):          # the spec given inline: write it where the kit can read it
             try:
-                sp = str(Path(scratch.dir, "spec.json"))
-                Path(sp).write_text(json.dumps(normalize_spec(json.loads(spec))), encoding="utf8")
-            except ValueError as e:
+                given = json.loads(spec)
+            except (ValueError, RecursionError) as e:
                 return f"`spec` is not valid JSON: {e}", True
+            try:
+                sp = str(Path(scratch.dir, "spec.json"))
+                Path(sp).write_text(json.dumps(normalize_spec(given)), encoding="utf8")
+            except ValueError as e:                       # a part of it has the wrong shape: said by its name
+                return f"`spec`: {e}. The shape is: {SPEC_HELP}", True
         dropped = _drop_unknown_ids(path, sp)
         text, rc = _run(DECKKIT, ["fill", path, sp, "-o", out])
         if rc == 0 and dropped:

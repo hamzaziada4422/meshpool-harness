@@ -246,8 +246,12 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
                 extra = sorted(k for k in args if k not in props and k not in _CALL.private) if props else []
                 args = {k: v for k, v in args.items() if k not in _CALL.private or k in props}
                 args = {k: v for k, v in args.items() if k not in extra}   # a made-up argument costs a turn
+                from meshpool_harness.core.toolargs import fit_arguments
+                args, misfit = fit_arguments(p.get("name") or "", args, t.schema)
                 _CALL.cancel = running[rid] = threading.Event()
                 try:
+                    if misfit:                              # an argument of the wrong type: said by name, never run
+                        raise ToolFailed(misfit)
                     if serial:
                         with call_lock:
                             if _CALL.cancel.is_set():       # cancelled while it waited its turn: do not run it now

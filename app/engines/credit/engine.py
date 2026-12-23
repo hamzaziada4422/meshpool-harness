@@ -15,6 +15,7 @@ import re
 import sys
 import time
 from pathlib import Path
+from meshpool_harness.core import reply as RP
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -134,15 +135,17 @@ ASK = ("Extract the loan request as JSON with keys: borrower (company name), tic
        "refinance_existing (true/false), purpose (short text or null). Reply with JSON only.\nRequest: ")
 
 
-def _llm_json(client, model: str, prompt: str, max_tokens: int = 200) -> dict:
+REQUEST = {"borrower": RP.LINE, "ticker": RP.LINE, "amount_musd": RP.REAL, "rate": RP.REAL, "amort_years": RP.REAL,
+           "refinance_existing": RP.FLAG, "purpose": RP.LINE}
+COMMENTARY = {"business": RP.TEXT, "risks": [RP.TEXT], "mitigants": [RP.TEXT]}
+
+
+def _llm_json(client, model: str, prompt: str, shape: dict, max_tokens: int = 200) -> dict:
+    """The model's answer in `shape`; {} when it gave none."""
     resp = client.chat(model=model, messages=[{"role": "user", "content": prompt}], max_tokens=max_tokens,
                        temperature=0.0, task_id="credit", role="worker",
                        extra={"response_format": {"type": "json_object"}})
-    txt = resp["choices"][0]["message"].get("content") or "{}"
-    try:
-        return json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
-    except ValueError:
-        return {}
+    return RP.read(resp, shape) or {}
 
 
 def commentary(client, model: str, res: dict, borrower_text: str = "") -> dict:
@@ -154,7 +157,7 @@ def commentary(client, model: str, res: dict, borrower_text: str = "") -> dict:
               f"sentences on what the borrower does and how it earns cash), risks (list of {n} short sentences) and "
               f"mitigants (list of {n} short sentences). Use no number that is not in the facts.\nFacts:\n- "
               + "\n- ".join(fs) + (f"\nAbout the borrower: {borrower_text[:1500]}" if borrower_text else ""))
-    d = _llm_json(client, model, prompt, 700 if full else 350)
+    d = _llm_json(client, model, prompt, COMMENTARY, 700 if full else 350)
     out = {}
     if isinstance(d.get("business"), str):
         out["business"] = check_commentary(d["business"], fs)
@@ -174,7 +177,12 @@ def solve(task: str, *, workdir: str, task_id: str, files: list[str] | None = No
     req = parse_request(task)
     if client is not None and not ({"amount", "rate", "amort_years"} <= req.keys()):
         try:
-            d = _llm_json(client, model, ASK + task[:3000])
+            d = _llm_json(client, model, ASK + task[:3000], REQUEST)
+            if (d.get("rate") or 0) > 1.5:                        # 7 meant 7%
+                d["rate"] /= 100
+            for k, most in (("rate", 1), ("amort_years", 60)):    # what no loan has is asked for or assumed, never used
+                if not 0 < (d.get(k) or 0) <= most:
+                    d.pop(k, None)
             for k_in, k_out in (("amount_musd", "amount"), ("rate", "rate"), ("amort_years", "amort_years"),
                                 ("ticker", "ticker"), ("purpose", "purpose"), ("borrower", "borrower")):
                 if d.get(k_in) not in (None, "") and k_out not in req:

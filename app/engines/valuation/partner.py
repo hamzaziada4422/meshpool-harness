@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from meshpool_harness.core import reply as RP
 
 FACTS = {   # key -> (unit, what it is, kept when inside this range)
     "local_yield": ("pct", "the latest yield on the 10-year local-currency government bond", (0.0, 0.6)),
@@ -70,9 +71,10 @@ def _ask(client, system: str, user: str, task: str) -> dict | None:
             r = client.chat(model=m, messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
                             max_tokens=1500, temperature=TEMPERATURE, task_id=task,
                             extra={"response_format": {"type": "json_object"}})
-            txt = (((r or {}).get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-            d = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
-            return d if isinstance(d, dict) else None
+            d = RP.read(r, {"research": [{"key": RP.TEXT, "query": RP.TEXT}], "judgements": {"*": {"why": RP.TEXT}},
+                            "note": RP.TEXT, "quote": RP.TEXT, "date": RP.TEXT})
+            if d is not None:
+                return d
         except Exception:  # noqa: BLE001 - the next model, then nothing
             continue
     return None

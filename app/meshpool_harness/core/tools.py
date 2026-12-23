@@ -1102,6 +1102,8 @@ def validate(name: str, raw_args, allowed: list[str]) -> dict:
     why = bad_args_error(name, args)
     if why:
         raise ToolError(why)
+    from .reply import whole
+    args = whole(args)                           # half an emoji cannot be written to a file
     if (name == "write_file" and isinstance(args.get("content"), (dict, list))
             and str(args.get("path", "")).lower().endswith(".json")):
         args["content"] = json.dumps(args["content"], indent=2, ensure_ascii=False) + "\n"   # models often send JSON as an object
@@ -1131,7 +1133,25 @@ def validate(name: str, raw_args, allowed: list[str]) -> dict:
                     if t == "string" and k in ("cmd", "command") else "")
             raise ToolError(f"{name}: `{k}` must be {what}, but it was {got}. Send the call again with a valid "
                             f"`{k}`.{hint}")
+        if t == "array" and (sch["properties"][k].get("items") or {}).get("type") == "string":
+            v = args[k] = _texts(name, k, v)
+        if k in _OS_ARGS and any(isinstance(x, str) and "\x00" in x for x in (v if isinstance(v, list) else [v])):
+            raise ToolError(f"{name}: `{k}` holds a NUL character, which no path or command can. Send the call again "
+                            f"with a valid `{k}`.")
     return args
+
+
+_OS_ARGS = ("path", "file_path", "cwd", "dir", "directory", "workdir", "command", "commands", "cmd", "glob", "pattern")
+
+
+def _texts(name: str, k: str, v: list) -> list:
+    """A list of texts with each item text (finish's evidence and artifacts, bash_many's commands): a number is
+    written out, null is left out, and a list or an object inside it is said by its place."""
+    from .toolargs import Misfit, fit_value
+    try:
+        return fit_value(v, {"type": "array", "items": {"type": "string"}}, k)
+    except Misfit as e:
+        raise ToolError(f"{name}: {e}. Send the call again with a valid `{k}`.") from None
 
 
 _PY_VERSIONS: dict = {}

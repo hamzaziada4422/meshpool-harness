@@ -19,6 +19,7 @@ import os
 from . import refs as _refs
 from . import rules as _rules
 from .records import AssumptionSet, Severity, Status
+from meshpool_harness.core import reply as RP
 
 MAX_ROUNDS = 2
 PASS = 7                           # the reviewer's overall score (1-10) at which the loop stops
@@ -133,8 +134,11 @@ def review(aset: AssumptionSet, preview: dict | None, client, models: list | Non
             r = client.chat(model=m, messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}],
                             max_tokens=2500, temperature=0.1, task_id="valuation-review",
                             extra={"response_format": {"type": "json_object"}})
-            txt = (((r or {}).get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-            d = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
+            d = RP.read(r, {"headline": RP.TEXT, "issues": [{"key": RP.TEXT, "problem": RP.TEXT, "fix": RP.TEXT,
+                                                              "evidence": [RP.TEXT], "severity": RP.TEXT}]})
+            if d is None:
+                last = "no complete JSON in the reply"
+                continue
             issues = [i for i in d.get("issues") or [] if isinstance(i, dict) and i.get("problem")]
             return {"status": "ok", "overall": d.get("overall"), "headline": d.get("headline", ""), "issues": issues,
                     "model": m}

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import re
+from meshpool_harness.core import reply as RP
 
 TARGETS = ("storyboard", "deck", "workbook")
 SEVERITIES = ("blocking", "major", "minor")
@@ -323,6 +324,11 @@ def _loads(text: str):
     return _salvage(t)
 
 
+REVIEW_SHAPE = {"scores": {}, "headline": RP.TEXT, "issues": [RP.item("issue", "where", "fix", "severity", "scope")],
+                "strengths": [RP.item("what", "where", "why")], "to_8": [RP.TEXT],
+                "research_requests": [RP.item("question", "why")], "cut_or_merge": [{"action": RP.TEXT, "title": RP.TEXT}]}
+
+
 def overall(persona: str, target: str, scores: dict) -> float | None:
     dims = dimensions(persona, target)
     got = [(float(scores[k]), w) for k, _, w in dims if isinstance(scores.get(k), (int, float))]
@@ -364,7 +370,7 @@ def parse_review(text: str, persona: str, target: str, bar: dict | None = None) 
     """The reviewer's reply, normalised; the verdict is recomputed from the bar (a reviewer cannot sign off below it,
     and a reply that scores above it with a blocker is a revise)."""
     b = dict(BAR, **(bar or {}))
-    d = _loads(text)
+    d = RP.shaped(_loads(text), REVIEW_SHAPE)
     if not isinstance(d, dict):
         return {"persona": persona, "target": target, "status": "unparsed", "verdict": "revise", "overall": None,
                 "scores": {}, "issues": [], "research_requests": [], "headline": "", "strengths": [], "to_8": [],
@@ -405,7 +411,7 @@ def review(client, persona: str, target: str, material: list | str, model: str, 
         r = client.chat(model=model, messages=[{"role": "system", "content": system_prompt(persona, target, bar)},
                                                {"role": "user", "content": material}],
                         max_tokens=max_tokens, task_id=f"{task_id}-{persona}-{target}")
-        text = (((r or {}).get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+        text = RP.text_of(r)
     except Exception as e:  # noqa: BLE001
         return {"persona": persona, "target": target, "status": "not_run", "verdict": None, "overall": None,
                 "scores": {}, "issues": [], "research_requests": [], "headline": "", "error": str(e)[:300]}

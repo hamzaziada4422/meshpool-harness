@@ -26,6 +26,7 @@ from openpyxl import load_workbook
 
 from meshpool_harness.core.swallowed import swallowed
 from openpyxl.utils import get_column_letter, range_boundaries
+from meshpool_harness.core import reply as RP
 
 FOLLOW_WORDS = re.compile(
     r"(?i)\b(?:example|sample|exemplar|precedent|blueprint)\b"
@@ -148,15 +149,19 @@ def _sum(text: str) -> float | None:
     t = t.rstrip("%").strip()
     try:
         tree = ast.parse(t, mode="eval")
-    except SyntaxError:
+    except (SyntaxError, ValueError, RecursionError, MemoryError):    # not a sum: a very long or deeply nested text too
         return None
     ok = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow, ast.USub, ast.UAdd)
     if not all(isinstance(n, ok) or (isinstance(n, ast.Constant) and isinstance(n.value, (int, float))
                                      and not isinstance(n.value, bool)) for n in ast.walk(tree)):
         return None
+    if any(isinstance(n, ast.Pow) for n in ast.walk(tree)) and re.search(r"\*\*\s*[(-]*\s*\d{4}|\*\*.*\*\*", t):
+        return None                                     # 9**9**9 never ends
     try:
         v = float(eval(compile(tree, "<sum>", "eval"), {"__builtins__": {}}))  # noqa: S307 - numbers and arithmetic only, checked above
-    except (ZeroDivisionError, OverflowError, ValueError):
+    except (ZeroDivisionError, OverflowError, ValueError, TypeError, RecursionError, MemoryError):
+        return None
+    if not abs(v) < 1e18:                               # an infinity or no number at all
         return None
     v = v / 100 if pct else v
     return int(v) if v == int(v) and abs(v) < 1e15 and "." not in t and "/" not in t else round(v, 10)
@@ -298,17 +303,29 @@ def period_gap(bp: dict, plan: dict, brief: str = "") -> str | None:
     return None
 
 
+def _cell_value(v):
+    """What one cell takes: a number, true or false, or text; the value inside {"value": 5}. None for anything else."""
+    if isinstance(v, dict):
+        v = v.get("value")
+    if isinstance(v, bool):
+        return v
+    return RP.shaped(v, RP.REAL if isinstance(v, (int, float)) else RP.LINE)
+
+
+PLAN_SHAPE = {"inputs": {"*": _cell_value}, "labels": {"*": _cell_value}, "notes": [RP.TEXT]}
+
+
 def build(brief: str, example: str, workdir: str, client, model: str, task_id: str = "follow") -> dict:
     """The model that follows the example: blueprint, the model's plan, the file, its recalculation check."""
     bp = blueprint(example)
     user = f"BRIEF\n{brief}\n\nTHE EXAMPLE MODEL ({bp['file']}):\n{_compact(bp)}"
-    r = client.chat(model=model, messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}],
-                    max_tokens=12000, temperature=0.1, task_id=task_id + "-follow", role="worker",
-                    extra={"response_format": {"type": "json_object"}})
-    txt = r["choices"][0]["message"].get("content") or ""
-    if "{" not in txt:
-        raise RuntimeError("the model returned no plan for the example workbook")
-    plan = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
+    try:
+        plan = RP.ask(client, PLAN_SHAPE, (12000, 24000), model=model,
+                      messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}],
+                      temperature=0.1, task_id=task_id + "-follow", role="worker",
+                      extra={"response_format": {"type": "json_object"}})
+    except RuntimeError as e:
+        raise RuntimeError(f"the model returned no plan for the example workbook: {e}") from None
     gap = period_gap(bp, plan, brief)
     if gap:                                             # one repair round: the years and their base must agree
         try:
@@ -316,9 +333,8 @@ def build(brief: str, example: str, workdir: str, client, model: str, task_id: s
                             user + "\n\nYOUR PLAN\n" + json.dumps(plan) + "\n\nFix this and return the whole plan again: " + gap}],
                             max_tokens=12000, temperature=0.1, task_id=task_id + "-follow-fix", role="worker",
                             extra={"response_format": {"type": "json_object"}})
-            t2 = r["choices"][0]["message"].get("content") or ""
-            p2 = json.loads(t2[t2.find("{"): t2.rfind("}") + 1])
-            if not period_gap(bp, p2, brief):
+            p2 = RP.read(r, PLAN_SHAPE)
+            if p2 and not period_gap(bp, p2, brief):
                 plan = p2
         except Exception as e:  # noqa: BLE001 - the first plan stays; the gap is reported in the notes
             print(f"follow: period repair failed: {type(e).__name__}: {e}", file=sys.stderr)
