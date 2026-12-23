@@ -221,6 +221,11 @@ def led(piece: str) -> bool:
     return bool(re.match(rf"\s*(?!(?:{_INDEF}|{_POSS}|{_DEF})\b)[a-z'-]+ (?:me |us |up |out )?(?:{_INDEF}|{_POSS}|{_DEF})\s", piece, re.I))
 
 
+def makes(piece: str) -> bool:
+    """The piece is led by a verb that makes or asks for something new: "write", "I need", "اكتب"."""
+    return bool(_MAKES.match(piece))
+
+
 def goes_in(piece: str) -> bool:
     """The piece says what goes into a thing: "add a chart", "حط خريطة"."""
     return bool(_INTO.match(piece))

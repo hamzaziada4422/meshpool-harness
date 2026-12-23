@@ -50,6 +50,12 @@ def test_a_call_in_tags_is_still_read(text, args):
     assert textcalls.recover(msg, ["shell", "read_file"]) and json.loads(msg["tool_calls"][0]["function"]["arguments"]) == args
 
 
+def test_half_a_command_is_not_run():
+    cut = '<invoke name="exec_command">\n<parameter name="cmd">rm -rf old && python -m pytest 2>&'
+    assert not textcalls.recover({"content": "I'll clean up.\n\n" + cut}, ["bash", "exec_command"])
+    assert textcalls.recover({"content": cut + "1</parameter>"}, ["bash", "exec_command"])           # all of it is there
+
+
 # ---------- 2. a command that was asked for in words ----------------------------------------------------------------------------
 BLOCK = "\n```bash\nrm -f *.txt\n```"
 WRITTEN = [
@@ -254,6 +260,8 @@ def test_a_promise_of_work_is_told_from_other_words(text, yes):
 
 @pytest.mark.parametrize("ask,reply", [
     ("I need a letter to the bank", "Great, I have what I need. I'll write it now."), ("عايز رسالة لسارة", "سأكتب الرسالة الآن."),
+    ("can u fix the letter", "Great, I have what I need. Give me a minute and it will be in your folder."),
+    ("I need a letter to the bank", "Great, I have what I need. Give me a minute and it will be in your folder."),
     ("I need a reply to Sara", "Sure! Working on it, one moment please.")])
 def test_a_promise_of_the_words_is_not_the_words(ask, reply):
     assert not INT.is_the_text(ask, reply) and INT.says_it_will(reply)

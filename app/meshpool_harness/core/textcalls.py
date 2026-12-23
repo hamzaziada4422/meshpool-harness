@@ -41,6 +41,7 @@ _XML_INVOKE = re.compile(r"<\s*" + _XN + r"invoke\s+name\s*=\s*[\"']([^\"']+)[\"
 _XML_PARAM = re.compile(r"<\s*" + _XN + r"parameter\s+name\s*=\s*[\"']([^\"']+)[\"']\s*>(.*?)(?:<\s*/\s*" + _XN
                         + r"parameter\s*>|(?=<\s*" + _XN + r"parameter\b)|(?=<\s*/\s*" + _XN + r"invoke)|\Z)",
                         re.S | re.I)
+_XML_PARAM_END = re.compile(r"<\s*/\s*" + _XN + r"parameter\s*>\s*\Z", re.I)
 _NAME_KEYS = ("name", "tool", "tool_name", "function")
 _ARG_KEYS = ("arguments", "parameters", "args", "input")
 
@@ -187,6 +188,8 @@ def _xml_invokes(body: str, names):
             return None
         inner = m.group(2)
         params = _XML_PARAM.findall(inner)
+        if params and m.end() == len(body) == m.end(2) and not _XML_PARAM_END.search(inner):
+            return None                                   # the text stops inside a value: half a command is not run
         if _XML_PARAM.sub("", inner).strip():             # loose text inside the invoke: not a call
             return None
         args = {}

@@ -15,7 +15,7 @@ import os
 import re
 from pathlib import Path
 
-from meshpool_harness.agent.things import FILE, thing
+from meshpool_harness.agent.things import FILE, led, makes, thing
 from meshpool_harness.agent.asked import _alike, _POLITE, SEP, split, words
 from meshpool_harness import pace as PACE
 from meshpool_harness.core import finishing as FIN
@@ -206,7 +206,7 @@ _COMPOSES = re.compile(r"^\W*(?:(?:please|pls|hi|hey|can you|could you|help me)\
                        r"reword|word|tell|give me|suggest|come up with)\b|^\W*(?:من فضلك |ممكن |لو سمحت )?(?:ت)?(?:اكتب|كتب|احك|رد|صيغ|صغ|ترجم|قل|قول|اقترح)", re.I)
 _TO_FILE = re.compile(r"\b(?:save|files?|folder|txt|csv|html|zip)\b|\b(?:to|in|into|as|called|named)\s+[\"'`]?[^\s\"'`]+\.[A-Za-z][A-Za-z0-9]{1,4}\b"
                       r"|ملف|احفظ|إحفظ|فولدر|مجلد|[اإ]كس[يـ]?ل|وورد", re.I)
-_THE_WORK = re.compile(r"\b(?:working on (?:it|this|that|them)|(?:that|this|it|them)\b.{0,40}\b(?:for you|now|right away))\b|^\W*on it\b|"
+_THE_WORK = re.compile(r"\b(?:working on (?:it|this|that|them)|(?:that|this|it|them)\b.{0,40}\b(?:for you|now|right away)|it(?:'|\u2019| wi)ll be (?:in your|ready|done|there))\b|^\W*on it\b|"
                        r"(?:ذلك|هذا|\w{3,}ه)\s+(?:لك|الآن|حالا|فورا)|جاري\s+(?:العمل|التنفيذ|الإعداد)", re.I)
 _FIRST_STEP = re.compile(r"\bstart(?:ing)? with (?:the first|step)\b|بالخطوة الأولى", re.I)
 
@@ -230,7 +230,8 @@ def wants_words(asked: str) -> bool:
     """The request is for words, by its verb ("write", "reply") or by what it names ("I need an out of office reply")."""
     first = re.split(r"(?<=[.!?\u061f])\s|\n", str(asked or "").strip())[0]
     first = re.sub(r"\bout[ -]of[ -]office\b", "absence", first, flags=re.I)       # its "of" is no preposition
-    return bool(_COMPOSES.search(str(asked or ""))) or thing(_POLITE.sub("", first)) in _WORDS
+    bare = _POLITE.sub("", first)
+    return bool(_COMPOSES.search(str(asked or ""))) or thing(bare) in _WORDS and not (led(bare) and not makes(bare))      # not "fix the letter"
 
 
 def _claims(sentence: str) -> bool:
@@ -306,8 +307,7 @@ def block_meant(asked: str, said: str, cmd: str) -> bool:
     (INTENT review: "write a shell command that deletes all .txt files" deleted them). What deletes is never run from
     a block: the model is asked for a real call (`_call_shown`)."""
     said = " ".join(re.sub(r"[*_`#>]", "", str(said or "")[-600:]).split())
-    return bool(_RUNS.search(said)) and not (asks_to_look(asked) or asks_for_the_form(asked) or asks_for_code(asked)
-                                             or wants_words(asked) and not for_a_file(asked) or _DELETES.search(cmd))
+    return bool(_RUNS.search(said)) and not (asks_to_look(asked) or asks_for_the_form(asked) or asks_for_code(asked) or _DELETES.search(cmd))
 
 
 def leads_to_a_call(before: str) -> bool:
