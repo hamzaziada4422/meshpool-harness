@@ -251,7 +251,8 @@ def _rosetta() -> bool:
     """True when this process is an Intel build running on Apple silicon (Rosetta). platform.machine() then says
     x86_64, but the Mac would rather have the native app."""
     try:
-        r = subprocess.run(["sysctl", "-n", "sysctl.proc_translated"], capture_output=True, text=True, timeout=5)
+        r = subprocess.run(["sysctl", "-n", "sysctl.proc_translated"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=5)
         return r.stdout.strip() == "1"
     except (OSError, subprocess.SubprocessError):
         return False
@@ -555,7 +556,7 @@ def _prepare(v: dict, auto: bool) -> dict:
             if not src:
                 return {"ok": False, "error": "The release download did not contain the app. Nothing was changed."}
             new = src / "app"
-            got = re.search(r'__version__ = "([^"]+)"', (new / "meshpool_harness" / "__init__.py").read_text())
+            got = re.search(r'__version__ = "([^"]+)"', (new / "meshpool_harness" / "__init__.py").read_text(encoding="utf-8"))
             if not got or _ver(got.group(1)) != _ver(v["tag"]):
                 return {"ok": False, "error": "The release download has a different version than its tag. Nothing was "
                                               "changed."}
@@ -621,7 +622,7 @@ def _pip(req: str) -> tuple:
     """(ok, the end of stderr) of pip install -r req."""
     try:
         r = subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", req],
-                           capture_output=True, text=True, timeout=900)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
     except (OSError, subprocess.SubprocessError) as e:
         return False, f"{type(e).__name__}: {e}"
     return r.returncode == 0, (r.stderr or "")[-400:]

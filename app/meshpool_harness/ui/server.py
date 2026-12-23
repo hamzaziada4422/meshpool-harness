@@ -1798,6 +1798,9 @@ class Handler(BaseHTTPRequestHandler):
                     name = str(b.get("name") or "").strip()
                     if not name or name in (".", "..") or len(name) > 120 or re.search(r"[\\/\x00-\x1f]", name):
                         raise ValueError("Type a name for the new folder. It can't have a slash in it.")
+                    from meshpool_harness.winpath import name_problem, usable_name
+                    if name_problem(name) or (os.name == "nt" and usable_name(name) != name):
+                        raise ValueError((name_problem(name) or f"Windows keeps the name '{name}' for itself") + ".")
                     try:
                         parent = Path(b.get("path") or Path.home()).expanduser().resolve()
                         if not parent.is_dir():

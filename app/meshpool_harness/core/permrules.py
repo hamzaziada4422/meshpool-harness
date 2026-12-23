@@ -1023,7 +1023,7 @@ def amend_pushed(root) -> bool:
     import subprocess
     try:
         r = subprocess.run(_look_git("-C", str(root), "branch", "-r", "--contains", "HEAD"), capture_output=True,
-                           text=True, timeout=10)
+                           text=True, encoding="utf-8", errors="replace", timeout=10)
     except (OSError, subprocess.SubprocessError):
         return True
     return r.returncode != 0 or bool(r.stdout.strip())

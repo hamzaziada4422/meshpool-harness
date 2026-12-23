@@ -1290,7 +1290,7 @@ def _cgroup_room() -> float | None:
     if not sys.platform.startswith("linux"):
         return None
     try:
-        lines = Path("/proc/self/cgroup").read_text().splitlines()
+        lines = Path("/proc/self/cgroup").read_text(encoding="utf-8").splitlines()
     except OSError:
         return None
     for ln in lines:
@@ -1306,12 +1306,12 @@ def _cgroup_room() -> float | None:
         else:
             continue
         try:
-            lim = (base / lim_f).read_text().strip()
+            lim = (base / lim_f).read_text(encoding="utf-8").strip()
             if lim == "max" or int(lim) >= 1 << 60:
                 continue
-            use = int((base / use_f).read_text())
+            use = int((base / use_f).read_text(encoding="utf-8"))
             cache = 0
-            for row in (base / "memory.stat").read_text().splitlines():
+            for row in (base / "memory.stat").read_text(encoding="utf-8").splitlines():
                 k, _, v = row.partition(" ")
                 if k == stat_key:
                     cache = int(v)

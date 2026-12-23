@@ -159,7 +159,7 @@ def _convert_job(src: Path, key: str) -> None:
             if (out / "doc.pdf").exists():
                 if not (out / "meta.json").exists():          # a crash between the two writes: finish the job
                     part = out / f"meta.{os.getpid()}.{threading.get_ident()}.tmp"
-                    part.write_text(json.dumps({"total": _pdf_pages(out / "doc.pdf")}))
+                    part.write_text(json.dumps({"total": _pdf_pages(out / "doc.pdf")}), encoding="utf-8")
                     os.replace(part, out / "meta.json")
                 with _JOBS_LOCK:
                     _JOBS.pop(key, None)
@@ -173,7 +173,7 @@ def _convert_job(src: Path, key: str) -> None:
                 out.mkdir(parents=True, exist_ok=True)
                 made.replace(out / "doc.pdf")
                 part = out / f"meta.{os.getpid()}.{threading.get_ident()}.tmp"
-                part.write_text(json.dumps({"total": n}))   # written whole, then moved: a poll never reads an
+                part.write_text(json.dumps({"total": n}), encoding="utf-8")   # written whole, then moved: a poll never reads an
                 os.replace(part, out / "meta.json")           # empty meta.json (CI failed on that race)
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
@@ -207,7 +207,7 @@ def _office_state(p: Path) -> dict:
     done = _dir() / key / "meta.json"
     if done.exists() and (done.parent / "doc.pdf").exists():
         try:
-            total = json.loads(done.read_text()).get("total", 0)
+            total = json.loads(done.read_text(encoding="utf-8")).get("total", 0)
         except (ValueError, OSError):                      # caught mid-write by an older writer: still working
             return {"state": "working", "key": key}
         return {"state": "ready", "pages": min(total, MAX_PAGES), "total": total, "key": key}

@@ -230,6 +230,7 @@ def _mac_environment() -> None:
         shell = os.environ.get("SHELL") or "/bin/zsh"
         from meshpool_harness import proctree   # its own session (never the terminal's, mcp.py); a timeout ends it whole
         r = proctree.run([shell, "-ilc", 'printf "__MP__%s" "$PATH"'], capture_output=True, text=True,
+                         encoding="utf-8", errors="replace",
                          timeout=6, stdin=subprocess.DEVNULL, start_new_session=True)
         login = r.stdout.rsplit("__MP__", 1)[-1].strip() if "__MP__" in r.stdout else ""
     except (OSError, subprocess.TimeoutExpired):
@@ -474,6 +475,7 @@ def _prefers_dark() -> bool:
     try:
         if sys.platform == "darwin":
             r = subprocess.run(["defaults", "read", "-g", "AppleInterfaceStyle"], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace",
                                timeout=3)
             return "Dark" in r.stdout
         if os.name == "nt":
@@ -658,21 +660,24 @@ def choose_folder(start: str = "") -> str:
             script = (f'POSIX path of (choose folder with prompt "Choose a project folder for meshpool" '
                       f'default location (POSIX file "{q}"))')
             r = subprocess.run(["osascript", "-e", "activate", "-e", script], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace",
                                timeout=600)
             return r.stdout.strip().rstrip("/") if r.returncode == 0 else ""
         if os.name == "nt":
-            ps = ("Add-Type -AssemblyName System.Windows.Forms;"
+            # its output is the console's old code page otherwise: a folder with an Arabic name came back as "?????"
+            ps = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Windows.Forms;"
                   "$f = New-Object System.Windows.Forms.FolderBrowserDialog;"
                   "$f.Description = 'Choose a project folder for meshpool';"
                   "$f.SelectedPath = $env:MESHPOOL_PICK_START;"
                   "$owner = New-Object System.Windows.Forms.Form -Property @{TopMost = $true};"
                   "if ($f.ShowDialog($owner) -eq 'OK') { Write-Output $f.SelectedPath }")
             r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", ps], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace",
                                timeout=600, creationflags=NO_WINDOW, env=dict(os.environ, MESHPOOL_PICK_START=str(start)))
             return r.stdout.strip()
         if shutil.which("zenity"):
             r = subprocess.run(["zenity", "--file-selection", "--directory", f"--filename={start}/"],
-                               capture_output=True, text=True, timeout=600)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
             if r.returncode != 0 and r.stderr.strip() and not r.stdout.strip():     # a cancel prints nothing
                 raise PickerUnavailable(r.stderr.strip()[:200])
             return r.stdout.strip()
@@ -840,7 +845,7 @@ def install_cli(admin: bool = False) -> dict:
         sh = f"mkdir -p /usr/local/bin && ln -sf '{q}' /usr/local/bin/meshpool"
         sh = sh.replace("\\", "\\\\").replace('"', '\\"')          # ...then for the AppleScript string
         r = subprocess.run(["osascript", "-e", f'do shell script "{sh}" with administrator privileges'],
-                           capture_output=True, text=True)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode == 0:
             return {"ok": True, "message": "Done. In any terminal window, go to a project folder and type: meshpool"}
     # 3. ~/.local/bin, added to PATH in the shell start-up files; new terminal windows pick it up.

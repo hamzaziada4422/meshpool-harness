@@ -950,7 +950,8 @@ def _safe_name(filename: str, default: str, ext: str) -> str:
     stem = name[:-len(ext)] if name.lower().endswith(ext) else name
     while len(stem.encode("utf-8")) > 150:
         stem = stem[:-1]
-    return (stem.strip() or Path(default).stem) + ext
+    from meshpool_harness.winpath import usable_name
+    return usable_name(stem.strip() or Path(default).stem) + ext
 
 
 _WROTE: dict = {}      # (chat, the turn's ask) -> {resolved path}: files this server wrote for that ask (_dest)
@@ -1177,6 +1178,7 @@ def _locale_region() -> str:
     if sys.platform == "darwin":
         try:
             names.append(subprocess.run(["defaults", "read", "-g", "AppleLocale"], capture_output=True, text=True,
+                                        encoding="utf-8", errors="replace",
                                         timeout=2).stdout.strip())
         except (OSError, subprocess.SubprocessError):
             pass
@@ -2465,7 +2467,8 @@ def _dcf_first_locked(proj: Path, spread: Path, company: str, NET) -> str:
             return ""
 
     def run(*args):
-        return subprocess.run([py, str(NET.KIT), *args], capture_output=True, text=True, timeout=180, cwd=str(proj))
+        return subprocess.run([py, str(NET.KIT), *args], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=180, cwd=str(proj))
     try:
         build.mkdir(parents=True, exist_ok=True)
         try:

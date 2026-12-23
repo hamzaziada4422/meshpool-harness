@@ -460,6 +460,8 @@ def attach_to(r: Path, name: str, data: bytes, reuse: bool = False) -> dict:
     name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", Path(name or "file").name).strip().rstrip(". ") or "file"
     if name.strip(".") == "":
         name = "file"
+    from meshpool_harness.winpath import usable_name
+    name = usable_name(name)
     stem, dot, suf = name.rpartition(".")
     if dot and stem and len(suf) <= 20 and len(name) > 200:    # keep the extension, cut the rest (255-byte limit)
         name = stem[:200 - len(suf) - 1] + "." + suf
@@ -868,7 +870,8 @@ def _open_pr(r: Path, body: dict) -> dict:
         try:
             out = proctree.run([gh, "pr", "create", "--title", title, "--body", desc or title,
                                 *(["--draft"] if body.get("draft") else [])], cwd=str(r),
-                               capture_output=True, text=True, timeout=120, creationflags=NO_WINDOW)
+                               capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=120, creationflags=NO_WINDOW)
         except subprocess.TimeoutExpired:
             raise ValueError("GitHub's command line tool did not answer in 2 minutes. Try again.") from None
         if out.returncode != 0:

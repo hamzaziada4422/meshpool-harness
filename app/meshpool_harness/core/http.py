@@ -297,7 +297,8 @@ def _macos_bundle() -> str:
             return str(dest)
         exe = shutil.which("security") or "/usr/bin/security"
         out = subprocess.run([exe, "find-certificate", "-a", "-p", *_KEYCHAINS],
-                             capture_output=True, text=True, timeout=15, check=False).stdout
+                             capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", timeout=15, check=False).stdout
         if "BEGIN CERTIFICATE" not in out:
             return ""
         dest.parent.mkdir(parents=True, exist_ok=True)

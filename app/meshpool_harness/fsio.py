@@ -42,9 +42,10 @@ class CorruptFile(Exception):
 def _replace(src: str, dst: str) -> None:
     # Windows: a reader, the search indexer or antivirus can hold the target for a moment.
     attempts = 40 if os.name == "nt" else 1
+    from meshpool_harness.winlock import raw
     for i in range(attempts):
         try:
-            os.replace(src, dst)
+            raw(os.replace)(src, dst)
             return
         except PermissionError:
             if i == attempts - 1:

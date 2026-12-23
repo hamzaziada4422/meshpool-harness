@@ -7502,7 +7502,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             try:                                         # against HEAD (counts uncommitted work too)
                 r = subprocess.run(T.safe_git("diff", "--numstat", "--no-ext-diff", "--no-textconv", "HEAD", "--",
                                               *missing), cwd=self.root,
-                                   capture_output=True, text=True, timeout=10)
+                                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
                 for line in r.stdout.splitlines():
                     a, d, name = line.split("\t", 2)
                     stats.setdefault(name.replace("/", os.sep), f"+{a} -{d}")

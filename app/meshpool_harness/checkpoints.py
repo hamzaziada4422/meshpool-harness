@@ -114,7 +114,8 @@ def _git(root, *args, timeout: float = 10) -> tuple[int, str]:
     try:
         # never the repository's own programs (hooks, fsmonitor, a pager), and no optional index lock for a look
         safe = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", f"core.hooksPath={os.devnull}", "--no-pager"]
-        r = subprocess.run([exe, *safe, "-C", str(root), *args], capture_output=True, text=True, timeout=timeout,
+        r = subprocess.run([exe, *safe, "-C", str(root), *args], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=timeout,
                            stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return r.returncode, (r.stdout or "").strip()
     except (OSError, subprocess.SubprocessError, ValueError):
@@ -616,7 +617,7 @@ class Checkpoints:
 
     def _read_seq_file(self) -> int:
         try:
-            return int(self.seq_path.read_text().strip() or 0)
+            return int(self.seq_path.read_text(encoding="utf-8").strip() or 0)
         except (OSError, ValueError):
             return 0
 
@@ -1421,6 +1422,14 @@ class Checkpoints:
                 # ones edited since. The same decisions, made without touching anything, for the dialog to show.
                 return {"restore": sorted(writes), "delete": sorted(unlinks), "kept": list(kept), "notes": list(notes),
                         "outside": list(outside)}
+            # Windows: a file open in Word or Excel can be neither replaced nor deleted. Said before anything is touched:
+            # Undo used to put the others back, drop the turn from its list and leave this one for good, with no second try
+            from meshpool_harness import winlock
+            held = [p for p in sorted(writes + unlinks) if winlock.held(self.root / p)]
+            if held:
+                names = ", ".join(Path(p).name for p in held[:3]) + (" and more" if len(held) > 3 else "")
+                raise ValueError(f"{names} {'is' if len(held) == 1 else 'are'} open in another program (for example Word "
+                                 "or Excel). Close it there, then undo again. Nothing was changed.")
             # 2. apply: removals first (so a case-only rename or a file<->folder swap can be put back), then writes
             stamp = time.strftime("%Y%m%d-%H%M%S")
             bdir = self.store / "undone" / stamp

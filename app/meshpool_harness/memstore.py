@@ -1222,7 +1222,7 @@ def _inc_dir() -> Path:
 def incognito_begin(chat_id: str) -> None:
     d = _inc_dir()
     d.mkdir(parents=True, exist_ok=True)
-    (d / re.sub(r"[^\w-]", "_", chat_id)[:80]).write_text(str(now()))
+    (d / re.sub(r"[^\w-]", "_", chat_id)[:80]).write_text(str(now()), encoding="utf-8")
 
 
 def incognito_end(chat_id: str) -> None:
