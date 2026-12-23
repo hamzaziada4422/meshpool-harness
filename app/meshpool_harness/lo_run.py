@@ -228,6 +228,8 @@ def quiet_tail(text: str, n: int = 600) -> str:
 
 # ---------------------------------------------------------------- one-off runs
 _LIVE: set = set()          # one-off runs in flight: killed with everything they started at exit (kill_live)
+_STARTING: list = []        # the threads in start() right now: their LibreOffice runs already and is not listed yet
+_LATE: list = []            # signals that arrived during a start of the main thread: acted on once the run is listed
 _WARM: set = set()          # programs that started and finished once in this process
 _OK: set = set()            # programs that made a file at least once in this process: macOS let them run
 
@@ -258,6 +260,43 @@ def kill_live() -> None:
         kill_tree(pr)
 
 
+def start(cmd, one_off: bool = False, **kw) -> subprocess.Popen:
+    """Start a LibreOffice process in a group of its own (_group_kw) and watch it; unwatch(proc) once it has ended.
+    one_off lists it in _LIVE too. Popen returns a moment after the program began to run. A signal in that moment found
+    nothing to kill, this process ended and the LibreOffice stayed (seen on a busy computer), so the guard and the
+    signal handlers are up before it, and a signal is held until the run is listed."""
+    guard()
+    install_signal_handlers()                  # before Popen: until then a signal takes its default action
+    me = threading.get_ident()
+    pr = None
+    try:
+        _STARTING.append(me)
+        try:
+            pr = subprocess.Popen(cmd, **kw)
+            if one_off:
+                _LIVE.add(pr)
+            watch(pr)
+        finally:
+            _STARTING.remove(me)
+            if threading.current_thread() is threading.main_thread():
+                _act_on_late()
+    except BaseException:                      # KeyboardInterrupt or the app's own exit; the run was killed first
+        if pr is not None:
+            _LIVE.discard(pr)
+            unwatch(pr)
+        raise
+    return pr
+
+
+def _act_on_late() -> None:
+    """Every signal held during a start takes effect now, also when an earlier one raises."""
+    if _LATE:
+        try:
+            _on_signal(_LATE.pop(0), None)
+        finally:
+            _act_on_late()
+
+
 def is_warm(exe: str) -> bool:
     return exe in _WARM
 
@@ -271,7 +310,7 @@ def mark_warm(exe: str) -> None:
 # when the process that started it dies (SIGKILL from a caller's timeout, a job the app stopped, the app quitting, a
 # crash), nothing ends the group, and on a Mac, where the bundled LibreOffice has no headless backend and shows a Dock
 # icon even with --headless, it sat in the Dock for good (owner's Mac, Dec 2026). Three things stop that:
-# - the guard: one small process per meshpool process, started on its first LibreOffice run. watch() tells it, through
+# - the guard: one small process per meshpool process, started before its first LibreOffice run. watch() tells it, through
 #   a pipe, each process group that starts and ends; when the pipe closes before "done" (this process is gone, however
 #   it died), the guard kills the groups still listed. It blocks on the pipe, so it costs no CPU while it waits. The
 #   soffice launcher (soffice_cli.py) uses the same guard. On Windows every meshpool process is in a kill-on-close Job
@@ -405,6 +444,8 @@ def _after_fork() -> None:
     tell = _GUARD_STATE["tell"]
     _GUARD_STATE.update(tell=None, pid=0, proc=None)
     _GROUPS.clear()
+    _STARTING.clear()                          # the parent's other threads are not in the child
+    _LATE.clear()
     if tell is not None:
         with contextlib.suppress(ValueError):
             WATCHERS.remove(tell)
@@ -470,12 +511,9 @@ def watched_run(cmd, timeout: float | None = None, *, input=None, capture_output
         if check:
             raise subprocess.CalledProcessError(1, cmd, "", short)
         return subprocess.CompletedProcess(cmd, 1, "" if capture_output else None, short if capture_output else None)
-    guard()
-    pr = subprocess.Popen(cmd, **kw)
-    _LIVE.add(pr)
+    pr = start(cmd, one_off=True, **kw)
     try:
         try:
-            watch(pr)
             out, err = pr.communicate(input, timeout=timeout)
         except subprocess.TimeoutExpired:
             kill_tree(pr)
@@ -517,7 +555,13 @@ def _kill_everything() -> None:
 
 
 def _on_signal(signum, frame):
+    if threading.get_ident() in _STARTING:     # in start() on this thread: it calls back once the run is listed
+        _LATE.append(signum)
+        return None
     try:
+        end = time.monotonic() + 2             # another thread's start: a moment, then its run is listed too
+        while _STARTING and time.monotonic() < end:
+            time.sleep(0.01)
         _kill_everything()
     except Exception:  # noqa: BLE001, S110 - the signal must take effect whatever happened here
         pass
@@ -619,14 +663,11 @@ def profile_in(cmdline) -> str:
 
 
 def _run_once(cmd: list, timeout: float) -> subprocess.CompletedProcess:
-    guard()                                    # up before the run starts: it hears of the run right after its start
-    pr = subprocess.Popen([str(c) for c in cmd], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, text=True, errors="replace", env=soffice_env(), **_group_kw())
-    _LIVE.add(pr)                              # first: a signal from here on finds it (install_signal_handlers)
+    pr = start([str(c) for c in cmd], one_off=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+               stderr=subprocess.PIPE, text=True, errors="replace", env=soffice_env(), **_group_kw())
     t0 = time.time()
     peak = None
     try:
-        watch(pr)
         trace("oneoff", [str(c) for c in cmd], pr.pid)
         peak = _Peak(pr.pid) if os.environ.get("MH_LO_TRACE") else None
         out, err = pr.communicate(timeout=timeout)

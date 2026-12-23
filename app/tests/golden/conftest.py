@@ -49,6 +49,11 @@ def model(tmp_path, monkeypatch):
         def resolve(host, *a, **k):
             return real("127.0.0.1" if host == REMOTE_NAME else host, *a, **k)
         monkeypatch.setattr(socket, "getaddrinfo", resolve)
+        # The shell may set a proxy (a company network, testkit/no_paid_calls.sh): only this name goes round it. The
+        # proxy itself stays, because it is what keeps a test from a paid model.
+        around = os.environ.get("no_proxy") or os.environ.get("NO_PROXY") or ""
+        for k in ("NO_PROXY", "no_proxy"):
+            monkeypatch.setenv(k, ",".join(x for x in (around, REMOTE_NAME) if x))
         monkeypatch.setenv("MESHPOOL_BASE_URL", r.base.replace("127.0.0.1", REMOTE_NAME))
         monkeypatch.setenv("MESHPOOL_API_KEY", "sk-golden-replay-key")
         monkeypatch.setenv("MH_MODEL", "deepseek-v4.1-flash")

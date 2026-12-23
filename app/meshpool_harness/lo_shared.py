@@ -356,14 +356,12 @@ def _own(exe: str, d: str) -> None:
     from meshpool_harness import lo_run
     d = Path(d)
     said = open(d / "office.log", "wb")                # what LibreOffice says, for the incident when it dies
-    office = subprocess.Popen(
+    office = lo_run.start(                             # an owner that is killed takes its LibreOffice with it
         [exe, f"-env:UserInstallation={profile_url(d)}", "--headless", "--invisible", "--norestore", "--nologo",
          "--nodefault", "--nolockcheck", f"--accept=pipe,name={ready_name(d)};urp;", KEEP_OPEN],
         stdin=subprocess.DEVNULL, stdout=said, stderr=said, env=lo_run.soffice_env(),
         cwd=str(d), **_group_kw())
     said.close()
-    lo_run.watch(office)                               # an owner that is killed takes its LibreOffice with it
-    lo_run.install_signal_handlers()
     pids = {office.pid}
     st = {"owner": os.getpid(), "office": office.pid, "pids": sorted(pids), "started": time.time(), "exe": exe,
           "ct": {str(pid): ct for pid in (os.getpid(), office.pid) if (ct := _ctime(pid)) is not None}}

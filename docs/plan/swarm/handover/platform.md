@@ -5,13 +5,13 @@ Branch `swarm/cloud-platform`. Item branches `swarm/P-*` are pushed as a safe co
 | Item | Branch | State |
 |---|---|---|
 | Models that misbehave (`testkit/bad_models.py`), section 1 of bar.md | P-bad | merged; a mistake in the script is fixed on P-outcome |
-| The app says what was not done; hand edits stay | P-outcome | built on INTENT, 65 of 69 hard cases end right or honest (30 before), in review. Order agreed with the lead: INTENT first, then this |
-| T2 second half: agent_guards.py, check_guard.py | P-T2B | first review found 5 blockers, fixed, second review running |
-| P1 crashes, memory, leftover processes | P-memory | done, in review |
-| P1 long sessions | P-long | done, in review |
-| P2 Windows (simulated only) | P-win | review found blockers, being fixed |
-| P2 Mac and cloud folders (simulated only) | P-mac | review found 8 blockers, being fixed |
-| Bug hunt round 1 | P-hunt1, P-hunt2 | 19 findings in hunt.md, being checked |
+| The app says what was not done; hand edits stay | P-outcome | rewritten after the first review (compares files before and after, never tells the model to undo): 0 wrong sentences on the reviewer's 117 right turns (23 before). Second review running. Merge only after INTENT is in integration, with the newest INTENT merged in first |
+| T2 second half: agent_guards.py, check_guard.py | P-T2B | merged. Normal calls refused: 47 of 53 (Work) and 23 of 53 (Code) before, 0 after |
+| P1 crashes, memory, leftover processes | P-memory | review found 6 blockers (clock change ends a live dev server, two apps on one data folder, waiting messages lost), author fixing |
+| P1 long sessions | P-long | review found 6 blockers (reopened chats with pictures, Undo copies lost when the data folder moved), author fixing |
+| P2 Windows (simulated only) | P-win | second review: 2 blockers (rm after pushd/popd not asked, a half-finished Undo), author fixing |
+| P2 Mac and cloud folders (simulated only) | P-mac | four more blockers fixed in c5d09b9bd, third look running |
+| Bug hunt round 1 | P-net (N1 to N7), P-files (H1, H4, H9, H10, H12) | all 19 findings checked by a second tester, see hunt.md. P-net done, in review; P-files being fixed. H2, H5, H7 after P-mac, P-win and P-long; H6 after EDITS |
 | P3 security review of what the swarm adds | | last |
 
 ## Notes
