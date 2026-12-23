@@ -39,6 +39,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from meshpool_harness import config as C
+from meshpool_harness import fsio
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -93,7 +94,7 @@ def begin(run_id: str) -> None:
     _RUN.set(str(run_id))                     # this thread's context: its checks go to this run, whatever began later
     try:
         _file(run_id).write_text("", encoding="utf-8")
-        _pointer().write_text(json.dumps({"run": str(run_id), "ts": time.time()}), encoding="utf-8")
+        fsio.atomic_write_json(_pointer(), {"run": str(run_id), "ts": time.time()}, indent=None, fsync=False)
         os.environ["MH_CHECK_RUN"] = str(run_id)
     except OSError:
         pass

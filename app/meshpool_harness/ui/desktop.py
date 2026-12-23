@@ -130,26 +130,26 @@ def _running_instance() -> str | None:
     return None
 
 
-def _wait_for_other(held: dict | None, wait_s: float = 60.0) -> str | None:
-    """`held`: another copy's lock (ui/instance.py), or None when the lock is ours. A copy that was started a moment ago
-    cannot answer yet, so a second click on the icon used to start a second app on the same chats: wait for it. None:
-    start here (the other one ended, or it is a server run from a terminal, which has no window to bring up)."""
-    from meshpool_harness.harnesses import _pid_alive
+def _wait_for_other(wait_s: float = 60.0) -> str | None:
+    """Take the lock (ui/instance.py). None: it is ours, start. Else the address of the copy that runs. One that was
+    started a moment ago cannot answer yet, so a second click on the icon used to start a second app on the same
+    chats: wait for it, or for its end. TimeoutError: it neither answered nor ended."""
     from meshpool_harness.ui import instance as INST
-    end, known = time.monotonic() + wait_s, None
-    while held and time.monotonic() < end:
+    end, serves = time.monotonic() + wait_s, 0.0
+    while True:
+        held = INST.claim(wait_s=0)
+        if held is None:
+            return None
         url = _running_instance()
         if url:
             return url
-        if not _pid_alive(held.get("pid") or 0):               # it ended while starting: this one takes its place
-            held = INST.claim()
-            continue
-        if INST._read(INST.lock_path()).get("port"):           # it serves: its .app.json is there, or it is no window
-            known = known or time.monotonic()
-            if time.monotonic() - known > 3:
-                return None
+        if held.get("port") and INST._answers(held["port"]):   # a server with no .app.json: one run from a terminal
+            serves = serves or time.monotonic()
+            if time.monotonic() - serves > 3:
+                return f"http://127.0.0.1:{int(held['port'])}/"
+        if time.monotonic() > end:
+            raise TimeoutError("another copy of meshpool is starting or closing and does not answer")
         time.sleep(0.3)
-    return None
 
 
 def _background_launch() -> bool:
@@ -609,7 +609,13 @@ def run() -> int:
             time.sleep(0.5)
             url = _running_instance()
     from meshpool_harness.ui import instance as INST
-    url = url or _wait_for_other(INST.claim())                 # two clicks on the icon: the first copy is still starting
+    try:
+        url = url or _wait_for_other()                         # two clicks on the icon: the first copy is still starting
+    except OSError as e:                                       # TimeoutError too: never a second app on the same chats
+        text = INST.cannot_start_text(e)
+        print(text)
+        notify("meshpool could not start", text)
+        return 1
     if url:
         if not _show_running(url) and not _background_launch():
             open_window(url)

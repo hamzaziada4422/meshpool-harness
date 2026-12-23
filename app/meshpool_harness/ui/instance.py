@@ -1,11 +1,12 @@
 """One meshpool UI server per MESHPOOL_HOME. Two of them on the same home share the same chats and write over each
 other, so the second one stops and says where the first one is.
 
-The lock is the file ui.lock in the home folder: {"pid": ..., "port": ...}. It is looked at and taken under one file
-lock, so two servers that start at the same moment cannot both win. A lock whose pid is gone (a crash) is taken over."""
+The server holds the file ui.held in the home folder for as long as it runs (fsio.hold): two that start at the same
+moment cannot both have it, and after a crash it is free. ui.lock beside it says where the server is: {"pid", "port"}."""
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
 import os
 import time
@@ -38,66 +39,68 @@ def _answers(port) -> bool:
         return False
 
 
-def _later(p: Path, pid: int) -> bool:
-    """The process with the lock's pid started after the lock was written: a crash left the lock, and another program
-    has the number now."""
-    from meshpool_harness import proctree
+_HELD: list = []                          # the open lock file of this server: the system frees it when the process ends
+
+
+def _write(port: int) -> None:
+    p = lock_path()
     try:
-        return proctree.newer_than(pid, p.stat().st_mtime)
-    except OSError:
-        return False
+        fsio.atomic_write_json(p, {"pid": os.getpid(), "port": int(port), "held": True}, indent=None, fsync=False,
+                               private=True)
+    except OSError:                       # a full disk: the lock is held all the same; no old address stays behind
+        with contextlib.suppress(OSError):
+            p.unlink()
 
 
-def _write(p: Path, port: int) -> None:
-    fsio.atomic_write_json(p, {"pid": os.getpid(), "port": int(port)}, indent=None, fsync=False, private=True)
-
-
-def claim() -> dict | None:
-    """Take the lock for this process. None when it is ours; else the live server's lock ({pid, port}) that holds it.
-    Looking and taking over happen under one file lock: two apps opened at once after a crash both found the old lock,
-    each removed "it" (the second one the first's new lock), and both ran on the same chats."""
+def claim(wait_s: float = 5.0) -> dict | None:
+    """Take the lock for this process. None when it is ours; else what is known of the live server that has it ({pid,
+    port}; port 0 when it still starts after wait_s). OSError: nothing can be written in the data folder."""
+    if _HELD:
+        return None
     p = lock_path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    me, gone = os.getpid(), None
-    for _ in range(5):
-        with fsio.file_lock(p):
-            cur = _read(p)
-            pid = cur.get("pid")
-            if cur == gone or not isinstance(pid, int) or pid == me or not _pid_alive(pid) or _later(p, pid):
-                with contextlib.suppress(OSError):            # none, a crash's, or ours from before: take it. A full
-                    _write(p, 0)                              # disk: the app opens all the same, to free some space
-                return None
-        if not cur.get("port"):                               # it is still starting: give it a moment to bind
-            for _ in range(25):
-                time.sleep(0.2)
-                cur = _read(p) or cur
-                if cur.get("port") or not _pid_alive(pid):
-                    break
-            if not _pid_alive(pid):
-                continue
-        if not cur.get("port") or _answers(cur["port"]):
-            return cur
-        gone = cur    # the pid lives but nothing answers on its port: a crash, and the pid now belongs to something else
-    return {"pid": 0, "port": 0}
+    held = fsio.hold(p.with_name("ui.held"))
+    cur = _read(p)
+    if held is not None:
+        # a server of an older version holds no lock file: its number and its port say whether it runs
+        pid, port = cur.get("pid"), cur.get("port")
+        if cur.get("held") or not isinstance(pid, int) or pid == os.getpid() or not _pid_alive(pid) \
+                or (port and not _answers(port)):
+            _HELD.append(held)
+            _write(0)
+            return None
+        held.close()
+        return cur
+    end = time.monotonic() + wait_s
+    while time.monotonic() < end and not (cur.get("port") and _pid_alive(cur.get("pid"))):     # it still starts
+        time.sleep(0.2)
+        cur = _read(p)
+    return cur if cur.get("port") and _pid_alive(cur.get("pid")) else {"pid": cur.get("pid") or 0, "port": 0}
 
 
 def set_port(port: int) -> None:
-    try:
-        _write(lock_path(), port)
-    except OSError:
-        pass
+    _write(port)
 
 
 def release() -> None:
     p = lock_path()
     if _read(p).get("pid") == os.getpid():
-        try:
+        with contextlib.suppress(OSError):
             p.unlink()
-        except OSError:
-            pass
+    while _HELD:
+        _HELD.pop().close()
 
 
 def already_running_text(held: dict) -> str:
     port = held.get("port")
     where = f"http://127.0.0.1:{port}" if port else "another window"
     return f"meshpool is already running at {where}. Open that, or quit it first."
+
+
+def cannot_start_text(e: OSError) -> str:
+    if isinstance(e, TimeoutError):
+        return "meshpool is already starting or closing. Wait a moment, then open it again."
+    if e.errno == errno.ENOSPC:
+        return "The disk is full, so meshpool cannot start. Free some space, then open it again."
+    return (f"meshpool cannot write to its data folder, {C.home()} ({e.strerror or e}). Make the folder writable, or set "
+            "MESHPOOL_HOME to another folder, then open it again.")

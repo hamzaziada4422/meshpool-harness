@@ -297,27 +297,39 @@ def append_journal(d, start: int, messages: list, meta: dict) -> None:
                 fsio.atomic_write_json(d / HEAD, h, indent=None, fsync=False, default=str, private=True)
 
 
-def _read_snapshot(d: Path):
-    sj, bak = d / "session.json", d / "session.json.bak"
-    data = None
-    try:
-        data = fsio.read_json(sj, None)
+def _load(p: Path):
+    """The snapshot in p, None when there is no file. A damaged one is set aside, after a second look under the lock
+    (another process may have saved a good one meanwhile). One that cannot be opened now (too many open files, a drive
+    that is away) is not damaged: OSError, and nothing is touched."""
+    def look():
+        try:
+            data = fsio.read_json(p, None)
+        except fsio.CorruptFile as e:
+            if isinstance(e.cause, OSError):
+                raise e.cause from None
+            raise
         if data is not None and not isinstance(data, dict):
-            raise fsio.CorruptFile(sj, ValueError("not an object"))
+            raise fsio.CorruptFile(p, ValueError("not an object"))
+        return data
+    try:
+        return look()
     except fsio.CorruptFile:
-        with contextlib.suppress(Exception), fsio.file_lock(sj, timeout=5):
-            fsio.quarantine(sj)
-        data = None
+        try:
+            with fsio.file_lock(p.with_name("session.json"), timeout=5):
+                try:
+                    return look()
+                except fsio.CorruptFile:
+                    fsio.quarantine(p)
+        except TimeoutError:
+            pass
+        return None
+
+
+def _read_snapshot(d: Path):
+    data = _load(d / "session.json")
     if data is not None:
         return data, True
-    try:
-        data = fsio.read_json(bak, None)
-        if data is not None and not isinstance(data, dict):
-            raise fsio.CorruptFile(bak, ValueError("not an object"))
-    except fsio.CorruptFile:
-        with contextlib.suppress(Exception), fsio.file_lock(sj, timeout=5):
-            fsio.quarantine(bak)
-        data = None
+    data = _load(d / "session.json.bak")
     if data is not None:
         _restore(d)
     return data, False

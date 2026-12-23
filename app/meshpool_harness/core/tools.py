@@ -2644,14 +2644,17 @@ class Workspace:
                     while entry["size"] > self.BG_KEEP and len(entry["text"]) > 1:      # keep the newest output
                         entry["size"] -= len(entry["text"].pop(0))
                         entry["read"] = max(0, entry["read"] - 1)
-            try:                                 # it ended, or was stopped: off the list, unless it left others behind
-                p.stdout.close()
-                p.wait(10)
-                if not _proctree._group_alive(p.pid):
-                    _BG_ALL.discard(p)
-            except (OSError, subprocess.TimeoutExpired):
-                pass
+            p.stdout.close()
+
+        def ended():
+            p.wait()
+            left = _proctree.group_members(p.pid) if os.name != "nt" else []
+            if left:                             # "server &": the shell is gone, what it started runs on
+                _leftovers.note(*left)
+            else:
+                _BG_ALL.discard(p)
         threading.Thread(target=pump, daemon=True).start()
+        threading.Thread(target=ended, daemon=True).start()
         time.sleep(0.4)                                            # a command that fails at once says so now
         return (f"started {bid}{' (' + entry['name'] + ')' if entry['name'] else ''}, pid {p.pid}. "
                 f"Read its output with bash_output id={bid}; stop it with bash_stop id={bid}.\n" + self._bg_read(bid, entry))

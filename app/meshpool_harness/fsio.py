@@ -17,6 +17,7 @@ through here:
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
 import os
 import stat
@@ -266,6 +267,27 @@ def _thread_lock(key: str) -> threading.RLock:
         if lk is None:
             lk = _THREAD_LOCKS[key] = threading.RLock()
         return lk
+
+
+def hold(path):
+    """Take the lock file `path` for as long as this process lives: the open file, or None when another process has it.
+    The system frees it when the process ends, however it ends, so it says who still runs without a process number or a
+    clock. Close the file to give it back. OSError: the file cannot be made here, or this disk has no locks."""
+    f = open(path, "a+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return f
+    except OSError as e:
+        f.close()
+        if e.errno in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES, errno.EDEADLK):
+            return None
+        raise
 
 
 @contextlib.contextmanager

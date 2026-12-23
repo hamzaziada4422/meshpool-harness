@@ -113,29 +113,34 @@ def kill_tree(p, grace: float = 0.0) -> None:
     leftovers.done(pid)
 
 
-def started(pid) -> float:
-    """When process pid started (seconds since 1970), or 0 when it is gone or cannot be read."""
+def identity(pid) -> str:
+    """What names the process that runs as pid now, and no other one that had or gets the number: "" when it is gone or
+    this cannot be read. Never the time of day: that moves when the clock is set, and with it every start time read
+    from it (Linux counts from the start of the computer instead)."""
     try:
         pid = int(pid)
-        return round(_psutil.Process(pid).create_time(), 2) if _psutil is not None and pid > 1 else 0.0
+        if pid <= 1:
+            return ""
+        if os.path.exists("/proc/self/stat"):
+            with open(f"/proc/{pid}/stat", "rb") as f:
+                ticks = f.read().rsplit(b")", 1)[1].split()[19].decode()
+            with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as f:
+                return f"{f.read().strip()}:{ticks}"
+        return repr(_psutil.Process(pid).create_time()) if _psutil is not None else ""
     except Exception:  # noqa: BLE001
-        return 0.0
+        return ""
 
 
-def same_process(pid, start) -> bool:
-    """Process pid runs and is the one that started at `start`, not a later one the system gave the same number."""
-    now = started(pid)
-    return bool(now and start) and abs(now - float(start)) < 2.0
-
-
-def newer_than(pid, t, slack: float = 30.0) -> bool:
-    """Process pid certainly started after time t, so it cannot have written something at t. After a crash or a restart
-    of the computer the numbers of old processes go to other programs. False when it cannot be known."""
-    now = started(pid)
-    try:
-        return bool(now and t) and now > float(t) + slack
-    except (TypeError, ValueError):
-        return False
+def group_members(pgid: int) -> list[int]:
+    """The processes of a group (POSIX), also when its leader has ended."""
+    out = []
+    for p in _psutil.pids() if _psutil is not None else []:
+        try:
+            if os.getpgid(p) == pgid:
+                out.append(p)
+        except OSError:
+            continue
+    return out
 
 
 def kill_group(pid: int, grace: float = 0.5) -> None:

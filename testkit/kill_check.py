@@ -118,7 +118,7 @@ try:
             time.sleep(0.2)
         for p in left:                    # the LibreOffice every process shares is taken over, or ends itself when idle
             line = " ".join(psutil.Process(p).cmdline())
-            if not re.search(r"soffice|lo_shared|launcher=", line):
+            if not re.search(r"soffice|oosplash|lo_shared|launcher=", line):
                 bad.append(f"round {n}: still running: {line[-90:]}")
         print(f"round {n + 1}: {len(sent)} chats, {len(bad)} problems", flush=True)
 finally:

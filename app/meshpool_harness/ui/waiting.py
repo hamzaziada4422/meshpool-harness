@@ -1,12 +1,14 @@
-"""Messages a chat took but has not started on, kept on disk until they are part of the chat.
+"""Messages a chat took but has not started on, kept on disk until they are saved as part of the chat.
 
 A message sent to a new chat waits for its tools to start (up to 45 s), and one sent while the agent works may wait for
 the current turn to end. Until then it lived in memory only: meshpool closed or killed in that time lost it, and a new
-chat came back empty. <chat>/waiting.json holds the texts; the next start puts them back in the chat, with a line that
-says they were not run."""
+chat came back empty. <chat>/waiting.json lists them; the next start puts them back in the chat, with a line that says
+they were not run. Each message has an id, which its "user" event carries too ("wid"): what the chat's saved events
+name is in the chat already. A message leaves the file only once that event is saved."""
 from __future__ import annotations
 
 import json
+import uuid
 from pathlib import Path
 
 from meshpool_harness import fsio
@@ -15,55 +17,90 @@ NAME = "waiting.json"
 NOTE = "meshpool closed before it started on this. Your message is kept above; send it again to run it."
 
 
-def _shown(text) -> str:
-    return str(text or "").split("\u200b")[0].strip()
-
-
-def note(sess, folder: Path, skip: tuple = ()) -> None:
-    """Write down what waits in this chat now: the message being started, then the queue. skip: meshpool's own
-    follow-ups (a goal's next turn). Never raises."""
-    if getattr(sess, "quits", False) or not folder.is_dir():     # closing empties the queue: what waited is what
-        return                                             # counts; a deleted chat's folder is not made again
-    with sess.lock:
-        rows = [getattr(sess, "_starting", "")] + [
-            q[0] if isinstance(q, (list, tuple)) else q
-            for q in [*(getattr(sess, "queue", None) or []), *(getattr(sess, "_after_stop", None) or [])]]
-        rows = [_shown(t) for t in rows if t not in skip]
-        rows = [t for t in rows if t]
-        if rows == getattr(sess, "_waiting_saved", []):
-            return
-        sess._waiting_saved = rows
+def rows(folder: Path) -> list[dict]:
     try:
-        if rows:
-            fsio.atomic_write_json(folder / NAME, rows, indent=None, fsync=False, private=True)
-        else:
-            (folder / NAME).unlink(missing_ok=True)
-    except OSError:
-        sess._waiting_saved = None                         # tried again at the next change
+        got = json.loads((folder / NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [r for r in got if isinstance(r, dict) and r.get("id")] if isinstance(got, list) else []
 
 
 def read(folder: Path) -> list[str]:
-    try:
-        rows = json.loads((folder / NAME).read_text(encoding="utf-8"))
-        return [t for t in rows if isinstance(t, str) and t] if isinstance(rows, list) else []
-    except (OSError, ValueError):
-        return []
+    """The texts that wait, a picture without a text by its name."""
+    return [str(r.get("text") or ", ".join(i["name"] for i in r.get("images") or [])) for r in rows(folder)]
 
 
-def restore(sess, folder: Path) -> int:
-    """A chat opened again: what waited when meshpool closed goes back in it. Returns how many messages."""
-    rows = read(folder)
-    with sess.lock:
-        last = next((_shown(e.get("text")) for e in reversed(sess.events) if e.get("type") == "user"), "")
-    if rows and rows[0] == last:                           # killed just as it went into the chat
-        rows = rows[1:]
-    for t in rows:
-        sess.emit({"type": "user", "text": t, "images": []})
-    if rows:
-        sess.emit({"type": "interrupted", "text": NOTE, "resend": "\n\n".join(rows)})
-        sess.emit({"type": "turn_end", "synthetic": True})
-    try:
-        (folder / NAME).unlink(missing_ok=True)
-    except OSError:
-        pass
-    return len(rows)
+class Box:
+    """One chat's waiting messages. A row's place: "queue" and "after" as in Session.queue and _after_stop, "start"
+    for the turn being started, or its event's number once it is in the chat. Every change is made and written under
+    the chat's lock, so an older list never lands after a newer one."""
+
+    def __init__(self, sess, folder: Path):
+        self.sess, self.folder, self.rows, self.written = sess, folder, [], []
+
+    def _write(self) -> None:
+        if getattr(self.sess, "quits", False):              # closing empties the queue: what waited is what counts
+            return
+        want = [{k: r[k] for k in ("id", "text", "images")} for r in self.rows]
+        if want == self.written or not self.folder.is_dir():     # (a deleted chat's folder is not made again)
+            return
+        try:
+            if want:
+                fsio.atomic_write_json(self.folder / NAME, want, indent=None, fsync=False, private=True)
+            else:
+                (self.folder / NAME).unlink(missing_ok=True)
+            self.written = want
+        except OSError:
+            self.written = None                             # tried again at the next change, and when the chat is saved
+
+    def add(self, text: str, images, place: str) -> None:
+        with self.sess.lock:
+            self.rows.append({"id": uuid.uuid4().hex[:12], "text": str(text or "").split("\u200b")[0].strip(),
+                              "images": [{"name": str(i.get("name") or "image"), "path": str(i.get("kept") or "")}
+                                         for i in images or [] if isinstance(i, dict)], "place": place})
+            self._write()
+
+    def move(self, a: str, b: str) -> None:
+        with self.sess.lock:
+            for r in self.rows:
+                if r["place"] == a:
+                    r["place"] = b
+
+    def drop(self, place: str, last: bool = False) -> None:
+        with self.sess.lock:
+            gone = [r for r in self.rows if r["place"] == place][-1 if last else 0:]
+            self.rows = [r for r in self.rows if r not in gone]
+            self._write()
+
+    def shown(self, i: int) -> list[str]:
+        """Event i is the message of the turn being started. The ids it carries."""
+        ids = [r["id"] for r in self.rows if r["place"] == "start"]
+        self.move("start", i)
+        return ids
+
+    def saved(self, total: int) -> None:
+        """The chat's events before number `total` are on disk."""
+        with self.sess.lock:
+            self.rows = [r for r in self.rows if not (isinstance(r["place"], int) and r["place"] < total)]
+            self._write()
+
+    def restore(self) -> int:
+        """A chat opened again: what waited when meshpool closed goes back in it. Returns how many messages."""
+        self.written = found = rows(self.folder)
+        with self.sess.lock:
+            have = {i for e in self.sess.events if e.get("type") == "user" for i in e.get("wid") or []}
+            self.rows = [{"text": "", "images": [], **r, "place": "back"} for r in found if r["id"] not in have]
+            back = list(self.rows)
+        for r in back:
+            r["place"] = "start"
+            self.sess.emit({"type": "user", "text": r["text"], "images": [i["name"] for i in r["images"]]})
+        if back:
+            kept = [i["path"] for r in back for i in r["images"] if i.get("path")]
+            again = [r["text"] for r in back if r["text"]]
+            if kept:                                        # sent again, the agent finds the pictures where they are
+                again.append(f"Attached files (in meshpool's attachments for this chat): {', '.join(kept)}")
+            self.sess.emit({"type": "interrupted", "text": NOTE, "resend": "\n\n".join(again)})
+            self.sess.emit({"type": "turn_end", "synthetic": True})
+        else:
+            self.saved(0)
+        return len(back)

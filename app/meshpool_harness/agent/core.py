@@ -11300,7 +11300,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             for p in SESSIONS.glob("*/session.json"):
                 if p.parent.name.startswith("sub-"):     # a sub-agent's, never the user's chat
                     continue
-                d = SS.read_head(p.parent) or SS.read(p.parent)      # the small head first: not every chat is read in full
+                try:
+                    d = SS.read_head(p.parent) or SS.read(p.parent)  # the small head first: not every chat is read in full
+                except OSError:                          # one that cannot be read now does not stop the others
+                    if p.parent.name == session_id:
+                        raise
+                    continue
                 if not d:
                     continue
                 if session_id and d.get("id") != session_id:
