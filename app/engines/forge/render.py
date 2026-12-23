@@ -5473,8 +5473,8 @@ def a_challenge_matrix(ctx, s, sl, n):
         size -= 1                                          # rows of one height before larger type
         laid = fit_rows(rows, size)
     while size < grow_to:                                  # short content: larger type before larger gaps
-        bigger = fit_rows(rows, size + 1)
-        if sum(x[2] for x in bigger) > avail * 0.97 or (level(laid) and not level(bigger)):
+        bigger = fit_rows(rows, size + 1)                  # (a page to be read goes over 12 pt only with room to spare)
+        if sum(x[2] for x in bigger) > avail * (0.8 if size >= T["cell"] and DENSITY["mode"] == "read" else 0.97) or (level(laid) and not level(bigger)):
             break
         size, laid = size + 1, bigger
     keep = len(rows)
@@ -5498,7 +5498,8 @@ def a_challenge_matrix(ctx, s, sl, n):
         top_ = y + ((rh - max(lab_h, 0.5)) / 2 if mid else 0.0)
         iconed = any(r_.get("icon") for r_ in rows[:keep]) and os.environ.get("MH_ICON_NUMBERS", "0") != "1"
         if not iconed:                                      # icons, or numbers, never both (user, 0.0.34)
-            _write(_box(sl, lx, top_, 0.42, 0.5, f"role_numeral_{i + 1}"),
+            _write(_box(sl, lx, top_, 0.42, max(lab_h, 0.5) if mid else 0.5, f"role_numeral_{i + 1}",
+                        MSO_ANCHOR.MIDDLE if mid else MSO_ANCHOR.TOP),
                    [{"text": str(first + i), "size": DENSE["num"], "bold": True, "heading": True, "numbers": False}])
         if r.get("icon"):
             _icon(sl, r["icon"], lx + (0.03 if iconed else 0.36), top_ + 0.03, 0.36,
