@@ -42,3 +42,12 @@
 - Deck engine, no item yet: every fact is listed twice when the person's own message holds them. To JUDGEMENT or a small item after it.
 - Documents session, 21:53: swarm/WORD already has code for faults 3, 5 and half of 4 (read in the diff, not run yet). The rest (letters and CVs, W2 on an opening sentence, X2 and X12 on ordinary budgets) is its item DOCRULES, after WORD.
 - EXCEL is held back for two wrong-number cases: a new row the total does not count when lines such as Income stand under it, and a real line that drops out of the sum when a table's total row is deleted.
+
+## The first real answers, 23 December, 22:00 (docs/plan/look/live/before on design/integration, 29 runs, 3 models)
+
+The lead read the replies and looked at six files as pages. Short questions, rewrites, translations and the zip were fine. Files were not:
+- 11 of 12 finished runs that made an Office file talk to the person about meshpool's checks. A part is written by the app itself (office_finish.answer_note, review_loop._review_closing). To the look session, Q3, on top of UXREPLY.
+- NEATFILE (documents session, after WORD): Arabic paragraphs stand on the left because bidi with alignment "right" turns around in Word; tables without right-to-left order; workbooks with cut-off names and no number formats. Those files were written by hand in Python, so the app tidies every new file itself, without a model call.
+- MADEUP (here, after CORRECT): "123 Aldgate Street, EC3A 4AB", a shuttle bus, "Street 10, third floor" and an attachment that does not exist. An address, phone number, name, price or attachment in a new file that is not in the request, the files, the tool results or memory is left open in the file or named in the reply.
+- DATESHIFT (here, after EDITS): "change the date to 12 March" left packing due on 15 March. After a changed date the edit tool names the other dates in the file that may depend on it, and the reply says which moved and which did not.
+- Calls until done: memo with a date change 24 to 34, Arabic memo 20 to 39, workbook from a file 71 (11 minutes).
