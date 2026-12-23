@@ -628,6 +628,11 @@ def leaving(script: str, root=None) -> tuple | None:
     return said
 
 
+def takes_out(script: str, root=None) -> bool:
+    """The command sends a file to a website or another computer, or moves or copies one out of the folder."""
+    return bool(send_title(script, root) or leaving(script, root))
+
+
 # ---------- a scheduled task --------------------------------------------------------------------------------------------
 _DAYS = dict(zip("mon tue wed thu fri sat sun".split(), "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split(), strict=True))
 SCHEDULE_NOTE = "Steps that need your approval are skipped."

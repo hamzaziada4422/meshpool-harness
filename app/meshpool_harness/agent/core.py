@@ -9959,7 +9959,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if group == "bash":
             pats = [x[5:] for x in self.always if x.startswith("bash:")]
             if cmds and not _destructive(args, self.root) and \
-                    all(PR.granted(c, pats) and not PR.deletes(c) for c in cmds):
+                    all(PR.granted(c, pats) and not PR.deletes(c) and not CW.takes_out(c, self.root) for c in cmds):
                 return True, ""                # the chat grant covers only the command patterns the user allowed
         elif group in self.always and risky != "destructive" and not _destructive(args, self.root) and not destr \
                 and not orisk:
@@ -10038,7 +10038,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             EXN.run_hooks(self.root, "Notification", {"message": title, "kind": kind}, timeout=10)
         except Exception as _swx:  # noqa: BLE001 - a hook never blocks a question
             swallowed(_swx, "agent.core._permit")
-        gone = PR.deleting_tool(name) or any(PR.deletes(c) for c in cmds)       # a delete: this once only
+        # a delete, an upload, a file taken out of the folder: this once only (a yes to one file is not a yes to all)
+        gone = PR.deleting_tool(name) or any(PR.deletes(c) or CW.takes_out(c, self.root) for c in cmds)
         pats = [p for c in cmds for p in PR.grant_patterns(c)] if group == "bash" and not gone and \
             not _destructive(args, self.root) else []
         pats = list(dict.fromkeys(pats))
