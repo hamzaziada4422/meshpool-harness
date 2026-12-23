@@ -392,3 +392,25 @@ def test_phase_arrows_and_a_callout_keep_their_shape_side_by_side(tmp_path):
 def test_a_month_and_two_figures_is_read_as_the_writer_means_it(dates, months):
     from engines.forge import timescale as TS
     assert {s.unit for s in TS.read_all(dates)} == {"month" if months else "day"}
+
+
+def test_the_word_today_stands_clear_of_the_heading(tmp_path):
+    """With every name under the band, "Today" was written over the band and across the heading's own line."""
+    s = _timeline([("Jan 2026", "Diagnostic complete"), {"date": "Mar 2026", "label": "Corridors approved", "owner": "CEO"},
+                   ("Sep 2026", "Pilot readout"), ("Jan 2027", "National launch")], today="Jun 2026")
+    s.update(layout="halves", look="boxed", parts=[*s["parts"], {"type": "text", "heading": "Why it matters", "bullets": [
+        "Two regions carry most of the gap", "Discounts grew faster than prices", "The pilot covers 14% of sales"]}])
+    _, sl = _draw(tmp_path, s)
+    word = _in(_named(sl, "^ov_RoadTodayText")[0])
+    heads = [_in(sh) for sh in _named(sl, "^(ov_)?Heading")]
+    assert heads and not [h for h in heads if h[1] - 0.01 < word[1] + word[3] and word[1] < h[1] + h[3] + 0.01
+                          and h[0] < word[0] + word[2] and word[0] < h[0] + h[2]], (word, heads)
+
+
+def test_a_milestone_on_the_highlighted_bar_has_a_colour_of_its_own(tmp_path):
+    _, sl = _draw(tmp_path, _gantt(["Q1 27", "Q2 27", "Q3 27", "Q4 27"], [
+        {"label": "Build it", "start": 0, "end": 2}, {"label": "Go live", "start": 3, "end": 3, "highlight": True,
+                                                      "milestones": [{"at": 3, "label": "Old system off"}]}]))
+    bar = max(_named(sl, "^ov_GBar"), key=lambda sh: sh.top)
+    mark = _named(sl, "^ov_GMilestone")[0]
+    assert mark.fill.fore_color.theme_color != bar.fill.fore_color.theme_color

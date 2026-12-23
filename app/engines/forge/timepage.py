@@ -27,6 +27,7 @@ from . import timescale as TS
 from .common import is_rtl
 
 MOST = 8                                                   # milestones one timeline holds
+TAG = 0.38                    # the today line over the band, and its word
 NARROW = 4.6                  # inches: under this the time line runs down the column
 SIZES = ((20, 16), (16, 14), (14, 12), (12, 12))           # name and date, then the words under them (the deck's type scale)
 BAND, MARK = 0.27, 0.34                                    # the band of time, a milestone's mark
@@ -256,7 +257,7 @@ def _today(sl, t, cx, y, h, x, w, i, busy):
     up = sum(1 for a, b, side in busy if side == 0 and a - 0.05 < cx + need / 2 and b + 0.05 > cx - need / 2)
     dn = sum(1 for a, b, side in busy if side == 1 and a - 0.05 < cx + need / 2 and b + 0.05 > cx - need / 2)
     top = up <= dn
-    out = 0.16
+    out = TAG - 0.22
     _line(sl, cx, y - out if top else y - 0.06, cx, y + h + 0.06 if top else y + h + out, f"ov_RoadToday{i}", TC.TEXT_1, 2.25)
     R._write(R._box(sl, min(max(x, cx - need / 2), x + w - need), y - out - 0.22 if top else y + h + out, need, 0.22, f"ov_RoadTodayText{i}",
                     MSO_ANCHOR.BOTTOM if top else MSO_ANCHOR.TOP),
@@ -266,9 +267,11 @@ def _today(sl, t, cx, y, h, x, w, i, busy):
 def _across(ctx, sl, n, t, hl, x, y, w, h, i, s):
     head = 0.7 if t.phases else 0.0
     both = h - head >= 3.2 and len(t.ms) > 1
-    extra = BAND + head
+    tag = 0.0 if t.today is None else TAG                  # with every name under the band, the word "Today" stands over it
+    extra = BAND + head + (0.0 if both else tag)
     marks, best = _plan(t, x, w, h, both, extra)
     if best is None and both:                              # too many words for two rows of names at any size
+        extra += tag
         both, (marks, best) = False, _plan(t, x, w, h, False, extra)
     if best is None:
         z, lx, ws = _narrowed(t, w)
@@ -280,7 +283,7 @@ def _across(ctx, sl, n, t, hl, x, y, w, h, i, s):
     spare = max(0.0, room - stem * (2 if up else 1))
     thick = BAND + (min(0.15, spare / 4) if up and t.ticks else 0.0)      # a page of few words: a stronger band
     spare -= thick - BAND
-    yb = y + head + (up + stem if up else 0.0) + (max(0.45 * spare, spare - 0.07 * h) if up else 0.2 * spare)   # midway between the title rule and the foot rule
+    yb = y + head + (up + stem if up else tag) + (max(0.45 * spare, spare - 0.07 * h) if up else 0.2 * spare)   # midway between the title rule and the foot rule
     if t.phases:
         _phases_row(ctx, sl, n, s, t, x + MARK / 2, y, w - MARK, i)
     k = len(t.ms)
@@ -425,5 +428,5 @@ def heights(part, w) -> tuple[float, float]:
         else:
             cw = max(0.6, (w - GAP * (len(ms) - 1)) / len(ms) - 0.04)
             out.append(BAND + 0.45 + (0.7 if t.phases else 0) + max(R._need(words(m, z, t.lang), cw) for m in ms) + 0.1)
-        out[-1] += 0.36 if t.today is not None else 0.0
+        out[-1] += TAG if t.today is not None else 0.0
     return min(out), max(out)

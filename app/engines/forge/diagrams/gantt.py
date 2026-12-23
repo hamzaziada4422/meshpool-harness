@@ -332,7 +332,7 @@ def p_gantt(ctx, sl, n, part, box, look, i, s, card):
             if g:
                 cell = P._shape(sl, MSO_SHAPE.RECTANGLE, x, ry(k) + 0.02, gw - 0.08, (e - k) * pitch - 0.04, nm("Group"), fill=TC.BACKGROUND_2)
                 P._in_shape(cell, fit_node(ctx, n, s, g, "", gw - 0.2, (e - k) * pitch - 0.06, sz, False, f"group {g!r}", TC.TEXT_2,
-                                           TC.TEXT_2, PP_ALIGN.LEFT), ctx, n, (0.1, 0.02, 0.02, 0.02), MSO_ANCHOR.MIDDLE)
+                                           TC.TEXT_2, PP_ALIGN.LEFT), ctx, n, (0.07, 0.02, 0.07, 0.02), MSO_ANCHOR.MIDDLE)
             k = e
     for k, (kind, r) in enumerate(ls):
         if kind == "group":
@@ -455,7 +455,8 @@ def _marks_of(ctx, sl, n, s, i, r, bar, top, pitch, bh, dd, msz, at, x0, right, 
 
     for m, (_, text) in enumerate(r["ms"]):
         mx = xs[m]
-        P._shape(sl, MSO_SHAPE.DIAMOND, mx - dd / 2, cy - dd / 2, dd, dd, nm("Milestone"), fill=TC.ACCENT_1, line=TC.BACKGROUND_1, weight=1.0)
+        P._shape(sl, MSO_SHAPE.DIAMOND, mx - dd / 2, cy - dd / 2, dd, dd, nm("Milestone"),
+                 fill=TC.TEXT_2 if r["hl"] and bar_l is not None and bar_l < mx < bar_r + dd / 2 else TC.ACCENT_1, line=TC.BACKGROUND_1, weight=1.0)
         lo, hi = mx - dd / 2 - 0.05, mx + dd / 2 + 0.05
         nxt = xs[m + 1] - dd / 2 - 0.05 if m + 1 < len(xs) else right
         prv = max([xs[m - 1] + dd / 2 + 0.05 if m else x0, *(b for _, b in taken)])
