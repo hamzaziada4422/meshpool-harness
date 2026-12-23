@@ -956,10 +956,6 @@ def _safe_name(filename: str, default: str, ext: str) -> str:
 _WROTE: dict = {}      # (chat, the turn's ask) -> {resolved path}: files this server wrote for that ask (_dest)
 
 
-_COPY_ASKED = re.compile(r"\b(?:a |as a |separate |new )?cop(?:y|ies)\b|keep (?:the )?(?:original|old)|"
-                         r"(?:new|separate|second) (?:file|version)|save (?:it )?as\b", re.I)
-
-
 def _mine_this_ask(p) -> bool:
     """True when this server wrote `p` for the turn's ask (a deliverable made a moment ago, not a file of the user's)."""
     key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip())
@@ -991,7 +987,7 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
                 return p
     except (OSError, ValueError):
         pass
-    path = _dest_new(filename, default, ext, named, subject, hint)
+    path = _own_earlier_file(filename, default, ext, subject) or _dest_new(filename, default, ext, named, subject, hint)
     if key[1]:
         try:
             mine.add(str(Path(path).resolve()))
@@ -1000,6 +996,34 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
         while len(_WROTE) > 200:
             _WROTE.pop(next(iter(_WROTE)))
     return path
+
+
+def _own_earlier_file(filename, default: str, ext: str, subject: str) -> Path | None:
+    """The memo this chat wrote, when a later message asks for it shorter and the model writes it again as "Memo v2.docx":
+    one memo, under its name (agent/mine.py). None for a new file; _CALL.dest_note then says why, if there is a why."""
+    from meshpool_harness.agent import mine as MINE
+    _CALL.dest_note = ""
+    if ext not in (".docx", ".pdf") or not str(filename or "").strip() or not getattr(_CALL, "asked", None):
+        return None
+    try:
+        name, proj = _safe_name(str(filename), default, ext), _project().resolve()
+        rel = Path(str(filename)).expanduser()
+        d = (rel.parent if rel.is_absolute() else proj / rel.parent).resolve()
+        if not (d == proj or proj in d.parents):
+            return None
+        if Path(str(filename)).name.casefold() in _CALL.asked.casefold() and not (d / name).is_file():
+            return None                              # a name the user typed for it
+        path, _CALL.dest_note = MINE.earlier(d, name, _scope(), _CALL.asked, subject)
+        return path
+    except (OSError, ValueError):
+        return None
+
+
+def _wrote(path, subject: str) -> str:
+    """Remember that this chat wrote `path`, and what the reply has to say about its name."""
+    from meshpool_harness.agent import mine as MINE
+    MINE.note(path, _scope(), subject)
+    return getattr(_CALL, "dest_note", "") or ""
 
 
 def _dest_new(filename: str | None, default: str, ext: str, named: bool | None = None, subject: str = "",
@@ -1508,6 +1532,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
              "tell the user to close the old one.") if Path(path) != Path(wanted) else ""
     pics = (f" Pictures left out: {'; '.join(left_out)}. Tell the user which, and why, in one sentence."
             if left_out else "")
+    moved += _wrote(path, f"{title or ''} {markdown[:600]}")
     return f"Saved the Word document: {path}.{moved}{pics}{clarity_note}{_md_note(path, markdown)}", False
 
 
@@ -1520,6 +1545,9 @@ def read_document(path: str, sheet: str | None = None, pages: str | None = None,
     if not _readable(p):
         return (f"{p} is outside the project. Ask the user to attach it (or open the folder it is in as the "
                 "project) and read it from there."), True
+    if p.suffix.lower() in (".xlsx", ".xlsm"):
+        from meshpool_harness import xl_more
+        xl_more.saw(p, _scope())                         # what the user types in it after this is theirs to keep
     ref = str(range or "").strip()
     if not ref and sheet and "!" in str(sheet):          # "'5. Sensitivities'!A17:F24" given as the sheet
         ref, sheet = str(sheet), None
@@ -2642,12 +2670,13 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
     return "\n".join(msg), False
 
 
-XLSX_OPS = ("add_sensitivity, set_cell, add_row, add_comment, clear_cell, set_range, delete_rows, add_sheet, delete_sheet, freeze_panes, "
-            "set_column_width")
+XLSX_OPS = ("add_sensitivity, set_cell, add_row, add_comment, clear_cell, set_range, set_format, replace_text, sort, insert_rows, "
+            "delete_rows, insert_columns, delete_columns, add_sheet, rename_sheet, delete_sheet, freeze_panes, set_column_width")
 # names models reach for (seen in office1-3 transcripts: set_formula 58x, delete_rows 34x, set_value 30x, clear_cell 28x)
 _XLSX_ALIASES = {"set_formula": "set_cell", "set_value": "set_cell", "write_cell": "set_cell", "delete_row": "delete_rows",
                  "remove_rows": "delete_rows", "clear": "clear_cell", "clear_range": "clear_cell", "remove_sheet": "delete_sheet",
                  "create_sheet": "add_sheet", "write_range": "set_range", "append_row": "add_row",
+                 "insert_row": "insert_rows", "number_format": "set_format", "set_number_format": "set_format", "format_cells": "set_format",
                  "column_width": "set_column_width", "set_width": "set_column_width", "widen_column": "set_column_width"}
 
 
@@ -2769,7 +2798,7 @@ _T, _I, _N, _V = {"type": "string"}, {"type": "integer"}, {"type": "number"}, {"
 # The fields of one edit_office_file step, by type. A step is a plain object in the tool's schema (every op's fields
 # spelled out there cost each request tokens), so its fields are checked here, all of them before the first step runs.
 _STEP = {**{k: _T for k in ("op find replace text author style sheet cell range name title new_sheet column col formula "
-                            "source reason basis fcf_sheet wacc growth shares per_share ev equity").split()},
+                            "format source reason basis fcf_sheet wacc growth shares per_share ev equity").split()},
          "start": _V, "value": _V, "row": _I, "count": _I, "amount": _I, "idx": _I, "slide": _I, "width": _N,
          "wacc_step": _N, "g_step": _N, "cells": {"type": "array", "items": _T}, "values": {"type": "array"}}
 _CELL = {"ref": _T, "value": _V, "role": _T, "format": _T}          # one of write_cells' cells
@@ -2811,7 +2840,7 @@ def _fit_steps(steps: list, fields: dict, ext: str = "") -> tuple[list, list]:
         except RecursionError:
             bad.append(f"{at} not run: its fields are nested too deep to read")
             continue
-        if ext == ".xlsx":
+        if ext in (".xlsx", ".xlsm"):
             op = str(o.get("op") or "")                    # as it was read: ["set_cell"] is set_cell
             why = _step_misses(_XLSX_ALIASES.get(op, op), o)
             if why:
@@ -2838,7 +2867,7 @@ def _step_misses(op: str, o: dict) -> str:
         ref = str(at).split(":")[0].rsplit("!", 1)[-1].strip()
         if not _ONE_CELL.fullmatch(ref) and not (isinstance(at, str) and _xlsx_refs({"start": at})):
             return f"`start` must be the first cell, like B2, but it was {ref[:40]!r}"
-    if op == "delete_rows":
+    if op in ("delete_rows", "insert_rows"):
         try:
             nums = [int(o.get(k) or 0) for k in ("row", "start", "idx", "count", "amount")]
         except (TypeError, ValueError):
@@ -2875,6 +2904,39 @@ def _cells_in(ws, ref) -> list:
 SAID = "What changed, in words:"       # agent/said.py reads this line back for the reply
 
 
+def _edit_kind(ext: str) -> tuple:
+    """(the module with this kind of file's steps, the fields a step can have)."""
+    if ext == ".docx":
+        from meshpool_harness.agent import word_edit as K
+        return K, K.FIELDS
+    if ext == ".pdf":
+        from meshpool_harness.agent import pdf_edit as K
+        return K, K.FIELDS
+    if ext in (".xlsx", ".xlsm"):
+        from meshpool_harness import xl_more as K
+        return K, {**_STEP, **K.FIELDS}
+    return None, _STEP
+
+
+_EDIT_STEPS = {   # what each kind of file takes, shown when a call names no step
+    ".docx": "Word: replace_text{find,replace,occurrence?,section?,table?,whole_word?}, set_paragraph{find,text}, "
+             "insert_after or insert_before{find,text}, append_paragraph{text}, delete_paragraph{find}, "
+             "format_text{find,bold,italic,color,size,style...}, set_table_cell{table,row,column,text}, "
+             "add_row{table,row?,values}, delete_row{table,row}, add_column, delete_column, check_box{find,value}, "
+             "replace_picture{picture,image}, insert_picture{image,find}, delete_picture{picture}, tracked_replace{find,replace}, "
+             "tracked_delete{find}, tracked_insert_after{find,text}, add_comment{find,text}.",
+    ".xlsx": "Excel: set_cell{sheet,cell,value or =formula}, set_range{sheet,start,values[[...]]}, add_row{sheet,values}, "
+             "insert_rows{sheet,row,count,values?}, delete_rows{sheet,row,count}, insert_columns{sheet,column,count}, "
+             "delete_columns{sheet,column,count}, sort{sheet,by,descending?}, replace_text{sheet?,find,replace}, "
+             "clear_cell{sheet,cell or range}, set_format{sheet,range,bold,color,fill,number_format...}, "
+             "add_comment{sheet,cell,text}, add_sheet{name}, rename_sheet{sheet,name}, delete_sheet{sheet}, "
+             "freeze_panes{sheet,cell}, set_column_width{sheet,column,width}, add_sensitivity{name}. "
+             "replace_formula=true overwrites a formula.",
+    ".pptx": "PowerPoint: replace_text{find,replace,whole_word?}, set_notes{slide,text}.",
+    ".pdf": "PDF: replace_text{find,replace,page?,occurrence?}, fill_form{fields{name: value}}, delete_pages{pages}.",
+}
+
+
 def edit_office_file(path: str, operations: list, output: str | None = None, in_place: bool | None = None):
     """Change an existing .docx, .xlsx or .pptx without rebuilding it: styles, formulas and layout stay. Works without
     LibreOffice. A file in the project folder is changed itself (the chat's Undo puts it back), unless in_place=false
@@ -2887,34 +2949,33 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     p = _resolve(path)
     if in_place is None:
         in_place = not output and _in_project(p)
-    if not in_place and _mine_this_ask(p) and not _COPY_ASKED.search(str(getattr(_CALL, "asked", "") or "")):
+    from meshpool_harness.agent import mine as MINE
+    asked = str(getattr(_CALL, "asked", "") or "")
+    if not in_place and _in_project(p) and MINE.goes_in_place(p, output, asked):
+        in_place = True                              # "Change the sign-off" gave "Proposal final v3.docx" beside it
+    if not in_place and _mine_this_ask(p) and not MINE.COPY.search(asked):
         # a fix to the file this server wrote for this same ask goes into it: "Tesla_Credit_Memo_fixed.docx" beside
         # "Tesla_Credit_Memo.docx" gave the user two memos for one ask (stress run "credit-memo", Dec 2026)
         in_place = True
     if not p.exists():
         return f"File not found: {p}", True
     ext = p.suffix.lower()
-    if ext not in (".docx", ".xlsx", ".pptx"):
-        return "This edits .docx, .xlsx and .pptx files.", True
+    if ext not in (".docx", ".xlsx", ".xlsm", ".pptx", ".pdf"):
+        return "This edits .docx, .xlsx, .xlsm, .pptx and .pdf files.", True
     if not isinstance(operations, list) or not operations:
-        return ("Give `operations`: a list of {op, ...} steps. Word: replace_text{find,replace,whole_word?}, "
-                "tracked_replace{find,replace}, tracked_delete{find}, tracked_insert_after{find,text}, "
-                "append_paragraph{text}, add_comment{find,text}. Excel: set_cell{sheet,cell,value or =formula}, "
-                "add_row{values}, add_comment{sheet,cell,text}, clear_cell{sheet,cell or range}, set_range{sheet,start,values[[...]]}, "
-                "delete_rows{sheet,row,count}, add_sheet{name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
-                "set_column_width{sheet,column,width}. PowerPoint: replace_text{find,replace,whole_word?}, "
-                "set_notes{slide,text}."), True
-    if ext == ".docx":
-        from meshpool_harness.agent import word_edit as WE
-        operations = [WE.names(o) if isinstance(o, dict) else o for o in operations]
-    operations, misfits = _fit_steps(operations, WE.FIELDS if ext == ".docx" else _STEP, ext)
+        return ("Give `operations`: a list of {op, ...} steps. " + " ".join(
+            sorted(_EDIT_STEPS.values(), key=lambda t: t is not _EDIT_STEPS.get(ext.replace("xlsm", "xlsx"))))), True
+    kind, fields = _edit_kind(ext)
+    for o in operations:
+        if isinstance(o, dict) and isinstance(o.get("op"), list) and len(o["op"]) == 1:      # ["set_cell"] is set_cell
+            o["op"] = o["op"][0]
+    if kind is not None:
+        operations = [kind.names(o) if isinstance(o, dict) else o for o in operations]
+    operations, misfits = _fit_steps(operations, fields, ext)
     if not operations:
         return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(misfits), True
     out = p if in_place else (_resolve(output, find=False) if output else _free(p.with_name(f"{p.stem} (edited){ext}")))
-    lost = _xlsx_lost_parts(p) if ext == ".xlsx" else []
-    kept_original = False
-    if lost and out.resolve() == p.resolve():          # never rewrite the user's own file without those parts
-        out, kept_original = _free(p.with_name(f"{p.stem} (edited){ext}")), True
+    lost, kept_original = [], False
     busy, lock = _open_in(out) if out.exists() else ("", "")
     if busy:                                           # the app holding it open would overwrite (or lose) this edit
         busy_name = out.name
@@ -2924,7 +2985,8 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     # edit leaves no half-made copy behind, and a failed in-place save never truncates the user's file.
     part = out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.part{ext}")
     done, errors, broken = [], list(misfits), []
-    said: list[str] = []                                     # each change in words for the person (_what_changed)
+    told: list[str] = []                                     # each change in words for the person (_what_changed)
+    ours = out == p and MINE.untouched(p, _scope())          # a file of this chat stays one after this edit
     changes_ = []                                            # key assumptions set with their basis (assumption_log)
     words0 = _docx_words(p) if ext == ".docx" else None
     try:
@@ -2934,41 +2996,64 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
             doc = Document(str(p))
             for o in operations:
                 try:
-                    did, now = WE.step(doc, o, _resolve, _tracked)
+                    did, now = kind.step(doc, o, _resolve, _tracked)
                     done.append(did)
-                    said.append(now)
-                except WE.Miss as e:
+                    told.append(now)
+                except kind.Miss as e:
                     errors.append(f"{o['op']} not run: {e}")
             doc.save(str(part))
-        elif ext == ".xlsx":
+        elif ext == ".pdf":
+            done, missed, told = kind.run(p, operations, part)
+            errors += missed
+            if not done:
+                return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(errors), True
+        elif ext in (".xlsx", ".xlsm"):
             import openpyxl
             from openpyxl.comments import Comment
 
             from engines.sheets import assumption_log as _AL
-            wb = openpyxl.load_workbook(str(p))
+            from meshpool_harness import xl_edit as XE
+            from meshpool_harness import xl_refs as XR
+            from meshpool_harness import xl_keep as XK
+            wb, keep_rich = XE.open_book(p)              # bold words inside a cell stay bold
+            keep = None                                  # charts, sparklines, macros: all openpyxl would lose
+            if XK.needed(p):
+                try:
+                    keep = XK.Keep(p, wb)
+                except XK.Unkept as e:
+                    swallowed(e, "edit_office_file.keep")
+            heads, fresh = XE.table_heads(wb), []        # fresh: sheets made here, whose columns fit what is written
             for o in operations:
                 op, ws = o.get("op"), None
                 bad = _xlsx_refs(o)          # "Inputs!B28" as the cell: its sheet taken out, the rest checked
                 if bad:
                     errors.append(bad)
                     continue
-                try:
-                    ws = wb[o["sheet"]] if o.get("sheet") else wb.active
-                except KeyError:
-                    errors.append(f"no sheet {o.get('sheet')!r}: sheets are {wb.sheetnames}")
-                    continue
                 op = _XLSX_ALIASES.get(op, op)
+                try:
+                    ws = kind.sheet(wb, o, op)
+                    if op in kind.OPS:
+                        did, now = kind.step(wb, ws, o)
+                        done.append(did)
+                        told.append(now)
+                        continue
+                except kind.Miss as e:
+                    errors.append(f"{op} not run: {e}")
+                    continue
                 if op == "set_cell":
                     v = o.get("value", o.get("formula"))
                     if isinstance(v, str) and o.get("formula") is not None and not v.startswith("="):
                         v = "=" + v
-                    old = ws[o["cell"]].value
+                    cell, where = XE.one_cell(ws, o["cell"])      # a merged cell is one cell, whichever part is named
+                    o["cell"], old = cell.coordinate, cell.value
                     if _is_formula(old) and not _is_formula(v) and not o.get("replace_formula"):
                         errors.append(f"{ws.title}!{o['cell']} holds the formula {old} and was not overwritten with a "
                                       "typed value: that would freeze the model. Put a formula there, or pass "
                                       "replace_formula=true if the user wants the formula gone")
                         continue
-                    ws[o["cell"]] = v
+                    XE.put(ws, cell, v)
+                    told.append(kind.set_words(ws, cell, old, cell.value))
+                    v = cell.value                           # "75%" is .75 now, "2026-03-05" a date
                     key_ = _AL.key_at(p, ws.title, str(o["cell"])) if old != v else None
                     if key_:                                 # a key assumption of a built DCF: its basis goes with it
                         basis = str(o.get("source") or o.get("reason") or o.get("basis") or "").strip()
@@ -2985,33 +3070,57 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                                           "its basis is given (set_cell again with source= a dated source or the research "
                                           "finding it rests on), and the reply must state the change and its basis")
                     else:
-                        done.append(f"{ws.title}!{o['cell']} set")
+                        done.append(f"{ws.title}!{o['cell']} set{where}")
                 elif op == "clear_cell":
                     refs = [r for r in (o.get("cells") or [o.get("cell") or o.get("range")]) if r]
                     if not refs:
                         errors.append("clear_cell needs cell, range or cells")
                         continue
-                    held = [c.coordinate for ref in refs for c in _cells_in(ws, ref) if _is_formula(c.value)]
+                    was = [c.value for c in (XE.one_cell(ws, ref)[0] for ref in refs if ":" not in str(ref)) if c.value is not None]
+                    held = [c.coordinate for ref in refs
+                            for c in ([XE.one_cell(ws, ref)[0]] if ":" not in str(ref) else _cells_in(ws, ref)) if _is_formula(c.value)]
                     if held and not o.get("replace_formula"):
                         errors.append(f"{ws.title}: {', '.join(held[:6])} hold formulas and were not cleared; pass "
                                       "replace_formula=true if the user wants them gone")
                         continue
                     for ref in refs:
-                        for cell in _cells_in(ws, ref):
-                            cell.value = None
+                        for cell in [XE.one_cell(ws, ref)[0]] if ":" not in str(ref) else _cells_in(ws, ref):
+                            if type(cell).__name__ != "MergedCell":
+                                cell.value = None
                     done.append(f"cleared {', '.join(map(str, refs))} on {ws.title}")
+                    told.append(f"emptied {', '.join(map(str, refs))} on {ws.title}"
+                                + (f", it was {', '.join(kind.show(x) for x in was[:4])}" if was else ""))
                 elif op == "set_range":
                     start = openpyxl.utils.cell.coordinate_from_string(str(
                         o.get("start") or o.get("cell") or o.get("range") or "A1").split(":")[0].replace("$", "").upper())
                     c0, r0 = openpyxl.utils.column_index_from_string(start[0]), start[1]
-                    kept = []
+                    kept, under, theirs, changed = [], [], [], []
                     for i, vals in enumerate(o.get("values") or []):
                         for j, v in enumerate(vals if isinstance(vals, list) else [vals]):
                             cell = ws.cell(row=r0 + i, column=c0 + j)
+                            if type(cell).__name__ == "MergedCell":
+                                if v not in (None, ""):
+                                    under.append(f"{cell.coordinate} ({str(v)[:30]})")
+                                continue
                             if _is_formula(cell.value) and not _is_formula(v) and not o.get("replace_formula"):
                                 kept.append(cell.coordinate)
                                 continue
-                            cell.value = v
+                            if kind.persons_own(p, ws, cell, v, _scope()):
+                                theirs.append(f"{cell.coordinate} ({kind.show(cell.value)})")
+                                continue
+                            old = cell.value
+                            XE.put(ws, cell, v)
+                            if cell.value != old:
+                                changed.append(kind.set_words(ws, cell, old, cell.value))
+                    if theirs:
+                        done.append(f"{ws.title}: {', '.join(theirs[:6])} changed in the file since you read it, and you gave "
+                                    "the value from before, so the newer one was left (set_cell changes it if that is what "
+                                    "the user asked for)")
+                    told.append("; ".join(changed) if 0 < len(changed) < 4 else f"{len(changed)} cells on {ws.title} from "
+                                f"{start[0]}{start[1]}" if changed else f"nothing on {ws.title}, it was so already")
+                    if under:
+                        errors.append(f"{ws.title}: {', '.join(under[:6])} not written: a merged cell covers it. Its text "
+                                      "belongs in the merged cell's first cell")
                     if kept:
                         errors.append(f"{ws.title}: {', '.join(kept[:6])} hold formulas and were left as they were; "
                                       "pass replace_formula=true if the user wants them gone")
@@ -3022,10 +3131,12 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     if first < 1:
                         errors.append("delete_rows needs row (1-based) and optional count")
                         continue
-                    ws.delete_rows(first, n)
-                    moved = _shift_refs_after_delete(wb, ws.title, first, n)
-                    done.append(f"deleted {n} row(s) from row {first} on {ws.title}"
-                                + (f"; {moved} formula(s) re-pointed to the rows' new places" if moved else ""))
+                    gone = [kind.show(c) for r in range(first, first + n) for c in list(ws.iter_rows(r, r, values_only=True))[0]
+                            if c is not None] if n < 4 else []
+                    moved, said = XR.shift_rows(wb, ws, first, -n)
+                    told.append(f"took out {'the row' if n == 1 else f'{n} rows'} {'; '.join(gone[:6]) or first} from {ws.title}")
+                    done.append("; ".join([f"deleted {n} row(s) from row {first} on {ws.title}"]
+                                          + ([f"{moved} formula(s) re-pointed to the rows' new places"] if moved else []) + said))
                 elif op == "add_sheet":
                     name = o.get("name") or o.get("title") or o.get("new_sheet")
                     if not name or name in wb.sheetnames:
@@ -3034,17 +3145,33 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     if _bad_sheet_name(name):
                         errors.append(f"add_sheet: {_bad_sheet_name(name)}")
                         continue
-                    wb.create_sheet(name)
+                    fresh.append(wb.create_sheet(name))
                     done.append(f"added sheet {name!r}")
+                    told.append(f'added the sheet "{name}"')
                 elif op == "delete_sheet":
                     if len(wb.sheetnames) < 2:
                         errors.append("cannot delete the only sheet")
                         continue
-                    wb.remove(ws)
-                    done.append(f"deleted sheet {ws.title!r}")
+                    n, said = XR.remove_sheet(wb, ws)
+                    told.append(f'took out the sheet "{ws.title}"')
+                    done.append("; ".join([f"deleted sheet {ws.title!r}"]
+                                          + ([f"{n} formula(s) that read it now show #REF!"] if n else []) + said))
+                elif op == "rename_sheet":
+                    name, was = str(o.get("name") or o.get("title") or o.get("new_sheet") or "").strip(), ws.title
+                    if not name or any(name.casefold() == s.casefold() for s in wb.sheetnames if s != was):
+                        errors.append(f"rename_sheet needs sheet and a new name (sheets are {wb.sheetnames})")
+                        continue
+                    if _bad_sheet_name(name):
+                        errors.append(f"rename_sheet: {_bad_sheet_name(name)}")
+                        continue
+                    n = XR.rename_sheet(wb, ws, name)
+                    told.append(f'the sheet "{was}" is now "{name}"')
+                    done.append(f"renamed sheet {was!r} to {name!r}" + (f"; {n} formula(s) follow it" if n else ""))
                 elif op == "freeze_panes":
-                    ws.freeze_panes = o.get("cell") or "A2"
+                    from engines.sheets.builder import freeze
+                    freeze(ws, o.get("cell") or "A2")
                     done.append(f"froze panes at {ws.freeze_panes} on {ws.title}")
+                    told.append(f"{ws.title} stays in view above and left of {ws.freeze_panes}")
                 elif op == "set_column_width":     # Lina, round 4: "widen the date column" had no op, so a script
                     col = str(o.get("column") or o.get("col") or "").strip().upper()     # rewrote the workbook
                     try:
@@ -3056,21 +3183,39 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                         continue
                     ws.column_dimensions[col].width = width
                     done.append(f"set column {col} to width {width:g} on {ws.title}")
+                    told.append(f"column {col} on {ws.title} has a new width")
                 elif op == "add_sensitivity":
                     try:
                         done.append(_add_sensitivity(wb, o))
                     except ValueError as e:
                         errors.append(f"add_sensitivity: {e}")
                 elif op == "add_row":
-                    ws.append(o.get("values") or [])
-                    done.append(f"row added to {ws.title}")
+                    said = XE.add_row(wb, ws, o.get("values") or [])
+                    (done if said else errors).append(said or "add_row needs values: one row's cells")
+                    if said:
+                        told.append(kind.added(ws, [o.get("values") or []]))
                 elif op == "add_comment":
-                    ws[o["cell"]].comment = Comment(o.get("text", ""), o.get("author") or "meshpool")
+                    XE.one_cell(ws, o["cell"])[0].comment = Comment(o.get("text", ""), o.get("author") or "meshpool")
                     done.append(f"comment on {ws.title}!{o['cell']}")
+                    told.append(f"a comment on {o['cell']} of {ws.title}: {kind.show(o.get('text', ''))}")
                 else:
                     errors.append(f"unknown op {op!r} ({XLSX_OPS})")
+            done += XE.rename_columns(wb, heads)
+            for ws in fresh:
+                XE.refit(ws, None)
             broken = _broken_formulas(wb)
-            wb.save(str(part))
+            keep_rich()
+            if keep is not None:
+                try:
+                    keep.save(part)
+                except XK.Unkept as e:
+                    swallowed(e, "edit_office_file.keep")
+                    keep = None
+            if keep is None:
+                lost = _xlsx_lost_parts(p)
+                if lost and out.resolve() == p.resolve():     # never rewrite the user's own file without those parts
+                    out, kept_original = _free(p.with_name(f"{p.stem} (edited){ext}")), True
+                wb.save(str(part))
         else:
             from pptx import Presentation
             prs = Presentation(str(p))
@@ -3115,6 +3260,8 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         if out == p:
             shutil.copymode(p, part)                         # in place: the file keeps its permissions
         os.replace(part, out)
+        if ours:
+            MINE.note(out, _scope())
         if changes_ and out == p:
             from engines.sheets import assumption_log as _AL2
             for ref_, old_, new_, basis_ in changes_:
@@ -3135,6 +3282,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         except Exception as _e:  # noqa: BLE001 - the turn's end fills them again; the edit itself stands
             swallowed(_e, "edit_office_file.fill")
         scan = _workbook_scan(out)                  # that was a recalculation: every error cell and broken formula
+        kind.saw(out, _scope())
     what = ", ".join(lost)
     if busy:
         msg = (f"Did not change {busy_name}: it is open in {busy} (its lock file {lock} is next to it). Saved a copy "
@@ -3148,9 +3296,9 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         if out == p:                                 # no backup copy in a scratch folder the user cannot see (Sara)
             msg += "Undo in meshpool takes this change back; no backup copy is needed. "
     msg += "; ".join(done)
-    if said:
-        msg += f"\n{SAID} {'; '.join(said)}."
-    if ext == ".xlsx" and broken:
+    if told:
+        msg += f"\n{SAID} {'; '.join(told)}."
+    if ext in (".xlsx", ".xlsm") and broken:
         msg += (f"\nBroken formula after this edit: {', '.join(broken[:8])}"
                 + (f" and {len(broken) - 8} more" if len(broken) > 8 else "")
                 + " now show #REF! or point at themselves. Fix them (give them a valid formula) before telling the "
@@ -3350,57 +3498,6 @@ def _is_formula(v) -> bool:
     return isinstance(v, str) and v.startswith("=") and len(v) > 1
 
 
-_A1 = re.compile(r"(?<![A-Za-z0-9_.!'\"])(?:(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!)?"
-                 r"(\$?)([A-Z]{1,3})(\$?)(\d+)(?::(\$?)([A-Z]{1,3})(\$?)(\d+))?(?![A-Za-z0-9_(])")
-
-
-def _shift_refs_after_delete(wb, sheet: str, first: int, n: int) -> int:
-    """Re-point every formula that reads rows of `sheet` after rows first..first+n-1 were deleted: references to a row
-    below move up, references into the deleted rows become #REF! (a range shrinks), as Excel does. openpyxl moves
-    the cells but leaves every formula as it was. Returns how many formulas changed."""
-    last = first + n - 1
-    changed = 0
-
-    def fix_row(r, end=False, single=True):
-        if r > last:
-            return r - n
-        if r < first:
-            return r
-        if single:
-            return None
-        return first - 1 if end else first      # range end / start inside the deleted block
-
-    for ws in wb.worksheets:
-        for row in ws.iter_rows():
-            for c in row:
-                v = c.value
-                if not _is_formula(v):
-                    continue
-
-                def sub(m, ws=ws):
-                    q = (m.group(1) or "").replace("''", "'") or m.group(2)
-                    if (q or ws.title) != sheet:
-                        return m.group(0)
-                    pre = m.group(0)[:m.start(3) - m.start(0)]
-                    r1 = int(m.group(6))
-                    if m.group(10):
-                        r2 = int(m.group(10))
-                        a, b = fix_row(r1, False, False), fix_row(r2, True, False)
-                        if a is None or b is None or b < a or (r1 >= first and r2 <= last):
-                            return pre + "#REF!"
-                        return f"{pre}{m.group(3)}{m.group(4)}{m.group(5)}{a}:{m.group(7)}{m.group(8)}{m.group(9)}{b}"
-                    a = fix_row(r1)
-                    if a is None:
-                        return pre + "#REF!"
-                    return f"{pre}{m.group(3)}{m.group(4)}{m.group(5)}{a}"
-                parts = re.split(r'("(?:[^"]|"")*")', v)            # leave text inside quotes alone
-                new = "".join(x if i % 2 else _A1.sub(sub, x) for i, x in enumerate(parts))
-                if new != v:
-                    c.value = new
-                    changed += 1
-    return changed
-
-
 def _broken_formulas(wb) -> list[str]:
     """Cells whose formula shows #REF! or reads its own cell."""
     bad = []
@@ -3455,7 +3552,8 @@ def _tracked(paragraphs, op: str, find: str, new: str, author: str, mine: set | 
     rid = [(int(_dt.datetime.now().timestamp() * 1000) % 100000000) + _REV_ID[0]]
     R, INS, DEL = qn("w:r"), qn("w:ins"), qn("w:del")
     QUIET = {qn("w:proofErr"), qn("w:bookmarkStart"), qn("w:bookmarkEnd"), qn("w:commentRangeStart"),
-             qn("w:commentRangeEnd"), qn("w:pPr")}
+             qn("w:commentRangeEnd"), qn("w:pPr"), qn("w:sdtPr"), qn("w:sdtEndPr"), qn("w:smartTagPr")}
+    INSIDE = {qn("w:sdt"), qn("w:sdtContent"), qn("w:smartTag")}
 
     def next_id():
         rid[0] += 1
@@ -3492,6 +3590,8 @@ def _tracked(paragraphs, op: str, find: str, new: str, author: str, mine: set | 
                     cur.append((ch, box))
                 elif ch.tag == INS and box is None and ch not in mine:
                     walk(ch, ch)
+                elif ch.tag in INSIDE and box is None:            # a filled-in field of a form, a smart tag
+                    walk(ch, None)
                 elif ch.tag == DEL or ch.tag in QUIET:
                     continue
                 elif cur:
@@ -3987,6 +4087,7 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
         k = lost["markup"]
         note += (f" {k} paragraph{'s' if k != 1 else ''} had formatting the PDF maker could not read (unbalanced ** or "
                  f"*, or a link with a quote mark in it), so {'they show' if k != 1 else 'it shows'} as plain text.")
+    note += _wrote(path, f"{title or ''} {markdown[:600]}")
     return f"Saved the PDF: {path}{note}", False
 
 
@@ -4194,8 +4295,6 @@ def _edit_in_place(path: str, exts: tuple, fn, create: bool = False):
         busy = _open_in(p)[0]
         if not _in_project(p):
             why = "it is outside the project folder"
-        elif lost:
-            why = f"openpyxl would drop its {', '.join(lost)}"
         elif busy:
             why = f"it is open in {busy}"
         if why:
@@ -4206,6 +4305,16 @@ def _edit_in_place(path: str, exts: tuple, fn, create: bool = False):
         if p.exists():
             shutil.copyfile(p, part)
         res = fn(str(part))
+        if p.exists() and p.suffix.lower() in (".xlsx", ".xlsm") and part.read_bytes() != p.read_bytes():
+            from meshpool_harness import xl_keep as XK
+            try:                                     # charts, sparklines, macros: what openpyxl lost goes back in
+                if XK.needed(p):
+                    XK.graft(p, part)
+            except XK.Unkept as e:
+                swallowed(e, "edit_in_place.keep")
+                if lost and out == p:
+                    why = f"openpyxl would drop its {', '.join(lost)}"
+                    out = _free(p.with_name(f"{p.stem} (edited){p.suffix}"))
         if out == p and p.exists():
             shutil.copymode(p, part)                 # in place: the file keeps its permissions
         os.replace(part, out)
@@ -4346,7 +4455,8 @@ def write_cells(path: str, sheet: str, cells: list):
         return head, True
     return (f"{head}\n{res['written']} cell(s) on {res['sheet']}: {res['input']} input (blue on yellow), "
             f"{res['formula']} formula (black), {res['link']} link (green), {res['label']} label. Formulas are "
-            "stored as formulas: call recalc_values for their results."), False
+            "stored as formulas: call recalc_values for their results."
+            + "".join(f"\n{n}." for n in res.get("notes") or [])), False
 
 
 def recalc_values(path: str, refs: list):
@@ -4594,13 +4704,14 @@ TOOLS = {
     "research_pack": (research_pack, "Run before a DCF or comps workbook: filings, guidance, broker targets, news, each with "
                       "source and date. Returns anchors and what was not found. Not before make_deck: it researches itself.",
                       {"company": S, "ticker": S, "country": S, "currency": S, "industry": S}, ["company"]),
-    "edit_office_file": (edit_office_file, "Edit a .docx, .xlsx or .pptx (in_place=false: a copy). operations: [{op,...}]. "
-                         "Word: replace_text, tracked_replace, tracked_delete, tracked_insert_after, "
-                         "add_comment. Excel: set_cell{sheet,cell,value; =formula}, set_range, clear_cell, "
-                         "add_row, delete_rows, add_sheet, delete_sheet, freeze_panes, "
-                         "set_column_width{column,width}, add_sensitivity{name}. replace_formula=true overwrites a formula.",
-                         {"path": S, "operations": {"type": "array", "items": {"type": "object"}}, "output": S,
-                          "in_place": {"type": "boolean"}}, ["path", "operations"]),
+    "edit_office_file": (edit_office_file, "Change a .docx, .xlsx, .pptx or .pdf (in_place=false: a copy). "
+                         "Word: replace_text, append_paragraph, insert_after, delete_paragraph, format_text, "
+                         "set_table_cell, add_row, check_box, replace_picture, add_comment, tracked_replace. "
+                         "Excel: set_cell, add_row, insert_rows, delete_rows, insert_columns, sort, replace_text, "
+                         "set_format, add_sheet, add_sensitivity. PDF: replace_text, fill_form.",
+                         {"path": S, "operations": {"type": "array", "items": {"type": "object"}, "description":
+                          "replace_text{find,replace}; set_cell{sheet,cell,value or =formula}. [] lists all steps and fields"},
+                          "output": S, "in_place": {"type": "boolean"}}, ["path", "operations"]),
     "make_pdf": (make_pdf, "Save Markdown as a PDF (`filename`). A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image.",
                  {"markdown": S, "filename": S, "title": S, "paper": PAPER}, ["markdown"]),
     "convert_document": (convert_document, "Convert a document to another format (docx, pptx, xlsx, md to pdf; pdf to "

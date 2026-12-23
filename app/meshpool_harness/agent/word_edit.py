@@ -38,7 +38,7 @@ OPS = {   # step -> the fields it reads; a field it does not read is said, never
     "delete_paragraph": "find paragraph occurrence section",
     "append_paragraph": "text style",
     "set_table_cell": "table row column text", "add_table_row": "table row values", "delete_table_row": "table row",
-    "add_table_column": "table column values", "delete_table_column": "table column",
+    "check_box": "find value occurrence table section", "add_table_column": "table column values", "delete_table_column": "table column",
     "replace_picture": "picture image width", "insert_picture": "image find width occurrence", "delete_picture": "picture",
     "format_text": "find occurrence table section bold italic underline strike highlight color size align style",
     "tracked_replace": "find replace author occurrence table section whole_word",
@@ -51,7 +51,8 @@ ALIASES = {"replace": "replace_text", "find_replace": "replace_text", "find_and_
            "insert_paragraph_before": "insert_before", "add_before": "insert_before", "add_paragraph": "append_paragraph",
            "append": "append_paragraph", "set_cell": "set_table_cell", "edit_table_cell": "set_table_cell",
            "update_table_cell": "set_table_cell", "add_row": "add_table_row", "insert_table_row": "add_table_row",
-           "delete_row": "delete_table_row", "remove_table_row": "delete_table_row", "add_column": "add_table_column",
+           "delete_row": "delete_table_row", "delete_rows": "delete_table_row", "tick_box": "check_box", "check": "check_box",
+           "tick": "check_box", "set_checkbox": "check_box", "remove_table_row": "delete_table_row", "add_column": "add_table_column",
            "delete_column": "delete_table_column", "swap_picture": "replace_picture", "replace_image": "replace_picture",
            "set_picture": "replace_picture", "add_picture": "insert_picture", "insert_image": "insert_picture",
            "delete_image": "delete_picture", "remove_picture": "delete_picture", "format": "format_text",
@@ -64,6 +65,9 @@ _FIELD_ALIASES = {"find": ("old", "old_text", "old_string", "search", "anchor", 
                   "occurrence": ("nth", "instance", "match")}
 _CHATTER = {"op", "description", "reason", "note", "comment", "why", "explanation", "id", "step", "type", "file", "path",
             "source", "basis"}
+
+
+_QUOTES = tuple("'\"\u2018\u2019\u201c\u201d\u00ab\u00bb")
 
 
 class Miss(Exception):
@@ -440,7 +444,7 @@ def _pick(n: int | None, size: int, what: str) -> int:
     """The place (from 0) of number `n` counted from 1, or from the end when negative."""
     i = n - 1 if n and n > 0 else size + n if n else -1
     if not 0 <= i < size:
-        raise Miss(f"there is no {what} {n}: there {'is' if size == 1 else 'are'} {size}")
+        raise Miss(f"there is no {what} {n}: there {'is' if size == 1 else 'are'} {size} {what}{'' if size == 1 else 's'}")
     return i
 
 
@@ -488,7 +492,8 @@ def _places(doc, o: dict) -> list[Place]:
             groups[-1].append(p)
         else:
             groups.append([p])
-    one, more = [], []
+    one, more, exact = [], [], []
+    marked = find.strip()[:1] in _QUOTES and find.strip()[-1:] in _QUOTES       # the quote marks themselves are meant
     for g in groups:
         texts = [text_of(p._p) for p in g]
         joined = "\n".join(texts)
@@ -501,7 +506,9 @@ def _places(doc, o: dict) -> list[Place]:
             j = next(k for k in range(i, len(g)) if b <= starts[k + 1])
             pl = Place(g[i:j + 1], a - starts[i], min(b - starts[j], len(texts[j])), trimmed)
             (one if i == j else more).append(pl)
-    got = one or more
+            if marked and joined[a:b] == find:
+                exact.append(pl)
+    got = exact or one or more
     if not got:
         near = TM.nearest([text_of(p._p) for p in pars if text_of(p._p).strip()], find)
         cells = " It has `|` marks: a table's cells are changed with set_table_cell." if "|" in find else ""
@@ -1086,6 +1093,109 @@ def _track(doc, o, tracked) -> tuple[str, str]:
     return f"{op} {str(o.get('find'))[:30]!r}: tracked change in {done} place(s){note}", said + ", as a tracked change"
 
 
+def _tracked_lines(doc, o) -> tuple[str, str]:
+    """New paragraphs after the one with `find`, as Word tracks them: the words and each paragraph's end are insertions."""
+    import datetime as _dt
+    par, note = _target(doc, o)
+    new = [x for x in _blocks(doc, str(o["text"]), par, par._parent) if x.tag == P]
+    if not new:
+        raise Miss("a table cannot be added as a tracked change: use insert_after")
+    ids = [int(x.get(W("w:id")) or 0) for x in doc.element.body.iter(W("w:ins"), W("w:del")) if (x.get(W("w:id")) or "0").isdigit()]
+    n, stamp = max([1000, *ids]), _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def ins():
+        nonlocal n
+        n += 1
+        e = OxmlElement("w:ins")
+        for k, v in (("w:id", str(n)), ("w:author", o.get("author") or "meshpool"), ("w:date", stamp)):
+            e.set(W(k), v)
+        return e
+    at = par._p
+    for p in new:
+        for r in [x for x in p if x.tag == R]:
+            box = ins()
+            r.addprevious(box)
+            box.append(r)
+        pPr = p.find(PPR)
+        if pPr is None:
+            pPr = OxmlElement("w:pPr")
+            p.insert(0, pPr)
+        rPr = pPr.find(RPR)
+        if rPr is None:
+            rPr = OxmlElement("w:rPr")
+            late = next((x for x in pPr if x.tag in (W("w:sectPr"), W("w:pPrChange"))), None)
+            (pPr.append if late is None else late.addprevious)(rPr)
+        rPr.insert(0, ins())
+        at.addnext(p)
+        at = p
+    return (f"tracked_insert_after {str(o.get('find'))[:30]!r}: {len(new)} new paragraph(s) as a tracked change{note}",
+            f'added "{_short(_first(o["text"]))}", as a tracked change')
+
+
+_BOX_OFF, _BOX_ON = "\u2610\u25a1\u25fb", "\u2611\u2612"
+_W14 = "{http://schemas.microsoft.com/office/word/2010/wordml}"
+
+
+def _tick(doc, o) -> tuple[str, str]:
+    """Tick (or with value false, clear) the box that belongs to the words `find`: a content control, an old form field
+    or a box typed as a sign. The one before the words, else the first after them, else the one in the same table row."""
+    pl, note = _one(_places(doc, o), o)
+    on = str(o.get("value") if o.get("value") is not None else True).strip().lower() not in ("false", "no", "off", "0", "unchecked")
+    p = pl.pars[0]._p
+    boxes, seen = [], 0                                         # (place in the paragraph's text, element or None)
+    for c, el, i in atoms(p):
+        sdt = next((a for a in el.iterancestors(W("w:sdt")) if a.find(f"{W('w:sdtPr')}/{_W14}checkbox") is not None), None)
+        if sdt is not None or c in _BOX_OFF + _BOX_ON:
+            boxes.append((seen, sdt, el, i))
+        seen += 1
+    before = [b for b in boxes if b[0] < pl.a]
+    pick = before[-1] if before else next((b for b in boxes if b[0] >= pl.b), None)
+    old = p.findall(f".//{W('w:ffData')}/{W('w:checkBox')}")
+    if pick is None and not old:
+        row = next(p.iterancestors(TR), None)
+        for q in row.iter(P) if row is not None else ():
+            sdt = next((x for x in q.iter(W("w:sdt")) if x.find(f"{W('w:sdtPr')}/{_W14}checkbox") is not None), None)
+            sign = next(((el, i) for c, el, i in atoms(q) if c in _BOX_OFF + _BOX_ON), None)
+            old = old or q.findall(f".//{W('w:ffData')}/{W('w:checkBox')}")
+            if sdt is not None or sign:
+                pick = (0, sdt, *(sign or (None, 0)))
+                break
+    if pick is not None:
+        _at, sdt, el, i = pick
+        sign = "\u2612" if on else "\u2610"
+        if sdt is not None:
+            box = sdt.find(f"{W('w:sdtPr')}/{_W14}checkbox")
+            now = box.find(_W14 + "checked")
+            if now is None:
+                now = box.makeelement(_W14 + "checked", {})
+                box.insert(0, now)
+            now.set(_W14 + "val", "1" if on else "0")
+            code = box.find(_W14 + ("checkedState" if on else "uncheckedState"))
+            if code is not None and re.fullmatch(r"[0-9A-Fa-f]{4,5}", code.get(_W14 + "val") or ""):
+                sign = chr(int(code.get(_W14 + "val"), 16))
+            t = next((x for x in sdt.iter(T)), None)
+            if t is not None:
+                t.text = sign
+            else:
+                sym = next((x for x in sdt.iter(W("w:sym"))), None)
+                if sym is not None:
+                    sym.set(W("w:char"), f"{ord(sign):04X}")
+        elif el is not None:
+            t = el.text or ""
+            el.text = t[:i] + sign + t[i + 1:]
+    elif old:
+        box = old[0]
+        now = box.find(W("w:checked"))
+        if now is None:
+            now = OxmlElement("w:checked")
+            box.append(now)
+        now.set(W("w:val"), "1" if on else "0")
+    else:
+        raise Miss(f"there is no box to tick by {_short(pl.says(), 40)!r}")
+    return f"{'ticked' if on else 'cleared'} the box by {_short(pl.says(), 40)!r}{note}", \
+        f'{"ticked" if on else "cleared"} the box "{_short(pl.says())}"'
+
+
 def step(doc, o: dict, resolve, tracked) -> tuple[str, str]:
     """Run one step (its names already read by `names`) on `doc`: (what was done for the model, the change in words for
     the person). Miss when it cannot run."""
@@ -1104,8 +1214,12 @@ def step(doc, o: dict, resolve, tracked) -> tuple[str, str]:
 def _run(doc, op, o, resolve, tracked) -> tuple[str, str]:
     if op == "replace_text":
         return _replace_text(doc, o)
+    if op == "tracked_insert_after" and "\n" in str(o.get("text") or "").strip("\r") and str(o["text"]).strip():
+        return _tracked_lines(doc, o)
     if op.startswith("tracked_"):
         return _track(doc, o, tracked)
+    if op == "check_box":
+        return _tick(doc, o)
     if op == "add_comment":
         return _comment(doc, o)
     if op == "format_text":

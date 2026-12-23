@@ -96,8 +96,7 @@ class _Chat(types.SimpleNamespace):
 def _agent(tmp_path, said, profile="work"):
     ws = types.SimpleNamespace(turn_files=set(), turn_new=set(), root=tmp_path)
     ws._scratch = lambda env: env | {"TMPDIR": str(tmp_path / "scratch")}
-    a = _Chat(profile=profile, root=tmp_path, ws=ws, _user_said=list(said), _asked_text=said[-1],
-                              _OFFICE_KIND=K.Agent._OFFICE_KIND, events=[])
+    a = _Chat(profile=profile, root=tmp_path, ws=ws, _user_said=list(said), _asked_text=said[-1], events=[])
     a.emit = a.events.append
     return a
 
@@ -106,15 +105,10 @@ def _call(name, **args):
     return {"function": {"name": name, "arguments": json.dumps(args)}}
 
 
-def test_the_agent_refuses_to_repair_the_workbook_when_a_deck_was_asked(tmp_path):
-    a = _agent(tmp_path, [FERRARI])
-    why = K.Agent._scope_guard(a, "edit_office_file", _call("mcp__meshpool-office__edit_office_file",
-                                                            path="Pirelli and Ferrari Model.xlsx", operations=[]))
-    assert why.startswith("[meshpool] Not run") and "deck" in why
-    a = _agent(tmp_path, [FERRARI, "fix the broken formulas in the workbook first"])
-    assert K.Agent._scope_guard(a, "edit_office_file", _call("edit_office_file", path="Model.xlsx")) == ""
-    a = _agent(tmp_path, [FERRARI], profile="code")
-    assert K.Agent._scope_guard(a, "edit_office_file", _call("edit_office_file", path="Model.xlsx")) == ""
+def test_no_change_to_a_file_is_refused_because_of_an_earlier_ask():
+    """"Make a deck", then "Now change the price in the price list": the edit was refused because the words of the chat
+    named a deck and no workbook. What the user asks for last is what is meant, so nothing refuses it any more."""
+    assert not hasattr(K.Agent, "_scope_guard")
 
 
 def test_the_agent_refuses_an_add_file_patch_for_a_script_in_the_folder(tmp_path, monkeypatch):

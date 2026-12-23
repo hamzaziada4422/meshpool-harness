@@ -623,7 +623,7 @@ then call it again with the answers as fields. If you already asked them, pass b
 
 Rules
 - Copy values the request gives (dates, amounts, labels, names) exactly as written: do not reformat an ISO date, add a note like "(excl. VAT)" or round a figure.
-- Save a result at the exact path and file name the request names (./deck.pptx); when it names none, name it after its subject ("Edita DCF.xlsx"), never model or deck; v2, not a reused name. No folder of your own for results.
+- Save a result at the exact path and file name the request names (./deck.pptx); when it names none, name it after its subject ("Edita DCF.xlsx"), never model or deck. A change to a file goes into that file, under its name; a second file only when asked. No folder of your own for results.
 - To change a workbook, document or deck the user already has, use edit_office_file with direct edits (cells such as Assumptions!B2); build with an engine only for a new file.
 - Use facts from the user's files and fetched sources. Never invent the user's own figures (budgets, costs, \
 prices), even as "illustrative": ask once with ask_user, else leave them out and say so.
@@ -7147,37 +7147,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         except Exception as _e:  # noqa: BLE001 - the notice never breaks a turn
             swallowed(_e, "agent.core._not_ready_notice")
 
-    _OFFICE_KIND = {".xlsx": "workbook", ".xlsm": "workbook", ".docx": "document", ".pptx": "deck"}
-
-    def _scope_guard(self, short: str, c: dict) -> str:
-        """Work chats: changing a file of a kind the user did not ask for, while they asked for another kind, is
-        refused (the Ferrari chat asked for a deck and spent two hours and 15 edit_office_file calls repairing the
-        workbook). Asking to fix or edit that file ("fix the model", "update the workbook") lifts it."""
-        if getattr(self, "profile", "") != "work" or short != "edit_office_file":
-            return ""
-        try:
-            from meshpool_harness.agent import tidy as TD
-            if not TD.enabled():
-                return ""
-            a = json.loads((c.get("function") or {}).get("arguments") or "{}")
-            path = str((a if isinstance(a, dict) else {}).get("path") or "")
-            ext = os.path.splitext(path)[1].lower()
-            kind = self._OFFICE_KIND.get(ext)
-            if not kind:
-                return ""
-            texts = list(getattr(self, "_user_said", None) or []) or [getattr(self, "_asked_text", "") or ""]
-            exts, names = TD.asked(texts)
-            wanted = {self._OFFICE_KIND[e] for e in exts if e in self._OFFICE_KIND}
-            if not wanted or kind in wanted or os.path.basename(path).lower() in names:
-                return ""
-            return (f"[meshpool] Not run: the user asked for a {' and a '.join(sorted(wanted))}, not a change to "
-                    f"{os.path.basename(path)}. Build the {' and the '.join(sorted(wanted))} from what in "
-                    f"{os.path.basename(path)} is sound, and say in your reply which of its figures are wrong or "
-                    "missing. Change it only if the user asks you to.")
-        except Exception as _e:  # noqa: BLE001 - a guard never breaks a call
-            swallowed(_e, "agent.core._scope_guard")
-        return ""
-
     def _helper_write_guard(self, short: str, c: dict) -> str:
         """Work chats: a file tool creating a helper file (a script, JSON, a CSV dump) in the user's folder is refused,
         with the task's private $TMPDIR to use instead (agent/tidy.py)."""
@@ -7212,7 +7181,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         why = self._office_wait_guard(short, c, g) or self._late_guard(short, g)
         if why:
             return why
-        why = self._helper_write_guard(short, c) or self._scope_guard(short, c)
+        why = self._helper_write_guard(short, c)
         if why:
             g["rseq"] = g.get("rseq", 0) + 1
             return why

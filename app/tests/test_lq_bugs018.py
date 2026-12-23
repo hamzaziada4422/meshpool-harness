@@ -116,25 +116,38 @@ def _has(path, marker):
 @pytest.mark.parametrize("kind", list(_KINDS))
 def test_lq01_an_excel_edit_never_drops_parts_openpyxl_cannot_keep_from_the_users_file(tmp_path, kind):
     """LQ-01: edit_office_file saved .xlsx edits through openpyxl, which silently drops shapes and text boxes, form
-    controls, slicers, threaded comments, data bars and sparklines. With in_place=true the user's own file lost them."""
+    controls, slicers, threaded comments, data bars and sparklines. With in_place=true the user's own file lost them;
+    then the edit went into a copy beside it, which was not the change that was asked for. Now the file itself is
+    changed and keeps them."""
     words, marker = _KINDS[kind][5], _KINDS[kind][6]
     p = _workbook_with(kind, tmp_path / "book.xlsx")
     assert _has(p, marker)
     plain = tmp_path / "plain.xlsx"                       # the loss itself: a bare openpyxl round trip drops the part
     openpyxl.load_workbook(p).save(plain)
     assert not _has(plain, marker), f"openpyxl now keeps {kind}; the guard may be relaxed"
-    before = p.read_bytes()
+    with zipfile.ZipFile(p) as z:
+        whole = {n: z.read(n) for n in z.namelist() if n in _KINDS[kind][0]}
 
     msg, err = edit_office_file(str(p), [{"op": "set_cell", "sheet": "S", "cell": "C1", "value": 5}], in_place=True)
-    assert not err, msg
-    assert p.read_bytes() == before, f"the user's workbook was rewritten and lost its {kind}"
-    assert words in msg and "in place" in msg, msg
-    copy = tmp_path / "book (edited).xlsx"
-    assert copy.is_file() and str(copy) in msg, msg
-    assert openpyxl.load_workbook(copy)["S"]["C1"].value == 5
+    assert not err and msg.startswith("Changed"), msg
+    assert _has(p, marker), f"the user's workbook lost its {kind}"
+    with zipfile.ZipFile(p) as z:                         # the part itself is the user's, byte for byte
+        assert {n: z.read(n) for n in whole} == whole
+        types, rels = z.read("[Content_Types].xml").decode(), z.namelist()
+        assert all("/" + n in types for n in whole) and (not _KINDS[kind][1] or "xl/worksheets/_rels/sheet1.xml.rels" in rels)
+    assert openpyxl.load_workbook(p)["S"]["C1"].value == 5
+    assert [x.name for x in tmp_path.iterdir() if "edited" in x.name] == [] and words not in msg
 
-    msg2, err2 = edit_office_file(str(p), [{"op": "set_cell", "sheet": "S", "cell": "C2", "value": 6}])
-    assert not err2 and words in msg2, msg2           # a copy says what it lacks too
+    msg2, err2 = edit_office_file(str(p), [{"op": "set_cell", "sheet": "S", "cell": "C2", "value": 6}], in_place=False)
+    assert not err2 and _has(tmp_path / "book (edited).xlsx", marker), msg2      # a copy that was asked for has it too
+
+    # when the parts cannot be put back, the user's file is still never the one that loses them
+    from meshpool_harness import xl_keep
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(xl_keep.Keep, "save", lambda self, part: (_ for _ in ()).throw(xl_keep.Unkept("no")))
+        now = p.read_bytes()
+        msg4, err4 = edit_office_file(str(p), [{"op": "set_cell", "sheet": "S", "cell": "C3", "value": 8}], in_place=True)
+    assert not err4 and p.read_bytes() == now and words in msg4 and "in place" in msg4, msg4
 
     clean = tmp_path / "clean.xlsx"                     # a workbook with nothing to lose is still changed in place
     openpyxl.load_workbook(p).save(clean)
