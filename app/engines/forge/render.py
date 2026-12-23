@@ -39,6 +39,7 @@ from .density import condense
 from .shape import settle_in_place
 from . import house as HS
 from . import notes as NT
+from .sourced import cites_of
 from .template import default_template, layout
 from meshpool_harness.core.swallowed import swallowed
 
@@ -1472,6 +1473,7 @@ class Ctx:
         self.drawn = {}              # slide number -> the chart kinds really drawn (the visualization graph learns from it)
         self.pages = []               # (page, section) of every page drawn: the agenda's page ranges (chrome.py)
         self.agenda_slots = []        # agenda rows waiting for their page range
+        self.cites = {}               # slide number -> what its plan says and cites (sourced.cites_of)
         self.plan = {}                # slide number -> the cells its plan fills (plan_cells), for the check after
 
     def miss(self, n, where, words):
@@ -5012,6 +5014,22 @@ def a_argument_only(ctx, s, sl, n):
     argument_layout(ctx, s, sl, n)
 
 
+def _two_on_last(title: str, w: float, most: float, size: float, f, lines: int) -> float:
+    """The width, w or the nearest to it, at which a cover title of 4 words or more ends on two words, on as many lines
+    and with every word whole, whether the program sets it as measured or a little wider or narrower (P26: "Harbour
+    Rovers stadium / assessment"). w when there is none."""
+    from .visual_check import _lines
+    if lines < 2 or len(title.split()) < 4:
+        return w
+    for k in sorted(range(-12, 40), key=abs):              # 0.1 in a step, narrower or a little wider
+        cand = w - 0.1 * k
+        if 2.5 <= cand <= most:
+            laid = [_lines(title, cand, size, f, z) for z in (0.93, 0.97, 1.0)]
+            if all(len(ls) <= lines and len(ls[-1].split()) > 1 for ls in laid):
+                return cand
+    return w
+
+
 # ------------------------------------------------------------------ archetypes
 def a_cover(ctx, s, sl, n):
     """Opening (and end) slide: short accent bar, large serif title, subtitle, hairline, date line, firm label.
@@ -5049,6 +5067,7 @@ def a_cover(ctx, s, sl, n):
             last = _wrap_last(clean(s["title"]), cand - 0.2, size, f)
             if len(last.split()) >= 3:
                 break
+        tw_ = _two_on_last(clean(s["title"]), tw_, w, size, f, lines)
     th = lines * _pitch(size, 1.05) / 72 + 0.3
     ty = (4.25 if COVER_DARK else 3.35) - th              # title block ends on a fixed line, whatever its length; on the
                                                            # dark cover the block sits at the optical middle of the page
@@ -5080,7 +5099,7 @@ def a_cover(ctx, s, sl, n):
     tf = t.text_frame
     tf.word_wrap = True
     tf.vertical_anchor = MSO_ANCHOR.TOP if secs else MSO_ANCHOR.BOTTOM
-    tf.margin_left = tf.margin_right = Inches(0)
+    tf.margin_left, tf.margin_right = Inches(0), Inches(max(0.0, edge_ - x - tw_))     # the lines break where measured
     if secs:
         tf.margin_top = tf.margin_bottom = Inches(0)
     tf.text = clean(s["title"])
@@ -5286,14 +5305,14 @@ def a_closing(ctx, s, sl, n):
     nx = LEFT
     ax, aw = span24(1, 7) if has_what else (span24(1, 18) if has_when else span24(1, 23))
     dx, dw = (span24(8, 18) if has_when else span24(8, 23))
-    in_ = LEFT + POINT_MARK + 0.18                            # clear of the icons (spacing S10)
-    ax, aw = max(ax, in_), aw - max(0.0, in_ - ax)
+    clear = max(0.0, LEFT + POINT_MARK + 0.18 - ax)           # the box starts on its grid column (P7), its words clear of
+    aw -= clear                                               # the icons (spacing S10)
     wx, ww = span24(19, 23)
     y0 = TITLE_RULE_Y + 0.06
     who_ = any(st.get("owner") for st in steps)
     when_ = any(st.get("timing") for st in steps)
     when_head = "Owner and timing" if who_ and when_ else "Owner" if who_ else "Timing"
-    heads = [(LEFT, aw + ax - LEFT, s.get("columns", ["Action"])[0] if s.get("columns") else "Next step")] + \
+    heads = [(LEFT, aw + clear + ax - LEFT, s.get("columns", ["Action"])[0] if s.get("columns") else "Next step")] + \
         ([(dx, dw, "What it involves")] if has_what else []) + ([(wx, ww, when_head)] if has_when else [])
     hz = T["head"]                                           # every head on one line: "Owner and timing" wrapped
     while hz > 11 and any(_need_w(t, hz, True) > w - 0.04 for x, w, t in heads):   # up into the section number
@@ -5382,7 +5401,9 @@ def a_closing(ctx, s, sl, n):
             _write(_box(sl, nx, y + 0.04, 0.5, rh - 0.1, f"role_numeral_{i + 1}", mid),
                    [{"text": str(i + 1), "size": T["num"], "bold": True, "heading": True, "numbers": False,
                      "color": TC.ACCENT_1}])
-        _write(_box(sl, ax, y + 0.04, aw, rh - 0.1, f"Action{i + 1}", mid), a, ctx, n)
+        act = _box(sl, ax, y + 0.04, aw + clear, rh - 0.1, f"Action{i + 1}", mid)
+        act.text_frame.margin_left = Inches(clear)
+        _write(act, a, ctx, n)
         if d:
             _write(_box(sl, dx, y + 0.04, dw, rh - 0.1, f"Detail{i + 1}", mid), d, ctx, n)
         if wh:
@@ -7051,6 +7072,10 @@ def apply_rtl(prs) -> int:
             for sh in sl.shapes:
                 if sh.left is not None and sh.width is not None:
                     sh.left = int(W - sh.left - sh.width)
+                if sh.has_text_frame and not sh.is_placeholder:    # and the words keep clear of what they were clear of
+                    tf_ = sh.text_frame
+                    if tf_.margin_left != tf_.margin_right:
+                        tf_.margin_left, tf_.margin_right = tf_.margin_right, tf_.margin_left
                 geom = sh._element.find(f".//{A}prstGeom")
                 from .chrome import mirrored_align
                 mirrored_align(sh)
@@ -7803,6 +7828,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
                                for r in left)])
         if isinstance(raw, dict):
             _track_cited(ctx, raw, sl, n)
+            ctx.cites[str(n)] = cites_of(raw)               # what the plan says and cites on this page (P13, P14)
         if arch not in ("cover", "agenda", "end", "executive_summary") and str(s.get("section") or "").strip():
             ctx.pages.append((n, str(s["section"])))        # page ranges for the agenda (chrome.py)
         if s.get("notes") and not NOTES["off"]:             # the one writer of a slide's notes: presenter prose only
@@ -7848,7 +7874,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         errors.append(f"type-scale pass skipped: {type(e).__name__}: {e}")
     CLF.finish(out_path, template)                           # a client's own theme back in, whole
     prov_path = str(Path(out_path).with_suffix("")) + ".provenance.json"
-    Path(prov_path).write_text(json.dumps({"slides": ctx.prov, **({"plan": ctx.plan} if ctx.plan else {})}, indent=1))
+    Path(prov_path).write_text(json.dumps({"slides": ctx.prov, **({"plan": ctx.plan} if ctx.plan else {}), "cites": ctx.cites}, indent=1))
     from .integrity import sign as _sign
     _sign(prov_path, out_path)                              # the checker only believes a provenance map we signed
     return {"slides": n, "errors": errors, "provenance": prov_path, "design": ctx.design, "remarks": remarks,

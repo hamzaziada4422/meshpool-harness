@@ -206,6 +206,11 @@ def _walk(shapes, depth=0, xform=None):
             yield from _walk(sh.shapes, depth + 1, xform)
 
 
+# Lines that say something, so never decoration (P9): the arrows and axes, a cut axis' two strokes, the line of a road or
+# "today" on it, a leader or link from a mark to its words. A line that joins nothing keeps the name its maker gave it.
+MEANT_LINE = re.compile(r"^ov_(?:DeltaArrow|CagrArrow|Arrow|MxXAxis|MxYAxis|BridgeBreak|Road|\w*(?:Leader|Link|Stem|Today)(?![a-z]))")
+
+
 def _chart_info(gf, slide_part) -> dict:
     rid = gf._element.find(".//" + qn("c:chart")).get(qn("r:id"))
     part = slide_part.related_part(rid)
@@ -400,8 +405,7 @@ def _measure(path: str, rules: dict, file_sha: str) -> dict:
                                    el.find(".//" + qn("a:prstGeom")).get("prst") in ("line", "straightConnector1")):
                 connected = (el.find(".//" + qn("a:stCxn")) is not None or el.find(".//" + qn("a:endCxn")) is not None
                              or el.find(".//" + qn("a:tailEnd")) is not None   # an arrow points at data: not decor,
-                             or (shname or "").startswith(("ov_DeltaArrow", "ov_CagrArrow", "ov_Arrow",
-                                                              "ov_MxXAxis", "ov_MxYAxis")))   # nor any piece of one
+                             or MEANT_LINE.match(shname or "") is not None)   # nor any piece of one
                 # (heads are drawn as chevron shapes beside the line, so the line itself has no head)
                 # (a difference arrow is broken around its pill, the run before the pill has no head)
                 ln = el.find(".//" + qn("a:ln"))

@@ -384,6 +384,7 @@ def _title_block(ctx, s, sl, n, x, w, y_end, color, sub_color, size_opts=(44, 40
             tw = cand
             if len(R._wrap_last(title, cand - 0.2, size, f).split()) >= 3:
                 break
+        tw = R._two_on_last(title, tw, w, size, f, lines)
     th = lines * R._pitch(size, 1.05) / 72 + 0.3
     ty = y_end - th
     t = sl.shapes.title
@@ -392,7 +393,7 @@ def _title_block(ctx, s, sl, n, x, w, y_end, color, sub_color, size_opts=(44, 40
     tf = t.text_frame
     tf.word_wrap = True
     tf.vertical_anchor = MSO_ANCHOR.BOTTOM
-    tf.margin_left = tf.margin_right = Inches(0)
+    tf.margin_left, tf.margin_right = Inches(0), Inches(max(0.0, edge - x - tw))     # the lines break where measured
     tf.text = title
     ctx.track(n, title, s.get("title_prov"))
     for p in tf.paragraphs:

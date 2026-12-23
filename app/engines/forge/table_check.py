@@ -65,6 +65,7 @@ _PERIOD = re.compile(r"(?i)^\s*(?:(?:FY|CY)\s?'?\d{2}(?:\d{2})?(?:/\d{2})?|'?(?:
 # a table whose rows are measures, one value column (deal terms, a key-figures table): each row has its own unit
 _MEASURE_HEAD = re.compile(r"(?i)^\s*(?:metric|measure|kpi|indicator|item|line item|term|terms|parameter|assumption|"
                            r"key figures?|figure|)\s*$")
+_ROW_MEASURE = re.compile(r"(?i)^\s*(?:(?:key |kpi )?(?:metric|measure|kpi|indicator|check|test|criterion|covenant|ratio))s?\s*$")
 _VALUE_HEAD = re.compile(r"(?i)^\s*(?:value|amount|figure|terms?|number|result|detail|details|)\s*$")
 
 
@@ -256,10 +257,12 @@ def _lines(g: Grid):
     periods = [j for j in vals if _PERIOD.match(g.header[j])]
     cols = [j for j in vals if j not in periods] if len(periods) >= 2 else vals
     by_row = periods if len(periods) >= 2 else []
+    # "Area | Metric | Us | Others | Status": the second column names the measure of each row
+    second = len(g.header) >= 4 and bool(_ROW_MEASURE.match(g.header[1])) and not any(parse(r[1]) for r in g.rows if len(r) > 1)
     figs = [j for j in vals if any(parse(r[j]) for r in g.rows if j < len(r))]   # a "Source" column holds no figure
     if len(figs) == 1 and (_VALUE_HEAD.match(g.header[figs[0]]) or _MEASURE_HEAD.match(g.header[0])):
         cols = []                                          # deal terms, key figures: one measure per row
-    elif not by_row and _MEASURE_HEAD.match(g.header[0]) and len(vals) >= 2 and g.header[0] != "":
+    elif not by_row and (second or _MEASURE_HEAD.match(g.header[0]) and g.header[0] != "") and len(vals) >= 2:
         by_row, cols = vals, []                            # "Metric | Gordon growth | Exit multiple"
     elif not by_row and g.header[0] == "" and len(vals) >= 2:
         # an unlabelled first column: the rows are measures when the columns disagree more often than the rows

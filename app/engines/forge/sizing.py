@@ -804,10 +804,11 @@ def _shape_rows(sl) -> list[dict]:
     for sh in sl.shapes:
         if not getattr(sh, "has_text_frame", False) or not sh.has_text_frame:
             continue
-        txt = " ".join(p.text for p in sh.text_frame.paragraphs).strip()
+        paras = [p.text.strip() for p in sh.text_frame.paragraphs if p.text.strip()]
+        txt = " ".join(paras)
         if not txt or sh.left is None or sh.top is None:
             continue
-        rows.append({"name": sh.name, "text": txt, "x": sh.left / 914400, "y": sh.top / 914400,
+        rows.append({"name": sh.name, "text": txt, "paras": paras, "x": sh.left / 914400, "y": sh.top / 914400,
                      "w": (sh.width or 0) / 914400, "h": (sh.height or 0) / 914400})
     return rows
 
@@ -856,7 +857,8 @@ def deck_failures(path: str, prs=None) -> list[dict]:
         named = {k: v for k, v in tiers}
         rows_of = {m.group(1): r["text"] for r in rows if (m := re.match(r"\s*(TAM|SAM|SOM)\b", r["text"]))
                    and len(r["text"].split()) > 3}
-        msgs = tier_issues(tiers, fx) + basis_issues(tiers, texts, rows_of) + text_issues(texts, named, fx)
+        msgs = tier_issues(tiers, fx) + basis_issues(tiers, texts, rows_of) + \
+            text_issues([p for r in rows for p in r["paras"]], named, fx)      # a multiple belongs to its own bullet
         if msgs:
             out.append(F("P34", "market_sizes", f"Slide {n}: " + "; ".join(msgs[:3]) + ".", slide=n,
                          measured=len(msgs), fix_scope="content"))

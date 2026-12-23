@@ -1463,7 +1463,7 @@ def fill_checks(slides, density: str = "read", facts=None) -> dict[int, list[str
                                ensure_ascii=False)          # under a plan that never mentions it)
             page = [v for _, v, _u in _numbers(body_, None)]
             page += [v for f_ in facts or [] for _, v, _u in _numbers(str(f_.get("text") or ""), None)]   # a fact
-            # quoted in a note is context (P14 sends a figure the chart does not plot there); a derived one is not
+            # quoted in a note is context; a derived one is not
             stray_ = [raw for t_ in notes_ for raw, v, u in _numbers(t_, None)
                       if (u or abs(v) >= 100 or "." in raw) and not any(abs(abs(v) - abs(pv)) <= 1e-6 + 0.006 * abs(v)
                                                                          for pv in page)]
@@ -5059,12 +5059,6 @@ built by the engine: do not write them.""",
             grounded_log.extend(drop_mislabelled_stats(slides, facts))
         except Exception as e:  # noqa: BLE001 - a check that cannot run changes nothing
             grounded_log.append(f"unit check skipped: {type(e).__name__}")
-        try:                                  # a bullet quoting a figure its chart does not plot goes to the footnotes
-            for n_, s_ in enumerate(slides, 1):   # before every draw (P14): a rewrite or the panel's revision that
-                for m_ in WR.move_unplotted(s_, rules):   # brought one back never reaches the page (live run, Dec 2026)
-                    grounded_log.append(f"slide {n_}: moved {m_}")
-        except Exception as e:  # noqa: BLE001 - the check after rendering still reports what is left
-            grounded_log.append(f"chart agreement skipped: {type(e).__name__}")
         from engines.forge import trace as _TRI   # labelled illustrative only when the user asked for it
         if not GR.has_sources(brief) and _TRI.asked_illustrative(GR.request_of(brief)):
             try:
