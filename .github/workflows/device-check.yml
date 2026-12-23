@@ -15,24 +15,8 @@ env:
   QUICK: ""           # 1: a probe, for work on the check itself: a few minutes, never red; empty: the check that counts
   OVERLAY: ""         # 1: this commit's app code goes into the installed app first; empty: the installer as it is
 jobs:
-  why:                           # temporary: what is left running after Stop, with the installed app's own Git
-    runs-on: windows-2025
-    timeout-minutes: 30
-    defaults: {run: {shell: bash}}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {name: windows, path: out, run-id: "${{ env.WINDOWS_RUN }}", github-token: "${{ github.token }}"}
-      - run: MSYS2_ARG_CONV_EXCL="*" out/Meshpool-Setup.exe /S "/D=$(cygpath -w "$PWD/installed")"
-      - run: python -m pip install -q -r packaging/requirements-cli.txt pytest
-      - name: The new tests on the code as it was (they must fail)
-        run: |
-          mkdir -p old; cp -R installed/app/. old/; rm -rf old/tests; cp -R app/tests old/tests; cp app/pyproject.toml old/
-          (cd old && python -m pytest -q -p no:cacheprovider tests/test_windows_ready.py -k "outside_engine or outlives or git_bash_command" 2>&1 | tail -40) || true
-      - name: The new tests on the fixed code
-        run: cd app && python -m pytest -q -p no:cacheprovider tests/test_windows_ready.py
   windows:
-    if: false                    # when the cause is known
+    if: false                    # when its build is ready
     runs-on: windows-2025
     timeout-minutes: 75
     defaults: {run: {shell: bash}}
