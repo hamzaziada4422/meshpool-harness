@@ -111,6 +111,13 @@ def test_a_grid_keeps_the_scale_its_heading_states(heading, scale):
     assert J.score_scale({"heading": heading}, [1, 2, 2])[:2] == scale
 
 
+def test_ranks_run_from_the_best_place_to_the_last():
+    part = {"heading": "Rank on each test (1 = best)"}
+    scale = J.score_scale(part, [1, 1, 2, 3, 3, 1, 2, 2, 3])
+    assert scale[:2] == (1.0, 3.0)
+    assert J.scale_ends(part, scale) == ("Best", "", True)              # the key then calls 3 weak, not strong
+
+
 # ------------------------------------------------------------------ risk maps
 
 @pytest.mark.parametrize("items,at", [
@@ -208,6 +215,10 @@ def test_no_word_in_a_chevron_is_broken(tmp_path, names):
         room = sh.width - tf.margin_left - tf.margin_right - (2 * point if k else point / 2)        # the shapes' own text areas
         size = tf.paragraphs[0].runs[0].font.size.pt
         assert max(R._need_w(w, size, True) for w in tf.text.split()) <= room / 914400, tf.text
+    bars = _named(sl, "ov_ChainBar")
+    assert len(bars) == len(steps)
+    for bar, sh in zip(bars, steps):                       # a bar stands over the middle of its chevron, where the name is
+        assert abs(bar.left + bar.width / 2 - sh.left - sh.width / 2) < 0.1 * 914400
 
 
 def test_the_side_labels_of_an_arabic_swot_have_room_for_a_wider_font(tmp_path):

@@ -105,16 +105,17 @@ def p_value_chain(ctx, sl, n, part, box, look, i, s, card):
     cy = y + min(top, used + max(0.0, top - used) * 0.35)  # what is left over is shared above and below, never a hole
     for j, st in enumerate(steps):
         sx = x + j * pitch
+        bx = sx + pitch - colw                           # over the middle of the chevron, whose left side is hollow
         on = j == hl
         if figs[j]:
             bh = max(0.03, bar * vals[j] / max(vals)) if vals else 0.0
             if vals:
-                b = P._shape(sl, MSO_SHAPE.RECTANGLE, sx + 0.14 * colw, cy - 0.1 - bh, 0.72 * colw, bh, f"ov_ChainBar{i}_{j + 1}",
+                b = P._shape(sl, MSO_SHAPE.RECTANGLE, bx + 0.14 * colw, cy - 0.1 - bh, 0.72 * colw, bh, f"ov_ChainBar{i}_{j + 1}",
                              fill=TC.ACCENT_1)
                 if not on and hl is not None:
                     J.tinted(b, TC.ACCENT_1, 0.6)
                 R._alt(b, f"{labs[j][0]['text']}: {figs[j]}")
-            R._write(R._box(sl, sx, cy - 0.1 - bh - fh, colw, fh, f"ov_ChainFigure{i}_{j + 1}", MSO_ANCHOR.BOTTOM),
+            R._write(R._box(sl, bx, cy - 0.1 - bh - fh, colw, fh, f"ov_ChainFigure{i}_{j + 1}", MSO_ANCHOR.BOTTOM),
                      [{"text": figs[j], "size": fz, "bold": True, "numbers": False, "align": PP_ALIGN.CENTER, "line_spacing": 1.0,
                        "color": TC.ACCENT_1 if on or hl is None else TC.TEXT_1, "prov": st.get("value_prov") or st.get("prov")}])
         sw = pitch + chev - gap

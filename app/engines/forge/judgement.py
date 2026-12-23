@@ -209,6 +209,8 @@ def score_scale(part: dict, scores: list) -> tuple[float, float, bool]:
         lo = lo if lo is not None else 1.0 if hi == 5 and min(nums) >= 1 else 0.0
         return lo, hi, hi in (1, 100)
     top = max(nums)
+    if lo is None and hi is not None and hi <= min(nums) < top and _GOOD.search(_named_ends(head).get(hi, "")):
+        return hi, top, False                            # ranks, "1 = best": the scale runs from the best to the last place given
     if min(nums) < 0:                                    # -2 to +2: the middle is a half-full ball, not an empty one
         a = next((v for v in (1, 2, 3, 5, 10, 100) if v >= max(top, -min(nums))), max(top, -min(nums)))
         return -float(a), float(a), False
@@ -509,7 +511,7 @@ def _harvey_key(sl, part, pl, gaps, x, w, y, i, s):
     labs = [ends.get(k, t) for k, (_q, t) in enumerate(marks)]
     none = say("Not scored", s, near)
     need = lambda ls: sum(d + 0.06 + word_w(t, z) + 0.26 for t in ls)          # noqa: E731
-    extra = word_w("–", z, True) + 0.12 + word_w(none, z) + 0.1 if gaps else 0.0
+    extra = word_w("–", z, True) + 0.18 + word_w(none, z) + 0.1 if gaps else 0.0
     if need(labs) + extra > w and not pl["words"]:                           # a narrow panel: the words at the two ends, the levels between
         labs = [""] * len(marks)
         lead = [(low, 0.08)]
@@ -538,6 +540,7 @@ def _harvey_key(sl, part, pl, gaps, x, w, y, i, s):
         cx += 0.14
     if gaps:
         word("–", f"ov_HvKey{i}_none", True)
+        cx += 0.06
         word(none, f"ov_HvKey{i}_none_word")
 
 
