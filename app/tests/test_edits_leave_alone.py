@@ -3,6 +3,8 @@ word that only looks like the one that was meant, a picture outside the folder, 
 And the total that a new row belongs to, when the sheet has more than one."""
 from __future__ import annotations
 
+import types
+
 import openpyxl
 import pytest
 from docx import Document
@@ -108,8 +110,14 @@ def test_the_file_stays_when_the_edit_goes_into_another(proj, asked, src, out):
 @pytest.mark.parametrize("asked", [
     "Change the sign-off to Omar", "please make it shorter", "The total is wrong", "Use our logo", "Make the second paragraph shorter",
     "Can you put back the old intro", "Now fix the typo in the title", "غير التوقيع إلى عمر", "من فضلك اختصر المقدمة"])
-def test_a_plain_change_goes_into_the_file(asked):
-    assert mine.goes_in_place("Report.docx", None, asked) and mine.goes_in_place("Report.docx", "Report v2.docx", asked)
+def test_a_plain_change_goes_into_the_file(proj, asked):
+    """Into one that this chat made: one the person brought is not changed when the model asks for a copy."""
+    letter(proj, "Alpha", name="Report.docx")
+    p = proj / "Report.docx"
+    assert not mine.goes_in_place(p, None, asked, "chat1")
+    mine.note(p, "chat1")
+    assert mine.goes_in_place(p, None, asked, "chat1") and mine.goes_in_place(p, "Report v2.docx", asked, "chat1")
+    assert not mine.goes_in_place(p, None, asked, "chat2")
 
 
 def test_a_letter_made_from_the_one_just_written_does_not_replace_it(proj):
@@ -197,8 +205,11 @@ def test_the_question_names_the_file_that_is_changed(proj, tmp_path, monkeypatch
     letter(proj, "Regards, Sara")
     monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
     a = core.Agent(str(proj), emit=lambda e: None, mode="ask", profile="work")
+    a.mcp = types.SimpleNamespace(chat="chat1")
     a._user_said = ["Change the sign-off to Omar"]
     args = {"path": "Letter.docx", "in_place": False, "operations": []}
+    assert a._as_it_runs("edit_office_file", args) == args            # the person's own file: a copy is a copy
+    mine.note(proj / "Letter.docx", "chat1")
     assert core.office_in_place(a._as_it_runs("edit_office_file", args), proj)
     a._user_said = ["Show me how it reads with Omar, leave mine alone"]
     assert a._as_it_runs("edit_office_file", args) == args

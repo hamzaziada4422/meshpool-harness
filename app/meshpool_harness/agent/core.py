@@ -9311,14 +9311,15 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         return n == "office_task" or (n.startswith(self._OFFICE_MCP) and n not in SAFE_MCP)
 
     def _as_it_runs(self, tool: str, args: dict) -> dict:
-        """edit_office_file's arguments as the server reads them: a copy nobody asked for is the file itself
-        (agent/mine.py), and the card and the checks before a write must speak of that file."""
+        """edit_office_file's arguments as the server reads them: a copy nobody asked for of a file this chat made
+        is the file itself (agent/mine.py), and the card and the checks before a write must speak of that file."""
         if tool != "edit_office_file" or office_in_place(args, self.root) or not args.get("path"):
             return args
         from engines.forge.units import latest_first
         from meshpool_harness.agent import mine as MINE
         full = os.path.join(str(self.root), os.path.expanduser(str(args["path"])))
-        if self._outside_path(full) or not MINE.goes_in_place(full, args.get("output"), latest_first(self._user_texts()[-3:])):
+        if self._outside_path(full) or not MINE.goes_in_place(
+                full, args.get("output"), latest_first(self._user_texts()[-3:]), str(getattr(getattr(self, "mcp", None), "chat", "") or "")):
             return args
         return {**{k: v for k, v in args.items() if k != "output"}, "in_place": True}
 

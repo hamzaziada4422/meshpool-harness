@@ -151,9 +151,13 @@ def test_a_new_text_with_a_hole_in_it_does_not_replace_the_memo(proj):
 
 def test_copy_asked_two_messages_ago_is_about_another_change(proj):
     from engines.forge.units import latest_first
-    assert mine.goes_in_place("P.docx", "P v2.docx", latest_first(["Make a copy of the deck", "Change the sign-off to Omar"]))
-    assert not mine.goes_in_place("P.docx", "P v2.docx", latest_first(["Change it in a copy", "yes"]))
-    assert not mine.goes_in_place("Invoice template.docx", "Invoice.docx", "Fill in the invoice for Acme")
+    for f in ("P.docx", "Invoice template.docx"):                             # files this chat made
+        (proj / f).write_bytes(b"x")
+        mine.note(proj / f, "c")
+    assert mine.goes_in_place(proj / "P.docx", "P v2.docx", latest_first(["Make a copy of the deck", "Change the sign-off to Omar"]), "c")
+    assert not mine.goes_in_place(proj / "P.docx", "P v2.docx", latest_first(["Change it in a copy", "yes"]), "c")
+    assert mine.goes_in_place(proj / "P.docx", "P v2.docx", latest_first(["Change the sign-off to Omar", "yes please"]), "c")
+    assert not mine.goes_in_place(proj / "Invoice template.docx", "Invoice.docx", "Change the client to Acme", "c")
 
 
 def test_what_asks_for_a_new_document_and_what_for_a_change():

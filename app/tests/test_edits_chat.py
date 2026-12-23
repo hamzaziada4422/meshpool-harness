@@ -67,7 +67,9 @@ def test_make_it_shorter_is_the_same_file(proj, make, ext, again):
 @pytest.mark.parametrize("how", [{"in_place": False}, {"output": "Proposal v2.docx"}, {"output": "Proposal final v3.docx"}],
                          ids=["copy", "v2", "final-v3"])
 def test_a_change_goes_into_the_file_not_into_a_copy_nobody_asked_for(proj, how):
-    proposal(proj)
+    """In a file this chat made. In one the person brought, a copy the model asks for is made (test_edits_keep_both.py)."""
+    ask("Write a proposal for Acme")
+    O.make_document("# Proposal\n\nThe fee is 100 EGP.\n\nRegards, Sara", "Proposal.docx")
     ask("Change the sign-off to Omar")
     msg, err = O.edit_office_file("Proposal.docx", [{"op": "replace_text", "find": "Regards, Sara", "replace": "Regards, Omar"}], **how)
     assert not err and visible(proj) == ["Proposal.docx"], (msg, visible(proj))

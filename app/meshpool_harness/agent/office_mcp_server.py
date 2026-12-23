@@ -2986,8 +2986,8 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         in_place = not output and _in_project(p)
     from meshpool_harness.agent import mine as MINE
     asked = str(getattr(_CALL, "asked", "") or "")
-    if not in_place and _in_project(p) and MINE.goes_in_place(p, output, asked):
-        in_place = True                              # "Change the sign-off" gave "Proposal final v3.docx" beside it
+    if not in_place and _in_project(p) and MINE.goes_in_place(p, output, asked, _scope()):
+        in_place = True                              # "Make it shorter" gave "Memo final v3.docx" beside the memo of this chat
     if not in_place and _mine_this_ask(p) and not MINE.COPY.search(MINE.latest(asked)) and (
             not output or MINE.same_document(p, output) and not MINE.asked_by_name(p, output, asked)):
         # a fix to the file this server wrote for this same ask goes into it: "Tesla_Credit_Memo_fixed.docx" beside
@@ -3339,6 +3339,8 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         msg = f"{'Changed' if out == p else 'Saved a copy as'} {out}. "
         if out == p:                                 # no backup copy in a scratch folder the user cannot see (Sara)
             msg += "Undo in meshpool takes this change back; no backup copy is needed. "
+        elif out.resolve() != p.resolve():
+            msg += f"{p.name} itself was not changed: say which file has the change. "
     msg += "; ".join(done)
     if told:
         msg += f"\n{SAID} {'; '.join(told)}."
@@ -4753,7 +4755,7 @@ TOOLS = {
     "research_pack": (research_pack, "Run before a DCF or comps workbook: filings, guidance, broker targets, news, each with "
                       "source and date. Returns anchors and what was not found. Not before make_deck: it researches itself.",
                       {"company": S, "ticker": S, "country": S, "currency": S, "industry": S}, ["company"]),
-    "edit_office_file": (edit_office_file, "Change a .docx, .xlsx, .pptx or .pdf (in_place=false: a copy). "
+    "edit_office_file": (edit_office_file, "Change a .docx, .xlsx, .pptx or .pdf (in_place=false: a copy, only when asked for). "
                          "Word: replace_text, append_paragraph, insert_after, delete_paragraph, format_text, "
                          "set_table_cell, add_row, check_box, replace_picture, add_comment, tracked_replace. "
                          "Excel: set_cell, add_row, insert_rows, delete_rows, insert_columns, sort, replace_text, "
