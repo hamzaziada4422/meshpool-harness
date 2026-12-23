@@ -57,6 +57,7 @@ def _chat(A, turns, folder=None, title="Bakery plan"):  # noqa: F811
     """A chat whose n-th reply writes the files of turns[n] ({name: text}, or a function)."""
     s = mk(A) if folder is None else A.Session(workdir=str(folder), harness="meshpool-code", kind="code")
     s.ctx_pending, s.state = False, "idle"
+    A.LIVE[s.id] = s                                   # an open chat, as the app keeps it (its transcript is written later)
     A.write_meta(s.id, title=title, renamed=True)
 
     def work(n):
@@ -92,6 +93,26 @@ def test_a_reply_and_a_chat_are_saved_as_one_zip(A, save, down):  # noqa: F811
     st, r2 = save(chat=s.id)
     assert st == 200 and _zip(r2["path"]) == {**TWO, "list.csv": "a,b"}
     assert r2["path"] != r["path"] and Path(r["path"]).exists(), "a second save went over the first"
+
+
+def test_a_chat_that_is_not_open_is_saved_too(A, save):  # noqa: F811
+    s = _chat(A, [("write a memo and a letter", TWO, "Done.")])
+    s._persist()                                       # the app writes it within a second
+    s.close()
+    A.LIVE.pop(s.id)
+    st, r = save(chat=s.id, turn=1)
+    assert st == 200, r
+    assert _zip(r["path"]) == TWO and r["name"] == "Bakery plan.zip"
+    assert s.id not in A.LIVE, "a download started the chat's agent"
+
+
+def test_what_the_chat_deleted_later_is_not_in_the_chats_zip(A, save):  # noqa: F811
+    s = _chat(A, [("write a memo and a letter", TWO, "Done.")])
+    s.emit({"type": "user", "text": "delete the memo"})
+    s.emit({"type": "checkpoint", "turns": [{"n": 2, "changed": [{"path": "Annual memo.md", "status": "deleted"}]}]})
+    (Path(s.workdir) / "Annual memo.md").unlink()
+    st, r = save(chat=s.id)
+    assert st == 200 and list(_zip(r["path"])) == ["letters/خطاب.md"] and r["left_out"] == [], r
 
 
 def test_a_file_that_is_gone_is_named(A, save):  # noqa: F811
@@ -227,3 +248,74 @@ def test_the_model_is_told_and_other_messages_are_left_alone(A, down):  # noqa: 
     assert "zip" in s.bodies[1].partition("\u200b")[2].lower(), "the model tries commands for a zip the app makes"
     assert "zip" not in s.bodies[2].partition("\u200b")[2].lower()
     assert _zips(s)[0] == []
+
+
+@pytest.mark.skipif(os.name == "nt", reason="links need rights on Windows")
+def test_a_link_to_someone_elses_new_file_stays_out(A, save, tmp_path):  # noqa: F811
+    """A file written outside the folder during the turn, that no step reported, with a link to it in the folder."""
+    def work(root):
+        _put(root, TWO)
+        _put(tmp_path, {"private/fresh secret.md": "secret"})
+        (root / "link.md").symlink_to(tmp_path / "private/fresh secret.md")
+    s = _chat(A, [("write them", work, "Saved link.md."), ("send me everything", {}, "Here.")])
+    st, r = save(chat=s.id)
+    assert st == 200 and set(_zip(r["path"])) == set(TWO), r
+    assert _zip(_zips(s)[0][0]["abs"]) == TWO
+
+
+def test_two_replies_with_one_file_each_are_both_meant(A, down):  # noqa: F811
+    s = _chat(A, [("a memo", {"memo.md": "m"}, "Done."), ("a letter", {"letter.md": "l"}, "Done."), ("zip them", {}, "Ok.")])
+    assert set(_zip(_zips(s)[0][0]["abs"])) == {"memo.md", "letter.md"}
+
+
+def test_the_files_go_by_what_they_are(A, down):  # noqa: F811
+    s = _chat(A, [("three", {"Sales memo.md": "m", "data.csv": "1", "notes.md": "n"}, "Done."),
+                  ("bundle the memo and the spreadsheet together", {}, "Ok.")])
+    assert set(_zip(_zips(s)[0][0]["abs"])) == {"Sales memo.md", "data.csv"}
+
+
+def test_attached_files_are_what_these_means(A, down):  # noqa: F811
+    s = _chat(A, [("a memo", {"memo.md": "m"}, "Done.")])
+    box = s.attachments_dir()
+    _put(box, {"a, b.txt": "1", "c.txt": "2"})
+    _put(A.PROJ, {"list.csv": "3"})
+    t = Turns(s, hold=False, reply="Ok.")
+    s.send(f"zip these\n\nAttached files (in the project folder): list.csv\n\n"
+           f"Attached files (in meshpool's attachments for this chat): {box / 'a, b.txt'}, {box / 'c.txt'}")
+    wait_for(lambda: len(t.sent) == 1, what="the turn")
+    idle(s)
+    assert _zip(_zips(s)[0][0]["abs"]) == {"a, b.txt": "1", "c.txt": "2", "list.csv": "3"}
+
+
+def test_a_file_the_chat_did_not_make_is_left_to_the_model(A, down):  # noqa: F811
+    """Half of what was asked for is never delivered as if it were all of it."""
+    _put(A.PROJ, {"budget.csv": "mine"})
+    s = _chat(A, [("a memo", {"memo.md": "m"}, "Done."), ("zip memo.md and budget.csv", {}, "Ok."),
+                  ("write a.md and b.md and zip them", {"a.md": "a"}, "Done.")])
+    assert _zips(s)[0] == [] and "zip" not in s.bodies[1].partition("\u200b")[2].lower()
+
+
+def test_one_file_and_everything_is_that_file(A, down):  # noqa: F811
+    s = _chat(A, [("a memo", {"memo.md": "m"}, "Done."), ("send me everything", {}, "Here.")])
+    assert [f["name"] for f in _last_files(s)["files"]] == ["memo.md"]
+
+
+def test_a_full_disk_is_said_and_the_reply_still_ends(A, down, monkeypatch):  # noqa: F811
+    from meshpool_harness import bundle as B
+    s = _chat(A, [("write a memo and a letter", TWO, "Done.")])
+
+    def full(*a, **k):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(B, "_write", full)
+    t = Turns(s, hold=False, reply="Both are in both.zip.")
+    s.send("zip these")
+    wait_for(lambda: len(t.sent) == 1, what="the turn")
+    idle(s)
+    zips, ev = _zips(s)
+    assert zips == [] and "disk is full" in ev["bundle"]["error"]
+
+
+def test_a_website_says_which_files_belong_to_it(A, down):  # noqa: F811
+    site = {"index.html": '<link rel=stylesheet href=style.css><img src="logo.svg">', "style.css": "b{}", "logo.svg": "<svg/>"}
+    s = _chat(A, [("a site", {**site, "memo.md": "m"}, "Done.")])
+    assert _last_files(s)["uses"] == {"index.html": ["style.css", "logo.svg"]}
