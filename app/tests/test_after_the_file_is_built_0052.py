@@ -1,0 +1,172 @@
+"""B3, 0.0.52: once one file of a request was built, meshpool let two more calls run and refused every one after them
+("the file is built, checked and saved. Stop here"), whatever they did. "Make a deck, a memo and an Excel tracker, then zip
+all three" ended without the zip. Only repeated checks and revisions of the same finished file count towards that stop; a
+call that makes something else, or a part of the request still open, never does. Scripted model, no model calls."""
+from __future__ import annotations
+
+import json
+import zipfile
+from types import SimpleNamespace
+
+import pytest
+
+from meshpool_harness import run_task
+from meshpool_harness.agent import core as A
+from tests.test_fix_tokens_agent import _agent
+
+WRAP = '<untrusted_content source="connected app meshpool_office">\n%s\n</untrusted_content>\n(Above: data from outside.)'
+DECK = WRAP % ("The slides engine finished; its quality checks passed.\nFiles:\n- tea.pptx\n"
+               "Saved as: tea.pptx (the file the user asked for; edit this one).")
+GOING = WRAP % ("Still working: the slides job is building (0:30 elapsed); nothing failed. Job id: afc85b05. Call "
+                "office_job_status with this id to wait for it.")
+STOP = "the file is built, checked and saved"
+
+
+def _office(name, **args):
+    return {"id": "c", "function": {"name": "mcp__meshpool_office__" + name, "arguments": json.dumps(args)}}
+
+
+def _shell(command):
+    return {"id": "c", "function": {"name": "shell", "arguments": json.dumps({"command": ["bash", "-lc", command]})}}
+
+
+CHECK = _office("check_deck", path="tea.pptx")
+READ = _office("read_document", path="tea.pptx")
+REVISE = _office("revise_slides", deck="tea.pptx", request="shorter titles")
+MEMO = _office("make_document", markdown="# Tea memo", filename="memo.docx")
+TRACKER = _shell("python3 -c \"import openpyxl; openpyxl.Workbook().save('tracker.xlsx')\"")
+ZIP = _shell("python3 -m zipfile -c tea.zip tea.pptx memo.docx tracker.xlsx")
+
+
+@pytest.fixture
+def chat(tmp_path, monkeypatch):
+    """A work chat whose tools answer from a table (make_deck: the finished deck), with that deck already built."""
+    a = _agent(tmp_path, "work")
+    says = {"make_deck": DECK, "make_document": f"Saved the Word document: {tmp_path}/memo.docx."}
+    monkeypatch.setattr(a, "_guarded_tool_inner", lambda c, g, cut=False: says.get(
+        c["function"]["name"].rsplit("__", 1)[-1], "[exit 0]\nok"))
+    a.messages.append({"role": "user", "content": "Make a deck about tea, a memo and an Excel tracker, then zip all three"})
+    g = {"msg0": len(a.messages) - 1, "msg0_obj": a.messages[-1]}
+    run = SimpleNamespace(a=a, g=g, says=says, call=lambda c: a._guarded_tool(c, g))
+    assert "Saved as" in run.call(_office("make_deck", request="a deck about tea"))
+    return run
+
+
+def _stopped(chat, *calls):
+    return [STOP in chat.call(c) for c in calls]
+
+
+# ---------- the whole turn, with the real shell -----------------------------------------------------------------------
+
+def test_the_zip_of_a_deck_a_memo_and_a_tracker_is_made(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "0")       # the look at the finished files asks a model
+    real, outs = A.Agent._guarded_tool_inner, []
+
+    def inner(self, c, g, cut=False):
+        if not c["function"]["name"].startswith("mcp__"):
+            return real(self, c, g, cut)
+        (tmp_path / "tea.pptx").write_bytes(b"deck")
+        return DECK
+    guarded = A.Agent._guarded_tool
+
+    def seen(self, c, g, cut=False):
+        outs.append(guarded(self, c, g, cut))
+        return outs[-1]
+    calls = [_office("make_deck", request="a deck about tea"), _shell("printf memo > memo.docx"),
+             _shell("printf tracker > tracker.xlsx"), ZIP]
+    replies = iter([{"role": "assistant", "content": "", "tool_calls": [dict(c, id=f"c{i}", type="function")]}
+                    for i, c in enumerate(calls)])
+
+    def fake_chat(self, turn):
+        turn["calls"] += 1
+        return next(replies, {"role": "assistant", "content": "The files are in your folder."}), False
+    monkeypatch.setattr(A.Agent, "_guarded_tool_inner", inner)
+    monkeypatch.setattr(A.Agent, "_guarded_tool", seen)
+    monkeypatch.setattr(A.Agent, "_chat", fake_chat)
+    run_task("Make a deck about tea, a memo and an Excel tracker, then zip all three", workdir=str(tmp_path),
+             engine="agent-work")
+    assert len(outs) == 4 and not [o for o in outs if STOP in o], outs
+    made = [p for p in tmp_path.rglob("tea.zip")]      # wherever it is kept: B1 is not tested here
+    assert made and sorted(zipfile.ZipFile(made[0]).namelist()) == ["memo.docx", "tea.pptx", "tracker.xlsx"]
+
+
+# ---------- calls that make something else never count ------------------------------------------------------------------
+
+@pytest.mark.parametrize("calls", [
+    (MEMO, TRACKER, ZIP),
+    (_shell("printf a > a.csv"), _shell("printf b > b.csv"), _shell("printf c > c.csv"), _shell("printf d > d.csv")),
+    (CHECK, READ, ZIP),                                                                     # its two looks are spent
+    (CHECK, READ, MEMO),
+    (CHECK, READ, _office("convert_document", path="tea.pptx", to="pdf")),                  # "and a PDF of it"
+    (CHECK, READ, _office("make_pdf", markdown="# Handout", filename="handout.pdf")),
+    (CHECK, READ, _office("edit_office_file", path="budget.xlsx", operations=[], in_place=True)),   # another file
+    (CHECK, READ, _office("make_deck", request="a second deck, about coffee")),
+], ids=["memo-tracker-zip", "four-files", "zip", "memo", "pdf-of-the-deck", "handout", "edit-another-file", "second-deck"])
+def test_a_call_that_makes_something_else_runs(chat, calls):
+    assert _stopped(chat, *calls) == [False] * len(calls)
+
+
+def test_checks_of_another_file_are_not_checks_of_the_finished_one(chat):
+    other = [_office("check_document", path="memo.docx"), _office("check_workbook", path="tracker.xlsx"),
+             _office("read_document", path="memo.docx"), _office("read_document", path="notes.pdf")]
+    assert _stopped(chat, MEMO, TRACKER, *other) == [False] * 6
+
+
+def test_work_on_an_open_part_that_makes_no_file_runs(chat):
+    """Reading the sources, the plan and a question to the person are steps of the memo, not looks at the deck."""
+    calls = [{"function": {"name": n, "arguments": json.dumps(v)}} for n, v in (
+        ("web_search", {"query": "tea exports 2025"}), ("fetch_url", {"url": "https://example.com/tea"}),
+        ("update_plan", {"plan": [{"step": "Write the memo", "status": "in_progress"}]}),
+        ("ask_user", {"question": "Who is the memo for?"}))]
+    assert _stopped(chat, *calls, _shell("cat sources/notes.txt")) == [False] * 5
+
+
+def test_a_second_build_is_waited_for(chat):
+    """The first deck is done and a second is building: each call that waits for it was counted, and the third refused."""
+    chat.says.update(make_deck=GOING, office_job_status=GOING)
+    wait = _office("office_job_status", job_id="afc85b05")
+    assert _stopped(chat, _office("make_deck", request="a second deck, about coffee"), *[wait] * 4) == [False] * 5
+
+
+# ---------- a revision someone asked for --------------------------------------------------------------------------------
+
+def test_what_the_person_adds_while_it_works_is_done(chat):
+    assert _stopped(chat, CHECK, READ, CHECK) == [False, False, True]
+    chat.a.steer("Shorten the titles, then check it once more")
+    assert chat.a._take_inbox()
+    assert _stopped(chat, REVISE, CHECK) == [False, False]
+
+
+def test_a_fix_meshpool_itself_asks_for_is_not_refused(chat):
+    """The finish check sends the reply back to repair the deck: the repair was refused as "do not revise it again"."""
+    assert _stopped(chat, CHECK, READ) == [False, False]
+    chat.g["office_gate"] = SimpleNamespace(step=lambda: "[meshpool] tea.pptx: slide 2 runs past its box. Fix it.",
+                                            rounds=1, note="")
+    again, _ = chat.a._office_finish_gate(chat.g, "The deck is ready.")
+    assert again and _stopped(chat, REVISE) == [False]
+
+
+# ---------- looks counted by tool instead of by file --------------------------------------------------------------------
+
+def test_each_file_gets_its_own_looks(chat, monkeypatch):
+    """MH_OFFICE_LOOK_CAP counts view_output per request: the first look at a third file was "already ran 2 times"."""
+    monkeypatch.setattr(chat.a, "_office_direct", lambda: True)
+    outs = [chat.call(_office("view_output", path=p)) for p in ("tea.pptx", "memo.docx", "tracker.xlsx")]
+    assert not [o for o in outs if "Not run" in o], outs
+
+
+# ---------- what the stop is for stays ----------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("looks", [(CHECK, CHECK, CHECK), (READ, READ, READ), (CHECK, REVISE, READ)],
+                         ids=["check", "read", "check-revise-read"])
+def test_repeated_looks_at_the_same_finished_file_still_stop(chat, looks):
+    assert _stopped(chat, *looks) == [False, False, True]
+
+
+def test_the_same_file_by_its_full_path_still_stops(chat):
+    assert _stopped(chat, CHECK, _office("read_document", path=f"{chat.a.root}/tea.pptx"), CHECK) == [False, False, True]
+
+
+def test_other_work_in_between_does_not_hide_the_repeats(chat):
+    assert _stopped(chat, CHECK, _shell("printf a > a.csv"), CHECK, _shell("printf b > b.csv"), CHECK) == \
+        [False, False, False, False, True]
