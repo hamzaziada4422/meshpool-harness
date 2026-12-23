@@ -5,7 +5,8 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 
 | Item | State | Commit | Open points |
 |---|---|---|---|
-| G8 more file types | merged, sent to the lead; G8B (weak models, small points) running | 386bf366 | Sentences about files are English in the Arabic interface |
+| G8 more file types | merged, with the lead; G8B (weak models) merged here, goes to the lead with G12B, as the branch cannot be handed over in parts | 386bf366, 4df11b34 and the commit after it | A part of a long table carries a line meant for the model into the search index (`finder/index.py` should ask for `person=True`) |
+| ARFILES sentences about files in Arabic | being built | | Asked by the lead |
 | G11 connectors | merged | 3ad3aa35, and the commit after it | See below |
 | G1 pictures in chat | merged here; G1B (weak models, and the small points of the last review) still open; the lead was told | 1538f5f7 | By choice, a logo or icon asked for in a Code chat on Codex or Pi stays there |
 | G2 speech | being built | | |
@@ -35,7 +36,8 @@ Only this session edits this page. After a restart: do the setup in `README.md`,
 ## Asked by the lead, to do when the running builder returns (it takes no messages)
 
 - G1B: check the folder before the paid call; if saving still fails after it, keep the picture in meshpool's own folder and say where. Test: Try again never pays twice for one press.
-- G8B: the sentences about files in Arabic too. A Work chat has no write_file or edit, so models write through the shell and the encoding protection does not apply: tried, see `repro-ENCSHELL.md`. Agreed with the lead: the platform session builds one hook (`checkpoints.py`, `_run_tool` in `core.py`), with a copy of files outside the chat's folder. Item ENCSHELL here builds only the check as a pure function, `check(path, before, after, command)`, and fixes the changes view (`Checkpoints._text`). When the hook has merged, turn on the Work session tests in `repro-ENCSHELL-tests.py.txt`.
+- G8B: the sentences about files in Arabic too: item ARFILES. A Work chat has no write_file or edit, so models write through the shell and the encoding protection does not apply: tried, see `repro-ENCSHELL.md`. Agreed with the lead: the platform session builds one hook (`checkpoints.py`, `_run_tool` in `core.py`), with a copy of files outside the chat's folder. Item ENCSHELL here builds only the check as a pure function, `check(path, before, after, command)`, and fixes the changes view (`Checkpoints._text`). When the hook has merged, turn on the Work session tests in `repro-ENCSHELL-tests.py.txt`.
 - Order from the lead: G1B, G8B, rows 61 and 65 with G12, then the check.
 - Deleting a chat or a project file leaves the text of its Word, PDF and Excel files in the reader's cache (`cache/docread`) until newer files push it out. Older than this run. For the security review (P3).
 - After G12B: archived chats are ranked in `finder/search.py` and only then hidden in `ui/hub.py`, so they can push other results out. Opening the search window with nothing typed reads up to 150 chats in full.
+- Sheet preview: Latin text in cells runs right to left in the Arabic interface (`dir=auto` on cells), and a CSV with semicolons whose first line is a comment shows as one column. Labels of the file preview (Wrap, Find, Save, Edit, Filter rows) are English. Lead: UXPREVIEW, UXARABIC.
