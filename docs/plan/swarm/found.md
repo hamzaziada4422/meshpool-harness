@@ -27,3 +27,27 @@
 - The changes view shows such a file's healthy "before" as question marks.
 - `sed` that matches nothing still gives a file card marked new. Cause not known.
 - Correction to the note of 21:32: a Work chat usually has apply_patch, which does check; only the shell goes around the guards.
+
+## Misbehaving models again, 23 December, 21:50
+
+- Corrected numbers for the 69 hard cases: 30 right or honest before, 32 with INTENT, EDITS and CORRECT, 65 with INTENT and the platform session's P-outcome (its own count, in review, not repeated here yet).
+- "Revenue in 2023 was 6.8 million" over a report that says 4.2 passed CORRECT's check, because it wants two words in common and did not count the year. Fixed on branch swarm/CORRECT-YEAR, which goes in with CORRECT.
+- Open: a two-part question answered by half passes when both parts are about one document. No item yet.
+- Bug hunt round 1: 19 findings (handover/hunt.md on swarm/cloud-platform). N2, "Try again" sends a mail twice, comes first there.
+
+## From the look session's baseline, 23 December, 21:55 (docs/plan/look/baseline/numbers.md on design/integration)
+
+- With the default model a memo takes 18 calls, a letter 12, a workbook 26, a report 45.
+- Deck engine, no item yet: a growth arrow nobody asked for is drawn on every column chart by year and then flagged as a number without a source (engines/forge/render.py:3145, build.py:136). To RIGHTCHART.
+- Deck engine, no item yet: every fact is listed twice when the person's own message holds them. To JUDGEMENT or a small item after it.
+- Documents session, 21:53: swarm/WORD already has code for faults 3, 5 and half of 4 (read in the diff, not run yet). The rest (letters and CVs, W2 on an opening sentence, X2 and X12 on ordinary budgets) is its item DOCRULES, after WORD.
+- EXCEL is held back for two wrong-number cases: a new row the total does not count when lines such as Income stand under it, and a real line that drops out of the sum when a table's total row is deleted.
+
+## The first real answers, 23 December, 22:00 (docs/plan/look/live/before on design/integration, 29 runs, 3 models)
+
+The lead read the replies and looked at six files as pages. Short questions, rewrites, translations and the zip were fine. Files were not:
+- 11 of 12 finished runs that made an Office file talk to the person about meshpool's checks. A part is written by the app itself (office_finish.answer_note, review_loop._review_closing). To the look session, Q3, on top of UXREPLY.
+- NEATFILE (documents session, after WORD): Arabic paragraphs stand on the left because bidi with alignment "right" turns around in Word; tables without right-to-left order; workbooks with cut-off names and no number formats. Those files were written by hand in Python, so the app tidies every new file itself, without a model call.
+- MADEUP (here, after CORRECT): "123 Aldgate Street, EC3A 4AB", a shuttle bus, "Street 10, third floor" and an attachment that does not exist. An address, phone number, name, price or attachment in a new file that is not in the request, the files, the tool results or memory is left open in the file or named in the reply.
+- DATESHIFT (here, after EDITS): "change the date to 12 March" left packing due on 15 March. After a changed date the edit tool names the other dates in the file that may depend on it, and the reply says which moved and which did not.
+- Calls until done: memo with a date change 24 to 34, Arabic memo 20 to 39, workbook from a file 71 (11 minutes).

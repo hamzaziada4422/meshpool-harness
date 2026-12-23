@@ -215,6 +215,8 @@ def test_a_plain_pip_install_ships_defaults_profiles_and_fonts():
             if not p.is_file() or "__pycache__" in p.parts or "node_modules" in p.parts or p.suffix == ".pyc":
                 continue
             rel = p.relative_to(APP)
+            if rel.is_relative_to("engines/forge/schemas/ooxml"):
+                continue                                   # git-ignored: fetched by hand, never shipped (ooxml_check.py)
             if top in ("engines", "meshpool_harness") and p.suffix == ".py":
                 continue                                   # modules of a package: always in the wheel
             if not _package_data_matches(rel, globs):
