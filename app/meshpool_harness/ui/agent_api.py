@@ -25,6 +25,7 @@ from meshpool_harness import harnesses as HR
 from meshpool_harness.core import usage
 from meshpool_harness.harnesses.acp import ACPAgent
 from meshpool_harness.harnesses.pi_rpc import PiAgent
+from meshpool_harness.ui import message_files as MF
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -647,6 +648,11 @@ def nice_title(text: str) -> str:
     notes meshpool adds, capitalised and cut at a word under 48 characters. A path is never cut: it becomes its file
     name, and a link becomes its site ("Download the logo from acme.com and save it")."""
     t = str(text or "").split("\n\n\u200b")[0].replace("\u200b", "").strip()   # notes start with this separator
+    files = MF.names(t)
+    if files:                                          # the files sent with it are not the person's words
+        t = MF.without_note(t).strip()
+        if not t:                                      # sent without a word: the chat is about the files
+            return files[0] + (f" (+{len(files) - 1})" if len(files) > 1 else "")
     if not t or t in ("New thread", "New chat", "Session"):
         return "New chat" if t in ("", "New thread") else t
     lines = CT.ask_lines(t)
@@ -2026,16 +2032,19 @@ class Session:
             items.append((name, p, data))
         self._attached = notes                       # the app says where each one is (session_action "attached")
         where = "this chat's folder" if PS.is_scratch(self.workdir) else "the project folder"
+        # The line naming the files stands before the notes only the model reads (_save_images may have added some):
+        # what comes after that mark is not shown, so the files of a message with a picture disappeared from it.
+        text, _, hidden = text.partition("\n\n\u200b")
         out = text.rstrip()
         if here:
             out += f"\n\nAttached files (in {where}): {', '.join(here)}"
         if kept:
             out += f"\n\nAttached files (in meshpool's attachments for this chat): {', '.join(kept)}"
-        if origs:
-            out += (f"\n\nThe user's own file{'s are' if len(origs) > 1 else ' is'} at: {', '.join(origs)}. Read the "
-                    "attached copy; do not search for it.")
         self._file_images = []
-        said = []
+        said = [hidden] if hidden else []
+        if origs:
+            said.append(f"[meshpool] The user's own file{'s are' if len(origs) > 1 else ' is'} at: {', '.join(origs)}. "
+                        "Read the attached copy; do not search for it.")
         for name, path, data in items:
             img = AN.shown_image(name, data)
             shown = bool(img) and shown_before + len(self._file_images) < AN.SHOWN_IMAGES
@@ -2065,6 +2074,7 @@ class Session:
                 box.mkdir(parents=True, exist_ok=True)
                 r = W.attach_to(box, name, data, reuse=True)
                 path = str(box / r["path"])
+                name = im["name"] = Path(path).name       # two pasted "image.png": each is shown, and found again, by its own name
             except (ValueError, TypeError, OSError):
                 data, path = b"", ""
             if path:
@@ -4331,15 +4341,24 @@ class Session:
 
     def rewind(self, event_index: int, files: bool = True) -> dict:
         """Go back to just before one of the user's messages (the event at `event_index`): the conversation, the
-        transcript and, with `files`, the file changes made from there on. Returns {text, undo[, forked]}."""
+        transcript and, with `files`, the file changes made from there on. Returns {text, undo[, forked][, images]}:
+        images are the pictures that message had (message_files.pictures), to be sent again with it. The chat says
+        something only when files went back, or could not."""
         from meshpool_harness import chat_rewind as CR
         token = self._hold_turn("Stop the agent before rewinding.")      # as revert(): a message sent meanwhile waits
         try:
-            r = CR.rewind(self.id, CR.message_for_event(self, int(event_index)), files=bool(files), session=self,
-                          held=True)
-            if r.get("undo"):
-                msg, detail = undo_message(r["undo"])
-                u = r["undo"]
+            pos = int(event_index)
+            images = MF.pictures(self, pos)          # read first: the message leaves the chat
+            ev = self.events[pos] if 0 <= pos < len(self.events) else {}
+            # a picture sent without a word has no text to be found by: its place in the conversation names it
+            wordless = ev.get("type") == "user" and not str(ev.get("text") or "").strip() and isinstance(ev.get("mi"), int)
+            r = CR.rewind(self.id, ev["mi"] if wordless else CR.message_for_event(self, pos), files=bool(files),
+                          session=self, held=True)
+            if images:
+                r["images"] = images
+            u = r.get("undo") or {}
+            if any(u.get(k) for k in ("restored", "deleted", "kept", "outside")):
+                msg, detail = undo_message(u)
                 self.emit({"type": "status", "text": "Rewound. " + msg[len("Undone. "):],
                            **({"detail": detail} if detail else {}),
                            "undo_files": {"deleted": list(u.get("deleted") or []), "restored": list(u.get("restored") or [])}})
@@ -5567,8 +5586,11 @@ def plain_markdown(text: str) -> str:
 
 
 def _plain_snippet(text: str, q: str, words: list) -> str:
-    """About 160 characters of plain text around the first match, starting and ending at a whole word."""
-    plain = plain_markdown(text)
+    """About 160 characters of plain text around the first match, starting and ending at a whole word. The note that
+    lists a message's files is left out; when a word is only in it (a file's name), the names follow the text."""
+    plain = plain_markdown(MF.without_note(text))
+    if not all(w in plain.lower() for w in words):
+        plain = " ".join([plain, *MF.names(text)]).strip()
     lo = plain.lower()
     j = lo.find(q) if q in lo else min((lo.find(w) for w in words if w in lo), default=0)
     a, b = max(0, j - 60), min(len(plain), j + 100)

@@ -1,0 +1,93 @@
+"""What a person attached to a message, read back from the chat: the words without the note meshpool adds for the
+agent, the names of the files, and the pictures themselves, so a message can be corrected and sent again complete.
+
+The note is one line per place, "Attached files (in ...): a.csv, b.pdf" (Session._save_files). The page draws it as file
+chips (app.js splitAtt); a title or a search snippet leaves it out."""
+from __future__ import annotations
+
+import base64
+import re
+from pathlib import Path
+
+NOTE = re.compile(r"\s*\bAttached files \(in [^)\n]*\): ?([^\n]*)")
+_OWN = re.compile(r"\s*The user's own files? (?:is|are) at: [^\n]*do not search for it\.")      # chats saved before 0.0.52
+_SHOWN = re.compile(r"\[The user attached an image: '(.*?)'(?: \([^)]*\))?\. It is (?:shown to you with this message and "
+                    r"saved at: (.+?)\]|saved at: (.+?)\. It is not shown)")
+
+
+def without_note(text: str) -> str:
+    """The words the person wrote."""
+    return _OWN.sub("", NOTE.sub("", str(text or "")))
+
+
+def paths(text: str) -> list[str]:
+    """The files a message names, as it names them."""
+    return [p for line in NOTE.findall(str(text or "")) for p in (x.strip() for x in line.split(", ")) if p]
+
+
+def names(text: str) -> list[str]:
+    return [re.split(r"[\\/]", p)[-1] for p in paths(text)]
+
+
+def _image(p: Path, name: str, roots: list[Path]) -> dict | None:
+    """The picture at p, when it is one of this chat's own files and still shows as `name`."""
+    from meshpool_harness import attach_notes as AN
+    try:
+        p = p.resolve()
+        if not any(r in p.parents for r in roots) or not p.is_file():
+            return None
+        im = AN.shown_image(p.name, p.read_bytes())
+    except OSError:
+        return None
+    return dict(im, name=name) if im else None
+
+
+def pictures(session, pos: int) -> list[dict]:
+    """The pictures the message at events[pos] was sent with, in the order it shows them: {"name", "mime", "data"}, or
+    {"name", "gone": True} for one the chat no longer has. The file kept with the chat comes first (the full picture),
+    then the model's own copy."""
+    with session.lock:
+        ev = dict(session.events[pos]) if 0 <= pos < len(session.events) else {}
+    shown = [str(n) for n in ev.get("images") or []]
+    if ev.get("type") != "user" or not shown:
+        return []
+    parts, said = [], ""
+    try:
+        from meshpool_harness import chat_rewind as CR
+        msgs = getattr(session.agent, "messages", None) or []
+        mi = ev.get("mi") if not str(ev.get("text") or "").strip() else CR.message_for_event(session, pos)
+        content = msgs[mi].get("content") if isinstance(mi, int) and 0 < mi < len(msgs) else None
+        for part in content if isinstance(content, list) else []:
+            if part.get("type") == "text" and not parts and not said:
+                said = str(part.get("text") or "")
+            elif part.get("type") == "image_url":
+                parts.append(str((part.get("image_url") or {}).get("url") or ""))
+            else:
+                break                                # pages of a document follow with labels of their own: not the user's
+    except Exception:  # noqa: BLE001 - an agent without messages of its own, or a message it summarized away
+        parts, said = [], ""
+    box = session.attachments_dir()
+    roots = [Path(r).resolve() for r in (box, session.workdir) if r]
+    saved = [(n, Path(a or b)) for n, a, b in _SHOWN.findall(said)]      # where each picture was kept, in order
+    named = [Path(session.workdir or ".", p) for p in paths(ev.get("text") or "")]
+    out = []
+    for k, name in enumerate(shown):
+        im = None
+        at = next((x for x in saved if x[0] == name), None) or \
+            next((x for x in saved if Path(x[0]).stem == Path(name).stem), None)      # photo.heic went as photo.png
+        if at:
+            saved.remove(at)
+            im = _image(at[1], name, roots)
+        if not im and k < len(parts):                # the model's copy, by its place in the message
+            head, _, data = parts[k].partition(";base64,")
+            if head.startswith("data:") and data:
+                im = {"name": name, "mime": head[5:], "data": data}
+        if not im and shown.count(name) == 1:         # by its name: never when two were called the same
+            for p in [box / name, *(x for x in named if x.stem == Path(name).stem)]:
+                im = im or _image(p, name, roots)
+        if not im:
+            same = getattr(session, "_last_images", None) or []
+            if [str(x.get("name") or "image") for x in same] == shown:
+                im = {q: same[k].get(q) for q in ("name", "mime", "data")}
+        out.append(im if im and im.get("data") else {"name": name, "gone": True})
+    return out
