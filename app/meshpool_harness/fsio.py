@@ -138,7 +138,11 @@ def atomic_write_bytes(path, data: bytes, *, fsync: bool = True, mode: int | Non
         return
     if mode is None and not private:
         mode = (st.st_mode & 0o7777) if st is not None else default_mode()
-    fd, tmp = tempfile.mkstemp(prefix=f".{p.name}.", suffix=".tmp", dir=str(p.parent))   # created 0600
+    try:
+        fd, tmp = tempfile.mkstemp(prefix=f".{p.name}.", suffix=".tmp", dir=str(p.parent))   # created 0600
+    except OSError as e:                            # a read-only disk, a closed folder: name the file the person knows
+        e.filename = str(p)
+        raise
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)

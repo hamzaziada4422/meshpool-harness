@@ -112,3 +112,19 @@ def placeholder_of(name: str) -> str:
     """The file that ".Report.pages.icloud" stands for ("Report.pages"), else "": how macOS before 14 shows a file of
     iCloud Drive that is not on this computer."""
     return name[1:-7] if name.startswith(".") and name.endswith(".icloud") and len(name) > 8 else ""
+
+
+def mac_litter(name: str) -> bool:
+    """Metadata a Mac writes beside a person's files, on shared and USB disks and in zips: "._Q3.docx" (binary, and it
+    looks like a second, damaged Q3.docx), .DS_Store, __MACOSX. Never one of their files."""
+    return name.startswith("._") or name in (".DS_Store", "__MACOSX", ".localized", "Icon\r")
+
+
+_PACKAGES = {".pages": "Pages document", ".numbers": "Numbers spreadsheet", ".key": "Keynote presentation",
+             ".rtfd": "rich text document", ".app": "Mac app", ".photoslibrary": "Photos library", ".fcpbundle": "Final Cut "
+             "library", ".band": "GarageBand project", ".logicx": "Logic project"}
+
+
+def package(name) -> str:
+    """What Finder calls a folder with this name, which it shows as one file ("Pages document"), else ""."""
+    return _PACKAGES.get(os.path.splitext(str(name))[1].lower(), "")

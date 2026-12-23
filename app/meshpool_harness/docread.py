@@ -16,6 +16,8 @@ import threading
 import zipfile
 from pathlib import Path
 
+from meshpool_harness import fsnames
+
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
     try:                                   # imported here, when used, so importing this module stays as it was
@@ -26,14 +28,15 @@ def swallowed(exc, where):                 # one debug-log line for an error car
 
 
 DOC_EXT = {".msg", ".zip",".pdf", ".docx", ".docm", ".pptx", ".pptm", ".xlsx", ".xlsm", ".xls", ".csv", ".tsv", ".pbix", ".pbit",
-           ".odt", ".ods", ".odp", ".rtf", ".ipynb", ".eml", ".html", ".htm", ".epub", ".doc", ".ppt"}
+           ".odt", ".ods", ".odp", ".rtf", ".ipynb", ".eml", ".html", ".htm", ".epub", ".doc", ".ppt", ".pages", ".numbers"}
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".heic"}
 MAX = 200_000
 SHEET_ROWS = 5000                        # rows of one named sheet (a whole workbook: 200 per sheet)
 
 
 def is_document(p: Path) -> bool:
-    return p.suffix.lower() in DOC_EXT
+    ext = p.suffix.lower()
+    return ext in DOC_EXT or (ext == ".key" and p.is_file() and zipfile.is_zipfile(p))     # Keynote, not a private key
 
 
 def is_image(p: Path) -> bool:
@@ -105,6 +108,10 @@ def extract(path: str | Path, max_chars: int = MAX, sheet: str | None = None, pa
         cloudfile.fetch(p)                 # waited for here, not while holding one of the few reading places
     except OSError as e:
         return f"Could not read {p.name}: {errors.os_error(e) or e}"
+    if p.is_dir() and p.suffix.lower() == ".rtfd" and (p / "TXT.rtf").is_file():
+        p = p / "TXT.rtf"
+    if p.is_dir() and fsnames.package(p.name):
+        return package_note(p)
     if not p.is_file():
         raise FileNotFoundError(f"file not found: {path}")
     if os.environ.get("MH_DOC_CACHE", "1") == "0":
@@ -172,7 +179,9 @@ def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
     fn = {".pdf": _pdf, ".docx": _docx, ".docm": _docx, ".pptx": _pptx, ".pptm": _pptx, ".xlsx": _xlsx,
           ".xlsm": _xlsx, ".xls": _xls, ".csv": _csv, ".tsv": _csv, ".pbix": _pbix, ".pbit": _pbix,
           ".odt": _odf, ".ods": _odf, ".odp": _odf, ".rtf": _rtf, ".ipynb": _ipynb, ".eml": _eml,
-          ".html": _html, ".htm": _html, ".epub": _epub, ".msg": _msg, ".zip": _zip}.get(ext)
+          ".html": _html, ".htm": _html, ".epub": _epub, ".msg": _msg, ".zip": _zip, ".pages": _iwork, ".numbers": _iwork, ".key": _iwork}.get(ext)
+    if ext == ".key" and not zipfile.is_zipfile(p):
+        fn = None                                  # a private key or a text file, not a Keynote deck
     if ext in (".doc", ".ppt"):
         return (f"{p.name} is an old binary Office file ({ext}). Save it as {ext}x in Word or PowerPoint, or convert it "
                 f"with LibreOffice (soffice --headless --convert-to {ext[1:]}x), then read that.")
@@ -1186,9 +1195,38 @@ def _msg(p: Path) -> str:
         f"\n\n{body.strip()}" + (f"\n\nAttachments: {', '.join(atts)}" if atts else "")
 
 
+def package_note(p: Path) -> str:
+    """A document that is a folder (Finder shows it as one file), or an iWork file, that no reader here can open."""
+    kind, ext = fsnames.package(p.name), p.suffix.lower()
+    to = {".pages": "Word or PDF", ".numbers": "Excel or PDF", ".key": "PowerPoint or PDF"}.get(ext, "")
+    if not to:
+        return f"{p.name} is a {kind}: a folder that a Mac shows as one file. There is no text in it to read."
+    return (f"{p.name} is a {kind}, which only Apple's own app opens. Ask the user to export it there (File, Export To, "
+            f"{to}) and attach that file.")
+
+
+def _iwork(p: Path) -> str:
+    """Pages, Numbers and Keynote keep a picture of the document as a PDF in some files: that text, else what to do."""
+    import tempfile
+    try:
+        with zipfile.ZipFile(p) as z:
+            pdf = next((n for n in z.namelist() if n.lower().endswith("quicklook/preview.pdf")), "")
+            data = z.read(pdf) if pdf else b""
+    except (OSError, zipfile.BadZipFile, RuntimeError):
+        data = b""
+    if data:
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "Preview.pdf"
+            f.write_bytes(data)
+            text = _pdf(f)
+        return f"# {p.name}\n(the text of its built-in preview; pictures and notes are left out)\n\n{text}"
+    return package_note(p)
+
+
 def _zip(p: Path) -> str:
     with zipfile.ZipFile(str(p)) as z:
-        rows = [i for i in z.infolist() if not i.is_dir()]
+        rows = [i for i in z.infolist() if not i.is_dir()
+                and not any(fsnames.mac_litter(x) for x in i.filename.split("/"))]
         out = [f"# {p.name}\n{len(rows)} files. Extract it (for example with bash: unzip) to read one."]
         out += [f"- {i.filename} ({i.file_size:,} bytes)" for i in rows[:300]]
         if len(rows) > 300:

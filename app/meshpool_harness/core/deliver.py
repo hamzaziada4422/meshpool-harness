@@ -243,7 +243,7 @@ def snapshot(root) -> dict | None:
     n = 0
     try:
         for dp, dn, fn in os.walk(root):
-            dn[:] = [d for d in dn if d not in _SKIP_DIRS and not d.startswith(".")]
+            dn[:] = [d for d in dn if d not in _SKIP_DIRS and not d.startswith(".") and not fsnames.package(d)]
             for f in fn:
                 n += 1
                 if n > SNAP_CAP:
@@ -302,7 +302,7 @@ def mark_new(rows: list[dict], before: dict | None, since: float | None, inputs=
 def _walk_names(root: Path, cap: int = 6000):
     n = 0
     for dp, dn, fn in os.walk(root):
-        dn[:] = [d for d in dn if d not in _SKIP_DIRS and not d.startswith(".")]
+        dn[:] = [d for d in dn if d not in _SKIP_DIRS and not d.startswith(".") and not fsnames.package(d)]
         for f in fn:
             n += 1
             if n > cap:

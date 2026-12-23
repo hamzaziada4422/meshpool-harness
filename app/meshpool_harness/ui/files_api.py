@@ -166,7 +166,7 @@ def list_dir(root_s: str, rel: str = "") -> dict:
     except PermissionError:
         raise ValueError(W._perm_hint(d))
     for e in items:
-        if e.name in HIDE_DIRS or _hidden_name(root, e.name):
+        if e.name in HIDE_DIRS or fsnames.mac_litter(e.name) or _hidden_name(root, e.name):
             continue
         link = e.is_symlink()
         if link:                                           # a link is shown only when it stays inside the project
@@ -213,7 +213,7 @@ def search(root_s: str, q: str, content: bool = False) -> dict:
     if tracked is not None:                         # a git repository: what git sees, so ignored files stay out
         for rel in tracked:
             parts = rel.split("/")
-            if any(x in HIDE_DIRS or _hidden_name(root, x) for x in parts) or q not in fsnames.same(rel).lower():
+            if any(x in HIDE_DIRS or fsnames.mac_litter(x) or _hidden_name(root, x) for x in parts) or q not in fsnames.same(rel).lower():
                 continue
             hits.append({"name": parts[-1], "path": rel, "dir": False})
             if len(hits) >= MAX_SEARCH:
@@ -224,7 +224,7 @@ def search(root_s: str, q: str, content: bool = False) -> dict:
         dirs[:] = sorted(x for x in dirs if x not in HIDE_DIRS and not _hidden_name(root, x)
                          and not _other_upload(base / x))
         for name in sorted(files):
-            if _hidden_name(root, name) or name in HIDE_DIRS:
+            if _hidden_name(root, name) or name in HIDE_DIRS or fsnames.mac_litter(name):
                 continue
             rel = _rel(root, base / name)
             if q in fsnames.same(rel).lower():
@@ -369,7 +369,7 @@ def _search_lines(root: Path, q: str) -> list:
         dirs[:] = sorted(x for x in dirs if x not in HIDE_DIRS and not _hidden_name(root, x)
                          and not _other_upload(base / x))
         for name in sorted(files):
-            if _hidden_name(root, name) or name in HIDE_DIRS:
+            if _hidden_name(root, name) or name in HIDE_DIRS or fsnames.mac_litter(name):
                 continue
             f = base / name
             try:
@@ -403,6 +403,10 @@ def _fetch(p: Path) -> None:
 def read(root_s: str, rel: str) -> dict:
     root, p = safe(root_s, rel)
     _fetch(p)
+    if p.is_dir():
+        kind = fsnames.package(p.name)
+        raise ValueError(f"{p.name} is a {kind} that a Mac keeps as a folder. Open it in its own app." if kind else
+                         "That is a folder.")
     if not p.is_file():
         raise ValueError("That file is gone.")
     st = p.stat()

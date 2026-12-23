@@ -346,7 +346,7 @@ def list_dir(root: str, rel: str = "") -> dict:
     rows = []
     try:
         for p in sorted(d.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
-            if p.name in HIDE:
+            if p.name in HIDE or fsnames.mac_litter(p.name):
                 continue
             try:
                 rows.append({"name": p.name, "path": p.relative_to(r).as_posix(), "dir": p.is_dir(),

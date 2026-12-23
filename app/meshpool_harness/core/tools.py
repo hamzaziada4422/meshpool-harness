@@ -1362,6 +1362,11 @@ def _prune_scratch(tmp: str, max_age_s: float = 86400) -> None:
     except OSError:
         pass
 
+def docread_package(p: Path) -> str:
+    from meshpool_harness import docread
+    return docread.package_note(p)
+
+
 class Workspace:
     """Executes tools inside workdir, tracks reads/writes/commands for guards."""
 
@@ -1500,6 +1505,10 @@ class Workspace:
         self._fetch(p)
         if not p.exists():
             raise ToolError(f"file not found: {path}")
+        if p.is_dir() and p.suffix.lower() == ".rtfd" and (p / "TXT.rtf").is_file():
+            p = p / "TXT.rtf"                         # a Mac's rich text with pictures: a folder with the text in it
+        if p.is_dir() and fsnames.package(p.name):
+            raise ToolError(docread_package(p))
         if p.is_dir():
             raise ToolError(f"{path} is a directory; use glob")
         from meshpool_harness import docread
@@ -1753,6 +1762,7 @@ class Workspace:
         if not base.is_dir():
             return
         depth = None if "**" in rest else len(rest)
+        named = any(x.startswith(".") for x in rest)      # ".*" or "._*": asked for by name
         if not rest or all(x == "**" for x in rest):
             yield base                                        # "**" includes the folder itself, as pathlib does
         # a fixed depth follows symlinked folders as pathlib's * does; ** never enters them (no loops), as in pathlib
@@ -1761,7 +1771,8 @@ class Workspace:
                 raise ToolError("stopped by the user")
             rel = [fsnames.same(x) for x in Path(dp).relative_to(base).parts]
             dns[:] = [d for d in dns if d not in SKIP_DIRS]
-            names = [(d, True) for d in dns] + [(f, False) for f in fns if not dirs_only]
+            names = [(d, True) for d in dns] + [(f, False) for f in fns if not dirs_only and
+                                                (named or not fsnames.mac_litter(f))]
             for nm, is_dir in names:
                 if self._glob_hit(rest, rel + [fsnames.same(nm)]):
                     p = Path(dp, nm)
@@ -1781,7 +1792,7 @@ class Workspace:
             dns[:] = [d for d in dns if d not in SKIP_DIRS]
             for fn in fns:
                 f = Path(dp, fn)
-                if f.is_file():
+                if not fsnames.mac_litter(fn) and f.is_file():
                     yield f
 
     @staticmethod

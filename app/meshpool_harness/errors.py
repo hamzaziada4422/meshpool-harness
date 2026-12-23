@@ -262,6 +262,8 @@ def tool_card(out: str) -> str:
             text = f"No file or folder named {name} was found."
         elif code == _errno.ENOSPC:
             text = "The disk is full. Free some space, then try again."
+        elif code == _errno.EROFS:
+            text = f"{name} is on a read-only disk. Save it somewhere else."
         else:
             text = f"{e.group(2).strip()} ({name})."
         return head + text + rest

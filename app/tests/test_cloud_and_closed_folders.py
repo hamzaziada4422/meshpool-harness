@@ -261,3 +261,51 @@ def test_a_laptop_that_sleeps_does_not_end_the_running_command(proj, tmp_path, m
     assert "finished" in out and "timed out" not in out
     out = w.bash("sleep 9", 1)
     assert "timed out" in out                                     # an ordinary limit still holds
+
+
+# ---------------------------------------------------------------- a Mac's own files, and a read-only disk
+def test_a_macs_metadata_files_are_not_shown_as_documents(proj, tmp_path):
+    import zipfile
+    for n in ("Q3.docx", "._Q3.docx", ".DS_Store"):
+        (proj / n).write_bytes(b"\0\x05\x16\x07 Q3")
+    w = Workspace(str(proj), str(tmp_path / "run"))
+    assert w.glob("**/*.docx") == "Q3.docx" and "DS_Store" not in w.glob("**/*") and w.glob("._*") == "._Q3.docx"
+    assert [e["name"] for e in F.list_dir(str(proj))["entries"]] == ["a.txt", "Q3.docx"]
+    assert [e["name"] for e in W.list_dir(str(proj))["entries"]] == ["a.txt", "Q3.docx"]
+    assert [e["name"] for e in F.search(str(proj), "q3")["results"]] == ["Q3.docx"]
+    with zipfile.ZipFile(proj / "m.zip", "w") as z:
+        for n in ("Q3.docx", "__MACOSX/._Q3.docx", ".DS_Store"):
+            z.writestr(n, "x")
+    assert "1 files" in docread.extract(proj / "m.zip")
+
+
+def test_documents_that_are_folders_and_apples_own_formats(proj, tmp_path):
+    from meshpool_harness.core import deliver as DL
+    (proj / "Notes.pages" / "Data").mkdir(parents=True)
+    (proj / "Notes.pages" / "Data" / "img.png").write_text("x")
+    (proj / "Letter.rtfd").mkdir()
+    (proj / "Letter.rtfd" / "TXT.rtf").write_text(r"{\rtf1\ansi Dear Sara}")
+    import zipfile
+    with zipfile.ZipFile(proj / "Plan.key", "w") as z:
+        z.writestr("Index/Document.iwa", b"\0\1")
+    (proj / "server.key").write_text("-----BEGIN KEY-----\n")
+    w = Workspace(str(proj), str(tmp_path / "run"))
+    with pytest.raises(ToolError, match="Pages document.*Word or PDF"):
+        w.read_file("Notes.pages")
+    assert "Dear Sara" in w.read_file("Letter.rtfd")
+    assert "PowerPoint or PDF" in w.read_file("Plan.key") and "BEGIN KEY" in w.read_file("server.key")
+    with pytest.raises(ValueError, match="keeps as a folder"):
+        F.read(str(proj), "Notes.pages")
+    assert not any("Notes.pages" in p for p in DL.snapshot(proj))
+
+
+def test_a_write_that_fails_names_the_file_not_a_temporary_one(proj, tmp_path, monkeypatch):
+    import tempfile
+
+    def no(*a, **k):
+        raise OSError(errno.EROFS, "Read-only file system", str(proj / ".a.txt.x7.tmp"))
+    monkeypatch.setattr(tempfile, "mkstemp", no)
+    with pytest.raises(OSError) as e:
+        Workspace(str(proj), str(tmp_path / "run")).write_file("b.txt", "x")
+    assert "b.txt" in str(e.value) and "tmp" not in Path(e.value.filename).name
+    assert errors.tool_card("ERROR: " + toolerr.describe(e.value)) == "ERROR: b.txt is on a read-only disk. Save it somewhere else."
