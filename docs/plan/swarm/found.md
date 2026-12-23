@@ -40,3 +40,5 @@
 - With the default model a memo takes 18 calls, a letter 12, a workbook 26, a report 45.
 - Deck engine, no item yet: a growth arrow nobody asked for is drawn on every column chart by year and then flagged as a number without a source (engines/forge/render.py:3145, build.py:136). To RIGHTCHART.
 - Deck engine, no item yet: every fact is listed twice when the person's own message holds them. To JUDGEMENT or a small item after it.
+- Documents session, 21:53: swarm/WORD already has code for faults 3, 5 and half of 4 (read in the diff, not run yet). The rest (letters and CVs, W2 on an opening sentence, X2 and X12 on ordinary budgets) is its item DOCRULES, after WORD.
+- EXCEL is held back for two wrong-number cases: a new row the total does not count when lines such as Income stand under it, and a real line that drops out of the sum when a table's total row is deleted.
