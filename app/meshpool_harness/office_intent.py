@@ -284,13 +284,17 @@ _REVISIONS = re.compile(r"\b(?:track(?:ed)?[\s-]+changes?|track changes|redline|
 _COMMENTS = re.compile(r"\b(?:add|insert|leave|with)\s+(?:a\s+|the\s+)?comments?\b(?!\s+column)", re.I)
 _WORD = re.compile(r"\.docx?\b|\bword\b|\bdocument\b|\bcontract\b|\bmemo\b|\bletter\b", re.I)
 
+_FILL = re.compile(r"\b(?:fill(?:ing)?(?:\s+(?:in|out|up))?|complete|tick)\b[^.?!\n]{0,60}?(?:\bforms?\b|\btemplate\b|\bbox(?:es)?\b|\.docx\b|\.pdf\b)|"
+                   r"(?:املأ|املئي|عبئ|تعبئة|ملء)[^.؟!\n]{0,40}(?:النموذج|الاستمارة|نموذج|استمارة)", re.I)
+
 
 def wants_revisions(text: str) -> bool:
     """Word tracked changes or comments: edit_office_file writes real revisions (w:ins / w:del wrapping runs) and
     comments. Office-7 on 59e49c8b: docx_tracked written by hand put <w:ins/> inside run properties, which Word does
-    not accept or reject as a change; with edit_office_file's tracked_replace it passed 2/2 on 38f57ffb."""
+    not accept or reject as a change; with edit_office_file's tracked_replace it passed 2/2 on 38f57ffb. A form to fill in counts too: fill_form knows its cells, tick boxes and PDF
+    fields, and python-docx sees neither content controls nor PDFs."""
     t = str(text or "").split(SEP)[0]
-    return bool(_REVISIONS.search(t) or (_COMMENTS.search(t) and _WORD.search(t)))   # not "add a comment column"
+    return bool(_REVISIONS.search(t) or _FILL.search(t) or (_COMMENTS.search(t) and _WORD.search(t)))   # not "add a comment column"
 
 
 SHEET_SOURCES = (".xlsx", ".xlsm", ".xls", ".csv")

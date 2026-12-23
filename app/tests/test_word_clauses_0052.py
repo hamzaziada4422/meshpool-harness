@@ -183,3 +183,34 @@ def test_the_files_follow_words_schema_order(proj):
     with zipfile.ZipFile(proj / "d.docx") as z:
         foot = z.read("word/footnotes.xml").decode()
     assert foot.index('<w:sz w:val="18"/><w:vertAlign') > 0
+
+
+# ---------- PDF forms ---------------------------------------------------------------------------------------------
+
+def test_a_pdf_form_shows_the_arabic_and_the_choice_filled_in(proj):
+    """Both were reported as filled in and neither was drawn: the form's font has no Arabic, and the chosen button's
+    group still said none."""
+    import pypdf
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(proj / "f.pdf"))
+    c.drawString(50, 705, "Name")
+    c.acroForm.textfield(name="ar", x=100, y=700, width=200, height=22)
+    for k, v in enumerate(("post", "email")):
+        c.acroForm.radio(name="how", value=v, x=100 + 50 * k, y=600)
+    c.save()
+    msg, err = O.edit_office_file("f.pdf", [{"op": "fill_form", "fields": {"ar": "\u0633\u0627\u0631\u0629 \u0645\u0646\u0635\u0648\u0631", "how": "email"}}], in_place=True)
+    assert not err and "Not done" not in msg, msg
+    r = pypdf.PdfReader(str(proj / "f.pdf"))
+    assert r.get_fields()["how"]["/V"] == "/email" and r.get_fields()["ar"]["/V"] == "\u0633\u0627\u0631\u0629 \u0645\u0646\u0635\u0648\u0631"
+    kids = [a.get_object() for a in r.pages[0]["/Annots"]]
+    drawn = kids[0]["/AP"]["/N"]
+    assert "/Font" in drawn["/Resources"] and b"Tj" in drawn.get_data()
+    assert [k["/AS"] for k in kids[1:]] == ["/Off", "/email"] and "/NeedAppearances" not in r.trailer["/Root"]["/AcroForm"]
+
+
+@pytest.mark.parametrize("text,want", [("Fill in the leave form for me", True), ("fill out application.pdf with my details", True),
+                                       ("Tick the full time box in contract.docx", True), ("املأ النموذج المرفق", True),
+                                       ("Complete the analysis of sales", False), ("Fill the budget with formulas in b.xlsx", False)])
+def test_a_form_to_fill_brings_the_tool_that_fills_it(text, want):
+    from meshpool_harness.office_intent import wants_revisions
+    assert wants_revisions(text) is want

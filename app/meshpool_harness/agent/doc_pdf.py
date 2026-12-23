@@ -312,7 +312,7 @@ class Pages:
     def compose(self) -> list:
         """The PDF's parts. Raises ValueError when a chart block cannot be drawn."""
         self.left_out, self.notes, self.count = [], [], 0
-        flow = [self.para(self.title, self.head[0])] if self.title else []
+        flow = [self.para(self.title, self._title_style())] if self.title else []
         flow += self._flow(self.blocks, 0)
         cited = [n for n in self.notes if n in self.refs["notes"]]
         if cited:
@@ -323,6 +323,13 @@ class Pages:
             for k, n in enumerate(cited, 1):
                 flow.append(self.para(f"{k}. {self.refs['notes'][n]}", self.small))
         return self._keep_heads(flow)
+
+    def _title_style(self):
+        """The title's style, a little smaller when that keeps one last word from standing on a line of its own."""
+        from reportlab.pdfbase.pdfmetrics import stringWidth
+        st = self.head[0]
+        size = next((s for s in (21, 20, 19, 18, 17) if stringWidth(RTL.shape(M.plain(self.title)), st.fontName, s) <= self.width - 1), 21)
+        return st if size == 21 else st.clone("title", fontSize=size, leading=size * 1.25)
 
     def _flow(self, blocks: list, level: int, colour=None) -> list:
         from reportlab.lib import colors
