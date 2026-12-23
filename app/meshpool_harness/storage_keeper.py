@@ -331,21 +331,10 @@ def sweep(now: float | None = None) -> dict:
 
 def clean_dead_undo(now: float) -> int:
     """Undo copies of folders in which no chat is left (chats deleted before 0.0.52 left theirs behind), a day old."""
+    from meshpool_harness import checkpoints as CP
     from meshpool_harness.ui import account_api as SV
-    root, freed = SV._checkpoints_root(), 0
-    for d in (list(root.iterdir()) if root.is_dir() else []):
-        try:
-            f = d / "chats.json"
-            reg = json.loads(f.read_text(encoding="utf-8"))
-            if not isinstance(reg, dict) or not reg or now - f.stat().st_mtime < 86400 or \
-                    any(Path(sp).is_dir() for sp in reg):
-                continue
-        except (OSError, ValueError):
-            continue                                  # no list, or unreadable: cannot tell, kept
-        n = _du(d)
-        shutil.rmtree(d, ignore_errors=True)
-        freed += n - (_du(d) if d.exists() else 0)
-    return freed
+    root = SV._checkpoints_root()
+    return sum(CP.drop_unused(d, idle=86400, now=now) for d in (list(root.iterdir()) if root.is_dir() else []))
 
 
 def _trim_step_outputs(need: int, now: float) -> int:
@@ -359,7 +348,8 @@ def _trim_step_outputs(need: int, now: float) -> int:
         busy = {sid for sid, s in list(A.LIVE.items()) if getattr(s, "state", "") in ("working", "waiting", "starting")}
     for sub in ("blobs", "tool-output"):
         for d in (SESSIONS.glob(f"*/{sub}") if SESSIONS.is_dir() else []):
-            if d.parent.name in busy or d.is_symlink():
+            if d.parent.name in busy or d.is_symlink() or d.parent.is_symlink() or \
+                    (busy and d.parent.name.startswith("sub-")):       # a sub-agent's: its chat may be the running one
                 continue
             for e in os.scandir(d):
                 if e.is_file(follow_symlinks=False) and not SS.is_picture(e.name):     # a picture belongs to a message

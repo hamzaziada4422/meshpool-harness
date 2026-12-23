@@ -89,27 +89,70 @@ AMBIGUOUS_NOTE = "another chat was working in this folder at the same time, so i
 CHANGED_AFTER = "it changed after the agent's edit (by you or another app), so it was left as is"
 
 
-def forget_chat(store, root, shared=None) -> int:
-    """A chat was deleted (`store`: its checkpoints folder): its Undo copies go with it. The copies of one project
-    folder are shared by the chats that work in it, so they are deleted when no chat is left; otherwise the next
-    clean-up of that folder drops what only this chat needed. Returns the bytes freed."""
-    shared = Path(shared) if shared else default_shared_dir(root)
-    if not shared.is_dir():
+def _sessions() -> Path:
+    from meshpool_harness import config as C
+    return C.runs_dir() / "sessions"
+
+
+def store_now(listed) -> Path | None:
+    """Where the checkpoints folder a chats.json lists is now, or None when its chat is gone. The list holds full paths:
+    after the data folder moved (a new user name, a restored backup, another MESHPOOL_HOME) none of them exists, and
+    the chat is looked up by its id in the sessions folder of today."""
+    p = Path(str(listed))
+    if p.is_dir() or (p.is_absolute() and p.parent.is_dir()):
+        return p
+    parts = [x for x in re.split(r"[\\/]", str(listed)) if x]
+    if len(parts) < 2 or parts[-1] != "checkpoints" or parts[-2] in (".", ".."):
+        return None
+    d = _sessions() / parts[-2]
+    return d / "checkpoints" if d.is_dir() else None
+
+
+def _chats_known() -> bool:
+    """This data folder has chats at all: without them (a backup half restored) nothing says a chat was deleted."""
+    try:
+        return any(d.is_dir() for d in _sessions().iterdir())
+    except OSError:
+        return False
+
+
+def drop_unused(shared, store=None, idle: float = 0, now: float = 0) -> int:
+    """Delete the saved copies of a project folder when no chat is left that can use them; the bytes freed. `store`: the
+    checkpoints folder of a chat deleted just now. Everything happens under the lock of the list a chat signs before
+    its first copy, so a chat that starts meanwhile either is seen here or finds an empty folder. In doubt: kept."""
+    shared = Path(shared)
+    f = shared / "chats.json"
+    if not f.is_file():
         return 0
     try:
-        with fsio.file_lock(shared / "gc", timeout=5):
-            reg = fsio.read_json(shared / "chats.json", {}) or {}
-            if any(sp != str(store) and Path(sp).is_dir() for sp in reg):
-                fsio.update_json(shared / "chats.json", lambda d: d.pop(str(store), None), default={}, timeout=5,
-                                 private=True)
-                _LAST_GC.pop(str(shared), None)
+        with fsio.file_lock(f, timeout=5):
+            reg = fsio.read_json(f, None)
+            if not isinstance(reg, dict) or not reg or (idle and now - f.stat().st_mtime < idle):
                 return 0
+            left = {sp: at for sp, at in ((sp, store_now(sp)) for sp in reg)
+                    if at is not None and sp != str(store) and at != store}
+            if left or (store is None and not _chats_known()):
+                if store is not None and left:
+                    fsio.atomic_write_json(f, {sp: reg[sp] for sp in left}, private=True)
+                    _LAST_GC.pop(str(shared), None)      # the next clean-up drops what only that chat needed
+                return 0
+            from meshpool_harness.ui.account_api import _du
+            size = _du(shared)
+            for x in list(shared.iterdir()):             # the lock itself stays: another chat may be waiting on it
+                if x.is_dir() and not x.is_symlink():
+                    shutil.rmtree(x, ignore_errors=True)
+                elif x.suffix != ".lock":
+                    with contextlib.suppress(OSError):
+                        x.unlink()
+            return size - _du(shared)
     except (OSError, TimeoutError, fsio.CorruptFile):
-        return 0                                     # cannot tell who else uses it: kept
-    from meshpool_harness.ui.account_api import _du
-    size = _du(shared)
-    shutil.rmtree(shared, ignore_errors=True)
-    return size
+        return 0
+
+
+def forget_chat(store, root, shared=None) -> int:
+    """A chat was deleted (`store`: its checkpoints folder): its Undo copies go with it, unless another chat works in
+    the same project folder."""
+    return drop_unused(shared or default_shared_dir(root), Path(store))
 
 
 class MissingObject(OSError):
@@ -692,6 +735,9 @@ class Checkpoints:
         if self._registered:
             return
         try:
+            self.store.mkdir(parents=True, exist_ok=True)
+            self._cache = None                       # what was read before signing the list may be gone
+
             def add(d):
                 d[str(self.store)] = {"time": time.time(), "root": str(self.root)}
             fsio.update_json(self.shared / "chats.json", add, default={}, timeout=5, private=True)
@@ -982,6 +1028,7 @@ class Checkpoints:
     def begin_turn(self, title: str, message_index: int | None = None, event_index: int | None = None) -> dict | None:
         with self._lk:
             idx = self._load()
+            self._register()                         # before the first copy is saved (drop_unused)
             if self.mode == "scan":
                 if self.disabled:
                     return None
@@ -1002,7 +1049,6 @@ class Checkpoints:
                 t["git"] = head                        # where the repository's branch was: Undo takes back its commits
             idx["turns"].append(t)
             self._dirty = True
-            self._register()
             self._flush()
             if self.mode == "scan":
                 with contextlib.suppress(OSError):
@@ -1614,13 +1660,15 @@ class Checkpoints:
             reg = fsio.read_json(self.shared / "chats.json", {}) or {}
         except fsio.CorruptFile:
             return None, []
-        dead = []
+        dead, known = [], _chats_known()
         for sp in list(reg):
-            if Path(sp) == self.store:
-                continue
-            d = Path(sp)
-            if not d.exists():
+            d = store_now(sp)
+            if d is None:
+                if not known:
+                    return None, []                  # no chats here at all: a data folder half restored
                 dead.append(sp)
+                continue
+            if d == self.store or Path(sp) == self.store:
                 continue
             raw = None
             for f in (d / "turns.json", d / "turns.json.bak"):

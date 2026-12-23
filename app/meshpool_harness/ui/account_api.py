@@ -402,7 +402,7 @@ def export_zip() -> bytes:
             if not p.parent.name.startswith("sub-"):
                 z.write(p, f"chats/{p.parent.name}/session.json")
                 # the transcript as well: session.json holds only what was said since the chat's last compaction
-                for n in ("meta.json", "session.journal", "transcript.old.jsonl", "transcript.jsonl"):
+                for n in ("meta.json", "session.journal", "transcript.jsonl"):
                     m = p.parent / n
                     if m.is_file():
                         z.write(m, f"chats/{p.parent.name}/{n}")
@@ -604,13 +604,15 @@ def _clear_store(d: Path, live: tuple[set, set]) -> int:
         reg = json.loads((d / "chats.json").read_text(encoding="utf-8")) or {}
     except (OSError, ValueError):
         reg = {}
-    if any(str(Path(sp).resolve()) in stores for sp in reg):
+    from meshpool_harness.checkpoints import store_now
+    now_at = [at for at in map(store_now, reg) if at is not None]        # the list may be from before the folder moved
+    if any(str(at.resolve()) in stores for at in now_at):
         return 0
     size = _du(d)
-    for sp in reg:
+    for at in now_at:
         for name in ("turns.json", "turns.json.bak"):
             try:
-                (Path(sp) / name).unlink()
+                (at / name).unlink()
             except OSError:
                 pass
     shutil.rmtree(d, ignore_errors=True)
