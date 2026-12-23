@@ -175,7 +175,7 @@ def test_a_macs_private_etc_is_a_system_folder(monkeypatch):
 def test_two_folders_that_differ_only_in_case_stay_two(tmp_path, monkeypatch):
     """A Mac disk can be formatted to tell case apart: a path in proj/ is never taken for one in Proj/."""
     (tmp_path / "Proj").mkdir()
-    (tmp_path / "proj").mkdir()
+    (tmp_path / "proj").mkdir(exist_ok=True)
     if len(os.listdir(tmp_path)) < 2:
         pytest.skip("this disk ignores case")
     monkeypatch.setattr(fsnames, "CASELESS", True)
