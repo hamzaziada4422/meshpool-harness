@@ -28,18 +28,18 @@ checklist list agenda minutes schedule timetable calendar itinerary rota roster 
 inventory catalog catalogue directory menu recipe summary outline overview analysis swot review survey questionnaire quiz
 exam test form worksheet template sheet spreadsheet workbook table chart graph diagram dashboard infographic model
 calculator presentation deck slideshow slides slide poster flyer flier leaflet brochure pamphlet banner sign label card
-invitation invite invoice logo icon illustration drawing picture image map video draft email mail message text sms reminder announcement
+invitation invite logo icon illustration drawing picture image map video draft email mail message text sms reminder announcement
 newsletter post caption tweet ad advert advertisement article essay blog story poem song speech toast script program app
 website webpage page site faq guide guidebook handbook manual tutorial readme document doc file pdf csv zip archive folder
 backup copy version translation transcript note notes key description statement application petition complaint apology
-okrs kpis questions ics vcard booklet ebook book workbook syllabus curriculum lesson scorecard
+okrs kpis questions ics vcard booklet ebook book syllabus curriculum lesson scorecard excel powerpoint ppt
 """.split())
 _AR_THING = frozenset("""
 خطاب رسالة جواب ميزانية موازنة قائمة لستة ليستة جدول خطة دليل كتيب استمارة نموذج عقد اتفاقية فاتورة إيصال ايصال وصل سند سيرة
 تقرير ملخص عرض مذكرة دعوة بطاقة كارت كرت شهادة إعلان اعلان بوستر ملصق منشور بوست إيميل ايميل بريد مقال مقالة كشف سياسة محضر
 اختبار امتحان كويز أسئلة اسئلة استبيان وصفة منيو برنامج موقع صفحة تطبيق شعار لوجو رسم مخطط ملف مستند وثيقة ورقة نسخة ترجمة
 كلمة خطبة قصيدة بيان تذكير ميثاق سجل حاسبة شريحة شرائح برزنتيشن بروشور فلاير لافتة إقرار توصية جواب شيت ميمو أجندة اجندة
-تلخيص تحليل فولدر مجلد
+تلخيص تحليل فولدر مجلد سيفي اكسل باوربوينت بوربوينت
 """.split())
 _AR_THING = _AR_THING | {re.sub("[أإآ]", "ا", w) for w in _AR_THING}
 # "a budget tracker", "a profit and loss sheet": the word before them says what they hold, so "a budget and expense
@@ -60,7 +60,7 @@ _AR_PREP = re.compile(r"(?:^|\s)(?:(إلى|الى|في|كملفات|كملف)(?=
 _BACK = re.compile(r"\b(?:it|its|them|itself)\b|^\W*(?:that|this|these|those)\b(?!\s+\w)|\bones?\W*$|(?:^|\s)[" + _AR + r"]{3,}(?:ها|هم|هما)(?:\s|$)", re.I)
 _INSIDE = re.compile(r"\b(?:at|on) (?:the )?(?:top|bottom|end|start|beginning|side|back|front|cover|last page|first page)\b|\binside\b|^\W*save (?:as|to|in)\b", re.I)
 _MAKES = re.compile(r"^(?:\W*(?:please|also|then|and|now|next|finally|kindly)\b)*\W*(?:make|create|build|generate|produce|prepare|draft|write|"
-                    r"design|do|need|want|get|give|put together|draw up|we need|i need)\b"
+                    r"design|do|need|want|get|give|put together|draw up|we need|i need|(?:i|we)(?:'d| would) like)\b"
                     r"|^\W*(?:و)?(?:اعمل|اعملي|اعملوا|إعمل|اصنع|جهز|جهزي|حضر|حضري|أنشئ|انشئ|سوي|اكتب|اكتبي|صمم|صممي|أريد|اريد|عايز|عايزة|عاوز|"
                     r"عاوزة|محتاج|محتاجة|أحتاج|احتاج|أبغى|ابغى|ابي)(?:لي)?(?:\s+(?:لي|لنا|ليا))?\s+", re.I)
 _READS = re.compile(r"^\W*(?:read|open|look at|check|use|using|take|load|go through|see|افتح|اقرأ|اقرا|شوف|راجع)\s", re.I)

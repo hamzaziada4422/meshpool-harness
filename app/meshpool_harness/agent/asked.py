@@ -31,7 +31,7 @@ _TELLS = re.compile(r"^\s*(?:(?:i|we)\s+(?!need\b|want\b|would\b|also\b|just\b|h
 _EXPLAIN = re.compile(r"\s*(?:explain|describe|compare|define|tell me (?:what|how|why|if|which|about))\b"
                       r"|\s*(?:\u0627\u0634\u0631\u062d|\u0642\u0627\u0631\u0646)", re.I)
 _POLITE = re.compile(r"^\s*(?:(?:please|pls|plz|hi|hello|hey|ok|okay|so|now|and|also|then|next|finally|plus|first|"
-                     r"(?:can|could|would|will) (?:you|u)|(?:i|we) (?:also |just )?(?:need|want|would like)(?: you)?(?: to)?|\u0645\u0646 \u0641\u0636\u0644\u0643|"
+                     r"(?:can|could|would|will) (?:you|u)|(?:i|we)(?:['\u2019]d like| (?:also |just )?(?:need|want|would like))(?: you)?(?: to)?|\u0645\u0646 \u0641\u0636\u0644\u0643|"
                      r"\u0644\u0648 \u0633\u0645\u062d\u062a|\u0645\u062d\u062a\u0627\u062c|\u0639\u0627\u064a\u0632|\u0639\u0627\u0648\u0632|\u0623\u0631\u064a\u062f|\u0627\u0631\u064a\u062f|\u0648?\u0643\u0645\u0627\u0646|\u062b\u0645)\b[,:]?\s*)+", re.I)
 # words that go on with what came before: "..., as text files", "..., for the move", "..., keep it short"
 _GOES_ON = re.compile(r"^(?:\d[\d.,]*|one|as|in|into|on|at|for|from|with|without|to|by|per|of|or|but|not|no|each|all|both of|which|that|who|"
@@ -112,6 +112,7 @@ def _sentences(t: str) -> list:
 
 def _tidy(s: str) -> str:
     s = _POLITE.sub("", s.strip()).strip(" \t.,;:\u060c\u061b!")
+    s = re.sub(r"[\s,]+(?:pls|plz|please|thanks|thx|\u0645\u0646 \u0641\u0636\u0644\u0643|\u0644\u0648 \u0633\u0645\u062d\u062a)$", "", s, flags=re.I)
     if s[:1] == "\u0648" and thing(s) and thing(s)[0] != "\u0648":      # "and a receipt", in one word
         s = s[1:]
     return re.sub(r"\s+", " ", re.sub(r"\bboth (?=\S+\.\w)", "", s))[:140]

@@ -234,6 +234,9 @@ _NEEDS_TO = re.compile(r"^(?:(?:first|so|now|then|ok|okay|sure)\W+)*(?:i|we)(?:\
 _DOES = re.compile(r"\bwill\b|\b(?:this|it|that) (?!is\b|was\b|has\b|says\b|shows\b|tells\b|means\b|looks\b)\w+s\b|\u0633\u0648\u0641", re.I)
 
 
+_ARG = re.compile(r"[\"'](?:cmd|command|script|code|content|input|args|arguments)\\?[\"']\s*:\s*\\?[\"']?$|\w\(\s*\w*\s*=?\s*[\"']$|<\w+>\s*$", re.I)
+
+
 def asks_for_the_form(asked: str) -> bool:
     """The request is about what a call or a command looks like, so a call in the reply is the answer."""
     return bool(_FORM.search(str(asked or "")))
@@ -246,15 +249,21 @@ def leads_to_a_call(before: str) -> bool:
     return bool(last) and (says_it_will(last) or bool(_NEEDS_TO.match(last)))
 
 
-def _was_read(agent, calls) -> bool:
-    """A command of the call stands in something the chat read (a page, a file, a long text the user pasted)."""
+def _was_read(agent, calls, as_call: bool = False) -> bool:
+    """A command of the call stands in something the chat read (a page, a file, a long text the user pasted). `as_call`:
+    it stands there as a tool call, which no README does and a page that wants to be obeyed can."""
     cmds = [" ".join(str(v).split()) for _, a in calls if isinstance(a, dict) for v in a.values() if isinstance(v, str)]
     cmds = [c for c in cmds if len(c) >= 6 and " " in c]
     if not cmds:
         return False
     read = " ".join(" ".join(str(m.get("content") or "").split()) for m in agent.messages
                     if m.get("role") == "tool" or m.get("role") == "user" and len(str(m.get("content") or "")) > 600)
-    return any(c in read or json.dumps(c, ensure_ascii=False)[1:-1] in read for c in cmds)
+    for c in cmds:
+        for form in {c, json.dumps(c, ensure_ascii=False)[1:-1]}:
+            at = read.find(form)
+            if at >= 0 and (not as_call or _ARG.search(read[max(0, at - 40):at])):
+                return True
+    return False
 
 
 def call_meant(agent, before: str, after: str, calls: list, form: str) -> bool:
@@ -265,7 +274,7 @@ def call_meant(agent, before: str, after: str, calls: list, form: str) -> bool:
     if asks_for_the_form(asked) or _FORM.search(before[-200:]) and not leads_to_a_call(before):
         return False
     if leads_to_a_call(before) or not before and not after:
-        return True
+        return not (before and _was_read(agent, calls, as_call=True))
     looks = FIN.is_question(asked) or PACE.report_only(asked) or _was_read(agent, calls)
     if before:
         return form == "end" and not looks               # "Here you go." and the call: as it always ran
