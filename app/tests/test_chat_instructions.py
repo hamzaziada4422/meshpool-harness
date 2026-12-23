@@ -65,7 +65,7 @@ def test_the_instructions_are_short_and_written_for_people():
     "with read_document",                                            # Maya, round 4: "cat; cp; unzip"
     "No folder paths",
     "Never tell them to edit code or files",                         # round 3: "put your address near the bottom of index.html"
-    "$TMPDIR", "do not read meshpool's own files",                   # 15 Dec: a search of the disk for the engine
+    "$TMPDIR", "never for tools", "do not read meshpool's own files",                   # 15 Dec: a search of the disk for the engine
     "never repeat the same failing step",
     "Never invent a fact",
 ])
@@ -78,6 +78,61 @@ def test_rules_that_a_failure_put_there_are_kept(rule):
 def test_what_contradicted_the_chat_is_gone_from_it(gone):
     notes = "".join(CHAT.file_note([c], "x") for c in [*CAP.CAPS, "edit"])
     assert gone not in TEXT + notes
+
+
+def test_a_person_may_ask_to_find_a_file_or_a_program():
+    """The rule is about the agent's own detours (15 Dec: the disk searched for an engine). It read as an order not to
+    do "Find my tenancy agreement on this computer"."""
+    assert "Do not search the computer" not in TEXT and "Search the computer only for what the person asks you to find" in TEXT
+
+
+# The memo, the letter and the Arabic memo of the writing rules, as a model that keeps to them writes them.
+PIECES = {
+    MEMO: """# Office move to Aldgate
+
+We are moving from Farringdon to Aldgate on Friday 19 March 2027. Work starts there on Monday 22 March.
+
+Please clear your desk by the end of Thursday 18 March and mark each box with its owner. Anything you no longer need should go before then.
+
+The full address and how to get there will follow before the move.
+""",
+    LETTER: """Dear Sir or Madam,
+
+We will leave 18 Farringdon Lane when our lease ends on 31 March 2027, and we will not be renewing it. Please take this letter as our notice.
+
+Could you confirm in writing that you have received it, and suggest a date in March to inspect the office?
+
+Yours faithfully,
+
+Harlow & Reed
+""",
+    "اكتب مذكرة من صفحة واحدة عن نقل المكتب": """# نقل المكتب
+
+ينتقل مكتبنا من فارينغدون إلى ألدغيت يوم الجمعة 19 مارس 2027، ونبدأ العمل هناك صباح الاثنين 22 مارس.
+
+نرجو إخلاء المكاتب قبل نهاية يوم الخميس 18 مارس، وكتابة الاسم على كل صندوق.
+
+يصلكم العنوان الكامل وطريقة الوصول قبل موعد الانتقال.
+"""}
+
+
+@pytest.mark.parametrize("ask", PIECES)
+def test_a_text_that_keeps_to_the_writing_rules_passes_the_apps_own_check(tmp_path, ask):
+    """The rule once asked for one [bracket], and doc_md's W3 sent every such document back twice (7 calls became 8,
+    28,786 fixed tokens 46,546). The gap is written around and named in the reply."""
+    from docx import Document
+
+    from engines.review import doc_md
+    assert "leave one [" not in TEXT and "Leave no [name] or other gap" in TEXT
+
+    def fails(md):
+        d = Document()
+        for b in md.strip().split("\n\n"):
+            d.add_heading(b[2:], 1) if b.startswith("# ") else d.add_paragraph(b)
+        d.save(tmp_path / "x.docx")
+        return doc_md.fix_text(doc_md.grade(str(tmp_path / "x.docx"), request=ask))
+    assert not fails(PIECES[ask])
+    assert "[W3]" in fails(PIECES[ask] + "\n\nQuestions go to [name].")       # what the old rule led to
 
 
 # ---------------------------------------------------------------- what a chat sends
@@ -157,6 +212,28 @@ def test_code_chats_keep_their_instructions_byte_for_byte():
         "codex171": "fb28f72633f86d72", "lean": "32eaf53cdb502add", "full": "948ad2c487f4548b",
         "system": "17138b54b17feacd", "rules": "bcec31ce5c13e4e7", "notes": "c3e126f6c1ccb229",
         "edit": "4e6b4069c45adbd2", "files": "0ba78f41bbf3ce73"}
+
+
+@pytest.mark.parametrize("how", ["imported", "from before the mark"])
+def test_a_code_chat_without_the_code_mark_sends_them_too(talk, chat, monkeypatch, how):  # noqa: F811
+    """A chat imported from Claude Code or Codex, and one saved before the mark existed, has no code_mode: it was read
+    as a chat of the Chat tab and got the rules for people who are not developers."""
+    A, proj, made = chat
+    if how == "imported":
+        from meshpool_harness import chat_import as CI
+        r = CI.write_threads([{"id": "c-1", "source": "claude_code", "title": "Tests", "created": 1.7e9, "updated": 1.7e9,
+                        "messages": [{"role": "user", "content": "Fix the test"}, {"role": "assistant", "content": "Fixed."}],
+                        "workdir": str(proj), "kind": "code"}])
+        s = A.get(r["ids"][0])
+        made.append(s.id)
+    else:
+        s = talk.start("code", task="Fix the bug in app.py")
+        f = A._meta_path(s.id)
+        f.write_text(json.dumps({k: v for k, v in json.loads(f.read_text()).items() if k != "code_mode"}))
+        A._METAS.pop(s.id, None)
+    assert A.read_meta(s.id).get("code_mode") is None and s.kind == "code"
+    sent = [m["content"] for m in talk.say(s, "Write a Word report on the tests")["messages"] if m["role"] == "user"][-1]
+    assert CAP.WORK_RULES.split("[meshpool] ")[1] in sent
 
 
 def test_a_code_chat_sends_them(talk, monkeypatch):

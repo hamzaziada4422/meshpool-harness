@@ -2812,7 +2812,7 @@ class Session:
                     body += "\n\n\u200b" + DCFA.hidden_note(asked_for, caps or []).strip()
                 if caps and not own_text:               # every other agent, every office turn: the owner's working rules
                     from meshpool_harness import capabilities as CAP
-                    body += CAP.work_rules(chat=read_meta(self.id).get("code_mode") is not True)
+                    body += CAP.work_rules(chat=self._goal_mode() != "code")   # an imported Code chat has no code_mode mark
                 from meshpool_harness import pace as PACE
                 quick = (not self.plan and not self.scheduled and not self.goal
                          and PACE.classify(text, bool(images), goal=goal_on) == "quick")   # goal turns: deep work
