@@ -136,3 +136,16 @@ def test_taking_a_figure_out_leaves_the_stages_of_a_cycle():
     d = deck()
     assert T.scrub(d, 1, ["80"])                                   # neither "1,800" nor the source F80
     assert len(d[0]["bullets"]) == 1 and d[0]["steps"][2]["text"] == "Rivers hold 1,800 km3"
+
+
+def test_a_rewrite_of_several_paragraphs_keeps_them():
+    """A deck that follows an example: glued into one line, the rewrite had the wrong number of paragraphs and was dropped."""
+    from engines.forge import follow as F
+    plan = {"slides": [{"texts": {"1.2": ["Sales rose", "Costs fell 9%"]}}]}
+
+    class Model:
+        def chat(self, *a, **k):
+            return {"choices": [{"message": {"content": '{"fixes": [{"slide": 1, "slot": "1.2", "text": ["Sales rose", "Costs fell"]}]}'},
+                                 "finish_reason": "stop"}], "usage": {}}
+    got = F.rewrite("Sales rose, costs fell", plan, [{"slide": 1, "slot": "1.2", "why": "9% is not given"}], Model(), "m")
+    assert got["slides"][0]["texts"]["1.2"] == ["Sales rose", "Costs fell"]

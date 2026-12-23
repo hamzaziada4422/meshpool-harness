@@ -20,7 +20,6 @@ consensus is given by the user or not used); they are reported beside the value 
 from __future__ import annotations
 
 import datetime as dt
-import json
 import re
 import statistics
 

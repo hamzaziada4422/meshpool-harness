@@ -15,7 +15,6 @@ Never raises: with no model, plan() and review() return status "not_run" and the
 """
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 

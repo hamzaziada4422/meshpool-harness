@@ -70,6 +70,8 @@ def _field(k: str, v, owner: dict):
         return next((e for e in v if isinstance(e, (str, int, float))), None) if isinstance(v, list) else _words(v)
     if k == "from" and "formula" in owner:
         return _list("prov", v)
+    if k == "text" and "slot" in owner and isinstance(v, list):      # a rewrite of a place with several paragraphs: one text each
+        return [_words(e) or "" for e in v]
     if k in TEXTS:
         return v if isinstance(v, str) else _words(v)
     if k in ONE_VALUE and isinstance(v, (list, dict)):
