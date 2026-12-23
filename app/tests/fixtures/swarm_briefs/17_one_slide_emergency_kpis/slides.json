@@ -60,9 +60,9 @@
    {
     "type": "text",
     "heading": "Where it goes wrong",
-    "lead": "Weekdays from 18:00 to 22:00",
+    "lead": "103 minutes from 18:00 to 22:00",
     "bullets": [
-     "38% of patients arrive in these four hours",
+     "38% of patients arrive in these four weekday hours",
      "About 334 people left without being seen in November",
      "Open the second triage room on weekday evenings: $21,000 a month"
     ],
@@ -71,11 +71,7 @@
      "F3",
      "F5",
      "F6"
-    ],
-    "figure": {
-     "value": "103 min",
-     "label": "wait on weekday evenings"
-    }
+    ]
    }
   ],
   "source": {
