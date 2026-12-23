@@ -162,12 +162,27 @@ def step(agent, g: dict | None = None) -> None:
 # What the loop's own reader of promises (core._announces_action: "I'll check ...", "Writing it now.") does not know: work
 # said to be under way with no verb, a wait, and Arabic, where the future sits on the verb. These are forms of the
 # model's own reply. Words that only look like them (\u0633\u0646\u0629 "year", \u0633\u0627\u0639\u0629 "hour", \u0647\u062f\u0641 "goal") are not promises.
+#
+# Each form is tied to the place it has in a promise: "On it.", not "a map on it"; "Starting with step 1.", not "Starting
+# with the bank saves you the queue"; "التالي: ...", not "اليوم التالي". In Arabic it takes a verb of work: any verb can stand in the
+# future, and "سأتذكر ذلك" (I will remember that) or "سأجيب بالعربية" promises no work (INTENT review: small talk in
+# Arabic was sent back, the same in English was not).
+_AR_WORK = ("(?:قوم|عمل|ضيف|بدأ|بدا|كتب|جهز|نفذ|نشئ|حضر|عد(?!ك|و)|صمم|عدل|غير|راجع|لخص|ترجم|حول|نسخ|فتح|قرأ|فحص|"
+            "تحقق|بحث|نظف|حذف|رتب|حسب|حفظ(?! ذلك| هذا| ده)|صلح|صحح|دمج|جمع|نقل|صدر|طبق|حدث|شغل|شوف|صنع|ضع|طلع|رسم|كمل|واصل|"
+            "ستخرج|عيد)")
+_AR_DOING = "(?:عمل|تنفيذ|تشغيل|[إا]عداد|تجهيز|تحضير|[إا]نشاء|كتابة|[إا]ضافة|تعديل|تحويل|فحص|قراءة|تلخيص|ترجمة|تصميم)"
+_OK = r"^(?:\W*(?:ok|okay|sure|great|yes|right|perfect|alright|تمام|حاضر|طيب)\b\W*)*(?:just |only )?"
+_A_MOMENT = r"(?:a|one|a few) (?:moment|minute|second|sec|bit|minutes|moments|seconds)\b"
 _WILL = re.compile(
-    r"\b(?:working on (?:it|this|that|them)|on it|(?:give me|in|just|only) (?:a|one|a few) (?:moment|minute|second|sec|bit|minutes|moments|seconds)|"
-    r"one (?:moment|sec|second|minute)|right away|starting (?:with|on)|"
-    r"(?:running|doing|making|creating|writing|preparing) (?:this|that|it|them) (?:now|for you))\b|^next is\b"
-    r"|(?:^|\s)(?:\u0633\u0623(?!\u0644)\S{2,}|\u0633\u0627(?:\u0642\u0648\u0645|\u0639\u0645\u0644|\u0636\u064a\u0641|\u0628\u062f\u0623|\u0628\u062f\u0627|\u0643\u062a\u0628|\u062c\u0647\u0632|\u0646\u0641\u0630|\u0646\u0634\u0626|\u062d\u0636\u0631)\S*|\u0633\u0648\u0641 \u0623\S+|\u062c\u0627\u0631\u064a|\u062c\u0627\u0631\u064d|\u0644\u062d\u0638\u0629|\u0644\u062d\u0638\u0627\u062a|\u0623\u0628\u062f\u0623|\u0627\u0628\u062f\u0623|\u0627\u0644\u062a\u0627\u0644\u064a"
-    r"|\u0647(?:\u0639\u0645\u0644|\u0636\u064a\u0641|\u0628\u062f\u0623|\u0628\u062f\u0627|\u062c\u0647\u0632|\u0643\u062a\u0628|\u063a\u064a\u0631|\u0639\u062f\u0644|\u0634\u0648\u0641|\u0631\u0627\u062c\u0639|\u062d\u0636\u0631|\u0646\u0641\u0630|\u0642\u0648\u0645|\u0637\u0644\u0639)\S*)(?=[\s.:\u060c!]|$)", re.I)
+    r"\b(?:working on (?:it|this|that|them)|i(?:'|\u2019)m on it|give me " + _A_MOMENT + r"|(?:will|ready|done|there|have|(?:'|\u2019)ll)\b[^.]{0,60}\b(?:in (?:just )?" + _A_MOMENT + r"|right away\b)|"
+    r"(?:running|doing|making|creating|writing|preparing) (?:this|that|it|them) (?:now|for you))\b|^next is\b|,\s*(?:just )?one (?:moment|sec|second|minute)\b"
+    r"|" + _OK + r"(?:on it\b|right away\b|(?:one|a) (?:moment|sec|second|minute)\b)"
+    r"|" + _OK + r"(?:i(?:'|\u2019)m )?starting (?:with|on) (?:it|this|that|(?:the )?step \S+|the first (?:one|step|part|file|thing)|(?:the|your) \w+(?: \w*[^\Ws])?)(?: now)?\W*$"
+    r"|(?:^|\s)(?!\u0633\u0627\u0639)(?:(?:\u0633[\u0623\u0627]|\u0633\u0648\u0641 [\u0623\u0627]|\u0647|\u0631\u0627\u062d [\u0623\u0627])" + _AR_WORK + r"\S*|\u062c\u0627\u0631[\u064a\u064d] (?:\u0627\u0644)?" + _AR_DOING + r"\S*)(?=[\s.:\u060c!]|$)"
+    r"|(?:^|\u060c\s*)(?:\u0644\u062d\u0638\u0629|\u0644\u062d\u0638\u0627\u062a|\u0623\u0628\u062f\u0623|\u0627\u0644\u062a\u0627\u0644\u064a)(?=[\s.:\u060c!]|$)", re.I)
+# How the model will answer from here on, or what it will do another day, is no work left undone
+_STANDING = re.compile(r"\b(?:from now on|going forward|from here on|in (?:the )?future|always|whenever|when (?:i(?:'|\u2019)?m|i am|i get|we get) back)\b"
+                       r"|\u0645\u0646 (?:\u0627\u0644\u0622\u0646|\u0627\u0644\u0627\u0646|\u062f\u0644\u0648\u0642\u062a\u064a|\u0647\u0646\u0627 \u0648)|\u062f\u0627\u0626\u0645\u0627|\u0639\u0646\u062f \u0639\u0648\u062f\u062a|\u0639\u0646\u062f\u0645\u0627 \u0623\u0639\u0648\u062f|\u0644\u0645\u0627 [\u0623\u0627]\u0631\u062c\u0639", re.I)
 _WAITS = re.compile(r"\b(?:if you|let me know|would you|do you|shall i|should i|once you|when you|unless you|i(?:'|\u2019)ll need|i will need|"
                     r"can(?:'|\u2019)t|cannot|unable)\b|(?:^|\s)(?:\u0625\u0630\u0627|\u0627\u0630\u0627|\u0644\u0648|\u0647\u0644|\u0644\u0627 \u0623\u0633\u062a\u0637\u064a\u0639|\u0644\u0627 \u064a\u0645\u0643\u0646\u0646\u064a)\s", re.I)
 
@@ -176,7 +191,7 @@ def says_it_will(text: str) -> bool:
     """The text ends by saying that the work comes next, and gives it to nobody else to decide."""
     t = " ".join(re.sub(r"[*_`#>]", "", str(text or "")).split())
     last = re.split(r"(?<=[.!?\u061f:])\s+", t)[-2:]
-    if not last or re.search(r"[?\u061f]\s*$", t) or _WAITS.search(" ".join(last)):
+    if not last or re.search(r"[?\u061f]\s*$", t) or _WAITS.search(" ".join(last)) or _STANDING.search(last[-1]):
         return False
     from meshpool_harness.agent.core import _announces_action
     return any(_WILL.search(x) for x in last) or _announces_action(t)
@@ -203,6 +218,20 @@ def for_a_file(asked: str) -> bool:
                 or FILE.search(asked) and not _COMPOSES.search(asked))
 
 
+# what a person sends or says to another: asked for by its name ("an out of office reply", "رد تلقائي"), its words are
+# the result, as they are after "write"
+_WORDS = frozenset("""letter email mail message text sms reminder announcement post caption tweet ad advert advertisement article
+essay blog story poem song speech toast script note reply response greeting slogan tagline apology complaint description statement bio
+رد رسالة خطاب جواب إيميل ايميل بريد منشور بوست إعلان اعلان مقال كلمة خطبة قصيدة قصة تذكير اعتذار تهنئة تحية دعوة بيان وصف""".split())
+
+
+def wants_words(asked: str) -> bool:
+    """The request is for words, by its verb ("write", "reply") or by what it names ("I need an out of office reply")."""
+    first = re.split(r"(?<=[.!?\u061f])\s|\n", str(asked or "").strip())[0]
+    first = re.sub(r"\bout[ -]of[ -]office\b", "absence", first, flags=re.I)       # its "of" is no preposition
+    return bool(_COMPOSES.search(str(asked or ""))) or thing(_POLITE.sub("", first)) in _WORDS
+
+
 def _claims(sentence: str) -> bool:
     from meshpool_harness.agent.core import claims_done
     return bool(claims_done(sentence))
@@ -215,10 +244,12 @@ def _of_the_work(asked: str, sentence: str) -> bool:
 
 def is_the_text(asked: str, final: str) -> bool:
     """The request was for words, and the reply is those words: what they promise is not the app's to carry out."""
-    if for_a_file(asked) or not _COMPOSES.search(asked):
+    if asks_for_code(asked) and re.search(r"```[^\n]*\n\s*\S", str(final or "")):
+        return True                                       # "Write a shell command that ...": the block is what was asked for
+    if for_a_file(asked) or not wants_words(asked):
         return False
     says = [x for x in re.split(r"(?<=[.!?\u061f\u2026])\s+|\n+", re.sub(r"[*_`#>]", "", str(final or "")).strip()) if x.strip()]
-    if says and _FIRST_STEP.search(says[-1]):
+    if says and (_FIRST_STEP.search(says[-1]) or _THE_WORK.search(says[-1]) and says_it_will(says[-1])):
         return False
     if any(_of_the_work(asked, x) and _claims(x) for x in says):
         return False                                      # "The report is ready." is no report
@@ -252,6 +283,32 @@ def asks_to_look(asked: str) -> bool:
     return PACE.report_only(asked) and not (split(asked) or thing(bare) and not PACE._LOOK.match(bare))
 
 
+_CODE = re.compile(r"\b(?:commands?|one[ -]?liners?|scripts?|snippets?|code|bash|zsh|shell|terminal|powershell|cmd|cli|syntax)\b"
+                   r"|\u0623\u0645\u0631|\u0627\u0645\u0631|\u0623\u0648\u0627\u0645\u0631|\u0627\u0648\u0627\u0645\u0631|\u0633\u0643\u0631[\u064a]?\u0628\u062a|\u0643\u0648\u062f|\u062a\u0631\u0645\u0646\u0627\u0644|\u0637\u0631\u0641\u064a\u0629", re.I)
+_RUNS = re.compile(r"(?:^|[.!?:,]\s+)(?:(?:ok|okay|sure|now|so|first|then|great)\W+)*"
+                   r"(?:(?:i(?:'|\u2019)ll|i will|i(?:'|\u2019)m|i am|i(?:'|\u2019)m going to|i am going to|let me)\s+(?:(?:now|just|first|quickly|go ahead and)\s+)*)?"
+                   r"(?:run|execute|running|executing)\s+(?:this|it|that|these|them|the (?:following )?(?:commands?|script)|the following|this command)"
+                   r"(?:\s+(?:now|for you|first|next|right away|here|command))*\W*$"
+                   r"|(?:^|[.!:\u060c]\s*|\s)(?:\u0633[\u0623\u0627]|\u0647|\u062c\u0627\u0631[\u064a\u064d] (?:\u0627\u0644)?)(?:\u0634\u063a\u0644|\u0646\u0641\u0630|\u062a\u0634\u063a\u064a\u0644|\u062a\u0646\u0641\u064a\u0630)\S*(?:\s+(?:\u0647\u0630\u0627|\u0627\u0644\u0623\u0645\u0631|\u0627\u0644\u0627\u0645\u0631|\u0627\u0644\u062a\u0627\u0644\u064a|\u0630\u0644\u0643|\u062f\u0647|\u0627\u0644\u0622\u0646|\u062d\u0627\u0644\u0627|\u0644\u0643))*\W*$", re.I)
+_DELETES = re.compile(r"(?:^|[\s;&|(`'\"/])(?:rm|rmdir|unlink|shred|del|erase|rd|dd|mkfs\S*|truncate|remove-item)\s|-delete\b|\b(?:os\.(?:remove|unlink|rmdir)|rmtree|\.unlink\()"
+                      r"|\bgit\s+(?:reset|clean|checkout|restore|push)\b", re.I)
+
+
+def asks_for_code(asked: str) -> bool:
+    """The request speaks of a command, a script or a shell: a shell block in the reply can be what it asks for."""
+    return bool(_CODE.search(str(asked or "")))
+
+
+def block_meant(asked: str, said: str, cmd: str) -> bool:
+    """A shell block that ends a reply is run only when the words before it say just that ("Running this now:"), and
+    nothing suggests that it is the answer: "I'll use rm for this:" and "Let me write that for you:" show a command
+    (INTENT review: "write a shell command that deletes all .txt files" deleted them). What deletes is never run from
+    a block: the model is asked for a real call (`_call_shown`)."""
+    said = " ".join(re.sub(r"[*_`#>]", "", str(said or "")).split())
+    return bool(_RUNS.search(said)) and not (asks_to_look(asked) or asks_for_the_form(asked) or asks_for_code(asked)
+                                             or wants_words(asked) and not for_a_file(asked) or _DELETES.search(cmd))
+
+
 def leads_to_a_call(before: str) -> bool:
     """The words right before a call say that it is being made: "I'll make it now:", "Let me look at the file."."""
     t = " ".join(re.sub(r"[*_`#>]", "", str(before or "")).split()).rstrip(" :.\u2026")
@@ -281,11 +338,15 @@ def call_meant(agent, before: str, after: str, calls: list, form: str) -> bool:
     all, make it; an example, an answer about calls, or a page that is quoted shows it, and what is shown never runs.
     In doubt it is not run: the model is told so before the turn ends (`_call_shown`)."""
     asked = str(getattr(agent, "_asked_text", "") or "").split("\n\n" + SEP)[0]
-    if asks_for_the_form(asked) or _FORM.search(before[-200:]) and not leads_to_a_call(before):
+    leads = leads_to_a_call(before)
+    if asks_for_the_form(asked) or _FORM.search(before[-200:]) and not leads:
         return False
-    if leads_to_a_call(before) or not before and not after:
-        return not (before and _was_read(agent, calls, as_call=True))
-    looks = asks_to_look(asked) or _was_read(agent, calls)
+    looks, read = asks_to_look(asked), _was_read(agent, calls)
+    if read and (looks or _was_read(agent, calls, as_call=True)):
+        return False                                      # it stands in the page, however little is said about it
+    if leads or not before and not after:
+        return True
+    looks = looks or read
     if before:
         return form == "end" and not looks               # "Here you go." and the call: as it always ran
     return bool(_DOES.search(after)) and len(after) <= 400 and not looks      # the call, then what it does
@@ -297,7 +358,9 @@ def _call_shown(agent, g: dict, asked: str, final: str) -> str:
     if g.get("shown_n") or asks_to_look(asked) or asks_for_the_form(asked):
         return ""
     probe = {"content": final}
-    if not TC.recover(probe, [t["function"]["name"] for t in agent.tool_schemas()], lambda *a: True):
+    said, cmd = TC.command_at_end(final)
+    block = cmd and leads_to_a_call(said) and not asks_for_code(asked) and (for_a_file(asked) or not wants_words(asked))
+    if not block and not TC.recover(probe, [t["function"]["name"] for t in agent.tool_schemas()], lambda *a: True):
         return ""
     g["shown_n"] = 1
     return ("[meshpool] Your reply holds a tool call written as text, and it was not run: it can as well be an example or "

@@ -392,11 +392,41 @@ def _trailing_json(text: str, names, need_args: bool = False):
 
 # ---------- calls written the way people write them -------------------------------------------------------------------
 _ACTION = re.compile(r"(?:\A|\n)[ \t]*\**Action:?\**:?[ \t]*`?([\w.:/-]+)`?[ \t]*\n+[ \t]*\**Action[ _]Input:?\**:?[ \t]*", re.I)
-_TAG = re.compile(r"(?:\A|\n)[ \t]*<([A-Za-z_][\w.-]*)>\s*((?:<([A-Za-z_][\w.-]*)>.*?</\3>\s*)+)</\1>", re.S)
-_TAG_ARG = re.compile(r"<([A-Za-z_][\w.-]*)>(.*?)</\1>\s*", re.S)
+_TAG_LINE = re.compile(r"(?:\A|\n)[ \t]*<([A-Za-z_][\w.-]*)>")
+_TAG_OPEN = re.compile(r"\s*<([A-Za-z_][\w.-]*)>")
 _THOUGHT = re.compile(r"(?im)^\s*\**Thought:?\**:?[^\n]*\n?")
 _FENCED = re.compile(r"(?:\A|\n)[ \t]*```([\w-]*)[ \t]*\n(.*?)\n[ \t]*```", re.S)
 _PY_CALL = re.compile(r"(?:\A|\n)[ \t]*([A-Za-z_][\w.]*)\(")
+
+
+def _tag_call(text: str, named):
+    """(the start, the end, the tool, its arguments) of `<tool><arg>x</arg></tool>` in the text, or None. It reads forward
+    only, and only from a tag that is a tool's name: one pattern for all of it tried every way to cut an HTML page into
+    tags, and a page of 23 paragraphs held up the whole app for 14 s (INTENT review)."""
+    is_tool, tries = {}, 0
+    for m in _TAG_LINE.finditer(text):
+        tool = m.group(1)
+        if tool not in is_tool:
+            is_tool[tool] = len(is_tool) < 2000 and named(tool)
+        if not is_tool[tool]:
+            continue
+        tries += 1
+        if tries > _FAILED_TRIES:
+            return None
+        args, pos, end = {}, m.end(), f"</{tool}>"
+        while (a := _TAG_OPEN.match(text, pos)):
+            close = f"</{a.group(1)}>"
+            stop = text.find(close, a.end())
+            if stop < 0:
+                break
+            v = text[a.end():stop]
+            args[a.group(1)] = v.strip("\n") if "\n" in v else v
+            pos = stop + len(close)
+        while pos < len(text) and text[pos].isspace():
+            pos += 1
+        if args and text.startswith(end, pos):
+            return m.start(), pos + len(end), tool, args
+    return None
 
 
 def _plain_call(text: str, names):
@@ -411,15 +441,16 @@ def _plain_call(text: str, names):
         rest = text[m.end():]
         rest = re.split(r"\n[ \t]*\**Observation:", rest)[0]
         d = _decode_at(rest, 0) if rest[:1] == "{" else None
-        args = d[0] if d and isinstance(d[0], dict) else None
-        if args is None and rest.strip() and rest[:1] != "{":
-            args = {"input": re.sub(r"\A```\w*\n|\n?```\s*\Z", "", rest.strip()).strip("`")}
+        args, after = (d[0], rest[d[1]:]) if d and isinstance(d[0], dict) else (None, "")
+        if args is None and rest[:1] != "{":          # a plain value: one line, or a code block of its own. More lines can be
+            v = re.match(r"```\w*\n(.*?)\n?```|`?([^\n`]+)`?[ \t]*(?=\n|\Z)", rest, re.S)       # words about it: they would run too
+            if v and (v.group(1) or v.group(2) or "").strip():
+                args, after = {"input": (v.group(1) or v.group(2)).strip()}, rest[v.end():]
         if args is not None:
-            return [(m.group(1), args)], _THOUGHT.sub("", text[:m.start()]).strip(), ""
-    m = _TAG.search(text)
-    if m and named(m.group(1)):
-        args = {k: v.strip("\n") if "\n" in v else v for k, v in _TAG_ARG.findall(m.group(2))}
-        return [(m.group(1), args)], text[:m.start()].strip(), text[m.end():].strip()
+            return [(m.group(1), args)], _THOUGHT.sub("", text[:m.start()]).strip(), after.strip().strip("`").strip()
+    tag = _tag_call(text, named)
+    if tag:
+        return [(tag[2], tag[3])], text[:tag[0]].strip(), text[tag[1]:].strip()
     for m in _FENCED.finditer(text):
         body = m.group(2).strip()
         if body[:1] == "{":
@@ -428,9 +459,13 @@ def _plain_call(text: str, names):
             if c and named(c[0]):
                 return [c], text[:m.start()].strip(), text[m.end():].strip()
     bare = _FENCED.sub(lambda f: "\n" + f.group(2) if f.group(1) in ("", "python", "py", "tool_code") else "", text)
+    tries = 0
     for m in _PY_CALL.finditer(bare):
         if not named(m.group(1)) or len(bare) > 200_000:
             continue
+        tries += 1
+        if tries > _FAILED_TRIES:                     # each try reads the rest of the text
+            break
         try:
             node = ast.parse(bare[m.start():].strip(), mode="eval").body
         except (SyntaxError, ValueError, MemoryError, RecursionError):
@@ -455,8 +490,8 @@ def command_at_end(text: str) -> tuple:
     """(the words before it, the command) of a reply that ends with its only code block, a shell command; ("", "")
     otherwise. Whether it was meant to run is for the caller to say: it can as well be the answer."""
     t = str(text or "")
-    m = _RUN_FENCE.search(t)
-    if not m or t.count("```") != 2:
+    m = _RUN_FENCE.search(t) if t.count("```") == 2 else None
+    if not m:
         return "", ""
     cmd = re.sub(r"(?m)^\$ ", "", m.group(1)).strip()
     return t[:m.start()].strip(), cmd

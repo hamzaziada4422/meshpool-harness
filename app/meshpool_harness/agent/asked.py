@@ -13,7 +13,7 @@ import os
 import re
 from pathlib import Path
 
-from meshpool_harness.agent.things import FILE, goes_back, led, many, stands, thing, things
+from meshpool_harness.agent.things import FILE, PARTS, goes_back, goes_in, led, many, stands, thing, things
 
 SEP = "\u200b"
 MAX_ITEMS, KEEP_FOR = 12, 3          # KEEP_FOR: messages after it that a list with open items stays on the model's mind
@@ -26,12 +26,13 @@ _WH = re.compile(r"^\s*(?:what|whats|which|who|whose|why|how|hows|when|where|is|
                  r"(?:do|have)(?=\s+(?:i|you|we|they|the|these|those)\b))\b"
                  r"|^\s*(?:\u0645\u0627\u0630\u0627|\u0645\u062a\u0649|\u0647\u0644|\u0643\u064a\u0641|\u0644\u0645\u0627\u0630\u0627|\u0623\u064a\u0646|\u0643\u0645|\u0643\u0627\u0645|\u0645\u064a\u0646|\u0641\u064a\u0646|\u0644\u064a\u0647|\u0627\u064a\u0647|\u0625\u064a\u0647)\s", re.I)
 # a sentence that tells something ("I went to the shop, the bank and ...") asks for nothing; "I need", "I want" do
-_TELLS = re.compile(r"^\s*(?:(?:i|we)\s+(?!need\b|want\b|would\b|also\b|just\b|have to\b|wanna\b|gotta\b|must\b)|(?:i'm|i've|we're|we've|he|she|it|"
-                    r"they|there|this|that|these|those|thanks|thank)\b)", re.I)
+_TELLS = re.compile(r"^\s*(?:(?:i|we|you)\s+(?:(?:also|just|still)\s+)?(?!need\b|want\b|would\b|also\b|just\b|still\b|have to\b|wanna\b|gotta\b|must\b|should\b|can\b|could\b)|(?:i'm|i've|we're|we've|he|she|it|"
+                    r"they|there|this|that|these|those|thanks|thank)\b"
+                    r"|(?:the|my|our|your)\s+(?:[\w'-]+\s+){1,3}?(?:also\s+)?(?:needs?|has|have|had|is|are|was|were|should|must|will|does|did|wants?)\b)", re.I)
 _EXPLAIN = re.compile(r"\s*(?:explain|describe|compare|define|tell me (?:what|how|why|if|which|about))\b"
                       r"|\s*(?:\u0627\u0634\u0631\u062d|\u0642\u0627\u0631\u0646)", re.I)
 _POLITE = re.compile(r"^\s*(?:(?:please|pls|plz|hi|hello|hey|ok|okay|so|now|and|also|then|next|finally|plus|first|"
-                     r"(?:can|could|would|will) (?:you|u)|(?:i|we)(?:['\u2019]d like| (?:also |just )?(?:need|want|would like))(?: you)?(?: to)?|\u0645\u0646 \u0641\u0636\u0644\u0643|"
+                     r"(?:can|could|would|will) (?:you|u)|(?:can|could|may) (?:i|we)(?: (?:also|just|please))*(?: (?:get|have))?|(?:i|we)(?:['\u2019]d(?: also)? like| (?:(?:also|just|still) )?(?:need|want|would (?:also )?like))(?: you)?(?: to)?|\u0645\u0646 \u0641\u0636\u0644\u0643|"
                      r"\u0644\u0648 \u0633\u0645\u062d\u062a|\u0645\u062d\u062a\u0627\u062c|\u0639\u0627\u064a\u0632|\u0639\u0627\u0648\u0632|\u0623\u0631\u064a\u062f|\u0627\u0631\u064a\u062f|\u0648?\u0643\u0645\u0627\u0646|\u062b\u0645)\b[,:]?\s*)+", re.I)
 # words that go on with what came before: "..., as text files", "..., for the move", "..., keep it short"
 _GOES_ON = re.compile(r"^(?:\d[\d.,]*|one|as|in|into|on|at|for|from|with|without|to|by|per|of|or|but|not|no|each|all|both of|which|that|who|"
@@ -45,6 +46,14 @@ _SEVERAL = re.compile(r"\b(?:files|documents|docs|things|items|pieces|jobs|tasks
                       r"|^\s*(?:\S+\s+){0,3}(?:need|want|make|create|write|prepare|do|\u0645\u062d\u062a\u0627\u062c|\u0639\u0627\u064a\u0632|\u0627\u0643\u062a\u0628|\u062c\u0647\u0632|\u0623\u0631\u064a\u062f)(?: me| us)?\s*$", re.I)
 _COUNTED = re.compile(r"\b(?:these|following|files|documents|docs|things|items|jobs|tasks|two|three|four|five|six|[2-9])\b|[\u0662-\u0669]|\u0645\u0644\u0641\u0627\u062a|\u062d\u0627\u062c\u0627\u062a|\u0645\u0647\u0627\u0645", re.I)
 _LEADS = re.compile(r"\s*(?:also|then|next|finally|plus|and)\b|\s*(?:\u0648?\u0643\u0645\u0627\u0646|\u062b\u0645)\s", re.I)
+# "I also need", "You also forgot", "Can I then get": the word stands inside the clause and parts nothing
+_NO_WORDS = re.compile(r"^\W*(?:(?:i|we|you|u|he|she|they|it|can|could|would|will|may|might|should|must|do|does|did|and|but|so|or|please|also|just|then|"
+                       r"i(?:'|\u2019)d|we(?:'|\u2019)d|\u0648|\u0623\u0646\u0627|\u0627\u0646\u0627|\u0646\u062d\u0646|\u0627\u062d\u0646\u0627|\u0625\u062d\u0646\u0627|\u0645\u0645\u0643\u0646|\u0643\u0645\u0627\u0646|\u0623\u064a\u0636\u0627)\b\W*)+$", re.I)
+_CREATES = re.compile(r"\s*(?:make|create|build|generate|produce|prepare|draft|write|design|put together|draw up|\u0627\u0639\u0645\u0644|\u0625\u0639\u0645\u0644|\u0627\u0643\u062a\u0628|\u062c\u0647\u0632|\u062d\u0636\u0631|\u0635\u0645\u0645|"
+                      r"\u0623\u0646\u0634\u0626|\u0627\u0646\u0634\u0626|\u0633\u0648\u064a|\u0627\u0635\u0646\u0639)", re.I)
+_WANTS = re.compile(r"\s*(?:(?:hi|hello|hey|please)\W+)*(?:(?:i|we)(?:['\u2019]d like| (?:need|want|would like))|\u0645\u062d\u062a\u0627\u062c|\u0639\u0627\u064a\u0632|\u0639\u0627\u0648\u0632|\u0623\u0631\u064a\u062f|\u0627\u0631\u064a\u062f)", re.I)
+# a sentence that says itself that it adds one more thing: "Also a budget.", "I also need a budget.", "I need a budget too."
+_ADDS = re.compile(r"\s*(?:(?:i|we|you|can|could|would|will|please|\u0623\u0646\u0627|\u0627\u0646\u0627)\s+){0,3}(?:also|\u0643\u0645\u0627\u0646)\b|.*\s(?:too|as well|\u0623\u064a\u0636\u0627|\u0627\u064a\u0636\u0627|\u0643\u0645\u0627\u0646)\W*$", re.I | re.S)
 _ALSO = re.compile(r"\s*(?:[;\u061b]|,?\s+(?:and then|and also|as well as|then|also|plus)\s|\s\+\s|\s\u062b\u0645\s|\s\u0648\u0643\u0645\u0627\u0646\s|\s\u0643\u0645\u0627\u0646\s|\s\u0648\u0623\u064a\u0636\u0627\s)\s*", re.I)
 _SOFT = re.compile(r"\s*[,\u060c]\s*(?:and\s+|&\s*|\u0648(?=\s))?|\s+(?:and|&|\u0648)\s+|\s+(?=\u0648[\u0621-\u064a]{3})", re.I)
 _OWN_FILE = re.compile(r"^(.{3,}?)\s+with\s+(an?\s.{3,}?\s+(?:in|as)\s+(?:a|an|its|their)\s+(?:separate|own|second|different)\b.*)$", re.I | re.S)
@@ -62,7 +71,7 @@ def split(text: str) -> list:
         t = re.sub(r"(?:^|\s+)(?=\(?[1-9][.)]\s+\S)", "\n", t).strip()
     rows = [m.group(1) for m in _ITEM.finditer(t)]
     out = _rows(t, rows) if len(rows) >= 2 else _sentences(t) if len(t) <= 1200 else []
-    out = list(dict.fromkeys(x for x in map(_tidy, out) if x))
+    out = list(dict.fromkeys(x for x in map(_tidy, out) if x and not _NO_WORDS.match(x)))
     return out if 2 <= len(out) <= MAX_ITEMS else []
 
 
@@ -86,13 +95,24 @@ def _rows(t: str, rows: list) -> list:
 
 
 def _sentences(t: str) -> list:
-    out, seen, anchor = [], [], ""
+    """The things the sentences ask for. After a sentence that asked for something, one that neither makes ("Make a
+    checklist.") nor adds ("Also a budget.") is about that thing: "Include a summary, a table and a chart.", "I want a
+    photo and a map." So is what goes into it, however it is said: "Also add a chart."."""
+    out, seen, anchor, wants = [], [], "", False
     sents = [x.strip() for x in re.split(r"(?<=[.!?\u061f])\s+|\n+", t) if x.strip()]
     for s in sents:
         got = _sentence(s)
+        bare, adds = _POLITE.sub("", s), bool(_LEADS.match(s) or _ADDS.match(s))
+        if got and (out or anchor and (thing(anchor) or FILE.search(anchor))):
+            makes = _CREATES.match(bare) is not None
+            if not (adds or makes or wants and _WANTS.match(s)) or goes_in(bare) or not makes and all(thing(x) in PARTS for x in got):
+                names = {f.lower() for f in FILE.findall(" ".join(out + [anchor]))}
+                got = [x for x in got if any(f.lower() not in names for f in FILE.findall(x))]      # a job on a file of its own
+                adds = True
+        wants = wants or bool(_WANTS.match(s))
         if len(got) == 1:
             x, n = got[0], thing(got[0])
-            if _LEADS.match(s) and (out or anchor) and (n or led(x) or FILE.search(x)) and not goes_back(x):
+            if adds and (out or anchor) and (n or led(x) or FILE.search(x)) and not goes_back(x):
                 got = [anchor, x] if anchor else [x]      # "I need a letter. Also a budget."
             elif stands(x) and (n not in seen or re.search(r"\s(?:to|for|about|on|of)\s", x)):
                 got = [x]                                 # not "Write a letter to Sam. I want a polite letter."
@@ -110,9 +130,12 @@ def _sentences(t: str) -> list:
     return out
 
 
+_VERBAL = re.compile(r"(?!(?:an?|the|my|our)\b)[a-z]+(?:s|ed)?\s+(?:an?|the|my|our|some|to)\b|(?:needs?|wants?|has|have|should|must|is|are)\b", re.I)
+
+
 def _tidy(s: str) -> str:
     s = _POLITE.sub("", s.strip()).strip(" \t.,;:\u060c\u061b!")
-    s = re.sub(r"[\s,]+(?:pls|plz|please|thanks|thx|\u0645\u0646 \u0641\u0636\u0644\u0643|\u0644\u0648 \u0633\u0645\u062d\u062a)$", "", s, flags=re.I)
+    s = re.sub(r"[\s,]+(?:pls|plz|please|thanks|thx|too|as well|also|\u0645\u0646 \u0641\u0636\u0644\u0643|\u0644\u0648 \u0633\u0645\u062d\u062a)$", "", s, flags=re.I)
     if s[:1] == "\u0648" and thing(s) and thing(s)[0] != "\u0648":      # "and a receipt", in one word
         s = s[1:]
     return re.sub(r"\s+", " ", re.sub(r"\bboth (?=\S+\.\w)", "", s))[:140]
@@ -132,13 +155,15 @@ def _sentence(s: str) -> list:
     if m and not FILE.search(m.group(1)) and not _AFTER_COLON_NOT.search(m.group(1)):
         got, head = _cut(m.group(2))[0], _POLITE.sub("", m.group(1))
         own = sum(bool(thing(x) or stands(x)) for x in got)
-        if len(got) > 1 and all(len(x.split()) <= 6 and not _WH.match(x) and not re.search(r"\bor\b", x) for x in got) \
+        if len(got) > 1 and not any(goes_in(x) and not FILE.search(x) for x in got) and all(len(x.split()) <= 6 and not _WH.match(x) and not re.search(r"\bor\b", x) for x in got) \
                 and own and (_SEVERAL.search(m.group(1)) or own * 2 >= len(got) and (not thing(head) or many(head))):
             return got                                    # "Plan a trip to Luxor: itinerary, packing list and costs"
         return [s]                                        # "Columns: name, age and city", "Page one answers: buy or walk away, and why"
     pieces, seps, strong, pos = [], [], [], 0
     for m in [*_ALSO.finditer(s), None]:                  # at "and also", "then", ";" first, then at the commas in between
         part = s[pos:m.start() if m else len(s)]
+        if m and (_NO_WORDS.match(part) or re.fullmatch(r"\s*also\s*", m.group(), re.I) and _VERBAL.match(s[m.end():])):
+            continue                                      # "I also need", "the deck also needs": inside one clause
         if part.strip() and not (_GOES_ON.match(part.strip()) and pieces):
             ps, ss = _cut(part)
             if pieces and ps:

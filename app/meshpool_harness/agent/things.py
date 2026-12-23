@@ -28,18 +28,18 @@ checklist list agenda minutes schedule timetable calendar itinerary rota roster 
 inventory catalog catalogue directory menu recipe summary outline overview analysis swot review survey questionnaire quiz
 exam test form worksheet template sheet spreadsheet workbook table chart graph diagram dashboard infographic model
 calculator presentation deck slideshow slides slide poster flyer flier leaflet brochure pamphlet banner sign label card
-invitation invite logo icon illustration drawing picture image map video draft email mail message text sms reminder announcement
+invitation invite logo icon illustration drawing picture photo image map video draft email mail message text sms reminder announcement
 newsletter post caption tweet ad advert advertisement article essay blog story poem song speech toast script program app
 website webpage page site faq guide guidebook handbook manual tutorial readme document doc file pdf csv zip archive folder
 backup copy version translation transcript note notes key description statement application petition complaint apology
-okrs kpis questions ics vcard booklet ebook book syllabus curriculum lesson scorecard excel powerpoint ppt
+reply response greeting slogan tagline okrs kpis questions ics vcard booklet ebook book syllabus curriculum lesson scorecard excel powerpoint ppt
 """.split())
 _AR_THING = frozenset("""
 خطاب رسالة جواب ميزانية موازنة قائمة لستة ليستة جدول خطة دليل كتيب استمارة نموذج عقد اتفاقية فاتورة إيصال ايصال وصل سند سيرة
 تقرير ملخص عرض مذكرة دعوة بطاقة كارت كرت شهادة إعلان اعلان بوستر ملصق منشور بوست إيميل ايميل بريد مقال مقالة كشف سياسة محضر
 اختبار امتحان كويز أسئلة اسئلة استبيان وصفة منيو برنامج موقع صفحة تطبيق شعار لوجو رسم مخطط ملف مستند وثيقة ورقة نسخة ترجمة
 كلمة خطبة قصيدة بيان تذكير ميثاق سجل حاسبة شريحة شرائح برزنتيشن بروشور فلاير لافتة إقرار توصية جواب شيت ميمو أجندة اجندة
-تلخيص تحليل فولدر مجلد سيفي اكسل باوربوينت بوربوينت
+تلخيص تحليل فولدر مجلد سيفي اكسل باوربوينت بوربوينت رد اعتذار تهنئة تحية قصة
 """.split())
 _AR_THING = _AR_THING | {re.sub("[أإآ]", "ا", w) for w in _AR_THING}
 # "a budget tracker", "a profit and loss sheet": the word before them says what they hold, so "a budget and expense
@@ -56,7 +56,24 @@ _PREP = re.compile(r"(?<![\w-])(?:to|for|by|at|as|in|into|on|onto|about|of|from|
                    r"where|when|while|because|so|has|have|based|over|under|after|before|during|against|via|through|"
                    r"\w{3,}ing(?=\s+(?:an?|the|my|our|your|his|her|their|two|three|some)\b))(?![\w-])", re.I)
 _HAS = frozenset("with without including containing has have comparing between covering showing listing called named titled".split())
-_AR_PREP = re.compile(r"(?:^|\s)(?:(إلى|الى|في|كملفات|كملف)(?=\s)|(عن|حول|من|بين|على|مع|فيه|فيها|يحتوي|تحتوي|بها|به|بدون|باسم)(?=\s)|(لل|لـ|ل)(?=[" + _AR + r"]{2}))", re.I)
+# the last ones say what a thing holds: "خطة تشمل ميزانية" (a plan that includes a budget), "موقع بصفحة رئيسية" (with a home page)
+_AR_PREP = re.compile(r"(?:^|\s)(?:(إلى|الى|في|كملفات|كملف)(?=\s)|(عن|حول|من|بين|على|مع|فيه|فيها|عليه|عليها|بها|به|بدون|باسم|"
+                      r"(?:شامل|متضمن)[ةا]?|(?:[يت](?:شمل|تضمن|ضم|حتوي|حوي|عرض|وضح|شرح|غطي|بين|ناقش|تناول|تكلم|تحدث|ركز|ذكر))(?:\s+على|\s+عن)?)(?=\s)|"
+                      r"(?=(ب(?:ال)?)(?:صفح|صور|جدول|جداول|رسم|رسوم|خريط|ملخص|مقدم|قائم|نموذج|عنوان|شعار))|(لل|لـ|ل)(?=[" + _AR + r"]{2}))", re.I)
+# "Add a chart", "include a summary", "ضيف جدول": the verb of what goes INTO a thing. What it names is a part of that thing,
+# however it is listed; it makes nothing a person is handed on its own
+_INTO = re.compile(r"^\W*(?:(?:also|then|and|please|now|just|next|finally|make sure (?:to|you)|be sure to)\s+)*(?:(?:add|include|insert|put|attach|embed|"
+                   r"append|incorporate|merge|combine|replace)\b|(?:use|show|place|feature|mention|cover|contain|join|swap)\s+(?:an?|the|my|our|some|one|two|three)\b)"
+                   r"|^\W*و?(?:أضف|اضف|أضيفي|اضيفي|ضيف|ضيفي|حط|حطي|ضع|ضعي|أدرج|ادرج|أدخل|ادخل|زود|أرفق|ارفق|استخدم|استعمل|اذكر|أذكر|ادمج|دمج|اجمع)\s", re.I)
+_IN_IT = re.compile(r"\b(?:on|in|into|inside|within) (?:it|them)\b|(?:^|\s)(?:فيه|فيها|فيهم|عليه|عليها|بداخله|بداخلها)(?=\s|$)", re.I)
+# "a chart and a table in the report", "a photo and a map on the poster": they go into a thing that is there
+_IN_DOC = re.compile(r"\b(?:in|into|inside|on)\s+(?:the|my|our|your|this|that)\s+([\w'-]+(?:\s+[\w'-]+)?)\s*$", re.I)
+_BOXES = frozenset("folder file zip archive directory desktop".split())
+_SHEETS = frozenset("poster flyer flier leaflet brochure card page slide sign banner label menu website site cover".split())
+# nouns that are mostly a part of something: they stand alone when they are asked for alone, not when they are added
+PARTS = frozenset("table chart graph diagram picture image photo map logo icon drawing illustration page slide title caption "
+                  "description key جدول رسم صورة خريطة شعار لوجو صفحة شريحة".split())
+_SAME = re.compile(r"^\W*(?:(?:an?|another|one|the|و)\s+)*cop(?:y|ies)\b(?!\s+of\b)|^\W*و?نسخة\s+(?:إلى|الى|ل)", re.I)       # "an email to Tom and a copy to Sara"
 _BACK = re.compile(r"\b(?:it|its|them|itself)\b|^\W*(?:that|this|these|those)\b(?!\s+\w)|\bones?\W*$|(?:^|\s)[" + _AR + r"]{3,}(?:ها|هم|هما)(?:\s|$)", re.I)
 _INSIDE = re.compile(r"\b(?:at|on) (?:the )?(?:top|bottom|end|start|beginning|side|back|front|cover|last page|first page)\b|\binside\b|^\W*save (?:as|to|in)\b", re.I)
 _MAKES = re.compile(r"^(?:\W*(?:please|also|then|and|now|next|finally|kindly)\b)*\W*(?:make|create|build|generate|produce|prepare|draft|write|"
@@ -140,10 +157,10 @@ class _Piece:
         self.arabic = bool(re.match("[^A-Za-z]*[" + _AR + "]", text))
         if self.arabic:
             ms = list(_AR_PREP.finditer(text))
-            self.prep = "" if not ms else "has" if ms[-1].group(2) else "to"
+            self.prep = "" if not ms else "has" if ms[-1].group(2) or ms[-1].group(3) else "to"
             after = text[ms[-1].end():] if ms else ""
             self.det = "the" if re.match(r"\s*(?:ال|لل)", self._head()) else "a"
-            self.obj = "the" if after.startswith("ال") or ms and ms[-1].group(3) == "لل" else "a"
+            self.obj = "the" if after.startswith("ال") or ms and ms[-1].group(4) == "لل" else "a"
         else:
             head = next(iter(_DETS.finditer(text)), None)
             ms = [m for m in _PREP.finditer(text) if m.start()]
@@ -160,7 +177,7 @@ class _Piece:
 
 def _own(last: _Piece, p: _Piece, making: bool) -> bool:
     """`p` stands next to the thing `last` names, not next to what `last` says about it."""
-    if not p.noun or led(p.text) or _INSIDE.search(p.text) or p.det != "a" and goes_back(p.text):
+    if not p.noun or led(p.text) or _INSIDE.search(p.text) or _SAME.search(p.text) or p.det != "a" and goes_back(p.text):
         return False                                      # "a tweet to promote it" is a thing, "send it to me" is not
     if p.prep and p.prep == last.prep != "with" and last.noun and not p.arabic:
         return True                                       # "the contract as text and the letter as text"
@@ -177,7 +194,8 @@ def _own(last: _Piece, p: _Piece, making: bool) -> bool:
     if p.det == "a":
         return last.obj != "a" or last.prep == "to"
     # "a letter to the bank, budget and checklist" is a list in a hurry; "a guide to the invoices and contracts" is not
-    return not p.det and bool(last.noun) and last.prep in ("to", "for") and not many(p.text)
+    # nor is "a policy for email, text and phone use": there the first of them has no "the" either
+    return not p.det and bool(last.noun) and last.prep in ("to", "for") and bool(last.obj) and not many(p.text)
 
 
 def _job(piece: str) -> bool:
@@ -200,9 +218,25 @@ def led(piece: str) -> bool:
     return bool(re.match(rf"\s*(?!(?:{_INDEF}|{_POSS}|{_DEF})\b)[a-z'-]+ (?:me |us |up |out )?(?:{_INDEF}|{_POSS}|{_DEF})\s", piece, re.I))
 
 
+def goes_in(piece: str) -> bool:
+    """The piece says what goes into a thing: "add a chart", "حط خريطة"."""
+    return bool(_INTO.match(piece))
+
+
+def _works(piece: str) -> bool:
+    """The piece is led by a verb that makes nothing new: "add a chart", "merge the letter", "update sales.xlsx"."""
+    return not _MAKES.match(piece) and (goes_in(piece) or led(piece) or _job(piece))
+
+
 def stands(piece: str) -> bool:
     """A sentence, a line or a row that asks for one thing of its own."""
-    return bool(_asks_new(piece) or thing(piece) and _det(piece) == "a" and not _INSIDE.search(piece))
+    return not _SAME.search(piece) and bool(_asks_new(piece) or thing(piece) and _det(piece) == "a" and not _INSIDE.search(piece))
+
+
+def _in_doc(piece: str) -> bool:
+    m = _IN_DOC.search(piece)
+    n = thing(m.group(1)) if m else ""
+    return bool(n) and n not in _BOXES and (n in _SHEETS or not re.match(r"on\b", m.group(), re.I))
 
 
 def things(pieces: list, seps: list, strong: tuple = ()) -> list:
@@ -212,23 +246,37 @@ def things(pieces: list, seps: list, strong: tuple = ()) -> list:
         return pieces
     if any(re.search(r"\bor\b|(?:^|\s)(?:أو|او)\s", p, re.I) for p in pieces[1:]):
         return [_join(pieces, seps)]
+    k = max((i for i, p in enumerate(pieces) if _IN_IT.search(p) or i and _in_doc(p)), default=-1)
+    while k > 0 and not (_MAKES.match(pieces[k]) or goes_in(pieces[k]) or led(pieces[k])):
+        k -= 1
+    if k >= 0:                                            # "..., I want a photo and a map on it": all of it is about the thing before
+        pieces, seps, strong = pieces[:k + 1], seps[:k + 1], tuple(i for i in strong if i < k)
+        if k < 1 or len(pieces) < 3:
+            return [_join(pieces, seps)]
+        pieces, seps = pieces[:k], seps[:k]
     making = bool(_MAKES.match(pieces[0]))
     out, last = [[0]], _Piece(pieces[0])
     named = [bool(FILE.search(p)) and not re.sub(r"\W|^(?:the|both)\b", "", FILE.sub("", p, count=1), flags=re.I) for p in pieces]
     f0 = FILE.search(pieces[0])
     each = f0 is not None and _TO_EACH.search(pieces[0][:f0.start()]) is not None and not last.noun      # "add a total to a.xlsx and b.xlsx"
+    works = _works(pieces[0])                             # the verb in charge: what follows "add" is added, whatever it is
     for i in range(1, len(pieces)):
         t = pieces[i]
         p = _Piece(t)
+        if goes_in(t) and not _job(t) or works and not (named[i] or _asks_new(t) or _job(t) and not thing(t) or led(t) or i in strong and not goes_in(pieces[out[-1][0]])):
+            works = works or goes_in(t)
+            out[-1].append(i)
+            continue
+        works = _works(t)
         if named[i]:
             new = each
         elif i in strong:
-            new = _own(last, p, making) or _asks_new(t) or not goes_back(t) and (
+            new = _own(last, p, making) or _asks_new(t) or not goes_back(t) and not _SAME.search(t) and (
                 last.prep != "with" and (bool(p.noun) or p.det == "a") or
                 led(t) or bool(FILE.search(t))
                 or re.match("[" + _AR + "]", t) is not None and len(t.split()) > 1)
         else:
-            unknown = len(pieces) > 2 and making and last.noun and not last.prep and p.det == "a" == _det(t) and not goes_back(t)
+            unknown = len(pieces) > 2 and making and last.noun and not last.prep and p.det == "a" == _det(t) and not goes_back(t) and not _SAME.search(t)
             new = _own(last, p, making) or unknown or _asks_new(t) or _job(t) and (len(out) > 1 or not t.lower().endswith(("both", "all")))
         if new:
             out.append([i])

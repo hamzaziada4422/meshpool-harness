@@ -10647,14 +10647,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         return str(getattr(self, "_asked_text", "") or "").split("\n\n\u200b")[0]
 
     def _command_meant(self, msg: dict, offered: list) -> bool:
-        """"Running this now:" and a shell block, with no call: the block is the call. Never when the request was for
-        words (a question, "show me the command"), or when the reply only shows a command."""
+        """"Running this now:" and a shell block, with no call: the block is the call (intent.block_meant)."""
         from meshpool_harness.core import textcalls as TC
         said, cmd = TC.command_at_end(msg.get("content"))
         tool = CF.name_of("bash", offered)
-        asked = self._own_words()
-        if not (cmd and tool and self._finish in CF.WHOLE and INT.leads_to_a_call(said)) or self.plan \
-                or INT.asks_to_look(asked) or INT.asks_for_the_form(asked):
+        if not (cmd and tool and self._finish in CF.WHOLE) or self.plan or not INT.block_meant(self._own_words(), said, cmd):
             return False
         import uuid
         msg["content"] = said
