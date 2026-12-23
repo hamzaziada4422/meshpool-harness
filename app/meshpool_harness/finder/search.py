@@ -13,6 +13,7 @@ import re
 import sqlite3
 from pathlib import Path
 
+from meshpool_harness.finder import exact as E
 from meshpool_harness.finder import index as I
 from meshpool_harness.finder import language as L
 
@@ -35,7 +36,9 @@ class _Word:
         self.whole: set[str] = set()                                    # meanings of a longer term this word is part of
         for i, f in enumerate(fs):
             self.add(f, 1.0 if i == 0 else 0.9)
-        self.start = text if len(text) >= 2 else ""                     # "invo" for invoice
+        self.unspaced = L.unspaced(text)
+        start = text.removesuffix("'s").replace("'", "")                # as words are stored: "landlord's" is landlord
+        self.start = start if len(start) >= 2 or self.unspaced else ""  # "invo" for invoice
         self.weight = 1.0
 
     def add(self, term: str, how: float) -> None:
@@ -43,19 +46,20 @@ class _Word:
             self.by[term] = how
 
     def met(self, terms, only=None) -> float:
-        best = max((how for t, how in self.by.items() if t in terms and (only is None or t in only)), default=0.0)
+        few, many = (self.by, terms) if len(self.by) <= len(terms) else (terms, self.by)
+        best = max((self.by[t] for t in few if t in many and (only is None or t in only)), default=0.0)
         if only is not None:
             return best
-        if best < 0.8 and self.start and any(t.startswith(self.start) and t[:2] != "zz" for t in terms):
+        if best < 0.8 and self.start and any(t.startswith(self.start) and t[0] != L.MEANING for t in terms):
             best = 0.8
         return best
 
 
 def _query(q: str, db) -> list[_Word]:
     lex = L.lexicon()
-    ws = L.words(q)[:24]
+    ws = L.words(q, asked=True)[:24]
     fs = [L.forms(w) for w in ws]
-    out = {i: _Word(w, fs[i]) for i, w in enumerate(ws) if w not in L.STOP}
+    out = {i: _Word(w, fs[i]) for i, w in enumerate(ws) if not L.small(w) and not (L.unspaced(w) and w in ws[:i])}
     if not out:                                                         # only small words: search for them as typed
         out = {i: _Word(w, fs[i]) for i, w in enumerate(ws)}
     known = {t for w in out.values() for t in w.by
@@ -78,8 +82,9 @@ def _query(q: str, db) -> list[_Word]:
     meanings()
     slips = False
     for i, w in out.items():
-        if len(w.by) > len(w.forms) or known & set(w.by) or \
-                (w.start and db.execute("SELECT 1 FROM terms WHERE term>=? AND term<? LIMIT 1", (w.start, w.start + "\uffff")).fetchone()):
+        written = bool(known & set(w.by) or
+                       (w.start and db.execute("SELECT 1 FROM terms WHERE term>=? AND term<? LIMIT 1", (w.start, w.start + "\uffff")).fetchone()))
+        if _inside(w, written, db) or len(w.by) > len(w.forms) or written:
             continue
         first = w.forms[0][:1]
         pool = [t for (t,) in db.execute("SELECT term FROM terms WHERE term>=? AND term<?", (first, first + "\uffff"))]
@@ -104,6 +109,38 @@ def _query(q: str, db) -> list[_Word]:
     return list(out.values())
 
 
+def _inside(w: _Word, written: bool, db) -> bool:
+    """Longer words that hold this one anywhere: "4090" in RTX4090Ti, "contractor" in subcontractor, the last digits of
+    a number. Short ones ("rent" in current) only when nobody wrote the word itself."""
+    least = 3 if not written or re.search(r"\d", w.start) else 5
+    subs = [s for s in dict.fromkeys((w.start, w.forms[0])) if len(s) >= least] if not w.unspaced else []
+    if not subs:
+        return False
+    every, got = _all_words(db), set()
+    for s in subs:
+        at = every.find(s)
+        while at >= 0:
+            a, b = every.rfind("\n", 0, at) + 1, every.find("\n", at)
+            if a < at:                                                  # at the start of a word is met anyway (_Word.start)
+                got.add(every[a:b])
+            at = every.find(s, b)
+    for t in sorted(got, key=len)[:400]:
+        w.add(t, 0.6 if written else 0.8)
+    return bool(got)
+
+
+_WORDS: list = [None, ""]                  # [state of the database file, every stored word, one a line]
+
+
+def _all_words(db) -> str:
+    """Read again only when the database has changed: over thousands of long chats it takes a tenth of a second."""
+    st = I.file().stat()
+    now = (str(I.file()), st.st_mtime_ns, st.st_size)
+    if _WORDS[0] != now:
+        _WORDS[:] = [now, "\n".join(t for (t,) in db.execute("SELECT term FROM terms") if t[0] != L.MEANING) + "\n"]
+    return _WORDS[1]
+
+
 def _match(words: list[_Word], least: float) -> str:
     terms = dict.fromkeys(f'"{t}"' for w in words for t, how in w.by.items() if how >= least)
     terms.update(dict.fromkeys(f'"{w.start}"*' for w in words if w.start))
@@ -121,10 +158,13 @@ def passages(q: str, want: str, db, order: dict | None = None, limit: int = 24) 
     words = _query(q, db)
     if not words:
         return {k: [] for k in want}
-    if len(ask := " ".join(L.words(q))) < 3:                            # the first letters: names, and that very word
+    ask = " ".join(L.words(q, asked=True))
+    names = len(ask) < 3 and not L.unspaced(ask)
+    if names:                                                           # the first letters: names, and that very word
         words[0].start = ""
     by: dict[int, list] = {}
-    for least in (0.8, 0.5):                                            # near meanings are looked up only when little says it outright
+    # near meanings are looked up only when little says it outright
+    for least in (0.8, 0.5) if _match(words, 0.5) else ():
         by.clear()
         for doc, o, role, terms, text in db.execute(
                 "SELECT doc, ord, role, terms, text FROM passages WHERE passages MATCH ? ORDER BY rank LIMIT ?", (_match(words, least), POOL)):
@@ -154,7 +194,7 @@ def passages(q: str, want: str, db, order: dict | None = None, limit: int = 24) 
                 best = (rank, role, text)
         named = max((_part(words, terms) for _, role, terms, _ in ps if role == "title"), default=0)
         out.append({"key": r[0], "title": r[1], "score": max(scores), "named": named, "role": best[1], "text": best[2]})
-    if len(ask) < 3:
+    if names:
         have = {h["key"] for h in out}
         out += [{"key": k, "title": t, "score": 1.0, "named": 1.0, "role": "title", "text": ""}
                 for k, t in db.execute("SELECT key, title FROM docs") if k not in have and any(w.startswith(ask) for w in L.words(t))]
@@ -165,14 +205,17 @@ def passages(q: str, want: str, db, order: dict | None = None, limit: int = 24) 
         top = max((h["score"] for h in hs), default=0)
         res[k] = [h for h in hs if h["score"] >= NEAR_BEST * top][:limit]
         for h in res[k]:
-            h.update(_shown(h.pop("text"), words) if h["role"] != "title" else {"snippet": "", "find": "", "marks": []})
+            h.update(shown(h.pop("text"), h["role"], lambda ln: _met_words(ln, words)))
     return res
 
 
-def _shown(text: str, words: list[_Word]) -> dict:
-    """The part of a passage to show, the line to open the chat at, and which of its words met the search."""
+def shown(text: str, role: str, reads) -> dict:
+    """The part of a passage to show, the line to open the chat at, and which of its words met the search. `reads`: a
+    line -> ([(start, end, how well)], [how well each word of the search is met])."""
+    if role == "title":
+        return {"snippet": "", "find": "", "marks": []}
     lines = text.split("\n")
-    read = [_met_words(ln, words) for ln in lines]
+    read = [reads(ln) for ln in lines]
     k = max(range(len(lines)), key=lambda i: (sum(read[i][1]), -i))
     line, spots = lines[k], read[k][0]
     find = line
@@ -180,10 +223,10 @@ def _shown(text: str, words: list[_Word]) -> dict:
         a = max((s for s, _, _ in spots), key=lambda s: sum(w for x, _, w in spots if s <= x < s + SHOW - 60), default=0)
         a = max(0, min(a - 40, len(line) - SHOW))
         if a:
-            a = line.find(" ", a) + 1 or a
+            a = line.find(" ", a, a + 40) + 1 or a                      # at a space when there is one near
         b = min(len(line), a + SHOW)
         if b < len(line):
-            b = line.rfind(" ", a, b) if line.rfind(" ", a, b) > a else b
+            b = max(line.rfind(" ", b - 40, b), 0) or b
         find = line[a:b].strip()
         snip = ("…" if a else "") + find + ("…" if b < len(line) else "")
     else:
@@ -192,7 +235,13 @@ def _shown(text: str, words: list[_Word]) -> dict:
             snip, j = f"{snip} {lines[j]}", j + 1
         while i >= 0 and len(snip) + len(lines[i]) < SHOW - 100:
             snip, i = f"{lines[i]} {snip}", i - 1
-    marks = [snip[s:e] for s, e, _ in _met_words(snip, words)[0]]
+    at = []
+    for s, e, _ in reads(snip)[0]:
+        if at and s < at[-1][1]:                                        # letters that share letters: one mark
+            at[-1][1] = max(e, at[-1][1])
+        else:
+            at.append([s, e])
+    marks = [snip[s:e] for s, e in at]
     return {"snippet": snip, "find": find, "marks": list(dict.fromkeys(marks))[:12]}
 
 
@@ -217,9 +266,9 @@ def _close(text: str, words: list[_Word], around: set) -> float:
 def _terms_at(line: str) -> tuple[list, list]:
     """The words of a line with their places, and for each the stems and meanings it has there."""
     lex = L.lexicon()
-    sp = L._spans(line)
+    sp = L.spans(line)
     fs = [L.forms(w) for w, _, _ in sp]
-    has = [set() if w in L.STOP else set(f) for (w, _, _), f in zip(sp, fs)]
+    has = [set() if L.small(w) else {*f, *(g for p in L.parts(line[s:e]) for g in L.forms(p))} for (w, s, e), f in zip(sp, fs)]
     for a, b, name in lex.read(fs):
         for i in range(a, b):
             has[i].add(lex.code[name])
@@ -232,9 +281,11 @@ def _met_words(line: str, words: list[_Word]) -> tuple[list, list]:
     how = [[w.met(h) for h in has] for w in words]
     top = [max(row, default=0.0) for row in how]
     spots = []
-    for i, (_, s, e) in enumerate(sp):                                  # a near meaning is marked only when nothing closer is there
+    for i, (word, s, e) in enumerate(sp):                                  # a near meaning is marked only when nothing closer is there
         best = max((row[i] * w.weight for w, row, t in zip(words, how, top) if row[i] and (row[i] >= 0.8 or t < 0.8)), default=0)
         if best:
+            if L.unspaced(word):                                        # 京 marks one letter, not the two kept together
+                e = min(e, s + max(len(w.text) for w, row in zip(words, how) if row[i]))
             spots.append((s, e, best))
     return spots, [t * w.weight for w, t in zip(words, top)]
 
@@ -249,7 +300,9 @@ def search(q: str, rows: list[dict], sessions: Path, want: str = "cf", seconds: 
         left = 0
     try:
         with I.database() as db:
-            out = passages(q, want, db, {"c:" + r["id"]: i for i, r in enumerate(rows)})
+            order = {"c:" + r["id"]: i for i, r in enumerate(rows)}
+            out = passages(q, want, db, order)
+            E.add(out, q, db, order)
             if out.get("f"):
                 _whose(out["f"], [r["id"] for r in rows], db)
             return out | {"left": left}

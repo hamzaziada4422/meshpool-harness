@@ -318,6 +318,109 @@ def test_thirty_fresh_searches(seeded):
     assert sum(r["shown"] for r in rows) >= 21, [r["q"] for r in rows if not r["shown"]]
 
 
+# ---------- words as people type them ---------------------------------------------------------------------------------
+@pytest.mark.parametrize("q,sid", [
+    ("landlord's deposit", "c-lease"), ("landlord’s deposit", "c-lease"), ("landlord＇s deposit", "c-lease"), ("what's the landlord deposit", "c-lease"),
+    ("don't tell O'Brien", "c-apo"), ("o'brien", "c-apo"), ("obrien", "c-apo"), ("brien", "c-apo"), ("manager’s salary", "c-apo"),
+    ("orléans", "c-apo"), ("d'Orléans", "c-apo")])
+def test_an_apostrophe_does_not_turn_the_search_off(seeded, monkeypatch, q, sid):
+    """fts5 cut "landlord's" in two and refused the query, so the old word search answered, or nothing did."""
+    from meshpool_harness.finder import index as I
+    failed = []
+    monkeypatch.setattr(I, "swallowed", lambda e, where: failed.append((where, e)))
+    _chat("c-apo", "Salaries", "What does the manager earn?", "Do not say it: don't tell O'Brien. The manager's salary is 9,000. Then we visit l'Orléans.")
+    assert sid in [i["id"] for i in _items(q)][:3], [i["title"] for i in _items(q)]
+    assert not failed, failed
+
+
+def test_the_assistant_finds_a_chat_by_a_word_with_an_apostrophe(seeded):
+    from meshpool_harness import assistant as AS
+    assert "Office move notes" in AS.search_chats("the landlord's deposit")
+
+
+def test_no_letter_makes_the_database_refuse_the_search(seeded):
+    """Letters the database's own word cutter does not know (New Tai Lue, Vedic), apostrophes, signs that unfold to several words."""
+    from meshpool_harness.finder import index as I
+    from meshpool_harness.finder import search as FS
+    HUB.search("rent")
+    odd = "'’＇ʼ\"*^:(){}-+.½Ⅳﷺ²ªßıİ\u19b0\u19c8\u1cf5\u1ce9\ue000\u200d\u0301ᾳ가が"
+    with I.database() as db:
+        for c in odd:
+            for q in (c, f"ab{c}cd", f"{c}ab", f"ab{c}", f"ab {c} cd"):
+                FS.passages(q, "cf", db)
+
+
+UNSPACED = [("c-zh", "合同审查", "请帮我检查这份租赁合同的付款条款", ["租赁合同", "付款", "合同", "款", "租赁合同 付款"]),
+            ("c-ja", "旅行の計画", "京都では金閣寺を訪れましょう", ["京都", "金閣寺", "寺", "訪れましょう"]),
+            ("c-th", "ไทย", "นี่คือจดหมายลาออกของคุณ", ["ลาออก", "จดหมาย", "ออก", "คุณ"]),
+            ("c-ko", "계약", "임대차계약서를 확인해 주세요", ["계약서", "임대차"]),
+            ("c-hi", "अनुबंध", "मुझे किराया समझौता चाहिए", ["किराया", "समझौता"])]
+
+
+@pytest.mark.parametrize("sid,title,text,asks", UNSPACED, ids=[u[0] for u in UNSPACED])
+def test_words_inside_a_sentence_without_spaces_are_found(seeded, sid, title, text, asks):
+    """The whole sentence was kept as one word, so only its beginning could be found."""
+    from meshpool_harness import assistant as AS
+    _chat(sid, title, "Note this.", text)
+    for q in asks:
+        hit = next((i for i in _items(q) if i["id"] == sid), None)
+        assert hit and text in hit["snippet"] and "".join(hit["marks"]), (q, hit)
+        assert text in AS.search_chats(q), q
+    assert [i["marks"] for i in _items("租赁合同") if i["id"] == sid] in ([], [["租赁合同"]])
+
+
+def test_other_words_in_the_same_script_are_not_an_answer(seeded):
+    _chat("c-zh", "公司", "讨论", "我们讨论了公司的年假政策和办公室搬迁的时间表。员工每年有二十四天的带薪休假，经理需要提前两周批准。")
+    _chat("c-th", "งาน", "x", "พนักงานทุกคนมีวันหยุดประจำปีสิบวันและต้องแจ้งผู้จัดการล่วงหน้าสองสัปดาห์ก่อนลาพักร้อน")
+    assert [i["id"] for i in _items("员工带薪休假")] == ["c-zh"]                  # not word for word, and found
+    for q in ("离婚协议", "机票价格", "ค่าเช่าบ้าน", "ตั๋วเครื่องบิน"):
+        assert _items(q) == [], q
+
+
+def test_a_word_where_a_long_line_without_spaces_is_cut_is_found_and_shown(seeded):
+    from meshpool_harness.finder import index as I
+    _chat("c-line", "长", "x", "春夏秋冬" * 129 + "春租赁合同" + "东南西北" * 200 + " end")
+    hit = next(i for i in _items("租赁合同") if i["id"] == "c-line")
+    assert "租赁合同" in hit["snippet"] and len(hit["snippet"]) < 260, hit
+    assert all(len(t) <= 3 * I.PASSAGE for _, t in I.cut([("user", "字" * 5000)]))
+
+
+@pytest.mark.parametrize("q", ["4090", "CD34", "5678", "username", "user", "service", "contractor", "guardkey", "haltestelle", "C++", "c#", "50%", "🎉", "½"])
+def test_text_inside_a_longer_word_and_signs_are_found(seeded, q):
+    """All of these were found before the search by meaning; "Nothing matches" was untrue."""
+    from meshpool_harness import assistant as AS
+    text = ("SKU AB12CD34 with an RTX4090Ti, phone 01012345678. Call getUserName in C++ or C#. The microservice of the subcontractor uses "
+            "wireguardkey123 at the Straßenbahnhaltestelle 🎉 for 50% and ½ cup.")
+    _chat("c-in", "Mixed", "Note this.", text)
+    assert "c-in" in [i["id"] for i in _items(q)], q
+    if q not in ("🎉",):                                     # the assistant's tool wants a letter or a digit
+        assert "Mixed" in AS.search_chats(q), q
+
+
+def test_a_joined_file_name_is_found_by_each_of_its_words(seeded):
+    (seeded / "work" / "f-c" / "myPhotoAlbum.md").write_text("x\n", encoding="utf-8")
+    f = A.SESSIONS / "c-photo"
+    _chat("c-photo", "Pictures", "Make it.", "Done.")
+    d = json.loads((f / "session.json").read_text(encoding="utf-8")) | {"workdir": str(seeded / "work" / "f-c")}
+    d["messages"][1:1] = [{"role": "assistant", "content": "", "tool_calls": [{"id": "w", "type": "function", "function":
+                           {"name": "write_file", "arguments": json.dumps({"path": "myPhotoAlbum.md"})}}]},
+                          {"role": "tool", "tool_call_id": "w", "content": "Saved"}]
+    (f / "session.json").write_text(json.dumps(d), encoding="utf-8")
+    A.list_dirty()
+    for q in ("photo", "album", "photo album", "photoalbum"):
+        assert "myPhotoAlbum.md" in [i["title"] for i in _items(q)], q
+
+
+def test_a_word_of_its_own_comes_before_the_same_letters_inside_another(seeded):
+    now = time.time()
+    _chat("c-sub", "Hall", "x", "The subcontractor painted the hall.", updated=now + 50)
+    _chat("c-con", "Roof", "x", "The contractor fixed the roof.", updated=now - 5000)
+    got = [i["id"] for i in _items("contractor") if i["kind"] == "chat"]
+    assert got.index("c-con") < got.index("c-sub"), got
+    _chat("c-cur", "Tide", "x", "The current is strong today.")
+    assert "c-cur" not in [i["id"] for i in _items("rent")]              # short, and others wrote the word itself
+
+
 # ---------- files ------------------------------------------------------------------------------------------------------
 def test_a_file_is_found_by_a_word_inside_it(seeded):
     """Not even the exact words found a file: only its name was looked at, and a project's files not at all."""
