@@ -12,7 +12,7 @@ Only the lead edits this page. Started 17:07 UTC on 23 December 2026, no fixed e
 | Id | Owner | Item | State | Commit |
 |---|---|---|---|---|
 | B1B2 | F1 | Finished files hidden; files with no card | wave 1 | |
-| B3 | A1 | Next steps after a deck refused | wave 1 | |
+| B3 | A1 | Next steps after a deck refused | merged 21:15 (e1ac5ee0) | |
 | T2A | A2 | Refusal rules in core.py | wave 1 | |
 | B4 | C5 | Chat titles | merged 21:02 (26decf2e) | |
 | T3 | P2 | Safe commands ask each time without a sandbox | wave 1 | |
