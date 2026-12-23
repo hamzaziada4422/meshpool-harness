@@ -1,6 +1,7 @@
 """Which option a slide's title picks as the winner. A title names options for many reasons ("Building in house is the
 slowest route"), so a row is marked from it only when the title says so in a word of preference, about that one option,
-with nothing against it, and the scores on the slide do not say otherwise."""
+with nothing against it, and the scores on the slide do not say otherwise. "We recommend" says nothing by itself: the title may
+recommend an option, or recommend against it, or its end, so what is recommended has to be the option."""
 from __future__ import annotations
 
 import re
@@ -36,8 +37,44 @@ _AGAINST = re.compile(
     r"(?i)\bweak\w*|\bworst\b|\bworse\b|\bfail\w*|\blos(?:es|e|ing|t)\b|\breject\w*|\bavoid\w*|\bdrop\w*|\bbeaten\b|\btrail\w*|\blag\w*|\bbehind\b"
     r"|\brisk(?:y|iest)\b|\bcannot\b|\bcan't\b|\bnever\b|\bwithout\b|\brul(?:e|ed|es|ing) out\b|\bmissing\b|\bexclud\w*|\bremov\w*|\bstop\w*|\bquit\b|\babandon\w*"
     r"|\bcancel\w*|\belimin\w*|\bdisqualif\w*|\b(?:slow|cost|hard|poor|late)\w*est\b|\bcostli\w*|\bcostly\b|\bexpensive\b|\blowest\b(?! risk)|\bleast\b(?! risk)|\btoo\b"
-    r"|\bno(?:body|t|r)?\b|\bno one\b|\bno longer\b|\bnone\b|\bneither\b|\bdo(?:es)?n't\b|\bonly (?:on|in|for|at|when|if)\b|\bif\b|\bunless\b|\bwould\b|\bshort of\b|\b(?:rank|scor|com|plac|finish)\w* last\b"
-    r"|أضعف|ضعيف|أسوأ|تجنب|[يت]فشل|رفض|الأبطأ|الأغلى|تكلفة|استبعاد|إيقاف|(?<!\w)(?:لا|لن|لم|ليس|ليست|غير)(?!\w)")
+    r"|\bwrong\b|\b(?:is|are|recommend\w*|advis\w*|decid\w*|vot\w*|argu\w*|warn\w*|speaks?|case)(?: \w+ly)? against\b"
+    r"|\bas (?:an? |the |our )?(?:back-?up|fallback|reserve|second source|stopgap|last resort)\b|\bwin(?:s|ning)? back\b|\b(?:regain|rebuild)\w*"
+    r"|\bno(?:body|t|r)?\b|\bno one\b|\bno longer\b|\bnone\b|\bneither\b|\bdo(?:es)?n't\b|\bonly (?:on|in|for|at|when|if|after|once|with|by|until|as)\b|\bif\b|\bunless\b|\bwould\b|\bshort of\b|\b(?:rank|scor|com|plac|finish)\w* last\b"
+    r"|أضعف|ضعيف|أسوأ|تجنب|[يت]فشل|رفض|الأبطأ|الأغلى|تكلفة|استبعاد|إيقاف|(?<!\w)(?:ب?عدم|ضد|(?:إلا|فقط) بعد|بعد [^,،]* فقط|بشرط|شريطة|لا|لن|لم|ليس|ليست|غير)(?!\w)")
+
+# what is done to an option that goes: said before its name ("replacing Vendor C", "end the contract with Vendor C") ...
+_GOES = re.compile(
+    r"(?i)\b(?:replac\w*|end(?:s|ed|ing)?|terminat\w*|clos(?:e|es|ed|ing|ure)|clos\w* down|exit\w*|leav(?:e|es|ing)|retir(?:e|es|ed|ing|ement)"
+    r"|phas\w+ out|sunset\w*|sell(?:s|ing)?|sale of|divest\w*|wind\w* (?:down|up)|shut\w*|scrap\w*|dismiss\w*|declin\w*|refus\w*|postpon\w*|delay\w*"
+    r"|suspend\w*|paus\w*|block\w*|oppos\w*|withdraw\w*|discontinu\w*|cut\w* ties|part\w* (?:ways|company)|walk\w* away|step\w* away"
+    r"|(?:mov|back|switch|shift|migrat|turn|get|com|go)\w* (?:away|off|out|from)|away from|alternatives? to)\b"
+    r"|(?:استبدال|[نيت]ستبدل|إنهاء|[نيت]نهي|إغلاق|[نيت]غلق|(?<!\w)(?:ب|ل)?بيع|الخروج من|التخلي عن|الاستغناء عن|وقف|تأجيل|تعليق|فسخ|إلغاء|بديل|الانسحاب من|الابتعاد عن|تحسين)")
+# ... or after it ("Vendor C should be replaced", "Aswan is approved for closure", "Vendor C must improve")
+_GONE = r"(?:replaced|ended|terminated|closed|exited|retired|phased out|sold|divested|wound (?:down|up)|shut|scrapped|dismissed|declined|refused|postponed|delayed|suspended|paused|blocked|withdrawn|discontinued)"
+_LEFT = re.compile(
+    rf"(?i)\b(?:be|being|been|is|are|gets?)\s+(?:\w+\s+)?{_GONE}\b|\bfor (?:\w+ )?(?:closure|closing|sale|disposal|replacement|termination|retirement|exit)\b"
+    r"|\b(?:should|must|to|will|has to|needs to) (?:exit|leave|withdraw|close(?! the)|go(?! ahead| live| first| to| with| for| forward)|end(?! the))\b"
+    r"|^\W*(?:['’]s? )?(?:closes?|ends?|exits?|leaves?|closure|exit|contract (?:should |must |will |to )?(?:ends?|be ended|expires?))\b"
+    r"|\b(?:must|needs? to|ha(?:s|ve) to) (?:\w+ly |first |still )?(?:improve|fix|prove|earn|catch up|repair)\b|\bimprov\w* (?:its|their)\b[^,]*\b(?:first|before)\b"
+    r"|\bneeds? (?:a |an )?(?:replacement|successor)\b|(?:للإغلاق|للبيع|للاستبدال)|^\s*ب(?:تحسين|رفع|معالجة|إصلاح)")
+_STILL = re.compile(r"(?i)\s*(?:it |still |also )*(?:must|should|needs?|has|is|will)\b")
+_PACT = re.compile(r"(?i)\b(?:contract|deal|agreement|work|partnership|relationship|ties|talks|business|company|ways)\s+with\b|\b(?:التعاقد|العقد|الاتفاق|العمل|الشراكة|العلاقة)\s+مع\b")
+_BY = re.compile(r"(?i)[,،]|\b(?:with|by|using|through|via|for)\b|\b(?:عبر|باستخدام|من خلال|مع)\b")   # "end the delays with Vendor A"
+
+# the words that may stand between "we recommend" and the option when the option is what is recommended
+_TAKE = (r"(?:choos|select|pick|adopt|approv|buy|back|fund|sign|award|opt|go|prefer|mov|switch|migrat|shift|build|open|launch|start|stay|keep|invest"
+         r"|leas|partner|work|continu|proceed|purchas)(?:e|ing|ting|ning)?")
+_FILL = re.compile(
+    rf"(?i)(?:{_TAKE}|the|an?|our|to|that|this|we|with|for|of|in|on|is|are|be|as|ahead|now|should|contract|deal|offer|bid|bidder|proposal|tender|order|award"
+    r"|purchase|budget|option|choice|vendor|supplier|partner|system|site|route|model|plan|candidate|location|one|answer|[$€£]?[\d.,]+[a-z%]{0,2}|million|billion"
+    r"|باختيار|اختيار|باعتماد|اعتماد|بالتعاقد|التعاقد|مع|بشراء|شراء|بالموافقة|الموافقة|على|بترسية|ترسية|العقد|العطاء|بتبني|تبني|بالانتقال|الانتقال|إلى|بالمضي|المضي|في"
+    r"|بتنفيذ|تنفيذ|هو|هي|الخيار|خيار|به)")
+_ON = re.compile(r"(?i)\s*(?:$|[^\w\s'’]|(?:for|to|over|and|as|in|by|at|on|with|because|from|than|before|now|this|next|today|which|who|since|so|it|when|[\u0621-\u064a]+)\b)")
+_CHOSEN = re.compile(
+    rf"(?i)\W*(?:(?:is|are|remains?)\s+(?:(?:now|still|clearly|therefore|the|our|a)\s+)*(?:recommended|preferred|favou?rite|chosen|selected|right|"
+    rf"(?:one|system|option|site|partner|vendor|supplier|route|model|plan|bid|offer|choice)\s+to\s+{_DO})\b(?!\s+by\b)"
+    r"|(?:should|must|will|to)\s+(?:be\s+(?:chosen|selected|picked|adopted|approved|bought|funded|signed|preferred)|proceed|go ahead)\b"
+    r"|(?:هو|هي)\s+(?:الخيار\s+)?(?:الأمثل|الأنسب|الموصى))")
 
 KEYED = r"(?:option|choice|site|plan|scenario|alternative|route|model|الخيار|خيار|البديل)"
 _L = r"[A-Za-z\u0621-\u064a]"                              # one letter that numbers an option: "Vendor B", "المورد ب"
@@ -70,7 +107,7 @@ class _Names:
         self.keys, self.word = [m.group(1).upper() if (m := _KEY.match(p)) else "" for p in plain], KEYED
         same = [re.match(rf"([^\W\d_]+)\s+({_L}|\d{{1,2}})\b(?!\s*%)", p) for p in plain]
         if all(same) and len({m.group(1).lower() for m in same}) == 1:            # "Vendor A", "Vendor B"
-            self.keys, self.word = [m.group(2).upper() for m in same], f"(?:{KEYED}|{re.escape(same[0].group(1))})"
+            self.keys, self.word = [m.group(2).upper() for m in same], f"(?:{KEYED}|{re.sub('^ال', '(?:ال|لل)', re.escape(same[0].group(1)))})"
         toks = [[t for t in _tokens(lb) if len(t) > 1] for lb in labels]
         self.toks = [[t for t in ts if not re.fullmatch(KEYED, t)] or ts for ts in toks]     # "the hybrid model" is not "Functional model"
         self.own = [[t for t in ts if not any(_same_word(t, u) for k, us in enumerate(self.toks) if k != j for u in us)]
@@ -79,7 +116,7 @@ class _Names:
     def found(self, text) -> set[int]:
         """The rows a piece of text names; -1 stands for a letter or number that no single row has."""
         if any(self.keys):
-            named = {k.upper() for m in re.finditer(rf"(?i:\b{self.word}s?)\s+({_U}|\d{{1,2}})\b((?:\s*(?:,|and|or|&|و|أو)\s*(?:{_U}|\d{{1,2}})\b)*)", text)
+            named = {k.upper() for m in self._keyed(text)
                      for k in [m.group(1), *re.findall(rf"\b(?:{_U}|\d{{1,2}})\b", m.group(2))]}
             if named:
                 return {self.keys.index(k) if self.keys.count(k) == 1 else -1 for k in named}
@@ -89,6 +126,28 @@ class _Names:
             if any(not t.isdigit() for t in got) and len(got) >= len(own) / 2:
                 out.add(j)
         return out
+
+    def _keyed(self, text):
+        """"Vendor B", "Options A and C", "بالمورد ب" in a piece of text."""
+        return re.finditer(rf"(?i:\b(?:[وف]?[بك])?{self.word}s?)\s+({_U}|\d{{1,2}})\b((?:\s*(?:,|and|or|&|و|أو)\s*(?:{_U}|\d{{1,2}})\b)*)", text)
+
+    def around(self, text, j) -> tuple[str, str] | None:
+        """What a piece of text says before and after the name of row j, or None when the name is not in it."""
+        if any(self.keys):
+            for m in self._keyed(text):
+                if m.group(1).upper() == self.keys[j]:
+                    return text[:m.start()], text[m.end():]
+        words = [(m.start(), m.end(), _tokens(m.group())) for m in re.finditer(r"[^\W_]+", text)]
+        is_in = lambda k, ts: bool(words[k][2]) and any(_same_word(words[k][2][0], t) for t in ts)       # noqa: E731
+        at = [k for k in range(len(words)) if is_in(k, self.own[j])]
+        if not at:
+            return None
+        a, b = at[0], at[-1]
+        while a and is_in(a - 1, self.toks[j]):
+            a -= 1
+        while b + 1 < len(words) and is_in(b + 1, self.toks[j]):
+            b += 1
+        return text[:words[a][0]], text[words[b][1]:]
 
     def just(self, text, j) -> bool:
         """The piece is the option's name and hardly a word more ("Best route for Cairo: lease in Sokhna")."""
@@ -104,6 +163,46 @@ def _says(rx, text, names, j) -> bool:
     """Whether a piece of the title says it of row j, outside the option's own name ("Best-of-breed stack" is no praise)."""
     whole = re.sub(re.escape(names.plain[j]), " ", text, flags=re.I) if len(names.plain[j]) > 2 else text
     return bool(rx.search(whole)) if whole != text else any(not names.of(m.group(), j) for m in rx.finditer(text))
+
+
+def _spurned(text, names, j) -> bool:
+    """Whether a piece of the title turns row j down: a word against it anywhere, or what is done to it is its end."""
+    if _says(_AGAINST, text, names, j):
+        return True
+    if not (sides := names.around(text, j)):
+        return False
+    before, after = sides
+    if any(not names.of(m.group(), j) for m in _LEFT.finditer(after)):
+        return True
+    for m in _GOES.finditer(before):
+        gap = before[m.end():]
+        if names.of(m.group(), j) or _CALLS.search(gap) or _LEADS.search(gap) or re.search(rf"(?i)\b{_TAKE}\b", _PACT.sub(" ", gap)):
+            continue
+        ours = m.group().startswith(("استبدال", "بديل")) and gap.strip() and re.match(r"\s*[وف]?ب", text[len(before):]) \
+            or re.search(r"(?i)(?:from|away|off|out)$", m.group()) and re.search(r"(?i)\bto\b", gap)       # "moving from paper to Vendor A"
+        if not ours and not _BY.search(_PACT.sub(" ", re.sub(r"(?i)^\s*for\b", " ", gap))):
+            return True
+    return False
+
+
+def _chosen(call, name, names, j) -> bool:
+    """Whether the call in one piece of the title is for the option itself: nothing between "we recommend" and its name but
+    the words of taking it, or "is the right choice" straight after the name. name: the piece that holds the name."""
+    before, after = names.around(name, j) or ("", "")
+    if _CHOSEN.match(after):
+        return True
+    if not _ON.match(after):
+        return False
+    filled = lambda t: all(_FILL.fullmatch(w) for w in re.findall(r"[^\s,،]+", t))                        # noqa: E731
+    if call != name:                                     # "Recommendation: Vendor B", "Vendor B: the right choice"
+        return filled(before) and any(filled(call[:m.start()]) and filled(call[m.end():]) for m in _CALLS.finditer(call))
+    for m in _CALLS.finditer(before):
+        gap = before[m.end():]
+        if re.search(r"[نيت]وصي$|يوصى$", m.group()) and not (gap.strip() or re.match(r"\s*ب", name[len(before):])):
+            continue                                     # "نوصي المورد ج بتحسين ...": advice to the option, not for it
+        if filled(gap):
+            return True
+    return False
 
 
 def _stands(j: int, marks, weighted: bool) -> bool:
@@ -126,36 +225,43 @@ def named_row(title: str, labels: list[str], marks: list | None = None, weighted
     names = _Names(labels)
     bits = _SPLIT.split(title)
     segs, links = bits[0::2], [""] + [b.strip().lower() for b in bits[1::2]]
-    called = set()                                       # (row, is it the writer's call or a place in the order)
+    called = set()                                       # (row, "pick" the writer's own, "call" one the scores must bear out, "lead" a place)
     against = set()
     for k, seg in enumerate(segs):
         cut = _CUT.search(seg)
         head, said = (seg[:cut.start()], seg[:cut.end()]) if cut else (seg, seg)
-        hits = names.found(head)
+        hits, name = names.found(head), head
         if not hits and k and not seg.strip():
             continue
         if not hits:                                     # "Vendor B: the best fit", "The best fit: Vendor B"
             near = [q for q in (k - 1, k + 1) if 0 <= q < len(segs) and links[max(k, q)] in (":", "-", "–", "—")]
-            hits = {j for q in near for j in names.found(segs[q]) if j >= 0 and names.just(segs[q], j)
-                    and not _says(_AGAINST, segs[q], names, j)}
+            got = {j: segs[q] for q in near for j in names.found(segs[q]) if j >= 0 and names.just(segs[q], j)
+                   and not _spurned(segs[q], names, j)}
+            hits, name = set(got), next(iter(got.values()), head)
         if len(hits) != 1 or -1 in hits:
             if len(hits) > 1 and _LEADS.search(said):
                 return None
-            if not hits and links[k] and re.fullmatch(_TURN, links[k], re.I) and _AGAINST.search(seg):
+            if not hits and links[k] and re.fullmatch(_TURN, links[k], re.I) and (_AGAINST.search(seg) or _STILL.match(seg) and _LEFT.search(seg)):
                 return None                              # "Vendor A wins on price but fails on security"
             continue
         j = next(iter(hits))
-        if _says(_AGAINST, seg[:cut.start()] if cut else seg, names, j):
+        if _spurned(head, names, j):
             against.add(j)
         elif _says(_CALLS, said, names, j):
-            called.add((j, True))
+            called.add((j, "pick" if _chosen(head if name is head else said, name, names, j) else "call"))
         elif _says(_LEADS, said, names, j):
-            called.add((j, False))
+            called.add((j, "lead"))
     rows = {j for j, _c in called}
     if len(rows) != 1 or rows & against:
         return None
     j = next(iter(rows))
-    return j if (j, True) in called or _stands(j, marks, weighted) else None
+    if (j, "pick") in called:
+        return j
+    if (j, "lead") not in called:                        # a call about the option that may not be for it: only the top row
+        weighted = True
+        if not marks or j >= len(marks) or marks[j] is None:
+            return None
+    return j if _stands(j, marks, weighted) else None
 
 
 def picked(part: dict, rows: list[dict], s, marks=None, weighted=False) -> int | None:

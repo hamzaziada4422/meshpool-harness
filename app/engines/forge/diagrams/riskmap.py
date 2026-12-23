@@ -84,6 +84,15 @@ def levels(part) -> tuple[int, list]:
     return size, [(_to(size, a), _to(size, b)) if a and b else None for a, b in zip(xs, ys)]
 
 
+def placed(part, at, xa, ya, size) -> tuple[list, object]:
+    """Where each item stands on the map, and the band of a cell. On an axis that runs from high to low ("Effort, high ->
+    low") the highest level stands at its start, and the shade goes with the level, not with the place."""
+    items = part.get("items") or []
+    down = [J.runs_down(ax, [_raw(it, ks) for it in items if isinstance(it, dict)]) for ax, ks in ((xa, XKEYS), (ya, YKEYS))]
+    turn = lambda a, b: (size + 1 - a if down[0] else a, size + 1 - b if down[1] else b)                   # noqa: E731
+    return [turn(*p) if p else None for p in at], lambda a, b: _band(*turn(a, b), size)
+
+
 def _check(p, i) -> list[str]:
     items = p.get("items") or []
     _size, at = levels(p)
@@ -119,6 +128,8 @@ def p_riskmap(ctx, sl, n, part, box, look, i, s, card):
     size, at = levels(dict(part, items=items))
     xa = J.axis(part.get("x_axis"), s, J.say("Likelihood", s) if risk else "")
     ya = J.axis(part.get("y_axis"), s, J.say("Impact", s) if risk else "")
+    at, band = placed(dict(part, items=items), at, xa, ya, size)
+    risk = risk and band                                 # the band of each cell where the cells are shaded by risk, else False
     zones = _zones(part, size)
     more = owned(part)
     plan = None if more else _names_plan(items, at, size, zones, (x, y, w, h), xa, ya)
@@ -143,7 +154,7 @@ def p_riskmap(ctx, sl, n, part, box, look, i, s, card):
 
 
 def _names(items, at, a, b, zones, size, z, risk, air=3) -> list:
-    hot = risk and _band(a, b, size) == 2
+    hot = risk and risk(a, b) == 2
     many = len(set(at)) < len(at)                         # a cell of several names: each a point, in every cell
     bl = []
     if zones and txt(zones[size - b][a - 1]):
@@ -164,7 +175,7 @@ def _names_plan(items, at, size, zones, box, xa, ya) -> tuple[int, int] | None:
         ok = True
         for a in range(1, size + 1):
             for b in range(1, size + 1):
-                bl = _names(items, at, a, b, zones, size, z, True, air)
+                bl = _names(items, at, a, b, zones, size, z, False, air)
                 if bl and (R._need(bl, cw - 0.18) > ch - 0.12 or any(R._need_w(wd, z, True) > cw - 0.38
                                                                      for t in bl for wd in t["text"].split())):
                     ok = False
@@ -185,7 +196,7 @@ def _grid(sl, i, size, box, xa, ya, risk, s, square=False) -> dict:
         for b in range(1, size + 1):
             bx, by = qx + (a - 1) * (cw + g), qy + (size - b) * (ch + g)
             cell = P._shape(sl, MSO_SHAPE.RECTANGLE, bx, by, cw, ch, f"ov_M3Cell{i}_{a}{b}", fill=TC.BACKGROUND_2)
-            _shade(cell, _band(a, b, size) if risk else 0)
+            _shade(cell, risk(a, b) if risk else 0)
             out[(a, b)] = (cell, bx, by, cw, ch)
     if risk:
         _key(sl, i, qx, box[1], iw, ya[0], ax, s)

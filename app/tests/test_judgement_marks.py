@@ -229,3 +229,102 @@ def test_the_side_labels_of_an_arabic_swot_have_room_for_a_wider_font(tmp_path):
     assert len(rows) == 2 and all(re.fullmatch(r"\S+", sh.text_frame.text) for sh in rows)
     for sh in rows:
         assert sh.width / 914400 >= 1.3 * R._need_w(sh.text_frame.text, 12, True), sh.text_frame.text
+
+
+# ------------------------------------------------------------------ a title that names an option to turn it down
+
+AR = ["المورد أ", "المورد ب", "المورد ج"]
+PLANTS = ["Suez plant", "Cairo plant", "Aswan plant"]
+
+
+@pytest.mark.parametrize("best", [True, False], ids=["scores highest", "scores lowest"])
+@pytest.mark.parametrize("title,labels", [(t, V) for t in (
+    "We recommend against Vendor C", "We recommend replacing Vendor C", "We recommend ending the contract with Vendor C", "Recommendation: terminate Vendor C",
+    "Recommendation: phase out Vendor C by June", "Approve the exit from Vendor C this month", "Vendor C must win back trust before the next round",
+    "Vendor C should be approved only after a security audit", "We should select a replacement for Vendor C", "We should back away from Vendor C",
+    "We recommend that Vendor C be phased out", "Vendor C must improve before we sign", "We recommend Vendor C as a backup", "Approve Vendor C's exit",
+    "Vendor C leads on price but must be replaced")] + [(t, PLANTS) for t in (
+        "We recommend closing Aswan and moving its orders to the north", "Aswan should be approved for closure", "We recommend selling Aswan")]
+    + [(t, AR) for t in ("نوصي باستبدال المورد ج", "نوصي بعدم اختيار المورد ج", "نوصي بإنهاء التعاقد مع المورد ج", "يجب اختيار بديل للمورد ج",
+                         "نوصي المورد ج بتحسين جودته")])
+def test_a_title_that_turns_an_option_down_never_marks_it(title, labels, best):
+    assert J.named_row(title, labels, [40.0, 60.0, 90.0 if best else 20.0], True) is None
+
+
+@pytest.mark.parametrize("title", ["Vendor C is preferred by staff, although it scores lowest", "Vendor C should win on price alone", "We recommend a second look at Vendor C",
+                                   "Vendor C will sign only a one-year contract", "The preferred supplier today, Vendor C, scores half of its rivals"])
+def test_a_call_that_is_not_for_the_option_needs_the_scores_behind_it(title):
+    assert J.named_row(title, V, [80.0, 60.0, 20.0], True) is None
+
+
+@pytest.mark.parametrize("title,labels,row", [
+    ("We recommend Vendor A to replace the old system", V, 0), ("We recommend ending the delays with Vendor A", V, 0), ("Moving from paper to Vendor A is the best choice", V, 0),
+    ("Recommendation: sign with Vendor A in May", V, 0), ("Approve the $4M contract with Vendor B", V, 1), ("Vendor B is the right choice for small sites", V, 1),
+    ("Vendor A scores best against all five criteria", V, 0), ("We recommend closing Aswan", ["Close Aswan", "Modernise Cairo", "Wait"], 0),
+    ("نوصي بالمورد ب", AR, 1), ("نوصي باستبدال النظام الحالي بالمورد أ", AR, 0)])
+def test_a_recommendation_for_an_option_still_marks_it(title, labels, row):
+    assert J.named_row(title, labels, [80.0, 60.0, 20.0], True) == row
+
+
+def test_a_vendor_recommended_against_looks_like_the_others_unless_its_own_row_is_marked(tmp_path):
+    rows = [{"label": n, "scores": v} for n, v in zip(V, ([3, 4, 4], [3, 3, 2], [1, 1, 0]))]
+    title = "We recommend against Vendor C: it fails on price and security"
+    for on in (False, True):
+        _, sl = _draw(tmp_path, _grid(title, _harvey([rows[0], dict(rows[1], highlight=on), rows[2]], ["Price", "Service", "Security"], weights=[40, 30, 30])))
+        looks = [_surface(sh) for sh in _named(sl, "ov_HvCell")]
+        assert looks[0] == looks[2] and (looks[1] != looks[0]) == on
+
+
+# ------------------------------------------------------------------ axes that run from high to low
+
+SHARE = [("Capsules", 1.8, "14%"), ("Instant", 2.1, "2%"), ("Cold brew", 0.3, "18%"), ("Syrups", 0.4, "1%")]
+
+
+@pytest.mark.parametrize("ax", [{"label": "Relative market share", "low": "High", "high": "Low"}, "Relative market share, high -> low",
+                                {"label": "Relative market share", "low": "10x", "high": "0.1x"}, {"label": "الحصة النسبية", "low": "مرتفعة", "high": "منخفضة"}],
+                         ids=["words", "text", "figures", "arabic"])
+def test_points_stand_at_the_end_of_a_turned_axis_that_has_their_value(tmp_path, ax):
+    _, _, at = _points(tmp_path, SHARE, x_axis=ax, y_axis={"label": "Market growth", "low": "Low", "high": "High"})
+    assert at["Capsules"][0] < 0.5 < at["Cold brew"][0] and at["Instant"][0] < 0.5 < at["Syrups"][0]
+    assert at["Instant"][0] < at["Capsules"][0] < at["Syrups"][0] < at["Cold brew"][0]
+    assert at["Capsules"][1] > 0.5 > at["Syrups"][1]
+
+
+@pytest.mark.parametrize("ax", [{"label": "Unit cost, EGP", "low": "60", "high": "10"}, "Unit cost, 60 -> 10", {"label": "Unit cost", "min": 60, "max": 10}])
+def test_points_are_measured_from_the_figures_at_the_ends_of_a_turned_axis(tmp_path, ax):
+    _, _, at = _points(tmp_path, [("Nile", 18, 4), ("Orient", 52, 3), ("Middle", 35, 1)], x_axis=ax)
+    assert [round(at[n][0], 2) for n in ("Nile", "Orient", "Middle")] == [0.84, 0.16, 0.5]
+
+
+def test_an_upright_axis_can_be_turned_too_and_words_follow_it(tmp_path):
+    _, _, at = _points(tmp_path, [("A", "high", "high"), ("B", "low", "low")], x_axis="Value", y_axis="Effort, hard -> easy")
+    assert at["A"][0] > 0.5 > at["A"][1] and at["B"][0] < 0.5 < at["B"][1]
+
+
+@pytest.mark.parametrize("label,low,high,down", [
+    ("Effort", "Hard", "Easy", True), ("Ease of delivery", "Hard", "Easy", False), ("Ease", "High effort", "Low effort", False), ("Delivery", "Hard", "Easy", False),
+    ("Cost", "Expensive", "Cheap", True), ("Priority", "High", "Low", False), ("Margin", "Thin", "Rich", False), ("Time to finish", "Slow", "Fast", True)])
+def test_the_words_at_the_ends_say_which_way_an_axis_runs(label, low, high, down):
+    from engines.forge.axisway import turned
+    assert turned(label, low, high) is down
+
+
+@pytest.mark.parametrize("ax", ["Likelihood, high -> low", {"label": "Likelihood", "low": "5", "high": "1"}])
+def test_a_risk_map_turned_round_keeps_each_risk_at_its_level_and_shade(tmp_path, ax):
+    items = [{"label": "Road closes", "x": 5, "y": 5}, {"label": "Theft", "x": 1, "y": 1}, {"label": "Strike", "x": 5, "y": 1}]
+
+    def cells(**k):
+        _, sl = _draw(tmp_path, {"id": "s1", "node": "n1", "archetype": "risk_matrix", "title": "One risk stands above the others", "items": items,
+                                 "source": {"text": "Register"}, **k})
+        return {sh.text_frame.text: (sh.name[-2:], _surface(sh)) for sh in _named(sl, "ov_M3Cell") if sh.text_frame.text}
+    plain, turned = cells(), cells(x_axis=ax)
+    assert {n: c[0] for n, c in plain.items()} == {"Road closes": "55", "Theft": "11", "Strike": "51"}
+    assert {n: c[0] for n, c in turned.items()} == {"Road closes": "15", "Theft": "51", "Strike": "11"}
+    assert {n: c[1] for n, c in plain.items()} == {n: c[1] for n, c in turned.items()}, "the shade of a risk changed with the direction of the axis"
+
+
+@pytest.mark.parametrize("text,ends", [
+    ("Ease, hard to easy", ("Ease", "Hard", "Easy")), ("Likelihood (rare to certain)", ("Likelihood", "Rare", "Certain")), ("Growth, 0% to 20%", ("Growth", "0%", "20%")),
+    ("Effort (1 to 5)", ("Effort (1 to 5)", "Low", "High")), ("Cost, $ to build", ("Cost, $ to build", "Low", "High")), ("الجهد، صعب إلى سهل", ("الجهد", "صعب", "سهل"))])
+def test_the_ends_of_an_axis_are_read_from_its_name(text, ends):
+    assert J.axis(text, {"title": "Three moves"}) == ends

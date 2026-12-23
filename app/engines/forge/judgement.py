@@ -16,6 +16,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from . import house as HS
 from . import parts as P
 from . import render as R
+from .axisway import is_end, turned
 from .pick import named_row, picked  # noqa: F401 - (named_row: the tests ask for it here)
 
 # ------------------------------------------------------------------ the few words the engine writes itself
@@ -44,16 +45,25 @@ def word_w(text, size, bold=False) -> float:
 
 # ------------------------------------------------------------------ axes of a matrix
 
+def _two_ends(a: str, b: str) -> bool:
+    """Whether "a to b" after an axis's name says its two ends: "low to high", "60 to 10", "0% to 20%". "1 to 5" is the scale
+    its values are scored on, and "$ to build" is neither."""
+    if (x := quantity(a)) and (y := quantity(b)):
+        return x[0] * x[1] > y[0] * y[1] or not (_bare([a]) and _bare([b]))
+    return is_end(a) and is_end(b)
+
+
 def axis(v, s, default: str = "") -> tuple[str, str, str]:
-    """(name, low end, high end) of an axis given as text or as {label, low, high}. "Ease, hard -> easy" says all three."""
+    """(name, low end, high end) of an axis given as text or as {label, low, high}. "Ease, hard -> easy" says all three,
+    and so does "Ease, hard to easy": typed arrows are set as words before a slide is drawn."""
     if isinstance(v, dict):
         lab = P._txt({k: v.get(k) for k in ("text", "title", "label")}) or default
         lo, hi = P._txt(v.get("low")), P._txt(v.get("high"))
     else:
         lab, lo, hi = P._txt(v) or default, "", ""
-        m = re.match(r"^(.*?)\s*[,:(]\s*([^,:()]+?)\s*(?:->|→|=>)\s*([^,:()]+?)\s*\)?\s*$", lab)
-        if m and m.group(1).strip():
-            lab, lo, hi = m.group(1).strip(), *(w[:1].upper() + w[1:] for w in m.groups()[1:])
+        m = re.match(r"^(.*?)\s*[,،:(]\s*([^,،:()]+?)\s*(->|→|=>|\bto\b|\bإلى\b)\s*([^,:()]+?)\s*\)?\s*$", lab)
+        if m and m.group(1).strip() and (m.group(3) not in ("to", "إلى") or _two_ends(m.group(2), m.group(4))):
+            lab, lo, hi = m.group(1).strip(), *(w[:1].upper() + w[1:] for w in (m.group(2), m.group(4)))
     return lab, lo or say("Low", s, lab), hi or say("High", s, lab)
 
 
@@ -598,14 +608,24 @@ def _is_point(it) -> bool:
         and _pos(it["y"]) is not None
 
 
+def runs_down(ax: tuple[str, str, str], raw) -> bool:
+    """Whether an axis (name, low end, high end) runs from the most to the least of its measure, in figures ("60 -> 10") or
+    in words ("High -> Low")."""
+    lo, hi = quantity(ax[1]), quantity(ax[2])
+    if lo and hi and lo[0] * lo[1] != hi[0] * hi[1]:
+        return lo[0] * lo[1] > hi[0] * hi[1]
+    return turned(*ax, any(quantity(v) for v in raw))
+
+
 def _ends(ax, raw) -> tuple[float | None, float | None]:
-    """The stated ends of an axis in the values' own measure. Ends and values may carry the unit differently: an axis that
+    """The stated ends of an axis, the smaller first, in the values' own measure. Ends and values may carry the unit differently: an axis that
     ends at "$3M" with points at 1.2, or one that ends at 3 with points at "$1.2M"."""
     lo, hi = (quantity(v) for v in (ax.get("min"), ax.get("max")))
     lo, hi = lo or quantity(ax.get("low")), hi or quantity(ax.get("high"))
     got = [q for v in raw for q in [quantity(v)] if q]
     if lo is None or hi is None or not got:
         return None, None
+    lo, hi = sorted((lo, hi), key=lambda q: q[0] * q[1])
     most, unit = max(n * f for n, f in got), max(f for _n, f in got)
     a, b = lo[0] * lo[1], hi[0] * hi[1]
     if unit == 1 != hi[1] and most <= hi[0]:             # bare values on an axis with a unit
@@ -651,15 +671,17 @@ def _guess(vals) -> tuple[float, float] | None:
 def _spans(part, pts, s) -> list[tuple[float, float, float]]:
     """(low end, middle line, high end) of the two axes: the ends an axis states in figures, else the scale the slide states,
     else the scale the values are on (one for both axes when both are scores), else the values' own range with air. The
-    middle line moves to part what the writer put on its two sides when it can."""
-    axes = [part.get("x_axis"), part.get("y_axis")]
+    middle line moves to part what the writer put on its two sides when it can. An axis that runs from high to low comes
+    out as (highest, middle, lowest)."""
+    axes = [part.get("x_axis") or part.get("x"), part.get("y_axis") or part.get("y")]
+    named = [axis(a or "", s) for a in axes]
     raw = [[p[k] for p in pts] for k in ("x", "y")]
     vals = [[p[k] for p in pts] for k in ("_x", "_y")]
     about = " ".join(P._txt(part.get(k)) for k in ("scale", "heading", "unit", "caption")) + " " + P._txt((s or {}).get("subtitle"))
     bare = [_bare(r) for r in raw]
     said = [None, None]
     for k in (0, 1):
-        lo, hi = _ends(axes[k], raw[k]) if isinstance(axes[k], dict) else (None, None)
+        lo, hi = _ends(dict(axes[k] if isinstance(axes[k], dict) else {}, low=named[k][1], high=named[k][2]), raw[k])
         if lo is not None and lo < hi and lo <= min(vals[k]) and max(vals[k]) <= hi:
             said[k] = lo, hi
         elif bare[k]:
@@ -675,19 +697,23 @@ def _spans(part, pts, s) -> list[tuple[float, float, float]]:
         air = 0.15 * ((b - a) or abs(b) or 1.0)
         lo, hi = said[k] or one or _guess(vals[k]) or (a - air, b + air)
         ax = axes[k] if isinstance(axes[k], dict) else {}
+        first, last = _pos(ax.get("min")), _pos(ax.get("max"))
+        down = runs_down(named[k], raw[k]) if first is None or last is None or first <= last else True
+        if down:
+            near, far = far, near
         mid = next((_pos(ax[q]) for q in ("mid", "middle", "split", "threshold") if ax.get(q) is not None and _pos(ax[q]) is not None), None)
         if mid is None or not lo < mid < hi:
-            mid = (lo + hi) / 2
+            mid = 1.0 if 0 < lo < 1 < hi and abs(lo * hi - 1) < 0.02 else (lo + hi) / 2      # "10x -> 0.1x" parts at 1x
             nr, fr = ([p[key] for p in pts if p["_q"] in js] for js in (near, far))
             if nr and fr and max(nr) < min(fr) and not max(nr) <= mid <= min(fr):
                 mid = (max(nr) + min(fr)) / 2
-        out.append((lo, mid, hi))
+        out.append((hi, mid, lo) if down else (lo, mid, hi))
     return out
 
 
 def _share(v, span) -> float:
     lo, mid, hi = span
-    return 0.5 * (v - lo) / (mid - lo) if v <= mid else 0.5 + 0.5 * (v - mid) / (hi - mid)
+    return 0.5 * (v - lo) / (mid - lo) if (v <= mid) == (lo < hi) else 0.5 + 0.5 * (v - mid) / (hi - mid)
 
 
 def _over(a, b) -> float:
