@@ -148,6 +148,31 @@ def online_only(st) -> bool:
     return bool(getattr(st, "st_flags", 0) & _DATALESS or getattr(st, "st_file_attributes", 0) & _RECALL)
 
 
+_STATX: list = []
+
+
+def born(path) -> float | None:
+    """When the file was made on this disk (a rename and an edit in place keep it), or None where that is not known."""
+    try:
+        st = os.lstat(path)
+        t = getattr(st, "st_birthtime", None)
+        if t is not None or not sys.platform.startswith("linux"):
+            return t if t is not None else st.st_ctime if os.name == "nt" else None
+        import ctypes                            # Python's stat leaves it out on Linux: glibc's statx has it
+        import struct
+        if not _STATX:
+            _STATX.append(getattr(ctypes.CDLL(None, use_errno=True), "statx", None))
+        buf = ctypes.create_string_buffer(256)
+        if _STATX[0] is None or _STATX[0](-100, os.fsencode(path), 0x100, 0x800, buf):       # AT_FDCWD, no link, BTIME
+            return None
+        if not struct.unpack_from("I", buf, 0)[0] & 0x800:
+            return None
+        sec, ns = struct.unpack_from("qI", buf, 80)
+        return sec + ns / 1e9 if sec > 0 else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
 def placeholder_of(name: str) -> str:
     """The file that ".Report.pages.icloud" stands for ("Report.pages"), else "": how macOS before 14 shows a file of
     iCloud Drive that is not on this computer."""

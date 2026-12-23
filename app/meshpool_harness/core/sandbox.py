@@ -13,6 +13,7 @@ the listed folders; see THIRD_PARTY_NOTICES.md. Windows has neither, and says so
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import shutil
@@ -253,6 +254,12 @@ def _in_place(path: str, elsewhere: bool = True) -> bool:
             return there == typed or any(there != c and _under(there, c) for c in (
                 os.path.join(home, ".cache"), os.path.join(home, "Library", "Caches")))
     return True
+
+
+def linked_caches() -> list[str]:
+    """The usual cache folders that are links a Mac's sandbox keeps read-only, as "~/.npm"."""
+    return [f"~/{n}" for n in (".cache", ".npm", ".cargo", ".local", ".pnpm-store")
+            if os.path.isdir(Path.home() / n) and not _in_place(str(Path.home() / n), elsewhere=False)]
 
 
 def _writable(root: Path, offline: bool = False) -> list[str]:
@@ -822,21 +829,31 @@ def _office_refusal(command: str, recalc_tool: str, cwd) -> str:
     return ""
 
 
-def _office_profile() -> str | None:
+def _office_profile(mac: bool = False) -> str | None:
     """A LibreOffice user profile for sandboxed commands, kept in ~/.cache so it is made once, not per command.
     LibreOffice writes its profile at every start. The usual one (~/.config/libreoffice, ~/Library/Application
     Support/LibreOffice) is read-only in the sandbox, so `soffice --convert-to` crashed at once with a
     DeploymentException. Its own bootstrap reads the UserInstallation variable from the environment; a command
-    that passes -env:UserInstallation still wins. None when the user set the variable, or the folder cannot be made."""
+    that passes -env:UserInstallation still wins. None when the user set the variable, or the folder cannot be made.
+    Where ~/.cache is a link the sandbox does not follow (_in_place), it is in the temporary folder, which is open."""
     if os.environ.get("UserInstallation"):
         return None
+    if not _in_place(str(Path.home() / ".cache"), elsewhere=not mac):
+        import tempfile
+        tmp = os.path.realpath(tempfile.gettempdir())
+        if mac and not tmp.startswith(("/private/tmp", "/private/var/folders/")):
+            tmp = "/private/tmp"
+        d = os.path.join(tmp, f"meshpool-office-{os.getuid() if hasattr(os, 'getuid') else 0}")
+        with contextlib.suppress(OSError):
+            os.makedirs(d, mode=0o700, exist_ok=True)
+        return d if mac or os.path.realpath(d) == d and os.path.isdir(d) else None
     d = Path.home() / ".cache" / "meshpool" / "sandbox-office-profile"
     if not d.is_dir():
         try:
             d.mkdir(parents=True, exist_ok=True)
         except OSError:
             return None
-    return str(d) if _in_place(str(d)) else None
+    return os.path.realpath(d) if _in_place(str(d), elsewhere=not mac) else None
 
 
 _PROFILE_SWEPT = [0.0]
@@ -912,9 +929,9 @@ def _seatbelt(root: Path, offline: bool, net: bool) -> tuple[str, str | None]:
         # as for bwrap: meshpool's data folder (settings, permissions.json, hooks.json) is read-only when a writable
         # folder covers it, except the folders a command works in
         out += [deny([data]), allow([w for w in ws if _under(w, data) and (w != data or w == fsnames.realpath(root))])]
-    prof = _office_profile()
-    if prof:
-        out.append(allow(real([prof]) if _in_place(prof, elsewhere=False) else []))
+    prof = _office_profile(mac=True)
+    if prof and _under(prof, home):
+        out.append(allow(real([prof])))
     if offline:                                         # last, so nothing above undoes them
         hd, hf = _hidden(root)
         if hd or hf:
@@ -942,7 +959,8 @@ def wrap(argv: list[str], root, platform: str | None = None, which=None, cwd=Non
         out = [bw, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--die-with-parent", "--unshare-pid"]
         if not net:
             out.append("--unshare-net")
-        ws = _writable(root, True) if offline else _writable(root)
+        # by where they are: bubblewrap does not start when it is told to mount on a link (~/.cache on another disk)
+        ws = list(dict.fromkeys(os.path.realpath(w) for w in (_writable(root, True) if offline else _writable(root))))
         for w in ws:
             out += ["--bind", w, w]
         if offline:

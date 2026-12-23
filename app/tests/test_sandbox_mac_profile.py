@@ -120,6 +120,37 @@ def test_simulated_a_cache_folder_replaced_by_a_link_opens_nothing(mac, offline,
     assert not bound or to == "/etc"            # out of home it may (a person's bigger disk; a command cannot make it there)
 
 
+@pytest.mark.parametrize("offline", [False, True])
+@pytest.mark.parametrize("cache", ["plain", "disk", "home", "mac caches"])
+def test_simulated_libreoffice_gets_a_profile_it_may_write(mac, tmp_path, offline, cache):
+    """N4: with ~/.cache on another disk the command was given a profile folder the sandbox kept closed."""
+    from urllib.parse import unquote, urlparse
+    root = mac / "p"
+    root.mkdir()
+    if cache != "plain":
+        (mac / ".cache").rmdir()
+        to = {"disk": tmp_path / "Volumes" / "c", "home": mac / "Documents", "mac caches": mac / "Library/Caches"}[cache]
+        to.mkdir(parents=True, exist_ok=True)
+        os.symlink(to, mac / ".cache")
+    argv = SB.wrap(["x"], root, platform="darwin", which=lambda n: "/usr/bin/" + n, mode="ask", offline=offline)
+    ui = next(a for a in argv if a.startswith("UserInstallation="))
+    assert Seatbelt(argv).writes(os.path.realpath(unquote(urlparse(ui.split("=", 1)[1]).path)) + "/user/x")
+
+
+def test_linux_a_cache_on_another_disk_is_mounted_where_it_is(mac, tmp_path):
+    """bubblewrap does not start when it is told to mount on a link."""
+    disk = tmp_path / "disk"
+    disk.mkdir()
+    (mac / ".cache").rmdir()
+    os.symlink(disk, mac / ".cache")
+    root = mac / "p"
+    root.mkdir()
+    for offline in (False, True):
+        w = SB.wrap(["x"], root, platform="linux", which=lambda n: "/usr/bin/" + n, mode="ask", offline=offline)
+        to = [w[i + 2] for i, x in enumerate(w) if x in ("--bind", "--ro-bind")]
+        assert str(disk) in to and not any(os.path.islink(p) or os.path.realpath(p) != p for p in to if p.startswith(str(mac)))
+
+
 def test_simulated_a_cache_linked_inside_the_cache_folder_stays_open(mac):
     root = mac / "p"
     root.mkdir()

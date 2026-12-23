@@ -81,10 +81,12 @@ def test_undo_keeps_a_cloud_file_that_was_read_and_renamed(tmp_path, monkeypatch
     def act():
         away.clear()                                          # read: it is on this computer now
         os.rename(f, r / "2026 Plan.txt")
-    res = turn(r, tmp_path, mode, act).revert_to_before(1)
-    assert (r / "2026 Plan.txt").read_text() == "the plan" and not res["deleted"]
-    notes = " ".join(res["notes"])
-    assert "2026 Plan.txt: it may be one of your own files" in notes and "\n" not in notes and "Plan.txt" in res["kept"]
+    c = turn(r, tmp_path, mode, act)
+    dry = c.revert_to_before(1, dry=True)
+    assert dry["restore"] == ["Plan.txt"] and dry["delete"] == ["2026 Plan.txt"]
+    res = c.revert_to_before(1)
+    assert os.listdir(r) == ["Plan.txt"] and (r / "Plan.txt").read_text() == "the plan"       # its own name again
+    assert res["restored"] == ["Plan.txt"] and not res["kept"] and not res.get("notes")
 
 
 @both
@@ -94,6 +96,9 @@ def test_undo_keeps_what_left_a_folder_it_could_not_see(tmp_path, shut, mode, ca
     f = put(r / "c" / "f.txt", "mine")
     put(r / "b.txt", "1")
     shut.add((f if case == "unreadable_moved" else r / "c").stat().st_ino)
+    if case == "moved_and_edited" and fsnames.born(f) is None:
+        pytest.skip("this disk does not keep when a file was made")
+    time.sleep(0.15)                                          # older than the turn
 
     def act():
         (r / "b.txt").write_text("agent")
@@ -107,6 +112,9 @@ def test_undo_keeps_what_left_a_folder_it_could_not_see(tmp_path, shut, mode, ca
         if case == "moved_and_edited":
             (r / "g.txt").write_text("mine, and a line")
     res = turn(r, tmp_path, mode, act).revert_to_before(1)
+    if case == "unreadable_moved":                            # known for certain: it goes back
+        assert f.read_text() == "mine" and not (r / "g.txt").exists() and sorted(res["restored"]) == ["b.txt", "c/f.txt"]
+        return
     end = r / ("d/f.txt" if case.startswith("renamed") else "g.txt")
     assert end.read_text().startswith("mine") and res["restored"] == ["b.txt"] and not res["deleted"]
     assert any("may be one of your own" in n for n in res["notes"])
@@ -173,6 +181,110 @@ def test_a_leftover_placeholder_does_not_hide_the_real_file(tmp_path, mode):
     assert f.read_text() == "mine"
 
 
+@both
+@pytest.mark.parametrize("kind", ["cloud", "closed"])
+def test_undo_of_an_unseen_file_moved_onto_a_seen_one_gives_both_back(tmp_path, monkeypatch, shut, mode, kind):
+    """N1: seen.txt got its old text again and plan.txt was gone, "left as is"."""
+    r = tmp_path / "p"
+    plan, seen = put(r / "plan.txt", "the plan"), put(r / "seen.txt", "older")
+    hidden = shut if kind == "closed" else set()
+    hidden.add(plan.stat().st_ino)
+    if kind == "cloud":
+        monkeypatch.setattr(fsnames, "online_only", lambda st: st.st_ino in hidden)
+
+    def act():
+        hidden.clear()
+        os.replace(plan, seen)
+    res = turn(r, tmp_path, mode, act).revert_to_before(1)
+    assert (plan.read_text(), seen.read_text()) == ("the plan", "older")
+    assert sorted(res["restored"]) == ["plan.txt", "seen.txt"] and not res["kept"] and not res.get("notes")
+
+
+@both
+@pytest.mark.parametrize("how", ["name_taken", "copied"])
+def test_an_unseen_file_on_a_seen_name_that_cannot_go_back_keeps_both_texts(tmp_path, shut, mode, how):
+    r = tmp_path / "p"
+    plan, seen = put(r / "plan.txt", "the plan"), put(r / "seen.txt", "older")
+    shut.add(plan.stat().st_ino)
+
+    def act():
+        shut.clear()
+        if how == "copied":
+            seen.write_text(plan.read_text())
+            plan.unlink()
+        else:
+            os.replace(plan, seen)
+    c = turn(r, tmp_path, mode, act)
+    if how == "name_taken":
+        plan.write_text("a new one")
+    res = c.revert_to_before(1)
+    assert seen.read_text() == "the plan" and (r / "seen (earlier version).txt").read_text() == "older"
+    note = next(n for n in res["notes"] if n.startswith("seen.txt"))
+    assert "left as is" in note and "earlier version is put beside it" in note and not res["deleted"]
+    assert how == "copied" or plan.read_text() == "a new one"
+
+
+def test_an_unseen_file_moved_twice_goes_back_too(tmp_path, shut):
+    r = tmp_path / "p"
+    f = put(r / "k.txt", "mine")
+    shut.add(f.stat().st_ino)
+    c = CP.Checkpoints(str(r), tmp_path / "cp", mode="journal", shared=tmp_path / "sh")
+    for n, (a, b) in enumerate((("k.txt", "l.txt"), ("l.txt", "m.txt"), ("m.txt", "n.txt"))):
+        if n != 1:                                            # two steps in one turn, one in the next
+            c.begin_turn("t")
+        with c.tool("bash", {"command": "mv"}):
+            shut.clear()
+            os.rename(r / a, r / b)
+        if n:
+            c.end_turn()
+    c.revert_to_before(1)
+    assert os.listdir(r) == ["k.txt"] and f.read_text() == "mine"
+
+
+@both
+@pytest.mark.parametrize("what", ["folder", "log", "cloud"])
+def test_an_unseen_file_only_written_to_does_not_keep_the_turns_files(tmp_path, monkeypatch, shut, mode, what):
+    """N2: a database's closed folder wrote to itself, and Undo kept all 20 files the agent made."""
+    r = tmp_path / "p"
+    f = put(r / ("pg/f" if what == "folder" else "s.log"), "x" * 100)
+    hidden = set() if what == "cloud" else shut
+    hidden.add((f.parent if what == "folder" else f).stat().st_ino)
+    if what == "cloud":
+        monkeypatch.setattr(fsnames, "online_only", lambda st: st.st_ino in hidden)
+
+    def act():
+        with open(f, "a") as h:
+            h.write("a line")
+        if what == "folder":
+            (r / "pg" / "wal").write_text("x")
+        else:
+            hidden.clear()
+        for i in range(20):
+            (r / f"out{i % 4}").mkdir(exist_ok=True)
+            (r / f"out{i % 4}" / f"new{i}.txt").write_text("agent")
+    res = turn(r, tmp_path, mode, act).revert_to_before(1)
+    assert len(res["deleted"]) == 20 and len(res["removed_folders"]) == 4 and f.exists()
+    assert not any("moved" in n for n in res.get("notes", []))
+
+
+def test_simulated_one_file_typed_in_its_other_form_is_one_change(tmp_path, monkeypatch):
+    """N3: on a Mac a write_file of the composed name was booked under both names."""
+    r = tmp_path / "Disk" / "p"
+    put(r / NFD, "mine\n")
+    CaselessDisk(tmp_path / "Disk").put_in(monkeypatch)
+    monkeypatch.setattr(fsnames, "CASELESS", True)
+    monkeypatch.setattr(CP.Checkpoints, "_case_insensitive", lambda self: True)
+    w = Workspace(str(r), str(tmp_path / "run"))
+    c = CP.Checkpoints(str(r), tmp_path / "cp", mode="journal", shared=tmp_path / "sh")
+    c.begin_turn("t")
+    with c.tool("write_file", {"path": NFC}):
+        w.write_file(NFC, "agent\n")
+    c.end_turn()
+    assert [x["path"] for x in c.turns()[-1]["changed"]] == [NFD]
+    res = c.revert_to_before(1)
+    assert res["restored"] == [NFD] and not res["kept"] and (r / NFD).read_text() == "mine\n"
+
+
 # ---------------------------------------------------------------- 3: only the case of a folder
 class CaselessDisk:
     """A disk that ignores case, for the calls Undo makes: a path is looked up in any case (simulated)."""
@@ -190,7 +302,8 @@ class CaselessDisk:
                 names = self.real["listdir"](cur)
             except OSError:
                 names = []
-            cur = os.path.join(cur, part if part in names else next((n for n in names if n.lower() == part.lower()), part))
+            cur = os.path.join(cur, part if part in names else next(
+                (n for n in names if fsnames.fold(n) == fsnames.fold(part)), part))
         return cur
 
     def put_in(self, mp):
@@ -221,8 +334,18 @@ def test_simulated_undo_of_a_folder_renamed_only_in_case(tmp_path, monkeypatch, 
     CaselessDisk(tmp_path / "Disk").put_in(monkeypatch)
     monkeypatch.setattr(fsnames, "CASELESS", True)
     monkeypatch.setattr(CP.Checkpoints, "_case_insensitive", lambda self: True)
-    turn(r, tmp_path, mode, lambda: os.rename(r / "Docs", r / "docs")).revert_to_before(1)
-    assert os.listdir(r) == ["Docs"] and (r / "Docs/a.txt").read_text() == "1" and (r / "Docs/in/b.txt").read_text() == "2"
+    turn(r, tmp_path, mode, lambda: (os.rename(r / "Docs/in", r / "Docs/IN"), os.rename(r / "Docs", r / "docs"))).revert_to_before(1)
+    assert os.listdir(r) == ["Docs"] and "in" in os.listdir(r / "Docs") and (r / "Docs/a.txt").read_text() == "1" and (r / "Docs/in/b.txt").read_text() == "2"
+
+
+def test_simulated_the_persons_own_folder_is_not_called_made_by_the_turn(tmp_path, monkeypatch):
+    r = tmp_path / "Disk" / "p"
+    put(r / "Docs" / "a.txt", "1")
+    CaselessDisk(tmp_path / "Disk").put_in(monkeypatch)
+    monkeypatch.setattr(fsnames, "CASELESS", True)
+    monkeypatch.setattr(CP.Checkpoints, "_case_insensitive", lambda self: True)
+    res = turn(r, tmp_path, "journal", lambda: os.rename(r / "Docs", r / "docs")).revert_to_before(1)
+    assert os.listdir(r) == ["Docs"] and not res.get("notes")
 
 
 # ---------------------------------------------------------------- 5: time limits
@@ -376,3 +499,22 @@ def test_a_folder_is_listed_once_for_many_path_checks(tmp_path, monkeypatch):
     os.rename(r / "f1.txt", r / "F1.txt")                     # a change is seen, in the same tick of the clock too
     (r / "new.txt").write_text("x")
     assert fsnames.listed(r, "F1.txt") == "F1.txt" and fsnames.listed(r, "new.txt") == "new.txt"
+
+
+def test_a_search_over_lines_that_counts_many_matches_is_quick(tmp_path):
+    r = tmp_path / "p"
+    put(r / "t.txt", "caf\u00e9 row\n" * 20000)
+    t0 = time.monotonic()
+    out = Workspace(str(r), str(tmp_path / "run")).grep("row\\n", "t.txt", multiline=True, output_mode="count")
+    assert "20000" in out and time.monotonic() - t0 < 5
+
+
+@pytest.mark.parametrize("said", ["EPERM: operation not permitted, mkdir '/Volumes/big/npm'", "Operation not permitted (os error 1)"])
+def test_the_hint_reads_npms_words_and_names_a_linked_cache(tmp_path, monkeypatch, said):
+    (tmp_path / "big").mkdir()
+    (tmp_path / "h").mkdir()
+    os.symlink(tmp_path / "big", tmp_path / "h" / ".npm")
+    monkeypatch.setenv("HOME", str(tmp_path / "h"))
+    monkeypatch.setattr("sys.platform", "darwin")
+    out = Workspace(str(tmp_path), str(tmp_path / "run"))._where(said, 1, "npm i")
+    assert "macOS refused a file" in out and "~/.npm is a link to another place" in out and "~/.cache" not in out

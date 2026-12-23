@@ -1656,7 +1656,8 @@ class Workspace:
                         mine.append(t.count("\n", 0, m.start()) + 1)
                         if output_mode != "count" and len(mine) >= need:
                             break
-                    every = mine if not every else every + [n for n in mine if n not in set(every)]
+                    had = set(every)
+                    every += [n for n in mine if n not in had]
                 hits = sorted(every)
             else:
                 for i, line in enumerate(lines, 1):
@@ -2505,11 +2506,15 @@ class Workspace:
     def _where(self, out, code, command) -> str:
         """MH_ERROR_CONTEXT: excerpts of the project code a failing command points to (core/errctx.py)."""
         from . import errctx
-        if sys.platform == "darwin" and code and "Operation not permitted" in str(out):
+        if sys.platform == "darwin" and code and "operation not permitted" in str(out).lower():
+            from .sandbox import linked_caches
+            linked = linked_caches()
             return ("\n[meshpool] macOS refused a file. If it lies in Desktop, Documents, Downloads, a cloud folder or on "
                     "another disk, macOS keeps the folder closed to meshpool: tell the user to open System Settings, "
                     "Privacy & Security, Files and Folders, and turn it on. If this step wrote outside the working "
-                    "folder, the command sandbox stopped it: write inside the folder instead.")
+                    "folder, the command sandbox stopped it: write inside the folder instead."
+                    + (f" {', '.join(linked)} {'is a link' if len(linked) == 1 else 'are links'} to another place, which "
+                       "the sandbox keeps read-only: point the tool's cache at $TMPDIR for this step." if linked else ""))
         on = errctx.enabled() or getattr(self, "error_context", False)   # the routed code harnesses turn it on
         return errctx.context(out, self, command) if code not in (0, 124) and on else ""
 
