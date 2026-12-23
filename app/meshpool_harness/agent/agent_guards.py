@@ -420,7 +420,7 @@ class GuardsMixin:
         nm = str(f.get("name", ""))
         count = g.setdefault("ran", {})
         wanted = count.get(key, 0) < min(RP.asked_runs(getattr(self, "_asked_text", "")), 200)   # "run it 5 times"
-        look = nm.startswith("mcp__") and MA.read_like(nm) and not RP.acts(nm)
+        look = nm.startswith("mcp__") and MA.read_like(nm) and not RP.changes(nm)
         seen0 = self._read_state(nm, str(f.get("arguments", "")))
         wf = self._write_target(nm, str(f.get("arguments", "")))
         if wf and os.environ.get("MH_REPEAT_WRITES", "1") != "0":
