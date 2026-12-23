@@ -13,7 +13,7 @@
 - `testkit/bad_models.py` took the app's own note for a new request and counted repairs as failures. Its first numbers for "once" rows are too low.
 - A person's hand edit is still written over by the next request, with all three branches. Real, and first in line (platform session).
 
-## From the G8 and G1 merge, 23 December, 21:45
+## From the G8 and G1 merge, 23 December, 21:32
 
 - A lean Work chat has no write_file or edit, so models write through the shell. Every guard that lives only in the write tools (such as "the file changed since you last read it") does nothing there. Guards must look at the files before and after the turn.
 - Not reproduced yet: negative numbers in an Arabic table may show as 0.5- (`.msg-ai` in ui/app.css sets unicode-bidi for p, li, h3, blockquote, not td and th). Goes to UXARABIC.

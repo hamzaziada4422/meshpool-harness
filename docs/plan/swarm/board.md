@@ -33,10 +33,10 @@ Only the lead edits this page. Started 17:07 UTC on 23 December 2026, no fixed e
 | LAYOUT | DK9 | Grid and space | wave 1 | |
 | TYPE | DK10 | D4 units; type and line breaks | wave 1 | |
 
-| G1, G4 | C3 | Pictures in chat; inline charts and widgets | moved to the features session | |
+| G1, G4 | C3 | Pictures in chat; inline charts and widgets | G1 merged 21:32 (548810e4); G4 waits for B5 | G1B: a picture is lost when the folder is gone |
 | G2 | C2 | Microphone, read aloud | moved to the features session | |
 | G12, G3 | C5 | Search by meaning; quick window | moved to the features session | |
-| G8 | F3 | More file types read | moved to the features session | |
+| G8 | F3 | More file types read | merged 21:32 (548810e4) | G8B: weak models, writes through the shell, Arabic sentences |
 | LIBRARY, STORY, MASTERS | DK12, DK14, DK16 | Slide library; story; templates and Arabic | moved to the documents session | |
 | EXCEL, WORD | O1, O2 | Excel; Word and PDF | moved to the documents session | |
 | G11 | A4 | Connector clients | merged 20:46 (c88d2a71), by the features session | nothing tried on a real service; the owner must register the clients (OWNER_ACTIONS.md) |
