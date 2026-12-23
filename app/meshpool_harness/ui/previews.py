@@ -596,6 +596,7 @@ def _words(p: Path, thumb: bool = False) -> dict:
         return {"note": note + " meshpool cannot show it here."}
     if isinstance(text, MORE.Unread):
         return {"note": f"{note} {text}"}
+    text = text.removeprefix(f"# {p.name}\n").lstrip("\n")      # the pane already shows the name
     return {"kind": "md", "read": True, "text": text[:60_000] + ("\n\n[the rest is not shown here]" if len(text) > 60_000 else "")}
 
 
