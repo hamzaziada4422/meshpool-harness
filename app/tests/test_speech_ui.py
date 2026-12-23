@@ -243,6 +243,19 @@ def test_send_while_it_listens_brings_the_words_first(page):
     assert page.input_value("#input") == "Hello."
 
 
+def test_by_keyboard_alone_and_the_focus_stays(page):
+    """The button keeps the focus while it listens, also when a run starts and ends meanwhile; then the box has it."""
+    page.focus("#micBtn")
+    page.keyboard.press("Space")
+    _listening(page, True)
+    page.evaluate("() => { const was = cfg; cfg = () => ({...was(), busy: true}); renderBar(); cfg = was; renderBar(); }")
+    page.wait_for_timeout(1100)
+    assert page.evaluate("() => document.activeElement.id") == "micBtn" and page.inner_text("#micSay b") != "0:00"
+    page.keyboard.press("Space")
+    _box(page, WORDS)
+    assert page.evaluate("() => document.activeElement.id") == "input"
+
+
 def test_leaving_the_chat_closes_the_microphone_and_keeps_the_words(page):
     _ask(page, "first chat")
     first = page.evaluate("() => S.cur.id")
@@ -273,6 +286,14 @@ def test_a_short_press_of_the_key_says_how_it_works(page):
     page.wait_for_function("s => document.body.innerText.includes(s)", arg=page.evaluate("() => T('speech.hold_on', {key: MOD + 'D'})"))
     page.wait_for_timeout(500)
     assert page.sent == [] and page.evaluate("() => __sp.open()") == 0
+
+
+def test_the_key_ends_what_a_click_started(page):
+    _mic(page).click()
+    _listening(page, True)
+    page.wait_for_timeout(600)
+    page.keyboard.press("Control+d")
+    _box(page, WORDS)
 
 
 def test_where_the_voice_goes_is_said_once(page):
