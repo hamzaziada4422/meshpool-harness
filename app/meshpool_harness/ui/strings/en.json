@@ -946,6 +946,8 @@
  "err.dur_s": "{num} s",
  "err.dur_min": "{num} min",
  "err.dur_h": "{num} h",
+ "search.hint": "Search chats and files",
+ "search.left": "{num} older chats and files are still being read. More may turn up in a moment.",
  "shell.day_today": "Today",
  "shell.day_yesterday": "Yesterday",
  "shell.day_week": "Previous 7 days",
@@ -959,7 +961,5 @@
  "home.add_office_text": "Ask for changes right inside your open file. Set up once, in about a minute.",
  "home.add": "Add",
  "plugins.in_office": "Inside your files",
- "plugins.office_added": "Added. Open a file, click Add-ins, then meshpool.",
- "search.hint": "Search chats and files",
- "search.left": "{num} older chats and files are still being read. More may turn up in a moment."
+ "plugins.office_added": "Added. Open a file, click Add-ins, then meshpool."
 }
