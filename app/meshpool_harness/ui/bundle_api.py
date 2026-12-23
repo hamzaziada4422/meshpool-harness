@@ -388,7 +388,7 @@ def _subject(text: str) -> list[str]:
     return []
 
 
-def _pick(rs: list[dict], now: dict, text: str, root: Path) -> tuple[dict, bool]:
+def _pick(rs: list[dict], now: dict, text: str, root: Path, theirs=None) -> tuple[dict, bool]:
     """(the files the message means, is that certain). Nothing when it names a file that is not the chat's: the model's."""
     mode, before = B.asks(text), [r for r in rs if r["files"]]
     makes = bool(_MAKES.search(re.sub(B._A_ZIP, " ", B._plain(text))))
@@ -417,6 +417,8 @@ def _pick(rs: list[dict], now: dict, text: str, root: Path) -> tuple[dict, bool]
         one = w[:-1] if w.endswith("s") and len(w) > 3 else w
         hit = {p: r for p, r in chat.items() if _ext(p) in _KINDS.get(one, "").split() or (len(one) > 2 and one in _key(p))}
         if not hit:
+            if any(len(one) > 2 and one in _key(p) and p not in now["files"] for p in (theirs or {})):
+                return {}, False                     # "the workbook and my notes": the notes are the person's own file
             got = {}
             break
         got.update(hit)
@@ -532,7 +534,7 @@ def zip_for_reply(session, turn: list, good: list, missing: list, bad: list) -> 
         evs = list(session.events)
     start = max((i for i, e in enumerate(evs) if e.get("type") == "user" and not e.get("steer")), default=0)
     rs = replies(evs[:start], root)
-    files, sure = _pick(rs, _this_reply(session, turn, good), text, root)
+    files, sure = _pick(rs, _this_reply(session, turn, good), text, root, session.__dict__.get("_fs_mark"))
     items = _whole(files, root)
     if not items:
         return None
@@ -621,6 +623,6 @@ def note(session, text: str) -> str:
             rs = rs[:-1]                             # the message itself is on screen already
         nothing = {"files": {}, "dropped": set(), "zips": [], "attached": []}
         makes = _MAKES.search(re.sub(B._A_ZIP, " ", B._plain(said)))
-        return NOTE if makes or _pick(rs, nothing, said, Path(session.workdir))[0] else ""
+        return NOTE if makes or _pick(rs, nothing, said, Path(session.workdir), DL.snapshot(session.workdir))[0] else ""
     except Exception:  # noqa: BLE001 - a note must never stop a message
         return ""

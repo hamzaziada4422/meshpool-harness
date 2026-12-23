@@ -1131,10 +1131,11 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pvalt:hover,.pvalt:focus-visible{color:var(--ink)}
 .pvcm .pvwhere{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .bdall{grid-column:1/-1;display:flex}.bdall .linkbtn{display:inline-flex;align-items:center;gap:8px;min-height:28px}.bdall svg{width:16px;height:16px}
+.pbar:has(#oAll){flex-wrap:nowrap}.pbar:has(#oAll) .chip{min-width:0}.pbar:has(#oAll) .btn{flex:none}.bdcut{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [data-bd][aria-disabled=true]{opacity:.6;cursor:default}
 .bdlist{padding:16px;overflow:auto;height:100%}.bdlist p{margin:0 0 8px;color:var(--ink-3);font-size:var(--fs-s)}.bdlist ul{list-style:none;margin:0 0 8px;padding:0}
 .bdlist li{display:flex;align-items:center;gap:8px;min-height:36px;border-bottom:1px solid var(--line-2);font-size:var(--fs-s)}.bdlist li .fi{flex:none;color:var(--ink-3)}.bdlist li svg{width:16px;height:16px;display:block}
-.bdlist bdi{flex:1;min-width:0;overflow-wrap:anywhere}.bdlist small{flex:none;color:var(--ink-3)}
+.bdlist .nm{flex:1;min-width:0;overflow-wrap:anywhere}.bdlist small{flex:none;color:var(--ink-3)}
 .pvmore{align-self:center;font-size:var(--fs-xs);color:var(--ink-3)}
 /* Office files: the app's badge, "Open in Excel" under the card, and the line saying meshpool works in that app */
 .pvwrap.office{flex-direction:column;align-items:stretch}

@@ -8,7 +8,7 @@ app/meshpool_harness/bundle.py (no model, no network, no server):
       items: [(source path, name in the zip)]. root: when given, a source that resolves outside it, or that is or passes
       through a link or a hidden name, is left out with why "link" or "hidden".
       - Sources are opened with the builtin open(src, "rb") and copied in chunks; the zip is written to
-        ".meshpool-<name>.part" beside dst and moved into place when whole. ZIP64 is on for every entry.
+        ".meshpool-<name>.part" beside dst and moved into place when whole. ZIP64 for a file over 1 GB.
       - Names: "/" between folders, Unicode NFC (a Mac gives NFD), the UTF-8 flag; characters, endings and device names
         Windows refuses are replaced; never absolute, never "..". Names that are the same without regard to case get
         " (2)", " (3)" before the ending. An empty file goes in.
@@ -26,24 +26,25 @@ app/meshpool_harness/ui/bundle_api.py, one line in routes_extra.AREAS and one in
       The page never sends a list of files. The server takes them from its own record: the "files" events (new ones)
       and the checkpoint turns of that chat, without build files (workbench.is_build_file) and without what the chat
       deleted, plus what a web page of that list uses (its css, scripts, pictures) inside the chat's folder.
-      turn: only that reply. folder: only what that reply made in that folder. page: a web page with what it uses.
+      turn: only that reply (at: the same by the number of one of its events, before its checkpoint is there). folder: only what that reply made in that folder. page: a web page with what it uses.
       Names in the zip are the paths in the chat's folder; a file saved elsewhere (Desktop) is at the top.
       project: each chat's files in a folder named after the chat, the files added to the project in "Reference files".
       The linked folder itself is not copied: it is on the person's computer already.
       The zip is named after the chat, the folder or the project.
-  zip_for_reply(session, turn events, good, missing) -> called once in Session._deliver_files before the "files" event:
+  zip_for_reply(session, turn events, good, missing, bad) -> called (by for_event) once in Session._deliver_files before the "files" event:
       when asks() says so and the turn has no zip that opens and holds every file meant, the app makes it in the chat's
       folder, named as the reply claimed ("Both are in both.zip"), else as the person asked, else after the chat. It is
       in the event as a file like any other and as "bundle": {path, count, left_out}, and Undo of the reply removes it.
       Which files: those named in the message, else for "these" the latest reply that made files (this one first), else
       all of the chat. A zip this reply made is not put in itself. No such files: nothing is done, the model answers.
+  The event also says which files each web page uses ("uses"), for its one card.
   The model is told in a hidden note on such a message that the zip is made for it, so that it does not try commands.
 
 app/meshpool_harness/ui/bundle.js, small calls from preview.js (pvTurnCards), app.js (panelOutputs), projects.js:
   "Download all" ([data-dlall]) in the card row of a reply with two or more files; #oAll in the Artifacts panel; #pjAll
   on a project's Files card. While it works the button says "Saving..." and cannot be pressed twice.
   Then "Saved <name> to Downloads" with Show; a file left out is named with the reason.
-  A folder with three or more files of one reply, and a web page with what it uses, is one card ([data-bundle]) with one
+  A folder with three or more files of one kind, or more than six, of one reply, and a web page with what it uses, is one card ([data-bundle]) with one
   Download. A zip is a card too, with the number of files in it.
 """
 from __future__ import annotations

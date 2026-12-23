@@ -109,8 +109,39 @@ def test_the_artifacts_panel_has_download_all(page):  # noqa: F811
     assert page.evaluate("window._calls[0][1]") == {"chat": "t-bd-panel"}
 
 
-def test_a_project_has_download_all():
-    assert 'id="pjAll"' in (UI / "projects.js").read_text(encoding="utf-8")
+def test_a_row_drawn_again_keeps_its_own_replys_files(page):  # noqa: F811
+    """The Office note draws a row again when its answer comes: the first reply then showed the second one's zip."""
+    _draw(page, "t-bd-again", ["a.docx", "b.pdf"])
+    page.evaluate("""() => { const f = S.cur.lastFoot;
+        applyEv({type: "user", text: "zip these", i: 5});
+        applyEv({type: "files", files: [{path: "both.zip", name: "both.zip", size: 9, inside: true, abs: "/x/both.zip", new: true}], broken: [], missing: [], bundle: {path: "both.zip", count: 2, left_out: []}, i: 6});
+        pvTurnCards(S.cur, f, 1); applyEv({type: "turn_end", i: 7}); pvTurnCards(S.cur, f, 1); }""")
+    assert _shown(page) == ["a.docx", "b.pdf", "both.zip"]
+    assert page.locator("#col [data-dlall]").count() == 1
+
+
+def test_what_the_zip_lacks_stands_in_the_chat(page):  # noqa: F811
+    _draw(page, "t-bd-lack", ["both.zip"], bundle={"path": "both.zip", "count": 1, "left_out": [{"name": "letters/a.docx", "why": "gone"}]})
+    assert "a.docx (no longer there)" in page.inner_text("#col .note.warn")
+
+
+def test_a_project_has_download_all(page):  # noqa: F811
+    pid = page.evaluate("async () => { const p = await post('/api/pj', {name: 'Bakery'}); await post(`/api/pj/${p.id}`, {action: 'knowledge_add', name: 'brief.md', data: btoa('brief')}); await loadPj(); await openProject(p.id); return p.id; }")
+    page.evaluate(STUB, OK)
+    page.click("#pjAll")
+    page.wait_for_selector("#toasts :text('Bakery plan.zip')")
+    assert page.evaluate("window._calls") == [["/api/bundle/save", {"project": pid}]]
+
+
+def test_a_zip_opens_as_a_list_of_what_is_in_it(page):  # noqa: F811
+    import zipfile
+    with zipfile.ZipFile(Path(page.app["work"]) / "both.zip", "w") as z:
+        z.writestr("خطاب.docx", "x" * 3000)
+        z.writestr("letters/a.docx", "x")
+    page.evaluate("w => post('/api/projects', {action: 'add', path: w}).then(() => openPreview(w, 'both.zip'))", page.app["work"])
+    page.wait_for_selector("#pvStage .bdlist li")
+    assert page.evaluate("[...document.querySelectorAll('#pvStage .bdlist bdi')].map(x => x.textContent)") == ["خطاب.docx", "letters/a.docx"]
+    assert page.errors == [], page.errors
 
 
 def test_the_words_are_there_in_both_languages():

@@ -618,7 +618,10 @@ function pvTurnCards(cur, foot, turn) {
     if (base.length > 1 && p.startsWith(base)) p = p.slice(base.length);   // a full path inside the chat's folder is a file of this chat
     if (typeof deckHasResult010 === "function" && deckHasResult010(foot, p.split("/").pop())) return;     // a deck with its own result card: one card
     if (p && PV_CARD_RX.test(p) && !pvBuildFile(p) && !p.startsWith("/") && !/^[A-Za-z]:/.test(p) && !p.split("/").some(x => x.startsWith("."))) seen.add(p); };
-  (cur.tpaths || []).forEach(add);
+  // Drawn again later (a note, a picture that failed) the row keeps its own reply's files: the first reply showed the zip of the second.
+  foot._ct ??= cur.turn; const now = foot._ct === cur.turn;
+  if (now) foot._tp = cur.tpaths || [];
+  foot._tp.forEach(add);
   const t = (cur.view?.turns || []).find(x => x.n === (turn ?? cur.turn));
   for (const c of t?.changed || []) if (c.status !== "deleted") add(c.path);
   // Always the same order, live and after a reload: the document first, then pages and data, then pictures, each by name.
@@ -627,7 +630,7 @@ function pvTurnCards(cur, foot, turn) {
   const pack = bdGroup(cur, foot, t, base, inOrder), {packs} = pack;         // a folder or a website is one card (bundle.js)
   const groups = pvGroupFormats(pack.rest), alts = new Map(groups.map(g => [g.main, g.alts]));
   const paths = groups.map(g => g.main);
-  pvExpectNote(cur, foot, turn, inOrder);
+  if (now) pvExpectNote(cur, foot, turn, inOrder);
   // The turn's row, wherever it is under its footer: the receipt line and the chips (.after010) go in right after the
   // footer, so the row drawn at turn end was no longer next to it when the checkpoint came, and a second row was
   // added (Sara: the PDF card twice). One turn, one row.

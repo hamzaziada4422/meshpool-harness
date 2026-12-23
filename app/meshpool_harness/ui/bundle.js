@@ -22,9 +22,9 @@ function bdLeft(list) {
 
 // A reply's files, as cards: {packs: [a website or a folder], rest: paths that keep a card of their own, all: the button}.
 function bdGroup(cur, foot, t, base, cards) {
-  const mine = foot._bd ||= cur.bd && cur.bd.turn === cur.turn ? {...cur.bd, read: [...(cur.read || [])], out: (cur.xmade || []).length} : {read: [], out: 0};
+  const mine = foot._bd ||= cur.bd && cur.bd.turn === foot._ct ? {...cur.bd, read: [...(cur.read || [])], out: (cur.xmade || []).length} : {read: [], out: 0};
   const raw = new Set(cards); t = foot._cp || t;
-  for (const x of [...(cur.tpaths || []), ...(t?.changed || []).filter(c => c.status !== "deleted").map(c => c.path)]) {
+  for (const x of [...(foot._tp || []), ...(t?.changed || []).filter(c => c.status !== "deleted").map(c => c.path)]) {
     let p = String(x || "").replace(/\\/g, "/"); if (base.length > 1 && p.startsWith(base)) p = p.slice(base.length);
     if (p && !pvBuildFile(p) && !/^(\/|[A-Za-z]:)/.test(p) && !p.split("/").some(s => s.startsWith("."))) raw.add(p);
   }
@@ -71,7 +71,7 @@ function bdZipLabel(foot, p) {
 // The preview of a zip: what is in it.
 function bdZipList(m) {
   const el = document.createElement("div"); el.className = "bdlist"; el.tabIndex = 0;
-  el.innerHTML = `<p>${bdFiles(m.total)}</p><ul>${m.files.map(f => `<li><span class="fi">${pvIcon(pvExt(f.name))}</span><bdi>${esc(f.name)}</bdi><small>${bdSize(f.size)}</small></li>`).join("")}</ul>${m.total > m.files.length ? `<p>${T("bundle.and_more", {n: m.total - m.files.length})}</p>` : ""}`;
+  el.innerHTML = `<p>${bdFiles(m.total)}</p><ul>${m.files.map(f => `<li><span class="fi">${pvIcon(pvExt(f.name))}</span><span class="nm"><bdi>${esc(f.name)}</bdi></span><small>${bdSize(f.size)}</small></li>`).join("")}</ul>${m.total > m.files.length ? `<p>${T("bundle.and_more", {n: m.total - m.files.length})}</p>` : ""}`;
   $("#pvStage").replaceChildren(el);
 }
 const bdSize = n => ltr(n < 1024 ? n + " B" : n < 1048576 ? Math.round(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB");

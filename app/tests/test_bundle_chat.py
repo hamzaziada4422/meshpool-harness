@@ -295,6 +295,13 @@ def test_a_file_the_chat_did_not_make_is_left_to_the_model(A, down):  # noqa: F8
     assert _zips(s)[0] == [] and "zip" not in s.bodies[1].partition("\u200b")[2].lower()
 
 
+def test_the_persons_own_file_by_its_name_is_left_to_the_model(A, down):  # noqa: F811
+    _put(A.PROJ, {"notes.txt": "mine"})
+    s = _chat(A, [("a sheet", {"model.csv": "m", "plan.md": "p"}, "Done."),
+                  ("bundle the spreadsheet and my notes together so I can email them", {}, "Ok.")])
+    assert _zips(s)[0] == []
+
+
 def test_one_file_and_everything_is_that_file(A, down):  # noqa: F811
     s = _chat(A, [("a memo", {"memo.md": "m"}, "Done."), ("send me everything", {}, "Here.")])
     assert [f["name"] for f in _last_files(s)["files"]] == ["memo.md"]
