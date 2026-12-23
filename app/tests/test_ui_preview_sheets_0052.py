@@ -84,12 +84,10 @@ def test_words_in_a_reply_table_get_room_and_figures_stay_narrow(page):  # noqa:
     assert small == [True, False], small
 
 
-def test_a_cards_two_parts_are_one_width_and_the_thumbnail_is_whole(page):  # noqa: F811
-    _fake_chat(page)
+def test_a_cards_two_parts_are_one_width_and_the_thumbnail_is_whole(page, app):  # noqa: F811
+    _code_chat(page, app["work"])
     page.set_viewport_size({"width": 1000, "height": 700})
-    page.evaluate("""() => { S.cur.ready = true; S.cur.view = Object.assign(S.cur.view || {}, {workdir: '/w'}); S.cur.tpaths = ['Costs.xlsx'];
-        [{type: 'user', text: 'x', i: 0}, {type: 'assistant', text: 'Made it.', i: 1}, {type: 'turn_end', i: 2}].forEach(applyEv);
-        pvTurnCards(S.cur, foot010(), S.cur.turn); }""")
+    page.evaluate("""() => { const foot = document.createElement('div'); $('#col').appendChild(foot); S.cur.tpaths = ['Costs.xlsx']; pvTurnCards(S.cur, foot, 0); }""")
     page.wait_for_selector(".pvwrap .pvnative")
     got = page.evaluate("""['.pvwrap', '.pvcard', '.pvnative'].map(s => Math.round(document.querySelector(s).getBoundingClientRect().width))""")
     assert len(set(got)) == 1, got
