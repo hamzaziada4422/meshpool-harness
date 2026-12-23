@@ -303,9 +303,9 @@ def test_years_do_not_make_two_pages_the_same_point(tmp_path):
 
 
 def test_covers_do_not_leave_a_word_alone(tmp_path):
-    """P26: "plant-based" may break at its hyphen, so nothing stands alone there; a cover that really leaves one word on
+    """P26: "solar-heated" may break at its hyphen, so nothing stands alone there; a cover that really leaves one word on
     its last line is drawn again, not reported by the checker."""
-    titles = ["Bringing Dutch solar-powered barges home in two seasons", "Harbour Rovers stadium assessment", "North Quay flooding investigation",
+    titles = ["Bringing Geneva solar-heated pools to four schools", "Harbour Rovers stadium assessment", "North Quay flooding investigation",
               "A better bus for everybody", "Opening the riverside swimming pool"]
     prov = _draw([{"archetype": "cover", "title": t, "subtitle": "Paper for the board", "date": "June 2026"} for t in titles], tmp_path / "c.pptx")
     assert _failed(tmp_path / "c.pptx", prov, "orphan_word") == {}
