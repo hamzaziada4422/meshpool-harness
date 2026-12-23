@@ -86,7 +86,21 @@ SIZES = {"figures": (2, 6), "timeline": (3, 8), "matrix": (4, 4), "venn": (2, 4)
          "next_steps": (3, 6)}                     # two steps in a five-tier funnel left three tiers with nothing to say
 DATEY = re.compile(r"(?i)^\s*(?:(?:19|20)\d{2}\b|q[1-4]\b|h[12]\b|fy\s?\d{2,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b"
                    r"|(?:week|month|day|year)\s?\d+|(?:phase|stage|wave)\s?\d+\b)")
-MATRIX_WORDS = re.compile(r"(?i)\bswot\b|2\s?x\s?2|two[- ]by[- ]two|quadrants?|\bmatrix\b")
+MATRIX_WORDS = re.compile(r"(?i)\bswot\b|2\s?x\s?2|two[- ]by[- ]two|quadrants?|\bmatrix\b|سوات|مصفوفة")
+_SWOT = tuple(re.compile(r, re.I) for r in (r"^strengths?\b|القوة", r"^weakness(?:es)?\b|الضعف",
+                                            r"^opportunit(?:y|ies)\b|الفرص",
+                                            r"^threats?\b|التهديدات|المخاطر"))
+
+
+def is_matrix(s: dict, parts: list) -> bool:
+    """Four blocks that are the cells of a 2x2: the title says so, or their names do (a good title states the finding and
+    never says SWOT)."""
+    if len(parts) != 4:
+        return False
+    if MATRIX_WORDS.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle"))):
+        return True
+    names = [_t(p.get("heading") or p.get("lead") or p.get("title")).strip() for p in parts]
+    return all(rx.search(n) for rx, n in zip(_SWOT, names))
 CONTENT_KEYS = ("stages", "levels", "steps", "parts", "layout", "look", "center", "hub", "spokes", "chart", "table",
                 "blocks", "takeaway", "bullets", "sets", "overlap", "sections")
 _STRUCT: dict = {}
@@ -361,7 +375,7 @@ def units_of(s: dict):
                     {"takeaway": None, "bullets": [], "heading": _t(parts[0].get("heading"))}
         quad = [p for p in parts if p.get("type") in ("text", "callout")]
         if 2 <= len(parts) <= 4 and len(quad) == len(parts) and kind_on("text") and not (
-                len(parts) == 4 and MATRIX_WORDS.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle")))) \
+                is_matrix(s, parts)) \
                 and s.get("layout") in ("halves", "thirds", "quarters") and not _team(quad):   # blocks side by side
             blocks = []
             for p_ in quad:
@@ -373,8 +387,7 @@ def units_of(s: dict):
                 blocks.append({"head": head, "value": "", "body": body, "prov": p_.get("prov"),
                                "icon": p_.get("icon") if isinstance(p_.get("icon"), str) else None})
             return "text", blocks, {"takeaway": None, "bullets": []}
-        if len(parts) == 4 and len(quad) == 4 and MATRIX_WORDS.search(
-                " ".join(str(s.get(k) or "") for k in ("title", "subtitle"))):
+        if len(parts) == 4 and len(quad) == 4 and is_matrix(s, parts):
             cells = []
             for p_ in quad:
                 bl = [_t(b) for b in p_.get("bullets") or []]
@@ -1276,7 +1289,7 @@ def choose(s: dict, used: set | None = None) -> dict | None:
 def _choose_index(s: dict, used: set | None = None) -> dict | None:
     """The shape index search (0.0.34): the library slide for s, or None."""
     if RTL.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle"))) and \
-            os.environ.get("MH_LIBRARY_RTL", "0") != "1":
+            os.environ.get("MH_LIBRARY_RTL", "0") != "1" and _read(s)[0] != "matrix":   # (a 2x2 mirrors with the page)
         return None                                        # a template is drawn left to right; the native slide
     if s.get("archetype") in ("cycle", "pyramid") and os.environ.get("MH_LIBRARY_DIAGRAMS", "1") != "1":
         return None                                        # a cycle (glued arrows closing the ring) and a pyramid

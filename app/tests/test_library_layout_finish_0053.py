@@ -64,6 +64,22 @@ def test_a_swot_is_drawn_in_quadrants_from_a_layout(tmp_path):
     assert s.top == w.top and o.top == t.top and s.left == o.left and w.left == t.left and s.top < o.top and s.left < w.left
 
 
+def test_a_swot_is_known_by_its_parts_when_the_title_states_the_finding(tmp_path):
+    s = {**SWOT, "title": "The airline is strong on slots and weak on fuel"}
+    assert LP.units_of(s)[0] == "matrix"
+    assert LP.units_of({**s, "parts": [{**p, "heading": h} for p, h in zip(SWOT["parts"], ("Fleet", "Fuel", "People", "Slots"))]})[0] == "text"
+
+
+def test_an_arabic_swot_is_mirrored_in_quadrants(tmp_path):
+    """The first quadrant stands at the right, as the page reads; it was four columns on the lower half of the page."""
+    names = ["نقاط القوة", "نقاط الضعف", "الفرص", "المخاطر"]
+    points = ["تملك مواقع في مطارين", "أسطول قديم", "منافس يغادر", "قد يرتفع سعر الوقود"]
+    sl = _drawn(tmp_path, _grid("شركة الطيران قوية في المواقع", [_text(n, p) for n, p in zip(names, points)], "quarters"))
+    assert LP.CHOSEN, LP.LAST
+    s, w, o, t = (next(sh for sh in _words(sl) if n in sh.text_frame.text) for n in names)
+    assert s.top == w.top < o.top == t.top and s.left == o.left > w.left == t.left
+
+
 def test_two_swots_in_a_deck_are_drawn_alike(tmp_path):
     """A layout is used once per deck, so the second SWOT fell back to four columns: ours and theirs could not be compared."""
     theirs = json.loads(json.dumps({**SWOT, "title": "SWOT of the low-cost rival"}))
