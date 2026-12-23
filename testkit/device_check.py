@@ -316,8 +316,16 @@ def mac_menus(js):
 
     def press(title):
         _, m, k = flat[title]
-        on_main(lambda: m.performActionForItemAtIndex_(k))
+
+        def go():
+            m.update()                             # as when the menu opens: macOS looks again at what is enabled
+            item = m.itemAtIndex_(k)
+            to = AppKit.NSApp.targetForAction_to_from_(item.action(), item.target(), item)
+            m.performActionForItemAtIndex_(k)
+            return [bool(item.isEnabled()), str(to.className()) if to is not None else None]
+        got = on_main(go)
         time.sleep(1.5)
+        return got
     press("Settings…")
     check("the Settings menu item opens Settings", js("return !!document.querySelector('.modal')"))
     js("closeSettings(); newThread(); const i = document.querySelector('#input'); i.value = ''; i.focus()")
@@ -341,9 +349,9 @@ def mac_menus(js):
         on_main(lambda: AppKit.NSApp.keyWindow().firstResponder().insertText_("undo me"))
         time.sleep(1.2)
         typed, state = box(), can()
-    press("Undo")
+    how = press("Undo")
     after = box()
-    check("Edit > Undo takes back what was typed in the message box", typed == "undo me" and after != typed, [typed, after, state, can(), err])
+    check("Edit > Undo takes back what was typed in the message box", typed == "undo me" and after != typed, [typed, after, state, can(), how, err])
     press("Redo")
     again = box()
     check("Edit > Redo puts it back", again == typed != after, [after, again])
