@@ -327,3 +327,66 @@ def test_a_library_layout_never_spaces_uneven_dates_evenly():
     s = _timeline([("Q1 2027", "Design freeze"), ("Q2 2027", "Tooling ordered"), ("Q4 2027", "First shipment")])
     s["title"] = "The product ships in the fourth quarter"
     assert LP.choose(s) is None
+
+
+# ------------------------------------------------------------------ found by eye while drawing them
+def _ends(c):
+    """Where a connector starts and ends on the page, its turn and flips applied as PowerPoint does."""
+    xf = next(c._element.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}xfrm"))
+    x, y, w, h = _in(c)
+    out = []
+    for px, py in ((-w / 2, -h / 2), (w / 2, h / 2)):
+        px, py = px * (-1 if xf.get("flipH") == "1" else 1), py * (-1 if xf.get("flipV") == "1" else 1)
+        for _ in range(int(xf.get("rot") or 0) // 5400000):
+            px, py = -py, px
+        out.append((x + w / 2 + px, y + h / 2 + py))
+    return out
+
+
+@pytest.mark.parametrize("arabic", [False, True])
+def test_a_wait_runs_from_the_foot_of_one_bar_to_the_next(tmp_path, arabic):
+    """On a mirrored page the lines moved with the bars but were not turned over: they ran away from them."""
+    names = ("اختيار المورد", "بناء النظام", "التشغيل الكامل") if arabic else ("Choose the vendor", "Build it", "Go live")
+    periods = [f"الربع {k}" for k in (1, 2, 3, 4)] if arabic else ["Q1 27", "Q2 27", "Q3 27", "Q4 27"]
+    _, sl = _draw(tmp_path, _gantt(periods, [
+        {"label": names[0], "start": 0, "end": 0}, {"label": names[1], "start": 1, "end": 2, "after": [names[0]]},
+        {"label": names[2], "start": 2, "end": 3, "after": [names[1]]}], title="ينتهي المشروع في الربع الرابع" if arabic else "It ends in Q4"))
+    bars = {sh.shape_id: _in(sh) for sh in _named(sl, "^ov_GBar")}
+    waits = _named(sl, "^ov_GAfter")
+    assert len(waits) == 2
+    for c in waits:
+        ids = [int(next(c._element.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}" + k)).get("id")) for k in ("stCxn", "endCxn")]
+        for (px, py), k in zip(_ends(c), ids):
+            x, y, w, h = bars[k]
+            assert min(abs(px - x), abs(px - x - w), abs(px - x - w / 2)) < 0.03 and y - 0.03 <= py <= y + h + 0.03, (px, py, bars[k])
+
+
+def test_a_plan_that_cannot_be_drawn_is_a_table_of_its_tasks(tmp_path):
+    s = _gantt(["Q1 27", "Q2 27", "Q3 27"], [{"label": "Choose the vendor", "start": 0, "end": 1, "owner": "Procurement"},
+                                              {"label": "Build it", "start": "Q9 27", "end": "Q9 27"}])
+    s = {"archetype": "grid", "layout": "full", "title": s["title"], "source": SRC,
+         "parts": [{"type": "gantt", "heading": "Work plan", "periods": s["periods"], "rows": s["rows"]}]}
+    _, sl = _draw(tmp_path, s)
+    tb = next(sh.table for sh in sl.shapes if sh.has_table)
+    assert [[c.text for c in r.cells] for r in tb.rows] == [
+        ["Task", "Start", "End", "Owner"], ["Choose the vendor", "Q1 27", "Q2 27", "Procurement"], ["Build it", "Q9 27", "Q9 27", "-"]]
+
+
+def test_phase_arrows_and_a_callout_keep_their_shape_side_by_side(tmp_path):
+    """The step that spreads a thin page made the arrows higher, their points longer, and "Q4 2026" took two lines; the
+    callout's sign stayed behind when its box grew."""
+    s = _timeline([("Q4 2026", "Permit filed"), ("2027", "Construction and review"), ("2028", "Revenue reaches $400M")])
+    s.update(layout="halves_v", parts=[*s["parts"], {"type": "callout", "heading": "Main risk",
+             "text": "24 critical roles hold knowledge of large claims. Secure their retention before any announcement."}])
+    _, sl = _draw(tmp_path, s)
+    marks = _named(sl, "^ov_RoadMark")
+    assert len(marks) == 3 and all(sh.height / IN <= 0.65 for sh in marks)
+    for sh in marks:
+        assert R._need_w(sh.text_frame.text, sh.text_frame.paragraphs[0].runs[0].font.size.pt, True) <= \
+            sh.width / IN - sh.text_frame.margin_left / IN - sh.text_frame.margin_right / IN
+
+
+@pytest.mark.parametrize("dates,months", [(("Nov 26", "Jan 27"), True), (("Mar 5", "Mar 26"), False), (("Nov 26", "Dec 14"), False)])
+def test_a_month_and_two_figures_is_read_as_the_writer_means_it(dates, months):
+    from engines.forge import timescale as TS
+    assert {s.unit for s in TS.read_all(dates)} == {"month" if months else "day"}

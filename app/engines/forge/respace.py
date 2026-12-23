@@ -528,6 +528,9 @@ def _make_room(items, rows) -> None:
                         and j.b <= i.y + i.h + 0.05), default=d)
             i.sh.top, i.sh.height = Inches(i.y + d), Inches(i.h + max(0.0, foot - d))
         else:
+            if i.kind == "fix":                            # a sign centred on the words beside it stays centred on them
+                d = next((shift[id(j)] + grow.get(id(j), 0.0) / 2 for j in items if j.kind == "text" and row_of(j) == row_of(i)
+                          and abs(j.a + j.b - i.a - i.b) < 0.1 and 0 <= max(j.x - i.x - i.w, i.x - j.x - j.w) < 0.5), d)
             i.sh.top = Inches(i.y + d)
             if g:
                 i.sh.height = Inches(i.h + g)
