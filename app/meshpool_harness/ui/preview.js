@@ -211,7 +211,7 @@ async function openPreview(root, path, quiet, at) {
       pvNote(tries > 3 ? "Preparing the pages. The first time takes a few seconds..." : "Loading the preview...", true);
       PVX.poll = setTimeout(load, 1000); return;
     }
-    if (m.kind === "text" || m.kind === "md") return edLoad(root, path, id);      // text and code open in the editor
+    if (m.kind === "text" || (m.kind === "md" && !m.read)) return edLoad(root, path, id);      // text and code open in the editor; words read from a document are only shown
     PVX.m = m; PVX.page = 0;
     if (m.sheets && Number.isInteger(m.active)) PVX.sheet = Math.min(m.active, m.sheets.length - 1);   // the tab Excel opens on
     pvBody();
@@ -254,7 +254,7 @@ function pvBody() {
   const m = PVX.m, st = $("#pvStage"), id = PVX.id;
   if (!m) return;
   $("#pvTabs").hidden = true; $("#pvStrip").hidden = true; $("#pvAlts").hidden = true;
-  const textual = m.kind === "html" || m.kind === "md" || (m.kind === "image" && m.snippet);
+  const textual = m.kind === "html" || (m.kind === "md" && !m.read) || (m.kind === "image" && m.snippet);
   $("#pvSeg").hidden = !textual;
   const alt = $("#pvAlt"), editable = !m.snippet && /^(html?|svg|csv|tsv)$/.test(m.ext || "");   // these open as a preview; Edit shows their text
   alt.hidden = !editable; alt.textContent = "Edit"; alt.onclick = () => edLoad(PVX.root, PVX.path, PVX.id, "src");
@@ -274,7 +274,7 @@ function pvBody() {
     return;
   }
   if (m.kind === "md") {
-    if (PVX.code) return pvCode(m.text);
+    if (PVX.code && !m.read) return pvCode(m.text);
     st.innerHTML = `<div class="pv-md md"></div>`; $(".pv-md", st).innerHTML = md(m.text); return;
   }
   if (m.kind === "image") {
@@ -635,7 +635,7 @@ function pvTurnCards(cur, foot, turn) {
   if (!row) { row = document.createElement("div"); row.className = "pvcards"; foot.after(row); }
   row._redraw = () => { if (row.isConnected) pvTurnCards(cur, foot, turn); };   // a large picture that did not load: its card
   // A picture shown large in the reply is not also a card in the row under it (the chart was there twice).
-  const bigs = pvBigImages(row, root, paths);
+  const bigs = pvBigImages(row, root, paths, cur.pics || {});
   const shown = paths.filter(p => !bigs.has(p)).slice(0, 6), key = shown.join("|") + "#" + [...bigs].join("|");
   row.hidden = !shown.length;
   if (row.dataset.k === key) return;
@@ -663,7 +663,7 @@ function pvTurnCards(cur, foot, turn) {
 const PV_IMG_RX = /\.(png|jpe?g|gif|webp|svg)$/i;
 const PV_BAD = new Set();       // root + "\n" + path of each large picture that did not load: shown as a file card instead
 const PV_ASKED_RX = /\b(show|display|see|view|put|include|embed|attach|let me see)\b[^.?!]*\b(chat|here|inline|reply|below|me|this)\b|\b(in|into|inside) (the |this )?(chat|reply|conversation)\b|\bright here\b|\binline\b/i;
-function pvBigImages(row, root, paths) {
+function pvBigImages(row, root, paths, pics) {       // pics: the ones make_image made, each with its own buttons (pictures.js)
   const old = row.nextElementSibling?.classList.contains("pvbigs") ? row.nextElementSibling : null;
   const imgs = paths.filter(p => PV_IMG_RX.test(p) && !PV_BAD.has(root + "\n" + p));
   let mu = row.previousElementSibling; while (mu && !mu.classList?.contains("msg-user")) mu = mu.previousElementSibling;
@@ -673,17 +673,18 @@ function pvBigImages(row, root, paths) {
   // Only this turn's replies count: an earlier reply that showed chart.png hid the new chart.png this turn saved.
   const named = new Set();
   for (let n = mu ? mu.nextElementSibling : row.parentElement?.firstElementChild; n && n !== row; n = n.nextElementSibling) {
-    $$(".rimg", n).forEach(i => named.add(i.getAttribute("alt"))); $$("img.mdimg", n).forEach(i => named.add(i.dataset.p));
+    for (const i of $$(".rimg, img.mdimg", n)) { const p = i.dataset.p || i.getAttribute("alt"); named.add(p); if (pics[p]) picInReply(i, p); }
   }
-  const list = imgs.filter(p => !named.has(p)).slice(0, 3);
+  const rest = imgs.filter(p => !named.has(p)), made = rest.filter(p => pics[p]);
+  const list = [...made, ...(asked || main ? rest.filter(p => !pics[p]).slice(0, 3) : [])];   // a made picture is what was asked for: always shown
   const big = new Set(imgs.filter(p => named.has(p)));                    // drawn large by the reply's own text
-  if (!(asked || main) || !list.length) { if (old) old.remove(); return big; }
+  if (!list.length) { if (old) old.remove(); return big; }
   list.forEach(p => big.add(p));
-  const k = list.join("|");
+  const k = list.map(p => p + (pics[p] ? "*" : "")).join("|");
   if (old && old.dataset.k === k) return big;                             // already drawn: leave the loaded pictures alone
-  const box = old || document.createElement("div"); box.className = "pvbigs"; box.dataset.root = root; box.dataset.k = k;
-  box.innerHTML = list.map(p => `<button type="button" class="pvbig wait" data-pvbig="${esc(p)}" title="Open ${esc(p.split("/").pop())}"><img alt="${esc(p.split("/").pop())}" loading="lazy" decoding="async" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}"></button>`).join("");
-  $$("img", box).forEach(im => { const b = im.parentNode; im.onload = () => b.classList.remove("wait"); im.onerror = () => { PV_BAD.add(root + "\n" + b.dataset.pvbig); b.remove(); if (row._redraw) row._redraw(); }; });   // its card comes back
+  const box = old || document.createElement("div"); box.className = "pvbigs" + (made.length > 1 ? " many" : ""); box.dataset.root = root; box.dataset.k = k;
+  box.innerHTML = list.map(p => `<div class="picbox"><button type="button" class="pvbig wait${pics[p]?.background ? " clear" : ""}" data-pvbig="${esc(p)}" title="Open ${esc(p.split("/").pop())}"><img alt="${esc(p.split("/").pop())}" loading="lazy" decoding="async" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}"></button>${pics[p] ? picActs(p) : ""}</div>`).join("");
+  $$("img", box).forEach(im => { const b = im.parentNode; im.onload = () => b.classList.remove("wait"); im.onerror = () => { PV_BAD.add(root + "\n" + b.dataset.pvbig); b.parentNode.remove(); if (row._redraw) row._redraw(); }; });   // its card comes back
   if (!old) row.after(box);
   return big;
 }

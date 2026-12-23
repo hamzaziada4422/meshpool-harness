@@ -54,6 +54,114 @@ D. Run `python testkit/gateway_probe.py` with a real meshpool key (`MESHPOOL_API
     redirect must accept any port on 127.0.0.1 at `/oauth/callback`. Then set `MH_SIGNIN_AUTHORIZE_URL`,
     `MH_SIGNIN_TOKEN_URL`, `MH_SIGNIN_DEVICE_URL`, `MH_SIGNIN_CLIENT_ID` and turn on `MH_MESHPOOL_SIGNIN=1`.
 
+## Sign-in clients: one click for Gmail, Slack, HubSpot and others
+
+These services sign in only apps they know. Until meshpool is registered with them, each customer has to make a client
+of their own (the app shows them how, on the service's card). Register meshpool once per service and nobody has to.
+Every one is off today: its value in `app/defaults/build.json` is empty.
+
+How it works for every service below:
+
+- Put the client ID in `app/defaults/build.json` under the key named in its last step, and make a release. Nothing else
+  changes. People who already use a client of their own keep it. If you replace an ID later, people are asked to sign
+  in again when their access runs out, and get the new one.
+- Register exactly one redirect address: `http://127.0.0.1:8765/oauth/callback`. When port 8765 is taken, the app runs
+  on the next free port and listens on 8765 only while someone signs in, so no other port needs registering. If a
+  service accepts only the localhost spelling, register `http://localhost:8765/oauth/callback` and add a line such as
+  `"slack_redirect": "http://localhost:8765/oauth/callback"` to `build.json`.
+- **Never put a client secret in `build.json`, except Google's.** This repository and the installers are public, so
+  anyone could read it. meshpool signs in with PKCE, which needs no secret when the service allows a public client. If a
+  service insists on a secret, leave its value empty: customers keep using their own client, or you decide to run a
+  small server that holds the secret (not built).
+- Try it before a release: `MESHPOOL_SLACK_CLIENT_ID=<the id> python -m meshpool_harness ui` from `app/`, then connect
+  the service in Directory. The same variable works in a company's config file.
+- The steps were written without opening any of these sites. Page names may have moved, and points marked "check" are
+  not confirmed.
+
+### Google (Gmail, Google Calendar, Google Drive)
+
+1. Open https://console.cloud.google.com and create a project named meshpool, owned by the company account.
+2. Under APIs and services, Library, turn on the Gmail API, Google Calendar API and Google Drive API. Turn on the Gmail
+   MCP, Calendar MCP and Drive MCP APIs too if they are listed (check).
+3. Under OAuth consent screen, choose External, and fill in the name, logo, support address, https://meshpool.ai,
+   https://meshpool.ai/privacy and https://meshpool.ai/terms.
+4. Add the scopes `https://www.googleapis.com/auth/gmail.modify`, `https://www.googleapis.com/auth/calendar` and
+   `https://www.googleapis.com/auth/drive`.
+5. Submit it for verification. Gmail and Drive scopes are restricted: Google also asks for a yearly security assessment
+   by an outside firm, which costs money. Until it is verified, at most 100 people can sign in and they see a warning.
+6. Under Credentials, create an OAuth client ID of type Desktop app. It takes no redirect address: any port at
+   `http://127.0.0.1/oauth/callback` works.
+7. Put the ID in `google_client_id` and the secret in `google_client_secret`. Google's own guidance says the secret of a
+   desktop client is not confidential.
+
+### Slack
+
+1. Open https://api.slack.com/apps and create an app from scratch in the company workspace.
+2. Under OAuth and permissions, add the redirect address `http://127.0.0.1:8765/oauth/callback`, and turn on PKCE so
+   that no secret is needed (check).
+3. Add the user token scopes for searching, reading and posting, and turn on the Slack MCP server for the app.
+4. Submit the app to the Slack Marketplace. Slack lets only listed apps, or apps used in their own workspace, use its
+   MCP server (check), so other companies cannot sign in before that.
+5. Put the client ID in `slack_client_id`.
+
+### HubSpot
+
+1. Open https://developers.hubspot.com and sign in to the company's developer account.
+2. Under Development, MCP auth apps, create an app named meshpool with the redirect address
+   `http://127.0.0.1:8765/oauth/callback`.
+3. See whether it signs in without its secret (check: try it with only the client ID, as above). If HubSpot asks for the
+   secret, stop here and leave the value empty.
+4. Put the client ID in `hubspot_client_id`.
+
+### Box
+
+1. Open https://app.box.com/developers/console and create a custom app with user authentication (OAuth 2.0).
+2. Add the redirect address `http://127.0.0.1:8765/oauth/callback` and the scopes to read and write files.
+3. See whether it signs in without its secret (check). Box normally asks for one: then leave the value empty.
+4. Publish the app, so that administrators of other Box accounts can allow it.
+5. Put the client ID in `box_client_id`.
+
+### Docusign
+
+1. Open https://developers.docusign.com and create an app under Apps and keys, with an integration key.
+2. Choose Authorization code grant, and answer No to whether the app can keep a secret: that makes it a public client
+   with PKCE.
+3. Add the redirect address `http://127.0.0.1:8765/oauth/callback`.
+4. Make the required test calls, then ask for go-live. Only then does the key work for real accounts.
+5. Put the integration key in `docusign_client_id`.
+
+### Mailchimp
+
+1. Sign in to Mailchimp and open https://admin.mailchimp.com/account/oauth2/ (Account, Extras, Registered apps).
+2. Register an app named meshpool with the redirect address `http://127.0.0.1:8765/oauth/callback`.
+3. See whether it signs in without its secret (check). Mailchimp normally asks for one: then leave the value empty.
+4. Put the client ID in `mailchimp_client_id`.
+
+### Crunchbase
+
+1. Sign in at https://www.crunchbase.com with the company account and look for apps in the API settings. If there are
+   none, ask Crunchbase how a desktop app registers for its MCP server (check: no public page was known).
+2. Register meshpool with the redirect address `http://127.0.0.1:8765/oauth/callback`, as a public client if they offer it.
+3. Put the client ID in `crunchbase_client_id`, unless it needs a secret.
+
+### Salesforce
+
+1. Check the address first, since it is the one connector never tried against the live service: run
+   `python testkit/connectors_live.py --connectors` and look at the `salesforce` line. If it says BROKEN, correct the
+   address in `app/meshpool_harness/mcp_apps.py` from Salesforce's documentation of its hosted MCP servers.
+2. Open https://login.salesforce.com with an administrator of an org you own (a free Developer Edition works), then
+   Setup, External Client App Manager, New External Client App.
+3. Turn on OAuth, add the callback address `http://127.0.0.1:8765/oauth/callback`, add the scopes `mcp_api` and
+   `refresh_token`, require PKCE, and turn off "Require secret for web server flow".
+4. Package it so that other orgs can allow it. Their administrator still has to turn on the MCP server in their Setup.
+5. Put the consumer key in `salesforce_client_id`.
+
+### Odoo and Shopify
+
+Nothing to register. Every customer has an address of their own and makes a key there; the app shows how. Both were
+tested against stand-ins only. Before announcing them, connect a real Odoo (one of version 19 or later and one older) and a
+real Shopify store once, and ask for the last five orders.
+
 ## Company rollout
 
 13. Try the silent Windows install (`Meshpool-Setup.exe /S`) and the Intune steps in

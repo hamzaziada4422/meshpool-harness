@@ -1,0 +1,32 @@
+# Bug hunt, round 1 (23 December)
+
+Each finding was seen twice by its finder. "Checked" says what a second tester found who tried to prove it wrong. Paths are under `app/meshpool_harness/`, lines at `4f7e67f7`.
+
+## Difficult files and folders (P-hunt2)
+
+| Id | What a person sees | Cause | Checked |
+|---|---|---|---|
+| H1 | Two long documents with the same name (or all-Arabic names) read in one chat: the saved full text of the first is overwritten by the second, and the answer is built on the wrong one | `agent/office_mcp_server.py:1689` names the copy from the file's stem only | |
+| H2 | Undo after a rename or move takes the person's file away and does not bring the old name back (over 500 MB, folders called build, dist, coverage, ignored files, files from outside) | `checkpoints.py:1410` decides each path alone | |
+| H3 | Undo deletes files that were there all along, in a folder that could not be read when the turn began | `checkpoints.py:764` (also fixed in P-mac) | |
+| H4 | 2025/Budget.docx and 2026/Budget.docx converted to PDF: one result is put away as a draft; a PDF is called "Latest message document.pdf" | `agent/claims.py:193`, `office_mcp_server.py:1026` | |
+| H5 | Undo while a USB or network folder is away uses up the Undo and gives a false reason | `checkpoints.py:1532` | |
+| H6 | An Office edit turns a link into a copy, changes a read-only file, and writes over the document named as output | `office_mcp_server.py:2907`, `3142` | |
+| H7 | Names that start or end with a space open and save another file | `ui/files_api.py:124`, `core/deliver.py:67` | |
+| H8 | "Budget, 2026.txt" attached shows two files, one of them the person's other file | `ui/app.js:2998`, `ui/agent_api.py:3356`, `docfigures.py:385`, `408` | |
+| H9 | A name of more than about 100 Arabic letters loses its ending when attached and is read as noise | `ui/workbench.py:467` | |
+| H10 | Arabic text from an Arabic Windows (code page 1256) is read as noise with no warning | `docread.py:856`, `office_mcp_server.py:4045`, `ui/previews.py:505` | |
+| H11 | No card for a finished file in a folder with more than 6,000 files | `core/deliver.py:232` | |
+| H12 | A 1.2 MB workbook that unpacks to 306 MB takes 1.4 GB and a minute to preview | `ui/previews.py:416` | |
+
+## The network and the model go wrong (P-hunt1)
+
+| Id | What a person sees | Cause | Checked |
+|---|---|---|---|
+| N1 | Stop does not end the request to the model; after two stops on a local model every new chat waits | `agent/core.py:8919` | stands, smaller: only when the service sent its headers and then stays silent; two such stops on a local model block new chats |
+| N2 | "Try again" on a hanging reply does finished steps twice (a mail goes out twice) and loses a message added meanwhile | `ui/agent_api.py:4317` | stands, in Ask and Auto, whenever Try again is pressed on a hang after a finished step |
+| N3 | A silent model is started again up to 20 times, with a false reason, each time paid | `agent/core.py:8357`, `agent_api.py:4130` | stands, smaller: needs 6 to 7 minutes of silence; all 20 tries would be about 40 to 60 requests |
+| N4 | After a retry that worked, Stop saves the old words as the answer and drops the real ones; they can land in the next answer | `agent/core.py:5292`, `11199` | stands |
+| N5 | `{"command": 5}` from the model ends the whole job | `core/tools.py:538` | stands, narrow: only a number or true/false |
+| N6 | Proxy sign-in, unknown address and bad certificate are called "did not answer" and retried | `agent/core.py:6542`, `8380` | stands for certificate and proxy sign-in; for an unknown address only the wording |
+| N7 | Two tidy-ups in one second overwrite each other's file | `agent/tidy.py:276` (belongs to B1) | stands, negligible |

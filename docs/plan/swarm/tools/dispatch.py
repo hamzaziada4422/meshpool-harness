@@ -1,6 +1,6 @@
 """Order for testkit/heavy.sh, which has none: only the waiters next in line may try for a slot, the rest are paused.
-Jobs inside a job that holds a slot go first (they would deadlock), then items named in bin/prio in that order of
-class, then the longest wait. Anything waiting 45 minutes counts as named. Every waiter is resumed when this ends."""
+Jobs inside a job that holds a slot go first (they would deadlock), then merges, then anything that has waited
+45 minutes, then the items in the order of bin/prio, then the longest wait. Every waiter is resumed when this ends."""
 import atexit, os, re, signal, sys, time
 from pathlib import Path
 H, S = Path("/tmp/mp-heavy"), Path(__file__).parent; SLOTS = 2; paused = set(); HZ = os.sysconf("SC_CLK_TCK")
@@ -24,14 +24,19 @@ while True:
     all_ = {int(p): x for p in os.listdir("/proc") if p.isdigit() and (x := info(p))}
     wait = [p for p, x in all_.items() if len(x[0]) > 1 and x[0][0].endswith(b"bash") and x[0][1].endswith(b"heavy.sh") and p not in held]
     first = (S / "prio").read_text().split()
+    def up_from(p):
+        for _ in range(4):
+            p = all_[p][1] if p in all_ else 0
+            yield p
     def key(p):
         a, pp, t0, _, cwd = all_[p]; q = pp; inside = False
         while q in all_:
             if q in held: inside = True; break
             q = all_[q][1]
         m = re.search(r"/(?:wt|tmp)/([A-Za-z0-9]+)", cwd) or re.search(r"/(?:wt|tmp)/([A-Za-z0-9]+)", b" ".join(a).decode("utf8", "replace"))
-        named = bool(m and m[1] in first) or up - t0 > 2700
-        return (not inside, not named, t0)
+        merging = any(b"/item" in b" ".join(all_[r][0]) and b" merge " in b" ".join(all_[r][0]) + b" " for r in up_from(p) if r in all_)
+        rank = first.index(m[1]) if m and m[1] in first else len(first)
+        return (not inside, not merging, rank if up - t0 < 2700 else -1, t0)
     wait.sort(key=key)
     for p in held:
         send(p, signal.SIGCONT); paused.discard(p)
