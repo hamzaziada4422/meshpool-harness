@@ -980,5 +980,609 @@
     "kept": true
    }
   ]
+ },
+ {
+  "model": "deepseek-v4.1-flash",
+  "ask": "interim-report",
+  "kind": "report",
+  "n": 1,
+  "arm": "before",
+  "turns": [
+   {
+    "say": "Write the interim report for the Harbourline cost review, about 6 pages, from the files in this folder",
+    "seconds": 445.3,
+    "first_sign": 0.12,
+    "first_text": 2.31,
+    "state": "idle",
+    "errors": [],
+    "reply_chars": 2080,
+    "tools": [
+     "mcp__meshpool-office__read_document",
+     "shell",
+     "shell",
+     "shell",
+     "mcp__meshpool-office__make_document",
+     "mcp__meshpool-office__make_document",
+     "mcp__meshpool-office__make_document",
+     "mcp__meshpool-office__make_document",
+     "mcp__meshpool-office__check_document",
+     "shell",
+     "mcp__meshpool-office__read_document",
+     "shell",
+     "mcp__meshpool-office__make_document",
+     "mcp__meshpool-office__check_document",
+     "shell",
+     "mcp__meshpool-office__make_document",
+     "mcp__meshpool-office__make_document",
+     "mcp__meshpool-office__make_document",
+     "mcp__meshpool-office__check_document",
+     "shell"
+    ],
+    "calls_by_the_end": 38
+   }
+  ],
+  "notes": [
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on category.csv?\", \"detail\": \"cd \\\"/Harbourline cost review\\\" && python3 - <<'EOF'\\nimport csv, collections\\nrows=list(csv.DictReader(open('Supplier spend by category.csv',encoding='utf-8-sig')))\\nfor r",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on category.csv?\", \"detail\": \"cd \\\"/Harbourline cost review\\\" && python3 - <<'EOF'\\nimport csv, collections\\nrows=list(csv.DictReader(open('Supplier spend by category.csv',encoding='utf-8-sig')))\\nfor r",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on category.csv?\", \"detail\": \"cd \\\"/Harbourline cost review\\\" && python3 - <<'EOF'\\nimport csv, collections\\nrows=list(csv.DictReader(open('Supplier spend by category.csv',encoding='utf-8-sig')))\\nfor r",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"mcp\", \"title\": \"Read /tmp/mp_tabletest.docx (outside the project)?\", \"detail\": \"A new file in this folder. No file you have is changed.\\n\\nDetails:\\n{\\n \\\"markdown\\\": \\\"# Test\\\\n\\\\nShort intro.\\\\n\\\\n| A | B |\\\\n|---|---|\\\\n| 1 | 2 |\\\\n| 3 | 4 |\\\\n\\\\nSource: test.\\\\n\\\",\\",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Delete mp_tabletest.docx and use files outside this folder, in your home folder? (cd \\\"/Harbourline cost review\\\" && rm -f mp_tabl…)\", \"detail\": \"cd \\\"/Harbourline cost review\\\" && rm -f "
+  ],
+  "harness": "meshpool-work",
+  "mode": "ask",
+  "calls": 39,
+  "tokens_in": 521252,
+  "tokens_out": 78968,
+  "cached": 2048,
+  "cost": 0.251158,
+  "not_settled": 0,
+  "stopped": "",
+  "finished": true,
+  "files": [
+   {
+    "name": "Harbourline cost review - interim report.docx",
+    "size": 42182,
+    "kept": true
+   }
+  ]
+ },
+ {
+  "model": "meshpool-fast",
+  "ask": "vat-typos",
+  "kind": "question",
+  "n": 1,
+  "arm": "before",
+  "turns": [
+   {
+    "say": "wats 17.5% vat on 2340 and wat do i pay in totl, the inv is for the movers",
+    "seconds": 6.2,
+    "first_sign": 0.35,
+    "first_text": 5.67,
+    "state": "idle",
+    "errors": [],
+    "reply_chars": 112,
+    "tools": [
+     "shell",
+     "shell"
+    ],
+    "calls_by_the_end": 4
+   }
+  ],
+  "notes": [
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step?\", \"detail\": \"cd /Work && python3 '- <<'\\\"'\\\"'PY'\\\"'\\\"'\\namount = 2340\\nvat_rate = 0.175\\nvat = amount * vat_rate\\ntotal = amount + vat\\nprint(vat, total)\\nPY'\", \"options\": null, \"scope\": \"ordinary steps in ",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step?\", \"detail\": \"cd /Work && python3 - <<'PY'\\namount = 2340\\nvat_rate = 0.175\\nvat = amount * vat_rate\\ntotal = amount + vat\\nprint(vat, total)\\nPY\", \"options\": null, \"scope\": \"ordinary steps in this folder\", "
+  ],
+  "harness": "meshpool-work",
+  "mode": "ask",
+  "calls": 5,
+  "tokens_in": 11006,
+  "tokens_out": 738,
+  "cached": 3328,
+  "cost": 0.000826,
+  "not_settled": 0,
+  "stopped": "",
+  "finished": true,
+  "files": []
+ },
+ {
+  "model": "meshpool-fast",
+  "ask": "spend-attached",
+  "kind": "small file job",
+  "n": 1,
+  "arm": "before",
+  "turns": [
+   {
+    "say": "which category is biggest and how much of the total is it",
+    "seconds": 14.1,
+    "first_sign": 0.48,
+    "first_text": 12.56,
+    "state": "idle",
+    "errors": [],
+    "reply_chars": 176,
+    "tools": [
+     "shell"
+    ],
+    "calls_by_the_end": 3
+   }
+  ],
+  "notes": [
+   "approval, refused: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on category.csv?\", \"detail\": \"cd /Work && python - <<'PY'\\nimport csv, sys, pathlib\\npath = pathlib.Path('/home/runs/_uploads/chat-20261223-213535-58b7/Supplier spend by"
+  ],
+  "harness": "meshpool-work",
+  "mode": "ask",
+  "calls": 3,
+  "tokens_in": 9110,
+  "tokens_out": 2092,
+  "cached": 48,
+  "cost": 0.001097,
+  "not_settled": 0,
+  "stopped": "",
+  "finished": true,
+  "files": []
+ },
+ {
+  "model": "meshpool-fast",
+  "ask": "move-memo",
+  "kind": "document",
+  "n": 1,
+  "arm": "before",
+  "turns": [
+   {
+    "say": "Write a one page memo about moving the office from Farringdon to Aldgate on 19 March 2027",
+    "seconds": 74.7,
+    "first_sign": 0.09,
+    "first_text": 17.43,
+    "state": "idle",
+    "errors": [],
+    "reply_chars": 1255,
+    "tools": [
+     "mcp__meshpool-office__make_document",
+     "mcp__meshpool-office__make_document",
+     "mcp__meshpool-office__check_document",
+     "mcp__meshpool-office__edit_office_file",
+     "mcp__meshpool-office__read_document",
+     "mcp__meshpool-office__edit_office_file",
+     "mcp__meshpool-office__check_document",
+     "mcp__meshpool-office__edit_office_file",
+     "mcp__meshpool-office__read_document",
+     "mcp__meshpool-office__edit_office_file",
+     "mcp__meshpool-office__edit_office_file",
+     "mcp__meshpool-office__read_document",
+     "mcp__meshpool-office__edit_office_file",
+     "mcp__meshpool-office__edit_office_file",
+     "mcp__meshpool-office__read_document",
+     "mcp__meshpool-office__edit_office_file"
+    ],
+    "calls_by_the_end": 24
+   },
+   {
+    "say": "change the date to 12 March",
+    "seconds": 21.6,
+    "first_sign": 0.12,
+    "first_text": 18.66,
+    "state": "idle",
+    "errors": [],
+    "reply_chars": 640,
+    "tools": [
+     "mcp__meshpool-office__edit_office_file",
+     "mcp__meshpool-office__check_document"
+    ],
+    "calls_by_the_end": 10
+   }
+  ],
+  "notes": [],
+  "harness": "meshpool-work",
+  "mode": "ask",
+  "calls": 34,
+  "tokens_in": 424397,
+  "tokens_out": 20228,
+  "cached": 238944,
+  "cost": 0.029448,
+  "not_settled": 2,
+  "stopped": "",
+  "finished": true,
+  "files": [
+   {
+    "name": "Office_Move_Memo.docx",
+    "size": 37560,
+    "kept": true
+   }
+  ]
+ },
+ {
+  "model": "meshpool-fast",
+  "ask": "ar-memo",
+  "kind": "document",
+  "n": 1,
+  "arm": "before",
+  "turns": [
+   {
+    "say": "اكتب مذكرة من صفحة واحدة للموظفين عن انتقال المكتب من فارينغدون إلى ألدغيت يوم 19 مارس 2027",
+    "seconds": 61.5,
+    "first_sign": 0.27,
+    "first_text": 39.66,
+    "state": "idle",
+    "errors": [],
+    "reply_chars": 2172,
+    "tools": [
+     "mcp__meshpool-office__make_document",
+     "mcp__meshpool-office__make_document",
+     "mcp__meshpool-office__make_document",
+     "mcp__meshpool-office__make_document",
+     "mcp__meshpool-office__make_document",
+     "mcp__meshpool-office__make_document"
+    ],
+    "calls_by_the_end": 18
+   }
+  ],
+  "notes": [],
+  "harness": "meshpool-work",
+  "mode": "ask",
+  "calls": 20,
+  "tokens_in": 141022,
+  "tokens_out": 15841,
+  "cached": 59712,
+  "cost": 0.012345,
+  "not_settled": 1,
+  "stopped": "",
+  "finished": true,
+  "files": [
+   {
+    "name": "memo_move.docx",
+    "size": 37494,
+    "kept": true
+   }
+  ]
+ },
+ {
+  "model": "meshpool-fast",
+  "ask": "move-budget",
+  "kind": "workbook",
+  "n": 1,
+  "arm": "before",
+  "turns": [
+   {
+    "say": "Make an Excel budget for the office move, 40 people, about 65k pounds",
+    "seconds": 62.4,
+    "first_sign": 0.08,
+    "first_text": 11.36,
+    "state": "idle",
+    "errors": [],
+    "reply_chars": 1544,
+    "tools": [
+     "shell",
+     "mcp__meshpool-assistant__project_note",
+     "shell",
+     "shell",
+     "shell",
+     "mcp__meshpool-office__read_document",
+     "mcp__meshpool-office__edit_office_file",
+     "mcp__meshpool-office__edit_office_file",
+     "mcp__meshpool-office__edit_office_file",
+     "mcp__meshpool-office__edit_office_file",
+     "mcp__meshpool-office__read_document",
+     "mcp__meshpool-office__edit_office_file",
+     "shell",
+     "mcp__meshpool-office__edit_office_file",
+     "mcp__meshpool-office__edit_office_file",
+     "mcp__meshpool-office__edit_office_file",
+     "mcp__meshpool-office__check_workbook"
+    ],
+    "calls_by_the_end": 22
+   }
+  ],
+  "notes": [
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on office_move_budget.xlsx?\", \"detail\": \"cd /Work && python - <<'PY'\\nimport openpyxl, os\\nwb = openpyxl.Workbook()\\nws = wb.active\\nws.title = 'Budget'\\n# Headers\\nws['A1'] = 'Item'\\nws['B1'] = 'Amount (£",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run meshpool-office-check_workbook?\", \"detail\": \"cd /Work && meshpool-office-check_workbook --path office_move_budget.xlsx\", \"options\": null, \"scope\": \"ordinary steps in this folder\", \"folder\": true, \"sum\": \"Run meshpool-of"
+  ],
+  "harness": "meshpool-work",
+  "mode": "ask",
+  "calls": 24,
+  "tokens_in": 283202,
+  "tokens_out": 35558,
+  "cached": 167040,
+  "cost": 0.025827,
+  "not_settled": 2,
+  "stopped": "",
+  "finished": true,
+  "files": [
+   {
+    "name": "office_move_budget.xlsx",
+    "size": 5633,
+    "kept": true
+   }
+  ]
+ },
+ {
+  "model": "meshpool-max",
+  "ask": "vat-typos",
+  "kind": "question",
+  "n": 1,
+  "arm": "before",
+  "turns": [
+   {
+    "say": "wats 17.5% vat on 2340 and wat do i pay in totl, the inv is for the movers",
+    "seconds": 6.4,
+    "first_sign": 0.37,
+    "first_text": 5.81,
+    "state": "idle",
+    "errors": [],
+    "reply_chars": 258,
+    "tools": [
+     "shell"
+    ],
+    "calls_by_the_end": 3
+   }
+  ],
+  "notes": [
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step?\", \"detail\": \"python3 -c 'amount = 2340\\nvat = amount * 0.175\\nprint(f'\\\"'\\\"'VAT: {vat:.2f}, Total: {amount + vat:.2f}'\\\"'\\\"')'\", \"options\": null, \"scope\": \"ordinary steps in this folder\", \"folder\": true, \"sum\": \"Calculate the totals\","
+  ],
+  "harness": "meshpool-work",
+  "mode": "ask",
+  "calls": 4,
+  "tokens_in": 3873,
+  "tokens_out": 670,
+  "cached": 0,
+  "cost": 0.003837,
+  "not_settled": 0,
+  "stopped": "",
+  "finished": true,
+  "files": []
+ },
+ {
+  "model": "meshpool-max",
+  "ask": "spend-attached",
+  "kind": "small file job",
+  "n": 1,
+  "arm": "before",
+  "turns": [
+   {
+    "say": "which category is biggest and how much of the total is it",
+    "seconds": 12.4,
+    "first_sign": 0.3,
+    "first_text": 10.98,
+    "state": "idle",
+    "errors": [],
+    "reply_chars": 534,
+    "tools": [
+     "shell"
+    ],
+    "calls_by_the_end": 3
+   }
+  ],
+  "notes": [
+   "approval, refused: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on category.csv?\", \"detail\": \"python3 -c \\\"\\nimport csv\\nfrom collections import defaultdict\\np='/home/runs/_uploads/chat-20261223-214137-4a02/Supplier spend by category.csv'\\nrows=list(csv.DictReader(o"
+  ],
+  "harness": "meshpool-work",
+  "mode": "ask",
+  "calls": 3,
+  "tokens_in": 5797,
+  "tokens_out": 1715,
+  "cached": 0,
+  "cost": 0.007164,
+  "not_settled": 0,
+  "stopped": "",
+  "finished": true,
+  "files": []
+ },
+ {
+  "model": "meshpool-max",
+  "ask": "move-memo",
+  "kind": "document",
+  "n": 1,
+  "arm": "before",
+  "turns": [
+   {
+    "say": "Write a one page memo about moving the office from Farringdon to Aldgate on 19 March 2027",
+    "seconds": 102.7,
+    "first_sign": 0.12,
+    "first_text": 27.55,
+    "state": "idle",
+    "errors": [],
+    "reply_chars": 1778,
+    "tools": [
+     "shell",
+     "shell",
+     "mcp__meshpool-office__make_document",
+     "mcp__meshpool-office__make_document",
+     "mcp__meshpool-office__check_document",
+     "mcp__meshpool-office__make_document",
+     "mcp__meshpool-office__check_document",
+     "mcp__meshpool-office__read_document"
+    ],
+    "calls_by_the_end": 16
+   },
+   {
+    "say": "change the date to 12 March",
+    "seconds": 30.9,
+    "first_sign": 0.07,
+    "first_text": 29.75,
+    "state": "idle",
+    "errors": [],
+    "reply_chars": 695,
+    "tools": [
+     "mcp__meshpool-office__make_document",
+     "shell",
+     "mcp__meshpool-office__read_document",
+     "mcp__meshpool-office__check_document"
+    ],
+    "calls_by_the_end": 7
+   }
+  ],
+  "notes": [],
+  "harness": "meshpool-work",
+  "mode": "ask",
+  "calls": 24,
+  "tokens_in": 79712,
+  "tokens_out": 14071,
+  "cached": 0,
+  "cost": 0.079488,
+  "not_settled": 0,
+  "stopped": "",
+  "finished": true,
+  "files": [
+   {
+    "name": "Office Move Memo - Farringdon to Aldgate v2.docx",
+    "size": 37404,
+    "kept": true
+   },
+   {
+    "name": "Office Move Memo - Farringdon to Aldgate.docx",
+    "size": 37624,
+    "kept": true
+   }
+  ]
+ },
+ {
+  "model": "meshpool-max",
+  "ask": "ar-memo",
+  "kind": "document",
+  "n": 1,
+  "arm": "before",
+  "turns": [
+   {
+    "say": "اكتب مذكرة من صفحة واحدة للموظفين عن انتقال المكتب من فارينغدون إلى ألدغيت يوم 19 مارس 2027",
+    "seconds": 276.5,
+    "first_sign": 0.47,
+    "first_text": 207.71,
+    "state": "idle",
+    "errors": [],
+    "reply_chars": 2312,
+    "tools": [
+     "shell",
+     "shell",
+     "mcp__meshpool-assistant__memory_view",
+     "mcp__meshpool-assistant__search_chats",
+     "web_research",
+     "mcp__meshpool-office__office_find",
+     "shell",
+     "shell",
+     "shell",
+     "shell",
+     "shell",
+     "shell",
+     "mcp__meshpool-office__check_document",
+     "shell",
+     "shell",
+     "mcp__meshpool-office__read_document",
+     "shell",
+     "shell",
+     "shell",
+     "shell",
+     "shell",
+     "mcp__meshpool-office__read_document",
+     "shell",
+     "shell",
+     "shell",
+     "mcp__meshpool-office__check_document",
+     "mcp__meshpool-office__read_document",
+     "shell",
+     "mcp__meshpool-office__check_document",
+     "mcp__meshpool-office__read_document",
+     "shell",
+     "shell",
+     "mcp__meshpool-office__read_document",
+     "shell"
+    ],
+    "calls_by_the_end": 38
+   }
+  ],
+  "notes": [
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step (5 steps: python3, which, fc-list, grep, head)?\", \"detail\": \"python3 -c \\\"import datetime; print(datetime.date(2027,3,19).strftime('%A')); import docx, sys; print(docx.__version__ if hasattr(docx,'__version__') else 'docx ok'); print(s",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run 6 steps: fc-list, sort, head?\", \"detail\": \"fc-list : family | sort -u | head -60; echo ---; fc-list :lang=ar family | sort -u | head\", \"options\": null, \"scope\": \"ordinary steps in this folder\", \"folder\": true, \"sum\": \"Run 6 steps: fc-list, sort, hea",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Use files outside this folder, in your home folder? (echo $TMPDIR; ls /usr/share/fonts 2>/dev/null; ls ~/.fonts 2>/dev/null | head)\", \"detail\": \"echo $TMPDIR; ls /usr/share/fonts 2>/dev/null; ls ~/.fonts 2>/dev/null | head\", \"options\": null, \"scope\": \"o",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step (5 steps: which, python3, head, soffice)?\", \"detail\": \"which pdfinfo pdftotext pdftoppm gs; python3 -c \\\"import fitz; print('fitz', fitz.__doc__[:40])\\\" 2>&1 | head -2; soffice --version 2>&1 | head -1\", \"options\": null, \"scope\": \"ordi",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Write make_memo.py and run it (a Python step on مذكرة-انتقال-المكتب-إلى-ألدغيت.docx)?\", \"detail\": \"cat > /tmp/meshpool-scratch-oh913ad0/make_memo.py <<'EOF'\\nfrom docx import Document\\nfrom docx.shared import Pt, Cm, RGBColor\\nfrom docx.enum.text import",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run 2 steps: pdftoppm, ls?\", \"detail\": \"cd /tmp/meshpool-scratch-oh913ad0 && pdftoppm -png -r 80 *.pdf page && ls\", \"options\": null, \"scope\": \"ordinary steps in this folder\", \"folder\": true, \"sum\": \"Run 2 steps: pdftoppm, ls\", \"folder_name\": \"Work\"}",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on make_memo.py, page-1.png?\", \"detail\": \"cd /tmp/meshpool-scratch-oh913ad0 && python3 - <<'EOF'\\nimport re\\ns = open('make_memo.py').read()\\ns = s.replace(\\\"\\\"\\\"def rtl_par(p):\\n    pPr = p._p.get_or_add_pPr()\\n    b = OxmlElement('w:",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on make_memo.py?\", \"detail\": \"cd $TMPDIR && python3 - <<'EOF'\\ns = open('make_memo.py', encoding='utf-8').read()\\nstart = s.index(\\\"rows = [('إلى'\\\")\\nend = s.index(\\\"doc.add_paragraph().paragraph_format.space_after = Pt(2)\\\")\\nnew_met",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Delete files? (9 steps: ls, rm, soffice, tail, pdfinfo, grep, pdftotext, head)\", \"detail\": \"ls -la --time-style=full-iso $TMPDIR/*.pdf $TMPDIR/*.png /Work/*.docx 2>&1; cd $TMPDIR && rm -f *.pdf page*.png && cd /tmp/live-ar-memo",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run 6 steps: pdftotext, wc, grep, head?\", \"detail\": \"cd $TMPDIR && pdftotext *.pdf out.txt && wc -c out.txt && grep -n 'MEM\\\\|المرجع' out.txt | head; pdftotext -layout *.pdf - | grep -c 'MEM'\", \"options\": null, \"scope\": \"ordinary steps in this folder\", ",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run grep?\", \"detail\": \"cd $TMPDIR && grep -n 'rows = \\\\|mt = \\\\|MEM\\\\|يُملأ\\\\|add_table\\\\|المرجع' make_memo.py\", \"options\": null, \"scope\": \"ordinary steps in this folder\", \"folder\": true, \"sum\": \"Run grep\", \"folder_name\": \"Work\"}",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Write make_memo.py and run it (a Python step on مذكرة-انتقال-المكتب-إلى-ألدغيت.docx)?\", \"detail\": \"cat > $TMPDIR/make_memo.py <<'EOF'\\nfrom docx import Document\\nfrom docx.shared import Pt, Cm, RGBColor\\nfrom docx.enum.text import WD_ALIGN_PARAGRAPH\\nfr",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run 2 steps: pdftoppm, ls?\", \"detail\": \"cd $TMPDIR && pdftoppm -png -r 90 *.pdf p >/dev/null 2>&1; ls *.png\", \"options\": null, \"scope\": \"ordinary steps in this folder\", \"folder\": true, \"sum\": \"Run 2 steps: pdftoppm, ls\", \"folder_name\": \"Work\"}",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on make_memo.py, مذكرة-انتقال-المكتب-إلى-ألدغيت.docx?\", \"detail\": \"cd $TMPDIR && python3 - <<'EOF'\\ns = open('make_memo.py', encoding='utf-8').read()\\nold_start = s.index(\\\"para(doc, 'الموضوع: انتقال المكتب\\\")\\nold_end = s.index(\\\"para",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on make_memo.py?\", \"detail\": \"cd $TMPDIR && python3 - <<'EOF'\\ns = open('make_memo.py', encoding='utf-8').read()\\n# extract metadata block\\nmstart = s.index(\\\"rows = [('إلى'\\\")\\nmend = s.index(\\\"doc.add_paragraph().paragraph_format.spa",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on make_memo.py, مذكرة-انتقال-المكتب-إلى-ألدغيت.docx?\", \"detail\": \"cd $TMPDIR && python3 - <<'EOF'\\ns = open('make_memo.py', encoding='utf-8').read()\\nmarker = \\\"doc.add_paragraph().paragraph_format.space_after = Pt(2)\\\\n\\\\npara(doc, '",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on make_memo.py, مذكرة-انتقال-المكتب-إلى-ألدغيت.docx?\", \"detail\": \"cd $TMPDIR && python3 - <<'EOF'\\ns = open('make_memo.py', encoding='utf-8').read()\\nold = \\\"para(doc, 'وعليه يُغلق مقر فارينغدون أبوابه نهائيًا مساء الخميس 18 مارس، ويك"
+  ],
+  "harness": "meshpool-work",
+  "mode": "ask",
+  "calls": 39,
+  "tokens_in": 555895,
+  "tokens_out": 32717,
+  "cached": 0,
+  "cost": 0.423451,
+  "not_settled": 0,
+  "stopped": "",
+  "finished": true,
+  "files": [
+   {
+    "name": "مذكرة-انتقال-المكتب-إلى-ألدغيت.docx",
+    "size": 39195,
+    "kept": true
+   }
+  ]
+ },
+ {
+  "model": "meshpool-max",
+  "ask": "move-budget",
+  "kind": "workbook",
+  "n": 1,
+  "arm": "before",
+  "turns": [
+   {
+    "say": "Make an Excel budget for the office move, 40 people, about 65k pounds",
+    "seconds": 164.3,
+    "first_sign": 0.09,
+    "first_text": 147.57,
+    "state": "idle",
+    "errors": [],
+    "reply_chars": 1178,
+    "tools": [
+     "shell",
+     "shell",
+     "mcp__meshpool-office__recalc_and_read",
+     "mcp__meshpool-office__check_workbook",
+     "shell",
+     "shell",
+     "mcp__meshpool-office__recalc_and_read",
+     "mcp__meshpool-office__recalc_and_read",
+     "mcp__meshpool-office__check_workbook",
+     "shell",
+     "mcp__meshpool-office__check_workbook",
+     "shell",
+     "mcp__meshpool-office__check_workbook",
+     "shell",
+     "mcp__meshpool-office__check_workbook"
+    ],
+    "calls_by_the_end": 18
+   }
+  ],
+  "notes": [
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Write mk.py and run it (a Python step on Budget.xlsx)?\", \"detail\": \"cat > /tmp/mk.py <<'EOF'\\nfrom openpyxl import Workbook\\nfrom openpyxl.styles import Font, PatternFill\\nwb=Workbook(); ws=wb.active; ws.title='Budget'\\nws['A1']='Office move budget - 40",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Write mk.py?\", \"detail\": \"cat > /tmp/mk.py <<'EOF'\\nfrom openpyxl import Workbook\\nfrom openpyxl.styles import Font, PatternFill\\nfrom openpyxl.utils import get_column_letter as gcl\\nOUT='/Work/Office Move Budget.xlsx'\\nHDR",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Write mk.py and run it (a Python step on Budget.xlsx)?\", \"detail\": \"cat > /tmp/mk.py <<'EOF'\\nfrom openpyxl import Workbook\\nfrom openpyxl.styles import Font, PatternFill\\nfrom openpyxl.utils import get_column_letter as gcl\\nOUT='/tmp/live-move-budget-1",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Write mk.py and run it (a Python step on Budget.xlsx)?\", \"detail\": \"cat > /tmp/mk.py <<'EOF'\\nfrom openpyxl import Workbook\\nfrom openpyxl.styles import Font, PatternFill\\nfrom openpyxl.utils import get_column_letter as gcl\\nfrom openpyxl.workbook.defin",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on mk.py?\", \"detail\": \"python3 - <<'EOF'\\nimport re\\np='/tmp/mk.py'; s=open(p).read()\\ns=s.replace(\\\"    rr=3+i; ch[f'A{rr}']=f'=ROW()-3'; ch[f'B{rr}']=name; ch[f'C{rr}']=f\\\\n    ch[f'D{rr}']=f'=IF(C{rr},\\\\\\\"PASS\\\\\\\",\\\\\\\"FAIL\\\\\\\")'; ch",
+   "approval, allowed: {\"type\": \"approval\", \"kind\": \"bash\", \"title\": \"Run a Python step on mk.py?\", \"detail\": \"python3 - <<'EOF'\\np='/tmp/mk.py'; s=open(p).read()\\ns=s.replace(\\\"    rr=3+i; ch[f'A{rr}']=i; ch[f'B{rr}']=name\\\",\\\"    rr=3+i; ch[f'B{rr}']=name\\\")\\ns=s.replace(\\\"ch['E15']=f'=COUNTIF(C4:C{3+len(chk)},TRUE)'\\\","
+  ],
+  "harness": "meshpool-work",
+  "mode": "ask",
+  "calls": 18,
+  "tokens_in": 167191,
+  "tokens_out": 22050,
+  "cached": 0,
+  "cost": 0.151779,
+  "not_settled": 0,
+  "stopped": "",
+  "finished": true,
+  "files": [
+   {
+    "name": "Office Move Budget.xlsx",
+    "size": 10397,
+    "kept": true
+   }
+  ]
  }
 ]
