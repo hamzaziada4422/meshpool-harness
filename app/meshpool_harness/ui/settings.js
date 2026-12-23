@@ -331,11 +331,11 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
   const nset = () => Object.assign({}, NOTIFY_DEFAULT, store("notify") || {});
 
   // Notifications: told by the sidebar poll when a chat finishes or needs an answer while the window is in the background.
-  window.notifyEvent = function (kind, title) {
+  window.notifyEvent = async function (kind, t) {
     const n = nset(); if (!n[kind]) return;
-    if (!document.hidden && document.hasFocus()) return;
+    if (!await quickMaySay(kind, t)) return;             // the person is looking, or the other window said it (quick.js)
     const text = kind === "wait" ? "Needs your answer" : "Finished";
-    post("/api/notify", {title: title || "meshpool", body: text}).catch(() => {});
+    post("/api/notify", {title: t.title || "meshpool", body: text}).catch(() => {});
     if (n.sound) { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value = 660; g.gain.setValueAtTime(.08, a.currentTime); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + .35); o.start(); o.stop(a.currentTime + .36); } catch (e) { /* no audio */ } }
   };
 

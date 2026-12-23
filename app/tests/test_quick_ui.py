@@ -157,6 +157,169 @@ def test_it_is_small_whole_and_ready_to_type(ctx, app, size, lang, theme):
         app.api("/api/settings", {"values": {"MH_UI_LANG": "en"}})
 
 
+LONG = "\n".join(f"line {i}" for i in range(25))
+REACH = """() => ['#qClose', '#input', '#attBtn', '#qPic', '#qSel', '#sendBtn', '.att-chip', '#qNote button'].filter(s => { const e = $(s); if (!e) return false;
+  const r = e.getBoundingClientRect(); return r.top < 0 || r.bottom > innerHeight || r.right > innerWidth || !e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })"""
+
+
+@pytest.mark.parametrize("size", [(640, 480), (420, 320), (404, 281)])     # 281: the smallest window on Windows, without its title bar
+@pytest.mark.parametrize("lang", ["en", "ar"])
+def test_send_stays_in_reach_whatever_is_in_the_box(ctx, app, size, lang):
+    """Pasted text and pictures used to push Send out of the window, where nothing scrolled."""
+    app.api("/api/settings", {"values": {"MH_UI_LANG": lang}})
+    try:
+        pg = _quick(ctx, app, *size)
+
+        def reach(when):
+            pg.wait_for_timeout(200)
+            assert pg.evaluate(REACH) == [], when
+        pg.click("#qPic")
+        pg.wait_for_selector(".qpic")
+        reach("one screenshot")
+        pg.fill("#input", LONG)
+        reach("a screenshot and a long text")
+        assert pg.evaluate("() => $('#input').clientHeight") >= 40
+        pg.mouse.move(*[pg.evaluate("k => { const r = $('#input').getBoundingClientRect(); return k ? r.y + r.height / 2 : r.x + r.width / 2; }", k) for k in (0, 1)])
+        pg.evaluate("() => { $('#input').scrollTop = 0; }")
+        pg.mouse.wheel(0, 200)
+        pg.wait_for_function("() => $('#input').scrollTop > 0", timeout=3000)
+        pg.click("#qSel")
+        pg.wait_for_selector("#attachRow [data-paste]")
+        pg.click("#qPic")
+        pg.wait_for_function("() => $$('.att-chip').length === 3")
+        pg.wait_for_timeout(200)
+        seen = pg.evaluate("() => { const b = $('#attachRow').getBoundingClientRect(), r = $$('.att-chip').at(-1).getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; }")
+        assert seen, "what was just taken is not the one in sight"
+        ctx.answers["picture"] = {"need": "screen"}
+        pg.click("#qPic")
+        pg.wait_for_selector("[data-qneed]")
+        out = [x for x in pg.evaluate(REACH) if x != ".att-chip"]      # the first of three has scrolled away
+        assert out == [], "with a sentence about a permission"
+        pg.click("#sendBtn")
+        pg.wait_for_function("() => S.cur && !cfg().busy", timeout=60000)
+        pg.fill("#input", LONG)
+        reach("a long text under an answer")
+        assert pg.evaluate("() => $('#conv').clientHeight / innerHeight") > .15 and not pg.is_visible("#qNote"), "the answer is covered"
+        assert not pg.errors
+    finally:
+        app.api("/api/settings", {"values": {"MH_UI_LANG": "en"}})
+
+
+DECK = """() => { S.cur.ready = true; const at = S.cur.total || 900;
+  [{type: 'user', text: 'make a deck'}, {type: 'assistant', text: 'Built.'}, {type: 'turn_end'},
+   {type: 'deck_preview', deck: 'SME.pptx', path: '/w/SME.pptx', rel: 'SME.pptx', slides: 9, images: ['j/s1.png'], checks: 'ok', not_checked: [], failed: 0, details: [], alternatives: {}}]
+  .forEach((e, i) => applyEv({...e, i: at + i})); }"""
+
+
+def test_a_finished_deck_waits_there_and_pulls_nothing_to_the_front(ctx, app):
+    """Wider than 980 a finished deck opens by itself. Here that raised the main window over the app being worked in."""
+    main = _main(ctx, app)
+    _ask(main, "main work")
+    was = main.evaluate("() => S.cur.id")
+    pg = _quick(ctx, app, 1100, 700)
+    _ask(pg, "Say hello")
+    chat = pg.evaluate("() => S.cur.id")
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(300)
+    pg.evaluate(DECK)
+    pg.wait_for_selector(".deckres010")
+    pg.wait_for_timeout(800)
+    assert _did(ctx) == ["hide"] and main.evaluate("() => S.cur.id") == was and not main.evaluate("() => PVX.open")
+    pg.click(".deckres010 [data-dr=open]")
+    main.wait_for_function("id => S.cur?.id === id && PVX.open && PVX.path === 'SME.pptx'", arg=chat, timeout=8000)
+    assert _did(ctx) == ["hide", "open"], "asked for by a click it opens there"
+
+
+@pytest.fixture
+def said(ctx):
+    out = []
+    ctx.route("**/api/notify", lambda r: (out.append(r.request.post_data_json), r.fulfill(json={"ok": True})))
+    return out
+
+
+def _eyes(pg, on):                                       # every page here says it has the keyboard, so a test has to say which one
+    pg.evaluate("on => { document.hasFocus = () => on; dispatchEvent(new Event(on ? 'focus' : 'blur')); }", on)
+
+
+def _finish(who, *others):
+    """A chat of `who` that works and finishes, seen by every page's look at the list."""
+    who.fill("#input", "count slowly")
+    who.keyboard.press("Enter")
+    who.wait_for_function("() => S.cur && cfg().busy", timeout=20000)
+    chat = who.evaluate("() => S.cur.id")
+    for p in (who, *others):
+        p.evaluate("() => loadThreads()")
+        assert p.evaluate("id => S.threads.find(t => t.id === id).state", chat) == "working"
+    return chat
+
+
+def _over(pg, chat, *all_pages):
+    pg.wait_for_function("() => !cfg().busy", timeout=60000)
+    for p in all_pages:                                  # both at the same moment, the worst case
+        p.evaluate("() => { loadThreads(); }")
+    for p in all_pages:
+        p.wait_for_function("id => S.threads.find(t => t.id === id)?.state !== 'working'", arg=chat, timeout=8000)
+    pg.wait_for_timeout(5000)
+
+
+@pytest.mark.parametrize("where", ["main", "quick"])
+def test_a_finished_chat_is_said_once_when_nobody_looks(ctx, app, said, where):
+    main, pg = _main(ctx, app), _quick(ctx, app)
+    who = main if where == "main" else pg
+    for _ in range(2):                                   # and the next one is said again
+        said.clear()
+        _eyes(main, False)
+        _eyes(pg, False)
+        chat = _finish(who, main, pg)
+        _over(who, chat, main, pg)
+        assert [s["body"] for s in said] == ["Finished"]
+
+
+def test_two_lists_asked_for_at_once_say_it_once(ctx, app, said):
+    """The main window alone: the end of a turn and the clock both ask for the list, and both used to say "Finished"."""
+    ctx.state["can"] = False
+    main = _main(ctx, app)
+    _eyes(main, False)
+    chat = _finish(main)
+    main.evaluate("""async id => { while ((await api('/api/agent?limit=300')).sessions.find(t => t.id === id).state === 'working') await new Promise(ok => setTimeout(ok, 50));
+        await Promise.all([loadThreads(), loadThreads(), loadThreads()]); }""", chat)
+    main.wait_for_timeout(1000)
+    assert len(said) == 1
+
+
+def test_nothing_is_said_of_the_answer_being_read(ctx, app, said):
+    main, pg = _main(ctx, app), _quick(ctx, app)
+    _eyes(main, False)
+    _eyes(pg, True)
+    chat = _finish(pg, main)
+    _over(pg, chat, pg)
+    _eyes(pg, False)                                     # read, and on to another app before the main window looked
+    main.evaluate("() => loadThreads()")
+    main.wait_for_timeout(1500)
+    assert said == []
+    _eyes(main, True)                                    # the main window in front, the small one behind it
+    _over(main, _finish(main, pg), main, pg)
+    assert said == []
+
+
+def test_another_chat_is_said_while_the_small_window_is_read(ctx, app, said):
+    main, pg = _main(ctx, app), _quick(ctx, app)
+    _eyes(main, False)
+    _eyes(pg, True)
+    _over(main, _finish(main, pg), main, pg)
+    assert [s["body"] for s in said] == ["Finished"], "it has no list of chats to see it in"
+
+
+def test_left_with_esc_the_answer_is_said_when_it_comes(ctx, app, said):
+    main, pg = _main(ctx, app), _quick(ctx, app)
+    _eyes(main, False)
+    chat = _finish(pg, main)
+    pg.keyboard.press("Escape")
+    _eyes(pg, False)
+    _over(pg, chat, main, pg)
+    assert [s["body"] for s in said] == ["Finished"]
+
+
 def test_the_answer_arrives_there_and_the_main_window_keeps_its_place(ctx, app):
     main = _main(ctx, app)
     _ask(main, "Say hello from the main window")

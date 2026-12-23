@@ -57,6 +57,37 @@ function quickCard() {                                   // a row for setupCards
 }
 function quickTold() { if (S.quick) S.quick.told = true; quickAsk("told").catch(() => {}); }
 
+/* ---------- a finished chat is said once ----------
+   Both windows follow the list of chats and both hear that one finished or waits for an answer. Nothing is said when the
+   person is looking: at the main window, or at that chat in the small one. Else one of the two says it. localStorage
+   mp_front {quick, id, at} is the window with the keyboard; what was said or seen is in the shelf below, where only one
+   window at a time can look and write. */
+const quickEyes = () => ({quick: QUICK, id: S.cur?.id || "", at: Date.now()});
+const quickHere = () => !document.hidden && document.hasFocus();
+function quickFront(gone) {
+  if (!QUICK && !S.quick?.can) return;
+  if (quickHere() && gone !== true) return store("front", quickEyes());
+  if (store("front")?.quick === QUICK) store("front", null);
+}
+setInterval(quickFront, 2000); addEventListener("focus", quickFront); addEventListener("blur", () => quickFront(true));
+async function quickMaySay(kind, t) {
+  const f = quickHere() ? quickEyes() : store("front"), seen = !!f && Date.now() - f.at < 5000 && (!f.quick || f.id === t.id);
+  let first = true;
+  const claim = quickShelf("readwrite", s => {
+    const r = s.get("said");
+    r.onsuccess = () => {
+      const now = Date.now(), all = r.result || {}, k = kind + " " + t.id, was = all[k];
+      first = !was || (was.updated !== t.updated && (was.quick === QUICK || now - was.at > 10000));      // each looks every 4 seconds
+      if (!first) return;
+      for (const x in all) if (now - all[x].at > 864e5) delete all[x];
+      all[k] = {quick: QUICK, at: now, updated: t.updated}; s.put(all, "said");
+    };
+    return r;
+  });
+  await Promise.race([claim.catch(() => {}), new Promise(ok => setTimeout(ok, 1500))]);      // no shelf: said twice is better than never
+  return first && !seen;
+}
+
 /* ---------- from the small window to the main one ----------
    localStorage mp_quick_open {id, text, go, files, at}: both windows are one app and share it. Files that are attached and
    not sent yet are too large for it and go through IndexedDB. */
@@ -106,7 +137,7 @@ function quickStart() {
     note.hidden = !text; note.innerHTML = text ? `<span>${esc(text)}</span>${need ? `<button class="btn" data-qneed="${need}">${T("quick.open_settings")}</button>` : ""}` : "";
     if (need) $("button", note).onclick = () => post("/api/permissions", {id: need}).catch(e => say(e.message));
   };
-  const hide = () => quickAsk("hide").catch(e => say(e.message));
+  const hide = () => { quickFront(true); return quickAsk("hide").catch(e => say(e.message)); };
 
   /* what the main window is for opens there, and this window goes out of the way */
   let moving = false;
@@ -127,7 +158,9 @@ function quickStart() {
   $("#qClose").onclick = hide;
   $("#qOpen").onclick = () => move({id: S.cur?.id || "", take: true});
   const there = name => (...a) => { move({id: name === "openPreview" ? S.cur?.id || "" : "", go: [name, ...a.filter(x => ["string", "number", "boolean"].includes(typeof x))]}); };
-  openSettings = there("openSettings"); goPage = there("goPage"); openSearch = there("openSearch"); openPreview = there("openPreview"); openProject = there("openProject");
+  openSettings = there("openSettings"); goPage = there("goPage"); openSearch = there("openSearch"); const file = there("openPreview");
+  openPreview = (root, path, quiet, at) => { if (!quiet) file(root, path, quiet, at); };      // quiet: a finished deck that would open by itself. Nobody asked for the main window: its card waits here
+  openProject = there("openProject");
   // the main window asks, tells and remembers; this one would say everything a second time
   togglePanel = toggleSide = showKeys = checkUpdate = updStatus = officePairs = storageNotice = rememberWhere = setupCards = () => {};
   lastWhere = () => ({project: "", pid: ""});
@@ -151,10 +184,12 @@ function quickStart() {
         if (!r.text?.trim()) say(T("quick.nothing_selected"));
         else { S.attachments.push({name: T("quick.selection_name"), pasted: true, text: r.text, quote: true}); renderAttach(); }
       }
+      $("#attachRow").scrollTop = 1e6;                    // what was just taken is the one to look at
     } catch (e) { say(e.message); }
     finally { taking = false; $("#input").focus({preventScroll: true}); }
   }
   window.cbar010bind = () => { was.bind?.(); $("#qPic").onclick = () => take("picture"); $("#qSel").onclick = () => take("selection"); };
+  const send = sendNow; sendNow = function () { say(""); return send.apply(this, arguments); };      // the sentence has been read: the answer needs the room
   renderBar = function () { was.render.apply(this, arguments); $("#qOpen").hidden = !S.cur; $("#stopBtn")?.removeAttribute("data-kbd"); };
   renderAttach = function () {
     was.attach.apply(this, arguments);
