@@ -1212,6 +1212,7 @@ def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step", count=Tru
         if cp:
             return draw_step_columns(ctx, sl, n, units, box, cp, hl, name if count or icons else name.replace("Point", "Badge"), count=count, icons=icons)
         return _named_rows(ctx, sl, n, units, box, rh, hl, name, count, icons)
+    apart = any(R._need_w(u.get("foot") or "", min(z, 16), True) > plan["ow"] - 0.25 for u in units)      # owner over the date, in all
     for j, u in enumerate(units):
         cy = y + j * (rh + ROW_GAP)
         band = R._fill(sl, x + lw, cy, w - lw, rh, TC.BACKGROUND_2, f"{field or f'ov_{name}Band'}{j + 1}")
@@ -1241,7 +1242,8 @@ def draw_step_rows(ctx, sl, n, units, box, plan, hl=None, name="Step", count=Tru
                      [{"text": _txt(b), "size": z, "color": TC.TEXT_1, "prov": b.get("prov") or u.get("prov")}], ctx, n)
         if u.get("foot"):
             R._write(R._box(sl, x + w - plan["ow"], cy, plan["ow"] - 0.2, rh, f"When{j + 1}", MSO_ANCHOR.MIDDLE),
-                     [{"text": u["foot"], "size": min(z, 16), "bold": True, "numbers": False, "color": TC.TEXT_2}], ctx, n)
+                     [{"text": t, "size": min(z, 16), "bold": True, "numbers": False, "color": TC.TEXT_2}
+                      for t in (u["foot"].split(" · ") if apart else [u["foot"]])], ctx, n)
 
 
 SAID_ICON = 0.8        # the icon over a sentence on a dark card

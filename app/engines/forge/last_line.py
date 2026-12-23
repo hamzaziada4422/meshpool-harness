@@ -7,6 +7,7 @@ word back up. No word is added, dropped or joined and no hard break is written, 
 the text stays as easy to edit as before; a block never takes more lines than it had."""
 from __future__ import annotations
 
+import copy
 import re
 from functools import lru_cache
 
@@ -22,6 +23,8 @@ STEP, MOST = 0.03, 0.42        # inches a try narrows a block by, and the most o
 LEAST = 0.1            # inches of inset a filled box keeps when a word needs a little more room
 _SKIP = re.compile(r"(?i)^(?:source|foot|firm|slide ?n|slide number|date|ov_tag|ov_sectionno|stamp|ov_stamp|tracker|ov_tracker|logo|confid|"
                    r"role_numeral|ov_role_numeral)")
+
+_STEP = re.compile(r"^(?:Action|Lead)\d+$")              # the name of a next step (render.a_closing, endings.py)
 
 
 @lru_cache(maxsize=256)
@@ -263,5 +266,43 @@ def settle(slide) -> int:
             host.margin_left = Emu(int((base.get("lIns", WS._emu(host.margin_left)) + near * give) * 914400))
         if near < 1:
             host.margin_right = Emu(int((base.get("rIns", WS._emu(host.margin_right)) + (1 - near) * give) * 914400))
+        k += 1
+    return k + _whole_steps(slide)
+
+
+def _whole_steps(slide) -> int:
+    """The name of a next step breaks between its words: "2026-28" and "co-manufacturer" stood on two lines of a closing page, because
+    the programs may end a line on any hyphen. Its box gives up a little of its width."""
+    from pptx.util import Emu
+
+    from .wordwrap import cuts, fit_words
+    k, faces = 0, None
+    for sh in slide.shapes:
+        if not _STEP.match(sh.name or "") or not sh.has_text_frame or not sh.text_frame.paragraphs[0].runs:
+            continue
+        p = sh.text_frame.paragraphs[0]
+        said, pt = "".join(r.text for r in p.runs), max([r.font.size.pt for r in p.runs if r.font.size] or [0])
+        if not pt or p._p.find(qn("a:br")) is not None or not re.search(r"\w[-\u2010\u2013]\w", said):
+            continue
+        faces = faces or _faces(slide)
+        lat = p.runs[0]._r.find(f"{qn('a:rPr')}/{qn('a:latin')}")
+        face = lat.get("typeface") if lat is not None else "+mn-lt"
+        path = _file(faces.get(face, face), bool(p.runs[0].font.bold))
+        tf = sh.text_frame
+        room = WS._emu(sh.width) - WS._emu(tf.margin_left) - WS._emu(tf.margin_right)
+        if not cuts(said, room, path, pt):
+            continue
+        side = "margin_left" if _side(sh, None, {}) == 1 else "margin_right"
+        room += WS._emu(getattr(tf, side))                 # what an earlier try took is given back
+        f = fit_words(said, room, path, (pt,), 4, fair=1.9)
+        setattr(tf, side, Emu(int(max(0.0, room - f.width) * 914400)))
+        if f.said and len(p.runs) == 1:                    # no width does it: the line ends here on purpose
+            r = p.runs[0]._r
+            for line in reversed(f.said[1:]):
+                more = copy.deepcopy(r)
+                more.find(qn("a:t")).text = line
+                r.addnext(more)
+                r.addnext(r.makeelement(qn("a:br"), {}))
+            r.find(qn("a:t")).text = f.said[0]
         k += 1
     return k

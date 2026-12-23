@@ -98,14 +98,13 @@ def test_page_ranges_follow_slides_that_continue_on_a_second_page(tmp_path):
 
 # ------------------------------------------------------------------ section dividers
 def test_divider_has_numeral_section_name_rule_and_watermark(tmp_path):
-    prs, _ = _build(tmp_path, _deck())
+    slides = [dict(s, section_style="bar") if s["archetype"] == "section_divider" else s for s in _deck()]
+    prs, _ = _build(tmp_path, slides)
     d = _names(prs.slides[2])
-    assert prs.slides[2].shapes.title.text_frame.text == "01. Where we stand"
+    assert prs.slides[2].shapes.title.text_frame.text == "Where we stand"       # the number stands once, as the large numeral
     assert {"ov_DividerBar", "ov_DividerRule", "ov_DividerWatermark", "ov_DividerClaim"} <= set(d)
     assert d["ov_DividerWatermark"].text_frame.text == "01"
     assert d["ov_DividerClaim"].text_frame.text == "Claim Where we stand"
-    runs = prs.slides[2].shapes.title.text_frame.paragraphs[0].runs
-    assert runs[0].text.startswith("01") and runs[0].font.color.theme_color != runs[1].font.color.theme_color
     assert "SourceRule" not in d                                   # a divider is not a content page
 
 

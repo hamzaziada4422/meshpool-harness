@@ -1470,6 +1470,7 @@ class Ctx:
         self.variant = 0              # 1 while a page that broke a spacing rule is drawn another way (respace.best_page)
         self.card_pages = []          # slides drawn as full-height icon cards (pillars): a process after one is phases
         self.drawn = {}              # slide number -> the chart kinds really drawn (the visualization graph learns from it)
+        self.look = {}                # the deck's cover, section page and closing (openings.deck_look)
         self.pages = []               # (page, section) of every page drawn: the agenda's page ranges (chrome.py)
         self.agenda_slots = []        # agenda rows waiting for their page range
         self.plan = {}                # slide number -> the cells its plan fills (plan_cells), for the check after
@@ -5014,158 +5015,25 @@ def a_argument_only(ctx, s, sl, n):
 
 # ------------------------------------------------------------------ archetypes
 def a_cover(ctx, s, sl, n):
-    """Opening (and end) slide: short accent bar, large serif title, subtitle, hairline, date line, firm label.
-    The title stays in the layout's title placeholder so outline view and accessibility tools see it."""
+    """Opening slide, in the design this deck's look carries (openings.py), or the user's own picture (chrome.py). The title stays in the
+    layout's title placeholder so outline view and accessibility tools see it."""
     from . import chrome as CH
-    style = CH.cover_style(s)
-    if style != "dark":                                    # a brand graphic cover (chrome.py); "dark" is drawn below
-        CH.cover_designed(ctx, s, sl, n, style)
-        return
-    clean = lambda t: re.sub(r"\*\*|\^\w+", "", t or "")
-    secs = (getattr(ctx, "sections", None) or []) if s.get("archetype") == "cover" else []
-    if getattr(ctx, "agenda_page", False):
-        secs = []                                          # an agenda page lists them: one contents list per deck
-    secs = secs if 2 <= len(secs) <= 6 else []
-    mets = [m for m in (s.get("metrics") or []) if isinstance(m, dict) and str(m.get("value") or "").strip()][:3]
-    mets = [] if secs else mets                            # the sections list owns the right half when it is there
-    cover_top = COVER_MID - COVER_SPAN / 2
-    x, w = LEFT, (colx24(14) if secs else colx24(15 if mets else 17)) - LEFT   # the title keeps the left
-    from .common import wrap_lines
-    f = _font("head", True)
-    size = next((z for z in ((52, 48, 44, 40, 36, 32, 28) if COVER_DARK and secs else
-                             (44, 40, 36, 32, 28) if COVER_DARK else (36, 32, 28))
-                 if wrap_lines(clean(s["title"]), 0.92 * (w - 0.2), z, f, 0.97) <= 3), 28)
-    # 0.0.34: measured 8% narrow, as the renderer's face runs wider: a title measured at three lines set four, grew
-    # up from its bottom anchor and ran into the accent bar (the user's water deck cover)
-    lines = wrap_lines(clean(s["title"]), 0.92 * (w - 0.2), size, f, 0.97)
-    tw_ = w                                                # a last line of one word: narrow the box until the lines
-    if lines > 1:                                          # even out at the same count ("... committing / further")
-        for k_ in range(1, 16):
-            cand = w - 0.2 * k_
-            if cand < 0.6 * w or wrap_lines(clean(s["title"]), 0.92 * (cand - 0.6), size, f, 0.97) != lines:   # margin:
-                # the renderer's face runs wider than the metrics, and a narrowed title overflowed (P1)
-                break
-            tw_ = cand
-            last = _wrap_last(clean(s["title"]), cand - 0.2, size, f)
-            if len(last.split()) >= 3:
-                break
-    th = lines * _pitch(size, 1.05) / 72 + 0.3
-    ty = (4.25 if COVER_DARK else 3.35) - th              # title block ends on a fixed line, whatever its length; on the
-                                                           # dark cover the block sits at the optical middle of the page
-    sub_z = 16                                             # the deck's own sizes: a new one moved others (P4)
-    if secs:                                               # a two-column cover is one block: the accent bar stands on
-        sub_h = (0.2 + _need([{"text": clean(s.get("subtitle")), "size": sub_z}], w)) if s.get("subtitle") else 0
-        for size in (60, 54, 48, 44, 40, 36, 32, 28):          # the line of the list's top rule, the title starts under
-            lines = wrap_lines(clean(s["title"]), 0.92 * (w - 0.2), size, f, 0.97)   # it as large as the block takes,
-            th = lines * _pitch(size, 1.05) / 72 + 0.1     # and the subtitle ends on the list's foot
-            if lines <= 4 and COVER_LEAD + th + sub_h <= COVER_SPAN and not any(
-                    _need_w(w_, size, True) > 0.92 * (w - 0.2) for w_ in clean(s["title"]).split()):
-                break                                      # (the owner's water deck: a headline block and a list with
-        # no edge in common, afloat on an empty navy page). The block is as tall as the title needs, within limits
-        cover_span = min(COVER_SPAN, max(COVER_SPAN - 0.3, COVER_LEAD + th + sub_h + 0.1))
-        cover_top = COVER_MID - cover_span / 2
-        tw_, ty = w, cover_top + COVER_LEAD
-    logo = BRAND.get("logo")                               # full-bleed navy: the title owns the page, no empty white;
-    dark = COVER_DARK and not (logo and Path(logo).exists())   # a company logo drawn for white paper keeps the white cover
-    ink, soft = (TC.BACKGROUND_1, TC.BACKGROUND_2) if dark else (TC.TEXT_1, TC.TEXT_2)
-    if dark:
-        bg = _fill(sl, 0, 0, 13.333, 7.5, TC.TEXT_2, "ov_CoverField")
-        sp = bg._element
-        sp.getparent().remove(sp)
-        sl.shapes._spTree.insert(2, sp)                    # behind everything else on the page
-    _fill(sl, x, cover_top if secs else ty - 0.32, span24(0, 1)[1], 0.06, TC.ACCENT_1, "CoverBar")
-    t = sl.shapes.title
-    edge_ = min((colx24(i) + CW for i in range(COLS) if colx24(i) + CW >= x + tw_ - 0.05), default=x + w)
-    t.left, t.top, t.width, t.height = Inches(x), Inches(ty), Inches(edge_ - x), Inches(th)   # on a column edge (P7)
-    tf = t.text_frame
-    tf.word_wrap = True
-    tf.vertical_anchor = MSO_ANCHOR.TOP if secs else MSO_ANCHOR.BOTTOM
-    tf.margin_left = tf.margin_right = Inches(0)
-    if secs:
-        tf.margin_top = tf.margin_bottom = Inches(0)
-    tf.text = clean(s["title"])
-    ctx.track(n, clean(s["title"]), s.get("title_prov"))          # cover figures are sourced like any title (P13)
-    for p in tf.paragraphs:
-        p.alignment = PP_ALIGN.LEFT
-        p.line_spacing = Pt(_pitch(size, 1.05))
-        for r in p.runs:
-            _set_font(r, size, ink, True, heading=True)
-    sub = clean(s.get("subtitle"))
-    tw, sw_ = set(re.findall(r"[a-z0-9$.]+", clean(s["title"]).lower())), re.findall(r"[a-z0-9$.]+", sub.lower())
-    if sw_ and sum(w_ in tw for w_ in sw_) / len(sw_) > 0.6:
-        sub = ""                                           # a subtitle that only repeats the title is dropped
-    ctx.track(n, sub, s.get("subtitle_prov") or s.get("title_prov"))
-    for ph in list(sl.placeholders):
-        if ph.placeholder_format.idx == 1:
-            if sub:
-                sh_ = (sub_h + 0.1) if secs else 1.0
-                sy_ = cover_top + cover_span - sh_ if secs else ty + th + 0.15
-                ph.left, ph.top, ph.width, ph.height = Inches(x), Inches(sy_), Inches(w), Inches(sh_)
-                ph.text_frame.word_wrap = True
-                ph.text_frame.vertical_anchor = MSO_ANCHOR.BOTTOM if secs else MSO_ANCHOR.TOP
-                if secs:
-                    ph.text_frame.margin_bottom = Inches(0.02)
-                ph.text_frame.margin_left = Inches(0)
-                ph.text = sub
-                for p in ph.text_frame.paragraphs:
-                    p.alignment = PP_ALIGN.LEFT
-                    for r in p.runs:
-                        _set_font(r, sub_z, soft)
-            else:
-                ph._element.getparent().remove(ph._element)
-    if secs:                                               # the story's sections down the right: what the deck
-        sx = colx24(16)                                    # answers, in order; the 01, 02 marks on every later page
-        sw = RIGHT - sx                                    # refer back to them
-        rh = cover_span / len(secs)                        # rows of one height from the title's line to its foot
-        stext = [clean(sec["title"]) for sec in secs]
-        pad = 0.14                                         # each row holds its text between its rules: the size
-        for sec_z in (18, 16, 15, 14, 13, 12):             # steps down until the longest fits, then rows share the
-            needs = [_need([{"text": t_, "size": sec_z}], sw - 0.7, 0.94) + pad for t_ in stext]   # span by need
-            if max(needs) <= rh or sum(max(nd, 0.5) for nd in needs) <= cover_span:
-                break
-        rows = [rh] * len(secs) if max(needs) <= rh else [max(nd, 0.5) * cover_span / max(
-            cover_span, sum(max(nd_, 0.5) for nd_ in needs)) for nd in needs]
-        sy = cover_top
-        yy = sy
-        for k, sec in enumerate(secs):
-            rk = rows[k]
-            _write(_box(sl, sx, yy, 0.62, rk, f"ov_CoverSecNo{k + 1}", MSO_ANCHOR.MIDDLE),
-                   [{"text": f"{k + 1:02d}", "size": 20, "bold": True, "heading": True, "numbers": False,
-                     "color": TC.ACCENT_1 if not dark else TC.ACCENT_2}])
-            _write(_box(sl, sx + 0.7, yy, sw - 0.7, rk, f"ov_CoverSec{k + 1}", MSO_ANCHOR.MIDDLE),
-                   [{"text": stext[k], "size": sec_z, "numbers": False, "color": ink}])
-            if k < len(secs) - 1:
-                _rule(sl, sx, yy + rk, sw, TC.ACCENT_1 if dark else TC.ACCENT_5, 0.5, f"ov_CoverSecRule{k + 1}")
-            yy += rk
-        for nm, yy in (("ov_CoverSecRuleTop", sy), ("ov_CoverSecRuleEnd", sy + sum(rows))):   # the list framed
-            _rule(sl, sx, yy, sw, TC.ACCENT_1 if dark else TC.ACCENT_5, 0.5, nm)                # top to foot
-    if mets:                                               # the cover's empty right half carries the decision's size
-        mx = colx24(16) + 0.2
-        mw, top, bot = RIGHT - mx, 1.55, 6.25
-        mh = (bot - top) / len(mets)
-        for i, m in enumerate(mets):
-            my = top + i * mh
-            if i:
-                _rule(sl, mx, my, mw, TC.ACCENT_1 if dark else TC.ACCENT_5, 0.5, f"CoverMetricRule{i}")
-            _write(_box(sl, mx, my + 0.1, mw, 0.7, f"role_numeral_CoverMetric{i + 1}"),
-                   [{"text": clean(str(m["value"])), "size": 34, "bold": True, "heading": True, "numbers": False,
-                     "color": TC.ACCENT_2 if dark else TC.ACCENT_1}])
-            ctx.track(n, str(m["value"]), m.get("prov") or s.get("title_prov"))
-            _write(_box(sl, mx, my + 0.82, mw, max(0.3, mh - 0.95), f"CoverMetricLabel{i + 1}"),
-                   [{"text": clean(str(m.get("label") or "")), "size": 13, "numbers": False, "color": soft}])
-    _rule(sl, LEFT, 6.55, RIGHT - LEFT, TC.ACCENT_1 if dark else TC.ACCENT_5, 0.5, "CoverRule")
-    if s.get("date"):
-        _write(_box(sl, LEFT, 6.65, 6.0, 0.3, "Date"), [{"text": clean(s["date"]), "size": 11, "numbers": False,
-                                                         "color": soft}])
-    if not dark:                                           # a logo drawn for white paper stays off the dark field
-        _logo(sl, RIGHT, 0.5, 0.55, 2.6, "ov_Logo", x_left=LEFT)
-    CH._cover_logos(sl, RIGHT, 0.45, plate=dark, align_right=True)   # client and advisor logos (a plate on navy)
-    CH.top_row(ctx, s, sl, light=dark)
-    cover_label = (BRAND.get("footer") if BRAND.get("footer_every") else None) or s.get("firm") or \
-        BRAND.get("firm") or FIRM                          # "Footer on every slide": the cover too
-    _write(_box(sl, colx(9), 6.65, RIGHT - colx(9), 0.3, "Firm"),
-           [{"text": cover_label, "size": 11, "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT,
-             "color": ink}])
+    from . import openings as OP
+    style = CH.cover_style(s, ctx)
+    if style == "photo":
+        CH.photo_cover(ctx, s, sl, n)
+    else:
+        OP.cover(ctx, s, sl, n, style)
+
+
+def a_divider(ctx, s, sl, n):
+    from .openings import section
+    section(ctx, s, sl, n)
+
+
+def a_end(ctx, s, sl, n):
+    from .endings import end_page
+    end_page(ctx, s, sl, n)
 
 
 def _as_columns(ctx, s, sl, n, items, mode):
@@ -5183,6 +5051,7 @@ def _as_columns(ctx, s, sl, n, items, mode):
 def _closing_rows(ctx, s, sl, n, steps, ww_of) -> bool:
     """Two to four short next steps as full rows in large type (parts.draw_step_rows): as lines of a table they stood
     2 in apart on an empty page."""
+    from . import endings as EN
     from . import parts as PT
     units = [{"head": _txt(st.get("action")).replace("**", ""), "when": "", "figure": None, "prov": st.get("prov"),
               "foot": ww_of(st), "bullets": [{"text": _txt(b), "prov": st.get("prov")} for b in
@@ -5214,8 +5083,7 @@ def _closing_rows(ctx, s, sl, n, steps, ww_of) -> bool:
                               for t in (u["foot"].split(" · ") if two else [u["foot"]])]     # owner over the date in all
             high = max(_need(foot(u), w) for u in units)
             y = BODY_Y + PT.columns_top(cols, bottom - BODY_Y) + cols["head"] + cols["body"] - 0.15 - high
-            head = "Owner and timing" if all(st.get("owner") and st.get("timing") for st in steps) else \
-                "Owner" if any(st.get("owner") for st in steps) else "Timing"
+            head = EN.when_head(steps, units[0]["head"])
             for j, u in enumerate(units):
                 x = LEFT + j * (cols["cw"] + GUT) + 0.25
                 _write(_box(sl, x, y - 0.28, w, 0.26, f"role_subtitle_Head{len(head)}_{j + 1}", MSO_ANCHOR.BOTTOM),
@@ -5227,10 +5095,12 @@ def _closing_rows(ctx, s, sl, n, steps, ww_of) -> bool:
     if notes:
         ctx.notes_top = FOOT_RULE_Y - 0.03 - _notes_h(notes)
     if full:
-        who, when = (any(st.get(k) for st in steps) for k in ("owner", "timing"))
-        heads = [(LEFT, plan["lw"], "Next step"), (LEFT + plan["lw"] + 0.3, plan["tw"], "What it involves")]
+        said_ = units[0]["head"]
+        heads = [(LEFT, plan["lw"], EN.label("step", said_)), (LEFT + plan["lw"] + 0.3, plan["tw"], EN.label("what", said_))]
         if plan["ow"] and all(u["foot"] for u in units):
-            heads.append((RIGHT - plan["ow"], plan["ow"], "Owner and timing" if who and when else "Owner" if who else "Timing"))
+            heads.append((RIGHT - plan["ow"], plan["ow"], EN.when_head(steps, said_)))
+        if not any(u["foot"] for u in units):
+            heads = []                                       # points to remember, not steps
         for x, w, t in heads:
             _write(_box(sl, x, BODY_Y - 0.06, w, 0.3, f"role_subtitle_Head{len(t)}", MSO_ANCHOR.BOTTOM),
                    [{"text": t, "size": T["head"], "bold": True, "numbers": False}])
@@ -5244,6 +5114,9 @@ def a_closing(ctx, s, sl, n):
     table-like slide (plan_forms), a numbered process: a chevron per step, its detail, then owner and timing."""
     _header(ctx, s, sl, n)
     steps = [st if isinstance(st, dict) else {"action": str(st)} for st in (s.get("steps") or [])][:6]
+    from . import endings as EN
+    if not ctx.variant and EN.closing(ctx, s, sl, n, steps, s.get("closing_style") or ("columns" if s.get("_form") == "columns" else ctx.look.get("closing") or "rows")):
+        return
     if s.get("_form") == "columns" and 2 <= len(steps) <= 5:
         items = []
         for st in steps:
@@ -5264,9 +5137,7 @@ def a_closing(ctx, s, sl, n):
         NT.qa(s, "closing drawn as rows: as columns the steps ended high on the page")   # spacing S1
     # a step the sources give no owner or timing for has none: never a name made up, and never a placeholder like
     # "Owner to confirm" printed in front of a client
-    def ww_of(st) -> str:
-        w_ = " · ".join(str(v) for v in (st.get("owner"), st.get("timing")) if v)
-        return "" if w_.strip().lower() in ("owner to confirm", "to confirm", "tbc", "tbd") else w_
+    ww_of = EN.who_when
     whos = [ww_of(st) for st in steps]
     # the owner and timing column too is drawn only when every step fills it: grounding takes out the owners and
     # dates the sources do not give, so most plans have them for some steps only, and a column with rows 3 to 5
@@ -5288,21 +5159,31 @@ def a_closing(ctx, s, sl, n):
     dx, dw = (span24(8, 18) if has_when else span24(8, 23))
     in_ = LEFT + POINT_MARK + 0.18                            # clear of the icons (spacing S10)
     ax, aw = max(ax, in_), aw - max(0.0, in_ - ax)
-    wx, ww = span24(19, 23)
+    said_ = [x_ for w_ in whos for x_ in w_.split(" · ")]        # who and when keep the size of the words beside them: a long
+    wc = next((c for c in (19, 18, 17) if all(_need_w(x_, 16 if len(steps) <= 3 else 14) <= 0.92 * span24(c, 23)[1] for x_ in said_)), 17)
+    wx, ww = span24(wc, 23)                                       # name takes a wider column, not smaller type
+    if has_when and wc < 19:
+        if has_what:
+            dw -= span24(wc, 18)[1] + GUT
+        else:
+            aw -= span24(wc, 18)[1] + GUT
     y0 = TITLE_RULE_Y + 0.06
     who_ = any(st.get("owner") for st in steps)
     when_ = any(st.get("timing") for st in steps)
-    when_head = "Owner and timing" if who_ and when_ else "Owner" if who_ else "Timing"
-    heads = [(LEFT, aw + ax - LEFT, s.get("columns", ["Action"])[0] if s.get("columns") else "Next step")] + \
-        ([(dx, dw, "What it involves")] if has_what else []) + ([(wx, ww, when_head)] if has_when else [])
+    said_ = s.get("title"), steps[0].get("action") if steps else ""
+    heads = [(LEFT, aw + ax - LEFT, s.get("columns", ["Action"])[0] if s.get("columns") else EN.label("step", *said_))] + \
+        ([(dx, dw, EN.label("what", *said_))] if has_what else []) + ([(wx, ww, EN.when_head(steps, *said_))] if has_when else [])
+    if not who_ and not when_ and not s.get("columns") and has_what:
+        heads = []                                           # points to remember, not steps: nobody has to do them
     hz = T["head"]                                           # every head on one line: "Owner and timing" wrapped
     while hz > 11 and any(_need_w(t, hz, True) > w - 0.04 for x, w, t in heads):   # up into the section number
         hz -= 1                                              # "04" (Daniel, round 2)
     for x, w, t in heads:
         _write(_box(sl, x, y0, w, 0.3, f"role_subtitle_Head{len(t)}", MSO_ANCHOR.BOTTOM),
                [{"text": t, "size": hz, "bold": True, "numbers": False}])
-    _rule(sl, LEFT, y0 + 0.36, RIGHT - LEFT, TC.ACCENT_1, 0.75, "HeadRule")
-    top, bottom = y0 + 0.46, FOOT_RULE_Y - 0.1
+    if heads:
+        _rule(sl, LEFT, y0 + 0.36, RIGHT - LEFT, TC.ACCENT_1, 0.75, "HeadRule")
+    top, bottom = y0 + (0.46 if heads else 0.07), FOOT_RULE_Y - 0.1
     notes = s.get("footnotes") or []
     if notes:
         notes_h = _notes_h(notes)
@@ -5322,12 +5203,10 @@ def a_closing(ctx, s, sl, n):
         who_when = ww_of(st)
         fits = lambda set_, z, k: all(_need_w(w_, z) <= k * ww for w_ in set_)     # noqa: E731
         two = " · " in "".join(whos) and not fits(whos, max(size, 16) if len(steps) <= 3 else size, 0.92)
-        lines_ = who_when.split(" · ") if two else [who_when]    # on one line, in large type too; else the owner over the
-        said_ = [x_ for w_ in whos for x_ in (w_.split(" · ") if two else [w_])]     # date in every row, not a line that ends
-        wz = next((z for z in (size, 14, 12) if z <= size and fits(said_, z, 0.86)), size)        # on the dot between them
-        wh = [{"text": x_, "size": wz, "numbers": False, "color": TC.TEXT_2} for x_ in lines_] if has_when and who_when else []
+        lines_ = who_when.split(" · ") if two else [who_when]    # on one line, in large type too; else the owner over the date
+        wh = [{"text": x_, "size": size, "numbers": False, "color": TC.TEXT_2} for x_ in lines_] if has_when and who_when else []
         if when_under and who_when:                           # no owner column: the step's own owner and timing
-            a.append({"text": who_when, "size": size - 1, "numbers": False, "color": TC.TEXT_2, "space_before": 3})
+            a.append({"text": who_when, "size": size, "numbers": False, "color": TC.TEXT_2, "space_before": 3})
         return a, d, wh
     size = T["body"] + (2 if len(steps) <= 3 else 0)          # few steps: larger type before larger gaps
     keep_ms = 3
@@ -6827,7 +6706,8 @@ def a_agenda(ctx, s, sl, n):
     row sits on a grey band and the other rows are greyed out, so the reader sees where the deck is (the
     reference decks' tracker). Sections come from the storyline, not from the model, so they always match the deck."""
     secs = [x for x in (s.get("sections") or []) if isinstance(x, dict) and x.get("title")][:7]
-    s = dict(s, title=s.get("title") or "Agenda", subtitle=None)
+    from .endings import label
+    s = dict(s, title=s["title"] if s.get("title") not in (None, "", "Agenda") else label("agenda", *(x["title"] for x in secs)), subtitle=None)
     _header(ctx, s, sl, n)
     cur = str(s.get("current") or "")
     if not secs:
@@ -6978,11 +6858,6 @@ def agenda_sections(slides: list[dict]) -> list[dict]:
     return out
 
 
-def a_divider(ctx, s, sl, n):
-    from .chrome import a_divider as _d
-    return _d(ctx, s, sl, n)
-
-
 def a_grid(ctx, s, sl, n):
     """A slide assembled from parts (chart, table, stats, text, callout, process, timeline, matrix2x2, harvey, quote)
     on a grid layout; see parts.py. Imported here, not at the top, because parts.py imports this module."""
@@ -6994,7 +6869,7 @@ ARCHETYPES = {"argument_only": a_argument_only, "cover": a_cover, "section_divid
               "text_matrix": a_challenge_matrix, "exhibit_argument": a_exhibit_argument, "table_focus": a_table_focus,
               "table_highlight": a_table_focus, "bar_takeaway": a_chart_takeaway, "column_trend": a_chart_takeaway,
               "line_trend": a_chart_takeaway, "stacked_composition": a_chart_takeaway,
-              "waterfall_bridge": a_waterfall_bridge, "football_field": a_football_field, "benchmark": a_benchmark, "closing": a_closing, "next_steps": a_closing, "end": a_cover,
+              "waterfall_bridge": a_waterfall_bridge, "football_field": a_football_field, "benchmark": a_benchmark, "closing": a_closing, "next_steps": a_closing, "end": a_end,
               "grid": a_grid, "agenda": a_agenda,
               "executive_summary": a_executive_summary}
 DIVIDERS = {"cover", "section_divider", "appendix_divider", "end"}
@@ -7034,6 +6909,20 @@ DIRECTIONAL = {"homePlate", "chevron", "rightArrow", "leftArrow", "notchedRightA
                "rightArrowCallout", "leftArrowCallout", "pentagon", "triangle", "rtTriangle", "curvedRightArrow"}
 
 
+TURNED = ("ov_Cover", "ov_Divider", "ov_Ask", "ov_Step")   # marks drawn as outlines: mirrored with their place on an Arabic page
+
+
+def _turn_insets(sh) -> None:
+    """The room a box keeps on its left goes to its right with it."""
+    bp = sh._element.find(".//" + qn("a:bodyPr"))
+    if bp is None:
+        return
+    left, right = bp.get("lIns", "91440"), bp.get("rIns", "91440")
+    if left != right:
+        bp.set("lIns", right)
+        bp.set("rIns", left)
+
+
 def apply_rtl(prs) -> int:
     """Every paragraph that is mostly Arabic reads right to left: rtl on the paragraph, right alignment (a centred
     paragraph stays centred), the Arabic language tag and a complex-script face on each run. Deterministic, after
@@ -7051,6 +6940,11 @@ def apply_rtl(prs) -> int:
             for sh in sl.shapes:
                 if sh.left is not None and sh.width is not None:
                     sh.left = int(W - sh.left - sh.width)
+                _turn_insets(sh)
+                if (sh.name or "").startswith(TURNED) and sh._element.find(f".//{A}custGeom") is not None:
+                    xf_ = sh._element.find(f".//{A}xfrm")  # a slanted block, a curve or a stair drawn by a page of ours
+                    if xf_ is not None:
+                        xf_.set("flipH", "0" if xf_.get("flipH") == "1" else "1")
                 geom = sh._element.find(f".//{A}prstGeom")
                 from .chrome import mirrored_align
                 mirrored_align(sh)
@@ -7067,7 +6961,7 @@ def apply_rtl(prs) -> int:
     for sl in prs.slides:
         turned = any((sh.name or "").startswith("rtl:mirrored") for sh in sl.shapes)
         from .chrome import PREFIXES                       # these keep the edge they hug (chrome.mirrored_align)
-        edge = {p for sh in sl.shapes if (sh.name or "").startswith(PREFIXES) for p in sh._element.iter(f"{A}p")}
+        edge = {p for sh in sl.shapes if (sh.name or "").removeprefix("rtl:mirrored ").startswith(PREFIXES) for p in sh._element.iter(f"{A}p")}
         for p in sl._element.iter(f"{A}p"):
             text = "".join(t.text or "" for t in p.iter(f"{A}t"))
             if not is_rtl(text):
@@ -7685,6 +7579,10 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         swallowed(_swx, "forge.render._render")
     ctx.sections = _plain_words(agenda_sections([s0 for s0 in slides if isinstance(s0, dict)]))   # the cover lists them
     ctx.agenda_page = any(isinstance(s0, dict) and s0.get("archetype") == "agenda" for s0 in slides)
+    from .openings import deck_look
+    ctx.look = deck_look(slides)                          # its cover, section pages and closing: one look for the deck
+    if len(slides) > 10 and len(ctx.sections) >= 2 and not ctx.agenda_page:
+        BRAND["tracker"] = True                           # a long deck without an agenda shows where the reader is (this render only)
     n = 0
     from collections import Counter
     used = Counter(t for s0 in slides if isinstance(s0, dict) and s0.get("archetype") not in DIVIDERS

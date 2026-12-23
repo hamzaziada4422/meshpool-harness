@@ -1,9 +1,7 @@
 """Deck structure and chrome: the pieces around the content slides that make a deck look finished.
 
-- cover variants that carry a brand graphic without a photo: "diagonal" (a bold colour block cut at an angle), "band"
-  (a curved accent band under the title), "photo" (a full-bleed picture the user supplied under a large colour block);
-  "dark" is the original navy cover (render.a_cover). Logos of the client and the advisor, date and client name.
-- section dividers: a large numeral and the section name ("01. Transaction summary"), accent colour, a faint watermark.
+- which cover a deck opens with: the one asked for, a photo cover when the user supplied a picture, else the deck's own look
+  (openings.py draws the covers and the section pages, endings.py the closing). Logos of the client and the advisor.
 - the table of contents' page ranges ("03 - 07"), computed from the deck as it was built (continuation pages count).
 - running chrome: client and advisor logos in the header, "Strictly Private & Confidential" and a DRAFT tag in the top
   row, optional tracker tabs at the foot that show the current section.
@@ -14,13 +12,14 @@ of the shapes drawn here so right-aligned numbers hug the new edge.
 """
 from __future__ import annotations
 
-import math
 import re
 from pathlib import Path
 
 from pptx.enum.dml import MSO_THEME_COLOR as TC
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches
+
+from .openings import STYLES
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -35,7 +34,6 @@ CONF_TEXT = "Strictly Private & Confidential"
 CONF_TEXT_AR = "سري للغاية"
 DRAFT_TEXT = "DRAFT"
 DRAFT_TEXT_AR = "مسودة"
-STYLES = ("dark", "diagonal", "band", "photo")
 DEFAULTS = {"confidential": False, "draft": False, "tracker": False, "cover_style": None, "cover_image": None,
             "client_logo": None, "advisor_logo": None, "client": None, "advisor": None, "dividers": None}
 MARK_PT = 10                                    # overlay text is never below 10 pt (the diagram rule)
@@ -350,10 +348,10 @@ def one_line_source(blocks: list[dict], text: str, sw: float) -> list[dict]:
     return [{"text": (keep or text).rstrip(" ;,"), "size": R.T["src"] - 1, "numbers": False}]
 
 
-# ------------------------------------------------------------------ cover variants
-def cover_style(s) -> str:
-    """The cover's look: the brand's or the slide's choice, else photo when a picture was supplied, diagonal when the
-    cover carries logos (the dark field hides logos drawn for white paper), else the original dark cover."""
+# ------------------------------------------------------------------ covers
+def cover_style(s, ctx=None) -> str:
+    """The cover's design: the brand's or the slide's choice, else the user's picture when there is one, else the one this
+    deck's look carries (openings.deck_look); on its own, the navy page."""
     want = str(s.get("cover_style") or _brand().get("cover_style") or "").lower()
     img = _brand().get("cover_image")
     has_img = bool(img) and Path(str(img)).exists()
@@ -361,62 +359,8 @@ def cover_style(s) -> str:
         return "diagonal" if want == "photo" and not has_img else want
     if has_img:
         return "photo"
-    if _logo_paths():
-        return "diagonal"
-    return "dark"
-
-
-def _title_block(ctx, s, sl, n, x, w, y_end, color, sub_color, size_opts=(44, 40, 36, 32, 28)):
-    """The title in its placeholder, bottom-anchored on y_end, then the subtitle under it. Returns the y below."""
-    from . import render as R
-    from .common import wrap_lines
-    clean = lambda t: re.sub(r"\*\*|\^\w+", "", t or "")      # noqa: E731
-    title = clean(s.get("title"))
-    f = R._font("head", True)
-    size = next((z for z in size_opts if wrap_lines(title, w - 0.2, z, f, 0.97) <= 3), size_opts[-1])
-    lines = wrap_lines(title, w - 0.2, size, f, 0.97)
-    tw = w                                                 # a last line of one word: narrow the box until the lines
-    if lines > 1:                                          # even out at the same count (as the dark cover does)
-        for k in range(1, 16):
-            cand = w - 0.2 * k
-            if cand < 0.6 * w or wrap_lines(title, cand - 0.6, size, f, 0.97) != lines:
-                break
-            tw = cand
-            if len(R._wrap_last(title, cand - 0.2, size, f).split()) >= 3:
-                break
-    th = lines * R._pitch(size, 1.05) / 72 + 0.3
-    ty = y_end - th
-    t = sl.shapes.title
-    edge = min((R.colx24(i) + R.CW for i in range(R.COLS) if R.colx24(i) + R.CW >= x + tw - 0.05), default=x + tw)
-    t.left, t.top, t.width, t.height = Inches(x), Inches(ty), Inches(edge - x), Inches(th)
-    tf = t.text_frame
-    tf.word_wrap = True
-    tf.vertical_anchor = MSO_ANCHOR.BOTTOM
-    tf.margin_left = tf.margin_right = Inches(0)
-    tf.text = title
-    ctx.track(n, title, s.get("title_prov"))
-    for p in tf.paragraphs:
-        p.alignment = PP_ALIGN.LEFT
-        p.line_spacing = R.Pt(R._pitch(size, 1.05))
-        for r in p.runs:
-            R._set_font(r, size, color, True, heading=True)
-    sub = clean(s.get("subtitle"))
-    ctx.track(n, sub, s.get("subtitle_prov") or s.get("title_prov"))
-    for ph in list(sl.placeholders):
-        if ph.placeholder_format.idx == 1:
-            if sub:
-                ph.left, ph.top, ph.width, ph.height = Inches(x), Inches(y_end + 0.12), Inches(edge - x), Inches(0.6)
-                ph.text_frame.word_wrap = True
-                ph.text_frame.vertical_anchor = MSO_ANCHOR.TOP
-                ph.text_frame.margin_left = Inches(0)
-                ph.text = sub
-                for p in ph.text_frame.paragraphs:
-                    p.alignment = PP_ALIGN.LEFT
-                    for r in p.runs:
-                        R._set_font(r, 16, sub_color)
-            else:
-                ph._element.getparent().remove(ph._element)
-    return y_end + 0.12 + (0.5 if sub else 0)
+    look = (getattr(ctx, "look", None) or {}).get("cover") or "dark"
+    return "diagonal" if look == "dark" and _logo_paths() else look
 
 
 def _cover_logos(sl, x, y, plate: bool = False, align_right: bool = False) -> None:
@@ -446,69 +390,26 @@ def _cover_logos(sl, x, y, plate: bool = False, align_right: bool = False) -> No
         x0 += w + 0.4
 
 
-def _cover_foot(sl, s, x, w, color, name_color):
-    clean = lambda t: re.sub(r"\*\*|\^\w+", "", t or "")      # noqa: E731
-    parts = [p for p in (clean(s.get("date")), _brand().get("client") or "") if p]
-    if parts:
-        _text(sl, x, 6.62, w, 0.3, "Date", [{"text": "  |  ".join(parts), "size": 12, "numbers": False,
-                                              "color": color}], MSO_ANCHOR.MIDDLE)
-
-
-def cover_designed(ctx, s, sl, n, style: str) -> None:
-    """The brand-graphic covers. The title keeps the layout's title placeholder (outline view, accessibility)."""
+def photo_cover(ctx, s, sl, n) -> None:
+    """The user's picture over the whole page, the words on a block of colour at its foot."""
+    from . import openings as O
     from . import render as R
+    from .wordwrap import fit_words
     W, H = 13.333, 7.5
-    if style == "diagonal":
-        edge_top, edge_bot = 10.1, 7.4                         # the block's slanted edge, top and bottom
-        _to_back(sl, _poly(sl, [(edge_top, 0), (W, 0), (W, H), (edge_bot, H)], TC.ACCENT_1, "ov_CoverBlock"))
-        _to_back(sl, _poly(sl, [(edge_top - 0.55, 0), (edge_top - 0.25, 0), (edge_bot - 0.25, H),
-                                (edge_bot - 0.55, H)], TC.ACCENT_3, "ov_CoverStripe"), 3)
-        x, w = R.LEFT, 6.9
-        _title_block(ctx, s, sl, n, x, w, 4.0, TC.TEXT_1, TC.TEXT_2)
-        R._fill(sl, x, 4.0 - _est_h(s, w) - 0.2, R.span24(0, 1)[1], 0.06, TC.ACCENT_1, "CoverBar")
-        _cover_logos(sl, R.LEFT, 0.55)
-        _cover_foot(sl, s, x, 6.0, TC.TEXT_2, TC.TEXT_1)
-    elif style == "band":
-        pts_top = [(i * W / 40, 5.35 - 0.55 * math.sin(math.pi * (i / 40) * 1.15 + 0.35)) for i in range(41)]
-        stripe = [(px, py - 0.32) for px, py in pts_top] + [(px, py - 0.22) for px, py in reversed(pts_top)]
-        _to_back(sl, _poly(sl, stripe, TC.ACCENT_3, "ov_CoverStripe"))
-        _to_back(sl, _poly(sl, pts_top + [(W, H), (0, H)], TC.ACCENT_1, "ov_CoverBlock"))
-        x, w = R.LEFT, 9.2
-        _title_block(ctx, s, sl, n, x, w, 3.4, TC.TEXT_1, TC.TEXT_2)
-        R._fill(sl, x, 3.4 - _est_h(s, w) - 0.2, R.span24(0, 1)[1], 0.06, TC.ACCENT_1, "CoverBar")
-        _cover_logos(sl, R.LEFT, 0.55)
-        parts = [p for p in (re.sub(r"\*\*|\^\w+", "", s.get("date") or ""), _brand().get("client") or "") if p]
-        if parts:
-            _text(sl, R.LEFT, 6.55, 8.0, 0.35, "Date", [{"text": "  |  ".join(parts), "size": 13, "numbers": False,
-                  "bold": True, "color": TC.BACKGROUND_1}], MSO_ANCHOR.MIDDLE)
-    else:                                                      # photo: the picture, then a large colour block
-        img = str(_brand().get("cover_image"))
-        _picture(sl, img, 0, 0, W, H, "ov_CoverPicture")
-        _to_back(sl, _poly(sl, [(0, 3.7), (9.4, 3.7), (8.6, H), (0, H)], TC.ACCENT_1, "ov_CoverBlock"), 3)
-        _to_back(sl, R._fill(sl, 0, 3.58, 9.52, 0.08, TC.ACCENT_3, "ov_CoverStripe"), 4)
-        x, w = R.LEFT, 7.6
-        _title_block(ctx, s, sl, n, x, w, 5.7, TC.BACKGROUND_1, TC.BACKGROUND_2, (40, 36, 32, 28))
-        _cover_logos(sl, W - 0.5, 0.45, plate=True, align_right=True)
-        parts = [p for p in (re.sub(r"\*\*|\^\w+", "", s.get("date") or ""), _brand().get("client") or "") if p]
-        if parts:
-            _text(sl, R.LEFT, 6.75, 7.0, 0.3, "Date", [{"text": "  |  ".join(parts), "size": 12, "numbers": False,
-                  "color": TC.BACKGROUND_2}], MSO_ANCHOR.MIDDLE)
-    top_row_cover(ctx, s, sl, style)
-
-
-def _est_h(s, w) -> float:
-    from . import render as R
-    from .common import wrap_lines
-    title = re.sub(r"\*\*|\^\w+", "", s.get("title") or "")
-    f = R._font("head", True)
-    size = next((z for z in (44, 40, 36, 32, 28) if wrap_lines(title, w - 0.2, z, f, 0.97) <= 3), 28)
-    return wrap_lines(title, w - 0.2, size, f, 0.97) * R._pitch(size, 1.05) / 72 + 0.3
-
-
-def top_row_cover(ctx, s, sl, style: str) -> None:
-    """Confidentiality mark and DRAFT tag on the cover too (the Beltone cover carries its DRAFT tag). On a diagonal
-    cover the top right is the colour block (light ink); on a picture cover they sit at the foot of the colour block."""
-    top_row(ctx, s, sl, light=style in ("photo", "diagonal"), left_at=(0.6, 7.13) if style == "photo" else None)
+    _picture(sl, str(_brand().get("cover_image")), 0, 0, W, H, "ov_CoverPicture")
+    _to_back(sl, _poly(sl, [(0, 3.7), (9.4, 3.7), (8.6, H), (0, H)], TC.ACCENT_1, "ov_CoverBlock"), 3)
+    _to_back(sl, R._fill(sl, 0, 3.58, 9.52, 0.08, TC.ACCENT_3, "ov_CoverStripe"), 4)
+    title, sub = O._said(s)
+    w = 7.6
+    sf = fit_words(sub, w, R._font("body"), (18, 16), 2) if sub else None
+    room = 2.35 - (O.sub_height(sf) + 0.12 if sf else 0)
+    f = fit_words(title, w, R._font("head", True), (44, 40, 36, 32, 28), 3, lambda f: f.lines * R._pitch(f.size, 1.05) / 72 <= room)
+    y = 4.1
+    O.set_title(ctx, s, sl, n, f, R.LEFT, y, w, TC.BACKGROUND_1)
+    O.set_subtitle(ctx, s, sl, n, sub, sf, R.LEFT, y + f.lines * R._pitch(f.size, 1.05) / 72 + 0.12, w, TC.BACKGROUND_2)
+    O._foot(sl, s, O.replace(O.LOOKS["dark"], foot=(R.LEFT, 6.6, 7.0), foot_z=14, foot_ink=TC.BACKGROUND_2))
+    _cover_logos(sl, W - 0.5, 0.45, plate=True, align_right=True)
+    top_row(ctx, s, sl, light=True, left_at=(0.6, 7.13))
 
 
 PICTURE_PX = 2600         # the longest side a picture is stored at: a slide is at most 1920 px wide on a screen
@@ -562,76 +463,6 @@ def section_no(s, ctx) -> str:
         if sec["title"].strip().lower() == name:
             return str(sec["no"])
     return ""
-
-
-def a_divider(ctx, s, sl, n):
-    """A section divider: the numeral large in the accent colour, then the section's name; a rule, the claim the
-    section proves, a faint watermark (the firm's name, else the numeral). No footer: a divider is not a content page."""
-    from . import render as R
-    from .common import wrap_lines
-    clean = lambda t: re.sub(r"\*\*|\^\w+", "", t or "")      # noqa: E731
-    title = clean(s.get("title"))
-    no = section_no(s, ctx)
-    num = f"{int(no):02d}" if no.isdigit() else no
-    rtl = _rtl(s)
-    f = R._font("head", True)
-    full = f"{num}. {title}" if num else title   # (Arabic: no full stop after the numeral)
-    w = 10.6
-    size = next((z for z in (60, 54, 48, 44, 40, 36, 32) if wrap_lines(full, w, z, f, 0.95) <= 2), 32)
-    lines = wrap_lines(full, w, size, f, 0.95)
-    th = lines * R._pitch(size, 1.05) / 72 + 0.3
-    ty = 3.15 - th / 2
-    _to_back(sl, R._fill(sl, 0, 0, 0.32, 7.5, TC.ACCENT_1, "ov_DividerBar"))
-    mark = _watermark(sl, s, num)
-    t = sl.shapes.title
-    tr = _col_right(R.LEFT + w)                           # on the column grid
-    t.left, t.top, t.width, t.height = Inches(R.LEFT), Inches(ty), Inches(tr - R.LEFT), Inches(th)
-    tf = t.text_frame
-    tf.word_wrap = True
-    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
-    tf.margin_left = tf.margin_right = Inches(0)
-    tf.text = ""
-    p = tf.paragraphs[0]
-    p.alignment = PP_ALIGN.LEFT
-    p.line_spacing = R.Pt(R._pitch(size, 1.05))
-    if num:
-        R._rich(p, num + ("  " if rtl else ". "), size, TC.ACCENT_1, True, numbers=False, heading=True)
-    R._rich(p, title, size, TC.TEXT_1, True, numbers=False, heading=True)
-    ctx.track(n, title, s.get("title_prov"))
-    for ph in list(sl.placeholders):
-        if ph.placeholder_format.idx == 1:
-            ph._element.getparent().remove(ph._element)
-    R._fill(sl, R.LEFT, ty + th + 0.12, 1.2, 0.06, TC.ACCENT_1, "ov_DividerRule")
-    claim = next((sec.get("detail") for sec in (s.get("sections") or getattr(ctx, "sections", None) or [])
-                  if str(sec.get("no")) == no and sec.get("detail")), "")
-    if claim:
-        _text(sl, R.LEFT, ty + th + 0.3, 9.6, 0.9, "ov_DividerClaim",
-              [{"text": clean(claim), "size": 18, "numbers": False, "color": TC.TEXT_2}])
-    top_row(ctx, s, sl)
-    ct = conf_text(rtl)
-    if ct:
-        _text(sl, R.LEFT, 7.1, _col_right(R.LEFT + 5.0) - R.LEFT, 0.22, "ov_ChromeConfidentialFoot",
-              [{"text": ct, "size": MARK_PT, "numbers": False, "color": TC.ACCENT_6}], MSO_ANCHOR.MIDDLE)
-    return mark
-
-
-def _watermark(sl, s, num: str):
-    """The faint oversized word behind the page: the firm's name when the brand has one, else the numeral."""
-    from . import render as R
-    from .common import text_width_in
-    word = str(_brand().get("firm") or "").strip() or num
-    if not word:
-        return None
-    f = R._font("head", True)
-    size = 220 if not _brand().get("firm") else 200
-    while size > 60 and text_width_in(word, size, f) > 11.6:
-        size -= 10
-    h = min(size * 1.2 / 72, 4.2)
-    box = R._box(sl, 0.6, 7.5 - h, 12.4, h, "ov_DividerWatermark", MSO_ANCHOR.BOTTOM)
-    R._write(box, [{"text": word, "size": size, "bold": True, "heading": True, "numbers": False,
-                    "color": TC.ACCENT_2, "align": PP_ALIGN.RIGHT}])
-    _to_back(sl, box, 2)
-    return box
 
 
 def want_dividers(brief: str, slides_wanted: int, brand: dict | None = None) -> bool:
