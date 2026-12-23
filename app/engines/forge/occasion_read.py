@@ -213,7 +213,7 @@ def kind_of(brief: str) -> str:
 _PEOPLE = (r"(?:investors|vcs|angels|owners|class|students|pupils|graders|staff|starters|hires|employees|volunteers|managers|directors|"
            r"customers|clients|buyers|partners|parents|teachers|nurses|doctors|engineers|drivers|farmers|residents|members|guests|donors|"
            r"funders|regulators|suppliers|leaders|analysts|audience|colleagues|council|committee|families|patients|developers|"
-           r"journalists|visitors|tourists|founders|kids|children)")
+           r"journalists|visitors|tourists|founders|kids|children|cashiers|trainees|apprentices|recruits|workers|crew)")
 _WHO = rf"(?:the |a |an )?((?:(?!(?:the|a|an|about|on|and|with|to|of|in|at|from|next|this|last)\b)[\w'\u2019-]+ ){{0,5}}?{_PEOPLE}){_ENDS}"
 _MADE_FOR = _rx(rf"\b(?:{_DECK}|update|briefing|report|talk|lesson|lecture|lesson plan|training|induction|onboarding|workshop) for {_WHO}")
 _ANY_FOR = _rx(rf"\bfor {_WHO}")
