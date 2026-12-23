@@ -46,7 +46,7 @@ _AGAINST = re.compile(
 _GOES = re.compile(
     r"(?i)\b(?:replac\w*|end(?:s|ed|ing)?|terminat\w*|clos(?:e|es|ed|ing|ure)|clos\w* down|exit\w*|leav(?:e|es|ing)|retir(?:e|es|ed|ing|ement)"
     r"|phas\w+ out|sunset\w*|sell(?:s|ing)?|sale of|divest\w*|wind\w* (?:down|up)|shut\w*|scrap\w*|dismiss\w*|declin\w*|refus\w*|postpon\w*|delay\w*"
-    r"|suspend\w*|paus\w*|block\w*|oppos\w*|withdraw\w*|discontinu\w*|cut\w* ties|part\w* (?:ways|company)|walk\w* away|step\w* away"
+    r"|suspend\w*|paus\w*|block\w*|oppos\w*|withdraw\w*|discontinu\w*|caution|cut\w* ties|tak\w* \w+ from|part\w* (?:ways|company)|walk\w* away|step\w* away"
     r"|(?:mov|back|switch|shift|migrat|turn|get|com|go)\w* (?:away|off|out|from)|away from|alternatives? to)\b"
     r"|(?:استبدال|[نيت]ستبدل|إنهاء|[نيت]نهي|إغلاق|[نيت]غلق|(?<!\w)(?:ب|ل)?بيع|الخروج من|التخلي عن|الاستغناء عن|وقف|تأجيل|تعليق|فسخ|إلغاء|بديل|الانسحاب من|الابتعاد عن|تحسين)")
 # ... or after it ("Vendor C should be replaced", "Aswan is approved for closure", "Vendor C must improve")
@@ -54,7 +54,7 @@ _GONE = r"(?:replaced|ended|terminated|closed|exited|retired|phased out|sold|div
 _LEFT = re.compile(
     rf"(?i)\b(?:be|being|been|is|are|gets?)\s+(?:\w+\s+)?{_GONE}\b|\bfor (?:\w+ )?(?:closure|closing|sale|disposal|replacement|termination|retirement|exit)\b"
     r"|\b(?:should|must|to|will|has to|needs to) (?:exit|leave|withdraw|close(?! the)|go(?! ahead| live| first| to| with| for| forward)|end(?! the))\b"
-    r"|^\W*(?:['’]s? )?(?:closes?|ends?|exits?|leaves?|closure|exit|contract (?:should |must |will |to )?(?:ends?|be ended|expires?))\b"
+    r"|^\W*go\b(?! ahead| live|-)|^\W*(?:['’]s? )?(?:closes?|ends?|exits?|leaves?|closure|exit|contract (?:should |must |will |to )?(?:ends?|be ended|expires?))\b"
     r"|\b(?:must|needs? to|ha(?:s|ve) to) (?:\w+ly |first |still )?(?:improve|fix|prove|earn|catch up|repair)\b|\bimprov\w* (?:its|their)\b[^,]*\b(?:first|before)\b"
     r"|\bneeds? (?:a |an )?(?:replacement|successor)\b|(?:للإغلاق|للبيع|للاستبدال)|^\s*ب(?:تحسين|رفع|معالجة|إصلاح)")
 _STILL = re.compile(r"(?i)\s*(?:it |still |also )*(?:must|should|needs?|has|is|will)\b")
@@ -73,7 +73,7 @@ _ON = re.compile(r"(?i)\s*(?:$|[^\w\s'’]|(?:for|to|over|and|as|in|by|at|on|wit
 _CHOSEN = re.compile(
     rf"(?i)\W*(?:(?:is|are|remains?)\s+(?:(?:now|still|clearly|therefore|the|our|a)\s+)*(?:recommended|preferred|favou?rite|chosen|selected|right|"
     rf"(?:one|system|option|site|partner|vendor|supplier|route|model|plan|bid|offer|choice)\s+to\s+{_DO})\b(?!\s+by\b)"
-    r"|(?:should|must|will|to)\s+(?:be\s+(?:chosen|selected|picked|adopted|approved|bought|funded|signed|preferred)|proceed|go ahead)\b"
+    r"|(?:should|must|will|to)\s+(?:be\s+(?:chosen|selected|picked|adopted|approved|bought|funded|signed|preferred)|proceed|go ahead)\b(?!\s+(?:by|off)\b)"
     r"|(?:هو|هي)\s+(?:الخيار\s+)?(?:الأمثل|الأنسب|الموصى))")
 
 KEYED = r"(?:option|choice|site|plan|scenario|alternative|route|model|الخيار|خيار|البديل)"
@@ -245,7 +245,8 @@ def named_row(title: str, labels: list[str], marks: list | None = None, weighted
                 return None                              # "Vendor A wins on price but fails on security"
             continue
         j = next(iter(hits))
-        if _spurned(head, names, j):
+        rest = names.around(seg, j) if cut else None
+        if _spurned(head, names, j) or rest and re.match(r"(?i)\s+not (?:be|to)\b", rest[1]):
             against.add(j)
         elif _says(_CALLS, said, names, j):
             called.add((j, "pick" if _chosen(head if name is head else said, name, names, j) else "call"))

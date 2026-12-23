@@ -243,7 +243,7 @@ PLANTS = ["Suez plant", "Cairo plant", "Aswan plant"]
     "Recommendation: phase out Vendor C by June", "Approve the exit from Vendor C this month", "Vendor C must win back trust before the next round",
     "Vendor C should be approved only after a security audit", "We should select a replacement for Vendor C", "We should back away from Vendor C",
     "We recommend that Vendor C be phased out", "Vendor C must improve before we sign", "We recommend Vendor C as a backup", "Approve Vendor C's exit",
-    "Vendor C leads on price but must be replaced")] + [(t, PLANTS) for t in (
+    "Vendor C leads on price but must be replaced", "We recommend Vendor C not be renewed", "We recommend letting Vendor C go")] + [(t, PLANTS) for t in (
         "We recommend closing Aswan and moving its orders to the north", "Aswan should be approved for closure", "We recommend selling Aswan")]
     + [(t, AR) for t in ("نوصي باستبدال المورد ج", "نوصي بعدم اختيار المورد ج", "نوصي بإنهاء التعاقد مع المورد ج", "يجب اختيار بديل للمورد ج",
                          "نوصي المورد ج بتحسين جودته")])
