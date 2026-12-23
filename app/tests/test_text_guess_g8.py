@@ -53,7 +53,8 @@ def test_a_script_converted_to_utf8_runs(ws, extra):  # noqa: F811
     ws.read_file("h.py")
     ws.write_file("h.py", '# -*- coding: cp1252 -*-\nx = "Größer"\n')          # it still names its encoding, and keeps it
     assert p.read_bytes() == '# -*- coding: cp1252 -*-\nx = "Größer"\n'.encode("cp1252")
-    assert "still in Windows-1252" in ws.edit("h.py", "coding: cp1252", "coding: utf-8")
+    assert "saved as UTF-8 now" in ws.edit("h.py", "coding: cp1252", "coding: utf-8")       # and the file with its line
+    assert p.read_text(encoding="utf-8") == '# -*- coding: utf-8 -*-\nx = "Größer"\n'
 
 
 FEW = {"cp1251": "# между", "koi8_r": "# Договор", "iso8859_5": "# весь свой", "iso8859_6": "السلام المعدات افتح"}
@@ -119,12 +120,12 @@ def test_a_page_that_always_said_utf8_is_not_reported_at_every_edit(ws):  # noqa
     assert ws.edit("p.html", "Größe", "Größer") == "edited p.html"
 
 
-def test_nothing_is_said_when_the_encoding_is_kept(ws):  # noqa: F811
+def test_an_edit_says_nothing_and_a_whole_text_says_the_encoding_is_kept(ws):  # noqa: F811
     p = ws.dir / "a.txt"
     p.write_bytes("Ville: Orléans\nx=1\n".encode("cp1252"))
     ws.read_file("a.txt")
     assert ws.edit("a.txt", "x=1", "x=2 é") == "edited a.txt"
-    assert "\n" not in ws.write_file("a.txt", "Ville: Besançon\n")
+    assert "still in Windows-1252" in ws.write_file("a.txt", "Ville: Besançon\n")
     assert p.read_bytes() == "Ville: Besançon\n".encode("cp1252")
 
 
