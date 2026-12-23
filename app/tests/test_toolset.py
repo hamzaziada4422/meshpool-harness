@@ -289,3 +289,22 @@ def test_a_corrected_save_under_a_name_used_elsewhere_replaces_the_first_one(tmp
         assert S._dest("Office move memo.docx", "document.docx", ".docx") not in (first, other)
     finally:
         S._CALL.asked = ""
+
+
+# ------------------------------------------------------------------------------------------------ from the review
+def test_a_chat_goes_from_a_memo_to_a_workbook_to_a_question_and_back(tmp_path):
+    a = chat(tmp_path)
+    say(a, "Write a memo about the move", (O + "make_document", {"markdown": "x", "filename": "Memo.docx"}))
+    assert "recalc_and_read" in job(say(a, "Make an Excel budget from it", (O + "edit_office_file", {"path": "Budget.xlsx", "operations": []}))[0])
+    assert job(say(a, "What is 12 times 9?")[0]) == []
+    assert "check_workbook" in job(say(a, "shorter")[0])                           # the file it worked on last
+    assert "check_document" in job(say(a, "in the memo change the date")[0])
+    assert "make_deck" in job(say(a, "and now as a deck")[0])
+
+
+def test_plan_mode_does_not_run_a_document_tool_called_by_its_short_name(tmp_path):
+    a = chat(tmp_path)
+    say(a, "What is a lease?")
+    a.plan = True
+    say(a, "Write a memo", ("make_document", {"markdown": "x", "filename": "P.docx"}))
+    assert "not available in plan mode" in results(a)[0] and not a.mcp.ran
