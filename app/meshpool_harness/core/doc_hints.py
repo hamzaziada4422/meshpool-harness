@@ -55,7 +55,7 @@ def of_command(command: str, code: int, out: str, cwd: Path, root: Path) -> str:
 
 def of_search(p: Path, name: str) -> str:
     """The answer to a search for text inside such a file: "no matches" would be taken for "it is not in there"."""
-    return f"{name} was not searched: {reader(p, name)}" if p.is_file() and _sealed(p) else ""
+    return f"This file was not searched. {reader(p, name)}" if p.is_file() and _sealed(p) else ""
 
 
 def of_edit(p: Path | None, name: str) -> str:
