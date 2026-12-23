@@ -38,6 +38,10 @@ _GOES_ON = re.compile(r"^(?:\d[\d.,]*|one|as|in|into|on|at|for|from|with|without
                       r"keep|leave|only|don't|dont|do not|never|make sure|it|them|please|pls|thanks|thank you|"
                       r"\u0641\u064a|\u0645\u0646|\u0639\u0644\u0649|\u0625\u0644\u0649|\u0627\u0644\u0649|\u0639\u0646|\u0645\u0639|\u0628\u062f\u0648\u0646|\u0643\u0645\u0644\u0641\u0627\u062a|\u0643\u0645\u0644\u0641|\u0628\u0633|\u0644\u0643\u0646|\u0623\u0648|\u0627\u0648|\u0644\u0627|\u0627\u0644\u0644\u064a|\u0627\u0644\u062a\u064a|\u0627\u0644\u0630\u064a)(?:\s|$)", re.I)
 _AFTER_COLON_NOT = re.compile(r"\b(?:this|these|that|following|below|error|text|note|says?|said|subject)\s*$", re.I)
+# "I need three files: ...", "make: ...": the words before the colon say that several things come, or say nothing else
+_SEVERAL = re.compile(r"\b(?:files|documents|docs|things|items|pieces|jobs|tasks|two|three|four|five|six|[2-9])\b|[\u0662-\u0669]"
+                      r"|\u0645\u0644\u0641\u0627\u062a|\u0645\u0633\u062a\u0646\u062f\u0627\u062a|\u062d\u0627\u062c\u0627\u062a|\u0623\u0634\u064a\u0627\u0621"
+                      r"|^\s*(?:\S+\s+){0,3}(?:need|want|make|create|write|prepare|do|\u0645\u062d\u062a\u0627\u062c|\u0639\u0627\u064a\u0632|\u0627\u0643\u062a\u0628|\u062c\u0647\u0632|\u0623\u0631\u064a\u062f)(?: me| us)?\s*$", re.I)
 _ALSO = re.compile(r"\s*(?:[;\u061b]|,?\s+(?:and then|and also|as well as|then|also|plus)\s|\s\+\s|\s\u062b\u0645\s|\s\u0648\u0643\u0645\u0627\u0646\s|\s\u0643\u0645\u0627\u0646\s|\s\u0648\u0623\u064a\u0636\u0627\s)\s*", re.I)
 _SOFT = re.compile(r"\s*[,\u060c]\s*(?:and\s+|&\s*|\u0648(?=\s))?|\s+(?:and|&|\u0648)\s+|\s+(?=\u0648[\u0621-\u064a]{3})", re.I)
 # Arabic writes "and" onto the next word; these words begin with the letter themselves, or carry an object ("and send it")
@@ -83,7 +87,7 @@ def _sentence(s: str) -> list:
     """The things one sentence asks for: [] for a question or a statement, one, or more."""
     bare = _POLITE.sub("", s)
     if _ASKS.search(s) and not re.match(r"\s*(?:can|could|would|will)\s", s, re.I) or _WH.match(bare) or _TELLS.match(s) \
-            or _GOES_ON.match(bare):
+            or _GOES_ON.match(bare) and not (":" in bare and _SEVERAL.search(bare.split(":")[0])):
         return []
     s = re.sub(r"[?\u061f.!]+\s*$", "", s)
     strong = [x for x in _ALSO.split(s) if x and x.strip()]
@@ -102,8 +106,9 @@ def _parts(s: str, listed: bool = False) -> list:
     m = re.match(r"^(.{3,80}?):\s*(\S.*)$", s, re.S)
     if m and not _FILE.search(m.group(1)) and not _AFTER_COLON_NOT.search(m.group(1)):
         got = _cut(m.group(2))
-        if len(got) > 1 and all(len(x.split()) <= 6 for x in got):
+        if len(got) > 1 and all(len(x.split()) <= 6 for x in got) and _SEVERAL.search(m.group(1)):
             return got
+        return [s]                                    # "Columns: name, age and city", "Page one answers: buy or walk away, and why"
     got = _cut(s)
     if len(got) < 2:
         return [s]

@@ -212,7 +212,7 @@ def _made_again(agent, g: dict, now: list) -> str:
 def _nothing_yet(agent, g: dict, asked: str, final: str) -> str:
     """The reply would end the turn, no tool ran, and it says that the work comes next, or that it is done."""
     if g.get("empty_n", 0) >= 2 or agent._tool_msgs_since(g.get("msg0", 0)) or len(final) > 1200 \
-            or re.search(r"[?\u061f]\s*$", final.strip()):
+            or re.search(r"[?\u061f]\s*$", final.strip()) or wrote(agent):
         return ""
     will = says_it_will(final)
     if not will:

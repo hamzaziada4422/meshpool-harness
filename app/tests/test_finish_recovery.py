@@ -134,7 +134,7 @@ def test_a_fully_answered_list_is_not_pushed(tmp_path):
 
 
 def test_work_that_is_only_claimed_is_asked_for(tmp_path):
-    a, seen, _, _ = _agent(tmp_path, [_say("Renamed the config loader, updated the changelog, bumped the version.")]
+    a, seen, _, _ = _agent(tmp_path, [_say("Done. I renamed the config loader, updated the changelog and bumped the version.")]
                            + _work("Renamed the config loader, updated the changelog, bumped the version."))
     a.send(ASK3)
     assert len(seen) == 3 and any("no tool was called" in x for x in _nudges(a))
