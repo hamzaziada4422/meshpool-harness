@@ -184,7 +184,7 @@ def test_session_send_marks_a_real_task_added_to_a_quick_turn(tmp_path):
     p = _pi(tmp_path)
     p.steer = lambda text, images=None: None
     s = A.Session.__new__(A.Session)
-    s.state, s.t_turn, s.agent, s.harness, s.lock, s.queue = "working", 7.0, p, {"type": "pi"}, threading.Lock(), []
+    s.state, s.t_turn, s.agent, s.harness, s.lock, s.queue = "working", 7.0, p, {"type": "pi"}, threading.RLock(), []
     s._body = lambda text, images: text
     s.send("what time is it in Tokyo?")
     assert getattr(s, "_quick_off", None) is None          # a quick follow-up keeps the quick budget
