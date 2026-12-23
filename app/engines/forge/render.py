@@ -5099,7 +5099,7 @@ def _closing_rows(ctx, s, sl, n, steps, ww_of) -> bool:
         heads = [(LEFT, plan["lw"], EN.label("step", said_)), (LEFT + plan["lw"] + 0.3, plan["tw"], EN.label("what", said_))]
         if plan["ow"] and all(u["foot"] for u in units):
             heads.append((RIGHT - plan["ow"], plan["ow"], EN.when_head(steps, said_)))
-        if not any(u["foot"] for u in units):
+        if EN.facts(steps):
             heads = []                                       # points to remember, not steps
         for x, w, t in heads:
             _write(_box(sl, x, BODY_Y - 0.06, w, 0.3, f"role_subtitle_Head{len(t)}", MSO_ANCHOR.BOTTOM),
@@ -5115,7 +5115,10 @@ def a_closing(ctx, s, sl, n):
     _header(ctx, s, sl, n)
     steps = [st if isinstance(st, dict) else {"action": str(st)} for st in (s.get("steps") or [])][:6]
     from . import endings as EN
-    if not ctx.variant and EN.closing(ctx, s, sl, n, steps, s.get("closing_style") or ("columns" if s.get("_form") == "columns" else ctx.look.get("closing") or "rows")):
+    style = s.get("closing_style") or ctx.look.get("closing") or "rows"
+    if s.get("_form") == "columns" and style == "rows":       # next to a table: not another one
+        style = "columns"
+    if not ctx.variant and EN.closing(ctx, s, sl, n, steps, style):
         return
     if s.get("_form") == "columns" and 2 <= len(steps) <= 5:
         items = []
@@ -5173,7 +5176,7 @@ def a_closing(ctx, s, sl, n):
     said_ = s.get("title"), steps[0].get("action") if steps else ""
     heads = [(LEFT, aw + ax - LEFT, s.get("columns", ["Action"])[0] if s.get("columns") else EN.label("step", *said_))] + \
         ([(dx, dw, EN.label("what", *said_))] if has_what else []) + ([(wx, ww, EN.when_head(steps, *said_))] if has_when else [])
-    if not who_ and not when_ and not s.get("columns") and has_what:
+    if not s.get("columns") and has_what and EN.facts(steps):
         heads = []                                           # points to remember, not steps: nobody has to do them
     hz = T["head"]                                           # every head on one line: "Owner and timing" wrapped
     while hz > 11 and any(_need_w(t, hz, True) > w - 0.04 for x, w, t in heads):   # up into the section number
@@ -6955,7 +6958,7 @@ def apply_rtl(prs) -> int:
                             del xfrm.attrib["flipH"]
                         else:
                             xfrm.set("flipH", "1")
-            mark = sl.shapes[0] if len(sl.shapes) else None
+            mark = title if title is not None else sl.shapes[0] if len(sl.shapes) else None      # not a cover's art, known by name
             if mark is not None:
                 mark.name = "rtl:mirrored " + (mark.name or "")
     for sl in prs.slides:

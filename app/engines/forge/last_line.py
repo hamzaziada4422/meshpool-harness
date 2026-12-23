@@ -254,7 +254,7 @@ def _give_in(sh, cell, paras, room: float, title: bool) -> float | None:
 def settle(slide) -> int:
     """Break the lines of every such block a little earlier. Returns the number of blocks changed."""
     from pptx.util import Emu
-    k = 0
+    k, done = 0, set()
     for sh, cell, paras, room, title in list(blocks(slide)):
         give = _give_in(sh, cell, paras, room, title)
         if give is None:
@@ -267,16 +267,17 @@ def settle(slide) -> int:
         if near < 1:
             host.margin_right = Emu(int((base.get("rIns", WS._emu(host.margin_right)) + (1 - near) * give) * 914400))
         k += 1
-    return k + _whole_steps(slide)
+        done.add(id(sh._element))
+    return k + len(_whole_steps(slide) - done)
 
 
-def _whole_steps(slide) -> int:
+def _whole_steps(slide) -> set:
     """The name of a next step breaks between its words: "2026-28" and "co-manufacturer" stood on two lines of a closing page, because
     the programs may end a line on any hyphen. Its box gives up a little of its width."""
     from pptx.util import Emu
 
     from .wordwrap import cuts, fit_words
-    k, faces = 0, None
+    out, faces = set(), None
     for sh in slide.shapes:
         if not _STEP.match(sh.name or "") or not sh.has_text_frame or not sh.text_frame.paragraphs[0].runs:
             continue
@@ -304,5 +305,5 @@ def _whole_steps(slide) -> int:
                 r.addnext(more)
                 r.addnext(r.makeelement(qn("a:br"), {}))
             r.find(qn("a:t")).text = f.said[0]
-        k += 1
-    return k
+        out.add(id(sh._element))
+    return out

@@ -40,6 +40,11 @@ def when_head(steps, *said) -> str:
     return label("both" if who and when else "who" if who else "when", *said)
 
 
+def facts(steps) -> bool:
+    """Points to remember, not steps: no owner, no date and no milestone on any."""
+    return not any(st.get(k) for st in steps for k in ("owner", "timing", "milestones"))
+
+
 @dataclass
 class _Step:
     action: str
@@ -94,9 +99,20 @@ def _points(st: _Step, z, color=TC.TEXT_1) -> list:
     return [_b(t, z, color, prov=st.prov, before=6 if i else 0, bullet=i > 0) for i, t in enumerate(st.points)]
 
 
-def _put(ctx, sl, n, x, y, w, h, name, blocks, anchor=MSO_ANCHOR.TOP):
+def _put(ctx, sl, n, x, y, w, h, name, blocks, anchor=MSO_ANCHOR.TOP, inset=0.0):
+    """Words in a box of their own; `inset` keeps them off its left edge, which stands on the page's grid."""
     from . import render as R
-    return R._write(R._box(sl, x, y, w, h, name, anchor), blocks, ctx, n)
+    box = R._write(R._box(sl, x, y, w, h, name, anchor), blocks, ctx, n)
+    if inset:
+        box.text_frame.margin_left = Inches(inset)
+    return box
+
+
+def _tile(ctx, sl, n, x, y, w, h, fill, name, blocks, pad=0.25, right=None):
+    """Words written into a filled tile: they move with it."""
+    from . import parts as PT
+    from . import render as R
+    PT._in_shape(R._fill(sl, x, y, w, h, fill, name), blocks, ctx, n, (pad, 0.05, pad if right is None else right, 0.05), MSO_ANCHOR.MIDDLE)
 
 
 def _fits(blocks, w) -> bool:
@@ -119,20 +135,22 @@ def _columns(ctx, sl, n, steps, top, bottom) -> bool:
         return False
     cw = (R.RIGHT - R.LEFT - R.GUT * (k - 1)) / k
     w, foot, high = cw - 0.5, any(st.owner or st.timing for st in steps), bottom - top
-    for za, zd in ((28, 20), (28, 16), (20, 16), (20, 14), (16, 14), (16, 12)):
+    for za, zd in ((28, 20), (28, 16), (28, 14), (20, 16), (20, 14), (16, 14), (16, 12)):
         name = [[_b(st.action, za, TC.BACKGROUND_1, True, st.prov, heading=True)] for st in steps]
         body = [_points(st, zd) for st in steps]
         end = [[_b(t, zd, TC.TEXT_2, b, st.prov) for t, b in ((st.owner, True), (st.timing, False)) if t] for st in steps]
         head = 0.75 + max(R._need(b, w, 0.94) for b in name)
         low = max(R._need(b, w, 0.94) for b in end if b) + 0.3 if foot else 0.2
         say = max(R._need(b, w, 0.94) for b in body) + 0.4
-        if all(_fits(b, w) for b in (*name, *body, *end)) and not any(_runs_on(b, w) for b in body) and head + say + low <= high:
+        if (za < 28 or max(R._need(b, w, 0.94) for b in name) < 1.0) and all(_fits(b, w) for b in (*name, *body, *end)) \
+                and not any(_runs_on(b, w) for b in body) and head + say + low <= high:
             break
     else:
         return False
     if head + say + low < 0.5 * high:                       # too few words to reach the foot in columns
         return False
-    head += min(1.1, 0.45 * (high - head - say - low))
+    free = high - head - say - low
+    head = min(0.5 * high, head + max(0.45 * free, free - 0.6))      # no wide hole between the words and the line at the foot
     for j, st in enumerate(steps):
         x = R.LEFT + j * (cw + R.GUT)
         R._fill(sl, x, top, cw, head, TC.TEXT_2, f"ov_StepHead{j + 1}")
@@ -177,24 +195,22 @@ def _dates(ctx, sl, n, steps, top, bottom) -> bool:
         return False
     rh = min(SP.HOLLOW_MIN - 0.02, (bottom - top - GAP * (k - 1)) / k)       # three rows a little lower: none is half empty
     step = rh + (bottom - top - k * rh) / (k - 1)
-    lw, (ox, ow) = 2.75, R.span24(19, 23)
+    lw, (ox, ow) = R.span24(0, 5)[1], R.span24(19, 23)
     owned = all(st.owner for st in steps)
-    x = R.LEFT + lw + 0.45
-    w = (ox - 0.35 if owned else R.RIGHT - 0.25) - x
+    x, w = R.span24(6, 18 if owned else 23)
     under = lambda st, z: [_b(st.owner, z, TC.TEXT_2, True, st.prov)]                                # noqa: E731
     got = _row_sizes(steps, lambda st, zl, zd: [_b(st.timing, zl, TC.BACKGROUND_1, True, st.prov, heading=True)] + (
-        [] if owned or not st.owner else [_b(st.owner, zd, TC.BACKGROUND_1, prov=st.prov, before=2)]), w, lw - 0.5, rh, (28, 20, 16), under if owned else None, ow - 0.1)
+        [] if owned or not st.owner else [_b(st.owner, zd, TC.BACKGROUND_1, prov=st.prov, before=2)]), w, lw - 0.5, rh, (28, 20, 16), under if owned else None, ow)
     if not got:
         return False
     heads, rows, ends = got
     for j in range(k):
         y = top + j * step
         R._fill(sl, R.LEFT + lw, y, R.RIGHT - R.LEFT - lw, rh, TC.BACKGROUND_2, f"ov_StepBand{j + 1}")
-        R._fill(sl, R.LEFT, y, lw, rh, TC.ACCENT_1 if j == 0 else TC.TEXT_2, f"ov_StepHead{j + 1}")
-        _put(ctx, sl, n, R.LEFT + 0.25, y, lw - 0.5, rh, f"When{j + 1}", heads[j], MSO_ANCHOR.MIDDLE)
+        _tile(ctx, sl, n, R.LEFT, y, lw, rh, TC.ACCENT_1 if j == 0 else TC.TEXT_2, f"When{j + 1}", heads[j])
         _put(ctx, sl, n, x, y, w, rh, f"Action{j + 1}", rows[j], MSO_ANCHOR.MIDDLE)
         if owned:
-            _put(ctx, sl, n, ox, y, ow - 0.1, rh, f"Owner{j + 1}", ends[j], MSO_ANCHOR.MIDDLE)
+            _put(ctx, sl, n, ox, y, ow, rh, f"Owner{j + 1}", ends[j], MSO_ANCHOR.MIDDLE)
     return True
 
 
@@ -205,10 +221,9 @@ def _owners(ctx, sl, n, steps, top, bottom) -> bool:
     if not 3 <= k <= 5:
         return False
     rh = (bottom - top) / k
-    lw = 3.5
-    x = R.LEFT + lw + 0.4
+    lw, inset, x = R.span24(0, 6)[1], 0.3, R.colx24(7)
     got = _row_sizes(steps, lambda st, zl, zd: [_b(st.owner, zl, TC.ACCENT_1, True, st.prov, heading=True)] + (
-        [_b(st.timing, zd, TC.TEXT_2, prov=st.prov, before=3)] if st.timing else []), R.RIGHT - x, lw - 0.35, rh - 0.1, (28, 20, 16))
+        [_b(st.timing, zd, TC.TEXT_2, prov=st.prov, before=3)] if st.timing else []), R.RIGHT - x, lw - inset, rh - 0.1, (28, 20, 16))
     if not got:
         return False
     heads, rows, _ends = got
@@ -217,7 +232,7 @@ def _owners(ctx, sl, n, steps, top, bottom) -> bool:
         if j:
             R._rule(sl, R.LEFT, y, R.RIGHT - R.LEFT, TC.ACCENT_5, 0.75, f"StepRule{j}")
         R._fill(sl, R.LEFT, y + 0.2, 0.09, rh - 0.4, TC.ACCENT_1, f"ov_StepEdge{j + 1}")
-        _put(ctx, sl, n, R.LEFT + 0.32, y, lw - 0.35, rh, f"When{j + 1}", heads[j], MSO_ANCHOR.MIDDLE)
+        _put(ctx, sl, n, R.LEFT, y, lw, rh, f"When{j + 1}", heads[j], MSO_ANCHOR.MIDDLE, inset)
         _put(ctx, sl, n, x, y, R.RIGHT - x, rh, f"Action{j + 1}", rows[j], MSO_ANCHOR.MIDDLE)
     return True
 
@@ -229,7 +244,7 @@ def _panel(ctx, sl, n, steps, top, bottom) -> bool:
     if not 3 <= k <= 5 or not steps[0].points:
         return False
     pw = R.span24(0, 9)[1]
-    w, x = pw - 0.7, R.colx24(10)
+    w, x = pw - 0.6, R.colx24(10)
     first, high, cw = steps[0], bottom - top, R.RIGHT - x
     end = lambda st, z, c: [_b(t, z, c, b, st.prov) for t, b in ((st.owner, True), (st.timing, False)) if t]        # noqa: E731
     line = lambda st, z: [_b(" · ".join(t for t in (st.owner, st.timing) if t), z, TC.TEXT_2, True, st.prov)] if st.owner or st.timing else []        # noqa: E731
@@ -256,12 +271,12 @@ def _panel(ctx, sl, n, steps, top, bottom) -> bool:
     R._fill(sl, R.LEFT, top, pw, high, TC.TEXT_2, "ov_StepPanel1")
     R._fill(sl, R.LEFT, top, pw, 0.1, TC.ACCENT_1, "ov_StepEdge1")
     y = top + 0.35
-    _put(ctx, sl, n, R.LEFT + 0.35, y, w, 0.6, "role_numeral_1", [_b("01", 28, TC.BACKGROUND_1, True, heading=True)])
-    _put(ctx, sl, n, R.LEFT + 0.35, y + 0.65, w, hh, "Lead1", head)
-    _put(ctx, sl, n, R.LEFT + 0.35, y + 0.85 + hh, w, bh, "LeadDetail1", body)
+    _put(ctx, sl, n, R.LEFT + 0.3, y, w, 0.6, "role_numeral_1", [_b("01", 28, TC.BACKGROUND_1, True, heading=True)])
+    _put(ctx, sl, n, R.LEFT + 0.3, y + 0.65, w, hh, "Lead1", head)
+    _put(ctx, sl, n, R.LEFT + 0.3, y + 0.85 + hh, w, bh, "LeadDetail1", body)
     if foot:
-        R._rule(sl, R.LEFT + 0.35, bottom - fh - 0.2, w, TC.ACCENT_1, 1.0, "StepRule1")
-        _put(ctx, sl, n, R.LEFT + 0.35, bottom - fh - 0.08, w, fh - 0.12, "LeadWhen1", foot)
+        R._rule(sl, R.LEFT + 0.3, bottom - fh - 0.2, w, TC.ACCENT_1, 1.0, "StepRule1")
+        _put(ctx, sl, n, R.LEFT + 0.3, bottom - fh - 0.08, w, fh - 0.12, "LeadWhen1", foot)
     for j, blocks in enumerate(rows):
         y = top + j * (rh + GAP)
         if tall:
@@ -296,20 +311,18 @@ def _one(ctx, sl, n, steps, top, bottom) -> bool:
     R._fill(sl, R.LEFT, top, pw, bottom - top, TC.BACKGROUND_2, "ov_AskPanel")
     R._fill(sl, R.LEFT, top, 0.12, bottom - top, TC.ACCENT_1, "ov_AskEdge")
     y = top + (bottom - top - hh - (0.25 + bh if body else 0)) / 2
-    box = R._box(sl, R.LEFT + 0.5, y, w, hh, "role_numeral_Ask")
-    R._write(box, [dict(_b(t, f.size, bold=True, prov=st.prov, heading=True), line_spacing=1.1) for t in (f.said or (f.text,))], ctx, n)
-    box.text_frame.margin_right = Inches(w - f.width)
+    box = _put(ctx, sl, n, R.LEFT, y, pw, hh, "role_numeral_Ask",
+               [dict(_b(t, f.size, bold=True, prov=st.prov, heading=True), line_spacing=1.1) for t in (f.said or (f.text,))], inset=0.5)
+    box.text_frame.margin_right = Inches(pw - 0.5 - f.width)
     if body:
-        _put(ctx, sl, n, R.LEFT + 0.5, y + hh + 0.25, min(w, 8.4), bh, "AskDetail", body)
+        box = _put(ctx, sl, n, R.LEFT, y + hh + 0.25, pw, bh, "AskDetail", body, inset=0.5)
+        box.text_frame.margin_right = Inches(pw - 0.5 - min(w, 8.4))
     x = R.LEFT + pw + R.GUT
     for i, (head, said) in enumerate(side):
-        h = (bottom - top - R.GUT * (len(side) - 1)) / len(side)
-        yy, sw = top + i * (h + R.GUT), R.RIGHT - x
-        R._fill(sl, x, yy, sw, h, TC.TEXT_2 if i == 0 else TC.ACCENT_1, f"ov_AskSide{i + 1}")
+        h, sw = (bottom - top - R.GUT * (len(side) - 1)) / len(side), R.RIGHT - x
         g = fit_words(said, sw - 0.6, R._font("body", True), (28, 24, 20), 3)
         blocks = [_b(head, 14, TC.BACKGROUND_1)] + [_b(t, g.size, TC.BACKGROUND_1, True, st.prov, 4 if j == 0 else 0) for j, t in enumerate(g.said or (g.text,))]
-        box = R._write(R._box(sl, x + 0.3, yy, sw - 0.6, h, f"AskWho{i + 1}", MSO_ANCHOR.MIDDLE), blocks, ctx, n)
-        box.text_frame.margin_right = Inches(max(0.0, sw - 0.6 - g.width))
+        _tile(ctx, sl, n, x, top + i * (h + R.GUT), sw, h, TC.TEXT_2 if i == 0 else TC.ACCENT_1, f"AskWho{i + 1}", blocks, 0.3, sw - 0.3 - g.width)
     return True
 
 

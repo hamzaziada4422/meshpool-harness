@@ -35,7 +35,7 @@ def _deck(ar=False, pages=(2, 3, 1)):
               {"archetype": "agenda", "title": "جدول المحتويات" if ar else "Agenda", "sections": rows}]
     k = 0
     for i, (sec, n) in enumerate(zip(secs, pages)):
-        slides.append({"archetype": "section_divider", "title": sec, "section": sec, "current": str(i + 1),
+        slides.append({"archetype": "section_divider", "section_style": "bar", "title": sec, "section": sec, "current": str(i + 1),
                        "sections": rows})
         for _ in range(n):
             k += 1
@@ -98,8 +98,7 @@ def test_page_ranges_follow_slides_that_continue_on_a_second_page(tmp_path):
 
 # ------------------------------------------------------------------ section dividers
 def test_divider_has_numeral_section_name_rule_and_watermark(tmp_path):
-    slides = [dict(s, section_style="bar") if s["archetype"] == "section_divider" else s for s in _deck()]
-    prs, _ = _build(tmp_path, slides)
+    prs, _ = _build(tmp_path, _deck())
     d = _names(prs.slides[2])
     assert prs.slides[2].shapes.title.text_frame.text == "Where we stand"       # the number stands once, as the large numeral
     assert {"ov_DividerBar", "ov_DividerRule", "ov_DividerWatermark", "ov_DividerClaim"} <= set(d)
@@ -136,7 +135,10 @@ def test_confidential_mark_is_off_by_default_and_on_when_asked(tmp_path):
     for i in (0, 1, 2, 3):
         sh = _names(prs.slides[i])["ov_ChromeConfidential"]
         assert sh.text_frame.text == "Strictly Private & Confidential"
-        assert _x(sh)[1] == pytest.approx(12.733, abs=0.02)         # top right, on the right margin
+        if i:
+            assert _x(sh)[1] == pytest.approx(12.733, abs=0.02)     # top right, on the right margin
+        else:                                                       # a cover's right side is its art: over the title there
+            assert min(abs(_x(sh)[1] - 12.733), abs(_x(sh)[0] - 0.6)) < 0.02
         assert sh.top / 914400 < 0.25
     prs, _ = _build(tmp_path, _deck(), confidential=False)
     assert all("ov_ChromeConfidential" not in _names(sl) for sl in prs.slides)
@@ -223,8 +225,8 @@ def test_photo_cover_puts_a_colour_block_over_the_supplied_picture(tmp_path):
     assert "ov_CoverPicture" not in _names(prs.slides[0]) and "ov_CoverBlock" in _names(prs.slides[0])
 
 
-def test_cover_style_defaults_keep_the_dark_cover(tmp_path):
-    prs, _ = _build(tmp_path, _deck())
+def test_the_dark_cover_is_drawn_when_it_is_asked_for(tmp_path):
+    prs, _ = _build(tmp_path, _deck(), cover_style="dark")           # with no style asked for, the deck's words choose (openings.py)
     assert "ov_CoverField" in _names(prs.slides[0])                  # the original navy cover
     assert CH.cover_style({}) == "dark"
     prs, _ = _build(tmp_path, _deck(), cover_style="dark", advisor_logo=_logo(tmp_path, "a", "E0B100"))
@@ -251,8 +253,9 @@ def test_arabic_divider_agenda_and_chrome_mirror(tmp_path):
     e_t, a_t = en.slides[2].shapes.title, ar.slides[2].shapes.title
     assert _x(e_t)[0] < mid < _x(e_t)[1] and _x(a_t)[1] > mid
     assert _x(_names(en.slides[2])["ov_DividerBar"])[0] < 1 and _x(_names(ar.slides[2])["ov_DividerBar"])[1] > 12.3
-    assert _x(_names(en.slides[2])["ov_DividerWatermark"])[0] == pytest.approx(0.6, abs=0.02)
-    assert ar.slides[2].shapes.title.text_frame.text.startswith("01")
+    e_w, a_w = _x(_names(en.slides[2])["ov_DividerWatermark"]), _x(_names(ar.slides[2])["ov_DividerWatermark"])
+    assert e_w[0] > mid and a_w == pytest.approx((13.333 - e_w[1], 13.333 - e_w[0]), abs=0.02)      # the numeral, on the far side
+    assert _names(ar.slides[2])["ov_DividerWatermark"].text_frame.text == "01"
     # agenda: page ranges move from the right edge to the left edge and are left aligned there
     e_p, a_p = _names(en.slides[1])["AgendaPage1"], _names(ar.slides[1])["AgendaPage1"]
     assert _x(e_p)[1] == pytest.approx(12.733, abs=0.02) and _x(a_p)[0] == pytest.approx(0.6, abs=0.02)

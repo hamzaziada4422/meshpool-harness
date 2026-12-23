@@ -89,6 +89,9 @@ _AUX = {"is", "are", "was", "were", "be", "been", "has", "have", "had", "will", 
         "must", "may", "might", "does", "do", "did"}
 
 
+_GROUND = re.compile(r"ov_(?:Cover|Divider)")            # the marks of openings.py
+
+
 def _has_verb(title: str) -> bool:
     for w in re.findall(r"[A-Za-z']+", title.lower()):
         if w in _AUX or w in _VERBS:
@@ -1364,8 +1367,8 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
             for bx in boxes:
                 if bx is tb or not bx["filled"] or bx["text"].strip() or bx["role"] in ("picture", "icon", "chart"):
                     continue
-                if bx["w"] * bx["h"] > 0.6 * W * H:          # a full-slide background is not a text container
-                    continue
+                if bx["w"] * bx["h"] > 0.6 * W * H or _GROUND.match(bx["name"] or ""):      # a full-slide background, or the colour
+                    continue                             # a cover or section page is built on, is not a text container
                 ix = min(tb["x"] + tb["w"], bx["x"] + bx["w"]) - max(tb["x"], bx["x"])
                 iy = min(tb["y"] + tb["h"], bx["y"] + bx["h"]) - max(tb["y"], bx["y"])
                 if ix > 0 and iy > 0 and ix * iy >= R["editability"]["text_in_shape_overlap"] * tb["w"] * tb["h"]:
