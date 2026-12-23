@@ -1635,7 +1635,7 @@ def _memo_put(key, out) -> None:
     text = out[0]
     if not text.strip() or text.startswith((STILL_READING, "Stop polling", "File not found", "Could not",
                                             "meshpool cannot read", "[meshpool] ", "[Meshpool] ")) \
-            or "OCR did not run" in text:             # a failure or a partial read is tried again, not kept
+            or "OCR did not run" in text or " It could not be transcribed: " in text[:500]:             # a failure or a partial read is tried again, not kept
         return
     with _MEMO_LOCK:
         if len(_MEMO) >= _MEMO_MAX:

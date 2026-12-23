@@ -62,7 +62,7 @@ PROMPT = ("Transcribe the speech in this audio verbatim, in the language spoken.
 
 _TRANSPORT = {"chat": None, "stt": None}     # tests: chat(body) -> reply dict; stt(model, mp3_bytes, language) -> text
 _LOCK = threading.Lock()
-_MODELS: dict = {}                           # base -> (time, ids)
+_MODELS: dict = {}                           # (base, key) -> (time, ids)
 STATS = {"pieces": 0, "cached": 0}
 LANGUAGES = {"en": "English", "ar": "Arabic", "fr": "French", "de": "German", "es": "Spanish"}
 
@@ -139,11 +139,20 @@ def _headers(base: str, key: str) -> dict:
     return {k: v for k, v in h.items() if k.lower() != "content-type"}
 
 
+class NoList(RuntimeError):
+    """The service's model list could not be read, so nobody knows what it can do. `bad_key`: it refused the key."""
+    def __init__(self, bad_key: bool = False):
+        self.bad_key = bad_key
+        super().__init__("the model service refused the key. Check the key in Settings" if bad_key else
+                         "the model service did not answer. Try again in a moment")
+
+
 def endpoint_models(base: str, key: str, fresh: bool = False) -> list[str]:
-    """The ids the endpoint lists at /models, kept for ten minutes. [] when it lists none or cannot be reached.
+    """The ids the endpoint lists at /models, kept for ten minutes. [] when it lists none. Raises NoList when it could not
+    be asked: that is not kept, and is not the same as a service without models.
     fresh: ask again now, for a list that may be from before the account or the key changed."""
     with _LOCK:
-        hit = _MODELS.get(base)
+        hit = _MODELS.get((base, key))
         if hit and not fresh and time.time() - hit[0] < 600:
             return hit[1]
     ids: list[str] = []
@@ -152,11 +161,13 @@ def endpoint_models(base: str, key: str, fresh: bool = False) -> list[str]:
         req = urllib.request.Request(EP.with_query(base.rstrip("/") + "/models"), headers=_headers(base, key))
         with EP.urlopen(req, timeout=20) as r:
             d = json.loads(r.read().decode("utf-8"))
-        ids = [str(m.get("id")) for m in (d.get("data") or d.get("models") or []) if isinstance(m, dict) and m.get("id")]
-    except Exception:  # noqa: BLE001 - no list: the chat route is still tried with the known names
-        ids = []
+        rows = d if isinstance(d, list) else next(d[k] or [] for k in ("data", "models") if k in d)
+        ids = [str(m.get("id")) for m in rows if isinstance(m, dict) and m.get("id")]
+    except Exception as e:  # noqa: BLE001 - offline, busy, a page that is no list
+        if getattr(e, "code", 0) not in (404, 405, 410, 501):          # those say it has no such list
+            raise NoList(getattr(e, "code", 0) in (401, 403)) from e
     with _LOCK:
-        _MODELS[base] = (time.time(), ids)
+        _MODELS[(base, key)] = (time.time(), ids)
     return ids
 
 
@@ -169,7 +180,8 @@ def _local_ok() -> bool:
 
 
 def route() -> tuple[str, str]:
-    """("stt" | "chat" | "local" | "", model). "" when nothing here can transcribe."""
+    """("stt" | "chat" | "local" | "", model). "" when nothing here can transcribe. Raises NoList when that is not known,
+    because the service's list could not be read and nothing else here can do it."""
     if _TRANSPORT["stt"]:
         return "stt", "test-stt"
     if _TRANSPORT["chat"]:
@@ -182,8 +194,12 @@ def route() -> tuple[str, str]:
     if forced:
         return ("stt" if _STT.search(forced) else "chat"), forced
     base, key = _endpoint()
+    unread = None
     if base and (key or "localhost" in base or "127.0.0.1" in base):
-        ids = endpoint_models(base, key)
+        try:
+            ids = endpoint_models(base, key)
+        except NoList as e:                  # the ways that need no list are still tried
+            ids, unread = [], e
         low = {i.lower(): i for i in ids}
         stt = [i for i in ids if _STT.search(i)]
         if stt:
@@ -197,6 +213,8 @@ def route() -> tuple[str, str]:
             return "chat", CHAT_AUDIO[0]
     if _local_ok():
         return "local", "faster-whisper"
+    if unread:
+        raise unread
     return "", ""
 
 
@@ -211,7 +229,10 @@ def _cfg(name: str) -> str:
 def usable() -> tuple[bool, str]:
     if not (ffmpeg() or _TRANSPORT["chat"] or _TRANSPORT["stt"]):
         return False, "ffmpeg is not available to read the sound"
-    how, _m = route()
+    try:
+        how, _m = route()
+    except NoList as e:
+        return False, str(e)
     if not how:
         return False, ("the model service you set up lists no model that hears audio, and no speech model is "
                        "installed on this computer")
