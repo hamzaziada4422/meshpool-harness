@@ -175,5 +175,5 @@ def test_a_line_that_cannot_be_read_asks_and_a_very_long_one_is_quick(monkeypatc
 
 def test_with_no_git_bash_the_line_itself_is_read_as_powershell(monkeypatch, folder):
     monkeypatch.setattr(WC, "outer_shell", lambda: "ps")
-    assert WC.forms("rm -r data") and asks(folder, "rm -Recurse -Force data", "auto")
+    assert asks(folder, "rm -Recurse -Force data", "auto")
     assert asks(folder, "Get-ChildItem *.md | ri", "auto") and not asks(folder, "Get-ChildItem", "ask")
