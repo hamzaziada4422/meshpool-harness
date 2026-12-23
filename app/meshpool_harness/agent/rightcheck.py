@@ -460,7 +460,7 @@ def text_check(ev: E.Evidence, sents: list[str]) -> list[Finding]:
             continue
         spans = S.ranges(s)
         for c in _clauses(s):
-            words = S.stems(S.mask(c)) - {S.stem(x) for x in S._CUR} - set(S._SCALE)
+            words = S.stems(S.mask(c)) - {S.stem(x) for x in S._CUR} - set(S._SCALE) | _years(c)     # "revenue in 2023": the year names it too
             for n in S.numbers(c):
                 if len(words) < 2 or spans or ev.known(n, _loose(c, n)) or n.pct and not n.period and abs(n.value) in (0, 100):
                     continue
@@ -475,7 +475,9 @@ def _sentence(ev, docs, c: str, words: set, n: S.Num, share: float) -> Finding |
     best = None
     for d in docs:
         for text, have in d.sentences:
-            both = words & have
+            both = words & (have | _years(text))
+            if len(words & have) < 2 and words - both:       # one word and the year: "group revenue" is another figure
+                continue
             if len(both) < 2 or len(both) < share * len(words) or (words & _QUALIFY) - have:
                 continue
             nums = [m for m in S.numbers(text) if _same_kind(n, m)]
