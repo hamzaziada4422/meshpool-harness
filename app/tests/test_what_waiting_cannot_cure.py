@@ -105,6 +105,13 @@ def test_a_silent_model_ends_the_step_once(agent, monkeypatch):
     assert not _resumes(err, monkeypatch) and not _resumes(err, monkeypatch, scheduled={"id": "t"})
 
 
+def test_an_error_after_the_answer_does_not_take_the_answer_away(agent):
+    a, fails, sent, said = agent
+    a._chat = lambda turn: sent.append(1) or ({"content": "Half of it"}, False) if not sent else (_ for _ in ()).throw(RuntimeError(CERT))
+    a.has_steers = lambda: len(sent) == 1                          # something was added: one more call, and that one fails
+    assert a.send("write") == "Half of it"
+
+
 def test_a_goal_pauses_too_and_does_not_pick_itself_up(agent):
     out = A._turn_outcome([{"type": "user", "text": "go"}, {"type": "error", "resume": False, "text": "Couldn't reach the model"}])
     assert out["error"] and out["net"] is False
