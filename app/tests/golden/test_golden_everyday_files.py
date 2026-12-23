@@ -1,0 +1,142 @@
+"""Whatever a chat makes for the person stays where they can see it and gets a card (swarm brief, B1 and B2). The real
+chat loop with a scripted model: what is left in the folder, and what the "files" event says.
+
+A file is moved to .meshpool/work only when the app knows it is scratch. A multi-file result gets one card for its
+folder: a row of the "files" event that lists its files as {"files": [paths relative to the chat's folder], "main": ...}.
+"""
+import json
+
+import pytest
+
+from tests.golden import conftest as GC
+from tests.golden.harness import run_flow, transcript
+from tests.golden.replay import Say, run
+
+OFFICE = "import zipfile,sys\nfor n in sys.argv[1:]: zipfile.ZipFile(n,'w').writestr('[Content_Types].xml','<Types/>')\n"
+
+
+@pytest.fixture(autouse=True)
+def _replay_is_this_computer(monkeypatch):
+    # the replay model's made-up name is this computer (conftest.model): never through a proxy, a blocked one included
+    for k in ("NO_PROXY", "no_proxy"):
+        monkeypatch.setenv(k, f"127.0.0.1,localhost,::1,{GC.REMOTE_NAME}")
+
+
+def office(*names):
+    """A shell step that saves small files that open as Office files."""
+    q = " ".join(f"'{n}'" for n in names)
+    return f"python3 - {q} <<'PY'\n{OFFICE}PY"
+
+
+def rows(out):
+    return [f for e in out.s.events if e.get("type") == "files" for f in e.get("files") or []]
+
+
+def covered(out) -> set:
+    """The files a card stands for: its own path, or every file of a folder card."""
+    got = set()
+    for r in rows(out):
+        got.add(r.get("path"))
+        got |= {m.get("path") if isinstance(m, dict) else str(m) for m in r.get("files") or []}
+    return got
+
+
+def seen(out) -> set:
+    return {p.relative_to(out.proj).as_posix() for p in out.files()}
+
+
+def gets(out, *names):
+    """Every one of these is in the folder and has a card, and the app does not say it is missing."""
+    want = set(names)
+    lost, quiet = want - seen(out), want - covered(out)
+    said = [m for e in out.s.events if e.get("type") == "files" for m in (e.get("missing") or []) + (e.get("broken") or [])]
+    assert (lost, quiet, said) == (set(), set(), []), f"hidden {lost}, no card {quiet}, called missing {said}\n{transcript(out)}"
+
+
+def cowork(proj, replay, ask):
+    return run_flow(proj, replay, ask, timeout=90, kind="cowork", harness="meshpool-work", mode="bypass")
+
+
+SITE = ("echo '<link rel=stylesheet href=style.css><img src=logo.svg><script src=app.js></script>' > index.html; "
+        "echo 'b{}' > style.css; echo 'x=1' > app.js; echo '<svg xmlns=\"http://www.w3.org/2000/svg\"/>' > logo.svg")
+
+# (what the person writes, how the model makes it, its reply, what must be there)
+KEPT = {
+    "zip of two": ("Bundle the deck and the Excel model together so I can email them",
+                   office("deck.pptx", "model.xlsx", "bundle.zip"), "Done.", ["deck.pptx", "model.xlsx", "bundle.zip"]),
+    "tar.gz": ("Pack the notes so I can send them", "echo hi > notes.txt; tar czf notes.tar.gz notes.txt", "Done.",
+               ["notes.tar.gz"]),
+    "app": ("Build me a simple calculator app", SITE, "Done.", ["index.html", "style.css", "app.js", "logo.svg"]),
+    "site in a folder": ("Build a landing page for my bakery", f"mkdir site; cd site; {SITE}", "Your site is in the site folder.",
+                         ["site/index.html", "site/style.css", "site/app.js", "site/logo.svg"]),
+    "extension": ("Write me a chrome extension that blocks ads",
+                  "echo '{\"background\":{\"service_worker\":\"background.js\"}}' > manifest.json; echo 'x=1' > background.js; "
+                  "echo '<p>on</p>' > popup.html", "Done.", ["manifest.json", "background.js", "popup.html"]),
+    "deck and pdf": ("Make a deck and also export it so I can read it on my phone",
+                     office("deck.pptx") + "\nprintf '%%PDF-1.4 x' > deck.pdf", "Done.", ["deck.pptx", "deck.pdf"]),
+    "deck and notes": ("Make a deck and give me the speaker notes separately",
+                       office("deck.pptx") + "\necho hi > speaker-notes.txt", "Done.", ["deck.pptx", "speaker-notes.txt"]),
+    "two versions": ("Write a letter, before and after versions", office("letter before.docx", "letter after.docx"),
+                     "Done.", ["letter before.docx", "letter after.docx"]),
+    "drafts": ("Write the letter twice, a formal v1 and a warm v2", office("Letter v1.docx", "Letter v2.docx"),
+               "Done.", ["Letter v1.docx", "Letter v2.docx"]),
+    "invite": ("Create a calendar invite for Monday 3pm", "printf 'BEGIN:VCALENDAR\\nEND:VCALENDAR\\n' > invite.ics", "Done.",
+               ["invite.ics"]),
+    "script": ("Automate renaming my invoices every month", "echo 'print(1)' > rename_invoices.py", "Done.",
+               ["rename_invoices.py"]),
+    "no extension": ("Make a Dockerfile and config for this service", "echo 'FROM x' > Dockerfile; echo 'a: 1' > config.yaml",
+                     "Done.", ["Dockerfile", "config.yaml"]),
+    # an empty file beside the others is normal in a package: never "I could not find a usable file for: __init__.py"
+    "package": ("Set up a small package that converts currencies", "mkdir fx; touch fx/__init__.py; echo 'x=1' > fx/main.py", "Done.",
+                ["fx/main.py"]),
+    # the words the app looks for are English
+    "arabic app": ("اعمل لي آلة حاسبة بسيطة تعمل في المتصفح", SITE, "تم.", ["index.html", "style.css", "app.js", "logo.svg"]),
+    "arabic deck and pdf": ("اعمل عرض تقديمي عن الشاي ونسخة أقرأها على الموبايل",
+                            office("tea.pptx") + "\nprintf '%%PDF-1.4 x' > tea.pdf", "تم.", ["tea.pptx", "tea.pdf"]),
+}
+
+
+@pytest.mark.parametrize("case", KEPT)
+def test_what_was_made_stays_and_has_a_card(proj, model, case):
+    ask, make, reply, want = KEPT[case]
+    gets(cowork(proj, model(run(make), Say(reply)), ask), *want)
+
+
+def test_a_file_the_reply_names_is_never_moved_and_called_missing(proj, model):
+    """The app hid the PDF, then told the person that it "does not exist" and to ask for it again."""
+    make = office("Tea.pptx") + "\nprintf '%%PDF-1.4 x' > Tea.pdf; echo a,b > figures.csv"
+    out = cowork(proj, model(run(make), Say("I saved Tea.pptx, Tea.pdf and figures.csv.")), "Make a deck about tea")
+    gets(out, "Tea.pptx", "Tea.pdf", "figures.csv")
+
+
+def test_a_website_is_one_folder_card_with_its_main_page(proj, model):
+    out = cowork(proj, model(run(f"mkdir site; cd site; {SITE}"), Say("Done.")), "Build a landing page for my bakery")
+    folder = [r for r in rows(out) if r.get("files")]
+    assert len(folder) == 1 and len(rows(out)) == 1, rows(out)
+    assert str(folder[0].get("main") or "").endswith("index.html"), folder
+
+
+def test_the_file_a_helper_script_made_stays_and_the_script_goes(proj, model):
+    steps = [run(f"cat > build_book.py <<'PY'\n{OFFICE}PY"), run("python3 build_book.py Budget.xlsx"), Say("Done.")]
+    out = cowork(proj, model(*steps), "Make me a budget workbook")
+    gets(out, "Budget.xlsx")
+    assert seen(out) == {"Budget.xlsx"} and covered(out) == {"Budget.xlsx"}
+
+
+def test_the_ferrari_chat_still_ends_tidy(proj, model):
+    """One PowerPoint asked for: about 70 scripts, JSON batches, CSV dumps and working copies on the way to it."""
+    (proj / "Pirelli and Ferrari Model.xlsx").write_bytes(b"the user's own")
+    steps = []
+    for i in range(12):
+        body = (f"import json\njson.dump([{i}], open('ops{i}.json', 'w'))\njson.dump({{}}, open('names{i}.json', 'w'))\n"
+                f"open('dump{i}.csv', 'w').write('a,b')\nopen('run{i}.log', 'w').write('ok')\n")
+        steps.append(run(f"cat > diag_{i}.py <<'PY'\n{body}PY\npython3 diag_{i}.py"))
+    steps.append(run(f"cat > sweep.py <<'PY'\n{OFFICE}PY\npython3 sweep.py sweep1.xlsx sweep2_sweep.xlsx model_copy.xlsx"))
+    steps.append(run(f"cat > build_deck.py <<'PY'\n{OFFICE}PY\npython3 build_deck.py 'Ferrari Pirelli.pptx'"))
+    ask = ("Make a sell-side or M&A presentation (PowerPoint) about this model: whether Ferrari should acquire Pirelli "
+           "or not and if there are other alternative options. Use CI capital colors")
+    out = cowork(proj, model(*steps, Say("The deck is ready: Ferrari Pirelli.pptx.")), ask)
+    assert covered(out) == {"Ferrari Pirelli.pptx"}, transcript(out)
+    assert seen(out) == {"Ferrari Pirelli.pptx", "Pirelli and Ferrari Model.xlsx"}
+    kept = [p for p in (proj / ".meshpool").rglob("*") if p.is_file()]
+    assert len(kept) >= 60, json.dumps([p.name for p in kept])                # moved, never deleted
