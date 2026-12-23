@@ -12,7 +12,7 @@ Kinds and their skeletons (the consulting shapes the BCG and McKinsey decks use)
 - results: the period's results, revenue and its drivers, profitability, segments, cash and the balance sheet, what to
   watch. A results release or an earnings deck reports; it gets no decision, options or plan unless the user asks.
 - update: the headline, results against plan, what moved them, what is next.
-- explainer: the point, the context, the mechanism, the evidence, what it means for the reader.
+- explainer: the point, the mechanism, the context, the evidence, what it means for the reader.
 """
 from __future__ import annotations
 
@@ -49,13 +49,14 @@ KINDS = {
                   "What the market and peers imply, and why the view differs",
                   "The recommendation, the conditions on it and the next steps"],
     "explainer": ["The point in one line",
-                  "The context the reader needs",
                   "How it works",
+                  "The context the reader needs",
                   "The evidence",
                   "What it means for the reader"],
 }
 PRIORITY = {6: [2, 0, 3, 1], 5: [2, 0, 1], 4: [0, 1]}   # decision: options, situation, economics, urgency
 ORDER = {"results": [0, 1, 3, 2],                     # a short results deck: revenue, profit, cash, segments
+         "explainer": [0, 2, 1],                      # a short explainer: how it works, the evidence, the context
          "valuation": [3, 2, 4, 0, 1]}                  # a short valuation deck: range, bridge, cross-check first
 _QUESTION = re.compile(r"(?i)\b(decid\w*|whether|should (?:we|the|it)|recommend\w*|choose)\b|\?")
 _DECIDE = re.compile(r"(?i)\b(decid\w*|whether|should (?:we|the|it)|options?\b|choose|choice|approve|recommend\w*|"

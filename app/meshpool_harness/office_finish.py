@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -293,6 +294,18 @@ def fix_message(report: dict, round_no: int, stage: str = "") -> str:
     return "\n".join(lines)
 
 
+def plain(line: str, rule: str = "") -> str:
+    """A finding as a person reads it: without its rule's code ("[P20] ..." or "... (P20)"). Only the finding's own
+    code goes: in a workbook another "(P20)" is a cell."""
+    s = str(line or "")
+    m = re.match(r"((?:[^\s\[\]][^\[\]]*: )?)\[([^\]]+)\]\s+", s)
+    if m:
+        rule, s = rule or m.group(2), m.group(1) + s[m.end():]
+    if rule:
+        return s.replace(f" ({rule})", "")
+    return re.sub(r"\s\((?:[PX]\d{1,3}|DCF M\d{1,3})\)$", "", s)
+
+
 def answer_note(report: dict) -> str:
     """What the user is told at the end of the answer: what still fails, and what could not be checked and why
     ("" when everything checked passed)."""
@@ -300,10 +313,9 @@ def answer_note(report: dict) -> str:
     parts = []
     for f in fixable(report, all_files=True):
         n = len(f["fails"])
-        first = f["fails"][0]["message"].split(". ")[0].rstrip(".")
+        first = plain(f["fails"][0]["message"], f["fails"][0]["rule"]).split(". ")[0].rstrip(".")
         first = first if len(first) <= 140 else first[:137].rstrip() + "..."
-        parts.append(f"{f['file']} still fails {n} of meshpool's checks ({', '.join(dict.fromkeys(x['rule'] for x in f['fails']))}), "
-                     f"for example: {first}.")
+        parts.append(f"{f['file']} still fails {n} of meshpool's checks, for example: {first}.")
     unchecked = [(f["file"], u) for f in report.get("files") or [] for u in f["unchecked"]]
     errors = [(f["file"], f["error"]) for f in report.get("files") or [] if f["error"]]
     for name, why in unchecked[:4] + errors[:2]:

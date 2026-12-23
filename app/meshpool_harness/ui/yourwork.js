@@ -78,8 +78,8 @@
     const t = d.totals, u = d.usage, w = d.when;
     const maxH = Math.max(1, ...w.hour);
     const sec = (title, inner, extra = "") => inner ? `<section class="mw-sec ${extra}"><h2>${title}</h2>${inner}</section>` : "";
-    const dirOf = g => (g.path.includes("/") ? g.path.slice(0, g.path.lastIndexOf("/")) : (g.root || "").split(/[\\/]/).filter(Boolean).pop() || "");
-    const files = d.gallery.length ? `<section class="mw-sec mw-files"><h2>Files from this period</h2><p class="mw-note">Every file meshpool made, from all your chats, is in <button class="linkbtn" id="mwArt">Artifacts</button>.</p><div class="mw-gal">${d.gallery.slice(0, 40).map((g, i) => `<button type="button" class="mw-file" data-mw-file="${i}" title="${esc(g.root + "/" + g.path)}"><b>${esc(g.name)}</b><small>${esc(g.type)} · ${day(g.updated)}</small><small class="mw-dir">in ${esc(dirOf(g))}</small></button>`).join("")}</div></section>` : `<section class="mw-sec mw-files"><h2>Files from this period</h2><p class="mw-note">Files meshpool makes in this period show up here, newest first. Every file is also in <button class="linkbtn" id="mwArt">Artifacts</button>.</p></section>`;
+    const dirOf = g => (g.path.includes("/") ? g.path.slice(0, g.path.lastIndexOf("/")) : OWN_DIR.test(g.root || "") && g.title || projName(g.root || "") || "");
+    const files = d.gallery.length ? `<section class="mw-sec mw-files"><h2>Files from this period</h2><p class="mw-note">Every file meshpool made, from all your chats, is in <button class="linkbtn" id="mwArt">Artifacts</button>.</p><div class="mw-gal">${d.gallery.slice(0, 40).map((g, i) => `<button type="button" class="mw-file" data-mw-file="${i}" title="${esc(fileAt(g.root, g.path))}"><b>${esc(g.name)}</b><small>${esc(g.type)} · ${day(g.updated)}</small><small class="mw-dir">in ${esc(dirOf(g))}</small></button>`).join("")}</div></section>` : `<section class="mw-sec mw-files"><h2>Files from this period</h2><p class="mw-note">Files meshpool makes in this period show up here, newest first. Every file is also in <button class="linkbtn" id="mwArt">Artifacts</button>.</p></section>`;
     box.innerHTML = files + `<details class="mw-usage"><summary>Usage and habits</summary>
       <div class="mw-stats">
         <div class="mw-stat"><b>${num(t.chats)}</b><span>chats</span></div>
@@ -138,7 +138,7 @@
   window.MeshYourWork = {
     render(container) {
       css();
-      container.innerHTML = `<div class="gal mw"><header class="gh"><h1>Recap</h1></header>
+      container.innerHTML = `<div class="gal mw"><header class="gh"><h1>${T("shell.recap")}</h1></header>
         <p class="mw-sub">A look back at your last months: what you worked on, how you used meshpool and what to try next. Private, on this computer.</p>
         <div class="gbar"><div class="gtabs" role="tablist">${RANGES.map(([n, l]) => `<button role="tab" data-mw-range="${n}" aria-selected="${n === state.range}">${l}</button>`).join("")}</div></div>
         <div id="mwBody"></div></div>`;
@@ -149,14 +149,13 @@
   };
 
   function drawBrief(box, pid, b) {
-    const list = xs => xs && xs.length ? `<ul>${xs.map(x => `<li>${esc(typeof x === "string" ? x : x.text)}</li>`).join("")}</ul>` : `<p class="mw-note">Nothing yet.</p>`;
+    const list = (h, xs) => xs && xs.length ? `<h3>${h}</h3><ul>${xs.map(x => `<li>${esc(typeof x === "string" ? x : x.text)}</li>`).join("")}</ul>` : "";
     box.innerHTML = `<div class="mw-brief">
-      <p>${esc(b.what)}</p>
-      <button class="btn" id="mwCatch">Catch me up</button>
+      ${b.what === document.querySelector("#pjDesc")?.textContent ? "" : `<p>${esc(b.what)}</p>`}
+      <button class="btn" id="mwCatch" ${b.chats ? "" : "hidden"}>Catch me up</button>
       <div id="mwCatchOut"></div>
-      <h3>Decisions</h3>${list(b.decisions)}
-      <h3>Open threads</h3>${list(b.open_threads)}
-      <h3>Files made</h3>${b.files && b.files.length ? `<div class="mw-chips">${b.files.slice(0, 12).map(f => `<span class="mw-chip">${esc(f.name)}</span>`).join("")}</div>` : `<p class="mw-note">None yet.</p>`}
+      ${list("Decisions", b.decisions)}${list("Open threads", b.open_threads)}
+      ${b.files && b.files.length ? `<h3>Files made</h3><div class="mw-chips">${b.files.slice(0, 12).map(f => `<span class="mw-chip">${esc(f.name)}</span>`).join("")}</div>` : ""}
       <p class="mw-note">${b.chats} chat${b.chats === 1 ? "" : "s"}${b.last_activity ? " · last activity " + day(b.last_activity) : ""}</p></div>`;
     box.querySelector("#mwCatch").onclick = async e => {
       e.target.disabled = true;

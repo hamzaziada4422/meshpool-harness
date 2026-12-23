@@ -50,12 +50,13 @@ def test_a_silent_turn_says_so_and_is_logged(tmp_path, monkeypatch):
 
 
 def test_a_quick_turn_and_a_turn_waiting_on_the_user_are_not_stalls(tmp_path, monkeypatch):
-    monkeypatch.setenv("MH_STALL_S", "0.4")
+    monkeypatch.setenv("MH_STALL_S", "5")                    # far above a quick turn, also on a busy computer
     evs = []
     a = Agent(str(tmp_path), mode="auto", emit=evs.append)
     _slow_model(a, 0.05)
     a.send("hello there")
     assert not [e for e in evs if e.get("type") == "stall"]
+    monkeypatch.setenv("MH_STALL_S", "0.4")
     b = Agent(str(tmp_path), mode="auto", emit=evs.append)
     b._awaiting_user = True
     _slow_model(b, 1.2)

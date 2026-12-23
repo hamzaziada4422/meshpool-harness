@@ -171,7 +171,8 @@ def test_route_turns_an_unexpected_exception_into_a_200(home, monkeypatch):
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     try:
         st, j = _post_test(SV, httpd, {})
-        assert st == 200 and not j["ok"] and "RuntimeError: boom" in j["error"]
+        # 0.0.52: a sentence, not the name of a Python class
+        assert st == 200 and not j["ok"] and j["error"].startswith("The test could not finish.") and "RuntimeError" not in j["error"]
     finally:
         httpd.shutdown()
 

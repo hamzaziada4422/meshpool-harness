@@ -25,7 +25,7 @@ from .tree import FLOOR, clean, fit_node
 MAX_ROWS = 14
 MIN_PERIODS, MAX_PERIODS = 3, 16
 MIN_PITCH = 0.26              # a one-line label at the floor: 0.2 in of text and a little air
-MAX_PITCH = 0.7               # reference: 0.58
+MAX_PITCH = 0.85               # reference: 0.58
 GRID = TC.ACCENT_5
 GRID_PT = 0.5
 
@@ -154,9 +154,9 @@ def p_gantt(ctx, sl, n, part, box, look, i, s, card):
     indent = 0.14 if grouped else 0.0
     sz = size0
     while True:
-        nat = max([R._need_w(r["label"], sz, r["hl"]) + indent for r in rows] +
-                  [R._need_w(r["group"], sz, True) for r in rows if r["group"]] + [0.8]) + 0.18
-        if nat <= cap or sz <= FLOOR:
+        nat = max([R._need_w(r["label"], sz, True) + indent for r in rows] +
+                  [R._need_w(r["group"], sz, True) for r in rows if r["group"]] + [0.8]) + 0.3
+        if nat <= cap or sz <= 12:                       # a long name wraps before it goes under 12 pt
             break
         sz -= 1
     lw = min(cap, nat)
@@ -254,7 +254,7 @@ def p_gantt(ctx, sl, n, part, box, look, i, s, card):
             lim_r = (xs[m + 1] - dd / 2 - 0.05) if m + 1 < len(xs) else x + w
             end_l = min(mx - dd / 2, bar_l if on_bar else 1e9) - 0.05
             lim_l = (xs[m - 1] + dd / 2 + 0.05) if m else x0
-            wneed = R._need_w(text, msz) + 0.14
+            wneed = R._need_w(text, msz) + 0.22
             av_r, av_l = lim_r - start_r, end_l - lim_l
             right = av_r >= wneed or av_r >= av_l
             wlab = max(0.3, min(wneed, av_r if right else av_l))

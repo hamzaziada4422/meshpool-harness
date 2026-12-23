@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import re
 
+from engines.forge.common import a_check
+
 _SKIP_KINDS = {"waterfall", "marimekko", "mekko", "range", "scatter", "bubble", "pct_stacked_column",
                "pct_stacked_bar", "tornado", "football_field", "combo", "stats"}
 # (pattern, low, high, what it needs in words); the first that matches a clause wins
@@ -139,6 +141,7 @@ def _charts_of(s: dict) -> list[dict]:
     return out
 
 
+@a_check(dict)
 def slide_checks(slides: list) -> dict[int, list[str]]:
     """{slide no: messages} for every slide of the spec whose title's share words its chart does not carry."""
     out: dict[int, list[str]] = {}
@@ -320,6 +323,7 @@ def _slide_text(node, skip=("chart", "charts", "prov", "notes", "node", "id", "a
     return out
 
 
+@a_check(dict)
 def arith_slide_checks(slides: list) -> dict[int, list[str]]:
     """{slide no: messages} for each slide of the spec whose text splits a change the chart does not carry."""
     out: dict[int, list[str]] = {}

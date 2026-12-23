@@ -271,14 +271,26 @@ async function dvRefresh1(m, id) {
   }
   $$(".dv-s", list).forEach(s => { if (+s.dataset.i >= n) { DV.io?.unobserve(s); s.remove(); } });
   $$(".dv-rt", rail).forEach(b => { if (+b.dataset.i >= n) b.remove(); });
+  const redrawn = [];
   $$(".dv-s", list).forEach((s, i) => {
     s.setAttribute("aria-label", `Slide ${i + 1} of ${n}`);
     const changed = i >= oldN || !old.length || !DV.sigs.length ? true : old[i] !== DV.sigs[i];
     const fresh = i >= oldN || (DV.sigs.length ? changed : was?.mtime !== m.mtime);
-    if (fresh) { const fr = $(".dv-fr", s); dvLoad(s, true); fr.classList.add("new"); setTimeout(() => fr.classList.remove("new"), 1400); const b = $(`.dv-rt[data-i="${i}"]`, rail); if (b) dvThumb(b, i); }
+    if (fresh) { const fr = $(".dv-fr", s); redrawn.push(i); dvLoad(s, true); clearTimeout(fr._new); fr.classList.add("new"); fr._new = setTimeout(() => fr.classList.remove("new"), 4000); const b = $(`.dv-rt[data-i="${i}"]`, rail); if (b) dvThumb(b, i); }
     $(".dv-no", s).textContent = String(i + 1);
   });
   const cap = $(".dv-cap", list); if (cap) cap.textContent = m.total > m.pages ? `Showing the first ${m.pages} of ${m.total} slides.` : "", cap.hidden = !(m.total > m.pages);
   if (sc) sc.scrollTop = top;
-  dvSet(Math.min(DV.cur, n - 1), false); dvFooters();
+  dvSet(Math.min(DV.cur, n - 1), false); dvFooters(); dvJump(redrawn);
+}
+// The place in the deck is the reader's: a change does not scroll it away. When no slide that changed is on the screen,
+// one button names the first and goes there.
+function dvJump(at) {
+  $(".dv-jump")?.remove(); clearTimeout(DV.jumpT);
+  const sc = $(".dv-scroll"), box = sc?.getBoundingClientRect(); if (!box || !at.length || at.length === DV.n) return;
+  const seen = i => { const r = $(`.dv-s[data-i="${i}"] .dv-fr`)?.getBoundingClientRect(); return !!r && Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top) > r.height / 2; };
+  if (at.some(seen)) return;
+  const b = dvEl("button", "dv-jump", at.length === 1 ? `Slide ${at[0] + 1} changed. Show it` : `${at.length} slides changed. Show the first`); b.type = "button"; b.setAttribute("role", "status");
+  b.onclick = () => { b.remove(); const fr = $(`.dv-s[data-i="${at[0]}"] .dv-fr`); if (fr) { clearTimeout(fr._new); fr.classList.add("new"); fr._new = setTimeout(() => fr.classList.remove("new"), 4000); } dvGo(at[0], true); };
+  $(".dv-main").appendChild(b); DV.jumpT = setTimeout(() => b.remove(), 20000);
 }

@@ -254,6 +254,15 @@
   },
   {
    "conf": 1.0,
+   "s": "form:cycle",
+   "t": "form:cycle",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
    "s": "form:evidence",
    "t": "form:evidence",
    "tag": "read",
@@ -292,6 +301,15 @@
    "conf": 1.0,
    "s": "form:harvey",
    "t": "form:harvey",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:hub_spoke",
+   "t": "form:hub_spoke",
    "tag": "read",
    "type": "conflicts",
    "w": 1.0,
@@ -407,8 +425,26 @@
   },
   {
    "conf": 1.0,
+   "s": "form:org_chart",
+   "t": "form:org_chart",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
    "s": "form:process",
    "t": "form:process",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:pyramid",
+   "t": "form:pyramid",
    "tag": "read",
    "type": "conflicts",
    "w": 1.0,
@@ -472,6 +508,15 @@
    "conf": 1.0,
    "s": "form:twocol",
    "t": "form:twocol",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:venn",
+   "t": "form:venn",
    "tag": "read",
    "type": "conflicts",
    "w": 1.0,
@@ -1461,14 +1506,6 @@
    "conf": 1.0,
    "s": "layout:37010e",
    "t": "form:layout:matrix_framework",
-   "tag": "read",
-   "type": "instance_of",
-   "w": 1.0
-  },
-  {
-   "conf": 1.0,
-   "s": "layout:4cc755",
-   "t": "form:layout:process_flow",
    "tag": "read",
    "type": "instance_of",
    "w": 1.0
@@ -2833,6 +2870,21 @@
    "role": null,
    "type": "form"
   },
+  "form:cycle": {
+   "arch": "cycle",
+   "dens": "mid",
+   "family": "diagram",
+   "grid": null,
+   "hero": false,
+   "id": "form:cycle",
+   "kinds": null,
+   "label": "cycle diagram",
+   "needs": [],
+   "pattern": "diagram:cycle",
+   "proven": true,
+   "role": null,
+   "type": "form"
+  },
   "form:evidence": {
    "arch": "grid",
    "dens": "mid",
@@ -2922,6 +2974,21 @@
    "label": "options against criteria",
    "needs": [],
    "pattern": "grid:harvey",
+   "proven": true,
+   "role": null,
+   "type": "form"
+  },
+  "form:hub_spoke": {
+   "arch": "hub_spoke",
+   "dens": "mid",
+   "family": "diagram",
+   "grid": null,
+   "hero": false,
+   "id": "form:hub_spoke",
+   "kinds": null,
+   "label": "hub and spokes",
+   "needs": [],
+   "pattern": "diagram:hub",
    "proven": true,
    "role": null,
    "type": "form"
@@ -3114,6 +3181,21 @@
    "role": null,
    "type": "form"
   },
+  "form:org_chart": {
+   "arch": "org_chart",
+   "dens": "mid",
+   "family": "diagram",
+   "grid": null,
+   "hero": false,
+   "id": "form:org_chart",
+   "kinds": null,
+   "label": "org chart",
+   "needs": [],
+   "pattern": "diagram:org",
+   "proven": true,
+   "role": null,
+   "type": "form"
+  },
   "form:process": {
    "arch": "grid",
    "dens": "air",
@@ -3130,6 +3212,21 @@
    "label": "process steps",
    "needs": [],
    "pattern": "process:steps",
+   "proven": true,
+   "role": null,
+   "type": "form"
+  },
+  "form:pyramid": {
+   "arch": "pyramid",
+   "dens": "mid",
+   "family": "diagram",
+   "grid": null,
+   "hero": false,
+   "id": "form:pyramid",
+   "kinds": null,
+   "label": "pyramid",
+   "needs": [],
+   "pattern": "diagram:pyramid",
    "proven": true,
    "role": null,
    "type": "form"
@@ -3252,6 +3349,21 @@
    "pattern": "text:two-column",
    "proven": true,
    "role": "twocol",
+   "type": "form"
+  },
+  "form:venn": {
+   "arch": "venn",
+   "dens": "mid",
+   "family": "diagram",
+   "grid": null,
+   "hero": false,
+   "id": "form:venn",
+   "kinds": null,
+   "label": "venn diagram",
+   "needs": [],
+   "pattern": "diagram:venn",
+   "proven": true,
+   "role": null,
    "type": "form"
   },
   "intent:argument": {
@@ -3597,13 +3709,6 @@
    "dens": "medium",
    "id": "layout:37010e",
    "label": "Stakeholder map on influence and support",
-   "type": "layout"
-  },
-  "layout:4cc755": {
-   "category": "process_flow",
-   "dens": "dense",
-   "id": "layout:4cc755",
-   "label": "Four-lane swimlane workflow",
    "type": "layout"
   },
   "layout:544fe5": {

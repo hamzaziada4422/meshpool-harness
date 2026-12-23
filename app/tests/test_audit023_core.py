@@ -315,7 +315,7 @@ def test_the_mac_menu_bar_gets_window_and_help_menus(monkeypatch):
     menu_mod = types.SimpleNamespace(Menu=Menu, MenuAction=MenuAction, MenuSeparator=MenuSeparator)
     fake = types.SimpleNamespace(settings={}, screens=[], menu=menu_mod,
                                  create_window=lambda *a, **k: types.SimpleNamespace(minimize=lambda: calls.append("min"),
-                                                                                    evaluate_js=calls.append),
+                                                                                    run_js=calls.append),
                                  start=lambda **kw: calls.append(("start", kw)))
     monkeypatch.setitem(sys.modules, "webview", fake)
     monkeypatch.setitem(sys.modules, "webview.menu", menu_mod)
@@ -326,11 +326,11 @@ def test_the_mac_menu_bar_gets_window_and_help_menus(monkeypatch):
     kw = next(c[1] for c in calls if isinstance(c, tuple))
     menus = {m.title: [None if isinstance(i, MenuSeparator) else i.title for i in m.items] for m in kw["menu"]}
     assert menus == {"Window": ["Minimize", "Zoom", None, "Bring All to Front"],
-                     "Help": ["Report a problem", "Setup guide"]}
+                     "Help": ["Copy diagnostics", "Setup guide"]}
     act = {i.title: i.function for m in kw["menu"] for i in m.items if isinstance(i, MenuAction)}
     act["Minimize"]()
-    act["Report a problem"]()
-    assert calls[-2:] == ["min", "typeof reportProblem === 'function' && reportProblem()"]
+    act["Copy diagnostics"]()
+    assert calls[-2:] == ["min", "typeof showDiagnostics === 'function' && void showDiagnostics()"]
     opened = []
     monkeypatch.setattr("webbrowser.open", opened.append)
     act["Setup guide"]()

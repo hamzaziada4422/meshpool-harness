@@ -731,6 +731,19 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
             if off:
                 failures.append(F("P1", "render_off_slide", f"Slide {s['n']}: text renders off the slide: "
                                   f"{'; '.join(off[:3])}.", slide=s["n"], measured=len(off)))
+        try:                                             # "Undergroun / d": a word broken inside (the owner's deck passed)
+            from pptx import Presentation
+            from .render_text_check import broken_words
+            split: dict = {}
+            for n_, w_ in broken_words(Presentation(path), pdf):
+                split.setdefault(n_, []).append(w_)
+            for n_, ws_ in split.items():
+                failures.append(F("P1", "render_broken_word", f"Slide {n_}: {'; '.join(repr(w_) for w_ in ws_[:3])} breaks inside the "
+                                  "word when drawn. Widen its box or set it smaller.", slide=n_, measured=len(ws_), fix_scope="renderer"))
+        except Exception as e:  # noqa: BLE001 - said, never a pass
+            failures.append(_unchecked(F("P1", "render_broken_word", "Not checked: whether a word breaks when drawn "
+                                         f"({type(e).__name__}).", fix_scope="renderer", status="not_run", severity="info"),
+                                       "words broken when drawn", type(e).__name__))
         _dead_space(str(pdf), m, R, failures, stats)
         _drawn_page(str(pdf), m, master_text, failures, stats)
 

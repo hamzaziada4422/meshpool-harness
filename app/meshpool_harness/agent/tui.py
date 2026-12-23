@@ -2306,6 +2306,7 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "agent.tui.main")
         front.detach()
+        s.quitting()
         s.close()
         if not getattr(s.agent, "persist", True):    # --no-session-persistence: nothing of this run is kept
             try:

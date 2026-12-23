@@ -42,6 +42,9 @@ def test_the_reply_is_saved_as_the_files_asked_for(tmp_path):
 
 class Stub:
     _file_net = AA.Session._file_net
+    _failed_jobs = AA.Session._failed_jobs             # this chat's builds that ended without a file (0.0.52)
+    _JOB_KIND = AA.Session._JOB_KIND
+    id = "chat-file-net-stub"
 
     def __init__(self, folder, said, reply, wrote=()):
         self.lock = threading.Lock()
@@ -80,6 +83,38 @@ def test_a_deck_is_never_faked_from_a_reply(tmp_path):
     assert s._file_net(0) is None
     assert not list(tmp_path.glob("*.pptx"))
     assert any(e.get("type") == "error" and "No deck was saved" in e["text"] for e in s.out)
+
+
+def test_a_build_that_failed_says_why_itself_with_no_second_line(tmp_path):
+    s = Stub(tmp_path, FN.WRITE_NEXT, REPLY)
+    s._file_net_ask, s._file_net_since = "build a deck on Q3", time.time()
+    s._failed_jobs = lambda: [{"job": "a", "engine": "slides", "error": "The deck could not be finished."}]
+    assert s._file_net(0) is None and not [e for e in s.out if e.get("type") == "error"]
+
+
+def test_a_build_that_already_ran_twice_is_not_sent_back_for_two_more(tmp_path):
+    s = Stub(tmp_path, "build a deck on Q3", "The deck could not be finished because LibreOffice stopped.")
+    twice = {"job": "a", "engine": "slides", "error": "The deck could not be finished.", "retried": True}
+    s._failed_jobs = lambda: [twice]
+    assert s._file_net(0) is None and s.out == []                          # _job_failed says why
+    s._failed_jobs = lambda: [dict(twice, retried=False)]                  # an error the agent may put right
+    assert s._file_net(0) == (FN.WRITE_NEXT, None)
+    s = Stub(tmp_path, "build a deck on Q3 and an excel of the sales by month", "The deck could not be finished.")
+    s._failed_jobs = lambda: [twice]                                       # the workbook was never tried
+    assert s._file_net(0) == (FN.WRITE_NEXT, None)
+
+
+def test_a_deck_to_be_exported_as_pdf_is_covered_by_its_build(tmp_path):
+    twice = {"job": "a", "engine": "slides", "error": "The deck could not be finished.", "retried": True}
+    s = Stub(tmp_path, "build a deck on Q3 and export it as PDF", "The deck could not be finished.")
+    s._failed_jobs = lambda: [twice]
+    assert s._file_net(0) is None and s.out == []                          # the PDF is made from the deck: no engine of its own
+    s._failed_jobs = lambda: [dict(twice, retried=False)]
+    assert s._file_net(0) == (FN.WRITE_NEXT, None)
+    for ask in ("build a deck on Q3 and a word memo as PDF", "export the workbook as a pdf"):
+        s = Stub(tmp_path, ask, "The deck could not be finished.")         # another file, or no deck asked for
+        s._failed_jobs = lambda: [twice]
+        assert not FN.wanted(ask) or s._file_net(0) == (FN.WRITE_NEXT, None), ask
 
 
 def test_a_line_about_the_file_is_never_saved_as_the_file(tmp_path):

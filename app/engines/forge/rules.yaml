@@ -91,7 +91,7 @@ pptx:
     check_charts: true
   layout:                       # P7, P8
     grid_columns: 24
-    gutter_in: 0.125            # used only when the template does not define the grid
+    gutter_in: 0.21             # used only when the template does not define the grid
     margin_in: 0.5              # used only when the template does not define the margins
     snap_tolerance_in: 0.05
     edge_check: [left, right]

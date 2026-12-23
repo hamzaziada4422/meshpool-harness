@@ -321,8 +321,8 @@ WORK = [
      "PDFs, naming their invoice number and the invoice total.", g_letters),
 ]
 
-HARN = {"code": [("meshpool-code", "code"), ("pi", "code"), ("hermes", "cowork"), ("meshpool-auto", "code")],
-        "work": [("meshpool-work", "cowork"), ("hermes", "cowork"), ("pi", "code"), ("meshpool-auto", "cowork")]}
+HARN = {"code": [("meshpool-code", "code"), ("hermes", "cowork"), ("meshpool-auto", "code")],
+        "work": [("meshpool-work", "cowork"), ("hermes", "cowork"), ("meshpool-auto", "cowork")]}
 
 
 def main():

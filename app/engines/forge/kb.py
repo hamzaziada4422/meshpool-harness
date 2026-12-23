@@ -240,7 +240,7 @@ def guard_write(r: Path) -> None:
 # the same settings; any write through this module (create, connect(write=True)) drops them at once.
 _MEMO_LOCK = threading.Lock()
 _MEMO: dict = {"gen": 0, "roots": None, "items": {}}
-ROOTS_TTL_S, ITEMS_TTL_S = 2.0, 5.0
+ROOTS_TTL_S, ITEMS_TTL_S = 2.0, 60.0      # (a changed catalogue or label file is seen at once: _settings)
 
 
 def _settings() -> tuple:

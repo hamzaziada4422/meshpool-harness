@@ -36,7 +36,7 @@ _LOCK = threading.Lock()
 _CACHE: dict[tuple, "ModelCaps"] = {}
 _LEARNED: dict[tuple, dict] = {}            # (host, model) -> fields learned from replies
 _PERSIST = ("refused", "no_tools", "strict_roles", "tool_id_style", "schema_subset", "max_tokens_param", "first_byte_s",
-            "window", "max_output", "reasoning")      # usage_cached / usage_reasoning change every reply: memory only
+            "window", "max_output", "reasoning", "thinks_long")      # usage_cached / usage_reasoning change every reply: memory only
 _DISK = {"path": None, "mtime": None}       # what was last read from model_caps_learned.json (None path: not loaded)
 
 
@@ -62,6 +62,7 @@ class ModelCaps:
     schema_subset: bool = False       # accepts only a simple subset of JSON schema in tools
     max_tokens_param: str = ""        # "max_completion_tokens" when max_tokens is refused
     first_byte_s: float = 0.0         # slowest observed time to the first reply byte (local servers load models)
+    thinks_long: bool = False         # once spent a whole reply limit thinking: later calls get room for it (output_room)
     late_system: bool = False         # takes a system message mid-conversation (OpenAI): meshpool's notes go as one
     source: dict = field(default_factory=dict)       # field -> where it came from (for docs and debugging)
 
@@ -295,6 +296,21 @@ def _persist(host: str, bare: str, delta: dict) -> None:
         _DISK["path"], _DISK["mtime"] = path, _stamp(path)
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "core.modelcaps._persist")
+
+
+THINK_ROOM = 24000                   # reply tokens for the thinking of a model that thinks at length, beside its answer
+
+
+def output_room(base: str, model: str, max_tokens: int) -> int:
+    """The reply limit to send. A model seen to spend a whole limit thinking (learned, kept on disk) gets THINK_ROOM on
+    top of the caller's limit (seen on slides: 9,000 to 22,000): only what it writes is billed, while a limit that ends inside the thinking is a
+    whole call paid and waited for with nothing in it. A limit under 100 is a probe and stays as it is."""
+    if not 100 <= max_tokens < 24000:
+        return max_tokens
+    _ensure_loaded()
+    with _LOCK:
+        long_ = (_LEARNED.get((_hostkey(base), _bare(str(model)))) or {}).get("thinks_long")
+    return min(32000, max(max_tokens * 3, max_tokens + THINK_ROOM)) if long_ else max_tokens
 
 
 def first_byte_timeout(base: str, model: str, default: float) -> float:

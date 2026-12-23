@@ -114,12 +114,10 @@ def test_peers_in_a_row_share_a_baseline_when_one_is_stacked(tmp_path):
     sl = _deck(tmp_path, [COVER, FOUR]).slides[1]
     top_row = sorted([c for c in _charts(sl)], key=lambda c: (c.top, c.left))[:2]
     stacked = top_row[0]
-    assert stacked.chart.has_legend
     xml = stacked.chart._chartSpace.xml
-    leg = xml[xml.index("<c:legend>"):]
-    y = float(leg.split('<c:y val="')[1].split('"')[0])
-    assert y < 0.1                                                              # the legend at the top of the frame
-
+    names = [sh for sh in sl.shapes if sh.name.startswith("ov_SeriesName")]      # a low chart: named beside the last stack
+    assert not stacked.chart.has_legend and len(names) == len(stacked.chart.plots[0].series)
+    assert all(stacked.top <= sh.top and sh.top + sh.height <= stacked.top + stacked.height for sh in names)
     pa = xml.split("<c:plotArea>")[1]
     fy = float(pa.split('<c:y val="')[1].split('"')[0])
     fh = float(pa.split('<c:h val="')[1].split('"')[0])

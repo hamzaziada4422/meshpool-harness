@@ -374,18 +374,23 @@ def test_6_a_patch_to_home_asks_as_outside_and_never_makes_a_dollar_folder(proj,
 # ---------------------------------------------------------------------------------------- 7: wording
 def test_7_the_buttons_say_what_each_answer_covers():
     js = (UI / "app.js").read_text(encoding="utf-8")
-    for b in ('data-d="yes">Allow just this<', ">Allow for this whole chat<", ">Always allow in ${esc(fname)}<",
-              'data-d="no">Deny<'):
+    en = json.loads((UI / "strings" / "en.json").read_text(encoding="utf-8"))       # 0.0.52: the words come from the strings
+    for b, key, words in (('data-d="yes">${T("approval.allow_once")}<', "approval.allow_once", "Allow just this"),
+                          ('>${T("approval.allow_chat")}<', "approval.allow_chat", "Allow for this whole chat"),
+                          ('>${esc(T("approval.allow_folder", {folder: fname}))}<', "approval.allow_folder", "Always allow in {folder}"),
+                          ('data-d="no">${T("approval.deny")}<', "approval.deny", "Deny")):
         assert b in js, b
-    assert '"Allow just this"' in js and '"Allow for this whole chat"' in js       # ACP options read the same
+        assert en[key] == words
+    opt = js[js.index("const OPT = "):][:400]
+    assert 'T("approval.allow_once")' in opt and 'T("approval.allow_chat")' in opt       # ACP options read the same
     assert '"folder_name"' in (UI / "agent_api.py").read_text(encoding="utf-8")
 
 
 def test_7_deleting_the_users_own_file_asks_as_settings_say(proj, monkeypatch):
     """Omar: `rm sample.csv` ran without a card while Settings said "asks before deleting"."""
     (proj / "sample.csv").write_text("a,b\n")
-    js = (UI / "app.js").read_text(encoding="utf-8")
-    assert "asks before deleting" in js                       # what Settings and the composer promise
+    js, en = (UI / "app.js").read_text(encoding="utf-8"), (UI / "strings" / "en.json").read_text(encoding="utf-8")
+    assert "asks before deleting" in en and "T('onb.home_allowed')" in js      # what the set-up page promises
     a, asked = _agent(proj, monkeypatch, sandbox=True)
     assert a._permit("exec_command", {"cmd": "sed -i '1i # x' a.py && rm sample.csv && ls"})[0] is False
     assert asked and asked[0]["title"].startswith("Delete") and "sample.csv" in asked[0]["title"]

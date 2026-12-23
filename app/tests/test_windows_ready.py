@@ -24,6 +24,7 @@ APP = Path(__file__).resolve().parents[1] / "meshpool_harness"
 # ---------------------------------------------------------------- Job Objects
 class FakeK32:
     """kernel32 as far as winjob uses it: records the calls, hands out handles."""
+    inside = 0
 
     def __init__(self, assign_ok=True, set_ok=True):
         self.calls, self.assign_ok, self.set_ok, self.n = [], assign_ok, set_ok, 100
@@ -45,6 +46,10 @@ class FakeK32:
     def GetCurrentProcess(self):
         return -1
 
+    def IsProcessInJob(self, proc, job, out):
+        out._obj.value = self.inside
+        return 1
+
     def CloseHandle(self, h):
         self.calls.append(("close", h))
         return 1
@@ -55,24 +60,29 @@ def _fresh_job_state(monkeypatch):
     monkeypatch.delenv("MH_NO_JOB", raising=False)
     monkeypatch.delenv("MH_CMD_MEMORY_MB", raising=False)
     saved = dict(winjob._APP)
-    winjob._APP.update(job=None, tried=False, breakaway=False)
+    winjob._APP.update(job=None, tried=False, breakaway=False, nested=False)
     yield
     winjob._APP.update(saved)
 
 
-def test_the_app_joins_a_kill_on_close_job_and_children_may_break_away_when_asked():
+def test_the_app_joins_a_kill_on_close_job_that_no_child_may_leave():
     k = FakeK32()
     assert winjob.adopt_app("nt", k) is True
     limits = [c for c in k.calls if c[0] == "limits"][0]
-    assert limits[2] == 9 and limits[3] & winjob.KILL_ON_JOB_CLOSE and limits[3] & winjob.BREAKAWAY_OK
+    assert limits[2] == 9 and limits[3] & winjob.KILL_ON_JOB_CLOSE and not limits[3] & winjob.BREAKAWAY_OK
     assert ("assign", 101, -1) in k.calls                       # the app itself, so every child is in the job
-    assert winjob.breakaway_ok()
+    with winjob.door(k) as opened:
+        assert opened
+    assert [c[3] for c in k.calls if c[0] == "limits"][1:] == [winjob.KILL_ON_JOB_CLOSE | winjob.BREAKAWAY_OK,
+                                                               winjob.KILL_ON_JOB_CLOSE]
     assert winjob.adopt_app("nt", FakeK32()) is True and winjob._APP["job"] == 101       # once only
 
 
 def test_a_refusal_from_windows_changes_nothing_and_never_raises():
     k = FakeK32(assign_ok=False)
-    assert winjob.adopt_app("nt", k) is False and not winjob.breakaway_ok()
+    assert winjob.adopt_app("nt", k) is False
+    with winjob.door(k) as opened:
+        assert not opened
     assert ("close", 101) in k.calls                            # the unused job is given back
     assert winjob.confine(subprocess.Popen([sys.executable, "-c", "pass"]), "nt", FakeK32(set_ok=False)) is False
 
@@ -133,16 +143,54 @@ def test_a_detached_program_leaves_the_apps_job_so_the_updater_survives_the_app(
     FakePopen.seen = []
     cls = type("P2", (FakePopen,), {})
     winproc.install(cls, name="nt")
-    winjob._APP["breakaway"] = True
+    k = FakeK32()
+    monkeypatch.setattr(winjob, "_kernel32", lambda: k)
+    winjob._APP.update(job=55, breakaway=True)
     cls(["installer.exe"], creationflags=0x8 | 0x200)
+    assert [c[3] for c in k.calls if c[0] == "limits"] == [winjob.KILL_ON_JOB_CLOSE | winjob.BREAKAWAY_OK,
+                                                           winjob.KILL_ON_JOB_CLOSE]      # open for that start only
     assert FakePopen.seen[-1] & winjob.CREATE_BREAKAWAY_FROM_JOB and FakePopen.seen[-1] & 0x8
     cls.fail_breakaway = True                                   # the job does not allow it: start inside the job
     cls(["installer.exe"], creationflags=0x8)
     assert FakePopen.seen[-1] == 0x8
-    winjob._APP["breakaway"] = False
+    winjob._APP.update(job=None, breakaway=False)
     cls.fail_breakaway = False
     cls(["installer.exe"], creationflags=0x8)
     assert FakePopen.seen[-1] == 0x8                            # no app job: nothing added
+
+
+def test_a_program_the_user_opens_a_file_in_leaves_the_apps_job(monkeypatch):
+    k = FakeK32()
+    monkeypatch.setattr(winjob, "_kernel32", lambda: k)
+    assert winjob.adopt_app("nt", k)
+    k.calls.clear()
+    opened = []
+    start = winproc.outliving(lambda p, *a: opened.append((p, [c[3] for c in k.calls])))
+    start("C:\\a\\deck.pptx")
+    free = winjob.KILL_ON_JOB_CLOSE | winjob.BREAKAWAY_OK | winjob.SILENT_BREAKAWAY_OK
+    assert opened == [("C:\\a\\deck.pptx", [free])]
+    assert k.calls[-1][3] == winjob.KILL_ON_JOB_CLOSE           # closed again
+
+    def gone(p):
+        raise OSError("no app for this file")
+    with pytest.raises(OSError):
+        winproc.outliving(gone)("x.pptx")
+    assert k.calls[-1][3] == winjob.KILL_ON_JOB_CLOSE
+
+
+def test_a_helper_of_the_app_opens_files_through_file_explorer(monkeypatch, tmp_path):
+    k = FakeK32()
+    k.inside = 1
+    monkeypatch.setattr(winjob, "_kernel32", lambda: k)
+    assert winjob.adopt_app("nt", k) and winjob.nested()
+    ran, direct = [], []
+    monkeypatch.setattr(winproc.subprocess, "Popen", ran.append)
+    f = tmp_path / "a, b.xlsx"
+    f.write_text("x", encoding="utf-8")
+    start = winproc.outliving(lambda p, *a: direct.append(p))
+    start(str(f))
+    start("https://example.com/?a=1,2")
+    assert ran == [f'explorer.exe "{f}"'] and direct == ["https://example.com/?a=1,2"]
 
 
 # ---------------------------------------------------------------- the company proxy
@@ -440,3 +488,212 @@ def test_the_internet_switch_still_stops_a_command_that_goes_online_when_nothing
                 "powershell -Command \"Invoke-WebRequest https://example.com\"", "winget install x"):
         assert OFF.screen(cmd), cmd
     assert not OFF.screen("python build_deck.py")
+
+
+# ---------------------------------------------------------------- a command never leaves its job (0.0.52)
+def test_a_command_waits_until_it_is_in_its_job(monkeypatch):
+    """It starts paused, joins its job, and only then runs; also when Windows refuses the job."""
+    order = []
+    k = FakeK32()
+    monkeypatch.setattr(k, "AssignProcessToJobObject", lambda *a: order.append("job") or 1)
+    monkeypatch.setattr(winjob, "_let_go", lambda p: order.append("go"))
+    p = subprocess.Popen([sys.executable, "-c", "pass"])
+    p.wait()
+    p._handle = 777
+    assert winjob.confine(p, "nt", k) is True and order == ["job", "go"]
+    order.clear()
+    assert winjob.confine(p, "nt", FakeK32(set_ok=False)) is False and order == ["go"]
+    assert winjob.held("nt") == 0x4 and winjob.held("posix") == 0
+    monkeypatch.setenv("MH_NO_JOB", "1")
+    assert winjob.held("nt") == 0
+
+
+def test_every_command_started_paused_is_let_go():
+    """A command started with held() and never given to confine() would hang for ever: each use has its confine."""
+    for f, n in (("core/tools.py", 2), ("proctree.py", 2)):
+        src = (APP / f).read_text(encoding="utf-8")
+        starts = [m.start() for m in re.finditer(r"held\(\)", src)
+                  if not re.search(r"(?:def _|return winjob\.)$", src[max(0, m.start() - 20):m.start()])]
+        assert len(starts) == n, (f, starts)
+        for i in starts:
+            assert re.search(r"subprocess\.Popen\((?:.|\n)*?confine\(p", src[i:i + 2600]), (f, i)
+
+
+def test_every_outside_engine_gets_a_job_of_its_own():
+    """Hermes, Pi, Codex and the others start commands by themselves. Without a job, Stop missed what those started."""
+    for f in ("harnesses/acp.py", "harnesses/pi_rpc.py"):
+        src = (APP / f).read_text(encoding="utf-8")
+        assert "proctree.popen_owned(" in src and "self._p = subprocess.Popen(" not in src, f
+
+
+GIT_BASH = next((p for p in (r"C:\Program Files\Git\bin\bash.exe", r"C:\Program Files\Git\usr\bin\bash.exe") if os.path.exists(p)), "")
+WIN_GIT = pytest.mark.skipif(os.name != "nt" or not GIT_BASH, reason="needs Windows and Git for Windows")
+PRE = r'''
+import os, subprocess, sys, time, psutil
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+BASH, TMP = sys.argv[2], Path(sys.argv[3])
+MARK = "mark" + str(os.getpid())
+# the bundled Git's own kind of sleep: a script that hands over to PowerShell (packaging/build_all.py)
+(TMP / "bin").mkdir(exist_ok=True)
+(TMP / "bin" / "wait97").write_bytes(b"#!/bin/sh\nexec powershell -NoProfile -Command \"Start-Sleep -Seconds 97; '" + MARK.encode() + b"'\"\n")
+os.environ["PATH"] = str(TMP / "bin") + os.pathsep + os.environ["PATH"]
+def left():
+    out = []
+    for q in psutil.process_iter(["name", "cmdline"]):
+        c = " ".join(q.info["cmdline"] or [])
+        if MARK in c or (q.info["name"] or "").lower() == "sh.exe" and "wait97" in c:
+            out.append(q)
+    return out
+def running(n, s=40):
+    end = time.time() + s
+    while time.time() < end and len(left()) < n:
+        time.sleep(0.2)
+    print("running", len(left()) >= n, flush=True)
+def report():
+    time.sleep(1.5)
+    q = left()
+    print("left", len(q), flush=True)
+    for x in q:
+        x.kill()
+'''
+
+
+def _on_windows(tmp_path, code):
+    f = tmp_path / "run.py"
+    f.write_text(PRE + code, encoding="utf-8")
+    r = subprocess.run([sys.executable, str(f), str(APP.parent), GIT_BASH, str(tmp_path)],
+                       capture_output=True, text=True, timeout=150)
+    return r.stdout + r.stderr
+
+
+@WIN_GIT
+def test_what_an_outside_engine_runs_ends_with_stop(tmp_path):
+    '''Hermes, Pi and Codex start commands by themselves; Stop leaves the engine itself running.'''
+    out = _on_windows(tmp_path, r'''
+from meshpool_harness.harnesses.acp import ACPAgent
+from meshpool_harness import proctree
+ENGINE = "import subprocess,sys,time\nfor i in range(4): subprocess.Popen([sys.argv[1], '-c', 'wait97; echo x'], stdout=-3, stderr=-3)\ntime.sleep(99)"
+start = getattr(proctree, "popen_owned", subprocess.Popen)
+a = ACPAgent.__new__(ACPAgent)
+a._p = start([sys.executable, "-c", ENGINE, BASH], creationflags=0x08000000)
+running(4); time.sleep(1)
+a._kill_new_children(set())
+report()
+print("engine alive", a._p.poll() is None)
+proctree.kill_tree(a._p)
+''')
+    assert "running True" in out and "left 0" in out and "engine alive True" in out, out
+
+
+@WIN_GIT
+def test_what_an_outside_engine_runs_ends_with_the_app(tmp_path):
+    '''No job of its own for the command here: the app's job alone must hold everything it starts.'''
+    out = _on_windows(tmp_path, r'''
+CODE = "import subprocess, sys, time; sys.path.insert(0, sys.argv[1]); import meshpool_harness\n" \
+       "for i in range(4): subprocess.Popen([sys.argv[2], '-c', 'wait97; echo x'], stdout=-3, stderr=-3)\ntime.sleep(99)"
+app = subprocess.Popen([sys.executable, "-c", CODE, sys.argv[1], BASH])
+running(4); time.sleep(1)
+app.kill(); app.wait()
+report()
+''')
+    assert "running True" in out and "left 0" in out, out
+
+
+@WIN_GIT
+def test_the_updaters_installer_still_outlives_the_app(tmp_path):
+    out = _on_windows(tmp_path, r'''
+CODE = "import sys, time; sys.path.insert(0, sys.argv[1])\nfrom meshpool_harness.autoupdate import _launch_detached\n" \
+       "_launch_detached([sys.executable, '-c', \"import time,sys; time.sleep(8); open(sys.argv[1], 'w').write('done')\", sys.argv[2]])\n" \
+       "print('up', flush=True); time.sleep(99)"
+flag = TMP / "installed.txt"
+app = subprocess.Popen([sys.executable, "-c", CODE, sys.argv[1], str(flag)], stdout=subprocess.PIPE)
+app.stdout.readline(); time.sleep(1); app.kill(); app.wait()
+print("early", flag.exists()); time.sleep(12); print("finished", flag.exists())
+''')
+    assert "early False" in out and "finished True" in out, out
+
+
+@WIN_GIT
+@pytest.mark.parametrize("who", ["app", "helper"])
+def test_the_program_a_file_opens_in_outlives_the_app(tmp_path, who):
+    '''A deck opened in PowerPoint from the app: closing the app ended PowerPoint, and with it unsaved work.'''
+    out = _on_windows(tmp_path, "WHO = " + repr(who) + r'''
+import winreg
+ext = ".mp" + MARK
+prog, f = TMP / "viewer.py", TMP / ("a, b" + ext)
+prog.write_text("import sys,time\nfor i in range(60): open(sys.argv[1] + '.beat', 'a').write('x'); time.sleep(0.25)\n")
+f.write_text("x")
+def key(k, v):
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\" + k) as h:
+        winreg.SetValueEx(h, None, 0, winreg.REG_SZ, v)
+key(ext, MARK); key(MARK + "\\shell\\open\\command", '"%s" "%s" "%%1"' % (sys.executable, prog))
+def size():
+    b = Path(str(f) + ".beat")
+    return b.stat().st_size if b.exists() else 0
+HEAD = "import os,subprocess,sys,time; sys.path.insert(0, sys.argv[1]); import meshpool_harness; from meshpool_harness import winjob\n"
+code = HEAD + ("winjob._APP['nested'] = False\n" if WHO == "app" else "") + "os.startfile(sys.argv[2]); time.sleep(60)"
+if WHO == "helper":
+    code = HEAD + "subprocess.Popen([sys.executable, '-c', " + repr(code) + ", *sys.argv[1:]]); time.sleep(60)"
+try:
+    app = subprocess.Popen([sys.executable, "-c", code, sys.argv[1], str(f)])
+    end = time.time() + 30
+    while size() < 3 and time.time() < end:
+        time.sleep(0.1)
+    print("opened", size() > 0)
+    app.kill(); app.wait(); time.sleep(1); a = size(); time.sleep(2)
+    print("goes on", size() > a)
+finally:
+    for k in (ext, MARK + "\\shell\\open\\command", MARK + "\\shell\\open", MARK + "\\shell", MARK):
+        try:
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\" + k)
+        except OSError:
+            pass
+''')
+    assert "opened True" in out and "goes on True" in out, out
+
+
+ESCAPES = r'''
+import subprocess, sys, time, psutil
+sys.path.insert(0, sys.argv[1])
+from meshpool_harness import winjob, winproc
+winproc.install()
+assert winjob.adopt_app()
+if sys.argv[3] == "old":                    # as it was: started, then put in its job a moment later
+    winjob.held = lambda *a: 0
+    late = 0.05
+else:
+    late = 0.05                             # the same busy computer
+ps = []
+for i in range(20):
+    p = subprocess.Popen([sys.argv[2], "-c", "sleep 97; echo slept"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=0x200 | 0x08000000 | winjob.held())
+    time.sleep(late * (i % 5))
+    assert winjob.confine(p)
+    ps.append(p)
+time.sleep(4)
+def sleeps():
+    out = 0
+    for q in psutil.process_iter(["cmdline"]):
+        c = " ".join(q.info["cmdline"] or [])
+        out += "sleep" in c and c.rstrip().endswith("97")
+    return out
+print("running", sleeps())
+for p in ps:
+    winjob.terminate(p)
+time.sleep(1)
+print("left", sleeps())
+for q in psutil.process_iter(["cmdline"]):
+    c = " ".join(q.info["cmdline"] or [])
+    if "sleep" in c and c.rstrip().endswith("97"):
+        q.kill()
+'''
+
+
+@WIN_GIT
+def test_stop_ends_what_a_git_bash_command_started_on_a_busy_computer(tmp_path):
+    """The device check of 23 December: a chat's "sleep 25" went on after Stop and after the app had closed."""
+    f = tmp_path / "escapes.py"
+    f.write_text(ESCAPES, encoding="utf-8")
+    r = subprocess.run([sys.executable, str(f), str(APP.parent), GIT_BASH, "new"], capture_output=True, text=True, timeout=120)
+    assert "running 20" in r.stdout and "left 0" in r.stdout, r.stdout + r.stderr

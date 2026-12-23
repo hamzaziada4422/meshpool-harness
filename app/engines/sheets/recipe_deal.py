@@ -21,6 +21,7 @@ import os
 import re
 import time
 from pathlib import Path
+from meshpool_harness.core import reply as RP
 
 DEAL = re.compile(r"(?i)\blbos?\b|leveraged[- ]buy[- ]?outs?|take[- ]privates?|sponsor returns?|buy[- ]?out model|"
                   r"\bpe returns?\b|private equity returns?|"
@@ -160,22 +161,28 @@ def applies(task: str) -> bool:
                                                    r"\bdscr\b|borrower", t)
 
 
+PEER = RP.item(name=RP.LINE, ticker=RP.LINE, source=RP.LINE, price=RP.NUM, shares=RP.NUM, debt=RP.NUM, cash=RP.NUM,
+               revenue=RP.NUM, ebitda=RP.NUM)
+DEAL_SHAPE = {"company": RP.LINE, "title": RP.LINE, "first_year": RP.NUM, "years": RP.NUM,
+              "inputs": {"*": RP.item(value=RP.NUM, source=RP.LINE, rationale=RP.LINE)},
+              "tranches": [{"label": RP.LINE, "multiple": RP.NUM, "rate": RP.NUM, "amort": RP.NUM, "sweep": RP.FLAG,
+                            "source": RP.LINE, "rationale": RP.LINE}],
+              "anchors": {"ebitda_ltm": RP.NUM, "entry_basis": RP.TEXT, "entry_rev_multiple": RP.NUM,
+                          "exit_basis": RP.TEXT, "exit_rev_multiple": RP.NUM},
+              "structure": {"*": RP.NUM}, "peers": [PEER]}
+NOT_NEEDED = ("total_debt", "cash", "diluted_shares", "sens_step")     # clean() has a stated default for each
+PEERS_SHAPE = {"title": RP.LINE, "target": RP.LINE, "peers": [PEER]}
+
+
 def ask_inputs(task: str, client, model: str, task_id: str) -> dict:
     spec = "\n".join(f'- "{n}": {lab} ({unit})' for n, lab, _, unit in INPUTS)
-    last = ""
-    for budget in (6000, 12000):
-        try:
-            r = client.chat(model=model, messages=[{"role": "system", "content": PROMPT + spec},
-                                                   {"role": "user", "content": task[:30000]}],
-                            max_tokens=budget, temperature=0.0, task_id=f"{task_id}-deal-inputs",
-                            extra={"response_format": {"type": "json_object"}})
-            txt = (((r or {}).get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-            if "{" in txt:
-                return json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
-            last = "no JSON in the reply"
-        except Exception as e:  # noqa: BLE001
-            last = f"{type(e).__name__}: {e}"
-    raise RuntimeError(f"the model did not return the deal inputs: {last}")
+    try:
+        return RP.ask_figures(
+            client, DEAL_SHAPE, [n for n, *_ in INPUTS], NOT_NEEDED, _num, (6000, 12000), model=model,
+            messages=[{"role": "system", "content": PROMPT + spec}, {"role": "user", "content": task[:30000]}],
+            temperature=0.0, task_id=f"{task_id}-deal-inputs", extra={"response_format": {"type": "json_object"}})
+    except RuntimeError as e:
+        raise RuntimeError(f"the model did not return the deal inputs: {e}") from None
 
 
 def _num(v):
@@ -202,7 +209,7 @@ def clean(spec: dict) -> dict:
         it = raw.get(name) if isinstance(raw.get(name), dict) else {"value": raw.get(name)}
         v = _rate(it.get("value")) if fmt == "pct" else _num(it.get("value"))
         if v is None:
-            if name in ("total_debt", "cash", "diluted_shares"):
+            if name in NOT_NEEDED[:3]:
                 v, it = 0.0, {"source": "assumption", "rationale": "not given; a private target is modelled debt and "
                                                                     "cash free"}
             elif name == "sens_step":
@@ -245,7 +252,7 @@ def clean(spec: dict) -> dict:
         peers.append({"name": str(p["name"]).strip()[:40], **vals,
                       "source": ("Illustrative, not market data" if ill else str(p.get("source"))[:120]),
                       "illustrative": ill})
-    first = int(_num(spec.get("first_year")) or time.gmtime().tm_year + 1)
+    first = RP.year(_num(spec.get("first_year")), time.gmtime().tm_year + 1)
     years = max(3, min(10, int(_num(spec.get("years")) or 5)))
     company = re.sub(r"\s+", " ", str(spec.get("company") or "Target")).strip()[:60] or "Target"
     wanted = [str(p.get("ticker") or p.get("name") or "").strip() for p in spec.get("peers") or []
@@ -349,6 +356,7 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
     tr_names = []
     for t in s["tranches"]:
         k = _slug(t["label"]).lower()
+        k = k if k[0].isalpha() else f"debt_{k}"        # "3.5x senior": a name in Excel cannot start with a digit
         while f"{k}_x" in {x["multiple"] for x in tr_names}:
             k += "_b"
         book.add(f"{t['label']}: amount (x LTM EBITDA)", t["multiple"], "x", name=f"{k}_x", source=t["source"],
@@ -463,6 +471,7 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
     B.add_check(wb, "Returns grid: the centre cell equals the LBO's IRR",
                 f"=IF({RECAP_ON},0,IFERROR(returns_irr_base-lbo_irr,1))", sheet="Checks")
     write_sensitivities(wb, rw, wb["Scenarios"], model, tr_names, lr, an, n, rows, LC, LL, lbo["header_row"])
+    wb["Scenarios"].print_area = "A1:G40"      # working: one page shows how a run is built, not 70 pages of the rest
 
     # ---- Comps
     methods = []
@@ -1078,14 +1087,12 @@ def ask_peers(task: str, client, model: str, task_id: str) -> dict:
     given = peers_given(task)
     if given:                                        # the user's confirmed list: no model call for it
         return {"title": "Trading comparables", "target": "", "peers": [{"name": g, "named": True} for g in given]}
-    r = client.chat(model=model, messages=[{"role": "system", "content": PEERS_PROMPT},
-                                           {"role": "user", "content": task[:20000]}],
-                    max_tokens=3000, temperature=0.0, task_id=f"{task_id}-peers",
-                    extra={"response_format": {"type": "json_object"}})
-    txt = (((r or {}).get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-    if "{" not in txt:
-        raise RuntimeError("the model did not name the peers")
-    return json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
+    try:
+        return RP.ask(client, PEERS_SHAPE, (3000, 6000), model=model,
+                      messages=[{"role": "system", "content": PEERS_PROMPT}, {"role": "user", "content": task[:20000]}],
+                      temperature=0.0, task_id=f"{task_id}-peers", extra={"response_format": {"type": "json_object"}})
+    except RuntimeError as e:
+        raise RuntimeError(f"the model did not name the peers: {e}") from None
 
 
 def build_comps(spec: dict, root, name: str | None = None, **kw) -> dict:

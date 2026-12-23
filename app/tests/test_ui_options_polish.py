@@ -18,7 +18,7 @@ def test_each_answer_has_a_choice_mark_and_its_number_key():
     js = _card_js()
     assert js.count("${QIND}") == 2                                   # every option and the "Something else" row
     assert js.count('<kbd class="qk">') == 2 and "${QCHECK}" not in js  # the number on the right, no stray tick
-    assert 'class="qind"' in APP_JS and "qrec" in js and "Select all that apply" in js
+    assert 'class="qind"' in APP_JS and "qrec" in js and 'T("ask.all_that_apply")' in js
 
 
 def test_the_answers_are_one_list_not_a_stack_of_boxes():

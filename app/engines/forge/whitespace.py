@@ -243,8 +243,10 @@ def _text_ink(sh):
                 cur, wline = word, _width(word, pt)
             else:
                 cur, wline = trial, w
+            if wrap and wline > inner:                 # a word longer than the line (a web address) runs on over more
+                lines, wline = lines + int(wline / inner), wline % inner
         wmax = max(wmax, wline)
-        h += lines * pt * 1.2 / 72
+        h += lines * pt * 1.2 / 72 + (p.space_before.pt / 72 if h and p.space_before else 0)
     w = min(inner, wmax) if wrap else wmax
     h = h + mt + mb
     if bh:
@@ -319,6 +321,21 @@ def slide_items(slide, cfg: dict, slide_w: float = 13.333) -> dict:
 
 def _words(text: str) -> int:
     return len(re.findall(r"\w[\w'%$£€.,-]*", text))
+
+
+_COUNT = re.compile(r"^(?:0\d|\d)\.?$")
+
+
+def _count_mark(sh) -> bool:
+    """The page's own "01" or "02" beside a point: not a figure."""
+    return "role_numeral" in str(sh.name) and bool(_COUNT.match(sh.text_frame.text.strip()))
+
+
+def _own_words(t: dict) -> str:
+    """A row's words without the page's own count over them ("1" on its own line, then the point)."""
+    head, _nl, rest = t["sh"].text_frame.text.strip().partition("\n")
+    row = re.match(r"ov_(?:Point|Step)\d+$", str(t["sh"].name)) and rest and _COUNT.match(head.strip())
+    return rest if row else t["text"]
 
 
 def _numbers(text: str) -> set[str]:
@@ -403,7 +420,7 @@ def quality_slide(slide, cfg: dict | None = None, slide_w: float = 13.333) -> di
     """Run the four detectors on one python-pptx slide."""
     cfg = cfg or GATE_DEFAULTS
     it = slide_items(slide, cfg, slide_w)
-    text_all = " ".join(t["text"] for t in it["text"])
+    text_all = " ".join(_own_words(t) for t in it["text"] if not _count_mark(t["sh"]))
     words = _words(text_all)
     nums = _numbers(text_all)
     charts = [_chart_points(sh.chart) for sh, _r in it["charts"]]
@@ -417,7 +434,7 @@ def quality_slide(slide, cfg: dict | None = None, slide_w: float = 13.333) -> di
             cells = 6
         if cells >= 6:
             real_tables.append(sh)
-    tiles = [c for c in it["containers"] if c[2]]
+    tiles = [c for c in it["containers"] if c[2] and "role_numeral" not in str(c[0].name)]     # the block and its band: one
     exhibit = bool(real_charts or real_tables or it["pictures"] or len(it["flow"]) >= 2 or len(tiles) >= 3
                    or len(it["icons"]) >= 6)
     m, probs = dead_space(it, cfg)

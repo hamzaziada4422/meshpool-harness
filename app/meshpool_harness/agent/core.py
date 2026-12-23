@@ -544,7 +544,7 @@ T.SCHEMAS.setdefault("office_task", T._fn(
      "density": {"type": "string", "enum": ["present", "balanced", "read"],
                  "description": "slides: present (visual, few words, to present live), balanced, read (dense pre-read)"},
      "slides": {"type": "integer", "description": "slides: number of slides"},
-     "theme": {"type": "string", "description": "slides: navy, ocean, forest, burgundy, graphite or mono"},
+     "theme": {"type": "string", "description": "slides: only when the user asks for one: navy, ocean, forest, burgundy, graphite or mono"},
      "opening": T.S, "closing": T.S, "sources": T.S,
      "brief_ok": {"type": "boolean", "description": "slides: build now with the recommended answers to anything "
                                                     "not given, without asking"}}, ["engine", "request"]))
@@ -843,7 +843,8 @@ RESUME_NOTE = ("\n\n\u200b[meshpool] Your previous turn was cut off by an error 
 
 
 def _rate_limit_budget() -> float:
-    """How long one model call waits out rate limits before the turn ends (MH_RATE_LIMIT_WAIT_S, 30 min)."""
+    """The longest one model call waits out rate limits, for a run nobody watches (MH_RATE_LIMIT_WAIT_S, 30 min).
+    Agent._rate_budget gives a chat someone is in less."""
     try:
         return max(0.0, float(os.environ.get("MH_RATE_LIMIT_WAIT_S", "1800")))
     except ValueError:
@@ -1133,7 +1134,28 @@ def _in_root(s: str, root) -> str:
     return re.sub(re.escape(r) + r"(?=[/\\\s'\";&|)]|$)", ".", s)
 
 
+_MILDER = ("Install software", "Send your commits", "Download from", "Use the internet", "Use files outside")
+_SHELL_C = re.compile(r"\b(?:ba|z|da|k)?sh\s+(?:-\w+\s+)*-\w*c\s+(['\"])(.*?)\1", re.S)
+
+
 def _plain_command_title(script: str, root=None) -> str:
+    """The card's title (_command_title), with what is lost always named first: a chain that deletes files, or throws
+    away work with git, and then reaches the network asked only about the network. `sh -c "..."` is read as its steps."""
+    title, s = _command_title(script, root), str(script or "")
+    if not title.startswith(_MILDER):
+        return title
+    s = _SHELL_C.sub(lambda m: "; " + m.group(2) + " ;", s)
+    steps = [x for x in re.split(r"&&|\|\||[;|\n]", s) if x.strip()]
+    if PR.DELETES.search(s):
+        gone = list(dict.fromkeys(m.group(0).rsplit("/", 1)[-1] for x in steps if PR.DELETES.search(x)
+                                  for m in _FILE_WORD.finditer(x)))[:3]
+        lost = "Delete " + (", ".join(gone) or "files")
+    else:
+        lost = _git_discard_title(steps).rstrip("?")
+    return f"{lost} and {title[0].lower()}{title[1:]}" if lost else title
+
+
+def _command_title(script: str, root=None) -> str:
     """What a command does, in words a person can judge, for the approval card (persona runs, 0.0.18: every card was
     a raw `D=/tmp/...; python3 -I -c "..."` line nobody could judge). The command itself stays below the title.
     Never milder than the command (review, 0.0.18): "Read" only when every step only reads, a write, delete or the
@@ -1290,11 +1312,12 @@ def _no_heredocs(script: str) -> str:
     return "\n".join(out)
 
 
-def plain_step(name: str, summary: str, mcp: bool = False) -> dict | None:
+def plain_step(name: str, summary: str, mcp: bool = False, root=None) -> dict | None:
     """The step row of one tool call in plain words, for Chat mode: {"base": "Create a.html", "run": "Creating a.html",
     "done": "Created a.html"}; None when the tool needs no change (its row already reads well). It reads the same plain
     titles the approval cards use (_plain_command_title, office_card), so the page never guesses at a command. A title
-    never holds file contents: the raw command stays in the step's details."""
+    never holds file contents: the raw command stays in the step's details. `root` is the folder the chat works in: a
+    step on a file there is not "files in your home folder"."""
     nm = str(name or "").replace("-", "_")
     short = nm.split("__", 2)[-1] if nm.startswith("mcp__") else nm
     s = str(summary or "")
@@ -1304,7 +1327,7 @@ def plain_step(name: str, summary: str, mcp: bool = False) -> dict | None:
             return {"base": "Change " + tail, "run": "Changing " + tail, "done": "Changed " + tail}
         script = s.replace(" ; ", "\n") if short == "bash_many" else s
         script = _no_heredocs(re.sub(r"^cd\s+\S+\s*&&\s*", "", script))
-        base, run, done = _plain_forms(_plain_command_title(script)) or ("Run a command", "Running a command", "Ran a command")
+        base, run, done = _plain_forms(_plain_command_title(script, root)) or ("Run a command", "Running a command", "Ran a command")
         return {"base": base[:90], "run": run[:90], "done": done[:90]}
     if short == "read_document":
         f = ""
@@ -4102,6 +4125,7 @@ from meshpool_harness.agent.review_loop import ReviewLoopMixin  # noqa: E402
 class Agent(GuardsMixin, ReviewLoopMixin):
     _model_prog = 0.0
     no_internet = False    # "No internet for this chat" (or its project): no web tools, no online apps (offline.py)
+    _rate_at = None        # (next try, give up, why) while a call waits out a rate limit (rate_wait)
     model_req_at = None    # when the model call now running began; None while no request is made or waited on
     office_on = False      # a message in this chat asked for an office file: Codex style shows the office tools too
     browser_on = False     # a message in this chat is about a web page or app UI: Codex style shows the browser tools
@@ -4856,7 +4880,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self._stop = True
         try:                                             # builds of this chat running in the background end too
             fn = getattr(getattr(self, "mcp", None), "stop_chat", None)
-            if fn:
+            if fn and not getattr(self, "keep_builds", False):     # (not the user's Stop: the chat closes)
                 fn()
         except Exception as _e:  # noqa: BLE001 - Stop never fails
             swallowed(_e, "agent.core.stop")
@@ -5125,6 +5149,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 d = {"in": int(r.get("in") or 0), "cached": int(r.get("cached") or 0), "out": int(r.get("out") or 0),
                      "calls": 1}
                 more = {"cost": c or 0.0, "unpriced_calls": int(c is None), "unreported_calls": int(not r.get("reported")),
+                        "failed_calls": int(c is None and bool(r.get("failed"))),        # no answer came: nothing to price
                         "cache_write": int(r.get("cache_write") or 0), "reasoning": int(r.get("reasoning") or 0)}
                 for tot in (self.usage, turn) if isinstance(turn, dict) else (self.usage,):
                     for k, v in {**d, **more}.items():
@@ -5483,6 +5508,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 from meshpool_harness.agent import tidy as TD
                 if TD.enabled():
                     self._tidy_before = TD.snapshot(self.root)
+                    TD.begin(self, self._tidy_before, self._tidy_t0)
             except Exception as _e:  # noqa: BLE001 - tidying never stops a turn
                 swallowed(_e, "agent.core.tidy_snapshot")
 
@@ -5874,7 +5900,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         from meshpool_harness.core import deliver as _DL
                         asked = next((str(m.get("content") or "") for m in reversed(self.messages) if m.get("role") == "user"
                                       and not str(m.get("content") or "").startswith("[meshpool]")), "")
-                        gone = _DL.claims_missing(content, self.root, [], asked)
+                        wrote = sorted(getattr(self.ws, "turn_files", None) or set())
+                        wrote += Agent._office_made_by_script(self, wrote, Agent._GATE_EXT + (".pdf",))
+                        gone = _DL.claims_missing(content, self.root, _DL.verified(wrote, self.root)[0], asked)
                         if gone and g.get("file_claim_nudges", 0) < 2:
                             g["file_claim_nudges"] = g.get("file_claim_nudges", 0) + 1
                             self.messages.append({"role": "user", "content": (
@@ -6340,10 +6368,15 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     if not self._pace_wrapped:
                         from meshpool_harness.agent import look as _LOOK   # look at a page or file it made (0.0.18)
                         n0 = len(self.messages)
-                        again, final = _LOOK.gate(self, g, final, turn=turn)
+                        rounds = (g.get("look") or {}).get("rounds", 0)
+                        again, final = _LOOK.gate(self, g, final, turn=turn, announce_round=False)
                         if again and self._office_deliverable(g) and self._held_back(g, "presentation", n0):
                             g.setdefault("look", {})["done"] = True
                             again, final = _LOOK.gate(self, g, final, turn=turn)
+                        elif again and (g.get("look") or {}).get("rounds", 0) > rounds:
+                            # said only now (0.0.52): a round that was announced and then held back took the finished
+                            # reply off the screen, and no other reply came
+                            self.emit({"type": "review_round", "round": g["look"]["rounds"]})
                         if again:
                             continue
                     n0 = len(self.messages)
@@ -6518,7 +6551,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             elif re.search(r"HTTP 0|connection problem|timed out|urlopen error", msg, re.I) and \
                     "answers small requests" not in msg and self._recover_off():
                 msg = (f"Couldn't reach the model endpoint ({self._endpoint_host()}). Check the network and the "
-                       "endpoint address in Settings; `meshpool check --live` tests it.")
+                       "endpoint address in Settings.")
             elif re.search(r"HTTP 0|connection problem|timed out|urlopen error", msg, re.I):
                 msg = ("Couldn't reach the model, even after waiting for the endpoint to come back. Send \"continue\" "
                        "to pick up where it stopped; the next try starts on a fresh route."
@@ -6526,8 +6559,13 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                        "The endpoint answers small requests, but this conversation's requests keep failing. Send a "
                        "message to try again, or start a new chat.")
             elif re.search(r"HTTP 429", msg):
-                msg = ("The model is busy right now (rate limited). Everything done so far is kept: send \"continue\" "
-                       "to pick up where it stopped.")
+                spent = re.search(r"\[rate limited for ([^\]]+)\]", msg)
+                resets = re.search(r"the limit resets in ([^,\]]+)", msg)
+                msg = ("The model is busy right now (rate limited)."
+                       + (f" meshpool tried for {spent.group(1)}, then stopped." if spent and spent.group(1) != "0 s" else
+                          f" The model service takes requests again in {resets.group(1)}." if resets else "")
+                       + " Everything done so far is kept: press Try again" + (" then" if resets else "")
+                       + ", or send \"continue\", to pick up where it stopped.")
             elif re.search(r"HTTP 5\d\d", msg):
                 msg = "The model service had a problem. Send \"continue\" in a moment to pick up where it stopped."
             if re.search(r"HTTP 0|connection problem|timed out|urlopen error|HTTP 5\d\d", raw, re.I):
@@ -6880,15 +6918,18 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         """Work chats: the files this turn created in the user's folder that they did not ask for (scripts, JSON
         batches, CSV dumps, working copies of a workbook) are moved to .meshpool/work/<stamp>/ and the chat says so
         (agent/tidy.py; the Ferrari deck chat left about 70 such files and no deck)."""
-        before = getattr(self, "_tidy_before", None)
         self._tidy_before = None
-        if before is None:
-            return
         try:
             from meshpool_harness.agent import tidy as TD
-            texts = list(getattr(self, "_user_said", None) or []) or [getattr(self, "_asked_text", "") or ""]
-            TD.hide_sidecars(self.root, before, getattr(self, "_tidy_t0", 0.0))
-            files = TD.strays(self.root, before, texts, getattr(self, "_tidy_t0", 0.0))
+            turn = TD.end(self)
+            if turn is None:                               # another chat is still at work here: it tidies for both
+                return
+            before, texts, t0 = turn
+            TD.hide_sidecars(self.root, before, t0)
+            files = TD.strays(self.root, before, texts, t0)
+            if files:
+                other = TD.built_for_others(str(getattr(getattr(self, "mcp", None), "chat", "") or ""), t0)
+                files = [f for f in files if os.path.realpath(f) not in other]
             folder, moved = TD.put_away(self.root, files)
             if not moved:
                 return
@@ -7209,11 +7250,16 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                      "revise_slides", "add_slides"):
             text = str(out or "")
             m = self._JOB_ID.search(text)
-            if self._JOB_OVER.search(text) and not text.startswith("Still working"):
+            going = re.search(r"(?m)^Still working", text)     # a tool's answer comes wrapped: never its first characters
+            if self._JOB_OVER.search(text) and not going:
                 g.pop("office_job", None)
             elif m:
                 g["office_job"] = m.group(1) or m.group(2)
-            if not text.startswith("Still working") and short != "revise_slides" and \
+                if short == "revise_slides" and going:
+                    g.pop("office_done", None)     # 0.0.52: the one repair of a flagged deck is waited for. Its status call
+                                                   # was refused as "one call too many": the repair ran on unseen, and the
+                                                   # reply named the faults it was fixing
+            if not going and short != "revise_slides" and \
                     re.search(r"(?m)^Files:|\bFiles: -|\bthe file is built\b|\bSaved as:", text) and \
                     not re.search(r"EMPTY SHELL, NOT A MODEL|DRAFT, NOT FINISHED", text):
                 g["office_done"] = 0               # the file is done: a few more calls, then the answer
@@ -8131,7 +8177,16 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return self._chat_call(turn)
         finally:
             done.set()
-            self.model_req_at = None
+            self.model_req_at = self._rate_at = None
+
+    def rate_wait(self) -> dict | None:
+        """While the model service answers "too many requests": seconds to the next try and until meshpool gives up, and
+        why ("busy", or "usage" for a plan's usage limit). None when no call is waiting."""
+        at = self._rate_at
+        if not at:
+            return None
+        now = time.time()
+        return {"next": max(0.0, at[0] - now), "left": max(0.0, at[1] - now), "why": at[2]}
 
     def _wait_notes(self, done: threading.Event):
         """While the model says nothing (no text, no reasoning), tell the front end once a minute: a model_wait event
@@ -8190,7 +8245,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self._down_spent = 0.0                             # time this call spent waiting out an outage (all recoveries)
         # Rate limits are waited out on their own clock, not counted as failed attempts: a long task that hits the
         # key's limit carries on when the limit resets instead of ending the turn after a few minutes.
-        rl_waited, rl_budget, rl_told = 0.0, _rate_limit_budget(), -1e9
+        rl_waited, rl_budget, rl_told = 0.0, self._rate_budget(), -1e9
+        rl_long = max(rl_budget, _rate_limit_budget())     # a wait the service states itself may take this long
         self._first_scale = 1.0
         silent, silent_budget = 0.0, None                  # seconds spent on requests that ended in silence
         fixed: set = set()                                 # (action, field) refusals already fixed in this call
@@ -8276,12 +8332,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     # A ChatGPT plan limit: wait for it only when it resets within the wait budget; one that resets
                     # in hours or days ends the turn at once (the next message picks the task up).
                     left = (getattr(e, "resets_at", None) or 0) - time.time()
-                    if 0 < left + 5 <= rl_budget - rl_waited:
+                    if 0 < left + 5 <= rl_long - rl_waited:
                         wait = left + 5
                         rl_waited += wait
                         attempt -= 1
-                        self.emit({"type": "status", "text": f"Usage limit reached. It resets in {_dur(wait)}; this "
-                                                             "task waits and carries on then. Press Stop to end."})
+                        self._rate_at = (time.time() + wait, time.time() + wait, "usage")
+                        self.emit({"type": "status", "busy": True,
+                                   "text": f"Usage limit reached. It resets in {_dur(wait)}; this "
+                                           "task waits and carries on then. Press Stop to end."})
                         self._sleep(wait)
                         continue
                     raise
@@ -8466,6 +8524,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     if left <= 0:                          # waited the whole budget: end the turn, resumable
                         raise RuntimeError(msg + f" [rate limited for {_dur(rl_waited)}]")
                     stated = stated_wait(msg)
+                    if stated is not None and left < stated <= rl_long - rl_waited:
+                        rl_budget, left = rl_waited + stated, stated   # the service named the time: keep to it, once
                     if stated is not None and stated > left:   # the stated reset is past the wait budget: end now (resumable)
                         raise RuntimeError(msg + f" [rate limited: the limit resets in {_dur(stated)}, which is past "
                                                  f"the wait budget of {_dur(rl_budget)}; send a message to carry on "
@@ -8474,12 +8534,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     wait = min(left, rate_limit_wait(msg, self._n429, cap=left))
                     rl_waited += wait
                     attempt -= 1                           # a rate limit is not a failed attempt
+                    # the page counts down from rate_wait(), which every try renews; the chat log gets a line a minute
+                    self._rate_at = (time.time() + wait, time.time() + left, "busy")
                     if rl_waited - wait - rl_told >= 60 or wait >= 60:   # one line, then at most one a minute
                         rl_told = rl_waited - wait
-                        so_far = f" (rate limited for {_dur(rl_told)} so far)" if rl_told > 0 else ""
-                        self.emit({"type": "status", "text": f"Rate limited by the endpoint{so_far}. Waiting "
-                                                             f"{_dur(wait)}, then carrying on where it stopped. "
-                                                             "Press Stop to end."})
+                        so_far = f"Rate limited for {_dur(rl_told)} so far. " if rl_told > 0 else ""
+                        self.emit({"type": "status", "busy": True,
+                                   "text": f"The model is busy (rate limited). {so_far}Trying again in {_dur(wait)}; if "
+                                           f"it stays busy, meshpool stops in about {_dur(left)}. Press Stop to end."})
                     self._sleep_unless_switched(wait)        # a model pick ends the wait (MP-00B)
                     continue
                 if kind == "gateway_reject" and attempt >= 2:
@@ -8909,6 +8971,16 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             return bool(live() if callable(live) else live)
         except Exception:  # noqa: BLE001
             return False
+
+    def _rate_budget(self) -> float:
+        """Seconds one model call waits out rate limits. 30 minutes so that a long task left alone carries on when the
+        limit resets (a scheduled run, `meshpool -p`, the app closed). Someone in the chat sat in front of "Still working"
+        for all of it: there it is 5 minutes, or 15 in Full access, which is left to run (as _recover_budget has it).
+        Then the chat says so, with Try again. MH_RATE_LIMIT_WAIT_S sets it for every run."""
+        if os.environ.get("MH_RATE_LIMIT_WAIT_S") or not self._watched() or getattr(self, "headless", False) \
+                or os.environ.get("MESHPOOL_HEADLESS") == "1":
+            return _rate_limit_budget()
+        return 900.0 if self.mode in C.FULL_MODES else 300.0
 
     def _recover_budget(self) -> float:
         """Seconds one model call may spend waiting for the endpoint, across all its recoveries. MH_RECOVER_MIN (or

@@ -6,6 +6,7 @@ Prints one line per check and a summary; exits 1 if anything failed.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -111,16 +112,24 @@ check("CI panel without a remote answers cleanly", "_http" not in c, c)
 # ---------------------------------------------------------------- harnesses
 h = call("/api/harnesses")
 ids = [x["id"] for x in h.get("harnesses", [])]
-for want in ("meshpool-auto", "meshpool-code", "meshpool-work", "pi", "hermes", "codex"):
+for want in ("meshpool-auto", "meshpool-code", "meshpool-work", "codex", "opencode", "openhands", "hermes-local"):
     check(f"harness listed: {want}", want in ids, ids)
-check("no agents Meshpool does not support", not {"claude-code", "gemini-cli"} & set(ids), ids)
+check("no agents Meshpool does not support", not {"claude-code", "gemini-cli", "pi"} & set(ids), ids)
+own = next((x for x in h.get("harnesses", []) if x["id"] == "hermes-local"), {})     # the user's own Hermes: never guessed at
+check("your own Hermes is offered only when it is installed, else with how to install it",
+      bool(own.get("available")) == bool(shutil.which("hermes")) and (own.get("available") or own.get("install")), own)
+# Agents a chat runs in here. Hermes comes with the packaged app only; the other two always do.
+AGENTS = [("meshpool-code", "code"), ("meshpool-work", "cowork")] + [("hermes", "cowork")] * ("hermes" in ids)
+if "hermes" not in ids:
+    print("note: Hermes comes with the packaged app; not in this build", flush=True)
 r = call("/api/harnesses", {"example": "goose"})
 check("add example harness", any(x["id"] == "goose" for x in r.get("harnesses", [])), r)
 r = call("/api/harnesses", {"remove": "goose"})
 check("remove example harness", not any(x["id"] == "goose" for x in r.get("harnesses", [])), r)
 r = call("/api/harnesses", {"default_mode": "cowork", "id": "meshpool-work"})
 check("set cowork default", r.get("defaults", {}).get("cowork") == "meshpool-work", r)
-call("/api/harnesses", {"default_mode": "cowork", "id": "hermes"})
+r = call("/api/harnesses", {"default_mode": "cowork", "id": "codex"})
+check("another agent can be the cowork default", r.get("defaults", {}).get("cowork") == "codex", r.get("defaults") or r)
 for task, cat in (("Fix the failing unit test in auth.py", "code"), ("Make a 10 slide deck on Q3 results", "documents"),
                   ("Build a revenue forecast in Excel", "data"), ("Research AI gateway pricing", "research"),
                   ("Find 30 leads and write cold emails", "gtm")):
@@ -129,7 +138,7 @@ for task, cat in (("Fix the failing unit test in auth.py", "code"), ("Make a 10 
 call("/api/harnesses", {"default_mode": "cowork", "id": "meshpool-work"})   # later suites expect the shipped default
 
 # ---------------------------------------------------------------- threads in every harness
-for hid, kind in (("meshpool-code", "code"), ("meshpool-work", "cowork"), ("pi", "code"), ("hermes", "cowork")):
+for hid, kind in AGENTS:
     for f in ("hello.py",):
         try:
             os.remove(os.path.join(P, f))
@@ -166,9 +175,8 @@ for hid, kind in (("meshpool-code", "code"), ("meshpool-work", "cowork"), ("pi",
     check(f"[{hid}] interrupt answers the new message", any("what is the time" in x for x in texts(v)), texts(v)[-2:])
     check(f"[{hid}] interrupt time under 20 s", time.time() - t0 < 20, round(time.time() - t0, 1))
     # model switch and plan
-    if hid in ("meshpool-code", "pi", "hermes"):
-        r = call(f"/api/agent/{sid}/model", {"model": mid})
-        check(f"[{hid}] switch model", "_http" not in r, r)
+    r = call(f"/api/agent/{sid}/model", {"model": mid})
+    check(f"[{hid}] switch model", "_http" not in r, r)
     r = call(f"/api/agent/{sid}/plan", {"on": True})
     check(f"[{hid}] plan mode on", r.get("plan") is True, r)
     call(f"/api/agent/{sid}/plan", {"on": False})
@@ -179,10 +187,10 @@ for hid, kind in (("meshpool-code", "code"), ("meshpool-work", "cowork"), ("pi",
     check(f"[{hid}] no errors in thread", not texts(v, "error"), texts(v, "error"))
 
 # documents through agents
-for hid in ("meshpool-code", "pi"):
-    v = call("/api/agent", {"workdir": P, "harness": hid, "kind": "code", "mode": "auto"})
-    if not v.get("id"):                    # e.g. Pi not installed: one failed check, not a crash of the whole run
-        check(f"[{hid}] reads a PDF through the document reader", False, v)
+for hid, kind in AGENTS[:2]:
+    v = call("/api/agent", {"workdir": P, "harness": hid, "kind": kind, "mode": "auto"})
+    if not v.get("id"):                    # one failed check, not a crash of the whole run
+        check(f"[{hid}] reads a PDF", False, v)
         continue
     time.sleep(2)
     call(f"/api/agent/{v['id']}/send", {"text": "read the pdf"})
@@ -248,9 +256,20 @@ if cid:
     check("connector disable", any(x["id"] == cid and not x["enabled"] for x in r.get("connectors", [])), r)
     r = call("/api/connectors", {"action": "disconnect", "id": cid})
     check("custom connector removed", not any(x["id"] == cid for x in r.get("connectors", [])), r)
-for c in ("notion", "apollo", "clickup"):
-    r = call("/api/connectors", {"action": "connect", "id": c}, timeout=60)
-    check(f"OAuth sign-in starts: {c}", str(r.get("url", "")).startswith("https://"), r)
+# a browser sign-in from start to end against a server on this computer; connectors_live.py checks the real services
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "tests"))
+import mock_mcp_server  # noqa: E402
+_httpd, signin_base = mock_mcp_server.start()
+cid = call("/api/connectors", {"action": "custom", "name": "Test sign-in server", "url": signin_base + "/oauth/mcp"}).get("id")
+r = call("/api/connectors", {"action": "connect", "id": cid}, timeout=60)
+check("OAuth sign-in starts", str(r.get("url", "")).startswith(signin_base), r)
+if r.get("url"):
+    try:                                                      # approves at once and goes back to the app with a code
+        said = urllib.request.urlopen(r["url"], timeout=60).read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:                       # the page says why; the rest of the suite still runs
+        said = f"HTTP {e.code}: " + e.read().decode("utf-8", "replace")
+    check("OAuth sign-in connects the app", not said.startswith("HTTP ") and any(x["id"] == cid and x["connected"] for x in call("/api/connectors").get("connectors", [])), said[-300:])
+call("/api/connectors", {"action": "disconnect", "id": cid})
 r = call("/api/connectors", {"action": "token", "id": "instantly", "token": "test-not-real"})
 check("token connector saves", any(x["id"] == "instantly" and x["connected"] for x in r.get("connectors", [])), r)
 call("/api/connectors", {"action": "disconnect", "id": "instantly"})

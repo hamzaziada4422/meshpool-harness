@@ -166,6 +166,9 @@ def source_theme(prs) -> tuple[dict, dict]:
 
 def target_theme(sl) -> dict:
     """The deck's palette (slot -> hex) read from the slide's theme part; the engine's default when unreadable."""
+    from .client_frame import palette
+    if palette():                                                  # a client's page: what each role shows on it
+        return palette()
     try:
         master = sl.slide_layout.slide_master
         for rel in master.part.rels.values():
@@ -261,7 +264,9 @@ class Mapper:
 
     def convert(self, c):
         """Replace colour element c by a schemeClr of its role (children, transforms and alpha dropped)."""
-        new = etree.Element(a("schemeClr"), val=self.role(self.effective(c)))
+        from .client_frame import same_colour
+        hexv = self.effective(c)
+        new = etree.Element(a("schemeClr"), val=same_colour(hexv) or self.role(hexv))
         par = c.getparent()
         par.replace(c, new)
         return new
@@ -1230,6 +1235,8 @@ def _fit_shape(el, k, s, ctx, n, mult=(1.0, 1.0)):
     # 0.0.34: text lifted to the deck's floor (lib_floor) that no longer fits a small shape (a "Step 1" in a
     # chevron) goes back down, to the hard floor, before anything is cut
     def _label_wraps():                                    # a label of up to three words meant for one line
+        if s.get("own") and len(blocks) == 1 and 2.6 * blocks[0]["size"] / 72 <= ih:
+            return False                                   # the client's own page: two lines fit, at the size of its neighbours
         return any(len(b["text"].split()) <= 3 and R._need([b], iw) <= 1.6 * b["size"] / 72 and
                    1.3 * R._need_w(b["text"], b["size"], True) > iw and b["size"] > MIN_PT for b in blocks)
     while (R._need(blocks, 0.92 * iw) > ih + 0.04 and any(b["size"] > MIN_PT for b in blocks)) or _label_wraps():
@@ -1591,7 +1598,7 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
         from .assets import adapt as AD
         rects = {k: _rect(el) for k, el in kept if _rect(el) is not None}
         pl = AD.plan(rects, ad.get("units") or [], ad.get("kind") or "", ad.get("n"), ad.get("box_aspect"),
-                     ad.get("keep"))
+                     ad.get("keep"), bool(ad.get("fill")))
         if pl is None:
             return False, "the layout cannot be adapted to this slide"
         kept = AD.to_elements(kept, pl, _sys.modules[__name__])
@@ -1654,9 +1661,15 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
     if reg:
         _even_segments(placed, len(s.get("steps") or []) or len([v for v in (slots or {}).values()]) // 2)
         _ungray(placed)                                     # a wheel's tan rim; other layouts keep their gray (it loses)
-    _line_only(placed)                                      # gray decoration becomes thin accent line work
-    _open_panels(placed)                                    # panels open on white, as the native slides draw them
-    if os.environ.get("MH_LIBRARY_VISIBLE_MARKS", "1") != "0":
+    if not isinstance(s.get("highlight"), int):
+        _one_colour(placed)
+    from .client_frame import frame
+    keep = bool(s.get("own") and frame())                   # the client's own page on their template keeps its tints
+    if not keep:
+        _line_only(placed)                                  # gray decoration becomes thin accent line work
+    if not s.get("own"):                                    # (and its cards on any page)
+        _open_panels(placed)                                # panels open on white, as the native slides draw them
+    if not keep and os.environ.get("MH_LIBRARY_VISIBLE_MARKS", "1") != "0":
         _visible_marks([el for _, el in placed])        # 0.0.34: gray and ghost marks take the deck's mid accent
     if isinstance(s.get("highlight"), int) and units_after:
         import sys as _sys
@@ -1678,6 +1691,9 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
             elif _is_table(node):
                 _fit_table(node, k, s, ctx, n)
     _same_size(placed, s.get("even"))
+    if units_after:
+        _same_size(placed, _twins(placed, units_after))
+    _fill_cards(placed)
     for k, el in placed:                                    # the preparation mark never reaches the deck
         for bp in el.iter(a("bodyPr")):
             bp.attrib.pop(GROW, None)
@@ -1874,6 +1890,17 @@ def _same_size(placed, groups):
                 r_.set("sz", str(m))
 
 
+def _twins(placed, units) -> list:
+    """The text shapes of one size in different units of a re-counted layout: the names in its chevrons, the words under them."""
+    unit = {int(k): i for i, u in enumerate(units) for k in u if str(k).lstrip("-").isdigit()}
+    by: dict[tuple, list] = {}
+    for k, el in placed:
+        r = _rect(el)
+        if k in unit and r and local(el) == "sp" and _has_text(el):
+            by.setdefault((round(r[2] / EMU, 1), round(r[3] / EMU, 1)), []).append(k)
+    return [g for g in by.values() if len({unit[k] for k in g}) == len(g) > 1]
+
+
 def _mid_gray(c) -> bool:
     """A colour element that comes out a neutral mid gray on a white page: a gray srgbClr or prstClr, or white or
     black darkened or lightened by lumMod/lumOff into the middle."""
@@ -1979,6 +2006,28 @@ def _ungray(placed):
                 else None
             if lc is not None and local(lc) == "schemeClr" and lc.get("val") in ("accent5", "accent6"):
                 lc.set("val", "accent1")
+
+
+def _one_colour(placed):
+    """A row of arrows that alternated between two colours lost its beat when the slide had fewer steps than the page: one
+    lighter step was left, as if it were marked. The row takes the colour most of its arrows have; a row that still
+    alternates keeps it."""
+    row = []
+    for _, el in placed:
+        sp = _spPr(el) if local(el) == "sp" and _has_text(el) else None
+        g = sp.find(a("prstGeom")) if sp is not None else None
+        f = _fill_el(sp) if sp is not None else None
+        if g is not None and g.get("prst") in ("chevron", "homePlate") and f is not None and _rect(el):
+            row.append((_rect(el), etree.tostring(f), f))
+    row.sort(key=lambda r: r[0][0])
+    said = [c for _r, c, _f in row]
+    if len(row) < 3 or len(set(said)) != 2 or any(abs(r[0][1] - row[0][0][1]) > 0.05 * EMU for r in row) or \
+            all(p != q for p, q in zip(said, said[1:])):
+        return
+    most = max(set(said), key=said.count)
+    for _r, c, f in row:
+        if c != most and said.count(most) > len(said) / 2:
+            f.getparent().replace(f, etree.fromstring(most))
 
 
 def _text_to_front(placed):
@@ -2098,6 +2147,45 @@ def _set_fill_role(el, role):
     c = _first_color(f) if f is not None and local(f) == "solidFill" else None
     if c is not None:
         c.set("val", role)
+
+
+def _fill_cards(placed) -> None:
+    """Tall equal cards that hold a few words each: the words grow together, within the deck's scale, and stand in the
+    middle of their card. At the layout's own size two short lines sat at the top of a card three inches tall."""
+    from .libcheck import HOLLOW, scale
+    by: dict[tuple, list] = {}
+    for _k, el in placed:
+        r = _rect(el)
+        if r and local(el) == "sp" and _has_text(el) and r[3] >= 1.5 * EMU:
+            by.setdefault(tuple(round(v / EMU, 1) for v in r[1:]), []).append((el, r))
+    rects = [(el, _rect(el)) for _k, el in placed]
+    cap = scale()["words"]
+    for g in by.values():
+        inside = any(o is not el and q and r[0] <= q[0] + q[2] / 2 <= r[0] + r[2] and r[1] <= q[1] + q[3] / 2 <= r[1] + r[3]
+                     for el, r in g for o, q in rects)         # an icon or a number stands in the card: left as drawn
+        plans = [_shape_blocks(el) for el, _r in g]
+        if len(g) < 2 or inside or any(not bl or room[0] < 1 or room[1] < 1 for bl, room in plans):
+            continue
+
+        def share(z):
+            return max(R._need([{**b, "size": b["size"] + z} for b in bl], 0.92 * room[0]) / room[1] for bl, room in plans)
+
+        if share(0) >= HOLLOW:
+            continue
+        top = max(b["size"] for bl, _room in plans for b in bl)
+        z = 0
+        while top + z + 1 <= cap and share(z + 1) <= 0.7 and all(
+                R._need_w(wd, b["size"] + z + 1, b["bold"]) * 1.08 <= room[0]
+                for bl, room in plans for b in bl for wd in b["text"].split()):
+            z += 1
+        for el, _r in g:
+            for tag in ("rPr", "endParaRPr"):
+                for r_ in el.iter(a(tag)):
+                    if r_.get("sz"):
+                        r_.set("sz", str(int(r_.get("sz")) + 100 * z))
+            bp = el.find(f"{pn('txBody')}/{a('bodyPr')}")
+            if bp is not None:
+                bp.set("anchor", "ctr")
 
 
 def _even(placed, groups):
@@ -2337,7 +2425,7 @@ def _fallback_dict(s, why: str) -> dict:
             and fb.get("archetype") not in R.DIVIDERS):
         fb = _plain_fallback(s)
     fb = dict(fb)
-    for key in ("title", "subtitle", "source", "footnotes", "node", "id", "section", "density", "title_prov"):
+    for key in ("title", "subtitle", "source", "footnotes", "node", "id", "section", "density", "title_prov", "_section", "tracker", "topic"):
         if s.get(key) is not None and fb.get(key) is None:
             fb[key] = s[key]
     fb = R.normalize(fb)
@@ -2430,11 +2518,22 @@ def below_band(lead: str, bullets: list, w: float, h: float) -> float:
     return min(0.4 * h, max(0.8, R._need(bl, w - 0.3) + 0.25))
 
 
+def _own(item: str) -> bool:
+    """A layout from the user's own or the firm's library: always kept, it is what they asked decks to look like."""
+    from .library import _in
+    return not _in(kb.builtin_root(), item)
+
+
 def a_library(ctx, s, sl, n):
     """A library layout drawn as native shapes in the body, with the takeaway and bullets in the right third."""
     item = (s.get("item") or "").strip() if isinstance(s.get("item"), str) else ""
     if not kb.available():
         return _draw_fallback(ctx, s, sl, n, "the slide library is off")
+    if getattr(ctx, "variant", 0) and s.get("fallback") and not _own(item):   # a built-in layout that leaves the page
+        from .library_pick import TRIAL
+        if TRIAL.get("depth"):                             # measured against the native page: as itself, never as that page
+            raise ValueError("a layout on trial has no other form")
+        return _draw_fallback(ctx, s, sl, n, "the built-in layout broke a spacing rule")    # uneven: drawn natively
     info = analyse(item) if item else {"ok": False, "reason": "no item was named", "slots": []}
     if not info["ok"]:
         return _draw_fallback(ctx, s, sl, n, info["reason"])

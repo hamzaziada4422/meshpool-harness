@@ -19,6 +19,7 @@ from pathlib import Path
 
 from meshpool_harness import config as C
 from meshpool_harness.core import http as _mhttp
+from meshpool_harness.errors import why as _why
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -999,6 +1000,11 @@ def term_stop(tid: str) -> dict:
     return term_view(tid, 0) if t else {}
 
 
+def term_owns_live(owner: str) -> bool:
+    """A command this chat ran in the Terminal panel still runs."""
+    return bool(owner) and any(t.get("owner") == owner and t.get("rc") is None for t in list(TERMS.values()))
+
+
 def term_stop_owner(owner: str) -> None:
     """A chat is closed: the commands it ran in the Terminal panel and its shells end, with all they started."""
     from meshpool_harness.ui import pty_term as PT
@@ -1031,7 +1037,7 @@ def term_stop_all() -> None:
 # ======================================== usage ===================================================================
 _LEGACY_MODEL = "unknown (before usage tracking)"
 _BUCKET_KEYS = ("in", "cached", "out", "calls", "cost", "unpriced_calls", "unreported_calls", "cache_write", "reasoning",
-                "saved", "list_calls")
+                "saved", "list_calls", "failed_calls")
 
 
 def usage(since: float = 0) -> dict:
@@ -1040,6 +1046,7 @@ def usage(since: float = 0) -> dict:
     from meshpool_harness import session_store as SS
     from meshpool_harness.agent.core import SESSIONS
     from meshpool_harness.core import gateway, usage as U
+    from meshpool_harness.ui import account_api
     U.flush()
     recs = [r for r in U.read_records(since=since) if isinstance(r, dict)]
     s = U.summarize(recs)
@@ -1097,6 +1104,7 @@ def usage(since: float = 0) -> dict:
         bm["threads"] += 1
     rows.sort(key=lambda r: -(r["updated"] or 0))
     return {"total": total, "by_model": by_model, "by_source": s["by_source"], "threads": rows[:200],
+            "today": account_api.today_spend(records=None if since else recs),
             "gateway": gateway.snapshot()}
 
 
@@ -1145,7 +1153,7 @@ def _gh_api(path: str, token: str, method: str = "GET", body: dict | None = None
             raise ValueError("Connect GitHub (Settings, Connectors) to see pull requests and checks for this repository.")
         raise ValueError(_gh_plain(e.code, msg)) from None
     except (urllib.error.URLError, TimeoutError, OSError) as e:
-        raise ValueError(f"Could not reach GitHub: {e}")
+        raise ValueError(f"Could not reach GitHub. {_why(e)}")
 
 
 def branch_changes(root: str, base: str = "") -> dict:
@@ -1489,7 +1497,7 @@ def pr_action(root: str, body: dict) -> dict:
             with urllib.request.urlopen(req, timeout=20) as r:
                 res = json.loads(r.read() or b"{}")
         except (urllib.error.URLError, OSError) as e:
-            raise ValueError(f"Could not reach GitHub: {e}")
+            raise ValueError(f"Could not reach GitHub. {_why(e)}")
         if res.get("errors"):
             raise ValueError("GitHub said: " + "; ".join(e.get("message", "") for e in res["errors"])[:300])
     elif act == "rerun":

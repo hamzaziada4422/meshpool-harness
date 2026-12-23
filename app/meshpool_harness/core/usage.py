@@ -36,6 +36,9 @@ import sys
 import threading
 import time
 import uuid
+import weakref
+from collections import OrderedDict
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -126,15 +129,17 @@ def _usage_dir(home: Path | None = None) -> Path:
 def fmt_usd(x: Any) -> str:
     """One money format for every screen and message, in USD with a $ sign: two decimals from one cent up, and under
     one cent enough digits that the amount can be read back (``$0.001``, ``$0.0021``), never ``$0.00`` for a real
-    amount."""
+    amount. A cost is recorded to six decimals (api.py, hrouter/outcomes.py), so it is brought to six before it is
+    shortened: a recorded amount and the plain sum behind it then read the same."""
     v = _num(abs(x)) if isinstance(x, (int, float)) and not isinstance(x, bool) else None
     if v is None:
         return "$0.00"
     sign = "-" if isinstance(x, (int, float)) and x < 0 and v > 0 else ""
     if v == 0:
         return "$0.00"
+    v = round(v, 6) or v
     if v >= 0.01:
-        return f"{sign}${v:,.2f}"
+        return f"{sign}${Decimal(v).quantize(Decimal('0.01'), ROUND_HALF_UP):,}"      # half up, as toFixed in app.js
     dec = min(8, max(4, 1 - math.floor(math.log10(v))))
     t = f"{v:.{dec}f}".rstrip("0")
     if len(t.split(".")[1]) < 2:
@@ -421,17 +426,55 @@ def _match(mapping: dict, model: str) -> Any:
     return best
 
 
+MAX_BUDGET_USD = 10_000           # the highest limit a task can have: an amount typed by mistake is not a limit
 DEFAULT_BUDGET_USD = 0.0          # owner, Dec 2026: "remove any USD limit or any token limit for any run"
 
 
 def default_budget() -> float:
     """The spending limit per task in USD (MH_BUDGET_USD). Unset, blank, not a number or negative: the default, no
-    limit (owner, Dec 2026). A positive number a person typed is a limit."""
+    limit (owner, Dec 2026). A positive number a person typed is a limit, never above MAX_BUDGET_USD (a config file or
+    an older version can hold more)."""
     raw = _setting("MH_BUDGET_USD")
     if not raw:
         return DEFAULT_BUDGET_USD
     v = _num(raw)                       # None for text, negatives, nan and inf
-    return DEFAULT_BUDGET_USD if v is None else v
+    return DEFAULT_BUDGET_USD if v is None else min(v, float(MAX_BUDGET_USD))
+
+
+_DIGITS = str.maketrans("\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669"
+                        "\u06f0\u06f1\u06f2\u06f3\u06f4\u06f5\u06f6\u06f7\u06f8\u06f9\u066b\u066c", "01234567890123456789.,")
+
+
+def _typed_number(text: str) -> str:
+    """The number a person typed, with a point as the decimal sign: "0,5" is 0.5, "1,000" and "1,234.50" have thousands,
+    "1.234,50" too. "" when the commas fit no number. capTyped in ui/settings.js reads it the same way."""
+    t = text.translate(_DIGITS)
+    if "," not in t:
+        return t
+    if re.fullmatch(r"[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?", t):
+        return t.replace(",", "")
+    if re.fullmatch(r"0,\d+|\d+,\d\d?|[1-9]\d{0,2}(?:\.\d{3})+,\d+", t):
+        return t.replace(".", "").replace(",", ".")
+    return ""
+
+
+def clean_budget(raw) -> str:
+    """The spending limit as a person typed it, as the plain decimal string settings keep ("1e3" is "1000", never a
+    float's rounding). Blank stays blank: no limit. ValueError, in words for them, when it is not an amount to use."""
+    text = str(raw if raw is not None else "").strip()
+    if not text:
+        return ""
+    try:
+        d = Decimal(_typed_number(text))
+    except ArithmeticError:
+        d = Decimal("nan")
+    if d.is_finite() and d > MAX_BUDGET_USD:
+        raise ValueError(f"Type an amount up to ${MAX_BUDGET_USD:,}, like 5. Type 0 for no limit.")
+    if not d.is_finite() or d < 0 or d.normalize().as_tuple().exponent < -6:
+        raise ValueError("Type an amount in dollars, like 5. Type 0 for no limit.")
+    if Decimal(fmt_usd(float(d))[1:].replace(",", "")) != d:      # 12.345 would be kept and read "$12.35"
+        raise ValueError("Type at most two decimals, like 12.34. Type 0 for no limit.")
+    return format(d.normalize(), "f") if d else "0"
 
 
 _PRICES_PARSED: dict[str, dict] = {}
@@ -762,8 +805,24 @@ def key_cost_by_day(records) -> dict:
 
 # ---------------------------------------------------------------- tasks
 
-_TASKS: dict[tuple[str, str], "Task"] = {}
+# One Task object per id while anything uses it. Each keeps the records of all its calls, and a turn makes at least one:
+# an app left open for days kept every turn it ever ran. The last _TASKS_KEPT are held; an older one nobody holds is
+# read back from its file when it is asked for again.
+_TASKS: "weakref.WeakValueDictionary[tuple[str, str], Task]" = weakref.WeakValueDictionary()
+_TASKS_RECENT: "OrderedDict[tuple[str, str], Task]" = OrderedDict()
+_TASKS_KEPT = 64
 _TASKS_LOCK = threading.Lock()
+
+
+def _keep_task(key: tuple[str, str], t: "Task") -> "Task":
+    """The one Task object for this id (``t`` when there is none yet), marked as just used. _TASKS_LOCK is held."""
+    t = _TASKS.setdefault(key, t)
+    _TASKS_RECENT[key] = t
+    _TASKS_RECENT.move_to_end(key)
+    if os.environ.get("MH_USAGE_LEDGER", "1").strip() != "0":      # without the ledger there is no file to read back
+        while len(_TASKS_RECENT) > _TASKS_KEPT:
+            _TASKS_RECENT.popitem(last=False)
+    return t
 _CUR: contextvars.ContextVar = contextvars.ContextVar("meshpool_usage_task", default=None)
 # the chat a call of a shared server serves (one office or assistant process serves every chat): MH_CHAT_ID per call
 _CHAT: contextvars.ContextVar = contextvars.ContextVar("meshpool_usage_chat", default="")
@@ -807,6 +866,8 @@ def _add(b: dict, r: dict) -> None:
     b["calls"] += 1
     if r.get("cost") is None:
         b["unpriced_calls"] += 1
+        if r.get("failed"):                                # no answer came: not a price meshpool is missing
+            b["failed_calls"] = b.get("failed_calls", 0) + 1
     else:
         b["cost"] += float(r["cost"])
     sv = r.get("saved")
@@ -873,7 +934,7 @@ class Task:
     def chain(self) -> list["Task"]:
         """This task, then its parent, grandparent... (cycle-safe)."""
         if self._chain is not None:
-            return self._chain
+            return [self, *self._chain]
         out: list[Task] = [self]
         ids = {self.id}
         pid, complete = self.parent, True
@@ -887,7 +948,7 @@ class Task:
             ids.add(nxt.id)
             cur, pid = nxt, nxt.parent
         if complete:
-            self._chain = out
+            self._chain = out[1:]                    # not itself: a task that is dropped goes at once
         return out
 
     # records ---------------------------------------------------------
@@ -956,14 +1017,31 @@ class Task:
             return out
 
 
+def absorb_bill(task: Task | None, session: dict, counted: int) -> dict:
+    """What the calls an outside agent's turn put in the ledger cost: {cost: USD or None, unpriced_calls}. Such an
+    agent (Codex, OpenCode, Pi) counts its own tokens and said nothing about money, so its replies read "cost not
+    measured" next to a ledger that had the price. The money goes into ``session`` (the chat's running totals) too, and
+    so do the calls the agent did not count itself (``counted``): the ones meshpool's own tools made for it."""
+    t = _empty_bucket()
+    for r in task.poll() if task is not None else []:
+        _add(t, r)
+    if t["calls"]:
+        if session.get("cost") is None:      # a chat from before 0.0.52: its earlier calls were never priced
+            session["unpriced_calls"] = max(_n(session.get("unpriced_calls")), _n(session.get("calls")) - counted)
+        session["cost"] = float(session.get("cost") or 0.0) + t["cost"]
+        session["unpriced_calls"] = _n(session.get("unpriced_calls")) + t["unpriced_calls"]
+        session["calls"] = _n(session.get("calls")) + max(0, t["calls"] - counted)
+    return {"cost": round(t["cost"], 6) if t["calls"] > t["unpriced_calls"] else None, "unpriced_calls": t["unpriced_calls"]}
+
+
 def _load_task(tid: str, home: Path) -> Task | None:
     if not _ID_OK.match(tid or ""):
         return None
     key = (str(home), tid)
     with _TASKS_LOCK:
         t = _TASKS.get(key)
-    if t is not None:
-        return t
+        if t is not None:
+            return _keep_task(key, t)
     try:
         meta = fsio.read_json(home / "usage" / "tasks" / f"{tid}.json", None)
     except fsio.CorruptFile:
@@ -973,7 +1051,7 @@ def _load_task(tid: str, home: Path) -> Task | None:
     t = Task(tid, str(meta.get("chat") or ""), meta.get("parent") or None, _num(meta.get("budget")) or 0.0,
              str(meta.get("label") or ""), float(meta.get("started") or 0), home)
     with _TASKS_LOCK:
-        return _TASKS.setdefault(key, t)
+        return _keep_task(key, t)
 
 
 def get_task(id: str) -> Task | None:
@@ -1016,7 +1094,7 @@ def start_task(chat: str = "", budget_usd: float | None = None, parent: "Task | 
              time.time(), home)
     t._parent_obj = ptask
     with _TASKS_LOCK:
-        _TASKS[(str(home), tid)] = t
+        _keep_task((str(home), tid), t)
     try:
         meta = {"id": tid, "chat": t.chat, "parent": t.parent, "budget": budget, "label": label,
                 "started": t.started}

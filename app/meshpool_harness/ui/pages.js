@@ -2,7 +2,7 @@
    optional banner, then a grid of cards. Loaded before app.js; each page draws into #col when it is opened. */
 "use strict";
 
-const PAGE_TITLE = {projects: "Projects", artifacts: "Artifacts", scheduled: "Scheduled tasks", plugins: "Plugins", memory: "What meshpool knows", work: "Recap"};
+const PAGE_TITLE = {projects: T("shell.projects"), artifacts: T("pages.artifacts"), scheduled: T("pages.scheduled"), plugins: T("shell.plugins"), memory: T("pages.memory"), work: T("shell.recap")};
 function relDate(t) {
   t = Number(t) > 1e12 ? Number(t) / 1000 : Number(t); if (!t) return "";
   const d = Math.floor((Date.now() / 1000 - t) / 86400);
@@ -11,9 +11,9 @@ function relDate(t) {
 }
 const G = {tab: {}, q: {}, sort: {projects: "recent"}, view: "", find: {}};
 function gHead(name, {tabs, tools = "", extra = ""}) {
-  return `<header class="gh"><h1>${PAGE_TITLE[name]}</h1>${extra}</header>
-    ${tabs && tabs.length > 1 || tools ? `<div class="gbar"><div class="gtabs" role="tablist">${(tabs && tabs.length > 1 ? tabs : []).map(([k, l]) => `<button role="tab" data-gtab="${k}" aria-selected="${(G.tab[name] || tabs[0][0]) === k}">${esc(l)}</button>`).join("")}</div><span class="sp"></span>${tools}</div>` : ""}
-    <div class="gfind" id="gfind" ${G.find[name] ? "" : "hidden"}><input id="gq" placeholder="Search ${PAGE_TITLE[name].toLowerCase()}" value="${esc(G.q[name] || "")}" aria-label="Search ${PAGE_TITLE[name].toLowerCase()}" autocomplete="off"></div>`;
+  return `<header class="gh"><h1>${PAGE_TITLE[name]}</h1>${extra}${tools}</header>
+    ${tabs && tabs.length > 1 ? `<div class="gbar"><div class="gtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-gtab="${k}" aria-selected="${(G.tab[name] || tabs[0][0]) === k}">${esc(l)}</button>`).join("")}</div></div>` : ""}
+    <div class="gfind" id="gfind" ${G.find[name] ? "" : "hidden"}><input id="gq" placeholder="${T("pages.search_in", {page: PAGE_TITLE[name].toLowerCase()})}" value="${esc(G.q[name] || "")}" aria-label="${T("pages.search_in", {page: PAGE_TITLE[name].toLowerCase()})}" autocomplete="off"></div>`;
 }
 const gBtn = (id, ic, tip, on) => `<button class="iconbtn gbtn ${on ? "on" : ""}" id="${id}" data-tip="${tip}" data-tip-pos="below" aria-label="${tip}">${ICON[ic]}</button>`;
 function bindHead(name, redraw) {
@@ -40,7 +40,7 @@ function pageProjects() {
   const body = cards ? `<div class="ggrid c2">${cards}</div>` : `<div class="gempty"><b>${q ? "No projects match." : "No projects yet."}</b><span>${q ? "Try fewer words." : "A project keeps related chats together, with its own instructions, files and memory."}</span></div>`;
   const keep = $("#gq") && document.activeElement === $("#gq");
   if (!$(".gal .gcards")) {
-    shell0(gHead("projects", {tabs: [["all", "All projects"]], tools: `${S.pj.length ? gBtn("gSearch", "search", "Search", G.find.projects) + gBtn("gSort", "sort", "Sort") : ""}<button class="btn primary" id="gNew">New project</button>`}) + `<div class="gcards" id="gcards"></div>`);
+    shell0(gHead("projects", {tabs: [["all", "All projects"]], tools: `${S.pj.length ? gBtn("gSearch", "search", "Search", G.find.projects) + gBtn("gSort", "sort", "Sort") : ""}<button class="btn primary" id="gNew">${T("pages.new_project")}</button>`}) + `<div class="gcards" id="gcards"></div>`);
     $("#gNew").onclick = () => newProjectFlow();
     if ($("#gSort")) $("#gSort").onclick = e => ctxMenu({type: "click", currentTarget: e.currentTarget}, [["recent", "Recent activity"], ["name", "Name"]].map(([k, l]) => ({label: l, checked: G.sort.projects === k ? true : undefined, fn: () => { G.sort.projects = k; pageProjects(); }})));
     bindHead("projects", pageProjects);
@@ -63,15 +63,19 @@ async function pageArtifacts() {
   G.view = G.view || store("art_view") || "grid";
   if (!G.art) { shell0(`<header class="gh"><h1>${T('pages.artifacts')}</h1></header><div class="gskel">${Array(6).fill(`<div class="gcard sk"><div class="gth"></div><div class="gm"></div></div>`).join("")}</div>`); }
   let d;
-  try { d = G.art = await api("/api/hub/artifacts"); } catch (e) { return shell0(`<header class="gh"><h1>Artifacts</h1></header><div class="gempty"><b>Could not load artifacts.</b><span>${esc(e.message)}</span></div>`); }
+  try { d = G.art = await api("/api/hub/artifacts"); } catch (e) { return shell0(`<header class="gh"><h1>${T('pages.artifacts')}</h1></header><div class="gempty"><b>Could not load artifacts.</b><span>${esc(e.message)}</span></div>`); }
   if (S.view !== "page" || S.page !== "artifacts") return;
   const draw = () => {
     const tab = G.tab.artifacts || "all", q = (G.q.artifacts || "").toLowerCase();
     const types = Object.keys(d.types);
-    const list = d.artifacts.filter(a => (tab === "all" || a.type === tab) && (!q || a.name.toLowerCase().includes(q) || a.session_title.toLowerCase().includes(q)));
+    const list = d.artifacts.filter(a => (tab === "all" || a.type === tab) && (!q || a.name.toLowerCase().includes(q) || String(a.session_title || "").toLowerCase().includes(q)));
     const banner = store("art_banner_off") || !d.artifacts.length ? "" : `<div class="gbanner"><div><b>Everything meshpool makes lands here</b><span>Documents, sheets, decks and images from all your chats are collected on this page. Open one to see it in its own app.</span></div><button class="iconbtn" id="gbX" aria-label="${T('composer.dismiss')}">${ICON.x}</button></div>`;
     const tiles = MAKE.map(([n, tint, ext, prompt]) => `<button class="mk ${tint}" data-mk="${esc(prompt)}"><span class="mkt">${ICON[TYPE_IC[n] || "file"]}</span><span class="mkl">${n}</span></button>`).join("");
-    const card = a => `<div class="gcard art ${G.view}" tabindex="0" data-open="${esc(a.id)}"><div class="gth ${a.tint}">${/^(png|jpe?g|gif|svg)$/.test(a.ext) ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&root=${encodeURIComponent(a.root)}&path=${encodeURIComponent(a.path)}">` : `<span class="gx">${ICON[TYPE_IC[a.type] || "file"]}<b>.${esc(a.ext)}</b></span>`}</div><div class="gm"><b title="${esc(a.name)}">${esc(a.name)}</b><small>${esc(a.type)} · ${esc(relDate(a.updated))}</small><small class="gwhere" title="${esc(a.root + "/" + a.path)}">in ${esc(a.path.includes("/") ? a.path.slice(0, a.path.lastIndexOf("/")) : projName(a.root))}</small></div></div>`;
+    // the folder it is in (none for a chat with no folder: that one is named by an id), then the chat that made it
+    const where = a => { const sub = a.path.includes("/") ? a.path.slice(0, a.path.lastIndexOf("/")) : OWN_DIR.test(a.root) ? "" : projName(a.root); return sub ? `<small class="gwhere" title="${esc(fileAt(a.root, a.path))}">in ${esc(sub)}</small>` : ""; };
+    const from = a => { const t = String(a.session_title || "").trim(), gone = S.pendingDelete?.has(a.session_id);
+      return `<small class="gfrom">${gone ? T('pages.from_deleted_chat') : T('pages.from_chat', {chat: `<button type="button" class="linkbtn gchat" data-chat="${esc(a.session_id)}" title="${esc(t && t !== "New chat" ? t : T('pages.open_the_chat'))}">${esc(t && t !== "New chat" ? t : T('pages.untitled_chat'))}</button>`})}</small>`; };
+    const card = a => `<div class="gcard art ${G.view}" tabindex="0" data-open="${esc(a.id)}"><div class="gth ${a.tint}">${/^(png|jpe?g|gif|svg)$/.test(a.ext) ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&root=${encodeURIComponent(a.root)}&path=${encodeURIComponent(a.path)}">` : `<span class="gx">${ICON[TYPE_IC[a.type] || "file"]}<b>.${esc(a.ext)}</b></span>`}</div><div class="gm"><b title="${esc(a.name)}">${esc(a.name)}</b><small>${esc(a.type)} · ${esc(relDate(a.updated))}</small>${where(a)}${from(a)}</div></div>`;
     const body = list.length ? `<div class="ggrid ${G.view === "list" ? "c1" : "c3"}">${list.map(card).join("")}</div>` : `<div class="gempty"><b>${d.artifacts.length ? "No artifacts match." : "Nothing made yet."}</b><span>${d.artifacts.length ? "Try another type or fewer words." : "Ask meshpool for a document, a sheet or a deck. Files it makes show up here."}</span></div>`;
     shell0(gHead("artifacts", {tabs: [["all", "All"], ...types.map(t => [t, t])], tools: `${d.artifacts.length ? gBtn("gSearch", "search", T('composer.search'), G.find.artifacts) + gBtn("gView", G.view === "list" ? "grid" : "lines", G.view === "list" ? "Grid view" : "List view") : ""}${d.artifacts.length ? gBtn("gPlus", "plus", "New artifact") : ""}`}) + banner + `<h2 class="gsub">Make something new</h2><div class="mkrow">${tiles}</div><div id="gart">${body}</div>`);
     bindHead("artifacts", () => draw());
@@ -82,7 +86,8 @@ async function pageArtifacts() {
     const open = id => { const a = d.artifacts.find(x => x.id === id); if (a) openPreview(a.root, a.path); };
     // the file's own first page, not a generic icon (documents, decks, PDFs); so three versions can be told apart
     $$(".gcard.art[data-open]").forEach(c => { const a = d.artifacts.find(x => x.id === c.dataset.open); if (a && PV_THUMB_RX.test(a.path)) pvThumb(a.root, a.path, $(".gth", c)); });
-    $$("[data-open]").forEach(c => { c.onclick = () => open(c.dataset.open); c.onkeydown = e => { if (e.key === "Enter") open(c.dataset.open); }; c.oncontextmenu = e => { e.preventDefault(); const a = d.artifacts.find(x => x.id === c.dataset.open); ctxMenu(e, [{label: "Open", icon: ICON.files, fn: () => open(a.id)}, {label: "Open the chat", icon: ICON.chat, fn: () => openThread(a.session_id)}]); }; });
+    $$(".gchat").forEach(b => { b.onclick = e => { e.stopPropagation(); openThread(b.dataset.chat); }; b.onkeydown = e => e.stopPropagation(); });     // the chat, not the file its card opens
+    $$("[data-open]").forEach(c => { c.onclick = () => open(c.dataset.open); c.onkeydown = e => { if (e.key === "Enter") open(c.dataset.open); }; c.oncontextmenu = e => { e.preventDefault(); const a = d.artifacts.find(x => x.id === c.dataset.open); ctxMenu(e, [{label: "Open", icon: ICON.files, fn: () => open(a.id)}, {label: T('pages.open_the_chat'), icon: ICON.chat, fn: () => openThread(a.session_id)}]); }; });
   };
   draw();
 }
@@ -146,7 +151,7 @@ async function taskSave(v, id) {
 }
 async function pageScheduled() {
   let d;
-  try { d = await api("/api/hub/scheduled"); } catch (e) { return shell0(`<header class="gh"><h1>Scheduled tasks</h1></header><div class="gempty"><b>Could not load tasks.</b><span>${esc(e.message)}</span></div>`); }
+  try { d = await api("/api/hub/scheduled"); } catch (e) { return shell0(`<header class="gh"><h1>${PAGE_TITLE.scheduled}</h1></header><div class="gempty"><b>Could not load tasks.</b><span>${esc(e.message)}</span></div>`); }
   if (S.view !== "page" || S.page !== "scheduled") return;
   const draw = () => {
     const tab = G.tab.scheduled || "yours", q = (G.q.scheduled || "").toLowerCase();
@@ -154,7 +159,7 @@ async function pageScheduled() {
     const card = t => gcard(t.id, `<div class="gt"><b>${esc(t.name)}</b>${t.unread ? `<i class="bdot" aria-label="Unread result"></i>` : ""}<p class="clip2">${esc(t.prompt)}</p><small class="st ${t.enabled ? "on" : ""}">${esc(t.status)} · ${esc(t.schedule)}</small>${t.error ? `<small class="st bad">Could not start: ${esc(t.error)}</small>` : ""}${t.invalid ? `<small class="st bad">${esc(t.invalid)}</small>` : ""}${t.skipped ? `<small>Skipped a run: ${esc(t.skipped)}</small>` : ""}${t.running ? `<small>Running now</small>` : ""}</div>${t.project ? `<span class="gchip">${ICON.stack}${esc(t.project)}</span>` : ""}<button class="iconbtn more" data-tk="${esc(t.id)}" aria-label="Options for ${esc(t.name)}">${ICON.more}</button>`, "task");
     const tpl = (t, i) => gcard("t" + i, `<div class="gt"><b>${esc(t.name)}</b><p class="clip2">${esc(t.prompt)}</p><small>${esc(WHENS.find(w => w[0] === t.when)?.[1] || "")}${t.time ? " at " + t.time : ""}</small></div>`, "task tpl");
     const body = tab === "templates" ? `<div class="ggrid c2">${d.templates.map(tpl).join("")}</div>` : tasks.length ? `<div class="ggrid c2">${tasks.map(card).join("")}</div>` : `<div class="gempty"><b>${q ? "No tasks match." : "No scheduled tasks yet."}</b><span>${q ? "Try fewer words." : "Have meshpool do something for you on a schedule: a daily briefing, a weekly recap, a repository check."}</span></div>`;
-    shell0(gHead("scheduled", {tabs: [["yours", "Yours"], ["templates", "Templates"]], tools: `${d.tasks.length ? gBtn("gSearch", "search", "Search", G.find.scheduled) : ""}<button class="btn primary split" id="tkNew">New task<span class="sd">${ICON.chev}</span></button>`}) + (d.problem ? `<div class="gempty"><b>Your scheduled tasks could not be read.</b><span>${esc(d.problem)}</span><button class="btn" id="tkReset">Start fresh</button></div>` : "") + `<div id="gtk">${body}</div>`);
+    shell0(gHead("scheduled", {tabs: [["yours", "Yours"], ["templates", "Templates"]], tools: `${d.tasks.length ? gBtn("gSearch", "search", "Search", G.find.scheduled) : ""}<button class="btn primary split" id="tkNew">${T("pages.new_task")}<span class="sd">${ICON.chev}</span></button>`}) + (d.problem ? `<div class="gempty"><b>Your scheduled tasks could not be read.</b><span>${esc(d.problem)}</span><button class="btn" id="tkReset">Start fresh</button></div>` : "") + `<div id="gtk">${body}</div>`);
     $("#tkReset")?.addEventListener("click", async () => { try { await post("/api/assistant", {action: "tasks_reset"}); pageScheduled(); } catch (err) { toast(err.message); } });
     bindHead("scheduled", () => draw());
     const add = async preset => { const v = await taskDialog(preset); if (v && await taskSave(v)) { await loadAccount(); pageScheduled(); } };
@@ -184,11 +189,34 @@ const PLUGIN_SUB = {connector: "Connector", skill: "Skill", plugin: "Plugin"};
 // A skill's folder name as a title for the Plugins page: "analyse-data" reads "Analyse data" (UI audit, Dec 2026).
 // Names with capitals or spaces are the author's own and stay as written.
 const skillTitle = n => /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(n || "") ? (n.charAt(0).toUpperCase() + n.slice(1)).replace(/[-_]+/g, " ") : (n || "");
+// Connect goes straight to that service on the Connectors page: its sign-in starts when one click does it (Connect,
+// Turn on), otherwise the row is brought into view with its first field ready (a token, an app's client ID).
+function connectApp(id) {
+  openSettings("connectors"); let n = 0;
+  const t = setInterval(() => {
+    const li = document.querySelector(`.modal #cnl > li[data-id="${CSS.escape(id)}"]`);
+    if (!li && ++n < 40) return;
+    clearInterval(t); if (!li) return;
+    li.scrollIntoView({block: "center"}); li.classList.add("flash"); setTimeout(() => li.classList.remove("flash"), 1600);
+    const go = li.querySelector("[data-go], [data-turnon], [data-msdev], [data-terminal], [data-ghdev]");
+    if (go) go.click(); else li.querySelector("input:not([type=checkbox])")?.focus({preventScroll: true});
+  }, 100);
+}
 async function pagePlugins() {
-  if (!G.plg) shell0(`<header class="gh"><h1>Plugins</h1></header><div class="gskel">${Array(4).fill(`<div class="gcard sk"><div class="gm"></div></div>`).join("")}</div>`);
-  try { const [c, sk, pl] = await Promise.all([api("/api/connectors"), api("/api/skills"), api("/api/plugins").catch(() => ({plugins: [], catalog: []}))]); S.connCache = c.connectors; S.skills = sk.skills; S.skillProblems = sk.problems || []; G.plg = {conns: c.connectors, skills: sk.skills, problems: sk.problems || [], plugins: pl.plugins || [], catalog: pl.catalog || []}; }
-  catch (e) { return shell0(`<header class="gh"><h1>Plugins</h1></header><div class="gempty"><b>Could not load plugins.</b><span>${esc(e.message)}</span></div>`); }
+  const kept = !!G.plg;                              // seen before: drawn at once, then brought up to date
+  if (!kept) shell0(`<header class="gh"><h1>${T('shell.plugins')}</h1></header><div class="gskel">${Array(4).fill(`<div class="gcard sk"><div class="gm"></div></div>`).join("")}</div>`);
+  else plgDraw();
+  const had = kept ? JSON.stringify(G.plg) : "";
+  try { const [c, sk, pl] = await Promise.all([api("/api/connectors"), api("/api/skills"), api("/api/plugins").catch(() => ({plugins: [], catalog: []})),
+    S.officeSt || api("/api/office").then(r => { S.officeSt = r; }, () => {}), S.brandIcons || fetch("/brand/connectors.json").then(r => r.ok ? r.json() : {}).then(j => { S.brandIcons = j.icons || {}; }).catch(() => { S.brandIcons = {}; })]); S.connCache = c.connectors; S.skills = sk.skills; S.skillProblems = sk.problems || []; G.plg = {conns: c.connectors, skills: sk.skills, problems: sk.problems || [], plugins: pl.plugins || [], catalog: pl.catalog || []}; }
+  catch (e) { if (kept || S.view !== "page" || S.page !== "plugins") return; return shell0(`<header class="gh"><h1>${T('shell.plugins')}</h1></header><div class="gempty"><b>Could not load plugins.</b><span>${esc(e.message)}</span></div>`); }
   if (S.view !== "page" || S.page !== "plugins") return;
+  if (!kept || JSON.stringify(G.plg) !== had) plgDraw();
+}
+/* The title, the search and the tabs are drawn once and stay; only the list below them is drawn again. Before, every
+   switch, tab and letter typed drew the whole page: the focus was lost, and a new tab opened at the old tab's place,
+   often far below its first row (0.0.52). plgDraw(true) shows another list, so it starts at its top. */
+function plgDraw(top) {
   /* 0.0.43: the page leads with bundles (what a non-technical user turns on: "Finance kit"), each switched on or off
      right here; connected services next, with their switch; then services to connect, which start the sign-in at
      once. Single skills (more than a hundred ship) are one summary line on the first view and a list with switches
@@ -197,9 +225,9 @@ async function pagePlugins() {
   const logo = (name, icon) => `<span class="plogo" style="--hue:${hue(name)}">${icon || esc(String(name).slice(0, 1).toUpperCase())}</span>`;
   const sw = (attr, on, label) => `<label class="switch" title="${on ? "On" : "Off"}"><input type="checkbox" ${attr} ${on ? "checked" : ""} aria-label="${esc(label)}"><span></span></label>`;
   const clogo = c => S.brandIcons && S.brandIcons[c.id] ? connLogo(c).replace('class="clogo"', 'class="clogo plogo"') : logo(c.name);
-  if (!S.brandIcons) fetch("/brand/connectors.json").then(r => r.ok ? r.json() : {icons: {}}).then(j => { S.brandIcons = j.icons || {}; if (S.view === "page" && S.page === "plugins" && G.plg) draw(); }).catch(() => { S.brandIcons = {}; });
   const host = c => c.custom ? (() => { try { return new URL(c.url || "https://custom.local").host; } catch { return c.name || "Custom"; } })() : "meshpool directory";
-  const draw = () => {
+  const draw = plgDraw, conv = $("#conv");
+  {
     const {conns, skills, plugins, catalog} = G.plg, tab = G.tab.plugins || "all", q = (G.q.plugins || "").toLowerCase();
     const hit = (...xs) => !q || xs.join(" ").toLowerCase().includes(q);
     const bundles = [
@@ -222,6 +250,7 @@ async function pagePlugins() {
     const parts = [];
     if (tab === "all" || tab === "bundles")
       parts.push(head("Bundles", `<button class="linkbtn" id="plInstall">Install a bundle ${ICON.chevR}</button>`) + (bundles.length ? `<ul class="pbgrid">${bundles.map(card).join("")}</ul>` : `<div class="gempty"><b>No bundles match.</b></div>`));
+    if (tab === "all" && S.officeSt && hit("PowerPoint Excel Word Office add-in")) parts.push(head(T("plugins.in_office")) + `<ul class="plist"><li class="prow sum" id="plOffice" data-k="office" tabindex="0" role="button">${logo("office", ICON.deck || ICON.stack)}<span class="pt"><b>PowerPoint, Excel and Word</b><small>${T(S.officeSt.manifest ? "plugins.office_added" : "home.add_office_text")}</small></span>${ICON.chevR}</li></ul>`);
     if (tab === "all" || tab === "connectors") {
       parts.push(head("Connected") + (connected.length ? `<ul class="plist">${connected.map(crow).join("")}</ul>` : `<div class="gempty"><b>Nothing connected yet.</b><span>Pick a service below to sign in. It takes a few clicks.</span></div>`));
       if (more.length) parts.push(head("Available to connect") + `<ul class="pcols">${more.slice(0, tab === "connectors" ? 200 : 24).map(c => `<li class="pcard" data-conn="${esc(c.id)}" tabindex="0" role="button">${clogo(c)}<span class="pt"><b>${esc(c.name)}</b><small>${esc(clip(c.description || "", 90))}</small></span><span class="pgo">Connect</span></li>`).join("")}</ul>${hiddenMore > 0 ? `<button class="linkbtn" id="plMoreAll">${T("plugins.show_more").replace("{n}", hiddenMore)}</button>` : ""}`);
@@ -231,15 +260,22 @@ async function pagePlugins() {
       if ((G.plg.problems || []).length) parts.push(`<div class="res bad" id="plSkBad" role="status">${skillProblemsHtml(G.plg.problems)}</div>`);
       parts.push(head(`Skills <span class="gcount">${skOn} on</span>`, `<button class="linkbtn" id="plNewSkill">Create or import ${ICON.chevR}</button>`) + (sks.length ? `<ul class="plist">${skShown.map(srow).join("")}</ul>${sks.length > skShown.length ? `<button class="linkbtn" id="plAll">Show all ${sks.length}</button>` : ""}` : `<div class="gempty"><b>No skills match.</b></div>`));
     }
-    shell0(`<header class="gh"><h1>Plugins</h1><button class="iconbtn" id="plMore" aria-label="More" aria-haspopup="menu">${ICON.more}</button></header>
-      <div class="gbar"><label class="gsearch">${ICON.search}<input id="gq" placeholder="Search plugins" value="${esc(G.q.plugins || "")}" aria-label="Search plugins" autocomplete="off"></label><div class="gtabs pills" role="tablist">${[["all", "All"], ["bundles", "Bundles"], ["connectors", "Connectors"], ["skills", "Skills"]].map(([k, l]) => `<button role="tab" data-gtab="${k}" aria-selected="${tab === k}">${l}</button>`).join("")}</div><button class="btn split" id="plAdd">Add<span class="sd">${ICON.chev}</span></button></div>
-      ${parts.join("")}`);
+    if (!$("#plBody")) shell0(`<header class="gh"><h1>${T('shell.plugins')}</h1><button class="iconbtn gbtn" id="plMore" aria-label="More" aria-haspopup="menu">${ICON.more}</button><button class="btn primary split" id="plAdd">Add<span class="sd">${ICON.chev}</span></button></header>
+      <div class="gbar stick"><label class="gsearch">${ICON.search}<input id="gq" placeholder="Search plugins" value="${esc(G.q.plugins || "")}" aria-label="Search plugins" autocomplete="off"></label><div class="gtabs pills" role="tablist">${[["all", "All"], ["bundles", "Bundles"], ["connectors", "Connectors"], ["skills", "Skills"]].map(([k, l]) => `<button role="tab" data-gtab="${k}" aria-selected="${tab === k}">${l}</button>`).join("")}</div></div>
+      <div id="plBody"></div>`);
+    const body = $("#plBody"), act = body.contains(document.activeElement) ? document.activeElement : null, row = act?.closest("[data-k]")?.dataset.k;
+    body.innerHTML = parts.join("");
+    $$("[data-gtab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.gtab === tab)));
+    if (top) conv.scrollTop = 0;
+    if (row) $(`[data-k="${CSS.escape(row)}"] ${act.tagName.toLowerCase()}`, body)?.focus({preventScroll: true});
+    else if (act) conv.focus({preventScroll: true});   // what was pressed is gone (Show more): the keys keep scrolling the page
     const refresh = () => { G.plg = null; return pagePlugins(); };
     $("#plMoreAll")?.addEventListener("click", () => { G.plgMoreAll = true; draw(); });
-    $$("[data-gtab]").forEach(b => b.onclick = () => { G.tab.plugins = b.dataset.gtab; draw(); });
-    $("#gq").oninput = e => { const pos = e.target.selectionStart; G.q.plugins = e.target.value; clearTimeout(G.qT); G.qT = setTimeout(() => { draw(); const i = $("#gq"); i.focus(); i.setSelectionRange(pos, pos); }, 150); };
+    $$("[data-gtab]").forEach(b => b.onclick = () => { G.tab.plugins = b.dataset.gtab; draw(true); });
+    $("#gq").oninput = e => { G.q.plugins = e.target.value; clearTimeout(G.qT); G.qT = setTimeout(() => { if ($("#plBody")) draw(true); }, 150); };
     $("#plAll")?.addEventListener("click", () => { G.plgAll = true; draw(); });
-    $("#plSkills")?.addEventListener("click", () => { G.tab.plugins = "skills"; draw(); });
+    { const o = $("#plOffice"), go = () => openSettings("office"); if (o) { o.onclick = go; o.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }; } }
+    { const s = $("#plSkills"), go = () => { G.tab.plugins = "skills"; draw(true); }; if (s) { s.onclick = go; s.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }; } }
     $("#plInstall")?.addEventListener("click", () => openSettings("plugins"));
     $("#plNewSkill")?.addEventListener("click", () => openSettings("skills"));
     $("#plMore").onclick = e => ctxMenu({type: "click", currentTarget: e.currentTarget}, [{label: "Plugin settings", icon: ICON.gear, fn: () => openSettings("plugins")}, {label: "Refresh", icon: ICON.refresh, fn: refresh}]);
@@ -248,34 +284,21 @@ async function pagePlugins() {
       {label: "Install a plugin", icon: ICON.dl, fn: () => openSettings("plugins")}, {label: "Create or import a skill", icon: ICON.skill, fn: () => openSettings("skills")}]);
     // A switch acts at once; a failure puts it back and says why.
     const flip = (sel, call, after) => $$(sel).forEach(i => i.onchange = async () => {
-      i.disabled = true;
+      const key = i.closest("[data-k]").dataset.k, mine = i === document.activeElement; i.disabled = true;   // a disabled switch drops the focus: it gets it back below
       try { const r = await call(i); if (after) after(r, i); } catch (err) { i.checked = !i.checked; toast(err.message); }
       i.disabled = false; i.closest("label").title = i.checked ? "On" : "Off"; i.closest(".pbcard")?.classList.toggle("on", i.checked);
+      if (mine && document.activeElement === document.body) $(`#plBody [data-k="${CSS.escape(key)}"] input`)?.focus({preventScroll: true});
     });
     const bundle = async (kind, i) => { const r = await post("/api/plugins", {action: "enable", name: i.dataset[kind], on: i.checked}); G.plg.plugins = r.plugins || G.plg.plugins; G.plg.catalog = r.catalog || G.plg.catalog; await loadSkills(); G.plg.skills = S.skills; return r; };
     flip("[data-pb]", i => bundle("pb", i), r => { toast(r?.note || "Saved. New chats use it."); draw(); });
     flip("[data-pi]", i => bundle("pi", i), () => { toast("Saved. New chats use it."); draw(); });
     flip("[data-con]", i => post("/api/connectors", {action: "enable", id: i.dataset.con, on: i.checked}), (r, i) => { const c = G.plg.conns.find(x => x.id === i.dataset.con); if (c) c.enabled = i.checked; });
-    flip("[data-sk]", async i => { const r = await post("/api/skills", {action: "toggle", id: i.dataset.sk, on: i.checked}); S.skills = G.plg.skills = r.skills; return r; });
-    // Connect goes straight to that service on the Connectors page: its sign-in starts when one click does it (Connect,
-    // Turn on), otherwise the row is brought into view with its first field ready (a token, an app's client ID).
-    const connect = id => {
-      openSettings("connectors"); let n = 0;
-      const t = setInterval(() => {
-        const li = document.querySelector(`.modal #cnl > li[data-id="${CSS.escape(id)}"]`);
-        if (!li && ++n < 40) return;
-        clearInterval(t); if (!li) return;
-        li.scrollIntoView({block: "center"}); li.classList.add("flash"); setTimeout(() => li.classList.remove("flash"), 1600);
-        const go = li.querySelector("[data-go], [data-turnon], [data-msdev], [data-terminal], [data-ghdev]");
-        if (go) go.click(); else li.querySelector("input:not([type=checkbox])")?.focus({preventScroll: true});
-      }, 100);
-    };
-    $$("[data-conn]").forEach(c => { c.onclick = () => connect(c.dataset.conn); c.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); connect(c.dataset.conn); } }; });
+    flip("[data-sk]", async i => { const r = await post("/api/skills", {action: "toggle", id: i.dataset.sk, on: i.checked}); S.skills = G.plg.skills = r.skills; const n = $(".gcount"); if (n) n.textContent = `${r.skills.filter(s => s.enabled).length} on`; return r; });
+    $$("[data-conn]").forEach(c => { c.onclick = () => connectApp(c.dataset.conn); c.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); connectApp(c.dataset.conn); } }; });
     $$("[data-pm]").forEach(b => b.onclick = () => {
       ctxMenu({type: "click", currentTarget: b}, [{label: "Manage", icon: ICON.gear, fn: () => openSettings("connectors")}]);
     });
-  };
-  draw();
+  }
 }
 
 /* "Also run when Meshpool is closed": registers the system job (cron, launchd or Task Scheduler) */

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from meshpool_harness.core import reply as RP
 
 ASK = """You are about to have a DCF of this company built for a client. Write the blueprint the analyst follows, as the
 managing director who will sign the finished model off against the rubric below. The analyst researches and fills sourced
@@ -59,9 +60,7 @@ def author(client, model: str, company: str, ticker: str = "", country: str = ""
                  + (f"LESSONS FROM EARLIER REVIEWS:\n{lessons}\n" if lessons else "")}]
         r = client.chat(model=model, messages=msgs, max_tokens=2200, temperature=0.2, task_id="dcf-md-author", role="worker",
                         extra={"response_format": {"type": "json_object"}})
-        txt = r["choices"][0]["message"].get("content") or ""
-        d = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
-        return d if isinstance(d, dict) else {}
+        return RP.read(r, RP.ANY) or {}
     except Exception:  # noqa: BLE001 - the blueprint is direction; the build goes ahead without it
         return {}
 

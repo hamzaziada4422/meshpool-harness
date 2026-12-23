@@ -2,8 +2,8 @@
 
 The renderer picks sizes slide by slide (the density scale, growing short text, shrinking long text to fit), so a
 deck can end up with seven body sizes where a reader sees noise. After the deck is saved this pass measures it the
-way the validator does and, for any role over its cap, keeps the smallest size plus the most used others and moves
-every other size DOWN to the nearest kept one. Text never gets larger, so nothing that fitted can overflow."""
+way the validator does and, for any role over its cap, keeps the smallest size plus the others that cost the text least
+and moves every other size DOWN to the nearest kept one. Text never gets larger, so nothing that fitted can overflow."""
 from __future__ import annotations
 
 from collections import Counter
@@ -32,12 +32,27 @@ def _plan(m: dict, R: dict) -> dict:
             continue
         floor = (R.get("text_fit") or {}).get("min_body_pt", 0) if role == "body" else 0
         base = {sizes[0]} | ({min(z for z in sizes if z >= floor)} if floor and any(z >= floor for z in sizes) else set())
+        if role == "body" and sizes[-1] >= 24:            # a figure set large (36 pt over its label) stays large: with
+            base.add(sizes[-1])                           # many sizes in the deck it was set down to the text beside it
         # the smallest size and the smallest legal one stay: a size moved down never lands under the floor (13 pt
         # mapped to an 11 pt caption was skipped, and the deck kept eight body sizes)
-        keep = base | {z for z, _ in sorted(((z, n) for z, n in c.items() if z not in base),
-                                            key=lambda t: (-t[1], -t[0]))[:max(0, cap - len(base))]}
+        keep = base | _least_shrink(c, base, max(0, cap - len(base)))
         plan[(mode, role)] = {z: max(k for k in keep if k <= z) for z in sizes if z not in keep}
     return plan
+
+
+def _least_shrink(c: Counter, base: set, k: int) -> set:
+    """The k other sizes that together take the fewest points off the deck's text. The most used ones could all sit at
+    the small end, and the large type of a short page then fell from 15 to 12 pt on a half-empty body."""
+    from itertools import combinations
+    rest = sorted(set(c) - base, key=lambda z: (-c[z], -z))[:14]
+    if k >= len(rest):
+        return set(rest)
+
+    def lost(keep) -> float:
+        kept = base | set(keep)
+        return sum(n * (z - max(v for v in kept if v <= z)) for z, n in c.items() if z >= min(kept))
+    return set(min(combinations(rest, k), key=lambda t: (round(lost(t), 3), [-z for z in t])))
 
 
 def harmonize(path: str) -> int:

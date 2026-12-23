@@ -225,11 +225,11 @@ def test_gate_checks_returns_a_rework_instruction_per_failing_slide(tmp_path):
 
 @lo
 def test_build_does_not_mark_the_deck_ready_while_a_slide_still_fails(tmp_path):
-    """A writer that keeps returning a two-figure slide: bounded rework, then the result says so per slide."""
+    """A writer that keeps returning a slide of one figure: bounded rework, then the result says so per slide."""
     import engines.forge.build as B
     seen = {"fix": []}
     thin = {"archetype": "argument_only", "title": "Fee rate fell from 38 bp to 36 bp",
-            "blocks": [{"text": "**38 bp** in 2021", "prov": ["F1"]}, {"text": "**36 bp** in 2025", "prov": ["F1"]}],
+            "blocks": [{"text": "36 bp in 2025", "prov": ["F1"]}],
             "source": {"text": "Company filings"}}
 
     def model(messages):
@@ -428,3 +428,16 @@ def test_clarity_leaves_labels_alone():
     assert texts == ["At 8.4x we pay below the 8.6x peer median", "The entry multiple is below the peer median"]
     assert C.acceptable("Revenue, $M, 2021 to 2025", "Revenue, $M, 2021 to 2025 is shown") == \
         "a label was turned into a sentence"
+
+
+def test_the_pages_own_step_numbers_are_not_evidence(tmp_path):
+    """"01" and "02" drawn beside two points counted as two more figures, so a page of two figures passed as evidence."""
+    from pptx import Presentation
+
+    from engines.forge import render as R
+    from engines.forge import whitespace as WS
+    out = str(tmp_path / "thin.pptx")
+    R.render([{"archetype": "argument_only", "title": "Fee rate fell from 38 bp to 36 bp", "source": {"text": "Company filings"},
+               "blocks": [{"text": "**38 bp** in 2021"}, {"text": "**36 bp** in 2025"}]}], out, carry=False)
+    q = WS.quality_slide(Presentation(out).slides[0])
+    assert "thin_evidence" in [p["code"] for p in q["problems"]] and q["metrics"]["numbers"] == 2, q

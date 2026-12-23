@@ -15,11 +15,11 @@ Never raises: with no model, plan() and review() return status "not_run" and the
 """
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
 from engines.review import doc_kinds as K
+from meshpool_harness.core import reply as RP
 
 ROUNDS = 3
 
@@ -53,12 +53,18 @@ def auto() -> bool:
     return on() and os.environ.get("MH_OFFICE_FINISH_GATE", "1") != "0"
 
 
-def _call(client, model: str, system: str, user: str, task_id: str, max_tokens: int = 3000):
+BRIEF = {"brief": RP.TEXT, "assumptions": [RP.TEXT], "ask_user": [RP.TEXT]}
+VERDICT = {"accept": RP.FLAG, "objections": [RP.item("issue", "where", "fix", blocking=RP.FLAG)]}
+
+
+def _call(client, model: str, system: str, user: str, task_id: str, shape: dict, max_tokens: int = 3000) -> dict:
     r = client.chat(model=model, messages=[{"role": "system", "content": system}, {"role": "user", "content": user[:30000]}],
                     max_tokens=max_tokens, temperature=0.1, task_id=task_id, role="worker",
                     extra={"response_format": {"type": "json_object"}})
-    txt = r["choices"][0]["message"].get("content") or ""
-    return json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
+    d = RP.read(r, shape)
+    if d is None:
+        raise ValueError("no complete JSON in the reply")
+    return d
 
 
 def _context(project, kind: str) -> str:
@@ -86,7 +92,7 @@ def plan(client, model: str, request: str, office: str = "excel", kind: str | No
                   f"REQUEST:\n{request}\n\nFRAMEWORK FOR A {label.upper()}:\n{K.framework(kind)}\n\n"
                   f"THE MD'S STANDARD:\n{K.brief(kind)}\n\n"
                   + (f"SKILLS THE MAKER WILL HAVE (write a brief that fits them; where they clash with the user's request or the "
-                     f"standard, the request and the standard win):\n{sk}\n\n" if sk else "") + _context(project, kind), task_id)
+                     f"standard, the request and the standard win):\n{sk}\n\n" if sk else "") + _context(project, kind), task_id, BRIEF)
     except Exception:  # noqa: BLE001 - advice only
         return out
     brief = str(d.get("brief") or "").strip()
@@ -148,7 +154,7 @@ def review(client, model: str, path: str, request: str = "", brief: str = "", ki
         label = (K.KINDS.get(kind) or K.KINDS["document"])["label"]
         d = _call(client, model, P.PERSONAS["md"]["who"] + " " + P.PERSONAS["md"]["voice"] + "\n\n" + REVIEW.format(label=label),
                   f"REQUEST:\n{request[:3000]}\n\nYOUR BRIEF:\n{brief[:5000]}\n\nTHE MD'S STANDARD:\n{K.brief(kind)}\n\n"
-                  f"{_context(project, kind)}THE FILE ({Path(path).name}):\n{material(path)}", task_id, 2000)
+                  f"{_context(project, kind)}THE FILE ({Path(path).name}):\n{material(path)}", task_id, VERDICT, 2000)
     except Exception:  # noqa: BLE001 - advice only
         return out
     obj = [{"where": str(o.get("where") or ""), "issue": str(o["issue"]), "fix": str(o.get("fix") or ""),

@@ -34,7 +34,9 @@ from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
 from .common import numbers as number_tokens, open_pptx, positive_axis_ids, replace_file
+from . import client_frame as CLF
 from .density import condense
+from .shape import settle_in_place
 from . import house as HS
 from . import notes as NT
 from .template import default_template, layout
@@ -56,7 +58,8 @@ def _icon_cache() -> Path:
 
 
 LEFT, RIGHT = 0.6, 12.733
-COLS, GUT = 24, 0.125            # 24-column grid (reference decks use a fine grid); span()/colx() take 12-column units
+COLS, GUT = 24, 0.21             # 24-column grid; two blocks side by side stand a gutter apart (spacing S15), so it is
+                                 # as wide as that. span()/colx() take 12-column units
 CW = (RIGHT - LEFT - GUT * (COLS - 1)) / COLS
 TITLE_RULE_Y, SUB_Y, BODY_Y, BODY_B = 1.42, 1.06, 1.55, 6.62
 FOOTNOTE_Y, FOOT_RULE_Y, SRC_Y = 6.62, 7.02, 7.06
@@ -92,7 +95,7 @@ def set_density(mode: str | None) -> str:
 def bump(size: float, k: float = 1.0) -> float:
     """A part's base size in the current density mode (read 12 -> balanced 13 -> present 16); k < 1 for labels in
     tight places (matrix axes, harvey column heads)."""
-    return size + int(round(DENSITY["bump"] * k))
+    return max(SP.TEXT_MIN if size >= 8 else 0, size + int(round(DENSITY["bump"] * k)))     # words never under 12 pt
 LEADING = 1.08                   # exact line pitch as a multiple of size (12 pt text on 13 pt, as in the reference);
                                  # exact points render identically in PowerPoint and LibreOffice, proportional does not
 
@@ -212,7 +215,7 @@ def _rich(p, text, size, color=TC.TEXT_1, bold=False, numbers=True, heading=Fals
                 _set_font(r, size, color, bold, italic, heading, sup)
         elif st == "bold":
             if not heading and color in (TC.TEXT_1, None) and accent:   # a marked phrase is set in
-                _set_font(r, size, TC.ACCENT_1, False, italic, heading, sup)   # the accent colour, not in bold
+                _set_font(r, size, TC.ACCENT_1, bold, italic, heading, sup)   # the accent colour, as bold as the rest
             else:
                 _set_font(r, size, color, True, italic, heading, sup)
         else:
@@ -273,7 +276,7 @@ def _write(tb, blocks, ctx=None, n=None):
     for i, b in enumerate(blocks):
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
         if b.get("bullet"):
-            _bullet(p, b.get("level", 0))
+            _bullet(p, b.get("level", 0), "bg1" if b.get("color") == TC.BACKGROUND_1 else "accent1")   # light words: a light dot
         if b.get("align") is not None:
             p.alignment = b["align"]
         if b.get("space_before"):
@@ -312,43 +315,50 @@ OPEN_BOX = re.compile(r"^(?:Card\d|Callout\d|ov_RowBand|ov_Panel|ov_StatementPan
 def _open_boxes(prs) -> None:
     """Every background box filled with the light theme grey (bg2) loses its fill and border."""
     for sl in prs.slides:
-        for el in sl.shapes._spTree.iter(qn("p:sp")):
-            nv = el.find(".//" + qn("p:cNvPr"))
-            if nv is None or not OPEN_BOX.match(nv.get("name") or ""):
-                continue
-            sppr = el.find(qn("p:spPr"))
-            sf = sppr.find(qn("a:solidFill")) if sppr is not None else None
-            clr = sf.find(qn("a:schemeClr")) if sf is not None else None
-            if clr is None or clr.get("val") not in ("bg2", "lt2", "bg1", "lt1"):
-                continue                                    # a light box (grey, or white with a border)
-            sppr.replace(sf, sppr.makeelement(qn("a:noFill"), {}))
-            bp = el.find(".//" + qn("a:bodyPr"))            # 0.0.40 spacing S5: with no box drawn, the box's inner
-            if bp is not None and not (nv.get("name") or "").startswith("ov_PointCard"):   # padding only pushed
-                for k_ in ("lIns", "rIns"):                 # its text off the column edge the table and the chart
-                    v_ = int(bp.get(k_) or 91440)           # beside it align to (the takeaway under a table sat
-                    if 0 < v_ <= int(0.3 * 914400):         # 0.18 in in from the table's left rule)
-                        bp.set(k_, "0")
-            ln = sppr.find(qn("a:ln"))
-            if ln is not None:
-                for c in list(ln):
-                    if c.tag in (qn("a:solidFill"), qn("a:gradFill"), qn("a:pattFill")):
-                        ln.remove(c)
-                if ln.find(qn("a:noFill")) is None:
-                    ln.insert(0, ln.makeelement(qn("a:noFill"), {}))
-        # a column of point cards keeps its footprint as white space closed by a hairline under each point, so the
-        # column still runs to the foot of the body the way the grey cards did
-        cards = [sh for sh in sl.shapes if re.match(r"^ov_PointCard\d", sh.name or "")
-                 and sh.fill.type == MSO_FILL.BACKGROUND]
-        row = len({sh.top for sh in cards}) < len(cards)    # cards side by side: the rule heads each one, so it
-        drawn = [(Emu(r.left).inches, Emu(r.top).inches) for r in sl.shapes if re.match(r"^ov_PointRule\d", r.name or "")]
-        for sh in cards:                                    # parts the points from the exhibit above them
-            y = sh.top if row else sh.top + sh.height
-            yi, xi = Emu(y).inches, Emu(sh.left).inches
-            if any(abs(rx_ - xi) < 0.05 and (0 <= yi - ry_ <= 0.5 if row else 0 <= ry_ - yi <= 0.5)
-                   for rx_, ry_ in drawn):                  # the layout already parts these points: one line, not two
-                continue
-            _rule(sl, Emu(sh.left).inches, Emu(y).inches, Emu(sh.width).inches,
-                  name=f"PointRule{sh.name[len('ov_PointCard'):]}")
+        _open_page(sl)
+
+
+def _open_page(sl) -> None:
+    """_open_boxes for one page: also done as soon as it is drawn, so its space is judged as a reader sees it."""
+    for el in sl.shapes._spTree.iter(qn("p:sp")):
+        nv = el.find(".//" + qn("p:cNvPr"))
+        if nv is None or not OPEN_BOX.match(nv.get("name") or ""):
+            continue
+        sppr = el.find(qn("p:spPr"))
+        sf = sppr.find(qn("a:solidFill")) if sppr is not None else None
+        clr = sf.find(qn("a:schemeClr")) if sf is not None else None
+        if clr is None or clr.get("val") not in ("bg2", "lt2", "bg1", "lt1"):
+            continue                                    # a light box (grey, or white with a border)
+        sppr.replace(sf, sppr.makeelement(qn("a:noFill"), {}))
+        bp = el.find(".//" + qn("a:bodyPr"))            # 0.0.40 spacing S5: with no box drawn, the box's inner
+        if bp is not None and not (nv.get("name") or "").startswith("ov_PointCard"):   # padding only pushed
+            for k_ in ("lIns", "rIns"):                 # its text off the column edge the table and the chart
+                v_ = int(bp.get(k_) or 91440)           # beside it align to (the takeaway under a table sat
+                if 0 < v_ <= int(0.3 * 914400):         # 0.18 in in from the table's left rule)
+                    bp.set(k_, "0")
+            if (nv.get("name") or "").startswith("ov_PanelCol"):       # columns side by side keep a gap between their words
+                bp.set("rIns", str(int(0.27 * 914400)))
+        ln = sppr.find(qn("a:ln"))
+        if ln is not None:
+            for c in list(ln):
+                if c.tag in (qn("a:solidFill"), qn("a:gradFill"), qn("a:pattFill")):
+                    ln.remove(c)
+            if ln.find(qn("a:noFill")) is None:
+                ln.insert(0, ln.makeelement(qn("a:noFill"), {}))
+    # a column of point cards keeps its footprint as white space closed by a hairline under each point, so the
+    # column still runs to the foot of the body the way the grey cards did
+    cards = [sh for sh in sl.shapes if re.match(r"^ov_PointCard\d", sh.name or "")
+             and sh.fill.type == MSO_FILL.BACKGROUND]
+    row = len({sh.top for sh in cards}) < len(cards)    # cards side by side: the rule heads each one, so it
+    drawn = [(Emu(r.left).inches, Emu(r.top).inches) for r in sl.shapes if re.match(r"^(?:ov_)?PointRule\d", r.name or "")]
+    for sh in cards:                                    # parts the points from the exhibit above them
+        y = sh.top if row else sh.top + sh.height
+        yi, xi = Emu(y).inches, Emu(sh.left).inches
+        if any(abs(rx_ - xi) < 0.05 and (0 <= yi - ry_ <= 0.5 if row else 0 <= ry_ - yi <= 0.5)
+               for rx_, ry_ in drawn):                  # the layout already parts these points: one line, not two
+            continue
+        _rule(sl, Emu(sh.left).inches, Emu(y).inches, Emu(sh.width).inches,
+              name=f"PointRule{sh.name[len('ov_PointCard'):]}")
 
 
 def _no_line_shadows(prs) -> None:
@@ -579,7 +589,8 @@ ICON_MEANINGS.update({
     "snow": "cloud-snow", "storm": "cloud-lightning", "runoff": "waves", "river": "waves", "rivers": "waves",
     "stream": "waves", "streams": "waves", "flood": "waves", "flooding": "waves", "ocean": "waves", "oceans": "waves",
     "sea": "waves", "seas": "waves", "infiltration": "arrow-down-to-line", "groundwater": "layers",
-    "aquifer": "layers", "aquifers": "layers", "collection": "droplets", "storage": "droplets", "water": "droplet",
+    "aquifer": "layers", "aquifers": "layers", "raindrop": "cloud-rain", "raindrops": "cloud-rain", "reservoir": "waves",
+    "reservoirs": "waves", "collection": "droplets", "storage": "droplets", "water": "droplet",
     "fresh": "droplet", "drinking": "glass-water", "transpiration": "leaf", "plants": "leaf", "plant": "leaf",
     "leaves": "leaf", "forest": "trees", "forests": "trees", "deforestation": "axe", "trees": "trees",
     "ice": "snowflake", "glacier": "mountain-snow", "glaciers": "mountain-snow", "snowpack": "mountain-snow",
@@ -590,7 +601,7 @@ ICON_MEANINGS.update({
     "wastewater": "recycle", "reuse": "recycle", "recycling": "recycle", "efficiency": "gauge",
     "monitoring": "activity", "community": "users", "communities": "users", "ecosystem": "trees",
     "ecosystems": "trees", "wildlife": "bird", "energy": "zap", "electricity": "zap", "solar": "sun",
-    "wind": "wind", "carbon": "factory", "emissions": "factory", "gravity": "arrow-down", "atmosphere": "cloud",
+    "wind": "wind", "carbon": "factory", "emissions": "factory", "gravity": "arrow-down", "atmosphere": "cloud", "atmospheric": "cloud",
     "air": "wind", "earth": "globe", "planet": "globe", "global": "globe", "education": "graduation-cap",
     "students": "graduation-cap", "school": "school", "research": "microscope", "science": "flask-conical",
 })
@@ -670,7 +681,27 @@ _UI_ICON = re.compile(r"^(?:heading|text|a-|align|bold|italic|underline|striketh
                       r"brackets|parentheses|regex|log-|zoom-|at-sign|hash|equal|tally|music|chevron|corner|mouse|"
                       r"pointer|cursor|panel|columns|rows|grid|app-window|picture-in|toggle|ellipsis|separator|"
                       r"copy|save|undo|redo|power|star-half|shield-half|dice|dices|square-|rectangle|circle-dot|"
-                      r"move|maximize|minimize|fullscreen|scan|crop|flip|fold|rotate|grip|ampersand|asterisk)")
+                      r"move|maximize|minimize|fullscreen|scan|crop|flip|fold|rotate|grip|ampersand|asterisk|"
+                      # the buttons of a window or a player: "Close" the deal drew an x, "Volume" a loudspeaker
+                      r"x$|pin$|pin-|external-|volume|delete$|monitor-|send-to-|bring-to-|bookmark-|file-(?:minus|x)|"
+                      r"list-restart|route-off|book-up|book-down|door-)")
+
+
+# What a step does, for the names no thing in the picture tables answers ("Close", "Find out", "Go live"). Read after the
+# words for things, and only as the first word: a "freight train" teaches nobody.
+_ACTION_ICONS = {"volume": "chart-column", "volumes": "chart-column", "close": "circle-check-big", "closing": "circle-check-big",
+                 "complete": "circle-check-big", "finish": "circle-check-big", "fix": "wrench", "repair": "wrench",
+                 "exit": "log-out", "open": "store", "delete": "trash-2", "stop": "octagon-x", "pause": "octagon-pause",
+                 "setup": "settings", "set up": "settings", "configure": "settings", "go live": "rocket", "live": "rocket",
+                 "start": "play", "begin": "play", "find": "search", "discover": "search", "diagnose": "search",
+                 "reset": "refresh-cw", "greet": "hand", "welcome": "hand", "agree": "handshake", "negotiate": "handshake",
+                 "migrate": "arrow-right-left", "switch": "arrow-right-left", "train": "graduation-cap",
+                 "teach": "graduation-cap", "build": "hammer", "win": "trophy", "return": "trending-up"}
+
+
+def _action(k: str, words=()) -> str | None:
+    hit = next((_ACTION_ICONS[w] for w in (k, *words[:1]) if w in _ACTION_ICONS), None)
+    return hit if hit in _icon_names() else None
 
 
 def _concept_word(w: str) -> str | None:
@@ -680,6 +711,10 @@ def _concept_word(w: str) -> str | None:
         if v and v in lex:
             return lex[v]
     return None
+
+
+_SHARES = re.compile(r"\b(?:shares?|shareholders?|equit(?:y|ies)|price[ds]?|market|exchange|trad(?:e|es|ed|ing)|invest\w*|bonds?|"
+                     r"listed|own|buy|sell|dividends?|options?|ipo|nasdaq|nyse)\b")
 
 
 def icon_concept(key: str | None) -> str | None:
@@ -693,9 +728,11 @@ def icon_concept(key: str | None) -> str | None:
     if slug in names and not _UI_ICON.match(slug):
         return slug
     lex = _concepts()
-    if k in lex:
-        return lex[k]
+    if k in lex or _action(k):
+        return lex.get(k) or _action(k)
     words = [w for w in re.split(r"[^a-z0-9&]+", k) if len(w) > 1]
+    if len(words) > 1 and not _SHARES.search(k):         # "9.1% of the stock [of water]" is not a share price
+        words = [w for w in words if w not in ("stock", "stocks")] or words
     for w in words:
         hit = _concept_word(w) or (ICON_MEANINGS.get(w) if ICON_MEANINGS.get(w) in names else None) or \
             (ICON_ALIASES.get(w) if ICON_ALIASES.get(w) in names else None)
@@ -704,6 +741,8 @@ def icon_concept(key: str | None) -> str | None:
     for w in words:
         if w in names and not _UI_ICON.match(w):
             return w
+    if _action(k, words):
+        return _action(k, words)
     if slug in _extra_names() and not _UI_ICON.match(slug):
         return f"{EXTRA_SET}:{slug}"
     for w in words:
@@ -786,7 +825,7 @@ def icon_for_meaning(*texts) -> str | None:
         if split_icon(k)[0]:
             return str(t)
         slug = k.replace("_", "-").replace(" ", "-")
-        if slug in _icon_names():
+        if slug in _icon_names() and not _UI_ICON.match(slug):
             return slug
         if slug in ICON_ALIASES:
             return ICON_ALIASES[slug]
@@ -797,7 +836,7 @@ def icon_for_meaning(*texts) -> str | None:
                     return ICON_MEANINGS[v]
                 if v in ICON_ALIASES and _has_lucide(ICON_ALIASES[v]):
                     return ICON_ALIASES[v]
-        hit = _searched_icon("-".join(words)) if words else None
+        hit = _action(k, words) or (_searched_icon("-".join(words)) if words else None)
         if hit and hit != "circle-dot":
             return hit
     return None
@@ -817,7 +856,7 @@ def _loose_icon(k: str) -> str | None:
         from engines import icons as IC
         names = set(_icon_names())
         for r in IC.search(k.replace("-", " "), set="lucide", limit=5):
-            if r["score"] >= 1.0 and r["name"] in names and r["name"] != "circle-dot":
+            if r["score"] >= 1.0 and r["name"] in names and r["name"] != "circle-dot" and not _UI_ICON.match(r["name"]):
                 return r["name"]
     except Exception:                                      # noqa: BLE001, S110
         pass
@@ -830,7 +869,7 @@ def nearest_icon(*texts, taken=()) -> str | None:
     for t in texts:
         words = [w for w in re.split(r"[^a-z0-9]+", str(t or "").lower()) if len(w) > 2 and w not in ICON_STOP]
         for w in words:
-            hit = _loose_icon(w)
+            hit = _action(w) or _loose_icon(w)
             if hit and hit not in taken:
                 return hit
     for f in NEAREST_FALLBACK:
@@ -875,7 +914,7 @@ def _searched_icon(k: str) -> str | None:
         from engines import icons as IC
         names = set(_icon_names())
         for r in IC.search(k.replace("-", " "), set="lucide", limit=5):
-            if r["score"] >= 3.0 and r["name"] in names:
+            if r["score"] >= 3.0 and r["name"] in names and not _UI_ICON.match(r["name"]):
                 return r["name"]
     except Exception:                                      # noqa: BLE001, S110 - no search: the plain fallback icon
         pass
@@ -929,7 +968,58 @@ ICON_STATES = {"missed", "off", "disabled", "cancel", "cancelled", "error", "pau
 ICON_TWINS = {"phone": ("call", "phone"), "clipboard": ("content-paste", "assignment", "clipboard"),
               "landmark": ("account-balance", "building-bank", "bank"), "gauge": ("speed", "gauge"),
               "truck": ("local-shipping", "truck"), "users": ("group", "users"), "scale": ("balance", "scale"),
-              "shopping-cart": ("shopping-cart",), "factory": ("factory",), "warehouse": ("warehouse",)}
+              "shopping-cart": ("shopping-cart",), "factory": ("factory",), "warehouse": ("warehouse",),
+              # 0.0.52: "building" was drawn as a wrench (build), "sun" as a badge with an A (brightness-auto), rain as a dry
+              # cloud, a tractor as a tram: in the family nearest a client's own icons, on every slide of their deck
+              "building-2": ("apartment", "building", "building-office"), "building": ("apartment", "building", "building-office"),
+              "sun": ("sunny", "sun", "sun-light"), "sun-dim": ("sunny", "sun", "sun-light"),
+              "cloud-rain": ("rainy", "cloud-rain", "rain"), "cloud-lightning": ("thunderstorm", "cloud-lightning", "cloud-storm"),
+              "bird": ("raven", "bird"), "tractor": ("agriculture", "tractor", "farm"), "recycle": ("recycling", "recycle"),
+              "axe": ("carpenter", "axe"), "bus": ("directions-bus", "bus", "bus-front"), "clock": ("schedule", "clock", "time"),
+              "droplets": ("water-drop", "drop", "droplet"), "flask-conical": ("science", "flask", "beaker", "chemistry"),
+              "glass-water": ("local-drink", "glass-full", "pint-glass", "cup"), "mountain-snow": ("landscape", "mountains", "mountain"),
+              "puzzle": ("extension", "puzzle", "puzzle-piece"), "shield-check": ("verified-user", "shield-check", "security"),
+              "traffic-cone": ("traffic", "traffic-cone", "cone"), "activity": ("monitoring", "activity", "pulse"),
+              "land-plot": ("landscape", "map"), "sprout": ("potted-plant", "plant", "sprout"), "wind": ("air", "wind"),
+              "arrow-down-to-line": ("download",), "triangle-alert": ("warning", "warning-triangle", "alert-triangle"),
+              "circle-alert": ("error", "warning-circle", "alert-circle"), "briefcase": ("work", "briefcase"),
+              "briefcase-business": ("work", "briefcase"), "user": ("person", "user"), "user-round": ("person", "user"),
+              "users-round": ("group", "users"), "user-plus": ("person-add", "user-plus"), "trash-2": ("delete", "trash"),
+              "zap": ("bolt", "lightning"), "cog": ("settings", "gear"), "server": ("dns", "server", "hard-drives"),
+              "calculator": ("calculate", "calculator"), "clipboard-list": ("assignment", "clipboard-list", "clipboard-text"),
+              "chart-line": ("show-chart", "chart-line"), "coins": ("payments", "coins"), "banknote": ("payments", "money", "cash"),
+              "hand-coins": ("payments", "hand-coins"), "workflow": ("account-tree", "tree-structure", "hierarchy"),
+              "megaphone": ("campaign", "megaphone", "speakerphone"), "plane": ("flight", "airplane", "plane"),
+              "plane-takeoff": ("flight-takeoff", "airplane-takeoff"), "eye": ("visibility", "eye"),
+              "flame": ("local-fire-department", "fire", "flame"), "gem": ("diamond", "gem"), "hard-hat": ("engineering", "hard-hat"),
+              "hospital": ("local-hospital", "hospital"), "graduation-cap": ("school", "graduation-cap", "academic-cap"),
+              "heart-pulse": ("monitor-heart", "heartbeat"), "cpu": ("memory", "cpu", "cpu-chip"), "droplet": ("water-drop", "drop"),
+              "trees": ("forest", "park", "trees"), "train-front": ("train", "train-front"), "ruler": ("straighten", "ruler"),
+              "wrench": ("build", "wrench", "tool"), "stamp": ("approval", "stamp"), "utensils": ("restaurant", "fork-knife"),
+              "presentation": ("co-present", "presentation"), "plug": ("power", "plug"), "piggy-bank": ("savings", "piggy-bank"),
+              "scissors": ("content-cut", "scissors"), "message-square": ("chat-bubble", "chat", "message"),
+              "microscope": ("biotech", "microscope"), "bot": ("smart-toy", "robot"), "cloud-fog": ("foggy", "mist", "cloud-fog"),
+              "milestone": ("signpost",), "award": ("military-tech", "medal", "award"),
+              "car": ("directions-car", "car"), "heart": ("favorite", "heart"), "circle-dollar-sign": ("money", "paid", "currency-dollar"),
+              "circle-check": ("check-circle", "circle-check"), "list-checks": ("checklist", "list-checks", "list-check"),
+              "clipboard-check": ("assignment-turned-in", "clipboard-check"), "sparkles": ("auto-awesome", "sparkle", "sparkles")}
+
+
+# what is added to a picture, not what it shows: a heart with a plus is not a person with one
+_ICON_EXTRAS = {"plu", "plus", "minu", "minus", "check", "arrow", "up", "down", "left", "right", "circle", "square", "line", "to", "off",
+                "on", "and", "in", "out", "of", "the", "for", "round", "front", "open", "new"}
+
+
+def _same_object(key, icon_set: str) -> bool:
+    """Whether the icon a set gives for a meaning shows that thing: its Lucide icon's name or twin there, or a name sharing a
+    whole word with the meaning ("building" is not "build")."""
+    nm = icon_ref(key, icon_set)[1]
+    xs, xn = split_icon(key)
+    lucide = xn if xs == "lucide" else icon_name(key)
+    if lucide == "circle-dot" or nm == lucide or nm in ICON_TWINS.get(lucide, ()):   # the dot shows no thing in any set
+        return True
+    said = {w.rstrip("s") for w in re.findall(r"[a-z]{2,}", f"{xn or key} {lucide}".lower())} - _ICON_EXTRAS
+    return bool(said & {w.rstrip("s") for w in re.findall(r"[a-z]{2,}", nm)})
 
 
 @lru_cache(maxsize=512)
@@ -1117,15 +1207,19 @@ def _one_icon_family(prs) -> int:
     slot = {"accent1": TC.ACCENT_1, "accent2": TC.ACCENT_2, "accent3": TC.ACCENT_3, "accent4": TC.ACCENT_4,
             "accent5": TC.ACCENT_5, "accent6": TC.ACCENT_6, "tx1": TC.TEXT_1, "tx2": TC.TEXT_2,
             "bg1": TC.BACKGROUND_1, "bg2": TC.BACKGROUND_2}
-    n = 0
+    n, keyed = 0, []
     for sl, sh, d in marks:
         parts = d.split(":", 3)
+        meaning = parts[2] if parts[1] == "library" else (parts[3] if len(parts) > 3 else parts[2])
+        key = sh.name[len("ov_Icon_"):] if sh.name.startswith("ov_Icon_") else (parts[2] if parts[1] != "library" else meaning)
+        keyed.append((sl, sh, parts, meaning, key))
+    if target != "lucide" and not all(_same_object(k, target) for *_, k in keyed):
+        target = "lucide"                                 # the nearest family has no picture of one of these things: the
+    for sl, sh, parts, meaning, key in keyed:             # family every meaning is matched to by hand is used for all of them
         if parts[1] == target:
             continue
         el = sh._element
         c = el.find(".//" + qn("a:schemeClr"))
-        meaning = parts[2] if parts[1] == "library" else (parts[3] if len(parts) > 3 else parts[2])
-        key = sh.name[len("ov_Icon_"):] if sh.name.startswith("ov_Icon_") else (parts[2] if parts[1] != "library" else meaning)
         new = draw_icon(sl, key, Emu(sh.left).inches, Emu(sh.top).inches, Emu(max(sh.width, sh.height)).inches,
                         slot.get(c.get("val") if c is not None else "", TC.ACCENT_1), meaning, sh.name,
                         icon_set=target)
@@ -1257,9 +1351,9 @@ def _balanced(text: str, width: float, size: float) -> tuple[str, str]:
     best, cl = None, None
     for k in range(2, len(words) - 1):
         a, b = " ".join(words[:k]), " ".join(words[k:])
-        if wrap_lines(a, width, size, f, 0.97) > 1 or wrap_lines(b, width, size, f, 0.97) > 1:
-            continue
-        wa, wb = _need_w(a, size, True), _need_w(b, size, True)
+        if wrap_lines(a, width, size, f, 0.92) > 1 or wrap_lines(b, width, size, f, 0.92) > 1:
+            continue                                     # room for a wider face: a full second line wrapped again, and the
+        wa, wb = _need_w(a, size, True), _need_w(b, size, True)   # title ran off the top of the slide on three (0.0.52)
         if re.search(r"[:;,]$|\s[–—]$", a) and k >= 3 and len(b.split()) >= 3 and (cl is None or abs(wa - wb) < cl[0]):
             cl = (abs(wa - wb), a, b)
         d = abs(wa - wb) + (0.15 * (wb - wa) if wb > wa else 0)   # a top-heavy pair reads better than a bottom-heavy
@@ -1275,7 +1369,7 @@ def _balanced(text: str, width: float, size: float) -> tuple[str, str]:
     # it split a figure at its hyphen ("0.7- / point") or left "so" at the end of the first line
     if cl:
         return cl[1], cl[2]
-    return (best[1], best[2]) if close or natural_tail <= 2 else (text, "")
+    return (best[1], best[2]) if close or natural_tail <= 3 else (text, "")    # three as measured: the viewer's face may fit one more
 
 
 def _title_size(text: str, width: float, lines_max: int = 2):
@@ -1289,10 +1383,16 @@ def _title_size(text: str, width: float, lines_max: int = 2):
 
 
 _TITLE_CUTS = (r"[:;]\s", r"\s[–—]\s", r",\s(?:so|and so|which|leaving|but|while|and)\s", r",\s")
-# 0.0.41: the clause a consulting title exists for, its implication ("..., so growth did not cost margin", "...; three
-# moves would lock it in"). A title that fits two lines keeps it whatever its word count; cutting it left the
-# observation without its point.
-_IMPLIES = re.compile(r"^\s*(?:;|,\s*(?:and\s+)?(?:so|but|yet|which means|meaning|therefore|hence|leaving)\b)", re.I)
+# 0.0.41: the clause a consulting title exists for is its implication ("..., so growth did not cost margin", "..., and the
+# gap comes from one depot in Lyon"). A title that fits two lines loses only an aside that names the causes ("..., driven
+# by pricing, mix and lower input costs"), and only when it runs past MH_TITLE_WORDS words.
+_ASIDE = re.compile(r"^,\s+(?:driven|led|helped|supported|boosted|thanks|mainly|mostly|largely|including|with)\b", re.I)
+_LIST_TAIL = re.compile(r"^,\s+(the\s|an?\s|our\s|its\s)?(?:[\w'-]+\s+){1,5}?(?:and|or)\s(the\s|an?\s|our\s|its\s)?", re.I)       # "the contract" | ", the hedge and the depot"
+
+
+# 0.0.52: "a loop through evaporation" | ", condensation, precipitation, and collection": the rest of a list of three or more
+_LIST_REST = re.compile(r"^(?:,\s+(?!(?:and|or|but|so|which|while|leaving)\b)[^,;:]{2,48}){1,8},?\s+(?:and|or)\s", re.I)
+_NOT_ASIDE = re.compile(r",\s+(?:not|rather than|instead of)\s[^,;:]+$", re.I)     # ", not from a global shortage"
 
 
 def _figure(t: str) -> bool:
@@ -1301,28 +1401,39 @@ def _figure(t: str) -> bool:
 
 
 def _short_title(text: str, width: float) -> str:
-    """0.0.34: a title that does not fit two lines at full size, or runs past MH_TITLE_WORDS words, is cut to its lead
-    clause, so long as the clause still
-    states a takeaway (a verb, six words or more) and keeps the title's figure. "" when there is no such cut."""
+    """0.0.34: a title that does not fit two lines at full size is cut to its lead clause, so long as the clause still
+    states a takeaway (a verb, six words or more, its topic label not counted) and keeps the title's figure. "" when
+    there is no such cut. A title that fits keeps every clause: cut at sixteen words, a list of three became "Four dated
+    steps settle the contract"."""
     from .common import wrap_lines
     from engines.forge.validate_pptx import _has_verb
     f = _font("head", True)
     fits = lambda t: wrap_lines(t, width - 0.2, T["title"], f, 0.92) <= 2   # noqa: E731 - 8% narrower than
     # _title_size measures: where the theme face is not installed (PowerPoint for Mac has no Segoe UI) its stand-in
     # sets wider, and a measured two-liner showed on three
-    # a long sentence reads slowly even when it fits: past this many words it is cut too (consulting titles run ~15)
     most = int(os.environ.get("MH_TITLE_WORDS", "16") or 16)
     if fits(text) and len(text.split()) <= most:
         return ""
-    best, whole = "", fits(text)
+    best, whole, lead = "", fits(text), len(text) - len(HS.split_topic(text)[2])    # where the message starts, after "Topic | "
+    bare = _NOT_ASIDE.sub("", text)
+    if bare != text and re.search(r",\s(?:so|and so|but)\s", bare):   # what the title is for stands after its "but": the
+        if fits(bare):                                    # aside goes first, and the rest is set smaller before it is cut
+            return bare
+        if _title_size(bare, width) and _figure(bare) >= _figure(text):
+            return bare
     for pat in _TITLE_CUTS:
         for m in re.finditer(pat, text):
             head = text[:m.start()].rstrip(" ,;:")
-            if whole and _IMPLIES.match(text[m.start():]):
-                continue                              # cut only for length: never at the clause that carries the point
+            if whole and not _ASIDE.match(text[m.start():]):
+                continue
             if _figure(text[m.start():]) and not _figure(head):
                 continue                              # "..., led by a 0.7-point fall": the cut would drop the figure
-            if head.count("(") != head.count(")") or len(head.split()) < 6 or not _has_verb(head):
+            if head.count("(") != head.count(")") or len(head[lead:].split()) < 6 or not _has_verb(head[lead:]):
+                continue
+            if _LIST_REST.match(text[m.start():]) and not _has_verb(re.split(r",?\s+(?:and|or)\s", text[m.start():])[0]):
+                continue                              # a list named by its first item alone says something else
+            lt = _LIST_TAIL.match(text[m.start():])
+            if lt and (lt.group(1) and lt.group(2) or not _has_verb(lt.group(0))):
                 continue
             if ", " in head and len(head.rsplit(", ", 1)[1].split()) <= 3:
                 continue                              # "driven by pricing" | ", mix and costs": a list cut in two
@@ -1356,6 +1467,7 @@ class Ctx:
         self.last_side = -9          # last slide whose chart had its text in a side panel (composition variety)
         self.last_arg = (-9, "")      # last text-led slide and its form (columns or rows): neighbours never share one
         self.insight_forms = []       # the compositions of the deck's chart-and-insights pages so far (0.0.43 variety)
+        self.variant = 0              # 1 while a page that broke a spacing rule is drawn another way (respace.best_page)
         self.card_pages = []          # slides drawn as full-height icon cards (pillars): a process after one is phases
         self.drawn = {}              # slide number -> the chart kinds really drawn (the visualization graph learns from it)
         self.pages = []               # (page, section) of every page drawn: the agenda's page ranges (chrome.py)
@@ -1374,12 +1486,49 @@ class Ctx:
                 self.prov.setdefault(str(n), []).append({"text": raw, "prov": i})
 
 
+def _track_cited(ctx, s, sl, n) -> None:
+    """Every figure on the drawn page whose own text cites a source is on record, whichever block drew it. Table cells
+    and the takeaway in a panel were not: sourced figures came back as "could not be traced" (0.0.52, live deck)."""
+    on_page = set()
+    for sh in _walk_shapes(sl.shapes):
+        cells = [c.text for r in sh.table.rows for c in r.cells] if getattr(sh, "has_table", False) and sh.has_table else \
+            [sh.text_frame.text] if getattr(sh, "has_text_frame", False) and sh.has_text_frame else []
+        on_page |= {raw for t in cells for raw, _, _ in number_tokens(t)}
+    have = {(e.get("text"), e.get("prov")) for e in ctx.prov.get(str(n), [])}
+
+    def walk(node, prov):
+        if isinstance(node, dict):
+            prov = node.get("prov") or prov
+            for k, v in node.items():
+                if k not in ("prov", "title_prov", "subtitle_prov", "calcs", "options", "notes", "source", "footnotes", "chart"):   # a chart's words name its series
+                    walk(v, prov)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v, prov)
+        elif isinstance(node, str) and isinstance(prov, list):
+            for raw, _, _ in number_tokens(re.sub(r"\*\*|\^\w+", "", node)):
+                for i in dict.fromkeys(p for p in prov if p):
+                    if raw in on_page and (raw, i) not in have:
+                        have.add((raw, i))
+                        ctx.prov.setdefault(str(n), []).append({"text": raw, "prov": i})
+    walk(s, None)
+
+
+def _walk_shapes(shapes):
+    for sh in shapes:
+        yield sh
+        if getattr(sh, "shape_type", None) == 6:
+            yield from _walk_shapes(sh.shapes)
+
+
 def CH_logo_reserve() -> float:
     from .chrome import logo_reserve
     return logo_reserve()
 
 
 def _header(ctx, s, sl, n, title_w=None):
+    if CLF.frame():                                     # a client's template: its own title placeholder, type and place
+        return CLF.header(ctx, s, sl, n, title_w)
     t = sl.shapes.title
     sub = bool(s.get("subtitle"))
     band = FRAME["band"]
@@ -1713,6 +1862,13 @@ def cite_parts(s: dict, parts: list) -> list:
 
 
 def _footer(ctx, s, sl, n):
+    if CLF.frame():
+        return CLF.footer(ctx, s, sl, n)
+    _notes_and_source(ctx, s, sl, n)
+    _page_marks(ctx, s, sl, n)
+
+
+def _notes_and_source(ctx, s, sl, n):
     notes = [footnote_text(t) for t in s.get("footnotes") or [] if footnote_text(t)]
     meta = [x for x in notes if _META_NOTE.search(x)]     # notes about what the sources lack are for the presenter
     notes = [x for x in notes if x not in meta][:NOTE_MAX]   # at most three short notes on the page
@@ -1745,7 +1901,7 @@ def _footer(ctx, s, sl, n):
     if src.get("text"):
         _rule(sl, LEFT, FOOT_RULE_Y, RIGHT - LEFT, TC.TEXT_1, 0.5, "SourceRule")
         from .common import is_rtl as _rtl
-        t = (src["text"] if re.match(r"(?i)^(source|note|المصدر|ملاحظة)", src["text"].strip()) else
+        t = (src["text"] if re.match(r"(?i)^(sources?|notes?|المصدر|المصادر|ملاحظة|ملاحظات)\s*[:：]", src["text"].strip()) else
              ("المصدر: " if _rtl(src["text"]) else "Source: ") + src["text"])
         sx, sw = span(0, 9)
         if BRAND.get("footer_left") and BRAND["footer_left"] > sx:   # a firm master's logo in the corner: the
@@ -1762,6 +1918,9 @@ def _footer(ctx, s, sl, n):
         if sb[0]["text"] != t:                        # whole clauses kept; what was left out is for the checks
             NT.qa(s, "Source line shortened; the rest: " + t[len(sb[0]["text"]):].strip(" ;,"))
         _write(_box(sl, sx, SRC_Y, sw, 0.17 if BRAND.get("tracker") else 0.34, "Source"), sb)
+
+
+def _page_marks(ctx, s, sl, n):
     edges = [colx24(i) + CW for i in range(COLS)]
     snap = lambda x: max([e for e in edges if e <= x + 1e-6] or [colx(10)])  # noqa: E731 - box edges on the grid
     right = snap(BRAND["footer_right"] - 0.1) if BRAND.get("footer_right") else RIGHT   # master artwork there
@@ -1791,6 +1950,29 @@ def _footer(ctx, s, sl, n):
     if right - lx >= 0.3:
         _write(_box(sl, lx, SRC_Y, right - lx, 0.17 if BRAND.get("tracker") else 0.25, "Firm"),
                [{"text": label, "size": T["src"] + 1, "numbers": False, "align": PP_ALIGN.RIGHT}])
+        page_field(sl.shapes[-1])
+
+
+def page_field(shp) -> None:
+    """The number that ends a footer becomes PowerPoint's own slide number, so it stays right when the user moves, adds
+    or deletes a slide. It was typed text: a deck reordered by hand kept its old numbers."""
+    r = next((r for p in reversed(shp.text_frame.paragraphs) for r in reversed(p.runs) if r.text.strip()), None)
+    m = re.fullmatch(r"(.*?)(\d+)\s*", r.text, re.S) if r is not None else None
+    if not m:
+        return
+    el = r._r
+    fld = el.makeelement(qn("a:fld"), {"id": "{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}", "type": "slidenum"})
+    rpr = el.find(qn("a:rPr"))
+    if rpr is not None:
+        fld.append(copy.deepcopy(rpr))
+    t = fld.makeelement(qn("a:t"), {})
+    t.text = m.group(2)
+    fld.append(t)
+    el.addnext(fld)
+    if m.group(1):
+        r.text = m.group(1)
+    else:
+        el.getparent().remove(el)
 
 
 def _one_line_size(text: str, size: float, width: float, floor: float = 16) -> float:
@@ -2092,6 +2274,11 @@ _KIND = {"bar": XL_CHART_TYPE.BAR_CLUSTERED, "column": XL_CHART_TYPE.COLUMN_CLUS
 
 
 BAR_SLOT_MAX = 0.62        # in per category for horizontal bars: bars stay about 0.4in thick, never slabs
+BAR_SLOT_FEW = 0.85        # up to five bars on a page of their own: the chart ended at 60% of the body
+
+
+def _bar_slot(ncat, h) -> float:
+    return BAR_SLOT_FEW if ncat <= 5 and h > 4 else BAR_SLOT_MAX
 
 
 def _chart_box(kind, ncat, nser, x, y, w, h):
@@ -2099,7 +2286,7 @@ def _chart_box(kind, ncat, nser, x, y, w, h):
     per = 1 + 0.45 * (max(1, nser) - 1)
     legend = 0.35 if nser > 1 else 0
     if kind in ("bar", "stacked_bar", "pct_stacked_bar"):
-        h = min(h, ncat * BAR_SLOT_MAX * (per if kind == "bar" else 1) + 0.45 + legend)
+        h = min(h, ncat * _bar_slot(ncat, h) * (per if kind == "bar" else 1) + 0.45 + legend)
     return x, y, w, h
 
 
@@ -2539,7 +2726,8 @@ def _wf_delta(ctx, sl, n, c, G, vals, dec, usfx, labels, prov) -> None:
     fmt = str(d.get("format") or "pct").lower()
     if str(c.get("unit") or "").strip() == "%" and fmt in ("pct", "multiple"):
         fmt = "abs"                                       # a change of a rate is in points, not a % of a %
-    lab = _txt(d.get("label") or "") or CF.delta_label(a, b, fmt, dec, usfx, str(c.get("unit") or ""))
+    lab = _txt(d.get("label") or "") or CF.delta_label(a, b, fmt, dec, usfx, str(c.get("unit") or ""),
+                                                                 getattr(ctx, "slide_words", None) or "")
     tops = [G["y"](max(G["run"][j], G["run"][j - 1] if j else 0)) for j in range(j0, j1 + 1)]
     tops += [y0 for x0, y0, x1, y1 in labels if G["cx"](j0) - G["half"] <= (x0 + x1) / 2 <= G["cx"](j1) + G["half"]]
     yr = min(tops) - 0.32
@@ -2581,7 +2769,7 @@ def _waterfall_style(plot, vals, spans, dec, usfx, hl=(), money=False):
         dl.position = XL_LABEL_POSITION.CENTER
         for f in (dl.font, dl.text_frame.paragraphs[0].runs[0].font):   # the rich text run carries its own font
             f.size = Pt(T["label"])
-            f.color.theme_color = TC.TEXT_1 if colr in (TC.ACCENT_2, TC.ACCENT_6) else TC.BACKGROUND_1   # dark on light
+            f.color.theme_color = ink_for(colr)   # dark on light
 
 
 def _line_events(s, k, series, cats, c, size) -> None:
@@ -2636,7 +2824,7 @@ def _no_wrap(dl) -> None:
 
 
 def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
-    c = _clean_chart(c)
+    c = scale_order(_clean_chart(c))
     if _small_multiples(c):                               # one chart per measure, each on its own scale
         cats, series = [str(v) for v in c["categories"]], c["series"]
         gap = 0.35
@@ -2825,7 +3013,13 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     if (nb and isinstance(v, (int, float)) and all(isinstance(q, (int, float)) for q in nb)
                             and all(q > v for q in nb)):
                         _point_label(s, j, XL_LABEL_POSITION.BELOW, fmt, T["label"])
-            if len(vals) > 12:                            # long series: label the points the story needs, not all
+            gap, ends = None, len(vals) > 12
+            if multi and allv:                            # lines too close to carry every value: "24,388" printed over
+                from .chartforms import _crowded_line_label as _cl, line_label_gap   # "25,736" month after month. Each
+                gap = line_label_gap(allv, h, T["label"], ch.value_axis.minimum_scale)   # line then shows its latest
+                at = [_cl(series, a, b, gap) for a in range(len(series)) for b in range(len(cats))]   # value only
+                ends = ends or len(series) > 2 and len(cats) > 5 and sum(v is not None for v in at) > 0.2 * len(at)
+            if ends:                                      # long series: label the points the story needs, not all
                 nums = [(j, v) for j, v in enumerate(vals) if isinstance(v, (int, float))]
                 keep = {nums[0][0], nums[-1][0], max(nums, key=lambda t: t[1])[0], min(nums, key=lambda t: t[1])[0]}
                 if multi:                                 # several long lines (a share price page): each line's
@@ -2844,9 +3038,8 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                         dl.font.color.theme_color = palette[k % 4]
             if multi:                                     # lines that meet: one label above, one below, none between
                 from .chartforms import _crowded_line_label, _delete_label, _point_label_pos
-                shown = range(len(vals)) if len(vals) <= 12 else sorted(keep)
-                for j in shown:
-                    pos = _crowded_line_label(series, k, j)
+                for j in sorted(keep) if ends else range(len(vals)):
+                    pos = _crowded_line_label(series, k, j, None if ends and len(series) == 2 else gap)
                     if pos == "drop":
                         _delete_label(s.points[j])
                     elif pos:
@@ -2994,7 +3187,7 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
     dh = 0.0
     cat_h = 0.0
     if any(desc):                                         # what each category is, in a line or three under its name
-        dz = max(9, T["label"] - 2)
+        dz = max(12, T["label"] - 2)
         dh = max(_need([{"text": d_, "size": dz}], min(w / k - 0.12, pw / k - 0.08)) for d_ in desc if d_) + 0.06
         # measured at the width it is drawn at (the plot's band, narrower than the frame by the axis names)
         cat_h = max(_need([{"text": str(cv), "size": T["label"]}], w / k * 0.78) for cv in cats) + 0.06
@@ -3064,7 +3257,7 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
             ln.line.color.theme_color = TC.TEXT_2
             ln.line.width = Pt(1)
         bw = _need_w(lab, T["label"], True) + 0.24
-        box = _fill(sl, (x0 + x1) / 2 - bw / 2, ya - 0.15, bw, 0.3, TC.BACKGROUND_1, "ov_CagrLabel",
+        box = _fill(sl, (x0 + x1) / 2 - bw / 2, ya - 0.17, bw, 0.3, TC.BACKGROUND_1, "ov_CagrLabel",
                     MSO_SHAPE.ROUNDED_RECTANGLE)
         box.line.color.theme_color = TC.TEXT_2
         box.line.width = Pt(0.75)
@@ -3122,7 +3315,7 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
         box.text_frame.word_wrap = False                  # the multiple stays on one line
         ctx.track(n, lab, prov)
     if any(desc):
-        dz = max(9, T["label"] - 2)
+        dz = max(12, T["label"] - 2)
         for j, d_ in enumerate(desc):
             if d_:
                 _write(_box(sl, px + band * j + 0.04, y + h - dh + cat_h, band - 0.08, dh - cat_h, f"ov_CatNote{j + 1}",
@@ -3369,7 +3562,16 @@ def _grid_strays(s: dict) -> None:
             parts.append({"type": "text", "bullets": bl, **({"prov": ids} if ids else {})})
         else:
             _cut_note(s, [b.get("text", "") if isinstance(b, dict) else str(b) for b in bl])
-    tk = s.pop("takeaway", None)
+    tk, co = s.pop("takeaway", None), s.pop("callout", None)
+    for j, p in enumerate(parts):                          # a so-what the writer put inside a diagram's part: no part draws it
+        if isinstance(p, dict) and p.get("type") not in ("chart", "text", "callout") and p.get("takeaway"):
+            parts[j] = {k: v for k, v in p.items() if k != "takeaway"}
+            tk = tk or p["takeaway"]
+    say = lambda x: str((x.get("text") or x.get("lead") or "") if isinstance(x, dict) else x or "").strip()   # noqa: E731
+    if say(co) and say(tk):
+        _cut_note(s, [say(co)])
+    elif say(co):                                          # its so-what under the other name: the page shipped half empty
+        tk = dict(co, text=say(co)) if isinstance(co, dict) else {"text": say(co)}
     t = tk.get("text") if isinstance(tk, dict) else tk
     charts = sum(1 for p in parts if isinstance(p, dict) and p.get("type") == "chart")
     flow = len(parts) == 1 and isinstance(parts[0], dict) and parts[0].get("type") == "process" \
@@ -3462,6 +3664,9 @@ def _drop_na_columns(t: dict) -> dict:
                 _dropped_cols=[cols[j] for j in drop])
 
 
+_UNIT = re.compile(r"[A-Z]{3} (?=[\d.,-]*\d)\S+|\S+")          # "EUR 2.7M" is one word: a code never parts from its figure
+
+
 def _content_widths(cols, rows, w, size_, f_reg, f_bold) -> list[float]:
     """Column widths by content: each column first gets its longest word (so nothing breaks mid-word), then the rest
     of the width in proportion to what its longest cell still needs on one line. Equal shares wrapped a long
@@ -3477,7 +3682,7 @@ def _content_widths(cols, rows, w, size_, f_reg, f_bold) -> list[float]:
         for ci in range(k):
             heads = [(wd, size_ + 2, f_bold) for wd in re.findall(r"\S+", _plain(cols[ci]))]
             cells = [(wd, size_, f_bold if ci == 0 else f_reg) for r in rows if ci < len(r)
-                     for wd in re.findall(r"\S+", _plain(r[ci]))]
+                     for wd in _UNIT.findall(_plain(r[ci]))]
             mins.append(max([text_width_in(*a) for a in heads + cells] or [0.3]) / 0.94 + 0.32)
             lines = [text_width_in(_plain(r[ci]), size_, f_bold if ci == 0 else f_reg) for r in rows if ci < len(r)]
             needs.append(max(lines + [text_width_in(_plain(cols[ci]), size_ + 2, f_bold) * 0.6] or [0.3]) / 0.94
@@ -3493,6 +3698,9 @@ def _content_widths(cols, rows, w, size_, f_reg, f_bold) -> list[float]:
     return [mn + room * ex / sum(extra) for mn, ex in zip(mins, extra)]
 
 
+HEAD_AIR = 0.11        # under a table's column heads: they sat on their rule while the rows had air (spacing S11)
+
+
 def _table(ctx, sl, n, t, x, y, w, h, dry=False):
     t = _drop_na_columns(t)
     groups = t.get("groups")
@@ -3506,13 +3714,19 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
     pad_r = 0.045
     row_min = lambda sz: sz * lf / 72 + pad_r                     # LibreOffice/PowerPoint minimum, measured
     widths = t.get("col_widths")
-    colw = ([w * cw / sum(widths) for cw in widths] if widths else _content_widths(cols, rows, w, size_, f_reg, f_bold))
+    colw = [w * cw / sum(widths) for cw in widths] if widths else None
+    for sz_ in range(int(size_), 9, -1) if colw is None and len(cols) > 1 else ():       # columns by their words in the
+        got = _content_widths(cols, rows, w, sz_, f_reg, f_bold)                         # largest type that lets them
+        if got != [w * 0.32] + [(w * 0.68) / (len(cols) - 1)] * (len(cols) - 1):
+            colw = got
+            break
+    colw = colw or _content_widths(cols, rows, w, size_, f_reg, f_bold)
 
     def col_head_h(sz):
         """Column-header row: as many lines as its most-wrapped (bold, size + 2) heading."""
         lines = max([wrap_lines(_plain(c), max(0.3, colw[ci] - 0.22), sz + 2, f_bold, 0.97) for ci, c in enumerate(cols)]
                     or [1])
-        return lines * (sz + 2) * (lf + 0.10) / 72 + 0.08
+        return lines * (sz + 2) * (lf + 0.10) / 72 + 0.08 + HEAD_AIR
     head_h = lambda sz: col_head_h(sz) + ((2 if any(len(g.get("label", "")) > 14 * g.get("span", 1) for g in groups)
                                             else 1) * (sz + 2) * 1.25 / 72 + 0.08 if groups else 0)
     bold_rows = set(t.get("highlight_rows") or []) | ({len(rows) - 1} if t.get("total_row") else set())
@@ -3526,7 +3740,17 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
                         or [1])
             out.append(max(base, lines * sz * lf / 72 + pad_r))
         return out
-    from .common import text_width_in
+    from .common import font_file, text_width_in
+
+    def plain_heights(sz):
+        """The rows as the P20 check reads them, in Arial: rows that open wide do so only where both count the same lines."""
+        f = font_file("Arial", False, False, (("Arial", "Liberation Sans"),))[0]
+        return [max(wrap_lines(_plain(c), max(0.3, colw[ci] - 0.12), sz, f, 0.97) for ci, c in enumerate(r[:len(cols)])) * sz * 1.15 / 72
+                + pad_r for r in rows]
+
+    def more_lines(sz):
+        """A row takes more lines in the deck's own face than Arial takes."""
+        return any(rv - pad_r > (pv - pad_r) * lf / 1.15 + 0.01 for rv, pv in zip(row_heights(sz, 0), plain_heights(sz)))
 
     def words_fit(sz):
         """Every word of every heading (bold, sz + 2) and cell (sz) fits its column: else it breaks mid-word."""
@@ -3535,7 +3759,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
             heads = re.findall(r"\S+", _plain(cols[ci]))
             if any(text_width_in(wd, sz + 2, f_bold) > room for wd in heads):
                 return False
-            cells = [wd for r in rows if ci < len(r) for wd in re.findall(r"\S+", _plain(r[ci]))]
+            cells = [wd for r in rows if ci < len(r) for wd in _UNIT.findall(_plain(r[ci]))]
             if any(text_width_in(wd, sz, f_bold if ci == 0 else f_reg) > room for wd in cells):
                 return False
         return True
@@ -3544,7 +3768,8 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
     base_size = T["cell"]
     if not t.get("_fixed_size") and size_ >= base_size:            # a short table in a tall box: a step or two up
         while (size_ < base_size + 3 and sum(row_heights(size_ + 1, row_min(size_ + 1))) + head_h(size_ + 1)
-               + 0.18 * len(rows) <= h * 0.92 and words_fit(size_ + 1)):   # the type (whole words only), so the
+               + 0.18 * len(rows) <= h * 0.92 and words_fit(size_ + 1)
+               and not (t.get("_pad", 0) >= 0.2 and more_lines(size_ + 1))):   # the type (whole words only), so the
             size_ += 1                                                     # page has no empty band
     t["size"] = size_
     hs = row_heights(size_, row_min(size_))
@@ -3567,7 +3792,9 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
     room = h - head_h(size_) - sum(hs)                            # rows stretch to fill the space they have,
     if room > 0:                                                  # a little air per row, never stretched rows:
         pad = t.get("_pad", 0.08 if room < 0.35 * h else 0.18)    # a short table gets a different composition
-        hs = [hv + min(pad, room / len(hs)) for hv in hs]
+        most = plain_heights(size_) if pad >= 0.2 else [99.0] * len(hs)
+        air = [max(0.0, min(pad, pv + 0.24 - hv)) for hv, pv in zip(hs, most)]
+        hs = [hv + av * min(1.0, room / max(0.001, sum(air))) for hv, av in zip(hs, air)]
     if dry:
         return float("inf") if ctx.carry_rows else sum(hs) + head_h(size_)
     gf = sl.shapes.add_table(nrows, len(cols), Inches(x), Inches(y), Inches(w), Inches(sum(hs) + head_h(size_)))
@@ -3646,10 +3873,12 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
         _borders(tbl.cell(0, 0))
     def _num_col(ci):                                  # a column of numbers aligns right, words align left
         body = [str(r[ci]) for r in rows if ci < len(r) and str(r[ci]).strip() and str(r[ci]).strip() != "n/a"]
-        # an accounting negative "(97)" is a figure too (P41 reads it so: table_check.parse)
-        return bool(body) and sum(1 for v_ in body if _NUMCELL.match(re.sub(r"^\s*\((.*)\)\s*$", r"\1", _plain(v_))
-                                                                     .replace("−", "-"))) >= 0.6 * len(body)
+        # an accounting negative "(97)" is a figure too (P41 reads it so: table_check.parse), and so is "EUR 2.7M"
+        from .table_check import parse
+        return bool(body) and sum(1 for v_ in body if parse(v_) or _NUMCELL.match(_plain(v_).replace("−", "-"))) >= 0.6 * len(body)
     col_align = [PP_ALIGN.LEFT if ci == 0 or not _num_col(ci) else PP_ALIGN.RIGHT for ci in range(len(cols))]
+    if hgs:                                                # a sensitivity grid's cells are centred: so are its heads
+        col_align = [PP_ALIGN.LEFT] + [PP_ALIGN.CENTER] * (len(cols) - 1)
     hl_col = next((j for j, c in enumerate(cols) if j > 0 and re.search(r"(?i)\brecommend", _plain(c))), None) \
         if not hl else None                               # options as columns: the recommended one is tinted
     for ci, c in enumerate(cols):
@@ -3738,6 +3967,8 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
             style_table(gf, nrows, len(cols), header_rows=hdr)
         except Exception as _swx:                              # noqa: BLE001
             swallowed(_swx, "forge.render._table")
+    for cell in gf.table.rows[hdr - 1].cells:                       # whatever the look: the heads keep off their rule
+        cell.margin_bottom = max(cell.margin_bottom, Inches(HEAD_AIR))
     _alt(gf, t.get("alt") or "Table")
     gf.rendered_h = sum(hs) + hh + gh
     return gf
@@ -4047,9 +4278,40 @@ def hoist_payload(s):
     return s
 
 
+_LISTS = ("bullets", "items", "steps", "milestones", "stages", "footnotes")
+
+
+def _wordless(v) -> bool:
+    """Nothing to read in v: no text and no number, whatever its icon, sources or style say."""
+    if isinstance(v, dict):
+        return all(_wordless(x) for k, x in v.items() if k not in ("prov", "icon", "style", "type", "kind", "color", "highlight"))
+    return all(map(_wordless, v)) if isinstance(v, (list, tuple)) else v is None or isinstance(v, bool) or not str(v).strip()
+
+
+def drop_blanks(v):
+    """v without the entries that hold no words: an empty bullet was drawn as a dot with nothing after it, an empty step
+    as a number, an empty table row as an empty line. A step with a detail and no action is named by its detail."""
+    if isinstance(v, list):
+        return [drop_blanks(x) for x in v]
+    if not isinstance(v, dict):
+        return v
+    out = {k: drop_blanks([x for x in y if not _wordless(x)] if k in _LISTS and isinstance(y, list) else y)
+           for k, y in v.items()}
+    if "action" in out and _wordless(out["action"]) and isinstance(out.get("detail"), str):
+        out["action"], out["detail"] = out["detail"], ""
+    rows = out.get("rows")
+    if isinstance(rows, list) and "columns" in out and any(isinstance(r, list) and _wordless(r) for r in rows):
+        keep = [i for i, r in enumerate(rows) if not (isinstance(r, list) and _wordless(r))]
+        out["rows"] = [rows[i] for i in keep]
+        for k in ("highlight_rows", "italic_rows"):
+            if isinstance(out.get(k), list):
+                out[k] = [keep.index(i) for i in out[k] if i in keep]
+    return out
+
+
 def normalize(s: dict) -> dict:
     """Coerce the shapes models commonly produce into the renderer's shapes (never invents content)."""
-    s = dict(hoist_payload(s))
+    s = dict(drop_blanks(hoist_payload(s)))
     g_ = s.get("grid")
     if s.get("archetype") == "grid" and isinstance(g_, dict) and not s.get("parts") and g_.get("parts"):
         s["parts"] = g_["parts"]                          # parts nested in a "grid" object: the same parts
@@ -4460,6 +4722,29 @@ def part_whole(c: dict) -> dict | None:
     return out
 
 
+_ON_SCALE = re.compile(r"^\s*([^\d\s+\-\u2212]{0,3})\s*([+\-\u2212]?\d+(?:[.,]\d+)?)\s*(\D{0,12})$")
+
+
+def scale_order(c: dict) -> dict:
+    """Categories that are points on one scale (+1\u00b0C, +2\u00b0C, +4\u00b0C; 2023, 2024, 2025) read from low to high. Sorted by the
+    bar's size they ran backwards: +4\u00b0C, +2\u00b0C, +1\u00b0C."""
+    cats, series = (c or {}).get("categories"), (c or {}).get("series")
+    if not isinstance(cats, list) or len(cats) < 3 or not isinstance(series, list) or c.get("kind") == "waterfall" or \
+            any(not isinstance(e, dict) or len(e.get("values") or []) != len(cats) for e in series):
+        return c
+    at = [_ON_SCALE.match(str(v)) for v in cats]
+    if not all(at) or len({(m.group(1), m.group(3).strip().lower()) for m in at}) != 1:
+        return c
+    n = [float(m.group(2).replace("\u2212", "-").replace(",", "")) for m in at]
+    if any(a <= b for a, b in zip(n, n[1:])):
+        return c                                           # only an exact backwards run: any other order was meant
+    out = dict(c, categories=cats[::-1], series=[dict(e, values=list(e["values"])[::-1]) for e in series])
+    for k in ("descriptors", "_colors"):
+        if isinstance(c.get(k), list) and len(c[k]) == len(cats):
+            out[k] = c[k][::-1]
+    return out
+
+
 def share_bars(c: dict) -> list | None:
     """0.0.34: separate shares of different wholes in one bar chart ("48% of land had extreme drought", "37% of soils
     dried": percentages, not adding to one whole) as progress bars on a 0-100% track, each with its figure: a
@@ -4544,10 +4829,18 @@ def _stats(ctx, sl, n, c, x, y, w, h):
     y += (h - rh * k) / 2                                   # a short stack sits centred, not stranded at the top
     big = rh >= 1.25
     vsize, lsize = (40, 16) if big else (28, 14)
-    vw = 2.6 if big else 1.9
+    from .parts import _head_w                              # a figure never breaks from its unit ("98M / requests")
+    vw = min(w / 2, max([2.6 if big else 1.9] + [_head_w(it["value"], vsize) * 1.1 + 0.25 for it in items]))
+    for col in range(24):                                   # the labels start on the page's grid, the figures end a gutter
+        gx = span24(col, col)[0]                           # before it: a column of its own invention sat between (P7)
+        if x + vw - 0.05 <= gx - (RIGHT - LEFT) / 24 * 0.1 and gx - x <= 0.62 * w:
+            vw = gx - 0.1 - x
+            break
+    ends = [span24(col, col)[0] + span24(col, col)[1] for col in range(24)]
+    vend = max([e for e in ends if x + 0.5 < e <= x + vw + 0.1 + 0.01] or [x + vw])
     for i, it in enumerate(items):
         yy = y + i * rh
-        _write(_box(sl, x, yy + 0.02, vw, rh - 0.1, f"role_subtitle_Stat{i + 1}", MSO_ANCHOR.MIDDLE),
+        _write(_box(sl, x, yy + 0.02, vend - x, rh - 0.1, f"role_subtitle_Stat{i + 1}", MSO_ANCHOR.MIDDLE),
                [{"text": it["value"], "size": vsize, "bold": True, "heading": True, "numbers": False,
                  "color": TC.ACCENT_1}])
         ctx.track(n, str(it["value"]), c.get("prov"))   # the chart's figures keep its sources (P13)
@@ -4698,7 +4991,7 @@ def fallback(s: dict) -> dict:
         s["blocks"] = [{"text": f"**{_txt(r.get('label'))}**", "bullets": [
             b for cell in r.get("cells") or []
             for b in ([{"text": cell.get("lead", ""), "prov": cell.get("prov") or r.get("prov")}] if cell.get("lead") else [])
-            + list(cell.get("bullets") or [])]} for r in s["rows"]]
+            + list(cell.get("bullets") or []) if isinstance(cell, dict)]} for r in s["rows"] if isinstance(r, dict)]
         s["archetype"] = "argument_only"
         return s
     if s.get("chart") and (s["chart"].get("categories") or s["chart"].get("points")):
@@ -4707,7 +5000,7 @@ def fallback(s: dict) -> dict:
             s["bullets"] = [b for blk in s.get("blocks") or [] for b in (blk.get("bullets") or [])][:4]
         return s
     bullets = [b for blk in s.get("blocks") or [] for b in (blk.get("bullets") or [])] + list(s.get("bullets") or [])
-    bullets += [b for b in (s.get("callout") or {}).get("bullets", [])]
+    bullets += list(s["callout"].get("bullets") or []) if isinstance(s.get("callout"), dict) else []
     s["archetype"] = "argument_only"
     s["blocks"] = s.get("blocks") or [{"text": "", "bullets": bullets}]
     return s
@@ -4735,6 +5028,7 @@ def a_cover(ctx, s, sl, n):
     secs = secs if 2 <= len(secs) <= 6 else []
     mets = [m for m in (s.get("metrics") or []) if isinstance(m, dict) and str(m.get("value") or "").strip()][:3]
     mets = [] if secs else mets                            # the sections list owns the right half when it is there
+    cover_top = COVER_MID - COVER_SPAN / 2
     x, w = LEFT, (colx24(14) if secs else colx24(15 if mets else 17)) - LEFT   # the title keeps the left
     from .common import wrap_lines
     f = _font("head", True)
@@ -4759,10 +5053,18 @@ def a_cover(ctx, s, sl, n):
     ty = (4.25 if COVER_DARK else 3.35) - th              # title block ends on a fixed line, whatever its length; on the
                                                            # dark cover the block sits at the optical middle of the page
     sub_z = 16                                             # the deck's own sizes: a new one moved others (P4)
-    if secs:                                               # a two-column cover spreads over its field: the title block
-        sub_h = (0.15 + _need([{"text": clean(s.get("subtitle")), "size": sub_z}], w)) if s.get("subtitle") else 0
-        ty = max(0.95, COVER_MID - (th + sub_h) / 2)       # centred on the field, the sections list down its height
-        # (Daniel, round 2: both columns held the middle half of the navy page, the top quarter empty)
+    if secs:                                               # a two-column cover is one block: the accent bar stands on
+        sub_h = (0.2 + _need([{"text": clean(s.get("subtitle")), "size": sub_z}], w)) if s.get("subtitle") else 0
+        for size in (60, 54, 48, 44, 40, 36, 32, 28):          # the line of the list's top rule, the title starts under
+            lines = wrap_lines(clean(s["title"]), 0.92 * (w - 0.2), size, f, 0.97)   # it as large as the block takes,
+            th = lines * _pitch(size, 1.05) / 72 + 0.1     # and the subtitle ends on the list's foot
+            if lines <= 4 and COVER_LEAD + th + sub_h <= COVER_SPAN and not any(
+                    _need_w(w_, size, True) > 0.92 * (w - 0.2) for w_ in clean(s["title"]).split()):
+                break                                      # (the owner's water deck: a headline block and a list with
+        # no edge in common, afloat on an empty navy page). The block is as tall as the title needs, within limits
+        cover_span = min(COVER_SPAN, max(COVER_SPAN - 0.3, COVER_LEAD + th + sub_h + 0.1))
+        cover_top = COVER_MID - cover_span / 2
+        tw_, ty = w, cover_top + COVER_LEAD
     logo = BRAND.get("logo")                               # full-bleed navy: the title owns the page, no empty white;
     dark = COVER_DARK and not (logo and Path(logo).exists())   # a company logo drawn for white paper keeps the white cover
     ink, soft = (TC.BACKGROUND_1, TC.BACKGROUND_2) if dark else (TC.TEXT_1, TC.TEXT_2)
@@ -4771,14 +5073,16 @@ def a_cover(ctx, s, sl, n):
         sp = bg._element
         sp.getparent().remove(sp)
         sl.shapes._spTree.insert(2, sp)                    # behind everything else on the page
-    _fill(sl, x, ty - 0.32, 0.9, 0.06, TC.ACCENT_1, "CoverBar")
+    _fill(sl, x, cover_top if secs else ty - 0.32, span24(0, 1)[1], 0.06, TC.ACCENT_1, "CoverBar")
     t = sl.shapes.title
     edge_ = min((colx24(i) + CW for i in range(COLS) if colx24(i) + CW >= x + tw_ - 0.05), default=x + w)
     t.left, t.top, t.width, t.height = Inches(x), Inches(ty), Inches(edge_ - x), Inches(th)   # on a column edge (P7)
     tf = t.text_frame
     tf.word_wrap = True
-    tf.vertical_anchor = MSO_ANCHOR.BOTTOM
+    tf.vertical_anchor = MSO_ANCHOR.TOP if secs else MSO_ANCHOR.BOTTOM
     tf.margin_left = tf.margin_right = Inches(0)
+    if secs:
+        tf.margin_top = tf.margin_bottom = Inches(0)
     tf.text = clean(s["title"])
     ctx.track(n, clean(s["title"]), s.get("title_prov"))          # cover figures are sourced like any title (P13)
     for p in tf.paragraphs:
@@ -4794,9 +5098,13 @@ def a_cover(ctx, s, sl, n):
     for ph in list(sl.placeholders):
         if ph.placeholder_format.idx == 1:
             if sub:
-                ph.left, ph.top, ph.width, ph.height = Inches(x), Inches(ty + th + 0.15), Inches(w), Inches(1.0)
+                sh_ = (sub_h + 0.1) if secs else 1.0
+                sy_ = cover_top + cover_span - sh_ if secs else ty + th + 0.15
+                ph.left, ph.top, ph.width, ph.height = Inches(x), Inches(sy_), Inches(w), Inches(sh_)
                 ph.text_frame.word_wrap = True
-                ph.text_frame.vertical_anchor = MSO_ANCHOR.TOP
+                ph.text_frame.vertical_anchor = MSO_ANCHOR.BOTTOM if secs else MSO_ANCHOR.TOP
+                if secs:
+                    ph.text_frame.margin_bottom = Inches(0.02)
                 ph.text_frame.margin_left = Inches(0)
                 ph.text = sub
                 for p in ph.text_frame.paragraphs:
@@ -4808,15 +5116,16 @@ def a_cover(ctx, s, sl, n):
     if secs:                                               # the story's sections down the right: what the deck
         sx = colx24(16)                                    # answers, in order; the 01, 02 marks on every later page
         sw = RIGHT - sx                                    # refer back to them
-        rh = min(1.15, COVER_SPAN / len(secs))             # the list runs down the field, not a short stack in its
-        stext = [clean(sec["title"]) for sec in secs]      # middle; centred where the title block is
+        rh = cover_span / len(secs)                        # rows of one height from the title's line to its foot
+        stext = [clean(sec["title"]) for sec in secs]
         pad = 0.14                                         # each row holds its text between its rules: the size
-        for sec_z in (16, 15, 14, 13, 12):                 # steps down until the longest fits, then rows share the
+        for sec_z in (18, 16, 15, 14, 13, 12):             # steps down until the longest fits, then rows share the
             needs = [_need([{"text": t_, "size": sec_z}], sw - 0.7, 0.94) + pad for t_ in stext]   # span by need
-            if max(needs) <= rh or sum(max(nd, 0.5) for nd in needs) <= COVER_SPAN:
+            if max(needs) <= rh or sum(max(nd, 0.5) for nd in needs) <= cover_span:
                 break
-        rows = [rh] * len(secs) if max(needs) <= rh else [max(nd, 0.5) for nd in needs]
-        sy = max(0.6, COVER_MID - sum(rows) / 2)
+        rows = [rh] * len(secs) if max(needs) <= rh else [max(nd, 0.5) * cover_span / max(
+            cover_span, sum(max(nd_, 0.5) for nd_ in needs)) for nd in needs]
+        sy = cover_top
         yy = sy
         for k, sec in enumerate(secs):
             rk = rows[k]
@@ -4871,6 +5180,65 @@ def _as_columns(ctx, s, sl, n, items, mode):
     _columns(ctx, s, sl, n, items, mode, y, bottom - y)
 
 
+def _closing_rows(ctx, s, sl, n, steps, ww_of) -> bool:
+    """Two to four short next steps as full rows in large type (parts.draw_step_rows): as lines of a table they stood
+    2 in apart on an empty page."""
+    from . import parts as PT
+    units = [{"head": _txt(st.get("action")).replace("**", ""), "when": "", "figure": None, "prov": st.get("prov"),
+              "foot": ww_of(st), "bullets": [{"text": _txt(b), "prov": st.get("prov")} for b in
+                                             [st.get("detail"), *(st.get("milestones") or [])[:3]] if _txt(b).strip()]}
+             for st in steps]
+    notes = s.get("footnotes") or []
+    bottom = BODY_B - (_notes_h(notes) + 0.02 if notes else 0)
+    full = any(u["bullets"] for u in units)
+    if full and not all(u["bullets"] for u in units):       # what some steps say stands under their own action (a_closing): as
+        return False                                         # a column it left three of four fields blank under its heading
+    top = BODY_Y + (0.36 if full else 0)                     # the same column heads as the page of three or more steps
+    plan = PT.step_rows_plan(units, RIGHT - LEFT, bottom - top, side=False)
+    if plan and not full and plan["rh"] > SP.HOLLOW_MIN:
+        plan = None
+    icons = None if plan else PT._unit_icons(sl, s, units)
+    cols = None if plan else PT.step_columns_plan(units, RIGHT - LEFT, bottom - BODY_Y, icons)
+    if cols and len(steps) < 3 and not any(len(st.get("milestones") or []) > 3 for st in steps):
+        if notes:
+            ctx.notes_top = FOOT_RULE_Y - 0.03 - _notes_h(notes)
+        owned = all(u["foot"] for u in units)                # who and by when stand under their own words at the foot
+        if owned:
+            cols = dict(cols, body=min(cols["body"] + 0.4, bottom - BODY_Y - cols["head"]))
+        PT.draw_step_columns(ctx, sl, n, [dict(u, foot="") for u in units] if owned else units,
+                             (LEFT, BODY_Y, RIGHT - LEFT, bottom - BODY_Y), cols, icons=icons)
+        if owned:
+            size, w = min(16, cols.get("words") or PT.WORDS[cols["size"]]), cols["cw"] - 0.5
+            two = any(_need_w(u["foot"], size, True) > 0.94 * w for u in units)      # too long for one line in one step: the
+            foot = lambda u: [{"text": t, "size": size, "bold": True, "numbers": False, "color": TC.TEXT_2}         # noqa: E731
+                              for t in (u["foot"].split(" · ") if two else [u["foot"]])]     # owner over the date in all
+            high = max(_need(foot(u), w) for u in units)
+            y = BODY_Y + PT.columns_top(cols, bottom - BODY_Y) + cols["head"] + cols["body"] - 0.15 - high
+            head = "Owner and timing" if all(st.get("owner") and st.get("timing") for st in steps) else \
+                "Owner" if any(st.get("owner") for st in steps) else "Timing"
+            for j, u in enumerate(units):
+                x = LEFT + j * (cols["cw"] + GUT) + 0.25
+                _write(_box(sl, x, y - 0.28, w, 0.26, f"role_subtitle_Head{len(head)}_{j + 1}", MSO_ANCHOR.BOTTOM),
+                       [{"text": head, "size": 12, "numbers": False, "color": TC.TEXT_2}])
+                _write(_box(sl, x, y, w, high, f"When{j + 1}", MSO_ANCHOR.TOP), foot(u), ctx, n)
+        return True
+    if not plan or any(len(st.get("milestones") or []) > 3 for st in steps):
+        return False
+    if notes:
+        ctx.notes_top = FOOT_RULE_Y - 0.03 - _notes_h(notes)
+    if full:
+        who, when = (any(st.get(k) for st in steps) for k in ("owner", "timing"))
+        heads = [(LEFT, plan["lw"], "Next step"), (LEFT + plan["lw"] + 0.3, plan["tw"], "What it involves")]
+        if plan["ow"] and all(u["foot"] for u in units):
+            heads.append((RIGHT - plan["ow"], plan["ow"], "Owner and timing" if who and when else "Owner" if who else "Timing"))
+        for x, w, t in heads:
+            _write(_box(sl, x, BODY_Y - 0.06, w, 0.3, f"role_subtitle_Head{len(t)}", MSO_ANCHOR.BOTTOM),
+                   [{"text": t, "size": T["head"], "bold": True, "numbers": False}])
+    PT.draw_step_rows(ctx, sl, n, units, (LEFT, top, RIGHT - LEFT, bottom - top), plan,
+                      field="Detail" if full else None)      # the name the check of blank cells reads
+    return True
+
+
 def a_closing(ctx, s, sl, n):
     """Closing slide: the next steps as numbered rows (action, detail, owner/timing) spread over the body; next to a
     table-like slide (plan_forms), a numbered process: a chevron per step, its detail, then owner and timing."""
@@ -4912,15 +5280,20 @@ def a_closing(ctx, s, sl, n):
     what = [bool(str(st.get("detail") or "").strip() or st.get("milestones")) for st in steps]
     has_what = bool(what) and all(what)
     under = any(what) and not has_what
+    few = _closing_rows(ctx, s, sl, n, steps, ww_of) if ctx.variant and len(steps) <= 4 and not s.get("columns") else False
+    if few:
+        return
     nx = LEFT
     ax, aw = span24(1, 7) if has_what else (span24(1, 18) if has_when else span24(1, 23))
     dx, dw = (span24(8, 18) if has_when else span24(8, 23))
+    in_ = LEFT + POINT_MARK + 0.18                            # clear of the icons (spacing S10)
+    ax, aw = max(ax, in_), aw - max(0.0, in_ - ax)
     wx, ww = span24(19, 23)
     y0 = TITLE_RULE_Y + 0.06
     who_ = any(st.get("owner") for st in steps)
     when_ = any(st.get("timing") for st in steps)
     when_head = "Owner and timing" if who_ and when_ else "Owner" if who_ else "Timing"
-    heads = [(ax, aw, s.get("columns", ["Action"])[0] if s.get("columns") else "Next step")] + \
+    heads = [(LEFT, aw + ax - LEFT, s.get("columns", ["Action"])[0] if s.get("columns") else "Next step")] + \
         ([(dx, dw, "What it involves")] if has_what else []) + ([(wx, ww, when_head)] if has_when else [])
     hz = T["head"]                                           # every head on one line: "Owner and timing" wrapped
     while hz > 11 and any(_need_w(t, hz, True) > w - 0.04 for x, w, t in heads):   # up into the section number
@@ -4947,7 +5320,12 @@ def a_closing(ctx, s, sl, n):
                   for b_ in d]                                # under its action
             d = []
         who_when = ww_of(st)
-        wh = [{"text": who_when, "size": size, "numbers": False, "color": TC.TEXT_2}] if has_when and who_when else []
+        fits = lambda set_, z, k: all(_need_w(w_, z) <= k * ww for w_ in set_)     # noqa: E731
+        two = " · " in "".join(whos) and not fits(whos, max(size, 16) if len(steps) <= 3 else size, 0.92)
+        lines_ = who_when.split(" · ") if two else [who_when]    # on one line, in large type too; else the owner over the
+        said_ = [x_ for w_ in whos for x_ in (w_.split(" · ") if two else [w_])]     # date in every row, not a line that ends
+        wz = next((z for z in (size, 14, 12) if z <= size and fits(said_, z, 0.86)), size)        # on the dot between them
+        wh = [{"text": x_, "size": wz, "numbers": False, "color": TC.TEXT_2} for x_ in lines_] if has_when and who_when else []
         if when_under and who_when:                           # no owner column: the step's own owner and timing
             a.append({"text": who_when, "size": size - 1, "numbers": False, "color": TC.TEXT_2, "space_before": 3})
         return a, d, wh
@@ -4970,8 +5348,9 @@ def a_closing(ctx, s, sl, n):
             bigger = [cells(st, z) for st in steps_]
             nb = [max(_need(a, aw), _need(d, dw) if d else 0, _need(wh, ww) if wh else 0, 0.4) + 0.12
                   for a, d, wh in bigger]
-            if sum(nb) > 0.8 * (bottom - top):
-                break
+            row_ = (bottom - top) / max(1, len(steps)) + 0.01
+            if sum(nb) > 0.8 * (bottom - top) or max(need, default=0) <= row_ < max(nb, default=0):
+                break                                            # and never larger than rows of one height hold
             size, laid, need = z, bigger, nb
     if keep_ms < 3:
         cut = [f"{st.get('action')}: " + "; ".join((st.get("milestones") or [])[keep_ms:]) for st in steps
@@ -4979,7 +5358,10 @@ def a_closing(ctx, s, sl, n):
         NT.moved(s, cut)
     if sum(need) > bottom - top:
         ctx.miss(n, "the next steps", int((sum(need) - (bottom - top)) * 30))
-    gap = max(0.0, (bottom - top - sum(need)) / max(1, len(steps)))   # the rows share the body: no block of white
+    share = (bottom - top) / max(1, len(steps))               # the rows share the body, one height for all of them
+    gap = max(0.0, share - sum(need) / max(1, len(steps)))
+    if max(need, default=0) <= share + 0.01:
+        gap, need = max(0.0, share - max(need, default=0)), [max(need, default=0)] * len(steps)
     from . import auto_icons as AI                                    # each step's own icon where its number was,
     icons = (AI.pick([(st.get("icon"), st.get("action"), st.get("detail")) for st in steps])   # when every step
              if not AI.numbers() else None)                           # has one; MH_ICON_NUMBERS=1 keeps numbers
@@ -4990,10 +5372,10 @@ def a_closing(ctx, s, sl, n):
         rh = h + gap
         if i % 2 == 0 and gap > 0.15:                                 # alternate rows on a light band
             _fill(sl, LEFT, y, RIGHT - LEFT, rh - 0.02, TC.BACKGROUND_2, f"ov_RowBand{i + 1}")
-        mid = MSO_ANCHOR.MIDDLE if gap > 0.15 else MSO_ANCHOR.TOP       # a tall row centres its content
+        mid = MSO_ANCHOR.MIDDLE                                       # in every deck: words, icon and date on one middle
         if icons:                                                     # the icon says which step: no number
             di = POINT_MARK
-            iy = y + (rh - di) / 2 if mid == MSO_ANCHOR.MIDDLE else y + 0.08
+            iy = y + 0.04 + (rh - 0.1 - di) / 2
             draw_icon(sl, icons[i], nx, iy, di, TC.ACCENT_1, re.sub(r"\*\*", "", str(steps[i].get("action") or ""))[:60])
             # named ov_Icon_<key> (the default): the deck's one-set pass redraws an icon from its name
         else:
@@ -5007,7 +5389,7 @@ def a_closing(ctx, s, sl, n):
             _write(_box(sl, wx, y + 0.04, ww, rh - 0.1, f"When{i + 1}", mid), wh, ctx, n)
         y += rh
         if i < len(steps) - 1:
-            _rule(sl, ax, y - 0.02, RIGHT - ax, TC.ACCENT_5, 0.5, f"StepRule{i + 1}")
+            _rule(sl, LEFT, y - 0.02, RIGHT - LEFT, TC.ACCENT_5, 0.5, f"StepRule{i + 1}")
 
 
 def a_challenge_matrix(ctx, s, sl, n):
@@ -5017,7 +5399,8 @@ def a_challenge_matrix(ctx, s, sl, n):
     rows_ = [dict(r, label=re.sub(r"^(\*\*)?\s*\d{1,2}[.)]?\s+", r"\1", str(r.get("label") or "")))
              for r in s.get("rows") or [] if isinstance(r, dict)]   # the rows are numbered: "1 Price" said it twice
     s = dict(s, rows=rows_)
-    if s.get("_form") == "columns" and 2 <= len(rows_) <= 4:
+    whole = all(len(c.get("bullets") or []) <= 1 for r in rows_ for c in (r.get("cells") or [])[:2] if isinstance(c, dict))
+    if s.get("_form") == "columns" and 2 <= len(rows_) <= 4 and whole and not ctx.variant:   # a column takes one line
         heads = [h for h in (s.get("columns") or [])[1:3]] + ["", ""]
         items = []
         for r in rows_:
@@ -5040,6 +5423,7 @@ def a_challenge_matrix(ctx, s, sl, n):
     lx, lw = span24(0, 5)
     ax, aw = span24(6, 14)
     bx, bw = span24(15, 23)
+    lab_ = colx24(2) - lx if CLF.frame() and 0.65 <= colx24(2) - lx <= 1.05 else 0.85   # beside the icon, on a client's grid
     heads = (s.get("columns") or ["", "", ""]) + ["", "", ""]
     y0 = TITLE_RULE_Y + 0.06                         # the reference starts the column heads right under the rule
     for x, w, t in ((lx, lw, heads[0]), (ax, aw, heads[1]), (bx, bw, heads[2])):
@@ -5076,7 +5460,7 @@ def a_challenge_matrix(ctx, s, sl, n):
             for b in ba + bb:
                 b["size"] = size
             lab = [{"text": r.get("label", ""), "size": size, "bold": True}]
-            out.append((ba, bb, max(_need(ba, aw, 0.94), _need(bb, bw, 0.94), _need(lab, lw - 0.85, 0.94), 0.45) + 0.08))
+            out.append((ba, bb, max(_need(ba, aw, 0.94), _need(bb, bw, 0.94), _need(lab, lw - lab_, 0.94), 0.45) + 0.08))
         return out
     size = DENSE["cell"]
     laid = fit_rows(rows, size)
@@ -5084,10 +5468,14 @@ def a_challenge_matrix(ctx, s, sl, n):
         size -= 1
         laid = fit_rows(rows, size)
     grow_to = T["cell"] + (2 * DENSITY["bump"] if DENSITY["mode"] == "read" else max(4, 2 * DENSITY["bump"]))
+    level = lambda rs: max((x[2] for x in rs), default=0) * len(rs) <= avail  # noqa: E731
+    while not level(laid) and size > max(12, s.get("min_size", 10)):
+        size -= 1                                          # rows of one height before larger type
+        laid = fit_rows(rows, size)
     while size < grow_to:                                  # short content: larger type before larger gaps (a dense
                                                            # send-ahead keeps its type scale)
         bigger = fit_rows(rows, size + 1)
-        if sum(x[2] for x in bigger) > avail * 0.97:
+        if sum(x[2] for x in bigger) > avail * 0.97 or (level(laid) and not level(bigger)):
             break
         size, laid = size + 1, bigger
     keep = len(rows)
@@ -5096,6 +5484,9 @@ def a_challenge_matrix(ctx, s, sl, n):
     if keep < len(rows):
         ctx.carry = dict(s, rows=rows[keep:], title=_cont_title(s["title"]), number_from=s.get("number_from", 1) + keep,
                          _cont=True)
+    tall = max((x[2] for x in laid[:keep]), default=0)
+    if tall * keep <= avail:                               # rows of one set are one height (spacing S8)
+        laid = [(a, b, tall) for a, b, _h in laid]
     gap = max(0.0, (avail - sum(x[2] for x in laid[:keep])) / max(1, keep))   # the rows share the body
     y = top
     first = s.get("number_from", 1)
@@ -5104,7 +5495,7 @@ def a_challenge_matrix(ctx, s, sl, n):
         if i % 2 == 0 and gap > 0.15:                                 # alternate rows on a light band
             _fill(sl, LEFT, y, RIGHT - LEFT, rh, TC.BACKGROUND_2, f"ov_RowBand{i + 1}")
         mid = gap > 0.15                                      # a tall row centres its content
-        lab_h = min(rh - 0.1, _need([{"text": r.get("label", ""), "size": size, "bold": True}], lw - 0.85) + 0.06)
+        lab_h = min(rh - 0.1, _need([{"text": r.get("label", ""), "size": size, "bold": True}], lw - lab_) + 0.06)
         top_ = y + ((rh - max(lab_h, 0.5)) / 2 if mid else 0.0)
         iconed = any(r_.get("icon") for r_ in rows[:keep]) and os.environ.get("MH_ICON_NUMBERS", "0") != "1"
         if not iconed:                                      # icons, or numbers, never both (user, 0.0.34)
@@ -5113,14 +5504,14 @@ def a_challenge_matrix(ctx, s, sl, n):
         if r.get("icon"):
             _icon(sl, r["icon"], lx + (0.03 if iconed else 0.36), top_ + 0.03, 0.36,
                   re.sub(r"\*\*", "", r.get("label", "")))
-        _write(_box(sl, lx + 0.85, top_ + 0.04, lw - 0.85, lab_h, f"Label{i + 1}"),
-               [{"text": r.get("label", ""), "size": size, "numbers": False}])
         anc = MSO_ANCHOR.MIDDLE if mid else MSO_ANCHOR.TOP
+        _write(_box(sl, lx + lab_, y + 0.06, lw - lab_, rh - 0.1, f"Label{i + 1}", anc),
+               [{"text": r.get("label", ""), "size": size, "numbers": False}])
         _write(_box(sl, ax, y + 0.06, aw, rh - 0.1, f"A{i + 1}", anc), ba, ctx, n)
         _write(_box(sl, bx, y + 0.06, bw, rh - 0.1, f"B{i + 1}", anc), bb, ctx, n)
         y += rh
         if i < keep - 1:
-            _rule(sl, lx + 0.85, y, RIGHT - lx - 0.85, TC.ACCENT_5, 0.5, f"RowRule{i + 1}")
+            _rule(sl, lx, y, RIGHT - lx, TC.ACCENT_5, 0.5, f"RowRule{i + 1}")
 
 
 def sowhat_dark(ctx) -> bool:
@@ -5138,7 +5529,7 @@ def a_exhibit_argument(ctx, s, sl, n):
         str(c_.get("kind") or "").lower() == "waterfall" and len(c_.get("categories") or []) >= 6)   # across: two
     a0, a1 = (16, 17) if wide else (13, 14)           # thirds of the page, the argument in the last third (p3
     lxx, lw = span24(0, a0 - 1)                       # battery: a half-width Mekko in its names and slivers)
-    split = colx24(a0) + 0.05
+    split = colx24(a0)
     panel = _fill(sl, split, TITLE_RULE_Y + 0.02, RIGHT - split, FOOT_RULE_Y - 0.08 - TITLE_RULE_Y,   # under the
                   TC.BACKGROUND_2, "ov_ArgumentPanel")   # white top; it ends at the right margin, with the title rule
                                                          # and the footer (blind MD review: a panel to the slide edge
@@ -5149,13 +5540,13 @@ def a_exhibit_argument(ctx, s, sl, n):
         rw -= PANEL_PAD                                 # open on white, it runs to the grid's right edge (P7)
     tr = s.get("title_right", "")
     pt_y = BODY_Y + 0.08                                # where the argument starts in the panel
+    ex = s.get("exhibit") or {}
     if tr:                                              # the panel's heading inside the panel, level with the
         hb_ = [{"text": tr, "size": ARGUMENT["exhibit"], "bold": True, "heading": True, "color": TC.ACCENT_1,
                 "numbers": False, "line_spacing": 1.0}]   # exhibit's heading opposite (BCG: one baseline per row)
         hh_ = _need(hb_, rw) + 0.08
         _write(_box(sl, rx, BODY_Y - 0.05, rw, hh_, "role_subtitle_Right"), hb_)
         pt_y = BODY_Y - 0.05 + hh_ + 0.1
-    ex = s.get("exhibit") or {}
     y = BODY_Y - 0.05
     if ex.get("title"):
         tb_ = [{"text": ex["title"], "size": ARGUMENT["exhibit"], "bold": True, "numbers": False}]
@@ -5172,6 +5563,10 @@ def a_exhibit_argument(ctx, s, sl, n):
         _write(_box(sl, LEFT, y, lw, uh_, "role_subtitle_ExhibitUnit"), ub_)
         y += uh_ + 0.02
     if ex.get("title") or ex.get("unit"):              # the exhibit's subtitle carries the line, not the titles
+        if tr and OPEN_LOOK:                           # both headings end on one rule: the right one hung in the air,
+            y = max(y, pt_y - 0.1)                     # its points starting at a height of their own (owner)
+            _rule(sl, rx, y, rw, TC.TEXT_1, 0.75, "ov_ArgumentRule")
+            pt_y = y + 0.1
         _rule(sl, LEFT, y, lw, TC.TEXT_1, 0.75, "SubtitleRule")
         y += 0.06
     notes = s.get("footnotes") or []                   # the exhibit runs down to the footnotes' first line
@@ -5229,6 +5624,10 @@ def a_exhibit_argument(ctx, s, sl, n):
     if not (POINTS["on"] and fits_points and
             draw_points(ctx, s, sl, n, rx, pt_y, rw, cy - 0.15 - (pt_y), s.get("blocks"))):
         _shape_text(panel, blocks, ctx, n, (rx, pt_y, rw, space - 0.13))   # the argument lives in the panel
+    elif cb:                                           # the so-what starts under the last point and ends with the
+        low = max((sh.top + sh.height) / 914400 for sh in sl.shapes if (sh.name or "").startswith(("ov_PointCard", "PointRule")))
+        up = max(0.0, cy - low - 0.4)                  # chart: points that end early left an inch between the two
+        cy, ch = cy - min(up, ch), ch + min(up, ch)
     if cb:
         aw_ = max(0.35, rx - split + 0.03)               # the arrow lives in the gutter: never over the chart's labels
         if sowhat_dark(ctx):
@@ -5279,6 +5678,7 @@ def chart_marks(chart, blocks) -> dict:
 
 
 POINT_PAD, POINT_GAP, POINT_MARK = 0.15, 0.12, 0.42
+POINT_SIDE = GUT         # points side by side: a gutter between them (spacing S15)
 
 
 def point_items(blocks) -> tuple[str, list[dict]]:
@@ -5306,7 +5706,9 @@ def _point_blocks(it, lead_size, det_size):
         out.append({"text": it["label"], "size": lead_size, "bold": True, "numbers": False, "color": TC.TEXT_2})
     head = not it.get("label") and bool(it["bullets"])         # a lead over detail lines is the point's header
     alone = not it.get("label") and not it["bullets"]          # a one-line point reads at the lead size
-    out.append({"text": it["lead"], "size": lead_size if head or alone else det_size, "bold": head, "numbers": False,
+    whole = re.fullmatch(r"\*\*([^*]{25,})\*\*([.:]?)", str(it["lead"]).strip()) if alone else None    # a sentence all in the
+    lead = whole.group(1) + whole.group(2) if whole else it["lead"]                      # accent colour marks nothing
+    out.append({"text": lead, "size": lead_size if head or alone else det_size, "bold": head, "numbers": False,
                 "prov": it.get("prov"), "space_before": 2 if it.get("label") else 0})
     for b in it["bullets"]:
         out.append({"text": b["text"], "size": det_size, "bullet": True, "space_before": 3, "prov": b.get("prov")})
@@ -5357,7 +5759,7 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
     plan = None
     if layout == "row":                                        # a row of cards under a full-width exhibit
         k = len(items)
-        cw = (w - POINT_GAP * (k - 1)) / k
+        cw = (w - POINT_SIDE * (k - 1)) / k
         tw = cw - 2 * POINT_PAD
         for drop in (False, True):
             its = [dict(it, bullets=[]) for it in items] if drop else items
@@ -5379,7 +5781,7 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
             _cut_note(s, [b["text"] for it in items for b in it["bullets"]])
         y0 = y + ih
         for j, it in enumerate(its):
-            cx = x + j * (cw + POINT_GAP)
+            cx = x + j * (cw + POINT_SIDE)
             box = _fill(sl, cx, y0, cw, room, card, f"ov_PointCard{j + 1}")
             ty = y0 + POINT_PAD + d + 0.1
             _shape_text(box, _point_blocks(it, ls, ds), ctx, n, (cx + POINT_PAD, ty, tw, y0 + room - POINT_PAD - ty),
@@ -5387,7 +5789,7 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
             _point_marker(ctx, sl, n, j, icons[j], cx + POINT_PAD, y0 + POINT_PAD, d, plain(it["lead"])[:60])
         return h
     if len(items) == 4 and short and w >= 4.2 and layout != "stack":   # four short points: a 2x2 of boxes
-        cw, chh = (w - POINT_GAP) / 2, (room - POINT_GAP) / 2
+        cw, chh = (w - POINT_SIDE) / 2, (room - POINT_GAP) / 2
         tw = cw - 2 * POINT_PAD
         for ls, ds in sizes:
             need = max(_need(_point_blocks(it, ls, ds), tw) for it in items) + d + 0.1 + 2 * POINT_PAD
@@ -5419,9 +5821,9 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
     if ib and kind == "grid":
         _write(_box(sl, x, y, w, ih, "ov_PointIntro"), ib, ctx, n)
     if kind == "grid":
-        cw, chh = (w - POINT_GAP) / 2, (room - POINT_GAP) / 2
+        cw, chh = (w - POINT_SIDE) / 2, (room - POINT_GAP) / 2
         for j, it in enumerate(items):
-            cx, cy = x + (j % 2) * (cw + POINT_GAP), y0 + (j // 2) * (chh + POINT_GAP)
+            cx, cy = x + (j % 2) * (cw + POINT_SIDE), y0 + (j // 2) * (chh + POINT_GAP)
             box = _fill(sl, cx, cy, cw, chh, card, f"ov_PointCard{j + 1}")
             ty = cy + POINT_PAD + d + 0.1                      # the text is written into the card itself (P17)
             _shape_text(box, _point_blocks(it, ls, ds), ctx, n,
@@ -5429,6 +5831,8 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
             _point_marker(ctx, sl, n, j, icons[j], cx + POINT_PAD, cy + POINT_PAD, d, plain(it["lead"])[:60])
         return ih + room
     hs = plan[3]
+    if max(hs) * len(hs) + POINT_GAP * (len(hs) - 1) <= room:      # the cards of one set are one height (spacing S8)
+        hs = [max(hs)] * len(hs)
     spare = room - sum(hs) - POINT_GAP * (len(items) - 1)
     if kind == "stack" and spare > 0.5 * room and not dropped_detail and ls + 2 <= ARGUMENT["intro"]:
         # 0.0.41: one step up the type scale only when the points would fill less than half their column, and never
@@ -5436,7 +5840,7 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
         tw_ = w - 2 * POINT_PAD - d - 0.12
         hs2 = [max(_need(_point_blocks(it, ls + 2, ds + 2), tw_) + 0.22, d + 0.26) for it in items]
         if sum(hs2) + POINT_GAP * (len(items) - 1) <= room:
-            ls, ds, hs = ls + 2, ds + 2, hs2
+            ls, ds, hs = ls + 2, ds + 2, [max(hs2)] * len(hs2) if max(hs2) * len(hs2) + POINT_GAP * (len(items) - 1) <= room else hs2
             spare = room - sum(hs) - POINT_GAP * (len(items) - 1)
     # 0.0.41 (spacing v2, S2 rhythm): the cards hug their points. They used to share the column's height, so two
     # points beside a tall chart became two 1.9in boxes with a line of text floating in each and a hole between them.
@@ -5444,9 +5848,15 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
     # to SP.GAP_POINTS when the column has room: P20 'thin' still wants the page used), and what is left stays
     # under the stack, top-aligned with the exhibit beside it (the reference decks' side commentary).
     grow = min(spare / len(items), SP.CARD_AIR) if fill else min(spare / len(items), 0.6)
-    gap_ = POINT_GAP
+    gap_, wide_ = POINT_GAP, POINT_GAP
     if kind == "stack" and len(items) > 1:
         gap_ = POINT_GAP + max(0.0, min(SP.GAP_POINTS - POINT_GAP, (spare - grow * len(items)) / (len(items) - 1)))
+        if fill:                                           # the gap a reader sees, from words to words, not from
+            tw_ = w - 2 * POINT_PAD - d - 0.12             # frame to frame: two lines stood 1 in apart (S2)
+            # a program may set the words on one line fewer than measured: the gap has to hold there too
+            air = max((hs[j] + grow - _need(_point_blocks(it, ls, ds), tw_ * 1.08) for j, it in enumerate(items)), default=0)
+            air = max([air] + [h_ + grow - (d if icons[0] else 0.3) for h_ in hs])        # nor from mark to mark
+            wide_, gap_ = gap_, max(0.06, min(gap_, SP.GAP_MAX - 0.05 - air))
     left_ = spare - grow * len(items) - (gap_ - POINT_GAP) * (len(items) - 1)
     k_ = getattr(ctx, "_point_slides", 0)                  # the deck alternates its point columns: boxed cards,
     ctx._point_slides = k_ + 1                             # then open rows between hairlines (BCG varies the two;
@@ -5454,7 +5864,8 @@ def draw_points(ctx, s, sl, n, x, y, w, h, blocks, card=TC.BACKGROUND_1, dry=Fal
     # ends well above its neighbour's foot is drawn open: boxes that stop short read as unfinished (P20 feet)
     # 0.0.42: a stack that leaves more than POINT_LIFT_MIN under it is set in the middle of its column, intro and
     # all: two short points beside a full-height chart left a 2.5in hole that P20 failed (the release self-check)
-    lift = left_ / 2 if left_ > POINT_LIFT_MIN else 0.0
+    # judged on the gap the column would have opened: three points that fill it start level with the chart
+    lift = left_ / 2 if left_ - max(0.0, wide_ - gap_) * (len(items) - 1) > POINT_LIFT_MIN else 0.0
     if ib:
         _write(_box(sl, x, y + lift, w, ih, "ov_PointIntro"), ib, ctx, n)
     cy = y0 + lift
@@ -5558,7 +5969,7 @@ def _fill_text(blocks, w, h, max_bump=5):
         trial = copy.deepcopy(blocks)                      # head, leads head -> sub; no in-between sizes
         for b in trial:
             lead_ = b.get("bold") and not b.get("bullet")
-            b["size"] = ((T["head"], T["sub"]) if lead_ else (T["body"], T["head"]))[step]
+            b["size"] = max(((T["head"], T["sub"]) if lead_ else (T["body"], T["head"]))[step], b.get("size") or 0)
         if _need(trial, w) > 0.92 * h:
             break
         best = trial
@@ -5599,7 +6010,7 @@ def _panel(ctx, s, sl, n, x, y, w, h, lead, bullets, name="ov_Panel", dry=False,
         return ph
     lh = 0.0
     if lead:
-        lead = [dict(b, size=T["head"]) for b in lead]
+        lead = [dict(b, size=max(T["head"], b.get("size") or 0)) for b in lead]
         lh = min(_need(lead, iw) + 0.18, 0.35 * h)
     k = 3 if len(bullets) == 3 and iw > 9 else 2         # three points side by side; more split by height, not
     cw = w / k                                           # count (2 + 1 under a table read as lopsided: blind review)
@@ -5623,7 +6034,7 @@ def _panel(ctx, s, sl, n, x, y, w, h, lead, bullets, name="ov_Panel", dry=False,
             break
     fitted = [[dict(b, size=b.get("size", T["body"]) + bump_ok) for b in c] for c in fitted]
     if shrink or dry:
-        bh = min(bh, max(_need(c, icw) for c in fitted) / 0.95 + 0.24)
+        bh = min(bh, max(_need(c, 0.94 * icw) for c in fitted) / 0.95 + 0.24)   # a last word on a line of its own counts
     ph = lh + bh
     if dry:
         return ph
@@ -5734,32 +6145,38 @@ def a_table_focus(ctx, s, sl, n):
             if tk.get("text") else [])
     bl = [{"text": b["text"], "size": T["body"], "bullet": True, "space_before": 4, "prov": b.get("prov")}
           for b in bullets]
-    reserve = 0.0
-    if lead or bl:                                      # the panel as tall as its text: the table takes the rest
-        reserve = _panel(ctx, s, sl, n, LEFT, 0, RIGHT - LEFT, 0.45 * (bottom_all - y), lead, bl, dry=True,
-                         grow=False) + 0.2
-    bottom = bottom_all - reserve
-    if len(t.get("rows") or []) <= 14:                  # room to spare: up the type scale (two steps past the
-        base = min(t.get("size") or T["cell"], T["cell"])  # heading size at most), then row air; a size the writer
-                                                           # gave is where the table may start, not a cap
-        done = False
-        for z in range(T["head"] + 2, base - 1, -1):
+    short = len(t.get("rows") or []) <= 14
+
+    def said(z):                                        # the points under a table of size z, in the table's scale (S12)
+        k = max(T["body"], min(16, z)) if short else T["body"]
+        return [dict(b, size=max(T["head"], k)) for b in lead], [dict(b, size=k) for b in bl]
+
+    def under(z):                                       # the panel as tall as its text: the table takes the rest
+        return _panel(ctx, s, sl, n, LEFT, 0, RIGHT - LEFT, 0.45 * (bottom_all - y), *said(z), dry=True, grow=False) + 0.2 if lead or bl else 0.0
+    zt = min(t.get("size") or T["cell"], T["cell"])
+    bottom = bottom_all - under(zt)
+    if short:                                           # room to spare: up the type scale (two steps past the
+        done = False                                    # heading size at most), the points with it, then row air; a size
+        for z in (v for v in range(T["head"] + 2, zt - 1, -1) if v == zt or v in (12, 14, 16, 20)):     # the writer gave
+            low = bottom_all - under(z)                 # is where the table may start, not a cap
             for pad in TABLE_PADS:
-                need = _table(ctx, sl, n, dict(t, size=z, _pad=pad), LEFT, y, RIGHT - LEFT, bottom - y, dry=True)
+                need = _table(ctx, sl, n, dict(t, size=z, _pad=pad), LEFT, y, RIGHT - LEFT, low - y, dry=True)
                 ctx.carry_rows = None
-                if need <= 0.95 * (bottom - y):             # margin for header wrapping the dry run cannot see
-                    t, done = dict(t, size=z, _pad=pad), True
+                if need <= 0.95 * (low - y):            # margin for header wrapping the dry run cannot see
+                    t, done, bottom, zt = dict(t, size=z, _pad=pad), True, low, z
                     break
             if done:
                 break
     gf = _table(ctx, sl, n, t, LEFT, y, RIGHT - LEFT, bottom - y)
+    lead, bl = said(zt)
     if ctx.carry_rows:
         ctx.carry = dict(s, table=dict(s["table"], rows=ctx.carry_rows, highlight_rows=[]), bullets=[],
                          title=_cont_title(s["title"]), _cont=True)
     ptop = min(bottom + 0.1, y + gf.rendered_h + 0.2)
     if lead or bl:                                      # what the grown panel leaves: a larger gap above it (capped)
         ph = _panel(ctx, s, sl, n, LEFT, ptop, RIGHT - LEFT, bottom_all - ptop, lead, bl, dry=True)
-        ptop += max(0.0, min(SP.GAP_MAX - 0.2, bottom_all - ptop - ph))   # spacing S1/S2: down to the foot,
+        left_ = bottom_all - ptop - ph
+        ptop += max(0.0, min(SP.GAP_BLOCK - 0.2, left_), min(SP.GAP_POINTS - 0.2, left_ - 0.13 * (bottom_all - y)))   # spacing S1/S2: down to the foot,
     _panel(ctx, s, sl, n, LEFT, ptop, RIGHT - LEFT, bottom_all - ptop, lead, bl, shrink=True)   # never loose
     ctx.notes_top = FOOT_RULE_Y - 0.03 - notes_h if notes else None
 
@@ -5803,6 +6220,9 @@ def a_chart_takeaway(ctx, s, sl, n):
             draw_points(ctx, s, sl, n, LEFT, BODY_B - row_h, RIGHT - LEFT, row_h, pts, card=TC.BACKGROUND_2,
                         layout="row")
             return
+    if not (lead or bl):                                # nothing to stand beside it: the chart has the page
+        _chart(ctx, sl, n, s["chart"], LEFT, BODY_Y, RIGHT - LEFT, body_h)
+        return
     vary = ((s.get("layout") == "band" or ctx.last_side == n - 1) and band_fits and s.get("layout") != "side"
             and s.get("_form") not in ("side", "mirror") and not short)
     if not vary and (not long_series or _need(lead + bl, bw) >= 0.62 * body_h or not (lead or bl)):
@@ -5846,11 +6266,12 @@ def a_chart_takeaway(ctx, s, sl, n):
         _panel(ctx, s, sl, n, bx, BODY_Y, bw, body_h, [], blocks_)
         return
     # band under a full-width chart: the takeaway on the left, the bullets beside it in one or two columns
-    lx, lw = LEFT + PANEL_PAD, span(0, 3)[1] - PANEL_PAD
+    slim = _need([dict(b, size=T["head"] + 1) for b in lead], span(0, 2)[1] - PANEL_PAD) <= 0.75   # a short takeaway
+    lx, lw = LEFT + PANEL_PAD, span(0, 2 if slim else 3)[1] - PANEL_PAD       # leaves the lines beside it more width
     if not bl:                                          # the takeaway alone: it runs the band's width, never
         lw = RIGHT - LEFT - 2 * PANEL_PAD               # wrapped in a third of it beside an empty two thirds
     cols = [bl] if len(bl) < 3 else [bl[: (len(bl) + 1) // 2], bl[(len(bl) + 1) // 2:]]
-    cx0 = colx(4)
+    cx0 = colx(3 if slim else 4)
     cw = (RIGHT - PANEL_PAD - cx0 - GUT * (len(cols) - 1)) / len(cols)
     lead = [dict(b, size=T["head"] + 1) for b in lead]
     for b in bl:
@@ -5919,7 +6340,7 @@ def _summary_panel(ctx, s, sl, n) -> bool:
     (with the decision and the figures that size it under it), the numbered points down the right, one per section,
     between hairlines. Returns False (the classic layout draws) when the points do not fit."""
     pts = [p if isinstance(p, dict) else {"lead": str(p)} for p in (s.get("points") or [])][:5]
-    if not 2 <= len(pts) <= 5:
+    if not 2 <= len(pts) <= 5 or CLF.frame():              # a client's page keeps its title where the template has it
         return False
     ask = re.sub(r"(?i)^\s*decision today:\s*", "", str(s.get("decision") or "")).strip()
     if ask and repeats(ask, s.get("title", ""), 0.55):
@@ -5957,7 +6378,7 @@ def _summary_panel(ctx, s, sl, n) -> bool:
     tree.remove(panel._element)
     tree.insert(2, panel._element)
     t = sl.shapes.title
-    tw = colx24(8) - 0.32 - LEFT - 0.35
+    tw = span24(0, 6)[1]
     title = re.sub(r"\*\*", "", str(s.get("title") or ""))
     tz = next((z for z in (30, 28, 26, 24, 22, 20) if _need([{"text": title, "size": z, "bold": True,
                                                               "heading": True}], tw) <= 2.7), 20)
@@ -6024,7 +6445,7 @@ def a_executive_summary(ctx, s, sl, n):
     top, bottom = BODY_Y + 0.1, BODY_B
     if ask:
         ab = [{"text": ask, "size": T["head"] + 2, "bold": True, "numbers": False, "color": TC.BACKGROUND_1}]
-        ah = min(1.1, _need(ab, RIGHT - LEFT - 0.6) + 0.3)
+        ah = min(1.1, _need(ab, RIGHT - LEFT - 0.6) + (0.2 if ctx.variant else 0.3))
         band = _fill(sl, LEFT, bottom - ah, RIGHT - LEFT, ah, TC.TEXT_2, "ov_Decision")
         _shape_text(band, ab, ctx, n, (LEFT + 0.3, bottom - ah + 0.05, RIGHT - LEFT - 0.6, ah - 0.1), MSO_ANCHOR.MIDDLE)
         bottom -= ah + 0.2
@@ -6034,15 +6455,23 @@ def a_executive_summary(ctx, s, sl, n):
     dx, dw = span24(10, 23)
     refs = list(s.get("_pages") or [])
     refs = refs if len(refs) == len(pts) and len(pts) >= 2 else []
-    REF_W = 0.75 if refs else 0.0                         # "p. 4-5" at the right end of each row (0.0.39)
     mets = [m for m in (s.get("metrics") or []) if isinstance(m, dict) and str(m.get("value") or "").strip()][:3]
     said_ = " ".join(_plain(_txt(x)) for p_ in s.get("points") or [] if isinstance(p_, dict)
                      for x in [p_.get("lead") or ""] + list(p_.get("bullets") or []))
     fresh = [m for m in mets if _plain(str(m["value"])).strip() not in said_]
     mets = fresh if len(fresh) >= 2 else []           # a panel that repeats the points says it twice: leave it out
+    if ctx.variant:                                       # long evidence: a wider column for it, on fewer lines
+        (lx, lw), (dx, dw) = span24(1, 7), span24(8, 23)
+    if mets and ctx.variant:                              # the points need the width the figures take
+        _cut_note(s, [f"{m['value']} {_txt(m.get('label'))}" for m in mets])
+        mets = []
+    end = 23
     if mets:                                              # the decision's size, large in a panel beside the points
         dx, dw = span24(10, 18)
-    dw -= REF_W
+        end = 18
+    rx, rw = span24(end - 1, end)                         # the page numbers take the last two columns of the grid
+    if refs:
+        dw = colx24(end - 2) + CW - dx
 
     def draw_mets(tops, claims):                                  # each figure level with a row (one table, not a panel
         mx, mw = span24(19, 23)                           # floating beside it); evenly spaced when rows are fewer
@@ -6081,14 +6510,14 @@ def a_executive_summary(ctx, s, sl, n):
             d = [{"text": b["text"] if isinstance(b, dict) else str(b), "size": z, "bullet": True, "space_before": 3,
                   "prov": (b.get("prov") if isinstance(b, dict) else None) or p.get("prov")}
                  for b in (p.get("bullets") or [])[:3]]
-            out.append((a, d, max(_need(a, lw - 2 * cellx if p.get("bullets") else lw, 0.94), _need(d, dw, 0.94) if d else 0) + 0.2))   # ruled rows: a
+            out.append((a, d, max(_need(a, lw - 2 * cellx if p.get("bullets") else lw, 0.94), _need(d, dw, 0.94) if d else 0) + (0.06 if ctx.variant else 0.2)))   # ruled rows: a
             # line set 5% wider than measured wraps into the next row (live deck: "certainty" over row 04)
         return out
     laid = rows(size)
     while sum(h for *_, h in laid) < 0.62 * (bottom - top) and size < T["body"] + 5:   # thin rows step up the
         size += 1                                                   # type before air is spread between them
         laid = rows(size)
-    while sum(h for *_, h in laid) > bottom - top and size > 13:   # never under 13 pt (house style)
+    while max(h for *_, h in laid) * len(laid) > bottom - top and size > SP.TEXT_MIN:   # rows of one height (S8)
         size -= 1
         laid = rows(size)
     while sum(h for *_, h in laid) > bottom - top:                   # then evidence lines go to the notes, the
@@ -6103,6 +6532,18 @@ def a_executive_summary(ctx, s, sl, n):
         ctx.miss(n, "the executive summary", int((sum(h for *_, h in laid) - (bottom - top)) * 30))
     gap = max(0.0, (bottom - top - sum(h for *_, h in laid)) / max(1, len(laid) - 1))   # the air goes between
     # rows, the hairline in the middle of it: the last row ends on the band, no blank strip above it
+    air = 0.0
+    if cellx and all(d for _, d, _h in laid):             # rows of cells: every row takes the same share of the air,
+        share, gap = (bottom - top) / max(1, len(laid)), 0.0   # above and below its words, which stand in its middle
+        tall = max(h for *_, h in laid)
+        if share - 0.08 >= SP.HOLLOW_MIN and min(_need(a, lw - 2 * cellx) for a, *_ in laid) < SP.HOLLOW * share:
+            share = max(SP.HOLLOW_MIN + 0.07, tall)       # a cell with one line in it stops short of an empty box (S9)
+        if tall <= share + 0.01:                          # (rows of one set are one height: spacing S8)
+            laid = [(a, d, share) for a, d, _h in laid]
+        else:
+            air = max(0.0, share - sum(h for *_, h in laid) / max(1, len(laid)))
+            laid = [(a, d, h + air) for a, d, h in laid]
+        air = 0.0
     from .compose import item_icons
     icons = item_icons([{"lead": p.get("lead", ""), "bullets": []} for p in pts]) if len(pts) <= 4 else []
     if not icons or not all(icons):
@@ -6113,32 +6554,35 @@ def a_executive_summary(ctx, s, sl, n):
     for i, (a, d, h) in enumerate(laid):
         rh = h if len(laid) > 1 else h + gap
         if cellx and d:                                   # the row's band less 0.04in each side: white gaps between
-            c0 = (y - gap / 2 if i else top - 0.06) + 0.04
+            c0 = y - gap / 2 + 0.04
             c1 = (y + rh + gap / 2 if i < len(laid) - 1 else y + rh) - 0.04
             _fill(sl, LEFT, c0, lx + lw - LEFT, c1 - c0, TC.BACKGROUND_2, f"ov_ClaimCell{i + 1}")
+        mid = MSO_ANCHOR.MIDDLE if cellx else MSO_ANCHOR.TOP
         if icons[i] and not tracker:
             _icon(sl, icons[i], LEFT + cellx, y + 0.08, 0.42, re.sub(r"\*\*", "", pts[i].get("lead", ""))[:60])
         else:                                             # "01": the same mark as the section number on the slide
-            nb_ = _box(sl, LEFT + cellx, y + 0.06, 0.5, 0.5, f"role_numeral_{i + 1}")    # that proves this point
+            nb_ = _box(sl, LEFT, y + 0.06, lx - LEFT, rh - 0.12 if mid else 0.5, f"role_numeral_{i + 1}", mid)    # that proves this point
             nb_.text_frame.word_wrap = False             # 0.0.33: "01" broke to "0" over "1" in a heavy face
+            nb_.text_frame.margin_left = Inches(cellx)
             _write(nb_,
                    [{"text": f"{i + 1:02d}" if tracker else str(i + 1),
-                     "size": _one_line_size("00", T["num"], 0.42, 12), "bold": True,  # a wide face never breaks
+                     "size": _one_line_size("00", T["num"], min(0.42, lx - LEFT - cellx), 12), "bold": True,  # a wide face never breaks
                      "heading": True, "numbers": False, "color": TC.ACCENT_1}])       # "01" into "0" over "1"
         # 0.0.33: a point with no evidence (a closing line) runs across both columns, not beside an empty one
-        _write(_box(sl, lx + cellx, y + 0.08, (lw - 2 * cellx) if d else dx + dw - lx, rh - 0.12, f"Claim{i + 1}"),
-               a, ctx, n)
+        cb = _box(sl, lx, y + 0.06, lw if d else dx + dw - lx, rh - 0.12, f"Claim{i + 1}", mid)
+        cb.text_frame.margin_left = cb.text_frame.margin_right = Inches(cellx)   # the words stand in from the cell's
+        _write(cb, a, ctx, n)                                                       # edges, the box on the grid (P7)
         claims.append(y + 0.08)
         if d:
-            _write(_box(sl, dx, y + 0.08, dw, rh - 0.12, f"Evidence{i + 1}"), d, ctx, n)
+            _write(_box(sl, dx, y + 0.06, dw, rh - 0.12, f"Evidence{i + 1}", mid), d, ctx, n)
         if refs:
-            pb = _box(sl, dx + dw + 0.1, y + 0.1, REF_W - 0.1, 0.3, f"PageRef{i + 1}")
+            pb = _box(sl, rx, y + 0.06, rw, rh - 0.12, f"PageRef{i + 1}", mid)      # on the grid, on the row's own line
             pb.text_frame.word_wrap = False
             _write(pb, [{"text": ("p. " if "-" not in refs[i] else "pp. ") + refs[i], "size": T["label"],
                          "numbers": False, "color": TC.ACCENT_6, "align": PP_ALIGN.RIGHT}])
         if i < len(laid) - 1:
             r0 = dx if cellx else LEFT                    # beside the cells, the rule runs under the evidence only
-            _rule(sl, r0, y + rh + gap / 2, (dx + dw + REF_W if mets else RIGHT) - r0, TC.ACCENT_5, 0.5,
+            _rule(sl, r0, y + rh + gap / 2, (rx + rw if mets else RIGHT) - r0, TC.ACCENT_5, 0.5,
                   f"SummaryRule{i + 1}")
             bounds.append(y + rh + gap / 2)
         y += rh + gap
@@ -6155,16 +6599,17 @@ BENCH_ROW_MAX = 0.6                                   # a peer's row at most: ba
 BENCH_ROW_SHORT = 0.85                                # up to three peers and the median: bars about 0.38in thick
 
 
-def _bench_panel(ctx, sl, n, c, x, y, w, h, rows_n, name):
+def _bench_panel(ctx, sl, n, c, x, y, w, h, rows_n, name, median_row=True):
     """One multiple across the peers: native horizontal bars in a fixed order (the same order in every panel), a
     Median bar at the foot, a dashed median line across the peers and dotted 25th / 75th percentile lines. Values
     that are not meaningful show NM, not a bar. Returns the bar centres (y) for the shared label column."""
     vals = [None if v is None else float(v) for v in c["values"]]
-    if len(vals) != rows_n - 1:
-        raise ValueError(f"panel '{c.get('title', '')}' has {len(vals)} values for {rows_n - 1} companies")
+    if len(vals) != rows_n - median_row:
+        raise ValueError(f"panel '{c.get('title', '')}' has {len(vals)} values for {rows_n - median_row} companies")
     med = c.get("median")
     pts = [v for v in vals if v is not None] + ([float(med)] if med is not None else [])
-    unit, dec = c.get("unit", "x"), c.get("decimals", 1)
+    unit = c.get("unit", "x")
+    dec = c.get("decimals", 0 if unit == "%" and _decimals(pts) == 0 else 1)   # "11%", not "11.0%": no digit nobody gave
     shown = [0.0 if v is None else v for v in vals] + ([float(med)] if med is not None else [])
     hi = max(pts) if pts else 1.0
     lo = min(0.0, min(pts)) if pts else 0.0
@@ -6188,7 +6633,8 @@ def _bench_panel(ctx, sl, n, c, x, y, w, h, rows_n, name):
         ln.line.dash_style = dash
     cd = CategoryChartData()
     cd.categories = [str(i + 1) for i in range(rows_n)]
-    fmt = f'0.{"0" * dec}"{unit}";-0.{"0" * dec}"{unit}"' if unit in ("x", "%") else f"0.{'0' * dec}"
+    d0 = "0" + ("." + "0" * dec if dec else "")
+    fmt = f'{d0}"{unit}";-{d0}"{unit}"' if unit in ("x", "%") else d0
     cd.add_series(c.get("title", "Value"), shown + [None] * (rows_n - len(shown)), fmt)
     gf = sl.shapes.add_chart(XL_CHART_TYPE.BAR_CLUSTERED, Inches(x), Inches(y), Inches(w), Inches(h), cd)
     positive_axis_ids(gf.chart)
@@ -6227,8 +6673,9 @@ def _bench_panel(ctx, sl, n, c, x, y, w, h, rows_n, name):
     lpos = _LABEL_POS.get(str(c.get("label_pos") or ""))       # a re-layout moves them off the median line
     se.data_labels.position = lpos or XL_LABEL_POSITION.INSIDE_END    # inside the bar end, white: clear of the lines
     se.data_labels.font.size = Pt(T["label"])
-    se.data_labels.font.color.theme_color = TC.TEXT_1 if lpos == XL_LABEL_POSITION.OUTSIDE_END else TC.BACKGROUND_1
     hl = set(c.get("highlight") or [])
+    on_bar = lambda j_: ink_for(TC.TEXT_2 if j_ == len(vals) else TC.ACCENT_1 if j_ in hl else TC.ACCENT_4)  # noqa: E731
+    se.data_labels.font.color.theme_color = TC.TEXT_1 if lpos == XL_LABEL_POSITION.OUTSIDE_END else on_bar(-1)
     lab_w = _need_w(f"{max(abs(v) for v in shown) if shown else 0:.{dec}f}{unit}", T["label"]) + 0.08
     x0 = px(0 if lo <= 0 else lo)
     crosses = lambda a, b: any(min(a, b) - 0.03 < lx_ < max(a, b) + 0.03 for lx_ in line_xs)  # noqa: E731
@@ -6243,12 +6690,11 @@ def _bench_panel(ctx, sl, n, c, x, y, w, h, rows_n, name):
         if short:
             spots = [sp for sp in spots if sp[0] == "out_end"]
         pick = next((sp[0] for sp in spots if not (peer and crosses(sp[1], sp[2]))), spots[0][0])
-        if pick == "in_end":
+        if pick == "in_end" and on_bar(j) == on_bar(-1):
             continue
-        dl = se.points[j].data_label
-        dl.position = XL_LABEL_POSITION.OUTSIDE_END if pick == "out_end" else XL_LABEL_POSITION.INSIDE_BASE
-        dl.font.size = Pt(T["label"])
-        dl.font.color.theme_color = TC.TEXT_1 if pick == "out_end" else TC.BACKGROUND_1
+        _point_label(se, j, {"out_end": XL_LABEL_POSITION.OUTSIDE_END, "in_end": XL_LABEL_POSITION.INSIDE_END}.get(
+            pick, XL_LABEL_POSITION.INSIDE_BASE), fmt, T["label"])   # the point's own label keeps the number format
+        se.points[j].data_label.font.color.theme_color = TC.TEXT_1 if pick == "out_end" else on_bar(j)
     for j in range(len(shown)):
         if j == len(vals) or j in hl:                     # the Median bar and the subject company stand out
             f = se.points[j].format
@@ -6286,7 +6732,8 @@ def a_benchmark(ctx, s, sl, n):
     notes = s.get("footnotes") or []
     notes_h = _notes_h(notes) if notes else 0
     bottom_all = FOOT_RULE_Y - 0.04 - notes_h
-    rows_n = len(names) + 1
+    medians = any(p_.get("median") is not None for p_ in panels)   # none: no row for it, or the axis ran on under the bars
+    rows_n = len(names) + medians
     head_h = 0.42
     # one composition: the panel's own height first (shrink-wrapped), the peers' rows take the rest (up to 0.62in a
     # row, so bars stay bars), and the panel follows the bars at one gap
@@ -6297,7 +6744,7 @@ def a_benchmark(ctx, s, sl, n):
     room = bottom_all - BODY_Y - head_h - (need + 0.25 if need else 0)
     # two peers and a median left half the page empty under 0.6 in rows (0.0.38 Harbor deck): a short list takes
     # taller rows, the bars still well under a slab
-    row_max = BENCH_ROW_MAX if rows_n > 4 else BENCH_ROW_SHORT
+    row_max = BENCH_ROW_MAX * (1 if medians else rows_n + 1) / (1 if medians else rows_n) if len(names) > 3 else BENCH_ROW_SHORT
     want_h = min(rows_n * row_max, max(rows_n * 0.36, room))
     top = BODY_Y + head_h
     pgap = 0.25
@@ -6308,7 +6755,7 @@ def a_benchmark(ctx, s, sl, n):
     gap = 0.3
     pw = (RIGHT - LEFT - BENCH_LABEL_W - gap * (len(panels) - 1)) / len(panels)
     band = want_h / rows_n
-    for j, nm_ in enumerate(names + [b.get("median_label", "Median")]):   # the shared label column, top to bottom
+    for j, nm_ in enumerate(names + [b.get("median_label", "Median")] * medians):   # the shared label column, top to bottom
         cy = top + band * (j + 0.5)
         lx, lw_ = LEFT, BENCH_LABEL_W - 0.1
         logo = logos.get(nm_)
@@ -6337,7 +6784,7 @@ def a_benchmark(ctx, s, sl, n):
                [{"text": pn.get("title", ""), "size": T["head"], "bold": True, "numbers": False}], ctx, n)
         _rule(sl, x, top - 0.04, pw, TC.TEXT_1, 0.75, f"ov_BenchRule{i + 1}")
         _bench_panel(ctx, sl, n, dict(pn, highlight=b.get("highlight"), label_pos=pn.get("label_pos") or s.get("label_pos")),
-                     x, top, pw, want_h, rows_n, f"Bench{i + 1}")
+                     x, top, pw, want_h, rows_n, f"Bench{i + 1}", medians)
         ctx.track(n, " ".join(str(v) for v in pn.get("values") or []), pn.get("prov"))
     ptop = top + want_h + pgap
     _panel(ctx, s, sl, n, LEFT, ptop, RIGHT - LEFT, bottom_all - ptop, lead, bl, shrink=True)
@@ -6475,6 +6922,45 @@ def a_agenda(ctx, s, sl, n):
             _rule(sl, LEFT, y + rh, RIGHT - LEFT, TC.ACCENT_5, 0.5, f"AgendaRule{i + 1}")
 
 
+def _named(s: dict) -> None:
+    """A slide with no title takes its topic's or section's words, and one with no form the form its content has: left
+    out, either cost the slide its whole layout."""
+    if not s.get("title"):
+        s["title"] = next((str(s[k]) for k in ("topic", "section", "heading", "subtitle") if s.get(k)), "")
+    if not s.get("archetype"):
+        s["archetype"] = ("bar_takeaway" if s.get("chart") else "grid" if s.get("parts") else "table_focus" if s.get("table")
+                          else "argument_only")
+
+
+def _wipe(sl) -> None:
+    """Take what was drawn on this slide off again; its placeholders stay."""
+    for shp in list(sl.shapes):
+        if not shp.is_placeholder:
+            shp._element.getparent().remove(shp._element)
+
+
+def _words_only(s: dict) -> dict:
+    """A slide as its title and its lines, whatever its spec looks like: what is drawn when nothing else could be."""
+    lines, seen = [], set()
+
+    def walk(v, key=""):
+        if isinstance(v, dict):
+            for k, e in v.items():
+                walk(e, str(k))
+        elif isinstance(v, list):
+            for e in v:
+                walk(e, key)
+        elif isinstance(v, str) and key in ("text", "lead", "action", "detail", "bullets", "heading", "label", "items"):
+            t = v.strip()
+            if t and t not in seen and len(lines) < 6:
+                seen.add(t)
+                lines.append({"text": t[:220]})
+    walk({k: v for k, v in s.items() if k not in ("title", "source", "footnotes", "notes", "chart", "table")})
+    title = next((str(s[k]) for k in ("title", "topic", "section", "subtitle") if s.get(k)), "")
+    return {"archetype": "argument_only", "title": title, "node": s.get("node", ""),
+            "blocks": [{"text": "", "bullets": lines or [{"text": title or " "}]}]}
+
+
 def agenda_sections(slides: list[dict]) -> list[dict]:
     """The deck's sections in order, from the slides' "section" / "section_no" (set from the storyline): name, the
     claim of the section's first slide, its first page and an icon meaning. Covers, agendas and dividers are skipped."""
@@ -6539,7 +7025,8 @@ def _register_layout_archetype():
 FRAME_TOP = os.environ.get("FORGE_FRAME", "white") == "lines"   # default: a white top (no hairline across it)
 COVER_DARK = os.environ.get("FORGE_COVER", "dark") == "dark"      # "light": the white cover
 NOTES = {"words": None, "off": False}  # the most words a slide's speaker notes keep; off: the request said "no notes"
-COVER_MID, COVER_SPAN = 3.45, 4.9    # a two-column cover: the middle of its field (above the date rule) and the height
+COVER_LEAD = 0.36             # from the accent bar of a two-column cover to its title
+COVER_MID, COVER_SPAN = 3.4, 4.3    # a two-column cover: the middle of its field (above the date rule) and the height
                                      # its sections list may run to
 NUMBER_ACCENT = os.environ.get("FORGE_NUMBER_ACCENT", "0") == "1"   # legacy: every number in accent blue
 RTL_FONT = "Arial"           # the complex-script face: ships Arabic glyphs on Windows and macOS
@@ -6578,9 +7065,18 @@ def apply_rtl(prs) -> int:
             if mark is not None:
                 mark.name = "rtl:mirrored " + (mark.name or "")
     for sl in prs.slides:
+        turned = any((sh.name or "").startswith("rtl:mirrored") for sh in sl.shapes)
+        from .chrome import PREFIXES                       # these keep the edge they hug (chrome.mirrored_align)
+        edge = {p for sh in sl.shapes if (sh.name or "").startswith(PREFIXES) for p in sh._element.iter(f"{A}p")}
         for p in sl._element.iter(f"{A}p"):
             text = "".join(t.text or "" for t in p.iter(f"{A}t"))
             if not is_rtl(text):
+                ppr = p.find(f"{A}pPr")                    # "01" over an Arabic name: on the side the name starts from
+                if turned and p not in edge and re.fullmatch(r"[\d\W_]*\d[\d\W_]*", text) and (ppr is None or ppr.get("algn") in (None, "l", "just")):
+                    if ppr is None:
+                        ppr = p.makeelement(f"{A}pPr", {})
+                        p.insert(0, ppr)
+                    ppr.set("algn", "r")
                 continue
             ppr = p.find(f"{A}pPr")
             if ppr is None:
@@ -6657,12 +7153,17 @@ def render(slides: list[dict], out_path: str, template: str | None = None, fix_l
            carry: bool = True, theme=None, density: str | None = None, brand: dict | None = None,
            icon_set: str | None = None, notes_words: int | None = None, strict: bool = False,
            house_rules: str | None = None, notes: bool = True, house_style: str | None = None) -> dict:
+    settle_in_place(slides)                                 # each field in its shape, whoever wrote the slide
+    for s_ in slides or []:
+        if isinstance(s_, dict):
+            _named(s_)
     HS.set_style(house_style)                               # 0.0.42: the consulting grammar unless "classic"
     for s_ in slides or []:                                 # a slide's "topic" heads its title: "Topic | message"
         if isinstance(s_, dict) and s_.get("topic") and s_.get("title"):
             s_["title"] = HS.with_topic(s_)
-    res = _render_deck(slides, out_path, template, fix_labels, carry, theme, density, brand, icon_set, notes_words,
-                       strict, house_rules, notes)
+    with CLF.on(template, brand, theme, slides, strict and firm_mode() == "strict"):   # a client's template: the grid is its page's
+        res = _render_deck(slides, out_path, template, fix_labels, carry, theme, density, brand, icon_set, notes_words,
+                           strict, house_rules, notes)
     if not strict and not template and os.environ.get("MH_ONE_TITLE_SIZE", "1") != "0":
         try:
             one_title_size(out_path)
@@ -6783,7 +7284,7 @@ def _render_deck(slides, out_path, template=None, fix_labels=True, carry=True, t
 FRAME = {"band": False}         # the deck's content-slide frame (template.FRAMES): "band" = dark title band
 SPLIT_TABLES = {"on": False}  # a short table beside its argument; off: the table runs full width, its so-what under it
 POINTS = {"on": True}      # argument columns as designed points (icon cards); off: the text column as before
-PICTURES = {"allow": False}     # zero images (rules pptx.images.allow_pictures): raster logos are left out
+PICTURES = {"allow": False, "dirs": []}     # zero images (rules pptx.images.allow_pictures): raster logos are left out
 
 
 def logo_shape(sl, path, x, y, h, max_aspect, name, alt, exact_w=None) -> float:
@@ -6972,7 +7473,8 @@ def plan_forms(slides: list) -> list:
     """No two slides in a row look alike (house style): a risk matrix or next-steps slide next to a table-like slide
     is drawn as columns (icon columns, a numbered process), banded rows are used once per deck at most, and runs of
     chart slides alternate their composition."""
-    slides = plan_chart_forms([hoist_payload(s) for s in slides])
+    from .unit_style import big_units, name_units
+    slides = plan_chart_forms([name_units(big_units(hoist_payload(s))) for s in slides])   # 3.4 under "$bn", never 3,400,000,000
     try:                                                  # a layout from the user's slide library where one fits the
         from .library_pick import prefer                  # slide (the slide as written is its fallback)
         slides = prefer(slides)
@@ -7009,6 +7511,12 @@ def plan_forms(slides: list) -> list:
         for k_, s in enumerate(slides):
             if isinstance(s, dict) and s.get("archetype") == "executive_summary" and len(pages_) == len(secs):
                 slides[k_] = dict(s, _pages=pages_)
+        summ = next((s for s in slides if isinstance(s, dict) and s.get("archetype") == "executive_summary"), None)
+        if summ is not None and len([p_ for p_ in summ.get("points") or [] if p_]) != len(secs):
+            # the owner's water deck: the summary numbered its points 01 to 04, the pages carried 01 and 03 for other
+            # things. A number on a page means the summary's point of that number, or there is none
+            slides[:] = [{k: v for k, v in s.items() if k not in ("_section", "_pages")} if isinstance(s, dict) else s
+                         for s in slides]
     out, prev_tab, rows_used = [], False, 0
     for i, s in enumerate(slides):
         if not isinstance(s, dict):
@@ -7148,6 +7656,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         prs.slides._sldIdLst.remove(sid)
     if template and CONTEXT_SLOTS:
         _set_context_slots(prs, CONTEXT_SLOTS)
+    CLF.paint(prs)
     ctx = Ctx({})
     ctx.design = {}                                       # slide number -> which path drew it (design.py)
     errors = []
@@ -7224,11 +7733,11 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
                                  "draws it"}
                 spec = None
         arch = s.get("archetype")
-        fn = ARCHETYPES.get(arch)
+        fn = CLF.big_page if CLF.frame() and arch in DIVIDERS else ARCHETYPES.get(arch)
         if fn is None:
             errors.append(f"slide {n}: archetype '{arch}' is not in the library {sorted(ARCHETYPES)}")
             fn = a_chart_takeaway if s.get("chart") else a_challenge_matrix
-        sl = prs.slides.add_slide(layout(prs, "Title Slide" if arch in DIVIDERS else "Title Only"))
+        sl = prs.slides.add_slide(CLF.layout_for(prs, s) or layout(prs, "Title Slide" if arch in DIVIDERS else "Title Only"))
         try:                                               # chart labels read on the deck's own colours
             from . import chartforms as _CF, component as _CO
             _CF.THEME.set(_CO.target_theme(sl))
@@ -7252,38 +7761,48 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         if notes_:                                         # notes taller than the band the body leaves them (three
             BODY_B = min(BODY_B, FOOT_RULE_Y - 0.08 - _notes_h(notes_))   # notes, one per line): the body ends
         try:                                               # higher on this slide, the notes never run together
-            if spec:
-                if not _designed(ctx, s, sl, n, spec, mode, arch):
+            def draw():
+                if not (spec and _designed(ctx, s, sl, n, spec, mode, arch)):
                     fn(ctx, s, sl, n)
-            else:
-                fn(ctx, s, sl, n)
-            _one_icon_source(sl)                           # library icons only where every icon of the slide is one
+                _one_icon_source(sl)                       # library icons only where every icon of the slide is one
+            if arch in DIVIDERS or arch in SP.EXEMPT:
+                draw()
+            else:                                          # composed, audited, and composed another way when a rule breaks
+                from .respace import best_page
+                best_page(ctx, s, sl, draw, BODY_Y, BODY_B)
             if arch not in DIVIDERS:
                 if notes_ and BODY_B < body_b0 and getattr(ctx, "notes_top", None) is None:
                     ctx.notes_top = FOOT_RULE_Y - 0.03 - _notes_h(notes_)
                 _footer(ctx, s, sl, n)
-        except (KeyError, TypeError, IndexError, ValueError, AttributeError, ZeroDivisionError) as e:
+        except Exception as e:                             # noqa: BLE001 - one slide never costs the deck
             errors.append(f"slide {n} ({arch}): missing or malformed field: {type(e).__name__}: {e}")
-            for shp in list(sl.shapes):                     # never leave a half-drawn slide: redraw it simply
-                if not shp.is_placeholder:
-                    shp._element.getparent().remove(shp._element)
-            fb = fallback(dict(s, chart=None) if s.get("chart") else s)
-            if fb.get("archetype") == arch:
-                bl = [b for blk in s.get("blocks") or [] for b in [{"text": blk.get("text", "")}] + list(blk.get("bullets") or [])]
-                fb = dict(s, archetype="argument_only", chart=None,
-                          blocks=[{"text": "", "bullets": bl + list(s.get("bullets") or [])}])
+            _wipe(sl)                                       # never leave a half-drawn slide: redraw it simply
             try:
+                fb = fallback(dict(s, chart=None) if s.get("chart") else s)
+                if fb.get("archetype") == arch:
+                    bl = [b for blk in s.get("blocks") or [] for b in [{"text": blk.get("text", "")}] + list(blk.get("bullets") or [])]
+                    fb = dict(s, archetype="argument_only", chart=None,
+                              blocks=[{"text": "", "bullets": bl + list(s.get("bullets") or [])}])
                 sl._element.find(qn("p:cSld")).set("name", f"arch:{fb['archetype']} node:{s.get('node', '')} density:{mode}")
                 ARCHETYPES[fb["archetype"]](ctx, fb, sl, n)
                 _footer(ctx, fb, sl, n)
             except Exception as e2:
                 errors.append(f"slide {n}: fallback layout failed too: {type(e2).__name__}: {e2}")
+                _wipe(sl)
+                try:                                       # its words alone, which nothing in the spec can break
+                    fb = _words_only(s)
+                    ARCHETYPES["argument_only"](ctx, fb, sl, n)
+                    _footer(ctx, fb, sl, n)
+                except Exception as e3:                    # noqa: BLE001
+                    errors.append(f"slide {n}: its words could not be set either: {type(e3).__name__}: {e3}")
         finally:
             BODY_B = body_b0
         if ctx.carry and not carry:                         # fixed slide count: never an extra slide; the rows
             left = ctx.carry.get("rows") or (ctx.carry.get("table") or {}).get("rows") or []   # go to the notes
             NT.moved(s, ["; ".join(_txt(r.get("label")) if isinstance(r, dict) else ", ".join(map(str, r))
                                for r in left)])
+        if isinstance(raw, dict):
+            _track_cited(ctx, raw, sl, n)
         if arch not in ("cover", "agenda", "end", "executive_summary") and str(s.get("section") or "").strip():
             ctx.pages.append((n, str(s["section"])))        # page ranges for the agenda (chrome.py)
         if s.get("notes") and not NOTES["off"]:             # the one writer of a slide's notes: presenter prose only
@@ -7317,12 +7836,17 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         set_core(prs.core_properties, title=str(first.get("title") or ""))
     except Exception as e:  # noqa: BLE001 - properties never fail a render
         errors.append(f"document properties skipped: {type(e).__name__}")
+    from .unit_style import one_style
+    one_style(prs, ctx.prov)                                # "bn" or "B", one of them in the whole deck
     prs.save(out_path)
     try:                                                    # P4: at most the density's sizes per text role
         from .typescale import harmonize
         harmonize(out_path)
+        from .respace import finish
+        finish(out_path)                                    # and one size across the peers of a page, checked last
     except Exception as e:  # noqa: BLE001 - a QA pass never fails the render
         errors.append(f"type-scale pass skipped: {type(e).__name__}: {e}")
+    CLF.finish(out_path, template)                           # a client's own theme back in, whole
     prov_path = str(Path(out_path).with_suffix("")) + ".provenance.json"
     Path(prov_path).write_text(json.dumps({"slides": ctx.prov, **({"plan": ctx.plan} if ctx.plan else {})}, indent=1))
     from .integrity import sign as _sign
@@ -7333,8 +7857,8 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
 
 def _labels_over_lines(shapes, order: list) -> list:
     """A label drawn over a line stays over it: a pill on a difference run or a CAGR arrow starts above the line it
-    sits on, so the sort by top put it under the line and LibreOffice struck "+25%" through (p3 battery). Each
-    shape with text moves to just after the last line drawn before it that it overlaps."""
+    sits on, so the sort by top put it under the line and LibreOffice struck "+25%" through (p3 battery). The same for anything drawn on
+    a filled field: words whose box starts a hair above their field were sorted under it, and the page lost them."""
     E = 9144                                               # 0.01 in
 
     def box(sh):
@@ -7342,26 +7866,39 @@ def _labels_over_lines(shapes, order: list) -> list:
             return None
         return sh.left / E, sh.top / E, (sh.left + sh.width) / E, (sh.top + sh.height) / E
 
-    lines = [i for i, sh in enumerate(shapes) if sh._element.tag.endswith("}cxnSp")]
-    if not lines:
+    def filled(sh):
+        pr = sh._element.find(qn("p:spPr"))
+        return pr is not None and any(pr.find(qn(f"a:{t}")) is not None for t in ("solidFill", "gradFill", "blipFill", "pattFill"))
+
+    lib = [sh.name.startswith("ov_Lib") and min(sh.width or 0, sh.height or 0) for sh in shapes]
+    lines = {i for i, sh in enumerate(shapes) if sh._element.tag.endswith("}cxnSp") or 0 < lib[i] < 8 * E}   # (or a thin rail)
+    fields = {i for i, sh in enumerate(shapes) if i not in lines and filled(sh)}
+    if not lines and not fields:
         return order
-    order = list(order)
-    for j in reversed(range(len(shapes))):                 # last first: labels moved past one line keep their order
-        sh = shapes[j]
-        if not (sh.has_text_frame and sh.text_frame.text.strip()):
-            continue
-        b = box(sh)
+    under = {}                                             # what each shape must stay in front of
+    boxes = [box(sh) for sh in shapes]                     # read once: a page of 300 shapes compares 45,000 pairs
+    for j, sh in enumerate(shapes):
+        b = boxes[j]
         if b is None:
             continue
-        under = [i for i in lines if i < j and (lb := box(shapes[i])) is not None
-                 and lb[0] <= b[2] and b[0] <= lb[2] and lb[1] <= b[3] and b[1] <= lb[3]]
-        if not under:
-            continue
-        last = max(order.index(i) for i in under)
-        if order.index(j) < last:
-            order.remove(j)
-            order.insert(last, j)                          # after the removal, `last` is just past that line
-    return order
+        area = (b[2] - b[0]) * (b[3] - b[1])
+        text = sh.has_text_frame and sh.text_frame.text.strip() or lib[j] and j not in lines     # (or a dot on a rail)
+        for i in range(j):
+            lb = boxes[i] if i in fields or i in lines and text else None
+            if lb is None:
+                continue
+            w, h = min(b[2], lb[2]) - max(b[0], lb[0]), min(b[3], lb[3]) - max(b[1], lb[1])
+            if i in lines and w >= 0 and h >= 0 or i in fields and w > 2 and h > 2 and w * h > 0.3 * area:
+                under.setdefault(j, set()).add(i)          # a small shape on a field, never the field on the shape
+    if not under:
+        return order
+    out, done, rest = [], set(), list(order)
+    while rest:                                            # the reading order, each shape waiting for what it lies on
+        q = next(q for q in rest if under.get(q, set()) <= done)   # (always found: a shape lies on earlier ones only)
+        rest.remove(q)
+        done.add(q)
+        out.append(q)
+    return out
 
 
 def _reading_order(prs) -> None:

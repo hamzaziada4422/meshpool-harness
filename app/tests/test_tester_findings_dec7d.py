@@ -183,3 +183,10 @@ def test_the_agent_turn_tells_the_model_about_a_double_count(tmp_path, monkeypat
     note = [m for m in seen[-1] if m.get("role") == "user" and "do not check out" in str(m.get("content"))]
     assert note and "INV-1002 is counted 2 times" in note[0]["content"]
     assert "INV-1002 is counted 2 times" in CK.summary("turn-dbl")["line"]
+
+
+def test_a_waterfalls_empty_part_under_zero_is_not_a_missing_series(tmp_path):
+    """Every deck with a bridge got "These do not check out: the chart on slide 4 has a series with no values"."""
+    from meshpool_harness import figures_match as FM
+    deck = _deck(tmp_path / "deck.pptx", [[25.3, 2.9, 31.4], [None, None, None]], names=("EBITDA", "EBITDA (below zero)"))
+    assert FM.empty_series([deck]) == [{"doc": "deck.pptx", "checked": 2, "off": []}]

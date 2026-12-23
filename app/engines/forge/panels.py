@@ -267,27 +267,34 @@ def p_kpi_tiles(ctx, sl, n, part, box, look, i, s, card):
     items = _kpi_items(part, i, s)
     k = len(items)
     cols, rows = P._stat_grid(k, w, h, GUT)
-    gap = 0.14
-    tw, th = (w - gap * (cols - 1)) / cols, (h - gap * (rows - 1)) / rows
+    if rows == 1 and 2 <= k <= 4 and h / k >= 0.9 and (h > 2.2 or w / k < 1.6):     # tall narrow boxes with a figure in the middle: one
+        cols, rows = 1, k                                  # under another, the figure larger (0.0.52)
+    gap, side = 0.14, R.GUT                                # side by side a gutter apart, like every other pair of cards
+    tw, th = (w - side * (cols - 1)) / cols, (h - gap * (rows - 1)) / rows
     cap_sz = R.bump(12)
     iw = tw - 0.3
-    for j, it in enumerate(items):
-        r_, c_ = divmod(j, cols)
-        tx, ty = x + c_ * (tw + gap), y + r_ * (th + gap)
-        tile = P._shape(sl, MSO_SHAPE.RECTANGLE, tx, ty, tw, th, f"ov_role_numeral_Kpi{i}_{j + 1}", fill=WHITE,
-                        line=DARK, weight=1.25)
-        runs = split_value(it)
-        cap = [{"text": P._txt(it.get("label")), "size": cap_sz, "numbers": False, "align": PP_ALIGN.CENTER,
+    figures = [split_value(it) for it in items]
+    small = [any(sc < 1 for _t, sc in rs) for rs in figures]
+    if any(small) and not all(small):                      # "1.5 days" beside "50%": one size in every tile
+        figures = [[(t, 1.0) for t, _sc in rs] for rs in figures]
+
+    def caption(it):
+        out = [{"text": P._txt(it.get("label")), "size": cap_sz, "numbers": False, "align": PP_ALIGN.CENTER,
                 "space_before": 4}]
         if it.get("delta") and re.search(r"\d", str(it["delta"])):
-            cap.append({"text": str(it["delta"]), "size": R.bump(11), "bold": True, "numbers": False,
+            out.append({"text": str(it["delta"]), "size": R.bump(11), "bold": True, "numbers": False,
                         "color": TC.ACCENT_1, "align": PP_ALIGN.CENTER, "space_before": 2})
-        size = KPI_SIZES[-1]
-        for z in KPI_SIZES:                                   # the largest figure that fits the width and leaves room
-            if _runs_w(runs, z) <= iw * 0.8 and R._pitch(z, 1.0) / 72 + R._need(cap, iw) <= th - 0.14:
-                size = z
-                break
-        cap, ok = R._fit(cap, iw, max(0.2, th - 0.14 - R._pitch(size, 1.0) / 72), P.FLOOR)
+        return out
+    size = next((z for z in KPI_SIZES if all(             # the largest figure that fits every tile and leaves room
+        _runs_w(rs, z) <= iw * 0.9 and R._pitch(z, 1.0) / 72 + R._need(caption(it), iw) <= th - 0.14
+        for rs, it in zip(figures, items))), KPI_SIZES[-1])
+    for j, it in enumerate(items):
+        r_, c_ = divmod(j, cols)
+        tx, ty = x + c_ * (tw + side), y + r_ * (th + gap)
+        tile = P._shape(sl, MSO_SHAPE.RECTANGLE, tx, ty, tw, th, f"ov_role_numeral_Kpi{i}_{j + 1}", fill=WHITE,
+                        line=DARK, weight=1.25)
+        runs = figures[j]
+        cap, ok = R._fit(caption(it), iw, max(0.2, th - 0.14 - R._pitch(size, 1.0) / 72), P.FLOOR)
         tf = tile.text_frame
         tf.word_wrap = True
         bp = tf._txBody.find("{http://schemas.openxmlformats.org/drawingml/2006/main}bodyPr")
@@ -363,6 +370,10 @@ def _ch_plan(part, w, z, i=0, s=None):
 
 def p_chevrons(ctx, sl, n, part, box, look, i, s, card):
     x, y, w, h = box
+    few = _ch_phases(part, i, s) if part.get("_alone") else []
+    if 2 <= len(few) <= 5 and m_chevrons(part, w)[1] < 0.5 * h:   # phases of a few words on a page of their own:
+        units = P.step_units([dict(p_, title=p_.get("label") or p_.get("title"), when=p_.get("date")) for p_ in few])
+        return P.draw_phases(ctx, sl, n, s, units, box, hl=part.get("highlight"), name=f"Phase{i}_")   # they read large
     room = max(0, P.MAX_BUMP.get(R.DENSITY["mode"], 3) - int(part.get("_bump") or 0))
     z = 0
     for step in range(min(room, 3), -1, -1):
@@ -445,6 +456,15 @@ def p_badge_list(ctx, sl, n, part, box, look, i, s, card):
     x, y, w, h = box
     items = _bd_items(part, i, s)
     k = len(items)
+    if part.get("_alone") and 2 <= k <= 5 and w >= 9 and all(P._txt(it.get("text")) for it in items):
+        units = P.step_units(items)                          # a few points on a page of their own: full rows
+        plan = P.step_rows_plan(units, w, h)
+        if plan:
+            return P.draw_step_rows(ctx, sl, n, units, box, plan, name=f"Point{i}_")
+        icons = P._unit_icons(sl, s, units)
+        plan = P.step_columns_plan(units, w, h, icons)
+        if plan:
+            return P.draw_step_columns(ctx, sl, n, units, box, plan, name=f"Point{i}_", count=False, icons=icons)
     cols = _bd_cols(k, w, h)
     rows = -(-k // cols)
     cgap = 0.3
@@ -577,8 +597,8 @@ def p_benchmark_cards(ctx, sl, n, part, box, look, i, s, card):
     hdr = 0.42
     room = max(0, P.MAX_BUMP.get(R.DENSITY["mode"], 3) - int(part.get("_bump") or 0))
     z = 0
-    for step in range(min(room, 2), -1, -1):
-        if sum(_bm_need(part, w, step)) <= h - hdr - 0.08:
+    for step in range(min(room, 2) + 5, -1, -1):              # few words in tall rows: larger type
+        if sum(_bm_need(part, w, step)) <= (h - hdr - 0.08) * (0.6 if step > 2 else 1):
             z = step
             break
     heights, _ = _spread(_bm_need(part, w, z), h - hdr - 0.08)
@@ -590,23 +610,28 @@ def p_benchmark_cards(ctx, sl, n, part, box, look, i, s, card):
         _put(ctx, n, s, head, [{"text": P._txt(c.get("name")), "size": R.bump(12), "bold": True, "numbers": False,
                                 "color": WHITE, "align": PP_ALIGN.CENTER}], cw, hdr, f"the name of card {c_i + 1} of part {i}")
     ry = y + hdr + 0.08
+    if sum(heights) < h - hdr - 0.1:                        # the rows share the page to its foot
+        heights = [v + (h - hdr - 0.08 - sum(heights)) / len(heights) for v in heights]
+    if heights and max(_bm_need(part, w, z)) <= sum(heights) / len(heights):    # rows of one set are one height (S8)
+        heights = [sum(heights) / len(heights)] * len(heights)
+    mid = any(isinstance(c_, dict) and c_.get("value") for c in cards for c_ in c.get("cells") or [])
     for r_i, (rn, rh) in enumerate(zip(rows, heights)):
         if lw:
-            lab = P._shape(sl, MSO_SHAPE.RECTANGLE, x, ry + 0.03, lw, rh - 0.06, f"ov_BenchLabel{i}_{r_i + 1}", fill=TC.BACKGROUND_2,
-                           line=BORDER, weight=0.5)
-            _put(ctx, n, s, lab, [{"text": rn, "size": R.bump(12), "bold": True, "numbers": False, "color": DARK,
+            lab = P._shape(sl, MSO_SHAPE.RECTANGLE, x, ry + 0.03, lw, rh - 0.06, f"ov_BenchRow{i}_{r_i + 1}", fill=DARK)   # the rows'
+            # names in the same dark cells as the cards' names: the table's frame reaches the foot of the page
+            _put(ctx, n, s, lab, [{"text": rn, "size": R.bump(12), "bold": True, "numbers": False, "color": WHITE,
                                    "align": PP_ALIGN.CENTER}], lw, rh - 0.06, f"the row name {r_i + 1} of part {i}")
         for c_i, c in enumerate(cards):
             cx = x0 + c_i * (cw + cg)
             cells = c.get("cells") or []
             cell = cells[r_i] if r_i < len(cells) else ""
-            tb = _tbox(sl, cx, ry, cw, rh, f"ov_BenchCell{i}_{c_i + 1}_{r_i + 1}")
-            _put(ctx, n, s, tb, _bm_cell(cell, R.bump(12) + z), cw, rh, f"card {c_i + 1} row {r_i + 1} of part {i}",
+            tb = P._shape(sl, MSO_SHAPE.RECTANGLE, cx, ry + 0.03, cw, rh - 0.06, f"ov_BenchCell{i}_{c_i + 1}_{r_i + 1}",
+                          fill=TC.BACKGROUND_2)             # a light field for every answer, so a tall row is not a blank
+            words = _bm_cell(cell, R.bump(12) + z)
+            if mid:                                         # figures are centred: the words of the other rows line up
+                words = [dict(b, align=PP_ALIGN.CENTER) for b in words]
+            _put(ctx, n, s, tb, words, cw, rh - 0.06, f"card {c_i + 1} row {r_i + 1} of part {i}",
                  MSO_ANCHOR.MIDDLE, (0.1, 0.04, 0.1, 0.04))
-        if r_i < len(rows) - 1:
-            for c_i in range(k):
-                cx = x0 + c_i * (cw + cg)
-                _line(sl, cx + 0.1, ry + rh, cx + cw - 0.1, ry + rh, BORDER, 0.5, True, f"ov_BenchRule{i}_{c_i + 1}_{r_i + 1}")
         ry += rh
 
 
@@ -666,7 +691,8 @@ def p_impact_flow(ctx, sl, n, part, box, look, i, s, card):
         ey = iy = y
         eh = ih = h
     else:
-        eh = (h - fh) * 0.6
+        said = R._need(_fl_ev_blocks(ev, 2), w - 0.3)
+        eh = min((h - fh) * 0.6, max(0.32 + said / 0.6, (h - fh) * 0.4))      # as tall as its words need (spacing S9)
         ih = h - fh - eh
         ex = ix = x
         ew = iw = w
@@ -676,10 +702,12 @@ def p_impact_flow(ctx, sl, n, part, box, look, i, s, card):
     th = _fl_band(sl, ctx, n, s, ex, ey, ew, P._txt(ev.get("heading") or "Evidence"), f"ov_Evidence{i}Head", DARK)
     room = max(0, P.MAX_BUMP.get(R.DENSITY["mode"], 3) - int(part.get("_bump") or 0))
     z = 0
-    for step in range(min(room + 2, 4), -1, -1):          # short evidence steps up the scale to use its panel
+    for step in range(min(room + 2, 4 if horizontal else 2), -1, -1):          # short evidence steps up the scale to use its panel
         if R._need(_fl_ev_blocks(ev, step), ew - 0.3) <= 0.8 * (eh - th - 0.2):
             z = step
             break
+    if horizontal is False:                                # the evidence stands on a field down to the arrow
+        R._fill(sl, ex, ey + th, ew, eh - th, TC.BACKGROUND_2, f"ov_ImpactField{i}")
     tb = _tbox(sl, ex, ey + th, ew, eh - th, f"ov_EvidenceText{i}")
     _put(ctx, n, s, tb, _fl_ev_blocks(ev, z), ew, eh - th, f"the evidence of part {i}", MSO_ANCHOR.MIDDLE,
          (0.15, 0.08, 0.15, 0.08))

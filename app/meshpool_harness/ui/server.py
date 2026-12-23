@@ -197,12 +197,16 @@ def ui_lang() -> str:
     return v if v in ("en", "ar") else "en"
 
 
+def _strings(lang: str) -> dict:
+    return json.loads((HERE / "strings" / f"{lang}.json").read_text(encoding="utf-8"))
+
+
 def i18n_script() -> str:
     """ui/i18n.js with window.MP_STRINGS = {lang, en, cur} in front of it, so t() works before any other script runs."""
     import json as _json
     lang = ui_lang()
-    en = _json.loads((HERE / "strings" / "en.json").read_text(encoding="utf-8"))
-    cur = en if lang == "en" else _json.loads((HERE / "strings" / f"{lang}.json").read_text(encoding="utf-8"))
+    en = _strings("en")
+    cur = en if lang == "en" else _strings(lang)
     data = _json.dumps({"lang": lang, "en": en, "cur": cur}, ensure_ascii=False).replace("</", "<\\/")
     return "window.MP_STRINGS = " + data + ";\n" + (HERE / "i18n.js").read_text(encoding="utf-8")
 DESKTOP = False
@@ -289,12 +293,35 @@ def _signin_server() -> dict:
         return {"meshpool_server": "production", "meshpool_server_choice": False}
 
 
+def signin_words(text: str) -> str:
+    """A sign-in message (core/meshpool_signin.py, onboard above) in the chosen language. The messages are English in the
+    code, and the terminal shows them so; the strings files carry each one under signin.srv_*, and {name} there stands
+    for a part that changes. A message with no string is shown as it is."""
+    lang = ui_lang()
+    if lang == "en" or not text:
+        return text
+    cur = _strings(lang)
+    for k, v in _strings("en").items():
+        if not k.startswith("signin.srv_"):
+            continue
+        m = re.fullmatch(re.sub(r"\\\{(\w+)\\\}", r"(?P<\1>.+)", re.escape(v)), text, re.S)
+        if m:
+            return re.sub(r"\{(\w+)\}", lambda x: signin_words(m[x[1]]), cur.get(k, v))
+    return text
+
+
+def signin_page(ok: bool, message: str) -> str:
+    """The page the browser shows after the redirect, in the chosen language."""
+    from meshpool_harness.core import meshpool_signin as MS
+    return MS.result_page(ok, signin_words(message), signin_words("Signed in" if ok else "Sign-in did not finish"), ui_lang())
+
+
 def signin_action(b: dict) -> tuple[int, dict]:
     """POST /api/signin: start a browser sign-in (its redirect is this server's /oauth/callback), read its status, or
     cancel it. The reply never carries the key."""
     from meshpool_harness.core import meshpool_signin as MS
     if not MS.enabled():
-        return 403, {"ok": False, "error": MS.OFF}
+        return 403, {"ok": False, "error": signin_words(MS.OFF)}
     act = str(b.get("action") or "")
     try:
         if act == "start":
@@ -302,14 +329,15 @@ def signin_action(b: dict) -> tuple[int, dict]:
             url = MS.begin(f"http://127.0.0.1:{HTTPD[0].server_address[1]}/oauth/callback")
             return 200, {"ok": True, "url": url, "inapp": _open_web(url)}
         if act == "status":
-            return 200, {"ok": True, **MS.status()}
+            st = MS.status()
+            return 200, {"ok": True, **st, "message": signin_words(st.get("message", ""))}
         if act == "cancel":
             MS.cancel()
             return 200, {"ok": True}
     except MS.SigninError as e:
         if MS.service_failed(str(e)):
             MS.forget_probe()                      # the service may have changed: ask it again next time
-        return 200, {"ok": False, "detail": str(e), "service_error": MS.service_failed(str(e))}
+        return 200, {"ok": False, "detail": signin_words(str(e)), "service_error": MS.service_failed(str(e))}
     return 400, {"ok": False, "error": "Unknown sign-in action."}
 
 
@@ -963,9 +991,11 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     MS.finish(q.get("state", [""])[0], q.get("code", [None])[0], q.get("error", [None])[0])
                     ok, msg = True, "You are signed in. You can close this tab and go back to meshpool."
+                    from meshpool_harness.ui import desktop as DT
+                    threading.Thread(target=DT.show_window, name="signin-front", daemon=True).start()   # the app comes back to the front by itself
                 except MS.SigninError as e:
                     ok, msg = False, str(e)
-                return self._send(200 if ok else 400, MS.result_page(ok, msg).encode("utf-8"),
+                return self._send(200 if ok else 400, signin_page(ok, msg).encode("utf-8"),
                                   "text/html; charset=utf-8", {"Content-Security-Policy": PLAIN_PAGE_CSP})
             try:
                 name = CN.finish(q.get("state", [""])[0], q.get("code", [None])[0], q.get("error", [None])[0])
@@ -977,7 +1007,7 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     msg, ok = f"{name} signed in, but the connection test failed: {r['error']}", False
             except Exception as e:  # noqa: BLE001
-                msg, ok = str(e), False
+                msg, ok = _why(str(e)), False
             page = ("<!doctype html><meta charset=utf-8><title>meshpool</title><body style=\"font:15px -apple-system,"
                     "Segoe UI,sans-serif;display:grid;place-items:center;height:90vh;color:#0B131F\"><div style=\"max-width:"
                     "460px\"><h2 style=\"margin:0 0 8px\">" + ("Connected" if ok else "Sign-in did not finish") +
@@ -1376,7 +1406,7 @@ class Handler(BaseHTTPRequestHandler):
                                                 "base_url": "", "error": str(e)})
                     except Exception as e:           # a test must answer, never a 500
                         return self._send(200, {"ok": False, "wire": "", "models": [], "latency_ms": 0, "base_url": "",
-                                                "error": f"The test could not finish: {type(e).__name__}: {e}"})
+                                                "error": f"The test could not finish. {_why(e)}"})
                 if u.path.endswith("/save"):
                     # by name: in order, the provider kind landed in the key scheme ("The key scheme must be
                     # bearer, basic, token or raw" on every Save) and the key header in the API version
@@ -1477,7 +1507,7 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as e:  # noqa: BLE001 - after mark_installing: never leave "installing" behind
                     if not marked:
                         raise
-                    msg = str(e) or e.__class__.__name__
+                    msg = _why(e)
                     if applied:
                         msg = _RESTART_FAILED
                     else:
@@ -1600,7 +1630,7 @@ class Handler(BaseHTTPRequestHandler):
                         else:
                             CI.set_context_status("done", result=got)
                     except Exception as e:  # noqa: BLE001
-                        CI.set_context_status("failed", error=f"{type(e).__name__}: {str(e)[:200]}")
+                        CI.set_context_status("failed", error=_why(e))
                     finally:
                         os.unlink(path)
                 threading.Thread(target=learn, daemon=True).start()
@@ -1633,7 +1663,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True, "count": len(rows), "seconds": round(time.time() - t0, 1),
                                             "first": rows[0]["title"] if rows else ""})
                 except WEB.WebError as e:
-                    return self._send(200, {"ok": False, "error": str(e)})
+                    return self._send(200, {"ok": False, "error": _why(str(e))})
             if u.path == "/api/rules":
                 from meshpool_harness.core import permrules as PR
                 b = self._json() or {}
@@ -1962,7 +1992,7 @@ class Handler(BaseHTTPRequestHandler):
         except zipfile.BadZipFile:
             return self._send(400, {"error": "That file is not a valid zip file."})
         except (TypeError, AttributeError) as e:      # a field of the wrong type in the request body
-            return self._send(400, {"error": f"The request has a missing or wrong value ({e})."})
+            return self._send(400, {"error": "The request has a missing or wrong value.", "detail": str(e)})
         except (BrokenPipeError, ConnectionResetError):
             return None                    # the page went away mid-answer; nothing left to tell it
         except Exception as e:  # keep the app alive, show the cause
@@ -1999,6 +2029,7 @@ def _open_web(url: str) -> bool:
     return False
 
 
+from meshpool_harness.errors import why as _why  # noqa: E402  (one sentence, for a line with no Details)
 from meshpool_harness.errors import plain as _client_error  # noqa: E402  (the terminal says the same)
 from meshpool_harness.errors import unexpected as _unexpected  # noqa: E402,F401  (a 500: plain words, never a bare class name)
 from meshpool_harness.errors import unexpected_body as _unexpected_body  # noqa: E402  (plain words, the detail for Details)
@@ -2060,6 +2091,8 @@ def _watchdog(idle_s: float):
 
 
 def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on_ready=None) -> int:
+    from meshpool_harness import memtrim
+    memtrim.start()                                            # before any other thread: each gets its own malloc heap
     try:                                                       # OSS-36: old per-chat Codex folders
         from meshpool_harness.harnesses import prune_codex_homes
         prune_codex_homes()

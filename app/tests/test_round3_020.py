@@ -255,7 +255,7 @@ def test_after_a_reload_with_a_panel_open_new_is_still_reachable(app, page, widt
     page.evaluate("() => { localStorage.setItem('mp_panel', JSON.stringify('progress')); }")
     page.reload()
     page.wait_for_selector("#newThread", state="attached", timeout=30000)
-    page.wait_for_function("() => typeof S === 'object' && S.threads", timeout=30000)
+    page.wait_for_function("() => typeof S === 'object' && S.booted", timeout=30000)
     page.wait_for_timeout(600)
     assert page.evaluate("() => { const b = document.querySelector('#newThread'); return !!b && b.offsetParent !== null && b.getBoundingClientRect().left >= 0; }"), "New is out of reach"
     assert not page.evaluate("() => document.querySelector('#app').classList.contains('autoside')")
@@ -264,8 +264,9 @@ def test_after_a_reload_with_a_panel_open_new_is_still_reachable(app, page, widt
 # ======================================================================================================== item 6
 def test_the_composer_does_not_move_when_a_message_is_sent(app, page):
     page.set_viewport_size({"width": 1366, "height": 768})
-    page.evaluate("() => newThread()")
-    page.wait_for_timeout(400)
+    page.evaluate("id => openThread(id)", _chats(app, page, 1)[0])      # in a chat: from the home page the box glides down once (test_home_0052)
+    page.wait_for_selector("#col .msg-ai")
+    page.wait_for_timeout(600)
     page.fill("#input", "stream long please. " + "A longer message that takes three lines in the box. " * 4)
     page.wait_for_timeout(400)
     # The box goes back to its resting size once the message is sent (an empty box left three lines tall read as the
@@ -414,8 +415,9 @@ def test_toasts_sit_clear_of_the_preview_bar(app, page):
     page.evaluate("() => pvShell('notes.txt', 'Text')")
     page.wait_for_function("() => PVX.open")
     page.evaluate("() => toast('Downloaded report.docx')")
-    top = page.evaluate("() => { const t = document.querySelector('#toasts'); return [t.classList.contains('low'), Math.round(t.getBoundingClientRect().top)]; }")
-    assert top[0] and top[1] > 300, top
+    page.wait_for_timeout(400)
+    at = page.evaluate("() => { const t = document.querySelector('#toasts .toast').getBoundingClientRect(), p = document.querySelector('#pvp').getBoundingClientRect(); return [Math.round(t.top), Math.round(t.right), Math.round(p.left)]; }")
+    assert at[0] > 300 and at[1] <= at[2], at                                  # low, and in the chat's half: never over the preview
     page.evaluate("() => closePreview(true)")
 
 

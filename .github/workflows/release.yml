@@ -24,6 +24,7 @@ on:
 
 permissions:
   contents: write
+  actions: read                     # packaging/tests_gate.py: did the tests workflow pass on this commit
 
 # One build at a time: a newer push waits for the running one, then replaces its files
 concurrency:
@@ -227,6 +228,12 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       ref: ${{ steps.plan.outputs.ref }}
     steps:
+      # A full build publishes: ask before the Mac minutes are spent whether publish (below) would refuse this commit.
+      - uses: actions/checkout@v4
+        if: github.event_name == 'release' || inputs.platforms == 'both'
+      - name: The tests passed on this commit
+        if: github.event_name == 'release' || inputs.platforms == 'both'
+        run: python3 packaging/tests_gate.py "$GITHUB_SHA" "$GITHUB_REPOSITORY"
       - id: plan
         run: |
           set -euo pipefail
@@ -685,6 +692,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: The tests passed on this commit
+        run: python3 packaging/tests_gate.py "$GITHUB_SHA" "$GITHUB_REPOSITORY"
       - uses: actions/download-artifact@v4
         with:
           name: linux
@@ -778,9 +787,22 @@ jobs:
       actions: read                 # this run's jobs: did mac-arm64-smoke run, and how did it end
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          path: built          # one folder per artifact: windows/, mac-x64-macos-26-intel/, mac-arm64-macos-26-intel/ ...
+      # v0.0.51 went out while the tests run of the same commit was red. Asked here again, whatever mac-plan heard: a
+      # run that is missing, still going, cancelled or failed stops the release before anything is uploaded.
+      - name: The tests passed on this commit
+        run: python3 packaging/tests_gate.py "$GITHUB_SHA" "$GITHUB_REPOSITORY"
+      # Not actions/download-artifact: on 23 Dec 2026 it ended before the whole Intel installer was there and reported
+      # success, and the checksums below are made from what arrives here. gh checks every file as it unpacks it and
+      # fails on one that is cut off or damaged; nothing is published then.
+      - name: Get the builds, whole
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |          # one folder per artifact: windows/, mac-x64-macos-26-intel/, mac-arm64-macos-26-intel/ ...
+          for i in 1 2 3; do
+            rm -rf built
+            if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir built; then exit 0; fi
+            echo "::warning::try $i: the builds did not arrive whole"; sleep 20
+          done
+          echo "::error::the builds did not arrive whole, so nothing is published"; exit 1
       - name: Check the builds
         run: |
           set -euo pipefail

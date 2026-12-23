@@ -192,6 +192,8 @@ def test_a_revised_deck_redraws_only_the_slides_that_changed(page, app, viewer):
     changed = [i for i, (a, b) in enumerate(zip(before, after)) if a != b]
     assert changed == [1], changed                                                              # slide 2 only
     assert abs(page.evaluate("document.querySelector('.dv-scroll').scrollTop") - top) < 4 and page.evaluate("DV.cur") == 5
+    page.click(".dv-jump")                                                                      # and one button leads there
+    page.wait_for_function("() => DV.cur === 1 && !document.querySelector('.dv-jump')")
 
 
 def test_one_card_per_deck(page, app, viewer):  # noqa: F811

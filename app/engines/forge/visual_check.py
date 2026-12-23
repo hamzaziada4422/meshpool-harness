@@ -311,6 +311,18 @@ def _p24(n, sl, out):
                      measured=len(empty), fix_scope="renderer"))
 
 
+def _p24_unfinished(n, sl, out, faces):
+    """P24 on what a page leaves unfinished (unfinished.py): each fault under its own name."""
+    from . import unfinished as U
+    shapes, colors = _shapes(sl), faces.get("_colors") or {}
+    for name, found in (("empty_panel", U.empty_panels(shapes, colors)), ("bare_heading", U.bare_headings(shapes)),
+                        ("partial_icons", U.partial_icons(shapes)), ("unnamed_node", U.bare_nodes(shapes))):
+        if found:
+            fix = {"empty_panel": "Fill it or drop it.", "bare_heading": "Give it content or drop it.",
+                   "partial_icons": "Give every item an icon, or none.", "unnamed_node": "Write each one's name in it or beside it."}[name]
+            out.append(F("P24", name, f"Slide {n}: {'; '.join(found[:3])}. {fix}", slide=n, measured=len(found), fix_scope="renderer"))
+
+
 _LABEL = re.compile(r"^\s*(?:\d{1,2}\u00a0\u00a0|\d{1,2}\.\s\s|[\u00b9\u00b2\u00b3\u2074-\u2079]+\s*)")   # the note numbers the renderer writes
 
 
@@ -334,14 +346,14 @@ def _p25(n, sl, out):
                      measured=len(bad), fix_scope="renderer"))
 
 
-def _lines(text: str, width: float, size: float, path) -> list[str]:
+def _lines(text: str, width: float, size: float, path, spare: float = 0.97) -> list[str]:
     from .common import text_width_in
     out = []
     for para in re.split(r"[\n\v\x0b]", text):
         cur = ""
         for word in para.split():
             trial = f"{cur} {word}".strip()
-            if not cur or text_width_in(trial, size, path) <= width * 0.97:
+            if not cur or text_width_in(trial, size, path) <= width * spare:
                 cur = trial
             else:
                 out.append(cur)
@@ -357,10 +369,17 @@ def _p26(n, sl, out, face):
     if t is None or not t.has_text_frame or not t.text_frame.text.strip():
         return
     sizes = [r.font.size.pt for p in t.text_frame.paragraphs for r in p.runs if r.font.size is not None]
-    size = max(sizes) if sizes else 25.0
     try:
+        from .client_frame import title_type
         from .render import METRIC
-        path = font_file(face, True, False, METRIC)[0]
+        # no size of its own: the template's, not a guess of 25 pt (a 38 pt cover was told a word stands alone)
+        size = max(sizes) if sizes else title_type(sl.slide_layout)[0]
+        said = [r.font.bold for p in t.text_frame.paragraphs for r in p.runs if r.font.bold is not None]
+        if said:
+            bold = any(said)
+        else:                                             # a client's title in its own type: measured bold, a regular
+            bold = title_type(sl.slide_layout)[1]         # serif seemed to leave a word alone that stands with four others
+        path = font_file(face, bold, False, METRIC)[0]
     except Exception:  # noqa: BLE001
         return
     tf = t.text_frame
@@ -369,7 +388,8 @@ def _p26(n, sl, out, face):
     width = t.width / EMU - ml - mr
     text = "\n".join(p.text for p in tf.paragraphs)
     lines = _lines(text, width, size, path)
-    if len(lines) >= 2 and len(lines[-1].split()) == 1 and len(text.split()) >= 4:
+    # a title that fills 97 to 100% of its line stands on one line: it was told its last word stands alone
+    if len(lines) >= 2 and len(lines[-1].split()) == 1 and len(text.split()) >= 4 and len(_lines(text, width, size, path, 1.0)) >= 2:
         out.append(F("P26", "orphan_word", f"Slide {n}: the title wraps and leaves '{lines[-1]}' alone on its last "
                      "line. Rebalance the lines or shorten the title.", slide=n, fix_scope="renderer"))
 
@@ -1035,7 +1055,7 @@ def _check(path: str, brief: dict | None = None) -> list[dict]:
             _p26(n, sl, out, face)
         except Exception as _swx:  # noqa: BLE001
             swallowed(_swx, "forge.visual_check.check")
-        for fn in (_p31, _p32, _p33, _p37):
+        for fn in (_p24_unfinished, _p31, _p32, _p33, _p37):
             try:
                 fn(n, sl, out, faces)
             except Exception as _swx:  # noqa: BLE001
@@ -1046,6 +1066,13 @@ def _check(path: str, brief: dict | None = None) -> list[dict]:
             if bad:
                 out.append(F("P27", "stray_stamp", f"Slide {n}: the stamp '{bad[0]}' was not asked for in the brief. "
                              "Remove it.", slide=n, fix_scope="renderer"))
+    try:
+        from .unfinished import section_marks
+        for n, what in section_marks(prs.slides):
+            out.append(F("P24", "section_mark", f"Slide {n}: {what}. Number the sections in order on every page, or on none.",
+                         slide=n, fix_scope="renderer"))
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "forge.visual_check.check")
     try:
         from .sizing import deck_failures
         out += deck_failures(path, prs)

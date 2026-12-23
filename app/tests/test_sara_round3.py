@@ -229,7 +229,7 @@ def test_a_raw_soffice_permission_card_reads_in_plain_words(fake):
     # the page draws that plain line and folds the command under Details
     js = (UI / "app.js").read_text(encoding="utf-8")
     pa = js[js.index("function plainApproval("):]
-    assert "ev.sum" in pa[:400] and "<summary>Details</summary>" in pa[:600]
+    assert "ev.sum" in pa[:400] and '<summary>${T("file.details")}</summary>' in pa[:600]
 
 
 def test_codex_is_told_to_convert_and_render_with_meshpool_s_office_tools(fake):

@@ -36,7 +36,11 @@ function pvOfficeAdded(then) {
 function pvOfficeNote(row, apps, redraw) {
   row.querySelector(".pvoffice")?.remove();
   if (!apps.length) return;
-  const on = pvOfficeAdded(redraw), list = apps.length === 1 ? apps[0] : apps.slice(0, -1).join(", ") + " and " + apps[apps.length - 1];
+  // Said once: under the first file it is true for, not under every file of every chat.
+  const on = pvOfficeAdded(redraw), told = on ? "office_told_on" : "office_told";
+  if (store(told) && S.officeRow !== row) return;
+  store(told, true); S.officeRow = row;
+  const list = apps.length === 1 ? apps[0] : apps.slice(0, -1).join(", ") + " and " + apps[apps.length - 1];
   const p = document.createElement("p");
   p.className = "pvoffice";
   p.innerHTML = `<span class="pvlogos">${apps.map(a => pvOfficeLogo(a, 16)).join("")}</span><span>meshpool works in ${esc(list)} too. ${on
@@ -474,10 +478,15 @@ function pvSheets(m) {
         else if (f) { td.title = f; td.classList.add("fx"); } else if (String(v).length > 12) td.title = v;
         if (V.sel && V.sel[0] === ri && V.sel[1] === ci) td.classList.add("sel");
         tr.appendChild(td); });
+      // Words with only empty cells to their right run on over them, as in Excel: a sheet's title is read whole.
+      const last = r.reduce((n, v, i) => v !== "" ? i : n, -1), td = tr.children[last + 1];
+      if (td && last < s.cols - 1 && !isNum(r[last]) && td.tagName === "TD" && !unc.has(ri + ":" + last)) {
+        const sp = document.createElement("span"); sp.textContent = r[last]; td.replaceChildren(sp); td.classList.add("spill"); td.dataset.c0 = last; tr.classList.add("run"); }
       tb.appendChild(tr);
     });
     const shown = idx.length - (headRow ? 1 : 0), all = s.rows.length - (headRow ? 1 : 0);
     count.textContent = needle ? `${shown} of ${all} rows` : "";
+    if (t._pvBase) pvSetWidths(t, V, s.cols);
   };
   const say = () => {                                              // the formula bar: "C2: =C2*D2+E2 = 12,582"
     if (!V.sel) { fbar.textContent = "Click a cell to see its formula."; fbar.classList.add("idle"); return; }
@@ -498,7 +507,7 @@ function pvSheets(m) {
 }
 
 // Column widths: each column is as wide as its content (up to 280 px) while the sheet fits the pane; a sheet too wide for
-// the pane gives the widest columns back first, none under 72 px. A column the user dragged wider (the grip on its heading)
+// the pane gives the widest columns back first, words not under 72 px and a number never cut. A column the user dragged wider (the grip on its heading)
 // keeps that width, and a double-click on the grip fits it to its content, so "Comp..." is one drag away from "Comparable Company".
 // Cut text ends in an ellipsis and shows in full on hover. Measured once per sheet; a resize of the pane fits it again.
 function pvSetWidths(t, V, cols) {
@@ -506,19 +515,33 @@ function pvSetWidths(t, V, cols) {
   const ws = (t._pvBase || []).map((w, i) => (i > 0 && V.w && V.w[i - 1]) ? V.w[i - 1] : w);
   cg.replaceChildren(...ws.map(w => { const c = document.createElement("col"); c.style.width = w + "px"; return c; }));
   t.style.tableLayout = "fixed"; t.style.width = ws.reduce((a, w) => a + w, 0) + "px";
+  t.querySelectorAll("td.spill").forEach(td => { td.firstElementChild.style.maxWidth = ws.slice(+td.dataset.c0 + 1).reduce((a, w) => a + w, 0) - 16 + "px"; });
 }
 function pvFitCols(wrap, t, cols, V) {
   if (!cols) return;
   const ths = [...t.querySelectorAll("thead th")];
   const nat = ths.slice(1).map(th => th.getBoundingClientRect().width), rn = ths[0]?.getBoundingClientRect().width || 0;
   if (!nat.length || nat.some(w => !w)) return;
-  const FLOOR = 72, CAP = 280;
+  const FLOOR = 72, CAP = 280, PAD = 17, cs = getComputedStyle(t), pen = document.createElement("canvas").getContext("2d");
+  pen.font = `400 ${cs.fontSize} ${cs.fontFamily}`;
+  const long = nat.map(() => "");                            // the longest number of each column: it is never cut (all digits are as wide as 0)
+  t.querySelectorAll("td.num").forEach(td => { const c = +td.dataset.c; if (td.textContent.length > (long[c] || "").length) long[c] = td.textContent; });
+  const nums = long.map(x => x ? pen.measureText(x.replace(/\d/g, "0")).width + PAD + 1 : 0);
   const fit = () => {
     const room = wrap.clientWidth - rn - 1;
     if (room <= 0) return;
-    const w = nat.map(x => Math.max(FLOOR, Math.min(CAP, Math.ceil(x))));
-    let over = w.reduce((a, x) => a + x, 0) - room;          // too wide for the pane: the widest columns give way first
-    while (over > 0 && w.some(x => x > FLOOR)) { w[w.indexOf(Math.max(...w))]--; over--; }
+    const at = less => {                                     // widths and the least each column can do with, with that much less space in a cell
+      const z = x => x ? Math.ceil(x - less) : 0;
+      return {w: nat.map((x, i) => Math.max(FLOOR, Math.min(CAP, z(x)), z(nums[i]))), low: nat.map((x, i) => z(nums[i]) || Math.min(FLOOR, z(x)))};
+    };
+    const sum = l => l.reduce((a, x) => a + x, 0), LESS = 8;
+    let {w, low} = at(0);
+    const tight = sum(low) > room && sum(at(LESS).low) <= room;      // a sheet a little too wide fits with less space in its cells
+    if (tight) ({w, low} = at(LESS));
+    t.classList.toggle("tight", tight);
+    let over = sum(w) - room;                                // too wide for the pane: empty room goes first, then the widest columns give way
+    for (const least of [nat.map((x, i) => Math.max(low[i], Math.ceil(x - (tight ? LESS : 0)))), low])
+      while (over > 0) { let k = -1; w.forEach((x, i) => { if (x > least[i] && (k < 0 || x > w[k])) k = i; }); if (k < 0) break; w[k]--; over--; }
     t._pvBase = [Math.ceil(rn), ...w]; t._pvNat = nat;
     if (!t.querySelector("colgroup")) t.prepend(document.createElement("colgroup"));
     pvSetWidths(t, V || {}, cols);
@@ -540,18 +563,6 @@ const PV_THUMB_RX = /\.(pptx?|pptm|ppsx|odp|docx?|odt|rtf|pdf|xlsx|xlsm|xls|ods)
 // A file an engine keeps for its build and checks (qa.json, slides.json, deck.provenance.json...), not the user's
 // deliverable: left out of the cards and the "files changed" count (server side: workbench.is_build_file).
 const pvBuildFile = p => { p = String(p || "").replace(/\\/g, "/"); return /\.provenance\.json$/i.test(p) || /(^|\/)meshpool outputs\/(.+\/)?[^/]+\.(json|jsonl|log|run|py)$/i.test(p); };
-// A line that arrives under the reply (the receipt, the checks, next-step chips: .after010) goes below the file cards, never
-// between the footer and them: it pushed the card away from under the pointer. Moved in the same task it is added, so no
-// frame is drawn with it above the cards.
-function pvKeepCardsFirst(col) {
-  if (col._pvKeep || typeof MutationObserver !== "function") return;
-  col._pvKeep = true;
-  new MutationObserver(list => { for (const m of list) for (const n of m.addedNodes) {
-    if (n.nodeType !== 1 || !n.classList.contains("after010")) continue;
-    let last = null; for (let x = n.nextElementSibling; x && /\b(pvcards|pvbigs)\b/.test(x.className); x = x.nextElementSibling) last = x;
-    if (last && n.previousElementSibling?.classList.contains("turnfoot")) last.after(n);
-  } }).observe(col, {childList: true, subtree: true});
-}
 // The same picture in two formats (Maya, round 4: "Bouquet price chart.pdf" and "Bouquet price chart.png" were two cards):
 // one card, shown by its picture, with the other format beside it. {main: path, alts: [paths]} per card, in order.
 const PV_SAME_RX = /\.(png|jpe?g|gif|webp|svg|pdf)$/i;
@@ -574,19 +585,32 @@ const PV_EXPECT = [
   {ask: /\b(dcf|discounted cash flow|excel|spreadsheet|workbook|\.xlsx)\b/i, have: /\.(xlsx|xlsm|xls)$/i, key: "turn.no_excel"},
   {ask: /\b(slides?|pitch deck|slide deck|presentation|\.pptx)\b|\bdeck\b/i, have: /\.(pptx|ppt)$/i, key: "turn.no_slide"},
 ];
+// The request without the files it works from: "a deck from this workbook" asks for a deck only, and so does a deck asked
+// for with a workbook attached. What is left asks for a file to be made.
+const PV_SOURCE = (() => {
+  const w = "(?:(?!(?:and|then|into|in|to|as|make|build|create|write|draft)\\b)[\\w'-]+\\s+)", kind = "[\\w.-]*(?:excel|spreadsheet|workbook|\\.xlsx|dcf|slides?|presentation|\\.pptx|deck)\\b";
+  return new RegExp(`\\b(?:(?:from|based on|out of)\\s+${w}{0,4}?|(?:using|with|in|of)\\s+(?:the|this|that|these|those|my|our|attached)\\s+${w}{0,3}?|(?:this|that|these|those|attached|uploaded)\\s+${w}{0,2}?`
+    + `|(?:summari[sz]e|read|analy[sz]e|review|explain|check|compare|turn|convert|open|look at)\\s+${w}{0,3}?)${kind}`, "gi");
+})();
+const pvAskText = s => splitAtt(s).text.replace(PV_SOURCE, " ");
+// `paths` are the row's cards. A deck with its own result card and a file saved outside the chat's folder have their card
+// elsewhere, and count as made. A reply that named such a file and has none (cur.lost) says so without a checkpoint, and
+// then a deck the turn only read (cur.read) is not the one that was made.
 function pvExpectNote(cur, foot, turn, paths) {
   let n = null;
   for (let e = foot.nextElementSibling; e && !e.classList.contains("turnfoot"); e = e.nextElementSibling) if (e.classList.contains("pvmiss")) { n = e; break; }
   const t = (cur.view?.turns || []).find(x => x.n === (turn ?? cur.turn));
-  const want = t ? PV_EXPECT.find(x => x.ask.test(cur.ask || "")) : null;       // only once the turn's files are known (its checkpoint)
-  const missing = want && !paths.some(p => want.have.test(p)) && (cur.view?.state || "") !== "working";
+  const lost = x => (cur.lost || []).some(p => x.have.test(p));
+  const asked = pvAskText(cur.ask);
+  const want = PV_EXPECT.find(x => x.ask.test(asked) && (t || lost(x)));       // only once the turn's files are known (its checkpoint)
+  const made = [...paths.filter(p => !(want && lost(want) && (cur.read || []).includes(p))), ...(cur.xmade || []), ...(typeof deckResults010 === "function" ? deckResults010(foot) : [])];
+  const missing = want && !made.some(p => want.have.test(p)) && (lost(want) || (cur.view?.state || "") !== "working");
   if (!missing) { n?.remove(); return; }
   if (!n) { n = document.createElement("div"); n.className = "pvmiss note"; n.setAttribute("role", "status"); foot.after(n); }
-  n.textContent = T(want.key);
+  n.dataset.k = want.key; n.textContent = T(want.key);
 }
 function pvTurnCards(cur, foot, turn) {
   if (!foot || !cur) return;
-  { const col = foot.closest("#col"); if (col) pvKeepCardsFirst(col); }
   const root = typeof curRoot === "function" ? curRoot() : "";
   const seen = new Set(), base = String(root).replace(/\\/g, "/").replace(/\/+$/, "") + "/";
   const add = p => { p = String(p || "").replace(/\\/g, "/");
@@ -596,7 +620,10 @@ function pvTurnCards(cur, foot, turn) {
   (cur.tpaths || []).forEach(add);
   const t = (cur.view?.turns || []).find(x => x.n === (turn ?? cur.turn));
   for (const c of t?.changed || []) if (c.status !== "deleted") add(c.path);
-  const groups = pvGroupFormats([...seen]), alts = new Map(groups.map(g => [g.main, g.alts]));
+  // Always the same order, live and after a reload: the document first, then pages and data, then pictures, each by name.
+  const rank = p => /\.(pptx?|docx?|xlsx?|pdf)$/i.test(p) ? 0 : /\.(png|jpe?g|gif|webp|svg)$/i.test(p) ? 2 : 1;
+  const inOrder = [...seen].sort((a, z) => rank(a) - rank(z) || a.localeCompare(z, undefined, {numeric: true}));
+  const groups = pvGroupFormats(inOrder), alts = new Map(groups.map(g => [g.main, g.alts]));
   const paths = groups.map(g => g.main);
   pvExpectNote(cur, foot, turn, paths);
   // The turn's row, wherever it is under its footer: the receipt line and the chips (.after010) go in right after the
@@ -618,8 +645,8 @@ function pvTurnCards(cur, foot, turn) {
   const own = !!cur.view?.scratch, att = pvAttached(cur);
   row.innerHTML = shown.map(p => { const ty = pvType(p), thumb = PV_THUMB_RX.test(p), img = /\.(png|jpe?g|gif|webp|svg)$/i.test(p), nm = p.split("/").pop(), app = pvOfficeApp(p);
     const also = alts.get(p) || [], exts = [ty.ext, ...also.map(pvExt)].filter(Boolean);
-    const where = own ? (att.has(p) || att.has(nm) ? "Copy of your file, in this chat" : "In this chat") : "";
-    return `<span class="pvwrap${app ? " office" : ""}"><button class="pvcard" data-pv="${esc(p)}" title="${esc(p)}"><span class="pvth${thumb ? " wait" : ""}"${app ? ` data-app="${app}"` : ""}>${img ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}">` : app ? `<span class="pvi">${pvOfficeLogo(app, 30)}</span>` : `<span class="pvi ${ty.ext && /^html?$/.test(ty.ext) ? "html" : ""}">${pvIcon(ty.ext)}</span>`}</span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b><small>${esc(ty.label)}${exts.length ? " · " + exts.map(x => "." + esc(x)).join(" and ") : ""}</small>${where ? `<small class="pvwhere">${esc(where)}</small>` : ""}</span></button><button class="iconbtn pvdl" data-pvdl="${esc(p)}" aria-label="Download ${esc(nm)}" data-tip="Download" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn pvshow" data-pvshow="${esc(p)}" aria-label="Show ${esc(nm)} in its folder" data-tip="Show in folder" data-tip-pos="above">${ICON.dir}</button>${also.map(a => `<button class="pvalt" data-pvdl="${esc(a)}" aria-label="Download ${esc(a.split("/").pop())}" data-tip="Download the ${esc(pvExt(a).toUpperCase())}" data-tip-pos="above">${esc(pvExt(a).toUpperCase())}</button>`).join("")}${app ? `<button type="button" class="pvnative" data-pvnative="${esc(p)}" aria-label="Open ${esc(nm)} in ${app}">${pvOfficeLogo(app, 16)}<span>Open in ${app}</span></button>` : ""}</span>`; }).join("")
+    const where = own ? (att.has(p) || att.has(nm) ? T("file.copy_in_this_chat") : T("file.in_this_chat")) : "";
+    return `<span class="pvwrap${app ? " office" : ""}"><button class="pvcard" data-pv="${esc(p)}" title="${esc(p)}"><span class="pvth${thumb ? " wait" : ""}"${app ? ` data-app="${app}"` : ""}>${img ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}">` : app ? `<span class="pvi">${pvOfficeLogo(app, 30)}</span>` : `<span class="pvi ${ty.ext && /^html?$/.test(ty.ext) ? "html" : ""}">${pvIcon(ty.ext)}</span>`}</span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b><small>${esc(ty.label)}${exts.length ? " · " + exts.map(x => "." + esc(x)).join(" and ") : ""}</small>${where ? `<small class="pvwhere">${esc(where)}</small>` : ""}</span></button><button class="iconbtn pvdl" data-pvdl="${esc(p)}" aria-label="${esc(T("file.download_named", {name: ltr(nm)}))}" data-tip="${T("file.download")}" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn pvshow" data-pvshow="${esc(p)}" aria-label="${esc(T("file.show_named", {name: ltr(nm)}))}" data-tip="${T("file.show_in_folder")}" data-tip-pos="above">${ICON.dir}</button>${also.map(a => `<button class="pvalt" data-pvdl="${esc(a)}" aria-label="Download ${esc(a.split("/").pop())}" data-tip="Download the ${esc(pvExt(a).toUpperCase())}" data-tip-pos="above">${esc(pvExt(a).toUpperCase())}</button>`).join("")}${app ? `<button type="button" class="pvnative" data-pvnative="${esc(p)}" aria-label="${esc(T("file.open_named_in", {name: ltr(nm), app: ltr(app)}))}">${pvOfficeLogo(app, 16)}<span>${T("file.open_in", {app: ltr(app)})}</span></button>` : ""}</span>`; }).join("")
     + (paths.length - bigs.size > shown.length ? `<span class="pvmore">+${paths.length - bigs.size - shown.length} more under Artifacts</span>` : "");
   $$(".pvcard", row).forEach(b => {
     // opening is delegated (the click listener below), so a card whose handlers were lost in a rebuild still opens

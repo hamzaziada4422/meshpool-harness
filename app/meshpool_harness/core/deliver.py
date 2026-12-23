@@ -13,6 +13,7 @@ import shutil
 import threading
 import zipfile
 from pathlib import Path
+from urllib.parse import unquote
 
 DELIVERABLE = ("docx", "xlsx", "xlsm", "pptx", "pdf", "csv", "tsv", "md", "png", "jpg", "jpeg", "gif", "webp", "svg",
                "html", "htm", "txt", "json", "zip", "docm", "odt", "ods", "odp", "mp3", "wav", "mp4", "mov", "rtf", "epub")
@@ -73,7 +74,7 @@ def _resolve(raw: str, root: Path) -> Path | None:
         return None
 
 
-_LEAD = re.compile(r"\s(?:to|as|at|in|into)\s+|:\s+", re.I)
+_LEAD = re.compile(r"(?:^|\s)(?:to|as|at|in|into)\s+|:\s+", re.I)
 
 
 def _best(raw: str, root: Path) -> str:
@@ -109,6 +110,23 @@ def paths_in_events(evs, root) -> list[str]:
             out += [_best(m.group(1).strip(), Path(root)) for m in OUT_RX.finditer(str(e["output"]))
                     if not _prose(m.group(1))]
     return list(dict.fromkeys(out))
+
+
+_WROTE = re.compile(r"\b(?:saved|wrote|created|exported|generated|built|written)\b", re.I)
+
+
+def _written_names(evs) -> set[str]:
+    """The names a step said it wrote ("Saved x.docx", write_file), not only named ("File: x.docx", "Output: x.docx",
+    which a script prints about a file it read)."""
+    out = {_base(e.get("summary") or "") for e in evs if e.get("type") == "tool_start"
+           and e.get("name") in ("write_file", "edit", "write", "append_file")}
+    for e in evs:
+        if e.get("type") == "tool_end" and e.get("ok") and e.get("output"):
+            for m in OUT_RX.finditer(str(e["output"])):
+                name = _base(m.group(1)).split(" ")[-1]
+                if _WROTE.search(m.group(0)[:len(m.group(0)) - len(name)]):
+                    out |= {_base(m.group(1)), name}
+    return out
 
 
 # The lock and temp files Office and LibreOffice keep next to an open file ("~$deck.pptx", ".~lock.deck.pptx#"): never
@@ -157,6 +175,60 @@ def verified(raw_paths, root, since: float = 0.0) -> tuple[list[dict], list[dict
     return good, bad
 
 
+# "show me the deck as is", "where is it?": the person wants the file, whatever the reply shows of it
+_WANTS_FILE = re.compile(r"\b(?:show|send|give|open|see|share|where|find|get|attach|download|preview|deliver)\b", re.I)
+_PICTURE = re.compile(r"!\[[^\]]*\]\(")
+_OFFICE_NAME = re.compile(r"[^\s/\\<>|\"'`*\[\](){}:;,][^\n/\\<>|\"'`*\[\](){}:;,]*?\.(?:pptx|docx|xlsx|xlsm|pdf)\b", re.I)
+
+
+def shown(evs, reply: str, root, asked: str = "") -> list[str]:
+    """Office files the reply is about that no step wrote: named in it, and either its pages are shown as pictures or
+    the person asked for the file. The owner asked to see the deck, got five pictures of a deck found in another
+    chat's folder, and no file (0.0.52). Looked for in the chat's folder, then under the paths this turn's steps
+    named, then in the other chats' own folders. Never raises."""
+    try:
+        if not (_PICTURE.search(reply or "") or _WANTS_FILE.search(asked or "")):
+            return []
+        names: list[str] = []
+        for m in _OFFICE_NAME.finditer(reply or ""):
+            words = m.group(0).split(" ")                   # "The deck is Q3 review.pptx": the longest tail on disk
+            names.append("\n".join(" ".join(words[i:]) for i in range(len(words))))
+        root, out = Path(root), []
+        said = "\n".join(_strings(e) for e in evs if e.get("type") in ("tool_start", "tool_end")) if names else ""
+        for tails in dict.fromkeys(names):
+            for nm in tails.split("\n"):
+                got = _where(nm, root, said)
+                if got:
+                    out.append(got)
+                    break
+        return list(dict.fromkeys(out))[:5]
+    except Exception:  # noqa: BLE001 - a check must never break a turn
+        return []
+
+
+def _strings(v) -> str:
+    if isinstance(v, dict):
+        return "\n".join(_strings(x) for x in v.values())
+    if isinstance(v, (list, tuple)):
+        return "\n".join(_strings(x) for x in v)
+    return v if isinstance(v, str) else ""
+
+
+def _where(name: str, root: Path, said: str) -> str:
+    if (root / name).is_file():
+        return name
+    for m in re.finditer(r"(?:~|[A-Za-z]:)?[/\\][^\n\"'`<>|]*?[/\\]" + re.escape(name), said):
+        p = Path(os.path.expanduser(m.group(0).replace("\\ ", " ")))
+        if p.is_file():
+            return str(p)
+    from meshpool_harness import project_store as PS
+    if PS.is_scratch(str(root)):
+        found = [p for p in PS.chats_root().glob("*/" + re.sub(r"([*?\[])", r"[\1]", name)) if p.is_file()]
+        if found:
+            return str(max(found, key=lambda p: p.stat().st_mtime))
+    return ""
+
+
 SNAP_CAP = 6000
 
 
@@ -196,6 +268,34 @@ def changed_since(before: dict | None, root) -> list[str]:
     return [r for r, v in now.items() if before.get(r) != v]
 
 
+def fresh(path, since: float) -> bool:
+    """Was this file written, or put where it is, since then? A copy or a move that keeps the old modified time shows in
+    the other time (Unix: when its entry changed, Windows: when it was created there)."""
+    try:
+        st = Path(path).stat()
+    except OSError:
+        return False
+    return max(st.st_mtime, st.st_ctime) >= since - 1
+
+
+def mark_new(rows: list[dict], before: dict | None, since: float | None, inputs=None) -> None:
+    """row["new"]: this turn wrote the file, or it was there already and a step only read it ("File: /x/brief.pptx").
+    `before`: the folder's snapshot at the start of the turn; `since`: when the turn began, for a file outside the
+    folder; `inputs`: the folder the chat's attachments are kept in, never the turn's work."""
+    kept = str(inputs) + os.sep if inputs else ""
+    for r in rows:
+        if kept and str(r["abs"]).startswith(kept):
+            r["new"] = False
+        elif r.get("inside") and before is not None:
+            try:
+                st = Path(r["abs"]).stat()
+                r["new"] = tuple(before.get(r["path"]) or ()) != (st.st_mtime_ns, st.st_size)
+            except OSError:
+                r["new"] = False
+        else:
+            r["new"] = bool(since) and fresh(r["abs"], since)
+
+
 def _walk_names(root: Path, cap: int = 6000):
     n = 0
     for dp, dn, fn in os.walk(root):
@@ -207,9 +307,12 @@ def _walk_names(root: Path, cap: int = 6000):
             yield Path(dp) / f
 
 
-def _exists_somewhere(name: str, root: Path, known: set) -> bool:
+def _exists_somewhere(name: str, root: Path, known: set, since: float = 0.0, earlier=(),
+                      inside_since: float = 0.0) -> bool:
     """Is a file with this name or path on disk where a person would look: as given, in the folder (any depth), in
-    Downloads or Desktop, or already verified this turn."""
+    Downloads or Desktop, or already verified this turn. An old file of the same name in Downloads or on the Desktop is
+    not it: one there counts when it was put there since `since`, or when this chat delivered it before (`earlier`, the
+    names). inside_since: the same for a copy elsewhere in the folder."""
     base = Path(name.replace("\\", "/")).name.lower()
     if base in known:
         return True
@@ -222,13 +325,13 @@ def _exists_somewhere(name: str, root: Path, known: set) -> bool:
     home = Path.home()
     for d in (home / "Downloads", home / "Desktop"):
         try:
-            if (d / base).is_file():
+            if (d / base).is_file() and (not since or base in earlier or fresh(d / base, since)):
                 return True
         except OSError:
             pass
     try:
         for f in _walk_names(root):
-            if f.name.lower() == base and f.stat().st_size > 0:
+            if f.name.lower() == base and f.stat().st_size > 0 and (not inside_since or fresh(f, inside_since)):
                 return True
     except OSError:
         pass
@@ -260,39 +363,272 @@ def _internal(name: str) -> bool:
                 or _office_temp(name))
 
 
-def claims_missing(reply: str, root, made: list[dict], asked: str = "") -> list[str]:
+def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: float = 0.0, earlier=(),
+                   past=()) -> list[str]:
     """Names the reply presents as made that are nowhere on disk. `made`: this turn's verified files; `asked`: the
     person's message this turn (a .txt or .json is checked only when it asked for one). A bare name with spaces
     ("Q3 Priorities - Team Meeting (2).pptx" in bold) is matched by its tail ("2).pptx"), so the words before it are
-    tried too: the stress run "vague" was sent back twice for a deck that was on disk."""
+    tried too: the stress run "vague" was sent back twice for a deck that was on disk. A working name ("deck.pptx")
+    that a delivered file of the same kind stands for is not missing (_without_drafts). `since`: when the turn began;
+    `earlier`: names of the files this chat delivered before it (_exists_somewhere); `past`: the rows of those it wrote
+    itself, for a name the reply says one of them was built under ("I built deck.pptx first", _ON_THE_WAY)."""
     root = Path(root)
     known = {str(m.get("name", "")).lower() for m in made}
     try:
-        out = []
-        for nm, longer in _claims(reply):
+        out, looked = [], set()
+        for nm, longer, shown in _whole_names(list(_claims(reply))):
             if _internal(nm) or (Path(nm).suffix.lower() in _WORKING_EXT and not _asked_for(nm, asked)):
                 continue
-            if _exists_somewhere(nm, root, known) or any(_exists_somewhere(c, root, known) for c in longer):
-                continue
-            shown = nm if _balanced(nm) else _named(nm, longer)
-            if shown.lower() not in {x.lower() for x in out}:
+            if shown.lower() in looked or any(_base(x) == _base(shown) and _base(x) in (x.lower(), shown.lower()) for x in out):
+                continue                         # the same file named again, with its folder or without
+            looked.add(shown.lower())
+            if not any(_exists_somewhere(c, root, known, since, earlier) for c in (nm, *longer)):
                 out.append(shown)
-        return out
+        out = _without_drafts(out, reply, made, asked)
+        then = [r for r in past if Path(str(r.get("abs") or "")).is_file()]
+        way = [nm for nm in out if then and _on_the_way(nm, reply)]
+        left = _without_drafts(way, reply, then, asked, earlier=True)
+        return [nm for nm in out if nm not in way or nm in left]
     except Exception:  # noqa: BLE001 - a check must never break a turn
         return []
 
 
+# A name that says only what kind of file it is ("deck.pptx", "final_presentation.pptx", "report v2.docx"): what an
+# agent calls a file while it works. 0.0.47 stress test: "Created water_cycle_mckinsey.pptx" with the deck's card, and
+# "I could not find a usable file for: deck.pptx" above it. A name with any other word or a plain number in it
+# ("board_deck", "deck2") may be another file the person was promised, so it is never taken for a working name, unless
+# it says itself that it is a draft (_DRAFT_WORD: "water_cycle_draft", "tmp_water", "water_cycle_v1") of the delivered
+# file: next to "sales.pptx", "market_v2" is another deck.
+_WORKING_WORD = re.compile(
+    r"(?:decks?|slides?|slideshow|presentation|pitch|pptx?|powerpoint|report|memo|documents?|docx?|word|workbook|"
+    r"spreadsheet|sheet|xlsx?|excel|model|output|out|result|file|export|draft|final|temp|tmp|test|working|build|"
+    r"version|new|my|the|meshpool|untitled|v\d+|rev\d+)", re.I)
+_DRAFT_WORD = re.compile(r"draft\d*|tmp|temp|wip|v\d+|rev\d+", re.I)
+_FIRST_TRY = re.compile(r"draft\d*|tmp|temp|wip|v[01]|rev[01]", re.I)
+_COPY_NO = re.compile(r"(?<=.)\s*\(\d+\)$")                # "deck (1)": the name was taken
+_KIND = {"odp": "pptx", "docm": "docx", "odt": "docx", "rtf": "docx", "xlsm": "xlsx", "ods": "xlsx", "htm": "html",
+         "jpg": "png", "jpeg": "png", "webp": "png", "gif": "png"}
+# More than one file of a kind is being talked about ("two decks", "a second version"). By kind: "a deck from these three
+# documents" is one deck, and so is "from three decks you attached". "I also saved deck.pptx" is a second file, "I built
+# deck.pptx and also checked it" is not (_also).
+_NOUN = {"pptx": "deck|presentation|slideshow", "docx": "document|doc|report|memo|letter",
+         "xlsx": "workbook|spreadsheet|model|sheet"}
+_INPUTS = re.compile(r"\b(?:from|using|read|reviewed|like|combin\w+|merg\w+|compar\w+)\s+(?:(?:the|these|those|your|my|all|of)\s+)*$",
+                     re.I)
+_PART = r"(?!\s+of\s+(?:the\s+|your\s+|this\s+)?(?:slide|page|chart|table|title|section|cover|figure)s?\b)"
+_ALSO_BEFORE = re.compile(r"\b(?:also|additionally|as well as)\b,?\s*([^;]*)$", re.I)
+_OTHER_BEFORE = re.compile(r"\b(?:another|second|separate|additional)\s+(?:[\w-]+\s+){0,2}(?:file|one|copy)\b|"
+                           r"\bseparately\s+(?:in|as|to|at)\W*$", re.I)
+_ALSO_AFTER = re.compile(r"^[\s`'\"*),]*(?:as well|too|separately|(?:is|was) also)\b", re.I)
+_MADE = re.compile(r"\b(?:creat|sav|wr[io]t|ma[dk]e|buil|generat|export|produc|attach|prepar|add|includ|deliver)", re.I)
+_THEN = re.compile(r"^(?!.*\bfor\b).*\b(?:then|before|finally|afterwards|later)\b", re.I)
+_ON_THE_WAY = re.compile(r"\b(?:first|earlier|originally|initially|previously|built from|made from)\b", re.I)
+_LISTED = re.compile(r"[,;&+]|\b(?:and|plus|with)\b", re.I)
+_RENAMED = re.compile(r"\b(?:renamed?|copied|moved|as|to|into|became|instead|(?:built|made|exported|created) from)\b|->|\u2192", re.I)
+
+
+def _base(name: str) -> str:
+    return Path(str(name).replace("\\", "/")).name.lower()
+
+
+def _kind(name: str) -> str:
+    ext = _base(name).rsplit(".", 1)[-1]
+    return _KIND.get(ext, ext)
+
+
+def _stem(name: str) -> str:
+    return _COPY_NO.sub("", _base(name).rsplit(".", 1)[0])
+
+
+def _words(name: str) -> list[str]:
+    return [w for w in re.split(r"[\s_.-]+", _stem(name)) if w]
+
+
+def _working_name(name: str) -> bool:
+    words = _words(name)
+    return bool(words) and all(_WORKING_WORD.fullmatch(w) for w in words)
+
+
+def _asked_name(name: str, asked: str) -> bool:
+    """Did the person give the file this name: the name itself, "call it water cycle draft", or "a v2 of the deck"?"""
+    words, stem = _words(name), _stem(name)
+    if _base(name) in asked or (re.search(r"[_-]", stem) and stem in asked):
+        return True
+    said = r"[\s_-]+".join(re.escape(w) for w in words)
+    return bool(re.search(r"\b(?:called?|named?|titled?|as)\s+(?:it\s+)?[\"'`]?" + said + r"\b", asked)) or any(
+        re.fullmatch(r"(?:v|rev)\d+", w) and re.search(rf"\b{w}\b", asked) for w in words)
+
+
+def _several(kind: str, text: str) -> bool:
+    nouns = _NOUN.get(kind, kind) + "|version"
+    many = re.finditer(r"\b(?:two|three|four|five|both|several|[2-9])\s+(?:[\w-]+\s+){0,2}(?:" + nouns + r")s\b", text, re.I)
+    return any(not _INPUTS.search(text[:m.start()]) for m in many) or bool(re.search(
+        r"\b(?:another|second|separate|additional)\s+(?:[\w-]+\s+){0,2}(?:" + nouns + r")\b" + _PART, text, re.I))
+
+
+def _also(base: str, sent: str) -> bool:
+    """Is the name said to be made besides another file: "I also saved a short one as deck.pptx", "deck.pptx as well"?"""
+    before, _, after = sent.lower().partition(base)
+    m = _ALSO_BEFORE.search(before)
+    near = m.group(1).split()[:3] if m else []                  # "also saved", "also a short deck", "also `deck.pptx`"
+    return bool(m and (len(near) <= 1 or near[0] in ("a", "an", "the") or _MADE.search(" ".join(near)))
+                ) or bool(_OTHER_BEFORE.search(before) or _ALSO_AFTER.search(after))
+
+
+def _second_file(name: str, reply: str, listed: bool = True) -> bool:
+    """Does the reply present this name as a file of its own, next to another of its kind: "board.pptx and deck.pptx",
+    a list with an item for each, "I also saved deck.pptx"? "I built deck.pptx and saved it as board.pptx" is one file
+    under two names. listed=False: a list alone does not count (a draft of the file that was delivered)."""
+    if _several(_kind(name), str(reply or "")):
+        return True
+    base, items = _base(name), []
+    for line in str(reply or "").splitlines():
+        for sent in re.split(r"(?<=[.!?])\s+", line):
+            if base in sent.lower() and _also(base, sent):
+                return True
+        if not listed:
+            continue
+        found = [(m.start(), m.end(), _base(m.group(1) or m.group(2) or "")) for m in _NAME_RX.finditer(line)]
+        found = [f for f in found if _kind(f[2]) == _kind(base)]
+        for (_, end, a), (start, _, b) in zip(found, found[1:]):
+            between = line[end:start]
+            if a == base and _THEN.search(between):       # "I built deck.pptx, then exported board.pptx"
+                continue
+            if a != b and base in (a, b) and _LISTED.search(between) and not _RENAMED.search(between):
+                return True
+        if len(found) == 1 and re.match(r"\s*(?:[-*\u2022]|\d+[.)])\s", line):
+            items.append(found[0][2])
+    return base in items and any(x != base for x in items)
+
+
+def _on_the_way(nm: str, reply: str) -> bool:
+    """A sentence of the reply says this name came before the file that was delivered ("I built wc_draft.pptx first")."""
+    return any(_base(nm) in s.lower() and _ON_THE_WAY.search(s) for s in re.split(r"(?<=[.!?])\s+|\n", reply))
+
+
+def _without_drafts(missing: list, reply: str, made: list[dict], asked: str, earlier: bool = False) -> list:
+    """`missing` without the working names a delivered file of the same kind stands for: any name that says it is a draft
+    and has no other word, or only words of the delivered name (or is that name with a copy number), or that the reply
+    says came first (not for files of `earlier` turns), and one other
+    working name for each delivered file. Only a file this turn wrote counts as delivered, not one it read (mark_new). A
+    specific name, a name the person asked for, and a name the reply or the request presents as one of several files
+    always stay: a second deck that was promised and not made is reported."""
+    asked = str(asked or "").split("\n\n\u200b")[0].lower()            # the person's words, not the hidden note after them
+    left: dict = {}                                                    # kind -> the delivered names
+    for m in made:
+        if m.get("new", True):
+            left.setdefault(_kind(m.get("name") or ""), []).append(str(m.get("name") or ""))
+    used: dict = {}
+    out = []
+    for nm in missing:
+        k, words = _kind(nm), _words(nm)
+        have = left.get(k) or []
+        draft = any(_DRAFT_WORD.fullmatch(w) for w in words) or _stem(nm) in {_stem(h) for h in have}
+        topic = {w for w in words if not _WORKING_WORD.fullmatch(w)}
+        same = any(topic <= set(_words(h)) for h in have)               # no other word than the delivered file's
+        first_try = any(_FIRST_TRY.fullmatch(w) for w in words) and topic and same
+        if not have or _asked_name(nm, asked) or _several(k, asked) or _second_file(nm, reply, listed=not first_try):
+            out.append(nm)
+        elif draft and (same or not earlier and _on_the_way(nm, reply)):
+            continue
+        elif _working_name(nm) and used.get(k, 0) < len(have):
+            used[k] = used.get(k, 0) + 1
+        else:
+            out.append(nm)
+    return out
+
+
+# A step that moved, renamed or deleted a file: its old name was not lost.
+_MOVED = re.compile(r"\b(?:mv|move|move-item|ren|rename|rename-item|rm|del|remove|remove-item|unlink|replace)\b", re.I)
+
+
+def still_broken(bad: list[dict], evs, root, made: list[dict], reply: str, asked: str = "",
+                 since: float = 0.0) -> list[dict]:
+    """The rows of verified()'s `bad` the person should hear about. A file that is there but empty or damaged always is.
+    One a step said it wrote and that does not exist now is not when it was put elsewhere since the turn began
+    (`since`; a script ran in a subfolder), when a step only named it and it is somewhere, when a step moved or deleted it, or when it is a working name a delivered
+    file stands for. Never raises."""
+    try:
+        root, known = Path(root), {str(m.get("name", "")).lower() for m in made if m.get("new", True)}
+        steps = [part.lower() for e in evs if e.get("type") == "tool_start"
+                 for part in re.split(r"&&|[;|\n]", str(e.get("summary") or "")) if _MOVED.search(part)]
+        out, gone, wrote = [], [], _written_names(evs)
+        for b in bad:
+            t0 = since if {_base(b["path"]), _base(b["path"]).split(" ")[-1]} & wrote else 0.0
+            if b.get("why") != "it does not exist":
+                out.append(b)
+            elif not (_exists_somewhere(str(b["path"]), root, known, t0, inside_since=t0)
+                      or any(_base(b["path"]) in s for s in steps)):
+                gone.append(b)
+        keep = _without_drafts([str(b["path"]) for b in gone], reply, made, asked)
+        return out + [b for b in gone if str(b["path"]) in keep]
+    except Exception:  # noqa: BLE001 - a check must never break a turn
+        return bad
+
+
+# Words of the sentence, not of a file name that follows them. After the first group comes the name itself.
+_NAMING = set("saved save as to into called named titled created wrote written built made generated exported produced "
+              "prepared delivered attached".split())
+_SENTENCE = set("the a an your my our this that these those it its is are was were be been in at on from you i we says "
+                "say here now there both each".split())
+_OPENING = set("powerpoint word excel pdf finished updated final done ready also new and or plus with".split())
+
+
 def _named(nm: str, longer: list[str]) -> str:
-    """The name to report for a fragment such as "3).pptx": the longest balanced candidate whose added words look like
-    part of a name (capitalised, a number, a dash or a bracket), not the sentence's own words ("saved")."""
-    best = nm
-    for c in longer:
-        added = c[: len(c) - len(nm)].split()
-        if added and not re.match(r"^[A-Z0-9(\[&+\-\u2013]", added[0]):
+    """The whole name of a file whose name has spaces and stands without quotes, from its last part ("deck.pptx" of "I
+    saved Ghost deck.pptx"): the words before it back to one of the sentence's own, a comma or another file name. Its
+    first word is a capital or a number, unless the word before says a name follows ("saved as ghost deck.pptx")."""
+    if not longer:
+        return nm
+    glue = "" if longer[0].endswith("(" + nm) else " "                # "2).pptx" of "pack (2).pptx"
+    words, run, naming = longer[-1][: len(longer[-1]) - len(nm)].split(), [], False
+    for w in reversed(words):
+        bare = re.sub(r"^[*_\"'\[`]+", "", w)
+        low = bare.strip("(").lower()
+        if low in _NAMING or low in _SENTENCE or re.search(r"[,;:.!?=>]$|\.(?:" + _EXT + r")\W*$", w, re.I):
+            naming = low in _NAMING or w[-1] in ":=>"
             break
-        if _balanced(c):
-            best = c
-    return best
+        cut = bare != w or (w[0] == "(" and len(w) > 1 and ")" not in " ".join([w, *run, nm]))   # "*Ghost", "(Ghost"
+        run.insert(0, bare.lstrip("(") if cut else w)
+        if cut:
+            naming = True
+            break
+    whole = " ".join(run) + glue + nm if run else nm
+    if naming and run and not {"and", "or", "plus", "with"} & set(run) and run[0].lower() not in _OPENING \
+            and (run[0][0].isalnum() or run[0][0] in "/~"):
+        return whole
+    while run and (run[0].lower() in _OPENING or not (run[0][0].isupper() or run[0][0].isdigit())):
+        run.pop(0)
+    if run:
+        return " ".join(run) + glue + nm
+    return nm if _balanced(nm) else whole
+
+
+def _whole_names(claims: list) -> list[tuple]:
+    """(name, longer names, the name to report) for each of _claims. One file is reported by one name: a name in quotes,
+    bold or a link is whole, and one that ends the same way in plain words is that file."""
+    first = [nm if not longer else _named(nm, longer) for nm, longer in claims]
+    quoted = {nm.lower(): nm for nm, longer in claims if not longer}
+    plain = {w.lower(): w for w in first if " " in w}
+    rows = []
+    for (nm, longer), shown in zip(claims, first):
+        ends = [re.sub(r"^[*_\"'\[`]+", "", c).lower() for c in reversed(longer)]
+        rows.append((nm, longer, next((d[c] for d in (quoted, plain) for c in ends if c in d), shown)))
+    return rows
+
+
+_LINK = re.compile(r"!?\[([^\]\n]+)\]\((<[^>\n]+>|[^()\n]*(?:\([^()\n]*\)[^()\n]*)*)\)")
+
+
+def _link_name(m) -> str:
+    """A link to a file on this computer, as one quoted name: its text and its address are the same file."""
+    text, to = m.group(1).strip("*_` "), unquote(re.sub(r"^file://(?:localhost)?", "", m.group(2).strip("<> ")))
+    if re.match(r"[a-z][a-z0-9+.-]+:", to, re.I) and not re.match(r"[a-z]:[\\/]", to, re.I):
+        return f"[{m.group(1)}]"                 # a web address
+    base = to.replace("\\", "/").rsplit("/", 1)[-1]
+    if not re.search(r"\.(?:" + _EXT + r")$", base, re.I):
+        return f'"{text}"' if re.search(r"\.(?:" + _EXT + r")$", text, re.I) else m.group(0)
+    return f'"{base if text.lower().endswith(base.lower()) and not Path(to).is_absolute() else to}"'
 
 
 def _balanced(name: str) -> bool:
@@ -308,20 +644,24 @@ _INTERNAL_RX = re.compile(r"(?:^|[\\/])out_\d{3,}_[a-z0-9_.-]+\.txt$|(?:^|[\\/])
 _MD_ESCAPE = re.compile(r"\\([_*\[\]()#`~|<>-])")
 
 
+# "Saved: Ghost deck.pptx" on a line of its own: one sentence, though a capital follows the colon
+_SAVED_COLON = re.compile(r"\b(saved|wrote|created|exported|generated|built|ready|attached):[ \t]+"
+                          r"(?=(?:(?!\.\s)[^\n:]){1,80}\.(?:" + _EXT + r")[ \t.]*(?:\n|$))", re.I)
+
+
 def _claims(reply: str):
     """(name, longer names that end in it) for each file name a reply says it made. The longer ones take up to eight
     words before a bare name, nearest first: a file name with spaces that was not quoted."""
-    text = _URL_RX.sub(" ", re.sub(r"```.*?```", " ", _MD_ESCAPE.sub(r"\1", str(reply or "")), flags=re.S))
+    text = re.sub(r"```.*?```", " ", _MD_ESCAPE.sub(r"\1", str(reply or "")), flags=re.S)
+    text = _URL_RX.sub(" ", _LINK.sub(_link_name, text))
     text = re.sub(r"\*\*|[\u201c\u201d]", '"', text).replace("\u2018", "'").replace("\u2019", "'")   # **bold**: a quote
+    text = _SAVED_COLON.sub(r"\1 = ", text)
     seen = set()
     for sent in re.split(r"(?<=[.!?:])\s+(?=[A-Z*\-\d])|\n+", text):
         if not _CLAIM_WORD.search(sent) or _NOT_A_CLAIM.search(sent):
             continue
         for m in _NAME_RX.finditer(sent):
             nm = re.sub(r"^[=#*>|:\s-]+", "", (m.group(1) or m.group(2) or "")).strip(" .,;")   # "=== deck.pptx ==="
-            if not nm or nm.lower() in seen or _INTERNAL_RX.search(nm):
-                continue
-            seen.add(nm.lower())
             longer = []
             if m.group(2):
                 words = sent[:m.start(2)].rstrip().split(" ")
@@ -329,6 +669,10 @@ def _claims(reply: str):
                     pre = " ".join(words[-k:]).strip()
                     if pre:
                         longer.append((pre + " " + nm) if sent[m.start(2) - 1:m.start(2)] == " " else (pre + nm))
+            key = (longer or [nm])[-1].lower()       # "Ghost deck.pptx and Board deck.pptx": two files
+            if not nm or key in seen or _INTERNAL_RX.search(nm):
+                continue
+            seen.add(key)
             yield nm, longer
 
 

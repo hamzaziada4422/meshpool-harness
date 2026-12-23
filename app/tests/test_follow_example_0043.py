@@ -325,3 +325,17 @@ def test_moving_the_years_moves_the_base_year_and_works_its_value_forward(tmp_pa
     wb = load_workbook(r["xlsx"])
     assert wb["Inputs"]["A3"].value == "Revenue 2026" and wb["Inputs"]["B3"].value == 2544
     assert wb["Model"]["B2"].value == "=Inputs!B3*(1+Inputs!B4)" and not any("Check the years" in n for n in r["notes"])
+
+
+def test_a_clients_template_with_sample_slides_lends_its_look_and_is_not_copied(ex, tmp_path):
+    """"Use this template" with the client's template attached copied its sample slides one by one: a deck of the
+    template's own six sample pages, whatever was asked for."""
+    import shutil
+    tpl = str(tmp_path / "Acme template.pptx")
+    shutil.copy(ex, tpl)
+    for t in ("Use this template. Make a nine slide board deck", "Make the board deck, follow the attached template",
+              "Make a deck in the style of Acme template.pptx", "Build the deck based on this template"):
+        assert FD.example_in(t, [tpl]) is None, t
+    assert FD.example_in("Use our template for the board deck", [ex]) is None
+    assert FD.example_in("Use last quarter's deck as a template for Q4", [ex]) == ex
+    assert FD.example_in("Same structure as this one, for Q4", [tpl]) == tpl

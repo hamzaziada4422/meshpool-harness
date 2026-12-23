@@ -106,20 +106,30 @@ def serve_page():
     return f"http://127.0.0.1:{port}/form.html"
 
 
+# Hermes comes with the packaged app only; the other two always do
+AGENTS = [("meshpool-code", "code"), ("meshpool-work", "cowork")]
+if any(h["id"] == "hermes" for h in call("/api/harnesses").get("harnesses", [])):
+    AGENTS.append(("hermes", "cowork"))
+else:
+    print("note: Hermes comes with the packaged app; not in this build", flush=True)
+
 # ---------------------------------------------------------------- skills used in chat
-for hid, kind in (("meshpool-code", "code"), ("meshpool-work", "cowork"), ("pi", "code"), ("hermes", "cowork")):
+for hid, kind in AGENTS:
     v = run_turn(call, hid, kind, "$claude-skill greet me")
     check(f"[{hid}] an imported skill is used in chat", "Bonjour" in last_text(v),
           (last_text(v), errors(v)))
 
 # ---------------------------------------------------------------- MCP tool called in chat
-for hid, kind in (("meshpool-code", "code"), ("pi", "code"), ("hermes", "cowork")):
+r = call("/api/mcp", {"name": "desk-server", "enabled": True})     # an imported server arrives switched off
+check("an imported MCP server starts when it is switched on",
+      any(s["name"] == "desk-server" and s.get("enabled") for s in r.get("servers", [])), r)
+for hid, kind in AGENTS:
     v = run_turn(call, hid, kind, "use the mcp calculator please")
     check(f"[{hid}] an MCP tool is called in chat", "calculator says" in last_text(v).lower()
           and "no tool" not in last_text(v), (last_text(v), errors(v)))
 
 # ---------------------------------------------------------------- write and run a file
-for hid, kind in (("meshpool-code", "code"), ("pi", "code"), ("hermes", "cowork")):
+for hid, kind in AGENTS:
     v = run_turn(call, hid, kind, "hello, make a small script and run it")
     out = " ".join(tool_outputs(v)) + last_text(v)
     check(f"[{hid}] writes a file and runs it", "hello from meshpool" in out, (last_text(v), errors(v)))

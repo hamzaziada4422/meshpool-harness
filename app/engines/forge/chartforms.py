@@ -83,6 +83,7 @@ DIFF_PT = 1.0              # difference arrow weight
 CAGR_ABOVE = 0.146         # the CAGR arrow starts and ends this far above the value labels
 RUN_ABOVE = 0.30           # a difference run sits this far above the highest label it spans (think-cell 0.21)
 END_STEP = 0.13            # arrows that end on one label sit side by side, this far apart
+BESIDE_H = 2.7             # a stacked chart lower than this names its series beside the last stack, not in a legend
 LEG_CLEAR = 0.12           # a leg (and its head) ends this far above the label it points at: think-cell uses 0.04,
 # but a review here read a head 0.08 in over the label as touching it (visual_check keeps heads 0.1 in away)
 LABEL_CLEAR = 0.10         # a pill or a label keeps this far from any value label (visual_check.BRACKET_CLEAR)
@@ -640,13 +641,15 @@ def _slide_says(words: str, label: str) -> bool:
     return False
 
 
-def delta_label(a: float, b: float, fmt: str, dec: int, usfx: str, unit: str) -> str:
+def delta_label(a: float, b: float, fmt: str, dec: int, usfx: str, unit: str, words: str = "") -> str:
     if fmt == "multiple" and a:
         q = b / a
         return (f"{q:.0f}x" if q >= 10 else re.sub(r"\.0x$", "x", f"{q:.1f}x"))
     if fmt == "pct" and a:
         p = (b / a - 1) * 100
-        return f"{'+' if p >= 0 else chr(0x2212)}{abs(p):.0f}%"
+        fine = f"{abs(p):.1f}%"                           # "+20%" beside a title that says 19.6%: as exact as the words
+        exact = re.search(r"(?<![\d.,])" + re.escape(fine), words or "")
+        return f"{'+' if p >= 0 else chr(0x2212)}{fine if exact else format(abs(p), '.0f') + '%'}"
     d = b - a
     sfx = " pp" if unit.strip() == "%" else usfx
     return ("+" if d >= 0 else "−") + f"{abs(d):,.{dec}f}{sfx}"
@@ -696,7 +699,8 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
         if unit.strip() == "%" and fmt in ("pct", "multiple"):
             # Edita: "+684%" between biscuits' 8.2% growth and rusks' 64.3%: a change of a rate is in points
             fmt = "abs"
-        lab = R._txt(d.get("label") or "") or delta_label(a, b, fmt, G.dec, G.usfx, unit)
+        lab = R._txt(d.get("label") or "") or delta_label(a, b, fmt, G.dec, G.usfx, unit,
+                                                             getattr(ctx, "slide_words", None) or "")
         said = getattr(ctx, "slide_words", None)
         if G.ns >= 2 and not G.stacked and not all(R._PERIOD.match(cv) for cv in cats) and said is not None \
                 and not d.get("label") and not _slide_says(said, lab):
@@ -776,7 +780,8 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
             P.notes.append("a level difference needs two categories with values")
         else:
             fmt = str(lv.get("format") or "abs").lower()
-            lab = R._txt(lv.get("label") or "") or delta_label(a, b, fmt, G.dec, G.usfx, unit)
+            lab = R._txt(lv.get("label") or "") or delta_label(a, b, fmt, G.dec, G.usfx, unit,
+                                                             getattr(ctx, "slide_words", None) or "")
             _plan_level(P, G, obs, j0, j1, (wa, wb), a, b, lab, size, prov)
     vl = c.get("value_line")
     if not isinstance(vl, dict) and _num(c.get("target")) is not None:
@@ -1349,6 +1354,10 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     # 0.0.41: a legend on top for a chart in a row of peers, so its axis sits on the same line as theirs (under the
     # plot it lifted the baseline 0.36in above its neighbours' in a 2x2)
     leg_top = 0.36 if show_legend and not horizontal and c.get("legend_pos") == "top" else 0.0
+    beside = bool(leg_top) and stacked and nser <= 4 and h < BESIDE_H and not c.get("segment_cagr") and all(
+        (_num(se["values"][-1]) or 0) > 0 for se in series if se["values"])
+    if beside:                                            # a low chart: the legend took a sixth of its height, so each
+        leg_top, show_legend = 0.0, False                 # name stands beside its part of the last stack instead
     bottom = (0.0 if horizontal else cat_lines * _lh(lsize) + 0.12) + (0.36 if show_legend and not leg_top else 0.0)
     frows = figure_rows(c, cats) if not horizontal else []    # 0.0.42: rows of figures under the categories
     left_ = 0.0
@@ -1394,7 +1403,9 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
             # 0.0.50: horizontal bars borrow a column preset's gap (219 and up), which drew 0.15in slivers with an
             # inch of air between two bars (the user's Vietnam coffee slide). The frame is already sized for ~0.4in
             # bars (_chart_box), so the bars keep about that thickness.
-            gap = plot.gap_width = int(own * 1.3)
+            # A frame with taller slots (_bar_slot) gives the bars the room, not the air: up to 0.45in thick.
+            thick = (h * 0.85 / max(1, len(cats)) / (0.45 * max(1, nser if kind == "bar" else 1)) - 1) * 100
+            gap = plot.gap_width = int(min(own * 1.3, max(130, thick)))
         c["_gap"] = gap / 100
     gapf = (gap if gap is not None else 0) / 100
     va = ch.value_axis
@@ -1429,6 +1440,8 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     right_ = 0.0
     if kind in AREAS:                                     # the last period's values stand right of the plot
         right_ = max(_txt_w(fmt_num(v, dec, usfx), lsize, True) for v in allv) + 0.2
+    if beside:
+        right_ = max(_txt_w(str(se.get("name", "")), lsize) for se in series) + 0.12
     if seg:                                               # the growth of each segment stands right of the last stack
         right_ = max(right_, max(_txt_w(t_, lsize, True) for t_ in [seg["head"], seg["period"]] + seg["labels"])
                      + 0.3)
@@ -1505,6 +1518,8 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
             if stacked or kind in AREAS:
                 s.format.line.color.theme_color = TC.BACKGROUND_1      # white separators
                 s.format.line.width = Pt(0.75)
+            if kind == "area" and nser == 1 and not own:  # one series: a light field under a line in the accent. A
+                _light_area(s, pal[0] if c.get("_palette") else TC.ACCENT_1)   # solid dark one filled the page
             if nser == 1 and hl and c.get("_context_color") is not None:
                 s.format.fill.solid()                      # a company template: the series keeps its own accent and
                 s.format.fill.fore_color.theme_color = pal[0]          # the bars that are not the subject go quiet
@@ -1538,6 +1553,8 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
         _series_labels(s, i, kind, G, series, {"dark": TC.ACCENT_5, "light": TC.TEXT_2}.get(series[i].get("label_ink") or c.get("label_ink"), col),
                        lsize, dec, usfx, fmt, hl)   # label_ink: a re-layout flips the label colour on a fill that hid it
     _draw_plan(ctx, sl, n, c, G, P, lsize)
+    if beside:
+        _names_beside(sl, G, series, lsize)
     if frows:
         _draw_figure_rows(ctx, sl, n, c, G, frows, lsize, cat_lines, left_)
     if seg:
@@ -1547,6 +1564,27 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     R._alt(gf, c.get("alt") or f"{kind.replace('_', ' ')} chart of "
            f"{', '.join(str(se.get('name', '')) for se in series)} ({c.get('unit', '')})")
     return gf
+
+
+def _names_beside(sl, G: Grid, series, size) -> None:
+    """Each series' name right of its part of the last stack, never closer than a line to the name under it."""
+    lo, floor, j = 0.0, G.base + 1.0, len(G.cols) - 1
+    x = G.u(j) + G.bw / 2 + 0.1
+    for i, se in enumerate(series):
+        v = _num(se["values"][j]) or 0.0
+        cy = min(G.base - (G.vshare((lo + v / 2) / (sum(q or 0.0 for q in G.cols[j]) or 1.0)) if G.pct else G.v(lo + v / 2)), floor - _lh(size))
+        lo, floor = lo + v, cy
+        R._write(R._box(sl, x, cy - _lh(size) / 2 - 0.01, G.x + G.w - x, _lh(size) + 0.02, f"ov_SeriesName{i + 1}", MSO_ANCHOR.MIDDLE),
+                 [{"text": str(se.get("name", "")), "size": size, "numbers": False}])
+
+
+def _light_area(s, col) -> None:
+    s.format.fill.solid()
+    s.format.fill.fore_color.theme_color = col
+    clr = s.format.fill._xPr.find(".//" + qn("a:schemeClr"))
+    clr.append(clr.makeelement(qn("a:alpha"), {"val": "22000"}))
+    s.format.line.color.theme_color = col
+    s.format.line.width = Pt(1.75)
 
 
 def _area_labels(ctx, sl, n, c, G, plot, lsize):
@@ -1589,7 +1627,14 @@ def _focus_series(c, series) -> int:
 LINE_CROWD = 0.06   # two line labels on one period closer than this share of the value range would overprint
 
 
-def _crowded_line_label(series, i, j):
+def line_label_gap(allv, h, lsize, axis_lo=None) -> float:
+    """The difference in value under which two labels of a line chart h inches high touch: a label's height, on the scale
+    the chart is really drawn at (from zero unless the axis starts higher)."""
+    lo = axis_lo if axis_lo is not None else min(0.0, min(allv))
+    return 1.25 * lsize / 72 / max(0.6, h - 0.75) * ((max(allv) - lo) * 1.1 or 1.0)
+
+
+def _crowded_line_label(series, i, j, gap=None):
     """None when series i's label at period j stands clear of every other line's; else "above" (the top of a
     crowded group), "below" (its bottom) or "drop" (in between)."""
     vs = [(k, _num((se.get("values") or [None] * (j + 1))[j]) if j < len(se.get("values") or []) else None)
@@ -1598,7 +1643,9 @@ def _crowded_line_label(series, i, j):
     me = dict(vs).get(i)
     if me is None or len(allv) < 2:
         return None
-    gap = LINE_CROWD * ((max(allv) - min(allv)) or 1.0)
+    gap_, gap = gap, max(gap or 0.0, LINE_CROWD * ((max(allv) - min(allv)) or 1.0))
+    if gap_ and len(series) == 2:                          # two lines: the upper one's values above it, the lower one's
+        gap = float("inf")                                 # below, so they never meet in between nor cross a line
     group = sorted((v, k) for k, v in vs if v is not None and abs(v - me) < gap)
     if len(group) < 2:
         return None
@@ -1674,8 +1721,8 @@ def _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl):
             for j, v in enumerate(vals):
                 if j not in keep and v is not None:
                     _delete_label(s.points[j])
-        for j in sorted(keep):                             # lines that meet: the top label above, the bottom one
-            pos = _crowded_line_label(series, i, j)        # below, any between them dropped ("133" over "131")
+        for j in sorted(keep):                             # lines that meet ("133" over "131"): the top label above, the bottom one
+            pos = _crowded_line_label(series, i, j, G.lh * (G.M - G.mn) / G.ph)   # below, any between them dropped
             if pos == "drop":
                 _delete_label(s.points[j])
             elif pos:
@@ -1726,11 +1773,17 @@ def _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl):
 
 
 # ------------------------------------------------------------------ pie and doughnut
+SLIVER = 0.035         # the share under which a slice holds no label
+
+
 def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
     kind = c.get("kind")
     cats = [str(v) for v in c["categories"]]
     vals = [float(v) for v in c["series"][0]["values"]]
     tot = sum(vals) or 1.0
+    if c.get("legend", True) is not False and "%" in str(c.get("unit") or "") and abs(tot - 100) < 1.5:
+        cats = [f"{cv} {v:g}%" if v / tot < SLIVER else cv for cv, v in zip(cats, vals)]   # a slice too thin for its label says
+    #                                                                      its share in the legend, never nowhere
     lsize = _label_size(c, 9.0, ["100%"]) if style_of(c) == "focus" else R.T["label"]
     legend = c.get("legend", True) is not False
     leg_h = 0.0
@@ -1772,7 +1825,7 @@ def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
         fa.set("val", "0")
     ser = plot.series[0]
     hl = {str(v) for v in c.get("highlight_categories") or []}
-    focus = next((j for j, cv in enumerate(cats) if cv in hl), 0)
+    focus = next((j for j, cv in enumerate(c["categories"]) if str(cv) in hl), 0)
     order = [focus] + [j for j in range(len(cats)) if j != focus]
     colors = {}
     for k_, j in enumerate(order):
@@ -1794,7 +1847,9 @@ def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
         pt.format.line.width = Pt(1.5)
         share = vals[j] / tot
         text = f"{share * 100:.0f}%"
-        if share < 0.035 or j in (said, named):          # the centre already names this slice's share
+        if abs(tot - 100) < 1.5 and "%" in str(c.get("unit") or ""):   # the figure as given: 96.5% said "96%" beside a legend
+            text = f"{vals[j]:.{int(round(vals[j], 1) != round(vals[j]))}f}%"       # that says 2.5%, and 68% said "69%"
+        if share < SLIVER or j in (said, named):          # the centre already names this slice's share
             _delete_label(pt)
             continue
         inside = TC.BACKGROUND_1 if colors[j] in DARK else TC.TEXT_1
@@ -1855,10 +1910,10 @@ def tornado(ctx, sl, n, c, x, y, w, h, name="Chart"):
     dec, usfx, u = _dec_usfx(c, [v for v in va_ + vb_ if v is not None])
     lsize = R.T["label"] if style_of(c) != "focus" else 14
     head = _lh(lsize) + 0.12
-    mid_w = min(w * 0.28, max(_txt_w(cv, lsize) for cv in cats) + 0.3)
+    mid_w = min(w * 0.28, max(_txt_w(cv, lsize) for cv in cats) + 0.52)
     side = (w - mid_w) / 2
     k = len(cats)
-    ph = min(h - head, k * R.BAR_SLOT_MAX)
+    ph = min(h - head, k * R.BAR_SLOT_MAX * 1.6)          # four drivers: wider rows, not a chart in the upper half
     lab_w = max(_txt_w(fmt_num(v, dec, usfx), lsize) for v in allv) + 0.12
     M = max(allv) / max(0.4, 1 - lab_w / side) if allv else 1.0
     pal = palette(c)
@@ -1905,7 +1960,7 @@ def tornado(ctx, sl, n, c, x, y, w, h, name="Chart"):
                        "align": PP_ALIGN.RIGHT if left else PP_ALIGN.LEFT}], ctx, n)
     band = ph / k
     for j, cv in enumerate(cats):
-        tb = R._box(sl, x + side + 0.02, y + head + band * j, mid_w - 0.04, band, f"ov_TornadoName{j + 1}",
+        tb = R._box(sl, x + side + 0.2, y + head + band * j, mid_w - 0.4, band, f"ov_TornadoName{j + 1}",
                     MSO_ANCHOR.MIDDLE)
         R._write(tb, [{"text": cv, "size": lsize, "numbers": False, "align": PP_ALIGN.CENTER,
                        "line_spacing": 1.0}], ctx, n)
@@ -2085,7 +2140,7 @@ def mekko(ctx, sl, n, c, x, y, w, h, name="Mekko"):
     xdec = R._decimals(xs)
     prov = _prov(ctx, c)
     lsize = R.T["label"] if style_of(c) != "focus" else 14
-    small = max(10, lsize - 1)
+    small = max(12, lsize - 1)
     # one colour per series, never repeated: a seventh series took the first one's navy and a sixth the card's own
     # pale fill, so "Local & social sellers" read as Amazon and "Shein" had no swatch (p3 battery Mekko)
     pal = list(dict.fromkeys(palette(c) + [TC.ACCENT_2, TC.ACCENT_6, TC.ACCENT_3, TC.ACCENT_4, TC.ACCENT_5,

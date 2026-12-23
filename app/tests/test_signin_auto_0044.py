@@ -228,7 +228,7 @@ def test_setup_offers_only_sign_in_for_meshpool():
 
 def test_settings_has_sign_in_again_instead_of_a_key_box():
     js = (UI / "settings.js").read_text()
-    assert 'id="mpSignIn"' in js and '"Sign in again"' in js
+    assert 'id="mpSignIn"' in js and "signedIn ? 'signin.again' : 'signin.button'" in js
     page = js[js.index("async function providerPage"):js.index("async function stylesPage")]
     assert 'id="mpSave"' not in page and 'type="password"' not in page      # 0.0.47: always sign-in, never a key box
 

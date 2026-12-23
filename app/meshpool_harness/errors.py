@@ -4,6 +4,7 @@ from __future__ import annotations
 import errno as _errno
 import os
 import re
+import urllib.error
 import zipfile
 
 
@@ -37,10 +38,49 @@ def _windows_reason(code, what: str, path: str = "") -> str:
     return ""
 
 
+# A connection that failed, by the words Python and the system use for it (an exception, or its text saved earlier).
+_NET = [
+    (r"certificate.?verify.?failed|self[- ]signed certificate|unable to get local issuer|certificate has expired|"
+     r"hostname mismatch|wrong_version_number",
+     "The connection was not made, because the server's security certificate could not be checked. A company network or "
+     "antivirus that inspects traffic often causes this. Ask your IT team, then try again."),
+    (r"tunnel connection failed|proxy authentication required",
+     "The proxy on this network did not let the connection through. Ask your IT team to allow it, then try again."),
+    (r"name or service not known|nodename nor servname|getaddrinfo failed|name resolution|no address associated",
+     "The server could not be found. Check your internet connection, then try again."),
+    (r"network is unreachable|no route to host|errno (?:101|113)\b|winerror 1005[01]",
+     "There is no way to reach the server from this computer. Check your internet connection or VPN, then try again."),
+    (r"connection refused|actively refused|errno (?:111|61)\b|winerror 10061",
+     "The server did not answer. Check your internet connection, then try again in a moment."),
+    (r"timed out", "The server took too long to answer. Try again in a moment."),
+    (r"remote end closed|connection reset|connection aborted|incompleteread",
+     "The connection was cut off before it finished. Try again in a moment."),
+]
+
+
+def network(e) -> str:
+    """A failed connection in plain words with what to do, or "" when e (an exception or its text) is not one."""
+    code = getattr(e, "code", None) if isinstance(e, urllib.error.HTTPError) else None
+    if code:
+        return (f"The server answered with an error ({code}). Try again later." if code >= 500 or code == 429 else
+                f"The server refused the request ({code}). Check the address and your sign-in, then try again.")
+    text = str(e)
+    for rx, said in _NET:
+        if re.search(rx, text, re.I):
+            return said
+    if isinstance(e, urllib.error.URLError) or "<urlopen error" in text:
+        return "The connection failed. Check your internet connection, then try again."
+    return ""
+
+
 def os_error(e: BaseException) -> str:
     """An OSError in plain words with what to do, or "" when it is not one this knows."""
     if not isinstance(e, OSError):
         return ""
+    if not getattr(e, "filename", None) or isinstance(e, urllib.error.HTTPError):
+        said = network(e)
+        if said:
+            return said
     name = _name(getattr(e, "filename", "") or "")
     what = f"{name}" if name else "the file"
     win = getattr(e, "winerror", None)
@@ -94,7 +134,7 @@ GENERIC = "meshpool could not finish this. Try again; if it keeps happening, res
 # exception, for errors that arrive already turned into a string (an agent's event, a harness's reply).
 _PY_TEXT = re.compile(r"\bTraceback \(most recent call last\)|\b[A-Z]\w*(?:Error|Exception)\b|codec can't (?:en|de)code|"
                       r"ordinal not in range|No module named |unacceptable character #x|while scanning|"
-                      r"while parsing a|found character .* that cannot start any token|\[Errno -?\d+\]")
+                      r"while parsing a|found character .* that cannot start any token|\[Errno -?\d+\]|<urlopen error")
 
 
 def _technical(e) -> str:
@@ -149,7 +189,12 @@ def friendly_error(e) -> tuple[str, str]:
                 "or spaces in it. Paste the key again in Settings, Connection."), text
     if re.search(r"unacceptable character #x|while scanning|while parsing a|YAMLError|ScannerError|ParserError", text):
         return BAD_FILE, text
-    return GENERIC, text
+    return network(text) or GENERIC, text
+
+
+def why(e) -> str:
+    """Only the sentence of friendly_error, for a line on the page that has no Details: "It failed: {why(e)}"."""
+    return friendly_error(e)[0] or GENERIC
 
 
 def unexpected(e: BaseException) -> str:

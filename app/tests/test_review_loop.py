@@ -386,12 +386,19 @@ def test_a_hand_built_dcf_gets_the_substance_items_of_the_md_rubric(tmp_path, mo
 
 
 def test_held_office_findings_already_in_the_answer_note_are_not_listed_twice(tmp_path):
+    """The note names no rule codes since 0.0.52, so which findings it stands for comes from the gate's report."""
     a = Agent(str(tmp_path), mode="auto")
-    g = {"review": {"fails": {"presentation": ["model.xlsx: [X10] no number formats"]}, "polish": 1,
+    gate = OF.Gate(tmp_path, 0)
+    gate.report = {"files": [{"file": "model.xlsx", "tool": "check_workbook", "unchecked": [], "error": "", "fails": [
+        {"rule": "X2", "message": "no formats", "scope": "content"},
+        {"rule": "X10", "message": "no number formats", "scope": "content"}]}]}
+    g = {"office_gate": gate, "office_gate_noted": True,
+         "review": {"fails": {"presentation": ["model.xlsx: [X10] no number formats"]}, "polish": 1,
                     "held": [("presentation", "model.xlsx: [X10] no number formats")]}}
-    reply = "Done.\n\nOffice checks: model.xlsx still fails 1 of meshpool's checks (X10), for example: no formats."
+    reply = "Done.\n\n" + OF.answer_note(gate.report)
+    assert "model.xlsx still fails 2 of meshpool's checks, for example: no formats." in reply
     out = a._review_closing(g, reply)
-    assert out.count("no number formats") == 0 and out.count("X10") == 1
+    assert out.count("no number formats") == 0 and "X10" not in out
     assert out.endswith("The smaller points above are not fixed yet. Shall I keep polishing these?")
     assert a._review_closing(g, out) == out                       # asked once
 

@@ -80,7 +80,7 @@ def test_the_helper_falls_back_to_english_then_to_the_key():
             + src.replace("window.MP_STRINGS = ", "window.MP_STRINGS = Object.assign(", 1).replace(";\n/*", ", {});\n/*", 1)
             + "\nconst S = MP_STRINGS; S.cur.only_en = undefined; delete S.cur['onb.continue'];"
             "console.log(JSON.stringify([t('onb.continue'), t('nope.key'), t('x', {a: 1}), document.documentElement.dir]));")
-    out = subprocess.run([node, "-e", prog], capture_output=True, text=True, timeout=30)
+    out = subprocess.run([node, "-"], input=prog, capture_output=True, text=True, timeout=30, encoding="utf-8")
     assert out.returncode == 0, out.stderr
     assert json.loads(out.stdout) == ["Continue", "nope.key", "x", "rtl"]
 
@@ -182,8 +182,14 @@ def test_arabic_onboarding_text_and_english_stays_left_to_right(tmp_path):
             pg.wait_for_selector("#newThread", timeout=30000)
             pg.evaluate("() => { if (!document.querySelector('#onb')) { store('onbFull', 1); showOnboarding(); } }")
             pg.wait_for_selector("#onb h1", timeout=30000)
-            assert pg.inner_text("#onb h1:visible") in ("اربط حساب meshpool", "اختر ما يعمل عليه meshpool")
-            assert any(w in pg.inner_text("#onb") for w in ("متابعة", "ابدأ استخدام meshpool"))
+            # 0.0.47 made signing in the only first step: no key to paste, so the heading and the button say sign in
+            assert pg.inner_text("#onb h1:visible") == "سجّل الدخول إلى meshpool"
+            assert pg.inner_text("#oMpSign") == "تسجيل الدخول باستخدام meshpool"
+            assert not re.search(r"\b(Sign|account|Use|Pricing)\b", pg.inner_text("#onb"))
+            # the name reads left to right inside the Arabic line: its first letter is left of its last one
+            assert pg.evaluate("""() => { const n = document.querySelector('#onb h1').firstChild, i = n.data.indexOf('meshpool');
+              const at = k => { const r = document.createRange(); r.setStart(n, k); r.setEnd(n, k + 1); return r.getBoundingClientRect().left; };
+              return at(i) < at(i + 7); }""")
             pg.screenshot(path=str(_shot(tmp_path, "rtl-onboarding.png")))
             (tmp_path / "en").mkdir()
             base_en, procs_en = _start(tmp_path / "en", "en", with_key=False)
@@ -192,7 +198,7 @@ def test_arabic_onboarding_text_and_english_stays_left_to_right(tmp_path):
             pg2.wait_for_selector("#newThread", timeout=30000)
             pg2.evaluate("() => { if (!document.querySelector('#onb')) { store('onbFull', 1); showOnboarding(); } }")
             pg2.wait_for_selector("#onb h1", timeout=30000)
-            assert pg2.inner_text("#onb h1:visible") in ("Connect your meshpool account", "Choose what meshpool runs on")
+            assert pg2.inner_text("#onb h1:visible") == "Sign in to meshpool"
             assert pg2.evaluate("document.documentElement.dir") == "ltr"
             assert pg2.evaluate("document.documentElement.lang") == "en"
             b.close()

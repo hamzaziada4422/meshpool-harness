@@ -460,6 +460,12 @@ def labelled(slide_texts: list[str]) -> bool:
 _SKIP = ("Firm", "ov_SectionNo")
 
 
+def _FOOT(sh) -> bool:
+    """The footer, date and page number of the template: the client's own words ("Bergmann AG"), not the writer's."""
+    ph = sh._element.find(".//{http://schemas.openxmlformats.org/presentationml/2006/main}ph")
+    return ph is not None and ph.get("type") in ("ftr", "dt", "sldNum")
+
+
 def _slide_numbers(prov: dict, n: int) -> list[float]:
     """Numbers the render traced to a calc (verified arithmetic on the facts) on this slide."""
     out = []
@@ -481,7 +487,7 @@ def check(path: str, corpus: str, request: str = "", provenance: dict | None = N
     prov = (provenance or {}).get("slides", provenance or {}) if isinstance(provenance, dict) else {}
     for n, sl in enumerate(Presentation(path).slides, 1):
         bad: list[str] = []
-        texts = [(sh.name or "", sh.text_frame.text) for sh in sl.shapes if sh.has_text_frame
+        texts = [(sh.name or "", sh.text_frame.text) for sh in sl.shapes if sh.has_text_frame and not _FOOT(sh)
                  and sh.text_frame.text.strip() and (sh.name or "") not in _SKIP
                  and not re.fullmatch(r"(?:ov_)?role_numeral_\d+|ov_CoverSecNo\d+", sh.name or "")]
         for sh in sl.shapes:

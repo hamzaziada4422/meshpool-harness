@@ -155,6 +155,23 @@ class Checkpoint:
         except Exception:  # noqa: BLE001, S110
             pass
 
+    def forget_from(self, first: str) -> int:
+        """Take this step and every one after it out of the journal, so that they are done again. How many went."""
+        names = self.steps()
+        if first not in names:
+            return 0
+        gone = names[names.index(first):]
+        done = {k: r for k, r in self._journal().items() if k not in gone}
+        try:
+            tmp = self.dir / f".steps.{os.getpid()}.tmp"
+            tmp.write_text("".join(json.dumps(r) + "\n" for r in done.values()), encoding="utf-8")
+            os.replace(tmp, self.dir / "steps.jsonl")
+        except OSError as e:
+            _note(e, "checkpoint.forget_from")
+            return 0
+        self._done = done
+        return len(gone)
+
     def step(self, step: str, fn: Callable[[], Any], files: tuple | list = ()) -> Any:
         """fn's result, from the journal when resuming and it finished, else run and recorded."""
         got = self.get(step, _MISSING)

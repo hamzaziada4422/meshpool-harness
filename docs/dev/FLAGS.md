@@ -20,7 +20,7 @@ folder's meshpool.config, in the environment (`MH_MODEL=... meshpool`), or, for 
 | `MH_BROWSER_CDP_URL` | Browser use: debugging address (attach) | http://127.0.0.1:9222 | Where your browser listens when you started it with --remote-debugging-port=9222 and its own --user-data-dir. |
 | `MH_BROWSER_HEADLESS` | Browser use: show a window | empty | Empty (the default): meshpool's browser stays hidden and shows inside the app, in the Browser panel. 0: it also opens a window of its own. |
 | `MH_BROWSER_USE` | Browser use: which browser | meshpool | meshpool: meshpool's own browser window (default). installed: the Chrome, Edge or Brave on this computer, with a profile folder that belongs to meshpool (Chrome does not allow automation of your everyday profile). attach: connect to a browser you started with --remote-debugging-port. |
-| `MH_BUDGET_USD` | Spending limit per task (USD) | 0 | Empty or 0 (the default): no spending limit. Type an amount to set one: each message you send is one task, and a task stops at that amount (a check you run with /grade and helpers it starts share the task's money). A call that could take the task past it is not sent. |
+| `MH_BUDGET_USD` | Spending limit per task (USD) | 0 | Empty or 0 (the default): no spending limit. Type an amount, up to 10,000, to set one: each message you send is one task, and a task stops at that amount (a check you run with /grade and helpers it starts share the task's money). A call that could take the task past it is not sent. |
 | `MH_CHECKPOINT_MAX_MB` | Undo history limit (MB) | 0 | When the saved copies Undo uses pass this size, the oldest are deleted (never those of an open chat), and Undo can no longer take back those older changes. 0: no limit, nothing is deleted. Checked when meshpool starts and once a day. |
 | `MH_CI_WAIT` | Wait for GitHub Actions | 1 | On: after a push, pull request or workflow run, meshpool waits for the GitHub Actions runs it started and gives the agent the results and the failed logs. Off: no wait. |
 | `MH_COMMAND_JUDGE` | Safety check for commands | 0 | On: a command that would ask first gets a short check on your model, and runs without a question when the check finds it plainly harmless (reads, counts, conversions, new files in the folder). It never clears deletes, installs, the network, secrets, paths outside the folder or anything your rules say to ask about, and costs one small request per new command. Off: every such command asks. |
@@ -131,8 +131,8 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_BUDGET_PRICES` |  | `core/usage.py` | "in,cached,out" in USD per million tokens. When set, spending limits use these prices for every model. |
 | `MH_BUDGET_WRAP` | `1` | `agent/core.py` | 0 turns off the wrap-up near a task's spending limit: at 80% the model is told to finish with what it has, and at 93% (or when the next step would pass the... |
 | `MH_BUILD_ENDS_MONO` |  | `agent/office_jobs.py`, `core/loop.py` | kills it, with its answer and files said |
-| `MH_BUSY_DIR` |  | `agent/busy.py`, `agent/mcp.py` | Set by meshpool for an MCP server it starts: the folder where the server marks that it is still building, so the reaper leaves it running. |
-| `MH_BUSY_KEY` |  | `agent/busy.py`, `agent/mcp.py`, `agent/office_jobs.py` | the server's own marker: an engine never clears it (busy.py) |
+| `MH_BUSY_DIR` |  | `agent/busy.py`, `agent/mcp.py`, `harnesses/acp.py` | Set by meshpool for an MCP server it starts: the folder where the server marks that it is still building, so the reaper leaves it running. |
+| `MH_BUSY_KEY` |  | `agent/busy.py`, `agent/mcp.py`, `agent/office_jobs.py` and 1 more | the server's own marker: an engine never clears it (busy.py) |
 | `MH_CACHE_FORMULAS` | `1` | `agent/core.py`, `ui/agent_api.py` | any route that wrote a workbook; a no-op when none needs it |
 | `MH_CACHE_KEY` | `1` | `agent/core.py`, `cli.py`, `core/client.py` and 1 more | only when this endpoint gets cache keys (MH_CACHE_KEY) |
 | `MH_CAPS` | empty | `core/modelcaps.py` | JSON of model capability fields that override what meshpool learned or ships for the model. |
@@ -144,9 +144,9 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_CHAT_ID` | empty | `agent/assistant_mcp_server.py`, `agent/browser_mcp_server.py`, `agent/mcp.py` and 4 more | one process; it starts on the first tool call (the tool list comes from a cache on disk), a chat that closes lets go of it, and one nobody has used for... |
 | `MH_CHAT_KIND` |  | `agent/assistant_mcp_server.py`, `harnesses/pi_rpc.py` | Pi is a Code agent: what it schedules runs in Code mode |
 | `MH_CHECKPOINT_ROOT` |  | `agent/office_jobs.py`, `engines/forge/engine.py`, `engines/sheets/pipeline.py` | the chat's folder, which its Undo checkpoints cover: add_slides changes a |
-| `MH_CHECK_CHAT` | empty | `agent/mcp.py`, `checks.py` | Set by meshpool for an engine process: the chat whose newest turn gets its progress lines and checks, never another chat's. |
+| `MH_CHECK_CHAT` | empty | `agent/mcp.py`, `checks.py`, `harnesses/acp.py` | Set by meshpool for an engine process: the chat whose newest turn gets its progress lines and checks, never another chat's. |
 | `MH_CHECK_ROUNDS` | `1` | `engines/forge/tools.py` | 0 turns off the note on the third check_workbook, recalc_and_read or excel_audit call on one file in 30 minutes (each counted on its own): stop checking,... |
-| `MH_CHECK_RUN` | empty | `agent/mcp.py`, `checks.py` | PA-toplevel-23: a server outlives the turn it was started in; with the turn's MH_CHECK_RUN it would record every later turn's checks into that first one.... |
+| `MH_CHECK_RUN` | empty | `agent/mcp.py`, `checks.py`, `harnesses/acp.py` | PA-toplevel-23: a server outlives the turn it was started in; with the turn's MH_CHECK_RUN it would record every later turn's checks into that first one.... |
 | `MH_CHROMIUM_PATH` |  | `browser_use.py`, `engines/browser/ctl.py` | Path of a Chromium program for browser use, tried before any found on the computer. |
 | `MH_CI_CONTEXT` | `1` | `agent/core.py` | 0: a message about CI does not get this branch's latest GitHub Actions results added as a hidden note. |
 | `MH_CI_LOG_CHARS` | `12000` | `cicd.py` | Characters of failed GitHub Actions log text given to the agent (default 12000). |
@@ -319,8 +319,8 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_LO_PYTHON` | empty | `lo_session.py` | Path of the Python that drives LibreOffice, tried before the ones found next to it. |
 | `MH_LO_REAP` |  | `ui/server.py` | LibreOffice a crashed or killed meshpool left running |
 | `MH_LO_RECYCLE_MB` |  | `lo_session.py`, `lo_shared.py` | A kept LibreOffice grows with every document it opens (soak, Dec 2026: 1.0-1.5 GB after a few dozen conversions, against 200-650 MB for a fresh one) until... |
-| `MH_LO_RESIDENT` | empty | `lo_session.py` | 1 keeps one LibreOffice session running between conversions, 0 never. Unset: on for Linux only. |
-| `MH_LO_SHARED` | empty | `lo_shared.py` | 0: each process uses its own LibreOffice again, instead of one LibreOffice shared by every meshpool process on this computer. |
+| `MH_LO_RESIDENT` | empty | `agent/office_jobs.py`, `lo_session.py` | 1 keeps one LibreOffice session running between conversions, 0 never. Unset: on for Linux only. |
+| `MH_LO_SHARED` | empty | `agent/office_jobs.py`, `lo_shared.py` | 0: each process uses its own LibreOffice again, instead of one LibreOffice shared by every meshpool process on this computer. |
 | `MH_LO_SHARED_DIR` |  | `lo_shared.py` | The folder for the shared LibreOffice's profile and lock. Tests give each run a folder of its own. |
 | `MH_LO_SLOTS` | `0` | `lo_run.py` | LibreOffice runs at once on this computer (0: by memory) |
 | `MH_LO_TRACE` | empty | `lo_run.py` | A file path: every LibreOffice start adds one JSON line naming its role and caller, to count launches (testkit/lo_launches.py). Off unless set. |
@@ -418,7 +418,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_PROFILE` |  | `agent/core.py`, `config.py`, `core/client.py` and 6 more | MH_PROFILE also names a model profile (profiles/*.yaml) |
 | `MH_PROFILES_DEFAULTS` |  | `hrouter/profiles.py` | "none": ignore it |
 | `MH_PROFILES_FILE` |  | `hrouter/profiles.py` | Path of an extra harness profiles JSON, applied after the shipped and data folder files. |
-| `MH_RATE_LIMIT_WAIT_S` | `1800` | `agent/core.py`, `core/client.py` | Seconds one model call may wait out rate limits before the turn ends (default 1800). |
+| `MH_RATE_LIMIT_WAIT_S` | `1800` | `agent/core.py`, `core/client.py` | Seconds one model call may wait out rate limits before the turn ends. Unset: 300 in a chat someone is in, 900 there in Full access, 1800 in a scheduled or... |
 | `MH_READ_CHARS` | `7000` | `agent/office_mcp_server.py` | under the agent's own cut (8000 a tool result) |
 | `MH_REBUILD_STALL` |  | `agent/review_loop.py` | Rebuilds in a row that change neither the main results nor the checker count before building stops and the model says what is blocked (default 5; 0 off). |
 | `MH_RECHECK` | `1` | `core/tools.py` | 0: after a code edit in Full access, the last quick check is not re-run by itself. |
@@ -443,7 +443,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_RESEARCH_S` | `15` | `web.py` | Read pages in parallel, but never wait on stragglers: stop once enough good pages are in or the time budget is |
 | `MH_RESEARCH_SEARCH_S` | `30` | `web.py` | seconds research waits for its parallel web searches before it goes on with what came back (30) |
 | `MH_RESEARCH_TURN_S` | `300` | `agent/core.py`, `engines/valuation/research_pack.py` | Seconds of web research one turn may spend (default 300, at least 30), so research leaves time for the deliverables. |
-| `MH_RESUME` |  | `agent/office_jobs.py`, `checkpoint.py`, `core/loop.py` and 3 more | the engine reads its finished steps back (meshpool_harness/checkpoint.py) |
+| `MH_RESUME` |  | `agent/office_jobs.py`, `checkpoint.py`, `core/loop.py` and 4 more | the engine reads its finished steps back (meshpool_harness/checkpoint.py) |
 | `MH_RETRY_RESUMES` | `1` | `ui/agent_api.py` | 0: Try again after an error rewinds and resends the message. Default 1: it continues the turn from the last finished step. |
 | `MH_RETRY_STOP_S` | `25` | `ui/agent_api.py` | Seconds Retry waits for a busy chat to stop before it sends the message again (default 25). |
 | `MH_REVIEW` | empty | `core/review.py`, `engines/forge/build.py`, `engines/forge/critics.py` and 2 more | 1 or 0 turns the independent review of code changes on or off. Overrides the harness profile. |

@@ -74,6 +74,8 @@ DENY: set = {
     "ing_01_thinkcell_template_diagrams_funnels_funnels_s003",     # 11 tries: gray template rims, ghost tints, 21 pt
     "ing_01_thinkcell_template_matrices_swot_analyses_mat_s002",   # 20 tries: gray template decoration
     "ing_shapes_diagrams_s053",        # 0.0.33: a 3-step cycle's middle label drawn white on the wheel's white hub
+    "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s011",   # a pyramid drawn without its pyramid: five lines on a slant
+    "ing_01_thinkcell_template_useful_elements_diagrams_c_s005_d8e1f0",   # labels curved round a ring, piled in its middle
 }
 # 0.0.34: layouts whose shape carries a meaning of its own, kept off kinds that do not have it
 _OFF = r"pyramid|funnel|team|contact|introduc|portrait|photo|picture|people|quote|testimon|org ?chart|hierarch"
@@ -82,7 +84,7 @@ OFF_MEANING = {"summary": re.compile(_OFF, re.I), "figures": re.compile(_OFF + r
                "agenda": re.compile(_OFF, re.I)}
 # how many sets, sections or points a kind takes: the library holds layouts of those sizes only
 SIZES = {"figures": (2, 5), "timeline": (3, 6), "matrix": (4, 4), "venn": (2, 4), "agenda": (3, 7), "text": (2, 4), "summary": (3, 5),
-         "next_steps": (2, 5)}
+         "next_steps": (3, 5)}                     # two steps in a five-tier funnel left three tiers with nothing to say
 DATEY = re.compile(r"(?i)^\s*(?:(?:19|20)\d{2}\b|q[1-4]\b|h[12]\b|fy\s?\d{2,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b"
                    r"|(?:week|month|day|year)\s?\d+|(?:phase|stage|wave)\s?\d+\b)")
 MATRIX_WORDS = re.compile(r"(?i)\bswot\b|2\s?x\s?2|two[- ]by[- ]two|quadrants?|\bmatrix\b")
@@ -134,6 +136,43 @@ def _t(v) -> str:
     if isinstance(v, dict):
         v = v.get("text") or v.get("title") or v.get("label") or ""
     return re.sub(r"\s+", " ", str(v or "")).strip()
+
+
+# what of a slide is not words on it: how it is drawn, where a figure comes from, what the speaker says. "center": a
+# loop's hub, which the title already names
+_NOT_WORDS = {"archetype", "type", "layout", "icon", "icons", "prov", "source", "sources", "notes", "node", "look", "style",
+              "alternatives", "alt_visuals", "id", "fact", "facts", "kind", "library", "fallback", "center", "chart", "color",
+              "colour", "tone", "emphasis", "visual", "variant", "size", "width", "height", "fmt", "format", "item", "own",
+              "even", "nums", "region", "text_place", "icon_items", "_asset", "adapt", "image", "alt", "archetype_hint",
+              "rule", "span", "rows_h", "orientation", "direction", "weight", "align", "role", "status", "footnotes"}
+
+
+def _words_on(v) -> list[str]:
+    """The texts of a slide or part that a reader sees, one per field."""
+    if isinstance(v, dict):
+        if v.get("type") == "chart":
+            return []
+        return [x for k, w in v.items() if str(k) not in _NOT_WORDS and not str(k).startswith("_") for x in _words_on(w)]
+    if isinstance(v, (list, tuple)):
+        return [x for w in v for x in _words_on(w)]
+    if isinstance(v, bool) or v is None:
+        return []
+    return [str(v)] if str(v).strip() else []
+
+
+def drops(whole, drawn) -> list[str]:
+    """The texts of `whole` (a slide or part as written) that `drawn` (what a library page was given of it) does not
+    hold. A four-step plan lost its dates, figures, points and takeaway to a row of four arrows (0.0.52)."""
+    def toks(x):
+        return re.findall(r"[^\W_]+", x.lower())
+    have = {w for x in _words_on(drawn) for w in toks(x)}
+    out = []
+    for x in _words_on(whole):
+        ws = toks(x)
+        gone = [w for w in ws if w not in have]
+        if gone and (len(gone) > 0.3 * len(ws) or any(w[0].isdigit() for w in gone)):
+            out.append(x)
+    return out
 
 
 def units_of(s: dict):
@@ -234,7 +273,8 @@ def units_of(s: dict):
                 side = {"takeaway": None, "bullets": []}
             ms = [m for m in tl[0].get("milestones") or [] if isinstance(m, dict)]
             steps = [{"head": _t(m.get("date") or m.get("when")), "value": "",
-                      "body": _t(m.get("label") or m.get("text") or m.get("title")), "prov": m.get("prov")}
+                      "body": ": ".join(dict.fromkeys(t_ for t_ in (_t(m.get("label") or m.get("title")), _t(m.get("text"))) if t_)),
+                      "prov": m.get("prov")}
                      for m in ms]
             if steps and all(DATEY.match(u["head"] or "") for u in steps):
                 return "timeline", steps, side
@@ -818,10 +858,11 @@ def _no(item_id: str, why: str):
     return None
 
 
-def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False, st: dict | None = None) -> dict | None:
+def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False, st: dict | None = None, own: bool = False) -> dict | None:
     """How these units fill the layout inside box (x, y, w, h inches): {"slots": {k: {"text", "prov"}}, "unused":
     n, "aspect"}, or None when it does not take them (no series of the right length, or a text that would not fit).
-    st: the structure of the adapted layout (assets/adapt.to_structure) instead of the layout as drawn."""
+    st: the structure of the adapted layout (assets/adapt.to_structure) instead of the layout as drawn. own: the client's own
+    page, which may be lower than the space (their pages often are)."""
     st = st or structure(item_id)
     if not st or not units or st.get("pictures"):      # a picture slot no step fills would leave a gap
         return _no(item_id, "no structure or pictures")
@@ -842,6 +883,8 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False, st: dic
     have_val = any(u["value"] for u in units)
     have_body = any(u["body"] for u in units)
     words.sort(key=lambda x: sum(_room(m) for m in x["members"]))
+    if own and len(words) == 2 and have_body and [all(m.get("filled") for m in x["members"]) for x in words] == [False, True]:
+        words.reverse()                                    # names in the coloured bands, what they mean beside them
     roles: dict = {}
     if len(words) >= 3 and have_val and have_body:
         body = words[-1]
@@ -856,11 +899,15 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False, st: dic
         roles = {"value": value, "head": next(x for x in words[:2] if x is not value)}
     else:
         roles = {"all": words[-1]}
+    if roles.get("head") and roles.get("body") and any(    # an eight-part wheel read as eight points: names right of
+            a["x"] - (b["x"] + b["w"]) > 0.2 * st["bbox"][2]   # it, their texts left of it
+            for a, b in zip(roles["head"]["members"], roles["body"]["members"])):
+        return _no(item_id, "a point's text sits across the drawing from its name")
     options = []
     filled = [x for x in words if all(m.get("filled") for m in x["members"])]
     if filled and not have_val and os.environ.get("MH_LIBRARY_IN_SHAPES", "1") != "0":
         options.append(({"all": max(filled, key=lambda x: sum(_room(m) for m in x["members"]))}, True))
-    options.append((roles, False))                         # 0.0.33: the words in the shapes first (a lead in bold
+    options.insert(0 if own else len(options), (roles, False))                         # 0.0.33: the words in the shapes first (a lead in bold
     bx, by, bw, bh = box                                   # over its text), else the template's own text boxes
     region = fam[0].get("region") if fam and fam[0]["orient"] == "ring" else None
     x0, y0, w0, h0 = region or st["bbox"]
@@ -868,10 +915,10 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False, st: dic
     if scale < (0.3 if region and os.environ.get("MH_LIBRARY_RING_SCALE", "1") != "0" else 0.45):
         return _no(item_id, "scaled below 0.45")           # 0.0.34: a ring of shapes scales cleanly to 0.3 (its
                                                            # text is checked on its own below)
-    if w0 * scale / EMU < 0.65 * bw or h0 * scale / EMU < 0.65 * bh:
+    if w0 * scale / EMU < 0.65 * bw or h0 * scale / EMU < (0.4 if own else 0.65) * bh:
         return _no(item_id, "fills under two thirds of the space")                                        # a third of the body left empty: the checks fail it (P20)
     out, inshape = None, False
-    for roles, inshape in options:
+    for roles, inshape in options:                         # (own: each header keeps its place over its card)
         for joined in (False, True):                       # a name and its value on two lines, else on one
             out = _texts(units, roles, nums, joined, lead=inshape)
             if _fits(out, scale):
@@ -889,7 +936,7 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False, st: dic
         [r_ for r_ in (st.get("inked") or []) if inside(r_)]
     iy0, iy1 = min(r_[1] for r_ in ink), max(r_[1] + r_[3] for r_ in ink)
     ix0, ix1 = min(r_[0] for r_ in ink), max(r_[0] + r_[2] for r_ in ink)
-    if (iy1 - iy0) * scale / EMU < 0.75 * bh or (ix1 - ix0) * scale / EMU < 0.6 * bw:
+    if (iy1 - iy0) * scale / EMU < (0.4 if own else 0.75) * bh or (ix1 - ix0) * scale / EMU < 0.6 * bw:
         return _no(item_id, "what shows leaves a big empty block")                                        # what shows (text, visible shapes) leaves a big empty block
     unused = sum(1 for x in st["series"] if id(x) not in used and x not in nums
                  and not ({m["k"] for m in x["members"]} & keys) and all(inside((m["x"], m["y"], m["w"], m["h"]))
@@ -1138,7 +1185,8 @@ def choose(s: dict, used: set | None = None) -> dict | None:
     """The library slide for s ({"archetype": "library", "item", "slots", ..., "fallback": s}), or None: the shape
     index search first; when it finds nothing and MH_ASSET_REGISTRY_PICK=1, the asset registry's lookup order (exact,
     re-counted, a part), under the same rules for what stays native. By default this is the search alone."""
-    lib = _choose_index(s, used)
+    from . import client_pages as CPG
+    lib = CPG.choose(s, used or (), TRIAL.get("tried") or ()) or _choose_index(s, used)   # the client's own page of this kind comes first
     if lib is not None or os.environ.get("MH_ASSET_REGISTRY_PICK", "1") != "1" or not _registry_on():
         return lib
     try:                                                   # the sketch searched every library for what the slide
@@ -1202,6 +1250,7 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
         lo = 1                                             # one share of a whole: a dot grid of its own
     if not lo <= len(units) <= hi or not all(u["head"] or u["body"] for u in units):
         return None
+    from . import client_pages as CPG
     cats, pat = KINDS[kind]
     tk = side.get("takeaway")
     has_side = bool(_t(tk) or side.get("bullets"))
@@ -1331,7 +1380,7 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
             if steps:
                 heads = [dict(u, head=u["value"] or u["head"], value="", body="") if kind == "figures"
                          else dict(u, body="") for u in units]   # a figure's number goes in its shape
-                f = fit(iid, heads, _steps_box(has_side), False)
+                f = fit(iid, heads, _steps_box(has_side), False, own=CPG.is_own(it))
                 if f and f["slots"] and any("\n" in str(v.get("text")) for v in f["slots"].values()):
                     f = None
             elif below == "split":
@@ -1342,7 +1391,7 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
                 f = fit(iid, units, _boxes(has_side, below, tk, side.get("bullets")), kind == "matrix")
             if not f:
                 continue
-            if kind == "figures" and not steps and (not f.get("value_big") or (f.get("value_pt") or 0) < 18):
+            if not steps and _small_figure(kind, f):
                 break                                  # a figure is the largest text on its block, 18 pt or more
             if kind in ("process", "timeline") and not steps and not _advances(iid, f, units):
                 continue                               # steps stacked in one column (a cause-and-effect list):
@@ -1351,7 +1400,7 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
                 continue                               # a wide layout squeezed beside the text: below instead
             match = len(title_w & _words(blob))
             ring = kind == "cycle" and bool(f.get("region"))   # a round slide drawn round, first
-            key = (-grid, sk_rank.get(iid, 99), -ring, -bool(f.get("inshape")), -match, f["unused"], f["loose"], -(it.get("golden") is not None), -(it.get("quality") or 0),
+            key = (-grid, not CPG.is_own(it), sk_rank.get(iid, 99), -ring, -bool(f.get("inshape")), -match, f["unused"], f["loose"], -(it.get("golden") is not None), -(it.get("quality") or 0),
                    -(it.get("score") or 0), str(below), steps, iid)
             if best_key is None or key < best_key:
                 best_key, best = key, (iid, f, below, steps)
@@ -1361,7 +1410,7 @@ def _choose_index(s: dict, used: set | None = None) -> dict | None:
     iid, f, below, steps = best                            # chevrons says "steps", not "parts of a whole")
     lib = {k: v for k, v in s.items() if k not in CONTENT_KEYS and k != "archetype"}
     lib.update({"archetype": "library", "item": iid, "slots": f["slots"], "even": f["even"], "nums": f["nums"],
-                "fallback": dict(s)})
+                "fallback": dict(s), "own": CPG.is_own(kb.item(iid))})
     if f.get("region"):
         lib["region"] = f["region"]
     lib["icon_items"] = [[u.get("icon"), u["head"], u["body"]] for u in units]   # the template's icons become these
@@ -1482,6 +1531,7 @@ def prefer(slides: list) -> list:
     LAST.clear()
     LAST_MISS.clear()
     CHOSEN.clear()
+    OWN.clear()
     PART_USED.clear()
     for s in slides:
         ms = market_sizing(s) if isinstance(s, dict) and not s.get("fixed") else None
@@ -1490,7 +1540,10 @@ def prefer(slides: list) -> list:
             continue
         lib = None
         tried: set = set()
-        if _pillars(s):                                    # 0.0.41: headed blocks of words are drawn as the native
+        native: dict = {}                                  # the slide's own drawing, measured once for all its trials
+        TRIAL["tried"] = tried
+        from . import client_pages as CPG
+        if _pillars(s) and not CPG.choose(s, used):        # 0.0.41: headed blocks of words are drawn as the native
             out.append(s)                                  # pillars page (parts.draw_pillars) over the built-in
             continue                                       # library's icon rows, which left half the page empty
         for _ in range(TRIES if on() and isinstance(s, dict) and not s.get("fixed") and s.get("library") is not False
@@ -1499,6 +1552,10 @@ def prefer(slides: list) -> list:
                 lib = choose(s, used | tried)
             except Exception:                              # noqa: BLE001 - the planner never breaks a deck
                 lib = None
+            if lib and drops(s, lib):                      # the page has no room for all that the slide says: the
+                LAST.append((str(s.get("title") or ""), lib["item"], ["it leaves out words of the slide"]))   # native one
+                lib = None
+                break
             if lib and _off_sketch(s, lib["item"]):
                 LAST.append((str(s.get("title") or ""), lib["item"], ["drawn as a picture or another structure"]))
                 tried.add(lib["item"])
@@ -1507,7 +1564,8 @@ def prefer(slides: list) -> list:
             if not lib or os.environ.get("MH_LIBRARY_CHECK", "1") == "0":
                 break
             from . import libcheck
-            why = libcheck.compare(lib, s, _order_texts(s), TRIAL.get("template"))
+            from .client_pages import faults
+            why = faults(lib, libcheck.judged(lib, s, _order_texts(s), TRIAL.get("template"), native))
             if not why:
                 break
             LAST.append((str(s.get("title") or ""), lib["item"], why))
@@ -1516,6 +1574,8 @@ def prefer(slides: list) -> list:
         if lib:
             used.add(lib["item"])
             CHOSEN[len(out) + 1] = lib["item"]
+            if lib.get("own"):
+                OWN.add(len(out) + 1)
             out.append(lib)
         else:
             out.append(s)
@@ -1523,6 +1583,7 @@ def prefer(slides: list) -> list:
 
 
 CHOSEN: dict = {}                      # slide number -> library item, of the last deck prefer() planned
+OWN: set = set()                       # of those, the slides drawn on a page of the client's own library
 
 # what a library slide may never bring to a deck: the render checks, empty space, overlaps, overflow
 GUARD = re.compile(r"^(?:P1|P5|P6|P9|P12|P17|P20|P37)$")
@@ -1556,8 +1617,9 @@ def regressed(res: dict) -> list[int]:
     for f in res.get("failures") or []:
         f = f if isinstance(f, dict) else getattr(f, "__dict__", {})
         n = f.get("slide")
-        if isinstance(n, int) and n in CHOSEN and GUARD.match(str(f.get("rule") or "")):
-            bad.add(n)
+        if isinstance(n, int) and n in CHOSEN and GUARD.match(str(f.get("rule") or "")) \
+                and not (n in OWN and f.get("rule") == "P20"):      # the client's own page keeps its white space: the
+            bad.add(n)                                              # rewrite may fill it, their design is not dropped
     GUARD_SEEN.update({n: _guard_score(res, n) for n in bad})
     return sorted(bad)
 
@@ -1592,6 +1654,12 @@ PART_KIND = {"process": "process", "timeline": "timeline", "stats": "figures"}
 PART_SIZES = {"process": (2, 6), "timeline": (3, 6), "figures": (2, 4)}
 
 
+def _named(ms: list) -> bool:
+    """Milestones with a name and what happens then: a library drawing holds the name alone and lost the rest, so the
+    roadmap is drawn natively."""
+    return any(_t(m.get("label") or m.get("title")) and _t(m.get("text")) for m in ms)
+
+
 def part_units(part: dict):
     """(kind, units) of a grid part a library shape can draw, or None."""
     t = part.get("type") if isinstance(part, dict) else None
@@ -1606,6 +1674,8 @@ def part_units(part: dict):
         units = [{"head": _t(m.get("date") or m.get("when")), "value": "",
                   "body": _t(m.get("label") or m.get("text") or m.get("title")), "prov": m.get("prov"), "icon": None}
                  for m in ms]
+        if _named(ms):
+            return None
         if not units or not all(DATEY.match(u["head"] or "") for u in units):
             return None
         kind = "timeline"
@@ -1622,6 +1692,8 @@ def part_units(part: dict):
     lo, hi = PART_SIZES[kind]
     if not lo <= len(units) <= hi or not all(u["head"] or u["body"] or u["value"] for u in units):
         return None
+    if drops({k: v for k, v in part.items() if k in ("steps", "milestones", "items")}, units):
+        return None                                        # a step's date, figure or points have no slot in it
     return kind, units
 
 
@@ -1643,6 +1715,11 @@ def _off_part(kind: str, iid: str, n: int = 0) -> bool:
         return False
 
 
+def _small_figure(kind: str, f: dict) -> bool:
+    """A figure is the largest text on its block, 18 pt or more: the rule for a whole slide (_choose_index)."""
+    return kind == "figures" and (not f.get("value_big") or (f.get("value_pt") or 0) < 18)
+
+
 def pick_part(part: dict, box: tuple, s: dict | None):
     """A library shape for one part of a native slide: (item id, slots), or None (the part is drawn natively).
     MH_LIBRARY_PARTS=0 turns it off."""
@@ -1658,6 +1735,10 @@ def pick_part(part: dict, box: tuple, s: dict | None):
     if not got or box[2] < 2.5 or box[3] < 1.2:
         return None                                        # a sliver of a region: the native part reads better
     kind, units = got
+    from . import client_pages as CPG
+    mine = CPG.part(kind, units, box, s, PART_USED | set(CHOSEN.values()))
+    if mine:                                               # the client's own page of this kind comes first
+        return mine
     cats, pat = KINDS[kind]
     pool = []
     try:
@@ -1691,7 +1772,7 @@ def pick_part(part: dict, box: tuple, s: dict | None):
         except Exception as _swx:                          # noqa: BLE001 - one unreadable layout: the next
             swallowed(_swx, "forge.library_pick.pick_part.fit")
             f = None
-        if not f or f.get("unused"):
+        if not f or f.get("unused") or _small_figure(kind, f):
             continue                                       # a slot left empty reads as a gap in a small part
         key = (not proven, f.get("loose") or 0, -len(title_w & _words(blob)), -(it.get("quality") or 0), iid)
         if best is None or key < best[0]:
@@ -1749,7 +1830,7 @@ def _part_registry(kind: str, units: list, box: tuple, title_w: set):
         except Exception as _swx:                          # noqa: BLE001 - one unreadable layout: the next
             swallowed(_swx, "forge.library_pick.part_registry.fit")
             f = None
-        if not f or f.get("unused"):
+        if not f or f.get("unused") or _small_figure(kind, f):
             continue
         key = (c["step"], f.get("loose") or 0, -len(title_w & _words(blob)), -(a.get("quality") or 0), c["asset_id"])
         if best is None or key < best[0]:

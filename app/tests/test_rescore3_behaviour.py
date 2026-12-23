@@ -155,7 +155,8 @@ def test_the_reopened_session_line_names_no_engine():
     from meshpool_harness.harnesses import acp, pi_rpc
     for mod in (acp, pi_rpc):
         src = inspect.getsource(mod)
-        assert "could not reopen its own session" not in src and "earlier session for this chat could not be" in src
+        assert "could not reopen its own session" not in src and "say_reopen_failed(self)" in src   # one line for both
+    assert acp.REOPEN_FAILED.startswith("The earlier session for this chat could not be reopened")
 
 
 def test_code_work_still_goes_by_the_table_and_a_picked_outside_agent_stays_available(outside):

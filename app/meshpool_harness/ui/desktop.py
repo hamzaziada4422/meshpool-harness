@@ -306,6 +306,8 @@ def _native_window(url: str) -> bool:
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.desktop._native_window")
         menu = mac_menus(webview) if sys.platform == "darwin" else None
+        if sys.platform == "darwin":
+            _mac_default_menus()
         try:
             webview.start(**kw, **({"menu": menu} if menu else {}))
         except TypeError:                          # a pywebview without menus: the window still opens
@@ -317,43 +319,70 @@ def _native_window(url: str) -> bool:
         return False
 
 
+def run_in_page(win, script: str):
+    """Run a script in the window's page. Never pywebview's evaluate_js: it wraps the script in eval(), which the page's
+    content security policy refuses, so the Mac's Settings and Reload did nothing and a dropped file
+    lost its path (found on a real Mac window, Dec 2026). run_js hands the script over as it is; its last value comes back."""
+    return win.run_js(script)
+
+
+class _Dropped(list):
+    """Stands where pywebview keeps the files dropped on the window: each drop is told on at once, and nothing is kept."""
+    def __init__(self, tell):
+        super().__init__()
+        self.tell = tell
+
+    def __iadd__(self, files):
+        try:
+            paths = [str(p) for _, p in files]
+            if paths:                          # on the window's own thread, which has to stay free for the page to answer
+                threading.Thread(target=self.tell, args=(paths,), daemon=True, name="meshpool-drop").start()
+        except Exception as _e:  # noqa: BLE001 - the drop itself goes on without the path
+            swallowed(_e, "ui.desktop._Dropped")
+        return self
+
+
 def _drop_paths(win) -> None:
-    """A file dropped on the window: the page gets its real path (pywebview's pywebviewFullPath), so the message names
-    the user's own file, not only meshpool's copy. The owner, 15 Dec 2026: "the file should come with its path when
-    dragged and dropped". A pywebview without DOM events: the drop works as before, with the copy only."""
+    """A file dropped on the window: the page gets its real path, so the message names the user's own file, not only
+    meshpool's copy. The owner, 15 Dec 2026: "the file should come with its path when dragged and dropped". pywebview's
+    own way (a drop event of its document) needs eval(), which the page refuses, and sends the whole page along with every
+    drop; so the paths are taken where the window puts them. Another pywebview: the drop works as before, with the copy only."""
     try:
-        from webview.dom import DOMEventHandler
+        from webview.dom import _dnd_state
+        if not {"paths", "num_listeners"} <= set(_dnd_state):
+            return
     except Exception:  # noqa: BLE001
         return
 
-    def on_drop(e):
+    def tell(paths):
         try:
-            files = ((e or {}).get("dataTransfer") or {}).get("files") or []
-            paths = [str(f.get("pywebviewFullPath")) for f in files if isinstance(f, dict) and f.get("pywebviewFullPath")]
-            if paths:
-                win.evaluate_js("window.mhDropPaths && window.mhDropPaths(" + json.dumps(paths) + ")")
+            run_in_page(win, "window.mhDropPaths && window.mhDropPaths(" + json.dumps(paths) + ")")
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.desktop._drop_paths")
-
-    def on_loaded():
-        try:
-            win.dom.document.events.drop += DOMEventHandler(on_drop, False, False)
-        except Exception as _e:  # noqa: BLE001
-            swallowed(_e, "ui.desktop._drop_paths.loaded")
-    try:
-        win.events.loaded += on_loaded
-    except Exception as _e:  # noqa: BLE001
-        swallowed(_e, "ui.desktop._drop_paths.events")
+    _dnd_state["paths"] = _Dropped(tell)
+    _dnd_state["num_listeners"] = 1            # the window only looks for paths when somebody wants them
 
 
 SETUP_GUIDE = "https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/SETUP.md"
 # N7 (0.0.23 audit): the Mac menu bar had only meshpool, Edit and View. A Mac app also has a Window menu and a Help menu.
 MAC_MENUS = (("Window", (("Minimize", "minimize"), ("Zoom", "zoom"), None, ("Bring All to Front", "front"))),
-             ("Help", (("Report a problem", "report"), ("Setup guide", "guide"))))
+             ("Help", (("Copy diagnostics", "diagnostics"), ("Setup guide", "guide"))))
+# What a Mac app has in the menus pywebview makes itself, and pywebview does not (stress test of 0.0.47): (the menu,
+# known by an item it has, because titles are translated; where; title; Cmd+ this key; Shift too; what it does).
+# "undo:" and "redo:" go to whatever has the cursor, as Cut and Copy do; the other two are _mac_action's.
+MAC_ITEMS = (("orderFrontStandardAboutPanel:", 1, None, "", False, ""),
+             ("orderFrontStandardAboutPanel:", 2, "Settings…", ",", False, "settings"),
+             ("copy:", 0, "Undo", "z", False, "undo:"), ("copy:", 1, "Redo", "z", True, "redo:"),
+             ("copy:", 2, None, "", False, ""),
+             ("toggleFullScreen:", 0, "Reload", "r", False, "reload"), ("toggleFullScreen:", 1, None, "", False, ""))
+
+
+# unsaved changes in the file editor are asked about first; a typed message is kept by the page
+MAC_RELOAD = "void (typeof edGuard === 'function' ? edGuard() : Promise.resolve(true)).then(ok => ok && location.reload())"
 
 
 def _mac_action(what: str) -> None:
-    """One item of MAC_MENUS. Runs on pywebview's menu thread; AppKit work is sent to the main thread."""
+    """One item of MAC_MENUS or MAC_ITEMS. Runs on pywebview's menu thread; AppKit work is sent to the main thread."""
     win = WINDOW[0]
     try:
         if what == "minimize" and win is not None:
@@ -365,8 +394,14 @@ def _mac_action(what: str) -> None:
             if target is not None:                 # AppKit acts on the main thread
                 target.performSelectorOnMainThread_withObject_waitUntilDone_(
                     "arrangeInFront:" if what == "front" else "performZoom:", None, False)
-        elif what == "report" and win is not None:
-            win.evaluate_js("typeof reportProblem === 'function' && reportProblem()")
+        elif what == "diagnostics" and win is not None:
+            run_in_page(win, "typeof showDiagnostics === 'function' && void showDiagnostics()")
+        elif what == "settings" and win is not None:
+            run_in_page(win, "typeof openSettings === 'function' && openSettings()")
+        elif what == "reload" and win is not None:
+            run_in_page(win, MAC_RELOAD)
+        elif what == "about" and win is not None:
+            run_in_page(win, "typeof openSettings === 'function' && openSettings('about')")
         elif what == "guide":
             import webbrowser
             webbrowser.open(SETUP_GUIDE)
@@ -384,6 +419,72 @@ def mac_menus(webview) -> list | None:
     import functools
     return [Menu(title, [MenuSeparator() if it is None else MenuAction(it[0], functools.partial(_mac_action, it[1]))
                          for it in items]) for title, items in MAC_MENUS]
+
+
+def _mac_default_menus() -> None:
+    """Add MAC_ITEMS to pywebview's own menus, and take away "Show Tab Bar" and "Show All Tabs" (macOS adds them to View
+    for windows that can be tabs; meshpool has one window). pywebview has no shortcuts and no way into its Edit and View
+    menus, and it builds the menu bar more than once, so its builder is wrapped. A pywebview that changed inside: the
+    menus stay as it makes them."""
+    try:
+        import AppKit
+        AppKit.NSWindow.setAllowsAutomaticWindowTabbing_(False)
+        from webview.platforms.cocoa import BrowserView
+        build = BrowserView._recreate_menus
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.desktop._mac_default_menus")
+        return
+
+    def built(self, *a, **k):
+        bar = build(self, *a, **k)
+        try:
+            _add_mac_items(self, bar, AppKit)
+        except Exception as _e:  # noqa: BLE001 - never a window without its menu bar
+            swallowed(_e, "ui.desktop._mac_default_menus.built")
+        return bar
+    BrowserView._recreate_menus = built
+
+
+def _add_mac_items(view, bar, AppKit) -> None:
+    import functools
+    from webview.menu import MenuAction
+    menus = [m for m in (bar.itemAtIndex_(i).submenu() for i in range(bar.numberOfItems())) if m is not None]
+    add = []
+    cmd, shift = 1 << 20, 1 << 17                      # NSEventModifierFlagCommand, NSEventModifierFlagShift
+    for has, at, title, key, with_shift, what in MAC_ITEMS:
+        menu = next((m for m in menus if m.indexOfItemWithTarget_andAction_(None, has) >= 0), None)
+        if menu is None:
+            continue
+        if title is None:
+            item = AppKit.NSMenuItem.separatorItem()
+        elif what.endswith(":"):
+            item = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(title, what, key)
+        else:                                          # pywebview makes the item, so a click reaches _mac_action
+            made = AppKit.NSMenu.alloc().init()
+            view._process_menu_items([MenuAction(title, functools.partial(_mac_action, what))], made)
+            item = made.itemAtIndex_(0)
+            made.removeItemAtIndex_(0)
+            item.setKeyEquivalent_(key)
+        if key:
+            item.setKeyEquivalentModifierMask_(cmd | shift if with_shift else cmd)
+        add.append((menu, item, at))
+    # About opens the app's own About page. macOS's About box loads the app's icon from the system's icon service on the
+    # main thread, whatever icon it is given: a service that did not answer held the whole window for minutes (an Intel
+    # Mac, 23 Dec 2026).
+    about = []
+    for menu in menus:
+        at = menu.indexOfItemWithTarget_andAction_(None, "orderFrontStandardAboutPanel:")
+        if at >= 0:
+            made = AppKit.NSMenu.alloc().init()
+            view._process_menu_items([MenuAction(menu.itemAtIndex_(at).title(), functools.partial(_mac_action, "about"))], made)
+            item = made.itemAtIndex_(0)
+            made.removeItemAtIndex_(0)
+            about.append((menu, item, at))
+    for menu, item, at in about:
+        menu.removeItemAtIndex_(at)
+        menu.insertItem_atIndex_(item, at)
+    for menu, item, at in add:                         # all of them, or none when this pywebview cannot make one
+        menu.insertItem_atIndex_(item, at)
 
 
 def _prefers_dark() -> bool:
@@ -792,6 +893,7 @@ _PANES = {
     "screen": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
     "disk": "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
     "automation": "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
+    "folders": "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders",
 }
 
 
@@ -843,20 +945,106 @@ def _mac_disk() -> bool | None:
     return None
 
 
-def _mac_folders(request: bool) -> bool | None:
-    """Desktop, Documents and Downloads are protected on macOS. Listing them makes macOS ask once for each."""
-    ok = True
+def _mac_folders() -> bool | None:
+    """List Desktop, Documents and Downloads, which macOS protects: that is what makes macOS ask, once for each, and it
+    waits until the person answers. So this runs only when they press Allow, never to read the status (0.0.47: opening
+    Settings > Permissions asked for all three and the page said "Loading" for minutes). None: no such folder here."""
+    seen = []
     for name in ("Desktop", "Documents", "Downloads"):
         p = Path.home() / name
         if not p.exists():
             continue
         try:
             next(iter(p.iterdir()), None)
+            seen.append(True)
         except PermissionError:
-            ok = False
-        except OSError:
-            pass
-    return ok
+            seen.append(False)
+    return all(seen) if seen else None
+
+
+def _folders_file() -> Path:
+    return C.home() / "os-permissions.json"
+
+
+def _folders_known() -> bool | None:
+    """The answer from the last time macOS was asked about those folders. None: not asked yet."""
+    from meshpool_harness import fsio
+    try:
+        ok = (fsio.read_json(_folders_file(), {}) or {}).get("folders")
+    except Exception as _e:  # noqa: BLE001 - a damaged file: ask again
+        swallowed(_e, "ui.desktop._folders_known")
+        return None
+    return ok if isinstance(ok, bool) else None
+
+
+def _ask_folders() -> None:
+    from meshpool_harness import fsio
+    before, ok = _folders_known(), _mac_folders()
+    if ok is not None:
+        fsio.atomic_write_json(_folders_file(), {"folders": ok})
+    if ok is False and before is False:        # macOS asks once: after a no, only System Settings can change it
+        subprocess.Popen(["open", _PANES["folders"]])
+
+
+# Every check runs on a thread of its own and the page waits a moment for it, never longer: a check can hang (macOS
+# waiting for an answer, a stuck system service). A check still running is waited for again, not started twice, so
+# opening the page many times never piles up threads.
+_PROBE_WAIT = 1.0
+_ASK_WAIT = 0.5
+_PROBES: dict = {}
+_PROBE_LOCK = threading.Lock()
+
+
+def _probe(key: str, fn) -> dict:
+    with _PROBE_LOCK:
+        p = _PROBES.get(key)
+        if p is not None and not p["done"].is_set():
+            return p
+        p = _PROBES[key] = {"done": threading.Event(), "ok": None, "failed": False}
+
+    def work():
+        try:
+            p["ok"] = fn()
+        except Exception as _e:  # noqa: BLE001 - the row says it could not check
+            p["failed"] = True
+            swallowed(_e, "ui.desktop._probe." + key)
+        finally:
+            p["done"].set()
+    try:
+        threading.Thread(target=work, name="permission-" + key, daemon=True).start()
+    except RuntimeError as _e:                 # no thread left to start
+        p["failed"] = True
+        p["done"].set()
+        swallowed(_e, "ui.desktop._probe." + key)
+    return p
+
+
+def _busy(key: str) -> bool:
+    p = _PROBES.get(key)
+    return p is not None and not p["done"].is_set()
+
+
+def _check(fns: dict) -> dict:
+    """{id: {"ok", "state"}} for each check. They run side by side, so a slow one takes nothing from the others."""
+    import time
+    probes, out = {k: _probe(k, fn) for k, fn in fns.items()}, {}
+    end = time.monotonic() + _PROBE_WAIT
+    for k, p in probes.items():
+        if not p["done"].wait(max(0.0, end - time.monotonic())) or p["failed"]:
+            out[k] = {"ok": None, "state": "failed"}
+        else:
+            out[k] = {"ok": p["ok"], "state": {True: "allowed", False: "denied"}.get(p["ok"], "unknown")}
+    return out
+
+
+def _folders_status() -> dict:
+    """Read from what is remembered. Never touches the folders themselves."""
+    ok = _folders_known()
+    if _busy("ask-folders"):
+        return {"ok": ok, "state": "asking"}
+    if (_PROBES.get("ask-folders") or {}).get("failed"):
+        return {"ok": None, "state": "failed"}
+    return {"ok": ok, "state": {True: "allowed_before", False: "denied"}.get(ok, "not_asked")}
 
 
 def _mac_notify(title: str, body: str) -> bool:
@@ -980,23 +1168,22 @@ def notify(title: str, body: str = "") -> None:
 
 
 def permissions() -> dict:
+    """What the system lets meshpool do, one row each. Only reads: it never makes the system ask, and always answers
+    within about a second. "asking" is true while a question from Allow still waits for an answer."""
     rows = []
+    asking = any(_busy(k) for k in list(_PROBES) if k.startswith("ask-"))     # before the rows, which may be newer
     if sys.platform == "darwin":
-        def safe(fn, *a):
-            try:
-                return fn(*a)
-            except Exception:
-                return None
+        got = _check({"accessibility": lambda: _mac_ax(False), "screen": lambda: _mac_screen(False), "disk": _mac_disk})
         rows = [
-            {"id": "folders", "name": "Desktop, Documents and Downloads", "ok": safe(_mac_folders, False),
+            {"id": "folders", "name": "Desktop, Documents and Downloads", **_folders_status(),
              "why": "Lets agents read and save files in these folders. macOS asks once for each."},
             {"id": "notifications", "name": "Notifications", "ok": None,
              "why": "Tells you when a long task or a scheduled task finishes, or needs your approval."},
-            {"id": "accessibility", "name": "Accessibility", "ok": safe(_mac_ax, False),
+            {"id": "accessibility", "name": "Accessibility", **got["accessibility"],
              "why": "Lets computer use click, type and use the keyboard in other apps."},
-            {"id": "screen", "name": "Screen Recording", "ok": safe(_mac_screen, False),
+            {"id": "screen", "name": "Screen Recording", **got["screen"],
              "why": "Lets computer use see the screen. macOS asks you to reopen meshpool after you allow it."},
-            {"id": "disk", "name": "Full Disk Access", "ok": _mac_disk(),
+            {"id": "disk", "name": "Full Disk Access", **got["disk"],
              "why": "Optional. Lets agents read files in protected places such as Mail, Messages and other apps' data."},
             {"id": "automation", "name": "Automation", "ok": None,
              "why": "macOS asks the first time an agent controls another app (for example Finder or Chrome). Allow it then."},
@@ -1004,31 +1191,40 @@ def permissions() -> dict:
         note = "meshpool asks macOS for these in its own name, so they appear as meshpool in System Settings."
     elif os.name == "nt":
         from meshpool_harness.config import find_bash
-        rows = [{"id": "shell", "name": "Bash shell", "ok": bool(find_bash()),
+        rows = [{"id": "shell", "name": "Bash shell", **_check({"shell": lambda: bool(find_bash())})["shell"],
                  "why": "Agents run commands with Git Bash. Install Git for Windows (git-scm.com) if this is off; "
                         "without it they use the Windows command prompt."}]
         note = ("Windows does not need extra permissions: agents run commands and control apps as you. "
                 "Windows may ask to allow network access the first time a tool listens on a port.")
     else:
         note = ""
-    return {"platform": sys.platform, "rows": rows, "note": note}
+    return {"platform": sys.platform, "rows": rows, "note": note, "asking": asking}
 
 
 def request_permission(pid: str) -> dict:
+    """Allow was pressed. macOS may wait for an answer as long as it likes, so the question runs on its own and this
+    returns the rows as they are now; the page asks again until "asking" is false."""
     if sys.platform != "darwin":
         if pid in ("notifications", "all"):
             notify("meshpool notifications are on", "You will hear from meshpool when long tasks finish.")
         return permissions()
     if pid == "all":                                  # ask for everything macOS lets an app request in one go
-        for one in ("folders", "notifications", "accessibility", "screen"):
-            try:
-                request_permission(one)
-            except Exception as _e:  # noqa: BLE001
-                swallowed(_e, "ui.desktop.request_permission")
+        def ask_all():
+            for one in ("folders", "notifications", "accessibility", "screen"):
+                _probe("ask-" + one, lambda one=one: _ask(one))["done"].wait()
+        p = _probe("ask-all", ask_all)
+    elif pid in _PANES or pid == "notifications":
+        p = _probe("ask-" + pid, lambda: _ask(pid))
+    else:
         return permissions()
+    p["done"].wait(_ASK_WAIT)
+    return permissions()
+
+
+def _ask(pid: str) -> None:
     try:
         if pid == "folders":
-            _mac_folders(True)
+            _ask_folders()
         elif pid == "notifications":
             notify("meshpool notifications are on", "You will hear from meshpool when long tasks finish.")
         elif pid == "accessibility":
@@ -1042,4 +1238,4 @@ def request_permission(pid: str) -> dict:
     except Exception:
         if pid in _PANES:
             subprocess.Popen(["open", _PANES[pid]])
-    return permissions()
+        raise

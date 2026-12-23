@@ -201,9 +201,8 @@ def _net_reason(text: str) -> tuple[str, str]:
         return ("the connection was closed before the reply arrived", "Try again in a moment.")
     if "did not come back" in low:
         return ("it did not answer when it was checked again", "Check the network and the endpoint address in "
-                                                                "Settings; `meshpool check --live` tests it.")
-    return ("the connection failed", "Check the network and the endpoint address in Settings; "
-                                     "`meshpool check --live` tests it.")
+                                                                "Settings.")
+    return ("the connection failed", "Check the network and the endpoint address in Settings.")
 
 
 def reason(raw: str) -> str:
@@ -319,8 +318,15 @@ def for_terminal(text: str, one_shot: bool = False) -> str:
     """The same message for the terminal: it has no Settings page, and a one-shot run (meshpool -p) has no chat to
     send "continue" in."""
     t = str(text or "")
+    t = t.replace(_KEY_NEXT, "Run `meshpool login` to change it.")
+    t = re.sub(r"\b(Check the (?:network and the )?endpoint address(?:, key and model)? in Settings)\.",
+               r"\1; `meshpool check --live` tests it.", t)
     t = re.sub(r"\b[Oo]pen Settings in the app\b", "run `meshpool setup`", t)
     t = re.sub(r"\bin [Ss]ettings\b", "with `meshpool setup` (or in the settings file)", t)
+    # the Try again button is the app's
+    t = re.sub(r': press Try again( then)?, or send "continue", to\b', lambda m: f':{m.group(1) or ""} send "continue" to', t)
+    t = t.replace("then press Try again", "then send your message again")
+    t = re.sub(r"\bPress Try again\b", "Send a message to try again", t)
     if one_shot:
         t = re.sub(r'\b[Ss]end "continue"(?: in a moment)?', lambda m: ("R" if m.group(0)[0] == "S" else "r")
                    + "un the command again with -c", t)
@@ -367,8 +373,10 @@ def _looks_raw(rest: str) -> bool:
     return not s or s[0] in "{[<" or s.startswith("b'")
 
 
-KEY_REJECTED = ("The endpoint rejected the API key. Change it in Settings, Account and models, or run meshpool login in "
-                "a terminal, then send your message again.")
+# The app has no field for a key (0.0.47: signing in makes one), so its way out is Sign in again.
+_KEY_NEXT = "Open Settings, Account and models, and press Sign in again."
+KEY_REJECTED = ("The model service did not accept the API key saved on this computer. " + _KEY_NEXT + " If you use a key of "
+                "your own, check that it is still valid. Then send your message again.")
 SIGNIN_ENDED = ("Your meshpool sign-in on this computer has ended. Press Sign in again (or open Settings, meshpool "
                 "account), then send your message again.")
 
@@ -414,8 +422,8 @@ def _next_for(text: str, status: int, host: str) -> str:
                                          r"permission|forbidden", low):
         if signed_in(host):
             return SIGNIN_ENDED
-        return (f"Check the API key for {host or 'this endpoint'}: change it in Settings, Account and models, or run "
-                "meshpool login in a terminal, then send your message again.")
+        return (f"{_KEY_NEXT} If you use a key of your own, check that it is still valid"
+                f"{' for ' + host if host else ''}. Then send your message again.")
     if status != 429 and re.search(r"context (?:length|window)|maximum context|prompt is too long|too many tokens|"
                                    r"input is too long|reduce the length of the messages", low):
         return ("The chat is longer than this model can take in one request. Start a new chat for the next step, or "
@@ -431,7 +439,7 @@ def _next_for(text: str, status: int, host: str) -> str:
     if status >= 500:
         return "Try again in a moment, or pick another model in Settings."
     if status == 200:
-        return "Check the endpoint address, key and model in Settings (`meshpool check --live` tests them)."
+        return "Check the endpoint address, key and model in Settings."
     return ("The endpoint did not take the request as sent. Check the model in Settings or pick another one, then "
             "send your message again.")
 
@@ -508,7 +516,7 @@ def outside(raw: str) -> tuple[str, str]:
     if _denied(t):
         plain = MODEL_DENIED
     elif code in (401, 403) or re.search(r"api.?key|unauthori[sz]ed|invalid.{0,20}token|authenticat", low):
-        plain = SIGNIN_ENDED if signed_in() else "The model service did not accept the API key. Change it in Settings, Account and models, or run meshpool login in a terminal, then send your message again."
+        plain = SIGNIN_ENDED if signed_in() else KEY_REJECTED
     elif code == 402 or re.search(r"budget (?:has been )?exceeded|budget_exceeded|out of credit|insufficient[_ ](?:credits?|balance|funds)", low):
         plain = out_of_credit()
     elif code == 429 or re.search(r"rate.?limit|too many requests|quota", low):

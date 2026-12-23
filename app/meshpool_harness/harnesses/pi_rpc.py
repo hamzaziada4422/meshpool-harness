@@ -27,6 +27,7 @@ import uuid
 from pathlib import Path
 
 from meshpool_harness import config as C
+from meshpool_harness import proctree
 from meshpool_harness import session_store as SS
 from meshpool_harness.core import usage as USAGE
 from meshpool_harness.harnesses.acp import _kill_tree
@@ -366,8 +367,12 @@ def _before_turn(agent) -> list:
 
 class PiAgent:
     """One Pi process serving one Meshpool thread. Same surface as ACPAgent."""
+    turn_bill = None           # what the last turn cost, from the ledger (core/usage.py absorb_bill)
     usage_task = None          # the session's usage task (core/usage.py): Pi's calls are recorded in it
     budget_stopped = False     # the last turn ended on the spending limit (agent_api pauses a goal on it)
+    _carry = False             # Pi's next session is a new one: the conversation so far goes with the message
+    _lost = ""                 # why Pi's earlier session could not be reopened (acp.say_reopen_failed)
+    _had_session = False       # Pi wrote session files for this chat (saved with it)
 
     def __init__(self, manifest: dict, workdir: str, *, emit=None, approve=None, mode: str | None = None,
                  session_id: str | None = None):
@@ -454,7 +459,8 @@ class PiAgent:
         if any(sess.glob("*.jsonl")):             # also after a crash: Pi's own session files hold the tool history
             args.append("--continue")
         elif any(e.get("type") in ("user", "assistant") for e in _before_turn(self)):
-            self._carry = True                   # Pi's own session is gone (an old chat): carry the history over
+            self._carry = True                   # Pi has no session for this chat: carry the history over
+            self._lost = "Pi's session files for this chat are gone" if self._had_session else ""
         env = dict(os.environ)
         for k in ("PYTHONPATH", "PYTHONHOME", "PYTHONNOUSERSITE"):
             env.pop(k, None)
@@ -474,8 +480,8 @@ class PiAgent:
         from meshpool_harness.logfiles import PipedLog      # H-23: rotates by size while Pi runs
         self._err = PipedLog(log_dir / "pi.log")
         kw = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
-        self._p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._err,
-                                   cwd=str(self.root), env=env, **kw)
+        self._p = proctree.popen_owned(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._err,
+                                       cwd=str(self.root), env=env, **kw)
         self._err.release()
         self._alive = True
         self._exited.clear()
@@ -586,7 +592,9 @@ class PiAgent:
             if isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost > 0:
                 extra = {"reported_cost": cost}
             text = "".join(str(c.get("text") or "") for c in msg.get("content") or [] if isinstance(c, dict))
+            from meshpool_harness import providers as PV
             USAGE.record(str(msg.get("model") or self.model or "pi"), u or None, source="external:pi",
+                         base=PV.price_base(self.manifest, self.model),
                          task=self.usage_task or None, reply_chars=len(text), extra=extra)
             if self.usage_task and USAGE.over_budget(self.usage_task) is not None and not self._stop:
                 self.budget_stopped = True               # the call that crossed the limit is kept; nothing more runs
@@ -922,15 +930,15 @@ class PiAgent:
                 raise PiError("stopped")
             if getattr(self, "_carry", False):
                 self._carry = False
-                from meshpool_harness.harnesses.acp import earlier_context
+                from meshpool_harness.harnesses.acp import earlier_context, say_reopen_failed
                 body = earlier_context(_before_turn(self)) + body
-                self._emit({"type": "status", "text": "The earlier session for this chat could not be reopened, "
-                                                      "so the conversation so far went along with your message."})
+                say_reopen_failed(self)
             self._done.clear()
             cmd = {"type": "prompt", "message": body}
             if images:
                 cmd["images"] = [{"type": "image", "data": im["data"], "mimeType": im.get("mime") or "image/png"}
                                  for im in images[:6]]
+            self._before = proctree.tree(self._p)        # Stop leaves alone what ran before this turn
             self._request(cmd, timeout=120)
             restarted = False
             while not self._done.wait(0.3):
@@ -994,8 +1002,9 @@ class PiAgent:
                 self._emit({"type": "error", "text": str(e)})
         finally:
             self._turn_over()
-            for k in self.usage:
-                self.usage[k] += self._turn[k]
+            for k in self._turn:
+                self.usage[k] = self.usage.get(k, 0) + self._turn[k]
+            self.turn_bill = USAGE.absorb_bill(self.usage_task, self.usage, self._turn["calls"])
             self._emit({"type": "turn_end", "turn": dict(self._turn), "session": dict(self.usage),
                         "context": self.context})
             self.save()
@@ -1061,12 +1070,17 @@ class PiAgent:
         self._stop = True
         self._stop_t = time.time()
         from meshpool_harness.harnesses.acp import stamp_stop
-        stamp_stop(self.id)                           # sub-agents in this chat's Meshpool MCP servers stop too
+        if not getattr(self, "keep_builds", False):   # (not the user's Stop: the chat closes)
+            stamp_stop(self.id)                       # sub-agents and builds in this chat's MCP servers stop too
         if self._p and self._p.poll() is None:
             try:
                 self._write({"type": "abort"})
             except PiError:
                 pass
+            if os.name == "nt" and getattr(self, "_before", None) is not None:
+                # Pi ends its command along the parent links; what a Git Bash command started has none any more
+                for wait in (0, 1.0):                    # now, and again in a moment for anything just starting
+                    threading.Timer(wait, proctree.kill_strays, args=(self._p, self._before)).start()
 
     def forget_session(self):
         """Undo cut the chat: Pi's own session still holds the undone turns. Set it aside (kept, not deleted) and
@@ -1083,7 +1097,7 @@ class PiAgent:
                         f.unlink()
                     except OSError:
                         pass
-        self.resume = False
+        self.resume = self._had_session = False
 
     def reset(self):
         self.events = []
@@ -1094,6 +1108,8 @@ class PiAgent:
         if not p:
             return
         _kill_tree(p)                                 # commands it started must not outlive the thread
+        from meshpool_harness.harnesses.acp import take_builds
+        take_builds(self)
         try:
             p.stdin.close()
         except Exception as _e:  # noqa: BLE001
@@ -1112,7 +1128,9 @@ class PiAgent:
             return
         try:
             self.dir.mkdir(parents=True, exist_ok=True)
+            self._had_session = self._had_session or any((self.dir / "pi").glob("*.jsonl"))
             SS.write_snapshot(self.dir, {
+                "pi_session": self._had_session,
                 "id": self.id, "workdir": str(self.root), "title": self.title, "created": self.created,
                 "updated": time.time(), "harness": self.manifest.get("id"), "kind": self.manifest.get("mode", "code"),
                 "usage": self.usage, "model": self.model, "events": self.events[-2000:]})
@@ -1128,4 +1146,5 @@ class PiAgent:
         a.usage = data.get("usage") or a.usage
         a.model = data.get("model")
         a.resume = True
+        a._had_session = bool(data.get("pi_session", True))     # a chat saved before 0.0.52: it had one
         return a

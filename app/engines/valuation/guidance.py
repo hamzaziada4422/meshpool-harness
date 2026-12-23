@@ -20,11 +20,11 @@ consensus is given by the user or not used); they are reported beside the value 
 from __future__ import annotations
 
 import datetime as dt
-import json
 import re
 import statistics
 
 from .records import Confidence, Figure, Severity, SourceRef
+from meshpool_harness.core import reply as RP
 
 FORWARD = re.compile(r"(?i)\b(expects?|expected|expecting|targets?|targeting|plans?|planned|planning|guidance|outlook|"
                      r"forecasts?|aims?|intends?|budget(ed)?|capacity|expansion|will (reach|grow|increase|invest|add|"
@@ -106,9 +106,10 @@ def _ask_json(client, system: str, user: str, task: str, models=None):
             r = client.chat(model=m, messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
                             max_tokens=1500, temperature=0.0, task_id=task,
                             extra={"response_format": {"type": "json_object"}})
-            txt = (((r or {}).get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-            d = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
-            return d if isinstance(d, dict) else {}
+            d = RP.read(r, {"items": [{"quote": RP.TEXT, "metric": RP.TEXT, "period": RP.TEXT, "region": RP.TEXT}],
+                            "total": {"quote": RP.TEXT}})
+            if d is not None:
+                return d
         except Exception:  # noqa: BLE001 - the next model, then None
             continue
     return None

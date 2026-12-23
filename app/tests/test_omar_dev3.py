@@ -109,9 +109,8 @@ def test_7_the_web_and_the_terminal_describe_each_mode_in_plain_words():
     import re
 
     from meshpool_harness import config as C
-    js = (Path(core.__file__).resolve().parents[1] / "ui" / "app.js").read_text(encoding="utf-8")
-    line = next(x for x in js.splitlines() if x.startswith("const MODES = "))
-    web = re.findall(r'(\w+): \["([^"]+)", "([^"]+)"\]', line)
+    en = json.loads((Path(core.__file__).resolve().parents[1] / "ui" / "strings" / "en.json").read_text(encoding="utf-8"))
+    web = [(k, en["access." + k], en[f"access.{k}_desc"]) for k in ("ask", "edits", "auto", "skip", "bypass")]
     assert [w[0] for w in web] == ["ask", "edits", "auto", "skip", "bypass"]
     for key, name, text in web:                 # the web says it in plain words (shorter, no jargon); the terminal keeps its own
         assert name and text and not re.search(r"sandbox|git|commit|token", name + text, re.I), key

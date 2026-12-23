@@ -115,6 +115,10 @@ def browser_idle_s() -> float:
     return lowmem.idle("MH_BROWSER_IDLE_S", 300.0, floor=60.0)
 
 
+HAND_OVER_S = 20.0        # a chat that has not used the browser for this long gives it to one that waits for it
+WAIT_FOR_IT_S = 60.0      # how long a chat waits for the browser of another before it says who has it
+
+
 class ProfileLock:
     """An exclusive, OS-level lock on a file next to the profile folder: gone when its holder dies, so never stale."""
 
@@ -154,6 +158,22 @@ class ProfileLock:
                 f.close()
             except OSError:
                 pass
+
+    # A second chat that needs the browser asks for it here: the holder looks while its own browser is unused.
+    def _want(self) -> Path:
+        return self.path.with_name(self.path.name + ".want")
+
+    def ask(self):
+        try:
+            self._want().touch()
+        except OSError as _e:
+            swallowed(_e, "agent.browser_mcp_server.ProfileLock.ask")
+
+    def wanted(self) -> bool:
+        try:
+            return -5 < time.time() - self._want().stat().st_mtime < 5
+        except OSError:
+            return False
 
 
 class Browser:
@@ -197,8 +217,16 @@ class Browser:
     def _parkable(self) -> bool:
         """Only meshpool's own hidden browser is closed for being idle: not a window the user asked to see, not the
         user's own browser (attach, installed), not the in-app sign-in browser."""
+        return self._own() and self.render is None
+
+    def _own(self) -> bool:
         return (self.ctx is not None and self.cdp is None and not self.profile and self.mode == "meshpool"
-                and self.render is None and BU.headless())
+                and BU.headless())
+
+    def _waited_for(self) -> bool:
+        """Another chat waits for this browser and this one has stopped using it."""
+        return (self.lock is not None and self._own() and time.time() - self.last_used >= HAND_OVER_S
+                and self.lock.wanted())
 
     def park(self):
         """Close the idle browser (the profile keeps cookies and sign-ins) and remember the page it was on."""
@@ -217,8 +245,10 @@ class Browser:
         if self.render is not None:
             due.append(self.last_used + RENDER_IDLE_S)
         lim = browser_idle_s()
-        if lim > 0 and self._parkable():
+        if self._parkable() and lim > 0:
             due.append(self.last_used + lim)
+        if self.lock is not None and self._own():     # another chat may ask for it from then on
+            due.append(max(self.last_used + HAND_OVER_S, now + 1.0))
         return max(0.5, min(due) - now) if due else None
 
     def _loop(self):
@@ -227,9 +257,10 @@ class Browser:
                 fn, box, done, skip = self.q.get(timeout=self._next_wait())
             except queue.Empty:
                 now, lim = time.time(), browser_idle_s()
-                if self.render is not None and now - self.last_used >= RENDER_IDLE_S:
+                give = self._waited_for()
+                if self.render is not None and (give or now - self.last_used >= RENDER_IDLE_S):
                     self._close_render()
-                if lim > 0 and self._parkable() and now - self.last_used >= lim:
+                if self._parkable() and (give or lim > 0 and now - self.last_used >= lim):
                     self.park()
                 continue
             if skip.is_set():                       # the client gave up (Stop, timeout) before its turn: never run it
@@ -406,7 +437,12 @@ class Browser:
             return
         who = os.environ.get("MH_CHAT_ID", "")
         lk = ProfileLock(prof.with_name(prof.name + ".lock"))
+        end = time.time() + WAIT_FOR_IT_S
         err = lk.acquire(who)
+        while err and time.time() < end:              # two chats at once: the second waits for its turn
+            lk.ask()
+            time.sleep(0.5)
+            err = lk.acquire(who)
         if err:
             raise ToolFailed(err)
         self.lock = lk
@@ -487,7 +523,7 @@ class Browser:
                                     executable_path=found["path"])
         except Exception as e:  # noqa: BLE001
             raise ToolFailed(f"Could not start {found['name']} ({found['path']}): {BU.plain_error(e)}. Close any window that is "
-                             "using meshpool's profile folder, or choose meshpool's browser in Settings, Capabilities, Browser for browser use.")
+                             "using meshpool's profile folder, or choose meshpool's browser in Settings, Features, Browser for browser use.")
         self.channel = "installed:" + found["key"]
 
     def _attach(self):

@@ -3,6 +3,7 @@
 The same slide content rendered for presenting carries fewer words on the page and larger type than the dense
 send-ahead version; what present cuts lands in the speaker notes. Every mode opens without repair and renders without
 overflow or overlap (P1, P8)."""
+import re
 import sys
 import warnings
 from pathlib import Path
@@ -250,14 +251,27 @@ def test_p4_font_sizes_counted_per_density_mode(tmp_path):
     from engines.forge.render import render
     from pptx import Presentation
     from pptx.oxml.ns import qn
+    from pptx.util import Pt
     for mode in ("present", "balanced", "read"):
         out = tmp_path / f"{mode}.pptx"
         render(sample(), str(out), carry=False, density=mode)
         r = VP.validate(str(out), render=False)
         assert r["rules"]["P4"] == "pass", (mode, [f["message"] for f in r["failures"] if f["rule"] == "P4"])
-    r = VP.validate(str(tmp_path / "present.pptx"), render=False, density="read")   # present type, read caps
+    # the renderer's own decks now use fewer sizes than any cap, so a deck between the two caps is made by hand
+    def set_sizes(prs, sizes):
+        runs = [r for sl in prs.slides for sh in sl.shapes if sh.has_text_frame and not sh.is_placeholder
+                and not re.match(r"(ov_)?role_|Source|Firm|Foot", sh.name)
+                for p in sh.text_frame.paragraphs for r in p.runs]
+        for r, z in zip(runs, sizes):
+            r.font.size = Pt(z)
+    prs = Presentation(str(tmp_path / "present.pptx"))
+    set_sizes(prs, (13, 15, 17, 18))
+    prs.save(str(tmp_path / "many.pptx"))
+    assert VP.validate(str(tmp_path / "many.pptx"), render=False)["rules"]["P4"] == "pass"
+    r = VP.validate(str(tmp_path / "many.pptx"), render=False, density="read")   # present type, read caps
     assert r["rules"]["P4"] == "fail"
     prs = Presentation(str(tmp_path / "balanced.pptx"))     # untagged: the base cap (3) applies, not a mode's
+    set_sizes(prs, (13, 15, 17, 18))
     for sl in prs.slides:
         c = sl._element.find(qn("p:cSld"))
         c.set("name", c.get("name").replace("density:balanced", ""))

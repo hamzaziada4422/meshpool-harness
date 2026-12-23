@@ -89,10 +89,14 @@ def test_a_helper_script_in_the_users_folder_is_refused_with_the_private_folder(
     assert TD.helper_refusal("fix_dcf.py", tmp_path, [FERRARI], str(scratch), existed=False) == ""
 
 
+class _Chat(types.SimpleNamespace):
+    """A stand-in chat that can be referred to weakly, as the real one can."""
+
+
 def _agent(tmp_path, said, profile="work"):
     ws = types.SimpleNamespace(turn_files=set(), turn_new=set(), root=tmp_path)
     ws._scratch = lambda env: env | {"TMPDIR": str(tmp_path / "scratch")}
-    a = types.SimpleNamespace(profile=profile, root=tmp_path, ws=ws, _user_said=list(said), _asked_text=said[-1],
+    a = _Chat(profile=profile, root=tmp_path, ws=ws, _user_said=list(said), _asked_text=said[-1],
                               _OFFICE_KIND=K.Agent._OFFICE_KIND, events=[])
     a.emit = a.events.append
     return a
@@ -125,7 +129,7 @@ def test_the_agent_refuses_an_add_file_patch_for_a_script_in_the_folder(tmp_path
 
 def test_turn_end_puts_away_and_says_so(tmp_path):
     a = _agent(tmp_path, [FERRARI])
-    a._tidy_before, a._tidy_t0 = TD.snapshot(tmp_path), 0.0
+    TD.begin(a, TD.snapshot(tmp_path), 0.0)
     _touch(tmp_path, "Deck.pptx")
     p = _touch(tmp_path, "sweep5_sweep.xlsx")
     a.ws.turn_files = {str(p)}
@@ -133,6 +137,51 @@ def test_turn_end_puts_away_and_says_so(tmp_path):
     assert not p.exists() and (tmp_path / "Deck.pptx").is_file()
     assert a.ws.turn_files == set()
     assert a.events and "sweep5_sweep.xlsx" in a.events[0]["text"]
+
+
+def test_chats_at_work_in_one_folder_never_move_each_others_files(tmp_path):
+    """Six chats in one project (testkit/all_tools.py): the chat that ended first moved away what another had just made,
+    so its next step said "is not a file". A finished workbook went the same way when the first chat made a deck."""
+    deck, model = _agent(tmp_path, ["make a PowerPoint deck"]), _agent(tmp_path, ["build an Excel workbook"])
+    for a in (deck, model):
+        a._in_turn = True
+        TD.begin(a, TD.snapshot(tmp_path), 0.0)
+    made = [_touch(tmp_path, n) for n in ("Deck.pptx", "Model.xlsx", "style.json")]
+    deck._in_turn = False
+    K.Agent._tidy_outputs(deck)
+    assert all(p.is_file() for p in made)                            # the other chat is still at work with them
+    model._in_turn = False
+    K.Agent._tidy_outputs(model)
+    assert made[0].is_file() and made[1].is_file() and not made[2].exists()      # both got theirs, the scratch is put away
+    assert not TD._TOGETHER
+
+
+def test_a_chat_in_a_folder_inside_another_keeps_its_files(tmp_path):
+    (tmp_path / "sub").mkdir()
+    outer, inner = _agent(tmp_path, ["make a PowerPoint deck"]), _agent(tmp_path / "sub", ["build an Excel workbook"])
+    for a in (outer, inner):
+        a._in_turn = True
+        TD.begin(a, TD.snapshot(a.root), 0.0)
+    _touch(tmp_path, "Deck.pptx")
+    model = _touch(tmp_path, "sub/Model.xlsx")
+    outer._in_turn = False
+    K.Agent._tidy_outputs(outer)
+    assert model.is_file()
+
+
+def test_a_deck_built_for_another_chat_stays_when_it_arrives_during_this_turn(tmp_path, monkeypatch):
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    from meshpool_harness.agent import office_jobs as OJ
+    root = tmp_path / "work"
+    root.mkdir()
+    a = _agent(root, ["write a memo in Word"])
+    TD.begin(a, TD.snapshot(root), 0.0)
+    memo, deck = _touch(root, "Memo.docx"), _touch(root, "Sales.pptx")
+    rec = OJ.scratch_root("other-chat") / "job1" / "job.json"
+    rec.parent.mkdir(parents=True)
+    rec.write_text(json.dumps({"scope": "other-chat", "delivered": [str(deck)]}))
+    K.Agent._tidy_outputs(a)
+    assert memo.is_file() and deck.is_file()
 
 
 def test_an_arabic_request_names_its_kind_too():

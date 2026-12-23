@@ -76,7 +76,9 @@ def main() -> None:
         for ctl in ("cpu", "memory"):
             Path(f"/sys/fs/cgroup/{ctl}/{a.cgroup}/tasks").write_text(str(os.getpid()))
     out = Path(a.out or tempfile.mkdtemp(prefix="chat-stress-"))
-    os.environ["MESHPOOL_HOME"] = str(out / "home")
+    os.environ.update(MESHPOOL_HOME=str(out / "home"), MESHPOOL_BASE_URL="http://127.0.0.1:9/v1",
+                      MESHPOOL_API_KEY="none",                     # never a model call
+                      MH_LO_SHARED_DIR=str(out / "lo"))            # its own shared LibreOffice: it is stopped at the end
     os.chdir(str(APP))
     from meshpool_harness import heartbeat as HB
     from meshpool_harness import job_notices as JN
@@ -186,6 +188,7 @@ def main() -> None:
     print(json.dumps({k: rep[k] for k in ("chats", "seconds", "lo_killed", "engines_killed", "stuck_job", "pass",
                                           "problems")}, indent=1))
     print(f"report: {out / 'chat_stress.json'}")
+    sys.exit(1 if problems else 0)
 
 
 if __name__ == "__main__":

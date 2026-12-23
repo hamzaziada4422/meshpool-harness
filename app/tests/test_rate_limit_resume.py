@@ -56,7 +56,7 @@ def test_a_long_run_of_short_retry_afters_shows_one_line_a_minute_not_one_per_re
     a._sleep = lambda s: None
     a._post, _ = _limited(240, "HTTP 429: slow down [retry-after: 1]")   # 4 min of 1 s waits
     a._chat(dict(TURN))
-    lines = [e["text"] for e in ev if e["type"] == "status" and "Rate limited" in e["text"]]
+    lines = [e["text"] for e in ev if e["type"] == "status" and e.get("busy")]
     assert 4 <= len(lines) <= 5 and "so far" in lines[-1], lines
 
 

@@ -19,8 +19,8 @@ function paintDots() {
   const a = S.acct || {}, code = $("#modeCode");
   if (code) {
     code.classList.toggle("waits", !!a.code_waiting);
-    code.setAttribute("data-tip", a.code_waiting ? "Code, awaiting your input" : "Code");
-    code.setAttribute("aria-label", a.code_waiting ? "Code, awaiting your input" : "Code");
+    code.setAttribute("data-tip", T(a.code_waiting ? "shell.mode_code_waiting" : "shell.mode_code"));
+    code.setAttribute("aria-label", T(a.code_waiting ? "shell.mode_code_waiting" : "shell.mode_code"));
   }
   const dot = $("#showSide .ndot"); if (dot) dot.hidden = !(a.chat_unread || a.code_waiting || a.code_unread);
 }
@@ -33,18 +33,18 @@ function shell() {
     <aside class="side" id="side" aria-label="Sidebar">
      <div class="side-in">
       <div class="side-head">
-        <button class="iconbtn" id="hideSide" data-tip="Hide sidebar" data-kbd="${MOD}B" data-tip-pos="below" aria-label="Hide sidebar">${ICON.side}</button>
+        <button class="iconbtn" id="hideSide" data-tip="${T("shell.hide_sidebar")}" data-kbd="${MOD}B" data-tip-pos="below" aria-label="${T("shell.hide_sidebar")}">${ICON.side}</button>
         <span class="wm" id="wordmark"><img class="mlogo" src="${logoSrc()}" alt="meshpool" width="102" height="20"><span class="wmode" id="wmode"></span></span>
 
       </div>
       <span class="modesw" role="tablist" aria-label="Mode">
-          <button id="modeChat" role="tab" data-tip="Chat" data-tip-pos="below" aria-label="Chat">${ICON.chat}<span>Chat</span></button>
-          <button id="modeCode" role="tab" data-tip="Code" data-tip-pos="below" aria-label="Code">${ICON.codebr}<span>Code</span><i class="odot"></i></button>
+          <button id="modeChat" role="tab" aria-label="${T("shell.mode_chat")}">${ICON.chat}<span>${T("shell.mode_chat")}</span></button>
+          <button id="modeCode" role="tab" aria-label="${T("shell.mode_code")}">${ICON.codebr}<span>${T("shell.mode_code")}</span><i class="odot"></i></button>
         </span>
       <nav class="side-list" id="sideList" aria-label="Chats and pages"></nav>
       <button class="updbar" id="updBar" hidden></button>
       <div class="side-foot">
-        <button class="acct" id="acctBtn" aria-label="Settings" data-tip="Settings" data-tip-pos="above">${ICON.gear}<span class="an">${T("shell.settings")}</span><span class="ap" id="acctPlan"></span></button>
+        <button class="acct" id="acctBtn" aria-label="${T("shell.settings")}" data-tip="${T("shell.settings")}" data-tip-pos="above">${ICON.gear}<span class="an">${T("shell.settings")}</span><span class="ap" id="acctPlan"></span></button>
         <button class="iconbtn" id="footBtn" aria-label="Get apps and command line tool"></button>
         <span class="kdot" id="kdot" hidden></span>
       </div>
@@ -52,7 +52,7 @@ function shell() {
     </aside>
     <main class="main" id="main">
       <div class="topbar" id="topbar"></div>
-      <div class="conv" id="conv"><div class="col" id="col"></div></div>
+      <div class="conv" id="conv" tabindex="-1"><div class="col" id="col"></div></div>
       <div class="composer-wrap">
         <div class="sugg" id="sugg" hidden></div>
         <div class="composer" id="composer">
@@ -66,6 +66,7 @@ function shell() {
         <div class="risknote" id="riskNote" role="alert" hidden></div>
         <div class="hintline" id="hintline"><span class="hl-status" id="statusSlot"></span><span class="hl-hint" id="hintTxt"></span></div>
       </div>
+      <div class="homebelow" id="homeBelow"></div>
     </main>
     <aside class="panel" id="panel" aria-label="Side panel" ${S.panel ? "" : "hidden"}><div class="ptabs" id="ptabs"></div><div class="pbody" id="pbody"></div></aside>
   </div>`;
@@ -97,8 +98,8 @@ function syncMode() {
   const code = S.mode === "code", a = $("#app"); if (!a) return;
   a.classList.toggle("mode-code", code);
   $("#modeChat")?.setAttribute("aria-selected", String(!code)); $("#modeCode")?.setAttribute("aria-selected", String(code));
-  const wm = $("#wmode"); if (wm) wm.textContent = code ? "Code" : "";
-  const fb = $("#footBtn"); if (fb) { fb.innerHTML = ICON.monitor; fb.setAttribute("data-tip", "Get apps and tools"); fb.setAttribute("data-tip-pos", "above"); fb.setAttribute("aria-label", "Get apps and tools"); }
+  const wm = $("#wmode"); if (wm) wm.textContent = code ? T("shell.mode_code") : "";
+  const fb = $("#footBtn"); if (fb) { fb.innerHTML = ICON.dl; fb.setAttribute("data-tip", T("shell.apps")); fb.setAttribute("data-tip-pos", "above"); fb.setAttribute("aria-label", T("shell.apps")); }
 }
 // Chat and Code are two views of the same chats: a code session works in a real folder or GitHub workspace.
 function setAppMode3(m) {
@@ -121,12 +122,24 @@ function toggleSide() {
   if (narrow()) { a.classList.toggle("sideopen"); return; }
   flipLayout(() => { a.classList.toggle("noside"); store("sidehidden", a.classList.contains("noside")); paneLayout(); renderTop(); });
 }
+// The shortcuts, on a sheet of their own: Ctrl or Cmd and / opens and closes it.
+function showKeys() {
+  const was = $("#keysDlg"); if (was) return byeScrim(was);
+  if ($(".scrim") || $("#onb")) return;
+  const back = document.activeElement, sc = document.createElement("div"); sc.className = "scrim dlg-scrim"; sc.id = "keysDlg";
+  sc.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="keysH"><h3 id="keysH">Keyboard shortcuts</h3>${keysHTML()}<div class="row"><button class="btn primary" id="keysOk">Done</button></div></div>`;
+  document.body.appendChild(sc);
+  const close = () => { byeScrim(sc); back?.focus?.({preventScroll: true}); };
+  sc.addEventListener("mousedown", e => { if (e.target === sc) close(); });
+  sc.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
+  $("#keysOk", sc).onclick = close; $("#keysOk", sc).focus();
+}
 function globalKeys(e) {
   const m = isMac ? e.metaKey : e.ctrlKey;
   if (e.key === "Escape") {
     // Esc closes the top-most thing that is open; with nothing open it stops the running task, wherever focus is.
     const open = $("#pop") || $("#ctx") || $(".scrim") || $("#onb") || $("#srch");
-    closePop(); closeCtx(); closeSearch(); const sc = $(".scrim:not(.dlg-scrim)"); if (sc && !$("#onb") && !$(".dlg-scrim")) sc.remove();
+    closePop(); closeCtx(); closeSearch(); const sc = $(".scrim:not(.dlg-scrim)"); if (sc && !$("#onb") && !$(".dlg-scrim")) byeScrim(sc);
     const typing = e.target?.closest?.("input, textarea, select, [contenteditable=true]") && e.target.id !== "input";
     if (!open && !typing && e.target?.id !== "input" && cfg().busy) { e.preventDefault(); stopNow(); }
   }
@@ -136,6 +149,7 @@ function globalKeys(e) {
   if (k === "n" && !e.shiftKey) { e.preventDefault(); newThread(); }
   else if (k === "k") { e.preventDefault(); openSearch(); }
   else if (k === "," || (k === "," && e.shiftKey)) { e.preventDefault(); openSettings(); }
+  else if (k === "/") { e.preventDefault(); showKeys(); }
   else if (k === "b") { e.preventDefault(); toggleSide(); }
   else if (k === "u" && !e.shiftKey && $("#fileIn") && !$(".scrim")) { e.preventDefault(); $("#fileIn").click(); }
   else if (k === "d" && e.shiftKey) { e.preventDefault(); togglePanel("diff"); }
@@ -145,7 +159,7 @@ function globalKeys(e) {
 }
 
 /* ================================== data loads ================================== */
-async function loadSettings() { S.settings = await api("/api/settings"); const k = $("#kdot"); if (k) k.className = "kdot" + (S.settings.ready ? " ok" : ""); }
+async function loadSettings() { S.settings = await api("/api/settings"); accessWords(); const k = $("#kdot"); if (k) k.className = "kdot" + (S.settings.ready ? " ok" : ""); }
 async function loadModels(refresh) {
   try { S.models = await api("/api/models" + (refresh ? "?refresh=1" : "")); } catch (e) { S.models = {models: [], favorites: [], default: "", error: e.message}; }
   if (!S.draft.model) S.draft.model = S.models.default;
@@ -217,7 +231,12 @@ async function loadSkills() { try { const r = await api("/api/skills"); S.skills
 const harness = id => (S.allHarnesses || S.harnesses).find(h => h.id === id) || S.harnesses[0] || {id: "meshpool-code", name: "meshpool code", models: "meshpool"};
 // ChatGPT sign-in runs Codex's login, which the installed app does not carry (server: codex row has `unsupported`)
 const chatgptSignInGone = () => { const c = (S.allHarnesses || S.harnesses || []).find(h => h.id === "codex"); return !!(c && c.unsupported) && !S.settings?.signed_in?.chatgpt; };
-const projName = p => (S.projects.find(x => x.path === p) || {}).name || (p || "").split(/[\\/]/).filter(Boolean).pop() || p;
+// A chat with no folder works in a private one named by an id ("4b96a5bcf150", project_store.new_scratch): people see the
+// chat's title instead, never the id.
+const OWN_DIR = /[\\/]chats[\\/][0-9a-f]{12}[\\/]*$/;
+const ownDirName = p => { const v = S.cur?.view, t = v?.workdir === p ? v : (S.threads || []).find(x => x.workdir === p); return t?.title ? clip(t.title, 60) : T('shell.own_folder'); };
+const projName = p => (S.projects.find(x => x.path === p) || {}).name || (OWN_DIR.test(p || "") ? ownDirName(p) : (p || "").split(/[\\/]/).filter(Boolean).pop()) || p;
+const fileAt = (root, path) => OWN_DIR.test(root || "") ? path : root + "/" + path;      // where a file is, for a tooltip
 
 /* ================================== sidebar ================================== */
 const NAV = {
@@ -229,13 +248,41 @@ const NAV = {
 const stateOf = t => t.state === "working" ? "run" : t.state === "waiting" ? "wait" : t.unread && !(S.cur?.id === t.id && S.view === "chat") ? "done" : "";
 const pinnedPj = () => S.pj.filter(p => p.pinned).sort((a, z) => (z.updated || 0) - (a.updated || 0));
 const chatList = () => S.threads.filter(t => !t.archived && !S.pendingDelete?.has(t.id)).sort((a, z) => (Number(z.updated) || 0) - (Number(a.updated) || 0));
+// The fixed rows, and the open page's own row above More when it has none there: whatever opened the page (More, Settings,
+// a chat), the sidebar shows its name lit, the same name in Chat and in Code.
+function navRows() {
+  const rows = NAV[S.mode === "code" ? "code" : "chat"], at = S.view === "page" ? S.page : "";
+  if (!at || rows.some(r => r[0] === at)) return rows;
+  const own = [...NAV.chat, ...MORE_PAGES.chat, ...NAV.code, ...MORE_PAGES.code].find(r => r[0] === at);
+  return own ? [...rows.slice(0, -1), own, rows[rows.length - 1]] : rows;
+}
 function navHTML() {
-  const a = S.acct || {};
-  return `<div class="nav">${NAV[S.mode === "code" ? "code" : "chat"].map(([id, label, ic]) => {
-    const on = id !== "new" && S.view === "page" && (S.page === id || (id === "more" && MORE_PAGES[S.mode === "code" ? "code" : "chat"].some(m => m[0] === S.page)));   // "New" is an action, never drawn as the current page
-    const dot = (id === "scheduled" || id === "more") && a.scheduled_unread ? `<i class="bdot" aria-label="Unread"></i>` : "";
-    return `<button class="nv ${on ? "on" : ""}" data-nv="${id}" ${id === "new" ? `id="newThread"` : ""} ${id === "search" ? `id="navSearch" data-kbd="${MOD}K"` : ""} ${id === "new" ? `data-kbd="${MOD}N"` : ""}>${ICON[ic]}<span>${label}</span>${dot}${id === "artifacts" ? `<span class="nvplus" data-nv-add="artifacts" aria-hidden="true">${ICON.plus}</span>` : ""}</button>`;
+  const a = S.acct || {}, rows = navRows();
+  return `<div class="nav">${rows.map(([id, label, ic]) => {
+    const on = id !== "new" && S.view === "page" && S.page === id;   // "New" is an action, never drawn as the current page
+    const dot = (id === "scheduled" || id === "more" && !rows.some(r => r[0] === "scheduled")) && a.scheduled_unread ? `<i class="bdot" aria-label="Unread"></i>` : "";
+    return `<button class="nv ${on ? "on" : ""}"${on ? ` aria-current="page"` : ""} data-nv="${id}" ${id === "new" ? `id="newThread"` : ""} ${id === "search" ? `id="navSearch" data-kbd="${MOD}K"` : ""} ${id === "new" ? `data-kbd="${MOD}N"` : ""}>${ICON[ic]}<span>${label}</span>${dot}${id === "artifacts" ? `<span class="nvplus" data-nv-add="artifacts" aria-hidden="true">${ICON.plus}</span>` : ""}</button>`;
   }).join("")}</div>`;
+}
+// On the home page the message box is in the middle; in a chat it is at the bottom. It glides between the two.
+function homeMove(a, home) {
+  if (a.classList.contains("homeview") === home) return;
+  const w = $(".composer-wrap"), was = w?.offsetHeight ? w.getBoundingClientRect().top : null;
+  a.classList.toggle("homeview", home);
+  if (home || was == null || !S.booted || lessMotion() || !w.offsetHeight || !w.animate) return;
+  const by = was - w.getBoundingClientRect().top;
+  if (Math.abs(by) > 4) w.animate([{transform: `translateY(${by}px)`}, {transform: "none"}], {duration: 240, easing: "cubic-bezier(.2,.8,.2,1)"});
+}
+// The day a chat was last used in, as the chat list groups them. Days are the reader's own, not 24-hour steps.
+function dayGroup(t) {
+  const at = (Number(t.updated) || 0) * 1000, d = new Date(); d.setHours(0, 0, 0, 0);
+  const back = Math.round((d - new Date(at).setHours(0, 0, 0, 0)) / 864e5);
+  return back <= 0 ? "today" : back === 1 ? "yesterday" : back <= 7 ? "week" : back <= 30 ? "month" : "older";
+}
+function recentsHTML(list) {
+  let last = "";
+  const groups = new Set(list.map(dayGroup));
+  return list.map(t => { const g = dayGroup(t), head = groups.size > 1 && g !== last ? `<li class="tday" role="presentation">${T("shell.day_" + g)}</li>` : ""; last = g; return head + thHTML(t, {}); }).join("");
 }
 const secHead = (k, label, extra = "") => `<div class="sec"><button class="sechd" data-sec="${k}" aria-expanded="${!S.collapsed.has(k)}"><span>${label}</span><span class="chev">${ICON.chev}</span></button><span class="sp"></span>${extra}</div>`;
 // A project lists all its chats, Chat or Code: one started on the project's page and routed to Code is still its chat.
@@ -272,6 +319,15 @@ function codeGroupsHTML(list) {
   }
   return out;
 }
+// Chats that wait for an answer, by name of what they need, not only by the colour of a dot: a click opens the first.
+const waitRow = (ts, key) => ts.length ? `<button class="cwait" data-waits="${esc(ts[0].id)}" title="${esc(ts.map(t => t.title).join(", "))}"><span class="dot wait"></span>${T(key, {n: ts.length})}</button>` : "";
+// The list is one stop for Tab: the open chat, the row with the focus, or the first. The arrow keys move between the
+// rows, and Shift+F10 or the menu key opens a row's menu (each of 40 rows was two stops of its own).
+function sideStops(el, at) {
+  const rows = $$(".th[data-nav]", el); if (!rows.length) return;
+  const a = document.activeElement, stop = at || (rows.includes(a) ? a : null) || rows.find(r => r.classList.contains("on")) || rows[0];
+  for (const r of rows) { r.tabIndex = r === stop ? 0 : -1; const m = $(".more", r); if (m) m.tabIndex = -1; }
+}
 function renderSide() {
   const el = $("#sideList"); if (!el) return;
   if (S.renaming) return;                              // never rebuild the list under a name being typed
@@ -287,7 +343,8 @@ function renderSide() {
       && (!q || (t.title + " " + projName(t.workdir || "")).toLowerCase().includes(q)));
     const tools = `<button class="iconbtn flt ${S.codeFind || q ? "on" : ""}" id="codeFind" data-tip="Search sessions" aria-label="Search sessions">${ICON.search}</button><button class="iconbtn flt ${fl !== "all" || by !== "folder" ? "on" : ""}" id="codeFilter" data-tip="Group and filter" aria-label="Group and filter sessions">${ICON.filter}</button>`;
     const waiting = mine.filter(t => t.state === "waiting");
-    html += (waiting.length && fl !== "waiting" ? `<button class="cwait" data-cfilter="waiting"><span class="dot wait"></span>${waiting.length} waiting for you</button>` : "")
+    html += (waiting.length && fl !== "waiting" ? `<button class="cwait" data-cfilter="waiting"><span class="dot wait"></span>${T("shell.waiting", {n: waiting.length})}</button>` : "")
+      + waitRow(all.filter(t => t.state === "waiting" && !isCodeThread(t)), "shell.waiting_in_chat")
       + secHead("recents", by === "folder" ? T("shell.sessions_by_folder") : T("shell.recents"), tools)
       + (S.codeFind || q ? `<div class="cfind"><input id="codeQ" value="${esc(S.codeQ || "")}" placeholder="Search sessions" aria-label="Search sessions" autocomplete="off" spellcheck="false"></div>` : "");
     if (open("recents")) html += list.length ? (by === "folder" ? codeGroupsHTML(list) : `<ul class="threads">${list.map(t => thHTML(t)).join("")}</ul>`)
@@ -302,8 +359,8 @@ function renderSide() {
       if (open("pinned")) html += `<ul class="threads prj">${pjs.map(p => pjRowHTML(p, all)).join("")}${pinnedChats.map(t => thHTML(t, {})).join("")}</ul>`;
     }
     html += `<button class="linkbtn addfolder" id="sideAddFolder" title="Work in a folder on this computer: it becomes a project here">${ICON.folder}<span>${T("shell.add_a_folder")}</span></button>`;
-    html += secHead("recents", T("shell.recents"));
-    if (open("recents")) html += rest.length ? `<ul class="threads">${(S.allRecents ? rest : rest.slice(0, 40)).map(t => thHTML(t, {})).join("")}</ul>${rest.length > 40 ? `<button class="linkbtn moreproj" id="moreRecents">${S.allRecents ? "Show fewer" : `Show all ${rest.length}`}</button>` : ""}` : `<div class="empty-side">${all.some(t => !isCodeThread(t) || t.project_id) ? "Everything is pinned or inside a project above." : "Your chats show up here. Start one with New."}</div>`;   // the start-one hint only when there are no chats at all (priya018)
+    html += waitRow(all.filter(t => t.state === "waiting" && !(S.view === "chat" && S.cur?.id === t.id)), "shell.waiting") + secHead("recents", T("shell.recents"));
+    if (open("recents")) html += rest.length ? `<ul class="threads">${recentsHTML(S.allRecents ? rest : rest.slice(0, 40))}</ul>${rest.length > 40 ? `<button class="linkbtn moreproj" id="moreRecents">${S.allRecents ? "Show fewer" : `Show all ${rest.length}`}</button>` : ""}` : `<div class="empty-side">${all.some(t => !isCodeThread(t) || t.project_id) ? "Everything is pinned or inside a project above." : "Your chats show up here. Start one with New."}</div>`;   // the start-one hint only when there are no chats at all (priya018)
   }
   const arch = S.threads.filter(t => t.archived && (code ? isCodeThread(t) : !isCodeThread(t)));
   if (arch.length) {
@@ -314,7 +371,7 @@ function renderSide() {
   // Rewriting identical HTML drops hover, eats a click that lands mid-rewrite, and flickers: skip it. When only the status
   // dots changed, patch them in place.
   if (el._html === html) return;
-  const shape = html.replace(/class="dot[^"]*"/g, "").replace(/class="th[^"]*"/g, "").replace(/class="nv[^"]*"/g, "");
+  const shape = html.replace(/class="dot[^"]*"/g, "").replace(/class="th[^"]*"/g, "").replace(/class="nv[^"]*"( aria-current="page")?/g, "");
   if (el._shape === shape) {
     el._html = html;
     for (const li of $$(".th[data-id]", el)) {
@@ -323,19 +380,19 @@ function renderSide() {
       const d = $(".dot", li); if (d) d.className = "dot " + stateOf(t);
     }
     for (const li of $$(".th[data-pid]", el)) li.classList.toggle("on", S.view === "project" && S.pjId === li.dataset.pid);
-    for (const b of $$(".nv[data-nv]", el)) b.classList.toggle("on", b.dataset.nv === "new" ? S.view === "chat" && !S.cur : S.view === "page" && (S.page === b.dataset.nv || (b.dataset.nv === "more" && MORE_PAGES[S.mode === "code" ? "code" : "chat"].some(m => m[0] === S.page))));
+    for (const b of $$(".nv[data-nv]", el)) { const at = S.view === "page" && S.page === b.dataset.nv; b.classList.toggle("on", at || b.dataset.nv === "new" && S.view === "chat" && !S.cur); at ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); }
     return;
   }
   const had = document.activeElement?.closest?.("#sideList") ? (document.activeElement.dataset.id || document.activeElement.dataset.pid) : "";
   const st = el.scrollTop;
   el._html = html; el._shape = shape; morph(el, html); if (el.scrollTop !== st) el.scrollTop = st;   // rows that stay keep hover, focus and their dot
   if (had) { const back = $(`[data-id="${CSS.escape(had)}"], [data-pid="${CSS.escape(had)}"]`, el); back?.focus({preventScroll: true}); }
-  paintAccount();
+  sideStops(el); paintAccount();
 }
 function paintAccount() {
   const a = S.acct; if (!a) return;
-  setTxt($("#acctPlan"), a.key_set ? "" : "Sign in"); $("#acctPlan")?.classList.toggle("warn", !a.key_set);
-  const ab = $("#acctBtn"); if (ab) { const t = a.key_set ? "Settings" : "Settings: not signed in to meshpool"; ab.setAttribute("aria-label", t); ab.dataset.tip = t; }
+  setTxt($("#acctPlan"), a.key_set ? "" : T('onb.sign_in')); $("#acctPlan")?.classList.toggle("warn", !a.key_set);
+  const ab = $("#acctBtn"); if (ab) { const t = a.key_set ? T('shell.settings') : T('signin.settings_not_signed_in'); ab.setAttribute("aria-label", t); ab.dataset.tip = t; }
   paintDots();
 }
 // One set of listeners for the whole list (it is rebuilt often): click, right-click, keyboard.
@@ -347,6 +404,7 @@ function bindSide() {
     const cgt = e.target.closest("[data-cgtog]"); if (cgt) { const key = "cg:" + cgt.dataset.cgtog; S.collapsed.has(key) ? S.collapsed.delete(key) : S.collapsed.add(key); store("collapsed", [...S.collapsed]); return renderSide(); }
     const cgn = e.target.closest("[data-cgnew]"); if (cgn) { e.stopPropagation(); return newThread(cgn.dataset.cgnew); }
     const cgm = e.target.closest("[data-cgmore]"); if (cgm) { (S.cgAll = S.cgAll || new Set()).add(cgm.dataset.cgmore); return renderSide(); }
+    const wt = e.target.closest("[data-waits]"); if (wt) return openThread(wt.dataset.waits);
     const cfl = e.target.closest("[data-cfilter]"); if (cfl) { S.codeFilter = cfl.dataset.cfilter; return renderSide(); }
     if (e.target.closest("#codeFind")) { S.codeFind = !S.codeFind; if (!S.codeFind) S.codeQ = ""; renderSide(); if (S.codeFind) $("#codeQ")?.focus(); return; }
     const more = e.target.closest("[data-tmenu]"); if (more) { e.stopPropagation(); return threadMenu({type: "click", currentTarget: more}, more.dataset.tmenu); }
@@ -372,6 +430,7 @@ function bindSide() {
     const th = e.target.closest(".th[data-id]"), pr = e.target.closest(".th[data-pid]");
     if (th) { e.preventDefault(); threadMenu(e, th.dataset.id); } else if (pr) { e.preventDefault(); projMenu(e, pr.dataset.pid); }
   });
+  el.addEventListener("focusin", e => { const r = e.target.closest?.(".th[data-nav]"); if (r && r === e.target) sideStops(el, r); });
   el.addEventListener("keydown", e => {
     if (e.target.classList?.contains("rn")) return;
     const row = e.target.closest?.("[data-nav], .nv, .vall"); if (!row || e.target !== row) return;
@@ -431,17 +490,20 @@ async function prCard(ic) {
 /* ================================== pages ================================== */
 /* The Memory and Project pages bind handlers on the persistent #col; drop them whenever the column is reused. */
 function clearColHandlers() { const c = $("#col"); if (c) for (const k of ["onclick", "onkeydown", "ondrop", "ondragover", "ondragleave", "ondragstart"]) c[k] = null; c?.classList.remove("drag"); const i = $("#input"); if (i) i.disabled = false; }
+// The side panel is about the open chat. A page or a project has none: it shuts there and comes back with the next chat.
+function panelAway() { if (S.panel) { S.panelWas = S.panel; S.panel = null; } }
 function goPage(name) {
   clearColHandlers(); window.navPush?.("page:" + name);
   leaveChat(S.cur); S.cur = null; setWorking(null);
   S.view = "page"; S.page = name; S.pjId = "";
   S.attachments = []; renderAttach?.();
   $("#app").classList.remove("sideopen");
-  if (S.panel) { S.panelWas = S.panel; }
+  panelAway();
   renderTop(); renderBar(); renderSide(); renderPanel();
   $("#col").classList.remove("loading");
   $("#conv").scrollTop = 0; $(".jumpdown")?.setAttribute("hidden", "");
   drawPage(name);
+  if (!$("#col").contains(document.activeElement)) $("#conv").focus({preventScroll: true});   // Page Down, Space and the arrows scroll the page that was opened
 }
 
 /* ================================== search dialog ================================== */
@@ -574,7 +636,7 @@ function morphKids(to, from) {
 }
 function morph(el, html) { const t = document.createElement("template"); t.innerHTML = html; morphKids(el, t.content); }
 function setHTML(el, html, tight) { if (tight) html = html.replace(/>\s+</g, "><").trim(); if (!el || el._h === html) return false; el._h = html; morph(el, html); return true; }
-function stepLabel() { const pd = planData(); return pd ? `Step ${Math.min(pd.current + 1, pd.total)} of ${pd.total}` : "Progress"; }
+function stepLabel() { const pd = planData(); return pd ? T("shell.step_of", {i: Math.min(pd.current + 1, pd.total), n: pd.total}) : T("shell.progress"); }
 function updateStep() { const el = $("#stepLbl"); if (el) setTxt(el, stepLabel()); }
 // Calm mode: for chat-mode people the internal machinery (review rounds, check findings, goal checks, the first draft before a
 // check) never shows. It stays in the events and the run trace; developer mode (mp_dev) shows it again.
@@ -589,19 +651,19 @@ function renderTop() {
   const folderChat = !onProject && !onPage && !!root && (v ? !v.scratch && !pj : !!S.draft.project);
   const title = onProject ? (pj?.name || "Project") : v ? (v.title || T("shell.new_chat")) : "";
   const open = !!S.panel && !$("#panel")?.hidden && !(typeof PVX !== "undefined" && PVX.open);      // under an open preview the panel is not shown
-  const a = $("#app"); a.classList.toggle("pageview", onPage); a.classList.toggle("homeview", !v && !onProject && !onPage);
+  const a = $("#app"); a.classList.toggle("pageview", onPage); a.classList.toggle("onproject", onProject); homeMove(a, !v && !onProject && !onPage);
   $("#topbar").classList.toggle("newt", !v);
   const topHTML = `
-    ${hidden ? `<button class="tbtn showside" id="showSide" data-tip="Show sidebar" data-kbd="${MOD}B" data-tip-pos="below" aria-label="Show sidebar">${ICON.side}<i class="ndot" ${attention() ? "" : "hidden"}></i></button>` : ""}
-    ${hidden && (v || onProject || onPage) ? `<button class="tbtn topnew" id="topNew" data-tip="New chat" data-kbd="${MOD}N" data-tip-pos="below" aria-label="${T("shell.new_chat")}">${ICON.plus}<span>${T("shell.new_chat")}</span></button>` : ""}
+    ${hidden ? `<button class="tbtn showside" id="showSide" data-tip="${T("shell.show_sidebar")}" data-kbd="${MOD}B" data-tip-pos="below" aria-label="${T("shell.show_sidebar")}">${ICON.side}<i class="ndot" ${attention() ? "" : "hidden"}></i></button>` : ""}
+    ${hidden && (v || onProject || onPage) ? `<button class="tbtn topnew" id="topNew" data-tip="${T("shell.new_chat")}" data-kbd="${MOD}N" data-tip-pos="below" aria-label="${T("shell.new_chat")}">${ICON.plus}<span>${T("shell.new_chat")}</span></button>` : ""}
     ${pj && !onProject && v ? `<button class="chip" id="pjChip" data-tip="Open project" data-tip-pos="below">${ICON.stack}<span class="cl">${esc(pj.name)}</span></button><span class="crumb" aria-hidden="true">/</span>` : ""}
-    ${!v && !onProject && !onPage && S.mode === "code" ? `<span class="toplabel">New session</span>` : ""}
-    ${v || onProject ? `<span class="title" id="ttl" data-id="${esc(v?.id || "")}" ${v ? `role="button" tabindex="0" aria-haspopup="menu" data-tip="Chat options" data-tip-pos="below"` : ""}>${esc(title)}</span>${v ? `<button class="tbtn ttlchev" id="ttlChev" aria-label="Chat options" aria-haspopup="menu">${ICON.chev}</button>` : ""}` : ""}
-    ${v ? `<button class="tbtn devbtn" id="devBtn" data-tip="This computer" data-tip-pos="below" aria-label="This computer" aria-haspopup="menu">${ICON.monitor}<i class="gdot"></i></button>` : ""}
+    ${!v && !onProject && !onPage && S.mode === "code" ? `<span class="toplabel">${T("shell.new_session")}</span>` : ""}
+    ${v || onProject ? `<span class="title" id="ttl" data-id="${esc(v?.id || "")}" ${v ? `role="button" tabindex="0" aria-haspopup="menu" data-tip="${T("shell.chat_options")}" data-tip-pos="below"` : ""}>${esc(title)}</span>${v ? `<button class="tbtn ttlchev" id="ttlChev" aria-label="${T("shell.chat_options")}" aria-haspopup="menu">${ICON.chev}</button>` : ""}` : ""}
+    ${v ? `<button class="tbtn devbtn" id="devBtn" data-tip="${T("shell.this_computer")}" data-tip-pos="below" aria-label="${T("shell.this_computer")}" aria-haspopup="menu">${ICON.monitor}</button>` : ""}
     ${folderChat ? `<button class="chip" id="projChip" data-tip="${esc(isMgd(root) ? projName(root) : root)}" data-tip-pos="below">${ICON.dir}<span class="cl">${esc(projName(root))}</span></button>` : ""}
     <span id="branchChip">${v && curMode() !== "cowork" && !v.scratch ? (S.branchHTML || {})[root] || "" : ""}</span>
     <span class="sp"></span>
-    ${v ? `<button class="tbtn stepbtn" id="panelBtn" aria-label="${open ? "Hide" : "Show"} progress" aria-pressed="${open}" data-tip="${open ? "Hide" : "Show"} progress" data-kbd="${MOD}." data-tip-pos="below">${ICON.list}<span id="stepLbl">${esc(stepLabel())}</span></button><button class="tbtn" id="shareBtn" aria-label="Export chat" data-tip="Copy or save this chat" data-tip-pos="below" aria-haspopup="menu">${ICON.share}<span>Export</span></button>` : ""}`;
+    ${v ? `<button class="tbtn stepbtn" id="panelBtn" aria-label="${T(open ? "shell.hide_progress" : "shell.show_progress")}" aria-pressed="${open}" data-tip="${T(open ? "shell.hide_progress" : "shell.show_progress")}" data-kbd="${MOD}." data-tip-pos="below">${ICON.list}<span id="stepLbl">${esc(stepLabel())}</span></button><button class="tbtn" id="shareBtn" aria-label="${T("shell.export_chat")}" data-tip="${T("shell.export_tip")}" data-tip-pos="below" aria-haspopup="menu">${ICON.share}<span>${T("shell.export")}</span></button>` : ""}`;
   if (!setHTML($("#topbar"), topHTML, true)) { renderBranch(); return; }      // nothing changed: leave the header alone
   const on = (id, fn) => { const b = $("#" + id); if (b) b.onclick = fn; };      // onclick: a kept button is bound once
   on("showSide", toggleSide);
@@ -627,18 +689,18 @@ function chatMenu(e) {
   const projects = [
     ...S.pj.map(p => ({label: p.name, icon: ICON.stack, checked: inPj && p.id === inPj.id ? true : undefined, fn: () => inPj && p.id === inPj.id || moveChat(v.id, p.id)})),
     ...(S.pj.length ? [{sep: true}] : []),
-    {label: "New project…", icon: ICON.plus, fn: async () => { const pid = await newProjectFlow({stay: true}); if (pid) moveChat(v.id, pid); }},
-    ...(inPj ? [{label: "Remove from project", icon: ICON.x, fn: () => moveChat(v.id, "")}] : []),
+    {label: T("shell.new_project_dots"), icon: ICON.plus, fn: async () => { const pid = await newProjectFlow({stay: true}); if (pid) moveChat(v.id, pid); }},
+    ...(inPj ? [{label: T("shell.remove_from_project"), icon: ICON.x, fn: () => moveChat(v.id, "")}] : []),
   ];
   ctxMenu(e, [
-    {label: t.pinned ? "Unpin" : "Pin", icon: ICON.pin, key: "p", kbd: "P", fn: () => threadAct(v.id, t.pinned ? "unpin" : "pin")},
-    {label: "Rename", icon: ICON.pencil, key: "r", kbd: "R", fn: renameTop},
-    {label: inPj ? "Move to project" : "Add to project", icon: ICON.stack, sub: projects},
-    {label: "Export chat", icon: ICON.share, fn: () => exportMenu({type: "click", currentTarget: $("#shareBtn") || $("#ttl")})},
-    {label: "Show every step", icon: ICON.list, checked: !!S.steps, kbd: `${MOD}E`, fn: toggleSteps},
+    {label: T("shell.rename"), icon: ICON.pencil, key: "r", kbd: "R", fn: renameTop},
+    {label: T(t.pinned ? "shell.unpin" : "shell.pin"), icon: ICON.pin, key: "p", kbd: "P", fn: () => threadAct(v.id, t.pinned ? "unpin" : "pin")},
+    {label: T(inPj ? "shell.move_to_project" : "shell.add_to_project"), icon: ICON.stack, sub: projects},
+    {label: T("shell.export_chat"), icon: ICON.share, fn: () => exportMenu({type: "click", currentTarget: $("#shareBtn") || $("#ttl")})},
+    {label: T("shell.show_steps"), icon: ICON.list, checked: !!S.steps, kbd: `${MOD}E`, fn: toggleSteps},
     {sep: true},
-    {label: "Archive", icon: ICON.archive, key: "a", kbd: "A", fn: () => threadAct(v.id, "archive")},
-    {label: "Delete", icon: ICON.trash, danger: true, key: "d", kbd: "D", fn: () => confirmDelete(v.id)},
+    {label: T("shell.archive"), icon: ICON.archive, key: "a", kbd: "A", fn: () => threadAct(v.id, "archive")},
+    {label: T("shell.delete"), icon: ICON.trash, danger: true, key: "d", kbd: "D", fn: () => confirmDelete(v.id)},
   ]);
 }
 function renameTop() {
@@ -647,14 +709,15 @@ function renameTop() {
   const old = v.title || "New chat";
   ttl.contentEditable = "true"; ttl.focus(); document.getSelection().selectAllChildren(ttl);
   let finished = false;
+  const back = () => { ttl.blur(); $("#input")?.focus({preventScroll: true}); };      // the name kept the focus and its frame: what was typed next went nowhere
   const done = async save => {
     if (finished) return; finished = true;
-    ttl.contentEditable = "false"; const n = ttl.textContent.trim();
+    ttl.contentEditable = "false"; ttl.scrollLeft = 0; const n = save ? chatName(ttl.textContent) : "";
     if (save && n && n !== old) { try { await post(`/api/threads/${v.id}`, {action: "rename", title: n}); v.title = n; loadThreads(); } catch (e) { toast(e.message); ttl.textContent = old; } }
     else ttl.textContent = old;
     ttl.onkeydown = null; renderTop();
   };
-  ttl.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); done(true); } if (e.key === "Escape") { e.preventDefault(); done(false); } };
+  ttl.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); done(true); back(); } if (e.key === "Escape") { e.preventDefault(); done(false); back(); } };
   ttl.onblur = () => done(true);
 }
 function devPop(e) {
@@ -677,8 +740,8 @@ function chatMarkdown() {
 function exportMenu(e) {
   if (!S.cur) return;
   ctxMenu({type: "click", currentTarget: e.currentTarget}, [
-    {label: "Copy as Markdown", icon: ICON.copy, fn: () => navigator.clipboard.writeText(chatMarkdown()).then(() => toast("Chat copied"), () => toast("Could not copy. Save it as a file instead."))},
-    {label: "Save as a file", icon: ICON.dl, fn: () => { const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(new Blob([chatMarkdown()], {type: "text/markdown"})), download: ((S.cur.view.title || "chat").replace(/[\\/:*?"<>|\x00-\x1f]+/g, "").trim().slice(0, 60) || "chat") + ".md"}); document.body.appendChild(a); a.click(); a.remove(); }},
+    {label: T("shell.copy_markdown"), icon: ICON.copy, fn: () => navigator.clipboard.writeText(chatMarkdown()).then(() => toast("Chat copied"), () => toast("Could not copy. Save it as a file instead."))},
+    {label: T("shell.save_file"), icon: ICON.dl, fn: () => { const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(new Blob([chatMarkdown()], {type: "text/markdown"})), download: ((S.cur.view.title || "chat").replace(/[\\/:*?"<>|\x00-\x1f]+/g, "").trim().slice(0, 60) || "chat") + ".md"}); document.body.appendChild(a); a.click(); a.remove(); }},
   ]);
 }
 // The branch chip: every header redraw used to run git status on the server. A fresh answer is reused for 15 s, and
@@ -700,7 +763,7 @@ async function renderBranch(force) {
   try {
     const g = await api("/api/git?root=" + encodeURIComponent(root));
     S.git = g;
-    const html = g.repo ? `<button class="chip" id="brChip" data-tip="Branch. Open the Git panel." data-tip-pos="below">${ICON.branch}${esc(g.branch)}${g.dirty ? ` · ${g.dirty} changed` : ""}</button>` : "";
+    const html = g.repo ? `<button class="chip" id="brChip" data-tip="Branch. Open the Git panel." data-tip-pos="below">${ICON.branch}<span class="cl">${esc(g.branch)}</span>${g.dirty ? `<span>· ${g.dirty} changed</span>` : ""}</button>` : "";
     S.branchHTML = {...(S.branchHTML || {}), [root]: html};
     if (curRoot() === root && el.innerHTML !== html) el.innerHTML = html;
     $("#brChip")?.addEventListener("click", () => togglePanel("git", true));
@@ -748,11 +811,13 @@ function curRoot() { return S.cur?.view?.workdir || S.draft.project || linkOf(S.
       if (!modal.contains(document.activeElement)) { const t = modal.querySelector('[autofocus],.modal,[role=dialog]'); if (t) { if (!t.hasAttribute("tabindex") && !/^(BUTTON|INPUT|A)$/.test(t.tagName)) t.setAttribute("tabindex", "-1"); t.focus?.({preventScroll: true}); } }
     } else app.inert = false;
   };
+  // The keyboard goes back to what opened the window, whether it is taken away at once or fades (byeScrim).
+  const giveBack = n => { const o = openers.get(n); if (o && o.isConnected && !top()) setTimeout(() => { const a = document.activeElement; if (!top() && (!a || a === document.body || n.contains(a))) o.focus?.({preventScroll: true}); }, 0); };
   new MutationObserver(ms => {
     syncInert();
     for (const m of ms) {
-      for (const n of m.addedNodes) if (n.nodeType === 1 && n.classList?.contains("scrim")) openers.set(n, m.target === document.body ? lastFocus : null);
-      for (const n of m.removedNodes) if (n.nodeType === 1 && n.classList?.contains("scrim")) { const o = openers.get(n); if (o && o.isConnected && !top()) setTimeout(() => { if (document.activeElement === document.body || !document.activeElement) o.focus?.({preventScroll: true}); }, 0); }
+      for (const n of m.addedNodes) if (n.nodeType === 1 && n.classList?.contains("scrim")) { openers.set(n, m.target === document.body ? lastFocus : null); n.addEventListener("mp:bye", () => { syncInert(); giveBack(n); }, {once: true}); }
+      for (const n of m.removedNodes) if (n.nodeType === 1 && n.classList?.contains("scrim")) giveBack(n);
     }
   }).observe(document.body, {childList: true});
   let lastFocus = null;

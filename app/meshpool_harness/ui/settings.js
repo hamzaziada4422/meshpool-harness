@@ -6,22 +6,24 @@
 "use strict";
 // Navigation: [page, label, icon, [the sections it holds]]. A page with several sections gets tabs under the header.
 const SET_NAV = [
-  [["account", "Account and models", "user", ["profile", "general", "models", "billing", "usage"]],
-   ["appearance", "Appearance", "palette", ["appearance", "notify"]],
-   ["personal", "Memory and instructions", "brain", ["personal", "styles", "import"]],
+  [["account", T("set.account"), "user", ["profile", "general", "models", "billing", "usage"]],
+   ["appearance", T("set.appearance"), "palette", ["appearance", "notify"]],
+   // The client's own decks have one home: the template decks are built on, and the slides they are built from.
+   ["company", T("set.company"), "stack", ["company", "library"]],
+   ["personal", T("set.memory"), "brain", ["personal", "styles", "import"]],
    // One home for each (U-S5, U-N1): the sidebar's Plugins page shows what you have and can add, this page sets each
    // kind up.
-   ["plugins", "Connectors and tools", "plug", ["connectors", "skills", "plugins", "mcp", "office", "web", "library"]],
-   ["permissions", "Permissions and privacy", "lock", ["permissions", "data"]]],
+   ["plugins", T("set.tools"), "plug", ["connectors", "skills", "plugins", "mcp", "office", "web"]],
+   ["permissions", T("set.permissions_privacy"), "lock", ["permissions", "data"]]],
 ];
 // Pages for the few who need them sit under "Advanced", closed until someone opens it or searches for them. Scheduled
 // tasks has one page, the sidebar's; its entry here opens it.
-const SET_ADV = [["agents", "Agents", "cpu", ["harnesses"]], ["caps", "Features", "tool", ["caps", "suggest"]],
-  ["code", "Code", "codebr", ["terminal", "advanced"]], ["company", "Company and brand", "stack", ["company"]],
-  ["scheduled", "Scheduled tasks", "clock", ["scheduled"]]];
+const SET_ADV = [["agents", T("set.agents"), "cpu", ["harnesses"]], ["caps", T("set.caps"), "tool", ["caps", "suggest"]],
+  ["code", T("set.code"), "codebr", ["terminal", "advanced"]],
+  ["scheduled", T("set.scheduled"), "clock", ["scheduled"]]];
 // Old addresses (#settings/privacy, #settings/models) still open the page that holds them now.
 const SET_ALIAS = {privacy: "permissions", models: "account", billing: "account", usage: "account", notify: "appearance"};
-const SET_ABOUT = ["about", "About and updates", "help", ["about"]];
+const SET_ABOUT = ["about", T("set.about"), "help", ["about"]];
 const SET_GROUPS = [...SET_NAV.flat(), ...SET_ADV, SET_ABOUT].map(([k, lb, , subs]) => [k, lb, subs]);       // kept for company.js and old callers
 // What each page holds, in the words people search with: Search matched page names only, so "folder", "approval" or
 // "ask before" found nothing and "ask" found Scheduled tasks (UX audit 0.0.18). A query matches when each of its words
@@ -32,12 +34,13 @@ const SET_WORDS = {permissions: "permission permissions folder folders allow ask
   models: "model models favorite default provider endpoint key api",
   harnesses: "agent agents codex pi hermes sign in login",
   notify: "notification notifications sound alert alerts sounds",
-  appearance: "theme dark light font text size density language",
+  appearance: "theme dark light font text size density language arabic english لغة اللغة العربية عربي الإنجليزية إنجليزي",
   caps: "feature features capability memory plan first web search browser computer",
   personal: "instructions memory about me custom style",
   styles: "style styles writing tone",
   import: "import chatgpt export zip",
   connectors: "connector connectors github gmail drive",
+  company: "company brand branding template templates logo colour colours color colors font fonts footer master potx pptx powerpoint deck decks",
   library: "slide slides library template templates layouts potx pptx icon icons chart charts deck decks",
   skills: "skill skills",
   plugins: "plugin plugins marketplace connectors mcp tools skills office excel word powerpoint add-in",
@@ -53,13 +56,11 @@ const SET_WORDS = {permissions: "permission permissions folder folders allow ask
   suggest: "suggestion suggestions next steps",
   profile: "profile name account",
   privacy: "data delete export history incognito"};
-const SET_NAMES = {profile: "Profile", appearance: "Appearance", notify: "Notifications", suggest: "Suggestions", caps: "Features", personal: "Instructions and memory", styles: "Styles", web: "Web search",
-  connectors: "Directory", skills: "Skills", plugins: "Plugin bundles", mcp: "Custom tools", general: "meshpool account", models: "Models", harnesses: "Agents",
-  usage: "Usage", billing: "Plan and billing", permissions: "Permissions", data: "Your data", import: "Import chats",
-  about: "About and updates", library: "Slide library", scheduled: "Scheduled tasks", terminal: "Terminal command", advanced: "More options", office: "Office apps"};
+const SET_NAMES = Object.fromEntries(["profile", "appearance", "notify", "suggest", "caps", "personal", "styles", "web", "connectors", "skills", "plugins", "mcp", "general", "models", "harnesses", "usage", "billing", "permissions", "data", "import", "about", "library", "scheduled", "terminal", "advanced", "office"].map(k => [k, T(k === "general" ? "signin.account" : k === "harnesses" ? "set.agents" : "set." + k)]));
 // company.js adds "Company and brand" to this list, as it did before.
 const SECTIONS = Object.entries(SET_NAMES);
-const setWords = k => (setName(k) + " " + (SET_WORDS[k] || "")).toLowerCase();
+// found by its name in either language and by the words above
+const setWords = k => (setName(k) + " " + (MP_STRINGS.en["set." + k] || "") + " " + (SET_WORDS[k] || "")).toLowerCase();
 const setMatch = (hay, q) => q.split(/\s+/).filter(Boolean).every(w => (" " + hay).includes(" " + w));
 const setName = k => SET_NAMES[k] || (SECTIONS.find(x => x[0] === k) || [])[1] || k;
 
@@ -74,18 +75,28 @@ function markSettings(sec) {
   $$("[data-sub]", st).forEach(b => b.setAttribute("aria-selected", b.dataset.sub === sec));
   try { history.replaceState(null, "", "#settings/" + g[0]); } catch (e) { /* file or sandboxed frames */ }
 }
-function closeSettings() { $(".scrim:not(.dlg-scrim):not(.srch-scrim)")?.remove(); try { if (/^#settings/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* ignore */ } }
+// A window that opened with a fade closes with one. It is out of use at once: no clicks, and nothing finds it by its name.
+function byeScrim(sc) {
+  if (!sc) return;
+  $$(".scrim-bye").forEach(x => x.remove());
+  if (!sc.isConnected || lessMotion()) { sc.remove(); return; }
+  sc.className = "scrim-bye"; sc.inert = true; sc.setAttribute("aria-hidden", "true");
+  for (const e of [sc, ...$$("[id]", sc)]) if (e.id) { e.dataset.was = e.id; e.removeAttribute("id"); }
+  sc.dispatchEvent(new CustomEvent("mp:bye"));          // the page is in use again now, not when the fade is over
+  setTimeout(() => sc.remove(), 130);
+}
+function closeSettings() { byeScrim($(".scrim:not(.dlg-scrim):not(.srch-scrim)")); try { if (/^#settings/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* ignore */ } }
 // Settings entries whose one home is a page of the app (U-N1): they open that page, never a second copy of it.
 const SET_PAGES = {scheduled: "scheduled"};
 function openSettings(sec = "profile") {
   closePop(); closeCtx(); closeSearch?.();
   if (SET_PAGES[sec]) { closeSettings(); goPage(SET_PAGES[sec]); return; }
-  $(".scrim:not(.dlg-scrim)")?.remove();
+  $$(".scrim:not(.dlg-scrim), .scrim-bye").forEach(x => x.remove());
   if (!SECTIONS.some(x => x[0] === sec)) sec = groupOfSection(sec)[2].find(k => SECTIONS.some(x => x[0] === k)) || "profile";     // a group id (#settings/privacy) opens its first page
   const g0 = groupOfSection(sec);
   const sc = document.createElement("div"); sc.className = "scrim";
   const item = ([k, lb, ic, subs]) => `<button data-g="${k}" data-first="${subs[0]}" data-l="${esc((lb + " " + subs.map(setName).join(" ") + " " + (SET_WORDS[k] || "")).toLowerCase())}" aria-current="${k === g0[0] ? "page" : "false"}">${ICON[ic] || ""}<span>${lb}</span></button>`;
-  sc.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Settings"><header class="mhead2"><h2 id="mtitle">Settings</h2><button class="iconbtn mx" aria-label="Close settings">${ICON.x}</button></header>
+  sc.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${T("shell.settings")}"><header class="mhead2"><h2 id="mtitle">${T("shell.settings")}</h2><button class="iconbtn mx" aria-label="${T("set.close")}">${ICON.x}</button></header>
     <nav class="mnav" aria-label="${T('settings.settings_sections')}"><label class="msearch">${ICON.search}<input id="mnavq" placeholder="${T('composer.search')}" aria-label="${T('settings.search_settings')}" autocomplete="off" spellcheck="false"></label>
       ${SET_NAV.map(grp => `<div class="mgrp">${grp.map(item).join("")}</div>`).join("")}
       <details class="mgrp madv" id="madv" ${SET_ADV.some(a => a[0] === g0[0]) ? "open" : ""}><summary>${T('composer.advanced')}<span class="mch">${ICON.chev}</span></summary>${SET_ADV.map(item).join("")}</details>
@@ -115,12 +126,27 @@ addEventListener("hashchange", () => { const m = /^#settings\/([\w-]+)/.exec(loc
 /* ---------- Appearance ---------- */
 function setRow(title, desc, control) { return `<div class="sr-row"><div class="sr-t"><b>${esc(title)}</b>${desc ? `<small>${esc(desc)}</small>` : ""}</div><div class="sr-c">${control}</div></div>`; }
 const selOpts = (id, opts, cur) => `<select class="sr-sel" id="${id}">${opts.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+/* The interface language (MH_UI_LANG), each one named in its own words. The strings are drawn with the page, so it reloads
+   by itself: a draft is kept as it is typed, a chat that works goes on in the server, and langKept() below brings back
+   the chat that was open, and this page. Files attached but not sent live only in the page: it asks before those go. */
+const LANGS = [["en", "English"], ["ar", "العربية"]];
+async function setLang(v) {
+  if (v === MP_LANG) return true;
+  if (S.attachments.length && !await ask({title: T("lang.files_title"), text: T("lang.files_text"), ok: T("lang.files_ok"), cancel: T("common.cancel")})) return false;
+  try { await post("/api/settings", {values: {MH_UI_LANG: v}}); } catch (e) { toast(e.message); return false; }
+  try { sessionStorage.setItem("mp_lang_kept", JSON.stringify({chat: S.cur?.id || "", pj: S.view === "project" ? S.pjId : "", page: $("#apLang") ? "appearance" : ""})); } catch (e) { /* it opens the last chat instead */ }
+  location.reload(); return true;
+}
+function langKept() { try { const k = JSON.parse(sessionStorage.getItem("mp_lang_kept")); sessionStorage.removeItem("mp_lang_kept"); return k; } catch (e) { return null; } }
+function keysHTML() {
+  return `<div class="keys">${[["Esc", store("escstop") === "off" ? "Close what is open" : "Stop the running task, or close what is open"], [`${MOD}N`, "New chat"], [`${MOD}K`, "Search"], [`${MOD}B`, "Show or hide the sidebar"], [`${MOD}U`, "Add files"], [`${MOD}E`, "Show or fold steps"],
+    [`${MOD}⇧D`, "Changes panel"], [`${MOD}J`, "Terminal"], [`${MOD},`, "Settings"], [`${MOD}/`, "These shortcuts"], ["Enter", "Send"], ["Shift+Enter", "New line"], ["/", "Commands and skills"], ["$", "Skills"],
+    ["P  R  A  D", "In a chat's menu: pin, rename, archive, delete"], ["1 – 4", "In the model menu: pick that model"]].map(([k, d]) => `<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join("")}</div>`;
+}
 function appearancePage(b, close) {
-  const keys = [["Esc", store("escstop") === "off" ? "Close what is open" : "Stop the running task, or close what is open"], [`${MOD}N`, "New chat"], [`${MOD}K`, "Search"], [`${MOD}B`, "Show or hide the sidebar"], [`${MOD}U`, "Add files"], [`${MOD}E`, "Show or fold steps"],
-    [`${MOD}⇧D`, "Changes panel"], [`${MOD}J`, "Terminal"], [`${MOD},`, "Settings"], ["Enter", "Send"], ["Shift+Enter", "New line"], ["/", "Commands and skills"], ["$", "Skills"],
-    ["P  R  A  D", "In a chat's title menu: pin, rename, archive, delete"], ["1 – 4", "In the model menu: pick that model"]];
   const th = store("theme") || "system";
-  b.innerHTML = `${close}<h3>General</h3>
+  b.innerHTML = `${close}<h3>${T("set.appearance")}</h3>
+    ${setRow(T("lang.title"), T("lang.desc"), selOpts("apLang", LANGS, MP_LANG))}
     ${setRow("Theme", "", `<div class="seg" role="radiogroup" aria-label="Theme">${[["system", "monitor", "Match the system"], ["light", "sun", "Light"], ["dark", "moon", "Dark"]].map(([v, ic, l]) => `<button role="radio" aria-checked="${th === v}" data-th="${v}" data-tip="${l}" aria-label="${l}">${ICON[ic]}</button>`).join("")}</div>`)}
     ${setRow("Interface font", "", selOpts("apFont", [["plex", "IBM Plex Sans"], ["system", "System font"]], store("font") || "plex"))}
     ${setRow("Response font", "", selOpts("apRFont", [["match", "Match interface"], ["system", "System font"], ["serif", "Serif"]], store("rfont") || "match"))}
@@ -138,12 +164,13 @@ function appearancePage(b, close) {
     ${setRow("Code font", "A font installed on this computer. Leave empty for the default.", `<input class="sr-in" id="apCodeFont" value="${esc(store("codefont") || "")}" placeholder="IBM Plex Mono" spellcheck="false" autocomplete="off">`)}
     ${setRow("Code font size", "", selOpts("apCodeSize", [["12", "12 px"], ["13", "13 px (default)"], ["14", "14 px"], ["16", "16 px"]], String(store("codesize") || 13)))}
     ${setRow("Code colours", "Colour the code in replies by its syntax.", selOpts("apCodeColor", [["on", "On"], ["off", "Off"]], store("codecolor") || "on"))}
-    <h4 class="sr-h">Keyboard shortcuts</h4><div class="keys">${keys.map(([k, d]) => `<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join("")}</div>`;
+    <h4 class="sr-h">Keyboard shortcuts</h4>${keysHTML()}`;
   const on = (id, fn) => { $("#" + id).onchange = e => { fn(e.target.value); applyAppearance(); }; };
   $$("[data-th]", b).forEach(x => x.onclick = () => { store("theme", x.dataset.th); applyAppearance(); $$("[data-th]", b).forEach(y => y.setAttribute("aria-checked", String(y === x))); });
   on("apFont", v => store("font", v)); on("apRFont", v => store("rfont", v)); on("apWidth", v => store("width", v)); on("apSize", v => store("size", v)); on("apDensity", v => store("density", v));
   on("apMotion", v => store("motion", v)); on("apContrast", v => store("contrast", v)); on("apPopups", v => store("popups", v)); on("apCodeSize", v => store("codesize", +v));
   on("apThink", v => store("thinking", v)); on("apEsc", v => store("escstop", v)); on("apCodeColor", v => store("codecolor", v));
+  $("#apLang").onchange = async e => { if (!await setLang(e.target.value)) e.target.value = MP_LANG; };
   $("#apCodeFont").onchange = e => { store("codefont", e.target.value.trim()); applyAppearance(); };
   $("#apSteps").onchange = () => { if (($("#apSteps").value === "1") !== !!S.steps) toggleSteps(); };
 }
@@ -152,17 +179,28 @@ function appearancePage(b, close) {
 // Plan and billing: what this computer runs on. The key field holds any provider's key, so "A Meshpool key is saved"
 // was shown to someone using another provider's key or a ChatGPT plan.
 // The spending limit per task (MH_BUDGET_USD): unset, blank, text, 0 or a negative number mean none (the default since
-// 0.0.36); a positive amount someone typed is the limit.
+// 0.0.36); a positive amount someone typed is the limit, up to MAX_CAP (core/usage.py MAX_BUDGET_USD: a higher one saved
+// by an older version counts as that).
+const MAX_CAP = 10000;
 function spendCap() {
   const f = (S.settings?.fields || []).find(x => x.key === "MH_BUDGET_USD") || {};
   const raw = String(f.value != null && String(f.value).trim() !== "" ? f.value : (f.default != null ? f.default : "0")).trim();
   const n = Number(raw);
-  return raw !== "" && Number.isFinite(n) && n > 0 ? n : 0;
+  return raw !== "" && Number.isFinite(n) && n > 0 ? Math.min(n, MAX_CAP) : 0;
+}
+// The amount typed in the box, {v: number} or {bad: the message}: core/usage.py clean_budget decides, and reads it the same way.
+function capTyped(raw) {
+  let t = String(raw || "").trim().replace(/[\u0660-\u0669\u06f0-\u06f9]/g, c => c.charCodeAt(0) & 15).replace(/\u066b/g, ".").replace(/\u066c/g, ",");
+  if (/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, "");
+  else if (/^(0,\d+|\d+,\d\d?|[1-9]\d{0,2}(\.\d{3})+,\d+)$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
+  const v = Number(t);
+  if (t === "" || !Number.isFinite(v) || v < 0) return {bad: "settings.cap_amount"};
+  if (v > MAX_CAP) return {bad: "settings.cap_too_high"};
+  return Number(fmtCost(v).replace(/[$,]/g, "")) === v ? {v} : {bad: "settings.cap_decimals"};
 }
 function capLine() {
   const c = spendCap();
-  return c > 0 ? `meshpool stops each task at ${fmtCost(c)}, so a mistake cannot run up a bill. You can change this in Settings, Plan and billing.`
-    : "No spending limit is set. You can set one in Settings, Plan and billing.";
+  return c > 0 ? T('onb.cap_set', {cap: fmtCost(c)}) : T('onb.cap_none');
 }
 // The host the saved base URL points at ("" when it is the default, which is meshpool.ai).
 function baseHost() {
@@ -171,8 +209,8 @@ function baseHost() {
 const isMeshHost = h => !h || /(^|\.)meshpool\.ai(:\d+)?$/i.test(h);
 function billingText(key) {
   const host = baseHost();
-  if (!isMeshHost(host)) return `meshpool is set to use ${host}, so its usage is billed there, not on your meshpool account.`;
-  return key.set ? "You are signed in to meshpool on this computer. Open your account to add credit or see invoices." : "You are not signed in to meshpool yet. Sign in to see your plan and credit.";
+  if (!isMeshHost(host)) return T('signin.billing_other', {host});
+  return T(key.set ? 'signin.billing_in' : 'signin.billing_out');
 }
 // What the key can still spend, in plain words, from /api/spend's "key". {line, empty, unknown}: the account page is
 // the answer when the gateway does not say.
@@ -198,27 +236,27 @@ function claudeRow(l) {
 // Your meshpool account (0.0.47): signing in is the only way to connect. meshpool makes a key for this computer when
 // you sign in, and the key never shows here. Sign in again switches account or renews a sign-in that has ended.
 async function providerPage(b, close) {
-  b.innerHTML = `${close}<h3>meshpool account</h3><div class="pnote">${T('onb.loading')}</div>`;
+  b.innerHTML = `${close}<h3>${T('signin.account')}</h3><div class="pnote">${T('onb.loading')}</div>`;
   let cur;
   try { [cur] = await Promise.all([api("/api/provider"), loadSettings()]); }
-  catch (e) { b.innerHTML = `${close}<h3>meshpool account</h3><div class="res bad">${esc(e.message)}</div>`; return; }
+  catch (e) { b.innerHTML = `${close}<h3>${T('signin.account')}</h3><div class="res bad">${esc(e.message)}</div>`; return; }
   const signedIn = !!cur.key_set;
   const dm = cur.default_model || S.models?.default || "";
-  b.innerHTML = `${close}<h3>meshpool account</h3>
-    <p class="lead">${signedIn ? "This computer is signed in to your meshpool account." : "Sign in with your meshpool account to start. There is nothing to copy or paste."}</p>
+  b.innerHTML = `${close}<h3>${T('signin.account')}</h3>
+    <p class="lead">${T(signedIn ? 'signin.page_signed_in' : 'signin.page_start')}</p>
     <div class="acct-card">
       <span class="acct-dot${signedIn ? " on" : ""}" aria-hidden="true"></span>
-      <span class="acct-t"><b>${signedIn ? "Signed in" : "Not signed in"}</b><small>${signedIn ? (dm ? `New chats use ${esc(modelName(dm))}.` : "Choose a model under Models.") : "meshpool opens its sign-in page in your browser."}</small></span>
-      <button class="btn${signedIn ? "" : " primary"}" id="mpSignIn" type="button">${signedIn ? "Sign in again" : "Sign in with meshpool"}</button>
+      <span class="acct-t"><b>${T(signedIn ? 'signin.state_in' : 'signin.state_out')}</b><small>${signedIn ? (dm ? T('signin.new_chats_use', {model: esc(modelName(dm))}) : T('signin.choose_a_model')) : T('signin.opens_in_browser')}</small></span>
+      <button class="btn${signedIn ? "" : " primary"}" id="mpSignIn" type="button">${T(signedIn ? 'signin.again' : 'signin.button')}</button>
     </div>
-    <p class="pvres" id="mpRes" role="status"></p>
-    <p class="pnote">${signedIn ? `<a href="${MP_SIGNIN}" target="_blank" rel="noopener">Manage your account and credit at meshpool.ai</a>` : `No account yet? <a href="${MP_SIGNUP}" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a>`}</p>`;
+    <p class="pvres" id="mpRes" role="status"></p><div id="mpWait"></div>
+    <p class="pnote">${signedIn ? `<a href="${MP_SIGNIN}" target="_blank" rel="noopener">${T('signin.manage_account')}</a>` : `${T('signin.no_account')} <a href="${MP_SIGNUP}" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a>`}</p>`;
   const say = (cls, t) => { const el = $("#mpRes", b); el.className = "pvres " + cls; el.textContent = t; };
   $("#mpSignIn", b).onclick = async () => {
     const btn = $("#mpSignIn", b); btn.disabled = true;
-    const ok = await mpSignIn((t, bad) => say(bad ? "bad" : "", t));
+    const ok = await mpSignIn((t, bad) => say(bad ? "bad" : "", t), $("#mpWait", b));
     btn.disabled = false;
-    if (ok) { await mpSignedIn(); toast("You are signed in.", 5000); providerPage(b, close); }
+    if (ok) { await mpSignedIn(); toast(T('signin.done'), 5000); providerPage(b, close); }
   };
 }
 /* ---------- Styles: the default style, the built-in ones, and the user's own ---------- */
@@ -306,12 +344,11 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
     const res = (cls, t) => { const el = $("#libRes", b); if (el) { el.className = "res " + cls; el.textContent = t; } };
     let v; try { v = await api("/api/slide-library"); } catch (e) { b.innerHTML = `${close}<h3>Slide library</h3><p class="lead">${esc(e.message)}</p>`; $(".mclose", b)?.addEventListener("click", closeSettings); return; }
     const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
-    b.innerHTML = `${close}<h3>Slide library</h3><p class="lead">meshpool comes with a slide library. Add your own templates, icons and chart styles on top. When meshpool builds slides, a layout from either library that fits a slide is drawn in the deck's colours and fonts, with the deck's own words and numbers. The files stay on this computer.</p>
-      <div class="card" style="max-width:560px;margin-bottom:12px" id="libBuilt" hidden></div>
-      <div class="card" style="max-width:560px;margin-bottom:12px" id="libOnline" hidden></div>
+    b.innerHTML = `${close}<h3>Slide library</h3><p class="lead">Add your set of ready slides, icons and chart styles. When one of them fits a page, meshpool uses it with the deck's own words and numbers, in the deck's colours and fonts. Your slides come first, then the built-in ones. The files stay on this computer.</p>
+      <p class="lead">To build decks on your PowerPoint template, with its cover, fonts, logo and footer, add it in <button class="linkbtn" id="libToCo">Company and brand</button>.</p>
       <div class="card" style="max-width:560px" id="libCard"></div>
       <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.plus}</span><h3>Add files</h3></div>
-        <p class="muted">Your PowerPoint templates (.pptx or .potx), a .zip of them, or icons and chart styles (.svg, .png). Only files that are not in the library yet are added. A large set takes a few minutes, and you can keep working.</p>
+        <p class="muted">PowerPoint files with your slides (.pptx or .potx), a .zip of them, or icons and chart styles (.svg, .png). Only files that are not in the library yet are added. A large set takes a few minutes, and you can keep working.</p>
         <div class="dropzone" id="libDrop" tabindex="0" role="button" aria-label="Choose files to add to the slide library">Drop files here, or choose them<input type="file" id="libFiles" accept=".pptx,.potx,.zip,.svg,.png,.emf,.json" multiple hidden></div>
         <div class="row" style="margin-top:8px"><button class="btn primary" id="libChoose">Choose files</button>${v.picker ? `<button class="btn" id="libPick">Choose a folder</button>` : ""}</div>
         <details class="libadv" style="margin-top:8px"><summary>Advanced</summary>
@@ -319,13 +356,17 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
           <div class="row"><button class="btn" id="libAddGo">Add</button></div></details>
         <div id="libJob" style="margin-top:8px"></div></div>
       <div class="card" style="max-width:560px;margin-top:12px" id="libDel" hidden><div class="chd"><span class="ci">${ICON.trash}</span><h3>Remove what you added</h3></div><p class="muted">Deletes the templates you added from this computer. The built-in library stays. The files you added it from stay where they are.</p><div class="row"><button class="btn danger" id="libRemove">Remove what I added</button></div></div>
-      <div class="res" id="libRes"></div>`;
+      <div class="res" id="libRes"></div>
+      <div class="card" style="max-width:560px;margin-top:12px" id="libBuilt" hidden></div>
+      <div class="card" style="max-width:560px;margin-top:12px" id="libOnline" hidden></div>`;
+    $("#libToCo", b)?.addEventListener("click", () => renderSection("company"));
     $(".mclose", b)?.addEventListener("click", closeSettings);
     let timer = 0;
     const paint = v => {
       const L = v.library || {}, J = v.job || {};
       const card = $("#libCard", b); if (!card) return false;
       const BI = L.builtin, bc = $("#libBuilt", b);
+      const mine = (v.sources || []).filter(x => x.origin === "yours");
       bc.hidden = !BI;
       if (BI) bc.innerHTML = `<div class="chd"><span class="ci">${ICON.fdeck}</span><h3>Built in</h3></div><ul class="spl"><li><span class="cn">Slides</span><span class="cs">${BI.slides}</span></li><li><span class="cn">Templates</span><span class="cs">${BI.templates}</span></li><li><span class="cn">Icons</span><span class="cs">${BI.icons}</span></li><li><span class="cn">Chart styles</span><span class="cs">${BI.charts}</span></li></ul><p class="muted" style="margin-top:8px">Comes with meshpool and is always on. It can't be changed or removed. Material by think-cell, included with their permission.</p>`;
       const O = v.online || {}, oc = $("#libOnline", b);
@@ -341,8 +382,8 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         $("#libOnlineGo", b)?.addEventListener("click", () => post("/api/slide-library", {action: "check_online"}).then(paint).catch(e => res("bad", e.message)));
       }
       card.innerHTML = `<div class="chd"><span class="ci">${ICON.fdeck}</span><h3>${L.exists ? (BI ? "Added by you" : "In your library") : (BI ? "Added by you: nothing yet" : "No library yet")}</h3></div>` + (L.exists
-        ? `<ul class="spl"><li><span class="cn">Slides</span><span class="cs">${L.slides}</span></li><li><span class="cn">Templates</span><span class="cs">${L.templates}</span></li><li><span class="cn">Icons</span><span class="cs">${L.icons}</span></li><li><span class="cn">Chart styles</span><span class="cs">${L.charts}</span></li></ul><p class="muted" style="word-break:break-all;margin-top:8px">${esc(L.path)}</p>`
-        : `<p class="muted">${BI ? "Add your own templates below. They are used together with the built-in ones." : "Add a folder below to start one."}</p>`) + (L.env ? `<p class="muted">The library is the folder MESHPOOL_KB names.</p>` : "");
+        ? `<ul class="spl">${[["Slides", L.slides], ["Templates", L.templates], ["Icons", L.icons], ["Chart styles", L.charts]].filter(([k, n], i) => n || !i).map(([k, n]) => `<li><span class="cn">${k}</span><span class="cs">${n}</span></li>`).join("")}</ul>${mine.length ? `<p class="muted" style="margin-top:8px" id="libFrom">From ${mine.slice(0, 4).map(x => esc(x.name)).join(", ")}${mine.length > 4 ? ` and ${mine.length - 4} more` : ""}. In use for new decks, before the built-in slides.</p>` : ""}<details class="libadv" style="margin-top:8px"><summary>Where the files are</summary><p class="muted" style="word-break:break-all;margin:8px 0 0">${esc(L.path)}</p></details>`
+        : `<p class="muted">${BI ? "Add your own slides below. They are used before the built-in ones." : "Add a folder below to start one."}</p>`) + (L.env ? `<p class="muted">The library is the folder MESHPOOL_KB names.</p>` : "");
       $("#libDel", b).hidden = !(L.exists && L.own && !L.env);
       const run = J.state === "running", pct = Math.round(100 * (J.fraction || 0));
       const jb = $("#libJob", b);
@@ -371,7 +412,21 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         for (const f of ok) folder = (await api(`/api/slide-library/stage?batch=${batch}&name=${encodeURIComponent(f.name)}`, {method: "POST", body: f, headers: {"Content-Type": "application/octet-stream"}})).folder;
         res("", ok.length < files.length ? `${files.length - ok.length} file${files.length - ok.length === 1 ? " was" : "s were"} left out (not a template or image).` : "");
         await add({action: "add", path: folder});
+        offerLook(ok.find(f => /\.(pptx|potx)$/i.test(f.name)));
       } catch (e) { res("bad", e.message); }
+    };
+    // Slides alone lend no cover, fonts or logo: with no template in use, one click takes them from the same file.
+    const offerLook = async f => {
+      const el = $("#libRes", b);
+      if (!f || !el || (await api("/api/company").catch(() => ({active: 1}))).active) return;
+      el.className = "res"; el.innerHTML = `Decks still have the meshpool look. <button class="linkbtn" id="libLook">Use the cover, fonts, colours and logo of ${esc(f.name)} too</button>`;
+      $("#libLook", b).onclick = async () => {
+        res("", "Reading the look...");
+        try {
+          const up = await api(`/api/upload?name=${encodeURIComponent(f.name)}`, {method: "POST", body: f, headers: {"Content-Type": "application/octet-stream"}});
+          await post("/api/company/learn", {paths: [up.path]}); res("ok", `New decks are built in the look of ${f.name}. You can change it in Company and brand.`);
+        } catch (e) { res("bad", e.message); }
+      };
     };
     const drop = $("#libDrop", b), fin = $("#libFiles", b);
     $("#libChoose", b).onclick = () => fin.click();
@@ -436,10 +491,10 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       let mode = normMode(get0("MH_AGENT_PERMISSIONS")); if (over(mode)) mode = pol.max_mode;
       const bu = (feat.features.find(f => f.id === "browser") || {}).browser_use;
       const row = f => toggleRow(f.id, f.name, f.desc, f.on && f.available, (f.locked ? lockNote : "") + (f.id === "memory" ? `<button class="linkbtn" data-go="personal" style="padding:0;text-align:left">${T('settings.manage_memory')}</button>` : f.reason ? `<small class="why" style="color:var(--del)">Not available here: ${esc(f.reason)}</small>` : f.note ? `<small class="why">${esc(f.note)}</small>` : ""), !f.available || !!f.locked);
-      b.innerHTML = `${close}<h3>${T('settings.capabilities')}</h3><p class="lead">What meshpool can do for you. Changes apply to new chats; chats already open keep what they started with.</p>
+      b.innerHTML = `${close}<h3>${T("set.caps")}</h3><p class="lead">What meshpool can do for you. Changes apply to new chats; chats already open keep what they started with.</p>
         <ul class="rows2" id="capL">${feat.features.filter(f => !f.advanced).map(row).join("")}</ul>
-        <h3 style="font-size:16px;margin:20px 0 4px">${T('settings.always_available')}</h3><p class="lead">Making Word documents, slides, spreadsheets and PDFs, reading your files, and running scripts are part of meshpool. meshpool asks first, unless you change that here.</p>
-        <label class="field"><span>${T('settings.editing_files_and_running_commands')}</span><select id="capMode" ${pol.max_mode === "ask" ? "disabled" : ""}>${Object.entries(MODES).map(([k, [lb, d]]) => `<option value="${k}" ${k === mode ? "selected" : ""} ${over(k) ? "disabled" : ""}>${lb}: ${d.toLowerCase()}</option>`).join("")}</select><small>The starting point for new chats. You can change it for one chat from the settings button next to the message box.</small>${pol.max_mode ? lockNote : ""}</label>
+        <h3 style="font-size:16px;margin:20px 0 4px">${T('settings.always_available')}</h3><p class="lead">Making Word documents, slides, spreadsheets and PDFs, reading your files, and running scripts are part of meshpool. Choose here how much of it runs without a question.</p>
+        <label class="field"><span>${T('settings.editing_files_and_running_commands')}</span><select id="capMode" ${pol.max_mode === "ask" ? "disabled" : ""}>${Object.entries(MODES).map(([k, [lb, d]]) => `<option value="${k}" ${k === mode ? "selected" : ""} ${over(k) ? "disabled" : ""}>${esc(lb)}</option>`).join("")}</select><small id="capModeD"></small><small>The starting point for new chats. You can change it for one chat from the settings button next to the message box.</small>${pol.max_mode ? lockNote : ""}</label>
         <label class="field"><span>${T('settings.harness_for_new_chats')}</span><select id="capHarness"><option value="meshpool-auto">Auto (recommended)</option>${harnessChoices().map(h => `<option value="${esc(h.id)}" ${h.id === store("harness_default") ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select><small>Auto picks the agent that suits each request. Choose one here to use it for every new chat; you can still change it for one chat from the model menu.</small></label>
         ${bu ? `<label class="field"><span>${T('settings.browser_for_browser_use')}</span><select id="capBrowser">${bu.modes.map(m => `<option value="${m.id}" ${m.id === bu.mode ? "selected" : ""} ${m.available ? "" : "disabled"}>${esc(m.name)}${m.available ? "" : " (not found)"}</option>`).join("")}</select><small id="capBrowserD"></small></label>
         <label class="field" id="capCdpW"><span>${T('settings.debugging_address')}</span><input id="capCdp" value="${esc(bu.cdp_url)}" placeholder="${esc(bu.default_cdp_url)}"><small>The address your browser listens on, from --remote-debugging-port.</small></label>
@@ -452,7 +507,9 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         catch (e) { x.checked = !x.checked; res("capRes", "bad", e.message); }
       });
       $("#capHarness").onchange = () => { const v = $("#capHarness").value; store("harness_default", v === "meshpool-auto" ? null : v); if (!S.cur) { S.draft.harness = modeHarness(); renderBar(); renderHero(); } res("capRes", "ok", "Saved. New chats use it."); };
-      $("#capMode").onchange = async () => { try { await post("/api/settings", {values: {MH_AGENT_PERMISSIONS: $("#capMode").value}}); S.draft.mode = ""; renderBar(); res("capRes", "ok", T('settings.saved_new_chats_start_this')); } catch (e) { res("capRes", "bad", e.message); } };
+      const showMode = () => { $("#capModeD", b).textContent = (MODES[$("#capMode", b).value] || [])[1] || ""; };   // what the choice means, under the box: in the options it made them wider than the page
+      showMode();
+      $("#capMode").onchange = async () => { showMode(); try { await post("/api/settings", {values: {MH_AGENT_PERMISSIONS: $("#capMode").value}}); S.draft.mode = ""; renderBar(); res("capRes", "ok", T('settings.saved_new_chats_start_this')); } catch (e) { res("capRes", "bad", e.message); } };
       if (bu) {
         const showBu = () => { const m = bu.modes.find(x => x.id === $("#capBrowser").value) || {}; $("#capBrowserD").textContent = `${m.desc || ""} (${m.detail || ""})`; $("#capCdpW").hidden = m.id !== "attach"; };
         $("#capBrowser").onchange = $("#capCdp").onchange = $("#capShow").onchange = async () => { showBu(); try { await post("/api/browser-use", {mode: $("#capBrowser").value, cdp_url: $("#capCdp").value, show_window: $("#capShow").value === "1"}); res("capRes", "ok", "Saved. New chats use it."); } catch (e) { res("capRes", "bad", e.message); } };
@@ -463,21 +520,21 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       const sp = await api("/api/spend").catch(() => ({billing_url: ACCOUNT_URL}));
       const key = (S.settings?.fields || []).find(f => f.key === "MESHPOOL_API_KEY") || {};
       b.innerHTML = `${close}<h3>${T('settings.plan_and_billing')}</h3><p class="lead">Plans, payment methods and invoices are managed on your meshpool account. meshpool does not take payments in the app.</p>
-        <div class="card" style="max-width:480px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>${isMeshHost(baseHost()) ? "meshpool account" : T('settings.billed_by_provider')}</h3></div>
+        <div class="card" style="max-width:480px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>${isMeshHost(baseHost()) ? T('signin.account') : T('settings.billed_by_provider')}</h3></div>
           <p class="muted" id="bWhat">${esc(billingText(key))}</p>
           ${key.set && isMeshHost(baseHost()) ? `<p id="bCredit" class="${creditLeft(sp.key).empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:4px 0 12px">${esc(creditLeft(sp.key).line)}</p>` : ""}
-          <div class="row">${!isMeshHost(baseHost()) ? "" : key.set ? `<button class="btn primary" id="bOpen">${T('settings.open_my_account')}</button>` : `<button class="btn primary" id="bSign">Sign in with meshpool</button>`}<button class="btn" id="bUsage">${T('settings.see_usage')}</button></div></div>
+          <div class="row">${!isMeshHost(baseHost()) ? "" : key.set ? `<button class="btn primary" id="bOpen">${T('settings.open_my_account')}</button>` : `<button class="btn primary" id="bSign">${T('signin.button')}</button>`}<button class="btn" id="bUsage">${T('settings.see_usage')}</button></div></div>
         <div class="card" style="max-width:480px;margin-top:12px" id="bCapCard"><div class="chd"><span class="ci">${ICON.bolt}</span><h3>Spending limit per task</h3></div>
           <p class="muted">Each message you send is one task. meshpool stops it at this amount in US dollars, so a mistake cannot run up a bill. Type 0 for no limit.</p>
-          <label class="field field-narrow"><span>Stop each task at (USD)</span><input id="bCap" type="number" min="0" step="0.5" inputmode="decimal" value="${esc(String(spendCap()))}"></label>
+          <label class="field field-narrow"><span>Stop each task at (USD)</span><input id="bCap" type="text" inputmode="decimal" autocomplete="off" value="${esc(String(spendCap()))}"></label>
           <div class="pvact"><button class="btn primary" id="bCapSave">Save</button><span class="pvres" id="bCapRes" role="status"></span></div></div>`;
       if ($("#bOpen")) $("#bOpen").onclick = () => openExternal(sp.billing_url || ACCOUNT_URL);
       if ($("#bSign")) $("#bSign").onclick = () => renderSection("general");
       $("#bUsage").onclick = () => renderSection("usage");
       $("#bCapSave").onclick = async () => {
-        const raw = $("#bCap").value.trim(), n = Number(raw), res = $("#bCapRes");
-        if (raw === "" || !Number.isFinite(n) || n < 0) { res.className = "pvres bad"; res.textContent = "Type an amount in dollars, like 5. Type 0 for no limit."; return; }
-        try { await post("/api/settings", {values: {MH_BUDGET_USD: String(n)}}); await loadSettings(); res.className = "pvres ok"; res.textContent = n > 0 ? `Saved. Each task stops at ${fmtCost(n)}.` : "Saved. There is no spending limit."; }
+        const raw = $("#bCap").value.trim(), bad = capTyped(raw).bad, res = $("#bCapRes");
+        if (bad) { res.className = "pvres bad"; res.textContent = T(bad); return; }
+        try { await post("/api/settings", {values: {MH_BUDGET_USD: raw}}); await loadSettings(); const c = spendCap(); $("#bCap").value = String(c); res.className = "pvres ok"; res.textContent = c > 0 ? `Saved. Each task stops at ${fmtCost(c)}.` : "Saved. There is no spending limit."; }
         catch (e) { res.className = "pvres bad"; res.textContent = e.message; }
       };
     } else if (sec === "data") {
@@ -486,7 +543,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         <div class="card" style="max-width:560px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>${T('settings.where_your_messages_go')}</h3></div>
           <p class="muted">Your files and chats stay on this computer. When you send a message, the message and the parts of files meshpool reads for it go to meshpool.ai, which passes them to the company that makes the model you chose.</p>
           ${d.model_line ? `<p><b>${esc(d.model_line)}</b></p>` : ""}
-          ${d.web_search_on ? `<p class="muted">Web search sends your search words to a search service. Turn the internet off under Capabilities to stop that.</p>` : ""}
+          ${d.web_search_on ? `<p class="muted">Web search sends your search words to a search service. Turn the internet off in Settings, Features to stop that.</p>` : ""}
           <p class="muted"><button class="linkbtn" id="dHow" style="padding:0">${T('settings.how_each_company_handles_your')}</button></p>
           <p class="muted" id="dLinks"><a href="https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/DATA.md" target="_blank" rel="noopener">${T('settings.where_your_data_goes')}</a> · <a href="https://meshpool.ai/privacy" target="_blank" rel="noopener">${T('settings.privacy_policy')}</a> · <a href="https://meshpool.ai/terms" target="_blank" rel="noopener">${T('settings.terms_of_use')}</a></p></div>
         <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.folder}</span><h3>${T('settings.where_it_is')}</h3></div><p class="muted" style="word-break:break-all">${esc(d.folder)}</p><p class="muted">${d.chats} chat${d.chats === 1 ? "" : "s"}${d.code ? `, ${d.code} code session${d.code === 1 ? "" : "s"}` : ""}, ${d.bytes > 1048576 ? (d.bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(d.bytes / 1024)) + " KB"} of history.</p><div class="row"><button class="btn" id="dOpen">${T('settings.browse_the_folder')}</button></div></div>
@@ -553,7 +610,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       await base(sec);
       try {
         const [sp] = await Promise.all([api("/api/spend")]);
-        const k = sp.key, days = sp.days || [];
+        const k = sp.key, days = sp.days || [], used = days.filter(d => d.calls);
         const pct = k.available && k.budget ? Math.min(100, Math.round(100 * k.spent / k.budget)) : null;
         const money = fmtCost;
         // N3: each day's cost from the price table, and what the key itself was charged that day where the gateway
@@ -567,7 +624,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
           ${cl.unknown ? `<p id="spCredit" class="muted" style="margin:0 0 12px">Your credit is shown on meshpool.ai. <button class="linkbtn" id="spOpen" type="button" style="padding:0">Open my account</button></p>` : `<p id="spCredit" class="${cl.empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:0 0 8px">${esc(cl.line)}</p>`}
           ${k.available ? `<p style="font-size:var(--fs-xl);font-weight:600;margin:0 0 4px">${money(k.spent)}${k.budget ? ` <span class="muted" style="font-size:var(--fs-s);font-weight:400">of ${money(k.budget)}</span>` : ""}</p>${pct !== null ? `<div class="spbar ${pct >= 90 ? "bad" : pct >= 70 ? "warn" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><i style="width:${pct}%"></i></div>` : `<p class="muted">No spending limit is set on this key.</p>`}`
             : ""}
-          ${days.length ? `<div class="spsub" style="margin-top:12px">By day, on this computer</div><ul class="spl">${days.slice(0, 7).map(d => `<li><span class="cn">${esc(d.day)}</span><span class="cs">${esc(dayLine(d))}</span></li>`).join("")}</ul>` : ""}
+          ${used.length ? `<div class="spsub" style="margin:16px 0 8px">By day, on this computer</div><ul class="spl" id="spDays">${used.slice(0, 7).map(d => `<li><span class="cn">${esc(new Date(d.day + "T12:00").toLocaleDateString("en", {weekday: "short", day: "numeric", month: "short"}))}</span><span class="cs">${esc(dayLine(d))}</span></li>`).join("")}</ul>` : ""}
           ${listed > 0 && Math.abs(saved) > 1e-9 ? `<p class="${saved < 0 ? "bad" : "muted"}" id="spSaved">${saved < 0 ? `These calls cost ${money(-saved)} more than the labs' list prices` : `Saved ${money(saved)} vs provider list prices`} in the last ${days.length === 1 ? "day" : days.length + " days"}, on calls whose list price is known (USD, the lab's list price; DeepSeek's off-peak list).</p>` : ""}</div>`;
         const h3 = $("h3", b); if (h3) h3.insertAdjacentHTML("afterend", ""); b.querySelector(".lead")?.insertAdjacentHTML("afterend", card); $("#spOpen", b)?.addEventListener("click", () => openExternal(sp.billing_url || ACCOUNT_URL));
       } catch (e) { /* the page below still works */ }

@@ -81,10 +81,10 @@ def test_the_mode_has_a_name_a_warning_and_its_spellings(env):
 def test_the_chat_layout_mode_picker_offers_it_with_a_warning():
     app = (UI / "app.js").read_text(encoding="utf-8")
     composer = (UI / "composer.js").read_text(encoding="utf-8")
-    line = next(x for x in app.splitlines() if x.startswith("const MODES = "))
-    m = re.search(r'skip: \["([^"]+)", "([^"]+)"\]', line)
-    assert m and m.group(1) == "Skip permissions" and m.group(2).startswith("Dangerous")
-    assert "—" not in m.group(2)
+    assert "const MODES = Object.fromEntries(ACCESS.map(" in app
+    en = json.loads((UI / "strings" / "en.json").read_text(encoding="utf-8"))
+    assert en["access.skip"] == "Skip permissions" and en["access.skip_desc"].startswith("Dangerous")
+    assert "—" not in en["access.skip_desc"]
     # the picker under the message box and the model menu's Access list both build from one list, skip in red; only the
     # teams profile (plain labels) leaves it out, unless the chat already runs in it
     helper = composer[composer.index("function modeItems(c)"):]
@@ -92,7 +92,7 @@ def test_the_chat_layout_mode_picker_offers_it_with_a_warning():
     assert 'danger: ["skip", "bypass"].includes(k)' in helper and "Object.entries(MODES)" in helper
     assert '!["skip", "bypass"].includes(k) || !prof().plain_permission_labels || c.mode === k' in helper
     assert composer.count("...modeItems(c)") == 2
-    assert 'skip: "Skip permissions"' in composer
+    assert 'const ACCESS = ["ask", "edits", "auto", "skip", "bypass"];' in composer
     # picking it saves it as the mode new chats start in, so a new chat does not fall back to asking
     body = app[app.index("async function setMode(m)"):]
     body = body[:body.index("\n}\n")]

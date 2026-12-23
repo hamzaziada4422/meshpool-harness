@@ -18,7 +18,7 @@ def _inputs(workdir: str, files: list[str] | None) -> list[str]:
     """The files given with the request; with none given (the CLI), the input files in the work folder."""
     if files:
         return list(files)
-    return [str(f) for f in sorted(Path(workdir).iterdir()) if f.is_file()
+    return [str(f) for f in sorted(Path(workdir).iterdir()) if f.is_file() and not f.name.startswith(".")
             and f.suffix.lower() in (".md", ".txt", ".pdf", ".docx", ".pptx", ".potx", ".xlsx", ".csv")]
 
 
@@ -96,7 +96,18 @@ LOOK_WORDS = re.compile(r"(?i)\b(?:template|design|style|look|brand(?:ing)?|them
 
 
 def asks_for_look(task: str, decks: list | None) -> bool:
-    return bool(decks) and bool(LIKE_THESE.search(task or "") or LOOK_WORDS.search(task or ""))
+    from engines.forge.follow import TEMPLATE_NAME          # a file that says it is a template is one, whatever the words are
+    return bool(decks) and bool(LIKE_THESE.search(task or "") or LOOK_WORDS.search(task or "")
+                                or any(str(d).lower().endswith(".potx") or TEMPLATE_NAME.search(Path(d).name) for d in decks))
+
+
+def once_only(prof: dict | None, answer: str) -> str:
+    """A template attached in a chat was used for this deck alone: the reply says so, and where to keep it."""
+    src = (prof or {}).get("source_deck")
+    if not src or "NOT used" in answer:
+        return ""
+    return (f" The look of {Path(str(src)).name} is used for this deck only. To use it for every new deck, the user adds the file in "
+            "Settings, Company and brand.")
 
 
 LOOK_PROBLEM: dict = {"why": None, "note": None}   # why a requested company look could not be applied, and what of the
@@ -162,7 +173,7 @@ def ensure_closing(pptx: str, template: str | None) -> bool:
         from pptx import Presentation
         prs = Presentation(str(pptx))
         sl = list(prs.slides)
-        pat = re.compile(r"(?i)closing|thank|^end\b|contact|back ?cover|disclaimer|legal notice")
+        from engines.forge.client_frame import CLOSING_RX as pat
         if not sl or pat.search(sl[-1].slide_layout.name or "") or sl[-1]._element.cSld.get("name") == "ov_closing":
             return False
         want = {l.name for l in Presentation(str(template)).slide_layouts}
@@ -170,6 +181,7 @@ def ensure_closing(pptx: str, template: str | None) -> bool:
         if not lay:
             return False
         ns = prs.slides.add_slide(lay[0])
+        ns._element.cSld.set("name", "arch:end")          # the checks hold a closing page to its own layout, not to the content pages'
         for ph in list(ns.placeholders):
             if "TITLE" in str(ph.placeholder_format.type):
                 ph.text_frame.text = "Thank you"
@@ -224,6 +236,7 @@ def brand_from(task: str, files: list[str] | None = None) -> tuple[dict, dict | 
     the attached deck'), else the profile the request names or the active one (Settings > Company); colour words in
     the request ('ocean theme', 'accent #7C3AED') override its colours. ({...}, profile or None)."""
     asked = theme_from(task)
+    own = _own_words(task)                             # the user's own words, when they came along with the request
     prof = None
     LOOK_PROBLEM["why"] = LOOK_PROBLEM["note"] = None
     try:
@@ -255,11 +268,25 @@ def brand_from(task: str, files: list[str] | None = None) -> tuple[dict, dict | 
     gone = B.master_missing(prof)
     if gone:                                                     # the profile's master is gone: said, never silent
         LOOK_PROBLEM["why"] = gone
+    if asked and own:                  # "navy theme" the agent wrote into its request is no wish of the user: a client's
+        asked = _said(asked, own)      # deck came out navy on their own black and teal template (0.0.52)
     if asked:
         look = with_asked_colours(B, prof, asked)
     else:
         look = B.render_kwargs(prof)
     return look, prof
+
+
+def _own_words(task: str) -> str:
+    from engines.forge import units as UN
+    words = UN.split_user_words(task)[1] or UN.user_words()
+    return re.sub(r"(?m)^Attached files.*$", " ", words)       # a file called "navy.pptx" is not a colour
+
+
+def _said(asked: dict, own: str) -> dict | None:
+    """The part of a look that the user's own words name: "make it navy", "Georgia", "#7C3AED"."""
+    t = own.lower()
+    return {k: v for k, v in asked.items() if re.search(r"(?<![a-z0-9])" + re.escape(str(v).lower()) + r"(?![a-z0-9])", t)} or None
 
 
 def with_asked_colours(B, prof: dict, asked: dict) -> dict:
@@ -808,6 +835,8 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
             return {"ok": True, "answer": f"Changed {saved.name}: only what you asked, the other pages are untouched."
                     + (f" {len(got['issues'])} layout notes remain." if got["issues"] else "") + beside_note(out, saved),
                     "artifacts": [str(saved)], "evidence": [], "turns": got["calls"], "reason": "done"}
+    from engines.forge import parts as _PT
+    _PT.use_pictures(workdir, run)                              # and those the deck was built with
     slides = _json.loads((run / "slides.json").read_text())
     slides = slides.get("slides", slides) if isinstance(slides, dict) else slides
     from engines.forge.notes import QA_KEY
@@ -1048,6 +1077,8 @@ def _revise_added(task: str, deck: Path, run: Path, rec: dict, which: list[int],
                            "remove the old slide.")}
     first = placed[0]
     local = [n - first + 1 for n in which]           # the add run built the new slides on their own, from 1
+    from engines.forge import parts as _PT
+    _PT.use_pictures(workdir, run)                              # and those the deck was built with
     slides = _json.loads((run / "slides.json").read_text())
     slides = slides.get("slides", slides) if isinstance(slides, dict) else slides
     from engines.forge.notes import QA_KEY
@@ -1662,14 +1693,15 @@ def keep_only(pptx: str, title: str, archetype: str | None = None) -> int | None
             if i != idx:
                 prs.part.drop_rel(sid.rId)
                 ids.remove(sid)
+        from engines.forge.merge import _renumber
         for sh in prs.slides[0].shapes:              # a lone page has no section number and is page 1
             if getattr(sh, "has_text_frame", False) and sh.has_text_frame:
                 t = sh.text_frame.text.strip()
                 runs = sh.text_frame.paragraphs[0].runs
                 if sh.name.endswith("SectionNo") and t.isdigit() and runs:
                     runs[0].text = ""
-                elif sh.name == "Firm" and t.isdigit() and runs:
-                    runs[0].text = "1"
+                elif sh.name == "Firm" and t.isdigit():
+                    _renumber(sh._element, 1)
         prs.save(pptx)
         try:                                         # slides.json describes the delivered deck
             sj = Path(pptx).parent / "slides.json"
@@ -1809,6 +1841,40 @@ def _dropped(e: BaseException) -> bool:
     return isinstance(e, (ConnectionError, TimeoutError, _sp.TimeoutExpired)) and not isinstance(e, PermissionError)
 
 
+def _steady(run, workdir: str):
+    """run(), and when it stops on an error of its own, twice more from its journal: first without its last few steps,
+    then without anything written since the plan. What broke it is nearly always one reply of the model, and the same
+    question asked again gets another (0.0.52: one stray number in one chart ended a deck ten minutes into its build)."""
+    from engines.forge.research import NeedFacts
+    from meshpool_harness import checkpoint as CP
+    was = os.environ.get("MH_RESUME")
+    try:
+        for go in range(3):
+            try:
+                return run()
+            except NeedFacts:
+                raise
+            except Exception as e:  # noqa: BLE001 - see above
+                cp = CP.Checkpoint(workdir, read=True)
+                steps = cp.steps()
+                if go == 2 or _dropped(e) or not steps:
+                    raise
+                at = max(0, len(steps) - 4)
+                if go:                          # back to the plan: the replies the first slide was written from go too
+                    at = next((i for i, s in enumerate(steps) if s.startswith(("slide:", "code"))), len(steps) // 2)
+                    while at and steps[at - 1].startswith("call:"):
+                        at -= 1
+                n = cp.forget_from(steps[at])
+                swallowed(e, "forge.engine.steady")
+                print(f"BUILD: {type(e).__name__}: {str(e)[:200]}; {n} steps are done again", file=sys.stderr)
+                os.environ["MH_RESUME"] = "1"
+    finally:
+        if was is None:
+            os.environ.pop("MH_RESUME", None)
+        else:
+            os.environ["MH_RESUME"] = was
+
+
 def facts_question(e: BaseException) -> dict:
     """Strict mode (MH_DECK_STRICT_FACTS=1) stops a deck that has too few sourced figures to stand on (NeedFacts).
     That is not a crash: the user is asked for the sources, through the job's "needs an answer" step (0.0.32 audit,
@@ -1852,6 +1918,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     from engines.forge import units as _UN
     task, words = _UN.split_user_words(task or "")    # the user's own words: units and counts (units.py), and the
     _UN.set_user_words(words)                           # brief itself (lead_with_user_words), on every path below
+    from engines.forge import parts as _PT
+    _PT.use_pictures(workdir)                                   # the pictures the user attached
     m = REVISE_RE.match(task or "")
     if m:                                                       # revise_slides: the user's follow-up on a built deck
         name = m.group(1).strip()
@@ -1995,7 +2063,14 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     wanted = 1 if one else max(slides, len(fixed) + 3) if fixed else slides
     _tsrc = ((look or {}).get("brand") or {}).get("template_file")
     if _tsrc and prof and not one and wanted >= 6 and Path(str(_tsrc)).is_file():
-        wanted = wanted - 2                      # the template's own cover and closing are added after the build: the writer gets the rest
+        try:                                     # the template's closing slide is added after the build: the writer gets
+            from engines.forge import template_ends as _TE0      # the rest (its cover replaces the deck's own)
+            from pptx import Presentation as _P0
+            from engines.forge.client_frame import closing_layout as _cl0
+            _t0 = _P0(str(_tsrc))                # (a template with no slides of its own ends on its closing layout)
+            wanted -= _TE0.closing_slide(_t0) is not None or _cl0(_t0) is not None
+        except Exception as _e0:  # noqa: BLE001
+            swallowed(_e0, "forge.engine.template_count")
     brief_text = _brief(task, workdir, files)
     if review and review.get("thesis"):
         from engines.forge import stress as ST
@@ -2007,7 +2082,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         if SEL.wanted() > 1:                                   # best of N builds, graded (MH_BEST_OF; off by default)
             res = SEL.best_of(brief_text, workdir, SEL.wanted(), build, client=client, slides_wanted=wanted, **kw_)
         else:
-            res = build(brief_text, workdir, wanted, client=client, task_id=task_id, **kw_)
+            res = _steady(lambda: build(brief_text, workdir, wanted, client=client, task_id=task_id, **kw_), workdir)
     except NeedFacts as e:
         return facts_question(e)
     except Exception as e:  # noqa: BLE001 - a drawn deck is a draft with the reason; anything else goes up
@@ -2043,6 +2118,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                  "the details are in qa.json next to the deck)." if left or failing else
                  "All checks that ran passed." if res.get("not_checked") else "All checks passed."))
     answer += look_notice(look, pptx, bool(prof))
+    answer += once_only(prof, answer)
     from engines.forge import timeline as TLN               # the finishing calls run under the build's call policy and
     gclient = TLN.GuardedClient(client) if client is not None else None   # journal (a resumed job pays for them once)
     post_lost: list = []
@@ -2096,7 +2172,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     try:                                                       # a page that is still only a title after the repair passes is cut, and the reply says so
         from engines.forge import codedeck as _CDK
         from pptx import Presentation as _P4
-        _bad = [n for n in _CDK.empty_pages(Path(str(pptx))) if n < len(_P4(str(pptx)).slides)]
+        _bad = [n for n in _CDK.bare_pages(Path(str(pptx))) if n < len(_P4(str(pptx)).slides)]
         if _bad:
             _pr = _P4(str(pptx))
             _lst = _pr.slides._sldIdLst
@@ -2104,6 +2180,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                 _sid = list(_lst)[_n - 1]
                 _pr.part.drop_rel(_sid.rId)
                 _lst.remove(_sid)
+            from engines.forge.merge import renumber as _renum
+            _renum(_pr)                                        # the pages after the cut move up
             _pr.save(str(pptx))
             _k = len(_pr.slides)
             answer = re.sub(r"(Built [^:]+: )\d+ slides?", lambda m_: f"{m_.group(1)}{_k} slide{'s' if _k != 1 else ''}", answer, count=1)

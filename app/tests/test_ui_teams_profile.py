@@ -103,11 +103,11 @@ def test_no_code_tab_no_agent_picker_only_fast_and_best(page):
     page.click("#ctx .mi >> text=Best")
     page.wait_for_timeout(200)
     assert page.inner_text("#mPill .lbl").strip() == "Best"
-    assert page.inner_text("#aPill").strip() == "Ask before changing files"
+    assert page.inner_text("#aPill").strip() == "Ask before risky steps"
     page.click("#aPill")
     page.wait_for_selector("#ctx .mi")
     perms = page.eval_on_selector_all("#ctx .mi .ml", "els => els.map(e => e.childNodes[0].textContent.trim())")
-    assert perms == ["Ask before changing files", "Change files without asking", "Work without asking"], perms
+    assert perms == ["Ask before risky steps", "Change files without asking", "Work without asking"], perms
     page.keyboard.press("Escape")
     assert page.errors == [], page.errors
 
@@ -124,7 +124,7 @@ def test_the_sample_card_produces_a_file(page, app):
     assert page.evaluate("() => !S.cur")
     page.click("#fcGo")
     page.wait_for_function("() => S.cur && S.cur.view && S.cur.view.workdir", timeout=60000)
-    # Ask before changing files (the default): the write waits for the user's yes, as it would for a real user
+    # Ask before risky steps (the default): the command that writes it waits for the user's yes, as it would for a real user
     page.wait_for_selector("button:has-text('Allow just this')", timeout=60000)
     page.click("button:has-text('Allow just this')")
     try:

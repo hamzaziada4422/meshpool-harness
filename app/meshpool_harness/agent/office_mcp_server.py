@@ -217,17 +217,19 @@ def _run_job(jid: str, should_stop=None):
 SAVE_AS: dict[str, str] = {}   # job id -> the file name the user asked for (save_as)
 
 
-def _report(jid: str, reused: str = "") -> tuple[str, bool]:
+def _report(jid: str, reused: str = "", as_is: bool = False) -> tuple[str, bool]:
     """The job's report, with the file already under the name the user asked for (save_as). The engine's own name for
     it is never in the text: Lina's reply said "the engine also named its first output sales_2025_clean.xlsx"."""
     want = SAVE_AS.get(jid)
     j = OJ.JOBS.get(jid, {})
+    if as_is and j.get("stopped"):
+        OJ._as_is(jid)                           # before the name below, so that the draft gets it too
     saved, old = "", ""
     if want and j.get("done") and j.get("result"):
         before = [m for m in OJ._made(j) if m.suffix.lower() == Path(want).suffix.lower()]
         old = before[0].name if before else ""
         saved = _save_copy(jid, want)
-    text, failed = OJ.report(jid, reused=reused)
+    text, failed = OJ.report(jid, reused=reused, as_is=as_is)
     if saved and not failed:
         new = Path(j.get("saved_as") or "").name
         if old and new and old != new:
@@ -308,6 +310,7 @@ def _scope() -> str:
 
 
 def _engine(engine: str, request: str, files: list | None, save_as: str | None = None) -> tuple[str, bool]:
+    files = _with_attached_template(files) if engine == "slides" else files      # office_task comes here on its own
     paths, missing = OJ.resolve_files(_project(), files)
     if missing:
         return f"Input file not found: {missing}", True
@@ -391,16 +394,46 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
     if reused == "running":                      # a retry of a build that still runs: wait on it, never a second one
         _wait_job(OJ.JOBS[jid])
         return _report(jid)
+    out = _run_and_report(jid)
+    if lost_note and isinstance(out, tuple):
+        return lost_note + str(out[0]), out[1]
+    return out
+
+
+def _run_and_report(jid: str):
     from meshpool_harness.agent.mcp_stdio import stop_check
     # The job runs on after this call returns. Only the user's Stop ends it: a client that gave up waiting has not
     # asked for that, and killing the job made the agent build the same workbook again (Lina).
     t = threading.Thread(target=_run_job, args=(jid, stop_check()), daemon=True)
     t.start()
     _wait_job(OJ.JOBS[jid])                      # set once the file is delivered and checked: the report is quick
-    out = _report(jid)
-    if lost_note and isinstance(out, tuple):
-        return lost_note + str(out[0]), out[1]
-    return out
+    return _report(jid)
+
+
+_FINISH = re.compile(r"(?i)\b(?:finish|complete|continue|carry on|go on|keep going|resume|rebuild|try again|again|retry|"
+                     r"the rest|yes|yep|yeah|sure|please do|do it|go ahead|ok(?:ay)?)\b")
+
+
+def _finish_draft(deck: str = "", only_when_asked: bool = False):
+    """The deck in question is a draft of a build that ended early: that build goes on from its last finished step and
+    its deck replaces the draft. None when it is not one, or when the user has not written since the draft."""
+    asked = str(getattr(_CALL, "asked", None) or "").strip() or _asked_file().strip()
+    if not asked or (only_when_asked and not (len(asked) < 300 and _FINISH.search(asked))):
+        return None
+    try:
+        rec = OJ.draft_build(_scope(), asked, _resolve(deck) if deck else None)
+        if rec is None:
+            return None
+        jid = OJ.go_on(rec, model=getattr(_CALL, "model", None) or None)
+    except Exception as e:  # noqa: BLE001 - the call goes its usual way
+        swallowed(e, "office_mcp_server.finish_draft")
+        return None
+    OJ.JOBS[jid].update(asked=asked, finished_draft=True)
+    if rec.get("save_as"):
+        SAVE_AS[jid] = rec["save_as"]
+    out = _run_and_report(jid)
+    return (str(out[0]) + "\nThis finished the draft from where its build had ended. If the user's message also asks for "
+            "a change that this deck does not have yet, call revise_slides once with that change.", out[1])
 
 
 _ASSUMED = re.compile(r"(?i)\b(?:illustrative|hypothetical|placeholder|dummy|made[- ]up|for illustration|"
@@ -499,9 +532,13 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
     memo = _memo_not_deck()
     if memo:
         return memo, True
+    done = _finish_draft(only_when_asked=True) if not files else None
+    if done:
+        return done
     why = OJ.check_request("slides", request)
     if why:                                        # no deliverable described: refused before any brief questions
         return f"Refused, nothing was built: {why}", True
+    files = _with_attached_template(files)
     wrong = _figure_audit(request, files)
     if wrong:
         return wrong, True
@@ -536,6 +573,31 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
         if ask:
             return ask, False
     return _engine("slides", BR.complete(request, files, fields), files, save_as)
+
+
+_ATTACHED = re.compile(r"(?m)^Attached files \(in [^)\n]*\): (.+)$")
+
+
+def _with_attached_template(files: list | None) -> list | None:
+    """The template the user attached in the chat goes to the engine when the model's call leaves it out: "use this template"
+    was built in the default design, and nothing said so. Only for a deck that is asked for as the look (asks_for_look),
+    and never beside a deck the call does name."""
+    asked = str(getattr(_CALL, "asked", None) or "").strip() or _asked_file()
+    if any(str(f).lower().endswith((".pptx", ".potx", ".pptm")) for f in files or []):
+        return files
+    try:
+        if str(APP) not in sys.path:
+            sys.path.insert(0, str(APP))
+        from engines.forge.engine import asks_for_look
+        words = _ATTACHED.sub(" ", asked)
+        for line in reversed(_ATTACHED.findall(asked)):           # the latest message first
+            decks = [n for n in re.findall(r"(?:^|, )(.+?\.\w{2,5})(?=, |$)", line.strip()) if n.lower().endswith((".pptx", ".potx"))]
+            decks = [d for d in decks if asks_for_look(words, [d]) and not OJ.resolve_files(_project(), [d])[1]]
+            if decks:
+                return list(files or []) + decks[:1]
+    except Exception as e:  # noqa: BLE001 - the deck is built as called
+        swallowed(e, "office_mcp_server.attached_template")
+    return files
 
 
 def _memo_not_deck() -> str:
@@ -646,7 +708,7 @@ def _revise_unasked(deck: str) -> str:
         return ""
     scope = _scope()
     jobs = [j for j in list(OJ.JOBS.values()) if j.get("scope", "") == scope and j.get("engine") == "slides"
-            and j.get("asked") == asked]
+            and j.get("asked") == asked and not j.get("finished_draft")]
     revised = any("[revise deck:" in str(j.get("request", "")) for j in jobs)
     try:                                         # check_deck failed this deck in this turn: one revision fixes it
         key = (scope, asked, _deck_key(_resolve(deck)))  # (0.0.36 gate: refused four times, so the agent rebuilt it)
@@ -711,6 +773,9 @@ def revise_slides(deck: str, request: str, slides: list | None = None, files: li
     wrong = _not_a_deck(deck, "revise_slides")
     if wrong:
         return wrong, True
+    done = _finish_draft(deck)
+    if done:
+        return done
     again = _revise_unasked(deck)
     if again:
         return again, False
@@ -757,6 +822,8 @@ def _ended_text(job_id: str, rec: dict) -> tuple[str, bool]:
         return (f"Job {job_id} finished" + (f" and made {', '.join(Path(x).name for x in gone)}" if gone else "")
                 + ", but that file is no longer where it was saved (it was moved, renamed or deleted since). Ask the "
                 "user where it is before building it again."), False
+    if o.get("error") and rec.get("retried"):
+        return OJ.failed_text(str(o["error"])), True
     why = str(o.get("reason") or "").strip()
     said = str(o.get("answer") or "").strip()
     return (f"Job {job_id} ended without making the file." + (f" Why: {why}." if why else "")
@@ -789,6 +856,8 @@ def office_job_status(job_id: str):
                     f"{int(WAIT)} s for it). It needs no new call to start: tell the user it is still building, or call "
                     "office_job_status once more."), False
         if st == "ended":
+            if rec.get("engine") == "slides" and (rec.get("outcome") or {}).get("stopped") and OJ.revive(rec):
+                return _report(job_id, as_is=True)
             return _ended_text(job_id, rec)
         try:
             from meshpool_harness import incidents as _IN
@@ -803,24 +872,46 @@ def office_job_status(job_id: str):
     j = JOBS[job_id]
     if not j.get("done"):                        # wait for the job; still running at the end: say so, never a timeout.
         _wait_job(j, WAIT)                       # The full call budget: a 30 s wait made the agent sleep in the shell
-    return _report(job_id)                       # between calls (3 min "No activity" stalls, an idle server)
+    return _report(job_id, as_is=True)           # between calls (3 min "No activity" stalls, an idle server)
 
 
 # ---------- Markdown -> .docx ------------------------------------------------------------------------------------
 
-def _runs(par, text: str):
-    for part in re.split(r"(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)", text):
+_LINK = r"\[[^\[\]]+\]\((?:https?://|mailto:)[^\s()]+(?:\([^\s()]*\)[^\s()]*)*\)"   # [words](address), one pair of brackets in it
+_MARKS = re.compile(rf"(\*\*[^*]+\*\*|{_LINK}|\*[^*]+\*|`[^`]+`)")
+
+
+def _link(par, text: str, url: str, bold: bool | None = None):
+    """A Word link on the words; "[terms](https://...)" was printed as typed."""
+    from docx.opc.constants import RELATIONSHIP_TYPE as RT
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import RGBColor
+    run = par.add_run(text.replace("*", "").replace("`", ""))
+    run.bold, run.font.underline, run.font.color.rgb = bold, True, RGBColor(0x05, 0x63, 0xC1)
+    link = OxmlElement("w:hyperlink")
+    link.set(qn("r:id"), par.part.relate_to(url, RT.HYPERLINK, is_external=True))
+    par._p.append(link)
+    link.append(run._r)
+
+
+def _runs(par, text: str, bold: bool | None = None):
+    for part in _MARKS.split(text):
         if not part:
             continue
-        if part.startswith("**") and part.endswith("**"):
-            par.add_run(part[2:-2]).bold = True
+        if part.startswith("**") and part.endswith("**") and len(part) > 4:
+            _runs(par, part[2:-2], True)
+        elif re.fullmatch(_LINK, part):
+            words, _, url = part[1:-1].partition("](")
+            _link(par, words, url, bold)
         elif part.startswith("`") and part.endswith("`"):
             r = par.add_run(part[1:-1])
-            r.font.name = "Consolas"
+            r.bold, r.font.name = bold, "Consolas"
         elif part.startswith("*") and part.endswith("*") and len(part) > 2:
-            par.add_run(part[1:-1]).italic = True
+            r = par.add_run(part[1:-1])
+            r.bold, r.italic = bold, True
         else:
-            par.add_run(part)
+            par.add_run(part).bold = bold
 
 
 _CTRL = re.compile(r"[\x00-\x08\x0b\x0e-\x1f]")
@@ -1384,7 +1475,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
             if why:
                 left_out.append(why)
         elif m := re.match(r"^(#{1,6})\s+(.*)", s):
-            doc.add_heading(m.group(2).strip(), level=min(len(m.group(1)), 4))
+            _runs(doc.add_heading("", level=min(len(m.group(1)), 4)), m.group(2).strip())
         elif DS and (h := DS.bold_heading(s)):          # a line that is only a bold label: a Heading 2, not Normal
             doc.add_heading(h, level=2)
         elif m := re.match(r"^(?:[-*+]|[\u2022\u00b7\u25aa\u25e6\u2023])\s+(.*)", s):   # typed bullets too ("• ")
@@ -2643,7 +2734,6 @@ def _xlsx_refs(o: dict) -> str:
     """Take a sheet named inside a cell or range ("Inputs!B28", "'P&L'!A1:C3") out into o["sheet"], and check every
     reference: a bad one is the model's mistake to fix (an error line), never a crash (EGX real-model run: ValueError
     "Inputs!B28 is not a valid coordinate" logged as an unrecovered incident)."""
-    from openpyxl.utils.cell import range_boundaries
     for k in ("cell", "range", "start"):
         v = o.get(k)
         if not isinstance(v, str) or not v.strip():
@@ -2657,7 +2747,7 @@ def _xlsx_refs(o: dict) -> str:
             o["sheet"] = sh
         o[k] = v
         try:
-            range_boundaries(v.replace("$", ""))
+            _in_sheet(v)
         except (ValueError, TypeError):
             return f"{k} {o[k]!r} is not a cell or range like B28 or A1:C3"
     cells = o.get("cells")
@@ -2667,7 +2757,119 @@ def _xlsx_refs(o: dict) -> str:
                 sh, c2 = c.rsplit("!", 1)
                 o.setdefault("sheet", sh.strip().strip("'"))
                 cells[j] = c2.strip()
+        for c in cells:
+            try:
+                _in_sheet(str(c))
+            except (ValueError, TypeError):
+                return f"cells: {str(c)[:40]!r} is not a cell or range like B28 or A1:C3"
     return ""
+
+
+_T, _I, _N, _V = {"type": "string"}, {"type": "integer"}, {"type": "number"}, {"type": "value"}
+# The fields of one edit_office_file step, by type. A step is a plain object in the tool's schema (every op's fields
+# spelled out there cost each request tokens), so its fields are checked here, all of them before the first step runs.
+_STEP = {**{k: _T for k in ("op find replace text author style sheet cell range name title new_sheet column col formula "
+                            "source reason basis fcf_sheet wacc growth shares per_share ev equity").split()},
+         "start": _V, "value": _V, "row": _I, "count": _I, "amount": _I, "idx": _I, "slide": _I, "width": _N,
+         "wacc_step": _N, "g_step": _N, "cells": {"type": "array", "items": _T}, "values": {"type": "array"}}
+_CELL = {"ref": _T, "value": _V, "role": _T, "format": _T}          # one of write_cells' cells
+def _in_sheet(ref: str) -> tuple:
+    """(first column, first row, last column, last row) of a reference, None where it is open; ValueError when it is no
+    reference or lies outside any sheet (row 0, a column after XFD)."""
+    from openpyxl.utils.cell import range_boundaries
+    c0, r0, c1, r1 = range_boundaries(ref.replace("$", "").upper())
+    if any(r is not None and not 1 <= r <= 1048576 for r in (r0, r1)) or any(c and c > 16384 for c in (c0, c1)):
+        raise ValueError(f"{ref} is outside the sheet")
+    return c0, r0, c1, r1
+
+
+_ONE_CELL = re.compile(r"\$?[A-Za-z]{1,3}\$?[1-9]\d{0,6}")
+_NEEDS_CELL = {"set_cell": True, "add_comment": True, "freeze_panes": False}       # op -> its cell must be given
+
+
+def _fit_steps(steps: list, fields: dict, ext: str = "") -> tuple[list, list]:
+    """(the steps that can run, each field in its type; one line for each that cannot, naming the step and the field).
+    One bad step never costs the others, and never stops the tool half-way."""
+    from meshpool_harness.core.toolargs import Misfit, fit_object, fit_value
+    good, bad = [], []
+    for i, o in enumerate(steps, 1):
+        if not isinstance(o, dict):
+            bad.append(f"step {i} is not an object with an op, so it was left out")
+            continue
+        o = {k: v for k, v in o.items() if v is not None or k == "value"}
+        op = str(o.get("op") or "")
+        at = f"step {i} ({op[:40]})" if op else f"step {i}"
+        try:
+            o = fit_object(o, {"properties": {k: v for k, v in fields.items() if o.get(k) is not None}})
+            if "values" in o:                               # rows of cells, or one row's cells
+                o["values"] = [[None if c is None else fit_value(c, _V, f"values[{r}][{j}]") for j, c in enumerate(row)]
+                               if isinstance(row, list) else None if row is None else fit_value(row, _V, f"values[{r}]")
+                               for r, row in enumerate(o["values"])]
+        except Misfit as e:
+            bad.append(f"{at} not run: {e}")
+            continue
+        except RecursionError:
+            bad.append(f"{at} not run: its fields are nested too deep to read")
+            continue
+        if ext == ".xlsx":
+            op = str(o.get("op") or "")                    # as it was read: ["set_cell"] is set_cell
+            why = _step_misses(_XLSX_ALIASES.get(op, op), o)
+            if why:
+                bad.append(f"{at} not run: {why}")
+                continue
+        good.append(o)
+    return good, bad
+
+
+def _step_misses(op: str, o: dict) -> str:
+    """What an Excel step lacks to run, in words, or ""."""
+    if op in _NEEDS_CELL:
+        ref = str(o.get("cell") or "").rsplit("!", 1)[-1].strip()
+        if not ref and _NEEDS_CELL[op]:
+            return "it needs `cell`, e.g. B28"
+        if ref and not _ONE_CELL.fullmatch(ref) and not _xlsx_refs({"cell": ref}):       # else _xlsx_refs says it
+            return f"`cell` must be one cell like B28, but it was {ref[:40]!r}"
+    if op == "clear_cell":
+        for ref in (o.get("cells") or [o.get("cell") or o.get("range") or ""]):
+            if ref.strip().isalnum() and not _ONE_CELL.fullmatch(ref.strip()) and not _xlsx_refs({"cell": ref}):
+                return f"{ref[:40]!r} is a whole row or column: write it as {ref}:{ref} if all of it is meant"
+    if op == "set_range":
+        at = o.get("start") or o.get("cell") or o.get("range") or "A1"
+        ref = str(at).split(":")[0].rsplit("!", 1)[-1].strip()
+        if not _ONE_CELL.fullmatch(ref) and not (isinstance(at, str) and _xlsx_refs({"start": at})):
+            return f"`start` must be the first cell, like B2, but it was {ref[:40]!r}"
+    if op == "delete_rows":
+        try:
+            nums = [int(o.get(k) or 0) for k in ("row", "start", "idx", "count", "amount")]
+        except (TypeError, ValueError):
+            return "`row` must be a whole number"
+        if min(nums) < 0 or max(nums) > 1048576:
+            return "`row` and `count` must be between 1 and 1048576"
+    if op == "add_row" and any(isinstance(c, list) for c in o.get("values") or []):
+        if len(o["values"]) != 1:
+            return "`values` must be one row's cells; use set_range for several rows"
+        o["values"] = o["values"][0]
+    return ""
+
+
+def _bad_sheet_name(name: str) -> str:
+    """Why Excel cannot take this sheet name, or ""."""
+    if len(name) > 31 or re.search(r"[\[\]:*?/\\]", name) or name.strip("' ") != name.strip():
+        return f"{name[:40]!r} cannot name a sheet: at most 31 characters, and none of [ ] : * ? / \\ or a ' at its ends"
+    return ""
+
+
+def _cells_in(ws, ref) -> list:
+    """The cells of a reference: one cell, a range, or whole columns or rows (B:B, 3:5), within the used part of the
+    sheet (every cell of B:B is a million new cells)."""
+    ref = str(ref)
+    if ":" not in ref:
+        return [ws[ref]]
+    c0, r0, c1, r1 = _in_sheet(ref)
+    last_c, last_r = min(c1 or ws.max_column, ws.max_column), min(r1 or ws.max_row, ws.max_row)
+    if (c0 or 1) > last_c or (r0 or 1) > last_r:
+        return []
+    return [c for row in ws.iter_rows(min_row=r0 or 1, max_row=last_r, min_col=c0 or 1, max_col=last_c) for c in row]
 
 
 def edit_office_file(path: str, operations: list, output: str | None = None, in_place: bool | None = None):
@@ -2699,6 +2901,9 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                 "delete_rows{sheet,row,count}, add_sheet{name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
                 "set_column_width{sheet,column,width}. PowerPoint: replace_text{find,replace,whole_word?}, "
                 "set_notes{slide,text}."), True
+    operations, misfits = _fit_steps(operations, _STEP, ext)
+    if not operations:
+        return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(misfits), True
     out = p if in_place else (_resolve(output, find=False) if output else _free(p.with_name(f"{p.stem} (edited){ext}")))
     lost = _xlsx_lost_parts(p) if ext == ".xlsx" else []
     kept_original = False
@@ -2712,7 +2917,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     # Read from the source and write a part file next to `out`, moved into place only once it is whole: a failed
     # edit leaves no half-made copy behind, and a failed in-place save never truncates the user's file.
     part = out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.part{ext}")
-    done, errors, broken = [], [], []
+    done, errors, broken = [], list(misfits), []
     changes_ = []                                            # key assumptions set with their basis (assumption_log)
     words0 = _docx_words(p) if ext == ".docx" else None
     try:
@@ -2742,6 +2947,11 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     (done if n else errors).append(f"{op} {o.get('find', '')[:30]!r}: tracked change in {n} place(s)" if n else
                                                    f"{op}: {o.get('find', '')[:40]!r} not found inside one piece of formatted text (use a shorter phrase)")
                 elif op == "append_paragraph":
+                    if o.get("style") and o["style"] not in [s.name for s in doc.styles if s.type == 1]:
+                        errors.append(f"append_paragraph: the document has no paragraph style {o['style'][:40]!r}; leave "
+                                      "style out or use one it has, e.g. "
+                                      + ", ".join([s.name for s in doc.styles if s.type == 1][:8]))
+                        continue
                     doc.add_paragraph(o.get("text", ""), style=o.get("style") or None)
                     done.append("appended a paragraph")
                 elif op == "add_comment":
@@ -2806,20 +3016,18 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     if not refs:
                         errors.append("clear_cell needs cell, range or cells")
                         continue
-                    held = [c.coordinate for ref in refs for row in (ws[ref] if ":" in str(ref) else ((ws[ref],),))
-                            for c in row if _is_formula(c.value)]
+                    held = [c.coordinate for ref in refs for c in _cells_in(ws, ref) if _is_formula(c.value)]
                     if held and not o.get("replace_formula"):
                         errors.append(f"{ws.title}: {', '.join(held[:6])} hold formulas and were not cleared; pass "
                                       "replace_formula=true if the user wants them gone")
                         continue
                     for ref in refs:
-                        rows = ws[ref] if ":" in str(ref) else ((ws[ref],),)
-                        for row in rows:
-                            for cell in row:
-                                cell.value = None
+                        for cell in _cells_in(ws, ref):
+                            cell.value = None
                     done.append(f"cleared {', '.join(map(str, refs))} on {ws.title}")
                 elif op == "set_range":
-                    start = openpyxl.utils.cell.coordinate_from_string(o.get("start") or o.get("cell") or str(o.get("range", "A1")).split(":")[0])
+                    start = openpyxl.utils.cell.coordinate_from_string(str(
+                        o.get("start") or o.get("cell") or o.get("range") or "A1").split(":")[0].replace("$", "").upper())
                     c0, r0 = openpyxl.utils.column_index_from_string(start[0]), start[1]
                     kept = []
                     for i, vals in enumerate(o.get("values") or []):
@@ -2847,6 +3055,9 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     name = o.get("name") or o.get("title") or o.get("new_sheet")
                     if not name or name in wb.sheetnames:
                         errors.append(f"add_sheet needs a new name (sheets are {wb.sheetnames})")
+                        continue
+                    if _bad_sheet_name(name):
+                        errors.append(f"add_sheet: {_bad_sheet_name(name)}")
                         continue
                     wb.create_sheet(name)
                     done.append(f"added sheet {name!r}")
@@ -3074,6 +3285,8 @@ def _add_sensitivity(wb, o: dict) -> str:
     default = {"wacc": "dcf_wacc", "growth": "terminal_growth", "shares": "diluted_shares", "per_share": "dcf_per_share",
                "ev": "dcf_ev", "equity": "dcf_equity"}
     home = o.get("fcf_sheet")
+    if home and home not in wb.sheetnames:
+        raise ValueError(f"no sheet {home[:40]!r} (fcf_sheet): sheets are {wb.sheetnames}")
     if not home and "dcf_wacc" in names:
         h = str(wb.defined_names[names["dcf_wacc"]].attr_text).rpartition("!")[0].strip("'")
         home = h if h in wb.sheetnames else None
@@ -3119,6 +3332,8 @@ def _add_sensitivity(wb, o: dict) -> str:
     title = o.get("name") or "Sensitivity"
     if title in wb.sheetnames:
         raise ValueError(f"a sheet named {title!r} already exists")
+    if _bad_sheet_name(title):
+        raise ValueError(_bad_sheet_name(title))
     ws = wb.create_sheet(title)
     ws["A1"] = "Sensitivity: value per share, WACC (rows) x terminal growth (columns)"
     ws["A1"].font = Font(bold=True)
@@ -3504,15 +3719,27 @@ def _pdf_chart(spec_text: str, font: str):
     from reportlab.graphics.charts.piecharts import Pie
     from reportlab.graphics.shapes import Drawing, String
     from reportlab.lib import colors
-    try:
-        spec = _json.loads(spec_text)
-    except ValueError as e:
-        raise ValueError(f"chart block is not JSON: {e}") from None
-    labels = [str(x) for x in spec.get("labels") or []]
+    from meshpool_harness.core.reply import object_in
+    from meshpool_harness.core.toolargs import Misfit, fit_value
+    spec = object_in(spec_text)
+    if spec is None:
+        try:
+            _json.loads(spec_text)
+            raise ValueError("chart block is not a JSON object")
+        except ValueError as e:
+            raise ValueError(f"chart block is not JSON: {e}") from None
     series = spec.get("series") or ({"": spec["values"]} if "values" in spec else {})
-    if not labels or not series:
+    if isinstance(series, list) and all(isinstance(s, dict) for s in series):      # [{"name": .., "values": [..]}]
+        series = {str(s.get("name") or f"Series {i}"): s.get("values") for i, s in enumerate(series, 1)}
+    if not spec.get("labels") or not series:
         raise ValueError('chart block needs "labels" and "values" (or "series")')
-    data = [[float(v) for v in vals] for vals in series.values()]
+    nums, texts = {"type": "array", "items": {"type": "number"}}, {"type": "array", "items": {"type": "value"}}
+    try:
+        labels = [str(x) for x in fit_value(spec["labels"], texts, "labels")]
+        data = [[float(v) for v in fit_value(vals, nums, f"series[{name}]" if name else "values")]
+                for name, vals in fit_value(series, {"type": "object"}, "series").items()]
+    except Misfit as e:
+        raise ValueError(f"chart block: {e}") from None
     if any(len(d) != len(labels) for d in data):
         raise ValueError("every chart series needs one value per label")
     kind = str(spec.get("type") or "bar").lower()
@@ -4054,9 +4281,32 @@ def _grid_box(deck: str, col, span, left_in, width_in):
     return r["left_in"], r["width_in"]
 
 
+def _chart_data(kind: str, categories, series: dict) -> tuple[list, dict, str]:
+    """(categories as text, series as numbers, what is wrong in words): a chart's data checked before the deck opens."""
+    from meshpool_harness.core.toolargs import Misfit, fit_value
+    try:
+        cats = [str(fit_value(c, _V, f"categories[{i}]")) for i, c in enumerate(categories or [])]
+        out = {}
+        for name, vals in (series or {}).items():
+            vals = fit_value(vals, {"type": "array"}, f"series[{name[:40]!r}]")
+            at = f"series[{name[:40]!r}]"
+            if str(kind or "").lower() == "scatter":
+                out[name] = [fit_value(v, {"type": "array", "items": _N}, f"{at}[{i}]") for i, v in enumerate(vals)]
+                if any(len(v) != 2 for v in out[name]):
+                    raise Misfit(f"`{at}` must hold [x, y] pairs for a scatter chart")
+            else:
+                out[name] = [None if v is None else fit_value(v, _N, f"{at}[{i}]") for i, v in enumerate(vals)]
+        return cats, out, ""
+    except Misfit as e:
+        return [], {}, f"add_chart: {e}. Send the call again with plain numbers in `series`. Nothing was changed."
+
+
 def add_chart(deck: str, slide: int, kind: str, categories: list | None = None, series: dict | None = None,
               top_in: float = 1.5, height_in: float = 4.5, col: int = 1, span: int = 24,
               left_in: float | None = None, width_in: float | None = None, title: str = "", number_format: str = ""):
+    categories, series, why = _chart_data(kind, categories, series)
+    if why:
+        return why, True
     try:
         left, width = _grid_box(deck, col, span, left_in, width_in)
     except (ValueError, TypeError, OSError) as e:
@@ -4074,6 +4324,12 @@ def add_chart(deck: str, slide: int, kind: str, categories: list | None = None, 
 
 def add_table(deck: str, slide: int, rows: list, top_in: float = 1.5, height_in: float = 4.0, col: int = 1,
               span: int = 24, left_in: float | None = None, width_in: float | None = None, header: bool = True):
+    from meshpool_harness.core.toolargs import Misfit, fit_value
+    try:
+        rows = [[None if c is None else fit_value(c, _V, f"rows[{i}][{j}]") for j, c in enumerate(r)]
+                for i, r in enumerate(rows or [])]
+    except Misfit as e:
+        return f"add_table: {e}. Send the call again with one value in each cell. Nothing was changed.", True
     try:
         left, width = _grid_box(deck, col, span, left_in, width_in)
     except (ValueError, TypeError, OSError) as e:
@@ -4099,6 +4355,12 @@ def add_table(deck: str, slide: int, rows: list, top_in: float = 1.5, height_in:
 
 
 def write_cells(path: str, sheet: str, cells: list):
+    cells, bad = _fit_steps(cells, _CELL)
+    if bad:                                          # all or nothing, as with every other mistake in this call
+        return ("write_cells: " + "; ".join(bad).replace("step ", "cell ") + ". Send the call again with those put right. "
+                "Nothing was changed."), True
+    if _bad_sheet_name(str(sheet)):
+        return f"write_cells: {_bad_sheet_name(str(sheet))}. Nothing was changed.", True
     E = _edits()
     head, res = _edit_in_place(path, (".xlsx", ".xlsm"), lambda f: E.write_cells(f, sheet, cells), create=True)
     if res is True:
@@ -4324,7 +4586,9 @@ TOOLS = {
                   "TAM, SAM, SOM nest, in one unit. 2-6 min.",
                   {"request": S, "files": FILES, "audience": S, "purpose": S,
                    "density": {"type": "string", "enum": ["present", "balanced", "read"]},
-                   "slides": {"type": "integer"}, "theme": S, "icon_set": S, "opening": S, "closing": S,
+                   "slides": {"type": "integer"},
+                   "theme": {"type": "string", "description": "Only when the user asks for one"},
+                   "icon_set": S, "opening": S, "closing": S,
                    "sources": S, "brief_ok": {"type": "boolean", "description": "Build with the recommendations"},
                    "save_as": {"type": "string", "description": "The file name the user asked for, e.g. deck.pptx"}},
                   ["request"]),
@@ -4367,7 +4631,7 @@ TOOLS = {
                   "list_sets=true lists the sets.",
                   {"query": S, "set": S, "style": {"type": "string", "enum": ["outline", "filled", "duotone"]},
                    "limit": {"type": "integer"}, "list_sets": {"type": "boolean"}}, []),
-    "office_job_status": (office_job_status, "Result of an office job that was still running.",
+    "office_job_status": (office_job_status, "Result of an office job that was still running; of a stopped one, a draft of what it had made.",
                           {"job_id": S}, ["job_id"]),
 }
 # The edit helpers: what an agent changing a deck or workbook itself needs, measured as the checks measure. They are
@@ -4554,14 +4818,18 @@ def _kit_tool(name):
     input (the wrappers refuse that)."""
     def call(**kw):
         from engines.office_kits import tools as KT
-        fn = KT.TOOLS[name][0]
+        fn, _, props, needs = KT.TOOLS[name]
+        gone = [k for k in needs if kw.get(k) is None]
+        if gone:
+            return (f"Bad arguments: {name} needs {', '.join(f'`{k}`' for k in gone)}. This tool takes: "
+                    f"{', '.join(props)}."), True
         if name == "house_template" and not kw.get("source") and _no_template_asked():
             return _HOUSE_REFUSED, True
         for k in KT.PATH_KEYS:
             v = kw.get(k)
             if not isinstance(v, str) or not v:
                 continue
-            if v.lstrip().startswith(("{", "[")):          # a spec given inline as JSON, not a path
+            if k == "spec" and v.lstrip().startswith(("{", "[")):    # given inline as JSON, not a path
                 continue
             p = _resolve(v, find=k != "output")
             if k != "output" and not _readable(p):
@@ -4616,7 +4884,8 @@ def _as_mcp(fn, props: dict):
         _CALL.dc_notes = None                            # what dcf_call read from those words, per call
         extra = sorted(k for k in args if k not in props) if props else []
         from meshpool_harness.core import usage as _U
-        kw = {k: v for k, v in args.items() if k not in extra}
+        from meshpool_harness.core.reply import clean_text
+        kw = {k: clean_text(v) for k, v in args.items() if k not in extra}   # characters no Office file can hold
         try:
             import inspect
             inspect.signature(fn).bind(**kw)

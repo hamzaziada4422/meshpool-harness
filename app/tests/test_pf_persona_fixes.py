@@ -2,6 +2,7 @@
 memory categories and the onboarding import."""
 from __future__ import annotations
 
+import json
 import sys
 import time
 from pathlib import Path
@@ -122,8 +123,10 @@ APP_JS = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui" / "app.
 def test_pf04_chat_import_is_opt_in_with_a_plural_that_fits():
     js = APP_JS.read_text(encoding="utf-8")
     assert '<input type="checkbox" id="oLocal">' in js and 'id="oLocal" checked' not in js
-    assert "Copy my past chats from" in js and 'chat${n === 1 ? "" : "s"})' in js
-    assert 'chat${r.imported === 1 ? "" : "s"} imported.' in js and "} chats imported." not in js
+    en = json.loads((APP_JS.parent / "strings" / "en.json").read_text(encoding="utf-8"))
+    # the count stands by itself, so both texts fit one chat and many ("1 chats imported." was the finding)
+    assert "T('onb.copy_past_chats'" in js and en["onb.copy_past_chats"] == "Copy my past chats from {apps} into meshpool ({n})"
+    assert "T('onb.chats_imported'" in js and en["onb.chats_imported"] == "Chats imported: {n}" and "} chats imported." not in js
     assert 'store("onbFull", 1)' in js.split("function showOnboarding()", 1)[1].split("\n}", 1)[0]
 
 
@@ -137,7 +140,9 @@ def test_pf04_a_start_without_the_model_step_says_step_1(tmp_path):
     if not node:
         pytest.skip("node is not installed: the read checks passed")
     probe = tmp_path / "probe.js"
-    probe.write_text("let full = null; const store = k => k === 'onbFull' ? full : null;\n" + src + "\n"
+    step = json.loads((APP_JS.parent / "strings" / "en.json").read_text(encoding="utf-8"))["signin.step"]
+    probe.write_text(f"const T = (k, v) => k === 'signin.step' ? {json.dumps(step)}.replace(/{{(\\w+)}}/g, (_, x) => v[x]) : k;\n"
+                     "let full = null; const store = k => k === 'onbFull' ? full : null;\n" + src + "\n"
                      "const say = h => h ? h.match(/<small>(.*?)<\\/small>/)[1] + ' ' + (h.match(/class=\"on\"/g) || []).length : '-';\n"
                      "console.log([say(onbSteps(2))].join('|'));\n"
                      "full = 1; console.log([say(onbSteps(1)), say(onbSteps(2))].join('|'));\n")

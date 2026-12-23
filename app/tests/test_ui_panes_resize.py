@@ -107,7 +107,7 @@ def test_dragging_the_right_edge_resizes_progress_and_the_preview_by_150_px_each
     (_progress if pane == "progress" else _preview)(page, app)
     b = _boxes(page)
     w0 = _right(b)["w"]
-    _close(w0, 460 if pane == "progress" else 640, "default at 1600")
+    _close(w0, 460 if pane == "progress" else 624, "default at 1600")      # 1600 less the sidebar (288) and the chat (688)
     _drag(page, "#rzRight", -150)               # the edge moves left: the pane gets wider
     b = _boxes(page)
     _close(_right(b)["w"], w0 + 150, "+150"); _glued(b)
@@ -161,7 +161,7 @@ def test_the_widths_come_back_after_a_reload(app, page):
     page.evaluate("() => closePreview()")
     page.reload()
     page.wait_for_selector("#newThread", state="attached", timeout=30000)
-    page.wait_for_function("() => typeof S === 'object' && S.threads", timeout=30000)
+    page.wait_for_function("() => typeof S === 'object' && S.booted", timeout=30000)
     page.wait_for_timeout(400)
     _close(_boxes(page)["side"]["w"], 438, "sidebar after reload")
     _chat_view(page, app["work"])
@@ -219,7 +219,7 @@ def test_nothing_in_the_chat_moves_but_its_width_while_a_handle_is_dragged(app, 
     page.wait_for_timeout(200)
     probe = """() => { const c = document.querySelector('#conv'), col = document.querySelector('#col'), cb = col.getBoundingClientRect();
       return {top: [...col.children].slice(0, 40).map(e => { const b = e.getBoundingClientRect(); return [Math.round(b.top * 10) / 10, Math.round(b.height * 10) / 10]; }),
-        scroll: c.scrollTop, colw: cb.width, centred: Math.abs((cb.left + cb.right) / 2 - (c.getBoundingClientRect().left + c.clientWidth / 2)),
+        scroll: c.scrollTop, colw: cb.width, centred: Math.abs((cb.left + cb.right) / 2 - (c.getBoundingClientRect().left + c.offsetWidth / 2)),   // in the pane, scrollbar or not
         anims: document.getAnimations().filter(a => a.playState === 'running' && !(a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('.pane-rz'))).map(a => [a.id, a.animationName || a.transitionProperty || '', a.effect && a.effect.target ? a.effect.target.className : '']),
         panel: !document.querySelector('#panel').hidden, drag: document.querySelector('#app').classList.contains('pane-drag')}; }"""
     for sel, dx in (("#rzRight", -150), ("#rzSide", 120), ("#rzRight", 140), ("#rzSide", -120)):

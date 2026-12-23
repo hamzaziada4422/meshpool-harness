@@ -8,7 +8,6 @@ left: the pass is skipped with a note and nothing is called). One batched call p
 """
 from __future__ import annotations
 
-import json
 import os
 import re
 import uuid
@@ -169,7 +168,8 @@ def review(slides: list[dict], client, only: set[int] | None = None, main_model:
                                 max_tokens=6000, temperature=0.2, task_id=task_id, role="verifier",
                                 extra={"response_format": {"type": "json_object"}})
                 txt = r["choices"][0]["message"].get("content") or "{}"
-                data = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
+                from engines.forge.build import _settled, loads_lenient
+                data = _settled(loads_lenient(txt[txt.find("{"): txt.rfind("}") + 1]))
                 if isinstance(data.get("edits"), list):
                     return m, data["edits"]
             except Exception as e:  # model missing on the gateway, timeout, bad JSON: try the next one

@@ -9,6 +9,7 @@ import base64
 import json
 import sys
 import threading
+import time
 from typing import Callable
 
 
@@ -181,6 +182,9 @@ def _binds(fn, args: dict) -> bool:
         return False
 
 
+LAST_REPLIES_S = 0.5            # how long the end waits for calls already running; a long job never holds up a quit
+
+
 def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions: str = "") -> None:
     """Read requests from stdin until it closes. serial=True runs tool calls one at a time, in arrival order
     (needed when the tools drive one shared browser or one mouse)."""
@@ -189,6 +193,7 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
         _mhttp.use_system_trust()                        # the system's certificates (a company proxy's) for all HTTPS
     except Exception as _e:  # noqa: BLE001 - never stop a server from starting
         swallowed(_e, "agent.mcp_stdio.serve")
+    from meshpool_harness.core.toolargs import fit_arguments   # here, not in the first call: that reply came late
     out_lock, call_lock = threading.Lock(), threading.Lock()
     running: dict = {}                                   # request id -> Event, set on notifications/cancelled
     rin, wout = _protocol_streams() or (None, None)
@@ -246,8 +251,11 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
                 extra = sorted(k for k in args if k not in props and k not in _CALL.private) if props else []
                 args = {k: v for k, v in args.items() if k not in _CALL.private or k in props}
                 args = {k: v for k, v in args.items() if k not in extra}   # a made-up argument costs a turn
+                args, misfit = fit_arguments(p.get("name") or "", args, t.schema)
                 _CALL.cancel = running[rid] = threading.Event()
                 try:
+                    if misfit:                              # an argument of the wrong type: said by name, never run
+                        raise ToolFailed(misfit)
                     if serial:
                         with call_lock:
                             if _CALL.cancel.is_set():       # cancelled while it waited its turn: do not run it now
@@ -290,6 +298,7 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
         reply({"jsonrpc": "2.0", "id": rid, "result": res})
 
     _sigint_here(gone)
+    started: list[threading.Thread] = []
     try:
         for line in (rin or sys.stdin):
             if gone.is_set():
@@ -305,7 +314,13 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
             if not isinstance(msg, dict):
                 reply({"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}})
                 continue
-            threading.Thread(target=handle, args=(msg,), daemon=True).start()
+            started = [t for t in started if t.is_alive()]
+            started.append(threading.Thread(target=handle, args=(msg,), daemon=True))
+            started[-1].start()
+        until = time.monotonic() + LAST_REPLIES_S
+        for t in started:                                # no more requests: a reply about to be written still goes out
+            if not gone.is_set():
+                t.join(max(0.0, until - time.monotonic()))
     except (KeyboardInterrupt, BrokenPipeError, ConnectionResetError):
         pass                                             # stopped (Ctrl+C, app quit) or the app closed the pipe
     except RuntimeError as e:

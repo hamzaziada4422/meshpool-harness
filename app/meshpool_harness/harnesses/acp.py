@@ -28,6 +28,7 @@ from pathlib import Path
 
 from meshpool_harness import __version__ as _VERSION
 from meshpool_harness import config as C
+from meshpool_harness import proctree
 from meshpool_harness import session_store as SS
 from meshpool_harness.core import usage as USAGE
 
@@ -45,7 +46,6 @@ PROTOCOL_VERSION = 1
 
 def _kill_group(proc) -> None:
     """End the process and its whole process group (POSIX, started with start_new_session) or tree (Windows)."""
-    from meshpool_harness import proctree
     proctree.kill_tree(proc)
 
 
@@ -143,7 +143,6 @@ def _kill_tree(proc) -> None:
     process group (killpg, which also reaches children of a leader that already exited) or tree (Windows)."""
     if not proc:
         return
-    from meshpool_harness import proctree
     proctree.kill_tree(proc)
 
 
@@ -302,11 +301,17 @@ NET_ENV = ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY", "https_proxy", 
            "PLAYWRIGHT_BROWSERS_PATH")
 
 
+# Not settings but marks of what runs right now: the turn whose checks are recorded, a pooled server's own busy file.
+# With the turn's mark in its config, the office server was a new process for every turn instead of one for all chats,
+# its tool list was saved again under a new name each time, and a later turn's checks went into the first one.
+RUN_MARKS = ("MH_CHECK_RUN", "MH_CHECK_CHAT", "MH_BUSY_KEY", "MH_BUSY_DIR", "MESHPOOL_RESOLVING_ENV")
+
+
 def passthrough_env() -> dict:
     """The network settings and Meshpool's own settings (MH_*, MESHPOOL_*) of this process, for a Meshpool server
     that an outside agent starts."""
     return {k: v for k, v in os.environ.items()
-            if v and (k in NET_ENV or k.startswith("MH_") or k.startswith("MESHPOOL_"))}
+            if v and k not in RUN_MARKS and (k in NET_ENV or k.startswith("MH_") or k.startswith("MESHPOOL_"))}
 
 
 def mcp_servers_for_acp(roots: list[str], chat: str = "") -> list[dict]:
@@ -385,7 +390,7 @@ def office_server(roots: list[str], edit_only: bool = False, chat: str = "") -> 
     if not os.environ.get("PYTHONPYCACHEPREFIX"):
         env["PYTHONDONTWRITEBYTECODE"] = "1"
     if chat:
-        env["MH_CHAT_ID"] = chat
+        env["MH_CHAT_ID"] = env["MH_CHECK_CHAT"] = chat          # its checks go to this chat's newest turn
         env["MESHPOOL_STOP_FILE"] = str(stop_file(chat))
         env["MESHPOOL_ASKED_FILE"] = str(asked_file(chat))
     return {"name": "meshpool-office", "command": sys.executable, "args": ["-m", "meshpool_harness.agent.office_mcp_server"],
@@ -501,6 +506,23 @@ def before_turn(agent) -> list:
     return agent.events[:getattr(agent, "_turn_at", len(agent.events))]
 
 
+REOPEN_FAILED = ("The earlier session for this chat could not be reopened, so the conversation so far went along with "
+                 "your message.")
+
+
+def say_reopen_failed(agent) -> None:
+    """A session this chat had on this agent was asked for again and did not come back (agent._lost holds why): one
+    line in the chat, the reason in the incident log. Nothing for a session opened new on purpose (the chat moved here
+    from another agent, Undo cut it, its first message never reached the agent): the conversation goes along quietly."""
+    why, agent._lost = agent._lost, ""
+    if not why:
+        return
+    from meshpool_harness import incidents as IN
+    IN.record("harness", "reopen", str(agent.manifest.get("id") or ""), msg=why, recovered=True,
+              action="opened a new session with the conversation so far")
+    agent._emit({"type": "status", "text": REOPEN_FAILED})
+
+
 EARLIER_TURNS = 4            # the last few exchanges a fresh session is told about
 EARLIER_CHARS = 6000         # and at most this much of them
 
@@ -542,11 +564,28 @@ def earlier_context(events: list, limit: int = EARLIER_CHARS, turns: int = EARLI
             + "\n".join(reversed(out)) + "\n\n[The user's new message follows.]\n\n")
 
 
+def take_builds(agent) -> None:
+    """The deck or workbook an outside agent's office server still built when it was ended goes on in meshpool itself
+    (another agent took over the chat). Not when meshpool closes, nor for a deleted chat."""
+    if getattr(agent, "quits", False) or getattr(agent, "deleted", False):
+        return
+    try:
+        from meshpool_harness.agent import office_jobs as OJ
+        end = time.monotonic() + 3
+        while OJ.unfinished(agent.id) and time.monotonic() < end:      # the killed server is gone a moment later
+            time.sleep(0.05)
+        OJ.settle(agent.id)
+    except Exception as _e:  # noqa: BLE001 - closing never fails
+        swallowed(_e, "harnesses.acp.take_builds")
+
+
 class ACPAgent:
     """One ACP agent process serving one Meshpool session."""
+    turn_bill = None           # what the last turn cost, from the ledger (core/usage.py absorb_bill)
     usage_task = None          # the session's usage task (core/usage.py): the harness's calls are recorded in it
     budget_stopped = False     # the last turn ended on the spending limit (agent_api pauses a goal on it)
     _usage_recorded = False        # set once the current prompt response is in the ledger (any code path)
+    _lost = ""                 # why the chat's earlier session on this agent could not be reopened (say_reopen_failed)
     _cost_now = _cost_seen = 0.0   # session cost the harness reported (usage_update), and the part already recorded
 
     def __init__(self, manifest: dict, workdir: str, *, emit=None, approve=None, mode: str | None = None,
@@ -659,7 +698,7 @@ class ACPAgent:
         if m.get("start_line"):                 # an engine meshpool starts itself (OpenHands): say what is happening
             self._emit({"type": "status", "text": m["start_line"]})
         kw = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
-        self._p = subprocess.Popen([exe, *[str(a) for a in m.get("args", [])]], stdin=subprocess.PIPE,
+        self._p = proctree.popen_owned([exe, *[str(a) for a in m.get("args", [])]], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(self.root), env=env, **kw)
         self._alive = True
         self._last_msg = time.time()
@@ -824,6 +863,7 @@ class ACPAgent:
         """End the harness process (and what it started); the next message restarts it and reloads the session."""
         sid = self.acp_session
         _kill_tree(self._p)
+        take_builds(self)
         if sid:
             self.loaded_from, self.acp_session = sid, None
 
@@ -1316,6 +1356,7 @@ class ACPAgent:
         self._session_office = self._office_kind() if office else ""
         self._mcp_names = sorted((str(x.get("name") or "") for x in mcp), key=len, reverse=True)
         meta = self._claude_meta()
+        lost = "the agent cannot load a session again" if self.loaded_from else ""
         if self.loaded_from and self.capabilities.get("loadSession"):
             try:
                 self._replaying = True
@@ -1327,8 +1368,8 @@ class ACPAgent:
                 self._reloaded = True
                 self._apply_model()               # the thread's model, as after session/new
                 return
-            except ACPError:
-                pass
+            except ACPError as e:
+                lost = str(e) or type(e).__name__
             finally:
                 self._replaying = False
         try:
@@ -1349,6 +1390,7 @@ class ACPAgent:
         # A fresh session for a chat that already has a history (the harness lost or cannot load its old session,
         # e.g. a chat from weeks ago): it would start with no memory of the chat. Carry the history in the prompt.
         self._carry = any(e.get("type") in ("user", "assistant") for e in self._before_turn())
+        self._lost = lost if self._carry else ""
 
     def _office_kind(self) -> str:
         return "edit" if self.office_edit else "all"
@@ -1472,8 +1514,7 @@ class ACPAgent:
 
     def _descendants(self) -> set:
         try:
-            import psutil
-            return {c.pid for c in psutil.Process(self._p.pid).children(recursive=True)} if self._p else set()
+            return proctree.tree(self._p) if self._p else set()
         except Exception:  # noqa: BLE001
             return set()
 
@@ -1481,15 +1522,9 @@ class ACPAgent:
         """Stop commands the harness started during this turn (a cancel only stops the agent between steps;
         a long command would otherwise run to the end). MCP servers started earlier are left alone."""
         try:
-            import psutil
-            procs = [c for c in psutil.Process(self._p.pid).children(recursive=True) if c.pid not in before]
-        except Exception:  # noqa: BLE001
-            return
-        for c in procs:
-            try:
-                c.kill()
-            except Exception as _e:  # noqa: BLE001
-                swallowed(_e, "harnesses.acp.ACPAgent._kill_new_children")
+            proctree.kill_new(self._p, before)
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "harnesses.acp.ACPAgent._kill_new_children")
 
     def _prompt_call(self, prompt: list) -> dict:
         """One session/prompt request; its usage goes to the ledger once (_record_usage)."""
@@ -1511,10 +1546,14 @@ class ACPAgent:
             if self._cost_now > self._cost_seen:
                 extra = {"reported_cost": round(self._cost_now - self._cost_seen, 6)}
                 self._cost_seen = self._cost_now
-            USAGE.record(str(getattr(self, "model_now", None) or self.model or hid),
-                         (r.get("usage") if isinstance(r, dict) else None) or None, source=f"external:{hid}",
-                         task=self.usage_task or None, extra=extra, request_chars=len(prompt_text),
-                         reply_chars=len(final_text))
+            from meshpool_harness import providers as PV
+            base = PV.price_base(self.manifest, self.model)
+            # Codex's own ids carry the effort: "deepseek-v4.1-flash[medium]" is priced as deepseek-v4.1-flash
+            model = re.sub(r"\[(?:none|minimal|low|medium|high|xhigh|max)\]$", "", str(
+                getattr(self, "model_now", None) or self.model or (PV.configured_model() if base else hid)))
+            USAGE.record(model, (r.get("usage") if isinstance(r, dict) else None) or None, base=base,
+                         source=f"external:{hid}", task=self.usage_task or None, extra=extra,
+                         request_chars=len(prompt_text), reply_chars=len(final_text))
             if self.usage_task and USAGE.over_budget(self.usage_task) is not None and not self._stop:
                 self.budget_stopped = True               # the call that crossed the limit is kept; nothing more runs
                 self._emit({"type": "error", "text": str(USAGE.over_budget(self.usage_task)) + " The agent was "
@@ -1568,6 +1607,7 @@ class ACPAgent:
         final = ""
         self.usage["calls"] += 1
         self._turn = {"in": 0, "cached": 0, "out": 0, "calls": 0}
+        self.turn_bill = None
         self._in_turn = True
         self._log_at = _engine_log_size(self.manifest)
         try:
@@ -1588,8 +1628,7 @@ class ACPAgent:
             if getattr(self, "_carry", False):
                 self._carry = False
                 body = earlier_context(self._before_turn()) + body
-                self._emit({"type": "status", "text": "The earlier session for this chat could not be reopened, "
-                                                      "so the conversation so far went along with your message."})
+                say_reopen_failed(self)
             prompt = [{"type": "text", "text": body}]
             if images:
                 if (self.capabilities.get("promptCapabilities") or {}).get("image"):
@@ -1606,6 +1645,8 @@ class ACPAgent:
                 if getattr(self, "_carry", False):        # and it starts knowing the chat so far
                     self._carry = False
                     prompt[0]["text"] = earlier_context(self._before_turn()) + prompt[0]["text"]
+                    self._lost = "the agent refused the first message in the reopened session"
+                    say_reopen_failed(self)
                 r = self._prompt_call(prompt)
             self._reloaded = False
             final = "".join(self._text)
@@ -1679,6 +1720,7 @@ class ACPAgent:
         finally:
             self._in_turn = False
             self._close_open_tools()
+            self.turn_bill = USAGE.absorb_bill(self.usage_task, self.usage, 1)
             self._emit({"type": "turn_end", "turn": dict(self._turn), "session": dict(self.usage),
                         "context": self.context})
             self.save()
@@ -1694,6 +1736,8 @@ class ACPAgent:
             if (p is None or p.poll() is not None or self._in_turn or since is None or now - since < limit
                     or not only_helpers(p)):
                 return False
+            if not getattr(self, "capabilities", {"loadSession": True}).get("loadSession"):
+                return False                             # it cannot reopen its session: ending it would lose it
             self._idle_since = None
             self.close()
             return True
@@ -1786,7 +1830,8 @@ class ACPAgent:
     def stop(self):
         self._stop = True
         self._stop_t = time.time()
-        stamp_stop(self.id)                              # sub-agents in this chat's Meshpool MCP servers stop too
+        if not getattr(self, "keep_builds", False):      # (not the user's Stop: the chat closes)
+            stamp_stop(self.id)                          # sub-agents and builds in this chat's MCP servers stop too
         if self.acp_session and self._p and self._p.poll() is None:
             try:
                 self._write({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": self.acp_session}})
@@ -1816,6 +1861,7 @@ class ACPAgent:
         if not p:
             return
         _kill_tree(p)                                 # commands it started must not outlive the thread
+        take_builds(self)
         try:
             p.stdin.close()
         except Exception as _e:

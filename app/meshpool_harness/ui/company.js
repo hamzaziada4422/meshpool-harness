@@ -41,12 +41,16 @@
 .co-style{display:flex;flex-direction:column;gap:8px;text-align:left;border:1px solid var(--line);border-radius:var(--r-s);padding:8px 12px;background:var(--surface);color:var(--ink);cursor:pointer;font:inherit}
 .co-style:hover{background:var(--hover)}
 .co-style[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
-.co-style .sw{display:flex;height:18px;border-radius:3px;overflow:hidden;border:1px solid var(--line)}
-.co-style .sw i{flex:1}
+.co-style .sw{display:flex;width:auto;height:18px;border-radius:3px;overflow:hidden;border:1px solid var(--line)}
+.co-style .sw i{flex:1}.co-style .sw::after{content:none}
 .co-style b{font-size:var(--fs-s);font-weight:500}
 .co-style small{color:var(--ink-3);font-size:var(--fs-xs);line-height:1.3}
+.co-state{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:var(--r-s);padding:8px 12px;margin:0 0 16px;font-size:var(--fs-s);color:var(--ink-2)}
+.co-state b{color:var(--ink);font-weight:500}.co-state svg{width:16px;height:16px;flex:none;margin-top:2px;color:var(--ok,var(--ink))}.co-state.off{display:block}
 .co-note{font-size:var(--fs-s);color:var(--ink-2);margin:0 0 4px}
 .co-note.bad{color:var(--del)}
+#coLearnRes:empty,#coStyleRes:empty,#coBarRes:empty{display:none}
+.co-note+.co-row{margin-top:12px}
 `;
   document.head.appendChild(css);
 
@@ -89,30 +93,33 @@
       <div class="co-ft" style="color:${c("accent6")}"><span>Source: illustrative figures</span><span>${p?.logo_data ? `<img src="${esc(p.logo_data)}" alt="">` : esc(f.footer || f.name || "Your company")}</span></div>`;
   }
 
+  // What new decks look like right now, in one line at the top of the page.
+  function status(D) {
+    const a = D.profiles.find(x => x.id === D.active);
+    if (!D.profiles.length) return "";
+    if (!a) return `<p class="co-state off" id="coState"><b>Not in use.</b> New decks use the meshpool look. Tick "Use for new decks" to use yours.</p>`;
+    const from = (a.sources || []).map(s => esc(s.file)).join(", ");
+    return `<p class="co-state" id="coState">${ICON.check}<span><b>In use for new decks: ${esc(a.name || "Unnamed company")}.</b> ${a.template_mode === "master" && a.has_master ? `Decks are built on your template${from ? ` (${from})` : ""}.` : `Decks use your colours, fonts and logo, with meshpool's layouts.`}</span></p>`;
+  }
+
   function draw(b, close) {
     const D = CO.data, ps = D.profiles;
     if (!CO.sel || !ps.some(p => p.id === CO.sel)) CO.sel = D.active || ps[0]?.id || null;
     const p = current();
     const roles = D.roles;
     b.innerHTML = `${close}<h3>Company and brand</h3>
-      <p class="lead">Decks are built in your company's look. Add a few of your existing decks and meshpool learns the colours, fonts, logo, name and slide master from them. Check what it found and change anything; the deck content is still written fresh each time.</p>
-      <div class="co-h">Style</div>
-      <p class="co-note">No company decks to learn from? Pick a ready-made look for new decks. It is used when no company look below is set to be used.</p>
-      <div class="co-styles" id="coStyles">${[{name: "", label: "meshpool default", description: "Navy and blue on white, Segoe UI.", palette: {dk2: "0A2540", accent1: "1E5BD8", accent2: "D6E3F8", accent3: "29B6E8", accent4: "1A73B8"}}, ...(D.styles || [])].map(s => `<button type="button" class="co-style" data-style="${esc(s.name)}" aria-pressed="${(D.style || "") === s.name}"><span class="sw">${["dk2", "accent1", "accent2", "accent3", "accent4"].map(k => `<i style="background:${hex(s.palette[k])}"></i>`).join("")}</span><b>${esc(s.label)}</b><small>${esc(s.description)}</small></button>`).join("")}</div>
-      <div class="res" id="coStyleRes"></div>
-      <div class="co-h">Quality bar</div>
-      <p class="co-note">Every slide of a deck is held against a bar. ${CO.bar?.source === "user" ? "Your own reference decks set it." : "Until you add reference decks, the bar is meshpool's built-in one."} Add decks you consider the standard (.pptx or .pdf); they stay on this computer, and only small page pictures go to your model when a deck is checked, if it can read images.</p>
-      ${(CO.bar?.refs || []).map(r => `<div class="co-top"><span><b>${esc(r.name)}</b> <small>${r.pages} pages, added ${esc(r.added || "")}</small></span><span style="flex:1"></span><button class="btn" data-bar-del="${esc(r.id)}">Remove</button></div>`).join("")}
-      <div class="co-drop" id="coBarDrop" role="button" tabindex="0"><b>Add a reference deck</b><br>Drop PowerPoint or PDF files here, or click to choose them.<input type="file" id="coBarFiles" accept=".pptx,.pdf" multiple hidden></div>
-      <div class="res" id="coBarRes"></div>
+      <p class="lead">Add your PowerPoint template, or a few of your decks. New decks are then built on it: your cover, layouts, fonts, colours, logo and footer. The words are still written fresh each time.</p>
+      ${status(D)}
       ${ps.length ? `<div class="co-top"><select id="coSel" aria-label="Company">${ps.map(x => `<option value="${esc(x.id)}" ${x.id === CO.sel ? "selected" : ""}>${esc(x.name || "Unnamed company")}${x.id === D.active ? " (used for new decks)" : ""}</option>`).join("")}</select>
         <label class="switchrow" style="margin:0"><input type="checkbox" id="coActive" ${p && p.id === D.active ? "checked" : ""}> Use for new decks</label>
         <span style="flex:1"></span><button class="btn danger" id="coDel">Delete</button></div>` : ""}
-      <div class="co-drop" id="coDrop" role="button" tabindex="0"><b>${ps.length ? "Add another company from its decks" : "Learn your look from your decks"}</b><br>Drop 1 to 5 PowerPoint files here (.pptx or .potx), or click to choose them. You can add your house rules too (.docx, .md or .txt).<input type="file" id="coFiles" accept=".pptx,.potx,.pptm,.docx,.md,.txt" multiple hidden></div>
+      <div class="co-drop" id="coDrop" role="button" tabindex="0"><b>${ps.length ? "Add another template" : "Add your template or decks"}</b><br>Drop 1 to 5 PowerPoint files here (.pptx or .potx), or click to choose them. You can add your house rules too (.docx, .md or .txt).<input type="file" id="coFiles" accept=".pptx,.potx,.pptm,.docx,.md,.txt" multiple hidden></div>
       <div class="res" id="coLearnRes"></div>
+      <p class="co-note">Do you also have a set of ready slides? Add them in <button class="linkbtn" id="coToLib">Slide library</button>, and decks use them where they fit.</p>
       ${p ? `
-      ${(p.sources || []).length ? `<p class="co-note">Learned from ${p.sources.map(s => `${esc(s.file)} (${s.slides} slides)`).join(", ")}.</p>` : ""}
-      ${(p.notes || []).map(n => `<p class="co-note">${esc(n)}</p>`).join("")}
+      <div class="co-h">Name and footer</div>
+      ${(p.sources || []).length && !(p.id === D.active && p.template_mode === "master") ? `<p class="co-note">Learned from ${p.sources.map(s => `${esc(s.file)} (${s.slides} slides)`).join(", ")}.</p>` : ""}
+      ${(p.notes || []).filter(n => !/^meshpool will build decks on your template exactly/.test(n)).map(n => `<p class="co-note">${esc(n)}</p>`).join("")}
       <div class="co-row"><label class="field"><span>Company name</span><input id="coName" value="${esc(p.name || "")}" placeholder="Acme Capital"><small>On the cover and, without a logo, in the footer.</small></label>
         <label class="field"><span>Footer line</span><input id="coFoot" value="${esc(p.footer || "")}" placeholder="Strictly confidential"><small>Used in the footer when it is short (30 characters or fewer).</small></label></div>
       <div class="co-h">Logo</div>
@@ -132,7 +139,16 @@
       <div class="co-h">Preview</div>
       <div class="co-prev" id="coPrev" aria-label="Preview of a slide in this look"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="coSave">Save</button><button class="btn" id="coSample">Build a sample deck</button></div>
-      <div class="res" id="coRes"></div>` : `<p class="co-note">Or <button class="linkbtn" id="coBlank">set the colours by hand</button>.</p>`}`;
+      <div class="res" id="coRes"></div>` : `<p class="co-note">Or <button class="linkbtn" id="coBlank">set the colours by hand</button>.</p>`}
+      <div class="co-h">Ready-made looks</div>
+      <p class="co-note">No template? Pick a ready-made look for new decks. It is used when no template above is in use.</p>
+      <div class="co-styles" id="coStyles">${[{name: "", label: "meshpool default", description: "Navy and blue on white, Segoe UI.", palette: {dk2: "0A2540", accent1: "1E5BD8", accent2: "D6E3F8", accent3: "29B6E8", accent4: "1A73B8"}}, ...(D.styles || [])].map(s => `<button type="button" class="co-style" data-style="${esc(s.name)}" aria-pressed="${(D.style || "") === s.name}"><span class="sw">${["dk2", "accent1", "accent2", "accent3", "accent4"].map(k => `<i style="background:${hex(s.palette[k])}"></i>`).join("")}</span><b>${esc(s.label)}</b><small>${esc(s.description)}</small></button>`).join("")}</div>
+      <div class="res" id="coStyleRes"></div>
+      <div class="co-h">Quality bar</div>
+      <p class="co-note">Every slide of a deck is held against a bar. ${CO.bar?.source === "user" ? "Your own reference decks set it." : "Until you add reference decks, the bar is meshpool's built-in one."} Add decks you consider the standard (.pptx or .pdf); they stay on this computer, and only small page pictures go to your model when a deck is checked, if it can read images.</p>
+      ${(CO.bar?.refs || []).map(r => `<div class="co-top"><span><b>${esc(r.name)}</b> <small>${r.pages} pages, added ${esc(r.added || "")}</small></span><span style="flex:1"></span><button class="btn" data-bar-del="${esc(r.id)}">Remove</button></div>`).join("")}
+      <div class="co-drop" id="coBarDrop" role="button" tabindex="0"><b>Add a reference deck</b><br>Drop PowerPoint or PDF files here, or click to choose them.<input type="file" id="coBarFiles" accept=".pptx,.pdf" multiple hidden></div>
+      <div class="res" id="coBarRes"></div>`;
     wire(b, close);
     if (p) preview(b);
   }
@@ -154,7 +170,7 @@
         const paths = await uploadAll(files);
         const r = await post("/api/company/learn", {paths});
         CO.data = r; CO.sel = r.learned; redraw();
-        RES("coLearnRes").className = "res ok"; RES("coLearnRes").textContent = "Learned. Check the colours, logo and name below, then save.";
+        RES("coLearnRes").className = "res ok"; RES("coLearnRes").textContent = "Added. New decks use it from now on. If something below is not right, change it and save.";
       } catch (e) { RES("coLearnRes").className = "res bad"; RES("coLearnRes").innerHTML = errHtml(e); }
     };
     const bdrop = $("#coBarDrop", b), binp = $("#coBarFiles", b);
@@ -178,6 +194,7 @@
       if (!await ask({title: "Remove this reference deck?", text: "Its pages are deleted from this computer.", ok: "Remove", danger: true})) return;
       try { CO.bar = await post("/api/deckbar/remove", {id: btn.dataset.barDel}); redraw(); } catch (e) { toast(e.message); }
     });
+    $("#coToLib", b).onclick = () => renderSection("library");
     drop.onclick = () => inp.click();
     drop.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inp.click(); } };
     inp.onchange = () => learn(inp.files);
@@ -245,7 +262,7 @@
     catch (e) { b.innerHTML = `${close}<h3>Company and brand</h3><div class="res bad">${errHtml(e)}</div>`; }
     if (CO.data) draw(b, close);
     b.scrollTop = 0;
-    if (!b.dataset.coClose) { b.dataset.coClose = "1"; b.addEventListener("click", e => { if (e.target.closest(".mclose")) $(".scrim")?.remove(); }); }
+    if (!b.dataset.coClose) { b.dataset.coClose = "1"; b.addEventListener("click", e => { if (e.target.closest(".mclose")) closeSettings(); }); }
   };
 })();
 
@@ -274,21 +291,27 @@
   // Plan and billing under the Usage tab, with the usage card inserted into it: the slower page drew while the newer
   // one was still loading, which the redraw below could not see. Now a page that is no longer the latest removes
   // itself when it draws, and the page on screen stays, dimmed, until the newer one has drawn. When another page
-  // was opened and its data is slow (Plan and billing asks meshpool.ai), the old page goes after 150 ms and a quiet
-  // "Loading" line takes its place: the Models list under the Plan and billing tab read as the wrong page.
+  // was opened and its data is slow (Plan and billing asks meshpool.ai), the old page goes after 150 ms and the grey
+  // bars Search shows while it looks take its place: the Models list under the Plan and billing tab read as the wrong
+  // page, and a bare "Loading" line for 2 to 5 s read as a page that had stopped.
+  const waiting = (body, on) => {
+    body.classList.toggle("waiting", on); $(".setwait", body)?.remove();
+    if (on) body.insertAdjacentHTML("afterbegin", `<div class="setwait" role="status" aria-label="${esc(T("settings.loading"))}">${[28, 72, 56, 90, 90, 64].map(w => `<span class="sk-bar" style="width:${w}%"></span>`).join("")}</div>`);
+  };
   const newPage = (body, place, same) => {
+    waiting(body, false);
     const loose = [...body.childNodes].filter(n => !(n.classList && n.classList.contains("mpage")));
     if (loose.length) { const old = document.createElement("div"); old.className = "mpage"; old.append(...loose); body.prepend(old); }
     $$(".mpage", body).forEach(x => x.classList.add("stale"));
     const pg = document.createElement("div"); pg.className = "mpage";
-    body.append(pg); body.classList.add("loading"); body.classList.remove("waiting");
+    body.append(pg); body.classList.add("loading");
     window.SET_PAGE = pg;
-    if (!same) setTimeout(() => { if (pg === window.SET_PAGE && pg.isConnected && !pg.childNodes.length && body.classList.contains("loading")) body.classList.add("waiting"); }, 150);
+    if (!same) setTimeout(() => { if (pg === window.SET_PAGE && pg.isConnected && !pg.childNodes.length && body.classList.contains("loading")) waiting(body, true); }, 150);
     new MutationObserver((_, o) => {
       o.disconnect();
       if (pg !== window.SET_PAGE) { pg.remove(); return; }              // a page left before it finished
       $$(".mpage", body).forEach(x => { if (x !== pg) x.remove(); });
-      body.classList.remove("loading", "waiting");
+      body.classList.remove("loading"); waiting(body, false);
       if (place) keepPlace(body, place); else body.scrollTop = 0;
     }).observe(pg, {childList: true});
   };
@@ -305,7 +328,7 @@
         latestDone = true;
         if (open() && !window.SET_PAGE?.childNodes.length) {          // drew nothing (an error, or another page
           $$(".mpage.stale", body).forEach(x => x.classList.remove("stale"));   // opened): the last page comes back
-          body.classList.remove("loading", "waiting");
+          body.classList.remove("loading"); waiting(body, false);
         }
         if (place && open()) keepPlace(body, place);
       }

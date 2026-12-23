@@ -124,7 +124,13 @@ function foot010() { return S.cur?.lastFoot || null; }
 function under010(html, cls) {
   const f = foot010(); if (!f) return null;
   let box = f.parentElement?.querySelector(`:scope > .after010[data-for="${f.dataset.f010 || (f.dataset.f010 = String(Math.random()).slice(2))}"]`);
-  if (!box) { box = document.createElement("div"); box.className = "after010"; box.dataset.for = f.dataset.f010; f.after(box); }
+  if (!box) {
+    box = document.createElement("div"); box.className = "after010"; box.dataset.for = f.dataset.f010;
+    // Below the turn's file cards, never between them and the footer: it pushed a card away from under the pointer, and
+    // a chat drawn from its saved events must look as it did when the reply ended.
+    let at = f; for (let n = f.nextElementSibling; n && /\b(pvcards|pvbigs|pvmiss)\b/.test(n.className); n = n.nextElementSibling) at = n;
+    at.after(box);
+  }
   const d = document.createElement("div"); d.className = cls; d.innerHTML = html; box.appendChild(d); return d;
 }
 function ev010(ev) {
@@ -153,8 +159,8 @@ function ev010(ev) {
   if (ev.type === "task_receipt") {
     // "cost not known (unpriced model)" on every reply said nothing new: it moves to the line's tooltip.
     const chat = chatMode();      // Chat mode: no engine or router names in the footer; the model is in the fold
-    const bits = receiptBits010(ev, !chat), unk = bits.some(b => /^cost not known/.test(b));
-    const tip = [unk ? "The cost is not known: this model has no price list." : "", chat || /scores?\s*[{:]/i.test(ev.reason || "") ? "" : ev.reason || ""].filter(Boolean).join(" ");
+    const bits = receiptBits010(ev, !chat), unk = bits.some(b => /^cost not known/.test(b)), unm = bits.some(b => /cost not measured$/.test(b));
+    const tip = [unk ? "The cost is not known: this model has no price list." : unm ? T("turn.cost_not_recorded") : Number(ev.unpriced_calls) > 0 ? T("turn.cost_some_unpriced") : "", chat || /scores?\s*[{:]/i.test(ev.reason || "") ? "" : ev.reason || ""].filter(Boolean).join(" ");
     const line = esc(bits.filter(b => !/^cost not known/.test(b)).join(" · ")), mdl = chat && ev.model ? modelName(ev.model) : "";
     under010(mdl ? `<details class="rcfold"><summary title="${esc(tip)}">${line}</summary><div>Model: ${esc(mdl)}</div></details>` : `<span title="${esc(tip)}">${line}</span>`, "rcpt010"); return;
   }
@@ -168,7 +174,7 @@ function ev010(ev) {
   }
   if (ev.type === "turn_end") {
     sources010();
-    if (S.cur && S.cur.ready && !ev.synthetic && typeof announce === "function") announce("The reply is finished.");
+    if (S.cur && S.cur.ready && !ev.synthetic && typeof announce === "function") announce(T("chat.finished"));
     // the Plan tip: once, in a Code chat, after its first reply, and never again once it is dismissed or used
     if (S.mode === "code" && S.cur && S.cur.ready && !ev.synthetic && !(store("tips_off") || []).includes("plan"))
       insightCard010({id: "tip-plan", title: "Tip:", body: "for bigger changes, turn on Plan first in the plus menu. meshpool shows its plan before it edits anything.", action: {label: "Try it"},
@@ -366,8 +372,8 @@ function acts010(n, text, ei) {
   const w = document.createElement("span"); w.className = "racts010";
   // A turn that ended in an error, with no reply: Try again is the one useful action (nothing to copy, check or rate).
   let bad = false; for (let x = f.previousElementSibling; x && !x.classList.contains("msg-user"); x = x.previousElementSibling) if (x.matches(".note.bad")) bad = true;
-  if (bad && !text) w.innerHTML = `<button class="iconbtn" data-ra="retry" data-tip="Try again" data-tip-pos="above" aria-label="Try again">${ICON.refresh}</button>`;
-  else w.innerHTML = `<button class="iconbtn" data-ra="copy" data-tip="Copy reply" data-tip-pos="above" aria-label="Copy reply">${ICON.copy}</button><button class="iconbtn" data-ra="check" data-tip="Check this" data-tip-pos="above" aria-label="Check this: have an independent reviewer check the result">${ICON.check2}</button><button class="iconbtn" data-ra="retry" data-tip="Try again" data-tip-pos="above" aria-label="Try again">${ICON.refresh}</button><button class="iconbtn" data-ra="up" data-tip="Good reply" data-tip-pos="above" aria-label="Good reply" aria-pressed="false">${UP}</button><button class="iconbtn" data-ra="down" data-tip="Not good" data-tip-pos="above" aria-label="Not good" aria-pressed="false">${DOWN}</button>`;
+  if (bad && !text) w.innerHTML = `<button class="iconbtn" data-ra="retry" data-tip="${T("chat.try_again")}" data-tip-pos="above" aria-label="${T("chat.try_again")}">${ICON.refresh}</button>`;
+  else w.innerHTML = `<button class="iconbtn" data-ra="copy" data-tip="${T("chat.copy_reply")}" data-tip-pos="above" aria-label="${T("chat.copy_reply")}">${ICON.copy}</button><button class="iconbtn" data-ra="check" data-tip="${T("chat.check_this")}" data-tip-pos="above" aria-label="${T("chat.check_this_label")}">${ICON.check2}</button><button class="iconbtn" data-ra="retry" data-tip="${T("chat.try_again")}" data-tip-pos="above" aria-label="${T("chat.try_again")}">${ICON.refresh}</button><button class="iconbtn" data-ra="up" data-tip="${T("chat.good")}" data-tip-pos="above" aria-label="${T("chat.good")}" aria-pressed="false">${UP}</button><button class="iconbtn" data-ra="down" data-tip="${T("chat.not_good")}" data-tip-pos="above" aria-label="${T("chat.not_good")}" aria-pressed="false">${DOWN}</button>`;
   f.appendChild(w);
   const older = (S.cur?.view?.versions || {})[String(n)] || [];
   const body = S.cur?.lastAi;
@@ -413,17 +419,50 @@ async function retry010(ei, n) {
     if (draft.trim() && !inp.value.trim()) { inp.value = draft; inp.dispatchEvent(new Event("input")); }
   } catch (e) { toast(e.message); }
 }
-document.addEventListener("click", async e => {
+/* Your own message is edited where it stands (0.0.52): Cancel or Esc leaves everything as it was, and the old reply and
+   its files go only when the new wording is sent. The pencil alone used to take them away, before a word was changed. */
+document.addEventListener("click", e => {
   const b = e.target.closest('[data-ma="edit"]'); if (!b || !S.cur) return;
   const msgs = $$(".msg-user").filter(m => $(".macts", m)), mine = b.closest(".msg-user"), idx = msgs.indexOf(mine) + 1;
   const ei = mine && mine.dataset.ei !== undefined && mine.dataset.ei !== "" ? +mine.dataset.ei : NaN;
-  const text = userText(mine);                    // as sent: without the tag and the names of attached pictures
   e.stopImmediatePropagation();
-  const fill = () => fillInput(text);             // a draft in the box is kept: the message goes after it
-  if (S.cur.busy || idx < 1 || isNaN(ei)) { fill(); return toast("Edit it and send to ask again.", 3500); }
-  if (idx < msgs.length && !await ask({title: "Edit this message?", text: "The replies after it are removed, and files meshpool changed after it go back.", ok: "Edit it", danger: true})) return;
-  try { const r = await rewind010(ei); fill(); toast(r.forked ? "This agent cannot go back in place, so the conversation up to there is a new chat. Edit it and send." : "Edit it and send. The old reply is gone.", 4000); } catch (err) { toast(err.message); }
+  if (S.cur.busy || idx < 1 || isNaN(ei)) { fillInput(userText(mine)); return toast("Edit it and send to ask again.", 3500); }
+  editHere(mine, ei, idx < msgs.length);
 }, true);
+function editHere(mine, ei, later) {
+  $$(".msg-user.editing").forEach(m => m !== mine && m._endEdit?.());
+  if (mine.classList.contains("editing")) return $("textarea", mine)?.focus();
+  const cur = S.cur, was = splitAtt(userText(mine)), box = document.createElement("div"); box.className = "medit";
+  const files = was.files.map(baseName).join(", ");
+  box.innerHTML = `<textarea dir="auto" rows="1" aria-label="${T("chat.edit_resend")}"></textarea>${files ? `<div class="mfiles">${esc(files)}</div>` : ""}
+    <div class="mrow"><span class="msay">${T(later ? "chat.edit_say_later" : "chat.edit_say")}</span><button class="btn" data-me="no" type="button">${T("common.cancel")}</button><button class="btn primary" data-me="send" type="button">${T("composer.send")}</button></div>`;
+  const ta = $("textarea", box), go = $('[data-me="send"]', box);
+  const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, Math.round(innerHeight * .4)) + "px"; go.disabled = !ta.value.trim() && !was.files.length; };
+  const end = () => { box.remove(); mine.classList.remove("editing"); mine._endEdit = null; };
+  mine._endEdit = end; mine.classList.add("editing"); mine.appendChild(box);
+  ta.value = was.text; fit(); ta.focus({preventScroll: true}); ta.setSelectionRange(ta.value.length, ta.value.length);
+  bringUp(box);
+  const cancel = () => { end(); $('[data-ma="edit"]', mine)?.focus({preventScroll: true}); };
+  const send = async () => {
+    if (go.disabled || S.cur !== cur) return;
+    if (cur.busy) return toast("Wait for it to finish, or stop it first.");
+    go.disabled = ta.readOnly = true;
+    const text = ta.value.trim(), inp = $("#input");
+    try { await rewind010(ei); }
+    catch (err) { ta.readOnly = false; fit(); return toast(err.message); }          // nothing was taken away: the words stay
+    const draft = inp.value, atts = S.attachments;                                      // what is in the box below is kept
+    S.attachments = was.files.map((f, k) => ({name: baseName(f), path: f, ref: true, where: was.wheres[k]}));
+    inp.value = text; await sendNow(false);
+    if (!inp.value.trim() && draft.trim()) { inp.value = draft; inp.dispatchEvent(new Event("input")); }
+    if (!S.attachments.length && atts.length) { S.attachments = atts; renderAttach(); }
+  };
+  ta.oninput = fit;
+  box.onkeydown = e => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancel(); }
+    else if (e.key === "Enter" && e.target === ta && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); send(); }
+  };
+  $('[data-me="no"]', box).onclick = cancel; go.onclick = send;
+}
 const _ev010b = ev010;
 ev010 = function (ev) { _ev010b(ev); if (ev.type === "turn_end" && S.cur) acts010(S.cur.turn, S.cur.lastText, S.cur.turnEi);
   if (ev.type === "interrupted" && S.cur && S.cur.ready && typeof announce === "function") announce("Stopped."); };
@@ -665,12 +704,16 @@ function deckCovered010(box) {
     if (!$(".pvwrap", n)) n.hidden = true;
     n.dataset.k = "";                                  // redrawn with the deck left out the next time the row is drawn
   }
+  for (const way of ["previousElementSibling", "nextElementSibling"])                       // the deck is here: not "no slide file was made"
+    for (let n = wrap[way], nx; n && !n.classList.contains("turnfoot"); n = nx) { nx = n[way]; if (n.classList.contains("pvmiss") && n.dataset.k === "turn.no_slide") n.remove(); }
 }
-const deckHasResult010 = (foot, name) => {
+const deckResults010 = foot => {                       // the decks with a result card under this turn
+  const out = [];
   for (let n = foot?.nextElementSibling; n && !n.classList.contains("turnfoot"); n = n.nextElementSibling)
-    for (const r of n.classList.contains("after010") ? $$(".deckres010", n) : []) if (r.dataset.deck === name) return true;
-  return false;
+    for (const r of n.classList.contains("after010") ? $$(".deckres010", n) : []) out.push(r.dataset.deck);
+  return out;
 };
+const deckHasResult010 = (foot, name) => deckResults010(foot).includes(name);
 document.addEventListener("click", async e => {
   const b = e.target.closest?.(".deckres010 [data-dr], .deckres010 [data-slide]"); if (!b) return;
   const box = b.closest(".deckres010"), root = box.dataset.root, rel = box.dataset.rel; if (!root || !rel) return;
@@ -680,7 +723,7 @@ document.addEventListener("click", async e => {
   if (b.dataset.dr === "steps") {
     const on = b.getAttribute("aria-expanded") !== "true"; b.setAttribute("aria-expanded", String(on));
     b.textContent = on ? T('file.hide_the_steps_meshpool_took') : T('file.show_the_steps_meshpool_took');
-    (box._hid || []).forEach(x => x.classList.toggle("deckshow", on)); if (on) box._hid?.[0]?.scrollIntoView({block: "nearest"});
+    (box._hid || []).forEach(x => x.classList.toggle("deckshow", on)); if (on) bringUp(box._hid?.[0]);
     return;
   }
   await openPreview(root, rel, false, b.dataset.slide != null ? +b.dataset.slide : undefined);

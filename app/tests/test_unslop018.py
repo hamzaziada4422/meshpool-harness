@@ -6,6 +6,7 @@ ones drive the real app in Chromium and are skipped when no Chromium can start h
 from __future__ import annotations
 
 import colorsys
+import json
 import re
 from pathlib import Path
 
@@ -408,10 +409,14 @@ def test_copy_has_no_greeting_and_one_cost_and_duration_format():
     from meshpool_harness import receipts as RC
     comp = JS["composer.js"]
     assert "Good morning" not in comp and "greet()" not in comp and 'T("shell.new_chat")' in comp
-    assert "<h1>Sign in to meshpool</h1>" in JS["app.js"] and "Welcome to" not in JS["app.js"]   # 0.0.47: sign-in only
+    en = json.loads((UI / "strings" / "en.json").read_text(encoding="utf-8"))
+    head = re.findall(r"<h1>\$\{T\('([a-z_.]+)'\)\}</h1>", JS["app.js"])
+    assert "Sign in to meshpool" in [en[k] for k in head]                                        # 0.0.47: sign-in only
+    assert "Welcome to" not in JS["app.js"] and not any("Welcome to" in v or "Good morning" in v for v in en.values())
     # CXO C-copy-1: the price line matches meshpool's stated pricing (it said "20% cheaper")
     assert sum(len(re.findall("at the prices on meshpool.ai/pricing", s)) for s in js_strings(JS["app.js"])) <= 1   # M10: no list-price claim (0.0.47: the provider list that held it is gone)
     assert not any("20% cheaper" in s for src in JS.values() for s in js_strings(src))
+    assert not any("20% cheaper" in v or "list price" in v for v in en.values())
     assert "Key: ${" not in JS["settings.js"]
     # M16: one money format that can be read back and added up: no "<$0.01"
     assert RC.fmt_cost(0.0005) == "$0.0005" and RC.fmt_cost(0.002) == "$0.002" and RC.fmt_cost(0.42) == "$0.42"
@@ -552,7 +557,7 @@ def ui_page(tmp_path_factory):
             pg.on("pageerror", lambda e: errors.append(str(e)))
             pg.add_init_script("try { localStorage.setItem('mp_onbDone', '1'); localStorage.setItem('mp_permsAsked', '1'); } catch (e) {}")
             pg.goto(base + "/")
-            pg.wait_for_function("() => typeof S === 'object' && S.settings && S.threads", timeout=30000)
+            pg.wait_for_function("() => typeof S === 'object' && S.settings && S.booted", timeout=30000)
             pg.errors = errors
             yield pg
             b.close()

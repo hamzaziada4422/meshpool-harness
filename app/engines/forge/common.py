@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import functools
 import hashlib
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -20,6 +22,29 @@ from meshpool_harness.core.swallowed import swallowed
 
 HERE = Path(__file__).resolve().parent
 EMU_PER_IN = 914400
+
+CHECKS_RAISE = False                # the test suite sets it: a fault in a check is an error there, never hidden
+
+
+def a_check(empty):
+    """A check reads the deck and says what is wrong with it. One that fails says nothing, and the build goes on: a
+    chart written in an odd shape once stopped a finished deck in the reading of its figures (0.0.52, the first real
+    build of the water cycle deck). What failed is in the log and in timeline.json."""
+    def deco(fn):
+        @functools.wraps(fn)
+        def run(*a, **kw):
+            try:
+                return fn(*a, **kw)
+            except Exception as e:  # noqa: BLE001 - see above
+                if CHECKS_RAISE:
+                    raise
+                swallowed(e, f"forge.check.{fn.__name__}")
+                print(f"CHECK {fn.__name__}: skipped ({type(e).__name__}: {str(e)[:200]})", file=sys.stderr)
+                from engines.forge import timeline as _TL
+                _TL.fallback(f"check {fn.__name__}", f"{type(e).__name__}: {e}")
+                return empty()
+        return run
+    return deco
 
 
 # ------------------------------------------------------------------ config
@@ -180,8 +205,22 @@ def windows_font_file(family: str, bold: bool = False, italic: bool = False) -> 
     return None
 
 
+# macOS (0.0.52, the owner's water cycle deck): LibreOffice there reads only the fonts installed on the Mac and its own
+# folder, never the profile's, and no Mac has Segoe UI. Told to draw Segoe UI with Selawik it found neither: plain
+# words came out in Arial and every bold one in Arial Black, a fifth wider than measured ("Undergroun / d", a rule
+# shorter than its heading, a list pushed to the top of its boxes). Its own folder has Liberation Sans, so a deck in
+# Segoe UI is measured and drawn with that on a Mac; meshpool's own decks are set in Arial there (template.py).
+MAC_SUBSTITUTE = "Liberation Sans"
+
+
+def _on_mac() -> bool:
+    return sys.platform == "darwin"
+
+
 def font_substitutes() -> dict:
     """FONT_SUBSTITUTES, less the faces drawn as themselves (Segoe UI on Windows when Selawik could not be installed)."""
+    if _on_mac():
+        return {a: MAC_SUBSTITUTE for a in FONT_SUBSTITUTES}
     return {a: b for a, b in FONT_SUBSTITUTES.items() if not windows_font_file(a)}
 
 
@@ -492,6 +531,8 @@ def font_file(family: str, bold: bool = False, italic: bool = False, metric_map:
     """Returns (path, exact). exact is False when a metric-compatible substitute or a fallback was used."""
     mapping = dict(metric_map)
     style = ("Bold" if bold else "") + ("Italic" if italic else "")
+    if _on_mac() and family in FONT_SUBSTITUTES:         # measured as the face LibreOffice draws it with on a Mac
+        family = MAC_SUBSTITUTE
     # fonts shipped with the engine come first: measuring is then exact on every computer (fc-match is Linux-only)
     # ...and a face LibreOffice is told to draw with a bundled one (FONT_SUBSTITUTES: Segoe UI as Selawik) is measured
     # as that face whatever map the caller passed: measure_pptx's rules map has no Segoe UI, so since the substitute

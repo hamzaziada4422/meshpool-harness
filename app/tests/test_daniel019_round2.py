@@ -150,17 +150,44 @@ def _texts(sl):
 
 
 # ---------------------------------------------------------------------------------------------------- item 1
-def test_the_checks_fail_each_flaw_daniel_saw_in_his_round_2_deck(r2_deck):
+FONTS = Path(__file__).resolve().parents[1] / "engines" / "forge" / "fonts"
+
+
+def _georgia_drawn_as(monkeypatch, path):
+    """Georgia measured as one given face. Which stand-in a computer has decides whether the heading wraps: with a wide
+    one (DejaVu Serif, as Daniel saw) it does, with a narrow one it fits and there is nothing to report. The test
+    took any stand-in for a wide one, so it failed on a computer without DejaVu Serif (0.0.47, issue 6)."""
+    from engines.forge import common
+    real = common.font_file
+    monkeypatch.setattr(common, "font_file", lambda family, *a, **k: (str(path), False) if family == "Georgia"
+                        else real(family, *a, **k))
+
+
+def _wide_face():
+    """DejaVu Serif Bold: matplotlib carries it; on Python 3.10, where the app has no matplotlib, the system's own."""
+    try:
+        import matplotlib
+        return Path(matplotlib.get_data_path()) / "fonts" / "ttf" / "DejaVuSerif-Bold.ttf"
+    except ImportError:
+        path = Path("/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf")
+        if not path.is_file():
+            pytest.skip("no DejaVu Serif on this computer")
+        return path
+
+
+def test_a_heading_that_fits_in_a_narrow_face_is_not_reported(r2_deck, monkeypatch):
+    _georgia_drawn_as(monkeypatch, FONTS / "Selawik-Regular.ttf")       # the app's own, as narrow as Times bold
+    assert "'Owner and timing' wraps" not in " ".join(_fails(r2_deck).get(("P31", 6), []))
+
+
+def test_the_checks_fail_each_flaw_daniel_saw_in_his_round_2_deck(r2_deck, monkeypatch):
+    _georgia_drawn_as(monkeypatch, _wide_face())
     got = _fails(r2_deck)
     s4 = " ".join(got.get(("P31", 4), []))
     assert "ov_FlowPointer" in s4, got                                     # the chevron over the left panel
     assert "touches the value label '31'" in s4, got                        # "12 months faster" on the "31"
     s6 = " ".join(got.get(("P31", 6), []))
-    from engines.forge.common import font_file
-    if not font_file("Georgia", True)[1]:       # Georgia drawn as a wider substitute (Noto Serif on Linux), as Daniel saw
-        assert "'Owner and timing' wraps up into the section number '04'" in s6, got
-    else:                                       # Windows draws real Georgia: the heading fits on one line, no clash
-        assert "'Owner and timing' wraps" not in s6, got
+    assert "'Owner and timing' wraps up into the section number '04'" in s6, got
     assert "'What it involves' has no text in rows 3, 4" in " ".join(got.get(("P24", 6), [])), got
     assert "repeats the source line" in " ".join(got.get(("P30", 7), [])), got
     assert "'project fact base'" in " ".join(got.get(("P30", 4), [])), got   # item 2

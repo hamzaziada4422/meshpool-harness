@@ -26,7 +26,7 @@ Commands
 Values come from a LibreOffice recalculation (the xlsx skill's recalc.py, found through --recalc, the
 XLSX_RECALC environment variable, the kit's third_party folder, or /mnt/skills/public/xlsx/scripts).
 """
-import argparse, json, os, re, shutil, subprocess, sys, tempfile
+import argparse, atexit, json, os, re, shutil, subprocess, sys, tempfile
 from collections import Counter, defaultdict, deque
 import kitenv
 kitenv.need("openpyxl")
@@ -52,11 +52,18 @@ def recalc_script(arg=None):
     return None
 
 
+def _scratch(prefix):
+    """A folder for copies of the user's workbook, gone when this script ends: before, each run left one behind."""
+    d = tempfile.mkdtemp(prefix=prefix)
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
+
 def recalculated_copy(path, script):
     """A recalculated copy of path (the original is never touched). Returns the copy's path, or None."""
     if not script:
         return None
-    tmp = tempfile.mkdtemp(prefix="mm-")
+    tmp = _scratch("mm-")
     p = os.path.join(tmp, os.path.basename(path))
     shutil.copy(path, p)
     out = subprocess.run([sys.executable, script, p, "180"], capture_output=True, text=True)
@@ -448,7 +455,7 @@ def cmd_whatif(a):
     script = recalc_script(a.recalc)
     if not script:
         sys.exit("whatif needs recalc.py (set XLSX_RECALC)")
-    tmp = tempfile.mkdtemp(prefix="wi-")
+    tmp = _scratch("wi-")
     new = os.path.join(tmp, "changed_" + os.path.basename(a.model))
     wb = load_workbook(a.model)
     for s in a.set:

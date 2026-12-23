@@ -494,7 +494,7 @@ def _logo(decks: list[dict]):
 
 
 _COPY = re.compile(r"(?i)^\s*(?:©|\(c\)|copyright)\s*(?:\d{4}\s*[-–]?\s*\d{0,4})?\s*")
-_NOISE = re.compile(r"(?i)\b(strictly\s+)?(private and\s+)?confidential\b|\bproprietary\b|\bdraft\b|\ball rights reserved\b"
+_NOISE = re.compile(r"(?i)\b(strictly\s+)?((?:private|privileged) and\s+)?confidential\b|\bproprietary\b|\bdraft\b|\ball rights reserved\b"
                     r"|\bpage\s*\d+\b|^\d+$|\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b")
 
 
@@ -507,13 +507,13 @@ def _name_and_footer(decks: list[dict]) -> tuple[str | None, str | None]:
     footer = None
     name = None
     for t, _ in foot.most_common():
-        if re.fullmatch(r"[\d\s/.:-]+", t):
+        if not re.search(r"[^\W\d_]", t):                   # a page number, a date, the number field's own mark: no words
             continue
         footer = footer or t
         for seg in re.split(r"\s*[|•·–—]\s*|\s{2,}", t):
             s = _COPY.sub("", seg).strip(" .,")
             s = _NOISE.sub("", s).strip(" .,|-")
-            if 2 <= len(s) <= 60 and re.search(r"[A-Za-z]", s):
+            if 2 <= len(s) <= 60 and re.search(r"[^\W\d_]", s):
                 name = s
                 break
         if name:
@@ -761,6 +761,26 @@ def make_master(deck_path: str, out_path: str) -> tuple[bool, str, float | None]
     return True, "", right
 
 
+def make_client_master(deck_path: str, out_path: str) -> tuple[dict | None, bool]:
+    """The client's own master for client_frame.py: a copy of the deck with its slides removed and nothing else changed (a small
+    page, 10 x 5.625 in, is scaled up to the engine's type sizes). (what the page is like or None, scaled?)."""
+    from .common import open_pptx
+    from . import client_frame as CF
+    prs = open_pptx(deck_path)
+    scaled = prs.slide_height < 7.4 * EMU
+    if scaled:
+        k = WIDE[1] / prs.slide_height
+        _scale_masters(prs, k)
+        prs.slide_width, prs.slide_height = int(round(prs.slide_width * k)), WIDE[1]
+    f = CF.read(prs)
+    if f:
+        for sid in list(prs.slides._sldIdLst):
+            prs.part.drop_rel(sid.rId)
+            prs.slides._sldIdLst.remove(sid)
+        prs.save(out_path)
+    return f, scaled
+
+
 def make_strict_master(deck_path: str, out_path: str) -> bool:
     """A designed master (several layouts, chart or table boxes, a second master...): a copy with its slides removed and
     nothing else touched, any slide size, any artwork. False when the master is a plain one (the usual path serves it)."""
@@ -899,7 +919,10 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
     # A stock theme (a PDF imported into Impress or PowerPoint) is not a designed master: following it exactly kept its
     # green, black and Arial on the added slides (the owner's deck, 15 Dec 2026). Its colours and fonts come from the
     # slides instead, and the deck's own logo, rules and page number are carried onto the added slides (merge.py).
-    for dd in ([] if stock else sorted(decks, key=lambda x: -x["slides"])):   # a designed master is followed exactly
+    # the file that says it is the template (its name, or a .potx) comes before the decks sent along with it
+    first = lambda x: (not re.search(r"(?i)template|master|vorlage|mod[eè]le|plantilla|modello|قالب|\.potx$", x["name"]), -x["slides"])   # noqa: E731
+    frame, source = None, None
+    for dd in ([] if stock else sorted(decks, key=first)):   # a designed master is followed exactly
         tp = out / "master.pptx"
         try:
             if make_strict_master(dd["path"], str(tp)):
@@ -907,7 +930,22 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
                 break
         except Exception as e:                                       # noqa: BLE001 - the usual master path still runs
             notes.append(f"{dd['name']}: its master could not be followed exactly ({type(e).__name__}).")
-    for dd in ([] if strict else sorted(decks, key=lambda x: -x["slides"])):
+    # The client's own page (client_frame.py): its master, layouts and theme whole, the engine's grid moved into its body area.
+    for dd in ([] if stock else [tdeck] if strict else sorted(decks, key=first)):
+        tp = out / "master.pptx"
+        try:
+            frame, scaled = make_client_master(dd["path"], str(out / "client.tmp.pptx") if strict else str(tp))
+        except Exception as e:                                       # noqa: BLE001 - the older ways still run
+            notes.append(f"{dd['name']}: its pages could not be measured ({type(e).__name__}).")
+            continue
+        if frame:
+            template, tdeck = str(tp), dd
+            if dd["slides"] and not scaled:                          # its first and last slides are the cover and the closing page
+                source = str(out / "source.pptx")
+                shutil.copyfile(dd["path"], source)
+            break
+    (out / "client.tmp.pptx").unlink(missing_ok=True)
+    for dd in ([] if template else sorted(decks, key=first)):
         tp = out / "master.pptx"
         ok, why, corner = make_master(dd["path"], str(tp))
         if ok:
@@ -915,7 +953,7 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
             break
     # A stock theme is not the look (a PDF imported into Impress or PowerPoint): the slides' own colours and fonts are,
     # as learned above, and the master is still followed for its layouts and pictures.
-    if strict and not stock:
+    if (strict or frame) and not stock:
         # the template's own theme is the look: the profile shows its real colours and fonts, and nothing rewrites them
         colors = {**colors, **{k: theme[k] for k in colors if k in theme}}
         colors["hlink"], colors["folHlink"] = colors.get("accent1", colors["hlink"]), colors.get("accent6", colors["folHlink"])
@@ -943,12 +981,12 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
             "fonts": fonts, "logo": logo, "logo_on_master": logo_on_master, "template": template,
             "template_mode": "master" if template else "forge", "master_note": "" if template else why,
             "master_corner": corner, "master_band": _band_of(template) if template and not strict else None,
-            "strict_master": strict, "follow_exactly": strict,
+            "strict_master": strict, "follow_exactly": strict, "client_frame": bool(frame), "source_deck": source,
             "rules_text": rules_text[:20000], "rules_file": rules_file,
             "sources": [{"file": dd["name"], "slides": dd["slides"]} for dd in decks],
             "found": {"theme": theme, "top_colors": [h for h, _ in usage.most_common(12)],
                       "fonts_used": [f for f, _ in used.most_common(6)], "slide_sizes": sizes},
-            "notes": notes, "problems": [] if strict else check_roles(colors)}
+            "notes": notes, "problems": [] if strict or frame else check_roles(colors)}
     try:                                    # the company skill: keyed indexes of the master, built once here
         from . import company_skill as CS
         prof = CS.build_for_profile(prof, out)
@@ -1021,7 +1059,7 @@ def clean(prof: dict) -> dict:
     p["footer"] = str(prof.get("footer") or "")[:120]
     if p.get("template_mode") not in ("master", "forge") or (p.get("template_mode") == "master" and not p.get("template")):
         p["template_mode"] = "forge"
-    p["problems"] = [] if (p.get("follow_exactly") and p.get("template_mode") == "master") else check_roles(cols)
+    p["problems"] = [] if ((p.get("follow_exactly") or p.get("client_frame")) and p.get("template_mode") == "master") else check_roles(cols)
     return p
 
 
@@ -1138,6 +1176,15 @@ def render_kwargs(prof: dict | None) -> dict:
         return {}
     prof = clean(prof)
     theme = {"palette": "navy", **prof["colors"], "fonts": prof["fonts"]}
+    own = bool(prof.get("client_frame") and prof["template_mode"] == "master" and prof.get("template") and Path(prof["template"]).exists())
+    if own:                                               # the template whole: its master carries the logo, footer and number
+        out = {"theme": theme, "template": prof["template"], "brand": {"firm": prof["name"] or None, "footer": None, "logo": None, "client_frame": True}}
+        for k in ("confidential", "draft", "dividers"):
+            if prof.get(k) not in (None, ""):
+                out["brand"][k] = prof[k]
+        if prof.get("strict_master") and prof.get("follow_exactly"):
+            out.update({"strict": True, "house_rules": prof.get("rules_text") or ""})
+        return out
     if prof.get("strict_master"):
         ctx_ = context_roles(prof["colors"])
         theme.update(ctx_)

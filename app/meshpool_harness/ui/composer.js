@@ -4,9 +4,20 @@
 "use strict";
 
 // The three things a chat may do without asking. The keys are what the server stores; the words are for people.
-const MODE_NAME = {ask: "Asks before changes", edits: "Edits files freely", auto: "Works on its own", skip: "Skip permissions", bypass: "Bypass permissions"};
+const ACCESS = ["ask", "edits", "auto", "skip", "bypass"];
+const MODE_NAME = Object.fromEntries(ACCESS.map(k => [k, T("access." + k)]));
 // U5: one line on what each level lets the agent do without asking (MODES in app.js has the full sentences)
-const MODE_TIP = {ask: "Asks before changes: checks with you before it deletes, installs or leaves the folder", edits: "Edits files freely: changes files here without asking; other risky steps still ask", auto: "Works on its own: keeps going until done. Asks before a delete it can't undo or if a rule says to.", skip: "Skip permissions: dangerous. Never asks, except before deleting databases and other real destruction.", bypass: "Bypass permissions: extremely dangerous. Never asks anything, not even before real destruction."};
+const MODE_TIP = Object.fromEntries(ACCESS.map(k => [k, `${T("access." + k)}: ${T(`access.${k}_tip`)}`]));
+// "ask" has two meanings, set in Settings, Permissions: ask before risky steps (files in the chat's folder are written
+// without a question, core.py _permit), or before every command and change (MH_SANDBOX_AUTO=0). The words follow it.
+function accessWords() {
+  const all = ["0", "off", "false", "no"].includes(String(get0("MH_SANDBOX_AUTO") ?? "1").toLowerCase()), set = (k, name, tip, desc) => { MODE_NAME[k] = name; MODE_TIP[k] = `${name}: ${tip}`; MODES[k] = [name, desc]; };
+  const id = all ? "access.ask_all" : "access.ask";
+  set("ask", T(id), T(id + "_tip"), T(id + "_desc"));
+  if (prof().plain_permission_labels) for (const k of [all ? "ask" : "ask_risky", "edits", "auto"]) {
+    const tip = T(`composer.teams_mode_${k}_tip`); set(k === "ask_risky" ? "ask" : k, T("composer.teams_mode_" + k), tip, tip);
+  }
+}
 
 /* ---------- product profile: MH_PROFILE=teams (server product.py, /api/settings "profile"). The developer profile
    changes nothing here. Teams: no Code tab, no agent picker (Auto), Fast or Best, plain permission words. ---------- */
@@ -19,13 +30,7 @@ function applyProfile() {
     const b = $("#modeCode"); if (b) b.style.display = "none";
     if (S.mode === "code") { S.mode = "chat"; store("appmode", "chat"); syncMode(); }
   }
-  if (p.plain_permission_labels) {
-    for (const k of ["ask", "edits", "auto"]) {
-      const name = T("composer.teams_mode_" + k), tip = T("composer.teams_mode_" + k + "_tip");
-      MODE_NAME[k] = name; MODE_TIP[k] = `${name}: ${tip}`;
-      if (typeof MODES === "object" && MODES[k]) MODES[k] = [name, tip];
-    }
-  }
+  accessWords();
   if (p.hide_agent_picker && !S.cur && S.draft) S.draft.harness = "meshpool-auto";
 }
 // the Code tab stays shut in a profile without it, whatever asks for it (a shortcut, an old saved mode)
@@ -99,18 +104,18 @@ function plusMenu(anchor) {
   ctxMenu({type: "click", currentTarget: anchor}, [
     {label: T('composer.upload_or_add_files'), icon: ICON.clip, kbd: `${MOD}U`, fn: () => $("#fileIn").click()},
     {label: T('composer.plan_first'), icon: ICON.list, checked: !!c.plan, desc: T('composer.write_a_plan_and_wait'), fn: () => setPlan(!cfg().plan)},
-    {label: "Style", icon: ICON.pencil, note: styleOf(styleId()).name, sub: styleMenuItems()},
-    {label: "Memory", icon: ICON.brain, note: capOn("memory") ? "On" : "Off", sub: [
+    {label: T("composer.style"), icon: ICON.pencil, note: styleOf(styleId()).name, sub: styleMenuItems()},
+    {label: T("composer.memory"), icon: ICON.brain, note: T(capOn("memory") ? "composer.on" : "composer.off"), sub: [
       {label: "Use memory in new chats", checked: capOn("memory") ? true : undefined, fn: async () => { try { await post("/api/capabilities", {id: "memory", on: !capOn("memory")}); await loadCaps(); toast(capOn("memory") ? T('composer.memory_is_on_for_new') : T('composer.memory_is_off_for_new')); } catch (e) { toast(e.message); } }},
       {label: "What meshpool remembers", icon: ICON.eye, desc: "What it knows and will use in this chat", fn: () => xray010(anchor)}]},
-    {label: "Privacy", icon: ICON.lock, note: S.draft.incognito && !S.cur ? "Incognito" : noNetNow() ? "No internet" : "", sub: [
+    {label: T("composer.privacy"), icon: ICON.lock, note: S.draft.incognito && !S.cur ? "Incognito" : noNetNow() ? "No internet" : "", sub: [
       ...(!S.cur ? [{label: "Incognito", kbd: `${MOD}⇧N`, checked: S.draft.incognito ? true : undefined, desc: "meshpool will not remember anything from this chat", fn: () => setIncognito010(!S.draft.incognito)}] : []),
       {label: "No internet for this chat", checked: noNetNow() ? true : undefined, desc: "No web search, web pages or online apps", fn: toggleNoNet}]},
     {sep: true},
-    {label: "Skills", icon: ICON.skill, sub: skills.length ? skills : [{label: T('composer.no_skills_yet'), fn: () => openSettings("skills")}]},
-    {label: "Plugins", icon: ICON.plug, sub: [...conns, ...(conns.length ? [{sep: true}] : []), {label: T('composer.manage_plugins'), icon: ICON.gear, fn: () => goPage("plugins")}]},
+    {label: T("composer.skills"), icon: ICON.skill, sub: skills.length ? skills : [{label: T('composer.no_skills_yet'), fn: () => openSettings("skills")}]},
+    {label: T("composer.plugins"), icon: ICON.plug, sub: [...conns, ...(conns.length ? [{sep: true}] : []), {label: T('composer.manage_plugins'), icon: ICON.gear, fn: () => goPage("plugins")}]},
     ...(typeof wtMenuItem === "function" ? wtMenuItem() : []),
-    ...(!S.cur && S.view !== "project" ? [{sep: true}, ...(S.view === "chat" && S.mode !== "code" ? [{label: "Put in a project", icon: ICON.stack, note: (S.pj.find(p => p.id === S.draft.pid) || {}).name || "", fn: () => projectSelector(anchor)}] : []), {label: S.draft.project ? T('composer.change_folder') : T('composer.work_in_a_folder'), icon: ICON.folder, desc: S.draft.project ? projName(S.draft.project) : "", fn: chooseDraftFolder}, ...(S.draft.project ? [{label: T('composer.dont_use_a_folder'), icon: ICON.x, fn: () => { S.draft.project = ""; renderTop(); renderBar(); renderHero(); }}] : [])] : []),
+    ...(!S.cur && S.view !== "project" ? [{sep: true}, ...(S.view === "chat" && S.mode !== "code" ? [{label: T("composer.put_in_a_project"), icon: ICON.stack, note: (S.pj.find(p => p.id === S.draft.pid) || {}).name || "", fn: () => projectSelector(anchor)}] : []), {label: S.draft.project ? T('composer.change_folder') : T('composer.work_in_a_folder'), icon: ICON.folder, desc: S.draft.project ? projName(S.draft.project) : "", fn: chooseDraftFolder}, ...(S.draft.project ? [{label: T('composer.dont_use_a_folder'), icon: ICON.x, fn: () => { S.draft.project = ""; renderTop(); renderBar(); renderHero(); }}] : [])] : []),
   ], {cls: "plusmenu", up: true});
 }
 
@@ -223,14 +228,15 @@ function modelMenu(anchor) {
    From the costs the app already has: the open chat's own usage (view.usage, kept up to date by turn_end) and today's
    calls in the ledger (/api/spend/today). Only priced calls are added; when some calls had no price the total reads
    "at least", and a part with no priced call at all is left out. No "saved vs list" figure: nothing here knows it. */
-function spendPart(label, u) {
+function spendPart(key, u) {
   if (!u || u.cost == null || !(Number(u.calls) > 0) || Number(u.unpriced_calls || 0) >= Number(u.calls)) return "";
-  return `${label} ${Number(u.unpriced_calls) > 0 ? "at least " : ""}${fmtCost(u.cost || 0)}`;
+  return T("spend." + key + (Number(u.unpriced_calls) > 0 ? "_least" : ""), {cost: ltr(fmtCost(u.cost || 0))});
 }
 function spendLine() {
-  const parts = [S.cur ? spendPart("This chat", S.cur.view?.usage) : "", spendPart(S.cur ? "today" : "Today", S.today)].filter(Boolean);
+  const chat = S.cur ? spendPart("chat", S.cur.view?.usage) : "", parts = [chat, spendPart(chat ? "and_today" : "today", S.today)].filter(Boolean);
   if (!parts.length) return "";
-  const tip = "What meshpool's own model calls cost, where the model's price is known. Settings, Usage has the details.";
+  const n = [S.cur?.view?.usage, S.today].reduce((a, u) => Math.max(a, Number(u?.unpriced_calls) || 0), 0);
+  const tip = T("composer.spend_tip") + (n ? " " + T("composer.spend_at_least") : "");
   return `<span class="spendt" id="spendTxt" title="${esc(tip)}">${esc(parts.join(" · "))}</span>`;
 }
 async function loadToday() {
@@ -249,7 +255,7 @@ function renderSel() {
   const plainChat = !code && !devOn();             // chat for non-developers: "Recommended", never "Auto" next to model and effort words
   const tier = teamsModels() ? teamsTier(c) : "";
   const label = tier ? T("composer.teams_" + tier) : auto && mid && plainChat ? modelName(mid) + (provOf(mid) === "chatgpt" ? " · ChatGPT" : "") : auto ? (plainChat ? "Recommended" : "Auto") : mid ? modelName(mid) + (provOf(mid) === "chatgpt" ? " · ChatGPT" : "") : "Model";
-  const mtip = tier ? T("composer.teams_" + tier + "_desc") : auto && !code && !devOn() ? `${modelName(mid)} (recommended). Click to change the model.` : auto ? `Auto: meshpool uses ${modelName(mid)} and picks the agent that suits each request. Click to change.` : `${label}. Click to change the model or how hard it thinks.`;
+  const mtip = tier ? T("composer.teams_" + tier + "_desc") : auto && !code && !devOn() ? T("composer.model_tip_auto", {model: ltr(modelName(mid))}) : auto ? `Auto: meshpool uses ${modelName(mid)} and picks the agent that suits each request. Click to change.` : T("composer.model_tip", {model: ltr(label)});
   const eff = EFFORT_NAME[c.effort || ""] || "Auto", perm = MODE_NAME[c.mode] || MODE_NAME.ask;   // the muted word is the effort
   const pj = S.pj.find(p => p.id === S.draft.pid);
   const root = S.draft.project, mg = isMgd(root);
@@ -260,7 +266,7 @@ function renderSel() {
   // Work keeps one chip, the model: the access level is in its menu, and its own chip shows only when it is not the
   // default, so a riskier setting is always in sight (polish brief, Phase 3). Code keeps the access chip.
   const showPerm = code || !!teamsModels() || (c.mode || defaultMode()) !== defaultMode() || ["auto", "skip", "bypass"].includes(c.mode);   // the teams profile keeps its access chip
-  const html = `<span class="sl">${left}</span><span class="sr2"><button class="sel mdl" id="mPill" aria-haspopup="menu" aria-label="Model: ${esc(mtip)}" data-tip="${esc(mtip)}" data-tip-pos="above"><span class="lbl">${esc(label)}</span>${tier ? "" : auto && mid && plainChat ? `<em class="rectag">${T("composer.recommended_tag")}</em>` : auto || plainChat ? "" : `<em>${esc(eff)}</em>`}${ICON.chev}</button>${showPerm ? `<button class="sel ${["auto", "skip"].includes(c.mode) ? "hot" : ""}" id="aPill" aria-haspopup="menu" aria-label="How much meshpool does without asking: ${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip="${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip-pos="above"><span>${esc(perm)}</span>${ICON.chev}</button>` : ""}</span>`;
+  const html = `<span class="sl">${left}</span><span class="sr2"><button class="sel mdl" id="mPill" aria-haspopup="menu" aria-label="${esc(T("composer.model_label", {tip: mtip}))}" data-tip="${esc(mtip)}" data-tip-pos="above"><span class="lbl">${esc(label)}</span>${tier ? "" : auto && mid && plainChat ? `<em class="rectag">${T("composer.recommended_tag")}</em>` : auto || plainChat ? "" : `<em>${esc(eff)}</em>`}${ICON.chev}</button>${showPerm ? `<button class="sel ${["auto", "skip"].includes(c.mode) ? "hot" : ""}" id="aPill" aria-haspopup="menu" aria-label="How much meshpool does without asking: ${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip="${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip-pos="above"><span>${esc(perm)}</span>${ICON.chev}</button>` : ""}</span>`;
   const rn = $("#riskNote");                       // S4: the home folder with Full access says so, with a way back to Ask
   if (rn) {
     const risk = homeFullRisk(); rn.hidden = !risk;
@@ -282,8 +288,8 @@ function renderBar() {
     ${styleId() !== "normal" ? `<button class="pill stylechip" id="styleChip" aria-haspopup="menu" data-tip="Writing style: ${esc(styleOf(styleId()).name)}. Click to change." data-tip-pos="above" aria-label="Writing style: ${esc(styleOf(styleId()).name)}">${ICON.pencil}<span class="lbl">${esc(clip(styleOf(styleId()).name, 24))}</span></button>` : ""}
     ${window.cbar010 ? cbar010() : ""}
     <span class="sp"></span>
-    ${c.busy ? `<button class="send stop ${S.stopping ? "stopping" : ""}" id="stopBtn" data-tip="Stop" data-kbd="Esc" aria-label="Stop">${S.stopping ? `<span class="spbody"></span>` : ICON.stop}</button><button class="intr" id="intrBtn" data-tip="${T('composer.stop_what_it_is_doing')}" data-kbd="${MOD}Enter" ${S.stopping || !$("#input")?.value.trim() ? "disabled" : ""}>${T('composer.send_now')}</button>` : ""}
-    <button class="send ${c.busy ? "add" : ""}" id="sendBtn" data-tip="${c.busy ? T('composer.add_to_the_task') : "Send"}" data-kbd="Enter" aria-label="${c.busy ? T('composer.add_to_the_task') : "Send"}">${ICON.send}</button>`;
+    ${c.busy ? `<button class="send stop ${S.stopping ? "stopping" : ""}" id="stopBtn" data-tip="${T('composer.stop')}" data-kbd="Esc" aria-label="${T('composer.stop')}">${S.stopping ? `<span class="spbody"></span>` : ICON.stop}</button><button class="intr" id="intrBtn" data-tip="${T('composer.stop_what_it_is_doing')}" data-kbd="${MOD}Enter" ${S.stopping || !$("#input")?.value.trim() ? "disabled" : ""}>${T('composer.send_now')}</button>` : ""}
+    <button class="send ${c.busy ? "add" : ""}" id="sendBtn" data-tip="${c.busy ? T('composer.add_to_the_task') : T('composer.send')}" data-kbd="Enter" aria-label="${c.busy ? T('composer.add_to_the_task') : T('composer.send')}">${ICON.send}</button>`;
   if (setHTML($("#cbar"), barHTML, true)) {       // rebuilt only when something in it changed; focus and hover survive a run
     $("#attBtn").onclick = e => plusMenu(e.currentTarget);
     const on = (id, fn) => { const b = $("#" + id); if (b) b.onclick = fn; };    // onclick: a kept button is bound once
@@ -297,7 +303,7 @@ function renderBar() {
   renderSel();
   const goal = S.cur?.view?.goal;
   const touch = matchMedia("(pointer: coarse)").matches;
-  const spent = spendLine(), keys = c.busy && !touch ? `Enter adds to the task${store("escstop") === "off" ? "" : " · Esc stops"}` : "";
+  const spent = spendLine(), keys = c.busy && !touch ? T("composer.enter_adds") + (store("escstop") === "off" ? "" : " · " + T("composer.esc_stops")) : "";
   const hintHTML = (goal ? `<span class="goalh" title="${esc(goal)}">${T('composer.goal')}<b>${esc(clip(goal, 70))}</b> <button class="linkbtn" id="goalClr">${T('composer.clear')}</button></span>${keys || spent ? " · " : ""}` : "")
     + (keys || spent);           // while a task runs the keys, then the cost again: one short line, never cut off (F16)
   if (setHTML($("#hintTxt"), hintHTML)) { const g = $("#goalClr"); if (g) g.onclick = () => setGoal(""); }
@@ -354,11 +360,11 @@ function repoSelector(anchor) {
 // first home screen it competed with the suggestions for a person with nothing to group yet.
 const chatCount = () => (S.threads || []).filter(t => !t.terminal).length;
 const CARDS = () => [
-  {id: "key", show: S.settings && !S.settings.has_key && !S.settings.ready, title: "Sign in to meshpool", text: "Sign in with your meshpool account to start. It takes a minute.", cta: "Sign in", fn: () => openSettings("general")},
+  {id: "key", show: S.settings && !S.settings.has_key && !S.settings.ready, title: T('signin.title'), text: T('signin.card_text'), cta: T('onb.sign_in'), fn: () => openSettings("general")},
   {id: "github", show: draftIsRepo() && (S.connCache || []).some(c => /github/i.test(c.id || c.name) && !c.connected), title: T('composer.connect_github'), text: T('composer.let_meshpool_work_on_your'), cta: T('onb.connect'), fn: () => openSettings("connectors")},
-  {id: "project", show: !!S.settings?.ready && !(S.pj || []).length && chatCount() >= 3, title: T('composer.keep_related_work_together'), text: T('composer.a_project_gives_its_chats'), cta: "New project", fn: () => newProjectFlow()},
+  {id: "project", show: !!S.settings?.ready && !(S.pj || []).length && chatCount() >= 3, title: T('composer.keep_related_work_together'), text: T('composer.a_project_gives_its_chats'), cta: T("pages.new_project"), fn: () => newProjectFlow()},
   // phase 2: no slide library yet. Shown in Chat (not the Code tab) after the first chat, until dismissed or opened
-  {id: "slidelib", show: S.mode !== "code" && chatCount() >= 1 && slideLibEmpty(),   title: T('composer.use_your_own_slide_templates'), text: S.libBuiltin ? "meshpool comes with a slide library. Add your own templates in Settings, Slide library, and new decks use them too." : "Add your slide templates in Settings, Slide library. New decks then use your layouts where they fit.", cta: T('composer.open_slide_library'), fn: () => { store("cards_off", [...(store("cards_off") || []), "slidelib"]); openSettings("library"); }},
+  {id: "slidelib", show: S.mode !== "code" && chatCount() >= 1 && slideLibEmpty(),   title: T('composer.use_your_own_slide_templates'), text: S.libBuiltin ? T('composer.slidelib_desc') : "Add your slide templates in Settings, Slide library. New decks then use your layouts where they fit.", cta: T('composer.open_slide_library'), fn: () => { store("cards_off", [...(store("cards_off") || []), "slidelib"]); openSettings("library"); }},
 ];
 // Whether the slide library is empty (asked once per page; the hero is drawn again when the answer comes)
 function slideLibEmpty() {
@@ -385,7 +391,7 @@ function renderHero() {
   const dismissed = store("cards_off") || [];
   const card = CARDS().find(c => c.show && !dismissed.includes(c.id));
   const cardHTML = card ? `<div class="setupcard" data-card="${card.id}"><span class="sci">${ICON.spark || ICON.bolt}</span><div class="sct"><b>${esc(card.title)}</b><span>${esc(card.text)}</span></div><button class="btn" id="cardGo">${esc(card.cta)}</button><button class="iconbtn" id="cardX" aria-label="${T('composer.dismiss')}">${ICON.x}</button></div>` : "";
-  const f = S.draft.project;
+  const f = S.draft.project, below = $("#homeBelow"); below.innerHTML = "";
   if (S.mode === "code") {
     const w = waitingList();   // no tip on a fresh page: the Plan tip comes after the first reply (chat.js)
     col.innerHTML = `<div class="hero code"><div class="chome"><img class="mlogo-mark" src="/brand/mark.png" alt="" width="40" height="40">
@@ -395,7 +401,8 @@ function renderHero() {
     return;
   }
   col.innerHTML = `<div class="hero"><h1><img class="mlogo-mark" src="/brand/mark.png" alt="" width="28" height="28">${esc(heroTitle())}</h1>${f ? `<p class="sub">${T('composer.working_in')}<button class="linkbtn" id="heroProj" data-tip="Change folder">${esc(projName(f))}</button>. <button class="linkbtn" id="heroNoProj">${T('composer.dont_use_a_folder')}</button></p>` : ""}
-    ${cardHTML}<div class="starters"></div></div>`;   /* just the prompt bar: no company box, no preset buttons (owner, Dec 2026).
+    </div>`;
+  below.innerHTML = `${cardHTML}<div class="starters"></div>`;   /* just the prompt bar: no company box, no preset buttons (owner, Dec 2026).
     The empty .starters is filled only on a first run (home.js: the sample cards and starters from the user's files). */
   $("#heroProj")?.addEventListener("click", chooseDraftFolder);
   $("#heroNoProj")?.addEventListener("click", () => { S.draft.project = ""; renderTop(); renderBar(); renderHero(); });

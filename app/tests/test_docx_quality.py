@@ -79,3 +79,18 @@ def test_a_pdf_also_has_one_title_and_the_regions_paper(proj, monkeypatch):
     box = r.pages[0].mediabox
     assert (round(float(box.width)), round(float(box.height))) == (595, 842)          # A4 in points
     assert r.pages[0].extract_text().count("Library Extension: Client Update") == 1
+
+
+def test_a_link_is_a_link_and_no_marks_are_left_in_a_heading(proj):
+    """"[lease summary](https://...)" and "**Costs**" in a heading were printed as typed."""
+    md = ("## **Costs** and `terms`\n\nSee **the [lease summary](https://example.com/a_(b)) now**, not [x](javascript:1).\n\n"
+          "| Site | Rent |\n|---|---|\n| [Leeds](https://example.com/leeds) | 2 |\n")
+    msg, err = O.make_document(md, "links.docx")
+    assert not err, msg
+    doc = Document(str(proj / "links.docx"))
+    by = {p.text: p for p in doc.paragraphs}
+    assert by["Costs and terms"].style.name == "Heading 2"
+    see = by["See the lease summary now, not [x](javascript:1)."]            # only web and mail addresses become links
+    assert [h.address for h in see.hyperlinks] == ["https://example.com/a_(b)"]
+    assert all(r.bold for r in see.hyperlinks[0].runs)
+    assert doc.tables[0].cell(1, 0).paragraphs[0].hyperlinks[0].address == "https://example.com/leeds"

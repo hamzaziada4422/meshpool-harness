@@ -73,8 +73,8 @@ def test_scrolling_up_a_fresh_chat_does_not_jump(page):
     assert len(steps) >= 8
     bad = [s for s in steps if abs(s["move"] - s["want"]) > 2]
     assert not bad, bad
-    # the guesses did resolve on the way (otherwise the test proves nothing)
-    assert page.evaluate("() => document.getElementById('conv').scrollHeight") != grew
+    # 0.0.52: no message is a 96 px guess any more, so the length of the chat does not change on the way
+    assert page.evaluate("() => document.getElementById('conv').scrollHeight") == grew
     assert not page.errors
 
 

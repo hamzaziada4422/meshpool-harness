@@ -26,6 +26,7 @@ import os
 import re
 import time
 from pathlib import Path
+from meshpool_harness.core import reply as RP
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -57,8 +58,8 @@ CHECKLIST = [
 ]
 
 
-def _chat_json(client, models, system, user, task_id, max_tokens=2500, errors: list | None = None) -> dict | None:
-    """The first JSON object a model returns. Each model is asked in JSON mode, then once more as plain text with a
+def _chat_json(client, models, system, user, task_id, max_tokens=2500, *, shape: dict | None = None, errors: list | None = None) -> dict | None:
+    """The first JSON object a model returns, in `shape` (core.reply; None: any object). Each model is asked in JSON mode, then once more as plain text with a
     larger budget: a model that answers JSON mode with an empty or cut-off reply left a live Autodesk deck with no
     company identified, so no filings, no share price and no researched fact at all (deck bench, Dec 2026).
     errors: what went wrong with each try is appended here (the caller reports it; a deck build's guard has already
@@ -69,11 +70,9 @@ def _chat_json(client, models, system, user, task_id, max_tokens=2500, errors: l
                 r = client.chat(model=m, messages=[{"role": "system", "content": system},
                                                    {"role": "user", "content": user}],
                                 max_tokens=budget, temperature=0.1, task_id=task_id, **({"extra": extra} if extra else {}))
-                txt = (((r or {}).get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-                if "{" in txt:
-                    got = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
-                    if isinstance(got, dict):
-                        return got
+                got = RP.read(r, RP.ANY if shape is None else shape)
+                if got is not None:
+                    return got
             except Exception as e:  # noqa: BLE001 - plain text next, then the next model, then nothing
                 swallowed(e, f"engines.research.dossier._chat_json[{m}]")
                 if errors is not None:
@@ -82,6 +81,11 @@ def _chat_json(client, models, system, user, task_id, max_tokens=2500, errors: l
         errors.append("no model returned JSON")
     return None
 
+
+IDENTITY = {"companies": [RP.item("name", "short", "ticker", "exchange", "country", "market_symbol", "ir_site")],
+            "decision": RP.TEXT, "market": RP.item("name", "geography"), "questions": [RP.TEXT]}
+CHANGED = {"changes": [{"change": RP.TEXT, "when": RP.TEXT, "evidence": [RP.TEXT], "affects": [RP.TEXT],
+                        "so_what": RP.TEXT}]}
 
 IDENTIFY = """You read a brief for a consulting deck or a financial model and say which companies it is about and
 what the research must find before anyone plans the work. Return ONLY JSON:
@@ -155,7 +159,8 @@ def _live(client) -> bool:
 
 def identify(brief: str, client, models, task_id: str = "dossier") -> dict:
     errs: list = []
-    got = _chat_json(client, models, IDENTIFY, brief[:12000], f"{task_id}-identify", errors=errs) or {}
+    got = _chat_json(client, models, IDENTIFY, brief[:12000], f"{task_id}-identify", shape=IDENTITY,
+                     errors=errs) or {}
     cos = [c for c in got.get("companies") or [] if isinstance(c, dict) and (c.get("name") or c.get("short"))]
     mk = got.get("market") if isinstance(got.get("market"), dict) else {}
     # a brief about a market (TAM/SAM/SOM for EV charging in Europe) is about no company: no guess. The guess is for
@@ -349,8 +354,8 @@ def build_dossier(brief: str, facts: list[dict], *, client, models: list[str], o
     for q in qs:
         q["queries"] = _queries(q, ident)
     r = dict(rules or {})
-    caps = dict(RS.caps(rules), max_questions=len(qs), time_budget_s=float(
-        os.environ.get("MH_DOSSIER_SECONDS") or time_budget_s or 420), facts_per_question=3,
+    left_s = float(os.environ.get("MH_DOSSIER_SECONDS") or time_budget_s or 420) - (time.time() - t0)   # the step's time, not
+    caps = dict(RS.caps(rules), max_questions=len(qs), time_budget_s=max(20.0, left_s), facts_per_question=3,   # the search's
         max_sources_per_question=4)
     r["review"] = dict((r.get("review") or {}), research=caps)
     # SEC filings and US quotes only for a company listed in the US: "Agility" (Kuwait) was read as Agility Robotics
@@ -378,7 +383,7 @@ def build_dossier(brief: str, facts: list[dict], *, client, models: list[str], o
     if found:
         ch_err: list = []
         got = _chat_json(client, models, CHANGES, "\n".join(f"{f['id']}: {f['text']}" for f in found)[:24000],
-                         f"{task_id}-changes", 2500, errors=ch_err) or {}
+                         f"{task_id}-changes", 2500, shape=CHANGED, errors=ch_err) or {}
         if not got and ch_err:
             res.setdefault("failures", []).append(f"the summary of what changed could not be written ({ch_err[-1]})")
         ids = {f["id"] for f in found}

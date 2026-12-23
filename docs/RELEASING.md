@@ -42,10 +42,13 @@
 
    The script:
 
+   - stops unless the `tests` workflow passed on the commit of this checkout (see below);
    - writes SHA256SUMS.txt (the in-app update checks the downloaded installer against it);
    - creates the release as a draft;
    - uploads each file with retries, so a slow or shaky connection is fine (rerun the script to resume; a rerun skips files that are already up, re-uploads any that were rebuilt, and always re-uploads SHA256SUMS.txt);
    - publishes the release once every file is on GitHub.
+
+   **The tests must be green on the release commit.** `packaging/tests_gate.py` asks GitHub for the `tests` run of that exact commit, in this script and in the Release workflow (before the Mac builds, and again before anything is published). A run that is missing, still going, cancelled or failed stops the release. So does a run of only some of the jobs. A commit that changed only docs or was marked `[skip ci]` has no run: start one with `gh workflow run tests.yml --ref main -f jobs=all`, wait until it is green, then release. In a stopped Release run, use "Re-run failed jobs": the builds that finished are kept. A release published by hand on GitHub's page is public before the workflow can check it, so run the workflow by hand instead.
 
    Keep the asset names exactly as they are. The download links in the README point to `releases/latest/download/<name>`, so they always serve the newest release.
 

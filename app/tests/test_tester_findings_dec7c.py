@@ -257,7 +257,7 @@ def test_a_screen_reader_hears_the_end_a_warning_and_undo_not_the_timer():
     assert "function announce(msg, urgent)" in app and 'aria-live", urgent ? "assertive" : "polite"' in app
     assert 'announce(undoWords(r.undone))' in app and 'announce("Undo did not work. "' in app
     assert '<span class="el" aria-hidden="true">' in app          # the ticking timer is not read out
-    assert 'announce("The reply is finished.")' in chat and 'announce("Stopped.")' in chat
+    assert 'announce(T("chat.finished"))' in chat and 'announce("Stopped.")' in chat
     assert "if (ev.warn && S.cur && S.cur.ready" in chat
 
 

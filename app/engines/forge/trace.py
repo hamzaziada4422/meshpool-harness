@@ -226,6 +226,19 @@ def entity_names(text: str) -> list[str]:
     return out
 
 
+# bodies that publish what a deck cites: naming one says where a figure comes from, not which company the slide is about
+_PUBLISHER = re.compile(r"(?i)\b(?:working group|(?:world|central|reserve|development|investment) bank(?: group)?|bank of [a-z]+|"
+                        r"trust fund|monetary fund|expert group|task ?force|advisory group)\b")
+
+
+def subjects_of(shapes: list[dict]) -> list[str]:
+    """The companies a slide is about, from its own words. The source line is left out: "IPCC Working Group I" in it was read
+    as a company, every fact not about that "company" was refused, and right figures were taken off the page (0.0.52)."""
+    said = [str(sh.get("text") or "") for sh in shapes if sh.get("role") not in ("footer", "footnote", "source")
+            and not re.match(r"(?i)\s*sources?\s*:", str(sh.get("text") or ""))]
+    return [n for n in entity_names(" ".join(said)) if not _PUBLISHER.search(n)]
+
+
 def about_entity(seg: dict, names: list[str]) -> bool:
     """A fetched page counts for a figure only when it is about the deck's subject or an entity the slide names: the
     full name appears in the page (its text, source name or address). A page that names only a different company with
@@ -503,10 +516,11 @@ def scan(m: dict, brief: str, facts: list | None, prov: dict | None, rules: dict
     out: dict[int, list[dict]] = {}
     untraced: list[dict] = []
     needs_label: list[int] = []
+    subject = [x for x in subject if not _PUBLISHER.search(x)]
     texts = {s["n"]: [sh["text"] for sh in s["shapes"] if sh["text"]] for s in m["slides"]}
     srcline = {s["n"]: (s.get("source_line") or {}).get("text") or "" for s in m["slides"]}
     for n, figs in allf.items():
-        named = entity_names(" ".join(texts.get(n, [])))
+        named = subjects_of(next((s_["shapes"] for s_ in m["slides"] if s_["n"] == n), []))
         for f in figs:
             e = idx.find(f["raw"], f["v"], f["u"], f["context"], wide=wide, entities=named, subject=subject)
             if e is not None:
@@ -904,15 +918,40 @@ def _rows_dropped(t: dict, gone: list[int]) -> None:
             t[key] = [remap[i] for i in t[key] if isinstance(i, int) and i in remap]
 
 
+_STAGES = {"cycle": "steps", "process": "steps", "timeline": "milestones", "hub_spoke": "spokes"}
+
+
+def _said(x, key="") -> list[str]:
+    if isinstance(x, str):
+        return [] if key in ("prov", "title_prov", "id", "node", "icon", "from") else [x]
+    if isinstance(x, bool) or x is None:
+        return []
+    if isinstance(x, (int, float)):
+        return [f"{x:g}", f"{x:,}"]
+    if isinstance(x, dict):
+        return [t for k, v in x.items() for t in _said(v, k)]
+    return [t for v in x for t in _said(v, key)] if isinstance(x, list) else []
+
+
 def scrub(slides: list, n: int, raws: list[str]) -> bool:
     """Last resort without a model: take out the chart, block, bullet or row that states a figure nothing traces. A
     block left empty goes too. Returns whether anything changed."""
     if not (0 < n <= len(slides)) or not isinstance(slides[n - 1], dict):
         return False
     changed = False
+    pats = [re.compile(r"(?<![\d.,])" + re.escape(r) + r"(?!\d)") for r in raws if str(r).strip()]
 
-    def has(x):
-        return any(r in json.dumps(x, ensure_ascii=False) for r in raws)
+    def has(x):                                            # the figure itself, in words that are drawn: "80" is not in "1,800",
+        return any(p.search(t) for t in _said(x) for p in pats)     # nor in a source's id
+
+    s0 = slides[n - 1]
+    stages = _STAGES.get(str(s0.get("archetype") or ""))
+    for node in [(s0, stages)] + [(p, _STAGES.get(str(p.get("type") or ""))) for p in s0.get("parts") or [] if isinstance(p, dict)]:
+        for st in (node[0].get(node[1]) or []) if node[1] and isinstance(node[0].get(node[1]), list) else []:
+            if isinstance(st, dict) and has({k: v for k, v in st.items() if k != "title"}) and not has(st.get("title")):
+                for k in [k for k, v in st.items() if k not in ("title", "icon", "prov") and has(v)]:
+                    st.pop(k)                              # a stage keeps its place in the picture, without the figure: a
+                    changed = True                         # cycle of five stages shipped with two
 
     def walk(node):
         nonlocal changed
@@ -941,8 +980,32 @@ def scrub(slides: list, n: int, raws: list[str]) -> bool:
         elif isinstance(node, list):
             for i in node:
                 walk(i)
-    walk(slides[n - 1])
+    s = slides[n - 1]
+    told = [p for p in s.get("points") or [] if isinstance(p, dict) and p.get("bullets")] if s.get("archetype") == "executive_summary" else []
+    walk(s)
+    _refill_points(slides, s, [p for p in told if not p.get("bullets")], has)
     return changed
+
+
+def _refill_points(slides: list, s: dict, bare: list[dict], has) -> None:
+    """A summary point whose only line went takes a sourced line of the slide it sums up; with none, the point goes too.
+    A bare heading in a list of explained ones read as a fault of the page (live deck, Dec 2026)."""
+    if not bare:
+        return
+    from .build import _evidence, _terms
+    for p in bare:
+        lead, ids = _terms(p.get("lead", "")), set(map(str, p.get("prov") or []))
+        best = max((t for t in slides if isinstance(t, dict) and t is not s and t.get("archetype") not in (
+            "cover", "agenda", "section_divider", "executive_summary", "closing", "end")), default=None,
+            key=lambda t: len(lead & (_terms(t.get("title")) | _terms(t.get("section"))))
+            + 0.5 * len(ids & set(map(str, t.get("title_prov") or []))))
+        near = best is not None and (lead & (_terms(best.get("title")) | _terms(best.get("section")))
+                                     or ids & set(map(str, best.get("title_prov") or [])))
+        lines = [b for b in _evidence(best, 4) if b.get("prov") and not has(b)] if near else []
+        if lines:
+            p["bullets"] = lines[:1]
+        elif len(s.get("points") or []) > 3:
+            s["points"] = [q for q in s["points"] if q is not p]
 
 
 def drop_unbacked_source(slides: list, n: int, brief: str, facts: list) -> bool:

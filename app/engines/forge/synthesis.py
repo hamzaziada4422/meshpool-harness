@@ -32,6 +32,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
+
+from engines.forge.common import a_check
 
 TAG = "[synthesis]"
 
@@ -39,6 +42,9 @@ TAG = "[synthesis]"
 NOT_ARGUED = {"cover", "agenda", "section_divider", "end", "disclaimer", "quote", "contents", "appendix_divider",
               "title", "thank_you", "legal", "team", "contacts"}
 CLOSERS = {"next_steps", "recommendation", "closing", "roadmap", "decision", "action_plan", "the_ask"}
+
+# pages that show how something works: their headline may say just that when the deck explains
+_HOW = {"cycle", "hub_spoke", "pyramid", "funnel", "issue_tree", "venn"}
 
 SYSTEM = """You are the partner who owns this piece of work. Before anyone storyboards a deck, you write the
 analysis it will argue: one page of thinking, not a list of facts. Information on slides is worthless; the reader
@@ -94,6 +100,54 @@ THE ANALYSIS below was done before this storyline: plan the deck FROM it.
 - At least one slide carries the cross-cutting analysis (drivers and causes, risks and scenarios, or what is
   surprising), not only the facts that support the answer.
 - The deck closes on the recommendation and its next steps."""
+
+# A deck that explains is not asked for an answer to act on. The analysis of a deck "about the water cycle" was sent back
+# for having no recommendation, and the deck then closed on "choose which intervention to fund".
+_EXPLAIN_SYSTEM = (
+    ("what the facts mean together, why things are the way they are, what will happen, and\nwhat to do.",
+     "what the facts mean together and\nhow the subject works."),
+    ("reasoning that turns that evidence into the claim, and the implication for this audience's decision.",
+     "reasoning that turns that evidence into the claim, and what it tells the reader. The first arguments say how the\n"
+     "   subject works, stage by stage; why it matters comes after."),
+    ("6. The recommendation: what to do, the conditions it depends on, and 3-5 concrete next steps.",
+     "6. The takeaway: the one thing to remember about the subject. This deck explains: no recommendation, no action, no\n"
+     "   funding choice, no business risk the request does not name."),
+    ("a comparison that changes the decision, or an action. \"Revenue", "a comparison, or how something works. \"Revenue"),
+    ("(what it means for the audience's decision)", "(what it tells the reader)"),
+    ("\"recommendation\": {\"action\": str, \"conditions\": str, \"next_steps\": [str]}}", "\"takeaway\": str}"),
+)
+_EXPLAIN_STORY = (("(what it means for the audience's decision)", "(what it tells the reader)"),
+                  ("- The deck closes on the recommendation and its next steps.",
+                   "- The deck closes on the takeaway. No recommendation, no next steps, no decision."))
+_EXPLAIN_WRITER = (("a comparison\nthat changes the decision, or an action)", "a comparison,\nor how something works)"),
+                   ("the implication for the audience's decision in words", "what that tells the reader in words"))
+_EXPLAINS = [False]
+
+
+def begin(explains: bool = False) -> None:
+    """Set once per build, as the model names are: whether this deck explains its subject to a reader with no decision."""
+    _EXPLAINS[0] = bool(explains)
+
+
+def _fit(text: str, pairs) -> str:
+    if _EXPLAINS[0]:
+        for a, b in pairs:
+            text = text.replace(a, b)
+    return text
+
+
+def story_rules() -> str:
+    return _fit(STORY_RULES, _EXPLAIN_STORY)
+
+
+def writer_rules() -> str:
+    return _fit(WRITER_RULES, _EXPLAIN_WRITER)
+
+
+def fail_without() -> str:
+    """What a reviewer fails a deck for not having."""
+    return "no clear thesis" if _EXPLAINS[0] else "no clear thesis or no recommendation"
+
 
 WRITER_RULES = """Synthesis, not information: the title is this slide's insight (a cause, a consequence, a comparison
 that changes the decision, or an action), never a description of the data ("Revenue grew 13% a year" is a
@@ -231,6 +285,7 @@ def _argued(s: dict) -> bool:
         and bool(str(s.get("title") or "").strip())
 
 
+@a_check(dict)
 def deck_checks(slides: list[dict]) -> dict[int, list[str]]:
     """{slide number: [message]} for pages that restate data instead of arguing, and for a deck without a thesis up
     front or a recommendation at the end. Only on decks of 4 or more slides (a one-page answer is its own thesis)."""
@@ -246,7 +301,13 @@ def deck_checks(slides: list[dict]) -> dict[int, list[str]]:
         if not _argued(s):
             continue
         title = re.sub(r"\*\*", "", str(s.get("title") or "")).strip()
-        if is_descriptive(title):
+        if _EXPLAINS[0] and (s.get("archetype") in _HOW or any(
+                isinstance(p, dict) and p.get("type") == "process" for p in s.get("parts") or [])):
+            pass                                          # a page that shows how the subject works says how it works
+        elif is_descriptive(title) and _EXPLAINS[0]:
+            add(n, f"the headline only describes the data (\"{title[:90]}\"). Rewrite it as what the page shows about the "
+                   "subject: how it works, why it is so, or what follows from it.")
+        elif is_descriptive(title):
             add(n, f"the headline only describes the data (\"{title[:90]}\"). Rewrite it as the insight the page "
                    "proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, "
                    "keeps the multiple low\", not \"Revenue grew 13% a year\").")
@@ -273,7 +334,7 @@ def deck_checks(slides: list[dict]) -> dict[int, list[str]]:
                        "and its so-what, with one point per argument.")
         elif is_descriptive(slides[es - 1].get("title") or ""):
             pass                                          # already flagged above as a descriptive headline
-        if not any(_is_closer(s) for s in slides[-3:]):
+        if not _EXPLAINS[0] and not any(_is_closer(s) for s in slides[-3:]):
             last = argued[-1] if argued else len(slides)
             add(last, "the deck ends without a recommendation: close on what the audience should do, the conditions "
                       "it depends on and the next steps (owner and timing where the facts allow).")
@@ -371,9 +432,12 @@ def check(syn: dict, facts: list[dict]) -> list[str]:
         issues.append("the cross-cutting analysis covers only " + (", ".join(filled) or "nothing")
                       + "; work through drivers, comparisons, causes, risks, scenarios and what is surprising")
     rec = syn.get("recommendation") if isinstance(syn.get("recommendation"), dict) else {}
-    if not str(rec.get("action") or "").strip():
+    if _EXPLAINS[0]:
+        if not str(syn.get("takeaway") or "").strip():
+            issues.append("there is no takeaway: say the one thing to remember about the subject")
+    elif not str(rec.get("action") or "").strip():
         issues.append("there is no recommendation")
-    if len([x for x in rec.get("next_steps") or [] if str(x).strip()]) < 2:
+    if not _EXPLAINS[0] and len([x for x in rec.get("next_steps") or [] if str(x).strip()]) < 2:
         issues.append("the recommendation needs at least 2 concrete next steps")
     ten = syn.get("tension") if isinstance(syn.get("tension"), dict) else {}
     if not str(ten.get("counter") or "").strip():
@@ -393,7 +457,9 @@ def rubric_block(target: str = "storyboard") -> str:
     except Exception:  # noqa: BLE001 - no rubric: the prompt is as before
         return ""
     return ("\n\nTHE REVIEWERS' CHECKLIST. Your work goes to these two people before anyone else sees it. Write it "
-            "so it passes on the first read. The user's own request overrides this checklist wherever it is specific:\n"
+            "so it passes on the first read. The user's own request overrides this checklist wherever it is specific"
+            + (" (this deck explains: read \"recommendation\", \"ask\" and \"next steps\" below as the takeaway)"
+               if _EXPLAINS[0] else "") + ":\n"
             + txt) if txt else ""
 
 
@@ -406,6 +472,10 @@ is a figure the facts do not give. Return ONLY JSON:
  "change": "the single change you would make first, as an instruction"}"""
 
 
+_EXPLAIN_CONSULT = (("the recommendation follows from the analysis rather than being asserted",
+                     "it explains how the subject works and recommends nothing (nobody asked for a decision)"),)
+
+
 def consult(call, syn: dict, brief: str, facts: list[dict], task_id: str = "forge") -> dict:
     """One-on-one with the MD, before the storyline: would you accept this? {"accept", "objections", "change"}, or
     {} when it cannot run. A cheap call that costs less than a rejected deck."""
@@ -415,7 +485,7 @@ def consult(call, syn: dict, brief: str, facts: list[dict], task_id: str = "forg
     user = (f"The request:\n{(brief or '')[:3000]}\n\nThe analysis:\n{block(syn, 6000)}\n\n"
             f"Fact ids that exist: {ids[:600]}")
     try:
-        got = call(CONSULT, user, f"{task_id}-consult", 1500) or {}
+        got = call(_fit(CONSULT, _EXPLAIN_CONSULT), user, f"{task_id}-consult", 1500) or {}
     except Exception:  # noqa: BLE001 - no consultation: the analysis stands
         return {}
     if not isinstance(got, dict) or "accept" not in got:
@@ -432,18 +502,24 @@ def synthesize(call, brief: str, facts: list[dict], findings: str = "", task_id:
     user = (f"Brief:\n{(brief or '')[:14000]}\n\nFacts (cite by id):\n{fact_txt}"
             + (f"\n\n{findings}" if findings else ""))
     log: dict = {"calls": 0, "issues": [], "repaired": False}
+    system_ = _fit(SYSTEM, _EXPLAIN_SYSTEM)
+    t0 = time.monotonic()
+
+    def slow() -> bool:
+        """The analysis has had its time: a second opinion on it would hold the deck up by minutes more."""
+        return time.monotonic() - t0 > float(os.environ.get("MH_ANALYSIS_S") or 90)
     syn: dict = {}
     try:
-        syn = call(SYSTEM + rubric_block("storyboard"), user, f"{task_id}-synthesis", 8000) or {}
+        syn = call(system_ + rubric_block("storyboard"), user, f"{task_id}-synthesis", 8000) or {}
         log["calls"] += 1
     except Exception as e:  # noqa: BLE001 - the storyline is planned without it
         log["error"] = str(e)[:300]
         return {}, log
     issues = check(syn, facts)
     log["issues"] = issues
-    if issues:
+    if issues and not slow():
         try:
-            again = call(SYSTEM, user + "\n\nYour first analysis:\n" + json.dumps(syn)[:12000]
+            again = call(system_, user + "\n\nYour first analysis:\n" + json.dumps(syn)[:12000]
                          + "\n\nA senior reviewer sent it back. Fix every point and return the whole analysis:\n- "
                          + "\n- ".join(issues), f"{task_id}-synthesis2", 8000) or {}
             log["calls"] += 1
@@ -452,14 +528,14 @@ def synthesize(call, brief: str, facts: list[dict], findings: str = "", task_id:
                 log["issues_after"] = check(again, facts)
         except Exception as e:  # noqa: BLE001 - keep the first analysis
             log["repair_error"] = str(e)[:300]
-    if isinstance(syn, dict) and syn.get("governing_thought"):
+    if isinstance(syn, dict) and syn.get("governing_thought") and not slow():
         md = consult(call, syn, brief, facts, task_id)        # one-on-one with the MD before the storyline
         log["consult"] = md
         if md:
             log["calls"] += 1
         if md and not md["accept"] and (md["objections"] or md["change"]):
             try:
-                again = call(SYSTEM + rubric_block("storyboard"),
+                again = call(system_ + rubric_block("storyboard"),
                              user + "\n\nYour analysis:\n" + json.dumps(syn)[:12000]
                              + "\n\nThe MD would not accept it as it stands. Address every objection with the facts "
                              "(never invent a figure) and return the whole analysis:\n- "
@@ -471,6 +547,8 @@ def synthesize(call, brief: str, facts: list[dict], findings: str = "", task_id:
                     syn, log["revised_after_md"] = again, True
             except Exception as e:  # noqa: BLE001 - keep the analysis the MD saw
                 log["consult_error"] = str(e)[:300]
+    if _EXPLAINS[0] and isinstance(syn, dict):
+        syn.pop("recommendation", None)                       # written all the same: the storyline would plan it
     return (syn if isinstance(syn, dict) else {}), log
 
 
@@ -505,5 +583,7 @@ def block(syn: dict, limit: int = 6000) -> str:
         steps = [str(x) for x in rec.get("next_steps") or [] if str(x).strip()]
         if steps:
             lines.append("Next steps: " + "; ".join(steps))
+    if syn.get("takeaway"):
+        lines.append(f"Takeaway: {syn['takeaway']}")
     txt = "\n".join(lines)
     return txt if len(txt) <= limit else txt[:limit] + "\n... (more)"

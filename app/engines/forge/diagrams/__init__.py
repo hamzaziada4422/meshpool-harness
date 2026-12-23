@@ -113,7 +113,7 @@ def as_grid(s: dict) -> dict:
     if isinstance(s.get("callout"), dict) and (s["callout"].get("bullets") or s["callout"].get("text")):
         parts.append(dict(s["callout"], type="callout"))
     out = {k: v for k, v in s.items() if k in ("title", "source", "notes", "node", "id", "section", "density",
-                                                "footnotes", "gaps", "tags", "title_prov", "_cont")}
+                                                "footnotes", "gaps", "tags", "title_prov", "_cont", "_section")}
     lay = "full" if len(parts) == 1 else "halves_v" if lone else ("main_side" if len(parts) == 2 else "main_stack")
     out.update(archetype="grid", layout=s.get("layout") or lay, look=s.get("look") or "editorial", parts=parts,
                _keep_layout=not s.get("layout"))
@@ -188,9 +188,9 @@ def p_matrix3(ctx, sl, n, part, box, look, i, s, card):
     xl, xlo, xhi = _axis_words(part.get("x_axis"), "Likelihood" if risk else "")
     yl, ylo, yhi = _axis_words(part.get("y_axis"), "Impact" if risk else "")
     items = [it for it in part.get("items") or [] if isinstance(it, dict)][:12]
-    gw = max(R._need_w(t, R.bump(10, 0.5), True) for t in (ylo, yhi)) + 0.28   # the y axis column: Low and High only
-    top = 0.3 if yl else 0.0                                                   # the y axis name above the grid
-    bot = 0.42                                                                 # the x axis band
+    gw = max(R._need_w(t, R.bump(10, 0.5), True) for t in (ylo, yhi)) + 0.34   # the y axis column: Low and High only
+    top = 0.32 if yl else 0.0                                                  # the y axis name above the grid
+    bot = 0.44                                                                 # the x axis band
     gap = 0.05
     cw, ch = (w - gw - 2 * gap) / 3, (h - top - bot - 2 * gap) / 3
     # severity (x + y, 2 to 6) in three bands: low 2-3 light, medium 4 mid, high 5-6 accent with knockout text
@@ -230,19 +230,19 @@ def p_matrix3(ctx, sl, n, part, box, look, i, s, card):
     gh = 3 * ch + 2 * gap
     P._vline(sl, x + gw - 0.06, gy0, gh, TC.TEXT_1, 0.75, f"ov_M3YAxis{i}", arrow=True)
     for lab, yy, an, tag in ((yhi, gy0, MSO_ANCHOR.TOP, "High"), (ylo, gy0 + gh - 0.24, MSO_ANCHOR.BOTTOM, "Low")):
-        R._write(R._box(sl, x, yy, gw - 0.14, 0.24, f"ov_M3YEnd{i}_{tag}", an),
+        R._write(R._box(sl, x, yy, gw - 0.2, 0.24, f"ov_M3YEnd{i}_{tag}", an),
                  [{"text": lab, "size": R.bump(10, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT}])
-    by = gy0 + gh + 0.06
+    by = gy0 + gh + 0.06                                  # the names start under the arrow's head, 0.15in tall
     ax = R._rule(sl, x + gw, by, w - gw, TC.TEXT_1, 0.75, f"ov_M3XAxis{i}")
     P._arrow(ax)
     lw = max(R._need_w(t, R.bump(10, 0.5), True) for t in (xlo, xhi)) + 0.1
-    R._write(R._box(sl, x + gw, by + 0.04, lw, 0.24, f"ov_M3XLow{i}"),
+    R._write(R._box(sl, x + gw, by + 0.1, lw, 0.24, f"ov_M3XLow{i}"),
              [{"text": xlo, "size": R.bump(10, 0.5), "bold": True, "numbers": False}])
     if xl:
-        R._write(R._box(sl, x + gw + lw, by + 0.04, w - gw - 2 * lw, 0.24, f"ov_M3XName{i}"),
+        R._write(R._box(sl, x + gw + lw, by + 0.1, w - gw - 2 * lw, 0.24, f"ov_M3XName{i}"),
                  [{"text": f"{xl} →", "size": R.bump(11, 0.5), "bold": True, "numbers": False,
                    "align": PP_ALIGN.CENTER}])
-    R._write(R._box(sl, x + w - lw, by + 0.04, lw, 0.24, f"ov_M3XHigh{i}"),
+    R._write(R._box(sl, x + w - lw, by + 0.1, lw, 0.24, f"ov_M3XHigh{i}"),
              [{"text": xhi, "size": R.bump(10, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.RIGHT}])
 
 

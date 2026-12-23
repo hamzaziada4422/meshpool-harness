@@ -41,7 +41,7 @@ DEFAULTS = {"confidential": False, "draft": False, "tracker": False, "cover_styl
 MARK_PT = 10                                    # overlay text is never below 10 pt (the diagram rule)
 TRACK_Y, TRACK_H = 7.24, 0.22                    # tracker tabs: below the source line, above the slide's edge
 HEAD_LOGO_Y, HEAD_LOGO_H = 0.22, 0.3            # header logos: right of the title, under the top row
-PREFIXES = ("ov_Chrome", "ov_Agenda", "AgendaPage", "ov_Divider", "ov_Tracker")   # shapes whose alignment mirrors
+PREFIXES = ("ov_Chrome", "ov_Agenda", "AgendaPage", "ov_Divider", "ov_Tracker", "role_subtitle_Head", "Firm")   # shapes whose alignment mirrors
 
 
 # ------------------------------------------------------------------ options
@@ -465,7 +465,7 @@ def cover_designed(ctx, s, sl, n, style: str) -> None:
                                 (edge_bot - 0.55, H)], TC.ACCENT_3, "ov_CoverStripe"), 3)
         x, w = R.LEFT, 6.9
         _title_block(ctx, s, sl, n, x, w, 4.0, TC.TEXT_1, TC.TEXT_2)
-        R._fill(sl, x, 4.0 - _est_h(s, w) - 0.2, 0.9, 0.06, TC.ACCENT_1, "CoverBar")
+        R._fill(sl, x, 4.0 - _est_h(s, w) - 0.2, R.span24(0, 1)[1], 0.06, TC.ACCENT_1, "CoverBar")
         _cover_logos(sl, R.LEFT, 0.55)
         _cover_foot(sl, s, x, 6.0, TC.TEXT_2, TC.TEXT_1)
     elif style == "band":
@@ -475,7 +475,7 @@ def cover_designed(ctx, s, sl, n, style: str) -> None:
         _to_back(sl, _poly(sl, pts_top + [(W, H), (0, H)], TC.ACCENT_1, "ov_CoverBlock"))
         x, w = R.LEFT, 9.2
         _title_block(ctx, s, sl, n, x, w, 3.4, TC.TEXT_1, TC.TEXT_2)
-        R._fill(sl, x, 3.4 - _est_h(s, w) - 0.2, 0.9, 0.06, TC.ACCENT_1, "CoverBar")
+        R._fill(sl, x, 3.4 - _est_h(s, w) - 0.2, R.span24(0, 1)[1], 0.06, TC.ACCENT_1, "CoverBar")
         _cover_logos(sl, R.LEFT, 0.55)
         parts = [p for p in (re.sub(r"\*\*|\^\w+", "", s.get("date") or ""), _brand().get("client") or "") if p]
         if parts:
@@ -511,13 +511,32 @@ def top_row_cover(ctx, s, sl, style: str) -> None:
     top_row(ctx, s, sl, light=style in ("photo", "diagonal"), left_at=(0.6, 7.13) if style == "photo" else None)
 
 
-def _picture(sl, path, x, y, w, h, name):
+PICTURE_PX = 2600         # the longest side a picture is stored at: a slide is at most 1920 px wide on a screen
+
+
+def _upright(path):
+    """(file or bytes to embed, width, height): a phone photo turned the way it was taken (the slide ignores the photo's
+    own turn mark), a huge one scaled down, and a kind PowerPoint cannot show (.webp) as PNG."""
+    import io
+    from PIL import Image, ImageOps
+    with Image.open(path) as im:
+        turned = im.getexif().get(274, 1) != 1
+        if not turned and max(im.size) <= PICTURE_PX and im.format in ("JPEG", "PNG", "GIF"):
+            return str(path), *im.size
+        kind = "JPEG" if im.format == "JPEG" else "PNG"
+        im = ImageOps.exif_transpose(im)
+        im.thumbnail((PICTURE_PX, PICTURE_PX))
+        out = io.BytesIO()
+        im.convert("RGB" if kind == "JPEG" else "RGBA").save(out, kind, quality=88)
+        out.seek(0)
+        return out, *im.size
+
+
+def _picture(sl, path, x, y, w, h, name, alt="Cover picture", back=True):
     """A user-supplied picture, cropped to fill the box (the owner supplied it, so the zero-image default does not
     apply to it)."""
-    from PIL import Image
-    pic = sl.shapes.add_picture(path, Inches(x), Inches(y), Inches(w), Inches(h))
-    with Image.open(path) as im:
-        iw, ih = im.size
+    data, iw, ih = _upright(path)
+    pic = sl.shapes.add_picture(data, Inches(x), Inches(y), Inches(w), Inches(h))
     want, have = w / h, iw / max(ih, 1)
     if have > want:                                            # too wide: crop the sides
         c = (1 - want / have) / 2
@@ -527,8 +546,9 @@ def _picture(sl, path, x, y, w, h, name):
         pic.crop_top = pic.crop_bottom = c
     pic.name = name
     from . import render as R
-    R._alt(pic, "Cover picture")
-    _to_back(sl, pic, 2)
+    R._alt(pic, alt)
+    if back:
+        _to_back(sl, pic, 2)
     return pic
 
 
@@ -620,12 +640,15 @@ def want_dividers(brief: str, slides_wanted: int, brand: dict | None = None) -> 
     ask = (brand or {}).get("dividers")
     if ask is not None and ask != "":
         return bool(ask)
-    t = brief or ""
-    if re.search(r"(?i)\b(?:no|without)\b[^.;]{0,16}\bdividers?\b", t):
+    if re.search(r"(?i)\b(?:no|without)\b[^.;]{0,16}\bdividers?\b", brief or ""):
         return False
-    if re.search(r"(?i)\bsection (?:dividers?|break (?:slides|pages))\b|\bdivider (?:slides|pages)\b", t):
-        return True
-    return slides_wanted >= 16
+    return dividers_asked(brief, brand) or slides_wanted >= 16
+
+
+def dividers_asked(brief: str, brand: dict | None = None) -> bool:
+    """The request or the saved look asks for section dividers in so many words."""
+    return bool((brand or {}).get("dividers")) or bool(
+        re.search(r"(?i)\bsection (?:dividers?|break (?:slides|pages))\b|\bdivider (?:slides|pages)\b", brief or ""))
 
 
 def divider_count(plan: list) -> int:

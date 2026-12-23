@@ -17,7 +17,7 @@ Checks, per sheet:
                holding a typed number other than zero, or a difference that forces a check to zero
 Exit code 1 with --strict when anything above (except FORMAT and VOLATILE) is found.
 """
-import argparse, json, os, re, shutil, subprocess, sys, tempfile
+import argparse, atexit, json, os, re, shutil, subprocess, sys, tempfile
 from collections import Counter, defaultdict
 import kitenv
 kitenv.need("openpyxl")
@@ -70,8 +70,15 @@ def color_of(cell):
     return c.rgb.upper()
 
 
+def _scratch(prefix):
+    """A folder for copies of the user's workbook, gone when this script ends: before, each run left one behind."""
+    d = tempfile.mkdtemp(prefix=prefix)
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
+
 def run_recalc(path, script):
-    tmp = tempfile.mkdtemp()
+    tmp = _scratch("ma-")
     p = os.path.join(tmp, os.path.basename(path))
     shutil.copy(path, p)
     out = subprocess.run([sys.executable, script, p, "120"], capture_output=True, text=True).stdout

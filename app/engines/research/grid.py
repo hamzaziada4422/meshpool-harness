@@ -13,12 +13,12 @@ note. One small model call per cell, run in parallel.
 """
 from __future__ import annotations
 
-import json
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from .library import Corpus, parse_numbers, same_number
 from .verify import CITE_RE, citations_in
+from meshpool_harness.core import reply as RP
 
 NOT_FOUND = "Not found in the documents"
 ASK = ("Answer the question using ONLY the passages below, each tagged with its id. Reply with JSON: "
@@ -73,8 +73,9 @@ def _cell(client, model, question: str, passages: list) -> Cell:
                                                {"role": "user", "content": f"Question: {question}\n\nPassages:\n{body}"}],
                         max_tokens=400, temperature=0.0, task_id="grid", role="worker",
                         extra={"response_format": {"type": "json_object"}})
-        txt = r["choices"][0]["message"].get("content") or "{}"
-        d = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
+        d = RP.read(r, {"answer": RP.TEXT, "citations": [RP.TEXT]})
+        if d is None:
+            return Cell(NOT_FOUND, [], False, "the model gave no usable answer")
     except Exception as e:                                     # noqa: BLE001 - one failed cell does not stop the grid
         return Cell(NOT_FOUND, [], False, f"model call failed: {type(e).__name__}")
     answer = str(d.get("answer") or "").strip()

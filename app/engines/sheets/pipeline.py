@@ -23,6 +23,7 @@ import os
 import re
 import time
 from pathlib import Path
+from meshpool_harness.core import reply as RP
 
 CAPITAL_ALLOCATION = re.compile(r"(?i)capital allocation|return (?:more )?cash|uses of cash|cash return")
 # a buyback / special dividend only selects the recipe when the request is not mainly about another model
@@ -106,25 +107,22 @@ with exactly these input names:
 """
 
 
+FIGURE = RP.item(value=RP.NUM, low=RP.NUM, high=RP.NUM, source=RP.LINE, rationale=RP.LINE)
+INPUTS_SHAPE = {"company": RP.LINE, "title": RP.LINE, "first_year": RP.NUM, "years": RP.NUM, "inputs": {"*": FIGURE}}
+
+
 def ask_inputs(task: str, client, model: str, task_id: str) -> dict:
+    from engines.review import memory as _MEM             # the partner's and MD's Excel masterclass, every model
     spec = "\n".join(f'- "{n}": {lab} ({unit})' for n, lab, _, unit in CA_INPUTS)
-    last = ""
-    for budget in (4000, 8000):
-        try:
-            from engines.review import memory as _MEM     # the partner's and MD's Excel masterclass, every model
-            mc = _MEM.load("excel")
-            r = client.chat(model=model, messages=[{"role": "system", "content": PROMPT + spec
-                                                    + (("\n\n" + mc[:16000]) if mc else "")},
-                                                   {"role": "user", "content": task[:30000]}],
-                            max_tokens=budget, temperature=0.0, task_id=f"{task_id}-inputs",
-                            extra={"response_format": {"type": "json_object"}})
-            txt = (((r or {}).get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-            if "{" in txt:
-                return json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
-            last = "no JSON in the reply"
-        except Exception as e:  # noqa: BLE001
-            last = f"{type(e).__name__}: {e}"
-    raise RuntimeError(f"the model did not return the model inputs: {last}")
+    mc = _MEM.load("excel")
+    try:
+        return RP.ask_figures(
+            client, INPUTS_SHAPE, [n for n, *_ in CA_INPUTS], number=_num, budgets=(4000, 8000), model=model,
+            messages=[{"role": "system", "content": PROMPT + spec + (("\n\n" + mc[:16000]) if mc else "")},
+                      {"role": "user", "content": task[:30000]}],
+            temperature=0.0, task_id=f"{task_id}-inputs", extra={"response_format": {"type": "json_object"}})
+    except RuntimeError as e:
+        raise RuntimeError(f"the model did not return the model inputs: {e}") from None
 
 
 TS_PROMPT = """You pick the subject and two judgement drivers of a three-statement model that code builds from the company's
@@ -139,21 +137,17 @@ one well-known US-listed company of that kind and say so in the rationale. termi
 risk-free rate; exit_multiple is EV / EBITDA for the company's peers."""
 
 
+TARGET_SHAPE = {"company": RP.LINE, "ticker": RP.LINE, "industry": RP.LINE, "terminal_growth": FIGURE,
+                "exit_multiple": FIGURE}
+
+
 def ask_target(task: str, client, model: str, task_id: str) -> dict:
-    last = ""
-    for budget in (1500, 3000):
-        try:
-            r = client.chat(model=model, messages=[{"role": "system", "content": TS_PROMPT},
-                                                   {"role": "user", "content": task[:6000]}],
-                            max_tokens=budget, temperature=0.0, task_id=f"{task_id}-target",
-                            extra={"response_format": {"type": "json_object"}})
-            txt = (((r or {}).get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-            if "{" in txt:
-                return json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
-            last = "no JSON in the reply"
-        except Exception as e:  # noqa: BLE001
-            last = f"{type(e).__name__}: {e}"
-    raise RuntimeError(f"the model did not name the company: {last}")
+    try:
+        return RP.ask(client, TARGET_SHAPE, (1500, 3000), model=model,
+                      messages=[{"role": "system", "content": TS_PROMPT}, {"role": "user", "content": task[:6000]}],
+                      temperature=0.0, task_id=f"{task_id}-target", extra={"response_format": {"type": "json_object"}})
+    except RuntimeError as e:
+        raise RuntimeError(f"the model did not name the company: {e}") from None
 
 
 STATEMENT_FILES = (".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".json")
@@ -309,7 +303,7 @@ def build(task: str, ws, client, model: str, task_id: str = "sheets", recipe: st
                         "rationale": str(it.get("rationale") or ""), "low": lo, "high": hi}
     if missing:
         raise RuntimeError("the model left these inputs out: " + ", ".join(missing))
-    first = int(_num(got.get("first_year")) or time.gmtime().tm_year + 1)
+    first = RP.year(_num(got.get("first_year")), time.gmtime().tm_year + 1)
     n = max(3, min(10, int(_num(got.get("years")) or 5)))
     years = list(range(first, first + n))
     company = str(got.get("company") or "Company").strip()

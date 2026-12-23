@@ -8,7 +8,7 @@ upload it:
   aurora        plain 16:9 master, teal and amber, Calibri, a word mark top right on the master
   basalt        a dark title band across the top of every content slide, the title in white inside it, Georgia/Arial
   cobalt_small  16:9 at 10 x 5.625 in (the old PowerPoint widescreen size), scaled by meshpool to 13.33 x 7.5
-  dune_43       4:3 (10 x 7.5 in): meshpool keeps the colours and fonts and draws on its own 16:9 layout
+  dune_43       4:3 (10 x 7.5 in): kept whole, the deck is drawn at 4:3 inside its own body area
   ember         an accent stripe down the left edge, a footer line and a picture logo bottom right, 32 pt titles
   fjord         a tall title area (two-line titles) with a rule under it, Cambria/Calibri, greens
   graphite_1610 16:10 (13.33 x 8.33 in): kept as colours and fonts, like 4:3
@@ -51,7 +51,7 @@ SPECS = {
                                 "accent2": "93C5FD", "accent3": "0EA5E9", "accent4": "60A5FA", "accent5": "CBD5E1",
                                 "accent6": "64748B"},
                      "title_box": (0.45, 0.25, 9.1, 0.7)},
-    "dune_43": {"expect": "forge", "size": (10.0, 7.5), "fonts": ("Trebuchet MS", "Trebuchet MS"),
+    "dune_43": {"expect": "master", "size": (10.0, 7.5), "fonts": ("Trebuchet MS", "Trebuchet MS"),
                 "colors": {"dk1": "2B2118", "lt1": "FFFFFF", "dk2": "6B4F2A", "lt2": "F7F1E8", "accent1": "C0841A",
                            "accent2": "E9D3A8", "accent3": "8C6A3B", "accent4": "B9A27F", "accent5": "D9CFC0",
                            "accent6": "7A6A58"},

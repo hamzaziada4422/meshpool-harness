@@ -1249,10 +1249,31 @@ def _cache_key(name: str, spec: dict) -> str:
 _CACHE_TTL = 24 * 3600
 
 
+_PARSED: list = [None, {}]      # (which file, its modified time and size), what is in it
+_PARSED_LOCK = threading.Lock()
+
+
+def _saved_lists() -> dict:
+    """The saved tool lists, parsed once for all chats and never changed by them. Each chat kept its own copy, 155 KB,
+    for as long as it was open, and made it by reading the whole file again for each of its servers (0.0.52)."""
+    f = _cache_file()
+    st = f.stat()
+    at = (str(f), st.st_mtime_ns, st.st_size, st.st_ino)
+    with _PARSED_LOCK:
+        if _PARSED[0] != at:
+            d = json.loads(f.read_text(encoding="utf-8"))
+            old, _PARSED[1] = _PARSED[1], d if isinstance(d, dict) else {}
+            for k, e in _PARSED[1].items():               # another server's list was saved: keep the ones in use
+                if isinstance(e, dict) and isinstance(old.get(k), dict) and e.get("tools") == old[k].get("tools"):
+                    e["tools"] = old[k]["tools"]
+            _PARSED[0] = at
+        return _PARSED[1]
+
+
 def cached_tools(name: str, spec: dict):
-    """(tools, info) saved from an earlier start of this exact server, or None."""
+    """(tools, info) saved from an earlier start of this exact server, or None. Shared: read them, never change them."""
     try:
-        d = json.loads(_cache_file().read_text(encoding="utf-8"))
+        d = _saved_lists()
         e = d.get(_cache_key(name, spec))
         if e and time.time() - float(e.get("t") or 0) < _CACHE_TTL and e.get("tools"):
             return e["tools"], e.get("info") or {}

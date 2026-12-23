@@ -85,6 +85,7 @@ def test_build_card_only_on_plan_turns(page):
     """The card belongs to a turn that was sent in plan mode, not to the chat's mode when the page is drawn."""
     page.evaluate("""() => { openThread("t-card", true); S.cur.pollT && clearInterval(S.cur.pollT); S.cur.pollT = null;
         S.cur.view.plan = true; }""")      # the chat is in plan mode NOW, as after a reload
+    page.wait_for_function("() => S.cur && !S.cur.stage")      # an opening chat is drawn off the page until the server answers
 
     def turn(plan, text):
         page.evaluate("""([plan, text]) => {

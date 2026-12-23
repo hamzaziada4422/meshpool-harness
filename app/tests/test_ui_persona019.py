@@ -266,15 +266,18 @@ def test_workbook_chips_need_numbers_over_time_and_a_used_chip_goes(app, page, t
 
 # ------------------------------------------------------------------------------------------------------ item 8
 def test_attaching_a_file_does_not_move_the_home_block(app, page):
-    """Attaching a file on the home screen moved the whole block up by 28 px."""
+    """Attaching a file on the home screen moved the whole block up by 28 px. The title and the message box stay where
+    they are; the box grows downwards for the file (0.0.52: chips laid over the cards by the box covered their buttons),
+    so only what stands under it moves, by the height of the row of files."""
     page.set_viewport_size({"width": 1280, "height": 800})
     page.evaluate("() => newThread()")
     page.wait_for_timeout(900)
-    top = "() => Math.round(document.querySelector('.hero h1').getBoundingClientRect().top * 10) / 10"
+    top = """() => ['.hero h1', '#composer'].map(q => Math.round(document.querySelector(q).getBoundingClientRect().top * 10) / 10)"""
     before = page.evaluate(top)
+    page.evaluate("document.querySelector('#homeBelow').style.display = 'none'")       # its cards arrive in their own time
     page.evaluate(CLS)
     s = _shift(page, "() => { S.attachments.push({name: 'Bouquet Price List.xlsx', mime: 'x', data: '', image: false}); renderAttach(); }")
-    assert abs(page.evaluate(top) - before) < 1 and s < 0.005, (before, page.evaluate(top), s)
+    assert page.evaluate(top) == before and s < 0.005, (before, page.evaluate(top), s)
     page.evaluate("() => { S.attachments = []; renderAttach(); }")
 
 

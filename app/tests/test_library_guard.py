@@ -32,3 +32,20 @@ def test_the_guard_can_be_turned_off(monkeypatch):
 def test_nothing_chosen_nothing_returned():
     LP.CHOSEN.clear()
     assert LP.regressed(_res(("P20", "dead_space", 1))) == []
+
+
+def test_the_slide_itself_is_drawn_once_for_all_the_layouts_tried(monkeypatch):
+    """Every layout tried drew and measured the native slide again: minutes per slide with a large library."""
+    from engines.forge import libcheck
+    drawn = []
+    monkeypatch.setattr(libcheck, "trial", lambda s, template=None: drawn.append(s["archetype"]) or f"/nowhere/{len(drawn)}/x.pptx")
+    monkeypatch.setattr(libcheck, "measure", lambda p, order=None: {
+        "findings": [], "arrows_against": 0, "gray": 0, "ghost": 0, "gray_text": 0, "hidden": 0, "empty": 0.2, "sizes": [18],
+        "order": [], "missing": 0})
+    monkeypatch.setattr(libcheck, "density", lambda p: 0.5)
+    monkeypatch.setattr(libcheck, "hollow", lambda p: 0)
+    monkeypatch.setattr(libcheck, "_spacing", lambda *a, **k: [])
+    lib, own, kept = {"archetype": "library", "slots": {}}, {"archetype": "bullets"}, {}
+    first = libcheck.compare(lib, own, [], None, kept)
+    assert libcheck.compare(lib, own, [], None, kept) == first == libcheck.compare(lib, own, [])
+    assert drawn == ["library", "bullets", "library", "library", "bullets"]      # the last call kept nothing

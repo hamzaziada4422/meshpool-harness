@@ -17,10 +17,15 @@ only pure helper files (scripts, JSON, logs) are moved, never a document, workbo
 """
 from __future__ import annotations
 
+import json
 import os
 import re
+import threading
 import time
+import weakref
 from pathlib import Path
+
+from meshpool_harness.core.swallowed import swallowed
 
 WORK_DIR = (".meshpool", "work")
 
@@ -89,6 +94,78 @@ def snapshot(root, cap: int = 20000) -> set[str] | None:
                     return None
     except OSError:
         return None
+    return out
+
+
+# Chats at work in one folder at the same time, by folder: they tidy it together, when the last of them ends its turn.
+# Each on its own, the chat that ended first moved away what the other had just made, a finished deck included
+# (testkit/all_tools.py, six chats in one folder, 0.0.52).
+_TOGETHER: dict[str, dict] = {}
+_LOCK = threading.Lock()
+
+
+def _said(agent) -> list[str]:
+    return list(getattr(agent, "_user_said", None) or []) or [getattr(agent, "_asked_text", "") or ""]
+
+
+def _drop_ended(g: dict, but=None) -> None:
+    """A turn that ended without end() is not waited for."""
+    for i, ref in list(g["at_work"].items()):
+        a = ref()
+        if a is None or a is but or not getattr(a, "_in_turn", False):
+            g["texts"] += _said(a) if a is not None else []
+            g["leave"] = g["leave"] or a is None           # what it was asked for is not known
+            del g["at_work"][i]
+
+
+def begin(agent, before: set[str] | None, t0: float) -> None:
+    """A chat starts a turn in its folder, which held these files."""
+    key = os.path.realpath(str(agent.root))
+    with _LOCK:
+        for k in list(_TOGETHER):
+            _drop_ended(_TOGETHER[k], agent)
+            if not _TOGETHER[k]["at_work"]:
+                del _TOGETHER[k]
+        g = _TOGETHER.setdefault(key, {"before": before, "t0": t0, "texts": [], "at_work": {}, "leave": before is None})
+        g["at_work"][id(agent)] = weakref.ref(agent)
+        for k, other in _TOGETHER.items():                 # a chat in a folder inside this one, or around it
+            if k != key and ((k + os.sep).startswith(key + os.sep) or (key + os.sep).startswith(k + os.sep)):
+                g["leave"] = other["leave"] = True
+
+
+def end(agent) -> tuple[set[str], list[str], float] | None:
+    """The chat's turn ends: (files there before, what the user asked for, since when) for the tidy, over every chat
+    that was at work in the folder meanwhile. None while another still is, or when the files cannot be told apart."""
+    key = os.path.realpath(str(agent.root))
+    with _LOCK:
+        g = _TOGETHER.get(key)
+        if g is None or g["at_work"].pop(id(agent), None) is None:
+            return None
+        g["texts"] += _said(agent)
+        _drop_ended(g)
+        if g["at_work"]:
+            return None
+        del _TOGETHER[key]
+        return None if g["leave"] else (g["before"], g["texts"], g["t0"])
+
+
+def built_for_others(scope: str, since: float) -> set[str]:
+    """Files that office builds of other chats put in place since then: a build goes on after its chat's turn, and its
+    deck can arrive in the middle of another chat's."""
+    out: set[str] = set()
+    try:
+        from meshpool_harness import config as C
+        for f in (*C.runs_dir().glob("sessions/*/office-jobs/*/job.json"), *C.runs_dir().glob("office-jobs/*/*/job.json")):
+            try:
+                if f.stat().st_mtime < since - 2:
+                    continue
+                r = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if r.get("scope") != scope:
+                out.update(os.path.realpath(p) for p in r.get("delivered") or [])
+    except Exception as e:  # noqa: BLE001 - no records: nothing to leave out
+        swallowed(e, "agent.tidy.built_for_others")
     return out
 
 

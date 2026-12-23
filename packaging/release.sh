@@ -7,17 +7,21 @@
 # Creates the release as a draft, uploads each file with retries (slow or shaky connections are fine; a file that
 # fails is retried, and a rerun skips files already uploaded unless they were rebuilt), checks the sizes on GitHub,
 # then publishes it. SHA256SUMS.txt is uploaded on every run.
+# Run it from the checkout the files were built from: that commit is what gets released, and the script stops unless the
+# tests workflow passed on it (packaging/tests_gate.py).
 set -u
 VER="$1"; NOTES="$2"; shift 2
 REPO="${MESHPOOL_REPO:-hamzaziada4422/meshpool-harness}"
 TAG="v$VER"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SHA="$(git -C "$HERE" rev-parse HEAD)" && python3 "$HERE/tests_gate.py" "$SHA" "$REPO" || exit 1
 DIR="$(mktemp -d)"
 shasum -a 256 "$@" | sed 's#  .*/#  #' > "$DIR/SHA256SUMS.txt"
 cat "$DIR/SHA256SUMS.txt"
 SUFFIX=""
 case "$VER" in 0.*) SUFFIX=" beta" ;; esac       # set apart: a case inside $(...) does not parse in macOS bash 3.2
 gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || \
-  gh release create "$TAG" --repo "$REPO" --target main --draft --title "Meshpool $VER$SUFFIX" --notes-file "$NOTES" || exit 1
+  gh release create "$TAG" --repo "$REPO" --target "$SHA" --draft --title "Meshpool $VER$SUFFIX" --notes-file "$NOTES" || exit 1
 have() { gh release view "$TAG" --repo "$REPO" --json assets --jq ".assets[] | select(.name==\"$1\" and .state==\"uploaded\") | .size"; }
 # On a rerun, the sums published last time tell a file that is already up from one that was rebuilt since (a rebuilt
 # file can keep its size). SHA256SUMS.txt itself always goes up again, so it never describes older files.
@@ -40,4 +44,4 @@ for f in "$@" "$DIR/SHA256SUMS.txt"; do
   done
   [ "$(have "$name")" = "$size" ] || { echo "Could not upload $name. Run this again to resume."; exit 1; }
 done
-gh release edit "$TAG" --repo "$REPO" --draft=false --latest && echo "Published $TAG: https://github.com/$REPO/releases/tag/$TAG"
+gh release edit "$TAG" --repo "$REPO" --target "$SHA" --draft=false --latest && echo "Published $TAG: https://github.com/$REPO/releases/tag/$TAG"

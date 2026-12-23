@@ -79,7 +79,7 @@ def inventory(path: str) -> dict:
 
 # ------------------------------------------------------------------ inheritance helpers
 def _theme(prs) -> dict:
-    master = prs.slide_masters[0]
+    master = prs.slide_masters[0] if hasattr(prs, "slide_masters") else prs.slide_master     # a deck, or one layout's own
     theme_part = next((r.target_part for r in master.part.rels.values() if r.reltype.endswith("/theme")), None)
     if theme_part is None:                                 # no theme part: say so instead of failing the measure
         return {"name": None, "colors": {}, "major": None, "minor": None, "note": "no theme"}
@@ -358,7 +358,8 @@ def _measure(path: str, rules: dict, file_sha: str) -> dict:
                                "*/p:cNvPr[starts-with(@descr, 'logo:')]])]/@val", namespaces=NS)
         cname = slide._element.find(qn("p:cSld")).get("name") or ""
         rec = {"n": n, "slide_id": slide.slide_id, "layout": slide.slide_layout.name, "name": cname,
-               "archetype": (tag_re.search(cname).group(1) if tag_re.search(cname) else None),
+               "archetype": (tag_re.search(cname).group(1) if tag_re.search(cname) else   # the client's own cover and
+                             {"ov_cover": "cover", "ov_closing": "end"}.get(cname)),        # closing (client_frame.ends)
                "stands_for": (re.search(r"\bas:(\S+)", cname).group(1) if re.search(r"\bas:(\S+)", cname) else None),
                "node": (node_re.search(cname).group(1) if node_re.search(cname) else None),
                "shapes": [], "charts": [], "tables": 0, "table_words": 0, "pictures": 0, "icons": [],
@@ -500,7 +501,7 @@ def _measure(path: str, rules: dict, file_sha: str) -> dict:
                         srec["role"] = "title"
                     elif ptype in FOOTER_TYPES:
                         srec["role"] = "footer"
-                    elif src_re.match(srec["text"]) or (y is not None and y >= H * R["provenance"]["source_band_top_frac"]
+                    elif shname == "Footnotes" or src_re.match(srec["text"]) or (y is not None and y >= H * R["provenance"]["source_band_top_frac"]
                                                          and max(p["size"] for p in paras) <= 11):
                         srec["role"] = "footnote"
                     elif y is not None and y < H * 0.1 and max(p["size"] for p in paras) <= 11:

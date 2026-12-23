@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from meshpool_harness.core import reply as RP
 
 RUBRIC = Path(__file__).resolve().parents[2] / "docs" / "dcf" / "MD_RUBRIC.md"
 
@@ -52,8 +53,9 @@ def consult(client, model: str, plan, company: str = "", task_id: str = "dcf-con
                  + (f"LESSONS FROM EARLIER REVIEWS:\n{lessons}\n\n" if lessons else "") + "PLAN:\n" + body[:14000]}]
         r = client.chat(model=model, messages=msgs, max_tokens=1800, temperature=0.1, task_id=task_id, role="worker",
                         extra={"response_format": {"type": "json_object"}})
-        txt = r["choices"][0]["message"].get("content") or ""
-        d = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
+        d = RP.read(r, {"objections": [RP.item("point", "why", "change")], "to_research": [RP.TEXT]})
+        if d is None:
+            return {"status": "not_run"}
     except Exception:  # noqa: BLE001 - the one-on-one is advice; the build goes ahead without it
         return {"status": "not_run"}
     obj = [o for o in d.get("objections") or [] if isinstance(o, dict) and o.get("point")][:6]
@@ -93,7 +95,7 @@ def ask(client, model: str, question: str, about: str = "", project=None, task_i
                  + (f"STANDARD FOR THIS KIND OF DOCUMENT:\n{extra}\n\n" if extra else "")
                  + (f"ABOUT: {about}\n" if about else "") + f"QUESTION: {question}"[:4000]}]
         r = client.chat(model=model, messages=msgs, max_tokens=700, temperature=0.2, task_id=task_id, role="worker")
-        ans = (r["choices"][0]["message"].get("content") or "").strip()
+        ans = RP.text_of(r).strip()
         EG.note(project, "question", question, about)
         EG.note(project, "answer", ans, about)
         return ans

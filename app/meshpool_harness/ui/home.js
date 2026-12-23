@@ -9,18 +9,50 @@ renderHero = function () {
   _renderHero010.apply(this, arguments);
   if (S.mode === "code" || S.cur || S.view !== "chat") return;
   const my = ++hero010Token;
-  fresh010(my); away010(my);
+  setupCards(my); fresh010(my); away010(my);
+};
+/* What is worth setting up first, one line each: email (the recommended one), then meshpool inside PowerPoint and Excel.
+   A line goes once it is done or closed; with both gone, home is the prompt bar again (owner, Dec 2026). Email names a
+   service that signs in with one click here: Gmail when this build has meshpool's Google sign-in, else Outlook. */
+const mailApp = rows => ["google-gmail", "microsoft-365"].map(id => (rows || []).find(c => c.id === id)).find(c => c && (!c.needs_client || c.own_client));
+async function setupCards(my) {
+  if (!S.settings?.ready || $(".setup2")) return;
+  const icons = S.brandIcons || fetch("/brand/connectors.json").then(r => r.ok ? r.json() : {}).then(j => { S.brandIcons = j.icons || {}; }).catch(() => { S.brandIcons = {}; });
+  const tips = () => $$("#homeBelow > .setupcard:not([data-card=key])");               // an older tip waits its turn: one thing at a time
+  if (!S.connCache || !S.officeSt) tips().forEach(x => x.hidden = true);               // (and never shows for a moment first)
+  if (!S.connCache || !S.officeSt || !S.brandIcons) await Promise.all([S.connCache || loadConnectors(), S.officeSt || api("/api/office").then(r => { S.officeSt = r; }, () => {}), icons]);
+  if (my !== hero010Token || !$(".hero") || $(".setup2")) return;
+  const off = store("cards_off") || [], rows = S.connCache || [], mail = mailApp(rows), out = [];
+  if (mail && !off.includes("mail") && !rows.some(c => c.connected && c.auth !== "none"))
+    out.push(["mail", mail.id === "microsoft-365" ? `<span class="clogo mono outlook" aria-hidden="true" style="background:#0f6cbd;color:#fff">O</span>` : connLogo(mail), T("home.connect_mail", {app: mail.id === "microsoft-365" ? "Outlook" : mail.name}), T("home.connect_mail_text"), T("onb.connect"), () => connectApp(mail.id)]);
+  if (S.officeSt && !S.officeSt.manifest && !off.includes("office"))
+    out.push(["office", `<span class="clogo mono" aria-hidden="true">${ICON.deck || ICON.stack}</span>`, T("home.add_office"), T("home.add_office_text"), T("home.add"), () => openSettings("office")]);
+  tips().forEach(x => out.length ? x.remove() : x.hidden = false);
+  if (!out.length) return;
+  const el = document.createElement("section"); el.className = "setup2"; el.setAttribute("aria-label", T("composer.first_cards_label"));
+  el.innerHTML = out.map(([id, ic, t, d, cta]) => `<div class="setupcard" data-card="${id}">${ic}<div class="sct"><b>${esc(t)}${id === "mail" ? ` <span class="badge">${T("home.recommended")}</span>` : ""}</b><span>${esc(d)}${id === "mail" ? ` <button class="linkbtn" data-other>${T("home.other_service")}</button>` : ""}</span></div><button class="btn${id === "mail" || out.length === 1 ? " primary" : ""}" data-do>${esc(cta)}</button><button class="iconbtn" data-x aria-label="${T("composer.dismiss")}">${ICON.x}</button></div>`).join("");
+  $("#homeBelow").prepend(el);
+  out.forEach(([id, , , , , go]) => { const c = $(`[data-card=${id}]`, el);
+    $("[data-do]", c).onclick = go;
+    $("[data-x]", c).onclick = () => { store("cards_off", [...(store("cards_off") || []), id]); renderHero(); }; });
+  const other = $("[data-other]", el); if (other) other.onclick = () => { G.tab.plugins = "connectors"; goPage("plugins"); };
+}
+const _closeSettings010 = closeSettings;
+closeSettings = function () {                      // what was just set up leaves the home page with the dialog
+  const open = !!$(".scrim:not(.dlg-scrim):not(.srch-scrim)"); _closeSettings010.apply(this, arguments);
+  if (open && $(".setup2")) renderHero();
 };
 async function fresh010(my) {
-  // New users get starters from their own files; so does anyone who has chosen a folder for this chat (its file names,
-  // never what is inside). Otherwise the static starters stay.
+  // A new user who has chosen a folder for this chat gets starters from its files (their names, never what is inside).
+  // With no folder chosen nothing is read: meshpool's own folder holds notes and readme files, and home asked about those.
   // Only on a first run: after it, the home page is the prompt bar and nothing else (owner, Dec 2026).
   const chosen = !!S.draft.project;
   if (store("firstrun_done") || (S.threads || []).length > 2) return;
   const box = $(".starters"); if (!box) return;
   if (!chosen) firstCards(box);
+  if (!chosen) return;
   let r = {starters: [], files: 0};
-  try { r = await api("/api/firstrun/scan?folder=" + encodeURIComponent(S.draft.project || "") + (chosen ? "&picked=1" : "")); } catch (e) { r = {starters: [], files: 0}; }
+  try { r = await api("/api/firstrun/scan?folder=" + encodeURIComponent(S.draft.project) + "&picked=1"); } catch (e) { r = {starters: [], files: 0}; }
   if (my !== hero010Token || !$(".starters")) return;
   if (r.starters.length) {
     $(".starters").innerHTML = r.starters.map(s => `<button data-s="${esc(s.prompt)}" title="meshpool has only seen the file's name, not what is inside">${esc(s.prompt.replace(/\.$/, ""))}</button>`).join("") + `<button data-fr="more">Something else</button>`;
@@ -46,7 +78,7 @@ function firstCards(box) {
       const s = await post("/api/firstrun/samples", {});
       S.draft.project = s.folder; store("firstrun_done", true); renderTop(); renderBar();
       const inp = $("#input"); inp.value = s.prompt; inp.dispatchEvent(new Event("input"));
-      const cap = Number((S.settings?.fields || []).find(f => f.key === "MH_BUDGET_USD")?.value || 0);
+      const cap = spendCap();
       const capText = cap > 0 ? T("sample.cap_set").replace("{cap}", fmtCost ? fmtCost(cap) : "$" + cap) : T("sample.cap_none");
       el.className = "firstcards confirm"; el.setAttribute("role", "group");
       el.innerHTML = `<div class="fcard big"><b>${T("sample.label")}: ${esc(s.files.join(", "))}</b><span id="fcCap">${esc(T("sample.ready").replace("{cap}", capText))}</span>
@@ -66,7 +98,7 @@ async function away010(my) {
   el.innerHTML = `<div class="a-h"><b>While you were away</b><button class="linkbtn" id="awayOk">Got it</button></div>
     ${a.runs.map(r => `<button class="a-run" data-open="${esc(r.chat_id)}"><span class="a-n">${esc(r.name)}</span><span class="a-l">${esc(r.line)}</span></button>`).join("")}
     ${a.quiet && a.quiet.length ? `<p class="a-q">${esc(a.quiet.join(", "))}: no change.</p>` : ""}`;
-  const hero = $(".hero"); hero.insertBefore(el, $(".starters") || null);
+  $("#homeBelow").insertBefore(el, $(".starters") || null);
   $$(".a-run", el).forEach(b => b.onclick = () => openThread(b.dataset.open));
   $("#awayOk", el).onclick = async () => { await post("/api/away/seen", {}).catch(() => {}); el.remove(); };
 }

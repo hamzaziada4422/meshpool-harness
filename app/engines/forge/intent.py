@@ -44,6 +44,8 @@ Rules:
 - kind "results" for an earnings release or a period's results, unless the request itself asks for a decision.
 - Never invent a decision, an option, a budget or a figure the request does not imply. Questions, not answers: no
   numbers that are not in the request.
+- kind "explainer": the first questions are how the subject works, part by part; how much and why it matters come after.
+  "already_knows" never holds the subject itself: explaining it is what was asked.
 - The question is specific to this request and this reader, never the request reworded ("Make a deck about X" is
   not a question)."""
 
@@ -103,6 +105,8 @@ def read(call, brief: str, kind_guess: str = "") -> dict:
     if base["kind"] == "decision" and kind in ("explainer", "update"):
         kind = "decision"                                  # a deciding reader (a committee) keeps the decision frame
     must = [_clean(q, 200) for q in got.get("must_answer") or [] if str(q).strip()][:5]
+    if kind == "explainer":             # "they know the water cycle, do not introduce it" on a deck asked to explain it
+        got = dict(got, already_knows="")
     return {"reader": _clean(got.get("reader"), 120) or base["reader"],
             "reader_cares": _clean(got.get("reader_cares")),
             "decision": _clean(got.get("decision")) if kind != "results" else "",
@@ -123,7 +127,9 @@ def block(it: dict | None) -> str:
         lines.append(f"- The decision in front of them: {it['decision']}")
     else:                                   # 0.0.40: a results deck headed a panel "What it means for the decision"
         lines.append("- No decision is in front of them: the deck informs. Never write \"the decision\" on a slide; "
-                     "say what a result means for the reader or the plan")
+                     "say what a result means for the reader or the plan" if it.get("kind") != "explainer" else
+                     "- Nobody asked for a decision: the deck explains its subject. No recommendation, funding choice, plan or call "
+                     "to act on any slide, and a review never asks for one; it closes on the takeaway")
     if it.get("question"):
         lines.append(f"- The one question the deck answers: {it['question']}")
     if it.get("must_answer"):

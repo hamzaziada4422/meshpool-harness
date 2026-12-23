@@ -229,7 +229,7 @@ def test_the_next_steps_page_keeps_the_column_when_every_step_fills_it(tmp_path)
     _render([s], out)
     assert _p24(out) == []
     t = _texts(Presentation(str(out)).slides[0])
-    assert "Owner and timing" in t.values() and t["When2"] == "Diligence lead · 31 January 2027"
+    assert "Owner and timing" in t.values() and t["When2"] == "Diligence lead\n31 January 2027"
 
 
 @pytest.mark.parametrize("filled", [1, 2])

@@ -447,3 +447,51 @@ def test_a_restart_mid_reply_keeps_the_reply_so_far(A):
     t.release()
     idle(s)
     assert not (A.SESSIONS / s.id / "partial.txt").exists()             # a finished reply leaves no partial behind
+
+
+# ---- a background build that failed (0.0.52) ------------------------------------------------------------------------
+WHY = "The deck could not be finished because LibreOffice stopped. Try again."
+
+
+def _failures(s):
+    return [(e["text"], e["job"]) for e in s.events if e["type"] == "error" and e.get("job")]
+
+
+def test_a_build_that_fails_after_its_chat_was_closed_is_said_in_the_chat(A):
+    """Only an open chat got the sentence: closed by the idle reaper or a quit, it never said why there is no deck."""
+    from meshpool_harness import job_notices as JN
+    s = mk(A)
+    s.emit({"type": "user", "text": "make a deck"})
+    s.emit({"type": "turn_end"})
+    s.agent.save()
+    s.close()
+    A.LIVE.pop(s.id, None)
+    JN.post(s.id, "job1", "slides", False, WHY)
+    JN.post(s.id, "job2", "sheets", False, "The workbook could not be finished. Try again.")
+    JN.post(s.id, "job3", "sheets", True, "", ["/x/book.xlsx"])                       # made on the next try
+    s2 = A.get(s.id)
+    assert _failures(s2) == [(WHY, "job1")]
+    s2.close()
+    A.LIVE.pop(s.id, None)
+    assert _failures(A.get(s.id)) == [(WHY, "job1")]                                   # once, however often it is opened
+
+
+def test_the_watcher_says_it_in_an_open_chat_also_when_the_notification_came_first(A, monkeypatch):
+    from meshpool_harness import job_notices as JN
+    sent = []
+    monkeypatch.setattr(A, "_notify", lambda *a: sent.append(a))
+    monkeypatch.setattr(A, "_NOTICED", set())
+    s = mk(A)
+    A.LIVE.pop(s.id, None)                                                             # not open here
+    JN.post(s.id, "job1", "slides", False, WHY)
+    now = time.time()
+    monkeypatch.setattr(A.time, "time", lambda: now + 20)
+    A._notice_pass()
+    assert len(sent) == 1 and _failures(s) == []
+    A.LIVE[s.id], s.state = s, "working"
+    A._notice_pass()
+    assert _failures(s) == []                                                          # its agent reports it itself
+    s.state = "idle"
+    A._notice_pass()
+    A._notice_pass()
+    assert len(sent) == 1 and _failures(s) == [(WHY, "job1")]

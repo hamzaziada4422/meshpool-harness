@@ -263,7 +263,7 @@
   "MH_PROBE_MCP_DELAY_S": "Seconds after app start before the user's MCP servers are started once to find broken ones (default 20).",
   "MH_PROBE_S": "Seconds for a probe request to the model endpoint (default 30).",
   "MH_PROFILES_FILE": "Path of an extra harness profiles JSON, applied after the shipped and data folder files.",
-  "MH_RATE_LIMIT_WAIT_S": "Seconds one model call may wait out rate limits before the turn ends (default 1800).",
+  "MH_RATE_LIMIT_WAIT_S": "Seconds one model call may wait out rate limits before the turn ends. Unset: 300 in a chat someone is in, 900 there in Full access, 1800 in a scheduled or unattended run.",
   "MH_REBUILD_STALL": "Rebuilds in a row that change neither the main results nor the checker count before building stops and the model says what is blocked (default 5; 0 off).",
   "MH_RECHECK": "0: after a code edit in Full access, the last quick check is not re-run by itself.",
   "MH_RECHECK_MAX_S": "A check that took longer than this many seconds is not re-run after edits (default 10). 0: no limit.",

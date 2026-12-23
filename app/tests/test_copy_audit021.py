@@ -10,6 +10,7 @@ Only strings are read: code comments and docstrings may say anything, and third-
 from __future__ import annotations
 
 import ast
+import json
 import re
 from pathlib import Path
 
@@ -45,6 +46,9 @@ def _js_texts():
     for p in _ui_files(".js"):
         for s in js_strings(p.read_text(encoding="utf-8")):
             yield p.relative_to(PKG).as_posix(), s.replace("\\u2014", EM)
+    for p in sorted((PKG / "ui" / "strings").glob("*.json")):       # the texts T() shows, in every language
+        for s in json.loads(p.read_text(encoding="utf-8")).values():
+            yield p.relative_to(PKG).as_posix(), str(s)
 
 
 def _html_texts():
@@ -91,10 +95,9 @@ def test_the_em_dash_check_sees_the_approval_note_and_a_server_message():
 def test_settings_paths_use_commas():
     bad = [f"{f}: {s[:100]!r}" for f, s in (*_js_texts(), *_html_texts(), *_py_texts()) if ARROW_PATH.search(s)]
     assert not bad, bad[:20]
-    app = (PKG / "ui" / "app.js").read_text(encoding="utf-8")
-    assert "any time in Settings, Permissions." in app
+    assert any("any time in Settings, Permissions." in s for f, s in _js_texts() if f == "ui/strings/en.json")
     from meshpool_harness import browser_use as BU
-    assert "Settings, Capabilities, Browser" in BU.attach_hint("http://127.0.0.1:9222")
+    assert "Settings, Features, Browser" in BU.attach_hint("http://127.0.0.1:9222")
 
 
 def test_hermes_skill_messages_carry_no_em_dash_after_our_patch():

@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
-GATEWAYS = {"stg": "https://llm.stg.meshpool.ai/v1", "prod": "https://llm.meshpool.ai/v1"}
+SERVICES = {"stg": "https://id.stg.meshpool.ai", "prod": "https://id.meshpool.ai"}
 
 
 def main(argv) -> int:
@@ -26,9 +26,10 @@ def main(argv) -> int:
     MS._probe_file = lambda: tmp / "signin_probe.json"           # never write the user's cache from here
     bad = 0
     for name in (argv or ["stg", "prod"]):
-        os.environ["MESHPOOL_BASE_URL"] = GATEWAYS[name]
+        auth = SERVICES[name] + "/oauth/authorize"       # named here: the app itself knows production only (0.0.49)
+        os.environ.update(MH_SIGNIN_AUTHORIZE_URL=auth, MH_SIGNIN_TOKEN_URL=SERVICES[name] + "/oauth/token",
+                          MH_SIGNIN_CLIENT_ID=MS.DEFAULT_CLIENT)
         MS._PROBE.clear()
-        auth = MS._default(MS.URL_NAMES["authorize"])
         ok = MS.available(timeout=10, force=True)
         print(f"{name:5} {auth}: {'ready' if ok else 'NOT ready: ' + (MS.probe_reason() or 'unknown')}")
         bad += not ok

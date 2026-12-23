@@ -25,9 +25,11 @@ const res = []; const ck = (n, ok, d = "") => { res.push(!!ok); console.log((ok 
   ck("try again replaces the reply (one question, one reply)", (await p.$$eval(".msg-user", e => e.length)) === 1 && (await p.$$eval(".msg-ai", e => e.length)) === before, `${await p.$$eval(".msg-user", e => e.length)} asks, ${await p.$$eval(".msg-ai", e => e.length)} replies`);
   ck("try again was recorded", posts.some(x => /"retry"/.test(x)));
   await send("And a second question about the margins");
-  await p.hover(".msg-user >> nth=1"); await p.click('.msg-user >> nth=1 >> [data-ma="edit"]'); await p.waitForTimeout(1800);
-  const askedLeft = await p.$$eval(".msg-user", e => e.length), box = await p.inputValue("#input");
-  ck("edit on the last message rewinds to it and fills the box", askedLeft === 1 && /second question/.test(box), `${askedLeft} asks, box="${box}"`);
+  await p.hover(".msg-user >> nth=1"); await p.click('.msg-user >> nth=1 >> [data-ma="edit"]'); await p.waitForTimeout(600);
+  ck("edit opens the message in place and removes nothing", (await p.$$eval(".msg-user", e => e.length)) === 2 && /second question/.test(await p.inputValue(".medit textarea")));
+  await p.fill(".medit textarea", "And a third question instead"); await p.keyboard.press("Enter");
+  await p.waitForFunction(() => S.cur && !S.cur.busy && /third question/.test($$(".msg-user").pop()?.textContent || "") && $(".turnfoot"), null, {timeout: 40000}); await p.waitForTimeout(800);
+  ck("the new words replace the message", (await p.$$eval(".msg-user", e => e.length)) === 2 && !/second question/.test(await p.$eval("#col", e => e.textContent)));
   ck("no page errors", errs.length === 0, errs.join("|"));
   await b.close();
   process.exit(res.every(Boolean) ? 0 : 1);

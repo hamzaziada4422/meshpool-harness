@@ -480,7 +480,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 rv = v(ws.title, c.coordinate)
                 if isinstance(rv, str) and any(rv.startswith(e) for e in R["errors"]["error_values"]):
                     errors_found.append((ws.title, c.coordinate, rv))
-                if (_is_num(val) or is_formula) and any(c.coordinate in mr for mr in merged):
+                sentence = is_formula and re.match(r'="[^"]{2,}', str(val)) and '"&' in str(val)    # words with a figure in
+                if (_is_num(val) or is_formula) and not sentence and any(c.coordinate in mr for mr in merged):    # them: no data
                     style_issues.append((c.coordinate, "merged_data_cell"))
 
         if unsourced_rest:

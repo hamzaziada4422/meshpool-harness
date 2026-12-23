@@ -4,7 +4,7 @@
 
 About a minute, and only once. You need the meshpool app open, and Microsoft 365, Office 2021 or later, or Office in a web browser.
 
-In the meshpool app, open **Settings**, then **Connectors and tools**, then **Office apps**. The page walks you through these steps and ticks each one off as you go.
+In the meshpool app, open **Settings**, then **Connectors and tools**, then **Office apps**. Or click **Add** beside **Add to PowerPoint or Excel** on the start screen. The page shows one step at a time and ticks each one off as you go.
 
 ![The Office apps page in meshpool Settings](img/office-settings.png)
 
@@ -32,7 +32,7 @@ This is what the panel shows while it waits for you to click Allow:
 
 On the Office apps page, click **Using Office in a web browser? Show those steps**.
 
-1. Click **Add to Office** (as above), and trust the file `ca.crt` in your browser when it asks.
+1. Click **Add to Office** (as above). Then click **Show the certificate**, open `ca.crt` and choose to trust it.
 2. Open any file at [office.com](https://www.office.com).
 3. Click **Home**, then **Add-ins**, then **More add-ins**, then **Upload My Add-in**, and choose the meshpool file. **Copy file location** on the Office apps page copies where it is.
 4. The meshpool panel opens (if not, click **Home**, then **Add-ins**, then **meshpool**). Then click **Allow** in the meshpool app.

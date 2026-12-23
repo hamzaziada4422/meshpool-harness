@@ -19,10 +19,10 @@ is kept in the assumption's reason as the alternate that was weighed.
 """
 from __future__ import annotations
 
-import json
 
 from .derive import _fade, _ramp
 from .records import AssumptionSet, Severity, Status
+from meshpool_harness.core import reply as RP
 
 MARGIN_BAND = 0.05                 # a margin this far outside both history and peers needs cited evidence
 YEARS = (5, 10)
@@ -70,8 +70,11 @@ def decide(aset: AssumptionSet, brief: str, context: str, client, models: list |
             r = client.chat(model=m, messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}],
                             max_tokens=2500, temperature=TEMPERATURE, task_id="valuation-analyst",
                             extra={"response_format": {"type": "json_object"}})
-            txt = (((r or {}).get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-            d = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
+            d = RP.read(r, {"headline": RP.TEXT,
+                            "choices": {"*": RP.item(value=RP.REAL, reason=RP.TEXT, evidence=[RP.TEXT])}})
+            if d is None:
+                last = "no complete JSON in the reply"
+                continue
             ch = d.get("choices") if isinstance(d.get("choices"), dict) else {}
             return {"status": "ok", "headline": d.get("headline", ""), "choices": ch, "model": m}
         except Exception as e:  # noqa: BLE001 - the next model, then the baseline stands

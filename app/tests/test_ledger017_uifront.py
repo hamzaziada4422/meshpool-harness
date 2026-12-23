@@ -267,12 +267,12 @@ def test_export_keeps_a_non_latin_chat_title_as_the_file_name(page, title, want)
 
 # ---------------------------------------------------------------------------------------------------- PA-uifront-12
 def test_first_run_starters_from_scanned_files_fill_the_box(page):
-    """PA-uifront-12: a new user with files in the scanned folders clicks a starter. The click is handled (a
+    """PA-uifront-12: a new user who chose a folder with files clicks a starter (0.0.52: no folder, no scan). The click is handled (a
     delegated handler on the new buttons) and the prompt goes into the message box."""
     prompt = "Summarise the numbers in Budget 2026.xlsx."
     _json_route(page, r"/api/firstrun/scan(\?.*)?$", {"starters": [{"prompt": prompt}], "files": 3})
     _json_route(page, r"/api/away(\?.*)?$", {"cards": [], "runs": []})
-    page.evaluate("() => { localStorage.removeItem('mp_firstrun_done'); S.threads = []; S.mode = 'cowork'; newThread(); }")
+    page.evaluate("() => { localStorage.removeItem('mp_firstrun_done'); S.threads = []; S.mode = 'cowork'; newThread(); S.draft.project = '/work/files'; renderHero(); }")
     page.wait_for_selector(".starters button[data-s]", timeout=15000)
     page.click(".starters button[data-s]")
     assert page.input_value("#input") == prompt
@@ -369,6 +369,7 @@ def _lum(rgb: str) -> float:
 def test_route_menu_hover_is_readable_in_dark_mode(page):
     """PA-uifront-18: dark mode > Session panel > Working as > Change > hover an item. Every colour token the route
     menu uses is defined, and the hovered item's text has readable contrast on its background."""
+    page.wait_for_function("() => getComputedStyle(document.getElementById('app')).opacity === '1'")     # the start-up fade is over: until then the app is one layer
     page.evaluate("""() => { document.documentElement.dataset.theme = 'dark';
         const a = document.createElement('div'); a.id = 'rmA'; a.style.cssText = 'position:fixed;left:40px;top:40px;width:10px;height:10px';
         document.body.appendChild(a); routeMenu(a); }""")
@@ -380,6 +381,10 @@ def test_route_menu_hover_is_readable_in_dark_mode(page):
         const cs = getComputedStyle(document.documentElement);
         return [...names].map(n => [n, cs.getPropertyValue(n).trim()]); }""")
     assert used and all(v for _, v in used), used
+    # every row of the menu is on top, those over the sidebar's own New and Search rows too (0.0.52: they stood over it once the app had faded in)
+    under = page.evaluate("""() => [...document.querySelectorAll('.routemenu button')].filter(b => { const r = b.getBoundingClientRect(), x = r.left + r.width / 2;
+        return [r.top + 2, r.top + r.height / 2, r.bottom - 2].some(y => y < innerHeight && !b.contains(document.elementFromPoint(x, y))); }).map(b => b.innerText)""")
+    assert under == [], under
     page.hover(".routemenu button")
     fg, bg, menu = page.evaluate("""() => { const b = document.querySelector('.routemenu button');
         return [getComputedStyle(b).color, getComputedStyle(b).backgroundColor,
@@ -441,4 +446,18 @@ def test_custom_connector_with_a_bad_url_keeps_the_plugins_page(page):
     page.wait_for_selector(".prow[data-k='connector:c1']", timeout=15000)
     assert "Connector · Ledger Tool" in page.inner_text(".prow[data-k='connector:c1']")
     assert "Connector · tools.example.com" in page.inner_text(".prow[data-k='connector:c2']")
+    assert page.errors == [], page.errors
+
+
+# ---------------------------------------------------------------------------------------------------- 0.0.52 test kit
+def test_a_chat_whose_title_is_numbered_in_the_list_keeps_one_name(page):
+    """Two chats called "Plan": the list calls the second "Plan (2)" and its own view answers "Plan". The top bar went
+    back and forth between the two on every refresh. Found by testkit/jitter.js."""
+    _fake_chat(page)
+    show = """([listed, own]) => { S.threads = [{id: S.cur.id, title: listed, state: 'idle'}]; S.cur.view.title = listed;
+        ingest(S.cur, {id: S.cur.id, title: own, state: 'idle', epoch: S.cur.epoch, total: 0, events: []});
+        return S.cur.view.title; }"""
+    assert page.evaluate(show, ["Plan (2)", "Plan"]) == "Plan (2)"
+    assert page.evaluate(show, ["New chat", "Plan"]) == "Plan"             # a new name still shows at once
+    assert page.evaluate(show, ["Plan (draft)", "Plan"]) == "Plan"         # only the list's own number is kept
     assert page.errors == [], page.errors

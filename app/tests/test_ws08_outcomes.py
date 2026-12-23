@@ -135,3 +135,19 @@ def test_rotation_keeps_the_newest_half(monkeypatch):
         _row("c1", i, float(i))
     rs = _rows()
     assert 0 < len(rs) < 30 and rs[-1]["turn"] == 29
+
+
+def test_only_the_wanted_rows_are_parsed(home, monkeypatch):
+    """After every turn the whole log (up to 20 MB) was parsed twice, once for one chat's rows."""
+    p = OUT.path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("".join(json.dumps({"ts": n, "chat": f"c{n % 50}", "note": "caf\u00e9"}, ensure_ascii=False) + "\n"
+                         for n in range(5000)) + "{broken\n", encoding="utf-8")
+    n, real = [0], OUT.json.loads
+    monkeypatch.setattr(OUT, "json", SimpleNamespace(dumps=json.dumps, loads=lambda x: (n.__setitem__(0, n[0] + 1), real(x))[1]))
+    assert [r["ts"] for r in OUT.saved(chat="c7")] == list(range(7, 5000, 50)) and n[0] == 100
+    n[0] = 0
+    assert [r["ts"] for r in OUT.saved(newest=10)] == list(range(4991, 5000)) and n[0] == 10
+    assert len(OUT.saved()) == 5000 and OUT.saved(chat="none") == []
+    p.unlink()
+    assert OUT.saved() == []

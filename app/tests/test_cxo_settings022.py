@@ -27,7 +27,7 @@ def test_every_account_and_billing_link_goes_to_the_signin_page():
     assert f'const ACCOUNT_URL = "{SIGNIN}"' in JS["app.js"]
     s2 = JS["settings.js"]
     assert 'sp.billing_url || ACCOUNT_URL' in s2 and '"https://meshpool.ai")' not in s2
-    assert 'No account yet? <a href="${MP_SIGNUP}"' in JS["app.js"]                               # onboarding: sign up
+    assert """${T('signin.no_account')} <a href="${MP_SIGNUP}\"""" in JS["app.js"]                  # onboarding: sign up
     hub = (UI / "hub.py").read_text(encoding="utf-8")
     assert '"billing_url": SV.BILLING_URL, "keys_url": SV.BILLING_URL' in hub
     for p in list(UI.glob("*.js")) + list(UI.glob("*.py")) + [APP / "meshpool_harness" / "agent" / "onboard.py"]:
@@ -49,7 +49,7 @@ def test_model_lists_never_show_the_raw_provider_prefixed_id():
     """U-S4: the provider's model list showed "anthropic/claude-haiku-4.5" under the name, the default-model toast
     named the id, and tooltips carried it. The pretty name everywhere now."""
     s2, a = JS["settings.js"], JS["app.js"]
-    assert "<small>${esc(m.id)}</small>" not in s2 and "New chats use ${esc(modelName(dm))}." in s2
+    assert "<small>${esc(m.id)}</small>" not in s2 and "T('signin.new_chats_use', {model: esc(modelName(dm))})" in s2
     assert 'title="${esc(dm)}"' not in s2 and 'title="${esc(m.id)}"' not in a and '<td title="${esc(m)}">' not in a
     assert "${bareModel(id)}" not in a                       # a shared name adds the source in words, not the id
     assert "window.modelName(m.name)" in JS["yourwork.js"]
@@ -61,12 +61,13 @@ def test_one_home_for_plugins_scheduled_tasks_and_files():
     work" next to Artifacts. Settings' Plugins page is "Connectors and tools" (its bundle tab "Plugin bundles"),
     Settings' Scheduled tasks opens the sidebar page, and Your work is Recap, which points to Artifacts for files."""
     s2, a, pages, shell = JS["settings.js"], JS["app.js"], JS["pages.js"], JS["shell.js"]
-    assert '["plugins", "Connectors and tools", "plug"' in s2 and 'plugins: "Plugin bundles"' in s2
+    en = json.loads((UI / "strings" / "en.json").read_text(encoding="utf-8"))       # 0.0.52: the names come from the strings
+    assert '["plugins", T("set.tools"), "plug"' in s2 and en["set.tools"] == "Connectors and tools" and en["set.plugins"] == "Plugin bundles"
     assert "const SET_PAGES = {scheduled: \"scheduled\"}" in s2
     assert 'sec === "scheduled"' not in a                     # the Settings copy of the page is gone
     assert '["cron", "Custom (cron)"]' in pages and 'id="tkCron"' in pages and 'id="tkKind"' in pages and 'id="tkFolder"' in pages
-    assert '["work", T("shell.recap"), "star"]' in shell and 'work: "Recap"' in pages and "Your work" not in shell + pages
-    assert "<h1>Recap</h1>" in JS["yourwork.js"] and 'id="mwArt"' in JS["yourwork.js"]
+    assert '["work", T("shell.recap"), "star"]' in shell and 'work: T("shell.recap")' in pages and en["shell.recap"] == "Recap" and "Your work" not in shell + pages
+    assert '<h1>${T("shell.recap")}</h1>' in JS["yourwork.js"] and 'id="mwArt"' in JS["yourwork.js"]
 
 
 # ------------------------------------------------------------------------------------------------ U-C3 today's spend
@@ -90,7 +91,7 @@ def test_today_spend_adds_only_todays_priced_calls(tmp_path, monkeypatch):
     assert t["day"] == time.strftime("%Y-%m-%d", lt)
     assert t["calls"] == 3 and t["unpriced_calls"] == 1 and abs(t["cost"] - 0.75) < 1e-9, t
     comp = JS["composer.js"]
-    assert "function spendLine()" in comp and '"at least "' in comp and "saved" not in comp[comp.index("function spendPart"):comp.index("async function loadToday")].lower()
+    assert "function spendLine()" in comp and '"_least"' in comp and "saved" not in comp[comp.index("function spendPart"):comp.index("async function loadToday")].lower()
 
 
 # ------------------------------------------------------------------------------------------------ P2 free up space

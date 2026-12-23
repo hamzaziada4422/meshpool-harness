@@ -64,7 +64,8 @@ ChatGPT, Codex or another assistant?") is generic now.
   your input" when a code session is waiting.
 - Nav rows: Chat mode New, Search, Projects, Artifacts, Scheduled (blue dot with unread scheduled results), Plugins.
   Code mode New, Search, Artifacts, Plugins, More (Scheduled, Projects). Nav rows scroll with the list; header and footer
-  stay fixed.
+  stay fixed. A page that sits under More gets its own highlighted row above More while it is open, with the same name
+  in both modes.
 - Pinned: pinned projects (stack icon; click the icon to expand in place to six chats and "View all") and pinned chats.
   Recents: all other chats. A lightning icon marks a chat a scheduled task made. Right-hand status: blue unread dot,
   brand dot while running, amber dot while waiting; on hover or when open the row shows the "..." button.

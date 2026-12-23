@@ -117,9 +117,8 @@ def test_pi_never_brings_a_card(env):
 def test_the_app_offers_it_in_red_behind_two_danger_confirmations():
     app = (UI / "app.js").read_text(encoding="utf-8")
     composer = (UI / "composer.js").read_text(encoding="utf-8")
-    line = next(x for x in app.splitlines() if x.startswith("const MODES = "))
-    m = re.search(r'bypass: \["([^"]+)", "([^"]+)"\]', line)
-    assert m and m.group(1) == "Bypass permissions" and m.group(2) == C.BYPASS_WARNING
+    en = json.loads((UI / "strings" / "en.json").read_text(encoding="utf-8"))
+    assert en["access.bypass"] == "Bypass permissions" and en["access.bypass_desc"] == C.BYPASS_WARNING
     assert "BYPASS_ASK = {" in app and "BYPASS_ASK2 = {" in app and "danger: true" in app
     body = app[app.index("async function setMode(m)"):]
     body = body[:body.index("\n}\n")]
@@ -127,7 +126,7 @@ def test_the_app_offers_it_in_red_behind_two_danger_confirmations():
     assert 'MH_AGENT_PERMISSIONS: m' in body
     assert '["bypass", "Bypass permissions (extremely dangerous)"]' in app
     assert 'values.MH_AGENT_PERMISSIONS === "bypass"' in app       # the Settings route asks too
-    assert 'bypass: "Bypass permissions"' in composer
+    assert 'const ACCESS = ["ask", "edits", "auto", "skip", "bypass"];' in composer
     for t in re.findall(r'BYPASS_ASK2? = \{[^}]+\}', app):
         assert "—" not in t
 

@@ -74,17 +74,35 @@ def keys_of(st: dict | None) -> list[str]:
     return out
 
 
+HUGE = 15 * 1024 * 1024         # a slide's own XML: a hand-drawn picture of 22 to 30 MB, never one to put text in
+
+
+def _huge(item_id: str) -> bool:
+    """A slide whose drawing alone is larger than HUGE. Three of the library's took 250 to 800 MB each to read, and
+    none could be used: the index was a process of 1.7 GB on every new computer."""
+    import zipfile
+    from . import component as CP
+    try:
+        with zipfile.ZipFile(CP._path(item_id)) as z:
+            return any(i.file_size > HUGE for i in z.infolist() if i.filename.startswith("ppt/slides/slide"))
+    except Exception:                                      # noqa: BLE001 - missing or damaged: structure() says so
+        return False
+
+
 def build(progress=None) -> dict:
     """Read every full-slide item of every library and file it by structure."""
     from . import library_pick as LP
     by: dict[str, list[str]] = {}
     items: dict[str, dict] = {}
     rows = kb.search(scope="full_slide", limit=1_000_000)
+    held = set(LP._STRUCT)                                         # what a deck being built has in use stays
     for i, it in enumerate(rows):
         iid = it["id"]
-        if it.get("usable") == 0:
+        if it.get("usable") == 0 or _huge(iid):
             continue
         ks = keys_of(LP.structure(iid))
+        for k in [k for k in LP._STRUCT if k not in held]:         # each holds its whole slide file
+            del LP._STRUCT[k]
         if not ks:
             continue
         items[iid] = {"cat": it.get("category"), "quality": it.get("quality"), "keys": ks}
@@ -130,6 +148,26 @@ def index() -> dict:
         _MEM.clear()
         _MEM[sig] = got
         return got
+
+
+def warm() -> threading.Thread | None:
+    """Read the libraries in the background, when they were not read before: a build calls this as it starts, so the index
+    is ready by the time the first slide is drawn. On a new computer that first draw waited 46 s for it (0.0.52)."""
+    try:
+        if not on() or _signature() in _MEM:
+            return None
+    except Exception as e:                                 # noqa: BLE001 - the draw asks again and says what is wrong
+        kb.log.info("slide library index not read ahead: %s", e)
+        return None
+
+    def run():
+        try:
+            index()
+        except Exception as e:                             # noqa: BLE001
+            kb.log.info("slide library index not read ahead: %s", e)
+    t = threading.Thread(target=run, daemon=True, name="library-index")
+    t.start()
+    return t
 
 
 def candidates(kind: str, n: int) -> list[str]:

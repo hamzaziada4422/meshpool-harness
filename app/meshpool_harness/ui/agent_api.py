@@ -212,6 +212,7 @@ def _files_named(e: dict) -> set:
 
 # Transient "trying again" notices (core.py): tagged retry:true; a retry_ok event follows once the model answers.
 _RETRY_RE = re.compile(r"Trying again \(\d+ of \d+\)|^Rate limited by the endpoint|^Trying again without streaming|"
+                       r"^The model is busy \(rate limited\)\. |"
                        r"^Usage limit reached")
 _RETRY_DONE = ("usage", "model_end", "text_delta", "assistant", "tool_start")
 _BUSY = ("working", "waiting")
@@ -238,14 +239,14 @@ def _messages_from_events(events: list) -> list:
     return out
 
 
-def _with_plain(e: dict) -> dict:
+def _with_plain(e: dict, root=None) -> dict:
     """A step event with its plain title for Chat mode (core.plain_step, built on the approval cards' own titles), so the
     page shows "Created open-house.html" and keeps the command itself in the step's details."""
     if e.get("type") != "tool_start" or "plain" in e:
         return e
     try:
         from meshpool_harness.agent.core import plain_step
-        p = plain_step(e.get("name") or "", e.get("summary") or "", bool(e.get("mcp")))
+        p = plain_step(e.get("name") or "", e.get("summary") or "", bool(e.get("mcp")), root)
     except Exception:  # noqa: BLE001 - a title is a help, never a second failure
         p = None
     return dict(e, plain=p) if p else e
@@ -1299,12 +1300,21 @@ class Session:
             turn = evs[start:]
             root = Path(self.workdir)
             seen = DL.paths_in_events(turn, root) + DL.changed_since(self.__dict__.get("_fs_mark"), root)
-            good, bad = DL.verified(seen, root)
-            from meshpool_harness.ui import workbench as _WB
-            good = [g for g in good if not (g["inside"] and _WB.is_build_file(g["path"]))]   # an engine's own build files are not output
             reply = "\n".join(e.get("text") or "" for e in turn if e.get("type") == "assistant" and not e.get("has_tools"))
             asked = "\n".join(str(e.get("text") or "") for e in turn if e.get("type") == "user")
-            missing = DL.claims_missing(reply, root, good, asked)
+            good, bad = DL.verified(seen + DL.shown(turn, reply, root, asked), root)   # a deck shown as pictures: the file too
+            from meshpool_harness.ui import workbench as _WB
+            good = [g for g in good if not (g["inside"] and _WB.is_build_file(g["path"]))]   # an engine's own build files are not output
+            DL.mark_new(good, self.__dict__.get("_fs_mark"), self.__dict__.get("_turn_t0"), self.attachments_dir())
+            t0 = float(self.__dict__.get("_turn_t0") or 0)
+            old = [f for e in evs[:start] if e.get("type") == "files" for f in e.get("files") or []]
+            before = {str(f.get("name") or "").lower() for f in old}
+            from meshpool_harness import file_net as FN     # the kinds of file this turn was to make: an earlier one is not it
+            due = {x for k in (FN.KINDS if asked.startswith(FN.WRITE_NEXT) else FN.wanted(asked)) for x in FN.KINDS[k]}
+            past = [f for f in old if f.get("new", True) and Path(str(f.get("name") or "")).suffix.lower() not in due]
+            bad = DL.still_broken(bad, turn, root, good, reply, asked, t0)
+            told = {Path(str(b["path"])).name.lower() for b in bad}              # each file is named once
+            missing = [m for m in DL.claims_missing(reply, root, good, asked, t0, before, past) if Path(m).name.lower() not in told]
             try:                                     # owner, Dec 2026: no firm name or logo the user did not ask for, on
                 from engines.forge import brand_guard as _BG     # every deck and Word file, from any agent
                 said = "\n".join(str(e.get("text") or "") for e in evs if e.get("type") == "user")
@@ -2059,10 +2069,27 @@ class Session:
             if not office_work(text):
                 return
             own = HR.builtin_for(self.kind) or "meshpool-code"
-            if own != self.harness.get("id"):
+            if own != self.harness.get("id") and not self._at_office_agent(text):
                 self.handoff(own, "office work goes to meshpool's own agent", quiet=True)
         except Exception as _e:  # noqa: BLE001 - the current agent still answers
             swallowed(_e, "ui.agent_api.Session._office_to_own")
+
+    def _at_office_agent(self, text: str) -> bool:
+        """The chat is already on the agent _excel_to_agent would move this message to, and that agent can run. It
+        stays there: moving to meshpool's own agent and straight back ended the office agent's session on every
+        message, and each deck edit started without what was said and done before (0.0.47 stress test)."""
+        from meshpool_harness import capabilities as CAP
+        from meshpool_harness import dcf_agent as DCFA
+        from meshpool_harness import harness_router as HRT
+        from meshpool_harness.agent import office_live as OL
+        cur = self.harness.get("id")
+        if cur != DCFA.agent() or OL.host_of(text) or not DCFA.kind(text, CAP.needs(text)):
+            return False
+        if self.internet_off():
+            from meshpool_harness import offline as OFF
+            if OFF.harness_refusal(self.harness):
+                return False
+        return cur in HRT._ready(self.kind)
 
     def _capability_turn(self, text: str) -> list:
         """Before a message runs: what it asks Meshpool to make (capabilities.needs), and an agent that can make it.
@@ -2952,6 +2979,8 @@ class Session:
         # then the agent gets one short turn to research the open inputs and rebuild (dcf_net.fill_next)
         again = again or guard(self._file_net, ev0)  # a file asked for and none saved: once more, then meshpool saves it
         again = again or guard(self._bypass_go, ev0)    # Bypass: a turn that stops to ask for a go-ahead carries on
+        if not again:
+            guard(self._job_failed, ev0)             # a deck or workbook build that ended without its file says so
         guard(self._finish_values)                   # before the checkpoint closes: the write is booked to this turn
         guard(self._turn_finish)
         with _ACTIVE_LOCK:
@@ -3095,6 +3124,11 @@ class Session:
         # answer, a deliverable not written) and says what it could not confirm: here it only gets the last resort
         inside = isinstance(self.agent, Agent)
         if not retry and not inside:
+            twice = {self._JOB_KIND.get(r["engine"]) for r in self._failed_jobs() if r.get("retried")}
+            if "presentation" in twice & set(gone):
+                twice.add("pdf")                     # "a deck, exported as PDF": made from the deck
+            if set(gone) <= twice:                   # meshpool already ran these builds twice: not two more runs of
+                return None                          # each at the user's cost; _job_failed says why there is no file
             self.emit({"type": "status", "text": "No file was saved for this request: asking the agent to save it."})
             return (FN.WRITE_NEXT, None)
         own = self.cp.own_write if self.cp else None
@@ -3108,10 +3142,44 @@ class Session:
         if saved:
             self.emit({"type": "status", "text": f"The agent did not save the file, so meshpool saved its reply as "
                                                  f"{names}."})
-        if left and not inside:
+        if left and not inside and not self._failed_jobs():     # a build that failed is said by _job_failed, with why
             self.emit({"type": "error", "text": f"No {' or '.join(left)} was saved for this request. Send it again, "
                                                 "or switch the model or agent and send it again."})
         return None
+
+    _JOB_KIND = {"slides": "presentation", "sheets": "spreadsheet"}      # an engine -> the kind of file it makes (file_net)
+
+    def _failed_jobs(self) -> list[dict]:
+        """This chat's builds that ended without a file since its message was sent, the save-it-now turn included."""
+        from meshpool_harness import file_net as FN
+        from meshpool_harness.agent import office_jobs as OJ
+        with self.lock:
+            said = next((str(e.get("text") or "") for e in reversed(self.events) if e.get("type") == "user"), "")
+        since = float(getattr(self, "t_turn", 0) or 0)
+        if said.startswith(FN.WRITE_NEXT):
+            since = min(since, float(getattr(self, "_file_net_since", since)))
+        return OJ.failed_jobs(self.id, since - 1)
+
+    def _job_failed(self, ev0: int) -> None:
+        """A build of this turn ended without its file: the chat says so and why, whatever the reply says (0.0.52).
+        Not when the turn got such a file after all, when it was stopped, or when the reply asks the user something."""
+        from meshpool_harness import file_net as FN
+        if getattr(self.agent, "_stop", False) or self._stop_req:
+            return
+        with self.lock:
+            evs = list(self.events[ev0:])
+            shown = {e.get("job") for e in self.events if e.get("type") == "error" and e.get("job")}
+        out = _turn_outcome(evs)
+        if out["interrupted"] or out["error"] or FN.asks_back(out["reply"]):
+            return
+        got = {Path(str(f.get("name") or f.get("path") or "")).suffix.lower()
+               for e in evs if e.get("type") == "files" for f in e.get("files") or [] if f.get("new", True)}
+        got |= {Path(w).suffix.lower() for w in (self.cp.turn_written() if self.cp else None) or []}
+        rows = [r for r in self._failed_jobs() if not got & set(FN.KINDS.get(self._JOB_KIND.get(r["engine"], ""), ()))]
+        last = {r["engine"]: r for r in rows}             # one line per kind of file: the last try
+        for r in last.values():
+            if r["job"] not in shown:
+                self.emit({"type": "error", "text": r["error"], "job": r["job"]})
 
     def _bypass_go(self, ev0: int):
         """Bypass permissions means nothing waits for the user: a turn that ends asking "shall I go ahead?" or for a
@@ -4359,6 +4427,9 @@ class Session:
             self.emit({"type": "queued", "text": "", "n": 0})
         if self.agent:
             self.agent.stop()
+        if not getattr(self.agent, "keep_builds", False):      # (not the user's Stop: the chat closes)
+            from meshpool_harness.agent import office_jobs as OJ
+            OJ.stop_scope(self.id)                   # a build taken up when the chat was opened runs in this process
         for p in pend:
             p["ev"].set()
 
@@ -4379,7 +4450,7 @@ class Session:
             n = len(self.events)
             raw = self.events[since:]
         evs = [e for e in raw if not e.get("gone")]  # a folded reply's deltas: its assistant event shows the text
-        evs = [_with_plain(e) for e in evs]
+        evs = [_with_plain(e, self.workdir) for e in evs]
         a = self.agent
         meta = read_meta(self.id)
         try:
@@ -4397,6 +4468,8 @@ class Session:
                 "turn_started": getattr(self, "t_turn", None) if self.state in ("working", "waiting") else None,
                 # True while a model request is made or waited on, False when none is; None when the harness cannot say
                 "model_inflight": (getattr(a, "model_req_at", None) is not None) if hasattr(a, "model_req_at") else None,
+                # the model is busy: seconds to the next try and until it gives up; None once it answered (retry_ok)
+                "rate_wait": a.rate_wait() if hasattr(a, "rate_wait") and self._retry_open else None,
                 "title": meta.get("title") or nice_title(a.title), "pinned": bool(meta.get("pinned")),
                 "project_id": _project_of(meta, self.workdir), "scratch": bool(meta.get("scratch")),
                 "code_mode": meta.get("code_mode"),       # False: a chat in a folder that was never started from the Code tab
@@ -4416,9 +4489,23 @@ class Session:
                 "events": evs, "total": since + len(raw) if since <= n else n,
                 "mcp": self.mcp.status() if self.mcp else None, "trust": _trust_note(self.workdir)}
 
+    def quitting(self):
+        """meshpool closes: said on disk before anything ends, so the next start goes on from the finished steps of a
+        build, or says why there is no file."""
+        from meshpool_harness.agent import office_jobs as OJ
+        self.quits = True
+        if self.agent:
+            self.agent.quits = True
+        OJ.mark_quit([self.id])
+
     def close(self, end_terminals: bool = True):
         """The chat is closed: it stops, and its MCP servers, its agent and the shells and commands it ran in the
-        Terminal panel end. end_terminals=False: only this copy of a chat that stays open is dropped."""
+        Terminal panel end. end_terminals=False: only this copy of a chat that stays open is dropped. A deck or
+        workbook it still builds is stopped only when the chat is deleted; quits (set by quitting()) ends it as quit."""
+        if getattr(self, "quits", False):
+            self.quitting()                           # again: what it started since
+        if hasattr(self.agent, "stop"):
+            self.agent.keep_builds = not getattr(self, "deleted", False)
         self._closed = True                           # an MCP start still running closes its servers when it finishes
         self._goal_hold(False)                        # goal.json keeps the goal; reopening the chat picks it up
         self.stop()
@@ -4759,16 +4846,39 @@ def _short_harness(name: str) -> str:
 _REAPER: list = []
 
 
+KEEP_IDLE, KEEP_IDLE_S = 20, 300.0        # unused chats held open at most, and how long each one is held all the same
+
+
+def _runs_background(s) -> bool:
+    """A command the agent left running (bash_start: a dev server). Closing its chat would leave it running with nobody
+    able to read or stop it."""
+    bg = getattr(getattr(getattr(s, "agent", None), "ws", None), "__dict__", {}).get("_bg") or {}
+    return any(e["p"].poll() is None for e in list(bg.values()))
+
+
+def _builds(sid: str) -> bool:
+    """A deck, workbook or analysis of this chat still builds (an outside agent's office server ends with the chat)."""
+    from meshpool_harness.agent import office_jobs as OJ
+    return bool(OJ.unfinished(sid))
+
+
 def _reap_once(idle_s: float) -> list:
     """Close threads nobody has used for idle_s seconds: not working, not waiting for an answer, not viewed. Their
-    MCP servers and harness processes end; opening the thread again resumes it from its saved state."""
+    MCP servers and harness processes end; opening the thread again resumes it from its saved state. Of more than
+    KEEP_IDLE unused threads the longest unused close after KEEP_IDLE_S: each open one holds about 0.4 MB, and a busy
+    quarter of an hour can open a hundred."""
     now, closed = time.time(), []
     with LOCK:
         from meshpool_harness.ui import pty_term as PT
+        from meshpool_harness.ui import workbench as W
         idle = [(sid, s) for sid, s in LIVE.items()
                 if s.state not in ("working", "waiting", "starting") and not s.pendings and not s.queue
-                and now - getattr(s, "touched", now) > idle_s
-                and not PT.owns_live(sid)]          # a shell left open (a dev server in it) keeps its chat open
+                and now - getattr(s, "touched", now) > min(idle_s, KEEP_IDLE_S)
+                and not PT.owns_live(sid) and not W.term_owns_live(sid)    # a shell left open (a dev server in it) keeps its chat open
+                and not _runs_background(s) and not _builds(sid)]
+        idle.sort(key=lambda x: x[1].touched)
+        extra = len(idle) - KEEP_IDLE
+        idle = [(sid, s) for i, (sid, s) in enumerate(idle) if i < extra or now - s.touched > idle_s]
         for sid, _ in idle:
             LIVE.pop(sid, None)
     for sid, s in idle:
@@ -4924,6 +5034,14 @@ def get(sid: str, no_mcp: bool = False) -> Session:
         if live is not s:
             s.close(end_terminals=False)         # a second copy of an open chat
             _claim(sid)
+        else:
+            try:                                 # a build that failed while the chat was closed
+                from meshpool_harness import job_notices as JN
+                from meshpool_harness.agent import office_jobs as OJ
+                OJ.settle(sid)
+                _say_failed_builds(s, JN.pending(sid))
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.get.notices")
         return live
 
 
@@ -5607,6 +5725,12 @@ def close_all():
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "ui.agent_api.close_all")
     with LOCK:
+        for s in list(LIVE.values()):             # every chat first: closing one can take long
+            try:
+                if hasattr(s, "quitting"):
+                    s.quitting()
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.close_all")
         for s in list(LIVE.values()):
             try:
                 s.close()
@@ -5617,26 +5741,49 @@ def close_all():
 _NOTICED: set = set()
 
 
+def _notice_pass() -> None:
+    from meshpool_harness import job_notices as JN
+    for sc in JN.recent_scopes():
+        s = LIVE.get(sc)
+        if s is not None and getattr(s, "state", "idle") in _BUSY:
+            continue                         # its turn is running: the agent reports it itself
+        rows = [r for r in JN.pending(sc) if time.time() - float(r.get("ts") or 0) >= 15]
+        if s is not None:
+            _say_failed_builds(s, rows)
+        for r in rows:
+            if r["jid"] in _NOTICED:
+                continue
+            _NOTICED.add(r["jid"])
+            what = {"slides": "deck", "sheets": "workbook", "data": "analysis"}.get(r.get("engine"), "file")
+            names = ", ".join(Path(x).name for x in r.get("files") or [])
+            if r.get("ok"):
+                _notify(f"Your {what} is ready", names or "It is in your folder.")
+            else:
+                _notify(f"Your {what} was not finished", (r.get("text") or "Open the chat to see why.")[:200])
+
+
+_SAY_LOCK = threading.Lock()
+
+
+def _say_failed_builds(s, rows: list[dict]) -> None:
+    """The background builds that ended without a file, said in the chat, each once: in an open chat (_notice_pass) and
+    in one opened again after the build ended (get). Not one whose file a later build made."""
+    made = {r.get("engine"): n for n, r in enumerate(rows) if r.get("ok")}
+    with _SAY_LOCK:
+        with s.lock:
+            said = {e.get("job") for e in s.events if e.get("type") == "error"}
+        for n, r in enumerate(rows):
+            if ("could not be finished" in str(r.get("text")) and not r.get("ok") and r["jid"] not in said
+                    and made.get(r.get("engine"), -1) < n):
+                s.emit({"type": "error", "text": r["text"], "job": r["jid"]})
+
+
 def _notice_watch() -> None:
     """Every 10 s: a background build that ended in a chat with no turn running gets a desktop notification, once."""
-    from meshpool_harness import job_notices as JN
     while True:
         time.sleep(10)
         try:
-            for sc in JN.recent_scopes():
-                s = LIVE.get(sc)
-                if s is not None and getattr(s, "state", "idle") in _BUSY:
-                    continue                         # its turn is running: the agent reports it itself
-                for r in JN.pending(sc):
-                    if r["jid"] in _NOTICED or time.time() - float(r.get("ts") or 0) < 15:
-                        continue
-                    _NOTICED.add(r["jid"])
-                    what = {"slides": "deck", "sheets": "workbook", "data": "analysis"}.get(r.get("engine"), "file")
-                    names = ", ".join(Path(x).name for x in r.get("files") or [])
-                    if r.get("ok"):
-                        _notify(f"Your {what} is ready", names or "It is in your folder.")
-                    else:
-                        _notify(f"Your {what} was not finished", (r.get("text") or "Open the chat to see why.")[:200])
+            _notice_pass()
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.agent_api.notice_watch")
 

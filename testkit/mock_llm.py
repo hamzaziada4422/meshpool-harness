@@ -427,8 +427,38 @@ def goal_demo(messages, names, step):
                      "Wrote a first draft of plan.md.") + "\nGOAL: READY")
 
 
+def _asked_tools(messages, names):
+    """A message holding TOOLS:[["read_document", {"path": "a.pdf"}], ...] is a list of tool calls to make in that order
+    (all_tools.py). "REF" in a value: the first element of the page the browser showed last; "JOB": the last job's id."""
+    lu = max((i for i, m in enumerate(messages) if m["role"] == "user" and "TOOLS:[" in str(m.get("content"))), default=None)
+    if lu is None or any(m["role"] == "user" for m in messages[lu + 1:]):
+        return None
+    c = messages[lu]["content"]
+    t = c if isinstance(c, str) else " ".join(x.get("text", "") for x in c if isinstance(x, dict))
+    try:
+        calls = json.JSONDecoder().raw_decode(t[t.index("TOOLS:[") + 6:])[0]
+    except ValueError:
+        return None
+    done = [str(m.get("content")) for m in messages[lu + 1:] if m["role"] == "tool"]
+    if len(done) >= len(calls):
+        return ("text", f"Done: {len(done)} tool calls.")
+    import re as _re
+    name, args = calls[len(done)]
+    seen = " ".join(done)
+    ref, job = _re.findall(r"\[?(?:ref=)?(e\d+)\]", seen), _re.findall(r"job[ _]?(?:id)?[ :=\"']+([\w-]{6,})", seen)
+    args = {k: (ref[0] if ref else "e1") if v == "REF" else (job[-1] if job else "none") if v == "JOB" else v for k, v in args.items()}
+    full = next((n for n in names if n == name or n.endswith("__" + name)), None)
+    if not full and name == "shell" and "exec_command" in names:
+        return ("tool", "exec_command", {"cmd": args["command"]})
+    server = "browser" if name.startswith(("browser_", "ui_")) or name == "view_output" else "meshpool-office"
+    return ("tool", full or f"mcp__{server}__{name}", args)
+
+
 def plan(messages, tools):
     names = {t["function"]["name"] for t in tools or []}
+    asked = _asked_tools(messages, names)
+    if asked:
+        return asked
     g = goal_plan(messages, names)
     if g:
         return g
@@ -570,6 +600,11 @@ def plan(messages, tools):
         if step == 0 and _run(names, "sleep 25; echo slept"):
             return _run(names, "sleep 25; echo slept")
         return ("text", "Long task finished.")
+    if "check the website" in u:                         # the internet: a step Ask always asks about, sandbox or not
+        cmd = "curl -sS --max-time 2 http://website.invalid/ || true"       # .invalid never resolves, so nothing leaves
+        if step == 0 and _run(names, cmd):
+            return _run(names, cmd)
+        return ("text", "Website check: " + (done[-1]["content"][-80:].replace("\n", " ") if done else "no command tool"))
     if "say hello in french" in u:                      # a skill's instructions reached the model (Pi, ACP agents)
         return ("text", "Bonjour! (the claude-skill instructions were applied)")
     if "$claude-skill" in u:                             # built-in agents load a mentioned skill with use_skill

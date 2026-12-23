@@ -234,9 +234,22 @@ def chat_record(sid: str, meta: dict | None = None, sess: dict | None = None) ->
             "workdir": sess.get("workdir") or ""}
 
 
+_RECS: dict = {}          # chat folder -> (its files' times and sizes, its record): read again only when a file changed
+
+
+def _stamp(p: Path) -> tuple:
+    try:
+        st = p.stat()
+        return st.st_mtime_ns, st.st_size
+    except OSError:
+        return ()
+
+
 def load_chats(limit: int = 400) -> list[dict]:
+    """The newest chats as records. Every turn end asks for them, so a chat whose files did not change is not read
+    again: with hundreds of chats that was a quarter of the app's work, and memory that grew with the history."""
     root = _runs()
-    out = []
+    out, keep = [], {}
     if root.is_dir():
         paths = []
         for p in root.glob("*/session.json"):
@@ -247,22 +260,23 @@ def load_chats(limit: int = 400) -> list[dict]:
             except OSError:
                 continue
         for _, sid in sorted(paths, reverse=True)[:limit]:
-            r = chat_record(sid)
-            if r:
-                out.append(r)
+            d = root / sid
+            stamp = (_stamp(d / "session.json"), _stamp(d / "meta.json"))
+            hit = _RECS.get(str(d))
+            if not hit or hit[0] != stamp:
+                hit = (stamp, chat_record(sid))
+            if hit[1]:                                         # one that could not be read is tried again next time
+                keep[str(d)] = hit
+                out.append(dict(hit[1]))
+    _RECS.clear()
+    _RECS.update(keep)
     return sorted(out, key=lambda r: r["ts"])
 
 
 def _outcomes() -> list[dict]:
     try:
         from meshpool_harness.hrouter import outcomes as OUT
-        rows = []
-        for line in OUT.path().read_text(encoding="utf-8").splitlines():
-            try:
-                rows.append(json.loads(line))
-            except ValueError:
-                continue
-        return rows
+        return OUT.saved(newest=3000)                          # what is suggested follows how you work now
     except Exception:  # noqa: BLE001
         return []
 
@@ -703,9 +717,10 @@ def detect_remember(c: Corpus) -> list[dict]:
                              ev, {"kind": "remember", "label": "Add to what meshpool thinks",
                                   "payload": {"text": f"Works regularly with {n}", "category": "people", "evidence": ev}},
                              min(0.9, 0.4 + 0.1 * len(mem)), c, f"remember:person:{n.lower()}"))
+    low = [(ch, [t.lower() for t in ch["texts"]]) for ch in c.chats]
     for tool in _TOOLS:
         use = r"\b(?:in|on|from|to|using|use|update|open|export|via|into|my|our|the)\s+(?:\w+\s+)?" + re.escape(tool) + r"(?![a-z])"
-        hit = [ch for ch in c.chats if any(re.search(use, t.lower()) for t in ch["texts"])]
+        hit = [ch for ch, texts in low if any(tool in t and re.search(use, t) for t in texts)]
         if len(hit) >= 5:
             ev = [{"text": f"Used {tool} in “{_clip(ch['title'] or ch['texts'][0], 40)}”", "chat_id": ch["id"], "ts": ch["ts"]}
                   for ch in hit[-4:]]

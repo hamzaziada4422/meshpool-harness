@@ -23,6 +23,31 @@ def path() -> Path:
     return C.home() / "routing" / "outcomes.jsonl"
 
 
+def saved(chat: str | None = None, newest: int | None = None) -> list[dict]:
+    """The saved rows, oldest first: one chat's, or the newest ones. The file holds up to 20 MB and is asked for after
+    every turn, so only the lines that are wanted are parsed."""
+    try:
+        with path().open("rb") as f:
+            if newest:
+                size = f.seek(0, 2)
+                f.seek(max(0, size - newest * 1024))           # a row is about 400 bytes
+                if f.tell():
+                    f.readline()                               # the rest of a cut line
+            want = json.dumps(chat, ensure_ascii=False).encode() if chat is not None else b""
+            lines = [x for x in f if want in x]
+    except OSError:
+        return []
+    out = []
+    for line in lines[-newest:] if newest else lines:
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(r, dict) and (chat is None or r.get("chat") == chat):
+            out.append(r)
+    return out
+
+
 def _append(row: dict) -> None:
     p = path()
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -64,6 +89,11 @@ def log_turn(session, route, usage_before: dict, ev0: int | None = None, turn: i
     cost = None                                   # None: no call of this turn has a known price
     if "cost" in u and d["calls"] > unpriced:
         cost = round(float(u.get("cost") or 0) - float(usage_before.get("cost") or 0), 6)
+    # a call that got no answer has nothing to price: the receipt said "+ 3 unpriced calls" after three busy tries
+    unpriced -= int((u.get("failed_calls", 0) or 0) - (usage_before.get("failed_calls", 0) or 0))
+    bill = getattr(a, "turn_bill", None)           # an outside agent: what the ledger has for this turn (absorb_bill)
+    if isinstance(bill, dict):
+        cost, unpriced = bill.get("cost"), int(bill.get("unpriced_calls") or 0) - int(bill.get("failed_calls") or 0)
     evs = getattr(session, "events", None) or []
     ev = list(evs[ev0:]) if ev0 is not None else list(evs[-30:])    # this turn's events only (old window: no ev0)
     model = a.current_model() if hasattr(a, "current_model") else getattr(a, "model", None)
@@ -92,18 +122,7 @@ def mark(chat: str, outcome: str, turn: int | None = None) -> None:
 
 def rows(chat: str) -> list[dict]:
     """The logged turn rows (not marks) of one chat."""
-    out = []
-    try:
-        for line in path().read_text(encoding="utf-8").splitlines():
-            try:
-                r = json.loads(line)
-            except ValueError:
-                continue
-            if r.get("chat") == chat and "outcome" not in r:
-                out.append(r)
-    except OSError:
-        pass
-    return out
+    return [r for r in saved(chat=chat) if "outcome" not in r]
 
 
 def refit() -> dict:

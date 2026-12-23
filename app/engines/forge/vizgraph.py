@@ -229,7 +229,40 @@ FORMS = {
     "funnel": _f("funnel", "diagram:funnel", "diagram", "air", role=None, label="funnel", needs=("stages",)),
     "market_sizing": _f("market_sizing", "diagram:tam", "diagram", "mid", role=None, label="TAM, SAM, SOM"),
     "twocol": _f("comparison", "text:two-column", "text", "mid", role="twocol", label="two columns of words"),
+    # drawn only when the storyline names them (named_form): no intent leads here by itself
+    "cycle": _f("cycle", "diagram:cycle", "diagram", "mid", role=None, label="cycle diagram"),
+    "hub_spoke": _f("hub_spoke", "diagram:hub", "diagram", "mid", role=None, label="hub and spokes"),
+    "pyramid": _f("pyramid", "diagram:pyramid", "diagram", "mid", role=None, label="pyramid"),
+    "venn": _f("venn", "diagram:venn", "diagram", "mid", role=None, label="venn diagram"),
+    "org_chart": _f("org_chart", "diagram:org", "diagram", "mid", role=None, label="org chart"),
 }
+# A picture the storyline names in "visual" is drawn as named; first match wins. Charts are not here: their kind follows
+# the data (a deck planned "cycle diagram" with the intent "structure" was drawn as a driver tree, Dec 2026).
+NAMED = (("cycle", r"\bcycles?\b(?!\s+(?:times?|counts?|lengths?))|\bflywheel|\bcircular (?:flow|diagram|process)|\b(?:feedback|closed) loops?\b|\bloop\b"),
+         ("gantt", r"\bgantt(?: chart)?\b"), ("org_chart", r"\borg(?:ani[sz]ation(?:al)?)?[ -]chart\b"),
+         ("funnel", r"\bfunnel(?: chart)?\b"), ("pyramid", r"\bpyramid(?: chart)?\b"), ("venn", r"\bvenn\b"),
+         ("hub_spoke", r"\bhub[ -]and[ -]spokes?\b|\bhub[ -]spokes?\b"),
+         ("issue_tree", r"\b(?:issue|driver|decision|logic) tree\b|\btree diagram\b"),
+         ("risk_matrix", r"\brisk matrix\b"), ("matrix2x2", r"\b2 ?x ?2\b"),
+         ("harvey", r"\bharvey\b|\boptions? (?:vs\.?|versus|against) criteria\b"),
+         ("shift", r"\bfrom[ -]to\b"), ("roadmap", r"\broadmap\b|\btimeline\b"),
+         ("process", r"\bprocess(?: (?:flow|steps?|diagram|chart|map))?\b|\bflow ?chart\b|\bflow diagram\b|\bchevrons?\b|"
+                     r"\b(?:numbered|sequential) steps\b|\bstep[ -]by[ -]step\b"))
+_A_CHART = re.compile(r"(?i)\b(?:charts?|bars?|plot|waterfall|table|doughnut|pie|scatter|histogram|heat ?map|dashboard)\b")
+_NEXT_PART = re.compile(r"[,;:(]|\b(?:with|beside|and|plus|showing|of|over|above|next to)\b")
+NAMED_BONUS = 5.0      # over any guess from the intent, and under the rule that neighbours never share a composition
+
+
+def named_form(visual) -> str:
+    """The picture a storyline's "visual" names, as a form id; "" for a chart, a table, words or nothing."""
+    v = str(visual or "").lower()
+    for form, rx in NAMED:
+        m = re.search(rx, v)
+        if m:                                       # "cycle diagram beside a bar chart" is a cycle; "process bar chart" is a chart
+            return "" if _A_CHART.search(v[:m.start()] + " " + _NEXT_PART.split(v[m.end():], 1)[0]) else form
+    return ""
+
+
 # Built-in layout categories offered as forms (layout ids are instances; the id is chosen at assignment).
 LAYOUT_FORMS = {
     "kpi_metrics": ("numbers", "air", True, {"headline_numbers": .8}),
@@ -286,7 +319,8 @@ KEEP_WITHOUT_EVIDENCE = {"bar_takeaway", "column_trend", "line_trend", "stacked_
 # with this engine. Everything else is a newer composition or kind: it may be chosen, but the prior trusts it less until
 # the user's own decks (record()) show it passes.
 PROVEN_FORMS = {"chart_panel", "chart_numbers", "table_panel", "benchmark", "football", "icon_rows", "text_points", "big_numbers",
-                "process", "roadmap", "harvey", "shift", "evidence", "gantt", "funnel", "market_sizing", "issue_tree", "twocol"}
+                "process", "roadmap", "harvey", "shift", "evidence", "gantt", "funnel", "market_sizing", "issue_tree", "twocol",
+                "cycle", "hub_spoke", "pyramid", "venn", "org_chart"}
 PROVEN_KINDS = {"bar", "column", "line", "waterfall", "range", "stats", "stacked_column", "stacked_bar", "combo"}
 UNPROVEN_FACTOR = 0.55
 UNPROVEN_CONF = 0.4
@@ -301,6 +335,7 @@ EXCLUDE_WORDS = {  # "no football field", "without pie charts"... brief or house
     "2x2": ("form", ("matrix2x2",)), "tornado": ("kind", ("tornado",)), "line chart": ("kind", ("line", "area")),
     "table": ("form", ("table_panel", "table_heat")), "stacked": ("kind", ("stacked_column", "stacked_bar", "stacked_area")),
     "icon": ("form", ("icon_rows",)), "big number": ("form", ("big_numbers",)), "funnel": ("form", ("funnel",)),
+    "cycle diagram": ("form", ("cycle", "layout:cycle")),
 }
 
 
@@ -757,8 +792,9 @@ def _pick_annotations(kind: str, intent: str, shape: dict, cons: dict, facts_tex
 
 # ------------------------------------------------------------------------------------------------ candidates
 def candidates(intent: str, shape: dict, cons: dict, facts_text: str = "", stats: dict | None = None,
-               model_arch: str = "", layout_pool: list | None = None) -> list[dict]:
-    """Every (form, kind, annotations) that can prove this intent on this data, best first, each with its path."""
+               model_arch: str = "", layout_pool: list | None = None, named: str = "") -> list[dict]:
+    """Every (form, kind, annotations) that can prove this intent on this data, best first, each with its path. named: the
+    picture the storyline asked for by name, first when this deck can draw it."""
     G, I = graph(), idx()
     FORMS_ = I.forms
     stats = stats if stats is not None else _load_stats()
@@ -800,6 +836,11 @@ def candidates(intent: str, shape: dict, cons: dict, facts_text: str = "", stats
             add(form, k, w * kw, hops, f"{intent} fits a {k.replace('_', ' ')} ({w:.2f}), shown as {d['label']}")
     for form, w in I.ff.get(intent, {}).items():
         add(form, None, w, (0.7,), f"{intent} fits {FORMS_[form]['label']} ({w:.2f})")
+    if named in FORMS_:
+        add(named, None, 1.0, (0.9,), f"the storyline names it: {FORMS_[named]['label']}")
+        for c in out[-1:]:
+            if c["form"] == named and c["kind"] is None:
+                c["score"] = round(c["score"] + NAMED_BONUS, 4)
     best = {}
     for c in out:
         key = (c["form"], c["kind"])
@@ -897,7 +938,7 @@ def assign(plan: list[dict], facts: list[dict], constraints: dict | None = None,
                            else "chart", "dens": "mid", "hero": False, "label": arch, "why": "the storyline's own form is kept",
                            "layout": s.get("layout")}])
         else:
-            cs = candidates(intent, shape, cons, ftxt, stats, model_arch=arch)
+            cs = candidates(intent, shape, cons, ftxt, stats, model_arch=arch, named=named_form(s.get("visual")))
             slots.append(cs or [{"form": "text_points", "kind": None, "annotations": [], "score": -1.0, "conf": 0.3, "arch": "argument_only",
                                  "pattern": "text:points", "family": "text", "dens": "dense", "hero": False, "label": "words",
                                  "why": "nothing else is allowed here", "layout": None}])
@@ -1064,12 +1105,17 @@ def menu(cons: dict | None = None) -> str:
     return ('Give every slide an "intent": what it must prove, one of\n' + "\n".join(f"- {x}" for x in lines)
             + "\n- argument: a point that needs words, not numbers\n"
             "The engine chooses the exhibit form, chart kind and annotations from the intent and the deck's rhythm; keep \"archetype\" "
-            "and \"visual\" as your best guess.")
+            "and \"visual\" as your best guess. A picture named in \"visual\" (cycle diagram, process flow, funnel, timeline, pyramid, "
+            "driver tree) is drawn as named.")
 
 
 def spec_text(x: dict) -> str:
     """The visual plan of one slide for its writer: fixed by the deck planner, to be filled, not changed."""
     v = x.get("_viz") if isinstance(x, dict) else None
+    steps = ('Write "steps": 3 to 6 stages in the order they follow each other, the last leading back to the first, each {"title": its '
+             'name, 1 to 3 words, "text": what happens there with its figure, at most 9 words, "icon", "prov"}, and "center": 1 to 3 words.')
+    if x.get("asked") and x.get("archetype") == "cycle" and not (v or {}).get("form"):
+        return "\nThe request asks for this picture: write archetype \"cycle\", not a tree, a table or cards. " + steps
     if not v or not v.get("form") or not enabled():
         return ""
     bits = [f"\nVisual plan for this slide (fixed by the deck planner for the deck's rhythm; do not change it): archetype "
@@ -1084,6 +1130,8 @@ def spec_text(x: dict) -> str:
     if v.get("form") == "table_heat":
         bits.append('Write it as archetype "table_focus" with "table": {"columns", "rows", "heat_grid": {"center": the base-case value, '
                     '"base": [row, column]}}: a grid of values shaded by distance from the base case. Do not draw a chart.')
+    if v.get("form") == "cycle":
+        bits.append(steps)
     if v.get("kind") in ("pie", "doughnut"):
         bits.append("At most 4 slices (group the rest as Other), and the figures sit in the slice labels, not beside them.")
     for a in v.get("annotations") or []:

@@ -297,7 +297,8 @@ def test_u_h3_the_header_has_no_report_button(app, page):  # noqa: F811
 
 
 def test_u_h5_the_projects_card_waits_for_three_chats(app, page):  # noqa: F811
-    show = """n => { S.mode = 'chat'; newThread(); store('cards_off', []); S.pj = []; S.settings.ready = true;
+    show = """n => { S.mode = 'chat'; newThread(); store('cards_off', ['mail', 'office']); S.pj = [];     // the two first steps are closed
+ S.settings.ready = true;
         S.threads = Array.from({length: n}, (_, i) => ({id: 'x' + i, title: 'Chat ' + i, state: 'saved', updated: i}));
         renderHero(); return !!document.querySelector('.setupcard[data-card=project]'); }"""
     assert page.evaluate(show, 0) is False

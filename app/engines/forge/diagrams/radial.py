@@ -22,11 +22,12 @@ import re
 from pptx.enum.dml import MSO_THEME_COLOR as TC
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
 from .. import parts as P
 from .. import render as R
-from . import label_box, register
+from . import label_box, register, text_at
 
 ICON_NUMBERS = os.environ.get("MH_ICON_NUMBERS", "0") == "1"   # 0.0.34: icons, or numbers, never both (user)
 
@@ -142,9 +143,14 @@ def _sites(kind, x, y, w, h):
     return [(cx + a * w / 2, cy + b * h / 2) for a, b in v], (cx, cy)
 
 
-def _glue(sl, a, ka, b, kb, name, color=TC.TEXT_2, weight=1.0, arrow=False):
+NORMALS = [(0, -1), (-1, 0), (0, 1), (1, 0)]     # out of a rectangle's top, left, bottom and right site
+
+
+def _glue(sl, a, ka, b, kb, name, color=TC.TEXT_2, weight=1.0, arrow=False, ring=None, at=None):
     """A straight connector glued to the sites of a and b that face each other (stCxn and endCxn set, ends placed on
-    the real site points so every renderer draws it the same)."""
+    the real site points so every renderer draws it the same). ring: the centre of the ring both stand on: wide nodes
+    are then joined at the edges the line meets most squarely, on the ring's outside. A steep line into the side of a
+    wide node had half its head hidden behind the node (0.0.52, the water cycle)."""
     pa, ca = _sites(ka, *_xywh(a))
     pb, cb = _sites(kb, *_xywh(b))
     dx, dy = cb[0] - ca[0], cb[1] - ca[1]
@@ -155,6 +161,17 @@ def _glue(sl, a, ka, b, kb, name, color=TC.TEXT_2, weight=1.0, arrow=False):
                    / (math.hypot(pts[j][0] - c[0], pts[j][1] - c[1]) or 1.0))
 
     ia, ib = best(pa, ca, dx / n, dy / n), best(pb, cb, -dx / n, -dy / n)
+    if at:                                                 # the caller knows the two sites
+        ia, ib = at
+    elif ring and ka != "oval" and kb != "oval":
+        def square(j, m):
+            (x0, y0), (x1, y1) = pa[j], pb[m]
+            d = math.hypot(x1 - x0, y1 - y0) or 1.0
+            ux, uy = (x1 - x0) / d, (y1 - y0) / d
+            na, nb = NORMALS[j], NORMALS[m]
+            return (round(min(na[0] * ux + na[1] * uy, -nb[0] * ux - nb[1] * uy), 1),
+                    math.hypot((x0 + x1) / 2 - ring[0], (y0 + y1) / 2 - ring[1]))
+        ia, ib = max(((j, m) for j in range(4) for m in range(4)), key=lambda q: square(*q))
     c = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, 0, 0, 1, 1)
     c._connect_begin_to(a, ia)
     c._connect_end_to(b, ib)
@@ -280,13 +297,15 @@ def _plan_at(titles, bodies, area, hub, inside, gap, clear=HUB_CLEAR, slack=1.0)
     longest = max((R._need_w(wd, 10, True) for t in titles for wd in t.split()), default=0.5)
     cap_w = 3.4 if inside else 2.8
     last = None
+    pad = 0.24 if inside else 0.16                            # a name alone needs less air than a name over its text
     for step in range(0, 4):
         ts, bs = max(10, t_sz - step), max(10, b_sz - step)
         # 1.3x: a computer without Segoe UI draws a wider bold face than the one measured (0.0.33: "Evaporatio n")
         one_line = slack * max((R._need_w(tt, ts, True) for tt in titles), default=1.0) + 0.5   # titles alone: no wider than
         pw = min(cap_w, 0.42 * dw, one_line) if not inside else min(cap_w, 0.42 * dw)    # the longest title needs
-        while pw >= max(1.0, longest * 1.2 * slack + 0.28):
-            iw = pw - 0.24
+        word = max((R._need_w(wd, ts, True) for t in titles for wd in t.split()), default=0.5) * 1.1 + pad
+        while pw >= max(1.0, longest * 1.2 * slack + 0.28, word):          # at the size drawn, not only at 10 pt
+            iw = pw - pad
             blks = [[{"text": t, "size": ts, "bold": True}] + ([{"text": b, "size": bs, "space_before": 3}]
                                                              if (inside and b) else [])
                     for t, b in zip(titles, bodies)]
@@ -319,7 +338,10 @@ def _node(ctx, sl, n, s, plan, j, cx, cy, name, fill, fg, title, body, what, sub
         fit_box(ctx, sl, n, s, shp, bl, CIRCLE_TEXT * nw, CIRCLE_TEXT * nh, what, MSO_ANCHOR.MIDDLE,
                   (0.03, 0.03, 0.03, 0.03))
     else:
-        fit_box(ctx, sl, n, s, shp, bl, nw, nh, what, MSO_ANCHOR.MIDDLE, (0.12, 0.05, 0.12, 0.05))
+        # the round ends of the shape already hold the words in by 0.29 of their radius: with the full inset on top of that
+        # "Condensation" broke before its last letter in a ring beside a side panel
+        side = 0.12 if body else max(0.0, 0.08 - 0.29 * shp.adjustments[0] * min(nw, nh))
+        fit_box(ctx, sl, n, s, shp, bl, nw, nh, what, MSO_ANCHOR.MIDDLE, (side, 0.05, side, 0.05))
     return shp
 
 
@@ -396,6 +418,82 @@ def _free_box(pts, nw, nh, cx, cy, pad=0.12):
     return best
 
 
+LOOP_GAP = 0.62          # inches between the cards of a loop: the arrow's room
+
+
+def _loop(ctx, sl, n, steps, titles, bodies, box, hl, center, surf, i, s) -> bool:
+    """A cycle on a page of its own as a loop of cards: the first half runs right along the top, the rest come back
+    left along the bottom, with an arrow in every gap. The words sit in the cards at a size that reads; a small ring
+    beside a list left half the page blank and made the eye jump between the two. False when the words do not fit."""
+    x, y, w, h = box
+    k = len(steps)
+    top = (k + 1) // 2
+    ch = (h - LOOP_GAP) / 2
+    rows = [list(range(top)), list(range(k - 1, top - 1, -1))]        # the lower row reads back to the start
+    cw = [(w - (len(r_) - 1) * LOOP_GAP) / len(r_) for r_ in rows]
+    icons = R.icons_for_items([(st.get("icon"), titles[j], bodies[j]) for j, st in enumerate(steps)])
+    ic = 0.5 if icons else 0.0
+    iw = min(cw) - 0.56
+    blks = [[{"text": t, "size": R.bump(14), "bold": True, "heading": True}]
+            + ([{"text": b, "size": R.bump(12), "space_before": 5}] if b else []) for t, b in zip(titles, bodies)]
+    room = ch - 0.36 - (ic + 0.12 if ic else 0)
+    side = 0.0                                             # the icon over the words; where that is too tall, beside them
+    if _common_step(blks, iw, room):
+        if not ic or iw - ic - 0.18 < 2.1 or _common_step(blks, iw - ic - 0.18, ch - 0.36):
+            return False
+        side, room = ic + 0.18, ch - 0.36
+    over = ic + 0.12 if ic and not side else 0
+    step = _grow_step(blks, iw - side, (0.95 if side else 0.8) * room, up=8)
+    boxes = {}
+    for r_, row in enumerate(rows):
+        tall = max(R._need(_scaled(blks[j], step), cw[r_] - 0.56 - side) for j in row)
+        lead = max(0.18, (ch - tall - over) / 2)       # icons and names level along a row
+        for c, j in enumerate(row):
+            on = hl == j
+            bx, by = x + c * (cw[r_] + LOOP_GAP), y + r_ * (ch + LOOP_GAP)
+            shp = P._shape(sl, MSO_SHAPE.RECTANGLE, bx, by, cw[r_], ch, f"ov_CycleNode{i}_{j + 1}",
+                           fill=TC.ACCENT_1 if on else surf)
+            b2 = _scaled(blks[j], step)
+            b2[0].update(color=TC.BACKGROUND_1 if on else TC.TEXT_2, numbers=False)
+            if len(b2) > 1:
+                b2[1].update(color=TC.BACKGROUND_1 if on else TC.TEXT_1, prov=steps[j].get("prov"))
+            fit_box(ctx, sl, n, s, shp, b2, cw[r_], ch, f"step {j + 1} of part {i}", MSO_ANCHOR.TOP,
+                    (0.28 + side, lead + over, 0.28, 0.05))
+            if icons:
+                R.draw_icon(sl, icons[j], bx + 0.28, by + lead, ic, TC.BACKGROUND_1 if on else TC.ACCENT_1,
+                            meaning=titles[j], shape_name=f"ov_CycleIcon{i}_{j + 1}")
+            boxes[j] = (bx, by, cw[r_])
+    a = 0.3                                                # the arrows, one in each gap, glued to their cards
+    nodes = {sh.name: sh for sh in sl.shapes if (sh.name or "").startswith(f"ov_CycleNode{i}_")}
+    for j in range(k):
+        (x0, y0, w0), (x1, y1, w1) = boxes[j], boxes[(j + 1) % k]
+        if y0 == y1:
+            right = x1 > x0
+            p0 = (x0 + w0 if right else x0, y0 + ch / 2)
+            p1 = (x1 if right else x1 + w1, p0[1])
+        else:
+            down = y1 > y0
+            ax = x + w - min(cw) / 2 if down else x + min(cw) / 2
+            p0, p1 = (ax, y0 + ch if down else y0), (ax, y1 if down else y1 + ch)
+        at = ((3, 1) if x1 > x0 else (1, 3)) if y0 == y1 else (2, 0) if y1 > y0 else (0, 2)
+        name = f"ov_CycleArrow{i}_{j + 1}"
+        c = _glue(sl, nodes[f"ov_CycleNode{i}_{j + 1}"], "rect", nodes[f"ov_CycleNode{i}_{(j + 1) % k + 1}"], "rect", name,
+                  TC.ACCENT_1, 2.0, at=at)     # three cards: the line went from a card's side, across its words (0.0.52)
+        if y0 != y1 and abs(w0 - w1) > 0.02:               # rows of unequal cards: glued by the middle of its side the
+            nv = c._element.nvCxnSpPr.cNvCxnSpPr           # wider card pulls the arrow aslant, its head left behind:
+            wide = nv.find(qn("a:stCxn" if w0 > w1 else "a:endCxn"))     # only the narrower one holds it
+            if wide is not None:
+                nv.remove(wide)
+        c.begin_x, c.begin_y, c.end_x, c.end_y = (Inches(v) for v in (*p0, *p1))   # square to the gap, also between
+        R.head_chevron(sl, *p0, *p1, TC.ACCENT_1, size=0.2, name=f"ov_Head_{name}")   # rows of unequal cards
+    if center:
+        cw_ = w - min(cw) - 2 * a - 0.2
+        text_at(ctx, sl, n, s, x + (w - cw_) / 2, y + ch, cw_, LOOP_GAP,
+                [{"text": center, "size": R.bump(14), "bold": True, "numbers": False, "color": TC.TEXT_2}],
+                f"ov_CycleCenter{i}", f"the centre label of part {i}", MSO_ANCHOR.MIDDLE, PP_ALIGN.CENTER)
+    return True
+
+
 def p_cycle(ctx, sl, n, part, box, look, i, s, card):
     """Steps as nodes evenly spaced on an ellipse that fits the box, one glued arrow from each to the next and from
     the last back to the first. The step text goes in a list beside the ring when it fits an even slot (title bold,
@@ -408,6 +506,9 @@ def p_cycle(ctx, sl, n, part, box, look, i, s, card):
     hl = _hl(part, k)
     center = P._plain(part.get("center") or "").strip()
     surf = P._surface(look)
+    if (all(bodies) and k >= 3 and w >= 7 and h >= 3.6
+            and _loop(ctx, sl, n, steps, titles, bodies, box, hl, center, surf, i, s)):
+        return
     mode, area, lst = "plain", (x, y, w, h), None
     if any(bodies):
         lw = min(5.0, 0.45 * w)
@@ -431,6 +532,11 @@ def p_cycle(ctx, sl, n, part, box, look, i, s, card):
     # nodes, a clean circle); a long name in a narrow node broke mid-word ("Evaporatio n", 0.0.33)
     ring_t = [str(j + 1) for j in range(k)] if mode == "beside" else titles
     plan = _plan(ring_t, bodies, area, inside=(mode == "inside"))
+    if mode == "beside" and not ICON_NUMBERS and R.icons_for_items([(st.get("icon"), titles[j], bodies[j])
+                                                                   for j, st in enumerate(steps)]):
+        named = _plan(titles, bodies, area, inside=False)   # a picture alone names no step: the reader matched four bare
+        if named["ok"] and named["t"] >= 12:                # icons to four texts by guessing (the owner's deck). The names
+            ring_t, plan = titles, named                    # stand in the nodes, the icons beside the texts
     if not plan["ok"] and ring_t is not titles:
         ring_t = titles
         plan = _plan(ring_t, bodies, area, inside=False)
@@ -482,7 +588,7 @@ def p_cycle(ctx, sl, n, part, box, look, i, s, card):
                             sub_fg=TC.BACKGROUND_1 if on else TC.TEXT_1, prov=steps[j].get("prov")))
     for j in range(0 if ring_icons else k):
         _glue(sl, shapes[j], plan["kind"], shapes[(j + 1) % k], plan["kind"], f"ov_CycleArrow{i}_{j + 1}",
-              TC.TEXT_2, 1.0, arrow=True)
+              TC.TEXT_2, 1.25, arrow=True, ring=(sum(p_[0] for p_ in pts) / k, sum(p_[1] for p_ in pts) / k))
     if center:                                               # inside the ring, clear of the nodes and the arrows
         cx, cy = sum(p_[0] for p_ in pts) / k, sum(p_[1] for p_ in pts) / k
         box_ = _free_box(pts, plan["nw"], plan["nh"], cx, cy)
@@ -538,6 +644,10 @@ def _hub_check(p, i) -> list[str]:
     if hl is not None and (not isinstance(hl, int) or isinstance(hl, bool) or not 0 <= hl < max(len(sp), 1)):
         errs.append(f"'highlight' is {hl!r}: use the 0-based index of a spoke (0 to {max(len(sp) - 1, 0)})")
     return errs
+
+
+SPOKE_H = 1.4           # inches of a spoke's box on a page of its own (few words fill no more: spacing S9)
+SPOKE_MAX = 2.45         # inches: the tallest box beside the hub
 
 
 def p_hub_spoke(ctx, sl, n, part, box, look, i, s, card):
@@ -615,40 +725,64 @@ def p_hub_spoke(ctx, sl, n, part, box, look, i, s, card):
             raise ValueError(f"the box ({w:.1f} x {h:.1f} in) is too narrow for the spoke titles")
         total = hw + gc + cw
     rows = max(len(c) for c in cols)
+    pillar = two and any(bodies) and w >= 9 and h >= 3.6     # a page of its own: the hub stands as tall as its spokes
+    if pillar:                                              # and they take the whole width (a small circle left the
+        hw, gc = min(2.6, 0.22 * w), 0.55                   # columns ending above and below it, and air at both sides)
+        cw = (w - hw - 2 * gc) / 2
+        total = w
     x0 = x + (w - total) / 2
-    gap = 0.12
-    avail = min(1.5, (h - gap * (rows - 1)) / rows)
+    gap = 0.12 if not pillar else min(0.4, max(0.12, (h - SPOKE_H * rows) / max(1, rows - 1)))
+    avail = min(SPOKE_H if pillar else SPOKE_MAX, (h - gap * (rows - 1)) / rows)
     t_sz, b_sz = R.bump(12), R.bump(11)
     blks = [[{"text": t_, "size": t_sz, "bold": True}] + ([{"text": b_, "size": b_sz, "space_before": 3}] if b_ else [])
             for t_, b_ in zip(titles, bodies)]
     step = _common_step(blks, cw - 0.28, avail - 0.08)
-    step = step or _grow_step(blks, cw - 0.28, avail - 0.08)
+    step = step or _grow_step(blks, cw - 0.28, 0.75 * avail, up=6 if avail > 1.5 else 4 if avail > 1.2 else 2)
     need = max(R._need(_scaled(bl, step), cw - 0.28) for bl in blks)
-    rh = min(avail, max(0.75, need + 0.3, 0.8 * avail))     # about the slot, never taller than the text calls for
-    if not any(bodies):
-        rh = min(avail, max(0.5, need + 0.3, 0.6 * avail))   # titles alone: slimmer boxes
+    rh = avail if any(bodies) else min(avail, max(0.5, need + 0.3, 0.6 * avail))   # titles alone: slimmer boxes
     if rh < (0.45 if any(bodies) else 0.34):
         raise ValueError(f"the box ({w:.1f} x {h:.1f} in) is too low for {rows} rows of spokes")
     cy = y + h / 2
-    hub = draw_hub((x0 + cw + gc + hw / 2) if two else (x0 + hw / 2), cy, hw, hh, hsize)
+    if pillar:
+        full = min(1.4, h)
+        hub = P._shape(sl, MSO_SHAPE.RECTANGLE, x0 + cw + gc, cy - full / 2, hw, full, f"ov_HubShape{i}", fill=TC.TEXT_2)
+        fit_box(ctx, sl, n, s, hub, [{"text": hub_t, "size": R.bump(13) + max(step, 0) + 5, "bold": True, "numbers": False,
+                                      "color": TC.BACKGROUND_1, "align": PP_ALIGN.CENTER}], hw, full,
+                f"the hub of part {i}", MSO_ANCHOR.MIDDLE, (0.15, 0.05, 0.15, 0.05))
+    else:
+        hub = draw_hub((x0 + cw + gc + hw / 2) if two else (x0 + hw / 2), cy, hw, hh, hsize)
     boxes = {}
     for ci, col in enumerate(cols):
         bx = x0 if ci == 0 else (x0 + cw + 2 * gc + hw if two else x0 + hw + gc)
-        colh = len(col) * rh + (len(col) - 1) * gap
-        by0 = cy - colh / 2
+        colh = rows * rh + (rows - 1) * gap                  # both columns take the same height: three boxes beside
+        by0 = cy - colh / 2                                  # two stood half a box higher and lower
+        rh_ = (colh - (len(col) - 1) * gap) / max(1, len(col)) if not pillar else rh
+        by0 = by0 if not pillar else cy - (len(col) * rh + (len(col) - 1) * gap) / 2      # one height, centred
         for r_, j in enumerate(col):
             on = hl == j
-            shp = P._shape(sl, MSO_SHAPE.RECTANGLE, bx, by0 + r_ * (rh + gap), cw, rh, f"ov_Spoke{i}_{j + 1}",
+            shp = P._shape(sl, MSO_SHAPE.RECTANGLE, bx, by0 + r_ * (rh_ + gap), cw, rh_, f"ov_Spoke{i}_{j + 1}",
                            fill=TC.ACCENT_1 if on else surf)
             b2 = _scaled(blks[j], step)
             b2[0].update(color=TC.BACKGROUND_1 if on else TC.TEXT_2, numbers=False)
             if len(b2) > 1:
                 b2[1].update(color=TC.BACKGROUND_1 if on else TC.TEXT_1, prov=sp[j].get("prov"))
-            fit_box(ctx, sl, n, s, shp, b2, cw, rh, f"spoke {j + 1} of part {i}", MSO_ANCHOR.MIDDLE,
+            fit_box(ctx, sl, n, s, shp, b2, cw, rh_, f"spoke {j + 1} of part {i}", MSO_ANCHOR.MIDDLE,
                       (0.14, 0.04, 0.14, 0.04))
             boxes[j] = shp
     for j in range(k):
-        _glue(sl, hub, "oval", boxes[j], "rect", f"ov_SpokeLink{i}_{j + 1}", link, link_w)
+        if pillar:                                          # a short level link from each spoke to the hub's side
+            b = boxes[j]
+            lx = x0 + cw if j in cols[0] else x0 + cw + gc + hw
+            side = cols[0] if j in cols[0] else cols[1]
+            by_, near = (b.top + b.height / 2) / 914400, j in cols[0]
+            R._rule(sl, lx if near else lx + gc / 2, by_, gc / 2, link, link_w, f"ov_SpokeLink{i}_{j + 1}")
+            if j == side[0]:                                # out of the hub's side, up and down to every spoke
+                ys = [(boxes[q].top + boxes[q].height / 2) / 914400 for q in side]
+                if len(ys) > 1:
+                    P._vline(sl, lx + gc / 2, min(ys), max(ys) - min(ys), link, link_w, f"ov_SpokeSpine{i}_{j + 1}")
+                R._rule(sl, lx + gc / 2 if near else lx, cy, gc / 2, link, link_w, f"ov_SpokeStub{i}_{j + 1}")
+        else:
+            _glue(sl, hub, "oval", boxes[j], "rect", f"ov_SpokeLink{i}_{j + 1}", link, link_w)
 
 
 register("cycle", p_cycle, ("steps",), _cycle_check, min_h=2.4, archetypes=("cycle",))

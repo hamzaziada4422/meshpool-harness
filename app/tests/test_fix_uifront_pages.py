@@ -1,6 +1,7 @@
 """Front-end fixes (pages.js, settings.js, app.js, shell.js): checked in a real browser against the real app server."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import socket
@@ -34,12 +35,28 @@ def _wait(url: str, secs: int = 60) -> str:
     pytest.fail(f"nothing answered at {url} within {secs} s")
 
 
+def _seed_artifact(mh: Path) -> None:
+    """One saved chat that wrote one file. Artifacts shows its Search button only when there is something to search."""
+    sid, work = "20261201-100000-0052", mh / "chats" / "0123456789ab"
+    d = mh / "runs" / "sessions" / sid
+    d.mkdir(parents=True)
+    work.mkdir(parents=True)
+    (work / "abc notes.md").write_text("# Notes\n", encoding="utf-8")
+    call = {"id": "c1", "type": "function", "function": {"name": "write_file", "arguments": json.dumps({"path": "abc notes.md", "content": "# Notes"})}}
+    msgs = [{"role": "user", "content": "Write the notes"}, {"role": "assistant", "content": "", "tool_calls": [call]},
+            {"role": "tool", "tool_call_id": "c1", "content": "Wrote abc notes.md"}, {"role": "assistant", "content": "Done."}]
+    (d / "session.json").write_text(json.dumps({"id": sid, "workdir": str(work), "title": "Notes", "created": 1764583200, "updated": 1764583203,
+                                                "harness": "meshpool-auto", "kind": "cowork", "messages": msgs}), encoding="utf-8")
+    (d / "meta.json").write_text(json.dumps({"kind": "cowork", "mode": "auto", "scratch": True, "title": "Notes"}), encoding="utf-8")
+
+
 @pytest.fixture(scope="module")
 def app(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("uifront")
     home, mh = tmp / "home", tmp / "mh"
     for d in (home, mh):
         d.mkdir()
+    _seed_artifact(mh)
     uport = _port()
     (mh / "meshpool.config").write_text("MESHPOOL_API_KEY=test-key-1234\nMESHPOOL_BASE_URL=http://127.0.0.1:9/v1\n")
     env = {k: v for k, v in os.environ.items() if not re.match(r"(OPENAI_|CODEX_|GITHUB_|GH_)", k)}

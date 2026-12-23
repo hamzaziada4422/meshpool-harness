@@ -223,7 +223,7 @@ def test_delete_finishes_on_the_server_after_a_reload(page, app):
     sid, wd = r["id"], Path(r["workdir"])
     sess = Path(app["mh"]) / "sessions" / sid
     page.reload()
-    page.wait_for_function("() => typeof S === 'object' && S.threads", timeout=30000)
+    page.wait_for_function("() => typeof S === 'object' && S.booted", timeout=30000)
     page.evaluate("id => threadAct(id, 'delete')", sid)
     page.wait_for_timeout(300)
     page.reload()

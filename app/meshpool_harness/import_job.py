@@ -18,6 +18,7 @@ import uuid
 
 from meshpool_harness import chat_import as CI
 from meshpool_harness import fsio
+from meshpool_harness.errors import why as _why
 
 PHASES = ("reading", "chats", "projects", "memory", "done")
 _LOCK = threading.Lock()
@@ -128,7 +129,7 @@ def run(path: str, use_model: bool = True, client=None, remove: bool = True, job
         set_status("failed", error=str(e), job=job)
         raise
     except Exception as e:  # noqa: BLE001
-        set_status("failed", error=f"{type(e).__name__}: {str(e)[:200]}", job=job)
+        set_status("failed", error=_why(e), job=job)
         raise
     finally:
         if remove:

@@ -165,8 +165,10 @@ def test_office_faces_are_measured_with_the_fonts_in_the_apps_libreoffice(layout
         assert CM.font_file("Arial", True, False, (("Arial", "Liberation Sans"),)) == (
             str(lo / "LiberationSans-Bold.ttf"), False)
         assert CM.font_file("Liberation Sans", False, False, ()) == (str(lo / "LiberationSans-Regular.ttf"), True)
-        path, _ = CM.font_file("Segoe UI", False, False, ())                 # the engine's own Selawik still wins
-        assert Path(path).name == "Selawik-Regular.ttf"
+        # the engine's own Selawik still wins, but on a Mac: LibreOffice there never sees it and draws the deck in Arial's
+        # twin, so that is the face to measure with (0.0.52, words broke in a deck measured with Selawik)
+        path, _ = CM.font_file("Segoe UI", False, False, ())
+        assert Path(path).name == ("LiberationSans-Regular.ttf" if plat.startswith("mac") else "Selawik-Regular.ttf")
     finally:
         CM.font_file.cache_clear()
 

@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from . import usage
 from .guards import Abort, Guards, enabled, log_failure
 from .metrics import CacheMeter
+from .reply import turn_of, whole
 from .tools import CORE, ToolError, Workspace, schemas, validate
 
 
@@ -121,6 +122,9 @@ def _keep_reasoning(ledger, model: str) -> bool:
         return False
 
 
+_HALF_CHAR = re.compile("[\ud800-\udfff]|\\\\u[dD][89a-fA-F]")       # half a character, as it is or escaped
+
+
 def _sanitize_calls(calls: list, bad: list | None = None) -> list:
     """A tool call with invalid JSON arguments (e.g. truncated output, or two calls merged by a stream) makes the next
     request invalid (gateway HTTP 400). Arguments that are complete but not strict JSON (a raw newline in a string, a
@@ -131,13 +135,19 @@ def _sanitize_calls(calls: list, bad: list | None = None) -> list:
     from .wire import arguments_problem, repair_arguments
     out = []
     for i, c in enumerate(calls):
+        if not isinstance(c, dict):
+            continue
         c = json.loads(json.dumps(c))
-        f = c.setdefault("function", {})
-        a = f.get("arguments")
+        if not isinstance(c.get("function"), dict):
+            c["function"] = {}
+        f = c["function"]
+        if not isinstance(f.get("name"), str) or not f["name"].strip():
+            f["name"] = "no_name_given"              # a history with a nameless call is refused by every provider;
+        a = f.get("arguments")                       # validate() answers this one with the tools there are
         if isinstance(a, dict):                      # some OpenAI-compatible servers send an object
             f["arguments"] = json.dumps(a)
             a = f["arguments"]
-        if a is None:
+        if not a:                                    # none given: null, "" or false
             f["arguments"] = a = "{}"
         try:
             ok = isinstance(json.loads(a or "{}"), dict)
@@ -149,9 +159,16 @@ def _sanitize_calls(calls: list, bad: list | None = None) -> list:
                 f["arguments"], ok = json.dumps(fixed, ensure_ascii=False), True
         if not c.get("id"):
             c["id"] = f"call_{i}"
+        elif not isinstance(c["id"], str):
+            c["id"] = str(c["id"])[:64]
+        c["id"], f["name"] = whole(c["id"]), whole(f["name"])
+        if ok and _HALF_CHAR.search(f["arguments"]):
+            said = json.loads(f["arguments"])
+            if whole(said) != said:                      # an emoji cut in two: refused in a history, and by any file
+                f["arguments"] = json.dumps(whole(said), ensure_ascii=False)
         if not ok:
             # validate()/bad_args_error tell the model what was wrong, not "missing required argument"
-            kind, why = arguments_problem(a) if isinstance(a, str) else ("invalid", "")
+            kind, why = arguments_problem(whole(a)) if isinstance(a, str) else ("invalid", "")
             if kind != "cut":
                 kind, why = "invalid", why or "the arguments are not a JSON object"
             f["arguments"] = (json.dumps({"__truncated__": True}) if kind == "cut"
@@ -402,13 +419,12 @@ def _run_loop(task_text: str, *, client, model: str, profile, ws: Workspace, ctx
             return res
         res.usage["model_s"] = res.usage.get("model_s", 0.0) + time.time() - _tc
         res.usage["model_calls"] = res.usage.get("model_calls", 0) + 1
-        u = resp.get("usage") or {}
+        msg, u = turn_of(resp)                               # whatever came back, in the shape the lines below read
         res.usage["prompt_tokens"] += u.get("prompt_tokens", 0)
         res.usage["completion_tokens"] += u.get("completion_tokens", 0)
         _cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens") or u.get("prompt_cache_hit_tokens") or 0
         res.usage["cached_tokens"] = res.usage.get("cached_tokens", 0) + _cached
         meter.observe(u, res.usage)                         # full cache misses (core/metrics.py)
-        msg = resp["choices"][0]["message"]
         if not msg.get("tool_calls"):                        # a call written as text (<function=..>, [TOOL_CALLS], bare JSON)
             from .textcalls import recover as _recover
             _recover(msg, tool_names)
@@ -527,7 +543,8 @@ def _run_loop(task_text: str, *, client, model: str, profile, ws: Workspace, ctx
                 except Exception as e:  # noqa: BLE001  any other tool failure (OSError, NotImplementedError ...) is
                     out = f"ERROR: {type(e).__name__}: {e}"            # the model's to handle, not the end of the run
                     log_failure(ctx, "tool_error", True, out[:200])
-                messages.append({"role": "tool", "tool_call_id": c.get("id", ""), "content": str(out)})
+                out = whole(str(out))                    # a file name or output that is not UTF-8 holds half characters
+                messages.append({"role": "tool", "tool_call_id": c.get("id", ""), "content": out})
                 if str(out).startswith("ERROR") or "batch STOPPED" in str(out) or "\nERROR:" in str(out):
                     turn_failed = True
         finally:

@@ -194,3 +194,15 @@ def test_archiving_can_be_turned_off(monkeypatch):
     _learn()
     monkeypatch.setenv("MH_SKILL_ARCHIVE_DAYS", "0")
     assert SL.curate(time.time() + 400 * 86400) == []
+
+
+def test_how_meshpools_own_tools_are_called_is_never_noted_in_the_chat():
+    """0.0.52: a committee deck ended with a note about the JSON its shell tool takes, and a skill named after meshpool."""
+    own = ["The meshpool shell tool requires arguments as JSON with command as an array; a bare string fails.",
+           "Call make_deck with brief_ok to skip the questions"]
+    theirs = ["Uses meshpool to prepare the monthly committee deck", "Wants every deck in the Obsidian template"]
+    c = _c(facts=[{"text": t, "store": "user"} for t in own[:1] + theirs], skills=[_skill(name="build-meshpool-office-deck")])
+    lines = SL.review("c61", MSGS, client=c, model="m")
+    assert lines == ["Noted for next time: " + "; ".join(theirs)], lines
+    assert "JSON" not in A.memory()
+    assert SL._OWN_WORKINGS.search(own[1])

@@ -15,12 +15,11 @@ const check = (n, ok, d = "") => { results.push(ok); console.log((ok ? "PASS " :
   await p.waitForSelector("#updGo", {timeout: 10000}).catch(() => {});
   check("About shows the available version and an Update button", !!await p.$("#updGo"), await p.innerText("body").catch(() => ""));
   await p.click("#updGo");
-  await p.waitForFunction(() => /Restart/.test(document.querySelector("#updGo")?.textContent || "") || /res bad/.test(document.querySelector("#updOut")?.className || ""), null, {timeout: 120000}).catch(() => {});
-  const msg = await p.innerText("#updOut").catch(() => "");
-  check("Update now installs and offers a restart", /Updated to Meshpool 0\.2\.0/.test(msg), msg);
-  await p.click("#updGo");
-  await p.waitForNavigation({timeout: 60000}).catch(() => {});
-  await p.waitForSelector("#openSettings", {timeout: 30000}).catch(() => {});
+  // one press: it installs, restarts and the page comes back by itself
+  let said = ""; const back = p.waitForNavigation({timeout: 120000}).then(() => true, () => false); let over = false; back.then(() => { over = true; });
+  while (!over) { said = await p.innerText("#updOut", {timeout: 500}).catch(() => said) || said; await p.waitForTimeout(250); }
+  check("Update now installs, restarts and brings the page back", await back, said);
+  await p.waitForSelector("#acctBtn", {timeout: 30000}).catch(() => {});
   const ver = await p.evaluate(() => api("/api/about").then(a => a.version)).catch(e => "error " + e.message);
   check("after Restart the app is back on the new version", ver === "0.2.0", ver);
   await p.waitForTimeout(4500);
@@ -28,4 +27,4 @@ const check = (n, ok, d = "") => { results.push(ok); console.log((ok ? "PASS " :
   check("no page errors", !errs.length, errs.join(" | "));
   console.log(`\n${results.filter(Boolean).length}/${results.length} passed`);
   await b.close(); process.exit(results.every(Boolean) ? 0 : 1);
-})();
+})().catch(e => { console.error("CRASH", e.message); process.exit(2); });

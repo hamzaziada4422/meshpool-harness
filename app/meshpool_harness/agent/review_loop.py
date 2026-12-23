@@ -399,13 +399,20 @@ def _call_path(c: dict) -> str:
 _ASK_POLISH = "Shall I keep polishing these?"
 
 
-def _said(line: str, reply: str) -> bool:
-    """A held finding the reply already carries: its words, or its file and rule (the office gate's answer note
-    "model.xlsx still fails 2 of meshpool's checks (X10, ...)")."""
-    m = re.match(r"(\S+): \[([^\]]+)\]", line)
-    if m:
-        return Path(m.group(1)).name in reply and m.group(2) in reply
-    return line[:60] in reply
+def _said(line: str, reply: str, noted: set = frozenset()) -> bool:
+    """A held finding the reply already carries: its words, or its (file, rule) among the ones the office gate's answer
+    note counted ("model.xlsx still fails 2 of meshpool's checks")."""
+    from meshpool_harness.office_finish import plain
+    m = re.match(r"(.+?): \[([^\]]+)\]", line)
+    if m and (Path(m.group(1)).name, m.group(2)) in noted:
+        return True
+    return plain(line)[:60] in reply
+
+
+def _noted(g: dict) -> set:
+    """(file, rule) of every finding the office gate's note in this reply stands for."""
+    report = getattr(g.get("office_gate"), "report", None) if g.get("office_gate_noted") else None
+    return {(Path(f["file"]).name, x["rule"]) for f in (report or {}).get("files") or [] for x in f["fails"]}
 
 
 _ADDED = re.compile(r"Added (\d+) slides? to (.+?\.pptx)(?: at slide (\d+))?", re.I)
@@ -517,6 +524,7 @@ class ReviewLoopMixin:
         over a failing run corrected), then the review findings that were held, with the question whether to go on
         polishing when the file works. Never raises."""
         try:
+            from meshpool_harness.office_finish import plain
             out = str(final or "")
             last = self._checker_now(g)
             if last and last.get("failed"):
@@ -527,9 +535,10 @@ class ReviewLoopMixin:
                            + (" The file changed after that run and was not checked again." if stale else ""))
             st = g.get("review") or {}
             held_all = st.get("held") or []
-            held = [(s, ln) for s, ln in held_all if not _said(ln, out)]
+            noted = _noted(g)
+            held = [(s, ln) for s, ln in held_all if not _said(ln, out, noted)]
             works = not any(st.get("fails", {}).get(s) for s in ("substance", "integrity"))
-            lines = list(dict.fromkeys(ln for _, ln in held))[:6]
+            lines = list(dict.fromkeys(plain(ln) for _, ln in held))[:6]
             if works and any(s in POLISH for s, _ in held_all) and _ASK_POLISH not in out:
                 out = out.rstrip() + "\n\nThe file works and is saved as it stands. " + (
                     ("The review also found these smaller points, not fixed yet:\n"

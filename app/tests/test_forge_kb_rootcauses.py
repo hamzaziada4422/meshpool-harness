@@ -181,6 +181,9 @@ def test_a_body_slide_written_as_a_cover_is_written_again(monkeypatch, tmp_path)
         asks[item["node"]] = asks.get(item["node"], 0) + 1
         if item["node"] == "2" and asks["2"] == 1:
             return {"archetype": "cover", "node": "2", "title": item["title"], "subtitle": "Options"}
+        if item["node"] == "2":                          # with its table: a slide with nothing under its title is asked for again
+            return {"archetype": item["archetype"], "node": "2", "title": item["title"],
+                    "table": {"columns": ["Option", "Return"], "rows": [["Two cities", "18%"], ["Six cities", "9%"]]}}
         return {"archetype": item["archetype"], "node": item["node"], "title": item["title"]}
     monkeypatch.setattr(BLD, "_call", fake_call)
     monkeypatch.setattr(clarity, "review", lambda *a, **k: {})

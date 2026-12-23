@@ -18,7 +18,7 @@ async function wtSuggest() {
 function wtBanner() {
   $("#wtSug")?.remove();
   if (!wtDraftOn()) return;
-  const hero = $("#col .hero.code"); if (!hero) return;
+  const hero = $("#col .hero.code") && $("#homeBelow"); if (!hero) return;
   const name = esc(projName(S.draft.project));
   if (S.draft.worktree) {
     hero.insertAdjacentHTML("beforeend", `<div class="tipbar" id="wtSug" role="status">${ICON.branch}<span>This chat works in an isolated copy of <b>${name}</b>: other chats don't see its edits until you merge them.</span><button class="btn" id="wtOff">Work in the folder</button></div>`);
@@ -49,7 +49,7 @@ async function panelWorktree(body) {
   if (wt?.removed) { body.innerHTML = `<div class="pnote">This chat's isolated copy was discarded${wt.kept_branch ? `; its commits are kept on git branch <b>${esc(wt.kept_branch)}</b>` : ""}. Start a new chat to keep working.</div>`; return; }
   if (!wt) { body.innerHTML = `<div class="pnote">This chat works in the folder itself.</div>`; return; }
   const id = S.cur.id, src = projName(wt.source);
-  body.innerHTML = `<div class="pbar"><span class="chip" title="${esc(wt.workdir || "")}">${ICON.branch}${esc(wt.branch || "Isolated copy")}</span><span style="flex:1"></span>
+  body.innerHTML = `<div class="pbar"><span class="chip" title="${esc(wt.workdir || "")}">${ICON.branch}<span class="cl">${esc(wt.branch || "Isolated copy")}</span></span><span style="flex:1"></span>
     <button class="btn" id="wtRef" aria-label="Refresh" title="Refresh">${ICON.refresh}</button><button class="btn" id="wtReset" title="Throw away the changes and start the copy again from ${esc(src)} as it is now">Reset to folder</button><button class="btn danger" id="wtDiscard" title="Delete the changes and remove this copy">Discard</button><button class="btn pri" id="wtMerge" title="Bring these changes into ${esc(src)}">Merge</button></div>
     <div class="pnote" id="wtNote" style="padding:8px 12px">Changes in this chat's isolated copy that <b>${esc(src)}</b> doesn't have yet.${wt.base_dirty ? " The folder had uncommitted changes when the copy was made; they are not in the copy." : ""}</div>
     <div id="wtBody" class="pbody"><div class="pnote">Loading...</div></div>`;

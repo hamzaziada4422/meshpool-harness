@@ -354,7 +354,10 @@ def _compose(spec, pv, fid_total, new_fact) -> tuple[str, list[str], list[str]]:
                 v = next(s["values"] for s in ser if s["name"] == f_)
                 p = round(gs[f_])
                 fid = new_fact(f"{f_} {meas} rose {p}% from {c0} ({_n(v[0])}) to {cn} ({_n(v[-1])})")
-                parts.append(f"{f_} grew fastest, up {p}% from {c0} to {cn}")
+                if f_ == top:                                # one subject, said once
+                    parts = [f"{lead} and grew fastest, up {p}% from {c0} to {cn}"]
+                else:
+                    parts.append(f"{f_} grew fastest, up {p}% from {c0} to {cn}")
                 bullets.append(f"{f_} grew fastest: {_n(v[0])} in {c0} to {_n(v[-1])} in {cn}, up {p}%")
                 ids.append(fid)
         elif sw and _axis_ordered(spec["series"]):               # the series are the periods: the total's change

@@ -83,14 +83,17 @@ def test_the_firm_master_keeps_every_exhibit_and_its_own_marks(tmp_path, monkeyp
         text = " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame)
         assert not re.search(r"(?i)confidential", text)                 # the master prints its own tag, once
     panel = next(sh for sh in prs.slides[0].shapes if sh.name == "ov_ArgumentPanel")
-    assert (panel.left + panel.width) / EMU <= R.RIGHT + 0.01          # inside the margin, with the rules
-    # the context slots: the firm's brick-red accent5 is not used for peers and rules
+    line = next(sh for sh in prs.slides[0].slide_layout.slide_master.shapes if sh.name == "HRC_Hairline")
+    assert abs((panel.left + panel.width) - (line.left + line.width)) / EMU <= 0.01     # on the firm's own margin, with its rules
+    # the firm's brick-red accent5 is not used for peers and rules. The file keeps the firm's own theme,
+    # so what counts is the colour that every accent on the pages and in the charts comes out as
     with zipfile.ZipFile(out) as z:
+        a = "http://schemas.openxmlformats.org/drawingml/2006/main"
         th = etree.fromstring(z.read("ppt/theme/theme1.xml"))
-    a = "http://schemas.openxmlformats.org/drawingml/2006/main"
-    acc5 = th.find(f".//{{{a}}}clrScheme/{{{a}}}accent5/{{{a}}}srgbClr").get("val")
-    assert B.chroma(acc5) <= 0.12, acc5
-    assert kw["theme"]["context_slots"]["accent5"].upper() == acc5.upper()
+        red = th.find(f".//{{{a}}}clrScheme/{{{a}}}accent5/{{{a}}}srgbClr").get("val").upper()
+        assert B.chroma(red) > 0.12
+        drawn = [z.read(n).decode() for n in z.namelist() if re.fullmatch(r"ppt/(?:slides/slide|charts/chart)[^/]*\.xml", n)]
+    assert len(drawn) >= 4 and not [x for x in drawn if 'schemeClr val="accent5"' in x or red in x.upper()]
 
 
 def test_context_roles_leave_neutral_themes_alone():

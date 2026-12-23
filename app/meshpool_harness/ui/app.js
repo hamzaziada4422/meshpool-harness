@@ -45,11 +45,12 @@ const plainStatus = t => String(t || "").replace(/^Summarized \d+ earlier messag
 // to sign-up (MP_SIGNUP, U-OB1). Never to the chat site.
 const ACCOUNT_URL = "https://meshpool.ai/auth/signin";
 // One money format (core/usage.py fmt_usd, receipts.py fmt_cost): two decimals from one cent up, and under a cent
-// enough digits to read the amount back ("$0.0021"), never "$0.00" for a real amount. USD.
+// enough digits to read the amount back ("$0.0021"), never "$0.00" for a real amount. USD. Six decimals first, as a
+// cost is recorded: a reply's recorded cost and the chat's plain sum of the same calls then read the same.
 function fmtCost(x) {
-  x = Number(x) || 0; const sign = x < 0 ? "-" : "", v = Math.abs(x);
+  x = Number(x) || 0; const sign = x < 0 ? "-" : "", v = Number(Math.abs(x).toFixed(6)) || Math.abs(x);
   if (!(v > 0)) return "$0.00";
-  if (v >= 0.01) return sign + "$" + v.toFixed(2);
+  if (v >= 0.01) return sign + "$" + v.toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ",");
   const dec = Math.min(8, Math.max(4, 1 - Math.floor(Math.log10(v))));
   let t = v.toFixed(dec).replace(/0+$/, ""); const frac = t.split(".")[1] || "";
   if (frac.length < 2) t += "0".repeat(2 - frac.length);
@@ -247,21 +248,32 @@ const ICON = {
   file: I('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/>'), dir: I('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
 };
 
-async function api(path, opts = {}) {
+/* meshpool was started again while this page stayed open (0.0.52): the page still sent the old key, every request came
+   back "forbidden", and "Reconnecting" never did. The page asks for the new key, as a reload would, and goes on: what is
+   written in the box and the place in the chat stay. */
+let keyAsk = null;
+function newKey() {
+  return keyAsk || (keyAsk = (async () => {
+    try { const m = /window\.MP = \{token: "([^"]+)"/.exec(await (await fetch("/", {cache: "no-store"})).text()); if (!m || m[1] === MP.token) return false; MP.token = m[1]; return true; }
+    catch (e) { return false; }
+    finally { setTimeout(() => { keyAsk = null; }, 1000); }
+  })());
+}
+async function api(path, opts = {}, again) {
   let r;
   // x-meshpool-chat: the chat on screen. Files dropped into a chat (runs/_uploads/chat-<id>) open only from that chat.
   const chat = (typeof S !== "undefined" && S.cur && S.cur.id) ? {"x-meshpool-chat": String(S.cur.id)} : {};
   try { r = await fetch(path, {...opts, headers: {"X-Meshpool-Token": MP.token, ...chat, ...(opts.body ? {"Content-Type": "application/json"} : {}), ...(opts.headers || {})}}); }
-  catch (e) { const er = new Error("meshpool isn't responding. If this keeps happening, quit and reopen meshpool."); er.down = true; throw er; }
+  catch (e) { const er = new Error(T('net.no_answer')); er.down = true; throw er; }
   let j = null, unread = false; try { const t = await r.text(); if (t) j = JSON.parse(t); else unread = r.status !== 204; } catch (e) { unread = true; }   /* not JSON */
   if (j && j.inapp && r.ok && typeof showSignIn === "function") { try { showSignIn(); } catch (e) { /* the page still opened */ } }   // a sign-in page opened inside Meshpool
   if (!r.ok) {
+    if (r.status === 403 && (!j || j.error === "forbidden")) { if (!again && await newKey()) return api(path, opts, true); throw new Error(T('net.lost')); }
     if (j && typeof j.error === "string" && j.error.trim()) { const er = new Error(j.error); if (typeof j.detail === "string" && j.detail.trim()) er.detail = j.detail; throw er; }   // the server's own plain words; its technical text for a Details toggle
-    if (r.status === 403) throw new Error("This page lost its connection to meshpool. Reload the window.");
-    if (r.status === 404) throw new Error("meshpool does not know this request: the window may be from an older version. Reload the window.");
-    throw new Error(`meshpool's background service failed on this request and sent no explanation (status ${r.status}). Try again; if it keeps happening, quit and reopen meshpool.`);
+    if (r.status === 404) throw new Error(T('net.unknown_request'));
+    throw new Error(T('net.failed', {status: r.status}));
   }
-  if (unread) throw new Error("meshpool sent an answer this window could not read. Reload the window; if it keeps happening, quit and reopen meshpool.");
+  if (unread) throw new Error(T('net.unreadable'));
   return j;
 }
 const post = (path, body) => api(path, {method: "POST", body: JSON.stringify(body || {})});
@@ -270,6 +282,12 @@ const post = (path, body) => api(path, {method: "POST", body: JSON.stringify(bod
 /* An error line is one sentence and what to do. The server's text also carries where it happened and the service's
    own words, "(HTTP 502 bad gateway from host, model m; the service said: ...)", and a request id, for the terminal
    and for support: in the app those go under Details (polish brief, Phase 4: F10). */
+// A failure in the chosen language: strings/en.json holds the server's sentences under err.*; one it does not have stays as written.
+// What follows an error for support, "(HTTP 429 at ...)" and the request id, stays as it is after the translated sentence.
+const errTail = s => { const all = TW("err.", s); if (all !== null) return all;
+  const m = /^(.+?[.])( \(.+\)\.?)?( Request id: \S+)?$/s.exec(s), head = m && (m[2] || m[3]) ? TW("err.", m[1]) : null;
+  return head === null ? s : head + [m[2], m[3]].filter(Boolean).map(x => " " + ltr(x.trim())).join(""); };
+const errWords = s => errTail(String(s ?? "")).replace(MP_STRINGS.en["signin.ended"], T("signin.ended"));
 function splitErrText(t) {
   let s = String(t || ""), more = [];
   const rid = /\s*Request id: ([^\s]+?)\.?\s*$/.exec(s);
@@ -300,8 +318,9 @@ function clip(s, n) { if (s.length <= n) return s; const c = s.slice(0, n); cons
 // A full temp-folder path in a message is shown as the file's name (plainTemp).
 function toast(text, ms = 5000, action, group) {
   text = plainTemp(text);
-  let box = $("#toasts"); if (!box) { box = document.createElement("div"); box.id = "toasts"; box.className = "toasts"; box.setAttribute("role", "status"); document.body.appendChild(box); }
-  box.classList.toggle("low", !!$("#app.pvopen"));      // with a file preview open, a toast sits at the bottom, clear of the preview's bar
+  let box = $("#toasts"); if (!box) { box = document.createElement("div"); box.id = "toasts"; box.className = "toasts"; box.setAttribute("role", "status"); document.body.appendChild(box);
+    if ($("#main")) new ResizeObserver(() => box.childElementCount && placeToasts(box)).observe($("#main")); }      // a panel that opens takes the toast's place: it moves with the chat
+  placeToasts(box);
   if (group) {
     const g = [...box.children].find(x => x.dataset.g === group && !x.classList.contains("out"));
     if (g) { const l = document.createElement("div"); l.textContent = text; $(".tl", g).appendChild(l); clearTimeout(g._gone); if (g._gone2) g._gone2(ms); return g; }
@@ -309,7 +328,8 @@ function toast(text, ms = 5000, action, group) {
   if ([...box.children].some(x => x.firstChild?.nodeValue === text && !x.classList.contains("out"))) return;
   const t = document.createElement("div"); t.className = "toast";
   if (group) { t.dataset.g = group; t.innerHTML = `<div class="tl"><div></div></div>`; $(".tl div", t).textContent = text; } else t.textContent = text;
-  box.appendChild(t);
+  box.appendChild(t); t._at = Date.now(); if (action) t.dataset.act = "1";
+  { const on = [...box.children].filter(x => !x.classList.contains("out")); if (on.length > 2) dropToast(on.find(x => !x.dataset.act) || on[0]); }
   if (action) { const b = document.createElement("button"); b.className = "tact"; b.textContent = action.label; b.onclick = () => { t.remove(); action.fn(); }; t.appendChild(b); ms = Math.max(ms, 6000); }
   const gone = () => { t.classList.add("out"); setTimeout(() => t.remove(), 160); };
   t._gone2 = m => { t._gone = setTimeout(gone, Math.max(m, 4000)); };
@@ -317,6 +337,17 @@ function toast(text, ms = 5000, action, group) {
   else t._gone = setTimeout(gone, ms);
   return t;
 }
+// In the middle of the column, above the message box (0.0.52). In the corner they lay on the Export menu and the preview's bar.
+function placeToasts(box) {
+  const main = $("#main"), comp = $(".composer-wrap"), modal = $("dialog[open], .modal:not([hidden]), .scrim:not([hidden])");
+  const r = main && !modal ? {left: main.offsetLeft, width: main.offsetWidth} : {left: 0, width: innerWidth}, c = comp && !modal && !$("#app.homeview") ? comp.getBoundingClientRect() : null;
+  const jump = $(".jumpdown:not([hidden])");
+  box.style.left = Math.round(r.left + r.width / 2) + "px"; box.style.maxWidth = Math.min(560, r.width - 32) + "px";      // never wider than the chat it stands in
+  box.style.bottom = (c && c.height ? Math.round(innerHeight - c.top) + 12 + (jump && jump.offsetHeight ? 44 : 0) : 24) + "px";
+}
+function dropToast(t) { if (!t || t.classList.contains("out")) return; clearTimeout(t._gone); t.classList.add("out"); setTimeout(() => t.remove(), 160); }
+// A note about the chat being left does not follow into the next one; one with Undo stays its time.
+function leaveToasts() { for (const t of $$("#toasts .toast")) if (!t.dataset.act && Date.now() - (t._at || 0) > 1000) dropToast(t); }
 // "/tmp/x7f3/Budget.xlsx" reads as "Budget.xlsx": a person does not need the temporary folder in a message.
 const TEMP_PATH_RX = /(?:\/private)?\/(?:tmp|var\/tmp|var\/folders)\/(?:[^\s"'`<>()]*\/)?([^\s"'`<>()\/]+)|[A-Za-z]:\\(?:[^\s"'`<>()\\]+\\)*?Temp\\(?:[^\s"'`<>()\\]+\\)*([^\s"'`<>()\\]+)/g;
 const plainTemp = s => typeof s === "string" ? s.replace(TEMP_PATH_RX, (m, a, b) => a || b) : s;
@@ -332,8 +363,10 @@ function resetInput(inp) {
   if (!inp) return;
   if (fitRaf) { cancelAnimationFrame(fitRaf); fitRaf = 0; }
   inp.dataset.hold = ""; inp.dataset.fit = ""; inp.style.height = "";
-  fitInput(inp);
+  fitInput(inp); sendNowOnOff(inp);
 }
+/* Send now is on only when there is something to send. renderBar leaves the button alone when its own text has not changed. */
+function sendNowOnOff(inp) { const ib = $("#intrBtn"); if (ib && !S.stopping) ib.disabled = !inp.value.trim() && !S.attachments.length; }
 function fitInput(inp) {
   const v = inp.value;
   if (!fitW && window.ResizeObserver) {                    // the box gets narrower when a side panel opens: refit then too
@@ -467,11 +500,11 @@ const S = {
   collapsed: new Set(store("collapsed") || []),
 };
 // What a chat may do without asking. The keys are what the server stores; the words are for people.
-const MODES = {ask: ["Asks before changes", "Works in your folder. Checks with you before it deletes files, installs anything or runs a command that needs the internet. Web searches run without asking."], edits: ["Edits files freely", "Changes files in your folder without asking. Still checks before anything riskier."], auto: ["Works on its own", "Keeps going until the task is done. Still asks before a delete it cannot undo, and wherever your saved rules say to ask."], skip: ["Skip permissions", "Dangerous: never asks, except before deleting databases and other real destruction."], bypass: ["Bypass permissions", "Extremely dangerous: never asks anything, not even before deleting databases or wiping files."]};
+const MODES = Object.fromEntries(ACCESS.map(k => [k, [T("access." + k), T(`access.${k}_desc`)]]));   // config.py MODE_INFO has the terminal's words
 // Earlier spellings of the three levels still read as these three.
 const MODE_ALIAS = {manual: "ask", supervised: "ask", ask: "ask", edits: "edits", "accept edits": "edits", "accept-edits": "edits", "auto-accept edits": "edits", full: "auto", "full access": "auto", "full-access": "auto", auto: "auto", skip: "skip", "skip permissions": "skip", "skip-permissions": "skip", "skip_permissions": "skip", bypass: "bypass", "bypass permissions": "bypass", "bypass-permissions": "bypass", "bypass_permissions": "bypass"};
 function normMode(v) { return MODE_ALIAS[String(v || "").trim().toLowerCase()] || "ask"; }
-// New chats start from the saved setting (Settings, Capabilities). Changing the access for one chat never changes it.
+// New chats start from the saved setting (Settings, Features). Changing the access for one chat never changes it.
 function defaultMode() { return normMode(get0("MH_AGENT_PERMISSIONS")); }
 
 function isDark() { const t = store("theme") || "system"; return t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches); }
@@ -576,16 +609,16 @@ function threadMenu(e, id) {
   const projects = [
     ...S.pj.map(p => ({label: p.name, icon: ICON.folder, checked: p.id === t.project_id && t.project_linked !== false ? true : undefined, fn: () => (p.id === t.project_id && t.project_linked !== false) || moveChat(id, p.id)})),
     ...(S.pj.length ? [{sep: true}] : []),
-    {label: "New project…", icon: ICON.plus, fn: async () => { const pid = await newProjectFlow({stay: true}); if (pid) moveChat(id, pid); }},
-    ...(inPj ? [{label: "Remove from project", icon: ICON.x, fn: () => moveChat(id, "")}] : []),
+    {label: T("shell.new_project_dots"), icon: ICON.plus, fn: async () => { const pid = await newProjectFlow({stay: true}); if (pid) moveChat(id, pid); }},
+    ...(inPj ? [{label: T("shell.remove_from_project"), icon: ICON.x, fn: () => moveChat(id, "")}] : []),
   ];
   ctxMenu(e, [
-    {label: "Rename", icon: ICON.pencil, kbd: "F2", fn: () => startRename(id)},
-    {label: t.pinned ? "Unpin" : "Pin", icon: ICON.pin, fn: () => threadAct(id, t.pinned ? "unpin" : "pin")},
-    {label: inPj ? "Move to project" : "Add to project", icon: ICON.folder, sub: projects},
-    {label: t.archived ? "Restore" : "Archive", icon: ICON.archive, fn: () => threadAct(id, t.archived ? "unarchive" : "archive")},
+    {label: T("shell.rename"), icon: ICON.pencil, key: "r", kbd: "R", fn: () => startRename(id)},      // the same order and keys as the menu behind the chat's name (shell.js chatMenu); F2 on a row renames too
+    {label: T(t.pinned ? "shell.unpin" : "shell.pin"), icon: ICON.pin, key: "p", kbd: "P", fn: () => threadAct(id, t.pinned ? "unpin" : "pin")},
+    {label: T(inPj ? "shell.move_to_project" : "shell.add_to_project"), icon: ICON.stack, sub: projects},
     {sep: true},
-    {label: "Delete", icon: ICON.trash, danger: true, fn: () => confirmDelete(id)},
+    {label: T(t.archived ? "shell.restore" : "shell.archive"), icon: ICON.archive, key: "a", kbd: "A", fn: () => threadAct(id, t.archived ? "unarchive" : "archive")},
+    {label: T("shell.delete"), icon: ICON.trash, danger: true, key: "d", kbd: "D", fn: () => confirmDelete(id)},
   ]);
 }
 async function confirmDelete(id) {
@@ -619,8 +652,10 @@ async function threadAct(id, action) {
     catch (e) { S.pendingDelete.delete(id); renderSide(); return toast(e.message); }
     if (S.cur?.id === id) newThread();
     renderSide();
+    const arts = () => { if (S.view === "page" && S.page === "artifacts") pageArtifacts(); };      // its files leave the page with it
+    arts();
     toast("Chat deleted", 6000, {label: "Undo", fn: async () => {
-      try { await post(`/api/threads/${id}`, {action: "undelete"}); S.pendingDelete.delete(id); await loadThreads(); toast("Chat restored"); }
+      try { await post(`/api/threads/${id}`, {action: "undelete"}); S.pendingDelete.delete(id); await loadThreads(); arts(); toast("Chat restored"); }
       catch (e) { toast(e.message); }
     }});
     return;
@@ -631,6 +666,12 @@ async function threadAct(id, action) {
   else if (action === "unarchive") toast("Chat restored");
   else if (action === "pin") toast("Pinned to the top of the sidebar");
 }
+// A chat's name as it is kept: up to 120 characters (agent_api.py thread_action). A longer one says that its end is gone.
+function chatName(s) {
+  const all = [...String(s || "").trim()], n = all.slice(0, 120).join("").trim();
+  if (all.length > 120) toast(T("shell.name_too_long"), 8000);
+  return n;
+}
 // Rename in place: the row's title becomes a text box. Enter saves, Esc cancels, clicking away saves.
 function startRename(id) {
   const t = S.threads.find(x => x.id === id);
@@ -639,12 +680,12 @@ function startRename(id) {
   if ($("#app").classList.contains("noside") || (narrow() && !$("#app").classList.contains("sideopen"))) return renameTop();
   closeCtx();
   const tt = $(".tt", li); S.renaming = id;
-  tt.innerHTML = `<input class="rn" value="${esc(t.title)}" maxlength="120" aria-label="Chat name" spellcheck="false" autocomplete="off">`;
+  tt.innerHTML = `<input class="rn" value="${esc(t.title)}" aria-label="Chat name" spellcheck="false" autocomplete="off">`;
   const inp = $(".rn", tt); inp.focus(); inp.select();
   let done = false;
   const finish = async save => {
     if (done) return; done = true;
-    const v = inp.value.trim(); S.renaming = null;
+    const v = save ? chatName(inp.value) : ""; S.renaming = null;
     const el = $("#sideList"); if (el) el._html = el._shape = "";
     if (save && v && v !== t.title) {
       try { await post(`/api/threads/${id}`, {action: "rename", title: v}); t.title = v; if (S.cur?.id === id && S.cur.view) { S.cur.view.title = v; renderTop(); } } catch (err) { toast(err.message); }
@@ -739,7 +780,7 @@ function setupComposer() {
   const inp = $("#input");
   inp.addEventListener("input", () => { try { sessionStorage.setItem(draftKey(), inp.value); } catch (e) {} });
   inp.addEventListener("input", () => { clearTimeout(S.suggT); S.suggT = setTimeout(suggestNow, 450); });
-  inp.addEventListener("input", () => { fitInput(inp); menuFromInput(); const ib = $("#intrBtn"); if (ib && !S.stopping) ib.disabled = !inp.value.trim() && !S.attachments.length; });
+  inp.addEventListener("input", () => { fitInput(inp); menuFromInput(); sendNowOnOff(inp); });
   inp.addEventListener("keydown", e => {
     const pop = $("#pop.inline");
     if (pop && ["ArrowDown", "ArrowUp", "Enter", "Tab"].includes(e.key)) { e.preventDefault(); popKey(e.key); return; }
@@ -876,6 +917,7 @@ async function stopNow() {
   wait();
 }
 async function sendNow(interrupt) {
+  if (!S.booted) { S.sendEarly = true; return; }          // still starting: sent as soon as that is over
   try { sessionStorage.removeItem(draftKey()); } catch (e) {}
   const inp = $("#input"); let text = inp.value.trim(); const typed = text;
   if (!text && !S.attachments.length) return;
@@ -1260,7 +1302,7 @@ function modelPop(anchor) {
       const can = !h.providers || h.providers.includes(g.id);
       const note = can ? "" : `Runs in ${harness(agentFor(g.id) || "").name || "another agent"}`;
       html += `<div class="grp">${esc(g.name)}</div>`;
-      if (!g.ready) { if (g.id === "chatgpt" && chatgptSignInGone()) continue; if (!q) html += `<button class="opt" data-connect="${esc(g.id)}"><span class="ol">Sign in with meshpool<span class="od">Sign in with your meshpool account to see its models.</span></span></button>`; continue; }
+      if (!g.ready) { if (g.id === "chatgpt" && chatgptSignInGone()) continue; if (!q) html += `<button class="opt" data-connect="${esc(g.id)}"><span class="ol">${T('signin.button')}<span class="od">${T('signin.models_text')}</span></span></button>`; continue; }
       const rows = g.models.filter(hit);
       if (g.error && !q) html += `<div class="pe">${esc(g.error)}</div>`;
       // one heading per maker when the list has more than one (meshpool, DeepSeek, OpenAI...)
@@ -1304,7 +1346,7 @@ function newThread(opt) {
   S.draft.project = typeof opt === "string" ? opt : where.project;
   S.draft.pid = where.pid; S.draft.incognito = false; S.draft.exclude = [];
   { const i = $("#input"); if (i && !(opt && typeof opt === "object")) { i.value = ""; i.style.height = "auto"; } }
-  S.cur = null; S.attachments = []; renderAttach(); setWorking(null); $("#col").classList.remove("loading");
+  S.cur = null; S.attachments = []; renderAttach(); setWorking(null); $("#col").classList.remove("loading"); arrived();
   window.renderGoal010?.(null);                        // a new chat has no goal card
   S.draft.harness = modeHarness(); S.draft.mode = "";
   renderTop(); renderBar(); renderHero(); renderSide(); renderPanel();
@@ -1327,20 +1369,100 @@ function stashChat(cur) {
   CACHE.delete(cur.id); CACHE.set(cur.id, {log: cur.log.slice(), total: cur.total, next: cur.next || 0, epoch: cur.epoch, view, turn: cur.turn});
   while (CACHE.size > 6) CACHE.delete(CACHE.keys().next().value);
 }
+/* The reader's place in a chat, kept while the app is open (0.0.52): leaving a chat remembers what was at the top of the
+   view, and opening it again puts that back. Held as an item (the user's Nth message, then the Kth item after it) and how
+   far into it, never as pixels: older items are guesses until they are near the screen, and a chat may have grown while
+   nobody looked. A reader at the end has no place to keep: that chat opens at the latest message, as one never opened. */
+const PLACE = new Map(), isItem = n => n.nodeType === 1 && n.matches(".msg-user, .msg-ai, details.work");
+function chatItems(box, out = []) {              // every item in order, those in parked blocks too
+  for (const n of PARKED.get(box)?.kids || box.childNodes) { if (n.classList?.contains("hist")) chatItems(n, out); else if (isItem(n)) out.push(n); }
+  return out;
+}
+function keepPlace(cur) {
+  const conv = $("#conv"), col = $("#col"); if (cur.stage || !conv || !col) return;      // still being drawn: the place it has stands
+  const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
+  // the scroll event comes a frame later: a move up just made counts, text that just grew under a reader at the end does not
+  if (gap < 8 || S.pinned && !(gap >= 80 && conv.scrollTop < S.convTop - 2 && !S.drew && convLen(conv) === S.convLen)) { PLACE.set(cur.id, null); return; }
+  const box = conv.getBoundingClientRect(), top = box.top;
+  // What is drawn at the top edge, asked first: after a long drag of the scroll bar WebKit's layout can be some screens
+  // away from what it shows. The layout answers when nothing is drawn there yet, or a dialog covers the chat.
+  let at = null;
+  for (let y = 1; y < conv.clientHeight && !at; y += 8) {
+    const under = document.elementsFromPoint(box.left + box.width / 2, top + y); if (under.some(n => PARKED.has(n))) break;
+    at = under.find(n => isItem(n) && (n.parentElement === col || n.parentElement.classList.contains("hist")));
+  }
+  if (!at) for (at = col; at === col || at?.classList.contains("hist");) {
+    unparkBlock(at);                               // a jump lands on a parked block before its elements are back
+    const ns = [...at.children].filter(n => n.classList.contains("hist") || isItem(n));
+    at = ns.find(n => n.getBoundingClientRect().bottom > top) || ns[ns.length - 1];
+  }
+  if (!at) return;
+  const items = chatItems(col), i = items.indexOf(at), us = items.slice(0, i + 1).filter(n => n.classList.contains("msg-user"));
+  PLACE.set(cur.id, {u: us.length, k: us.length ? i - items.indexOf(us[us.length - 1]) : i, off: top - at.getBoundingClientRect().top});
+}
+let nearIO = null;
+// Puts the kept place at the top of the view. Answers with the function that does it, to be called again as the sizes
+// near it turn real, or null when there is no place (or no such item any more).
+function toPlace(cur) {
+  const p = cur.place, conv = $("#conv"), col = $("#col"); if (!p) return null;
+  const items = chatItems(col), us = items.filter(n => n.classList.contains("msg-user")); if (us.length < p.u) return null;
+  const from = p.u ? items.indexOf(us[p.u - 1]) : 0, end = us[p.u] ? items.indexOf(us[p.u]) : items.length;
+  const i = Math.min(from + p.k, end - 1), el = items[i]; if (!el) return null;
+  // WebKit (the macOS window) keeps a block inside a skipped block at a stale size, some 1000 px for 13,800, until its
+  // height is asked for: the column came out a sixth as long and the place was cut off at its end.
+  const real = () => { for (const h of $$(".hist", col)) void h.offsetHeight; }; real();
+  // What is about to be on screen gets its real size before the first paint, as the newest items do (.settle in app.css).
+  // It keeps it until it is well off screen: given back to content-visibility two frames later, the outer block, the
+  // block and the item each waited for the browser to find them near the screen again, and the chat was painted empty.
+  nearIO?.disconnect();
+  nearIO = new IntersectionObserver(es => { for (const e of es) if (!e.isIntersecting) { e.target.classList.remove("near"); nearIO.unobserve(e.target); } }, {root: conv, rootMargin: "1000px 0px"});
+  const near = new Set();
+  for (const n of items.slice(Math.max(0, i - 6), i + 12 + Math.ceil(conv.clientHeight / 40))) for (let x = n; x && x !== col; x = x.parentElement) near.add(x);
+  near.forEach(n => { n.classList.add("near"); nearIO.observe(n); });
+  const go = () => { real(); conv.scrollTop += el.getBoundingClientRect().top - conv.getBoundingClientRect().top + Math.min(p.off, el.offsetHeight); S.convTop = conv.scrollTop; };
+  S.pinned = false; S.userScrollAt = 0; go();
+  if ($(".appr:not(.done), .qcard:not(.done)", col)) answerWaiting();
+  return go;
+}
 function leaveChat(cur) {
+  arrived(); leaveToasts();
   if (!cur) return;
+  keepPlace(cur);
   clearTimeout(cur.pollT); stopStream(cur); clearTimeout(cur.sseT);
   stashChat(cur); EASE.clear(); if (typeof closePreview === "function") closePreview(true);
 }
+/* From a page, a project or the start screen to a chat that takes a moment to draw (0.0.52): what is being left stays as it
+   was, whole, and the chat replaces it in one step. Its header and message box used to come first, around the old page.
+   A chat that takes longer (a slow computer) shows its frame, empty, rather than hold the page being left. */
+const ARRIVE_MS = 4000; let arriveT = 0;
+function arrive(cur, from) {
+  cur.arriving = true;
+  if (from === "chat") {                         // the other chat, dimmed, for a moment; then this one's own empty page
+    clearTimeout(arriveT);
+    arriveT = setTimeout(() => waitCol(cur), 700);
+    return;
+  }
+  if (from === "home") { $("#col")?.replaceChildren(); clearTimeout(arriveT); arriveT = setTimeout(() => waitCol(cur), 250); return; }
+  $("#app").classList.add("arriving"); clearTimeout(arriveT);
+  arriveT = setTimeout(() => { if (S.cur === cur && cur.stage) emptyCol(); arrived(); }, ARRIVE_MS);
+}
+// A chat that is not there yet: its shape in grey, so a wait of a second never looks like an empty chat.
+function waitCol(cur) {
+  if (S.cur !== cur || !cur.stage) return;
+  emptyCol(`<div class="note opening" role="status"><span class="sr">${T("chat.opening")}</span>${[42, 0, 96, 88, 93, 60, 0, 90, 74].map((w, i) => `<i class="sk-bar ${i ? "" : "mine"}" style="width:${w}%"></i>`).join("")}</div>`);
+}
+function emptyCol(html) { const c = $("#col"); if (!c) return; c.classList.remove("loading"); c.innerHTML = html || ""; }
+function arrived() { clearTimeout(arriveT); $("#app")?.classList.remove("arriving"); }
 function beginStage(cur) {                       // the next events build a detached list; commitStage swaps it in
   cur.stage = document.createElement("div"); cur.group = null; cur.live = null; cur.liveText = ""; cur.held = null; cur.thought = null; cur.plan = null; cur.planEv = null; cur.mcpNote = null; cur.route = null; cur.subs = null; cur.tools = {}; cur.q = []; cur.ready = false;
   $("#col")?.classList.add("loading");
 }
 function commitStage(cur) {
   const st = cur.stage; if (!st) return;
-  cur.stage = null; EASE.clear();
+  cur.stage = null; cur.arriving = false; EASE.clear(); arrived();
   const col = $("#col"); col.replaceChildren(...st.childNodes); col.classList.remove("loading");
   for (const n of col.children) n.classList.remove("enter");
+  for (const w of $$(".hist[data-unwatched]", col)) { delete w.dataset.unwatched; parkWatch(w); }      // folded before it was shown (foldStage)
   foldHistory(col);
   // Items are drawn only near the screen (content-visibility), and until then count as 96 px guesses: the column was
   // scrolled to the end of the guesses, painted its top or middle for a frame, then jumped down. The scroll event of
@@ -1348,10 +1470,15 @@ function commitStage(cur) {
   // in six stayed at the top (UX audit 0.0.18). The newest items get their real size before the first paint (.settle
   // in app.css), and scroll events until the second frame never unpin.
   col.classList.add("settle"); S.settling = true;
-  S.pinned = true; scrollConv(true);
-  if (cur.live) easeStart(cur.live);
   const find = cur.find; cur.find = "";
-  requestAnimationFrame(() => requestAnimationFrame(() => { col.classList.remove("settle"); S.settling = false; if (find && S.cur === cur) findInChat(find); else if (S.pinned) scrollConv(); }));
+  const place = find ? null : toPlace(cur), still = () => { if (place && S.cur === cur && !S.pinned && !S.userScrollAt) place(); };
+  S.placing = still;                              // sizes that turn real within a frame are answered before it is painted (setupScroll)
+  if (!place) scrollConv(true);
+  if (cur.live) easeStart(cur.live);
+  requestAnimationFrame(() => { still(); requestAnimationFrame(() => {
+    still(); col.classList.remove("settle"); still(); S.settling = false; if (S.placing === still) S.placing = null;
+    if (find && S.cur === cur) findInChat(find); else if (S.pinned) scrollConv();
+  }); });
 }
 // Coming from a search: scroll to the first message that holds the words and mark the match for a moment.
 function findInChat(q) {
@@ -1388,6 +1515,7 @@ const FOLD_AT = 160, FOLD_KEEP = 40, FOLD_SIZE = 100;
    above the screen comes back with another height (WKWebView does not anchor the scroll itself). */
 const PARK_MARGIN = 3000, PARKED = new WeakMap();
 let parkIO = null;
+const realH = el => el.getBoundingClientRect().height;      // with its fraction: a rounded height moves everything under it
 function parkWatch(w) {
   if (!window.IntersectionObserver || (typeof matchMedia === "function" && matchMedia("print").matches)) return;
   const root = $("#conv");
@@ -1400,7 +1528,7 @@ function parkBlock(w) {
   if (PARKED.has(w) || !w.isConnected || !w.childNodes.length) return;
   const sel = getSelection(); if (sel && sel.rangeCount && !sel.isCollapsed && sel.containsNode(w, true)) return;   // a selection in it stays
   if (w.contains(document.activeElement) && document.activeElement !== document.body) return;
-  const h = w.offsetHeight; if (!h) return;
+  const h = realH(w); if (!h) return;
   PARKED.set(w, {kids: [...w.childNodes], h});
   w.style.height = h + "px"; w.replaceChildren(); w.dataset.parked = "1";
 }
@@ -1409,7 +1537,7 @@ function unparkBlock(w) {
   PARKED.delete(w); delete w.dataset.parked;
   const conv = $("#conv"), above = conv && w.getBoundingClientRect().bottom < conv.getBoundingClientRect().top;
   w.replaceChildren(...p.kids); w.style.height = "";
-  if (above) { const d = w.offsetHeight - p.h; if (d) conv.scrollTop += d; }
+  if (above) { const d = realH(w) - p.h; if (Math.abs(d) >= .5) conv.scrollTop += d; }
 }
 // every block is looked at again (an observer tells only of changes, so blocks opened by hand would stay open)
 function parkSweep() { if (!parkIO) return; for (const w of document.querySelectorAll("#col .hist > .hist")) { parkIO.unobserve(w); parkIO.observe(w); } }
@@ -1417,24 +1545,72 @@ function unparkAll() {
   for (const w of document.querySelectorAll("#col .hist[data-parked]")) unparkBlock(w);
   clearTimeout(unparkAll.t); unparkAll.t = setTimeout(parkSweep, 8000);      // a search, then a rest: the far blocks close again
 }
-function foldHistory(col) {
-  if (!col || col.childElementCount < FOLD_AT) return 0;
-  const kids = []; for (const n of col.children) if (!n.classList.contains("hist") && n.id !== "trustBar") kids.push(n);
-  if (kids.length < FOLD_AT) return 0;
+function foldSpans(kids) {                       // where the blocks begin and end
   const limit = kids.length - FOLD_KEEP, spans = [];
   for (let a = 0, i = 1; i <= limit; i++) {
     const n = i - a;
     if ((n >= FOLD_SIZE && kids[i].classList.contains("msg-user")) || n >= FOLD_SIZE * 3) { spans.push([a, i]); a = i; }
   }
+  return spans;
+}
+const unfolded = col => [...col.children].filter(n => !n.classList.contains("hist") && n.id !== "trustBar");
+function foldBlock(nodes) {
+  const w = document.createElement("div"); w.className = "hist"; w.style.cssText = "content-visibility:visible;contain:layout";
+  for (const n of nodes) { n.classList.remove("enter"); w.appendChild(n); }
+  return w;
+}
+/* The same for a chat that is not shown yet (0.0.52): each block is laid out by itself in a hidden box as wide as the
+   column, with room for clicks between them. The whole history measured at once held the window for most of a second. */
+async function foldStage(st, live) {
+  const col = $("#col"), conv = $("#conv"), kids = unfolded(st); if (!col || !conv || kids.length < FOLD_AT) return;
+  const cs = getComputedStyle(col), host = document.createElement("div"), made = []; let h = 0;
+  host.className = "col"; host.setAttribute("aria-hidden", "true"); host.inert = true;
+  host.style.cssText = `position:absolute;visibility:hidden;top:0;height:0;overflow:hidden;box-sizing:content-box;padding:0;margin:0;max-width:none;width:${col.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)}px`;
+  conv.appendChild(host);
+  try {
+    for (const [a, b] of foldSpans(kids)) {
+      const w = foldBlock(kids.slice(a, b)); host.appendChild(w);
+      const x = realH(w); h += x; w.style.cssText = `contain-intrinsic-size:auto ${x}px`; w.dataset.unwatched = "1"; made.push(w);
+      await breathe(); if (!live()) return;
+    }
+    if (!made.length) return;
+    const outer = document.createElement("div"); outer.className = "hist histo"; outer.dataset.h = String(h); outer.style.cssText = `contain-intrinsic-size:auto ${h}px`;
+    outer.append(...made); st.prepend(outer);
+  } finally { host.remove(); }
+}
+// The window got another width: every block has another height. Each is measured again, a block at a time, before it is
+// scrolled to; one above the screen moves the scroll by the difference.
+let foldW = 0, foldT = 0;
+function foldResized(conv) {
+  const w = conv.clientWidth; if (!w || w === foldW) return;
+  const first = !foldW; foldW = w; if (first) return;
+  clearTimeout(foldT); foldT = setTimeout(async () => {
+    const outer = $("#col > .histo"); if (!outer) return;
+    outer.style.contain = "layout"; outer.style.contentVisibility = "visible";
+    for (const b of [...outer.children].reverse()) {
+      if (foldW !== w || !b.isConnected) return;
+      const top = conv.getBoundingClientRect().top, was = realH(b), above = b.getBoundingClientRect().bottom <= top;
+      const p = PARKED.get(b); if (p) { PARKED.delete(b); delete b.dataset.parked; b.replaceChildren(...p.kids); b.style.height = ""; }
+      b.style.contain = "layout"; b.style.contentVisibility = "visible"; const d = realH(b) - was;
+      if (above && Math.abs(d) >= .5) { conv.scrollTop += d; S.convTop = conv.scrollTop; }
+      await new Promise(f => requestAnimationFrame(() => f())); await breathe();        // painted once at this size: the browser keeps it
+      b.style.contentVisibility = b.style.contain = "";
+    }
+    outer.style.contentVisibility = outer.style.contain = ""; parkSweep();
+  }, 250);
+}
+function foldHistory(col) {
+  if (!col || col.childElementCount < FOLD_AT) return 0;
+  const kids = unfolded(col);
+  if (kids.length < FOLD_AT) return 0;
+  const spans = foldSpans(kids);
   if (!spans.length) return 0;
   const conv = $("#conv"), fromEnd = conv ? conv.scrollHeight - conv.scrollTop : 0, made = [];
   for (const [a, b] of spans) {
-    const w = document.createElement("div"); w.className = "hist"; w.style.cssText = "content-visibility:visible;contain:layout";
-    col.insertBefore(w, kids[a]);
-    for (const n of kids.slice(a, b)) { n.classList.remove("enter"); w.appendChild(n); }
-    made.push(w);
+    const at = document.createComment(""); kids[a].before(at);
+    const w = foldBlock(kids.slice(a, b)); at.replaceWith(w); made.push(w);
   }
-  const hs = made.map(w => w.offsetHeight);       // one layout: the size each block keeps while it is skipped
+  const hs = made.map(realH);       // one layout: the size each block keeps while it is skipped
   made.forEach((w, k) => { w.style.cssText = `contain-intrinsic-size:auto ${hs[k]}px`; parkWatch(w); });
   let outer = col.querySelector(":scope > .hist.histo");
   if (!outer) { outer = document.createElement("div"); outer.className = "hist histo"; outer.dataset.h = "0"; col.insertBefore(outer, made[0]); }
@@ -1449,42 +1625,50 @@ function leavePreview() { if (typeof PVX !== "undefined" && PVX.open) closePrevi
 function openThread(id, fresh, find) {
   clearColHandlers(); window.navPush?.("chat:" + id);
   if (!(S.cur && S.cur.id === id && !fresh)) leavePreview();      // a file open beside another chat is not carried into this one
+  const from = S.view !== "chat" ? "page" : S.cur ? "chat" : "home";
   const seen = S.threads.find(t => t.id === id);
   if (seen?.unread) { seen.unread = false; post(`/api/threads/${id}`, {action: "seen"}).catch(() => {}); }
   store("last_chat", id);
   S.view = "chat"; S.pjId = ""; S.draft.pid = "";
   $("#app").classList.remove("sideopen");
   leaveChat(S.cur);
+  const back = !S.panel && S.panelWas; if (back) S.panel = back; S.panelWas = null;      // shut by a page or a project (panelAway)
   const known = S.threads.find(t => t.id === id);
   if (known) { const m = isCodeThread(known) ? "code" : "chat"; if (S.mode !== m) { S.mode = m; store("appmode", m); syncMode(); } }
   const hit = !fresh && CACHE.get(id);
   S.cur = {id, total: 0, view: fresh ? {id, state: "starting", harness: {id: S.draft.harness}, model: S.draft.model || S.models?.default, mode: S.draft.mode || defaultMode(), events: []} : null, epoch: -1, groups: null, live: null, tools: {}, pollT: null, turn: 0, log: [], q: [], find: find || ""};
   if (!fresh && known) S.cur.view = {id, title: known.title, state: known.state, kind: known.kind, workdir: known.workdir, scratch: known.scratch, project_id: known.project_id || "", pinned: known.pinned, harness: harness(known.harness), events: [], prefill: true};
-  const cur = S.cur;
+  const cur = S.cur; cur.place = !fresh && PLACE.get(id) || null;
   S.pinned = true; setWorking(null);
   window.renderGoal010?.(cur);                         // the other chat's goal card goes; this one's comes with its view
   closePop();
-  beginStage(cur);
-  if (hit) {                                     // replay what we already had, off-screen, then ask only for the rest
+  beginStage(cur); arrive(cur, from);
+  if (hit && hit.log.length > SLICE * 2) { cur.view = Object.assign(cur.view || {}, hit.view, {events: []}); replaySlices(cur, hit); }
+  else if (hit) {                                // replay what we already had, off-screen, then ask only for the rest
     cur.view = Object.assign(cur.view || {}, hit.view, {events: []}); cur.total = hit.total; cur.next = hit.next; cur.epoch = hit.epoch; cur.turn = 0;
     for (const ev of hit.log) { cur.log.push(ev); applyEv(ev); }
     cur.turn = hit.turn || cur.turn; flushLive(cur); commitStage(cur); cur.cached = true;
   }
-  renderSide(); if (cur.view) { renderTop(); renderBar(); } $("#input").value = ""; restoreDraft(); resetInput($("#input")); poll();
+  renderSide(); if (cur.view) { renderTop(); renderBar(); } $("#input").value = ""; restoreDraft(); resetInput($("#input")); if (back) renderPanel(); poll();
 }
 // A command's approval card for a person who does not read shell: one plain line, the file it writes shown under its name,
 // and the exact command (scratch paths and all) folded under "Details".
 // release review, 0.0.18: "in <folder>" only for a file that goes there; a temporary or outside place is named as such
 function apWhere(f, folder) { return f.where === "outside" ? ` outside this folder (${f.path})` : f.where === "temp" ? " in a temporary folder" : ` in ${folder}`; }
+// The words of a card, in the chosen language. The server writes titles in English (agent/core.py); strings/en.json holds
+// each under ap.*. A title it does not know (an outside agent's own words) is asked about as it is, never guessed at.
+const apTitle = s => TW("ap.", s) ?? TW("ap.", String(s).replace(/\)\?$/, ")")) ?? T("approval.other", {what: ltr(s)});
+const apLine = s => TW("ap.", s) ?? s;
+const apPlain = s => { const x = TW("ap.", String(s).replace(/\?$/, "") + "?") ?? TW("ap.", s); return x === null || MP_LANG === "en" ? String(s) : x.replace(/[?\u061f]$/, ""); };   // the same words, not asked
 function plainApproval(ev, folder) {   // the plain line, never the title twice
   const f = ev.file, line = f ? `Save ${f.name}${apWhere(f, folder)}${f.run ? " and run it" : ""}` : String(ev.sum || "");
-  return `${!f && line.replace(/\?$/, "") === String(ev.title || "").replace(/\?$/, "") ? "" : `<p class="apone">${esc(line)}</p>`}${f ? `<div class="apfile"><span class="apfn">${esc(f.name)}</span><pre>${esc(f.text)}</pre></div>` : ""}<details class="apdet"><summary>Details</summary><pre>${esc(ev.detail)}</pre></details>`;
+  return `${!f && line.replace(/\?$/, "") === String(ev.title || "").replace(/\?$/, "") ? "" : `<p class="apone">${esc(apPlain(line))}</p>`}${f ? `<div class="apfile"><span class="apfn">${esc(f.name)}</span><pre>${esc(f.text)}</pre></div>` : ""}<details class="apdet"><summary>${T("file.details")}</summary><pre>${esc(ev.detail)}</pre></details>`;
 }
 function resetChat(cur) {                        // the history changed under us (undo, rewind): rebuild from the start
   stopStream(cur); cur.total = 0; cur.next = 0; cur.log = []; cur.epoch = -2; cur.turn = 0; beginStage(cur);
 }
 async function poll() {
-  const cur = S.cur; if (!cur) return;
+  const cur = S.cur; if (!cur || cur.slicing) return;        // its history is being drawn: that ends in a poll of its own
   clearTimeout(cur.pollT);
   let v;
   try { v = await api(`/api/agent/${cur.id}?since=${cur.total}`); }
@@ -1492,6 +1676,10 @@ async function poll() {
     if (S.cur !== cur) return;
     if (/not found/i.test(e.message)) { colEl().insertAdjacentHTML("beforeend", `<div class="note bad">This chat is gone.</div>`); commitStage(cur); return; }
     cur.fails = (cur.fails || 0) + 1;            // keep trying: one dropped request must not freeze a running chat
+    if (cur.arriving && cur.stage && !$("#col > .noopen")) {      // the chat that was open stayed on screen under this one's name
+      arrived(); emptyCol(`<div class="note noopen">${T("chat.not_opened")} <button class="linkbtn" type="button">${T("chat.try_again")}</button></div>`);
+      $("#col > .noopen button").onclick = () => { if (S.cur === cur) { cur.fails = 0; poll(); } };
+    }
     let n = $("#pollErr"); if (!n && cur.fails > 1) { ($("#col") || colEl()).insertAdjacentHTML("beforeend", `<div class="note bad" id="pollErr"></div>`); n = $("#pollErr"); }
     // One state, said once (F13): the line says it is reconnecting and the footer says the same, not "Writing".
     if (n) { n.textContent = "meshpool lost touch with this chat. Reconnecting. If it does not come back, reload the window. "; if (!$("button", n)) { const b = document.createElement("button"); b.className = "linkbtn"; b.textContent = "Reload"; b.onclick = () => location.reload(); n.appendChild(b); } }
@@ -1499,8 +1687,14 @@ async function poll() {
     cur.pollT = setTimeout(poll, Math.min(15000, 500 * 2 ** cur.fails));
     return;
   }
-  if (S.cur !== cur) return;
+  if (S.cur !== cur || cur.slicing) return;         // an answer that crossed another one: the first is being drawn
   if (cur.fails) { cur.fails = 0; $("#pollErr")?.remove(); }
+  if (cur.stage && !cur.total && (v.events || []).length > SLICE * 2) {
+    const st = cur.stage; cur.slicing = true;
+    try { await drawSlices(cur, v, st); } finally { cur.slicing = false; }
+    if (S.cur !== cur) return;
+    if (cur.stage !== st) return poll();         // undone or rewound meanwhile: a new list was begun
+  }
   const before = cur.total;
   const again = ingest(cur, v);
   if (again) return poll();
@@ -1512,6 +1706,38 @@ async function poll() {
     : document.hidden ? 60000 : Math.min(30000, 5000 * (1 + cur.quiet));
   cur.pollT = setTimeout(poll, delay);
 }
+// A long history is drawn a slice at a time, off screen, with room for clicks and keys between the slices: 3,000 items in
+// one go held the window for 0.6 s, and for over 2 s on a slow computer. The last item is left to ingest, which shows the
+// chat: with a whole slice left, ingest folded a second part of the history as the chat appeared.
+const SLICE = 150, breathe = () => new Promise(done => { const ch = new MessageChannel(); ch.port1.onmessage = done; ch.port2.postMessage(0); });
+async function drawSlices(cur, v, st) {
+  const evs = v.events, was = cur.view, live = () => S.cur === cur && cur.stage === st;
+  cur.view = Object.assign({}, was, v, {events: []});        // the events ask the chat for its folder, model and totals
+  try {
+    while (evs.length > 1 && live()) { takeEvents(cur, evs.splice(0, Math.min(SLICE, evs.length - 1))); drainQ(cur, true); await breathe(); }
+    if (live()) await foldStage(st, live);
+  } finally { if (cur.stage === st) cur.view = was; }
+}
+// The same for a chat that was open before: what the page already had, then the server is asked for the rest.
+async function replaySlices(cur, hit) {
+  const st = cur.stage, live = () => S.cur === cur && cur.stage === st;
+  cur.slicing = true;
+  try {
+    for (let i = 0; i < hit.log.length && live(); i += SLICE) { for (const ev of hit.log.slice(i, i + SLICE)) { cur.log.push(ev); applyEv(ev); } await breathe(); }
+    if (live()) await foldStage(st, live);
+    if (live()) { cur.total = hit.total; cur.next = hit.next; cur.epoch = hit.epoch; cur.turn = hit.turn || cur.turn; flushLive(cur); commitStage(cur); cur.cached = true; }
+  } finally { cur.slicing = false; }
+  if (S.cur === cur) poll();
+}
+function takeEvents(cur, evs) {
+  let got = 0;
+  for (const ev of evs) {
+    if (typeof ev.i === "number") { if (ev.i < (cur.next || 0)) continue; cur.next = ev.i + 1; }   // the stream and a poll can overlap
+    if (ev.type === "tool_start") { const raw = ev.name || ""; const nm = ev.mcp ? raw.split("__").slice(2).join("__") : raw; ev.label = TOOL_LABEL[nm] || plainTool(nm, ev.mcp, "run"); }
+    cur.q.push(ev); got++;
+  }
+  return got;
+}
 // Take one view of the chat (from a poll or the stream): queue its new events and update the chrome around them.
 function ingest(cur, v) {
   if (S.cur !== cur) return;
@@ -1520,14 +1746,12 @@ function ingest(cur, v) {
   cur.epoch = v.epoch; cur.total = Math.max(cur.total || 0, v.total || 0);
   const prevState = cur.view?.state, prevGoal = cur.view?.goal;
   const evs = v.events || []; v = Object.assign({}, v); delete v.events;
+  const lt = S.threads.find(x => x.id === cur.id)?.title || "";     // the list calls a second "Plan" "Plan (2)": keep that one name
+  if (v.title && lt.startsWith(v.title) && /^ \(\d+\)$/.test(lt.slice(v.title.length))) v.title = lt;
   cur.view = Object.assign(cur.view || {}, v); delete cur.view.prefill;
+  if (v.rate_wait) cur.rateAt = Date.now();                   // its seconds count from this moment
   const inpEl = $("#input"); if (inpEl) { inpEl.disabled = !!v.readonly; if (v.readonly) inpEl.placeholder = "This chat's folder is gone, so it can't continue. Start a new chat."; }
-  let got = 0;
-  for (const ev of evs) {
-    if (typeof ev.i === "number") { if (ev.i < (cur.next || 0)) continue; cur.next = ev.i + 1; }   // the stream and a poll can overlap
-    if (ev.type === "tool_start") { const raw = ev.name || ""; const nm = ev.mcp ? raw.split("__").slice(2).join("__") : raw; ev.label = TOOL_LABEL[nm] || plainTool(nm, ev.mcp, "run"); }
-    cur.q.push(ev); got++;
-  }
+  const got = takeEvents(cur, evs);
   if (got) { wakeFrame(); cur.lastEvAt = Date.now(); cur.stalled = false; $("#waitNote")?.remove(); }
   if (cur.stage || document.hidden) { flushQ(cur); }          // history, or a hidden tab (no animation frames): apply at once
   if (cur.stage) commitStage(cur);
@@ -1543,7 +1767,8 @@ function ingest(cur, v) {
   if ("goal_state" in v) window.renderGoal010?.(cur);   // goal mode: the card above the thread (goal.js)
   renderTrust(cur);
   if (first && S.panel) renderPanel();
-  if (first) scrollConv(true);
+  if (first && S.pinned) scrollConv(true);
+  if (!cur.stage) cur.place = null;                          // used: a chat rebuilt later (undo, rewind) opens at its end
   if (!cur.ready) setTimeout(() => { if (S.cur === cur && !cur.stage) cur.ready = true; }, 50);
   if (prevState && prevState !== v.state && S.panel === "session") S.spTick?.();     // 4 s while it works, 15 s while idle
   if (prevState && prevState !== v.state && !busy) { loadThreads(); renderBranch(true); if (S.panel === "diff") renderPanel(); }
@@ -1786,11 +2011,13 @@ function workWords(a, max = 64) {
 }
 function workTick(cur) {
   if (!cur) return;
-  const g = cur.group; if (g && g.isConnected && !g.dataset.done && g._t0) { const el = $(".gel", g), s = fmtDur((Date.now() - g._t0) / 1000); if (el && el.textContent !== s) el.textContent = s; }
+  // The reply is over and the server is still putting things away: that is not work the reader waits for. Anything new
+  // (applyEvRaw) or 3 s of it is, and the line comes back.
+  if (cur.overAt && Date.now() - cur.overAt < 3000) { setWorking(null); return; }
   const waiting = cur.view?.state === "waiting";   // the server says what it waits on; a stale card in the column must not hide Working
   const pd = cur.working ? planData() : null;
   if (cur.working && !waiting && cur.deckBuilding && !cur.down) setWorking(cur.jobStage ? statusWords(cur) : "Drafting slides");   // the deck card keeps its own time
-  else if (cur.working && !waiting) setWorking((cur.fails || 0) > 1 ? "Reconnecting" : cur.down ? "Waiting for the model service" : cur.jobStage && !cur.live ? statusWords(cur) : pd ? planLine(pd) : cur.live ? "Writing the answer" : statusWords(cur), Math.round((Date.now() - (cur.since || Date.now())) / 1000));
+  else if (cur.working && !waiting) setWorking((cur.fails || 0) > 1 ? "Reconnecting" : cur.down ? "Waiting for the model service" : cur.view?.rate_wait ? T("busy.footer") : cur.jobStage && !cur.live ? statusWords(cur) : pd ? planLine(pd) : cur.live ? "Writing the answer" : statusWords(cur), Math.round((Date.now() - (cur.since || Date.now())) / 1000));
   else if (cur.view?.state !== "starting" && Date.now() > (S.sendHold || 0)) setWorking(null);
   // A long wait on the model (no reply text, no step running) gets a line in the chat after 20 s, with Stop. It is
   // drawn by this same tick, so it costs no timer of its own.
@@ -1799,8 +2026,20 @@ function workTick(cur) {
   // The server says whether a model request is in flight (view.model_inflight). None in flight and 60 s of quiet means
   // the turn is stuck, not slow: say so and offer Try again. A request with nothing back offers it after 90 s.
   const stuck = quiet >= 60 && cur.view?.model_inflight === false && !cur.gateEl && !cur.down;
-  if (!cur.stalled) waitNote(quiet >= 20 && !cur.down && !cur.retrying && !(cur.deckBuilding && !stuck) ? quiet : 0, stuck, quiet >= 90);   // a deck build has its own progress card; the service-down line already says what it waits for
+  if (cur.working) busyTick(cur);
+  if (!cur.stalled) waitNote(quiet >= 20 && !cur.down && !cur.view?.rate_wait && !cur.retrying && !(cur.deckBuilding && !stuck) ? quiet : 0, stuck, quiet >= 90);   // a deck build has its own progress card; the service-down line already says what it waits for
 }
+// The model service answers "too many requests" to every try: what is happening, when the next try is and when meshpool
+// gives up. The server's view says both (rate_wait, seconds from now), so the time left only ever goes down, however
+// many tries there are, and a reloaded page shows the same.
+function busyWords(cur) {
+  const w = cur.view?.rate_wait; if (!w) return T("busy.short");
+  const gone = (Date.now() - (cur.rateAt || Date.now())) / 1000, next = Math.round(w.next - gone), left = w.left - gone;
+  const dur = n => n < 90 ? T("busy.sec", {n}) : T("busy.min", {n: Math.round(n / 60)}), wait = {next: dur(next), left: T("busy.min", {n: Math.max(1, Math.round(left / 60))})};
+  if (w.why === "usage") return T("busy.usage", wait);
+  return w.left - w.next < 2 ? T(next > 0 ? "busy.last" : "busy.last_now", wait) : T(next > 0 ? "busy.wait" : "busy.now", wait);
+}
+function busyTick(cur) { const el = cur.retryEl; if (el?.dataset.busy && el.isConnected) setTxt($(".dn", el), busyWords(cur)); }
 // The service-down line in plain words: no "model endpoint", no error name, no attempt count. It names the endpoint's
 // host when the server sends it ("Can't reach llm.meshpool.ai."), so the user knows which service is out (B5).
 function downWords(ev) {
@@ -1842,7 +2081,7 @@ function waitNote(secs, stuck, again, text) {
   if (!n) {
     const col = $("#col"); if (!col) return;
     n = document.createElement("div"); n.id = "waitNote"; n.className = "note waitnote"; n.setAttribute("role", "status");
-    n.innerHTML = `<span class="dot run"></span><span class="wn"></span><button class="linkbtn" data-retry type="button" hidden>Try again</button><button class="linkbtn" data-stop type="button">Stop</button>`;
+    n.innerHTML = `<span class="dot run"></span><span class="wn"></span><button class="linkbtn" data-retry type="button" hidden>${T("chat.try_again")}</button><button class="linkbtn" data-stop type="button">${T("composer.stop")}</button>`;
     $("[data-stop]", n).onclick = () => stopNow();
     $("[data-retry]", n).onclick = () => retryLast();
     col.appendChild(n); scrollConv();
@@ -1854,7 +2093,12 @@ function waitNote(secs, stuck, again, text) {
   const rb = $("[data-retry]", n); if (rb) rb.hidden = !(stuck || again);
 }
 // ---- scrolling: follow the end while the reader is at the end; never pull them back once they scroll up
-function scrollConv(force) { const c = $("#conv"); if (!c) return; if (force) { S.pinned = true; S.userScrollAt = 0; } if (S.pinned) { c.scrollTop = c.scrollHeight; S.convTop = c.scrollTop; $(".jumpdown")?.setAttribute("hidden", ""); } }
+// How far the chat can scroll. A move up that comes with another length, or right after the column was changed
+// (S.drew), is the page drawing again: shorter for a moment, then taller, at times to the very same length. It is not
+// somebody going up. Code that brings an earlier line into view says so: S.pinned = false.
+const convLen = c => c.scrollHeight - c.clientHeight;
+function bringUp(el) { const c = $("#conv"), was = c?.scrollTop; el?.scrollIntoView({block: "nearest"}); if (c && c.scrollTop < was - 2) S.pinned = false; }
+function scrollConv(force) { const c = $("#conv"); if (!c) return; if (force) { S.pinned = true; S.userScrollAt = 0; } if (S.pinned) { c.scrollTop = c.scrollHeight; S.convTop = c.scrollTop; S.convLen = convLen(c); $(".jumpdown")?.setAttribute("hidden", ""); } }
 // A card that needs an answer (an approval, a question): brought into view only for a reader at the end. Someone who
 // scrolled up to read is not pulled down (owner, Dec 2026: "I need to be able to swipe away without it constantly
 // bringing me back"); the pill says an answer is waiting instead.
@@ -1882,18 +2126,25 @@ function setupScroll() {
   conv.addEventListener("touchstart", e => { mine(); touchY = e.touches[0]?.clientY ?? null; }, {passive: true});
   conv.addEventListener("touchmove", e => { mine(); const y = e.touches[0]?.clientY; if (touchY !== null && y > touchY + 2) away(); }, {passive: true});
   conv.addEventListener("keydown", e => { if (["PageUp", "ArrowUp", "Home", "PageDown", "ArrowDown", "End", " "].includes(e.key)) mine(); if (["PageUp", "ArrowUp", "Home"].includes(e.key) || (e.key === " " && e.shiftKey)) away(); });
-  conv.addEventListener("mousedown", e => { if (e.target === conv) mine(); });   // the scroll bar
+  let held = false;                                                              // the scroll bar, for as long as it is held
+  conv.addEventListener("mousedown", e => { if (e.target === conv) { mine(); held = true; } });
+  for (const t of ["mouseup", "mousemove"]) document.addEventListener(t, e => { if (held && !(e.buttons & 1)) { held = false; mine(); } }, {passive: true, capture: true});
+  if (window.MutationObserver) {
+    let n = 0;
+    new MutationObserver(() => { const k = ++n; S.drew = true; requestAnimationFrame(() => setTimeout(() => { if (k === n) S.drew = false; }, 100)); }).observe(col, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "style", "hidden", "open"]});
+  }
   conv.addEventListener("scroll", () => {
     const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
-    if (S.settling && S.pinned) { if (gap > 1) conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; return; }   // a chat being drawn, not the reader
-    const reader = Date.now() - (S.userScrollAt || 0) < 1000;
+    if (S.settling && S.pinned) { if (gap > 1) conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; S.convLen = convLen(conv); return; }   // a chat being drawn, not the reader
+    const reader = held || Date.now() - (S.userScrollAt || 0) < 1000;
     const up = S.convTop !== undefined && conv.scrollTop < S.convTop - 2;
     // moved up: by the reader, any amount lets go; by the page (find, a card brought into view, a resize keeping the
     // line being read), when that leaves it far from the end, as before
-    if (up && gap > 2 && (reader || gap >= 80)) away();
+    const drawn = S.view === "chat" && !!S.cur && (S.drew || convLen(conv) !== S.convLen);
+    if (up && gap > 2 && (reader || gap >= 80 && !drawn)) away();
     if (gap < 8) S.pinned = true;                       // at the very end: follow it
-    else if (S.pinned && !up) conv.scrollTop = conv.scrollHeight;   // new text grew under a reader who follows the end
-    S.convTop = conv.scrollTop;
+    else if (S.pinned && (!up || drawn)) conv.scrollTop = conv.scrollHeight;   // new text grew under a reader who follows the end
+    S.convTop = conv.scrollTop; S.convLen = convLen(conv);
     const g = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
     if (S.pinned || g < 160) jd.textContent = "Jump to latest";
     jd.hidden = g < 160 || S.view !== "chat" || !S.cur; }, {passive: true});
@@ -1912,8 +2163,9 @@ function setupScroll() {
     if (!col.style.minHeight && h < hold.h - 1 && S.pinned && S.cur?.busy && !S.settling) { col.style.minHeight = hold.h + "px"; recheck(); return; }
     if (!col.style.minHeight) hold.h = h;
   };
-  if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (S.view !== "chat" || !S.cur) { jd.hidden = true; return; } keep(); if (S.pinned) { conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; } else { const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight; jd.hidden = gap < 160; } }); ro.observe(col); ro.observe(conv); }
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (S.view !== "chat" || !S.cur) { jd.hidden = true; return; } keep(); if (S.pinned) { conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; S.convLen = convLen(conv); } else { S.placing?.(); const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight; jd.hidden = gap < 160; } }); ro.observe(col); ro.observe(conv); }
   steadyHistory(conv, col);
+  if (window.ResizeObserver) { foldW = 0; new ResizeObserver(() => foldResized(conv)).observe(conv); }
   wakeFrame();
 }
 /* Steady history (0.0.43): an item above the screen that changes height moves the scroll by as much, so the line being
@@ -1923,7 +2175,8 @@ function setupScroll() {
    the scroll, and Chromium did not here either, so the page corrects it; the browser's own anchoring is off (.conv in
    app.css) so the two never both correct one change. An item first seen, put away (a parked block's elements) or
    brought back is only recorded: unparkBlock corrects for a whole block. A reader who follows the end is kept there by
-   the column's own observer instead. */
+   the column's own observer instead.
+   Items no longer have guesses since 0.0.52 (app.css): this is for a picture that arrives or a step that is opened. */
 function steadyHistory(conv, col) {
   if (!window.ResizeObserver || !window.MutationObserver || !conv || !col) return;
   const seen = new WeakMap();
@@ -2153,9 +2406,9 @@ const inCol = n => !!n && (n.isConnected || !!S.cur?.stage?.contains(n));
 function workGroup() {
   const cur = S.cur;
   if (cur.group && cur.group === colEl().lastElementChild) return cur.group;
+  if (inCol(cur.group)) bumpGroup(cur.group, true);    // work goes on below another line: the steps above it are over
   const d = document.createElement("details"); d.className = "work"; d.open = !!S.steps; d.dataset.n = "0";
-  d.innerHTML = `<summary><span class="chev">${ICON.chevR}</span><span class="gdots" aria-hidden="true"><i></i><i></i><i></i></span><span class="wl">Working</span><span class="gel"></span></summary><div class="rows"></div>`;
-  d._t0 = Date.now();
+  d.innerHTML = `<summary><span class="chev">${ICON.chevR}</span><span class="gdots" aria-hidden="true"><i></i><i></i><i></i></span><span class="wl">Working</span></summary><div class="rows"></div>`;
   colEl().appendChild(d); cur.group = d; return d;
 }
 // A step that failed and then worked when the agent tried the same thing again is "retried", not a problem to count.
@@ -2184,9 +2437,9 @@ function bumpGroup(g, done) {
   if (done) g.dataset.done = "1";
   const n = $$(".tool", g).length; const fails = groupFails(g);
   // U2: when every step failed, the warning on the answer says so once; the open steps show each failure
-  $(".wl", g).textContent = `${n} step${n === 1 ? "" : "s"}${fails && !g.dataset.allbad ? `, ${fails} had a problem` : ""}`;
+  const steps = T(n === 1 ? "chat.step_one" : "chat.steps", {n}); $(".wl", g).textContent = fails && !g.dataset.allbad ? T("chat.steps_problem", {steps, n: fails}) : steps;
   g.classList.toggle("empty", !n && !!(done || g.dataset.done));    // a finished group with no steps ("0 steps") is not shown
-  if (done) { g.dataset.done = "1"; g.open = !!S.steps || !!g.dataset.allbad || !!$(".appr:not(.done)", g); const el = $(".gel", g); if (el) el.textContent = ""; $(".gdots", g)?.remove(); }
+  if (done) { g.dataset.done = "1"; g.open = !!S.steps || !!g.dataset.allbad || !!$(".appr:not(.done)", g); $(".gdots", g)?.remove(); }
 }
 // B9: every step of the turn failed. The answer gets a warning above it ("None of the steps worked") and the turn's
 // steps open, so a confident "I created hello.py" over failed steps never reads as success.
@@ -2197,13 +2450,24 @@ function stepsFailed(cur, ev) {
     if (n.classList.contains("work")) { n.dataset.allbad = "1"; bumpGroup(n, true); }
     if (n.classList.contains("msg-ai") && !n.previousElementSibling?.classList.contains("stepwarn")) {
       const w = document.createElement("div"); w.className = "stepwarn"; w.setAttribute("role", "note");
-      w.innerHTML = `${ICON.warn}<span>${esc(ev.text || "None of the steps worked")}</span>`;
+      w.innerHTML = `${ICON.warn}<span>${esc(!ev.text || ev.text === MP_STRINGS.en["chat.none_worked"] ? T("chat.none_worked") : ev.text)}</span>`;
       if (ev.summary) w.title = ev.summary;
       n.before(w); n.classList.add("allbad");
     }
   }
 }
-function closeGroup() { const g = S.cur.group; if (inCol(g)) bumpGroup(g, true); S.cur.group = null; }
+function closeGroup() { const g = S.cur.group; if (inCol(g)) { bumpGroup(g, true); joinSteps(); } S.cur.group = null; }
+// Finished steps with nothing between them are one line, not "2 steps" three times: what stood between (a line about a
+// check, a draft that was replaced) is gone. Steps that all failed keep their own line, which is open.
+function joinSteps() {
+  for (let g = colEl().lastElementChild; g; ) {
+    const up = g.previousElementSibling;
+    if (g.classList.contains("msg-user") && !g.classList.contains("steer")) break;
+    const both = up && [up, g].every(x => x.matches(".work[data-done]:not([data-allbad])") && !$(".appr:not(.done)", x));
+    if (both) { const to = $(".rows", up); [...$(".rows", g).childNodes].forEach(n => to.appendChild(n)); up.open = up.open || g.open; g.remove(); bumpGroup(up); }
+    g = up;
+  }
+}
 const GOAL_NEXT = "Continue working toward the goal.";
 const RESUME_NEXT = "Continue where you left off.";
 // U-C4: the hidden context a message carries after a zero-width space ("Today is ...", the rules) is never shown,
@@ -2223,9 +2487,14 @@ function stripNotes(t) {
 }
 const hideCtx = t => stripNotes(String(t || "").replace(/\n*\u200b(?:Today is |\[[Mm]eshpool\]|\[Session start hook\]|\(From the connected app)[\s\S]*$/, "").replace(/\n\n\u200b[\s\S]*$/, ""));
 const stripGoal = t => hideCtx(t).replace(/\n*^\W*GOAL:\s*(DONE|CONTINUE|READY|NEEDS YOU|BLOCKED)\b.*$/gim, "").trimEnd();
-const RETRY_RX = /Trying again \(\d+ of \d+\)|^Rate limited by the endpoint|^Trying again without streaming/;   // old transcripts have no retry flag
+const RETRY_RX = /Trying again \(\d+ of \d+\)|^Rate limited by the endpoint|^The model is busy \(rate limited\)\. |^Trying again without streaming/;   // old transcripts have no retry flag
 // M43: a reply that was cut off while the engine retries must not read as a finished paragraph.
 function retryLine(el, text, ev) {
+  if (ev.busy) {
+    if (!el.dataset.busy) { el.dataset.busy = "1"; el.innerHTML = `<span class="dn"></span><span class="dacts"> <button class="linkbtn" type="button" data-dstop="1">${T("busy.stop")}</button></span>`; bindDownActs(S.cur, el); }
+    $(".dn", el).textContent = busyWords(S.cur); return;
+  }
+  delete el.dataset.busy;
   el.textContent = document.body.classList.contains("calm") ? T("calm.retrying") : text;
 }
 function markStopped(cur) {
@@ -2233,7 +2502,10 @@ function markStopped(cur) {
   if (!el || !(cur.liveText || cur.held || el.textContent.trim()) || el.querySelector(":scope > .stopmark")) return;
   const m = document.createElement("div"); m.className = "stopmark"; m.textContent = T("retry.stopped"); el.appendChild(m);
 }
-const clearRetry = () => $$(".note.retry", colEl()).forEach(n => n.remove());   // the call went through: the "trying again" notes are history
+const clearBusy = () => $$(".note.retry[data-busy]", colEl()).forEach(n => n.remove());   // the turn ended: its error line says it was busy
+// The call went through: the "trying again" notes are history. Looked for only when one was made: every message asks, and
+// a search through a long chat for each took a tenth of the time it needs to open.
+const clearRetry = () => { const cur = S.cur; if (!cur?.retried) return; cur.retried = false; $$(".note.retry", colEl()).forEach(n => n.remove()); };
 // OSS-12: one event that cannot be drawn must not break the page or the rest of a saved chat.
 function safe(fn) { try { return fn(); } catch (e) { try { console.warn("meshpool: could not draw part of this chat", e); } catch (_) {} } }
 // The checked answer is the one to read. The first answer stays under a fold only when it says something the final one
@@ -2246,6 +2518,24 @@ function dropRepeatedFold(cur, finalText) {
   if (!a.size || !b.size) return;
   let same = 0; for (const w of a) if (b.has(w)) same++;
   if (same / Math.min(a.size, b.size) >= 0.7 && same / Math.max(a.size, b.size) >= 0.5) d.remove();
+}
+/* A reply that is being checked stays on the screen until the next one begins (0.0.52). It went the moment a check was
+   announced, and when no other reply came the turn ended without its answer. */
+function foldDraft(cur) {
+  const w = cur.draft; cur.draft = null; if (!w || !w.el.isConnected) return;
+  const d = document.createElement("details"); d.className = "notedet fold";
+  d.innerHTML = `<summary>Draft before meshpool checked it</summary>`; w.el.replaceWith(d); d.appendChild(w.el);
+  cur.foldEl = d; cur.foldText = w.text; cur.foldAi = w.el;
+}
+function keepDraft(cur) {                        // the turn is over, or its reply is being corrected: the draft is the answer
+  const w = cur.draft || (cur.foldEl?.isConnected && cur.foldAi ? {el: cur.foldAi, text: cur.foldText} : null);
+  if (cur.foldEl?.isConnected && cur.foldAi && !cur.draft) cur.foldEl.replaceWith(cur.foldAi);
+  cur.draft = cur.foldEl = cur.foldAi = null; if (!w || !w.el.isConnected) return;
+  cur.lastAi = w.el; cur.lastText = w.text;
+  for (let i = cur.log.length - 1; i >= 0; i--) {
+    const e = cur.log[i]; if (e.type === "user" && !e.steer) break;
+    if (e.folded) { e.folded = false; break; }
+  }
 }
 function applyEv(ev) {
   try { return applyEvRaw(ev); }
@@ -2264,6 +2554,7 @@ function endLook(cur, why) {
 function applyEvRaw(ev) {
   const cur = S.cur, col = colEl();
   const add = (html, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; if (cls === "msg-ai" || cls === "msg-user") d.dir = "auto"; d.innerHTML = html; col.appendChild(d); return d; };
+  if (ev.type === "turn_end") cur.overAt = Date.now(); else if (/^(user|text_delta|assistant|tool_start|thought|review_round|approval)$/.test(ev.type)) cur.overAt = 0;
   if (questionEv(ev, add)) return;
   switch (ev.type) {
     case "queued": {
@@ -2280,12 +2571,12 @@ function applyEvRaw(ev) {
       if (String(ev.text).trim() === RESUME_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Picking up where it left off</span>`, "goalturn"); break; }
       if (String(ev.text).trim() === GOAL_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Continuing toward the goal</span>`, "goalturn"); break; }
       if (ev.steer) { closeGroup(); add(`<div class="b"><span class="tag">Added while working</span> <button class="linkbtn" data-takeback title="Take it back before the agent reads it">Take back</button><br><span class="stx">${esc(ev.text)}</span></div>`, "msg-user steer"); $("#queuedChip")?.remove(); break; }
-      cur.officeEl?.remove(); cur.officeEl = null; cur.foldEl = null;   // "Starting the office tools..." was the wait before this message
-      closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; cur.tpaths = []; cur.ask = String(ev.text || ""); cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
-      { const mu = add(`<div class="macts" aria-hidden="false"><span class="mts">${cur.ready ? "just now" : ""}</span><button class="iconbtn" data-ma="edit" data-tip="Edit and send again" data-tip-pos="below" aria-label="Edit and send again">${ICON.pencil}</button><button class="iconbtn" data-ma="copy" data-tip="Copy" data-tip-pos="below" aria-label="Copy">${ICON.copy}</button><button class="iconbtn" data-ma="rewind" data-tip="Rewind to here" data-tip-pos="below" aria-label="Rewind to here">${ICON.undo}</button><button class="iconbtn" data-ma="fork" data-tip="Fork from here" data-tip-pos="below" aria-label="Fork from here">${ICON.branch}</button></div><div class="b">${ev.plan ? `<span class="tag">Plan mode</span><br>` : ""}${userBody(ev.text)}${ev.images && ev.images.length ? `<span class="att">${ICON.clip} ${ev.images.map(esc).join(", ")}</span>` : ""}</div>`, "msg-user"); mu.dataset.ei = ev.i; mu._text = String(ev.text ?? ""); cur.turnEi = ev.i; cur.lastFoot = null; cur.lastStep = ""; }
+      cur.officeEl?.remove(); cur.officeEl = null; cur.foldEl = cur.draft = null;   // "Starting the office tools..." was the wait before this message
+      closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; cur.tpaths = []; cur.xmade = []; cur.read = []; cur.lost = []; cur.ask = String(ev.text || ""); cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
+      { const mu = add(`<div class="macts" aria-hidden="false"><span class="mts">${cur.ready ? T("chat.just_now") : ""}</span><button class="iconbtn" data-ma="edit" data-tip="${T("chat.edit_resend")}" data-tip-pos="below" aria-label="${T("chat.edit_resend")}">${ICON.pencil}</button><button class="iconbtn" data-ma="copy" data-tip="${T("chat.copy")}" data-tip-pos="below" aria-label="${T("chat.copy")}">${ICON.copy}</button><button class="iconbtn" data-ma="rewind" data-tip="${T("chat.rewind")}" data-tip-pos="below" aria-label="${T("chat.rewind")}">${ICON.undo}</button><button class="iconbtn" data-ma="fork" data-tip="${T("chat.fork")}" data-tip-pos="below" aria-label="${T("chat.fork")}">${ICON.branch}</button></div><div class="b">${ev.plan ? `<span class="tag">Plan mode</span><br>` : ""}${userBody(ev.text)}${ev.images && ev.images.length ? `<span class="att">${ICON.clip} ${ev.images.map(esc).join(", ")}</span>` : ""}</div>`, "msg-user"); mu.dataset.ei = ev.i; mu._text = String(ev.text ?? ""); cur.turnEi = ev.i; cur.lastFoot = null; cur.lastStep = ""; }
       break; }
     case "text_delta":
-      if (!cur.live) { closeGroup(); cur.live = add("", "msg-ai"); cur.liveText = ""; mdRoot(cur.live); if (!cur.stage) easeStart(cur.live); }
+      if (!cur.live) { foldDraft(cur); closeGroup(); cur.live = add("", "msg-ai"); cur.liveText = ""; mdRoot(cur.live); if (!cur.stage) easeStart(cur.live); }
       cur.liveText += ev.text; cur.liveDirty = true; cur.activity = "Writing"; cur.activityTool = ""; break;
     // The half reply of a call that failed stays on screen, dimmed, while the next attempt catches up with it.
     case "stream_reset": if (cur.live) { if (cur.held == null || cur.liveText.length > cur.held.length) cur.held = cur.liveText; cur.liveText = ""; cur.liveDirty = false; cur.live.classList.add("held"); } break;
@@ -2297,26 +2588,23 @@ function applyEvRaw(ev) {
       break; }
     case "assistant":
       if (ev.look) endLook(cur, "");                  // the line under the reply says what the look saw: the wait is over
+      if (ev.append && cur.draft) { keepDraft(cur); ev.merged = true; }      // a line for the reply that was being checked
       if (ev.append && ev.merged && cur.lastAi && inCol(cur.lastAi) && cur.lastText) {
         const full = cur.lastText.replace(/\s+$/, "") + "\n\n" + stripGoal(ev.text); mdRender(cur.lastAi, full); cur.lastText = full;
         cur.lookEl?.remove(); cur.lookEl = null;       // "Looking at the result..." is over: the line under the reply says what it saw
         break; }
-      { const txt = stripGoal(ev.text); if (txt) clearRetry();
+      { const txt = stripGoal(ev.text); if (txt) { clearRetry(); foldDraft(cur); }
       S.sendHold = 0;
       if (cur.live) { cur.live.classList.remove("held"); if (txt) { mdRender(cur.live, txt); easeEnd(cur.live); cur.lastAi = cur.live; } else if (cur.held) { cur.lastAi = cur.live; } else cur.live.remove(); cur.live = null; cur.liveDirty = false; cur.held = null; }
       else if (txt) { closeGroup(); cur.lastAi = add("", "msg-ai"); mdRender(cur.lastAi, txt); } }
       cur.lastText = stripGoal(ev.text || "") || cur.lastText;
-      if (cur.foldEl && !ev.append && stripGoal(ev.text || "")) { dropRepeatedFold(cur, stripGoal(ev.text)); }
+      if (cur.foldEl && !ev.append && !ev.has_tools && stripGoal(ev.text || "")) { dropRepeatedFold(cur, stripGoal(ev.text)); }
       break;
     case "review_round": {                               // the reply above was written before the check: fold it away
       endLook(cur, "");                                  // this look is over: a second round writes its own line
       const el = cur.lastAi;
       if (ev.malformed) { if (el && el.isConnected) el.remove(); cur.lastAi = null; cur.lastText = ""; break; }   // a command, not an answer: it goes
-      if (el && inCol(el) && !el.closest("details")) {
-        const d = document.createElement("details"); d.className = "notedet fold";
-        d.innerHTML = `<summary>Draft before meshpool checked it</summary>`; el.replaceWith(d); d.appendChild(el);
-        cur.foldEl = d; cur.foldText = cur.lastText || el.textContent || "";
-      }
+      if (el && inCol(el) && !el.closest("details")) { foldDraft(cur); cur.draft = {el, text: cur.lastText || el.textContent || ""}; }
       cur.lastAi = null; cur.lastText = ""; break; }
     case "tool_start": {
       clearRetry();
@@ -2363,14 +2651,15 @@ function applyEvRaw(ev) {
       break; }
     case "approval": {
       const gKeep = cur.group && cur.group === col.lastElementChild ? cur.group : null;
-      for (const t of Object.values(cur.tools || {})) { const st = $(".st.run", t); if (st) { st.textContent = "Needs your approval"; const nm = t.dataset.name || ""; $(".tn", t).textContent = t.dataset.pbase || TOOL_BASE[nm] || TOOL_LABEL[nm] || nm; } }
+      for (const t of Object.values(cur.tools || {})) { const st = $(".st.run", t); if (st) { st.textContent = T("approval.needs_you"); st.dataset.ask = "1"; const nm = t.dataset.name || ""; $(".tn", t).textContent = apPlain(t.dataset.pbase || TOOL_BASE[nm] || TOOL_LABEL[nm] || nm); } }
       closeGroup();
-      const OPT = {allow_once: "Allow just this", allow_always: "Allow for this whole chat", reject_once: "Deny", reject_always: "Always deny"};
+      const OPT = {allow_once: T("approval.allow_once"), allow_always: T("approval.allow_chat"), reject_once: T("approval.deny"), reject_always: T("approval.deny_always")};
       // 0.0.19 wording, the same on every card: each answer says what it covers (the chat grant's reach is in its tip)
-      const fname = ev.folder === false || cur.view?.scratch ? "this chat's folder"       // a no-folder chat: never its scratch id
-        : ev.folder_name || String(cur.view?.workdir || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "this folder";
+      const fname = ev.folder === false || cur.view?.scratch ? T("approval.chat_folder")       // a no-folder chat: never its scratch id
+        : ltr(ev.folder_name || String(cur.view?.workdir || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop()) || T("approval.this_folder");
+      const named = (rx, d) => { const o = (ev.options || []).find(o => rx.test(o.kind)); return o ? OPT[o.kind] || o.label : d; };       // the buttons, by the names they carry
       const opts = ev.options && ev.options.length ? ev.options.map(o => `<button class="btn ${o.kind === "allow_once" ? "primary" : String(o.kind).startsWith("reject") ? "danger" : ""}" data-d="${esc(o.id)}">${esc(OPT[o.kind] || o.label)}</button>`).join("")
-        : `<button class="btn primary" data-d="yes">Allow just this</button>${ev.scope === "once" ? "" : `<button class="btn" data-d="always" title="For the rest of this chat: ${esc(ev.scope || (ev.kind === "edit" ? "edits in this folder" : ev.kind === "bash" ? "commands like this one" : "this tool"))}. Deletes that can't be undone still ask.">Allow for this whole chat</button>`}${ev.scope !== "once" && ev.folder !== false && ["edit", "bash", "mcp"].includes(ev.kind) ? `<button class="btn" data-d="save" title="Saves a rule for this folder in your own settings: this command and its subcommand with any arguments, file edits, or this tool. A test or build command that runs project code then runs whatever that code holds.">Always allow in ${esc(fname)}</button>` : ""}<button class="btn danger" data-d="no">Deny</button><input class="apnote" placeholder="${T('approval.note_ph')}" aria-label="${T('approval.note_label')}">`;
+        : `<button class="btn primary" data-d="yes">${T("approval.allow_once")}</button>${ev.scope === "once" ? "" : `<button class="btn" data-d="always" title="${esc(T("approval.chat_tip", {scope: apLine(ev.scope || (ev.kind === "edit" ? "edits in this folder" : ev.kind === "bash" ? "commands like this one" : "this tool"))}))}">${T("approval.allow_chat")}</button>`}${ev.scope !== "once" && ev.folder !== false && ["edit", "bash", "mcp"].includes(ev.kind) ? `<button class="btn" data-d="save" title="${esc(T("approval.folder_tip"))}">${esc(T("approval.allow_folder", {folder: fname}))}</button>` : ""}<button class="btn danger" data-d="no">${T("approval.deny")}</button><input class="apnote" placeholder="${T('approval.note_ph')}" aria-label="${T('approval.note_label')}">`;
       const title = String(ev.title || "").replace(/^(run a command|execute terminal|terminal)\s*:.*$/is, "Run this command?").replace(/^Approve edit:\s*(.+)$/i, "Change $1?");
       const g0 = gKeep;
       // Work: the plain line is the question ("Read a.csv and calculate the margins?"), not the program's name and its
@@ -2379,10 +2668,10 @@ function applyEvRaw(ev) {
       // An office card: plain lines of what will change, and the exact call folded under "Details" (0.0.19: the cards
       // showed edit_office_file's raw JSON and the model's own brief).
       const [plain, more] = String(ev.detail || "").split("\n\nDetails:\n");
-      const body = more !== undefined ? `${plain ? `<ul class="apsum">${plain.split("\n").filter(Boolean).map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}<details class="apdet"><summary>Details</summary><pre>${esc(more)}</pre></details>`
+      const body = more !== undefined ? `${plain ? `<ul class="apsum">${plain.split("\n").filter(Boolean).map(l => `<li>${esc(apLine(l))}</li>`).join("")}</ul>` : ""}<details class="apdet"><summary>${T("file.details")}</summary><pre>${esc(more)}</pre></details>`
         : chatMode() && ev.kind === "bash" && (ev.sum || ev.file) && ev.detail ? plainApproval(plainHead ? {...ev, title: plainHead} : ev, fname)
-        : ev.detail ? (ev.kind === "doc" ? `<div class="docprev">${md(ev.detail)}</div>` : `<pre>${ev.kind === "edit" ? diffLines(ev.detail) : esc(ev.detail)}</pre>`) : "";
-      const d = add(`<b>${esc(plainHead || title)}</b>${body}<p class="apwhy">${esc(T("approval.why").replace("{folder}", fname))}</p><div class="acts">${opts}</div>`, "appr");
+        : ev.detail ? (ev.kind === "doc" ? `<div class="docprev">${md(ev.detail)}</div>` : `<pre>${ev.kind === "edit" ? diffLines(ev.detail) : esc(ev.kind === "mcp" && /^Name: /.test(ev.detail) ? ev.detail.split("\n").map(apLine).join("\n") : ev.detail)}</pre>`) : "";
+      const d = add(`<b>${esc(apTitle(plainHead || title))}</b>${body}<p class="apwhy">${esc(T("approval.why", {folder: fname, allow: named(/^allow/, T("approval.allow_once")), deny: named(/^reject/, T("approval.deny"))}))}</p><div class="acts">${opts}</div>`, "appr");
       if (g0) { $(".rows", g0).appendChild(d); cur.group = g0; bumpGroup(g0); g0.open = true; }   // the Allow buttons must stay visible
       d.id = "appr-" + ev.id; if (typeof ev.i === "number") d.dataset.i = ev.i;
       $$("button", d).forEach(b => b.onclick = async () => {
@@ -2392,8 +2681,8 @@ function applyEvRaw(ev) {
         catch (e) { $$("button", d).forEach(x => x.disabled = false); toast(e.message); }
       });
       answerWaiting(); break; }
-    case "approval_done": { for (const t of Object.values(cur.tools || {})) { const st = $(".st.run", t); if (st && /approval|waiting/i.test(st.textContent)) { st.textContent = ""; const nm = t.dataset.name || ""; $(".tn", t).textContent = t.dataset.prun || TOOL_RUN[nm] || TOOL_LABEL[nm] || nm; } }
-      const d = cardEl("appr-" + ev.id); if (d) { d.classList.add("done"); const a = $(".acts", d); $("pre", d)?.remove(); $(".docprev", d)?.remove(); $(".apdet", d)?.remove(); $(".apwhy", d)?.remove(); $(".apsum", d)?.remove(); $(".apone", d)?.remove(); $(".apfile", d)?.remove(); { const bt = $("b", d); if (bt) bt.textContent = bt.textContent.replace(/\?$/, ""); } if (a) a.outerHTML = `<div class="note">${ev.closed ? "Closed when meshpool restarted." : ev.decision === "stopped" ? "Stopped before running." : ev.decision === "timeout" ? "No answer in time." : ev.reason ? esc(ev.reason) : ev.decision === "no" || /deny|reject/.test(ev.decision) ? (d.dataset.note ? `Denied. Your note: ${esc(d.dataset.note)}` : "Denied.") : ev.decision === "save" ? "Allowed, and saved for this folder." : ev.decision === "always" || /always|session/.test(ev.decision) ? "Allowed for this chat." : "Allowed."}</div>`;
+    case "approval_done": { for (const t of Object.values(cur.tools || {})) { const st = $(".st.run", t); if (st && st.dataset.ask) { st.textContent = ""; delete st.dataset.ask; const nm = t.dataset.name || ""; $(".tn", t).textContent = t.dataset.prun || TOOL_RUN[nm] || TOOL_LABEL[nm] || nm; } }
+      const d = cardEl("appr-" + ev.id); if (d) { d.classList.add("done"); const a = $(".acts", d); $("pre", d)?.remove(); $(".docprev", d)?.remove(); $(".apdet", d)?.remove(); $(".apwhy", d)?.remove(); $(".apsum", d)?.remove(); $(".apone", d)?.remove(); $(".apfile", d)?.remove(); { const bt = $("b", d); if (bt) bt.textContent = bt.textContent.replace(/[?\u061f]$/, ""); } if (a) a.outerHTML = `<div class="note">${esc(T(ev.closed ? "approval.done_restart" : ev.decision === "stopped" ? "approval.done_stopped" : ev.decision === "timeout" ? "approval.done_timeout" : ev.reason ? "approval.reason" : ev.decision === "no" || /deny|reject/.test(ev.decision) ? (d.dataset.note ? "approval.note_shown" : "approval.done_no") : ev.decision === "save" ? "approval.done_folder" : ev.decision === "always" || /always|session/.test(ev.decision) ? "approval.done_chat" : "approval.done_yes", {reason: apLine(ev.reason), note: d.dataset.note}))}</div>`;
         const g = d.previousElementSibling; if (g?.classList.contains("work") && d === col.lastElementChild) { $(".rows", g).appendChild(d); cur.group = g; } } break; }
     case "thought": {
       if (ev.final && cur.thoughtLive) {      // the saved copy of what streamed live: add only what this page missed
@@ -2432,6 +2721,7 @@ function applyEvRaw(ev) {
     case "receipt": { closeGroup(); const t = String(ev.text || ""), first = t.split("\n").map(x => x.replace(/^[#*\s-]+|[*]+/g, "").trim()).find(Boolean) || "Reviewed";
       add(`<details><summary>${ICON.check2}<span>${esc(clip(first.replace(/:$/, ""), 80))}</span></summary><div class="rcbody">${md(t)}</div></details>`, "note receipt"); sessionSoon(); break; }   // details: here when opened, and in the Session panel
     case "status": {
+      if (ev.text === "Thinking\u2026") { cur.activity = "Thinking"; cur.activityTool = ""; break; }   // each call of a thinking model: the working line says it, a line per call split the steps
       if (ev.goal) break;                                // goal set, frozen, paused, resuming: the goal card says it (the terminal prints them)
       if (/^Searched the web: |^Reading \d+ sources?/.test(ev.text || "")) { searchTrail(cur, ev, add, closeGroup); cur.activity = ev.text.startsWith("Reading") ? "Reading sources" : "Searching the web"; break; }   // research: one collapsible trail, a row per search
       if (ev.using) { cur.using = ev.text; if (ev.auto) cur.auto = ev.auto;
@@ -2465,7 +2755,7 @@ function applyEvRaw(ev) {
         if (ev.down) $("#waitNote")?.remove();
         const dw = downWords(ev);                         // one plain line, updated in place, with Stop while it is down
         if (cur.downEl) { setTxt($(".dn", cur.downEl), dw); if (!ev.down) { $(".dacts", cur.downEl)?.remove(); cur.downEl.className = cur.downEl.className.replace(" retry", ""); } }
-        else { cur.downEl = add(`<span class="dn">${esc(dw)}</span>${ev.down ? DOWN_ACTS : ""}`, ev.down ? "note retry" : "note"); bindDownActs(cur, cur.downEl); }
+        else { cur.downEl = add(`<span class="dn">${esc(dw)}</span>${ev.down ? DOWN_ACTS : ""}`, ev.down ? "note retry" : "note"); if (ev.down) cur.retried = true; bindDownActs(cur, cur.downEl); }
         cur.down = !!ev.down; if (!ev.down) cur.downEl = null;
         break; }
       if (ev.look) cur.activity = String(ev.text || "").replace(/\.+$/, "");   // the footer names the wait (agent/look.py)
@@ -2473,12 +2763,12 @@ function applyEvRaw(ev) {
       // A model call that is being tried again is one line, updated in place at each attempt (it stacked a new line per
       // attempt, five deep, while the footer still said "Writing"). The line goes once the call goes through.
       if (ev.retry || RETRY_RX.test(ev.text || "")) {
-        cur.activity = "Reconnecting"; cur.activityTool = "";
+        cur.activity = ev.busy ? T("busy.footer") : "Reconnecting"; cur.activityTool = "";
         const rl = cur.retryEl && inCol(cur.retryEl) ? cur.retryEl : null;
         if (rl) { retryLine(rl, plainStatus(ev.text), ev); colEl().appendChild(rl); markStopped(cur); break; }
       }
       { const nn = add(esc(plainStatus(ev.text)) + (plainDetail(ev.detail) ? ` <details class="notedet"><summary>Details</summary><div>${esc(plainDetail(ev.detail)).replace(/\n/g, "<br>")}</div></details>` : ""), ev.retry || RETRY_RX.test(ev.text || "") ? "note retry" : "note");
-        if (ev.retry || RETRY_RX.test(ev.text || "")) { cur.retryEl = nn; retryLine(nn, plainStatus(ev.text), ev); markStopped(cur); } if (ev.undo && ev.undo.ids && ev.undo.ids.length) nn.dataset.undo = JSON.stringify(ev.undo.ids); if (ev.look) { endLook(cur, ""); cur.lookEl = nn; nn.dataset.look = "1"; } else if (/^Starting the office tools/.test(ev.text || "")) { cur.officeEl?.remove(); cur.officeEl = nn; } } break; }
+        if (ev.retry || RETRY_RX.test(ev.text || "")) { cur.retried = true; cur.retryEl = nn; retryLine(nn, plainStatus(ev.text), ev); markStopped(cur); } if (ev.undo && ev.undo.ids && ev.undo.ids.length) nn.dataset.undo = JSON.stringify(ev.undo.ids); if (ev.look) { endLook(cur, ""); cur.lookEl = nn; nn.dataset.look = "1"; } else if (/^Starting the office tools/.test(ev.text || "")) { cur.officeEl?.remove(); cur.officeEl = nn; } } break; }
     case "gate": {                                      // all model slots busy: say so while it waits, drop the line once it runs
       if (cur.gateEl && !inCol(cur.gateEl)) cur.gateEl = null;
       if (ev.state === "waiting") {
@@ -2486,22 +2776,23 @@ function applyEvRaw(ev) {
         if (cur.gateEl) cur.gateEl.innerHTML = esc(t); else cur.gateEl = add(esc(t), "note gate");
       } else if (cur.gateEl) { cur.gateEl.remove(); cur.gateEl = null; }
       break; }
-    case "error": { endLook(cur, String(ev.text || "").split("\n")[0].slice(0, 120)); closeGroup();
+    case "error": { clearBusy(); endLook(cur, String(ev.text || "").split("\n")[0].slice(0, 120)); closeGroup();
       // ev.again: the engine stopped answering mid-turn (harnesses/acp.py STALL_TEXT). Try again runs the message once
       // more with the files as they are now (Session.retry), so it is the first thing on the line.
       // ev.detail: the technical text (errors.friendly_error, errtext.outside), folded under Details, never the sentence.
       const [errSay, errMore] = splitErrText(ev.text), errDet = [plainDetail(ev.detail), errMore].filter(Boolean).join("\n");
-      const n = add(esc(errSay) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (ev.signin ? ` <button class="linkbtn" data-signin="1" type="button">Sign in again</button>` : ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-signin]", n)?.addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => toast(t, bad ? 8000 : 4000)); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = "Signed in"; b.disabled = true; } }); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
+      const n = add(esc(errWords(errSay)) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">${T("chat.try_again")}</button>` : "") + (ev.signin ? ` <button class="linkbtn" data-signin="1" type="button">${T('signin.again')}</button>` : ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">${T("chat.open_settings")}</button>` : "") + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-signin]", n)?.addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true; const ok = await mpSignIn((t, bad) => t && toast(t, bad ? 8000 : 4000), n); b.disabled = false; if (ok) { await mpSignedIn(); b.textContent = T('signin.state_in'); b.disabled = true; } }); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
     case "interrupted": {
-      endLook(cur, "it was stopped");
+      clearBusy(); endLook(cur, "it was stopped");
       cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
-      settleSteps("stopped"); closeGroup();
-      const n = add(esc(ev.text) + (ev.restarted ? ` <button class="linkbtn" data-cont="1">Continue</button>` : "") + (ev.resend ? ` <button class="linkbtn" data-resend="1">Put it back in the message box</button>` : ""), "note warn");
+      settleSteps("stopped"); closeGroup(); keepDraft(cur);
+      const n = add(esc(errWords(ev.text)) + (ev.restarted ? ` <button class="linkbtn" data-cont="1">${T("chat.continue")}</button>` : "") + (ev.resend ? ` <button class="linkbtn" data-resend="1">${T("chat.put_back")}</button>` : ""), "note warn");
       $("[data-cont]", n)?.addEventListener("click", () => { if (cfg().busy) return; const inp = $("#input"); inp.value = RESUME_NEXT; inp.dispatchEvent(new Event("input")); sendNow(false); });
       $("[data-resend]", n)?.addEventListener("click", () => { const inp = $("#input"); inp.value = ev.resend; inp.dispatchEvent(new Event("input")); inp.focus(); });
       break; }
     case "files": {                                      // the server checked these on disk (core/deliver.py): each gets a card
-      for (const f of ev.files || []) { if (f.inside) { if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); } else (cur.xfiles ||= []).push(f); }
+      for (const f of ev.files || []) { if (f.inside) { if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); if (f.new === false) (cur.read ||= []).push(f.path); } else { (cur.xfiles ||= []).push(f); if (f.new !== false) (cur.xmade ||= []).push(String(f.name || "")); } }
+      cur.lost = [...(ev.broken || []).map(b => String(b.path)), ...(ev.missing || []).map(String)];
       const bad = [...(ev.broken || []).map(b => `${String(b.path).split(/[\\/]/).pop()} (${b.why})`), ...(ev.missing || []).map(n => String(n).split(/[\\/]/).pop()).filter(n => !/^out_\d{3,}_[\w.-]+\.txt$/i.test(n)).map(n => `${n} (it does not exist)`)];   // the app's own saved tool results are never a file to deliver
       if (bad.length) add(esc(`I could not find a usable file for: ${bad.join(", ")}. Treat ${bad.length === 1 ? "it" : "them"} as not made, and ask me to make ${bad.length === 1 ? "it" : "them"} again.`), "note warn");
       if (cur.xfiles?.length) safe(() => pvExternalCards(add, cur.xfiles.splice(0)));
@@ -2512,7 +2803,7 @@ function applyEvRaw(ev) {
       if (ev.gone && ev.gone.length) { const g = new Set(ev.gone); ev.gone.forEach(p => (cur.gone ||= new Set()).add(p)); cur.tpaths = (cur.tpaths || []).filter(p => !g.has(p)); if (cur.lastFoot) safe(() => pvTurnCards(cur, cur.lastFoot, t ? t.n : 0)); }
       // the count is of the user's files: an engine's build and check files (qa.json, slides.json...) are not counted
       const nf = t && t.changed ? (t.changed.filter(c => !pvBuildFile(c.path)).length || t.changed.length) : 0;
-      if (t && cur.lastFoot && nf && !$("[data-diff]", cur.lastFoot)) { cur.lastFoot.dataset.turn = t.n; safe(() => pvTurnCards(cur, cur.lastFoot, t.n)); cur.lastFoot.insertAdjacentHTML("beforeend", `<button data-diff="${t.n}">${ICON.diff} ${nf} file${nf === 1 ? "" : "s"} changed</button><button data-undo="${t.n}">${ICON.undo} Undo</button>`); bindFoot(cur.lastFoot); }
+      if (t && cur.lastFoot && nf && !$("[data-diff]", cur.lastFoot)) { cur.lastFoot.dataset.turn = t.n; safe(() => pvTurnCards(cur, cur.lastFoot, t.n)); cur.lastFoot.insertAdjacentHTML("beforeend", `<button data-diff="${t.n}">${ICON.diff} ${T(nf === 1 ? "chat.file_changed" : "chat.files_changed", {n: nf})}</button><button data-undo="${t.n}">${ICON.undo} ${T("chat.undo")}</button>`); bindFoot(cur.lastFoot); }
       if (t && t.changed && typeof pvRefresh === "function") safe(() => pvRefresh(curRoot(), t.changed.map(c => c.path)));   // an open preview of a changed file
       break; }
     case "steps_retried": {                              // the server found failed steps that a later step redid: not problems
@@ -2529,8 +2820,10 @@ function applyEvRaw(ev) {
       if (/^Checking it as\b/i.test(String(cur.activity || ""))) cur.activity = ""; cur.activityTool = "";      // the check is over: the status line does not keep its words
       cur.gateEl?.remove(); cur.gateEl = null; cur.jobStage = ""; cur.jobStageRaw = ""; cur.down = false; cur.downEl = null;
       settleSteps("");
-      closeGroup();
-      $$(".work[data-done]", col).forEach(g => bumpGroup(g));      // the reply is in: count the problems it reports
+      closeGroup(); keepDraft(cur); joinSteps();
+      // the reply is in: count the problems it reports, in the steps of this turn (all of the chat's, at every turn, was
+      // most of the time a long chat took to open)
+      for (let g = col.lastElementChild; g && !(g.classList.contains("msg-user") && !g.classList.contains("steer")); g = g.previousElementSibling) if (g.matches(".work[data-done]")) bumpGroup(g);
       if (ev.synthetic) break;                  // a turn that never ran (or one cut short by a restart): no footer, no Build this plan
       if (ev.session && cur.view) cur.view.usage = ev.session;          // the chat's running total (U-C3)
       loadToday();
@@ -2539,7 +2832,7 @@ function applyEvRaw(ev) {
       cur.lastFoot = foot;
       safe(() => pvTurnCards(cur, foot, 0));                     // the files it changed arrive with its checkpoint event
       if (cur.turnPlan && cur.lastText) {
-        const b = add(`<button class="btn primary">Build this plan</button><button class="btn">Keep planning</button>`, "buildplan");
+        const b = add(`<button class="btn primary">${T("chat.build_plan")}</button><button class="btn">${T("chat.keep_planning")}</button>`, "buildplan");
         $$("button", b)[0].onclick = async () => { b.remove(); await setPlan(false); $("#input").value = "Go ahead and implement the plan above."; sendNow(); };
         $$("button", b)[1].onclick = () => { b.remove(); $("#input").focus(); };
       }
@@ -2551,7 +2844,7 @@ function applyEvRaw(ev) {
 // Answers go to POST /api/agent/<id>/reply {question_id, answers: [{selected: [labels], other: text}]}.
 function questionEv(ev, add) {
   if ((ev.type === "tool_start" || ev.type === "tool_end") && ev.name === "ask_user") return true;   // the card shows it
-  if (ev.type === "question") { closeGroup(); questionCard(ev, add); S.cur.activity = "Waiting for your answer"; cur.activityTool = ""; return true; }
+  if (ev.type === "question") { closeGroup(); questionCard(ev, add); S.cur.activity = "Waiting for your answer"; S.cur.activityTool = ""; return true; }
   if (ev.type === "question_done") { questionDone(ev); return true; }
   return false;
 }
@@ -2566,19 +2859,19 @@ function questionCard(ev, add) {
   const html = qs.map((q, i) => {
     const multi = !!q.multi, opts = q.options || [], role = multi ? "checkbox" : "radio";
     return `<fieldset class="qq" data-i="${i}" data-multi="${multi ? 1 : 0}">
-      <legend>${q.header || many ? `<span class="qchip">${esc(q.header || "")}${many ? `<span class="qof">${i + 1} of ${qs.length}</span>` : ""}</span>` : ""}<span class="qtext">${esc(q.question)}</span>${multi ? `<span class="qhint">Select all that apply</span>` : ""}</legend>
-      <div class="qopts" role="${multi ? "group" : "radiogroup"}" aria-label="${esc(q.question)}">${opts.map((o, k) => `<button type="button" class="qopt" role="${role}" aria-checked="${o.recommended ? "true" : "false"}" data-l="${esc(o.label)}">${QIND}<span class="qbody"><span class="ql">${esc(o.label)}${o.recommended ? `<span class="qrec">Recommended</span>` : ""}</span>${o.description ? `<span class="qd">${esc(o.description)}</span>` : ""}</span><kbd class="qk">${k + 1}</kbd></button>`).join("")}
-        <label class="qopt qother" data-other="1">${QIND}<span class="qbody"><input type="text" placeholder="Something else" aria-label="Your own answer to: ${esc(q.question)}" autocomplete="off"></span><kbd class="qk">${opts.length + 1}</kbd></label>
+      <legend>${q.header || many ? `<span class="qchip">${esc(q.header || "")}${many ? `<span class="qof">${T("ask.of", {i: i + 1, n: qs.length})}</span>` : ""}</span>` : ""}<span class="qtext">${esc(q.question)}</span>${multi ? `<span class="qhint">${T("ask.all_that_apply")}</span>` : ""}</legend>
+      <div class="qopts" role="${multi ? "group" : "radiogroup"}" aria-label="${esc(q.question)}">${opts.map((o, k) => `<button type="button" class="qopt" role="${role}" aria-checked="${o.recommended ? "true" : "false"}" data-l="${esc(o.label)}">${QIND}<span class="qbody"><span class="ql">${esc(o.label)}${o.recommended ? `<span class="qrec">${T("ask.recommended")}</span>` : ""}</span>${o.description ? `<span class="qd">${esc(o.description)}</span>` : ""}</span><kbd class="qk">${k + 1}</kbd></button>`).join("")}
+        <label class="qopt qother" data-other="1">${QIND}<span class="qbody"><input type="text" placeholder="${T("ask.something_else")}" aria-label="${esc(T("ask.own_answer", {q: q.question}))}" autocomplete="off"></span><kbd class="qk">${opts.length + 1}</kbd></label>
       </div></fieldset>`;
   }).join("");
-  const d = add(`<div class="qin">${html}<div class="qfoot"><span class="qnote">${ev.timeout_s ? "Or reply in the message box" : ""}</span>${many ? `<button type="button" class="linkbtn qback" hidden>Back</button>` : ""}<button type="button" class="btn primary qsend">${many ? "Next" : "Continue"}</button></div></div>`, "qcard");
-  d.id = cid; if (typeof ev.i === "number") d.dataset.i = ev.i; d.setAttribute("role", "group"); d.setAttribute("aria-label", "A question from the agent"); d.dataset.n = qs.length;
+  const d = add(`<div class="qin">${html}<div class="qfoot"><span class="qnote">${ev.timeout_s ? T("ask.or_reply") : ""}</span>${many ? `<button type="button" class="linkbtn qback" hidden>${T("ask.back")}</button>` : ""}<button type="button" class="btn primary qsend">${T(many ? "ask.next" : "ask.continue")}</button></div></div>`, "qcard");
+  d.id = cid; if (typeof ev.i === "number") d.dataset.i = ev.i; d.setAttribute("role", "group"); d.setAttribute("aria-label", T("ask.label")); d.dataset.n = qs.length;
   // several questions come one at a time: the next shows when this one is answered, and the last one sends (owner: simple)
   let step = 0;
   const fss = $$(".qq", d);
   const show = n => {
     step = Math.max(0, Math.min(fss.length - 1, n));
-    if (many) { fss.forEach((fs, i) => { fs.hidden = i !== step; }); $(".qback", d).hidden = step === 0; $(".qsend", d).textContent = step === fss.length - 1 ? "Send answers" : "Next"; }
+    if (many) { fss.forEach((fs, i) => { fs.hidden = i !== step; }); $(".qback", d).hidden = step === 0; $(".qsend", d).textContent = T(step === fss.length - 1 ? "ask.send" : "ask.next"); }
   };
   const sync = () => {
     $$(".qq", d).forEach(fs => { const inp = $("input", fs), oth = $(".qother", fs); oth.setAttribute("aria-checked", inp.value.trim() ? "true" : "false"); });
@@ -2719,9 +3012,21 @@ function attTarget(f) {
 }
 // A message of yours as the chat shows it: the files sent with it as chips (a click opens them), not the line the
 // server adds for the model ("Attached files (in this chat's folder): ..."). What was sent is unchanged.
+// A paste that was a chip in the box stays one line in the message (0.0.52): 900 lines were printed in full. Any other
+// long message shows its start, with "Show all".
+const PASTE_RX = /(?:^|\n\n)\[(Pasted[^\]\n]*)\]\n```\n([\s\S]*?)\n```(?=\n\n|$)/g;
+function longText(t) {
+  const rows = t.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 68)), 0);
+  return rows > 14 ? `<span class="ulong">${esc(t)}</span><button class="linkbtn umore" type="button" aria-expanded="false">${T("chat.show_all")}</button>` : esc(t);
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest(".umore"); if (!b) return;
+  const on = b.previousElementSibling.classList.toggle("open"); b.setAttribute("aria-expanded", String(on)); b.textContent = T(on ? "chat.show_less" : "chat.show_all");
+});
 function userBody(text) {
-  const a = splitAtt(text);
-  return esc(a.text) + (a.files.length ? `<span class="att">${a.files.map(f => { const o = attTarget(f); return `<button class="flink" data-open="${esc(o.path)}"${o.root ? ` data-root="${esc(o.root)}"` : ""} title="${esc(f)}">${ICON.file}${esc(baseName(f))}</button>`; }).join(" ")}</span>` : "");
+  const a = splitAtt(text), pastes = [];
+  a.text = a.text.replace(PASTE_RX, (m, name, body) => { pastes.push([name, body]); return ""; }).trim();
+  return longText(a.text) + pastes.map(([name, body]) => `<details class="upaste"><summary>${esc(name)}</summary><pre>${esc(body)}</pre></details>`).join("") + (a.files.length ? `<span class="att">${a.files.map(f => { const o = attTarget(f); return `<button class="flink" data-open="${esc(o.path)}"${o.root ? ` data-root="${esc(o.root)}"` : ""} title="${esc(f)}">${ICON.file}${esc(baseName(f))}</button>`; }).join(" ")}</span>` : "");
 }
 // opts.back: Undo or Rewind put the message back. The box is focused with the caret at the end, so Enter sends it again
 // (Daniel, round 3: Enter did nothing because the box was not focused), and a note says so.
@@ -2820,7 +3125,7 @@ async function rewindFork(kind, el) {
 }
 
 /* ================================== right panel ================================== */
-const PTABS_ALL = {session: "Session", progress: "Progress", outputs: "Artifacts", diff: "Changes", files: "Files", term: "Terminal", git: "Git and CI", preview: "Preview", browser: "Browser", worktree: "Isolated copy"};
+const PTABS_ALL = Object.fromEntries(["session", "progress", "outputs", "diff", "files", "term", "git", "preview", "browser", "worktree"].map(k => [k, T(k === "progress" ? "shell.progress" : "panel." + k)]));
 /* The sidebar and the side panel change how wide the chat is. The grid commits that in one frame, and what moved
    (the main area, the top bar buttons, the column, the composer parts) then glides from where it was by transform
    alone, so nothing jumps and nothing is laid out again while it moves (FLIP). The panel slides in over the space it
@@ -2916,12 +3221,12 @@ const PANE_CHAT_MIN = 420, PANE_SIDE = [200, 480], PANE_RIGHT_MIN = 320, PANE_SI
 const PANE = {drag: null};     // {key, w}: the width under the pointer while a drag runs; every layout uses it until the drop
 const PANE_LABEL = {sw: "Resize the sidebar", pw: "Resize the side panel", pvw: "Resize the preview"};
 function paneRightKey() { return typeof PVX !== "undefined" && PVX.open ? "pvw" : (S.panel ? "pw" : null); }
-// The widths before anyone drags (the 0.0.20 rule: what the window leaves after the sidebar and a 672px chat). s0 is the
+// The widths before anyone drags (the 0.0.20 rule: what the window leaves after the sidebar and a 688px chat). s0 is the
 // sidebar as that rule sees it, 288 or 0, never a dragged width: dragging the sidebar does not move the right pane.
 function paneDefault(key, vw, s0) {
   if (key === "sw") return PANE_SIDE_DEFAULT;
-  if (key === "pvw") return Math.min(Math.min(920, Math.max(480, vw * 0.46)), Math.max(vw - s0 - CHAT_ROOM_MIN, 400));
-  return vw < 1440 ? Math.min(460, Math.max(340, vw - s0 - CHAT_ROOM_MIN)) : 460;
+  if (key === "pvw") return Math.min(Math.min(920, Math.max(480, vw * 0.46)), Math.max(vw - s0 - CHAT_ROOM_MIN, 384));
+  return vw < 1440 ? Math.min(460, Math.max(336, vw - s0 - CHAT_ROOM_MIN)) : 460;
 }
 function paneWant(key, vw, s0) {
   if (PANE.drag && PANE.drag.key === key) return PANE.drag.w;
@@ -3044,13 +3349,13 @@ function setupPanes() {
 // The room the chat would have with the sidebar kept and the side panel (or the preview) open: the sidebar folds only
 // when that drops under about 640px, not at a fixed window width (priya018). The panel widths are the default ones
 // (paneDefault), worked out for the sidebar being open so the answer does not flip when it folds.
-const CHAT_ROOM_MIN = 672;      // a 640px text column and its 16px gutters: the chat never gets a narrower column than that
+const CHAT_ROOM_MIN = 688;      // the 656px text column and its 16px gutters: opening a panel never wraps the text again
 function chatRoomWithSide() {
   const vw = innerWidth, side = 288, pv = typeof PVX !== "undefined" && PVX.open;
   let w = 0;
   if (vw > 980) {
-    // one rule for both panels (paneDefault): what the window leaves after the sidebar and a 672px chat. Progress takes 340px at
-    // the least and the preview 400px; the sidebar folds only when the chat would be narrower than 672px even then.
+    // one rule for both panels (paneDefault): what the window leaves after the sidebar and a 688px chat. Progress takes 336px at
+    // the least and the preview 384px; the sidebar folds only when the chat would be narrower than 688px even then.
     // The default widths, never the dragged ones (paneDefault): a drag does not fold or unfold the sidebar.
     w = paneDefault(pv ? "pvw" : "pw", vw, side);
   }
@@ -3076,7 +3381,7 @@ function renderPanel() {
   flipLayout(() => { fitPanel(); p.hidden = !S.panel; });
   if (S.panel !== "browser") brwStop();
   if (!S.panel) return;
-  $("#ptabs").innerHTML = `<button class="pnav" id="pnavl" aria-label="Show tabs to the left" hidden>${ICON.chevR}</button><div class="pstrip" role="tablist" aria-label="Side panel tabs">` + panelSet().map(k => [k, PTABS_ALL[k]]).map(([k, lb]) => `<button role="tab" aria-selected="${S.panel === k}" data-t="${k}">${lb}</button>`).join("") + `</div><button class="pnav" id="pnavr" aria-label="Show more tabs" hidden>${ICON.chevR}</button><span class="sp"></span><button class="iconbtn" id="pclose" aria-label="Close panel">${ICON.x}</button>`;
+  $("#ptabs").innerHTML = `<button class="pnav" id="pnavl" aria-label="Show tabs to the left" hidden>${ICON.chevR}</button><div class="pstrip" role="tablist" aria-label="Side panel tabs">` + panelSet().map(k => [k, PTABS_ALL[k]]).map(([k, lb]) => `<button role="tab" aria-selected="${S.panel === k}" data-t="${k}">${lb}</button>`).join("") + `</div><button class="pnav" id="pnavr" aria-label="Show more tabs" hidden>${ICON.chevR}</button><span class="sp"></span><button class="iconbtn" id="pclose" aria-label="${T('panel.close')}">${ICON.x}</button>`;
   $$("#ptabs [data-t]").forEach(b => b.onclick = () => togglePanel(b.dataset.t, true));
   $("#pclose").onclick = () => togglePanel(S.panel);
   { const st = $("#ptabs .pstrip"), on = $('[aria-selected="true"]', st);   // one row that scrolls: the open tab is brought into view, the wheel scrolls it sideways
@@ -3144,7 +3449,7 @@ function outputFiles() {
 }
 function fileIcon(p) { return ICON.files; }
 // The chat's folder as people know it: a chat with its own folder is named after the chat, not its id ("dab817694f87").
-function rootLabel() { const v = S.cur?.view; return v && v.scratch ? `${clip(v.title || "This chat", 36)} (this chat's own folder)` : projName(curRoot()); }
+function rootLabel() { const v = S.cur?.view; return v && v.scratch ? T("panel.own_folder", {chat: clip(v.title || T("panel.this_chat"), 36)}) : projName(curRoot()); }
 // The Progress tab is built once and then patched by key, so a step finishing changes one row, not the whole panel.
 function reconcile(parent, items, keyOf, make, update) {
   const have = new Map([...parent.children].map(el => [el.dataset.k, el]));
@@ -3166,18 +3471,18 @@ function progressUpdate() {
   if (!busy && !threadLog().slice(-12).some(e => e.type === "interrupted")) for (const it of pr.items) if (it.status === "pending" || it.status === "in_progress") it.status = "completed";   // the turn is over: no step stays unticked
   const icon = st => st === "completed" ? `<span class="pi ok">${ICON.check2}</span>` : st === "failed" ? `<span class="pi bad">${ICON.x}</span>` : st === "in_progress" ? `<span class="pi run"><span class="dot run"></span></span>` : `<span class="pi">${ICON.ring}</span>`;
   const hd = $("#pgState", body);
-  const stateHTML = busy ? `<span class="cwbusy">${v.state === "waiting" ? "Waiting for you" : "Working"}</span>` : v.state === "idle" && pr.items.length ? (threadLog().slice(-12).some(e => e.type === "interrupted") ? `<span class="cwstop">Stopped</span>` : `<span class="cwdone">Done</span>`) : "";
+  const stateHTML = busy ? `<span class="cwbusy">${v.state === "waiting" ? T("panel.waiting") : T("panel.working")}</span>` : v.state === "idle" && pr.items.length ? (threadLog().slice(-12).some(e => e.type === "interrupted") ? `<span class="cwstop">${T("panel.stopped")}</span>` : `<span class="cwdone">${T("panel.done")}</span>`) : "";
   if (hd._h !== stateHTML) { hd._h = stateHTML; hd.innerHTML = stateHTML; }
   const box = $("#pgSteps", body); let ol = $("ol", box);
   if (box.classList.contains("live") !== busy) box.classList.toggle("live", busy);
-  if (!pr.items.length) { ol?.remove(); setHTML(box, `<div class="pnote" style="padding:4px 0">${busy ? "Getting started..." : "No steps yet for this task."}</div>`); }
+  if (!pr.items.length) { ol?.remove(); setHTML(box, `<div class="pnote" style="padding:4px 0">${T(busy ? "panel.starting" : "panel.no_steps")}</div>`); }
   else {
     if (!ol) { box.innerHTML = ""; box._h = null; ol = document.createElement("ol"); ol.className = "stepl"; box.appendChild(ol); }
     reconcile(ol, pr.items, it => it.key, it => { const li = document.createElement("li"); li.className = it.status; li.innerHTML = `${icon(it.status)}<span class="stx"></span>`; $(".stx", li).textContent = it.text; li.dataset.st = it.status; return li; },
       (li, it) => { if (li.dataset.st !== it.status) { li.dataset.st = it.status; li.className = it.status; $(".pi", li).outerHTML = icon(it.status); } setTxt($(".stx", li), it.text); });   // .stx: a running icon has its own inner span
   }
   const fbox = $("#pgFiles", body); let ul = $("ul", fbox);
-  if (!outs.length) { ul?.remove(); setHTML(fbox, `<div class="pnote" style="padding:4px 0">Documents, sheets, decks and other files the task creates show up here.</div>`); }
+  if (!outs.length) { ul?.remove(); setHTML(fbox, `<div class="pnote" style="padding:4px 0">${T("panel.no_files")}</div>`); }
   else {
     if (!ul) { fbox.innerHTML = ""; fbox._h = null; ul = document.createElement("ul"); ul.className = "outs"; fbox.appendChild(ul); }
     reconcile(ul, outs, o => o.path, o => { const li = document.createElement("li"); li.innerHTML = `<button data-open="${esc(o.path)}" title="Open ${esc(o.path)}"><span class="fi">${fileIcon(o.path)}</span><span class="fp">${esc(o.path.split("/").pop())}${o.path.includes("/") ? `<small>${esc(o.path)}</small>` : ""}</span></button>`; $("button", li).onclick = () => openPreview(curRoot(), o.path); return li; }, () => {});
@@ -3190,10 +3495,10 @@ function panelProgress(body) {
   const users = threadLog().filter(e => e.type === "user");
   const skills = [...new Set(users.flatMap(u => (String(u.text).match(/\$[\w-]+/g) || [])))].filter(x => S.skills.some(k => "$" + k.name === x));
   body.innerHTML = `<div class="cw">
-    <section><h4>Progress <span id="pgState"></span></h4><div id="pgSteps"></div></section>
-    <section><h4>${chat ? "Files and outputs" : "Files made"}</h4><div id="pgFiles"></div></section>
-    <section><h4>${chat ? "Where it works" : "Context"}</h4><ul class="ctxl">
-      <li>${ICON.dir}<span><b>${esc(rootLabel())}</b><small title="${esc(curRoot())}">${esc(shortPath(curRoot()))}</small></span><button class="linkbtn" id="cwOpen" aria-label="Browse the project's files">Browse files</button></li>
+    <section><h4>${T("shell.progress")} <span id="pgState"></span></h4><div id="pgSteps"></div></section>
+    <section><h4>${chat ? T("panel.files_outputs") : "Files made"}</h4><div id="pgFiles"></div></section>
+    <section><h4>${chat ? T("panel.where") : "Context"}</h4><ul class="ctxl">
+      <li>${ICON.dir}<span><b>${esc(rootLabel())}</b><small title="${esc(curRoot())}">${esc(shortPath(curRoot()))}</small></span><button class="linkbtn" id="cwOpen">${T("panel.browse")}</button></li>
       ${chat ? "" : `<li>${ICON.cpu}<span><b id="pgHarness"></b><small id="pgModel"></small></span></li>
       <li>${ICON.plug}<span><b>Connectors</b><small id="cwConn">Loading...</small></span><button class="linkbtn" id="cwConnMgr">Manage</button></li>`}
       ${skills.length ? `<li>${ICON.skill}<span><b>Skills</b><small>${esc(skills.join(", "))}</small></span></li>` : ""}
@@ -3208,7 +3513,7 @@ function panelProgress(body) {
 function panelOutputs(body) {
   const outs = S.cur ? outputFiles() : [];
   const own = !!S.cur?.view?.scratch;
-  body.innerHTML = `<div class="pbar"><span class="chip" title="${esc(curRoot())}">${ICON.dir}${esc(rootLabel())}</span><span style="flex:1"></span><button class="btn" id="oOpen" aria-label="Show every file in the folder">Browse files</button></div>
+  body.innerHTML = `<div class="pbar"><span class="chip" title="${esc(curRoot())}">${ICON.dir}${esc(rootLabel())}</span><span style="flex:1"></span><button class="btn" id="oOpen" aria-label="Show every file in the folder">${T("panel.browse")}</button></div>
     ${own && outs.length ? `<div class="pnote" id="oCopyNote">These files are in this chat's own folder. A file you attached is a copy here: your original is unchanged. Use Download to keep one.</div>` : ""}
     ${outs.length ? `<ul class="outs" style="padding:12px">${outs.map(o => `<li><button data-open="${esc(o.path)}"><span class="fi">${fileIcon(o.path)}</span><span class="fp">${esc(o.path.split("/").pop())}${o.path.includes("/") ? `<small>${esc(o.path)}</small>` : ""}</span></button></li>`).join("")}</ul>` : `<div class="pnote">Files this chat makes or changes show here. Click one to preview it.</div>`}
     <div style="border-top:1px solid var(--line-2);flex:1;min-height:160px;display:flex;flex-direction:column"><div class="pnote" style="padding:8px 12px 0">All files in the folder</div><div style="flex:1;overflow:auto" id="tree"></div></div></div>`;
@@ -3772,6 +4077,20 @@ function skillKind(s) {
 }
 const PLAIN_AGENT = {"meshpool-auto": "Chooses the right way of working for each task and tells you which one it used.",
   "meshpool-work": "Makes Word, Excel and PowerPoint files, reads PDFs and does research. Every deck and workbook is checked before it reaches you."};
+// What the system lets meshpool do, in Settings > Permissions. The Mac asks when Allow is pressed and waits for the
+// answer as long as it takes, so the row says so and is read again until the answer is in; the page never waits for it.
+const PERM_STATE = {allowed: "perm_allowed", allowed_before: "perm_allowed_before", denied: "perm_denied", not_asked: "perm_not_asked", asking: "perm_asking", failed: "perm_failed"};
+function permRows(ul, r) {
+  if (!ul?.isConnected) return;
+  const mac = r.platform === "darwin", st = x => PERM_STATE[x.state] ? T("settings." + PERM_STATE[x.state]) + " " : "";
+  ul.innerHTML = r.rows.map(x => `<li data-state="${esc(x.state || "")}"><span class="dot ${x.ok === true ? "" : "wait"}" style="margin-top:8px;${x.ok === true ? "background:var(--add)" : ""}"></span><span class="tg"><b>${esc(x.name)}</b><small>${esc(st(x) + x.why)}</small></span>${!mac || x.state === "asking" || (x.ok === true && x.state !== "allowed_before") ? "" : `<button class="btn" data-perm="${esc(x.id)}">${x.ok === true ? T("settings.perm_check_again") : x.ok === false || x.id === "folders" ? T("settings.perm_allow") : T("settings.perm_open_settings")}</button>`}</li>`).join("");
+  $$("[data-perm]", ul).forEach(x => x.onclick = () => permAsk(ul, x.dataset.perm));
+  clearTimeout(ul.permT);
+  if (r.asking) ul.permT = setTimeout(() => ul.isConnected && permAsk(ul), 1500);
+}
+async function permAsk(ul, id) {
+  try { permRows(ul, await post("/api/permissions", id ? {id} : {})); } catch (e) { if (id) toast(e.message, 5000); }
+}
 // The element a Settings page draws into: the page the latest renderSection made (company.js), read synchronously at
 // the start of a render, so a render that finishes late draws into its own page and never over a newer one.
 function settingsPage() { return window.SET_PAGE?.isConnected ? window.SET_PAGE : $("#mbody"); }
@@ -3779,7 +4098,7 @@ async function renderSection(sec) {
   const b = settingsPage(); b.classList.add("loading");
   new MutationObserver((_, o) => { b.classList.remove("loading"); b.scrollTop = 0; o.disconnect(); }).observe(b, {childList: true});
   const close = `<button class="iconbtn mclose" aria-label="Close settings">${ICON.x}</button>`;
-  const done = () => $(".mclose", b)?.addEventListener("click", () => $(".scrim").remove());
+  const done = () => $(".mclose", b)?.addEventListener("click", () => closeSettings());
   await loadSettings();
   const F = S.settings.fields; const get = k => F.find(x => x.key === k) || {};
   if (sec === "models") {
@@ -3865,7 +4184,7 @@ async function renderSection(sec) {
     const say = (t, cls = "") => { RES("cnRes").className = "res " + cls; RES("cnRes").textContent = t; };
     const clientForm = c => `<span class="ownclient" data-cf="${esc(c.id)}"><small>${esc(c.client_help || "This app only signs in apps it knows. Create an OAuth app in its developer settings with the redirect URL below, then paste its client ID (and secret, if it gives you one).")}</small>
       <small>Redirect URL: <code>${esc(redirect)}</code></small>
-      <span class="keyrow" style="margin-top:4px"><input data-cid="${esc(c.id)}" placeholder="Client ID" autocomplete="off" spellcheck="false"><input type="password" data-csec="${esc(c.id)}" placeholder="Client secret (if any)" autocomplete="off" spellcheck="false"><button class="btn primary" data-client="${esc(c.id)}">Connect</button></span></span>`;
+      <span class="keyrow" style="margin-top:4px"><input data-cid="${esc(c.id)}" placeholder="Client ID" autocomplete="off" spellcheck="false"><input type="password" data-csec="${esc(c.id)}" placeholder="${T('settings.secret_optional')}" title="${T('settings.client_secret')}" aria-label="${T('settings.client_secret')}" autocomplete="off" spellcheck="false"><button class="btn primary" data-client="${esc(c.id)}">Connect</button></span></span>`;
     const row = c => {
       const cat = c.connected ? "Connected" : c.custom ? "Yours" : c.category || "Yours";
       const own = c.needs_client && !c.own_client && !c.connected;
@@ -3897,19 +4216,19 @@ async function renderSection(sec) {
       const tick = async () => {
         if (!$("#cnl")) return;
         const l = (await api("/api/connectors")).connectors;
-        if (l.find(c => c.id === id)?.connected) { S.cnNeedClient = ""; draw(l); say(`${l.find(c => c.id === id).name} is connected. New chats can use it.`, "ok"); return; }
+        if (l.find(c => c.id === id)?.connected) { S.cnNeedClient = ""; S.connCache = l; draw(l); say(`${l.find(c => c.id === id).name} is connected. New chats can use it.`, "ok"); return; }
         if (Date.now() - t0 < 300000) setTimeout(tick, 2000);
       };
       setTimeout(tick, 2000);
     };
     const draw = rows => {
       const order = c => (c.connected ? 0 : 1);
-      b.innerHTML = `${close}<h3>Connectors</h3><p class="lead">Connect the apps you work in. Every agent can then use them as tools. Sign-in happens between this computer and the app itself: meshpool keeps the access on this computer only and runs no server in between.</p>
+      b.innerHTML = `${close}<h3>${T("set.connectors")}</h3><p class="lead">Connect the apps you work in. Every agent can then use them as tools. Sign-in happens between this computer and the app itself: meshpool keeps the access on this computer only and runs no server in between.</p>
         <div class="cnbar"><input id="cnq" placeholder="Search ${rows.length} apps" spellcheck="false" value="${esc(S.cnQ || "")}"><span class="cnchips"><button class="btn${S.cnCat ? "" : " primary"}" data-cncat="">All</button>${cats.filter(k => rows.some(c => (c.connected ? "Connected" : c.custom ? "Yours" : c.category) === k)).map(k => `<button class="btn" data-cncat="${esc(k)}">${esc(k)}</button>`).join("")}</span></div>
         <div class="res" id="cnRes"></div>
         <ul class="rows2" id="cnl">${[...rows].sort((x, z) => order(x) - order(z)).map(row).join("")}</ul>
         <h3 style="font-size:16px;margin:16px 0 4px">Add another app</h3><p class="lead" style="font-size:13px">Any app with a remote MCP server works. Paste its address; meshpool works out whether it needs nothing, a token or a browser sign-in. For a key that goes in another header, paste it as <code>Header-Name: value</code>.</p>
-        <div class="cform"><input id="cxName" placeholder="Name" spellcheck="false"><input id="cxUrl" placeholder="https://mcp.example.com/mcp" spellcheck="false"><input id="cxTok" type="password" placeholder="Token or API key (optional)" autocomplete="off"><button class="btn primary" id="cxAdd">Add</button></div>
+        <div class="cform"><input id="cxName" placeholder="Name" spellcheck="false"><input id="cxUrl" placeholder="https://mcp.example.com/mcp" spellcheck="false"><input id="cxTok" type="password" placeholder="${T('settings.token_optional')}" title="${T('settings.token_or_api_key')}" aria-label="${T('settings.token_or_api_key')}" autocomplete="off"><button class="btn primary" id="cxAdd">Add</button></div>
         <details style="margin-top:8px"><summary class="linkbtn" style="display:inline;padding-left:0">More options: your own sign-in client</summary><span class="keyrow" style="margin-top:4px"><input id="cxCid" placeholder="Client ID" autocomplete="off" spellcheck="false"><input id="cxSec" type="password" placeholder="Client secret" autocomplete="off" spellcheck="false"></span><small class="muted">For apps that only sign in apps they know. Redirect URL: <code>${esc(redirect)}</code></small></details>`;
       done();
       $("#cnq", b).oninput = () => { S.cnQ = $("#cnq", b).value; filter(); };   // b: drawn late, after another section opened, it is detached
@@ -4011,7 +4330,7 @@ async function renderSection(sec) {
       if (bad) { bad.hidden = !pb.length; bad.innerHTML = skillProblemsHtml(pb); }
       const all = S.skills, shownSk = (devOn() ? [...all] : all.filter(x => skillKind(x) !== "dev")), hiddenSk = all.length - shownSk.length;
       shownSk.sort((x, y) => (skillKind(x) === "finance" ? 0 : 1) - (skillKind(y) === "finance" ? 0 : 1));        // finance work first
-      $("#skl").innerHTML = shownSk.map(s => `<li><label class="switch"><input type="checkbox" data-id="${esc(s.id)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>$${esc(s.name)}</b><small>${esc(s.description)}</small></span><button class="btn" data-edit="${esc(s.id)}">Edit</button><button class="iconbtn" data-rm="${esc(s.id)}" aria-label="Remove ${esc(s.name)}">${ICON.x}</button></li>`).join("") || `<li class="pnote">No skills yet.</li>`;
+      $("#skl").innerHTML = shownSk.map(s => `<li><label class="switch"><input type="checkbox" data-id="${esc(s.id)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>$${esc(s.name)}</b><small class="clip2" title="${esc(s.description)}">${esc(s.description)}</small></span><button class="btn" data-edit="${esc(s.id)}">Edit</button><button class="iconbtn" data-rm="${esc(s.id)}" aria-label="Remove ${esc(s.name)}">${ICON.x}</button></li>`).join("") || `<li class="pnote">No skills yet.</li>`;
       if (hiddenSk > 0) $("#skl").insertAdjacentHTML("beforeend", `<li class="pnote">${hiddenSk} skill${hiddenSk === 1 ? "" : "s"} for software work ${hiddenSk === 1 ? "is" : "are"} hidden. Switch on developer details below to see ${hiddenSk === 1 ? "it" : "them"}.</li>`);
       $$("#skl input[data-id]").forEach(i => i.onchange = () => skillAct({action: "toggle", id: i.dataset.id, on: i.checked}));
       $$("#skl [data-rm]").forEach(x => x.onclick = async () => { if (await ask({title: "Remove this skill?", text: "Its folder is deleted from your skills folder. This can't be undone.", ok: "Remove skill", danger: true})) skillAct({action: "remove", id: x.dataset.rm}); });
@@ -4087,7 +4406,7 @@ async function renderSection(sec) {
     hd.ondrop = async e => { e.preventDefault(); hd.classList.remove("over"); for (const f of e.dataTransfer.files) await act({text: await f.text()}); }; }
   } else if (sec === "mcp") {
     const m = await api("/api/mcp");
-    b.innerHTML = `${close}<h3>Tools</h3><p class="lead">Tools every agent can use, such as reading your files, looking up filings and prices, and searching the web. New chats pick up changes.</p>
+    b.innerHTML = `${close}<h3>${T("set.mcp")}</h3><p class="lead">Tools every agent can use, such as reading your files, looking up filings and prices, and searching the web. New chats pick up changes.</p>
       ${m.error ? `<div class="res bad">${esc(m.error)}</div>` : ""}
       <ul class="rows2">${m.servers.map(s => `<li><label class="switch"><input type="checkbox" data-n="${esc(s.name)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>${esc(s.name)}</b><small>${esc(s.description)}</small>${s.problem ? `<small class="bad">Could not start: ${esc(s.problem)}</small>` : ""}${devOn() ? `<details class="tech"><summary>Technical details</summary><code>${esc(s.target)}</code></details>` : ""}</span></li>`).join("")}</ul>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="mTest">${devOn() ? "Check servers" : "Check that tools work"}</button>${devOn() ? `<button class="btn" id="mEdit">Edit the server list</button><button class="btn" id="mImp">Import from other apps</button>` : ""}</div><div class="res" id="mRes"></div><div id="mImpBox" style="margin-top:8px"></div>
@@ -4100,18 +4419,18 @@ async function renderSection(sec) {
     await drawMcpLibrary(b);
     b.insertAdjacentHTML("beforeend", devRow()); devBind(b, "mcp");
   } else if (sec === "permissions") {
-    const draw = async body => {
-      const r = await post("/api/permissions", body || {});
+    const draw = async () => {
+      const r = await post("/api/permissions", {});
       const autoOn = !["0", "off", "false", "no"].includes(String(get0("MH_SANDBOX_AUTO") ?? "1").toLowerCase());
       const fullOn = normMode(get0("MH_AGENT_PERMISSIONS")) === "auto";   // Full access: new chats never ask
       b.innerHTML = `${close}<h3>Permissions</h3>
         <p class="lead">${fullOn ? "New chats start in Full access: meshpool works on its own until the task is done, including using the internet and installing. It stops only to ask you a question, or before deleting something Undo cannot bring back." : autoOn ? "meshpool reads, runs and writes files in the chat's folder on its own (Undo keeps every change). It asks before it deletes files, uses the internet, installs something, or goes outside the folder." : "meshpool asks before every command and every file change."}</p>
-        <div class="row" style="gap:8px;margin-bottom:4px"><select class="sr-sel" id="permAuto" aria-label="When meshpool asks you"><option value="1" ${!fullOn && autoOn ? "selected" : ""}>Only for risky actions (recommended)</option><option value="0" ${!fullOn && !autoOn ? "selected" : ""}>Before every command and change</option><option value="full" ${fullOn ? "selected" : ""}>Never (Full access)</option></select><span class="res" id="permAutoRes"></span></div>
+        <div class="row" style="gap:8px;margin-bottom:4px"><select class="sr-sel" id="permAuto" aria-label="When meshpool asks you"><option value="1" ${!fullOn && autoOn ? "selected" : ""}>Only for risky actions (recommended)</option><option value="0" ${!fullOn && !autoOn ? "selected" : ""}>Before every command and change</option><option value="full" ${fullOn ? "selected" : ""}>Almost never (Full access)</option></select><span class="res" id="permAutoRes"></span></div>
         <label class="chk" style="margin:8px 0 4px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="permSkipAll" ${["1", "true", "yes", "on"].includes(String(get0("MH_DANGEROUSLY_SKIP_PERMISSIONS") ?? "0").toLowerCase()) ? "checked" : ""}><span><b>Skip permissions in every chat (dangerous)</b><br><small>Commands, edits, installs, the internet and work outside the folder run without a question. It still asks once before deleting a database, rm -rf outside the folder, a force push to a shared branch, losing uncommitted work, formatting a disk or deleting cloud resources. For long unattended tasks on a computer you can restore.</small></span></label>
         ${fullOn && homeScoped() ? `<div class="riskbox" id="permRisk" role="alert">${ICON.warn}<span>${esc(HOME_FULL_WARN)} <button class="linkbtn" id="permRiskAsk">Ask only for risky actions</button></span></div>` : ""}
         <p class="lead">${esc(r.note || "")} meshpool works only in the folders you add.${r.platform === "darwin" ? " When an agent opens a protected folder such as Desktop, Documents or Downloads for the first time, your Mac asks you to allow it." : ""}</p>
         ${r.platform === "darwin" ? `<button class="btn primary" id="permAll" style="margin-bottom:8px">Allow all</button>` : ""}
-        <ul class="rows2">${r.rows.map(x => `<li><span class="dot ${x.ok === true ? "" : "wait"}" style="margin-top:8px;${x.ok === true ? "background:var(--add)" : ""}"></span><span class="tg"><b>${esc(x.name)}</b><small>${x.ok === true ? "Allowed. " : x.ok === false ? "Not allowed yet. " : ""}${esc(x.why)}</small></span>${x.ok === true || r.platform !== "darwin" ? "" : `<button class="btn" data-perm="${esc(x.id)}">${x.ok === false ? "Allow" : "Open settings"}</button>`}</li>`).join("")}</ul>
+        <ul class="rows2" id="permRows"></ul>
         <h3 style="font-size:16px;margin:16px 0 8px">Folders meshpool works in</h3>
         <ul class="rows2">${S.projects.map(p => `<li><span class="tg"><b>${esc(p.name)}</b><small title="${esc(p.managed ? "" : p.path)}">${esc(p.managed ? "GitHub" : homePath(p.path))}</small></span><button class="iconbtn" data-rmp="${esc(p.path)}" aria-label="Remove">${ICON.x}</button></li>`).join("") || `<li class="pnote">No folders yet.</li>`}</ul>
         <button class="btn" id="addP">${ICON.folder} Add a folder</button>
@@ -4120,7 +4439,7 @@ async function renderSection(sec) {
         <button class="btn" id="permChatsOpen">${ICON.folder} Show the folder</button>
         <div id="rulesBox"></div>`;
       done();
-      $$("[data-perm]", b).forEach(x => x.onclick = () => draw({id: x.dataset.perm}));
+      permRows($("#permRows", b), r);
       $("#permAuto", b).onchange = async e => {
         const v = e.target.value, cur = normMode(get0("MH_AGENT_PERMISSIONS"));
         const values = v === "full" ? {MH_AGENT_PERMISSIONS: "auto"} : {MH_SANDBOX_AUTO: v, ...(cur === "auto" || (v === "0" && cur !== "ask") ? {MH_AGENT_PERMISSIONS: "ask"} : {})};   // "before every change" also ends Accept edits
@@ -4134,7 +4453,7 @@ async function renderSection(sec) {
         try { await post("/api/settings", {values: {MH_DANGEROUSLY_SKIP_PERMISSIONS: on ? "1" : "0"}}); await loadSettings(); toast(on ? "Every chat now runs in Skip permissions. It asks only before real destruction." : "Chats use their own access mode again."); }
         catch (err) { e.target.checked = !on; toast(err.message, 5000); }
       };
-      $("#permAll")?.addEventListener("click", () => draw({id: "all"}));
+      $("#permAll", b)?.addEventListener("click", () => permAsk($("#permRows", b), "all"));
       $$("[data-rmp]", b).forEach(x => x.onclick = async () => { await post("/api/projects", {action: "remove", path: x.dataset.rmp}); await loadProjects(); renderSide(); draw(); });
       drawRules($("#rulesBox", b));                    // the one rules panel: allow, ask, deny and per-folder rules
       $("#addP").onclick = async () => { await pickProject(); await loadProjects(); draw(); };
@@ -4144,22 +4463,33 @@ async function renderSection(sec) {
     await draw(); return;
   } else if (sec === "usage") {
     const u = await api("/api/usage"); const t = u.total;
-    // Cost: "$0.42" when every call was priced, "$0.42 + 3 unpriced calls" when some were not, "unpriced" when none were. Never $0.00 for unpriced.
+    // Cost: "$0.42", with "3 calls not priced" under it when some were not, and "-" when none were. Never $0.00 for a
+    // call without a price; the tooltip says why there is none. Today's cost is the number under the message box.
+    if (u.today) { S.today = u.today; renderBar(); }
     const usd = fmtCost;
-    const money = r => !r.calls ? "-" : r.unpriced_calls >= r.calls ? "unpriced" : usd(r.cost || 0) + (r.unpriced_calls ? ` + ${r.unpriced_calls} unpriced call${r.unpriced_calls === 1 ? "" : "s"}` : "");
+    const money = r => !r.calls || r.unpriced_calls >= r.calls ? "-" : usd(r.cost || 0);
+    const unpriced = r => !r.unpriced_calls ? "" : r.unpriced_calls === 1 ? T("settings.call_not_priced") : T("settings.calls_not_priced", {n: fmt(r.unpriced_calls)});
+    const LEGACY = "unknown (before usage tracking)", noPrice = r => (r.unpriced_calls || 0) - (r.failed_calls || 0);
+    const why = (r, models) => !r.unpriced_calls ? "" : [r.failed_calls ? T("settings.why_no_answer", {n: fmt(r.failed_calls)}) : "",
+      models.includes(LEGACY) ? T("settings.why_before_tracking") : "",
+      noPrice(r) > 0 && models.some(m => m !== LEGACY) ? T("settings.why_no_price", {models: models.filter(m => m !== LEGACY).map(modelName).join(", ")}) : noPrice(r) > 0 && !models.length ? T("settings.why_no_price_any") : ""].filter(Boolean).join(" ");
+    const guessed = Math.max(0, (t.unreported_calls || 0) - (t.failed_calls || 0));      // a call without an answer has no dollars to estimate
+    const missing = Object.entries(u.by_model || {}).filter(([, r]) => noPrice(r) > 0).map(([m]) => m);
+    const cell = (r, models = []) => `<td class="n" title="${esc(why(r, models))}">${esc(money(r))}${r.unpriced_calls ? `<small>${esc(unpriced(r))}</small>` : ""}</td>`;
+    const tile = (id, r, label, models) => `<div id="${id}" title="${esc(why(r, models))}"><b>${esc(money(r))}</b><span>${esc(label)}</span>${r.unpriced_calls ? `<small>${esc(unpriced(r))}</small>` : ""}</div>`;
     const SRC = [["Chat", /^chat$/], ["Engines", /^engine:/], ["Reviewers and grader", /^(review|grader)/], ["Checks and tools", /^helper:/], ["Sub-agents", /^subagent/], ["External agents", /^external:/], ["Background", /^background/]];
-    const bySrc = {}; for (const [k, r] of Object.entries(u.by_source || {})) { const name = (SRC.find(([, re]) => re.test(k)) || ["Other"])[0]; const b = bySrc[name] || (bySrc[name] = {in: 0, cached: 0, out: 0, calls: 0, cost: 0, unpriced_calls: 0}); for (const f in b) b[f] += r[f] || 0; }
+    const bySrc = {}; for (const [k, r] of Object.entries(u.by_source || {})) { const name = (SRC.find(([, re]) => re.test(k)) || ["Other"])[0]; const b = bySrc[name] || (bySrc[name] = {in: 0, cached: 0, out: 0, calls: 0, cost: 0, unpriced_calls: 0, failed_calls: 0}); for (const f in b) b[f] += r[f] || 0; }
     const srcRows = [...SRC.map(x => x[0]), "Other"].filter(n => bySrc[n]);
     const gw = (u.gateway || []).filter(g => g.inflight || g.waiting);
     b.innerHTML = `${close}<h3>Usage</h3><p class="lead">Every model call meshpool's own agents made on this computer, including the ones its tools, checks and sub-agents made. A cost shows only where the model's price is known.</p>
-      <div class="statgrid"><div><b>${fmt(t.in)}</b><span>Input tokens</span></div><div><b>${t.in ? Math.round(100 * t.cached / t.in) : 0}%</b><span>Served from cache</span></div><div><b>${fmt(t.out)}</b><span>Output tokens</span></div><div><b>${fmt(t.calls)}</b><span>Model calls</span></div><div><b>${esc(money(t))}</b><span>Cost</span></div>${t.list_calls && Math.abs(t.saved) > 1e-9 ? `<div id="usSaved" class="${t.saved < 0 ? "bad" : ""}" title="The same calls priced at the lab's own list price (DeepSeek: the off-peak list), minus what they cost here. Only calls whose list price is known count. Cache tokens count only where both sides publish a cache price."><b>${esc(usd(Math.abs(t.saved)))}</b><span>${t.saved < 0 ? "More than provider list" : "Saved vs provider list"}</span></div>` : ""}</div>
-      ${t.unreported_calls ? `<p class="pnote">${fmt(t.unreported_calls)} call${t.unreported_calls === 1 ? "" : "s"} did not report their tokens, so those tokens and their dollars are estimated.</p>` : ""}
+      <div class="statgrid"><div><b>${fmt(t.in)}</b><span>Input tokens</span></div><div><b>${t.in ? Math.round(100 * t.cached / t.in) : 0}%</b><span>Served from cache</span></div><div><b>${fmt(t.out)}</b><span>Output tokens</span></div><div><b>${fmt(t.calls)}</b><span>Model calls</span></div>${tile("usCost", t, T("settings.cost"), missing)}${u.today?.calls ? tile("usToday", u.today, T("settings.cost_today"), []) : ""}${t.list_calls && Math.abs(t.saved) > 1e-9 ? `<div id="usSaved" class="${t.saved < 0 ? "bad" : ""}" title="The same calls priced at the lab's own list price (DeepSeek: the off-peak list), minus what they cost here. Only calls whose list price is known count. Cache tokens count only where both sides publish a cache price."><b>${esc(usd(Math.abs(t.saved)))}</b><span>${t.saved < 0 ? "More than provider list" : "Saved vs provider list"}</span></div>` : ""}</div>
+      ${guessed ? `<p class="pnote">${fmt(guessed)} call${guessed === 1 ? "" : "s"} did not report their tokens, so those tokens and their dollars are estimated.</p>` : ""}
       ${t.unpublished_cache_calls ? `<p class="pnote">${fmt(t.unpublished_cache_calls)} call${t.unpublished_cache_calls === 1 ? "" : "s"} used cache tokens whose rate is not published, so they are counted at the input rate.</p>` : ""}
       ${t.peak_calls ? `<p class="pnote">${fmt(t.peak_calls)} call${t.peak_calls === 1 ? "" : "s"} ran in DeepSeek peak hours and are shown at the off-peak list price (peak is about double).</p>` : ""}
       <p class="pnote">All amounts are in US dollars, the tokens each call reported times the model's published price. A cache price the model does not publish is counted at its input price.</p>
       ${gw.map(g => `<p class="pnote">Model calls running: ${g.inflight} of ${g.limit} on ${esc(g.endpoint)}${g.waiting ? `, ${g.waiting} waiting` : ""}</p>`).join("")}
-      <h3 style="font-size:16px;margin:0 0 8px">By model</h3><table class="t"><tr><th>Model</th><th>Chats</th><th>In</th><th>Cached</th><th>Out</th><th>Cost</th></tr>${Object.entries(u.by_model).map(([m, r]) => `<tr><td>${esc(modelName(m))}</td><td class="n">${r.threads}</td><td class="n">${fmt(r.in)}</td><td class="n">${fmt(r.cached)}</td><td class="n">${fmt(r.out)}</td><td class="n">${esc(money(r))}</td></tr>`).join("")}</table>
-      <h3 style="font-size:16px;margin:16px 0 8px">By source</h3><table class="t"><tr><th>Source</th><th>Calls</th><th>In</th><th>Cached</th><th>Out</th><th>Cost</th></tr>${srcRows.map(n => { const r = bySrc[n]; return `<tr><td>${esc(n)}</td><td class="n">${fmt(r.calls)}</td><td class="n">${fmt(r.in)}</td><td class="n">${fmt(r.cached)}</td><td class="n">${fmt(r.out)}</td><td class="n">${esc(money(r))}</td></tr>`; }).join("")}</table>`;
+      <h3 style="font-size:16px;margin:0 0 8px">By model</h3><table class="t"><tr><th>Model</th><th>Chats</th><th>In</th><th>Cached</th><th>Out</th><th>Cost</th></tr>${Object.entries(u.by_model).map(([m, r]) => `<tr><td>${esc(modelName(m))}</td><td class="n">${r.threads}</td><td class="n">${fmt(r.in)}</td><td class="n">${fmt(r.cached)}</td><td class="n">${fmt(r.out)}</td>${cell(r, noPrice(r) > 0 ? [m] : [])}</tr>`).join("")}</table>
+      <h3 style="font-size:16px;margin:16px 0 8px">By source</h3><table class="t"><tr><th>Source</th><th>Calls</th><th>In</th><th>Cached</th><th>Out</th><th>Cost</th></tr>${srcRows.map(n => { const r = bySrc[n]; return `<tr><td>${esc(n)}</td><td class="n">${fmt(r.calls)}</td><td class="n">${fmt(r.in)}</td><td class="n">${fmt(r.cached)}</td><td class="n">${fmt(r.out)}</td>${cell(r)}</tr>`; }).join("")}</table>`;
   } else if (sec === "terminal") {
     const c = S.settings.cli || {};
     b.innerHTML = `${close}<h3>Terminal command</h3><p class="lead">The same agent works in any terminal. Go to a project folder and type <code>meshpool</code>. Use <code>meshpool -p "..."</code> for one answer, and <code>meshpool acp</code> to plug meshpool into Zed, JetBrains or other ACP apps.</p>
@@ -4185,7 +4515,7 @@ async function renderSection(sec) {
       upload: `<div class="ofp ofp-menu"><div class="ofp-tabs"><span>File</span><span class="on">Home</span><span>Insert</span></div><div class="ofp-list">
         <span>Add-ins</span><span>More add-ins</span><span class="hi">Upload My Add-in</span></div></div>`,
       browser: `<div class="ofp ofp-browser"><div class="ofp-url">office.com</div><div class="ofp-files"><span class="ofp-app x">X</span><span class="ofp-app p">P</span><span class="ofp-app w">W</span><small>Open any file</small></div></div>`};
-    b.innerHTML = `${close}<div class="of-hero"><h3>Use meshpool in Excel, PowerPoint and Word</h3><p class="lead">About a minute, and only once. Then meshpool works right inside your files, and every change it makes can be undone.</p></div>
+    b.innerHTML = `${close}<div class="of-hero"><h3>Add meshpool to PowerPoint, Excel and Word</h3><p class="lead">Click one button, then open your file. It takes about a minute, and only once. Every change meshpool makes can be undone.</p></div>
       <div class="res" id="ofRes">Checking…</div>
       <ol class="of-steps" id="ofSteps"></ol>
       <p class="of-switch"><button class="linkbtn" id="ofWhere"></button></p>
@@ -4206,7 +4536,7 @@ async function renderSection(sec) {
       const add = `<div class="of-act"><button class="btn primary big" id="ofInstall">${label}</button></div>
         <p class="pnote of-note" id="ofNote">Your computer asks once to trust meshpool's own certificate. It is limited to localhost, this computer, so it cannot be used for any other website.</p>`;
       const steps = web ? [
-        step("add", "Click Add to Office", "Your browser must trust meshpool too: open the file <code>ca.crt</code> next to the add-in file below and choose to trust it.", PIC.prompt(r.platform), add),
+        step("add", "Click Add to Office", added ? "Your browser must trust meshpool too. Click Show the certificate, open <code>ca.crt</code> and choose to trust it." : "One click. The next steps open below it.", PIC.prompt(r.platform), add + (added ? `<div class="of-file"><button class="btn" id="ofCert">Show the certificate</button></div>` : "")),
         step("open", "Open a file in Office in your browser", `Go to <a href="https://www.office.com" target="_blank" rel="noopener">office.com</a> and open any workbook, deck or document.`, PIC.browser),
         step("upload", "Upload meshpool once", "Click Home, then Add-ins, then More add-ins, then Upload My Add-in. Choose this file:", PIC.upload,
           `<div class="of-file">${man ? `<button class="btn" id="ofCopy">Copy file location</button><button class="btn" id="ofShow">Show the file</button>` : `<small>The file appears after step 1.</small>`}</div>`),
@@ -4220,6 +4550,7 @@ async function renderSection(sec) {
       const done = {add: added && !renew, restart: served && linked, open: linked, upload: linked, pair: linked};
       let now = false;
       $$("#ofSteps li", b).forEach((li, i) => { $(".of-n", li).textContent = i + 1; const d = !!done[li.dataset.k];
+        li.classList.toggle("later", i > 0 && !added);          // nothing to do there yet: its name alone, so one step is in view
         li.classList.toggle("done", d); if (!d && !now) { li.classList.add("now"); now = true; } });
       $("#ofInstall").hidden = added && !renew;
       $("#ofNote").hidden = added && !renew;
@@ -4228,10 +4559,12 @@ async function renderSection(sec) {
       $("#ofWhere").textContent = web ? "Using Excel, PowerPoint or Word on this computer? Show those steps" : "Using Office in a web browser? Show those steps";
       $("#ofRemove").hidden = !r.manifest;
       $("#ofCopy") && ($("#ofCopy").onclick = async () => { try { await navigator.clipboard.writeText(man); toast("Copied. Paste it in the Upload box.", 2500); } catch (e) { toast(man, 6000); } });
-      $("#ofShow") && ($("#ofShow").onclick = async () => { try { const h = await api("/api/fs/home"); post("/api/fs/reveal", {root: h.home, path: "office/manifest.xml"}).catch(e2 => toast(e2.message)); } catch (e) { toast(e.message); } });
+      const reveal = f => async () => { try { const h = await api("/api/fs/home"); post("/api/fs/reveal", {root: h.home, path: "office/" + f}).catch(e2 => toast(e2.message)); } catch (e) { toast(e.message); } };
+      $("#ofShow") && ($("#ofShow").onclick = reveal("manifest.xml"));
+      $("#ofCert") && ($("#ofCert").onclick = reveal("ca.crt"));
     };
     const show = r => {
-      st = r; if (!where) where = r.desktop_office ? "desktop" : "web";
+      st = S.officeSt = r; if (!where) where = r.desktop_office ? "desktop" : "web";
       const on = !!(r.manifest && r.certificate) && !r.needs_trust && !(r.days_left !== null && r.days_left < 30);
       $("#ofRes").className = "res" + (on && r.running ? " ok" : "");
       $("#ofRes").textContent = r.manifest && r.needs_trust ? "Almost there: click Finish adding and say yes when your computer asks." :
@@ -4252,8 +4585,8 @@ async function renderSection(sec) {
   } else if (sec === "advanced") {
     const CH = {MH_AGENT_PERMISSIONS: [["ask", "Ask"], ["edits", "Accept edits"], ["auto", "Full access"], ["skip", "Skip permissions"], ["bypass", "Bypass permissions (extremely dangerous)"]], MH_AUTO_SUBSCRIPTIONS: [["0", "Off"], ["1", "On"]], MH_SUBAGENTS: [["1", "On"], ["0", "Off"]], MH_SUBAGENT_ACCESS: [["inherit", "Same as the chat"], ["edit", "Read and edit files, no commands"], ["read", "Read and research"]], MH_SUBAGENT_AUTO_APPROVE: [["0", "Off"], ["1", "On"]], MH_SUBAGENT_DEPTH: [["1", "1"], ["2", "2"], ["3", "3"]], MH_PRE_CI_REVIEW: [["1", "On"], ["0", "Off"]], MH_CI_WAIT: [["1", "On"], ["0", "Off"]]};
     // Search keys and the GitHub token have their own pages (Web search, Connectors).
-    const keys = F.filter(x => !["MESHPOOL_API_KEY", "MESHPOOL_BASE_URL", "MH_MODEL", "MH_PROVIDER", "GITHUB_TOKEN", "MH_ONBOARDED", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "SEARXNG_URL", "INSTANTLY_API_KEY", "MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB", "MH_BUDGET_USD", "MH_TEAMS_FAST_MODEL", "MH_TEAMS_BEST_MODEL", "MH_AUTH_HEADER", "MH_AUTH_SCHEME", "MESHPOOL_AZURE_API_VERSION", "MH_EXTRA_HEADERS", "MH_EXTRA_QUERY", "MH_SUPPORT_ENDPOINT", "MH_AUTO_SUBSCRIPTIONS", "MH_GATEWAY_PRICING_INFO", "MH_MESHPOOL_SIGNIN", "MH_SIGNIN_AUTHORIZE_URL", "MH_SIGNIN_TOKEN_URL", "MH_SIGNIN_DEVICE_URL", "MH_SIGNIN_CLIENT_ID"].includes(x.key));   // sign-in, endpoint and key settings are environment-only: meshpool signs in, there is no key to set   // the spending limit is on Plan and billing   // the last two live in Your data, where setting them asks first
-    b.innerHTML = `${close}<h3>Advanced</h3><p class="lead">Most people never need to change these.</p>
+    const keys = F.filter(x => !["MESHPOOL_API_KEY", "MESHPOOL_BASE_URL", "MH_MODEL", "MH_PROVIDER", "GITHUB_TOKEN", "MH_ONBOARDED", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "SEARXNG_URL", "INSTANTLY_API_KEY", "MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB", "MH_BUDGET_USD", "MH_TEAMS_FAST_MODEL", "MH_TEAMS_BEST_MODEL", "MH_AUTH_HEADER", "MH_AUTH_SCHEME", "MESHPOOL_AZURE_API_VERSION", "MH_EXTRA_HEADERS", "MH_EXTRA_QUERY", "MH_SUPPORT_ENDPOINT", "MH_AUTO_SUBSCRIPTIONS", "MH_GATEWAY_PRICING_INFO", "MH_MESHPOOL_SIGNIN", "MH_SIGNIN_AUTHORIZE_URL", "MH_SIGNIN_TOKEN_URL", "MH_SIGNIN_DEVICE_URL", "MH_SIGNIN_CLIENT_ID", "MH_UI_LANG"].includes(x.key));   // the language is in Appearance   // sign-in, endpoint and key settings are environment-only: meshpool signs in, there is no key to set   // the spending limit is on Plan and billing   // the last two live in Your data, where setting them asks first
+    b.innerHTML = `${close}<h3>${T("set.advanced")}</h3><p class="lead">Most people never need to change these.</p>
       ${keys.map(x => (CH[x.key] = CH[x.key] || (["MH_OTEL", "MH_OTEL_CONTENT", "MH_CRASH_REPORTS", "MH_SANDBOX_AUTO", "MH_DANGEROUSLY_SKIP_PERMISSIONS", "MH_COMMAND_JUDGE", "MH_HOOKS", "MH_AUTO_GOAL", "MH_TIPS", "MH_LOOK_REVIEW"].includes(x.key) ? [["1", "On"], ["0", "Off"]] : x.key === "MH_REASONING_EFFORT" ? [["", "Each model's default"], ["off", "Off"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Extra high"]] : null)) ? `<label class="field"><span>${esc(x.label)}</span><select id="ad_${x.key}">${CH[x.key].map(([v, l]) => `<option value="${esc(v)}" ${(x.value || x.default || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select><small>${esc(String(x.help || "").replace(/^1(?: \(default\))?:? /, "On: ").replace(/^0 /, "Off: "))}</small></label>`
         : `<label class="field"><span>${esc(x.label)}</span><input id="ad_${x.key}" ${x.key === "GITHUB_TOKEN" ? `type="password" placeholder="${x.set ? "Saved, " + esc(x.hint) : "ghp_... or github_pat_..."}"` : `value="${esc(x.value)}" placeholder="${esc(x.default)}"`} spellcheck="false"><small>${esc(x.help)}</small></label>`).join("")}
       <div style="display:flex;gap:8px"><button class="btn primary" id="adSave">Save</button><button class="btn" id="adData">Browse the data folder</button></div><div class="res" id="adRes"></div>`;
@@ -4267,7 +4600,7 @@ async function renderSection(sec) {
 /* ================================== first run ================================== */
 // Two steps when the model step is shown; one (and no step line) when meshpool already had a key. Importing from other
 // apps is an optional link on the last step, not a step of its own (CXO U-OB9), so onboarding ends sooner.
-const onbSteps = n => { const t = store("onbFull") ? 2 : 1, k = n - 2 + t; if (t < 2) return ""; return `<div class="onb-steps" aria-label="Step ${k} of ${t}">${Array.from({length: t}, (_, i) => `<span class="${i < k ? "on" : ""}"></span>`).join("")}<small>Step ${k} of ${t}</small></div>`; };
+const onbSteps = n => { const t = store("onbFull") ? 2 : 1, k = n - 2 + t; if (t < 2) return ""; return `<div class="onb-steps" aria-label="${T('signin.step', {k, t})}">${Array.from({length: t}, (_, i) => `<span class="${i < k ? "on" : ""}"></span>`).join("")}<small>${T('signin.step', {k, t})}</small></div>`; };
 // meshpool's own pages: a new user signs up, an account is topped up after signing in, and the prices.
 const MP_SIGNUP = "https://meshpool.ai/auth/signup", MP_SIGNIN = "https://meshpool.ai/auth/signin", MP_PRICING = "https://meshpool.ai/pricing";
 /* Step 1 of first run (0.0.47): Sign in with meshpool is the only way in. meshpool opens its sign-in page in the
@@ -4277,19 +4610,22 @@ function showOnboarding() {
   store("onbFull", 1);
   const o = document.createElement("div"); o.className = "onb"; o.id = "onb";
   o.innerHTML = `<div class="onb-card" id="onbKey"><img class="logo mlogo" src="${logoSrc()}" alt="meshpool"><div class="onb-body">
-    ${onbSteps(1)}<h1>Sign in to meshpool</h1><p>Use your meshpool account. The sign-in page opens in your browser, and meshpool connects this computer when you are done. There is nothing to copy or paste.</p>
+    ${onbSteps(1)}<h1>${T('signin.title')}</h1><p>${T('signin.lede')}</p>
     <div id="oMpSignin">
-      <button class="bigbtn" id="oMpSign" type="button">Sign in with meshpool</button>
+      <button class="bigbtn" id="oMpSign" type="button">${T('signin.button')}</button>
       <p class="credit onb-status" id="oMpMsg" role="status" aria-live="polite"></p>
-      <p class="credit" id="oCredit">No account yet? <a href="${MP_SIGNUP}" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a> · <a href="${MP_PRICING}" target="_blank" rel="noopener">Pricing</a></p>
+      <div id="oMpWait"></div>
+      <p class="credit" id="oCredit">${T('signin.no_account')} <a href="${MP_SIGNUP}" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a> · <a href="${MP_PRICING}" target="_blank" rel="noopener">${T('onb.pricing')}</a></p>
+      <div class="onb-lang" role="group" aria-label="${T('lang.title')}">${LANGS.map(([v, l]) => `<button type="button" lang="${v}" aria-pressed="${v === MP_LANG}">${l}</button>`).join("")}</div>
     </div></div></div>
     <div class="onb-card" id="onbPerm" hidden></div>`;
   document.body.appendChild(o);
   const msg = $("#oMpMsg", o), btn = $("#oMpSign", o);
   const say = (t, bad) => { msg.textContent = t || ""; msg.className = "credit onb-status" + (bad ? " bad" : ""); };
   btn.focus();
+  const langs = $$(".onb-lang button", o); langs.forEach(x => x.onclick = () => setLang(x.lang));
   btn.onclick = async () => {
-    btn.disabled = true; const ok = await mpSignIn(say); btn.disabled = false;
+    [btn, ...langs].forEach(x => x.disabled = true); const ok = await mpSignIn(say, $("#oMpWait", o)); [btn, ...langs].forEach(x => x.disabled = false); if (!ok) btn.focus();     // a reload now would lose the sign-in it waits for
     if (!ok) return;
     await loadSettings(); await refreshAccount(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.();
     endOnboarding(o, {toFolders: true});        // step 2: where meshpool can work
@@ -4301,23 +4637,38 @@ function showOnboarding() {
    sign-in page, waits for the browser to come back, and resolves true once the key the service made is saved. The key
    never reaches the page: /api/signin answers only with a status. say(text, bad) shows progress. */
 let mpSigning = null;
-function mpSignIn(say = () => {}) {
-  if (mpSigning) { say("Finish signing in on the page that opened."); return mpSigning; }
-  mpSignIn.serviceError = false;
+function mpSignIn(say = () => {}, host = null) {
+  if (mpSigning) { say(T('signin.finish_on_page')); return mpSigning; }
+  mpSignIn.serviceError = false; let wait = null, url = "", stopped = false;
+  // The page can be closed by mistake, open in the wrong browser or not open at all: it can be opened again, its link
+  // copied, or the wait ended, for as long as the app waits.
+  const row = () => {
+    if (!host || wait) return;
+    wait = document.createElement("div"); wait.className = "mpwait";
+    wait.innerHTML = `<button type="button" class="btn" data-w="again">${T('signin.open_again')}</button><button type="button" class="linkbtn" data-w="copy">${T('signin.copy_link')}</button><button type="button" class="linkbtn" data-w="stop">${T('signin.stop_waiting')}</button>`;
+    host.appendChild(wait); if (!document.activeElement || document.activeElement === document.body || document.activeElement.disabled) $("[data-w=again]", wait).focus();
+    $("[data-w=again]", wait).onclick = async () => { try { const r = await post("/api/signin", {action: "start"}); if (r.ok) url = r.url; else say(r.detail || T('signin.could_not_start'), true); } catch (e) { say(e.message, true); } };
+    $("[data-w=copy]", wait).onclick = () => navigator.clipboard.writeText(url).then(() => toast(T('signin.link_copied'), 3000), () => toast(T('signin.no_copy')));
+    $("[data-w=stop]", wait).onclick = () => { stopped = true; wait.remove(); post("/api/signin", {action: "cancel"}).catch(() => {}); };
+  };
   mpSigning = (async () => {
-    say("Finish signing in on the page that opened.");
+    say(T('signin.opening'));
     let r; try { r = await post("/api/signin", {action: "start"}); } catch (e) { say(e.message, true); return false; }
-    if (!r.ok) { mpSignIn.serviceError = !!r.service_error; say(r.detail || r.error || "Sign-in could not start.", true); return false; }
-    for (let i = 0; i < 300; i++) {
-      await new Promise(f => setTimeout(f, 2000));
+    if (!r.ok) { mpSignIn.serviceError = !!r.service_error; say(r.detail || r.error || T('signin.could_not_start'), true); return false; }
+    url = r.url; say(T('signin.finish_on_page')); row();
+    for (let i = 0; i < 1500; i++) {
+      await new Promise(f => setTimeout(f, 400));
+      if (stopped) { say(""); return false; }
+      if (i % 3) continue;                                   // asked every 1.2 s; a click on Cancel is seen at once
       let st; try { st = await post("/api/signin", {action: "status"}); } catch (e) { st = {status: "pending"}; }
-      if (st.status === "done") { mpSignIn.noCredit = !!st.no_credit; say(st.no_credit ? "You are signed in. Your account has no credit left: add credit at meshpool.ai." : "You are signed in.", false); return true; }
+      if (stopped) continue;
+      if (st.status === "done") { mpSignIn.noCredit = !!st.no_credit; say(T(st.no_credit ? 'signin.done_no_credit' : 'signin.done'), false); return true; }
       if (st.status === "error") { mpSignIn.serviceError = !!st.service_error; say(st.message, true); return false; }
-      if (st.status === "idle") { say("The sign-in was cancelled.", true); return false; }
+      if (st.status === "idle") { say(T('signin.cancelled'), true); return false; }
     }
     post("/api/signin", {action: "cancel"}).catch(() => {});
-    say("The sign-in took too long. Try again.", true); return false;
-  })().finally(() => { mpSigning = null; });
+    say(T('signin.too_long'), true); return false;
+  })().finally(() => { mpSigning = null; wait?.remove(); });
   return mpSigning;
 }
 // After a sign-in from Settings or a chat: everything that depends on the key is read again.
@@ -4415,7 +4766,7 @@ async function drawPlugins(b, close) {
       <h3 style="font-size:16px;margin:16px 0 4px">${T('onb.installed')}</h3><ul class="rows2">${d.plugins.map(plugin).join("") || `<li class="pnote">${T('onb.no_plugins_installed_yet')}</li>`}</ul>
       <div class="keyrow"><input id="plSrc" placeholder="${T('onb.folder_zip_git_url_or')}" spellcheck="false"><button class="btn primary" id="plAdd">${T('onb.install')}</button></div>
       <div class="dropzone" id="plDrop" style="margin-top:8px" tabindex="0" role="button">${T('onb.or_drop_a_plugin_zip')}<input type="file" id="plFile" accept=".zip,.json" hidden></div><div class="res" id="plRes"></div>`;
-    $(".mclose", b)?.addEventListener("click", () => $(".scrim").remove());
+    $(".mclose", b)?.addEventListener("click", () => closeSettings());
     $$("[data-pb]", b).forEach(x => x.onchange = async () => { const r = await act({action: "enable", name: x.dataset.pb, on: x.checked}); if (r?.note) say(r.note); });
     $$("[data-pi]", b).forEach(x => x.onchange = () => act({action: "enable", name: x.dataset.pi, on: x.checked}));
     $$("[data-pr]", b).forEach(x => x.onclick = async () => { if (await ask({title: T('onb.remove_this_plugin'), text: T('onb.its_skills_mcp_servers_and'), ok: T('onb.remove_plugin'), danger: true})) act({action: "remove", name: x.dataset.pr}); });
@@ -4526,8 +4877,8 @@ function permStep(host, opts = {}) {
   let chosen = mine().length ? "pick" : "later";
   const opt = (id, name, text, extra = "") => `<button class="scopeopt${id === "home" ? " quiet" : ""}" data-scope="${id}" role="radio" aria-checked="${id === chosen}"><b>${name}</b><small>${text}</small>${extra}</button>`;
   card.innerHTML = `<img class="logo mlogo" src="${logoSrc()}" alt="meshpool"><div class="onb-body">
-    ${onbSteps(2)}<h1>${T('onb.choose_where_meshpool_can_work')}</h1><p>meshpool only works in the places you allow. You can change this any time in Settings, Permissions.</p><p class="pnote" id="oCap">${esc(capLine())}</p>
-    ${opts.keyOk && opts.noCredit ? `<p class="credit" id="oKeyOk">${T('onb.your_key_works_but_your')}<a href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit at meshpool.ai</a> before your first message.</p>` : opts.keyOk ? `<p class="credit" id="oKeyOk">${T('onb.key_accepted')} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? T('onb.add_credit_at_meshpoolai') : T('onb.add_credit_or_manage_your')}</a></p>` : ""}
+    ${onbSteps(2)}<h1>${T('onb.choose_where_meshpool_can_work')}</h1><p>${T('onb.only_where_you_allow')}</p><p class="pnote" id="oCap">${esc(capLine())}</p>
+    ${opts.keyOk && opts.noCredit ? `<p class="credit" id="oKeyOk">${T('onb.your_key_works_but_your')}<a href="${MP_SIGNIN}" target="_blank" rel="noopener">${T('onb.add_credit_at_meshpoolai')}</a>${T('signin.before_first_message')}</p>` : opts.keyOk ? `<p class="credit" id="oKeyOk">${T('onb.key_accepted')} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? T('onb.add_credit_at_meshpoolai') : T('onb.add_credit_or_manage_your')}</a></p>` : ""}
     <div class="scope rows" role="radiogroup" aria-label="${esc(T('onb.where_meshpool_can_work'))}">
       ${opt("later", T('onb.start_without_a_folder'), T('onb.each_chat_keeps_its_files'))}
       ${opt("pick", T('onb.folders_i_choose'), T('onb.add_one_or_more_folders'))}
@@ -4536,7 +4887,7 @@ function permStep(host, opts = {}) {
     <div id="oPermH" hidden><h3 class="onb-h">${T('onb.what_meshpool_can_do')}</h3>
     <ul class="rows2" id="oPerms"></ul></div>
     ${mac ? `<p class="credit" id="oPermLater">${T('onb.your_mac_asks_for_each')}</p>` : ""}</div>
-    <div class="onb-go"><button class="bigbtn" id="oDone">${T('onb.start_using_meshpool')}</button><span class="sp"></span>${$("#onbKey", o) ? `<button class="linkbtn" id="oBack">Back</button>` : ""}<button class="linkbtn" id="oImp">${T('onb.import_optional')}</button></div>`;
+    <div class="onb-go"><button class="bigbtn" id="oDone">${T('onb.start_using_meshpool')}</button><span class="sp"></span>${$("#onbKey", o) ? `<button class="linkbtn" id="oBack">${T('onb.back')}</button>` : ""}<button class="linkbtn" id="oImp">${T('onb.import_optional')}</button></div>`;
   const draw = async () => {           // Windows and Linux: what is set up, to read; nothing is asked for here
     if (mac) return;
     try {
@@ -4555,10 +4906,10 @@ function permStep(host, opts = {}) {
         if (p) { newThread(); }
         const m = mine();
         mark(m.length ? "pick" : was);      // a closed picker leaves the earlier choice selected
-        res.className = m.length ? "res ok" : "res"; res.textContent = m.length ? `Added ${m.map(q => q.name).join(", ")}. New chats work in ${p ? p.name : m[0].name}. Add more any time with Add a folder in the sidebar.` : T('onb.no_folder_added_yet');
+        res.className = m.length ? "res ok" : "res"; res.textContent = m.length ? T('onb.folders_added', {names: m.map(q => q.name).join(", "), folder: p ? p.name : m[0].name}) : T('onb.no_folder_added_yet');
       }
       else if (x.dataset.scope === "home") {
-        const r = await post("/api/projects", {action: "home"}); S.projects = r.projects; renderSide(); newThread(r.picked); mark("home"); res.className = "res ok"; res.textContent = "meshpool can work anywhere in your home folder. It asks before deleting files, using the internet or installing anything.";
+        const r = await post("/api/projects", {action: "home"}); S.projects = r.projects; renderSide(); newThread(r.picked); mark("home"); res.className = "res ok"; res.textContent = T('onb.home_allowed');
         if (mac) post("/api/permissions", {id: "folders"}).catch(() => {});      // the feature is used now: the Mac asks for those folders once
       }
       else { mark("later"); res.className = "res"; res.textContent = SCOPE_LATER; }
@@ -4575,9 +4926,9 @@ function permStep(host, opts = {}) {
 
 /* After the key step: what the key check said, once, as a toast with the way to add credit. */
 function keyNote(mine, spend, noCredit) {
-  if (!mine) return toast("Connected. Ask for anything below.", 3500);
-  if (noCredit || keyEmpty(spend)) return toast("You are signed in, but your account has no credit left.", 8000, {label: "Add credit", fn: () => window.open(MP_SIGNIN, "_blank", "noopener")});
-  toast("You are signed in. Ask for anything below.", 4500);
+  if (!mine) return toast(T('signin.toast_connected'), 3500);
+  if (noCredit || keyEmpty(spend)) return toast(T('signin.toast_no_credit'), 8000, {label: T('settings.add_credit'), fn: () => window.open(MP_SIGNIN, "_blank", "noopener")});
+  toast(T('signin.toast_ready'), 4500);
 }
 
 /* The end of onboarding, from the last step or from the import page. */
@@ -4593,21 +4944,21 @@ function setupStep(o, prev) {
   prev?.remove();
   const card = document.createElement("div"); card.className = "onb-card"; card.id = "onbSetup"; o.appendChild(card);
   card.innerHTML = `<img class="logo mlogo" src="${logoSrc()}" alt="meshpool"><div class="onb-body">
-    <h1>Import (optional)</h1><p>${T('onb.nothing_from_other_apps_is')}</p>
+    <h1>${T('onb.import_optional')}</h1><p>${T('onb.nothing_from_other_apps_is')}</p>
     <div id="oImport"></div>
     <div id="oContext"></div>
     <label class="switchrow" id="oLocalRow" hidden><input type="checkbox" id="oLocal"> <span id="oLocalTxt"></span></label></div>
-    <div class="onb-go"><button class="bigbtn" id="oFinish">Start using meshpool</button></div>`;
+    <div class="onb-go"><button class="bigbtn" id="oFinish">${T('onb.start_using_meshpool')}</button></div>`;
   importPanel($("#oImport", card)).then(() => { const b = $("#impGo", card); if (b) b.hidden = true; });
   contextPanel($("#oContext", card), {noLocal: true});
   let found = {};
-  api("/api/import-chats").then(l => { found = l; const n = Object.values(l).filter(v => v.default).reduce((a, v) => a + v.found - v.imported, 0); if (n) { $("#oLocalTxt", card).textContent = `Copy my past chats from ${Object.values(l).filter(v => v.default).map(v => v.name).join(" and ")} into meshpool (${n.toLocaleString()} chat${n === 1 ? "" : "s"})`; $("#oLocalRow", card).hidden = false; } }).catch(() => {});
+  api("/api/import-chats").then(l => { found = l; const n = Object.values(l).filter(v => v.default).reduce((a, v) => a + v.found - v.imported, 0); if (n) { $("#oLocalTxt", card).textContent = T('onb.copy_past_chats', {apps: Object.values(l).filter(v => v.default).map(v => v.name).join(", "), n: n.toLocaleString()}); $("#oLocalRow", card).hidden = false; } }).catch(() => {});
   store("onbStep", 3);
   $("#oFinish", card).onclick = async () => {
     store("onbDone", 1); store("onbFull", 0);         // ticked items are imported on the way out; no extra click
     const box = $("#oImport", card);
     const srcs = Object.entries(found).filter(([, v]) => v.default).map(([k]) => k);
-    if (srcs.length && $("#oLocal", card)?.checked && !$("#oLocalRow", card).hidden) { try { const r = await post("/api/import-chats", {sources: srcs}); if (r.imported) toast(`${r.imported.toLocaleString()} chat${r.imported === 1 ? "" : "s"} imported.`, 9000, {label: "Open", fn: () => openThread(r.ids[0])}); await loadThreads(); } catch (e) { /* the page can import later */ } }
+    if (srcs.length && $("#oLocal", card)?.checked && !$("#oLocalRow", card).hidden) { try { const r = await post("/api/import-chats", {sources: srcs}); if (r.imported) toast(T('onb.chats_imported', {n: r.imported.toLocaleString()}), 9000, {label: T('onb.open'), fn: () => openThread(r.ids[0])}); await loadThreads(); } catch (e) { /* the page can import later */ } }
     if (box?._import && !box.dataset.done && $$("[data-key]", box).some(x => x.checked)) { $("#oFinish", card).disabled = true; $("#oFinish", card).textContent = T('onb.importing'); await box._import(); }
     endOnboarding(o);
   };
@@ -4693,7 +5044,7 @@ function updatePanel(u) {
   const res = RES("updRes"), more = $("#updMore"); if (!res || !more) return;
   const s = S.ust || {}, st = s.settings || {};
   const cerr = s.check_error ? `<div><small style="color:var(--ink-3)">The last check for updates did not work: ${esc(s.check_error)}</small></div>` : "";
-  const opts = `<div style="margin-top:12px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="updAuto" ${st.auto_download === false ? "" : "checked"}> Download updates automatically</label><small style="color:var(--ink-3)">An update that is ready installs when you quit meshpool, or when you press Restart.</small></div>${cerr}`;
+  const opts = `<div style="margin-top:12px"><label style="display:flex;gap:8px;align-items:center;min-height:24px"><input type="checkbox" id="updAuto" ${st.auto_download === false ? "" : "checked"}> Download updates automatically</label><small style="color:var(--ink-3)">An update that is ready installs when you quit meshpool, or when you press Restart.</small></div>${cerr}`;
   const bindOpts = () => { const c = $("#updAuto"); if (c) c.onchange = () => post("/api/update/settings", {auto_download: c.checked}).catch(() => {}); };
   const ver = s.latest || s.tag || u?.latest || "";
   const link = url => url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener">What's new</a>` : "";
@@ -4768,21 +5119,36 @@ async function restartApp(bootBefore) {
   try { await Promise.all([loadSettings(), loadProjects(), loadHarnesses(), loadSkills(), loadPj()]); }
   catch (e) { reveal(); $("#col").innerHTML = `<div class="hero"><h1>meshpool could not start</h1><p class="sub">${esc(e.message)}</p></div>`; return; }
   applyProfile();                                      // MH_PROFILE=teams: no Code tab, Auto only, Fast or Best (composer.js)
-  await loadThreads();
+  // One failed request must not end start-up here: try again, then go on without the list (its timer below fetches it).
+  await loadThreads().catch(() => new Promise(r => setTimeout(r, 400)).then(loadThreads)).catch(() => {});
   await loadPj();
+  // The same window (sessionStorage) on the same server process: the page was reloaded, not the app opened again.
+  let reloaded = false;
+  try { const boot = await bootId(); reloaded = !!boot && sessionStorage.getItem("mp_boot") === boot; if (boot) sessionStorage.setItem("mp_boot", boot); } catch (e) { /* no storage */ }
   loadAccount(); loadCaps(); loadConnectors(); loadStyles().then(() => renderBar());
-  newThread();
+  // Words typed while a slow computer was still starting: they stay, in the new chat they were typed in.
+  const early = $("#input").value.trim() || S.attachments.length ? S.attachments : null;
+  // A chat, a project or a page opened from the sidebar meanwhile stays: start-up used to put a new chat in its place, and
+  // the message just sent in it was gone.
+  const here = !!S.cur || S.view !== "chat";
+  if (!here) newThread();
+  if (early && !here) { S.attachments = early; renderAttach(); }
+  const kept = langKept() || (early ? {chat: ""} : null);        // the language was changed: back to the chat, or the new chat, that was open
   if (!S.settings.ready) showOnboarding();
   else {
     S.modelsP = loadModels().then(renderBar);
     if (S.settings.storage_notice) setTimeout(storageNotice, 1500);   // once: a large data folder, offer to keep less
     // chats started in the terminal do not count: the app's first start still offers its folder and permission steps
     if (!store("onbDone") && get0("MH_ONBOARDED") !== "1") { store("onbDone", 1); post("/api/settings", {values: {MH_ONBOARDED: "1"}}).catch(() => {}); }
-    // 21. a thread waiting for the user's OK opens straight away after a restart
+    // 21. a thread waiting for the user's OK opens straight away after a restart. A reload stays in the chat being read:
+    // the sidebar says another one waits (shell.js waitRow).
     const waiting = S.threads.find(t => t.state === "waiting" && !t.archived);
-    const last = store("last_chat");
-    if (waiting) booting = openThread(waiting.id);
-    else if (last && S.threads.some(t => t.id === last && !t.archived)) booting = openThread(last);
+    const at = store("last_chat"), last = S.threads.some(t => t.id === at && !t.archived) ? at : "";
+    if (here) booting = null;
+    else if (kept) booting = kept.pj ? openProject(kept.pj) : kept.chat ? openThread(kept.chat) : null;
+    else if (waiting && !(reloaded && last)) booting = openThread(waiting.id);
+    else if (last) booting = openThread(last);
+    if (kept?.page && !here) Promise.resolve(booting).then(() => openSettings(kept.page));
   }   // set up but onboarding left halfway
   // A panel left open comes back with its chat. With no chat to open there is nothing to show in it, and the sidebar it folded
   // would leave New out of reach: start with the panel shut (it stays remembered for the next chat).
@@ -4806,6 +5172,7 @@ async function restartApp(bootBefore) {
   document.addEventListener("visibilitychange", () => { if (document.hidden) return; S.spTick?.(); thT = Date.now(); Promise.resolve(loadThreads()).catch(() => {}); wakeFrame(); const c = S.cur; if (c && !c.stage) { clearTimeout(c.pollT); c.quiet = 0; poll(); } });
   loadToday();          // the running total under the message box (U-C3)
   S.booted = true;      // start-up is over: the first chat (or a new one) is open; the UI tests wait for this
+  if (S.sendEarly) sendNow(false);
 })();
 
 /* The research trail: "Searched the web" with one row per query; a row opens to the sources it found (letter tile, title,
