@@ -1537,6 +1537,8 @@ def _summary_of(name: str, args: dict) -> str:
         return str(args.get("question", ""))[:160]
     if name == "use_skill":
         return args.get("name", "")
+    if name == UNDO.NAME:
+        return args.get("path", "")
     if name == "ask_user":
         qs = args.get("questions") if isinstance(args.get("questions"), list) else []
         return " / ".join(str(q.get("question", "")) for q in qs if isinstance(q, dict))[:300]

@@ -314,10 +314,11 @@ def test_tool_list_is_exactly_the_codex_set_plus_mcp(tmp_path):
                                                                  "mcp__demo__calculate"]
     assert a._tool_names() == ["shell", "apply_patch", "update_plan"]
     a.mode = "auto"
-    _script(a, [_call("bash", {"command": "echo hi"}), {"role": "assistant", "content": "done"}])
+    _script(a, [_call("read_file", {"path": "a.txt"}), _call("bash", {"command": "echo hi"}), {"role": "assistant", "content": "done"}])
     a.send("go")
-    out = [m["content"] for m in a.messages if m["role"] == "tool"][0]
-    assert "unknown tool 'bash'" in out and "shell, apply_patch, update_plan" in out          # no Meshpool tools
+    out, ran = [m["content"] for m in a.messages if m["role"] == "tool"]
+    assert "unknown tool 'read_file'" in out and "Available: shell {" in out                  # no Meshpool tools
+    assert "apply_patch" in out and "update_plan" in out and "hi" in ran                      # "bash" is the shell that is there
 
 
 def test_route_method_rides_on_the_first_message_not_the_system_prompt(tmp_path):

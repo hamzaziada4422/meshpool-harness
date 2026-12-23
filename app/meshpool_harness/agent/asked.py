@@ -274,6 +274,8 @@ class Asked:
         if got:
             self.__init__([{"text": x, "done": False, "files": [], "why": False} for x in got], mi)
             return ""
+        if self.items and not self.open():
+            self.__init__()                               # all of it is there: the next message is about something else
         self.age += bool(self.items)
         if not self.open() or self.age > KEEP_FOR:
             return ""

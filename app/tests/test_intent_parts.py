@@ -68,6 +68,14 @@ def test_the_list_ticks_what_is_there_and_opens_again_when_it_is_taken_back(tmp_
     assert a.public() == []
 
 
+def test_a_list_that_is_all_there_makes_room_at_the_next_message():
+    a = A.Asked()
+    a.hear("Write a letter to the bank and a budget", 1)
+    a.saw(["letter.txt", "budget.txt"])
+    assert [i["done"] for i in a.public()] == [True, True]
+    assert a.hear("thanks, make the letter shorter", 5) == "" and a.public() == []
+
+
 @pytest.mark.parametrize("text,yes", [
     ("Sure! I'll add the total row now.", True), ("Working on it.", True), ("Give me a minute.", True),
     ("سأضيف الصف الآن.", True), ("Let me know if you want more.", False), ("The total is 45.", False),
