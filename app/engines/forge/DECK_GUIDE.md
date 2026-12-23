@@ -59,7 +59,7 @@ step cards, give each a "figure" {value, label}: the number that sizes it, drawn
 also take "when" (the period) and 2-3 short "bullets" (the actions).
 
 Write like a consulting partner (0.0.39):
-- Titles are full sentences of 12-20 words that pass the implication test (what should the reader conclude?),
+- Titles are full sentences that pass the implication test (what should the reader conclude?),
   sentence case, no full stop, and every number in a title is visible on that slide's exhibit.
 - Write "percentage points", "3.5 times" and "compared with" in sentences, not pp, 3.5x or vs.
 - Each chart has a unit line under the title: "**Metric**, unit, period".

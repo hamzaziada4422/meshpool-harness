@@ -4578,6 +4578,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
 
     def tool_schemas(self) -> list:
         out = self._tool_schemas()
+        if not self.picture_on:              # every call carries the list: the picture tool in short until it is needed
+            out = [MI.SHORT if x["function"]["name"] == MI.NAME else x for x in out]
         if not self.plan and not self._codex() and not getattr(self, "_is_grader", False) and not getattr(self, "_delegate_depth", 0) \
                 and not any(x["function"]["name"] == "report_blocker" for x in out) \
                 and os.environ.get("MH_REPORT_BLOCKER", "1") != "0" and "report_blocker" in T.SCHEMAS \
