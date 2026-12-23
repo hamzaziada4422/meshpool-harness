@@ -3,7 +3,7 @@ of the look and quality work. The model is reached only through testkit/live_run
 
     . testkit/swarm_env.sh
     python testkit/live_set.py --app WORKTREE --arm before --model deepseek-v4.1-flash --out DIR [--door PORT]
-                               [--asks id,id] [--repeats N] [--stop-at 4.50]
+                               [--asks id,id] [--repeats N] [--stop-at 4.00]
 
 Each run is a new home, a new folder and a new chat, so no run learns from another. Kept in DIR/MODEL/ASK/N: reply.md,
 files/ (500 KB or less each), and one line of numbers in DIR/results.json. A run already in results.json is not run
@@ -28,8 +28,8 @@ sys.path.insert(0, str(HERE))
 from ui_token import token  # noqa: E402
 
 ANSWER = "Use your best judgement and go on."
-MAX_CALLS = {"deck": 80}                 # per kind; 40 for the others
-MAX_SECONDS = {"deck": 1500}             # 600 for the others
+MAX_CALLS = {"deck": 150, "workbook": 100, "report": 100}          # an ask past these is taken to be looping
+MAX_SECONDS = {"deck": 2400, "workbook": 1200, "report": 1200}
 KEEP = 500_000
 OPEN = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -115,7 +115,7 @@ def run(a, ask: dict, n: int) -> dict:
                     if e["type"] == "approval" and str(e.get("id")) in map(str, v["open"]["approvals"]) and e["id"] not in handled:
                         handled.add(e["id"])
                         what = json.dumps({k: e[k] for k in e if k not in ("i", "t", "id")}, ensure_ascii=False)
-                        ok = not re.search(r"/home/|/root/|sudo ", what.replace(str(tmp), ""))
+                        ok = not re.search(r"/home/|/root/|sudo ", what.replace(str(tmp), "(run)"))
                         out["notes"].append(f"approval, {'allowed' if ok else 'refused'}: {what[:300]}".replace(str(tmp), ""))
                         call(f"/api/agent/{sid}/answer", {"id": e["id"], "decision": "yes" if ok else "no"})
                 q = v["open"]["question"]
@@ -127,7 +127,7 @@ def run(a, ask: dict, n: int) -> dict:
                 if v["state"] in ("idle", "error") and not (now < 1 and not events):
                     break
                 used = len(ledger_calls(a.ledger, first_line))
-                if not stopped and (now > MAX_SECONDS.get(ask["kind"], 600) or used > MAX_CALLS.get(ask["kind"], 40)):
+                if not stopped and (now > MAX_SECONDS.get(ask["kind"], 600) or used > MAX_CALLS.get(ask["kind"], 50)):
                     stopped = f"stopped by the runner after {now:.0f} s and {used} calls"
                     call(f"/api/agent/{sid}/stop", {})
                     t_stop = now
@@ -158,7 +158,8 @@ def run(a, ask: dict, n: int) -> dict:
             app.kill()
     time.sleep(1)
     calls = ledger_calls(a.ledger, first_line)
-    out.update(calls=len(calls), tokens_in=sum(c["tokens_in"] for c in calls), tokens_out=sum(c["tokens_out"] for c in calls),
+    out.update(calls=len(calls), tokens_in=sum(c["tokens_in"] for c in calls),
+               counted_in=sum(c.get("counted_in", c["tokens_in"]) for c in calls), tokens_out=sum(c["tokens_out"] for c in calls),
                cached=sum(c["cached"] for c in calls), cost=round(sum(c["cost"] for c in calls), 6),
                not_settled=sum(c["state"] != "settled" for c in calls), stopped=stopped,
                finished=not stopped and all(t["state"] == "idle" and not t["errors"] and t["reply_chars"] for t in out["turns"]))
@@ -200,7 +201,7 @@ def main():
     ap.add_argument("--ledger", type=Path, help="default: the one ledger")
     ap.add_argument("--asks", default="")
     ap.add_argument("--repeats", type=int, default=1)
-    ap.add_argument("--stop-at", type=float, default=4.50, help="start no ask once the ledger's total is here")
+    ap.add_argument("--stop-at", type=float, default=4.00, help="start no ask once the ledger's total is here")
     ap.add_argument("--keep-home", action="store_true")
     a = ap.parse_args()
     if a.ledger is None:

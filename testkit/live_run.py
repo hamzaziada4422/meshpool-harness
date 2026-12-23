@@ -9,7 +9,7 @@ swarm_env.sh, so this server is its only way out. Start this server itself in a 
 
 Every call: one at a time; the highest it can cost is worked out from the price table (app/defaults/prices.json) and
 written to the ledger before it is sent; the real token numbers replace that only when the reply was complete and said
-what it used. Failed, broken and silent replies, and a crash, stay at the highest cost. A call that could take the total
+what it used (tokens_in is what the reply said, counted_in what is charged: some models leave the tools out). Failed, broken and silent replies, and a crash, stay at the highest cost. A call that could take the total
 past the cap (the budget, at most 10 USD, less 0.50) is refused with 402. After three failed calls in a row everything
 is refused until someone stops this server and starts it again: an app that keeps trying would spend the budget.
 
@@ -48,6 +48,10 @@ UPSTREAM = f"https://{GATEWAY}/v1"
 MAX_BUDGET, MARGIN = 10.0, 0.50
 DEFAULT_OUT = 8192                       # written into a request that names no output limit (the app's own default)
 IMAGE_TOKENS = 20_000                    # counted for a picture: above what any model in the table bills for one
+# Tokens per byte of a whole request, tools included, and a few for a very small one. Measured on 81 calls to
+# meshpool-fast (23 December 2026): at most 0.26 per byte. The other models report 2,500 tokens for a request that
+# meshpool-fast reports as 8,100, so they leave the tool list out; a call counts the larger of the two.
+PER_BYTE, PER_CALL = 0.30, 64
 TIMEOUT = 600
 MAX_FAILS = 3                            # failed calls in a row, then nothing more until someone starts it again
 PROBE = 100                              # a reply limit under this is the app asking "are you there", not work
@@ -179,6 +183,11 @@ def prepare(body) -> tuple[dict, str, list[dict], int, int]:
     if body.get("stream"):
         body["stream_options"] = {**(body.get("stream_options") or {}), "include_usage": True}
     return body, body["model"], rows, input_ceiling(body), max(outs) * n
+
+
+def counted(reported: int, most_in: int) -> int:
+    """The input tokens a finished call is charged for: what the reply says, never less than our own estimate."""
+    return max(reported, math.ceil(most_in * PER_BYTE) + PER_CALL)
 
 
 def used(u) -> tuple[int, int, int] | None:
@@ -361,7 +370,9 @@ class Handler(BaseHTTPRequestHandler):
                 tokens, why = None, "answered by a model with no price"
         if tokens:
             i, o, c = tokens
-            s.ledger.write(spent, **row, state="settled", tokens_in=i, tokens_out=o, cached=c, cost=usd(rows, i, o))
+            count = counted(i, most_in)
+            s.ledger.write(spent, **row, state="settled", tokens_in=i, counted_in=count, tokens_out=o, cached=c,
+                           cost=usd(rows, count, o))
             if most_out >= PROBE:                                  # a probe that works says nothing about the real calls
                 s.fails = 0
         else:
@@ -384,6 +395,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             with s.opener.open(req, timeout=TIMEOUT) as r:
                 kind = r.headers.get("Content-Type") or "application/json"
+                said = {k.lower(): v for k, v in r.headers.items() if re.search("(cost|spend)$", k.lower())}
+                if said:                                           # the gateway's own figures, to compare; not kept
+                    print(f"gateway: {json.dumps(said)}", file=sys.stderr, flush=True)
                 if "event-stream" not in kind:
                     raw = r.read()
                     doc = json.loads(raw)
@@ -406,6 +420,7 @@ class Handler(BaseHTTPRequestHandler):
         except urllib.error.HTTPError as e:                        # the provider said no; a redirect is not followed
             with e:
                 raw = e.read()
+            print(f"the gateway said: {raw[:400]!r}", file=sys.stderr, flush=True)
             return None, "", f"HTTP {e.code}", (e.code if e.code >= 400 else 502, "application/json", raw)
         except (OSError, http.client.HTTPException, ValueError, AttributeError) as e:
             error = {"error": {"message": "live_run: the model did not answer properly.", "type": "live_run"}}

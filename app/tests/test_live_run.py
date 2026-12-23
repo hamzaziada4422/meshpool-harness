@@ -96,6 +96,7 @@ def test_a_normal_call_is_reserved_then_settled(mock, door):
     assert first["state"] == "reserved" and last["state"] == "settled" and first["id"] == last["id"]
     assert last["tag"] == "memo-01/before" and last["model"] == FLASH
     assert (last["tokens_in"], last["tokens_out"], last["cached"]) == (1000, 50, 800)
+    assert last["counted_in"] == 1000
     assert last["cost"] == last["total"] == pytest.approx((1000 * 0.30 + 50 * 1.20) / 1e6)      # the peak list price
     assert first["cost"] >= last["cost"] and first["tokens_out"] == 1000
     assert OPEN.open(base + "/v1/models", timeout=5).status == 200 and mock[1]() == 1             # answered here
@@ -196,7 +197,21 @@ def test_no_usage_stays_at_the_highest_cost(odd, door):
         assert door.rows()[-1]["state"] == state, reply
     kind.reply = {"usage": usage, "model": "claude-opus-5.5"}              # a dearer model answered
     post(base, ask())
-    assert door.rows()[-1]["cost"] == pytest.approx((10 * 8 + 5 * 20) / 1e6)
+    assert door.rows()[-1]["cost"] == pytest.approx((door.rows()[-1]["counted_in"] * 8 + 5 * 20) / 1e6)
+
+
+def test_a_reply_that_leaves_the_tools_out_is_counted_with_them(odd, door):
+    kind, up = odd
+    kind.reply = {"usage": {"prompt_tokens": 100, "completion_tokens": 5}}
+    base, _ = door(up)
+    tools = [{"type": "function", "function": {"name": "t", "description": "x" * 30_000}}]
+    post(base, ask(tools=tools))
+    first, last = door.rows()
+    assert last["tokens_in"] == 100 and 9000 < last["counted_in"] < first["tokens_in"]
+    assert last["counted_in"] == LR.counted(100, first["tokens_in"])
+    assert last["cost"] == pytest.approx((last["counted_in"] * 0.30 + 5 * 1.20) / 1e6, abs=1e-6)
+    for size, reported in ((94, 72), (732, 224), (934, 246), (41702, 7927), (53875, 10985)):   # seen on meshpool-fast
+        assert LR.counted(0, size) >= reported
 
 
 def test_redirects_are_not_followed(odd, door):
