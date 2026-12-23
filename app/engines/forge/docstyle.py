@@ -122,8 +122,9 @@ def first_heading(md: str) -> str | None:
     return None
 
 
-def table(t, top_bottom_twips: int = 60, sides_twips: int = 110) -> None:
-    """Padding inside every cell (Word's default grid has none above and below the text), header row repeated."""
+def table(t, top_bottom_twips: int = 60, sides_twips: int = 110, header: bool = True) -> None:
+    """Padding inside every cell (Word's default grid has none above and below the text), header row repeated, no row
+    cut in two by the end of a page."""
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
     tblPr = t._tbl.tblPr
@@ -137,7 +138,17 @@ def table(t, top_bottom_twips: int = 60, sides_twips: int = 110) -> None:
         el.set(qn("w:w"), str(v))
         el.set(qn("w:type"), "dxa")
         mar.append(el)
-    tblPr.append(mar)
+    look = tblPr.find(qn("w:tblLook"))                     # the schema's order: the margins come before the look
+    if look is not None:
+        look.addprevious(mar)
+    else:
+        tblPr.append(mar)
+    for row in t.rows:
+        trPr = row._tr.get_or_add_trPr()
+        if trPr.find(qn("w:cantSplit")) is None:
+            trPr.append(OxmlElement("w:cantSplit"))
+    if not header:
+        return
     try:
         trPr = t.rows[0]._tr.get_or_add_trPr()
         h = OxmlElement("w:tblHeader")

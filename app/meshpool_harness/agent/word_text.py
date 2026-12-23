@@ -1,0 +1,260 @@
+"""Finding and changing text in a Word paragraph the way its reader sees it: text inside a content control, a field,
+a link or an earlier insertion counts, a straight ' finds the curly one Word typed, and only the words that match are
+touched. Used by the edit steps (agent/word_edit.py); find() also serves PowerPoint."""
+from __future__ import annotations
+
+import copy
+import re
+
+_SAME = {**dict.fromkeys("\u2018\u2019\u201a\u201b\u2032\u02bc\u00b4`", "'"), **dict.fromkeys("\u201c\u201d\u201e\u201f\u2033\u00ab\u00bb", '"'),
+         **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-"), "\u2026": "..."}
+_NOTHING = re.compile("[\u00ad\u200b-\u200f\u2060\ufeff\u202a-\u202e\u2066-\u2069\u0640\u064b-\u0652\u0670]")
+
+
+def even(text: str, fold: bool = False) -> tuple[str, list[int]]:
+    """The text with typographic differences evened out, and where each of its characters stands in `text`."""
+    out, at = [], []
+    for i, ch in enumerate(text):
+        if _NOTHING.match(ch):
+            continue
+        if ch.isspace():
+            if out and out[-1] == " ":
+                continue
+            ch = " "
+        for c in _SAME.get(ch, ch.casefold() if fold else ch):
+            out.append(c)
+            at.append(i)
+    return "".join(out), at
+
+
+class Finder:
+    """Where `find` stands in a text. Exactly as typed when any of `texts` has it so; else as a reader sees it (quotes,
+    dashes, spaces), then without the Markdown marks the model may have quoted, and with fold=True in any case."""
+
+    def __init__(self, find: str, texts: list[str], fold: bool = False):
+        self.way, self.what = "", find
+        if not find.strip():
+            return
+        if any(find in t for t in texts):
+            self.way = "exact"
+            return
+        from meshpool_harness import mdblocks as M
+        flat = M.plain(re.sub(r"^\s*(?:#{1,6}|[-*+]|\d+[.)]|>)\s+", "", find))
+        for way in ("even", "fold") if fold else ("even",):
+            seen = None
+            for what in dict.fromkeys((find, flat)):
+                w = even(what, way == "fold")[0].strip()
+                if not w:
+                    continue
+                seen = seen if seen is not None else [even(t, way == "fold")[0] for t in texts]
+                if any(w in t for t in seen):
+                    self.way, self.what = way, w
+                    return
+
+    def __bool__(self) -> bool:
+        return bool(self.way)
+
+    def next(self, text: str, start: int = 0) -> tuple[int, int] | None:
+        """(start, end) of the next place at or after `start`."""
+        if self.way == "exact":
+            i = text.find(self.what, start)
+            return None if i < 0 else (i, i + len(self.what))
+        if not self.way:
+            return None
+        t, at = even(text, self.way == "fold")
+        i = t.find(self.what)
+        while i >= 0 and at[i] < start:
+            i = t.find(self.what, i + 1)
+        if i < 0:
+            return None
+        e = i + len(self.what)
+        return at[i], max(at[e - 1] + 1, at[e] if e < len(at) else len(text))
+
+    def all(self, text: str) -> list[tuple[int, int]]:
+        out, k = [], 0
+        while hit := self.next(text, k):
+            out.append(hit)
+            k = hit[1]
+        return out
+
+
+def cut_word(text: str, a: int, b: int) -> str:
+    """The longer word a match at [a, b) would cut, or ""."""
+    if not ((text[a].isalnum() and a > 0 and text[a - 1].isalnum()) or
+            (text[b - 1].isalnum() and b < len(text) and text[b].isalnum())):
+        return ""
+    while a > 0 and text[a - 1].isalnum():
+        a -= 1
+    while b < len(text) and text[b].isalnum():
+        b += 1
+    return text[a:b]
+
+
+def nearest(find: str, texts: list[str]) -> str:
+    """The text of the document closest to one that was not found, to name in the answer; "" when nothing is near."""
+    words = set(re.findall(r"\w+", even(find, True)[0]))
+    best, score = "", 0.0
+    for t in texts:
+        have = set(re.findall(r"\w+", even(t, True)[0]))
+        s = len(words & have) / max(1, len(words)) - 0.002 * abs(len(have) - len(words))
+        if s > score:
+            best, score = t, s
+    return best.strip()[:160] if score >= 0.5 else ""
+
+
+# ---------- the runs of a Word paragraph --------------------------------------------------------------------------
+
+def _q(*names):
+    from docx.oxml.ns import qn
+    return {qn(f"w:{n}") for n in names}
+
+
+def runs(p) -> list:
+    """The run elements whose text a reader sees, in order (`p`: the w:p element)."""
+    R, INTO = _q("r"), _q("ins", "moveTo", "hyperlink", "sdt", "sdtContent", "fldSimple", "smartTag", "customXml")
+    out: list = []
+
+    def walk(el):
+        for ch in el:
+            if ch.tag in R:
+                out.append(ch)
+            elif ch.tag in INTO:
+                walk(ch)
+    walk(p)
+    return out
+
+
+_TEXTY = ("t", "tab", "br", "cr", "noBreakHyphen", "ptab")
+
+
+def run_text(r) -> str:
+    return "".join(str(ch) for ch in r if ch.tag in _q(*_TEXTY))
+
+
+def text_of(p) -> str:
+    return "".join(run_text(r) for r in runs(p))
+
+
+def set_run(r, text: str) -> None:
+    """New text in a run; a picture or note mark in the same run stays."""
+    from docx.oxml import OxmlElement
+    from docx.text.run import Run
+    keep = [ch for ch in r if ch.tag not in _q("rPr", *_TEXTY)]
+    if not keep:
+        Run(r, None).text = text
+        return
+    first = next((ch for ch in r if ch.tag in _q(*_TEXTY)), None)
+    tmp = OxmlElement("w:r")
+    Run(tmp, None).text = text
+    for ch in list(tmp):
+        if first is not None:
+            first.addprevious(ch)
+        else:
+            r.append(ch)
+    new = set(tmp)
+    for ch in [c for c in r if c.tag in _q(*_TEXTY)]:
+        if first is not None and ch not in new and ch is not first and _before(first, ch):
+            r.remove(ch)
+    if first is not None:
+        r.remove(first)
+
+
+def _before(a, b) -> bool:
+    return a.getparent().index(a) < b.getparent().index(b)
+
+
+def split_run(r, k: int):
+    """Cut a run after its k-th character; the second part (a new run after it)."""
+    twin = copy.deepcopy(r)
+    pos = 0
+    for a, b in zip(list(r), list(twin)):
+        if a.tag in _q("rPr"):
+            continue
+        n = len(str(a)) if a.tag in _q(*_TEXTY) else 0
+        if a.tag in _q("t") and pos < k < pos + n:
+            t = a.text
+            for el, part in ((a, t[:k - pos]), (b, t[k - pos:])):
+                el.text = part
+                el.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+        elif pos + n <= k and (n or pos < k):
+            twin.remove(b)
+        else:
+            r.remove(a)
+        pos += n
+    r.addnext(twin)
+    return twin
+
+
+def isolate(p, a: int, b: int) -> list:
+    """The runs that hold exactly the characters [a, b) of the paragraph, cut out of their neighbours where needed."""
+    out, pos = [], 0
+    for r in runs(p):
+        n = len(run_text(r))
+        if n and pos < b and pos + n > a:
+            if pos < a:
+                r, n, pos = split_run(r, a - pos), n - (a - pos), a
+            if pos + n > b:
+                split_run(r, b - pos)
+                n = b - pos
+            out.append(r)
+        pos += n
+    return out
+
+
+def typed_in(r) -> None:
+    """Tell a content control it now holds real text: no longer its grey prompt, and not overwritten from the data
+    it was tied to when Word opens the file."""
+    for box in r.iterancestors(*_q("sdt")):
+        pr = next((x for x in box if x.tag in _q("sdtPr")), None)
+        for el in [x for x in (pr if pr is not None else []) if x.tag in _q("showingPlcHdr", "dataBinding")]:
+            pr.remove(el)
+    rpr = next((x for x in r if x.tag in _q("rPr")), None)
+    st = next((x for x in rpr if x.tag in _q("rStyle")), None) if rpr is not None else None
+    if st is not None and "placeholder" in str(st.values()).lower():
+        rpr.remove(st)
+
+
+def drop_run(r) -> None:
+    """Take a run's text out; the run goes too when nothing else is in it."""
+    if any(ch.tag not in _q("rPr", *_TEXTY) for ch in r):
+        for ch in [c for c in r if c.tag in _q(*_TEXTY)]:
+            r.remove(ch)
+        return
+    box = r.getparent()
+    box.remove(r)
+    if box.tag in _q("ins", "hyperlink", "smartTag") and not len(box):
+        box.getparent().remove(box)
+
+
+def put(p, a: int, b: int, new: str) -> None:
+    """Write `new` over the characters [a, b), in the look of the first of them. **Bold** in it is made bold."""
+    from meshpool_harness import mdblocks as M
+    pos = 0
+    marked = [s for s in M.spans(new)] if re.search(r"\*\*[^\s*]", new) else []
+    for r in runs(p):                                      # inside one plain run: the run stays whole
+        n = len(run_text(r))
+        if not marked and new and pos <= a and b <= pos + n and all(ch.tag in _q("rPr", "t") for ch in r):
+            t = run_text(r)
+            set_run(r, t[:a - pos] + new + t[b - pos:])
+            typed_in(r)
+            return
+        pos += n
+    hit = isolate(p, a, b)
+    if not hit:
+        return
+    typed_in(hit[0])
+    if marked:
+        from docx.text.run import Run
+        for s in reversed(marked):
+            twin = copy.deepcopy(hit[0])
+            set_run(twin, "\n" if s.br else s.text)
+            if s.bold:
+                Run(twin, None).bold = True
+            if s.italic:
+                Run(twin, None).italic = True
+            hit[0].addnext(twin)
+        drop_run(hit[0])
+    elif new:
+        set_run(hit[0], new)
+    for r in hit[0 if not new else 1:]:
+        drop_run(r)

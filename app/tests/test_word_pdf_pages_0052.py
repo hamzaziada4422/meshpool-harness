@@ -32,7 +32,8 @@ def make(proj, kind, md, **kw):
 
 
 def words(path):
-    """[(page, x0, bottom, x1, top, word)] in reading order, from the characters drawn on each page (points)."""
+    """[(page, x0, bottom, x1, top, word)] in reading order, from the characters drawn on each page (points). A raised or
+    lowered figure (m2, H2O) belongs to its word."""
     import pypdfium2 as pdfium
     out = []
     doc = pdfium.PdfDocument(str(path))
@@ -45,7 +46,7 @@ def words(path):
                 cur = None
                 continue
             l, b, r, t = tp.get_charbox(i, loose=True)
-            if cur and abs(cur[2] - b) < 2 and l - cur[3] < 3 and l >= cur[1] - 1:
+            if cur and abs(cur[2] - b) < 5.5 and l - cur[3] < 3 and l >= cur[1] - 1:
                 cur[3], cur[4], cur[5] = r, max(cur[4], t), cur[5] + ch
             else:
                 cur = [n, l, b, r, t, ch]
@@ -222,7 +223,8 @@ def test_pdf_sub_points_are_indented(proj):
 def test_pdf_arabic_list_numbers_stand_on_the_right(proj):
     f = make(proj, "pdf", "الشروط:\n\n1. التسليم خلال أسبوع\n2. الدفع خلال شهر\n")
     ws = words(f)
-    n = next(w for w in ws if re.fullmatch(r"[2٢][.)]?", w[5]))
+    # right to left, the dot of "2." stands on the left of the number, as Word sets it
+    n = next(w for w in ws if re.fullmatch(r"\.?[2٢][.)]?", w[5]))
     assert n[1] > max(w[1] for w in ws if w is not n and abs(w[2] - n[2]) < 6), ws
 
 
