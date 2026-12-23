@@ -39,6 +39,7 @@ from meshpool_harness import config as C
 from meshpool_harness.core import gateway as GW
 from meshpool_harness.core import http as _mhttp
 from meshpool_harness.core import permrules as PR
+from meshpool_harness.core import unsandboxed as UNS
 from meshpool_harness.core import tools as T
 from meshpool_harness.core import usage
 from meshpool_harness.core.client import (_plain_notes, _replace_notes, _reply_chars, _trailing_notes,
@@ -9268,6 +9269,23 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         except Exception:  # noqa: BLE001
             return False
 
+    def _ordinary(self, cmd: str, wd=None) -> bool:
+        """An ordinary command in the chat's folder (permrules.sandbox_auto_ok). With no sandbox around it, nothing it
+        names outside the folder may be a place it writes to (core/unsandboxed.py): that asks."""
+        return PR.sandbox_auto_ok(cmd, self.root, wd, self._chat_made(), self._chat_touched()) and \
+            (self._sandboxed() or not UNS.leaves_folder(cmd, self.root, wd))
+
+    def _plain_steps(self, name: str, cmds: list, wd=None) -> bool:
+        """No sandbox here: the call is one zip, tar, mv, cp or mkdir that stays in the folder, overwrites nothing and
+        that Undo can take back (core/unsandboxed.py says what counts)."""
+        try:
+            return name in ("bash", "shell", "exec_command") and len(cmds) == 1 and not self._sandboxed() and \
+                not getattr(self.ws, "container", None) and \
+                UNS.plain_step(cmds[0], self.root, wd, getattr(self, "checkpoint", None))
+        except Exception as e:  # noqa: BLE001 - when in doubt, ask as before
+            swallowed(e, "agent.core._plain_steps")
+            return False
+
     def _office_convert_only(self, cmd: str, wd=None) -> bool:
         """The command is only a LibreOffice conversion of project files into the project (sandbox.office_only), and
         nothing in it needs the network, a path in the home folder or a delete: safe on a computer with no sandbox."""
@@ -9352,7 +9370,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     else f"{stem} (copy){ext}"
                 return f"{nm} is open in Office. Save your changes as a copy, {copy}?"
             if os.path.exists(full):
-                why = PR.undo_covers(full, self.root)
+                why = PR.undo_covers(full, self.root, getattr(self, "checkpoint", None))
                 if why:
                     return f"Change {nm}? Undo cannot put it back: {why}."
         return ""
@@ -9887,7 +9905,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             # Still asked: destructive commands, the network and installs, paths elsewhere in the user's home,
             # meshpool's own rule files (the guard above), and anything outside the folder.
             if name in ("bash", "shell", "exec_command") and cmds and wd_ok and not _destructive(args, self.root, self._chat_made()) \
-                    and all(PR.sandbox_auto_ok(c, self.root, wd, self._chat_made(), self._chat_touched()) and not PR.open_office_write(c, self.root, wd)
+                    and all(self._ordinary(c, wd) and not PR.open_office_write(c, self.root, wd)
                             for c in cmds):
                 if self._sandboxed():
                     script = (T.shell_script(args.get("command")) if name == "shell"
@@ -9899,6 +9917,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if cmds and wd_ok and self.mode in ("ask", "edits") and not _destructive(args, self.root) and \
                 all(PR.safe_read(c, self.root, wd) for c in cmds):
             return True, ""                    # H-15: a plain read-only command inside the project needs no question
+        if cmds and wd_ok and not risky and self.mode in ("ask", "edits") and not destr and _sandbox_auto_on() and \
+                not _destructive(args, self.root) and self._plain_steps(name, cmds, wd):
+            return True, ""                    # "zip these files", "rename this file" where there is no sandbox
         if group == "bash":
             pats = [x[5:] for x in self.always if x.startswith("bash:")]
             if cmds and not _destructive(args, self.root) and all(PR.granted(c, pats) for c in cmds):
@@ -9983,7 +10004,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                   and not _destructive(args, self.root) and not destr
                   and self.mode in ("ask", "edits") and _sandbox_auto_on()
                   and not self._sandboxed() and bool(cmds) and
-                  all(PR.sandbox_auto_ok(c, self.root, wd, self._chat_made(), self._chat_touched()) for c in cmds))
+                  all(self._ordinary(c, wd) for c in cmds))
         folder = folder and not outside_edit
         if folder:                                 # why this asks: said once in the app, with the fix where there is one
             self._say_no_sandbox()
@@ -10438,7 +10459,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             except Exception:  # noqa: BLE001 - a workdir that does not resolve: judge it as the worst case
                 return _destructive(args, self.root)
         cp = getattr(self, "checkpoint", None)
-        undo = bool(cp is not None and not getattr(cp, "disabled", "") and not getattr(self.ws, "container", None))
+        undo = None if cp is None or getattr(cp, "disabled", "") or getattr(self.ws, "container", None) else cp
         try:
             made = self._chat_made()
             return any(PR.irreversible(c, self.root, wd, undo=undo, made=made) for c in cmds)

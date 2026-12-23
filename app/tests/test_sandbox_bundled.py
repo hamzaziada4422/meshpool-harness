@@ -132,7 +132,8 @@ def test_linux_without_a_sandbox_asks_as_windows_does_and_says_why_once_in_the_c
         if plat == "linux":
             notes = [e for e in said if e.get("type") == "status"]
             assert len(notes) == 1 and "Meshpool" not in notes[0]["text"], said
-            assert notes[0]["text"] == "meshpool will ask before it changes or runs anything on your computer."   # plain: no command here
+            assert notes[0]["text"] == SB.PLAIN_NOTICE and "sudo" not in notes[0]["text"]           # plain: no command here
+            assert "small steps in your folder that Undo can take back" in notes[0]["text"]
             assert "sudo apt install bubblewrap" in notes[0]["detail"], said                         # behind Details
     assert seen["linux"] == seen["win32"]
     got, asked = seen["linux"]

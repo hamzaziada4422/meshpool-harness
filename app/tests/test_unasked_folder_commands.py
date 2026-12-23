@@ -125,6 +125,7 @@ def test_a_deck_over_2_mb_is_renamed_unasked_because_undo_keeps_it(proj, tmp_pat
     a, ask = _agent(proj, tmp_path)
     assert not _asks(a, ask, "bash", {"command": "mv deck.pptx board.pptx"}), ask.titles
     monkeypatch.setattr(CK, "MAX_BIG", CK.MAX_FILE)                # now only its hash is kept: a rename asks
+    a, ask = _agent(proj, tmp_path / "new")                        # with no copy from before
     assert _asks(a, ask, "bash", {"command": "mv deck.pptx board.pptx"})
 
 

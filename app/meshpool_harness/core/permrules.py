@@ -203,8 +203,9 @@ def _git_restorable(p: Path, r: Path) -> bool:
         return False
 
 
-def _undo_keeps(p: Path, r: Path) -> bool:
-    """Undo (checkpoints.py) holds a copy of every file at p, so a delete there can be put back."""
+def _undo_keeps(p: Path, r: Path, undo=None) -> bool:
+    """Undo (checkpoints.py) holds a copy of every file at p, so a delete there can be put back. A file over 2 MB counts
+    when `undo`, the chat's Checkpoints, has its copy (up to 200 MB, within what one chat may keep)."""
     from meshpool_harness import checkpoints as CK
     try:
         rules = CK._ignore_rules(r)
@@ -214,7 +215,7 @@ def _undo_keeps(p: Path, r: Path) -> bool:
     def kept(f: Path) -> bool:
         try:
             rel = f.relative_to(r).as_posix().split("/")
-            if f.is_symlink() or f.stat().st_size > CK.MAX_FILE:
+            if f.is_symlink() or f.stat().st_size > CK.MAX_FILE and not (hasattr(undo, "holds") and undo.holds(f)):
                 return False
         except (OSError, ValueError):
             return False
@@ -263,19 +264,19 @@ def _git_would_lose(r: Path, cwd: Path, clean_flags: list | None) -> list | None
         return None
 
 
-def _recoverable(p: Path, r: Path, undo: bool) -> bool:
+def _recoverable(p: Path, r: Path, undo) -> bool:
     """A delete or overwrite of p can be undone: p is not there, is a build or cache folder in the project, is
     committed in git and unchanged, or (with Undo on) every file in it has a copy in Undo."""
     if not (p.exists() or p.is_symlink()):
         return True
     if not _within(p, r, strict=True) or ".git" in p.relative_to(r).parts:
         return False                                         # outside the project, or git's own history
-    return _regen(p, r) or _git_restorable(p, r) or (undo and _undo_keeps(p, r))
+    return _regen(p, r) or _git_restorable(p, r) or (bool(undo) and _undo_keeps(p, r, undo))
 
 
-def irreversible(cmd: str, root, cwd=None, undo: bool = False, made=None) -> bool:
+def irreversible(cmd: str, root, cwd=None, undo=False, made=None) -> bool:
     """Full access asks only before this: a command that deletes or overwrites data that cannot be brought back.
-    Brought back means: Undo has a copy (`undo`: this chat's checkpoints are on), git has it committed, it is a build,
+    Brought back means: Undo has a copy (`undo`: this chat's Checkpoints, or True when they are on), git has it committed, it is a build,
     cache or dependency folder, or it is scratch in a temp folder. Not a delete, so never asked here: sudo, a script
     piped from the web, chmod, git branch -D (the reflog keeps the commits). Always asked: force pushes and remote
     deletes, stash drop, disk wipes, DROP TABLE, recursive deletes on Windows, and deletes whose targets the command
@@ -605,6 +606,8 @@ NETWORK = re.compile(
     r"|\burllib\.request\b|\burllib[23]\b|\burlretrieve\s*\(|\bhttp\.client\.HTTPS?Connection\b|\bhttplib2\.Http\b"
     r"|\bhttpx\s*\.\s*(?:get|post|put|patch|delete|head|request|stream|Client|AsyncClient)\b|\baiohttp\.ClientSession\b"
     r"|\bpycurl\.Curl\b|\bwebsockets\.connect\b|\bsocket\s*\.\s*(?:create_connection|socket)\b"
+    r"|\bimport\s+(?:socket|requests|httpx|aiohttp|urllib3)\s+as\b"          # the same calls under another name
+    r"|\bfrom\s+(?:(?:socket|requests|httpx|aiohttp|urllib3)\s+import\b|urllib\s+import\s[^\n;]*\brequest\b)"
     r"|\b(?:ftplib\.FTP|smtplib\.SMTP|poplib\.POP3|imaplib\.IMAP4|telnetlib\.Telnet|paramiko\.SSHClient)"
     r"|\bfetch\s*\(\s*['\"`]?(?:https?:|//)|\baxios\b|\bXMLHttpRequest\b|\bnew\s+WebSocket\b|\bhttps?\.(?:get|request)\s*\("
     r"|\bread_(?:csv|excel|json|html|table|parquet|xml)\s*\(\s*['\"]https?://|\bload_dataset\s*\("
@@ -1181,8 +1184,9 @@ def git_local_ok(cmd: str, root, cwd=None, chat_made=None) -> bool:
     return wrote and T.git_config_safe(root)
 
 
-def undo_covers(path, root) -> str:
-    """"" when Undo (checkpoints.py) keeps the file's contents and can put it back after a change; else why not."""
+def undo_covers(path, root, undo=None) -> str:
+    """"" when Undo (checkpoints.py) keeps the file's contents and can put it back after a change; else why not.
+    `undo`: the chat's Checkpoints, which also keep files over 2 MB (Checkpoints.holds)."""
     from meshpool_harness import checkpoints as CK
     try:
         r = Path(os.path.realpath(str(root)))
@@ -1193,8 +1197,8 @@ def undo_covers(path, root) -> str:
     if any(x in CK.SKIP_DIRS for x in rel.parts[:-1]):
         return "Undo does not keep files in that folder"
     try:
-        if p.exists() and p.stat().st_size > CK.MAX_FILE:
-            return f"Undo does not keep files over {CK.MAX_FILE // 1_000_000} MB"
+        if p.exists() and p.stat().st_size > CK.MAX_FILE and not (hasattr(undo, "holds") and undo.holds(p)):
+            return "it is too large for Undo to keep a copy"
     except OSError:
         return "it cannot be read"
     rules = CK._ignore_rules(r)

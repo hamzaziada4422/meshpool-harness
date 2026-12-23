@@ -144,8 +144,9 @@ def install_command(os_release: str | None = None) -> str:
     return ""
 
 
-_ASKS = ("meshpool asks once before it runs ordinary commands in your folder without it, then only before risky steps, "
-         "such as deleting files, using the internet or installing something. Undo covers the changes.")
+_ASKS = ("Without it, meshpool zips, copies, moves and renames files in your folder on its own when Undo can take that "
+         "back. It asks once before other ordinary commands there, then only before risky steps, such as deleting files, "
+         "using the internet, writing outside the folder or installing something.")
 
 
 def unavailable_notice(platform: str | None = None, which=None, os_release: str | None = None) -> str:
@@ -170,7 +171,8 @@ def unavailable_notice(platform: str | None = None, which=None, os_release: str 
     return why + _ASKS + fix
 
 
-PLAIN_NOTICE = "meshpool will ask before it changes or runs anything on your computer."
+PLAIN_NOTICE = ("On this computer meshpool asks before it runs commands, except small steps in your folder that Undo can "
+                "take back.")
 
 
 def unavailable_parts(platform: str | None = None, which=None, os_release: str | None = None) -> tuple:

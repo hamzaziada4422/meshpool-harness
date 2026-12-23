@@ -876,15 +876,25 @@ class Checkpoints:
         MAX_BIG and this chat's BIG_BUDGET; else "!sha:<sha>", the hash alone (Lina: a 50,000-row workbook the turn
         made was over 2 MB, untracked, and Undo kept it). Raises OSError when it cannot be read."""
         big = size > MAX_FILE
-        if big and (not store or size > MAX_BIG or getattr(self, "_big_used", 0) + size > BIG_BUDGET):
+        if big and (not store or size > MAX_BIG):
             return HASHED + _hash_file(p)
+        if big and getattr(self, "_big_used", 0) + size > BIG_BUDGET:
+            sha = _hash_file(p)                          # no room for another copy; one saved before still counts
+            return sha if self._has(sha) else HASHED + sha
         data = p.read_bytes()
         sha = hashlib.sha1(data).hexdigest()
         if store:
-            self._put(sha, data, durable=durable)
-            if big:
+            if big and not self._has(sha):
                 self._big_used = getattr(self, "_big_used", 0) + size
+            self._put(sha, data, durable=durable)
         return sha
+
+    def holds(self, path) -> bool:
+        """Undo has a copy of this file as it is now. It is saved here when there is room for it, so what runs next is
+        judged by the copy that is there, not by a size."""
+        rel = _rel_in_root(self.root, path)
+        v = self._value_of(rel) if rel and not self.disabled else None
+        return _stored(v) and self._has(_sha(v))
 
     # ---------- windows (scan-mode turns, journal opaque tools) -----------------------------------------------------
     def _begin_window(self) -> dict | None:
