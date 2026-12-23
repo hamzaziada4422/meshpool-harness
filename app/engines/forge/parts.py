@@ -1143,7 +1143,7 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
     tws = [R.span24(a, b)[1] - 2 * pad for a, b in spans]
     from .respace import _scaled                          # judged in the sizes the page is set in: 18 pt went down to 16
     said = lambda q: [_pillar_blocks(u, q, (j + 1) if steps else None) for j, u in enumerate(units)]  # noqa: E731
-    unbroken = lambda q: all(PB.whole_blocks(bl, tw * PB.LINE_ROOM, _scaled) for bl, tw in zip(said(q), tws))  # noqa: E731
+    unbroken = lambda q: all(PB.whole_blocks(bl, tw * PB.WORD_ROOM, _scaled) for bl, tw in zip(said(q), tws))  # noqa: E731
     z = next((z for z in (9, 6, 4, 3, 2, 1) if max(R._need(  # afterwards, and the lower half of every card stayed empty
         [dict(b_, size=_scaled(b_["size"])) for b_ in bl], tw) for bl, tw in zip(said(z), tws)) <= room * 0.8 and unbroken(z)), 0)
     need = max(R._need(_pillar_blocks(u, z, (j + 1) if steps else None), tws[j]) for j, u in enumerate(units))
@@ -1188,7 +1188,7 @@ def draw_pillars(ctx, sl, n, s, units, box, steps=False, hl=None, name="Pillar")
         need, one = tall(z), 1.0 if tall(z) <= room else one
         airy = min(OPEN_AIR, max(0.0, 0.92 * room - need) * 72 / airy) if airy else 0.0
     if not z:                                              # a word too long for its column at the smallest step: the set goes
-        one = min([one] + [PB.word_scale(bl, tw) for bl, tw in zip(said(0), tws)])                 # down with it, to FLOOR
+        one = min([one] + [PB.word_scale(bl, tw * PB.WORD_ROOM) for bl, tw in zip(said(0), tws)])                 # down with it, to FLOOR
     for j, u in enumerate(units):                          # the rest between the points, the same in every card
         a, b = spans[j]
         cx, cw = R.span24(a, b)

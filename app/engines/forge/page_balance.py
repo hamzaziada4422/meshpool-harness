@@ -37,6 +37,7 @@ LEAD_PT = {12: 14, 14: 16, 16: 20, 20: 20}      # the panel's own claim over its
 _MARK = re.compile(r"ov_(?:HeadingMark(\d+)|([A-Z][A-Za-z]*?)Bar(\d+))$")      # an accent line, and whose it is
 ARGUMENT_HEADS = {"1": "role_subtitle_ExhibitTitle", "2": "role_subtitle_Right"}
 LINE_ROOM = 0.93                  # large words wrap sooner in the house face than measured
+WORD_ROOM = 0.97                  # the widest word of a text may take this share of its line: past it the program breaks it
 
 
 # ------------------------------------------------------------------ headings
@@ -154,7 +155,7 @@ def rows_plan(part, w: float, h: float, by_table: bool = False) -> dict | None:
     from .parts import STEP_GAP
     rh = (h - STEP_GAP * (len(pts) - 1)) / len(pts)
     z = next((z for z in _sizes((12 if pts[0]["lead"] else 14) if by_table else FEW_TOP if len(pts) == 2 else BODY_TOP)
-              if all(R._need([_block(p, z)], w * LINE_ROOM) <= 0.8 * rh and whole_blocks([_block(p, z)], w * LINE_ROOM) for p in pts)), None)
+              if all(R._need([_block(p, z)], w * LINE_ROOM) <= 0.8 * rh and whole_blocks([_block(p, z)], w * WORD_ROOM) for p in pts)), None)
     return {"points": pts, "size": z, "rh": rh} if z and (z >= 14 or by_table) else None      # smaller than a list would set it: a list
 
 
@@ -231,7 +232,7 @@ def across_plan(part, w: float, h: float | None = None) -> dict | None:
     if part.get("_under") and max(lines(p, BODY_TOP) for p in said) > 2:
         return None                                       # what is to be read in full stays one panel under its table
     for z, most in ((16, 2), (14, 3), (12, 9)):
-        if max(lines(p, z) for p in said) > most or not whole_blocks([_block(p, z) for p in said], iw * LINE_ROOM):
+        if max(lines(p, z) for p in said) > most or not whole_blocks([_block(p, z) for p in said], iw * WORD_ROOM):
             continue
         head = R._need([_block(p, z) for p in lead], w) + 0.14 if lead else 0.0
         body = max(R._need([_block(p, z)], iw * LINE_ROOM) for p in said) + (2 * CELL_PAD if tint else 0.08)
@@ -285,15 +286,15 @@ def column_rows(ctx, sl, n, units, spans, box, heads, icons=None, name="Pillar",
     up = PILLAR_ICON + 0.24 if icons else 0.0
     words = [[{"text": _txt(b), "bold": bool(b.get("_lead")), "prov": b.get("prov")} for b in u["bullets"]] for u in units]
     plan = None
-    long_ = not all(whole(bl[-1]["text"], 14, tw * LINE_ROOM, True) for bl, tw in zip(heads, tws))      # only a name too long
+    long_ = not all(whole(bl[-1]["text"], 14, tw * WORD_ROOM, True) for bl, tw in zip(heads, tws))      # only a name too long
     for z, most in ((20, 2), (16, 2), (14, 3), *(((12, 3),) if long_ else ())):                         # for 14 pt takes 12
         tall = max(R._need([dict(c, size=z)], tw * LINE_ROOM) for cs, tw in zip(words, tws) for c in cs)
         if max(_lines(c["text"], tw * LINE_ROOM, z) for cs, tw in zip(words, tws) for c in cs) > most:
             continue
-        fits = lambda q, one: all(whole(b["text"], q, tw * LINE_ROOM, True) and (not one or _lines(b["text"], tw * LINE_ROOM, q) == 1)  # noqa: E731, B023
+        fits = lambda q, one: all(whole(b["text"], q, tw * WORD_ROOM, True) and (not one or _lines(b["text"], tw * LINE_ROOM, q) == 1)  # noqa: E731, B023
                                   for bl, tw in zip(heads, tws) for b in bl[-1:])
         hz = next((q for q in HEAD_TOPS if (q <= 20 or k <= 3) and q >= z and fits(q, True)), z if z < 16 and not fits(16, False) else max(16, z))
-        if not fits(hz, False) or not all(whole_blocks([dict(c, size=z)], tw * LINE_ROOM) for cs, tw in zip(words, tws) for c in cs):
+        if not fits(hz, False) or not all(whole_blocks([dict(c, size=z)], tw * WORD_ROOM) for cs, tw in zip(words, tws) for c in cs):
             continue                                      # a heading never stands smaller than its points, and no word is broken
         hb = [[dict(b, size=hz if q == len(bl) - 1 else R.bump(12)) for q, b in enumerate(bl)] for bl in heads]
         hh = 0.14 + max(R._need(bl, tw) for bl, tw in zip(hb, tws)) + 0.12
