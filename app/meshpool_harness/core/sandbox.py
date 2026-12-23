@@ -20,6 +20,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from meshpool_harness import fsnames
+
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
     try:                                   # imported here, when used, so importing this module stays as it was
@@ -842,6 +844,65 @@ def _command_profile(parent: str) -> str:
     return str(Path(parent) / f"cmd-{os.getpid()}-{uuid.uuid4().hex[:10]}")
 
 
+def _sb(kind: str, path: str) -> str:
+    """One path rule of a Seatbelt profile. A folder named `Q3 "final"` ended the string early: at best the profile did
+    not parse and every command failed, at worst the rest of the name was read as a rule."""
+    return "(" + kind + ' "' + path.replace("\\", "\\\\").replace('"', '\\"') + '")'
+
+
+# What a Mac keeps in ~/Library/Caches where Linux has ~/.cache. By name: other apps' caches are not a command's to change.
+_MAC_CACHES = ("pip", "go-build", "Yarn", "pnpm", "node-gyp", "typescript", "deno", "ms-playwright", "org.swift.swiftpm",
+               "pypoetry", "uv")
+# Files of the system a command writes to without changing anything: `echo x > /dev/stderr`, a terminal of its own.
+_MAC_DEVICES = ('(literal "/dev/null") (literal "/dev/dtracehelper") (literal "/dev/stdout") (literal "/dev/stderr") '
+                '(subpath "/dev/fd") (literal "/dev/ptmx") (regex #"^/dev/tty")')
+
+
+def _seatbelt(root: Path, offline: bool, net: bool) -> tuple[str, str | None]:
+    """(the Seatbelt profile for a command in root, the LibreOffice profile folder it may write). Seatbelt judges the
+    real path of a file, links followed and spelled as the disk spells it, so every path here is that one: a rule for
+    a ~/.cache that is a link to another disk, or for /var/tmp, matched nothing. The last matching rule wins."""
+    def real(paths) -> list[str]:
+        return list(dict.fromkeys(p for p in (fsnames.realpath(x) for x in paths) if p != "/"))
+
+    def allow(paths) -> str:
+        return "(allow file-write* " + "".join(_sb("subpath", p) for p in paths) + ")" if paths else ""
+
+    def deny(paths) -> str:
+        """No change to these, and no moving a folder above one out of the way: `mv .git g; ...; mv g .git` changed
+        .git/hooks under another name (bubblewrap's mounts cannot be moved)."""
+        if not paths:
+            return ""
+        above = dict.fromkeys(str(a) for p in paths for a in Path(p).parents if str(a) != a.anchor)
+        return "(deny file-write* " + "".join(_sb("subpath", p) for p in paths) + ")" + \
+            "(deny file-write-unlink " + "".join(_sb("literal", a) for a in above) + ")"
+    home = fsnames.realpath(Path.home())
+    ws = real(_writable(root, True) if offline else _writable(root))
+    caches = os.path.join(home, "Library", "Caches")
+    if os.path.isdir(caches):
+        ws += [os.path.join(caches, n) for n in _MAC_CACHES]
+    out = ["(version 1)(allow default)(deny file-write*)", "" if net else "(deny network*)",
+           allow(ws + ["/private/tmp", "/private/var/folders"]), f"(allow file-write* {_MAC_DEVICES})"]
+    data = _data_folder()
+    data = fsnames.realpath(data) if data else ""
+    if offline and home not in ("/", ""):               # nothing in home, but the folder itself and the caches
+        out += [f"(deny file-write* {_sb('subpath', home)})", allow([w for w in ws if _under(w, home)])]
+    if data and any(_under(data, w) for w in ws):
+        # as for bwrap: meshpool's data folder (settings, permissions.json, hooks.json) is read-only when a writable
+        # folder covers it, except the folders a command works in
+        out += [deny([data]), allow([w for w in ws if _under(w, data) and (w != data or w == fsnames.realpath(root))])]
+    prof = _office_profile()
+    if prof:
+        out.append(allow(real([prof])))
+    if offline:                                         # last, so nothing above undoes them
+        hd, hf = _hidden(root)
+        if hd or hf:
+            out.append("(deny file-read* " + "".join(_sb("subpath", d) for d in hd) +
+                       "".join(_sb("literal", f) for f in hf) + ")")
+        out.append(deny(real(_locked(root))))
+    return "".join(out), prof
+
+
 def wrap(argv: list[str], root, platform: str | None = None, which=None, cwd=None, mode: str | None = None,
          offline: bool = False, force: bool = False, no_net: bool = False) -> list[str]:
     """argv, wrapped so it can only write where it should. Unchanged when the sandbox is off or unavailable (with a
@@ -852,7 +913,7 @@ def wrap(argv: list[str], root, platform: str | None = None, which=None, cwd=Non
     if not force and not requested(mode):
         return (net_cut(argv, platform, which) or argv) if no_net else argv   # Full access: no network all the same
     plat = platform or sys.platform
-    root = Path(root).resolve()
+    root = fsnames.real(root)
     net = network_allowed() and not offline and not no_net
     bw = bwrap_program(which) if plat.startswith("linux") else ""
     if bw:
@@ -892,37 +953,7 @@ def wrap(argv: list[str], root, platform: str | None = None, which=None, cwd=Non
                 out += ["--ro-bind", p, p]
         return out + ["--chdir", str(Path(cwd).resolve() if cwd else root), "--"] + argv
     if plat == "darwin" and (which or shutil.which)("sandbox-exec"):
-        ws = _writable(root, True) if offline else _writable(root)
-        allow = "".join(f'(subpath "{p}")' for p in ws + ["/private/tmp", "/private/var/folders"])
-        profile = ('(version 1)(allow default)(deny file-write*)' + ("" if net else "(deny network*)") +
-                   f'(allow file-write* {allow} (literal "/dev/null") (literal "/dev/dtracehelper") (regex #"^/dev/tty"))')
-        data = _data_folder()
-        if data and any(_under(data, os.path.realpath(w)) for w in ws):
-            # as for bwrap above: meshpool's data folder (settings, permissions.json, hooks.json) is read-only when a
-            # writable folder covers it, except the folders a command works in. The last matching rule wins.
-            back = [os.path.realpath(w) for w in ws]
-            back = [rw for rw in dict.fromkeys(back) if _under(rw, data) and (rw != data or rw == str(root))]
-            profile += f'(deny file-write* (subpath "{data}"))'
-            if back:
-                profile += "(allow file-write* " + "".join(f'(subpath "{rw}")' for rw in back) + ")"
-        if offline:
-            home = os.path.realpath(str(Path.home()))
-            back = [os.path.realpath(w) for w in ws if _under(os.path.realpath(w), home)]
-            if home not in ("/", ""):
-                profile += f'(deny file-write* (subpath "{home}"))'
-                if back:
-                    profile += "(allow file-write* " + "".join(f'(subpath "{b}")' for b in back) + ")"
-        prof = _office_profile()
-        if prof:
-            profile += f'(allow file-write* (subpath "{os.path.realpath(prof)}"))'
-        if offline:                                     # last: the last matching rule wins
-            hd, hf = _hidden(root)
-            if hd or hf:
-                profile += "(deny file-read* " + "".join(f'(subpath "{d}")' for d in hd) + \
-                           "".join(f'(literal "{f}")' for f in hf) + ")"
-            lk = _locked(root)
-            if lk:
-                profile += "(deny file-write* " + "".join(f'(subpath "{p}")' for p in lk) + ")"
+        profile, prof = _seatbelt(root, offline, net)
         if prof:
             return ["sandbox-exec", "-p", profile, "/usr/bin/env",
                     f"UserInstallation={Path(_command_profile(prof)).as_uri()}"] + argv
