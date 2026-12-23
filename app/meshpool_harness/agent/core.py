@@ -7883,7 +7883,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         size = _context_size(self.messages)
         guard = self.__dict__.setdefault("_compact_guard", __import__("meshpool_harness.core.context", fromlist=["x"]).CompactGuard())
         edits = getattr(self.ws, "edits", 0)
-        if size > limit and guard.allow(size, edits):
+        if size > limit and guard.allow(size, edits, limit):
             _shrink_context(self.messages, int(limit * 0.6))
             self.emit({"type": "status", "text": "Older tool outputs were shortened to keep the context small."})
             if _context_size(self.messages) > limit:         # still too big: the older steps become a handoff note
@@ -7966,10 +7966,17 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         msgs, tools, out = CTX.fit(body["messages"], body.get("tools"), win, body.get(key),
                                    getattr(self, "_ctx_tighten", 1.0))
         cut = CTX.user_text_cut(body["messages"], msgs)
-        if cut:                                    # MP-00: say plainly that the user's own words were cut, once each
+        if cut and CTX.latest_user_text(body["messages"]) == CTX.latest_user_text(msgs):
+            if not self.__dict__.get("_told_old_cut"):       # not this message: older ones no longer fit beside it
+                self._told_old_cut = True
+                self.emit({"type": "status", "text": (
+                    "This chat is longer than the model can take, so its oldest messages were left out of this "
+                    "request. What you asked for in them was kept, shortened.")})
+        elif cut:                                  # MP-00: say plainly that the user's own words were cut, once each
             told = self.__dict__.setdefault("_told_user_cut", set())
-            if (cut, win) not in told:
-                told.add((cut, win))
+            which = (hash(CTX.latest_user_text(body["messages"])), win)      # once per message, not once per step
+            if which not in told:
+                told.add(which)
                 from meshpool_harness import providers as PV
                 self.emit({"type": "status", "text": (
                     f"Your message is longer than {PV.split(self.current_model())[1]} can take ({win:,} tokens of "

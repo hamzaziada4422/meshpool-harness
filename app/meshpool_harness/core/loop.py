@@ -59,7 +59,10 @@ def build_prefix(system_text: str, tool_names: list[str], skill_index: dict[str,
 
 
 _FACT = re.compile(r"(?i)https?://\S+|\d[\d,.]*\s?(?:%|percent|bn|billion|mn|million|m\b|k\b|x\b)|[$€£¥]\s?\d|"
-                   r"\b(?:19|20)\d\d\b|\d[\d,.]*\s?(?:usd|eur|gbp|sar|aed|egp|units|users|customers|employees)")
+                   r"\b(?:19|20)\d\d\b|\d[\d,.]*\s?(?:usd|eur|gbp|sar|aed|egp|units|users|customers|employees)|"
+                   # Arabic text and digits: an Arabic chat's figures were all left out
+                   r"\d[\d,.\u066b\u066c]*\s?(?:\u066a|\u200f?%|جنيه|دولار|ريال|درهم|يورو|دينار|ليرة|بالمئة|بالمائة|في المئة|"
+                   r"في المائة|ألف|آلاف|مليون|ملايين|مليار|وحدة|عميل|موظف)|(?<!\d)(?:١٩|٢٠)[٠-٩]{2}(?!\d)")
 
 
 def fact_lines(text: str, budget: int = 1200) -> str:

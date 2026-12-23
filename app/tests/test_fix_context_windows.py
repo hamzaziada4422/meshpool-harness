@@ -265,7 +265,9 @@ def test_compact_guard_breaks_the_loop():
     g.record(30_000, 0, 40_000)                                        # cut only 25%: idle
     assert g.allow(40_000, 0)
     g.record(30_000, 0, 40_000)
-    assert not g.allow(500_000, 0)                                     # two idle compactions: stop compacting
+    assert not g.allow(55_000, 0)                                      # two idle compactions: stop compacting
+    assert g.allow(60_000, 0)                                          # until it doubled: never again was a chat that
+    #                                                                    grew to the window and lost its oldest messages
     assert g.allow(500_000, 3)                                         # files changed since: working again
 
 

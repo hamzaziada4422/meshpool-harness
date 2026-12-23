@@ -61,11 +61,26 @@ def _table() -> list:
     return _TABLE
 
 
+IMAGE_CHARS = 5600               # what one picture counts as: about 1,600 tokens, whatever its file size
+
+
+def _no_image_data(obj):
+    """obj (a message or a list of them) with each inline picture's data replaced by IMAGE_CHARS characters. A model
+    counts a picture by its area; counted by the letters of its base64, one screenshot was "longer" than the window."""
+    if isinstance(obj, list):
+        return [_no_image_data(m) for m in obj]
+    c = obj.get("content") if isinstance(obj, dict) else None
+    if not isinstance(c, list) or not any(isinstance(p, dict) and p.get("type") == "image_url" for p in c):
+        return obj
+    return dict(obj, content=[{"type": "image_url", "image_url": {"url": " " * IMAGE_CHARS}} if isinstance(p, dict)
+                              and p.get("type") == "image_url" else p for p in c])
+
+
 def estimate(obj) -> int:
     """Tokens in a message list, a tool list or a string (characters / 3.5)."""
     if isinstance(obj, str):
         return int(len(obj) / CHARS_PER_TOKEN) + 1
-    return int(len(json.dumps(obj, ensure_ascii=False)) / CHARS_PER_TOKEN) + 1
+    return int(_size(obj) / CHARS_PER_TOKEN) + 1
 
 
 def _is_local(base: str) -> bool:
@@ -494,18 +509,24 @@ def _looks_like_model_server(base: str) -> bool:
 
 class CompactGuard:
     """Compaction must not become a loop: it may run again only after the conversation has grown 30% since the last
-    one, and after two compactions that shrank nothing much and changed no file it stops (the task carries on or finishes)."""
+    one, and after two compactions that shrank nothing much and changed no file it waits until the conversation doubled
+    (it used to stop for good, so a long chat without file edits ended up dropping its oldest messages unsummarized)."""
 
     def __init__(self):
         self.last_size = 0
         self.last_edits = None
         self.idle = 0
 
-    def allow(self, size: int, edits: int = 0) -> bool:
-        if self.last_size and size < self.last_size * 1.3:
+    def allow(self, size: int, edits: int = 0, limit: int = 0) -> bool:
+        """limit: the size compaction aims for. What stays after one can be far above it (one huge message among the
+        latest); growth is then measured against the limit, or the next compaction waits for as much again."""
+        if size < self.last_size:            # made smaller by something else (/compact, Undo, a too-long error): from there
+            self.last_size = size
+        step = min(self.last_size, limit) if limit else self.last_size
+        if self.last_size and size < self.last_size + 0.3 * step:
             return False
-        if self.idle >= 2 and edits == self.last_edits:
-            return False
+        if self.idle >= 2 and edits == self.last_edits and size < self.last_size + step:
+            return False                     # a chat that only talks and doubled since: again, or it never would
         return True
 
     def record(self, size_after: int, edits: int = 0, size_before: int | None = None) -> None:
@@ -647,7 +668,7 @@ def _text(c) -> str:
 
 
 def _size(messages: list) -> int:
-    return len(json.dumps(messages, ensure_ascii=False))
+    return len(json.dumps(_no_image_data(messages), ensure_ascii=False))
 
 
 def _groups(messages: list, start: int) -> list[tuple[int, int]]:
@@ -661,6 +682,9 @@ def _groups(messages: list, start: int) -> list[tuple[int, int]]:
         out.append((i, j))
         i = j
     return out
+
+
+HANDOFF = "[Earlier steps of this task were summarized"     # how agent/compaction.py starts its note
 
 
 def user_text_cut(before: list, after: list) -> int:
@@ -678,6 +702,15 @@ def user_text_cut(before: list, after: list) -> int:
     if a == b:
         return 0
     return max(1, sum(map(len, a)) - sum(map(len, b)))
+
+
+def latest_user_text(messages: list) -> str:
+    """The last message the user sent, as it stands in this request (meshpool's own notes are not the user's)."""
+    for m in reversed(messages):
+        t = _text(m.get("content"))
+        if m.get("role") == "user" and not t.lstrip("\u200b").startswith("[meshpool]"):
+            return t
+    return ""
 
 
 LATEST_ARGS_KEEP = 8000     # a latest call's arguments up to this size stay whole; a long file write is still cut
@@ -765,8 +798,14 @@ def fit(messages: list, tools: list | None, win: int, max_tokens: int | None = N
     if over():
         first = 1 if msgs and msgs[0].get("role") == "system" else 0
         head_n = first + (1 if len(msgs) > first and msgs[first].get("role") == "user" else 0)
+        lead = first                             # the user messages before the first reply: the environment, the task,
+        while lead < len(msgs) - 1 and msgs[lead].get("role") == "user":      # the note of the last compaction. These
+            t = _text(msgs[lead].get("content"))                              # were the first thing to be dropped
+            lead += 1
+            if t.lstrip().startswith("<environment_context>") or HANDOFF in t:
+                head_n = max(head_n, min(lead + (HANDOFF not in t and msgs[lead].get("role") == "user"), len(msgs) - 1))
         groups = _groups(msgs, head_n)
-        sizes = [len(json.dumps(m, ensure_ascii=False)) for m in msgs]      # once: no re-serialising per dropped group
+        sizes = [_size(m) for m in msgs]      # once: no re-serialising per dropped group
         total = sum(sizes) + 2 * len(sizes)
         drop, dropped = set(), 0
         for a, b in groups[:-1]:                                            # oldest first; the newest group always stays
@@ -776,10 +815,18 @@ def fit(messages: list, tools: list | None, win: int, max_tokens: int | None = N
                 drop.add(k)
                 total -= sizes[k] + 2
             dropped += b - a
+        gone = [m for i, m in enumerate(msgs) if i in drop]
         msgs = [m for i, m in enumerate(msgs) if i not in drop]
         if dropped:
+            said = ""
+            try:                                 # what the user asked for in them still holds: their words stay, shortened
+                from meshpool_harness.agent.compaction import user_words
+                said = user_words(gone, budget=max(300, limit_chars // 10))
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "core.context.fit")
             msgs.insert(head_n, {"role": "user", "content": f"[{dropped} earlier messages were dropped to fit the "
-                                                            "model's context window; continue from the messages below.]"})
+                                                            "model's context window; continue from the messages below.]"
+                                                            + ("\n" + said if said else "")})
         if over():                       # the newest group alone is still too big: shorten what is in it
             per = max(400, (limit_chars - _size(msgs[:head_n])) // max(1, len(msgs) - head_n + 1))
             for m in msgs[head_n:]:
