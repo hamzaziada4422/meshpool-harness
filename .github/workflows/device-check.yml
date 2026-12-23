@@ -44,9 +44,11 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {name: mac-x64-macos-26-intel, path: out, run-id: "${{ env.MAC_RUN }}", github-token: "${{ github.token }}"}
-      - run: |
+      - env: {GH_TOKEN: "${{ github.token }}"}      # download-artifact ended without the whole file once and said it was fine
+        run: |
+          for i in 1 2 3; do
+            rm -rf out; gh run download "$MAC_RUN" -R "$GITHUB_REPOSITORY" -n mac-x64-macos-26-intel -D out && hdiutil verify -quiet out/Meshpool-Intel.dmg && break
+          done
           MNT=$(hdiutil attach -nobrowse -readonly out/Meshpool-Intel.dmg | awk '/Volumes/{print substr($0, index($0,"/Volumes"))}')
           APP="$HOME/Applications/meshpool.app"; ditto "$MNT/meshpool.app" "$APP"
       - {timeout-minutes: 4, continue-on-error: true, run: bash testkit/mac_about.sh installed frozen}
