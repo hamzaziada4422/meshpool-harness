@@ -65,6 +65,16 @@ USER_END = "[End of the user's words]"
 _SENT = re.compile(r"\[The user (?:attached|sent) [^'\n]*'([^\n]+?)'[^\n]*? saved at: ([^\n]+?)(?:\]|\. It)")   # attach_notes.note
 
 
+def sent_with(text: str) -> list:
+    """[[name, path]] of the files and pictures a message names after its hidden mark."""
+    words, _, hidden = str(text or "").partition("\n\n\u200b")
+    return [[name, path] for name, path in _SENT.findall(hidden) if path not in words]
+
+
+def sent_line(sent: list) -> str:
+    return " [sent with it: " + "; ".join(f"{name} is at {path}" for name, path in sent[:12]) + "]" if sent else ""
+
+
 def user_words(middle: list, previous: str = "", budget: int = 8000) -> str:
     """The user's own messages from the steps being summarized (corrections, added requirements, "use revision R2"),
     word for word, with those an earlier note kept. The newest are kept first when they do not all fit; one that alone
@@ -82,9 +92,7 @@ def user_words(middle: list, previous: str = "", budget: int = 8000) -> str:
         t = _text(m.get("content")).strip()
         if not t or t.lstrip("\u200b").startswith(("[meshpool]", MARK)) or re.match(r"\[\d+ earlier messages", t):
             continue
-        words, _, hidden = t.partition("\n\n\u200b")
-        sent = [f"{name} is at {path}" for name, path in _SENT.findall(hidden) if path not in words]
-        said.append((words + (" [sent with it: " + "; ".join(sent[:12]) + "]" if sent else "")).replace("\n", " ").strip())
+        said.append((t.split("\n\n\u200b")[0] + sent_line(sent_with(t))).replace("\n", " ").strip())
     items, left = [], budget
     every = [t for t in dict.fromkeys(reversed(old + said)) if t]
     for t in every:

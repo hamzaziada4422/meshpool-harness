@@ -117,12 +117,14 @@ def test_opening_a_long_chat_and_sending_does_not_rewrite_its_transcript(home, m
     real = SS.TranscriptLog.rewrite
     monkeypatch.setattr(SS.TranscriptLog, "rewrite", lambda self, evs, run: calls.append(len(evs)) or real(self, evs, run))
     s = A.get(sid)
-    n = len(A._transcript(sid)["events"])
+    file = A.SESSIONS / sid / "transcript.jsonl"
+    was = file.read_bytes()
     s.emit({"type": "user", "text": "one more"})
     s.emit({"type": "turn_end"})
     s._persist(running=False)
-    evs = A._transcript(sid)["events"]
-    assert not calls and len(evs) == n + 2 and [e["type"] for e in evs[-2:]] == ["user", "turn_end"]
+    now = file.read_bytes()
+    assert not calls and now.startswith(was)
+    assert [json.loads(x)["type"] for x in now[len(was):].splitlines()] == ["user", "turn_end"]
 
 
 # ---------- nothing said is lost ---------------------------------------------------------------------------------------
@@ -135,8 +137,44 @@ def test_events_past_the_threads_limit_are_kept_and_the_thread_says_so(home):
         n += 1500
     shown = log.read()["events"]
     assert len(shown) <= SS.TRANSCRIPT_MAX_LINES and shown[0]["text"] == SS.OLDER and shown[1]["type"] == "user"
-    old = [json.loads(x)["text"] for x in log.old.read_text().splitlines()]
-    assert old + [e["text"] for e in shown[1:]] == [f"m{i}" for i in range(n)]       # each once, in order
+    disk = lambda: [json.loads(x)["text"] for x in log.path.read_text().splitlines()]   # noqa: E731
+    assert disk() == [f"m{i}" for i in range(n)] and [e["text"] for e in shown[1:]] == disk()[-len(shown) + 1:]
+    log.rewrite(shown[:101], False)                          # Undo: what the thread does not show stays, what went is gone
+    assert disk() == [f"m{i}" for i in range(n - len(shown) + 101)]
+
+
+def test_a_failed_save_on_a_full_disk_leaves_nothing_twice(home, monkeypatch):
+    log = SS.TranscriptLog(A.SESSIONS / "t2")
+    log.append([{"type": "user", "text": "first"}])
+    real, full = open, [True]
+
+    def opened(p, mode="r", *a, **k):
+        f = real(p, mode, *a, **k)
+        if full[0] and mode == "ab" and str(p).endswith("transcript.jsonl"):
+            class Full:
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *x):
+                    f.close()
+
+                def __getattr__(self, n):
+                    return getattr(f, n)
+
+                def write(self, b):
+                    f.write(b[: len(b) * 2 // 3])
+                    f.flush()
+                    raise OSError(28, "No space left on device")
+            return Full()
+        return f
+    monkeypatch.setattr(SS, "open", opened, raising=False)
+    more = [{"type": "user", "text": f"m{i}"} for i in range(9)]
+    for _ in range(3):
+        with pytest.raises(OSError):
+            log.append(more)
+    full[0] = False
+    log.append(more)
+    assert [e["text"] for e in log.read()["events"]] == ["first", *[f"m{i}" for i in range(9)]]
 
 
 def test_search_finds_what_was_said_before_a_compaction(home):
@@ -226,7 +264,7 @@ def test_deleting_a_chat_deletes_its_undo_copies_but_not_those_of_another_chat(h
     A._purge("ca", force=True)
     assert b.shared.is_dir() and b.revert_to_before(1)["restored"] == ["cb.txt"]      # the other chat still can
     A._purge("cb", force=True)
-    assert not a.shared.exists()
+    assert not [f for f in a.shared.rglob("*") if f.is_file() and f.suffix != ".lock"]
 
 
 def test_the_sweep_drops_undo_copies_no_chat_can_use(home, monkeypatch):
@@ -237,7 +275,7 @@ def test_the_sweep_drops_undo_copies_no_chat_can_use(home, monkeypatch):
     shutil.rmtree(A.SESSIONS / "c1")                         # as chats deleted by an earlier version
     later = time.time() + 2 * 86400
     out = SK.sweep(later)
-    assert not dead.shared.exists() and alive.shared.is_dir() and out["undo"] > 0
+    assert not (dead.shared / "objects").exists() and alive.shared.is_dir() and out["undo"] > 0
 
 
 def test_over_the_limit_the_oldest_step_outputs_go_and_the_chat_stays(home, monkeypatch):
@@ -259,3 +297,62 @@ def test_over_the_limit_the_oldest_step_outputs_go_and_the_chat_stays(home, monk
     left = sorted(f.name for s in ("blobs", "tool-output") for f in (d / s).iterdir())
     assert pic.exists() and "9_output.txt" in left and "out_000_bash.txt" not in left and out["steps"] > 0
     assert not out["over"] and SS.read(d)["messages"][0]["content"] == "keep me"
+
+
+def _moved(home, monkeypatch, tmp_path):
+    """The data folder in another place, as after a new user name or a restored backup."""
+    import shutil
+    new = tmp_path / "another place"
+    shutil.move(home, new)
+    monkeypatch.setenv("MESHPOOL_HOME", str(new))
+    from meshpool_harness.agent import core
+    for m in (A, core):
+        monkeypatch.setattr(m, "SESSIONS", new / "runs" / "sessions")
+    A._METAS.clear()
+
+
+@pytest.mark.parametrize("how", ["sweep", "delete", "gc"])
+def test_undo_copies_survive_a_data_folder_that_moved(home, monkeypatch, tmp_path, how):
+    from meshpool_harness import storage_keeper as SK
+    from meshpool_harness.checkpoints import Checkpoints
+    proj = tmp_path / "proj"
+    _chat_with_undo(proj, "ca")
+    _chat_with_undo(proj, "cb")
+    _moved(home, monkeypatch, tmp_path)
+    store = lambda sid: Checkpoints(str(proj), A.SESSIONS / sid / "checkpoints", mode="journal")    # noqa: E731
+    if how == "sweep":
+        assert SK.sweep(time.time() + 2 * 86400)["undo"] == 0
+    elif how == "delete":
+        A._purge("ca", force=True)
+    else:
+        cp = store("ca")
+        for f in cp.objects.rglob("*"):
+            os.utime(f, (1, 1))
+        cp.gc(force=True)
+    assert store("cb").revert_to_before(1)["restored"] == ["cb.txt"] and (proj / "cb.txt").read_text() == "before cb"
+
+
+def test_a_chat_that_starts_while_the_last_one_is_deleted_keeps_its_undo(home, monkeypatch):
+    import threading
+
+    from meshpool_harness import checkpoints as CP
+    first = _chat_with_undo(home / "proj", "ca")
+    th = threading.Thread(target=lambda: _chat_with_undo(home / "proj", "cb"))
+    real = CP.shutil.rmtree
+
+    class Sh:
+        def __getattr__(self, n):
+            return getattr(__import__("shutil"), n)
+
+        def rmtree(self, *a, **k):                             # the new chat signs in just before the copies go
+            if not th.ident:
+                th.start()
+                th.join(0.4)
+            real(*a, **k)
+    monkeypatch.setattr(CP, "shutil", Sh())
+    import shutil
+    shutil.rmtree(A.SESSIONS / "ca")
+    CP.forget_chat(A.SESSIONS / "ca" / "checkpoints", home / "proj")
+    th.join(20)
+    cp = CP.Checkpoints(str(home / "proj"), A.SESSIONS / "cb" / "checkpoints", mode="journal")
+    assert cp.revert_to_before(1)["restored"] == ["cb.txt"] and first.shared == cp.shared

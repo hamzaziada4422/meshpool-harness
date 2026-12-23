@@ -19,9 +19,7 @@ in the conversation rebuilt from its events (``agent_api._messages_from_events``
 """
 from __future__ import annotations
 
-import contextlib
 import copy
-import shutil
 import time
 import uuid
 from pathlib import Path
@@ -84,24 +82,22 @@ def _first_line(text) -> str:
 
 
 def turn_event_pos(events: list, turn: dict):
-    """Position of the user event a checkpoint turn began at, or None. Meshpool's agent stamps user events with their
-    message number (``mi``), but compaction can renumber the messages, so every candidate must also carry the turn's
-    title. The last resort is the turn's own checkpoint event: the user event just before it."""
-    title = str(turn.get("title") or "").strip()
-    mi, ei = turn.get("message_index"), turn.get("event_index")
-    cands = [p for p, e in enumerate(events) if e.get("type") == "user" and mi is not None and e.get("mi") == mi]
-    if isinstance(ei, int) and 0 <= ei < len(events) and events[ei].get("type") == "user":
-        cands.append(ei)
-    for p in cands:
-        if _first_line(events[p].get("text")) == title:
-            return p
+    """Position of the user event a checkpoint turn began at, or None. The turn's own checkpoint event comes first: the
+    user event before it. A turn without one (still running, a crash, an old chat) is found by its title and its place;
+    compaction renumbers messages, so of several with the same words the last one counts."""
+    title, last_cp = str(turn.get("title") or "").strip(), -1
+    starts = lambda e: e.get("type") == "user" and not e.get("steer")                      # noqa: E731
     for p, e in enumerate(events):
-        if e.get("type") == "checkpoint" and any(t.get("n") == turn.get("n") for t in e.get("turns") or []):
-            for q in range(p - 1, -1, -1):
-                if events[q].get("type") == "user" and _first_line(events[q].get("text")) == title:
-                    return q
-            break
-    return None
+        if e.get("type") != "checkpoint":
+            continue
+        if any(t.get("n") == turn.get("n") for t in e.get("turns") or []):
+            return next((q for q in range(p - 1, last_cp, -1) if starts(events[q])), None)
+        last_cp = p
+    mi, ei = turn.get("message_index"), turn.get("event_index")
+    cands = [p for p, e in enumerate(events) if starts(e) and _first_line(e.get("text")) == title
+             and (p == ei or (mi is not None and e.get("mi") == mi))]
+    after = [p for p in cands if p > last_cp]
+    return (after or cands or [None])[-1]
 
 
 def _outside_type(harness_id: str) -> bool:
@@ -158,7 +154,8 @@ class _State:
 
     # ---- the user messages -------------------------------------------------------------------------------------
     def user_messages(self) -> list:
-        """[(message_index, text, steer)] for the conversation."""
+        """[(message_index, text, steer)] for the conversation. Once messages carry an id (0.0.52), a user-role message
+        without one is meshpool's own nudge."""
         if self.outside:
             _api()
             out, n = [], 0
@@ -168,10 +165,11 @@ class _State:
                         out.append((n, str(e["text"]), bool(e.get("steer"))))
                     n += 1
             return out
-        out = []
+        out, ids = [], False
         for i, m in enumerate(self.messages):
-            if not i or m.get("role") != "user" or _is_summary(m) or _is_own_note(m):
+            if not i or m.get("role") != "user" or _is_summary(m) or _is_own_note(m) or (ids and not m.get("uid")):
                 continue
+            ids = ids or (bool(m.get("uid")) and i > self.note_at())
             t = _text(m.get("content"))
             prev = self.messages[i - 1]
             if prev.get("role") == "user" and out and out[-1][0] == i - 1 and out[-1][1] == t:
@@ -180,30 +178,47 @@ class _State:
         return out
 
     def places(self) -> dict:
-        """{message_index: event position} of the user's messages that are still in the conversation. Compaction takes a
-        run of messages out of the middle and renumbers the rest, so what follows its note is matched from the end of both
-        lists and what stands before it from the start. A repeated "continue" is then never taken for an earlier one
-        that was summarized away."""
+        """{message_index: event position} of the user's messages that are still in the conversation. A message and its
+        event carry the same id. Those of an older version have none and are matched by their words: compaction takes a
+        run of messages out of the middle, so what follows its note is matched from the end of both lists and what
+        stands before it from the start; a repeated "continue" is then never taken for one that was summarized away."""
         got = self.__dict__.get("_places")
         if got is not None:
             return got
         got = self._places = {}
-        note = self.note_at()
-        users = [(i, t) for i, t, steer in self.user_messages() if not steer]
-        evs = [p for p, e in enumerate(self.events) if e.get("type") == "user" and not e.get("steer")]
-        if any("mi" in self.events[p] for p in evs):         # one without it never reached the agent (no key, stopped)
-            evs = [p for p in evs if "mi" in self.events[p]]
-        shown = [self.events[p].get("text") for p in evs]
+        note, evs = self.note_at(), [p for p, e in enumerate(self.events) if e.get("type") == "user" and not e.get("steer")]
+        by_id = {self.events[p]["uid"]: k for k, p in enumerate(evs) if self.events[p].get("uid")}
+        numbered = any("mi" in self.events[p] for p in evs)
+        old = [k for k, p in enumerate(evs) if not self.events[p].get("uid") and (not numbered or self._reached(p))]
+        users = [(i, t, self.messages[i].get("uid")) for i, t, steer in self.user_messages() if not steer]
         lo, hi = 0, len(evs)                                 # events still free
-        for i, t in reversed([u for u in users if u[0] > note]):
-            k = next((k for k in range(hi - 1, -1, -1) if _said(shown[k], t)), None)
+
+        def find(ks, t):
+            return next((k for k in ks if lo <= k < hi and _said(self.events[evs[k]].get("text"), t)), None)
+        for i, t, uid in reversed([u for u in users if u[0] > note]):
+            k = by_id.get(uid) if uid else find(reversed(old), t)
             if k is not None:
                 got[i], hi = evs[k], k
-        for i, t in [u for u in users if u[0] < note]:
-            k = next((k for k in range(lo, hi) if _said(shown[k], t)), None)
+        for i, t, uid in [u for u in users if u[0] < note]:
+            k = by_id.get(uid) if uid else find(old, t)
             if k is not None:
                 got[i], lo = evs[k], k + 1
         return got
+
+    def _reached(self, p: int) -> bool:
+        """The user event at p (of an older version, without an id) is of a message the agent got. It has a number, or
+        it came with pictures (saved before it had one) and something was done about it. One that failed before the
+        agent (no key, stopped) has neither."""
+        if "mi" in self.events[p]:
+            return True
+        if not self.events[p].get("images"):
+            return False
+        for e in self.events[p + 1:]:
+            if e.get("type") == "user" and not e.get("steer"):
+                break
+            if e.get("type") in ("assistant", "tool_start", "tool_end", "thought", "checkpoint"):
+                return True
+        return False
 
     def note_at(self) -> int:
         """Where the note of the last compaction stands in the conversation; 0 when it was never compacted."""
@@ -222,7 +237,10 @@ class _State:
         pos = self.places().get(message_index)
         if pos is not None:
             return pos
-        # a message added while the agent worked (a steer): by its number, else the only event with its words
+        # a message added while the agent worked (a steer): by its id or number, else the only event with its words
+        uid = self.messages[message_index].get("uid") if 0 <= message_index < len(self.messages) else None
+        if uid:
+            return next((p for p, e in enumerate(self.events) if e.get("uid") == uid), None)
         text = next((t for i, t, _ in self.user_messages() if i == message_index), "")
         cands = [p for p, e in enumerate(self.events) if e.get("type") == "user" and e.get("steer")
                  and _same(e.get("text"), text)]
@@ -258,21 +276,90 @@ class _State:
 
 
 class Summarized(ValueError):
-    """The message is still in the transcript, but compaction replaced it in the conversation."""
+    """The message is on the page, but not in the conversation (compaction replaced it, or it never got there)."""
 
 
-def conversation_before(session, pos: int) -> list:
-    """The conversation of a live session as it was before the user event at `pos`: the messages themselves while they
-    are still there. When compaction already replaced them, the words of both sides from the transcript up to there
-    (the steps' outputs are gone, what was asked, decided and answered is not)."""
-    st = _State(session.id, session)
+TOO_FAR = ("That message was summarized away to save space, so meshpool cannot go back to it. "
+           "Pick a later message.")
+
+
+def sent_files(sid: str, ev: dict) -> list:
+    """[[name, path]] of the files and pictures a user event was sent with. An event of an older version only has the
+    pictures' names: they are looked up in the chat's attachments."""
+    got = [x for x in ev.get("sent") or [] if isinstance(x, (list, tuple)) and len(x) == 2]
+    if got or not ev.get("images"):
+        return got
+    from meshpool_harness import config as C
+    box = C.runs_dir() / "_uploads" / f"chat-{sid}"
+    return [[n, str(box / Path(str(n)).name)] for n in ev["images"] if (box / Path(str(n)).name).is_file()]
+
+
+def _before(st: _State, pos: int) -> tuple:
+    """(conversation, transcript) as they were before the event at `pos`. The messages themselves while they are still
+    there; when compaction already replaced them, what both sides said, from the whole transcript (the steps' outputs
+    are gone). Refuses (ValueError) when the transcript does not reach back to the start of the chat."""
     places, note = st.places(), st.note_at()
+    kept = st.events[:pos]
+    if pos >= len(st.events):
+        return list(st.messages), kept
     mi = next((i for i, p in places.items() if p == pos), None)
     if mi is None and (not note or any(p < pos for i, p in places.items() if i > note)):
         mi = min((i for i, p in places.items() if p > pos), default=len(st.messages))      # it never reached the agent
     if mi is not None:
-        return st.messages[:mi]
-    return st.messages[:1] + _api()._messages_from_events(st.events[:pos])
+        return st.messages[:mi], kept
+    return _rebuilt(st, kept)
+
+
+def _rebuilt(st: _State, kept: list) -> tuple:
+    from meshpool_harness.agent.compaction import sent_line
+    log = SS.TranscriptLog(st.dir)
+    evs = log.parse(log.head(kept)) + kept
+    first = next((e for e in evs if e.get("type") == "user" and not e.get("steer")
+                  and ("mi" in e or e.get("uid") or e.get("images") or not any("mi" in x for x in evs))), None)
+    task = st.messages[1] if len(st.messages) > 1 else {}
+    same = bool(first and task.get("uid")) and first.get("uid") == task["uid"]
+    if first is not None and not same and (
+            task.get("role") != "user" or first.get("mi", 1) != 1
+            or not _said(first.get("text"), _text(task.get("content")).split(" [sent with it: ")[0])):
+        raise ValueError(TOO_FAR)                        # an older version deleted the start of this chat's transcript
+    msgs, numbered = st.messages[:1], any("mi" in e for e in evs)
+    for k, e in enumerate(evs):
+        t, words = e.get("type"), str(e.get("text") or "")
+        if t == "assistant" and words.strip():
+            msgs.append({"role": "assistant", "content": words})
+        elif t == "unsteer":                             # taken back before the agent read it
+            j = next((j for j in range(len(msgs) - 1, 0, -1) if msgs[j].get("_steer") == words), None)
+            if j:
+                del msgs[j]
+        elif t == "user":
+            if not e.get("steer") and numbered and not e.get("uid") and "mi" not in e and not e.get("images"):
+                continue                                 # it never reached the agent
+            if not e.get("uid"):
+                e = dict(e, uid=uuid.uuid4().hex[:12])
+                if k >= len(evs) - len(kept):
+                    kept = kept[:k - len(evs) + len(kept)] + [e] + kept[k - len(evs) + len(kept) + 1:]
+            msgs.append({"role": "user", "uid": e["uid"], "content": (STEER + " " if e.get("steer") else "") + words
+                         + sent_line(sent_files(st.sid, e)), **({"_steer": words} if e.get("steer") else {})})
+    return [{k: v for k, v in m.items() if k != "_steer"} if "_steer" in m else m for m in msgs], kept
+
+
+def conversation_before(session, pos: int) -> list:
+    """The conversation of a live session as it was before the user event at `pos` (_before)."""
+    return _before(_State(session.id, session), pos)[0]
+
+
+def before_turn(session, turn: int, pos) -> tuple:
+    """(conversation, transcript) before a checkpoint turn, for Undo. pos: the turn's user event, None when the
+    transcript no longer shows it: then only a number that still points at the turn's own message is used."""
+    st = _State(session.id, session)
+    if pos is not None:
+        return _before(st, pos)
+    t = next((x for x in st.turns() if x.get("n") == turn), {})
+    mi = t.get("message_index")
+    if not st.note_at() and isinstance(mi, int) and 0 < mi < len(st.messages) and st.messages[mi].get("role") == "user" \
+            and _first_line(_text(st.messages[mi].get("content"))) == str(t.get("title") or "").strip():
+        return st.messages[:mi], _api().events_from_messages(st.messages[1:mi])
+    raise ValueError(TOO_FAR)
 
 
 def _renumber(events: list) -> list:
@@ -321,8 +408,7 @@ def message_for_event(session, event_index: int) -> int:
         hit = next((i for i, p in st.places().items() if p == event_index), None)
         if hit is not None:
             return hit
-        raise Summarized("That message was summarized away to save space, so meshpool cannot go back to it. "
-                         "Pick a later message.")
+        raise Summarized(TOO_FAR)
     # an outside agent: the number of conversation entries before the event
     n = 0
     for e in evs[:event_index]:
@@ -383,21 +469,30 @@ def rewind_event(session, event_index: int, files: bool = True, held: bool = Fal
                 session._end_turn(token, notice=False)
         st = _State(session.id, session)
         text = str(st.events[event_index].get("text") or "")
+        msgs, kept = _before(st, event_index)            # may refuse: then nothing else changes
         turn = st.turn_from(-1, event_index) if files and st.cp else None
         undo = st.cp.revert_to_before(turn["n"]) if turn else None
-        _set_live(session, conversation_before(session, event_index), st.events[:event_index])
+        _set_live(session, msgs, kept)
         return {"text": text, "undo": undo}
 
 
 def fork_event(session, event_index: int) -> str:
     """fork() for the user message a live session's event shows, also one that compaction took out."""
-    try:
+    st = _State(session.id, session)
+    if st.outside:
         return fork(session.id, message_for_event(session, event_index), session=session)
-    except Summarized:
-        st = _State(session.id, session)
-        end = next((p for p in range(event_index + 1, len(st.events)) if st.events[p].get("type") == "user"
-                    and not st.events[p].get("steer")), len(st.events))
-        return _write_fork(st, conversation_before(session, end)[1:], st.events[:end], None)
+    if not (0 <= event_index < len(st.events)) or st.events[event_index].get("type") != "user" \
+            or st.events[event_index].get("steer"):
+        raise ValueError("Pick one of your own messages.")
+    return _fork_exchange(st, event_index, None)
+
+
+def _fork_exchange(st: _State, pos: int, message_index) -> str:
+    """A new chat up to the end of the exchange that the user event at `pos` starts."""
+    end = next((p for p in range(pos + 1, len(st.events)) if st.events[p].get("type") == "user"
+                and not st.events[p].get("steer")), len(st.events))
+    msgs, kept = _before(st, end)
+    return _write_fork(st, copy.deepcopy(msgs[1:]), kept, message_index)
 
 
 def fork(sid: str, message_index=None, session=None) -> str:
@@ -508,14 +603,11 @@ def _fork_state(st: _State, message_index, before: bool = False) -> str:
         if before:
             end_msg, end_pos = message_index, st.event_pos(message_index)
         else:
+            at = None if st.outside else st.event_pos(message_index)
+            if at is not None:
+                return _fork_exchange(st, at, message_index)
             end_msg = next((i for i, _, steer in users if i > message_index and not steer), None)
             end_pos = st.event_pos(end_msg) if end_msg is not None else None
-            at = None if st.outside else st.event_pos(message_index)
-            gone = None if at is None else next((p for p in range(at + 1, len(st.events) if end_pos is None else end_pos)
-                                                 if st.events[p].get("type") == "user"
-                                                 and not st.events[p].get("steer") and "mi" in st.events[p]), None)
-            if gone is not None:                     # the exchange after it was summarized: its replies are in the transcript
-                return _write_fork(st, A._messages_from_events(st.events[:gone]), st.events[:gone], message_index)
     if st.outside:
         evs = st.events if end_msg is None else (st.events[:end_pos] if end_pos is not None else st.events)
         return _write_fork(st, A._messages_from_events(evs), None, message_index)
@@ -533,6 +625,9 @@ def _write_fork(st: _State, msgs: list, events, message_index) -> str:
         harness = "meshpool-work" if st.kind == "cowork" else "meshpool-code"
     else:
         harness = "meshpool-work" if st.harness == "meshpool-work" else "meshpool-code"
+    head = SS.TranscriptLog(st.dir).head(events) if events else b""       # what a very long chat's thread does not show
+    if head:                                         # under the same rule as the rest: nothing of the old chat's own
+        head = SS.TranscriptLog._enc(e for e in SS.TranscriptLog.parse(head) if e.get("type") not in _NOT_FORKED)
     events = A.events_from_messages(msgs) if events is None else [e for e in events if e.get("type") not in _NOT_FORKED
                                                                   and not e.get("gone")]
     sid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
@@ -551,10 +646,7 @@ def _write_fork(st: _State, msgs: list, events, message_index) -> str:
         a = st.live.agent
         snap.update({"model": a.current_model(), "model_choice": a.model, "plan": a.plan})
     SS.write_snapshot(d, snap)
-    SS.TranscriptLog(d).rewrite([{k: v for k, v in e.items() if k != "i"} for e in events], False)
-    if events and events[0].get("older"):            # the part of a very long chat its thread no longer shows
-        with contextlib.suppress(OSError):
-            shutil.copyfile(SS.TranscriptLog(st.dir).old, SS.TranscriptLog(d).old)
+    SS.TranscriptLog(d).rewrite([{k: v for k, v in e.items() if k != "i"} for e in events], False, head)
     keep = {k: meta_old[k] for k in _META_KEEP if meta_old.get(k) not in (None, "") and
             not (st.outside and k in ("model", "route", "routed"))}
     A.write_meta(sid, title=title, scratch=False, forked_from={"sid": st.sid, "message_index": message_index},

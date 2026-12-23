@@ -386,7 +386,7 @@ def events_from_messages(messages: list) -> list:
                 c = " ".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text")
             if str(c).lstrip("\u200b ").startswith(("[meshpool]", _COMPACTED)):
                 continue                              # meshpool's own note to the model, not words of the user
-            evs.append({"type": "user", "text": str(c).split("\n\n\u200b")[0]})
+            evs.append({"type": "user", "text": str(c).split("\n\n\u200b")[0], **({"uid": m["uid"]} if m.get("uid") else {})})
         elif r == "assistant":
             if m.get("content") and m["content"] != "(no reply)":
                 evs.append({"type": "assistant", "text": m["content"], "streamed": False})
@@ -1253,8 +1253,7 @@ class Session:
                 i = self.__dict__.pop("_pre_user_i", None)
                 if i is not None and i < len(self.events) and self.events[i].get("type") == "user":
                     self.events[i].pop("pre", None)
-                    if "mi" in ev:
-                        self.events[i]["mi"] = ev["mi"]
+                    self.events[i].update({k: ev[k] for k in ("mi", "uid") if k in ev})
                     self.changed.notify_all()
                     after = self.__dict__.pop("_after_user", None)
                     if after:
@@ -1318,9 +1317,13 @@ class Session:
         """Show the user's own message, with its attachment names, before the slow reading of the images starts. The
         agent's own "user" event later joins this one instead of adding a second (see emit)."""
         self.__dict__.pop("_pre_user_i", None)
+        from meshpool_harness.agent.compaction import sent_with
+        uid = uuid.uuid4().hex[:12]                  # this line is saved now: the message takes its id (core.send)
+        if self.agent is not None and self.harness["type"] not in ("acp", "pi"):
+            self.agent._next_uid = uid
         self.emit({"type": "user", "text": text.split("\u200b")[0].strip(),
                    "images": [str(im.get("name") or "image") for im in images if isinstance(im, dict)],
-                   "plan": self.plan, "pre": True})
+                   "plan": self.plan, "pre": True, "uid": uid, "sent": sent_with(text)})
 
     def _no_folder_chat(self) -> bool:
         """True for a chat that works in its own private folder, not in one the user chose."""
@@ -1552,7 +1555,7 @@ class Session:
                            and not e.get("gone")
                            and not (e.get("type") == "subagent" and e.get("kind") == "tool")]   # live only
                 if replace:
-                    log.rewrite(evs[-SS.TRANSCRIPT_MAX_LINES:], run)      # never fewer than the file holds
+                    log.rewrite(evs, run)
                 else:
                     log.append(evs)
                     log.set_running(run)
@@ -2782,6 +2785,7 @@ class Session:
 
         def go():
             synthetic, cp_begun, nxt = False, False, None
+            getattr(self.agent, "__dict__", {}).pop("_next_uid", None)       # of a picture message that was stopped
             try:
                 try:
                     C.load_into_env(override=True)      # newest settings (model, key) for this turn
@@ -4269,6 +4273,10 @@ class Session:
 
     def _revert(self, turn: int) -> dict:
         cut = self._turn_cut(turn)
+        built_in, kept, events = self.harness["type"] not in ("acp", "pi"), None, None
+        if built_in:                                 # before any file changes: it may refuse
+            from meshpool_harness import chat_rewind as CR
+            kept, events = CR.before_turn(self, int(turn), cut)
         with self.lock:
             had = (len(getattr(self.agent, "messages", None) or []), len(self.events))
         try:
@@ -4276,23 +4284,13 @@ class Session:
         except Exception:  # noqa: BLE001
             undone = 1
         r = self.cp.revert_to_before(int(turn))
-        idx = r.get("message_index")
-        built_in = self.harness["type"] not in ("acp", "pi")
-        if built_in and cut is not None:             # the turn's number is stale once compaction renumbered the messages
-            from meshpool_harness import chat_rewind as CR
-            kept = CR.conversation_before(self, cut)
-        else:
-            kept = self.agent.messages[:idx] if built_in and isinstance(idx, int) and 0 < idx <= len(self.agent.messages) else None
-        if kept is not None:
-            self.agent.messages = kept
-            self.agent.save(full=True)
+        if built_in:
             with self.lock:
+                self.agent.messages = kept
+                self.agent.save(full=True)
                 self._open_deltas = []
                 self._open_thoughts = []
-                if cut is not None:                  # keep the transcript up to there: earlier turns keep their Undo
-                    self.events = [dict(e, i=i) for i, e in enumerate(self.events[:cut])]
-                else:
-                    self.events = events_from_messages(self.agent.messages[1:])
+                self.events = [dict(e, i=i) for i, e in enumerate(events)]     # earlier turns keep their Undo
         else:
             if hasattr(self.agent, "forget_session"):
                 self.agent.forget_session()          # the harness's own session still holds the undone turns
@@ -4434,6 +4432,14 @@ class Session:
                                 "data": data})
         except Exception:  # noqa: BLE001
             out = []
+        if not out:                                  # compacted away since: the copies kept with the chat
+            import base64
+            import mimetypes
+            for name, path in CR.sent_files(self.id, ev):
+                with contextlib.suppress(OSError):
+                    if name in names:
+                        out.append({"name": name, "mime": mimetypes.guess_type(path)[0] or "image/png",
+                                    "data": base64.b64encode(Path(path).read_bytes()).decode()})
         if not out:
             out = [dict(im) for im in (getattr(self, "_last_images", None) or [])]
         return out[:len(names)] or None

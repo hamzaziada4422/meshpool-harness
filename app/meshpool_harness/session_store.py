@@ -8,9 +8,8 @@ Layout of one chat folder:
 - ``session.json``       the last full snapshot (written atomically; there is never a moment without a readable one)
 - ``session.json.bak``   the snapshot before that (hard link), used when ``session.json`` is damaged
 - ``session.journal``    JSON lines appended after the snapshot: ``{"from": n, "messages": [...], "meta": {...}}``
-- ``transcript.jsonl``   what the thread shows, one event per line, append-only
-- ``transcript.old.jsonl`` the oldest events of a very long chat, moved out of transcript.jsonl so the thread still opens
-                         fast; never shown in the thread, read by search and the export
+- ``transcript.jsonl``   everything the thread showed, one event per line, append-only; a very long chat opens with its last
+                         part, search and export read it all
 - ``transcript.state.json``  ``{"running": bool}``
 - ``transcript.json``    legacy single-file transcript, still read
 
@@ -271,6 +270,8 @@ def journal_size(d) -> int:
 
 
 def _append_line(p: Path, line: str) -> None:
+    """Append, whole or not at all: on a full disk what was half written is taken back, so the next try (the same events
+    again) does not leave them in the file twice."""
     p.parent.mkdir(parents=True, exist_ok=True)
     raw = line.encode("utf-8", "surrogatepass")
     with open(p, "ab") as f:
@@ -279,8 +280,14 @@ def _append_line(p: Path, line: str) -> None:
                 r.seek(-1, os.SEEK_END)
                 if r.read(1) != b"\n":
                     raw = b"\n" + raw
-        f.write(raw)
-        f.flush()                    # no fsync per append: the full snapshot at turn end is the durable point
+        size = f.tell()
+        try:
+            f.write(raw)
+            f.flush()
+        except OSError:
+            with contextlib.suppress(OSError):
+                os.ftruncate(f.fileno(), size)
+            raise                    # no fsync per append: the full snapshot at turn end is the durable point
 
 
 def append_journal(d, start: int, messages: list, meta: dict) -> None:
@@ -385,23 +392,22 @@ def stamp(d) -> tuple:
 
 
 def said(d) -> list[str]:
-    """Every message of the user and every reply of a chat, from its transcript, the archived part included. The saved
-    conversation holds only what was said since the last compaction."""
+    """Every message of the user and every reply of a chat, from its whole transcript. The saved conversation holds only
+    what was said since the last compaction."""
     out = []
-    for n in ("transcript.old.jsonl", "transcript.jsonl"):
+    try:
+        raw = (Path(d) / "transcript.jsonl").read_bytes()
+    except OSError:
+        return out
+    for ln in raw.split(b"\n"):
+        if b'"type": "user"' not in ln and b'"type": "assistant"' not in ln:
+            continue                                   # a step: not parsed
         try:
-            raw = (Path(d) / n).read_bytes()
-        except OSError:
+            e = json.loads(ln.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
             continue
-        for ln in raw.split(b"\n"):
-            if b'"type": "user"' not in ln and b'"type": "assistant"' not in ln:
-                continue                               # a step: not parsed
-            try:
-                e = json.loads(ln.decode("utf-8"))
-            except (ValueError, UnicodeDecodeError):
-                continue
-            if isinstance(e, dict) and e.get("type") in ("user", "assistant") and isinstance(e.get("text"), str):
-                out.append(e["text"])
+        if isinstance(e, dict) and e.get("type") in ("user", "assistant") and isinstance(e.get("text"), str):
+            out.append(e["text"])
     return out
 
 
@@ -413,8 +419,6 @@ class TranscriptLog:
         self.path = self.dir / "transcript.jsonl"
         self.state = self.dir / "transcript.state.json"
         self.legacy = self.dir / "transcript.json"
-        self.old = self.dir / "transcript.old.jsonl"
-        self._lines: int | None = None
         self._running: bool | None = None
         self._guard = threading.RLock()
 
@@ -422,12 +426,6 @@ class TranscriptLog:
     @staticmethod
     def _enc(events) -> bytes:
         return "".join(_dumps(e) + "\n" for e in events).encode("utf-8", "surrogatepass")
-
-    def _count(self) -> int:
-        try:
-            return self.path.read_bytes().count(b"\n")
-        except OSError:
-            return 0
 
     def append(self, events: list) -> None:
         if not events:
@@ -437,30 +435,28 @@ class TranscriptLog:
                 old = self._read_legacy()
                 if old and old.get("events"):
                     fsio.atomic_write_bytes(self.path, self._enc(old["events"]), private=True)
-                    self._lines = None
-            if self._lines is None:
-                self._lines = self._count()
             _append_line(self.path, self._enc(events).decode("utf-8", "surrogatepass"))
-            self._lines += len(events)
-            if self._lines > TRANSCRIPT_MAX_LINES:
-                self._archive()
 
-    def _archive(self) -> None:
-        """Move the oldest events to transcript.old.jsonl. They used to be deleted: the first days of a chat used for
-        weeks were gone from the thread, the search and the export. The cut is made at a message of the user's."""
-        evs = [e for e in self._read_events() if not e.get("older")]
-        cut = len(evs) - TRANSCRIPT_KEEP_LINES
-        cut = next((i for i in range(cut, len(evs)) if evs[i].get("type") == "user"), cut)
-        _append_line(self.old, self._enc(evs[:cut]).decode("utf-8", "surrogatepass"))
-        evs = [{"type": "status", "text": OLDER, "older": True}, *evs[cut:]]
-        fsio.atomic_write_bytes(self.path, self._enc(evs), private=True)
-        self._lines = len(evs)
-
-    def rewrite(self, events: list, running: bool) -> None:
+    def rewrite(self, events: list, running: bool, head: bytes | None = None) -> None:
+        """Replace what the thread shows (Undo, rewind). A thread that shows only the last part of its chat starts with
+        the OLDER line: the part before it stays in the file as it is (head: that part, for a fork's new file)."""
         with self._guard, fsio.file_lock(self.path):
-            fsio.atomic_write_bytes(self.path, self._enc(events), private=True)
-            self._lines = len(events)
+            if head is None:
+                head = self.head(events)
+            fsio.atomic_write_bytes(self.path, head + self._enc(e for e in events if not e.get("older")), private=True)
             self._write_state(running)
+
+    def head(self, events: list) -> bytes:
+        """The part of the file the thread does not show: up to the place its OLDER line names."""
+        at = int((events[0].get("older") if events else 0) or 0)
+        if at <= 0:
+            return b""
+        try:
+            with open(self.path, "rb") as f:
+                raw = f.read(at)
+        except OSError:
+            return b""
+        return raw if raw.endswith(b"\n") or not raw else raw + b"\n"
 
     def set_running(self, running: bool) -> None:
         with self._guard, fsio.file_lock(self.path):
@@ -480,11 +476,31 @@ class TranscriptLog:
 
     # -- reading
     def _read_events(self) -> list:
-        out = []
+        """What the thread shows: all of it, or past TRANSCRIPT_MAX_LINES the last TRANSCRIPT_KEEP_LINES from a message
+        of the user's on, after a line that says so. Nothing is deleted or moved for it."""
         try:
             raw = self.path.read_bytes()
         except OSError:
-            return out
+            return []
+        if raw.count(b"\n") <= TRANSCRIPT_MAX_LINES:
+            return self.parse(raw)
+        at = len(raw)
+        for _ in range(TRANSCRIPT_KEEP_LINES + 1):
+            at = raw.rfind(b"\n", 0, at)
+        at += 1
+        first = at
+        while at < len(raw):
+            end = raw.find(b"\n", at)
+            end = len(raw) if end < 0 else end
+            if b'"type": "user"' in raw[at:end]:
+                break
+            at = end + 1
+        at = at if at < len(raw) else first
+        return [{"type": "status", "text": OLDER, "older": at}, *self.parse(raw[at:])]
+
+    @staticmethod
+    def parse(raw: bytes) -> list:
+        out = []
         for ln in raw.split(b"\n"):
             if not ln.strip():
                 continue

@@ -1607,6 +1607,19 @@ def _context_size(messages: list) -> int:
 _ELIDED = re.compile(r"\.\.\.\[\d+ chars elided at compaction\]|\[elided at compaction\] ")
 
 
+class _Steer(tuple):
+    """(text, images) the user added while the agent works, with the id its line on the page has."""
+    uid = ""
+
+
+def _sent_with(text: str) -> dict:
+    """{"sent": [[name, path], ...]} for the files and pictures a message was sent with: the page's copy of the message
+    keeps where they are, for a conversation rebuilt from it."""
+    from meshpool_harness.agent.compaction import sent_with
+    got = sent_with(text)
+    return {"sent": got} if got else {}
+
+
 def _shrink_args(messages: list, keep: int = 200) -> None:
     """Shorten long string values in the arguments of past tool calls (file contents written, long edits); the
     arguments stay valid JSON. The latest call to each tool keeps its arguments whole (context.latest_calls), so a
@@ -5172,10 +5185,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
     def steer(self, text: str, images: list | None = None):
         """Add to the request while the agent works. It reads this before its next step."""
         self.picture_on = self.picture_on or bool(images) or MI.wanted(text.split("\u200b")[0])
+        it = _Steer((text, images or []))
+        it.uid = uid = uuid.uuid4().hex[:12]
         with self._inbox_lock:
-            self._inbox.append((text, images or []))
+            self._inbox.append(it)
         self.emit({"type": "user", "text": text.split("\n\n\u200b")[0],
-                   "images": [im.get("name", "image") for im in images or []], "plan": self.plan, "steer": True})
+                   "images": [im.get("name", "image") for im in images or []], "plan": self.plan, "steer": True, "uid": uid, **_sent_with(text)})
 
     def _live_output(self, cid: str, text: str):
         from meshpool_harness.redact import redact
@@ -5208,7 +5223,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if items:
             self._added_n = getattr(self, "_added_n", 0) + len(items)     # more was asked for (agent/after_build.py)
             self.emit({"type": "steer_read", "n": len(items)})
-        for text, images in items:
+        for it in items:
+            text, images = it
             if self.pace_deadline and PACE.classify(text, bool(images)) != "quick":
                 self.pace_deadline = 0.0             # a real task joined a quick turn: the quick budget ends
                 if getattr(self, "_pace_wrapped", False):
@@ -5222,6 +5238,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 self.messages.append({"role": "user", "content": parts})
             else:
                 self.messages.append({"role": "user", "content": body})
+            if getattr(it, "uid", ""):
+                self.messages[-1]["uid"] = it.uid
         return bool(items)
 
     def reset(self):
@@ -5460,9 +5478,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             self.messages.append({"role": "user", "content": parts})
         else:
             self.messages.append({"role": "user", "content": body})
+        # The message and what the page shows of it carry one id, so Undo, rewind and fork find it whatever compaction
+        # did to its place. A message with pictures is on the page already, under the id it got there (_pre_user).
+        uid = self.messages[-1]["uid"] = self.__dict__.pop("_next_uid", None) or uuid.uuid4().hex[:12]
         self.save()                                  # the thread and its message survive a restart mid-turn
         self.emit({"type": "user", "text": text.split("\n\n\u200b")[0], "images": [im.get("name", "image") for im in images or []],
-                   "plan": self.plan, "mi": len(self.messages) - 1})
+                   "plan": self.plan, "mi": len(self.messages) - 1, "uid": uid, **_sent_with(text)})
         return self._turn()
 
     def _auto_route(self, text: str) -> None:
@@ -7885,7 +7906,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         size = _context_size(self.messages)
         guard = self.__dict__.setdefault("_compact_guard", __import__("meshpool_harness.core.context", fromlist=["x"]).CompactGuard())
         edits = getattr(self.ws, "edits", 0)
-        if size > limit and guard.allow(size, edits, limit):
+        # growth is measured against the window: in a tiny one the limit is next to nothing, and every step or two paid
+        # for a new summary
+        if size > limit and guard.allow(size, edits, max(limit, int(win * 3.5))):
             _shrink_context(self.messages, int(limit * 0.6))
             self.emit({"type": "status", "text": "Older tool outputs were shortened to keep the context small."})
             if _context_size(self.messages) > limit:         # still too big: the older steps become a handoff note
@@ -8006,7 +8029,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             lim = min(lim, int(os.environ.get("MH_STEP_MAX_TOKENS", "0")))
         body = {"model": model, "max_tokens": lim, "tools": self.tool_schemas(),
                 "tool_choice": "none" if getattr(self, "_no_tools", False) else "auto"}
-        src = repair_tool_pairs(list(self.messages))[0]
+        src = [{k: v for k, v in m.items() if k != "uid"} if "uid" in m else m      # the id is meshpool's own
+               for m in repair_tool_pairs(list(self.messages))[0]]
         if c171 and src and src[0].get("role") == "system":
             # Codex 0.171 sends its environment context as a user message of its own before the conversation
             # (compat.normalize_roles keeps it apart); only the request carries it, the chat history does not
