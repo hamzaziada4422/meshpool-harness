@@ -338,6 +338,34 @@ def test_no_line_cuts_the_icon_of_a_risk_off_from_its_heading(tmp_path):
     assert not any(icon.top + icon.height <= r.top <= head.top for r in lines)
 
 
+# ------------------------------------------------------------------ driver trees and org charts
+
+def test_the_link_leaves_a_tree_box_at_its_middle(tmp_path):
+    """One branch with children and one without: the box of the root and the start of its link were placed two ways."""
+    s = {"archetype": "issue_tree", "id": "s1", "node": "n1", "title": "Visits explain most of the fall in sales",
+         "subtitle": "Change in sales, 2025 against 2024", "root": {"label": "Sales", "value": "-9%"},
+         "branches": [{"label": "Visits", "value": "-7%", "children": [{"label": "New", "value": "-5%"},
+                                                                       {"label": "Returning", "value": "-2%"}]},
+                      {"label": "Spend per visit", "value": "-2%"}], "source": {"text": "Till data"}}
+    _, sl = _draw(tmp_path, s)
+    root = next(sh for sh in _named(sl, "ov_ITNode") if sh.text_frame.text.startswith("Sales"))
+    stub = min(_named(sl, "ov_ITStub"), key=lambda sh: sh.left)
+    assert abs(stub.top - (root.top + root.height / 2)) <= 0.03 * 914400
+
+
+def test_the_boxes_of_a_team_end_inside_their_column(tmp_path):
+    s = {"archetype": "org_chart", "id": "s1", "node": "n1", "title": "Three directors report to the chief executive",
+         "subtitle": "Structure from January 2027", "root": {"label": "Mona Adel", "role": "Chief executive"},
+         "children": [{"label": "Karim Said", "role": "Operations", "children": ["Plants", "Transport"]},
+                      {"label": "Laila Fouad", "role": "Finance", "children": ["Accounts"]},
+                      {"label": "Omar Zaki", "role": "People", "children": ["Training", "Hiring"]}],
+         "source": {"text": "HR plan"}}
+    _, sl = _draw(tmp_path, s)
+    cols, subs = _named(sl, "ov_OCColumn"), _named(sl, "ov_OCSub")
+    assert cols and subs
+    assert max(sh.top + sh.height for sh in subs) <= min(sh.top + sh.height for sh in cols)
+
+
 # ------------------------------------------------------------------ Arabic
 
 def test_an_arabic_page_has_no_english_words_from_the_engine(tmp_path):
