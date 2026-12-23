@@ -65,3 +65,29 @@ def clashes(cur: str, bin_dir: str, exists, env: dict | None = None) -> list[str
         if answers_meshpool(x, exists, env):
             out.append(x)
     return out + ["(bin is not on Path)"]
+
+
+# ---------------------------------------------------------------- file and folder names
+RESERVED = frozenset({"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))})
+_WINDOWS = os.name == "nt"
+
+
+def usable_name(name: str) -> str:
+    """A file or folder name with "_" in front when Windows keeps it for a device ("Aux.docx", a skill named "con"):
+    those cannot be made there, and a project made on a Mac with one cannot be copied to Windows."""
+    return "_" + name if str(name).split(".")[0].strip().lower() in RESERVED else name
+
+
+def name_problem(path: str, windows: bool | None = None) -> str:
+    """Why Windows cannot make this file or folder, in plain words, or "" (always "" elsewhere). A ":" matters most:
+    Windows takes "Q3: report.md" as a hidden part of a file named "Q3", so the text goes in and the file looks empty."""
+    if not (_WINDOWS if windows is None else windows):
+        return ""
+    p = re.sub(r"^(?:[\\/]{2}[?.][\\/])?(?:[A-Za-z]:)?", "", str(path or ""))
+    for part in re.split(r"[\\/]+", p):
+        bad = sorted(set(re.findall(r'[<>:"|?*\x00-\x1f]', part)))
+        if bad:
+            return f"'{part}' cannot be a file name on Windows: it has {' '.join(c if c.isprintable() else 'a control character' for c in bad)} in it"
+        if part not in ("", ".", "..") and part[-1] in ". ":
+            return f"'{part}' cannot be a file name on Windows: it ends with a {'dot' if part[-1] == '.' else 'space'}"
+    return ""

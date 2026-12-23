@@ -313,7 +313,7 @@ class Guards:
         before = getattr(self.ws, "original", {}).get(path)
         try:
             now = (self.ws._cread(path) if self.ws.container and not self.ws.mounted
-                   else Path(path).read_text(errors="replace"))
+                   else Path(path).read_text(errors="replace", encoding="utf-8"))
         except Exception:  # noqa: BLE001 - deleted or unreadable: still a change
             return True
         return before is None or self.ws._hash(now) != before
@@ -322,9 +322,10 @@ class Guards:
         """git in the task's repository: inside the container when its files live only there (not mounted)."""
         if self.ws.container and not self.ws.mounted:
             return subprocess.run(["docker", "exec", "-w", self.ws.cdir, self.ws.container, "git", *args],
-                                  capture_output=True, text=True, timeout=30)
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
         from meshpool_harness.core.tools import safe_git
-        return subprocess.run(safe_git(*args), cwd=self.ws.root, capture_output=True, text=True, timeout=30)
+        return subprocess.run(safe_git(*args), cwd=self.ws.root, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=30)
 
     def _git_test_changes(self) -> list[str] | None:
         try:

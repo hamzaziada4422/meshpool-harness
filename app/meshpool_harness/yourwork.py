@@ -133,7 +133,7 @@ def _chats(cutoff: float) -> list[dict]:
 def _outcomes(cutoff: float, allowed: set, until: float) -> list[dict]:
     try:
         from meshpool_harness.hrouter import outcomes as OUT
-        lines = OUT.path().read_text(encoding="utf-8").splitlines()
+        lines = OUT.path().read_text(encoding="utf-8", errors="replace").splitlines()
     except (OSError, ImportError):
         return []
     rows = []

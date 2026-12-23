@@ -17,6 +17,7 @@ through here:
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -25,10 +26,12 @@ import stat
 import tempfile
 import threading
 import time
+import weakref
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-_THREAD_LOCKS: dict[str, threading.RLock] = {}
+# weak: a lock goes once nobody holds or waits for it (one was kept for every turn's and every chat's files for good)
+_THREAD_LOCKS: "weakref.WeakValueDictionary[str, threading.RLock]" = weakref.WeakValueDictionary()
 _THREAD_LOCKS_GUARD = threading.Lock()
 
 
@@ -44,9 +47,10 @@ class CorruptFile(Exception):
 def _replace(src: str, dst: str) -> None:
     # Windows: a reader, the search indexer or antivirus can hold the target for a moment.
     attempts = 40 if os.name == "nt" else 1
+    from meshpool_harness.winlock import raw
     for i in range(attempts):
         try:
-            os.replace(src, dst)
+            raw(os.replace)(src, dst)
             return
         except PermissionError:
             if i == attempts - 1:
@@ -285,6 +289,27 @@ def _thread_lock(key: str) -> threading.RLock:
         if lk is None:
             lk = _THREAD_LOCKS[key] = threading.RLock()
         return lk
+
+
+def hold(path):
+    """Take the lock file `path` for as long as this process lives: the open file, or None when another process has it.
+    The system frees it when the process ends, however it ends, so it says who still runs without a process number or a
+    clock. Close the file to give it back. OSError: the file cannot be made here, or this disk has no locks."""
+    f = open(path, "a+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return f
+    except OSError as e:
+        f.close()
+        if e.errno in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES, errno.EDEADLK):
+            return None
+        raise
 
 
 @contextlib.contextmanager

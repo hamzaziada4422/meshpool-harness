@@ -71,7 +71,8 @@ def descendants(pid: int) -> list[int]:
     """Every process below pid (POSIX, through ps), deepest first."""
     import subprocess
     try:
-        out = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, timeout=10).stdout
+        out = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", timeout=10).stdout
     except (OSError, subprocess.SubprocessError):
         return []
     kids: dict[int, list[int]] = {}
