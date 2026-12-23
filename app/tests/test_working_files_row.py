@@ -137,3 +137,16 @@ def test_put_back_reaches_the_folder_through_the_running_app(page):
         return v.events.filter(e => e.type === 'put_back').map(e => [e.back, e.stay]); }""", str(work))
     assert got == [[["steps/diag_1.py"], []]], got
     assert (work / "steps" / "diag_1.py").read_text() == "print(1)" and not (work / ".meshpool" / "work" / "20261223-101500").exists()
+
+
+def test_a_saved_chat_shows_the_row_once(page):
+    """A chat that is opened again is drawn off screen (S.cur.stage): the row came twice, over and under the cards."""
+    _fake_chat(page, "t-saved", view={"workdir": page.app["work"]})
+    page.evaluate("S.cur.stage = document.createElement('div')")
+    page.evaluate(TURN, [["build.py", "a.csv"], 0, ""])
+    page.evaluate("""() => { applyEv({type: 'checkpoint', turns: [{n: 1, changed: [{path: 'Tea.pptx', status: 'new'}]}], i: 5});
+        $('#col').append(...S.cur.stage.childNodes); S.cur.stage = null; }""")
+    assert page.locator("#col .pvsteps").count() == 1
+    order = page.evaluate(STATE)["order"]
+    assert order.index("pvcards") < order.index("pvsteps"), order
+    assert page.errors == [], page.errors

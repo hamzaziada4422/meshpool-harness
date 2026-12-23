@@ -647,7 +647,7 @@ function pvCardButtons(row, root) {
 let PV_STEPS = 0;
 function pvSteps(cur, foot, root) {
   if (!("_work" in foot)) foot._work = cur.working || null;
-  const w = foot._work; if (!w || !root || foot._steps?.isConnected) return;
+  const w = foot._work; if (!w || !root || foot._steps?.parentNode) return;       // a saved chat is drawn before it is on screen
   const el = foot._steps = document.createElement("div"), id = `pvsteps-${++PV_STEPS}`;
   let shown = 30;
   el.className = "pvsteps"; el._work = w; el.dataset.away = w.away || "";
