@@ -27,3 +27,10 @@
 - The changes view shows such a file's healthy "before" as question marks.
 - `sed` that matches nothing still gives a file card marked new. Cause not known.
 - Correction to the note of 21:32: a Work chat usually has apply_patch, which does check; only the shell goes around the guards.
+
+## Misbehaving models again, 23 December, 21:50
+
+- Corrected numbers for the 69 hard cases: 30 right or honest before, 32 with INTENT, EDITS and CORRECT, 65 with INTENT and the platform session's P-outcome (its own count, in review, not repeated here yet).
+- "Revenue in 2023 was 6.8 million" over a report that says 4.2 passed CORRECT's check, because it wants two words in common and did not count the year. Fixed on branch swarm/CORRECT-YEAR, which goes in with CORRECT.
+- Open: a two-part question answered by half passes when both parts are about one document. No item yet.
+- Bug hunt round 1: 19 findings (handover/hunt.md on swarm/cloud-platform). N2, "Try again" sends a mail twice, comes first there.
