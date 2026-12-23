@@ -79,6 +79,12 @@ def _top(s) -> tuple[float, float]:
     return R.BODY_Y + 0.1, R.BODY_B
 
 
+def _says(text: str) -> bool:
+    """Does a page's only block say something whole? Four words with no stop ("36 bp in 2025") are a page with its content
+    missing: set large they would hide that from the checks."""
+    return _words(text) <= SAYS and (_words(text) > 5 or bool(text) and re.search(r"[.!\u06d4]\W*$", text) is not None)
+
+
 def draw(ctx, s, sl, n) -> bool:
     parts = [p for p in s.get("parts") or [] if isinstance(p, dict)] if s.get("archetype") == "grid" else []
     blocks = [b for b in s.get("blocks") or [] if isinstance(b, dict)] if not parts else []
@@ -97,7 +103,7 @@ def draw(ctx, s, sl, n) -> bool:
         if said and _words(said) <= SAYS:
             job = lambda: statement(ctx, sl, n, said, extra, box, p.get("prov"))            # noqa: E731
     elif len(blocks) == 1 and s.get("archetype") == "argument_only" and not (s.get("callout") or {}).get("bullets") \
-            and len(blocks[0].get("bullets") or []) <= 1 and 0 < _words(blocks[0].get("text")) <= SAYS:
+            and len(blocks[0].get("bullets") or []) <= 1 and _says(R._txt(blocks[0].get("text"))):
         b = blocks[0]
         job = lambda: statement(ctx, sl, n, R._txt(b["text"]), R._txt((b.get("bullets") or [""])[0]), box, b.get("prov"))   # noqa: E731
     elif parts and all(p.get("type") == "quote" for p in parts) and len(parts) <= 3:

@@ -410,3 +410,10 @@ def test_an_arabic_line_is_not_narrowed_to_a_width_another_face_breaks():
     give = LAST._give([(words_, 0.0)], 3.0, False)
     tall = lambda room: max(len(LAST._lines(words_, room * e)) for e in (1.0, 0.82))      # noqa: E731
     assert give is None or tall(3.0 - give) <= tall(3.0)
+
+
+def test_a_page_of_four_words_is_not_dressed_up_as_a_statement():
+    sl, _out = one({"archetype": "argument_only", "title": "Fee rate fell from 38 bp to 36 bp", "blocks": [{"text": "36 bp in 2025"}]})
+    assert not any(sh.name.startswith("ov_StatementField") for sh in sl.shapes)
+    sl, _out = one({"archetype": "argument_only", "title": "What we ask of you", "blocks": [{"text": "Say no more often."}]})
+    assert any(sh.name.startswith("ov_StatementField") for sh in sl.shapes)
