@@ -90,9 +90,9 @@ def run_one(d: Path, out: Path, style: str | None, png: bool) -> dict:
                    density=density)
     try:
         ox = ooxml(str(pptx))
-        ox_ok = bool(ox["ok"]) and ox.get("schema_validation") == "run"
+        ox_ok = False if not ox["ok"] else True if ox.get("schema_validation") == "run" else None    # None: not run
     except Exception as e:                                   # noqa: BLE001 - reported, never fatal
-        ox, ox_ok = {"error": str(e)}, None
+        ox, ox_ok = {"error": f"{type(e).__name__}: {e}"}, None
     st = res["rules"]
     fails = [f for f in res["failures"] if f.get("status", "fail") == "fail"]
     by_rule: dict[str, int] = {}
@@ -108,6 +108,7 @@ def run_one(d: Path, out: Path, style: str | None, png: bool) -> dict:
            "p20_empty_share_max": round(max(shares), 3) if shares else None,
            "p20_empty_share_mean": round(sum(shares) / len(shares), 3) if shares else None,
            "overflow_failures": overflow, "placeholders": placeholders(pptx), "ooxml_clean": ox_ok,
+           "ooxml_problems": [str(x)[:300] for x in (ox.get("problems") or [ox.get("error")]) if x][:5],
            "pages": len(files), "dir": str(out)}
     (out / "qa.json").write_text(json.dumps({"record": rec, "failures": res["failures"], "stats": res["stats"]},
                                             indent=1, default=str))
@@ -127,14 +128,15 @@ def main():
         rec = run_one(d, out / d.name, a.style, not a.no_png)
         recs.append(rec)
         print(f"{rec['id']:<28} pass {rec['passed']:>2}  fail {','.join(rec['failed']) or '-':<24} "
-              f"P20 max {rec['p20_empty_share_max']}  overflow {rec['overflow_failures']}  ooxml {rec['ooxml_clean']}",
+              f"P20 max {rec['p20_empty_share_max']}  overflow {rec['overflow_failures']}  ooxml {'not run' if rec['ooxml_clean'] is None else rec['ooxml_clean']}",
               flush=True)
     n = len(recs)
     agg = {"decks": n, "split": a.split, "style": a.style,
            "all_rules_pass_first_time": sum(1 for r in recs if not r["failed"]),
            "fail_counts": {}, "p20_max_median": None, "overflow_total": sum(r["overflow_failures"] for r in recs),
            "placeholders_total": sum(len(r["placeholders"]) for r in recs),
-           "ooxml_clean": sum(1 for r in recs if r["ooxml_clean"])}
+           "ooxml_clean": sum(1 for r in recs if r["ooxml_clean"]),
+           "ooxml_not_run": sum(1 for r in recs if r["ooxml_clean"] is None)}
     for r in recs:
         for k, v in r["failures_by_rule"].items():
             agg["fail_counts"][k] = agg["fail_counts"].get(k, 0) + v
