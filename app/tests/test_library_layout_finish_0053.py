@@ -130,6 +130,14 @@ def test_a_built_in_layout_is_used_only_for_what_it_draws_better():
     assert not libcheck.settled({"form": "figures", "shares": [0.4]}, own=False)
 
 
+def test_a_built_in_layout_is_not_used_for_a_part_the_engine_draws_better(tmp_path):
+    """Six steps under a heading went through the part route: a slanted list in small type for six full rows."""
+    part = {"type": "process", "heading": "Patient journey", "steps": [{"title": t, "text": "Done in a week"} for t in STEPS[:6]]}
+    assert LP.pick_part(part, (0.6, 2.0, 12.1, 4.6), {}) is None
+    sl = _drawn(tmp_path, {**_grid("A six-step journey", [part]), "look": "minimal"})
+    assert not LP.CHOSEN and not [sh.name for sh in sl.shapes if sh.name.startswith("ov_Lib")]
+
+
 def test_no_layout_is_drawn_for_a_page_the_engine_draws_better(monkeypatch):
     """Twelve layouts were drawn and measured per slide, for pages none of them could beat: decks took five times as long."""
     seen = []

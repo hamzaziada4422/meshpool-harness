@@ -1596,10 +1596,15 @@ def _read(s) -> tuple:
         return "", [], {}
 
 
+def _built_in_only() -> bool:
+    """Only the library that ships with meshpool is there, and its layouts are compared with the engine's own pages."""
+    return os.environ.get("MH_LIBRARY_CHECK", "1") != "0" and all(origin == kb.BUILTIN for origin, _root in kb.roots())
+
+
 def native_best(s: dict) -> bool:
     """Whether no layout is searched for: only the built-in library is there, and the engine's own page draws this kind of
     content better than any layout in it (libcheck.settled). The search alone took a fifth of a deck's drawing."""
-    if os.environ.get("MH_LIBRARY_CHECK", "1") == "0" or any(origin != kb.BUILTIN for origin, _root in kb.roots()):
+    if not _built_in_only():
         return False                                       # the client's own pages are always looked at
     from . import libcheck
     kind, units, _side = _read(s)
@@ -1830,6 +1835,9 @@ def pick_part(part: dict, box: tuple, s: dict | None):
     mine = CPG.part(kind, units, box, s, PART_USED | set(CHOSEN.values()))
     if mine:                                               # the client's own page of this kind comes first
         return mine
+    from .libcheck import settled
+    if _built_in_only() and settled({"form": kind}, own=False):
+        return None                                        # a slanted list of six steps stood in for the engine's six rows
     from . import library_fit as LF
     cats, pat = KINDS[kind]
     pool = []

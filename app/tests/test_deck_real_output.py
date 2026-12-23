@@ -215,6 +215,7 @@ def test_a_library_shape_beside_a_chart_shows_its_figures_large(monkeypatch):
     part = {"type": "stats", "items": [{"value": "$520", "label": "hardware"}, {"value": "$580", "label": "gross profit"}]}
     fit = {"slots": {"1": {"text": "$520"}}, "unused": 0, "loose": 0, "even": [], "nums": [], "value_big": True}
     monkeypatch.setattr(L, "on", lambda: True)
+    monkeypatch.setattr(L, "_built_in_only", lambda: False)         # a client's library: ours is not used for figures (0.0.53)
     monkeypatch.setattr("engines.forge.library_index.on", lambda: False)    # an index another test built is not asked
     monkeypatch.setattr(L.kb, "search", lambda **k: [{"id": "x", "title": "key figures kpi numbers", "category": "kpi"}])
     monkeypatch.setattr(L, "_part_registry", lambda *a: None)
