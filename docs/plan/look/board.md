@@ -4,12 +4,12 @@ Only the lead edits this page. If the session restarts: read this, `decisions.md
 
 ## Now
 
-Wave 2: every screen drawn in the chosen direction (`direction.md`), the live "before" run, the baseline check. Q1 to Q3 start when the baseline stands.
+Wave 2: every screen drawn in the chosen direction (`direction.md`) and reviewed; Q1, Q2 and Q3 built. Live "after" runs only once those three are merged (`decisions.md`).
 
 | Id | Item | State | Commit |
 |---|---|---|---|
 | PROFILE, SHOTS | `testkit/look_profile.py`, `look_shots.js`, 445 pictures in `before/` | merged | 60ed1b5f |
-| LIVE | `testkit/live_run.py`, cap 10 USD | merged, "before" run going on | 5fe82637 |
+| LIVE | `testkit/live_run.py`, cap 10 USD | merged; "before" done: 29 runs, 28 finished, counted 5.69 USD | b51842ae2 |
 | MEASURE | `testkit/ask_budget.py`, checked by R0 and corrected | done | 8c766947 |
 | ASKSET | 120 of 300 asks, see decisions | finishing | |
 | DIR A, B, C | three directions | done | boards/dir-* |
