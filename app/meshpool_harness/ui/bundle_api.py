@@ -456,7 +456,8 @@ def _meant(q: dict, rs: list[dict], now: dict, text: str, root: Path, theirs) ->
                 return {}, False                     # what it asked for was not made: an older file is not it
             told = before                            # "write a short email to Sara and zip these"
         elif len(new) >= need or not before or not re.search(r"\b(?:them|'em|these|those|both|files|documents|all)\b|[\u0600-\u06ff]", plain):
-            return dict(new), True
+            # "I need two invoices and zip these": the new ones, or the ones on screen? A zip the model made decides it
+            return dict(new), not (before and re.search(r"\b(?:these|those)\b|هذ\w+|تلك", plain))
         else:                                        # one new file and "them": which older one is the other
             old, more = _together(before), {}
             for w in dict.fromkeys(re.findall(r"\w{3,}", head.lower())):
@@ -619,7 +620,10 @@ def zip_for_reply(session, turn: list, good: list, missing: list, bad: list) -> 
                 _show(good, Path(path), root, new=False)
             return {"path": _rel(path, root), "count": n, "left_out": []}
     alone = Path(items[0][1]).stem if len(items) == 1 else ""         # one file: its own name, not the chat's
-    want = _named(said) or _named(text) or _stem(alone or _title(session.id)) + ".zip"
+    title = _stem(_title(session.id))
+    if any(_key(Path(r["name"]).stem) == _key(title) for p, r in _together(everyone).items() if p not in files):
+        title = "Files"                                                # a chat named after a file that is not in this zip
+    want = _named(said) or _named(text) or _stem(alone or title) + ".zip"
     dst = root / want
     try:
         if os.path.lexists(dst) and not (_is_new(session, dst) and not dst.is_symlink()):

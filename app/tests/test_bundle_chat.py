@@ -452,6 +452,11 @@ def test_a_zip_with_more_than_the_named_files_is_made_again(A, down):  # noqa: F
     assert zips == [{"Annual memo.md"}]
 
 
+def test_a_zip_is_not_named_after_a_file_that_is_not_in_it(A, down):  # noqa: F811
+    s = _chat(A, [("three", THREE, "Done."), ("zip Annual memo.md and Plan.md", {}, "The zip is below.")], title="Salary notes")
+    assert _zips(s)[0][0]["name"] == "Files.zip"
+
+
 # ------------------------------------------------------------------------------------------ new files, in any words
 NEW2 = {"Invoice 1.md": "1", "Invoice 2.md": "2"}
 
@@ -474,6 +479,12 @@ def test_new_files_are_what_is_zipped_however_they_were_asked_for(A, down, ask, 
 def test_older_files_never_stand_in_for_new_ones(A, down, ask):  # noqa: F811
     s, zips, ev = _asked(A, ask)
     assert zips == [] and ev["bundle"]["why"] in ("not_made", "unclear")
+
+
+def test_these_beside_new_files_can_be_either_and_the_models_zip_decides(A, down):  # noqa: F811
+    ask = "I need two invoices and zip these"
+    assert _asked(A, ask, _model_zip("old.zip", list(TWO), NEW2), "In old.zip.")[1] == [set(TWO)]
+    assert _asked(A, ask, NEW2)[1] == [set(NEW2)]
 
 
 def test_the_script_that_made_the_files_is_not_in_the_zip(A, down):  # noqa: F811
