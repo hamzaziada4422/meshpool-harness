@@ -15,6 +15,7 @@ import json
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 from pathlib import Path
 
@@ -240,3 +241,103 @@ def test_a_service_with_one_address_per_customer_asks_for_it(home, cid):
     assert urllib.parse.urlparse(_row(cid)["url"]).netloc == host
     CN.set_site(cid, host)                                       # typed without https://
     assert _row(cid)["url"].startswith("https://" + host)
+
+
+# ---------- the app on another port, and what happens to a client later ---------------------------------------------------
+
+def _free_port() -> int:
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture()
+def registered(provider, home):
+    """The customer's Slack client, registered with an address the app is not on now."""
+    from meshpool_harness import signin_port
+    port = _free_port()
+    there = f"http://127.0.0.1:{port}/oauth/callback"
+    provider("slack").add_client("their-own-id", [there])
+    CN.set_client("slack", "their-own-id", "", there)
+    yield port
+    signin_port.close(port)
+
+
+def test_meshpool_listens_on_the_registered_port_for_the_sign_in(registered):
+    """The browser comes back to the registered address, whatever port the app is on, and the page there says it worked."""
+    import urllib.request
+    with urllib.request.urlopen(CN.begin("slack", LATER), timeout=10) as r:      # follows the redirect like a browser
+        page = r.read().decode()
+    assert "Slack is connected" in page and _row("slack")["connected"]
+    for _ in range(50):                                                          # and it stops listening afterwards
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{registered}/", timeout=2)
+        except urllib.error.HTTPError:
+            time.sleep(0.1)
+        except OSError:
+            return
+    pytest.fail("still listening after the sign-in")
+
+
+def test_a_busy_registered_port_is_said_before_the_browser_opens(registered):
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", registered))
+        s.listen()
+        with pytest.raises(ValueError) as e:
+            CN.begin("slack", LATER)
+    assert f"port {registered}" in str(e.value) and LATER in str(e.value)
+
+
+def test_the_localhost_spelling_can_be_registered(home, provider):
+    local = REDIRECT.replace("127.0.0.1", "localhost")
+    p = provider("slack")
+    p.add_client("their-own-id", [local])
+    CN.set_client("slack", "their-own-id", "", local)
+    assert _sign_in("slack")["redirect"] == local
+
+
+def test_a_shared_client_registered_as_localhost(home, ship, provider):
+    local = REDIRECT.replace("127.0.0.1", "localhost")
+    provider("slack").add_client("made-up-id", [local])
+    ship(slack_client_id="made-up-id", slack_redirect=local)
+    assert _sign_in("slack")["redirect"] == local
+    ship(slack_client_id="made-up-id", slack_redirect="https://elsewhere.test/oauth/callback")
+    assert "elsewhere" not in CN.begin("slack", REDIRECT)            # a build can only name this computer
+
+
+def test_a_failed_sign_in_is_said_in_the_app_too(home, provider):
+    p = provider("slack", auth="client_secret_post")
+    p.add_client("their-own-id", [REDIRECT], "right")
+    CN.set_client("slack", "their-own-id", "wrong", REDIRECT)
+    back = approve(CN.begin("slack", REDIRECT))
+    with pytest.raises(ValueError):
+        CN.finish(back["state"], back["code"])
+    assert "refused the sign-in" in _row("slack")["signin_error"]
+    CN.begin("slack", REDIRECT)
+    assert _row("slack")["signin_error"] == ""
+
+
+def test_disconnecting_keeps_the_customers_client_until_they_remove_it(home, provider):
+    p = provider("google-gmail", "google-drive", loopback=True)
+    p.add_client("their-own-id", [REDIRECT])
+    CN.set_client("google-gmail", "their-own-id")
+    _sign_in("google-gmail")
+    CN.disconnect("google-gmail")
+    assert not _row("google-gmail")["connected"] and _row("google-gmail")["own_client"]
+    assert "access_token" not in json.dumps(_store(home))
+    CN.forget_client("google-gmail")
+    assert _row("google-gmail")["needs_client"] and not _row("google-drive")["own_client"]
+    assert "their-own-id" not in (home / "mcp-auth.json").read_text()
+
+
+def test_every_guide_step_has_words_in_both_languages(home):
+    from meshpool_harness import connector_clients as CC
+    for lang in ("en", "ar"):
+        words = json.loads((ROOT / f"app/meshpool_harness/ui/strings/{lang}.json").read_text(encoding="utf-8"))
+        for g in [*CC.GUIDES.values(), CC.OWN]:
+            for key in [k for k, *_ in g["steps"]] + [g[k] for k in ("note", "link") if g.get(k)]:
+                assert words.get(key), f"{key} in {lang}.json"
+    assert {c["id"] for c in CN.listing() if c["needs_client"] or c["auth"] == "site"} == set(CC.GUIDES)
+    assert "Gmail API" in " ".join(CC.guide_text("google-gmail")) and "{" not in " ".join(CC.guide_text("google-gmail"))
