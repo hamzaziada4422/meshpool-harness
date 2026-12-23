@@ -83,15 +83,17 @@ BRIDGE = {"archetype": "waterfall_bridge", "title": "Four levers raise the retur
           "takeaway": {"text": "Cost efficiency alone provides 1.4 points, 39% of the gain"},
           "bullets": [{"text": "The 2028 goal sits above the peer median"}, {"text": "Growth and fee income add the rest"}]}
 
+POINTS = _points("The city passed its 80-thousand-tonne goal a year early", "Collection costs rose by only 3-4% a year",
+                 "Food-waste bins came first")
+
 # (slide, what must stay on one line on it)
 LINES = [
+    (BRIDGE, ["1.4 points"]), (BRIDGE, ["1.4 points"]),       # twice: every other page has the wider chart, so the
     ({"archetype": "cover", "title": "Growing Vietnam plant-based dairy in two stages", "subtitle": "For the board"}, ["plant-based"]),
     ({"archetype": "cover", "title": "خطة خفض استهلاك الطاقة في المصانع للفترة 2026-2028", "subtitle": "عرض للجنة الإدارة"},
      ["2026-2028"]),
     (_closing("Endorse the 2026-28 strategy", "Sign the co-manufacturer", "Report to the board"), ["2026-28", "co-manufacturer"]),
-    (_points("The city passed its 80-thousand-tonne goal a year early", "Collection costs rose by only 3-4% a year",
-             "Food-waste bins came first"), ["80-thousand-tonne", "3-4%"]),
-    (BRIDGE, ["1.4 points"]),
+    (POINTS, ["80-thousand-tonne", "3-4%"]), (POINTS, ["80-thousand-tonne", "3-4%"]),     # words get another width
     (ARGUMENT, ["18-23 points"]),
 ]
 _JOIN = re.compile(r"[\s\-\u2010-\u2015\u00ad\u00a0\u2060\u202f\ufffe\ufeff\u0002\u200b-\u200f\u202a-\u202e]+")
