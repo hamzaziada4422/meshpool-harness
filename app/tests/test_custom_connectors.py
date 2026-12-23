@@ -14,7 +14,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mock_mcp_server as M  # noqa: E402
-from meshpool_harness import mcp_apps as CN  # noqa: E402
+from meshpool_harness import connector_clients as CC, mcp_apps as CN  # noqa: E402
 from meshpool_harness.agent.mcp import Manager, Server  # noqa: E402
 
 REDIRECT = "http://127.0.0.1:8765/oauth/callback"
@@ -195,7 +195,7 @@ def test_catalog_is_complete():
         assert c["auth"] in ("oauth", "token", "none") and c["category"] and c["description"].endswith(".")
         assert c["url"].startswith("https://")
         if c.get("needs_client"):
-            assert c["auth"] == "oauth" and "client ID" in c["client_help"]
+            assert c["auth"] == "oauth" and c["client_key"] in CC.KEYS and "client ID" in " ".join(CC.guide_text(c["id"]))
         if c["auth"] == "token":
             assert c["token_key"] and c["token_help"]
 
