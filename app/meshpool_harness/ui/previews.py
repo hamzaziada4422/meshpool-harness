@@ -204,7 +204,7 @@ def _fail(key: str, msg: str) -> None:
         _JOBS[key] = {"state": "error", "error": msg, "t": time.time()}
 
 
-def _words(p: Path, st: dict, pdf: Path | None = None) -> dict:
+def _page_words(p: Path, st: dict, pdf: Path | None = None) -> dict:
     """The title and the text of each page that is ready to show, for a screen reader (page_words.py)."""
     if st.get("state") != "ready":
         return st
@@ -552,7 +552,7 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
         except Exception:  # noqa: BLE001
             raise ValueError("This PDF is damaged or protected, so it cannot be previewed here. Open it in its app.") from None
         st = {"state": "ready", "pages": min(n, MAX_PAGES), "total": n}
-        return base | {"kind": "pages"} | (st if thumb else _words(p, st, p))
+        return base | {"kind": "pages"} | (st if thumb else _page_words(p, st, p))
     if k == "office":
         if p.suffix.lower() in (".docx", ".docm", ".dotx", ".pptx", ".pptm", ".ppsx", ".potx"):
             import zipfile
@@ -561,7 +561,7 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
                 raise ValueError("This file is password-protected, so it cannot be previewed here. Open it in its app.")
             if not kind:                                # B6: not even a package: say so before LibreOffice is asked
                 raise ValueError(friendly_error(p, ValueError("not a package")))
-        return base | {"kind": "pages"} | (_office_state(p) if thumb else _words(p, _office_state(p)))
+        return base | {"kind": "pages"} | (_office_state(p) if thumb else _page_words(p, _office_state(p)))
     if k == "sheet":
         if st.st_size > SHEET_MAX_BYTES:
             return base | {"kind": "none", "note": "This file is too large to preview. meshpool cannot show it here."}
@@ -576,7 +576,7 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
                                      "its app.") from None
                 if not kind:
                     raise ValueError("This workbook is damaged, so it cannot be previewed. Open it in its app.") from None
-                return base | {"kind": "pages"} | _words(p, _office_state(p))
+                return base | {"kind": "pages"} | _page_words(p, _office_state(p))
         return base | {"state": "ready", "sheets": _csv_sheet(p)}
     if k == "image":
         return base | {"state": "ready", "mime": "image/svg+xml" if p.suffix.lower() == ".svg" else None}

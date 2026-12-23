@@ -1116,7 +1116,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pvfull.tall .fv-page{width:min(92vw,1040px);margin-block:24px 72px}
 .fv-img{display:block;width:100%;height:auto;aspect-ratio:var(--ar,1.7778);background:#fff}
 .fv-img.loading{opacity:.35}
-.fv-say{position:absolute;inset-inline:0;bottom:4px;width:max-content;max-width:calc(100vw - 32px);margin-inline:auto;display:flex;gap:16px;padding:8px 16px;border-radius:999px;background:rgb(17 17 17/.86);color:#d6d6d6;font-size:var(--fs-s);transition:opacity var(--t-med) var(--ease)}
+.fv-say{position:absolute;inset-inline:0;bottom:4px;width:max-content;max-width:calc(100vw - 32px);margin-inline:auto;display:flex;gap:16px;padding:8px 16px;border-radius:999px;background:rgba(17,17,17,.86);color:#d6d6d6;font-size:var(--fs-s);transition:opacity var(--t-med) var(--ease)}
 .fv-say b{color:#fff;font-weight:500;font-variant-numeric:tabular-nums}
 .pvfull.still .fv-say{opacity:0}
 .pvfull.still{cursor:none}
