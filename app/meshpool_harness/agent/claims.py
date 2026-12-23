@@ -190,33 +190,32 @@ _VARIANT = re.compile(r"^(?P<base>.+?)(?:\s*\(updated(?:\s+\d+)?\)|[\s_\-]+(?:fi
 _RUN_DIR = re.compile(r"^mh_out", re.I)
 
 
-_SAVED = re.compile(r"\bSaved(?P<how> as| the PDF| the Word document)?: (?P<path>.+?\.(?:pptx|pptm|xlsx|xlsm|docx|pdf))"
-                    r"(?P<asked> \(the file the user asked for)?(?=\.?(?:\s|<|$)|;)", re.I)
+_SAVED = re.compile(r"\bSaved: (.+?\.(?:pptx|pptm|xlsx|xlsm|docx|pdf))(?=\.?(?:\s|<|$))|"
+                    r"\bSaved the (?:PDF|Word document): (.+?\.(?:docx|pdf))(?=\.?(?:\s|<|$))", re.I)
 
 
 def note_result(agent, call: dict, out) -> None:
-    """Remember the file a tool call of this turn was made for: what a conversion wrote, and a document, PDF or deck
-    saved under the name the call gave. Such a file is a result, never a stray draft of another one: "Offer v1.docx"
-    and "Offer v2.docx" turned into PDFs left one PDF, the other was put away without a word."""
+    """Remember what a conversion made of a file that was there before the turn: it is a result, never a draft of
+    another one ("Offer v1.docx" and "Offer v2.docx" turned into PDFs left one PDF, the other was put away without a
+    word). What was made of a file this turn added is as much a draft as that file."""
     import json
     fn = call.get("function") or {}
-    tool = str(fn.get("name") or "").rsplit("__", 1)[-1]
-    if tool not in ("convert_document", "make_document", "make_pdf", "make_deck", "office_task", "office_job_status"):
+    if str(fn.get("name") or "").rsplit("__", 1)[-1] != "convert_document":
         return
     m = _SAVED.search(str(out or ""))
-    if not m:
+    try:
+        src = json.loads(fn.get("arguments") or "{}").get("path")
+    except (ValueError, TypeError, AttributeError):
         return
-    p = Path(m["path"])
-    if tool in ("make_document", "make_pdf"):
-        try:
-            given = json.loads(fn.get("arguments") or "{}").get("filename")
-        except (ValueError, TypeError, AttributeError):
-            return
-        if not given or Path(str(given)).stem.lower() != p.stem.lower():
-            return                                       # a name meshpool chose: it may be a draft
-    elif tool != "convert_document" and not m["asked"]:
+    if not m or not src:
         return
-    agent.__dict__.setdefault("_result_files", set()).add(str((Path(getattr(agent, "root", ".")) / p).resolve()))
+    from meshpool_harness.agent.look import _added
+    root = Path(getattr(agent, "root", "."))
+    src = (root / Path(str(src)).expanduser()).resolve()
+    new = [Path(f).resolve() for f in _added(agent)]
+    if src in new or (not src.exists() and src.name in {f.name for f in new}):     # a path the model mistyped
+        return
+    agent.__dict__.setdefault("_result_files", set()).add(str((root / (m[1] or m[2])).resolve()))
 
 
 def stray_files(added, reply: str, root) -> list[Path]:

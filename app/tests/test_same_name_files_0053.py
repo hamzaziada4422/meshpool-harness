@@ -177,19 +177,19 @@ def test_every_converted_file_stays(proj, convert, tmp_path, one, two):
     assert _tidied(proj, tmp_path, calls, _pdfs(proj), "I converted both to PDF.") == []
 
 
-def test_files_asked_for_by_name_stay_and_drafts_still_go(proj, tmp_path):
-    for n in ("Letter v1.docx", "Letter v2.docx", "Pitch v1.pptx", "Pitch v2.pptx", "Memo draft.docx", "Memo final.docx"):
+def test_drafts_still_go_and_so_do_conversions_of_them(proj, tmp_path):
+    names = ["Letter draft.docx", "Letter final.docx", "Pitch v1.pptx", "Pitch v2.pptx", "Plan draft.docx",
+             "Plan final.docx", "Plan draft.pdf", "Plan final.pdf"]
+    for i, n in enumerate(names):
         (proj / n).write_bytes(b"PK")
-    calls = [("make_document", {"filename": n}, f"Saved the Word document: {proj / n}. Pictures left out: x.pdf.")
-             for n in ("Letter v1.docx", "Letter v2.docx")]
+        os.utime(proj / n, (time.time() + i,) * 2)
+    calls = [("make_document", {"filename": n}, f"Saved the Word document: {proj / n}.") for n in names[:2] + names[4:6]]
     calls += [("make_deck", {"save_as": n}, f"Built.\nSaved as: {n} (the file the user asked for; edit this one).")
-              for n in ("Pitch v1.pptx", "Pitch v2.pptx")]
-    calls += [("bash", {"command": "python x.py"}, f"Saved: {proj / 'Memo draft.docx'}"),
-              ("make_document", {"filename": "Memo.docx"}, f"Saved the Word document: {proj / 'Memo draft.docx'}."),
-              ("convert_document", {"path": "a.docx"}, "File not found: a.docx"),
-              ("convert_document", None, "")]
-    os.utime(proj / "Memo final.docx", (time.time() + 5,) * 2)
-    assert _tidied(proj, tmp_path, calls, [p.name for p in proj.iterdir()]) == ["Memo draft.docx"]
+              for n in names[2:4]]
+    calls += [("convert_document", {"path": n + ".docx", "to": "pdf"}, f"Saved: {proj / n}.pdf")
+              for n in ("Plan draft", "Plan final")]
+    calls += [("convert_document", {"path": "a.docx"}, "File not found: a.docx"), ("convert_document", None, "Saved: a.pdf")]
+    assert _tidied(proj, tmp_path, calls, names) == ["Letter draft.docx", "Pitch v1.pptx", "Plan draft.docx", "Plan draft.pdf"]
 
 
 # ---------- H9: long names keep their ending --------------------------------------------------------------------------
@@ -219,6 +219,21 @@ def test_a_project_file_with_a_long_name_is_kept_with_its_ending(tmp_path, monke
     pid = PS.create("P")["id"]
     got = PS.knowledge_add(pid, "報告" * 45 + ".txt", b"hello")["name"]     # 90 characters, 274 bytes: could not be saved
     assert got.endswith(".txt") and len(got.encode()) <= 200
+
+
+def test_a_project_file_an_older_version_kept_under_a_longer_name_opens_and_goes(tmp_path, monkeypatch):
+    from meshpool_harness import project_store as PS
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    pid = PS.create("P")["id"]
+    monkeypatch.setattr(PS.fsio, "cut_name", lambda n: n)
+    name = PS.knowledge_add(pid, "ع" * 110 + ".txt", b"old")["name"]        # 224 bytes, as 0.0.52 kept it
+    monkeypatch.undo()
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    assert PS.knowledge_path(pid, name).read_bytes() == b"old"
+    PS.knowledge_add(pid, name, b"new")                                     # added again: replaced, not a second one
+    assert [k["name"] for k in PS.knowledge_list(pid)] == [name] and PS.knowledge_path(pid, name).read_bytes() == b"new"
+    PS.knowledge_remove(pid, name)
+    assert PS.knowledge_list(pid) == []
 
 
 # ---------- H10: old text files are converted in their own encoding ---------------------------------------------------

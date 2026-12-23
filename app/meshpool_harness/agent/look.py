@@ -1518,7 +1518,7 @@ def _tidy_scratch(agent, final: str) -> list[Path]:
     moved = []
     dest = out_dir(agent) / "scratch"
     stamp = int(time.time())
-    results = getattr(agent, "_result_files", None) or ()          # what a tool call was made for (claims.note_result)
+    results = getattr(agent, "_result_files", None) or ()          # made from the person's own files (claims.note_result)
     strays = [p for p in CL.stray_files(added, final, root) if str(Path(p).resolve()) not in results]
     picked = list(dict.fromkeys(CL.scratch_pictures(added, final, changed) + strays))
     for p in picked:

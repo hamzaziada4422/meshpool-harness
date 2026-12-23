@@ -6470,7 +6470,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             made = _job_file(str(out), self.root)
                             if made:
                                 g["made"] = made
-                        note_result(self, c, out)    # a file a call was made for is never put away as a draft
+                        note_result(self, c, out)    # a conversion of the person's own file is no draft
                         if (c.get("function") or {}).get("name") in ("apply_patch", "edit", "write_file", "edit_file") \
                                 and str(out).lstrip().startswith(("ERROR", "Error", "error:")):
                             edit_failed = True
