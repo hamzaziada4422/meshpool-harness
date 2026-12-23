@@ -284,22 +284,17 @@ def _kinds(findings) -> dict:
     return out
 
 
-SETTLED = "the native page is full and even, and draws this kind of content well"
-FORMS = ("matrix",)     # the layout's drawing says what the words are and the native page's does not: a SWOT or a 2x2 stands
-#                         in quadrants, natively in four columns. A loop, a funnel and a pyramid are drawn as such natively
-GAIN = 0.08                             # the share of the body a layout must fill that the native page leaves empty
+SETTLED = "the engine's own page draws this kind of content better than a built-in layout"
+FORMS = ("matrix",)     # what a built-in layout draws better than the engine: a SWOT or a 2x2 stands in quadrants on it and
+#                         in four columns natively. Every layout that fits was drawn beside the native page for texts,
+#                         summaries, processes, timelines, agendas, cycles, funnels, pyramids and Venn diagrams of 3 to 8
+#                         parts: the native page was the clearer one each time, also where a layout left less space open.
 
 
-def faulty(native: dict) -> bool:
-    """The native page has a fault a layout could mend: an empty block, tall hollow cards, a broken spacing rule."""
-    return native.get("empty", 0) > GAIN or bool(native.get("hollow")) or bool(native.get("spacing"))
-
-
-def gains(lib: dict, native: dict) -> bool:
-    """A built-in layout replaces a native page only when it is better at something that shows, never on a tie: on the
-    reference decks every layout that merely passed the checks was the plainer page of the two."""
-    return lib.get("form") in FORMS or native.get("empty", 0) - lib.get("empty", 0) >= GAIN or \
-        lib.get("hollow", 0) < native.get("hollow", 0) or lib.get("spacing", 0) < native.get("spacing", 0)
+def settled(lib_slide: dict, own: bool) -> bool:
+    """Whether the kind of content alone decides for the native page. A client's own page and a grid drawn with the
+    slide's own shares are always measured."""
+    return bool(lib_slide.get("form")) and lib_slide["form"] not in FORMS and not own and not lib_slide.get("shares")
 
 
 def verdict(lib: dict, native: dict) -> list[str]:
@@ -355,8 +350,6 @@ def verdict(lib: dict, native: dict) -> list[str]:
         why.append(f"text set at {big[-1]:g} pt, larger than the deck's scale ({cap_w - SIZE_SLACK:g} pt for words)")
     if small:
         why.append(f"text set at {small[0]:g} pt, smaller than the deck's scale ({floor + 1:g} pt)")
-    if not why and lib.get("form") and not lib.get("own") and not lib.get("data_grid") and not gains(lib, native):
-        why.append("no better than the native page")
     return why
 
 
@@ -447,16 +440,16 @@ def compare(lib_slide: dict, native_slide: dict, order_texts: list[str], templat
     paths = []
     try:
         own, form = _users_own(lib_slide), lib_slide.get("form")
+        if settled(lib_slide, own):
+            return [SETTLED]
         grid = bool(lib_slide.get("shares")) and os.environ.get("MH_LIBRARY_DATA_GRIDS", "1") != "0"
         nm = dict(kept or {})
-        if not nm and (np_ := trial(native_slide, template)) is not None:      # first: it may settle the question alone
+        if not nm and (np_ := trial(native_slide, template)) is not None:
             paths.append(np_)
             nm = measure(np_, order_texts)
             nm.update(density=density(np_), **_room(np_))
             if kept is not None:
                 kept.update(nm)
-        if nm and form and form not in FORMS and not own and not grid and not faulty(nm):
-            return [SETTLED]
         lp = trial(lib_slide, template)
         if lp is None:
             return ["the library layout could not be drawn"]

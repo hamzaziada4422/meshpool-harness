@@ -1621,7 +1621,7 @@ def prefer(slides: list) -> list:
             LAST.append((str(s.get("title") or ""), lib["item"], why))
             tried.add(lib["item"])
             lib = None
-            if why == [libcheck.SETTLED]:                  # no layout can be better: the others are not drawn
+            if why == [libcheck.SETTLED]:                  # nor would the next one be: none is drawn
                 break
         if lib:
             used.add(lib["item"])

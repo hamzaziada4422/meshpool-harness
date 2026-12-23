@@ -82,24 +82,35 @@ def test_the_parts_of_a_layout_look_alike(tmp_path):
     assert hb and not hbu and not bb and bbu and hs >= bs >= 14, look
 
 
-def test_a_layout_that_is_only_as_good_leaves_the_native_page():
-    same = {"findings": [], "empty": 0.02, "sizes": [], "scale": {"words": 24, "figures": 60, "floor": 10}}
-    assert libcheck.verdict({**same, "form": "text"}, same) == ["no better than the native page"]
-    assert libcheck.verdict({**same, "form": "matrix"}, same) == []
-    assert libcheck.verdict({**same, "form": "text"}, {**same, "empty": 0.3}) == []
-    assert libcheck.verdict({**same, "form": "text", "own": True}, same) == [], "the client's own page is their house style"
+def test_a_built_in_layout_is_used_only_for_what_it_draws_better():
+    """Three texts in rows of small type passed every check and were the plainer page of the two; so was every other list,
+    process and timeline looked at. A client's own page is their house style: that one is measured."""
+    for form in ("text", "summary", "process", "timeline", "agenda", "cycle", "funnel"):
+        assert libcheck.settled({"form": form}, own=False), form
+        assert not libcheck.settled({"form": form}, own=True), form
+    assert not libcheck.settled({"form": "matrix"}, own=False)
+    assert not libcheck.settled({"form": "figures", "shares": [0.4]}, own=False)
 
 
-def test_a_full_and_even_native_page_ends_the_search(monkeypatch):
-    """Every layout that fits was drawn and measured against a page none could beat: decks took five times as long."""
+def test_no_layout_is_drawn_for_a_page_the_engine_draws_better(monkeypatch):
+    """Twelve layouts were drawn and measured per slide, for pages none of them could beat: decks took five times as long."""
     seen = []
-    real = libcheck.trial
-    monkeypatch.setattr(libcheck, "trial", lambda s, *a: seen.append(s.get("archetype")) or real(s, *a))
-    monkeypatch.setattr(libcheck, "faulty", lambda nm: False)
+    monkeypatch.setattr(libcheck, "trial", lambda s, *a: seen.append(s.get("archetype")))
     libcheck._JUDGED.clear()
     LP.prefer([_grid("A bean takes five steps to the cup", [{"type": "process", "steps": [
         {"title": t, "text": "Done by hand in a day"} for t in STEPS[:5]]}])])
-    assert "library" not in seen and seen.count("grid") <= 1, seen
+    assert LP.LAST and seen == [], (LP.LAST, seen)
+
+
+def test_a_chosen_layout_is_not_swapped_back_for_the_native_page(tmp_path):
+    """Sparse quadrants broke a spacing rule, so the second look at the page drew the four columns it was chosen over."""
+    few = _grid("A 2x2 of effort and value picks the first projects", [
+        _text("Quick wins", "Online booking", "Card payment at the desk"), _text("Big bets", "New patient record system"),
+        _text("Fill-ins", "New signs in the hall"), _text("Leave it", "Own laboratory")], "quarters")
+    sl = _drawn(tmp_path, few)
+    assert LP.CHOSEN, LP.LAST
+    tops = [next(sh.top for sh in _words(sl) if sh.text_frame.text.startswith(p["heading"])) for p in few["parts"]]
+    assert tops[0] == tops[1] < tops[2] == tops[3]
 
 
 def test_what_two_sets_share_is_not_a_third_circle():
