@@ -403,7 +403,7 @@ class Pages:
         out: list = []
         digits = bool(re.search("[\u0660-\u0669]", self.md)) and self.rtl
         for it in b.items:
-            wide = {"": 0, "(": 6}[b.mark[1]] + 3 * (b.mark[0] == "roman") if b.mark and not self.rtl else 0      # room for "(iii)"
+            wide = {"": 0, "(": 6}[b.mark[1]] + 3 * (b.mark[0] in ("roman", "ROMAN")) if b.mark and not self.rtl else 0      # room for "(iii)"
             style = self.body.clone(f"item{level}", leftIndent=STEP * level + wide, spaceAfter=3, hang=STEP + wide)
             sym = ""
             if it.task is not None:

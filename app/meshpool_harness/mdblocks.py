@@ -43,6 +43,12 @@ _DEST = r"<?((?:[^\s()<>]|\([^\s()]*\))+)>?(?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*"
 _LINK = re.compile(r"\[((?:[^\[\]\\]|\\.|\[[^\[\]]*\])+)\]\(\s*" + _DEST + r"\)")
 _REF = re.compile(r"\[((?:[^\[\]\\]|\\.)+)\]\[([^\[\]]+)\]")
 _DUNDER = re.compile(r"__(?:init|main|name|file|all|dict|doc|str|repr|call|new|slots|version|enter|exit)__")
+# A Windows path: C:\..., \\server\..., %TEMP%\..., or a word with a backslash before a letter (src\app\_old). Its folders
+# may have a space in them. Every backslash is part of it: the last one in "C:\Users\a\.cfg" does not escape the full stop.
+_SEG = r"[^\s\\/:*?\"<>|`]"
+_PATH = re.compile(r"(?:[A-Za-z]:\\|\\\\(?=[\w.$-]+\\\w)|(?:%\w+%|~|\.{1,2})\\(?=[\w.])|(?=[\w.-]+(?:\\[\w.-]+)*?\\[^\W_])[\w.-]+\\+)"
+                   rf"(?:{_SEG}+(?: {_SEG}+|(?: [A-Z0-9(&-]{_SEG}*)+)?\\+)*[^\s<>\"|`]*")
+_CLOSING = re.compile(r"(?<![\\*_~])(?:\*{1,3}|_{1,3}|~~)(?=[^\w\\]*$)")       # the marks after a path in bold: **C:\Data**
 IMAGE = re.compile(r"!\[([^\]]*)\]\(\s*<?([^)<>]+?)>?(?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*\)")
 
 
@@ -68,6 +74,44 @@ def _is_punct(c: str) -> bool:
     return c in _PUNCT or (not c.isalnum() and not c.isspace() and ord(c) > 127)
 
 
+def _path(s: str, i: int = 0) -> tuple[str, int] | None:
+    """(the path as it is shown, where it ends) when a Windows path starts at i."""
+    if i and (s[i - 1].isalnum() or s[i - 1] == "\\"):
+        return None
+    m = _PATH.match(s, i)
+    if not m:
+        return None
+    p = m.group(0)
+    if c := _CLOSING.search(p):
+        p = p[:c.start()]
+    end = i + len(p)
+    return (p.replace("\\\\", "\\") if re.match(r"[A-Za-z]:\\\\", p) else p), end      # C:\\Users: each one typed twice
+
+
+def _ends_in_path(s: str) -> bool:
+    return s.endswith("\\") and any(m.end() == len(s) for m in _PATH.finditer(s))
+
+
+def _is_times(s: str, i: int, j: int, bold: bool, italic: bool) -> bool:
+    """The stars s[i:j] are a sign in a sum: 5*3, 2**3, (1 + g)*(1 - t), (100 + 20)*1.14. bold, italic: such a mark is
+    open before it, so "*f*(x)" stays a slanted f."""
+    prev, nxt, one = s[i - 1] if i else "", s[j] if j < len(s) else "", j - i == 1
+    if not prev or not nxt:
+        return False
+    if prev.isdigit() and nxt.isdigit() or (one and prev.isalnum() and nxt.isalnum()):
+        return True
+    if j - i > 2 or (bold if not one else italic):
+        return False
+    if prev in ")]}%":
+        if nxt.isdigit() or (one and nxt in "([{$\u20ac\u00a3"):
+            return True
+        if one and nxt.isalpha():                          # "(CF)*rate*(1 - t)", but "(note) and (a)*slanted* text" is slanted
+            k = s.find("*", j)
+            return k < 0 or bool(re.match(r"\*[\w(\[{]", s[k:]))
+        return False
+    return nxt in "([{" and (prev.isalnum() if one else prev.isdigit())
+
+
 def _tokens(s: str, refs: dict) -> list:
     """The text cut into ("text", str), ("run", mark, count, opens, closes) and ("span", Span) pieces; a tag is
     ("tag", name, closing)."""
@@ -83,17 +127,18 @@ def _tokens(s: str, refs: dict) -> list:
         flush()
         out.append(piece)
     i, n = 0, len(s)
+    slashes = "\\" in s
+    on = {1: False, 2: False}                              # slanted and bold marks open so far
     while i < n:
         c = s[i]
+        if slashes and (got := _path(s, i)):
+            buf.append(got[0])
+            i = got[1]
+            continue
         if c == "\\" and i + 1 < n:
             if s[i + 1] == "\n":
                 add(["span", Span("\n", br=True)])
                 i += 2
-                continue
-            if s[i + 1] == "\\" and re.match(r"\\\\[\w.$-]+\\\w", s[i:]) and (i == 0 or s[i - 1].isspace()):
-                m = re.match(r"\\\\\S+", s[i:])            # \\server\share is a path, not two escapes
-                buf.append(m.group(0))
-                i += m.end()
                 continue
             if s[i + 1] in _PUNCT:
                 buf.append(s[i + 1])
@@ -180,9 +225,12 @@ def _tokens(s: str, refs: dict) -> list:
                 usable = k == 2
             elif c == "_":
                 usable = k <= 3                            # ____ is a line to write on
-            else:                                          # 2**3, 5*3 and a*b are sums
-                usable = k <= 3 and not (prev.isdigit() and nxt.isdigit()) and not (k == 1 and prev.isalnum() and nxt.isalnum())
+            else:
+                usable = k <= 3 and not _is_times(s, i, j, on[2], on[1])
             if usable and (opens or closes):
+                if c == "*":
+                    for w in (1, 2) if k == 3 else (k,):
+                        on[w] = opens if not closes else not on[w]
                 add(["run", c, k, opens, closes])
             else:
                 buf.append(s[i:j])
@@ -296,7 +344,13 @@ class Block:
 
 BULLET = re.compile(r"^([-*+]|[\u2022\u00b7\u25aa\u25e6\u2023\u25cf])\s+(.*)$")
 NUMBER = re.compile(r"^(\d{1,4})[.)]\s+(.*)$")
-_CLAUSE = re.compile(r"^(\(?)(\d{1,3}|[a-zA-Z]|[ivx]{2,5})([.)])\s+(.*)$")       # "a." "(b)" "iii)" "(2)", as contracts count
+_CLAUSE = re.compile(r"^(\(?)(\d{1,3}|[a-zA-Z]|[ivx]{2,5}|[IVX]{2,5})([.)])\s+(.*)$")       # "a." "(b)" "iii)" "(2)", as contracts count
+# "1.1 The Landlord means", "2.3.1. Rent": a number of a clause inside clause 1 or 2.3
+_POINT = re.compile(r"^(?:\*\*|__)?(\d{1,3}(?:\.\d{1,3})+)[.)]?(?:\*\*|__)?\s+(?:\*\*|__|[\"\u201c\u00ab'])*(\S)")
+_NUMBERED = re.compile(r"^(?:#{1,6}\s+)?(?:\*\*|__)?(?:[^\W\d]+\s+)?(\d{1,3}(?:\.\d{1,3})*)(?=[.):\s*_]|$)")
+# other ways to begin a point, seen twice or more in a paragraph: "1- ", "(أ) ", "ب. ", a long dash, a box, "§ 4"
+_OTHER = re.compile(r"^(?:\d{1,3}[-\u2013/]\s+|\(?[\u0621-\u064a][).\-\u2013]\s+|\((?:\d{1,3}|[a-zA-Z]|[ivxIVX]{2,5})\)\s+"
+                    r"|[\u2013\u2014\u2610-\u2612\u2713-\u2718\u25ba\u25b6\u27a4\u2192\u00a7\u2460-\u2473]\s*)(?=\S)")
 _ROMAN = [""] + "i ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx".split()
 _DIVIDER = re.compile(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$")
 _RULE = re.compile(r"^(?:-\s*){3,}$|^(?:\*\s*){3,}$|^_{3}$|^_ _ _$")
@@ -340,8 +394,8 @@ def sign(number: int, mark: tuple) -> str:
         return f"{number}."
     kind, before, after = mark
     n = str(number)
-    if kind == "roman" and number < len(_ROMAN):
-        n = _ROMAN[number]
+    if kind in ("roman", "ROMAN") and number < len(_ROMAN):
+        n = _ROMAN[number] if kind == "roman" else _ROMAN[number].upper()
     elif kind in ("letter", "LETTER") and 0 < number <= 26:
         n = chr((96 if kind == "letter" else 64) + number)
     return f"{before}{n}{after}"
@@ -355,6 +409,7 @@ def _clause(s: str, mark: tuple) -> tuple[int, str] | None:
     w, kind = m.group(2), mark[0]
     n = (int(w) if kind == "number" and w.isdigit() else
          _ROMAN.index(w) if kind == "roman" and w in _ROMAN[1:] else
+         _ROMAN.index(w.lower()) if kind == "ROMAN" and w.isupper() and w.lower() in _ROMAN[1:] else
          ord(w) - 96 if kind == "letter" and len(w) == 1 and w.islower() else
          ord(w) - 64 if kind == "LETTER" and len(w) == 1 and w.isupper() else 0)
     return (n, m.group(4)) if n else None
@@ -368,7 +423,7 @@ def _clauses(lines: list[str], i: int) -> tuple:
     if not m or (m.group(1) and m.group(3) != ")") or (m.group(2).isdigit() and not m.group(1)):
         return ()
     ind = len(lines[i]) - len(s)
-    for kind in ("number", "roman", "letter", "LETTER"):
+    for kind in ("number", "roman", "ROMAN", "letter", "LETTER"):
         mark = (kind, m.group(1), m.group(3))
         got = _clause(s, mark)
         if not got:
@@ -386,6 +441,8 @@ def _clauses(lines: list[str], i: int) -> tuple:
             if nxt:
                 if nxt[0] == got[0] + 1:
                     return mark
+                if _roman_in_letters(t, mark):             # (i) and (ii) under (a), typed at the same margin
+                    continue
                 break
             if k < ind or (empty and k < ind + 2) or _HEAD.match(t):
                 break
@@ -393,36 +450,65 @@ def _clauses(lines: list[str], i: int) -> tuple:
     return ()
 
 
+def _roman_in_letters(s: str, mark: tuple) -> bool:
+    """A line that starts (i), (v) or (x) in a list counted (a), (b): read as a Roman figure unless its letter is next."""
+    m = _CLAUSE.match(s)
+    return bool(m) and mark[:1] in (("letter",), ("LETTER",)) and m.group(2).lower() in ("i", "v", "x")
+
+
+def _point(lines: list[str], i: int) -> bool:
+    """Line i is a clause counted 1.1, 1.2. A sentence wrapped before "3.5 million" is not one: the clause before or after
+    it is there, or clause 1 stands above 1.1, or the text above has ended."""
+    m = _POINT.match(lines[i].strip())
+    if not m:
+        return False
+    *over, last = map(int, m.group(1).split("."))
+    before = [x.strip() for x in lines[max(0, i - 60):i] if x.strip()]
+    after = [x.strip() for x in lines[i + 1:i + 60] if x.strip()]
+    for x in before + after:
+        if (o := _POINT.match(x)) and (n := [int(k) for k in o.group(1).split(".")])[:-1] == over and abs(n[-1] - last) == 1:
+            return True
+    if m.group(2).islower():
+        return False
+    if last == 1 and any((o := _NUMBERED.match(x)) and [int(k) for k in o.group(1).split(".")] == over for x in before):
+        return True
+    return not before or not lines[i - 1].strip() or before[-1].rstrip("*_")[-1:] in tuple(".:;!?\u061f\u061b")
+
+
 def _starts(lines: list[str], i: int, inside: bool = True) -> bool:
     """Line i starts a block of its own, so it does not belong to the paragraph above it."""
     s = lines[i].strip()
     m = NUMBER.match(s)
     return bool(_HEAD.match(s) or _FENCE.match(s) or s.startswith(">") or BULLET.match(s) or _RULE.match(s) or _TOC.match(s)
-                or (m and (inside or int(m.group(1)) < 1000)) or _PAGE.match(s) or IMAGE.fullmatch(s) or _is_table(lines, i) or _clauses(lines, i))
+                or (m and (inside or int(m.group(1)) < 1000)) or _PAGE.match(s) or IMAGE.fullmatch(s) or _is_table(lines, i) or _clauses(lines, i)
+                or _point(lines, i))
 
 
 def kept_lines(raw: list[str], join: bool = False) -> list[str]:
     """The lines of a paragraph a reader wants apart: an address, "To: / Date:" lines, a signature. Text that was only
-    wrapped at a line length is joined again. join: a list item, whose lines are one text unless a break is asked for."""
+    wrapped at a line length is joined again. join: a list item, whose next line often goes on in small letters; one that
+    starts anew under a short line ("1. Budget", "The budget was approved.") stays on its own."""
     out: list[str] = []
     width = max((len(x.strip()) for x in raw), default=0)
+    points = sum(bool(_OTHER.match(x.strip())) for x in raw) > 1
     for k, ln in enumerate(raw):
         s = ln.strip()
         if not out:
             out.append(s)
             continue
         prev = raw[k - 1]
-        hard = prev.endswith("  ") or prev.rstrip().endswith("\\")
-        p = prev.strip().rstrip("\\").rstrip()
+        hard = prev.endswith("  ") or (prev.rstrip().endswith("\\") and not _ends_in_path(prev.rstrip()))
+        p = prev.strip() if _ends_in_path(prev.rstrip()) else prev.strip().rstrip("\\").rstrip()
         first = s.split(None, 1)[0] if s else ""
         room = len(p) + 1 + len(first) <= width - 12       # the next word would have fitted: the line was ended on purpose
-        wrapped = len(p) >= 40 and first[:1].islower()
-        if hard or (_LABEL.match(s) and not wrapped) or not (join or wrapped or (width >= 50 and not room)):
-            out[-1] = out[-1].rstrip("\\").rstrip()
+        wrapped = (join or len(p) >= 40) and first[:1].islower()
+        if hard or (points and _OTHER.match(s)) or (_LABEL.match(s) and not wrapped) or not (wrapped or (width >= (64 if join else 50) and not room)):
+            if not _ends_in_path(out[-1]):
+                out[-1] = out[-1].rstrip("\\").rstrip()
             out.append(s)
         else:
             out[-1] = f"{out[-1]} {s}"
-    if out:
+    if out and not _ends_in_path(out[-1]):
         out[-1] = re.sub(r"(?<!\\)\\$", "", out[-1]).rstrip()
     return out
 
@@ -439,7 +525,7 @@ def _numbers(typed: list[int]) -> list[int]:
     write means 1, 2, 3."""
     if len(typed) > 1 and all(b > a for a, b in zip(typed, typed[1:])):
         return typed
-    if len(typed) > 1 and all(b < a for a, b in zip(typed, typed[1:])) and typed[-1] in (0, 1):
+    if len(typed) > 1 and all(b < a for a, b in zip(typed, typed[1:])):       # a countdown, or a CV's years
         return typed
     return [typed[0] + k for k in range(len(typed))]
 
@@ -458,6 +544,23 @@ def _list(lines: list[str], i: int) -> tuple[Block, int]:
         m = (NUMBER if ordered else BULLET).match(s)
         return ((int(m.group(1)) if ordered else 0), m.group(2)) if m else None
     typed: list[int] = []
+
+    def deeper(j: int) -> bool:
+        """Line j, typed at the margin, belongs to a list inside the item that has just been read."""
+        s = lines[j].lstrip(" ")
+        m = _CLAUSE.match(s)
+        if not mark:
+            if not ordered or not m or (m.group(2).isdigit() and not m.group(1)):
+                return False
+            sub = _clauses(lines, j)
+            return inside or bool(sub and _clause(s, sub)[0] == 1)
+        got = _clause(s, mark)
+        if not m or (got and got[0] == typed[-1] + 1 and _clauses(lines, j)[:1] not in (("roman",), ("ROMAN",))):
+            return False
+        if got:
+            return _roman_in_letters(s, mark)
+        sub = _clauses(lines, j)
+        return bool(sub and _clause(s, sub)[0] == 1) or (inside and not (m.group(2).isdigit() and not m.group(1)))
     while i < len(lines):
         s = lines[i].lstrip(" ")
         ind = len(lines[i]) - len(s)
@@ -467,7 +570,7 @@ def _list(lines: list[str], i: int) -> tuple[Block, int]:
         number, body = got
         typed.append(number)
         inner = ind + (len(s) - len(body))
-        part = [body]
+        part, inside = [body], False                       # inside: a list of its own has begun in this item
         i += 1
         fence = _FENCE.match(body.strip())
         while i < len(lines):
@@ -487,10 +590,26 @@ def _list(lines: list[str], i: int) -> tuple[Block, int]:
                     part += [""] * (j - i)                 # the item goes on after the empty line
                     i = j
                     continue
+                if j < len(lines) and mark and j - i <= 2 and (inside or _roman_in_letters(lines[j].strip(), mark)) and deeper(j):
+                    part += [""] * (j - i) + [lines[j].lstrip(" ")]
+                    i, inside = j + 1, True
+                    continue
                 break
             if k >= ind + 2:
+                if _point(lines, i):
+                    part.append("")                        # a clause 1.1 is a paragraph of its own
                 part.append(_dedent(ln, inner))
                 fence = _FENCE.match(st)
+                i += 1
+                continue
+            if lines[i - 1].strip() and deeper(i):
+                if not inside and not _clauses(lines, i):
+                    part.append("")                        # (i) with no (ii) after it: a line of its own, as typed
+                part.append(st)
+                i, inside = i + 1, True
+                continue
+            if lines[i - 1].strip() and ordered and not mark and _point(lines, i):
+                part += ["", st]
                 i += 1
                 continue
             if _starts(lines, i) or not lines[i - 1].strip() or (mark and item_of(st)):

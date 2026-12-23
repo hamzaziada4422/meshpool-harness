@@ -140,8 +140,33 @@ def runs(p) -> list:
 _TEXTY = ("t", "tab", "br", "cr", "noBreakHyphen", "ptab")
 
 
+def is_text(ch) -> bool:
+    """Text a reader reads. A page or column break stands in a run like a line break, but is no part of the words."""
+    if ch.tag not in _q(*_TEXTY):
+        return False
+    return ch.tag not in _q("br") or not any(k.endswith("}type") and v != "textWrapping" for k, v in ch.attrib.items())
+
+
 def run_text(r) -> str:
-    return "".join(str(ch) for ch in r if ch.tag in _q(*_TEXTY))
+    return "".join(str(ch) for ch in r if is_text(ch))
+
+
+_HOLDS = {"picture": ("drawing", "pict", "object"), "note mark": ("footnoteReference", "endnoteReference"), "sign": ("sym",),
+          "form field": ("ffData",)}
+
+
+def holds(el) -> list[str]:
+    """What an element holds beside its words, by name, once for each: "picture", "page break", "note mark"..."""
+    SKIP, out = _q("del", "moveFrom", *_HOLDS["picture"]), []
+    for x in el.iter():
+        name = next((k for k, tags in _HOLDS.items() if x.tag in _q(*tags)), "")
+        if x.tag in _q("br") and not is_text(x):
+            name = "page break"
+        elif str(x.tag).endswith("/math}oMath"):
+            name = "formula"
+        if name and not any(a.tag in SKIP or str(a.tag).endswith("}Fallback") for a in x.iterancestors()):
+            out.append(name)
+    return out
 
 
 def text_of(p) -> str:
@@ -152,11 +177,11 @@ def set_run(r, text: str) -> None:
     """New text in a run; a picture or note mark in the same run stays."""
     from docx.oxml import OxmlElement
     from docx.text.run import Run
-    keep = [ch for ch in r if ch.tag not in _q("rPr", *_TEXTY)]
+    keep = [ch for ch in r if not (is_text(ch) or ch.tag in _q("rPr"))]
     if not keep:
         Run(r, None).text = text
         return
-    first = next((ch for ch in r if ch.tag in _q(*_TEXTY)), None)
+    first = next((ch for ch in r if is_text(ch)), None)
     tmp = OxmlElement("w:r")
     Run(tmp, None).text = text
     for ch in list(tmp):
@@ -165,7 +190,7 @@ def set_run(r, text: str) -> None:
         else:
             r.append(ch)
     new = set(tmp)
-    for ch in [c for c in r if c.tag in _q(*_TEXTY)]:
+    for ch in [c for c in r if is_text(c)]:
         if first is not None and ch not in new and ch is not first and _before(first, ch):
             r.remove(ch)
     if first is not None:
@@ -183,7 +208,7 @@ def split_run(r, k: int):
     for a, b in zip(list(r), list(twin)):
         if a.tag in _q("rPr"):
             continue
-        n = len(str(a)) if a.tag in _q(*_TEXTY) else 0
+        n = len(str(a)) if is_text(a) else 0
         if a.tag in _q("t") and pos < k < pos + n:
             t = a.text
             for el, part in ((a, t[:k - pos]), (b, t[k - pos:])):
@@ -229,8 +254,8 @@ def typed_in(r) -> None:
 
 def drop_run(r) -> None:
     """Take a run's text out; the run goes too when nothing else is in it."""
-    if any(ch.tag not in _q("rPr", *_TEXTY) for ch in r):
-        for ch in [c for c in r if c.tag in _q(*_TEXTY)]:
+    if any(not (is_text(ch) or ch.tag in _q("rPr")) for ch in r):
+        for ch in [c for c in r if is_text(c)]:
             r.remove(ch)
         return
     box = r.getparent()

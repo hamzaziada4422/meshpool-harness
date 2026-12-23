@@ -25,6 +25,8 @@ ALIASES = {"replace": "replace_text", "find_replace": "replace_text", "find_and_
            "checkbox": "check_box", "set_checkbox": "check_box", "fill_field": "fill_form", "fill_fields": "fill_form"}
 TRUE = (True, "true", "yes", 1, "1")
 FALSE = (False, "false", "no", 0, "0")
+_TRACKS = {"insert_after", "insert_before", "append_paragraph", "delete_paragraph", "delete_section", "add_picture", "set_table_cell",
+           "add_row", "delete_rows"}
 _TOTAL = re.compile(r"(?i)^\s*(?:sub-?total|grand total|total|totals|sum|الإجمالي|الاجمالي|إجمالي|اجمالي|المجموع|مجموع)\b")
 
 
@@ -110,7 +112,11 @@ class Editor:
                 self.errors.append(f"unknown op {op!r}. Word steps: {OPS}")
                 continue
             try:
-                self.done.append(fn(o))
+                said = fn(o)
+                if _flag(o, "tracked") and "tracked" not in said:
+                    said += (" (as a tracked change)" if op in _TRACKS else ". This was changed directly: a step "
+                             f"of this kind ({op}) is not kept as a tracked change")
+                self.done.append(said)
             except NotDone as e:
                 self.errors.append(f"{op}: {e}" if not str(e).startswith((op, "text not found", "comment anchor")) else str(e))
 
@@ -226,7 +232,7 @@ class Editor:
         from meshpool_harness.agent import doc_word as DW
         text = str(text).replace("\r\n", "\n").strip("\n")
         typed = anchor if anchor is not None else model
-        clause = r"\(?(?:\d+|[a-zA-Z]|[ivx]+)"
+        clause = r"\(?(?:\d+|[a-zA-Z]|[ivxIVX]+)"
         if typed is not None and not self._list(typed) and re.match(rf"\s*{clause}[.)]\s", WT.text_of(typed._p)):
             text = re.sub(rf"(?m)^(\s*{clause})([.)])(?=\s)", r"\1\\\2", text)       # numbers typed by hand go on typed by hand
         elif like_list is not None and (self._list(like_list) or (0, 0, ""))[2] == "number":
@@ -341,12 +347,16 @@ class Editor:
             raise NotDone(self._missing(find) if find else "it needs `find`")
         whole = [p for p, t in zip(ps, texts) if (h := hunt.next(t)) and not t[:h[0]].strip() and not t[h[1]:].strip()]
         n = replace(ps, find, new)
+        kept: list[str] = []
         for p in whole:
             if not new.strip():
-                self._remove(p._p)                         # no empty bullet or line where the text was
+                if has := WT.holds(p._p):                  # only the words were asked about: a picture or page break stays
+                    kept += has
+                else:
+                    self._remove(p._p)                     # no empty bullet or line where the text was
         near = WT.Finder(WT.even(find)[0], [WT.even(t)[0] for t in texts]) if hunt.way == "exact" else None
         more = sum(len(near.all(WT.even(t)[0])) for t in texts) - sum(len(hunt.all(t)) for t in texts) if near else 0
-        return (f"replace_text {find[:30]!r}: {n} place(s)" +
+        return (f"replace_text {find[:30]!r}: {n} place(s)" + (f" (what stood beside the text was kept: {_count(kept)})" if kept else "") +
                 (f" ({more} more with other quote marks, dashes or spaces were left as they are)" if more > 0 else ""))
 
     def _tracked(self, o: dict, op: str) -> str:
@@ -375,7 +385,7 @@ class Editor:
             raise NotDone(self._missing(find, "not found inside one piece of formatted text"))
         if op == "tracked_delete" or not new:
             for p in ps:
-                if not WT.text_of(p._p).strip() and any(p._p.iter(_tag("del"))):
+                if not WT.text_of(p._p).strip() and next(p._p.iter(_tag("del")), None) is not None and not WT.holds(p._p):
                     _mark_para(p._p, "w:del", author)      # accepting it leaves no empty line
         return f"{op} {find[:30]!r}: tracked change in {n} place(s)"
 
@@ -440,19 +450,22 @@ class Editor:
         find = self._find(o)
         parts = [x for x in find.split("\n") if x.strip()] or [""]
         at = [self._anchor({"find": x}, sure=True) for x in parts]        # all found before any is removed
+        held = [x for p in at for x in WT.holds(p._p)]
         for p in at:
             if _flag(o, "tracked"):
                 self._strike(p._p, o.get("author") or "meshpool")
             else:
                 self._remove(p._p)
-        return f"removed {len(at)} paragraph(s), {find.strip()[:40]!r}"
+        return f"removed {len(at)} paragraph(s), {find.strip()[:40]!r}" + (f", with what else was in it: {_count(held)}" if held else "")
 
-    def _strike(self, el, author: str) -> None:
-        text = WT.text_of(el)
-        if text:
-            from docx.text.paragraph import Paragraph
-            tracked([Paragraph(el, self.doc._body)], "tracked_delete", text, "", author)
-        _mark_para(el, "w:del", author)
+    @staticmethod
+    def _strike(el, author: str, mark: bool = True) -> None:
+        """The whole of a paragraph as a tracked deletion: its words, pictures and breaks, and its own mark."""
+        for r in WT.runs(el):
+            if any(x.tag != _tag("rPr") for x in r):
+                _strike_run(r, author)
+        if mark:
+            _mark_para(el, "w:del", author)
 
     def _op_delete_section(self, o: dict) -> str:
         from docx.text.paragraph import Paragraph
@@ -473,13 +486,20 @@ class Editor:
                     break
             gone.append(el)
             el = el.getnext()
-        words = sum(len("".join(t.text or "" for t in x.iter(_tag("t"))).split()) for x in gone)
+        words = sum(len(WT.text_of(p).split()) for x in gone for p in x.iter(_tag("p")))
+        held = ["table" for x in gone if x.tag == _tag("tbl")] + [h for x in gone for h in WT.holds(x)]
         for x in gone:
-            if x.tag == _tag("p"):
-                self._strike(x, o.get("author") or "meshpool") if _flag(o, "tracked") else self._remove(x)
-            elif x.getparent() is not None and not _flag(o, "tracked"):
+            if _flag(o, "tracked"):
+                for tr in x.iter(_tag("tr")):
+                    _mark_row(tr, "w:del", o.get("author") or "meshpool")
+                for p in list(x.iter(_tag("p"))):
+                    if not any(a.tag == _tag("r") for a in p.iterancestors()):     # a text box goes with the run it is in
+                        self._strike(p, o.get("author") or "meshpool")
+            elif x.tag == _tag("p"):
+                self._remove(x)
+            elif x.getparent() is not None:
                 x.getparent().remove(x)
-        return f"removed the section {find.strip()[:40]!r} ({words} words)"
+        return f"removed the section {find.strip()[:40]!r} ({words} words{', ' + _count(held) if held else ''})"
 
     def _op_format_text(self, o: dict) -> str:
         from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_COLOR_INDEX
@@ -543,7 +563,8 @@ class Editor:
             raise NotDone("it needs `path`: a picture in the project folder")
         at = self._anchor(o, body=True) if self._find(o) else None
         cap = " ".join(str(o.get("text") or o.get("caption") or "").split())
-        self._write(f"![{cap}](<{src}>)" + (f"\n\n*{cap}*" if cap else ""), at, model=self._body_like(at))
+        self._write(f"![{cap}](<{src}>)" + (f"\n\n*{cap}*" if cap else ""), at, model=self._body_like(at),
+                    tracked=_flag(o, "tracked"), author=o.get("author") or "meshpool")
         return f"added the picture {src} " + (f"after {WT.text_of(at._p).strip()[:40]!r}" if at is not None else "at the end")
 
     def _op_add_comment(self, o: dict) -> str:
@@ -605,6 +626,22 @@ class Editor:
     def _cells(row) -> str:
         return " | ".join(dict.fromkeys(c.text.strip()[:24] or "(empty)" for c in row.cells))
 
+    @staticmethod
+    def _cell_look(p, model):
+        """The look of new text in the empty paragraph `p` of a cell: its own, else that of `model`, a cell of its column."""
+        own = look = p.find(f"{_tag('pPr')}/{_tag('rPr')}")
+        if own is None and model is not None:
+            first = next((x for q in model.iter(_tag("p")) for x in WT.runs(q) if WT.run_text(x).strip()), None)
+            look = first.find(_tag("rPr")) if first is not None else None
+        if look is None:
+            return None
+        rpr = copy.deepcopy(look)
+        rpr.tag = _tag("rPr")
+        for x in [x for x in rpr if x.tag in _tags("ins", "del", "b", "bCs") or (x.tag == _tag("rStyle"))]:
+            if own is None or x.tag not in _tags("b", "bCs"):
+                rpr.remove(x)
+        return rpr
+
     def _set_cell(self, cell_el, text, model=None, tracked_by: str = "") -> None:
         """New text in a cell, in the cell's own look; an empty cell takes `model`'s (a cell of its column)."""
         from docx.oxml import OxmlElement
@@ -614,31 +651,37 @@ class Editor:
         p = next((x for x in ps if WT.text_of(x).strip()), ps[0])
         lines = text.split("\n") if text else [""]
         had = WT.text_of(p)
-        if tracked_by:
+        if tracked_by:                                     # all the old words struck out, the new ones once
             from meshpool_harness import mdblocks as M
-            if had:
-                tracked([Paragraph(p, self.doc._body)], "tracked_replace", had, M.plain(text), tracked_by)
-                return
-            r = OxmlElement("w:r")
-            WT.set_run(r, M.plain(text))
-            p.append(_wrap("w:ins", [r], tracked_by))
+            first = next((r for r in WT.runs(p) if WT.run_text(r).strip()), None)
+            look = copy.deepcopy(first.find(_tag("rPr"))) if first is not None and first.find(_tag("rPr")) is not None else None
+            if first is None:
+                look = self._cell_look(p, model)
+            words = [q for q in ps if not any(q.iter(*_tags("drawing", "pict", "object")))]
+            last = (words or ps)[-1]                       # a cell's last paragraph cannot go, so the new text stands there
+            for q in ps:
+                if q in words:
+                    self._strike(q, tracked_by, mark=q is not last)
+                elif t := WT.text_of(q):                   # beside a picture: its words only
+                    tracked([Paragraph(q, self.doc._body)], "tracked_delete", t, "", tracked_by)
+            if text:
+                r = OxmlElement("w:r")
+                if look is not None:
+                    r.append(look)
+                WT.set_run(r, M.plain(text))
+                new, old = _wrap("w:ins", [r], tracked_by), next(reversed(list(last.iter(_tag("del")))), None)
+                old = None if old is not None and old.getparent().tag == _tag("rPr") else old
+                old = old.getparent() if old is not None and old.getparent().tag == _tag("ins") else old
+                last.append(new) if old is None else old.addnext(new)
+                self._from_right([last])
             return
         if had:
             WT.put(p, 0, len(had), lines[0])
         elif lines[0]:
             r = OxmlElement("w:r")
-            own = p.find(f"{_tag('pPr')}/{_tag('rPr')}")
-            look = own
-            if own is None and model is not None:
-                first = next((x for q in model.iter(_tag("p")) for x in WT.runs(q) if WT.run_text(x).strip()), None)
-                look = first.find(_tag("rPr")) if first is not None else None
+            look = self._cell_look(p, model)
             if look is not None:
-                rpr = copy.deepcopy(look)
-                rpr.tag = _tag("rPr")
-                for x in [x for x in rpr if x.tag in _tags("ins", "del", "b", "bCs") or (x.tag == _tag("rStyle"))]:
-                    if own is None or x.tag not in _tags("b", "bCs"):
-                        rpr.remove(x)
-                r.append(rpr)
+                r.append(look)
             WT.set_run(r, "x")
             box = next((s.find(_tag("sdtContent")) for s in p.iter(_tag("sdt"))), None)
             (box if box is not None else p).append(r)
@@ -699,7 +742,8 @@ class Editor:
         if any(len(v) > width for v in many):
             raise NotDone(f"table {k} has {width} columns ({self._cells(t.rows[0])}), but {max(map(len, many))} values were given")
         total = len(rows) > 1 and next((bool(_TOTAL.match(x)) for x in words(rows[-1]) if x), False)
-        data = rows[1:-1] if total else rows[1:]
+        by = (o.get("author") or "meshpool") if _flag(o, "tracked") else ""
+        data = [tr for tr in (rows[1:-1] if total else rows[1:]) if tr.find(f"{_tag('trPr')}/{_tag('del')}") is None]
         said = []
         for vals in many:
             vals = [*vals, *[""] * (width - len(vals))]
@@ -707,7 +751,8 @@ class Editor:
             full = [tr for tr in data if any(words(tr)) and len(tcs(tr)) == width]
             if blank is not None:                          # a form with rows waiting to be filled
                 for c, v, m in zip(tcs(blank), vals, tcs(full[-1]) if full else [None] * width):
-                    self._set_cell(c, v, m)
+                    if str(v if v is not None else "") or not by:
+                        self._set_cell(c, v, m, by)
                 said.append(f"filled the empty row {rows.index(blank) + 1} of table {k}")
                 continue
             model = full[-1] if full else next(tr for tr in rows if len(tcs(tr)) == width)
@@ -717,7 +762,9 @@ class Editor:
             for el in new.iter():
                 for a in [a for a in el.attrib if a.endswith(("}paraId", "}textId"))]:
                     del el.attrib[a]
-            for el in list(new.iter(*_tags("vMerge", "tblHeader", "bookmarkStart", "bookmarkEnd"))):
+            _settle(new)
+            for el in list(new.iter(*_tags("vMerge", "tblHeader", "bookmarkStart", "bookmarkEnd", "commentRangeStart",
+                                           "commentRangeEnd", "commentReference", "footnoteReference", "endnoteReference"))):
                 el.getparent().remove(el)
             head = model is rows[0]
             if head:
@@ -725,6 +772,8 @@ class Editor:
                     el.getparent().remove(el)
             for c, v in zip(tcs(new), vals):
                 self._set_cell(c, v)
+            if by:
+                _mark_new(new, by)
             at = o.get("row")
             if isinstance(at, int) and 2 <= at <= len(rows):
                 rows[at - 1].addprevious(new)
@@ -753,6 +802,13 @@ class Editor:
         if not isinstance(r, int) or not 1 <= r <= len(rows) or r + n - 1 > len(rows) or n < 1:
             raise NotDone(f"table {k} has {len(rows)} rows: give `row` from 1 to {len(rows)} and a `count` that fits")
         gone = self._cells(t.rows[r - 1])
+        if _flag(o, "tracked"):
+            for tr in rows[r - 1:r - 1 + n]:
+                _mark_row(tr, "w:del", o.get("author") or "meshpool")
+                for p in list(tr.iter(_tag("p"))):
+                    if not any(a.tag == _tag("r") for a in p.iterancestors()):
+                        self._strike(p, o.get("author") or "meshpool")
+            return f"deleted {n} row(s) of table {k} from row {r} ({gone[:60]})"
         if n == len(rows):
             t._tbl.getparent().remove(t._tbl)
             return f"removed table {k}, as all of its rows were deleted"
@@ -791,6 +847,7 @@ class Editor:
         if not isinstance(fields, dict) or not fields:
             raise NotDone("it needs `fields`: {label: value}")
         done = []
+        self.filled: list = []                             # (paragraph, text) put into a line: it is no part of the next label
         for want, value in fields.items():
             if self._fill(str(want), value):
                 done.append(str(want))
@@ -852,23 +909,39 @@ class Editor:
                     if below is not None and below._tc is not c._tc and (not below.text.strip() or _hint(below._tc)):
                         self._set_cell(below._tc, text)
                         return True
-        for p in ps:                                       # "Name: ________" and "Name:" with nothing after it
-            t = WT.text_of(p._p)
-            for m in re.finditer(r"([^:\n_\t]{1,80}?)\s*[:\uff1a]\s*(_{2,}|\.{4,}|\u2026{2,}|\t+|(?=\s*$))", t):
-                if key(m.group(1)) != name:
-                    continue
-                a, b = m.span(2)
-                if a == b:
-                    r = next(reversed(WT.runs(p._p)), None)
-                    if r is None:
-                        continue
-                    WT.set_run(r, WT.run_text(r).rstrip() + " " + text)
-                else:
-                    WT.put(p._p, a, b, ("" if t[a - 1].isspace() else " ") + text + (" " if b < len(t) and not t[b].isspace() else ""))
-                return True
+        near = []                                          # "Name: Ann Date: ____", with Ann filled in some time before
+        for p in ps:                                       # "Name: ________", "Date ________", and "Name:" with nothing after it
+            t = seen = WT.text_of(p._p)
+            for q, had in self.filled:
+                if q is p._p:
+                    seen = seen.replace(had, "\n" * len(had), 1)
+            for m in _BLANK.finditer(seen):
+                if key(m.group(1)) == name:
+                    self._fill_line(p._p, t, m, text)
+                    return True
+                if m.start() and seen[:m.start()].rstrip()[-1:] in (":", "\uff1a") and name and key(m.group(1)).endswith(name) \
+                        and re.search(r"(?:^|\s)" + re.escape(want.strip(" :").split()[0]) + r"\b", m.group(1), re.I):
+                    near.append((p._p, t, m, text))
+        if len(near) == 1:
+            self._fill_line(*near[0])
+            return True
         return False
 
+    def _fill_line(self, p, t: str, m, text: str) -> None:
+        a, b = m.span(2) if m.group(2) is not None else m.span(3)
+        if a == b:
+            r = next(reversed(WT.runs(p)), None)
+            if r is not None:
+                WT.set_run(r, WT.run_text(r).rstrip() + " " + text)
+        else:
+            new = ("" if t[a - 1].isspace() else " ") + text + (" " if b < len(t) and not t[b].isspace() else "")
+            WT.put(p, a, b, new)
+        if text.strip():
+            self.filled.append((p, text))
 
+
+# a label and its place to write: "Name: ____", "Name ____", "Name:" at the end of the line
+_BLANK = re.compile(r"([^:\n_\t]{1,80}?)(?:\s*[:\uff1a]\s*(_{2,}|\.{4,}|\u2026{2,}|\t+|(?=\s*$))|\s*(_{4,}|\.{6,}|\u2026{3,}))")
 _GAP = re.compile(r"[_.\u2026\s]+")
 
 
@@ -978,10 +1051,44 @@ def _mark_para(p, tag: str, author: str) -> None:
         rpr.insert(0, _stamp(OxmlElement(tag), author))
 
 
-def _mark_new(el, author: str) -> None:
+def _strike_run(r, author: str) -> None:
+    """A run as a tracked deletion, where it stands."""
+    for tag, new in (("t", "delText"), ("instrText", "delInstrText")):
+        for t in r.findall(_tag(tag)):
+            t.tag = _tag(new)
+            t.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+    box, k = r.getparent(), r.getparent().index(r)
+    box.insert(k, _wrap("w:del", [r], author))
+
+
+def _mark_row(tr, tag: str, author: str) -> None:
+    """A table row as inserted or deleted, so Word offers the row itself to accept or reject."""
     from docx.oxml import OxmlElement
+    pr = tr.get_or_add_trPr()
+    if pr.find(_tag(tag[2:])) is None:
+        new, after = _stamp(OxmlElement(tag), author), pr.find(_tag("trPrChange"))
+        pr.append(new) if after is None else after.addprevious(new)
+
+
+def _settle(el) -> None:
+    """Accept the tracked changes in a copied row: it is new text of its own, not a second copy of somebody's change."""
+    for x in list(el.iter(*_tags("del", "moveFrom", "rPrChange", "pPrChange", "tcPrChange", "trPrChange", "cellIns", "cellDel"))):
+        if x.getparent() is not None:
+            x.getparent().remove(x)
+    for x in list(el.iter(*_tags("ins", "moveTo"))):
+        for ch in list(x):
+            x.addprevious(ch)
+        x.getparent().remove(x)
+
+
+def _count(names: list[str]) -> str:
+    """["picture", "picture", "table"] as "2 pictures, 1 table"."""
+    return ", ".join(f"{names.count(n)} {n}{'s' if names.count(n) > 1 else ''}" for n in dict.fromkeys(names))
+
+
+def _mark_new(el, author: str) -> None:
     for tr in el.iter(_tag("tr")):
-        tr.get_or_add_trPr().append(_stamp(OxmlElement("w:ins"), author))
+        _mark_row(tr, "w:ins", author)
     for p in [el] if el.tag == _tag("p") else list(el.iter(_tag("p"))):
         for r in WT.runs(p):
             box = r.getparent()
@@ -1063,6 +1170,17 @@ def tracked(paragraphs, op: str, find: str, new: str, author: str, mine: set | N
             end = pieces[-1]
             if t[b:]:
                 pieces.append(run_like(r, t[b:]))
+            other = [ch for ch in r if ch.tag != _tag("rPr") and not WT.is_text(ch)]
+            if other:                                      # a picture or page break in the same run is not the text's to take
+                first_text = next((k for k, ch in enumerate(r) if WT.is_text(ch)), 0)
+                lead = [ch for ch in other if r.index(ch) < first_text]
+                for part, at in ((lead, 0), ([ch for ch in other if ch not in lead], len(pieces) + bool(lead))):
+                    if part:
+                        keep = run_like(r, "")
+                        for ch in [ch for ch in keep if ch.tag != _tag("rPr")]:
+                            keep.remove(ch)
+                        keep.extend(part)
+                        pieces.insert(at, keep)
             for el in pieces:
                 r.addprevious(el)
             r.getparent().remove(r)

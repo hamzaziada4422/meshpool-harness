@@ -104,7 +104,7 @@ def _new_num(doc, abstract_id: str, start: int | None, level: int = 0) -> int:
     return new
 
 
-_FMT = {"number": "decimal", "roman": "lowerRoman", "letter": "lowerLetter", "LETTER": "upperLetter"}
+_FMT = {"number": "decimal", "roman": "lowerRoman", "ROMAN": "upperRoman", "letter": "lowerLetter", "LETTER": "upperLetter"}
 
 
 def _own_abstract(doc, bullet: bool, mark: tuple = ()) -> str:
