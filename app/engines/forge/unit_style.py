@@ -110,14 +110,14 @@ def name_units(s: dict) -> dict:
         sub = str(s.get("subtitle") or "").strip()
         names = [str(se.get("name") or "").strip() for se in s["chart"]["series"] if isinstance(se, dict)]
         lead = sub or (f"**{names[0]}**" if len(names) == 1 and names[0] else "")
-        s = dict(s, subtitle=f"{lead}, {unit}" if lead else unit)
+        s = dict(s, subtitle=(UW.completed(sub, unit) or f"{lead}, {unit}") if lead else unit)
     if isinstance(s.get("parts"), list):
         out = []
         for p in s["parts"]:
             unit = _unnamed(p.get("chart"), p.get("heading"), p.get("unit")) if isinstance(p, dict) else ""
             if unit:
                 head = str(p.get("heading") or "").strip()
-                p = dict(p, heading=f"{head}, {unit}") if head else dict(p, unit=unit)
+                p = dict(p, heading=UW.completed(head, unit) or f"{head}, {unit}") if head else dict(p, unit=unit)
             out.append(p)
         s = dict(s, parts=out)
     return s

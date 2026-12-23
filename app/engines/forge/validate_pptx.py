@@ -32,6 +32,7 @@ from .common import failure as F
 from .ooxml_check import check as ooxml_check
 from .measure_pptx import measure, public
 from meshpool_harness.core.swallowed import swallowed
+from meshpool_harness.numnorm import as_typed
 
 RULES = [f"P{i}" for i in range(0, 21)]
 # What each rule checks, in plain words: the names the check details show the person ("Chart labels clear of the
@@ -558,12 +559,7 @@ def _pdf_spans(pdf: str) -> list[tuple[float, list[tuple[str, tuple]]]]:
         for page in doc:
             w, h = page.get_size()
             tp = page.get_textpage()
-            spans = []
-            for i in range(tp.count_rects()):
-                l, b, r, t = tp.get_rect(i)
-                txt = tp.get_text_bounded(l, b, r, t).strip()
-                if txt:
-                    spans.append((txt, (l, h - t, r, h - b)))
+            spans = [(as_typed(txt), (l, h - t, r, h - b)) for txt, (l, b, r, t) in PL.text_pieces(tp)]
             tp.close()
             page.close()
             out.append((w, spans))

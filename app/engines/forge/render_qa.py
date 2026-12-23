@@ -117,13 +117,10 @@ def _page_key(full, bare, spans, pics, lines, frames, k_in, skip_text, masked_la
 
 
 def _spans(page, h_pt):
+    from meshpool_harness.numnorm import as_typed
+    from meshpool_harness.pdfium_lock import text_pieces
     tp = page.get_textpage()
-    out = []
-    for i in range(tp.count_rects()):
-        l, b, r, t = tp.get_rect(i)
-        txt = tp.get_text_bounded(l, b, r, t).strip()
-        if txt:
-            out.append((txt, (l, h_pt - t, r, h_pt - b)))
+    out = [(as_typed(txt), (l, h_pt - t, r, h_pt - b)) for txt, (l, b, r, t) in text_pieces(tp)]
     tp.close()
     return out
 

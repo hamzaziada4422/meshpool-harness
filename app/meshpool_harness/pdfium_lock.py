@@ -383,3 +383,22 @@ def image_px(obj) -> tuple:
     """(width, height) in pixels of an image object."""
     f = getattr(obj, "get_px_size", None) or obj.get_size
     return tuple(f())
+
+
+def text_pieces(tp) -> list[tuple[str, tuple]]:
+    """[(text, (left, bottom, right, top))] of the pieces of text of an open text page, as drawn. A sign the face of a line
+    does not have (the hyphen that does not break, in many) is drawn from another face, in the gap the line leaves for it,
+    and PDFium gives it as a piece of its own inside the first: it is put back in its line. Two texts that really are on
+    top of each other stay two pieces."""
+    got = [tp.get_rect(i) for i in range(tp.count_rects())]
+    out = [[tp.get_text_bounded(*r).strip(), r] for r in got]
+    for k, (sign, (l, b, r, t)) in enumerate(out):
+        if not 0 < len(sign) <= 2:
+            continue
+        for j, (_text, (l1, b1, r1, t1)) in enumerate(out):
+            if j != k and out[j][0] and l1 < l and r < r1 and b1 <= (b + t) / 2 <= t1 and r - l < t1 - b1 and \
+                    tp.get_text_bounded(l, b1, r, t1).strip() == sign:      # nothing of the line itself is drawn there
+                before, after = tp.get_text_bounded(l1, b1, l, t1), tp.get_text_bounded(r, b1, r1, t1)
+                out[j][0], out[k][0] = (before.rstrip(" ") + sign + after.lstrip(" ")).strip(), ""
+                break
+    return [(text, r) for text, r in out if text]
