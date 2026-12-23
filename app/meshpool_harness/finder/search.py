@@ -1,0 +1,221 @@
+"""Search by meaning: which chats and files answer what was typed, and the passage that does.
+
+A search is read word by word. Each word may be met by itself in another form, by the start of a longer word (the
+person is still typing), by a word that means the same in either language, by a near meaning (less), or, when nobody
+wrote it that way, by the word it is a slip of. A passage is scored by how much of the search it meets, rare words
+counting more; the rest of its chat or file and its title help a little. What meets too little is not shown: a search
+with no answer says so."""
+from __future__ import annotations
+
+import json
+import math
+import re
+import sqlite3
+from pathlib import Path
+
+from meshpool_harness.finder import index as I
+from meshpool_harness.finder import language as L
+
+ENOUGH = 0.45                              # the least part of the search a result must meet
+NEAR_BEST = 0.6                            # and at least this part of what the best result of its kind meets
+CONTEXT = 0.55                             # a word met elsewhere in the same chat or file, not in the passage
+UNKNOWN = 1.0                              # what an unknown word counts (a known rare one counts up to 1.25)
+REPLY = 0.12                               # shown rather than the question before it, when both meet the search
+POOL = 500                                 # passages looked at closely
+SHOW = 220                                 # characters of a shown passage
+
+
+class _Word:
+    """One word of the search: what may meet it and how well, and how much it counts."""
+
+    def __init__(self, text: str, fs: tuple):
+        self.text, self.forms = text, fs
+        self.by: dict[str, float] = {}
+        for i, f in enumerate(fs):
+            self.add(f, 1.0 if i == 0 else 0.9)
+        self.start = text if len(text) >= 3 else ""                     # "invo" for invoice
+        self.weight = 1.0
+
+    def add(self, term: str, how: float) -> None:
+        if term and how > self.by.get(term, 0):
+            self.by[term] = how
+
+    def met(self, terms) -> float:
+        best = max((how for t, how in self.by.items() if t in terms), default=0.0)
+        if best < 0.8 and self.start and any(t.startswith(self.start) for t in terms):
+            best = 0.8
+        return best
+
+
+def _query(q: str, db) -> list[_Word]:
+    lex = L.lexicon()
+    ws = L.words(q)[:24]
+    fs = [L.forms(w) for w in ws]
+    out = {i: _Word(w, fs[i]) for i, w in enumerate(ws) if w not in L.STOP}
+    if not out:                                                         # only small words: search for them as typed
+        out = {i: _Word(w, fs[i]) for i, w in enumerate(ws)}
+    known = {t for w in out.values() for t in w.by
+             if db.execute("SELECT 1 FROM terms WHERE term=?", (t,)).fetchone()}
+
+    def meanings():
+        has = lex.read(fs)
+        for a, b, name in has:
+            others = {n for x, y, n in has if y <= a or x >= b}         # one word of a passage does not answer two of the search
+            for i in range(a, b):
+                if i in out:
+                    out[i].add(lex.code[name], 0.85)
+                    for n in lex.near.get(name, set()) - others:
+                        out[i].add(lex.code[n], 0.5)
+    meanings()
+    slips = False
+    for i, w in out.items():
+        if len(w.by) > len(w.forms) or known & set(w.by) or \
+                (w.start and db.execute("SELECT 1 FROM terms WHERE term>=? AND term<? LIMIT 1", (w.start, w.start + "\uffff")).fetchone()):
+            continue
+        first = w.forms[0][:1]
+        pool = [t for (t,) in db.execute("SELECT term FROM terms WHERE term>=? AND term<?", (first, first + "\uffff"))]
+        right = L.near_spelling(w.forms[0], pool) or L.near_spelling(w.forms[0], lex.stems)
+        if right:
+            w.add(right, 0.8)
+            fs[i] = (*fs[i], right)
+            slips = True
+    if slips:
+        meanings()
+    total = max(1, db.execute("SELECT count(*) FROM passages").fetchone()[0])
+    seen = {}
+    for w in out.values():
+        for t, how in w.by.items():
+            if how >= 0.8 and t not in seen:
+                r = db.execute("SELECT doc FROM terms WHERE term=?", (t,)).fetchone()
+                seen[t] = r[0] if r else 0
+        n = max((seen.get(t, 0) for t, how in w.by.items() if how >= 0.8), default=0)
+        w.weight = 0.25 + min(1.0, math.log(1 + total / (1 + n)) / math.log(1 + total / 2 + 1))
+        if not n and len(w.by) == len(w.forms):                         # nobody wrote it and it has no known meaning
+            w.weight = UNKNOWN
+    return list(out.values())
+
+
+def _match(words: list[_Word]) -> str:
+    terms = dict.fromkeys(f'"{t}"' for w in words for t in w.by)
+    terms.update(dict.fromkeys(f'"{w.start}"*' for w in words if w.start))
+    return " OR ".join(terms)
+
+
+def _part(words: list[_Word], terms, around=frozenset()) -> float:
+    got = sum(w.weight * max(w.met(terms), CONTEXT * w.met(around) if around else 0) for w in words)
+    return got / sum(w.weight for w in words)
+
+
+def passages(q: str, want: str, db, limit: int = 60) -> list[dict]:
+    """The chats ("c") or files ("f") that answer q, best first: {key, title, score, role, text, words}."""
+    words = _query(q, db)
+    if not words:
+        return []
+    ask = " ".join(L.words(q))
+    by: dict[int, list] = {}
+    for doc, o, role, terms, text in db.execute(
+            "SELECT doc, ord, role, terms, text FROM passages WHERE passages MATCH ? ORDER BY rank LIMIT ?", (_match(words), POOL)):
+        by.setdefault(doc, []).append((o, role, set(terms.split()), text))
+    out = []
+    for doc, ps in by.items():
+        r = db.execute("SELECT key, title FROM docs WHERE id=?", (doc,)).fetchone()
+        if not r or (r[0][0] == "c") != (want == "c"):
+            continue
+        around = set().union(*(t for _, _, t, _ in ps))
+        best, scores = None, []
+        for o, role, terms, text in ps:
+            s = _part(words, terms, around)
+            if len(words) > 1 and ask in " ".join(L.words(text)):
+                s += 0.15                                               # the very words, together
+            scores.append(s)
+            rank = (s + {"assistant": REPLY, "title": -0.06}.get(role, 0), -o)
+            if best is None or rank > best[0]:
+                best = (rank, role, text)
+        out.append({"key": r[0], "title": r[1], "score": max(scores), "role": best[1], "text": best[2]})
+    out.sort(key=lambda h: -h["score"])
+    if not out or out[0]["score"] < ENOUGH:
+        return []
+    out = [h for h in out if h["score"] >= max(ENOUGH, NEAR_BEST * out[0]["score"])][:limit]
+    for h in out:
+        h.update(_shown(h.pop("text"), words) if h["role"] != "title" else {"snippet": "", "find": "", "marks": []})
+    return out
+
+
+def _shown(text: str, words: list[_Word]) -> dict:
+    """The part of a passage to show, the line to open the chat at, and which of its words met the search."""
+    lines = text.split("\n")
+    read = [_met_words(ln, words) for ln in lines]
+    k = max(range(len(lines)), key=lambda i: (sum(read[i][1]), -i))
+    line, spots = lines[k], read[k][0]
+    find = line
+    if len(line) > SHOW:                                                # around where most of it is
+        a = max((s for s, _, _ in spots), key=lambda s: sum(w for x, _, w in spots if s <= x < s + SHOW - 60), default=0)
+        a = max(0, min(a - 40, len(line) - SHOW))
+        if a:
+            a = line.find(" ", a) + 1 or a
+        b = min(len(line), a + SHOW)
+        if b < len(line):
+            b = line.rfind(" ", a, b) if line.rfind(" ", a, b) > a else b
+        find = line[a:b].strip()
+        snip = ("…" if a else "") + find + ("…" if b < len(line) else "")
+    else:
+        snip, i, j = line, k - 1, k + 1                                 # with its neighbours while there is room
+        while j < len(lines) and len(snip) + len(lines[j]) < SHOW - 40:
+            snip, j = f"{snip} {lines[j]}", j + 1
+        while i >= 0 and len(snip) + len(lines[i]) < SHOW - 100:
+            snip, i = f"{lines[i]} {snip}", i - 1
+    marks = [snip[s:e] for s, e, _ in _met_words(snip, words)[0]]
+    return {"snippet": snip, "find": find, "marks": list(dict.fromkeys(marks))[:12]}
+
+
+def _met_words(line: str, words: list[_Word]) -> tuple[list, list]:
+    """([(start, end, how well)] of the words of a line that meet the search, [how well each search word is met])."""
+    lex = L.lexicon()
+    sp = L._spans(line)
+    fs = [L.forms(w) for w, _, _ in sp]
+    has = [set() if w in L.STOP else set(f) for (w, _, _), f in zip(sp, fs)]
+    for a, b, name in lex.read(fs):
+        for i in range(a, b):
+            has[i].add(lex.code[name])
+    how = [[w.met(h) for h in has] for w in words]
+    top = [max(row, default=0.0) for row in how]
+    spots = []
+    for i, (_, s, e) in enumerate(sp):                                  # a near meaning is marked only when nothing closer is there
+        best = max((row[i] * w.weight for w, row, t in zip(words, how, top) if row[i] and (row[i] >= 0.8 or t < 0.8)), default=0)
+        if best:
+            spots.append((s, e, best))
+    return spots, [t * w.weight for w, t in zip(words, top)]
+
+
+def search(q: str, rows: list[dict], sessions: Path, want: str = "cf", seconds: float = 0.8) -> dict | None:
+    """{"c": chats, "f": files, "left": how many are still to be read}. None when the database cannot be used (the
+    caller then searches word by word, as before)."""
+    try:
+        left = I.refresh(rows, sessions, seconds)
+    except (sqlite3.Error, OSError) as e:
+        I.swallowed(e, "finder.refresh")
+        left = 0
+    try:
+        with I.database() as db:
+            out = {k: passages(q, k, db) for k in want}
+            if out.get("f"):
+                _whose(out["f"], [r["id"] for r in rows], db)
+            return out | {"left": left}
+    except (sqlite3.Error, OSError) as e:
+        I.swallowed(e, "finder.search")
+        return None
+
+
+def _whose(files: list[dict], chats: list[str], db) -> None:
+    """Say where each file is from: the newest chat that made it (chat, root, path), or the project it was added to."""
+    made = {k: f for k, f in db.execute("SELECT key, files FROM docs WHERE files != '[]'")}
+    by = {}
+    for sid in chats:
+        for root, rel in json.loads(made.get("c:" + sid) or "[]"):
+            by.setdefault(I.file_key(root, rel), {"chat": sid, "root": root, "path": rel})
+    for h in files:
+        if h["key"].startswith("k:"):
+            h["project"] = h["key"][2:].partition("/")[0]
+        else:
+            h.update(by.get(h["key"], {}))
+

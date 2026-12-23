@@ -5410,6 +5410,11 @@ def _purge(sid: str, force: bool = False) -> None:
     if scratch_dir:                                   # the chat's private folder goes with it
         from meshpool_harness import project_store as PS
         PS.remove_scratch(scratch_dir)
+    try:                                              # and its words in the search on this computer
+        from meshpool_harness.finder import index as FI
+        FI.forget_chat(sid)
+    except Exception as _e:  # noqa: BLE001 - the next search drops it too
+        swallowed(_e, "ui.agent_api._purge")
     try:                                              # and its isolated copy (unmerged work stays on its branch)
         from meshpool_harness import worktrees as WT
         WT.prune_owner("chat", sid)
@@ -5558,8 +5563,8 @@ def search(q: str) -> list:
     hits = []
     quick = all(32 <= ord(c) < 127 for c in q) and not any(c in q for c in '"\\')     # plain ASCII text is never escaped in the saved JSON
     for p in SESSIONS.glob("*/session.json") if SESSIONS.exists() else []:
-        if p.parent.name.startswith("sub-"):             # a sub-agent's session, not a chat
-            continue
+        if p.parent.name.startswith("sub-") or read_meta(p.parent.name).get("incognito"):
+            continue                                     # a sub-agent's session, or a chat that leaves no trace
         try:
             key = SS.stamp(p.parent)
             hit = _RAW.get(str(p))
