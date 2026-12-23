@@ -7246,11 +7246,16 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                      "revise_slides", "add_slides"):
             text = str(out or "")
             m = self._JOB_ID.search(text)
-            if self._JOB_OVER.search(text) and not text.startswith("Still working"):
+            going = re.search(r"(?m)^Still working", text)     # a tool's answer comes wrapped: never its first characters
+            if self._JOB_OVER.search(text) and not going:
                 g.pop("office_job", None)
             elif m:
                 g["office_job"] = m.group(1) or m.group(2)
-            if not text.startswith("Still working") and short != "revise_slides" and \
+                if short == "revise_slides" and going:
+                    g.pop("office_done", None)     # 0.0.52: the one repair of a flagged deck is waited for. Its status call
+                                                   # was refused as "one call too many": the repair ran on unseen, and the
+                                                   # reply named the faults it was fixing
+            if not going and short != "revise_slides" and \
                     re.search(r"(?m)^Files:|\bFiles: -|\bthe file is built\b|\bSaved as:", text) and \
                     not re.search(r"EMPTY SHELL, NOT A MODEL|DRAFT, NOT FINISHED", text):
                 g["office_done"] = 0               # the file is done: a few more calls, then the answer

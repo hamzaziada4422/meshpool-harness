@@ -713,6 +713,10 @@ def _concept_word(w: str) -> str | None:
     return None
 
 
+_SHARES = re.compile(r"\b(?:shares?|shareholders?|equit(?:y|ies)|price[ds]?|market|exchange|trad(?:e|es|ed|ing)|invest\w*|bonds?|"
+                     r"listed|own|buy|sell|dividends?|options?|ipo|nasdaq|nyse)\b")
+
+
 def icon_concept(key: str | None) -> str | None:
     """The icon for one concept word or short phrase ("stethoscope", "churn", "supply chain"), or None when nothing
     in the library shows it: no fallback dot. The writer names the concept; this finds its picture."""
@@ -727,6 +731,8 @@ def icon_concept(key: str | None) -> str | None:
     if k in lex or _action(k):
         return lex.get(k) or _action(k)
     words = [w for w in re.split(r"[^a-z0-9&]+", k) if len(w) > 1]
+    if len(words) > 1 and not _SHARES.search(k):         # "9.1% of the stock [of water]" is not a share price
+        words = [w for w in words if w not in ("stock", "stocks")] or words
     for w in words:
         hit = _concept_word(w) or (ICON_MEANINGS.get(w) if ICON_MEANINGS.get(w) in names else None) or \
             (ICON_ALIASES.get(w) if ICON_ALIASES.get(w) in names else None)
@@ -962,7 +968,58 @@ ICON_STATES = {"missed", "off", "disabled", "cancel", "cancelled", "error", "pau
 ICON_TWINS = {"phone": ("call", "phone"), "clipboard": ("content-paste", "assignment", "clipboard"),
               "landmark": ("account-balance", "building-bank", "bank"), "gauge": ("speed", "gauge"),
               "truck": ("local-shipping", "truck"), "users": ("group", "users"), "scale": ("balance", "scale"),
-              "shopping-cart": ("shopping-cart",), "factory": ("factory",), "warehouse": ("warehouse",)}
+              "shopping-cart": ("shopping-cart",), "factory": ("factory",), "warehouse": ("warehouse",),
+              # 0.0.52: "building" was drawn as a wrench (build), "sun" as a badge with an A (brightness-auto), rain as a dry
+              # cloud, a tractor as a tram: in the family nearest a client's own icons, on every slide of their deck
+              "building-2": ("apartment", "building", "building-office"), "building": ("apartment", "building", "building-office"),
+              "sun": ("sunny", "sun", "sun-light"), "sun-dim": ("sunny", "sun", "sun-light"),
+              "cloud-rain": ("rainy", "cloud-rain", "rain"), "cloud-lightning": ("thunderstorm", "cloud-lightning", "cloud-storm"),
+              "bird": ("raven", "bird"), "tractor": ("agriculture", "tractor", "farm"), "recycle": ("recycling", "recycle"),
+              "axe": ("carpenter", "axe"), "bus": ("directions-bus", "bus", "bus-front"), "clock": ("schedule", "clock", "time"),
+              "droplets": ("water-drop", "drop", "droplet"), "flask-conical": ("science", "flask", "beaker", "chemistry"),
+              "glass-water": ("local-drink", "glass-full", "pint-glass", "cup"), "mountain-snow": ("landscape", "mountains", "mountain"),
+              "puzzle": ("extension", "puzzle", "puzzle-piece"), "shield-check": ("verified-user", "shield-check", "security"),
+              "traffic-cone": ("traffic", "traffic-cone", "cone"), "activity": ("monitoring", "activity", "pulse"),
+              "land-plot": ("landscape", "map"), "sprout": ("potted-plant", "plant", "sprout"), "wind": ("air", "wind"),
+              "arrow-down-to-line": ("download",), "triangle-alert": ("warning", "warning-triangle", "alert-triangle"),
+              "circle-alert": ("error", "warning-circle", "alert-circle"), "briefcase": ("work", "briefcase"),
+              "briefcase-business": ("work", "briefcase"), "user": ("person", "user"), "user-round": ("person", "user"),
+              "users-round": ("group", "users"), "user-plus": ("person-add", "user-plus"), "trash-2": ("delete", "trash"),
+              "zap": ("bolt", "lightning"), "cog": ("settings", "gear"), "server": ("dns", "server", "hard-drives"),
+              "calculator": ("calculate", "calculator"), "clipboard-list": ("assignment", "clipboard-list", "clipboard-text"),
+              "chart-line": ("show-chart", "chart-line"), "coins": ("payments", "coins"), "banknote": ("payments", "money", "cash"),
+              "hand-coins": ("payments", "hand-coins"), "workflow": ("account-tree", "tree-structure", "hierarchy"),
+              "megaphone": ("campaign", "megaphone", "speakerphone"), "plane": ("flight", "airplane", "plane"),
+              "plane-takeoff": ("flight-takeoff", "airplane-takeoff"), "eye": ("visibility", "eye"),
+              "flame": ("local-fire-department", "fire", "flame"), "gem": ("diamond", "gem"), "hard-hat": ("engineering", "hard-hat"),
+              "hospital": ("local-hospital", "hospital"), "graduation-cap": ("school", "graduation-cap", "academic-cap"),
+              "heart-pulse": ("monitor-heart", "heartbeat"), "cpu": ("memory", "cpu", "cpu-chip"), "droplet": ("water-drop", "drop"),
+              "trees": ("forest", "park", "trees"), "train-front": ("train", "train-front"), "ruler": ("straighten", "ruler"),
+              "wrench": ("build", "wrench", "tool"), "stamp": ("approval", "stamp"), "utensils": ("restaurant", "fork-knife"),
+              "presentation": ("co-present", "presentation"), "plug": ("power", "plug"), "piggy-bank": ("savings", "piggy-bank"),
+              "scissors": ("content-cut", "scissors"), "message-square": ("chat-bubble", "chat", "message"),
+              "microscope": ("biotech", "microscope"), "bot": ("smart-toy", "robot"), "cloud-fog": ("foggy", "mist", "cloud-fog"),
+              "milestone": ("signpost",), "award": ("military-tech", "medal", "award"),
+              "car": ("directions-car", "car"), "heart": ("favorite", "heart"), "circle-dollar-sign": ("paid", "currency-dollar"),
+              "circle-check": ("check-circle", "circle-check"), "list-checks": ("checklist", "list-checks", "list-check"),
+              "clipboard-check": ("assignment-turned-in", "clipboard-check"), "sparkles": ("auto-awesome", "sparkle", "sparkles")}
+
+
+# what is added to a picture, not what it shows: a heart with a plus is not a person with one
+_ICON_EXTRAS = {"plu", "plus", "minu", "minus", "check", "arrow", "up", "down", "left", "right", "circle", "square", "line", "to", "off",
+                "on", "and", "in", "out", "of", "the", "for", "round", "front", "open", "new"}
+
+
+def _same_object(key, icon_set: str) -> bool:
+    """Whether the icon a set gives for a meaning shows that thing: its Lucide icon's name or twin there, or a name sharing a
+    whole word with the meaning ("building" is not "build")."""
+    nm = icon_ref(key, icon_set)[1]
+    xs, xn = split_icon(key)
+    lucide = xn if xs == "lucide" else icon_name(key)
+    if lucide == "circle-dot" or nm == lucide or nm in ICON_TWINS.get(lucide, ()):   # the dot shows no thing in any set
+        return True
+    said = {w.rstrip("s") for w in re.findall(r"[a-z]{2,}", f"{xn or key} {lucide}".lower())} - _ICON_EXTRAS
+    return bool(said & {w.rstrip("s") for w in re.findall(r"[a-z]{2,}", nm)})
 
 
 @lru_cache(maxsize=512)
@@ -1150,15 +1207,19 @@ def _one_icon_family(prs) -> int:
     slot = {"accent1": TC.ACCENT_1, "accent2": TC.ACCENT_2, "accent3": TC.ACCENT_3, "accent4": TC.ACCENT_4,
             "accent5": TC.ACCENT_5, "accent6": TC.ACCENT_6, "tx1": TC.TEXT_1, "tx2": TC.TEXT_2,
             "bg1": TC.BACKGROUND_1, "bg2": TC.BACKGROUND_2}
-    n = 0
+    n, keyed = 0, []
     for sl, sh, d in marks:
         parts = d.split(":", 3)
+        meaning = parts[2] if parts[1] == "library" else (parts[3] if len(parts) > 3 else parts[2])
+        key = sh.name[len("ov_Icon_"):] if sh.name.startswith("ov_Icon_") else (parts[2] if parts[1] != "library" else meaning)
+        keyed.append((sl, sh, parts, meaning, key))
+    if target != "lucide" and not all(_same_object(k, target) for *_, k in keyed):
+        target = "lucide"                                 # the nearest family has no picture of one of these things: the
+    for sl, sh, parts, meaning, key in keyed:             # family every meaning is matched to by hand is used for all of them
         if parts[1] == target:
             continue
         el = sh._element
         c = el.find(".//" + qn("a:schemeClr"))
-        meaning = parts[2] if parts[1] == "library" else (parts[3] if len(parts) > 3 else parts[2])
-        key = sh.name[len("ov_Icon_"):] if sh.name.startswith("ov_Icon_") else (parts[2] if parts[1] != "library" else meaning)
         new = draw_icon(sl, key, Emu(sh.left).inches, Emu(sh.top).inches, Emu(max(sh.width, sh.height)).inches,
                         slot.get(c.get("val") if c is not None else "", TC.ACCENT_1), meaning, sh.name,
                         icon_set=target)
@@ -1290,9 +1351,9 @@ def _balanced(text: str, width: float, size: float) -> tuple[str, str]:
     best, cl = None, None
     for k in range(2, len(words) - 1):
         a, b = " ".join(words[:k]), " ".join(words[k:])
-        if wrap_lines(a, width, size, f, 0.97) > 1 or wrap_lines(b, width, size, f, 0.97) > 1:
-            continue
-        wa, wb = _need_w(a, size, True), _need_w(b, size, True)
+        if wrap_lines(a, width, size, f, 0.92) > 1 or wrap_lines(b, width, size, f, 0.92) > 1:
+            continue                                     # room for a wider face: a full second line wrapped again, and the
+        wa, wb = _need_w(a, size, True), _need_w(b, size, True)   # title ran off the top of the slide on three (0.0.52)
         if re.search(r"[:;,]$|\s[–—]$", a) and k >= 3 and len(b.split()) >= 3 and (cl is None or abs(wa - wb) < cl[0]):
             cl = (abs(wa - wb), a, b)
         d = abs(wa - wb) + (0.15 * (wb - wa) if wb > wa else 0)   # a top-heavy pair reads better than a bottom-heavy

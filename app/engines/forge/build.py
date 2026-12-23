@@ -530,7 +530,10 @@ def carry_answer(slides: list, thought) -> None:
             s["subtitle"] = gt if len(gt) <= 170 else __import__("engines.forge.template_ends", fromlist=["_whole"])._whole(gt, 26)
         elif s.get("archetype") == "agenda" and str(s.get("title") or "Agenda") == "Agenda":
             from engines.forge.template_ends import _whole as _wh
-            s["title"] = _wh(gt, 24)                 # a whole phrase: no bracket left open, no cut mid-clause
+            # an aside in the middle ("..., not total volume, determine supply") goes before the end does: cut at its comma, the
+            # contents page read "so the cycle's timing and distribution" with nothing said of them (0.0.52)
+            short = re.sub(r",\s+(?:not|rather than|instead of|unlike|as well as)\s[^,;:.]+,\s", " ", gt)
+            s["title"] = _wh(short if len(gt.split()) > 24 else gt, 24)   # a whole phrase: no bracket left open, no cut mid-clause
 
 
 KEEP_IN_COUNT = ("cover", "executive_summary", "closing", "next_steps", "end")

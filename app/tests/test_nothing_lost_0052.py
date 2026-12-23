@@ -85,3 +85,54 @@ def test_a_summary_point_never_stands_without_its_line():
     d = deck("Costs of desalination plants")
     T.scrub(d, 1, ["22%"])
     assert [p["lead"] for p in d[0]["points"]] == ["Freshwater is thin", "Warming tightens supply", "Basins act first"]
+
+
+GT = ("Only 2.5% of Earth's water is fresh and just over 1.2% of that is surface water, so the cycle's timing and distribution, "
+      "not total volume, determine supply")
+
+
+def test_the_contents_page_says_a_whole_sentence():
+    s = [{"archetype": "agenda", "title": "Agenda"}]
+    B.carry_answer(s, GT)
+    assert s[0]["title"].endswith(("determine supply", "is surface water"))
+
+
+def test_a_title_never_takes_a_third_line(tmp_path):
+    from engines.forge.common import wrap_lines
+    t = "Efficiency and finance are measurable levers: aligning laggard crop producers could save 137 billion m3 a year"
+    for w in (10.2, 10.6, 10.9, 11.3, 11.9):
+        size = R._title_size(t, w + 0.2)
+        a, b = R._balanced(t, w, size)
+        assert all(wrap_lines(x, w, size, R._font("head", True), 0.92) == 1 for x in (a, b)) or not b
+
+
+def _measured(texts, source):
+    shapes = [{"role": "body", "text": t} for t in texts] + [{"role": "footer", "text": source}]
+    return {"slides": [{"n": 1, "name": "", "shapes": shapes, "charts": [], "source_line": {"text": source}}]}
+
+
+PAGE = {"id": "F1", "source": "usgs.gov", "url": "https://usgs.gov/a", "text": "The lower 48 states receive 17.7 km3 of precipitation each day"}
+
+
+def test_a_publisher_in_the_source_line_is_not_the_company_a_slide_is_about():
+    for source, words in (("Source: USGS; IPCC AR6 Working Group I", "Rain brings 17.7 km3 a day"),
+                          ("Source: USGS; World Bank Group", "Rain brings 17.7 km3 a day"),
+                          ("Source: USGS", "The World Bank Group says rain brings 17.7 km3 a day")):
+        rep = T.scan(_measured([words], source), "a deck on water", [PAGE], {}, None)
+        assert [f["raw"] for f in rep["untraced"] if f["u"] != "name"] == [], source
+    rep = T.scan(_measured(["Meridian Asset Management runs 17.7 funds"], "Source: USGS"), "a deck", [PAGE], {}, None)
+    assert [f["raw"] for f in rep["untraced"] if f["u"] != "name"] == ["17.7"]         # a page about something else is still no source
+
+
+def test_taking_a_figure_out_leaves_the_stages_of_a_cycle():
+    def deck():
+        return [{"archetype": "cycle", "title": "t", "steps": [
+            {"title": "Evaporation", "text": "1,170 km3 lifts daily", "prov": ["F11"]}, {"title": "Condensation", "text": "Vapour cools"},
+            {"title": "Runoff", "text": "Rivers hold 1,800 km3", "prov": ["F80"]}],
+            "bullets": [{"text": "A right line of 1,800 km3", "prov": ["F80"]}, {"text": "80 sites were wrong"}]}]
+    d = deck()
+    assert T.scrub(d, 1, ["1,170"])
+    assert [s["title"] for s in d[0]["steps"]] == ["Evaporation", "Condensation", "Runoff"] and "text" not in d[0]["steps"][0]
+    d = deck()
+    assert T.scrub(d, 1, ["80"])                                   # neither "1,800" nor the source F80
+    assert len(d[0]["bullets"]) == 1 and d[0]["steps"][2]["text"] == "Rivers hold 1,800 km3"

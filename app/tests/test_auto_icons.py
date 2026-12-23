@@ -170,7 +170,7 @@ def test_icons_keep_their_meaning_when_the_deck_redraws_them_in_one_set(tmp_path
     lib = R.draw_icon(sl, "users", 9, 6.4, 0.3, TC.ACCENT_1, "people", "ov_Icon_users", icon_set="lucide")
     lib._element.find(".//{http://schemas.openxmlformats.org/presentationml/2006/main}cNvPr").set(
         "descr", "icon:library:people")
-    assert R._one_icon_family(prs) >= 4
+    assert R._one_icon_family(prs) >= 1                           # one family now; which one depends on what it can show (0.0.52)
     steps = [sh for sh in sl.shapes if _descr(sh).startswith("icon:") and sh.name != "ov_Icon_users"]
     after = [_descr(sh).split(":") for sh in steps]
     assert len(after) == 3 and len({a[1] for a in after}) == 1 and after[0][1] != "library"
