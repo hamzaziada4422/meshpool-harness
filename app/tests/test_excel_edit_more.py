@@ -153,3 +153,45 @@ def test_table_formulas_as_typed_are_worked_out(tmp_path):
     assert ws["D2"].value == "=SalesT[[#This Row],[Quantity]]*SalesT[[#This Row],[Price]]"
     v = openpyxl.load_workbook(p, data_only=True).active["F1"].value
     assert (v if v is not None else (xl_values.values(p) or {}).get(("S", "F1"))) == 720
+
+
+# ---------------------------------------------------------------- the file as a whole
+def test_the_preview_sorts_dates_as_dates(tmp_path):
+    from meshpool_harness.ui import previews as P
+
+    def more(wb, ws):
+        ws["A2"].number_format = ws["A3"].number_format = "d mmm yyyy"
+    p = book(tmp_path, [["Due"], [D.datetime(2026, 2, 1)], [D.datetime(2026, 1, 15)]], more=more)
+    s = P._xlsx_sheets(p)[0]
+    assert [r[0] for r in s["rows"][1:]] == ["1 Feb 2026", "15 Jan 2026"] and s["days"]["1:0"] > s["days"]["2:0"]
+
+
+def test_only_a_financial_model_is_checked_as_one():
+    from engines.forge import validate_xlsx as V
+    for tab in ("Income statement", "Balance sheet", "Cash flow", "DCF"):
+        assert V._MODEL_TABS.search(tab), tab
+    for tab in ("Household budget", "Income", "Bank statement", "Balance"):
+        assert not V._MODEL_TABS.search(tab), tab
+
+
+def test_macros_stay_in_a_macro_workbook(tmp_path):
+    import zipfile
+    p = book(tmp_path, [["Item", "Qty"], ["Desk", 1]])
+    m = tmp_path / "m.xlsm"
+    with zipfile.ZipFile(p) as a, zipfile.ZipFile(m, "w") as b:
+        for n in a.namelist():
+            t = a.read(n)
+            if n == "[Content_Types].xml":
+                t = t.replace(b"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
+                              b"application/vnd.ms-excel.sheet.macroEnabled.main+xml").replace(
+                    b"</Types>", b'<Override PartName="/xl/vbaProject.bin" ContentType="application/vnd.ms-office.vbaProject"/></Types>')
+            b.writestr(n, t)
+        b.writestr("xl/vbaProject.bin", b"macro")
+    edit(m, {"op": "set_cell", "cell": "B2", "value": "2"})
+    with zipfile.ZipFile(m) as z:
+        assert z.read("xl/vbaProject.bin") == b"macro"
+    assert openpyxl.load_workbook(m).active["B2"].value == 2
+    msg, err = OM.edit_office_file(str(m), [{"op": "set_cell", "cell": "B2", "value": 3}], output=str(tmp_path / "plain.xlsx"))
+    assert not err and "no macros" in msg
+    with zipfile.ZipFile(tmp_path / "plain.xlsx") as z:
+        assert "xl/vbaProject.bin" not in z.namelist() and b"macroEnabled" not in z.read("[Content_Types].xml")

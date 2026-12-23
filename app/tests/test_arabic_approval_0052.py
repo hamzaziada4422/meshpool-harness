@@ -75,7 +75,11 @@ def test_office_titles_and_lines_have_an_arabic_sentence(tmp_path):
              ("edit_office_file", {"path": "Memo.docx", "operations": [{"op": "tracked_delete", "find": "old text"}, {"op": "tracked_replace", "find": "a", "replace": "b"}]}),
              ("edit_office_file", {"path": "Memo.docx", "operations": [{"op": "replace_text", "find": "a", "replace": "b"}]}),
              ("edit_office_file", {"path": "Memo.docx", "output": "New.docx", "operations": [{"op": "replace_text", "find": "a", "replace": "b"}, {"op": "append_paragraph", "text": "end"}]}),
-             ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "add_row"}, {"op": "delete_rows", "row": 4}, {"op": "freeze_panes"}]})]
+             ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "add_row"}, {"op": "delete_rows", "row": 4}, {"op": "freeze_panes"}]}),
+             ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "insert_rows", "row": 4}]}),
+             ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "insert_rows", "row": 4, "count": 2}]}),
+             ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "rename_sheet", "sheet": "S1", "name": "S2"}]}),
+             ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "set_format", "range": "B2:B9", "format": "pct"}]})]
     titles, lines = [], []
     for tool, args in calls:
         t, ls = K.office_card("mcp__meshpool_office__" + tool, args, tmp_path)

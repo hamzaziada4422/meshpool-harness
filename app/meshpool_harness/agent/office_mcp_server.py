@@ -2892,8 +2892,8 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     if not p.exists():
         return f"File not found: {p}", True
     ext = p.suffix.lower()
-    if ext not in (".docx", ".xlsx", ".pptx"):
-        return "This edits .docx, .xlsx and .pptx files.", True
+    if ext not in (".docx", ".xlsx", ".xlsm", ".pptx"):
+        return "This edits .docx, .xlsx, .xlsm and .pptx files.", True
     if not isinstance(operations, list) or not operations:
         return ("Give `operations`: a list of {op, ...} steps. Word: replace_text{find,replace,whole_word?}, "
                 "tracked_replace{find,replace}, tracked_delete{find}, tracked_insert_after{find,text}, "
@@ -2903,11 +2903,11 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                 "rename_sheet{sheet,name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
                 "set_column_width{sheet,column,width}. PowerPoint: replace_text{find,replace,whole_word?}, "
                 "set_notes{slide,text}."), True
-    operations, misfits = _fit_steps(operations, _STEP, ext)
+    operations, misfits = _fit_steps(operations, _STEP, ".xlsx" if ext == ".xlsm" else ext)
     if not operations:
         return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(misfits), True
     out = p if in_place else (_resolve(output, find=False) if output else _free(p.with_name(f"{p.stem} (edited){ext}")))
-    lost = _xlsx_lost_parts(p) if ext == ".xlsx" else []
+    lost = _xlsx_lost_parts(p) if ext in (".xlsx", ".xlsm") else []
     kept_original = False
     if lost and out.resolve() == p.resolve():          # never rewrite the user's own file without those parts
         out, kept_original = _free(p.with_name(f"{p.stem} (edited){ext}")), True
@@ -2967,7 +2967,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     errors.append(f"unknown op {op!r} (replace_text, tracked_replace, tracked_delete, "
                                   "tracked_insert_after, append_paragraph, add_comment)")
             doc.save(str(part))
-        elif ext == ".xlsx":
+        elif ext in (".xlsx", ".xlsm"):
             import openpyxl
             from openpyxl.comments import Comment
 
@@ -3154,6 +3154,9 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                 XE.refit(ws, None)
             broken = _broken_formulas(wb)
             keep_rich()
+            if ext == ".xlsm" and out.suffix.lower() != ".xlsm":   # Excel does not open an .xlsx with macros in it
+                wb.vba_archive = None
+                done.append(f"{out.name} is a plain workbook, so it has no macros ({p.name} keeps them)")
             wb.save(str(part))
         else:
             from pptx import Presentation
@@ -3232,7 +3235,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         if out == p:                                 # no backup copy in a scratch folder the user cannot see (Sara)
             msg += "Undo in meshpool takes this change back; no backup copy is needed. "
     msg += "; ".join(done)
-    if ext == ".xlsx" and broken:
+    if ext in (".xlsx", ".xlsm") and broken:
         msg += (f"\nBroken formula after this edit: {', '.join(broken[:8])}"
                 + (f" and {len(broken) - 8} more" if len(broken) > 8 else "")
                 + " now show #REF! or point at themselves. Fix them (give them a valid formula) before telling the "
@@ -4624,7 +4627,7 @@ TOOLS = {
     "research_pack": (research_pack, "Run before a DCF or comps workbook: filings, guidance, broker targets, news, each with "
                       "source and date. Returns anchors and what was not found. Not before make_deck: it researches itself.",
                       {"company": S, "ticker": S, "country": S, "currency": S, "industry": S}, ["company"]),
-    "edit_office_file": (edit_office_file, "Edit a .docx, .xlsx or .pptx (in_place=false: a copy). operations: [{op,...}]. "
+    "edit_office_file": (edit_office_file, "Edit a .docx, .xlsx, .xlsm or .pptx (in_place=false: a copy). operations: [{op,...}]. "
                          "Word: replace_text, tracked_replace, tracked_delete, tracked_insert_after, "
                          "add_comment. Excel: set_cell{sheet,cell,value; =formula}, set_range, clear_cell, "
                          "add_row, insert_rows, delete_rows, set_format, add_sheet, rename_sheet, delete_sheet, freeze_panes, "
