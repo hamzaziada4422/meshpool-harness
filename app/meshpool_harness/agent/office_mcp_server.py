@@ -1007,8 +1007,14 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
 
 def _gaps(markdown) -> str:
     """The first line that says a part was left out ("[rest of the memo unchanged]"), or ""."""
-    from meshpool_harness.core.leftout import is_gap
-    return next((ln.strip()[:80] for ln in str(markdown or "").splitlines() if is_gap(ln)), "")
+    from meshpool_harness.core.leftout import said_in
+    return said_in(str(markdown or ""))[:80]
+
+
+def _heading(title, markdown) -> str:
+    """The document's title: the one given, or its first heading."""
+    m = re.search(r"(?m)^#{1,3}[ \t]+(.+)$", str(markdown or ""))
+    return " ".join(str(title or (m.group(1) if m else "")).split())
 
 
 def _own_earlier_file(filename, default: str, ext: str, subject: str) -> Path | None:
@@ -1026,7 +1032,7 @@ def _own_earlier_file(filename, default: str, ext: str, subject: str) -> Path | 
             return None
         if Path(str(filename)).name.casefold() in _CALL.asked.casefold() and not (d / name).is_file():
             return None                              # a name the user typed for it
-        path, _CALL.dest_note = MINE.earlier(d, name, _scope(), _CALL.asked, subject)
+        path, _CALL.dest_note = MINE.earlier(d, name, _scope(), _CALL.asked, subject, getattr(_CALL, "title", "") or "")
         if path is not None and getattr(_CALL, "gaps", ""):
             _CALL.dest_note = (f" The text had a line in place of a part left out ({_CALL.gaps!r}), so {path.name} was kept "
                                f"as it was and this is a second file. Make the change in {path.name} with "
@@ -1040,7 +1046,7 @@ def _own_earlier_file(filename, default: str, ext: str, subject: str) -> Path | 
 def _wrote(path, subject: str) -> str:
     """Remember that this chat wrote `path`, and what the reply has to say about its name."""
     from meshpool_harness.agent import mine as MINE
-    MINE.note(path, _scope(), subject)
+    MINE.note(path, _scope(), subject, str(getattr(_CALL, "asked", "") or ""), getattr(_CALL, "title", "") or "")
     return getattr(_CALL, "dest_note", "") or ""
 
 
@@ -1424,7 +1430,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     Georgia headings, footer 'Ridgeway Advisory | Confidential'"); without it, this chat's deck request is read."""
     from docx import Document
     from docx.shared import Mm, Pt
-    _CALL.gaps = _gaps(markdown)
+    _CALL.gaps, _CALL.title = _gaps(markdown), _heading(title, markdown)
     markdown, title = _clean_md(markdown), _clean(title) or None
     if not markdown.strip():                               # golden flows: an empty call wrote a blank .docx and the chat called it done
         return ("Not made: the call had no text, so no document was written. Call make_document again with the whole "
@@ -2958,6 +2964,14 @@ _EDIT_STEPS = {   # what each kind of file takes, shown when a call names no ste
 }
 
 
+def _picture(f: str) -> Path:
+    """The picture file a step names, read behind the same fence as read_document and make_document's pictures."""
+    p = _resolve(f)
+    if not _readable(p):
+        raise PermissionError(str(p))
+    return p
+
+
 def edit_office_file(path: str, operations: list, output: str | None = None, in_place: bool | None = None):
     """Change an existing .docx, .xlsx or .pptx without rebuilding it: styles, formulas and layout stay. Works without
     LibreOffice. A file in the project folder is changed itself (the chat's Undo puts it back), unless in_place=false
@@ -2974,7 +2988,8 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     asked = str(getattr(_CALL, "asked", "") or "")
     if not in_place and _in_project(p) and MINE.goes_in_place(p, output, asked):
         in_place = True                              # "Change the sign-off" gave "Proposal final v3.docx" beside it
-    if not in_place and _mine_this_ask(p) and not MINE.COPY.search(MINE.latest(asked)):
+    if not in_place and _mine_this_ask(p) and not MINE.COPY.search(MINE.latest(asked)) and (
+            not output or MINE.same_document(p, output) and not MINE.asked_by_name(p, output, asked)):
         # a fix to the file this server wrote for this same ask goes into it: "Tesla_Credit_Memo_fixed.docx" beside
         # "Tesla_Credit_Memo.docx" gave the user two memos for one ask (stress run "credit-memo", Dec 2026)
         in_place = True
@@ -3017,7 +3032,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
             doc = Document(str(p))
             for o in operations:
                 try:
-                    did, now = kind.step(doc, o, _resolve, _tracked)
+                    did, now = kind.step(doc, o, _picture, _tracked)
                     done.append(did)
                     told.append(now)
                 except kind.Miss as e:
@@ -3051,6 +3066,8 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     errors.append(bad)
                     continue
                 op = _XLSX_ALIASES.get(op, op)
+                if op == "add_row" and o.get("row") and o.get("values"):      # a row given is where it goes
+                    op = o["op"] = "insert_rows"
                 try:
                     ws = kind.sheet(wb, o, op)
                     if op in kind.OPS:
@@ -3972,7 +3989,7 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
     from xml.sax.saxutils import escape
     from meshpool_harness import rtl as RTL
     name = _safe_name(filename, "document.pdf", ".pdf")
-    _CALL.gaps = _gaps(markdown)
+    _CALL.gaps, _CALL.title = _gaps(markdown), _heading(title, markdown)
     markdown, title = _clean_md(markdown), _clean(title) or None
     if not markdown.strip():
         return ("Not made: the call had no text, so no PDF was written. Call make_pdf again with the whole text as "
@@ -4085,9 +4102,13 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
         return flow
     path = _dest(filename, "document.pdf", ".pdf", _named, subject=title or markdown[:160])
 
+    whole = Path(path)
+    part = whole.with_name(f".{whole.stem}.{os.getpid()}.{threading.get_ident()}.part.pdf")     # a failed build leaves the earlier PDF
+
     def build(parts):
-        SimpleDocTemplate(str(path), pagesize=page, leftMargin=2 * cm, rightMargin=2 * cm, topMargin=2 * cm,
+        SimpleDocTemplate(str(part), pagesize=page, leftMargin=2 * cm, rightMargin=2 * cm, topMargin=2 * cm,
                           bottomMargin=2 * cm, title=title or name).build(parts)
+        os.replace(part, whole)
 
     note = ""
     try:
@@ -4102,7 +4123,7 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
         except Exception as e2:  # noqa: BLE001
             swallowed(e2, "agent.office_mcp_server.make_pdf.retry")
             try:
-                Path(path).unlink(missing_ok=True)       # a free name from _dest: only ours to remove
+                part.unlink(missing_ok=True)
             except OSError:
                 pass
             return (f"The PDF could not be made: {_pdf_reason(e2)}. Nothing was saved. Make that part smaller (fewer "

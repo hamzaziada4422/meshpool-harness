@@ -891,7 +891,10 @@ def _pictures(doc) -> list:
 def _image(resolve, path) -> str:
     if not path:
         raise Miss("give `image`: the picture file to use")
-    p = resolve(str(path))
+    try:
+        p = resolve(str(path))
+    except PermissionError:
+        raise Miss(f"{str(path)[:200]} is outside the project folder. Ask the user to attach it, or to put it in the folder") from None
     if not p.is_file():
         raise Miss(f"picture file not found: {path}")
     if p.suffix.lower() in (".svg", ".webp", ".ico", ".heic", ".avif"):

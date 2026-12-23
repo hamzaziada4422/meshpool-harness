@@ -100,6 +100,20 @@ OFFICE_MCP = "mcp__meshpool_office__"
 PATH_KEYS = ("path", "paths", "file", "files", "file_path", "filename", "to", "deck")
 
 
+def step_pictures(args) -> list[str]:
+    """The picture files that the steps of edit_office_file read (insert_picture, replace_picture), under every name
+    word_edit takes for the field. They are as much a read of the computer as `path` is."""
+    ops = args.get("operations") if isinstance(args, dict) else None
+    if isinstance(ops, str):                                   # the list as text, which the tool also takes
+        try:
+            ops = json.loads(ops)
+        except ValueError:
+            return []
+    ops = [ops] if isinstance(ops, dict) else ops if isinstance(ops, list) else []
+    return [o[k] for o in ops if isinstance(o, dict) for k in ("image", "path", "file", "picture_path", "image_path")
+            if isinstance(o.get(k), str) and o[k].strip()]
+
+
 def _mcp_paths_outside(root, args, chat=None) -> bool:
     """An MCP tool given a file path outside the project (its servers resolve them the same way: ~ and relative to
     the project); the files the user attached are fine."""
@@ -107,6 +121,7 @@ def _mcp_paths_outside(root, args, chat=None) -> bool:
     for k in PATH_KEYS:
         v = args.get(k)
         vals += [x for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x.strip()]
+    vals += step_pictures(args)
     if not vals:
         return False
     return _paths_outside(root, vals, _uploads(chat))

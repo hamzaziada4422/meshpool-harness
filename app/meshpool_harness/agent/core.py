@@ -9310,13 +9310,25 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         n = name.replace("-", "_")
         return n == "office_task" or (n.startswith(self._OFFICE_MCP) and n not in SAFE_MCP)
 
+    def _as_it_runs(self, tool: str, args: dict) -> dict:
+        """edit_office_file's arguments as the server reads them: a copy nobody asked for is the file itself
+        (agent/mine.py), and the card and the checks before a write must speak of that file."""
+        if tool != "edit_office_file" or office_in_place(args, self.root) or not args.get("path"):
+            return args
+        from engines.forge.units import latest_first
+        from meshpool_harness.agent import mine as MINE
+        full = os.path.join(str(self.root), os.path.expanduser(str(args["path"])))
+        if self._outside_path(full) or not MINE.goes_in_place(full, args.get("output"), latest_first(self._user_texts()[-3:])):
+            return args
+        return {**{k: v for k, v in args.items() if k != "output"}, "in_place": True}
+
     def _office_write_risk(self, name: str, args: dict) -> str:
         """"" when an office tool's write needs no question by the rule for shell edits in the folder: a new file in
         the folder, or a change to a file in the folder that Undo can put back. Else the card's question: a file
         open in Office (its lock file is there), a result saved outside the folder, or a file Undo does not keep.
         The office tools never delete a file and never use the network themselves."""
         tool = name.replace("-", "_").rsplit("__", 1)[-1]
-        targets = []
+        args, targets = self._as_it_runs(tool, args), []
         if tool in ("add_chart", "add_table", "write_cells"):
             targets.append(str(args.get("deck") or args.get("path") or ""))     # the edit helpers change it in place
         elif tool != "edit_office_file":
@@ -9408,6 +9420,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             for k in keys:
                 v = args.get(k)
                 vals += [str(x) for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x.strip()]
+            from meshpool_harness.agent.delegate import step_pictures
+            vals += step_pictures(args)                      # a picture put in a document is read too
             for v in vals:
                 why = self._outside_path(os.path.expanduser(v.strip()))
                 if why:
@@ -9909,8 +9923,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         elif risky:
             kind, title, detail = "read", risky, json.dumps(args, indent=1, ensure_ascii=False)[:3000]
         elif office_w and not args.get("markdown"):
-            kind, title, detail = "mcp", orisk or office_card(name, args, self.root)[0] + "?", \
-                office_detail(name, args, self.root)
+            runs = self._as_it_runs(name.replace("-", "_").rsplit("__", 1)[-1], args)
+            kind, title, detail = "mcp", orisk or office_card(name, runs, self.root)[0] + "?", \
+                office_detail(name, runs, self.root)
             if destr:
                 title = "The app marks this as one that deletes or overwrites data. " + title
         elif name == "bash":
