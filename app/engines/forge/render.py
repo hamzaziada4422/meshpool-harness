@@ -7034,6 +7034,27 @@ DIRECTIONAL = {"homePlate", "chevron", "rightArrow", "leftArrow", "notchedRightA
                "rightArrowCallout", "leftArrowCallout", "pentagon", "triangle", "rtTriangle", "curvedRightArrow"}
 
 
+def _turn_connector(sh) -> None:
+    """A slanted line or an elbow on a mirrored page: turned over with it, and held by the opposite ends of its shapes.
+    Moved alone, a line from a bar down to the next one ran away from it."""
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    xf = sh._element.find(f".//{A}xfrm")
+    if xf is None:
+        return
+    if xf.get("flipH") == "1":
+        del xf.attrib["flipH"]
+    else:
+        xf.set("flipH", "1")
+    if int(xf.get("rot") or 0):
+        xf.set("rot", str(21600000 - int(xf.get("rot"))))
+    shapes = {el.get("id"): el.getparent().getparent() for el in sh._element.getparent().iter(qn("p:cNvPr"))}
+    for end in (*sh._element.iter(f"{A}stCxn"), *sh._element.iter(f"{A}endCxn")):
+        at = shapes.get(end.get("id"))
+        geom = at.find(f".//{A}prstGeom") if at is not None else None
+        if geom is not None and geom.get("prst") in ("rect", "roundRect", "diamond"):   # four ends: top, left, foot, right
+            end.set("idx", {"1": "3", "3": "1"}.get(end.get("idx"), end.get("idx")))
+
+
 def apply_rtl(prs) -> int:
     """Every paragraph that is mostly Arabic reads right to left: rtl on the paragraph, right alignment (a centred
     paragraph stays centred), the Arabic language tag and a complex-script face on each run. Deterministic, after
@@ -7052,6 +7073,8 @@ def apply_rtl(prs) -> int:
                 if sh.left is not None and sh.width is not None:
                     sh.left = int(W - sh.left - sh.width)
                 geom = sh._element.find(f".//{A}prstGeom")
+                if sh._element.tag.endswith("}cxnSp"):
+                    _turn_connector(sh)
                 from .chrome import mirrored_align
                 mirrored_align(sh)
                 if geom is not None and geom.get("prst") in DIRECTIONAL:     # arrows and chevrons point the other way
@@ -7882,7 +7905,8 @@ def _labels_over_lines(shapes, order: list) -> list:
         if b is None:
             continue
         area = (b[2] - b[0]) * (b[3] - b[1])
-        text = sh.has_text_frame and sh.text_frame.text.strip() or lib[j] and j not in lines     # (or a dot on a rail)
+        text = sh.has_text_frame and sh.text_frame.text.strip() or lib[j] and j not in lines or \
+            sh.name.startswith(("ov_RoadMark", "ov_GMilestone"))     # (or a dot on a rail, a milestone's mark on its line)
         for i in range(j):
             lb = boxes[i] if i in fields or i in lines and text else None
             if lb is None:

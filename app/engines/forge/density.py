@@ -245,7 +245,7 @@ def _part(p: dict, lim: dict, notes: _Notes) -> dict:
         p["steps"] = [dict(st, text=_short(st["text"], lim, notes)) if isinstance(st, dict) and st.get("text") else st
                       for st in steps]
     elif t == "timeline":
-        ms = _cap(p.get("milestones") or p.get("items"), 6, notes)
+        ms = _cap(p.get("milestones") or p.get("items"), 8, notes)     # as many as the page draws (timepage.MOST)
         p["milestones"] = [dict(m, text=_short(m["text"], lim, notes)) if isinstance(m, dict) and m.get("text") else m
                            for m in ms]
         p.pop("items", None)

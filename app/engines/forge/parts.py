@@ -1871,241 +1871,9 @@ def _step_icons(sl, s, steps) -> list | None:
     return icons if icons and AI.room(sl, s, len(icons)) else None
 
 
-TL_STEPS = (4, 2, 0)                                    # type steps a horizontal timeline takes, largest first
-
-
-def _tl_label(m, z, on=False):
-    out = [{"text": _txt(m.get("label") or m.get("title")), "size": R.bump(12) + z, "numbers": False,
-            "align": PP_ALIGN.CENTER, "bold": bool(m.get("text")) or on, "prov": m.get("prov")}]
-    if m.get("text"):
-        out.append({"text": _txt(m["text"]), "size": R.bump(11) + z, "align": PP_ALIGN.CENTER, "space_before": 4})
-    return out
-
-
-def _tl_band(ms, cw, z, dot=0.18):
-    """(dates blocks, date height, label height, band height) of a horizontal timeline at type step z."""
-    dates = [[{"text": _txt(m.get("date")), "size": R.bump(12) + z, "bold": True, "numbers": False,
-               "color": TC.ACCENT_1, "align": PP_ALIGN.CENTER}] for m in ms]
-    dh = max([R._need(d, cw) for d in dates if d[0]["text"]] or [0.0]) + 0.04
-    ln = max([R._need(_tl_label(m, z), cw) for m in ms] or [0.0]) + 0.04
-    return dates, dh, ln, dh + 0.16 + dot + 0.12 + ln
-
-
 def p_timeline(ctx, sl, n, part, box, look, i, s, card):
-    x, y, w, h = box
-    ms = [m if isinstance(m, dict) else {"label": str(m)} for m in part.get("milestones") or part.get("items") or []]
-    if len(ms) > 8:
-        _note(s, f"part {i}: milestones left out: " + "; ".join(_txt(v) for v in ms[8:]))
-        ms = ms[:8]
-    k = max(1, len(ms))
-    hl = part.get("highlight")
-    dot = 0.18
-    if w > h and card is None:                           # a roadmap: dates over a slim band with milestone
-        return _roadmap(ctx, sl, n, ms, hl, x, y, w, h, i, s)   # diamonds, a column of words under each
-    if w > h:                                            # horizontal: dates above the axis, labels below
-        sp = w / k
-        cw = sp - 0.12
-        lab = lambda j, z: _tl_label(ms[j], z, hl == j)  # noqa: E731
-        for z in TL_STEPS:                               # the largest type at which the band fits its box; the band
-            dates, dh, ln, band = _tl_band(ms, cw, z)    # sits at the top of the box (the composition gave the box
-            if band <= h or z == 0:                      # its height from the band: no white above and below it)
-                break
-        cards = h - band > 0.9 and card is None           # room under the band: each milestone gets a card that runs
-        if not cards:                                      # to the foot of its box (no white block under a roadmap)
-            if card is not None and h - band > 0.6:        # inside a card: the band sits in the card's middle
-                y += (h - band) / 2
-            h = min(h, band + 0.04)
-        ly = y + dh + 0.16 + dot / 2
-        R._rule(sl, x, ly, w, TC.TEXT_2, 1.5, f"ov_TimelineAxis{i}")
-        lh = max(0.2, y + h - (ly + dot / 2 + 0.12))
-        tl_cards = {}
-        if cards:                                          # each card as tall as the longest label needs, plus air: a
-            lh = min(lh, ln + 0.5)                         # thin roadmap stays thin and is flagged (P20) for detail
-            for j in range(len(ms)):
-                cx = x + sp * (j + 0.5)
-                tl_cards[j] = _shape(sl, MSO_SHAPE.RECTANGLE, cx - cw / 2, ly + dot / 2 + 0.12, cw, lh,
-                                     f"ov_TLCard{i}_{j + 1}", fill=TC.ACCENT_1 if hl == j else TC.BACKGROUND_2)
-            cw, lh = cw - 0.24, lh - 0.24                  # the label is written into its card
-        for j, m in enumerate(ms):
-            cx = x + sp * (j + 0.5)
-            on = hl == j
-            dd = dot * (1.4 if on else 1)
-            _shape(sl, MSO_SHAPE.OVAL, cx - dd / 2, ly - dd / 2, dd, dd, f"ov_TLDot{i}_{j + 1}",
-                   fill=TC.ACCENT_3 if on else TC.ACCENT_1, line=TC.BACKGROUND_1, weight=1.5)
-            if dates[j][0]["text"]:
-                R._write(R._box(sl, cx - cw / 2, y, cw, dh, f"ov_TLDate{i}_{j + 1}", MSO_ANCHOR.BOTTOM), dates[j])
-            lb = _fit_trim(lab(j, z), cw, lh, s, f"milestone {j + 1} of part {i}", ctx, n)
-            if cards:
-                if on:
-                    lb = [dict(b_, color=TC.BACKGROUND_1) for b_ in lb]
-                R._shape_text(tl_cards[j], lb, ctx, n, (cx - cw / 2, ly + dot / 2 + 0.24, cw, lh), MSO_ANCHOR.TOP)
-                continue
-            R._write(R._box(sl, cx - cw / 2, ly + dot / 2 + 0.12, cw, lh, f"ov_TLLabel{i}_{j + 1}"), lb, ctx, n)
-        return
-    # vertical: axis down the left, each milestone's date and label to its right
-    rh = h / k
-    ax = x + 0.12
-    _vline(sl, ax, y + 0.05, h - 0.1, TC.TEXT_2, 1.5, f"ov_TimelineAxis{i}")
-    for j, m in enumerate(ms):
-        ry = y + j * rh
-        on = hl == j
-        dd = dot * (1.4 if on else 1)
-        bl = [{"text": _txt(m.get("date")), "size": R.bump(12), "bold": True, "numbers": False, "color": TC.ACCENT_1},
-              {"text": _txt(m.get("label") or m.get("title")), "size": R.bump(12), "numbers": False, "bold": on,
-               "prov": m.get("prov")}]
-        if m.get("text"):
-            bl.append({"text": _txt(m["text"]), "size": R.bump(11), "space_before": 2})
-        bl = [b for b in bl if b["text"]]
-        tx, tw = x + 0.4, w - 0.4
-        bl = _fit_trim(bl, tw, rh - 0.08, s, f"milestone {j + 1} of part {i}", ctx, n)
-        need = min(rh - 0.04, R._need(bl, tw))
-        _shape(sl, MSO_SHAPE.OVAL, ax - dd / 2, ry + 0.02 + R._pitch(R.bump(12)) / 144 - dd / 2 + 0.03, dd, dd,
-               f"ov_TLDot{i}_{j + 1}", fill=TC.ACCENT_3 if on else TC.ACCENT_1, line=TC.BACKGROUND_1, weight=1.5)
-        R._write(R._box(sl, tx, ry, tw, max(need, rh - 0.04), f"ov_TLLabel{i}_{j + 1}"), bl, ctx, n)
-
-
-def _road_rows(ctx, sl, n, ms, hl, x, y, w, h, i, s) -> bool:
-    """Two to five dated steps with a line each, on a page of their own: the time line runs down the page, the date
-    large on its left, the name and what happens on its right. In columns under a level line the same words set 17
-    characters to a line and ended half way down. False when the words need more height than their share."""
-    k = len(ms)
-    rh = h / k
-    dw = 2.3 if w >= 9 else 1.3
-    ax = x + dw + 0.35                                      # the dates' column, the line
-    tx = ax + 0.45
-    icons = _step_icons(sl, s, [{"icon": m.get("icon"), "title": m.get("label") or m.get("title"),
-                                 "text": m.get("text")} for m in ms])
-    ic = 0.5
-    if icons:
-        tx += ic + 0.25
-    tw = x + w - tx
-
-    def blocks(m, z):
-        bl = [{"text": _txt(m.get("label") or m.get("title")), "size": R.bump(14) + z, "bold": True, "numbers": False,
-               "heading": True, "prov": m.get("prov")}]
-        if m.get("text"):
-            bl.append({"text": _txt(m["text"]), "size": R.bump(12) + z, "space_before": 4, "prov": m.get("prov")})
-        for d in (m.get("bullets") or [])[:3]:
-            bl.append({"text": _txt(d), "size": R.bump(12) + z, "bullet": True, "space_before": 3,
-                       "prov": (d.get("prov") if isinstance(d, dict) else None) or m.get("prov")})
-        return bl
-    if any(len(m.get("bullets") or []) > 3 for m in ms):
-        return False
-    z = next((z for z in (6, 4, 3, 2, 1, 0) if max(R._need(blocks(m, z), tw) for m in ms) <= rh - 0.3
-              and all(R._need_w(_txt(m.get("date")), R.bump(14) + z, True) <= dw - 0.1 for m in ms)), None)
-    if z is None:
-        return False
-    _vline(sl, ax, y + rh / 2, h - rh, TC.ACCENT_1, 2.0, f"ov_RoadBand{i}")
-    for j, m in enumerate(ms):
-        cy, on = y + (j + 0.5) * rh, hl == j
-        dd = 0.34 if on else 0.26
-        _shape(sl, MSO_SHAPE.DIAMOND, ax - dd / 2, cy - dd / 2, dd, dd, f"ov_RoadMark{i}_{j + 1}",
-               fill=TC.TEXT_2 if on else TC.ACCENT_1, line=TC.BACKGROUND_1, weight=1.0)
-        R._write(R._box(sl, x, cy - rh / 2, dw, rh, f"ov_RoadDate{i}_{j + 1}", MSO_ANCHOR.MIDDLE),
-                 [{"text": _txt(m.get("date")), "size": R.bump(14) + z, "bold": True, "numbers": False,
-                   "color": TC.ACCENT_1, "align": PP_ALIGN.RIGHT}])
-        if icons:
-            R.draw_icon(sl, icons[j], ax + 0.45, cy - ic / 2, ic, TC.ACCENT_1, _txt(m.get("label") or m.get("title"))[:60])
-        R._write(R._box(sl, tx, cy - rh / 2, tw, rh, f"ov_RoadText{i}_{j + 1}", MSO_ANCHOR.MIDDLE), blocks(m, z), ctx, n)
-        if j:
-            R._rule(sl, tx, y + j * rh, x + w - tx, TC.ACCENT_5, 0.5, f"ov_RoadRule{i}_{j}")
-    return True
-
-
-def _roadmap(ctx, sl, n, ms, hl, x, y, w, h, i, s):
-    """The roadmap look (BCG, think-cell): each milestone's date left-aligned in the accent colour, a slim accent band
-    with a diamond per milestone (the highlighted one dark and larger), and under it a column per milestone with its
-    label in bold and what happens then, left-aligned, thin rules between the columns down to the foot. No boxes
-    and no centred text."""
-    k = max(1, len(ms))
-    if k >= 4 and h >= 3.0 and not any(m.get("text") or m.get("bullets") for m in ms):
-        return _dates_both_sides(ctx, sl, n, ms, hl, x, y, w, h, i, s)
-    if 2 <= k <= 5 and w >= 5 and h >= 3.6 and _road_rows(ctx, sl, n, ms, hl, x, y, w, h, i, s):
-        return
-    gap = 0.25
-    cw = (w - gap * (k - 1)) / k
-    dz = R.bump(14)
-    dates = [[{"text": _txt(m.get("date")), "size": dz, "bold": True, "numbers": False, "color": TC.ACCENT_1}]
-             for m in ms]
-    dh = max([R._need(d, cw) for d in dates if d[0]["text"]] or [0.0]) + 0.04
-    yb = y + dh + 0.1                                     # the band
-    R._fill(sl, x, yb, w, 0.05, TC.ACCENT_1, f"ov_RoadBand{i}")
-    top = yb + 0.32
-    avail = max(0.4, y + h - top)
-    icons = _step_icons(sl, s, [{"icon": m.get("icon"), "title": m.get("label") or m.get("title"),
-                                 "text": m.get("text")} for m in ms])   # each milestone's icon over its words,
-    if icons and avail - STEP_ICON - 0.14 >= 0.8:                       # when every one has one and they fit
-        itop, top = top, top + STEP_ICON + 0.14
-        avail -= STEP_ICON + 0.14
-    else:
-        icons = None
-    cols_ = []
-    for m in ms:
-        bl = [{"text": _txt(m.get("label") or m.get("title")), "size": R.bump(16), "bold": True, "numbers": False,
-               "prov": m.get("prov")}]
-        if m.get("text"):
-            bl.append({"text": _txt(m["text"]), "size": R.bump(14), "space_before": 6, "prov": m.get("prov")})
-        for d in m.get("bullets") or []:
-            bl.append({"text": _txt(d), "size": R.bump(13), "bullet": True, "space_before": 4})
-        cols_.append(bl)
-    for bump in (4, 3, 2, 1, 0):                          # the largest step at which every column fits
-        grown = [[dict(b_, size=b_["size"] + bump) for b_ in bl] for bl in cols_]
-        if all(R._need(bl, cw) <= 0.8 * avail for bl in grown):
-            cols_ = grown
-            break
-    ratio = min([f_["size"] / b_["size"] for bl in cols_ for b_, f_ in zip(bl, _words_fit(bl, cw)) if b_.get("size")]
-                + [1.0])
-    if ratio < 1:                                         # every column one step down together, the hierarchy kept,
-        cols_ = [[dict(b_, size=max(FLOOR, round(b_["size"] * ratio * 2) / 2)) for b_ in bl] for bl in cols_]
-    used = max(R._need(bl, cw) for bl in cols_) if cols_ else 0.0   # until the longest word of each fits its column
-    rule_h = min(avail, used + 0.5)                       # the rules end a little under the longest column
-    for j, m in enumerate(ms):
-        cx = x + j * (cw + gap)
-        on = hl == j
-        dd = 0.3 if on else 0.24
-        _shape(sl, MSO_SHAPE.DIAMOND, cx, yb + 0.025 - dd / 2, dd, dd, f"ov_RoadMark{i}_{j + 1}",
-               fill=TC.TEXT_2 if on else TC.ACCENT_1, line=TC.BACKGROUND_1, weight=1.0)
-        if dates[j][0]["text"]:
-            R._write(R._box(sl, cx, y, cw, dh, f"ov_RoadDate{i}_{j + 1}", MSO_ANCHOR.BOTTOM), dates[j])
-        if icons:
-            R.draw_icon(sl, icons[j], cx, itop, STEP_ICON, TC.ACCENT_1, _txt(m.get("label") or m.get("title"))[:60])
-        bl = _fit_trim(cols_[j], cw, avail, s, f"milestone {j + 1} of part {i}", ctx, n)
-        R._write(R._box(sl, cx, top, cw, avail, f"ov_RoadText{i}_{j + 1}"), bl, ctx, n)
-        if j:                                             # a thin rule between the columns
-            _vline(sl, cx - gap / 2, itop if icons else top, rule_h + (top - itop if icons else 0), TC.ACCENT_5,
-                   0.5, f"ov_RoadRule{i}_{j}")
-
-
-def _dates_both_sides(ctx, sl, n, ms, hl, x, y, w, h, i, s):
-    """A roadmap of dates and names alone: the milestones stand above and below the band in turn, each with a stem to
-    its mark. Every name has room for two columns, so it is set large, and the page is used on both sides of the band
-    (all under it, seven names filled a fifth of the page)."""
-    k = len(ms)
-    pitch = w / (k + 1)                                   # each name starts at its mark and runs over the next one
-    cw = 2 * pitch - 0.25
-
-    def blocks(m, z):
-        return [{"text": _txt(m.get("date")), "size": R.bump(12) + z, "bold": True, "numbers": False,
-                 "color": TC.ACCENT_1},
-                {"text": _txt(m.get("label") or m.get("title")), "size": R.bump(14) + z, "bold": True, "numbers": False,
-                 "space_before": 2, "prov": m.get("prov")}]
-    side = h / 2 - 0.1                                     # the stems carry the names to the top and the foot of the page
-    z = next((z for z in (8, 6, 4, 2) if max(R._need(blocks(m, z), cw - 0.15) for m in ms) <= side - 0.75), 0)
-    th = max(R._need(blocks(m, z), cw - 0.15) for m in ms) + 0.06
-    stem = min(1.5, max(0.75, side - th))
-    y += max(0.0, side - th - stem)
-    yb = y + stem + th                                    # the band
-    R._fill(sl, x, yb, w, 0.05, TC.ACCENT_1, f"ov_RoadBand{i}")
-    for j, m in enumerate(ms):
-        cx, up, on = x + j * pitch, j % 2 == 0, hl == j
-        reach = stem + th
-        _vline(sl, cx + 0.12, yb - reach if up else yb + 0.05, reach, TC.ACCENT_5, 0.75, f"ov_RoadStem{i}_{j + 1}")
-        dd = 0.3 if on else 0.24
-        _shape(sl, MSO_SHAPE.DIAMOND, cx + 0.12 - dd / 2, yb + 0.025 - dd / 2, dd, dd, f"ov_RoadMark{i}_{j + 1}",
-               fill=TC.TEXT_2 if on else TC.ACCENT_1, line=TC.BACKGROUND_1, weight=1.0)
-        bl = _fit_trim(blocks(m, z), cw - 0.15, th, s, f"milestone {j + 1} of part {i}", ctx, n)
-        R._write(R._box(sl, cx + 0.22, yb - reach if up else yb + 0.05 + stem, cw - 0.15, th, f"ov_RoadText{i}_{j + 1}",
-                        MSO_ANCHOR.TOP if up else MSO_ANCHOR.BOTTOM), bl, ctx, n)
+    from . import timepage                                 # milestones, phases and today where their dates are
+    timepage.draw(ctx, sl, n, part, box, look, i, s, card)
 
 
 def _axis(v):
@@ -2846,13 +2614,10 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
         if c.get("kind") == "marimekko":             # its totals, names and legend sit inside the frame: at the
             return oh + unit + 3.4, oh + unit + 3.8, 99.0   # chart minimum the plot was 0.8 in tall (p3 battery)
         return oh + unit + MIN_H["chart"], oh + unit + 3.2, 99.0
-    if t == "timeline" and iw >= 4.0:                     # horizontal: the band at its largest type is its most
-        ms = [m if isinstance(m, dict) else {"label": str(m)} for m in part.get("milestones") or part.get("items") or []][:8]
-        cw = iw / max(1, len(ms)) - 0.12
-        band = lambda z: _tl_band(ms, cw, z)[3] * 1.08 + 0.04   # noqa: E731  the renderer sets labels looser
-        top = band(TL_STEPS[0])
-        return oh + min(MIN_H[t], top), oh + min(top, band(TL_STEPS[1])), 99.0   # with room, cards under the
-                                                                                    # milestones take the height
+    if t == "timeline":
+        from . import timepage
+        low, nat = timepage.heights(part, iw)
+        return oh + low, oh + nat, 99.0
     if t in MEASURE:                                      # panel parts: their own plan gives the heights
         from . import panels
         lo, nat, hi = panels.MEASURE[t](part, iw, bump)
@@ -4388,6 +4153,12 @@ def grid_fallback(s: dict) -> dict:
             _note(s, f"part {i}: a chart that could not be drawn was left out ({'; '.join(part_errors(p, i))})")
             continue                                       # its strings as bullets read "2025 / 2032 / Provider
                                                            # revenue / arrow" (p3 battery): never a list of its keys
+        if p.get("type") == "gantt":
+            from .diagrams.gantt import as_table
+            tb = as_table(p)
+            if tb and not part_errors(tb, i):
+                keep.append(tb)
+                continue
         if p.get("type") == "image":
             _note(s, f"part {i}: a picture that was not among the files given was left out")
             continue

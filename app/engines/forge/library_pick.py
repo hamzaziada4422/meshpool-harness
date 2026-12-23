@@ -1181,10 +1181,23 @@ def choose_registry(s: dict, kind: str, units: list, side: dict, used: set | Non
 LAST_MISS: list = []                   # (slide title, signature, why each candidate failed) of the last deck
 
 
+def _own_time(part) -> bool:
+    """A timeline no library drawing can hold: its marks stand where they were drawn, so dates at uneven distances would
+    come out even, and it has no place for phases, a today line or the owners."""
+    if not isinstance(part, dict) or part.get("type") != "timeline":
+        return False
+    from . import timescale as TS
+    ms = [m for m in part.get("milestones") or part.get("items") or [] if isinstance(m, dict)]
+    return bool(part.get("today") or part.get("phases") or any(m.get("owner") for m in ms)
+                or TS.uneven([m.get("date") or m.get("when") for m in ms]))
+
+
 def choose(s: dict, used: set | None = None) -> dict | None:
     """The library slide for s ({"archetype": "library", "item", "slots", ..., "fallback": s}), or None: the shape
     index search first; when it finds nothing and MH_ASSET_REGISTRY_PICK=1, the asset registry's lookup order (exact,
     re-counted, a part), under the same rules for what stays native. By default this is the search alone."""
+    if s.get("archetype") == "grid" and any(map(_own_time, s.get("parts") or [])):
+        return None
     from . import client_pages as CPG
     lib = CPG.choose(s, used or (), TRIAL.get("tried") or ()) or _choose_index(s, used)   # the client's own page of this kind comes first
     if lib is not None or os.environ.get("MH_ASSET_REGISTRY_PICK", "1") != "1" or not _registry_on():
@@ -1730,6 +1743,8 @@ def pick_part(part: dict, box: tuple, s: dict | None):
         return None
     if RTL.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle"))) and \
             os.environ.get("MH_LIBRARY_RTL", "0") != "1":
+        return None
+    if _own_time(part):
         return None
     got = part_units(part)
     if not got or box[2] < 2.5 or box[3] < 1.2:

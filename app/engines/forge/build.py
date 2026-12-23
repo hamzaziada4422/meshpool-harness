@@ -58,7 +58,10 @@ renderer applies a strict consulting design; you only fill fields.
   text {"lead", "bullets", "figure": optional {"value": the one number that sizes it, "label": <= 8 words}};
   callout {"text" or "bullets"}; process {"steps": [{"title", "text", "when": optional period such as "Q1 2027",
   "figure": optional {"value", "label"}, "bullets": optional 2-3 short actions}]};
-  timeline {"milestones": [{"date", "label", "text": 1-2 lines on what happens or is decided then}]}; matrix2x2 {"x_axis", "y_axis", "quadrants": 4 x {"title", "items"}};
+  timeline {"milestones": <= 8 x {"date", "label", "text": 1-2 lines on what happens or is decided then, "owner": who,
+  only when known}, "phases": optional 2-4 x {"label", "start", "end"}, "today": optional date for a plan under way} - drawn
+  to scale from the dates, so write each as a date ("3 Aug 2026", "Q2 2027", "Month 9"), in order; a year or a range
+  ("2027", "Q2-Q3 2027") that follows the one before it is drawn as a phase; matrix2x2 {"x_axis", "y_axis", "quadrants": 4 x {"title", "items"}};
   harvey {"criteria": [...], "rows": [{"label", "scores": [0-4 per criterion]}]}; quote {"text", "attribution"};
   shift {"from_head", "to_head", "rows": 2-4 x {"label": 2-4 words, "from": {"text": how it is done today, <= 8
   words, "value": what it costs or takes, e.g. ">$100K/yr"}, "to": {"text", "value"}, "prov"}} - a change in how
@@ -160,7 +163,9 @@ __PANEL_DOC__  Panel headings read as ONE argument left to right (the BCG panel 
   risk_matrix: "items": [{"label", "x": likelihood 1-3 or low/medium/high, "y": impact 1-3, "prov"}] (<= 12; x_axis,
   y_axis optional). matrix_3x3: the same with your own "x_axis"/"y_axis" ("Ease, low -> high") and optional "cells"
   (3 rows of 3 zone names, top row first). gantt: "periods" ["Q1 26", ...] and "rows" [{"label", "start", "end"
-  (period index or name, inclusive), "group", "milestones": [{"at", "label"}], "highlight"}] (<= 14 rows).
+  (period index or name, inclusive, or a date inside the periods), "owner": who, only when known, "after": [labels of the
+  rows it waits for], "group": its workstream, "milestones": [{"at", "label"}], "highlight"}] (<= 14 rows); optional "today"
+  (a period or date) for a plan under way and "highlight_label" (what the highlighted bars are, e.g. "Critical path").
   issue_tree: "root" (the question or metric) and "branches" [{"label", "value", "children": [...]}] (<= 3 levels,
   <= 12 leaves). org_chart: "root" {"label", "role"} and "children" [{"label", "role", "children"}] (<= 3 levels).
   cycle: "steps" [{"title", "text"}] (3-6) and an optional "center". hub_spoke: "hub" and "spokes" [{"title", "text"}]
@@ -1530,10 +1535,6 @@ def _present_checks(s, a) -> list[str]:
             msgs.append("a presented slide needs one exhibit: show the point as a chart, 2-4 big numbers (stats), a "
                         "process, a timeline or a 2x2, with at most one short text part beside it")
         tls = [p for p in parts if p.get("type") == "timeline"]
-        if tls and len(parts) == 1:
-            msgs.append("a roadmap alone fills half the slide: add a second part under it, the targets each phase "
-                        "delivers (a stats part with 2-4 numbers) or the cost or volume per phase (a chart part), and "
-                        "use layout halves_v")
         if tls and len(parts) <= 2 and any(not (m or {}).get("text") for t_ in tls
                                            for m in (t_.get("milestones") or t_.get("items") or [])
                                            if isinstance(m, dict)):

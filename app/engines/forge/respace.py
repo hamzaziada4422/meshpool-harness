@@ -348,10 +348,20 @@ def _back(sl, kept) -> None:
         tree.append(copy.deepcopy(e))
 
 
+def _time_page(sl, top: float) -> bool:
+    """A timeline on a page of its own: it is composed for the whole body where it is drawn (timepage.py), marks, names
+    and lines together. Opened up afterwards, its heading slid down the page as the dates became fewer."""
+    names = [sh.name or "" for sh in sl.shapes if not sh.is_placeholder and sh.top is not None and _in(sh.top) >= top - 0.14
+             and not _CHROME.match(sh.name or "")]
+    return any(v.startswith("ov_RoadMark") for v in names) and all(re.match(r"(ov_)?(Road|Heading|Icon|Card|Source|Tab)", v) for v in names)
+
+
 def respace(sl, top: float, bottom: float) -> bool:
     """Compose the drawn body of a slide between `top` and `bottom`; returns whether anything moved. Each way of using
     the room is drawn and audited (spacing.audit_slide) and the page keeps the first one without a fault, or the one
     with the fewest."""
+    if _time_page(sl, top):
+        return False
     _level(_items(sl, top))
     items = _items(sl, top)
     rows = _rows(items)

@@ -882,7 +882,7 @@
           "type"
         ]
       },
-      "description": "grid parts; a diagram part takes the fields of its archetype"
+      "description": "grid parts; a diagram part takes the fields of its archetype; timeline: milestones [{date, label, text, owner}], phases [{label, start, end}], today"
     },
     "exhibit_title": {
       "type": "string",
@@ -953,9 +953,17 @@
       },
       "description": "gantt"
     },
+    "today": {
+      "type": ["string", "integer"],
+      "description": "gantt: the period or date the today line stands at"
+    },
+    "highlight_label": {
+      "type": "string",
+      "description": "gantt: what the highlighted bars have in common, for the key under the plan"
+    },
     "rows": {
       "type": "array",
-      "description": "gantt rows {label, start, end, group, milestones [{at, label}], highlight}; challenge_matrix rows"
+      "description": "gantt rows {label, start, end, owner, after [labels of the rows it waits for], group, milestones [{at, label}], highlight}; start, end and at are a period or a date inside the periods; challenge_matrix rows"
     },
     "root": {
       "description": "issue_tree: the question or metric (string); org_chart: {label, role}",

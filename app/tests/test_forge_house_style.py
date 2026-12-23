@@ -104,8 +104,8 @@ def test_a_callout_beside_an_exhibit_takes_its_height(tmp_path):
 
 
 def test_a_roadmap_is_a_band_with_diamonds_and_left_aligned_columns(tmp_path):
-    """The roadmap look: dates over a slim accent band, a diamond per milestone, a left-aligned column of words under
-    each with thin rules between; no boxes (the boxed version read as machine-made)."""
+    """The roadmap look: a band drawn to scale, a diamond per milestone where its date is, its words left-aligned under
+    a hairline that a stem joins to the mark; no boxes (the boxed version read as machine-made)."""
     s = {"archetype": "grid", "id": "s", "node": "9", "title": "The plan reaches a plant decision in 24 months",
          "layout": "full", "parts": [{"type": "timeline", "heading": "Entry roadmap", "milestones": [
              {"date": "Month 0", "label": "Sign co-manufacturer", "text": "Approve $6M and sign the contract"},
@@ -116,10 +116,12 @@ def test_a_roadmap_is_a_band_with_diamonds_and_left_aligned_columns(tmp_path):
     sl = prs.slides[0]
     names = [sh.name for sh in sl.shapes]
     assert r["errors"] == []
-    assert sum(nm.startswith("ov_RoadMark") for nm in names) == 3 and sum(nm.startswith("ov_RoadRule") for nm in
-                                                                         names) == 2
+    assert sum(nm.startswith("ov_RoadMark") for nm in names) == 3 and sum(nm.startswith("ov_RoadStem") for nm in
+                                                                         names) == 3
     texts = [sh for sh in sl.shapes if sh.name.startswith("ov_RoadText")]
     assert len(texts) == 3 and all(sh.text_frame.text.strip() for sh in texts)
+    marks = sorted(sh.left + sh.width / 2 for sh in sl.shapes if sh.name.startswith("ov_RoadMark"))
+    assert abs((marks[1] - marks[0]) / (marks[2] - marks[0]) - 9 / 24) < 0.02      # month 9 of 24, not half way
     assert not any(nm.startswith("ov_TLCard") for nm in names)
 
 

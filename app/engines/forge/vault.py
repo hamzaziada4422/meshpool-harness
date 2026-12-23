@@ -55,7 +55,7 @@ ARCHETYPES = {
     "matrix_3x3": ("diagram", "items fall into nine zones", "3x3 grid on two named criteria, zone names",
                    "items [{label, x, y}], x_axis, y_axis, cells", ["risk_matrix", "grid"]),
     "gantt": ("diagram", "the plan runs in these workstreams", "label column, periods, bars, milestone diamonds",
-              "periods, rows [{label, start, end, group, milestones}]", ["closing", "cycle"]),
+              "periods, today, rows [{label, start, end, owner, after, group, milestones}]", ["closing", "cycle"]),
     "issue_tree": ("diagram", "the metric breaks down into these drivers", "left-to-right tree, up to 3 levels",
                    "root, branches [{label, value, children}]", ["waterfall_bridge", "org_chart"]),
     "org_chart": ("diagram", "this is who owns what", "top-down tree, up to 3 levels",
