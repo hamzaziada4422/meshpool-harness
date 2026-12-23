@@ -97,7 +97,8 @@ def _unnamed(c, *texts) -> str:
     if unit.lower() in _ON_LABEL or c.get("kind") in _KEEP + ("range",) or not _values(c):
         return ""
     said = [str(x or "") for x in texts + (c.get("title"), c.get("subtitle"))]
-    said += [str(se.get("name") or "") for se in c["series"] if isinstance(se, dict)]
+    names = [str(se.get("name") or "") for se in c["series"] if isinstance(se, dict)]
+    said += names if len(names) > 1 else []                # one series has no legend: its name is not on the page
     return "" if any(UW.names(t, unit) for t in said) else unit
 
 
@@ -109,8 +110,10 @@ def name_units(s: dict) -> dict:
     if unit:
         sub = str(s.get("subtitle") or "").strip()
         names = [str(se.get("name") or "").strip() for se in s["chart"]["series"] if isinstance(se, dict)]
-        lead = sub or (f"**{names[0]}**" if len(names) == 1 and names[0] else "")
-        s = dict(s, subtitle=(UW.completed(sub, unit) or f"{lead}, {unit}") if lead else unit)
+        name = names[0] if len(names) == 1 and not sub else ""
+        if name:
+            says = f"**{name}**" if UW.names(name, unit) else f"**{name}**, {unit}"
+        s = dict(s, subtitle=says if name else UW.completed(sub, unit) or f"{sub}, {unit}" if sub else unit)
     if isinstance(s.get("parts"), list):
         out = []
         for p in s["parts"]:

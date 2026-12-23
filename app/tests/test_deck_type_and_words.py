@@ -71,6 +71,15 @@ def test_a_heading_that_names_half_of_the_unit_gets_the_whole_in_its_place(head,
     assert US.name_units({"subtitle": head, "chart": _chart(unit)})["subtitle"] == want
 
 
+@pytest.mark.parametrize("sub,names,want", [
+    ("Electricity use", ["GWh"], "Electricity use, GWh"), ("", ["Energy, GWh"], "**Energy, GWh**"), ("", ["Energy"], "**Energy**, GWh"),
+    ("Electricity use", ["Homes, GWh", "Shops, GWh"], "Electricity use")])
+def test_a_unit_only_in_the_name_of_the_one_series_is_not_on_the_page(sub, names, want):
+    """A chart of one series has no legend: "GWh" as its name was on no page of the deck."""
+    chart = dict(_chart("GWh"), series=[{"name": n, "values": [60, 58, 55]} for n in names])
+    assert US.name_units({"subtitle": sub, "chart": chart})["subtitle"] == want
+
+
 def test_no_reference_deck_says_a_unit_twice():
     """Every chart of these decks has its unit in its heading already: 16 of 112 slides got it a second time."""
     twice = []
