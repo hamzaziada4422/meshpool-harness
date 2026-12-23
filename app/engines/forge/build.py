@@ -9,6 +9,7 @@ hold presenter prose only: engines/forge/notes.py). Nothing passes silently.
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -237,6 +238,11 @@ capex, a payout ratio, a price) are not facts: declare them as "options": [{"id"
 "buyback size proposed"}], cite them by O id, label them as options or illustrative choices on the page, and use them
 in calcs with facts ("20.21 - 5" from F5 and O1) to show what each choice implies. Recommend one, with the reason."""
 
+LAST_SLIDE = """The last slide is the decision and the next steps, unless the request lists the deck's contents without a decision
+  or next steps: then each slide is the topic it was planned for (a risks slide shows the risks), and no slide asks
+  for an approval."""
+LAST_SLIDE_EXPLAINS = "The last slide is the takeaway: what to remember about the subject. No slide asks for a decision, money or action."
+
 # The house style every deck gets without being asked: how a top strategy firm's slide reads.
 CONSULTING = """House style (always, whatever the brief says about look):
 - Answer first. The titles, read in order, tell the whole story; each title is the slide's takeaway in plain words,
@@ -402,7 +408,7 @@ partner storyboards: ranking -> "bar chart"; change over time -> "column chart" 
 a bridge -> "waterfall"; peers -> "benchmark bars"; a choice between options -> "options vs criteria" (grid with a
 harvey part, options as rows) or "2x2 matrix" (grid matrix2x2); a sequence or plan -> "roadmap" (grid timeline) or
 "process steps" (grid process); a few headline numbers -> "big numbers" (grid stats beside a chart or text); issues or
-drivers with evidence -> "icon rows" (challenge_matrix); a change from the old way to the new with its size ->
+drivers with evidence -> "icon rows" (challenge_matrix); a loop that comes back to its start -> "cycle diagram" (cycle); a change from the old way to the new with its size ->
 "from-to rows" (grid shift part); named companies as proof -> "evidence list" (grid evidence part, or cases); a chart and its argument -> "exhibit + argument"
 (exhibit_argument); lookup values -> "table". Rules: slide 2 (after the cover) is the executive_summary; never the same
 visual on two slides in a row; at most two chart-plus-side-panel slides (bar_takeaway, column_trend, line_trend,
@@ -537,7 +543,7 @@ def fit_count(plan: list, n: int) -> tuple[list, list]:
     plan = list(plan)
     cut = []
     while len(plan) > max(1, n):
-        cands = [i for i, x in enumerate(plan) if x.get("archetype") not in KEEP_IN_COUNT]
+        cands = [i for i, x in enumerate(plan) if x.get("archetype") not in KEEP_IN_COUNT and not x.get("asked")]
         if not cands:
             break
         div = [i for i in cands if x_arch(plan[i]) == "section_divider"]
@@ -619,6 +625,9 @@ def asked_outline(brief: str, n: int) -> list[str]:
     return [t[:140] for t in named] if len(named) == n else []
 
 
+_NEXT_ASKED = re.compile(r"(?i)\bnext steps?\b|\bcall to action\b")
+
+
 def no_cover(brief: str) -> bool:
     """The brief says there is no cover ("No cover slide", "without a title page"); a silent brief keeps the cover."""
     return bool(_NO_OPEN_RE.search(brief or ""))
@@ -631,7 +640,9 @@ def _enforce_bookends(plan: list, ends: dict) -> list:
                         "evidence": [], "needs": "cover: deck title, subtitle, date"})
     if ends["closing"] and (not plan or plan[-1].get("archetype") not in ("closing", "end")):
         last = plan[-1] if plan else {}
-        if re.search(r"(?i)next|act|recommend|priorit|plan|should|must|now", last.get("title", "")):
+        if last.get("asked") == "closing takeaway":
+            plan[-1] = dict(last, archetype="closing")            # an explainer closes on its takeaway, not on next steps
+        elif re.search(r"(?i)next|act|recommend|priorit|plan|should|must|now", last.get("title", "")):
             plan[-1] = dict(last, archetype="closing")            # the last slide already is the call to action
         else:
             plan.append({"node": "9.9", "section": "Next steps", "title": "Next steps", "archetype": "closing",
@@ -1656,7 +1667,7 @@ def cyclify(slides, brief: str = "") -> list[str]:
         if sc > score and (CYCLIC.search(own) or CYCLIC.search(head)):
             best, score = n, sc
     if best is None:
-        return []
+        return _cycle_from_stages(slides, brief) if CYCLIC.search(head) else []
     s = slides[best]
     parts = [p_ for p_ in s.get("parts") or [] if isinstance(p_, dict)]
     proc = next(p_ for p_ in parts if p_.get("type") == "process")
@@ -1688,6 +1699,21 @@ def cyclify(slides, brief: str = "") -> list[str]:
     if lines:
         s["bullets"] = lines[:3]
     return [f"slide {best + 1}: drawn as a cycle of {len(steps)} stages (the deck is about a cycle)"]
+
+
+def _cycle_from_stages(slides, brief) -> list[str]:
+    """No slide holds a process: the first that lists the stages the request names, in a tree, rows or cards, is drawn as
+    the cycle. (The deck of Dec 2026 had them nowhere but in the request, on a slide written as a driver tree.)"""
+    from engines.forge import asked as ASK
+    names = ASK.stages(brief)
+    for n, s in enumerate(slides if names else []):
+        if isinstance(s, dict) and not s.get("fixed") and s.get("archetype") not in ("cover", "agenda", "executive_summary", "closing", "end"):
+            if len(ASK.stage_steps(s, names)) >= 3:
+                s_ = ASK.as_picture(s, {"stages": names})
+                s.clear()
+                s.update(s_)
+                return [f"slide {n + 1}: drawn as a cycle of {len(s_['steps'])} stages (the deck is about a cycle)"]
+    return []
 
 
 def trim_restated(slides) -> list[str]:
@@ -3486,6 +3512,21 @@ def _hollow_pages(slides: list, fixed: list) -> set:
     return out
 
 
+def _one_deck(fn):
+    """What one deck switched on for its own prompts ends with it, also when the build fails."""
+    @functools.wraps(fn)
+    def run(*a, **k):
+        global CONSULTING
+        try:
+            return fn(*a, **k)
+        finally:
+            from engines.forge import synthesis as SY_
+            SY_.begin(False)
+            CONSULTING = CONSULTING.replace(LAST_SLIDE_EXPLAINS, LAST_SLIDE)
+    return run
+
+
+@_one_deck
 def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=None, task_id="forge",
           theme=None, density: str | None = None, fixed_pages: list | None = None,
           extra_facts: list | None = None, template: str | None = None, brand: dict | None = None,
@@ -3690,15 +3731,25 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     (out / "intent.json").write_text(json.dumps(intent, indent=1))
     deck_kind = intent.get("kind") or deck_kind
     intent_txt = _IN.block(intent)
+    from engines.forge import asked as ASK                 # what the request asks an explainer to show (asked.py)
+    asked_for = ASK.wants(brief, intent) if not insert and not start and not fixed else {}
+    _SY0.begin(bool(asked_for))
+    if asked_for:
+        CONSULTING = CONSULTING.replace(LAST_SLIDE, LAST_SLIDE_EXPLAINS)
     closing = ("the LAST slide MUST be archetype closing with the next steps (the brief asks for a closing slide)."
                if ends["closing"] else "end with what to do next." if deck_kind in ("decision", "diagnosis", "update")
                else "end with what to watch: the outlook and risks the sources state (no recommendation, no plan)."
                if deck_kind == "results" else "end with what it means for the reader.")
+    if asked_for:
+        closing = ("the LAST slide MUST be archetype closing: the takeaway, its \"steps\" being the things to remember, "
+                   "as statements, no actions." if ends["closing"] and not _NEXT_ASKED.search(brief)
+                   else closing if ends["closing"] else "end with the takeaway: what to remember about the subject.")
     if deck_kind != "decision" and not fixed:
         # the Edita FY2025 release: a results deck came out as a board decision on a capital plan nobody mentioned
         fixed_txt += ("\nThis deck reports; it does not decide. Declare no options and recommend nothing (no plan, no "
                       "approval, no budget, no buffer) unless the user's words ask for a decision; every number comes "
                       "from the facts or a calc on them.")
+    fixed_txt += ASK.prompt(asked_for)
     if outline:
         opening = ("the request names every slide, so plan exactly these, one slide per topic, in this order, each "
                    "titled with its point on that topic: "
@@ -3990,7 +4041,7 @@ Each slide must have the evidence its point needs. Plan ONLY slides whose eviden
 is in the facts: a table needs >= 3 comparable rows of facts, a chart >= 3 data
 points in one unit. If the facts are thin on a point, merge it into another slide instead of planning a gap. Read top to bottom, the titles alone must tell the whole story; no two titles
 make the same point. Titles are ACTION TITLES stating the conclusion the slide proves, with a number where a fact
-supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), under the title rule below. Slides are READ, not presented: dense, with the full text, data and charts that prove the title. Choose varied archetypes that prove each title.{SY.STORY_RULES if syn_txt else ""}
+supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), under the title rule below. Slides are READ, not presented: dense, with the full text, data and charts that prove the title. Choose varied archetypes that prove each title.{SY.story_rules() if syn_txt else ""}
 {WR.block(density, deck=True, rules=rules)}{_md_top}
 {help_}"""
     from engines.forge.frame import frame_block, frame_brief   # the deck's shape, fixed before any model plans it
@@ -4074,7 +4125,12 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
         TLN.fallback("storyline", why or "no slides")
     if syn.get("governing_thought") and isinstance(story, dict) and not story.get("governing_thought"):
         story["governing_thought"] = syn["governing_thought"]
+    def story_notes(sl_):
+        """The visual plan's faults and what the request asks for that no slide holds: one revision for both."""
+        return story_variety(sl_, brief) + ASK.missing(sl_, asked_for)
     notes = story_variety([x for x in story.get("slides", []) if isinstance(x, dict)], brief) if not insert else []
+    if notes:                                    # alone, a missing ask costs no call: cover_plan puts it in below
+        notes += ASK.missing([x for x in story.get("slides", []) if isinstance(x, dict)], asked_for)
     planned = [x for x in story.get("slides", []) if isinstance(x, dict) and x.get("archetype") != "agenda"]
     short_by = narrative_n - div_room - len(planned) if not insert else 0
     if short_by > 0:                              # the brief's count is the count (P16): a short storyboard grows
@@ -4093,7 +4149,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
             closer = short_by > 0 and abs(n_again - narrative_n + div_room) < short_by
             if isinstance(again.get("slides"), list) and (closer or (
                     abs(len(again["slides"]) - len(story["slides"])) <= 1 and
-                    len(story_variety(again["slides"], brief)) < len(notes))):
+                    len(story_notes(again["slides"])) < len(notes))):
                 story = again
         except Exception as _swx:
             swallowed(_swx, "forge.build.build")
@@ -4253,6 +4309,14 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."), und
     if not (out / "page_coverage.json").exists():                 # say why there is no per-page coverage, never leave it silent
         (out / "page_coverage.json").write_text(json.dumps({"covered": {}, "uncovered": [], "skipped": {
             "author_md": bool(author_md), "research_ok": bool(rs_ok), "slides": len(story.get("slides") or [])}}))
+    if asked_for and not kept_st:                                 # the same record holds what the request itself asked for
+        try:
+            cov_ = json.loads((out / "page_coverage.json").read_text())
+            cov_.update(ASK.cover_plan(story, asked_for, can_draw=VG._allowed(asked_for["form"], None, viz_cons),
+                                       may_add=not outline, room=narrative_n))
+            (out / "page_coverage.json").write_text(json.dumps(cov_, indent=1))
+        except Exception as _ax:  # noqa: BLE001 - the storyline as the model wrote it
+            swallowed(_ax, "forge.build.asked_for")
     (out / "storyline.json").write_text(json.dumps(story, indent=1))
     if kept_st:                                        # the facts the storyboard's research added, and its log
         facts[:] = list(kept_st.get("facts") or facts)
@@ -4385,7 +4449,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
 {CONSULTING}
 {WRITE[density]}
 {SLIDE_SHAPE}
-{SY.WRITER_RULES if syn_txt else ""}{SY.rubric_block("deck")}
+{SY.writer_rules() if syn_txt else ""}{SY.rubric_block("deck")}
 {WR.block(density, x.get("archetype"), rules)}{TS.block(x)}
 {help_}{spec_txt}{VG.spec_text(x)}""", (f"The deck's analysis (what this slide's insight serves):\n{syn_txt}\n\n"
                                          if syn_txt else "")
@@ -4416,6 +4480,14 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
                       "exhibit; it is not a cover, title or divider page."))
             if isinstance(r2, dict) and r2.get("archetype") not in OPENERS:
                 r = r2
+        if planned == "cycle" and isinstance(r, dict) and r.get("archetype") not in ("cycle", *OPENERS):
+            got_ = ASK.as_picture(r, x) if len(ASK.stage_steps(r, x.get("stages") or [])) >= 3 else None
+            if got_ is None:                         # the stages are not on the page: asked for once more, then drawn by name
+                retried.append(x.get("node"))
+                r2 = one(dict(x, needs=(x.get("needs") or "") + ' This slide MUST be archetype "cycle" with its "steps", the '
+                              "stages in order; not a tree, a table or cards."))
+                got_ = r2 if isinstance(r2, dict) and r2.get("archetype") == "cycle" else ASK.as_picture(r, x)
+            r = got_ or r
         if isinstance(r, dict) and planned not in OPENERS and planned != "agenda" and r.get("archetype") not in OPENERS \
                 and blank_body(r):
             retried.append(x.get("node"))
@@ -4462,7 +4534,7 @@ and quote only from that list; the same quantity has one value on one basis on e
 {CONSULTING}
 {WRITE[density]}
 {SLIDE_SHAPE}
-{SY.WRITER_RULES if syn_txt else ""}{SY.rubric_block("deck")}
+{SY.writer_rules() if syn_txt else ""}{SY.rubric_block("deck")}
 {WR.block(density, deck=True, rules=rules)}{TS.block(*body)}
 {help_}{skill_txt}
 Return ONLY JSON: {{"figures": [{{"name": str, "value": str, "basis": str, "facts": [ids]}}], "slides": [one slide JSON
@@ -4967,7 +5039,8 @@ built by the engine: do not write them.""",
             except Exception as _swx:  # noqa: BLE001 - no nouns: the nearest icon in the engine
                 swallowed(_swx, "forge.build.icons")
         try:                                  # repeats and a thin summary, fixed in code (never left to a rewrite)
-            grounded_log.extend(f"Fixed: {m_}" for m_ in cyclify(slides, brief) + trim_restated(slides) + fill_summary(slides))
+            grounded_log.extend(f"Fixed: {m_}" for m_ in ASK.plain(slides, asked_for) + cyclify(slides, brief)
+                                + trim_restated(slides) + fill_summary(slides))
         except Exception as _swx:  # noqa: BLE001 - a repair that cannot run changes nothing
             swallowed(_swx, "forge.build.trim")
         try:                                  # a figure held by exactly one fact is cited to it in code

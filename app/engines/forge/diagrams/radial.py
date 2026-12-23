@@ -281,13 +281,15 @@ def _plan_at(titles, bodies, area, hub, inside, gap, clear=HUB_CLEAR, slack=1.0)
     longest = max((R._need_w(wd, 10, True) for t in titles for wd in t.split()), default=0.5)
     cap_w = 3.4 if inside else 2.8
     last = None
+    pad = 0.24 if inside else 0.16                            # a name alone needs less air than a name over its text
     for step in range(0, 4):
         ts, bs = max(10, t_sz - step), max(10, b_sz - step)
         # 1.3x: a computer without Segoe UI draws a wider bold face than the one measured (0.0.33: "Evaporatio n")
         one_line = slack * max((R._need_w(tt, ts, True) for tt in titles), default=1.0) + 0.5   # titles alone: no wider than
         pw = min(cap_w, 0.42 * dw, one_line) if not inside else min(cap_w, 0.42 * dw)    # the longest title needs
-        while pw >= max(1.0, longest * 1.2 * slack + 0.28):
-            iw = pw - 0.24
+        word = max((R._need_w(wd, ts, True) for t in titles for wd in t.split()), default=0.5) * 1.1 + pad
+        while pw >= max(1.0, longest * 1.2 * slack + 0.28, word):          # at the size drawn, not only at 10 pt
+            iw = pw - pad
             blks = [[{"text": t, "size": ts, "bold": True}] + ([{"text": b, "size": bs, "space_before": 3}]
                                                              if (inside and b) else [])
                     for t, b in zip(titles, bodies)]
@@ -320,7 +322,10 @@ def _node(ctx, sl, n, s, plan, j, cx, cy, name, fill, fg, title, body, what, sub
         fit_box(ctx, sl, n, s, shp, bl, CIRCLE_TEXT * nw, CIRCLE_TEXT * nh, what, MSO_ANCHOR.MIDDLE,
                   (0.03, 0.03, 0.03, 0.03))
     else:
-        fit_box(ctx, sl, n, s, shp, bl, nw, nh, what, MSO_ANCHOR.MIDDLE, (0.12, 0.05, 0.12, 0.05))
+        # the round ends of the shape already hold the words in by 0.29 of their radius: with the full inset on top of that
+        # "Condensation" broke before its last letter in a ring beside a side panel
+        side = 0.12 if body else max(0.0, 0.08 - 0.29 * shp.adjustments[0] * min(nw, nh))
+        fit_box(ctx, sl, n, s, shp, bl, nw, nh, what, MSO_ANCHOR.MIDDLE, (side, 0.05, side, 0.05))
     return shp
 
 
