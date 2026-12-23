@@ -109,7 +109,7 @@ def _bare(model: str) -> str:
 def models(ids: list[str], edit: bool = False) -> list[str]:
     """The account's image models, best first. `ids`: what it lists; with no list, the ones meshpool knows are tried."""
     from engines.forge.assets import pictures as P
-    named = list(P.settings()["models"])                  # MH_PICTURE_MODEL first
+    named = list(P.settings()["models"])                  # the one chosen in the settings first
     if not ids:
         return named[:2]
     have = [i for i in ids if _IMAGE_MODEL.search(i) and not _NOT_MAKER.search(i)
@@ -213,7 +213,8 @@ def prepare(agent, args: dict) -> dict:
     base, key = TR._endpoint()
     if not base:
         raise ToolError(NO_MODEL)
-    found = models(agent._wait(TR.endpoint_models, base, key), edit=bool(src))
+    found = models(agent._wait(TR.endpoint_models, base, key), edit=bool(src)) or \
+        models(agent._wait(TR.endpoint_models, base, key, True), edit=bool(src))      # a new key or plan since the last look
     if not found:
         raise ToolError(NO_MODEL)
     bg = str(args.get("background") or "").strip().lower()

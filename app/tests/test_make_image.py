@@ -289,6 +289,14 @@ def test_an_account_with_no_image_model_gets_one_plain_sentence(turn, refuse):
     assert turn.pictures == [] and turn.events("files") == []
 
 
+def test_an_image_model_added_since_is_found_at_once(turn):
+    """The account's list is kept for ten minutes: after "no image model" a new key or plan was not seen until then."""
+    turn.api.models = [CHAT_MODEL]
+    assert "account has no image model" in turn.run("Make me a picture of a fox", {"prompt": "a fox"}).result
+    turn.api.models = [CHAT_MODEL, "gpt-image-2"]
+    assert turn.run("Make me a picture of a fox", {"prompt": "a fox"}).pictures
+
+
 @pytest.mark.parametrize("refuse, says", [
     ((400, "Your request was rejected as a result of our safety system.", "moderation_blocked"), r"safety"),
     ((429, "Rate limit reached for images per minute.", "rate_limit_exceeded"), r"(?i)limit|busy|again"),
