@@ -568,7 +568,11 @@ def test_read_aloud_does_not_read_the_code(page):
 
 
 def test_open_as_artifact(page):
-    """In a real chat with the scripted model (testkit/mock_llm.py, "chart demo")."""
+    """In a real chat with the scripted model (testkit/mock_llm.py, "chart demo"), on a page of its own."""
+    app, page = page.app, page.context.browser.new_page(viewport={"width": 1280, "height": 800})
+    page.add_init_script("try { localStorage.setItem('mp_onbDone', '1'); localStorage.removeItem('mp_last_chat'); } catch (e) {}")
+    page.goto(app.base + "/")
+    page.wait_for_selector("#newThread", timeout=30000)
     page.evaluate("() => { newThread(); }")
     page.wait_for_selector("#input")
     page.fill("#input", "chart demo")
@@ -582,8 +586,9 @@ def test_open_as_artifact(page):
     fr = f.content_frame()
     fr.wait_for_selector("svg")
     assert "Cairo" in fr.inner_text("table") and not fr.query_selector("script")
-    names = [a["name"] for a in page.app.api("/api/hub/artifacts")["artifacts"]]
+    names = [a["name"] for a in app.api("/api/hub/artifacts")["artifacts"]]
     assert "Sales by city.html" in names, names
+    page.close()
 
 
 # --------------------------------------------------------------------------------------------- the model is told of it
