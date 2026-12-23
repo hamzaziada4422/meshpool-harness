@@ -35,6 +35,7 @@ import time
 from pathlib import Path
 
 from meshpool_harness.agent import office_jobs as OJ
+from meshpool_harness.numnorm import as_typed
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -3649,8 +3650,8 @@ def _inside_words(paragraphs, find: str) -> str:
     if not find or not (find[0].isalnum() or find[-1].isalnum()):
         return ""
     for pp in paragraphs:
-        t = "".join(r.text for r in _para_runs(pp))
-        i = t.find(find)
+        t = as_typed("".join(r.text for r in _para_runs(pp)))
+        i = t.find(as_typed(find))
         while i >= 0:
             a, b = i, i + len(find)
             cut_l = find[0].isalnum() and a > 0 and t[a - 1].isalnum()
@@ -3662,7 +3663,7 @@ def _inside_words(paragraphs, find: str) -> str:
                 while hi < len(t) and t[hi].isalnum():
                     hi += 1
                 return t[lo:hi]
-            i = t.find(find, i + 1)
+            i = t.find(as_typed(find), i + 1)
     return ""
 
 
@@ -3675,7 +3676,7 @@ def _replace_in_paragraphs(paragraphs, find: str, replace: str) -> int:
         search = 0                                           # continue after the last replacement: a replacement
         while True:                                          # that contains `find` must not be matched again
             runs = _para_runs(pp)                            # offsets come from the runs themselves: a line break or
-            start = "".join(r.text for r in runs).find(find, search)   # field in .text is in no run
+            start = as_typed("".join(r.text for r in runs)).find(as_typed(find), search)   # field in .text is in no run
             if start < 0:
                 break
             pos = 0

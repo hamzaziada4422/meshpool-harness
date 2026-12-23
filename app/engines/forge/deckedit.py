@@ -9,6 +9,7 @@ from pathlib import Path
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
+from meshpool_harness.numnorm import as_typed
 
 
 class Deck:
@@ -23,7 +24,7 @@ class Deck:
             shapes = []
             for sh in sl.shapes:
                 kind = "chart" if sh.has_chart else "table" if sh.has_table else "picture" if sh.shape_type == 13 else "text" if sh.has_text_frame else "shape"
-                shapes.append({"id": sh.shape_id, "kind": kind, "text": (sh.text_frame.text[:60] if sh.has_text_frame else "")})
+                shapes.append({"id": sh.shape_id, "kind": kind, "text": (as_typed(sh.text_frame.text[:60]) if sh.has_text_frame else "")})
             first = next((s["text"] for s in shapes if s["text"].strip()), "")
             out.append({"slide": i, "title": first, "shapes": shapes})
         return out
@@ -45,8 +46,9 @@ class Deck:
             if sh.has_text_frame:
                 for p in sh.text_frame.paragraphs:
                     for r in p.runs:
-                        if old in r.text:
-                            r.text = r.text.replace(old, new); k += 1
+                        said = as_typed(r.text)              # a space or hyphen that holds its line is still one
+                        if as_typed(old) in said:
+                            r.text = r.text.replace(old, new) if old in r.text else said.replace(as_typed(old), new); k += 1
         return k
 
     def set_title(self, n: int, title: str) -> bool:

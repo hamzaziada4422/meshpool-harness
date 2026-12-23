@@ -13,7 +13,6 @@ from . import unit_words as UW
 from . import whitespace as WS
 
 NO_BREAK = {" ": "\u00a0", "-": "\u2011", "\u2010": "\u2011"}
-PLAIN = str.maketrans({"\u2011": "-", "\u00a0": " "})
 WIDE = 0.75            # of its line: words joined to more than this are left to break
 EDGE = (1.04, 1.02, 1.0, 0.98, 0.96, 0.93)           # as last_line.EDGE, a little wider: a join costs nothing when not needed
 EDGE_AR = EDGE + (1.1, 0.88)                         # Arabic is drawn in the reader's own face

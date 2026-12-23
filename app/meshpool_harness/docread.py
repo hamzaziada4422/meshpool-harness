@@ -25,6 +25,10 @@ def swallowed(exc, where):                 # one debug-log line for an error car
     _note(exc, where)
 
 
+def as_typed(text: str) -> str:            # "2026-28" as typed, whatever hyphen or space holds it on its line (numnorm.py)
+    return text.translate({0x2011: "-", 0xA0: " "})
+
+
 DOC_EXT = {".msg", ".zip",".pdf", ".docx", ".docm", ".pptx", ".pptm", ".xlsx", ".xlsm", ".xls", ".csv", ".tsv", ".pbix", ".pbit",
            ".odt", ".ods", ".odp", ".rtf", ".ipynb", ".eml", ".html", ".htm", ".epub", ".doc", ".ppt"}
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".heic"}
@@ -583,11 +587,11 @@ def _pptx(p: Path, ocr_mode: str = "auto", pages: str | None = None) -> str:
             continue
         lines = []
         try:
-            title = s.shapes.title.text.strip() if s.shapes.title is not None and s.shapes.title.has_text_frame else ""
+            title = as_typed(s.shapes.title.text).strip() if s.shapes.title is not None and s.shapes.title.has_text_frame else ""
         except Exception:  # noqa: BLE001
             title = ""
         if not title:                              # a title drawn as a plain shape named "Title 1" (no placeholder)
-            title = next((sh.text_frame.text.strip() for sh in s.shapes if str(sh.name).lower().startswith("title")
+            title = next((as_typed(sh.text_frame.text).strip() for sh in s.shapes if str(sh.name).lower().startswith("title")
                           and getattr(sh, "has_text_frame", False) and sh.text_frame.text.strip()), "")
         for sh in s.shapes:
             lines += _shape_text(sh, title)
@@ -632,11 +636,11 @@ def _shape_text1(sh, title: str) -> list[str]:
         return out
     if getattr(sh, "has_text_frame", False) and sh.has_text_frame:
         for para in sh.text_frame.paragraphs:
-            t = "".join(r.text for r in para.runs).strip()
+            t = as_typed("".join(r.text for r in para.runs)).strip()
             if t and t != title:
                 out.append(("  " * para.level) + "- " + t)
     if getattr(sh, "has_table", False) and sh.has_table:
-        out.append(_md_table([[c.text for c in row.cells] for row in sh.table.rows]))
+        out.append(_md_table([[as_typed(c.text) for c in row.cells] for row in sh.table.rows]))
     if getattr(sh, "has_chart", False) and sh.has_chart:
         ch = sh.chart
         try:

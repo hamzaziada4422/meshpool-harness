@@ -18,6 +18,8 @@ import os
 import re
 from pathlib import Path
 
+from meshpool_harness.numnorm import as_typed
+
 READER = """You are the client who will receive this deck: a senior, sceptical reader at the company (an investment \
 committee member or a board director), intelligent and busy, who was not in the room when it was written. You will act \
 on it and you will be asked about it, so you read every line and test it. Each slide is printed below as you see it \
@@ -72,9 +74,9 @@ def deck_text(pptx: str | Path) -> dict[int, str]:
                 continue
             texts = []
             if sh.has_text_frame:
-                texts = [p.text.strip() for p in sh.text_frame.paragraphs if p.text.strip()]
+                texts = [as_typed(p.text).strip() for p in sh.text_frame.paragraphs if p.text.strip()]
             elif getattr(sh, "has_table", False) and sh.has_table:
-                texts = [" | ".join(c.text.strip() for c in row.cells) for row in sh.table.rows]
+                texts = [as_typed(" | ".join(c.text.strip() for c in row.cells)) for row in sh.table.rows]
             elif getattr(sh, "has_chart", False) and sh.has_chart:
                 try:
                     ch = sh.chart

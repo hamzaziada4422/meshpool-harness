@@ -23,6 +23,7 @@ from pptx.oxml.ns import qn as _pptx_qn
 
 from .common import EMU_PER_IN, evidence_id, font_file, load_rules, open_pptx, sha256, wrap_lines
 from meshpool_harness.core.swallowed import swallowed
+from meshpool_harness.numnorm import as_typed
 
 qn = lru_cache(maxsize=None)(_pptx_qn)      # a few dozen names, asked for a hundred thousand times per deck
 
@@ -426,7 +427,7 @@ def _measure(path: str, rules: dict, file_sha: str) -> dict:
                 words = sum(len(c.text.split()) for r in sh.table.rows for c in r.cells)
                 rec["table_words"] += words
                 srec["role"] = "table"
-                srec["text"] = " | ".join(c.text for r in sh.table.rows for c in r.cells)
+                srec["text"] = as_typed(" | ".join(c.text for r in sh.table.rows for c in r.cells))
             elif kind != "pic" and descr.startswith(R["icons"]["tag_prefix"]):   # a vector icon (native shape)
                 iset = descr.split(":")[1] if descr.count(":") >= 2 else None
                 rec["icons"].append({"shape": shname, "set": iset, "svg": True, "vector": True})
@@ -452,7 +453,7 @@ def _measure(path: str, rules: dict, file_sha: str) -> dict:
                 srec.update(bp)
                 paras = []
                 for p in sh.text_frame.paragraphs:
-                    txt = "".join(r.text for r in p.runs) if p.runs else p.text
+                    txt = as_typed("".join(r.text for r in p.runs) if p.runs else p.text)
                     if not txt.strip():
                         continue
                     lvl = p.level

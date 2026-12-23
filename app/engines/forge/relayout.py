@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import copy
 
+from meshpool_harness.numnorm import as_typed
+
 # the renderer-scope findings this module acts on: (rule, check); a check of None means every check of the rule
 LAYOUT_CHECKS = {
     ("P1", "render_ink_through_text"), ("P1", "render_line_through_label"), ("P1", "render_low_contrast"),
@@ -76,7 +78,7 @@ def dropped_items(slides: list[dict], pptx_path: str, skip=lambda i: False,
                 drawn.append(sh.text_frame.text)
             if getattr(sh, "has_table", False) and sh.has_table:
                 drawn += [c.text for r in sh.table.rows for c in r.cells]
-        blob = _norm(" ".join(drawn)) + "|" + _norm(str((moved or {}).get(n) or (moved or {}).get(str(n)) or ""))
+        blob = _norm(as_typed(" ".join(drawn))) + "|" + _norm(str((moved or {}).get(n) or (moved or {}).get(str(n)) or ""))
         lost = []
         for k in _LIST_KEYS:
             for it in s.get(k) or []:

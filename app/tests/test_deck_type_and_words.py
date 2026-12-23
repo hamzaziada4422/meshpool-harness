@@ -207,3 +207,25 @@ def test_the_head_of_a_column_is_not_smaller_than_the_line_under_it(tmp_path):
 def test_the_date_on_a_cover_is_12_pt_or_more(tmp_path):
     sl = _draw(tmp_path, {"archetype": "cover", "title": "A short history of coffee", "subtitle": "Evening class", "date": "March 2026"}, "balanced")
     assert _of(sl, "March 2026")["March 2026"] >= 12
+
+
+def test_words_held_on_one_line_are_found_as_a_person_types_them(tmp_path):
+    """The hyphen and the space that hold a line are read back as typed: an edit, a search and a check find "2026-28"."""
+    from engines.forge import keep_together as K
+    from engines.forge.deckedit import Deck
+    from engines.forge.measure_pptx import measure
+    from meshpool_harness import docread
+    from meshpool_harness.agent import office_mcp_server as OM
+    from pptx.util import Inches, Pt
+    prs = Presentation()
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    box = sl.shapes.add_textbox(Inches(1), Inches(1), Inches(1.75), Inches(2))
+    box.text_frame.word_wrap = True
+    r = box.text_frame.paragraphs[0].add_run()
+    r.text, r.font.size, r.font.name = "Endorse the 2026-28 plan at a cost of 1.4 points", Pt(14), "Arial"
+    assert K.settle(sl) == 1 and "\u2011" in r.text
+    out = tmp_path / "d.pptx"
+    prs.save(str(out))
+    assert "2026-28 plan" in docread.extract(str(out)) and "2026-28 plan" in json.dumps(measure(str(out)))
+    assert OM._replace_in_paragraphs(list(Presentation(str(out)).slides[0].shapes[0].text_frame.paragraphs), "2026-28", "2027-29") == 1
+    assert Deck(str(out)).replace_text(1, "2026-28 plan", "new plan") == 1

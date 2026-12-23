@@ -161,3 +161,12 @@ def year_of(s) -> int | None:
     """A four-digit year in a column header (Arabic digits included), 1900 to 2099."""
     m = re.search(r"(?<!\d)(19\d\d|20\d\d)(?!\d)", digits(str(s or "")))
     return int(m.group(1)) if m else None
+
+
+_HOLDS = str.maketrans({"\u2011": "-", "\u00a0": " "})
+
+
+def as_typed(text: str) -> str:
+    """The text as a person types it, character for character: a deck holds "2026-28" and "1.4 points" on one line with a
+    hyphen and a space that do not break (engines/forge/keep_together.py), and a search or a comparison must find them."""
+    return text.translate(_HOLDS)
