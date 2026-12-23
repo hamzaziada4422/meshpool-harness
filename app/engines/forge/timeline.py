@@ -431,6 +431,33 @@ def _keepable(r) -> dict | None:
         return None
 
 
+# A model that thinks before it answers spent nine tenths of a build's waiting time thinking: 9,000 to 21,000 hidden tokens
+# for a slide of 1,000 (live decks, 22 and 23 Dec 2026), and the model service takes no switch that turns it down. Asked in
+# words, the same slide came back in 14 s instead of 58 and a rewrite in 10 s instead of 94, as good on the page: the
+# checks after each step find what a second look would have. MH_DECK_BRISK=0 leaves the words out.
+_BRISK = ("\n\nWork fast. Think in at most {n} words: settle the point, the figures and the form, then write the answer straight "
+          "away. Never draft the answer in your thinking, never go through the rules one by one, never check it a second time: "
+          "the program checks it after you.")
+
+
+def brisk(kw: dict) -> dict:
+    """The call with the words that keep its thinking short, at the end of its last message. A Claude model has its own
+    setting for this (build._planning_extra) and is asked as before."""
+    msgs = kw.get("messages")
+    if (os.environ.get("MH_DECK_BRISK", "1") == "0" or not isinstance(msgs, list) or not msgs or not isinstance(msgs[-1], dict)
+            or msgs[-1].get("role") != "user" or str(kw.get("model")).lower().startswith(("claude", "anthropic"))):
+        return kw
+    words = _BRISK.format(n=250 if re.search(r"-(?:story|synthesis|code)", str(kw.get("task_id") or "")) else 120)
+    said = msgs[-1].get("content")
+    if isinstance(said, str):
+        said += words
+    elif isinstance(said, list):
+        said = said + [{"type": "text", "text": words.strip()}]
+    else:
+        return kw
+    return dict(kw, messages=msgs[:-1] + [dict(msgs[-1], content=said)])
+
+
 class GuardedClient:
     """The build's client under one policy for every model stage: a deadline consistent with the client's own backoff,
     no duplicate call while an abandoned one can still answer, outages waited out (shared window), the per-build
@@ -462,7 +489,7 @@ class GuardedClient:
         if _T and spend_over(HARD_FACTOR):
             raise BudgetSpent("the build's model-call and cost budget is spent (MH_DECK_MAX_CALLS, MH_DECK_MAX_TOKENS, "
                               "MH_DECK_MAX_USD); no further call was sent")
-        n = 0
+        kw, n = brisk(kw), 0                               # after the journal key: a resumed build finds its calls
         while True:
             try:
                 r = self._once(kw, own)

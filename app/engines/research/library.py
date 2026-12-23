@@ -31,7 +31,7 @@ import re
 import threading
 import time
 import urllib.parse
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
 from concurrent.futures import TimeoutError as FutureTimeout   # a separate class before Python 3.11
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
@@ -305,6 +305,27 @@ _SEARCH_SLOTS = threading.Semaphore(3)
 _LIMITED = re.compile(r"(?i)rate limit|resting|too many|busy|limiting this computer|try again in a minute")
 
 
+QUIET_S = 8.0          # seconds without a page after which the slow rest is left, once most have been read
+QUIET_SHARE = 2 / 3
+
+
+def _until_quiet(futs: dict, deadline: float | None):
+    """The page reads as they finish, until the deadline (TimeoutError), or until two thirds are in and nothing came for
+    QUIET_S: one slow site held every deck's research to the last second of its time (0.0.52)."""
+    if deadline is None:
+        yield from as_completed(futs)
+        return
+    left, done_n = set(futs), 0
+    while left:
+        room = deadline - time.time()
+        most = done_n >= QUIET_SHARE * len(futs)
+        done, left = wait(left, timeout=max(0.0, min(room, QUIET_S) if most else room), return_when=FIRST_COMPLETED)
+        if not done:
+            raise FutureTimeout()
+        done_n += len(done)
+        yield from done
+
+
 class Corpus:
     """Sources and passages for one research task, persisted as sources.json in the working folder."""
 
@@ -529,16 +550,15 @@ class Corpus:
             ex = ThreadPoolExecutor(max(1, workers))
             try:
                 futs = {ex.submit(fetch, r["url"]): r for r in todo}
-                left = None if self.deadline is None else max(0.0, self.deadline - time.time())
                 try:
-                    for f in as_completed(futs, timeout=left):
+                    for f in _until_quiet(futs, self.deadline):
                         r = futs[f]
                         try:
                             got[r["url"]] = f.result()
                         except Exception as e:                   # noqa: BLE001
                             failed += 1
                             self.failures.append({"what": r["url"], "why": str(e)[:700]})
-                except (TimeoutError, FutureTimeout):            # the budget is spent: the pages read so far are kept
+                except (TimeoutError, FutureTimeout):            # the budget is spent, or the rest is slow: what was read is kept
                     self.failures.append({"what": "pages", "why": "time budget used: slower pages skipped"})
                     break
             finally:

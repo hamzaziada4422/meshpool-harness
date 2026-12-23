@@ -132,6 +132,26 @@ def index() -> dict:
         return got
 
 
+def warm() -> threading.Thread | None:
+    """Read the libraries in the background, when they were not read before: a build calls this as it starts, so the index
+    is ready by the time the first slide is drawn. On a new computer that first draw waited 46 s for it (0.0.52)."""
+    try:
+        if not on() or _signature() in _MEM:
+            return None
+    except Exception as e:                                 # noqa: BLE001 - the draw asks again and says what is wrong
+        kb.log.info("slide library index not read ahead: %s", e)
+        return None
+
+    def run():
+        try:
+            index()
+        except Exception as e:                             # noqa: BLE001
+            kb.log.info("slide library index not read ahead: %s", e)
+    t = threading.Thread(target=run, daemon=True, name="library-index")
+    t.start()
+    return t
+
+
 def candidates(kind: str, n: int) -> list[str]:
     """Items that can carry a slide of this kind with n members, in the order of SHAPES (ring before row for a cycle),
     each once."""

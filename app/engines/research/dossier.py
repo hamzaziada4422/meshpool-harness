@@ -58,8 +58,8 @@ CHECKLIST = [
 ]
 
 
-def _chat_json(client, models, system, user, task_id, max_tokens=2500, *, shape: dict, errors: list | None = None) -> dict | None:
-    """The first JSON object a model returns, in `shape` (core.reply). Each model is asked in JSON mode, then once more as plain text with a
+def _chat_json(client, models, system, user, task_id, max_tokens=2500, *, shape: dict | None = None, errors: list | None = None) -> dict | None:
+    """The first JSON object a model returns, in `shape` (core.reply; None: any object). Each model is asked in JSON mode, then once more as plain text with a
     larger budget: a model that answers JSON mode with an empty or cut-off reply left a live Autodesk deck with no
     company identified, so no filings, no share price and no researched fact at all (deck bench, Dec 2026).
     errors: what went wrong with each try is appended here (the caller reports it; a deck build's guard has already
@@ -70,7 +70,7 @@ def _chat_json(client, models, system, user, task_id, max_tokens=2500, *, shape:
                 r = client.chat(model=m, messages=[{"role": "system", "content": system},
                                                    {"role": "user", "content": user}],
                                 max_tokens=budget, temperature=0.1, task_id=task_id, **({"extra": extra} if extra else {}))
-                got = RP.read(r, shape)
+                got = RP.read(r, RP.ANY if shape is None else shape)
                 if got is not None:
                     return got
             except Exception as e:  # noqa: BLE001 - plain text next, then the next model, then nothing

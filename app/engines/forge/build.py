@@ -3597,6 +3597,8 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         _LA.ensure_once()
     except Exception as e:                             # noqa: BLE001
         swallowed(e, "forge.build.library_asset")
+    from engines.forge import library_index as _LX
+    _LX.warm()                                         # read while the model plans, not when the first slide is drawn
     density = _density(density) or DEFAULT_DENSITY
     from engines.forge import parts as _PT
     help_ = arch_help(density) + _PT.picture_help()
@@ -3853,7 +3855,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                                     models=_CR.text_models(_CR.settings(rules)) or [MODEL], out_dir=str(out),
                                     rules=rules, task_id=f"{task_id}-dossier",
                                     max_questions=6 if _few else 10 if slides_wanted <= 5 else 12,
-                                    time_budget_s=90 if _few else 100)          # 0.0.37: 270 s held the Edita deck
+                                    time_budget_s=60 if _few else 75)           # 270 s held the Edita deck (0.0.37)
             facts.extend(dossier["facts"])
             _dfail = [f for f in dossier.get("failures") or [] if isinstance(f, str)]   # its own steps, not a blocked page
             if _dfail:
@@ -4762,7 +4764,7 @@ built by the engine: do not write them.""",
             kept_n: list[int] = []
 
             def write_slide(ix):
-                """One slide, kept the moment its call returns: six are written at a time, so a build stopped mid-way
+                """One slide, kept the moment its call returns: eight are written at a time, so a build stopped mid-way
                 keeps the slides already written and writes only the rest when it is resumed."""
                 i, x = ix
                 key, which = f"slide:{i + 1:02d}", [x.get("node"), x.get("title")]
@@ -4775,7 +4777,7 @@ built by the engine: do not write them.""",
                         and not any(c.get("node") == x.get("node") for c in content_failed):
                     ck(key, {"plan": which, "slide": r})      # a slide whose call failed is written again on resume
                 return r
-            with ThreadPoolExecutor(6) as ex:
+            with ThreadPoolExecutor(8) as ex:
                 content = {"slides": list(ex.map(write_slide, enumerate(plan)))}
             calls += len(plan) - len(kept_n) + len(retried) + len(tidied)
             body_ = [x for x in plan if x.get("archetype") not in OPENERS + ("agenda",)]
