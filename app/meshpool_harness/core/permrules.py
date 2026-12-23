@@ -55,6 +55,25 @@ TOOL_FAMILY = {
     "notebookedit": {"notebook_edit"},
 }
 
+# Tools that run whatever command they are given: "allow this tool" would then mean "allow everything", so a saved yes is
+# always one command ("bash:npm test"), never one of these names (0.0.52: "Always allow in Work docs" on a small edit
+# saved "exec_command", and a delete, an upload and a copy to the Desktop ran without a question from then on).
+_COMMAND_TOOLS = frozenset(_BASH_FAMILY | set(
+    "terminal write_stdin run_code run_command run_commands run_shell run_shell_command run_terminal_cmd "
+    "run_terminal_command execute_command execute_shell shell_command local_shell start_process interact_with_process "
+    "powershell cmd zsh sh exec execute_code code_execution run_python python".split()))
+
+
+def command_tool(name: str) -> bool:
+    """The tool (built in, or a connector's) runs any command or code it is given."""
+    return str(name or "").replace("-", "_").split("__")[-1].strip().lower() in _COMMAND_TOOLS
+
+
+def bare_command_rule(rule: str) -> bool:
+    """A saved rule that is only a command tool's name: it says nothing about which command, so it allows none."""
+    return not str(rule).startswith("bash:") and command_tool(rule)
+
+
 # A command that deletes recursively, rewrites git history, wipes a disk, pipes the web into a shell or uses sudo: it
 # always needs a person's yes (agent/core.py _destructive) and is never re-run unasked (core/tools.py _recheckable).
 # git's global options may stand before the subcommand (git --no-pager reset --hard, git -C . push --force).
@@ -573,10 +592,19 @@ def safe_read(cmd: str, root, cwd=None) -> bool:
         return False
     if cwd is not None and not _inside(str(cwd), root):
         return False                      # `cat id_rsa` with workdir ~/.ssh reads outside the project
-    w = _tokens(cmd)
+    masked = _scan(cmd)[0]
+    if re.search(r"\{[^\s{}]*(?:,|\.\.)[^\s{}]*\}|(?:^|[\s/=])\.[^\s/]*[*?\[]|(?:^|[\s=])~[+-]", masked):
+        return False                      # what the shell expands is not what is checked: {/etc/passwd,a}, .*/x, ~-/x
+    # `cat </etc/passwd`: the file after < is a word of its own, whatever stands beside it
+    w = _tokens("".join(" < " if m == "<" else c for m, c in zip(masked.ljust(len(cmd)), cmd, strict=False)))
     if not w or re.match(r"^[A-Za-z_]\w*=", w[0]):
         return False
     prog, rest = os.path.basename(w[0]), w[1:]
+    if any(a.startswith(("--files0-from", "-files0-from")) for a in rest) or prog == "file" and any(
+            a.startswith("--files-from") or re.match(r"-[A-Za-z]*f", a) for a in rest) or \
+            prog == "date" and any(re.match(r"-[A-Za-z]*[sf]|--(?:set|file)", a) for a in rest) or \
+            prog.endswith("sum") and any(re.match(r"-[a-z]*c|--check", a) for a in rest):
+        return False                      # the paths it opens are in a list it reads, not in the command
     if prog == "git" and not T.git_config_safe(root):
         return False                      # the repository's own config can run programs (fsmonitor, pager, hooks)
     pos = [a for a in rest if not a.startswith("-")]
@@ -587,6 +615,27 @@ def safe_read(cmd: str, root, cwd=None) -> bool:
     if prog in ("xxd", "less") and (prog == "less" or "-r" in rest or len(pos) > 1):
         return False
     return all(_inside(v, root, cwd) for a in rest for v in _arg_paths(a))
+
+
+def safe_read_chain(cmd: str, root, cwd=None) -> bool:
+    """safe_read, and also a plain chain (; && || |, one line or several) where every part, judged alone by safe_read,
+    only reads inside the project ("ls; head a.csv", "cat a.csv | wc -l"). The parts share one folder: a `cd` counts
+    only first, as in safe_read. Anything else the shell could do between the parts asks: a redirection (but
+    2>/dev/null), a background job, a group, a substitution, a comment, a line continued with a backslash."""
+    if cwd is not None and not _inside(str(cwd), root):
+        return False
+    if safe_read(cmd, root, cwd):
+        return True
+    peeled = _peel_cd(cmd, root, cwd)
+    if peeled:
+        return safe_read_chain(peeled[0], root, peeled[1])
+    if not cmd or re.search(r"[$`\r\x00]|\\\n", cmd) or writes(cmd):
+        return False
+    masked = _OKREDIR.sub(lambda m: " " * len(m.group(0)), _scan(cmd)[0])
+    if re.search(r"[(){}#!]", masked) or "&" in masked.replace("&&", "  "):
+        return False
+    segs = _segments(cmd)
+    return len(segs) > 1 and all(safe_read(s, root, cwd) for s in segs)
 
 
 # Commands that reach the network or install software: they still ask, and run with the network when allowed.
@@ -633,6 +682,26 @@ DELETES = re.compile(
     r"|\bfind\b[^;&|\n]*\s-(?:delete\b|exec(?:dir)?\s+(?:\S*/)?rm\b)"
     r"|\bshutil\.rmtree\b|\bos\.(?:remove|unlink|rmdir|removedirs)\b|\.unlink\s*\(|\.rmdir\s*\(|\bRemove-Item\b"
     r"|\bfs\.(?:rm|unlink|rmdir)\b|\.(?:rmSync|unlinkSync|rmdirSync)\s*\(|\bunlink\s*\(", re.I)
+
+
+_DELETE_PROGS = frozenset({"del", "erase", "rd", "trash", "trash-put", "gtrash", "rimraf"})
+_DELETING_TOOL = re.compile(r"(?:^|_)(?:delete|remove|forget|trash|erase|wipe|purge|destroy|drop)(?:_|$)", re.I)
+
+
+def deletes(cmd: str) -> bool:
+    """Some step of the command deletes: its yes is for this once, never for a folder or a chat."""
+    if DELETES.search(cmd or ""):
+        return True
+    for seg in _segments(cmd or ""):
+        w = _tokens(seg) or seg.split()
+        if w and (_prog_name(w[0]).lower() in _DELETE_PROGS or [os.path.basename(w[0]), *w[1:2]] == ["gio", "trash"]):
+            return True
+    return False
+
+
+def deleting_tool(name: str) -> bool:
+    """A tool whose name says that it deletes (delete_scheduled_task, memory_forget)."""
+    return bool(_DELETING_TOOL.search(str(name or "").replace("-", "_").split("__")[-1]))
 
 
 def _deletes_unasked_ok(cmd: str, root, cwd=None, made=None) -> bool:
@@ -1235,14 +1304,20 @@ def open_office_write(cmd: str, root, cwd=None) -> str:
     return ""
 
 
-def approve_with_scope(approve, kind, title, detail, scope: str):
-    """Call an approver, passing `scope` only when its signature accepts it."""
+def approve_with_scope(approve, kind, title, detail, scope: str, save: bool = True):
+    """Call an approver, passing `scope` (what a yes for the chat covers) and `save` (False: there is nothing to save for
+    the folder, so that choice is not offered) only when its signature accepts them."""
     try:
         ps = inspect.signature(approve).parameters
-        ok = "scope" in ps or any(p.kind is p.VAR_KEYWORD for p in ps.values())
+        anything = any(p.kind is p.VAR_KEYWORD for p in ps.values())
     except (TypeError, ValueError):
-        ok = False
-    return approve(kind, title, detail, scope=scope) if ok and scope else approve(kind, title, detail)
+        ps, anything = {}, False
+    more = {}
+    if scope and (anything or "scope" in ps):
+        more["scope"] = scope
+    if not save and (anything or "save" in ps):
+        more["save"] = False
+    return approve(kind, title, detail, **more)
 
 
 # --- the saved rule file (G-05) -------------------------------------------------------------------------------
@@ -1255,14 +1330,16 @@ def project_path(root) -> Path:
     return Path(root) / ".meshpool" / "permissions.json"
 
 
-def check_rule(rule) -> str:
-    """"" when the rule is acceptable, else why not."""
+def check_rule(rule, kind: str = "") -> str:
+    """"" when the rule is acceptable (for the list `kind`: allow, ask or deny), else why not."""
     if not isinstance(rule, str) or not rule.strip():
         return "The rule is empty."
     if len(rule) > 300 or "\n" in rule or "\r" in rule:
         return "A rule is one line of at most 300 characters."
     if rule.strip().startswith("bash:") and not rule.strip()[5:].strip():
         return "A bash rule needs a command pattern, for example bash:npm test*."
+    if kind == "allow" and bare_command_rule(rule.strip()):
+        return "A rule that allows every command is not used. Name the command, for example bash:npm test*."
     return ""
 
 
@@ -1276,8 +1353,8 @@ def _edit(path, kind: str, rule: str, add: bool) -> dict:
     if kind not in ("allow", "ask", "deny"):
         raise ValueError("kind is allow, ask or deny")
     rule = rule.strip()
-    if add and check_rule(rule):
-        raise ValueError(check_rule(rule))
+    if add and check_rule(rule, kind):
+        raise ValueError(check_rule(rule, kind))
 
     def fn(d):
         d = d if isinstance(d, dict) else {}

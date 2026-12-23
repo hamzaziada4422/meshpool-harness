@@ -209,6 +209,39 @@ def failed_test_ids(out: str) -> list:
     return seen
 
 
+_SED_ADDR = r"(?:\d+|\$|/(?:[^/\\\n]|\\.)*/I?)"
+_SED_STEP = re.compile(r"\s*(?:" + _SED_ADDR + r"(?:,\+?" + _SED_ADDR + r")?\s*)?!?\s*(?:[pdqnNPDGHhgx=]\s*(?=[;}]|$)|"
+                       r"(?:s|y)(?P<d>[^\w\s\\;])(?:(?!(?P=d))[^\\\n]|\\.)*(?P=d)(?:(?!(?P=d))[^\\\n]|\\.)*(?P=d)[gIipm0-9]*\s*(?=[;}]|$)"
+                       r"|[{}]\s*;?|$)\s*;?")
+
+
+def _sed_reads(rest: list) -> bool:
+    """Every sed command only prints or changes what goes to the screen. sed's own e runs a program, r reads another
+    file and w writes one ("sed '1e id' a.csv" ran a command with no question): none of these, and no script file."""
+    scripts, i, got = [], 0, False
+    while i < len(rest):
+        a = rest[i]
+        if a in ("-e", "--expression"):
+            scripts.append(rest[i + 1] if i + 1 < len(rest) else "w")
+            got, i = True, i + 1
+        elif a.startswith("--expression="):
+            scripts.append(a.split("=", 1)[1])
+            got = True
+        elif a.startswith("-") and a != "-" and not re.fullmatch(r"-[nErsuz]+|--(?:quiet|silent|regexp-extended|separate|posix|debug|version|help)", a):
+            return False                                   # -i, -f FILE, -ne SCRIPT: not judged here
+        elif not a.startswith("-") and not got and not scripts:
+            scripts.append(a)
+        i += 1
+    for s in scripts:
+        at = 0
+        while at < len(s):
+            m = _SED_STEP.match(s, at)
+            if not m or m.end() == at:
+                return False
+            at = m.end()
+    return True
+
+
 def read_only(cmd: str) -> bool:
     """Conservative check that a shell command only reads (safe to run beside others). Unknown means False."""
     import re
@@ -226,18 +259,15 @@ def read_only(cmd: str) -> bool:
         if not w:
             continue
         prog, rest = w[0].rsplit("/", 1)[-1], w[1:]
-        if prog not in _RO_PROGS:
-            return False
-        if prog == "sed" and any(a.startswith("-i") or a == "--in-place" for a in rest):
-            return False
+        if prog not in _RO_PROGS or "/" in w[0] and not re.match(r"/(?:usr/(?:local/)?|opt/homebrew/)?s?bin/", w[0]):
+            return False                                   # ./ls is the folder's own program, whatever it is called
         if prog == "awk" and ("system" in seg or "getline" in seg):
             return False
         if prog == "sort" and any(a == "-o" or a.startswith(("--output", "-o")) for a in rest):
             return False
         if prog == "find" and any(a in ("-fprint", "-fprint0", "-fprintf", "-fls") for a in rest):
             return False
-        if prog == "sed" and any(re.search(r"(^|[;\s{])[wWeE]\s*\S|^s(.).*?\1.*?\1[gIpm0-9]*[we]", a)
-                                 for a in rest if not a.startswith("-")):
+        if prog == "sed" and not _sed_reads(rest):
             return False
         if prog in ("rg", "grep", "egrep", "fgrep") and any(a in ("-z", "--search-zip", "--pre") or a.startswith("--pre=")
                                                            for a in rest):

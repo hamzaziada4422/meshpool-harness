@@ -254,7 +254,7 @@ def test_scheduling_a_task_asks_in_plain_words(tmp_path):
     a = Agent(str(tmp_path), mode="ask", emit=lambda e: None,
               approve=lambda kind, title, detail, *x, **k: seen.append(title) or ("yes", ""))
     a._permit("mcp__meshpool-assistant__schedule_task", {"name": "Monday summary", "prompt": "x", "when": "weekly"})
-    assert seen and seen[0] == 'Schedule a task "Monday summary"?', seen
+    assert seen and seen[0] == f"Every Monday at 09:00 in {tmp_path.name}: x?", seen       # 0.0.52: when, where and what, not its name
     assert "meshpool-assistant" not in seen[0]
 
 
