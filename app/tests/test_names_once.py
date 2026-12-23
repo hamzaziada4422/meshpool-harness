@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1]
+DEF = re.compile(r"^([ \t]*(?:async def|def|class)[ \t]+\w+)", re.M)
 
 
 def _twice(body: list, where: str) -> list[str]:
@@ -31,7 +32,13 @@ def test_two_functions_with_one_name_are_found():
 def test_no_python_file_defines_a_name_twice():
     files = [f for d in ("meshpool_harness", "engines") for f in sorted((APP / d).rglob("*.py"))]
     assert len(files) > 100
-    assert [x for f in files for x in _twice(ast.parse(f.read_text(encoding="utf-8")).body, str(f.relative_to(APP)))] == []
+    out = []
+    for f in files:
+        src = f.read_text(encoding="utf-8")
+        names = DEF.findall(src)
+        if len(set(names)) < len(names):                            # only these need the slower parse
+            out += _twice(ast.parse(src).body, str(f.relative_to(APP)))
+    assert out == []
 
 
 def test_no_two_scripts_of_the_page_define_the_same_name():
