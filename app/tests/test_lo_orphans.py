@@ -188,6 +188,22 @@ def test_sigint_still_raises_keyboardinterrupt(tmp_path):
     assert not _gone_within(runs, 5)
 
 
+def test_the_signal_tests_do_not_depend_on_how_the_suite_was_started(tmp_path):
+    """nohup and a shell's background job start the suite with SIGHUP and SIGINT ignored, and a program inherits that:
+    the callers above then outlived the signals sent to them. A caller starts with both at their default."""
+    old = {s: signal.signal(s, signal.SIG_IGN) for s in (signal.SIGINT, signal.SIGHUP)}
+    try:
+        p = _caller(tmp_path, """
+            import signal
+            print([signal.getsignal(s) == signal.SIG_IGN for s in (signal.SIGINT, signal.SIGHUP)])
+            """)
+    finally:
+        for s, h in old.items():
+            signal.signal(s, h)
+    out, err = p.communicate(timeout=30)
+    assert out.strip() == "[False, False]", err
+
+
 def test_an_ignored_signal_stays_ignored(monkeypatch):
     from meshpool_harness import lo_run
     old = signal.getsignal(signal.SIGHUP)
