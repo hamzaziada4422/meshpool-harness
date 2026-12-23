@@ -203,7 +203,7 @@ FIELD = """() => { const f = document.querySelector('#col .msg-user.editing text
 def test_the_field_stays_in_view_when_a_message_with_files_is_edited(page, app, size):
     _start(page, app, "hi there")
     page.set_viewport_size({"width": size[0], "height": size[1]})
-    files = [_pic("till.png"), _pic("p1.png"), _txt("costs.csv", "item,cost\nrent,1200\n"), _txt("lease.csv", "rent,900\n"), _txt("sales.csv", "a,b\n")]
+    files = [_pic("till.png"), _pic("p1.png"), _txt("costs.csv", "item,cost\nrent,1200\n"), _txt("lease.csv", "rent,900\n"), _txt("units.csv", "a,b\n")]
     for n in (2, 3):
         _attach(page, *files)
         _send(page, app, f"What does this cost, round {n}?", n)
