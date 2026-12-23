@@ -14,7 +14,8 @@ from functools import lru_cache
 _LOOSE = re.compile(r"(?i)^(?:a|an|the|of|to|in|on|at|for|by|and|or|with|from|into|as|its|our|your|&|في|من|إلى|على|عن|و|أو)$")
 _CUT = re.compile("(?<=\\w[-\u2010\u2013])(?=\\w)")          # where Office may break a word
 WIDE = (0.96, 1.0, 1.06)                                    # the drawn face against the measured one
-WIDE_AR = (0.86, 1.0, 1.12)                                 # Arabic is drawn in another face than it is measured in
+WIDE_AR = (0.86, 1.0, 1.26)                                 # Arabic is drawn in another face than it is measured in: the widest
+                                                            # (DejaVu Sans Bold) sets three words of a title 26% wider
 
 
 @dataclass
@@ -96,13 +97,15 @@ def fit_words(text: str, w: float, path, sizes, most: int = 3, ok=None, fair: fl
             if ok and not ok(f):
                 break
             costs = [_price(x, few) for x in laid]
-            if None in costs:
-                continue
+            if None in costs or (faces is WIDE_AR and len({len(x) for x in laid}) > 1):
+                continue                                    # as many lines in every face, or broken by hand below: a title
+                                                            # that took one line more ran into its subtitle
             cost = max(costs) + 0.4 * step + (0.5 if len({len(x) for x in laid}) > 1 else 0)
             if best is None or cost < best[0] - 0.02:
                 best = (cost, f)
-    if best is not None and best[0] < fair:
-        return best[1]
+    if best is not None and best[0] < fair and faces is not WIDE_AR:
+        return best[1]                                      # (in Arabic few widths suit every face: the small type of one that does
+                                                            # is weighed against larger lines broken by hand)
     made = _by_hand(text, words, space, w, faces[-1], sizes, most, ok, few)
     if made is not None and (best is None or made[0] < best[0]):
         return made[1]

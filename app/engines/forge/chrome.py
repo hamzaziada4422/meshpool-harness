@@ -6,7 +6,7 @@
 - running chrome: client and advisor logos in the header, "Strictly Private & Confidential" and a DRAFT tag in the top
   row, optional tracker tabs at the foot that show the current section.
 Options come from the brand dict of render() (brand.render_kwargs, or chrome_look() from the request's words); defaults
-are the banker's: confidentiality mark off unless the request, template or brand asks for it, draft off, tracker off, no dividers unless the deck is long or asked for.
+are the banker's: confidentiality mark off unless the request, template or brand asks for it, draft off, tracker only in a long deck without an agenda, no dividers unless the deck is long or asked for.
 Arabic decks: apply_rtl mirrors every shape of a slide whose title is Arabic; mirrored_align() fixes the text alignment
 of the shapes drawn here so right-aligned numbers hug the new edge.
 """
@@ -34,7 +34,7 @@ CONF_TEXT = "Strictly Private & Confidential"
 CONF_TEXT_AR = "سري للغاية"
 DRAFT_TEXT = "DRAFT"
 DRAFT_TEXT_AR = "مسودة"
-DEFAULTS = {"confidential": False, "draft": False, "tracker": False, "cover_style": None, "cover_image": None,
+DEFAULTS = {"confidential": False, "draft": False, "tracker": None, "cover_style": None, "cover_image": None,
             "client_logo": None, "advisor_logo": None, "client": None, "advisor": None, "dividers": None}
 MARK_PT = 10                                    # overlay text is never below 10 pt (the diagram rule)
 TRACK_Y, TRACK_H = 7.24, 0.22                    # tracker tabs: below the source line, above the slide's edge
@@ -99,7 +99,7 @@ def chrome_look(task: str, options: dict | None = None) -> dict:
     if re.search(r"\bdraft\b(?! (?:of|a|an|the|version))|\bwork in progress\b|\bfor discussion only\b", t):
         out["draft"] = True
     if re.search(r"\b(?:tracker|section|navigation|chapter)\s+tabs?\b|\btabs? (?:at|along) the (?:bottom|foot)\b", t):
-        out["tracker"] = True
+        out["tracker"] = not re.search(r"\b(?:no|without|drop|remove|omit|skip)\b[^.;,]{0,24}\btabs?\b", t)
     for word, style in (("diagonal", "diagonal"), ("curved", "band"), ("curve", "band"), ("band cover", "band"),
                         ("photo cover", "photo"), ("picture cover", "photo")):
         if word in t:
@@ -307,16 +307,25 @@ def logo_reserve(s=None) -> float:
 
 
 # ------------------------------------------------------------------ tracker tabs
+def tabs_y(slides, secs, agenda: bool) -> float:
+    """Where the tabs of this deck stand, 0 for none: when they are asked for; by default over ten slides without an agenda. A client's
+    template has no place for them (its own line over the title names the section)."""
+    from . import client_frame as CLF
+    want = _brand().get("tracker")
+    if len(secs) < 2 or CLF.frame() or not (len(slides) > 10 and not agenda if want is None else want):
+        return 0.0
+    return TRACK_Y
+
+
 def tracker(ctx, s, sl) -> None:
     """Tabs along the foot, one per section, the current one dark (the equity-research decks' navigator)."""
     from . import render as R
-    if not _brand().get("tracker"):
+    if not ctx.tabs:
         return
     secs = getattr(ctx, "sections", None) or []
     cur = str(s.get("section") or "").strip().lower()
     if len(secs) < 2 or not cur or s.get("archetype") in R.DIVIDERS:
         return
-    secs = secs[:7]
     if cur not in [x["title"].strip().lower() for x in secs]:       # a page outside the sections (the summary)
         return
     k = len(secs)
@@ -326,26 +335,13 @@ def tracker(ctx, s, sl) -> None:
         x, w = R.colx24(a), R.colx24(b) + R.CW - R.colx24(a)
         tab = R._fill(sl, x, TRACK_Y, w, TRACK_H, TC.TEXT_1 if on else TC.BACKGROUND_2, f"ov_TrackerTab{i + 1}")
         label = f"{int(sec['no']):02d}  {sec['title']}" if str(sec["no"]).isdigit() else sec["title"]
+        label = label if on or k <= 7 else str(sec["no"]).zfill(2)      # many sections: their numbers, and the name of this one
         sz = MARK_PT
         while R._need_w(label, sz, on) > w - 0.12 and len(label.split()) > 2:
             label = " ".join(label.split()[:-1])             # never below 8 pt: the name is shortened, whole words
         R._shape_text(tab, [{"text": label, "size": sz, "bold": on, "numbers": False, "align": PP_ALIGN.CENTER,
                              "color": TC.BACKGROUND_1 if on else TC.ACCENT_6}], None, None,
                       (x + 0.04, TRACK_Y, w - 0.08, TRACK_H), MSO_ANCHOR.MIDDLE)
-
-
-def one_line_source(blocks: list[dict], text: str, sw: float) -> list[dict]:
-    """With tracker tabs under it the source keeps to one line: whole clauses, the rest goes to the checks."""
-    from . import render as R
-    if R._need(blocks, sw) <= 0.2:
-        return blocks
-    keep = ""
-    for c in R._clauses(text):
-        cand = (keep + c).rstrip(" ;,")
-        if keep and R._need([{"text": cand, "size": R.T["src"] - 1, "numbers": False}], sw) > 0.2:
-            break
-        keep += c
-    return [{"text": (keep or text).rstrip(" ;,"), "size": R.T["src"] - 1, "numbers": False}]
 
 
 # ------------------------------------------------------------------ covers

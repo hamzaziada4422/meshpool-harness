@@ -7,7 +7,8 @@ rules and the style pack, never by the content model. No model calls, no network
 
 For every brief: render -> validate (P0-P20 with the LibreOffice render) -> ooxml_check -> page PNGs and a contact
 sheet. Writes OUT_DIR/summary.json and prints one line per deck. Decks, PNGs and contact sheets stay in OUT_DIR,
-outside the repo.
+outside the repo. The decks are drawn as one user would make them, one after the other, so no two in a row look alike
+(engines/forge/look_memory.py); a deck's look can therefore differ between splits.
 """
 from __future__ import annotations
 
@@ -65,7 +66,8 @@ def placeholders(pptx: Path) -> list[str]:
     return hits
 
 
-def run_one(d: Path, out: Path, style: str | None, png: bool) -> dict:
+def run_one(d: Path, out: Path, style: str | None, png: bool, past: list | None = None) -> dict:
+    from engines.forge import look_memory
     from engines.forge.build import bookends
     from engines.forge.ooxml_check import check as ooxml
     from engines.forge.render import render
@@ -81,7 +83,10 @@ def run_one(d: Path, out: Path, style: str | None, png: bool) -> dict:
         from engines.forge import styles
         kw = styles.render_kwargs(style)
     t0 = time.time()
-    r = render(json.loads(json.dumps(slides)), str(pptx), carry=False, density=density, **kw)
+    drawn = json.loads(json.dumps(slides))
+    look_memory.begin(drawn, past if past is not None else [])
+    r = render(drawn, str(pptx), carry=False, density=density, **kw)
+    look_memory.keep(drawn, past if past is not None else [])
     t_render = time.time() - t0
     prov = json.loads(Path(r["provenance"]).read_text())
     rules = load_rules()
@@ -122,9 +127,9 @@ def main():
     ap.add_argument("--no-png", action="store_true")
     a = ap.parse_args()
     out = Path(a.out)
-    recs = []
+    recs, past = [], []
     for d in briefs(a.split):
-        rec = run_one(d, out / d.name, a.style, not a.no_png)
+        rec = run_one(d, out / d.name, a.style, not a.no_png, past)
         recs.append(rec)
         print(f"{rec['id']:<28} pass {rec['passed']:>2}  fail {','.join(rec['failed']) or '-':<24} "
               f"P20 max {rec['p20_empty_share_max']}  overflow {rec['overflow_failures']}  ooxml {rec['ooxml_clean']}",

@@ -28,6 +28,7 @@ from engines.forge.render import _PERIOD, ARCHETYPES, firm_mode, render  # noqa:
 from engines.forge.common import numbers as _numbers  # noqa: E402
 from engines.forge.validate_pptx import validate  # noqa: E402
 from engines.forge import fit as FT  # noqa: E402
+from engines.forge import look_memory  # noqa: E402
 from engines.forge import vizgraph as VG  # noqa: E402
 from engines.forge import writer_rules as WR  # noqa: E402
 from engines.forge import table_skill as TS  # noqa: E402
@@ -5125,6 +5126,7 @@ built by the engine: do not write them.""",
                   "request": GR.request_of(brief), "today": _today().isoformat()}
         guarded, restored_ = 0, []
         LP_ = None
+        look_memory.begin(slides)             # not the cover and closing of the deck this user made before
         for _ in range(6):                    # a designed page that fails its checks is redrawn by its archetype
             specs, view_ = designed()
             r = render(view_, str(pptx), carry=False, theme=theme, density=density, template=template,
@@ -6045,6 +6047,7 @@ slide JSON.
         VG.learn_from_build(task_id, slides, res, reviews, rounds, left, (r or {}).get("drawn_kinds"))
     except Exception as _vx:  # noqa: BLE001 - learning never fails a build
         swallowed(_vx, "forge.build.viz_record")
+    look_memory.keep(slides)
     (out / "slides.json").write_text(json.dumps(slides, indent=1))
     (out / "facts.json").write_text(json.dumps(facts + [f for v in verify_calcs(slides, facts, rules)[0].values()
                                                          for f in v], indent=1))

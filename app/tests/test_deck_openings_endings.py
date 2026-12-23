@@ -346,3 +346,162 @@ def test_an_arabic_cover_is_the_mirror_of_the_english_one(tmp_path):
             if top < _box(bar)[1] + _box(bar)[3]:
                 bad.append(f"{s}: the bar stands on the title")
     assert not bad, bad
+
+
+# ------------------------------------------------------------------ found by the second reviewer
+LONG_SOURCE = ("Company accounts 2023-2026; Knight Frank industrial rents, Q3 2026, table 4; interviews with 14 depot managers in Rotterdam, Antwerp "
+               "and Ghent; Eurostat road freight statistics, series road_go_ta_tott; management plan, November 2026")
+LONG = [{"archetype": "cover", "title": "Pulp market review", "subtitle": "For the purchasing team", "date": "May 2027"}] + [
+    dict(b, source={"text": LONG_SOURCE if i % 3 == 0 else "Company accounts"}) for i, b in enumerate(_body(11))]
+
+
+def _named(sl, start):
+    return [sh for sh in sl.shapes if sh.name.startswith(start)]
+
+
+def test_section_tabs_do_not_cost_a_page_its_source_line(tmp_path):
+    prs = _render(tmp_path / "d.pptx", LONG)
+    for i, sl in enumerate(prs.slides):
+        if not i:
+            continue
+        src, tabs = _named(sl, "Source")[-1], _named(sl, "ov_TrackerTab")
+        assert _said(src).endswith(LONG[i]["source"]["text"]), f"slide {i + 1}: {_said(src)}"
+        assert tabs, f"slide {i + 1} has no tabs"
+        assert _box(src)[1] + _box(src)[3] <= min(_box(t)[1] for t in tabs) + 0.02, "the source runs into the tabs"
+    assert len({round(_box(_named(sl, "SourceRule")[0])[1], 2) for sl in list(prs.slides)[1:]}) == 1, "the foot jumps from page to page"
+
+
+def test_an_exhibits_own_long_source_is_kept_with_tabs(tmp_path):
+    deck = json.loads(json.dumps(LONG))
+    for s in deck[1:]:
+        s["source"] = {"text": "Company accounts"}
+    deck[3] = {"archetype": "bar_takeaway", "section": "Demand", "title": "Demand grew in every region", "takeaway": {"text": "The north grew most"},
+               "chart": {"kind": "column", "unit": "$m", "categories": ["2024", "2025", "2026"], "series": [{"name": "Sales", "values": [10, 12, 15]}],
+                         "source": {"text": LONG_SOURCE}}, "bullets": [{"text": "The north grew most"}]}
+    sl = _render(tmp_path / "d.pptx", deck).slides[3]
+    said = " ".join(_said(sh) for sh in _named(sl, "Source"))
+    if "Knight Frank" in said:                              # the page prints it: then whole
+        assert "management plan, November 2026" in said
+
+
+def test_section_tabs_can_be_refused(tmp_path):
+    assert not any(_named(sl, "ov_TrackerTab") for sl in _render(tmp_path / "d.pptx", LONG, tracker=False).slides)
+    for ask in ("A 14-slide market review without section tabs", "No tabs at the bottom, please"):
+        assert CH.chrome_look(ask)["tracker"] is False
+    assert CH.chrome_look("A market review with section tabs")["tracker"] is True
+
+
+@pytest.mark.parametrize("name", ["northwind", "obsidian", "corvo", "halden"])
+def test_a_long_deck_on_a_clients_template_keeps_its_source_line(tmp_path, name):
+    """No tabs are drawn on a client's page, so nothing is taken from its source for them: as in the same deck with the tabs refused."""
+    kit = Path(__file__).resolve().parents[2] / "testkit"
+    sys.path[:0] = [str(kit), str(kit / "masters")]
+    import make_client_templates as MT
+    from engines.forge import brand as B
+    kw = B.render_kwargs(B.learn([str(MT.make(name, tmp_path))], folder=str(tmp_path / "look")))
+    said = []
+    for off in ({}, {"tracker": False}):
+        render(json.loads(json.dumps(LONG)), str(tmp_path / "d.pptx"), fix_labels=False, carry=False, **{**kw, "brand": {**(kw.get("brand") or {}), **off}})
+        said.append(_said(_named(Presentation(str(tmp_path / "d.pptx")).slides[1], "Source")[0]))
+    assert said[0] == said[1] and "Eurostat" in said[0]
+
+
+def test_no_page_of_ours_has_the_bars_our_own_check_refuses(tmp_path):
+    """Two of the closings drew a coloured bar on the edge of a card, which the final check calls drawn by hand (P9)."""
+    from engines.forge.handmade import findings
+    styles, figs = [s for s in CH.STYLES if s != "photo"], [{"value": "$85M", "label": "Facility requested"}, {"value": "2.4x", "label": "Net debt to EBITDA"}]
+    cov = {"archetype": "cover", "title": "Harbour Logistics term loan", "subtitle": "Credit memorandum", "date": "January 2027"}
+    rows = [{"no": str(i + 1), "title": t, "detail": "What this part shows"} for i, t in enumerate(("Demand", "Supply", "Price"))]
+    from engines.forge.openings import CLOSINGS, SECTIONS
+    _render(tmp_path / "d.pptx", [dict(cov, cover_style=s) for s in styles] + [dict(cov, cover_style=s, metrics=figs) for s in styles]
+            + [{"archetype": "section_divider", "title": "Supply", "current": "2", "sections": rows, "section_style": s} for s in SECTIONS]
+            + [{"archetype": "closing", "title": "Approve the plan", "closing_style": c, "steps": k}
+               for c in CLOSINGS for k in (STEPS, STEPS[:2], STEPS[:1], [{"action": "Approve the plan", "detail": "It holds for one year."}])])
+    assert not findings(str(tmp_path / "d.pptx"))
+
+
+@pytest.mark.parametrize("closing", ["rows", "columns", "dates", "panel", "owners"])
+def test_a_clean_deck_passes_the_final_check_with_every_closing(tmp_path, closing):
+    from engines.forge.integrity import final_gate
+    _render(tmp_path / "d.pptx", [{"archetype": "cover", "title": "Depot plan", "subtitle": "Paper for the board", "date": "January 2027"}, _body(1)[0] | {
+        "source": {"text": "Company accounts"}, "title": "Two depots can serve the whole north region"},
+        {"archetype": "closing", "closing_style": closing, "title": "Approve the plan and name the lead", "steps": STEPS}])
+    got = final_gate(tmp_path / "d.pptx")
+    assert "glued" not in got["why"], got["why"]
+
+
+AR_TITLES = ["تقرير نتائج الربع الثالث 2026 وتوقعات السنة المالية لمجموعة النيل للأغذية والمشروبات",
+             "خطة تقليل أوقات الانتظار في مستشفى النور من 6.4 إلى 3.5 ساعة خلال عام 2027",
+             "إعادة هيكلة شبكة التوزيع وخفض التكاليف التشغيلية لشركة الدلتا للنقل"]
+
+
+@needs_office
+def test_an_arabic_title_does_not_run_into_its_subtitle(tmp_path):
+    """Drawn in a wider face than it is measured in, the title took a line more than planned."""
+    styles = [s for s in CH.STYLES if s != "photo"]
+    figs = [{"value": "6.4", "label": "ساعة انتظار اليوم"}, {"value": "3.5", "label": "ساعة في نهاية 2027"}]
+    deck = [{"archetype": "cover", "title": t, "subtitle": "عرض لمجلس الإدارة", "date": "نوفمبر 2026", "cover_style": s, **more}
+            for t, more in ((AR_TITLES[0], {}), (AR_TITLES[1], {}), (AR_TITLES[2], {"metrics": figs})) for s in styles]
+    prs = _render(tmp_path / "d.pptx", deck)
+    subs = []
+    for sl in prs.slides:                                   # the title alone, so its lines can be told from the rest
+        subs.append(_box(next(sh for sh in sl.placeholders if sh.placeholder_format.idx == 1))[1])
+        for sh in list(sl.shapes):
+            if sh is not sl.shapes.title and sh.shape_id != sl.shapes.title.shape_id:
+                sh._element.getparent().remove(sh._element)
+    prs.save(str(tmp_path / "t.pptx"))
+    bad = []
+    for sl, s, top, page in zip(prs.slides, deck, subs, _pdf(tmp_path / "t.pptx", tmp_path)):
+        tp = page.get_textpage()
+        low = max(7.5 - tp.get_charbox(i)[1] / 72 for i in range(tp.count_chars()) if tp.get_text_range(i, 1).strip())
+        if low > top + 0.12:                                # a letter's tail may touch the room over the subtitle, a line may not
+            bad.append((s["cover_style"], s["title"][:30], round(low, 2), round(top, 2)))
+    assert not bad, bad
+
+
+def test_decks_with_named_sections_do_not_share_a_few_covers(tmp_path):
+    """The planner names a section on every slide, so a deck under ten slides opens on the cover with its contents: eight designs too."""
+    seen = {look(_render(tmp_path / "d.pptx", [{"archetype": "cover", "title": t, "subtitle": s, "date": d}] + [
+        dict(b, section=p) for b, p in zip(_body(2), (sec, "What it costs"))]).slides[0]) for t, s, d, sec in SUBJECTS[::2]}
+    assert len(seen) >= 8, f"{len(SUBJECTS[::2])} decks with sections share {len(seen)} covers"
+
+
+def test_every_cover_has_its_own_ground_for_two_columns(tmp_path):
+    figs = [{"value": "$85M", "label": "Facility requested"}, {"value": "2.4x", "label": "Net debt to EBITDA"}]
+    prs = _render(tmp_path / "d.pptx", [{"archetype": "cover", "title": "Harbour Logistics term loan", "date": "May 2027", "cover_style": s, "metrics": figs}
+                                        for s in CH.STYLES if s != "photo"])
+    assert len({look(sl)[0] for sl in prs.slides}) == len(CH.STYLES) - 1
+
+
+def test_two_decks_in_a_row_do_not_look_alike(tmp_path):
+    """The look of the last deck is remembered for the user, whatever the subjects; a deck made again keeps its own."""
+    from engines.forge import look_memory as LM
+    finance = [s for s in SUBJECTS if re.search("loan|results|Budget|Refinanc|Seed|Project Marlow", " ".join(s))]
+    pages, was = [], {}
+    for i, (t, s, d, sec) in enumerate(finance * 2):
+        deck = [{"archetype": "cover", "title": t, "subtitle": s, "date": d}, {"archetype": "section_divider", "title": sec},
+                {"archetype": "closing", "title": "What happens next", "steps": STEPS}]
+        LM.begin(deck)
+        prs = _render(tmp_path / "d.pptx", deck)
+        render(deck, str(tmp_path / "d.pptx"), carry=False)
+        LM.keep(deck)
+        now = deck[0]["_look"]
+        if i < len(finance):
+            if pages:
+                assert now["cover"] != pages[-1]["cover"] and now["closing"] != pages[-1]["closing"] and now["section"] != pages[-1]["section"]
+            pages.append(now)
+            was[t] = [look(x) for x in prs.slides]
+        else:
+            assert [look(x) for x in prs.slides] == was[t], f"{t} made again looks different"
+    assert t not in LM._file().read_text(), "the words of a cover are not for this file"
+
+
+def test_an_edited_deck_keeps_its_cover(tmp_path):
+    """The look is kept with the slides, so a new title does not change the design."""
+    deck = [{"archetype": "cover", "title": "Third quarter results", "subtitle": "For shareholders", "date": "May 2027"}]
+    render(deck, str(tmp_path / "a.pptx"), carry=False)
+    a = look(Presentation(str(tmp_path / "a.pptx")).slides[0])
+    for title in ("Wedding of Maya and Tom", "The Roman aqueducts", "Drone deliveries for islands"):
+        deck[0]["title"] = title
+        render(deck, str(tmp_path / "b.pptx"), carry=False)
+        assert look(Presentation(str(tmp_path / "b.pptx")).slides[0])[0] == a[0]

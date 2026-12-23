@@ -70,10 +70,10 @@ DENSE = {"cell": 10, "lead": 10, "head": 14, "num": 20, "label": 10}            
 ARGUMENT = {"intro": 14, "bullet": 12, "callout": 12, "exhibit": 16, "unit": 12}  # exhibit + argument (page 3)
 FIRM = ""                   # a user's deck never carries the product name: the footer is empty unless a brand sets one
 BRAND = {"firm": None, "footer": None, "logo": None, "footer_left": None, "head_reserve": None, "footer_right": None, "footer_every": None,
-         "confidential": False, "draft": False, "tracker": False, "cover_style": None, "cover_image": None,
+         "confidential": False, "draft": False, "tracker": None, "cover_style": None, "cover_image": None,
          "client_logo": None, "advisor_logo": None, "client": None, "advisor": None, "dividers": None}   # the company look for this render (engines/forge/brand.py); the chrome keys: engines/forge/chrome.py
 BRAND_OFF = {"firm": None, "footer": None, "logo": None, "footer_left": None, "head_reserve": None, "footer_right": None, "footer_every": None,
-             "confidential": False, "draft": False, "tracker": False, "cover_style": None, "cover_image": None,
+             "confidential": False, "draft": False, "tracker": None, "cover_style": None, "cover_image": None,
              "client_logo": None, "advisor_logo": None, "client": None, "advisor": None, "dividers": None}
 _BASE = {"T": dict(T), "DENSE": dict(DENSE), "ARGUMENT": dict(ARGUMENT)}
 DENSITY = {"mode": "balanced", "bump": 1}       # deck density (engines/forge/density.py); set by render()
@@ -1471,6 +1471,8 @@ class Ctx:
         self.card_pages = []          # slides drawn as full-height icon cards (pillars): a process after one is phases
         self.drawn = {}              # slide number -> the chart kinds really drawn (the visualization graph learns from it)
         self.look = {}                # the deck's cover, section page and closing (openings.deck_look)
+        self.tabs = 0.0               # where the tracker tabs stand (chrome.tabs_y); 0: this deck has none
+        self.tabs_off = 0             # the page that goes without them, for its source line
         self.pages = []               # (page, section) of every page drawn: the agenda's page ranges (chrome.py)
         self.agenda_slots = []        # agenda rows waiting for their page range
         self.plan = {}                # slide number -> the cells its plan fills (plan_cells), for the check after
@@ -1901,24 +1903,55 @@ def _notes_and_source(ctx, s, sl, n):
         src = {"text": s["_cited_source"]}
     if src.get("text"):
         _rule(sl, LEFT, FOOT_RULE_Y, RIGHT - LEFT, TC.TEXT_1, 0.5, "SourceRule")
-        from .common import is_rtl as _rtl
-        t = (src["text"] if re.match(r"(?i)^(sources?|notes?|المصدر|المصادر|ملاحظة|ملاحظات)\s*[:：]", src["text"].strip()) else
-             ("المصدر: " if _rtl(src["text"]) else "Source: ") + src["text"])
-        sx, sw = span(0, 9)
-        if BRAND.get("footer_left") and BRAND["footer_left"] > sx:   # a firm master's logo in the corner: the
-            fl = min([colx24(i) for i in range(COLS) if colx24(i) >= BRAND["footer_left"] - 1e-6] or [sx])
-            sw, sx = sw - (fl - sx), fl                               # line starts on the next column (P7)
-        if BRAND.get("footer_every") and BRAND.get("footer"):   # a long footer the request spells out: the source
-            lx_ = _label_x(BRAND["footer"] + "      00", RIGHT)    # ends a column before it, on the grid
-            sw = min(sw, max([colx24(i) + CW for i in range(COLS) if colx24(i) + CW <= lx_ - GUT + 1e-6]
-                             or [sx + 2.0]) - sx)
+        t, sx, sw = _source_place(src["text"])
         sb = source_blocks(t, sw)
-        if BRAND.get("tracker"):                      # tracker tabs sit under the source line: one line only
-            from .chrome import one_line_source
-            sb = one_line_source(sb, t, sw)
+        if ctx.tabs and SRC_Y + _need(sb, sw) > ctx.tabs + 0.03:   # a source nobody could count beforehand (_foot_up): the
+            ctx.tabs_off = n                                    # page keeps it whole and goes without its tabs
         if sb[0]["text"] != t:                        # whole clauses kept; what was left out is for the checks
             NT.qa(s, "Source line shortened; the rest: " + t[len(sb[0]["text"]):].strip(" ;,"))
-        _write(_box(sl, sx, SRC_Y, sw, 0.17 if BRAND.get("tracker") else 0.34, "Source"), sb)
+        _write(_box(sl, sx, SRC_Y, sw, 0.17 if ctx.tabs and _need(sb, sw) <= 0.2 else 0.34, "Source"), sb)
+
+
+def _source_place(text) -> tuple[str, float, float]:
+    """The source line's words, where it starts and how wide it may run."""
+    from .common import is_rtl as _rtl
+    t = (text if re.match(r"(?i)^(sources?|notes?|المصدر|المصادر|ملاحظة|ملاحظات)\s*[:：]", text.strip()) else
+         ("المصدر: " if _rtl(text) else "Source: ") + text)
+    sx, sw = span(0, 9)
+    if BRAND.get("footer_left") and BRAND["footer_left"] > sx:   # a firm master's logo in the corner: the
+        fl = min([colx24(i) for i in range(COLS) if colx24(i) >= BRAND["footer_left"] - 1e-6] or [sx])
+        sw, sx = sw - (fl - sx), fl                               # line starts on the next column (P7)
+    if BRAND.get("footer_every") and BRAND.get("footer"):   # a long footer the request spells out: the source
+        lx_ = _label_x(BRAND["footer"] + "      00", RIGHT)    # ends a column before it, on the grid
+        sw = min(sw, max([colx24(i) + CW for i in range(COLS) if colx24(i) + CW <= lx_ - GUT + 1e-6]
+                         or [sx + 2.0]) - sx)
+    return t, sx, sw
+
+
+def _sources_in(v) -> list[str]:
+    """Every source a slide names, its own and those of its exhibits."""
+    if isinstance(v, list):
+        return [t for x in v for t in _sources_in(x)]
+    if not isinstance(v, dict):
+        return []
+    own = v.get("source")
+    return [t for t in (_src_text(x) for x in (own if isinstance(own, list) else [own])) if t] + [
+        t for k, x in v.items() if k not in ("source", "prov") and isinstance(x, (dict, list)) for t in _sources_in(x)]
+
+
+def _foot_up(slides) -> float:
+    """How much higher the foot of every page stands in a deck with tabs: 0, or a line when some page's source takes two. The tabs
+    stand under the source, which used to be cut to one line for them. One height for the deck, so the foot does not jump."""
+    for s in slides:
+        if not isinstance(s, dict) or s.get("archetype") in DIVIDERS:
+            continue
+        own = list(dict.fromkeys(_sources_in(s)))
+        text = own[0] if len(own) == 1 else "; ".join(f"({i + 1}) {t}" for i, t in enumerate(own))      # as cite_parts numbers them
+        if text:
+            t, _x, w = _source_place(text)
+            if _need(source_blocks(t, w), w) > 0.2:
+                return 0.16
+    return 0.0
 
 
 def _page_marks(ctx, s, sl, n):
@@ -1935,7 +1968,8 @@ def _page_marks(ctx, s, sl, n):
     from . import chrome as CH                           # the running chrome: marks, header logos, tracker tabs
     x = CH.top_row(ctx, s, sl)
     CH.head_logos(ctx, s, sl)
-    CH.tracker(ctx, s, sl)
+    if ctx.tabs_off != n:
+        CH.tracker(ctx, s, sl)
     for k, tag in enumerate(reversed(getattr(ctx, "stamps", None) or [])):   # the deck's stamp, on every content
         tw = 0.12 + _need_w(tag, T["tag"], True)                               # slide, above the title glyphs
         x -= tw
@@ -1949,7 +1983,7 @@ def _page_marks(ctx, s, sl, n):
         _rule(sl, LEFT, 0.12, snap(x - LEFT) if x < RIGHT else RIGHT - LEFT, TC.TEXT_1, 0.75, "FrameTop")
     lx = _label_x(label, right) if BRAND.get("footer_every") else colx(10)   # the whole footer on one line
     if right - lx >= 0.3:
-        _write(_box(sl, lx, SRC_Y, right - lx, 0.17 if BRAND.get("tracker") else 0.25, "Firm"),
+        _write(_box(sl, lx, SRC_Y, right - lx, 0.17 if ctx.tabs else 0.25, "Firm"),
                [{"text": label, "size": T["src"] + 1, "numbers": False, "align": PP_ALIGN.RIGHT}])
         page_field(sl.shapes[-1])
 
@@ -7134,7 +7168,7 @@ def _render_deck(slides, out_path, template=None, fix_labels=True, carry=True, t
         PICTURES["allow"] = False
     slides = normalise_currency(slides)
     from . import auto_icons as _AI                          # 0.0.37: no icons unless the user asked
-    slides = _AI.strip(slides)
+    given, slides = slides, _AI.strip(slides)
     _set_icons(icon_set or (theme.get("icon_set") if isinstance(theme, dict) else None))
     BRAND.update({**BRAND_OFF, **{k: v for k, v in (brand or {}).items() if k in BRAND}})
     if template:                                           # the firm's master prints its own tag and logo
@@ -7157,6 +7191,8 @@ def _render_deck(slides, out_path, template=None, fix_labels=True, carry=True, t
         BRAND["footer_left"], BRAND["head_reserve"] = marks_.get("footer_left"), marks_.get("head_reserve")
     template = template or default_template(theme)
     res = _render(slides, out_path, template, carry)
+    from .openings import keep_look
+    keep_look(given, slides)                                 # the drawn slides may be a copy: a deck edited later keeps its cover
     if not fix_labels:
         return res
     if not _has_bubble_labels(slides):                       # only bubble labels move: no LibreOffice run without them
@@ -7584,8 +7620,9 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     ctx.agenda_page = any(isinstance(s0, dict) and s0.get("archetype") == "agenda" for s0 in slides)
     from .openings import deck_look
     ctx.look = deck_look(slides)                          # its cover, section pages and closing: one look for the deck
-    if len(slides) > 10 and len(ctx.sections) >= 2 and not ctx.agenda_page:
-        BRAND["tracker"] = True                           # a long deck without an agenda shows where the reader is (this render only)
+    from .chrome import tabs_y
+    ctx.tabs = tabs_y(slides, ctx.sections, ctx.agenda_page)   # a long deck without an agenda shows where the reader is
+    foot_up = _foot_up(slides) if ctx.tabs else 0.0
     n = 0
     from collections import Counter
     used = Counter(t for s0 in slides if isinstance(s0, dict) and s0.get("archetype") not in DIVIDERS
@@ -7653,8 +7690,9 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         ctx.slide_prov = chart_.get("prov") or s.get("title_prov") or src_.get("prov")   # what derived figures
                                                                                           # drawn on the slide cite
         ctx.slide_words = _words_of({k: v for k, v in s.items() if k not in ("chart", "notes")})
-        global BODY_B
-        body_b0 = BODY_B
+        global BODY_B, FOOT_RULE_Y, SRC_Y
+        body_b0, foot0 = BODY_B, (FOOT_RULE_Y, SRC_Y)
+        FOOT_RULE_Y, SRC_Y = FOOT_RULE_Y - foot_up, SRC_Y - foot_up
         if src_.get("text") and s.get("footnotes"):         # a note that only repeats the source line goes: slide 7
             from .visual_check import same_source            # printed the source twice (Daniel, round 2)
             s["footnotes"] = [t for t in s["footnotes"] if not same_source(footnote_text(t), str(src_["text"]))]
@@ -7697,7 +7735,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
                 except Exception as e3:                    # noqa: BLE001
                     errors.append(f"slide {n}: its words could not be set either: {type(e3).__name__}: {e3}")
         finally:
-            BODY_B = body_b0
+            BODY_B, (FOOT_RULE_Y, SRC_Y) = body_b0, foot0
         if ctx.carry and not carry:                         # fixed slide count: never an extra slide; the rows
             left = ctx.carry.get("rows") or (ctx.carry.get("table") or {}).get("rows") or []   # go to the notes
             NT.moved(s, ["; ".join(_txt(r.get("label")) if isinstance(r, dict) else ", ".join(map(str, r))

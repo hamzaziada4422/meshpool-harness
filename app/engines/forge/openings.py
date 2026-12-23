@@ -79,15 +79,23 @@ def _kind(s: dict) -> str:
     return best
 
 
-def pick_look(s: dict, paper: bool = False) -> dict:
-    """{"cover", "section", "closing"} for a deck with this cover. Read from its words alone: the same deck, the same look."""
+def _turn(options, k: int, was) -> str:
+    """The k-th of these; the one after it when that is what the user's last deck had."""
+    got = options[k % len(options)]
+    return options[(k + 1) % len(options)] if got == was and len(options) > 1 else got
+
+
+def pick_look(s: dict, paper: bool = False, last: dict | None = None) -> dict:
+    """{"cover", "section", "closing"} for a deck with this cover. Read from its words: the same deck, the same look. `last`: the look of
+    the deck this user made before it (look_memory.py), which is not given twice in a row."""
+    last = last if isinstance(last, dict) else {}
     words = " ".join(re.sub(r"\W+", " ", " ".join(_plain(s.get(k)) for k in ("title", "subtitle"))).lower().split())
     seed = zlib.crc32(words.encode())
     kind = _kind(s)
     covers = [c for c in _COVERS[kind] if not paper or c in PAPER]
     sections = _COVER_ART.get(kind, SECTIONS)
-    return {"cover": covers[seed % len(covers)], "section": sections[(seed >> 8) % len(sections)], "closing": _SOBER[(seed >> 16) % len(_SOBER)],
-            "kind": kind}
+    return {"cover": _turn(covers, seed, last.get("cover")), "section": _turn(sections, seed >> 8, last.get("section")),
+            "closing": _turn(_SOBER, seed >> 16, last.get("closing")), "kind": kind}
 
 
 def deck_look(slides) -> dict:
@@ -98,8 +106,17 @@ def deck_look(slides) -> dict:
     paper, kept = _has_logo(), cover.get("_look")
     if not (isinstance(kept, dict) and kept.get("cover") in STYLES and kept.get("section") in SECTIONS and kept.get("closing") in CLOSINGS
             and (not paper or kept["cover"] in PAPER)):
-        kept = cover["_look"] = pick_look(cover, paper)
+        kept = cover["_look"] = pick_look(cover, paper, cover.get("_last_look"))
     return kept
+
+
+def keep_look(given, drawn) -> None:
+    """Put the look on the caller's own cover too: the renderer draws a copy of the slides, and a deck edited later starts from the
+    caller's."""
+    for a, b in zip(given or [], drawn or []):
+        if isinstance(a, dict) and isinstance(b, dict) and b.get("archetype") == "cover" and b.get("_look"):
+            a["_look"] = b["_look"]
+            return
 
 
 def _has_logo() -> bool:
@@ -219,14 +236,20 @@ def _waves(a, seed):
         a.poly(edge + [(W, H), (0, H)], slot, light)
 
 
+def _lens(one, two) -> list:
+    """The outline of where two circles (x, y, radius) meet."""
+    (ax, ay, ar), (bx, by, br) = one, two
+    d, t = math.hypot(bx - ax, by - ay), math.degrees(math.atan2(by - ay, bx - ax))
+    u = math.degrees(math.acos((d * d + ar * ar - br * br) / (2 * d * ar)))
+    v = math.degrees(math.acos((d * d + br * br - ar * ar) / (2 * d * br)))
+    return _arc(ax, ay, ar, t - u, t + u) + _arc(bx, by, br, t + 180 - v, t + 180 + v)
+
+
 def _circles(a, seed):                                     # two that meet
     (ax, ay, ar), (bx, by, br) = ((10.15, 2.85, 2.35), (11.35, 5.25, 1.85)) if seed & 1 else ((10.9, 4.75, 2.35), (9.75, 2.2, 1.7))
     a.disc(ax, ay, ar, TC.ACCENT_1)
     a.disc(bx, by, br, TC.ACCENT_1, 0.62)
-    d, t = math.hypot(bx - ax, by - ay), math.degrees(math.atan2(by - ay, bx - ax))
-    u = math.degrees(math.acos((d * d + ar * ar - br * br) / (2 * d * ar)))
-    v = math.degrees(math.acos((d * d + br * br - ar * ar) / (2 * d * br)))
-    a.poly(_arc(ax, ay, ar, t - u, t + u) + _arc(bx, by, br, t + 180 - v, t + 180 + v), TC.TEXT_2)
+    a.poly(_lens((ax, ay, ar), (bx, by, br)), TC.TEXT_2)
 
 
 def _route(a, seed):                                       # a road with stops on it
@@ -266,21 +289,26 @@ def _centre(a, seed):
 
 
 def _tiles(a, seed):                                       # two columns of tiles, a third started
-    z, rnd = H / 4, seed or 1
+    _tile_field(a, seed, H / 4, 3, 4, 0.0, seed % 4)
+
+
+def _tile_field(a, seed, z, cols, rows, y0, lone=None):
+    """Tiles of size z from the right edge, `cols` by `rows` from y0 down; `lone`: the only row the last column has."""
+    rnd = seed or 1
     inks = ((TC.ACCENT_1, 0.0), (TC.TEXT_2, 0.0), (TC.ACCENT_1, 0.45), (TC.ACCENT_1, 0.8))
-    was: dict = {(0, 0): 0, (0, 3): 1}                      # the page's corners keep their colour
-    for c in range(3):
-        for r in range(4):
-            if c == 2 and r != seed % 4:
+    was: dict = {(0, 0): 0, (0, rows - 1): 1}                      # the page's corners keep their colour
+    for c in range(cols):
+        for r in range(rows):
+            if lone is not None and c == cols - 1 and r != lone:
                 continue
             rnd = (rnd * 1103515245 + 12345) & 0x7FFFFFFF
             g = was[c, r] if (c, r) in was else next(
                 k for k in ((rnd >> 8) % 4, 0, 1, 2, 3) if k not in (was.get((c, r - 1)), was.get((c, r + 1)), was.get((c - 1, r))))
             was[c, r] = g
-            x, y = W - (c + 1) * z, r * z
+            x, y = W - (c + 1) * z, y0 + r * z
             a.rect(x, y, z, z, *inks[g])
             ink = inks[(g + 2) % 4] if g != 1 else inks[2]
-            form = (rnd >> 12) % 4 if c or r in (1, 2) else 1
+            form = (rnd >> 12) % 4 if c or 0 < r < rows - 1 else 1
             if form == 0:
                 turn = (rnd >> 16) % 4
                 cx, cy = ((x, y), (x + z, y), (x + z, y + z), (x, y + z))[turn]
@@ -305,26 +333,25 @@ class _Look:
     foot_ink: object = TC.TEXT_2
     foot_z: float = 14
     marks: tuple = ("right", False)                        # confidentiality and draft marks: side, light ink
-    two: str = "panel"                                     # the ground its contents or figures stand on
     bar: object = TC.ACCENT_1
     sizes: tuple = field(default=(60, 54, 48, 44, 40, 36, 32, 28))
 
 
 LOOKS = {
-    "dark": _Look(_dark, 8.2, ink=TC.BACKGROUND_1, soft=TC.BACKGROUND_2, foot_ink=TC.BACKGROUND_2, marks=("left", True), two="navy"),
+    "dark": _Look(_dark, 8.2, ink=TC.BACKGROUND_1, soft=TC.BACKGROUND_2, foot_ink=TC.BACKGROUND_2, marks=("left", True)),
     "split": _Look(_split, 7.7, foot=(9.35, 6.4, 3.38), foot_ink=TC.BACKGROUND_1, foot_z=16, marks=("left", False)),
-    "block": _Look(_block, 9.0, 4.05, "b", 3.2, TC.BACKGROUND_1, TC.TEXT_2, two="slant", bar=TC.BACKGROUND_1, marks=("left", True)),
-    "diagonal": _Look(_diagonal, 6.9, 3.5, marks=("right", True), foot=(0.6, 6.55, 6.0), two="slant"),
-    "band": _Look(_band, 9.6, 2.65, "m", 3.3, foot=(0.6, 6.5, 8.0), foot_ink=TC.BACKGROUND_1, two="foot"),
-    "rings": _Look(_rings, 7.4, 1.35, "t", 3.6, two="pale"),
-    "grid": _Look(_grid, 7.7, ink=TC.BACKGROUND_1, soft=TC.BACKGROUND_2, foot_ink=TC.BACKGROUND_2, marks=("left", True), two="pale"),
-    "waves": _Look(_waves, 10.6, 1.2, "t", 3.0, foot=(0.6, 6.85, 8.0), foot_ink=TC.BACKGROUND_1, two="foot"),
-    "circles": _Look(_circles, 6.8, two="foot"),
+    "block": _Look(_block, 9.0, 4.05, "b", 3.2, TC.BACKGROUND_1, TC.TEXT_2, bar=TC.BACKGROUND_1, marks=("left", True)),
+    "diagonal": _Look(_diagonal, 6.9, 3.5, marks=("right", True), foot=(0.6, 6.55, 6.0)),
+    "band": _Look(_band, 9.6, 2.65, "m", 3.3, foot=(0.6, 6.5, 8.0), foot_ink=TC.BACKGROUND_1),
+    "rings": _Look(_rings, 7.4, 1.35, "t", 3.6),
+    "grid": _Look(_grid, 7.7, ink=TC.BACKGROUND_1, soft=TC.BACKGROUND_2, foot_ink=TC.BACKGROUND_2, marks=("left", True)),
+    "waves": _Look(_waves, 10.6, 1.2, "t", 3.0, foot=(0.6, 6.85, 8.0), foot_ink=TC.BACKGROUND_1),
+    "circles": _Look(_circles, 6.8),
     "route": _Look(_route, 6.8),
     "steps": _Look(_steps, 8.2, 1.2, "t", 3.3, foot=(0.6, 6.55, 6.2)),
     "centre": _Look(_centre, 9.4, 3.6, ink=TC.BACKGROUND_1, soft=TC.BACKGROUND_2, foot=(3.4, 6.35, 6.533), foot_ink=TC.BACKGROUND_2,
-                    marks=("left", True), two="pale"),
-    "tiles": _Look(_tiles, 6.6, foot=(0.6, 6.55, 6.4), marks=("left", False), two="pale"),
+                    marks=("left", True)),
+    "tiles": _Look(_tiles, 6.6, foot=(0.6, 6.55, 6.4), marks=("left", False)),
 }
 
 
@@ -427,7 +454,7 @@ def cover(ctx, s, sl, n, style: str) -> None:
         style = "split"
     look, seed = LOOKS[style], zlib.crc32(_plain(s.get("title")).encode())
     if secs or figs:
-        _two_columns(ctx, s, sl, n, look if not (white or CH._logo_paths()) or look.two in ("panel", "foot") else replace(look, two="panel"), secs, figs)
+        _two_columns(ctx, s, sl, n, style, bool(white or CH._logo_paths()), secs, figs)
         return
     title, sub = _said(s)
     look.draw(_Art(sl), seed)
@@ -469,102 +496,81 @@ def _marks(ctx, s, sl, paper: bool, marks) -> None:
 
 
 # ------------------------------------------------------------------ a cover in two columns
-def _ground(sl, two: str, rtl: bool):
-    """The quiet ground of a cover in two columns: (title ink, its soft ink, list ink, list rule, list number, foot ink)."""
-    from . import render as R
-    a, x = _Art(sl), R.colx24(15) - 0.02
-    if two == "navy":
-        a.rect(0, 0, W, H, TC.TEXT_2, name="ov_CoverField")
-        a.rect(W - 0.3, 0, 0.3, H, TC.ACCENT_1)
-        return TC.BACKGROUND_1, TC.BACKGROUND_2, TC.BACKGROUND_1, TC.ACCENT_1, TC.BACKGROUND_1, TC.BACKGROUND_2
-    if two == "panel":
-        a.rect(x - 0.1, 0, W - x + 0.1, H, TC.TEXT_2, name="ov_CoverPanel")
-        a.rect(x - 0.22, 0, 0.12, H, TC.ACCENT_1)
-        return TC.TEXT_1, TC.TEXT_2, TC.BACKGROUND_1, TC.ACCENT_1, TC.BACKGROUND_1, TC.TEXT_2
-    if two == "slant":
-        a.poly([(0, 0), (x + 0.1, 0), (x - 0.55, H), (0, H)], TC.TEXT_2, name="ov_CoverBlock")
-        a.poly([(x + 0.1, 0), (x + 0.3, 0), (x - 0.35, H), (x - 0.55, H)], TC.ACCENT_1, name="ov_CoverStripe")
-        return TC.BACKGROUND_1, TC.BACKGROUND_2, TC.TEXT_1, TC.ACCENT_5, TC.ACCENT_1, TC.BACKGROUND_2
-    if two == "foot":
-        for base, amp, slot, light in ((6.05, 0.2, TC.ACCENT_1, 0.6), (6.4, 0.16, TC.ACCENT_1, 0.0)):
-            a.poly([(i * W / 60, base + amp * math.sin(2 * math.pi * 1.2 * i / 60 + base)) for i in range(61)] + [(W, H), (0, H)], slot, light)
-        return TC.TEXT_1, TC.TEXT_2, TC.TEXT_1, TC.ACCENT_5, TC.ACCENT_1, TC.BACKGROUND_1
-    a.rect(0, 0, W, H, TC.BACKGROUND_2, name="ov_CoverField")
-    a.rect(0, 0, 0.28, H, TC.ACCENT_1, name="ov_CoverStripe")
-    return TC.TEXT_1, TC.TEXT_2, TC.TEXT_1, TC.ACCENT_5, TC.ACCENT_1, TC.TEXT_2
-
-
-def _two_columns(ctx, s, sl, n, look, secs, figs) -> None:
+def _two_columns(ctx, s, sl, n, style, paper, secs, figs) -> None:
     """Title and subtitle at the left; at the right what the deck answers, in order, or the figures of the decision. One block: the bar
-    stands on the line of the list's first rule and the subtitle ends on its foot."""
+    stands on the line of the list's first rule and the subtitle ends on its foot. The ground under them: cover_grounds.py."""
     from . import render as R
-    ink, soft, l_ink, l_rule, l_no, f_ink = _ground(sl, look.two, False)
+    from .cover_grounds import ground
     title, sub = _said(s)
-    w = R.colx24(13) + R.CW - R.LEFT - (0.35 if look.two == "slant" else 0)
-    lead, mid = R.COVER_LEAD, R.COVER_MID - (0.15 if look.two == "foot" else 0)
+    w = R.colx24(13) + R.CW - R.LEFT - {"diagonal": 0.35, "band": 0.1}.get(style, 0.0)      # their edge leans in
+    lead, mid = R.COVER_LEAD, R.COVER_MID - (0.15 if style == "waves" else 0)
     sf = fit_words(sub, w, R._font("body"), (18, 16), 3) if sub else None
     sh = sub_height(sf) if sf else 0
     room = R.COVER_SPAN - lead - (sh + 0.2 if sf else 0)
     f = fit_words(title, w, R._font("head", True), (54, 48, 44, 40, 36, 32, 28), 4, lambda f: f.lines * R._pitch(f.size, 1.05) / 72 <= room)
     th = f.lines * R._pitch(f.size, 1.05) / 72
     span = min(R.COVER_SPAN, max(R.COVER_SPAN - 0.3, lead + th + (sh + 0.2 if sf else 0)))
-    top = mid - span / 2
-    R._fill(sl, R.LEFT, top, R.span24(0, 1)[1], 0.06, TC.ACCENT_1, "CoverBar")
-    set_title(ctx, s, sl, n, f, R.LEFT, top + lead, w, ink)
+    top, x = mid - span / 2, R.colx24(16)
+    wide = R.RIGHT - x - (0.1 if style == "dark" else 0)
+    words = [_plain(x_["title"]) for x_ in secs]
+    z, rows = _rows(words, wide, span) if secs else (0, [span / len(figs)] * len(figs))
+    g = ground(sl, style, zlib.crc32(_plain(s.get("title")).encode()), paper, [top + sum(rows[:i]) + r / 2 for i, r in enumerate(rows)])
+    R._fill(sl, R.LEFT, top, R.span24(0, 1)[1], 0.06, g.bar, "CoverBar")
+    set_title(ctx, s, sl, n, f, R.LEFT, top + lead, w, g.ink)
     if sf:                                                 # on the list's foot; under a short title it stays with the title
         near = top + lead + th + 0.2
         y = top + span - sh if top + span - sh - near < 1.0 else near
-        set_subtitle(ctx, s, sl, n, sub, sf, R.LEFT, y, w, soft, anchor=MSO_ANCHOR.BOTTOM if y > near else MSO_ANCHOR.TOP, h=sh)
+        set_subtitle(ctx, s, sl, n, sub, sf, R.LEFT, y, w, g.soft, anchor=MSO_ANCHOR.BOTTOM if y > near else MSO_ANCHOR.TOP, h=sh)
     else:
-        set_subtitle(ctx, s, sl, n, "", None, R.LEFT, 0, 1, soft)
-    x = R.colx24(16)
-    wide = R.RIGHT - x - (0.1 if look.two == "navy" else 0)
+        set_subtitle(ctx, s, sl, n, "", None, R.LEFT, 0, 1, g.soft)
     if secs:
-        _contents(sl, [_plain(x_["title"]) for x_ in secs], x, top, wide, span, l_ink, l_rule, l_no)
+        _contents(sl, words, x, top, wide, z, rows, g)
     else:
-        _figures(ctx, s, sl, n, figs, x, top, wide, span, l_ink, l_rule, l_no)
-    if look.two == "foot":
-        look = replace(look, foot=(R.LEFT, 6.75, 8.0), foot_ink=f_ink, foot_z=14)
-    else:
-        look = replace(look, foot=(R.LEFT, 6.5, w if look.two in ("panel", "slant") else 8.0), foot_ink=f_ink, foot_z=14)
-    _foot(sl, s, look)
-    _marks(ctx, s, sl, look.two in ("panel", "foot"), ("left", look.two in ("navy", "slant")))
+        _figures(ctx, s, sl, n, figs, x, top, wide, span, g)
+    _foot(sl, s, replace(LOOKS[style], foot=(R.LEFT, g.foot_y, w), foot_ink=g.foot, foot_z=14))
+    _marks(ctx, s, sl, style in PAPER and not g.light, ("left", g.light))
 
 
-def _contents(sl, words, x, y, w, span, ink, rule, no) -> None:
+def _rows(words, w, span) -> tuple[int, list]:
+    """The size of the list's words and the height of each row: rows of one height, the size stepping down until the longest fits;
+    else the rows share the span by need."""
     from . import render as R
-    k, pad = len(words), 0.14
-    rh = span / k                                          # rows of one height: the size steps down until the longest fits, then
-    for z in (18, 16, 15, 14, 13, 12):                     # the rows share the span by need
-        need = [R._need([{"text": t, "size": z}], w - 0.7, 0.94) + pad for t in words]
+    rh = span / len(words)
+    for z in (18, 16, 15, 14, 13, 12):
+        need = [R._need([{"text": t, "size": z}], w - 0.7, 0.94) + 0.14 for t in words]
         if max(need) <= rh or sum(max(nd, 0.5) for nd in need) <= span:
             break
-    rows = [rh] * k if max(need) <= rh else [max(nd, 0.5) * span / max(span, sum(max(v, 0.5) for v in need)) for nd in need]
-    R._rule(sl, x, y, w, rule, 0.5, "ov_CoverSecRuleTop")
+    return z, [rh] * len(words) if max(need) <= rh else [max(nd, 0.5) * span / max(span, sum(max(v, 0.5) for v in need)) for nd in need]
+
+
+def _contents(sl, words, x, y, w, z, rows, g) -> None:
+    from . import render as R
+    k = len(words)
+    R._rule(sl, x, y, w, g.line, 0.5, "ov_CoverSecRuleTop")
     for i, t in enumerate(words):
         R._write(R._box(sl, x, y, 0.62, rows[i], f"ov_CoverSecNo{i + 1}", MSO_ANCHOR.MIDDLE),
-                 [{"text": f"{i + 1:02d}", "size": 20, "bold": True, "heading": True, "numbers": False, "color": no}])
-        R._write(R._box(sl, x + 0.7, y, w - 0.7, rows[i], f"ov_CoverSec{i + 1}", MSO_ANCHOR.MIDDLE), [{"text": t, "size": z, "numbers": False, "color": ink}])
+                 [{"text": f"{i + 1:02d}", "size": 20, "bold": True, "heading": True, "numbers": False, "color": g.no}])
+        R._write(R._box(sl, x + 0.7, y, w - 0.7, rows[i], f"ov_CoverSec{i + 1}", MSO_ANCHOR.MIDDLE), [{"text": t, "size": z, "numbers": False, "color": g.row}])
         y += rows[i]
-        R._rule(sl, x, y, w, rule, 0.5, f"ov_CoverSecRule{i + 1}" if i < k - 1 else "ov_CoverSecRuleEnd")
+        R._rule(sl, x, y, w, g.line, 0.5, f"ov_CoverSecRule{i + 1}" if i < k - 1 else "ov_CoverSecRuleEnd")
 
 
-def _figures(ctx, s, sl, n, figs, x, y, w, span, ink, rule, no) -> None:
+def _figures(ctx, s, sl, n, figs, x, y, w, span, g) -> None:
     from . import render as R
     rh = span / len(figs)
     z = int(min([40, rh * 32] + [40 * w / R._need_w(_plain(m["value"]), 41, True) for m in figs]))
-    R._rule(sl, x, y, w, rule, 0.5, "CoverMetricRuleTop")
+    R._rule(sl, x, y, w, g.line, 0.5, "CoverMetricRuleTop")
     for i, m in enumerate(figs):
-        said = [{"text": _plain(m.get("label")), "size": 16 if len(figs) < 4 else 14, "numbers": False, "color": ink}]
+        said = [{"text": _plain(m.get("label")), "size": 16 if len(figs) < 4 else 14, "numbers": False, "color": g.row}]
         vh, lh = z * 1.15 / 72, R._need(said, w, 0.94) if said[0]["text"] else 0
         at = y + (rh - vh - lh) / 2
         R._write(R._box(sl, x, at, w, vh, f"role_numeral_CoverMetric{i + 1}"),
-                 [{"text": _plain(m["value"]), "size": z, "bold": True, "heading": True, "numbers": False, "color": no}])
+                 [{"text": _plain(m["value"]), "size": z, "bold": True, "heading": True, "numbers": False, "color": g.no}])
         ctx.track(n, str(m["value"]), m.get("prov") or s.get("title_prov"))
         if lh:
             R._write(R._box(sl, x, at + vh, w, lh, f"CoverMetricLabel{i + 1}"), said)
         y += rh
-        R._rule(sl, x, y, w, rule, 0.5, f"CoverMetricRule{i + 1}" if i < len(figs) - 1 else "CoverMetricRuleEnd")
+        R._rule(sl, x, y, w, g.line, 0.5, f"CoverMetricRule{i + 1}" if i < len(figs) - 1 else "CoverMetricRuleEnd")
 
 
 # ------------------------------------------------------------------ section pages

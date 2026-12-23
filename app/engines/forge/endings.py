@@ -215,24 +215,24 @@ def _dates(ctx, sl, n, steps, top, bottom) -> bool:
 
 
 def _owners(ctx, sl, n, steps, top, bottom) -> bool:
-    """Who, and by when under the name; what they do. Open rows between lines, an accent edge beside each name."""
+    """Who, and by when under the name; what they do. Open rows between lines, the line heavy over each name."""
     from . import render as R
     k = len(steps)
     if not 3 <= k <= 5:
         return False
     rh = (bottom - top) / k
-    lw, inset, x = R.span24(0, 6)[1], 0.3, R.colx24(7)
+    lw, x = R.span24(0, 6)[1], R.colx24(7)
     got = _row_sizes(steps, lambda st, zl, zd: [_b(st.owner, zl, TC.ACCENT_1, True, st.prov, heading=True)] + (
-        [_b(st.timing, zd, TC.TEXT_2, prov=st.prov, before=3)] if st.timing else []), R.RIGHT - x, lw - inset, rh - 0.1, (28, 20, 16))
+        [_b(st.timing, zd, TC.TEXT_2, prov=st.prov, before=3)] if st.timing else []), R.RIGHT - x, lw, rh - 0.1, (28, 20, 16))
     if not got:
         return False
     heads, rows, _ends = got
     for j in range(k):
         y = top + j * rh
         if j:
-            R._rule(sl, R.LEFT, y, R.RIGHT - R.LEFT, TC.ACCENT_5, 0.75, f"StepRule{j}")
-        R._fill(sl, R.LEFT, y + 0.2, 0.09, rh - 0.4, TC.ACCENT_1, f"ov_StepEdge{j + 1}")
-        _put(ctx, sl, n, R.LEFT, y, lw, rh, f"When{j + 1}", heads[j], MSO_ANCHOR.MIDDLE, inset)
+            R._rule(sl, R.LEFT + lw, y, R.RIGHT - R.LEFT - lw, TC.ACCENT_5, 0.75, f"StepRule{j}")
+            R._rule(sl, R.LEFT, y, lw, TC.ACCENT_1, 2.25, f"StepRuleOwner{j}")
+        _put(ctx, sl, n, R.LEFT, y, lw, rh, f"When{j + 1}", heads[j], MSO_ANCHOR.MIDDLE)
         _put(ctx, sl, n, x, y, R.RIGHT - x, rh, f"Action{j + 1}", rows[j], MSO_ANCHOR.MIDDLE)
     return True
 
@@ -269,7 +269,6 @@ def _panel(ctx, sl, n, steps, top, bottom) -> bool:
     else:
         return False
     R._fill(sl, R.LEFT, top, pw, high, TC.TEXT_2, "ov_StepPanel1")
-    R._fill(sl, R.LEFT, top, pw, 0.1, TC.ACCENT_1, "ov_StepEdge1")
     y = top + 0.35
     _put(ctx, sl, n, R.LEFT + 0.3, y, w, 0.6, "role_numeral_1", [_b("01", 28, TC.BACKGROUND_1, True, heading=True)])
     _put(ctx, sl, n, R.LEFT + 0.3, y + 0.65, w, hh, "Lead1", head)
@@ -304,13 +303,13 @@ def _one(ctx, sl, n, steps, top, bottom) -> bool:
         bh = R._need(body, min(w, 8.4), 0.94) if body else 0
         f = fit_words(st.action, w, path, (44, 40, 36, 32, 28), 4)
         hh = f.lines * R._pitch(f.size, 1.1) / 72 + 0.06
-        if hh + bh + 0.95 <= bottom - top:
+        if hh + bh + 1.25 <= bottom - top:
             break
     else:
         return False
     R._fill(sl, R.LEFT, top, pw, bottom - top, TC.BACKGROUND_2, "ov_AskPanel")
-    R._fill(sl, R.LEFT, top, 0.12, bottom - top, TC.ACCENT_1, "ov_AskEdge")
-    y = top + (bottom - top - hh - (0.25 + bh if body else 0)) / 2
+    y = top + (bottom - top - hh - (0.25 + bh if body else 0) - 0.3) / 2 + 0.3
+    R._fill(sl, R.LEFT + 0.5, y - 0.3, R.span24(0, 1)[1], 0.06, TC.ACCENT_1, "AskBar")      # as over the title of a cover
     box = _put(ctx, sl, n, R.LEFT, y, pw, hh, "role_numeral_Ask",
                [dict(_b(t, f.size, bold=True, prov=st.prov, heading=True), line_spacing=1.1) for t in (f.said or (f.text,))], inset=0.5)
     box.text_frame.margin_right = Inches(pw - 0.5 - f.width)
