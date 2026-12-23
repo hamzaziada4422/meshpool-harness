@@ -161,7 +161,7 @@ def test_the_widths_come_back_after_a_reload(app, page):
     page.evaluate("() => closePreview()")
     page.reload()
     page.wait_for_selector("#newThread", state="attached", timeout=30000)
-    page.wait_for_function("() => typeof S === 'object' && S.threads", timeout=30000)
+    page.wait_for_function("() => typeof S === 'object' && S.booted", timeout=30000)
     page.wait_for_timeout(400)
     _close(_boxes(page)["side"]["w"], 438, "sidebar after reload")
     _chat_view(page, app["work"])

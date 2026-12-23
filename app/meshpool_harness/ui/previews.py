@@ -28,6 +28,7 @@ from pathlib import Path
 
 from meshpool_harness import config as C
 from meshpool_harness import pdfium_lock as _PL
+from meshpool_harness.core.swallowed import swallowed
 from meshpool_harness.docread import ole_kind
 
 MAX_PAGES = 60              # pages offered for one file
@@ -569,6 +570,25 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
     return base | {"state": "ready", "text": data.decode("utf-8", errors="replace")}
 
 
+def _keep_page(f: Path, data: bytes) -> None:
+    f.parent.mkdir(parents=True, exist_ok=True)
+    # each request writes its own part file: two requests for one page (two tabs) shared one name, and the second
+    # move found nothing there and failed the page
+    tmp = f.with_name(f"{f.stem}.{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_bytes(data)
+    for i in range(5):
+        try:
+            tmp.replace(f)
+            break
+        except PermissionError:      # Windows: the other request is moving its copy of this page there right now
+            if f.exists():           # the same page either way: keep the one in place
+                tmp.unlink(missing_ok=True)
+                break
+            time.sleep(0.05 * (i + 1))
+    else:
+        tmp.replace(f)
+
+
 def page_png(root: str, rel: str, page: int, width: int = MAX_WIDTH) -> bytes:
     """PNG of one page (0-based `page`), at most MAX_WIDTH wide. Cached by file path, mtime and size."""
     p = resolve(root, rel)
@@ -590,30 +610,18 @@ def page_png(root: str, rel: str, page: int, width: int = MAX_WIDTH) -> bytes:
     f = d / f"p{page}_{width}.png"
     if 0 <= page < MAX_PAGES and f.exists():       # rendered before from this very file: no need to open the PDF
         try:
-            f.touch()
+            os.utime(d)                            # looked at now: _prune drops the folders nobody has looked at longest
             return f.read_bytes()
         except OSError:
             pass
     total = _page_count(pdf, key)
     if not 0 <= page < min(total, MAX_PAGES):
         raise ValueError("No such page.")
-    d.mkdir(parents=True, exist_ok=True)
     data = _render(pdf, page, width)
-    # each request writes its own part file: two requests for one page (two tabs) shared one name, and the second
-    # move found nothing there and failed the page
-    tmp = f.with_name(f"{f.stem}.{os.getpid()}.{threading.get_ident()}.tmp")
-    tmp.write_bytes(data)
-    for i in range(5):
-        try:
-            tmp.replace(f)
-            break
-        except PermissionError:      # Windows: the other request is moving its copy of this page there right now
-            if f.exists():           # the same page either way: keep the one in place
-                tmp.unlink(missing_ok=True)
-                break
-            time.sleep(0.05 * (i + 1))
-    else:
-        tmp.replace(f)
+    try:
+        _keep_page(f, data)
+    except OSError as e:       # the folder was cleared at this moment, or the disk is full: the page is still shown
+        swallowed(e, "previews.keep_page")
     if k == "pdf":
         _prune()
     return data

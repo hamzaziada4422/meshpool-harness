@@ -255,7 +255,7 @@ def test_after_a_reload_with_a_panel_open_new_is_still_reachable(app, page, widt
     page.evaluate("() => { localStorage.setItem('mp_panel', JSON.stringify('progress')); }")
     page.reload()
     page.wait_for_selector("#newThread", state="attached", timeout=30000)
-    page.wait_for_function("() => typeof S === 'object' && S.threads", timeout=30000)
+    page.wait_for_function("() => typeof S === 'object' && S.booted", timeout=30000)
     page.wait_for_timeout(600)
     assert page.evaluate("() => { const b = document.querySelector('#newThread'); return !!b && b.offsetParent !== null && b.getBoundingClientRect().left >= 0; }"), "New is out of reach"
     assert not page.evaluate("() => document.querySelector('#app').classList.contains('autoside')")

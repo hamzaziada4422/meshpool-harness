@@ -5127,8 +5127,11 @@ async function restartApp(bootBefore) {
   loadAccount(); loadCaps(); loadConnectors(); loadStyles().then(() => renderBar());
   // Words typed while a slow computer was still starting: they stay, in the new chat they were typed in.
   const early = $("#input").value.trim() || S.attachments.length ? S.attachments : null;
-  newThread();
-  if (early) { S.attachments = early; renderAttach(); }
+  // A chat, a project or a page opened from the sidebar meanwhile stays: start-up used to put a new chat in its place, and
+  // the message just sent in it was gone.
+  const here = !!S.cur || S.view !== "chat";
+  if (!here) newThread();
+  if (early && !here) { S.attachments = early; renderAttach(); }
   const kept = langKept() || (early ? {chat: ""} : null);        // the language was changed: back to the chat, or the new chat, that was open
   if (!S.settings.ready) showOnboarding();
   else {
@@ -5140,10 +5143,11 @@ async function restartApp(bootBefore) {
     // the sidebar says another one waits (shell.js waitRow).
     const waiting = S.threads.find(t => t.state === "waiting" && !t.archived);
     const at = store("last_chat"), last = S.threads.some(t => t.id === at && !t.archived) ? at : "";
-    if (kept) booting = kept.pj ? openProject(kept.pj) : kept.chat ? openThread(kept.chat) : null;
+    if (here) booting = null;
+    else if (kept) booting = kept.pj ? openProject(kept.pj) : kept.chat ? openThread(kept.chat) : null;
     else if (waiting && !(reloaded && last)) booting = openThread(waiting.id);
     else if (last) booting = openThread(last);
-    if (kept?.page) Promise.resolve(booting).then(() => openSettings(kept.page));
+    if (kept?.page && !here) Promise.resolve(booting).then(() => openSettings(kept.page));
   }   // set up but onboarding left halfway
   // A panel left open comes back with its chat. With no chat to open there is nothing to show in it, and the sidebar it folded
   // would leave New out of reach: start with the panel shut (it stays remembered for the next chat).

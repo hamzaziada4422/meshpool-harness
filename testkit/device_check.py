@@ -224,7 +224,7 @@ def run_checks(pg, proj, win):
     took = time.time() - t0
     js("let l = -1, s = 0; for (let i = 0; i < 80 && s < 4; i++) { const h = document.querySelector('#conv').scrollHeight; s = h === l ? s + 1 : 0; l = h; await new Promise(r => setTimeout(r, 250)); }")
     c = js("const c = document.querySelector('#conv'), end = () => c.scrollTop >= c.scrollHeight - c.clientHeight - 30, z = ms => new Promise(r => setTimeout(r, ms)); const o = {opened_at_end: end()};"
-           "c.scrollTop = Math.max(0, c.scrollTop - 1500); await z(700); const j = document.querySelector('.jumpdown'); o.jump = !!j && !j.hidden;"
+           "c.dispatchEvent(new WheelEvent('wheel', {deltaY: -1500, bubbles: true})); c.scrollTop = Math.max(0, c.scrollTop - 1500); await z(700); const j = document.querySelector('.jumpdown'); o.jump = !!j && !j.hidden;"
            "for (let i = 0; i < 40; i++) { c.scrollTop = 0; await z(120); } o.first = (c.querySelector('.msg-user')?.innerText || '').trim().slice(0, 12);"
            "if (o.jump) { j.click(); await z(1500); o.back_at_end = end(); } return o", 90)
     check("a very long chat opens at its latest message", c["opened_at_end"] and took < 8, f"{took:.1f} s")

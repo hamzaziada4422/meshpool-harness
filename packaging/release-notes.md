@@ -53,6 +53,8 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
   - Pressing Sign in always asks meshpool's sign-in service again. Before, a "not switched on yet" from earlier was kept for 15 minutes.
   - The card that asks for your approval always names a deletion first, also when the same command uses the internet.
   - A message typed while the app is still starting is kept and sent. On a slow computer it could disappear.
+  - A chat or page you open while the app is still starting stays open. Before, a new chat could take its place.
+  - The preview of a file that has been open for hours no longer fails now and then.
   - Tall windows such as New task fit a small screen, with their buttons in view.
   - The Artifacts page names the chat a file came from, and its tiles wrap in a narrow window.
   - The Plugins page has one name everywhere, and the sidebar lights the page you are on.

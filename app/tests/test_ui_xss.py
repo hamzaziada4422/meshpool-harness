@@ -162,7 +162,7 @@ def pg(ui):
         page.watch = Watch(page)
         page.goto(ui["base"] + "/")
         page.wait_for_selector("#root *", timeout=20000)
-        page.wait_for_function("() => typeof S !== 'undefined' && S.threads !== undefined", timeout=20000)
+        page.wait_for_function("() => typeof S !== 'undefined' && S.booted", timeout=20000)
         yield page
         b.close()
 

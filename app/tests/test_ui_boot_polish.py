@@ -42,13 +42,13 @@ def test_dark_choice_is_on_the_root_at_first_paint(page):
 
 def test_shell_is_revealed_after_boot(page):
     page.wait_for_selector("#input")
-    page.wait_for_function("S.booted === true")
-    page.wait_for_function("!document.querySelector('#app').classList.contains('booting')", timeout=5000)
+    page.wait_for_function("() => S.booted")
+    page.wait_for_function("() => !document.querySelector('#app').classList.contains('booting')", timeout=5000)
 
 
 def test_research_status_events_make_one_collapsible_trail(page):
     page.wait_for_selector("#input")
-    page.wait_for_function("S.booted === true")
+    page.wait_for_function("() => S.booted")
     page.evaluate("S.mode = 'chat'; syncMode(); newThread();")
     page.fill("#input", "hi")
     page.keyboard.press("Enter")
@@ -91,7 +91,7 @@ def test_mode_switch_is_one_labelled_control(page):
 def test_a_reopened_chat_streams_one_thinking_block_not_one_per_piece(page):
     """Video 9 Dec: a chat built in its detached column (cur.stage) drew a new "Thinking" row for every streamed word."""
     page.wait_for_selector("#input")
-    page.wait_for_function("S.booted === true")
+    page.wait_for_function("() => S.booted")
     page.evaluate("S.mode = 'chat'; syncMode(); newThread();")
     page.fill("#input", "hi")
     page.keyboard.press("Enter")
@@ -104,7 +104,7 @@ def test_a_reopened_chat_streams_one_thinking_block_not_one_per_piece(page):
 
 def test_model_pill_keeps_a_model_name_when_the_list_has_not_loaded(page):
     page.wait_for_selector("#mPill")
-    page.wait_for_function("S.booted === true")
+    page.wait_for_function("() => S.booted")
     got = page.evaluate("""() => { const name = document.querySelector('#mPill .lbl').textContent;
       const saved = S.models; S.models = {models: [], default: ""}; S.draft.model = ""; renderBar();
       const after = document.querySelector('#mPill .lbl').textContent; S.models = saved; renderBar(); return {name, after}; }""")

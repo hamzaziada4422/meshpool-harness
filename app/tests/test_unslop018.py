@@ -557,7 +557,7 @@ def ui_page(tmp_path_factory):
             pg.on("pageerror", lambda e: errors.append(str(e)))
             pg.add_init_script("try { localStorage.setItem('mp_onbDone', '1'); localStorage.setItem('mp_permsAsked', '1'); } catch (e) {}")
             pg.goto(base + "/")
-            pg.wait_for_function("() => typeof S === 'object' && S.settings && S.threads", timeout=30000)
+            pg.wait_for_function("() => typeof S === 'object' && S.settings && S.booted", timeout=30000)
             pg.errors = errors
             yield pg
             b.close()
