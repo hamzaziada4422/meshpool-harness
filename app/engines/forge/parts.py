@@ -2884,7 +2884,7 @@ WIDE_OVER = 0.6           # inches of words a wider exhibit may push to the note
 def harvey_min_w(p) -> float:
     """The narrowest column a Harvey grid fits in with every column-head word whole at 12 pt, the smallest a page is
     set in: four criteria in a side column broke "Certainty" into "Certa / inty"."""
-    crit = [_txt(c) for c in p.get("criteria") or p.get("columns") or []][:6]
+    crit = [_txt(c) for c in p.get("criteria") or p.get("columns") or []][:10]
     if not crit:
         return 0.0
     longest = max(R._need_w(wd, 12, True) for c in crit for wd in c.split() or [""])

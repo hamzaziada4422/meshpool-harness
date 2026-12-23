@@ -914,17 +914,19 @@ def _harvey_table(p: dict) -> dict:
     pl = J.harvey_plan(p)
     crit = [_clean(x) for x in pl["crit"]]
     lo, hi, pct = pl["scale"]
-    top = int(hi) if not pct and hi <= 5 else 4
+    top = int(hi) if not pct and lo >= 0 and hi <= 5 and not pl["words"] else 4
     out = []
     for k, r in enumerate(pl["rows"]):
         cells = [_clean(_txt(r.get("label")))]
         for v in ((r.get("scores") or []) + [None] * len(crit))[:len(crit)]:
             full = J.fill_of(v, pl["scale"])
-            on = 0 if full is None else int(round(J._num(v))) if top == hi and not str(v).strip().endswith("%") else int(round(top * full / 100))
-            cells.append("\u2013" if full is None else "\u25cf" * on + "\u25cb" * (top - on) + f"  {J._given(v, pl['scale'])}")
+            on = 0 if full is None else int(round(J._num(v))) if top == hi and not pl["words"] and not str(v).strip().endswith("%") else int(round(top * full / 100))
+            cells.append("\u2013" if full is None else "\u25cf" * on + "\u25cb" * (top - on) + f"  {J.said_score(v, pl)}")
         out.append(cells + ([pl["totals"][k]] if pl["totals"] else []))
     if pl["weights"]:
-        crit = [f"{c} ({w})" for c, w in zip(crit, J.weight_words(pl["weights"]))]
+        crit = [f"{c} ({w})" for c, w in zip(crit, pl["weights"])]
+    if pl["left"]:
+        crit[-1:] = [f"{crit[-1]}; also scored: {'; '.join(pl['left'])}"]
     return {"columns": [""] + crit + ([pl["total_head"]] if pl["totals"] else []), "rows": out}
 
 

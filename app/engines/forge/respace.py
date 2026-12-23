@@ -179,7 +179,10 @@ def _place(items, f) -> None:
                 sh.height = Inches(y1 - y0)
         else:
             y0, y1 = f(it.y), f(it.y + it.h)
+            was = min(sh.width, sh.height)
             sh.top, sh.height = Inches(y0), Inches(max(0.0, y1 - y0))
+            if _arrow(sh) and min(sh.width, sh.height) > was > 0:      # its point keeps its depth: deeper, it narrowed the
+                sh.adjustments[0] *= was / min(sh.width, sh.height)     # room of its words, and the longest one broke
 
 
 def _overlaid(items, chart) -> bool:

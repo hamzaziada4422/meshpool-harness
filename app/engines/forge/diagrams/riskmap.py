@@ -32,12 +32,16 @@ def owned(part) -> bool:
     return any(isinstance(it, dict) and (it.get("owner") or _raw(it, RESPONSE)) for it in part.get("items") or [])
 
 
-def _axis_levels(vals, top) -> list:
-    """Each value as (level, out of): numbers on the smallest usual scale that holds them all."""
+def _of(vals) -> int:
+    """The smallest usual scale that holds an axis's figures; 0 when it has none."""
+    big = max([n for n, v in ((J._num(v), v) for v in vals) if n is not None and not str(v).strip().endswith("%")] or [0])
+    return 0 if not big else 3 if big <= 3 else 5 if big <= 5 else 10 if big <= 10 else 100
+
+
+def _axis_levels(vals, of) -> list:
+    """Each value as (level, out of): figures on a scale to `of`, words on their own."""
     nums = [J._num(v) for v in vals]
     words = [str(v).strip().lower() if v is not None else "" for v in vals]
-    big = max([n for n, v in zip(nums, vals) if n is not None and not str(v).strip().endswith("%")] or [0])
-    of = top if top and big <= top else 3 if big <= 3 else 5 if big <= 5 else 10 if big <= 10 else 100
     five = any(w in WORDS5 for w in words)
     out = []
     for n, w, v in zip(nums, words, vals):
@@ -62,10 +66,19 @@ def _to(size, lv):
 def levels(part) -> tuple[int, list]:
     """(cells along a side, [(across, up) of each item, or None])."""
     items = [it if isinstance(it, dict) else {} for it in part.get("items") or []]
-    said = " ".join(txt(part.get(k)) for k in ("heading", "scale", "x_axis", "y_axis"))
-    m = J._SCALE.search(said)
-    top = int(m.group(2)) if m and int(m.group(2)) in (3, 5, 10) else 0
-    xs, ys = (_axis_levels([_raw(it, ks) for it in items], top) for ks in (XKEYS, YKEYS))
+    vals = [[_raw(it, ks) for it in items] for ks in (XKEYS, YKEYS)]
+    # one scale for likelihood and impact: a register scored 1 to 5 with no likelihood over 3 is still scored 1 to 5
+    has = [_of(v) for v in vals]
+    five = any(str(v).strip().lower() in WORDS5 for vs in vals for v in vs)
+    shared = max([o for o in has if o <= 10] + [5 if five else 0])
+
+    def out_of(k) -> int:
+        for keys in ((("x_axis", "y_axis")[k],), ("heading", "scale", "subtitle"), ("x_axis", "y_axis")):
+            _lo, top = J.stated_scale(" ".join(txt(part.get(q)) for q in keys))
+            if top in (3, 5, 10) and has[k] <= top:
+                return int(top)
+        return has[k] if has[k] > 10 else shared or 3
+    xs, ys = (_axis_levels(vals[k], out_of(k)) for k in (0, 1))
     have = [lv for lv in xs + ys if lv]
     size = 5 if part.get("type") != "matrix3x3" and any(of > 3 for _v, of in have) else 3
     return size, [(_to(size, a), _to(size, b)) if a and b else None for a, b in zip(xs, ys)]
@@ -184,10 +197,10 @@ def _key(sl, i, x, y, w, yname, ax, s):
     words = [J.say("Low", s), J.say("Medium", s), J.say("High", s)]
     head = J.say("Risk level", s)
     z = 12
-    lens = [R._need_w(t, z) + 0.08 for t in words]
-    hw = R._need_w(head, z) + 0.18
+    lens = [J.word_w(t, z) + 0.08 for t in words]
+    hw = J.word_w(head, z) + 0.18
     need = sum(lens) + 3 * 0.22 + 2 * 0.14
-    room = w - (R._need_w(yname, ax.name, True) + 0.3 if yname else 0)
+    room = w - (J.word_w(yname, ax.name, True) + 0.3 if yname else 0)
     gap, step = 0.14, 0.22
     if need > room:                                        # a narrow map: the three shades closer together
         gap, step = 0.1, 0.2

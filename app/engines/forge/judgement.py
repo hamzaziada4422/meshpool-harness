@@ -16,6 +16,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from . import house as HS
 from . import parts as P
 from . import render as R
+from .pick import named_row, picked  # noqa: F401 - (named_row: the tests ask for it here)
 
 # ------------------------------------------------------------------ the few words the engine writes itself
 
@@ -23,7 +24,7 @@ WORDS_AR = {"Low": "منخفض", "High": "مرتفع", "Medium": "متوسط", "
             "Weighted score": "النتيجة المرجحة", "Total": "الإجمالي", "Not scored": "لم يقيّم", "Likelihood": "الاحتمال",
             "Impact": "الأثر", "Risk level": "مستوى الخطر", "Risk": "الخطر", "Response": "الإجراء", "Owner": "المسؤول",
             "Helpful": "مفيد", "Harmful": "ضار", "Inside": "داخلي", "Outside": "خارجي",
-            "Strengths": "نقاط القوة", "Weaknesses": "نقاط الضعف", "Opportunities": "الفرص", "Threats": "التهديدات"}
+            "Also scored": "معايير أخرى", "Strengths": "نقاط القوة", "Weaknesses": "نقاط الضعف", "Opportunities": "الفرص", "Threats": "التهديدات"}
 
 
 def say(word: str, s, near: str = "") -> str:
@@ -34,80 +35,11 @@ def say(word: str, s, near: str = "") -> str:
     return WORDS_AR.get(word, word) if is_rtl(title or near) else word
 
 
-# ------------------------------------------------------------------ which option the title names
-
-_CUT = re.compile(r"(?i)\b(?:than|over|versus|vs|ahead of|beats?|outscores?|rather than|instead of|not|but|although|while)\b"
-                  r"|(?:أفضل|أعلى|أقوى|أسرع|أقل)\s+من\b|\bوليس\b|\bبدلا من\b")
-_LOSES = re.compile(r"(?i)\bweak\w*|\bworst\b|\bfail\w*|\blos(?:es|e|ing)\b|\breject\w*|\bavoid\w*|\bdrop\w*|\bbeaten\b|\btrail\w*"
-                    r"|\blag\w*|\bbehind\b|\brisk(?:y|iest)\b|\bcannot\b|\bnever\b|\bwithout\b|\brule[sd]? out\b"
-                    r"|\bscor\w+ (?:the )?(?:lowest|worst|least|badly|poorly)|\bmissing\b|أضعف|ضعيف|أسوأ|تجنب|يفشل|رفض")
-_KEYED = r"(?:option|choice|site|plan|scenario|alternative|route|model|الخيار|خيار|البديل)"
-_KEY = re.compile(rf"(?i)^\s*(?:{_KEYED}\s+)?([a-z]|\d{{1,2}})(?:\s*[.:)\-–]\s|\s*$)")
-_COMMON = frozenset("the a an of to in on for by with and or as at is are option options our your its plus und".split())
-
-
-def _tokens(text: str) -> list[str]:
-    out = []
-    for t in re.findall(r"[^\W_]+", P._plain(text).lower()):
-        t = re.sub(r"^(?:وال|بال|لل|ال)(?=..)", "", t)
-        if t not in _COMMON:
-            out.append(t)
-    return out
-
-
-def _same_word(a: str, b: str) -> bool:
-    if a == b:
-        return True
-    a, b = sorted((a, b), key=len)
-    return len(a) >= 4 and (b.startswith(a) or b.startswith(a[:-1]) and len(b) - len(a) <= 3)
-
-
-def named_row(title: str, labels: list[str]) -> int | None:
-    """The one row a title names as its subject ("Option B balances ... better than A or C" -> B), or None: when it names
-    none, more than one, or names one as the weak one. Words that several rows share name nobody."""
-    title = P._plain(str(title or ""))
-    head = _CUT.split(title, maxsplit=1)[0]
-    if len(labels) < 2 or not head.strip() or _LOSES.search(head):
-        return None
-    plain = [P._plain(lb).strip() for lb in labels]
-    keys, word = [m.group(1).upper() if (m := _KEY.match(p)) else "" for p in plain], _KEYED
-    same = [re.match(r"([^\W\d_]+)\s+([A-Za-z]|\d{1,2})\b(?!\s*%)", p) for p in plain]
-    if all(same) and len({m.group(1).lower() for m in same}) == 1:            # "Vendor A", "Vendor B"
-        keys, word = [m.group(2).upper() for m in same], f"(?:{_KEYED}|{re.escape(same[0].group(1))})"
-    if any(keys):
-        named = {k.upper() for m in re.finditer(rf"(?i:\b{word}s?)\s+([A-Z]|\d{{1,2}})\b((?:\s*(?:,|and|or|&|و|أو)\s*(?:[A-Z]|\d{{1,2}})\b)*)", head)
-                 for k in [m.group(1), *re.findall(r"\b(?:[A-Z]|\d{1,2})\b", m.group(2))]}
-        if named:
-            return keys.index(k) if len(named) == 1 and keys.count(k := next(iter(named))) == 1 else None
-    said = _tokens(head)
-    toks = [[t for t in _tokens(lb) if len(t) > 1] for lb in labels]
-    toks = [[t for t in ts if not re.fullmatch(_KEYED, t)] or ts for ts in toks]      # "the hybrid model" is not "Functional model"
-    hits = []
-    for j, ts in enumerate(toks):
-        own = [t for t in ts if not any(_same_word(t, u) for k, us in enumerate(toks) if k != j for u in us)]
-        got = [t for t in own if any(_same_word(t, w) for w in said)]
-        if own and any(not t.isdigit() for t in got) and len(got) >= len(own) / 2:
-            hits.append(j)
-    return hits[0] if len(hits) == 1 else None
-
-
-def picked(part: dict, rows: list[dict], s) -> int | None:
-    """The row to mark: the one the writer marks (on the row, or by index or label on the part), else the one the title
-    names. A highest total is never marked on its own: which option wins is the writer's call."""
-    for key in ("winner", "recommended", "highlight"):
-        on = [j for j, r in enumerate(rows) if r.get(key) and str(r[key]).lower() not in ("false", "no", "0")]
-        if len(on) == 1:
-            return on[0]
-        v = part.get(key)
-        v = v[0] if isinstance(v, list) and len(v) == 1 else v
-        if isinstance(v, int) and not isinstance(v, bool) and 0 <= v < len(rows):
-            return v
-        if isinstance(v, str) and v.strip():
-            low = P._plain(v).strip().lower()
-            on = [j for j, r in enumerate(rows) if P._plain(P._txt(r.get("label"))).strip().lower() == low]
-            if on:
-                return on[0]
-    return named_row((s or {}).get("title"), [P._txt(r.get("label")) for r in rows])
+def word_w(text, size, bold=False) -> float:
+    """The width to keep for words set on one line. Arabic is measured in the bundled font, and the font that stands in for
+    it on another computer can be a third wider: a label cut to the measured width broke inside its word."""
+    from .common import ARABIC
+    return R._need_w(text, size, bold) * (1.35 if ARABIC.search(text or "") else 1.0)
 
 
 # ------------------------------------------------------------------ axes of a matrix
@@ -138,14 +70,14 @@ class Axes:
         self.size = R.bump(10, 0.5)
         self.name = R.bump(11, 0.5)
         ends = ya[1:]
-        long_ = max(R._need_w(t, self.size, True) for t in ends)
-        word = max(R._need_w(wd, self.size, True) for t in ends for wd in t.split() or [""])
+        long_ = max(word_w(t, self.size, True) for t in ends)
+        word = max(word_w(wd, self.size, True) for t in ends for wd in t.split() or [""])
         self.ew = max(min(long_, END_MAX), word) + 0.06
         self.gw = self.ew + 0.2 if ya[0] else 0.0
         self.top = 0.3 if ya[0] else 0.0
-        self.lw = max(R._need_w(t, self.size, True) for t in xa[1:]) + 0.1
+        self.lw = max(word_w(t, self.size, True) for t in xa[1:]) + 0.1
         iw = self.w - self.gw
-        self.two = bool(xa[0]) and 2 * self.lw + R._need_w(xa[0], self.name, True) + 0.2 > iw     # the name under its ends
+        self.two = bool(xa[0]) and 2 * self.lw + word_w(xa[0], self.name, True) + 0.2 > iw     # the name under its ends
         self.lw = min(self.lw, iw / 2 - 0.05)
         self.lh = R._need([{"text": max(xa[1:], key=len), "size": self.size, "bold": True}], self.lw) if xa[0] else 0.0
         self.bot = 0.16 + self.lh + (0.24 if self.two else 0.0) if xa[0] else 0.0
@@ -195,7 +127,65 @@ def _num(v):
 
 
 _SCALE = re.compile(r"(?i)\b(\d{1,3})\s*(?:to|-|–|—|إلى)\s*(\d{1,3})\b")
+_COUNTED = re.compile(r"(?i)\b(?:years?|quarters?|months?|weeks?|days?|phases?|steps?|waves?|options?|sites?|lots?|items?|pages?|top|q)\s*$")
+_LASTS = re.compile(r"(?i)\s*(?:years?|quarters?|months?|weeks?|days?|hours?|minutes?|people|options?|sites?)\b")
 _BEST = re.compile(r"(?i)\b(\d{1,3})\s*(?:=|is)\s*(?:the\s+)?(best|strong(?:est)?|high(?:est)?|excellent|full|أفضل|قوي)")
+_ENDS = re.compile(r"((?<!\d)[-−+]?\d{1,3})\s*=\s*([^\d,;()=]+?)\s*(?=[,;()]|\bto\b|\band\b|إلى|[–-]|\d|$)")
+_GOOD = re.compile(r"(?i)\b(?:best|strong\w*|excellent|good|low\w* risk|أفضل|قوي)\b")
+_BAD = re.compile(r"(?i)\b(?:worst|weak\w*|poor|bad|high\w* risk|أسوأ|ضعيف)\b")
+
+
+def _named_ends(text) -> dict[float, str]:
+    """{score: the word for it} of a line such as "1 = low risk to 5 = high risk"."""
+    return {float(m.group(1).replace("−", "-")): m.group(2).strip() for m in _ENDS.finditer(P._plain(text))}
+
+
+def stated_scale(text) -> tuple[float | None, float | None]:
+    """(lowest, highest) score a text states: "scored 1-10", "1 = weak, 5 = strong", "4 = best" (its lowest is not said)."""
+    text = P._plain(text)
+    for m in _SCALE.finditer(text):                      # "Years 1-3" and "options 1-4" count things, "2-3 months" is a time
+        if not (_COUNTED.search(text[:m.start()]) or _LASTS.match(text[m.end():])):
+            return float(m.group(1)), float(m.group(2))
+    ends = _named_ends(text)
+    if len(ends) > 1:
+        return min(ends), max(ends)
+    return (None, float(m.group(1))) if (m := _BEST.search(text)) else (None, None)
+
+
+def scale_ends(part, scale) -> tuple[str, str, bool]:
+    """(word for the lowest score, word for the highest, is the lowest the best), as the heading says them: "1 = low risk to
+    5 = high risk". Empty when it does not."""
+    at = _named_ends(P._txt(part.get("heading")))
+    lo, hi = at.get(float(scale[0]), ""), at.get(float(scale[1]), "")
+    cap = lambda t: t[:1].upper() + t[1:]                                          # noqa: E731
+    return cap(lo), cap(hi), bool(lo and _GOOD.search(lo) or hi and _BAD.search(hi))
+
+
+# scores given as words, in five steps
+LEVELS = {0: ("none", "very low", "very poor", "very weak"),
+          1: ("low", "weak", "poor", "bad", "no", "✗", "✘", "○", "منخفض", "منخفضة", "ضعيف", "ضعيفة", "لا"),
+          2: ("medium", "moderate", "partial", "partly", "fair", "average", "mixed", "◐", "متوسط", "متوسطة", "جزئي", "جزئيا"),
+          3: ("high", "strong", "good", "yes", "✓", "✔", "●", "مرتفع", "مرتفعة", "عالي", "عالية", "عال", "قوي", "قوية", "جيد", "جيدة", "نعم"),
+          4: ("very high", "very strong", "very good", "excellent", "full", "ممتاز", "ممتازة")}
+_LEVEL = {w: k for k, ws in LEVELS.items() for w in ws}
+_BLANK = ("", "none", "n/a", "na", "-", "–", "—", "?", "tbd", "nan", "null")
+
+
+def word_scores(rows) -> dict[int, str] | None:
+    """{level: the writer's word for it} when every score of a grid is a word ("High", "Low"), else None."""
+    said: dict[int, list] = {}
+    for r in rows:
+        for v in r.get("scores") or []:
+            w = str("" if v is None else v).strip()
+            if w.lower() in _LEVEL and not (v is None):
+                said.setdefault(_LEVEL[w.lower()], [])
+                if w.lower() not in [x.lower() for x in said[_LEVEL[w.lower()]]]:
+                    said[_LEVEL[w.lower()]].append(w)
+            elif w.lower() not in _BLANK:
+                return None
+    if not said or set(said) == {0}:                     # "none" alone says that nothing was scored
+        return None
+    return {k: " / ".join(x[:1].upper() + x[1:] for x in said[k]) for k in sorted(said)}
 
 
 def score_scale(part: dict, scores: list) -> tuple[float, float, bool]:
@@ -213,14 +203,15 @@ def score_scale(part: dict, scores: list) -> tuple[float, float, bool]:
         lo, hi = _num(sc[0]), _num(sc[-1])
     elif sc is not None:
         head = f"{sc} {head}"
-    if hi is None and (m := _SCALE.search(head)):
-        lo, hi = float(m.group(1)), float(m.group(2))
-    if hi is None and (m := _BEST.search(head)):
-        hi = float(m.group(1))
-    if hi is not None and hi > max(lo or 0.0, 0.0) and max(nums) <= hi and min(nums) >= (lo or 0.0):
+    if hi is None:
+        lo, hi = stated_scale(head)
+    if hi is not None and hi > max(lo if lo is not None else 0.0, 0.0) and max(nums) <= hi and min(nums) >= (lo or 0.0):
         lo = lo if lo is not None else 1.0 if hi == 5 and min(nums) >= 1 else 0.0
         return lo, hi, hi in (1, 100)
     top = max(nums)
+    if min(nums) < 0:                                    # -2 to +2: the middle is a half-full ball, not an empty one
+        a = next((v for v in (1, 2, 3, 5, 10, 100) if v >= max(top, -min(nums))), max(top, -min(nums)))
+        return -float(a), float(a), False
     if top <= 1 and any(f != int(f) for f in nums):
         return 0.0, 1.0, True
     if top <= 4:
@@ -265,15 +256,15 @@ def _given(v, scale) -> str:
     return f"{f:g}" if not pct else f"{f * 100:.0f}%" if hi <= 1 else f"{f:g}%"
 
 
-def _weights(part, crit_raw, m) -> list[float] | None:
+def _weights(part, crit_raw) -> list[float] | None:
     w = part.get("weights")
     if isinstance(w, dict):
         by = {P._plain(str(k)).strip().lower(): v for k, v in w.items()}
         w = [by.get(P._plain(P._txt(c)).strip().lower()) for c in crit_raw]
     if not isinstance(w, list):
         w = [c.get("weight") if isinstance(c, dict) else None for c in crit_raw]
-    w = [_num(x.get("value", x.get("weight")) if isinstance(x, dict) else x) for x in w[:m]]
-    return w if len(w) == m and all(x is not None and x >= 0 for x in w) and sum(w) > 0 else None
+    w = [_num(x.get("value", x.get("weight")) if isinstance(x, dict) else x) for x in w]
+    return w if len(w) == len(crit_raw) and all(x is not None and x >= 0 for x in w) and sum(w) > 0 else None
 
 
 def weight_words(w: list[float]) -> list[str]:
@@ -285,17 +276,21 @@ def weight_words(w: list[float]) -> list[str]:
     return [f"×{x:g}" for x in w]
 
 
-def totals(rows, w, m, scale) -> list[float | None]:
-    """The weighted average of each row on the grid's own scale; None for a row with a score missing (an average over the
-    criteria that are left does not compare)."""
+def on_scale(v, scale) -> float | None:
+    """A score as a number of the grid's own scale: "80%" beside scores of 0 to 4 is 3.2, never 80."""
+    f = _num(v)
+    if f is None or not str(v).strip().endswith("%"):
+        return f
+    return scale[0] + (scale[1] - scale[0]) * f / 100
+
+
+def _means(rows, w, read) -> list[float | None]:
+    """The average of each row over every criterion, by the weights; None for a row with a score missing (an average over
+    the criteria that are left does not compare)."""
     out = []
     for r in rows:
-        sc = (list(r.get("scores") or []) + [None] * m)[:m]
-        v = [_num(x) for x in sc]
-        if any(x is None for x, k in zip(v, w) if k):
-            out.append(None)
-            continue
-        out.append(sum((x or 0) * k for x, k in zip(v, w)) / sum(w))
+        v = [read(x) for x in (list(r.get("scores") or []) + [None] * len(w))[:len(w)]]
+        out.append(None if any(x is None for x, k in zip(v, w) if k) else sum((x or 0) * k for x, k in zip(v, w)) / sum(w))
     return out
 
 
@@ -311,23 +306,50 @@ def harvey_rows(part) -> list[dict]:
             else {"label": str(r)} for r in part.get("rows") or []]
 
 
-def harvey_plan(part) -> dict:
-    """What a grid says, worked out once for the drawing, the measuring and the strict table."""
-    raw = (part.get("criteria") or part.get("columns") or [])[:6]
-    crit = [P._txt(c) for c in raw]
+CRIT_MAX = 10             # criteria a grid the width of the page holds
+
+
+def harvey_plan(part, most: int = CRIT_MAX) -> dict:
+    """What a grid says, worked out once for the drawing, the measuring and the strict table. The weighted score counts
+    every criterion; of more than `most` the ones that weigh least are not drawn, and `left` names them."""
+    raw = part.get("criteria") or part.get("columns") or []
     rows = harvey_rows(part)
-    m = max(1, len(crit))
-    scale = score_scale(part, [v for r in rows for v in (r.get("scores") or [])[:m]])
-    w = _weights(part, raw, m) if crit else None
-    tot = _total_words(totals(rows, w, m, scale), scale[2]) if w else []
-    head = "Weighted score"
+    m = len(raw)
+    words = word_scores(rows)
+    if words:                                            # "High", "Medium", "Low": balls by the level each word stands for
+        rows = [dict(r, scores=[_LEVEL.get(str(v).strip().lower()) if v is not None else None for v in r.get("scores") or []]) for r in rows]
+        scale = (0.0 if 0 in words else 1.0, 4.0 if 4 in words else 3.0, False)
+    else:
+        scale = score_scale(part, [v for r in rows for v in (r.get("scores") or [])[:max(1, m)]])
+    w = _weights(part, raw)
+    tot = _total_words(_means(rows, w, lambda v: on_scale(v, scale)), scale[2]) if w and not words else []
+    head, marks = "Weighted score", _means(rows, w or [1.0] * max(1, m), lambda v: fill_of(v, scale))
     if not w and rows and all(r.get("total") not in (None, "") for r in rows):     # totals the writer gives, as given
         tot, head = [P._txt(r["total"]) for r in rows], "Total"
-    return {"crit": crit, "rows": rows, "scale": scale, "weights": w, "totals": tot, "total_head": head}
+        v = [_num(t) for t in tot]
+        if all(x is not None for x in v) and max(v) > 0:
+            marks = [100 * x / max(v) for x in v]
+    if scale_ends(part, scale)[2]:
+        marks = [None if v is None else 100 - v for v in marks]
+    keep = sorted(sorted(range(m), key=lambda c: -w[c] if w else c)[:most])
+    ww = weight_words(w) if w else []
+    name = lambda c: P._txt(raw[c]) + (f" {ww[c]}" if ww else "")                  # noqa: E731
+    at = lambda sc, c: sc[c] if c < len(sc) else None                              # noqa: E731
+    return {"crit": [P._txt(raw[c]) for c in keep], "rows": [dict(r, scores=[at(r.get("scores") or [], c) for c in keep]) for r in rows],
+            "scale": scale, "words": words, "weights": [ww[c] for c in keep] if ww else None, "totals": tot, "total_head": head,
+            "marks": marks, "left": [name(c) for c in range(m) if c not in keep]}
 
 
-def _key_marks(scale, sc) -> list[tuple[int, str]]:
-    """The levels the key shows and the score each stands for: all five where they are whole numbers of the scale."""
+def said_score(v, pl) -> str:
+    """A score in the writer's own terms: its word, or its figure."""
+    return pl["words"].get(v, str(v)) if pl["words"] else _given(v, pl["scale"])
+
+
+def _key_marks(scale, words=None) -> list[tuple[int, str]]:
+    """The levels the key shows and the score each stands for: all five where they are whole numbers of the scale, or the
+    words the writer scored in."""
+    if words:
+        return [(fill_of(k, scale), t) for k, t in words.items()]
     lo, hi, pct = scale
     at = [(q, lo + (hi - lo) * q / 100) for q in (0, 25, 50, 75, 100)]
     if pct:
@@ -343,7 +365,8 @@ HV_KEY_H = 0.36
 def harvey_h(part) -> tuple[float, float, float]:
     """(least, natural, most) height of the grid under its heading."""
     k = len(part.get("rows") or [])
-    more = (HV_KEY_H if part.get("legend", True) else 0.0) + (0.24 if harvey_plan(part)["weights"] else 0.0)
+    pl = harvey_plan(part)
+    more = (HV_KEY_H if part.get("legend", True) else 0.0) + (0.24 if pl["weights"] else 0.0) + (0.26 if pl["left"] else 0.0)
     return 0.4 + 0.32 * k + more, 0.5 + 0.5 * k + more, 0.5 + 1.3 * k + more
 
 
@@ -352,27 +375,35 @@ def p_harvey(ctx, sl, n, part, box, look, i, s, card):
     if card is not None and P.OPEN_CARDS:                # no card is seen: the rows end where the column beside them ends
         h += P.LOOKS[look]["pad"]
     pl = harvey_plan(part)
-    crit, rows, scale, weights, tot = (pl[k] for k in ("crit", "rows", "scale", "weights", "totals"))
-    m = max(1, len(crit))
     thead = say(pl["total_head"], s)
-    tw = max(0.95, max(R._need_w(wd, 12, True) for wd in thead.split()) + 0.2) if tot else 0.0
-    lw = min(2.6, max(1.2, 0.34 * w))
-    words = [wd for c in crit for wd in c.split()]
-
-    def whole(sz, cw_):                                  # every column-head word on one line: "Certa / inty" never
-        return all(R._need_w(wd, sz, True) <= cw_ - 0.12 for wd in words)
+    tw = max(0.95, max(word_w(wd, 12, True) for wd in thead.split()) + 0.2) if pl["totals"] else 0.0
     top = R.bump(13, 0.5)
-    hz = None
-    for low, least in ((12, 1.2), (10, 0.95)):           # the labels give room before the heads go under 12 pt
-        while True:
-            cw = (w - lw - tw) / m
-            hz = next((z for z in range(int(top), low - 1, -1) if whole(z, cw)), None)
-            if hz or lw <= least + 0.01:
+
+    def heads(words, m):
+        """(type size, label column, score column) at which every column-head word stands on one line ("Certa / inty"
+        never), or size None. The labels give room before the heads go under 12 pt."""
+        lw = min(2.6, max(1.2, 0.34 * w))
+        for low, least in ((12, 1.2), (10, 0.95)):
+            while True:
+                cw = (w - lw - tw) / m
+                z = next((z for z in range(int(top), low - 1, -1) if all(word_w(wd, z, True) <= cw - 0.12 for wd in words)), None)
+                if z or lw <= least + 0.01:
+                    break
+                lw = max(least, lw - 0.1)
+            if z:
                 break
-            lw = max(least, lw - 0.1)
-        if hz:
+        return z, lw, cw
+    while True:                                          # more criteria than the width holds: the lightest stand under the grid
+        m = max(1, len(pl["crit"]))
+        hz, lw, cw = heads([wd for c in pl["crit"] for wd in c.split()], m)
+        if hz or m <= 6:
             break
+        pl = harvey_plan(part, m - 1)
+    crit, rows, scale, weights, tot = (pl[k] for k in ("crit", "rows", "scale", "weights", "totals"))
+    if part.get("weights") and not weights:
+        P._note(s, f"part {i}: the weights are not shown: one number is needed for each of the {len(crit) + len(pl['left'])} criteria")
     hz = hz or 10
+    left = f"{say('Also scored', s)}: " + "; ".join(pl["left"]) if pl["left"] else ""
     head = [[{"text": c, "size": hz, "bold": True, "numbers": False, "align": PP_ALIGN.CENTER}] for c in crit]
     if tot:
         head.append([{"text": thead, "size": min(hz, 13), "bold": True, "numbers": False, "align": PP_ALIGN.CENTER}])
@@ -384,15 +415,18 @@ def p_harvey(ctx, sl, n, part, box, look, i, s, card):
         hx += c
     y0 = y + hh
     if weights:                                          # what each criterion counts for, under its name
-        wt = weight_words(weights)
         R._write(R._box(sl, x, y0, lw - 0.1, 0.24, f"ov_HvWeightHead{i}"),
                  [{"text": say("Weight", s), "size": 12, "numbers": False, "color": TC.TEXT_2}])
-        for c_, t in enumerate(wt):
+        for c_, t in enumerate(weights):
             R._write(R._box(sl, x + lw + c_ * cw + 0.04, y0, cw - 0.08, 0.24, f"ov_HvWeight{i}_{c_ + 1}"),
                      [{"text": t, "size": 12, "numbers": False, "color": TC.TEXT_2, "align": PP_ALIGN.CENTER}])
         y0 += 0.24
     R._rule(sl, x, y0 + 0.04, w, TC.TEXT_1, 0.75, f"HvRule{i}")
     body_y = y0 + 0.08
+    if left:                                             # on its own line at the foot: what the score counts and no column shows
+        lh = R._need([{"text": left, "size": 12}], w) + 0.02
+        h -= lh
+        R._write(R._box(sl, x, y + h, w, lh, f"ov_HvLeft{i}"), [{"text": left, "size": 12, "numbers": False, "color": TC.TEXT_2}], ctx, n)
     key_h = HV_KEY_H if part.get("legend", True) and (y + h - body_y - HV_KEY_H) / max(1, len(rows)) >= 0.3 else 0.0
     rh = min(1.3, (y + h - body_y - key_h) / max(1, len(rows)))
     keep = rows
@@ -400,10 +434,10 @@ def p_harvey(ctx, sl, n, part, box, look, i, s, card):
         P._note(s, f"part {i}: Harvey-ball row left out: {P._txt(keep[-1].get('label'))}")
         keep = keep[:-1]
         rh = (y + h - body_y) / max(1, len(keep))
-    best = picked(part, keep, s)
+    best = picked(part, keep, s, pl["marks"], bool(tot))
     fills = [[fill_of(v, scale) for v in ((r.get("scores") or []) + [None] * m)[:m]] for r in keep]
     shown = {v for r in fills for v in r if v is not None}
-    figures = bool(shown - {q for q, _t in _key_marks(scale, None)})   # a score between two levels: its figure beside its ball
+    figures = bool(shown - {q for q, _t in _key_marks(scale, pl["words"])})   # a score between two levels: its figure beside its ball
     cells = HS.consulting()                              # 0.0.42: every row a light cell under its label and one
     if cells:                                            # under its scores, white gaps between (a consulting matrix)
         rh = min(rh, 1.0)
@@ -445,7 +479,7 @@ def p_harvey(ctx, sl, n, part, box, look, i, s, card):
             v = r["scores"][c_]
             if figures:
                 t = _given(v, scale)
-                fw = R._need_w(t, 12) + 0.08
+                fw = word_w(t, 12) + 0.08
                 cx -= (fw + 0.06) / 2
                 R._write(R._box(sl, cx + d / 2 + 0.06, cy - 0.13, fw, 0.26, f"ov_HvFig{tag}", MSO_ANCHOR.MIDDLE),
                          [{"text": t, "size": 12, "numbers": False, "color": TC.TEXT_1}])
@@ -457,36 +491,36 @@ def p_harvey(ctx, sl, n, part, box, look, i, s, card):
         if r_ < len(keep) - 1 and not cells and not on and r_ + 1 != best:
             R._rule(sl, x, ry + rh, w, TC.ACCENT_5, 0.5, f"ov_HvRowRule{i}_{r_ + 1}")
     if key_h and keep:
-        _harvey_key(sl, part, scale, any(f is None for r in fills for f in r), x, w, body_y + len(keep) * rh + 0.07, i, s)
+        _harvey_key(sl, part, pl, any(f is None for r in fills for f in r), x, w, body_y + len(keep) * rh + 0.07, i, s)
 
 
-def _harvey_key(sl, part, scale, gaps, x, w, y, i, s):
+def _harvey_key(sl, part, pl, gaps, x, w, y, i, s):
     """The scale under the grid: every level a ball can show, with the score it stands for and a word at each end."""
     sc = part.get("scale") if isinstance(part.get("scale"), dict) else {}
     lg = part.get("legend") if isinstance(part.get("legend"), dict) else {}
     near = " ".join(P._txt(r.get("label")) for r in harvey_rows(part)[:2])
-    m = _BEST.search(P._txt(part.get("heading")))
-    low = P._txt(sc.get("low") if isinstance(sc.get("low"), str) else lg.get("low")) or say("Weak", s, near)
-    high = P._txt(sc.get("high") if isinstance(sc.get("high"), str) else lg.get("high")) or (
-        m.group(2).capitalize() if m else say("Strong", s, near))
-    marks = _key_marks(scale, None)
+    lo_, hi_, turned = scale_ends(part, pl["scale"])
+    weak, strong = say("Weak", s, near), say("Strong", s, near)
+    low = P._txt(sc.get("low") if isinstance(sc.get("low"), str) else lg.get("low")) or lo_ or (strong if turned else weak)
+    high = P._txt(sc.get("high") if isinstance(sc.get("high"), str) else lg.get("high")) or hi_ or (weak if turned else strong)
+    marks = _key_marks(pl["scale"], pl["words"])
     z, d = 12, 0.18
-    ends = {0: f"{marks[0][1]} {low}", len(marks) - 1: f"{marks[-1][1]} {high}"}
+    ends = {} if pl["words"] else {0: f"{marks[0][1]} {low}", len(marks) - 1: f"{marks[-1][1]} {high}"}
     labs = [ends.get(k, t) for k, (_q, t) in enumerate(marks)]
     none = say("Not scored", s, near)
-    need = lambda ls: sum(d + 0.06 + R._need_w(t, z) + 0.26 for t in ls)          # noqa: E731
-    extra = R._need_w("–", z, True) + 0.12 + R._need_w(none, z) + 0.1 if gaps else 0.0
-    if need(labs) + extra > w:                           # a narrow panel: the words at the two ends, the levels between
+    need = lambda ls: sum(d + 0.06 + word_w(t, z) + 0.26 for t in ls)          # noqa: E731
+    extra = word_w("–", z, True) + 0.12 + word_w(none, z) + 0.1 if gaps else 0.0
+    if need(labs) + extra > w and not pl["words"]:                           # a narrow panel: the words at the two ends, the levels between
         labs = [""] * len(marks)
         lead = [(low, 0.08)]
     else:
         lead = []
-    tw = sum(R._need_w(t, z) + 0.12 for t, _g in lead) + need(labs) + (R._need_w(high, z) + 0.1 if lead else 0) + extra
+    tw = sum(word_w(t, z) + 0.12 for t, _g in lead) + need(labs) + (word_w(high, z) + 0.1 if lead else 0) + extra
     cx = x + max(0.0, w - tw + (0.0 if gaps or lead else 0.18))      # the last word ends with the grid
 
     def word(t, name, bold=False):
         nonlocal cx
-        ww = R._need_w(t, z, bold) + 0.08
+        ww = word_w(t, z, bold) + 0.08
         R._write(R._box(sl, cx, y, ww, 0.26, name, MSO_ANCHOR.MIDDLE),
                  [{"text": t, "size": z, "bold": bold, "numbers": False, "color": TC.TEXT_2}])
         cx += ww
@@ -512,11 +546,34 @@ def _harvey_key(sl, part, scale, gaps, x, w, y, i, s):
 LEVEL_WORDS = {"low": 1.0, "medium": 2.0, "med": 2.0, "mid": 2.0, "high": 3.0}
 POINTS_MAX = 14
 DOT = 0.2
+# what a unit makes of its number, so that "$300K" lies below "$2.4M" and "8 weeks" below "6 months" (times in days)
+UNITS = {f: ws.split() for f, ws in ((1e3, "k thousand ألف آلاف"), (1e6, "m mn mm million millions مليون ملايين"),
+                                     (1e9, "b bn billion billions مليار مليارات"), (1e12, "t tn trillion trillions تريليون"),
+                                     (1 / 1440, "min mins minute minutes دقيقة دقائق"), (1 / 24, "h hr hrs hour hours ساعة ساعات"),
+                                     (1.0, "d day days يوم أيام"), (7.0, "w wk wks week weeks أسبوع أسابيع"),
+                                     (30.4, "mo mos month months شهر أشهر شهور شهرا"), (91.3, "quarter quarters"),
+                                     (365.0, "y yr yrs year years سنة سنوات عام أعوام"))}
+_FACTOR = {w: f for f, ws in UNITS.items() for w in ws}
+_QTY = re.compile(r"[^\d(−.-]*(\()?[^\d−.-]*([−-])?[^\d.]*?(\d[\d,]*(?:\.\d+)?|\.\d+)\s*(?:(%|[^\W\d_]+)[^\d]*|(?:/|of|out of|من)\s*\d+|[^\d]*)")
+
+
+def quantity(v) -> tuple[float, float] | None:
+    """(number, what its unit multiplies it by) of a value as it is written: "$2.4M" is (2.4, 1e6), "5 of 10" is (5, 1).
+    None when it is no single number ("10-20")."""
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return float(v), 1.0
+    m = _QTY.fullmatch(P._plain(v).strip())
+    if not m:
+        return None
+    n = float(m.group(3).replace(",", "")) * (-1 if m.group(1) or m.group(2) else 1)
+    return n, _FACTOR.get((m.group(4) or "").lower(), 1.0)
 
 
 def _pos(v):
-    f = _num(re.sub(r"^[^\d\-−.]+|[a-zA-Z%\s]+$", "", str(v))) if isinstance(v, str) and re.search(r"\d", v) else _num(v)
-    return LEVEL_WORDS.get(str(v).strip().lower()) if f is None else f
+    q = quantity(v)
+    return q[0] * q[1] if q else LEVEL_WORDS.get(str(v).strip().lower())
 
 
 def points_of(part, qs) -> list[dict]:
@@ -538,35 +595,91 @@ def _is_point(it) -> bool:
         and _pos(it["y"]) is not None
 
 
-def _span(ax, vals, near, far) -> tuple[float, float, float]:
-    """(low end, middle line, high end) of an axis: its stated ends when they are figures, else the scale the values are
-    on, else the values' own range with air. near and far: the values the writer put before and after the middle line, which
-    moves to part them when it can."""
-    ax = ax if isinstance(ax, dict) else {}
-    lo, hi = _num(ax.get("min")), _num(ax.get("max"))
-    lo = _pos(ax.get("low")) if lo is None and re.search(r"\d", str(ax.get("low") or "")) else lo
-    hi = _pos(ax.get("high")) if hi is None and re.search(r"\d", str(ax.get("high") or "")) else hi
+def _ends(ax, raw) -> tuple[float | None, float | None]:
+    """The stated ends of an axis in the values' own measure. Ends and values may carry the unit differently: an axis that
+    ends at "$3M" with points at 1.2, or one that ends at 3 with points at "$1.2M"."""
+    lo, hi = (quantity(v) for v in (ax.get("min"), ax.get("max")))
+    lo, hi = lo or quantity(ax.get("low")), hi or quantity(ax.get("high"))
+    got = [q for v in raw for q in [quantity(v)] if q]
+    if lo is None or hi is None or not got:
+        return None, None
+    most, unit = max(n * f for n, f in got), max(f for _n, f in got)
+    a, b = lo[0] * lo[1], hi[0] * hi[1]
+    if unit == 1 != hi[1] and most <= hi[0]:             # bare values on an axis with a unit
+        return a / hi[1], hi[0]
+    if hi[1] == 1 != unit and most > b:                  # values with a unit on a bare axis
+        return lo[0] * unit, b * unit
+    return a, b
+
+
+def _bare(raw) -> bool:
+    """Only plain numbers: a score. "62%" and "$3" are measures, which no scale of scores holds."""
+    return all(isinstance(v, (int, float)) or re.fullmatch(r"\s*\d+(?:\.\d+)?\s*(?:(?:/|of|out of|من)\s*\d+)?\s*", str(v)) for v in raw)
+
+
+def _said_scale(text: str, vals) -> tuple[float, float] | None:
+    """The scale a text states ("scored 1-10", "4 = best", "5 of 10"), when it holds every value."""
+    lo, hi = stated_scale(text)
+    if hi is None and (m := re.search(r"(?i)\d\s*(?:/|of|out of|من)\s*(\d{1,3})\b", text)):
+        hi = float(m.group(1))
+    if hi is not None and lo is None:
+        lo = 1.0 if hi in (3, 5) and min(vals) >= 1 else 0.0
+    return (lo, hi) if hi is not None and lo < hi and lo <= min(vals) and max(vals) <= hi else None
+
+
+def _scored(lo: float, hi: float) -> tuple[float, float]:
+    """The field of a scale of scores: from 1, each score has a step of its own, so 1 is not on the edge."""
+    return (lo - 0.5, hi + 0.5) if lo == 1 else (lo, hi)
+
+
+def _guess(vals) -> tuple[float, float] | None:
+    """The usual scale that a set of plain numbers is on."""
     a, b = min(vals), max(vals)
-    if lo is None or hi is None or not lo < hi or a < lo or b > hi:
-        if a >= 0 and b <= 1:
-            lo, hi = 0.0, 1.0
-        elif a >= 1 and b <= 3 and all(v == int(v) for v in vals):
-            lo, hi = 0.5, 3.5
-        elif a >= 1 and b <= 5 and all(v == int(v) for v in vals):
-            lo, hi = 0.5, 5.5
-        elif a >= 0 and b <= 10 and b > 5:
-            lo, hi = 0.0, 10.0
-        elif 0 <= a < 50 < b <= 100:
-            lo, hi = 0.0, 100.0
-        else:
-            air = 0.15 * ((b - a) or abs(b) or 1.0)
-            lo, hi = a - air, b + air
-    mid = next((_pos(ax[k]) for k in ("mid", "middle", "split", "threshold") if ax.get(k) is not None and _pos(ax[k]) is not None), None)
-    if mid is None or not lo < mid < hi:
-        mid = (lo + hi) / 2
-        if near and far and max(near) < min(far) and not max(near) <= mid <= min(far):
-            mid = (max(near) + min(far)) / 2
-    return lo, mid, hi
+    whole = all(v == int(v) for v in vals)
+    if a >= 0 and b <= 1:
+        return 0.0, 1.0
+    if a >= 1 and b <= 5 and whole:
+        return _scored(1.0, 3.0 if b <= 3 else 5.0)
+    if a >= 0 and b <= 10 and b > 5:
+        return 0.0, 10.0
+    return (0.0, 100.0) if 0 <= a < 50 < b <= 100 else None
+
+
+def _spans(part, pts, s) -> list[tuple[float, float, float]]:
+    """(low end, middle line, high end) of the two axes: the ends an axis states in figures, else the scale the slide states,
+    else the scale the values are on (one for both axes when both are scores), else the values' own range with air. The
+    middle line moves to part what the writer put on its two sides when it can."""
+    axes = [part.get("x_axis"), part.get("y_axis")]
+    raw = [[p[k] for p in pts] for k in ("x", "y")]
+    vals = [[p[k] for p in pts] for k in ("_x", "_y")]
+    about = " ".join(P._txt(part.get(k)) for k in ("scale", "heading", "unit", "caption")) + " " + P._txt((s or {}).get("subtitle"))
+    bare = [_bare(r) for r in raw]
+    said = [None, None]
+    for k in (0, 1):
+        lo, hi = _ends(axes[k], raw[k]) if isinstance(axes[k], dict) else (None, None)
+        if lo is not None and lo < hi and lo <= min(vals[k]) and max(vals[k]) <= hi:
+            said[k] = lo, hi
+        elif bare[k]:
+            own = " ".join([P._txt(axes[k]), *(str(v) for v in raw[k])])
+            got = _said_scale(own, vals[k]) or _said_scale(about, vals[k])
+            said[k] = _scored(*got) if got else None
+    both = vals[0] + vals[1]
+    one = _guess(both) if all(bare) and said == [None, None] and max(both) <= 10 and min(map(max, vals)) > 1 and \
+        all(v == int(v) for v in both) else None
+    out = []
+    for k, (key, near, far) in enumerate((("_x", (0, 2), (1, 3)), ("_y", (2, 3), (0, 1)))):
+        a, b = min(vals[k]), max(vals[k])
+        air = 0.15 * ((b - a) or abs(b) or 1.0)
+        lo, hi = said[k] or one or _guess(vals[k]) or (a - air, b + air)
+        ax = axes[k] if isinstance(axes[k], dict) else {}
+        mid = next((_pos(ax[q]) for q in ("mid", "middle", "split", "threshold") if ax.get(q) is not None and _pos(ax[q]) is not None), None)
+        if mid is None or not lo < mid < hi:
+            mid = (lo + hi) / 2
+            nr, fr = ([p[key] for p in pts if p["_q"] in js] for js in (near, far))
+            if nr and fr and max(nr) < min(fr) and not max(nr) <= mid <= min(fr):
+                mid = (max(nr) + min(fr)) / 2
+        out.append((lo, mid, hi))
+    return out
 
 
 def _share(v, span) -> float:
@@ -602,6 +715,9 @@ def p_matrix2x2(ctx, sl, n, part, box, look, i, s, card):
     g = 0.08
     qw, qh = (iw - g) / 2, (ih - g) / 2
     pts = points_of(part, qs)
+    odd = [P._txt(p) for p in part.get("points") or [] if not _is_point(p)]
+    if odd:
+        P._note(s, f"part {i}: not plotted, x and y must each be one number: " + "; ".join(odd))
     if len(pts) > POINTS_MAX:
         P._note(s, f"part {i}: points left out of the 2x2: " + "; ".join(P._txt(p) for p in pts[POINTS_MAX:]))
         pts = pts[:POINTS_MAX]
@@ -621,7 +737,7 @@ def p_matrix2x2(ctx, sl, n, part, box, look, i, s, card):
     # one size for the four boxes: words that fill a small part of their box read larger, and neighbours match
     room = lambda j, z: R._need(blocks(j, z), qw - marg[0] - marg[2]) <= (0.4 if pts else 0.92) * (qh - marg[1] - marg[3])   # noqa: E731
     z = next((z for z in range(2 if pts else 5, -3, -1) if all(room(j, z) for j in range(4))), -2)
-    dots = _dots(part, pts, qs, (qx, qy, iw, ih)) if pts else []
+    dots = _dots(part, pts, s, (qx, qy, iw, ih)) if pts else []
     taken = []
     for j, (rx, ry, rw, rh) in enumerate(rects):
         shp = P._shape(sl, MSO_SHAPE.RECTANGLE, rx, ry, rw, rh, f"ov_Quadrant{i}_{j + 1}", fill=TC.TEXT_2 if on[j] and not pts
@@ -653,12 +769,10 @@ def p_matrix2x2(ctx, sl, n, part, box, look, i, s, card):
         _plot(ctx, sl, n, part, pts, dots, taken, (qx, qy, iw, ih), i, s, xa[0], ya[0])
 
 
-def _dots(part, pts, qs, frame) -> list[tuple[float, float, float]]:
+def _dots(part, pts, s, frame) -> list[tuple[float, float, float]]:
     """(centre x, centre y, radius) of every point: where its values put it. Points on one spot stand side by side."""
     x, y, w, h = frame
-    side = lambda key, js: [p[key] for p in pts if p["_q"] in js]                  # noqa: E731
-    sx = _span(part.get("x_axis"), [p["_x"] for p in pts], side("_x", (0, 2)), side("_x", (1, 3)))
-    sy = _span(part.get("y_axis"), [p["_y"] for p in pts], side("_y", (2, 3)), side("_y", (0, 1)))
+    sx, sy = _spans(part, pts, s)
     sizes = [_pos(p.get("size")) if p.get("size") is not None else None for p in pts]
     top = max([v for v in sizes if v is not None] or [0])
     bubbles = top > 0 and all(v is not None and v >= 0 for v in sizes)
@@ -743,7 +857,7 @@ def _swot(ctx, sl, n, part, qs, box, i, s):
     near = " ".join(P._txt(q.get("title")) for q in qs)
     zc = 12
     rows = [say("Inside", s, near), say("Outside", s, near)]
-    lw = max(R._need_w(t, zc, True) for t in rows) + 0.18
+    lw = max(word_w(t, zc, True) for t in rows) + 0.2
     top, g, hh = 0.28, 0.12, 0.4
     qw, qh = (w - lw - g) / 2, (h - top - g) / 2
     marg = (0.14, 0.1, 0.14, 0.08)

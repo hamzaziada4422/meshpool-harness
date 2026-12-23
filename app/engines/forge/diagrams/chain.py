@@ -9,7 +9,7 @@ from .. import judgement as J
 
 CAP = 8
 BAR_MAX = 2.6
-CHEV = 0.22           # the point of a chevron
+CHEV = (0.22, 0.15)    # the point of a chevron, and the blunter one that leaves long names more room
 
 
 def steps_of(part) -> list[dict]:
@@ -65,9 +65,7 @@ def p_value_chain(ctx, sl, n, part, box, look, i, s, card):
     k = len(steps)
     hl = _marked(part, steps)
     gap = 0.05
-    pitch = (w + 0.12) / k
-    colw = pitch - 0.12
-    tw = pitch - gap - CHEV - 0.06
+    ins = 0.03                                           # a chevron's text area already ends where its two points begin
     vals = amounts(steps)
     figs = [figure(st) for st in steps]
 
@@ -80,8 +78,18 @@ def p_value_chain(ctx, sl, n, part, box, look, i, s, card):
     def names(z):
         return [[{"text": txt(st.get("title") or st.get("label")), "size": z, "bold": True, "numbers": False,
                   "color": TC.BACKGROUND_1, "align": PP_ALIGN.CENTER}] for st in steps]
-    nz = next((z for z in range(18, 12, -1) if all(max(R._need_w(wd, z, True) for wd in b[0]["text"].split() or [""]) <= tw
-                                                    and R._need(b, tw) <= 0.75 for b in names(z))), 12)
+    nz = 0
+    for c in CHEV:
+        pitch_ = (w - c + gap) / k                       # the last chevron is as wide as the others
+        tw_ = pitch_ - gap - c - 2 * ins
+        z = next((z for z in range(18, 9, -1) if all(max(J.word_w(wd, z, True) for wd in b[0]["text"].split() or [""]) <= 0.96 * tw_
+                                                     and R._need(b, tw_) <= (0.75 if z > 12 else 0.95) for b in names(z))), 0)
+        if not nz or z > nz:
+            nz, chev, pitch, tw = z, c, pitch_, tw_
+        if nz >= 13:
+            break
+    nz = nz or 10
+    colw = pitch - 0.12
     labs = names(nz)
     ch = min(1.0, max(0.6, max(R._need(b, tw) for b in labs) + 0.16))
     fz = next((z for z in range(28, 13, -2) if all(R._need_w(t, z, True) <= colw - 0.05 for t in figs)), 14)
@@ -109,13 +117,14 @@ def p_value_chain(ctx, sl, n, part, box, look, i, s, card):
             R._write(R._box(sl, sx, cy - 0.1 - bh - fh, colw, fh, f"ov_ChainFigure{i}_{j + 1}", MSO_ANCHOR.BOTTOM),
                      [{"text": figs[j], "size": fz, "bold": True, "numbers": False, "align": PP_ALIGN.CENTER, "line_spacing": 1.0,
                        "color": TC.ACCENT_1 if on or hl is None else TC.TEXT_1, "prov": st.get("value_prov") or st.get("prov")}])
-        sw = min(pitch + CHEV - gap, x + w - sx)
+        sw = pitch + chev - gap
         shp = P._shape(sl, MSO_SHAPE.PENTAGON if j == 0 else MSO_SHAPE.CHEVRON, sx, cy, sw, ch, f"ov_ChainStep{i}_{j + 1}",
                        fill=TC.ACCENT_1 if on else TC.TEXT_2)
-        shp.adjustments[0] = min(1.0, CHEV / min(sw, ch))
-        ml = 0.08 if j == 0 else CHEV + 0.03
-        lab = P._fit_trim(labs[j], sw - ml - CHEV - 0.02, ch - 0.06, s, f"the name of step {j + 1} of part {i}", ctx, n)
-        P._in_shape(shp, lab, ctx, n, (ml, 0.03, CHEV + 0.02, 0.03), MSO_ANCHOR.MIDDLE)
+        shp.adjustments[0] = min(1.0, chev / min(sw, ch))
+        # (the first one's text area reaches half way into its point: it is kept clear of it)
+        ml, mr = (0.08, chev / 2 + ins) if j == 0 else (ins, ins)
+        lab = P._fit_trim(labs[j], tw if j else sw - 0.08 - chev - ins, ch - 0.06, s, f"the name of step {j + 1} of part {i}", ctx, n)
+        P._in_shape(shp, lab, ctx, n, (ml, 0.03, mr, 0.03), MSO_ANCHOR.MIDDLE)
         bl = body(st, z)
         if bl:
             bl = P._fit_trim(bl, text_w, th + 0.02, s, f"step {j + 1} of part {i}", ctx, n)

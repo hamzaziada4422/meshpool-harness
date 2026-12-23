@@ -7930,7 +7930,9 @@ def _labels_over_lines(shapes, order: list) -> list:
             if lb is None:
                 continue
             w, h = min(b[2], lb[2]) - max(b[0], lb[0]), min(b[3], lb[3]) - max(b[1], lb[1])
-            if i in lines and w >= 0 and h >= 0 or i in fields and w > 2 and h > 2 and w * h > 0.3 * area:
+            # (a dot that only touches a field, a plotted point on the line between two boxes, was half hidden by the lower one)
+            part = 0.3 if area > 0.1 * (lb[2] - lb[0]) * (lb[3] - lb[1]) else 0.0
+            if i in lines and w >= 0 and h >= 0 or i in fields and w > 2 and h > 2 and w * h > part * area:
                 under.setdefault(j, set()).add(i)          # a small shape on a field, never the field on the shape
     if not under:
         return order
