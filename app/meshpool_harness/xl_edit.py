@@ -384,14 +384,17 @@ def _under_total(ws, row: int, cells: dict) -> bool:
 
 class _List:
     """The list a new row belongs to: columns c0..c1, its header row, its first and last filled rows, and tail, the
-    first row of the totals right under it (0 when there are none)."""
+    first row of the totals right under it (0 when there are none). top and end: the rows it fills with its title and
+    totals."""
 
-    def __init__(self, c0, c1, head, first, last, tail, block=1):
+    def __init__(self, c0, c1, head, first, last, tail, block=1, top=0, end=0):
         self.c0, self.c1, self.head, self.first, self.last, self.tail, self.block = c0, c1, head, first, last, tail, block
+        self.top, self.end = top or head or first, end or last
 
 
-def _find_list(ws, filled: dict, given: int, lead_blank: bool):
-    """The last list on the sheet that is wide enough for `given` values; None when there is none."""
+def _find_list(ws, filled: dict, given: int, lead_blank: bool, at: int = 0):
+    """The last list on the sheet that is wide enough for `given` values; None when there is none. `at`: the list that a
+    row put in above row `at` belongs to, None when it stands in none (over a list's header)."""
     if not filled:
         return None
     used = sorted({c for row in filled.values() for c in row})
@@ -416,6 +419,7 @@ def _find_list(ws, filled: dict, given: int, lead_blank: bool):
         m = re.search(r"\d+", ws.auto_filter.ref)
         on = int(m.group()) if m else None
     for run in blocks:
+        top, end = run[0], run[-1]
         while run and wide and len(rows[run[0]]) == 1 and (on is None or run[0] < on) and any(len(rows[r]) > 1 for r in run):
             run = run[1:]                                 # a title right over the header
         if on in run:
@@ -433,9 +437,14 @@ def _find_list(ws, filled: dict, given: int, lead_blank: bool):
         words = all(isinstance(v, str) and not v.startswith("=") for v in rows[body[0]].values())
         head = body[0] if words and (len(body) > 1 or len(rows[body[0]]) > 1 or _bold(ws, body[0], c0)) else 0
         first = body[1] if head and len(body) > 1 else (head + 1 if head else body[0])
-        found.append(_List(c0, c1, head, first, body[-1], tail, max(len(rows[r]) for r in body)))
-        if on is not None and on in run:
+        found.append(_List(c0, c1, head, first, body[-1], tail, max(len(rows[r]) for r in body), top, end))
+        if on is not None and on in run and not at:
             return found[-1]
+    if at:
+        k = next((i for i in reversed(range(len(found))) if at >= found[i].first and (at > found[i].top or not found[i].head)), -1)
+        if k < 0 or k + 1 < len(found) and at >= found[k + 1].top:
+            return None
+        return found[k]
     fits = [f for f in found if f.block >= given and (f.head or f.last > f.first)]
     if not fits and given > 1:                            # a lone column of figures is no list of lines this wide
         found = [f for f in found if f.block > 1]
@@ -447,9 +456,11 @@ def _bold(ws, r, c) -> bool:
     return bool(cell is not None and cell.has_style and cell.font and cell.font.b)
 
 
-def _table_for(ws, given: int):
+def _table_for(ws, given: int, at: int = 0):
     from openpyxl.utils.cell import range_boundaries
     fits = [(range_boundaries(t.ref), t) for t in ws.tables.values()]
+    if at:
+        fits = [(b, t) for b, t in fits if b[1] < at <= b[3] + 1]
     fits = [(b, t) for b, t in fits if b[2] - b[0] + 1 >= given]
     if not fits:
         return None
@@ -457,10 +468,10 @@ def _table_for(ws, given: int):
     return max(exact or fits, key=lambda x: x[0][3])
 
 
-def add_row(wb, ws, values: list) -> str:
+def add_row(wb, ws, values: list, row: int = 0) -> str:
     """Add one line to the list on the sheet, where a person would: under its last line and above its total, with the
     look of the lines above it and its formulas filled down, counted by every total, name, chart and filter over the
-    list. Returns what was done, in words."""
+    list. `row`: a row at the end of the list that is meant, when the sheet has several. Returns what was done, in words."""
     from openpyxl.utils import get_column_letter
     from openpyxl.utils.cell import range_boundaries
     values = list(values)
@@ -475,7 +486,7 @@ def add_row(wb, ws, values: list) -> str:
         at = max(filled) + 1                              # a note, under everything
         put(ws, ws.cell(at, min(c for row in filled.values() for c in row)), lone)
         return f"note added to {ws.title} in row {at}"
-    hit, tab = _table_for(ws, len(values)), None
+    hit, tab = _table_for(ws, len(values), row), None
     if hit:
         (c0, r0, c1, r1), tab = hit
         head = r0 if tab.headerRowCount != 0 else 0
@@ -484,7 +495,8 @@ def add_row(wb, ws, values: list) -> str:
         last = max((r for r in range(first, end + 1) if any(c in filled.get(r, {}) for c in range(c0, c1 + 1))), default=first - 1)
         area = _List(c0, c1, head, first, last, end + 1 if tab.totalsRowCount else 0)
     else:
-        area = _find_list(ws, filled, len(values), values[0] in (None, ""))
+        area = _find_list(ws, filled, len(values), values[0] in (None, ""), row) or (
+            _find_list(ws, filled, len(values), values[0] in (None, "")) if row else None)
     if area is None:
         at = max(filled, default=0) + 1
         for j, v in enumerate(values):

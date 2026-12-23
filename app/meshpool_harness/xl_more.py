@@ -341,36 +341,54 @@ def _rows_of(v) -> list:
 
 
 def _add_rows(wb, ws, o: dict) -> tuple[str, str]:
-    """Rows above row `row`. With values they are filled as the list's other lines are; at the list's end they join it, so
-    its total counts them."""
+    """Rows above row `row`. With values they are filled as the list's other lines are. Put in above a total, they are
+    counted by it, as by every range that ended on the row over it."""
     rows = _rows_of(o.get("values"))
     at = int(o.get("row") or o.get("start") or o.get("idx") or 0)
     n = len(rows) or int(o.get("count") or o.get("amount") or 1)
     filled = E._values_by_row(ws)
-    area = E._find_list(ws, filled, max((len(r) for r in rows), default=1), False) if filled else None
-    if rows and (at < 1 or area is None or at > area.last):
-        said = [E.add_row(wb, ws, list(r)) for r in rows]
+    wide = max((len(r) for r in rows), default=1)
+    area = E._find_list(ws, filled, wide, False, max(at, 0)) if filled else None
+    if rows and (at < 1 or not filled or at > max(filled) or area is not None and at > area.last):
+        said, k = [], at if area is not None else 0              # at the end of the list: under its last line, over its total
+        for r in rows:
+            said.append(E.add_row(wb, ws, list(r), k))
+            k += 1 if k else 0
         return "; ".join(x for x in said if x), added(ws, rows)
     if at < 1:
         raise Miss("insert_rows needs row (the new rows go above it) and values or count")
     if n > 100000:
         raise Miss("that is too many rows for one step")
+    listed = area is not None and area.first <= at <= area.last + 1
+    span = range(area.c0, area.c1 + 1) if listed else ()
+    totals = {r for r in range(area.first, max(area.last, at) + 1) if E._is_total(ws, r, E._row_values(ws, r, span))} if listed else set()
+    over, under = at in totals, at - 1 in totals and at not in totals       # right above a total; the first line after one
     moved, _said = R.shift_rows(wb, ws, at, n)
-    listed = area is not None and area.first <= at <= area.last
     if listed:                                              # what the lines below and above it look like
-        area.last += n
+        if at == area.first or under:
+            stop = min((t for t in totals if t > at), default=area.last + 1) - 1
+            _reach_up(wb, ws, area, at, n, stop + n, {t + n for t in totals if t > at})
+        area.last += n if at <= area.last else 0
         if at == area.first:
-            _reach_up(wb, ws, area, at, n)
             area.first = at
-    src = at - 1 if at > 1 and not (listed and at <= area.first or at - 1 == getattr(area, "head", 0)) else at + n
+    src = at - 1 if at > 1 and not (listed and at <= area.first or under or at - 1 == getattr(area, "head", 0)) else at + n
     for c in range(1, ws.max_column + 1):
         like = ws._cells.get((src, c))
         for k in range(at, at + n) if like is not None and like.has_style else ():
             R.copy_style(like, ws.cell(k, c))
+    cols = area or E._find_list(ws, filled, wide, False) or E._List(1, wide, 0, 1, 1, 0)
     for i, r in enumerate(rows):
-        E._write(ws, area, at + i, list(r), src, 0)
+        E._write(ws, cols, at + i, list(r), src if listed else None, 0)
+    grown = 0
+    if over:
+        starts = {area.head or area.first, area.first} | {t + 1 for t in totals if t < at}
+        lines = {r for r in range(area.first, area.last + 1) if r < at + n and r not in totals}
+        for k in range(at - 1, at - 1 + n):
+            grown = max(grown, R.grow_ranges(wb, ws, k, starts, (area.c0, area.c1), lines))
     said = f"inserted {n} {'' if rows else 'empty '}row(s) above row {at + n if rows else at} on {ws.title}" + (
-        f"; {moved} formula(s) re-pointed" if moved else "")
+        f"; {moved} formula(s) re-pointed" if moved else "") + (
+        f"; {grown} range{'' if grown == 1 else 's'} over the list now include{'s' if grown == 1 else ''} "
+        f"{'it' if n == 1 else 'them'}" if grown else "")
     return said, added(ws, rows) if rows else f"{n} empty row{'s' if n > 1 else ''} above row {at} on {ws.title}"
 
 
@@ -379,14 +397,15 @@ def added(ws, rows: list) -> str:
     return f"added to {ws.title}: {', then '.join(what)}" + (f" and {len(rows) - 3} more" if len(rows) > 3 else "")
 
 
-def _reach_up(wb, ws, area, at: int, n: int) -> None:
-    """A total over the list starts at its first line, also when that line is new."""
+def _reach_up(wb, ws, area, at: int, n: int, last: int, totals: set) -> None:
+    """A total over the list, or over one part of it, starts at its first line, also when that line is new. `last`: the
+    last line of the part; `totals`: the rows of the totals inside the list."""
     def fn(text, host, cell, sqref):
-        if sqref is not None or cell is not None and R._same(host, ws.title) and at <= cell.row <= area.last:
+        if sqref is not None or cell is not None and R._same(host, ws.title) and at <= cell.row <= last and cell.row not in totals:
             return text
 
         def sub(m):
-            if m.group("skip") or not m.group("r2") or int(m.group("r1")) != at + n or int(m.group("r2")) < area.last or \
+            if m.group("skip") or not m.group("r2") or int(m.group("r1")) != at + n or int(m.group("r2")) < last or \
                     not R._same(R._sheet_of(m) or host or "", ws.title):
                 return m.group(0)
             return f"{m.group('sheet') or ''}{m.group('c1')}{m.group('a1')}{at}:{m.group('c2')}{m.group('a2')}{m.group('r2')}"
