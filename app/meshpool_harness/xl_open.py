@@ -28,16 +28,26 @@ def _size(ws) -> tuple[int, int] | None:
     return (last, max(column_index_from_string(c.decode()) for c in cols)) if cols else None
 
 
+def real_sizes(wb, *same) -> None:
+    """Each sheet's size from its cells, never the stored one; `same`: the same workbook opened another way."""
+    for i, ws in enumerate(wb.worksheets):
+        size = _size(ws)
+        for w in (ws, *(o.worksheets[i] for o in same)):
+            w.reset_dimensions()
+            if size:
+                w._max_row, w._max_column = size
+
+
 def open_rows(path, data_only: bool = False, sized: bool = True):
     """openpyxl.load_workbook(read_only=True) that never trusts the stored size. sized: max_row and max_column are the
     real ones (else None, for a caller that only goes through the rows)."""
     import openpyxl
     wb = openpyxl.load_workbook(str(path), read_only=True, data_only=data_only)
-    for ws in wb.worksheets:
-        ws.reset_dimensions()
-        size = _size(ws) if sized else None
-        if size:
-            ws._max_row, ws._max_column = size
+    if sized:
+        real_sizes(wb)
+    else:
+        for ws in wb.worksheets:
+            ws.reset_dimensions()
     return wb
 
 

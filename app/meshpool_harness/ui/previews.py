@@ -413,10 +413,11 @@ def _xlsx_sheets(p: Path) -> list[dict]:
     """Each sheet's rows as text, as Excel shows them: the cached value of a formula (the formula itself when the file
     was never calculated), numbers in the cell's number format. A sheet also lists its formulas by "row:col" for
     the cells that show a value (the page shows them on hover) and says when it is hidden."""
+    import openpyxl
+    wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
+    wf = openpyxl.load_workbook(p, read_only=True, data_only=False)     # F-24: formulas with no cached value show as text
     from meshpool_harness import xl_open
-    wb = xl_open.open_rows(p, data_only=True)
-    wf = xl_open.open_rows(p, sized=False)
-    xl_open.same_sizes(wf, wb)                                          # F-24: formulas with no cached value show as text
+    xl_open.real_sizes(wb, wf)                                          # never the size the file states (reset_dimensions)
     out = []
     try:
         try:
