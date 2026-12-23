@@ -54,6 +54,9 @@ Rules:
   not a question)."""
 
 
+_PLAINER = ("explainer", "diagnosis", "update")
+
+
 def _clean(s, n: int = 300) -> str:
     return " ".join(str(s or "").split())[:n]
 
@@ -108,8 +111,9 @@ def read(call, brief: str, kind_guess: str = "") -> dict:
         kind = "results"                                   # the Edita rule: only the user's words make results a decision
     if base["kind"] == "decision" and kind in ("explainer", "update"):
         kind = "decision"                                  # a deciding reader (a committee) keeps the decision frame
-    if base["kind"] in _OCCASIONS and kind in ("explainer", "diagnosis", "update"):
-        kind = base["kind"]                                # a wedding never explains itself; a choice or results may be read
+    if kind in {"occasion": _PLAINER, "pitch": _PLAINER, "sales": _PLAINER, "teaching": ("diagnosis",)}.get(base["kind"], ()):
+        kind = base["kind"]                                # a wedding never explains itself, and a class that asks why has no root
+        # cause; but a workshop, a session or a class may be only a word in a business request, and the reading says so
     must = [_clean(q, 200) for q in got.get("must_answer") or [] if str(q).strip()][:5]
     if kind == "explainer":             # "they know the water cycle, do not introduce it" on a deck asked to explain it
         got = dict(got, already_knows="")

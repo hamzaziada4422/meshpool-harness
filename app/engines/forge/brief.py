@@ -38,7 +38,7 @@ AUDIENCES = [
      "Persuade an outside audience: their problem, your offer, proof, next steps."),
     ("My team", r"\bteam\b|\ball[- ]hands\b|\bstaff\b|\bemployees\b|\bcolleagues\b|\bweekly\b|\bstand[- ]?up\b|"
                 r"\bkick[- ]?off\b", "An internal update: status, what changed, who does what next."),
-    ("Students or a training", r"\bstudents?\b|\bclass\b|\blecture\b|\btraining\b|\bworkshop\b|\bcourse\b|"
+    ("Students or a training", r"\bstudents?\b|\bclass\b|\blecture\b|\btraining\b|\bcourse\b|"
                                r"\bteach\w*|\bonboarding\b", "Teach step by step, with examples."),
 ]
 FAMILY = "Family and friends"                # who a wedding or a memorial is for: nobody is made its board, nobody is asked
@@ -159,7 +159,7 @@ def settled(request: str, files=None, fields: dict | None = None) -> dict:
     """Which of the four deck questions the request (or a field) already answers: {key: bool}."""
     t = request or ""
     aud = bool(_given(fields, "audience") or _given(fields, "purpose") or _AUDIENCE_SAID.search(t)
-               or any(re.search(rx, t, re.I) for _, rx, _ in AUDIENCES) or _kind(t) == "occasion")
+               or any(re.search(rx, t, re.I) for _, rx, _ in AUDIENCES) or _kind(t) in ("occasion", "teaching", "training"))
     dens = bool(_given(fields, "density") or _DENSITY_SAID.search(t))
     n = bool(_given(fields, "slides") or _SLIDES.search(t) or one_slide(t))
     look = bool(_given(fields, "theme") or _THEME_SAID.search(t)
@@ -176,6 +176,9 @@ def recommend(request: str, files=None, fields: dict | None = None) -> dict:
     kind = _kind(request)
     if kind == "occasion":
         hit = _given(fields, "audience") or FAMILY
+    elif hit in (None, AUDIENCES[0][0]) and kind in ("teaching", "training") and not _given(fields, "audience"):
+        # said in Arabic, or "management" is what they learn: no board sits in a class
+        hit = AUDIENCES[-1][0]
     aud = hit or "Leadership or board"
     dens = str(_given(fields, "density") or "").lower()
     spoken = kind in ("occasion", "teaching", "training") and not _DENSITY_SAID.search(t)    # shown while someone speaks

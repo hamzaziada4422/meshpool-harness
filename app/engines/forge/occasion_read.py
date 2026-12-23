@@ -123,14 +123,20 @@ _TEACH = _rx(rf"{_ASK}(?:teach\s+{_WHOSE}{_DESCRIBED}(?:{_CLASS}|{_YOUNG}){_ENDS
              rf"(?:{_CLASS}|{_YOUNG}){_ENDS})")
 _SCHOOL = _rx(rf"{_ASK}(?:[\w-]+['\u2019]s\s+)?(?:school (?:project|presentation|report|assembly)|book report)\s*(?:on|about|:|,|\.|$)")
 
-_TRAIN = r"(?:(?:safety |health and safety )?(?:training|induction|onboarding|workshop)|toolbox talk|safety (?:briefing|talk))"
+_TRAIN = r"(?:(?:safety |health and safety )?(?:training|induction|onboarding)|toolbox talk|(?:safety|first[- ]aid) (?:briefing|talk|workshop))"
 _PART = r"(?:\s+(?:day|session|course|programme?|module|workshop|pack|talk|briefing))?"
 _TRAIN_SLIDES = _rx(rf"{_ASK}{_words(2)}{_TRAIN}{_PART}\s+(?:{_DECK}|materials?){_ENDS}")
 _FOR_TRAINING = _rx(rf"\b{_DECK}\s+for\s+{_WHOSE}{_words(3)}{_TRAIN}{_PART}{_ENDS}")
 _TRAINING_ON = _rx(rf"{_ASK}{_words(1)}{_TRAIN}{_PART}\s*(?:for|on|about|:)")
 _WORKERS = r"(?:staff|team|starters|hires|employees|drivers|volunteers|managers|crew|cashiers|nurses|joiners|recruits|operators|workers)"
 _DO_TRAIN = _rx(rf"{_ASK}(?:train\s+(?:our|the|new|my|all)\s+(?:[\w-]+\s+){{0,2}}?{_WORKERS}\b|(?:show|teach)\s+(?:our |the |my )?(?:new )?"
-                rf"{_WORKERS}\s+(?:how|to)\b)")
+                rf"{_WORKERS}\s+how to\b)")
+# People meet in a workshop to work: on a strategy, a plan, a list of risks. It trains them only when what it is on is a skill
+_WORKSHOP = _rx(rf"(?:{_ASK}{_words(2)}|\b{_DECK}\s+for\s+{_WHOSE}{_words(2)})workshop\s+(?:{_DECK}\s+)?(?:for\s+[^.:;]{{2,50}}?\s)?(?:on|about|in)\s+"
+                r"(?:how to\b|(?:[\w-]+\s+){0,2}?(?:skills|techniques|first aid)\b|(?:better |good |effective )?(?:giving|receiving|writing|speaking|"
+                r"listening|presenting|coaching|mentoring|delegating|interviewing|handling|lifting|using|public speaking|time management)\b|"
+                r"manag(?:ing|ement of) (?:your |difficult |stress|time|conflict|people))")
+_WORK = _rx(r"\b(?:priorit\w+|roadmaps?|mergers?|integration|risks?|restructur\w+|forecasts?|scope|targets?|kpis?|decisions?)\b")
 
 # ------------------------------------------------------------------------------------------------- a pitch, a sales deck
 _SUM = (r"(?:(?:up to|about|around|another|our first)\s+)?(?:(?:[$\u20ac\u00a3]|(?:usd|eur|gbp|egp|sar|aed)\s?)\s?\d|\d[\d.,]*\s?(?:m|k|bn|million|thousand|"
@@ -150,21 +156,38 @@ _SALES = _rx(rf"{_ASK}{_words(3)}sales (?:deck|pitch|slides){_ENDS}|{_ASK}{_word
              rf"\b{_BUYERS}\b[^.;]{{0,40}}\bswitch to (?:our|us)\b|{_ASK}(?:persuade|convince|win over)\s+(?:\w+\s+){{0,3}}?{_BUYERS}\s+to\b")
 
 # ------------------------------------------------------------------------------------------------------------- in Arabic
+# Arabic writes "for" and "the" onto the word, and one stem opens many words: "for a class" is also how "for a deal", "for a
+# page" and "for queues" begin. Every word here is read to its end, and "class" only with what makes it one.
+_A_END = r"(?:ي|ه|ها|هم|هما|نا|ك)?\b"
 _A_DECK = r"(?:\bعرض(?:ا)?(?: تقديمي(?:ا)?)?(?: قصير(?:ا)?)?|\bشرائح|\bسلايدات|\bبوربوينت|\bباوربوينت)"
 _A_REPORT = re.compile(r"نتائج|الربع|أرباح|تحديث|القوائم المالية|قرار|قارن|مقارنة|الخيارات|توصي|هل ن|اختيار مورد")
-_A_MONEY = re.compile(r"سوق|إيراد|مبيعات|مورد|خطة|تكلفة|تكاليف|ميزانية|استراتيجي|منافس|أسعار|قاعات|علامة تجارية|تطبيق")
-_A = (
-    ("occasion", re.compile(_A_DECK + r"\s+(?:عن حفل(?:ة)? |بمناسبة |ل|عن (?=عيد ميلاد|ذكرى زواج))?(?:حفل(?:ة)? )?(?:زفاف|عرس|فرح |خطوبة|تخرج|تأبين|"
-                            r"عيد ميلاد|ذكرى زواج)")),
-    ("teaching", re.compile(r"(?:^|(?:اعمل|أنشئ|جهز|حضر|اكتب|أريد|أحتاج|شرائح|عرض)(?:ا)?\s+(?:ل)?)(?:درس|محاضرة)(?:ا)?\s+(?:\w+\s+)?(?:عن|في|حول|ل)|"
-                            r"(?:^|(?:اعمل|جهز|حضر|شرائح|عرض)(?:ا)?\s+(?:ل)?)حصة\s+(?:\w+\s+)?عن\b|"
-                            + _A_DECK + r"\s+(?:لطلاب|لطالبات|لتلاميذ|للأطفال|لأطفال|لصف|للصف|لفصل)|" + _A_DECK + r"\s+عن\s.{2,80}?(?:لطلابي|للصف ال|لصفي)|"
-                            r"^\W*(?:اشرح|علم)\s.{2,80}?(?:لطلاب|للأطفال|لأطفال|للصف ال|لتلاميذ)")),
-    ("training", re.compile(_A_DECK + r"\s+(?:ل|من أجل )?(?:تدريب|دورة تدريبية|يوم تدريب|ورشة عمل)|^\W*(?:دورة تدريبية|ورشة عمل|تدريب)\s+(?:\w+\s+){0,3}?(?:عن|على|حول)")),
-    ("pitch", re.compile(_A_DECK + r"\s+(?:على ال|لل|إلى ال)مستثمرين|(?:نجمع|لجمع)\s+.{0,20}(?:دولار|جنيه|ريال|درهم|تمويل)|" + _A_DECK
-                         + r"\s+(?:ل)?جولة (?:تمويل|استثمار)")),
-    ("sales", re.compile(_A_DECK + r"\s+(?:بيعي|بيع |مبيعات ل(?!ل?(?:ربع|عام|سنة|شهر)))")),
-)
+_A_MONEY = re.compile(r"سوق|إيراد|مبيعات|مورد|خطة|تكلفة|تكاليف|ميزانية|استراتيجي|منافس|أسعار|قاعات|علامة تجارية|تطبيق|صفقة|استحواذ|"
+                      r"\bل?شركت(?:نا|ي)\b")
+# figures of a business anywhere in the request, for a reader who is not certainly a class
+_A_FIGURES = re.compile(r"إيراد|مبيعات|هامش|ربح|أرباح|استحواذ|ميزانية|تكلفة|تكاليف")
+_A_GRADE = (r"(?:ال)?(?:أول|ثاني|ثالث|رابع|خامس|سادس|سابع|ثامن|تاسع|عاشر|حادي عشر)(?:ة)?\b(?!\s+من\s+(?:ال)?(?:قياد|مدير|مدراء|إدار|موظف|مسؤول))")
+_A_SUBJECT = (r"(?:ال)?(?:علوم|رياضيات|أحياء|فيزياء|كيمياء|تاريخ|جغرافيا|لغة|عربي|إنجليزي|أدب|فنون|رسم|حاسوب|قراءة|دين|موسيقى)(?:ة)?\b")
+_A_ROOM = (rf"(?:(?:للصف|لصف|لفصل)\s+(?:{_A_GRADE}|{_A_SUBJECT}|\d{{1,2}}\b|(?:ال)?(?:مدرسي|دراسي|روضة|ابتدائي|إعدادي|ثانوي)\b|"
+           r"(?:ابني|ابنتي|طلابي|تلاميذي)\b)|(?:لصفي|لفصلي)\b)")
+_A_PUPILS = (rf"(?:(?:لطلاب|لطالبات|لتلاميذ)(?:ي\b|\s+(?:ال)?(?:صف|مدرس|{_A_GRADE}|ثانوي|ابتدائي|إعدادي))|(?:لتلاميذ|لأطفالي)\b|" + _A_ROOM + ")")
+_A_YOUNG = r"(?:(?:لطلاب|لطالبات|للأطفال|لأطفال)\b)"
+_A_NAMED = (r"(?:^\W*|\b(?:اعمل|أنشئ|جهز|حضر|اكتب|أريد|أحتاج|شرائح|عرض)(?:ا)?\s+(?:ل)?)")
+_A_ON = r"(?:(?:عن|في|حول)\b|ل(?!\s|مجلس|لإدارة|إدارة|لمدير|لمدراء|لقياد|قياد|لمساهم|لشرك|شرك))"
+_A_LESSON = re.compile(_A_NAMED + r"(?:(?:درس|محاضرة)(?:ا)?\s+(?:(?!مستفاد|جدوى|مهم)\w+\s+)?" + _A_ON
+                       + rf"|حصة\s+(?:(?:{_A_SUBJECT}|قصيرة|تفاعلية|مراجعة)\s+)?(?:{_A_ROOM}\s+)?(?:عن|حول)\b)")
+_A_CLASS = re.compile(_A_DECK + rf"\s+(?:{_A_PUPILS}|عن\s.{{2,80}}?\s{_A_PUPILS})|^\W*(?:اشرح|علم)\s.{{2,80}}?\s{_A_PUPILS}")
+_A_FOR_YOUNG = re.compile(_A_DECK + rf"\s+{_A_YOUNG}|^\W*(?:اشرح|علم)\s.{{2,80}}?\s{_A_YOUNG}")
+# a class of companies "graduates" from an accelerator, and a firm has birthdays
+_A_FIRMS = r"(?!(?:\s+[^\s.،:]+){0,4}?\s+(?:ال|لل|ل)?(?:شرك(?:ة|ات|تنا|تي)|مسرعة|حاضنة|مؤسسة|بنك|مصنع|علامة|متجر|مشاريع|مشروعات)\b)"
+_A_FEAST = re.compile(_A_DECK + r"\s+(?:عن حفل(?:ة)? |بمناسبة |ل|عن (?=عيد ميلاد|ذكرى زواج))?(?:حفل(?:ة)? )?(?:(?:زفاف|عرس|خطوب[ةت]|تأبين|ذكرى زواج)"
+                      + _A_END + r"|فرح(?:ي|نا)?\b|(?:تخرج|عيد ميلاد)" + _A_END + _A_FIRMS + ")")
+_A_SKILL = r"(?:كيف(?:ية)?|مهارات|إدارة الوقت|الإسعافات|السلامة|التواصل|التفاوض|الإلقاء|التعامل مع|استخدام)\b"
+_A_TRAINS = r"(?:(?:تدريب|دورة تدريبية|يوم تدريب(?:ي)?)\b|ورشة عمل\s+(?:عن|على|حول|في)\s+" + _A_SKILL + ")"
+_A_TRAIN = re.compile(_A_DECK + rf"\s+(?:ل|من أجل )?{_A_TRAINS}|^\W*(?:دورة تدريبية|تدريب)\s+(?:\w+\s+){{0,3}}?(?:عن|على|حول)\b|"
+                      rf"^\W*ورشة عمل\s+(?:\w+\s+){{0,2}}?(?:عن|على|حول|في)\s+{_A_SKILL}")
+_A_PITCH = re.compile(_A_DECK + r"\s+(?:على ال|لل|إلى ال)مستثمرين\b|\b(?:نجمع|لجمع)\s+.{0,20}(?:دولار|جنيه|ريال|درهم|تمويل)|" + _A_DECK
+                      + r"\s+(?:ل)?جولة (?:تمويل|استثمار)")
+_A_SALES = re.compile(_A_DECK + r"\s+(?:بيعي\b|بيع |مبيعات ل(?!ل?(?:ربع|عام|سنة|شهر)))")
 _A_MARKS = re.compile("[\u064b-\u0652\u0640]")
 
 
@@ -174,9 +197,17 @@ def _arabic(sents: list[str]) -> str:
         return ""
     for s in sents:
         s = _A_MARKS.sub("", s)
-        for kind, rx in _A:
-            if rx.search(s) and (kind in ("pitch", "sales") or not _A_MONEY.search(s)):
-                return kind
+        life = not _A_MONEY.search(s)
+        if life and _A_FEAST.search(s):
+            return "occasion"
+        if life and (_A_LESSON.search(s) or _A_CLASS.search(s) or _A_FOR_YOUNG.search(s) and not _A_FIGURES.search(text)):
+            return "teaching"
+        if life and _A_TRAIN.search(s):
+            return "training"
+        if _A_PITCH.search(s):
+            return "pitch"
+        if _A_SALES.search(s):
+            return "sales"
     return ""
 
 
@@ -204,7 +235,8 @@ def kind_of(brief: str) -> str:
         if _SALES.search(s) and not _SELLING_IS.search(s):
             return "sales"
         if not _STUDY.search(s) and (_TRAIN_SLIDES.search(s) or not _FOR_DECIDERS.search(s) and any(
-                rx.search(s) for rx in (_FOR_TRAINING, _TRAINING_ON, _DO_TRAIN))):
+                rx.search(s) for rx in (_FOR_TRAINING, _TRAINING_ON, _DO_TRAIN)) or _WORKSHOP.search(s) and not any(
+                rx.search(text) for rx in (_MONEY, _WORK, _FOR_DECIDERS))):
             return "training"
     return ""
 

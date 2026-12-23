@@ -90,6 +90,16 @@ BUSINESS = [
     "Presentation for students on how to apply for the scholarship",
     "Workshop deck for the client: agree the scope",
     "Why switch to our servers? A cost comparison",
+    # people meet in a workshop to work: only one on a skill trains them
+    "Slides for our strategy workshop next week: where we stand, 3 priorities for 2026",
+    "Deck for our annual planning workshop. Revenue was $40m in 2025, up 11%, operating margin 12%. Plan for 2026 is $48m.",
+    "Slides for the risk workshop",
+    "Workshop on the merger integration plan",
+    "Workshop on writing our 2026 roadmap",
+    "Workshop on handling supply chain risk",
+    "Presentation for an innovation workshop: 5 ideas ranked by return",
+    "Deck for our strategy workshop on 2026 priorities: revenue $40m, margin 12%",
+    "Show managers how much overtime costs us",
 ]
 OTHER = [
     ("Customer churn at our tutoring company for students, why did it rise?", "diagnosis"),
@@ -124,6 +134,22 @@ ARABIC_BUSINESS = [
     "عرض للمستثمرين عن نتائج الربع الثالث",
     "عرض عن مبيعات قاعات الزفاف",
     "عرض عن حصة في السوق السعودي",
+    # "for a class" is also how "for a deal", "for a separation", "for a page" and "for queues" begin
+    "عرض لصفقة الاستحواذ على مصنع أسمنت في أسوان. الثمن 40 مليون دولار، والإيرادات 62 مليون دولار، وربح التشغيل 7 ملايين دولار. 8 شرائح.",
+    "عرض لصفقة الاندماج بين البنكين",
+    "عرض لفصل قطاع التجزئة عن الشركة الأم. إيراد القطاع 900 مليون جنيه وهامشه 6%، وتكلفة الفصل 45 مليون جنيه. 8 شرائح.",
+    "عرض لفصل النفايات في المدينة",
+    "عرض لصفحة الشركة الجديدة على الإنترنت",
+    "عرض لصفوف الانتظار في المستشفى",
+    "عرض لصف السيارات في المول",
+    "عرض للصف الأول من القيادات في الشركة",
+    "عرض حصة شركتنا عن عام 2025",
+    "عرض لتخرج 12 شركة ناشئة من المسرعة",
+    "عرض لتخرج الدفعة الأولى من حاضنة الشركات",
+    "عرض لعيد ميلاد الشركة العاشر",
+    "عرض لطلاب الجامعة عن فرص التوظيف في شركتنا",
+    "عرض لورشة عمل عن دمج الفرق بعد الاندماج",
+    "درس لمجلس الإدارة من أزمة 2008",
 ]
 IS = [
     ("Make a slideshow for our wedding reception: Leila and Omar. We met in 2016. End with a toast.", "occasion"),
@@ -174,6 +200,21 @@ IS = [
     ("عرض تدريب الموظفين الجدد على السلامة", "training"),
     ("شرائح لدورة تدريبية عن الإسعافات الأولية", "training"),
     ("عرض للمستثمرين لجمع ٢ مليون دولار", "pitch"),
+    ("Slides for a workshop for managers on giving feedback", "training"),
+    ("Workshop on time management", "training"),
+    ("First aid workshop for volunteers", "training"),
+    ("Slides for our onboarding workshop for new hires", "training"),
+    ("عرض لورشة عمل عن مهارات التواصل", "training"),
+    ("عرض لصفي عن الكواكب", "teaching"),
+    ("عرض للصف الثامن عن البناء الضوئي", "teaching"),
+    ("عرض لصف العلوم عن البراكين", "teaching"),
+    ("شرائح لفصلي عن التاريخ الإسلامي", "teaching"),
+    ("عرض عن الكواكب لطلاب الصف الرابع", "teaching"),
+    ("اعمل حصة للصف الثالث عن الكسور", "teaching"),
+    ("اعمل عرضا لطلاب الصف السابع عن النسبة المئوية. تاجر ربح 20 جنيها من بيع قميص.", "teaching"),
+    ("اشرح دورة الماء للأطفال", "teaching"),
+    ("عرض لحفل زفاف ليلى وعمر، التقيا في شركة اتصالات عام 2016", "occasion"),
+    ("شرائح لتخرجي من كلية الهندسة", "occasion"),
 ]
 
 
@@ -223,6 +264,49 @@ def test_the_reading_of_the_request_may_correct_the_words():
     assert _reads(wedding, "explainer") == "occasion" and _reads(lesson, "diagnosis") == "teaching"
 
 
+def test_a_session_the_words_misread_is_put_right_by_the_reading():
+    """ "Training" was forced on the model that read a strategy workshop as an update or an explanation."""
+    session = next(b for b, k in IS if k == "training")
+    assert [_reads(session, k) for k in ("explainer", "update", "decision", "training")] == ["explainer", "update", "decision", "training"]
+    lesson, pitch = next(b for b, k in IS if k == "teaching"), next(b for b, k in IS if k == "pitch")
+    assert _reads(lesson, "explainer") == "explainer" and _reads(pitch, "explainer") == "pitch"
+
+
+@pytest.mark.parametrize("plain,own", [
+    ("Make a market overview of data centres in the GCC with the latest figures",
+     "I need a market overview of data centres in the GCC with the latest figures"),
+    ("Make a deck about climate change in Egypt", "I need a deck about climate change in Egypt"),
+    ("Make a deck about climate change in Egypt", "I need a deck about climate change in Egypt. My boss will read it on Monday."),
+    ("Make a deck about climate change in Egypt", "I need a deck about climate change in Egypt. We have never covered it before."),
+    ("Presentation on the EV market in Saudi Arabia. Research it, to present live",
+     "Can you make us a presentation on the EV market in Saudi Arabia? Research it, to present live"),
+    ("Growth strategy deck for a coffee chain in Riyadh", "Make a growth strategy deck for our coffee chain in Riyadh"),
+    ("Growth strategy deck for a coffee chain in Riyadh", "Growth deck for our coffee chain. We have 12 shops and want 40 by 2030."),
+    ("Business plan for a kids clothing brand in Cairo", "Business plan for our kids clothing brand in Cairo"),
+    ("Go-to-market plan for a startup", "Go-to-market plan for my startup"),
+    ("Competitor analysis for a bank against its 5 rivals. Use the web", "Competitor analysis for our bank against its 5 rivals. Use the web"),
+    ("Slides about new parking rules", "Slides about our new parking rules"),
+])
+def test_i_and_our_in_the_asking_do_not_shorten_a_deck(plain, own):
+    from engines.forge import brief as BR
+    assert BR.slide_count(BR.complete(own)) == BR.slide_count(BR.complete(plain)) >= 8
+
+
+def test_a_team_with_little_to_tell_still_gets_a_short_deck():
+    from engines.forge import brief as BR
+    few = "Make a deck for the all-hands on our move. We moved the head office to Riyadh in May. 40 people moved. The lease is 5 years."
+    many = few + " We kept 9 of 11 suppliers. Rent fell 18%. 3 teams share a floor. The canteen seats 60. Parking has 25 places."
+    assert BR.slide_count(BR.complete(few)) == 6 < BR.slide_count(BR.complete(many))
+
+
+def test_a_class_or_a_session_has_no_board_and_a_strategy_workshop_no_students():
+    from engines.forge import brief as BR
+    for t in ("عرض للصف الثامن عن البناء الضوئي", "Workshop on time management"):
+        assert "Leadership or board" not in BR.complete(t) and BR.recommend(t)["audience"] == "Students or a training"
+    got = BR.recommend("Slides for the risk workshop")
+    assert got["audience"] != "Students or a training" and got["density"] == "read"
+
+
 def test_a_choice_of_providers_is_planned_as_a_choice(tmp_path, deck_env):  # noqa: F811
     s, u = _prompts(deck_env, tmp_path, DECIDES[0], 8)[0]
     text = s + "\n" + u
@@ -230,11 +314,16 @@ def test_a_choice_of_providers_is_planned_as_a_choice(tmp_path, deck_env):  # no
     assert "The options compared on the same measures" in text and "A case to practise on" not in text
 
 
-@pytest.mark.parametrize("brief", [BUSINESS[0], ARABIC_BUSINESS[0]])
+WORKSHOP = next(b for b in BUSINESS if "planning workshop" in b)
+DEAL = next(b for b in ARABIC_BUSINESS if "أسوان" in b)
+
+
+@pytest.mark.parametrize("brief", [BUSINESS[0], ARABIC_BUSINESS[0], WORKSHOP, DEAL])
 def test_a_business_deck_keeps_its_summary_and_its_sources(tmp_path, deck_env, brief):  # noqa: F811
     seen = _prompts(deck_env, tmp_path, brief, 8)
     text = "\n".join(seen[0])
     assert "it is a lesson" not in text and "The mistake people often make" not in text
+    assert "it is a training session" not in text and "A case to practise on" not in text
     assert "Every data slide has a source" in seen[-1][0]
 
 

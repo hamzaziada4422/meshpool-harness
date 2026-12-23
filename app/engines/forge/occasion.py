@@ -170,7 +170,7 @@ _ASK_LINE = re.compile(
     r"(?i)^\W*(?:please\s+)?(?:can you |could you |i (?:need|want) (?:you to )?)?(?:make|create|build|prepare|write|design|do|draft|produce|"
     r"generate|end|close|finish|conclude|use|keep|include|add|give|show|recommend|explain|cover|compare|focus|title|format|audience|send|slides? (?:about|on|for)|(?:an? )?(?:\w+ ){0,3}?(?:deck|slides|"
     r"slideshow|presentation|powerpoint|paper) (?:for|about|on))\b|\u0627\u0639\u0645\u0644|\u0627\u062e\u062a\u0645|\u0623\u0646\u0634\u0626|\u062c\u0647\u0632")
-_OWN = re.compile(r"(?i)\b(?:my|our|we|us|i)\b")
+_OWN = re.compile(r"(?i)\b(?:my|our|we)\b")
 _CLAUSE = re.compile(r"(?<=[.!?\u061f;])\s+|;\s+|\n+")
 
 
@@ -194,13 +194,35 @@ def said(brief: str) -> list[str]:
     return out
 
 
+# a subject bigger than what the request tells of it: a market, a plan, a study. Research and analysis fill that deck
+_WIDER = re.compile(r"(?i)\b(?:strateg\w+|plans?|markets?|competitors?|competitive|competition|analys\w+|research\w*|study|web|internet|online|"
+                    r"latest|overview|landscape|benchmark\w*|forecasts?|industry|sector|trends?|history of|business case|feasibility|"
+                    r"valuation|grow\w*|expan\w+|launch\w*|how (?:to|(?:we|our [\w ]{2,30}?) (?:can|could|should|might))|look up|search|sources?)\b")
+# who will read it, when, and what they know: about the deck, no part of its story
+_ABOUT_DECK = re.compile(r"(?i)\b(?:audience|readers?|deadline|deck|slides?|presentation|present(?:ing)?|(?:for|to) (?:my|our) (?:boss|manager|board|"
+                         r"team|teacher|professor|clients?))\b|\b(?:boss|manager|board|they|he|she) (?:will |wants? |needs? |likes? |knows? )")
+_FIGURE = re.compile(r"\d[\d.,]*")
+
+
+def _figures(text: str) -> int:
+    return len(_FIGURE.findall(_YEARED.sub("", text)))
+
+
 def room_for(kind: str, request: str) -> int | None:
     """The slides the request has something to say for, when it gives no number and brings its own story (a family's, a
-    team's): the cover, the ending and one for each thing said, 5 to 8. None when research or files fill the deck."""
-    own = kind == "occasion" or (kind in ("explainer", "update", "training") and _OWN.search(head(request)))
-    if not own:
+    team's): the cover, the ending and one for each thing said, 5 or more. None when it only names its subject, or the
+    subject is a market, a plan or a study: "I need" and "our company" in the asking say nothing about how much there is."""
+    if kind == "occasion":
+        return max(5, min(8, len(said(request)) + 3))
+    t = head(request)
+    if kind not in ("explainer", "update", "training") or _WIDER.search(t) or not _OWN.search(t):
         return None
-    return max(5, min(8, len(said(request)) + 3))
+    asking = sentences(t)[0]                                # it names the deck, unless it holds a figure of its own
+    told = [s for s in said(request) if not _ABOUT_DECK.search(s) and (s != asking or _figures(s))]
+    count = max(len(told), _figures(" ".join(told)))
+    if count < 2 or not _figures(" ".join(told)) and not _OWN.search(asking):    # one fact is the setting, not the story
+        return None
+    return max(5, count + 3)
 
 
 _YEARED = re.compile(r"\b(?:1[5-9]|20)\d\d\b")
