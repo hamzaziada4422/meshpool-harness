@@ -348,7 +348,8 @@ def test_scripted_turn_writes_with_a_heredoc_and_undo_restores(tmp_path):
     assert first[2]["content"] == "Make pages() return at least 1."            # nothing rides on the task
     second = a.bodies[1]["messages"]
     assert second[:3] == first and second[3]["tool_calls"][0]["function"]["name"] == "exec_command"
-    assert [m for m in a.messages if m["role"] == "user"] == [{"role": "user", "content": "Make pages() return at least 1."}]
+    assert [{k: v for k, v in m.items() if k != "uid"} for m in a.messages if m["role"] == "user"] == \
+        [{"role": "user", "content": "Make pages() return at least 1."}]
     assert not any("[Harness:" in str(m.get("content")) or "<workspace>" in str(m.get("content")) for m in first)
     assert not a.ws.recheck and a._bare_codex() and not a._lean()
     assert a._grade_gate({}, {}, "Done.") == (False, "Done.")                    # no grader

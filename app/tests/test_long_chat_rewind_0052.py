@@ -308,3 +308,18 @@ def test_a_very_long_chat_is_rebuilt_from_its_whole_transcript_or_not_at_all(pro
         with pytest.raises(ValueError, match="Pick a later message"):
             go()
     assert (_words(s2), len(s2.events)) == before and (proj / "f18.txt").exists()
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_undo_of_the_turn_that_answered_a_late_addition_takes_only_that_turn(proj, compact):
+    c = _Live(proj)
+    for k in range(7):
+        c.send(f"job number {k}")
+    c.s.agent.steer("and one more thing")                       # it came as the turn ended: a turn of its own
+    c.n += 1
+    c.s._resume_steers()
+    if compact:
+        c.s.agent.compact_now()
+    c.s.revert(8)
+    assert c.words()[-1] == "reply 7" and "and one more thing" not in " ".join(c.words())
+    assert [e["type"] for e in c.s.events if e["type"] in ("user", "checkpoint")] == ["user", "checkpoint"] * 7

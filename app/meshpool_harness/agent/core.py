@@ -7906,9 +7906,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         size = _context_size(self.messages)
         guard = self.__dict__.setdefault("_compact_guard", __import__("meshpool_harness.core.context", fromlist=["x"]).CompactGuard())
         edits = getattr(self.ws, "edits", 0)
-        # growth is measured against the window: in a tiny one the limit is next to nothing, and every step or two paid
-        # for a new summary
-        if size > limit and guard.allow(size, edits, max(limit, int(win * 3.5))):
+        # in a small window growth is measured against the window: the limit is next to nothing there, and every step or
+        # two paid for a new summary
+        if size > limit and guard.allow(size, edits, max(limit, int(win * 3.5)) if win and win <= 32_768 else limit):
             _shrink_context(self.messages, int(limit * 0.6))
             self.emit({"type": "status", "text": "Older tool outputs were shortened to keep the context small."})
             if _context_size(self.messages) > limit:         # still too big: the older steps become a handoff note

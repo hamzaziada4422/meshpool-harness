@@ -355,10 +355,24 @@ def before_turn(session, turn: int, pos) -> tuple:
     if pos is not None:
         return _before(st, pos)
     t = next((x for x in st.turns() if x.get("n") == turn), {})
+    p = next((p for p, e in enumerate(st.events) if e.get("type") == "checkpoint"
+              and any(x.get("n") == turn for x in e.get("turns") or [])), None)
+    if p is not None:                                # it answered a message added as the turn before it ended: no start of
+        prev = max((q for q in range(p) if st.events[q].get("type") == "checkpoint"), default=-1)          # its own
+        late = {e["uid"]: q for q, e in enumerate(st.events[:p]) if e.get("steer") and e.get("uid")}
+        first = t.get("message_index") if not st.note_at() else None
+        mine = [i for i, m in enumerate(st.messages) if m.get("uid") in late and (first is None or i >= first)]
+        if first is None:
+            mine = mine[-1:]
+        if mine:
+            gone = {late[st.messages[i]["uid"]] for i in mine}
+            return st.messages[:mine[0]], [e for q, e in enumerate(st.events[:prev + 1]) if q not in gone]
     mi = t.get("message_index")
     if not st.note_at() and isinstance(mi, int) and 0 < mi < len(st.messages) and st.messages[mi].get("role") == "user" \
-            and _first_line(_text(st.messages[mi].get("content"))) == str(t.get("title") or "").strip():
-        return st.messages[:mi], _api().events_from_messages(st.messages[1:mi])
+            and (_is_steer(st.messages[mi])
+                 or _first_line(_text(st.messages[mi].get("content"))) == str(t.get("title") or "").strip()):
+        return st.messages[:mi], (st.events[:prev + 1] if p is not None and prev >= 0
+                                  else _api().events_from_messages(st.messages[1:mi]))
     raise ValueError(TOO_FAR)
 
 
