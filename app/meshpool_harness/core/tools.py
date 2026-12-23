@@ -1239,6 +1239,12 @@ def _encode_as(text: str, enc: str, bom: bytes, name: str, before: str | None = 
     before = before or ""
     if TG.to_utf8(enc, before, text, name, part=keep):
         return text.encode("utf-8", "surrogateescape")
+    other = TG.renamed(enc, before, text, name)           # it names another old encoding now: saved in that one
+    if other and TG.reads_right(enc, before):
+        try:
+            return _fit(text, (other, b""), name).encode(other)
+        except UnicodeEncodeError:                         # a script with a letter it has no sign for: _saved_as says so
+            pass
     try:
         return bom + _fit(text, (enc, bom), name).encode(enc)
     except UnicodeEncodeError:
@@ -1249,14 +1255,32 @@ def _encode_as(text: str, enc: str, bom: bytes, name: str, before: str | None = 
 
 
 def _saved_as(p: Path, text: str, bom, before: str = "", whole: bool = False) -> str:
+    """What the model must know after writing over a file in an old encoding: what the text lost, and how it is saved."""
+    from meshpool_harness import text_guess as TG
+    lost = TG.lost(before, text, p.name) if whole and isinstance(bom, tuple) else ""
+    return lost + _encoding_now(p, text, bom, before, whole)
+
+
+def _encoding_now(p: Path, text: str, bom, before: str, whole: bool) -> str:
     """What the model must know when a file in an old encoding could not keep it, holds two now, or kept it where UTF-8
     may be meant. text: what was written (whole: all of the file); before: what was there; bom: the file's encoding
     then, as read_src gave it."""
     if not isinstance(bom, tuple):
         return ""
     from meshpool_harness import text_guess as TG
-    old = {"cp1252": "Windows-1252", "cp1256": "Windows-1256"}.get(bom[0], bom[0].upper().replace("ISO8859", "ISO-8859"))
-    raw = p.read_bytes()
+    old, raw = TG.called(bom[0]), p.read_bytes()
+    other = TG.renamed(bom[0], before, text, p.name)
+    if other and not raw.isascii():
+        new = TG.called(other)
+        if not TG.reads_right(bom[0], before):
+            return (f"\n{p.name} is read as {new} from now on, the encoding it names now, and no other byte was changed. Read it "
+                    "again to see that its words are right.")
+        try:
+            _fit(text, (other, b""), p.name).encode(other)
+            return f"\n{p.name} was in {old} and is saved as {new}, the encoding it names now."
+        except UnicodeEncodeError:
+            return (f"\nWarning: {p.name} names {new} now, which has no sign for some of its characters, so it is still in {old}. "
+                    "Name UTF-8 instead.")
     try:
         utf8 = "\0" not in raw.decode("utf-8")
     except UnicodeDecodeError:

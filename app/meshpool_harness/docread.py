@@ -60,7 +60,7 @@ _CACHE_MAX = 300                         # files kept in the cache folder
 _NOT_CACHED = ("Could not read", "meshpool cannot read", "[meshpool] ", "[Meshpool] ")
 # Bumped whenever a reader changes what it returns: the cache outlives upgrades, and a file read by an older reader
 # kept its old text until the file itself changed (review, 0.0.18: tracked changes, footnotes, RTF, CSV encodings).
-READER_VERSION = 21
+READER_VERSION = 22
 
 
 def _cache_dir() -> Path:
@@ -889,12 +889,13 @@ def _xls(p: Path, sheet: str | None = None, rows: int = 200) -> str:
 
 _BOMS = ((b"\xef\xbb\xbf", "utf-8"), (b"\xff\xfe\x00\x00", "utf-32-le"), (b"\x00\x00\xfe\xff", "utf-32-be"),
          (b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be"))
-_DECLARED = re.compile(rb"""^\s*<\?xml[^>]{0,200}?encoding\s*=\s*["']([\w.:-]+)|<meta[^>]{0,200}?charset\s*=\s*["']?([\w.:-]+)""", re.I)
+_DECLARED = re.compile(rb"""^\s*<\?xml[^>]{0,200}?encoding\s*=\s*["']([\w.:-]+)|<meta[^>]{0,200}?charset\s*=\s*["']?([\w.:-]+)|"""
+                       rb"""\A(?:[ \t\f]*(?:\#[^\n]*)?\r?\n)??[ \t\f]*\#[^\n]*?coding[:=][ \t]*([-\w.]+)""", re.I)      # a script's coding line
 
 
 def encoding_of(raw: bytes, cut: bool = False) -> tuple[str, bytes]:
     """(encoding, byte-order mark) of a text file, whatever program wrote it: a BOM names the encoding (Excel's
-    "Unicode text" is UTF-16), else UTF-8, else UTF-16 without a BOM, else the one an XML or HTML file declares, else
+    "Unicode text" is UTF-16), else UTF-8, else UTF-16 without a BOM, else the one an XML or HTML file or a script declares, else
     Windows-1256 when the letters read as Arabic words, else UTF-8 again when only some bytes are damaged (_utf8_mostly),
     else Windows-1252 (Excel on Windows: euro sign, curly quotes, accents). That last one is a guess: Russian, Czech or
     Japanese text in an old encoding ends there too, so nothing may be rewritten on the strength of it."""
@@ -917,14 +918,12 @@ def encoding_of(raw: bytes, cut: bool = False) -> tuple[str, bytes]:
         near = raw[max(0, e.start - 200_000):e.start + 200_000]          # a long log is judged around its first bad byte
     said = None if _utf8_mostly(near, 10) else _DECLARED.search(raw[:2048])     # a page can say one thing and be another
     if said:
-        import codecs
-        try:
-            name = codecs.lookup((said.group(1) or said.group(2)).decode("ascii")).name
-            if not name.startswith(("utf", "base64", "hex", "rot", "quopri", "uu", "zlib", "bz2")):
-                raw[:200].decode(name, errors="replace")
-                return name, b""
-        except (LookupError, UnicodeError):
-            pass
+        from meshpool_harness import text_guess as TG
+        name = TG.codec(next(g for g in said.groups() if g).decode("ascii", "replace"), page=bool(said.group(2)))
+        if name == "cp1252" and set(raw) & {0x81, 0x8D, 0x8F, 0x90, 0x9D}:        # bytes that encoding has no sign for
+            name = "iso8859-1"
+        if name and not name.startswith("utf") and name not in TG.NOT_TEXT:
+            return name, b""
     return ("cp1256" if _arabic(near) else "utf-8" if _utf8_mostly(near) else "cp1252"), b""
 
 
