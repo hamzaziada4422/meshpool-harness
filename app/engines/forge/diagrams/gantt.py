@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import math
 import re
-from datetime import date
 
 from pptx.enum.dml import MSO_THEME_COLOR as TC
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
@@ -28,7 +27,7 @@ from pptx.util import Emu, Pt
 from .. import parts as P
 from .. import render as R
 from .. import timescale as TS
-from ..timepage import OWNER, TODAY, lang_of
+from ..timepage import OWNER, ROOM, TODAY, lang_of
 from . import register
 from .tree import FLOOR, clean, fit_node, node_blocks
 
@@ -59,45 +58,65 @@ def _idx(v, periods):
 
 
 def _clock(periods, rows, today=None):
-    """The periods as spans of time, or None when their names say no time ("Phase A")."""
-    if all(TS.read(p) is None for p in periods):           # "Jan", "Q3": the year is the one the dates below them name
-        for v in [today, *(x for r in rows or [] if isinstance(r, dict) for x in (r.get("start"), r.get("end"), *(
-                m.get("at") for m in r.get("milestones") or [] if isinstance(m, dict))))]:
-            s = TS.read(v) if isinstance(v, str) else None
-            if s and s.clock == "cal":
-                y = date.fromordinal(int(s.a)).year
-                for first in (y, y - 1):                   # "Oct, Nov, Dec, Jan" with a date in January
-                    got = TS.read_all([f"{periods[0]} {first}", *periods[1:]])
-                    if got and got[0].a <= s.a < got[-1].b:
-                        return got
-    got = TS.read_all(periods)
-    if got and got[0].clock == "count":                    # week 3 is the seven days that end three weeks in
-        got = [s._replace(a=s.b - TS.UNIT_DAYS[s.unit]) if s.b == s.a else s for s in got]
+    """The periods as spans of time (timescale.Clock), or None when their names say no time ("Phase A"). The dates of the
+    rows are read with them: they name the year of periods without one, and show what "Mar 26" means."""
+    names = {p.casefold() for p in periods}
+    dates = [today, *(v for r in rows or [] if isinstance(r, dict) for v in (r.get("start"), r.get("end"), *(
+        m.get("at") for m in r.get("milestones") or [] if isinstance(m, dict))))]
+    got = TS.read_all(periods, [v for v in dates if isinstance(v, str) and clean(v).casefold() not in names])
+    if not got:
+        return None
+    got[:] = [_whole(v) for v in got]
+    for k, p in enumerate(got):                            # "Jan, Mar, May" and "5 Jan, 12 Jan": each column runs on to the next
+        if got.clock == "cal" and k + 1 < len(got) and got[k + 1].a > p.b:
+            got[k] = p._replace(b=got[k + 1].a)
+    if len(got) > 1 and got.clock == "cal" and got[-1].unit == "day" and got[-2].b - got[-2].a > 1:
+        got[-1] = got[-1]._replace(b=got[-1].a + got[-2].b - got[-2].a)
     return got
 
 
-def _when(v, periods, spans, side):
+def _whole(s):
+    """A counted date as all of its time: week 3 is the seven days that end three weeks in."""
+    return s._replace(a=s.b - TS.UNIT_DAYS[s.unit]) if s.clock == "count" and s.b == s.a else s
+
+
+def _when(v, periods, spans, side, after=None, before=None):
     """Where a date falls, counted in periods from the left edge of the first: its start for a "start", its end for an
-    "end", its middle for a milestone. None when it is neither a period nor a date inside them."""
+    "end", its middle for a milestone. None when it is neither a period nor a date inside them. after, before: the time of
+    the bar's other end, which settles the year of a date that does not say it."""
     j = _idx(v, periods)
     if j is not None:
         return j + {"start": 0.0, "end": 1.0}.get(side, 0.5)
     if not spans or not isinstance(v, str):
         return None
-    y = date.fromordinal(max(1, int(spans[0].a))).year if spans[0].clock == "cal" else None
-    for year in (y, y + 1) if y else (None,):
-        s = TS.read(v, year)
-        if s is None or s.clock != spans[0].clock:
-            continue
-        at = {"start": s.a, "end": s.b}.get(side, s.mid)
-        for k, p in enumerate(spans):
-            if p.a <= at < p.b or side == "end" and at == p.b:
-                return k + (at - p.a) / (p.b - p.a)
+    s = spans.read(v, after, before)
+    if s is None:
+        return None
+    s = _whole(s)
+    at = {"start": s.a, "end": s.b}.get(side, s.mid)
+    if side == "start" and s.clock == "count" and at < spans[0].a <= s.b:       # "Month 0" where the plan starts
+        at = spans[0].a
+    for k, p in enumerate(spans):
+        if p.a <= at < p.b or side == "end" and at == p.b:
+            return k + (at - p.a) / (p.b - p.a)
     return None
 
 
+def _ends(r, periods, spans):
+    """Where a row's bar starts and ends (_when)."""
+    def time(v):
+        k = min(int(v), len(spans) - 1)
+        return spans[k].a + (v - k) * (spans[k].b - spans[k].a)
+    a, b = _when(r.get("start"), periods, spans, "start"), _when(r.get("end"), periods, spans, "end")
+    if spans and a is None and b is not None:
+        a = _when(r.get("start"), periods, spans, "start", before=time(b))
+    elif spans and b is None and a is not None:
+        b = _when(r.get("end"), periods, spans, "end", after=time(a))
+    return a, b
+
+
 def _where(periods):
-    return f"periods {periods[0]!r} to {periods[-1]!r}, or an index 0 to {len(periods) - 1}, or a date inside them"
+    return f"periods {periods[0]!r} to {periods[-1]!r}, or an index 0 to {len(periods) - 1}, or a date inside them (with its year, when they run over more than one)"
 
 
 def _gantt_check(p, i) -> list[str]:
@@ -134,7 +153,7 @@ def _gantt_check(p, i) -> list[str]:
         if not has_bar and not ms:
             errs.append(f"{who}: needs 'start' and 'end', or at least one milestone")
         if has_bar:
-            a, b = _when(r.get("start"), periods, spans, "start"), _when(r.get("end"), periods, spans, "end")
+            a, b = _ends(r, periods, spans)
             for key, val, got in (("start", r.get("start"), a), ("end", r.get("end"), b)):
                 if val is None:
                     errs.append(f"{who}: needs '{key}' (a bar has a start and an end, both inclusive)")
@@ -176,7 +195,7 @@ def _read_rows(part, periods, spans, s, i):
     for r in part.get("rows") or []:
         if not isinstance(r, dict) or not clean(r.get("label")):
             continue
-        a, b = _when(r.get("start"), periods, spans, "start"), _when(r.get("end"), periods, spans, "end")
+        a, b = _ends(r, periods, spans)
         ms = []
         for m in r.get("milestones") or []:
             at = _when(m.get("at"), periods, spans, "at") if isinstance(m, dict) else None
@@ -197,8 +216,8 @@ def _read_rows(part, periods, spans, s, i):
 
 
 def _loose(lang) -> float:
-    """How much wider words may set than they measure: the Arabic face on the page is wider than the one measured."""
-    return 1.09 if lang == "ar" else 1.03
+    """How much wider a line of words may set than it measures: the Arabic face on the page is wider than the one measured."""
+    return max(1.03, ROOM[lang][0])
 
 
 def _short_dates(a, b) -> str:
@@ -298,10 +317,10 @@ def p_gantt(ctx, sl, n, part, box, look, i, s, card):
     lw = min(cap, nat)
     gw = ow = 0.0
     if wide and grouped:
-        word = max(R._need_w(v, sz, True) for r in rows for v in r["group"].split() or [""]) * (loose if lang == "ar" else 1.0)
+        word = max(R._need_w(v, sz, True) for r in rows for v in r["group"].split() or [""]) * ROOM[lang][1]
         gw = max(word + 0.24, min(0.15 * w, max(R._need_w(r["group"], sz, True) for r in rows) * loose + 0.24))
     if wide and owned:
-        word = max(R._need_w(v, sz) for r in rows for v in [*r["owner"].split(), OWNER[lang]]) * (loose if lang == "ar" else 1.0)
+        word = max(R._need_w(v, sz) for r in rows for v in [*r["owner"].split(), OWNER[lang]]) * ROOM[lang][1]
         ow = max(word + 0.2, min(0.14 * w, max(R._need_w(v, sz, v == OWNER[lang]) for r in rows for v in (r["owner"], OWNER[lang])) * loose + 0.2))
     lx, ox = x + gw, x + gw + lw
     x0 = ox + ow

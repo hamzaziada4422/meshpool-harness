@@ -60,7 +60,7 @@ renderer applies a strict consulting design; you only fill fields.
   "figure": optional {"value", "label"}, "bullets": optional 2-3 short actions}]};
   timeline {"milestones": <= 8 x {"date", "label", "text": 1-2 lines on what happens or is decided then, "owner": who,
   only when known}, "phases": optional 2-4 x {"label", "start", "end"}, "today": optional date for a plan under way} - drawn
-  to scale from the dates, so write each as a date ("3 Aug 2026", "Q2 2027", "Month 9"), in order; a year or a range
+  to scale from the dates, so write each as a date ("3 Aug 2026", "Mar 2027", "Q2 2027", "Month 9"), in order; a year or a range
   ("2027", "Q2-Q3 2027") that follows the one before it is drawn as a phase; matrix2x2 {"x_axis", "y_axis", "quadrants": 4 x {"title", "items"}};
   harvey {"criteria": [...], "rows": [{"label", "scores": [0-4 per criterion]}]}; quote {"text", "attribution"};
   shift {"from_head", "to_head", "rows": 2-4 x {"label": 2-4 words, "from": {"text": how it is done today, <= 8

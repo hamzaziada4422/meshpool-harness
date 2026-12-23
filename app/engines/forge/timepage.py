@@ -9,7 +9,8 @@ Three forms, all native shapes:
 - in phases: dates that follow each other without a gap (2026, 2027, 2028) are arrows as long as their time, their
   words under them;
 - down: the same band down the side of a narrow column.
-Dates that cannot be read ("Now", "Next") keep equal steps, and the band then carries no scale.
+Dates that cannot be read for certain ("Now", "Next") keep equal steps, and the band then carries no scale. Phases that
+run at the same time stand in rows of their own; one that starts in the month the last one ends meets it there.
 """
 from __future__ import annotations
 
@@ -27,6 +28,8 @@ from . import timescale as TS
 from .common import is_rtl
 
 MOST = 8                                                   # milestones one timeline holds
+LANE = 0.4                                                 # a row of phases over the band
+MOST_LANES = 3
 TAG = 0.38                    # the today line over the band, and its word
 NARROW = 4.6                  # inches: under this the time line runs down the column
 SIZES = ((20, 16), (16, 14), (14, 12), (12, 12))           # name and date, then the words under them (the deck's type scale)
@@ -35,6 +38,8 @@ GAP = 0.25                                                 # between two names o
 CAPS = (3.9, 3.3, 2.8, 2.4, 2.0, 1.7)                      # the widest a name may run, largest first
 TODAY = {"ar": "اليوم", "en": "Today"}
 OWNER = {"ar": "المسؤول", "en": "Owner"}
+ROOM = {"ar": (1.12, 1.25), "en": (1.0, 1.0)}              # how much wider than measured a line, and one word, can be drawn: the
+                                                           # Arabic face of another computer is up to a fifth wider than ours
 
 
 def lang_of(*texts) -> str:
@@ -67,15 +72,15 @@ class _Time:
     def __init__(self, part, ms, s=None):
         self.ms, self.lang = ms, lang_of(part.get("heading"), *(m.get("label") or m.get("title") for m in ms))
         k = len(ms)
-        self.spans = TS.read_all([m.get("date") for m in ms]) if ms else None
+        phases = [p for p in part.get("phases") or [] if isinstance(p, dict) and P._txt(p.get("label") or p.get("title"))]
+        self.spans = TS.read_all([m.get("date") for m in ms], [part.get("today"), *(p.get(c) for p in phases for c in ("start", "end"))])
         if self.spans and k > 1 and self.spans[-1].mid <= self.spans[0].mid:
             self.spans = None
-        phases = [p for p in part.get("phases") or [] if isinstance(p, dict) and P._txt(p.get("label") or p.get("title"))]
         self.phased = bool(self.spans and k > 1 and not phases and all(v.b - v.a > 80 for v in self.spans) and TS.in_line(self.spans))
         today = P._txt(part.get("today"))
         names = [P._txt(m.get("date")).casefold() for m in ms]
         even = [j / (k - 1) if k > 1 else 0.0 for j in range(k)]
-        self.today, self.phases, self.ticks, self.clock = None, [], [], ""
+        self.today, self.phases, self.ticks, self.clock, self.lanes = None, [], [], "", []
         if not self.spans:                                 # equal steps: a phase or today can still name a milestone's date
             self.at = even
             step = {t: p for t, p in zip(names, even)}
@@ -89,37 +94,64 @@ class _Time:
                 self.today = step.get(today.casefold())
                 if self.today is None:
                     P._note(s, f"today ({today}) is not marked: the dates of this timeline could not be read")
+            self._in_lanes(s)
             return
-        clock = self.clock = self.spans[0].clock
-        year = next((_year(v) for v in self.spans), None) if clock == "cal" else None
+        clock = self.clock = self.spans.clock
         got = []
         for p in phases:
-            a, b = TS.read(p.get("start"), year), TS.read(p.get("end"), year)
-            if a and b and a.clock == b.clock == clock and b.b > a.a:
-                got.append((a.a, b.a if b.unit == "day" else b.b, P._txt(p.get("label") or p.get("title"))))
+            ends = self.spans.pair(p.get("start"), p.get("end"))
+            if ends:
+                got.append((*ends, P._txt(p.get("label") or p.get("title"))))
             else:
-                P._note(s, f"phase not drawn, its dates could not be read: {P._txt(p.get('label') or p.get('title'))}")
+                P._note(s, "phase not drawn, its dates could not be read for certain (each needs a start and an end on this "
+                           f"timeline, with the year): {P._txt(p.get('label') or p.get('title'))}")
+        got = _joined(got)
         lo, hi = (self.spans[0].a, self.spans[-1].b) if self.phased else (self.spans[0].mid, self.spans[-1].mid)
         lo, hi = min([lo, *(g[0] for g in got)]), max([hi, *(g[1] for g in got)])
-        now = TS.read(today, year) if today else None
-        if now and now.clock == clock and lo - 0.35 * (hi - lo) <= now.mid <= hi + 0.35 * (hi - lo):
+        now = self.spans.read(today) if today else None
+        if now and lo - 0.35 * (hi - lo) <= now.mid <= hi + 0.35 * (hi - lo):
             lo, hi = min(lo, now.mid), max(hi, now.mid)
         elif today:
-            P._note(s, f"today ({today}) is not marked: it is not a date on this timeline")
+            P._note(s, f"today ({today}) is not marked: it is not a date on this timeline, or its year is not clear")
             now = None
 
         def at(v):
-            return min(1.0, max(0.0, (v - lo) / (hi - lo)))
+            return min(1.0, max(0.0, (v - lo) / (hi - lo))) if hi > lo else 0.0        # one date alone: the time starts there
         self.at = [at(v.mid) for v in self.spans]
         self.ends = [(at(v.a), at(v.b)) for v in self.spans]
         self.phases = [(at(a), at(b), t) for a, b, t in sorted(got)]
         self.today = at(now.mid) if now else None
-        self.ticks = [(at(v), t) for v, t in TS.ticks(lo, hi, clock, P._txt(ms[0].get("date")), self.lang, self.spans[0].unit)]
+        self.ticks = [(at(v), t) for v, t in TS.ticks(lo, hi, clock, P._txt(ms[0].get("date")), self.lang, self.spans[0].unit,
+                                                           self.spans.named)]
+        self._in_lanes(s)
+
+    def _in_lanes(self, s):
+        """The row of each phase: the first where nothing else is drawn at that time."""
+        ends: list[float] = []
+        keep = []
+        for a, b, text in self.phases:
+            u = next((k for k, e in enumerate(ends) if a >= e - 1e-6), len(ends))
+            if u >= MOST_LANES:
+                P._note(s, f"phase not drawn, {MOST_LANES} others run at the same time: {text}")
+                continue
+            ends[u:u + 1] = [b]
+            keep.append((a, b, text))
+            self.lanes.append(u)
+        self.phases = keep
+        self.head = 0.28 + (LANE + 0.04) * len(ends) if ends else 0.0      # the room of the phases over the band
 
 
-def _year(span):
-    from datetime import date
-    return date.fromordinal(max(1, int(span.a))).year
+def _joined(got) -> list[tuple[float, float, str]]:
+    """(start, end, name) of each phase in order. "January to March" and "March to September" meet in March, and "month 1
+    to 3" and "month 4 to 9" at the end of month 3: two that follow each other are never drawn over each other."""
+    got = sorted(got, key=lambda g: (g[0].a, g[1].b))
+    out = [[a.a, b.a if b.unit == "day" and b.a > a.a else b.b, t] for a, b, t in got]
+    for p, q, (_, end, _t), (start, _e, _u) in zip(out, out[1:], got, got[1:]):
+        if q[0] < p[1] and start[:3] == end[:3] and p[0] < end.mid < q[1]:
+            p[1] = q[0] = end.mid
+        elif start.clock == "count" and 0 < q[0] - p[1] <= TS.UNIT_DAYS[start.unit] + 1e-6:
+            q[0] = p[1]
+    return [tuple(v) for v in out]
 
 
 def _line(sl, x0, y0, x1, y1, name, color=TC.TEXT_2, weight=0.75, dash=False):
@@ -155,10 +187,10 @@ def _row(at, widths, x, w) -> list[float]:
     return lx
 
 
-def _tight(bl, w, least) -> float:
+def _tight(bl, w, least, wide=1.0) -> float:
     """The width the words need once they are wrapped at w: the line a name stands on is as long as its words."""
-    high, v = R._need(bl, w - 0.04), w
-    while v - 0.1 >= least and R._need(bl, (v - 0.1 - 0.04) / 1.04) <= high + 1e-6:
+    high, v = R._need(bl, (w - 0.04) / wide), w
+    while v - 0.1 >= least and R._need(bl, (v - 0.1 - 0.04) / 1.04 / wide) <= high + 1e-6:
         v -= 0.1
     return v
 
@@ -174,13 +206,14 @@ def _plan(t, x, w, h, both, extra):
     else:
         turns = [(1,) * k]
     best = None
+    line, word = ROOM[t.lang]
     for zi, z in enumerate(SIZES):
         bl = [words(m, z, t.lang) for m in t.ms]
-        full = [max(R._need_w(b["text"], b["size"], b.get("bold")) + (0.2 if b.get("bullet") else 0) for b in q) * 1.04 + 0.08 for q in bl]
-        long_ = [max([R._need_w(wd, b["size"], b.get("bold")) for b in q for wd in b["text"].split()] or [0.3]) + 0.12 for q in bl]
+        full = [max(R._need_w(b["text"], b["size"], b.get("bold")) + (0.2 if b.get("bullet") else 0) for b in q) * 1.04 * line + 0.08 for q in bl]
+        long_ = [max([R._need_w(wd, b["size"], b.get("bold")) for b in q for wd in b["text"].split()] or [0.3]) * word + 0.12 for q in bl]
         for ci, cap in enumerate(CAPS):
-            ws = [_tight(q, max(min(f, cap), min(g, w)), g) for q, f, g in zip(bl, full, long_)]
-            hs = [R._need(q, wl - 0.04) + 0.04 for q, wl in zip(bl, ws)]
+            ws = [_tight(q, max(min(f, cap), min(g, w)), g, line) for q, f, g in zip(bl, full, long_)]
+            hs = [R._need(q, (wl - 0.04) / line) + 0.04 for q, wl in zip(bl, ws)]
             deep = sum(max(0, P._lines(q[1]["text"], wl - 0.04, q[1]["size"], True) - 3) for q, wl in zip(bl, ws) if len(q) > 1)
             for c in turns:
                 side = [[j for j in range(k) if c[j] == u] for u in (0, 1)]
@@ -214,7 +247,7 @@ def _phases_row(ctx, sl, n, s, t, x, y, w, i, span=lambda a: a):
     """The phases over the band: a light bar as long as each one's time."""
     for j, (a, b, text) in enumerate(t.phases):
         px, pw = x + span(a) * w, (span(b) - span(a)) * w
-        sh = P._shape(sl, MSO_SHAPE.PENTAGON, px + 0.02, y, max(0.1, pw - 0.04), 0.4, f"ov_RoadPhase{i}_{j + 1}", fill=TC.BACKGROUND_2)
+        sh = P._shape(sl, MSO_SHAPE.PENTAGON, px + 0.02, y + t.lanes[j] * (LANE + 0.04), max(0.1, pw - 0.04), LANE, f"ov_RoadPhase{i}_{j + 1}", fill=TC.BACKGROUND_2)
         sh.adjustments[0] = 0.35
         z = next((v for v in (14, 12) if R._need_w(text, v, True) <= pw - 0.4), 12)
         P._in_shape(sh, P._fit_trim([{"text": text, "size": z, "bold": True, "numbers": False, "color": TC.TEXT_2}], max(0.3, pw - 0.3), 0.36,
@@ -225,6 +258,8 @@ def _band(sl, t, x, y, w, i, marks, down=False, thick=BAND):
     """The band of time, with a stroke and its words at each step of the scale that no mark covers."""
     if not t.ticks:
         a, b = marks[0], marks[-1]
+        if b - a < 0.1:                                    # one date: the line runs on from it
+            b = (y if down else x) + w
         if down:
             R._fill(sl, x + BAND / 2 - 0.025, a, 0.05, b - a, TC.ACCENT_1, f"ov_RoadBand{i}")
         else:
@@ -265,7 +300,7 @@ def _today(sl, t, cx, y, h, x, w, i, busy):
 
 
 def _across(ctx, sl, n, t, hl, x, y, w, h, i, s):
-    head = 0.7 if t.phases else 0.0
+    head = t.head
     both = h - head >= 3.2 and len(t.ms) > 1
     tag = 0.0 if t.today is None else TAG                  # with every name under the band, the word "Today" stands over it
     extra = BAND + head + (0.0 if both else tag)
@@ -311,17 +346,22 @@ def _across(ctx, sl, n, t, hl, x, y, w, h, i, s):
 
 # ------------------------------------------------------------------ phases side by side
 
+ARROW = 0.24                                               # of an arrow's width that is no room for its date: the gap before it, its
+                                                           # margins; and its point, which grows with its height
+
+
 def _in_phases(ctx, sl, n, t, hl, x, y, w, h, i, s) -> bool:
     """Arrows as long as their time, words under each. False when one is too short for its words."""
     k = len(t.ms)
     ends = t.ends
     ws = [(b - a) * w for a, b in ends]
+    line, word = ROOM[t.lang]
     for z in SIZES:
         bh = 0.62 if z[0] >= 16 else 0.45
         bl = [words(m, z, t.lang, date=False) for m in t.ms]
-        fit = [ws[j] - 0.3 >= max([R._need_w(wd, b["size"], b.get("bold")) for b in bl[j] for wd in b["text"].split()] or [0]) + 0.06
-               and R._need_w(P._txt(m.get("date")), z[0], True) <= ws[j] - 0.4 for j, m in enumerate(t.ms)]
-        need = [R._need(bl[j], ws[j] - 0.34) + 0.06 for j in range(k)]
+        fit = [ws[j] - 0.3 >= max([R._need_w(wd, b["size"], b.get("bold")) for b in bl[j] for wd in b["text"].split()] or [0]) * word + 0.06
+               and R._need_w(P._txt(m.get("date")), z[0], True) * max(1.04, line) <= ws[j] - ARROW - 0.2 * bh for j, m in enumerate(t.ms)]
+        need = [R._need(bl[j], (ws[j] - 0.34) / line) + 0.06 for j in range(k)]
         if all(fit) and bh + 0.22 + max(need) + (0.3 if t.today is not None else 0) <= h:
             break
     else:
@@ -340,7 +380,7 @@ def _in_phases(ctx, sl, n, t, hl, x, y, w, h, i, s) -> bool:
                       fill=TC.ACCENT_1 if hl == j else TC.TEXT_2)
         sh.adjustments[0] = 0.3
         P._in_shape(sh, [{"text": P._txt(m.get("date")), "size": z[0], "bold": True, "numbers": False, "color": TC.BACKGROUND_1}], ctx, n,
-                    (0.14, 0.02, 0.2, 0.02), MSO_ANCHOR.MIDDLE)
+                    (0.14, 0.02, 0.05, 0.02), MSO_ANCHOR.MIDDLE)
         if j:
             P._vline(sl, px + 0.03, ty, tall, TC.ACCENT_5, 0.75, f"ov_RoadRule{i}_{j}")
         if ic:
@@ -366,7 +406,7 @@ def _down(ctx, sl, n, t, hl, x, y, w, h, i, s):
     air = 0.12
     for z in SIZES[1:]:
         bl = [words(m, z, t.lang) for m in ms]
-        hs = [R._need(q, tw) + 0.04 for q in bl]
+        hs = [R._need(q, tw / ROOM[t.lang][0]) + 0.04 for q in bl]
         if sum(hs) + air * (k - 1) <= h:
             break
     else:
@@ -427,6 +467,6 @@ def heights(part, w) -> tuple[float, float]:
             out.append(0.7 + max(R._need(words(m, z, t.lang, date=False), max(0.6, (b - a) * w - 0.34)) for m, (a, b) in zip(ms, t.ends)) + 0.1)
         else:
             cw = max(0.6, (w - GAP * (len(ms) - 1)) / len(ms) - 0.04)
-            out.append(BAND + 0.45 + (0.7 if t.phases else 0) + max(R._need(words(m, z, t.lang), cw) for m in ms) + 0.1)
+            out.append(BAND + 0.45 + t.head + max(R._need(words(m, z, t.lang), cw) for m in ms) + 0.1)
         out[-1] += TAG if t.today is not None else 0.0
     return min(out), max(out)
