@@ -189,7 +189,7 @@ def test_a_chat_asked_for_a_picture_has_the_tool(turn, kind, ask):
 def test_the_tool_is_told_in_short_until_a_message_is_about_a_picture(tmp_path):
     """The whole text of the tool went with every call of every Work chat (400 tokens); the chat still has the tool, for
     the ask no word list knows ("make the sky purple")."""
-    from meshpool_harness.agent import core
+    from meshpool_harness.agent import core, make_image as MI
     a = core.Agent(str(tmp_path), mode="auto", profile="work", sessions_dir=str(tmp_path / "s"))
 
     def told():
