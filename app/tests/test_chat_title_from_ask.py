@@ -11,6 +11,7 @@ import re
 
 import pytest
 
+from meshpool_harness import chat_titles as CT
 from meshpool_harness.ui import agent_api as A
 from test_rescore2_behaviour import _idle, _model, chat, home  # noqa: F401
 
@@ -102,21 +103,85 @@ def test_a_file_name_that_says_more_than_the_ask_still_names_the_chat(named, ask
     assert named(ask, files) == want
 
 
-def test_a_calculator_chat_keeps_its_name_in_the_app(chat, monkeypatch):  # noqa: F811
-    """The whole way: a message, a turn that writes three files, and the name the sidebar and the chat show."""
+PANEL = ("[I am in Excel, using the meshpool panel. Answer in this chat; do not create files unless I ask. "
+         "Keep it short.]\n\n")
+LISBON = "Make a deck, a memo and an Excel tracker for the Lisbon launch"
+TWO_STEP = "I need your help with something. Compare our rents by city"
+
+
+@pytest.mark.parametrize("ask,files", [
+    # a good name for one of the files, about something the person did not ask for
+    ("Build me a simple calculator app", ["index.html", "README.md", "IMPLEMENTATION_PLAN.md"]),
+    ("Build me a simple calculator app", ["USER_GUIDE.md"]),
+    ("Build a website for my bakery", ["index.html", "contact_us.html", "privacy_policy.html"]),
+    ("اعمل موقع للمخبز", ["index.html", "privacy_policy.html"]),
+    # it shares the subject, but it names one of several files
+    ("Build me a simple calculator app", ["index.html", "Calculator_User_Guide.md"]),
+    ("Write a calculator in Python", ["calculator.py", "Calculator_User_Guide.md"]),
+    ("Build me a simple calculator app", ["Calculator_User_Guide.md", "Calculator_Test_Cases.md"]),
+    # the subject comes after what the title shows
+    (LISBON, ["deck.pptx", "memo.docx", "project_tracker.xlsx"]),
+    (LISBON, ["deck.pptx", "memo.docx", "action_items.xlsx"]),
+    (LISBON, ["Launch_Plan_Draft.docx"]),
+    (TWO_STEP, ["raw_data_export.csv"]),
+    ("Make me a deck\n\nIt is for our bakery in Lisbon", ["speaker_script.docx"]),
+    # the panel's own words are not the ask, and its ask counts whole
+    (PANEL + "Compare our rents by city", ["raw_data_export.csv"]),
+])
+def test_a_file_about_something_else_does_not_name_the_chat(named, ask, files):
+    assert named(ask, files) == A.nice_title(ask)
+
+
+@pytest.mark.parametrize("ask,files,want", [
+    (LISBON, ["deck.pptx", "memo.docx", "Lisbon_Launch_Tracker.xlsx"], "Lisbon Launch Tracker"),
+    (TWO_STEP, ["Rents_By_City.xlsx"], "Rents By City"),
+    ("Make me a deck\n\nRidgeway runs 3 plants. PdM pays back in a year.", ["Ridgeway_PdM_Client_Deck.pptx"],
+     "Ridgeway PdM Client Deck"),
+    ("Make a deck and a memo about tea exports", ["Egypt_Tea_Exports_Deck.pptx", "Egypt_Tea_Exports_Memo.docx"],
+     "Egypt Tea Exports: deck and memo"),
+    # a message that only hands over the attached file asks for nothing
+    ("This is the Northfield bench. Make a deck for Ridgeway.\n\nAttached files (in the project folder): bench.pdf",
+     ["Ridgeway_PdM_Client_Deck.pptx"], "Ridgeway PdM Client Deck"),
+    (PANEL + "Go ahead", ["Ridgeway_Client_Deck.pptx"], "Ridgeway Client Deck"),
+    (PANEL + "Put that in a deck", ["Ridgeway_Client_Deck.pptx"], "Ridgeway Client Deck"),
+    (PANEL + "Rents!A1:B2:\n<selection>\nBerlin\t900\n</selection>\n\n<doc_context>{\"sheets\": [\"Rents\"]}</doc_context>"
+     "\n\nGo ahead", ["Ridgeway_Client_Deck.pptx"], "Ridgeway Client Deck"),
+])
+def test_a_file_that_says_what_was_asked_and_more_names_the_chat(named, ask, files, want):
+    assert named(ask, files) == want
+
+
+def test_a_request_beside_the_handed_over_file_still_names_the_chat(named):
+    ask = ("This is our price list, compare it with the market\n\nAttached files (in the project folder): prices.xlsx")
+    assert named(ask, ["Meeting_Agenda.docx"]) == A.nice_title(ask)
+
+
+def test_undo_of_a_later_file_keeps_the_name_of_the_file_that_is_still_there(named):
+    ask, was = "Make a deck about tea exports", {"title": "Egypt Tea Exports 2026", "auto_title": True}
+    assert named(ask, ["Egypt_Tea_Exports_2026.pptx", "chart.csv"], was, reset=True) == "Egypt Tea Exports 2026"
+
+
+@pytest.mark.parametrize("ask,files,want", [
+    ("Build me a simple calculator app", ["index.html", "app.js", "style.css"], "Build me a simple calculator app"),
+    ("Build me a simple calculator app", ["index.html", "USER_GUIDE.md"], "Build me a simple calculator app"),
+    (LISBON, ["deck.pptx", "memo.docx", "project_tracker.xlsx"], A.nice_title(LISBON)),
+    (PANEL + "Go ahead", ["Ridgeway_Client_Deck.pptx"], "Ridgeway Client Deck"),
+])
+def test_the_name_the_app_shows_after_a_turn_that_made_files(chat, monkeypatch, ask, files, want):  # noqa: F811
+    """The whole way: a message, a turn that writes the files, and the name the sidebar and the chat show."""
     S, proj, made = chat
-    write = ("echo '<!doctype html><title>Calculator</title><script src=app.js></script>' > index.html; "
-             "echo 'let x = 1;' > app.js; echo 'b{}' > style.css")
+    write = "; ".join(f"echo {i} > {f}" for i, f in enumerate(files))
     _model(monkeypatch, [{"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {
         "name": "shell", "arguments": json.dumps({"command": write})}}]},
-                         {"role": "assistant", "content": "The calculator is ready."}])
+                         {"role": "assistant", "content": "It is ready."}])
     v = S.create({"kind": "cowork", "harness": "meshpool-work", "workdir": str(proj), "mode": "bypass"})
     made.append(v["id"])
     s = S.LIVE[v["id"]]
-    s.send("Build me a simple calculator app")
+    s.send(ask)
     _idle(s)
-    assert (proj / "index.html").is_file(), [e.get("output") or e.get("text") for e in s.events if e.get("type") in ("tool_end", "error")]
-    assert s.view(0)["title"] == "Build me a simple calculator app"
+    # app.js is not checked: agent/tidy.py moves scripts out of the folder after a work chat's turn
+    assert all((proj / f).is_file() for f in files if not f.endswith(".js")), [e.get("output") or e.get("text") for e in s.events if e.get("type") in ("tool_end", "error")]
+    assert s.view(0)["title"] == want
 
 
 # ------------------------------------------------------------------------------------------------- links in the ask
@@ -202,4 +267,6 @@ def test_title_rules_stay_fast_on_a_pasted_wall_of_text():
     t = time.time()
     for s in ("[" * 300000, "https://" * 30000, "[a](" * 50000, "(" * 99000 + "https://a.com" + ")" * 99000, "a." * 100000):
         A.nice_title(s), A.thin_message(s)
+    for s in ("a:\n" * 50000, "<selection>" * 20000, "<doc_context>" * 20000):
+        CT.request_text(PANEL + s)
     assert time.time() - t < 2

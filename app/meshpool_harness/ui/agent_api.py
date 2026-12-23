@@ -522,6 +522,7 @@ def _paths_to_names(t: str) -> str:
     return re.sub(r"(?<!\S)[^\s]*[/\\][^\s]*", one, t)
 
 
+_SKILL = re.compile(r"(?<!\S)[$/][\w-]+(?![\w/\\.-])")             # "$deck" or "/deck": a skill or a command
 _DELIVERABLE = (".pptx", ".xlsx", ".docx", ".pdf", ".html", ".csv", ".md")
 
 
@@ -535,26 +536,35 @@ _KIND = {".pptx": "deck", ".docx": "document", ".xlsx": "workbook", ".pdf": "PDF
          ".md": "notes"}
 
 
-def work_title(paths: list, ask: str = "") -> str:
-    """A chat title from the deliverables it made, oldest first, or "" when no file's name says more than the ask.
-    One file: its name ("Ridgeway PdM Client Deck"). Several that share their first words: those words and what each
-    one is ("Ridgeway PdM: deck and memo"). Several that share nothing: the newest one's name. A name that says nothing
-    ("d", "index", "output", "deck") is never used (chat_titles)."""
+def _file_title(path: str) -> str:
+    """deliverable_title without the mark a second copy gets: "Client deck (2).pptx" reads "Client deck"."""
+    return re.sub(r"\s*\((?:updated|edited|copy|\d+)\)$", "", deliverable_title(path), flags=re.I)
+
+
+def work_title(paths: list, ask: str = "", shown: str | None = None) -> str:
+    """A chat title from the files it made, oldest first, or "" when no name says more than the ask (chat_titles.says_more;
+    ask: the whole request, shown: the title it gives the chat). One file: its name ("Ridgeway PdM Client Deck"). Several
+    that share their first words: those words and what each one is ("Ridgeway PdM: deck and memo"). Several that share
+    nothing: the newest one's name, only when the ask names no subject. A name that says nothing ("d", "index", "output",
+    "deck") is never used."""
     names: list[tuple[str, str]] = []
     for p in paths:
-        t = re.sub(r"\s*\((?:updated|edited|copy|\d+)\)$", "", deliverable_title(p), flags=re.I)
-        if CT.names_something(t) and t.lower() not in [n.lower() for n, _ in names]:
+        t = _file_title(p)
+        if str(p).lower().endswith(_DELIVERABLE) and CT.names_something(t) and t.lower() not in [n.lower() for n, _ in names]:
             names.append((t, Path(str(p)).suffix.lower()))
-    if len(names) < 2:
-        return next((n for n, _ in names if CT.says_more(n, ask)), "")
     words = [n.split() for n, _ in names]
     common = []
     for ws in zip(*words):
         if len({w.lower() for w in ws}) != 1:
             break
         common.append(ws[0])
-    if not CT.about_something(" ".join(common)) or not CT.says_more(" ".join(n for n, _ in names), ask):
-        return next((n for n, _ in reversed(names) if CT.says_more(n, ask)), "")
+    together = len(names) > 1 and CT.says_more(" ".join(common), ask, shown)
+    if CT.clear_ask(ask, ask if shown is None else shown):
+        # one of several files says what that file is, not what the chat is about: the name must hold for all of them
+        if len({_file_title(p).lower() for p in paths}) > len(names) or (len(names) > 1 and not together):
+            return ""
+    if not together:
+        return next((n for n, _ in reversed(names) if CT.says_more(n, ask, shown)), "")
     kinds = []
     for ws, (_, ext) in zip(words, names):
         rest = ws[len(common):]
@@ -570,9 +580,9 @@ def work_title(paths: list, ask: str = "") -> str:
 def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, asked: str = "") -> str:
     """Title a chat after the work: once a turn makes a file whose name says more than the first message (`asked`), the
     chat takes that name: "Go ahead" becomes "Ridgeway PdM Client Deck", and "Build me a calculator app" is never
-    "index". Never over a name the user gave (rename). Returns the new title, or "" when nothing changed. A title an older
-    version took from a file with no real name goes back to the first message, and so does, on `reset` (after Undo), any
-    title whose file is gone."""
+    "index" or "User guide". Never over a name the user gave (rename). Returns the new title, or "" when nothing
+    changed. A title an older version took from a file with no real name goes back to the first message, and so does, on
+    `reset` (after Undo), any title whose file is gone."""
     try:
         meta = read_meta(sid)
         if meta.get("renamed") or (meta.get("title") and not meta.get("auto_title")):
@@ -580,23 +590,27 @@ def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, ask
         files = []
         for o in made or []:
             p = str(o.get("path") or "")
-            if p.lower().endswith(_DELIVERABLE):
-                try:
-                    files.append(((root / p).stat().st_mtime, p))
-                except OSError:
-                    continue
-        files.sort()
+            try:
+                files.append(((root / p).stat().st_mtime, p))
+            except OSError:
+                continue
+        files = [p for _, p in sorted(files)]
         from meshpool_harness.office_intent import lacks_workbook
-        if lacks_workbook(asked, [p for _, p in files]):
+        typed = CT.panel_ask(asked)[1]                 # never the block the Office panel puts before the words
+        if lacks_workbook(typed, [p for p in files if p.lower().endswith(_DELIVERABLE)]):
             files = []                                 # a DCF ask that made only a memo: the memo does not name the chat
         rt = meta.get("reply_title") or ""             # the title the first reply gave (_title_after_reply)
-        ask = nice_title(asked) if asked else ""
-        title = work_title([p for _, p in files], "" if ask == "New chat" else ask)
-        if title and title != meta.get("title"):
+        ask = _SKILL.sub("", _paths_to_names(CT.request_text(typed)))
+        shown = nice_title(typed)
+        shown = "" if shown == "New chat" else CT.request_text(shown, attached="Attached files (in " in typed)
+        title = work_title(files, ask, shown)
+        now = str(meta.get("title") or "")
+        if title and title != now:
             write_meta(sid, title=title, auto_title=True)
             return title
-        if not title and meta.get("auto_title") and meta.get("title") and meta["title"] != rt \
-                and (reset or not CT.about_something(meta["title"])):
+        stem = now.split(": ")[0].lower()              # "Ridgeway PdM: deck and memo" is named by both files
+        gone = reset and not any(_file_title(p).lower().startswith(stem) for p in files)
+        if not title and meta.get("auto_title") and now and now != rt and (gone or not CT.about_something(now)):
             # Maya, round 4: after Undo the chat was back on the invoice question but still read "Bouquet price list"
             write_meta(sid, title=rt, auto_title=bool(rt))     # the view shows the first message or reply title again
             return ""
@@ -620,7 +634,7 @@ def nice_title(text: str) -> str:
     elif g and len(t[g.end():].split()) >= 2:              # "Hi! The file ..." -> "The file ..."
         t = t[g.end():]
     t = _paths_to_names(t)
-    t = re.sub(r"(?<!\S)[$/][\w-]+(?![\w/\\.-])", "", t)
+    t = _SKILL.sub("", t)
     t = re.split(r"(?<=[.!?])\s", t)[0].strip(" .!?:;,-")
     full = t
     for _ in range(3):

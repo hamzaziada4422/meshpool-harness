@@ -4,8 +4,11 @@
   around it stays whole and nothing private in the link shows in a title.
 - ask_lines(text): the message's lines, links shortened, with a line that is only a link joined to the request it goes
   with ("acme.com: Summarise this page").
-- names_something(name), says_more(name, ask): a file name names a chat only when it has two real words and says more
-  than the ask. "d", "index", "output", "deck" and "final v2" never do.
+- panel_ask(text), request_text(text): what the person typed, whole, without the block the Office panel puts first, the
+  notes and file list meshpool adds, and a sentence that only hands over the attached file.
+- names_something(name), says_more(name, ask, shown): a file name names a chat only when it has two real words and says
+  what the ask says and more. "d", "index", "output", "deck" and "final v2" never do, and "User guide" never names the
+  chat that asked for a calculator.
 
 Plain rules, no model call.
 """
@@ -85,6 +88,50 @@ def ask_lines(text: str) -> list[str]:
     return out + ([", ".join(held)] if held else [])
 
 
+# ---------------------------------------------------------------------------------------------------- the whole ask
+_PANEL = re.compile(r"\s*\[I am in ([A-Za-z]+), using the meshpool panel\.[^\]]*\]\s*")
+_PANEL_AT = re.compile(r"(?:The active cell is|Nothing is selected|Selected |Selection )")
+# "This is the Northfield bench." over an attached file: it says what the file is and asks for nothing. A sentence that
+# goes on ("..., make a deck of it", "... and compare them") may hold the request, so it is kept.
+_HANDS_OVER = re.compile(r"(?:(?:this|these|here|attached)\s+(?:is|are)|(?:here|this)['’]s|هذا|هذه|هذي|إليك|اليك|مرفق)\s"
+                         r"(?![^\n]*(?:[,;:،؛]|\band\b|\bplease\b))[^\n]*", re.I)
+
+
+def _without(text: str, start: int, end: str) -> str:
+    """text without the block that starts at `start` and ends with `end`; as it is when there is no such block."""
+    stop = text.find(end, start) if start >= 0 else -1
+    return text if stop < 0 else text[:start] + text[stop + len(end):].lstrip()
+
+
+def panel_ask(text: str) -> tuple[str, str]:
+    """(the Office app, what the person typed) for the first message of an Office panel chat (office/taskpane.js
+    buildMessage), without the panel's own block, the selection and the document's outline. ("", text) for any other
+    message."""
+    text = str(text or "")
+    m = _PANEL.match(text)
+    if not m:
+        return "", text
+    rest = text[m.end():]
+    at = re.search(r"(?m)^[^\n]*:\n<selection>", rest)
+    rest = _without(rest, at.start() if at else -1, "</selection>")
+    rest = _without(rest, rest.find("<doc_context>"), "</doc_context>")
+    paras = [x.strip() for x in re.split(r"\n\s*\n", rest) if x.strip()]
+    if len(paras) > 1 and "\n" not in paras[0] and _PANEL_AT.match(paras[0]):
+        paras = paras[1:]                                              # the context line when there was no selection text
+    return m.group(1), "\n\n".join(paras)
+
+
+def request_text(text: str, attached: bool | None = None) -> str:
+    """All of what the person asked for, links shortened, for says_more: the title shows only the first sentence, and the
+    subject often comes after it ("Make a deck, a memo and an Excel tracker for the Lisbon launch"). attached: the
+    message came with files (None: read it from the text)."""
+    lines = ask_lines(panel_ask(text)[1])
+    own = [ln for ln in lines if not ln.startswith("Attached files (in ")]
+    if attached if attached is not None else len(own) < len(lines):
+        own = [s for ln in own for s in re.split(r"(?<=[.!?؟…])\s+", ln) if not _HANDS_OVER.fullmatch(s)]
+    return "\n".join(own)
+
+
 # -------------------------------------------------------------------------------------------------------- file names
 # Names a tool or a person gives a file that says nothing about what is in it.
 _SCRATCH = frozenset("""index main output out untitled readme final finished version ver draft new old copy latest updated
@@ -93,7 +140,7 @@ default""".split())
 # What a file is, not what it is about: "deck" is a real word in "Client deck", and never one that says more than the ask.
 _KINDS = frozenset("""deck decks presentation presentations slide slides slideshow powerpoint pptx ppt memo report reports
 workbook spreadsheet sheet sheets excel xlsx tracker page pages website site webpage web app apps tool pdf html csv word
-docx notes note md summary table tables chart charts model letter email brief version option part""".split())
+docx notes note md summary table tables chart charts model financial letter email brief version option part""".split())
 # Words that carry no subject: grammar, courtesy, and what the person wants done with it.
 _PLAIN = frozenset("""a an the this that these those it its he she they them his her their we us our i me my mine you your
 yours is are was were be been am do does did done can could would should will shall may might must have has had of on in at
@@ -141,8 +188,20 @@ def names_something(name: str) -> bool:
     return len([w for w in _words(name) if w not in _SCRATCH | _PLAIN]) >= 2 and bool(_subject(name))
 
 
-def says_more(name: str, ask: str) -> bool:
-    """The name says more than the ask: always over an ask with no subject ("Go ahead", "Make me a deck"), else only
-    with more to say and something new in it."""
+def clear_ask(ask: str, shown: str) -> bool:
+    """The ask names its subject, and so does the title it gives the chat (`shown`: its first sentence, cut short)."""
+    return bool(_subject(ask)) and bool(_subject(shown))
+
+
+def says_more(name: str, ask: str, shown: str | None = None) -> bool:
+    """The name says more about this chat than its title from the ask (`shown`; `ask` is the whole request):
+    - an ask with no subject ("Go ahead", "Make me a deck"): any name with one;
+    - a title that lost the subject ("Make a deck, a memo and an Excel tracker for…"): a name about that subject;
+    - else only a name with every subject word of the ask and one more ("Egypt tea exports 2026" for tea exports). A name
+      with other words ("Privacy policy" for a bakery's website) is about one file, not about the chat."""
     n, a = _subject(name), _subject(ask)
-    return bool(n) and (not a or (bool(n - a) and len(n) > len(a)))
+    if not n or not a:
+        return bool(n)
+    if not clear_ask(ask, ask if shown is None else shown):
+        return len(n & a) >= min(2, len(a))
+    return n > a
