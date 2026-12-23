@@ -113,3 +113,9 @@ def test_the_growth_arrow_is_on_the_one_series_the_title_is_about(title, series)
     c = {"kind": "column", "unit": "$m", "categories": ["2022", "2023", "2024", "2025"], "series": [
         {"name": "Online", "values": [10, 14, 18, 25]}, {"name": "Retail", "values": [18, 19, 20, 22]}]}
     assert (CA.auto_annotate(c, {"title": title}).get("cagr") or {}).get("series") == series
+
+
+def test_the_difference_arrow_ends_on_the_bar_the_slide_looks_at():
+    c = chart(["Enterprise", "Mid-market", "Small business"], [118, 111, 98], "%", highlight_categories=["Small business"])
+    d = CA.auto_annotate(c, {"title": "Enterprise retains best while small business trails"})["delta"]
+    assert d == {"from": "Enterprise", "to": "Small business"}

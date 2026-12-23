@@ -122,6 +122,9 @@ def _auto_annotate(chart: dict, slide: dict | None = None) -> dict:
         if source in ("title", "takeaway"):
             d = None if "delta" in chart or "deltas" in chart else CW.compared(text, cats, vals[0], unit, first)
             if d:
+                look = {str(v) for v in out.get("highlight_categories") or [] if isinstance(v, str)}
+                if d["from"] in look and d["to"] not in look and d.get("format") in (None, "abs"):
+                    d.update({"from": d["to"], "to": d["from"]})      # the arrow ends on the bar the slide looks at
                 out["delta"] = d
                 break
             run = None if "brackets" in chart else CW.added_up(text, cats, vals[0], unit, first)

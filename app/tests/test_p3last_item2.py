@@ -11,9 +11,9 @@ def test_cagr_over_year_columns_uses_years():
     g = (1260 / 410) ** (1 / 7) - 1
     got = V._chart_derived(c)
     assert any(abs(x - g * 100) < 1e-9 for x in got)
-    assert V._periods(["2025", "2032"], 2) == 7.0
-    assert V._periods(["Q1", "Q2", "Q3"], 3) == 2.0
-    assert V._periods([], 4) == 3.0
+    per = lambda cats, n: V._chart_derived({"categories": cats, "series": [{"values": [100.0] + [110.0] * (n - 2) + [121.0]}]})  # noqa: E731
+    assert any(abs(x - 10) < 1e-9 for x in per(["Q1", "Q2", "Q3"], 3))      # 10% a quarter over two steps
+    assert any(abs(x - ((1.21) ** (1 / 3) - 1) * 100) < 1e-9 for x in per([], 4))      # no labels: the columns count
 
 
 def test_p14_accepts_the_year_cagr(tmp_path):

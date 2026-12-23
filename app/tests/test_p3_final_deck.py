@@ -336,12 +336,12 @@ def test_a_chart_part_that_fails_to_draw_shows_its_figures(tmp_path, monkeypatch
 
 def test_a_cagr_between_two_years_runs_over_the_years():
     """r2 item 2: 410 to 1,260 from 2025 to 2032 was labelled "+207% p.a." (one step between two columns)."""
-    from engines.forge import chartforms as CF
-    assert CF._years(["2025", "2032"], 0, 1) == 7.0
-    assert CF._years(["FY2021", "FY2025E"], 0, 1) == 4.0
-    assert CF._years(["Q1", "Q2", "Q3"], 0, 2) == 2.0
-    g = (1260 / 410) ** (1 / CF._years(["2025", "2032"], 0, 1)) - 1
-    assert CF.cagr_label(g, "arrow", 0) == "+17% p.a."
+    from engines.forge import chart_math as CM
+    assert CM.years_between(["2025", "2032"], 0, 1) == 7.0
+    assert CM.years_between(["FY2021", "FY2025E"], 0, 1) == 4.0
+    assert CM.years_between(["Q1", "Q2", "Q3"], 0, 2) is None   # no yearly rate over quarters, one per quarter
+    assert CM.growth(["Q1", "Q2", "Q3"], 100, 121, 0, 2)[:2] == (pytest.approx(10), "quarter")
+    assert CM.growth_label(CM.growth(["2025", "2032"], 410, 1260, 0, 1), "arrow") == "+17% p.a."
 
 
 def test_the_office_server_appends_the_users_words_to_a_slides_request(monkeypatch, tmp_path):
