@@ -53,7 +53,7 @@ SETUP = """() => {
   };
   // a diagram and maths are drawn a moment later
   window.mdSettled = () => ![...document.querySelectorAll('#mdhost .mermaid-box')].some(b => !b.querySelector('svg, .mm-err'))
-    && ![...document.querySelectorAll('#mdhost .mathsrc')].some(m => !m.textContent) && [...document.querySelectorAll('#mdhost img')].every(i => i.complete);
+    && !document.querySelector('#mdhost .mathsrc:not([data-done])') && [...document.querySelectorAll('#mdhost img')].every(i => i.complete);
 }"""
 
 

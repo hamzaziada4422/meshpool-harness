@@ -20,10 +20,10 @@ const mdIsRows = line => line.includes("-") && line.includes("|") && MD_ROWS_RX.
 // The |---|---| line for a table heading: the columns already written, the rest plain.
 const mdRowsFor = (head, typed) => { const t = typed ? mdCells(typed) : []; return "|" + mdCells(head).map((_, i) => /^\s*:?-+:?\s*$/.test(t[i] || "") ? t[i].trim() : "---").join("|") + "|"; };
 // Two things models get a little wrong, put right before the text is read (the lines keep their numbers):
-// bullets or a code block under "1." or "10." indented by less than the number's width, which would end the numbered list, and a
-// |---| line with more or fewer columns than its heading.
+// bullets or a code block under "1." or "10." indented by less than the number's width, which would end the numbered list, and
+// a table whose heading, |---| line and rows do not have as many columns (a cell past the heading's last would not be drawn).
 function mdLoosen(state) {
-  const L = state.src.split("\n"); let f = "", num = null;
+  const L = state.src.split("\n"); let f = "", num = null, rows = 0;             // rows: where the table at hand ends
   for (let i = 0; i < L.length; i++) {
     const s = L[i], ind = s.search(/\S/), was = f; f = mdFence(s, f);
     if (ind < 0) continue;
@@ -33,8 +33,11 @@ function mdLoosen(state) {
     }
     if (num?.add) L[i] = " ".repeat(num.add) + s;
     else if (!num && !was) { const m = /^( {0,3})\d{1,9}[.)] +(?=\S)/.exec(s); if (m) num = {at: m[1].length, to: m[0].length}; }
-    if (!was && !f && i + 1 < L.length && s.includes("|") && mdIsRows(L[i + 1]) && !mdIsRows(s) && mdCells(L[i + 1]).length !== mdCells(s).length)
-      L[i + 1] = /^[ \t>]*/.exec(L[i + 1])[0] + mdRowsFor(s, L[i + 1]);
+    if (!was && !f && i >= rows && i + 1 < L.length && s.includes("|") && mdIsRows(L[i + 1]) && !mdIsRows(s)) {
+      let n = mdCells(s).length, more = -n; for (rows = i + 2; rows < L.length && L[rows].includes("|"); rows++) n = Math.max(n, mdCells(L[rows]).length);
+      more += n; if (more) L[i] = L[i].replace(/(?:\|[ \t]*)?$/, "") + " |".repeat(more + 1);
+      if (more || mdCells(L[i + 1]).length !== n) L[i + 1] = /^[ \t>]*/.exec(L[i + 1])[0] + mdRowsFor(L[i], L[i + 1]);
+    }
   }
   state.src = L.join("\n");
 }
@@ -53,29 +56,72 @@ function mdFlank(s, i, n, end = s.length) {
   }
   return {open: !ws(b), close: !ws(a)};
 }
-// Maths that starts at i: {tex, end, display}, {open: true} when its end is not there, or null. A price is not maths:
-// "$5 and $6", "US$5", "$20-$30", "costs $$5 and $$10".
+// Whether the backslash at i belongs to a Windows path, or to other text that is no Markdown escape. Markdown drops a
+// backslash that stands before a sign, so \\server\share, C:\me\_work and C:\me\[old] lost one, and the changed path was
+// no longer known as the chat's file. A path written the Markdown way (C:\\me\\\_work) is read as Markdown.
+const MD_DRIVE_RX = /(^|[^\p{L}\p{N}\\])(?:[A-Za-z]:\\(?!\\)|\\\\[^\s\\\/:*?"'<>|()[\]]+\\(?!\\))/gu;
+function mdInPath(s, i) {
+  if (s[i] !== "\\") return false;
+  const a = Math.max(0, i - 600, s.lastIndexOf("\n", i - 1) + 1), nl = s.indexOf("\n", i), z = Math.min(nl < 0 ? s.length : nl, i + 300);
+  let from = -1; for (const m of s.slice(a, z).matchAll(MD_DRIVE_RX)) { const at = a + m.index + m[1].length; if (at > i) break; from = at; }
+  if (from < 0) return false;
+  const gone = s.slice(from, i), rest = s.slice(i + 1, z); if (/[<>"|?*`]|.:\s|[^A-Za-z]:/.test(gone.slice(1))) return false;
+  if (!/\s/.test(gone) || s[from - 1] === '"') return true;
+  // after a space the path may be over ("C:\temp and snake\_case"): it goes on in the chat's folder, or when a file or a folder follows
+  const root = typeof curRoot === "function" ? String(curRoot() || "").toLowerCase() : "";
+  return !/\s/.test(s[i - 1]) && (root.startsWith((gone + "\\").toLowerCase()) || /^[^\\\/:*?"<>|]{1,120}(?:\\[\p{L}\p{N}]|\.[A-Za-z]\w{0,4}(?!\w))/u.test(rest));
+}
+function mdSlash(s, i) {
+  if (s[i] !== "\\") return false; if (mdInPath(s, i)) return true;
+  let a = i, z = i + 1; while (a > 0 && i - a < 300 && !/\s/.test(s[a - 1])) a--; while (z < s.length && z - i < 300 && !/\s/.test(s[z])) z++;
+  const word = s.slice(a, z); return !word.includes("\\\\") && /\\[A-Za-z0-9]/.test(word);          // out\_final\report.docx, \d+\.\d+
+}
+// Whether the text between two dollar signs is a formula. "Revenue ($) and cost ($)", "$5/month (or 50$)" and
+// "$1 = 50 EGP and 2$" are not: their brackets do not match, or they hold words. With `part` it is the start of the
+// text, still arriving, and the answer is whether it may become one.
+const MD_FUNC_RX = /^(?:sin|cos|tan|cot|sec|log|ln|exp|max|min|lim|mod|gcd|det|var|cov|arg)$/i;
+function mdFormula(tex, part) {
+  if (/^(?:[)\]},;:!?"'&*~\/\u2013\u2014\u2018-\u201d]|\.(?!\d)|-\p{L}{3})/u.test(tex) || /["`\u2013-\u201d@€£¥]|(?:^|[^\\])\$|https?:|\b(?:US|CA|AU|HK|NZ|SG)\b/.test(tex)) return false;
+  if (!part && (!/[\p{L}\p{N}\\]/u.test(tex) || /(?:^|[^\\^_])[\/,;:\-\u2013\u2014]$/.test(tex))) return false;
+  if (!/\\(?:left|right|[bB]ig|[lr]floor|[lr]ceil)/.test(tex)) {
+    let deep = 0; for (const c of tex.replace(/\\./g, "")) { if ("([{".includes(c)) deep++; else if (")]}".includes(c) && --deep < 0) return false; }
+    if (deep && !part) return false;
+  }
+  if (/\\[A-Za-z]{2}/.test(tex) && !/[A-Za-z]:\\/.test(tex)) return true;                             // \frac, \times
+  let bare = tex, was; do { was = bare; bare = bare.replace(/\{[^{}]*\}/g, ""); } while (bare !== was);
+  bare = bare.replace(/\{.*$/, "").replace(/[_^]\s*[\p{L}\p{N}]+/gu, "_");
+  const words = bare.match(/\p{L}+/gu) || [], long = n => words.some(w => w.length > n && !MD_FUNC_RX.test(w)), pair = /(\p{L}{2,})\s+\p{L}{2,}/u.exec(bare);
+  if (pair && !MD_FUNC_RX.test(pair[1]) || /\s(?:or|to|is|in|of|vs|an|at|by|as|if)(?:\s|$)/i.test(bare) || /\p{L}\s+C$|\d\s*C$|\p{L}{3}\s+\d/u.test(bare)) return false;
+  if (/^[-+]?[\d.,]*\d/.test(bare)) {                                                                 // it begins as a price does
+    if (long(1) || /[\u0590-\u08ff]/.test(bare) || words.length && /[,;]\s/.test(bare) || /^[\d.,]+[KMB]\b|\d\s+\d|\*\*/.test(bare)) return false;
+    return !(/^[\d.,]+[kKmMbB]?\s+\D/.test(tex) && !/[\\^_=+*<>{}|\/]/.test(tex));
+  }
+  return !long(2) || !/[,;:.!?](?:\s|$)/.test(bare) && (!!part || /[=<>\u2264\u2265\u2248^_+*\/\u00d7\u00f7]|\s-\s/.test(bare));
+}
+// Maths that starts at i: {tex, src, end, display}, {open: true} when its end is not there, or null. A price is not maths:
+// "$5 and $6", "US$5", "$20-$30", "costs $$5 and $$10", "$$-$$$".
 function mdMath(s, i, max = s.length) {
+  const got = (tex, end, display) => ({tex, end, display, src: s.slice(i, end)});
   if (s[i] === "\\") {
-    const c = s[i + 1]; if (c !== "(" && c !== "[") return null;
+    const c = s[i + 1]; if (c !== "(" && c !== "[" || mdInPath(s, i)) return null;
     const cap = s.slice(i + 2, Math.min(max, i + (c === "(" ? 600 : 6000))), q = cap.indexOf(c === "(" ? "\\)" : "\\]");
     if (q < 0) return {open: true};
-    const tex = cap.slice(0, q); return !tex.trim() || c === "(" && tex.includes("\n") ? null : {tex, end: i + q + 4, display: c === "["};
+    const tex = cap.slice(0, q); return !tex.trim() || (c === "(" ? tex.includes("\n") : !/[\\^_=+*\/<>|(-]/.test(tex)) ? null : got(tex, i + q + 4, c === "[");         // "\[4\]" is a number in brackets
   }
   if (s[i] !== "$") return null;
   if (s[i + 1] === "$") {
+    if (s[i - 1] === "$") return null;
     const cap = s.slice(i + 2, Math.min(max, i + 6000)), q = cap.indexOf("$$");
     if (q < 0) return {open: true};
     const tex = cap.slice(0, q), first = !s.slice(0, i).replace(/^[\s\S]*\n/, "").trim();
-    return !tex.trim() || /\d/.test(s[i + q + 4] || "") || !first && /^\s|\s$/.test(tex) ? null : {tex, end: i + q + 4, display: true};
+    return /[\d$]/.test(s[i + q + 4] || "") || !first && /^\s|\s$/.test(tex) || !mdFormula(tex.trim()) ? null : got(tex, i + q + 4, true);
   }
   if (/[A-Za-z0-9$\\]/.test(s[i - 1] || " ") || /\s/.test(s[i + 1] || " ")) return null;
   let q = i + 1; const stop = Math.min(max, i + 600);
   while (q < stop && s[q] !== "$" && s[q] !== "\n") q += s[q] === "\\" ? 2 : 1;
   if (q >= stop || s[q] !== "$") return {open: true};
   const tex = s.slice(i + 1, q);
-  if (/\s$/.test(tex) || /[A-Za-z0-9]/.test(s[q + 1] || " ") || /^[\d.,]+[kKmMbB]?\s+\D/.test(tex) && !/[\\^_=+*<>{}|\/]/.test(tex)) return null;
-  return {tex, end: q + 1, display: false};
+  return /\s$/.test(tex) || /[A-Za-z0-9$]/.test(s[q + 1] || " ") || !mdFormula(tex) ? null : got(tex, q + 1, false);
 }
 // The path, inside the chat's folder, of a file a reply names in ![..](..) or [..](..); "" for anything else. An address
 // written as file:///... or with %20 for a space is read as the file's path.
@@ -110,6 +156,7 @@ function mdIt() {
     if (!quiet) st.push("maths", "", 0).meta = r;
     st.pos = r.end; return true;
   });
+  m.inline.ruler.before("escape", "slash", (st, quiet) => { if (!mdSlash(st.src, st.pos)) return false; if (!quiet) st.pending += "\\"; st.pos++; return true; });
   m.inline.ruler.before("link", "file", (st, quiet) => {
     if (st.src[st.pos] !== "[" && st.src[st.pos] !== "!") return false;
     MD_FILE_RX.lastIndex = st.pos; const r = MD_FILE_RX.exec(st.src), pic = st.src[st.pos] === "!"; if (!r || st.pos + r[0].length > st.posMax) return false;
@@ -141,13 +188,30 @@ function mdIt() {
     return true;
   }, {alt});
   m.block.ruler.before("fence", "maths", (st, a, z, quiet) => {
-    const head = line(st, a), o = head.slice(0, 2); if (o !== "$$" && o !== "\\[" || st.sCount[a] - st.blkIndent >= 4) return false;
+    const head = line(st, a), o = head.slice(0, 2); if (o !== "$$" && o !== "\\[" || head[2] === "$" || st.sCount[a] - st.blkIndent >= 4) return false;
     let n = a, tex = head.slice(2); const c = o === "$$" ? "$$" : "\\]";
     while (!tex.includes(c)) { if (++n >= z || st.isEmpty(n) || st.sCount[n] < st.blkIndent || tex.length > 6000) return false; tex += "\n" + line(st, n); }
-    const q = tex.indexOf(c); if (!tex.slice(0, q).trim() || tex.slice(q + 2).trim()) return false;      // words after it: a paragraph with maths in it
+    const q = tex.indexOf(c); if (!/[\p{L}\p{N}\\]/u.test(tex.slice(0, q)) || tex.slice(q + 2).trim()) return false;      // words after it: a paragraph with maths in it
     if (quiet) return true;
-    const t = st.push("maths_block", "", 0); t.meta = {tex: tex.slice(0, q), display: true}; t.map = [a, st.line = n + 1]; return true;
+    const t = st.push("maths_block", "", 0); t.meta = {tex: tex.slice(0, q), display: true, src: o + tex.trimEnd()}; t.map = [a, st.line = n + 1]; return true;
   }, {alt});
+  // A link's address ([1]: https://...) is kept as a line of its own: mdFinish says whether it shows.
+  const refer = m.block.ruler.__rules__.find(r => r.name === "reference").fn;
+  m.block.ruler.at("reference", (st, a, z, quiet) => {
+    const name = m.utils.normalizeReference(/^\[((?:\\.|[^[\]\\])+)\]:/.exec(line(st, a))?.[1] || ""), had = st.env.references?.[name]; if (!refer(st, a, z, quiet)) return false;
+    if (quiet) return true;
+    const key = !had && st.env.references?.[name] ? name : "", t = st.push("ref_lines", "", 0);          // "": the second address of one number, which no link uses
+    t.map = [a, st.line]; t.meta = {lines: st.getLines(a, st.line, st.blkIndent, false).split("\n").map(x => x.trim()), href: key ? st.env.references[key].href : "", key}; return true;
+  });
+  // A note nothing points to is listed after the others: the plugin leaves it out. So is a second note with the same number.
+  if (window.markdownitFootnote) m.core.ruler.before("footnote_tail", "notes_kept", state => {
+    const seen = new Set(), F = state.env.footnotes;
+    for (const t of state.tokens) {
+      if (t.type !== "footnote_reference_open") continue;
+      const k = t.meta.label, again = seen.has(k); if (again) t.meta.label = k + "\n" + seen.size;
+      seen.add(t.meta.label); if (again || F.refs[":" + k] < 0) (F.list ||= []).push({label: t.meta.label, count: 0});
+    }
+  });
   // <details>, with its <summary> on the same line or the next one. Only the bare tags: with any attribute they are text.
   m.block.ruler.before("heading", "details", (st, a, z, quiet) => {
     const r = /^<details( open)?>(.*)$/i.exec(line(st, a).trim()); if (!r || st.sCount[a] - st.blkIndent >= 4 || (st.env.deep || 0) > 12) return false;
@@ -176,8 +240,31 @@ function mdIt() {
 }
 // After the text is read: "- [x]" boxes, and the side each list, quote, table and fold reads from, by its first letter
 // outside code and maths. The bullets and the words of an Arabic list in an English reply are then on one side.
+// A link's address shows as written, unless words of the reply already link there ("see [the guide][1]") and it does not
+// stand under a heading of its own ("Sources"). A bare [1] does not name the source, so its address stays.
+function mdRefs(state) {
+  const T0 = state.tokens, named = new Set(), out = [], refs = state.env.references || {}; if (!T0.some(t => t.type === "ref_lines")) return;
+  for (const t of T0) (t.children || []).forEach((k, i, all) => {
+    if (k.type !== "link_open") return;
+    let w = ""; for (let j = i + 1; j < all.length && all[j].type !== "link_close"; j++) w += all[j].content;
+    if (!w || k.markup) return;
+    named.add(k.attrGet("href") + " " + w.trim());
+    if (/^\d+$/.test(w) && refs[w]?.href === k.attrGet("href") && all[i + 2]?.type === "link_close") all[i + 1].content = `[${w}]`;            // "5% [1]" keeps its brackets
+  });
+  const heads = i => { while (out[i] && out[i].nesting < 0 && out[i].type !== "heading_close" && out[i].type !== "paragraph_close") i--; const t = out[i - 1];
+    return out[i]?.type === "heading_close" || out[i]?.type === "paragraph_close" && t?.type === "inline" && (/:[\s*_]*$/.test(t.content) || /^(\*\*|__)[^\n]+\1$/.test(t.content.trim())); };
+  let under = false;
+  for (const t of T0) {
+    if (t.type !== "ref_lines") { out.push(t); under = false; continue; }
+    const m = t.meta, last = out[out.length - 1]; under ||= heads(out.length - 1);
+    if (!under && m.key && [...named].some(x => x.startsWith(m.href + " ") && x.slice(m.href.length + 1).toUpperCase() !== m.key)) continue;
+    if (last?.type === "ref_lines" && last.map[1] === t.map[0]) { last.meta.lines.push(...m.lines); last.map[1] = t.map[1]; } else out.push(t);
+  }
+  state.tokens = out;
+}
 const MD_RTL_RX = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 function mdFinish(state) {
+  mdRefs(state);
   const T0 = state.tokens, open = [];
   for (let i = 0; i < T0.length; i++) {
     const t = T0[i];
@@ -206,7 +293,9 @@ const MD_PURE = {ALLOWED_TAGS: ["#text", "p", "br", "hr", "h1", "h2", "h3", "h4"
 const MD_BARE_RX = /(<\/?[a-z](?:"[^"]*"|[^">])*>)|["']/gi;
 const mdPure = html => DOMPurify.sanitize(html, MD_PURE).replace(MD_BARE_RX, (c, tag) => tag ? tag.replace(/"[^"]*"/g, v => v.replace(/</g, "&lt;").replace(/>/g, "&gt;")) : c === '"' ? "&quot;" : "&#39;");
 const MD_ICONS = /<i data-ic="(\w+)"><\/i>/g;           // icons are put in last: no drawing passes the sanitizer
-const mdMathHTML = (r, tag) => `<${tag} class="mathsrc" data-display="${r.display ? 1 : 0}" data-tex="${b64utf8(r.tex)}"></${tag}>`;
+// The formula as it was typed, until chat.js rich010 has drawn it: words are never missing where it is not drawn. A bare "%" would begin
+// a remark in TeX and hide the rest.
+const mdMathHTML = (r, tag) => `<${tag} class="mathsrc" data-display="${r.display ? 1 : 0}" data-tex="${b64utf8(r.tex.replace(/\\.|%/g, m => m === "%" ? "\\%" : m))}">${esc(r.src)}</${tag}>`;
 function mdRules(R, m) {
   const plain = (tk, i, o, env, self) => self.renderToken(tk, i, o), cls = t => { const a = /text-align:(\w+)/.exec(t.attrGet("style") || ""); if (a) t.attrs = [["class", "a-" + a[1]]]; };
   R.link_open = (tk, i, o, env, self) => { tk[i].attrSet("target", "_blank"); tk[i].attrSet("rel", "noopener"); return self.renderToken(tk, i, o); };
@@ -223,6 +312,8 @@ function mdRules(R, m) {
   R.table_open = (tk, i, o, env, self) => { const d = tk[i].attrGet("dir"); return `<div class="tblw"${d ? ` dir="${d}"` : ""}>${self.renderToken(tk, i, o)}`; };
   R.table_close = () => "</table></div>";
   R.th_open = R.td_open = (tk, i, o, env, self) => { cls(tk[i]); return plain(tk, i, o, env, self); };
+  R.ref_lines = (tk, i) => `<p class="refs">${tk[i].meta.lines.map(x => { const r = /^(\[[\s\S]*?\]:\s*<?)(https?:\/\/[^\s>]+|mailto:[^\s>]+)([\s\S]*)$/i.exec(x);
+    return r ? `${esc(r[1])}<a href="${esc(m.normalizeLink(r[2]))}" target="_blank" rel="noopener">${esc(r[2])}</a>${esc(r[3])}` : esc(x); }).join("<br>")}</p>`;
   R.footnote_ref = (tk, i) => { const n = tk[i].meta.id + 1; return `<sup><button type="button" class="fnref" data-fn="${n}" aria-label="${esc(T("chat.note_n", {n}))}">${n}</button></sup>`; };
   R.footnote_block_open = (tk, i) => { const d = tk[i].attrGet("dir"); return `<section class="fnotes"><ol${d ? ` dir="${d}"` : ""}>`; };
   R.footnote_block_close = () => "</ol></section>";
@@ -321,15 +412,21 @@ function mdParse(src, live) {
       html: () => mdPure(m.renderer.render(part, m.options, env)).replace(MD_ICONS, (x, k) => ICON[k] || "")});
   }
   blocks.forEach((b, i) => { b.end = blocks[i + 1]?.at ?? src.length; });
-  const refs = Object.entries(env.references || {}).map(([k, v]) => k + " " + v.href + " " + v.title);
+  const refs = Object.entries(env.references || {}).map(([k, v]) => k + " " + v.href + " " + v.title).concat(toks.filter(t => t.type === "ref_lines").map(t => t.map.join("-")));
   return {note: refs.concat(Object.keys(env.footnotes?.refs || {}), env.soon ? ["soon"] : []).join("\n"), blocks};
 }
 const mdText = t => String(t || "").replace(/\r\n?/g, "\n");
-function md(src) { return mdParse(mdText(src)).blocks.map(b => b.html()).join(""); }
+// For everything but a reply (a .md file, an approval, a review): the caller puts this HTML on the page in the same turn, and what is drawn
+// from its source, formulas and diagrams, is drawn right after, wherever that is (also in a chat that is still being built off-screen: S.cur.stage).
+function md(src) {
+  const html = mdParse(mdText(src)).blocks.map(b => b.html()).join("");
+  if (/class="(?:mathsrc|mermaid-box)"/.test(html)) queueMicrotask(() => { rich010(document); if (S.cur?.stage) rich010(S.cur.stage); });
+  return html;
+}
 function mdRoot(node) { let r = node.firstElementChild; if (!r || !r.classList.contains("mdh")) { r = document.createElement("div"); r.className = "mdh"; node.textContent = ""; node.appendChild(r); node._md = null; } return r; }
 // A link's address ([1]: https://...) or a note ([^1]: ...) can come after the words that use it: such a text is always
 // read whole. Any other is read again only from its last two blocks: what stands before them can no longer change.
-const MD_WHOLE_RX = /\[\^[^\]\s]+\]|^[ \t>]*\[[^\]\n]+\]:/m;
+const MD_WHOLE_RX = /\[\^[^\]\s]+\]|^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*\[[^\]\n]+\]:/m;
 // One renderer for the live reply and for history. Blocks that did not change are never touched, so the finished reply is
 // what was on screen while it streamed. A block that grows keeps its elements and is patched where it differs (shell.js
 // morphNode), so a selection in it survives and the line being written does not flash (UX audit 0.0.18: 840 elements
@@ -429,12 +526,14 @@ function mdTail(s) {
     const c = s[i], r = c === "\\" || c === "$" ? mdMath(s, i) : null, rest = s.slice(i + 1);
     if (r && !r.open) { i = r.end; continue; }
     if (r?.open) {
-      const two = c === "\\" || rest[0] === "$", soon = two ? rest.length < (rest[0] === "(" ? 300 : 3000) && !/^\$\d[\d.,]*(?:\s|$)/.test(rest)
-        : rest.length < 160 && (/[\\^_={}]/.test(rest) || /^[^\s\d]\S*$/.test(rest) || /^[^\s\d]\S?\s.{0,40}$/.test(rest));
+      const two = c === "\\" || rest[0] === "$", tex = two ? rest.slice(1) : rest, first = !s.slice(0, i).replace(/^[\s\S]*\n/, "").trim();
+      const soon = c === "\\" ? tex.length < (rest[0] === "[" && first ? 3000 : 300) : two ? !tex || first && /^[ \t]*\n/.test(tex) && tex.length < 3000
+          || !/^\d[\d.,]*(?:\s|$)/.test(tex) && (first || !/^\s/.test(tex)) && tex.length < (first ? 3000 : 300) && mdFormula(tex.trim(), true)
+        : tex.length < 160 && (!/^\d/.test(tex) || /[\\^_={}]/.test(tex)) && mdFormula(tex, true);
       if (soon) { cut(); break; }
       i += two ? 2 : 1; continue;
     }
-    if (c === "\\" || c === "$" && !rest) { if (!rest) { cut(); break; } i += 2; continue; }
+    if (c === "\\" || c === "$" && !rest) { if (!rest) { cut(); break; } i += mdSlash(s, i) ? 1 : 2; continue; }
     if (c === "`") {
       const n = /^`+/.exec(s.slice(i))[0].length; let q = i + n, end = -1;
       while (q < s.length) { if (s[q] !== "`") { q++; continue; } const k = /^`+/.exec(s.slice(q))[0].length; if (k === n) { end = q + n; break; } q += k; }

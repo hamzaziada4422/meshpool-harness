@@ -5175,7 +5175,7 @@ async function prPreview(p, i, det) {
       fb.innerHTML = `<div class="prv-img">${sides.map(([, lb], k) => `<figure><figcaption>${lb}</figcaption><img src="${urls[k]}" alt="${esc(lb + " " + f.path)}"></figure>`).join("")}</div>`;
     } else {
       const text = await (await prFile(p, f.path, "head")).text();
-      if (kind === "md") { fb.innerHTML = `<div class="prv-md md">${md(text)}</div>`; rich010(fb); }
+      if (kind === "md") fb.innerHTML = `<div class="prv-md md">${md(text)}</div>`;
       else { fb.innerHTML = `<iframe class="prv-html" sandbox title="${esc(f.path)}"></iframe>`; $(".prv-html", fb).srcdoc = text; }
     }
     fb.insertAdjacentHTML("beforeend", `<div class="prv-pvbar"><button class="linkbtn" data-diff="1">Show the diff</button></div>`);

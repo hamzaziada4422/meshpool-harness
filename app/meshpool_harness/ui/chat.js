@@ -479,7 +479,7 @@ async function rich010(node) {
       await script010("/ui/vendor/mermaid.min.js");
       if (!window._mm010) { window.mermaid.initialize({startOnLoad: false, securityLevel: "strict", theme: (matchMedia("(prefers-color-scheme: dark)").matches || document.documentElement.dataset.theme === "dark") ? "dark" : "default"}); window._mm010 = 1; }
       for (const b of boxes) {
-        b.dataset.done = "1";
+        if (b.dataset.done) continue; b.dataset.done = "1";
         try { const r = await window.mermaid.render("mm" + Math.random().toString(36).slice(2), b.dataset.mermaid); b.innerHTML = r.svg; b.classList.add("rendered"); }
         catch (e) { b.insertAdjacentHTML("beforeend", `<small class="mm-err">This diagram could not be drawn, so its source is shown.</small>`); $$("[id^=dmm]").forEach(x => x.parentNode && x.parentNode.removeChild(x)); }
       }
@@ -490,11 +490,11 @@ async function rich010(node) {
       if (!$("link[href*=katex]")) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "/ui/vendor/katex.min.css"; document.head.appendChild(l); }
       await script010("/ui/vendor/katex.min.js");
       for (const m of maths) {
-        m.dataset.done = "1";
-        const tex = unb64(m.dataset.tex);
-        try { window.katex.render(tex, m, {displayMode: m.dataset.display === "1", throwOnError: true, trust: false}); } catch (e) { m.textContent = tex; }
+        if (m.dataset.done) continue; m.dataset.done = "1";
+        const typed = m.textContent;                // stays when it cannot be drawn
+        try { window.katex.render(unb64(m.dataset.tex), m, {displayMode: m.dataset.display === "1", throwOnError: true, trust: false}); } catch (e) { m.textContent = typed; }
       }
-    } catch (e) { maths.forEach(m => { if (!m.dataset.done) m.textContent = unb64(m.dataset.tex); }); }
+    } catch (e) { /* the source stays visible */ }
   }
 }
 const _mdRender010 = mdRender;

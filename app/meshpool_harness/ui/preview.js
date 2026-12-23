@@ -275,7 +275,7 @@ function pvBody() {
   }
   if (m.kind === "md") {
     if (PVX.code) return pvCode(m.text);
-    st.innerHTML = `<div class="pv-md md"></div>`; const d = $(".pv-md", st); d.innerHTML = md(m.text); rich010(d); return;
+    st.innerHTML = `<div class="pv-md md"></div>`; $(".pv-md", st).innerHTML = md(m.text); return;
   }
   if (m.kind === "image") {
     if (m.snippet && PVX.code) return pvCode(m.text);

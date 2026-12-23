@@ -20,7 +20,8 @@ def test_two_replies_streaming_at_once_do_not_mix(page):  # noqa: F811
 
 PIECES = ["<img src=x onerror=alert(1)>", "<svg onload=alert(1)>", "<details open>", "</details>", "<summary>", "</summary>", "<br>", "|", "\n", "\n\n", "| a |\n|---|\n", "`", "```", "~~~",
           "$", "$$", "\\(", "\\)", "\\[", "[a](", "![a](", ")", "]", "[", "https://e.com/\"x'", "javascript:alert(1)", "[^1]", "[^1]: ", "[1]: javascript:alert(1)", "\"", "'", "<", ">", "&quot;",
-          "&#34;", "&lt;", "\\", "*", "**", "- ", "1. ", "> ", "# ", "/w/proj/a.png", "/w/proj/\"b.docx", "mermaid\n", "-->", "<!--", "\u202e", "عربي ", "word ", "data-mermaid=\"", "</code></pre>", "/w/proj/<b>.md"]
+          "&#34;", "&lt;", "\\", "*", "**", "- ", "1. ", "> ", "# ", "/w/proj/a.png", "/w/proj/\"b.docx", "mermaid\n", "-->", "<!--", "\u202e", "عربي ", "word ", "data-mermaid=\"", "</code></pre>", "/w/proj/<b>.md",
+          "($)", "$5", "C:\\a\\_b\\c.docx", "\\\\srv\\s\\[x]\\", "[2]: https://e.com/a\n", "## Sources\n", "[a][2]", "[2]", "$x^2$", "| 1 | 2 | 3 |\n"]
 
 
 @pytest.mark.parametrize("seed", [7, 99])
