@@ -33,7 +33,7 @@ def is_arabic(text) -> bool:
 
 def shown_len(v, fmt: str | None = None) -> int:
     """About how many characters a typed value takes in its cell; 0 for a formula, whose result is not known here."""
-    if v is None:
+    if v is None or v == "":
         return 0
     if isinstance(v, bool):
         return 5
@@ -57,7 +57,7 @@ def _lines(text, width: float) -> int:
     """Lines a text takes in a column this wide: words do not break."""
     n = 0
     for part in str(text).split("\n"):
-        n, room = n + 1, max(1.0, width - 1)
+        n, room = n + 1, max(1.0, width * 1.05 - 1)
         left = room
         for w in part.split():
             if len(w) > left and left < room:
@@ -91,7 +91,8 @@ def date_format(values) -> str | None:
 
 def lay_out(ws, row: int, columns: list, data: list, summed=()) -> None:
     """Widths and wrapping of a table just written: header in `row`, `data` under it, summed: labels with a total."""
-    tops = set()
+    tops, prev, tall = set(), "", 1
+    rtl = sum(map(is_arabic, columns)) * 2 > len(columns)
     for i, lab in enumerate(columns, 1):
         L, col = get_column_letter(i), [r[i - 1] for r in data if i - 1 < len(r)]
         fmt = next((ws.cell(row + k, i).number_format for k in range(1, min(len(data), 1) + 1)), None)
@@ -101,7 +102,16 @@ def lay_out(ws, row: int, columns: list, data: list, summed=()) -> None:
             need = max(need, shown_len(sum(numbers), fmt))
         if any(isinstance(v, str) and v.startswith("=") for v in col[:200]):
             need = max(need, 12)
-        head = len(str(lab)) + 4                                      # room for the filter's arrow
+        kinds = [k for k in (_kind(ws.parent, ws, v) for v in col[:50]) if k]
+        kind = max(("number", "text"), key=kinds.count) if kinds else ""
+        # words right after a column of figures would touch them (5Yes): they start a little further in
+        gap = 1 if kind == "text" and prev == "number" and not rtl else 0
+        prev = kind or prev
+        if gap:
+            for k in range(row, row + len(data) + 1):
+                _aligned(ws.cell(k, i), horizontal="left", indent=1)
+            need += 2
+        head = len(str(lab)) + 4 + 2 * gap                                     # room for the filter's arrow
         wide = max(10, need + 2)
         if wide > NOTE_W + 2:
             wide = NOTE_W
@@ -110,14 +120,17 @@ def lay_out(ws, row: int, columns: list, data: list, summed=()) -> None:
         ws.column_dimensions[L].width = wide
         lines = _lines(lab, wide - 3)
         if lines > 1:
-            _aligned(ws.cell(row, i), wrap_text=True, vertical="center")
+            _aligned(ws.cell(row, i), wrap_text=True)
             _taller(ws, row, lines)
+            tall = max(tall, lines)
         if need + 2 > NOTE_W + 2:
             for k, v in enumerate(col, row + 1):
                 if isinstance(v, str) and not v.startswith("=") and (len(v) > wide - 1 or "\n" in v):
                     _aligned(ws.cell(k, i), wrap_text=True, vertical="top")
                     _taller(ws, k, _lines(v, wide))
                     tops.add(k)
+    for i in range(1, len(columns) + 1) if tall > 1 else ():
+        _aligned(ws.cell(row, i), vertical="center")
     for k in tops:                                                    # the rest of the line starts at the top too
         for i in range(1, len(columns) + 1):
             if not ws.cell(k, i).alignment.wrap_text:
@@ -187,9 +200,18 @@ def _direction(wb) -> None:
         ar, en = counts[ws.title]
         if ws.sheet_view.rightToLeft is None and (ar > en or (book and (ar or not en or getattr(wb, "_mp_arabic", None)))):
             ws.sheet_view.rightToLeft = True
+        if ws.sheet_view.rightToLeft:                                 # said on the cell: a program that guesses puts
+            for n, c in enumerate(ws._cells.values()):                # the full stop and a word like OK in the wrong place
+                if n > 20000:
+                    break
+                if is_arabic(getattr(c, "value", None)) and not c.alignment.readingOrder:
+                    _aligned(c, readingOrder=2)
 
 
-def _kind(wb, ws, v, depth: int = 0) -> str:
+_FIGURE = re.compile(r"=\+?\(?(?:COUNT|SUM|AVERAGE|MAX|MIN|MEDIAN|ROUND|ABS|INT)[A-Z]*\(", re.I)
+
+
+def _kind(wb, ws, v, depth: int = 0, fmt: str = "General") -> str:
     """"number" (dates too), "text" or "" for what a cell shows."""
     if v is None or v == "" or isinstance(v, bool):
         return ""
@@ -206,9 +228,26 @@ def _kind(wb, ws, v, depth: int = 0) -> str:
         if depth < 4 and name in wb.sheetnames:
             from openpyxl.utils import column_index_from_string as N
             c = wb[name]._cells.get((int(m.group(4)), N(m.group(3))))
-            return _kind(wb, wb[name], getattr(c, "value", None), depth + 1)
+            return _kind(wb, wb[name], getattr(c, "value", None), depth + 1, getattr(c, "number_format", None))
         return ""
+    if fmt not in ("General", "@", None) or _FIGURE.match(v):
+        return "number"
     return "text" if re.search(r'"[^"]*[^\W\d_][^"]*"', v) else "number"
+
+
+def _step_in(ws, r: int, c: int, rows) -> None:
+    """Words in the column right after figures start a little further in, or the two touch: "6.0%Management accounts"."""
+    head, empty = ws._cells[(r, c)], 0
+    _aligned(head, indent=1)
+    for k in range(r + 1, ws.max_row + 1):
+        b = ws._cells.get((k, c))
+        v = getattr(b, "value", None)
+        empty = empty + 1 if v is None else 0
+        if k in rows or empty > 3:
+            return
+        if v is not None and not isinstance(b, MergedCell) and b.alignment.horizontal in (None, "general", "left"):
+            if _kind(ws.parent, ws, v, 0, b.number_format) == "text":
+                _aligned(b, horizontal="left", indent=max(1, int(b.alignment.indent or 0)))
 
 
 def _headers(wb) -> None:
@@ -218,7 +257,7 @@ def _headers(wb) -> None:
         rtl = bool(ws.sheet_view.rightToLeft)
         spots = headers_at(ws)
         rows = {r for r, _ in spots}
-        for (r, c), given in spots.items():
+        for (r, c), given in sorted(spots.items()):
             cell = ws._cells.get((r, c))
             if cell is None or cell.value is None or isinstance(cell, MergedCell) or cell.alignment.horizontal != given:
                 continue                                              # set by hand after header(): it stays
@@ -227,7 +266,7 @@ def _headers(wb) -> None:
                 b = ws._cells.get((k, c))
                 if k in rows:
                     break
-                kind = _kind(wb, ws, getattr(b, "value", None)) if b is not None else ""
+                kind = _kind(wb, ws, getattr(b, "value", None), 0, b.number_format) if b is not None else ""
                 gap = 0 if kind else gap + 1
                 if gap > 3:
                     break
@@ -244,8 +283,12 @@ def _headers(wb) -> None:
             if side != given:
                 _aligned(cell, horizontal=side)
                 spots[(r, c)] = side
+            beside = ws._cells.get((r, c - 1))
+            if side == "left" and not rtl and (r, c - 1) in spots and beside is not None and beside.alignment.horizontal == "right":
+                _step_in(ws, r, c, rows)
             if isinstance(cell.value, str) and not cell.value.startswith("=") and not cell.alignment.wrap_text:
                 width = ws.column_dimensions[get_column_letter(c)].width or 13
+                width -= 2 * int(cell.alignment.indent or 0)
                 if len(cell.value) > width and ws._cells.get((r, c + 1)) is not None:
                     _aligned(cell, wrap_text=True)
                     _taller(ws, r, _lines(cell.value, width))
@@ -288,7 +331,12 @@ def _worked_out(wb, spots) -> dict:
 
         def go():
             calc = xl_eval.Calc(wb, None, fresh=True)
+            end = max(ws.max_row for ws in wb.worksheets)             # B:B is read down to the last row in use
             for sheet, r, c in forms:
+                f = wb[sheet]._cells[(r, c)].value
+                if isinstance(f, str):
+                    calc.over[(sheet, f"{get_column_letter(c)}{r}")] = re.sub(
+                        r"(?<![\w.$:])(\$?[A-Z]{1,3}):(\$?[A-Z]{1,3})(?![\w.(])", rf"\g<1>1:\g<2>{end}", f)
                 try:
                     v = calc.cell(sheet, f"{get_column_letter(c)}{r}")
                 except Exception:  # noqa: BLE001 - not worked out here: the chart keeps its own scale

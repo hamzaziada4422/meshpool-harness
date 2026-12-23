@@ -3221,11 +3221,16 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     told.append(f"a comment on {o['cell']} of {ws.title}: {kind.show(o.get('text', ''))}")
                 else:
                     errors.append(f"unknown op {op!r} ({XLSX_OPS})")
+            XE.full_names(wb)
             done += XE.rename_columns(wb, heads)
             for ws in fresh:
                 XE.refit(ws, None)
             broken = _broken_formulas(wb)
             keep_rich()
+            plain = ext == ".xlsm" and out.suffix.lower() == ".xlsx"      # Excel does not open an .xlsx with macros in it
+            if plain:
+                wb.vba_archive, keep = None, None
+                done.append(f"{out.name} is a plain workbook, so it has no macros ({p.name} keeps them)")
             if keep is not None:
                 try:
                     keep.save(part)

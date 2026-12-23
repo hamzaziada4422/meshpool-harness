@@ -106,6 +106,17 @@ class _Package:
         return next((e.get("ContentType") or "" for e in types
                      if (e.get("Extension") or "").lower() == part.rpartition(".")[2].lower()), "")
 
+    def led_to(self) -> set:
+        """The parts the workbook leads to."""
+        seen, todo = set(), [t for _, t, far in self.rels("").values() if not far]
+        while todo:
+            p = todo.pop()
+            if p in seen or p not in self.parts:
+                continue
+            seen.add(p)
+            todo += [t for _, t, far in self.rels(p).values() if not far and not t.startswith("#")]
+        return seen
+
     def free(self, part: str) -> str:
         stem, _, ext = part.rpartition(".")
         stem = stem.rstrip("0123456789")
@@ -154,6 +165,7 @@ class Keep:
     def __init__(self, path, wb):
         self.wb = wb
         self.o = o = _Package(path)
+        self.loose = {p for p in o.parts if "_rels/" not in p} - o.led_to()      # there before, led to by nothing: they stay
         self.book = next((t for k, t, _ in o.rels("").values() if k.endswith("/officeDocument")), "xl/workbook.xml")
         self.root = _parse(o.parts[self.book])
         rels = o.rels(self.book)
@@ -517,15 +529,9 @@ class Keep:
     def _clean(self, types: dict) -> None:
         """Parts nothing leads to any more go, and every part has its type named."""
         o = self.o
-        seen, todo = set(), [t for _, t, far in o.rels("").values() if not far]
-        while todo:
-            p = todo.pop()
-            if p in seen or p not in o.parts:
-                continue
-            seen.add(p)
-            todo += [t for _, t, far in o.rels(p).values() if not far and not t.startswith("#")]
+        seen = o.led_to()
         for p in list(o.parts):
-            if p == "[Content_Types].xml" or p == "_rels/.rels" or p in seen:
+            if p == "[Content_Types].xml" or p == "_rels/.rels" or p in seen or p in self.loose:
                 continue
             m = re.fullmatch(r"(.*?)_rels/([^/]+)\.rels", p)
             if not (m and m.group(1) + m.group(2) in seen):

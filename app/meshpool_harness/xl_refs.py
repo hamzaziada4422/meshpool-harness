@@ -16,7 +16,7 @@ import re
 BROKEN = "#REF!"
 # Text in quotes, a reference into another workbook and a table's [column] are matched first and left as they are.
 _REFS = re.compile(
-    r'''(?P<skip>"(?:[^"]|"")*"|'[^'\[]*\[[^']*'![$\w:]+|\[\d+\][^\s!()+\-*/,;=<>&^]*![$\w:]+'''
+    r'''(?P<skip>"(?:[^"]|"")*"|'[^'\[]*\[[^']*'![$\w:]+|\[[^\[\]]+\][^\s!()+\-*/,;=<>&^]*![$\w:]+'''
     r'''|\[(?:[^\[\]]|\[[^\[\]]*\])*\])'''
     r'''|(?<![\w.!'"$])(?P<sheet>(?:'(?:[^']|'')+'|[^\W\d][\w.]*)!)?'''
     r'''(?:(?P<c1>\$?[A-Za-z]{1,3})(?P<a1>\$?)(?P<r1>[1-9]\d{0,6})(?::(?P<c2>\$?[A-Za-z]{1,3})(?P<a2>\$?)(?P<r2>[1-9]\d{0,6}))?'''

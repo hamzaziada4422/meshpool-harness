@@ -85,7 +85,8 @@ def sheet(wb, o: dict, op: str):
             return here
         raise Miss(f"{at} is empty on {here.title!r}, the sheet that is open, and holds something on "
                    f"{', '.join(map(repr, there))}. Give `sheet`")
-    if len(full) > 1 and op in ("add_row", "insert_rows", "delete_rows", "insert_columns", "delete_columns", "sort"):
+    if len(full) > 1 and op in ("add_row", "insert_rows", "delete_rows", "insert_columns", "delete_columns", "sort") and \
+            not (op == "insert_rows" and o.get("row") and not o.get("values")):      # empty rows by number: the open sheet
         raise Miss(f"the workbook has {len(full)} sheets with data ({', '.join(repr(w.title) for w in full)}): give `sheet`")
     return full[0] if len(full) == 1 else here
 

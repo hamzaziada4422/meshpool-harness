@@ -95,6 +95,18 @@ def same_document(a, b) -> bool:
     return Path(a).suffix.lower() == Path(b).suffix.lower() and _stem(str(a)) == _stem(str(b))
 
 
+_PART = re.compile(r"\b(?:an?|another|one more|two|three|\d+)\s+(?:\w+\s+){0,2}?(?:changes?|corrections?|edits?|fix|tweaks?|tables?|charts?|"
+                   r"rows?|columns?|sections?|paragraphs?|sentences?|lines?|pages?|titles?|headings?|comments?|footers?|"
+                   r"headers?|sheets?|tabs?)\b", re.I)
+
+
+def is_new(asked: str) -> bool:
+    """The message asks for something new ("write a memo"), not for a change or a part of what is there ("make a small
+    change", "add a table")."""
+    m = _NEW.search(asked)
+    return bool(m) and not _PART.match(asked[m.start():], max(0, m.end() - m.start() - len(m.group().split()[-1]) - 1))
+
+
 def latest(words) -> str:
     """The message a call is for, out of the last ones (engines/forge/units.latest_first): "make a copy" said two
     messages ago is about another change. A bare "yes" is read with the message before it."""
@@ -109,7 +121,7 @@ def goes_in_place(path, output, asked: str) -> bool:
     """Whether an edit the model wanted in a copy belongs in the file itself: the person asked for a change and for no
     copy, and the copy is only the same document under a version's name."""
     asked = latest(asked)
-    if not asked.strip() or COPY.search(asked) or _TEMPLATE.search(f"{Path(path).stem} {asked}"):
+    if not asked.strip() or COPY.search(asked) or is_new(asked) or _TEMPLATE.search(f"{Path(path).stem} {asked}"):
         return False
     if output and Path(str(output)).name.casefold() in asked.casefold():      # the name the person gave
         return False
@@ -119,7 +131,7 @@ def goes_in_place(path, output, asked: str) -> bool:
 def earlier(folder, name: str, chat: str, asked: str, about: str) -> tuple[Path | None, str]:
     """(the file of this chat that a new version of `name` replaces, "") or (None, why a second file is made)."""
     asked = latest(asked)
-    if not asked or COPY.search(asked) or _NEW.search(asked):
+    if not asked or COPY.search(asked) or is_new(asked):
         return None, ""
     folder, ext = Path(folder), Path(name).suffix.lower()
     here = [x for x in _load() if x.get("chat") == chat and Path(x["path"]).suffix.lower() == ext

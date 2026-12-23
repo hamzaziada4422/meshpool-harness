@@ -187,6 +187,7 @@ def put(ws, cell, value, keep_years: bool = False) -> None:
     cell.value = v
     if fmt:
         cell.number_format = fmt
+    make_room(ws, cell)
 
 
 # ------------------------------------------------------------------------------------------------ merged cells
@@ -295,6 +296,45 @@ def _rename_in_formulas(wb, home, tab, old: str, new: str) -> None:
         text = named.sub(fix, text)
         return here.sub(fix, text) if host == home.title else text
     R.each_formula(wb, fn)
+
+
+_COLUMN = re.compile(r"(?<![\w.\]'])(?P<t>[^\W\d][\w.]*)?\[(?P<in>(?:[^\[\]]|\[[^\[\]]*\])+)\](?![\w'\[.])")
+
+
+def full_names(wb) -> None:
+    """Table references as Excel keeps them in a file: "[@Qty]" is only how it shows SalesT[[#This Row],[Qty]]; written
+    as shown, other programs and Excel itself cannot read the formula."""
+    from openpyxl.utils.cell import range_boundaries
+    boxes = {ws.title: [(range_boundaries(t.ref), t.displayName) for t in ws.tables.values()] for ws in wb.worksheets}
+    names = {n.casefold() for b in boxes.values() for _, n in b}
+    if not names:
+        return
+
+    def spell(text, home):
+        def sub(m):
+            t, inner = m.group("t") or home, m.group("in").strip()
+            if not t or (m.group("t") and t.casefold() not in names) or (inner.isdigit() and not m.group("t")):
+                return m.group(0)
+            row = re.fullmatch(r"\[#This Row\]\s*,\s*([^\[\]]+)", inner, re.I)
+            if inner.startswith("@") or row:
+                col = row.group(1).strip() if row else inner[1:].strip()
+                return f"{t}[[#This Row],{col if col.startswith('[') else f'[{col}]'}]" if col else f"{t}[#This Row]"
+            return f"{t}[{m.group('in')}]"
+        parts = re.split(r'("(?:[^"]|"")*")', text)
+        return "".join(x if i % 2 else _COLUMN.sub(sub, x) for i, x in enumerate(parts))
+
+    def fn(text, host, cell, _sqref):
+        if cell is None or "[" not in text:
+            return text
+        return spell(text, next((n for (c0, r0, c1, r1), n in boxes[host]
+                                 if c0 <= cell.column <= c1 and r0 <= cell.row <= r1), None))
+    R.each_formula(wb, fn)
+    for ws in wb.worksheets:
+        for tab in ws.tables.values():
+            for col in tab.tableColumns or []:
+                f = col.calculatedColumnFormula
+                if f is not None and "[" in str(f.attr_text or ""):
+                    f.attr_text = spell(f.attr_text, tab.displayName)
 
 
 # ------------------------------------------------------------------------------------------------ a new row
@@ -550,9 +590,42 @@ def _write(ws, area, at: int, values: list, src, old_end: int) -> None:
         cell.value = new
         if fmt:
             cell.number_format = fmt
+        make_room(ws, cell)
 
 
 # ------------------------------------------------------------------------------------------------ column widths
+def make_room(ws, cell) -> None:
+    """A date or a formatted figure that its column is too narrow for shows as ####: Excel widens the column as it is
+    typed, and so does this."""
+    from openpyxl.utils import get_column_letter
+    from engines.sheets.look import shown_len
+    v = cell.value
+    if isinstance(v, (str, bool)) or v is None or cell.number_format == "General" or merged_at(ws, cell.row, cell.column):
+        return
+    need, col = shown_len(v, cell.number_format) + 1.5, get_column_letter(cell.column)
+    dim = next((d for k, d in ws.column_dimensions.items() if d.min and d.max and d.min <= cell.column <= d.max), None)
+    if dim is None:
+        if need > (ws.sheet_format.defaultColWidth or 8.43):
+            ws.column_dimensions[col].width = need
+    elif not dim.hidden and need > (dim.width or 0):
+        if dim.min != dim.max:                            # one width kept for several columns: this one gets its own
+            _split_width(ws, dim)
+        ws.column_dimensions[col].width = need
+
+
+def _split_width(ws, dim) -> None:
+    from copy import copy
+    from openpyxl.utils import get_column_letter
+    a, b, width, hidden = dim.min, dim.max, dim.width, dim.hidden
+    for c in range(a, min(b, a + 200) + 1):
+        L = get_column_letter(c)
+        new = dim if c == a else ws.column_dimensions[L]
+        new.min = new.max = c
+        new.width, new.hidden = width, hidden
+        if c != a:
+            new._style = copy(dim._style)
+
+
 def widths_now(ws) -> dict:
     """{column letter: width} that fits what the sheet holds."""
     from engines.sheets.look import fit_widths
@@ -562,6 +635,10 @@ def widths_now(ws) -> dict:
 def refit(ws, before: dict | None) -> None:
     """Give a sheet meshpool made widths that fit its words. before: widths_now() from before the write; a column whose
     width is not that one was set on purpose and stays. None: a new sheet, every column is fitted."""
+    if before is None:                                    # and it prints on pages as wide as it is, not cut in two
+        from openpyxl.worksheet.properties import PageSetupProperties
+        ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+        ws.page_setup.orientation, ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = "landscape", 1, 0
     for col, w in widths_now(ws).items():
         dim = ws.column_dimensions[col] if col in ws.column_dimensions else None
         if before is None or (dim is not None and before.get(col) is not None and abs((dim.width or 0) - before[col]) < .01) or (
