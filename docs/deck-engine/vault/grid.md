@@ -9,7 +9,7 @@ related: ["exhibit_argument", "matrix_3x3", "funnel"]
 
 Use when the title says: the point needs two to four views.
 
-Built as: parts on a grid: chart, table, stats, text, callout, process, timeline, matrix2x2, harvey, quote and every diagram.
+Built as: parts on a grid: chart, table, stats, text, callout, process, timeline, matrix2x2, harvey, quote, statement, qa, shift and every diagram.
 
 Fields: layout, look, parts [{type, ...}].
 

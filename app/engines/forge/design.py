@@ -273,6 +273,14 @@ def content_model(s: dict) -> tuple[list[dict], list[dict]]:
             add(f"{pid}.text", "callout", pt.get("text") or pt.get("quote") or "", prov=pt.get("prov"))
             if pt.get("attribution"):
                 add(f"{pid}.attribution", "label", pt["attribution"])
+        elif kind == "statement":
+            add(f"{pid}.text", "callout", pt.get("text") or "", prov=pt.get("prov"))
+            if pt.get("detail"):
+                add(f"{pid}.detail", "body", pt["detail"], prov=pt.get("prov"))
+        elif kind == "qa":
+            for j, it in enumerate(i_ for i_ in pt.get("items") or [] if isinstance(i_, dict)):
+                add(f"{pid}.items.{j}.q", "heading", it.get("q") or "", prov=it.get("prov"))
+                add(f"{pid}.items.{j}.a", "body", it.get("a") or "", prov=it.get("prov"))
         else:                                  # chart, table, harvey, matrix2x2, process, timeline: a native exhibit
             inner = []
             items = pt.get("steps") or pt.get("milestones") or pt.get("items") or []

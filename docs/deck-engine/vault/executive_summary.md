@@ -9,9 +9,9 @@ related: ["closing", "agenda"]
 
 Use when the title says: the whole answer, right after the cover.
 
-Built as: 3-5 numbered findings with one support line each, metrics panel, decision line.
+Built as: 3-8 findings in the form their words ask for (status report, dated history, options with the recommended one, for and against, situation to resolution, numbered columns, rows or answer), metrics strip on top, decision line.
 
-Fields: points [{lead, bullets}], metrics [{value, label}], decision.
+Fields: points [{lead, bullets, status}], metrics [{value, label}], decision.
 
 Body words (balanced): up to 130.
 

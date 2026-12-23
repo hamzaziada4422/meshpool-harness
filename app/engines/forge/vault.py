@@ -23,8 +23,10 @@ PUBLIC = Path(__file__).resolve().parents[3] / "docs" / "deck-engine" / "vault"
 # Forge's own layouts: (family, use when the title says..., how it is built, fields, related)
 ARCHETYPES = {
     "executive_summary": ("story", "the whole answer, right after the cover",
-                          "3-5 numbered findings with one support line each, metrics panel, decision line",
-                          "points [{lead, bullets}], metrics [{value, label}], decision", ["closing", "agenda"]),
+                          "3-8 findings in the form their words ask for (status report, dated history, options with the "
+                          "recommended one, for and against, situation to resolution, numbered columns, rows or answer), "
+                          "metrics strip on top, decision line",
+                          "points [{lead, bullets, status}], metrics [{value, label}], decision", ["closing", "agenda"]),
     "agenda": ("story", "the sections the deck will cover", "3-6 items, the current one highlighted on trackers",
                "items", ["executive_summary", "closing"]),
     "closing": ("story", "what to do next, who and when", "numbered steps with action, detail, owner and timing",
@@ -48,7 +50,7 @@ ARCHETYPES = {
     "exhibit_argument": ("chart", "one exhibit and the argument for it", "exhibit left, argument blocks right",
                          "chart, blocks [{text, bullets}], callout", ["bar_takeaway", "grid"]),
     "grid": ("parts", "the point needs two to four views", "parts on a grid: chart, table, stats, text, callout, "
-             "process, timeline, matrix2x2, harvey, quote and every diagram", "layout, look, parts [{type, ...}]",
+             "process, timeline, matrix2x2, harvey, quote, statement, qa, shift and every diagram", "layout, look, parts [{type, ...}]",
              ["exhibit_argument", "matrix_3x3", "funnel"]),
     "risk_matrix": ("diagram", "these risks matter most", "3x3 heat grid, likelihood across, impact up",
                     "items [{label, x, y}], takeaway, bullets", ["matrix_3x3", "challenge_matrix"]),
@@ -77,8 +79,8 @@ ARCHETYPES = {
               "rows [{company, value, text}]", ["benchmark", "grid"]),
 }
 # labels that name a grid part or a bookend rather than an archetype note -> the note that draws it
-ALIAS = {"process_steps": "grid", "kpi_tiles": "grid", "quote": "grid", "timeline_roadmap": "gantt",
-         "cover": "executive_summary", "section_divider": "agenda"}
+ALIAS = {"process_steps": "grid", "kpi_tiles": "grid", "quote": "grid", "statement": "grid", "qa": "grid",
+         "timeline_roadmap": "gantt", "cover": "executive_summary", "section_divider": "agenda"}
 FAMILIES = {"story": "Story and bookends", "chart": "Charts", "table": "Tables", "text": "Text matrices",
             "parts": "Grids of parts", "diagram": "Diagrams"}
 
