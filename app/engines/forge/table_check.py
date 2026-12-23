@@ -9,7 +9,7 @@ P38 a total adds up: a row labelled Total, Subtotal or Grand total (a qualifier 
     the rows after the last of them. Averages, medians and italic benchmark rows are not added in; a "Less:" row
     with a positive figure is taken away. A column is checked only when the total and every row it totals hold a
     number in one unit: a share column only when its total is 100%, and never a rate, margin, growth, multiple or
-    price column (those do not add). A table continued from the slide before carries that slide's rows into its sum.
+    price column (those do not add); a total of layers, levels or span may be the whole's own figure (7, not 26). A table continued from the slide before carries that slide's rows into its sum.
 P39 one unit and one number format per line of figures: the figures of one column (or one row, in a table whose
     columns are periods or whose rows are measures) share one currency, scale and unit ($m beside $bn, or % beside
     x, fails), one number of decimals per unit (12% beside 8.5% fails: write 12.0%), and a table writes negatives one
@@ -58,6 +58,15 @@ _LESS = re.compile(r"(?i)^\s*(?:less\b|minus\b|deduct\b|−|-\s)")
 _NOT_SUMMED_HEAD = re.compile(r"(?i)margin|growth|cagr|\brate\b|yield|ratio|multiple|\bprice\b|per share|per unit|"
                               r"average|\bavg\b|\bmean\b|median|\bx\)|\(x\)|\bindex\b|score|rank|\bdays\b|"
                               r"\byear\b|\bdate\b|\bage\b")
+# a figure the whole has of its own, which is no sum of its parts (a company of three units with 7 layers each has 7, or
+# 8 with the top one): anything from the smallest part up to the sum is accepted. Money always adds.
+# "Level 1" and "Staff at all levels" are counts and add.
+_WHOLE_HEAD = re.compile(r"(?i)^(?:(?:number|no\.?) of |management |reporting |organi[sz]ation(?:al)? |hierarchy |approval )*"
+                         r"(?:layers|levels|tiers)\b(?!\s*\d)|^spans?(?: of control)?$|\btenure\b|"
+                         r"\bper (?:manager|supervisor|lead|head|person|employee|fte)\b|"
+                         r"^(?:عدد )?(?:ال)?(?:طبقات|مستويات)(?:\s+(?:ال)?(?:إدارية|ادارية))?$|نطاق (?:ال)?(?:إشراف|اشراف)|"
+                         r"لكل (?:مدير|موظف)")
+_MONEY_HEAD = re.compile(r"(?i)[$€£]|\b(?:" + _CODES + r")\b|variance|difference|\bbudget|\bcosts?\b|\brevenue\b|\bsales\b")
 # periods as column headings (2024, 2025E, FY24, Q1 25, H1 2025, LTM): each row is then one measure over time
 _PERIOD = re.compile(r"(?i)^\s*(?:(?:FY|CY)\s?'?\d{2}(?:\d{2})?(?:/\d{2})?|'?(?:19|20)\d{2}(?:/\d{2})?|"
                      r"(?:Q[1-4]|H[12]|[1-4]Q|9M|6M)\s?(?:FY|CY)?\s?'?(?:(?:19|20)\d{2}|\d{2})|LTM|NTM|TTM|YTD)"
@@ -211,7 +220,6 @@ def totals(g: Grid) -> list[tuple[str, str]]:
     for i, kind, parts in _segments(g):
         if len(parts) < 2:
             continue
-        adds, inside = False, []                           # a column that adds up; totals no larger than a part
         for j in range(1, len(g.header)):
             tot = parse(g.rows[i][j]) if j < len(g.rows[i]) else None
             if not tot:
@@ -235,10 +243,10 @@ def totals(g: Grid) -> list[tuple[str, str]]:
             s = sum(sign * p["v"] if not (sign < 0 and p["v"] < 0) else p["v"] for _, p, sign in vals)
             tol = 0.5 * 10 ** -dec * (len(vals) + 1) + 1e-9
             if abs(s - tot["v"]) <= tol:
-                adds = True
                 continue
-            if min(p["v"] for _, p, _ in vals) <= tot["v"] <= max(p["v"] for _, p, _ in vals):
-                inside.append(len(out))
+            if _WHOLE_HEAD.search(head) and not tot["key"][0] and not _MONEY_HEAD.search(head) \
+                    and min(p["v"] for _, p, _ in vals) <= tot["v"] <= s:
+                continue                                   # the whole's own figure: 7 layers, not 26
             what = "subtotal" if kind == "subtotal" else "total"
             carried = (f" (with {len(g.carried)} rows carried from slide {g.carried_from})"
                        if g.carried and g.carried_from else "")
@@ -248,8 +256,6 @@ def totals(g: Grid) -> list[tuple[str, str]]:
                         f"{_fmt(s, dec, tot['key'])}. Correct the {what} or the rows so the {what} is their sum "
                         f"within the rounding shown, or label a row that is not their sum something other than "
                         f"'{what.capitalize()}'"))
-        if adds:                                           # beside a column that does add up, a figure within its
-            out = [m for q, m in enumerate(out) if q not in inside]   # parts is the whole's own (7 layers, span 4.2)
     return out
 
 

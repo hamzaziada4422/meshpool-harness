@@ -4,14 +4,16 @@ A reader compares the bars of a chart by their length, which is only fair when e
 average span and managers are all plain figures, and still three measures. The unit in the cells cannot tell (house
 style puts units in the headings), so the headings are read: with the period ("2024", "FY25E", "Q1"), the scenario
 ("Plan", "Actual") and the numbers taken out, what is left names the measure and its unit, and it must be the same over
-every value column. "2024 ($m)" and "2025 ($m)" are one measure; "Amount ($m)" and "Share (%)" are two. Headings that
+every value column. "2024 ($m)" and "2025 ($m)" are one measure; "Amount ($m)" and "Share (%)" are two. When the
+headings are only periods or scenarios ("Before", "After"), the rows are read too: they must be items of one kind
+(regions, plants) and not measures of their own (layers, managers, days to approve). Tables that
 cannot be shown to be one measure count as different: the native table is then the clear and complete picture.
 """
 from __future__ import annotations
 
 import re
 
-from .table_check import _MEASURE_HEAD, _VALUE_HEAD, is_total_label, plain
+from .table_check import _MEASURE_HEAD, _VALUE_HEAD, is_total_label, parse, plain
 
 _WHEN = (r"\b(?:fy|cy|hy|q|h)\s?'?\d+(?:[aefpb]\b)?|\b[1-4][qh]\b|'?(?:19|20)\d{2}\s?[aefpb]\b|'?\d+(?:[.,/]\d+)*|\b(?:ltm|ntm|ttm|ytd|mtd|"
          r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|"
@@ -29,6 +31,25 @@ _ALL = re.compile(r"(?i)\btotals?\b|^\s*(?:all|overall|sum)\b|إجمالي|اج�
 _RATIO = re.compile(r"(?i)margin|cagr|\brate\b|yield|\bratio\b|\bmultiple\b|\bper (?:share|unit)\b|average|\bavg\b|\bmean\b|median|"
                     r"متوسط|هامش|نسبة|معدل")
 _ROW_UNIT = re.compile(r"\(([^()]*)\)\s*$|(%)\s*$")
+# a first heading that does not say what the rows are ("Area", "Topic"), beside the ones table_check knows ("Metric")
+_VAGUE_HEAD = re.compile(r"(?i)^\s*(?:areas?|topics?|themes?|aspects?|dimensions?|factors?|elements?|criteri(?:on|a)|descriptions?|"
+                         r"details?|outcomes?|results?|objectives?|goals?|what\b.*|measured?\b.*|"
+                         r"(?:ال)?(?:مؤشر|مقياس|بند|مجال|عنصر|معيار|نتيجة|هدف|وصف|جانب|محور)(?:ات)?)\s*$")
+# a row label that is a measure by itself ("Days to approve", "Staff per manager"); "8 to 30 days" is a class of items
+_MEASURE_ROW = re.compile(r"(?i)\bper\b|(?<!\d )(?<!\d)\b(?:minutes?|hours?|days|weeks|months)\b|%|\blength of\b|"
+                          r"\b(?:number|share|percentage|cost|time) (?:of|to)\b|(?<!part )(?<!full )(?<!part-)(?<!full-)\b(?:time|size|speed|"
+                          r"count|turnover|headcount)\s*$|"
+                          r"(?<!\w)(?:لكل|عدد|مدة|زمن|(?:ال)?(?:أيام|ايام|ساعات|دقائق|أسابيع|اسابيع))(?!\w)")
+# nouns of amounts a label ends with: two different ones ("Management layers", "Managers") are two measures. "Sales"
+# beside "Marketing" is a department, "Sales suite" a product, and a "Harbour store" one of the stores.
+_AMOUNT = re.compile(r"(?i)\b(revenue|sales|income|cost|expense|profit|earnings|ebitda|ebit|cash|debt|capex|asset|staff|employee|"
+                     r"people|manager|layer|level|span|customer|patient|visit|visitor|booking|order|handover|output|defect|error|"
+                     r"complaint|accident|incident|score|price|volume|stock|downtime|uptime|overtime|scrap|waste|wait|delay|satisfaction|"
+                     r"retention|churn|utili[sz]ation|occupancy|productivity)s?(?:\s+(?:of|in|to|at|on|for|by|who|involved)\b.*)?\s*$|"
+                     r"^\s*(stores|shops|sites|beds|units|teachers|nurses|drivers)\s*$|"
+                     r"(?<!\w)(?:ال)?(إيرادات|مبيعات|تكلفة|تكاليف|أرباح|موظفين|موظفون|عملاء|مديرين|مديرون|طلبات|زيارات|شكاوى|"
+                     r"مستويات|عيوب)(?!\w)")
+SPREAD_MAX = 20            # rows further apart than this, under headings that name no measure, are not one measure
 
 
 def measure(heading) -> str:
@@ -37,34 +58,61 @@ def measure(heading) -> str:
     return _BREAKS.sub(" ", _NOT_MEASURE.sub(" ", plain(heading).lower())).strip()
 
 
-def _positions(heading, values: list) -> bool:
-    """A column that places the row (the year an office opened, its rank) and is not an amount a bar can show."""
-    if _RANK.search(plain(heading)):
+def _year(cell) -> bool:
+    """A cell written as a calendar year: four digits and nothing else ("2027", not "2,027" or "$2027")."""
+    c = plain(cell)
+    return len(c) == 4 and c.isdigit() and 1900 <= int(c) <= 2100
+
+
+def _positions(heads: list, cells: list, columns: list) -> bool:
+    """A column that places the row (the year an office opened, its rank) and is not an amount a bar can show. The year of
+    a milestone is one under any heading, "Plan" and "Actual" too."""
+    if any(_RANK.search(h) for h in heads) or any(all(map(_year, c)) for c in cells):
         return True
-    if not measure(heading):                               # "2024", "Plan": the amounts of that year or scenario
-        return False
-    whole = all(float(v).is_integer() for v in values)
-    return whole and (all(1900 <= v <= 2100 for v in values)
-                      or (len(values) > 2 and sorted(values) == list(range(1, len(values) + 1))))
+    ranks = [len(c) > 2 and sorted(c) == list(range(1, len(c) + 1)) for c in columns]
+    if len(columns) > 1 and all(ranks):                    # places in 2024 and in 2025
+        return True
+    return any(r and measure(h) for r, h in zip(ranks, heads))    # "2025": 3, 1, 2 can be the amounts of that year
 
 
-def _rows_differ(first_heading, labels: list) -> bool:
+def _names_measure(heads: list, cells: list) -> bool:
+    """The value headings, or a currency in every cell, say what is measured. "Before" and "After", "2025", "Value" and a
+    bare "%" do not: what the figures are is then up to the row labels."""
+    if all(re.search(r"[$€£]", plain(v)) for c in cells for v in c):
+        return True
+    return all((m := measure(h)) not in ("", "%", "x", "pp") and not _VALUE_HEAD.match(m) for h in heads)
+
+
+def _rows_differ(heads: list, labels: list, cells: list) -> bool:
     """Rows that are not all one kind: measures (Revenue, Staff, Margin under "Metric"), or items and their average."""
-    if first_heading and _MEASURE_HEAD.match(first_heading):
+    if heads[0] and _MEASURE_HEAD.match(heads[0]):
         return True
     units = {(m.group(1) or m.group(2)).lower() if (m := _ROW_UNIT.search(x)) else "" for x in labels}
     if len(units) > 1 and any(re.search(r"[%$€£]|^(?:x|pp|days?|hours?|k|m|bn|usd|eur|gbp)$", u) for u in units):
         return True
-    ratio = [bool(_RATIO.search(x)) for x in labels]
-    return any(ratio) and not all(ratio)
+    own = [bool(_RATIO.search(x) or _MEASURE_ROW.search(x)) for x in labels]
+    if any(own) and not all(own):
+        return True
+    if _names_measure(heads[1:], cells):
+        return False
+    if not heads[0] or _VAGUE_HEAD.match(heads[0]) or any(own):
+        return True
+    if len({next(filter(None, m.groups())).lower() for x in labels if (m := _AMOUNT.search(x))}) > 1:
+        return True
+    rows = list(zip(*cells))                               # the figures tell too: 6.1 days beside 410 operations, 1,210
+    size = [max(abs(p["v"]) for v in r if (p := parse(v))) for r in rows if any(map(parse, r))]    # pupils beside 24 a class
+    whole = {all((p := parse(v)) and not p["dec"] for v in r) for r in rows}
+    return len(whole) > 1 or (len(cells) > 1 and min(size, default=0) * SPREAD_MAX < max(size, default=0))
 
 
 def has_total(t: dict, labels: list, columns: list) -> bool:
-    """A row that totals the others, said so, named so, or seen: the last row is the sum of the rest in every column, or
+    """A row (or a last column) that totals the others, said so, named so, or seen: the last row is the sum of the rest in every column, or
     the first one is over two columns or more (in one column, "half of the plan is one project" adds up the same way).
     As a bar it would dwarf its parts, and left out it is a figure lost."""
     if t.get("total_row") or any(is_total_label(x) or _ALL.search(x) for x in labels):
         return True
+    if len(columns) > 2 and all(abs(r[-1] - sum(r[:-1])) <= 0.005 * abs(r[-1]) for r in zip(*columns)):
+        return True                                        # the last column adds the others: "Q1", "Q2", "H1"
     n = len(labels)
     return n > 2 and any(all(any(c) and abs(c[k] - (sum(c) - c[k])) <= 0.005 * abs(c[k]) for c in columns)
                          for k in ((0, n - 1) if len(columns) > 1 else (n - 1,)))
@@ -79,8 +127,8 @@ def one_measure(t: dict, columns: list) -> bool:
     labels = [plain(r[0]) for r in t.get("rows") or []]
     if len(columns) > 1 and (len({measure(h) for h in heads[1:]}) > 1 or not all(heads[1:])):
         return False
-    return not (any(_positions(h, c) for h, c in zip(heads[1:], columns)) or _rows_differ(heads[0], labels)
-                or has_total(t, labels, columns))
+    cells = [[r[j] for r in t["rows"]] for j in range(1, len(columns) + 1)]
+    return not (_positions(heads[1:], cells, columns) or _rows_differ(heads, labels, cells) or has_total(t, labels, columns))
 
 
 # ------------------------------------------------------------- what the headings said, kept when the chart is drawn
@@ -105,7 +153,9 @@ def _words(text) -> set[str]:
 
 def chart_subtitle(s: dict, chart: dict) -> str:
     """The slide's subtitle with what the table's headings said and the chart would lose: one series has no legend, so
-    its heading goes first ("Sales per sq m, cities in Egypt"); a unit that no bar shows is added ("by region, $m")."""
+    its heading goes first ("Sales per sq m: Cities in Egypt"); a unit that no bar shows is added ("by region, $m").
+    The writer's words keep their capitals, since the first one can be a name ("US imports, 2025"); only a small word
+    that can never be one is lowered ("Sales per sq m, by city")."""
     sub, unit = str(s.get("subtitle") or "").strip(), str(chart.get("unit") or "")
     names = [plain(se["name"]) for se in chart["series"]]
     unit = "" if unit in _ON_LABEL else unit
@@ -117,9 +167,9 @@ def chart_subtitle(s: dict, chart: dict) -> str:
         unit = unit or ("" if in_head.lower() in _ON_LABEL else in_head)
         if not _VALUE_HEAD.match(noun) and _words(noun) - _words(sub) - _words(s.get("title")):
             head, _, rest = sub.partition(" ")
-            if head.lower() in _SMALL or _words(head) & _words(noun):      # no capital in the middle of the line
+            if head.capitalize() == head and head.lower() in _SMALL:
                 head = head.lower()
-            sub = f"{noun}{comma} {head} {rest}".rstrip() if sub else noun
+            sub = f"{noun}{':' if head[:1].isupper() else comma} {head} {rest}".rstrip() if sub else noun
     said = _words(sub) | _words(" ".join(names) if len(names) > 1 else "")
     if unit and _words(unit) - said:
         sub = f"{sub}{comma} {unit}" if sub else unit

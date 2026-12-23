@@ -85,6 +85,33 @@ MIXED = {
     "an average row": _slide(
         "Cairo sells a third more per metre than the chain", ["City", "Sales per sq m"],
         [["Cairo", "6,100"], ["Alexandria", "4,900"], ["Giza", "4,300"], ["Average", "4,600"]], italic_rows=[3]),
+    "measures in the rows, no first heading": _slide(
+        "The new structure takes out two layers and a third of the managers", ["", "Before", "After"],
+        [["Management layers", "7", "5"], ["Managers", "214", "142"], ["Days to approve a hire", "31", "9"],
+         ["Staff per manager", "4", "7"]]),
+    "measures in the rows, a vague first heading": _slide(
+        "One year of coaching cut waiting times and lifted output", ["Area", "Before", "After"],
+        [["Setup minutes per change", "45", "12"], ["Defects per 1,000 parts", "30", "8"],
+         ["Parts made per shift", "410", "520"]]),
+    "measures in the rows under the name of the place": _slide(
+        "The clinic sees more patients with fewer complaints", ["Harbour clinic", "2023", "2025"],
+        [["Patients", "2,950", "3,400"], ["Complaints", "61", "24"], ["Nurses", "17", "18"]]),
+    "measures in the rows, told by their figures": _slide(
+        "The school grew and its classes shrank", ["School", "2024", "2025"],
+        [["Pupils", "1,210", "1,248"], ["Clubs", "24", "31"], ["Hours of sport", "6.5", "8.0"]]),
+    "measures in the rows, Arabic": _slide(
+        "الهيكل الجديد يلغي مستويين إداريين", ["", "قبل", "بعد"],
+        [["المستويات الإدارية", "7", "5"], ["عدد المديرين", "214", "142"], ["أيام اعتماد التعيين", "31", "9"]],
+        sub="الشركة كلها", bullets=("إلغاء مستويين", "اعتماد أسرع")),
+    "years under plan and actual": _slide(
+        "Every permit slipped by at least a year", ["Milestone", "Plan", "Actual"],
+        [["Environmental permit", "2021", "2022"], ["Tunnel complete", "2023", "2025"], ["First train", "2024", "2027"]]),
+    "places in two years": _slide(
+        "Ashdown took first place from Brook", ["School", "2024", "2025"],
+        [["Ashdown", "2", "1"], ["Brook", "1", "2"], ["Calder", "3", "3"]]),
+    "two quarters and their half year": _slide(
+        "The west leads the first half", ["Region", "Q1", "Q2", "H1"],
+        [["West", "21", "26", "47"], ["East", "18", "20", "38"], ["North", "9", "11", "20"]]),
     "Arabic headings": _slide(
         "فروع الرياض الأكبر حجما والأقل رضا بين العملاء", ["المدينة", "عدد الفروع", "عدد الموظفين", "درجة الرضا"],
         [["الرياض", "14", "410", "3.6"], ["جدة", "9", "260", "4.2"], ["الدمام", "5", "120", "4.5"]],
@@ -154,6 +181,17 @@ SAME = {
         [["Harbour bridge", "240"], ["Ring road", "150"], ["Tram depot", "62"], ["School roofs", "28"]]),
     "actual year and forecast year": _slide("Every region is set to grow", ["Region", "FY24", "FY25E"],
                                             [["West", "210", "262"], ["East", "180", "197"], ["North", "95", "104"]]),
+    "amounts near two thousand": _slide("Every branch issued more loans", ["Branch", "2024", "2025"],
+                                        [["Leeds", "1,950", "2,080"], ["York", "1,910", "2,040"], ["Hull", "1,930", "1,990"]]),
+    "classes of days": _slide("Fewer invoices are paid late", ["Paid after", "2024", "2025"],
+                              [["Under 8 days", "410", "520"], ["8 to 30 days", "290", "240"], ["Over 30 days", "120", "45"]]),
+    "a department called sales": _slide("Marketing grew most", ["Department", "2024", "2025"],
+                                        [["Sales", "120", "124"], ["Marketing", "40", "66"], ["Finance", "31", "30"]]),
+    "products and stores by name": _slide("The sales suite leads", ["Product", "2024", "2025"],
+                                          [["Sales suite", "210", "262"], ["Service desk", "180", "197"], ["Store locator", "95", "104"]]),
+    "one currency under an empty first heading": _slide(
+        "Every region grew, led by the west", ["", "2024 ($m)", "2025 ($m)"],
+        [["West", "210", "262"], ["East", "180", "197"], ["North", "95", "104"]]),
     "Arabic plan and actual": _slide(
         "ثلاثة فروع تجاوزت الخطة هذا العام", ["الفرع", "الخطة", "الفعلي"],
         [["العليا", "90", "104"], ["النخيل", "70", "76"], ["الورود", "55", "58"]],
@@ -177,6 +215,17 @@ def test_one_measure_is_still_drawn_as_a_chart(name, tmp_path):
 def test_a_heading_or_unit_the_chart_has_no_place_for_is_said_over_it(columns, rows, said, tmp_path):
     _, charts, text = _drawn(_slide("The first row leads by far", columns, rows, sub="Latest year"), tmp_path)
     assert charts and said in text and "latest year" in text.lower()
+
+
+@pytest.mark.parametrize("sub,heading,line", [
+    ("Halden and peers, 2025", "Halden peer sales ($m)", "Halden peer sales: Halden and peers, 2025, $m"),
+    ("US imports, 2025", "US coffee arrivals (thousand tonnes)", "US coffee arrivals: US imports, 2025, thousand tonnes"),
+    ("By city, 2025", "Sales per sq m", "Sales per sq m, by city, 2025"),
+])
+def test_the_writers_subtitle_keeps_its_names_and_acronyms(sub, heading, line, tmp_path):
+    _, charts, text = _drawn(_slide("The first row leads", ["Name", heading], [["A", "39"], ["B", "27"], ["C", "11"]],
+                                    sub=sub), tmp_path)
+    assert charts and line in text
 
 
 def test_a_heading_the_subtitle_already_says_is_not_said_twice(tmp_path):
