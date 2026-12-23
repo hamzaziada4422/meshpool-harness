@@ -79,6 +79,14 @@ def doc_text(p: Path) -> list:
     return [x.text for x in d.paragraphs] + [c.text for t in d.tables for r in t.rows for c in r.cells]
 
 
+def own_line(p: Path) -> None:
+    """The person adds a line to the document themselves, after the agent."""
+    import docx
+    d = docx.Document(p)
+    d.add_paragraph("My own line.")
+    d.save(p)
+
+
 def cells(p: Path, sheet="Prices") -> dict:
     import openpyxl
     return {c.coordinate: c.value for row in openpyxl.load_workbook(p)[sheet].iter_rows() for c in row if c.value is not None}

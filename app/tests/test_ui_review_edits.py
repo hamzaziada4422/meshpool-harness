@@ -13,13 +13,14 @@ What the page offers (the engine behind it: test_review_edits.py):
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from pathlib import Path
 
 import pytest
 import review_support as R
-from f1_support import new_page, sync_api
+from f1_support import sync_api
 
 ASK = "Raise the prices everywhere"
 
@@ -31,10 +32,18 @@ def app(tmp_path_factory):
     a.stop()
 
 
-@pytest.fixture()
+@pytest.fixture(scope="module")
 def pw():
+    exe = os.environ.get("MH_TEST_CHROMIUM") or next((x for x in ("/opt/pw-browsers/chromium",) if os.path.exists(x)), None)
     with sync_api.sync_playwright() as p:
-        yield p
+        try:
+            b = p.chromium.launch(**({"executable_path": exe, "args": ["--no-sandbox"]} if exe else {}))
+        except Exception as e:  # noqa: BLE001
+            if os.environ.get("CI"):
+                raise
+            pytest.skip(f"no Chromium for Playwright here: {e}")
+        yield b
+        b.close()
 
 
 @pytest.fixture()
@@ -50,10 +59,12 @@ def chat(app, tmp_path):
     return d, sid, v["turns"][-1]["n"]
 
 
-def _open(pw, app, sid, lang="en", theme="light", width=1280, height=860, kind=None):
+def _open(pw, app, sid, lang="en", theme="light", width=1280, height=860):
     app.call("/api/settings", {"values": {"MH_UI_LANG": lang}})
-    pg = new_page(pw, app, width, height)
-    pg.add_init_script(f"try {{ localStorage.setItem('mp_theme', JSON.stringify('{theme}')); }} catch (e) {{}}")
+    pg = pw.new_page(viewport={"width": width, "height": height})
+    pg.errors = []
+    pg.on("pageerror", lambda e: pg.errors.append(str(e)))
+    pg.add_init_script(f"try {{ localStorage.setItem('mp_onbDone', '1'); localStorage.setItem('mp_theme', JSON.stringify('{theme}')); }} catch (e) {{}}")
     pg.goto(app.base + "/")
     pg.wait_for_function("() => typeof S === 'object' && S.projects && S.projects.length > 0", timeout=30000)
     pg.evaluate("id => openThread(id)", sid)
@@ -203,6 +214,30 @@ def test_the_keyboard_is_enough(app, chat, pw):
     pg.keyboard.press("Escape")
     pg.wait_for_selector("#rv", state="hidden", timeout=6000)
     assert pg.evaluate("document.activeElement.matches('[data-diff], #input')")
+
+
+def test_undo_says_which_files_it_will_leave_alone(app, chat, pw):
+    """Undo asks the server what it will really do before it asks the person. The server had the answer but no address for
+    it (404), so the question promised to put back a document the person had edited since, and then left it."""
+    d, sid, n = chat
+    R.own_line(d / "Proposal.docx")
+    pg = _open(pw, app, sid)
+    pg.locator("#col .turnfoot [data-undo]").last.click()
+    pg.wait_for_selector(".dlg", timeout=10000)
+    text = pg.locator(".dlg").inner_text()
+    line = next(x for x in text.splitlines() if "Proposal.docx" in x)
+    assert "stays as it is" in line, text
+    assert app.call(f"/api/agent/{sid}/undo_plan", {"turn": n})["kept"] == ["Proposal.docx"]
+
+
+def test_every_chat_address_the_page_calls_exists():
+    """The class of that fault: a button or a dialog that calls /api/agent/<chat>/<name> which the server does not know."""
+    ui = R.REPO / "app" / "meshpool_harness" / "ui"
+    page = "\n".join(p.read_text(encoding="utf-8") for p in ui.glob("*.js"))
+    called = set(re.findall(r"/api/agent/\$\{[^}]+\}/(\w+)", page))
+    server = "\n".join(p.read_text(encoding="utf-8") for p in ui.glob("*.py"))
+    known = {w for rx in re.findall(r'r"/api/agent/\(\[\\w-\]\+\)/([^"]+)"', server) for w in re.findall(r"\w+", rx)}
+    assert len(called) > 15 and not called - known, sorted(called - known)
 
 
 def test_undo_speaks_the_persons_language(app, chat, pw):
