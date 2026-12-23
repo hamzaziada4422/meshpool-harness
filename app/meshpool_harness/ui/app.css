@@ -1251,7 +1251,7 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 /* the new-rule row on the Permissions page: the rule field takes the room, the kind menu and Add stay their own size */
 #ruleText{flex:3 1 240px;min-width:0}#ruleList,#ruleAdd{flex:0 0 auto}
 
-.findhit{background:var(--pool-soft);color:inherit;border-radius:var(--r-s);box-shadow:0 0 0 2px var(--pool-soft)}
+.findhit,.findline{background:var(--pool-soft);color:inherit;border-radius:var(--r-s);box-shadow:0 0 0 2px var(--pool-soft)}
 .apone{margin:4px 0 8px}
 .apfile{margin:0 0 8px}
 .apfile .apfn{display:block;font-size:var(--fs-xs);color:var(--ink-3);margin-bottom:4px}

@@ -959,5 +959,7 @@
  "home.add_office_text": "Ask for changes right inside your open file. Set up once, in about a minute.",
  "home.add": "Add",
  "plugins.in_office": "Inside your files",
- "plugins.office_added": "Added. Open a file, click Add-ins, then meshpool."
+ "plugins.office_added": "Added. Open a file, click Add-ins, then meshpool.",
+ "search.hint": "Search chats and files",
+ "search.left": "{num} older chats and files are still being read. More may turn up in a moment."
 }
