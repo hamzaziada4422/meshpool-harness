@@ -136,10 +136,10 @@ def test_a_heading_over_a_part_does_not_rule_every_layout_out(offered):
 
 
 def test_a_numbered_agenda_is_offered_library_layouts(offered):
-    """The section numbers the engine writes ("n": 2) are not words a layout has to hold: it numbers its own rows."""
+    """The section numbers a brief carries ("no": "2") are not words a layout has to hold: it numbers its own rows."""
     s = {"archetype": "agenda", "title": "What we cover", "source": SRC,
-         "sections": [{"n": i + 1, "title": NAMES[i], "detail": WORDS[i]} for i in range(5)]}
-    bare = {**s, "sections": [{k: v for k, v in x.items() if k != "n"} for x in s["sections"]]}
+         "sections": [{"no": str(i + 1), "title": NAMES[i], "detail": WORDS[i]} for i in range(5)]}
+    bare = {**s, "sections": [{k: v for k, v in x.items() if k != "no"} for x in s["sections"]]}
     assert offered(bare) and offered(s), LP.LAST
 
 
