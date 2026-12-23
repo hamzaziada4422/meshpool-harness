@@ -219,3 +219,14 @@ def test_an_arabic_workstream_name_stays_on_one_line(tmp_path, group):
 def test_dates_out_of_order_are_not_made_into_years(dates, read):
     """Four dates of one year in the wrong order were spread over four years."""
     assert bool(TS.read_all(dates)) == read
+
+
+def test_today_is_drawn_before_the_only_date():
+    t, notes = _time(["30 Jun 2027"], today="1 Mar 2027")
+    assert t.at == [1.0] and t.today == 0.0 and t.ticks and not notes.get("_qa")
+
+
+def test_a_bar_of_one_month_says_it_once(tmp_path):
+    _, sl = _draw(tmp_path, _gantt(Q8, [{"label": "Build it", "start": "Q1 26", "end": "Q1 27"}, {"label": "Go live", "start": "Jun 27", "end": "Jun 27"}]))
+    words = [sh.text_frame.text for sh in sl.shapes if sh.has_text_frame]
+    assert "Jun 27" in words and not [w for w in words if "Jun 27 - " in w]

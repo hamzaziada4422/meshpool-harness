@@ -223,7 +223,7 @@ def _loose(lang) -> float:
 def _short_dates(a, b) -> str:
     """The two dates of a bar in few words: the year is in the heads of the periods."""
     a, b = (re.sub(r"[\s,]+(?:19|20)\d\d$", "", clean(v)) for v in (a, b))
-    return f"{a} - {b}"
+    return f"{a} - {b}" if a.casefold() != b.casefold() else a
 
 
 def _elbow(sl, a, b, name, turn=0.1, above=False):

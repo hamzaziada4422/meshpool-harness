@@ -109,7 +109,7 @@ class _Time:
         lo, hi = (self.spans[0].a, self.spans[-1].b) if self.phased else (self.spans[0].mid, self.spans[-1].mid)
         lo, hi = min([lo, *(g[0] for g in got)]), max([hi, *(g[1] for g in got)])
         now = self.spans.read(today) if today else None
-        if now and lo - 0.35 * (hi - lo) <= now.mid <= hi + 0.35 * (hi - lo):
+        if now and (hi <= lo or lo - 0.35 * (hi - lo) <= now.mid <= hi + 0.35 * (hi - lo)):       # one date alone: any today is a distance to it
             lo, hi = min(lo, now.mid), max(hi, now.mid)
         elif today:
             P._note(s, f"today ({today}) is not marked: it is not a date on this timeline, or its year is not clear")
@@ -318,7 +318,7 @@ def _across(ctx, sl, n, t, hl, x, y, w, h, i, s):
     spare = max(0.0, room - stem * (2 if up else 1))
     thick = BAND + (min(0.15, spare / 4) if up and t.ticks else 0.0)      # a page of few words: a stronger band
     spare -= thick - BAND
-    yb = y + head + (up + stem if up else tag) + (max(0.45 * spare, spare - 0.07 * h) if up else 0.2 * spare)   # midway between the title rule and the foot rule
+    yb = y + head + (up + stem if up else tag) + (max(0.45 * spare, spare - 0.07 * h) if up else (0.2 if len(t.ms) > 1 else 0.4) * spare)   # midway between the title rule and the foot rule
     if t.phases:
         _phases_row(ctx, sl, n, s, t, x + MARK / 2, y, w - MARK, i)
     k = len(t.ms)
@@ -380,7 +380,7 @@ def _in_phases(ctx, sl, n, t, hl, x, y, w, h, i, s) -> bool:
                       fill=TC.ACCENT_1 if hl == j else TC.TEXT_2)
         sh.adjustments[0] = 0.3
         P._in_shape(sh, [{"text": P._txt(m.get("date")), "size": z[0], "bold": True, "numbers": False, "color": TC.BACKGROUND_1}], ctx, n,
-                    (0.14, 0.02, 0.05, 0.02), MSO_ANCHOR.MIDDLE)
+                    (0.05, 0.02, 0.14, 0.02) if t.lang == "ar" else (0.14, 0.02, 0.05, 0.02), MSO_ANCHOR.MIDDLE)       # the wider one where the words start
         if j:
             P._vline(sl, px + 0.03, ty, tall, TC.ACCENT_5, 0.75, f"ov_RoadRule{i}_{j}")
         if ic:
