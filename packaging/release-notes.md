@@ -10,6 +10,7 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Every agent in one place.** Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
 **New in 0.0.53**
+- **It includes 0.0.52**, which was not published on its own: asking from any app with Ctrl+Alt+M, talking instead of typing, decks on your own template, and more. The [release history](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/RELEASE_HISTORY.md) lists it all.
 - **It works without stopping you.** A new installation starts in Skip permissions. It still asks before real destruction (a database, a whole folder elsewhere, a disk, cloud resources, work that is not committed) and before something private leaves your computer. Deleting one file in the chat's folder does not ask, and Undo brings it back. Choose another mode under the message box or in Settings. If you already chose a mode, yours stays.
 - **It never answers for you.** A real question from meshpool always waits for you, in every mode, and the app never writes a message in your name.
 - **A new, quieter look.** Your chats are on the left, and Home shows three example decks to start from. There is one search over your chats and your code, one set of buttons and icons, and one line for thinking. The work log and the calendar are gone.
