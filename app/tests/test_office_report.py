@@ -10,10 +10,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from meshpool_harness.agent import office_mcp_server as O  # noqa: E402
 
 
-def _job(tmp_path, monkeypatch, notes, qa, ok=True, build_no=1):
+def _job(tmp_path, monkeypatch, notes, qa, ok=True, build_no=1, engine="slides"):
     (tmp_path / "deck.pptx").write_bytes(b"x")
     monkeypatch.setattr("engines.forge.tools.qa_summary", lambda files: qa)
-    O.JOBS["t1"] = {"engine": "slides", "out": tmp_path, "started": time.time(), "done": time.time(),
+    O.JOBS["t1"] = {"engine": engine, "out": tmp_path, "started": time.time(), "done": time.time(),
                     "build_no": build_no, "result": {"ok": ok, "steps": [{"answer": notes}]}}
     try:
         return O._report("t1")[0]
@@ -28,8 +28,10 @@ def test_headline_reflects_failing_rules(tmp_path, monkeypatch):
     text = _job(tmp_path, monkeypatch, "Built deck.pptx: 5 slides.",
                 "- deck.pptx: nothing to put right")
     assert "finished and the file is ready" in text and "stop here" not in text
-    text = _job(tmp_path, monkeypatch, "", "", ok=False)
-    assert "not everything in the file came out right" in text
+    text = _job(tmp_path, monkeypatch, "", "", ok=False)                  # a saved deck is not built again for what is left
+    assert "what is left is told to the user, not rebuilt" in text and "the file is ready" not in text
+    text = _job(tmp_path, monkeypatch, "", "", ok=False, engine="docs")
+    assert "not everything in the file came out right" in text and "the file is ready" not in text
 
 
 def test_repeated_builds_are_told_to_stop(tmp_path, monkeypatch):
