@@ -45,7 +45,7 @@ def _held(n, pool: list) -> bool:
 
 def read_text(path: Path, cap: int = 60000) -> str:
     try:
-        if path.suffix.lower() in (".md", ".txt", ".csv"):
+        if path.suffix.lower() in (".md", ".txt"):           # a CSV row "580,690,13900" holds 690, not 580,690
             return path.read_text(errors="replace", encoding="utf-8")[:cap]
         from meshpool_harness import docread
         return docread.extract(path, max_chars=cap)

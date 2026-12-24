@@ -71,3 +71,51 @@ def test_an_english_slide_is_left_as_it_is(tmp_path):
     t = next(sh for sh in sl.shapes if sh.has_table).table
     assert [c.text for c in t.rows[0].cells] == ["Site", "Score"]
     assert next(sh for sh in sl.shapes if sh.name == "Source").text_frame.text.startswith("Source: ")
+
+
+CSV = ("\ufeffSite,District,Square metres,Rent SAR per sqm,Homes within 1.5 km,Score,Status\n"
+       "SR-01,Al Aziziyah,580,690,13900,74,Visited\nSR-02,Al Shifa,600,650,12600,66,To visit\nER-02,Al Rimal,1780,870,15300,80,In talks\n")
+
+
+def test_the_figures_of_a_csv_are_read_one_by_one_and_with_their_names(tmp_path):
+    from engines.forge import build as B, engine as E
+    from meshpool_harness.agent import honesty as H
+    f = tmp_path / "Site shortlist.csv"
+    f.write_text(CSV, encoding="utf-8")
+    facts = B.facts_from_brief(E._brief("Make a deck of 3 slides on the best sites", str(tmp_path), [str(f)]))
+    row = next(x["text"] for x in facts if "SR-01" in x["text"])
+    assert "Rent SAR per sqm: 690" in row and "Status: Visited" in row
+    assert {580.0, 690.0, 13900.0, 74.0} <= {v for _, v, _ in B.fact_numbers(row)}
+    assert not [x for x in facts if "rows x" in x["text"]]
+    held = H._numbers(H.read_text(f), keep_years=True)
+    assert all(H._held(H._numbers(n)[0], held) for n in ("690", "870", "15,300", "650"))
+
+
+def test_a_long_table_says_its_columns_once():
+    from engines.forge import build as B
+    rows = [f"| S{i} | {i} |" for i in range(B.MAX_NAMED_ROWS + 1)]
+    out = B._named_cells(["| Site | Score |", "|---|---|", *rows])
+    assert out[0].endswith("Site | Score") and out[1:] == rows
+    assert B._named_cells(["| 1 | 2 |", "|---|---|", "| 3 | 4 |"]) == ["| 1 | 2 |", "| 3 | 4 |"]
+
+
+def test_a_sound_arabic_deck_is_not_failed_for_its_own_letters(steps, tmp_path):
+    from engines.forge import validate_pptx as V
+    got = V.validate(str(tmp_path / "d.pptx"))["failures"]
+    assert not [x for x in got if x["rule"] in ("P1", "P7") and x.get("status") != "not_run"], got
+
+
+def test_two_arabic_texts_on_each_other_are_still_found(steps, tmp_path):
+    from engines.forge import validate_pptx as V
+    prs = Presentation(tmp_path / "d.pptx")
+    by = {sh.name: sh for sh in prs.slides[0].shapes}
+    by["Detail1"].top, by["Detail1"].left = by["Detail2"].top, by["Detail2"].left
+    prs.save(tmp_path / "x.pptx")
+    assert [x for x in V.validate(str(tmp_path / "x.pptx"))["failures"] if x["rule"] == "P1" and x.get("status") != "not_run"]
+
+
+def test_stopping_a_change_leaves_the_deck_that_was_there(monkeypatch):
+    from meshpool_harness.agent import office_jobs as O
+    monkeypatch.setitem(O.JOBS, "r1", {"engine": "slides", "stopped": True, "done": 1.0, "request": "[revise deck: a.pptx] [slides: ] shorter"})
+    monkeypatch.setattr(O, "_partial", lambda *a: pytest.fail("a half-made copy was handed over"))
+    assert O._as_is("r1") is False

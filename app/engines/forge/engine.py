@@ -58,7 +58,7 @@ def _brief(task: str, workdir: str, files: list[str] | None) -> str:
     for f in _inputs(workdir, files):
         p = Path(f)
         try:
-            if p.suffix.lower() in (".md", ".txt", ".csv"):
+            if p.suffix.lower() in (".md", ".txt"):          # a CSV goes to the reader: "580,690,13900" was read as 580,690
                 text = p.read_text(errors="replace")
             else:
                 from meshpool_harness import docread

@@ -1397,6 +1397,8 @@ def _as_is(jid: str) -> bool:
     j = JOBS[jid]
     if not (j.get("stopped") and j.get("done")) or j.get("as_is"):
         return bool(j.get("as_is"))
+    if str(j.get("request") or "").startswith("[revise deck:"):   # the deck it was changing is still there, whole: a half-made
+        return False                                            # "deck v2" next to it was one deck too many (24 December 2026)
     got = _partial(j, 0, "The build was stopped by the user before it was finished")
     if not got:
         return False
@@ -2267,6 +2269,8 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "", as_is: bool =
             return str(p.relative_to(rel_to)) if rel_to else str(p)
         except ValueError:
             return str(p)
+    if j.get("engine") == "slides" and made and not res.get("ok") and str(res.get("reason") or "") == "":
+        checks = "did not all pass; the deck is built and saved, and what is left is told to the user, not rebuilt"
     lines = [f"The {j['engine']} engine finished; its quality checks {checks}.", "Files:"] + [f"- {show(m)}" for m in made]
     steps = res.get("steps") or []
     why = (" ".join(str(s.get("reason") or "") for s in steps if not s.get("ok")).strip()

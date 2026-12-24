@@ -26,7 +26,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from .common import AR_WORDS, load_rules, soffice_convert, summarize
+from .common import ARABIC, AR_WORDS, load_rules, soffice_convert, summarize
 from .common import candidates as _candidates, numbers as _numbers  # one extractor (render records with it)
 from .common import failure as F
 from .ooxml_check import check as ooxml_check
@@ -775,12 +775,20 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
                     iy = min(a[3], b[3]) - max(a[1], b[1])
                     if ix > 0.03 and iy > 0.04:
                         collide.append(f"'{a[4][:20]}' x table '{b[4][:20]}'")
+            def one_text(a, b):
+                """Two runs of one Arabic text: its letters come back from the drawn page in pieces whose frames cross, and a
+                sound deck was built a second time for it (24 December 2026). Text of two boxes is still measured."""
+                if not (ARABIC.search(a[4]) or ARABIC.search(b[4])):
+                    return False
+                held = [[i for i, sh in enumerate(texts) if sh["x"] <= (t[0] + t[2]) / 2 <= sh["x"] + sh["w"]
+                         and sh["y"] <= (t[1] + t[3]) / 2 <= sh["y"] + sh["h"]] for t in (a, b)]
+                return len(held[0]) == 1 and held[0] == held[1]
             for i in range(len(boxes)):
                 a = boxes[i]
                 for b in boxes[i + 1:]:
                     ix = min(a[2], b[2]) - max(a[0], b[0])
                     iy = min(a[3], b[3]) - max(a[1], b[1])
-                    if ix > 0.03 and iy > 0.04:
+                    if ix > 0.03 and iy > 0.04 and not one_text(a, b):
                         collide.append(f"'{a[4][:20]}' x '{b[4][:20]}'")
             if outside:
                 failures.append(F("P1", "render_outside_box",
@@ -1206,7 +1214,10 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
         edges, (cl, cr) = _grid(m, R)
         tol = R["layout"]["snap_tolerance_in"]
         on_grid = lambda v: min(abs(v - e) for e in edges) <= tol                        # noqa: E731
-        cards = [c for c in s["shapes"] if c.get("filled") and not (c.get("text") or "").strip() and c["x"] is not None
+        shapes = s["shapes"]
+        if any(str(c.get("name") or "").startswith("rtl:mirrored") for c in shapes):    # a page turned for Arabic: measured as it was laid out
+            shapes = [c if c["x"] is None or c["w"] is None else dict(c, x=m["slide_size_in"][0] - c["x"] - c["w"]) for c in shapes]
+        cards = [c for c in shapes if c.get("filled") and not (c.get("text") or "").strip() and c["x"] is not None
                  and c["w"] and on_grid(c["x"]) and on_grid(c["x"] + c["w"])]          # filled, text-free, on grid
 
         def in_card(sh, v, left):
@@ -1218,14 +1229,19 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                 if (left and 0 <= v - c["x"] <= 0.3 + tol) or (not left and 0 <= c["x"] + c["w"] - v <= 0.3 + tol):
                     return True
             return False
-        for sh in s["shapes"]:
+
+        def by_icon(sh):
+            """Words that stand beside an icon or a number which is on the grid itself: a step and its mark."""
+            return any(str(c["name"]).startswith(("ov_Icon", "role_numeral_")) and c["x"] is not None and on_grid(c["x"]) and -tol <= sh["x"] - c["x"] - c["w"] <= 0.25
+                       and c["y"] < sh["y"] + sh["h"] and sh["y"] < c["y"] + c["h"] for c in shapes)
+        for sh in shapes:
             if sh["depth"] or sh["x"] is None or sh["role"] in ("footer", "line") or \
                     sh["name"].startswith(R["layout"]["overlap_declare_prefix"]):
                 continue                      # declared overlays (labels, icons, callouts) sit where the data puts them
             if sh["ph_type"] is not None and not sh.get("own_xfrm"):
                 continue                      # geometry inherited from the layout: on the template by definition
             off = []
-            if "left" in R["layout"]["edge_check"] and not on_grid(sh["x"]) and not in_card(sh, sh["x"], True):
+            if "left" in R["layout"]["edge_check"] and not on_grid(sh["x"]) and not in_card(sh, sh["x"], True) and not by_icon(sh):
                 off.append(f"left {sh['x']:.2f}in")
             if "right" in R["layout"]["edge_check"] and not on_grid(sh["x"] + sh["w"]) and \
                     not in_card(sh, sh["x"] + sh["w"], False):

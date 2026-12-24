@@ -1001,6 +1001,36 @@ def told_facts(text: str, head: bool = True) -> list[str]:
     return list(dict.fromkeys(out))                        # the user's words and the agent's request often say the same
 
 
+MAX_NAMED_ROWS = 60        # of one table; a longer one keeps its bare rows, under a line that names the columns
+
+
+def _named_cells(lines: list[str]) -> list[str]:
+    """The rows of an attached table with each cell under its column's name: "| SR-01 | 580 | 690 | 74 | Visited |" alone told the
+    writer nothing, and a deck called 870 the lowest rent of a list that held 650 (24 December 2026)."""
+    def cells(x):
+        return [c.strip() for c in x.strip().strip("|").split("|")]
+    out, i = [], 0
+    while i < len(lines):
+        head = lines[i]
+        if not (head.strip().startswith("|") and i + 1 < len(lines) and re.match(r"^\|[\s:|-]+\|$", lines[i + 1].strip())):
+            out.append(head)
+            i += 1
+            continue
+        names, rows, i = cells(head), [], i + 2
+        while i < len(lines) and lines[i].strip().startswith("|"):
+            rows.append(lines[i])
+            i += 1
+        if not any(re.search(r"[^\W\d_]", n) for n in names):       # no names to give
+            out += [head, *rows]
+        elif len(rows) > MAX_NAMED_ROWS:
+            out += [f"{len(rows)} rows with the columns: " + " | ".join(names), *rows]
+        else:
+            for r in rows:
+                cs = cells(r)
+                out.append("; ".join(f"{n}: {c}" if n else c for n, c in zip(names, cs) if c) if len(cs) == len(names) else r)
+    return out
+
+
 def facts_from_brief(text: str, user_words: str | None = None) -> list[dict]:
     """Every '- <what> = <value> (...)' line under a Facts heading becomes F1..Fn; without one, what the request tells
     (told_facts); then the numeric lines of the attached files.
@@ -1019,9 +1049,9 @@ def facts_from_brief(text: str, user_words: str | None = None) -> list[dict]:
     body = part[1] if len(part) > 1 else text
     told, rest = body.split("\n--- ", 1)[0], "\n--- ".join([""] + body.split("\n--- ", 1)[1:])
     lines = [(x, True) for x in told_facts(told, head=len(part) == 1)] + [
-        (x.strip().lstrip("-*• ").strip(), False) for x in rest.splitlines() if re.search(r"\d", x)]
+        (x.strip().lstrip("-*• ").strip(), False) for x in _named_cells(rest.splitlines()) if re.search(r"\d", x)]
     for line, of_request in lines:
-        if not line:
+        if not line or re.fullmatch(r"\d+ rows x \d+ columns", line):      # the reader's own note on a table
             continue
         f = {"id": f"F{len(facts) + 1}", "text": line}
         if known and of_request and not _in_sources(line, pool):
